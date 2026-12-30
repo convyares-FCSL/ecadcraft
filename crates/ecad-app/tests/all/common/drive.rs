@@ -233,3 +233,23 @@ pub(crate) fn frame(t: &mut App, ctx: &eframe::egui::Context) {
     });
     out.textures_delta.clear();
 }
+
+/// Settings opened at the line that sets the default `key`, unfolded and in view.
+pub(crate) fn open_setting(h: &mut H, key: &str) {
+    h.state_mut().open_setting(key);
+    h.run_steps(4);
+}
+
+/// Type `text` over the value of the default `key` and leave the field, which writes it.
+pub(crate) fn set_by_hand(h: &mut H, key: &str, text: &str) {
+    open_setting(h, key);
+    let id = format!("{}.{key}", ecad_app::settings::page::VALUE);
+    h.get_by_id(&id).focus();
+    h.run_steps(2);
+    h.key_press_modifiers(Modifiers::COMMAND, Key::A);
+    h.run_steps(1);
+    h.get_by_id(&id).type_text(text);
+    h.run_steps(2);
+    h.key_press(Key::Enter);
+    h.run_steps(4);
+}

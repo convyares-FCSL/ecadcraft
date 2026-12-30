@@ -1,17 +1,17 @@
-//! Settings ▸ Standards: one table of every default
+//! Settings ▸ Standard: which standard the project starts from, and one table of every default
 //! with its value and an origin badge ([`crate::settings::standards_list`]), filtered by group or by
 //! "Overridden", and on the right the chosen default's chain, built-in → standard → project →
 //! page → object, with the level in use marked. A level is listed only when it holds a value or
-//! the entry allows it (push-back 8). The project's value is changed or reset here through
+//! the entry allows it. The project's value is changed or put back here through
 //! `setdefault`; before applying, the detail says how many objects use the value and what
 //! changes for them (computed by `defaults::users`, not by applying). Page and object values are
 //! set in the inspector.
 //!
 //! The standard line is the **standard header** (make, rename, copy
-//! from another project, back to IEC, each saying its consequence first, inline, with no dialog),
-//! and the catalogue strip reads one list, [`CATALOGUES`]: Defaults, then one table per style
-//! catalogue ([`crate::settings::style_catalogues`]) with the shared style detail on the right. Wire
-//! types have a tab of their own, which the last line of the strip opens ([`WIRE_TYPES`]).
+//! from another project, back to IEC, each saying its consequence first, inline, with no dialog).
+//!
+//! The tables of styles and types ([`CATALOGUES`]) stand on the page of their subject, where [`catalogue`] draws the one
+//! that is open, with the shared style detail beside it ([`crate::settings::style_catalogues`]).
 
 use ecad_electrical::defaults::{self};
 use ecad_electrical::styles::commands::defaults::{self as default_cmds, Target};
@@ -35,22 +35,13 @@ const PATH_WIDTH: f32 = 320.0;
 
 /// Stable ids (author ids) that tests and the control channel find controls by.
 pub const STANDARD_LINE: &str = "ecad.standards.standard";
-/// `ecad.standards.catalogue.<word>`.
-pub(crate) const CATALOGUE_DEFAULTS: &str = "ecad.standards.catalogue.defaults";
-pub const CATALOGUE_STYLES: &str = "ecad.standards.catalogue.text";
-/// The old ids of those two tabs, kept as aliases.
-pub(crate) const ALIAS_DEFAULTS: &str = "ecad.standards.defaults";
-pub(crate) const ALIAS_TEXT_STYLES: &str = "ecad.standards.text_styles";
-/// Leads to Wiring ▸ Wire types.
-pub const WIRE_TYPES: &str = "ecad.standards.catalogue.wire";
 pub const VALUE: &str = "ecad.standards.value";
 pub const APPLY: &str = "ecad.standards.apply";
 pub const RESET: &str = "ecad.standards.reset";
 pub const CONSEQUENCE: &str = "ecad.standards.consequence";
 pub(crate) const ERROR: &str = "ecad.standards.error";
 pub const IN_USE: &str = "In use";
-/// The catalogue list's width and the detail's.
-pub(crate) const CATALOGUE_LIST_W: f32 = 232.0;
+/// The detail's width.
 pub(crate) const DETAIL_W: f32 = 420.0;
 /// The detail's width in a short window.
 const DETAIL_MIN_W: f32 = 300.0;
@@ -66,21 +57,18 @@ pub const HEADER_NAME: &str = "ecad.standards.header.name";
 pub const HEADER_CONSEQUENCE: &str = "ecad.standards.header.consequence";
 pub const HEADER_CONFIRM: &str = "ecad.standards.header.confirm";
 
-/// The style catalogues on the strip after Defaults, one line each: the
-/// catalogue word, the tab's stable id (its author id) and the table's id.
-/// `ecad.standards.text_styles` is an alias id of the text styles' tab.
-#[rustfmt::skip]
-pub const CATALOGUES: &[(ecad_model::StyleCatalogue, &str, &str)] = &[
-    (ecad_model::StyleCatalogue::Text, CATALOGUE_STYLES, "standards.text"),
-    (ecad_model::StyleCatalogue::Location, "ecad.standards.catalogue.location", "standards.location"),
-    (ecad_model::StyleCatalogue::Frame, "ecad.standards.catalogue.frame", "standards.frame"),
-    (ecad_model::StyleCatalogue::Cable, "ecad.standards.catalogue.cable", "standards.cable"),
-    (ecad_model::StyleCatalogue::Connector, "ecad.standards.catalogue.connector", "standards.connector"),
-    (ecad_model::StyleCatalogue::Gland, "ecad.standards.catalogue.gland", "standards.gland"),
-    (ecad_model::StyleCatalogue::PartType, "ecad.standards.catalogue.parttype", "standards.parttype"),
-    (ecad_model::StyleCatalogue::PlcPart, "ecad.standards.catalogue.plcpart", "standards.plcpart"),
-    (ecad_model::StyleCatalogue::RatingTable, "ecad.standards.catalogue.ratingtable", "standards.ratingtable"),
-    (ecad_model::StyleCatalogue::HeatTransfer, "ecad.standards.catalogue.heattransfer", "standards.heattransfer"),
+/// The tables of styles and types, each with its table's id.
+pub const CATALOGUES: &[(ecad_model::StyleCatalogue, &str)] = &[
+    (ecad_model::StyleCatalogue::Text, "standards.text"),
+    (ecad_model::StyleCatalogue::Location, "standards.location"),
+    (ecad_model::StyleCatalogue::Frame, "standards.frame"),
+    (ecad_model::StyleCatalogue::Cable, "standards.cable"),
+    (ecad_model::StyleCatalogue::Connector, "standards.connector"),
+    (ecad_model::StyleCatalogue::Gland, "standards.gland"),
+    (ecad_model::StyleCatalogue::PartType, "standards.parttype"),
+    (ecad_model::StyleCatalogue::PlcPart, "standards.plcpart"),
+    (ecad_model::StyleCatalogue::RatingTable, "standards.ratingtable"),
+    (ecad_model::StyleCatalogue::HeatTransfer, "standards.heattransfer"),
 ];
 
 /// What a catalogue's table says when the project's standard has none of its kind (with no
@@ -134,9 +122,9 @@ pub struct StandardsView {
     pub table: Table<u16>,
     /// One table per style catalogue, in [`CATALOGUES`] order.
     pub cats: Vec<(CatalogueSource, Table<u16>)>,
-    /// 0: Defaults, then 1 + the index into [`CATALOGUES`].
+    /// The table drawn last, by its place in [`CATALOGUES`].
     pub catalogue: usize,
-    /// The style row in the detail, per catalogue tab.
+    /// The style row in the detail of that table.
     pub style_focus: Option<u16>,
     pub style_detail: DetailState,
     /// The standard header's state and its refusal.
@@ -167,7 +155,7 @@ impl Default for StandardsView {
         table.empty = crate::text::label(NO_PROJECT);
         let cats = CATALOGUES
             .iter()
-            .filter_map(|(w, _, id)| Some((ecad_drawing_style::REGISTRY.catalogue(*w)?, *id)))
+            .filter_map(|(w, id)| Some((ecad_drawing_style::REGISTRY.catalogue(*w)?, *id)))
             .map(|(c, id)| {
                 let mut tb = Table::new(id, c.plural);
                 tb.empty = crate::text::label(NO_PROJECT);
@@ -200,7 +188,6 @@ impl Default for StandardsView {
 impl StandardsView {
     /// Show the row of registry key `key` in the detail (and select it in the table).
     pub fn focus_key(&mut self, key: &str) {
-        self.catalogue = 0;
         match self.defaults.key_of(key) {
             Some(k) => self.focus_row(k),
             None => self.want = Some(key.to_string()),
@@ -349,141 +336,87 @@ fn level_words(s: Source) -> String {
 pub fn show(t: &mut App, ui: &mut egui::Ui) {
     sync(t);
     let writable = t.project_open() && !t.header().read_only;
-    // The standard in use and its actions across the top, then the catalogues as a list at the left, the table, and the detail at the
-    // right.
+    // The standard in use, its actions and the language of the drawings across the top, then the table and the detail at its right.
     let full = ui.max_rect();
     let pad = space::XL + space::S;
     let top = egui::Rect::from_min_max(egui::pos2(full.left() + pad, full.top() + space::L), egui::pos2(full.right() - pad, full.bottom()));
     let used = crate::settings::in_rect(ui, top, "ecad.standards.top", |ui| {
         header_ui(t, ui, writable);
         ui.add_space(space::M);
+        if t.project_open() {
+            for line in crate::settings::lines::of(crate::settings::Section::Standard) {
+                crate::settings::page::show_line(t, ui, line);
+            }
+        }
         ui.min_rect().bottom()
     });
     let s = ecad_widgets::SHELL;
     let line = egui::Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ecad_widgets::color(s.line));
     let below = egui::Rect::from_min_max(egui::pos2(full.left(), used), full.max);
     ui.painter().hline(below.x_range(), below.top() + 0.5, line);
-    let list = egui::Rect::from_min_max(below.min, egui::pos2(below.left() + CATALOGUE_LIST_W, below.bottom()));
-    ui.painter().vline(list.right() - 0.5, list.y_range(), line);
-    let mut tabs: Vec<(String, &str)> = vec![(tr!("settings.standards.all_defaults").into(), CATALOGUE_DEFAULTS)];
-    for (w, name, _) in CATALOGUES {
-        if let Some(c) = ecad_drawing_style::REGISTRY.catalogue(*w) {
-            tabs.push((crate::text::label(c.plural).to_string(), name));
+    let (left, right) = halves(ui, below);
+    let events = crate::settings::in_rect(ui, left, "ecad.standards.table", |ui| {
+        let v = &mut t.settings.standards;
+        v.defaults.narrow = usize::from(left.width() < crate::settings::standards_list::NARROW)
+            + usize::from(left.width() < crate::settings::standards_list::NARROWER);
+        v.table.show(ui, &v.defaults)
+    });
+    for e in events {
+        match e {
+            TableEvent::Selected(keys) => t.settings.standards.focus = keys.first().copied(),
+            TableEvent::Open(k) | TableEvent::GoTo { key: k, .. } => t.settings.standards.focus = Some(k),
+            TableEvent::Export(what) => crate::workspace::export(ui, what),
+            _ => {}
         }
     }
-    let defaults_n = crate::settings::standards_list::entries().count();
-    let mut choose = None;
-    let mut y = list.top() + space::S;
-    for (i, (label, name)) in tabs.into_iter().enumerate() {
-        let r = egui::Rect::from_min_size(
-            egui::pos2(list.left(), y),
-            egui::vec2(list.width() - ecad_widgets::tokens::line::HAIRLINE_PX, ecad_widgets::tokens::size::ROW_TABLE),
-        );
-        y += 30.0;
-        let on = t.settings.standards.catalogue == i;
-        let resp = ui.interact(r, egui::Id::unique(("ecad.standards.catalogue", name)), egui::Sense::click());
-        resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, true, on, &label));
-        ecad_widgets::prim::author_id(&resp, name);
-        // The old ids stay as aliases over the same tab.
-        let alias = [(CATALOGUE_DEFAULTS, ALIAS_DEFAULTS), (CATALOGUE_STYLES, ALIAS_TEXT_STYLES)].iter().find(|(n, _)| *n == name).map(|(_, a)| *a);
-        let mut clicked = resp.clicked();
-        if let Some(a) = alias {
-            let ar = ui.interact(r, egui::Id::unique(("ecad.standards.alias", a)), egui::Sense::click());
-            ar.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, true, on, &label));
-            ecad_widgets::prim::author_id(&ar, a);
-            clicked |= ar.clicked();
-        }
-        if on {
-            ecad_widgets::prim::picked(ui.painter(), r, 0.0);
-        } else if resp.hovered() {
-            ui.painter().rect_filled(r, 0.0, ecad_widgets::color(s.hover));
-        }
-        bar::text_at(ui, r.left() + space::L, r.center().y, &label, ui_type::BODY, ecad_widgets::color(if on { s.text } else { s.text_2 }));
-        if i == 0 {
-            ui.painter().text(
-                egui::pos2(r.right() - space::L, r.center().y),
-                egui::Align2::RIGHT_CENTER,
-                defaults_n.to_string(),
-                bar::font(ui, ui_type::SMALL),
-                ecad_widgets::color(s.text_3),
-            );
-        }
-        if clicked && !on {
-            choose = Some(i);
-        }
-    }
-    ui.painter().hline(list.x_range(), y + space::XS, line);
-    let r = egui::Rect::from_min_size(
-        egui::pos2(list.left(), y + space::S),
-        egui::vec2(list.width() - ecad_widgets::tokens::line::HAIRLINE_PX, ecad_widgets::tokens::size::ROW_TABLE),
-    );
-    if wire_types_row(ui, r) {
-        return t.open_wire_types();
-    }
-    if let Some(i) = choose {
-        t.settings.standards.catalogue = i;
-        t.settings.standards.style_focus = None;
-        t.settings.standards.style_detail = DetailState::default();
-    }
-    let rest = egui::Rect::from_min_max(egui::pos2(list.right(), below.top()), below.max);
-    // The detail takes less of a short window (a laptop's), so the table keeps room for its columns.
+    crate::settings::in_rect(ui, right, "ecad.standards.detail", |ui| detail_ui(t, ui, writable));
+}
+
+/// `rest` as a table at the left and its detail at the right, a line between them. The detail takes less of a short window (a
+/// laptop's), so the table keeps room for its columns.
+fn halves(ui: &egui::Ui, rest: egui::Rect) -> (egui::Rect, egui::Rect) {
+    let line = egui::Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ecad_widgets::color(ecad_widgets::SHELL.line));
     let detail_w = (rest.width() * 0.36).clamp(DETAIL_MIN_W, DETAIL_W);
     let right = egui::Rect::from_min_max(egui::pos2(rest.right() - detail_w, rest.top()), rest.max);
     ui.painter().vline(right.left() + 0.5, right.y_range(), line);
     let left = egui::Rect::from_min_max(rest.min, egui::pos2(right.left(), rest.bottom())).shrink2(egui::vec2(space::S, 0.0));
-    let right = right.shrink2(egui::vec2(space::L, space::L));
-    let catalogue = t.settings.standards.catalogue;
-    let events = crate::settings::in_rect(ui, left, "ecad.standards.table", |ui| {
-        let v = &mut t.settings.standards;
-        match catalogue.checked_sub(1).and_then(|i| v.cats.get_mut(i)) {
-            None => {
-                v.defaults.narrow = usize::from(left.width() < crate::settings::standards_list::NARROW)
-                    + usize::from(left.width() < crate::settings::standards_list::NARROWER);
-                v.table.show(ui, &v.defaults)
-            }
-            Some((src, tb)) => tb.show(ui, src),
-        }
+    (left, right.shrink2(egui::vec2(space::L, space::L)))
+}
+
+/// Draw the table of the styles or types of `word`, and the detail of the one picked, in the room of `ui`.
+pub(crate) fn catalogue(t: &mut App, ui: &mut egui::Ui, word: ecad_model::StyleCatalogue) {
+    sync(t);
+    let Some(i) = t.settings.standards.cats.iter().position(|(src, _)| src.catalogue.catalogue == word) else { return };
+    let v = &mut t.settings.standards;
+    if v.catalogue != i {
+        v.catalogue = i;
+        v.style_focus = None;
+        v.style_detail = DetailState::default();
+    }
+    let writable = t.writable();
+    let (left, right) = halves(ui, ui.max_rect());
+    let events = crate::settings::in_rect(ui, left, "ecad.standards.styles", |ui| {
+        t.settings.standards.cats.get_mut(i).map(|(src, tb)| tb.show(ui, src)).unwrap_or_default()
     });
     for e in events {
-        match (catalogue, e) {
-            (0, TableEvent::Selected(keys)) => t.settings.standards.focus = keys.first().copied(),
-            (0, TableEvent::Open(k) | TableEvent::GoTo { key: k, .. }) => t.settings.standards.focus = Some(k),
-            (_, TableEvent::Selected(keys)) => {
+        match e {
+            TableEvent::Selected(keys) => {
                 let v = &mut t.settings.standards;
                 if v.style_focus != keys.first().copied() {
                     v.style_focus = keys.first().copied();
                     v.style_detail = DetailState::default();
                 }
             }
-            (_, TableEvent::Export(what)) => crate::workspace::export(ui, what),
+            TableEvent::Export(what) => crate::workspace::export(ui, what),
             _ => {}
         }
     }
-    if catalogue > 0 {
-        crate::settings::in_rect(ui, right, "ecad.standards.detail", |ui| style_detail_ui(t, ui, writable));
-        return;
-    }
-    crate::settings::in_rect(ui, right, "ecad.standards.detail", |ui| detail_ui(t, ui, writable));
-}
-
-/// The line that leads to Wiring ▸ Wire types. Whether it was clicked.
-fn wire_types_row(ui: &mut egui::Ui, r: egui::Rect) -> bool {
-    let s = ecad_widgets::SHELL;
-    let words = tr!("settings.standards.wire_types_in_wiring");
-    let resp = ui.interact(r, egui::Id::unique(WIRE_TYPES), egui::Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Link, true, words));
-    ecad_widgets::prim::author_id(&resp, WIRE_TYPES);
-    if resp.hovered() {
-        ui.painter().rect_filled(r, 0.0, ecad_widgets::color(s.hover));
-    }
-    bar::text_at(ui, r.left() + space::L, r.center().y, words, ui_type::BODY, ecad_widgets::color(s.accent_text));
-    resp.clicked()
-}
-
-/// The name of the standard the project uses.
-pub(crate) fn name_in_use(t: &mut App) -> String {
-    let own = t.read_doc(|d| d.standard().map(|s| s.header.name.to_string())).flatten();
-    own.unwrap_or_else(|| crate::text::label(crate::settings::STANDARD).to_string())
+    crate::settings::in_rect(ui, right, "ecad.standards.style", |ui| {
+        egui::ScrollArea::vertical()
+            .id_salt(("ecad.standards.style.scroll", i))
+            .auto_shrink([false, false])
+            .show(ui, |ui| style_detail_ui(t, ui, writable))
+    });
 }
 
 fn detail_ui(t: &mut App, ui: &mut egui::Ui, writable: bool) {
@@ -795,8 +728,7 @@ fn header_ui(t: &mut App, ui: &mut egui::Ui, writable: bool) {
 
 /// The shared style detail of the focused style row.
 fn style_detail_ui(t: &mut App, ui: &mut egui::Ui, writable: bool) {
-    let catalogue = t.settings.standards.catalogue;
-    let Some(i) = catalogue.checked_sub(1) else { return };
+    let i = t.settings.standards.catalogue;
     // Cable types, rating tables and heat-transfer entries have no built-in style to start
     // from, and a gland type is made new; rating tables show their rows, Import CSV… and Export CSV.
     if let Some(word) = t.settings.standards.cats.get(i).map(|c| c.0.catalogue.catalogue).filter(|w| {

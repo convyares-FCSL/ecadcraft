@@ -1,4 +1,4 @@
-//! The colour each PLC type is marked with on screen (Settings ▸ Content ▸ PLC): on a slot's tile, on the buttons that
+//! The colour each PLC type is marked with on screen (Settings ▸ PLC): on a slot's tile, on the buttons that
 //! add one, beside its type in Properties and in the channels table. Its words are always beside it.
 
 use ecad_electrical::defaults::plc::TypeColour;

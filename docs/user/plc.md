@@ -24,7 +24,7 @@ Words used here are in the [glossary](../reference/glossary.md).
    for no node) and **Slot** (the next free one): Enter, Enter takes both. A number already taken is refused
    with the slot that has it and the next free number.
 3. A slot in a node is tagged by its node and its number, `-N01S02`. To print a node's first slot as the node alone
-   (`-N01` for `-N01S00`), untick Settings ▸ Standards ▸ PLC ▸ **Show the first slot's number on the drawing**
+   (`-N01` for `-N01S00`), untick Settings ▸ PLC ▸ **Show the first slot's number on the drawing**
    (`setdefault {"key": "plc.slot.first.show", "value": "no"}`). It changes the pages only: lists, files and commands always
    have the full tag.
 
@@ -70,7 +70,7 @@ node, not one by one. Erasing it leaves the node as it is, and deleting the node
 The tag is the same everywhere: on the drawing, in every list and in what a command answers, and a command takes it too.
 It is the node's tag and then the **Slot name in its node** (`plc.slot.name`, `S{slot_number:02}`), so it follows when the
 slot moves or its node is retagged. A slot in no node has a tag of its own (`-A03`). To tag every slot by its own tag,
-pick `own` for Settings ▸ Standards ▸ PLC ▸ **A slot is tagged by**
+pick `own` for Settings ▸ PLC ▸ **A slot is tagged by**
 (`setdefault {"key": "plc.slot.tag", "value": "own"}`); a slot then has a caption under its body, `-N01 slot 2`.
 
 Moving a slot to another number shifts the automatic addresses of the slots after it; the echo says how
@@ -237,7 +237,7 @@ bit 4 whichever it is.
 
 **Not used.** Tick **Not used** on a channel nothing will be wired to (`plcchannel {"slot": "-N01S01", "channel": 7,
 "not_used": true}`), or pick the channel, or several of one slot, and press **Channels ▸ Not used** in the ribbon; the same
-button takes the mark off. It then reads `Not used` where a spare one reads `Spare` (Settings ▸ Content ▸ PLC, **Text under a
+button takes the mark off. It then reads `Not used` where a spare one reads `Spare` (Settings ▸ PLC, **Text under a
 channel marked not used**), and none of the checks on a channel is raised for it. With a wire, a
 description or a PLC variable on it it still counts as used or reserved; with nothing it is counted by itself,
 `0 used, 4 reserved, 3 spare, 1 not used`.
@@ -322,7 +322,7 @@ is a row in Checks (**Address given twice**) for as long as they do. `%I2.0` and
 
 A typed address wins and shows `*` in lists. Fixing a whole node's addresses keeps them where they are
 when slots move. The first input and output byte, bytes per analogue channel and per IO-Link port are
-project defaults (Settings ▸ Standards ▸ **PLC**).
+project defaults (Settings ▸ **PLC**).
 
 ### The CPU of a node
 
@@ -524,7 +524,7 @@ Typed: `plcpage {"slot": "-N01S01", "with": ["-N01S02", "-N01S04"]}`, with `"fol
     box to tick under **Tested**, and room for **Initials** and **Date**.
   - A slot with an analogue channel has **0 %**, **50 %** and **100 %** too, to write what was read at each.
   - After the last slot, **Signatures**: tested by, checked by and accepted by, each with a name, a signature and a date.
-  - Spare channels, and those marked not used, are on it so that every address is tested; untick Settings ▸ Standards ▸ PLC ▸
+  - Spare channels, and those marked not used, are on it so that every address is tested; untick Settings ▸ PLC ▸
     **Spare channels on the I/O test sheet** (`setdefault {"key": "plc.test.spares", "value": "no"}`) to leave them out.
   - It prints with the book, and a release has it as `IO test sheet.csv` and in the Excel workbook of its lists. What is
     written on paper is not read back.
@@ -545,7 +545,7 @@ that share a common stay together where a sheet takes them. Where the slot goes 
 box says which channels are there with their page and place: `channels 4-7: 12-C1`. It follows when a page is renumbered or moved.
 
 Inputs stand with their terminals on the top edge and outputs on the bottom one. **Terminals of input slots** and
-**Terminals of output slots** in Settings ▸ Standards ▸ PLC change that for the pages made from then on
+**Terminals of output slots** in Settings ▸ PLC change that for the pages made from then on
 (`setdefault {"key": "plc.points.outputs", "value": "top"}`). A slot with both goes by the setting for inputs.
 
 At least 40 mm stays clear over the terminals, for the wire's number, size and colour. The numbers of the wires on a slot stand in
@@ -649,12 +649,12 @@ networkcable {"from": {"device": "-N01S00", "port": "X1 P2"}, "to": {"device": "
 setprop {"device": "-N01", "key": "plc.slots", "value": "12"}
 ```
 
-**A colour for each PLC type.** Settings ▸ Content ▸ PLC has **Colour of a DI slot** and one like it for every type:
+**A colour for each PLC type.** Settings ▸ PLC has **Colour of a DI slot** and one like it for every type:
 `none`, `blue`, `green`, `teal`, `yellow`, `orange`, `brown`, `purple` or `grey` (`setdefault {"key": "plc.di.colour",
 "value": "blue"}`). It marks the slot's tile, the lists of types, **PLC type** in Properties and the channels
 table, always beside the type's words. It shows on screen only and is never printed.
 
-**A node's or slot's own values.** The project defaults in Settings ▸ Standards ▸ PLC (slots in a node, first
+**A node's or slot's own values.** The project defaults in Settings ▸ PLC (slots in a node, first
 slot, first input and output byte, first channel, pin layout, bytes per analogue channel or IO-Link port) apply to
 every node and slot that has none of its own. A node's own slots, first slot and first input/output byte, and a
 slot's own first channel, pin layout and bytes a channel, are set with `setprop` on that device under the same

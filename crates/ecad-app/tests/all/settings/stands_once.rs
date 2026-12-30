@@ -1,10 +1,10 @@
-//! A setting stands once on its page of Settings (docs/user/projects.md, "Settings", Topic pages): what the project's own rows
+//! A setting stands once on its page of Settings (docs/user/projects.md, "Project info and project settings"): what the project's own rows
 //! set is not among the page's defaults below them. On the demo project.
 
 use crate::canvas::mouse::{Deltas, doc, harness_with, head};
 use crate::checks::ui::demo_file;
 use crate::common::{ById, save_shot};
-use ecad_app::settings::{Section, search, topic};
+use ecad_app::settings::{Section, page, search};
 use ecad_app::shell::app::App;
 use ecad_model::look::{Shown, TextKind};
 use egui_kittest::Harness;
@@ -14,18 +14,18 @@ type H = Harness<'static, App>;
 
 /// The settings with a row of the project's own: their page, that row and their default.
 const OWN: &[(Section, &str, &str)] = &[
-    (Section::Tags, "ecad.projectsettings.padding", "tags.padding"),
+    (Section::Text, "ecad.projectsettings.padding", "tags.padding"),
     (Section::Wires, "ecad.projectsettings.colours.code2", "wiring.colour_style"),
     (Section::Wires, "ecad.projectsettings.label_rule.net", "wiring.label_rule"),
     (Section::Wires, "ecad.projectsettings.label_min_length", "wiring.label_min_length"),
-    (Section::TextStyles, "ecad.projectsettings.text.font", "text.font"),
-    (Section::TextStyles, "ecad.projectsettings.text.continuation_name.show", "text.continuation_name.show"),
-    (Section::TextStyles, "ecad.projectsettings.text.continuation_caption.show", "text.continuation_caption.show"),
-    (Section::TextStyles, "ecad.projectsettings.text.location.show", "text.location.show"),
-    (Section::TextStyles, "ecad.projectsettings.text.wire_label.show", "text.wire_label.show"),
-    (Section::TextStyles, "ecad.projectsettings.text.table_header.show", "text.table_header.show"),
-    (Section::TextStyles, "ecad.projectsettings.text.channel_number.show", "text.channel_number.show"),
-    (Section::TextStyles, "ecad.projectsettings.text.cable_length.show", "text.cable_length.show"),
+    (Section::Text, "ecad.projectsettings.text.font", "text.font"),
+    (Section::Text, "ecad.projectsettings.text.continuation_name.show", "text.continuation_name.show"),
+    (Section::Text, "ecad.projectsettings.text.continuation_caption.show", "text.continuation_caption.show"),
+    (Section::Text, "ecad.projectsettings.text.location.show", "text.location.show"),
+    (Section::Text, "ecad.projectsettings.text.wire_label.show", "text.wire_label.show"),
+    (Section::Text, "ecad.projectsettings.text.table_header.show", "text.table_header.show"),
+    (Section::Text, "ecad.projectsettings.text.channel_number.show", "text.channel_number.show"),
+    (Section::Text, "ecad.projectsettings.text.cable_length.show", "text.cable_length.show"),
 ];
 
 fn demo() -> (tempfile::TempDir, H, Deltas) {
@@ -51,9 +51,10 @@ fn a_setting_stands_once_on_its_page() {
     let (_tmp, mut h, _) = demo();
     let mut twice = Vec::new();
     for (section, row, key) in OWN {
-        open(&mut h, *section);
+        crate::common::open_setting(&mut h, key);
+        assert_eq!(h.state().settings.section, *section);
         assert!(h.query_by_id(row).is_some(), "{row} is on {section:?}");
-        if h.query_by_id(&format!("{}.{key}", topic::VALUE)).is_some() {
+        if h.query_by_id(&format!("{}.{key}", page::VALUE)).is_some() {
             twice.push(*key);
         }
     }
@@ -67,10 +68,10 @@ fn a_setting_with_a_row_of_its_own_is_found() {
         let entry = ecad_drawing_style::REGISTRY.find(key).unwrap();
         assert!(search::find(entry.label).iter().any(|f| f.key == Some(key)), "{key}");
     }
-    assert!(search::find("font").iter().any(|f| f.section == Section::TextStyles && f.key.is_none()));
+    assert!(search::find("font").iter().any(|f| f.section == Section::Text));
 }
 
-/// Settings ▸ Text styles (docs/user/styles.md, "Text styles"): **Shown** of the wire labels takes them off the pages, in the
+/// Settings ▸ Text and tags (docs/user/styles.md, "Text styles"): **Shown** of the wire labels takes them off the pages, in the
 /// one step OK writes.
 #[test]
 fn wire_labels_are_hidden_in_the_table_of_texts() {
@@ -80,7 +81,7 @@ fn wire_labels_are_hidden_in_the_table_of_texts() {
         d.page_order().iter().map(|p| ecad_engine::wires::draw::labels_on_page(&d, *p).len()).sum::<usize>()
     };
     assert!(labels(&mut h) > 0);
-    open(&mut h, Section::TextStyles);
+    open(&mut h, Section::Text);
     let show = "ecad.projectsettings.text.wire_label.show";
     assert!(!h.get_by_id(show).accesskit_node().is_disabled(), "it can be picked");
     let props = h.state_mut().dialogs.project_props.as_mut().unwrap();
@@ -103,12 +104,11 @@ fn pictures_of_the_pages() {
     for theme in ["light", "dark"] {
         h.state_mut().theme_command(&format!("ui.theme {theme}"));
         for (section, last) in
-            [(Section::Tags, "tags.sub.separator"), (Section::Wires, "wiring.junction_dot"), (Section::TextStyles, "text.bold_stroke_weight")]
+            [(Section::Text, "tags.sub.separator"), (Section::Wires, "wiring.junction_dot"), (Section::Text, "text.bold_stroke_weight")]
         {
             open(&mut h, section);
             save_shot(&h, &deltas, &format!("{section:?}-{theme}-top.png"));
-            h.get_by_id(&format!("{}.{last}", topic::VALUE)).scroll_to_me();
-            h.run_steps(5);
+            crate::common::open_setting(&mut h, last);
             save_shot(&h, &deltas, &format!("{section:?}-{theme}-foot.png"));
         }
     }

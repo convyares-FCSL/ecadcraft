@@ -77,10 +77,10 @@ fn power_shows_the_demos_sources_and_a_source_in_the_right_panel() {
     assert_eq!(p.mode, 0);
     assert_eq!(p.selected().map(|l| l.row.source.as_str()), Some("-Q03"));
     assert_eq!(h.state().shell.lists, ListsView::Power);
-    // Open Standards ▸ Power (the fix when the heat-transfer table is empty): its catalogue, empty, offers a new entry.
-    h.state_mut().open_standards_at(ecad_model::StyleCatalogue::HeatTransfer);
+    // Open the heat table (the fix when the heat-transfer table is empty): its catalogue, empty, offers a new entry.
+    h.state_mut().open_catalogue(ecad_model::StyleCatalogue::HeatTransfer);
     h.run_steps(4);
-    assert!(h.query_by_id("ecad.standards.catalogue.heattransfer").is_some(), "the Heat transfer catalogue");
+    assert_eq!(h.state().settings.section, ecad_app::settings::Section::Panel, "the table of heat transfer is on Panel and power");
     assert!(h.query_all_by_label_contains("New heat-transfer entry").next().is_some(), "a new entry is offered");
 }
 

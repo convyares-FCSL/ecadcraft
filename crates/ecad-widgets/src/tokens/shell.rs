@@ -1,5 +1,5 @@
 //! The window's colours: one set of names, one set of values for each theme ([`THEMES`]).
-//! A further theme is one more [`Shell`] in that list. The person picks among them in Settings ▸ Appearance.
+//! A further theme is one more [`Shell`] in that list. The person picks among them in Settings ▸ Look.
 
 use ecad_model::palette::sheet;
 

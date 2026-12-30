@@ -255,7 +255,7 @@ impl App {
                 self.shell.state.news_seen = crate::shell::whats_new::release().to_string();
             }
             Do::Select(path) => self.shell.home.selected = Some(path),
-            Do::Settings => self.open_settings_where_chosen(),
+            Do::Settings => self.open_settings_where_left(),
             Do::Report => self.open_report_problem(),
             Do::CarryOn => {
                 self.shell.home.open = false;

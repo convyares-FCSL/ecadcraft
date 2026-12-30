@@ -1,4 +1,4 @@
-//! Settings ▸ Projects and copies: where new projects go, where ECAD keeps a project's daily copies and how many. For this computer.
+//! Settings ▸ Folders and copies: where new projects go, where ECAD keeps a project's daily copies and how many. For this computer.
 
 use ecad_text_macros::tr;
 use ecad_widgets::control::Select;

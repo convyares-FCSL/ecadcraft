@@ -23,7 +23,7 @@ the boxes by the pointer from the shell's (`view::theme::Colours`).
 One set of names with one set of values for each theme: Light, Dark and Full dark, the list
 `ecad_widgets::tokens::THEMES`. Each is a table that also says its name, whether it is a light or a dark theme, and
 the page it goes with. Nothing in the code asks for a theme by name, so a further theme is one more table. The person
-picks the theme in the bottom bar or in Settings ▸ Appearance, or picks Auto, which follows the computer between the
+picks the theme in the bottom bar or in Settings ▸ Look, or picks Auto, which follows the computer between the
 default light and the default dark. Code reads the one in use through `ecad_widgets::SHELL`.
 
 | Token | Light | Dark | Full dark | Use |
@@ -134,7 +134,7 @@ px at 100 % UI scale (`ecad_widgets::tokens::space`, `ecad_widgets::tokens::size
 | `size.ribbon_caption` | `16 px` | The ribbon's group captions |
 | `size.workspace_tile` | `88 px` | The workspace tile at the ribbon's left |
 | `size.panel_header` | `36 px` | Panel header |
-| `size.status_mark` | `6 px` | A status mark beside a state's words: the agent icon, the Agent panel's pill, Settings ▸ Agent access |
+| `size.status_mark` | `6 px` | A status mark beside a state's words: the agent icon, the Agent panel's pill, Settings ▸ Agent |
 | `size.status_bar` | `36 px` | Bottom bar: status, page well, view, on one floating line |
 | `size.float_inset` | `10 px` | How far the floating bottom bar and Properties sit in from the window's edges |
 | `size.tool_button` | `44 px` | Tool button height |
@@ -497,7 +497,7 @@ Entity lineweights, always carried to plots and exports. Thick is the cable sect
 | Token | Value | Used for |
 | --- | --- | --- |
 | `ecad.generated` | ACI 7, layer `ECAD-GENERATED` (locked) | Tables and text of generated pages |
-| `ecad.table-row` / `ecad.table-header` | 5 mm / 7 mm | Generated table rows (built-in; Settings ▸ Sheet and frame) |
+| `ecad.table-row` / `ecad.table-header` | 5 mm / 7 mm | Generated table rows (built-in; Settings ▸ Sheets) |
 | `ecad.flagged` | `ecad.check-warning` | `?` values on screen and in Reports |
 
 ## Print

@@ -454,11 +454,11 @@ pub struct ShellState {
     pub points_shown: bool,
     /// A symbol placed is wired to the free points it faces (the bottom bar's Join in line), per person.
     pub join_in_line: bool,
-    /// How far away these may be, in millimetres on the page (Settings ▸ Appearance), per person.
+    /// How far away these may be, in millimetres on the page (Settings ▸ Look), per person.
     pub join_in_line_mm: f64,
-    /// The tool card asks about a cable as it is drawn (Settings ▸ Appearance), per person.
+    /// The tool card asks about a cable as it is drawn (Settings ▸ Look), per person.
     pub ask_cable: bool,
-    /// The theme in use, or Auto (`ui.theme`, the bottom bar, Settings ▸ Appearance), per computer.
+    /// The theme in use, or Auto (`ui.theme`, the bottom bar, Settings ▸ Look), per computer.
     pub theme: crate::shell::theme::Choice,
     /// The default light theme and the default dark one: what the top bar's light/dark button switches between, and Auto
     /// uses.
@@ -469,19 +469,15 @@ pub struct ShellState {
     /// The interface scale (Ctrl+= and Ctrl+-): the size of every panel,
     /// menu and dialog, 1 being the system's own.
     pub interface_scale: f32,
-    /// The interface language (`ui.language`, Settings ▸ Appearance), per computer.
+    /// The interface language (`ui.language`, Settings ▸ Look), per computer.
     pub language: crate::languages::Language,
-    /// Where Settings opens (`ui.settingsopens`, Settings ▸ Appearance), per computer.
-    pub settings_open_at: SettingsOpens,
-    /// The section of Settings used last, by its [`crate::settings::Section::name`]; empty before the first.
+    /// The page of Settings used last, by its [`crate::settings::Section::name`]; empty before the first.
     pub settings_section: String,
-    /// Settings' list shows what is under Advanced.
-    pub settings_advanced: bool,
-    /// How a list longer than its room is shown (`ui.longlists`, Settings ▸ Appearance), per computer.
+    /// How a list longer than its room is shown (`ui.longlists`, Settings ▸ Look), per computer.
     pub long_lists: LongLists,
-    /// The folder new projects go in (Settings ▸ Projects and copies), per computer; empty for ECAD's own.
+    /// The folder new projects go in (Settings ▸ Folders and copies), per computer; empty for ECAD's own.
     pub projects_folder: String,
-    /// How many days' copies of a project are kept (Settings ▸ Projects and copies), per computer.
+    /// How many days' copies of a project are kept (Settings ▸ Folders and copies), per computer.
     pub copies_kept: u16,
     /// The folder of the daily copies; empty for ECAD's own.
     pub copies_folder: String,
@@ -548,9 +544,7 @@ impl Default for ShellState {
             dark_theme: ecad_widgets::Theme::DARK,
             interface_scale: 1.0,
             language: crate::languages::Language::Auto,
-            settings_open_at: SettingsOpens::default(),
             settings_section: String::new(),
-            settings_advanced: false,
             long_lists: LongLists::Pages,
             projects_folder: String::new(),
             copies_kept: ecad_engine::copies::DAYS,
@@ -863,7 +857,7 @@ impl LongLists {
         Self::ALL.into_iter().find(|s| s.word().eq_ignore_ascii_case(w.trim()))
     }
 
-    /// Its name in Settings ▸ Appearance.
+    /// Its name in Settings ▸ Look.
     pub fn name(self) -> &'static str {
         match self {
             LongLists::Pages => tr!("developer.debugger.pages"),
@@ -876,40 +870,6 @@ impl LongLists {
         match self {
             LongLists::Pages => ecad_widgets::paging::LongLists::Pages,
             LongLists::Scroll => ecad_widgets::paging::LongLists::Scroll,
-        }
-    }
-}
-
-/// Where Settings opens: at the everyday settings, or at the section used last (the everyday settings the first time).
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum SettingsOpens {
-    Everyday,
-    #[default]
-    LastUsed,
-}
-
-impl SettingsOpens {
-    pub const ALL: [SettingsOpens; 2] = [SettingsOpens::Everyday, SettingsOpens::LastUsed];
-
-    /// The word `ui.settingsopens` takes.
-    pub fn word(self) -> &'static str {
-        match self {
-            SettingsOpens::Everyday => "everyday",
-            SettingsOpens::LastUsed => "last",
-        }
-    }
-
-    /// `everyday` or `last` (any case).
-    pub fn parse(w: &str) -> Option<SettingsOpens> {
-        Self::ALL.into_iter().find(|s| s.word().eq_ignore_ascii_case(w.trim()))
-    }
-
-    /// Its name in Settings ▸ Appearance.
-    pub fn name(self) -> &'static str {
-        match self {
-            SettingsOpens::Everyday => tr!("settings.appearance.opens_everyday"),
-            SettingsOpens::LastUsed => tr!("settings.appearance.opens_last_used"),
         }
     }
 }

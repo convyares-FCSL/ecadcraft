@@ -267,7 +267,7 @@ pub enum Ask {
     Remove,
     Assign,
     Go(PageId),
-    /// Open Settings ▸ Standards on the cable types, where a cable type is made.
+    /// Open Settings ▸ Standard on the cable types, where a cable type is made.
     CableTypes,
 }
 
@@ -759,7 +759,7 @@ impl crate::shell::app::App {
                 }
             }
             Ask::Assign => self.assign_in_drawing(k),
-            Ask::CableTypes => self.open_standards_at(ecad_model::StyleCatalogue::Cable),
+            Ask::CableTypes => self.open_catalogue(ecad_model::StyleCatalogue::Cable),
             Ask::Go(page) => {
                 let _ = self.show_page(page);
             }

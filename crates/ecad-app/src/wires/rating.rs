@@ -583,7 +583,7 @@ impl crate::shell::app::App {
                     Some(size.to_string()),
                 ));
             }
-            Fix::PickCableType(..) => self.open_standards_at(ecad_model::StyleCatalogue::Cable),
+            Fix::PickCableType(..) => self.open_catalogue(ecad_model::StyleCatalogue::Cable),
             Fix::SetBasis(s, b) => {
                 let mut call = RatingParams::of(s);
                 call.basis = Some(Some(TextOrNumber::Text(b.word().to_string())));
@@ -595,8 +595,7 @@ impl crate::shell::app::App {
                 self.rating_write(RatingWrite::Rating(Box::new(call)));
             }
             Fix::ChooseRatingTable => {
-                self.open_settings(crate::settings::Section::Standards);
-                self.settings.standards.focus_key("rating.table");
+                self.open_setting("rating.table");
             }
             Fix::ShowRatedWires => self.show_list(crate::shell::ListsView::Wires),
             _ => {}

@@ -15,7 +15,7 @@ fn the_text_section_writes_one_textstyle_transaction() {
     // The shell's own interface (the harness turns the developer switch on).
     h.state_mut().cad.session.viewport_px = (1280.0, 800.0);
     ok(&mut h, r#"place {"symbol":"coil","at":[100,100]}"#);
-    crate::pages::project_panel::project_settings(&mut h, ecad_app::settings::Section::TextStyles);
+    crate::pages::project_panel::project_settings(&mut h, ecad_app::settings::Section::Text);
     {
         let d = h.state_mut().dialogs.project_props.as_mut().unwrap();
         let t = d.text.as_mut().expect("the Text section");
@@ -44,7 +44,7 @@ fn the_text_section_writes_one_textstyle_transaction() {
     assert!(!doc(&mut h).display().contains_key("text.tag.height"));
 
     // An out-of-range height keeps OK disabled: nothing is written.
-    crate::pages::project_panel::project_settings(&mut h, ecad_app::settings::Section::TextStyles);
+    crate::pages::project_panel::project_settings(&mut h, ecad_app::settings::Section::Text);
     h.state_mut().dialogs.project_props.as_mut().unwrap().text.as_mut().unwrap().rows[0].height = "11".into();
     h.run_steps(2);
     assert!(h.state().dialogs.project_props.as_ref().unwrap().line().is_err());

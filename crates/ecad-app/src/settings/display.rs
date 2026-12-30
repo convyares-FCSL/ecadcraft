@@ -1,10 +1,9 @@
-//! Settings ▸ Appearance: the interface language (through `ui.language`); the theme in use, and the default light and dark
-//! themes ([`crate::shell::theme`]); how far a symbol placed looks for points to be joined to. Under it, the developer switch
-//! ([`crate::settings::developer`]).
+//! Settings ▸ Look: the interface language (through `ui.language`); the theme in use, and the default light and dark
+//! themes ([`crate::shell::theme`]); how long lists are shown, and whether panels fold their neighbours.
 
 use ecad_text_macros::tr;
 use ecad_widgets::Theme;
-use ecad_widgets::control::{Select, TextEntry, Toggle};
+use ecad_widgets::control::{Select, Toggle};
 use ecad_widgets::tokens::space;
 use eframe::egui;
 
@@ -16,14 +15,6 @@ use crate::shell::theme::Choice;
 
 /// The command that sets the interface language.
 pub(crate) const LANGUAGE_COMMAND: &str = "ui.language";
-
-/// The command that sets where Settings opens.
-pub(crate) const SETTINGS_OPENS_COMMAND: &str = "ui.settingsopens";
-
-/// Whether `line` is the `ui.settingsopens` command.
-pub(crate) fn is_settings_opens_command(line: &str) -> bool {
-    line.split_whitespace().next().is_some_and(|w| w.eq_ignore_ascii_case(SETTINGS_OPENS_COMMAND))
-}
 
 /// The command that sets how long lists are shown.
 pub(crate) const LONG_LISTS_COMMAND: &str = "ui.longlists";
@@ -92,21 +83,6 @@ impl App {
         }
         let state = if self.shell.state.card_open.is_pinned(card) { tr!("shell.cards.pinned") } else { tr!("shell.cards.unpinned") };
         self.developer.reply = vec![tr!("shell.cards.pin_reply", name = card.word().to_string(), state = state.to_string())];
-    }
-
-    /// `ui.settingsopens [everyday|last]`: where Settings opens, saved for this computer; without a
-    /// word, the reply says which is chosen.
-    pub fn settings_opens_command(&mut self, line: &str) {
-        if let Some(w) = line.split_whitespace().nth(1) {
-            match crate::shell::state::SettingsOpens::parse(w) {
-                Some(o) => self.shell.state.settings_open_at = o,
-                None => {
-                    self.developer.reply = vec![tr!("settings.appearance.opens_refused", other = format!("{w:?}"))];
-                    return;
-                }
-            }
-        }
-        self.developer.reply = vec![tr!("settings.appearance.opens_reply", chosen = self.shell.state.settings_open_at.name())];
     }
 
     /// `ui.longlists [pages|scroll]`: how a list longer than its room is shown, in every list, saved for this computer;
@@ -200,47 +176,6 @@ fn note(ui: &mut egui::Ui, words: &str) {
     ui.label(egui::RichText::new(words).small().color(ecad_widgets::color(ecad_widgets::SHELL.text_3)));
 }
 
-/// The stable ids of the Join in line switch and its distance.
-pub(crate) const JOIN_SWITCH: &str = "ecad.settings.join-in-line";
-pub(crate) const JOIN_DISTANCE: &str = "ecad.settings.join-in-line.distance";
-pub(crate) const ASK_CABLE: &str = "ecad.settings.ask-cable";
-/// The width of the distance's box.
-const DISTANCE_W: f32 = 120.0;
-
-/// Whether a symbol placed is joined in line, and how far away: typed in the project's length unit, millimetres with no
-/// project open.
-fn join_in_line(t: &mut App, ui: &mut egui::Ui) {
-    use crate::settings::standards_list::{in_range, millimetres_text, typed_millimetres};
-    let title = tr!("settings.appearance.join_in_line");
-    row(ui, title, |ui| Toggle::new(&mut t.shell.state.join_in_line, title).author_id(JOIN_SWITCH).show(ui));
-    let unit = t.project.clone().and_then(|p| p.read(&mut t.cad.session, |p, _| p.ledger.document().settings().length_unit).ok()).unwrap_or_default();
-    let range = ecad_electrical::wires::facing::RANGE_MM;
-    let read = |typed: &str| typed_millimetres(typed, unit).0.and_then(|mm| in_range(mm, &range));
-    let label = tr!("settings.appearance.join_in_line_distance");
-    let now = millimetres_text(t.shell.state.join_in_line_mm, unit);
-    let id = egui::Id::unique(JOIN_DISTANCE);
-    let mut text = ui.data(|d| d.get_temp::<String>(id)).filter(|_| ui.memory(|m| m.has_focus(id))).unwrap_or_else(|| now.clone());
-    let wrong = read(&text).is_none().then(|| {
-        tr!("settings.appearance.join_in_line_range", from = millimetres_text(*range.start(), unit), to = millimetres_text(*range.end(), unit))
-    });
-    let r =
-        row(ui, label, |ui| TextEntry::new(&mut text, label).id(id).author_id(JOIN_DISTANCE).invalid(wrong.as_deref()).width(DISTANCE_W).show(ui));
-    if r.changed()
-        && let Some(mm) = read(&text)
-    {
-        t.shell.state.join_in_line_mm = mm;
-    }
-    ui.data_mut(|d| d.insert_temp(id, text));
-    note(ui, tr!("settings.appearance.join_in_line_note"));
-}
-
-/// Whether the tool card asks about a cable as it is drawn.
-fn ask_cable(t: &mut App, ui: &mut egui::Ui) {
-    let title = tr!("settings.appearance.ask_cable");
-    row(ui, title, |ui| Toggle::new(&mut t.shell.state.ask_cable, title).author_id(ASK_CABLE).show(ui));
-    note(ui, tr!("settings.appearance.ask_cable_note"));
-}
-
 /// Draw the section.
 pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
     ui.set_max_width(ui.available_width().min(760.0));
@@ -255,37 +190,6 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
             default_themes(t, ui);
         },
     );
-    ui.add_space(space::L);
-    card(
-        ui,
-        tr!("settings.appearance.placing"),
-        |_| {},
-        |ui| {
-            join_in_line(t, ui);
-            ask_cable(t, ui);
-        },
-    );
-    ui.add_space(space::L);
-    // Where Settings opens.
-    let choices = crate::shell::state::SettingsOpens::ALL;
-    let names: Vec<&str> = choices.iter().map(|o| o.name()).collect();
-    let mut at = choices.iter().position(|o| *o == t.shell.state.settings_open_at).unwrap_or(0);
-    let before = at;
-    card(
-        ui,
-        tr!("settings.appearance.settings_title"),
-        |_| {},
-        |ui| {
-            let label = tr!("settings.appearance.settings_opens");
-            row(ui, label, |ui| Select::new(&mut at, &names, label).show(ui));
-            ui.label(egui::RichText::new(tr!("settings.appearance.opens_note")).small().color(ecad_widgets::color(ecad_widgets::SHELL.text_3)));
-        },
-    );
-    if at != before
-        && let Some(o) = choices.get(at)
-    {
-        t.settings_opens_command(&format!("{SETTINGS_OPENS_COMMAND} {}", o.word()));
-    }
     ui.add_space(space::L);
     // How a list longer than its room is shown, in every list.
     let choices = crate::shell::state::LongLists::ALL;
@@ -325,6 +229,4 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
     if on != t.shell.state.card_open.auto_collapse {
         t.auto_collapse_command(&format!("{AUTO_COLLAPSE_COMMAND} {}", if on { "on" } else { "off" }));
     }
-    ui.add_space(space::L);
-    card(ui, tr!("commands.tools.developer"), |_| {}, crate::settings::developer::show);
 }

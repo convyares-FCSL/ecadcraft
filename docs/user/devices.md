@@ -171,7 +171,7 @@ Any letters are accepted (`-SR01`, `-TB01`): IEC 81346 is the default, never the
 cables share one set of tags, so a device `-W01` and a cable `-W01` clash.
 
 **The tag on the drawing.** A symbol's tag carries its function and location only where the symbol's box or
-page says otherwise (`=PUMP+CP1-K01`). Settings ▸ Tags and numbering has a choice for each: the full designation, its own
+page says otherwise (`=PUMP+CP1-K01`). Settings ▸ Text and tags has a choice for each: the full designation, its own
 level alone, or none ([How a tag shows it](locations.md#how-a-tag-shows-it)).
 
 **Change a tag** with F2 (the selected device), the device wheel's **Edit tag**, or the Tag field
@@ -240,7 +240,7 @@ have an `X01`.
   faint, marked *inherited*. A location or function typed on the sub-part itself (in Properties, or with `setlocation` and
   `setfunction`) wins, for it and for its own sub-parts.
 
-Settings ▸ Standards ▸ Tags ▸ **Separator between a device and its sub-part** (`tags.sub.separator`): `space`
+Settings ▸ Text and tags ▸ **Between a device and its part** (`tags.sub.separator`): `space`
 (the default, `-B07 X01`) or 1 to 3 marks that are not letters, digits, dots, colons or commas (`/` gives
 `-B07/X01`). A PLC slot can be named by its node and number the same way ([PLC](plc.md#nodes-and-slots)): both
 Devices lists then show it by that name, after its node, and find it by that name or its own tag. Its Tag cell is then
@@ -487,7 +487,7 @@ it as one undo step.
 
 ### Provisional tags
 
-**Settings ▸ Tags and numbering ▸ Provisional tags until Finalise** gives new devices
+**Settings ▸ Text and tags ▸ Provisional tags** gives new devices
 `-K?1`, cables `-W?1` and new nets `24V-?` until you finalise. Checks lists each provisional tag
 and the provisional wire numbers, each with **Finalise**. **Finalise numbering** (Ctrl+Space) numbers
 them after the highest number in use, in drawing order. Issuing a revision with provisional items
@@ -498,8 +498,8 @@ Typed: `numbering {"provisional":true}` (answers `provisional`, `padding` and `c
 
 ### Tag settings
 
-**Settings ▸ Tags and numbering**: **Digits**, **Case** (Upper case or As typed), **Leading -
-on tags**, and each symbol's **Prefix**, with an example of how `k5` is written. Typed:
+**Settings ▸ Text and tags**: **Digits in a tag**, **Capitals in tags** (Upper case or As typed), **Leading -
+on tags**, and each symbol's **Tag letters**, with an example of how `k5` is written. Typed:
 `tagsettings {"padding":3,"prefixes":{"coil":"KA"}}` (`null` for a symbol goes back to its
 built-in prefix; `tagsettings {}` lists them). A busbar has no symbol: its prefix (built-in `WB`) is the key
 `busbar` (`tagsettings {"prefixes":{"busbar":"WS"}}`).

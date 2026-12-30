@@ -14,7 +14,7 @@
 //!   **Changes** (each accepted change and each refusal, newest first, at most
 //!   [`crate::agent::status::MAX_LISTED`]; Undo session in its foot; a line when there are none).
 //! - The controls of Status and What an agent may do are [`crate::agent::controls`]'s, shared with
-//!   Settings ▸ Agent access, and work in every state.
+//!   Settings ▸ Agent, and work in every state.
 //! - Selecting a change row (click, or Up/Down while the list has focus; Home and End go to the
 //!   newest and oldest) outlines it on the page; Enter or its `→ page` link shows it
 //!   (`ui.agentpanel {"show": seq}`); **Undo to here** on the selected row runs
@@ -200,7 +200,7 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
                 t.cad.session.echo(crate::text::label(GUIDE).to_string());
                 t.dialogs.notice = Some(crate::text::label(GUIDE).to_string());
             }
-            Act::Settings => t.open_settings(crate::settings::Section::AgentAccess),
+            Act::Settings => t.open_settings(crate::settings::Section::Agent),
             Act::History(seq) => t.open_history_at(seq),
         }
     }

@@ -57,7 +57,7 @@ the order you added them.
 - **Start number and Renumber pages**: a folder row's menu has **Start number…** (`100`; empty clears)
   and **Renumber pages**, for that folder. A folder shows `Start number: 200`, or `Start number: –` while it has none, as a new folder
   does. **Pages ▸ Renumber** in the ribbon numbers the whole book in one step: from 1, each folder with a start number from it, and
-  the pages of a folder with `–` on from the page before them, by the page number step in **Settings ▸ Tags and numbering**. After
+  the pages of a folder with `–` on from the page before them, by the page number step in **Settings ▸ Text and tags**. After
   `200` and `201` in one folder, the next folder with `–` has `202` and `203`. Numbers are never rewritten until you press it
   and answer **Yes** to **Are you sure?**
 - **Duplicate** a page: the ribbon's **Pages ▸ Duplicate**, a page's wheel or its menu in the Page browser. The copy goes
@@ -93,7 +93,7 @@ A page's type is its own, else its page kind's (a cover, revision history or con
 sheet page; a BOM, terminal plan, cable schedule, PLC nodes, I/O list, I/O test sheet or network page is a Report page), else
 Schematic. Change it under **Type** in the [page's properties](properties.md#a-page).
 
-**File ▸ Settings ▸ Page types** lists the types with their sheet, frame, title block,
+**File ▸ Settings ▸ Sheets ▸ Page types** lists the types with their sheet, frame, title block,
 zones and page count. The right panel edits the selected type. **+ Page type** copies it. **Checks and
 references** off means the type's pages get no electrical checks, no cross-references and no device or
 wire numbering; the built-in **Plain** type, for imported drawings and notes, has it off. The project's
@@ -108,8 +108,8 @@ four sides. The zones run over the whole frame, title block included. References
 
 Sheets: A4 to A0, and the US sizes Letter (ANSI A), Legal, Tabloid (ANSI B) and ANSI C to E, each landscape or portrait
 with its own grid (A2 is 12 × 8, A2 portrait 8 × 12), or a custom size of 210 to 2400 mm a side, each
-with columns and rows numbered or lettered. Set the project's sheet in **Settings ▸ Sheet and frame**, a type's in **Settings ▸ Page
-types**, or one page's in its page properties. Changing the grid changes
+with columns and rows numbered or lettered. Set the project's sheet in **Settings ▸ Sheets**, a type's in **Settings ▸ Sheets ▸
+Page types**, or one page's in its page properties. Changing the grid changes
 reference texts on every page.
 
 A project may mix sizes: each page of a PDF is the size of its sheet, and a printer gets each on its own paper.
@@ -135,11 +135,11 @@ Typed: `showtext {"kind":"manufacturer","show":"no","page":"<id>"}`.
 
 The built-in frame's title block shows the project's and the page's facts: a revision table (newest at
 the top), a logo box with the Company under it, Site, Project number, Project title, Customer, Status, Title, Drawing no.,
-Rev, Function, Location, Size, and the Page, Next and Of counters. The values come from **Settings ▸ Project info** and the
+Rev, Function, Location, Size, and the Page, Next and Of counters. The values come from **Settings ▸ Project** and the
 page's properties; nothing is drawn by hand, and a value left blank prints blank. Its rows, columns and number of revisions
-are set in **Settings ▸ Sheet and frame** ([styles](styles.md#what-a-printed-page-looks-like)).
+are set in **Settings ▸ Sheets** ([styles](styles.md#what-a-printed-page-looks-like)).
 
-**Settings ▸ Project info** shows a picture of the title block of the page shown, with what it prints now, also while you
+**Settings ▸ Project** shows a picture of the title block of the page shown, with what it prints now, also while you
 type. Each of the project's own fields is lit where it prints: click one to go to its box. A field that no title block of
 the project has says so under its box; **Edit title block** opens the block in the editor below, to add it. On A4, Letter and Legal portrait there is no room for the revision table: the
 block has the rest, **Rev** included, and a Revision history page lists the revisions.
@@ -210,7 +210,7 @@ The kinds:
 | --- | --- |
 | Cover | The project title, customer and site, Notes, Wire colours, Symbol legend, Revisions, Structure tags |
 | Contents | Every page in book order with its Rev and Date (the book's newest issued revision), description and folder; a report's every sheet on a line of its own (its own number) |
-| Revision history | The issued revisions, newest first, or oldest first with **Revisions page order** (`revisions.page.order`) |
+| Revision history | The issued revisions, newest first, or oldest first with **Revisions page lists first** (`revisions.page.order`) |
 | Parts list | The BOM, one block per location (see [Reports](reports.md)) |
 | Terminal plan, Terminal strips | See [Terminal strips](terminal-strips.md#strip-pages) |
 | Cable schedule | See [Cables](cables.md) and [Reports](reports.md#cable-schedule) |
@@ -236,7 +236,7 @@ Contents on or off: off removes the page, undo brings it back), under the page's
 are generated rows you can hide, reorder or relabel; Revisions are read only here. The symbol legend lists
 only the symbols placed. On screen each derived block has a dashed outline that does not print.
 
-**Dates** print as **Printed dates** says (`print.date_format`: `iso` YYYY-MM-DD, `dmy` DD/MM/YYYY, `mdy`
+**Dates** print as **Dates print as** says (`print.date_format`: `iso` YYYY-MM-DD, `dmy` DD/MM/YYYY, `mdy`
 MM/DD/YYYY). A revision also has the dates it was drawn, checked and approved, filled in when you
 [release](releases.md#release). A title block shows them with the **Drawn date**, **Checked date** and **Approved date**
 fields (the palette's **Drawn, checked, approved dates** drops all three). Name them in the revisions page's columns with your own headings,
@@ -245,7 +245,7 @@ or its date not given prints `---`.
 
 ### Drawing language
 
-**Settings ▸ Sheet and frame ▸ Drawing language** (`print.language`: `english`, `german` or `french`) is the language the
+**Settings ▸ Standard ▸ Drawing language** (`print.language`: `english`, `german` or `french`) is the language the
 project's pages and reports print in. It belongs to the project, or to its standard, and has nothing to do with the
 language the app is shown in: work in English and give a German customer German drawings.
 

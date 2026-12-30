@@ -108,9 +108,9 @@ pub enum ShellRun {
     /// Move the page shown one place up or down in the book.
     MovePage(bool),
     RenumberPages,
-    /// Settings ▸ Sheet and frame.
+    /// Settings ▸ Sheets.
     SheetSettings,
-    /// Settings ▸ Project info.
+    /// Settings ▸ Project.
     ProjectInfo,
     /// Library ▸ Title blocks.
     TitleBlocks,

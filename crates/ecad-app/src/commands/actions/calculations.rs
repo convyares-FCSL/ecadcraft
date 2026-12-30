@@ -12,8 +12,8 @@ pub(crate) const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("simulate", "a read for an agent or a script: it tries the circuit and changes nothing"),
     ("powergroup", "Settings \u{25b8} Panel, power and ratings: Diversity groups; a load's Properties, Diversity group"),
     // The Rating section of Project ▸ Wires and Cables, and
-    // Settings ▸ Standards ▸ Rating tables; no wheel slot.
+    // Settings ▸ Panel and power ▸ Rating tables; no wheel slot.
     ("rating", "the Rating section of Project ▸ Wires and Cables"),
-    ("ratingtable", "Settings ▸ Standards ▸ Rating tables"),
+    ("ratingtable", "Settings ▸ Panel and power ▸ Rating tables"),
     ("ratings", "a read; the Rating sections show the same results"),
 ];

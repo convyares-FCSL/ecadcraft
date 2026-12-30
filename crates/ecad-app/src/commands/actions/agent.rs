@@ -11,7 +11,7 @@ pub(crate) const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     // What an agent reads first and how it wires two points without drawing; a person draws with Wire.
     ("project", "None: agents and commands read the project at a glance"),
     ("connectpoints", "None: agents and commands wire two connection points; a person draws with Wire"),
-    ("agentaccess", "Settings ▸ Agent access"),
+    ("agentaccess", "Settings ▸ Agent"),
     ("agentsession", "the Agent panel"),
     ("ecadinspect", "developer tools"),
 ];

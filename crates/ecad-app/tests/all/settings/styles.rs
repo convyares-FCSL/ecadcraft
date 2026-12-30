@@ -34,7 +34,7 @@ fn fixture() -> H {
 #[test]
 fn the_header_makes_a_standard_and_the_status_bar_names_it() {
     let mut h = fixture();
-    h.state_mut().open_standards(None);
+    h.state_mut().open_standard(None);
     h.run_steps(3);
     assert!(h.query_by_id(standards::HEADER).is_some());
     click(&mut h, standards::MAKE);
@@ -59,14 +59,16 @@ fn the_header_makes_a_standard_and_the_status_bar_names_it() {
 #[test]
 fn a_style_field_applies_in_one_transaction_and_patches_one_row() {
     let mut h = fixture();
-    h.state_mut().open_standards(None);
-    h.run_steps(3);
-    for (_, tab, _) in standards::CATALOGUES {
-        assert!(h.query_by_id(tab).is_some(), "{tab}");
+    for (word, _) in standards::CATALOGUES {
+        h.state_mut().open_catalogue(*word);
+        h.run_steps(4);
+        let v = &h.state().settings.standards;
+        assert_eq!(v.cats[v.catalogue].0.catalogue.catalogue, *word, "it opens on its page");
     }
-    click(&mut h, standards::CATALOGUE_STYLES);
+    h.state_mut().open_catalogue(ecad_model::StyleCatalogue::Text);
+    h.run_steps(4);
     let v = &h.state().settings.standards;
-    assert_eq!(v.catalogue, 1);
+    assert_eq!(v.catalogue, 0);
     let (text, _) = &v.cats[0];
     let tag = text.key_of(&StyleRef::Builtin("tag".into())).unwrap();
     let rows = ecad_widgets::table::TableSource::keys(text).len();
@@ -133,7 +135,7 @@ fn the_inspector_chooses_a_text_style_for_the_device() {
 }
 
 /// Screenshots for a person to look at (written when `ECAD_TESTER_SHOTS` names a folder and a
-/// wgpu adapter exists; never committed): Settings ▸ Standards on the text and wire catalogues
+/// wgpu adapter exists; never committed): Settings ▸ Standard on the text and wire catalogues
 /// with a style's detail, a 24 V wire's Wire type row in the inspector, and one page printed mono
 /// and in colour (PDF, beside the PNGs).
 #[test]
@@ -158,16 +160,15 @@ fn look_check_screenshots() {
         }
     };
 
-    // Settings ▸ Standards: the text styles with Tag's detail, then the wire types.
-    h.state_mut().open_standards(None);
-    h.run_steps(3);
-    click(&mut h, standards::CATALOGUE_STYLES);
+    // Settings ▸ Text and tags: the text styles with Tag's detail, then the wire types.
+    h.state_mut().open_catalogue(ecad_model::StyleCatalogue::Text);
+    h.run_steps(4);
     let tag = h.state().settings.standards.cats[0].0.key_of(&StyleRef::Builtin("tag".into())).unwrap();
     h.state_mut().settings.standards.style_focus = Some(tag);
     h.run_steps(4);
     save(&h, "050-standards-text.png");
-    // Wire types stand in Wiring, and are led to from here.
-    click(&mut h, standards::WIRE_TYPES);
+    // Wire types stand in Wiring.
+    h.state_mut().open_catalogue(ecad_model::StyleCatalogue::Wire);
     assert!(h.state().wire_types_shown() && !h.state().shell.settings_open);
     h.run_steps(4);
     save(&h, "050-wire-types.png");
@@ -262,7 +263,7 @@ fn shown_standards() -> H {
     // A wire runs between two connection points.
     crate::common::points_at(h.state_mut(), &[(0.0, 50.0), (60.0, 50.0)]);
     ok(&mut h, r#"wire {"points":[[0,50],[60,50]],"potential":"24V"}"#);
-    h.state_mut().open_standards(None);
+    h.state_mut().open_standard(None);
     h.run_steps(3);
     h
 }
@@ -307,24 +308,29 @@ fn a_change_of_a_type_patches_and_rebuilds_none() {
     assert_eq!(counters(&h).0, rebuilds);
 }
 
-/// The catalogue strip names each catalogue `ecad.standards.catalogue.<word>` (`ecad.standards.defaults` and
-/// `.text_styles` stay as aliases); the standard header and its Make button are named.
+/// Every table of styles and types opens from a line named after it on its page; the standard header and its Make button
+/// are named.
 #[test]
-fn the_catalogue_strip_and_the_header_are_named() {
-    let h = shown_standards();
-    let missing: Vec<String> = ["defaults", "text", "location", "frame"]
-        .iter()
-        .map(|w| format!("ecad.standards.catalogue.{w}"))
-        .filter(|n| h.query_by_id(n).is_none())
-        .collect();
+fn the_tables_of_styles_and_the_header_are_named() {
+    let mut h = shown_standards();
     assert!(h.query_by_id("ecad.standards.header").is_some(), "header");
     assert!(h.query_by_id("ecad.standards.header.make").is_some(), "Make a standard");
-    assert!(missing.is_empty(), "tab names missing: {missing:?}");
+    for (word, _) in standards::CATALOGUES {
+        h.state_mut().open_catalogue(*word);
+        h.run_steps(4);
+        let id = ecad_app::settings::page::opens_id(ecad_app::settings::lines::Own::Catalogue(*word));
+        assert!(h.query_by_id(&id).is_some(), "{id}");
+    }
 }
 
-/// The line that leads to Wiring ▸ Wire types.
+/// The line on Wires and cables that leads to Wiring ▸ Wire types.
 #[test]
-fn the_line_to_the_wire_types_is_named() {
-    let h = shown_standards();
-    assert!(h.query_by_id("ecad.standards.catalogue.wire").is_some());
+fn a_line_leads_to_the_wire_types() {
+    let mut h = shown_standards();
+    let line = ecad_app::settings::lines::LINES.iter().find(|l| l.own == Some(ecad_app::settings::lines::Own::Wiring)).unwrap();
+    h.state_mut().open_line(line, None);
+    h.run_steps(10);
+    egui_kittest::kittest::Queryable::get_by_label(&h, "Wire types").click();
+    h.run_steps(4);
+    assert!(h.state().wire_types_shown() && !h.state().shell.settings_open);
 }

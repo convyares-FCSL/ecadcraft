@@ -49,7 +49,7 @@ and go round at the ends. When the Checks screen shows no row with a place, they
 one. When you have put a check right, **Next** is the one that came after it. A check on a panel's page changes to
 Panels. The keys work in every workspace, so they go on from there, and Release ▸ Checks has the same two buttons.
 
-A list longer than its room has pages, with a page bar under it (PgUp and PgDn turn a page); Settings ▸ Appearance ▸ **Long
+A list longer than its room has pages, with a page bar under it (PgUp and PgDn turn a page); Settings ▸ Look ▸ **Long
 lists** makes it one scrolling column.
 
 The Release dialog shows the same checks grouped for a release; see [releases.md](releases.md).
@@ -138,7 +138,7 @@ or `"name": ""` takes the level below's; `"reset": true` removes the level's rul
 company's again. `requirenofields {}` is Require none: no field is required, the names stay. Copying a standard from another project brings its rules.
 
 **Project** has the project's own details (Project title, Project number, Drawing number, Customer, Site, Company and
-Status: Settings ▸ Project info). None is required until you say so; one that is, and is blank, is a row of its own:
+Status: Settings ▸ Project). None is required until you say so; one that is, and is blank, is a row of its own:
 `The project has no Site`.
 
 Every field is counted, by its object: the project, devices, part lines and accessories, items, enclosures, rails and
@@ -227,7 +227,7 @@ right**: each topic says what it does not see.
 | [Wire type not found; drawn without one](checks/nets.md#wire-type-not-found-drawn-without-one) | `wire-type-unknown` | Note |
 | [Wire smaller than the minimum size of its potential](checks/nets.md#wire-smaller-than-the-minimum-size-of-its-potential) | `wire-under-minimum` | Warning |
 | [Wire of a size its terminal or ferrule does not take](checks/nets.md#wire-of-a-size-its-terminal-or-ferrule-does-not-take) | `wire-size-not-taken` | Warning |
-| [Wire length not set (set an allowance in Standards)](checks/nets.md#wire-length-not-set-set-an-allowance-in-standards) | `wire-allowance` | Note |
+| [Wire length not set (set an allowance in its wire type)](checks/nets.md#wire-length-not-set-set-an-allowance-in-its-wire-type) | `wire-allowance` | Note |
 
 ### Devices, tags, locations and functions
 
@@ -464,7 +464,7 @@ conditions has none. Each says its own sentence: `-G01's loads draw 10.6 A; its 
 | [Devices with no heat loss typed](checks/power.md#devices-with-no-heat-loss-typed) | `heat-no-loss` | Note (one row per enclosure) |
 
 A supply's row (and a load fed twice) offers **Show in Power**; an enclosure's **Show in Heat**, or **Choose heat
-transfer** for `heat-no-transfer` (**Open Standards ▸ Power** while the heat-transfer table is empty); a
+transfer** for `heat-no-transfer` (**Open the heat table** while the heat-transfer table is empty); a
 potential's row, and a cable's `rating-supply-no-voltage`, **Open potentials**. A `power-potential-unfed` row names a Fed by
 that is not a source (`24V: 1 net reaches no supply; Fed by -P01, which is not a source`), else asks for one.
 

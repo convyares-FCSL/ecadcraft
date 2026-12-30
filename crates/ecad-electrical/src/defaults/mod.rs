@@ -4,7 +4,7 @@
 //! Each area owns one file and its own `ENTRIES` list; [`data::LISTS`] chains them. The registry's
 //! mechanism (entries, kinds, levels, resolution) is [`ecad_model::registry`]: read a value with
 //! [`ecad_model::registry::resolve`] or a typed reader over it, never by writing the number where
-//! it is used. The read-only `defaults` command and Settings ▸ Standards list the entries;
+//! it is used. The read-only `defaults` command and Settings ▸ Standard list the entries;
 //! `setdefault` writes them at a level.
 
 use ecad_model::Document;

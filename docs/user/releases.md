@@ -14,7 +14,7 @@ file: `The project has no file yet: use Save As first, so the revision is kept w
 then every issued one, newest first (Rev, Date, Description, Drawn, Checked, Approved, State, Released
 to). The pending row's cells are typed in place, one undo step each; issued rows are read. **Properties**
 shows the picked revision: Identity, People, the project's own revision columns, and where it was
-released to. Settings ▸ Project info ▸ **Revisions…** comes here.
+released to. The scheme they follow is in Settings ▸ Lists and release.
 
 The ribbon: **Release** (below), **Issue** (it opens the Revisions window, which asks first), **Reopen**
 and **Open folder** for the picked issued revision, **History**, and **Compare** (below).
@@ -80,7 +80,7 @@ Typed: `cloudchanges {}`, or `cloudchanges {"from":"A"}`.
 ## Pending changes
 
 Once the drawing changes after the newest issue, the title block's revision box shows a marker.
-**Settings ▸ Revisions ▸ Pending changes** chooses it: **D*** (the last rev with a
+**Settings ▸ Lists and release ▸ Mark changes not yet released** chooses it: **D*** (the last rev with a
 star, the default), **E (draft)** (the next rev, marked draft) or **Off**. Undoing back to the
 issued state removes the marker; filling in the next revision's fields or changing an output set does not count as a change.
 
@@ -208,9 +208,9 @@ four **stages** in order, each **numbers** (a prefix such as `P`, the digits, th
 they read as `1` and `0` on a print). Letters run on past `Z` as `AA`, `AB` …. Two stages that could spell the same
 rev are refused: give them different prefixes.
 
-In **Settings ▸ Project info ▸ Revisions**, each stage is a row: Numbers or Letters, its Prefix, then Digits and First
+In **Settings ▸ Lists and release ▸ Revision letters or numbers**, each stage is a row: Numbers or Letters, its Prefix, then Digits and First
 (0 or 1) for numbers, or "– first" and Skip for letters; × removes a stage and **+ Stage** adds one. **Revisions run**
-shows how the revisions will run as you type (`1, 2, 3, …, A, B, C, …`), or what is wrong. Save writes it. Once a
+shows how the revisions will run as you type (`1, 2, 3, …, A, B, C, …`), or what is wrong. **OK** writes it. Once a
 revision is issued the card shows the scheme and "Fixed: Rev 1 is issued."
 
 The Release dialog starts the next stage at this issue with its switch ("Start the next stage at this issue: Rev A
@@ -231,6 +231,6 @@ refused, naming the next one. Once a revision is issued the scheme stays.
 ## Limits
 
 - No transmittal, zip or upload; one folder layout; no DWG, DXF or XLSX in the folder.
-- No approval or signatures: Checked and Approved are text fields. Settings ▸ Project info's
+- No approval or signatures: Checked and Approved are text fields. Settings ▸ Project's
   people and approval card is a placeholder.
 - No folder per branch.

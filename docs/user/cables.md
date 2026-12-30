@@ -27,7 +27,7 @@ What cannot be so is said under its box, and the card stays open: a name another
 cores than wires crossed.
 
 **Don't ask again** in the card draws every cable from then on with the next tag, with no question. It is kept for you, not
-in the project: **Settings ▸ Appearance ▸ Placing symbols ▸ Ask about a cable as it is drawn** turns the question on again.
+in the project: **Settings ▸ Drawing ▸ Ask after a cable is drawn** turns the question on again.
 
 **The line of a cable is dashed**: its slash, and the trunk of a cable drawn as a fan, on screen, in print, in the PDF and in
 a DXF. Its cores stay solid. Settings ▸ Wires and cables ▸ **Cable line** (`wiring.cable_line`, `dashed` or
@@ -168,7 +168,7 @@ In traditional view each slash shows what the cable is, from its own data:
   `cableedit {"cable":"-W01","set":{"from":{"shield_earthed":"overall"},"to":{"shield_earthed":"none"}}}` (`none`,
   `overall`, `pairs`, `overall+pairs`; null for not said).
 - **Drain:** a dashed grey line from the screen's oval to the drain core's wire, with a dot there; the drain
-  core's label at the slash is **Drain core label** (Standards ▸ Cables, `wiring.cable_drain_label`, `SLD`).
+  core's label at the slash is **Name of a screen or drain core** (Settings ▸ Wires and cables, `wiring.cable_drain_label`, `SLD`).
 - **Twisted pairs** (the pairs of a grouped offer such as `2x2x0.5`): just past the slash, on the side away from
   the core labels, the pair's two wires cross, open and cross again over 10 mm. Only the drawing bends; the
   wires keep their own lines, and a pair whose wires bend or are not parallel there is drawn straight.
@@ -293,7 +293,7 @@ the project: it is saved, counts as a change and undoes.
   cable's cores, or use **Move text**: it goes beside the core nearest to where you drop it, and stays there when the
   line is drawn again; **Reset** puts it back. Typed, on the open page:
   `textplace {"kind":"cable_length","cable":"<id>","at":[x,y]}`, or `"reset":true`.
-- Settings ▸ Wires and cables ▸ **Cables** ▸ **Cables drawn as** (`wiring.cable_form`, `slash` or `text`) sets it for
+- Settings ▸ Wires and cables ▸ **Cables drawn as** (`wiring.cable_form`, `slash` or `text`) sets it for
   the project; a cable set apart from it keeps its own.
 - Typed: `cableview {"cable":"<id>","view":"text"}` draws one cable as text; `"view":"traditional"` gives it its
   slash again.
@@ -302,7 +302,7 @@ the project: it is saved, counts as a change and undoes.
   slash to right-click, so select one of its cores (or find it in Wiring ▸ Cables).
 - A core whose wire runs over several long legs prints its line on each leg at least `wire.cable_text.leg_min` long
   (default 60 mm); a wire with no such leg prints it once, on its longest. For one text on each line however long its
-  legs are, set **Shortest leg with its own cable text** (Settings, **Cables**) to 1000 mm. `textplace {"representation":"<line>",
+  legs are, set **Shortest wire with a cable text of its own** (Settings ▸ Wires and cables, under **More**) to 1000 mm. `textplace {"representation":"<line>",
   "kind":"wire_label","leg":2,"at":[x,y]}` moves the text of leg 2 (legs count from 0, the first segment) to the nearest
   point of that leg; `"reset":true` with `leg` puts that one back, without `leg` all of them. A dragged text keeps its
   leg. The places are stored on the line (`label_at`, a list of millimetres along it).
@@ -361,7 +361,7 @@ are on the ribbon.
 (it goes into a connector or a trunking entry). The end's **Gland** box in Properties holds the three, and the list's
 **Glands** column reads `M20, M25`.
 
-A gland is picked from the **gland types** (**Settings ▸ Standards ▸ Gland types**). A gland type has a **Gland size**,
+A gland is picked from the **gland types** (**Settings ▸ Wires and cables ▸ Gland types**). A gland type has a **Gland size**,
 the **Cable diameter from** and **to** it takes, two ticks, **For shielded cable** and **For armoured cable**, and its
 part. The standard sizes are there from the start, M12 to M63 and PG7 to PG48, as a size and nothing else: which
 diameters a gland takes is its manufacturer's to say. Add the glands you buy with **New gland type**, or give a standard
@@ -506,7 +506,7 @@ right (**Move up**, **Move down**, **Fold**). The order and the folds are rememb
   moves the rows. Cable, Cable type and Length are typed in
   their cells. **Cable type** is one of the project's cable types, by name (the demo has three, `H07RN-F 3G1.5`,
   `H07RN-F 4G1.5` and `H07RN-F 5G2.5`); a name that is no cable type is refused, and a new one is made in
-  **Settings ▸ Standards ▸ Cable types**. A click on a column's
+  **Settings ▸ Wires and cables ▸ Cable types**. A click on a column's
   heading sorts every cable by it, whatever page is shown. **Its page** shows a cable's first drawing in the book, as a click on a
   row of Checks about the cable does. The table shows a page at a time,
   ten cables at first, with the page numbers under it; **…** ▸ **5**, **10**, **15**

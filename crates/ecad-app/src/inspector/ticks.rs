@@ -1,5 +1,5 @@
 //! The texts of a symbol or a page, each with its tick, where that is set, and Reset where it is set here. The Symbol and
-//! Page cards draw the same rows; the project's are on Settings ▸ Text styles, with the same defaults.
+//! Page cards draw the same rows; the project's are on Settings ▸ Text and tags, with the same defaults.
 
 use super::{Cx, Inspector, InspectorAction, Row, setdefault_line};
 use crate::inspector::widgets as w;

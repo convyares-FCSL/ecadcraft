@@ -38,7 +38,7 @@ pub fn normalize(path: &str) -> Result<String, PathError> {
 }
 
 /// The standard of the `.ecadproj` project at `path`, opened read-only (the file is never changed):
-/// `standard {from}` and the Standards page's preview.
+/// `standard {from}` and Standard's preview.
 ///
 /// # Errors
 /// A path or file that does not open as a project, or a project with no standard.

@@ -1,4 +1,4 @@
-//! The agent access controls the Agent panel and Settings ▸ Agent access share, and the top-bar
+//! The agent access controls the Agent panel and Settings ▸ Agent share, and the top-bar
 //! icon's status mark.
 //!
 //! # Semantics

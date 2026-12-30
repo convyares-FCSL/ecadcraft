@@ -218,7 +218,7 @@ pub enum Action {
     GoToDevice(ecad_model::DeviceId),
     /// Checks' **Type its part…**: select the device's symbol with its Parts (BOM) section open.
     ChoosePart(ecad_model::DeviceId),
-    /// Checks' **Show in Settings**: Settings ▸ Project info.
+    /// Checks' **Show in Settings**: Settings ▸ Project.
     ShowDesignations,
     /// Checks' **Show**: Reports, BOM, Only ?.
     ShowReports,
@@ -237,7 +237,7 @@ pub enum Action {
     SetCores(ecad_model::CableId),
     NextFreeCore(ecad_model::WireId),
     ShowCables,
-    /// **Go to** Settings ▸ Standards at a style catalogue (`text`, `wire`…).
+    /// **Go to** Settings ▸ Standard at a style catalogue (`text`, `wire`…).
     OpenStandards(ecad_model::StyleCatalogue),
     /// A rating row's fix (Show rating, Use a size, Use Datasheet, Clear Protected by,
     /// Choose a table, Show the rated wires).
@@ -268,7 +268,7 @@ pub enum Action {
     UpdateFrom3d(ecad_model::EnclosureId),
     /// Detach this enclosure from 3D, or let it follow 3D again.
     LinkTo3d(ecad_model::EnclosureId, ecad_model::objects::panel::in_3d::LinkTo3d),
-    /// The warning level and the diversity groups: Settings ▸ Panel, power and ratings.
+    /// The warning level and the diversity groups: Settings ▸ Panel and power.
     OpenPowerSettings,
     /// **Open potentials**: Wiring ▸ Potentials.
     OpenPotentials,

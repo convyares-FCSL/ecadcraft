@@ -2,7 +2,7 @@
 //! themselves are one list of tables in the UI kit ([`Theme::all`]); every choice here is read from it, so a theme added
 //! there is offered here with no change.
 //!
-//! - What is in use is a theme by name, or Auto ([`Choice`]). The bottom bar's theme button and Settings ▸ Appearance pick
+//! - What is in use is a theme by name, or Auto ([`Choice`]). The bottom bar's theme button and Settings ▸ Look pick
 //!   it, and the `ui.theme` command.
 //! - A person has a default light theme and a default dark one. The light/dark button at the top right switches between
 //!   the two, and Auto uses the same two. Picking a theme does not change them.

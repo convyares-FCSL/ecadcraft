@@ -1390,7 +1390,7 @@ impl App {
                     };
                     self.plc_ribbon(a);
                 }
-                ShellRun::SheetSettings => self.open_settings(crate::settings::Section::Sheet),
+                ShellRun::SheetSettings => self.open_settings(crate::settings::Section::Sheets),
                 ShellRun::ProjectInfo => self.open_settings(crate::settings::Section::Project),
                 ShellRun::TitleBlocks => {
                     self.set_workspace(Workspace::Library);

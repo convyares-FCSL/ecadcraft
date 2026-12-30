@@ -11,7 +11,7 @@ Words used here are in the [glossary](../reference/glossary.md).
 ## How a reference reads
 
 A reference names a page number and a zone of that page's frame. The project chooses the style in
-**Settings ▸ References and contacts ▸ Style**:
+**Settings ▸ Sheets ▸ Reference reads**:
 
 | Style | Example | Means |
 | --- | --- | --- |
@@ -75,11 +75,11 @@ offers them as one power pole, `L/T P`: the output then takes points `L` and `T`
   Qty of 2 adds them twice, and an accessory of part type Spare adds none. **Contacts offered** shows them added up (`3P+2NO+1NC`
   for a part of `3P+1NO` with a block of `1NO+1NC`) and faint, marked **the part's**, until you type one there: a list typed on the device wins, and clearing it brings the parts' back.
 - **Contact table** (Symbol properties) places the table: Project default, Below, Right or Off. Off hides
-  the table; the places under the contacts stay. The project default is **Settings ▸ References and contacts ▸
-  Contact tables**.
+  the table; the places under the contacts stay. The project default is **Settings ▸ Sheets ▸
+  Contact table**.
 - **Below** always puts it in the same spot: its title starts 10 mm under the coil's lower connection point (under a
   breaker's or a switch's lowest one), so a 0 V wire run from coil to coil has room above it. Set the distance for the whole
-  project in **Settings ▸ References and contacts ▸ Contact table below its coil**, in the project's length unit. ECAD moves
+  project in **Settings ▸ Sheets ▸ Contact table below its coil**, in the project's length unit. ECAD moves
   no table to find room: where one lies on something, drag it. A table you placed stays where you put it.
   A table over the title block is a [check](checks/devices.md#contact-table-over-the-title-block).
 - The table is **one object**: a click selects all of it, and dragging it (or MOVE) keeps it where it is dropped,
@@ -111,7 +111,7 @@ the look of every table in the project. They need no tag prefix and no connectio
 - **All contacts** (new projects): every contact the device has. One that is not drawn is a grey row with its numbers, its
   symbol and `—` for its place: it is free. A device whose contacts nobody has typed lists the drawn ones.
 - **Used only**: the drawn contacts, each with its place. A device with none drawn has no table.
-- **Project** follows the project's choice: Settings ▸ References and contacts ▸ **Contact table rows**.
+- **Project** follows the project's choice: Settings ▸ Sheets ▸ **Contacts listed**.
 
 It changes what is printed, on the page, in the PDF and DXF files and in the preview. The device's own list of contacts
 in its panel, its hover and Checks always know them all.
@@ -125,7 +125,7 @@ and Checks does not count it as a contact too many.
 A description belongs to the device: type it in **Device properties**, and every symbol of the device prints the same words. A
 contact has none of its own. The contact table leaves the description out, as the coil above it prints it. Choose **Shown** under
 **Descriptions** in the coil's Symbol properties (Contact table) to print it once beside each drawn contact, to the right of the
-places; the project's choice is **Contact table descriptions** in Settings (`print.contact_table_descriptions`).
+places; the project's choice is **Descriptions in the contact table** in Settings ▸ Sheets (`print.contact_table_descriptions`).
 
 Neither the places nor the table can be edited or erased on their own: ECAD answers
 `The contact table is derived; move it with Move Mirror Table, or set it in Properties.`
@@ -243,14 +243,14 @@ the arrow or the thing it meets. To hide the number, see [Show and hide text](st
   press Enter, type the caption (Enter keeps the last one, `R` removes it).
 - The reference text goes with its arrow, so deleting it is refused: hide it or move it ([below](#move-a-reference)).
 
-Settings ▸ Standards ▸ **Reference arrows** holds how many places show before `+n` (3), the gaps, and the
+Settings ▸ **Sheets** holds how many places show before `+n` (3), the gaps, and the
 most space between arrows under one caption (20 mm). The caption's text style is **reference
 caption**.
 
 ### The arrow's symbol
 
 An arrow is drawn with a symbol of the library. Three are built in: **open**, **filled** and **hexagon**, a flag with the description
-inside it. The project's setting says which one new arrows take (Settings ▸ **References and contacts**).
+inside it. The project's setting says which one new arrows take (Settings ▸ **Sheets**).
 
 To make your own, open **Library ▸ Symbols**, find the one nearest to it under **References** and edit it: a built-in one
 is saved to the project as a copy. In the [symbol builder](library.md#draw-a-new-symbol) it has:

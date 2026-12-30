@@ -25,7 +25,7 @@ No canvas, no UI toolkit and no UI kit. It holds neither the screen's own appear
 
 ## Key types
 - `REGISTRY` (`ecad_model::registry::data::Registry`): what the `defaults` and `style` commands, the
-  Standards screen and Checks list. The engine passes it to commands and views.
+  Standard page and Checks list. The engine passes it to commands and views.
 - `text::fonts::FontLook`: answers `ecad_model::look::Look` over the drawing engine's
   `TextMetrics`; the electrical rules lay out and measure their texts through it.
 - `text::fonts::Fonts` and `DrawStyles`: the fonts found on this machine, per kind.

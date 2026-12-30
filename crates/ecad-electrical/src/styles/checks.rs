@@ -195,7 +195,7 @@ pub(crate) fn rows(doc: &Document, registry: &Registry) -> Vec<Check> {
                 page: None,
                 at: None,
                 object: Object::None,
-                said: Sentence::new("Wire length not set for {wire_type} (set an allowance in Standards)")
+                said: Sentence::new("Wire length not set for {wire_type} (set an allowance in its wire type)")
                     .with("wire_type", Fill::own(row.name.to_string()))
                     .also(row.id.text()),
                 fix: Some(Fix::OpenStandards(ecad_model::StyleCatalogue::Wire)),

@@ -516,15 +516,12 @@ fn screenshots_of_the_flyouts_placing_the_connector_builder_and_the_wheel() {
         name.into_iter().for_each(|name| shot(&h, name));
     }
     h.state_mut().cad.session.cancel();
-    // The saved types' card and the list the default is picked from.
-    h.state_mut().open_settings(ecad_app::settings::Section::Terminals);
+    // The saved types and the list the default is picked from.
+    h.state_mut().open_catalogue(ecad_model::StyleCatalogue::Connector);
     h.run_steps(4);
-    let pick = format!("{}.connector.builder.family", ecad_app::settings::topic::VALUE);
-    h.get_by_id(&format!("{}.0", ecad_app::settings::connector_types::RENAME)).scroll_to_me();
-    h.run_steps(4);
+    let pick = format!("{}.connector.builder.family", ecad_app::settings::page::VALUE);
     shot(&h, "settings-connector-types.png");
-    h.get_by_id(&pick).scroll_to_me();
-    h.run_steps(4);
+    crate::common::open_setting(&mut h, "connector.builder.family");
     h.get_by_id(&pick).click();
     h.run_steps(4);
     shot(&h, "settings-default-type.png");

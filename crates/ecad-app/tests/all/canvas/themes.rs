@@ -105,7 +105,7 @@ fn auto_follows_the_computer_between_the_defaults_while_ecad_runs() {
 #[test]
 fn settings_picks_the_theme_and_the_two_defaults_each_from_its_kind() {
     let mut h = harness();
-    h.state_mut().open_settings(ecad_app::settings::Section::Display);
+    h.state_mut().open_settings(ecad_app::settings::Section::Look);
     h.run_steps(3);
     let pick = |h: &mut Harness<'static, App>, row: &str, to: &str| {
         h.get_by_role_and_label(Role::Button, row).click();

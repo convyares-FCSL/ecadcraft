@@ -44,7 +44,7 @@ Where they differ, the symbol says so on the last line beside it, the location a
 `-K01` (`=F1+CP1`) drawn on a page whose function is `=F2` and location `+CP2` has `+CP1 =F1` there. It is the full
 designation, `+SITE+ROOM+CP1`.
 
-A project can print them in the tag instead, in Settings ▸ Tags and numbering, **Tag at a symbol**:
+A project can print them in the tag instead, in Settings ▸ Text and tags, **Tag at a symbol**:
 
 | Choice | A device in `+SITE+ROOM+CP1`, drawn elsewhere |
 | --- | --- |
@@ -99,7 +99,7 @@ All of it is done in Devices ▸ Structure (below), or typed (see [Command windo
 those under it: its tag, description, how many devices have it, how many pages are in it, and what uses it. Hover a tag
 for its full designation. Once a location has an enclosure its size is shown too; click it to go to its layout page. A page is counted in the entry it names, else in the one it takes:
 a panel layout page its enclosure's location, any other page the project's default; a page that shows a device with the
-entry is counted in it too (once). `Default` marks the project's default, which is set in Settings ▸ Project info.
+entry is counted in it too (once). `Default` marks the project's default, which is set in Settings ▸ Project.
 The ribbon acts on the list you last clicked in.
 
 - **Location** and **Function** (ribbon ▸ Add) open a line over that list: type the tag, or a whole path, and press Enter.
@@ -168,12 +168,12 @@ They work on the picked entry while its list has the keyboard (click a row, or T
 One box marks a place, a purpose or both: an outline labelled with a location (`+…`), a function (`=…`) or the two
 together. **Properties** says which it is. It is drawn in the box's location style: by default a fine dash-dot (a 1.2 mm dash, then a dot, 2 mm in all), which
 reads as dash-dot even round a small assembly box on the printed page. The style's line type can be dashdot, dashed (a
-fine 2 mm dash) or continuous (Settings ▸ Standards ▸ Location boxes, or `setstyle {"catalogue": "location", "id": "box",
+fine 2 mm dash) or continuous (Settings ▸ Text and tags ▸ **Location box styles**, or `setstyle {"catalogue": "location", "id": "box",
 "fields": {"line_type": "dashed"}}`); wire types draw the same patterns. Boxes are drawing aids, not devices. Where boxes
 nest, the innermost wins.
 
 A box's label shows the tag, the description from the project's list, or both (`+CP1 - Control panel`, as built in).
-**Location boxes show** in Settings ▸ Tags and numbering sets it for the project, and **Shows** in Properties for one
+**Location boxes show** in Settings ▸ Text and tags sets it for the project, and **Shows** in Properties for one
 box. An entry with no description shows its tag.
 
 Draw one with **Location** or **Function** (Draw ▸ Home or Annotate; **L** for Location): press at one corner, drag to the
@@ -215,7 +215,7 @@ Selecting a box's outline or label shows its section in Device properties: **Fun
 **Shows**, the three choices of where the name goes, **Panel temperature (°C)** (used by the [rating checks](circuits.md); [Heat](power.md#heat-of-an-enclosure) says
 when the temperature worked out is used instead), **Style**, **Vertices** and
 **Devices inside**. An unset Shows, panel temperature or style shows the project's, faint. Box styles are in
-Settings ▸ Standards ▸ **Location boxes**.
+Settings ▸ Text and tags ▸ **Location box styles**.
 
 ## Outline of a device or a PLC card
 

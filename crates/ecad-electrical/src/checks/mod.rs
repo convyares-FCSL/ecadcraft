@@ -156,7 +156,7 @@ pub enum Fix {
     UseContext(DeviceId, crate::locations::designations::Aspect),
     /// **Set location** / **Set function**: the inspector's row of that device or box.
     SetDesignation(DeviceId, crate::locations::designations::Aspect),
-    /// **Show in Settings**: Settings ▸ Project info: the project's details, its functions and locations.
+    /// **Show in Settings**: Settings ▸ Project: the project's details, its functions and locations.
     ShowDesignations,
     /// Open Reports on the BOM tab with Only ? on.
     ShowReports,
@@ -223,7 +223,7 @@ pub enum Fix {
     /// **Choose part**: go to what has nothing bought (a device, with its Parts (BOM) section open; an enclosure, rail,
     /// trunking run or busbar, on its panel page) to give it a part.
     ChoosePart(crate::reports::Owner),
-    /// **Go to** Settings ▸ Standards at this catalogue (`text`, `wire`…).
+    /// **Go to** Settings ▸ Standard at this catalogue (`text`, `wire`…).
     OpenStandards(ecad_model::StyleCatalogue),
     /// A page type or folder start row's fix.
     Page(crate::pages::page_types::PageFix),
@@ -239,7 +239,7 @@ pub enum Fix {
     SetBasis(crate::circuits::RatedSubject, ecad_model::objects::wire::Basis),
     /// **Clear Protected by**.
     ClearProtectedBy(crate::circuits::RatedSubject),
-    /// **Choose a table**, **Set project bundling**: Settings ▸ Standards ▸ Defaults at Rating.
+    /// **Choose a table**, **Set project bundling**: Settings ▸ Panel and power at the rating table.
     ChooseRatingTable,
     /// **Show** the rated wires (Project ▸ Wires).
     ShowRatedWires,
@@ -266,9 +266,9 @@ pub enum Fix {
     ChooseHeatTransfer(ecad_model::EnclosureId),
     /// **Update from 3D**: take the drawing 3D last sent of the enclosure, or answer its questions.
     UpdateFrom3d(ecad_model::EnclosureId),
-    /// **Open Standards ▸ Power**: Settings ▸ Standards at the heat-transfer catalogue.
+    /// **Open the heat table**: Settings ▸ Panel and power at the heat-transfer table.
     OpenPowerStandards,
-    /// **Open potentials**: Settings ▸ Pages and sheets at the Potentials table.
+    /// **Open potentials**: Wiring ▸ Potentials.
     OpenPotentials,
 }
 

@@ -1,7 +1,7 @@
 # Localization
 
 How ECAD's on-screen text is translated: the catalogs, the `tr!` macro, pending files and the review sheet.
-The interface language itself is chosen in Settings ▸ Appearance (see `docs/user/projects.md`).
+The interface language itself is chosen in Settings ▸ Look (see `docs/user/projects.md`).
 
 ## Messages and catalogs
 
@@ -139,7 +139,7 @@ summaries (`3 wires · 4 connection points`), which `text::sentence` still reads
 `Sentence` when it is next touched; none is stored.
 
 English that Core crates give the app (page type names and their notes, generated page kinds, property labels,
-text style names, report column headings, the Standards list's setting names, groups and catalogue names) and the
+text style names, report column headings, the full list's setting names, groups and catalogue names) and the
 app's own English tables (the report list, the Shortcuts list, the agent access modes) are in `en.json` like any
 other message, and the app reads them with `text::label` where it draws them. The UI kit's own words (a toggle
 cell's yes and no, its accessible names) are messages too; the kit looks them up through the translator the app
@@ -170,7 +170,7 @@ control takes less padding and then a smaller type, and the Rating rows' labels 
 The guard reads the selection cards one at a time (Page, Device, Symbol, Checks, each open on its own so it has the whole
 column), so a word in any card is held to it, and the no-English guard reads the same cards for every scenario. The same
 guard walks every page of Settings at three window widths, in English, German and French: the table toolbar (filter,
-chips, Group) wraps onto a second line beside the row count and Copy as CSV, the Standards table leaves out its Key and
+chips, Group) wraps onto a second line beside the row count and Copy as CSV, the table on Standard leaves out its Key and
 Group columns in a narrow window and the detail takes a smaller share, a segmented control with a longer word shares the
 row by word width, and a form label in Settings wraps. A text field is not counted: it scrolls what is typed in it. What
 the Settings pages still do at a laptop's width in English (the Pages tab's lists, the Project page's numbering rows) is

@@ -1,4 +1,4 @@
-//! Pictures of title blocks. [`paint`] is a small one of a whole block, for a list. [`Picture`] is the one in Settings ▸ Project info: the block of the page shown, with what it prints now. Each of
+//! Pictures of title blocks. [`paint`] is a small one of a whole block, for a list. [`Picture`] is the one in Settings ▸ Project: the block of the page shown, with what it prints now. Each of
 //! the project's own fields is lit where it prints; a click on one goes to its box.
 
 use std::collections::{BTreeMap, BTreeSet};

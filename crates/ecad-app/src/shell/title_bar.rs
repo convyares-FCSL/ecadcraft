@@ -56,7 +56,7 @@ const SEARCH_ROOM: f32 = 320.0;
 enum HelpPick {
     /// The user guides, read on Home.
     Guides,
-    /// Settings ▸ Shortcuts.
+    /// Settings ▸ Keys.
     Shortcuts,
     /// Home ▸ What's new.
     WhatsNew,
@@ -265,7 +265,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
     }
     match help_pick {
         Some(HelpPick::Guides) => t.open_help(),
-        Some(HelpPick::Shortcuts) => t.open_settings(crate::settings::Section::Shortcuts),
+        Some(HelpPick::Shortcuts) => t.open_settings(crate::settings::Section::Keys),
         Some(HelpPick::WhatsNew) => t.open_home_at(crate::shell::home::View::WhatsNew),
         Some(HelpPick::About) => t.open_home_at(crate::shell::home::View::About),
         Some(HelpPick::Report) => t.open_report_problem(),
@@ -283,7 +283,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
         t.set_workspace(Workspace::Release);
     }
     if settings {
-        t.open_settings_where_chosen();
+        t.open_settings_where_left();
     }
     if agent {
         t.set_agent_panel(!panel_open);
