@@ -3,9 +3,9 @@
 //!
 //! The catalogs: `en.json` (id → English), `fr.json` and `de.json` (id → translation). A message is a text
 //! with `{placeholders}` or a plural, `{"one": …, "other": …}`. Beside each translation catalog,
-//! `<lang>.status.json` says, per id, whether a person has checked the translation (`draft` or `checked`),
-//! the checker's note, and the English it was made from, so a translation whose English changed since
-//! shows as stale. `pending/*.json` (`{locale: {id: text}}`, one file per pull request) holds new messages
+//! `<lang>.status.json` holds what a person has said of a translation: `checked`, or `draft` with their note, and the
+//! English they read, so a translation whose English changed since shows as stale. A translation with no
+//! entry is a draft. `pending/*.json` (`{locale: {id: text}}`, one file per pull request) holds new messages
 //! until they are folded in.
 //!
 //! - `report [--lang L] [--all]`: per language, the English messages, how many are translated, missing,
@@ -19,8 +19,8 @@
 //! - `import --lang L PATH [--dry-run]`: the checked sheet back into the catalog, matched on id. A row
 //!   whose translation loses a placeholder, a device tag, a shortcut, the closing ellipsis or the leading
 //!   or trailing space of a piece joined to other text is refused and listed. A changed translation, or
-//!   one marked `checked`, takes the sheet's status and comment and records the English it was checked
-//!   against.
+//!   one marked `checked`, takes the sheet's status and comment; a checked or commented one records the English
+//!   it was read against.
 //! - `fold-pending [--dry-run]`: moves the pending files' messages into the catalogs (a translation
 //!   arrives as a draft) and deletes the files. Run by hand on `dev`, never in a pull request.
 //! - `rekey [--dry-run]`: gives the app's English-keyed text message ids and rewrites its lookups to
@@ -88,7 +88,7 @@ impl Message {
     }
 }
 
-/// Whether a person has checked a translation, their note, and the English it was made from.
+/// What a person has said of a translation: whether it is checked, their note, and the English they read.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Status {
     pub(crate) checked: bool,
@@ -96,7 +96,8 @@ pub(crate) struct Status {
     pub(crate) english: String,
 }
 
-/// One language's files: messages by id and (for a translation) their status.
+/// One language's files: messages by id and (for a translation) what a person has said of them. A translation without
+/// a status is a draft.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Catalog {
     pub(crate) messages: BTreeMap<String, Message>,
@@ -509,21 +510,23 @@ pub(crate) fn merge(lang: &mut Catalog, english: &Catalog, sheet: &[SheetRow]) -
             out.refused.push(format!("{}: {}", s.id, why.join("; ")));
             continue;
         }
-        let status = Status { checked: s.status == "checked", note: s.comment.clone(), english: en.cell() };
-        let before = (lang.messages.get(&s.id), lang.status.get(&s.id));
-        let same =
-            before.0 == Some(&t) && before.1.is_some_and(|b| b.checked == status.checked && b.note == status.note && b.english == status.english);
-        if same {
+        let checked = s.status == "checked";
+        let status = (checked || !s.comment.is_empty()).then(|| Status { checked, note: s.comment.clone(), english: en.cell() });
+        let before = lang.messages.get(&s.id);
+        if before == Some(&t) && lang.status.get(&s.id) == status.as_ref() {
             out.unchanged += 1;
             continue;
         }
-        if before.0.is_none() {
+        if before.is_none() {
             out.added += 1;
         } else {
             out.changed += 1;
         }
         lang.messages.insert(s.id.clone(), t);
-        lang.status.insert(s.id.clone(), status);
+        match status {
+            Some(status) => lang.status.insert(s.id.clone(), status),
+            None => lang.status.remove(&s.id),
+        };
     }
     out
 }
@@ -557,24 +560,18 @@ pub(crate) fn coverage(english: &Catalog, lang: &Catalog) -> Coverage {
     c
 }
 
-/// Fold the pending messages into `catalogs` (a translation arrives as a draft against its English);
+/// Fold the pending messages into `catalogs` (a translation arrives as a draft, with no status);
 /// the ids that were already there, which are left as they were.
 pub(crate) fn fold(catalogs: &mut BTreeMap<String, Catalog>, pending: &[BTreeMap<String, BTreeMap<String, Message>>]) -> Vec<String> {
     let mut clashes = Vec::new();
     for by_lang in pending {
-        // English first, so a translation records the English it was made from.
-        let order = by_lang.keys().filter(|l| *l == "en").chain(by_lang.keys().filter(|l| *l != "en"));
-        for lang in order.cloned().collect::<Vec<_>>() {
-            for (id, m) in by_lang.get(&lang).into_iter().flatten() {
-                let english = catalogs.get("en").and_then(|c| c.messages.get(id)).map(Message::cell).unwrap_or_default();
-                let c = catalogs.entry(lang.clone()).or_default();
+        for (lang, messages) in by_lang {
+            let c = catalogs.entry(lang.clone()).or_default();
+            for (id, m) in messages {
                 if c.messages.contains_key(id) {
                     clashes.push(format!("{lang} {id}"));
-                    continue;
-                }
-                c.messages.insert(id.clone(), m.clone());
-                if lang != "en" {
-                    c.status.insert(id.clone(), Status { checked: false, note: String::new(), english });
+                } else {
+                    c.messages.insert(id.clone(), m.clone());
                 }
             }
         }
@@ -767,7 +764,6 @@ mod tests {
         english.messages.insert("a.pages".to_string(), plural("{n} page", "{n} pages"));
         let mut fr = Catalog::default();
         fr.messages.insert("a.search".to_string(), text("Chercher"));
-        fr.status.insert("a.search".to_string(), Status { checked: false, note: String::new(), english: "Search".to_string() });
         fr.messages.insert("a.old".to_string(), text("Ancien"));
         let mut rows = sheet_rows(&english, &fr, &BTreeMap::new());
         assert_eq!(rows.iter().find(|r| r.id == "a.close").map(|r| r.status.as_str()), Some("missing"));
@@ -786,7 +782,8 @@ mod tests {
         assert_eq!((done.added, done.changed, done.refused.len()), (2, 1, 1), "{done:?}");
         assert_eq!(fr.messages.get("a.pages"), Some(&plural("{n} page", "{n} pages")), "a plural comes back in two forms");
         assert!(fr.status.get("a.search").is_some_and(|s| s.checked), "checked is kept");
-        assert!(fr.status.get("a.close").is_some_and(|s| !s.checked), "a new translation starts as a draft");
+        assert!(!fr.status.contains_key("a.close"), "a new translation is a draft, which has no entry");
+        assert_eq!(coverage(&english, &fr).draft, 2, "a translation with no entry counts as a draft");
         assert!(!fr.messages.contains_key("a.page"), "a refused row is left out");
 
         english.messages.insert("a.search".to_string(), text("Find"));
@@ -795,6 +792,34 @@ mod tests {
         let files = catalog_files("fr", &fr);
         let reread = files.iter().find(|(n, _)| n == "fr.json").and_then(|(_, t)| serde_json::from_str::<Value>(t).ok());
         assert_eq!(reread.as_ref().and_then(|v| parse_messages(v).ok()), Some(fr.messages.clone()), "the files read back as written");
+    }
+
+    /// The status file holds what a person said: a checked translation, or their note on one that is not right yet. An
+    /// entry goes when the sheet takes both back.
+    #[test]
+    fn only_what_a_person_said_of_a_translation_has_a_status_entry() {
+        let mut english = Catalog::default();
+        let mut fr = Catalog::default();
+        for (id, en, t) in [("a.close", "Close", "Fermer"), ("a.find", "Find", "Trouver"), ("a.open", "Open", "Ouvrir")] {
+            english.messages.insert(id.to_string(), text(en));
+            fr.messages.insert(id.to_string(), text(t));
+        }
+        let mut rows = sheet_rows(&english, &fr, &BTreeMap::new());
+        assert_eq!(merge(&mut fr, &english, &rows).unchanged, 3, "a sheet nobody filled in changes nothing");
+        assert_eq!(catalog_files("fr", &fr).get(1).map(|(_, t)| t.as_str()), Some("{}\n"));
+        rows[0].status = "checked".into();
+        rows[1].comment = "Rechercher?".into();
+        assert_eq!(merge(&mut fr, &english, &rows).changed, 2);
+        let written = catalog_files("fr", &fr).pop().and_then(|(_, t)| serde_json::from_str::<Value>(&t).ok()).unwrap_or_default();
+        let read = parse_status(&written).unwrap_or_default();
+        assert_eq!(read, fr.status, "the file reads back as written");
+        assert_eq!(
+            read.iter().map(|(id, s)| (id.as_str(), s.checked, s.note.as_str())).collect::<Vec<_>>(),
+            [("a.close", true, ""), ("a.find", false, "Rechercher?")]
+        );
+        rows[0].status = "draft".into();
+        assert_eq!(merge(&mut fr, &english, &rows).changed, 1);
+        assert!(!fr.status.contains_key("a.close"), "a check taken back leaves no entry");
     }
 
     #[test]
@@ -810,6 +835,7 @@ mod tests {
         assert_eq!(clashes, vec!["en a.old".to_string()]);
         assert_eq!(catalogs.get("en").and_then(|c| c.messages.get("a.old")), Some(&text("Old")), "an existing message is left");
         let fr = catalogs.get("fr").cloned().unwrap_or_default();
-        assert_eq!(fr.status.get("a.new").map(|s| (s.checked, s.english.as_str())), Some((false, "New")));
+        assert_eq!(fr.messages.get("a.new"), Some(&text("Nouveau")));
+        assert!(fr.status.is_empty(), "nobody has checked it yet");
     }
 }
