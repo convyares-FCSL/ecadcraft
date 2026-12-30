@@ -66,27 +66,18 @@ fn pin(of: &str) -> &str {
     of.rsplit_once(':').map_or(of, |(_, p)| p)
 }
 
-/// The colours a core is drawn in: solid, and dashes for a two-colour code. A core is drawn in its
-/// true (paper) colour on either sheet, so black stays black; [`core_line`] gives a dark core an
-/// outline that keeps it readable on the dark sheet.
-fn colours(code: Option<&str>) -> (Color32, Option<Color32>) {
-    match code
-        .and_then(ecad_model::objects::wire::Colours::parse)
-        .and_then(|c| ecad_electrical::cables::words::wire_colours(&c, &ecad_model::palette::sheet::PAPER))
-    {
-        Some(w) => (ecad_widgets::color(w.solid), w.dashes.map(ecad_widgets::color)),
-        None => (ecad_widgets::color(ecad_widgets::SHELL.text_2), None),
+/// The colours a core is drawn in: solid, and those dashed over it. A core is drawn in its true (paper) colour on either
+/// sheet, so black stays black; [`core_line`] gives a dark core an outline that keeps it readable on the dark sheet.
+fn colours(code: Option<&str>) -> Vec<Color32> {
+    match code.and_then(crate::wires::colour::swatch) {
+        Some(w) => w.list().map(ecad_widgets::color).collect(),
+        None => vec![ecad_widgets::color(ecad_widgets::SHELL.text_2)],
     }
 }
 
-/// The bars of colour code `code` (one, or two for a two-colour code), in its true colours.
+/// The bars of colour code `code` (one for each of its colours), in its true colours.
 pub(crate) fn bars(code: &str) -> Vec<ecad_model::palette::Color> {
-    match ecad_model::objects::wire::Colours::parse(code)
-        .and_then(|c| ecad_electrical::cables::words::wire_colours(&c, &ecad_model::palette::sheet::PAPER))
-    {
-        Some(w) => std::iter::once(w.solid).chain(w.dashes).collect(),
-        None => Vec::new(),
-    }
+    crate::wires::colour::swatch(code).into_iter().flat_map(|c| c.list()).collect()
 }
 
 impl crate::shell::app::App {
@@ -133,18 +124,22 @@ fn needs_outline(fg: Color32, bg: Color32) -> bool {
     (hi + 0.05) / (lo + 0.05) < 3.0
 }
 
-/// A line of `points` in `solid`, with `dashes` laid over it; a core too close to the ground
+/// A line of `points` in the first of `colours`, with dashes of the others over it, in order; a core too close to the ground
 /// colour gets an outline in the faint text's colour first.
-fn core_line(p: &egui::Painter, points: &[Pos2], solid: Color32, dashes: Option<Color32>, width: f32, ground: Color32) {
+fn core_line(p: &egui::Painter, points: &[Pos2], colours: &[Color32], width: f32, ground: Color32) {
+    let Some((solid, over)) = colours.split_first().map(|(c, rest)| (*c, rest)) else { return };
     if needs_outline(solid, ground) {
         p.add(egui::Shape::line(points.to_vec(), Stroke::new(width + 2.0, ecad_widgets::color(ecad_widgets::SHELL.text_3))));
     }
     p.add(egui::Shape::line(points.to_vec(), Stroke::new(width, solid)));
-    if let Some(d) = dashes {
-        p.add(egui::Shape::dashed_line(points, Stroke::new(width, d), 6.0, 6.0));
+    for (i, c) in over.iter().enumerate() {
+        let gap = DASH * over.len() as f32;
+        p.extend(egui::Shape::dashed_line_with_offset(points, Stroke::new(width, *c), &[DASH], &[gap], DASH * i as f32));
     }
 }
 
+/// A dash of a core of several colours.
+const DASH: f32 = 6.0;
 /// The row pitch of the drawing, the head over the rows (an end's name) and the foot under them (the
 /// gland's size).
 const HEAD: f32 = 26.0;
@@ -295,12 +290,10 @@ pub(crate) fn show(ui: &mut egui::Ui, d: &Drawing) {
         p.text(pos2(left.left() + space::L, y), egui::Align2::LEFT_CENTER, words(l_wire, l_pt), body.clone(), ink(l_open));
         p.text(pos2(r_box.right() + space::M, y), egui::Align2::LEFT_CENTER, words(r_wire, r_pt), body.clone(), ink(r_open));
         // The line: from the left point through the glands and the body to the right point.
-        let (solid, dashes) = colours(c.colour.as_deref());
-        let (solid, dashes) = if c.unused {
-            (solid.gamma_multiply(ecad_widgets::tokens::fade::HALF), dashes.map(|d| d.gamma_multiply(ecad_widgets::tokens::fade::HALF)))
-        } else {
-            (solid, dashes)
-        };
+        let mut of = colours(c.colour.as_deref());
+        if c.unused {
+            of.iter_mut().for_each(|c| *c = c.gamma_multiply(ecad_widgets::tokens::fade::HALF));
+        }
         let jy = jacket.top() + jacket.height() * (i as f32 + 0.5) / n as f32;
         let mut pts = vec![pos2(l_box.right(), y), pos2(jacket.left() - 40.0, y), pos2(jacket.left() + 20.0, jy)];
         pts.extend([pos2(jacket.right() - 20.0, jy), pos2(jacket.right() + 40.0, y), pos2(r_box.left(), y)]);
@@ -310,7 +303,7 @@ pub(crate) fn show(ui: &mut egui::Ui, d: &Drawing) {
         if r_open {
             pts.pop();
         }
-        core_line(&p, &pts, solid, dashes, 3.0, ecad_widgets::color(s.panel));
+        core_line(&p, &pts, &of, 3.0, ecad_widgets::color(s.panel));
         // An open end is marked; its row says `open`.
         for at in [pts.first().filter(|_| l_open), pts.last().filter(|_| r_open)].into_iter().flatten() {
             p.circle_filled(*at, 4.0, red);

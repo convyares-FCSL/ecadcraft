@@ -260,7 +260,7 @@ description, web addresses, **rated voltage**, **conductor material** and **clas
 - **Amps are for** `continuous` or `peak`. Peak amps are shown and never used: Checks says there are no continuous amps.
 - **Rated at (°C)** and **Max conductor temperature (°C)**. Left blank, there is no rated current, and Checks names the blank one.
 
-It also has its drawn line (line colour: `wire` for the wire's own colour, `ink`, or a colour code; line type `continuous`, `dashed`
+It also has its drawn line (line colour: `wire` for the wire's own colour, `ink`, or a colour, picked or typed; line type `continuous`, `dashed`
 or `dashdot`, in ECAD's fine patterns that location boxes use too, short enough to read on a short wire; line weight), its
 **label rule** (`project`, `net`, `each`, `none`) and form, and how it is bought: **allowance** in metres per wire with no length typed,
 **pack size** as the reels it is sold in, and **Include in BOM**, which wins over the BOM's setup (see

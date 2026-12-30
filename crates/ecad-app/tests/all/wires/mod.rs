@@ -1,5 +1,6 @@
 mod align_tags;
 mod aux_contact;
+mod colour_picker;
 pub(crate) mod connector_half;
 mod fed_at_once;
 mod fed_by_supply;

@@ -25,17 +25,21 @@ use ecad_model::StyleLayer;
 use ecad_model::registry::Source;
 use ecad_model::registry::styles::{Catalogue, Layer};
 use ecad_model::{Document, StyleRef};
+use ecad_widgets::pick::PickItem;
 use ecad_widgets::prim::Tone;
 use ecad_widgets::table::{Cell, Changed, Column, ColumnId, TableSource, Width};
 use eframe::egui::{self, RichText};
 
 use crate::settings::standards_list::{source_tone, source_word};
+use crate::wires::colour;
 
 /// How wide a field's name is before it wraps.
 const LABEL_WIDTH: f32 = 150.0;
 /// Entry widths: a field's value, a style's name.
 const FIELD_WIDTH: f32 = 110.0;
 const NAME_WIDTH: f32 = 160.0;
+/// The cores' colours: the list as typed, and a box for each core, two in a row.
+const CORES_WIDTH: f32 = 172.0;
 
 /// Stable ids (author ids) that tests and the control channel find controls by.
 pub(crate) const DETAIL: &str = "ecad.standards.style";
@@ -392,12 +396,31 @@ pub(crate) fn show_detail(
             let name = format!("{DETAIL}.field.{}", f.key);
             let editing = st.field == Some(f.key);
             let mut text = if editing { st.edit.clone() } else { f.current.clone() };
+            let mut picked = None;
             let flag = cat.field(f.key).is_some_and(|x| matches!(x.kind, ecad_model::registry::Kind::Flag));
             let r = if flag {
                 let mut on = ecad_model::naming::words::flag(&text).unwrap_or(false);
                 let r = Toggle::new(&mut on, crate::text::label(f.label)).author_id(&name).read_only(!writable).show(ui);
                 text = ecad_model::naming::words::flag_word(on).to_string();
                 r
+            } else if writable && cat.catalogue == ecad_model::StyleCatalogue::Wire && f.key == "line_colour" {
+                let words = [("ink", tr!("settings.potential_wire.black")), ("wire", tr!("settings.potential_wire.the_wires_colour"))];
+                let first = words.map(|(value, text)| PickItem { text: text.into(), value: value.into(), ..PickItem::default() });
+                let offers = colour::single(first.to_vec(), text.clone());
+                let now = text.clone();
+                let entry = TextEntry::new(&mut text, crate::text::label(f.label)).width(FIELD_WIDTH);
+                let (r, code) = ui.horizontal(|ui| colour::entry(ui, entry, &offers, &now, &name)).inner;
+                picked = code;
+                r
+            } else if writable && cat.catalogue == ecad_model::StyleCatalogue::Cable && f.key == "core_colours" {
+                let now = text.clone();
+                ui.vertical(|ui| {
+                    ui.set_max_width(CORES_WIDTH);
+                    let r = TextEntry::new(&mut text, crate::text::label(f.label)).author_id(&name).width(CORES_WIDTH).show(ui);
+                    picked = colour::cores(ui, &name, &now);
+                    r
+                })
+                .inner
             } else {
                 ui.horizontal(|ui| {
                     crate::shell::web::beside(ui, &name, f.key, &f.current, |ui, _| {
@@ -407,7 +430,9 @@ pub(crate) fn show_detail(
                 })
                 .inner
             };
-            if r.changed() {
+            // A colour picked is put in the box, as a typed one is: Apply makes it.
+            let picked = picked.map(|to| text = to).is_some();
+            if r.changed() || picked {
                 st.field = Some(f.key);
                 st.edit = text;
             }

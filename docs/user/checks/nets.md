@@ -381,29 +381,13 @@ prefix, no colour and no supply.
 
 **Settings.** **Provisional tags until Finalise**, in **Settings ▸ Tags and numbering**.
 
-## Wire colour of more than two colours (drawn in ink)
+## Wires of several colours drawn in one (too many dashes on the page)
 
-**What it means.** ECAD draws a line in one colour or two. This wire's colour has more, so its line is black on the page.
-Labels and lists still give the colour as it is.
+**What it means.** A wire of two or three colours is drawn in its first colour with dashes of the others. One page has
+more dashes than ECAD draws, and the rest of its wires show the first colour only.
 
-**The rule.** The colour a wire's line is drawn in, its own or its wire type's, has more than two colours.
-
-**What it leaves out.** Wire types whose lines are drawn in ink on purpose. Core colours of a cable that is not drawn in
-them.
-
-**Fine.** `GNYE`, two colours. **Not fine.** Three, such as `BU/WH/RD`.
-
-**To put it right.** Give the wire or its type one colour or two, or draw the type's lines in ink.
-
-**Settings.** **Line colour** of a wire type, in **Settings ▸ Standards**.
-
-## Two-colour wires drawn in one colour (too many dashes on the page)
-
-**What it means.** A two-colour wire is drawn in its first colour with dashes of the second. One page has more than ECAD
-draws, and the rest of its wires show the first colour only.
-
-**The rule.** The dashes of all two-colour lines on a page are added up, 2 mm on and 2 mm off, in the order of the
-lines. A line that would take the page past 20 000, or that has more than 4 000 itself, is left without. A page has one
+**The rule.** The dashes of all lines of several colours on a page are added up, in the order of the lines. A dash is
+2 mm: a line of two colours has one in every 4 mm, a line of three has two in every 6 mm. A line that would take the page past 20 000, or that has more than 4 000 itself, is left without. A page has one
 row, with the number of wires.
 
 **What it leaves out.** The colours in labels and lists: they stay whole.

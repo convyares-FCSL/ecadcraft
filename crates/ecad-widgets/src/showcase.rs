@@ -304,7 +304,7 @@ pub fn components(ui: &mut Ui, state: &mut Showcase) {
             }
         });
     };
-    let swatch = Some((ecad_model::palette::sheet::PAPER.ink, None));
+    let swatch = Some(ecad_model::palette::wire::WireColors::one(ecad_model::palette::sheet::PAPER.ink));
     line(ui, crate::i18n::t(ui.ctx(), "Text entry"), &mut |ui, i| {
         let mut t = if i == 5 { String::new() } else { state.text.clone() };
         let e = TextEntry::new(&mut t, crate::i18n::t(ui.ctx(), "Text entry")).hint("auto").bold(true);

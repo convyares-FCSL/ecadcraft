@@ -396,19 +396,46 @@ pub fn group_key(label: &str) -> String {
     format!("{GROUP_PREFIX}{}", label.trim().chars().take(MAX_LABEL_CHARS).collect::<String>())
 }
 
-/// The op putting core `label` of cable `k` in group `value` (`None`: in none). A core with no label is named by its
-/// place, as [`core_labels`] lists it. `None` when it is there already.
+/// The `setprop` key word giving core `<label>` of the cable a colour of its own, over its label's and its cable type's:
+/// `colour.<label>` = up to three colours (`GN/YE`).
+pub(crate) const COLOUR_PREFIX: &str = "colour.";
+
+/// The `setprop` key giving core `label` a colour.
+pub fn colour_key(label: &str) -> String {
+    format!("{COLOUR_PREFIX}{}", label.trim().chars().take(MAX_LABEL_CHARS).collect::<String>())
+}
+
+/// The op giving core `label` of cable `k` colour `value` (`None`: as its label or its cable type says). `None` when it has
+/// it already.
+///
+/// # Errors
+/// No such core; a value that is no colour.
+pub(crate) fn colour_op(doc: &Document, k: CableId, label: &str, value: Option<&str>) -> Result<Option<ecad_model::Op>, CmdError> {
+    let colours = value.map(str::trim).filter(|v| !v.is_empty()).map(crate::wires::by_hand::colours).transpose()?;
+    core_op(doc, k, label, |m| m.colours = colours)
+}
+
+/// The op putting core `label` of cable `k` in group `value` (`None`: in none). `None` when it is there already.
 ///
 /// # Errors
 /// No such core; a value that is not a whole number from 1.
 pub(crate) fn group_op(doc: &Document, k: CableId, label: &str, value: Option<&str>) -> Result<Option<ecad_model::Op>, CmdError> {
-    let cab = doc.cables().get(&k).ok_or_else(|| CmdError::not_found("cable", "No cable with that ID."))?;
     let group = match value.map(str::trim).filter(|v| !v.is_empty()) {
         None => None,
         Some(v) => Some(v.parse::<u16>().ok().filter(|g| (1..=MAX_GROUP).contains(g)).ok_or_else(|| {
             CmdError::refused(format!("{:?} is not a pair or group: give its number, 1 to {MAX_GROUP}, or nothing for none.", crate::cables::clip(v)))
         })?),
     };
+    core_op(doc, k, label, |m| m.group = group)
+}
+
+/// The op making `edit` to core `label` of cable `k`. A core with no label is named by its place, as [`core_labels`] lists
+/// it. `None` when it changes nothing.
+///
+/// # Errors
+/// No such core.
+fn core_op(doc: &Document, k: CableId, label: &str, edit: impl FnOnce(&mut ecad_model::Core)) -> Result<Option<ecad_model::Op>, CmdError> {
+    let cab = doc.cables().get(&k).ok_or_else(|| CmdError::not_found("cable", "No cable with that ID."))?;
     let label = label.trim();
     let named = |m: &ecad_model::Core| m.label_str().is_some_and(|l| l.trim().eq_ignore_ascii_case(label));
     let by_place = || label.parse::<usize>().ok()?.checked_sub(1).filter(|i| cab.cores.get(*i).is_some_and(|m| m.label.is_none()));
@@ -420,7 +447,7 @@ pub(crate) fn group_op(doc: &Document, k: CableId, label: &str, value: Option<&s
         .ok_or_else(|| CmdError::refused(format!("{} has no core {}.", crate::cables::cable_title(doc, k), crate::cables::clip(label))))?;
     let mut after = cab.clone();
     if let Some(m) = after.cores.get_mut(at) {
-        m.group = group;
+        edit(m);
     }
     Ok(ecad_model::Op::modify_cable(k, cab, after))
 }

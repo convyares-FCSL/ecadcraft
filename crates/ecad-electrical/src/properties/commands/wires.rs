@@ -46,7 +46,7 @@ pub(crate) static RULES: &[PropRule] = &[
 ];
 
 /// A cable's value by `setprop`: one `ModifyCable`. `cores` stores the cores it
-/// offers, `unused.<label>` and `drain.<label>` a core's purpose, `group.<label>` the pair or group it is in, `shield` and `cable_type` the typed fields; any other
+/// offers, `unused.<label>` and `drain.<label>` a core's purpose, `group.<label>` the pair or group it is in, `colour.<label>` its own colour, `shield` and `cable_type` the typed fields; any other
 /// key is refused.
 ///
 /// # Errors
@@ -57,6 +57,9 @@ pub(crate) fn cable_value(doc: &Document, o: ObjectRef, key: &str, value: Option
     let cab = doc.cables().get(&k).ok_or(CmdError::NotFound(ecad_model::Noun::Object))?;
     if let Some(core) = key.strip_prefix(crate::styles::cable::GROUP_PREFIX) {
         return crate::styles::cable::group_op(doc, k, core, value);
+    }
+    if let Some(core) = key.strip_prefix(crate::styles::cable::COLOUR_PREFIX) {
+        return crate::styles::cable::colour_op(doc, k, core, value);
     }
     if crate::styles::cable::is_purpose_key(key) {
         return Ok(crate::styles::cable::purpose_ops(doc, k, key, value)?.into_iter().next());
