@@ -459,7 +459,7 @@ pub struct Dialogs {
     pub(crate) notice: Option<String>,
     /// The last error shown, for a report of a problem, and the window that makes one, when open.
     pub(crate) last_error: Option<crate::shell::report_problem::LastError>,
-    pub report: Option<crate::shell::report_problem::ReportProblem>,
+    pub report: Option<Box<crate::shell::report_problem::ReportProblem>>,
     /// The question before a command that changes a lot at once, while it is open.
     pub(crate) sure: Option<crate::shell::sure::Question>,
     /// The page name box (Rename Page), when open.

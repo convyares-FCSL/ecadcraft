@@ -70,13 +70,17 @@ pub fn write(sheets: &[Sheet]) -> Result<Vec<u8>, CmdError> {
     zipped(&files).map_err(|e| CmdError::refused(format!("The Excel file could not be made: {e}.")))
 }
 
-fn zipped(files: &[(String, String)]) -> zip::result::ZipResult<Vec<u8>> {
+/// A `.zip` of `files`, each a name and what is in it. The same files give the same bytes.
+///
+/// # Errors
+/// A file larger than the format takes.
+pub fn zipped<T: AsRef<[u8]>>(files: &[(String, T)]) -> std::io::Result<Vec<u8>> {
     // No clock: the entries carry the format's first date.
     let how = SimpleFileOptions::default().last_modified_time(zip::DateTime::default());
     let mut z = zip::ZipWriter::new(Cursor::new(Vec::new()));
-    for (name, text) in files {
+    for (name, held) in files {
         z.start_file(name.as_str(), how)?;
-        z.write_all(text.as_bytes())?;
+        z.write_all(held.as_ref())?;
     }
     Ok(z.finish()?.into_inner())
 }

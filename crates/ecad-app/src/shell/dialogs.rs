@@ -209,13 +209,14 @@ impl App {
     }
 
     pub(crate) fn dialogs(&mut self, ctx: &egui::Context) {
+        self.take_window_picture(ctx);
         if self.files.leaving.is_some() || self.files.after_copy.is_some() {
             self.saving_dialog(ctx);
         } else if let Some(h) = &self.files.held {
             self.close_dialog(ctx, h.title.clone());
         } else if self.files.dialog.is_some() {
             self.file_dialog(ctx);
-        } else if self.dialogs.report.is_some() {
+        } else if self.dialogs.report.as_ref().is_some_and(|r| !r.attached.aside()) {
             self.report_problem_window(ctx);
         } else if self.dialogs.name_box.is_some() {
             self.name_box_dialog(ctx);

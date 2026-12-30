@@ -43,6 +43,8 @@ pub enum PickFor {
     PdfFile,
     /// A picture to add to the project, or to put in place of this image.
     Image(Option<ecad_model::ImageId>),
+    /// A picture that goes with a report of a problem.
+    ReportPicture,
     /// The DXF to put on the page shown as its background.
     Background,
     /// The test to try the circuit with.
@@ -293,7 +295,7 @@ impl App {
                 let r = PickRequest::save(OUTPUTS).title(tr!("shell.pick.save_the_pdf")).filter("PDF", &["pdf"]).suggested_extension("pdf");
                 named(at.as_deref(), start(at.as_deref().and_then(Path::parent).map(Path::to_path_buf), r))
             }
-            PickFor::Image(_) => {
+            PickFor::Image(_) | PickFor::ReportPicture => {
                 start(None, PickRequest::open(PICTURES).title(tr!("shell.pick.choose_a_picture")).filter("PNG, JPEG", PICTURE_TYPES))
             }
             PickFor::Background => start(None, PickRequest::open(DRAWINGS).title(tr!("shell.pick.choose_a_dxf")).filter("DXF", &["dxf"])),
@@ -378,6 +380,7 @@ impl App {
                 }
             }
             PickFor::Image(replace) => self.image_file(replace, text),
+            PickFor::ReportPicture => self.report_picture(ctx, &path),
             PickFor::Background => self.background_file(&text),
             PickFor::Test => self.load_test(&text),
             PickFor::SaveTest(kept) => self.save_test(kept, &text),

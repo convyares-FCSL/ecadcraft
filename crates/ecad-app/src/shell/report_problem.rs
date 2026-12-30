@@ -1,9 +1,11 @@
 //! **Report a problem** (the Help menu and Home): a window that shows the whole text a report has before anything leaves the
-//! computer. **Open on GitHub** opens the repository's bug form in the browser with that text filled in, **Copy** puts it on
-//! the clipboard. The app sends nothing itself.
+//! computer. **Open on GitHub** opens the repository's form for its [`Kind`] in the browser with that text filled in, **Copy**
+//! puts it on the clipboard. The app sends nothing itself.
 //!
 //! # Semantics
-//! - The text is what the person typed, the version and build, the system, the screen, and the last error shown.
+//! - A bug and a question say the title, what the person typed, the version and build, the system, the screen, and the last
+//!   error shown. An idea says the title and what the person typed: its form has no place for the rest.
+//! - Pictures and the project file go along only when ticked ([`attached`]).
 //! - Nothing of the project goes with it. An error's words may hold a tag, a name or a path, so only words that are ECAD's own
 //!   (its message catalogues) and are not a text of the open project stay ([`own_words`]); the rest is an ellipsis. Where the
 //!   project is not open any more or cannot be read to tell, none of the error's words stay.
@@ -14,27 +16,36 @@ use std::sync::OnceLock;
 use ecad_electrical::language::catalog::{Message, catalogs};
 use ecad_model::naming::web::WebAddress;
 use ecad_text_macros::tr;
-use ecad_widgets::control::{TextArea, code_view, link};
+use ecad_widgets::control::{TextArea, TextEntry, code_view, link};
 use ecad_widgets::dialog::{Dialog, action};
-use ecad_widgets::prim::{self, Kind};
+use ecad_widgets::prim::{self, Segmented};
 use ecad_widgets::tokens::space;
 use eframe::egui;
 
 use crate::shell::app::App;
 
+pub mod attached;
+
 /// The window's stable id, and its parts'.
 pub const WINDOW: &str = "ecad.report";
+pub const KIND: &str = "ecad.report.kind";
+pub const TITLE: &str = "ecad.report.title";
 pub const HAPPENED: &str = "ecad.report.happened";
 pub const TEXT: &str = "ecad.report.text";
 pub const OPEN: &str = "ecad.report.open";
 pub const COPY: &str = "ecad.report.copy";
 pub const SECURITY: &str = "ecad.report.security";
 
-/// The repository's bug form, and where a vulnerability is reported in private (`SECURITY.md`).
-const FORM: &str = "https://github.com/convyares-FCSL/ecadcraft/issues/new?template=bug_report.yml";
+/// The repository's forms for a bug and an idea and its page for a question, and where a vulnerability is reported in private
+/// (`SECURITY.md`).
+const BUG: &str = "https://github.com/convyares-FCSL/ecadcraft/issues/new?template=bug_report.yml";
+const IDEA: &str = "https://github.com/convyares-FCSL/ecadcraft/issues/new?template=feature_proposal.yml";
+const QUESTION: &str = "https://github.com/convyares-FCSL/ecadcraft/discussions/new?category=q-a";
 pub const PRIVATE: &str = "https://github.com/convyares-FCSL/ecadcraft/security/advisories/new";
 
 const WIDTH: f32 = 720.0;
+/// The longest title, in characters: an address has room for it and the rest.
+const MAX_TITLE: usize = 100;
 /// Stands for words that are left out.
 const LEFT_OUT: &str = "\u{2026}";
 
@@ -48,18 +59,63 @@ pub struct LastError {
     pub project: Option<ecad_model::ProjectId>,
 }
 
+/// What a report is.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Kind {
+    #[default]
+    Bug,
+    Idea,
+    Question,
+}
+
+impl Kind {
+    const ALL: [Kind; 3] = [Kind::Bug, Kind::Idea, Kind::Question];
+
+    /// What the person is asked to write.
+    fn asks(self) -> &'static str {
+        match self {
+            Kind::Bug => tr!("shell.report.what_happened"),
+            Kind::Idea => tr!("shell.report.what_idea"),
+            Kind::Question => tr!("shell.report.what_question"),
+        }
+    }
+
+    /// The heading of that in the text.
+    fn heading(self) -> &'static str {
+        match self {
+            Kind::Bug => tr!("shell.report.text_happened"),
+            Kind::Idea => tr!("shell.report.text_idea"),
+            Kind::Question => tr!("shell.report.text_question"),
+        }
+    }
+
+    /// The field it goes in on GitHub, by its name there: English in every language.
+    fn field(self) -> &'static str {
+        match self {
+            Kind::Bug => tr!("shell.report.field_bug"),
+            Kind::Idea => tr!("shell.report.field_idea"),
+            Kind::Question => tr!("shell.report.field_question"),
+        }
+    }
+}
+
 /// The window while it is open.
 #[derive(Debug, Clone, Default)]
 pub struct ReportProblem {
+    pub kind: Kind,
+    pub title: String,
     /// What the person typed.
     pub happened: String,
     /// The last error, with nothing of the project in it.
     error: Option<String>,
+    pub attached: attached::Attached,
 }
 
-/// A report's text, in the parts the bug form has.
+/// A report's text, in the parts the forms have.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Report {
+    pub kind: Kind,
+    pub title: String,
     pub happened: String,
     pub version: String,
     pub system: String,
@@ -78,22 +134,45 @@ impl Report {
         .join("\n")
     }
 
-    /// All of it, as the window shows it and Copy copies it.
-    pub fn text(&self) -> String {
-        let version = tr!("shell.report.text_version", version = self.version.clone());
-        [tr!("shell.report.text_happened"), self.happened.trim(), "", version.as_str(), self.about().as_str(), ""].join("\n")
+    fn version_line(&self) -> String {
+        tr!("shell.report.text_version", version = self.version.clone())
     }
 
-    /// The address of the bug form with this text in its fields; without what happened where that makes it longer than an
-    /// address can be, and whether it was left out.
+    /// All of it, as the window shows it and Copy copies it.
+    pub fn text(&self) -> String {
+        let title = tr!("shell.report.text_title", title = self.title.trim().to_string());
+        let mut lines = vec![title, String::new(), self.kind.heading().to_string(), self.happened.trim().to_string(), String::new()];
+        if self.kind != Kind::Idea {
+            lines.extend([self.version_line(), self.about(), String::new()]);
+        }
+        lines.join("\n")
+    }
+
+    /// The address of the form with this text in its fields, and whether some was left out: what the person typed goes first
+    /// where that makes it longer than an address can be, then the last field, and so on.
     pub fn address(&self) -> (String, bool) {
         // The form's platforms are the systems' own names.
         let platform = self.system.split(',').next().unwrap_or_default();
-        let with = |fields: &[(&str, &str)]| fields.iter().fold(FORM.to_string(), |a, (k, v)| format!("{a}&{k}={}", encoded(v)));
-        let about = self.about();
-        let rest = [("version", self.version.as_str()), ("platform", platform), ("logs", about.as_str())];
-        let whole = with(&[&[("what", self.happened.trim())], &rest[..]].concat());
-        if WebAddress::new(&whole).is_ok() { (whole, false) } else { (with(&rest), true) }
+        let (title, happened) = (self.title.trim(), self.happened.trim());
+        let (about, version) = (self.about(), self.version_line());
+        let question = format!("{happened}\n\n{version}\n{about}");
+        // The title, what may be left out from the last on, and what the person typed.
+        let (form, rest, typed): (_, Vec<(&str, &str)>, _) = match self.kind {
+            Kind::Bug => (BUG, vec![("version", self.version.as_str()), ("platform", platform), ("logs", about.as_str())], ("what", happened)),
+            // The form asks what is proposed too: the title says it in short.
+            Kind::Idea => (IDEA, vec![("proposal", title)], ("problem", happened)),
+            Kind::Question => (QUESTION, Vec::new(), ("body", question.as_str())),
+        };
+        let with = |fields: &[(&str, &str)]| {
+            let start = format!("{form}&title={}", encoded(title));
+            fields.iter().fold(start, |a, (k, v)| format!("{a}&{k}={}", encoded(v)))
+        };
+        let whole = with(&[&[typed], &rest[..]].concat());
+        if WebAddress::new(&whole).is_ok() {
+            return (whole, false);
+        }
+        let fitting = (0..=rest.len()).rev().filter_map(|n| rest.get(..n)).map(with).find(|a| WebAddress::new(a).is_ok());
+        (fitting.unwrap_or_else(|| form.to_string()), true)
     }
 }
 
@@ -202,13 +281,16 @@ impl App {
         self.dialogs.notice = Some(words);
     }
 
-    /// Open the window.
+    /// Open the window. One that steps aside for a picture of the window comes back by itself.
     pub fn open_report_problem(&mut self) {
+        if self.dialogs.report.as_ref().is_some_and(|r| r.attached.aside()) {
+            return;
+        }
         let error = self.dialogs.last_error.clone().map(|e| {
             let said = self.texts_of(e.project).map_or_else(|| LEFT_OUT.to_string(), |texts| own_words(&e.words, &texts));
             e.command.map_or_else(|| said.clone(), |c| format!("{c}: {said}"))
         });
-        self.dialogs.report = Some(ReportProblem { happened: String::new(), error });
+        self.dialogs.report = Some(Box::new(ReportProblem { error, ..ReportProblem::default() }));
     }
 
     fn open_project_id(&mut self) -> Option<ecad_model::ProjectId> {
@@ -235,6 +317,8 @@ impl App {
     pub fn report(&self, ctx: &egui::Context) -> Option<Report> {
         let r = self.dialogs.report.as_ref()?;
         Some(Report {
+            kind: r.kind,
+            title: r.title.clone(),
             happened: r.happened.clone(),
             version: crate::shell::title_bar::VERSION.into(),
             system: crate::shell::host::host().system.clone(),
@@ -246,47 +330,77 @@ impl App {
     /// Draw the window.
     pub(crate) fn report_problem_window(&mut self, ctx: &egui::Context) {
         let Some(report) = self.report(ctx) else { return };
+        let project = self.report_project();
+        let can_pick = !self.typed_paths();
         let Some(state) = self.dialogs.report.as_mut() else { return };
         let (address, too_long) = report.address();
         let text = report.text();
+        let missing = report.title.trim().is_empty() || report.happened.trim().is_empty();
         let mut asked = None;
         let shown = Dialog::new(egui::Id::unique("ecad_app_report"), tr!("shell.report.title"), WINDOW).width(WIDTH).show(
             ctx,
             |ui| {
-                prim::body(ui, tr!("shell.report.what_happened"), false);
-                TextArea::new(&mut state.happened, tr!("shell.report.what_happened")).author_id(HAPPENED).rows(6).show(ui);
-                ui.add_space(space::M);
-                prim::body(ui, tr!("shell.report.this_goes"), false);
-                egui::ScrollArea::vertical().id_salt("ecad.report.scroll").max_height(200.0).show(ui, |ui| {
-                    let r = code_view(ui, &text, tr!("shell.report.this_goes"), None);
-                    prim::author_id(&r, TEXT);
-                });
-                ui.add_space(space::S);
-                prim::body(ui, tr!("shell.report.nothing_of_the_project"), true);
-                if too_long {
-                    prim::note(ui, tr!("shell.report.too_long"), prim::Tone::Neutral);
-                }
-                ui.horizontal(|ui| {
-                    ui.set_min_height(ecad_widgets::tokens::size::CONTROL);
-                    prim::body(ui, tr!("shell.report.security"), true);
-                    let r = link(ui, tr!("shell.report.security_link"));
-                    prim::author_id(&r, SECURITY);
-                    if r.on_hover_text(PRIVATE).clicked() {
-                        asked = Some(PRIVATE.to_string());
-                    }
-                });
+                egui::ScrollArea::vertical()
+                    .id_salt("ecad.report.scroll")
+                    .max_height(attached::room(ctx))
+                    .show(ui, |ui| {
+                        let mut kind = Kind::ALL.iter().position(|k| *k == state.kind).unwrap_or_default();
+                        let kinds = [tr!("shell.report.bug"), tr!("shell.report.idea"), tr!("shell.report.question")];
+                        Segmented::new(&mut kind, &kinds).name(KIND).show(ui);
+                        state.kind = Kind::ALL.get(kind).copied().unwrap_or_default();
+                        ui.add_space(space::S);
+                        prim::body(ui, tr!("shell.report.title_field"), false);
+                        TextEntry::new(&mut state.title, tr!("shell.report.title_field")).author_id(TITLE).char_limit(MAX_TITLE).show(ui);
+                        ui.add_space(space::S);
+                        prim::body(ui, state.kind.asks(), false);
+                        TextArea::new(&mut state.happened, state.kind.asks()).author_id(HAPPENED).rows(5).show(ui);
+                        ui.add_space(space::M);
+                        let choose = state.attached.show(ui, project.as_deref(), can_pick);
+                        ui.add_space(space::M);
+                        prim::body(ui, tr!("shell.report.this_goes"), false);
+                        let r = code_view(ui, &text, tr!("shell.report.this_goes"), None);
+                        prim::author_id(&r, TEXT);
+                        ui.add_space(space::S);
+                        prim::body(ui, tr!("shell.report.nothing_of_the_project"), true);
+                        if too_long {
+                            prim::note(ui, &tr!("shell.report.too_long", field = report.kind.field()), prim::Tone::Neutral);
+                        }
+                        ui.horizontal(|ui| {
+                            ui.set_min_height(ecad_widgets::tokens::size::CONTROL);
+                            prim::body(ui, tr!("shell.report.security"), true);
+                            let r = link(ui, tr!("shell.report.security_link"));
+                            prim::author_id(&r, SECURITY);
+                            if r.on_hover_text(PRIVATE).clicked() {
+                                asked = Some(PRIVATE.to_string());
+                            }
+                        });
+                        choose
+                    })
+                    .inner
             },
             |ui| {
-                let open = action(ui, tr!("shell.report.open_on_github"), Kind::Primary, OPEN, None).clicked();
-                let copy = action(ui, tr!("shell.report.copy"), Kind::Secondary, COPY, None).clicked();
+                let needs = missing.then_some(tr!("shell.report.fill_in"));
+                let open = action(ui, tr!("shell.report.open_on_github"), prim::Kind::Primary, OPEN, needs).clicked();
+                let copy = action(ui, tr!("shell.report.copy"), prim::Kind::Secondary, COPY, None).clicked();
                 (open, copy)
             },
         );
         let (open, copy) = shown.footer;
+        if shown.body {
+            self.choose_report_picture();
+        }
+        let mut goes = false;
         if open {
+            let mut state = self.dialogs.report.take().unwrap_or_default();
+            let handed = self.hand_over(&state.attached, project.as_deref());
+            goes = handed.is_ok();
+            state.attached.refused = handed.unwrap_or_else(|e| Some(e.to_string()));
+            self.dialogs.report = Some(state);
+        }
+        if goes {
             asked = Some(address);
         }
-        if copy || open && too_long {
+        if copy || goes && too_long {
             ctx.copy_text(text);
             crate::shell::status_bar::say(ctx, tr!("shell.report.copied"));
         }
