@@ -17,6 +17,9 @@ ecad-engine = { path = "../../crates/ecad-engine" }
 ecad-model = { workspace = true }
 # A folder typed with `~` is expanded as the file crate does.
 ecad-file = { workspace = true }
+# The way to a TwinCAT PLC, for a session of the PLC link (`twincat`).
+ecad-plc-link = { workspace = true }
+twincat-ads = { workspace = true }
 # The services the page view asks of its host.
 ecad-canvas = { workspace = true, features = ["view"] }
 # The window, with the system clipboard; `persistence`

@@ -32,6 +32,8 @@ thiserror = { workspace = true }
 ecad-electrical = { workspace = true }
 # Trying the circuit: `simulate`, the tests of a project and their report.
 ecad-simulation = { workspace = true }
+# A trial joined to a PLC: its channels written and read by the names of the PLC's variables.
+ecad-plc-link = { workspace = true }
 ecad-drawing-style = { workspace = true }
 # The canvas, without its page view.
 ecad-canvas = { workspace = true }

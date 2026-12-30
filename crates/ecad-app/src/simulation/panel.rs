@@ -202,13 +202,13 @@ impl App {
         }
         let mut drawn: Vec<Rect> = Vec::new();
         let mut dragged = self.simulation.panel.dragged;
-        let now = self.trial(|_, t| rows.iter().map(|r| (t.control(r.thing), t.reading(r.thing))).collect::<Vec<_>>());
+        let now = self.trial(|_, t| rows.iter().map(|r| (t.control(r.thing), t.reading(r.thing), t.is_worked_by_plc(r.thing))).collect::<Vec<_>>());
         // While nothing runs a row is its name alone.
-        let now = now.unwrap_or_else(|| vec![(None, None); rows.len()]);
-        for (i, (row, (control, reading))) in rows.iter().zip(now).enumerate() {
+        let now = now.unwrap_or_else(|| vec![(None, None, false); rows.len()]);
+        for (i, (row, (control, reading, is_plcs))) in rows.iter().zip(now).enumerate() {
             let held = self.is_held(row.thing);
             let top = ui.cursor().min;
-            if let (List::Operate, Some(Control::Value { at, takes })) = (list, &control) {
+            if let (List::Operate, Some(Control::Value { at, takes }), false) = (list, &control, is_plcs) {
                 did = match value_of(ui, title, row, (*at, takes), &mut self.simulation.panel.typing) {
                     Some(One::Dragged) => {
                         dragged = Some((list, i));
@@ -222,6 +222,12 @@ impl App {
                 continue;
             }
             let one = line_of(ui, title, row, 0.0, |ui| match (list, control) {
+                _ if is_plcs => {
+                    prim::note(ui, tr!("shell.workspace.plc_tab"), prim::Tone::Neutral).on_hover_text(tr!("simulation.plc_works"));
+                    // On Operate it is grey, as it can't be worked.
+                    ui.add_enabled_ui(list == List::Watch, |ui| reading.as_ref().map(|reading| shows(ui, reading)));
+                    None
+                }
                 (List::Operate, Some(control)) => works(ui, row, control, held),
                 (List::Operate, None) => None,
                 (List::Watch, _) => {

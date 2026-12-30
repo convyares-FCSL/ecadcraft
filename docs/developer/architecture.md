@@ -44,13 +44,14 @@ guard.
 
 | Layer | What it is | Crates |
 | --- | --- | --- |
-| **Core** | What a project is and means, with no screen and no drawing engine | `ecad-model`, `ecad-store`, `ecad-file`, `ecad-electrical`, `ecad-simulation`, `ecad-drawing-style` |
+| **Core** | What a project is and means, with no screen and no drawing engine | `ecad-model`, `ecad-store`, `ecad-file`, `ecad-electrical`, `ecad-simulation`, `ecad-plc-link`, `ecad-drawing-style` |
 | **Canvas** | The drawing: its shapes, text, commands, snaps and pictures, with the page view behind its `view` feature | `ecad-canvas` |
 | **Engine** | The link between the project and its drawing: draws pages from the model, turns edits into transactions, runs commands | `ecad-engine` |
 | **UI kit** | ECAD's widgets and screen tokens; knows nothing about projects | `ecad-widgets` |
 | **App** | The ECAD user interface: shell, panels, lists, editors and UI state | `ecad-app` |
 | **Programs** | Things a person or agent starts, one `main` each | `ecad-desktop`, `ecad-mcp` |
 | **Macro** | A build-time macro: used only by the crates that call it; reads only the calling crate's files | `ecad-text-macros`, `ecad-merge-derive` |
+| **System** | The way to a program of another maker on the same computer; knows nothing about ECADCraft | `twincat-ads` |
 | **Dev** | Developer and test tools under `tools/`, never shipped | `ecad-bench`, `ecad-inspector`, `ecad-xtask` (`tools/xtask`) |
 
 ```text
@@ -61,16 +62,17 @@ App         ecad-app
 Engine  ecad-engine   UI kit: ecad-widgets          Engine and UI kit are siblings: neither uses the other
              \      /
         ecad-canvas                                 (for Engine, App, Programs and Dev; uses no ECAD crate)
-Core    model -> store -> file -> electrical -> simulation -> drawing-style
+Core    model -> store -> file -> electrical -> simulation -> plc-link -> drawing-style
 Macro   ecad-text-macros                            (used by the crates that call tr!; uses no workspace crate)
         ecad-merge-derive                           (used by ecad-model, whose stored structs derive Merge3)
+System  twincat-ads                                 (used by ecad-desktop alone; uses no workspace crate)
 Dev     ecad-bench, ecad-inspector, xtask           (may use anything; no product crate uses them)
 ```
 
 ### The order inside Core
 
 Core crates are ordered by what they know: `ecad-model`, `ecad-store`, `ecad-file`, `ecad-electrical`,
-`ecad-simulation`, `ecad-drawing-style`. A Core crate depends only on Core crates before it in that list, so a cycle (such as
+`ecad-simulation`, `ecad-plc-link`, `ecad-drawing-style`. A Core crate depends only on Core crates before it in that list, so a cycle (such as
 `ecad-file` → `ecad-electrical`) cannot be written.
 
 - `ecad-model` defines what things are: the project, pages, devices, wires, cables, title blocks and their
@@ -82,6 +84,11 @@ Core crates are ordered by what they know: `ecad-model`, `ecad-store`, `ecad-fil
   checks, reports, locations, revisions. It reads a `Document` and returns plain data or ops.
 - `ecad-simulation` tries a circuit before anyone builds it: it reads the drawing into a circuit with the rules of
   `ecad-electrical`, works its devices step by step and runs tests on it. `ecad-electrical` knows nothing of it.
+- `ecad-plc-link` talks to a PLC by the names of its variables: it says what a way to a PLC must offer and works one on a thread of its
+  own. It uses no other crate of ours and reaches no network: the way to a real PLC, and the time, are handed in. Which channel of the
+  drawing is which variable, and what goes over while a circuit is tried, is `ecad-engine`'s `simulation/plc/`.
+  Its screens are `ecad-app`'s `simulation/plc_link/`, which gets the way to a PLC from the program as a `PlcWay`. Whoever only looks at a PLC gets a
+  `PlcReader`, which can't write; a person's yes to an address is needed for more, and only the tick in Setup gives it.
 - `ecad-drawing-style` decides how things look: built-in title blocks and frames, text styles, fonts and text
   fitting. It is last in Core.
 
@@ -107,7 +114,8 @@ These rules apply to normal dependencies in `Cargo.toml`:
 | App | Core, Canvas and its view, Engine, UI kit | Programs |
 | Programs | anything in the product, other Programs included | the Canvas's view, except in `ecad-desktop` |
 | Macro | `proc-macro2`, `quote`, `syn`, `serde_json` | every other crate, ECAD's or crates.io's |
-| Dev | anything | — |
+| System | crates.io crates | any UI toolkit and every ECAD crate; only `ecad-desktop` uses it (`SYSTEM_USERS`) |
+| Dev | anything but a System crate | — |
 
 The UI toolkits the guard knows are `craft-ui`, `egui`, `epaint`, `egui_extras`, `eframe`,
 `egui-wgpu`, `wgpu`, `winit`, `rfd` and `ecad-widgets` itself (`UI_CRATES`). Core and Engine use none of them,
@@ -119,6 +127,10 @@ expands in (`tr!` reads its files), so it fits none of the other layers: it must
 and nothing but its callers needs it. So it gets a layer of its own: it depends on no workspace crate and only on
 the macro toolkit and the JSON reader, and a crate may depend on it only when its sources use its macro, `tr!` or
 `derive(Merge3)` (`cargo xtask layers` checks both).
+
+**Why a System layer.** A TwinCAT on the same computer is reached only through the library it installs, and calling that needs `unsafe`. That
+code is kept in a crate of its own with lints of its own, so every other crate goes on forbidding it. It has no reason to know a project,
+and no crate but the program a person connects from has a reason to use it (`cargo xtask layers` checks both, tests included).
 
 More rules, in the same guard:
 
@@ -158,6 +170,7 @@ together. Layers are a recorded decision, so the owner agrees first.
 | `ecad-file` | Core | The `.ecadproj` format: records, canonical JSON, the history chain, snapshots, branches, Verify, Save and Save As |
 | `ecad-electrical` | Core | The electrical rules, one folder per feature, and the generic command declarations |
 | `ecad-simulation` | Core | Trying a circuit: the drawing read into a circuit, what moves and what is live, tests of it, and the `simulate` command |
+| `ecad-plc-link` | Core | Talking to a PLC by name: what a way to a PLC must offer, approved addresses, typed values, and the session that writes and reads |
 | `ecad-drawing-style` | Core | The look of a page: built-in title blocks and frames, text styles, fonts and text widths (`FontLook`), `REGISTRY` |
 | `ecad-canvas` | Canvas | The drawing: shapes, text, commands, snaps, pictures and the page view; no ECAD knowledge |
 | `ecad-engine` | Engine | The session over the drawing: drawing, interaction, the generic command runner, session commands, undo, save, export |
@@ -165,6 +178,7 @@ together. Layers are a recorded decision, so the owner agrees first.
 | `ecad-app` | App | Screens, panels, lists, editors and UI state; turns user actions into commands and shows their results |
 | `ecad-desktop` | Programs | The process, the window, OS integration, wiring the app to the engine |
 | `ecad-mcp` | Programs | ECAD for agents over MCP, with the write gate; headless use goes through it |
+| `twincat-ads` | System | A TwinCAT PLC by the names of its variables: its state, its list of names, reading and writing, through TwinCAT's own library on Windows |
 | `ecad-text-macros` | Macro | `tr!`: an on-screen message by its stable id, checked against the calling crate's English catalog while it compiles |
 | `ecad-merge-derive` | Macro | `#[derive(Merge3)]`: a stored struct's three-way merge, field by field, made from its definition |
 | `ecad-bench` | Dev | The load benchmark (`cargo xtask bench`) |
@@ -510,8 +524,9 @@ A crash loses a person's work, so this outranks feature work.
   `#![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo,
   clippy::unreachable)]`; `clippy.toml` allows them in tests.
 - **No `unsafe`:** `unsafe_code = "forbid"` in `[workspace.lints.rust]`. Every crate manifest carries
-  `[lints] workspace = true`. Outside the workspace, the one exception in the repository is the generated
-  WebAssembly glue of the SolidCraft plugin (`plugins/solidcraft/plugin/src/bindings.rs`); `cargo xtask layers`
+  `[lints] workspace = true`, but `twincat-ads`: its own lints are the same with `unsafe_code = "deny"`, which its module
+  `src/dll.rs` alone lifts, to call TwinCAT's library. Outside the workspace, the one exception in the repository is the generated
+  WebAssembly glue of the SolidCraft plugin (`plugins/solidcraft/plugin/src/bindings.rs`). `cargo xtask layers`
   refuses `unsafe` and its allowance anywhere else.
 - **Errors are `Result`** through each crate's own error type (a `thiserror` enum) and `?`. An unfinished
   feature returns an error or says it is not available yet.

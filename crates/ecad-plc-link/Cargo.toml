@@ -1,0 +1,13 @@
+[package]
+name = "ecad-plc-link"
+description = "Talking to a PLC by the names of its variables: what a way to a PLC must offer, and a session that writes inputs and reads outputs"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+thiserror = { workspace = true }

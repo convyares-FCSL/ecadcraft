@@ -230,6 +230,9 @@ fn main() -> eframe::Result {
             let animations = SystemReader::start(move || wake.request_repaint());
             let wake = cc.egui_ctx.clone();
             ecad_desktop::host::install_exchange_folder(&mut app);
+            if let Some(way) = ecad_desktop::twincat::way() {
+                app.set_plc_way(way);
+            }
             let panels = ecad_desktop::host::install_pickers(&mut app, craft_host::Wake::new(move || wake.request_repaint()));
             Ok(Box::new(Desktop(app, timing, window::FirstFit::new(restoring), animations, panels, window::LastWindow::new(restored))))
         }),

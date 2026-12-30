@@ -210,9 +210,14 @@ stored drawing leaves it open (how a push button works) another crate gets as pl
 
 `unsafe_guards.rs`, over every Rust file the repository tracks, the plugins' included. It fails on
 an allowance of the `unsafe_code` lint, an unsafe attribute, or `unsafe` opening a block, function, impl, trait or
-extern block, outside `//` comments. The one file exempt is `plugins/solidcraft/plugin/src/bindings.rs`: the
-Component Model glue wit-bindgen generates for the SolidCraft plugin, with no hand-written code, in a crate outside
-ECAD's workspace. ECAD's own workspace forbids `unsafe_code` as well, so the compiler refuses it there first.
+extern block, outside `//` comments. Two files are exempt, each by its full path (`ALLOWED`):
+
+- `plugins/solidcraft/plugin/src/bindings.rs`: the Component Model glue wit-bindgen generates for the SolidCraft plugin, with no
+  hand-written code, in a crate outside ECAD's workspace;
+- `crates/twincat-ads/src/dll.rs`: the calls into the library TwinCAT installs. Any other file of that crate is refused.
+
+ECAD's own workspace forbids `unsafe_code` as well, so the compiler refuses it there first. `twincat-ads` has lints of its own that deny it,
+and deny an `unsafe` block without its reason.
 
 ## One ending for project files
 
@@ -264,12 +269,12 @@ that only a tool's features turn on can be counted in the programs. The SolidCra
 - **Visibility.** `[workspace.lints.rust]` denies `unreachable_pub`, `private_interfaces` and `private_bounds`.
   `pub(crate)` is the default for items and modules; `pub` only where another crate (its integration tests and
   doc examples included) uses it. A `pub` item nothing outside the crate can reach fails to compile.
-- **No `unsafe`:** `unsafe_code = "forbid"`.
+- **No `unsafe`:** `unsafe_code = "forbid"`; `"deny"` in `twincat-ads`, for its one module.
 - **Never crash.** Every production crate root denies `clippy::unwrap_used`, `expect_used`, `panic`,
   `unimplemented`, `todo` and `unreachable`; `clippy.toml` allows them in tests only. Clippy runs with
   `-D warnings`, so a warning fails too. `ecad-file` and `ecad-electrical`'s `devices/ratings/` also deny
   `clippy::indexing_slicing` (file bytes and rating text are hostile).
-- Every crate manifest has `[lints] workspace = true`.
+- Every crate manifest has `[lints] workspace = true`, but that of `twincat-ads`, which repeats the workspace's.
 
 ## Tests that guard the docs and the data
 

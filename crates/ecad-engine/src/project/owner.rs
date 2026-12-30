@@ -110,7 +110,7 @@ impl DocumentOwner for Project {
         // The step's label: the edit's own, else the command's words (a grip edit by what it did: Move, Stretch).
         let label = t.label.map_or_else(|| ecad_electrical::commands::step_words::drawing(c.command), str::to_string);
         // No drawing while an agent has control, or a past state or a sample is shown read-only: the drawing goes back as it was.
-        if let Some((kind, m)) = self.write_refusal() {
+        if let Some((kind, m)) = self.write_refusal(&t.ops) {
             self.restore(pg, c.uid, page);
             self.events.record(EventKind::Refused, Some(c.command), head, Some(page), m.clone());
             self.last_refusal = Some(ecad_electrical::CmdError::Of { kind, said: m.clone().into() });
@@ -243,6 +243,7 @@ impl DocumentOwner for Project {
         }
         let done = self.open_pages() == 0 && !self.display.keep_open;
         if done {
+            self.disconnect_plc();
             self.display.trial = None;
             // What is left goes into the file; what the file does not take stays in the journal for the next open. Then
             // the file and its writer lock are let go.
@@ -507,8 +508,10 @@ impl Project {
 
     fn history(&mut self, pg: &mut Pages<'_>, undo: bool) -> ecad_canvas::Result<Option<String>> {
         let command = if undo { "undo" } else { "redo" };
+        // The ops the undo or redo will apply, scoped as a commit's are.
+        let ops = if undo { self.ledger.undo_ops() } else { self.ledger.redo_ops() }.unwrap_or_default();
         // An undo or redo is a write.
-        if let Some((kind, m)) = self.write_refusal() {
+        if let Some((kind, m)) = self.write_refusal(&ops) {
             self.last_refusal = Some(ecad_electrical::CmdError::Of { kind, said: m.clone().into() });
             return Err(EngineError::Other(m));
         }
@@ -519,8 +522,6 @@ impl Project {
         if self.pages.values().any(|v| v.unavailable) {
             return Err(EngineError::Other("close and reopen the unavailable page first".into()));
         }
-        // The ops the undo or redo will apply, scoped as a commit's are.
-        let ops = if undo { self.ledger.undo_ops() } else { self.ledger.redo_ops() }.unwrap_or_default();
         // The project's creation stays: without its layer nothing can be drawn, and the file would not open again.
         if ops.iter().any(|o| matches!(o, Op::RemoveLayer { id, .. } if *id == self.default_layer)) {
             return Ok(None);

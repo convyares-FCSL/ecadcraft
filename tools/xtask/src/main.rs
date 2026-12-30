@@ -1164,6 +1164,26 @@ fn c() -> std::result::Result<Vec<u8>,String> { Ok(vec![]) }
         }
     }
 
+    /// The way to TwinCAT stands alone, and only the desktop program uses it, tests included.
+    #[test]
+    fn the_system_crate_stands_alone_and_only_the_desktop_program_uses_it() {
+        let rows: &[(&str, &str, Value, usize)] = &[
+            ("twincat-ads", "thiserror", Value::Null, 0),
+            ("twincat-ads", "ecad-plc-link", Value::Null, 1),
+            ("twincat-ads", "ecad-model", "dev".into(), 1),
+            ("ecad-desktop", "twincat-ads", Value::Null, 0),
+            ("ecad-mcp", "twincat-ads", Value::Null, 1),
+            ("ecad-app", "twincat-ads", "dev".into(), 1),
+            ("ecad-plc-link", "twincat-ads", Value::Null, 1),
+            ("ecad-bench", "twincat-ads", Value::Null, 1),
+        ];
+        for (krate, dep, kind, n) in rows {
+            let manifest = if *krate == "ecad-bench" { "/tools/x/Cargo.toml" } else { "" };
+            let meta = serde_json::json!({"packages": [{"name": krate, "manifest_path": manifest, "dependencies": [{"name": dep, "kind": kind}]}], "workspace_root": ""});
+            assert_eq!(layer_violations(&meta).unwrap().len(), *n, "{krate} -> {dep}");
+        }
+    }
+
     /// The window comes only through the Canvas's `view` feature: the Canvas takes a UI toolkit as an optional
     /// dependency of that feature, and only the app and the desktop program turn it on (and tests).
     #[test]

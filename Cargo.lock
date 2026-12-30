@@ -1841,6 +1841,7 @@ dependencies = [
  "ecad-engine",
  "ecad-file",
  "ecad-model",
+ "ecad-plc-link",
  "ecad-simulation",
  "ecad-store",
  "ecad-text-macros",
@@ -1923,6 +1924,7 @@ dependencies = [
  "ecad-engine",
  "ecad-file",
  "ecad-model",
+ "ecad-plc-link",
  "eframe",
  "log",
  "pollster 1.0.1",
@@ -1931,6 +1933,7 @@ dependencies = [
  "serde_json",
  "sys-locale",
  "tempfile",
+ "twincat-ads",
 ]
 
 [[package]]
@@ -1977,6 +1980,7 @@ dependencies = [
  "ecad-engine",
  "ecad-file",
  "ecad-model",
+ "ecad-plc-link",
  "ecad-simulation",
  "ecad-store",
  "rayon",
@@ -2067,6 +2071,13 @@ dependencies = [
  "strum",
  "thiserror 2.0.21",
  "toml",
+]
+
+[[package]]
+name = "ecad-plc-link"
+version = "0.3.0"
+dependencies = [
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -6009,6 +6020,15 @@ dependencies = [
  "rand",
  "sha1",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "twincat-ads"
+version = "0.3.0"
+dependencies = [
+ "libloading",
+ "thiserror 2.0.21",
+ "windows-registry",
 ]
 
 [[package]]
