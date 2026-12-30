@@ -550,6 +550,8 @@ impl App {
                         let tick = ui.add(ecad_widgets::prim::Button::new(tr!("publish.tick_only_these")).small());
                         tick.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tr!("publish.tick_range")));
                         let e = TextEntry::new(&mut self.publish.range, tr!("publish.page_range")).placeholder("400-449").width(140.0).show(ui);
+                        // A field ends at its text, so what stands on its left begins past the field's own padding.
+                        ui.add_space(space::M);
                         ui.label(egui::RichText::new(tr!("developer.debugger.pages")).color(c32(s.text_2)));
                         if tick.clicked() || (e.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))) {
                             range_tick = true;
