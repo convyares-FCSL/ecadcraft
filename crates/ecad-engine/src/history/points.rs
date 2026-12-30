@@ -419,7 +419,7 @@ fn show_point(p: &mut Project, q: &PointQuery) -> Result<ShowpointReply, CmdErro
         .map(|pg| ShownPage { page: *pg, number: book.number(&then, *pg), title: then.pages().get(pg).map(|x| x.title.to_string()) })
         .collect();
     let bar = bar_text(p, &pt);
-    p.display.revision_view = Some(RevisionView {
+    p.show_past(RevisionView {
         rev: pt.title.clone(),
         date: String::new(),
         at: pt.seq,

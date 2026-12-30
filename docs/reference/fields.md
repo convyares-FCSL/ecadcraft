@@ -993,6 +993,8 @@ Stored as `Document`.
 | The order of its pages and of its folders | `page_order`, `folder_order` | typed | — |
 | Its details, settings and standard | `project`, `settings`, `standard` | typed | — |
 | Order qty typed on rows of the BOM | `bom_orders` | typed | no |
+| Groups of the parts list, each with its name and its place among them | `bom_groups` | typed | no |
+| Where a part stands in the parts list, and its group | `bom_places` | typed or dragged | no |
 | Checks a person ignored | `ignored` | typed | no |
 | Named versions | `versions` | typed | no |
 | Values of its settings by their word, such as `print.language` | `display` | typed | no |
@@ -1135,6 +1137,9 @@ What a field above holds, where that is more than one word or number.
 | A row's part, a wire | `RowPart::wire` | `manufacturer`, `manufacturer_part_no`, `size`, `colour` |
 | A row's part, as it is drawn | `RowPart::drawn` | `manufacturer`, `description`, `counts` |
 | A row's part, of one device or run | `RowPart::of` | `owner`, `description` |
+| A group of the parts list | `ItemGroup` | `name`, `at` |
+| Where a part stands in the parts list | `ItemPlace` | `group`, `at` |
+| A part that has a place | `PlacedRef` | `part`, `place` |
 | A rev | `Rev` | `stage`, `n` |
 | How revisions are counted | `RevScheme` | `stages` |
 | One stage of it | `StageWords` | `kind`, `prefix`, `width`, `start`, `dash_first`, `skip` |

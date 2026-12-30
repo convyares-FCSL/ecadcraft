@@ -71,9 +71,9 @@ pub use crate::error::{ModelError, Noun, ParseError, Parsed, Result};
 pub use crate::geometry::geom::{Placement, Pt};
 pub use crate::geometry::point::{ChannelRole, Compass, PointKey};
 pub use crate::naming::id::{
-    AidId, CableId, ConductorId, ConnectionPointId, CoreId, DefinitionId, DeviceId, EnclosureId, FolderId, FunctionId, IdAllocator, ImageId, ItemId,
-    LayerId, LibraryId, LinkId, LocationId, LoosePartId, NetId, OutputSetId, PageId, PanelItemId, PlacedImageId, PotentialId, ProjectId, ReportId,
-    RepresentationId, RouteId, StandardId, StripItemId, TxId, UnderlayId, WireId, hex_id,
+    AidId, BomGroupId, CableId, ConductorId, ConnectionPointId, CoreId, DefinitionId, DeviceId, EnclosureId, FolderId, FunctionId, IdAllocator,
+    ImageId, ItemId, LayerId, LibraryId, LinkId, LocationId, LoosePartId, NetId, OutputSetId, PageId, PanelItemId, PlacedImageId, PotentialId,
+    ProjectId, ReportId, RepresentationId, RouteId, StandardId, StripItemId, TxId, UnderlayId, WireId, hex_id,
 };
 pub use crate::naming::words::{Side, Word};
 pub use crate::objects::aid::{Aid, AidKind, BoxLabel, LocationBox, NodeOverview, RevisionRow};

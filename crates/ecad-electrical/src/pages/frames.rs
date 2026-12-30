@@ -252,6 +252,25 @@ impl FrameInput {
         self
     }
 
+    /// This input on another sheet than its page has, `page` giving the frame: with the block that is drawn there, in `look`. A block a person made
+    /// that is too wide for that sheet gives way to the built-in one.
+    #[must_use]
+    pub fn on_sheet(mut self, doc: &Document, page: PageId, look: &dyn Look, sheet: SheetSpec) -> FrameInput {
+        let id = ecad_model::document::sheet::title_block_style(doc, page);
+        let wide = ecad_model::document::sheet::frame_width(&sheet, &self.draw.margins);
+        let mut block = look.title_block(doc, &id, &sheet, &self.draw.margins, &self.text);
+        if !block.builtin && block.layout.size.0 > wide {
+            let own = ecad_model::StyleRef::Builtin("sheet".to_string());
+            block = look.title_block(doc, &own, &sheet, &self.draw.margins, &self.text);
+            self.draw.block = ecad_model::objects::styles::frame::BlockAt::BottomFull;
+        }
+        self.block = captioned(block, Language::of(doc));
+        (self.project, self.newest) = crate::title_blocks::bind::read(doc, &self.block.layout);
+        self.logos = logos(doc, &self.block.layout);
+        self.sheet = sheet;
+        self
+    }
+
     /// The keep-out strip at the bottom of the frame, mm: the block's height
     /// (the built-in's 40 mm), never more than the frame's height. As
     /// `ecad_model::document::sheet::keep_out`.

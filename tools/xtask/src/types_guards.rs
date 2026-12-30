@@ -68,6 +68,7 @@ const DRAWING_ANGLE_CRATES: &[&str] = &[
     "crates/ecad-store/",
     "crates/ecad-file/",
     "crates/ecad-electrical/",
+    "crates/ecad-simulation/",
     "crates/ecad-drawing-style/",
     "crates/ecad-engine/",
 ];

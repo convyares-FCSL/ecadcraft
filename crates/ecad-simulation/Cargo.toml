@@ -1,0 +1,26 @@
+[package]
+name = "ecad-simulation"
+description = "Trying the circuit of an ECAD project before it is built: what moves, what is live and what goes wrong, on the rules of ecad-electrical"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+ecad-model = { workspace = true }
+ecad-electrical = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+# `ecad_model::word_enum!` derives strum's traits in the crate that declares the enum.
+strum = { workspace = true }
+# Command parameters carry their JSON Schema (the generic runner).
+schemars = { workspace = true }
+
+[dev-dependencies]
+# Every test run checks invariants in full as well (verify mode).
+ecad-model = { workspace = true, features = ["verify-invariants"] }
+# The tests make a definition of another library, with its content hash.
+ecad-file = { workspace = true }

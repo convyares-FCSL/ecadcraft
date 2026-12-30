@@ -31,8 +31,8 @@ with them. [`architecture.md`](architecture.md#the-layers) gives the rules in fu
 - **A library not held to one commit.** Every git dependency in an ECAD `Cargo.toml` comes from a `storytold`
   repository and names its commit in full (`rev`), never a branch or a tag, and all of `craft-libs` is at one commit
   (`pin_guards.rs`).
-- **A window where there is none.** The Engine's sources and `ecad-mcp`'s may not name the Canvas's view, because a workspace build turns the view on for every crate. `ecad-electrical`'s sources may
-  name no drawing crate.
+- **A window where there is none.** The Engine's sources and `ecad-mcp`'s may not name the Canvas's view, because a workspace build turns the view on for every crate. `ecad-electrical`'s and
+  `ecad-simulation`'s sources may name no drawing crate.
 - **OS access in Core, the engine and the app.** Core crates other than `ecad-store` may not reach the file system
   (`std::fs`, and a path's own `is_file()`, `exists()`, `metadata()` and the like), environment, processes, network,
   clock or OS randomness (`CORE_OS`), or depend on a crate that finds the user's folders
@@ -107,7 +107,7 @@ English message with a translation of its own ([`localization.md`](localization.
 
 ## Drawn text
 
-`drawn_text.rs`, run on `ecad-engine` and `ecad-electrical`. It prevents a drawn text from ignoring its style: no
+`drawn_text.rs`, run on `ecad-engine`, `ecad-electrical` and `ecad-simulation`. It prevents a drawn text from ignoring its style: no
 literal text height (`height: 2.5`), quoted style name (`style: "…"`, `"Standard"`), style constant
 (`STYLE_BOLD`, `STYLE_REGULAR`) or text-size constant (`…_TEXT_MM`, `…_HEIGHT_MM`, `LABEL_HEIGHT`…; bounds named
 `MIN_` or `MAX_` are allowed). A text's height, weight, font and colour come from its `TextKind`'s style and the
@@ -192,7 +192,7 @@ never flags what it cannot place.
   their reason);
 - working views out from scratch (`.detached(`, `.report_models(`, `Detached::build(`) outside the files
   `FRESH_BUILDS` lists, each with its reason; the bench's probes (`PROBES`) time full rebuilds on purpose;
-- in `ecad-electrical`, a match over `Effect` or `EffectKind` ending in a wildcard arm, so a new kind of effect
+- in `ecad-electrical` and `ecad-simulation`, a match over `Effect` or `EffectKind` ending in a wildcard arm, so a new kind of effect
   needs a decision in every view's update note;
 - a view note routing a property key by its prefix (`.starts_with("`): a key's meaning belongs in its
   definition.
@@ -203,7 +203,8 @@ never flags what it cannot place.
 draws it. The one way from a symbol to a kind, `Starter::device_type()`, is `pub(crate)` in `ecad-electrical`, so
 the compiler keeps other crates from asking. Inside `ecad-electrical` the guard keeps the calls to the places that
 make a definition or a device (`SEED_FILES`, each with its reason): the kind is seeded from the symbol once and
-stored from then on. Looking a symbol up for a drawing question is not checked.
+stored from then on. Looking a symbol up for a drawing question is not checked. What a built-in symbol says where the
+stored drawing leaves it open (how a push button works) another crate gets as plain data from `symbols::built_in`.
 
 ## No unsafe code
 

@@ -435,9 +435,12 @@ impl ReportModels {
         self.wires.get(&w)
     }
 
-    /// The rows of the parts list as its ready-made report has them, whose places from 1 are the Item numbers a BOM ref
-    /// points to.
-    fn numbered(&self, doc: &Document) -> Vec<BomRow> {
+    /// The rows whose places from 1 are the Item numbers a BOM ref points to: in a person's own order when there is one, else
+    /// the parts list's as its ready-made report has them.
+    fn numbered(&self, doc: &Document, own: bool) -> Vec<BomRow> {
+        if own {
+            return self.own_rows().to_vec();
+        }
         match self.listed(doc, ecad_model::objects::report::PARTS_LIST).map(|l| l.of.clone()) {
             Some(RowsOf::Parts(_, rows)) => rows,
             _ => Vec::new(),
@@ -449,7 +452,7 @@ impl ReportModels {
     /// row is not its device's own; what has no row is not in it.
     pub fn item_numbers(&self, doc: &Document) -> BTreeMap<Owner, Vec<usize>> {
         let mut out: BTreeMap<Owner, Vec<usize>> = BTreeMap::new();
-        for (item, r) in (1..).zip(self.numbered(doc)) {
+        for (item, r) in (1..).zip(self.numbered(doc, self.has_own_order())) {
             for d in &r.devices {
                 let own = |(o, _): &&(Owner, u8)| *o == Owner::Device(*d);
                 let main = match r.entries.iter().filter(own).map(|(_, line)| *line).min() {
@@ -468,9 +471,18 @@ impl ReportModels {
     }
 
     /// Gives each of `rows`, grouped however they are, the Item numbers of the parts list's rows for the same things: the
-    /// same part lines, or the same part or accessory of the same device.
-    pub(super) fn number(&self, doc: &Document, rows: &mut [BomRow]) {
-        let page = self.numbered(doc);
+    /// same part lines, or the same part or accessory of the same device. `own`: the numbers of a person's own order.
+    pub(crate) fn number<'r>(&self, doc: &Document, own: bool, rows: impl IntoIterator<Item = &'r mut BomRow>) {
+        let page = self.numbered(doc, own);
+        if own {
+            // One number for a part, wherever its rows are.
+            let of = |r: &BomRow| r.row_id(ecad_model::objects::bom::BomGroup::Project).map(|id| id.part);
+            let by_part: BTreeMap<_, usize> = (1..).zip(&page).filter_map(|(item, r)| Some((of(r)?, item))).collect();
+            for r in rows {
+                r.items = of(r).and_then(|p| by_part.get(&p).copied()).into_iter().collect();
+            }
+            return;
+        }
         let mut by_entry: BTreeMap<(Owner, u8), usize> = BTreeMap::new();
         let mut by_part: BTreeMap<String, Vec<(usize, &BomRow)>> = BTreeMap::new();
         for (item, r) in (1..).zip(&page) {
@@ -663,7 +675,7 @@ fn agreed<'e>(es: &[&'e Entry], of: impl Fn(&'e Entry) -> Option<&'e str>, label
 }
 
 /// `7, 9`, and three or more in a row as `7–10`.
-pub(super) fn runs(n: &[usize]) -> String {
+pub(crate) fn runs(n: &[usize]) -> String {
     let mut out: Vec<(usize, usize)> = Vec::new();
     for i in n {
         match out.last_mut() {

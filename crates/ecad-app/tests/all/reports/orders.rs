@@ -54,23 +54,30 @@ fn choose(h: &mut H, id: &str, words: &str) {
 }
 
 /// The Parts list's row of `pn` and the columns headed `name`.
-fn at(h: &H, pn: &str, name: &str) -> (usize, ColumnId) {
+pub(crate) fn at(h: &H, pn: &str, name: &str) -> (usize, ColumnId) {
     let s = &h.state().dialogs.reports.as_ref().unwrap().list.parts.source;
     let col = s.columns().iter().find(|c| c.title == name).unwrap_or_else(|| panic!("{name}")).id;
-    let has = |k: usize| s.columns().iter().any(|c| s.cell(k, c.id) == Cell::read(pn));
+    let is = |c: Cell| c == Cell::read(pn) || c == Cell::Input(pn.into());
+    let has = |k: usize| s.columns().iter().any(|c| is(s.cell(k, c.id)));
     (s.keys().iter().copied().find(|k| has(*k)).unwrap_or_else(|| panic!("no row {pn}")), col)
 }
 
-fn cell(h: &H, pn: &str, name: &str) -> Cell {
+pub(crate) fn cell(h: &H, pn: &str, name: &str) -> Cell {
     let (k, c) = at(h, pn, name);
     h.state().dialogs.reports.as_ref().unwrap().list.parts.source.cell(k, c)
 }
 
 /// Opens the list of `pn`'s Order qty, typing `text` on the cell when there is any.
 fn open_order(h: &mut H, pn: &str, text: &str) {
-    let (k, c) = at(h, pn, "Order qty");
+    open_cell(h, &[pn], "Order qty", text);
+}
+
+/// Picks the rows of `parts` and edits the first one's cell under `name`, typing `text` on it when there is any.
+pub(crate) fn open_cell(h: &mut H, parts: &[&str], name: &str, text: &str) {
+    let rows: Vec<usize> = parts.iter().map(|pn| at(h, pn, name).0).collect();
+    let c = at(h, parts[0], name).1;
     let p = &mut h.state_mut().dialogs.reports.as_mut().unwrap().list.parts;
-    p.table.selection.set([k]);
+    p.table.selection.set(rows.iter().rev().copied());
     p.table.cursor_col = Some(c);
     let id = p.table.id();
     h.ctx.memory_mut(|m| m.request_focus(id));
@@ -144,6 +151,55 @@ fn a_pack_size_is_picked_on_the_row_and_an_order_typed_there_is_kept() {
     assert_eq!(order_of(&h, "TM-8"), "2 packs of 5");
     pick_order(&mut h, "TM-8", "");
     assert_eq!(order_of(&h, "TM-8"), "8", "as worked out");
+}
+
+/// Its Unit, Pack size and Order qty, as the cells of `pn`'s row say them.
+fn bought(h: &H, pn: &str) -> [Cell; 3] {
+    ["Unit", "Pack size", "Order qty"].map(|c| cell(h, pn, c))
+}
+
+/// docs/user/reports.md, "Each, by the metre or by the pack".
+#[test]
+fn how_a_part_is_bought_is_changed_on_one_row_or_several() {
+    let deltas = Deltas::default();
+    let (_tmp, mut h) = demo_drawn(&deltas);
+    for (pn, qty) in [("TM-8", 12), ("TM-9", 3)] {
+        run(&mut h, "bomitem", json!({"description": "Terminal marker", "manufacturer_part_no": pn, "qty": qty}));
+    }
+    let set = |t: &str| Cell::Input(t.into());
+    for (list, name) in [(ListsView::Reports, "parts"), (ListsView::PurchaseList, "purchase")] {
+        h.state_mut().show_project_tab(list);
+        h.run_steps(8);
+        assert_eq!(bought(&h, "TM-8"), [set("each"), Cell::NotApplicable, set("12")], "{name}: no pack size is asked for");
+        let before = head(&mut h);
+        open_cell(&mut h, &["TM-8", "TM-9"], "Unit", "");
+        picture(&h, &deltas, &format!("bought-{name}-unit.png"));
+        h.key_press(Key::Escape);
+        h.run_steps(4);
+        open_cell(&mut h, &["TM-8", "TM-9"], "Unit", "5");
+        h.key_press(Key::Enter);
+        h.run_steps(8);
+        assert_eq!(head(&mut h), before + 1, "{name}: one step for both");
+        assert_eq!(bought(&h, "TM-8"), [set("pack"), set("5"), set("3 packs of 5")]);
+        assert_eq!(bought(&h, "TM-9"), [set("pack"), set("5"), set("1 pack of 5")]);
+        open_cell(&mut h, &["TM-8", "TM-9"], "Pack size", "10");
+        h.key_press(Key::Enter);
+        h.run_steps(8);
+        assert_eq!(bought(&h, "TM-9"), [set("pack"), set("10"), set("1 pack of 10")]);
+        open_cell(&mut h, &["TM-8", "TM-9"], "Order qty", "20");
+        h.key_press(Key::Enter);
+        h.run_steps(8);
+        assert_eq!([&bought(&h, "TM-8")[2], &bought(&h, "TM-9")[2]], [&set("20"), &set("20")]);
+        picture(&h, &deltas, &format!("bought-{name}.png"));
+        open_cell(&mut h, &["TM-9"], "Unit", "");
+        click(&mut h, "Edit Unit.m");
+        assert_eq!(bought(&h, "TM-9")[..2], [set("m"), Cell::NotApplicable]);
+        assert_eq!(bought(&h, "TM-8")[0], set("pack"), "only the row picked");
+        for _ in 0..4 {
+            run(&mut h, "undo", json!({}));
+        }
+        h.run_steps(8);
+    }
 }
 
 #[test]

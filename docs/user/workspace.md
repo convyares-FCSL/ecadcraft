@@ -24,9 +24,9 @@ From the left:
 
 ## The workspaces
 
-The **Workspace** tile at the left of the ribbon opens the switcher; Ctrl+1 to Ctrl+9 go to the workspaces in its
-order: **Draw**, **Devices**, **Terminals**, **PLC**, **Wiring**, **Panels**, **Calculations**, **Library** and
-**Release**. Each line in the switcher says what the workspace is for and names its tabs.
+The **Workspace** tile at the left of the ribbon opens the switcher; Ctrl+1 to Ctrl+9 and Ctrl+0 go to the workspaces in its
+order: **Draw**, **Devices**, **Terminals**, **PLC**, **Wiring**, **Panels**, **Calculations**, **Simulation**,
+**Library** and **Release**. Each line in the switcher says what the workspace is for and names its tabs.
 
 | Workspace | Shows |
 | --- | --- |
@@ -35,6 +35,7 @@ order: **Draw**, **Devices**, **Terminals**, **PLC**, **Wiring**, **Panels**, **
 | **Panels** | Panel layout pages, their way to 3D, and the list of enclosures with what is in them ([Panel layout](panel-layout.md)) |
 | **Library** | The symbol library and the symbol builder ([Library](library.md)) |
 | **Release** | **Publish** (output sets, the pages to print, PDF and DXF: [Publish](publish.md)), **Revisions** ([Releases](releases.md)) and **Checks** ([Checks](checks.md)) |
+| **Simulation** | The pages of Draw with the circuit working on them, what to operate and watch, a graph, and tests ([Simulation](simulation.md)) |
 
 ECAD never changes workspace by itself, and a page opens where you are. Pick a panel layout page in the Page browser or the bottom bar while
 you are in Draw and it opens in Draw; Draw's tools that do not apply to it are greyed, and their hover says where its own are
@@ -49,12 +50,12 @@ A command that runs ends when you leave its page: for another workspace, back, o
 no keys, so Ctrl+C and Ctrl+V in a list are the list's own. An edit refused because a command runs names it
 (`Wire is still running: finish or cancel it first`).
 
-Library and Release ▸ Publish keep their own right column. In the list workspaces, Library and Release the bottom bar keeps only
+Simulation shows the pages of Draw. Leaving it ends the trial that runs there. Library and Release ▸ Publish keep their own right column, and Simulation has cards of its own there. In the list workspaces, Library and Release the bottom bar keeps only
 its status.
 
 ## The panels
 
-Nine panels float over the page as cards. **Page browser**, **Device browser**, **Symbol library** and **History** start in the left
+Nine panels float over the page as cards; [Simulation](simulation.md) has four of its own in place of the properties and **Check**. **Page browser**, **Device browser**, **Symbol library** and **History** start in the left
 column; the four of [Properties](#properties) and **Agent** in the right one. Open one from its
 header; its header or its "…" menu closes it. **View ▸ Panels** turns panels off and on and puts each at the left or the right. Drag a card by the grip in its header to the
 other column or anywhere over the page; double-click the grip to send it home. Where each card sits is
@@ -186,7 +187,7 @@ terminal with no fuse and the cable and core of a wire in none; in the parts lis
 
 ### The Checks column
 
-Every list has a **Checks** column, but for lists of what no check names (the parts of a library, the revisions):
+Every list has a **Checks** column, but for lists of what no check names (the parts of a library, the revisions, the tests of a simulation) and the short tables of a form:
 
 - It shows the worst mark of the row: `Error`, `Warning` or `Note`. Point at it for how many there are: `2 errors, 1 warning`.
 - **Click** it to open the [Checks screen](checks.md#where-to-see-them) with that row's checks alone. **Whole project** there lists them all again.

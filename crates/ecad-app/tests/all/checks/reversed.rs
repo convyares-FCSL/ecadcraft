@@ -100,6 +100,8 @@ fn a_reversed_supply_is_found_through_a_fuse_but_not_through_a_contact() {
 #[test]
 fn a_supply_on_top_of_another_is_not_reversed() {
     let mut d = Drawn::new("reversed-stacked");
+    // Each potential has the supply its name says, and no more.
+    d.run("setdefault", json!({"key": "wiring.incoming_supply", "reset": true}));
     d.place("psu", "G91", [100.0, 200.0]);
     for (i, potential) in ["L1", "24V"].iter().enumerate() {
         let x = 100.0 + 5.0 * i as f64;

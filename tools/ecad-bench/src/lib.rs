@@ -36,12 +36,14 @@ pub(crate) mod reports;
 pub mod rich;
 pub mod save_as;
 pub mod saves;
+pub mod simulation;
 pub(crate) mod strips;
 pub mod styles;
 pub mod supplied;
 pub mod symbols;
 pub mod text;
 pub mod title_blocks;
+pub mod tried;
 pub(crate) mod underlay;
 pub mod views;
 pub mod window;
@@ -256,7 +258,7 @@ pub fn run_tier(tier: Tier, folder: &Path, given: Option<&Path>, scratch: &Path,
 }
 
 /// Measure one group of rows (`measure`, `container`, `history`, `reports`, `strips`, `text`, `wires`, `plc`, `panel`,
-/// `underlay`, `release`, `calls` or `window`) on the written project at `path`, and return them as text.
+/// `underlay`, `release`, `calls`, `window` or `simulation`) on the written project at `path`, and return them as text.
 ///
 /// # Errors
 /// An unknown group, or the measurement failed.
@@ -287,6 +289,7 @@ pub fn measure_part(part: &str, path: &Path) -> Result<String, String> {
         }
         "calls" => calls::measure(path, &scratch).map(|m| format!("{m:#?}")),
         "window" => window::measure(path, &scratch).map(|m| format!("{m:#?}")),
+        "simulation" => simulation::measure(path, runs, &scratch).map(|m| m.to_string()),
         other => Err(format!("unknown part {other}")),
     };
     measure::release_lock_file(path);

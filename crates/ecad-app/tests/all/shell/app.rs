@@ -755,7 +755,8 @@ fn a_profile_stored_with_fewer_panels_keeps_all_but_which_were_open() {
     assert_eq!(state.interface_scale, 1.25);
     assert_eq!(state.card_open, Cards::default());
     assert_eq!(state.card_size, ShellState::default().card_size);
-    let places = state.cards.normalized();
+    let mut places = state.cards.normalized();
+    places.right.retain(|c| c.is_in(ecad_app::shell::Workspace::Draw));
     assert_eq!(places.right, [Card::History, Card::Page, Card::Device, Card::Symbol, Card::Checks, Card::Agent]);
 }
 
@@ -790,6 +791,32 @@ fn the_interface_scale_is_stored_and_comes_back() {
         one_frame(&mut t, &ctx);
     }
     assert!((t.cad.options.interface_scale - zoomed).abs() < 1e-4, "{} vs {zoomed}", t.cad.options.interface_scale);
+}
+
+/// Ctrl+Shift+0 gives the interface its own size again; Ctrl+0 is a workspace's and leaves the size.
+#[test]
+fn ctrl_shift_0_gives_the_interface_its_own_size_and_ctrl_0_does_not() {
+    use eframe::egui::{Event, Key, Modifiers, RawInput};
+    let ctx = eframe::egui::Context::default();
+    ecad_app::shell::runtime::install_headless(&ctx);
+    let mut t = new_app(None);
+    one_frame(&mut t, &ctx);
+    let own = t.cad.options.interface_scale;
+    let mut press = |key, modifiers| {
+        let event = |pressed| Event::Key { key, physical_key: None, pressed, repeat: false, modifiers };
+        let input = RawInput { events: vec![event(true), event(false)], ..RawInput::default() };
+        let mut out = ctx.run_ui(input, |ui| {
+            t.logic(ui.ctx());
+            t.ui(ui);
+        });
+        out.textures_delta.clear();
+        one_frame(&mut t, &ctx);
+        t.cad.options.interface_scale
+    };
+    let larger = press(Key::Equals, Modifiers::COMMAND);
+    assert!(larger > own, "{own} -> {larger}");
+    assert_eq!(press(Key::Num0, Modifiers::COMMAND), larger);
+    assert_eq!(press(Key::Num0, Modifiers::COMMAND | Modifiers::SHIFT), own);
 }
 
 /// Right after opening, the bottom bar says when the project was opened, never that ECAD saved it;

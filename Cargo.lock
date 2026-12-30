@@ -1841,6 +1841,7 @@ dependencies = [
  "ecad-engine",
  "ecad-file",
  "ecad-model",
+ "ecad-simulation",
  "ecad-store",
  "ecad-text-macros",
  "ecad-widgets",
@@ -1867,6 +1868,7 @@ dependencies = [
  "ecad-inspector",
  "ecad-mcp",
  "ecad-model",
+ "ecad-simulation",
  "ecad-store",
  "egui",
  "serde_json",
@@ -1975,6 +1977,7 @@ dependencies = [
  "ecad-engine",
  "ecad-file",
  "ecad-model",
+ "ecad-simulation",
  "ecad-store",
  "rayon",
  "redb",
@@ -2029,6 +2032,7 @@ dependencies = [
  "ecad-engine",
  "ecad-file",
  "ecad-model",
+ "ecad-simulation",
  "ecad-store",
  "ecad-widgets",
  "eframe",
@@ -2063,6 +2067,19 @@ dependencies = [
  "strum",
  "thiserror 2.0.21",
  "toml",
+]
+
+[[package]]
+name = "ecad-simulation"
+version = "0.3.0"
+dependencies = [
+ "ecad-electrical",
+ "ecad-file",
+ "ecad-model",
+ "schemars",
+ "serde",
+ "serde_json",
+ "strum",
 ]
 
 [[package]]

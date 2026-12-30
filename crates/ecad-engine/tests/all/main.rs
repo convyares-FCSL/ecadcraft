@@ -31,6 +31,7 @@ mod properties;
 mod references;
 mod releases;
 mod reports;
+mod simulation;
 mod styles;
 mod symbols;
 mod terminal_strips;

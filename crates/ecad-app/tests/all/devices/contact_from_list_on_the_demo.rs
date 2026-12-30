@@ -22,12 +22,12 @@ pub(crate) fn shown(h: &mut H, tag: &str) {
     h.run_steps(6);
 }
 
-/// -K02 with its coil drawn on an empty page and `offer` as its contacts, its Device card open.
+/// -K12 with its coil drawn on an empty page and `offer` as its contacts, its Device card open.
 fn a_coil(name: &str, offer: &str) -> (tempfile::TempDir, H) {
     let (tmp, mut h) = with_a_copy(name);
-    contacts(&mut h, "-K02", offer);
-    h.state_mut().cad.run("place", json!({"device": "-K02", "symbol": "coil", "at": [60, 150]})).unwrap();
-    shown(&mut h, "-K02");
+    contacts(&mut h, "-K12", offer);
+    h.state_mut().cad.run("place", json!({"device": "-K12", "symbol": "coil", "at": [60, 150]})).unwrap();
+    shown(&mut h, "-K12");
     (tmp, h)
 }
 
@@ -49,19 +49,19 @@ fn the_contact_picked_in_the_list_is_the_one_drawn() {
     let steps = head(&mut h);
     let r = row(&h, "41\u{2013}42").rect().center();
     click(&mut h, r);
-    assert!(prompt(&h).contains("joins -K02 as 41/42"), "{}", prompt(&h));
+    assert!(prompt(&h).contains("joins -K12 as 41/42"), "{}", prompt(&h));
     let p = screen(&h, 100.0, 150.0);
     click(&mut h, p);
-    assert!(drawn(&mut h, "-K02").contains(&("NC contact".into(), vec!["41".into(), "42".into()])), "{:?}", drawn(&mut h, "-K02"));
-    assert_eq!((numbers(&mut h, "-K02").len(), head(&mut h)), (2, steps + 1), "one contact, one step");
+    assert!(drawn(&mut h, "-K12").contains(&("NC contact".into(), vec!["41".into(), "42".into()])), "{:?}", drawn(&mut h, "-K12"));
+    assert_eq!((numbers(&mut h, "-K12").len(), head(&mut h)), (2, steps + 1), "one contact, one step");
     assert!(h.state().cad.session.running.is_none(), "the tool ends");
     // The ones before it are still to draw, by their own numbers.
-    shown(&mut h, "-K02");
+    shown(&mut h, "-K12");
     let r = row(&h, "31\u{2013}32").rect().center();
     click(&mut h, r);
     let p = screen(&h, 140.0, 150.0);
     click(&mut h, p);
-    assert_eq!(numbers(&mut h, "-K02"), ["31/32", "41/42", "A1/A2"]);
+    assert_eq!(numbers(&mut h, "-K12"), ["31/32", "41/42", "A1/A2"]);
 }
 
 #[test]
@@ -74,8 +74,8 @@ fn a_contact_is_dragged_from_the_list_or_placed_by_keyboard() {
     at(&mut h, r + eframe::egui::vec2(-30.0, 4.0));
     at(&mut h, p);
     press(&mut h, p, false);
-    assert_eq!(numbers(&mut h, "-K02"), ["23/24", "A1/A2"]);
-    shown(&mut h, "-K02");
+    assert_eq!(numbers(&mut h, "-K12"), ["23/24", "A1/A2"]);
+    shown(&mut h, "-K12");
     row(&h, "41\u{2013}42").focus();
     h.run_steps(2);
     h.key_press(eframe::egui::Key::Enter);
@@ -83,18 +83,18 @@ fn a_contact_is_dragged_from_the_list_or_placed_by_keyboard() {
     assert!(prompt(&h).contains("as 41/42"), "{}", prompt(&h));
     type_enter(&mut h, "140,150");
     h.run_steps(4);
-    assert_eq!(numbers(&mut h, "-K02"), ["23/24", "41/42", "A1/A2"]);
-    assert!(origins(&mut h, "-K02").contains(&(140, 150)));
+    assert_eq!(numbers(&mut h, "-K12"), ["23/24", "41/42", "A1/A2"]);
+    assert!(origins(&mut h, "-K12").contains(&(140, 150)));
 }
 
 /// A contact already drawn is gone to, on its own page, and nothing is placed.
 #[test]
 fn a_drawn_contact_goes_to_its_symbol() {
     let (_t, mut h) = a_coil("contact-goto", "2NO+2NC");
-    h.state_mut().cad.run("place", json!({"device": "-K02", "symbol": "no", "at": [100, 150]})).unwrap();
+    h.state_mut().cad.run("place", json!({"device": "-K12", "symbol": "no", "at": [100, 150]})).unwrap();
     let there = h.state().panel.active.unwrap();
     empty_page(&mut h);
-    h.state_mut().cad.run("place", json!({"device": "-K02", "symbol": "nc", "at": [100, 150]})).unwrap();
+    h.state_mut().cad.run("place", json!({"device": "-K12", "symbol": "nc", "at": [100, 150]})).unwrap();
     let d = doc(&mut h);
     let here = h.state().panel.active.unwrap();
     let nc = d.representations_on(here).next().unwrap().0;
@@ -117,14 +117,14 @@ fn a_main_contact_comes_with_the_others_of_its_symbol() {
     click(&mut h, r);
     let p = screen(&h, 100.0, 150.0);
     click(&mut h, p);
-    assert_eq!(numbers(&mut h, "-K02"), ["1/2/3/4/5/6", "A1/A2"]);
+    assert_eq!(numbers(&mut h, "-K12"), ["1/2/3/4/5/6", "A1/A2"]);
     // With two left the 2-pole symbol draws both.
     let (_t, mut h) = a_coil("contact-few", "2P+1NO");
     let r = row(&h, "3\u{2013}4").rect().center();
     click(&mut h, r);
     let p = screen(&h, 100.0, 150.0);
     click(&mut h, p);
-    assert_eq!(numbers(&mut h, "-K02"), ["1/2/3/4", "A1/A2"]);
+    assert_eq!(numbers(&mut h, "-K12"), ["1/2/3/4", "A1/A2"]);
 }
 
 /// A switch worked by hand has no coil to list its contacts under: its blocks are placed the same way, two of them
@@ -155,11 +155,11 @@ fn an_emergency_stops_second_block_is_placed_from_its_list() {
 fn place_takes_a_contact_by_its_numbers() {
     let (_t, mut h) = a_coil("contact-agent", "2NO+2NC");
     let run = |h: &mut H, v: serde_json::Value| h.state_mut().cad.run("place", v).map_err(|e| e.to_string());
-    run(&mut h, json!({"device": "-K02", "pin": "41/42", "at": [100, 150]})).unwrap();
-    assert_eq!(numbers(&mut h, "-K02"), ["41/42", "A1/A2"]);
+    run(&mut h, json!({"device": "-K12", "pin": "41/42", "at": [100, 150]})).unwrap();
+    assert_eq!(numbers(&mut h, "-K12"), ["41/42", "A1/A2"]);
     let steps = head(&mut h);
     let why = |h: &mut H, pin: &str, symbol: Option<&str>| {
-        let mut v = json!({"device": "-K02", "pin": pin, "at": [140, 150]});
+        let mut v = json!({"device": "-K12", "pin": pin, "at": [140, 150]});
         if let Some(s) = symbol {
             v["symbol"] = json!(s);
         }
@@ -179,22 +179,22 @@ fn one_or_two_main_contacts_are_placed_and_never_as_an_ssr_output() {
     for (offer, drawn_first, symbol, last) in [("2P", None, "power2", "1/2/3/4"), ("4P", Some("power3"), "power1", "7/8")] {
         let (_t, mut h) = a_coil("contact-poles", offer);
         if let Some(s) = drawn_first {
-            run(&mut h, json!({"device": "-K02", "symbol": s, "at": [100, 150]})).unwrap();
+            run(&mut h, json!({"device": "-K12", "symbol": s, "at": [100, 150]})).unwrap();
         }
         h.run_steps(6);
-        let place = h.query_all_by_label_contains("Place -K02").next().expect("offered");
+        let place = h.query_all_by_label_contains("Place -K12").next().expect("offered");
         assert!(!place.accesskit_node().is_disabled(), "{offer}");
-        let r = run(&mut h, json!({"device": "-K02", "at": [140, 150]})).unwrap();
+        let r = run(&mut h, json!({"device": "-K12", "at": [140, 150]})).unwrap();
         assert_eq!(r["symbol"], symbol, "{offer}: {r}");
-        assert!(numbers(&mut h, "-K02").contains(&last.to_string()), "{offer}");
-        assert!(run(&mut h, json!({"device": "-K02", "at": [180, 150]})).unwrap_err().contains("fully drawn"), "{offer}");
+        assert!(numbers(&mut h, "-K12").contains(&last.to_string()), "{offer}");
+        assert!(run(&mut h, json!({"device": "-K12", "at": [180, 150]})).unwrap_err().contains("fully drawn"), "{offer}");
     }
     // One at a time, on a contactor that lists no contacts: the next free numbers each time.
     let (_t, mut h) = a_coil("contact-singles", "");
     for x in [100, 120] {
-        run(&mut h, json!({"device": "-K02", "symbol": "power1", "at": [x, 150]})).unwrap();
+        run(&mut h, json!({"device": "-K12", "symbol": "power1", "at": [x, 150]})).unwrap();
     }
-    assert_eq!(numbers(&mut h, "-K02"), ["1/2", "3/4", "A1/A2"]);
+    assert_eq!(numbers(&mut h, "-K12"), ["1/2", "3/4", "A1/A2"]);
     // An SSR's output is its main contact.
     let (_t, mut h, _) = demo("contact-ssr");
     empty_page(&mut h);

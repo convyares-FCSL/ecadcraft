@@ -21,5 +21,8 @@ pub const BROWN: Hue = Hue { name: "hue.brown", dark: Color::hex(0xC49A78), ligh
 pub const PURPLE: Hue = Hue { name: "hue.purple", dark: Color::hex(0xB48CFF), light: Color::hex(0x7440C9) };
 pub const GREY: Hue = Hue { name: "hue.grey", dark: Color::hex(0x9AA3B2), light: Color::hex(0x667085) };
 
+/// What moved in a device while its circuit is tried: a contact that closed or opened. Nothing else has it, and it is not offered.
+pub const MOVED: Hue = Hue { name: "hue.moved", dark: Color::hex(0xFF6FC0), light: Color::hex(0xC2187A) };
+
 /// Every hue, in the order they are offered.
 pub const ALL: [Hue; 8] = [BLUE, GREEN, TEAL, YELLOW, ORANGE, BROWN, PURPLE, GREY];

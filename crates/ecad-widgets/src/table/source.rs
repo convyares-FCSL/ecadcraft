@@ -515,6 +515,24 @@ pub trait TableSource {
         vec![group.to_string()]
     }
 
+    /// The groups of column `col` that stand as headings while no row is in them, each as [`TableSource::group_levels`] names
+    /// a group of one level. They are listed by that name, while nothing is searched for.
+    fn empty_groups(&self, _col: ColumnId) -> Vec<String> {
+        Vec::new()
+    }
+
+    /// The menu a right-click on the heading of group `group` opens; empty: none. A picked item is read with
+    /// [`crate::table::Table::take_heading_menu`].
+    fn heading_menu(&self, _group: &str) -> Vec<MenuItem> {
+        Vec::new()
+    }
+
+    /// What dropping row `key` on the heading of group `group` would do, as [`TableSource::drop_onto`] says it. `None`: what
+    /// dropping it beside the rows does.
+    fn drop_into(&self, _key: Self::Key, _group: &str) -> Option<Landing> {
+        None
+    }
+
     /// What the row of group `group` says (its title, words and summary), with `count` rows in it; `None`: its value and
     /// count.
     fn group_head(&self, _group: &str, _count: usize) -> Option<GroupHead> {

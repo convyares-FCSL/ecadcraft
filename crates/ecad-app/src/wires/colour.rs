@@ -31,7 +31,7 @@ fn name(c: &Colours) -> String {
 }
 
 fn item(group: &str, c: &Colours) -> PickItem {
-    PickItem { group: group.into(), text: name(c), value: c.to_string(), swatch: wire_colours(c, &PAPER) }
+    PickItem { group: group.into(), text: name(c), value: c.to_string(), swatch: wire_colours(c, &PAPER), off: None }
 }
 
 fn mix(places: usize) -> Mix {

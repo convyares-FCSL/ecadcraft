@@ -379,7 +379,19 @@ impl Project {
     pub(crate) fn apply_merge(
         &mut self, pg: &mut Pages<'_>, label: &str, kind: ecad_model::TxKind, ops: Vec<Op>,
     ) -> Result<ecad_model::TxId, ProjectError> {
-        self.apply_tx(pg, "merge", label, ops, kind)
+        // It brings other work into the drawing, so it ends a trial. One that is refused leaves it.
+        let trial = self.display.trial.take();
+        let merged = self.apply_tx(pg, "merge", label, ops, kind);
+        if merged.is_err() {
+            self.display.trial = trial;
+        }
+        merged
+    }
+
+    /// Shows a past state read-only in place of the current one, which ends a trial of that.
+    pub(crate) fn show_past(&mut self, view: crate::pages::commands::sheets::RevisionView) {
+        self.display.trial = None;
+        self.display.revision_view = Some(view);
     }
 
     /// What extends a transaction on the project as it is: the wire numbers of the nets it touched, and the titles of strip
@@ -426,7 +438,7 @@ impl Project {
         if let Some(m) = pg.running_refusal() {
             return Err(ProjectError::refused(m));
         }
-        // A past state or a sample shown read-only takes no edit, from the person or an agent.
+        // A past state or a sample shown read-only, or a circuit being tried, takes no edit, from the person or an agent.
         if let Some(m) = self.view_refusal() {
             return Err(ProjectError::of(ErrorKind::ReadOnly, m));
         }
@@ -438,10 +450,12 @@ impl Project {
     }
 
     /// The refusal of every write while a revision or a point of the history is open read-only
-    /// ([`crate::pages::commands::sheets::RevisionView::refusal`]), or a sample is ([`crate::samples`]); `None` otherwise.
+    /// ([`crate::pages::commands::sheets::RevisionView::refusal`]), a circuit is being tried ([`crate::simulation`]), or a sample is open
+    /// ([`crate::samples`]); `None` otherwise.
     pub fn view_refusal(&self) -> Option<String> {
         let past = self.display.revision_view.as_ref().map(crate::pages::commands::sheets::RevisionView::refusal);
-        past.or_else(|| self.display.sample.then(|| crate::samples::REFUSAL.to_string()))
+        let tried = || self.display.trial.is_some().then(|| crate::simulation::REFUSAL.to_string());
+        past.or_else(tried).or_else(|| self.display.sample.then(|| crate::samples::REFUSAL.to_string()))
     }
 
     /// Why the person's edit may not go ahead now: an agent has control of the project. `None` in an agent's own call.

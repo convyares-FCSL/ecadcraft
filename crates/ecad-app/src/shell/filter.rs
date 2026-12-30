@@ -102,6 +102,10 @@ impl App {
     /// Tells the page view which objects of the page shown the filter leaves out; found again only when the page, its
     /// drawing or the filter has changed.
     pub(crate) fn leave_out_filtered(&mut self) {
+        // There every object is left out ([`crate::simulation`]).
+        if self.simulation_shown() {
+            return;
+        }
         let filter = self.shell.filter;
         let of = self.cad.session.state().ok().filter(|_| filter.is_on()).map(|st| (st.uid, st.revision, filter));
         if of == self.shell.filtered {

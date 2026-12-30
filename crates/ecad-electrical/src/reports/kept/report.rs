@@ -136,7 +136,7 @@ pub(crate) type Across = Vec<Option<Cell>>;
 /// Which heading a row is under.
 pub(crate) struct Under {
     /// Which part of the list, in order: all of one part is before the next.
-    pub part: u8,
+    pub part: usize,
     /// The heading; `None`: the row is under none.
     pub words: Option<Cell>,
 }
@@ -177,6 +177,10 @@ pub(crate) trait ListRows: ListColumn + ReportColumn {
     /// Whether it shows the row's number in the list, once the rows are in order.
     fn is_item(self) -> bool {
         false
+    }
+    /// The number row `r` has of its own, however the list is grouped and sorted; `None`: its place in the list.
+    fn number_of(_: &Self::Row<'_>) -> Option<String> {
+        None
     }
     /// The heading row `r` is under in a report grouped by this column.
     fn heading(self, x: &Read<'_>, r: &Self::Row<'_>) -> Cell {
@@ -264,6 +268,7 @@ pub(crate) fn own_widths(doc: &Document, lists: &Lists) -> Vec<(usize, Option<f6
 pub(crate) struct Kept {
     listed: Mutex<HashMap<ReportId, Option<Arc<Listed>>>>,
     laid: Mutex<HashMap<PageId, Arc<crate::pages::generated::Laid>>>,
+    own_rows: Mutex<HashMap<(), Arc<Vec<BomRow>>>>,
 }
 
 /// `kept`'s value of `key`, worked out by `make` the first time.
@@ -489,11 +494,11 @@ impl ReportModels {
         c.filter.clear();
         c.sort.clear();
         // The list on screen has what a part is bought by, which its page need not.
-        if id == report::PARTS_LIST {
-            for field in [PartColumn::Supplier, PartColumn::SupplierPartNo, PartColumn::Unit] {
-                if !c.columns.iter().any(|c| c.field == field) {
-                    c.columns.push(report::ReportColumn { field, heading: None });
-                }
+        let bought = [PartColumn::Unit, PartColumn::PackSize];
+        let supplied = [PartColumn::Supplier, PartColumn::SupplierPartNo].into_iter().filter(|_| id == report::PARTS_LIST);
+        for field in supplied.chain(bought) {
+            if !c.columns.iter().any(|c| c.field == field) {
+                c.columns.push(report::ReportColumn { field, heading: None });
             }
         }
         if let Some(by) = by {
@@ -504,7 +509,7 @@ impl ReportModels {
         if let (report::PARTS_LIST, RowsOf::Parts(columns, rows)) = (id, &mut l.of)
             && let Some(item) = columns.iter().position(|c| *c == PartColumn::Item)
         {
-            self.number(doc, rows);
+            self.number(doc, by == Some(Some(PartColumn::ItemGroup)) || self.has_own_order(), rows.iter_mut());
             for (cells, row) in l.table.rows.iter_mut().zip(rows) {
                 if let Some(cell) = cells.get_mut(item) {
                     *cell = self.bom_cell(BomColumn::Field(BomField::Item), row);
@@ -512,6 +517,11 @@ impl ReportModels {
             }
         }
         Some(l)
+    }
+
+    /// The rows in a person's own order, one per part ([`ReportModels::in_own_order`]).
+    pub(super) fn own_rows(&self) -> Arc<Vec<BomRow>> {
+        once(&self.kept_reports.own_rows, (), || Arc::new(self.in_own_order().into_iter().map(|(.., r)| r).collect()))
     }
 
     /// The list report `id` is of, as it is shown on screen: every row of the project with every column the list has, in the list's
@@ -571,7 +581,7 @@ impl ReportModels {
         };
         let by = choices.group.as_ref().map(|g| g.field);
         let (of_place, total) = C::rows(&x, &mut Judge::of(x.doc, report.place), by);
-        let mut rows: Vec<(C::Row<'_>, (u8, Vec<String>), Vec<Rank>)> = Vec::new();
+        let mut rows: Vec<(C::Row<'_>, (usize, Vec<String>), Vec<Rank>)> = Vec::new();
         for r in of_place {
             if !choices.filter.iter().all(|l| holds(&x, l, &r)) {
                 continue;
@@ -599,13 +609,9 @@ impl ReportModels {
                 last = Some(heading);
             }
         }
-        let mut table = Table::of_columns(
-            &columns,
-            rows.iter().enumerate(),
-            |c, (i, (r, ..))| {
-                if c.is_item() { Cell::ok((i + 1).to_string()) } else { c.cell(&x, r) }
-            },
-        )
+        let mut table = Table::of_columns(&columns, rows.iter().enumerate(), |c, (i, (r, ..))| {
+            if c.is_item() { Cell::ok(C::number_of(r).unwrap_or_else(|| (i + 1).to_string())) } else { c.cell(&x, r) }
+        })
         .with_names(&columns, &self.field_names);
         let own: Vec<_> = shown().map(|c| c.heading.as_ref().map(ToString::to_string)).collect();
         if own.iter().any(Option::is_some) {
@@ -617,7 +623,7 @@ impl ReportModels {
         let [no_rows, none_left] = C::NONE;
         // For each row and column with something of the kind.
         fn some<C: ListRows, T>(
-            columns: &[C], rows: &[(C::Row<'_>, (u8, Vec<String>), Vec<Rank>)], of: impl Fn(C, &C::Row<'_>) -> Option<T>,
+            columns: &[C], rows: &[(C::Row<'_>, (usize, Vec<String>), Vec<Rank>)], of: impl Fn(C, &C::Row<'_>) -> Option<T>,
         ) -> Vec<(usize, usize, T)> {
             let mut out = Vec::new();
             for (i, (r, ..)) in rows.iter().enumerate() {

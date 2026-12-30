@@ -1,5 +1,5 @@
 //! The title bar's and the ribbon's own icons: home, save, undo, redo, settings, report a bug, the
-//! window buttons, calculations, filter, table and 3D.
+//! window buttons, calculations, filter, table, 3D, and what runs a circuit.
 
 use crate::icons::Pen;
 
@@ -104,4 +104,32 @@ pub(crate) fn image(p: &mut Pen) {
 pub(crate) fn lock(p: &mut Pen) {
     p.rect(3.0, 7.5, 13.0, 14.0);
     p.arc(8.0, 7.5, 3.25, 180.0, 360.0);
+}
+
+/// Play: a triangle.
+pub(crate) fn play(p: &mut Pen) {
+    p.poly(&[(4.5, 2.5), (13.0, 8.0), (4.5, 13.5)], true);
+}
+
+/// Pause: two bars.
+pub(crate) fn pause(p: &mut Pen) {
+    p.rect(3.75, 3.0, 6.25, 13.0);
+    p.rect(9.75, 3.0, 12.25, 13.0);
+}
+
+/// Step: a bar and a triangle.
+pub(crate) fn step(p: &mut Pen) {
+    p.line((3.5, 3.0), (3.5, 13.0));
+    p.poly(&[(6.5, 3.5), (13.0, 8.0), (6.5, 12.5)], true);
+}
+
+/// Stop: a square.
+pub(crate) fn stop(p: &mut Pen) {
+    p.rect(3.75, 3.75, 12.25, 12.25);
+}
+
+/// Flow: an arrow head on a line.
+pub(crate) fn flow(p: &mut Pen) {
+    p.line((1.5, 8.0), (14.5, 8.0));
+    p.poly(&[(6.0, 4.0), (10.5, 8.0), (6.0, 12.0)], false);
 }

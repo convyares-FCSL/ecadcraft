@@ -194,8 +194,16 @@ fn what_stands_on_each_list() {
             Tab::Devices,
             &[("Rows", "Add, Place, Duplicate, Delete", ""), BOTH, ("Show", "Group, Columns", ""), ("Data", "Import, Export", ""), REPORT],
         ),
-        (Workspace::Devices, Tab::PartsList, &[("Rows", "Add item", ""), ("Show", "By part", ""), ("Data", "Export", ""), REPORT]),
-        (Workspace::Devices, Tab::PurchaseList, &[("Rows", "Add item", ""), ("Show", "By part, By supplier", ""), ("Data", "Export", ""), REPORT]),
+        (
+            Workspace::Devices,
+            Tab::PartsList,
+            &[("Rows", "Add item", ""), ("Order", "New group, My groups", ""), ("Show", "By part", ""), ("Data", "Export", ""), REPORT],
+        ),
+        (
+            Workspace::Devices,
+            Tab::PurchaseList,
+            &[("Rows", "Add item", ""), ("Order", "New group, My groups", ""), ("Show", "By part, By supplier", ""), ("Data", "Export", ""), REPORT],
+        ),
         (
             Workspace::Terminals,
             Tab::Strips,

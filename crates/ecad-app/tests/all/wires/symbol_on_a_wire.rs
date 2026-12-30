@@ -32,7 +32,7 @@ fn straights(d: &Document) -> Vec<(PageId, RouteId, Pt)> {
     out
 }
 
-/// One with nothing else of the page within 15 mm of its middle.
+/// One with nothing else of the page within 15 mm of its middle, and room for a line of 40 mm beside it, 25 mm to the right.
 fn clear(d: &Document, all: Vec<(PageId, RouteId, Pt)>) -> (PageId, RouteId, Pt) {
     let near = |(page, id, at): &(PageId, RouteId, Pt)| {
         let points = ecad_model::connectivity::derive::connection_point_positions(d, *page);
@@ -40,7 +40,10 @@ fn clear(d: &Document, all: Vec<(PageId, RouteId, Pt)>) -> (PageId, RouteId, Pt)
         let beside = |r: &ecad_model::Route| r.points.windows(2).any(|w| off(*at, w[0], w[1]) < 7.0);
         points.iter().any(|(_, _, p)| p.dist(*at) < 15.0) || { lines }.any(beside)
     };
-    all.into_iter().find(|x| !near(x)).expect("a clear straight piece")
+    let room = |(page, id, at): &(PageId, RouteId, Pt)| {
+        [-20.0, -10.0, 0.0, 10.0, 20.0].iter().all(|up| !near(&(*page, *id, Pt::new(at.x + 25.0, at.y + up))))
+    };
+    all.into_iter().find(|x| !near(x) && room(x)).expect("a clear straight piece")
 }
 
 fn wire_list(h: &mut crate::pages::project_workspace::H) -> Vec<Value> {

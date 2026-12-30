@@ -1,0 +1,23 @@
+//! Trying a circuit: the engine on circuits built by hand, the reading of drawings, and drawings tried.
+
+mod additions;
+mod engine;
+mod fed_side;
+mod first_circuit;
+mod functions;
+mod given;
+mod grey;
+mod growth;
+mod held;
+mod names;
+mod page;
+mod past;
+mod potentials;
+mod reader;
+mod record;
+mod script;
+mod sentences;
+mod set;
+mod setup;
+mod supplies;
+mod ways_back;

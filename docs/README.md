@@ -36,6 +36,7 @@ work put off, each with a number. Its page lists them all with their status. Whe
 - [Terminal strips](user/terminal-strips.md): terminal blocks and levels, accessories, jumper bars, strip pages.
 - [PLC](user/plc.md): nodes, slots, channels, signals and the I/O list.
 - [Circuits](user/circuits.md): ratings, wire and cable sizing, volt drop and protection.
+- [Simulation](user/simulation.md): trying a circuit on its pages before it is built.
 - [Power](user/power.md): load budgets, diversity, peak, enclosure heat and the values they read.
 - [Locations and functions](user/locations.md): locations, functions and their boxes.
 - [Styles](user/styles.md): text styles, wire types, catalogues and project defaults.
@@ -94,7 +95,7 @@ work put off, each with a number. Its page lists them all with their status. Whe
 - Why each part works the way it does: [agent access](design/agent.md), [cables](design/cables.md),
   [checks](design/checks.md),
   [defaults](design/defaults.md), [devices](design/devices.md), [history](design/history.md),
-  [importing lists](design/lists.md), [interaction](design/interaction.md), [nets](design/nets.md),
+  [how a part is bought](design/bom.md), [importing lists](design/lists.md), [interaction](design/interaction.md), [nets](design/nets.md),
   [numbering](design/numbering.md),
   [object model](design/object-model.md), [panel labels](design/panel-labels.md),
   [a panel from 3D](design/panel-from-3d.md), [side views of a cabinet](design/panel-side-views.md),

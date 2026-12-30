@@ -412,6 +412,8 @@ crate::word_enum! {
         Link,
         /// Whether it is among the Consumables.
         Consumable,
+        /// The group a person put it in.
+        ItemGroup,
         /// The length one piece is sold in, in metres.
         StockLength,
         /// The cuts to make from the pieces, longest first.

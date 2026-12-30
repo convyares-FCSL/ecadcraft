@@ -122,6 +122,18 @@ fn pole_of(doc: &Document, t: ConnectionPointId, nets: &mut BTreeSet<NetKey>) ->
     found
 }
 
+/// Whether the two outputs of a supply, its + and its -, are connected the wrong way round: the + on a return, or the - on a line.
+/// The same rule gives the Checks row of a reversed device. Where neither point is on a net that says which it is, they are not.
+pub fn is_swapped(doc: &Document, [plus, minus]: [ConnectionPointId; 2]) -> bool {
+    let level = |t| pole_of(doc, t, &mut BTreeSet::new()).map(|(_, level)| level);
+    match (level(plus), level(minus)) {
+        (Some(plus), Some(minus)) if plus.is_line_under(minus) => true,
+        (Some(Level::Return), minus) => !minus.is_some_and(Level::is_below),
+        (plus, Some(minus)) => minus.is_above() && !plus.is_some_and(Level::is_above),
+        (Some(_) | None, None) => false,
+    }
+}
+
 /// The row of device `c` when it is connected the wrong way round, and the nets read to tell.
 pub(super) fn reversed(doc: &Document, c: DeviceId) -> (Vec<Check>, BTreeSet<NetKey>) {
     let mut nets = BTreeSet::new();

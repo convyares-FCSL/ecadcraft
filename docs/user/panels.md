@@ -45,7 +45,7 @@ are on, open and pinned stays.
 
 ## Turn panels on and off, and choose their side
 
-**View ▸ Panels** (the ribbon's View tab, in every workspace) opens a list of all nine panels, always in the same order, each with a
+**View ▸ Panels** (the ribbon's View tab, in every workspace) opens a list of the panels the workspace has, always in the same order, each with a
 tick and with **Left** and **Right** beside it. Untick a panel and it leaves the screen, header too, and the others take its room.
 Tick it and it is back in the place, side and state it had. Click **Left** or **Right** and the panel goes to that side, to its
 place in the order of the list; neither is lit for a panel floating over the page. The list stays open while you do this; **Show all**
@@ -65,12 +65,12 @@ floating over the page belongs to neither side, and one that is off stays off. T
 
 With **Auto-collapse** on (the default, Settings ▸ Appearance), opening a panel folds the other panels on the
 same side, whichever panels you have put there, and opening a section folds the other sections in that panel.
-A panel floating over the page folds nothing. Pin a panel (the pin in its header) or a section (the pin at the
+A panel floating over the page folds nothing, and the four of Simulation stay as you left them. Pin a panel (the pin in its header) or a section (the pin at the
 right of its title) to keep it open whatever else you open. Pins are kept: a pinned panel or section is open
 the next time you start ECAD. Turn Auto-collapse off to leave everything as you set it.
 
 Typed: `ui.autocollapse on` or `off`; `ui.pin device_properties on` (or `page_browser`, `device_browser`, `symbol_library`, `history`,
-`page_properties`, `symbol_properties`, `check`, `agent`; `off` unpins).
+`page_properties`, `symbol_properties`, `check`, `agent`, and of Simulation `operate`, `watch`, `script`, `simulation_check`; `off` unpins).
 
 ## Checks
 

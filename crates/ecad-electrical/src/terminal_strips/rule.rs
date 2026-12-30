@@ -112,7 +112,9 @@ impl Due {
             if let Some(n) = i.as_block().and_then(|b| self.order.get(b.label.as_str())) {
                 last = Place::After(*n);
             }
-            (if i.closes() { Place::End } else { last }, i)
+            // An end plate at the end closes the side of the last terminal.
+            let plate = i.as_accessory().is_some_and(|a| a.item == GapItem::EndPlate);
+            (if i.closes() && !plate { Place::End } else { last }, i)
         })
     }
 

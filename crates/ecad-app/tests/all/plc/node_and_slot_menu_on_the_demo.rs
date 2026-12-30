@@ -99,6 +99,7 @@ fn a_slots_tile_has_a_menu_that_goes_to_it_adds_duplicates_and_deletes_it() {
 fn a_nodes_tile_has_the_same_menu_and_its_page_is_shown_once_added() {
     let deltas: Deltas = std::sync::Arc::default();
     let (_tmp, mut h) = demo(deltas.clone());
+    let own = ecad_electrical::plc::node::nodes(&doc(&mut h)).len();
     let n = node(&mut h, "plccpu", 8);
     slot(&mut h, &n, "plcdi", 8);
     pick(&mut h, n);
@@ -119,7 +120,7 @@ fn a_nodes_tile_has_the_same_menu_and_its_page_is_shown_once_added() {
     let d = doc(&mut h);
     let nodes = ecad_electrical::plc::node::nodes(&d);
     let tags: std::collections::BTreeSet<String> = nodes.iter().map(|x| ecad_electrical::devices::tags::tag_words(&d, *x)).collect();
-    assert_eq!((nodes.len(), tags.len()), (2, 2), "{tags:?}");
+    assert_eq!((nodes.len(), tags.len()), (own + 2, own + 2), "the demo's, the one made and its copy: {tags:?}");
 }
 
 #[test]

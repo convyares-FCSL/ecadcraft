@@ -1,4 +1,5 @@
 pub(crate) mod bom;
+mod bought_by;
 mod bought_by_size;
 pub(crate) mod bought_once;
 mod cable_ends;
@@ -6,6 +7,7 @@ mod connector_plan;
 pub(crate) mod consumables;
 pub(crate) mod contracts;
 mod held_parts;
+mod item_order;
 mod list_reports;
 mod not_applicable;
 mod orders;

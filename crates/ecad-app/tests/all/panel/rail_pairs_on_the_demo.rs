@@ -64,14 +64,13 @@ fn drawn(parts: &[PanelPart], of: PanelObject) -> bool {
     parts.iter().any(|p| p.of == of)
 }
 
-/// +CP1's existing rail (with the demo's devices), a second rail below it past the demo's trunking, and a third
-/// further down.
+/// +CP1's two rails with the demo's devices, the second below the first past the demo's trunking, and a third further
+/// down.
 fn three_rails(h: &mut H) -> (PageId, [PanelItemId; 3], PanelItemId) {
     let overview = page_of(&run(h, "newpage", json!({"location": "+CP1"})));
     let d = doc(h);
-    let first = d.panel_items().iter().find(|(_, it)| it.is_rail()).map(|(id, _)| *id).expect("the demo's rail");
+    let [first, second] = super::demo_rails(&d);
     let trunking = d.panel_items().iter().find(|(_, it)| !it.is_rail()).map(|(id, _)| *id).expect("the demo's trunking");
-    let second = item_of(&run(h, "rail", json!({"location": "+CP1", "from": [50, 450], "length": 450})));
     let third = item_of(&run(h, "rail", json!({"location": "+CP1", "from": [50, 150], "length": 450})));
     (overview, [first, second, third], trunking)
 }

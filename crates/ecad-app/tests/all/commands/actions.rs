@@ -149,6 +149,7 @@ const ECAD_COMMANDS: &[&str] = &[
     "toposition",
     "todevice",
     "placebyrule",
+    "stripends",
     "strippaste",
     "stripnew",
     "stripposition",
@@ -180,6 +181,9 @@ const ECAD_COMMANDS: &[&str] = &[
     "partset",
     "bomitem",
     "bomorder",
+    "bought",
+    "bomplace",
+    "bomgroup",
     "bomsetup",
     "report",
     "reportremove",
@@ -293,6 +297,7 @@ const ECAD_COMMANDS: &[&str] = &[
     "panelfrom3d",
     "paneldetach",
     "panelfollow",
+    "simulate",
 ];
 
 fn ecad_ids() -> BTreeSet<String> {

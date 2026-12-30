@@ -136,10 +136,10 @@ fn keys(h: &mut Harness<'static, App>, m: Modifiers, k: Key) {
 
 /// Ctrl and the workspace's number: its place in the switcher.
 fn ctrl_workspace(h: &mut Harness<'static, App>, w: Workspace) {
-    let numbers = [Key::Num1, Key::Num2, Key::Num3, Key::Num4, Key::Num5, Key::Num6, Key::Num7, Key::Num8, Key::Num9];
+    let numbers = [Key::Num1, Key::Num2, Key::Num3, Key::Num4, Key::Num5, Key::Num6, Key::Num7, Key::Num8, Key::Num9, Key::Num0];
     let i = Workspace::ALL.iter().position(|x| *x == w).unwrap_or_default();
     keys(h, Modifiers::COMMAND, numbers[i]);
-    assert_eq!(h.state().shell_state().workspace, w, "Ctrl+{} is {w:?}", i + 1);
+    assert_eq!(h.state().shell_state().workspace, w, "Ctrl+{} is {w:?}", (i + 1) % 10);
 }
 
 /// The pointer over the middle of the main view.
@@ -154,10 +154,10 @@ fn workspaces_left_tabs_and_the_text_panel() {
     let mut h = shell_harness();
     assert_eq!(h.state().shell_state().workspace, Workspace::Draw);
     assert!(h.query_by_label("Device (A)").is_some(), "a schematic page's tools in Draw");
-    let numbers = [Key::Num2, Key::Num3, Key::Num4, Key::Num5, Key::Num6, Key::Num7, Key::Num8, Key::Num9, Key::Num1];
+    let numbers = [Key::Num2, Key::Num3, Key::Num4, Key::Num5, Key::Num6, Key::Num7, Key::Num8, Key::Num9, Key::Num0, Key::Num1];
     for (i, k) in numbers.into_iter().enumerate() {
         keys(&mut h, Modifiers::COMMAND, k);
-        let w = Workspace::ALL[(i + 1) % Workspace::ALL.len()];
+        let w = Workspace::ALL[(i + 1) % 10];
         assert_eq!(h.state().shell_state().workspace, w);
         assert_eq!(h.query_by_label("Device (A)").is_some(), w == Workspace::Draw, "{w:?}");
     }
@@ -292,11 +292,12 @@ fn nothing_from_the_old_panels_is_lost() {
     tab.expect("Draw's Check tab").click();
     h.run_steps(4);
     assert!(h.query_by_label("Project (F8)").is_some(), "Check ▸ Project (F8)");
-    // The panels: View ▸ Panels has every side panel.
+    // The panels: View ▸ Panels has every side panel of the workspace.
     click(&mut h, "View");
-    let before = Card::ALL.map(|c| h.query_all_by_label(c.name()).count());
+    let all: Vec<Card> = Card::ALL.into_iter().filter(|c| c.is_in(Workspace::Draw)).collect();
+    let before: Vec<usize> = all.iter().map(|c| h.query_all_by_label(c.name()).count()).collect();
     click(&mut h, "Panels");
-    for (card, n) in Card::ALL.into_iter().zip(before) {
+    for (card, n) in all.into_iter().zip(before) {
         assert!(h.query_all_by_label(card.name()).count() > n, "View ▸ Panels ▸ Panels: {card:?}");
     }
     click(&mut h, "Panels");

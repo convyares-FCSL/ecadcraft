@@ -104,7 +104,7 @@ fn button(ui: &mut egui::Ui, label: &str) -> bool {
 }
 
 /// The grip's width at the table card's head.
-const TABLE_GRIP_W: f32 = 22.0;
+pub(crate) const TABLE_GRIP_W: f32 = 22.0;
 
 /// The table's counts, laid out right to left at the head's right, a warning in its tone.
 fn counts_at_right(ui: &mut egui::Ui, counts: &[(String, prim::Tone)]) {
@@ -172,11 +172,16 @@ impl App {
             StrokeKind::Inside,
         );
         let main = main.shrink(line::HAIRLINE_PX);
-        let grip = Rect::from_min_size(main.min, vec2(TABLE_GRIP_W, HEAD));
+        // The lists of parts have nothing for a head: their first line, Group, stands beside the grip.
+        let headless = self.shell.lists.lists_parts();
+        let grip = Rect::from_min_size(main.min, vec2(TABLE_GRIP_W, if headless { crate::reports::list::FIRST_LINE } else { HEAD }));
         self.table_grip(ui, grip, main);
         let (head, body, _) = layout(main.with_min_x(grip.right() - space::L), self.shell.head_rows);
+        let (head, body) = if headless { (head.with_max_y(head.top()), body.with_min_y(main.top())) } else { (head, body) };
         let body = body.with_min_x(main.left());
-        ui.painter().hline(main.x_range(), head.bottom() - 0.5, Stroke::new(line::HAIRLINE_PX, ecad_widgets::color(s.line)));
+        if !headless {
+            ui.painter().hline(main.x_range(), head.bottom() - 0.5, Stroke::new(line::HAIRLINE_PX, ecad_widgets::color(s.line)));
+        }
         if let Some(to) = self.shell.state.table_export.take() {
             self.head_action(ui.ctx(), HeadAction::Export(to));
         }
@@ -669,7 +674,7 @@ impl App {
             ListsView::Wires => r.map(|r| r.wires.table.csv(&r.wires.source))?,
             ListsView::Cables => r.map(|r| r.cables.csv())?,
             ListsView::Power => r.map(|r| r.power.csv())?,
-            ListsView::Reports | ListsView::PurchaseList => r.map(|r| r.list.parts.table.csv(&r.list.parts.source))?,
+            ListsView::Reports | ListsView::PurchaseList => r.map(|r| r.list.parts.csv())?,
         };
         let k = n(&csv);
         Some((csv, k))

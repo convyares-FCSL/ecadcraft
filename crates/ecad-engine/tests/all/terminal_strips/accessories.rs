@@ -1586,3 +1586,38 @@ fn a_partition_by_rule_parts_potentials_and_no_jumper_bar() {
     h.run("jumperbar", json!({"strip": s, "positions": "6-7"})).unwrap();
     assert_eq!(parted(&mut h), ["partition@2", "partition@4"]);
 }
+
+/// The three ticks of a strip put its end stops and end plate on and take them off, whoever placed them, and what is at the
+/// end stays there when a terminal is added.
+#[test]
+fn a_strip_is_closed_by_three_ticks() {
+    let mut f = fixture(0x30_53);
+    let s = f.strip.hex();
+    let bare = f.h.doc();
+    let ends = |f: &mut F| kinds(&f.plan()).into_iter().filter(|k| k.contains('@')).collect::<Vec<_>>();
+    let all = json!({"strips": [s], "end_stop_start": true, "end_stop_end": true, "end_plate": true});
+    let head = f.h.head();
+    let v = f.h.run("stripends", all.clone()).unwrap();
+    assert_eq!(v["strips"][0]["ends"], json!({"end_stop_start": true, "end_stop_end": true, "end_plate": true}));
+    assert_eq!(f.h.head(), head + 1, "one step");
+    assert_eq!(ends(&mut f), ["end_stop@start", "end_plate@end", "end_stop@end"]);
+    f.h.run("stripends", all).unwrap();
+    assert_eq!(f.h.head(), head + 1, "they are there");
+    // The rule wants the same and finds it.
+    rule(&mut f.h, "end_stops", "yes");
+    let rows = rule_rows(&mut f.h);
+    assert!(rows.is_empty(), "{rows:?}");
+    f.h.run("stripposition", json!({"strip": s, "edit": "insert", "at": "14"})).unwrap();
+    assert_eq!(ends(&mut f), ["end_stop@start", "end_plate@end", "end_stop@end"], "a terminal more is before them");
+    f.h.run("undo", json!({})).unwrap();
+    f.same_as_built();
+    // One a person placed after the last terminal is the same plate.
+    f.h.run("stripends", json!({"strips": [s], "end_stop_start": false, "end_stop_end": false, "end_plate": false})).unwrap();
+    assert!(f.h.doc().devices()[&f.strip] == bare.devices()[&f.strip]);
+    f.acc(json!({"at": "14", "items": ["end_plate"]}));
+    f.acc(json!({"at": "3", "items": ["end_plate"]}));
+    let v = f.h.run("stripends", json!({"strips": [s], "end_stop_start": false})).unwrap();
+    assert_eq!((&v["changed"], &v["strips"][0]["ends"]["end_plate"]), (&json!(false), &json!(true)));
+    f.h.run("stripends", json!({"strips": [s], "end_plate": false})).unwrap();
+    assert_eq!(ends(&mut f), ["end_plate@3"], "the one between two terminals stays");
+}

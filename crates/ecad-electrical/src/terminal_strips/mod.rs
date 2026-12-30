@@ -25,6 +25,7 @@
 pub mod accessories;
 pub mod checks;
 pub mod commands;
+pub mod ends;
 pub(crate) mod hover;
 pub mod items;
 pub mod jumper_bars;
