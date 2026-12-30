@@ -5,3 +5,5 @@
 - A list wider than its place scrolls sideways, and the tag stays in view. See [The lists](../workspace.md#columns).
 - The box over a list says **Search**. With two chips on, a switch beside them reads **All of these** or **Any of these**: errors and warnings together,
   or only the devices that are both. See [The lists](../workspace.md#the-lists).
+- A cell that does not apply to its row reads `- - -`, on screen, on the list's page and in its files. A blank one is still to be filled. See
+  [Blank cells](../workspace.md#blank-cells).

@@ -10,5 +10,6 @@ mod style;
 mod table;
 mod table_chips;
 mod table_columns;
+mod table_not_applicable;
 mod tokens;
 mod wheel;

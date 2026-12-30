@@ -465,7 +465,8 @@ impl TableSource for IoSource {
             }
             SAFE => match r.safe_shown() {
                 Some((s, _)) => input(signals::safe_words(s)),
-                None => Cell::read("\u{2014}"),
+                None if r.lacks_safe_state() => Cell::NotApplicable,
+                None => Cell::Empty,
             },
             // In a slot's own table, what each channel is; among every slot's, the slot's type.
             TYPE => {
@@ -487,7 +488,8 @@ impl TableSource for IoSource {
             SAFETY => input(r.safety.map(|s| offers::safety_words(s).to_string()).unwrap_or_default()),
             SIGNAL => input(r.signal.as_ref().map(|s| s.label().to_string()).unwrap_or_default()),
             // Only a channel of a value stands for one.
-            SCALE_MIN | SCALE_MAX | SCALE_UNIT if !r.has_range() => Cell::read("\u{2014}"),
+            SCALE_MIN | SCALE_MAX | SCALE_UNIT if r.lacks_range() => Cell::NotApplicable,
+            SCALE_MIN | SCALE_MAX | SCALE_UNIT if !r.has_range() => Cell::Empty,
             SCALE_MIN => input(r.shown(Field::Min)),
             SCALE_MAX => input(r.shown(Field::Max)),
             SCALE_UNIT => input(r.shown(Field::Unit)),

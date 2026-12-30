@@ -169,6 +169,19 @@ on. A refused edit shows its reason under the cell. A value you set looks like a
 read from the drawing is grey and, when it has a target, a click goes there. A change made anywhere
 tints the changed cells for a moment.
 
+### Blank cells
+
+A cell that reads `- - -` does not apply to its row: the rating of a terminal strip, the range of a digital input, the cable of a wire that is in none. A
+**blank** cell is still to be filled, or nothing is known for it.
+
+- The page of a list, its print, **Export**, **Copy as CSV** and **Save as Excel…** have `- - -` as the list shows it. A report's `.csv` has a `'` before it, as before any text a spreadsheet could take for a formula. Reading such a file back in takes it as nothing.
+- `- - -` is not a value: a search does not find it, and it sorts, groups and filters as a blank does.
+- Where a value can be typed all the same, type it in Properties, and the cell shows it: a push button with a current typed has a rating.
+
+The columns that say so are, in **Devices**, Rating, Current drawn and Panel, and for a PLC node its part, its heat loss, its symbol and its page; in **PLC**, the range and
+the safe state; in **Wires**, the cable and core of a wire in no cable, and the wire type and ferrule of a cable's core; in a cable's cores, the ends of a core marked spare; in **Terminals**, the rating of a
+terminal with no fuse and the cable and core of a wire in none; in the parts lists, the cut lengths of what is not bought by the metre; and in **Potentials**, where an earth's supply comes from.
+
 ### Columns
 
 Every list has its columns as you want them, kept for you on this computer and in no project's history:

@@ -378,7 +378,7 @@ Only a click opens an address: no command does, so an agent cannot. It can read 
   **Place its next symbol**, **Go to in Devices**, **Go to on the panel**, **Duplicate** and **Delete**. A click goes to the device's first symbol, or places a device that has none
   ([Place a device from the Devices list](#place-a-device-from-the-devices-list)).
 - **Devices ▸ Devices**: one row per device with Tag, Description, Function, Location, Manufacturer, Manufacturer Part
-  number, Parts, Rating, Current drawn, Heat loss (in W, at rated load), Panel (Placed, To place, or a dash
+  number, Parts, Rating, Current drawn, Heat loss (in W, at rated load), Panel (Placed, To place, or `- - -`
   when its location has no enclosure), Symbol (those drawn, or the one a device on no page has), On page ("not yet" for a device on no page) and To draw (what **Place** draws next). The chips
   over the table each say how many rows they hold: **All**, **Provisional**, **Not on a page yet**, **No
   part**, **Not in panel**. **Group** in the ribbon groups by the next groupable column in turn. Many
@@ -389,12 +389,12 @@ Only a click opens an address: no command does, so an agent cannot. It can read 
   carries no size of its own: each device has the one typed for it or accepted from 3D.
 - **Rating** in that table is what the device is rated or set at: a breaker's or fuse's rated current and an overload
   relay's setting range, with the curve or class (`curve B, 16 A`), a contactor's AC-3 current, a power supply's output
-  current, a transformer's power. **Search** finds it (`16 A`).
+  current, a transformer's power. It is [`- - -`](workspace.md#blank-cells) for a device that has none, such as a terminal strip. **Search** finds it (`16 A`).
 - **Current drawn** is what a motor, lamp, coil, sensor, PLC slot or power supply takes, the same figure
   as in [Power](power.md#current). One that is typed is shown as it is; one worked out from a power says so
-  (`0.125 A worked out`), and its tooltip says from what. One that is not known is a dash, and its tooltip says why: a
+  (`0.125 A worked out`), and its tooltip says from what. One that is not known is blank, and its tooltip says why: a
   motor needs its rated current or [what it is worked out from](#a-motors-figures), and a lamp or coil with only a power needs the voltage of the potential it is
-  on. No voltage is assumed. A breaker or a terminal strip draws nothing of its own: a dash with no tooltip.
+  on. No voltage is assumed. A breaker or a terminal strip draws nothing of its own: `- - -`.
 - The ribbon's **Add**, **Place**, **Duplicate**, **Delete**, **Its page** and **On panel** act on what is picked
   ([Workspace](workspace.md#the-lists)). **Duplicate** copies the device's description, parts, ratings,
   location, function and [sub-parts](#sub-parts), not its symbols, wires or links. A copied terminal strip has the same

@@ -52,6 +52,7 @@ impl<C: ListColumn + ReportColumn> TableSource for PlainSource<C> {
     }
     fn cell(&self, key: usize, col: ColumnId) -> Cell {
         match Self::field(col).and_then(|c| self.read(key, c)) {
+            Some(c) if c.not_applicable => Cell::NotApplicable,
             Some(c) => Cell::Text(c.said.as_ref().map_or_else(|| c.text.clone(), crate::text::said)),
             None => Cell::Empty,
         }
@@ -62,7 +63,7 @@ impl<C: ListColumn + ReportColumn> TableSource for PlainSource<C> {
     /// Every column's, shown or not, as a report's search reads them.
     fn words(&self, key: usize) -> String {
         let cells = self.rows.rows.get(key).into_iter().flatten();
-        cells.map(|c| c.text.to_lowercase()).collect::<Vec<_>>().join("\u{1f}")
+        cells.map(|c| c.value().to_lowercase()).collect::<Vec<_>>().join("\u{1f}")
     }
     fn rank(&self, key: usize, col: ColumnId) -> Option<Rank> {
         let c = Self::field(col)?;

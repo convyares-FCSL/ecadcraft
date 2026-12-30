@@ -6,6 +6,7 @@ use std::borrow::Cow;
 use std::fmt::Debug;
 use std::hash::{Hash, Hasher};
 
+use ecad_model::objects::report::NOT_APPLICABLE;
 use ecad_model::palette::Color;
 
 use crate::prim::Tone;
@@ -202,17 +203,11 @@ pub enum Cell {
     /// A number with a unit, right-aligned; sorts by value.
     Number(f64, &'static str),
     /// A value in words around a number (`curve B, 16 A`): drawn like a number, sorts by `value` among them.
-    Quantity {
-        value: f64,
-        text: String,
-    },
+    Quantity { value: f64, text: String },
     /// A value set here: drawn as a field, edited in place (only in a [`ColumnKind::Set`] column).
     Input(String),
     /// A value read from the drawing: grey text; `go` makes it a go-to.
-    Read {
-        text: String,
-        go: bool,
-    },
+    Read { text: String, go: bool },
     /// A provisional value: the provisional colour with a dotted underline.
     Provisional(String),
     /// Colour swatches (a wire's colours).
@@ -237,19 +232,11 @@ pub enum Cell {
     /// Right on an open row goes to the first row under it, Left on any other row to the row it is under.
     /// The table keeps no tree: the source leaves out the rows under a folded one. With `set`, in a
     /// [`ColumnKind::Set`] column, the text is drawn as a field and edited in place like [`Cell::Input`].
-    Tree {
-        depth: u16,
-        open: Option<bool>,
-        text: String,
-        set: bool,
-    },
+    Tree { depth: u16, open: Option<bool>, text: String, set: bool },
     /// A share against a limit: a thin bar filled to `value` (1 is full; above 1 it is capped with
     /// an over-end in the error tone), a tick at `mark`, the percent after it. Filled in the accent,
     /// in the warning tone above `mark`, in the error tone above 1. Sorts by `value`.
-    Meter {
-        value: f64,
-        mark: f64,
-    },
+    Meter { value: f64, mark: f64 },
     /// Action buttons (a check's fixes): a click reports [`crate::table::TableEvent::Button`] with the
     /// button's index.
     Buttons(Vec<String>),
@@ -261,6 +248,9 @@ pub enum Cell {
     Terminal(TerminalCell),
     /// A small picture, whole and in its own shape. It has no text: another column names it.
     Picture(Picture),
+    /// Its column does not apply to its row: `- - -`, quiet. It sorts, groups and is searched like a blank one.
+    NotApplicable,
+    /// Nothing yet: still to be filled, or nothing to say.
     Empty,
 }
 
@@ -311,8 +301,8 @@ impl Cell {
         Cell::Read { text: text.into(), go: true }
     }
 
-    /// Its text as the person sees it, a toggle in `words`: what filters match, sorts compare (except
-    /// numbers and toggles), groups gather by and CSV writes.
+    /// Its text as the person sees it, a toggle in `words`: what the CSV writes; [`Cell::value`] is
+    /// what searches match, sorts compare (except numbers and toggles) and groups gather by.
     pub fn text<'a>(&'a self, words: &'a Words) -> Cow<'a, str> {
         match self {
             Cell::Text(t) | Cell::Input(t) | Cell::Provisional(t) | Cell::Badge(t, _) => Cow::Borrowed(t),
@@ -324,8 +314,14 @@ impl Cell {
             Cell::Colour(_, t) => Cow::Borrowed(t),
             Cell::Toggle(on) | Cell::Check(on) => Cow::Borrowed(if *on { &words.yes } else { &words.no }),
             Cell::Terminal(t) => Cow::Borrowed(&t.label),
+            Cell::NotApplicable => Cow::Borrowed(NOT_APPLICABLE),
             Cell::Swatch(_) | Cell::Buttons(_) | Cell::Help(_) | Cell::Picture(_) | Cell::Empty => Cow::Borrowed(""),
         }
+    }
+
+    /// Its text as a value to search, sort and group by: none where its column does not apply.
+    pub fn value<'a>(&'a self, words: &'a Words) -> Cow<'a, str> {
+        if matches!(self, Cell::NotApplicable) { Cow::Borrowed("") } else { self.text(words) }
     }
 
     /// A fingerprint of what it shows, for the change tint: two cells that look the same have

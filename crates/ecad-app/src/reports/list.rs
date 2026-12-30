@@ -247,6 +247,7 @@ impl TableSource for PartsSource {
             }
         }
         match self.rows.get(key).and_then(|r| r.get(usize::from(col.0))) {
+            Some(c) if c.not_applicable => Cell::NotApplicable,
             Some(c) if self.writes(key, col).is_some() => Cell::Input(c.text.clone()),
             Some(c) if c.flag.is_some() => Cell::Badge(c.text.clone(), Tone::Warning),
             Some(c) if col.0 == 0 => Cell::Text(c.text.clone()),

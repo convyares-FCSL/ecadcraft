@@ -526,7 +526,7 @@ By command:
 - `report {"report": "Wire list", "where": {"location": "+CP1"}}`: the wires with **both** ends in `+CP1` or in a location
   under it. `"where": "project"` is the whole project again, and `"between_cabinets"` the wires between cabinets.
 - `"filter": [{"field": "cross_section", "test": {"is": "0.75"}}]`: only those rows. Several lines must all hold. The tests
-  are `is`, `is_not`, `contains`, `is_blank` and `is_not_blank`. A value that is not known, and `(no type)`, is blank.
+  are `is`, `is_not`, `contains`, `is_blank` and `is_not_blank`. A value that is not known, `(no type)` and [`- - -`](workspace.md#blank-cells) are blank.
 - `"sort": [{"field": "wire_number"}]`: up to three, the first first; `"descending": true` turns one round. Blanks are last.
 - `"group": {"field": "from_device"}`: a heading for each device. A group that fits on one sheet is kept on one; `"new_sheet":
   true` starts each on a sheet of its own. `"no_group": true` takes the headings off.

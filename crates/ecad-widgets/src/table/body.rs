@@ -429,6 +429,8 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
             let ui = &mut ui
                 .new_child(egui::UiBuilder::new().id_salt(("cell", k, c.id)).max_rect(rect).layout(egui::Layout::left_to_right(egui::Align::Center)));
             ui.set_clip_rect(seen.intersect(f.clip));
+            // A text too long for its column is cut on its one line.
+            ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
             let painter = ui.painter();
             if selected {
                 painter.rect_filled(rect, 0.0, color(s.accent_soft));

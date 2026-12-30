@@ -1,6 +1,7 @@
 pub(crate) mod additional_on_the_demo;
 pub(crate) mod branches;
 pub(crate) mod browser_on_the_demo;
+mod columns_on_the_demo;
 pub(crate) mod connector_pins_on_the_demo;
 pub(crate) mod contact_from_list_on_the_demo;
 pub(crate) mod contact_rows_on_the_demo;
@@ -9,7 +10,8 @@ pub(crate) mod estop_on_the_demo;
 pub(crate) mod import_list_on_the_demo;
 pub(crate) mod network_on_the_demo;
 pub(crate) mod network_page_on_the_demo;
-pub(crate) mod numbering;
+mod not_applicable_on_the_demo;
+mod numbering;
 pub(crate) mod offer_on_the_demo;
 pub(crate) mod place_from_list_on_the_demo;
 pub(crate) mod placing_panel_on_the_demo;

@@ -356,6 +356,10 @@ impl ReportColumns for WiresSource {
         shows.map_or(From::Derived, |(_, shows)| shows.from())
     }
     fn derived(&self, k: usize, col: ColumnId) -> Cell {
+        // The report says which of its columns apply to the wire.
+        if report_column(col).and_then(|c| self.rows.get(k, c.header())).is_some_and(|c| c.not_applicable) {
+            return Cell::NotApplicable;
+        }
         match col {
             WIRE if self.provisional(k) => Cell::Provisional(self.rows.text(k, WireColumn::WireNumber.header())),
             WIRE => self.rows.cell(k, WireColumn::WireNumber.header()),
@@ -386,7 +390,7 @@ impl ReportColumns for WiresSource {
             },
             FERRULES => match self.ferrules.get(k).cloned().flatten() {
                 Some(part) => Cell::Text(part),
-                None => Cell::read(crate::reports::report::DASH),
+                None => Cell::Empty,
             },
             // Its own, else its cable's, as on a report.
             LENGTH => {

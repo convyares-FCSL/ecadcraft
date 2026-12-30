@@ -702,7 +702,7 @@ nets**.
   count then reads `15 of 37 wires`.
 - **Columns**: Wire number, Potential, From, To, Colour (its bar, then its code), Size and
   Wire type (each with [where it comes from](#the-wire-a-potential-takes), and picked here), Rating (what the wire may carry, when it has been rated), Ferrules (the ferrule of its size in its
-  [wire type](styles.md#wire-types), by its part number, a dash when there is none or the wire is a cable's core), Length (in metres, typed here; blank when
+  [wire type](styles.md#wire-types), by its part number, blank when there is none and `- - -` for a cable's core), Length (in metres, typed here; blank when
   not known),
   Page and Status (a tick when Checks has no error or warning on the wire; else `error`, `check`, `provisional` or what its
   rating found).

@@ -223,11 +223,12 @@ impl TableSource for PotentialsSource {
             }
             // An earth is at 0 V: it follows nothing.
             // Only a supply of its own has its own; one that follows the incoming supply shows that one's.
-            PROTECTED_AT if r.follows_incoming || r.supply.is_none() => {
-                let text = amps_text(self.incoming.protected_at.filter(|_| r.follows_incoming));
+            PROTECTED_AT if !r.follows_incoming && r.supply.is_none() => return Cell::NotApplicable,
+            PROTECTED_AT if r.follows_incoming => {
+                let text = amps_text(self.incoming.protected_at);
                 return if text.is_empty() { dash() } else { Cell::Read { text, go: false } };
             }
-            FROM if r.supply.is_none() && r.kind == Some(PotentialKind::Earth) => return dash(),
+            FROM if r.supply.is_none() && r.kind == Some(PotentialKind::Earth) => return Cell::NotApplicable,
             _ => {}
         }
         let line = || self.lines.get(k).map(|l| self.offers.pattern(r, l)).unwrap_or_default();

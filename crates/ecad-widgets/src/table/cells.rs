@@ -343,6 +343,7 @@ pub(crate) fn draw_with_id(ui: &mut Ui, rect: Rect, cell: &Cell, align: Align, f
                 return Some(Hit::Button(0));
             }
         }
+        Cell::NotApplicable => text(ui, rect, ecad_model::objects::report::NOT_APPLICABLE, color(s.text_3), align),
         Cell::Empty => {}
     }
     None

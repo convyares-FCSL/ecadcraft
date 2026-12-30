@@ -410,7 +410,6 @@ impl ReportColumns for CoresSource {
             CORE => From::Header(CoreColumn::Core.header()),
             // Each end's wire follows its end ([`CoresSource::end_wires`]).
             WIRE => From::Derived,
-            TO_END => From::Header(CoreColumn::To.header()),
             _ => From::Derived,
         }
     }
@@ -424,9 +423,12 @@ impl ReportColumns for CoresSource {
                 s if s.is_empty() => dash(),
                 s => Cell::Text(tr!("cables.list.size_mm", size = s)),
             },
+            // A core marked spare goes nowhere; one only not wired yet has its ends still to come.
+            (FROM_END | WIRE | TO_END | TO_END_WIRE, Some(CoreState::Spare)) if self.is_unused(k) => Cell::NotApplicable,
             // An unwired offered core has no From end (it is open, not "spare").
             (FROM_END, Some(CoreState::Spare)) => Cell::Empty,
             (FROM_END, _) => Cell::Text(self.rows.text(k, CoreColumn::From.header())),
+            (TO_END, _) => self.rows.cell(k, CoreColumn::To.header()),
             (WIRE, _) => {
                 let w = self.end_wires(k).0;
                 if w.is_empty() { Cell::Empty } else { Cell::Text(w) }

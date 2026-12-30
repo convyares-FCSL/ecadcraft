@@ -102,10 +102,13 @@ pub fn row<R>(ui: &mut Ui, spec: RowSpec, label: &str, add_contents: impl FnOnce
 /// underlines it, a click returns `clicked`. Its accessible role is a link labelled with the text.
 pub fn read_value(ui: &mut Ui, text: &str) -> Response {
     let s = crate::SHELL;
-    // Wrapped onto more lines when the room is short (a longer text in another language, a narrow panel).
+    // Wrapped onto more lines when the room is short (a longer text in another language, a narrow panel); in a table,
+    // cut on its one line.
     let mut g = galley(ui, text, ui_type::BODY);
     let room = ui.available_width();
-    if g.size().x > room && room > 0.0 {
+    if g.size().x > room && room > 0.0 && ui.wrap_mode() == egui::TextWrapMode::Truncate {
+        g = crate::table::cells::fitted(ui, text, ui_type::BODY, egui::Color32::PLACEHOLDER, room);
+    } else if g.size().x > room && room > 0.0 {
         g = ui.painter().layout(text.to_string(), crate::fonts::font(ui.ctx(), ui_type::BODY), egui::Color32::PLACEHOLDER, room);
     }
     let (rect, response) = ui.allocate_exact_size(g.size(), Sense::click());

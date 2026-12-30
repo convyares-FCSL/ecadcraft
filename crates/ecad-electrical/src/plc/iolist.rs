@@ -247,6 +247,16 @@ impl Row {
         self.signal.as_ref().is_some_and(|s| s.kind().has_range())
     }
 
+    /// Whether its signal is known and is of a kind with no range (a digital one).
+    pub fn lacks_range(&self) -> bool {
+        self.signal.is_some() && !self.has_range()
+    }
+
+    /// Whether its signal is known and its slot has no state to put it in when it stops (an input).
+    pub fn lacks_safe_state(&self) -> bool {
+        self.signal.is_some() && self.safe_shown().is_none()
+    }
+
     /// The part of its range that `field` shows: [`Field::Min`], [`Field::Max`] or [`Field::Unit`].
     pub fn shown(&self, field: Field) -> String {
         let Some(r) = &self.range else { return String::new() };
@@ -604,12 +614,12 @@ fn cell_of(c: ChannelColumn, r: &Row, lang: Language) -> Cell {
             Some(s) => crate::plc::signals::signal_words(lang, s).to_string(),
             None => String::new(),
         }),
-        C::Range => Cell::ok(r.range.as_ref().map(ToString::to_string).unwrap_or_default()),
+        C::Range => Cell::ok(r.range.as_ref().map(ToString::to_string).unwrap_or_default()).or_not_applicable(r.lacks_range()),
         C::Safety => Cell::word(r.safety.map(ChannelSafety::label).unwrap_or_default()),
         C::SafeState => match (r.safe_fixed, r.safe_shown()) {
             (Some(s), _) => Cell::said(Sentence::new("{value} (fixed)").with("value", crate::plc::signals::safe_in(lang, s))),
             (None, Some((s, _))) => Cell::ok(crate::plc::signals::safe_in(lang, s)),
-            (None, None) => Cell::default(),
+            (None, None) => Cell::default().or_not_applicable(r.lacks_safe_state()),
         },
         C::Terminal => Cell::ok(terminals_words(r, |w| lang.say(w).to_string())),
         C::Wire => Cell::ok(wires_words(r)),
