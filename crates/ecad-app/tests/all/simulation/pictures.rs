@@ -120,6 +120,34 @@ fn child_takes_the_pictures_of_a_trial() {
     s.take(&to, "13-supply-lost");
 }
 
+/// The picture of the main README: the pump running, on the page that starts it.
+#[test]
+#[ignore = "run by `cargo xtask readme-shots`, which sets ECAD_README_PICTURES to a folder"]
+fn child_takes_the_readmes_picture_of_simulation() {
+    let Some(to) = std::env::var_os("ECAD_README_PICTURES").map(std::path::PathBuf::from) else { return };
+    ecad_app::canvas::register_sheet_faces();
+    let mut s = Stage::new(Theme::DARK);
+    // The stage leaves an edge round the window, which is cut off.
+    let edge = 8.0;
+    let window = eframe::egui::Rect::from_min_size(eframe::egui::pos2(edge, edge), eframe::egui::vec2(1975.0, 1039.0));
+    s.h.set_size(window.max.to_vec2() + eframe::egui::Vec2::splat(edge));
+    s.page("Control");
+    s.enter();
+    // The demo says what supply comes in.
+    s.press_ribbon(SimulationRun::Run);
+    s.press_ribbon(SimulationRun::AllOn);
+    let motor = s.pin_of("Field", "M01");
+    s.click_with([motor[0], motor[1] - 10.0], PointerButton::Secondary);
+    s.wait(1);
+    s.tick("Watch");
+    s.h.key_press(eframe::egui::Key::Escape);
+    s.start_pump();
+    s.wait(10);
+    let to = to.join("simulation.png");
+    let whole = shot(&s.h, &s.deltas, &to).expect("a graphics adapter, also one in software");
+    ecad_canvas::view::control::save_picture(&whole.region(&window, None), &to).unwrap();
+}
+
 /// With the ratings typed that the demo leaves out, the motor's too high for its breaker.
 #[test]
 #[ignore = "takes pictures to look at: set ECAD_TESTER_SHOTS to a folder"]
