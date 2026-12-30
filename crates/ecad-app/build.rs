@@ -1,5 +1,5 @@
-//! It sets `ECAD_BUILD`, the commit the app is built at: `ECAD_BUILD_COMMIT` when the build sets it, else git's
-//! short commit of the checkout, else empty (the ? menu and About ECAD show it beside the version).
+//! It sets `ECAD_BUILD`, the commit the app is built at, which the ? menu and About ECAD show beside the version, and
+//! `ECAD_VERSION`, both in one ([`build_commit`]).
 //!
 //! It also joins the release's What's new files (`docs/user/whats-new/*.md`, in name order, without the
 //! README) into `whats_new.md` in `OUT_DIR`, which Home shows, and lists the guides' pictures
@@ -7,33 +7,15 @@
 
 use std::path::Path;
 
+mod build_commit;
+
 fn main() {
     whats_new();
     guide_pictures();
-    build_commit();
+    println!("cargo:rerun-if-changed=build_commit.rs");
+    build_commit::tell();
     // `tr!` reads the catalogs while this crate compiles.
     println!("cargo:rerun-if-changed=locales");
-}
-
-/// `ECAD_BUILD`: the commit this is built at, rebuilt when the checkout's head moves.
-fn build_commit() {
-    println!("cargo:rerun-if-env-changed=ECAD_BUILD_COMMIT");
-    let git = |args: &[&str]| {
-        std::process::Command::new("git")
-            .args(args)
-            .output()
-            .ok()
-            .filter(|o| o.status.success())
-            .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
-            .filter(|s| !s.is_empty())
-    };
-    for path in ["HEAD", "logs/HEAD"] {
-        if let Some(p) = git(&["rev-parse", "--git-path", path]) {
-            println!("cargo:rerun-if-changed={p}");
-        }
-    }
-    let commit = std::env::var("ECAD_BUILD_COMMIT").ok().filter(|s| !s.trim().is_empty()).or_else(|| git(&["rev-parse", "--short=9", "HEAD"]));
-    println!("cargo:rustc-env=ECAD_BUILD={}", commit.unwrap_or_default().trim());
 }
 
 /// Join `docs/user/whats-new/*.md` (not the README), in name order, into `OUT_DIR/whats_new.md`.

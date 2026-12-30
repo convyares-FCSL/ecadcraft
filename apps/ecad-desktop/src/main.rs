@@ -140,7 +140,7 @@ fn main() -> eframe::Result {
             return Ok(());
         }
         Ok(Invocation::Version) => {
-            println!("ecad-desktop {}", env!("CARGO_PKG_VERSION"));
+            println!("ecad-desktop {}", ecad_app::shell::title_bar::VERSION);
             return Ok(());
         }
         Err(e) => {

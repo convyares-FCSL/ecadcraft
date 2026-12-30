@@ -282,6 +282,10 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
     }
 }
 
+/// The version and the commit it is built at (`0.2.6 (1a2b3c4d5)`), or the version alone when the build does not know its
+/// commit: what the program answers `--version` with, and a reported problem names.
+pub const VERSION: &str = env!("ECAD_VERSION");
+
 /// The version and the commit it is built at (`v0.2.6 · build 1a2b3c4d5`), or the version alone when the build
 /// does not know its commit.
 pub fn build_line() -> String {

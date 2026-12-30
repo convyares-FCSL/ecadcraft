@@ -29,7 +29,7 @@ fn main() -> ExitCode {
             return ExitCode::SUCCESS;
         }
         Ok(Invocation::Version) => {
-            println!("ecad-mcp {}", env!("CARGO_PKG_VERSION"));
+            println!("ecad-mcp {}", env!("ECAD_VERSION"));
             return ExitCode::SUCCESS;
         }
         Err(e) => {
