@@ -169,7 +169,8 @@ impl App {
             ManageRun::GlandPlate => {
                 self.show_in_layout(page)?;
                 self.start_command("fittedplate")?;
-                self.cad.session.cmdline("Gland").map_err(|e| AppError::refused(e.to_string()))?;
+                let gland = ecad_canvas::Input::Keyword(ecad_engine::panel::GLAND.into());
+                self.cad.session.input(gland).map_err(|e| AppError::refused(e.to_string()))?;
             }
             ManageRun::Place | ManageRun::OnPanel | ManageRun::Duplicate | ManageRun::Delete => {
                 let (thing, on) = self.content_picked().map(|(k, i)| (k, i.page)).map_err(AppError::refused)?;
