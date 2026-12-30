@@ -233,6 +233,33 @@ fn cables_in_parallel_share_by_the_size_their_cores_have() {
     f.h.checks_as_built("the cable beside it is rated again");
 }
 
+/// docs/user/cables.md, "Cores of more than one size": a cable with no cable type is rated by the sizes of its cores, however
+/// they are named, and what is missing is named.
+#[test]
+fn a_cable_with_named_cores_is_rated_when_their_sizes_are_known() {
+    for (cores, first, others) in [("BN, BK, GY", "BN", ["BK", "GY"]), ("1, 2, 1a", "1", ["2", "1a"])] {
+        let mut f = fixture();
+        by_table(&mut f, cores);
+        let none = ratings(&mut f.h, json!({"cable": f.w01.hex()}));
+        assert_eq!((none["size"].clone(), none["iz"].clone()), (Value::Null, Value::Null), "{none}");
+        f.h.run("rating", json!({"cable": f.w01.hex(), "basis": null, "method": null, "system": null, "voltage": null})).unwrap();
+        f.h.run("setdefault", json!({"key": "rating.method", "level": "project", "value": "E"})).unwrap();
+        // The core that carries the current has no size: the row says so, and nothing is taken from the others.
+        f.h.run("coreedit", json!({"cable": "-W01", "cores": others, "size": "1.5"})).unwrap();
+        let part = ratings(&mut f.h, json!({"cable": f.w01.hex()}));
+        assert_eq!((part["size"].clone(), part["iz"].clone()), (Value::Null, Value::Null), "{part}");
+        let said = texts(&checks_of(&mut f.h, "rating-no-table"));
+        assert!(said.iter().any(|t| t.contains("no size to look up")), "{said:?}");
+        f.h.run("coreedit", json!({"cable": "-W01", "cores": [first], "size": "1.5"})).unwrap();
+        f.h.run("rating", json!({"cable": f.w01.hex(), "system": "ac3", "voltage": 400})).unwrap();
+        let known = ratings(&mut f.h, json!({"cable": f.w01.hex()}));
+        assert_eq!((known["size"].clone(), iz(&known)), (json!(1.5), 20.0), "{known}");
+        assert!(vd_volts(&known).is_some(), "{known}");
+        f.h.checks_as_built("each edit rated the cable again");
+        f.h.check();
+    }
+}
+
 #[test]
 fn volt_drop_over_names_the_larger_size() {
     let mut f = fixture();

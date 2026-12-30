@@ -649,9 +649,14 @@ pub(crate) fn cable_is_rated(doc: &Document, ctx: &Context, k: CableId) -> bool 
             || cable_sheet(doc, Some(&id)).rated.is_some()
             || cable::type_text(doc, &id, "size").is_some()
             || cable::type_text(doc, &id, cable::TYPE_RATED_VOLTAGE).is_some()
-            || cable::given_size(doc, x).and_then(wire::area).is_some();
+            || a_size_is_known(doc, x);
     }
-    ctx.table.is_some() && cable::given_size(doc, x).and_then(wire::area).is_some()
+    ctx.table.is_some() && a_size_is_known(doc, x)
+}
+
+/// Whether the size of any core of `cab` is known.
+fn a_size_is_known(doc: &Document, cab: &ecad_model::Cable) -> bool {
+    cab.cores.iter().any(|m| !m.is_drain() && cable::core_area(doc, cab, m).is_some())
 }
 
 /// The panel temperature of a wire: the hottest of its ends' locations, else the project's, or what Heat gives the enclosure
@@ -703,14 +708,15 @@ pub(super) fn panel_temperature_at(doc: &Document, ctx: &mut Context, c: WireId)
 }
 
 /// The size in mm² cable `k` is rated by: that of its thinnest core that comes from `device`; with none, of those that carry the
-/// most; with no current known, of all that have a wire; with no wire on any, the size the cable gives them.
+/// most; with no current known, of all that have a wire; with no wire on any, of all its cores.
 fn rated_core(doc: &Paths<'_>, ctx: &mut Context, k: CableId, device: Option<&super::protection::Device>) -> Option<f64> {
     let cab = doc.cables().get(&k)?;
     let size_of = |m: &ecad_model::Core| cable::core_area(doc, cab, m);
     if !cable::has_own_sizes(doc, cab) {
         return cable::given_size(doc, cab).and_then(wire::area);
     }
-    let cores: Vec<(WireId, Option<f64>)> = cab.cores.iter().filter(|m| !m.is_drain()).filter_map(|m| m.wire().map(|w| (w, size_of(m)))).collect();
+    let conductors = || cab.cores.iter().filter(|m| !m.is_drain());
+    let cores: Vec<(WireId, Option<f64>)> = conductors().filter_map(|m| m.wire().map(|w| (w, size_of(m)))).collect();
     let from_device = |(w, _): &&(WireId, Option<f64>)| {
         let net = doc.connectivity().net_of_conductor(*w);
         device.zip(net).is_some_and(|(d, n)| ctx.traces.comes_from(doc, n, d))
@@ -721,9 +727,12 @@ fn rated_core(doc: &Paths<'_>, ctx: &mut Context, k: CableId, device: Option<&su
         let most = cores.iter().map(|(w, _)| amps(*w)).fold(0.0, f64::max);
         rated = cores.iter().filter(|(w, _)| amps(*w) >= most).map(|(_, size)| *size).collect();
     }
+    if rated.is_empty() {
+        rated = conductors().map(size_of).collect();
+    }
     // A size that is not known leaves the thinnest unknown.
     let known: Option<Vec<f64>> = rated.into_iter().collect();
-    known?.into_iter().reduce(f64::min).or_else(|| cable::given_size(doc, cab).and_then(wire::area))
+    known?.into_iter().reduce(f64::min)
 }
 
 /// Evaluate subject `s` with its trace result `found`.

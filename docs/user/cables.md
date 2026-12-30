@@ -197,7 +197,9 @@ Or type them all in the cable's **Cores**, in its Properties: `4G2.5+2x1.5`.
   `Motor cable (4G2.5+2x1.5)`. This is so at its slash, in the lists and in the cable schedule. The drain core is not counted.
 - **Where it is used:** the wire list, the core labels, the drawing in **Detail**, the cable schedule's file in a release, volt drop,
   the cable's rating and the check of the size a terminal takes. A cable is rated by the thinnest of the cores that come from its protective
-  device; with no device, by the cores with the most current.
+  device; with no device, by the cores with the most current. With no wire on any core, by the thinnest of all. It needs no cable
+  type, and the cores may have names (`BN, BK, GY`): once a size is typed for one, the cable is rated, and where the size of a core
+  that counts is not known the row says that the size is missing.
 - **Which size counts,** the same everywhere: the core's own, else the size in the cable's own **Cores** (`4G1.5`), else its cable type's.
 - A size set on the core's wire alone, in Properties, comes before the core's. Typing one in the **Cores** table clears it.
 - Typed: `coreedit {"cable":"-W01","cores":["4","5"],"size":"1.5"}` (null: as the cable type). `cablecores` says each core's size.
