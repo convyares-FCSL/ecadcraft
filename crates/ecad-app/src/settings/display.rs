@@ -1,11 +1,11 @@
-//! Settings ▸ Appearance: the interface language (through `ui.language`); the theme in use, and the default light and dark
-//! themes ([`crate::shell::theme`]); how far a symbol placed looks for points to be joined to. Under it, the developer switch
+//! Settings ▸ Appearance: the interface language (through `ui.language`); the theme in use ([`crate::shell::theme`]) and
+//! the themes as a strip of pictures ([`themes`]); how far a symbol placed looks for points to be joined to. Under it, the developer switch
 //! ([`crate::settings::developer`]).
 
 use ecad_text_macros::tr;
-use ecad_widgets::Theme;
 use ecad_widgets::control::{Select, TextEntry, Toggle};
-use ecad_widgets::tokens::space;
+use ecad_widgets::prim::Segmented;
+use ecad_widgets::tokens::{Icon, space};
 use eframe::egui;
 
 use crate::languages::Language;
@@ -13,6 +13,11 @@ use crate::languages::Language;
 use crate::settings::{card, row};
 use crate::shell::app::App;
 use crate::shell::theme::Choice;
+
+mod themes;
+
+/// The stable id of **Use now** is this, `.` and the choice.
+const USE_NOW: &str = "ecad.settings.use-now";
 
 /// The command that sets the interface language.
 pub(crate) const LANGUAGE_COMMAND: &str = "ui.language";
@@ -163,36 +168,35 @@ pub(crate) fn language(t: &mut App, ui: &mut egui::Ui) {
     }
 }
 
-/// The theme in use, or Auto and what it follows now.
+/// The theme in use: the person's light one, their dark one, or the one of the two that the computer asks for. None of the
+/// three is lit while another theme is tried.
 pub(crate) fn theme(t: &mut App, ui: &mut egui::Ui) {
-    let choices = Choice::all();
-    let label = tr!("settings.display.theme");
-    if let Some(choice) = pick(ui, label, &choices, t.shell.state.theme, Choice::name) {
-        t.shell.state.theme = choice;
-    }
-    if t.shell.state.theme == Choice::Auto {
-        note(ui, &t.auto_words());
+    let words = [tr!("settings.display.light"), tr!("settings.display.dark"), tr!("settings.look.as_the_computer")];
+    let state = &t.shell.state;
+    let mut at = match (state.theme, state.side_shown(t.computer_dark)) {
+        (Choice::Auto, _) => 2,
+        (Choice::One(_), Some(dark)) => usize::from(dark),
+        (Choice::One(_), None) => words.len(),
+    };
+    let label = tr!("settings.look.use_now");
+    let says = t.look_words();
+    let clicked = row(ui, label, |ui| {
+        let icons = [Some(Icon::Sun), Some(Icon::Moon), None];
+        let clicked = Segmented::new(&mut at, &words).icons(&icons).name(USE_NOW).show(ui).clicked;
+        ui.add_space(space::S);
+        beside(ui, &says);
+        clicked
+    });
+    if let Some(i) = clicked {
+        let state = &mut t.shell.state;
+        state.theme = if i == 2 { Choice::Auto } else { Choice::One(state.default_theme(i == 1)) };
     }
 }
 
-/// The two themes the light/dark button switches between and Auto uses, each from the themes of its kind.
-fn default_themes(t: &mut App, ui: &mut egui::Ui) {
-    for (dark, label) in [(false, tr!("settings.display.default_light")), (true, tr!("settings.display.default_dark"))] {
-        let of_kind: Vec<Theme> = Theme::all().filter(|theme| theme.shell().dark == dark).collect();
-        if let Some(theme) = pick(ui, label, &of_kind, t.shell.state.default_theme(dark), crate::shell::theme::name) {
-            t.shell.state.set_default_theme(theme);
-        }
-    }
-    note(ui, tr!("settings.display.default_note"));
-}
-
-/// A row that picks one of `of`, each called `name`: the one picked, when another than `now` is.
-fn pick<T: Copy + PartialEq>(ui: &mut egui::Ui, label: &str, of: &[T], now: T, name: fn(T) -> &'static str) -> Option<T> {
-    let names: Vec<&str> = of.iter().map(|one| name(*one)).collect();
-    let before = of.iter().position(|one| *one == now).unwrap_or(0);
-    let mut at = before;
-    row(ui, label, |ui| Select::new(&mut at, &names, label).show(ui));
-    of.get(at).copied().filter(|_| at != before)
+/// Small words beside what they are about, on more lines where there is no room for one.
+fn beside(ui: &mut egui::Ui, words: &str) {
+    let words = egui::RichText::new(words).small().color(ecad_widgets::color(ecad_widgets::SHELL.text_3));
+    ui.add(egui::Label::new(words).wrap());
 }
 
 /// Small words under a row.
@@ -252,7 +256,9 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
         |_| {},
         |ui| {
             theme(t, ui);
-            default_themes(t, ui);
+            row(ui, tr!("settings.look.themes"), |ui| beside(ui, tr!("settings.look.themes_note")));
+            ui.add_space(space::S);
+            themes::strip(t, ui);
         },
     );
     ui.add_space(space::L);

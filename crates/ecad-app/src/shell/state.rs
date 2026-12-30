@@ -465,8 +465,8 @@ pub struct ShellState {
     pub ask_cable: bool,
     /// The theme in use, or Auto (`ui.theme`, the bottom bar, Settings ▸ Appearance), per computer.
     pub theme: crate::shell::theme::Choice,
-    /// The default light theme and the default dark one: what the top bar's light/dark button switches between, and Auto
-    /// uses.
+    /// The person's light theme and their dark one, each any of the themes: what the top bar's light/dark button switches
+    /// between, and Auto uses.
     #[serde(serialize_with = "crate::shell::theme::kept::word", deserialize_with = "crate::shell::theme::kept::light")]
     pub light_theme: ecad_widgets::Theme,
     #[serde(serialize_with = "crate::shell::theme::kept::word", deserialize_with = "crate::shell::theme::kept::dark")]

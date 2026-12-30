@@ -37,12 +37,15 @@ pub struct Button<'a> {
     kind: Kind,
     disabled: Option<&'a str>,
     small: bool,
+    icon: Option<Icon>,
+    selected: Option<bool>,
+    width: Option<f32>,
     look: Look,
 }
 
 impl<'a> Button<'a> {
     pub fn new(label: &'a str) -> Self {
-        Self { label, kind: Kind::Secondary, disabled: None, small: false, look: Look::Auto }
+        Self { label, kind: Kind::Secondary, disabled: None, small: false, icon: None, selected: None, width: None, look: Look::Auto }
     }
     pub fn kind(mut self, kind: Kind) -> Self {
         self.kind = kind;
@@ -58,6 +61,21 @@ impl<'a> Button<'a> {
         self.small = true;
         self
     }
+    /// An icon before its words.
+    pub fn icon(mut self, icon: Icon) -> Self {
+        self.icon = Some(icon);
+        self
+    }
+    /// One of a few that say which is chosen: lit softly when it is.
+    pub fn selected(mut self, selected: bool) -> Self {
+        self.selected = Some(selected);
+        self
+    }
+    /// This wide, whatever its words take.
+    pub fn width(mut self, width: f32) -> Self {
+        self.width = Some(width);
+        self
+    }
     pub fn look(mut self, look: Look) -> Self {
         self.look = look;
         self
@@ -68,8 +86,11 @@ impl Widget for Button<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
         let s = crate::SHELL;
         let enabled = self.disabled.is_none() && ui.is_enabled();
+        let lit = enabled && self.selected == Some(true);
         let text = if !enabled {
             s.text_3
+        } else if lit {
+            s.accent_text
         } else {
             match self.kind {
                 Kind::Primary => s.on_accent,
@@ -81,9 +102,15 @@ impl Widget for Button<'_> {
         let g = galley(ui, self.label, ui_type::BODY_EMPHASIS);
         let h = if self.small { size::CONTROL_SMALL } else { size::CONTROL };
         let sense = if enabled { Sense::click() } else { Sense::hover() };
-        let (rect, mut response) = ui.allocate_exact_size(vec2(g.size().x + 2.0 * space::L, h), sense);
-        let label = self.label;
-        accessible(&response, || WidgetInfo::labeled(Role::Button, enabled, label), self.disabled);
+        let icon_w = if self.icon.is_some() { size::ICON + space::XS } else { 0.0 };
+        let words = icon_w + g.size().x;
+        let (rect, mut response) = ui.allocate_exact_size(vec2(self.width.unwrap_or(words + 2.0 * space::L), h), sense);
+        let (label, selected) = (self.label, self.selected);
+        let info = || match selected {
+            Some(on) => WidgetInfo::selected(Role::Button, enabled, on, label),
+            None => WidgetInfo::labeled(Role::Button, enabled, label),
+        };
+        accessible(&response, info, self.disabled);
         if let Some(reason) = self.disabled {
             response = response.on_hover_text(reason);
         }
@@ -92,6 +119,7 @@ impl Widget for Button<'_> {
                 (enabled && self.look.hovered(&response), enabled && self.look.pressed(&response), self.look.focused(&response));
             let hair = |c| Stroke::new(line::HAIRLINE_PX, color(c));
             let (fill, stroke) = match (self.kind, enabled) {
+                _ if lit => (s.accent_soft, hair(if hovered || pressed { s.accent_text } else { s.accent })),
                 (Kind::Primary, true) if pressed => (s.accent, Stroke::new(line::FOCUS_RING_PX, color(s.accent_text))),
                 (Kind::Primary, true) if hovered => (s.accent, hair(s.accent_text)),
                 (Kind::Primary, true) => (s.accent, Stroke::NONE),
@@ -108,7 +136,12 @@ impl Widget for Button<'_> {
             if focused {
                 p.rect_stroke(rect, corner(radius::BUTTON), Stroke::new(line::FOCUS_RING_PX, color(s.accent_text)), StrokeKind::Outside);
             }
-            p.galley(rect.center() - g.size() / 2.0, g, color(text));
+            let left = rect.center().x - words / 2.0;
+            if let Some(icon) = self.icon {
+                let at = egui::pos2(left + size::ICON / 2.0, rect.center().y);
+                icons::paint(p, egui::Rect::from_center_size(at, vec2(size::ICON, size::ICON)), icon, color(text));
+            }
+            p.galley(egui::pos2(left + icon_w, rect.center().y - g.size().y / 2.0), g, color(text));
         }
         response
     }

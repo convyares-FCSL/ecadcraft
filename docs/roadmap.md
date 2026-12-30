@@ -407,6 +407,7 @@ What someone meets in the first ten minutes, and the settings everyone gets lost
 | AGT-8 | **Agent** as a page of its own at the top level: on or off, what it may do as three plain choices, which folders, and what each agent did lately. Design first | Under Project, though it belongs to the program; two choices, no history | Owner |
 | SET-18 | Your own settings (**This computer**) saved to a file, and taken in on another computer | Not built; each computer is set by hand | From other programs |
 | UI-68 | Your own keys: any command given another key in **Settings ▸ Keys**, with a warning when the key is taken, and **Restore this page's defaults** | The keys are a list to read | From other programs |
+| UI-77 W | **Settings ▸ Look** shows every theme as a picture in its own colours: a click tries it, and two buttons under it make it your light or your dark theme, any theme either. **Use now** is Light, Dark or As the computer | Built ([how](user/drawing.md#themes)): the strip goes along when it is full, and a theme added to the list has its picture with no other change | Owner |
 | PAN-41 | The folder for the 3D link is a setting, beside the folders for projects in **Settings ▸ Projects and copies** and set the same way, with today's folder as the default. The card in **Panels ▸ 3D** goes on showing it, with **Copy**. When it changes, ECAD says that SolidCraft has to approve the new one: remove the plugin, install it again | The folder is always `ECADCraft/3D link` in the home folder; some want another drive | Owner |
 
 **Home and new projects**

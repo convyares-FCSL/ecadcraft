@@ -9,9 +9,9 @@ use ecad_app::shell::theme::Choice;
 use ecad_widgets::Theme;
 use eframe::egui::accesskit::Role;
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT, Queryable};
 
-use crate::common::{self, Opts};
+use crate::common::{self, ById, Opts};
 use crate::pages::project_panel::new_app;
 
 fn harness() -> Harness<'static, App> {
@@ -67,7 +67,7 @@ fn the_top_right_button_switches_between_the_two_defaults() {
     click(&mut h, "Switch to Dark");
     assert_shown(&h, Theme::DARK);
     // Another default dark theme: the button goes there. A theme picked by hand does not change what it switches between.
-    h.state_mut().shell.state.set_default_theme(full);
+    h.state_mut().shell.state.set_default_theme(full, true);
     click(&mut h, "Switch to Light");
     click(&mut h, "Switch to Full dark");
     assert_shown(&h, full);
@@ -85,7 +85,7 @@ fn auto_follows_the_computer_between_the_defaults_while_ecad_runs() {
     let mut h = harness();
     let full = named("full-dark");
     h.state_mut().shell.state.theme = Choice::Auto;
-    h.state_mut().shell.state.set_default_theme(full);
+    h.state_mut().shell.state.set_default_theme(full, true);
     for (computer, theme, says) in [
         (Some(true), full, "This computer is dark now: Full dark."),
         (Some(false), Theme::LIGHT, "This computer is light now: Light."),
@@ -102,40 +102,122 @@ fn auto_follows_the_computer_between_the_defaults_while_ecad_runs() {
     }
 }
 
-#[test]
-fn settings_picks_the_theme_and_the_two_defaults_each_from_its_kind() {
-    let mut h = harness();
-    h.state_mut().open_settings(ecad_app::settings::Section::Display);
+/// The stable id of a theme's picture in Settings is this and the theme's word; its two buttons add `.light` and `.dark`.
+const THEMES: &str = "ecad.settings.themes.";
+
+/// Settings ▸ Appearance open in a window `width` wide.
+fn in_settings(width: f32, deltas: Option<crate::canvas::mouse::Deltas>) -> Harness<'static, App> {
+    let mut h = common::built(Opts::new().size(width, 1080.0).clipped().deltas(deltas).app(new_app()));
     h.run_steps(3);
-    let pick = |h: &mut Harness<'static, App>, row: &str, to: &str| {
-        h.get_by_role_and_label(Role::Button, row).click();
-        h.run_steps(2);
-        h.get_by_role_and_label(Role::Button, to).click();
+    h.state_mut().open_settings(ecad_app::settings::Section::Display);
+    h.run_steps(4);
+    h
+}
+
+fn click(h: &mut Harness<'static, App>, id: &str) {
+    h.get_by_id(id).click();
+    h.run_steps(4);
+}
+
+/// The three choices of **Use now**, and which is lit.
+fn use_now(h: &Harness<'static, App>) -> Option<&'static str> {
+    let lit = |id: &str| h.get_by_id(id).accesskit_node().toggled() == Some(eframe::egui::accesskit::Toggled::True);
+    ["light", "dark", "as the computer"].into_iter().find(|w| lit(&format!("ecad.settings.use-now.{w}")))
+}
+
+#[test]
+fn settings_shows_every_theme_and_a_click_on_its_picture_only_tries_it() {
+    let mut h = in_settings(1920.0, None);
+    for theme in Theme::all() {
+        for end in ["", ".light", ".dark"] {
+            assert!(h.query_by_id(&format!("{THEMES}{}{end}", theme.word())).is_some(), "{theme:?}{end}");
+        }
+        let [picture, light] = ["", ".light"].map(|end| h.get_by_id(&format!("{THEMES}{}{end}", theme.word())).rect());
+        let next = h.get_by_label("Placing symbols").rect();
+        assert!(picture.bottom() < light.top() && light.bottom() < next.top(), "the buttons of {theme:?} are under its picture, on the card");
+    }
+    assert_eq!(use_now(&h), Some("dark"));
+    click(&mut h, &format!("{THEMES}full-dark"));
+    assert_shown(&h, named("full-dark"));
+    let state = h.state().shell_state();
+    assert_eq!((state.light_theme, state.dark_theme), (Theme::LIGHT, Theme::DARK), "the two stay");
+    assert_eq!(use_now(&h), None, "it is neither of the two");
+    assert!(h.query_by_label("You are trying Full dark. Your two themes stay.").is_some());
+    click(&mut h, "ecad.settings.use-now.light");
+    assert_shown(&h, Theme::LIGHT);
+}
+
+#[test]
+fn any_theme_can_be_the_light_one_or_the_dark_one() {
+    let mut h = in_settings(1920.0, None);
+    let full = named("full-dark");
+    // The dark theme is in use, so another dark theme is in use at once.
+    click(&mut h, &format!("{THEMES}full-dark.dark"));
+    assert_shown(&h, full);
+    assert_eq!(use_now(&h), Some("dark"));
+    // A dark theme as the light one: nothing changes until the light one is used, and the button at the top right goes to it and back.
+    click(&mut h, &format!("{THEMES}dark.light"));
+    assert_shown(&h, full);
+    for (to, theme, lit) in [("Switch to Dark", Theme::DARK, "light"), ("Switch to Full dark", full, "dark")] {
+        h.get_by_label(to).click();
         h.run_steps(3);
-    };
-    pick(&mut h, "Theme", "Light");
-    assert_shown(&h, Theme::LIGHT);
-    pick(&mut h, "Default dark theme", "Full dark");
-    assert_eq!(h.state().shell_state().dark_theme, named("full-dark"));
-    assert_shown(&h, Theme::LIGHT);
-    pick(&mut h, "Theme", "Auto");
-    assert!(h.query_by_label("This computer does not say whether it is light or dark, so Auto is light: Light.").is_some());
+        assert_shown(&h, theme);
+        assert_eq!(use_now(&h), Some(lit));
+    }
+    // As the computer.
+    click(&mut h, "ecad.settings.use-now.as the computer");
+    assert!(h.query_by_label("This computer does not say whether it is light or dark, so Auto is light: Dark.").is_some());
+    assert_shown(&h, Theme::DARK);
     h.state_mut().computer_dark = Some(true);
     h.run_steps(3);
-    assert_shown(&h, named("full-dark"));
+    assert_shown(&h, full);
+    assert_eq!(use_now(&h), Some("as the computer"));
+    // Kept, whatever kind each is of.
+    let back = ShellState::from_stored(Some(&h.state().shell_state().to_stored())).0;
+    assert_eq!((back.theme, back.light_theme, back.dark_theme), (Choice::Auto, Theme::DARK, full));
+}
+
+#[test]
+fn a_strip_of_themes_without_room_goes_along_with_its_arrows() {
+    let mut h = in_settings(1000.0, None);
+    let last = Theme::all().last().expect("a theme");
+    let id = format!("{THEMES}{}", last.word());
+    let place = |h: &Harness<'static, App>| h.query_by_id(&id).map(|n| n.rect().left());
+    let before = place(&h);
+    h.get_by_label("Later themes").click();
+    h.run_steps(6);
+    let after = place(&h).expect("the last theme is in the strip");
+    assert!(before.is_none_or(|b| after < b), "{before:?} -> {after}");
+    let right = h.get_by_label("Later themes").rect().left();
+    assert!(h.get_by_id(&id).rect().right() <= right + 0.5, "it is in view");
+}
+
+/// The page in every theme, kept when `ECAD_TESTER_SHOTS` names a folder.
+#[test]
+fn pictures_of_the_look_page() {
+    if common::shots().is_none() {
+        return;
+    }
+    let deltas = crate::canvas::mouse::Deltas::default();
+    let mut h = in_settings(1920.0, Some(deltas.clone()));
+    for theme in Theme::all() {
+        h.state_mut().theme_command(&format!("ui.theme {}", theme.word()));
+        h.run_steps(4);
+        common::save_shot(&h, &deltas, &format!("look-{}.png", theme.word()));
+    }
 }
 
 #[test]
 fn what_is_kept_is_the_theme_in_use_and_the_two_defaults() {
     let mut state = ShellState { theme: Choice::Auto, interface_scale: 1.25, ..ShellState::default() };
-    state.set_default_theme(named("full-dark"));
+    state.set_default_theme(named("full-dark"), true);
     let stored = state.to_stored();
     let back = ShellState::from_stored(Some(&stored)).0;
     assert_eq!((back.theme, back.light_theme, back.dark_theme), (Choice::Auto, Theme::LIGHT, named("full-dark")));
     let new = ShellState::from_stored(Some("{}")).0;
     assert_eq!((new.theme, new.light_theme, new.dark_theme), (Choice::One(Theme::DARK), Theme::LIGHT, Theme::DARK), "to begin with");
-    // A word that names no theme, or one of the other kind, is what ECAD starts with, and nothing else kept is lost.
-    let odd = r#"{"theme": "sepia", "light_theme": "full-dark", "dark_theme": "sepia", "interface_scale": 1.25}"#;
+    // A word that names no theme is what ECAD starts with, and nothing else kept is lost.
+    let odd = r#"{"theme": "sepia", "light_theme": "sepia", "dark_theme": "sepia", "interface_scale": 1.25}"#;
     let (back, said) = ShellState::from_stored(Some(odd));
     assert_eq!((back.theme, back.light_theme, back.dark_theme), (Choice::One(Theme::DARK), Theme::LIGHT, Theme::DARK));
     assert_eq!((back.interface_scale, said), (1.25, None));
@@ -149,6 +231,11 @@ fn ui_theme_picks_a_theme_and_a_default() {
     assert_eq!(t.shell_state().theme, Choice::One(named("full-dark")));
     t.theme_command("ui.theme default FULL-DARK");
     assert_eq!(t.shell_state().dark_theme, named("full-dark"));
+    t.theme_command("ui.theme default dark light");
+    assert_eq!((t.shell_state().light_theme, t.shell_state().dark_theme), (Theme::DARK, named("full-dark")));
+    t.theme_command("ui.theme default light");
+    t.theme_command("ui.theme default full-dark sideways");
+    assert_eq!(t.developer.reply, ["ui.theme default takes a theme, then light or dark, not \"sideways\"."]);
     t.theme_command("ui.theme auto");
     assert_eq!(t.developer.reply, ["The theme is Auto. The default light theme is Light, the default dark one Full dark."]);
     for wrong in ["ui.theme paper", "ui.theme default auto"] {
