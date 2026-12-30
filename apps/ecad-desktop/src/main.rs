@@ -140,7 +140,7 @@ fn main() -> eframe::Result {
             return Ok(());
         }
         Ok(Invocation::Version) => {
-            println!("ecad-desktop {}", env!("CARGO_PKG_VERSION"));
+            println!("ecad-desktop {}", ecad_app::shell::title_bar::VERSION);
             return Ok(());
         }
         Err(e) => {
@@ -151,6 +151,8 @@ fn main() -> eframe::Result {
     ecad_app::shell::host::install(ecad_desktop::host::host());
     // Before the engine's command list is first built.
     ecad_engine::install();
+    // Asking ports can take a while, so not on the way to the window.
+    std::thread::spawn(|| ecad_engine::agent::channel::clear_left(&ecad_engine::agent::channel::app()));
     // The sheet font for the page, before any text is drawn.
     ecad_app::canvas::register_sheet_faces();
     if let Some(t) = &mut timing {

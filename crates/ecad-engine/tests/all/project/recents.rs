@@ -176,6 +176,36 @@ fn projects_with_no_file_and_work_kept_are_named_and_let_go_of() {
     assert_eq!(std::fs::read(kept).unwrap(), work);
 }
 
+/// The project changed last is the newest, whichever journal the disk took last: a busy disk takes a change seconds after it was
+/// made.
+#[test]
+fn the_newest_project_with_no_file_is_the_one_changed_last() {
+    let settings = tmp_dir("home newest");
+    let titles = ["First", "Second", "Last"];
+    for (seed, title) in (627..).zip(titles) {
+        let (mut h, ..) = small_project(seed);
+        h.cfg(|p| {
+            p.storage.persistence = Persistence::File;
+            p.display.view_settings = ecad_engine::cables::views::Settings::at(settings.clone());
+        });
+        h.run("projectprops", json!({"title": title})).unwrap();
+        drop(h);
+        // The next change is made at a later time.
+        std::thread::sleep(Duration::from_millis(3));
+    }
+    let named = || without_file(&settings).into_iter().map(|u| u.title).collect::<Vec<_>>();
+    // Written in the opposite order.
+    for u in without_file(&settings) {
+        let back = titles.iter().position(|t| *t == u.title).unwrap() as u64;
+        let at = std::time::SystemTime::UNIX_EPOCH + Duration::from_secs(1_900_000_000 - back);
+        std::fs::File::options().write(true).open(&u.journal).unwrap().set_modified(at).unwrap();
+    }
+    assert_eq!(named(), ["Last", "Second", "First"]);
+    let newest = without_file(&settings)[0].journal.clone();
+    let (found, said) = ecad_engine::project::journal::untitled_journals(&settings);
+    assert_eq!(found[0].path(), newest, "the one the start opens: {said:?}");
+}
+
 #[test]
 fn looks_go_on_beside_the_window_one_at_a_time_for_each_file() {
     let dir = tmp_dir("home beside");
