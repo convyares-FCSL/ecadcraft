@@ -1535,6 +1535,7 @@ pub fn plan_place(
                         description: description.as_deref().and_then(crate::devices::description_of),
                         rating_note,
                         definition: Some(def_id),
+                        network_connections: crate::devices::network::starting(doc, &device_type),
                         device_type: device_type.clone(),
                         ..Device::default()
                     },

@@ -195,6 +195,8 @@ right**: each topic says what it does not see.
 | [Signal between supplies with no common 0 V](checks/wiring.md#signal-between-supplies-with-no-common-0-v) | `signal-no-return` | Warning |
 | [Two test pulses joined](checks/wiring.md#two-test-pulses-joined) | `pulses-joined` | Error |
 | [Test pulse at the wrong input](checks/wiring.md#test-pulse-at-the-wrong-input) | `pulse-unexpected` | Error |
+| [Safety input fed with no test pulse](checks/wiring.md#safety-input-fed-with-no-test-pulse) | `pulse-missing` | Error |
+| [Test pulse at a standard input](checks/wiring.md#test-pulse-at-a-standard-input) | `pulse-at-standard-input` | Warning |
 
 ### Wires, nets and numbers
 

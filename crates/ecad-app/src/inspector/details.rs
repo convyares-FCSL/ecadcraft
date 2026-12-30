@@ -21,6 +21,14 @@ pub struct Neighbour {
     pub rep: Option<RepresentationId>,
 }
 
+/// What a point does with a test pulse.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct PointPulse {
+    /// The number shown of the PLC channel it is a point of: the channel has the pulse then.
+    pub channel: Option<u32>,
+    pub now: Option<ecad_electrical::wires::pulses::Shown>,
+}
+
 /// One row of the Symbol level's "Connection points": a point drawn on the selected symbol, and what is set on it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PointRow {
@@ -32,6 +40,8 @@ pub struct PointRow {
     pub polarity: Option<ecad_model::Polarity>,
     /// Marked not used.
     pub not_used: bool,
+    /// What it does with a test pulse; `None` for a point that only passes a wire on (a terminal's, a connector's).
+    pub pulse: Option<PointPulse>,
     /// The heading over the group it belongs to.
     pub heading: Option<String>,
     /// Whether a line ends on it: a wired point is not marked.
@@ -205,6 +215,10 @@ pub(crate) fn build(doc: &Document, c: DeviceId, rep: Option<RepresentationId>, 
             d.on_symbol.insert(t);
         }
     }
+    let passes_on = doc.devices().get(&c).is_none_or(|x| {
+        use ecad_model::DeviceType as D;
+        matches!(x.device_type, D::TerminalStrip(_) | D::Connector(_) | D::Busbar(_))
+    });
     for (name, points) in named {
         let shown = points.iter().copied().find(|t| on_rep.contains(t));
         let Some((t, x)) = shown.and_then(|t| Some((t, doc.connection_points().get(&t)?))) else { continue };
@@ -215,6 +229,13 @@ pub(crate) fn build(doc: &Document, c: DeviceId, rep: Option<RepresentationId>, 
             role: doc.point_role(t),
             polarity: x.polarity,
             not_used: x.not_used,
+            pulse: (!passes_on).then(|| match ecad_electrical::plc::channels::point_of(doc, t) {
+                Some((i, _)) => PointPulse {
+                    channel: Some(i.saturating_add(ecad_electrical::plc::channels::first_number(doc, c))),
+                    now: ecad_electrical::wires::pulses::of_channel(doc, c, i),
+                },
+                None => PointPulse { channel: None, now: x.test_pulse.as_ref().map(|p| ecad_electrical::wires::pulses::Shown::of(doc, p)) },
+            }),
             heading: x.heading.as_ref().map(ToString::to_string),
             wired: points.iter().any(|p| ecad_electrical::devices::commands::point_not_used::wired(doc, *p)),
             wire,

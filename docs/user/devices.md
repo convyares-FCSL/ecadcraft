@@ -337,6 +337,10 @@ between the ports are what the [network page](plc.md#the-network-page) is drawn 
 cable. Two cables at one port is [a row in Checks](checks/devices.md#network-port-with-two-cables), and so is a cable at [a port that is
 gone](checks/devices.md#cable-at-a-network-port-that-is-gone).
 
+A CPU, a bus coupler and a communication slot come with one connection when they are added, at the top of their Properties. Its
+network is the one most connections of the project have, IO-Link not counted, and blank when the project has none yet. Change it,
+add to it or take it away like any other.
+
 **Add a connection** adds one and **Remove** takes it away. Every field may stay blank. Checks says when an address is
 [given twice on one network](checks/devices.md#network-address-given-twice) or is [one that network does not
 have](checks/devices.md#address-its-network-does-not-have). A copy of a device is on the same networks and has no address there yet.

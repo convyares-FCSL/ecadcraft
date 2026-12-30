@@ -63,7 +63,7 @@ fn a_drive_has_two_connections_each_set_by_itself() {
 fn a_slot_has_its_own_and_a_node_none() {
     let mut h = H::new(0x51_02);
     let cpu: DeviceId = id(&h.run("place", json!({"symbol": "plccpu", "at": [40, 40]})).unwrap(), "device");
-    connect(&mut h, json!({"device": "-N01S00", "network": "profinet", "address": "192.168.0.10"})).unwrap();
+    connect(&mut h, json!({"device": "-N01S00", "connection": 1, "network": "profinet", "address": "192.168.0.10"})).unwrap();
     assert_eq!(list(&mut h, cpu).len(), 1);
     let why = connect(&mut h, json!({"device": "-N01", "network": "profinet"})).unwrap_err();
     assert!(why.contains("its slots'"), "{why}");
@@ -131,4 +131,36 @@ fn a_copy_is_on_the_same_networks_without_an_address() {
     let mut want = list(&mut h, drive);
     want[0].address = None;
     assert_eq!(list(&mut h, copy), want);
+}
+
+/// A CPU, a coupler and a communication slot come with one connection, of the network most of the project is on, however they are
+/// added; a slot with channels comes with none, and what is there already is left as it is.
+#[test]
+fn what_joins_a_node_to_a_network_comes_with_its_connection() {
+    let mut h = H::new(0x51_47);
+    let networks = |h: &mut H, c: DeviceId| list(h, c).iter().map(NetworkConnection::network_words).collect::<Vec<_>>();
+    let blank = vec![String::new()];
+    let cpu: DeviceId = id(&h.run("plcadd", json!({"symbol": "plccpu"})).unwrap(), "device");
+    assert_eq!(networks(&mut h, cpu), blank, "the project is on no network yet");
+    for (i, network) in ["profinet", "io_link", "io_link", "profibus", "profinet"].into_iter().enumerate() {
+        let tag = format!("T{i:02}");
+        device(&mut h, &tag, 60 + 40 * i as i32);
+        connect(&mut h, json!({"device": format!("-{tag}"), "network": network})).unwrap();
+    }
+    let profinet = vec!["PROFINET".to_string()];
+    let placed: DeviceId = id(&h.run("place", json!({"symbol": "plcim", "at": [60, 200]})).unwrap(), "device");
+    let by_type: DeviceId = id(&h.run("plcadd", json!({"plc_type": "CM"})).unwrap(), "device");
+    let by_symbol: DeviceId = id(&h.run("plcadd", json!({"symbol": "plccm"})).unwrap(), "device");
+    for c in [placed, by_type, by_symbol] {
+        assert_eq!(networks(&mut h, c), profinet, "IO-Link is no network of a node");
+    }
+    assert_eq!(networks(&mut h, cpu), blank, "the one there before stays as it was");
+    let di: DeviceId = id(&h.run("plcadd", json!({"symbol": "plcdi"})).unwrap(), "device");
+    assert_eq!(list(&mut h, di), []);
+    // Changed, and taken away, as any other.
+    connect(&mut h, json!({"device": placed.hex(), "connection": 1, "network": "ethercat"})).unwrap();
+    assert_eq!(networks(&mut h, placed), ["EtherCAT"]);
+    connect(&mut h, json!({"device": placed.hex(), "connection": 1, "remove": true})).unwrap();
+    assert_eq!(list(&mut h, placed), []);
+    h.check();
 }

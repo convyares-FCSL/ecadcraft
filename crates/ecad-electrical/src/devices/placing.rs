@@ -475,7 +475,15 @@ fn new_device_ops(
     let device_type = declared(doc, s);
     ops.push(Op::CreateDevice {
         id: c,
-        device: crate::devices::with_given(Device { definition: Some(definition), device_type: device_type.clone(), ..Device::default() }, t)?,
+        device: crate::devices::with_given(
+            Device {
+                definition: Some(definition),
+                network_connections: crate::devices::network::starting(doc, &device_type),
+                device_type: device_type.clone(),
+                ..Device::default()
+            },
+            t,
+        )?,
     });
     let mut made = Vec::new();
     for td in def.connection_points.iter().filter(|_| points) {
