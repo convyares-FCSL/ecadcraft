@@ -422,6 +422,9 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
         // The label is made only when accessibility asks for it.
         resp.widget_info(|| WidgetInfo::selected(Role::Row, true, selected, src.row_label(k, self.view.words())));
         let hovered = resp.contains_pointer();
+        // A link, a button or a tick box in a cell takes the primary click alone: a right-click over one is the row's.
+        let right_click = (hovered && ui.input(|i| i.pointer.secondary_clicked())).then(|| ui.input(|i| i.pointer.interact_pos())).flatten();
+        let mut right_clicked = resp.secondary_clicked() || right_click.is_some();
         for (n, p) in f.seen.iter().enumerate() {
             let Some(c) = f.cols.get(p.i) else { continue };
             let rect = Rect::from_x_y_ranges(f.left + p.left..=f.left + p.right(), full.y_range());
@@ -450,6 +453,8 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
             if editing {
                 let pass = ui.ctx().cumulative_pass_nr();
                 ui.ctx().data_mut(|d| d.insert_temp(editing_id(), pass));
+                // A field being typed in keeps its own.
+                right_clicked &= right_click.is_none_or(|p| !seen.contains(p));
                 let rect = match src.cell(k, c.id) {
                     Cell::Tree { depth, .. } => cells::tree_field(rect, depth),
                     _ => rect,
@@ -509,7 +514,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
         if let Some(tip) = resp.hover_pos().and_then(|p| col_at(p.x)).and_then(|c| src.tip(k, c)) {
             resp.clone().on_hover_text_at_pointer(tip);
         }
-        let col = resp.interact_pointer_pos().and_then(|p| col_at(p.x));
+        let col = resp.interact_pointer_pos().or(right_click).and_then(|p| col_at(p.x));
         if resp.drag_started_by(egui::PointerButton::Primary) {
             if self.row_drop {
                 self.dropping = Some(k);
@@ -521,12 +526,12 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
             hits.clicked = Some((k, col, true, Modifiers::NONE));
         } else if resp.clicked() {
             hits.clicked = Some((k, col, false, resp.ctx.input(|i| i.modifiers)));
-        } else if resp.secondary_clicked() && !selected {
+        } else if right_clicked && !selected {
             hits.clicked = Some((k, col, false, Modifiers::NONE));
         }
         // A right-click opens the row's menu, when the source gives rows one.
         if src.has_row_menu()
-            && let Some(i) = Self::row_menu(&mut self.key_menu, self.id, &resp, src, k)
+            && let Some(i) = Self::row_menu(&mut self.key_menu, self.id, &resp, right_clicked, src, k)
         {
             hits.menu = Some((k, i));
         }
