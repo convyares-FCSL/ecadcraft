@@ -355,6 +355,27 @@ pub(crate) fn plan_value(
     Ok(ValueSet { op: Some(Op::SetProperty { object, key: key.to_string(), before, after }), note: None })
 }
 
+/// `setprop {wires: [id…], key, value}`: a value of each wire's own, written to all in one transaction. A refusal on any
+/// refuses all.
+///
+/// # Errors
+/// A key that is not one value of a wire's record; no such wire; a value the key does not take.
+fn plan_wires(doc: &Document, wires: &[WireId], key: &str, typed: Option<&str>) -> Result<Vec<Op>, CmdError> {
+    let mut ops = Vec::new();
+    for w in wires.iter().copied().collect::<std::collections::BTreeSet<_>>() {
+        let object = ObjectRef::Wire(w);
+        match rule_for(doc, object, key).build {
+            Build::Record(plan) => ops.extend(plan(doc, object, key, typed)?),
+            _ if key == ecad_model::connectivity::wiring::POTENTIAL_KEY => return Err(CmdError::refused(crate::error::msg::USE_POTENTIAL)),
+            _ if key.starts_with(ecad_model::connectivity::wiring::WIRE_NUMBER_KEY) => {
+                return Err(CmdError::refused(crate::error::msg::USE_WIRENUMBER));
+            }
+            _ => return Err(CmdError::refused("Set this on one `wire` at a time.")),
+        }
+    }
+    Ok(ops)
+}
+
 /// `setprop {devices: [id…], key, value}`: a property written to several devices in one
 /// transaction. Each device walks [`PROP_RULES`] as one would on its own:
 /// a refusal on any refuses all. A tag is one per device, so `tag` is refused.
@@ -763,7 +784,7 @@ impl TagHolder {
 // ---------------------------------------------------------------------------------------------
 // The command (generic: crate::commands::run)
 
-/// Sets a property of one object (`device`, `wire` or `cable`), or of several devices or drawing aids in
+/// Sets a property of one object (`device`, `wire` or `cable`), or of several devices, wires or drawing aids in
 /// one transaction (not `tag`). A device's or cable's tag: typed text fixes it, -K? is the next provisional, and
 /// a tag another device or cable holds needs `conflict`; `tag` also takes {"state":
 /// "automatic"|"fixed"|"provisional", "tag": "-K1"}. Null clears the property.
@@ -784,6 +805,9 @@ pub struct SetpropParams {
     /// A wire.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wire: Option<WireId>,
+    /// Several wires, in one transaction: their `size`, `colours`, `length` or a rating input.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wires: Option<Bounded<WireId, 1, MAX_HANDLES>>,
     /// A cable.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cable: Option<CableId>,
@@ -820,6 +844,11 @@ impl SetpropParams {
     /// Property `key` of wire `w` set to `value` (none clears it).
     pub fn wire(w: WireId, key: impl Into<String>, value: Option<String>) -> SetpropParams {
         SetpropParams { wire: Some(w), key: key.into(), value: Some(value), ..SetpropParams::default() }
+    }
+
+    /// Property `key` of each of `wires` set to `value` (none clears it), as one step.
+    pub fn wires(wires: Vec<WireId>, key: impl Into<String>, value: Option<String>) -> SetpropParams {
+        SetpropParams { wires: Some(Bounded(wires)), key: key.into(), value: Some(value), ..SetpropParams::default() }
     }
 }
 
@@ -1047,7 +1076,7 @@ impl Generic for Setprop {
         if p.sets_location() {
             return location_objects(p.device, p.devices.as_ref().map(|c| c.0.as_slice())).map(|_| ());
         }
-        if p.aids.is_some() || p.devices.is_some() || p.reference.is_some() {
+        if p.aids.is_some() || p.devices.is_some() || p.wires.is_some() || p.reference.is_some() {
             return Ok(());
         }
         one_object(p).map(|_| ())
@@ -1092,6 +1121,14 @@ impl Generic for Setprop {
                     ops,
                     SetpropReply::Many(ManyChanged { changed: true, count: locations::SetCount::Aids { aids: n }, message: None }),
                 ),
+            });
+        }
+        if let Some(wires) = p.wires {
+            let ops = plan_wires(cx.doc, &wires.0, &key, typed.as_deref())?;
+            let count = locations::SetCount::Wires { wires: ops.len() };
+            return Ok(match ops.len() {
+                0 => Outcome::answer(SetpropReply::unchanged()),
+                _ => Outcome::edit("Set property", ops, SetpropReply::Many(ManyChanged { changed: true, count, message: None })),
             });
         }
         // Several devices at once (the Properties panel): one transaction for all.

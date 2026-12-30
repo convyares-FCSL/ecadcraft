@@ -14,6 +14,7 @@
 //! Every write (the commands, in ecad-engine's `cmd::plc`) is one transaction.
 
 use crate::CmdError;
+use crate::checks::{Fill, Sentence};
 use std::collections::BTreeSet;
 
 use crate::language::Language;
@@ -924,9 +925,14 @@ impl crate::commands::input::Words for SlotType {
 
 /// `a DQ slot`, `an AO slot`.
 pub fn with_article(t: SlotKind) -> String {
-    let noun = t.noun();
+    article_said(t).english()
+}
+
+/// [`with_article`] as a sentence, for a screen in any language.
+pub fn article_said(t: SlotKind) -> Sentence {
     let an = matches!(t, SlotKind::Ai | SlotKind::Ao | SlotKind::Iol | SlotKind::EndCap);
-    format!("{} {noun}", if an { "an" } else { "a" })
+    let said = if an { Sentence::new("an {noun}") } else { Sentence::new("a {noun}") };
+    said.with("noun", Fill::Word(t.noun()))
 }
 
 /// What a slot type's channels are: `digital outputs`, `analogue inputs`.
@@ -944,17 +950,36 @@ pub(crate) fn signal_words(t: SlotKind) -> &'static str {
 /// What changing a slot's type does, for the confirm step and the echo: it keeps its `channels` (`None`: it has
 /// none), or this says why it cannot. `Its channels become analogue outputs (they were digital outputs); PLC variables and descriptions stay. It
 /// keeps its 16 channels.`
+pub fn change_said(from: SlotKind, to: SlotKind, channels: Option<u32>) -> Sentence {
+    let Some(n) = channels else {
+        return if to.has_channels() {
+            Sentence::new("It takes the project's channel count for its new type.")
+        } else {
+            Sentence::new("Neither type has channels.")
+        };
+    };
+    let one = n == 1;
+    let said = if to.first_signal().is_some() {
+        let said = if one {
+            Sentence::new("Its channels become {to} (they were {from}); PLC variables and descriptions stay. It keeps its 1 channel.")
+        } else {
+            Sentence::new("Its channels become {to} (they were {from}); PLC variables and descriptions stay. It keeps its {n} channels.")
+        };
+        said.with("to", Fill::Word(signal_words(to))).with("from", Fill::Word(signal_words(from)))
+    } else if to.keeps_channels() {
+        if one { Sentence::new("It keeps its 1 channel, as it is.") } else { Sentence::new("It keeps its {n} channels, each as it is.") }
+    } else {
+        let said = if one {
+            Sentence::new("It cannot keep its 1 channel: {type} has none.")
+        } else {
+            Sentence::new("It cannot keep its {n} channels: {type} has none.")
+        };
+        said.with("type", article_said(to))
+    };
+    if one { said } else { said.with("n", n) }
+}
+
+/// [`change_said`] in English.
 pub fn change_words(from: SlotKind, to: SlotKind, channels: Option<u32>) -> String {
-    let n = channels.map(|n| if n == 1 { "1 channel".to_string() } else { format!("{n} channels") });
-    match (n, to.first_signal().is_some()) {
-        (Some(n), true) => format!(
-            "Its channels become {} (they were {}); PLC variables and descriptions stay. It keeps its {n}.",
-            signal_words(to),
-            signal_words(from)
-        ),
-        (Some(n), false) if to.keeps_channels() => format!("It keeps its {n}, each as it is."),
-        (Some(n), false) => format!("It cannot keep its {n}: {} has none.", with_article(to)),
-        (None, _) if to.has_channels() => "It takes the project's channel count for its new type.".to_string(),
-        (None, _) => "Neither type has channels.".to_string(),
-    }
+    change_said(from, to, channels).english()
 }

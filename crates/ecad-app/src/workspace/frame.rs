@@ -340,18 +340,18 @@ impl App {
             }
             ListsView::Wires => {
                 let Some(r) = self.dialogs.reports.as_mut() else { return };
-                let (go, typed) = in_rect(ui, body_in, "ecad.project.wires", |ui| r.wires.show(ui));
-                if let Some(set) = typed {
-                    let refused = match set.line() {
-                        Ok(line) => self.run_line(&line),
-                        Err(e) => Some(e.to_string()),
-                    };
-                    if let (Some(e), Some(r)) = (refused, self.dialogs.reports.as_mut()) {
-                        r.wires.table.refuse(set.row, set.col, e);
+                let did = in_rect(ui, body_in, "ecad.project.wires", |ui| r.wires.show(ui));
+                if let Some(set) = did.typed {
+                    let (row, col) = (set.row, set.col);
+                    if let (Some(e), Some(r)) = (self.set_wires(set), self.dialogs.reports.as_mut()) {
+                        r.wires.table.refuse(row, col, e);
                     }
                 }
-                if let Some((pg, at)) = go {
+                if let Some((pg, at)) = did.go {
                     self.goto_place(pg, at);
+                }
+                if let Some(cable) = did.cable {
+                    self.show_cores(cable);
                 }
             }
             // Cables is its own three panels ([`App::cables_view`]).
@@ -814,6 +814,7 @@ impl App {
                     v.push((tr!("workspace.frame.n_provisional_number", n = prov as u64), Tone::Provisional));
                 }
                 v.extend(r.and_then(|r| crate::checks::column::Checked::checks(&r.wires.source).count_words()));
+                v.extend(r.into_iter().flat_map(|r| r.wires.said_of_picked()).map(|w| (w, Tone::Neutral)));
                 (false, crate::text::label(LEGEND_READ), v)
             }
             ListsView::Cables => {

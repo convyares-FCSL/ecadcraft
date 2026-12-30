@@ -39,7 +39,7 @@ fn a_box_beside_terminals_wires_and_potentials_takes_typing() {
     h.set_size(eframe::egui::vec2(1920.0, 1600.0));
     for (workspace, tab, read) in [
         (Workspace::Terminals, Tab::Strips, &["Position", "Level", "Terminal type"][..]),
-        (Workspace::Wiring, Tab::Wires, &["Number", "Potential", "Wire type", "Colour", "Size"]),
+        (Workspace::Wiring, Tab::Wires, &["From", "To", "Cable"]),
         (Workspace::Wiring, Tab::Potentials, &["Name", "Kind", "Supply", "Prefix"]),
     ] {
         h.state_mut().choose_workspace(workspace);

@@ -4,7 +4,8 @@ use ecad_electrical::reports::kept::WireColumn;
 use ecad_text_macros::tr;
 
 use crate::shell::app::App;
-use crate::wires::list::{COLOUR, SIZE, WIRE_TYPE};
+use crate::wires::list::{COLOUR, POTENTIAL, SIZE, WIRE, WIRE_TYPE, WiresView};
+use crate::wires::set::Panel;
 use crate::workspace::detail::*;
 
 pub(crate) fn wire(t: &App, k: usize) -> Option<Detail> {
@@ -13,17 +14,10 @@ pub(crate) fn wire(t: &App, k: usize) -> Option<Detail> {
     let rows = &v.source.rows;
     let number = rows.text(k, WireColumn::WireNumber.header());
     let (from, to, page) = (rows.text(k, WireColumn::From.header()), rows.text(k, WireColumn::To.header()), rows.text(k, WireColumn::Page.header()));
-    let (cable, core) = (rows.text(k, WireColumn::Cable.header()), rows.text(k, WireColumn::Core.header()));
-    let cable = if core.is_empty() { cable } else { format!("{cable} core {core}") };
-    // The hints: a number is given by the numbering ("auto") unless it is provisional; a
-    // type, colour and size say in their value where they come from.
-    let number_hint = match (v.source.provisional(k), number.trim().is_empty()) {
-        (true, _) => "provisional",
-        (false, false) => "auto",
-        (false, true) => "",
-    };
-    let (colour, size) = (rows.text(k, WireColumn::Colour.header()), v.source.size(k));
-    let wire_type = rows.text(k, WireColumn::WireType.header());
+    // What is set here is drawn as boxes; what is not is read text.
+    let s = &v.source;
+    let unless = |col, prop: Prop| (!s.takes(k, col)).then_some(prop);
+    let made = unless(WIRE_TYPE, read(tr!("settings.potentials.wire_type"), nonempty(&s.shown(k, WIRE_TYPE)))).filter(|_| s.core(k).is_none());
     Some(Detail {
         group: false,
         title: number.clone(),
@@ -39,23 +33,31 @@ pub(crate) fn wire(t: &App, k: usize) -> Option<Detail> {
         sections: vec![
             Section {
                 title: tr!("cables.editor.identity"),
-                props: vec![
-                    read(tr!("wires.detail.number"), nonempty(&number)).hint_text(number_hint).bold(),
-                    read(tr!("wires.detail.potential"), nonempty(&rows.text(k, WireColumn::Potential.header())))
-                        .hint_text(tr!("wires.detail.from_the_drawing")),
-                    read(tr!("cables.list.from"), nonempty(&from)),
-                    read(tr!("cables.list.to"), nonempty(&to)),
-                ],
+                wire: Panel::of(v, k, &[WIRE, POTENTIAL]),
+                props: [
+                    unless(WIRE, read(tr!("wires.detail.number"), nonempty(&number)).hint_text(v.number_hint(k)).bold())
+                        .filter(|_| !s.writable || !number.trim().is_empty()),
+                    unless(POTENTIAL, read(tr!("wires.detail.potential"), nonempty(&s.potential(k)))),
+                    Some(read(tr!("cables.list.from"), nonempty(&from))),
+                    Some(read(tr!("cables.list.to"), nonempty(&to))),
+                ]
+                .into_iter()
+                .flatten()
+                .collect(),
                 ..Section::default()
             },
             Section {
                 title: tr!("wires.detail.made_as"),
-                props: vec![
-                    read(tr!("settings.potentials.wire_type"), nonempty(&v.source.said(k, WIRE_TYPE, crate::text::label(&wire_type)))),
-                    read(tr!("cables.list.colour"), nonempty(&v.source.said(k, COLOUR, &colour))).swatch(&colour),
-                    read(tr!("checks.which.field_size"), nonempty(&v.source.said(k, SIZE, &size))),
-                    read(tr!("cables.list.cable"), nonempty(&cable)),
-                ],
+                wire: Panel::of(v, k, &[WIRE_TYPE, COLOUR, SIZE]),
+                props: [
+                    made,
+                    unless(COLOUR, read(tr!("cables.list.colour"), nonempty(&s.shown(k, COLOUR))).swatch(&s.colour(k))),
+                    unless(SIZE, read(tr!("checks.which.field_size"), nonempty(&s.shown(k, SIZE)))),
+                    s.core(k).is_none().then(|| read(tr!("cables.list.cable"), nonempty(&rows.text(k, WireColumn::Cable.header())))),
+                ]
+                .into_iter()
+                .flatten()
+                .collect(),
                 ..Section::default()
             },
             rating_section(v.source.rating(k), &v.source.rating),
@@ -66,4 +68,22 @@ pub(crate) fn wire(t: &App, k: usize) -> Option<Detail> {
             },
         ],
     })
+}
+
+impl WiresView {
+    /// How row `k`'s wire has its number, and how many wires show it: `auto · on 3 wires`.
+    pub(crate) fn number_hint(&self, k: usize) -> String {
+        if self.source.number(k).trim().is_empty() {
+            return String::new();
+        }
+        let how = match (self.source.provisional(k), self.said.fixed) {
+            (true, _) => tr!("wires.set.provisional"),
+            (false, true) => tr!("cables.editor.set_here"),
+            (false, false) => tr!("plc.words.automatic"),
+        };
+        match self.said.on {
+            0 | 1 => how.to_string(),
+            n => format!("{how} \u{b7} {}", tr!("wires.set.on_wires", n = n as u64)),
+        }
+    }
 }

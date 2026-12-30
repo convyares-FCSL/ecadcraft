@@ -705,7 +705,9 @@ impl crate::shell::app::App {
             Params::Choose(Choices::Potentials) => {
                 let t = target.ok_or_else(need).map_err(AppError::refused)?;
                 let w = t.conductor.ok_or_else(need).map_err(AppError::refused)?;
-                (self.cad.run(a.command, json!({"wire": w.hex(), "value": choice.unwrap_or(Value::Null)})).map(|_| ())).map_err(AppError::from)
+                // As the list and Properties do: the wires of its net that follow are asked about first.
+                let line = format!("{} {}", a.command, json!({"wire": w.hex(), "value": choice.unwrap_or(Value::Null)}));
+                self.run_line_refusal(&line).map_or(Ok(()), Err)
             }
             Params::Choose(Choices::Anchors) => {
                 let t = target.ok_or_else(need).map_err(AppError::refused)?;

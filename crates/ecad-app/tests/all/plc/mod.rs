@@ -1,6 +1,7 @@
 pub(crate) mod add_to_project_on_the_demo;
 pub(crate) mod adding_on_the_demo;
 pub(crate) mod addresses_on_the_demo;
+pub(crate) mod card_in_german_and_french;
 pub(crate) mod card_on_the_demo;
 pub(crate) mod changed_by_command_on_the_demo;
 pub(crate) mod channel_number_on_the_demo;

@@ -300,6 +300,7 @@ Tool icons echo the schematic.
 | `icon.table` | Table | A grid with a header row (the ribbon) |
 | `icon.cube` | 3D | A cube in three faces (the ribbon) |
 | `icon.image` | Image | A framed landscape, two hills under a sun (a picture on a page) |
+| `icon.info` | About | An i in a circle (what something is and how it is used) |
 
 # Drawing style
 

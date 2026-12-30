@@ -350,7 +350,7 @@ pub(crate) fn plan_move(doc: &Document, waiting: &[Conflict], pick: &Pick) -> Mo
 // ---------------------------------------------------------------------------------------------
 // The commands (generic: crate::commands::run)
 
-/// What a set changed, under its word: devices, or location boxes.
+/// What a set changed, under its word: devices, wires, or location boxes.
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, Copy, PartialEq, Eq)]
 #[serde(untagged)]
 pub enum SetCount {
@@ -358,6 +358,11 @@ pub enum SetCount {
     Devices {
         /// How many changed.
         devices: usize,
+    },
+    /// Wires.
+    Wires {
+        /// How many changed.
+        wires: usize,
     },
     /// Location boxes.
     Aids {

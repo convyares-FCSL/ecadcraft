@@ -164,7 +164,7 @@ pub enum ConflictParam {
 }
 
 /// Fixes a net's number (`value`; null releases it), or fixes or releases its current one (`{conductor, fixed}`).
-/// The net is named by a wire, a connection point or its number. A number another net uses needs `conflict`.
+/// The net is named by a wire, a connection point or its number; where the project numbers each wire, the number is that wire's alone. A number another net uses needs `conflict`.
 #[derive(Serialize, Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
 pub struct WirenumberParams {
@@ -229,8 +229,8 @@ impl Request for Wirenumber {
 
 // ---------------------------------------------------------------- potential
 
-/// Sets the potential of a wire's whole net, or clears it with null. Give `wire`, or `line`: a drawn line
-/// sets the net of the wire it carries, and a line with a free end (no wire yet) keeps the potential until the
+/// Sets the potential of a wire's whole net, or clears it with null. Give `wire`, `wires` (the net of each, in one step), or
+/// `line`: a drawn line sets the net of the wire it carries, and a line with a free end (no wire yet) keeps the potential until the
 /// wire it becomes takes it.
 #[derive(Serialize, Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
@@ -238,6 +238,9 @@ pub struct PotentialParams {
     /// A wire of the net.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wire: Option<WireId>,
+    /// Wires whose nets all take it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wires: Option<Bounded<WireId, 1, { MAX_HANDLES }>>,
     /// A drawn line (a route).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub line: Option<ecad_model::RouteId>,
@@ -247,15 +250,31 @@ pub struct PotentialParams {
     pub value: Option<Option<String>>,
 }
 
+/// The wires that change with the ones named, since they are of the same nets.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+pub struct NetFollowed {
+    /// How many.
+    pub wires: usize,
+    /// How many pages they are drawn on.
+    pub pages: usize,
+    /// How many of all the wires that change have a type, a colour or a size set by hand, and keep it.
+    pub by_hand: usize,
+    /// The first few, by number and ends.
+    pub named: Vec<String>,
+}
+
 /// What `potential` did.
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
 pub struct PotentialReply {
     /// The net's potential now (none: cleared).
     pub potential: Option<String>,
-    /// How many wires the net has.
+    /// How many wires the nets have.
     pub wires: usize,
-    /// The wire's number now.
+    /// The number of the wire now, the first of several.
     pub number: Option<String>,
+    /// The wires not named that changed with the ones that were (absent: none).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub follow: Option<NetFollowed>,
     /// The renumbering the potential brought, in words (`Wire 02 is now 24V-01: …`), when the number changed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub message: Option<String>,
@@ -810,23 +829,33 @@ impl Generic for Potential {
             Some(v) => wiring::valid_text("potential", Some(&v)).map_err(|e| CmdError::refused(e.to_string()))?,
             None => None,
         };
-        let (ops, conductors, wire) = match (p.wire, p.line) {
-            (Some(c), None) => {
-                let (ops, n) = rules::potential(cx.doc, c, value.as_deref())?;
-                (ops, n, Some(c))
-            }
-            (None, Some(r)) => rules::line_potential(cx.doc, r, value.as_deref())?,
-            _ => return Err(CmdError::input("Give one of `wire` or `line`.")),
+        let named = match (p.wire, p.wires, p.line) {
+            (Some(c), None, None) => Ok(vec![c]),
+            (None, Some(wires), None) => Ok(wires.0),
+            (None, None, Some(r)) => Err(r),
+            _ => return Err(CmdError::input("Give one of `wire`, `wires` or `line`.")),
         };
+        let (ops, conductors, named) = match named {
+            Ok(named) => {
+                let (ops, wires) = rules::potential(cx.doc, &named, value.as_deref())?;
+                (ops, wires.len(), named)
+            }
+            Err(r) => {
+                let (ops, n, wire) = rules::line_potential(cx.doc, r, value.as_deref())?;
+                (ops, n, wire.into_iter().collect())
+            }
+        };
+        let wire = named.first().copied();
+        let follow = rules::follow(cx.doc, &named, &ops);
         // The number is read after the transaction (the numbering pass runs in it): a change is said in words.
         let before = wire.and_then(|c| rules::number_of(cx.doc, c));
         if ops.is_empty() {
-            return Ok(Outcome::answer(PotentialReply { potential: value, wires: conductors, number: before, message: None }));
+            return Ok(Outcome::answer(PotentialReply { potential: value, wires: conductors, number: before, follow, message: None }));
         }
         Ok(Outcome::edit_then("Set potential", ops, move |doc| {
             let number = wire.and_then(|c| rules::number_of(doc, c));
             let message = rules::renumber_words(before.as_deref(), number.as_deref(), value.as_deref());
-            PotentialReply { potential: value, wires: conductors, number, message }
+            PotentialReply { potential: value, wires: conductors, number, follow, message }
         })
         .echo_message())
     }
