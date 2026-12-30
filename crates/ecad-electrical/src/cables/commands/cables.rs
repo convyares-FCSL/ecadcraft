@@ -685,6 +685,7 @@ pub(crate) fn edit_ops(
         std::mem::swap(&mut cable.ends.from.port, &mut cable.ends.to.port);
     }
     crate::styles::cable::sync_offered_cores(doc, cab, &mut cable);
+    crate::styles::cable::keep_under_a_list(doc, cab, &mut cable);
     if let Some(by) = by_size.filter(|_| changed.contains(&CableField::Cores)) {
         ops.extend(by.give(doc, cab, &mut cable));
     }

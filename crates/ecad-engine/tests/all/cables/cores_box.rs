@@ -59,6 +59,26 @@ fn the_box_says_the_sizes_and_takes_them_typed() {
     h.check();
 }
 
+/// **Remove** on a core of a cable with no cable type: every other core has the size, the pair and the colours it had.
+#[test]
+fn a_core_taken_away_changes_nothing_on_the_others() {
+    use ecad_electrical::cables::commands::cables::offer_without;
+    let mut h = H::new(0x33_0120);
+    for (text, gone) in [("4G1.5", "2"), ("4G2.5+2x1.5", "4"), ("4x2x0.25", "1b"), ("2x2x0.5+3x1.5", "2"), ("4x14 AWG", "4")] {
+        let k = cable(&mut h, text);
+        let before = h.doc().cables()[&k].cores.clone();
+        let sizes = cores(&mut h, k);
+        let left = offer_without(&h.doc(), k, gone).unwrap();
+        typed(&mut h, k, &cables::cores::offer_record(&left)).unwrap();
+        let at = before.iter().position(|c| c.label_str() == Some(gone)).unwrap();
+        let want: Vec<String> = sizes.into_iter().enumerate().filter(|(i, _)| *i != at).map(|(_, c)| c).collect();
+        assert_eq!(cores(&mut h, k), want, "{text} without {gone}");
+        let colours = |c: &[ecad_model::Core]| c.iter().filter(|c| c.label_str() != Some(gone)).map(|c| c.colours.clone()).collect::<Vec<_>>();
+        assert_eq!(colours(&h.doc().cables()[&k].cores), colours(&before));
+        h.check();
+    }
+}
+
 #[test]
 fn a_new_cable_takes_every_form() {
     let mut h = H::new(0x33_0116);

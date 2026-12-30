@@ -145,6 +145,7 @@ pub(crate) fn cable_value(doc: &Document, o: ObjectRef, key: &str, value: Option
         }
         after.offer = offer;
         crate::styles::cable::sync_offered_cores(doc, cab, &mut after);
+        crate::styles::cable::keep_under_a_list(doc, cab, &mut after);
         // One record is written here, so a size is not taken off a core's wire.
         if by.is_some_and(|by| !by.give(doc, cab, &mut after).is_empty()) {
             return Err(CmdError::refused("A wire of this cable has a size of its own. Give the cores with `cableedit`, which clears it."));

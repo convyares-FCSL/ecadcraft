@@ -374,6 +374,23 @@ pub(crate) fn sync_offered_cores(doc: &Document, before: &ecad_model::Cable, aft
     }
 }
 
+/// Gives the cores `after` has kept from `before` the size and the pair the cable's own cores gave them, where its cores are now a
+/// list of names (a write rule, run after [`sync_offered_cores`]): a list says neither, as when one core of `4G1.5` or `4x2x0.25`
+/// is taken away. Another cable type set with it gives the cores what it says.
+pub(crate) fn keep_under_a_list(doc: &Document, before: &ecad_model::Cable, after: &mut ecad_model::Cable) {
+    if !matches!(after.offer, Some(CoreOffer::Listed(_))) || after.offer == before.offer || after.cable_type != before.cable_type {
+        return;
+    }
+    let (was, is) = (given_size(doc, before), given_size(doc, after));
+    for m in &mut after.cores {
+        let Some(b) = before.cores.iter().find(|b| b.id == m.id && b.label == m.label) else { continue };
+        m.group = b.group;
+        if m.size.is_none() && was != is {
+            m.size = was;
+        }
+    }
+}
+
 /// Place a core of `cable` at `position`, reached along line `line` where one is named (a write rule): the first unplaced in-use
 /// core labelled `label` moves there; with none (or no label), a new in-use core labelled `label`
 /// is added at the end. The core's id.

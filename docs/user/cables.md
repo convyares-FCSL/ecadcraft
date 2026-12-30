@@ -189,6 +189,8 @@ Or type them all in the cable's **Cores**, in its Properties: `4G2.5+2x1.5`.
   of the sizes keeps it, up to the count typed; the others take theirs in core order. As for any cores typed, never fewer than those in use. A part
   that does not read is refused, and nothing is changed.
 - One size typed for the whole cable, `6G4`, leaves the cores with a size of their own as they are: **As the cable type** gives them the cable's.
+- **Remove** on a core of a cable with no cable type changes nothing on the others: `4G1.5` without its core 2 has the cores `1, 3, GNYE`, each
+  of 1.5 mm², and pairs stay pairs. A list typed over a count does the same for each core it names.
 - Cores with names of their own (`BN, BK, GY`) stay named in the box; their sizes are in the **Cores** table.
 - A cable type has cores of one size: two sizes are refused there, and typed on the cable. A type made by a name such as
   `Servo 4G2.5+2x1.5` gets its six cores and no size.
