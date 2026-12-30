@@ -370,7 +370,7 @@ share is changed once, first; then the workspaces one by one.
 | TOOL-56 | The demo project's pages read clearly with the fixed places of a symbol's texts: no text over a symbol, no contact table across a wire, and the texts of two reference arrows apart. It is what a new person opens first | On page 3 the description of a contact of -K01 prints over -S02; on page 2 two contact tables stand across the motor's wires; on pages 1 and 2 the texts of arrows 5 mm apart touch | The simulation |
 | TOOL-57 W | The test that takes pictures of the cards (`look_check_cards`) passes with pictures asked for | Built: it opens the menu of the card by its name, **Page properties**. The other everyday tests that take pictures pass with `ECAD_TESTER_SHOTS` set | Building PLC-47 |
 | TOOL-58 W | The test of a tag turned a quarter (`a_tag_block_turned_a_quarter_reads_upwards_beside_its_symbol`) passes every time | Built: the program drew the tag right each time; every symbol of the demo project, turned, reads upwards. The test turned one of the contactor's symbols and read the tag of another. It now turns each of them, coil and contacts, and reads that symbol's own tag | Owner |
-| TOOL-59 | `docs/reference/tokens.md` has a row for the icon `icon.info` | The icon is in the program and not in the list, so the test that compares the two (`every_token_row_equals_its_constant`) fails | Building WIR-101 |
+| TOOL-59 W | `docs/reference/tokens.md` has a row for the icon `icon.info` | Built: the list and the program have the same icons again | Building WIR-101 |
 
 ## Release 0.3.4: settings, Help and first impressions
 
