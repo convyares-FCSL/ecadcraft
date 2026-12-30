@@ -44,7 +44,7 @@ on, ask in Discussions › Proposals first.
 | 0.4.2 | **The US way** (symbols, sheets, ladder pages, inches), and the Standard Company library |
 | 0.4.3 | Samples and lessons |
 | **0.5.0** | **Makers' data,** a library for each maker, PLC cards included; the project file is fixed at its end |
-| 0.5.1 | Other systems (TIA Portal, TwinCAT, old drawings), and what was waiting |
+| 0.5.1 | More makers, other systems (old drawings, other CAD), and what was waiting |
 | **0.6.0** | **Simulation:** run a circuit, watch and force, test scripts |
 | **0.7.0** | **Proof for the finished machine:** fault protection and the test sheet |
 | **0.7.1** | **Wires on the panel:** routes, trunking fill, the workshop's cut list |
@@ -107,6 +107,8 @@ keeps its place.
   become a plugin or a part of another app.
 - **ECADCraft stands on its own,** without CADCraft's code beyond what [ATTRIBUTION.md](../ATTRIBUTION.md) names.
 - **No backward compatibility before the first public release,** and always after it.
+- **What is tied to one vendor is a plugin,** built after the plugins themselves and after the first public release: its file formats, its
+  catalogue, its configurators. ADS, the link to TwinCAT, is the one exception and is built in. Makers' libraries are data, not plugins.
 - **Parts and symbols come from library files,** never built into the program.
 - **The reference pack shows what the app must be able to do;** it is not the standard, and the app is never made worse to match it.
 - **The small rows matter as much as the large ones.** A page that says 24 V where it should, with no text over other text, is what makes
@@ -676,10 +678,7 @@ Made in the same way as the first six, by the same tool (SYM-42).
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
-| PLC-14 | **TIA Portal:** tag tables exchanged in its own format | CSV only | Owner |
-| PLC-51 | **TwinCAT:** tag tables exchanged in its own format | CSV only | Owner |
 | PLC-15 | **The drawing compared with the PLC project:** what differs is listed, and each change is taken or left. Stores | Nothing of an imported table is kept, so nothing is compared | Design |
-| PLC-16 | Nodes and slots built from a PLC hardware configuration; AutomationML, which TIA Portal and TwinCAT both write, is the format to read first | Not built | Design |
 | FIL-45 | A review of import and export with other CAD systems: which formats, what each brings over and what is lost. First to try: an agent given a PDF of the old drawings draws them again in ECADCraft, so that no format need be read | A title block is read from a DXF, and lists from CSV or Excel; pages go out as PDF and DXF | Owner |
 | REP-21 | Take on an old drawing from its PDF, with an agent proposing and you accepting | Not built | Owner |
 | TER-43 | A terminal list brought in from CSV or Excel, as device, cable, wire and I/O lists are | Not built | Owner |
@@ -789,7 +788,7 @@ person has not approved by name for tests, and no address or login goes in the p
 | SIM-13 | **The simulation worked from outside:** its PLC outputs set and its PLC inputs read, digital and analogue, by the variable name each channel has. While connected a name is picked from the list the PLC gives, and a pairing is suggested where one matches the drawing; while not connected it is typed, and checked at the next connection. A channel with no name is listed Under **PLC integration** a **Setup** button opens the short how-to, with this computer's own address (its NetId for ADS) to copy and paste into the PLC's route | Not built | Owner |
 | PLC-56 | **The PLC's own names in the PLC workspace:** while connected, the column **PLC variable** offers the names the PLC has, of a fitting type, and marks a name the PLC does not have. **Connect** and **Disconnect** are there too: one link, shared with the simulation. Live values, and switching a channel on or off, stay in the simulation | A name can only be typed, made or imported there | Owner |
 | SIM-15 | **ADS for TwinCAT, built in, first:** the program keeps its inputs and outputs in a global variable list, its cards are switched off, and ECADCraft writes the inputs and reads the outputs by name. Nothing is written to a PLC that was not approved by name. To try first: a real PLC program with such a list. A PLC that runs slower than real time is noticed and said, with what to do: TwinCAT's user-mode runtime slows down while its window is minimised | Not built | Owner |
-| SIM-14 | **OPC UA, built in, after ADS,** for the PLCs of other makers: ECADCraft connects to the PLC's own server. Design first. The libraries found are MPL-2.0, so the owner's yes to the licence comes first | Not built | Owner |
+| SIM-14 | **OPC UA, built in, after ADS,** for the PLCs of other makers: ECADCraft connects to the PLC's own server. A trial against a real PLC first, then the design. With [`async-opcua`](https://crates.io/crates/async-opcua) (MPL-2.0) from crates.io, used unchanged; the owner has agreed to its licence | Not built | Owner |
 | UI-75 | **The third level of the learning path, Expert** (UI-36): the conveyor with a PLC, its network, tests in the simulation's Manage, the link to the PLC and to 3D, up to a full drawing pack and a PLC set up and tested | Not built | Owner |
 | SIM-17 | **The machine itself, from a plant simulation:** it reads the motors and valves and gives the sensors back | Not built | Owner |
 
@@ -805,6 +804,9 @@ Agreed ideas for after 0.7.1, most likely 0.8.0: the app opened to others. The o
 | TOOL-41 | Plugins: how one runs: only the app's own commands, the folders a person approves, no network, one undo for each run, limits on memory and time | Not built | Owner |
 | TOOL-42 | Plugins: installing one, and what the person is shown and asked | Not built | Owner |
 | TOOL-45 | Plugins: forms and panels of their own, drawn by the app | Not built | Owner |
+| PLC-14 | **A plugin for TIA Portal:** tag tables exchanged in its own format | CSV only | Owner |
+| PLC-51 | **A plugin for TwinCAT:** tag tables exchanged in its own format, and later the nodes and slots read from its hardware configuration | CSV only | Owner |
+| SYM-60 | **Plugins for a manufacturer:** its online catalogue searched from ECADCraft and a part taken over, and its configurators opened. It needs the network, which plugins do not have as first planned: settled in their design | Makers' libraries are files; their data sheets are links | Owner |
 | UI-25 | A ribbon tab of one's own, with the buttons a person picks; looked into with the plugins (TOOL-20), after the first public release | Not built | Owner |
 | AGT-4 | A chat with an agent inside the app, with forms and choices drawn in it | Not built | Owner |
 
@@ -853,7 +855,7 @@ first; one's own keys and settings in a file are added (UI-68, SET-18).
 ## Dropped
 
 Decided against, so nobody builds them again: the drawing's nodes and slots written out as TwinCAT's I/O (SIM-16: more trouble
-than it is worth; reading a PLC's configuration in is PLC-16); terminal sides called inside and outside; a "generated on" date in the title
+than it is worth; reading one in is a plugin's job, PLC-51); terminal sides called inside and outside; a "generated on" date in the title
 block; automatic wire numbers by default; Git merge drivers for project files; symbols matched to the reference pack's look; opening older
 files before the first public release; a terminal strip bought ready made as one part (TER-40: a terminal is bought like any other part, by unit
 and pack); a PLC channel that stores which device it is for (its wires say it); working on
