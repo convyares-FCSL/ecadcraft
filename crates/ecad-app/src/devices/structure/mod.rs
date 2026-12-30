@@ -16,6 +16,7 @@
 
 mod list;
 
+use crate::checks::column::Checked as _;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -107,7 +108,7 @@ impl Default for StructureView {
             t
         };
         Self {
-            lists: [List::default(), List::default()],
+            lists: ASPECTS.map(List::of),
             tables: [
                 table("ecad.structure.locations", "locations", tr!("devices.structure.no_locations_yet_add_one_or")),
                 table("ecad.structure.functions", "functions", tr!("devices.structure.no_functions_yet_add_one_or")),
@@ -128,6 +129,16 @@ impl Default for StructureView {
 }
 
 impl StructureView {
+    /// Bring the marks of both lists up to date; the entry whose checks were asked for.
+    pub(crate) fn follow_marks(
+        &mut self, doc: &ecad_model::Document, marks: Option<&ecad_electrical::checks::marks::Marks>,
+    ) -> Option<crate::checks::column::Asked> {
+        let [locations, functions] = &mut self.lists;
+        let [of_locations, of_functions] = &mut self.tables;
+        let asked = crate::checks::column::follow(of_locations, locations, doc, marks);
+        asked.or(crate::checks::column::follow(of_functions, functions, doc, marks))
+    }
+
     fn picked_id(&self) -> Option<EntryId> {
         let t = &self.tables[self.focus];
         t.selection.cursor().or_else(|| t.selection.keys().iter().next().copied()).filter(|id| self.lists[self.focus].index(*id).is_some())
@@ -412,6 +423,7 @@ impl App {
             return;
         }
         self.structure_sync(ui.ctx());
+        self.follow_marks();
         crate::shell::fill(ui, main, ecad_widgets::SHELL.backdrop);
         let half = (main.width() - space::M) / 2.0;
         let mut todo: Vec<Todo> = Vec::new();
@@ -567,20 +579,16 @@ fn panel(ui: &mut egui::Ui, v: &mut StructureView, a: Aspect, todo: &mut Vec<Tod
         ui.set_width(inside);
         ui.set_min_height(room);
         let n = v.lists[i].rows.len() as u64;
-        let (title, count, find) = match a {
-            Aspect::Location => {
-                (tr!("reports.headers.locations"), tr!("devices.structure.n_location", n = n), tr!("devices.structure.find_a_location"))
-            }
-            Aspect::Function => {
-                (tr!("devices.structure.functions"), tr!("devices.structure.n_function", n = n), tr!("devices.structure.find_a_function"))
-            }
+        let (title, count) = match a {
+            Aspect::Location => (tr!("reports.headers.locations"), tr!("devices.structure.n_location", n = n)),
+            Aspect::Function => (tr!("devices.structure.functions"), tr!("devices.structure.n_function", n = n)),
         };
         let unused = v.lists[i].rows.iter().filter(|r| r.unused).count();
         let summary = if unused > 0 { format!("{count} \u{b7} {unused} {}", tr!("cables.list.not_used_2")) } else { count };
         if !v.stacks[i].head(ui, 0, title, "", &summary) {
             return;
         }
-        v.tables[i].filter_field(ui, find, 220.0);
+        v.tables[i].search_field(ui, 220.0);
         ui.add_space(space::S);
         asked(ui, v, a, todo);
         if v.focus == i {
@@ -614,6 +622,9 @@ fn rows(ui: &mut egui::Ui, v: &mut StructureView, a: Aspect, todo: &mut Vec<Todo
         v.laid_out(i);
     }
     for e in v.tables[i].show(ui, &v.lists[i]) {
+        if v.lists[i].asks_checks(&e) {
+            continue;
+        }
         match e {
             TableEvent::Selected(_) => v.focus = i,
             TableEvent::Commit { key, col, value } => {

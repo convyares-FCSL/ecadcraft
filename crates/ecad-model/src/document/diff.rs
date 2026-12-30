@@ -192,6 +192,14 @@ pub fn ops_between_in(from: &Document, to: &Document, keep_project_key: &dyn Fn(
             (None, Some(b)) => adds.push(Op::CreateImage { id, image: Box::new(b.clone()) }),
         }
     }
+    for id in ids(&from.attachments, &to.attachments, scope.map(|s| &s.attachments)) {
+        match (from.attachments.get(&id), to.attachments.get(&id)) {
+            (Some(a), Some(b)) if a != b => changes.push(Op::ModifyAttachment { id, before: Box::new(a.clone()), after: Box::new(b.clone()) }),
+            (Some(_), Some(_)) | (None, None) => {}
+            (Some(a), None) => removes.push(Op::DeleteAttachment { id, attachment: Box::new(a.clone()) }),
+            (None, Some(b)) => adds.push(Op::CreateAttachment { id, attachment: Box::new(b.clone()) }),
+        }
+    }
     for id in ids(&from.placed_images, &to.placed_images, scope.map(|s| &s.placed_images)) {
         match (from.placed_images.get(&id), to.placed_images.get(&id)) {
             (Some(a), Some(b)) if a != b => changes.push(Op::ModifyPlacedImage { id, before: Box::new(a.clone()), after: Box::new(b.clone()) }),
@@ -353,6 +361,7 @@ pub fn ops_between_in(from: &Document, to: &Document, keep_project_key: &dyn Fn(
         }
         ignores(&from.ignored, &to.ignored, &mut link_adds);
         orders(&from.bom_orders, &to.bom_orders, &mut link_adds);
+        item_order(from, to, &mut link_adds);
         output_sets(&from.output_sets, &to.output_sets, &mut link_adds);
         reports(&from.reports, &to.reports, &mut link_adds);
     }
@@ -473,6 +482,22 @@ fn orders(from: &BomOrders, to: &BomOrders, out: &mut Vec<Op>) {
     }
 }
 
+/// The groups and places of the parts list from `from` to `to`.
+fn item_order(from: &Document, to: &Document, out: &mut Vec<Op>) {
+    for id in from.bom_groups.keys().chain(to.bom_groups.keys()).copied().collect::<BTreeSet<_>>() {
+        let (before, after) = (from.bom_groups.get(&id), to.bom_groups.get(&id));
+        if before != after {
+            out.push(Op::SetBomGroup { id, before: before.cloned().map(Box::new), after: after.cloned().map(Box::new) });
+        }
+    }
+    for part in from.bom_places.keys().chain(to.bom_places.keys()).collect::<BTreeSet<_>>() {
+        let (before, after) = (from.bom_places.get(part), to.bom_places.get(part));
+        if before != after {
+            out.push(Op::SetBomPlace { part: Box::new(part.clone()), before: before.cloned().map(Box::new), after: after.cloned().map(Box::new) });
+        }
+    }
+}
+
 /// The output sets from `from` to `to`.
 fn output_sets(from: &OutputSets, to: &OutputSets, out: &mut Vec<Op>) {
     for (id, a) in from {
@@ -529,6 +554,7 @@ pub fn objects(ops: &[Op]) -> BTreeMap<(&'static str, u128), usize> {
             Op::CreatePanelItem { id, .. } | Op::DeletePanelItem { id, .. } | Op::ModifyPanelItem { id, .. } => ("panel item", id.0),
             Op::CreateUnderlay { id, .. } | Op::DeleteUnderlay { id, .. } | Op::ModifyUnderlay { id, .. } => ("underlay", id.0),
             Op::CreateImage { id, .. } | Op::DeleteImage { id, .. } | Op::ModifyImage { id, .. } => ("image", id.0),
+            Op::CreateAttachment { id, .. } | Op::DeleteAttachment { id, .. } | Op::ModifyAttachment { id, .. } => ("attachment", id.0),
             Op::CreatePlacedImage { id, .. } | Op::DeletePlacedImage { id, .. } | Op::ModifyPlacedImage { id, .. } => ("placed image", id.0),
             Op::CreateCable { id, .. } | Op::DeleteCable { id, .. } | Op::ModifyCable { id, .. } => ("cable", id.0),
             Op::EmbedDefinition { id, .. } | Op::RemoveDefinition { id, .. } => ("definition", id.0),
@@ -546,6 +572,8 @@ pub fn objects(ops: &[Op]) -> BTreeMap<(&'static str, u128), usize> {
             Op::SetCheckSwitch { check, .. } => ("check_switch", *check as u128),
             Op::SetIgnore { .. } => ("ignored_check", 0),
             Op::SetBomOrder { .. } => ("bom_order", 0),
+            Op::SetBomGroup { id, .. } => ("bom_group", id.0),
+            Op::SetBomPlace { .. } => ("bom_place", 0),
             Op::CreateOutputSet { id, .. } | Op::DeleteOutputSet { id, .. } | Op::ModifyOutputSet { id, .. } | Op::SetOutputPage { id, .. } => {
                 ("output_set", id.0)
             }

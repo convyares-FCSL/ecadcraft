@@ -1,15 +1,15 @@
 //! A cable drawn is asked about in the tool card, on the demo project
 //! (docs/user/cables.md, "Make a cable with a slash").
 
-use ecad_app::shell::cable_card::{DONT_ASK, LENGTH, NEW_TYPE, TAG, TYPE, WIRE, WRONG};
+use ecad_app::shell::cable_card::{COLOUR, DONT_ASK, LENGTH, NEW_TYPE, TAG, TYPE, WIRE, WRONG};
 use ecad_model::connectivity::derive::connection_point_position;
 use ecad_model::{Cable, CableId, DeviceId, PageId, Pt};
-use eframe::egui::{Event, Key, Modifiers, PointerButton, vec2};
+use eframe::egui::{Event, Key, Modifiers, vec2};
 use egui_kittest::kittest::Queryable;
 use serde_json::json;
 
-use crate::canvas::mouse::{Deltas, head, screen, shot, type_enter};
-use crate::common::ById;
+use crate::canvas::mouse::{Deltas, head, shot, type_enter};
+use crate::common::{ById, click_page as click, press_id as press};
 use crate::pages::project_panel::doc;
 use crate::shell::on_the_demo::{H, demo};
 
@@ -47,28 +47,12 @@ fn page(h: &mut H, wires: usize) -> PageId {
     id
 }
 
-fn click(h: &mut H, x: f64, y: f64) {
-    let at = screen(h, x, y);
-    h.event(Event::PointerMoved(at));
-    h.run_steps(2);
-    for pressed in [true, false] {
-        h.event(Event::PointerButton { pos: at, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE });
-        h.run_steps(2);
-    }
-    h.run_steps(30);
-}
-
 /// Draw a cable across the `wires` of the page.
 fn draw(h: &mut H, wires: usize) {
     h.state_mut().start_tool(ecad_app::commands::actions::find("cable.slash").unwrap());
     h.run_steps(4);
     click(h, 142.0, 119.0);
     click(h, 143.0 + 15.0 * wires as f64, 122.0);
-}
-
-fn press(h: &mut H, id: &str) {
-    h.get_by_id(id).click();
-    h.run_steps(4);
 }
 
 /// Replace what stands in box `id`; Enter there is the box's own.
@@ -207,6 +191,27 @@ fn a_name_typed_over_the_page_is_the_cables() {
     draw(&mut h, 3);
     type_enter(&mut h, "-W79");
     assert_eq!(made(&mut h, &before).tag(), Some("-W79"));
+}
+
+/// A core's colour is picked on the card (docs/user/wires.md, "Choosing a colour"): it is that core's own, the others keep
+/// the cable type's, and another type starts from its own colours.
+#[test]
+fn a_core_takes_the_colour_picked_for_it() {
+    let (_t, mut h, _) = demo("cable-card-colour");
+    page(&mut h, 3);
+    let before = cables(&mut h);
+    draw(&mut h, 3);
+    pick(&mut h, TYPE, FOUR);
+    let id = |i: usize, part: &str| format!("{COLOUR}.{i}{part}");
+    press(&mut h, &id(1, ""));
+    for part in [".1.WH", ".2.BU", ".3.RD", ".own"] {
+        press(&mut h, &id(1, part));
+    }
+    h.key_press(Key::Enter);
+    h.run_steps(20);
+    let c = made(&mut h, &before);
+    let own: Vec<Option<String>> = c.cores.iter().map(|m| m.colours.as_ref().map(ToString::to_string)).collect();
+    assert_eq!(own[..3], [None, Some("WH/BU/RD".to_string()), None], "the second core alone");
 }
 
 /// The pictures of the card and of a printed page, for a person to look at (written only when `ECAD_TESTER_SHOTS` names a

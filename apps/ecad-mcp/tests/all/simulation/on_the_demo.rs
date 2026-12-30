@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use ecad_mcp::{EcadMcp, Options, demo};
+use ecad_mcp::demo;
 use ecad_model::Document;
 use ecad_model::connectivity::supply::Supply;
 use ecad_model::geometry::units::Volts;
@@ -21,8 +21,7 @@ fn on_the_demo(test: impl FnOnce(&Document)) {
 
 /// The demo after these further commands.
 fn after(more: &[&str], test: impl FnOnce(&Document)) {
-    let mut mcp = EcadMcp::in_memory("demo", 0xDE30, Options { write: true, agent: None }).unwrap();
-    demo::run(&mut mcp, demo::COMMANDS).unwrap_or_else(|e| panic!("{e}"));
+    let (_folder, mut mcp) = crate::common::on_the_demo();
     demo::run(&mut mcp, &more.join("\n")).unwrap_or_else(|e| panic!("{e}"));
     let doc = mcp.with_session(|s, p| p.read(s, |p, _| p.ledger.document().clone())).unwrap().unwrap();
     test(&doc);

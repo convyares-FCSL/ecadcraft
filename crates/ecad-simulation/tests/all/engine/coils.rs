@@ -1,6 +1,7 @@
 //! Coils that latch, that change over at each pulse and that have a time, and switches that turn.
 
-use ecad_simulation::model::{Latching, Positions, Timer, TimerFunction};
+use ecad_model::objects::behaviour::TimerFunction;
+use ecad_simulation::model::{Latching, Positions, Timer};
 use ecad_simulation::run::{Fault, Refused, Timing};
 
 use super::*;

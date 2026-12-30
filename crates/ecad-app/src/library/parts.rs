@@ -7,7 +7,7 @@
 use ecad_model::objects::fields::FieldId;
 use std::collections::BTreeMap;
 
-use ecad_widgets::table::{Cell, Changed, Column, ColumnId, Table, TableEvent, TableSource, Width};
+use ecad_widgets::table::{Cell, Changed, Column, ColumnId, Holds, Table, TableEvent, TableSource, Width};
 use ecad_widgets::tokens::{space, ui_type};
 use eframe::egui::{self, Rect};
 
@@ -81,10 +81,10 @@ pub struct PartsView {
 fn columns(names: &Names) -> Vec<Column> {
     let read = |id: ColumnId, title: &'static str, w: Width| Column::read(id.0, title, w);
     let cols = vec![
-        read(MANUFACTURER, FieldId::PartMaker.label(), Width::Initial(180.0)),
-        read(NUMBER, FieldId::ManufacturerPartNo.label(), Width::Initial(200.0)),
-        read(DESCRIPTION, ecad_text_macros::en!("cables.editor.description"), Width::Initial(320.0)),
-        read(QTY, ecad_text_macros::en!("reports.headers.used"), Width::Initial(70.0)),
+        read(MANUFACTURER, FieldId::PartMaker.label(), Width::Initial(180.0)).holds(Holds::Manufacturer),
+        read(NUMBER, FieldId::ManufacturerPartNo.label(), Width::Initial(200.0)).stays().holds(Holds::Item),
+        read(DESCRIPTION, ecad_text_macros::en!("cables.editor.description"), Width::Initial(320.0)).holds(Holds::Description),
+        read(QTY, ecad_text_macros::en!("reports.headers.used"), Width::Initial(70.0)).holds(Holds::Quantity),
         read(SIZE, ecad_text_macros::en!("library.parts.device_size"), Width::Initial(130.0)),
         read(USED_BY, ecad_text_macros::en!("settings.style_catalogues.used_by"), Width::Remainder),
     ];

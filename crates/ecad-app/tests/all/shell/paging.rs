@@ -9,7 +9,7 @@ use ecad_app::shell::app::App;
 use ecad_app::shell::state::LongLists;
 use eframe::egui::{self, Key, vec2};
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT, Queryable};
 
 type H = Harness<'static, App>;
 
@@ -60,6 +60,30 @@ fn a_long_list_shows_pages_and_a_page_bar_until_the_setting_says_scroll() {
     assert_eq!(h.state().shell.state.long_lists, LongLists::Scroll);
 }
 
+/// A default gone to is on the page shown, also when its row was picked already and the list has been turned since.
+#[test]
+fn a_default_gone_to_turns_the_list_to_its_page() {
+    let (_tmp, mut h) = demo(Deltas::default(), vec2(1500.0, 520.0), "goto");
+    h.state_mut().open_standards(None);
+    h.run_steps(4);
+    let v = &h.state().settings.standards;
+    let last = v.table.view.visible_keys().last().copied();
+    let key = ecad_drawing_style::REGISTRY.entries().map(|e| e.key).find(|k| v.defaults.key_of(k) == last).unwrap();
+    let shown = |h: &H| {
+        let rows = h.query_all_by_role(egui::accesskit::Role::Row);
+        rows.into_iter().any(|n| n.accesskit_node().toggled() == Some(egui::accesskit::Toggled::True))
+    };
+    for again in [false, true] {
+        h.state_mut().open_standards(Some(key));
+        h.run_steps(4);
+        assert!(shown(&h), "again: {again}");
+        // The list of topics beside it, at the left, has pages of its own.
+        h.query_all_by_label("Page 1").max_by(|a, b| a.rect().left().total_cmp(&b.rect().left())).unwrap().click();
+        h.run_steps(4);
+        assert!(!shown(&h), "the first page has not got the row");
+    }
+}
+
 /// The scrolling areas screens may still build themselves, by file and how many, each with why it is not a list of
 /// rows: a form or a page of mixed content, a gallery of tiles, a grid, a text, or a dialog's body. A list of rows
 /// goes through `ecad_widgets::paging` (or the table), so the setting "Long lists" decides how every one of them
@@ -75,6 +99,7 @@ const SCROLLS: &[(&str, usize, &str)] = &[
     ("library/browser.rs", 1, "a gallery of symbol tiles under group names"),
     ("library/review.rs", 1, "a grid of the review's rows in the drawer"),
     ("library/view.rs", 1, "a panel's form"),
+    ("panels/mod.rs", 1, "a page of three panels in a low window: a list, a picture and a list, each list paged by the table"),
     ("panels/questions_from_3d.rs", 1, "a dialog body: questions that wrap, under headings, with folded lists below"),
     ("publish/mod.rs", 2, "a gallery of page tiles; the right panel's form"),
     ("settings/everyday.rs", 1, "the everyday settings: a form"),

@@ -165,6 +165,7 @@ impl From<BindingError> for ProjectFileError {
                     F::Project(O::Damaged(_) | O::NothingSound(_)) => Self::Damaged(message),
                 },
                 D::TargetLocked { .. } | D::HeldSince(_) => Self::Locked(message),
+                D::NameTaken(_) | D::NoNameLeft(_) => Self::Refused(message),
                 D::Unconfirmed(_) => Self::Unconfirmed(message),
                 D::Replaced(_) | D::ChangedAway(_) | D::Save(S::ExternalChange(_)) => Self::Replaced(message),
                 D::ReadOnly(_) | D::Save(S::ReadOnly(_)) => Self::ReadOnly(message),

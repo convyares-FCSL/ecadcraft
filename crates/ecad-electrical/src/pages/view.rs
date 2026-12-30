@@ -297,6 +297,8 @@ fn before(doc: &Document, registry: &ecad_model::registry::data::Registry, effec
         Effect::Image { id, .. } if doc.settings().logo == Some(*id) || !crate::images::title_blocks_with(doc, *id).is_empty() => *out = PageSet::All,
         // Its copies on pages, wherever its picture changed.
         Effect::Image { id, .. } => extend(out, doc.placed_images().values().filter(|p| p.image == *id).map(|p| p.page)),
+        // A test is on no page.
+        Effect::Attachment { .. } => {}
         Effect::PlacedImage { before, after, .. } => extend(out, before.iter().chain(after.iter()).map(|p| p.page)),
         Effect::Device { id, before: None, after: Some(_) } if !doc.devices().contains_key(id) => {}
         Effect::Wire { id, before: None, after: Some(_) } if !doc.wires().contains_key(id) => {}
@@ -472,6 +474,7 @@ fn extension(doc: &Document, effect: &Effect<'_>, scope: &mut PagesScope) {
         | Effect::PanelItem { .. }
         | Effect::Underlay { .. }
         | Effect::Image { .. }
+        | Effect::Attachment { .. }
         | Effect::PlacedImage { .. } => {}
     }
 }

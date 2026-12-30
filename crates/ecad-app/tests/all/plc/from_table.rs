@@ -1,5 +1,5 @@
 //! Project ▸ PLC adds nodes and slots on no page (`plcadd`), on the demo (which has no PLC yet): a node
-//! headed by a CPU, a slot in a free place of the node shown with no symbol until Make its page draws it, and a
+//! headed by a CPU, a slot in a free place of the node shown with no symbol until Add to project draws it, and a
 //! second node headed by a bus coupler.
 
 use ecad_app::shell::ListsView;
@@ -41,7 +41,7 @@ fn add_node_and_add_slot_make_devices_on_no_page() {
     assert_eq!(node_ref(&doc(&mut h), slot), NodeRef::Node(first), "in the node shown");
     assert_eq!(doc(&mut h).representations_of(Subject::Device(slot)).count(), 0, "not on a page");
     ok(&mut h, &format!(r#"plcpage {{"slot": "{}"}}"#, slot.hex()));
-    assert!(doc(&mut h).representations_of(Subject::Device(slot)).count() > 0, "Make its page draws it");
+    assert!(doc(&mut h).representations_of(Subject::Device(slot)).count() > 0, "Add to project draws it");
     let coupler = adds(&mut h, "Add node", "IM");
     assert!(matches!(node_ref(&doc(&mut h), coupler), NodeRef::Node(n) if n != first), "a second node");
 }

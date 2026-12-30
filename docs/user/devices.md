@@ -61,7 +61,9 @@ location as they are. Rest the pointer on the row to read which symbol. It is on
   `pin` the one you want (`"pin":"4"`).
 - A device with nothing left to draw has its mark greyed, and its tip says why: it is fully drawn, its part
   lists no contacts, or every terminal its strip offers is drawn.
-- In **Devices ▸ Devices**, the **To draw** column says the same, and the ribbon's **Place** places the row picked.
+- In **Devices ▸ Devices**, the ribbon's **Place** places the next symbol of the row picked, and is greyed when there is none.
+- What is still to draw, such as a connector's other half, is said by the mark and its tip in the Device browser and by the device's own
+  **Symbols** list in its properties.
 
 ### Place a contact from the device's own list
 
@@ -337,6 +339,10 @@ between the ports are what the [network page](plc.md#the-network-page) is drawn 
 cable. Two cables at one port is [a row in Checks](checks/devices.md#network-port-with-two-cables), and so is a cable at [a port that is
 gone](checks/devices.md#cable-at-a-network-port-that-is-gone).
 
+A CPU, a bus coupler and a communication slot come with one connection when they are added, at the top of their Properties. Its
+network is the one most connections of the project have, IO-Link not counted, and blank when the project has none yet. Change it,
+add to it or take it away like any other.
+
 **Add a connection** adds one and **Remove** takes it away. Every field may stay blank. Checks says when an address is
 [given twice on one network](checks/devices.md#network-address-given-twice) or is [one that network does not
 have](checks/devices.md#address-its-network-does-not-have). A copy of a device is on the same networks and has no address there yet.
@@ -377,9 +383,10 @@ Only a click opens an address: no command does, so an agent cannot. It can read 
   row says the tag, the description and where the device is drawn. A right-click has **Go to**, **Properties**, **Rename…**,
   **Place its next symbol**, **Go to in Devices**, **Go to on the panel**, **Duplicate** and **Delete**. A click goes to the device's first symbol, or places a device that has none
   ([Place a device from the Devices list](#place-a-device-from-the-devices-list)).
-- **Devices ▸ Devices**: one row per device with Tag, Description, Function, Location, Manufacturer, Manufacturer Part
-  number, Parts, Rating, Current drawn, Heat loss (in W, at rated load), Panel (Placed, To place, or a dash
-  when its location has no enclosure), Symbol (those drawn, or the one a device on no page has), On page ("not yet" for a device on no page) and To draw (what **Place** draws next). The chips
+- **Devices ▸ Devices**: one row per device with Tag, Description, Manufacturer, Manufacturer Part
+  No, Location, Function, Qty (how many of its main part), Include in BOM, Rating, Current drawn, Heat loss (in W, at rated load), then two pages to go to:
+  **Symbols**, where it is drawn ("not yet" for a device drawn nowhere), and **On panel**, the page of its place on the panel (To place while it has none, or `- - -`
+  when its location has no enclosure). **Symbol name** and **Parts** (how many lines its parts have) are off until you tick them. The chips
   over the table each say how many rows they hold: **All**, **Provisional**, **Not on a page yet**, **No
   part**, **Not in panel**. **Group** in the ribbon groups by the next groupable column in turn. Many
   devices can be edited at once ([Workspace](workspace.md#the-lists)).
@@ -389,19 +396,19 @@ Only a click opens an address: no command does, so an agent cannot. It can read 
   carries no size of its own: each device has the one typed for it or accepted from 3D.
 - **Rating** in that table is what the device is rated or set at: a breaker's or fuse's rated current and an overload
   relay's setting range, with the curve or class (`curve B, 16 A`), a contactor's AC-3 current, a power supply's output
-  current, a transformer's power. The filter finds it (`16 A`).
+  current, a transformer's power. It is [`- - -`](workspace.md#blank-cells) for a device that has none, such as a terminal strip. **Search** finds it (`16 A`).
 - **Current drawn** is what a motor, lamp, coil, sensor, PLC slot or power supply takes, the same figure
   as in [Power](power.md#current). One that is typed is shown as it is; one worked out from a power says so
-  (`0.125 A worked out`), and its tooltip says from what. One that is not known is a dash, and its tooltip says why: a
+  (`0.125 A worked out`), and its tooltip says from what. One that is not known is blank, and its tooltip says why: a
   motor needs its rated current or [what it is worked out from](#a-motors-figures), and a lamp or coil with only a power needs the voltage of the potential it is
-  on. No voltage is assumed. A breaker or a terminal strip draws nothing of its own: a dash with no tooltip.
+  on. No voltage is assumed. A breaker or a terminal strip draws nothing of its own: `- - -`.
 - The ribbon's **Add**, **Place**, **Duplicate**, **Delete**, **Its page** and **On panel** act on what is picked
   ([Workspace](workspace.md#the-lists)). **Duplicate** copies the device's description, parts, ratings,
   location, function and [sub-parts](#sub-parts), not its symbols, wires or links. A copied terminal strip has the same
   terminals, all [spare](terminal-strips.md#terminals--strips); a copied PLC slot goes in the next
   free slot of its node, and a copied node takes its slots with it ([PLC](plc.md)). A busbar, a sub-part and a device with
   no numbered tag are not duplicated.
-- **Devices ▸ Parts list** is the bill of materials as a table (see [Reports](reports.md)).
+- **Devices ▸ Parts list** is the bill of materials as a table, and **Devices ▸ Purchase list** what to order (see [Reports](reports.md)).
 - **Devices ▸ Structure** is the project's locations and functions (see [Locations](locations.md)).
 - The device wheel's **Go to contacts** goes to its symbol on another page; it is greyed when
   there is none.

@@ -38,6 +38,7 @@ impl App {
             | SimulationRun::SaveTest
             | SimulationRun::SaveAll
             | SimulationRun::AddToProject
+            | SimulationRun::TakeOut
             | SimulationRun::ExportTests
             | SimulationRun::SaveResult => self.test_run_enabled(run),
             SimulationRun::Pause | SimulationRun::Reset | SimulationRun::Stop => on(),
@@ -77,6 +78,7 @@ impl App {
             | SimulationRun::SaveTest
             | SimulationRun::SaveAll
             | SimulationRun::AddToProject
+            | SimulationRun::TakeOut
             | SimulationRun::SaveResult => false,
         }
     }
@@ -123,6 +125,7 @@ impl App {
             | SimulationRun::SaveTest
             | SimulationRun::SaveAll
             | SimulationRun::AddToProject
+            | SimulationRun::TakeOut
             | SimulationRun::ExportTests
             | SimulationRun::SaveResult => self.run_of_tests(run),
         }

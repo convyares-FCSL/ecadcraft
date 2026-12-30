@@ -1,4 +1,4 @@
-//! The empty screen of Draw and of Panels ▸ Layout: no page of its own is open, centred on the backdrop.
+//! The empty screen of Draw and of Panels ▸ 2D Layout: no page of its own is open, centred on the backdrop.
 
 use ecad_text_macros::tr;
 use ecad_widgets::tokens::{size, space, ui_type};

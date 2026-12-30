@@ -40,8 +40,9 @@ pub(crate) fn coil(graphics_scale: f64) -> Definition {
                 vertices: vec![Pt::new(-5.0, -10.0), Pt::new(5.0, -10.0), Pt::new(5.0, 10.0), Pt::new(-5.0, 10.0)],
                 closed: true,
                 bulges: ecad_model::Bulges::STRAIGHT,
-            },
-            Primitive::Circle { center: Pt::new(0.0, 0.0), radius: graphics_scale },
+            }
+            .into(),
+            Primitive::Circle { center: Pt::new(0.0, 0.0), radius: graphics_scale }.into(),
         ],
         connection_points: vec![
             ConnectionPointDef {
@@ -353,8 +354,9 @@ pub(crate) fn fixture() -> Fixture {
     f.commit("Panel layout", ops);
     let ops = underlay(&mut f);
     f.commit("Underlay", ops);
-    let ops = images(&mut f);
-    f.commit("Images", ops);
+    let mut ops = images(&mut f);
+    ops.extend(tests(&mut f));
+    f.commit("Images and tests", ops);
     // A terminal's point on one side of its circle.
     let edge: ConnectionPointId = f.ids.fresh();
     f.commit(
@@ -828,9 +830,11 @@ pub(crate) fn fixture() -> Fixture {
             ],
         );
     }
-    // Orders on the BOM: a pack size picked at a location, a quantity typed for the whole project, and one in words.
+    // Orders on the BOM: a pack size picked at a location, a quantity typed for the whole project, and one in words. Its own
+    // order: a group, a part placed in it and moved, and one placed among those waiting.
     {
         use ecad_model::objects::bom::{BomGroup, BomRowId, OrderAmount, OrderQty, RowCounts, RowOwner, RowPart, Section, Total, TypedOrder};
+        use ecad_model::objects::item_order::{ItemGroup, ItemPlace, Place};
         let at = f.ledger.document().project().locations.first().map(|l| l.id);
         let number = |pn: &str, counts| RowPart::Number {
             manufacturer: Some("acme".parse().unwrap()),
@@ -845,10 +849,19 @@ pub(crate) fn fixture() -> Fixture {
         let wire =
             RowPart::Wire { manufacturer: None, manufacturer_part_no: "w-1".parse().unwrap(), size: Some("1.5".parse().unwrap()), colour: None };
         let own = RowPart::Of { owner: RowOwner::Device(c1), description: None };
+        let id: ecad_model::BomGroupId = f.ids.fresh();
+        let group = |name: &str| Some(Box::new(ItemGroup { name: name.parse().unwrap(), at: Place::new("P").unwrap() }));
+        let at_place = |group, at: &str| Some(Box::new(ItemPlace { group, at: Place::new(at).unwrap() }));
+        let placed = Box::new(number("tb-1", RowCounts::Pieces));
         f.commit(
             "BOM orders",
             vec![
                 kept(Section::Parts, BomGroup::Location(at), number("tb-1", RowCounts::Pieces), pack_size),
+                Op::SetBomGroup { id, before: None, after: group("Enclosure") },
+                Op::SetBomPlace { part: placed.clone(), before: None, after: at_place(Some(id), "P") },
+                Op::SetBomPlace { part: Box::new(own.clone()), before: None, after: at_place(None, "Pa~") },
+                Op::SetBomPlace { part: placed, before: at_place(Some(id), "P"), after: at_place(Some(id), "R") },
+                Op::SetBomGroup { id, before: group("Enclosure"), after: group("Box") },
                 kept(Section::Parts, BomGroup::Project, own, typed("2", false, Total::new(1000))),
                 kept(Section::WiresAndCables, BomGroup::Project, wire, typed("1 x 25 m reel", true, None)),
             ],
@@ -967,8 +980,10 @@ pub(crate) fn fixture() -> Fixture {
         let r = doc.representations_of(Subject::Device(c1)).find(|(_, r)| r.form == Form::Symbol).map(|(_, r)| r.clone()).unwrap();
         let style = doc.items()[&r.items[0]].style.clone();
         let mut twist = Definition::new(DefinitionName::new("Twisted pair").unwrap());
-        twist.graphics =
-            vec![Primitive::Line { a: Pt::new(-2.5, -3.0), b: Pt::new(2.5, 3.0) }, Primitive::Line { a: Pt::new(2.5, -3.0), b: Pt::new(-2.5, 3.0) }];
+        twist.graphics = vec![
+            Primitive::Line { a: Pt::new(-2.5, -3.0), b: Pt::new(2.5, 3.0) }.into(),
+            Primitive::Line { a: Pt::new(2.5, -3.0), b: Pt::new(-2.5, 3.0) }.into(),
+        ];
         let (def, item, rep): (DefinitionId, ItemId, RepresentationId) = (f.ids.fresh(), f.ids.fresh(), f.ids.fresh());
         let placement = Placement { origin: Pt::new(60.0, 40.0), rotation: geometry::units::Radians(0.0), mirror: false, scale: 1.0 };
         f.commit(
@@ -1554,6 +1569,24 @@ fn underlay(f: &mut Fixture) -> Vec<Op> {
         id: f.ids.fresh(),
         underlay: Box::new(Underlay { page: f.page, source, dxf: hash, at: Pt::new(10.0, 10.0), scale: 0.5 }),
     }]
+}
+
+/// What stands for a test's file and for that of the shared setup: the file layer reads none.
+pub(crate) const TEST: &[u8] = br#"{"a test":true}"#;
+pub(crate) const TEST_SETUP: &[u8] = br#"{"a setup":true}"#;
+
+/// A test, and the setup that tests share.
+fn tests(f: &mut Fixture) -> Vec<Op> {
+    use ecad_model::objects::attachment::{AssetHash, AttachmentKind, MEDIA};
+    let kept = [("Pump starts", AttachmentKind::Test, TEST), ("Simulation setup", AttachmentKind::SimulationSetup, TEST_SETUP)];
+    kept.into_iter()
+        .map(|(name, kind, file)| {
+            let hash = AssetHash(ecad_file::schema::asset_hash(file));
+            f.ledger.keep_asset(hash, ecad_model::objects::underlay::Asset { media: MEDIA.into(), bytes: file.into() });
+            let attachment = ecad_model::Attachment { name: name.parse().unwrap(), kind, hash, bytes: file.len() as u64 };
+            Op::CreateAttachment { id: f.ids.fresh(), attachment: Box::new(attachment) }
+        })
+        .collect()
 }
 
 /// What stands for a picture's bytes: the file layer reads none.
@@ -2157,7 +2190,11 @@ fn wire_sizes() -> ecad_model::objects::styles::wire_sizes::WireSizes {
     use ecad_model::geometry::units::{Amps, KgPerKm, Mm, OhmsPerKm};
     use ecad_model::objects::styles::wire_sizes::{SizeColour, SizeLine, WireSizes};
     use ecad_model::objects::wire::{Colours, WireSize};
-    let colour = |c: &str, no: &str| SizeColour { colours: Colours::parse(c).unwrap(), manufacturer_part_no: Some(no.parse().unwrap()) };
+    let colour = |c: &str, no: &str| SizeColour {
+        manufacturer_part_no: Some(no.parse().unwrap()),
+        supplier_part_no: Some(format!("S-{no}").parse().unwrap()),
+        ..SizeColour::new(Colours::parse(c).unwrap())
+    };
     let mut all = WireSizes::default();
     all.put(SizeLine {
         colours: vec![colour("BU", "W-05-BU"), colour("BK", "W-05-BK")],
@@ -2166,6 +2203,7 @@ fn wire_sizes() -> ecad_model::objects::styles::wire_sizes::WireSizes {
         outside_diameter: Some(Mm(2.1)),
         weight: Some(KgPerKm(9.0)),
         copper: Some(KgPerKm(4.8)),
+        datasheet: Some(ecad_model::naming::web::WebAddress::new("https://example.com/w-05.pdf").unwrap()),
         ferrule: Some(ecad_model::objects::parts::PartLine {
             manufacturer: Some("Crimp Works".parse().unwrap()),
             manufacturer_part_no: Some("FE-05".parse().unwrap()),

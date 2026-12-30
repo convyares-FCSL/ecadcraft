@@ -1,38 +1,24 @@
 //! PLC visuals in the app: Lists ▸ PLC shows the node's tiles over the
-//! channel table; a tile filters the table, a square selects its row, Make its page draws an
+//! channel table; a tile filters the table, a square selects its row, Add to project draws an
 //! undrawn slot, Description is edited in the table, and the strip follows its update map.
 //! A screenshot when `ECAD_TESTER_SHOTS` names a folder.
 
-use crate::common::ById;
+use crate::common::{self, ById};
 use ecad_app::plc::list::{self, IoView};
 use ecad_app::shell::app::App;
 use ecad_app::shell::{ListsView, Workspace};
 use ecad_model::DeviceId;
 use ecad_widgets::table::TableSource;
-use eframe::egui;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 
-use crate::canvas::mouse::{Collect, Deltas};
+use crate::canvas::mouse::Deltas;
 use crate::pages::project_panel::{doc, head, new_app, ok, take};
 
 type H = Harness<'static, App>;
 
 fn harness(deltas: Deltas) -> H {
-    let mut h = Harness::builder()
-        .with_context_setup(ecad_app::shell::runtime::install_headless)
-        .with_size(egui::vec2(1920.0, 1080.0))
-        .with_step_dt(1.0 / 60.0)
-        .renderer(Collect(deltas))
-        .build_ui_state(
-            |ui, t: &mut App| {
-                t.logic(&ui.ctx().clone());
-                t.ui(ui);
-            },
-            new_app(),
-        );
-    h.run_steps(5);
-    h
+    common::harness(common::Opts::new().size(1920.0, 1080.0).sixty().deltas(Some(deltas)).app(new_app()))
 }
 
 fn tagged(h: &mut H, tag: &str) -> DeviceId {
@@ -89,7 +75,7 @@ fn lists_plc_tiles_filter_the_table_and_edit_it() {
     let dq_tile = &v.strip[2];
     assert_eq!(dq_tile.marks.iter().filter(|m| **m == ecad_widgets::table::strip::Mark::Soft).count(), 3);
     assert_eq!(v.strip[1].marks[3], ecad_widgets::table::strip::Mark::Alert);
-    assert!(h.query_by_id("ecad.plc.tile.2.makepage").is_some(), "DQ has no channel drawn");
+    assert!(h.query_by_id("ecad.plc.tile.2.toproject").is_some(), "DQ has no channel drawn");
     // No page is added by itself: the AI slot's page is the next one, 2.
     let go = |i: usize| view(&h).strip[i].go.clone().map(|(_, kind)| kind);
     assert_eq!(go(3), Some(ecad_widgets::table::strip::GoKind::GoTo), "the AI slot is drawn: its mark goes to its page");
@@ -140,15 +126,17 @@ fn lists_plc_tiles_filter_the_table_and_edit_it() {
     show_plc(&mut h);
     assert!(look(view(&h)) == before, "no tile and no row changed");
 
-    // L: Make its page draws the DQ slot on a new page, one transaction; the tile then links it.
+    // L: Add to project draws the DQ slot on a new page, one transaction; the tile then links it.
     let pages = doc(&mut h).page_order().len();
     let before = head(&mut h);
-    h.get_by_id("ecad.plc.tile.2.makepage").click();
+    h.get_by_id("ecad.plc.tile.2.toproject").click();
+    h.run_steps(4);
+    h.get_by_id(ecad_app::plc::add_slots::ADD).click();
     h.run_steps(4);
     show_plc(&mut h);
     assert_eq!(head(&mut h), before + 1);
     assert_eq!(doc(&mut h).page_order().len(), pages + 1);
-    assert!(h.query_by_id("ecad.plc.tile.2.makepage").is_none());
+    assert!(h.query_by_id("ecad.plc.tile.2.toproject").is_none());
     assert!(view(&h).strip[2].go.as_ref().is_some_and(|(name, _)| name.starts_with("ecad.plc.tile.2.page.")), "its mark now goes to the page");
 
     // Selecting a drawn slot's tile selects its symbols, so the inspector shows the slot; Lists
@@ -176,6 +164,7 @@ fn edit_lines_follow_the_column() {
         address_out: None,
         typed: false,
         pins,
+        points: Vec::new(),
         beside: Vec::new(),
         terminals_from: ecad_electrical::plc::terminals::Source::Counted,
         text: None,
@@ -191,6 +180,7 @@ fn edit_lines_follow_the_column() {
         safe: None,
         safe_default: None,
         safe_fixed: None,
+        test_pulse: None,
         safety: None,
         range: None,
         signal: None,

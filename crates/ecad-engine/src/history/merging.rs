@@ -704,7 +704,7 @@ impl Command for Merge {
 fn merge(
     p: &mut Project, pg: &mut Pages<'_>, from: &str, into: Option<&str>, given: &BTreeMap<String, ChoiceParam>, close: Option<bool>,
 ) -> Result<MergeReply, CmdError> {
-    crate::history::branches::branch_file(p).map_err(CmdError::from)?;
+    crate::history::branches::branch_file(p, pg).map_err(CmdError::from)?;
     let sides = sides(p, from, into).map_err(CmdError::from)?;
     let choices = parse_choices(&sides, given)?;
     let asked_close = close;

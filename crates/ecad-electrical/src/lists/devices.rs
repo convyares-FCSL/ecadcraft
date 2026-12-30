@@ -135,7 +135,15 @@ impl<'a> Devices<'a> {
         let definition = self.starter(s)?;
         let device_type = crate::devices::placing::declared(&self.work, s);
         let id: DeviceId = self.ids.fresh();
-        let device = crate::devices::with_given(Device { definition: Some(definition), device_type, ..Device::default() }, given)?;
+        let device = crate::devices::with_given(
+            Device {
+                definition: Some(definition),
+                network_connections: crate::devices::network::starting(&self.work, &device_type),
+                device_type,
+                ..Device::default()
+            },
+            given,
+        )?;
         let mut ops = [Op::CreateDevice { id, device }];
         if let Some(slot) = slot {
             crate::plc::types::shape_new_slot(&self.work, &mut ops, id, slot)?;
@@ -284,7 +292,13 @@ impl<'a> Devices<'a> {
             | F::Number
             | F::From
             | F::To
-            | F::Colour => {
+            | F::Colour
+            | F::Amps
+            | F::Resistance
+            | F::OutsideDiameter
+            | F::Weight
+            | F::Copper
+            | F::Datasheet => {
                 return Ok(None);
             }
             F::Description => crate::properties::commands::devices::with_text(&device, ecad_model::TextField::Description, Some(text)).map(Some)?,
@@ -359,7 +373,13 @@ impl<'a> Devices<'a> {
             | F::Number
             | F::From
             | F::To
-            | F::Colour => None,
+            | F::Colour
+            | F::Amps
+            | F::Resistance
+            | F::OutsideDiameter
+            | F::Weight
+            | F::Copper
+            | F::Datasheet => None,
             F::Description => d.description.as_ref().map(ToString::to_string),
             F::Symbol => d.definition.and_then(|x| self.work.definitions().get(&x)).map(|x| x.name.to_string()),
             F::Function => place(Aspect::Function),

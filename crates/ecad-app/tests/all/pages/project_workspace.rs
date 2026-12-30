@@ -4,38 +4,24 @@
 //! Wires grouped by potential; Cables with the core table; Reports' list and its
 //! preview. Screenshots when `ECAD_TESTER_SHOTS` names a folder.
 
-use crate::common::ById;
+use crate::common::{self, ById};
 use ecad_app::shell::app::App;
 use ecad_app::shell::{ListsView, Slots};
 use ecad_app::workspace::frame;
 use ecad_widgets::table::TableSource;
-use eframe::egui::{self, vec2};
+use eframe::egui;
+use eframe::egui::accesskit::Role;
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 
-use crate::canvas::mouse::{Collect, Deltas};
+use crate::canvas::mouse::Deltas;
 use crate::pages::project_panel::{doc, ok, rev3_app as new_app};
 
 pub(crate) type H = Harness<'static, App>;
 
 /// The whole window as the app's root `Ui` (the harness keeps a margin round its own).
 pub(crate) fn harness(deltas: Deltas) -> H {
-    let mut h = Harness::builder()
-        .with_context_setup(ecad_app::shell::runtime::install_headless)
-        .with_size(vec2(1920.0, 1080.0))
-        .with_step_dt(1.0 / 60.0)
-        .renderer(Collect(deltas))
-        .build_ui_state(
-            |ui, t: &mut App| {
-                let r = ui.ctx().content_rect();
-                ui.scope_builder(egui::UiBuilder::new().max_rect(r), |ui| {
-                    ui.set_clip_rect(r);
-                    t.logic(&ui.ctx().clone());
-                    t.ui(ui);
-                });
-            },
-            new_app(),
-        );
+    let mut h = common::built(common::Opts::new().size(1920.0, 1080.0).sixty().clipped().deltas(Some(deltas)).app(new_app()));
     crate::pages::project_panel::open_right(h.state_mut());
     h.run_steps(5);
     h
@@ -84,7 +70,7 @@ fn each_table_is_its_workspaces_tab_with_one_head_and_foot() {
     let dir = tmp.path().to_path_buf();
     assert_eq!(
         frame::tab_labels(),
-        ["Devices", "Terminals", "Terminal list", "Connectors", "PLC", "I/O list", "Wires", "Cables", "Power", "Reports"]
+        ["Devices", "Terminals", "Terminal list", "PLC", "I/O list", "Wires", "Cables", "Connectors", "Power", "Parts list", "Purchase list"]
     );
     let deltas: Deltas = std::sync::Arc::default();
     let mut h = harness(deltas);
@@ -127,7 +113,11 @@ fn a_selected_row_opens_the_right_panel_on_it() {
     h.state_mut().dialogs.reports.as_mut().unwrap().wires.table.selection.set([k]);
     h.run_steps(4);
     assert!(h.state().card_is_open(ecad_app::shell::cards::Card::Device), "the panel opened");
-    assert!(h.query_by_label_contains(&format!("Number: {number}")).is_some(), "the wire's number in the panel");
+    let panel = h.state().shell.slots.expect("laid out").bodies[ecad_app::shell::cards::Card::Device.index()].expect("the panel is open");
+    let typed = h.query_all_by_role(Role::TextInput).filter(|n| panel.contains_rect(n.rect())).map(|n| n.accesskit_node());
+    let shown: Vec<_> = typed.filter(|n| n.label().as_deref() == Some("Number")).filter_map(|n| n.value()).collect();
+    assert!(!number.is_empty());
+    assert_eq!(shown, [number], "the wire's number in the panel, in the box it is typed in");
     let ferrules = format!("Ferrules: {}", ecad_app::reports::report::DASH);
     assert!(h.query_by_label(&ferrules).is_some(), "its type names none");
 }

@@ -50,6 +50,8 @@ and how: [What ECAD is for](docs/design/product.md).
 
 **Checks and output**
 - [Checks](docs/user/checks.md) of the wiring, tags, parts, ratings and panel. They point things out and never stop you, and each can be turned off.
+- [Simulation](docs/user/simulation.md): run a circuit on its own pages, press its buttons, trip a breaker or cut a wire, see what is live and why
+  something is off, and keep what you tried as tests.
 - [Wire and cable sizing](docs/user/circuits.md), and [power budgets and enclosure heat](docs/user/power.md).
 - [Reports](docs/user/reports.md) that follow the drawing: the BOM, a purchase list, wire, cable, terminal and connector lists, on a page or as CSV and
   Excel. [Label files](docs/user/labels.md) for ferrules and devices.
@@ -90,6 +92,12 @@ What is planned, and for when: the [roadmap](docs/roadmap.md).
   <tr>
     <td align="center"><b>Reports</b>: the parts list and other lists, worked out from the drawing</td>
     <td align="center"><b>Print-ready pages</b>: frames, references and title blocks</td>
+  </tr>
+  <tr>
+    <td colspan="2"><img src="docs/images/simulation.png" alt="The Simulation workspace: the pump's control page with the contactor pulled in, its live wires in colour, and the motor turning on the Watch card"></td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center"><b>Simulation</b>: a circuit tried on its own pages before it is built</td>
   </tr>
 </table>
 
@@ -154,6 +162,8 @@ Every document is listed in [`docs/README.md`](docs/README.md).
 ECADCraft is open source under the MIT License or the Apache License 2.0, at your option. That is why there are two licence files, `LICENSE-MIT` and `LICENSE-APACHE`; you can use either.
 
 ECADCraft is Copyright (c) 2026 Carl von Ayres and the ECADCraft contributors. It began on [CADCraft](https://github.com/storytold/cadcraft), and its drawing canvas holds code adapted from it, so CADCraft's copyright notice ("ArtCraft Team and the CADCraft contributors") stays with us, as its licence requires: in [`licenses/cadcraft/`](licenses/cadcraft/LICENSE-MIT), in `NOTICE` and at the top of each adapted file.
+
+The interface was inspired by [SolidCraft](https://github.com/tangency-labs/solidcraft). ECADCraft is an independent project, not affiliated with SolidCraft or ArtCraft.
 
 Contributions are accepted under the same dual licence. Third-party notices are in `NOTICE` and `ATTRIBUTION.md`. `cargo xtask licences` checks the licence of every package the programs are built from.
 

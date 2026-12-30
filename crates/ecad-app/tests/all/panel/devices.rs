@@ -1,37 +1,18 @@
 //! On a panel layout page the Devices panel starts with **Not in panel yet** and **No location**, each row with
 //! its size or `size?`; a click on a row starts placing that device, and a placed device leaves the group.
 
-use crate::common::ById;
+use crate::common::{self, ById, run_laid_out as run};
 use crate::pages::project_panel::new_app;
 use ecad_app::devices::panel::{NO_LOCATION_GROUP, NOT_IN_PANEL_GROUP};
 use ecad_app::shell::app::App;
-use eframe::egui::vec2;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
-use serde_json::{Value, json};
+use serde_json::json;
 
 type H = Harness<'static, App>;
 
 fn shell() -> H {
-    let mut h = Harness::builder()
-        .with_context_setup(ecad_app::shell::runtime::install_headless)
-        .with_size(vec2(1920.0, 1080.0))
-        .with_step_dt(1.0 / 60.0)
-        .build_ui_state(
-            |ui, t: &mut App| {
-                t.logic(&ui.ctx().clone());
-                t.ui(ui);
-            },
-            new_app(),
-        );
-    h.run_steps(5);
-    h
-}
-
-fn run(h: &mut H, cmd: &str, params: Value) -> Value {
-    let v = h.state_mut().cad.run(cmd, params).unwrap_or_else(|e| panic!("{cmd}: {e}"));
-    h.run_steps(3);
-    v
+    common::harness(common::Opts::new().size(1920.0, 1080.0).sixty().app(new_app()))
 }
 
 /// A device of `location` (none: unset), with `size` when given.

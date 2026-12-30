@@ -1,5 +1,5 @@
 //! Helpers shared by this crate's tests: the kittest harness around a [`App`], a
-//! temporary folder, and a pointer click.
+//! temporary folder, a pointer click, what a person does in the window (`drive`) and pictures of it (`picture`).
 //!
 //! [`harness`] takes [`Opts`]; the defaults are the window most tests used (1920×1200,
 //! a fresh app with the hover delay off). Tests that need a different shape
@@ -7,9 +7,21 @@
 
 #![allow(dead_code)]
 
+mod drive;
+mod picture;
+
 use std::path::PathBuf;
 
 use ecad_app::shell::app::App;
+use ecad_engine::cables::views::Settings;
+use eframe::egui::{self, Event, Modifiers, PointerButton, Pos2};
+use egui_kittest::Harness;
+
+pub(crate) use drive::*;
+pub(crate) use picture::*;
+
+/// The app in a test window.
+pub(crate) type H = Harness<'static, App>;
 
 /// What ecad-desktop's services hook does for Save As: the page view's file-name request raises the
 /// app's flag, so the app opens its own dialog.
@@ -23,11 +35,6 @@ pub(crate) fn save_as_services(t: &mut App) {
         None
     }));
 }
-use ecad_engine::cables::views::Settings;
-use eframe::egui::{self, Event, Modifiers, PointerButton, Pos2};
-use egui_kittest::Harness;
-
-use crate::canvas::mouse::{Collect, Deltas};
 
 /// Where a harness's app keeps remembered cable views.
 pub(crate) enum Views {
@@ -44,13 +51,16 @@ pub(crate) struct Opts {
     size: egui::Vec2,
     views: Views,
     deltas: Option<Deltas>,
-    app: Option<App>,
+    /// Boxed: an app is large, and each step that hands the options on would copy it on the test's stack.
+    app: Option<Box<App>>,
     panels: bool,
+    step: Option<f32>,
+    clipped: bool,
 }
 
 impl Opts {
     pub(crate) fn new() -> Self {
-        Opts { size: egui::vec2(1920.0, 1200.0), views: Views::Untouched, deltas: None, app: None, panels: false }
+        Opts { size: egui::vec2(1920.0, 1200.0), views: Views::Untouched, deltas: None, app: None, panels: false, step: None, clipped: false }
     }
 
     pub(crate) fn size(mut self, w: f32, h: f32) -> Self {
@@ -76,7 +86,25 @@ impl Opts {
 
     /// Use this app instead of a fresh one.
     pub(crate) fn app(mut self, t: App) -> Self {
-        self.app = Some(t);
+        self.app = Some(Box::new(t));
+        self
+    }
+
+    /// Sixty frames a second, so that two clicks a few frames apart are a double click. Without it a frame is a quarter of a
+    /// second.
+    pub(crate) fn sixty(self) -> Self {
+        self.step(1.0 / 60.0)
+    }
+
+    /// A frame of `seconds`.
+    pub(crate) fn step(mut self, seconds: f32) -> Self {
+        self.step = Some(seconds);
+        self
+    }
+
+    /// Clip the app to the window, so that nothing drawn past its edge counts as shown.
+    pub(crate) fn clipped(mut self) -> Self {
+        self.clipped = true;
         self
     }
 
@@ -108,12 +136,19 @@ pub(crate) fn context(ctx: &egui::Context) {
 }
 
 /// A kittest harness around an app, run for five frames.
-pub(crate) fn harness(opts: Opts) -> Harness<'static, App> {
+pub(crate) fn harness(opts: Opts) -> H {
+    let mut h = built(opts);
+    h.run_steps(5);
+    h
+}
+
+/// A kittest harness around an app that has drawn nothing yet but what building it draws.
+pub(crate) fn built(opts: Opts) -> H {
     ecad_engine::install();
     let mut t = match opts.app {
         Some(t) => t,
         None => {
-            let mut t = App::new(None).unwrap();
+            let mut t = Box::new(App::new(None).unwrap());
             t.hover.delay = 0.0;
             t
         }
@@ -136,15 +171,26 @@ pub(crate) fn harness(opts: Opts) -> Harness<'static, App> {
     if let Some(d) = opts.deltas {
         b = b.renderer(Collect(d));
     }
-    let mut h = b.build_ui_state(
-        |ui, t: &mut App| {
-            t.logic(&ui.ctx().clone());
-            t.ui(ui);
+    if let Some(step) = opts.step {
+        b = b.with_step_dt(step);
+    }
+    let clipped = opts.clipped;
+    b.build_ui_state(
+        move |ui, t: &mut App| {
+            let r = ui.ctx().content_rect();
+            if clipped {
+                ui.scope_builder(egui::UiBuilder::new().max_rect(r), |ui| {
+                    ui.set_clip_rect(r);
+                    t.logic(&ui.ctx().clone());
+                    t.ui(ui);
+                });
+            } else {
+                t.logic(&ui.ctx().clone());
+                t.ui(ui);
+            }
         },
-        t,
-    );
-    h.run_steps(5);
-    h
+        *t,
+    )
 }
 
 /// A dropped harness takes its context with it: the tests of a run share one program, and
@@ -179,6 +225,11 @@ impl Tmp {
         let p = std::env::temp_dir().join(format!("ecad-ui-{name}-{}", ecad_store::disk::unique()));
         std::fs::create_dir_all(&p).unwrap();
         Tmp(p)
+    }
+
+    /// `name` in the folder, as text.
+    pub(crate) fn path(&self, name: &str) -> String {
+        self.0.join(name).display().to_string()
     }
 }
 
@@ -454,7 +505,7 @@ fn same_colour(c: egui::Color32, want: egui::Color32) -> bool {
     [(c.r(), want.r()), (c.g(), want.g()), (c.b(), want.b())].iter().all(|(a, b)| a.abs_diff(*b) <= 30)
 }
 
-fn pixel(img: &egui::ColorImage, x: i32, y: i32) -> Option<egui::Color32> {
+fn pixel_at(img: &egui::ColorImage, x: i32, y: i32) -> Option<egui::Color32> {
     let (x, y) = (usize::try_from(x).ok()?, usize::try_from(y).ok()?);
     (x < img.size[0]).then(|| img.pixels.get(y * img.size[0] + x).copied()).flatten()
 }
@@ -462,7 +513,7 @@ fn pixel(img: &egui::ColorImage, x: i32, y: i32) -> Option<egui::Color32> {
 /// Whether `want` is painted within `r` pixels of `at`.
 pub(crate) fn colour_near(img: &egui::ColorImage, at: Pos2, r: i32, want: egui::Color32) -> bool {
     let (x, y) = (at.x.round() as i32, at.y.round() as i32);
-    (-r..=r).any(|dx| (-r..=r).any(|dy| pixel(img, x + dx, y + dy).is_some_and(|c| same_colour(c, want))))
+    (-r..=r).any(|dx| (-r..=r).any(|dy| pixel_at(img, x + dx, y + dy).is_some_and(|c| same_colour(c, want))))
 }
 
 /// How thick the line through `at` is, in pixels, measured up and down within `r`: what is nearer to `want` than to
@@ -471,7 +522,7 @@ pub(crate) fn thickness(img: &egui::ColorImage, at: Pos2, r: i32, want: egui::Co
     let far =
         |a: egui::Color32, b: egui::Color32| u32::from(a.r().abs_diff(b.r())) + u32::from(a.g().abs_diff(b.g())) + u32::from(a.b().abs_diff(b.b()));
     let (x, y) = (at.x.round() as i32, at.y.round() as i32);
-    (-r..=r).filter_map(|dy| pixel(img, x, y + dy)).filter(|c| far(*c, want) < far(*c, sheet)).count()
+    (-r..=r).filter_map(|dy| pixel_at(img, x, y + dy)).filter(|c| far(*c, want) < far(*c, sheet)).count()
 }
 
 /// `report` that gives the parts list its shipped columns with `more` after them.

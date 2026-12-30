@@ -8,7 +8,7 @@ use ecad_simulation::model::{Part, Unknown};
 use ecad_simulation::read::{Supposed, TakenFor};
 use ecad_simulation::run::{Fault, Refused, State, Trip, What};
 use ecad_simulation::script::{Action, Check, Expect, Is, MOST_REPEATS, Measure, Outcome, Refusal, Runner, Script, Step, Wrong, WrongStep};
-use ecad_simulation::setup::kinds::KindName;
+use ecad_simulation::setup::kinds::FunctionKind;
 use ecad_simulation::setup::{Setup, WrongSetup};
 use ecad_simulation::signals::{Side, Span};
 
@@ -122,7 +122,7 @@ fn wrongs() -> Vec<Wrong> {
         Wrong::NoThing,
         Wrong::Twice("do".into()),
         Wrong::DoesNotFit(step()),
-        Wrong::NotMade(KindName::Drive.word()),
+        Wrong::NotMade(FunctionKind::Drive.word()),
         Wrong::NotThen { step: step(), why: Refused::IsOff },
         Wrong::TakesTime(step()),
         Wrong::NoSuchSensor(name()),
@@ -138,7 +138,7 @@ fn wrongs() -> Vec<Wrong> {
         Wrong::IsSlot(name()),
         Wrong::OfDevice { device: name(), why: Box::new(Wrong::NoStep) },
         Wrong::InAlso { place: 0, why: Box::new(Wrong::NoStep) },
-        Wrong::NoBreaker(KindName::ShuntRelease.word()),
+        Wrong::NoBreaker(FunctionKind::ShuntRelease.word()),
     ]
 }
 

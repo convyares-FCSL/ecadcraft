@@ -123,11 +123,10 @@ pub fn display_name(doc: &Document, a: AidId) -> String {
 pub fn carried(doc: &Document, a: AidId) -> Option<String> {
     use ecad_model::connectivity::wiring;
     let lines = || doc.connection_points_of(a).flat_map(|(t, _)| doc.routes_at(t));
-    let of_wire =
-        lines().filter_map(|r| crate::wires::routes::wire_of_route(doc, r)).find_map(|w| doc.wires().get(&w)?.number_text().map(str::to_string));
+    let of_wire = lines().filter_map(|r| crate::wires::routes::wire_of_route(doc, r)).find_map(|w| wiring::own_number(doc, w)).map(str::to_string);
     let conn = doc.connectivity();
     let net = || doc.connection_points_of(a).find_map(|(t, _)| conn.net(conn.net_of_connection_point(t)?));
-    of_wire.or_else(|| wiring::net_number(doc, net()?)).or_else(|| potential_of(doc, a))
+    of_wire.or_else(|| wiring::number_seen(doc, net()?)).or_else(|| potential_of(doc, a))
 }
 
 /// The potential arrow `a` carries: that of the line on it, else its net's.
@@ -933,24 +932,6 @@ pub fn shown_measured(doc: &Document, places: &mut Places<'_>, names: &BTreeSet<
 
 // ---------------------------------------------------------------- per commit
 
-/// The names the references of the project share, those of linked ones left out, with how many ends each has; those waiting
-/// for a second end first.
-pub fn names_shared(doc: &Document) -> Vec<(String, usize)> {
-    let mut out: Vec<(String, usize)> = Vec::new();
-    let mut last = String::new();
-    for (key, a) in doc.continuation_names().filter(|(_, a)| doc.linked_arrow(*a).is_none()) {
-        match out.last_mut().filter(|_| key == last) {
-            Some((_, n)) => *n += 1,
-            None => {
-                out.push((display_name(doc, a), 1));
-                last = key.to_string();
-            }
-        }
-    }
-    out.sort_by_key(|(_, n)| *n > 1);
-    out
-}
-
 /// The continuation names `ops` could change the texts or runs of, looked up in `doc` (called on
 /// the state before and after the ops).
 pub fn names_named(doc: &Document, ops: &[Op]) -> BTreeSet<Joined> {
@@ -1021,6 +1002,7 @@ pub(crate) fn names_named_by(doc: &Document, effect: &ecad_model::document::effe
         | Effect::PanelItem { .. }
         | Effect::Underlay { .. }
         | Effect::Image { .. }
+        | Effect::Attachment { .. }
         | Effect::PlacedImage { .. } => {}
     }
 }

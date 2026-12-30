@@ -290,22 +290,6 @@ pub fn family_lines(doc: &Document) -> Vec<(String, Field)> {
         .collect()
 }
 
-/// One family entry as `defaults` lists it (the fields of an ordinary entry's line).
-pub fn family_json(doc: &Document, symbol: &str, field: Field) -> serde_json::Value {
-    let r = resolve_for(doc, symbol, field);
-    let builtin = own_value(doc, symbol, field).map(|(v, _)| v);
-    serde_json::json!({
-        "key": family_key(symbol, field),
-        "label": format!("{}: {symbol}", field.label()),
-        "group": "Project symbols",
-        "kind": "text",
-        "builtin": builtin,
-        "levels": if field.overridable() { serde_json::json!(["standard", "project"]) } else { serde_json::json!([]) },
-        "value": r.as_ref().map(|(v, _)| v.clone()),
-        "from": r.map(|(_, s)| s.as_str()),
-    })
-}
-
 /// The project property a family entry's project level is stored under (description and rating):
 /// `symbol.<id>.<field>`, the symbol named by its identity ([`SymbolId`]'s written form), so a
 /// renamed project symbol keeps it. A prefix is stored in `settings.tag_prefixes` under the same

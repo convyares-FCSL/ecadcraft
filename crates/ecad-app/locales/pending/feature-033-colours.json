@@ -1,0 +1,38 @@
+{
+  "en": {
+    "wires.colour.usual": "Usual colours",
+    "wires.colour.other": "Other colour",
+    "wires.colour.up_to_three": "up to three, in order",
+    "wires.colour.first": "First colour",
+    "wires.colour.second": "Second colour",
+    "wires.colour.third": "Third colour",
+    "wires.colour.type_one": "One colour, such as BU",
+    "wires.colour.core_n": "Colour of core {n}",
+    "wires.colour.no_core": "No colour for this core",
+    "wires.colour.as_the_type": "As the cable type"
+  },
+  "de": {
+    "wires.colour.usual": "Übliche Farben",
+    "wires.colour.other": "Andere Farbe",
+    "wires.colour.up_to_three": "bis zu drei, der Reihe nach",
+    "wires.colour.first": "Erste Farbe",
+    "wires.colour.second": "Zweite Farbe",
+    "wires.colour.third": "Dritte Farbe",
+    "wires.colour.type_one": "Eine Farbe, z. B. BU",
+    "wires.colour.core_n": "Farbe der Ader {n}",
+    "wires.colour.no_core": "Keine Farbe für diese Ader",
+    "wires.colour.as_the_type": "Wie der Kabeltyp"
+  },
+  "fr": {
+    "wires.colour.usual": "Couleurs usuelles",
+    "wires.colour.other": "Autre couleur",
+    "wires.colour.up_to_three": "jusqu'à trois, dans l'ordre",
+    "wires.colour.first": "Première couleur",
+    "wires.colour.second": "Deuxième couleur",
+    "wires.colour.third": "Troisième couleur",
+    "wires.colour.type_one": "Une couleur, par exemple BU",
+    "wires.colour.core_n": "Couleur du conducteur {n}",
+    "wires.colour.no_core": "Pas de couleur pour ce conducteur",
+    "wires.colour.as_the_type": "Comme le type de câble"
+  }
+}

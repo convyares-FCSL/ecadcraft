@@ -17,19 +17,13 @@ use egui_kittest::kittest::{NodeT, Queryable};
 use serde_json::{Value, json};
 
 use crate::canvas::mouse::Deltas;
-use crate::common::ById;
+use crate::common::{ById, run};
 use crate::pages::project_panel::{click, doc, head, take};
 use crate::pages::project_workspace::{H, harness};
 use design::{design, move_to, of, written};
 
 #[path = "../../../../ecad-engine/tests/all/from_3d/design.rs"]
 pub(super) mod design;
-
-fn run(h: &mut H, cmd: &str, params: Value) -> Value {
-    let v = h.state_mut().cad.run(cmd, params).unwrap_or_else(|e| panic!("{cmd}: {e}"));
-    h.run_steps(2);
-    v
-}
 
 /// A window with `+CP1`: `-K01` and `-K02` of 45 × 90 × 75 on a rail; and this machine's exchange folder.
 pub(super) struct Panel {

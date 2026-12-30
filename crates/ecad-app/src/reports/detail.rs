@@ -7,11 +7,16 @@ use crate::shell::app::App;
 use crate::workspace::detail::*;
 
 pub(crate) fn report(t: &App, k: usize) -> Option<Detail> {
+    // The row picked in the Parts list or the Purchase list: its checks are those its Checks column marks.
+    let list = t.dialogs.reports.as_ref().filter(|r| r.preview && r.tab == crate::reports::panel::Tab::Bom).map(|r| &r.list.parts);
+    let picked = list.and_then(|l| Some((l, first(&l.table)?)));
+    let about = picked.map(|(l, at)| crate::checks::column::Checked::about(&l.source, at)).unwrap_or_default();
     // A row that is one loose item shows that item, its part typed there as a device's is.
     if let Some((id, line)) = &t.panel.devices.store.item {
         return Some(Detail {
             title: if line.description.trim().is_empty() { tr!("panels.item").to_string() } else { line.description.clone() },
             subtitle: tr!("reports.detail.loose_item").into(),
+            about,
             sections: vec![parts_section(Parts { owner: PartsOwner::Item(*id), lines: vec![line.clone()] })],
             ..Detail::default()
         });
@@ -21,6 +26,7 @@ pub(crate) fn report(t: &App, k: usize) -> Option<Detail> {
         return Some(Detail {
             title: b.name.clone(),
             subtitle: b.manufacturer.clone(),
+            about,
             sections: vec![Section {
                 title: tr!("reports.detail.each_device_takes"),
                 hint: b.lines.len().to_string(),
@@ -40,9 +46,13 @@ pub(crate) fn report(t: &App, k: usize) -> Option<Detail> {
         Vec::new()
     };
     let [by, sorted] = r.list.parts.order_words(&r.names);
+    // A row that counts no device's part, such as a cable's, is named; its panel has the list's own facts.
+    let row = picked.and_then(|(l, at)| l.rows().get(at)).and_then(|r| r.manufacturer_part_no.clone().or_else(|| r.description.clone()));
     Some(Detail {
         group: false,
-        title: if r.tab == crate::reports::panel::Tab::Bom && r.list.parts.purchase {
+        title: if let Some(name) = row {
+            name
+        } else if r.tab == crate::reports::panel::Tab::Bom && r.list.parts.purchase {
             tr!("reports.list.purchase_list").to_string()
         } else {
             crate::text::label(rep.name).to_string()
@@ -50,12 +60,11 @@ pub(crate) fn report(t: &App, k: usize) -> Option<Detail> {
         provisional: false,
         subtitle: tr!("reports.detail.report_generated_on_demand").into(),
         go: None,
-        about: Vec::new(),
+        about,
         says,
         editor: false,
         slot: false,
         cable_editor: None,
-        core_fixes: Vec::new(),
         page_first: false,
         sections: vec![Section {
             title: tr!("reports.detail.contents"),

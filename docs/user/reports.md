@@ -13,24 +13,27 @@ Each list lives in the workspace of what it lists, as that workspace's own table
 | Report | Where | Reads | Exports |
 | --- | --- | --- | --- |
 | Parts list (the BOM) | Devices ▸ Parts list | Devices, part sets | CSV, Excel |
+| Purchase list | Devices ▸ Purchase list | Devices, part sets | CSV, Excel |
 | Terminal plans | Terminals | Terminals, cables | CSV, Excel |
 | Terminal list | Terminals ▸ Terminal list | Terminals, what lands on their clamps | CSV, Excel |
-| Connector plan | Terminals ▸ Connectors | Connectors, what is drawn to them | CSV, Excel |
 | Device list | Devices | Devices, their parts | CSV, Excel |
 | Cable list | Wiring ▸ Cables | Cables, cores | CSV, Excel |
+| Connector plan | Wiring ▸ Connectors | Connectors, what is drawn to them | CSV, Excel |
 | PLC node overview | PLC | PLC slots, channels | CSV, Excel |
 | I/O list | PLC ▸ I/O list | PLC channels, where their wires go | CSV, Excel |
 | Wire list, wire types | Wiring ▸ Wires | Wires | CSV, Excel |
 | [Labels](labels.md) | Report ▸ Labels, beside each of these | Wires, cables, terminals, devices | CSV, a file for each kind |
 
-**Devices ▸ Parts list** is a table like the others: a filter box, the chips **All** and **Marked ?** with
-their counts, **BOM setup…** ([How it is bought](#how-it-is-bought)), and **Columns** (the Supplier Part No, rating columns, part lines under their device). **Columns ▸ Rating** offers
+**Devices ▸ Parts list** is a table like the others: a **Search** box, the chips **All** and **Marked ?** with
+their counts, **BOM setup…** ([How it is bought](#how-it-is-bought)), and **Columns** (rating columns, web addresses, part lines under their device).
+It always has the supplier, the Supplier Part No and the unit; tick them under **Columns** to have them on the list's page too. **Columns ▸ Rating** offers
 the rating fields some device has a value for; another shows there once a device has one (set it in the
 device's Properties, under Rating); **Part type** shows what each part is on its device; a [user field](properties.md#user-fields) with a name has a tick too: one
 column for each name, filled by every device, item, enclosure and cable with a field of that name (values that differ in a row are
 listed, `C100, C200`). A cable's own are columns of the [cable schedule](#change-what-a-report-lists) you can add. The
 ribbon has **Add item** (an item on no page), **By part** (group by part and not by location), **Export**
-(CSV or Excel; it asks where to save the file) and **Add to project** (its page in the book).
+([CSV or Excel](#export-as-csv-or-excel)) and **Add to project** (its page in the book). **Devices ▸ Purchase list** is
+[what to order](#the-purchase-list), with the same buttons and **By supplier**.
 
 ## Missing values
 
@@ -97,6 +100,20 @@ always counted; **Order qty**, beside it, is the second: `3 packs of 5`.
 They are kept in the project. With **Keep as the company's defaults** ticked they go to the company standard, and every project on
 that standard starts from them. They are also in Settings ▸ Standards ▸ BOM (`bom.cables`, `bom.wires`).
 
+#### Each, by the metre or by the pack
+
+**Unit**, on a row of the Parts list or the Purchase list, says how the part is bought. Double-click it and pick:
+
+- **each**: one by one. Qty counts pieces.
+- **m**: by the metre. Qty is a length.
+- **How many in a pack**: type `10`, or the sizes it is sold in, `1, 5, 10`. The Unit then says **pack**, and **Pack size**
+  beside it can be changed. Only a part bought by the pack has a pack size.
+
+Qty goes on counting pieces or metres; the **Order qty** is the whole packs that cover it. Pick several rows and change one of
+them, its Unit, Pack size or Order qty, and all of them change in one step. The Unit and the Pack size are the part's, so they are
+written wherever it is used. Wires and cables are bought as their types say. The page and the files say **each** or **m** under
+Unit, which is what Qty counts.
+
 **Pack sizes.** A part can be sold in several sizes: type them in **Pack size** as a list, `1, 5, 10`. `1` says that it
 is sold singly too. For a part in metres a size is a reel's length, `25, 100`. A part line, an item, an enclosure, a cable, and a
 wire or cable type each have the field. Two of one part are one row whatever sizes each of them names: the row knows them all.
@@ -143,7 +160,8 @@ cable type have **Include in BOM** too. For a cable: its own tick wins over its 
 follows its type, then BOM setup.
 
 Typed: `bomsetup {"cables":"all","wires":"in"}` (with `"level":"standard"` for the company's defaults; `null` clears
-one), `bomorder {"row":…,"order":"packs of 5"}` (`row` as `bom` answers it; `packs of 1` is singly, `14` or `1 x 25 m reel` an
+one), `bought {"row":…,"by":"pack","pack_size":"1, 5, 10"}` (or `"by":"each"`, `"by":"m"`; `row` can be a list),
+`bomorder {"row":…,"order":"packs of 5"}` (`row` as `bom` answers it; `packs of 1` is singly, `14` or `1 x 25 m reel` an
 order of your own, `null` as worked out), and `on_bom` on
 `partset`, `partline`, `bomitem`, `enclosure` and `rail` (`"listed"`, `"consumables"` or `"left_out"`).
 
@@ -155,7 +173,7 @@ packs that makes is never stored.
 
 ### How many a device takes
 
-Click a row of the Parts list. Properties shows, for each device that uses the part, **Qty** (`2`, or `2.5 m` for a length),
+Click a row of the Parts list. Beside [the row's own Unit and Pack size](#each-by-the-metre-or-by-the-pack), Properties shows, for each device that uses the part, **Qty** (`2`, or `2.5 m` for a length),
 **Unit** and **Pack size**; with more than one device, choose which at the top. What is typed is the device's own, one undo step
 each, and the list counts it at once. A device's own properties do not have them.
 
@@ -176,7 +194,7 @@ terminals it serves (`1-3, 5`).
 or label, Cover or barrier, Mounting, Spare, or **Custom** with a name you type. **Save as type** under that name puts it on
 the list for the next one (Settings ▸ Standards ▸ **Part types** lists yours: rename one there and every accessory that has it follows; delete one and they keep the name). Left alone it reads **Accessory**, and nothing asks for
 it. The main part reads **Main part**. A part type changes no quantity, no tick and nothing that is bought. **Columns ▸ Part type** shows it on the BOM, where the
-filter box and the sort work on it as on any column; a part that is a contact block here and a spare there is still one row, and lists both.
+**Search** box and the sort work on it as on any column; a part that is a contact block here and a spare there is still one row, and lists both.
 
 A terminal given another number, typed or by Renumber, keeps its place in a part line's `for`, as in a jumper bar.
 
@@ -316,21 +334,22 @@ See [styles.md](styles.md) and [Wire list and wire types](#wire-list-and-wire-ty
 
 ## Export as CSV or Excel
 
-**Export CSV…** on a tab writes the rows shown. **Choose…** the file in the system's Save dialog (**Save as**), then **Save**. The
+**Export CSV…** on a tab of the Reports window writes the rows shown. **Choose…** the file in the system's Save dialog (**Save as**), then **Save**. The
 result says `Wrote n rows to … (m cells marked ?).` The file is UTF-8 with commas; a cell that a
 spreadsheet would read as a formula (a tag such as `-K01`) is written with a leading `'`. The BOM's
 CSV has a `Function` column (the functions of the devices and items in the row), an `Order qty` column after `Qty`, a `Unit` column (`each`, `m` or
 `length of 2 m`), a `Pack size` column (the sizes it is sold in; empty when none is known), `Consumable`, `Stock length` and `Cut lengths` columns ([Consumables](#consumables)), a `Line` column when lines are nested, and
 `Supplier Part No` and rating columns when they are on.
 
-**Save as Excel…** writes the same rows and columns as an `.xlsx` workbook. The headings stay in view when you scroll and
+**Excel** writes the rows and columns shown as an `.xlsx` workbook. The headings stay in view when you scroll and
 each has a filter. A number is a number, with its unit in the heading (`Size (mm²)`), so it adds up and sorts; a value with
 another unit (`18 AWG`) stays text. A tag such as `-K01` is text as you typed it, with no leading `'`, and nothing in the file
 is a formula. A cell marked `?` is written `?`.
 
-Every list has both, with the rows and columns it shows (a column you hid is left out): **Copy as CSV** and **Save as Excel…** over a table, or **Export** on the
-ribbon, whose list has **CSV** and **Excel**, the one you used last first. CSV copies the rows shown to the clipboard; Excel asks for the
-file, which starts in the project's `export` folder. A release writes all its lists as one workbook too, a sheet for each
+Every list has both, with the rows and columns it shows (a column you hid is left out): **Export** on the
+ribbon has **CSV** and **Excel**, the one you used last first. CSV copies the rows shown to the clipboard; Excel asks for the
+file, which starts in the project's `export` folder. The parts list and the purchase list have **CSV file** too: type the file over the list,
+then **Save**. A table with no Export on its ribbon has **Copy as CSV** and **Save as Excel…** over it. A release writes all its lists as one workbook too, a sheet for each
 ([Releases](releases.md)).
 
 Typed: `bom {}`, `bom {"group":"part"}`, `bom {"columns":["supplier_part_no","part_type","rating.current"]}`,
@@ -401,7 +420,7 @@ Read a row across to follow a wire through the connector.
 - In a place, it has the connectors with **either** half there.
 - A bulkhead has no halves, so it is not on it.
 
-**Terminals ▸ Connectors** is the same list on screen, with **Add to project** and **Update page**. Double-click a row to go to where
+**Wiring ▸ Connectors** is the same list on screen, with **Add to project** and **Update page**. Double-click a row to go to where
 its pin is drawn; the connector picked is in Properties. Nothing is typed in the list: the drawing says what is on a pin.
 
 ### Device list, terminal list and I/O list
@@ -485,7 +504,7 @@ with **both** ends there.
 
 ### From a list to its page
 
-The lists in **Devices**, **Terminals ▸ Terminal list**, **Terminals ▸ Connectors**, **PLC ▸ I/O list**, **Wiring ▸ Wires** and **Wiring ▸ Cables** are yours to search, sort and hide columns in, and all but the cables to group; the parts list
+The lists in **Devices**, **Terminals ▸ Terminal list**, **PLC ▸ I/O list**, **Wiring ▸ Wires**, **Wiring ▸ Cables** and **Wiring ▸ Connectors** are yours to search, sort and hide columns in, and all but the cables to group; the parts list
 and the purchase list to search, sort and group:
 that changes nothing in the project and no page. When the list is as you want it in the book, put it there:
 
@@ -501,10 +520,10 @@ that changes nothing in the project and no page. When the list is as you want it
   count until you choose one.
 
 A page finds, sorts and groups as the list does, with blanks last. A search looks in every column a report can have, shown or
-not: a cable's name finds its cores in the wires, a manufacturer its cables. The wires' **Rating** and **Status** are on the screen alone, and the cables' **Checks** and web addresses: when the list is sorted by one, or the
+not: a cable's name finds its cores in the wires, a manufacturer its cables. **Checks** is on the screen alone in every list, and so are the wires' **Rating** and the cables' web addresses: when the list is sorted by one, or the
 search finds wires by one, the box says so and leaves it out. The cable schedule has columns the list on screen has not
 (Description, Manufacturer, Spare): they stay on the page. A user field ticked in the list goes on the page too.
-On **Devices**, the chips, **Current drawn**, **Panel** and **To draw** are on the screen alone, and the box says so of any in use. The search there finds `-K01` by `k1`; a page has only the rows that contain
+On **Devices**, the chips, **Qty**, **Current drawn** and **On panel** are on the screen alone, and the box says so of any in use. The search there finds `-K01` by `k1`; a page has only the rows that contain
 the words as typed, and the box says that too.
 
 **On the page itself**, **Page properties ▸ What it shows** has the choices in words: where, filter, sort, group and columns, each
@@ -526,7 +545,7 @@ By command:
 - `report {"report": "Wire list", "where": {"location": "+CP1"}}`: the wires with **both** ends in `+CP1` or in a location
   under it. `"where": "project"` is the whole project again, and `"between_cabinets"` the wires between cabinets.
 - `"filter": [{"field": "cross_section", "test": {"is": "0.75"}}]`: only those rows. Several lines must all hold. The tests
-  are `is`, `is_not`, `contains`, `is_blank` and `is_not_blank`. A value that is not known, and `(no type)`, is blank.
+  are `is`, `is_not`, `contains`, `is_blank` and `is_not_blank`. A value that is not known, `(no type)` and [`- - -`](workspace.md#blank-cells) are blank.
 - `"sort": [{"field": "wire_number"}]`: up to three, the first first; `"descending": true` turns one round. Blanks are last.
 - `"group": {"field": "from_device"}`: a heading for each device. A group that fits on one sheet is kept on one; `"new_sheet":
   true` starts each on a sheet of its own. `"no_group": true` takes the headings off.
@@ -548,7 +567,7 @@ Each list has columns of its own, which Properties offers and a refusal names:
 
 - **Parts list** and **Purchase list:** `item`, `tags`, `tag_runs` (**Tags in runs**, `-X01…-X05`), `description`, `part_type`,
   `manufacturer`, `manufacturer_part_no`, `supplier`, `supplier_part_no`, `qty`, `order_qty`, `unit`, `pack_size`, `location`,
-  `function`, `device_type`, `datasheet`, `link`, `consumable`, `stock_length`, `cut_lengths`, each rating (`rating_current`), and the
+  `function`, `device_type`, `item_group`, `datasheet`, `link`, `consumable`, `stock_length`, `cut_lengths`, each rating (`rating_current`), and the
   user fields of a device, item, enclosure or cable that have a name (`device.user_1`).
 - **Cable schedule:** `tag`, `type` (**Cable type**), `description`, `manufacturer`, `manufacturer_part_no`, `supplier`,
   `supplier_part_no`, `cores`, `used`, `spare`, `from`, `to`, `from_location`, `to_location`, `length`, `glands`, `shield`,
@@ -589,8 +608,8 @@ under a heading for each location. A file has no headings, so it has the locatio
 
 - **Columns** over the list ticks a column on or off, for the page and the files too. Their order and headings are in the
   page's **Properties**, or `report {"report": "Parts list", "columns": […]}`.
-- **Group** over the list is yours: None, Manufacturer, Supplier, Location, Function or Device type. The page keeps its own until you
-  press **Update page**.
+- **Group** over the list is yours: None, [My groups](#an-order-of-your-own), Manufacturer, Supplier, Location, Function or Device
+  type. The columns stay where they are. The page keeps its own until you press **Update page**.
 - **Form**, in the page's Properties, is **Plain** or a **Ruled** table as a drawing pack prints it: each group with its own ruled
   table and header row, a location's heading with its description (`+CP1 - Control panel`).
 - With a **Unit** column, Qty is a plain number; without one it says its unit when that is not pieces (`2.5 m`).
@@ -598,22 +617,48 @@ under a heading for each location. A file has no headings, so it has the locatio
   and not filtered. Grouped by supplier or manufacturer, consumables, wires and cables are under theirs.
 - A list of one location leaves out the wires and cables, which are counted for the whole project.
 
-**Item numbers.** **Item** numbers the rows 1, 2, 3… in the order the parts list's page prints them, through every group. The numbers are
+**Item numbers.** Until you give the list [an order of your own](#an-order-of-your-own), **Item** numbers the rows 1, 2, 3… in the order the parts list's page prints them, through every group. The numbers are
 worked out, not stored: add or remove a part and the rows after it move up or down. A part listed at two locations has a row, so a
 number, at each. The cuts under a row, and a device with no part chosen, have none. The list on screen, the `bom` command and the
 BOM refs on panel labels give the same number. Grouped another way than the page, a row lists every number its part has
 there (`7, 19`).
 
+### An order of your own
+
+Give the parts list the order you build or buy in, under groups you name: Enclosure, AC, DC, PLC. It is one order for the Parts
+list and the Purchase list.
+
+1. In **Devices ▸ Parts list**, press **New group** on the ribbon, type its name and press Enter. The list is then shown by **My
+   groups**.
+2. Drag a part onto the heading of a group: it goes last in it. Or right-click the row and pick **Move to** the group.
+3. Drag a part onto another to give it that Item number, or type the number in its **Item** cell. The parts after it move down one.
+   A part given a number joins the group of the part that had it.
+
+- **What you have not placed waits** under **Not grouped**, or under **Consumables** if it is one. A new device or item waits there
+  too, and one that is no device, such as a licence, is placed as any other.
+- **Several rows** picked are moved together, in the order they have.
+- **Empty the Item cell**, or pick **Take out of its group**, and the part waits again.
+- **Right-click a heading** to rename the group, move it up or down, or delete it. Its parts then wait again.
+- The **Item** number follows on every list, page and file and on the panel's BOM labels, however the list is grouped. A part used
+  at two locations has one number.
+- The page has your groups once you press **Update page** with **My groups** shown, or pick **Item group** as its Group.
+
+Typed: `bomgroup {"name": "DC"}`, then `bomplace {"row": …, "group": "DC"}` or `bomplace {"row": …, "item": 3}`, with `row` as
+`bom` gives it, or a list of them. `bomplace` with `"group": null` makes it wait again. `bomgroup {"group": "DC", "to": 1}` makes the
+group the first, `"name"` renames it and `"delete": true` takes it away.
+
 ### The purchase list
 
-**Purchase list**, beside **Parts list** at the top of the list, is what to order: one row for each part, with its Qty for the whole project.
+**Devices ▸ Purchase list**, the tab beside **Parts list**, is what to order: one row for each part, with its Qty for the whole project.
 It names no devices unless you tick **Tags** in its **Columns**.
 
-- **Group** by Manufacturer, Supplier, Location or Function. A part bought from two suppliers, or used at two locations, has a row
+- **Group** by My groups, Manufacturer, Supplier, Location or Function. A part bought from two suppliers, or used at two locations, has a row
   under each with the quantity that belongs there. With **None** it has one row with the total.
+- **By supplier** on the ribbon groups it by who it is bought from, and **By part** gives each part one row.
 - When a part has two values, the cell reads `?`, and resting on it says which device has which.
 - **Type a field** on a row, and it is written wherever that part is used, in one step: Manufacturer, Manufacturer Part No, Supplier,
-  Supplier Part No, Description, Datasheet, Link or Pack size. Empty clears it. A row with no manufacturer part number, and the wires and
+  Supplier Part No, Description, Datasheet or Link. Empty clears it. **Unit** and **Pack size** are changed
+  [as in the Parts list](#each-by-the-metre-or-by-the-pack). A row with no manufacturer part number, and the wires and
   cables, are typed where they are kept.
 - Grouped by supplier, a supplier typed on one row is still the whole part's: its other rows join it.
 

@@ -1,5 +1,6 @@
 //! The slots of the wheel, object by object, on the demo project: what each runs, by its name.
 
+use crate::common::run_undrawn as run;
 use ecad_app::commands::actions::{self, Action};
 use ecad_app::shell::ListsView;
 use ecad_app::shell::cards::Card;
@@ -12,10 +13,6 @@ use serde_json::{Value, json};
 
 use crate::pages::project_panel::doc;
 use crate::shell::on_the_demo::{H, demo};
-
-fn run(h: &mut H, cmd: &str, p: Value) -> Value {
-    h.state_mut().cad.run(cmd, p.clone()).unwrap_or_else(|e| panic!("{cmd} {p}: {e}"))
-}
 
 /// A page of its own at the end of the demo, shown whole.
 fn new_page(h: &mut H) {
@@ -593,7 +590,9 @@ fn the_wheel_of_every_object_opens() {
     for page in d.page_order().to_vec() {
         h.state_mut().show_page(page).unwrap();
         h.run_steps(4);
-        let wide = h.state().cad.canvas.rect.unwrap();
+        // Between the ribbon and the bottom bar: nearer to one, the wheel stands off the pointer.
+        let (sheet, slots) = (h.state().cad.canvas.rect.unwrap(), h.state().shell.slots.unwrap());
+        let wide = eframe::egui::Rect::from_x_y_ranges(sheet.x_range(), slots.ribbon.bottom()..=slots.status.top());
         // Off the middle of a line too, where its number does not stand.
         let places: Vec<(f64, f64)> = {
             let doc = h.state().cad.session.doc().unwrap();
@@ -605,7 +604,7 @@ fn the_wheel_of_every_object_opens() {
             let Some(name) = called(&d, &t).filter(|n| left.contains(n)) else { continue };
             // Where the whole wheel has room beside the object.
             let p = screen(&h, x, y);
-            if !wide.shrink2(eframe::egui::vec2(240.0, 160.0)).contains(p) {
+            if !wide.shrink2(eframe::egui::vec2(240.0, 170.0)).contains(p) {
                 continue;
             }
             for pressed in [true, false] {

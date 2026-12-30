@@ -217,9 +217,9 @@ pub fn paint_picture(ui: &Ui, rect: Rect, picture: &crate::table::Picture) {
 /// What a click in a cell asked for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Hit {
-    /// The go-to of a read cell.
+    /// The go-to of a read cell or a mark.
     Go,
-    /// Button `i` of a [`Cell::Buttons`] cell.
+    /// Button `i` of a [`Cell::Buttons`] cell, or colour `i` of a [`Cell::Swatches`] one.
     Button(usize),
 }
 
@@ -227,6 +227,21 @@ pub enum Hit {
 pub fn draw(ui: &mut Ui, rect: Rect, cell: &Cell, align: Align, focused: bool) -> Option<Hit> {
     let id = ui.scope_id().with(("cell", rect.min.x as i32, rect.min.y as i32));
     draw_with_id(ui, rect, cell, align, focused, id)
+}
+
+/// Where the go-to mark of a cell stands: at its right.
+pub(crate) fn go_mark(rect: Rect) -> Rect {
+    let side = crate::tokens::size::ICON - 2.0;
+    Rect::from_center_size(pos2(rect.right() - space::M - crate::tokens::size::ICON / 2.0, rect.center().y), vec2(side, side))
+}
+
+/// The go-to mark of a cell, which says the value takes you to where it is set. Whether it was clicked.
+pub(crate) fn go_link(ui: &mut Ui, rect: Rect, id: egui::Id) -> bool {
+    let s = crate::SHELL;
+    let mark = go_mark(rect);
+    let go = ui.interact(mark, id.with("go"), egui::Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
+    crate::icons::paint(ui.painter(), mark, crate::tokens::Icon::GoTo, color(if go.hovered() { s.text } else { s.text_3 }));
+    go.clicked()
 }
 
 /// [`draw`] with the id its controls take (the table's: from the row's key, so a control keeps its
@@ -243,19 +258,13 @@ pub(crate) fn draw_with_id(ui: &mut Ui, rect: Rect, cell: &Cell, align: Align, f
             if t.is_empty() {
                 return None;
             }
-            // The go-to mark at the cell's right says the value takes you to it.
-            let mark = Rect::from_center_size(
-                pos2(rect.right() - space::M - crate::tokens::size::ICON / 2.0, rect.center().y),
-                vec2(crate::tokens::size::ICON - 2.0, crate::tokens::size::ICON - 2.0),
-            );
-            let room = rect.with_max_x(mark.left() - space::XS);
+            let room = rect.with_max_x(go_mark(rect).left() - space::XS);
             let mut child = ui.new_child(egui::UiBuilder::new().max_rect(room.shrink2(vec2(space::M, 0.0))).layout(layout(align)));
             child.set_clip_rect(room.intersect(ui.clip_rect()));
             let value = prim::read_value(&mut child, t).clicked();
             // The mark is the same link; the value is the one a screen reader is told of.
-            let go = ui.interact(mark, id.with("go"), egui::Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
-            crate::icons::paint(ui.painter(), mark, crate::tokens::Icon::GoTo, color(if go.hovered() { s.text } else { s.text_3 }));
-            return (value || go.clicked()).then_some(Hit::Go);
+            let go = go_link(ui, rect, id);
+            return (value || go).then_some(Hit::Go);
         }
         Cell::Provisional(t) => {
             let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect.shrink2(vec2(space::M, 0.0))).layout(layout(align)));
@@ -266,6 +275,13 @@ pub(crate) fn draw_with_id(ui: &mut Ui, rect: Rect, cell: &Cell, align: Align, f
             let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect.shrink2(vec2(space::M, 0.0))).layout(layout(align)));
             prim::badge(&mut child, t, *tone);
         }
+        Cell::Mark { text: t, tone, tip } => {
+            let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect.shrink2(vec2(space::M, 0.0))).layout(layout(align)));
+            let badge = prim::badge(&mut child, t, *tone).rect;
+            let go = ui.interact(badge, id.with("mark"), egui::Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
+            go.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("{t}: {tip}")));
+            return go.on_hover_text(tip).clicked().then_some(Hit::Go);
+        }
         Cell::Swatch(colours) => {
             let side = space::L;
             let mut x = rect.left() + space::M;
@@ -275,8 +291,9 @@ pub(crate) fn draw_with_id(ui: &mut Ui, rect: Rect, cell: &Cell, align: Align, f
                 x += side + space::XXS;
             }
         }
+        Cell::Swatches(all) => return swatches(ui, rect, all, id),
         Cell::Colour(colours, code) => {
-            // A short bar per colour (stacked halves for two), then the code.
+            // A short bar per colour (side by side), then the code.
             let (w, h) = (space::XL, space::XS + 1.0);
             let x = rect.left() + space::M;
             let bar = Rect::from_min_size(pos2(x, rect.center().y - h / 2.0), vec2(w, h));
@@ -343,10 +360,46 @@ pub(crate) fn draw_with_id(ui: &mut Ui, rect: Rect, cell: &Cell, align: Align, f
                 return Some(Hit::Button(0));
             }
         }
+        Cell::NotApplicable => text(ui, rect, ecad_model::objects::report::NOT_APPLICABLE, color(s.text_3), align),
         Cell::Empty => {}
     }
     None
 }
+
+/// The width of one of a row of swatches.
+const SWATCH_W: f32 = 18.0;
+
+/// The colours of a cell side by side: a ticked one whole with a ring round it, the rest faint. The one clicked.
+fn swatches(ui: &mut Ui, rect: Rect, all: &[crate::table::Swatch], id: egui::Id) -> Option<Hit> {
+    let s = crate::SHELL;
+    let mut hit = None;
+    let mut x = rect.left() + space::M;
+    for (i, swatch) in all.iter().enumerate() {
+        let at = Rect::from_min_size(pos2(x, rect.center().y - space::L / 2.0), vec2(SWATCH_W, space::L));
+        x += SWATCH_W + space::S;
+        if at.right() > rect.right() {
+            break;
+        }
+        let r = ui.interact(at.expand(space::XXS), id.with(("swatch", i)), egui::Sense::click());
+        r.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, swatch.on, &swatch.name));
+        let strength = if swatch.on || r.hovered() { 1.0 } else { FAINT };
+        let n = swatch.colours.len().max(1) as f32;
+        for (part, c) in swatch.colours.iter().enumerate() {
+            let left = at.left() + at.width() * part as f32 / n;
+            let bar = Rect::from_min_size(pos2(left, at.top()), vec2(at.width() / n, at.height()));
+            ui.painter().rect_filled(bar, corner(1.0), color(*c).gamma_multiply(strength));
+        }
+        let (ring, width) = if swatch.on || r.has_focus() { (s.accent_text, line::FOCUS_RING_PX) } else { (s.line_strong, line::HAIRLINE_PX) };
+        ui.painter().rect_stroke(at.expand(1.0), corner(radius::CHIP / 2.0), Stroke::new(width, color(ring)), StrokeKind::Outside);
+        if r.on_hover_text(&swatch.name).clicked() {
+            hit = Some(Hit::Button(i));
+        }
+    }
+    hit
+}
+
+/// How strong a colour that is not ticked is drawn.
+const FAINT: f32 = 0.25;
 
 fn layout(align: Align) -> egui::Layout {
     match align {

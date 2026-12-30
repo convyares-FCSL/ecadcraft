@@ -113,7 +113,7 @@ impl Body {
     /// Definition `def` placed at `placement`.
     pub fn of_definition(def: &Definition, placement: &Placement, earths: bool) -> Body {
         let points: Vec<Pt> = def.connection_points.iter().map(|p| p.at).collect();
-        Body::new(def.graphics.iter(), &points, placement, earths)
+        Body::new(def.graphics.iter().map(|g| &g.shape), &points, placement, earths)
     }
 
     /// The symbol `r` draws, with its connection points in the order of the body's; `None` when it is no device's.

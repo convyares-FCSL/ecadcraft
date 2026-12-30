@@ -21,6 +21,8 @@ use crate::shell::pick::{PathSpec, TABLES, path_field};
 pub const DIALOG_ID: &str = "ecad.importlist.dialog";
 /// The file's field.
 pub const PATH: &str = "ecad.importlist.path";
+/// Which wire type a table of wire is of.
+pub const WIRE_TYPE: &str = "ecad.importlist.wire_type";
 /// The Import button.
 pub const IMPORT: &str = "ecad.importlist.import";
 const LIST_FILE: PathSpec = PathSpec::open(TABLES, Some(("CSV, Excel", &["csv", "txt", "xlsx"])));
@@ -67,6 +69,9 @@ pub struct ImportDialog {
     pub preview: Option<ImportlistReply>,
     pub error: Option<String>,
     pub read_only: bool,
+    /// The wire types of the project, and which of them a table of wire is of where its rows do not say; empty for none.
+    types: Vec<String>,
+    pub wire_type: String,
 }
 
 /// The states a person can list by themselves.
@@ -150,8 +155,15 @@ impl ImportDialog {
             dry_run: Some(dry_run),
             most_rows: Some(if dry_run { EVERY_ROW } else { 0 }),
             based_on: self.preview.as_ref().filter(|_| !dry_run).map(|p| p.based_on.clone()),
+            wire_type: Some(self.wire_type.clone()).filter(|t| self.kind == ListKind::WireTypes && !t.is_empty()),
             ..ImportlistParams::default()
         }
+    }
+
+    /// This dialog for lists of `kind` and the file at `path`, with nothing chosen of its columns and rows.
+    fn afresh(&mut self, kind: ListKind, path: String) -> Self {
+        let (types, wire_type) = (std::mem::take(&mut self.types), std::mem::take(&mut self.wire_type));
+        ImportDialog { path: self.path.clone(), asked: path, types, wire_type, ..ImportDialog::new(kind, self.read_only) }
     }
 
     /// Draw it; what it asks, if anything.
@@ -185,16 +197,22 @@ impl ImportDialog {
         let mut changed = false;
         ui.spacing_mut().item_spacing.y = space::XS;
         prim::property_row(ui, tr!("lists.import.one_row_is"), |ui| {
-            const KINDS: [ListKind; 4] = [ListKind::Devices, ListKind::Io, ListKind::Cables, ListKind::Wires];
+            const KINDS: [ListKind; 5] = [ListKind::Devices, ListKind::Io, ListKind::Cables, ListKind::Wires, ListKind::WireTypes];
             let mut k = KINDS.iter().position(|x| *x == self.kind).unwrap_or(0);
-            let words = [tr!("lists.import.a_device"), tr!("lists.import.a_channel"), tr!("lists.import.a_cable"), tr!("lists.import.a_wire")];
+            let words = [
+                tr!("lists.import.a_device"),
+                tr!("lists.import.a_channel"),
+                tr!("lists.import.a_cable"),
+                tr!("lists.import.a_wire"),
+                tr!("lists.import.a_wire_size"),
+            ];
             let r = Segmented::new(&mut k, &words).name("ecad.importlist.kind").show(ui);
             if r.clicked.is_some()
                 && let Some(kind) = KINDS.get(k).filter(|x| **x != self.kind)
             {
                 // The same file as the other list: its columns are matched afresh.
                 let sheet = self.sheet.take();
-                *self = ImportDialog { path: self.path.clone(), asked: self.asked.clone(), sheet, ..ImportDialog::new(*kind, self.read_only) };
+                *self = ImportDialog { sheet, ..self.afresh(*kind, self.asked.clone()) };
                 changed = !self.asked.is_empty();
             }
         });
@@ -202,16 +220,29 @@ impl ImportDialog {
             let r = path_field(ui, &mut self.path, PATH, LIST_FILE, None);
             // A typed path is read once it is whole: when the field is left.
             if self.path != self.asked && !r.has_focus() && !self.path.trim().is_empty() {
-                *self = ImportDialog { path: self.path.clone(), asked: self.path.clone(), ..ImportDialog::new(self.kind, self.read_only) };
+                *self = self.afresh(self.kind, self.path.clone());
                 changed = true;
             }
         });
+        if self.kind == ListKind::WireTypes {
+            prim::property_row(ui, tr!("settings.potentials.wire_type"), |ui| {
+                let mut names = vec![tr!("lists.import.as_the_rows_say")];
+                names.extend(self.types.iter().map(String::as_str));
+                let mut k = self.types.iter().position(|t| *t == self.wire_type).map_or(0, |i| i + 1);
+                let r = Select::new(&mut k, &names, tr!("settings.potentials.wire_type")).author_id(WIRE_TYPE).width(FIELD_W).show(ui);
+                if r.changed() {
+                    self.wire_type = k.checked_sub(1).and_then(|i| self.types.get(i)).cloned().unwrap_or_default();
+                    changed |= !self.asked.is_empty();
+                }
+            });
+        }
         if self.asked.is_empty() {
             let hint = match self.kind {
                 ListKind::Devices => tr!("lists.import.hint_devices"),
                 ListKind::Io => tr!("lists.import.hint_io"),
                 ListKind::Cables => tr!("lists.import.hint_cables"),
                 ListKind::Wires => tr!("lists.import.hint_wires"),
+                ListKind::WireTypes => tr!("lists.import.hint_wire_types"),
             };
             prim::note(ui, hint, Tone::Neutral);
         }
@@ -367,7 +398,19 @@ impl crate::shell::app::App {
     /// Open the Import a list dialog for lists of `kind`.
     pub fn open_import_list(&mut self, kind: ListKind) {
         if self.project_open() {
-            self.dialogs.import_list = Some(ImportDialog::new(kind, !self.writable()));
+            let mut d = ImportDialog::new(kind, !self.writable());
+            if let Some(p) = self.project.clone() {
+                use ecad_model::registry::styles::rows;
+                let names = p.read(&mut self.cad.session, |p, _| {
+                    let types = rows(p.ledger.document(), &ecad_electrical::styles::wire::CATALOGUE);
+                    types.into_iter().map(|r| r.name).collect()
+                });
+                d.types = names.unwrap_or_default();
+                if kind == ListKind::WireTypes && self.wire_types_shown() {
+                    d.wire_type = self.settings.wire_types.row().map(|r| r.name.clone()).unwrap_or_default();
+                }
+            }
+            self.dialogs.import_list = Some(d);
         }
     }
 
@@ -389,12 +432,14 @@ impl crate::shell::app::App {
             Some(Out::Import(p)) => match self.call::<ecad_electrical::lists::commands::Importlist>(p) {
                 Ok(_) => {
                     let kind = self.dialogs.import_list.take().map(|d| d.kind).unwrap_or_default();
-                    self.show_project_tab(match kind {
+                    let list = match kind {
                         ListKind::Devices => crate::shell::ListsView::Devices,
                         ListKind::Io => crate::shell::ListsView::Plc,
                         ListKind::Cables => crate::shell::ListsView::Cables,
                         ListKind::Wires => crate::shell::ListsView::Wires,
-                    });
+                        ListKind::WireTypes => return self.open_wire_types(),
+                    };
+                    self.show_project_tab(list);
                 }
                 Err(e) => {
                     // The file or the project has moved on: the preview is made again, under the reason.

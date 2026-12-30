@@ -4,7 +4,11 @@ A pull request that adds or changes on-screen messages puts them here as **one**
 (name it after the branch, for example `cables-pinout.json`), shaped `{locale: {id: text}}`:
 
 ```json
-{ "en": { "cables.pinout.title": "Pin-out" } }
+{
+  "en": { "cables.pinout.title": "Pin-out" },
+  "fr": { "cables.pinout.title": "Brochage" },
+  "de": { "cables.pinout.title": "Pinbelegung" }
+}
 ```
 
 The build folds every file here into the catalogs, so `tr!` accepts the new ids at once. Parallel pull

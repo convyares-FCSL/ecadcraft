@@ -1,6 +1,7 @@
 //! Everything a person can do has a place to click: a ribbon button, its object's wheel, a key or a menu, never the
 //! search alone.
 
+use crate::common::{pointer_button as pointer, run_laid_out as run};
 use ecad_app::commands::actions::{self, ACTIONS};
 use ecad_app::commands::ribbon::{self, Run};
 use ecad_app::shell::Tab;
@@ -8,7 +9,7 @@ use ecad_app::shell::Workspace;
 use ecad_app::shell::app::App;
 use ecad_canvas::doc::color::Color;
 use ecad_model::{DeviceId, RepresentationId, WireId};
-use eframe::egui::{Event, Modifiers, PointerButton, Pos2, vec2};
+use eframe::egui::{Event, PointerButton, Pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use serde_json::{Value, json};
@@ -19,12 +20,6 @@ use crate::shell::on_the_demo::{demo, ribbon as press_ribbon, ribbon_greyed};
 
 type H = Harness<'static, App>;
 
-fn run(h: &mut H, id: &str, p: Value) -> Value {
-    let v = h.state_mut().cad.run(id, p).unwrap_or_else(|e| panic!("{id}: {e}"));
-    h.run_steps(3);
-    v
-}
-
 fn id<T: serde::de::DeserializeOwned>(v: &Value) -> T {
     serde_json::from_value(v.clone()).unwrap()
 }
@@ -32,12 +27,6 @@ fn id<T: serde::de::DeserializeOwned>(v: &Value) -> T {
 /// Show the part of the page round `x`, `y`.
 fn look_at(h: &mut H, x: f64, y: f64) {
     run(h, "zoom", json!({"mode": "window", "p1": [x - 60.0, y - 35.0], "p2": [x + 60.0, y + 35.0]}));
-}
-
-fn pointer(h: &mut H, at: Pos2, button: PointerButton, pressed: bool) {
-    h.event(Event::PointerMoved(at));
-    h.event(Event::PointerButton { pos: at, button, pressed, modifiers: Modifiers::NONE });
-    h.run_steps(2);
 }
 
 /// A right-click on the page at `x`, `y`: the wheel stays open.
@@ -179,13 +168,11 @@ const ON_ITS_OBJECT: &[&str] = &[
     "page.preview",
     // Its own words.
     "text.edit",
-    "terminal_block.label",
     "connector.renamepin",
     "wire.potential",
     // Delete, as the Delete key does, named for what it is of.
     "device.delete",
     "footprint.remove",
-    "panelitem.delete",
     "device.unlinksymbols",
     // Of one symbol.
     "symbol.make",
@@ -375,7 +362,7 @@ fn a_fuse_terminal_of_its_own_joins_the_strip_picked() {
     h.state_mut().show_project_tab(ecad_app::shell::ListsView::TerminalBlocks);
     h.run_steps(8);
     // In its group's list at this width.
-    h.state_mut().ribbon.open = Some("Rows");
+    h.state_mut().ribbon.open = Some("Terminal");
     h.run_steps(3);
     press_ribbon(&mut h, "Make strip position");
     let tag = ecad_electrical::devices::tags::tag_words(&doc(&mut h), fuse);
@@ -538,7 +525,7 @@ fn no_two_labels_of_a_wheel_overlap() {
             });
             for at in [window.center(), window.left_top() + vec2(150.0, 260.0), window.right_bottom() - vec2(130.0, 260.0)] {
                 for open in (0..8).map(Some).filter(|i| slots[i.unwrap()].as_ref().is_some_and(|s| s.list.is_some())).chain([None]) {
-                    let mut w = Wheel::new(at, false);
+                    let mut w = Wheel::new(at, None);
                     w.list = open;
                     let words = label_rects(&ctx, &w, "-K01", &slots);
                     for (i, a) in words.iter().enumerate() {

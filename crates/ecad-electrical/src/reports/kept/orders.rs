@@ -2,12 +2,15 @@
 //! is read, and the Checks rows of the orders typed for another Qty.
 
 use super::*;
+use crate::checks::counted::Counted;
 use crate::checks::{About, Fill, Sentence};
 
 impl ReportModels {
-    /// Copy the orders, and the ids their groups are stored as, from `doc`.
+    /// Copy the orders, the groups and places of the parts list, and the ids their groups are stored as, from `doc`.
     pub(super) fn set_orders(&mut self, doc: &Document) {
         self.orders = doc.bom_orders().clone();
+        self.groups = doc.bom_groups().clone();
+        self.places = doc.bom_places().clone();
         self.location_ids = doc.project().locations.iter().filter_map(|l| Some((doc.project().location_designation(l.id)?, l.id))).collect();
         self.function_ids = doc.project().functions.iter().filter_map(|f| Some((doc.project().function_designation(f.id)?, f.id))).collect();
     }
@@ -41,6 +44,23 @@ impl ReportModels {
     /// The row of the BOM that `id` names, as the BOM grouped its way has it now.
     pub fn bom_row(&self, doc: &Document, id: &BomRowId) -> Option<BomRow> {
         self.parts_by(doc, grouping(&id.group)).into_iter().map(|(_, r)| r).find(|r| r.id.as_ref() == Some(id))
+    }
+
+    /// The rows `ids` names, each grouping read once; `None` when the BOM lacks one of them.
+    pub(crate) fn bom_rows_named(&self, doc: &Document, ids: &BTreeSet<BomRowId>) -> Option<Vec<BomRow>> {
+        let mut left = ids.clone();
+        let mut out = Vec::new();
+        while let Some(by) = left.first().map(|id| grouping(&id.group)) {
+            let of_group: BTreeSet<BomRowId> = left.iter().filter(|id| grouping(&id.group) == by).cloned().collect();
+            let found = self.parts_by(doc, by).into_iter().map(|(_, r)| r).filter(|r| r.id.as_ref().is_some_and(|id| of_group.contains(id)));
+            let n = out.len();
+            out.extend(found);
+            if out.len() - n < of_group.len() {
+                return None;
+            }
+            left.retain(|id| !of_group.contains(id));
+        }
+        Some(out)
     }
 
     /// Where the BOM lists the row `id` was ordered on now that it is rolled up to a level above its location: the
@@ -100,7 +120,9 @@ impl ReportModels {
                         None if id.section == Section::WiresAndCables => continue,
                         None => Sentence::new("{part}: Order qty {order} is typed for a row the BOM does not have now"),
                     };
-                out.push(order_check(said.with("part", Fill::own(part)).with("order", Fill::own(typed))));
+                let of = row.into_iter().flat_map(|r| r.entries.iter().filter_map(|(o, _)| crate::checks::bought::object_of(*o).about()));
+                let of: Counted = of.chain(row.into_iter().flat_map(|r| r.cables.iter().map(|k| About::Cable(*k)))).collect();
+                out.push(order_check(said.with("part", Fill::own(part)).with("order", Fill::own(typed)).counting(of)));
             }
         }
         out

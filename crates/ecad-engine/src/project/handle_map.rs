@@ -94,7 +94,7 @@ pub struct HandleMap {
     jumper_bars: BTreeMap<(DeviceId, u32, u32), Handle>,
     /// Symbol link dashes: (device, link group, index) → handle.
     symbol_links: BTreeMap<(DeviceId, u32, u32), Handle>,
-    /// A two-colour wire's dashes, (route representation, index) → handle, mapped to
+    /// The dashes of a wire of several colours, (route representation, index) → handle, mapped to
     /// the conductor as its label is (derived: left out of an edit with other objects, refused
     /// alone), and each dash's route handle.
     dashes: BTreeMap<(RepresentationId, u32), Handle>,
@@ -361,10 +361,6 @@ impl HandleMap {
     /// Every handle of a cross-reference part.
     pub fn device_reference_handles(&self) -> impl Iterator<Item = Handle> + '_ {
         self.references.values().copied()
-    }
-    /// Every handle of the sheet frame.
-    pub fn frame_handles(&self) -> impl Iterator<Item = Handle> + '_ {
-        self.frame.values().copied()
     }
     /// Every handle of a reference text.
     pub fn ref_text_handles(&self) -> impl Iterator<Item = Handle> + '_ {

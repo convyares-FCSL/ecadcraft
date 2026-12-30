@@ -1,6 +1,7 @@
 //! The debugger's checks run on the background pool, on copies, and a
 //! result computed before a commit landed is dropped, never applied.
 
+use crate::common::{frame, submit as ok};
 use std::time::Duration;
 
 use ecad_app::developer::debugger::{Action, CheckKind};
@@ -11,19 +12,6 @@ const WAIT: Duration = Duration::from_secs(30);
 fn new_app() -> App {
     ecad_engine::install();
     App::new(None).unwrap()
-}
-
-fn ok(t: &mut App, line: &str) {
-    let e = t.submit_command(line);
-    assert!(e.is_none(), "{line}: {e:?}");
-}
-
-fn frame(t: &mut App, ctx: &eframe::egui::Context) {
-    let mut out = ctx.run_ui(eframe::egui::RawInput::default(), |ui| {
-        t.logic(ui.ctx());
-        t.ui(ui);
-    });
-    out.textures_delta.clear();
 }
 
 #[test]

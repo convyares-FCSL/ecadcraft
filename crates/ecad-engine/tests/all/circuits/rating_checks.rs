@@ -158,6 +158,108 @@ fn table_basis_and_volt_drop_with_the_synthetic_table() {
     let _ = f.core;
 }
 
+/// docs/user/cables.md, "Cores of more than one size": a cable is rated by the thinnest core its protective device feeds.
+#[test]
+fn a_cable_is_rated_by_the_size_of_the_cores_its_device_feeds() {
+    let mut f = fixture();
+    let t = f.h.run("ratingtable", json!({"name": "Test (synthetic)", "csv": SYNTHETIC})).unwrap();
+    f.h.run("setdefault", json!({"key": "rating.table", "level": "project", "value": t["id"]})).unwrap();
+    setprop(&mut f.h, "cable", f.w01.hex(), "cores", json!("H07RN-F 4G1.5"));
+    setprop(&mut f.h, "cable", f.w01.hex(), "length", json!("12 m"));
+    f.h.run("rating", json!({"cable": f.w01.hex(), "basis": "table", "method": "E", "ambient": 35, "grouped": 3, "system": "ac3", "voltage": 400}))
+        .unwrap();
+    let all = ratings(&mut f.h, json!({"cable": f.w01.hex()}));
+    // The core that is fed is the first; a thin core beside it changes nothing.
+    f.h.run("coreedit", json!({"cable": "-W01", "cores": ["2", "3"], "size": "0.75"})).unwrap();
+    let beside = ratings(&mut f.h, json!({"cable": f.w01.hex()}));
+    assert_eq!((iz(&beside), vd_volts(&beside)), (iz(&all), vd_volts(&all)));
+    f.h.run("coreedit", json!({"cable": "-W01", "cores": ["1"], "size": "0.75"})).unwrap();
+    let thin = ratings(&mut f.h, json!({"cable": f.w01.hex()}));
+    assert_eq!(thin["size"], json!(0.75), "{thin}");
+    assert!((vd_volts(&thin).unwrap() / vd_volts(&all).unwrap() - 2.0).abs() < 1e-6, "twice the resistance: {thin}");
+    f.h.check();
+}
+
+/// A cable of the synthetic table on `f`'s core `-W01`, 12 m long, with the cores `cores`.
+fn by_table(f: &mut Fx, cores: &str) {
+    let csv = format!("{SYNTHETIC}capacity,E,pvc,3,0.75,12\ncapacity,E,pvc,3,2.5,27\nresistance,5,2.5,6.0\n");
+    let t = f.h.run("ratingtable", json!({"name": "Test (synthetic)", "csv": csv})).unwrap();
+    f.h.run("setdefault", json!({"key": "rating.table", "level": "project", "value": t["id"]})).unwrap();
+    setprop(&mut f.h, "cable", f.w01.hex(), "cores", json!(cores));
+    setprop(&mut f.h, "cable", f.w01.hex(), "length", json!("12 m"));
+    f.h.run("rating", json!({"cable": f.w01.hex(), "basis": "table", "method": "E", "system": "ac3", "voltage": 400})).unwrap();
+}
+
+/// docs/design/wires.md, "Which one wins": a core's own size, then the cable's own cores, then its cable type's.
+#[test]
+fn a_cable_is_rated_by_its_own_cores_before_its_types_size() {
+    let mut f = fixture();
+    by_table(&mut f, "4G1.5");
+    let own = ratings(&mut f.h, json!({"cable": f.w01.hex()}));
+    assert_eq!(own["size"], json!(1.5), "{own}");
+    let ty =
+        f.h.run(
+            "setstyle",
+            json!({"catalogue": "cable", "new": true, "name": "Thick", "fields": {"size": "2.5", "conductor_class": "5", "max_temperature": "70"}}),
+        )
+        .unwrap();
+    f.h.run("rating", json!({"cable": f.w01.hex(), "cable_type": ty["id"]})).unwrap();
+    let typed = ratings(&mut f.h, json!({"cable": f.w01.hex()}));
+    assert_eq!((typed["size"].clone(), iz(&typed), vd_volts(&typed)), (json!(1.5), iz(&own), vd_volts(&own)), "{typed}");
+    // With no cores of its own it has its type's.
+    f.h.run("cableedit", json!({"cable": f.w01.hex(), "set": {"cores": "4G"}})).unwrap();
+    assert_eq!(ratings(&mut f.h, json!({"cable": f.w01.hex()}))["size"], json!(2.5));
+    f.h.run("coreedit", json!({"cable": "-W01", "cores": ["1"], "size": "0.75"})).unwrap();
+    assert_eq!(ratings(&mut f.h, json!({"cable": f.w01.hex()}))["size"], json!(0.75));
+    f.h.checks_as_built("each edit rated the cable again");
+    f.h.check();
+}
+
+/// Two cables between the same two terminals share the current by the size of their cores, whatever their cable types say.
+#[test]
+fn cables_in_parallel_share_by_the_size_their_cores_have() {
+    let mut f = fixture();
+    by_table(&mut f, "4G1.5");
+    wire(&mut f.h, &[(50.0, 0.0), (50.0, -20.0), (150.0, -20.0), (150.0, 0.0)]);
+    let w02: CableId = id(&f.h.run("cableslash", json!({"from": [100, -25], "to": [100, -15], "tag": "-W02"})).unwrap(), "cable");
+    setprop(&mut f.h, "cable", w02.hex(), "cores", json!("4G1.5"));
+    setprop(&mut f.h, "cable", w02.hex(), "length", json!("12 m"));
+    let limit = |h: &mut H| ratings(h, json!({"cable": w02.hex()}))["sized_for"].clone();
+    let half = limit(&mut f.h);
+    assert_eq!(half["amps"], json!(2.0), "{half}");
+    let ty = f.h.run("setstyle", json!({"catalogue": "cable", "new": true, "name": "Thick", "fields": {"size": "2.5"}})).unwrap();
+    f.h.run("rating", json!({"cable": f.w01.hex(), "cable_type": ty["id"]})).unwrap();
+    assert_eq!(limit(&mut f.h), half);
+    f.h.checks_as_built("the cable beside it is rated again");
+}
+
+/// docs/user/cables.md, "Cores of more than one size": a cable with no cable type is rated by the sizes of its cores, however
+/// they are named, and what is missing is named.
+#[test]
+fn a_cable_with_named_cores_is_rated_when_their_sizes_are_known() {
+    for (cores, first, others) in [("BN, BK, GY", "BN", ["BK", "GY"]), ("1, 2, 1a", "1", ["2", "1a"])] {
+        let mut f = fixture();
+        by_table(&mut f, cores);
+        let none = ratings(&mut f.h, json!({"cable": f.w01.hex()}));
+        assert_eq!((none["size"].clone(), none["iz"].clone()), (Value::Null, Value::Null), "{none}");
+        f.h.run("rating", json!({"cable": f.w01.hex(), "basis": null, "method": null, "system": null, "voltage": null})).unwrap();
+        f.h.run("setdefault", json!({"key": "rating.method", "level": "project", "value": "E"})).unwrap();
+        // The core that carries the current has no size: the row says so, and nothing is taken from the others.
+        f.h.run("coreedit", json!({"cable": "-W01", "cores": others, "size": "1.5"})).unwrap();
+        let part = ratings(&mut f.h, json!({"cable": f.w01.hex()}));
+        assert_eq!((part["size"].clone(), part["iz"].clone()), (Value::Null, Value::Null), "{part}");
+        let said = texts(&checks_of(&mut f.h, "rating-no-table"));
+        assert!(said.iter().any(|t| t.contains("no size to look up")), "{said:?}");
+        f.h.run("coreedit", json!({"cable": "-W01", "cores": [first], "size": "1.5"})).unwrap();
+        f.h.run("rating", json!({"cable": f.w01.hex(), "system": "ac3", "voltage": 400})).unwrap();
+        let known = ratings(&mut f.h, json!({"cable": f.w01.hex()}));
+        assert_eq!((known["size"].clone(), iz(&known)), (json!(1.5), 20.0), "{known}");
+        assert!(vd_volts(&known).is_some(), "{known}");
+        f.h.checks_as_built("each edit rated the cable again");
+        f.h.check();
+    }
+}
+
 #[test]
 fn volt_drop_over_names_the_larger_size() {
     let mut f = fixture();

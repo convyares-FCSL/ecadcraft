@@ -48,7 +48,22 @@ fn plcpage_and_a_fence_by_the_agent_and_refused_with_writes_off() {
     let ai_row = &r["nodes"][0]["slots"][2];
     assert_eq!(ai_row["pages"].as_array().map(Vec::len), Some(2), "{ai_row}");
     assert!(ai_row["range"]["inputs"].is_string(), "{ai_row}");
-    assert_eq!(ai_row["checks"], 0);
+    // Its `checks` are the open rows of Checks: one more for an address given twice, until it is taken back.
+    let open = |c: &mut Client| c.exec("plcnodes", json!({}))["nodes"][0]["slots"][2]["checks"].as_u64().unwrap();
+    let before = open(&mut c);
+    by_agent(&mut c, "plcchannel", json!({"slot": di, "channel": 0, "address": "I0.5"}));
+    assert_eq!(open(&mut c), before, "on another slot");
+    by_agent(&mut c, "plcchannel", json!({"slot": ai, "channel": 1, "address": "IW100"}));
+    let once = open(&mut c);
+    by_agent(&mut c, "plcchannel", json!({"slot": ai, "channel": 2, "address": "IW100"}));
+    assert_eq!(open(&mut c), once + 1);
+    by_agent(&mut c, "plcchannel", json!({"slot": ai, "channel": 2, "address": null}));
+    assert_eq!(open(&mut c), once);
+
+    // Two slots in one transaction.
+    let more = ["DQ", "AO"].map(|ty| by_agent(&mut c, "plcadd", json!({"plc_type": ty}))["device"].as_str().unwrap().to_string());
+    let v = by_agent(&mut c, "plcpage", json!({"slot": more[0], "with": [more[1]]}));
+    assert_eq!(v["with"][0]["slot"], json!(more[1]), "{v}");
 
     refused_with_writes_off("plcpage", json!({"slot": "-N01S02"}));
     refused_with_writes_off("plcchannels", json!({"slot": "-N01S01", "from": [0, 0], "to": [10, 0]}));

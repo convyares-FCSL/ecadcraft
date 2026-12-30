@@ -339,6 +339,7 @@ fn a_pick_list_that_takes_a_value_never_picks_an_item_for_it() {
         own: Some(Own { label: "Your own".into(), ask: "Quantity".into() }),
         find: "Quantity".into(),
         typed: Some("packs of 10".into()),
+        ..PickList::default()
     };
     let mut h = harness(
         |ui, s: &mut (PickList, Option<Picked>)| {
@@ -367,7 +368,7 @@ fn a_pick_list_narrows_and_is_picked_from_by_the_keys() {
         items: vec![item("Current", "4..20 mA"), item("Thermocouples", "Type J"), item("Thermocouples", "Type K")],
         own: Some(Own { label: "Custom".into(), ask: "Its name".into() }),
         find: "Find a signal".into(),
-        typed: None,
+        ..PickList::default()
     };
     assert_eq!(list.kept("thermo k"), [2], "every word typed, of its text or its group");
     let mut h = harness(
@@ -406,4 +407,71 @@ fn a_pick_list_narrows_and_is_picked_from_by_the_keys() {
     h.key_press(Enter);
     h.run_steps(3);
     assert_eq!(h.state().1, Some(Picked::Own("Load cell".into())));
+}
+
+/// The colour picker takes a tile, a code or a name typed, and a mix of up to three made by its squares; text that is no
+/// colour is handed on as typed, and Esc picks nothing.
+#[test]
+fn a_colour_is_picked_typed_or_mixed() {
+    use ecad_model::objects::wire::Colours;
+    use ecad_widgets::colour::Mix;
+    use ecad_widgets::pick::{PickItem, PickList, PickSelect, Picked};
+    let item = |text: &str, code: &str| PickItem {
+        text: text.into(),
+        value: code.into(),
+        swatch: ecad_model::palette::wire::WireColors::of(Colours::parse(code).unwrap().list().iter().map(|_| ecad_widgets::SHELL.text)),
+        ..PickItem::default()
+    };
+    let bases = vec![item("White", "WH"), item("Blue", "BU"), item("Red", "RD"), item("Green", "GN"), item("Yellow", "YE")];
+    let list = PickList {
+        items: vec![item("Blue", "BU"), item("Red", "RD"), item("Green/yellow", "GN/YE")],
+        find: "Code".into(),
+        typed: Some("BU".into()),
+        mix: Some(Mix {
+            bases,
+            title: "Other".into(),
+            places: ["First", "Second", "Third"].map(str::to_string).to_vec(),
+            none: "none".into(),
+            take: "Use".into(),
+            ..Mix::default()
+        }),
+        ..PickList::default()
+    };
+    let mut h = harness(
+        |ui, s: &mut (PickList, Option<Picked>)| {
+            s.1 = PickSelect::new(&s.0, "BU", "BU (by hand)", "Colour").author_id("colour").show(ui).picked.or(s.1.take());
+        },
+        (list, None),
+    );
+    let mut picked = |clicks: &[&str], typed: &str, keys: &[egui::Key]| {
+        h.state_mut().1 = None;
+        h.get_by_role_and_label(Role::Button, "Colour").click();
+        h.run_steps(4);
+        let held: Vec<_> = h.query_all_by_role(Role::ListBoxOption).filter(|n| n.accesskit_node().toggled() == Some(Toggled::True)).collect();
+        assert_eq!(held.iter().filter_map(|n| n.accesskit_node().label()).collect::<Vec<_>>(), ["Blue"], "the one held");
+        for label in clicks {
+            h.query_all_by_label(label).next().unwrap_or_else(|| panic!("{label}")).click();
+            h.run_steps(3);
+        }
+        if !typed.is_empty() {
+            h.get_by_role_and_label(Role::TextInput, "Code").type_text(typed);
+            h.run_steps(3);
+        }
+        for k in keys {
+            h.key_press(*k);
+            h.run_steps(3);
+        }
+        assert!(h.query_by_role_and_label(Role::TextInput, "Code").is_none(), "it closes");
+        h.state().1.clone()
+    };
+    use egui::Key::{ArrowDown, Enter, Escape};
+    let (one, mixed) = (|v: &str| Some(Picked::Item(v.into())), |v: &str| Some(Picked::Own(v.into())));
+    assert_eq!(picked(&["Green/yellow"], "", &[]), one("GN/YE"));
+    assert_eq!(picked(&[], "", &[ArrowDown, Enter]), one("RD"), "from the one held down");
+    assert_eq!(picked(&[], "wh/bu/rd", &[Enter]), mixed("WH/BU/RD"));
+    assert_eq!(picked(&[], "Green/Yellow", &[Enter]), one("GN/YE"), "a mix that is a tile is that tile");
+    assert_eq!(picked(&[], "tartan", &[Enter]), mixed("tartan"));
+    assert_eq!(picked(&["First: White", "Second: Blue", "Third: Red", "Use"], "", &[]), mixed("WH/BU/RD"));
+    assert_eq!(picked(&["Second: Red", "Third: White", "none"], "", &[Enter]), one("BU"), "one taken out takes those after it");
+    assert_eq!(picked(&["First: White"], "", &[Escape]), None);
 }

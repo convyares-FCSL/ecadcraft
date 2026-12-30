@@ -210,6 +210,14 @@ check_kinds! {
     CoilOpen = "coil-open", Faults, Warning, "Coil with one side open";
     /// PLC signals between two supplies whose 0 V are joined nowhere.
     SignalNoReturn = "signal-no-return", Faults, Warning, "Signal between supplies with no common 0 V";
+    /// Two different test pulses joined, by what always conducts or through contacts.
+    PulsesJoined = "pulses-joined", Faults, Error, "Two test pulses joined";
+    /// A safety input that another test pulse comes to than the one it expects.
+    PulseUnexpected = "pulse-unexpected", Faults, Error, "Test pulse at the wrong input";
+    /// An input that expects a test pulse, with a way to a supply and no pulse on it.
+    PulseMissing = "pulse-missing", Faults, Error, "Safety input fed with no test pulse";
+    /// A test pulse at a PLC input that is stated to be a standard one.
+    PulseAtStandardInput = "pulse-at-standard-input", Faults, Warning, "Test pulse at a standard input";
     /// Terminals of one strip and one potential on separate nets, one fed, the other coming only to loads.
     StripNotJoined = "strip-not-joined", Faults, Warning, "Terminals of one potential not joined";
     /// A supply's two outputs on one net.
@@ -252,6 +260,8 @@ check_kinds! {
     BusbarNotDrawn = "busbar-not-drawn", Devices, Note, "Busbar not drawn";
     /// A location box outline crosses itself.
     BoxCrosses = "box-crosses", Devices, Warning, "Location box outline crosses itself";
+    /// A main part that says another kind than the symbol of its device.
+    KindsDiffer = "kinds-differ", Devices, Note, "Part and symbol say different kinds";
     /// A device's outline whose device is no longer in the project.
     OutlineAlone = "outline-alone", Devices, Warning, "Outline of a device that is gone";
     /// Two location boxes overlap without nesting.
@@ -315,10 +325,8 @@ check_kinds! {
     StarterOutOfDate = "starter-out-of-date", Pages, Note, "Built-in symbols older than the library", count;
     /// Fuse positions with no rating (one count row).
     NoFuseRating = "no-fuse-rating", TerminalStrips, Note, "Fuse positions without a rating";
-    /// A wire whose line has a colour of more than two colours (drawn in ink).
-    UnknownColour = "unknown-colour", Wires, Note, "Wire colour of more than two colours (drawn in ink)";
-    /// A page with more two-colour dashes than it draws (one row per page).
-    DashesLeftOut = "dashes-left-out", Wires, Warning, "Two-colour wires drawn in one colour (too many dashes on the page)";
+    /// A page with more dashes of wires of several colours than it draws (one row per page).
+    DashesLeftOut = "dashes-left-out", Wires, Warning, "Wires of several colours drawn in one (too many dashes on the page)";
     /// Two slots with one number in a node.
     SlotTwice = "slot-twice", Plc, Error, "Slot number given twice in one node";
     /// A node with more than one CPU.

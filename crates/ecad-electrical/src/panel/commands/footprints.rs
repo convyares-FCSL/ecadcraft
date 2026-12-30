@@ -9,7 +9,10 @@
 //!   line. A footprint moved off its rail is no longer on it (or is on the rail it is moved onto).
 //! - A rail moved or turned carries the footprints on it, in the same transaction; a fitted plate moved carries all that is on
 //!   it ([`super::plates`]).
+//! - Several things moved together are one transaction, each landing as it would by itself.
 //! - `panelmove` by nothing with a `plate` puts a thing on that fitted plate where it is, or with null takes it off.
+
+use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_model::objects::panel::{Axis, Face, FacePt, Mounting, QuarterTurn};
 use ecad_model::{
@@ -391,13 +394,15 @@ fn shifted(p: FacePt, by: [f64; 2]) -> FacePt {
     FacePt::new(p.x.0 + by[0], p.y.0 + by[1])
 }
 
-/// Moves a footprint or a panel item (`{device | item, by, face?, location?}`). One transaction.
+/// Moves a footprint or a panel item (`{device | item, by, face?, location?}`), and others with it (`devices`, `items`). One
+/// transaction.
 ///
 /// `by` is `[dx, dy]` in mm on the face; `face` moves it to that face as well. A footprint stays on its
 /// rail, and as far off its centre line as it was, while the move does not take it off. A rail carries its footprints. A footprint moved proposes its enclosure's
 /// location as `placefootprint` does (`location`). A dimension follows its anchors and is not moved. A fitted plate carries all
 /// that is on it. What stands on one stays on it while its middle is over it; `plate` puts it on one where it ends, and null
-/// takes it off.
+/// takes it off. Of `devices` and `items` each lands as it would by itself, one that a rail or a fitted plate among them
+/// carries goes with that, and a dimension or a comb busbar follows what it is on.
 #[derive(Serialize, Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
 pub struct PanelMoveParams {
@@ -407,6 +412,12 @@ pub struct PanelMoveParams {
     /// The panel item that moves.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub item: Option<PanelItemId>,
+    /// Other devices that move as far, by tag or ID.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub devices: Vec<String>,
+    /// Other panel items that move as far.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub items: Vec<PanelItemId>,
     /// How far, `[dx, dy]` in mm.
     pub by: [f64; 2],
     /// The face it ends on.
@@ -480,12 +491,122 @@ fn move_item(doc: &Document, id: PanelItemId, before: PanelItem, by: [f64; 2], f
     Ok(Moved { label: format!("Move {name} on {cp}"), ops, message: format!("Moved the {name} on {cp}{with}{now}.") })
 }
 
+/// The devices and items a move of several names, without those another of them carries.
+struct Together {
+    devices: Vec<(Footprint, EnclosureId)>,
+    items: Vec<(PanelItemId, PanelItem)>,
+}
+
+impl Together {
+    fn of(doc: &Document, p: &PanelMoveParams) -> Result<Self, CmdError> {
+        let mut named = vec![subject(doc, p.device.as_deref(), p.item)?];
+        for d in &p.devices {
+            named.push(subject(doc, Some(d), None)?);
+        }
+        for id in &p.items {
+            named.push(subject(doc, None, Some(*id))?);
+        }
+        let (mut devices, mut items) = (BTreeMap::new(), BTreeMap::new());
+        for (n, one) in named.into_iter().enumerate() {
+            match one {
+                Subjected::Footprint(f, e) => {
+                    devices.entry(f.device).or_insert((f, e));
+                }
+                // One of these named first is refused by its own move; among others it follows what it is on.
+                Subjected::Item(_, it) if n > 0 && matches!(it.kind, PanelItemKind::Dimension { .. } | PanelItemKind::Busbar { .. }) => {}
+                Subjected::Item(id, it) => {
+                    items.entry(id).or_insert(*it);
+                }
+            }
+        }
+        let rides = |on: Option<PanelItemId>| on.is_some_and(|id| items.contains_key(&id));
+        let rail_rides = |rail: Option<PanelItemId>| rides(rail.and_then(|r| doc.panel_items().get(&r)?.plate));
+        devices.retain(|_, (f, _)| !(rides(f.place.rail) || rides(f.place.plate) || rail_rides(f.place.rail)));
+        let carried: Vec<PanelItemId> = items.iter().filter(|(_, it)| rides(it.plate)).map(|(id, _)| *id).collect();
+        items.retain(|id, _| !carried.contains(id));
+        Ok(Self { devices: devices.into_values().collect(), items: items.into_iter().collect() })
+    }
+
+    /// `-K01, -K02 and 3 more`.
+    fn words(&self, doc: &Document) -> String {
+        /// As many as are named.
+        const NAMED: usize = 3;
+        let devices = self.devices.iter().map(|(f, _)| tag(doc, f.device));
+        let mut names: Vec<String> = devices.chain(self.items.iter().map(|(id, it)| super::items::item_name(doc, *id, it))).take(NAMED).collect();
+        let all = self.devices.len() + self.items.len();
+        if all > NAMED {
+            return format!("{} and {} more", names.join(", "), all - NAMED);
+        }
+        match (names.pop(), names.is_empty()) {
+            (Some(last), false) => format!("{} and {last}", names.join(", ")),
+            (last, _) => last.unwrap_or_default(),
+        }
+    }
+}
+
+/// Moves several things as far, each landing as it would by itself.
+fn move_together(p: &PanelMoveParams, cx: &mut Cx<'_>, mode: &Mode) -> Result<Outcome<PanelMoveReply>, CmdError> {
+    let doc = cx.doc;
+    if p.plate.is_some() {
+        return Err(CmdError::refused("`plate` is for one thing: put them on the fitted plate one at a time."));
+    }
+    let all = Together::of(doc, p)?;
+    let faces: BTreeSet<Face> = all.devices.iter().map(|(f, _)| f.place.face).chain(all.items.iter().map(|(_, it)| it.face)).collect();
+    if p.face.is_some() && faces.len() > 1 {
+        return Err(CmdError::refused("They are on different sides: move them to another side one side at a time."));
+    }
+    let first = all.devices.first().map(|(_, e)| *e).or_else(|| all.items.first().map(|(_, it)| it.enclosure));
+    let cp = first.and_then(|e| doc.enclosures().get(&e)).map_or_else(String::new, |e| code(doc, e));
+    let named = all.words(doc);
+    let reply = |changed, message, proposed| PanelMoveReply {
+        device: all.devices.first().map(|(f, _)| f.device),
+        item: all.items.first().filter(|_| all.devices.is_empty()).map(|(id, _)| *id),
+        changed,
+        message,
+        proposed,
+    };
+    if p.by == [0.0, 0.0] && p.face.is_none_or(|face| faces.contains(&face)) {
+        return Ok(Outcome::answer(reply(false, format!("{named} are already there."), None)));
+    }
+    let mut ops = Vec::new();
+    for (id, before) in &all.items {
+        ops.extend(move_item(doc, *id, before.clone(), p.by, p.face, None)?.ops);
+    }
+    let mut message = format!("Moved {named} on {cp}.");
+    let mut planned = Planned::default();
+    for (f, e) in &all.devices {
+        super::has_face(doc, *e, p.face.unwrap_or(f.place.face))?;
+        let mut place = landing(doc, *e, f, p.by, p.face);
+        if place.rail.is_some_and(|r| all.items.iter().any(|(id, _)| *id == r)) {
+            // That rail goes away from under it.
+            place = PanelPlacement { at: shifted(f.place.at, p.by), rail: None, ..place };
+        }
+        ops.extend(place_op(doc, f, place));
+        let enc = doc.enclosures().get(e).ok_or(CmdError::NotFound(Noun::Object))?;
+        let page = doc.representations().get(&f.rep).map(|r| r.page).ok_or(CmdError::NotFound(Noun::Object))?;
+        let own = propose(doc, &ops, cx.ids, f.device, page, enc, mode)?;
+        ops.extend(own.ops.iter().cloned());
+        message = with_proposal(doc, message, f.device, enc, &own);
+        planned.set.extend(own.set);
+        planned.conflicts.extend(own.conflicts);
+        planned.moved += own.moved;
+    }
+    let proposed = Some(proposals::reply(doc, &planned));
+    if ops.is_empty() {
+        return Ok(Outcome::answer(reply(false, format!("{named} are already there."), proposed)));
+    }
+    Ok(Outcome::edit(format!("Move {named} on {cp}"), ops, reply(true, message, proposed)).echo_message())
+}
+
 impl Generic for PanelMoveCmd {
     const TITLE: &'static str = "Panel Move";
 
     fn run(p: PanelMoveParams, cx: &mut Cx<'_>) -> Result<Outcome<PanelMoveReply>, CmdError> {
         let doc = cx.doc;
         let mode = Mode::of(p.location.as_deref(), Aspect::Location)?;
+        if !(p.devices.is_empty() && p.items.is_empty()) {
+            return move_together(&p, cx, &mode);
+        }
         match subject(doc, p.device.as_deref(), p.item)? {
             Subjected::Item(id, before) => {
                 let before = *before;

@@ -227,7 +227,7 @@ impl<'a> WiringRows<'a> {
         match field {
             F::Description => c.description().map(ToString::to_string),
             F::Type => c.cable_type.as_ref().map(|t| ecad_model::registry::styles::name(&self.work, &crate::styles::cable::CATALOGUE, t)),
-            F::Cores => c.offer.as_ref().map(ToString::to_string),
+            F::Cores => crate::cables::cores_shown(&self.work, id).filter(|(_, from)| *from == crate::cables::Source::Here).map(|(text, _)| text),
             F::Length => c.length.map(|l| format!("{l} m")),
             F::Shield => c.shield.map(|s| ecad_model::Word::word(s).to_string()),
             F::Manufacturer => c.value(MANUFACTURER_KEY),
@@ -380,7 +380,7 @@ fn with_size(text: &str, size: Option<&str>, comma_is_decimal: bool) -> Result<S
     use ecad_model::objects::styles::cable::CoreOffer;
     let text = text.trim();
     let (Some(size), Ok(offer)) = (size, crate::cables::cores::parse_core_offer(text)) else { return Ok(text.to_string()) };
-    if offer.size().is_some() || matches!(offer, CoreOffer::Listed(_)) {
+    if offer.size().is_some() || matches!(offer, CoreOffer::BySize(_) | CoreOffer::Listed(_)) {
         return Ok(text.to_string());
     }
     let between = if text.ends_with(|c: char| c.is_ascii_digit()) { "x" } else { "" };

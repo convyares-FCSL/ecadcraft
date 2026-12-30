@@ -6,6 +6,7 @@
 //! (`<name>-dark.png`), and Help shows the one of its own theme. A picture of the page alone is the same in both, so it
 //! is taken once.
 
+use crate::common::{self};
 use std::path::{Path, PathBuf};
 
 use ecad_app::commands::actions;
@@ -20,7 +21,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use serde_json::{Value, json};
 
-use crate::canvas::mouse::{Collect, Deltas, shot};
+use crate::canvas::mouse::{Deltas, shot};
 use crate::pages::project_panel::{doc, rev3_app};
 
 /// The folder the pictures are written to, set by `cargo xtask guide-pictures`.
@@ -87,9 +88,9 @@ const PICTURES: &[Picture] = &[
     }),
     window("drawing-wheel", Project::Demo, |s| {
         s.page("Control");
-        let r = s.crop([10.0, 139.5], [73.0, 175.5]);
+        let r = s.crop([45.0, 104.5], [108.0, 140.5]);
         // On the outline of -K01's coil.
-        s.press([42.5, 155.0], PointerButton::Secondary);
+        s.press([77.5, 120.0], PointerButton::Secondary);
         r.shrink2(vec2(120.0, 0.0))
     }),
     window("drawing-prompt", Project::Demo, |s| {
@@ -139,7 +140,7 @@ const PICTURES: &[Picture] = &[
         s.page("Control");
         // The 0 V wire runs under the coil: the table stands clear of it.
         s.run("setdefault", json!({"key": "print.contact_table_gap", "value": "18"}));
-        s.crop([14.0, 96.0], [104.0, 160.8])
+        s.crop([49.0, 61.0], [139.0, 125.8])
     }),
     page("references-arrows", Project::Demo, |s| {
         s.new_page();
@@ -152,7 +153,7 @@ const PICTURES: &[Picture] = &[
     }),
     page("references-cable", Project::Demo, |s| {
         s.page("Field");
-        s.crop([25.0, 238.0], [95.0, 272.0])
+        s.crop([50.0, 238.0], [120.0, 272.0])
     }),
     window("connectors-builder", Project::Demo, |s| {
         s.new_page();
@@ -227,17 +228,7 @@ impl Stage {
         app.shell.state.theme = Choice::One(theme);
         // Neither is printed.
         (app.shell.state.grid, app.shell.state.points_shown) = (false, false);
-        let mut h = Harness::builder()
-            .with_context_setup(ecad_app::shell::runtime::install_headless)
-            .with_size(vec2(1920.0, 1080.0))
-            .renderer(Collect(deltas.clone()))
-            .build_ui_state(
-                |ui, t: &mut App| {
-                    t.logic(&ui.ctx().clone());
-                    t.ui(ui);
-                },
-                app,
-            );
+        let mut h = common::built(common::Opts::new().size(1920.0, 1080.0).deltas(Some(deltas.clone())).app(app));
         h.run_steps(5);
         if matches!(project, Project::Demo) {
             h.state_mut().close_project();

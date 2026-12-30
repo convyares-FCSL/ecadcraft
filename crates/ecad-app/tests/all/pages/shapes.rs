@@ -7,18 +7,12 @@ use ecad_canvas::geom::Vec2;
 use ecad_model::{Color, FillPattern, Item, ItemKind, PageId, Primitive};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
-use serde_json::{Value, json};
+use serde_json::json;
 
-use crate::common::ById;
+use crate::common::{press_id as press, run};
 use crate::pages::project_panel::{Deltas, doc, take};
 
 type H = Harness<'static, App>;
-
-fn run(h: &mut H, cmd: &str, params: Value) -> Value {
-    let v = h.state_mut().cad.run(cmd, params).unwrap_or_else(|e| panic!("{cmd}: {e}"));
-    h.run_steps(2);
-    v
-}
 
 /// The circles on `page`, from left to right.
 fn circles(h: &mut H, page: PageId) -> Vec<Item> {
@@ -34,11 +28,6 @@ fn circles(h: &mut H, page: PageId) -> Vec<Item> {
 fn pick(h: &mut H, x: f64, y: f64) {
     let at = h.state().cad.canvas.xf.unwrap().to_screen(Vec2::new(x, y));
     crate::common::click(h, at);
-    h.run_steps(4);
-}
-
-fn press(h: &mut H, id: &str) {
-    h.get_by_id(id).click();
     h.run_steps(4);
 }
 

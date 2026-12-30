@@ -588,11 +588,6 @@ impl Views {
         }
     }
 
-    /// Whether the rows about the generated pages are of the document as it is.
-    pub fn pages_checked(&self) -> bool {
-        !self.pages_stale
-    }
-
     /// Mark the check rows as they are on `doc`: [`Views::moved_checks`] tells what changed after it. `false` when the list
     /// is not built yet, and nothing is marked.
     pub fn mark_checks(&mut self, doc: &Document) -> bool {

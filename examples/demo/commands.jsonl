@@ -13,44 +13,46 @@
 
 // What comes in at -X01, so that a circuit tried in Simulation, the volt drops and the currents need not ask.
 {"command":"setdefault","params":{"key":"wiring.incoming_supply","value":"400/230 V 3~ 50 Hz"}}
-// The coils stand 15 mm over the 0 V line they share: their contact tables stand under it, and that of -Q11 over the contactor below it.
+// A contact table stands at the right of its symbol, clear of the motor's wires; those of the coils stand under them. The coils
+// stand 15 mm over the 0 V line they share, and their tables under that line.
+{"command":"projectprops","params":{"contact_mirror":"right"}}
 {"command":"setdefault","params":{"key":"print.contact_table_gap","value":"22.5"}}
 
 // ---------------------------------------------------------------- page 1: Power distribution
 // Incoming supply on -X01, the main isolator, the L1-L3, N and PE buses across the sheet, and the 24 V supply.
 {"command":"renamepage","params":{"page":"$page1","title":"Power distribution"}}
-{"command":"place","params":{"symbol":"terminal_block","at":[45,260],"tag":"X01"},"as":"x1"}
-{"command":"place","params":{"symbol":"terminal_block","at":[50,260],"tag":"X01"}}
-{"command":"place","params":{"symbol":"terminal_block","at":[55,260],"tag":"X01"}}
-{"command":"place","params":{"symbol":"terminal_block","at":[60,260],"tag":"X01"}}
-{"command":"place","params":{"symbol":"terminal_block_pe","at":[65,260],"tag":"X01"}}
-{"command":"place","params":{"symbol":"isolator3","at":[50,235],"tag":"Q01"},"as":"q1"}
-{"command":"wire","params":{"points":[[45,260],[45,240]],"potential":"L1"}}
-{"command":"wire","params":{"points":[[50,260],[50,240]],"potential":"L2"}}
-{"command":"wire","params":{"points":[[55,260],[55,240]],"potential":"L3"}}
-{"command":"wire","params":{"points":[[45,230],[45,215],[380,215]],"potential":"L1"}}
-{"command":"wire","params":{"points":[[50,230],[50,210],[380,210]],"potential":"L2"}}
-{"command":"wire","params":{"points":[[55,230],[55,205],[380,205]],"potential":"L3"}}
-{"command":"place","params":{"symbol":"continuation","at":[380,215],"rotation":90,"name":"L1"}}
+{"command":"place","params":{"symbol":"terminal_block","at":[70,260],"tag":"X01"},"as":"x1"}
+{"command":"place","params":{"symbol":"terminal_block","at":[75,260],"tag":"X01"}}
+{"command":"place","params":{"symbol":"terminal_block","at":[80,260],"tag":"X01"}}
+{"command":"place","params":{"symbol":"terminal_block","at":[85,260],"tag":"X01"}}
+{"command":"place","params":{"symbol":"terminal_block_pe","at":[90,260],"tag":"X01"}}
+{"command":"place","params":{"symbol":"isolator3","at":[75,235],"tag":"Q01"},"as":"q1"}
+{"command":"wire","params":{"points":[[70,260],[70,240]],"potential":"L1"}}
+{"command":"wire","params":{"points":[[75,260],[75,240]],"potential":"L2"}}
+{"command":"wire","params":{"points":[[80,260],[80,240]],"potential":"L3"}}
+{"command":"wire","params":{"points":[[70,230],[70,220],[380,220]],"potential":"L1"}}
+{"command":"wire","params":{"points":[[75,230],[75,210],[380,210]],"potential":"L2"}}
+{"command":"wire","params":{"points":[[80,230],[80,200],[380,200]],"potential":"L3"}}
+{"command":"place","params":{"symbol":"continuation","at":[380,220],"rotation":90,"name":"L1"}}
 {"command":"place","params":{"symbol":"continuation","at":[380,210],"rotation":90,"name":"L2"}}
-{"command":"place","params":{"symbol":"continuation","at":[380,205],"rotation":90,"name":"L3"}}
-{"command":"place","params":{"symbol":"mcb2","at":[245,170],"tag":"Q02"},"as":"q2"}
-{"command":"wire","params":{"points":[[245,215],[245,180]],"potential":"L1"}}
-{"command":"place","params":{"symbol":"psu","at":[250,140],"tag":"G01"},"as":"g1"}
-{"command":"wire","params":{"points":[[245,165],[245,150]],"potential":"L1"}}
-{"command":"wire","params":{"points":[[250,165],[250,150]],"potential":"N"}}
+{"command":"place","params":{"symbol":"continuation","at":[380,200],"rotation":90,"name":"L3"}}
+{"command":"place","params":{"symbol":"mcb2","at":[245,145],"tag":"Q02"},"as":"q2"}
+{"command":"wire","params":{"points":[[245,220],[245,155]],"potential":"L1"}}
+{"command":"place","params":{"symbol":"psu","at":[250,115],"tag":"G01"},"as":"g1"}
+{"command":"wire","params":{"points":[[245,140],[245,125]],"potential":"L1"}}
+{"command":"wire","params":{"points":[[250,140],[250,125]],"potential":"N"}}
 // N and PE run from the incoming terminals to the control supply breaker and the PSU, and PE on to the motor starter page
 // on a line of its own, so the motor is earthed from -X01:5 and not through the PSU.
-{"command":"wire","params":{"points":[[60,260],[60,200],[250,200],[250,180]]},"as":"nbus"}
+{"command":"wire","params":{"points":[[85,260],[85,190],[250,190],[250,155]]},"as":"nbus"}
 {"command":"potential","params":{"wire":"$nbus.wire","value":"N"}}
-{"command":"wire","params":{"points":[[65,260],[65,195],[255,195],[255,150]]},"as":"pebus"}
+{"command":"wire","params":{"points":[[90,260],[90,180],[255,180],[255,125]]},"as":"pebus"}
 {"command":"potential","params":{"wire":"$pebus.wire","value":"PE"}}
-{"command":"wire","params":{"points":[[65,195],[65,190],[380,190]],"potential":"PE"}}
-{"command":"place","params":{"symbol":"continuation","at":[380,190],"rotation":90,"name":"PE"}}
-{"command":"place","params":{"symbol":"continuation","at":[250,110],"name":"24V"}}
-{"command":"place","params":{"symbol":"continuation","at":[255,110],"name":"0V"}}
-{"command":"wire","params":{"points":[[250,135],[250,110]],"potential":"24V"}}
-{"command":"wire","params":{"points":[[255,135],[255,110]],"potential":"0V"}}
+{"command":"wire","params":{"points":[[90,180],[90,170],[380,170]],"potential":"PE"}}
+{"command":"place","params":{"symbol":"continuation","at":[380,170],"rotation":90,"name":"PE"}}
+{"command":"place","params":{"symbol":"continuation","at":[380,85],"rotation":90,"name":"24V"}}
+{"command":"place","params":{"symbol":"continuation","at":[380,95],"rotation":90,"name":"0V"}}
+{"command":"wire","params":{"points":[[250,110],[250,85],[380,85]],"potential":"24V"}}
+{"command":"wire","params":{"points":[[255,110],[255,95],[380,95]],"potential":"0V"}}
 {"command":"setprop","params":{"device":"$x1.device","key":"description","value":"Incoming supply 400 V 3~ N PE"}}
 {"command":"setprop","params":{"device":"$q1.device","key":"description","value":"Main isolator"}}
 {"command":"partset","params":{"device":"$q1.device","manufacturer":"Generic","manufacturer_part_no":"ISO-3P-25A"}}
@@ -64,36 +66,37 @@
 
 // ---------------------------------------------------------------- page 2: Motor starter
 // The pump's power circuit: motor circuit breaker, contactor, overload relay, then cable -W01 to the field with
-// the motor's earth in its green-yellow core.
+// the motor's earth in its green-yellow core. The phases come in from page 1 along the top, the earth under them.
 {"command":"newpage","params":{"title":"Motor starter"}}
-{"command":"place","params":{"symbol":"continuation","at":[45,270],"rotation":180,"name":"L1"}}
-{"command":"place","params":{"symbol":"continuation","at":[50,270],"rotation":180,"name":"L2"}}
-{"command":"place","params":{"symbol":"continuation","at":[55,270],"rotation":180,"name":"L3"}}
-{"command":"place","params":{"symbol":"continuation","at":[95,270],"rotation":180,"name":"PE"}}
-{"command":"place","params":{"symbol":"mpcb3","at":[50,240],"tag":"Q11"},"as":"q11"}
-{"command":"wire","params":{"points":[[45,270],[45,250]],"potential":"L1"}}
-{"command":"wire","params":{"points":[[50,270],[50,250]],"potential":"L2"}}
-{"command":"wire","params":{"points":[[55,270],[55,250]],"potential":"L3"}}
-{"command":"place","params":{"symbol":"power3","at":[50,200],"tag":"K01"},"as":"k1"}
-{"command":"wire","params":{"points":[[45,235],[45,205]],"potential":"L1"}}
-{"command":"wire","params":{"points":[[50,235],[50,205]],"potential":"L2"}}
-{"command":"wire","params":{"points":[[55,235],[55,205]],"potential":"L3"}}
-{"command":"place","params":{"symbol":"overload3","at":[50,170],"tag":"F11"},"as":"f11"}
-{"command":"wire","params":{"points":[[45,195],[45,175]],"potential":"L1"}}
-{"command":"wire","params":{"points":[[50,195],[50,175]],"potential":"L2"}}
-{"command":"wire","params":{"points":[[55,195],[55,175]],"potential":"L3"}}
-{"command":"wire","params":{"points":[[45,165],[45,105]],"potential":"L1"}}
-{"command":"wire","params":{"points":[[50,165],[50,105]],"potential":"L2"}}
-{"command":"wire","params":{"points":[[55,165],[55,105]],"potential":"L3"}}
-{"command":"wire","params":{"points":[[95,270],[95,150],[60,150],[60,105]],"potential":"PE"}}
-{"command":"cableslash","params":{"from":[38,128],"to":[67,132],"tag":"-W01"},"as":"w1"}
-{"command":"addreference","params":{"cable":"$w1.cable","direction":"to","at":[52.5,100]}}
+{"command":"place","params":{"symbol":"continuation","at":[25,275],"rotation":270,"name":"L1"}}
+{"command":"place","params":{"symbol":"continuation","at":[25,265],"rotation":270,"name":"L2"}}
+{"command":"place","params":{"symbol":"continuation","at":[25,255],"rotation":270,"name":"L3"}}
+{"command":"place","params":{"symbol":"continuation","at":[25,135],"rotation":270,"name":"PE"}}
+{"command":"place","params":{"symbol":"mpcb3","at":[250,225],"tag":"Q11"},"as":"q11"}
+{"command":"wire","params":{"points":[[25,275],[245,275],[245,235]],"potential":"L1"}}
+{"command":"wire","params":{"points":[[25,265],[250,265],[250,235]],"potential":"L2"}}
+{"command":"wire","params":{"points":[[25,255],[255,255],[255,235]],"potential":"L3"}}
+{"command":"place","params":{"symbol":"power3","at":[250,190],"tag":"K01"},"as":"k1"}
+{"command":"wire","params":{"points":[[245,220],[245,195]],"potential":"L1"}}
+{"command":"wire","params":{"points":[[250,220],[250,195]],"potential":"L2"}}
+{"command":"wire","params":{"points":[[255,220],[255,195]],"potential":"L3"}}
+{"command":"place","params":{"symbol":"overload3","at":[250,160],"tag":"F11"},"as":"f11"}
+{"command":"wire","params":{"points":[[245,185],[245,165]],"potential":"L1"}}
+{"command":"wire","params":{"points":[[250,185],[250,165]],"potential":"L2"}}
+{"command":"wire","params":{"points":[[255,185],[255,165]],"potential":"L3"}}
+{"command":"wire","params":{"points":[[245,155],[245,90]],"potential":"L1"}}
+{"command":"wire","params":{"points":[[250,155],[250,90]],"potential":"L2"}}
+{"command":"wire","params":{"points":[[255,155],[255,90]],"potential":"L3"}}
+{"command":"wire","params":{"points":[[25,135],[260,135],[260,90]],"potential":"PE"}}
+{"command":"cableslash","params":{"from":[238,113],"to":[267,117],"tag":"-W01"},"as":"w1"}
+{"command":"addreference","params":{"cable":"$w1.cable","direction":"to","at":[252.5,85]}}
 {"command":"setprop","params":{"device":"$q11.device","key":"description","value":"Pump motor breaker"}}
 {"command":"partset","params":{"device":"$q11.device","manufacturer":"Generic","manufacturer_part_no":"MPCB-2.5-4A"}}
 {"command":"setprop","params":{"device":"$q11.device","key":"rating","value":"2.5–4 A, 50 kA"}}
 {"command":"setprop","params":{"device":"$k1.device","key":"description","value":"Pump contactor"}}
 {"command":"partset","params":{"device":"$k1.device","manufacturer":"Generic","manufacturer_part_no":"CT-9A-24VDC"}}
 {"command":"setprop","params":{"device":"$k1.device","key":"function","value":"PUMP"}}
+{"command":"setprop","params":{"device":"$k1.device","key":"mirror","value":"below"}}
 {"command":"setprop","params":{"device":"$k1.device","key":"rating","value":"coil 24 V DC, 3 W, AC-3 9 A, 4 kW"}}
 {"command":"setprop","params":{"device":"$f11.device","key":"description","value":"Pump overload"}}
 {"command":"setprop","params":{"device":"$f11.device","key":"rating","value":"2.5–4 A, class 10"}}
@@ -102,37 +105,38 @@
 // Stop, start, the contactor's seal-in and coil, the overload's NC contact, and the running lamp.
 // The selector -S11 leads the line from the stop button one of two ways: by hand to the start button and the seal-in, in Auto to
 // the contact of the PLC's relay -K11. Neither way does anything while the selector stands on the other.
+// Each path has a column of its own, wide enough for the texts beside its symbols; the coil and the lamp stand on one line.
 {"command":"newpage","params":{"title":"Control"}}
-{"command":"place","params":{"symbol":"continuation","at":[45,280],"rotation":180,"name":"24V"}}
-{"command":"place","params":{"symbol":"mcb1","at":[45,250],"tag":"Q03"},"as":"q3"}
-{"command":"place","params":{"symbol":"pbnc","at":[45,225],"tag":"S01"},"as":"s1"}
-{"command":"place","params":{"symbol":"pbno","at":[45,205],"tag":"S02"},"as":"s2"}
-{"command":"place","params":{"symbol":"no","at":[65,205],"tag":"K01"}}
-{"command":"place","params":{"symbol":"nc","at":[45,180],"tag":"F11"}}
-{"command":"place","params":{"symbol":"coil","at":[45,155],"tag":"K01"}}
-{"command":"place","params":{"symbol":"sel","at":[125,215],"tag":"S11"},"as":"s3"}
-{"command":"place","params":{"symbol":"nc","at":[90,215],"tag":"S11"},"as":"s3h"}
-{"command":"place","params":{"symbol":"no","at":[155,180],"tag":"K01"}}
-{"command":"place","params":{"symbol":"lamp","at":[155,155],"tag":"H01"},"as":"h1"}
-{"command":"wire","params":{"points":[[45,280],[45,260]],"potential":"24V"}}
-{"command":"wire","params":{"points":[[45,245],[45,230]],"potential":"24V"}}
-{"command":"wire","params":{"points":[[45,235],[155,235],[155,185]],"potential":"24V"}}
-{"command":"wire","params":{"points":[[45,220],[90,220]],"potential":"24V"}}
-{"command":"wire","params":{"points":[[90,220],[125,220]],"potential":"24V"}}
-{"command":"wire","params":{"points":[[90,210],[65,210]],"potential":"24V"}}
-{"command":"wire","params":{"points":[[65,210],[45,210]],"potential":"24V"}}
-{"command":"place","params":{"symbol":"no","at":[125,190],"tag":"K11"},"as":"k2"}
-{"command":"wire","params":{"points":[[125,210],[125,195]],"potential":"24V"}}
-{"command":"text","params":{"at":[94,216],"text":"Hand","height":2}}
-{"command":"text","params":{"at":[131,214],"text":"Auto","height":2}}
-{"command":"wire","params":{"points":[[45,200],[45,185]],"potential":"24V"}}
-{"command":"wire","params":{"points":[[65,200],[65,195],[45,195]],"potential":"24V"}}
-{"command":"wire","params":{"points":[[125,185],[45,185]],"potential":"24V"}}
-{"command":"wire","params":{"points":[[45,175],[45,160]],"potential":"24V"}}
-{"command":"wire","params":{"points":[[155,175],[155,160]],"potential":"24V"}}
-{"command":"place","params":{"symbol":"continuation","at":[25,135],"rotation":270,"name":"0V"}}
-{"command":"wire","params":{"points":[[45,150],[45,135],[25,135]]}}
-{"command":"wire","params":{"points":[[155,150],[155,135],[45,135]]}}
+{"command":"place","params":{"symbol":"continuation","at":[25,280],"rotation":270,"name":"24V"}}
+{"command":"place","params":{"symbol":"mcb1","at":[80,255],"tag":"Q03"},"as":"q3"}
+{"command":"place","params":{"symbol":"pbnc","at":[80,230],"tag":"S01"},"as":"s1"}
+{"command":"place","params":{"symbol":"pbno","at":[80,180],"tag":"S02"},"as":"s2"}
+{"command":"place","params":{"symbol":"no","at":[140,180],"tag":"K01"}}
+{"command":"place","params":{"symbol":"nc","at":[80,150],"tag":"F11"}}
+{"command":"place","params":{"symbol":"coil","at":[80,120],"tag":"K01"}}
+{"command":"place","params":{"symbol":"sel","at":[230,205],"tag":"S11"},"as":"s3"}
+{"command":"place","params":{"symbol":"nc","at":[140,205],"tag":"S11"},"as":"s3h"}
+{"command":"place","params":{"symbol":"no","at":[330,150],"tag":"K01"}}
+{"command":"place","params":{"symbol":"lamp","at":[330,120],"tag":"H01"},"as":"h1"}
+{"command":"wire","params":{"points":[[25,280],[80,280],[80,265]],"potential":"24V"}}
+{"command":"wire","params":{"points":[[80,250],[80,235]],"potential":"24V"}}
+{"command":"wire","params":{"points":[[80,240],[330,240],[330,155]],"potential":"24V"}}
+{"command":"wire","params":{"points":[[80,225],[80,215],[140,215],[140,210]],"potential":"24V"}}
+{"command":"wire","params":{"points":[[140,215],[230,215],[230,210]],"potential":"24V"}}
+{"command":"wire","params":{"points":[[140,200],[140,185]],"potential":"24V"}}
+{"command":"wire","params":{"points":[[140,190],[80,190],[80,185]],"potential":"24V"}}
+{"command":"place","params":{"symbol":"no","at":[230,175],"tag":"K11"},"as":"k2"}
+{"command":"wire","params":{"points":[[230,200],[230,180]],"potential":"24V"}}
+{"command":"text","params":{"at":[148,203],"text":"Hand","height":2}}
+{"command":"text","params":{"at":[238,203],"text":"Auto","height":2}}
+{"command":"wire","params":{"points":[[80,175],[80,155]],"potential":"24V"}}
+{"command":"wire","params":{"points":[[140,175],[140,170],[80,170]],"potential":"24V"}}
+{"command":"wire","params":{"points":[[230,170],[230,160],[80,160]],"potential":"24V"}}
+{"command":"wire","params":{"points":[[80,145],[80,125]],"potential":"24V"}}
+{"command":"wire","params":{"points":[[330,145],[330,125]],"potential":"24V"}}
+{"command":"place","params":{"symbol":"continuation","at":[25,100],"rotation":270,"name":"0V"}}
+{"command":"wire","params":{"points":[[80,115],[80,100],[25,100]]}}
+{"command":"wire","params":{"points":[[330,115],[330,100],[80,100]]}}
 {"command":"setprop","params":{"device":"$q3.device","key":"description","value":"Control circuit breaker"}}
 {"command":"setprop","params":{"device":"$q3.device","key":"rating","value":"C4, 6 kA, 1P"}}
 {"command":"setprop","params":{"device":"$s1.device","key":"description","value":"Stop"}}
@@ -150,32 +154,32 @@
 // and Checks lists it (Device with no part).
 {"command":"newpage","params":{"title":"Field"}}
 {"command":"pageprops","params":{"location":"+FIELD"}}
-{"command":"addreference","params":{"cable":"$w1.cable","direction":"from","link":"auto","at":[52.5,265],"toward":[52.5,245]}}
-{"command":"place","params":{"symbol":"terminal_block","at":[45,215],"tag":"X02"},"as":"x2a"}
-{"command":"place","params":{"symbol":"terminal_block","at":[50,215],"tag":"X02"},"as":"x2b"}
-{"command":"place","params":{"symbol":"terminal_block","at":[55,215],"tag":"X02"},"as":"x2c"}
-{"command":"place","params":{"symbol":"terminal_block_pe","at":[60,215],"tag":"X02"},"as":"x2d"}
-{"command":"wire","params":{"points":[[45,245],[45,215]]},"as":"c1"}
-{"command":"wire","params":{"points":[[50,245],[50,215]]},"as":"c2"}
-{"command":"wire","params":{"points":[[55,245],[55,215]]},"as":"c3"}
-{"command":"wire","params":{"points":[[60,245],[60,215]]},"as":"c4"}
+{"command":"addreference","params":{"cable":"$w1.cable","direction":"from","link":"auto","at":[77.5,265],"toward":[77.5,245]}}
+{"command":"place","params":{"symbol":"terminal_block","at":[70,215],"tag":"X02"},"as":"x2a"}
+{"command":"place","params":{"symbol":"terminal_block","at":[75,215],"tag":"X02"},"as":"x2b"}
+{"command":"place","params":{"symbol":"terminal_block","at":[80,215],"tag":"X02"},"as":"x2c"}
+{"command":"place","params":{"symbol":"terminal_block_pe","at":[85,215],"tag":"X02"},"as":"x2d"}
+{"command":"wire","params":{"points":[[70,245],[70,215]]},"as":"c1"}
+{"command":"wire","params":{"points":[[75,245],[75,215]]},"as":"c2"}
+{"command":"wire","params":{"points":[[80,245],[80,215]]},"as":"c3"}
+{"command":"wire","params":{"points":[[85,245],[85,215]]},"as":"c4"}
 {"command":"potential","params":{"wire":"$c1.wire","value":"L1"}}
 {"command":"potential","params":{"wire":"$c2.wire","value":"L2"}}
 {"command":"potential","params":{"wire":"$c3.wire","value":"L3"}}
 {"command":"potential","params":{"wire":"$c4.wire","value":"PE"}}
-{"command":"place","params":{"symbol":"motor3","at":[50,175],"tag":"M01"},"as":"m1"}
-{"command":"wire","params":{"points":[[45,215],[45,185]]}}
-{"command":"wire","params":{"points":[[50,215],[50,185]]}}
-{"command":"wire","params":{"points":[[55,215],[55,185]]}}
-{"command":"wire","params":{"points":[[60,215],[60,185]]}}
-{"command":"locationbox","params":{"location":"+JB1","corners":[[25,205],[70,225]],"proposal":"move"}}
-{"command":"place","params":{"symbol":"continuation","at":[145,270],"rotation":180,"name":"24V"}}
-{"command":"place","params":{"symbol":"nc","at":[145,230],"tag":"K01"}}
-{"command":"place","params":{"symbol":"lamp","at":[145,200],"tag":"H02"},"as":"h2"}
-{"command":"place","params":{"symbol":"continuation","at":[145,170],"name":"0V"}}
-{"command":"wire","params":{"points":[[145,270],[145,235]]}}
-{"command":"wire","params":{"points":[[145,225],[145,205]],"potential":"24V"}}
-{"command":"wire","params":{"points":[[145,195],[145,170]]}}
+{"command":"place","params":{"symbol":"motor3","at":[75,175],"tag":"M01"},"as":"m1"}
+{"command":"wire","params":{"points":[[70,215],[70,185]]}}
+{"command":"wire","params":{"points":[[75,215],[75,185]]}}
+{"command":"wire","params":{"points":[[80,215],[80,185]]}}
+{"command":"wire","params":{"points":[[85,215],[85,185]]}}
+{"command":"locationbox","params":{"location":"+JB1","corners":[[40,205],[100,225]],"proposal":"move"}}
+{"command":"place","params":{"symbol":"continuation","at":[185,270],"rotation":180,"name":"24V"}}
+{"command":"place","params":{"symbol":"nc","at":[185,230],"tag":"K01"}}
+{"command":"place","params":{"symbol":"lamp","at":[185,200],"tag":"H02"},"as":"h2"}
+{"command":"place","params":{"symbol":"continuation","at":[185,170],"name":"0V"}}
+{"command":"wire","params":{"points":[[185,270],[185,235]]}}
+{"command":"wire","params":{"points":[[185,225],[185,205]],"potential":"24V"}}
+{"command":"wire","params":{"points":[[185,195],[185,170]]}}
 {"command":"setprop","params":{"device":"$x2a.device","key":"description","value":"Motor terminals"}}
 {"command":"setprop","params":{"device":"$m1.device","key":"description","value":"Pump motor 1.1 kW"}}
 {"command":"partset","params":{"device":"$m1.device","manufacturer":"Generic","manufacturer_part_no":"MOT-110-4P"}}
@@ -185,17 +189,17 @@
 {"command":"setprop","params":{"device":"$h2.device","key":"rating.current","value":"20 mA"}}
 // The sump level sensor -B01 has its own M12 plug: the connector is the sensor's sub-part X01, so it prints -B01 X01.
 // Pins 1, 3 and 4 say what they carry, which the connector plan lists; pin 2 is not used. Its signal goes to the PLC.
-{"command":"place","params":{"symbol":"prox3","at":[220,230],"tag":"B01"},"as":"b1"}
+{"command":"place","params":{"symbol":"prox3","at":[300,230],"tag":"B01"},"as":"b1"}
 {"command":"setprop","params":{"device":"$b1.device","key":"description","value":"Sump level"}}
 {"command":"setprop","params":{"device":"$b1.device","key":"rating.supply","value":"24 V DC"}}
 {"command":"setprop","params":{"device":"$b1.device","key":"current_drawn","value":"0.01"}}
-{"command":"place","params":{"symbol":"continuation","at":[215,270],"rotation":180,"name":"24V"}}
-{"command":"wire","params":{"points":[[215,270],[215,235]]}}
-{"command":"place","params":{"symbol":"continuation","at":[200,215],"rotation":270,"name":"0V"}}
-{"command":"wire","params":{"points":[[215,225],[215,215],[200,215]]}}
-{"command":"place","params":{"symbol":"continuation","at":[250,215],"rotation":90,"name":"24V-20"}}
-{"command":"wire","params":{"points":[[225,225],[225,215],[250,215]],"potential":"24V"}}
-{"command":"connector","params":{"halves":"plug","family":"m12","pins":4,"names":"numbers","descriptions":{"1":"Supply 24 V","3":"Supply 0 V","4":"Level signal"},"layout":"row","at":[220,195]},"as":"xb1"}
+{"command":"place","params":{"symbol":"continuation","at":[295,270],"rotation":180,"name":"24V"}}
+{"command":"wire","params":{"points":[[295,270],[295,235]]}}
+{"command":"place","params":{"symbol":"continuation","at":[270,215],"rotation":270,"name":"0V"}}
+{"command":"wire","params":{"points":[[295,225],[295,215],[270,215]]}}
+{"command":"place","params":{"symbol":"continuation","at":[340,215],"rotation":90,"name":"24V-20"}}
+{"command":"wire","params":{"points":[[305,225],[305,215],[340,215]],"potential":"24V"}}
+{"command":"connector","params":{"halves":"plug","family":"m12","pins":4,"names":"numbers","descriptions":{"1":"Supply 24 V","3":"Supply 0 V","4":"Level signal"},"layout":"row","at":[300,195]},"as":"xb1"}
 {"command":"subpart","params":{"device":"$xb1.device","of":"-B01","name":"X01"}}
 {"command":"setlocation","params":{"device":"$xb1.device","value":"+FIELD"}}
 
@@ -276,6 +280,7 @@
 {"command":"setprop","params":{"device":"-N11S02","key":"description","value":"Digital inputs"}}
 {"command":"partset","params":{"device":"-N11S02","manufacturer":"Generic","manufacturer_part_no":"PLC-DI4"}}
 {"command":"setprop","params":{"device":"$k2.device","key":"description","value":"Pump on, from the PLC"}}
+{"command":"setprop","params":{"device":"$k2.device","key":"mirror","value":"below"}}
 {"command":"partset","params":{"device":"$k2.device","manufacturer":"Generic","manufacturer_part_no":"REL-24VDC-1NO"}}
 {"command":"setprop","params":{"device":"$k2.device","key":"rating","value":"coil 24 V DC, 1.2 W"}}
 {"command":"setprop","params":{"device":"$h3.device","key":"description","value":"Fault"}}

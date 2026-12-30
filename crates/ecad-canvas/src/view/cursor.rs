@@ -169,7 +169,7 @@ pub(super) fn track(app: &mut CadApp, xf: &Xf, ctx: &egui::Context, raw: Option<
 fn cycled_snap(app: &mut CadApp, raw: Vec2, xf: &Xf) -> Option<SnapHit> {
     let reach = app.session.settings.aperture / xf.scale;
     let tab = std::mem::take(&mut app.canvas.snap_tab);
-    let prompt = app.session.current_prompt().filter(Prompt::asks_place).filter(|_| app.session.pending_window.is_none());
+    let prompt = app.session.current_prompt().filter(|p| p.asks_place() && !p.held && app.session.pending_window.is_none());
     let cycle = &mut app.canvas.snap_cycle;
     if prompt.is_none() || cycle.is_some_and(|c| c.anchor.dist(raw) > reach) {
         *cycle = None;

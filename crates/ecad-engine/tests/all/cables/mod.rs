@@ -1,6 +1,9 @@
+mod core_numbers;
+mod core_sizes;
 pub(crate) mod cores;
+mod cores_box;
 pub(crate) mod draw;
-mod drawn;
+pub(crate) mod drawn;
 pub(crate) mod fan_labels;
 pub(crate) mod joint_labels;
 pub(crate) mod manager;

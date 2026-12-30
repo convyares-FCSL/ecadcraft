@@ -23,7 +23,8 @@ use ecad_model::{DeviceId, Document, PageId, Pt};
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 
-use crate::checks::{Fill, Sentence};
+use crate::checks::shown::Place;
+use crate::checks::{About, Fill, Sentence, marks};
 use crate::language::{Language, Prints};
 use crate::pages::generated::Goes;
 use crate::plc::node::NodeRef;
@@ -36,7 +37,7 @@ pub const NO_SLOTS: &str = "No PLC slots with channels.";
 /// Most targets one wire of a channel names, of the terminals it passes through and again of what it reaches.
 pub(crate) const MAX_TARGETS: usize = 8;
 /// The fields of a row the PLC manager edits, with the command that writes each.
-pub(crate) const EDITABLE: [(&str, &str); 13] = [
+pub(crate) const EDITABLE: [(&str, &str); 14] = [
     ("address", "plcchannel"),
     ("pins", "plcchannel"),
     ("text", "plcchannel"),
@@ -50,6 +51,7 @@ pub(crate) const EDITABLE: [(&str, &str); 13] = [
     ("unit", "plcchannel"),
     ("safety", "plcchannel"),
     ("not_used", "plcchannel"),
+    ("test_pulse", "testpulse"),
 ];
 
 /// What a channel is wired to: another connection point on its nets.
@@ -99,6 +101,8 @@ pub struct Row {
     pub typed: bool,
     /// Its points' terminals: those drawn, and of a channel not drawn those its slot's terminals say.
     pub pins: Vec<(ecad_model::ChannelRole, String)>,
+    /// Its points, when it is drawn.
+    pub points: Vec<ecad_model::ConnectionPointId>,
     /// Its slot's other terminals that serve it: its common, its supply, its shield.
     pub beside: Vec<(TerminalRole, String)>,
     /// Where they come from.
@@ -136,6 +140,8 @@ pub struct Row {
     pub safe_fixed: Option<&'static str>,
     /// Whether it is a safety channel, its own or its slot's (`None`: nobody says).
     pub safety: Option<ChannelSafety>,
+    /// The test pulse it gives or expects.
+    pub test_pulse: Option<crate::wires::pulses::Shown>,
     /// The Test column, always `None` for now.
     pub test: crate::plc::signals::TestState,
 }
@@ -247,6 +253,16 @@ impl Row {
         self.signal.as_ref().is_some_and(|s| s.kind().has_range())
     }
 
+    /// Whether its signal is known and is of a kind with no range (a digital one).
+    pub fn lacks_range(&self) -> bool {
+        self.signal.is_some() && !self.has_range()
+    }
+
+    /// Whether its signal is known and its slot has no state to put it in when it stops (an input).
+    pub fn lacks_safe_state(&self) -> bool {
+        self.signal.is_some() && self.safe_shown().is_none()
+    }
+
     /// The part of its range that `field` shows: [`Field::Min`], [`Field::Max`] or [`Field::Unit`].
     pub fn shown(&self, field: Field) -> String {
         let Some(r) = &self.range else { return String::new() };
@@ -277,6 +293,19 @@ impl Row {
             (None, Some(d)) => Some((d.as_str(), true)),
             (None, None) => None,
         }
+    }
+
+    /// Whether it is stated to be a safety channel, itself or by its slot.
+    pub fn is_safety(&self) -> bool {
+        self.safety == Some(ChannelSafety::Safety)
+    }
+
+    /// What it is, as its checks are looked for: its points, or the channel itself while it is not drawn.
+    pub fn of(&self) -> marks::Row {
+        if self.points.is_empty() {
+            return vec![Place::Channel(self.slot, self.index)];
+        }
+        self.points.iter().map(|t| About::ConnectionPoint(*t).into()).collect()
     }
 
     /// A spare channel.
@@ -357,7 +386,7 @@ pub fn rows_of(doc: &Document, plc: &Plc, slot: &SlotData) -> Vec<Row> {
             }
             nets.push(id);
             let mut land =
-                Landed { pins: vec![(*role, pin.clone())], wire: ecad_model::connectivity::wiring::net_number(doc, net), ..Landed::default() };
+                Landed { pins: vec![(*role, pin.clone())], wire: ecad_model::connectivity::wiring::number_seen(doc, net), ..Landed::default() };
             for o in &net.connection_points {
                 let Some(term) = doc.connection_points().get(o) else { continue };
                 if term.device() == Some(slot.id) {
@@ -408,6 +437,7 @@ pub fn rows_of(doc: &Document, plc: &Plc, slot: &SlotData) -> Vec<Row> {
             address_out,
             typed,
             pins,
+            points: ch.map(|c| c.points.iter().map(|(_, t, _)| *t).collect()).unwrap_or_default(),
             beside: crate::plc::terminals::beside(doc, slot.id, i),
             terminals_from: slot.terminals_from,
             state: slot.state(i),
@@ -416,6 +446,7 @@ pub fn rows_of(doc: &Document, plc: &Plc, slot: &SlotData) -> Vec<Row> {
             safe_default,
             safe_fixed: kind.and_then(|k| crate::plc::signals::safe_fixed(k, slot.safety_of(i))),
             safety: slot.safety_of(i),
+            test_pulse: crate::wires::pulses::of_channel(doc, slot.id, i),
             range: ch.and_then(|c| c.range.clone()),
             signal: signal.cloned(),
             mixed,
@@ -557,6 +588,7 @@ impl ReportColumn for ChannelColumn {
             C::Drawn => "Drawn",
             C::ChannelType => "Channel type",
             C::NotUsed => "Marked not used",
+            C::TestPulse => "Test pulse",
             C::TerminalsFrom => "Terminals",
         }
     }
@@ -604,12 +636,12 @@ fn cell_of(c: ChannelColumn, r: &Row, lang: Language) -> Cell {
             Some(s) => crate::plc::signals::signal_words(lang, s).to_string(),
             None => String::new(),
         }),
-        C::Range => Cell::ok(r.range.as_ref().map(ToString::to_string).unwrap_or_default()),
+        C::Range => Cell::ok(r.range.as_ref().map(ToString::to_string).unwrap_or_default()).or_not_applicable(r.lacks_range()),
         C::Safety => Cell::word(r.safety.map(ChannelSafety::label).unwrap_or_default()),
         C::SafeState => match (r.safe_fixed, r.safe_shown()) {
             (Some(s), _) => Cell::said(Sentence::new("{value} (fixed)").with("value", crate::plc::signals::safe_said(s))),
             (None, Some((s, _))) => Cell::said(crate::plc::signals::safe_said(s)),
-            (None, None) => Cell::default(),
+            (None, None) => Cell::default().or_not_applicable(r.lacks_safe_state()),
         },
         C::Terminal => Cell::said(terminals_words(r)),
         C::Wire => Cell::ok(wires_words(r)),
@@ -620,6 +652,7 @@ fn cell_of(c: ChannelColumn, r: &Row, lang: Language) -> Cell {
         C::Drawn => yes(r.drawn),
         C::ChannelType => Cell::ok(r.signal.as_ref().map(|s| crate::plc::signals::kind_code(s.kind())).unwrap_or_default()),
         C::NotUsed => yes(r.not_used),
+        C::TestPulse => r.test_pulse.as_ref().map(|p| Cell::said(p.said())).unwrap_or_default(),
         C::TerminalsFrom => Cell::word(r.terminals_from.label()),
         C::Node | C::Location | C::Network | C::NetworkAddress | C::Slot | C::SlotTag | C::PlcType | C::Manufacturer | C::ManufacturerPartNo => {
             Cell::default()
@@ -678,7 +711,7 @@ impl ListRows for ChannelColumn {
     /// The slots in no node are last.
     fn under(by: Option<Self>, x: &Read<'_>, r: &ChannelRow) -> Under {
         let last = by == Some(ChannelColumn::SlotTag) && r.node.is_none();
-        Under { part: u8::from(last), words: by.map(|c| c.heading(x, r)) }
+        Under { part: usize::from(last), words: by.map(|c| c.heading(x, r)) }
     }
 
     fn on_page(self, _: &Read<'_>, r: &ChannelRow) -> Option<Cell> {
@@ -721,7 +754,7 @@ impl ListRows for ChannelColumn {
             }
             by => by.into_iter().collect(),
         };
-        [heading, vec![C::State, C::Typed, C::Drawn, C::ChannelType, C::NotUsed, C::TerminalsFrom]]
+        [heading, vec![C::State, C::Typed, C::Drawn, C::ChannelType, C::NotUsed, C::TestPulse, C::TerminalsFrom]]
     }
 
     fn goes(self, r: &ChannelRow) -> Option<Goes> {
@@ -751,7 +784,7 @@ impl ListRows for ChannelColumn {
             C::Page => 22.0,
             C::Slot => 14.0,
             C::Typed | C::Drawn | C::NotUsed | C::ChannelType | C::PlcType => 18.0,
-            C::Node | C::SlotTag | C::Location | C::State | C::TerminalsFrom => 26.0,
+            C::Node | C::SlotTag | C::Location | C::State | C::TestPulse | C::TerminalsFrom => 26.0,
             C::Network | C::NetworkAddress | C::Manufacturer => 36.0,
             C::ManufacturerPartNo => 50.0,
         })

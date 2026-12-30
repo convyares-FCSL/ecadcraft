@@ -2,18 +2,12 @@
 //! cable"): the command line says so at once and Checks keeps the row, naming the wire, the core and the cable. The
 //! move is made and the cable stays as it was. What still belongs to the cable says nothing.
 
-use ecad_model::{CableId, ConnectionPointId, End, RouteId, WireId};
-use serde_json::{Value, json};
+use ecad_model::{CableId, ConnectionPointId, End, Route, RouteId, WireId};
+use serde_json::json;
 
-use crate::common::points_at;
+use crate::common::{points_at, run};
 use crate::pages::project_panel::{doc, head};
 use crate::shell::on_the_demo::{H, demo};
-
-fn run(h: &mut H, id: &str, p: Value) -> Value {
-    let r = h.state_mut().cad.run(id, p.clone()).unwrap_or_else(|e| panic!("{id} {p}: {e}"));
-    h.run_steps(2);
-    r
-}
 
 /// The command line's lines about a core that runs apart from its cable.
 fn told(h: &H) -> Vec<String> {
@@ -105,11 +99,15 @@ fn a_core_of_the_demo_cable_moved_to_another_place_is_said_and_checked() {
     h.run_steps(3);
     let k = doc(&mut h).cables_tagged("-W01")[0];
     let d = doc(&mut h);
-    let route = *d.routes().iter().find(|(_, r)| r.page == page && r.points.first().is_some_and(|p| (p.x, p.y) == (45.0, 265.0))).unwrap().0;
+    // Its line there, from the cable's reference down.
+    let core = wire_of(&mut h, k, "1");
+    let on_page = |id: &RouteId, r: &Route| r.page == page && ecad_electrical::wires::routes::wire_of_route(&d, *id) == Some(core);
+    let (route, line) = d.routes().iter().filter(|(id, r)| on_page(id, r)).max_by(|a, b| a.1.points[0].y.total_cmp(&b.1.points[0].y)).unwrap();
+    let (route, beside) = (*route, line.points[0].x + 70.0);
     assert!(rows(&mut h, k).is_empty());
     // To +FIELD or back into the cabinet: said. To another device in +JB1: still the cable's two places.
     for (location, two_steps, apart) in [("+FIELD", false, true), ("+CP1", false, true), ("+JB1", false, false), ("+FIELD", true, true)] {
-        run(&mut h, "place", json!({"symbol": "lamp", "at": [80, 235], "tag": "H77"}));
+        run(&mut h, "place", json!({"symbol": "lamp", "at": [beside, 235], "tag": "H77"}));
         let d = doc(&mut h);
         let lamp = d.components_tagged("-H77")[0];
         run(&mut h, "setlocation", json!({"device": lamp.hex(), "value": location}));

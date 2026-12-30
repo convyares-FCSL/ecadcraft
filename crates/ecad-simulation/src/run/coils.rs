@@ -11,10 +11,11 @@
 
 use std::collections::{BTreeSet, VecDeque};
 
-use super::super::model::{Coil, Figures, Latching, Point, Release, Releases, Timer, TimerFunction};
+use super::super::model::{Coil, Figures, Latching, Point, Release, Releases, Timer};
 use super::super::solve::Solution;
 use super::felt::{Felt, Over, Taker};
 use super::{Fault, Timing};
+use ecad_model::objects::behaviour::TimerFunction;
 
 /// A coil chatters when it moves more often than this in [`CHATTER_MS`].
 const CHATTER_MOVES: usize = 10;

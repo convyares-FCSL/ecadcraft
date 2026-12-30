@@ -7,15 +7,18 @@
 //! **Update map.** The rows are taken again when the report models were worked out again, whole; the pages that show the list
 //! when the project changed. Any other frame reads nothing.
 
+use crate::checks::column::Checked as _;
+use ecad_electrical::checks::About;
+use ecad_electrical::checks::marks::{Marks, Row};
 use std::collections::BTreeMap;
 
 use ecad_electrical::reports::ReportColumn;
 use ecad_electrical::reports::kept::{Listed, ReportModels, RowsOf, rank_of};
 use ecad_model::naming::order::Rank;
 use ecad_model::objects::report::{self, ListColumn, SortLine};
-use ecad_model::{DeviceId, Document, PageId, Pt};
+use ecad_model::{ConnectionPointId, DeviceId, Document, PageId, Pt};
 use ecad_widgets::table::export::Grid;
-use ecad_widgets::table::{Cell, Changed, Column, ColumnId, Dir, Table, TableEvent, TableSource, Width};
+use ecad_widgets::table::{Cell, Changed, Column, ColumnId, Dir, Holds, Table, TableEvent, TableSource, Width};
 use eframe::egui;
 
 use crate::reports::panel::Reports;
@@ -30,6 +33,16 @@ pub struct PlainSource<C> {
     /// The columns the rows have, in order: a user field without a name has none.
     fields: Vec<C>,
     rows: ReportRows,
+    /// What each row is.
+    are: Vec<Row>,
+    checks: crate::checks::column::RowChecks,
+}
+
+impl<C: ListColumn + ReportColumn> crate::checks::column::Checked for PlainSource<C> {
+    crate::checks::column::kept!();
+    fn row_of(&self, key: usize) -> Row {
+        self.are.get(key).cloned().unwrap_or_default()
+    }
 }
 
 impl<C: ListColumn + ReportColumn> PlainSource<C> {
@@ -51,7 +64,11 @@ impl<C: ListColumn + ReportColumn> TableSource for PlainSource<C> {
         &self.rows.keys
     }
     fn cell(&self, key: usize, col: ColumnId) -> Cell {
+        if col == crate::checks::column::CHECKS {
+            return self.checks_cell(key);
+        }
         match Self::field(col).and_then(|c| self.read(key, c)) {
+            Some(c) if c.not_applicable => Cell::NotApplicable,
             Some(c) => Cell::Text(c.said.as_ref().map_or_else(|| c.text.clone(), crate::text::said)),
             None => Cell::Empty,
         }
@@ -62,7 +79,7 @@ impl<C: ListColumn + ReportColumn> TableSource for PlainSource<C> {
     /// Every column's, shown or not, as a report's search reads them.
     fn words(&self, key: usize) -> String {
         let cells = self.rows.rows.get(key).into_iter().flatten();
-        cells.map(|c| c.text.to_lowercase()).collect::<Vec<_>>().join("\u{1f}")
+        cells.map(|c| c.value().to_lowercase()).collect::<Vec<_>>().join("\u{1f}")
     }
     fn rank(&self, key: usize, col: ColumnId) -> Option<Rank> {
         let c = Self::field(col)?;
@@ -75,7 +92,6 @@ impl<C: ListColumn + ReportColumn> TableSource for PlainSource<C> {
 pub struct Words {
     /// The table with no rows.
     pub empty: &'static str,
-    pub filter: &'static str,
     /// Why Its page is greyed: no row picked, and one drawn nowhere.
     pub pick_first: &'static str,
     pub not_drawn: &'static str,
@@ -89,11 +105,22 @@ pub struct Words {
 pub trait PlainRows: ListColumn + ReportColumn {
     /// Its table's id, and what the table is called.
     const TABLE: (&'static str, &'static str);
+    /// The columns that name a row: they stay in view.
+    const NAMES: &'static [Self];
     fn words() -> Words;
     /// What each row of the list worked out is.
     fn at(of: &RowsOf) -> Vec<RowAt>;
+    /// The columns it opens with besides those of the ready-made report, by what the list has.
+    fn also_opens(_: &RowsOf) -> &'static [Self] {
+        &[]
+    }
     /// How wide the column is at first.
     fn wide(self) -> f32;
+    /// What the column holds, by which it stands. A list that reads across, clamp to clamp or socket to plug, keeps its
+    /// report's order.
+    fn holds(self) -> Holds {
+        Holds::Own
+    }
 }
 
 /// What a row of the list is.
@@ -102,8 +129,19 @@ pub struct RowAt {
     /// The device it is of, and which part of it (a pin's name).
     pub device: DeviceId,
     pub part: String,
+    /// What it is, as its checks are looked for.
+    pub is: Row,
+    /// Its points, where it is drawn.
+    pub points: Vec<ConnectionPointId>,
     /// Where it is drawn.
     pub go: Option<(PageId, Pt)>,
+}
+
+impl RowAt {
+    /// A row that is its `points`.
+    pub(crate) fn drawn(device: DeviceId, part: String, points: Vec<ConnectionPointId>, go: Option<(PageId, Pt)>) -> Self {
+        RowAt { device, part, is: points.iter().map(|t| About::ConnectionPoint(*t).into()).collect(), points, go }
+    }
 }
 
 /// The list whose columns are `C`.
@@ -117,6 +155,7 @@ pub struct PlainList<C: PlainRows> {
     pub at: Vec<RowAt>,
     /// The columns it opens with, and what it is grouped by then: the ready-made report's.
     opens: Vec<C>,
+    also_opens: &'static [C],
     opens_by: Option<C>,
     seen: Option<(u64, u64)>,
     /// It is shown: kept in step only then.
@@ -132,12 +171,13 @@ impl<C: PlainRows> Default for PlainList<C> {
         table.empty = C::words().empty;
         let ready_made = report::ready_made(C::READY_MADE).and_then(|r| C::choices(&r.lists).cloned());
         Self {
-            source: PlainSource { cols: Vec::new(), fields: Vec::new(), rows: ReportRows::default() },
+            source: PlainSource { cols: Vec::new(), fields: Vec::new(), rows: ReportRows::default(), are: Vec::new(), checks: Default::default() },
             table,
             pages: Pages::default(),
             at: Vec::new(),
             opens_by: ready_made.as_ref().and_then(|c| c.group.as_ref()).map(|g| g.field),
             opens: ready_made.into_iter().flat_map(|c| c.columns).map(|c| c.field).collect(),
+            also_opens: &[],
             seen: None,
             shown: false,
             wanted: None,
@@ -170,6 +210,7 @@ impl<C: PlainRows> PlainList<C> {
         let names = o.field_names();
         let named = |c: &C| c.field().is_none_or(|f| f.user_no().is_none() || names.contains_key(&f));
         self.source.fields = C::ALL.iter().copied().filter(named).collect();
+        self.also_opens = C::also_opens(&of);
         let last = self.source.fields.iter().rev().copied().find(|c| self.opens.contains(c));
         self.source.cols = self
             .source
@@ -178,12 +219,18 @@ impl<C: PlainRows> PlainList<C> {
             .filter_map(|c| {
                 let title = c.field().and_then(|f| names.get(&f).cloned()).map_or(c.header().into(), std::borrow::Cow::Owned);
                 let wide = if Some(*c) == last { Width::Remainder } else { Width::Initial(c.wide()) };
-                let column = Column::read(Self::id(*c)?.0, title, wide).groupable();
-                Some(if self.opens.contains(c) { column } else { column.off_until_ticked() })
+                let column = Column::read(Self::id(*c)?.0, title, wide).groupable().holds(c.holds());
+                let column = if C::NAMES.contains(c) { column.stays() } else { column };
+                Some(if self.opens_with(*c) { column } else { column.off_until_ticked() })
             })
             .collect();
+        // Before its page, the last of what is its own.
+        let at = self.source.cols.iter().position(|c| c.holds == Holds::Page).unwrap_or(self.source.cols.len());
+        self.source.cols.insert(at, crate::checks::column::column());
         self.source.rows.take(table);
         let was = std::mem::replace(&mut self.at, C::at(&of));
+        self.source.are = self.at.iter().map(|r| r.is.clone()).collect();
+        self.source.checks.copied();
         if !self.table.selection.is_empty() {
             let now: BTreeMap<_, _> = self.at.iter().enumerate().map(|(k, r)| ((r.device, r.part.as_str()), k)).collect();
             self.table.selection.remap(|k| was.get(k).and_then(|r| now.get(&(r.device, r.part.as_str()))).copied());
@@ -193,6 +240,10 @@ impl<C: PlainRows> PlainList<C> {
             let by = self.opens_by.and_then(Self::id);
             self.table.view.set_group(&self.source, by);
         }
+    }
+
+    fn opens_with(&self, c: C) -> bool {
+        self.opens.contains(&c) || self.also_opens.contains(&c)
     }
 
     /// What it is grouped by.
@@ -211,7 +262,7 @@ impl<C: PlainRows> PlainList<C> {
         let sort = sort.and_then(|(col, dir)| Some(SortLine { field: PlainSource::<C>::field(col)?, descending: dir == Dir::Desc }));
         // The columns it opens with are no choice: the page then has the ready-made list's own.
         let shown: Vec<C> = self.table.columns_shown(&self.source).into_iter().filter_map(PlainSource::<C>::field).collect();
-        let own = self.source.fields.iter().copied().filter(|c| self.opens.contains(c));
+        let own = self.source.fields.iter().copied().filter(|c| self.opens_with(*c));
         let as_it_opens = shown.iter().copied().eq(own);
         OnScreen {
             search: self.table.query.trim().to_string(),
@@ -256,6 +307,8 @@ pub trait PlainView {
     /// The box that puts it on a page, and what its head has for that.
     fn dialog(&self, asked: Asked, names: &Names) -> ToPage;
     fn head(&self, writable: bool) -> Head;
+    /// Bring the marks of its rows up to date; the row whose checks were asked for.
+    fn follow_marks(&mut self, doc: &Document, marks: Option<&Marks>) -> Option<crate::checks::column::Asked>;
     /// Draw the table. Returns where the row opened is drawn (a double-click or Enter).
     fn show(&mut self, ui: &mut egui::Ui) -> Option<(PageId, Pt)>;
 
@@ -317,9 +370,15 @@ impl<C: PlainRows> PlainView for PlainList<C> {
     fn head(&self, writable: bool) -> Head {
         Head::of(&self.pages, self.differs(), writable)
     }
+    fn follow_marks(&mut self, doc: &Document, marks: Option<&Marks>) -> Option<crate::checks::column::Asked> {
+        crate::checks::column::follow(&mut self.table, &mut self.source, doc, marks)
+    }
     fn show(&mut self, ui: &mut egui::Ui) -> Option<(PageId, Pt)> {
         let mut go = None;
         for e in self.table.show(ui, &self.source) {
+            if self.source.asks_checks(&e) {
+                continue;
+            }
             match e {
                 TableEvent::GoTo { key, .. } | TableEvent::Open(key) => go = self.at.get(key).and_then(|r| r.go),
                 TableEvent::Export(what) => crate::workspace::export(ui, what),

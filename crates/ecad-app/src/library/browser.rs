@@ -368,7 +368,7 @@ pub(crate) fn paint_symbol(p: &egui::Painter, rect: Rect, d: &Definition, ink: C
     let at = |q: Pt| place.to_screen(q);
     let st = Stroke::new(((0.35 * s) as f32).clamp(1.0, 2.0), ink);
     for g in &d.graphics {
-        match g {
+        match &g.shape {
             Primitive::Text { at: a, height, value, .. } => {
                 p.text(at(*a), Align2::LEFT_BOTTOM, value, ecad_widgets::style::ui_font(((*height * s) as f32 * 1.25).clamp(5.0, 14.0)), ink);
             }

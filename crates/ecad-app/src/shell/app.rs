@@ -189,6 +189,9 @@ pub fn window_title(project: Option<&str>, info: Option<&BranchInfo>) -> String 
 type EcadStyleKey = (&'static str, Option<egui::Theme>, ecad_widgets::Theme);
 
 /// The app's state around the page view's [`CadApp`].
+///
+/// The app is moved whole as it starts, and each step that hands it on has a copy of it on the stack, of which a program's main
+/// thread has 1 MB on Windows. So its large parts are boxed.
 pub struct App {
     pub cad: CadApp,
     pub(crate) project: Option<ProjectHandle>,
@@ -196,7 +199,7 @@ pub struct App {
     /// the project summary.
     pub developer: developer::Developer,
     /// The read-only debugger panel (closed until opened from ECAD Dev).
-    pub debugger: Debugger,
+    pub debugger: Box<Debugger>,
     /// Lists are built on the calling thread, not on the background pool (headless runs).
     pub builds_inline: bool,
     /// Whether the computer is set to dark, as the program reads it each frame; `None` where the computer does not say.
@@ -206,25 +209,25 @@ pub struct App {
     pub release_build: ecad_engine::background::Jobs<(Option<String>, bool, ecad_engine::releases::release::View)>,
     pub release_asked: Option<(Option<String>, bool, ecad_engine::background::At)>,
     /// The Project panel.
-    pub panel: ProjectPanel,
+    pub panel: Box<ProjectPanel>,
     /// The symbol search window, opened from the ECAD tab's Find Symbol.
     pub search: crate::library::search::SymbolSearch,
     /// The ribbon's open list and switcher.
     pub ribbon: crate::shell::ribbon::RibbonState,
     /// The Library workspace (the browser, or the symbol builder).
-    pub library: library::Library,
+    pub library: Box<library::Library>,
     /// The Release workspace.
     pub publish: publish::Publish,
     /// What the inspector's property rows show and ask for.
     pub props: crate::settings::sheets::Shared,
     /// Settings, a place you visit (its section, the Standards screen, the inspector's rows).
-    pub settings: settings::Settings,
+    pub settings: Box<settings::Settings>,
     /// Live agent access (preference, listener, bridge sessions, the session shown).
     pub agent: agent::Agent,
-    /// The circuit being tried in Simulation, as the window shows it. Boxed as the dialogs are.
+    /// The circuit being tried in Simulation, as the window shows it.
     pub simulation: Box<crate::simulation::Simulation>,
     /// The shell around the drawing (workspaces, panels, the developer switch).
-    pub shell: shell::Shell,
+    pub shell: Box<shell::Shell>,
     /// The project's files: snapshots, the file dialog, Save As and closing.
     pub files: Files,
     /// What stands behind Home's list: pictures, looks at the files.
@@ -239,7 +242,7 @@ pub struct App {
     pub(crate) branch: BranchView,
     /// What each copy the app keeps was built for.
     pub seen: Seen,
-    /// The open dialogs and what they wait on. Boxed: a third of the app's own size, which is moved whole as it starts.
+    /// The open dialogs and what they wait on.
     pub dialogs: Box<Dialogs>,
 }
 
@@ -373,6 +376,15 @@ pub struct Hover {
     pub delay: f64,
     /// The other page of the reference under the pointer, pictured under its description.
     pub(crate) other: Option<crate::pages::preview::Preview>,
+    /// What a drag has just put down under the pointer.
+    pub(crate) put_down: Option<PutDown>,
+}
+
+/// Where the things of a drag stand since it ended. Their description would cover their wires.
+pub(crate) struct PutDown {
+    pub(crate) on: Vec<ecad_canvas::geom::Bounds2>,
+    /// Since when the pointer has been at rest there (egui time, seconds).
+    pub(crate) still: f64,
 }
 
 /// The branch facts and the revision shown.
@@ -461,6 +473,8 @@ pub struct Dialogs {
     pub merge: Option<crate::history::merge_dialog::MergeDialog>,
     /// Add to project (a generated page), when open.
     pub add_page: Option<crate::pages::add_page::AddPage>,
+    /// Which PLC slots go on pages, while it is asked.
+    pub add_slots: Option<crate::plc::add_slots::AddSlots>,
     /// Add to project or Update page from a list whose choices a report page takes, when open.
     pub to_page: Option<crate::reports::to_page::ToPage>,
     /// The Renumber dialog, also Finalise numbering, when open.
@@ -565,24 +579,24 @@ impl App {
         // ECAD's translations for the words the page view draws (prompts, command labels).
         crate::text::install();
         let props: crate::settings::sheets::Shared = Arc::default();
-        let mut shell = shell::Shell::new(Arc::clone(&props));
+        let mut shell = Box::new(shell::Shell::new(Arc::clone(&props)));
         shell.notes.extend(shell::keymap::load(&shell::host::host().settings));
         App {
             cad,
             project: None,
             developer: developer::Developer::default(),
-            debugger: Debugger::default(),
+            debugger: Box::default(),
             builds_inline: false,
             computer_dark: None,
             release_build: Default::default(),
             release_asked: None,
-            panel: ProjectPanel::default(),
+            panel: Box::default(),
             search: crate::library::search::SymbolSearch::default(),
             ribbon: crate::shell::ribbon::RibbonState::default(),
-            library: library::Library::default(),
+            library: Box::default(),
             publish: publish::Publish::default(),
             props,
-            settings: settings::Settings::default(),
+            settings: Box::default(),
             agent,
             shell,
             files: Files {
@@ -620,7 +634,7 @@ impl App {
             },
             recents: Default::default(),
             command: CommandField { text: String::new(), hint: None, focus: false, focus_drawing: false },
-            hover: Hover { under: None, lines: None, delay: HOVER_DELAY, other: None },
+            hover: Hover { under: None, lines: None, delay: HOVER_DELAY, other: None, put_down: None },
             page_lines: Default::default(),
             branch: BranchView { info: None, seen: None, rev: 0, panel_revision: None, revisions_seen: 0 },
             seen: Seen {
@@ -664,6 +678,7 @@ impl App {
                 excel: None,
                 import_list: None,
                 add_page: None,
+                add_slots: None,
                 to_page: None,
                 issue_prompt: None,
                 issue_after_finalise: None,
@@ -896,6 +911,8 @@ impl App {
         self.print_to_paper_window(ui.ctx());
         self.excel_window(ui.ctx());
         self.add_page_window(ui.ctx());
+        self.add_slots_window(ui.ctx());
+        self.tell_plc_menus();
         self.show_to_page(ui.ctx());
         self.issue_prompt_window(ui.ctx());
         self.preview_window(ui.ctx());
@@ -1102,7 +1119,6 @@ impl App {
         let previewed = self.dialogs.preview.as_ref().map(|v| v.page);
         let number = std::mem::take(&mut self.seen.bom_number_shown);
         let checks = &mut self.panel.checks;
-        let wires = self.dialogs.reports.as_mut().filter(|r| r.wires_shown).map(|r| &mut r.wires);
         let _ = p.configure(&mut self.cad.session, |p| {
             p.warm.inline = inline;
             checks.building = !p.pump_checks();
@@ -1117,9 +1133,6 @@ impl App {
             }
             if !checks.building {
                 checks.sync(serial, p);
-                if let Some(wires) = wires {
-                    wires.sync_checks(serial, checks.changed(), p);
-                }
             }
         });
         p.follow_reports(&mut self.cad.session, false);

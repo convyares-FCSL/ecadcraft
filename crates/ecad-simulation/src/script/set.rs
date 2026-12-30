@@ -118,6 +118,14 @@ impl TestSet {
         serde_json::to_string_pretty(&self.written())
     }
 
+    /// The file of `test` alone, for a place that has its name beside it: in the file that is blank, so that it stands once.
+    ///
+    /// # Errors
+    /// As [`TestSet::to_json`].
+    pub fn to_keep(test: &Script) -> serde_json::Result<String> {
+        TestSet { setup: Setup::default(), tests: vec![Script { test: String::new(), ..test.clone() }] }.to_json()
+    }
+
     fn written(&self) -> WrittenSet<'_> {
         WrittenSet { format: Format::One, setup: &self.setup, tests: self.tests.iter().map(Script::written_in_a_set).collect() }
     }

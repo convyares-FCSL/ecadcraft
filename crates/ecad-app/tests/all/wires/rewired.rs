@@ -23,7 +23,7 @@ use super::volt_drop::{demo, run};
 use super::ways_to_a_load::{contact, lamp, line};
 use crate::cables::worst_line::pin;
 use crate::canvas::mouse::{Deltas, doc, head};
-use crate::common::{ById, has_key};
+use crate::common::{ById, has_key, press_id as answer};
 
 /// A wire's type, colour, size and look, wherever each comes from.
 type Shown = (Option<String>, Option<String>, Option<String>, String);
@@ -83,11 +83,6 @@ fn typed(h: &mut H, name: &str, col: ColumnId, text: &str) {
 /// What the question says of 24V.
 fn asked(h: &H) -> Vec<String> {
     h.query_all_by_label_contains("24V: ").filter_map(|n| n.accesskit_node().value().or_else(|| n.accesskit_node().label())).collect()
-}
-
-fn answer(h: &mut H, id: &str) {
-    h.get_by_id(id).click();
-    h.run_steps(4);
 }
 
 fn size(h: &mut H, name: &str) -> Option<String> {
@@ -361,7 +356,7 @@ fn a_test_pulse_an_output_gives_is_shown_and_not_stored() {
 }
 
 /// The wire selected on its page, with Properties beside it.
-fn selected(h: &mut H, w: WireId) {
+pub(crate) fn selected(h: &mut H, w: WireId) {
     let page = *ecad_electrical::wires::routes::wire_pages(&doc(h), w).iter().next().unwrap();
     h.state_mut().set_workspace(ecad_app::shell::Workspace::Draw);
     h.state_mut().show_page(page).unwrap();
@@ -391,7 +386,7 @@ fn cell(h: &mut H, w: WireId, col: ColumnId) -> String {
 }
 
 /// `value` picked in cell `col` of wire `w` by the words of its row in the list.
-fn pick_in_wires(h: &mut H, w: WireId, col: ColumnId, words: &str) {
+pub(crate) fn pick_in_wires(h: &mut H, w: WireId, col: ColumnId, words: &str) {
     super::rating::show(h, ecad_app::shell::ListsView::Wires);
     let v = &mut h.state_mut().dialogs.reports.as_mut().unwrap().wires;
     let k = v.source.ids.iter().position(|x| *x == w).unwrap();
@@ -423,7 +418,7 @@ fn a_wire_says_where_each_value_comes_from_and_gives_one_back() {
     let id = run(h, "setstyle", json!({"catalogue": "wire", "new": true, "name": "Control wire"}))["id"].as_str().unwrap().to_string();
     pick_in_wires(h, by_hand, WIRE_TYPE, "Control wire");
     assert_eq!(cell(h, by_hand, WIRE_TYPE), "Control wire (by hand)");
-    pick_in_wires(h, by_hand, COLOUR, "OG");
+    pick_in_wires(h, by_hand, COLOUR, "Orange");
     assert_eq!(cell(h, by_hand, COLOUR), "OG (by hand)");
 
     // In Properties: a link under each value by hand, and none under one that is its potential's.

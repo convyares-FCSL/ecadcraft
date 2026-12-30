@@ -9,7 +9,7 @@ on this page is made up to show the arithmetic. What each word means
 The **Calculations** workspace has two tabs in the ribbon, **Power** and **Heat**: they choose what the
 table shows. Power's ribbon has **Its page** (the page the picked source is drawn on) and **In Panels** (the source on its panel page) in **Go to**, **Inrush** (its column), **Diversity** and **Above warn** (only the sources above the warn
 level) in **Show**, and **Columns** and
-**Export** (the rows shown, as CSV or Excel) in **Data**. The table's head has the filter and the counts.
+**Export** (the rows shown, as CSV or Excel) in **Data**. The table's head has **Search** and the counts.
 
 ## What Power reads
 
@@ -125,12 +125,12 @@ of its location: the location box's typed **panel temperature**, else the enclos
 temperature (see Heat; worked out from the loads before derating), else none (no derating). A source
 derated to nothing with a load on it is **over**. When the enclosure's temperature rests on the loads whose current is
 known only, it is at least that warm, and the source may give less: its capacity reads `at most 4.8 A`. A current drawn over that is
-still found; within it the check is not made, **Check** reads `no load data`, and Checks says so in one note for the source.
+still found; within it the check is not made, and Checks says so in one note for the source.
 A panel temperature you type is taken as it is.
 
 **A load with no current** is never counted as nothing. The sums of every source over it, through the breakers and
-power supplies between, are of the loads whose current is known: **Current drawn** and **Inrush** read `at least 2 A`, and **Check**
-`no load data`. What is over already is still found (`-Q03's loads draw at least 5 A, by those whose current is known; its
+power supplies between, are of the loads whose current is known: **Current drawn** and **Inrush** read
+`at least 2 A`. What is over already is still found (`-Q03's loads draw at least 5 A, by those whose current is known; its
 capacity is 4 A`). Within the capacity, or with no known load at all, the check is not made, and Checks says so in
 one note for the source.
 
@@ -147,7 +147,7 @@ breaker on that is not named.
 source above and the wires between and above read `at least` too. The wire that brings the draw left
 out has no load given. A lamp's own lead still reads the lamp.
 
-**What is not followed is said.** A source reads `at least` (Check: `no load data`), and so does everything above it, where
+**What is not followed is said.** A source reads `at least`, and so does everything above it, where
 current goes on past it to something that no source counts:
 
 - from a breaker fed from its load side, a PLC slot's analogue output, a relay output whose common is not drawn, a slot with two supply points of different
@@ -168,8 +168,8 @@ reads `loads draw 10.004 A; its capacity is 10 A`, and 80.3 % reads `80.3 %` nex
 **Power** shows one row per source, each under the source that feeds it (a chevron folds a
 source's branches; with the row's cursor on it, Left folds and Right unfolds): Source, Type, Potential, Capacity, Current drawn, Inrush, **Load (%)** (a bar of the current drawn against
 the capacity with a tick at the warn level, then the percent; it turns the warning colour above the warn level
-and the error colour over 100 %) and Check (a tick when fine, else `above 80 %`, `over`, `inrush over`, `no capacity`,
-`no load data`). **Inrush** off hides the Inrush column; **Diversity** off counts every group all on.
+and the error colour over 100 %) and [Checks](workspace.md#the-checks-column). A source with loads whose capacity is not known has
+`no capacity` under Capacity. **Inrush** off hides the Inrush column; **Diversity** off counts every group all on.
 Both are the window's, not the project's. Clicking a column sorts by it and lists every row flat; a third
 click on it, or a click on Source, brings the tree back. The head counts the sources, those above the warn
 level and over (`none above 80 %` when there are none), and the loads that have no data. A selected row stays selected as the project changes, as
@@ -293,7 +293,7 @@ and its inside temperature against its limit (`Inside 38.2 °C of 40 °C`, or `I
 follow the interface language when it changes. A card's edge is the
 warning colour above the warn level and the error colour when over. Under the cards, the **heat sources**
 table lists every device of every enclosure (Enclosure column) or, with a card selected, of that one:
-Placed (`plate`, `door`, `not placed`), Heat loss at rated load, Load (%), Scaling, Heat loss and Check (`no heat loss typed`).
+Placed (`plate`, `door`, `not placed`), Heat loss at rated load, Load (%), Scaling, Heat loss, Note (`no heat loss typed`) and [Checks](workspace.md#the-checks-column).
 With no enclosure it says how to make one; with cards but no row (a filter, or an enclosure with no
 device) it says `No heat sources yet`.
 Tab reaches the cards; Enter or Space selects one. The foot counts the selected card's devices, those not
@@ -306,7 +306,7 @@ its own), **Heat** ([above](#heat-of-an-enclosure)),
 
 A card shows the enclosure's size and how it stands, a bar of its heat loss against its capacity with the
 watts after it (`20 W of 45 W`), and its inside temperature against the limit with its cooling (`no cooling`, or `2 cooling devices` for those that count).
-While the heat transfer is not chosen the lines say so in words. In the table, **Check** says `rated` for a
+While the heat transfer is not chosen the lines say so in words. In the table, **Note** says `rated` for a
 device counted at its heat loss at rated load because its load is not known. Heat's ribbon has **In Panels** (the picked
 enclosure's panel layout page), **Columns** and **Export**.
 

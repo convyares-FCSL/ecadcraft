@@ -133,6 +133,7 @@ pub(crate) const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ),
     ("strippaste", "Terminals ▸ Strips: Ctrl+V in the table, and the ribbon's Paste"),
     ("placebyrule", "Terminals ▸ Strips: the ribbon's Place by rule, and the Checks row's Place them"),
+    ("stripends", "Terminals ▸ Strips: the ticks End stop, start; End stop, end; and End plate of a strip's row"),
     ("todevice", "Terminals ▸ Strips: the ribbon's Promote on a fuse terminal, and its menu's Make it a device"),
     ("stripnew", "Terminals ▸ Strips: the ribbon's New strip"),
 ];

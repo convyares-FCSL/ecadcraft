@@ -8,11 +8,9 @@ use eframe::egui::{Key, Modifiers, PointerButton, Pos2, Rect, vec2};
 use egui_kittest::kittest::{NodeT, Queryable};
 use serde_json::{Value, json};
 
-use super::stage::{BREAKER, START, Stage};
+use super::stage::{BREAKER, COIL, Place, START, Stage};
 
-/// The coil of the contactor -K01, on "Control".
-pub(super) const COIL: [f64; 2] = [45.0, 155.0];
-/// Where nothing is drawn there.
+/// Where nothing is drawn on "Control".
 pub(super) const NOTHING: [f64; 2] = [140.0, 140.0];
 
 pub(super) fn test_of(steps: &Value) -> String {
@@ -97,7 +95,7 @@ impl Stage {
         s
     }
 
-    pub(super) fn add_to_script(&mut self, at: [f64; 2]) {
+    pub(super) fn add_to_script(&mut self, at: impl Place) {
         self.click_with(at, PointerButton::Secondary);
         self.wait(1);
         self.press_label("Add to script\u{2026}");

@@ -190,6 +190,8 @@ pub enum Icon {
     Image,
     /// Can't be changed: a closed padlock.
     Lock,
+    /// What something is and how it is used: an i in a circle.
+    Info,
     /// Simulation workspace: a triangle in a ring.
     WorkspaceSimulation,
     /// Play: a triangle (the ribbon).
@@ -206,7 +208,7 @@ pub enum Icon {
 
 impl Icon {
     /// Every icon, in declaration order.
-    pub const ALL: [Icon; 96] = [
+    pub const ALL: [Icon; 97] = [
         Icon::Select,
         Icon::Wire,
         Icon::Place,
@@ -297,6 +299,7 @@ impl Icon {
         Icon::Cube,
         Icon::Image,
         Icon::Lock,
+        Icon::Info,
         Icon::WorkspaceSimulation,
         Icon::Play,
         Icon::Pause,
@@ -398,6 +401,7 @@ impl Icon {
             Icon::Cube => "3D",
             Icon::Image => "Image",
             Icon::Lock => "Locked",
+            Icon::Info => "About",
             Icon::WorkspaceSimulation => "Simulation workspace",
             Icon::Play => "Play",
             Icon::Pause => "Pause",

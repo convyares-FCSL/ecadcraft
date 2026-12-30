@@ -664,9 +664,8 @@ fn frame(
             let wire = m
                 .position
                 .wire()
-                .and_then(|w| doc.wires().get(&w))
-                .filter(|c| c.number_fixed())
-                .and_then(|c| c.number_text())
+                .filter(|w| doc.wires().get(w).is_some_and(|x| x.number_fixed()))
+                .and_then(|w| ecad_model::connectivity::wiring::own_number(doc, w))
                 .map(|t| shorten(t, MAX_SHOWN_CHARS));
             let core_w = core.as_deref().map_or(0.0, measure) * h;
             let wire_w = wire.as_deref().map_or(0.0, measure) * h;

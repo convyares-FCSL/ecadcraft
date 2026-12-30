@@ -15,6 +15,9 @@
 //! after the first of a run, and Import tags with its preview. Each row
 //! carries its sync state from the kept index (`Plc::sync`).
 
+use crate::checks::column::Checked as _;
+use ecad_electrical::checks::marks::{self, Marks, RowMarks};
+use ecad_electrical::checks::{About, Severity};
 use ecad_text_macros::{en, tr};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -30,18 +33,21 @@ use ecad_electrical::plc::commands::variables::{Plcmakevariables, Plcmakevariabl
 const ADD_ROW: &str = "ecad.plc.add";
 /// The button that adds another CPU to a node that has one.
 const SECOND_CPU: &str = "ecad.plc.add.second_cpu";
+use crate::devices::test_pulse::{self, On};
 use crate::plc::colours::Colours;
+use crate::plc::menu::{self, Offered, PlcDo};
 use crate::plc::offers;
+use ecad_electrical::plc::ChannelState;
 use ecad_electrical::plc::iolist::{self, Field, Row};
 use ecad_electrical::plc::kept::Plc;
 use ecad_electrical::plc::node::{SlotKind, SlotType};
-use ecad_electrical::plc::overview::{self, Chip, Square, Tile, TileKind};
+use ecad_electrical::plc::overview::{self, Chip, Tile, TileKind};
 use ecad_electrical::plc::signals;
-use ecad_engine::plc::commands::page::{Plcpage, PlcpageParams};
 use ecad_model::{DeviceId, Document, PageId};
 use ecad_widgets::table::strip::{self, Link, Mark, StripEvent, Tone};
-use ecad_widgets::table::{Cell, Changed, Column, ColumnId, Table, TableEvent, TableSource, Width};
+use ecad_widgets::table::{Cell, Changed, Column, ColumnId, Holds, Table, TableEvent, TableSource, Width};
 
+use crate::pages::project_panel::Action;
 use crate::workspace::ListAction;
 
 /// A row: its slot and channel index.
@@ -55,6 +61,8 @@ pub(crate) const TYPE: ColumnId = ColumnId(3);
 const TYPE_W: f32 = 60.0;
 /// The channel type column: its colour and the longest of its words (`Measurement`).
 const KIND_W: f32 = 104.0;
+/// The test pulse column: `expects T1 of -K12`.
+const PULSE_W: f32 = 170.0;
 pub const CHANNEL: ColumnId = ColumnId(4);
 pub const ADDRESS: ColumnId = ColumnId(5);
 pub const PINS: ColumnId = ColumnId(6);
@@ -77,6 +85,8 @@ pub const SCALE_MAX: ColumnId = ColumnId(22);
 pub const SCALE_UNIT: ColumnId = ColumnId(23);
 /// Whether the channel is a safety channel: its own word, else its slot's, blank when nobody says.
 pub const SAFETY: ColumnId = ColumnId(19);
+/// The test pulse the channel gives or expects.
+pub const TEST_PULSE: ColumnId = ColumnId(25);
 /// The slot's terminals that serve the channel, as the I/O list prints them.
 pub const TERMINALS: ColumnId = ColumnId(24);
 /// Whether the channel is stated not to be used: ticked here.
@@ -166,24 +176,34 @@ pub struct NetSource {
     cols: Vec<Column>,
     keys: Vec<usize>,
     pub rows: Vec<NetRow>,
+    checks: crate::checks::column::RowChecks,
+}
+
+impl crate::checks::column::Checked for NetSource {
+    crate::checks::column::kept!();
+    fn about(&self, key: usize) -> Vec<About> {
+        self.rows.get(key).and_then(|r| r.on.as_ref()).map(|(d, _)| About::Device(*d)).into_iter().collect()
+    }
 }
 
 impl NetSource {
     fn set(&mut self, rows: Vec<NetRow>) -> bool {
         if self.cols.is_empty() {
             self.cols = vec![
-                Column::read(NET_NODE.0, en!("commands.actions.device"), Width::Initial(96.0)),
+                Column::read(NET_NODE.0, en!("commands.actions.device"), Width::Initial(96.0)).holds(Holds::Item),
                 Column::read(NET_KIND.0, en!("cables.editor.type"), Width::Initial(96.0)),
-                Column::read(NET_PLACE.0, en!("cables.editor.location"), Width::Initial(160.0)),
+                Column::read(NET_PLACE.0, en!("cables.editor.location"), Width::Initial(160.0)).holds(Holds::Location),
                 Column::read(NET_NETWORK.0, en!("page_types.network"), Width::Initial(160.0)),
                 Column::read(NET_ADDRESS.0, en!("plc.detail.address"), Width::Initial(140.0)),
                 Column::read(NET_PORT.0, en!("devices.network.ports"), Width::Initial(120.0)),
                 Column::read(NET_CABLE.0, en!("cables.list.cable"), Width::Initial(80.0)),
-                Column::read(NET_PAGE.0, en!("cables.detail.page"), Width::Initial(72.0)),
+                crate::checks::column::column(),
+                Column::read(NET_PAGE.0, en!("cables.detail.page"), Width::Initial(72.0)).holds(Holds::Page),
                 Column::read(NET_SLOTS.0, en!("plc.list.slots"), Width::Remainder),
             ];
         }
         let changed = rows != self.rows;
+        self.checks.copied();
         self.keys = (0..rows.len()).collect();
         self.rows = rows;
         changed
@@ -206,6 +226,7 @@ impl TableSource for NetSource {
         let dash = |v: &String| if v.is_empty() { "\u{2014}".to_string() } else { v.clone() };
         match col {
             NET_NODE => Cell::Text(r.tag.clone()),
+            crate::checks::column::CHECKS => self.checks_cell(key),
             NET_KIND => Cell::read(r.kind.clone()),
             NET_PLACE => Cell::read(dash(&r.place)),
             NET_NETWORK => Cell::read(dash(&r.network)),
@@ -253,31 +274,34 @@ pub const WRITES_OFF: &str = "Writes are off.";
 /// The columns (without the PLC column):
 /// one slot's signal columns `Ch, Address, Tag, Description, Type, Safe, Drives, Page, Test`;
 /// every slot (`all`) keeps the same columns plus Tag and Safe. Address, Tag, Description, Safe and
-/// Pins are set here.
+/// Pins are set here. The test pulse is hidden until it is ticked, but for a slot with a safety channel
+/// ([`IoSource::set_scope`]).
 pub fn columns(all: bool) -> Vec<Column> {
     if all {
         return vec![
-            Column::read(SLOT.0, en!("plc.list.slot"), Width::Initial(56.0)).groupable(),
-            Column::read(NODE.0, en!("shell.ribbon.node"), Width::Initial(56.0)).groupable(),
-            Column::read(SLOT_NUMBER.0, en!("plc.slot"), Width::Initial(40.0)),
+            Column::read(SLOT.0, en!("plc.list.slot"), Width::Initial(56.0)).stays().groupable().holds(Holds::Item),
+            Column::read(NODE.0, en!("shell.ribbon.node"), Width::Initial(56.0)).stays().groupable().holds(Holds::Item),
+            Column::read(SLOT_NUMBER.0, en!("plc.slot"), Width::Initial(40.0)).stays().holds(Holds::Item),
             Column::read(TYPE.0, en!("checks.which.field_plc_type"), Width::Initial(TYPE_W)).groupable(),
-            Column::read(CHANNEL.0, en!("plc.list.ch"), Width::Initial(32.0)),
-            Column::set(ADDRESS.0, en!("plc.detail.address"), Width::Initial(80.0)),
+            Column::read(CHANNEL.0, en!("plc.list.ch"), Width::Initial(32.0)).stays().holds(Holds::Item),
+            Column::set(ADDRESS.0, en!("plc.detail.address"), Width::Initial(80.0)).stays().holds(Holds::Item),
             Column::set(PLC_VARIABLE.0, en!("plc.plc_variable"), Width::Initial(140.0)),
-            Column::set(TEXT.0, en!("cables.editor.description"), Width::Initial(180.0)),
+            Column::set(TEXT.0, en!("cables.editor.description"), Width::Initial(180.0)).holds(Holds::Description),
             Column::set(PINS.0, en!("commands.run.pins"), Width::Initial(64.0)),
             Column::read(STATE.0, en!("plc.list.state"), Width::Initial(80.0)).groupable(),
             Column::set(SAFE.0, en!("plc.detail.safe"), Width::Initial(84.0)),
+            Column::pick(TEST_PULSE.0, en!("settings.potential_wire.test_pulse"), Width::Initial(PULSE_W)).off_until_ticked(),
             Column::read(TARGETS.0, en!("plc.list.wired_to"), Width::Initial(120.0)),
             Column::read(WIRE.0, en!("cables.list.wire"), Width::Initial(64.0)),
-            Column::read(PLACE.0, en!("library.browser.place"), Width::Remainder),
+            crate::checks::column::column(),
+            Column::read(PLACE.0, en!("library.browser.place"), Width::Remainder).holds(Holds::Page),
         ];
     }
     vec![
-        Column::read(CHANNEL.0, en!("plc.list.ch"), Width::Initial(32.0)),
-        Column::set(ADDRESS.0, en!("plc.detail.address"), Width::Initial(80.0)),
+        Column::read(CHANNEL.0, en!("plc.list.ch"), Width::Initial(32.0)).stays().holds(Holds::Item),
+        Column::set(ADDRESS.0, en!("plc.detail.address"), Width::Initial(80.0)).stays().holds(Holds::Item),
         Column::set(PLC_VARIABLE.0, en!("plc.plc_variable"), Width::Initial(140.0)),
-        Column::set(TEXT.0, en!("cables.editor.description"), Width::Initial(200.0)),
+        Column::set(TEXT.0, en!("cables.editor.description"), Width::Initial(200.0)).holds(Holds::Description),
         Column::pick(TYPE.0, en!("plc.list.channel_type"), Width::Initial(KIND_W)),
         Column::pick(SIGNAL.0, en!("plc.detail.signal"), Width::Initial(152.0)),
         Column::set(SCALE_MIN.0, en!("plc.list.min"), Width::Initial(56.0)),
@@ -285,10 +309,12 @@ pub fn columns(all: bool) -> Vec<Column> {
         Column::pick(SCALE_UNIT.0, en!("reports.headers.unit"), Width::Initial(64.0)),
         Column::set(SAFE.0, en!("plc.list.safe_state"), Width::Initial(84.0)),
         Column::pick(SAFETY.0, en!("plc.list.safety"), Width::Initial(80.0)),
+        Column::pick(TEST_PULSE.0, en!("settings.potential_wire.test_pulse"), Width::Initial(PULSE_W)).off_until_ticked(),
         Column::read(NOT_USED.0, en!("cables.list.not_used"), Width::Initial(72.0)),
         Column::read(TERMINALS.0, en!("reports.panel.terminals"), Width::Initial(168.0)),
         Column::read(DRIVES.0, en!("plc.detail.drives"), Width::Initial(120.0)),
-        Column::read(PAGE.0, en!("cables.detail.page"), Width::Remainder),
+        crate::checks::column::column(),
+        Column::read(PAGE.0, en!("cables.detail.page"), Width::Remainder).holds(Holds::Page),
     ]
 }
 
@@ -304,6 +330,8 @@ pub struct IoSource {
     cols: Vec<Column>,
     /// The colour of each PLC type, as the project sets it.
     pub(crate) colours: Colours,
+    /// The test pulses of the project, to pick one of.
+    pub(crate) pulses: std::rc::Rc<test_pulse::Offers>,
     /// The fields the project renamed: the channel columns are headed by those names.
     names: crate::reports::report::Names,
     keys: Vec<IoKey>,
@@ -322,6 +350,17 @@ pub struct IoSource {
     pub per_page: usize,
     pub page: usize,
     pub total: usize,
+    checks: crate::checks::column::RowChecks,
+}
+
+impl crate::checks::column::Checked for IoSource {
+    crate::checks::column::kept!();
+    fn row_of(&self, key: IoKey) -> marks::Row {
+        self.rows.get(&key).map(Row::of).unwrap_or_default()
+    }
+    fn called(&self, key: IoKey) -> String {
+        self.rows.get(&key).map(|r| format!("{} {}", r.slot_tag, r.channel)).unwrap_or_default()
+    }
 }
 
 impl Default for IoSource {
@@ -329,6 +368,7 @@ impl Default for IoSource {
         Self {
             cols: columns(true),
             colours: Colours::default(),
+            pulses: Default::default(),
             names: Default::default(),
             keys: Vec::new(),
             rows: HashMap::new(),
@@ -341,6 +381,7 @@ impl Default for IoSource {
             per_page: 0,
             page: 0,
             total: 0,
+            checks: Default::default(),
         }
     }
 }
@@ -403,6 +444,7 @@ impl IoSource {
             self.page = 0;
         }
         self.shown = self.keys.iter().copied().collect();
+        self.checks.copied();
     }
 
     /// A free channel: no tag, no description, not wired.
@@ -414,11 +456,27 @@ impl IoSource {
     fn set_scope(&mut self, only: Option<DeviceId>) {
         self.only = only;
         self.cols = crate::reports::report::named_columns(columns(only.is_none()), &FIELDS, &self.names);
+        self.offer_pulses();
+    }
+
+    /// The test pulse column is there from the start where the slot shown has a safety channel.
+    fn offer_pulses(&mut self) {
+        let has_safety = self.only.and_then(|c| self.by_slot.get(&c)).into_iter().flatten().any(|k| self.rows.get(k).is_some_and(Row::is_safety));
+        for c in self.cols.iter_mut().filter(|c| c.id == TEST_PULSE) {
+            c.off = !has_safety;
+        }
     }
 
     /// Row `k`.
     pub fn row(&self, k: IoKey) -> Option<&Row> {
         self.rows.get(&k)
+    }
+
+    /// The channels of slot `c` to say a test pulse of, by the number shown: its safety channels, and any other that says one.
+    pub(crate) fn pulses_of(&self, c: DeviceId) -> Vec<(u32, String, Option<ecad_electrical::wires::pulses::Shown>)> {
+        let rows = self.by_slot.get(&c).into_iter().flatten().filter_map(|k| self.rows.get(k));
+        let rows = rows.filter(|r| r.is_safety() || r.test_pulse.is_some());
+        rows.map(|r| (r.channel, r.address.clone().unwrap_or_default(), r.test_pulse.clone())).collect()
     }
 
     /// The slot `This slot` shows.
@@ -444,12 +502,28 @@ impl TableSource for IoSource {
 
     fn cell(&self, key: IoKey, col: ColumnId) -> Cell {
         let Some(r) = self.rows.get(&key) else { return Cell::Empty };
+        if col == crate::checks::column::CHECKS {
+            return self.checks_cell(key);
+        }
         let input = |t: String| if self.writable { Cell::Input(t) } else { Cell::read(t) };
         // A free channel shows what its slot gives it (Ch, Address, Type, Signal, Terminals), `spare` in Tag, an empty
         // Description (typing it reserves the channel), its range, its safe state, its safety and its tick.
         let always = matches!(
             col,
-            CHANNEL | ADDRESS | PLC_VARIABLE | TEXT | TYPE | NOT_USED | SAFETY | SIGNAL | SAFE | SCALE_MIN | SCALE_MAX | SCALE_UNIT | TERMINALS
+            CHANNEL
+                | ADDRESS
+                | PLC_VARIABLE
+                | TEXT
+                | TYPE
+                | NOT_USED
+                | SAFETY
+                | TEST_PULSE
+                | SIGNAL
+                | SAFE
+                | SCALE_MIN
+                | SCALE_MAX
+                | SCALE_UNIT
+                | TERMINALS
         );
         if self.only.is_some() && self.is_free(key) && !always {
             return Cell::Empty;
@@ -465,7 +539,8 @@ impl TableSource for IoSource {
             }
             SAFE => match r.safe_shown() {
                 Some((s, _)) => input(signals::safe_words(s)),
-                None => Cell::read("\u{2014}"),
+                None if r.lacks_safe_state() => Cell::NotApplicable,
+                None => Cell::Empty,
             },
             // In a slot's own table, what each channel is; among every slot's, the slot's type.
             TYPE => {
@@ -485,9 +560,11 @@ impl TableSource for IoSource {
             NOT_USED => Cell::Check(r.not_used),
             // Its own, else its slot's; blank when nobody says, which is not "no".
             SAFETY => input(r.safety.map(|s| offers::safety_words(s).to_string()).unwrap_or_default()),
+            TEST_PULSE => input(r.test_pulse.as_ref().map(test_pulse::words).unwrap_or_default()),
             SIGNAL => input(r.signal.as_ref().map(|s| s.label().to_string()).unwrap_or_default()),
             // Only a channel of a value stands for one.
-            SCALE_MIN | SCALE_MAX | SCALE_UNIT if !r.has_range() => Cell::read("\u{2014}"),
+            SCALE_MIN | SCALE_MAX | SCALE_UNIT if r.lacks_range() => Cell::NotApplicable,
+            SCALE_MIN | SCALE_MAX | SCALE_UNIT if !r.has_range() => Cell::Empty,
             SCALE_MIN => input(r.shown(Field::Min)),
             SCALE_MAX => input(r.shown(Field::Max)),
             SCALE_UNIT => input(r.shown(Field::Unit)),
@@ -514,12 +591,17 @@ impl TableSource for IoSource {
             (SIGNAL, Some(kind)) => offers::signals(kind),
             (SCALE_UNIT, Some(kind)) if kind.has_range() => offers::units(),
             (SAFETY, _) => offers::safety(),
+            (TEST_PULSE, _) => self.pulses.list(key.0),
             _ => ecad_widgets::pick::PickList::default(),
         }
     }
 
     fn own_value(&self, col: ColumnId, typed: &str) -> String {
-        if col == SCALE_UNIT { offers::own_unit(typed) } else { offers::own_signal(typed) }
+        match col {
+            SCALE_UNIT => offers::own_unit(typed),
+            TEST_PULSE => typed.to_string(),
+            _ => offers::own_signal(typed),
+        }
     }
 
     fn row_label(&self, key: IoKey, _: &ecad_widgets::table::Words) -> String {
@@ -529,9 +611,12 @@ impl TableSource for IoSource {
     }
 }
 
-/// The `plcchannel` line an edit of `col` in row `r` writes, or `None` when the
+/// The `plcchannel` or `testpulse` line an edit of `col` in row `r` writes, or `None` when the
 /// column is not set here or nothing would change.
 pub fn edit_line(r: &Row, col: ColumnId, value: &str) -> Option<String> {
+    if col == TEST_PULSE {
+        return test_pulse::set_line(r.slot, &On::Channels(&[r.channel]), r.test_pulse.as_ref(), value).ok();
+    }
     let field = match col {
         TEXT => Field::Text,
         PLC_VARIABLE => Field::Variable,
@@ -563,6 +648,10 @@ fn edit_lines(rows: &[&Row], of: &Row, col: ColumnId, value: &str) -> Option<Str
     if rows.len() < 2 {
         return None;
     }
+    if col == TEST_PULSE {
+        let channels: Vec<u32> = rows.iter().map(|r| r.channel).collect();
+        return test_pulse::set_line(of.slot, &On::Channels(&channels), of.test_pulse.as_ref(), value).ok();
+    }
     let channels = Some(rows.iter().map(|r| TextOrNumber::Number(r.channel.into())).collect());
     let mut p = PlcchannelParams { slot: of.slot.hex(), channels, ..PlcchannelParams::default() };
     let text = Some(Some(value.trim().to_string()));
@@ -579,11 +668,24 @@ fn edit_lines(rows: &[&Row], of: &Row, col: ColumnId, value: &str) -> Option<Str
     command_line::<Plcchannel>(&p).ok()
 }
 
-/// The mark of a square.
-fn mark_of(s: Square) -> Mark {
-    use ecad_electrical::plc::ChannelState;
-    match s.state {
-        _ if s.check => Mark::Alert,
+/// The checks on a tile's slot, as Checks has them.
+#[derive(Debug, Clone, Default, PartialEq)]
+struct TileChecks {
+    mark: Option<marks::Mark>,
+    /// The channels a check is of.
+    channels: BTreeSet<u32>,
+}
+
+impl TileChecks {
+    fn has(&self, channel: usize) -> bool {
+        u32::try_from(channel).is_ok_and(|i| self.channels.contains(&i))
+    }
+}
+
+/// The mark of a channel's square.
+fn square(state: ChannelState, checked: bool) -> Mark {
+    match state {
+        _ if checked => Mark::Alert,
         ChannelState::Used => Mark::On,
         ChannelState::Spare | ChannelState::NotUsed => Mark::Off,
         ChannelState::Reserved => Mark::Soft,
@@ -617,14 +719,16 @@ pub(crate) enum TileLink {
 }
 
 /// A tile as the strip draws it, and what its links do.
-fn strip_tile(t: &Tile, numbers: &[String], writable: bool, doc: &Document, colours: &Colours) -> (strip::Tile, Vec<Vec<TileLink>>) {
+fn strip_tile(
+    t: &Tile, numbers: &[String], writable: bool, doc: &Document, colours: &Colours, checks: &TileChecks,
+) -> (strip::Tile, Vec<Vec<TileLink>>) {
     let name = format!("ecad.plc.tile.{}", t.element());
     let mut lines = Vec::new();
     let mut acts = Vec::new();
     let off = (!writable).then(|| crate::text::label(WRITES_OFF).into());
     let free = t.kind == TileKind::Free;
     // Only what can be acted on is a link: add to a free slot, a slot's checks. Where it is drawn, or
-    // making its page, is the mark beside the tag.
+    // adding it to the project, is the mark beside the tag.
     match t.kind {
         TileKind::Free => {
             lines.push(vec![Link {
@@ -636,10 +740,15 @@ fn strip_tile(t: &Tile, numbers: &[String], writable: bool, doc: &Document, colo
             }]);
             acts.push(vec![TileLink::Place { slot_number: t.slot_number.unwrap_or(0) }]);
         }
-        TileKind::Slot(c) if t.checks > 0 => {
-            let words =
-                if t.checks == 1 { tr!("plc.list.n1_check").to_string() } else { tr!("plc.list.checks_checks", checks = t.checks.to_string()) };
-            lines.push(vec![Link { text: words, tone: Tone::Error, enabled: true, tip: None, name: format!("{name}.checks") }]);
+        TileKind::Slot(c) if let Some(m) = checks.mark => {
+            let n = m.count();
+            let tone = match m.worst {
+                Severity::Error => Tone::Error,
+                Severity::Warning => Tone::Warning,
+                Severity::Note => Tone::Accent,
+            };
+            let words = if n == 1 { tr!("plc.list.n1_check").to_string() } else { tr!("plc.list.checks_checks", checks = n.to_string()) };
+            lines.push(vec![Link { text: words, tone, enabled: true, tip: None, name: format!("{name}.checks") }]);
             acts.push(vec![TileLink::Checks(c)]);
         }
         TileKind::Slot(_) => {}
@@ -652,14 +761,14 @@ fn strip_tile(t: &Tile, numbers: &[String], writable: bool, doc: &Document, colo
         },
     };
     let tips = match t.slot() {
-        Some(c) => (0..t.squares.len()).map(|i| tip_words(doc, c, t, i)).collect(),
+        Some(c) => (0..t.squares.len()).map(|i| tip_words(doc, c, t, i, checks.has(i))).collect(),
         None => Vec::new(),
     };
     // The mark's stable id, its words and what it does.
     let go = match (t.kind, numbers.first()) {
         (TileKind::Free, _) => None,
         (TileKind::Slot(_), _) if !t.drawn => {
-            Some((format!("{name}.makepage"), tr!("plc.slot_editor.make_its_page").to_string(), strip::GoKind::Make))
+            Some((format!("{name}.toproject"), tr!("pages.add_page.add_to_project").to_string(), strip::GoKind::Make))
         }
         (_, Some(n)) => Some((format!("{name}.page.{n}"), tr!("plc.list.go_to_page_n", n = n.to_string()), strip::GoKind::GoTo)),
         (_, None) => None,
@@ -669,13 +778,14 @@ fn strip_tile(t: &Tile, numbers: &[String], writable: bool, doc: &Document, colo
     let kind = if free || t.kind_words.eq_ignore_ascii_case(&t.title) { String::new() } else { crate::text::said(&t.kind_said) };
     let kind = kind.strip_prefix(&format!("{title}, ")).map(str::to_string).unwrap_or(kind);
     let tile = strip::Tile {
+        also: false,
         name: name.clone(),
         head,
         title: if free { String::new() } else { t.tag.clone() },
         lines: if free { Vec::new() } else { vec![title] },
         kind,
         hue: t.ty.and_then(|ty| colours.hue(ty)),
-        marks: t.squares.iter().map(|s| mark_of(*s)).collect(),
+        marks: t.squares.iter().enumerate().map(|(i, s)| square(*s, checks.has(i))).collect(),
         mark_name: format!("{name}.ch."),
         tips,
         links: lines,
@@ -688,10 +798,10 @@ fn strip_tile(t: &Tile, numbers: &[String], writable: bool, doc: &Document, colo
 }
 
 /// A square's hover words: `-N01S02 channel 3 · Q0.3 · Pump 1 run`.
-fn tip_words(doc: &Document, c: DeviceId, t: &Tile, i: usize) -> String {
+fn tip_words(doc: &Document, c: DeviceId, t: &Tile, i: usize, checked: bool) -> String {
     let n = u32::try_from(i).unwrap_or(0);
     let first = ecad_electrical::plc::channels::first_number(doc, c);
-    let state = t.squares.get(i).map_or("", |s| crate::text::label(s.words()));
+    let state = if checked { tr!("plc.words.has_a_check") } else { t.squares.get(i).map_or("", |s| crate::text::label(s.word())) };
     tr!("plc.list.tag_channel_first_state", tag = t.tag.to_string(), first = n.saturating_add(first).to_string(), state = state.to_string())
 }
 
@@ -753,6 +863,9 @@ pub struct IoView {
     pub chip: usize,
     /// The shown chip's tiles, as read and as the strip draws them, and what their links do.
     pub tiles: Vec<Tile>,
+    /// The checks on their slots.
+    tile_marks: RowMarks,
+    tile_checks: BTreeMap<DeviceId, TileChecks>,
     pub strip: Vec<strip::Tile>,
     /// Each tile's symbols, first page first: selecting a tile selects them, so the inspector
     /// shows the slot.
@@ -764,6 +877,14 @@ pub struct IoView {
     pub totals: String,
     /// The selected tile.
     pub selected: Option<usize>,
+    /// The slots picked with the selected one.
+    also: BTreeSet<DeviceId>,
+    /// What the menu of a tile offers.
+    pub(crate) offered: Offered,
+    /// The page **Go to** of the node in view shows.
+    pub(crate) node_page: Option<PageId>,
+    /// A slot of the node in view has something left to draw.
+    pub(crate) any_left: bool,
     /// `All slots` (else `This slot`).
     pub all_slots: bool,
     /// The cell whose edit is running, for its refusal.
@@ -890,12 +1011,18 @@ impl Default for IoView {
             chips: Vec::new(),
             chip: 0,
             tiles: Vec::new(),
+            tile_marks: RowMarks::default(),
+            tile_checks: BTreeMap::new(),
             strip: Vec::new(),
             symbols: Vec::new(),
             links: Vec::new(),
             numbers: Vec::new(),
             totals: String::new(),
             selected: None,
+            also: BTreeSet::new(),
+            offered: Offered::default(),
+            node_page: None,
+            any_left: false,
             all_slots: false,
             pending: None,
             pending_reveal: None,
@@ -955,7 +1082,7 @@ impl IoView {
         self.folded[TOPOLOGY] = false;
     }
 
-    /// Add what the open row asks for as a `ty`, on no page: Make its page draws it.
+    /// Add what the open row asks for as a `ty`, on no page: Add to project draws it.
     fn add(&mut self, ty: &str) -> Option<ListAction> {
         use ecad_electrical::commands::input::Words;
         let plc_type = Some(Said(SlotType::read(ty)?));
@@ -990,7 +1117,59 @@ impl IoView {
         self.added = true;
     }
 
-    /// The device Make its page, Go to its page and the Rows buttons act on: what Properties shows, the node or the picked slot.
+    /// The devices the Rows buttons act on: the node, or the slots picked.
+    pub(crate) fn picked_devices(&self) -> Vec<DeviceId> {
+        match self.focus {
+            Focus::Node => self.node().into_iter().collect(),
+            Focus::Slot | Focus::Channel => self.picked_slots(),
+        }
+    }
+
+    /// The slots picked, in the strip's order: the one shown and those picked with it.
+    pub fn picked_slots(&self) -> Vec<DeviceId> {
+        let on = |i: usize, c: &DeviceId| self.selected == Some(i) || self.also.contains(c);
+        self.tiles.iter().enumerate().filter_map(|(i, t)| t.slot().filter(|c| on(i, c))).collect()
+    }
+
+    /// Pick tile `i` with the others, or no longer; `to`, every slot from the one shown up to it.
+    fn pick_tile(&mut self, i: usize, to: bool) {
+        let Some(c) = self.tiles.get(i).and_then(Tile::slot) else { return };
+        let shown = self.selected_slot();
+        self.focus = Focus::Slot;
+        if to {
+            let from = self.selected.unwrap_or(i);
+            let range = self.tiles.get(from.min(i)..=from.max(i)).unwrap_or_default();
+            self.also = range.iter().filter_map(Tile::slot).filter(|x| Some(*x) != shown).collect();
+        } else if self.also.remove(&c) {
+        } else if shown == Some(c) {
+            // The one shown goes: another of the picked is shown in its place.
+            if let Some(next) = self.also.pop_first() {
+                self.selected = self.tile_of(next);
+            }
+        } else {
+            self.also.extend(shown);
+            self.selected = Some(i);
+        }
+        if self.selected_slot().is_none() {
+            self.selected = Some(i);
+            self.also.remove(&c);
+        }
+        self.mark_also();
+    }
+
+    /// The strip's tiles show which are picked with the one shown.
+    fn mark_also(&mut self) {
+        for (t, drawn) in self.tiles.iter().zip(&mut self.strip) {
+            drawn.also = t.slot().is_some_and(|c| self.also.contains(&c));
+        }
+    }
+
+    /// The first page the selected slot is drawn on.
+    pub(crate) fn slot_page(&self) -> Option<PageId> {
+        self.tiles.get(self.selected?)?.pages.first().copied()
+    }
+
+    /// The device Properties shows: the node or the picked slot.
     pub fn picked(&self) -> Option<DeviceId> {
         let node = || self.node().filter(|_| self.focus == Focus::Node);
         node().or_else(|| match self.selected_device()?.1 {
@@ -1099,16 +1278,21 @@ impl IoView {
         }
         self.totals = self.chips.get(self.chip).map(|c| counts_words(overview::chip_counts(plc, c))).unwrap_or_default();
         self.numbers = tiles.iter().map(|t| Self::numbers_of(doc, t)).collect();
-        let made: Vec<_> = tiles.iter().zip(&self.numbers).map(|(t, n)| strip_tile(t, n, self.source.writable, doc, &self.source.colours)).collect();
+        let made: Vec<_> = tiles.iter().zip(&self.numbers).map(|(t, n)| self.drawn(t, n, doc)).collect();
         self.strip = made.iter().map(|(t, _)| t.clone()).collect();
         self.links = made.into_iter().map(|(_, l)| l).collect();
         self.symbols = tiles.iter().map(|t| symbols_of(doc, t)).collect();
+        self.any_left = menu::any_left(doc, &tiles.iter().filter_map(Tile::slot).collect::<Vec<_>>());
         self.tiles = tiles;
         // Keep the selected slot when it is still shown, else the first with channels, else the first.
         self.selected = slot
             .and_then(|c| self.tiles.iter().position(|t| t.slot() == Some(c)))
             .or_else(|| self.tiles.iter().position(|t| !t.squares.is_empty()))
             .or_else(|| self.tiles.iter().position(|t| t.slot().is_some()));
+        let shown = self.selected_slot();
+        let here: BTreeSet<DeviceId> = self.tiles.iter().filter_map(Tile::slot).collect();
+        self.also.retain(|c| here.contains(c) && Some(*c) != shown);
+        self.mark_also();
     }
 
     /// The table's scope from the selection: the selected slot, or every slot.
@@ -1188,14 +1372,19 @@ impl IoView {
             self.source.colours = colours;
             self.built = None;
         }
+        if moved {
+            self.source.pulses = std::rc::Rc::new(test_pulse::Offers::read(doc));
+        }
         if self.built != Some(serial) {
             let only = self.source.only();
             self.source = IoSource {
                 writable,
                 colours: self.source.colours.clone(),
+                pulses: std::mem::take(&mut self.source.pulses),
                 names,
                 per_page: self.source.per_page,
                 page: self.source.page,
+                checks: std::mem::take(&mut self.source.checks),
                 ..IoSource::default()
             };
             for slot in iolist::slots_in_order(plc) {
@@ -1235,6 +1424,7 @@ impl IoView {
         }
         self.build_strip(doc, plc);
         if !touched.is_empty() {
+            self.source.offer_pulses();
             self.source.order(&slots);
             self.table.update(&self.source, Changed::Keys(touched));
         }
@@ -1411,11 +1601,8 @@ impl IoView {
             })
         };
         // The book's overview page.
-        self.book_page = doc
-            .page_order()
-            .iter()
-            .find(|p| ecad_electrical::pages::generated::kind_of(doc, **p) == Some(ecad_model::GenKind::PlcNodes))
-            .map(|p| (*p, ecad_electrical::references::cables::page_number(doc, *p)));
+        self.book_page = menu::nodes_page(doc).map(|p| (p, ecad_electrical::references::cables::page_number(doc, p)));
+        self.node_page = self.node().and_then(|n| menu::node_page(doc, n));
     }
 
     /// Whose tag table is offered: the CPU's of the node in view, else every one's.
@@ -1438,13 +1625,48 @@ impl IoView {
         }
     }
 
+    /// Tile `t` as the strip draws it, and what its links do.
+    fn drawn(&self, t: &Tile, numbers: &[String], doc: &Document) -> (strip::Tile, Vec<Vec<TileLink>>) {
+        let none = TileChecks::default();
+        let checks = t.slot().and_then(|c| self.tile_checks.get(&c)).unwrap_or(&none);
+        strip_tile(t, numbers, self.source.writable, doc, &self.source.colours, checks)
+    }
+
+    /// Bring the checks on the tiles up to date with `marks`: the count, and the channels in red. None while the checks are being
+    /// read.
+    pub(crate) fn follow_tiles(&mut self, doc: &Document, marks: Option<&Marks>) {
+        let slots: Vec<DeviceId> = self.tiles.iter().filter_map(Tile::slot).collect();
+        let now: BTreeMap<DeviceId, TileChecks> = match marks {
+            Some(marks) => {
+                self.tile_marks.follow(doc, marks, slots.iter().map(|c| vec![About::Device(*c).into()]));
+                let of = |c: DeviceId| TileChecks { mark: self.tile_marks.of(&[About::Device(c).into()]), channels: marks.channels(c) };
+                slots.into_iter().map(|c| (c, of(c))).collect()
+            }
+            None => {
+                self.tile_marks = RowMarks::default();
+                BTreeMap::new()
+            }
+        };
+        let was = std::mem::replace(&mut self.tile_checks, now);
+        for i in 0..self.tiles.len() {
+            let other = |t: &&Tile| t.slot().is_some_and(|c| was.get(&c) != self.tile_checks.get(&c));
+            let Some(t) = self.tiles.get(i).filter(other) else { continue };
+            let Some(numbers) = self.numbers.get(i) else { continue };
+            let (tile, links) = self.drawn(t, numbers, doc);
+            if let (Some(b), Some(c)) = (self.strip.get_mut(i), self.links.get_mut(i)) {
+                (*b, *c) = (tile, links);
+            }
+        }
+        self.mark_also();
+    }
+
     /// A page renumbered: the link words of the tiles whose numbers moved.
     fn renumbered(&mut self, doc: &Document) {
         for i in 0..self.tiles.len() {
             let Some(t) = self.tiles.get(i) else { continue };
             let now = Self::numbers_of(doc, t);
             if self.numbers.get(i) != Some(&now) {
-                let (st, links) = strip_tile(t, &now, self.source.writable, doc, &self.source.colours);
+                let (st, links) = self.drawn(t, &now, doc);
                 if let (Some(b), Some(c), Some(d)) = (self.strip.get_mut(i), self.links.get_mut(i), self.numbers.get_mut(i)) {
                     *b = st;
                     *c = links;
@@ -1459,6 +1681,7 @@ impl IoView {
         if i != self.chip && i < self.chips.len() {
             self.chip = i;
             self.selected = None;
+            self.also.clear();
             self.built = None;
         }
     }
@@ -1467,6 +1690,8 @@ impl IoView {
     pub fn select(&mut self, i: usize) {
         if i < self.tiles.len() {
             self.selected = Some(i);
+            self.also.clear();
+            self.mark_also();
         }
     }
 
@@ -1660,6 +1885,9 @@ impl IoView {
             })
             .inner;
         for e in events {
+            if self.net.asks_checks(&e) {
+                continue;
+            }
             if let TableEvent::Selected(keys) = e
                 && let Some(r) = keys.first().and_then(|i| self.net.rows.get(*i))
             {
@@ -1888,7 +2116,19 @@ impl IoView {
         }
         let add = strip::Pick { name: ADD_NODE.into(), title: tr!("plc.list.add_a_node").into(), ..strip::Pick::default() };
         let arrows = strip::Arrows { earlier: tr!("plc.list.earlier_nodes"), later: tr!("plc.list.later_nodes") };
-        match strip::picker(ui, eframe::egui::Id::unique(NODES), &self.picks, Some(self.chip), &add, self.source.writable, arrows) {
+        let mut asked: Vec<ListAction> = Vec::new();
+        let mut on_tile = |resp: &eframe::egui::Response, i: usize| {
+            let Some(Chip::Node(n, _)) = self.chips.get(i) else { return };
+            // A right-click picks the node first.
+            if resp.secondary_clicked() && (self.chip != i || self.focus != Focus::Node) {
+                asked.push(ListAction::Chip(i));
+            }
+            asked.extend(self.offered.menu(resp, *n).map(|what| ListAction::Panel(Action::Plc(*n, what))));
+        };
+        let nodes = eframe::egui::Id::unique(NODES);
+        let event = strip::picker(ui, nodes, &self.picks, Some(self.chip), &add, self.source.writable, arrows, &mut on_tile);
+        out.extend(asked);
+        match event {
             Some(strip::PickEvent::Select(i)) => out.push(ListAction::Chip(i)),
             Some(strip::PickEvent::Add) => out.push(ListAction::AddNode),
             None => {}
@@ -1912,7 +2152,18 @@ impl IoView {
             return;
         }
         let arrows = strip::Arrows { earlier: tr!("plc.list.earlier_slots"), later: tr!("plc.list.later_slots") };
-        let shown = strip::show(ui, egui::Id::unique(STRIP), &self.strip, self.selected, if self.two_rows { 2 } else { 1 }, arrows);
+        let mut asked: Vec<ListAction> = Vec::new();
+        let mut on_tile = |resp: &egui::Response, i: usize| {
+            let Some(c) = self.tiles.get(i).and_then(Tile::slot) else { return };
+            // A right-click picks the slot first, and keeps the slots picked when it is one of them.
+            if resp.secondary_clicked() && !(self.focus == Focus::Slot && (self.selected == Some(i) || self.also.contains(&c))) {
+                asked.push(ListAction::Tile(i));
+            }
+            asked.extend(self.offered.menu(resp, c).map(|what| ListAction::Panel(Action::Plc(c, what))));
+        };
+        let rows = if self.two_rows { 2 } else { 1 };
+        let shown = strip::show(ui, egui::Id::unique(STRIP), &self.strip, self.selected, rows, arrows, &mut on_tile);
+        out.extend(asked);
         self.add_row(ui, Adding::Slot(0), out);
         // `Slots 1 to 9 of 64`, when some are out of view.
         if let Some((a, b)) = shown.in_view.filter(|(a, b)| b - a + 1 < self.strip.len()) {
@@ -1922,11 +2173,12 @@ impl IoView {
         for e in shown.events {
             match e {
                 StripEvent::Select(i) => out.push(ListAction::Tile(i)),
-                // The mark beside the tag: to its page, or make the page of a slot not drawn yet.
+                StripEvent::Also { tile, to } => out.push(ListAction::PickTile { tile, to }),
+                // The mark beside the tag: to its page, or a slot not drawn yet to the project.
                 StripEvent::Go(i) => {
                     let Some(t) = self.tiles.get(i) else { continue };
                     match (t.kind, t.pages.first()) {
-                        (TileKind::Slot(c), _) if !t.drawn => out.extend(run(command_line::<Plcpage>(&PlcpageParams { slot: c.hex(), after: None }))),
+                        (TileKind::Slot(c), _) if !t.drawn => out.push(ListAction::Panel(Action::Plc(c, PlcDo::AddToProject))),
                         (_, Some(p)) => out.push(ListAction::GoToSlot(*p, t.slot())),
                         (_, None) => {}
                     }
@@ -2057,6 +2309,9 @@ impl IoView {
             }
         }
         for e in events {
+            if self.source.asks_checks(&e) {
+                continue;
+            }
             match e {
                 TableEvent::Commit { key, col, value } if self.source.writable => {
                     if let Some(line) = self.line_of(key, col, &value) {
@@ -2159,14 +2414,9 @@ impl IoView {
                 self.ask_type(Adding::Slot(slot_number));
                 None
             }
-            ListAction::GoSlotPage => {
-                let c = self.selected_slot()?;
-                let t = self.tiles.get(self.tile_of(c)?)?;
-                Some(ListAction::GoToSlot(*t.pages.first()?, Some(c)))
-            }
-            ListAction::MakePage => {
-                let c = self.selected_slot()?;
-                run(command_line::<Plcpage>(&PlcpageParams { slot: c.hex(), after: None }))
+            ListAction::PickTile { tile, to } => {
+                self.pick_tile(tile, to);
+                None
             }
             ListAction::ImportVariables => {
                 let path = if self.folder.is_empty() { String::new() } else { format!("{}{}", self.folder, std::path::MAIN_SEPARATOR) };

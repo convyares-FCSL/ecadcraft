@@ -263,6 +263,19 @@ pub enum Op {
         before: Box<crate::objects::image::Image>,
         after: Box<crate::objects::image::Image>,
     },
+    CreateAttachment {
+        id: crate::naming::id::AttachmentId,
+        attachment: Box<crate::objects::attachment::Attachment>,
+    },
+    DeleteAttachment {
+        id: crate::naming::id::AttachmentId,
+        attachment: Box<crate::objects::attachment::Attachment>,
+    },
+    ModifyAttachment {
+        id: crate::naming::id::AttachmentId,
+        before: Box<crate::objects::attachment::Attachment>,
+        after: Box<crate::objects::attachment::Attachment>,
+    },
     /// An image placed on a page.
     CreatePlacedImage {
         id: crate::naming::id::PlacedImageId,
@@ -442,6 +455,18 @@ pub enum Op {
         before: Option<crate::objects::bom::OrderQty>,
         after: Option<crate::objects::bom::OrderQty>,
     },
+    /// Name a group of the parts list, rename or move it, or take it away (`None`). (Boxed: it keeps every op small.)
+    SetBomGroup {
+        id: crate::BomGroupId,
+        before: Option<Box<crate::objects::item_order::ItemGroup>>,
+        after: Option<Box<crate::objects::item_order::ItemGroup>>,
+    },
+    /// Give a part its place in the parts list, move it, or let it wait again (`None`). (Boxed: it keeps every op small.)
+    SetBomPlace {
+        part: Box<crate::objects::bom::RowPart>,
+        before: Option<Box<crate::objects::item_order::ItemPlace>>,
+        after: Option<Box<crate::objects::item_order::ItemPlace>>,
+    },
     /// Ignore a finding, change its reason, or put it back (`None`: not ignored).
     SetIgnore {
         finding: crate::objects::checks::Finding,
@@ -471,9 +496,6 @@ fn holds<K: Ord + Copy + std::fmt::Display, V: PartialEq>(map: &BTreeMap<K, V>, 
         None => Err(pre(format!("{what} {id} does not exist"))),
     }
 }
-
-/// A cable's offer key (`4G`, `BN,BK,GY`): written only with the cores it offers, by ModifyCable.
-pub const CABLE_CORES_KEY: &str = "cores";
 
 impl Op {
     /// The `ModifyCable` that makes cable `id` from `before` into `after`; `None` when they are
@@ -588,6 +610,9 @@ impl Op {
             Op::CreateImage { id, image } => Op::DeleteImage { id, image },
             Op::DeleteImage { id, image } => Op::CreateImage { id, image },
             Op::ModifyImage { id, before, after } => Op::ModifyImage { id, before: after, after: before },
+            Op::CreateAttachment { id, attachment } => Op::DeleteAttachment { id, attachment },
+            Op::DeleteAttachment { id, attachment } => Op::CreateAttachment { id, attachment },
+            Op::ModifyAttachment { id, before, after } => Op::ModifyAttachment { id, before: after, after: before },
             Op::CreatePlacedImage { id, placed } => Op::DeletePlacedImage { id, placed },
             Op::DeletePlacedImage { id, placed } => Op::CreatePlacedImage { id, placed },
             Op::ModifyPlacedImage { id, before, after } => Op::ModifyPlacedImage { id, before: after, after: before },
@@ -608,6 +633,8 @@ impl Op {
             Op::SetFieldRule { at, field, before, after } => Op::SetFieldRule { at, field, before: after, after: before },
             Op::SetCheckSwitch { at, check, before, after } => Op::SetCheckSwitch { at, check, before: after, after: before },
             Op::SetBomOrder { row, before, after } => Op::SetBomOrder { row, before: after, after: before },
+            Op::SetBomGroup { id, before, after } => Op::SetBomGroup { id, before: after, after: before },
+            Op::SetBomPlace { part, before, after } => Op::SetBomPlace { part, before: after, after: before },
             Op::SetIgnore { finding, before, after } => Op::SetIgnore { finding, before: after, after: before },
             Op::CreateOutputSet { id, set } => Op::DeleteOutputSet { id, set },
             Op::DeleteOutputSet { id, set } => Op::CreateOutputSet { id, set },
@@ -976,6 +1003,24 @@ impl Op {
                 }
                 doc.images.insert(*id, (**after).clone());
             }
+            Op::CreateAttachment { id, attachment } => {
+                absent(&doc.attachments, *id, "attachment")?;
+                if let Some(e) = attachment.problem() {
+                    return Err(pre(format!("attachment {id}: {e}")));
+                }
+                doc.attachments.insert(*id, (**attachment).clone());
+            }
+            Op::DeleteAttachment { id, attachment } => {
+                holds(&doc.attachments, *id, attachment, "attachment", checked)?;
+                doc.attachments.remove(id);
+            }
+            Op::ModifyAttachment { id, before, after } => {
+                holds(&doc.attachments, *id, before, "attachment", checked)?;
+                if let Some(e) = after.problem() {
+                    return Err(pre(format!("attachment {id}: {e}")));
+                }
+                doc.attachments.insert(*id, (**after).clone());
+            }
             Op::CreatePlacedImage { id, placed } => {
                 absent(&doc.placed_images, *id, "placed image")?;
                 if let Some(e) = placed.problem() {
@@ -1228,6 +1273,27 @@ impl Op {
                     None => doc.bom_orders.remove(row),
                 };
             }
+            Op::SetBomGroup { id, before, after } => {
+                if checked && doc.bom_groups.get(id) != before.as_deref() {
+                    return Err(pre("a group of the parts list differs from the recorded value".into()));
+                }
+                if before.is_none() && after.is_some() && doc.bom_groups.len() >= crate::objects::item_order::MAX_GROUPS {
+                    return Err(pre(format!("a project has at most {} groups in its parts list", crate::objects::item_order::MAX_GROUPS)));
+                }
+                match after {
+                    Some(g) => doc.bom_groups.insert(*id, (**g).clone()),
+                    None => doc.bom_groups.remove(id),
+                };
+            }
+            Op::SetBomPlace { part, before, after } => {
+                if checked && doc.bom_places.get(part) != before.as_deref() {
+                    return Err(pre("the place of a part in the parts list differs from the recorded value".into()));
+                }
+                match after {
+                    Some(p) => doc.bom_places.insert((**part).clone(), (**p).clone()),
+                    None => doc.bom_places.remove(part),
+                };
+            }
             Op::CreateOutputSet { id, set } => {
                 absent(&doc.output_sets, *id, "output set")?;
                 doc.output_sets.insert(*id, set.clone());
@@ -1293,6 +1359,9 @@ impl Op {
             Op::CreateImage { image, .. } | Op::DeleteImage { image, .. } => vec![image.hash],
             Op::ModifyImage { before, after, .. } if before.hash == after.hash => vec![after.hash],
             Op::ModifyImage { before, after, .. } => vec![before.hash, after.hash],
+            Op::CreateAttachment { attachment, .. } | Op::DeleteAttachment { attachment, .. } => vec![attachment.hash],
+            Op::ModifyAttachment { before, after, .. } if before.hash == after.hash => vec![after.hash],
+            Op::ModifyAttachment { before, after, .. } => vec![before.hash, after.hash],
             Op::LinkRepresentation { rep, .. } | Op::UnlinkRepresentation { rep, .. } => rep.form.views().collect(),
             Op::ModifyRepresentation { before, after, .. } => {
                 before.form.views().filter(|b| after.form.views().all(|a| a != *b)).chain(after.form.views()).collect()
@@ -1348,6 +1417,9 @@ impl Op {
             Op::CreateImage { .. } => "CreateImage",
             Op::DeleteImage { .. } => "DeleteImage",
             Op::ModifyImage { .. } => "ModifyImage",
+            Op::CreateAttachment { .. } => "CreateAttachment",
+            Op::DeleteAttachment { .. } => "DeleteAttachment",
+            Op::ModifyAttachment { .. } => "ModifyAttachment",
             Op::CreatePlacedImage { .. } => "CreatePlacedImage",
             Op::DeletePlacedImage { .. } => "DeletePlacedImage",
             Op::ModifyPlacedImage { .. } => "ModifyPlacedImage",
@@ -1369,6 +1441,8 @@ impl Op {
             Op::SetCheckSwitch { .. } => "SetCheckSwitch",
             Op::SetIgnore { .. } => "SetIgnore",
             Op::SetBomOrder { .. } => "SetBomOrder",
+            Op::SetBomGroup { .. } => "SetBomGroup",
+            Op::SetBomPlace { .. } => "SetBomPlace",
             Op::CreateOutputSet { .. } => "CreateOutputSet",
             Op::DeleteOutputSet { .. } => "DeleteOutputSet",
             Op::ModifyOutputSet { .. } => "ModifyOutputSet",

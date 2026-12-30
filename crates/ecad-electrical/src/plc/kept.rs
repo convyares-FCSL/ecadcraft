@@ -4,6 +4,9 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::checks::counted::Counted;
+use crate::checks::marks::Marks;
+use crate::checks::shown::Place;
 use crate::checks::{About, Fill, Sentence};
 use crate::devices::network;
 use ecad_model::document::effect::Effect;
@@ -81,6 +84,7 @@ fn touches(doc: &Document, effect: &Effect<'_>, clear: &std::cell::RefCell<BTree
         | Effect::PanelItem { .. }
         | Effect::Underlay { .. }
         | Effect::Image { .. }
+        | Effect::Attachment { .. }
         | Effect::PlacedImage { .. }
         | Effect::DeviceLink { .. } => false,
     }
@@ -102,7 +106,7 @@ pub struct Plc {
     /// Each slot's address block, worked out per CPU.
     pub blocks: BTreeMap<DeviceId, address::Block>,
     /// Used channels without an address, by node (the `no-address` count row).
-    no_address: BTreeMap<Group, usize>,
+    no_address: BTreeMap<Group, Vec<(DeviceId, u32)>>,
     /// The I/O test sheet's slots and rows.
     tests: PerWidth<Vec<testsheet::Group>>,
 }
@@ -277,9 +281,9 @@ impl Plc {
     /// Work out group `g`'s Checks rows.
     fn set_checks(&mut self, doc: &Document, g: Group, on: &mut draw::PageRuns, m: &dyn Look) {
         if self.nodes.contains_key(&g) {
-            let n = self.no_address_of(doc, g);
-            if n > 0 {
-                self.no_address.insert(g, n);
+            let of = self.no_address_of(doc, g);
+            if !of.is_empty() {
+                self.no_address.insert(g, of);
             }
         }
         let rows = self.group_checks(doc, g, on, m);
@@ -308,17 +312,17 @@ impl Plc {
     }
 
     /// Used channels of node `r`'s slots with no address, but in the slots that give none as the project gives none.
-    fn no_address_of(&self, doc: &Document, r: DeviceId) -> usize {
+    fn no_address_of(&self, doc: &Document, r: DeviceId) -> Vec<(DeviceId, u32)> {
         let on_purpose = address::Style::of_project(doc) == address::Style::None;
-        let mut n = 0;
+        let mut of = Vec::new();
         for slot in self.slots_of(r).into_iter().filter(|s| !(on_purpose && s.style == Some(address::Style::None))) {
             for (i, ch) in &slot.chans {
                 if ch.used && !ch.not_used && self.address_of(slot.id, *i).0.is_none() {
-                    n += 1;
+                    of.push((slot.id, *i));
                 }
             }
         }
-        n
+        of
     }
 
     fn tag_of(&self, c: DeviceId) -> String {
@@ -673,26 +677,29 @@ impl Plc {
         let n = self.no_node.len();
         if n > 0 {
             let said = if n == 1 { Sentence::new("1 PLC slot is in no node") } else { Sentence::new("{n} PLC slots are in no node").with("n", n) };
+            let of: Counted = self.no_node.iter().map(|c| About::Device(*c)).collect();
             out.push(Check {
                 kind: Kind::NoNode,
                 page: None,
                 at: None,
                 object: Object::None,
-                said,
+                said: said.counting(of),
                 fix: Some(Fix::Plc(DeviceId(0), PlcFix::NoNode)),
             });
         }
         out.extend(self.signal_checks());
-        let n: usize = self.no_address.values().sum();
+        let n = self.no_address.values().map(Vec::len).sum::<usize>();
         if n > 0 {
             let said =
                 if n == 1 { Sentence::new("1 used channel has no address") } else { Sentence::new("{n} used channels have no address").with("n", n) };
+            let channels = self.no_address.values().flatten();
+            let of: Counted = channels.flat_map(|(c, i)| [Place::About(About::Device(*c)), Place::Channel(*c, *i)]).collect();
             out.push(Check {
                 kind: Kind::NoAddress,
                 page: None,
                 at: None,
                 object: Object::None,
-                said,
+                said: said.counting(of),
                 fix: Some(Fix::Plc(DeviceId(0), PlcFix::NoAddress)),
             });
         }
@@ -838,20 +845,6 @@ impl Plc {
         self.tests.get(scale, || testsheet::groups(doc, self, scale))
     }
 
-    /// The Checks rows about device `c` (a slot or a node), from its own group, its node's (slot rows sit there) and its
-    /// CPU's (address rows).
-    pub(crate) fn checks_naming(&self, c: DeviceId) -> impl Iterator<Item = &Check> {
-        let node = self.slots.get(&c).and_then(|x| match x.node {
-            NodeRef::Node(r) | NodeRef::Missing(r) => Some(r),
-            _ => None,
-        });
-        let own = self.checks.get(&c).into_iter().flatten();
-        let cpu = self.nodes.get(&node.unwrap_or(c)).map(|r| r.cpu);
-        let more = node.filter(|r| *r != c).and_then(|r| self.checks.get(&r)).into_iter().flatten();
-        let of_cpu = cpu.filter(|r| *r != c && Some(*r) != node).and_then(|r| self.checks.get(&r)).into_iter().flatten();
-        own.chain(more).chain(of_cpu).filter(move |k| overview::names(&k.object, c))
-    }
-
     /// The nodes by tag.
     pub fn nodes_by_tag(&self) -> Vec<&NodeData> {
         let mut v: Vec<&NodeData> = self.nodes.values().collect();
@@ -885,8 +878,8 @@ impl Plc {
         crate::plc::SlotCount { used: n(others.len()), of: r.slots.saturating_sub(n(heads.difference(&others).count())) }
     }
 
-    /// One slot as `plcnodes` lists it.
-    pub(crate) fn slot_plan(&self, doc: &Document, c: DeviceId) -> Option<SlotPlan> {
+    /// One slot as `plcnodes` lists it, with its checks from `marks`.
+    pub(crate) fn slot_plan(&self, doc: &Document, marks: &Marks, c: DeviceId) -> Option<SlotPlan> {
         let slot = self.slots.get(&c)?;
         let tile = overview::slot_tile(doc, self, slot, String::new());
         let (inputs, outputs) = overview::spans(self, slot);
@@ -916,13 +909,13 @@ impl Plc {
             manufacturer_part_no: slot.manufacturer_part_no.clone(),
             manufacturer: slot.manufacturer.clone(),
             pages: tile.pages.iter().map(|p| crate::references::cables::page_number(doc, *p)).collect(),
-            checks: tile.checks,
+            checks: marks.of(doc, &[About::Device(c).into()]).map_or(0, |m| m.count()),
             range: AddressRange { inputs, outputs },
         })
     }
 
     /// One node as `plcnodes` lists it: its slots in order, free ones too, then the slots outside its slots.
-    pub(crate) fn node_plan(&self, doc: &Document, r: &NodeData) -> NodePlan {
+    pub(crate) fn node_plan(&self, doc: &Document, marks: &Marks, r: &NodeData) -> NodePlan {
         let slots = self.slots_of(r.id);
         let mut entries = Vec::new();
         let lowest = slots.iter().filter(|c| r.has_slot(c)).filter_map(|c| c.slot_number).min();
@@ -931,10 +924,10 @@ impl Plc {
             if here.is_empty() && s >= r.first {
                 entries.push(NodeEntry::Free { slot_number: s });
             }
-            entries.extend(here.into_iter().filter_map(|c| self.slot_plan(doc, c.id)).map(|c| NodeEntry::Slot(Box::new(c))));
+            entries.extend(here.into_iter().filter_map(|c| self.slot_plan(doc, marks, c.id)).map(|c| NodeEntry::Slot(Box::new(c))));
         }
         let outside = slots.iter().filter(|c| !r.has_slot(c));
-        entries.extend(outside.filter_map(|c| self.slot_plan(doc, c.id)).map(|c| NodeEntry::Outside(Box::new(c))));
+        entries.extend(outside.filter_map(|c| self.slot_plan(doc, marks, c.id)).map(|c| NodeEntry::Outside(Box::new(c))));
         NodePlan { node: r.id, tag: r.tag.clone(), first: r.first, slot_count: r.slots, slots: entries }
     }
 }

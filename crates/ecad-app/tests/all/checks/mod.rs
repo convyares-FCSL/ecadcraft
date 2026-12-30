@@ -1,6 +1,7 @@
 mod between_enclosures;
 mod bond;
 mod coils;
+mod column_on_the_demo;
 mod every_panel;
 pub(crate) mod help;
 pub(crate) mod ignored;
@@ -9,8 +10,10 @@ pub(crate) mod left_out;
 pub(crate) mod miswired;
 pub(crate) mod notes;
 pub(crate) mod on_the_demo;
+mod one_answer;
 mod only_what_is_so;
 pub(crate) mod pin_two_wires;
+mod pulses;
 mod rated_supply;
 pub(crate) mod required;
 pub(crate) mod reversed;

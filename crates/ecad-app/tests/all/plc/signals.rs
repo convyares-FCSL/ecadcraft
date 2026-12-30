@@ -3,19 +3,18 @@
 //! editor in the right panel, and the footer's overview page. Screenshots when
 //! `ECAD_TESTER_SHOTS` names a folder.
 
-use crate::common::ById;
+use crate::common::{self, ById};
 use ecad_app::plc::list::{self, IoView};
 use ecad_app::shell::app::App;
 use ecad_app::shell::{ListsView, Workspace};
 use ecad_app::workspace::ListAction;
 use ecad_model::DeviceId;
 use ecad_widgets::table::TableSource;
-use eframe::egui;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use serde_json::json;
 
-use crate::canvas::mouse::{Collect, Deltas};
+use crate::canvas::mouse::Deltas;
 use crate::pages::project_panel::{doc, head, new_app, ok, take};
 
 type H = Harness<'static, App>;
@@ -23,20 +22,7 @@ type H = Harness<'static, App>;
 const TAGS: &str = include_str!("../../../../../tests/fixtures/plc/P56-tags.csv");
 
 fn harness(deltas: Deltas) -> H {
-    let mut h = Harness::builder()
-        .with_context_setup(ecad_app::shell::runtime::install_headless)
-        .with_size(egui::vec2(1920.0, 1080.0))
-        .with_step_dt(1.0 / 60.0)
-        .renderer(Collect(deltas))
-        .build_ui_state(
-            |ui, t: &mut App| {
-                t.logic(&ui.ctx().clone());
-                t.ui(ui);
-            },
-            new_app(),
-        );
-    h.run_steps(5);
-    h
+    common::harness(common::Opts::new().size(1920.0, 1080.0).sixty().deltas(Some(deltas)).app(new_app()))
 }
 
 /// Fixture P56, as `ecad-engine`'s PLC signal tests build it, with the `plcnodes` page added last (no page
@@ -155,9 +141,11 @@ fn project_plc_shows_the_node_the_slot_and_its_signal_list() {
             "Unit",
             "Safe state",
             "Safety",
+            "Test pulse",
             "Not used",
             "Terminals",
             "Drives",
+            "Checks",
             "Page"
         ],
         "no PLC or Test column"

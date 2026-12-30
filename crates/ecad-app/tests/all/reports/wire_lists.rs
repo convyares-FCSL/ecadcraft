@@ -1,6 +1,7 @@
 //! The wire list and wire types pages on the demo (docs/user/reports.md, "Wire list and wire types"): one row per wire in
 //! the order a panel is wired, a core with its cable, and a wire type's estimate as the BOM counts it.
 
+use crate::common::run;
 use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_app::shell::Workspace;
@@ -8,17 +9,12 @@ use ecad_app::shell::state::Companion;
 use ecad_electrical::pages::generated::{Laid, sheets_of};
 use ecad_electrical::reports::kept::ReportModels;
 use ecad_electrical::reports::{Group, wire_types};
+use ecad_model::objects::report::NOT_APPLICABLE;
 use ecad_model::{Document, GenKind, PageId, StyleRef};
 use serde_json::{Value, json};
 
 use crate::pages::project_panel::doc;
 use crate::shell::on_the_demo::{H, demo};
-
-fn run(h: &mut H, id: &str, params: Value) -> Value {
-    let r = h.state_mut().cad.run(id, params).unwrap_or_else(|e| panic!("{id}: {e}"));
-    h.run_steps(2);
-    r
-}
 
 fn reports(d: &Document) -> ReportModels {
     ReportModels::build_with(d, &ecad_engine::styles::draw::LOOK)
@@ -70,9 +66,11 @@ fn the_wire_list_has_every_wire_once_device_by_device() {
         v.sort();
         v
     };
+    // A core the project does not number has none to miss.
+    let missing = |due: bool| if due { String::new() } else { NOT_APPLICABLE.to_string() };
     assert_eq!(
         numbers(first.iter().map(|r| r["Wire number"].clone()).collect()),
-        numbers(o.wires().iter().filter(|w| w.busbar.is_none()).map(|w| w.wire_number.clone().unwrap_or_default()).collect()),
+        numbers(o.wires().iter().filter(|w| w.busbar.is_none()).map(|w| w.wire_number.clone().unwrap_or_else(|| missing(w.takes_number))).collect()),
     );
     // The wires that start at one device stand together.
     let mut devices: Vec<&str> = first.iter().map(|r| r["From"].rsplit_once(':').map_or(r["From"].as_str(), |x| x.0)).collect();
@@ -80,11 +78,16 @@ fn the_wire_list_has_every_wire_once_device_by_device() {
     assert!(devices.len() > 2, "{devices:?}");
     assert_eq!(devices.iter().collect::<BTreeSet<_>>().len(), devices.len(), "{devices:?}");
     // A core has its cable's size (`4G1.5`).
-    assert!(first.iter().filter(|r| !r["Core"].is_empty()).all(|r| r["Size"] == "1.5"), "{first:?}");
-    // A core names its cable and core; no other wire has a core.
-    let cores = first.iter().filter(|r| !r["Core"].is_empty()).count();
+    let is_core = |r: &BTreeMap<String, String>| r["Core"] != NOT_APPLICABLE;
+    assert!(first.iter().filter(|r| is_core(r)).all(|r| r["Size"] == "1.5"), "{first:?}");
+    // A core names its cable and core; to any other wire they do not apply.
+    let cores = first.iter().filter(|r| is_core(r)).count();
     assert_eq!(cores, d.wires().keys().filter(|w| !d.cables_of(**w).is_empty()).count());
-    assert!(cores > 0 && first.iter().all(|r| r["Core"].is_empty() || r["Cable"].starts_with('-')), "{first:?}");
+    assert!(
+        cores > 0
+            && first.iter().all(|r| if is_core(r) { !r["Core"].is_empty() && r["Cable"].starts_with("-W") } else { r["Cable"] == NOT_APPLICABLE }),
+        "{first:?}"
+    );
 }
 
 #[test]
@@ -100,7 +103,7 @@ fn a_length_shows_only_once_it_is_known() {
     let listed = rows(&d, p, GenKind::Report);
     assert_eq!(listed.iter().filter(|r| r["Length (m)"] == "2.5").count(), 1);
     assert!(
-        listed.iter().filter(|r| r["Cable"] == "-W01" && !r["Core"].is_empty()).all(|r| r["Length (m)"] == "12"),
+        listed.iter().filter(|r| r["Cable"] == "-W01" && r["Core"] != NOT_APPLICABLE).all(|r| r["Length (m)"] == "12"),
         "a core is as long as its cable"
     );
 }

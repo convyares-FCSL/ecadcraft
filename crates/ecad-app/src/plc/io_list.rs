@@ -6,16 +6,17 @@
 use ecad_electrical::reports::kept::RowsOf;
 use ecad_model::objects::report::ChannelColumn;
 use ecad_text_macros::tr;
+use ecad_widgets::table::Holds;
 
 use crate::reports::plain_list::{PlainRows, RowAt, Words};
 
 impl PlainRows for ChannelColumn {
     const TABLE: (&'static str, &'static str) = ("ecad.lists.channels", "channels");
+    const NAMES: &'static [Self] = &[ChannelColumn::Node, ChannelColumn::Slot, ChannelColumn::Channel, ChannelColumn::Address];
 
     fn words() -> Words {
         Words {
             empty: tr!("printed.no_slots"),
-            filter: tr!("workspace.frame.filter_channels"),
             pick_first: tr!("plc.list.pick_a_channel_first"),
             not_drawn: tr!("plc.io_list.channel_not_drawn"),
             read_only: tr!("plc.io_list.changed_on_plc"),
@@ -26,7 +27,23 @@ impl PlainRows for ChannelColumn {
     /// A channel of a slot.
     fn at(of: &RowsOf) -> Vec<RowAt> {
         let RowsOf::PlcChannels(_, rows) = of else { return Vec::new() };
-        rows.iter().map(|r| RowAt { device: r.row.slot, part: r.row.index.to_string(), go: r.row.page.zip(r.row.at) }).collect()
+        rows.iter()
+            .map(|r| RowAt {
+                device: r.row.slot,
+                part: r.row.index.to_string(),
+                is: r.row.of(),
+                points: r.row.points.clone(),
+                go: r.row.page.zip(r.row.at),
+            })
+            .collect()
+    }
+
+    /// The test pulses, where a channel is a safety channel.
+    fn also_opens(of: &RowsOf) -> &'static [Self] {
+        match of {
+            RowsOf::PlcChannels(_, rows) if rows.iter().any(|r| r.row.is_safety()) => &[ChannelColumn::TestPulse],
+            _ => &[],
+        }
     }
 
     fn wide(self) -> f32 {
@@ -35,7 +52,21 @@ impl PlainRows for ChannelColumn {
             C::Channel | C::Slot | C::Wire => 70.0,
             C::PlcVariable | C::Description | C::GoesTo => 180.0,
             C::Terminal | C::ManufacturerPartNo => 130.0,
+            C::TestPulse => 160.0,
             _ => 100.0,
+        }
+    }
+
+    fn holds(self) -> Holds {
+        use ChannelColumn as C;
+        match self {
+            C::Node | C::Slot | C::SlotTag | C::Channel | C::Address => Holds::Item,
+            C::Description => Holds::Description,
+            C::Manufacturer => Holds::Manufacturer,
+            C::ManufacturerPartNo => Holds::PartNo,
+            C::Location => Holds::Location,
+            C::Page => Holds::Page,
+            _ => Holds::Own,
         }
     }
 }

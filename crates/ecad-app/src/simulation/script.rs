@@ -2,8 +2,8 @@
 //!
 //! # Semantics
 //! - **There is one place for them** ([`Editor`]): the section **Script** of Live and **Tests** of Manage show the same test.
-//! - They are kept for the project as the window's own state, each as the text of its file, and are there again next time. The project
-//!   knows nothing of them: a file is how they are given to someone else. A test says whether it is as its file has it.
+//! - They are kept for the project as the window's own state, each as the text of its file, and are there again next time. One
+//!   can be in the project as well ([`super::in_project`]), or in a file. A test says whether it is as those have it.
 //! - A test is read and written by [`Script::from_json`] and [`Script::to_json`] alone, several by [`TestSet`]. Text that is no test is
 //!   refused with each thing that is wrong at its step, and the test there was stays.
 //! - A step whose thing the circuit does not have, or does not fit, is said at that step as soon as a circuit is tried. The test does not
@@ -20,11 +20,14 @@ use ecad_engine::export::dxf;
 use ecad_engine::simulation::drawn::refused_kinds;
 use ecad_engine::simulation::results::{Mark, RanOn, TestAt};
 use ecad_engine::simulation::{STEP_MS, Trial, tests};
+use ecad_model::AttachmentId;
+use ecad_model::objects::attachment::Attachment;
 use ecad_simulation::script::{self, MOST_TESTS, Noted, Outcome, Refusal, Script, StepResult, TestSet};
 use ecad_simulation::setup::Setup;
 use ecad_text_macros::tr;
 use serde::{Deserialize, Serialize};
 
+use super::in_project::InProject;
 use super::pickers::Picker;
 use super::step_list::{List, Slot};
 use super::words;
@@ -68,6 +71,9 @@ pub struct KeptTest {
     /// A file has it like this.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub saved: bool,
+    /// The project has it, as it is or otherwise.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub in_project: Option<InProject>,
     /// Its last run.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ran: Option<KeptRan>,
@@ -113,6 +119,8 @@ impl Wrong {
 pub(super) struct Entry {
     pub(super) script: Script,
     pub(super) kept: KeptTest,
+    /// The test as the project has it, once that is read.
+    pub(super) theirs: Option<Script>,
     /// What its steps do ([`Mark::of_test`]).
     pub(super) mark: Mark,
     /// What came of it last, where that is known.
@@ -128,11 +136,28 @@ pub(super) struct Entry {
 impl Entry {
     pub(super) fn new(script: Script, saved: bool) -> Entry {
         let text = script.to_json().unwrap_or_default();
-        Entry::of(script, KeptTest { text, saved, ran: None })
+        Entry::of(script, KeptTest { text, saved, ..KeptTest::default() })
     }
 
     fn of(script: Script, kept: KeptTest) -> Entry {
-        Entry { mark: Mark::of_test(&script), script, kept, outcome: None, stopped: None, not_run: None, is_left_out: false }
+        Entry { mark: Mark::of_test(&script), script, kept, theirs: None, outcome: None, stopped: None, not_run: None, is_left_out: false }
+    }
+
+    /// The item of the project it is, where that was read.
+    pub(super) fn known(&self) -> Option<(AttachmentId, Attachment)> {
+        self.theirs.as_ref()?;
+        self.kept.in_project.as_ref().map(|there| (there.id, there.kept.clone()))
+    }
+
+    /// Has it say `script`. What came of the one before stays, and counts again if that is put back; so does its place in the project.
+    pub(super) fn put(&mut self, script: Script, saved: bool) {
+        let was = std::mem::replace(self, Entry::new(script, saved));
+        (self.kept.ran, self.outcome, self.is_left_out) = (was.kept.ran, was.outcome, was.is_left_out);
+        (self.kept.in_project, self.theirs) = (was.kept.in_project, was.theirs);
+        if was.mark == self.mark {
+            (self.stopped, self.not_run) = (was.stopped, was.not_run);
+        }
+        self.compare();
     }
 
     /// Notes how it went, or that it came to nothing.
@@ -358,8 +383,14 @@ impl App {
             }
             return;
         }
+        let texts = |app: &App| app.simulation.script.tests.get(app.simulation.script.open).map(|t| t.kept.text.clone());
+        let was_open = texts(self);
+        self.follow_project_tests();
         let settings = self.simulation_view().setup;
         let held = reading.drawn.held_setup(&settings);
+        if let Some(shared) = &mut self.simulation.manage.shared {
+            shared.setup = reading.drawn.held_setup(&shared.setup);
+        }
         if held != settings {
             if self.simulation.began == settings {
                 self.simulation.began.clone_from(&held);
@@ -369,18 +400,23 @@ impl App {
         self.simulation.manage.held_on = Some((reading, trial, is_manage));
         let tests = self.simulation.script.tests.iter().map(|t| t.script.clone()).collect();
         let tests = self.held_tests(tests);
+        let theirs = self.simulation.script.tests.iter().filter_map(|t| t.theirs.clone()).collect();
+        let mut theirs = self.held_tests(theirs).into_iter();
         let editor = &mut self.simulation.script;
-        let mut is_new = false;
-        for (i, (entry, held)) in editor.tests.iter_mut().zip(tests).enumerate() {
+        for (entry, held) in editor.tests.iter_mut().zip(tests) {
+            if entry.theirs.is_some() {
+                entry.theirs = theirs.next();
+            }
             if entry.script == held {
                 continue;
             }
             // Ids alone are no change of a test, another name is.
             let saved = entry.kept.saved && entry.script.without_ids() == held.without_ids();
-            let kept = KeptTest { text: held.to_json().unwrap_or_default(), saved, ran: entry.kept.ran.clone() };
-            (entry.mark, entry.script, entry.kept) = (Mark::of_test(&held), held, kept);
-            is_new |= i == editor.open;
+            (entry.kept.text, entry.kept.saved) = (held.to_json().unwrap_or_default(), saved);
+            (entry.mark, entry.script) = (Mark::of_test(&held), held);
         }
+        editor.tests.iter_mut().for_each(Entry::compare);
+        let is_new = editor.tests.get(editor.open).map(|t| &t.kept.text) != was_open.as_ref();
         // Text that a person is changing stays.
         if is_new && !editor.is_changed {
             editor.text = editor.tests.get(editor.open).map(|t| t.kept.text.clone()).unwrap_or_default();
@@ -395,11 +431,7 @@ impl App {
         let editor = &mut self.simulation.script;
         let Some(entry) = editor.tests.get_mut(editor.open) else { return };
         if entry.script != script {
-            let was = std::mem::replace(entry, Entry::new(script, false));
-            (entry.kept.ran, entry.outcome, entry.is_left_out) = (was.kept.ran, was.outcome, was.is_left_out);
-            if was.mark == entry.mark {
-                (entry.stopped, entry.not_run) = (was.stopped, was.not_run);
-            }
+            entry.put(script, false);
         }
         editor.taken = None;
         editor.show();

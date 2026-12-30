@@ -25,17 +25,18 @@ pub const HEAD: f32 = 48.0;
 pub(crate) const FOOT: f32 = 0.0;
 
 /// The tabs, in the tool strip's order; a divider after PLC and after Power.
-pub const TABS: [ListsView; 10] = [
+pub const TABS: [ListsView; 11] = [
     ListsView::Devices,
     ListsView::TerminalBlocks,
     ListsView::TerminalList,
-    ListsView::Connectors,
     ListsView::Plc,
     ListsView::IoList,
     ListsView::Wires,
     ListsView::Cables,
+    ListsView::Connectors,
     ListsView::Power,
     ListsView::Reports,
+    ListsView::PurchaseList,
 ];
 
 /// The head's buttons.
@@ -103,7 +104,7 @@ fn button(ui: &mut egui::Ui, label: &str) -> bool {
 }
 
 /// The grip's width at the table card's head.
-const TABLE_GRIP_W: f32 = 22.0;
+pub(crate) const TABLE_GRIP_W: f32 = 22.0;
 
 /// The table's counts, laid out right to left at the head's right, a warning in its tone.
 fn counts_at_right(ui: &mut egui::Ui, counts: &[(String, prim::Tone)]) {
@@ -137,13 +138,14 @@ impl App {
             (ListsView::Devices, devices),
             (ListsView::TerminalBlocks, t.map(|c| c[0])),
             plain(ListsView::TerminalList),
-            plain(ListsView::Connectors),
             (ListsView::Plc, t.map(|c| c[1])),
             plain(ListsView::IoList),
             (ListsView::Wires, t.map(|c| c[2])),
             (ListsView::Cables, t.map(|c| c[3])),
+            plain(ListsView::Connectors),
             (ListsView::Power, self.dialogs.reports.as_ref().filter(|r| r.power_shown).map(|r| r.power.current.lines.len())),
-            (ListsView::Reports, Some(crate::reports::list::REPORTS.len())),
+            (ListsView::Reports, None),
+            (ListsView::PurchaseList, None),
         ]
     }
 
@@ -170,11 +172,16 @@ impl App {
             StrokeKind::Inside,
         );
         let main = main.shrink(line::HAIRLINE_PX);
-        let grip = Rect::from_min_size(main.min, vec2(TABLE_GRIP_W, HEAD));
+        // The lists of parts have nothing for a head: their first line, Group, stands beside the grip.
+        let headless = self.shell.lists.lists_parts();
+        let grip = Rect::from_min_size(main.min, vec2(TABLE_GRIP_W, if headless { crate::reports::list::FIRST_LINE } else { HEAD }));
         self.table_grip(ui, grip, main);
         let (head, body, _) = layout(main.with_min_x(grip.right() - space::L), self.shell.head_rows);
+        let (head, body) = if headless { (head.with_max_y(head.top()), body.with_min_y(main.top())) } else { (head, body) };
         let body = body.with_min_x(main.left());
-        ui.painter().hline(main.x_range(), head.bottom() - 0.5, Stroke::new(line::HAIRLINE_PX, ecad_widgets::color(s.line)));
+        if !headless {
+            ui.painter().hline(main.x_range(), head.bottom() - 0.5, Stroke::new(line::HAIRLINE_PX, ecad_widgets::color(s.line)));
+        }
         if let Some(to) = self.shell.state.table_export.take() {
             self.head_action(ui.ctx(), HeadAction::Export(to));
         }
@@ -190,6 +197,9 @@ impl App {
             r.cables_shown = tab == ListsView::Cables;
             r.power_shown = tab == ListsView::Power;
             r.show_plain(tab);
+            if tab.lists_parts() {
+                r.list.parts.show_list(tab == ListsView::PurchaseList);
+            }
             if r.power_shown {
                 // A go-to that asked for Current or Heat shows that tab; then the tab chooses.
                 if let Some(m) = r.power.go_mode.take() {
@@ -252,6 +262,7 @@ impl App {
         if !open {
             return;
         }
+        self.follow_marks();
         let writable = self.project_writable();
         let tab = self.shell.lists;
         let body_in = body.shrink2(vec2(space::XS, 0.0));
@@ -263,6 +274,7 @@ impl App {
                 }
             }
             ListsView::Checks => {
+                self.panel.checks.table.export_buttons = false;
                 let acts = in_rect(ui, body_in, "ecad.project.checks", |ui| self.panel.checks.show(ui, writable));
                 for a in acts {
                     self.panel_action(a);
@@ -279,10 +291,10 @@ impl App {
                     let split_id = egui::Id::unique("ecad.project.terminals.split");
                     let frac: f32 = ui.data_mut(|d| d.get_persisted(split_id)).unwrap_or(0.3_f32).clamp(0.15, 0.8);
                     let top_h = (full.height() * frac).max(3.0 * ecad_widgets::tokens::size::ROW_TABLE);
-                    let (picked, plan) = ui
+                    let (picked, of_strips) = ui
                         .allocate_ui(vec2(full.width(), top_h), |ui| {
                             ui.set_min_height(top_h);
-                            r.strip_list.show(ui)
+                            r.strip_list.show(ui, writable)
                         })
                         .inner;
                     let resp = ecad_widgets::splitter::horizontal(ui, tr!("workspace.frame.strips_and_terminals"));
@@ -290,7 +302,8 @@ impl App {
                         let f = ((top_h + resp.drag_delta().y) / full.height().max(1.0)).clamp(0.15, 0.8);
                         ui.data_mut(|d| d.insert_persisted(split_id, f));
                     }
-                    if picked {
+                    // What a strip's menu does, it does to the strips, whichever list was clicked before.
+                    if picked || of_strips.iter().any(|a| matches!(a, crate::workspace::ListAction::Terminals(..))) {
                         r.strips_focus = true;
                     }
                     let strip = r.strip_list.selected();
@@ -298,12 +311,12 @@ impl App {
                         r.strip = strip;
                     }
                     let mut acts = r.connection_points.show(ui, writable);
-                    // A strip's plan page go-to shows that page.
-                    if let Some(pg) = plan {
-                        acts.push(crate::workspace::ListAction::GoTo(pg, ecad_model::Pt::default()));
-                    }
+                    acts.extend(of_strips);
                     // A terminal picked in the plan moves Properties to it.
                     let now = r.connection_points.table.selection.cursor();
+                    if r.connection_points.clicked {
+                        r.strips_focus = false;
+                    }
                     if now != r.plan_selected {
                         if now.is_some() {
                             r.strips_focus = false;
@@ -332,18 +345,18 @@ impl App {
             }
             ListsView::Wires => {
                 let Some(r) = self.dialogs.reports.as_mut() else { return };
-                let (go, typed) = in_rect(ui, body_in, "ecad.project.wires", |ui| r.wires.show(ui));
-                if let Some(set) = typed {
-                    let refused = match set.line() {
-                        Ok(line) => self.run_line(&line),
-                        Err(e) => Some(e.to_string()),
-                    };
-                    if let (Some(e), Some(r)) = (refused, self.dialogs.reports.as_mut()) {
-                        r.wires.table.refuse(set.row, set.col, e);
+                let did = in_rect(ui, body_in, "ecad.project.wires", |ui| r.wires.show(ui));
+                if let Some(set) = did.typed {
+                    let (row, col) = (set.row, set.col);
+                    if let (Some(e), Some(r)) = (self.set_wires(set), self.dialogs.reports.as_mut()) {
+                        r.wires.table.refuse(row, col, e);
                     }
                 }
-                if let Some((pg, at)) = go {
+                if let Some((pg, at)) = did.go {
                     self.goto_place(pg, at);
+                }
+                if let Some(cable) = did.cable {
+                    self.show_cores(cable);
                 }
             }
             // Cables is its own three panels ([`App::cables_view`]).
@@ -352,7 +365,7 @@ impl App {
                 let Some(r) = self.dialogs.reports.as_mut() else { return };
                 in_rect(ui, body_in, "ecad.project.power", |ui| r.power.show(ui));
             }
-            ListsView::Reports => {
+            ListsView::Reports | ListsView::PurchaseList => {
                 in_rect(ui, body_in, "ecad.project.reports", |ui| crate::reports::list::show(self, ui));
             }
         }
@@ -385,6 +398,7 @@ impl App {
         {
             r.cables.stack.arrange(&order, &folded);
         }
+        self.follow_marks();
         let go = in_rect(ui, main, "ecad.project.cables", |ui| crate::cables::list::show_panels(self, ui));
         if let Some(r) = self.dialogs.reports.as_ref() {
             let stack = &r.cables.stack;
@@ -409,6 +423,7 @@ impl App {
         if let Some(to) = self.shell.state.table_export.take() {
             self.head_action(ui.ctx(), HeadAction::Export(to));
         }
+        self.follow_marks();
         let Some(r) = self.dialogs.reports.as_mut() else { return };
         r.io.arrange(self.shell.state.plc_panels);
         r.io_shown = true;
@@ -494,6 +509,10 @@ impl App {
 
     /// Open the shown table's column chooser (Terminals: the terminal plan's).
     pub(crate) fn open_columns(&mut self) {
+        if self.wire_types_shown() {
+            self.settings.wire_types.size_table.columns_open = true;
+            return;
+        }
         match self.shell.lists {
             ListsView::Devices => self.panel.devices.table.columns_open = true,
             v => {
@@ -527,7 +546,7 @@ impl App {
     /// The head's actions at the right (laid out right to left).
     fn head_actions(&mut self, ui: &mut egui::Ui, tab: ListsView) -> Vec<HeadAction> {
         let mut out = Vec::new();
-        if tab == ListsView::Reports {
+        if tab.lists_parts() {
             return out;
         }
         if tab == ListsView::Cables && button(ui, crate::text::label(DETAILS)) {
@@ -552,26 +571,17 @@ impl App {
         out
     }
 
-    /// The head's left: the filter bound to the tab's table, and its chips.
+    /// The head's left: the search bound to the tab's table, and its chips.
     fn head_filters(&mut self, ui: &mut egui::Ui, tab: ListsView) {
         let out: Vec<HeadAction> = Vec::new();
         let mut wants_words = false;
-        // The filter, bound to the tab's table.
-        let plain = self.dialogs.reports.as_ref().and_then(|r| r.plain(tab)).map(|l| l.words().filter);
-        let (placeholder_text, w) = match tab {
-            ListsView::Devices => (tr!("workspace.frame.filter_devices"), 200.0),
-            ListsView::TerminalBlocks => (tr!("workspace.frame.filter_terminals"), 220.0),
-            ListsView::Plc => (tr!("workspace.frame.filter_channels"), 200.0),
-            ListsView::Wires => (tr!("workspace.frame.filter_wires"), 200.0),
-            ListsView::Cables => (tr!("workspace.frame.filter_cables"), 220.0),
-            ListsView::Power => (tr!("workspace.frame.filter_sources"), 200.0),
-            _ => (plain.unwrap_or(tr!("workspace.frame.filter")), 200.0),
-        };
+        // The search, bound to the tab's table.
+        let w = if matches!(tab, ListsView::TerminalBlocks | ListsView::Cables) { 220.0 } else { 200.0 };
         match tab {
             ListsView::Devices => {
                 let d = &mut self.panel.devices;
-                prim::Field::new(&mut d.filter, prim::FieldKind::Search, crate::text::label(crate::devices::panel::FILTER))
-                    .placeholder(placeholder_text)
+                prim::Field::new(&mut d.filter, prim::FieldKind::Search, crate::text::label(crate::devices::panel::SEARCH))
+                    .placeholder(tr!("settings.later.search"))
                     .width(w)
                     .show(ui);
                 // The chips, then the grouping.
@@ -584,10 +594,10 @@ impl App {
                 if let Some(r) = self.dialogs.reports.as_mut() {
                     match tab {
                         ListsView::TerminalBlocks => {
-                            r.connection_points.table.filter_field(ui, placeholder_text, w);
+                            r.connection_points.table.search_field(ui, w);
                         }
                         ListsView::Wires => {
-                            r.wires.table.filter_field(ui, placeholder_text, w);
+                            r.wires.table.search_field(ui, w);
                             ui.add_space(space::S);
                             let mut g = r.wires.group;
                             prim::segmented(ui, &mut g, &crate::wires::list::GROUPS.map(crate::text::label));
@@ -599,18 +609,18 @@ impl App {
                         ListsView::Power => {
                             let p = &mut r.power;
                             if p.mode == 0 {
-                                p.table.filter_field(ui, placeholder_text, w);
+                                p.table.search_field(ui, w);
                             } else {
-                                p.heat_table.filter_field(ui, tr!("workspace.frame.filter_devices"), w);
+                                p.heat_table.search_field(ui, w);
                             }
                         }
                         ListsView::Cables => {
-                            r.cables.table.filter_field(ui, placeholder_text, w);
+                            r.cables.table.search_field(ui, w);
                             // Add cable and the rest are on the ribbon ([`App::cables_view`] draws the panels).
                         }
                         v => {
                             if let Some(l) = r.plain_mut(v) {
-                                l.table_mut().filter_field(ui, placeholder_text, w);
+                                l.table_mut().search_field(ui, w);
                                 ui.add_space(space::S);
                                 l.group_menu(ui);
                             }
@@ -645,8 +655,7 @@ impl App {
             }
             HeadAction::Export(TableExport::Copy) => {
                 if let Some((csv, n)) = self.project_csv() {
-                    ctx.copy_text(csv);
-                    self.cad.session.echo(tr!("workspace.frame.copied_n_row_as_csv", n = n as u64));
+                    crate::workspace::copy_csv(ctx, csv, n);
                 }
             }
         }
@@ -661,7 +670,7 @@ impl App {
                 let d = &self.panel.devices;
                 d.table.csv(&d.source)
             }
-            ListsView::Checks => return None,
+            ListsView::Checks => self.panel.checks.table.csv(&self.panel.checks.source),
             ListsView::TerminalBlocks => r.map(|r| r.connection_points.table.csv(&r.connection_points.source))?,
             ListsView::Plc if self.shell.state.tab() == crate::shell::Tab::Network => r.map(|r| r.io.net_table.csv(&r.io.net))?,
             ListsView::Plc => r.map(|r| r.io.table.csv(&r.io.source))?,
@@ -669,7 +678,7 @@ impl App {
             ListsView::Wires => r.map(|r| r.wires.table.csv(&r.wires.source))?,
             ListsView::Cables => r.map(|r| r.cables.csv())?,
             ListsView::Power => r.map(|r| r.power.csv())?,
-            ListsView::Reports => return None,
+            ListsView::Reports | ListsView::PurchaseList => r.map(|r| r.list.parts.csv())?,
         };
         let k = n(&csv);
         Some((csv, k))
@@ -680,7 +689,7 @@ impl App {
         let r = self.dialogs.reports.as_ref();
         match self.shell.lists {
             ListsView::Devices => Some(self.panel.devices.table.grid(&self.panel.devices.source)),
-            ListsView::Checks | ListsView::Reports => None,
+            ListsView::Checks => Some(self.panel.checks.table.grid(&self.panel.checks.source)),
             ListsView::TerminalBlocks => r.map(|r| r.connection_points.table.grid(&r.connection_points.source)),
             ListsView::Plc if self.shell.state.tab() == crate::shell::Tab::Network => r.map(|r| r.io.net_table.grid(&r.io.net)),
             ListsView::Plc => r.map(|r| r.io.table.grid(&r.io.source)),
@@ -688,6 +697,7 @@ impl App {
             ListsView::Wires => r.map(|r| r.wires.table.grid(&r.wires.source)),
             ListsView::Cables => r.map(|r| r.cables.grid()),
             ListsView::Power => r.map(|r| r.power.grid()),
+            ListsView::Reports | ListsView::PurchaseList => r.map(|r| r.list.parts.grid()),
         }
     }
 
@@ -705,6 +715,7 @@ impl App {
                 crate::workspace::ListAction::GoTo(page, at) => self.goto_place(page, at),
                 crate::workspace::ListAction::JoinEnd(open) => self.join_open_end(open),
                 crate::workspace::ListAction::Copied(cells) => self.terminals_copied(cells),
+                crate::workspace::ListAction::Terminals(run, at) => self.terminals_menu_run(run, at),
                 other => self.plc_action(other),
             }
         }
@@ -737,15 +748,12 @@ impl App {
                 }
             }
             ListAction::ChecksOf(c) => {
-                // The slot's checks: the Checks screen, filtered to it.
+                // The slot's checks: the Checks screen, on it alone.
                 let tag = self
                     .project
                     .clone()
                     .and_then(|p| p.read(&mut self.cad.session, |p, _| ecad_electrical::devices::tags::tag_words(p.ledger.document(), c)).ok());
-                if let Some(t) = tag {
-                    self.panel.checks.table.query = t;
-                }
-                self.show_checks();
+                self.show_checks_of(vec![ecad_electrical::checks::About::Device(c).into()], tag.unwrap_or_default());
             }
             _ => {}
         }
@@ -801,7 +809,7 @@ impl App {
                 (false, crate::text::label(LEGEND_READ), words.map(|w| (w, Tone::Neutral)).into_iter().collect())
             }
             ListsView::Wires => {
-                let (n, prov, flagged) = r.map_or((0, 0, 0), |r| r.wires.counts());
+                let (n, prov) = r.map_or((0, 0), |r| r.wires.counts());
                 let all = tr!("shell.wheel.n_wire", n = n as u64);
                 // While a search is on, how many of them it shows.
                 let words = match r.map(|r| &r.wires.table.view) {
@@ -814,29 +822,26 @@ impl App {
                 if prov > 0 {
                     v.push((tr!("workspace.frame.n_provisional_number", n = prov as u64), Tone::Provisional));
                 }
-                if flagged > 0 {
-                    v.push((tr!("workspace.frame.flagged_with_a_check", flagged = flagged.to_string()), Tone::Warning));
-                }
+                v.extend(r.and_then(|r| crate::checks::column::Checked::checks(&r.wires.source).count_words()));
+                v.extend(r.into_iter().flat_map(|r| r.wires.said_of_picked()).map(|w| (w, Tone::Neutral)));
                 (false, crate::text::label(LEGEND_READ), v)
             }
             ListsView::Cables => {
-                let (n, flagged, no_length) = r.map_or((0, 0, 0), |r| r.cables.counts());
+                let (n, no_length) = r.map_or((0, 0), |r| r.cables.counts());
                 let mut v = vec![(tr!("workspace.frame.n_cable", n = n as u64), Tone::Neutral)];
                 // `4 cables · 1 not drawn`.
                 let undrawn = r.map_or(0, |r| r.cables.undrawn.len());
                 if undrawn > 0 {
                     v.push((tr!("workspace.frame.undrawn_not_drawn", undrawn = undrawn.to_string()), Tone::Neutral));
                 }
-                if flagged > 0 {
-                    v.push((tr!("workspace.frame.flagged_with_a_check", flagged = flagged.to_string()), Tone::Error));
-                }
+                v.extend(r.and_then(|r| crate::checks::column::Checked::checks(&r.cables.source).count_words()));
                 if no_length > 0 {
                     v.push((tr!("workspace.frame.no_length_without_a_length", no_length = no_length.to_string()), Tone::Warning));
                 }
                 (false, crate::text::label(LEGEND_READ), v)
             }
             ListsView::Power => (false, tr!("workspace.frame.worked_out_from_the_drawing_and"), r.map(|r| r.power.counts()).unwrap_or_default()),
-            ListsView::Reports | ListsView::Checks => (false, tr!("devices.detail.read_from_the_drawing"), Vec::new()),
+            ListsView::Reports | ListsView::PurchaseList | ListsView::Checks => (false, tr!("devices.detail.read_from_the_drawing"), Vec::new()),
         }
     }
 }

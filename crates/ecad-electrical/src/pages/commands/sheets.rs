@@ -1183,16 +1183,8 @@ pub fn default_numbers(
     free_numbers(doc, book, before, position, reports, None, count)
 }
 
-/// [`default_numbers`] for one page, or for the first page of a folder with a start number,
-/// that start when it is free, else the next free after it. Leading zeros keep their
-/// width (`01` gives `01`, `02`), from the start or from the page before.
-pub(crate) fn default_number_from(
-    doc: &Document, book: &Book, before: Option<PageId>, position: usize, reports: Option<&ReportModels>, start: Option<&str>,
-) -> String {
-    free_numbers(doc, book, before, position, reports, start, 1).pop().unwrap_or_default()
-}
-
-/// The next `count` numbers free after `before`, or from `start` ([`default_number_from`]).
+/// The next `count` numbers free after `before`; from `start`, that start when it is free, else the next free after it. Leading
+/// zeros keep their width (`01` gives `01`, `02`), from the start or from the page before.
 fn free_numbers(
     doc: &Document, book: &Book, before: Option<PageId>, position: usize, reports: Option<&ReportModels>, start: Option<&str>, count: usize,
 ) -> Vec<String> {
@@ -1269,10 +1261,17 @@ pub fn new_page_at(
 /// The number a new page placed by [`new_page_at`] gets: the first page of a
 /// folder with a start number takes it; every other page the next after the page before it.
 pub fn next_number(doc: &Document, book: &Book, folder: Option<FolderId>, place: (Option<PageId>, usize), reports: Option<&ReportModels>) -> String {
+    next_numbers(doc, book, folder, place, reports, 1).pop().unwrap_or_default()
+}
+
+/// [`next_number`] for `count` pages added one after another.
+pub fn next_numbers(
+    doc: &Document, book: &Book, folder: Option<FolderId>, place: (Option<PageId>, usize), reports: Option<&ReportModels>, count: usize,
+) -> Vec<String> {
     let (before, position) = place;
     let first = before.is_none_or(|b| book::folder_of(doc, b).filter(|f| doc.folders().contains_key(f)) != folder);
     let start = folder.filter(|_| first).and_then(|f| crate::pages::page_types::start_of(doc, f));
-    default_number_from(doc, book, before, position, reports, start.as_deref())
+    free_numbers(doc, book, before, position, reports, start.as_deref(), count)
 }
 
 /// A page's properties, as `pageprops` answers.

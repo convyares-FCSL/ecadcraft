@@ -8,6 +8,9 @@
 //! - The wires and cables, then what is cut or used up, are under headings of their own after the rest. Grouped by what is
 //!   the part's own (its manufacturer, its supplier) they are with it.
 //! - Of one location, the list has no wires and cables: they are counted for the whole project.
+//! - With an order of a person's own ([`super::kept::item_order`]), the Item number of a part is its place there and the rows
+//!   under each heading follow it. Grouped by the item group, the headings are the groups they named, Consumables and Not
+//!   grouped, the wires and cables in the last.
 //! - An Order qty typed on a row counts where that row is listed: in a list of one location, or rolled up otherwise than the
 //!   ready-made parts list, Order qty is worked out from Qty.
 //! - What has nothing bought is on the page alone, last, of a list of the whole project with a column of tags and no filter.
@@ -21,6 +24,7 @@ use ecad_model::objects::bom::Section;
 use ecad_model::objects::fields::FieldId;
 use ecad_model::objects::report::{Form, PartColumn};
 
+use super::kept::item_order::{NOT_GROUPED, Under as OwnUnder};
 use super::kept::{BomColumn, BomField, Judge, ListRows, Read, RowsOf, Split, Under, group_labelled};
 use super::{BomRow, Cell, ReportColumn, bom};
 use crate::checks::Sentence;
@@ -40,6 +44,8 @@ pub(crate) struct PartRow {
     row: BomRow,
     /// Its device's further parts are on rows of their own under it.
     nested: bool,
+    /// It has the Item numbers of a person's own order.
+    numbered: bool,
 }
 
 /// The BOM column with the same cell as `c`.
@@ -85,6 +91,7 @@ impl ReportColumn for PartColumn {
             PartColumn::Item => "Item",
             PartColumn::TagRuns => "Tags in runs",
             PartColumn::DeviceType => "Device type",
+            PartColumn::ItemGroup => "Item group",
             _ => bom_column(self).map_or("", BomColumn::header),
         }
     }
@@ -112,6 +119,8 @@ impl ListRows for PartColumn {
     const NONE: [&'static str; 2] = ["No devices yet.", "No parts to list."];
 
     fn rows<'a>(x: &Read<'a>, judge: &mut Judge<'a>, by: Option<Self>) -> (Vec<PartRow>, usize) {
+        // Grouped by the groups a person named, the numbers are those of their order, even before there is one.
+        let numbered = x.m.has_own_order() || by == Some(PartColumn::ItemGroup);
         let by = by.map_or(Split::None, split_by);
         let nested = by == Split::Location && x.plain && judge.is_all() && x.level == x.m.view.setup.roll_up && x.m.view.nested;
         let rows: Vec<(Option<String>, BomRow)> = if nested {
@@ -124,7 +133,15 @@ impl ListRows for PartColumn {
             x.m.parts_by(x.doc, by)
         };
         let total = if judge.is_all() { rows.len() } else { x.m.split_rows(x.doc, by, x.level, None).len() };
-        (rows.into_iter().map(|(key, row)| PartRow { key, row, nested }).collect(), total)
+        let mut rows = rows;
+        if numbered {
+            x.m.number(x.doc, true, rows.iter_mut().map(|(_, r)| r));
+            // Under each heading in a person's own order; a device's further parts stay under it.
+            if !nested {
+                rows.sort_by_key(|(_, r)| r.items.first().copied().unwrap_or(usize::MAX));
+            }
+        }
+        (rows.into_iter().map(|(key, row)| PartRow { key, row, nested, numbered }).collect(), total)
     }
 
     fn cell(self, x: &Read<'_>, r: &PartRow) -> Cell {
@@ -135,6 +152,11 @@ impl ListRows for PartColumn {
             PartColumn::Qty if x.shows_unit && !row.overflow => Cell::ok(if row.no_qty() { String::new() } else { row.qty.to_string() }),
             PartColumn::Unit if row.no_qty() => Cell::default(),
             PartColumn::OrderQty if r.nested => Cell::default(),
+            PartColumn::ItemGroup => match x.m.item_under(row) {
+                OwnUnder::Group(_, id) => Cell::ok(x.doc.bom_groups().get(&id).map(|g| g.name.to_string()).unwrap_or_default()),
+                OwnUnder::Consumables => Cell::word(CONSUMABLES),
+                OwnUnder::NotGrouped => Cell::word(NOT_GROUPED),
+            },
             PartColumn::Location => Cell::ok(row.location.clone().unwrap_or_default()),
             PartColumn::DeviceType => {
                 let of = |d| x.doc.devices().get(d).map(|d| d.device_type.group().label());
@@ -154,7 +176,21 @@ impl ListRows for PartColumn {
         self == PartColumn::Item
     }
 
+    fn number_of(r: &PartRow) -> Option<String> {
+        r.numbered.then(|| super::kept::runs(&r.row.items))
+    }
+
     fn under(by: Option<Self>, x: &Read<'_>, r: &PartRow) -> Under {
+        // The groups a person named stand in their order, then what is in none.
+        if by == Some(PartColumn::ItemGroup) {
+            let groups = x.m.item_groups();
+            let part = match x.m.item_under(&r.row) {
+                OwnUnder::Group(_, id) => groups.iter().position(|(g, _)| *g == id).unwrap_or(groups.len()),
+                OwnUnder::Consumables => groups.len(),
+                OwnUnder::NotGrouped => groups.len() + 1,
+            };
+            return Under { part, words: Some(PartColumn::ItemGroup.cell(x, r)) };
+        }
         let own = |c: Self| match (split_by(c), &r.key) {
             (Split::None, _) => c.cell(x, r),
             (_, None) => Cell::default(),
@@ -233,7 +269,7 @@ impl ListRows for PartColumn {
             PartColumn::OrderQty => 55.0,
             PartColumn::SupplierPartNo | PartColumn::Datasheet | PartColumn::Link => 50.0,
             PartColumn::TagRuns => 40.0,
-            PartColumn::Supplier | PartColumn::PartType | PartColumn::CutLengths => 35.0,
+            PartColumn::Supplier | PartColumn::ItemGroup | PartColumn::PartType | PartColumn::CutLengths => 35.0,
             PartColumn::Location | PartColumn::Function | PartColumn::DeviceType => 26.0,
             PartColumn::Unit | PartColumn::PackSize | PartColumn::Consumable | PartColumn::StockLength => 20.0,
             _ => 30.0,

@@ -5,27 +5,39 @@ use super::load::Changed;
 use super::paths::Paths;
 use super::power_view::PowerView;
 use super::*;
+use crate::checks::About;
+use crate::checks::counted::Counted;
+use crate::checks::shown::Place;
 
-/// The count kinds' tallies, kept by [`Kept`] without a rescan.
+/// What the count rows count, kept by [`Kept`] without a rescan.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Tally {
-    pub bundling_unset: usize,
-    pub no_device: usize,
-    pub no_data: usize,
+    pub bundling_unset: Counted,
+    pub no_device: Counted,
+    /// Rated wires and cables that lack a value, and the wires of [`Kept::unrated`].
+    pub no_data: Counted,
     /// Wires with no rated current though their type gives amps, by what the type leaves unsaid.
-    pub unsaid: BTreeMap<(circuit::Unsaid, StyleRef, String), usize>,
-    pub assumed: usize,
-    pub no_current: usize,
+    pub unsaid: BTreeMap<(circuit::Unsaid, StyleRef, String), Counted>,
+    pub assumed: Counted,
+    pub no_current: Counted,
     /// Panel wires with no volt drop, by each thing missing.
-    pub no_drop: BTreeMap<circuit::NoDrop, usize>,
+    pub no_drop: BTreeMap<circuit::NoDrop, Counted>,
     /// Cables with no volt drop, by each thing missing that has no row of the cable's own.
-    pub cables_no_drop: BTreeMap<circuit::NoDrop, usize>,
+    pub cables_no_drop: BTreeMap<circuit::NoDrop, Counted>,
     /// Wires and cables whose load is not checked against their device's rating, by the device and its tag.
     pub load_unchecked: BTreeMap<(DeviceId, String), usize>,
 }
 
+/// `s` as a check knows it.
+fn place(s: RatedSubject) -> Place {
+    Place::About(match s {
+        RatedSubject::Wire(w) => About::Wire(w),
+        RatedSubject::Cable(k) => About::Cable(k),
+    })
+}
+
 impl Tally {
-    fn no_drop_of(&mut self, s: RatedSubject) -> &mut BTreeMap<circuit::NoDrop, usize> {
+    fn no_drop_of(&mut self, s: RatedSubject) -> &mut BTreeMap<circuit::NoDrop, Counted> {
         match s {
             RatedSubject::Wire(_) => &mut self.no_drop,
             RatedSubject::Cable(_) => &mut self.cables_no_drop,
@@ -274,6 +286,7 @@ impl Touch {
             | Effect::PanelItem { .. }
             | Effect::Underlay { .. }
             | Effect::Image { .. }
+            | Effect::Attachment { .. }
             | Effect::PlacedImage { .. }
             | Effect::DeviceLink { .. } => {}
         }
@@ -357,24 +370,24 @@ impl Kept {
     }
 
     pub(super) fn untally(&mut self, r: &Rating) {
-        let t = &mut self.tally;
+        let (t, s) = (&mut self.tally, place(r.subject));
         for w in r.uncounted_drop() {
-            if let Some(n) = t.no_drop_of(r.subject).get_mut(&w) {
-                *n = n.saturating_sub(1);
+            if let Some(of) = t.no_drop_of(r.subject).get_mut(&w) {
+                of.remove(s);
             }
         }
         for i in &r.issues {
             match i {
-                Issue::BundlingUnset => t.bundling_unset = t.bundling_unset.saturating_sub(1),
-                Issue::NoDevice(false) => t.no_device = t.no_device.saturating_sub(1),
-                Issue::NoData => t.no_data = t.no_data.saturating_sub(1),
+                Issue::BundlingUnset => t.bundling_unset.remove(s),
+                Issue::NoDevice(false) => t.no_device.remove(s),
+                Issue::NoData => t.no_data.remove(s),
                 Issue::Unsaid(what, id, size) => {
-                    if let Some(n) = t.unsaid.get_mut(&(*what, id.clone(), size.clone())) {
-                        *n = n.saturating_sub(1);
+                    if let Some(of) = t.unsaid.get_mut(&(*what, id.clone(), size.clone())) {
+                        of.remove(s);
                     }
                 }
-                Issue::Assumed => t.assumed = t.assumed.saturating_sub(1),
-                Issue::NoCurrent => t.no_current = t.no_current.saturating_sub(1),
+                Issue::Assumed => t.assumed.remove(s),
+                Issue::NoCurrent => t.no_current.remove(s),
                 Issue::LoadUnchecked => {
                     if let Some(n) = r.device.as_ref().and_then(|d| t.load_unchecked.get_mut(&(d.of.device()?, d.tag.clone()))) {
                         *n = n.saturating_sub(1);
@@ -394,18 +407,18 @@ impl Kept {
     }
 
     pub(super) fn tally(&mut self, r: &Rating) {
-        let t = &mut self.tally;
+        let (t, s) = (&mut self.tally, place(r.subject));
         for w in r.uncounted_drop() {
-            *t.no_drop_of(r.subject).entry(w).or_default() += 1;
+            t.no_drop_of(r.subject).entry(w).or_default().insert(s);
         }
         for i in &r.issues {
             match i {
-                Issue::BundlingUnset => t.bundling_unset += 1,
-                Issue::NoDevice(false) => t.no_device += 1,
-                Issue::NoData => t.no_data += 1,
-                Issue::Unsaid(what, id, size) => *t.unsaid.entry((*what, id.clone(), size.clone())).or_default() += 1,
-                Issue::Assumed => t.assumed += 1,
-                Issue::NoCurrent => t.no_current += 1,
+                Issue::BundlingUnset => t.bundling_unset.insert(s),
+                Issue::NoDevice(false) => t.no_device.insert(s),
+                Issue::NoData => t.no_data.insert(s),
+                Issue::Unsaid(what, id, size) => t.unsaid.entry((*what, id.clone(), size.clone())).or_default().insert(s),
+                Issue::Assumed => t.assumed.insert(s),
+                Issue::NoCurrent => t.no_current.insert(s),
                 Issue::LoadUnchecked => {
                     if let Some((c, d)) = r.device.as_ref().and_then(|d| Some((d.of.device()?, d))) {
                         *t.load_unchecked.entry((c, d.tag.clone())).or_default() += 1;
@@ -418,8 +431,10 @@ impl Kept {
     }
 
     pub(super) fn forget(&mut self, s: RatedSubject) {
-        if let RatedSubject::Wire(c) = s {
-            self.unrated.remove(&c);
+        if let RatedSubject::Wire(c) = s
+            && self.unrated.remove(&c)
+        {
+            self.tally.no_data.remove(place(s));
         }
         if let Some(old) = self.results.remove(&s) {
             self.untally(&old);
@@ -474,6 +489,7 @@ impl Kept {
                 let f = found.unwrap_or_else(|| ctx.traces.of(doc, s));
                 if !f.devices.is_empty() || f.supply.is_some() {
                     self.unrated.insert(c);
+                    self.tally.no_data.insert(place(s));
                     // On the path index (a connectivity change re-traces it), not on `protects`: a
                     // device's rating does not change whether it has rating data.
                     for n in &f.path {
@@ -509,7 +525,7 @@ impl Kept {
     /// none otherwise.
     pub(super) fn unrated_pass(&mut self, doc: &Paths<'_>, ctx: &mut Context) {
         if self.results.is_empty() {
-            for c in std::mem::take(&mut self.unrated) {
+            for c in self.unrated.clone() {
                 self.forget(RatedSubject::Wire(c));
             }
             return;
@@ -746,11 +762,6 @@ impl Kept {
     /// The subjects a device protects.
     pub fn protected_by(&self, c: DeviceId) -> usize {
         self.protects.get(&c).map_or(0, BTreeSet::len)
-    }
-
-    /// Whether any subject uses the Table basis.
-    pub fn any_table(&self) -> bool {
-        self.results.values().any(|r| r.basis == Basis::Table)
     }
 }
 

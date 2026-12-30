@@ -1,0 +1,47 @@
+{
+  "en": {
+    "checks.which.gives_pulse": "gives {pulse}",
+    "checks.which.expects_pulse": "expects {pulse}",
+    "devices.test_pulse.type_one": "As: gives T3, or expects T3 of -K5",
+    "devices.test_pulse.test_pulses": "Test pulses",
+    "devices.test_pulse.of_point": "Test pulse of {point}",
+    "devices.test_pulse.of_channel": "Test pulse of channel {channel}",
+    "devices.test_pulse.channel": "Channel {channel}",
+    "checks.kind.pulse_missing": "Safety input fed with no test pulse",
+    "checks.kind.pulse_at_standard_input": "Test pulse at a standard input",
+    "checks.which.input_fed_with_no_pulse": "{input} expects {expected} and is fed from {potential} with no test pulse",
+    "checks.which.input_fed_with_no_pulse_through": "{input} expects {expected} and is fed from {potential} with no test pulse, through {contacts}",
+    "checks.which.standard_input_gets_pulse": "{input} is a standard input and gets {got}",
+    "checks.which.standard_input_gets_pulse_through": "{input} is a standard input and gets {got}, through {contacts}"
+  },
+  "fr": {
+    "checks.which.gives_pulse": "donne {pulse}",
+    "checks.which.expects_pulse": "attend {pulse}",
+    "devices.test_pulse.type_one": "Comme : donne T3, ou attend T3 de -K5",
+    "devices.test_pulse.test_pulses": "Impulsions de test",
+    "devices.test_pulse.of_point": "Impulsion de test de {point}",
+    "devices.test_pulse.of_channel": "Impulsion de test de la voie {channel}",
+    "devices.test_pulse.channel": "Voie {channel}",
+    "checks.kind.pulse_missing": "Entrée de sécurité alimentée sans impulsion de test",
+    "checks.kind.pulse_at_standard_input": "Impulsion de test sur une entrée standard",
+    "checks.which.input_fed_with_no_pulse": "{input} attend {expected} et est alimentée par {potential} sans impulsion de test",
+    "checks.which.input_fed_with_no_pulse_through": "{input} attend {expected} et est alimentée par {potential} sans impulsion de test, par {contacts}",
+    "checks.which.standard_input_gets_pulse": "{input} est une entrée standard et reçoit {got}",
+    "checks.which.standard_input_gets_pulse_through": "{input} est une entrée standard et reçoit {got}, par {contacts}"
+  },
+  "de": {
+    "checks.which.gives_pulse": "gibt {pulse}",
+    "checks.which.expects_pulse": "erwartet {pulse}",
+    "devices.test_pulse.type_one": "Wie: gibt T3, oder erwartet T3 von -K5",
+    "devices.test_pulse.test_pulses": "Testimpulse",
+    "devices.test_pulse.of_point": "Testimpuls von {point}",
+    "devices.test_pulse.of_channel": "Testimpuls von Kanal {channel}",
+    "devices.test_pulse.channel": "Kanal {channel}",
+    "checks.kind.pulse_missing": "Sicherheitseingang ohne Testimpuls gespeist",
+    "checks.kind.pulse_at_standard_input": "Testimpuls an einem Standardeingang",
+    "checks.which.input_fed_with_no_pulse": "{input} erwartet {expected} und wird aus {potential} ohne Testimpuls gespeist",
+    "checks.which.input_fed_with_no_pulse_through": "{input} erwartet {expected} und wird aus {potential} ohne Testimpuls gespeist, über {contacts}",
+    "checks.which.standard_input_gets_pulse": "{input} ist ein Standardeingang und bekommt {got}",
+    "checks.which.standard_input_gets_pulse_through": "{input} ist ein Standardeingang und bekommt {got}, über {contacts}"
+  }
+}

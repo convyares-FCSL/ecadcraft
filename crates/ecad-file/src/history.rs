@@ -15,7 +15,6 @@ use std::collections::BTreeMap;
 
 use crate::schema::{BranchId, BranchStatus};
 use ecad_model::{Op, RecordedTx, Transaction, TxKind};
-use serde_json::{Value, json};
 
 /// Longest version name, in characters.
 pub const MAX_VERSION_NAME: usize = ecad_model::document::rev::MAX_VERSION_NAME;
@@ -450,22 +449,6 @@ pub struct RestorePlan {
     pub pages: Vec<String>,
     /// Issued revisions after the point on this line (`It lands after Rev C`).
     pub after_revisions: Vec<String>,
-}
-
-pub fn node_json(n: &Node) -> Value {
-    json!({
-        "branch": n.branch.hex(), "seq": n.seq, "kind": n.kind.word(), "name": n.name, "label": n.label,
-        "time": n.time_ms, "author": n.author, "description": n.description,
-        "forks": n.forks.iter().map(BranchId::hex).collect::<Vec<_>>(),
-        "from": n.from.map(|(b, s)| json!({"branch": b.hex(), "seq": s})),
-    })
-}
-
-pub fn branch_json(b: &BranchRow) -> Value {
-    json!({
-        "id": b.id.hex(), "name": b.name, "status": status_word(&b.status), "current": b.current,
-        "fork": b.fork.map(|(br, s)| json!({"branch": br.hex(), "seq": s})), "head": b.head, "unsaved": b.unsaved,
-    })
 }
 
 /// `open`, `merged` or `archived`.

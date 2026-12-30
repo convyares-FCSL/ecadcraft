@@ -6,14 +6,11 @@ use ecad_widgets::Theme;
 use eframe::egui::{PointerButton, Pos2, pos2};
 use egui_kittest::kittest::Queryable;
 
-use super::stage::{START, Stage};
-
-/// On "Control", the contactor's coil.
-pub(super) const COIL: [f64; 2] = [45.0, 155.0];
+use super::stage::{COIL, Place, START, Stage};
 
 impl Stage {
     /// Puts what is drawn at `at` on the graph by the list of a right-click, the line of it that says `what`.
-    pub(super) fn add_to_graph(&mut self, at: [f64; 2], what: &str) {
+    pub(super) fn add_to_graph(&mut self, at: impl Place, what: &str) {
         self.click_with(at, PointerButton::Secondary);
         self.wait(1);
         self.tick(what);

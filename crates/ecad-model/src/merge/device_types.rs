@@ -18,7 +18,7 @@ use super::conflicts::field;
 use super::state::{Ctx, Obj};
 use crate::Word;
 use crate::objects::devices::{Connector, ConnectorFamily, ContactSet, ContactTable, DeviceType, Protection, RATING_OF_PREFIX, Switching};
-use crate::objects::parts::{CONTACTS, PartField, PartLine};
+use crate::objects::parts::{BEHAVIOUR, CONTACTS, PartField, PartLine};
 
 /// One value of a type.
 struct Value {
@@ -167,6 +167,6 @@ fn of_connector(c: &Connector) -> Vec<Value> {
 
 /// The part of one half of a connector, field by field: `Socket: Manufacturer`.
 fn half(side: &str, name: &str, p: &PartLine) -> Vec<Value> {
-    let fields = <PartField as Word>::ALL.iter().map(|f| (f.word(), f.name())).chain([("contacts", CONTACTS)]);
+    let fields = <PartField as Word>::ALL.iter().map(|f| (f.word(), f.name())).chain([("contacts", CONTACTS), ("behaviour", BEHAVIOUR)]);
     fields.map(|(word, label)| value(format!("half.{side}.{word}"), format!("{name}: {label}"), p.text(word))).collect()
 }

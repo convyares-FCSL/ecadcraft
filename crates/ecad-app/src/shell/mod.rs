@@ -11,7 +11,7 @@
 //! - main view: the page (drawn by the page view)
 //!   in Draw and in Panels' layout, or a table workspace, Library and Publish hosting today's
 //!   tables, symbol search and Release / Print Book; it splits for a companion view ([`mod@layout`]).
-//!   The page decides the workspace: a panel layout page shows in Panels ▸ Layout, any other page in
+//!   The page decides the workspace: a panel layout page shows in Panels ▸ 2D Layout, any other page in
 //!   Draw;
 //! - the eight floating cards ([`cards`]): Browser, Devices, Symbol library and History, and the four about what is
 //!   selected ([`crate::inspector`]), with the Text panel over Device (Ctrl+/; [`text_panel`]); the Agent panel ([`crate::agent::panel`])
@@ -29,6 +29,7 @@ pub mod app;
 pub(crate) mod arrow_tiles;
 pub(crate) mod bar;
 pub mod box_card;
+pub mod brand;
 pub mod cable_card;
 pub mod cards;
 pub(crate) mod clicks;
@@ -115,8 +116,6 @@ pub enum ListsView {
     #[default]
     Devices,
     TerminalBlocks,
-    /// Terminals ▸ Connectors.
-    Connectors,
     /// Terminals ▸ Terminal list.
     TerminalList,
     /// Project ▸ PLC (the nodes, their slots and a slot's channels).
@@ -125,15 +124,20 @@ pub enum ListsView {
     IoList,
     Wires,
     Cables,
+    /// Wiring ▸ Connectors.
+    Connectors,
     /// Project ▸ Power (Current and Heat).
     Power,
     Checks,
+    /// Devices ▸ Parts list.
     Reports,
+    /// Devices ▸ Purchase list.
+    PurchaseList,
 }
 
 impl ListsView {
     /// The tabs of the Project workspace strip (the Checks screen is Release's).
-    pub const ALL: [ListsView; 10] = crate::workspace::frame::TABS;
+    pub const ALL: [ListsView; 11] = crate::workspace::frame::TABS;
 
     /// The workspace and tab that show it.
     pub fn home(self) -> (Workspace, Tab) {
@@ -141,7 +145,7 @@ impl ListsView {
             ListsView::Devices => (Workspace::Devices, Tab::Devices),
             ListsView::Checks => (Workspace::Release, Tab::Checks),
             ListsView::TerminalBlocks => (Workspace::Terminals, Tab::Strips),
-            ListsView::Connectors => (Workspace::Terminals, Tab::Connectors),
+            ListsView::Connectors => (Workspace::Wiring, Tab::Connectors),
             ListsView::TerminalList => (Workspace::Terminals, Tab::TerminalList),
             ListsView::IoList => (Workspace::Plc, Tab::IoList),
             ListsView::Plc => (Workspace::Plc, Tab::Cards),
@@ -149,7 +153,13 @@ impl ListsView {
             ListsView::Cables => (Workspace::Wiring, Tab::Cables),
             ListsView::Power => (Workspace::Calculations, Tab::Power),
             ListsView::Reports => (Workspace::Devices, Tab::PartsList),
+            ListsView::PurchaseList => (Workspace::Devices, Tab::PurchaseList),
         }
+    }
+
+    /// Whether it is one of the two lists of parts.
+    pub(crate) fn lists_parts(self) -> bool {
+        matches!(self, ListsView::Reports | ListsView::PurchaseList)
     }
 
     /// The table a workspace's tab shows, if it shows one of these.
@@ -157,7 +167,7 @@ impl ListsView {
         Some(match (w, tab) {
             (Workspace::Devices, Tab::Devices) => ListsView::Devices,
             (Workspace::Terminals, Tab::Strips) => ListsView::TerminalBlocks,
-            (Workspace::Terminals, Tab::Connectors) => ListsView::Connectors,
+            (Workspace::Wiring, Tab::Connectors) => ListsView::Connectors,
             (Workspace::Terminals, Tab::TerminalList) => ListsView::TerminalList,
             (Workspace::Plc, Tab::IoList) => ListsView::IoList,
             // Network is PLC's second view of the same nodes.
@@ -165,8 +175,9 @@ impl ListsView {
             (Workspace::Wiring, Tab::Wires) => ListsView::Wires,
             (Workspace::Wiring, Tab::Cables) => ListsView::Cables,
             (Workspace::Calculations, Tab::Power | Tab::Heat) => ListsView::Power,
-            // The parts list is Devices' second view: one row per part, with how many.
+            // The two lists of parts: one row per part, with how many.
             (Workspace::Devices, Tab::PartsList) => ListsView::Reports,
+            (Workspace::Devices, Tab::PurchaseList) => ListsView::PurchaseList,
             // The project's checks: a screen of their own beside Output and Revisions.
             (Workspace::Release, Tab::Checks) => ListsView::Checks,
             _ => return None,
@@ -186,7 +197,8 @@ impl ListsView {
             ListsView::Cables => crate::text::label(LISTS_CABLES),
             ListsView::Power => crate::text::label(LISTS_POWER),
             ListsView::Checks => crate::text::label(LISTS_CHECKS),
-            ListsView::Reports => crate::text::label(LISTS_REPORTS),
+            ListsView::Reports => tr!("reports.list.parts_list"),
+            ListsView::PurchaseList => tr!("reports.list.purchase_list"),
         }
     }
 }
@@ -199,7 +211,6 @@ pub(crate) const LISTS_WIRES: &str = "Wires";
 pub(crate) const LISTS_CABLES: &str = "Cables";
 pub(crate) const LISTS_POWER: &str = "Power";
 pub(crate) const LISTS_CHECKS: &str = "Check list";
-pub(crate) const LISTS_REPORTS: &str = "Reports";
 /// Said in the left panel's Devices tab while Lists shows the same view.
 pub(crate) const DEVICES_IN_LISTS: &str = "The devices are shown in Project ▸ Devices.";
 
@@ -263,6 +274,8 @@ pub struct Shell {
     pub(crate) grip_drag: Option<(ecad_canvas::doc::Handle, usize, egui::Pos2)>,
     /// The wire's number a press went down on, until the button comes up.
     pub(crate) number_drag: Option<clicks::NumberDrag>,
+    /// What a press went down on that goes with the pointer, until the button comes up.
+    pub(crate) carry: Option<clicks::Carry>,
     /// What clicks and selection windows take.
     pub filter: ecad_engine::pointer::filter::Filter,
     /// The bottom bar's filter menu is to open.
@@ -303,7 +316,7 @@ pub struct Shell {
     opened_in: Option<(Workspace, PageId)>,
     /// Where the page shown was deleted and nothing was opened since.
     pub(crate) left_empty: Option<LeftEmpty>,
-    /// Panels ▸ Panels' tables and picture.
+    /// Panels ▸ Manage' tables and picture.
     pub panels: crate::panels::PanelsView,
     /// Devices ▸ Structure's two lists.
     pub structure: crate::devices::structure::StructureView,
@@ -352,6 +365,7 @@ impl Shell {
             restore_view: false,
             grip_drag: None,
             number_drag: None,
+            carry: None,
             filter: Default::default(),
             open_filter: false,
             filtered: None,
@@ -487,7 +501,7 @@ impl App {
     }
 
     /// Go to workspace `w` for a button that leads there, remembering the visit for Back. The page shown stays: from
-    /// elsewhere, one that leads to Draw's pages goes to Panels ▸ Layout while a panel layout page is shown. The person's own choice of a
+    /// elsewhere, one that leads to Draw's pages goes to Panels ▸ 2D Layout while a panel layout page is shown. The person's own choice of a
     /// workspace is [`App::choose_workspace`].
     pub fn set_workspace(&mut self, w: Workspace) {
         if w == Workspace::Draw && self.shell.state.workspace != Workspace::Draw && self.panel_page_shown() {
@@ -588,7 +602,7 @@ impl App {
     }
 
     /// Open `page` where the person is, for a page picked among the pages (the Browser, the bottom bar): the workspace stays.
-    /// Panels shows it in Layout, as its other tabs show no page.
+    /// Panels shows it in 2D Layout from Manage, which shows no page.
     ///
     /// # Errors
     /// As [`App::open_page_here`].
@@ -597,7 +611,7 @@ impl App {
         self.open_page_here(page)
     }
 
-    /// Panels ▸ Layout, from Panels' tabs that show no page.
+    /// Panels ▸ 2D Layout, from Panels ▸ Manage, which shows no page.
     pub(crate) fn show_a_page_tab(&mut self) {
         if self.shell.state.workspace == Workspace::Panels && !self.main_is_page() {
             self.shell.state.set_tab(Tab::Layout);
@@ -606,8 +620,7 @@ impl App {
 
     /// Whether the tab shown has the page as its main view, or the empty screen in its place.
     fn main_is_page(&self) -> bool {
-        let (w, tab) = (self.shell.state.workspace, self.shell.state.tab());
-        w.shows_page(tab) && !(w == Workspace::Panels && tab == Tab::ThreeD)
+        self.shell.state.workspace.shows_page(self.shell.state.tab())
     }
 
     /// Whether the main view shows the page now.
@@ -631,7 +644,7 @@ impl App {
         self.project.clone()?.read(&mut self.cad.session, |p, _| p.active_page()).ok()?
     }
 
-    /// Go to the workspace of the page just shown, for a button that leads to it: Panels ▸ Layout for a panel layout page,
+    /// Go to the workspace of the page just shown, for a button that leads to it: Panels ▸ 2D Layout for a panel layout page,
     /// Draw for any other. A list with the page beside it stays.
     pub(crate) fn follow_page(&mut self) {
         if self.page_open().is_none() {
@@ -694,7 +707,7 @@ impl App {
                 self.shell.left_empty = None;
             }
         }
-        // Layout goes to the layout page of the enclosure meant, unless a page of another kind was opened there.
+        // 2D Layout and 3D go to the layout page of the enclosure meant, unless a page of another kind was opened there.
         if shown_is_panel || !self.opened_here() {
             self.three_d_sync();
         }
@@ -897,9 +910,10 @@ impl App {
             Workspace::Release if tab == Tab::Revisions && self.project_open() => self.revisions_view(ui, slots.main),
             Workspace::Release => self.publish_main(ui, slots.main),
             Workspace::Wiring if tab == Tab::Potentials && self.project_open() => self.potentials_view(ui, slots.main),
+            Workspace::Wiring if tab == Tab::WireTypes && self.project_open() => self.wire_types_view(ui, slots.main),
             Workspace::Panels if tab == Tab::PanelsManager && self.project_open() => self.panels_view(ui, slots.main),
             Workspace::Devices if tab == Tab::Structure && self.project_open() => self.structure_view(ui, slots.main),
-            Workspace::Panels if tab == Tab::ThreeD && self.project_open() => self.three_d_card(ui, slots.main),
+            Workspace::Panels if tab == Tab::ThreeD && self.project_open() => self.three_d_card(ui, slots),
             Workspace::Simulation if tab == Tab::Manage && self.project_open() => self.simulation_manage(ui, slots.main),
             Workspace::Draw | Workspace::Panels | Workspace::Simulation if self.shell.no_page => self.empty_screen(ui, slots.main),
             _ => {}
@@ -932,6 +946,12 @@ impl App {
         let page = self.panel.active;
         let named = page.and_then(|p| self.read_doc(|doc| (p, crate::checks::panel::page_name(doc, p))));
         self.panel.checks.set_page(named);
+        self.show_project_tab(ListsView::Checks);
+    }
+
+    /// Open the Checks screen on the checks about what a list's row is, called `name`.
+    pub(crate) fn show_checks_of(&mut self, about: ecad_electrical::checks::marks::Row, name: String) {
+        self.panel.checks.list_about(about, name);
         self.show_project_tab(ListsView::Checks);
     }
 
@@ -1012,10 +1032,9 @@ impl App {
             Workspace::Release if self.project_open() && self.dialogs.print_book.is_none() => self.open_print_book(None),
             _ => {}
         }
-        // Project ▸ Reports hosts the window as its preview.
-        let preview = table && self.shell.lists == ListsView::Reports;
+        let preview = table && self.shell.lists.lists_parts();
         let reports = match w {
-            // The Parts list is drawn as a table of the workspace's own ([`crate::reports::list::show`]).
+            // The two lists of parts are drawn as a table of the workspace's own ([`crate::reports::list::show`]).
             _ if preview => None,
             Workspace::Draw => slots.companion,
             _ => None,

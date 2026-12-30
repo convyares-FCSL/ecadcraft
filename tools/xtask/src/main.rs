@@ -835,18 +835,19 @@ mod tests {
         }
     }
 
-    /// The UiKit crate may use egui, epaint, egui_extras and
+    /// The UiKit crate may use egui, epaint and
     /// ecad-model only (dev-dependencies aside); another ECAD crate is a violation.
     #[test]
     fn the_ui_kit_uses_egui_and_the_tokens_only() {
         let kit = |deps: Value| serde_json::json!({"packages": [{"name": "ecad-widgets", "dependencies": deps}], "workspace_root": ""});
         let rows: &[(Value, usize, &str)] = &[
             (
-                serde_json::json!([{"name": "egui", "kind": null}, {"name": "ecad-model", "kind": null}, {"name": "egui_extras", "kind": null}]),
+                serde_json::json!([{"name": "egui", "kind": null}, {"name": "epaint", "kind": null}, {"name": "ecad-model", "kind": null}]),
                 0,
                 "allowed",
             ),
             (serde_json::json!([{"name": "egui_kittest", "kind": "dev"}]), 0, "a test-only dependency"),
+            (serde_json::json!([{"name": "egui_extras", "kind": null}]), 1, "another toolkit crate"),
             (serde_json::json!([{"name": "ecad-file", "kind": null}]), 1, "another ECAD crate"),
             (serde_json::json!([{"name": "eframe", "kind": null}]), 1, "an app shell"),
         ];

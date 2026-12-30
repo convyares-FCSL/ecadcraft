@@ -272,11 +272,21 @@ page-level repair tool: a file of which nothing can be read is refused, in one s
 
 ## A new project
 
-New asks for a name and a folder, and the file is made there and then. The folder shown first is the default one,
-and a name that is taken gets a number. So a project always has a file, and there is no first save to ask about.
+New asks for a name and a folder. The folder shown first is the default one, and a name that is taken gets a number.
+
+- **The dialog answered as it stood**: the file is made at the project's first change, so one nobody changed leaves nothing. The file
+  is made as Save As makes one, on a thread, and the journal in the settings folder has the changes until it is there. Closing, a
+  release, a branch and a picture wait for it.
+- **A name, a folder, a standard or a sample was chosen**: the file is made there and then.
+- The new file takes its name only where no file has it, also one that came while it was written. Two windows get two files.
+
+So a changed project always has a file or is getting one, and there is no first save to ask about.
 
 If the file cannot be made, the project opens all the same. Its changes are journalled in the settings folder,
-the bottom bar offers Save As, and the next start brings it back.
+the bottom bar offers Save As, and the next start brings it back. A file due at the first change is tried again every few seconds.
+
+Between the new file taking its name and the journal in the settings folder being deleted there is a moment. A program killed in it
+has the project twice at the next start: in its file, and brought back from the journal in another. Nothing is lost.
 
 ## Agents and runs without a window
 

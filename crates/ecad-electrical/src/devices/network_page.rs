@@ -92,7 +92,8 @@ pub struct Network {
     links: Vec<(usize, usize, usize)>,
 }
 
-/// The networks of the project, by type and name, and last the cables whose ports are on none.
+/// The networks of the project, by type and name, then the connections with no network said yet, and last the cables whose
+/// ports are on none.
 pub fn networks(doc: &Document) -> Vec<Network> {
     let mut out: Vec<Network> = Vec::new();
     let mut place = None;

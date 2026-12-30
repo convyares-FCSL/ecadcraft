@@ -20,7 +20,7 @@ use super::names::{Named, device_names};
 use super::read::{Behind, Is, Read, Supposed, TakenFor};
 use super::run::{Open, Run, State};
 use super::script::{Drawing, Given, Measure, Refusal, Script, SetOutcome, Step, StepResult, Told, looks};
-use super::setup::kinds::{self, KindName, Of};
+use super::setup::kinds::{self, FunctionKind, Of};
 use super::setup::{GivenSetup, Setup};
 use ecad_electrical::CmdError;
 use ecad_electrical::commands::run::{Access, Cx, Generic, Outcome, Pages, Reply, Request};
@@ -276,7 +276,7 @@ pub struct KindRow {
     /// The labels of its points.
     pub points: Vec<String>,
     /// What it can be, the likeliest first.
-    pub can_be: Vec<KindName>,
+    pub can_be: Vec<FunctionKind>,
     /// The likeliest one as far as the labels say it. What they do not say is not in it: add that.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub proposal: Option<serde_json::Value>,

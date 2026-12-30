@@ -381,29 +381,13 @@ prefix, no colour and no supply.
 
 **Settings.** **Provisional tags until Finalise**, in **Settings ▸ Tags and numbering**.
 
-## Wire colour of more than two colours (drawn in ink)
+## Wires of several colours drawn in one (too many dashes on the page)
 
-**What it means.** ECAD draws a line in one colour or two. This wire's colour has more, so its line is black on the page.
-Labels and lists still give the colour as it is.
+**What it means.** A wire of two or three colours is drawn in its first colour with dashes of the others. One page has
+more dashes than ECAD draws, and the rest of its wires show the first colour only.
 
-**The rule.** The colour a wire's line is drawn in, its own or its wire type's, has more than two colours.
-
-**What it leaves out.** Wire types whose lines are drawn in ink on purpose. Core colours of a cable that is not drawn in
-them.
-
-**Fine.** `GNYE`, two colours. **Not fine.** Three, such as `BU/WH/RD`.
-
-**To put it right.** Give the wire or its type one colour or two, or draw the type's lines in ink.
-
-**Settings.** **Line colour** of a wire type, in **Settings ▸ Standards**.
-
-## Two-colour wires drawn in one colour (too many dashes on the page)
-
-**What it means.** A two-colour wire is drawn in its first colour with dashes of the second. One page has more than ECAD
-draws, and the rest of its wires show the first colour only.
-
-**The rule.** The dashes of all two-colour lines on a page are added up, 2 mm on and 2 mm off, in the order of the
-lines. A line that would take the page past 20 000, or that has more than 4 000 itself, is left without. A page has one
+**The rule.** The dashes of all lines of several colours on a page are added up, in the order of the lines. A dash is
+2 mm: a line of two colours has one in every 4 mm, a line of three has two in every 6 mm. A line that would take the page past 20 000, or that has more than 4 000 itself, is left without. A page has one
 row, with the number of wires.
 
 **What it leaves out.** The colours in labels and lists: they stay whole.
@@ -461,11 +445,11 @@ loose. A ferrule that is too large does not hold, and one that is too small does
 
 **The rule.** The wire's size, its own or the one its potential gives it, is compared with **Wire sizes it takes** of the
 terminal at each end, and of the ferrule its wire type has for that size. A terminal's are its own part's, else those of its
-type on the strip, else the project's. A size in mm² is compared with a range in mm², and AWG with AWG. There is a row for each
+type on the strip, else the project's. A cable's core has the size typed for it, else its cable's. A size in mm² is compared with a range in mm², and AWG with AWG. There is a row for each
 terminal, and one for the ferrule.
 
 **What it leaves out.** Wires with no size. Parts that do not say which sizes they take, or say so only in the other unit.
-Cable cores and busbar runs. The terminals of devices that are not terminal strips. Several wires in one clamp.
+Busbar runs, and the ferrules of a cable's cores: a cable type has none. The terminals of devices that are not terminal strips. Several wires in one clamp.
 
 **Fine.** -X1:1 takes 0.14 to 4 mm² and the wire is 2.5 mm². **Not fine.** The wire is 6 mm²: `L1-01 is 6 mm²; terminal -X1:1
 takes 0.14-4`. The same with a ferrule for 0.5 to 1 mm² on a wire of 1.5 mm²: `24V-01 is 1.5 mm²; its ferrule takes 0.5-1`.
@@ -492,4 +476,4 @@ No allowance: `Wire length not set for Blue 1.0 (set an allowance in Standards)`
 
 **To put it right.** The row opens the wire types. Set the allowance, or leave the type out of the BOM.
 
-**Settings.** **Allowance (m per wire)** of a wire type, and whether the BOM lists it, in **Settings ▸ Standards**.
+**Settings.** **Allowance (m per wire)** of a wire type, and whether the BOM lists it, in Properties beside **Wiring ▸ Wire types**.

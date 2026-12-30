@@ -328,7 +328,7 @@ nets are numbered, and, when typed:
 
 - **Supply**: what feeds it, as people write it (`400/230 V 3~ 50 Hz`, `230 V 1~`, `24 V DC`, or `120/240 V 1~` for split phase). A
   negative line has its minus: `-15 V DC`. Typing `0 V DC` makes the row a DC 0 V. A volt drop uses the supply of the potentials of the wire or the cable's cores ([Circuits](circuits.md), "Volt drop").
-- **Kind**: what it is in a circuit. **Add potential** asks for it.
+- **Kind**: what it is in a circuit. It is filled in from the name where that says it, and you pick it where not.
 
   | Kind | What it is |
   | --- | --- |
@@ -342,6 +342,7 @@ nets are numbered, and, when typed:
   | **Control** | Feeds a control circuit |
   | **Signal** | Carries a signal: in no load list and no volt drop, and never a source |
   | **Safety** | Feeds a safety circuit. It can say its [test pulse](#test-pulses) |
+  | **Custom** | None of these: say what it is under **Description**. It counts as one that feeds loads, as with no kind |
 
   Whether a control or a safety potential is AC or DC is its **Supply**'s to say. Left blank, a potential counts as one that
   feeds loads. [Power](power.md) walks only the kinds that feed (phase, DC +, DC −, control and safety) and potentials with
@@ -439,7 +440,7 @@ colour and the line are picked in the table's own cells too.
 | | What you pick from |
 | --- | --- |
 | **Wire type** | The project's wire types, or none |
-| **Colour** | The colours the wire type has in that size first, then every other one. **Custom** takes any mix, such as `BU/WH` |
+| **Colour** | The colours the wire type has in that size first, then the usual ones and **Other colour** ([Choosing a colour](#choosing-a-colour)) |
 | **Smallest size** | The sizes of the wire type, or any you type |
 | **Line pattern** | Continuous, dashed or dash-dot |
 | **Line thickness** | From 0.13 to 2 mm, or any you type |
@@ -461,8 +462,22 @@ not drawn.
 or one you type (`T1`, or `T1, -K3` with the device that sends it). Where an output drawn on the potential gives the pulse, that one is
 shown as from the drawing, and nothing is stored.
 
-Nobody guesses a pulse from a label. Where nothing is said, ECAD says nothing. For now the pulse of a point or a channel is set
-[from the command line](#command-window) only, no panel shows it and no check compares two of them.
+**A point's pulse** is picked where its other settings are: select the device's symbol, open the point's row in **Symbol properties ▸
+Connection points**, then **Test pulse**. A terminal's point and a connector's have none: they only pass a wire on.
+
+**A PLC channel's pulse** is picked in the PLC workspace, in the channels' **Test pulse** column, for every channel picked at once. The
+column is there from the start for a slot with a safety channel; for any other, tick it in **Columns**. A slot's Properties has
+the same under **Test pulses**, with a row for each safety channel. The I/O list shows it in its **Test pulse** column.
+
+Each opens one list: **None**, `gives T1`, `expects T1`, and what another device gives, `expects T1 of -K3`. `T1`, `T2` and every
+name in the project are offered. **Custom** takes one you type the same way, `gives T3` or `expects T3 of -K5`; with no device it is the
+point's or the slot's own. A name alone changes the name and keeps the rest of what is there.
+
+Nobody guesses a pulse from a label. Where nothing is said, ECAD says nothing. Checks follows the pulses through the circuit: [two that
+are joined](checks/wiring.md#two-test-pulses-joined) are a row, and so is [one at an input that expects
+another](checks/wiring.md#test-pulse-at-the-wrong-input), [an input that expects one and is fed from plain
+24 V](checks/wiring.md#safety-input-fed-with-no-test-pulse), and [a pulse at a PLC input stated to be a standard
+one](checks/wiring.md#test-pulse-at-a-standard-input).
 
 ### Leaving a potential out
 
@@ -471,13 +486,15 @@ unless you clear it, and the table shows which are cleared. A row about two pote
 others joined through it are still reported. Its volt drops are still worked out and shown. A release names the potentials
 left out, beside the checks that are off ([Checks](checks.md)).
 
+**Properties** has the same values for the row picked, and you can type and pick them there too.
+
 **Wiring ▸ Potentials** shows the table as **Potentials**: Potential (its name), Description, Prefix, Numbered (a toggle), Supply, Supply from (`none`, `Incoming supply` or `Own`), Protected at, Check (a tick), Current drawn, Wire type, Colour, Smallest size, Line pattern, Name at open ends (a toggle), Kind (picked from the list above or
 `none`, which is not known: Up and Down step through them, Enter sets one) and Fed by (a tag). Each cell writes at once, one undo step each: select
 a cell and type (or Enter, F2 or a double-click first), then Enter. A refusal shows under the cell. Editing a name renames the
 potential (below); a name already in the table asks `24V is a potential already. Merge 24VDC into it?` with
-**Merge** and **Cancel**, and says that arrows of the two names become one net. The ribbon's **Add potential** opens a name field: Enter then
-asks what it is in a circuit (one of the kinds above, or left blank; Enter again takes the one its name suggests) and adds the row (numbered, no prefix), Esc
-or a click elsewhere while naming it adds nothing. **Remove** drops the selected row and leaves nothing selected. When the
+**Merge** and **Cancel**, and says that arrows of the two names become one net. The ribbon's **Add potential** adds a row
+at once, its name ready to type. Enter names it and fills in what the name says: the kind, the supply and the prefix (`48V-`). A line over the
+table tells you what was filled in; change what does not fit. A name that says nothing leaves the kind blank. Esc leaves the row as `New`. **Remove** drops the selected row and leaves nothing selected. When the
 project cannot be changed here (a release, or writes off), the table is read only and the ribbon's Add
 potential and Remove say why. A Checks row about a potential's supply offers **Open
 potentials**, which opens this table.
@@ -513,7 +530,9 @@ numbers kept.` The rest is in Draw ▸ Number, and in the list a right-click on 
 - **This page only**: the wires on the page shown that have no number. A net that goes on to another page is numbered there too.
 - **Renumber all**: every automatic number again, in order. It opens the Renumber dialog with its preview first, as it
   changes numbers already on drawings.
-- **Edit number**: pick a wire and type its number, which becomes fixed.
+- **Edit number**: pick a wire and type its number, which becomes fixed. It is for every wire that shows one number with it: the
+  whole net, or that wire alone where each wire has a number of its own. A number can also be typed in
+  [Wiring ▸ Wires](#change-wires-in-the-table).
 - **Fix number**, **Free number**: on the wires picked. A fixed number stays as it is through a renumber; a freed one keeps
   its number until the next.
 - **Take numbers off**: of the wires picked, this page or the whole project. It says how many are automatic and how many
@@ -532,7 +551,8 @@ order, then down each column of the page's frame grid and top to bottom (or alon
 below. One run is one undo step.
 
 **Cable cores** carry no wire number unless **Number cable cores** is on: a core is named by its cable and core
-(see [Cables](cables.md)). A net that runs on through a core is numbered for its other wires.
+(see [Cables](cables.md)). Off, a core shows no number on its line, on a label or in a list, and a numbering run passes it over. A number
+typed on it stays stored (a message can still name the core by it) and is back when the setting is on again. A net that runs on through a core is numbered for its other wires.
 
 Every wire shows a label made the same way everywhere: its net's number (never left out; `?` until it has
 one) (hovering a wire with no number says `Unnumbered` while numbering as you draw is off), its potential, its cross-section and colour. The number, the cross-section and the colour stand apart by nearly a figure's width, on screen, in the PDF and in print, so that `24V-01` and `0.5` are never read as one number. With numbering as you draw off, a wire with no number shows only
@@ -547,6 +567,9 @@ reference arrow, another text or the outline of a location box while the wire ha
 another straight of the same line. It starts at least 2.5 mm from the end of a reference arrow's texts, which stand in the same line. When a number put inline has no room, the number beside it moves along its own wire.
 Where no place is free it takes the one that covers least, texts first. A number you moved by hand stays where you put
 it, whatever is there.
+Of two places as good as each other it takes the one further left on the page, then the higher: a connector across a wire cuts it in two
+halves, and the number is on the left or the upper one. The same drawing has its numbers, and the labels of its terminals, in the same
+places every time it is drawn.
 
 **Numbers in a row.** **Align** slides wire numbers along their wires until they are level with one you click
 ([Line tags up](styles.md#line-tags-up)).
@@ -569,7 +592,7 @@ labels hidden, a wire type with no label, a wire with no number, a busbar), and 
 - **Renumber wires:** the runs above, or the Renumber dialog with **Wires** for a folder, pages or a potential
   ([Devices](devices.md#numbering-and-renumbering)); fixed numbers stay.
 - **Size** (the cross-section, in mm²) and **Colour** are set per wire in Device properties; empty returns to the potential's
-  default, shown faint. A colour may also be free text.
+  default, shown faint. The colour is typed, or picked at the arrow in its box ([Choosing a colour](#choosing-a-colour)).
 - **Length** (the run's, in metres) is typed in the wire's Rating section, and is used for its [volt drop](circuits.md#volt-drop).
 
 ![The same wire label above the wire, and inline](../images/guides/wires-number.png)
@@ -593,10 +616,26 @@ changes.
 **Colour on the wire label** (`wiring.label_colour`), each on until you turn it off. A wire with no number whose size and
 colour are off shows no label. The Wires table and the lists show them all the same. What a cable's tag shows is under [Cables](cables.md#screen-pairs-and-length).
 
-**Wire colours on the page.** A wire with a colour is drawn in it; a two-colour code (`GNYE`,
-`GN/YE`) draws the first colour with dashes of the second. An unknown code draws in ink and adds
-the Checks row **Wire colour of more than two colours**. Prints are black by default, with the colour in the
-label; Publish can print in colour ([Publish](publish.md)).
+**Wire colours on the page.** A wire with a colour is drawn in it. A wire of two colours (`GN/YE`) is drawn in the first with
+dashes of the second; one of three (`WH/BU/RD`) in the first with a dash of the second and one of the third by turns. Prints
+are black by default, with the colour in the label; Publish can print in colour, with all three in the PDF and on paper
+([Publish](publish.md)).
+
+## Choosing a colour
+
+The colour of a wire, of a wire type and of a cable core is chosen in one and the same picker:
+
+- **The usual colours**, a click each: a small picture of the wire, with its name. Black, brown, grey, blue, red, orange, white
+  and violet, and green/yellow. In a potential, the colours its wire type has in that size stand above them.
+- **Other colour** makes a mix of up to three, in order: click the **First colour**, then the **Second colour** and the **Third colour** if it has
+  them. **none** beside one takes it out again, and the one after it. The picture shows what they make, and **Use it** takes it.
+- **A code or a name typed** in the field at the top, such as `GN/YE`, `WH/BU/RD` or `red`, and Enter.
+
+The first choice, where there is one, leaves the colour to where it comes from: the potential, or the cable type.
+
+It opens in the **Colour** box of the cards of **Wire** and **Multi-wire** (at the arrow; the box takes a typed code as well), in a wire's
+Properties and its cell in **Wiring ▸ Wires**, in a potential, on the [card of a cable](cables.md#make-a-cable-with-a-slash) and in the **Cores** table for one
+core, and for a cable type in **Settings ▸ Standards**. A wire type's **Line colour** has it too, for one colour.
 
 ## Busbars
 
@@ -609,6 +648,8 @@ terminals as **one conductor**. Nobody cuts a wire for it: it is ordered as one 
   linked to the busbar; the terminals it joins are one net, as wires make them.
 - **What doesn't:** wire values. A busbar run has no wire number, size, colours or cut length, is not in the
   wire list as a wire to cut and gets no wire label. The bar has no symbol of its own (a comb).
+- **How it is drawn:** heavy and dashed (**Busbar line weight** in Settings), on screen and printed. A line that a run shares with a
+  wire, as past a T, is drawn so along its whole length; its colour and number stay those of the wire.
 - **Where it lies:** a comb busbar lies across devices on a rail of the panel, where its length is worked out ([Comb busbars](panel-layout.md#comb-busbars)).
 
 ## Wire settings
@@ -677,6 +718,46 @@ What a list can have: Wire number, From, To, Type, Size, Colour and Length.
 - **A number** beside a From and To is given to that wire's net, fixed as if typed. A number another net has is said and left.
 - **Type** is a wire type of the project by its name. A blank cell changes nothing.
 
+## The Wire types table
+
+**Wiring ▸ Wire types** has the project's [wire types](styles.md#wire-types) at the top. Pick one, and its sizes are under it. The size
+holds every figure; the colour is for the wireman, and no calculation reads it.
+
+- **A type:** **Add type** asks for its name, **Copy** starts from the one picked, sizes and all. Its cells are typed in the table; how its
+  wires are drawn, their labels, its reel lengths and what comes from the standard are in **Properties** beside it. **Delete** takes it out
+  at once when no wire is of it, and otherwise asks which type takes its place. **Panel wire** is built in and stays.
+- **A size:** **+ Size…** offers those the type has not yet, of the **ISO** series (0.5 to 50 mm²) or the **US** series (22 to 3/0 AWG),
+  and any other can be typed: `1.25`, `18 AWG`. The switch beside it says which of the two is shown. **Remove size** takes out the one
+  picked, and its figures with it.
+- **Its figures:** outside diameter, weight, copper, amps and resistance at 20 °C. One that is not known stays blank: what needs it says
+  so, and nothing is guessed. What the amps are for (all the time or a short time, and the temperature) is the type's.
+- **Its colours:** a click on a colour ticks it, or takes the tick off. The nine usual ones are there; **Other colour** has the rest, and
+  mixes of up to three.
+- **Its part number:** with `*` where the colour's code stands, one number is typed for every colour: `W-1-*` is `W-1-BK` for black and
+  `W-1-GN/YE` for green/yellow. Where the manufacturer's numbers follow no such rule, each colour has its own in the table under the sizes, with
+  the supplier's.
+- **Datasheet** on the ribbon opens the page of the size picked, else the type's.
+- **Wires** counts the wires of the project that are of the type, and of the size.
+
+Each cell is one step to undo. **Export** copies the sizes shown, or saves them as Excel; **Columns** chooses which are listed.
+
+## Bring in a manufacturer's table
+
+The sizes of a [wire type](styles.md#wire-types) come in from a table as CSV or Excel: **Import table** on the ribbon of **Wiring ▸ Wire
+types**, or **File ▸ Import a list…** with **One row is ▸ A wire size**. **Wire type** says which type the table is of; a table with a **Type** column says it row by row, and a type the project has
+not is made. It is looked at first and imported in one step to undo, as a [device list](devices.md#import-a-device-list) is.
+
+What a table can have: Type, Size, Colour, Manufacturer Part No, Supplier Part No, Outside diameter, Weight, Copper, Amps, Resistance and
+Datasheet.
+
+- **One row a size,** or one row for each colour of a size with its part number. Several colours in one cell stand with a comma
+  between them; a part number then needs a row for each colour.
+- **Units** are read from the heading, `Weight (lb/1000 ft)` or `Weight kg/km`, else from the cell. With neither, a diameter is in mm, a
+  weight in kg/km and a resistance in Ω/km. A unit ECAD does not know is said, and its figure left out.
+- **A size** is in mm² or a gauge: `18 AWG`, or a bare `18` under a heading of AWG.
+- Two rows that give one size two figures: the first stands, and the second says so. A blank cell changes nothing.
+- What the amps are for (the temperature and the way it is installed) is the wire type's, and is typed there.
+
 ## Checks about wires
 
 Among the rows Checks lists ([Checks](checks.md)): **Open end**, **Loose wire**, **Looks connected**
@@ -696,16 +777,15 @@ nets**.
 
 **Wiring ▸ Wires** lists every wire. Wires are drawn on pages, so nothing is added or deleted here.
 
-- **Grouping** (beside the filter): **Potential**, **Page**, **Cable** or **None**. A group's line reads
+- **Grouping** (beside **Search**): **Potential**, **Page**, **Cable** or **None**. A group's line reads
   `24V · 9` (its name and how many wires); its arrow folds it. The wires with none come last.
-- **Search** looks in all the wire list's columns, shown or not (a cable's name finds its cores), and in Rating and Status. The
+- **Search** looks in all the wire list's columns, shown or not (a cable's name finds its cores), and in Rating and Checks. The
   count then reads `15 of 37 wires`.
 - **Columns**: Wire number, Potential, From, To, Colour (its bar, then its code), Size and
-  Wire type (each with [where it comes from](#the-wire-a-potential-takes), and picked here), Rating (what the wire may carry, when it has been rated), Ferrules (the ferrule of its size in its
-  [wire type](styles.md#wire-types), by its part number, a dash when there is none or the wire is a cable's core), Length (in metres, typed here; blank when
+  Wire type (each with [where it comes from](#the-wire-a-potential-takes)), Rating (what the wire may carry, when it has been rated), Ferrules (the ferrule of its size in its
+  [wire type](styles.md#wire-types), by its part number, blank when there is none and `- - -` for a cable's core), Length (in metres; blank when
   not known),
-  Page and Status (a tick when Checks has no error or warning on the wire; else `error`, `check`, `provisional` or what its
-  rating found).
+  [Checks](workspace.md#the-checks-column) (what its rating found too) and Page. A provisional number is marked in its own cell.
 - **Ribbon**: **Columns**; **Export** (the rows shown, as CSV or Excel) and **Add to project** (the wire list as a page
   of the book, with the search, sort, group and columns you keep; **Update page** once there is one: see
   [From a list to its page](reports.md#from-a-list-to-its-page)); **Its page** goes to where the picked wire is drawn. **Delete**
@@ -713,8 +793,27 @@ nets**.
   end. **Number wires** numbers the wires that have no number. **Renumber**
   opens the Renumber dialog on the picked rows' wires (Ctrl-click or Shift-click for several), or on every wire with no
   row picked: see [Wire numbers](#wire-numbers). A number fixed by hand is kept, and the preview marks it `F`.
-- **Properties** of the picked wire: Identity, Made as (its wire type, colour and size), Rating when
+- **Properties** of the picked wire: Identity (its number and potential), Made as (its wire type, colour and size), Rating when
   it has one, and Ends.
+
+### Change wires in the table
+
+Number, Potential, Colour, Size, Wire type and Length are set in the wire's row: double-click the cell, or press Enter or F2 on it.
+
+- **For several wires at once**, pick their rows (Ctrl-click or Shift-click), then click the cell in one of them. What you pick or
+  type is for all of them, in one step to undo.
+- **Wire type, colour and size** you set are the wire's own, and the cell says `(by hand)`. **Take its potential's**, at the top of
+  the list, gives them back.
+- **Potential** is the whole net's. When wires you did not pick change with it, ECAD asks first and names them: `2 more wires on 1
+  page change potential too, since they are of the same net: …`. **Yes** changes them; **No** leaves everything as it was. What is
+  set by hand on a wire stays. A page's Properties and **Set potential** on a wire's
+  wheel ask the same; the `potential` command changes them at once and answers which they were (`follow`).
+- **Number** is for every wire that shows one number with it, and the line over the list says how many: `24V-02 is on 3 wires`. The number of another
+  net is refused, so no number is there twice, and so is one number for wires that have a number each. Empty the cell to let
+  the number go: it stays until the next [numbering run](#wire-numbers).
+- **A core of a cable** has its type, colour and size from the cable: its cells say `Core 1 of -W1` and `BK (-W1)`, and
+  the arrow opens Wiring ▸ Cables on that cable. With cores among the rows picked, the other wires change and the cores stay.
+- **Properties** beside the table takes the same for the one wire it names.
 
 ## Command window
 
@@ -753,7 +852,10 @@ For a script or an agent, or typed in the [command window](drawing.md#the-comman
 
 - **Join, connect and disconnect:** `joinwires {"at":[50,0]}`.
 
-- **Nets and potentials:** `potential {"wire":"<id>","value":"24V"}` sets the whole net.
+- **Nets and potentials:** `potential {"wire":"<id>","value":"24V"}` sets the whole net; `"wires": ["<id>", "<id>"]` sets the net of
+  each in one step. The answer's `follow` says which wires you did not name changed with them.
+- **Several wires in one step:** `setprop {"wires": ["<id>", "<id>"], "key": "colours", "value": "BU"}` (`size`, `length`; null gives
+  back), and `wiretype {"wires": ["<id>", "<id>"], "value": "Panel wire"}`.
 - `potential {"line":"<id>","value":"24V"}`.
 
 - **Draw a potential as a line:** `potentialline {"potential": "24V", "from": [50, 260], "to": [250, 260]}`.
@@ -769,10 +871,10 @@ For a script or an agent, or typed in the [command window](drawing.md#the-comman
   `{"name", "prefix", "numbered"?, "supply"?, "follows_incoming"?, "checked"?, "name_at_ends"?, "kind"?, "fed_by"?, "protected_at"?, "wire_type"?, "colour"?, "smallest_size"?, "look"?, "test_pulse"?, "description"?}`
   (`fed_by` is a tag such as `-G01`). `"follows_incoming": true` takes the incoming supply, with `supply` left out;
   `"checked": false` leaves the potential out of the checks. `kind` is `phase`, `neutral`, `dc_plus`, `dc_minus`, `dc_0v`, `earth`, `pen`,
-  `control`, `signal` or `safety`. `look` is `{"line_colour"?, "line_type"?, "line_weight"?, "label_rule"?, "label_form"?}`, and
+  `control`, `signal`, `safety` or `custom`. `look` is `{"line_colour"?, "line_type"?, "line_weight"?, "label_rule"?, "label_form"?}`, and
   `test_pulse` is `{"name": "T1", "from"?: "-K3"}`, on a safety potential only.
 - **Test pulses:** `testpulse {"device":"-K3","point":"S11","use":"gives","name":"T1"}`,
-  `testpulse {"device":"-N01S02","channel":3,"use":"expects","name":"T1","from":"-K3"}`; without `use` it takes what was said off.
+  `testpulse {"device":"-N01S02","channel":3,"use":"expects","name":"T1","from":"-K3"}` (`"channels":[3,4]` for several); without `use` it takes what was said off.
 
 - **Wire numbers:** `textplace {"wire":"<id>","kind":"wire_label","at":[x,y],"another":true}`; `"place":1` names the first copy
   (0 is the number itself, then its copies in the order they were made), to move it with `at` or take it away with
@@ -803,4 +905,6 @@ For a script or an agent, or typed in the [command window](drawing.md#the-comman
   `setdefault {"key":"wiring.number_auto","value":"yes"}`, `wiring.number_cores` (`yes`, `no`) and `wiring.number_order`
   (`columns`, `rows`).
 
+- **A size of a wire type:** `wiresize {"wire_type": "Panel A", "size": "1.5", "amps": 15, "colours": [{"colour": "BK"}]}`.
+- **Bring in a table of wire:** `importlist {"path": "C:/lists/sizes.csv", "kind": "wire_types", "wire_type": "Panel A", "dry_run": true}`.
 - **Import a wire list:** `importlist {"path": "C:/lists/wires.csv", "kind": "wires", "dry_run": true}`.

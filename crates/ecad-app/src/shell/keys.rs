@@ -173,7 +173,7 @@ pub(crate) fn handle(t: &mut App, ctx: &egui::Context, slots: &Slots) {
     if draw && keymap::take(ctx, "page_next") {
         t.step_page(true);
     }
-    // The page's own keys, only while it is on the screen: the empty screen and Panels ▸ 3D take those that open a page.
+    // The page's own keys, only while it is on the screen: the empty screen and Panels ▸ Manage take those that open a page.
     let page = t.page_in_main() && !t.shell.settings_open;
     if page {
         t.search_keys(ctx);

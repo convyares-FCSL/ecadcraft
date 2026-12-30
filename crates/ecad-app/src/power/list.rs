@@ -5,6 +5,8 @@
 //! sums, the rows and the heat budgets are worked out again from it after each commit, only while the
 //! tab is shown, and when a toggle changes.
 
+use crate::checks::column::Checked as _;
+use ecad_electrical::checks::About;
 use ecad_text_macros::{en, tr};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -15,7 +17,7 @@ use ecad_electrical::circuits::power_command::SourceRow;
 use ecad_electrical::panel::heat::{EnclosureBudget, HeatSource, Scaling};
 use ecad_model::{DeviceId, EnclosureId};
 use ecad_widgets::prim::Tone;
-use ecad_widgets::table::{Align, Cell, Changed, Column, ColumnId, Table, TableEvent, TableSource, Width};
+use ecad_widgets::table::{Align, Cell, Changed, Column, ColumnId, Holds, Table, TableEvent, TableSource, Width};
 use ecad_widgets::tokens::{line, radius, space, ui_type};
 use eframe::egui::{self, Sense, Stroke, StrokeKind, vec2};
 
@@ -26,7 +28,6 @@ pub const CAPACITY: ColumnId = ColumnId(3);
 pub const CURRENT_DRAWN: ColumnId = ColumnId(4);
 pub const INRUSH: ColumnId = ColumnId(5);
 pub const SOURCE_LOAD: ColumnId = ColumnId(6);
-pub const CHECK: ColumnId = ColumnId(7);
 
 pub const DEVICE: ColumnId = ColumnId(0);
 pub(crate) const ENCLOSURE: ColumnId = ColumnId(1);
@@ -48,6 +49,8 @@ pub const EMPTY_HEAT: &str = "No enclosures yet. Add a Panel layout page for a l
 /// Heat's table with enclosures but no device losing heat in them.
 pub const EMPTY_HEAT_SOURCES: &str = "No heat sources yet. A device with its heat loss typed in its datasheet values appears here.";
 const DASH: &str = "\u{2014}";
+/// What the budget says of a source with loads whose capacity is not known.
+const NO_CAPACITY: &str = "no capacity";
 
 /// A check word's tone.
 pub fn tone_of(check: &str) -> Tone {
@@ -81,12 +84,20 @@ pub struct CurrentSource {
     pub flat: bool,
     /// Only the sources above the warn level are shown (flat).
     pub above_only: bool,
+    checks: crate::checks::column::RowChecks,
+}
+
+impl crate::checks::column::Checked for CurrentSource {
+    crate::checks::column::kept!();
+    fn about(&self, key: usize) -> Vec<About> {
+        self.lines.get(key).map(|l| About::Device(l.key.device)).into_iter().collect()
+    }
 }
 
 impl CurrentSource {
     fn columns(inrush: bool) -> Vec<Column> {
         let mut v = vec![
-            Column::read(SOURCE.0, en!("library.browser.source"), Width::Initial(160.0)),
+            Column::read(SOURCE.0, en!("library.browser.source"), Width::Initial(160.0)).holds(Holds::Item),
             Column::read(TYPE.0, en!("checks.which.field_device_type"), Width::Initial(130.0)),
             Column::read(POTENTIAL.0, en!("wires.detail.potential"), Width::Initial(90.0)),
             Column::read(CAPACITY.0, en!("power.detail.capacity"), Width::Initial(90.0)).align(Align::Right),
@@ -96,12 +107,13 @@ impl CurrentSource {
             v.push(Column::read(INRUSH.0, en!("power.inrush"), Width::Initial(90.0)).align(Align::Right));
         }
         v.push(Column::read(SOURCE_LOAD.0, en!("power.load_percent"), Width::Initial(150.0)));
-        v.push(Column::read(CHECK.0, en!("power.list.check"), Width::Remainder));
+        v.push(crate::checks::column::column());
         v
     }
 
     /// The rows shown: every line but those under a folded one (every line while flat).
     fn refold(&mut self) {
+        self.checks.copied();
         self.keys.clear();
         if self.above_only {
             let warn = self.warn * 100.0;
@@ -200,13 +212,13 @@ impl TableSource for CurrentSource {
             },
             TYPE => Cell::read(crate::text::label(&r.r#type)),
             POTENTIAL => Cell::read(r.potential.clone().unwrap_or_else(|| DASH.into())),
+            // Its load is known, and nothing says what it may give.
+            CAPACITY if r.check == NO_CAPACITY => Cell::Badge(crate::text::label(NO_CAPACITY).to_string(), Tone::Neutral),
             CAPACITY => at_most(amps(r.capacity), r.capacity_at_most),
             CURRENT_DRAWN => at_least(amps(Some(r.current_drawn)), r.at_least),
             INRUSH => at_least(amps(r.inrush), r.at_least),
             SOURCE_LOAD => r.load.map_or(Cell::Empty, |u| Cell::Meter { value: u / 100.0, mark: self.warn }),
-            // Fine is a tick; anything else says what in words.
-            CHECK if r.check == "ok" => Cell::Badge("\u{2713}".into(), Tone::Ok),
-            CHECK => Cell::Badge(crate::text::label(&r.check).to_string(), tone_of(&r.check)),
+            crate::checks::column::CHECKS => self.checks_cell(k),
             _ => Cell::Empty,
         }
     }
@@ -220,11 +232,19 @@ pub struct HeatTable {
     /// the source's own face, scaling and note, each a word of the catalog).
     pub rows: Vec<(String, DeviceId, HeatSourceRow, HeatSource)>,
     keys: Vec<usize>,
+    checks: crate::checks::column::RowChecks,
+}
+
+impl crate::checks::column::Checked for HeatTable {
+    crate::checks::column::kept!();
+    fn about(&self, key: usize) -> Vec<About> {
+        self.rows.get(key).map(|(_, d, ..)| About::Device(*d)).into_iter().collect()
+    }
 }
 
 impl HeatTable {
     fn columns(all: bool) -> Vec<Column> {
-        let mut v = vec![Column::read(DEVICE.0, en!("commands.actions.device"), Width::Initial(100.0))];
+        let mut v = vec![Column::read(DEVICE.0, en!("commands.actions.device"), Width::Initial(100.0)).holds(Holds::Item)];
         if all {
             v.push(Column::read(ENCLOSURE.0, en!("inspector.panel_page.enclosure"), Width::Initial(90.0)).groupable());
         }
@@ -234,7 +254,8 @@ impl HeatTable {
             Column::read(LOAD.0, en!("power.load_percent"), Width::Initial(110.0)).align(Align::Right),
             Column::read(SCALING.0, en!("power.list.scaling"), Width::Initial(90.0)),
             Column::read(HEAT_LOSS.0, en!("power.heat_loss"), Width::Initial(120.0)).align(Align::Right),
-            Column::read(HEAT_CHECK.0, en!("power.list.check"), Width::Remainder),
+            Column::read(HEAT_CHECK.0, en!("checks.list.note"), Width::Remainder),
+            crate::checks::column::column(),
         ]);
         v
     }
@@ -253,6 +274,7 @@ impl TableSource for HeatTable {
         let round = |v: f64| (v * 10.0).round() / 10.0;
         match col {
             DEVICE => Cell::Text(r.device.clone()),
+            crate::checks::column::CHECKS => self.checks_cell(k),
             ENCLOSURE => Cell::read(code.clone()),
             PLACED => Cell::read(placed_words(src.placed)),
             RATED_HEAT_LOSS => r.rated_heat_loss.map_or_else(|| Cell::read(DASH), |w| Cell::Number(round(w), "W")),
@@ -542,10 +564,11 @@ impl PowerView {
         self.heat.rows =
             heat_rows.into_iter().filter(|(_, e, _, _, _)| only.is_none_or(|o| o == *e)).map(|(code, _, d, r, s)| (code, d, r, s)).collect();
         self.heat.keys = (0..self.heat.rows.len()).collect();
+        self.heat.checks.copied();
         self.heat.cols = HeatTable::columns(only.is_none());
         self.table.update(&self.current, Changed::All);
         if let Some(i) = was_line.as_ref().and_then(|k| self.current.lines.iter().position(|l| l.key == *k)) {
-            self.table.selection.set([i]);
+            self.table.selection.keep([i]);
         } else if was_line.is_some() {
             self.table.selection.set([]);
         }
@@ -605,7 +628,7 @@ impl PowerView {
         let feeds = |l: &SourceLine| self.budget.sources.get(&l.key).is_some_and(|b| b.loads.iter().any(|x| x.device == c));
         let at = self.current.lines.iter().position(|l| l.key.device == c).or_else(|| self.current.lines.iter().position(feeds));
         if let Some(i) = at {
-            self.table.reveal(&[i]);
+            self.table.go_to(&self.current, &[i]);
         }
     }
 
@@ -708,6 +731,9 @@ impl PowerView {
                 self.table.update(&self.current, Changed::All);
             }
             for e in self.table.show(ui, &self.current) {
+                if self.current.asks_checks(&e) {
+                    continue;
+                }
                 match e {
                     TableEvent::Button { key, col: SOURCE, .. } if !self.current.flat => {
                         if let Some(l) = self.current.lines.get(key) {
@@ -735,6 +761,9 @@ impl PowerView {
             ui.add_space(space::S);
         }
         for e in self.heat_table.show(ui, &self.heat) {
+            if self.heat.asks_checks(&e) {
+                continue;
+            }
             if let TableEvent::Export(what) = e {
                 crate::workspace::export(ui, what);
             }

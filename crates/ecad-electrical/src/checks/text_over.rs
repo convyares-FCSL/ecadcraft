@@ -77,7 +77,7 @@ fn lines_on(doc: &Document, page: PageId) -> Vec<Line> {
             }
             Subject::Aid(a) => {
                 let Some((def, pl)) = crate::devices::tags::rep_definition(doc, r) else { continue };
-                let drawn = crate::devices::texts::drawn_lines(&def.graphics, |p| pl.apply(p));
+                let drawn = crate::devices::texts::drawn_lines(def.graphics.iter().map(|g| &g.shape), |p| pl.apply(p));
                 out.extend(drawn.into_iter().map(|ends| Line { rep, of: Under::Arrow(a), ends }));
             }
             _ => {}

@@ -1,4 +1,4 @@
-//! Terminals ▸ Connectors on the demo (docs/user/reports.md, "Connector plan"): every pin with what lands on its socket and its
+//! Wiring ▸ Connectors on the demo (docs/user/reports.md, "Connector plan"): every pin with what lands on its socket and its
 //! plug, and the list put on its page. Also what Properties says beside the parts list. Pictures are written when
 //! `ECAD_TESTER_SHOTS` names a folder.
 
@@ -81,7 +81,7 @@ fn id(c: ConnectorColumn) -> ColumnId {
 #[test]
 fn every_pin_is_listed_with_both_its_halves_and_opens_where_it_is_drawn() {
     let (_tmp, mut h, x) = wired(&Deltas::default());
-    assert_eq!((h.state().shell.state.workspace, h.state().shell.state.tab()), (Workspace::Terminals, Tab::Connectors));
+    assert_eq!((h.state().shell.state.workspace, h.state().shell.state.tab()), (Workspace::Wiring, Tab::Connectors));
     let pins = shown(&h, ConnectorColumn::Pin);
     let at = |pin: &str| pins.iter().position(|p| p == pin).unwrap_or_else(|| panic!("{pin} in {pins:?}"));
     let (from, cable, to) = (shown(&h, ConnectorColumn::SocketFrom), shown(&h, ConnectorColumn::SocketCable), shown(&h, ConnectorColumn::PlugTo));

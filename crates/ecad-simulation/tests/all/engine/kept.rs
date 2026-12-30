@@ -2,8 +2,9 @@
 
 use std::collections::BTreeSet;
 
+use ecad_model::objects::behaviour::TimerFunction;
 use ecad_model::objects::plc::AnalogSignal as S;
-use ecad_simulation::model::{Drive, DriveSpeed, TimerFunction};
+use ecad_simulation::model::{Drive, DriveSpeed};
 use ecad_simulation::run::{Fault, Trip};
 use ecad_simulation::solve::{Solution, solve};
 

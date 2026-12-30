@@ -10,6 +10,8 @@
 //! - Each symbol stays where it is on its page as the symbol of its new type. Its connection points keep their identity
 //!   with the wires on them, so no wire changes; a wire's end moves with its point, along its line. A pass-through terminal has a point on each side of its circle and a level
 //!   two clamps: the points a wire is on become the clamps, and the symbol is turned when they are left and right.
+//! - Several go together: terminals side by side all become levels of the one before them, and the same level is taken off
+//!   each terminal named.
 //! - A jumper bar end, a level's own label, the accessories after it and the part lines that name the position go with
 //!   the terminal. A part of its own was the other type's, and goes; the answer says so.
 //! - **To device** takes a fuse position off the strip as a fuse terminal device with the next tag. Its symbol, wires,
@@ -27,7 +29,7 @@ use ecad_model::{
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::edit::{Change, Held, Numbers, Plan, add, number, numbered_on};
+use super::edit::{Change, Held, Numbers, Plan, add, from_the_last, number, numbered_on};
 use super::terminal_strips::definition_for;
 use crate::commands::run::{Cx, Generic, Outcome, Reply, Request};
 use crate::error::CmdError;
@@ -109,7 +111,7 @@ enum Lie {
 }
 
 /// A strip's symbols drawn anew as other types, gathered as ops.
-struct Redrawn<'a> {
+pub(super) struct Redrawn<'a> {
     doc: &'a Document,
     ids: &'a mut IdAllocator,
     strip: DeviceId,
@@ -119,17 +121,17 @@ struct Redrawn<'a> {
 }
 
 impl<'a> Redrawn<'a> {
-    fn new(doc: &'a Document, ids: &'a mut IdAllocator, strip: DeviceId, tag: &'a str) -> Redrawn<'a> {
+    pub(super) fn new(doc: &'a Document, ids: &'a mut IdAllocator, strip: DeviceId, tag: &'a str) -> Redrawn<'a> {
         Redrawn { doc, ids, strip, tag, ops: Vec::new(), routes: RouteEdits::new(doc) }
     }
 
-    fn done(mut self) -> Vec<Op> {
+    pub(super) fn done(mut self) -> Vec<Op> {
         self.ops.extend(self.routes.ops());
         self.ops
     }
 
     /// Draw position `p` as level `to(n)` of the type and label it names, for each level `n` of it.
-    fn position(&mut self, p: &Position, to: impl Fn(u32) -> (&'static BlockType, u32, String)) -> Result<(), CmdError> {
+    pub(super) fn position(&mut self, p: &Position, to: impl Fn(u32) -> (&'static BlockType, u32, String)) -> Result<(), CmdError> {
         let points: BTreeSet<ConnectionPointId> = p.connection_points().collect();
         let doc = self.doc;
         for (rid, r) in doc.representations_of(Subject::Device(self.strip)) {
@@ -140,7 +142,7 @@ impl<'a> Redrawn<'a> {
             let levels: BTreeSet<u32> = shown.iter().map(|(t, _)| tt::level_of(doc, *t).0).collect();
             let Some(level) = levels.first().filter(|_| levels.len() == 1) else {
                 return Err(CmdError::refused(format!(
-                    "{}:{} is drawn as one symbol with every level on it. Draw it level by level first, then its levels can be parted.",
+                    "{}:{} is drawn as one symbol with every level on it. Draw it level by level first.",
                     self.tag, p.label
                 )));
             };
@@ -262,102 +264,154 @@ fn undrawn(tag: &str, what: &str) -> CmdError {
     CmdError::refused(format!("{what} of {tag} is not drawn, and {tag} offers no spares. Set its offer first."))
 }
 
-/// Plan `demote` of position `a` of strip `c`.
-///
-/// # Errors
-/// The first position, a pair that makes no type, wires that a level has no clamp for, or numbering of its own.
-pub(super) fn plan_demote(
-    doc: &Document, ids: &mut IdAllocator, c: DeviceId, typed: &TerminalStrip, mut held: Held, a: &str,
-) -> Result<Plan, CmdError> {
-    let tag = held.tag.clone();
-    let i = held.order.iter().position(|o| o == a).unwrap_or(0);
-    let Some(b) = i.checked_sub(1).and_then(|i| held.order.get(i)).cloned() else {
-        return Err(CmdError::refused(format!("{tag}:{a} is the first position, so there is no terminal before it to be a level of.")));
-    };
-    let (first, second) = (held.type_of(&b).unwrap_or_else(tt::feedthrough), held.type_of(a).unwrap_or_else(tt::feedthrough));
-    let Some(ty) = JOINED.iter().find(|(x, y, _)| *x == first.key && *y == second.key).map(|x| by_key(x.2)).transpose()? else {
-        return Err(CmdError::refused(format!(
+/// A terminal that others become levels of: its type with them on it, and each with the level it is there.
+struct Taker {
+    label: String,
+    ty: &'static BlockType,
+    levels: Vec<(String, u32)>,
+}
+
+/// The type terminal `b`, a `first`, is with terminal `a` as its next level.
+fn joined(held: &Held, first: &'static BlockType, b: &str, a: &str) -> Result<&'static BlockType, CmdError> {
+    let (tag, second) = (&held.tag, held.type_of(a).unwrap_or_else(tt::feedthrough));
+    match JOINED.iter().find(|(x, y, _)| *x == first.key && *y == second.key) {
+        Some((.., both)) => by_key(*both),
+        None => Err(CmdError::refused(format!(
             "No terminal type is a {} ({tag}:{b}) with a {} ({tag}:{a}) as its next level. A feed-through joins a feed-through or a two-level \
              terminal, and a PE a two-level one.",
             first.name.to_lowercase(),
             second.name.to_lowercase()
-        )));
-    };
-    let level = ty.count();
-    if held.offer.is_none() && (held.is_spare(a) || held.is_spare(&b)) {
-        return Err(undrawn(&tag, "One"));
+        ))),
     }
+}
+
+/// The terminals `at` (in rail order) as levels: those side by side all go on the terminal before the first of them.
+fn takers(held: &Held, at: &[String]) -> Result<Vec<Taker>, CmdError> {
+    let mut out: Vec<Taker> = Vec::new();
+    for a in at {
+        let i = held.order.iter().position(|o| o == a).unwrap_or(0);
+        let Some(b) = i.checked_sub(1).and_then(|i| held.order.get(i)) else {
+            let tag = &held.tag;
+            return Err(CmdError::refused(format!("{tag}:{a} is the first position, so there is no terminal before it to be a level of.")));
+        };
+        if let Some(t) = out.last_mut().filter(|t| t.levels.last().is_some_and(|(l, _)| l == b)) {
+            t.ty = joined(held, t.ty, &t.label, a)?;
+            t.levels.push((a.clone(), t.ty.count()));
+        } else {
+            let ty = joined(held, held.type_of(b).unwrap_or_else(tt::feedthrough), b, a)?;
+            out.push(Taker { label: b.clone(), ty, levels: vec![(a.clone(), ty.count())] });
+        }
+    }
+    Ok(out)
+}
+
+/// Plan `demote` of the positions `at` (in rail order) of strip `c`.
+///
+/// # Errors
+/// The first position, a pair that makes no type, wires that a level has no clamp for, or numbering of its own.
+pub(super) fn plan_demote(
+    doc: &Document, ids: &mut IdAllocator, c: DeviceId, typed: &TerminalStrip, mut held: Held, at: &[String],
+) -> Result<Plan, CmdError> {
+    let tag = held.tag.clone();
+    let takers = takers(&held, at)?;
     let mut strip = typed.clone();
     let mut parts = false;
-    if let (Some(x), Some(y)) = (typed.block(&b), typed.block(a)) {
+    let id_of = |l: &str| typed.blocks().find(|(_, b)| b.label.as_str() == l).map(|(id, _)| id);
+    for (t, (a, level)) in takers.iter().flat_map(|t| t.levels.iter().map(move |l| (t, l))) {
+        let b = &t.label;
+        if held.offer.is_none() && (held.is_spare(a) || held.is_spare(b)) {
+            return Err(undrawn(&tag, "One"));
+        }
+        let (Some(x), Some(y)) = (typed.block(b), typed.block(a)) else { continue };
         if !numbered_alike(typed, x, y) {
             return Err(CmdError::refused(format!(
                 "{tag}:{a} and {tag}:{b} number the wires through them differently. Set both the same first, so that no wire number changes."
             )));
         }
-        parts = x.part.is_some() || y.part.is_some();
-        let one = |l: &str| typed.blocks().find(|(_, b)| b.label.as_str() == l).map(|(id, _)| id);
-        let (into, from) = (one(&b), one(a));
+        parts |= x.part.is_some() || y.part.is_some();
+        let (into, from) = (id_of(b), id_of(a));
         for e in strip.jumper_bars.values_mut().flat_map(|j| &mut j.ends).filter(|e| Some(e.item) == from) {
-            (e.item, e.level) = (into.unwrap_or(e.item), small(level));
+            (e.item, e.level) = (into.unwrap_or(e.item), small(*level));
         }
-        if let Some(x) = strip.block_mut(&b) {
+        if let Some(x) = strip.block_mut(b) {
             x.marker |= y.marker;
             x.new_sheet |= y.new_sheet;
             x.part = None;
-            x.levels.extend(y.levels.get(&1).map(|t| (small(level), t.clone())));
+            x.levels.extend(y.levels.get(&1).map(|t| (small(*level), t.clone())));
         }
         strip.items.retain(|i| Some(i.id) != from);
     }
     let mut numbers = Numbers::of(&held);
-    if let Some(n) = number(a) {
+    for (n, _) in from_the_last(at) {
         numbers.take_out(n);
     }
     let map = numbers.moved();
+    let now = |l: &String| map.get(l).unwrap_or(l).clone();
+    let all = tt::positions(doc, c);
+    let here = |l: &str| all.iter().find(|p| p.label == l);
     let mut draw = Redrawn::new(doc, ids, c, &tag);
-    for p in tt::positions(doc, c) {
-        if p.label == b {
-            draw.position(&p, |n| (ty, n, b.clone()))?;
-        } else if p.label == a {
-            draw.position(&p, |_| (ty, level, b.clone()))?;
+    for t in &takers {
+        if let Some(p) = here(&t.label) {
+            draw.position(p, |n| (t.ty, n, now(&t.label)))?;
+        }
+        for (a, level) in &t.levels {
+            if let Some(p) = here(a) {
+                draw.position(p, |_| (t.ty, *level, now(&t.label)))?;
+            }
         }
     }
     let ops = draw.done();
-    let drawn = !held.is_spare(a) || !held.is_spare(&b);
-    held.drawn.retain(|(l, _)| l != a);
-    held.spare.retain(|(l, _)| l != a);
-    held.set(&b, ty, drawn);
-    let counts = held.offer.is_some().then(|| held.counts());
-    let mut message = format!("{tag}:{a} is now level {level} of {tag}:{b}, a {}.", ty.name.to_lowercase());
-    if parts {
-        message.push_str(" The parts chosen for the two terminals are not kept: it takes the part of its type.");
+    let mut said = Vec::new();
+    for t in &takers {
+        let drawn = !held.is_spare(&t.label) || t.levels.iter().any(|(a, _)| !held.is_spare(a));
+        held.set(&t.label, t.ty, drawn);
+        let named = |f: fn(&(String, u32)) -> String| t.levels.iter().map(f).collect::<Vec<_>>().join(", ");
+        let (labels, levels) = (named(|(a, _)| a.clone()), named(|(_, n)| n.to_string()));
+        let (are, s) = if t.levels.len() == 1 { ("is", "") } else { ("are", "s") };
+        said.push(format!("{tag}:{labels} {are} now level{s} {levels} of {tag}:{}, a {}.", now(&t.label), t.ty.name.to_lowercase()));
     }
+    let gone: BTreeSet<String> = at.iter().cloned().collect();
+    held.drawn.retain(|(l, _)| !gone.contains(l));
+    held.spare.retain(|(l, _)| !gone.contains(l));
+    let counts = held.offer.is_some().then(|| held.counts());
+    if parts {
+        said.push("The parts chosen for the terminals are not kept: each takes the part of its type.".into());
+    }
+    let label = match takers.as_slice() {
+        [Taker { label: b, levels, .. }] if levels.len() == 1 => format!("Make {tag}:{} a level of {tag}:{b}", at.join(", ")),
+        _ => format!("Make {tag}:{} levels", at.join(", ")),
+    };
     let change = Change {
-        map,
-        gone: BTreeSet::from([a.to_string()]),
-        joins: Some((a.to_string(), b.clone())),
+        joins: takers.iter().flat_map(|t| t.levels.iter().map(|(a, _)| (a.clone(), now(&t.label)))).collect(),
+        redrawn: takers.iter().map(|t| t.label.clone()).collect(),
+        position: takers.first().map(|t| now(&t.label)),
+        gone,
+        map: map.clone(),
         counts,
         ops,
         was: strip.clone(),
         strip,
         wanted: Vec::new(),
-        made: None,
-        label: format!("Make {tag}:{a} a level of {tag}:{b}"),
-        message,
-        position: Some(b),
+        made: Vec::new(),
+        label,
+        message: said.join(" "),
     };
     numbered_on(doc, c, &held, change)
 }
 
-/// Plan `promote` of level `level` (absent: the last) of position `b` of strip `c`.
-///
-/// # Errors
-/// A terminal of one level, one whose levels are joined inside, a level whose going leaves no type, or a label no number
-/// follows.
-pub(super) fn plan_promote(
-    doc: &Document, ids: &mut IdAllocator, c: DeviceId, typed: &TerminalStrip, mut held: Held, b: &str, level: Option<u32>,
-) -> Result<Plan, CmdError> {
-    let tag = held.tag.clone();
+/// A terminal a level is taken off: its label, its item, the level, and the types of what is left and of the level alone.
+struct Giver {
+    label: String,
+    number: u32,
+    item: StripItemId,
+    level: u32,
+    rest: &'static BlockType,
+    alone: &'static BlockType,
+}
+
+/// Position `b` of `typed` giving level `level` (absent: its last).
+fn giver(typed: &TerminalStrip, held: &Held, b: &str, level: Option<u32>) -> Result<Giver, CmdError> {
+    let tag = &held.tag;
     let ty = held.type_of(b).unwrap_or_else(tt::feedthrough);
     let word = ty.name.to_lowercase();
     if !ty.multi() {
@@ -374,54 +428,84 @@ pub(super) fn plan_promote(
     if !parts_at(ty, level) {
         return Err(CmdError::refused(format!("Only the PE level of {tag}:{b} can be parted: no terminal type is the other two.")));
     }
-    let n = number(b).ok_or_else(|| {
+    let number = number(b).ok_or_else(|| {
         CmdError::refused(format!("{tag}:{b} is not a plain number, so its level cannot be numbered after it. Give the position a number first."))
     })?;
-    let from = typed.blocks().find(|(_, x)| x.label.as_str() == b).map(|(id, _)| id);
-    let from = from.ok_or_else(|| CmdError::refused(format!("{tag} has no position {b}.")))?;
+    let item = typed.blocks().find(|(_, x)| x.label.as_str() == b).map(|(id, _)| id);
+    let item = item.ok_or_else(|| CmdError::refused(format!("{tag} has no position {b}.")))?;
+    Ok(Giver { label: b.to_string(), number, item, level, rest, alone })
+}
+
+/// Plan `promote` of level `level` (absent: the last) of each position `at` (in rail order) of strip `c`.
+///
+/// # Errors
+/// A terminal of one level, one whose levels are joined inside, a level whose going leaves no type, or a label no number
+/// follows.
+pub(super) fn plan_promote(
+    doc: &Document, ids: &mut IdAllocator, c: DeviceId, typed: &TerminalStrip, mut held: Held, at: &[String], level: Option<u32>,
+) -> Result<Plan, CmdError> {
+    let tag = held.tag.clone();
+    let givers = at.iter().map(|b| giver(typed, &held, b, level)).collect::<Result<Vec<_>, _>>()?;
     let all = tt::positions(doc, c);
-    let here = all.iter().find(|p| p.label == b);
-    let is_drawn = here.is_some_and(|p| p.has(level));
-    let stays = here.is_some_and(|p| p.levels.keys().any(|k| *k != level));
-    if held.offer.is_none() && !(is_drawn && stays) {
-        return Err(undrawn(&tag, "A level"));
-    }
+    // The highest number first: what goes in after one leaves the lower ones where they are.
     let mut numbers = Numbers::of(&held);
-    numbers.insert_after(n, alone);
+    for (n, b) in from_the_last(at) {
+        if let Some(g) = givers.iter().find(|g| g.label == b) {
+            numbers.insert_after(n, g.alone);
+        }
+    }
     let map = numbers.moved();
-    let label = (n + 1).to_string();
+    let mut counts = held.offer.is_some().then(|| held.counts());
     let mut draw = Redrawn::new(doc, ids, c, &tag);
-    if let Some(p) = here {
-        draw.position(p, |k| if k == level { (alone, 1, label.clone()) } else { (rest, if k > level { k - 1 } else { k }, b.to_string()) })?;
+    let mut strip = typed.clone();
+    let mut made = Vec::new();
+    let mut said = Vec::new();
+    let mut parts = false;
+    for g in &givers {
+        let Giver { label: b, number: n, item, level, rest, alone } = g;
+        let here = all.iter().find(|p| p.label == *b);
+        let drawn = here.is_some_and(|p| p.has(*level));
+        let stays = here.is_some_and(|p| p.levels.keys().any(|k| k != level));
+        if held.offer.is_none() && !(drawn && stays) {
+            return Err(undrawn(&tag, "A level"));
+        }
+        let now = map.get(b).unwrap_or(b).clone();
+        let label = (number(&now).unwrap_or(*n) + 1).to_string();
+        if let Some(p) = here {
+            draw.position(p, |k| if k == *level { (alone, 1, label.clone()) } else { (rest, if k > *level { k - 1 } else { k }, now.clone()) })?;
+        }
+        if let (Some(counts), Some(ty)) = (&mut counts, held.type_of(b)) {
+            add(counts, ty, -1);
+            add(counts, rest, 1);
+            add(counts, alone, 1);
+        }
+        held.set(b, rest, stays);
+        parts |= strip.block_mut(b).is_some_and(|x| x.part.take().is_some());
+        said.push(format!("Level {level} of {tag}:{b} is now {tag}:{label}, a {}.", alone.name.to_lowercase()));
+        made.push(Made { label, ty: alone, drawn, from: *item, level: small(*level) });
     }
     let ops = draw.done();
-    held.set(b, rest, stays);
-    let counts = held.offer.is_some().then(|| {
-        let mut n = held.counts();
-        add(&mut n, alone, 1);
-        n
-    });
-    let mut message = format!("Level {level} of {tag}:{b} is now {tag}:{label}, a {}.", alone.name.to_lowercase());
-    let mut strip = typed.clone();
-    if let Some(x) = strip.block_mut(b)
-        && x.part.take().is_some()
-    {
-        message.push_str(" The part chosen for the terminal is not kept: each takes the part of its type.");
+    if parts {
+        let whose = if givers.len() == 1 { "The part chosen for the terminal is" } else { "The parts chosen for the terminals are" };
+        said.push(format!("{whose} not kept: each takes the part of its type."));
     }
-    let made = Made { label: label.clone(), ty: alone, drawn: is_drawn, from, level: small(level) };
     let change = Change {
-        map,
+        redrawn: at.iter().cloned().collect(),
+        position: made.first().map(|m| m.label.clone()),
+        label: match givers.as_slice() {
+            [g] => format!("Make level {} of {tag}:{} a terminal", g.level, g.label),
+            _ => format!("Make levels of {tag}:{} terminals", at.join(", ")),
+        },
+        map: map.clone(),
         gone: BTreeSet::new(),
-        joins: None,
+        joins: BTreeMap::new(),
         counts,
         ops,
         was: typed.clone(),
         strip,
         wanted: Vec::new(),
-        made: Some(made),
-        label: format!("Make level {level} of {tag}:{b} a terminal"),
-        message,
-        position: Some(label),
+        made,
+        message: said.join(" "),
     };
     numbered_on(doc, c, &held, change)
 }
@@ -568,13 +652,14 @@ fn plan_todevice(cx: &mut Cx<'_>, c: DeviceId, at: &str) -> Result<(DeviceId, St
     let change = Change {
         map: numbers.moved(),
         gone: BTreeSet::from([at.to_string()]),
-        joins: None,
+        joins: BTreeMap::new(),
+        redrawn: BTreeSet::new(),
         counts,
         ops,
         was: typed.clone(),
         strip: typed.clone(),
         wanted: Vec::new(),
-        made: None,
+        made: Vec::new(),
         label: format!("{tag}:{at} \u{2192} {name}"),
         message: format!("{tag}:{at} is now {name}, a fuse terminal of its own."),
         position: None,

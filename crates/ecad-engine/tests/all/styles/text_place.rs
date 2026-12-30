@@ -374,7 +374,7 @@ fn drawn_lines(d: &ecad_model::Document, rep: RepresentationId) -> Vec<(Pt, Pt)>
         let ItemKind::Symbol(s) = &d.items()[i].kind else { continue };
         let mut add = |v: Vec<Pt>| out.extend(v.windows(2).map(|w| (s.placement.apply(w[0]), s.placement.apply(w[1]))));
         for g in &d.definitions()[&s.definition].graphics {
-            match g {
+            match &g.shape {
                 Primitive::Line { a, b } => add(vec![*a, *b]),
                 Primitive::Polyline { vertices, closed, .. } => {
                     add(vertices.iter().chain(vertices.first().filter(|_| *closed)).copied().collect());

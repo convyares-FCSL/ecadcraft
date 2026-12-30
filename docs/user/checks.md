@@ -11,14 +11,14 @@ on the drawing, never a block on your work. Every check is worked out from the p
   `No problems`. Click it, or press F8, to open the Checks screen from anywhere. The count follows a moment after each edit.
 - **The Checks screen** (Release ▸ **Checks**, beside Publish and Revisions): every check in the project as a
   table, with what was found, on what, where (a click goes there) and its fix buttons. Group the rows by
-  severity, message, object or page; show only **Errors**, **Warnings** or **Notes** with the chips, or the **Ignored** rows; filter
-  by words with the search field; and choose which kinds are listed with **Show** (**All kinds** or **Some
+  severity, message, object or page; show only **Errors**, **Warnings** or **Notes** with the chips, or the **Ignored** rows ([two chips together](workspace.md#the-lists)); find
+  words with **Search**; and choose which kinds are listed with **Show** (**All kinds** or **Some
   kinds**). **Draw ▸ Check ▸ This page** opens it with the checks of the page shown alone, and says which page over the
   table; **Whole project** there, or **Draw ▸ Check ▸ Project**, lists them all again.
 - **Notes of one kind are one row** on the Checks screen, as soon as there are two of them: **No part chosen**, `14 notes`. Click it to
   list them, and again to close it. It stays as you left it while the project is open. Errors and warnings always have a row each. The
-  filter lists the notes it finds without opening them first; grouping or sorting by a column lists every note under it; and **Copy as CSV** and **Save as
-  Excel** have them all, open or closed. The notes come in the order of [the list of checks](#every-check).
+  search lists the notes it finds without opening them first; grouping or sorting by a column lists every note under it; and **Export** on the
+  ribbon has them all, open or closed. The notes come in the order of [the list of checks](#every-check).
 - **Help on this check**, the **?** at the end of a row or a right-click on it, opens Help at what that check means. In Help the
   checks are listed by their groups, and the search finds one by its words or its name (`voltdrop-over`).
 - The **Check** panel shows what Checks has on what you look at, each row once. With nothing selected on a page it lists
@@ -28,12 +28,14 @@ on the drawing, never a block on your work. Every check is worked out from the p
   kind are one row that opens.
 - **Every other panel** (a picked row of a list: a wire, cable, terminal, strip, device, PLC slot, supply, potential, location
   or enclosure) asks the same list. It shows the worst check at the top and them all under **Checks**, each with a link to its
-  place. It says **No checks on …** only when Checks has none.
-- **Wiring ▸ Wires ▸ Status** has a tick only for a wire with no error and no warning.
+  place. It says **No checks on …** only when Checks has none. What a list says of a row's state, such as `2 spare cores`, stands under it and is no check.
+- **The Checks column of every list** has the worst mark of each row, how many when you point at it, and a click that opens the Checks screen on that
+  row's checks alone ([The Checks column](workspace.md#the-checks-column)).
 
 What counts as being on a thing: a device has the checks on its connection points, its symbols and the lines that end on
 them; a wire has those on its line; and a wire or a terminal has those on its whole net, as when two potentials are
-joined. An ignored row and a check that is off are left out, in the panels as in the counters. A kind you leave out with
+joined. A row that counts over the project (`22 wires have no Size`, `12 nets have no number`) is on each thing it counts. A row about one
+thing that gives a number (`-W01: 5 cores used, cable offers 4`) is on that thing. An ignored row and a check that is off are left out, in the panels as in the counters. A kind you leave out with
 **Show** is still in the panels: that only shortens the list on the Checks screen.
 
 Selecting a check marks it on the page, shows it in the panel at the right with its fixes, and leaves you in the list. The page's number, the mark beside it, **Go to** or a double-click on the row takes you
@@ -193,6 +195,10 @@ right**: each topic says what it does not see.
 | [DC device connected the wrong way round](checks/wiring.md#dc-device-connected-the-wrong-way-round) | `reversed` | Error |
 | [Terminals of one potential not joined](checks/wiring.md#terminals-of-one-potential-not-joined) | `strip-not-joined` | Warning |
 | [Signal between supplies with no common 0 V](checks/wiring.md#signal-between-supplies-with-no-common-0-v) | `signal-no-return` | Warning |
+| [Two test pulses joined](checks/wiring.md#two-test-pulses-joined) | `pulses-joined` | Error |
+| [Test pulse at the wrong input](checks/wiring.md#test-pulse-at-the-wrong-input) | `pulse-unexpected` | Error |
+| [Safety input fed with no test pulse](checks/wiring.md#safety-input-fed-with-no-test-pulse) | `pulse-missing` | Error |
+| [Test pulse at a standard input](checks/wiring.md#test-pulse-at-a-standard-input) | `pulse-at-standard-input` | Warning |
 
 ### Wires, nets and numbers
 
@@ -217,8 +223,7 @@ right**: each topic says what it does not see.
 | [Unnumbered nets](checks/nets.md#unnumbered-nets) | `unnumbered` | Note, count |
 | [Reference name not a potential](checks/nets.md#reference-name-not-a-potential) | `unknown-name` | Warning |
 | [Wire numbers provisional](checks/nets.md#wire-numbers-provisional) | `provisional-wires` | Warning, count |
-| [Wire colour of more than two colours (drawn in ink)](checks/nets.md#wire-colour-of-more-than-two-colours-drawn-in-ink) | `unknown-colour` | Note |
-| [Two-colour wires drawn in one colour (too many dashes on the page)](checks/nets.md#two-colour-wires-drawn-in-one-colour-too-many-dashes-on-the-page) | `dashes-left-out` | Warning |
+| [Wires of several colours drawn in one (too many dashes on the page)](checks/nets.md#wires-of-several-colours-drawn-in-one-too-many-dashes-on-the-page) | `dashes-left-out` | Warning |
 | [Wire type not found; drawn without one](checks/nets.md#wire-type-not-found-drawn-without-one) | `wire-type-unknown` | Note |
 | [Wire smaller than the minimum size of its potential](checks/nets.md#wire-smaller-than-the-minimum-size-of-its-potential) | `wire-under-minimum` | Warning |
 | [Wire of a size its terminal or ferrule does not take](checks/nets.md#wire-of-a-size-its-terminal-or-ferrule-does-not-take) | `wire-size-not-taken` | Warning |
@@ -242,6 +247,7 @@ right**: each topic says what it does not see.
 | [Additional main symbol without a main symbol](checks/devices.md#additional-main-symbol-without-a-main-symbol) | `additional-alone` | Warning |
 | [Contacts that nothing works](checks/devices.md#contacts-that-nothing-works) | `nothing-works-it` | Warning |
 | [Busbar not drawn](checks/devices.md#busbar-not-drawn) | `busbar-not-drawn` | Note |
+| [Part and symbol say different kinds](checks/devices.md#part-and-symbol-say-different-kinds) | `kinds-differ` | Note |
 | [Outline of a device that is gone](checks/devices.md#outline-of-a-device-that-is-gone) | `outline-alone` | Warning |
 | [Location box outline crosses itself](checks/devices.md#location-box-outline-crosses-itself) | `box-crosses` | Warning |
 | [Location boxes overlap without nesting](checks/devices.md#location-boxes-overlap-without-nesting) | `boxes-overlap` | Note |

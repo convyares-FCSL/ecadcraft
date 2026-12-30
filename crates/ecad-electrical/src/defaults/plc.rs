@@ -297,9 +297,6 @@ macro_rules! prefixes {
                 _ => None,
             }
         }
-
-        /// The prefix entries of the PLC starters.
-        pub static PREFIXES: &[&Entry] = &[$(&$name),*];
     };
 }
 
@@ -541,7 +538,7 @@ pub static FRAME_SHOW: Entry = Entry {
 
 pub static PAGE_TITLE: Entry = Entry {
     key: "plc.page.title",
-    label: "Description of a slot's page (Make its page)",
+    label: "Description of a slot's page (Add to project)",
     group: GROUP,
 
     kind: Kind::Parsed { max_chars: 40, parse: page_title_ok },

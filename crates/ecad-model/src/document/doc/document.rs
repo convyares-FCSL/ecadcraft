@@ -58,6 +58,9 @@ pub struct Document {
     /// The images kept in the project; their bytes are assets.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub(crate) images: BTreeMap<crate::naming::id::ImageId, crate::objects::image::Image>,
+    /// The attachments kept in the project; their bytes are assets.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub(crate) attachments: BTreeMap<crate::naming::id::AttachmentId, crate::objects::attachment::Attachment>,
     /// The images placed on pages.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub(crate) placed_images: BTreeMap<crate::naming::id::PlacedImageId, crate::objects::image::PlacedImage>,
@@ -70,6 +73,12 @@ pub struct Document {
     /// The Order qty typed on rows of the BOM.
     #[serde(skip_serializing_if = "BTreeMap::is_empty", with = "crate::objects::bom::as_list")]
     pub(crate) bom_orders: crate::objects::bom::BomOrders,
+    /// The groups a person named in the parts list.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub(crate) bom_groups: crate::objects::item_order::BomGroups,
+    /// The places a person gave parts in the parts list.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty", with = "crate::objects::item_order::as_list")]
+    pub(crate) bom_places: crate::objects::item_order::BomPlaces,
     /// The output sets.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub(crate) output_sets: crate::objects::output_set::OutputSets,
@@ -138,6 +147,8 @@ pub(super) struct DocumentData {
     #[serde(default)]
     images: BTreeMap<crate::naming::id::ImageId, crate::objects::image::Image>,
     #[serde(default)]
+    attachments: BTreeMap<crate::naming::id::AttachmentId, crate::objects::attachment::Attachment>,
+    #[serde(default)]
     placed_images: BTreeMap<crate::naming::id::PlacedImageId, crate::objects::image::PlacedImage>,
     #[serde(default)]
     device_links: BTreeMap<crate::naming::id::LinkId, crate::objects::user::DeviceLink>,
@@ -145,6 +156,10 @@ pub(super) struct DocumentData {
     ignored: crate::objects::checks::Ignored,
     #[serde(default, with = "crate::objects::bom::as_list")]
     bom_orders: crate::objects::bom::BomOrders,
+    #[serde(default)]
+    bom_groups: crate::objects::item_order::BomGroups,
+    #[serde(default, with = "crate::objects::item_order::as_list")]
+    bom_places: crate::objects::item_order::BomPlaces,
     #[serde(default)]
     output_sets: crate::objects::output_set::OutputSets,
     #[serde(default)]
@@ -186,10 +201,13 @@ impl From<DocumentData> for Document {
             panel_items,
             underlays,
             images,
+            attachments,
             placed_images,
             device_links,
             ignored,
             bom_orders,
+            bom_groups,
+            bom_places,
             output_sets,
             reports,
             definitions,
@@ -219,10 +237,13 @@ impl From<DocumentData> for Document {
             panel_items,
             underlays,
             images,
+            attachments,
             placed_images,
             device_links,
             ignored,
             bom_orders,
+            bom_groups,
+            bom_places,
             output_sets,
             reports,
             definitions,
@@ -263,10 +284,13 @@ impl PartialEq for Document {
             panel_items,
             underlays,
             images,
+            attachments,
             placed_images,
             device_links,
             ignored,
             bom_orders,
+            bom_groups,
+            bom_places,
             output_sets,
             reports,
             definitions,
@@ -298,10 +322,13 @@ impl PartialEq for Document {
             && *panel_items == other.panel_items
             && *underlays == other.underlays
             && *images == other.images
+            && *attachments == other.attachments
             && *placed_images == other.placed_images
             && *device_links == other.device_links
             && *ignored == other.ignored
             && *bom_orders == other.bom_orders
+            && *bom_groups == other.bom_groups
+            && *bom_places == other.bom_places
             && *output_sets == other.output_sets
             && *reports == other.reports
             && *definitions == other.definitions
@@ -343,6 +370,8 @@ pub struct DocumentParts {
     pub underlays: BTreeMap<crate::naming::id::UnderlayId, crate::objects::underlay::Underlay>,
     /// The images kept in the project.
     pub images: BTreeMap<crate::naming::id::ImageId, crate::objects::image::Image>,
+    /// The attachments kept in the project.
+    pub attachments: BTreeMap<crate::naming::id::AttachmentId, crate::objects::attachment::Attachment>,
     /// The images placed on pages.
     pub placed_images: BTreeMap<crate::naming::id::PlacedImageId, crate::objects::image::PlacedImage>,
     /// The typed links between devices.
@@ -351,6 +380,8 @@ pub struct DocumentParts {
     pub ignored: crate::objects::checks::Ignored,
     /// The Order qty typed on rows of the BOM.
     pub bom_orders: crate::objects::bom::BomOrders,
+    pub bom_groups: crate::objects::item_order::BomGroups,
+    pub bom_places: crate::objects::item_order::BomPlaces,
     /// The output sets.
     pub output_sets: crate::objects::output_set::OutputSets,
     /// The reports a person made or changed.
@@ -420,10 +451,13 @@ impl Document {
             panel_items,
             underlays,
             images,
+            attachments,
             placed_images,
             device_links,
             ignored,
             bom_orders,
+            bom_groups,
+            bom_places,
             output_sets,
             reports,
             definitions,
@@ -453,10 +487,13 @@ impl Document {
             panel_items,
             underlays,
             images,
+            attachments,
             placed_images,
             device_links,
             ignored,
             bom_orders,
+            bom_groups,
+            bom_places,
             output_sets,
             reports,
             definitions,
@@ -494,10 +531,13 @@ impl Document {
             panel_items,
             underlays,
             images,
+            attachments,
             placed_images,
             device_links,
             ignored,
             bom_orders,
+            bom_groups,
+            bom_places,
             output_sets,
             reports,
             definitions,
@@ -530,10 +570,13 @@ impl Document {
             panel_items,
             underlays,
             images,
+            attachments,
             placed_images,
             device_links,
             ignored,
             bom_orders,
+            bom_groups,
+            bom_places,
             output_sets,
             reports,
             definitions,
@@ -655,11 +698,23 @@ impl Document {
         &self.images
     }
 
+    /// The attachments kept in the project; their bytes are assets.
+    pub fn attachments(&self) -> &BTreeMap<crate::naming::id::AttachmentId, crate::objects::attachment::Attachment> {
+        &self.attachments
+    }
+
+    /// The setup that the tests of the simulation share, where one is kept.
+    pub fn simulation_setup(&self) -> Option<(crate::naming::id::AttachmentId, &crate::objects::attachment::Attachment)> {
+        let kind = crate::objects::attachment::AttachmentKind::SimulationSetup;
+        self.attachments.iter().find(|(_, x)| x.kind == kind).map(|(id, x)| (*id, x))
+    }
+
     /// The pictures its objects name in the file's `assets` table: the images' bytes and the part views of panels from 3D.
     /// One that is lost there leaves the project as it is.
     pub fn pictures(&self) -> std::collections::BTreeSet<crate::objects::underlay::AssetHash> {
         let mut out = self.part_views();
         out.extend(self.images.values().map(|i| i.hash));
+        out.extend(self.attachments.values().map(|x| x.hash));
         out
     }
 
@@ -687,6 +742,16 @@ impl Document {
     /// The Order qty typed on rows of the BOM.
     pub fn bom_orders(&self) -> &crate::objects::bom::BomOrders {
         &self.bom_orders
+    }
+
+    /// The groups a person named in the parts list, by id.
+    pub fn bom_groups(&self) -> &crate::objects::item_order::BomGroups {
+        &self.bom_groups
+    }
+
+    /// The place of each part that a person gave one in the parts list.
+    pub fn bom_places(&self) -> &crate::objects::item_order::BomPlaces {
+        &self.bom_places
     }
 
     /// The output sets.
@@ -1042,6 +1107,11 @@ impl Document {
         referrers(&self.index.busbar_runs, &bar)
     }
 
+    /// The wires that are runs of a busbar, whichever, through the index.
+    pub fn busbar_runs(&self) -> impl Iterator<Item = WireId> + '_ {
+        self.index.busbar_runs.values().flat_map(|runs| runs.keys().copied())
+    }
+
     /// Every tagged device through the tag index, by tag key, then ID: no scan of the
     /// devices.
     pub fn tagged(&self) -> impl Iterator<Item = (&crate::naming::tag::Key, DeviceId)> {
@@ -1114,17 +1184,6 @@ impl Document {
     /// choice key, object), by ID then key.
     pub fn style_choices(&self) -> impl Iterator<Item = (&str, &str, crate::document::op::ObjectRef)> + '_ {
         self.index.style_users.iter().flat_map(|((v, k), objs)| objs.keys().map(move |o| (v.as_str(), k.as_str(), *o)))
-    }
-
-    /// Every (stored style ID, choice key) with at least one explicit user, and its users, from
-    /// `value` on, through the index.
-    pub fn style_users_of(&self, value: &str) -> impl Iterator<Item = (&str, crate::document::op::ObjectRef)> + '_ {
-        let v = value.trim().to_string();
-        self.index
-            .style_users
-            .range((v.clone(), String::new())..)
-            .take_while(move |((sv, _), _)| *sv == v)
-            .flat_map(|((_, k), objs)| objs.keys().map(move |o| (k.as_str(), *o)))
     }
 
     /// Cables `conductor` is a member of, in ID order.

@@ -4,7 +4,6 @@
 //! The tag style's defaults are `pub const` in `ecad_model::naming::tag`, which
 //! `ecad-model`'s numbering and merge read without the registry; these entries name them.
 
-use crate::CmdError;
 use ecad_model::registry::data::Slot;
 use ecad_model::registry::{Entry, Kind, Level, ProjectSource};
 
@@ -291,8 +290,8 @@ pub fn tag_style(doc: &ecad_model::Document) -> ecad_model::naming::tag::Style {
 }
 
 /// Whether prints are `mono` (black, with the colour code in the wire
-/// label; the built-in default) or `colour` (wires in their colours, two-colour wires with the
-/// second colour's dashes, everything else in ink). A print command's own `colour` wins.
+/// label; the built-in default) or `colour` (wires in their colours, those of several colours with their
+/// dashes, everything else in ink). A print command's own `colour` wins.
 pub static COLOUR: Entry = Entry {
     key: "print.colour",
     label: "Print colour",
@@ -321,25 +320,6 @@ impl crate::commands::input::Words for PrintColour {
         }
     }
 }
-
-/// A print command's `colour` parameter, or the project's [`COLOUR`] when it gives none: whether
-/// to print mono.
-///
-/// # Errors
-/// A value that is not a print colour, in words.
-pub fn mono_param(doc: &ecad_model::Document, params: &serde_json::Value) -> Result<bool, CmdError> {
-    match params.get("colour") {
-        None | Some(serde_json::Value::Null) => Ok(mono(doc)),
-        Some(v) => v
-            .as_str()
-            .and_then(<PrintColour as crate::commands::input::Words>::read)
-            .map(|c| mono_of(doc, Some(c)))
-            .ok_or(CmdError::input(COLOUR_WORDS)),
-    }
-}
-
-/// The refusal of a `colour` that is not a print colour.
-pub const COLOUR_WORDS: &str = "`colour` is \"mono\" (black, the colour code in the wire label) or \"colour\" (wire colours)";
 
 /// Whether to print mono: as `colour` says, else as the project's [`COLOUR`] says.
 pub fn mono_of(doc: &ecad_model::Document, colour: Option<PrintColour>) -> bool {

@@ -60,7 +60,6 @@ pub fn add_in_label(name: &str) -> String {
 }
 /// Accessible labels of the header buttons (named `ecad.project.*`).
 pub const NEW_PAGE: &str = "New page";
-pub const COLLAPSE: &str = "Collapse the Project panel";
 /// Accessible label of the rename field.
 pub const RENAME: &str = "Page description";
 /// A folder's start number while it has none; typed, it takes the number away as an empty field does.
@@ -128,6 +127,8 @@ pub enum Action {
     OpenSymbols(Vec<ecad_model::RepresentationId>),
     /// What a device's right-click menu does to it.
     DeviceMenu(ecad_model::DeviceId, crate::devices::panel::DeviceDo),
+    /// Do this to a PLC node or slot.
+    Plc(ecad_model::DeviceId, crate::plc::menu::PlcDo),
     /// Devices tab: start placing what this device has still to draw; `dragged`, the pointer is down and lets go where
     /// it goes.
     PlaceDevice {
@@ -762,6 +763,7 @@ impl ProjectPanel {
                 return out;
             }
             Tab::Checks => {
+                self.checks.table.export_buttons = true;
                 out.extend(self.checks.show(ui, writable));
                 self.rows_drawn = 0;
                 return out;

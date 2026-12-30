@@ -88,6 +88,8 @@ pub enum Variant {
     Rich,
     /// The lean project plus supplies that feed breakers and loads ([`crate::supplied`]). Not part of [`Variant::BOTH`].
     Supplied,
+    /// The lean project plus circuits that work, to be tried ([`crate::tried`]). Not part of [`Variant::BOTH`].
+    Tried,
 }
 
 impl Variant {
@@ -99,6 +101,7 @@ impl Variant {
             Variant::Churned => "churned",
             Variant::Rich => "rich",
             Variant::Supplied => "supplied",
+            Variant::Tried => "tried",
         }
     }
 }
@@ -157,11 +160,10 @@ impl Generated {
 fn coil() -> Definition {
     let r = [(-5.0, -10.0), (5.0, -10.0), (5.0, 10.0), (-5.0, 10.0)];
     Definition {
-        graphics: vec![Primitive::Polyline {
-            vertices: r.iter().map(|(x, y)| Pt::new(*x, *y)).collect(),
-            closed: true,
-            bulges: ecad_model::Bulges::STRAIGHT,
-        }],
+        graphics: vec![
+            Primitive::Polyline { vertices: r.iter().map(|(x, y)| Pt::new(*x, *y)).collect(), closed: true, bulges: ecad_model::Bulges::STRAIGHT }
+                .into(),
+        ],
         connection_points: vec![
             ConnectionPointDef {
                 key: ecad_model::PointKey::def("A1"),
@@ -352,6 +354,9 @@ pub fn generate(tier: Tier, variant: Variant) -> Result<Generated, String> {
     }
     if variant == Variant::Supplied {
         return crate::supplied::generate_supplied(tier);
+    }
+    if variant == Variant::Tried {
+        return crate::tried::generate_tried(tier);
     }
     let p_count = tier.pages;
     let shape_err = || {

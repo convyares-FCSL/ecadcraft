@@ -261,11 +261,11 @@ fn project_devices_places_the_row_picked() {
     assert!(ribbon_greyed(&h, "Place"), "a motor is fully drawn");
     h.state_mut().panel.devices.table.selection.set([new]);
     h.run_steps(4);
-    let to_draw = |h: &H, d: DeviceId| {
-        use ecad_widgets::table::{TableSource, Words};
-        h.state().panel.devices.source.cell(d, ecad_app::devices::list::TO_DRAW).text(&Words::default()).into_owned()
+    let next = |h: &H, d: DeviceId| {
+        let next = &h.state().panel.devices.source.row(d).unwrap().entry.next;
+        next.symbols().iter().map(|n| n.name().to_string()).collect::<Vec<_>>()
     };
-    assert_eq!((to_draw(&h, new).as_str(), to_draw(&h, old).as_str()), ("Contactor / relay coil", ""), "the row says what is next");
+    assert_eq!((next(&h, new), next(&h, old)), (vec!["Contactor / relay coil".to_string()], vec![]), "what is next");
     ribbon(&mut h, "Place");
     assert!(prompt(&h).contains("joins -K12"), "{}", prompt(&h));
     let p = screen(&h, 100.0, 150.0);

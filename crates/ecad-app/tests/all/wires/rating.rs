@@ -3,13 +3,13 @@
 //!
 //! **Every rating value here is synthetic** (made up for the test; none is from a standard).
 
+use crate::common::{self};
 use ecad_app::shell::ListsView;
 use ecad_app::shell::app::App;
-use eframe::egui::{self, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 
-use crate::canvas::mouse::{Collect, Deltas};
+use crate::canvas::mouse::Deltas;
 use crate::pages::project_panel::{doc, ok, rev3_app as new_app};
 
 pub(crate) type H = Harness<'static, App>;
@@ -19,24 +19,7 @@ const SYNTHETIC: &str =
     "# synthetic values for tests; not from any standard\\ncapacity,E,pvc,3,1.5,20\\ngrouping,E,3,0.90\\nresistance,5,1.5,10.0\\n";
 
 pub(super) fn harness(deltas: Deltas) -> H {
-    let mut h = Harness::builder()
-        .with_context_setup(ecad_app::shell::runtime::install_headless)
-        .with_size(vec2(1920.0, 1080.0))
-        .with_step_dt(1.0 / 60.0)
-        .renderer(Collect(deltas))
-        .build_ui_state(
-            |ui, t: &mut App| {
-                let r = ui.ctx().content_rect();
-                ui.scope_builder(egui::UiBuilder::new().max_rect(r), |ui| {
-                    ui.set_clip_rect(r);
-                    t.logic(&ui.ctx().clone());
-                    t.ui(ui);
-                });
-            },
-            new_app(),
-        );
-    h.run_steps(5);
-    h
+    common::harness(common::Opts::new().size(1920.0, 1080.0).sixty().clipped().deltas(Some(deltas)).app(new_app()))
 }
 
 pub(crate) fn show(h: &mut H, v: ListsView) {
@@ -147,9 +130,9 @@ fn the_cable_is_drawn_end_to_end_in_its_core_colours() {
     }
     let r = h.state().dialogs.reports.as_ref().unwrap();
     let colours: Vec<Option<String>> = r.cables.cores.rows.keys.iter().map(|i| r.cables.cores.colour(*i)).collect();
-    assert_eq!(colours, ["BN", "BK", "GY", "BU", "GNYE"].map(|c| Some(c.to_string())).to_vec());
+    assert_eq!(colours, ["BN", "BK", "GY", "BU", "GN/YE"].map(|c| Some(c.to_string())).to_vec());
     let drawing = r.cables.drawing(k);
-    assert_eq!(drawing.cores.iter().map(|c| c.colour.clone().unwrap_or_default()).collect::<Vec<_>>(), ["BN", "BK", "GY", "BU", "GNYE"]);
+    assert_eq!(drawing.cores.iter().map(|c| c.colour.clone().unwrap_or_default()).collect::<Vec<_>>(), ["BN", "BK", "GY", "BU", "GN/YE"]);
     // The type's fifth core has no wire: an open end, until ticked Not used.
     let r = h.state().dialogs.reports.as_ref().unwrap();
     let fifth = r.cables.cores.rows.keys.iter().copied().find(|i| r.cables.cores.rows.text(*i, "Core") == "4").unwrap();

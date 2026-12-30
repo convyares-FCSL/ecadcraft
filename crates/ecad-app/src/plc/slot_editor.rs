@@ -27,7 +27,6 @@ use ecad_electrical::plc::node::{NodeRef, SlotKind, SlotType};
 use ecad_electrical::plc::overview;
 use ecad_electrical::plc::signals::SafetyRated;
 use ecad_engine::plc::commands::channels::{Plcchannels, PlcchannelsParams};
-use ecad_engine::plc::commands::page::{Plcpage, PlcpageParams};
 use ecad_model::objects::plc::PlcType;
 use ecad_model::{DeviceId, PageId};
 use eframe::egui;
@@ -36,6 +35,7 @@ use serde_json::json;
 use ecad_widgets::control::{Decor, Select, TextEntry, ValueBox, read_text};
 use ecad_widgets::prim::Checkbox;
 
+use crate::devices::test_pulse;
 use crate::inspector::widgets as w;
 use crate::plc::{addresses, offers};
 use crate::shell::app::App;
@@ -46,8 +46,6 @@ pub const PANEL: &str = "ecad.plc.slot.editor";
 const MAX_SYMBOLS: usize = 256;
 /// The main part's note in Parts.
 pub(crate) const MAIN_PART: &str = "main part";
-/// The Node choice for a slot in no node.
-pub(crate) const NO_NODE: &str = "None";
 
 /// What the editor shows of one slot, read from the project.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -96,6 +94,9 @@ pub struct Info {
     pub manufacturer: String,
     pub manufacturer_part_no: String,
     pub parts: Vec<ecad_electrical::reports::bom::PartSetRow>,
+    /// Its channels to say a test pulse of: the number shown, the address and what it says. Those of a safety channel, and any
+    /// other that says something.
+    pub pulses: Vec<(u32, String, Option<ecad_electrical::wires::pulses::Shown>)>,
     /// Its terminals as `plcterminals` takes them, empty when they are counted, and where they come from.
     pub terminals: String,
     pub terminals_from: ecad_electrical::plc::terminals::Source,
@@ -140,6 +141,7 @@ pub fn info(t: &mut App, i: usize) -> Option<Info> {
     let r = t.dialogs.reports.as_ref()?;
     let tile = r.io.tiles.get(i)?;
     let c = tile.slot()?;
+    let pulses = r.io.source.pulses_of(c);
     let pending_style = r.io.slot_editor.pending_style;
     let p = t.project()?.clone();
     p.read(&mut t.cad.session, |p, _| {
@@ -238,6 +240,7 @@ pub fn info(t: &mut App, i: usize) -> Option<Info> {
             manufacturer: own("manufacturer").unwrap_or_default(),
             manufacturer_part_no: own("manufacturer_part_no").unwrap_or_default(),
             parts,
+            pulses,
             terminals: slot.terminals.as_ref().map(|t| ecad_electrical::plc::terminals::rows_text(t, slot.first)).unwrap_or_default(),
             terminals_from: slot.terminals_from,
             terminals_left: ecad_electrical::plc::terminals::not_drawn(doc, c).iter().map(|(x, _)| x.name.to_string()).collect(),
@@ -437,7 +440,7 @@ pub(crate) fn identity(ui: &mut egui::Ui, info: &Info, st: &mut State, writable:
             ecad_widgets::prim::author_id(&r, &id);
             return;
         }
-        let swatch = info.colours.hue(SlotKind::of_stated(shown)).map(|h| (h.shown(), None));
+        let swatch = info.colours.hue(SlotKind::of_stated(shown)).map(|h| ecad_model::palette::wire::WireColors::one(h.shown()));
         let current = offers::value_of(shown);
         let r = ui
             .add_enabled_ui(writable, |ui| ecad_widgets::pick::PickSelect::new(&list, &current, &words, label).author_id(&id).swatch(swatch).show(ui))
@@ -459,9 +462,9 @@ pub(crate) fn identity(ui: &mut egui::Ui, info: &Info, st: &mut State, writable:
             tag = info.tag.to_string(),
             to = match SlotKind::of_stated(&to) {
                 SlotKind::Drive | SlotKind::Custom => offers::type_words(&to),
-                t => ecad_electrical::plc::node::with_article(t),
+                t => crate::text::said(&ecad_electrical::plc::node::article_said(t)),
             },
-            to2 = ecad_electrical::plc::node::change_words(from, SlotKind::of_stated(&to), info.count)
+            to2 = crate::text::said(&ecad_electrical::plc::node::change_said(from, SlotKind::of_stated(&to), info.count))
         );
         ui.add(egui::Label::new(w::rich(ui, words, ecad_widgets::tokens::ui_type::SMALL, w::text_2())).wrap());
         let (yes, no) = ui
@@ -525,7 +528,7 @@ pub(crate) fn identity(ui: &mut egui::Ui, info: &Info, st: &mut State, writable:
     });
     error_line(ui, st, "safety");
     w::row(ui, tr!("shell.ribbon.node"), |ui| {
-        let options: Vec<&str> = info.nodes.iter().map(String::as_str).chain([crate::text::label(NO_NODE)]).collect();
+        let options: Vec<&str> = info.nodes.iter().map(String::as_str).chain([tr!("cables.editor.none")]).collect();
         // None is the last, known by its place: its word is another one in another language.
         let none = info.nodes.len();
         let at = info.node.as_ref().and_then(|r| info.nodes.iter().position(|o| o == r)).unwrap_or(none);
@@ -543,7 +546,7 @@ pub(crate) fn identity(ui: &mut egui::Ui, info: &Info, st: &mut State, writable:
     let labels = [tr!("plc.addresses.first_input_byte"), tr!("plc.addresses.first_output_byte")];
     for ((key, label), start) in STARTS.into_iter().zip(labels).zip(&info.starts) {
         if let Some((_, pinned)) = start {
-            field(ui, st, lines, c, writable, key, label, "", crate::text::label(if *pinned { "pinned" } else { "automatic" }));
+            field(ui, st, lines, c, writable, key, label, "", if *pinned { tr!("plc.slot_editor.pinned") } else { tr!("plc.words.automatic") });
         }
     }
     address_style(ui, info, st, writable, lines, c);
@@ -615,6 +618,26 @@ fn terminals(ui: &mut egui::Ui, info: &Info, st: &mut State, writable: bool, lin
     error_line(ui, st, TERMINALS);
 }
 
+/// The field of what a channel does with a test pulse.
+const TEST_PULSE: &str = "test_pulse";
+
+/// What each of the slot's channels does with a test pulse.
+pub(crate) fn test_pulses(
+    ui: &mut egui::Ui, info: &Info, offers: &test_pulse::Offers, st: &State, writable: bool, lines: &mut Vec<(&'static str, String)>,
+) {
+    let Some(c) = info.slot else { return };
+    for (channel, address, now) in &info.pulses {
+        let row = tr!("devices.test_pulse.channel", channel = channel.to_string());
+        let row = if address.is_empty() { row } else { format!("{row} \u{b7} {address}") };
+        let label = tr!("devices.test_pulse.of_channel", channel = channel.to_string());
+        let id = format!("{PANEL}.{TEST_PULSE}.{channel}");
+        let picked = w::row(ui, &row, |ui| test_pulse::show(ui, offers, c, now.as_ref(), (&label, &id), writable));
+        let line = picked.and_then(|v| test_pulse::set_line(c, &test_pulse::On::Channels(&[*channel]), now.as_ref(), &v).ok());
+        lines.extend(line.map(|l| (TEST_PULSE, l)));
+    }
+    error_line(ui, st, TEST_PULSE);
+}
+
 /// Slot `c`'s own address style at place `i` of its choices, as the command takes it.
 fn style_params(c: DeviceId, i: usize) -> PlcaddressParams {
     PlcaddressParams { slot: Some(c.hex()), style: Some(addresses::style_at(i)), ..PlcaddressParams::default() }
@@ -665,7 +688,7 @@ pub(crate) fn ran(st: &mut State, key: &'static str, refusal: Option<String>) {
 }
 
 /// What can be done about where slot `info` is drawn, each as a label and its command line: draw the
-/// channels not drawn yet, or make its page when it is on none.
+/// channels not drawn yet of one that a page shows.
 pub(crate) fn page_actions(info: &Info) -> Vec<(String, String)> {
     let Some(c) = info.slot else { return Vec::new() };
     let left = info.to_place.1;
@@ -676,11 +699,6 @@ pub(crate) fn page_actions(info: &Info) -> Vec<(String, String)> {
             line::<Plcchannels>(&p).ok().map(|l| (words.to_string(), l)).into_iter().collect()
         }
         Some(_) => Vec::new(),
-        None => make_page(c).into_iter().collect(),
+        None => Vec::new(),
     }
-}
-
-/// Make its page for slot `c`: its label and command line.
-pub(crate) fn make_page(c: DeviceId) -> Option<(String, String)> {
-    line::<Plcpage>(&PlcpageParams { slot: c.hex(), after: None }).ok().map(|l| (tr!("plc.slot_editor.make_its_page").to_string(), l))
 }

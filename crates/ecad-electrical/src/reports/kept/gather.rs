@@ -142,9 +142,9 @@ impl ReportModels {
         let draw = cx.draws.draw(doc, w);
         let cross_section = draw.size_text();
         let colour = draw.colour_text();
-        let own = !ecad_model::connectivity::wiring::is_core(doc, w);
+        let is_core = ecad_model::connectivity::wiring::is_core(doc, w);
         let of_type = draw.wire_type.is_some().then(|| draw.from.unwrap_or(WireFrom::Hand));
-        let taken = [of_type, draw.colour.as_ref().map(|v| v.1), draw.cross_section.map(|v| v.1)].map(|f| f.filter(|_| own));
+        let taken = [of_type, draw.colour.as_ref().map(|v| v.1), draw.cross_section.map(|v| v.1)].map(|f| f.filter(|_| !is_core));
         let wire_type = draw.wire_type.clone().map(|id| {
             let n = ecad_model::registry::styles::name(doc, &crate::styles::wire::CATALOGUE, &id);
             (id, n)
@@ -172,7 +172,7 @@ impl ReportModels {
             ends_swapped,
             conductor: w,
             wire_number,
-            takes_number: ecad_model::connectivity::wiring::Numbering::of(doc).cores || !ecad_model::connectivity::wiring::is_core(doc, w),
+            takes_number: ecad_model::connectivity::wiring::Numbering::of(doc).cores || !is_core,
             from,
             to,
             cross_section,
@@ -184,6 +184,7 @@ impl ReportModels {
             length: cond.length.map(|l| Qty(l.0)),
             ferrule: None,
             cable,
+            is_core,
             as_core,
             busbar,
             page,
@@ -206,8 +207,9 @@ impl ReportModels {
             }
             let of = (id.clone(), size.clone());
             let part = parts.entry(of.clone()).or_insert_with(|| {
-                let line = crate::styles::wire::size_line(doc, id, ecad_model::objects::wire::WireSize::parse(size)?)?;
-                line.ferrule.filter(ecad_model::objects::parts::PartLine::is_bought)
+                let size = ecad_model::objects::wire::WireSize::parse(size)?;
+                let figures = crate::styles::figures::Figures::new(doc, Some(id), Some(size));
+                figures.ferrule().filter(|p| p.is_bought()).cloned()
             });
             let Some(part) = part else { continue };
             let words = part.description.as_ref().map(|t| t.as_str());
@@ -287,6 +289,7 @@ impl ReportModels {
             count,
             members: heads.iter().filter_map(|m| m.wire()).collect(),
             member_cores: heads.iter().map(|m| m.label_str().map(str::to_string)).collect(),
+            core_sizes: crate::styles::cable::core_sizes(doc, cab),
             tails: heads.iter().filter_map(|m| m.wire()).collect(),
             reversed,
             from_devices,

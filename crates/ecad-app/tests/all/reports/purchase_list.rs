@@ -1,7 +1,7 @@
 //! The purchase list on the demo (docs/user/reports.md, "The purchase list"): one row for each part, grouped as it is bought; a
 //! field typed on a row is written wherever the part is used; and what is on screen goes on its page when it is put there.
 
-use ecad_app::reports::panel::{GROUP, WHICH};
+use ecad_app::reports::panel::GROUP;
 use ecad_app::reports::to_page::{GO, PUSH};
 use ecad_app::shell::ListsView;
 use ecad_electrical::reports::Table;
@@ -29,9 +29,8 @@ fn purchase_list(deltas: &Deltas) -> (tempfile::TempDir, H) {
         let of = json!({"device": format!("-{tag}"), "manufacturer": "Generic", "manufacturer_part_no": "CT-900", "supplier": supplier});
         run(&mut h, "partset", of);
     }
-    h.state_mut().show_project_tab(ListsView::Reports);
+    h.state_mut().show_project_tab(ListsView::PurchaseList);
     h.run_steps(8);
-    click(&mut h, &format!("{WHICH}.purchase list"));
     (tmp, h)
 }
 
@@ -149,7 +148,7 @@ fn the_list_goes_on_its_page_as_it_is_grouped() {
     draw(&mut h, bom.expect("the demo's page of the parts list"));
     picture(&h, &deltas, "bom-page-after.png");
     // Grouped another way on screen, the page stays, and its button now updates it.
-    h.state_mut().show_project_tab(ListsView::Reports);
+    h.state_mut().show_project_tab(ListsView::PurchaseList);
     h.run_steps(8);
     group(&mut h, "Manufacturer");
     click(&mut h, PUSH);

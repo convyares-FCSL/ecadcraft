@@ -1,18 +1,13 @@
 //! What is hard to read on the drawn pages of the demo and on pages of PLC slots, counted ([`ecad_engine::dev::page_faults`]).
 
+pub(crate) use crate::common::run;
 use ecad_engine::dev::page_faults::{Fault, Found, Whose, counts, faults_on};
 use ecad_model::PageId;
 use egui_kittest::kittest::Queryable;
-use serde_json::{Value, json};
+use serde_json::json;
 
 use crate::pages::project_panel::doc;
 use crate::shell::on_the_demo::{H, demo};
-
-pub(crate) fn run(h: &mut H, id: &str, p: Value) -> Value {
-    let r = h.state_mut().cad.run(id, p.clone()).unwrap_or_else(|e| panic!("{id} {p}: {e}"));
-    h.run_steps(2);
-    r
-}
 
 pub(crate) fn faults(h: &mut H, page: PageId) -> Vec<Found> {
     let t = h.state_mut();

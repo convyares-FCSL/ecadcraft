@@ -32,6 +32,7 @@ fn the_panel_beside_a_list_is_headed_by_what_it_shows() {
     h.run_steps(4);
     for (w, tab, want) in [
         (Workspace::Wiring, Tab::Potentials, "Potential"),
+        (Workspace::Wiring, Tab::WireTypes, "Wire type"),
         (Workspace::Panels, Tab::PanelsManager, "Enclosure"),
         (Workspace::Release, Tab::Revisions, "Revision"),
         (Workspace::Release, Tab::Checks, "Check"),

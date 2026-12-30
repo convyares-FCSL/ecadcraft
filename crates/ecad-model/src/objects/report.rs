@@ -25,6 +25,9 @@ use crate::naming::text::Text;
 use crate::naming::words::Word;
 use crate::objects::fields::FieldId;
 
+/// What a cell says where its column does not apply to its row. A blank cell is one still to be filled.
+pub const NOT_APPLICABLE: &str = "- - -";
+
 /// A report's name.
 pub type ReportName = Text<40>;
 /// A column heading of a person's own.
@@ -409,6 +412,8 @@ crate::word_enum! {
         Link,
         /// Whether it is among the Consumables.
         Consumable,
+        /// The group a person put it in.
+        ItemGroup,
         /// The length one piece is sold in, in metres.
         StockLength,
         /// The cuts to make from the pieces, longest first.
@@ -692,6 +697,8 @@ crate::word_enum! {
         /// Outputs only.
         SafeState,
         Safety,
+        /// The test pulse it gives or expects.
+        TestPulse,
         /// The printed terminals of the channel on its slot.
         Terminal,
         /// The number of the wire on the terminal.

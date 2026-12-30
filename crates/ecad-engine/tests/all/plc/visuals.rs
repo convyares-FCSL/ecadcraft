@@ -146,8 +146,8 @@ fn tiles_of_a_node_slots_squares_and_totals() {
     );
     assert_eq!(tiles[1].range, "I0.0\u{2013}I1.7");
     assert_eq!(tiles[1].squares.len(), 16);
-    assert_eq!(tiles[1].squares.iter().filter(|s| s.state == ChannelState::Used).count(), 8);
-    assert_eq!(tiles[2].squares[1].state, ChannelState::Reserved);
+    assert_eq!(tiles[1].squares.iter().filter(|s| **s == ChannelState::Used).count(), 8);
+    assert_eq!(tiles[2].squares[1], ChannelState::Reserved);
     assert_eq!(tiles[4].head, "Slot 4");
     assert_eq!(tiles[4].element(), "free.4");
     assert!(!tiles[1].pages.is_empty(), "drawn");
@@ -157,30 +157,29 @@ fn tiles_of_a_node_slots_squares_and_totals() {
 }
 
 #[test]
-fn a_channel_with_a_check_is_red_and_counted() {
-    let F { mut h, cpu, di, .. } = fixture(5104);
+fn a_slots_checks_are_the_open_rows_of_checks() {
+    let F { mut h, di, .. } = fixture(5104);
     // Channel 3 typed with channel 0's address: an `address-twice` row names it.
     h.run("plcchannel", json!({"slot": di.hex(), "channel": 3, "address": "I0.0"})).unwrap();
-    let d = h.doc();
-    let tile = h.cfg(|p| {
-        let plc = &p.reports().plc;
-        let node = plc.nodes.get(&cpu).unwrap().clone();
-        overview::node_tiles(&d, plc, &node).into_iter().find(|t| t.kind == TileKind::Slot(di)).unwrap()
-    });
-    assert!(tile.squares[3].check);
-    assert!(tile.checks >= 1);
+    let count = |h: &mut H| h.run("plcnodes", json!({})).unwrap()["nodes"][0]["slots"][1]["checks"].as_u64().unwrap();
+    let on = count(&mut h);
+    assert!(on >= 1);
+    h.run("checkrule", json!({"check": "address-twice", "on": "no"})).unwrap();
+    assert_eq!(count(&mut h), on - 1);
 }
 
 #[test]
 fn plcracks_returns_the_tile_data_and_records_nothing() {
-    let F { mut h, .. } = fixture(5105);
+    let F { mut h, di: slot, .. } = fixture(5105);
     let head = h.head();
     let v = h.run("plcnodes", json!({})).unwrap();
     assert_eq!(h.head(), head);
     let di = &v["nodes"][0]["slots"][1];
     assert_eq!(di["tag"], "-N01S01");
     assert_eq!(di["range"], json!({"inputs": "I0.0\u{2013}I1.7", "outputs": null}));
-    assert_eq!(di["checks"], 0);
+    let d = h.doc();
+    let shown = ecad_electrical::checks::shown::Shown::new(&d, [ecad_electrical::checks::About::Device(slot)]);
+    assert_eq!(di["checks"], h.cfg(|p| p.checks().rows().filter(|c| shown.has(&d, c)).count()), "its open rows in Checks");
     assert_eq!(di["pages"].as_array().map(Vec::len), Some(1));
     let dq = &v["nodes"][0]["slots"][3];
     assert!(dq["range"]["outputs"].is_string(), "{dq}");
@@ -248,6 +247,56 @@ fn make_its_page_refuses_in_words() {
     h.run("devicedelete", json!({"device": ai.hex()})).unwrap();
     assert!(h.run("plcpage", json!({"slot": ai.hex()})).is_err());
     assert_eq!(h.head(), head + 1, "only the delete was recorded");
+}
+
+/// Several slots go on pages of their own in one step, in the order given, and none is drawn twice.
+#[test]
+fn several_slots_are_added_in_one_step() {
+    let mut h = H::new(5111);
+    let node = placed_node(&mut h, "plccpu", 50.0, 400.0);
+    let slots: Vec<DeviceId> =
+        ["PS", "DI", "PS"].map(|ty| id(&h.run("plcadd", json!({"plc_type": ty, "node": node.hex()})).unwrap(), "device")).into();
+    let [ps, di, other] = slots[..] else { panic!("three slots") };
+    let (pages, head) = (h.doc().page_order().len(), h.head());
+    // One named twice is added once.
+    let v = h.run("plcpage", json!({"slot": ps.hex(), "with": [di.hex(), other.hex(), ps.hex()]})).unwrap();
+    assert_eq!(h.head(), head + 1, "one transaction");
+    let of = |v: &serde_json::Value| -> Vec<PageId> { v["pages"].as_array().unwrap().iter().map(|p| id(p, "page")).collect() };
+    let made: Vec<PageId> = std::iter::once(id(&v, "page")).chain(v["with"].as_array().unwrap().iter().flat_map(of)).collect();
+    assert_eq!(made.len(), 3, "{v}");
+    let d = h.doc();
+    assert_eq!(d.page_order()[d.page_order().len() - 3..], made, "one after another");
+    let on = |p: PageId| -> std::collections::BTreeSet<_> { d.representations_on(p).map(|(_, r)| r.subject).collect() };
+    for (p, c) in made.iter().zip([ps, di, other]) {
+        assert_eq!(on(*p), [ecad_model::Subject::Device(c)].into(), "each slot on its own page");
+    }
+    let numbers: std::collections::BTreeSet<String> = made.iter().map(|p| ecad_model::document::book::page_number(&d, *p)).collect();
+    assert_eq!(numbers.len(), 3, "{numbers:?}");
+    // Two bodies of one kind share its definition.
+    let bodies =
+        d.definitions().values().filter(|x| ecad_electrical::symbols::catalogue::of_definition(x).is_some_and(|s| s.key.to_string() == "plcps"));
+    assert_eq!(bodies.count(), 1);
+    // One drawn already takes the whole edit with it.
+    let head = h.head();
+    let ai = id::<DeviceId>(&h.run("plcadd", json!({"plc_type": "AI", "node": node.hex()})).unwrap(), "device");
+    assert!(h.run("plcpage", json!({"slot": ai.hex(), "with": [di.hex()]})).unwrap_err().contains("are drawn"));
+    assert_eq!(h.head(), head + 1, "only the slot added");
+    h.cmdline("u");
+    h.cmdline("u");
+    assert_eq!(h.doc().page_order().len(), pages, "one undo takes the lot");
+}
+
+/// The pages go last in the folder said, numbered from its start.
+#[test]
+fn a_slots_page_goes_in_the_folder_said() {
+    let F { mut h, ai, .. } = fixture(5112);
+    let folder: ecad_model::FolderId = id(&h.run("newfolder", json!({"name": "PLC"})).unwrap(), "folder");
+    h.run("folderprops", json!({"folder": folder.hex(), "start": "300"})).unwrap();
+    let e = h.run("plcpage", json!({"slot": ai.hex(), "folder": folder.hex(), "after": "1"})).unwrap_err();
+    assert!(e.contains("not both"), "{e}");
+    let v = h.run("plcpage", json!({"slot": ai.hex(), "folder": folder.hex()})).unwrap();
+    assert_eq!(v["number"], "300");
+    assert_eq!(h.doc().pages()[&id::<PageId>(&v, "page")].folder, Some(folder));
 }
 
 #[test]

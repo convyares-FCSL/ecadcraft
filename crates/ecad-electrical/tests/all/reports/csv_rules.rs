@@ -6,7 +6,7 @@ use ecad_electrical::reports::{Cell, Table, csv};
 /// also reads as formulas (`＝`, `＋`, `－`, `＠`).
 #[test]
 fn csv_quotes_and_neutralises_formula_starts() {
-    let row = |v: &[&str]| v.iter().map(|t| Cell { text: (*t).to_string(), flag: None, said: None }).collect::<Vec<_>>();
+    let row = |v: &[&str]| v.iter().map(|t| Cell { text: (*t).to_string(), ..Cell::default() }).collect::<Vec<_>>();
     let t = Table {
         units: Vec::new(),
         names: Vec::new(),
@@ -33,7 +33,7 @@ fn csv_quotes_and_neutralises_formula_starts() {
 
 #[test]
 fn csv_neutralises_full_width_formula_starts() {
-    let row = |v: &[&str]| v.iter().map(|t| Cell { text: (*t).to_string(), flag: None, said: None }).collect::<Vec<_>>();
+    let row = |v: &[&str]| v.iter().map(|t| Cell { text: (*t).to_string(), ..Cell::default() }).collect::<Vec<_>>();
     let t =
         Table {
             units: Vec::new(), names: Vec::new(), headers: vec!["A", "B", "C", "D"], rows: vec![row(&["＠SUM(A1)", "＝1+1", "＋CP1", "－K01"])]
@@ -76,5 +76,5 @@ fn a_label_is_written_clean_and_a_formula_is_not() {
 }
 
 fn cell(t: &str) -> Cell {
-    Cell { text: t.to_string(), flag: None, said: None }
+    Cell { text: t.to_string(), ..Cell::default() }
 }

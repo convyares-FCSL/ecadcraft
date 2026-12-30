@@ -54,6 +54,8 @@ pub enum Counted {
     Enclosed,
     /// A device or an enclosure whose Power and Heat rows are made.
     PowerRows,
+    /// A device on a panel layout: listed with the others of its enclosure, or its area worked out.
+    Footprint,
 }
 
 /// One more reading of `what` on this thread.

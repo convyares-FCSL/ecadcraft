@@ -35,8 +35,8 @@ pub(crate) const TYPED: &[Typed] =
 /// The wires the slash from `from` to `to` crosses on the active page become one new cable, in crossing order,
 /// with the slash as its drawing; one transaction. With `cable`, or the `tag` of a cable that exists, it
 /// continues that cable, or assigns the wires to it when it is not drawn yet. Refused when it crosses no wire,
-/// too many, or a wire already in a cable. `cable_type`, `length` and `cores` are said of a new cable only; `cableedit`
-/// changes one that exists.
+/// too many, or a wire already in a cable. `cable_type`, `length`, `cores` and `core_colours` are said of a new cable
+/// only; `cableedit` changes one that exists.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CableslashParams {
@@ -61,6 +61,10 @@ pub struct CableslashParams {
     /// cores in order.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cores: Option<Vec<String>>,
+    /// The colours given to cores of the new cable by hand, by label, one to three each (`{"1": "BN", "3": "GN/YE"}`);
+    /// without it, as each core's label or the cable type says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub core_colours: Option<std::collections::BTreeMap<String, String>>,
 }
 
 /// A core a continuing slash crossed, and its label.
@@ -152,11 +156,13 @@ impl Command for Cableslash {
             let found = rules::crossed(doc, page, from, to, p.tolerance)?;
             let target = rules::slash_target(doc, params.cable, params.tag.as_deref())?;
             let text = |v: Option<TextOrNumber>| TextOrNumber::nullable_text(v.map(Some)).flatten();
-            let said = Said { tag: params.tag, cable_type: text(params.cable_type), length: text(params.length), cores: params.cores };
+            let colour = |(core, c): (String, String)| Ok((core, ecad_electrical::wires::by_hand::colours(&c)?));
+            let colours = params.core_colours.unwrap_or_default().into_iter().map(colour).collect::<Result<_, CmdError>>()?;
+            let said = Said { tag: params.tag, cable_type: text(params.cable_type), length: text(params.length), cores: params.cores, colours };
             if let (SlashTarget::Assign(k) | SlashTarget::Continue(k), true) = (target, said.of_a_new_cable()) {
                 let tag = cable_title(doc, k);
                 return Err(CmdError::refused(format!(
-                    "{tag} exists: `cable_type`, `length` and `cores` are for a new cable. Change it with cableedit."
+                    "{tag} exists: `cable_type`, `length`, `cores` and `core_colours` are for a new cable. Change it with cableedit."
                 )));
             }
             match target {

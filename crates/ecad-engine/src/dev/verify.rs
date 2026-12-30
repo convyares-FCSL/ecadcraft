@@ -250,7 +250,7 @@ pub fn verify_page_pending(
     }
     let mut problems: Vec<String> = Vec::new();
     let entities: HashMap<Handle, &Entity> = drawing.model.iter().map(|e| (e.handle, e.as_ref())).collect();
-    // A two-colour wire's dashes, derived from its route like the labels.
+    // The dashes of a wire of several colours, derived from its route like the labels.
     let budget = ecad_electrical::cables::words::dash_budget(doc, &lines, page, &draws);
     for r in crate::cables::draw::coloured_routes(doc, &lines, page, Some(map), colours, &draws) {
         if !budget.dashed.contains(&r.rep) {
@@ -494,7 +494,7 @@ pub fn verify_page_pending(
             continue;
         };
         let graphics: Vec<EntityKind> = b.entities.iter().filter(|e| marker_position(e).is_none()).map(|e| e.kind.clone()).collect();
-        let want: Vec<EntityKind> = ecad_electrical::symbols::catalogue::on_page(def).iter().map(kind_for_primitive).collect();
+        let want: Vec<EntityKind> = ecad_electrical::symbols::catalogue::on_page(def).iter().map(|g| kind_for_primitive(&g.shape)).collect();
         if graphics != want {
             problems.push(format!("block {name} does not show its definition's graphics"));
         }

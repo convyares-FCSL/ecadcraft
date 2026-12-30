@@ -94,9 +94,21 @@ pub fn rows_that_fit(height: f32, row_h: f32) -> usize {
     (((height - size::ROW_TABLE) / row_h.max(1.0)).floor().max(1.0)) as usize
 }
 
-/// The height a table needs to show `rows` rows on one page: its head, the rows and the page bar's row, which it keeps.
-pub fn table_height(rows: usize) -> f32 {
-    (rows + 2) as f32 * size::ROW_TABLE + space::XS
+/// How many of `count` rows of `row_h` a page holds in `height` px: all of them where they fit in the page bar's room too.
+pub(crate) fn rows_to_a_page(count: usize, height: f32, row_h: f32) -> usize {
+    let per = rows_that_fit(height, row_h);
+    // Half a pixel is rounding, not a row cut off.
+    if count > per && count as f32 * row_h <= height + 0.5 { count } else { per }
+}
+
+/// The room the bar that scrolls a table sideways has under its rows.
+pub(crate) const SIDE_BAR: f32 = 12.0;
+
+/// The height a table of `count` rows needs to show them, `most` at a time: its head, the rows, the bar it scrolls sideways
+/// by, and the page bar's row where there are more and lists show pages (one row more has that row, and needs no page bar).
+pub fn table_height(ctx: &Context, count: usize, most: usize) -> f32 {
+    let page_bar = count > most && LongLists::shown(ctx) == LongLists::Pages;
+    (1 + count.clamp(1, most.max(1)) + usize::from(page_bar)) as f32 * size::ROW_TABLE + SIDE_BAR
 }
 
 fn page_id(id: Id) -> Id {
@@ -288,7 +300,7 @@ fn turned(ui: &Ui, id: Id, count: usize, row_h: f32, jump: Option<usize>) -> Pag
     let ctx = ui.ctx();
     // A list inside a scrolling form has no height of its own: it takes no more than most of the window.
     let height = ui.available_height().min(ctx.content_rect().height() * 0.7);
-    let mut pager = Pager::new(count, rows_that_fit(height, row_h), page(ctx, id));
+    let mut pager = Pager::new(count, rows_to_a_page(count, height, row_h), page(ctx, id));
     if let Some(row) = jump {
         pager.page = pager.page_of(row);
     }

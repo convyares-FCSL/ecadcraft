@@ -50,12 +50,12 @@ fn connect(h: &mut H, from: (&str, &str), to: (&str, &str)) -> (RouteId, PageId,
     (route, page, before)
 }
 
-/// -S01:11 to -H01:X1: each end already has its wire, and a one-bend run would go down along one of them and through
+/// -Q03:2 to -H01:X1: each end already has its wire, and a one-bend run would go down along one of them and through
 /// a contact. The new run lies along no existing wire and goes through no symbol but its own two.
 #[test]
 fn a_new_wire_lies_along_no_wire_and_goes_through_no_symbol() {
     let (_tmp, mut h, _) = demo("route-dense");
-    let (route, page, before) = connect(&mut h, ("-S01", "11"), ("-H01", "1"));
+    let (route, page, before) = connect(&mut h, ("-Q03", "2"), ("-H01", "1"));
     let after = crate::pages::project_panel::doc(&mut h);
     let path = after.routes()[&route].points.clone();
     let old = pieces(&before, page, route);
@@ -63,7 +63,7 @@ fn a_new_wire_lies_along_no_wire_and_goes_through_no_symbol() {
         assert!(old.iter().all(|(c, d)| !along(w[0], w[1], *c, *d)), "{:?}-{:?} lies along a wire", w[0], w[1]);
     }
     // Every symbol's body on the page but the two the ends are on.
-    let ends = [point(&before, "-S01", "11"), point(&before, "-H01", "1")];
+    let ends = [point(&before, "-Q03", "2"), point(&before, "-H01", "1")];
     let own: Vec<(Pt, Pt)> = ends.iter().filter_map(|t| ecad_electrical::wires::placing::body_of(&before, page, *t)).collect();
     let bodies = ecad_electrical::wires::router::Obstacles::of_page(&before, page).bodies;
     for w in path.windows(2) {

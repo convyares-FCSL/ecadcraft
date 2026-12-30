@@ -133,6 +133,10 @@ pub enum DiskError {
     Open { path: String, error: OpenFailure },
     #[error("{path} is open in another window, so nothing was written to it")]
     TargetLocked { path: String },
+    #[error("there is a file at {0} already, and it was left as it is")]
+    NameTaken(String),
+    #[error("every name like {0} is taken; use Save As with another name")]
+    NoNameLeft(String),
     #[error("the file could not be written ({error}); the existing file is unchanged")]
     BeforeReplacement { error: String },
     #[error("written, but the system could not confirm the change is durable ({0}); save again")]
@@ -253,6 +257,18 @@ pub struct DiskCopy {
     ledger: Ledger,
     created_ms: Option<u64>,
     writer: String,
+    /// The first name like `path` that no file has ([`DiskCopy::in_free_name`]).
+    free_name: bool,
+}
+
+/// How many files of one name are looked past for a free number.
+const MOST_SAME_NAMES: u32 = 999;
+
+/// `path`, and for `n` over 1 the same with a number: `Panel 2.ecadproj`.
+fn numbered(path: &Path, n: u32) -> PathBuf {
+    let (Some(stem), 2..) = (path.file_stem(), n) else { return path.to_path_buf() };
+    let ending = path.extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default();
+    path.with_file_name(format!("{} {n}{ending}", stem.to_string_lossy()))
 }
 
 /// A new file that is whole and in its place.
@@ -279,15 +295,22 @@ pub struct DiskTaken {
 impl DiskCopy {
     /// The first file of the project `ledger` holds.
     pub fn first(path: &Path, project: ProjectId, ledger: &Ledger, created_ms: Option<u64>, writer: &str) -> Self {
-        Self { from: None, path: path.to_path_buf(), project, ledger: ledger.clone(), created_ms, writer: writer.to_string() }
+        Self { from: None, path: path.to_path_buf(), project, ledger: ledger.clone(), created_ms, writer: writer.to_string(), free_name: false }
+    }
+
+    /// Replace no file: where one has the name, or another session is making one of it, the new file gets a number.
+    /// Only for a project with no file ([`DiskCopy::first`]).
+    #[must_use]
+    pub fn in_free_name(self) -> Self {
+        Self { free_name: true, ..self }
     }
 
     /// Write the new file ([`DiskProject::save_as`]). The project's own file is only read.
     ///
     /// # Errors
-    /// As [`DiskProject::save_as`]; nothing is left at the new place then, and what was there is unchanged.
+    /// As [`DiskProject::save_as`], or [`DiskError::NoNameLeft`]; nothing is left at the new place then, and what was there is unchanged.
     pub fn write(self) -> Result<DiskCopied, DiskError> {
-        let Self { from, path, project, mut ledger, created_ms, writer } = self;
+        let Self { from, path, project, mut ledger, created_ms, writer, free_name } = self;
         let last = |l: &Ledger| l.log().last().map(|t| t.id);
         let (made_at, was) = (ledger.head(), last(&ledger));
         let (file, unconfirmed) = match from {
@@ -295,6 +318,7 @@ impl DiskCopy {
                 let unconfirmed = file.save_as(&path, &mut ledger, created_ms, &writer)?;
                 (file, unconfirmed)
             }
+            None if free_name => first_free(&path, |p| DiskProject::create_new(p, project, &mut ledger, created_ms, &writer))?,
             None => DiskProject::create(&path, project, &mut ledger, None, created_ms, &writer)?,
         };
         let history_lost = last(&ledger) != was;
@@ -302,7 +326,23 @@ impl DiskCopy {
     }
 }
 
+/// What `make` makes at `path`, or with the first number whose name no file has and no other session is making.
+fn first_free<T>(path: &Path, mut make: impl FnMut(&Path) -> Result<T, DiskError>) -> Result<T, DiskError> {
+    for p in (1..=MOST_SAME_NAMES).map(|n| numbered(path, n)).filter(|p| !disk::exists(p)) {
+        match make(&p) {
+            Err(DiskError::NameTaken(_) | DiskError::TargetLocked { .. }) => {}
+            made => return made,
+        }
+    }
+    Err(DiskError::NoNameLeft(show(path)))
+}
+
 impl DiskCopied {
+    /// Where the new file is.
+    pub fn path(&self) -> &Path {
+        self.file.path()
+    }
+
     /// Go on in the new file with `ledger`, the project the copy was made of with what was changed since. That is not in
     /// the file yet. Without its history the ledger is replaced, and what was changed since is one step after the first.
     ///
@@ -630,6 +670,22 @@ impl DiskProject {
     pub fn create(
         path: &Path, project: ProjectId, ledger: &mut Ledger, from: Option<&Project>, created_ms: Option<u64>, writer: &str,
     ) -> Result<(Self, Option<String>), DiskError> {
+        Self::create_at(path, project, ledger, from, created_ms, writer, true)
+    }
+
+    /// [`DiskProject::create`] for a project with no file, where no file is.
+    ///
+    /// # Errors
+    /// As [`DiskProject::create`]; [`DiskError::NameTaken`] when a file is there, also one that came while this one was written.
+    pub fn create_new(
+        path: &Path, project: ProjectId, ledger: &mut Ledger, created_ms: Option<u64>, writer: &str,
+    ) -> Result<(Self, Option<String>), DiskError> {
+        Self::create_at(path, project, ledger, None, created_ms, writer, false)
+    }
+
+    fn create_at(
+        path: &Path, project: ProjectId, ledger: &mut Ledger, from: Option<&Project>, created_ms: Option<u64>, writer: &str, replace: bool,
+    ) -> Result<(Self, Option<String>), DiskError> {
         // Each failure names its step where it happens; the person is told only that the file was not written.
         let before = |_step: &'static str, error: String| DiskError::BeforeReplacement { error };
         let lock = match WriterLock::try_acquire(path, &holder_record(writer)) {
@@ -637,6 +693,10 @@ impl DiskProject {
             Ok(LockAttempt::HeldByOther { .. }) => return Err(DiskError::TargetLocked { path: show(path) }),
             Err(e) => return Err(before("taking the file's writer lock", e.to_string())),
         };
+        // Another session may have made it before the lock was free.
+        if !replace && disk::exists(path) {
+            return Err(DiskError::NameTaken(show(path)));
+        }
         let temp = disk::temp_path(path);
         let every = from.map_or(DEFAULT_SNAPSHOT_EVERY, Project::snapshot_every);
         let written = (|| -> Result<(), DiskError> {
@@ -688,6 +748,12 @@ impl DiskProject {
             }
             // The one wait for the disk: from here on the file is whole, whatever happens.
             disk::flush_file(&temp).map_err(|e| before("flushing the temporary file", e.to_string()))?;
+            if !replace {
+                return disk::put_new(&temp, path).map_err(|e| match e.kind() {
+                    std::io::ErrorKind::AlreadyExists => DiskError::NameTaken(show(path)),
+                    _ => before("naming the file", e.to_string()),
+                });
+            }
             disk::replace(&temp, path).map_err(|e| before("replacing the file", e.to_string()))
         })();
         if let Err(e) = written {

@@ -406,6 +406,12 @@ pub enum Wrong {
         is: &'static str,
     },
     NoSymbol(String),
+    /// A label that stands on no point of a symbol, or on several, so that it cannot be stored with it.
+    NotOnSymbol {
+        symbol: String,
+        point: String,
+        is_twice: bool,
+    },
     NoPoint {
         device: String,
         point: String,

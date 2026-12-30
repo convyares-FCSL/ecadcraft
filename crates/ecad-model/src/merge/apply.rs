@@ -238,6 +238,8 @@ pub fn plan_with_places(inp: &Inputs<'_>, meets: &Meets<'_>, choices: &BTreeMap<
     all.extend(renumbered);
     let folders = resolve_folder_names(&mut ctx, &mut m, &all);
     all.extend(folders);
+    let tests = resolve_attachments(&mut ctx, &mut m, &all);
+    all.extend(tests);
     let slashes = slash_cores(&mut m, s, &all);
     all.extend(slashes);
     // Page order lists every page exactly once.
@@ -347,6 +349,9 @@ pub fn plan_with_places(inp: &Inputs<'_>, meets: &Meets<'_>, choices: &BTreeMap<
                 Obj::Image(i) => {
                     scope.images.insert(i);
                 }
+                Obj::Attachment(i) => {
+                    scope.attachments.insert(i);
+                }
                 Obj::PlacedImage(i) => {
                     scope.placed_images.insert(i);
                 }
@@ -382,6 +387,7 @@ pub fn kind_word(k: ConflictKind) -> &'static str {
         ConflictKind::Tag => "tag",
         ConflictKind::PageNumber => "page_number",
         ConflictKind::FolderName => "folder_name",
+        ConflictKind::TestName => "test_name",
         ConflictKind::Order => "order",
     }
 }

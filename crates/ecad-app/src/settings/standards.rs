@@ -10,8 +10,8 @@
 //! The standard line is the **standard header** (make, rename, copy
 //! from another project, back to IEC, each saying its consequence first, inline, with no dialog),
 //! and the catalogue strip reads one list, [`CATALOGUES`]: Defaults, then one table per style
-//! catalogue ([`crate::settings::style_catalogues`]) with the shared style detail on the right. A
-//! later catalogue (wire types) adds one line there.
+//! catalogue ([`crate::settings::style_catalogues`]) with the shared style detail on the right. Wire
+//! types have a tab of their own, which the last line of the strip opens ([`WIRE_TYPES`]).
 
 use ecad_electrical::defaults::{self};
 use ecad_electrical::styles::commands::defaults::{self as default_cmds, Target};
@@ -41,6 +41,8 @@ pub const CATALOGUE_STYLES: &str = "ecad.standards.catalogue.text";
 /// The old ids of those two tabs, kept as aliases.
 pub(crate) const ALIAS_DEFAULTS: &str = "ecad.standards.defaults";
 pub(crate) const ALIAS_TEXT_STYLES: &str = "ecad.standards.text_styles";
+/// Leads to Wiring ▸ Wire types.
+pub const WIRE_TYPES: &str = "ecad.standards.catalogue.wire";
 pub const VALUE: &str = "ecad.standards.value";
 pub const APPLY: &str = "ecad.standards.apply";
 pub const RESET: &str = "ecad.standards.reset";
@@ -72,7 +74,6 @@ pub const CATALOGUES: &[(ecad_model::StyleCatalogue, &str, &str)] = &[
     (ecad_model::StyleCatalogue::Text, CATALOGUE_STYLES, "standards.text"),
     (ecad_model::StyleCatalogue::Location, "ecad.standards.catalogue.location", "standards.location"),
     (ecad_model::StyleCatalogue::Frame, "ecad.standards.catalogue.frame", "standards.frame"),
-    (ecad_model::StyleCatalogue::Wire, "ecad.standards.catalogue.wire", "standards.wire"),
     (ecad_model::StyleCatalogue::Cable, "ecad.standards.catalogue.cable", "standards.cable"),
     (ecad_model::StyleCatalogue::Connector, "ecad.standards.catalogue.connector", "standards.connector"),
     (ecad_model::StyleCatalogue::Gland, "ecad.standards.catalogue.gland", "standards.gland"),
@@ -96,7 +97,6 @@ pub const EMPTY_TEXTS: &[(ecad_model::StyleCatalogue, &str)] = &[
     (ecad_model::StyleCatalogue::PlcPart, "No PLC parts in this standard yet."),
     (ecad_model::StyleCatalogue::RatingTable, "No rating tables in this standard yet."),
     (ecad_model::StyleCatalogue::Text, "No text styles in this standard yet."),
-    (ecad_model::StyleCatalogue::Wire, "No wire types in this standard yet."),
 ];
 
 /// A catalogue with no line in [`EMPTY_TEXTS`].
@@ -211,7 +211,6 @@ impl StandardsView {
         self.focus = Some(k);
         self.want = None;
         self.table.selection.set([k]);
-        self.table.reveal(&[k]);
     }
 }
 
@@ -413,6 +412,14 @@ pub fn show(t: &mut App, ui: &mut egui::Ui) {
             choose = Some(i);
         }
     }
+    ui.painter().hline(list.x_range(), y + space::XS, line);
+    let r = egui::Rect::from_min_size(
+        egui::pos2(list.left(), y + space::S),
+        egui::vec2(list.width() - ecad_widgets::tokens::line::HAIRLINE_PX, ecad_widgets::tokens::size::ROW_TABLE),
+    );
+    if wire_types_row(ui, r) {
+        return t.open_wire_types();
+    }
     if let Some(i) = choose {
         t.settings.standards.catalogue = i;
         t.settings.standards.style_focus = None;
@@ -457,6 +464,20 @@ pub fn show(t: &mut App, ui: &mut egui::Ui) {
         return;
     }
     crate::settings::in_rect(ui, right, "ecad.standards.detail", |ui| detail_ui(t, ui, writable));
+}
+
+/// The line that leads to Wiring ▸ Wire types. Whether it was clicked.
+fn wire_types_row(ui: &mut egui::Ui, r: egui::Rect) -> bool {
+    let s = ecad_widgets::SHELL;
+    let words = tr!("settings.standards.wire_types_in_wiring");
+    let resp = ui.interact(r, egui::Id::unique(WIRE_TYPES), egui::Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Link, true, words));
+    ecad_widgets::prim::author_id(&resp, WIRE_TYPES);
+    if resp.hovered() {
+        ui.painter().rect_filled(r, 0.0, ecad_widgets::color(s.hover));
+    }
+    bar::text_at(ui, r.left() + space::L, r.center().y, words, ui_type::BODY, ecad_widgets::color(s.accent_text));
+    resp.clicked()
 }
 
 /// The name of the standard the project uses.

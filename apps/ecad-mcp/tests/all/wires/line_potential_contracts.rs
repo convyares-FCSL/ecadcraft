@@ -38,9 +38,9 @@ fn potential_on_a_line_through_mcp_is_one_transaction_by_the_agent_and_refused_w
         .as_deref(),
         Some("24V")
     );
-    // Neither `wire` nor `line`: refused in words.
+    // None of `wire`, `wires` and `line`: refused in words.
     let m = c.refused("execute", json!({"command": "potential", "params": {"value": "24V"}}));
-    assert!(m.contains("`wire` or `line`"), "{m}");
+    assert!(m.contains("`wire`, `wires` or `line`"), "{m}");
     // Writes off: refused, nothing recorded.
     let mut ro = reader();
     let n = ro.log().len();

@@ -59,6 +59,9 @@ fn devices_table_follows_the_page_and_edits_a_tag_in_one_transaction() {
     // Edit the tag in the table: one transaction, one patched row, the tag cell tinted.
     let (builds, patches) = (h.state().panel.devices.table.view.builds, h.state().panel.devices.table.view.patches);
     let before = head(&mut h);
+    // The breaker's mark in Checks came with its placing, and is tinted still.
+    let was = h.state().panel.devices.table.tint.tinted(h.ctx.input(|i| i.time));
+    assert!(was.iter().all(|(k, _)| *k == q1), "{was:?}");
     h.state_mut().panel.devices.table.cursor_col = Some(devices::TAG);
     h.state_mut().panel.devices.table.selection.click(coil);
     h.state_mut().cad.session.cancel();
@@ -71,7 +74,7 @@ fn devices_table_follows_the_page_and_edits_a_tag_in_one_transaction() {
     assert_eq!(t.view.patches, patches + 1, "one row patched");
     let tinted = t.tint.tinted(h.ctx.input(|i| i.time));
     assert!(tinted.contains(&(coil, devices::TAG)), "{tinted:?}");
-    assert!(tinted.iter().all(|(k, _)| *k == coil), "only the edited row: {tinted:?}");
+    assert!(tinted.iter().all(|c| c.0 == coil || was.contains(c)), "only the edited row: {tinted:?}");
     take(&h, &deltas, "039-devices-tint.png");
 
     // A commit that touches no device: nothing done.
@@ -80,7 +83,6 @@ fn devices_table_follows_the_page_and_edits_a_tag_in_one_transaction() {
     h.run_steps(3);
     let t = &h.state().panel.devices.table;
     assert_eq!((t.view.builds, t.view.patches), (builds, patches), "a wire touches no device row");
-    let _ = q1;
 }
 
 /// U3 follow-up: a device row selects all of the device's symbols on the first symbol's page
@@ -199,9 +201,10 @@ fn terminal_blocks_table_types_a_terminal_in_one_transaction() {
         if let Some(a) = want {
             assert_eq!(c.align, a, "{}", c.title);
         }
-        // The terminal is typed in place; its label and rating are the drawing's.
-        let set = c.id == connection_points::POSITION;
-        assert_eq!(c.is_set(), set, "only the terminal is an input: {}", c.title);
+        // What a terminal is, is set in place; its wires are the drawing's.
+        use connection_points::{LABEL, LEVEL, POSITION, RATING, TYPE};
+        let set = [POSITION, LEVEL, TYPE, LABEL, RATING].contains(&c.id);
+        assert_eq!(c.is_set(), set, "only what a terminal is, is an input: {}", c.title);
     }
     let first = keys[0];
     let target = v.source.cell(first, connection_points::IN_TARGET).text(&ecad_widgets::table::Words::default()).into_owned();

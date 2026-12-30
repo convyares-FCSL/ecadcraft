@@ -2,12 +2,12 @@
 //! list, [`crate::checks::ui::demo_file`]), opened as a file, driven through the app's own commands and UI. Nothing is
 //! added to the demo that would hide what the hand test saw.
 
-use crate::common::ById;
+use crate::common::{self, ById};
 use ecad_app::shell::ListsView;
 use ecad_app::shell::app::App;
 use ecad_model::CableId;
 use eframe::egui::accesskit::Role;
-use eframe::egui::{self, Key, vec2};
+use eframe::egui::{self, Key};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 
@@ -15,27 +15,20 @@ use crate::pages::project_panel::{doc, head, new_app, ok};
 
 pub(crate) type H = Harness<'static, App>;
 
+/// Where the first symbol of the device tagged `tag` stands on the page called `title`.
+pub(crate) fn symbol_at(d: &ecad_model::Document, title: &str, tag: &str) -> ecad_model::Pt {
+    let device = d.components_tagged(tag).into_iter().next().unwrap_or_else(|| panic!("no {tag}"));
+    let mut drawn = d.representations_of(ecad_model::Subject::Device(device)).filter(|(_, r)| d.pages()[&r.page].title == *title);
+    let (_, symbol) = drawn.next().unwrap_or_else(|| panic!("{tag} is not on {title}"));
+    ecad_electrical::devices::tags::rep_definition(d, symbol).expect("it is a symbol").1.origin
+}
+
 /// The demo, saved to a folder of its own (removed when it is dropped) and opened as the hand test opens it: the
 /// folder, the harness and the path.
 pub(crate) fn demo(tag: &str) -> (tempfile::TempDir, H, String) {
     let tmp = tempfile::Builder::new().prefix(&format!("ecad-on-demo-{tag}-")).tempdir().unwrap();
     let path = crate::checks::ui::demo_file(tmp.path());
-    let mut h = Harness::builder()
-        .with_context_setup(ecad_app::shell::runtime::install_headless)
-        .with_size(vec2(1920.0, 1080.0))
-        .with_step_dt(1.0 / 60.0)
-        .build_ui_state(
-            |ui, t: &mut App| {
-                let r = ui.ctx().content_rect();
-                ui.scope_builder(egui::UiBuilder::new().max_rect(r), |ui| {
-                    ui.set_clip_rect(r);
-                    t.logic(&ui.ctx().clone());
-                    t.ui(ui);
-                });
-            },
-            new_app(),
-        );
-    h.run_steps(5);
+    let mut h = common::harness(common::Opts::new().size(1920.0, 1080.0).sixty().clipped().app(new_app()));
     h.state_mut().close_project();
     h.run_steps(2);
     h.state_mut().open_project(&path).unwrap();
@@ -93,12 +86,42 @@ pub(crate) fn on_tab(h: &mut H, tab: ecad_app::shell::Tab, label: &str) {
     h.run_steps(6);
 }
 
+/// The button `label` in the row of the ribbon's group `group`: several groups of a tab may have one of that name.
+pub(crate) fn in_group<'a>(h: &'a H, group: &str, label: &'a str) -> egui_kittest::Node<'a> {
+    let ribbon = h.state().shell.slots.expect("laid out").ribbon;
+    let caption = h.get_by_label(&format!("{group} group")).rect();
+    let named = |l: String| l.split(" (").next() == Some(label);
+    let here = |n: &egui_kittest::Node<'_>| {
+        let at = n.rect().center();
+        ribbon.contains(at) && caption.x_range().contains(at.x) && n.accesskit_node().label().is_some_and(named)
+    };
+    h.query_all_by_role(Role::Button).find(here).unwrap_or_else(|| panic!("{group} ▸ {label}"))
+}
+
+/// A click on [`in_group`]'s button.
+pub(crate) fn press_in(h: &mut H, group: &str, label: &str) {
+    in_group(h, group, label).click();
+    h.run_steps(6);
+}
+
+pub(crate) fn greyed_in(h: &H, group: &str, label: &str) -> bool {
+    in_group(h, group, label).accesskit_node().is_disabled()
+}
+
 /// A click on `label` in the panel of the ribbon's group `group`.
 pub(crate) fn from_panel(h: &mut H, group: &'static str, label: &str) {
     h.state_mut().ribbon.open = Some(group);
     h.run_steps(3);
     let row = h.query_all_by_role(Role::Button).rfind(|n| n.accesskit_node().label().is_some_and(|l| l.split(" (").next() == Some(label)));
     row.unwrap_or_else(|| panic!("{group} ▸ {label}")).click();
+    h.run_steps(6);
+}
+
+/// A click on `label` of the group `Node`, or of `Slot` after it, on PLC's ribbon: the two have the same buttons.
+pub(crate) fn in_plc(h: &mut H, group: &str, label: &str) {
+    let named = |l: String| l.split(" (").next() == Some(label);
+    let at: Vec<_> = h.query_all_by_role(Role::Button).filter(|n| n.accesskit_node().label().is_some_and(named)).collect();
+    at.get(usize::from(group == "Slot")).unwrap_or_else(|| panic!("{group} ▸ {label}")).click();
     h.run_steps(6);
 }
 
@@ -394,7 +417,7 @@ fn closing_when_the_file_has_everything_writes_nothing() {
     assert_eq!(saved.1, after.1, "and the time");
 }
 
-/// Panels ▸ Panels in French: the counts line shown is the catalog's message (an id, its English in the
+/// Panels ▸ Manage in French: the counts line shown is the catalog's message (an id, its English in the
 /// pending file until it is translated), and each word he saw in English is a catalog id, not a literal.
 #[test]
 fn the_panels_words_are_catalog_ids() {

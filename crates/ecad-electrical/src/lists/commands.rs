@@ -1,4 +1,5 @@
-//! `importlist`: a device list as devices, an I/O list as PLC channels, a cable list as cables or a wire list on the drawn wires, in one transaction. Its `dry_run` is the preview: the same plan, not
+//! `importlist`: a device list as devices, an I/O list as PLC channels, a cable list as cables, a wire list on the drawn wires or a table of
+//! wire as the sizes of wire types, in one transaction. Its `dry_run` is the preview: the same plan, not
 //! written.
 
 use std::collections::BTreeSet;
@@ -12,18 +13,20 @@ use crate::lists::columns::{Headings, ListColumn, ListField, ListKind, Wanted, m
 use crate::lists::devices::Devices;
 use crate::lists::file::{self, MAX_BYTES, MAX_ROWS};
 use crate::lists::io::{IoRows, Known};
+use crate::lists::wire_types::WireTypeRows;
 use crate::lists::wiring::WiringRows;
 
 /// Rows an answer lists when the call does not say.
 const ROWS_SAID: usize = 200;
 
-/// Makes and changes devices (`kind` `devices`), PLC channels (`io`), cables (`cables`) or wires (`wires`) from a list a person has as a spreadsheet, one a
+/// Makes and changes devices (`kind` `devices`), PLC channels (`io`), cables (`cables`), wires (`wires`) or the sizes of wire types (`wire_types`) from a list a person has as a spreadsheet, one a
 /// row: a `.csv` or `.xlsx` file (`path`), or CSV text (`text`). Each column is matched to a field by its heading, in English, German or French; `columns`
 /// sets any of them. A tag the project has not is a new device, on no page yet; one it has changes only where the row has a
 /// value. An I/O row goes to its node, slot and channel, or to the channel with its address; a slot its node has not is added
 /// when the rows give its PLC type, and a node by a row with its tag and the type CPU. A
 /// cable's tag the project has not is a new cable, not drawn yet. A wire row changes the drawn wire between its From and To
-/// (`-K1:A1`), else the one with its number, and makes none. Nothing is deleted. `dry_run` answers the same and writes nothing. One transaction.
+/// (`-K1:A1`), else the one with its number, and makes none. A table of wire has one size a row, or one size and colour, for the wire type its Type names, else `wire_type`; a type
+/// the project has not is new. Nothing is deleted. `dry_run` answers the same and writes nothing. One transaction.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ImportlistParams {
@@ -36,6 +39,9 @@ pub struct ImportlistParams {
     /// What a row is (absent: a device).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<ListKind>,
+    /// The wire type a table of wire is of, by name, for the rows that name none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wire_type: Option<String>,
     /// The sheet of an `.xlsx` (absent: the first with something in it).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sheet: Option<String>,
@@ -308,6 +314,7 @@ impl Generic for Importlist {
             ListKind::Wires if !any(&[ListField::Number]) && !(any(&[ListField::From]) && any(&[ListField::To])) => {
                 Some("No column is the Wire number, or the From and the To. Say which ones are.".to_string())
             }
+            ListKind::WireTypes if !any(&[ListField::Size]) => Some("No column is the Size. Say which one is.".to_string()),
             _ => None,
         };
         if let Some(needs) = needs {
@@ -333,6 +340,17 @@ impl Generic for Importlist {
                         _ => all.wire(r, &at, sheet.comma_is_decimal, &cx.plain),
                     })
                     .collect();
+                (rows, all.ops())
+            }
+            ListKind::WireTypes => {
+                let into = p.wire_type.as_deref().map(str::trim).filter(|t| !t.is_empty()).map(str::to_string);
+                let mut all = WireTypeRows::new(cx.doc, cx.ids, into, sheet.comma_is_decimal);
+                let name = |r: &file::Row| at.at(ListField::Size).map(|i| ecad_model::naming::text::clip(r.cell(i), 60)).filter(|n| !n.is_empty());
+                let row = |r: &&file::Row| match left_out.contains(&r.number) {
+                    true => ListRow { row: r.number, state: RowState::LeftOut, name: name(r), ..ListRow::default() },
+                    false => all.row(r, &at),
+                };
+                let rows = below.iter().map(row).collect();
                 (rows, all.ops())
             }
             ListKind::Devices => {
@@ -378,6 +396,7 @@ impl Generic for Importlist {
             ListKind::Io => "Import an I/O list",
             ListKind::Cables => "Import a cable list",
             ListKind::Wires => "Import a wire list",
+            ListKind::WireTypes => "Import a table of wire",
         };
         Ok(Outcome::edit_if_any(label, ops, reply).echo_message())
     }

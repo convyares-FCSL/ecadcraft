@@ -9,6 +9,7 @@ use ecad_engine::project::Mapped;
 use ecad_model::{ItemKind, PageId, Subject};
 use eframe::egui::{Key, Modifiers};
 use egui_kittest::kittest::Queryable;
+use serde_json::json;
 
 use crate::canvas::mouse::Deltas;
 use crate::pages::project_panel::{doc, key, pointer, take};
@@ -68,6 +69,15 @@ fn window(h: &mut H, from: (f64, f64), to: (f64, f64)) {
 #[test]
 fn a_click_on_a_body_takes_the_symbol_under_another_ones_text() {
     let (_tmp, mut h, page) = demo(Deltas::default(), 2);
+    // Two contacts so near that the description of the right one runs over the left one.
+    for (x, tag, says) in [(270, "-S91", "Start"), (290, "-K91", "Pump contactor")] {
+        for (command, params) in
+            [("place", json!({"symbol": "no", "at": [x, 205], "tag": tag})), ("setprop", json!({"device": tag, "key": "description", "value": says}))]
+        {
+            h.state_mut().cad.run(command, params).unwrap();
+        }
+    }
+    h.run_steps(3);
     let d = doc(&mut h);
     let app = h.state_mut();
     let p = app.project().cloned().unwrap();
@@ -87,7 +97,7 @@ fn a_click_on_a_body_takes_the_symbol_under_another_ones_text() {
             let session = &h.state().cad.session;
             session.doc().unwrap().entity(first)?.kind.text().is_some().then_some((*x, middle, first))
         })
-        .expect("the demo's page 2 has one");
+        .expect("the description of -K91 is over -S91");
     let on = at(&h, middle.x, middle.y);
     click(&mut h, on);
     assert_eq!(selection(&h), [symbol]);

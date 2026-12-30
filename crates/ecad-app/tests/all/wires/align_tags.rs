@@ -16,13 +16,13 @@ fn labels(h: &mut H, page: PageId) -> Vec<WireLabel> {
     ecad_engine::wires::draw::labels_on_page(&doc(h), page)
 }
 
-/// The numbers of the three supply lines above the breaker, on page 2; the first moved down its wire, below the middle and whole
+/// The numbers of the three wires from the breaker down to the contactor, on page 2; the first moved down its wire, below the middle and whole
 /// beside it, where the others have room too.
 fn three(h: &mut H) -> (PageId, [WireLabel; 3]) {
     let page = doc(h).page_order()[1];
     h.state_mut().show_page(page).unwrap();
     h.run_steps(5);
-    let find = |h: &mut H| ["L1-02", "L2-02", "L3-02"].map(|n| labels(h, page).into_iter().find(|l| l.text.starts_with(n)).unwrap());
+    let find = |h: &mut H| ["L1-04", "L2-03", "L3-03"].map(|n| labels(h, page).into_iter().find(|l| l.text.starts_with(n)).unwrap());
     let l = find(h);
     let points = l[0].route(&doc(h)).unwrap().points.clone();
     let down = points.iter().map(|p| p.y).sum::<f64>() / points.len() as f64 - 4.0;
@@ -97,7 +97,7 @@ fn a_box_after_the_wheel_takes_the_numbers_of_the_wires_in_it() {
     assert!(is_running(&h), "Align runs");
     assert_eq!(h.state().shell.tools.intent.refusal, None, "the number clicked is the first");
     let (d, tags) = (doc(&mut h), doc(&mut h).representations().clone());
-    // A box over the breaker and its supply lines.
+    // A box over the breaker and the wires under it.
     let handles: Vec<Handle> = {
         let t = h.state_mut();
         let p = t.project().unwrap().clone();

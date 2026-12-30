@@ -18,6 +18,7 @@
 //! | the same | the wiring rows ([`miswired`]) of the devices with two points on it, and of those that had such a row |
 //! | the same | the supplies that go nowhere: at the devices touched, and at those whose last trace visited a net it changed (the nets are kept) |
 //! | the same | the signals between two supplies ([`signals`]): at the slots touched, and at those whose last trace visited a net it changed; their rows when those signals changed, or a net of the returns they run between |
+//! | the same | the test pulses ([`pulses`]): of the devices touched that give or expect one, and of those whose last trace visited a net it changed or one at a PLC slot touched |
 //! | the same | the potentials joined on a strip: at that net, and at those whose last trace visited it |
 //! | the same | the terminals not linked: at the strips on the changed nets, and at those whose last trace visited one |
 //! | the same | the devices whose rated voltage is held against their supply: at the devices touched, and at those whose last trace visited a net it changed |
@@ -69,11 +70,13 @@ mod cable_lines;
 pub mod cables;
 pub mod choice;
 pub mod coils;
+pub mod counted;
 pub(crate) mod devices;
 mod grid;
 pub mod images;
 mod joined;
 pub mod kept;
+pub mod marks;
 pub(crate) mod miswired;
 pub mod nets;
 pub mod open_ends;
@@ -87,6 +90,7 @@ pub(crate) use sentence::KNOWN_LOADS_ONLY;
 pub use sentence::{English, Fill, Sentence, Tongue, placeholders};
 pub mod commands;
 pub(crate) mod places;
+mod pulses;
 pub mod stored;
 mod text_over;
 pub(crate) mod view;
@@ -333,6 +337,10 @@ impl Check {
             | Kind::SecondCoil
             | Kind::CoilOpen
             | Kind::SignalNoReturn
+            | Kind::PulsesJoined
+            | Kind::PulseUnexpected
+            | Kind::PulseMissing
+            | Kind::PulseAtStandardInput
             | Kind::NeutralEarth
             | Kind::ConnectorPinTwoWires
             | Kind::ConnectorFamily
@@ -580,6 +588,8 @@ pub enum Key {
     Signals(DeviceId),
     /// The rows of the supplies such signals run between.
     SignalReturns,
+    /// The test pulses a device gives and expects ([`pulses`]).
+    Pulses(DeviceId),
     /// A strip's terminals of one potential that are not linked ([`miswired`]).
     StripLinks(DeviceId),
     /// A continuation's rows (no partner).
@@ -775,6 +785,7 @@ fn pages_drawn_on(doc: &Document, effect: &Effect<'_>) -> Vec<PageId> {
         | Effect::PanelItem { .. }
         | Effect::Underlay { .. }
         | Effect::Image { .. }
+        | Effect::Attachment { .. }
         | Effect::PlacedImage { .. } => Vec::new(),
     }
 }
@@ -912,6 +923,7 @@ impl Scope {
             | Key::Supply(_)
             | Key::Signals(_)
             | Key::SignalReturns
+            | Key::Pulses(_)
             | Key::StripLinks(_)
             | Key::Rating(_)
             | Key::RatingSummary
@@ -1276,6 +1288,16 @@ impl Scope {
                 self.devices.extend(crate::references::devices::read::with_tables(doc));
             }
             // How cables are drawn: a cable drawn as text has no slash to check.
+            // The numbers stored on the cores of cables show, or do no more.
+            Effect::Prop { object: ObjectRef::Project | ObjectRef::Standard, key, .. }
+                if key.raw == ecad_model::connectivity::wiring::NUMBER_CORES_KEY =>
+            {
+                self.relocate = true;
+                let numbered = |w: &ecad_model::WireId| doc.wires().get(w).is_some_and(|x| x.number.is_some());
+                for w in doc.cables().values().flat_map(|c| c.cores.iter().filter_map(|m| m.wire())).filter(numbered) {
+                    self.node(doc, Node::Wire(w));
+                }
+            }
             Effect::Prop { object: ObjectRef::Project | ObjectRef::Standard, key, .. } if key.raw == crate::defaults::wires::CABLE_FORM.key => {
                 self.relocate = true;
                 self.cables.extend(doc.cables().keys().copied());
@@ -1316,6 +1338,8 @@ impl Scope {
             Effect::PanelItem { .. } | Effect::Underlay { .. } => {}
             // The rows of lost pictures say what the images are called and where they are.
             Effect::Image { .. } | Effect::PlacedImage { .. } => self.images = true,
+            // No check reads a test.
+            Effect::Attachment { .. } => {}
             // The project's default context for every device (rare).
             Effect::Project { before, after } => {
                 use crate::locations::designations::{Aspect, default_key};
@@ -1356,6 +1380,8 @@ impl Scope {
             // A cable type's cores, diameter, shield and armour reach its users' rows.
             Effect::Style { catalogue: ecad_model::StyleCatalogue::Cable, id, .. } => {
                 self.cables.extend(crate::styles::cable::users(doc, id));
+                // The size its cores have is one a terminal takes or not.
+                self.wires.extend(wire_fits::of_cable_type(doc, id));
             }
             // A PLC part's terminals say what the channels of its slots return to.
             Effect::Style { catalogue: ecad_model::StyleCatalogue::PlcPart, .. } => {
@@ -1505,12 +1531,6 @@ pub fn book_order(doc: &Document) -> HashMap<PageId, usize> {
     doc.page_order().iter().enumerate().map(|(i, p)| (*p, i)).collect()
 }
 
-/// Every open row of `doc`, worked out from scratch, in book order, measuring text with `m`
-/// (ecad-engine's `crate::checks::all` passes the canvas's fonts).
-pub fn all_measured(doc: &Document, tol: f64, m: &dyn Look, registry: &ecad_model::registry::data::Registry) -> Vec<Check> {
-    listed(doc, tol, m, registry, &images::LostImages::new()).open
-}
-
 /// The rows of a document: the open ones and the ignored ones, each in book order.
 #[derive(Debug, Clone, Default)]
 pub struct Listed {
@@ -1537,7 +1557,8 @@ impl Listed {
     }
 }
 
-/// As [`all_measured`], with the rows of the pictures in `lost` and the ignored rows.
+/// Every row of `doc`, open and ignored, worked out from scratch, in book order, measuring text with `m` (ecad-engine passes
+/// the canvas's fonts), with the rows of the pictures in `lost`.
 pub fn listed(doc: &Document, tol: f64, m: &dyn Look, registry: &ecad_model::registry::data::Registry, lost: &images::LostImages) -> Listed {
     let power = crate::circuits::power_view::PowerView::build(doc);
     let rating = crate::circuits::kept::Kept::build_with(doc, power.loads().clone());

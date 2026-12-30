@@ -2,22 +2,12 @@
 //! line, a cell placed into it takes its rotation, its spare channels join the same frame, and a slot named by its
 //! slot shows that name in its name block.
 
+use crate::common::{hex_id as id, run};
 use ecad_model::{DeviceId, Document, PageId};
-use serde_json::{Value, json};
+use serde_json::json;
 
 use crate::pages::project_panel::doc;
 use crate::shell::on_the_demo::{H, demo};
-
-fn run(h: &mut H, id: &str, p: Value) -> Value {
-    let r = h.state_mut().cad.run(id, p.clone()).unwrap_or_else(|e| panic!("{id} {p}: {e}"));
-    h.run_steps(2);
-    r
-}
-
-fn id(v: &Value, key: &str) -> u128 {
-    let s = v[key].as_str().unwrap();
-    u128::from_str_radix(s.rsplit('-').next().unwrap_or(s), 16).unwrap()
-}
 
 /// A new page with a CPU and four wires running down from y 250, 20 mm apart from x 100; the page.
 fn plc_page(h: &mut H) -> PageId {

@@ -3,8 +3,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::document::op::Op;
-use crate::naming::id::{CableId, DeviceId, FolderId, PageId};
+use crate::naming::id::{AttachmentId, CableId, DeviceId, FolderId, PageId};
 use crate::naming::tag::{self, HighWater};
+use crate::objects::attachment::{Attachment, AttachmentKind, AttachmentName};
 use crate::objects::route::RouteEnd;
 use crate::{Cable, CorePosition, Device, Document, End, Form, ItemKind, Subject};
 
@@ -122,7 +123,14 @@ pub(super) fn references(m: &Document, obj: Obj) -> Vec<(Obj, Use)> {
                 }
             }
         }
-        Obj::Layer(_) | Obj::Definition(_) | Obj::Aid(_) | Obj::LoosePart(_) | Obj::Enclosure(_) | Obj::Image(_) | Obj::Project => {}
+        Obj::Layer(_)
+        | Obj::Definition(_)
+        | Obj::Aid(_)
+        | Obj::LoosePart(_)
+        | Obj::Enclosure(_)
+        | Obj::Image(_)
+        | Obj::Attachment(_)
+        | Obj::Project => {}
     }
     out
 }
@@ -157,7 +165,7 @@ pub(super) fn users_of(m: &Document, y: Obj) -> Vec<Obj> {
         Obj::Cable(c) => {
             all.extend(m.representations.iter().filter(|(_, r)| r.subject == Subject::Cable(c)).map(|(k, _)| Obj::Representation(*k)));
         }
-        Obj::Representation(_) | Obj::LoosePart(_) | Obj::Project => {}
+        Obj::Representation(_) | Obj::LoosePart(_) | Obj::Attachment(_) | Obj::Project => {}
         Obj::Underlay(_) | Obj::PlacedImage(_) => {}
         Obj::Image(i) => {
             all.extend(m.placed_images.iter().filter(|(_, p)| p.image == i).map(|(k, _)| Obj::PlacedImage(*k)));
@@ -702,6 +710,96 @@ pub(super) fn resolve_folder_names(ctx: &mut Ctx<'_, '_>, m: &mut Document, obje
         {
             x.name = fresh;
             out.insert(Obj::Folder(q));
+        }
+    }
+    out
+}
+
+/// The conflict of an attachment that both sides have otherwise: which of the two stays, or both, the source's under another name.
+fn attachments_differ(ctx: &Ctx<'_, '_>, id: AttachmentId, what: String, kind: AttachmentKind, how: ConflictKind) -> Conflict {
+    let mut choices = vec![Choice::Target, Choice::Source];
+    if kind == AttachmentKind::Test {
+        choices.push(Choice::RenumberSource);
+    }
+    Conflict {
+        id: format!("rule/attachment/{}", id.hex()),
+        kind: how,
+        drop_unconnects: false,
+        object: Obj::Attachment(id),
+        what,
+        target: format!("keep {}'s", ctx.t()),
+        source: format!("keep {}'s", ctx.s()),
+        choices,
+        chosen: None,
+    }
+}
+
+/// The one of an attachment's two versions that keeps its place. With both kept, [`resolve_attachments`] puts the source's beside it.
+pub(super) fn one_of_two(ctx: &mut Ctx<'_, '_>, id: AttachmentId, target: &Attachment, source: &Attachment) -> Attachment {
+    let what = format!("{} \"{}\" \u{b7} changed on both", target.kind.name(), target.name);
+    let c = attachments_differ(ctx, id, what, target.kind, ConflictKind::Value);
+    match ctx.ask(c) {
+        Some(Choice::Source) => source.clone(),
+        _ => target.clone(),
+    }
+}
+
+/// `name` with a number that no test of `m` has.
+fn free_test_name(m: &Document, name: &AttachmentName) -> Option<AttachmentName> {
+    (2..10_000)
+        .filter_map(|i| name.with_suffix(&format!(" ({i})")).ok())
+        .find(|n| !m.attachments.values().any(|x| x.name.to_lowercase() == n.to_lowercase()))
+}
+
+/// Tests that both sides changed and both are kept, two of one name that each side added, and two shared setups.
+pub(super) fn resolve_attachments(ctx: &mut Ctx<'_, '_>, m: &mut Document, objects: &BTreeSet<Obj>) -> BTreeSet<Obj> {
+    let (t, s) = (ctx.inp.target, ctx.inp.source);
+    let mut out = BTreeSet::new();
+    let ours: Vec<AttachmentId> = objects.iter().filter_map(|o| if let Obj::Attachment(x) = o { Some(*x) } else { None }).collect();
+    for id in ours {
+        let both = ctx.choices.get(&format!("rule/attachment/{}", id.hex())) == Some(&Choice::RenumberSource);
+        if let (Some(kept), Some(other)) = (t.attachments.get(&id), s.attachments.get(&id))
+            && both
+            && kept != other
+        {
+            // Of its own bytes and place, so that every merge of the same two makes the same one.
+            let bytes = other.hash.0.first_chunk::<16>().copied().unwrap_or_default();
+            let new = AttachmentId(id.0 ^ u128::from_be_bytes(bytes));
+            if let Some(name) = free_test_name(m, &other.name).filter(|_| !m.attachments.contains_key(&new)) {
+                m.attachments.insert(new, Attachment { name, ..other.clone() });
+                out.insert(Obj::Attachment(new));
+            }
+            continue;
+        }
+        let Some(me) = m.attachments.get(&id).cloned() else { continue };
+        if t.attachments.get(&id) == Some(&me) {
+            continue;
+        }
+        let is_met =
+            |x: &Attachment| x.kind == me.kind && (me.kind == AttachmentKind::SimulationSetup || x.name.to_lowercase() == me.name.to_lowercase());
+        let Some((other, there)) = m.attachments.iter().find(|(k, x)| **k != id && is_met(x)).map(|(k, x)| (*k, x.clone())) else { continue };
+        let drop = |m: &mut Document, out: &mut BTreeSet<Obj>, id: AttachmentId| {
+            m.attachments.remove(&id);
+            out.insert(Obj::Attachment(id));
+        };
+        if there.hash == me.hash {
+            drop(m, &mut out, id);
+            continue;
+        }
+        let what = format!("{} \"{}\" \u{b7} on both", me.kind.name(), me.name);
+        let c = attachments_differ(ctx, id, what, me.kind, ConflictKind::TestName);
+        match ctx.ask(c) {
+            Some(Choice::Target) => drop(m, &mut out, id),
+            Some(Choice::Source) => drop(m, &mut out, other),
+            Some(Choice::RenumberSource) => {
+                if let Some(name) = free_test_name(m, &me.name)
+                    && let Some(x) = m.attachments.get_mut(&id)
+                {
+                    x.name = name;
+                    out.insert(Obj::Attachment(id));
+                }
+            }
+            _ => {}
         }
     }
     out

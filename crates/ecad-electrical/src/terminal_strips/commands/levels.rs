@@ -13,6 +13,7 @@ use ecad_model::{
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use super::accessories::WordsParam;
 use super::edit::Held;
 use crate::commands::input::nullable;
 use crate::commands::run::{Cx, Generic, Outcome, Reply, Request};
@@ -490,13 +491,13 @@ pub struct TerminalblocklabelParams {
     /// The strip (with `at`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub strip: Option<DeviceId>,
-    /// The position's current label.
+    /// The position's current label; with `position`, several as a list.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub at: Option<String>,
+    pub at: Option<WordsParam>,
     /// With `strip`: the level (default 1).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub level: Option<u64>,
-    /// The position's new label (relabels every level).
+    /// The position's new label (relabels every level). Several count on from it in rail order, so it ends in a number.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub position: Option<String>,
     /// A level's own label; null clears it.
@@ -528,14 +529,30 @@ impl Request for Terminalblocklabel {
     type Reply = TerminalblocklabelReply;
 }
 
+/// Number the positions `at` of `strip` on from `first`.
+fn count_on(cx: &Cx<'_>, strip: Option<DeviceId>, at: &[String], first: Option<&str>) -> Result<Outcome<TerminalblocklabelReply>, CmdError> {
+    let (Some(c), Some(first)) = (strip, first) else {
+        return Err(CmdError::input("Several positions are numbered on: give their `strip` and the first one's `position`."));
+    };
+    let plan = super::edit::counted_from(cx.doc, c, &Held::of(cx.doc, c), at, first.trim())?;
+    let answer = TerminalblocklabelReply { changed: !plan.ops.is_empty(), message: plan.message.clone(), lines: plan.lines };
+    Ok(Outcome::edit_if_any(plan.label, plan.ops, answer).echo(Some(plan.message)))
+}
+
 impl Generic for Terminalblocklabel {
     const TITLE: &'static str = "Terminal Block Label";
 
     fn run(p: TerminalblocklabelParams, cx: &mut Cx<'_>) -> Result<Outcome<TerminalblocklabelReply>, CmdError> {
+        let at = match p.at {
+            Some(WordsParam::List(mut several)) if several.len() < 2 => several.pop(),
+            Some(WordsParam::List(several)) => return count_on(cx, p.strip, &several, p.position.as_deref()),
+            Some(WordsParam::Text(one)) => Some(one),
+            None => None,
+        };
         let input = TerminalblocklabelInput {
             connection_point: p.connection_point,
             strip: p.strip,
-            at: p.at,
+            at,
             level: p.level,
             position: p.position.map(|x| x.trim().to_string()),
             text: p.text.map(|t| t.map(|t| t.trim().to_string())),

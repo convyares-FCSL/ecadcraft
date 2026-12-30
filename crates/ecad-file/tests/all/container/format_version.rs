@@ -100,3 +100,16 @@ fn a_row_with_an_unknown_field_is_damage() {
     };
     assert!(said.contains("damaged") && !said.contains("file version"), "{said}");
 }
+
+/// A file that came under the name meanwhile is left as it is, and nothing is left beside it.
+#[test]
+fn a_new_project_replaces_no_file() {
+    let dir = TempDir::new("name-taken");
+    let p = dir.path("Untitled.ecadproj");
+    std::fs::write(&p, b"somebody else's").unwrap();
+    let mut f = fixture();
+    let refused = DiskProject::create_new(&p, PROJECT, &mut f.ledger, None, WRITER).err();
+    assert!(matches!(refused, Some(ecad_file::disk::DiskError::NameTaken(_))), "{refused:?}");
+    assert_eq!(std::fs::read(&p).unwrap(), b"somebody else's");
+    assert_eq!(std::fs::read_dir(p.parent().unwrap()).unwrap().count(), 1);
+}

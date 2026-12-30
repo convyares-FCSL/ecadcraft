@@ -6,12 +6,14 @@
 
 use super::between_enclosures::{Enclosures, by_location, wires_moved};
 use super::cables::{cable_checks_in, reference_checks};
+use super::counted::Counted;
 use super::devices::{component_checks_in, no_poles, supply_mismatch};
 use super::grid::{Cell, Grid};
 use super::miswired::{connectors_on, dead_ends, device_shorts, on_twice, strip_links, strips_on};
 use super::nets::{aid_checks, conductor_checks, connection_point_checks, net_checks, page_checks, route_checks};
 use super::places::NetNames;
 use super::reversed::reversed;
+use super::shown::Place;
 use super::signals::{self, Signal};
 use std::collections::BTreeSet;
 
@@ -34,7 +36,7 @@ pub struct Checks {
     by_key: BTreeMap<Key, Vec<Check>>,
     grid: Grid,
     /// Nets with conductors and no number (for the one Unnumbered row).
-    unnumbered: BTreeSet<NetKey>,
+    unnumbered: Counted,
     /// Provisional tags are on: the Unnumbered row is a warning, `… provisional`.
     provisional: bool,
     /// Bumped on every change, for views that copy the rows.
@@ -53,6 +55,8 @@ pub struct Checks {
     pub(super) wires_read: u64,
     /// How many loads had their volt drop from the supply read since the list was built.
     load_drops_read: u64,
+    /// How many devices had their test pulses followed since the list was built.
+    pulses_followed: u64,
     /// The nets each traced subject's rows were read from: one of them changed, the subject is traced again.
     traced: BTreeMap<Key, BTreeSet<NetKey>>,
     /// The subjects traced through each net.
@@ -89,6 +93,42 @@ pub struct Marked {
     choice: Option<Choice>,
     /// The list was built again: a subject not in `rows` had none.
     rebuilt: bool,
+    /// Whose parts the changes may have changed.
+    reached: Reached,
+}
+
+/// What the changes since a copy of the list was brought up to date reached.
+#[derive(Debug, Clone, Default)]
+pub struct Reached {
+    /// The subjects with other rows.
+    pub(super) keys: BTreeSet<Key>,
+    /// The objects whose points, lines, symbols or nets may be others.
+    about: BTreeSet<About>,
+    nets: BTreeSet<NetKey>,
+    /// Something of a panel is other.
+    pub(super) panel: bool,
+}
+
+impl Reached {
+    pub(super) fn is_empty(&self) -> bool {
+        self.keys.is_empty() && self.about.is_empty() && self.nets.is_empty() && !self.panel
+    }
+
+    pub(super) fn places(&self) -> impl Iterator<Item = Place> {
+        self.about.iter().copied().map(Place::About).chain(self.nets.iter().copied().map(Place::Net))
+    }
+
+    /// Add what `scope` names, with the nets worked out from it.
+    fn note(&mut self, scope: &Scope, nets: &BTreeSet<NetKey>) {
+        self.about.extend(scope.wires.iter().map(|w| About::Wire(*w)));
+        self.about.extend(scope.routes.iter().map(|r| About::Route(*r)));
+        self.about.extend(scope.connection_points.iter().map(|t| About::ConnectionPoint(*t)));
+        self.about.extend(scope.devices.iter().map(|d| About::Device(*d)));
+        self.about.extend(scope.aids.iter().map(|a| About::Aid(*a)));
+        self.about.extend(scope.cables.iter().chain(&scope.cable_references).map(|k| About::Cable(*k)));
+        self.nets.extend(scope.old_nets.iter().chain(nets));
+        self.panel |= scope.panel;
+    }
 }
 
 /// The open rows of the subjects a command changed: as they were, and as they are.
@@ -106,6 +146,7 @@ pub type Shown = (Check, Option<String>);
 pub struct Followed {
     pub before: Vec<Shown>,
     pub now: Vec<Shown>,
+    pub reached: Reached,
 }
 
 impl Checks {
@@ -123,7 +164,7 @@ impl Checks {
         for (id, net) in conn.nets() {
             ch.set_traced(Key::Net(id), net_checks(doc, id, net));
             if !net.wires.is_empty() && net.numbers.is_empty() {
-                ch.unnumbered.insert(id);
+                ch.unnumbered.insert(Place::Net(id));
             }
         }
         let draws = crate::styles::wire::WireDraws::new(doc);
@@ -151,6 +192,7 @@ impl Checks {
             ch.set(Key::Poles(*c), no_poles(doc, *c));
             ch.set_traced(Key::Supply(*c), supply_mismatch(&paths, *c));
             ch.set_signals(&paths, *c);
+            ch.set_pulses(&paths, *c);
             ch.set_traced(Key::StripLinks(*c), strip_links(doc, *c));
         }
         ch.set_signal_returns(&paths);
@@ -197,7 +239,7 @@ impl Checks {
     /// The open rows of the subjects changed since [`Checks::mark`]; the list is no longer marked. A change to the
     /// project's choice, or a list built again, touches every subject.
     pub fn moved(&mut self) -> Moved {
-        let Some(Marked { rows, choice, rebuilt }) = self.marked.take() else { return Moved::default() };
+        let Some(Marked { rows, choice, rebuilt, .. }) = self.marked.take() else { return Moved::default() };
         let whole = rebuilt || choice.is_some();
         let was = choice.as_ref().unwrap_or(&self.choice);
         // Built again, the list says nothing of what a subject not noted had: it had none. The list itself is gone through
@@ -215,17 +257,33 @@ impl Checks {
     /// What changed since this was last asked, for a copy of the rows that takes in only that. `None`: take every row
     /// again ([`Checks::all_shown`]): it was never asked of this list, or the project's choice of checks changed.
     pub fn follow(&mut self) -> Option<Followed> {
-        let Marked { rows, choice, .. } = self.followed.replace(Marked::default())?;
+        let Marked { rows, choice, mut reached, .. } = self.followed.replace(Marked::default())?;
         if choice.is_some() {
             return None;
         }
+        reached.keys = rows.keys().copied().collect();
         let now = rows.keys().filter_map(|k| self.by_key.get(k)).flatten().filter_map(|c| self.shown(c)).collect();
-        Some(Followed { before: rows.values().flatten().filter_map(|c| self.shown(c)).collect(), now })
+        Some(Followed { before: rows.values().flatten().filter_map(|c| self.shown(c)).collect(), now, reached })
     }
 
     /// Every open and ignored row, in no particular order.
     pub fn all_shown(&self) -> impl Iterator<Item = Shown> {
         self.by_key.values().flatten().filter_map(|c| self.shown(c))
+    }
+
+    /// The pages whose type has checks and references off.
+    pub(super) fn off(&self) -> &BTreeSet<PageId> {
+        &self.off
+    }
+
+    /// Every subject with rows.
+    pub(super) fn keys(&self) -> impl Iterator<Item = Key> {
+        self.by_key.keys().copied()
+    }
+
+    /// The open rows of `key`.
+    pub(super) fn open_under(&self, key: Key) -> impl Iterator<Item = &Check> {
+        self.by_key.get(&key).into_iter().flatten().filter(|c| self.choice.is_open(c))
     }
 
     fn shown(&self, c: &Check) -> Option<Shown> {
@@ -298,6 +356,21 @@ impl Checks {
         self.set_traced(Key::Signals(c), (Vec::new(), nets));
         let was = if now.is_empty() { self.signals.remove(&c) } else { self.signals.insert(c, now) };
         was.as_ref() != self.signals.get(&c)
+    }
+
+    /// The rows of the test pulses device `c` gives and expects; nothing is done for one that says nothing of any and said nothing.
+    fn set_pulses(&mut self, doc: &Paths<'_>, c: DeviceId) {
+        let key = Key::Pulses(c);
+        let says = crate::wires::pulses::says_any(doc, c);
+        if says || self.traced.contains_key(&key) || self.by_key.contains_key(&key) {
+            self.pulses_followed += u64::from(says);
+            self.set_traced(key, super::pulses::of_device(doc, c));
+        }
+    }
+
+    /// How many devices had their test pulses followed, since the list was built.
+    pub fn pulses_followed(&self) -> u64 {
+        self.pulses_followed
     }
 
     /// The rows of the supplies the signals run between.
@@ -461,7 +534,8 @@ impl Checks {
                         Sentence::new("1 wire number provisional")
                     } else {
                         Sentence::new("{n} wire numbers provisional").with("n", n)
-                    },
+                    }
+                    .counting(self.unnumbered.clone()),
                     fix: Some(Fix::Finalise),
                 }
             } else {
@@ -470,7 +544,8 @@ impl Checks {
                     page: None,
                     at: None,
                     object: Object::None,
-                    said: if n == 1 { Sentence::new("1 net has no number") } else { Sentence::new("{n} nets have no number").with("n", n) },
+                    said: if n == 1 { Sentence::new("1 net has no number") } else { Sentence::new("{n} nets have no number").with("n", n) }
+                        .counting(self.unnumbered.clone()),
                     fix: Some(Fix::NumberThem),
                 }
             }
@@ -543,6 +618,7 @@ impl Checks {
                 wires_read: self.wires_read + built.wires_read,
                 load_drops_read: self.load_drops_read + built.load_drops_read,
                 texts_read: self.texts_read + built.texts_read,
+                pulses_followed: self.pulses_followed + built.pulses_followed,
                 marked,
                 ..built
             };
@@ -577,6 +653,9 @@ impl Checks {
             scope.wires.extend(wires_moved(doc, &was, &self.enclosures));
         }
         let read_through = self.read_through(doc, &nets, &mut scope);
+        if let Some(m) = &mut self.followed {
+            m.reached.note(&scope, &nets);
+        }
         // The neutral and earth bond marked at another place, or gone: every other place says so.
         if scope.bond {
             let of = |(k, rows): (&Key, &Vec<Check>)| match k {
@@ -600,14 +679,14 @@ impl Checks {
                 Some(net) => {
                     self.set_traced(Key::Net(*id), net_checks(doc, *id, net));
                     if !net.wires.is_empty() && net.numbers.is_empty() {
-                        self.unnumbered.insert(*id);
+                        self.unnumbered.insert(Place::Net(*id));
                     } else {
-                        self.unnumbered.remove(id);
+                        self.unnumbered.remove(Place::Net(*id));
                     }
                 }
                 None => {
                     self.set_traced(Key::Net(*id), Default::default());
-                    self.unnumbered.remove(id);
+                    self.unnumbered.remove(Place::Net(*id));
                 }
             }
         }
@@ -659,15 +738,18 @@ impl Checks {
             .iter()
             .copied()
             .chain(own_points)
-            .flat_map(|c| [Key::DeadEnd(c), Key::Reversed(c), Key::Poles(c), Key::Supply(c), Key::Signals(c)])
+            .flat_map(|c| [Key::DeadEnd(c), Key::Reversed(c), Key::Poles(c), Key::Supply(c), Key::Signals(c), Key::Pulses(c)])
             .collect();
         traced.extend(changed.iter().filter_map(|n| self.traced_by.get(n)).flatten().copied());
+        // What a PLC channel says of itself is read by the pulses that come to it.
+        let slots = scope.devices.iter().filter(|c| crate::plc::edit::slot_of(doc, **c).is_some());
+        let at_slots = slots.flat_map(|c| doc.connection_points_of(*c)).filter_map(|(t, _)| conn.net_of_connection_point(t));
+        let pulses = at_slots.filter_map(|n| self.traced_by.get(&n)).flatten().filter(|k| matches!(k, Key::Pulses(_)));
+        traced.extend(pulses.copied());
         traced.extend(nets.iter().filter_map(|id| conn.net(*id)).flat_map(|n| strips_on(doc, n)).map(Key::StripLinks));
-        traced.extend(
-            naming
-                .iter()
-                .filter(|k| matches!(k, Key::Miswired(_) | Key::DeadEnd(_) | Key::Reversed(_) | Key::Poles(_) | Key::Supply(_) | Key::StripLinks(_))),
-        );
+        traced.extend(naming.iter().filter(|k| {
+            matches!(k, Key::Miswired(_) | Key::DeadEnd(_) | Key::Reversed(_) | Key::Poles(_) | Key::Supply(_) | Key::StripLinks(_) | Key::Pulses(_))
+        }));
         // The signals between supplies: what one ends at may be called or stand elsewhere, and the returns may be joined on a
         // net that was not one of theirs before.
         let ends_at = |s: &Signal| s.devices(doc).any(|c| scope.devices.contains(&c));
@@ -690,6 +772,7 @@ impl Checks {
                 Key::StripLinks(c) => self.set_traced(key, strip_links(doc, c)),
                 Key::Signals(c) => returns |= self.set_signals(&paths, c),
                 Key::SignalReturns => returns = true,
+                Key::Pulses(c) => self.set_pulses(&paths, c),
                 _ => {}
             }
         }

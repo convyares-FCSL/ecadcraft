@@ -430,6 +430,12 @@ impl Shown for Vec<crate::objects::symbol_link::SymbolLink> {
     }
 }
 
+impl Shown for Box<crate::objects::behaviour::Said> {
+    fn shown(&self, _: &[&Document]) -> String {
+        self.to_string()
+    }
+}
+
 impl Shown for Vec<f64> {
     /// A route's wire label places along it, in millimetres (`12.5 mm, 40.0 mm`), else `(automatic)`.
     fn shown(&self, _: &[&Document]) -> String {

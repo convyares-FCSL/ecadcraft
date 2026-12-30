@@ -3,18 +3,13 @@
 //! reads its part's own description; the ruled page's columns are the project's list, in its order; a strip's jumper
 //! bars count the bars bought, not the links.
 
+use crate::common::run;
 use ecad_electrical::checks::{Fix, Kind, Object};
 use ecad_electrical::pages::generated::TRow;
 use ecad_electrical::reports::Owner;
 use serde_json::{Value, json};
 
 use crate::shell::on_the_demo::{H, demo};
-
-fn run(h: &mut H, id: &str, params: Value) -> Value {
-    let r = h.state_mut().cad.run(id, params).unwrap_or_else(|e| panic!("{id}: {e}"));
-    h.run_steps(2);
-    r
-}
 
 /// The ruled BOM page's laid rows and column names.
 fn laid(h: &mut H) -> (Vec<String>, Vec<TRow>) {

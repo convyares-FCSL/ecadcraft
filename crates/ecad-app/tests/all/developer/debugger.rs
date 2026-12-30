@@ -2,7 +2,7 @@
 //! rebuilt only when something changes, never waiting for a busy project, and following the
 //! worked example of `docs/developer/debugger.md`, "The debugger" (place, wire, save, move, undo, save).
 
-use std::path::PathBuf;
+use crate::common::{Tmp, frame, submit as ok};
 
 use ecad_app::developer::debugger::{Action, CheckKind, View, saved_summary};
 use ecad_app::shell::app::App;
@@ -10,43 +10,11 @@ use ecad_canvas::Session;
 use ecad_engine::ProjectError;
 use ecad_engine::dev::debug::{ObjectId, RecordState};
 
-struct TempDir(PathBuf);
-
-impl TempDir {
-    fn new(name: &str) -> Self {
-        let p = std::env::temp_dir().join(format!("ecad-app-dbg-{name}-{}", ecad_store::disk::unique()));
-        std::fs::create_dir_all(&p).unwrap();
-        TempDir(p)
-    }
-    fn path(&self, name: &str) -> String {
-        self.0.join(name).display().to_string()
-    }
-}
-
-impl Drop for TempDir {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
-}
-
 fn new_app() -> App {
     ecad_engine::install();
     let mut t = App::new(None).unwrap();
     crate::pages::project_panel::open_panels(&mut t);
     t
-}
-
-fn ok(t: &mut App, line: &str) {
-    let e = t.submit_command(line);
-    assert!(e.is_none(), "{line}: {e:?}");
-}
-
-fn frame(t: &mut App, ctx: &eframe::egui::Context) {
-    let mut out = ctx.run_ui(eframe::egui::RawInput::default(), |ui| {
-        t.logic(ui.ctx());
-        t.ui(ui);
-    });
-    out.textures_delta.clear();
 }
 
 /// Every view of the panel lays out without failing.
@@ -117,7 +85,7 @@ fn a_busy_project_keeps_the_previous_snapshot_marked_stale() {
 /// saving, moving and undoing.
 #[test]
 fn the_quick_start_debugger_example_runs_headless() {
-    let d = TempDir::new("example");
+    let d = Tmp::new("example");
     let mut t = new_app();
     let ctx = eframe::egui::Context::default();
     t.toggle_debugger();
@@ -246,7 +214,7 @@ fn the_quick_start_debugger_example_runs_headless() {
 /// The Storage and Branches views: the file's facts live, its table sizes on request.
 #[test]
 fn the_storage_and_branches_views_show_the_version_2_file() {
-    let d = TempDir::new("storage");
+    let d = Tmp::new("storage");
     let mut t = new_app();
     ok(&mut t, r#"place {"at":[100,0],"rotation":90}"#);
     t.toggle_debugger();

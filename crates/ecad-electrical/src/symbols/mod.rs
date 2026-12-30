@@ -25,11 +25,11 @@ pub mod anchors;
 mod arrows;
 pub(crate) use arrows::arrow_texts;
 pub mod builder;
-pub mod built_in;
 pub mod builtin;
 pub mod catalogue;
 pub(crate) mod cells;
 pub mod commands;
+mod does;
 pub mod graphics;
 pub mod groups;
 pub mod lock;
@@ -802,8 +802,9 @@ impl Starter {
         let (graphics, connection_points) = printed::printed(self);
         let has_polarity = !self.either_way && connection_points.iter().any(|t| t.polarity.is_some());
         let mut d = Definition {
+            behaviour: Box::new(does::of(self, &connection_points)),
             bridges,
-            graphics,
+            graphics: graphics.into_iter().map(Into::into).collect(),
             texts: printed::texts(self.key, &connection_points),
             connection_points,
             device_type: self.device_type(),

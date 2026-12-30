@@ -1172,7 +1172,7 @@ pub fn bounds(d: &Definition) -> (Pt, Pt) {
         }
     };
     for g in &d.graphics {
-        match g {
+        match &g.shape {
             Primitive::Line { a, b } => {
                 add(*a);
                 add(*b);

@@ -1,0 +1,38 @@
+{
+  "en": {
+    "cables.cores.pair": "Pair",
+    "cables.cores.group": "Group",
+    "cables.cores.ungroup": "Ungroup",
+    "cables.cores.pick_two": "Pick two cores in the Cores table first: a pair is two cores.",
+    "cables.cores.pick_more": "Pick two or more cores in the Cores table first.",
+    "cables.cores.pick_grouped": "Pick a core that is in a pair or a group first.",
+    "cables.cores.step_pair": "Pair cores",
+    "cables.cores.step_group": "Group cores",
+    "cables.cores.step_ungroup": "Ungroup cores",
+    "cmd.coreedit": "Edit Cores"
+  },
+  "de": {
+    "cables.cores.pair": "Paar",
+    "cables.cores.group": "Gruppe",
+    "cables.cores.ungroup": "Gruppe auflösen",
+    "cables.cores.pick_two": "Wählen Sie zuerst zwei Adern in der Tabelle Adern: Ein Paar hat zwei Adern.",
+    "cables.cores.pick_more": "Wählen Sie zuerst zwei oder mehr Adern in der Tabelle Adern.",
+    "cables.cores.pick_grouped": "Wählen Sie zuerst eine Ader, die zu einem Paar oder einer Gruppe gehört.",
+    "cables.cores.step_pair": "Adern paaren",
+    "cables.cores.step_group": "Adern gruppieren",
+    "cables.cores.step_ungroup": "Adern aus der Gruppe nehmen",
+    "cmd.coreedit": "Adern bearbeiten"
+  },
+  "fr": {
+    "cables.cores.pair": "Paire",
+    "cables.cores.group": "Groupe",
+    "cables.cores.ungroup": "Dégrouper",
+    "cables.cores.pick_two": "Choisissez d'abord deux conducteurs dans le tableau Conducteurs : une paire a deux conducteurs.",
+    "cables.cores.pick_more": "Choisissez d'abord deux conducteurs ou plus dans le tableau Conducteurs.",
+    "cables.cores.pick_grouped": "Choisissez d'abord un conducteur d'une paire ou d'un groupe.",
+    "cables.cores.step_pair": "Mettre les conducteurs en paire",
+    "cables.cores.step_group": "Grouper les conducteurs",
+    "cables.cores.step_ungroup": "Dégrouper les conducteurs",
+    "cmd.coreedit": "Modifier les conducteurs"
+  }
+}

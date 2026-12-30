@@ -17,6 +17,7 @@ use ecad_model::naming::words::Word;
 use ecad_model::objects::styles::cable::CoreOffer;
 use ecad_model::{CableId, Document, IdAllocator, Ledger, ObjectRef, Op, PageId, Properties, StyleRef};
 
+use crate::cables::by_size::Typed;
 use crate::cables::{CableField, MAX_LENGTH, MAX_TEXT, MAX_WORDS, MIN_LENGTH, Side, clip, drawn_pages, is_drawn, length_of, plan_words, planned};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -275,8 +276,8 @@ fn checked(
             }
             Ok(Some(t))
         }
-        CableField::Cores => crate::cables::cores::parse_core_offer(&t)
-            .map(|o| Some(crate::cables::cores::offer_record(&o)))
+        CableField::Cores => crate::cables::cores::parse_cable_cores(&t)
+            .map(|(o, _)| Some(crate::cables::cores::offer_record(&o)))
             .map_err(|e| bad(BadReason::BadOffer(e.to_string()))),
         CableField::CableType if styles::custom::is_word(&t) => {
             Ok(Some(styles::custom::make(ids, ecad_model::objects::styles::StyleBody::Cable(Default::default()), ops).text()))
@@ -298,6 +299,11 @@ fn own_values(doc: &Document, k: CableId, field: CableField) -> Option<StyleRef>
         CableField::Gland(side) => styles::custom::On::Gland(k, side).values(doc),
         _ => None,
     }
+}
+
+/// The sizes typed with the cores in `fields`, which go on the cores once they are named.
+fn typed_sizes(fields: &CableInput) -> Option<Typed> {
+    crate::cables::cores::parse_cable_cores(fields.cores.as_ref()?.as_deref()?).ok()?.1
 }
 
 /// The gland `text` names for a cable's end: a gland type by ID or name, or [`NO_GLAND`].
@@ -571,6 +577,9 @@ pub fn plan_new(ledger: &Ledger, ids: &mut IdAllocator, high: &mut TagHigh, fiel
     take_part(&mut cable, &ecad_model::Cable::default())?;
     let tag = tag.shown();
     crate::styles::cable::sync_offered_cores(doc, &ecad_model::Cable::default(), &mut cable);
+    if let Some(sizes) = typed_sizes(fields) {
+        ops.extend(sizes.give(doc, &ecad_model::Cable::default(), &mut cable));
+    }
     ops.push(Op::CreateCable { id, cable });
     Ok(NewCable { id, tag, ops, added: pending.words() })
 }
@@ -624,7 +633,12 @@ pub(crate) fn edit_ops(
             after.extend(a.map(|v| (to.key().to_string(), v)));
         }
     }
+    let sizes = typed_sizes(set);
     for (field, v) in set.entries() {
+        // Cores by size that stand there already: nothing of them is written.
+        if field == CableField::Cores && set.cable_type.is_none() && sizes.as_ref().is_some_and(|s| s.stands(doc, cab)) {
+            continue;
+        }
         let value = if field == CableField::Tag {
             match as_text(field, v)? {
                 // Clearing the tag would leave the cable without one.
@@ -671,6 +685,10 @@ pub(crate) fn edit_ops(
         std::mem::swap(&mut cable.ends.from.port, &mut cable.ends.to.port);
     }
     crate::styles::cable::sync_offered_cores(doc, cab, &mut cable);
+    crate::styles::cable::keep_under_a_list(doc, cab, &mut cable);
+    if let Some(sizes) = sizes.filter(|_| changed.contains(&CableField::Cores)) {
+        ops.extend(sizes.give(doc, cab, &mut cable));
+    }
     ops.extend(Op::modify_cable(k, cab, cable));
     Ok((ops, changed, pending.words()))
 }
@@ -753,7 +771,8 @@ pub fn next_offer(doc: &Document, k: CableId) -> String {
     let next = match cable::offer_value(doc, cab).map(|(o, _)| o) {
         Some(CoreOffer::Counted { n, earth, size }) => CoreOffer::Counted { n: n.saturating_add(1), earth, size },
         Some(CoreOffer::Grouped { groups, per_group, size }) => CoreOffer::Grouped { groups: groups.saturating_add(1), per_group, size },
-        Some(CoreOffer::Listed(mut v)) => {
+        Some(by @ (CoreOffer::BySize(_) | CoreOffer::Listed(_))) => {
+            let mut v: Vec<ecad_model::CoreLabel> = by.labels().iter().filter_map(|l| ecad_model::CoreLabel::new(l).ok()).collect();
             let high = v.iter().filter_map(|c| c.as_str().parse::<usize>().ok()).max().unwrap_or(0);
             v.extend(ecad_model::CoreLabel::new(&(high + 1).to_string()).ok());
             CoreOffer::Listed(v)
@@ -848,7 +867,7 @@ pub struct PickItem {
     pub kind: Option<String>,
     /// How many cores are spare; `None` for a cable that does not say its cores (it takes any number of wires).
     pub spare: Option<usize>,
-    /// The cores a wire can take: spare, and not marked Spare. Each with its colour where the cable type gives one.
+    /// The cores a wire can take: spare, and not marked Spare. Each with its colour where it or the cable type has one.
     pub cores: Vec<(String, Option<String>)>,
     pub drawn: bool,
     /// A cable not drawn whose planned end location is this page's (or one of its location boxes').
@@ -863,7 +882,8 @@ fn free_cores(doc: &Document, k: CableId, count: &crate::cables::cores::CoreCoun
     let free = cab.cores.iter().filter(|c| c.position == ecad_model::CorePosition::Unplaced && !c.is_spare());
     free.filter_map(|c| {
         let l = c.label_str()?;
-        Some((l.to_string(), place.get(l).and_then(|i| crate::cables::words::core_colour(l, *i, &colours))))
+        let given = || place.get(l).and_then(|i| crate::cables::words::core_colour(l, *i, &colours));
+        Some((l.to_string(), c.colours.as_ref().map(ToString::to_string).or_else(given)))
     })
     .collect()
 }

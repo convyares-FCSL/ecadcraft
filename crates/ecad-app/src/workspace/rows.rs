@@ -12,7 +12,8 @@ use ecad_model::{CableId, DeviceId, Document, PageId, Pt, RepresentationId, Wire
 use ecad_text_macros::tr;
 
 use crate::commands::actions::{READ_ONLY, ToolGroup};
-use crate::commands::ribbon::{RowRun, Run, ShellRun, TerminalsRun};
+use crate::commands::ribbon::{PlcRun, RowRun, Run, ShellRun, TerminalsPart, TerminalsRun};
+use crate::plc::menu::PlcDo;
 use crate::shell::app::App;
 use crate::shell::ribbon::Greyed;
 use crate::shell::{ListsView, Workspace};
@@ -71,7 +72,7 @@ fn cables_of(rows: &[Row]) -> Vec<CableId> {
 }
 
 /// `tags` in a sentence: the first of a long list, and how many more.
-fn tag_list(tags: &[String]) -> String {
+pub(crate) fn tag_list(tags: &[String]) -> String {
     const SAID: usize = 6;
     match tags.split_at_checked(SAID) {
         Some((first, rest)) if !rest.is_empty() => tr!("workspace.rows.and_n_more", tags = first.join(", "), n = rest.len()),
@@ -80,18 +81,26 @@ fn tag_list(tags: &[String]) -> String {
 }
 
 /// Where a device is on a panel.
-enum OnPanel {
+pub(crate) enum OnPanel {
     Footprint(RepresentationId),
     /// A laid busbar, on this page.
     Busbar(DeviceId, ecad_model::PageId),
 }
 
 /// Where device `d` is on a panel: its own place, or that of the nearest device it belongs to.
-fn on_panel(doc: &Document, d: DeviceId) -> Option<OnPanel> {
+pub(crate) fn on_panel(doc: &Document, d: DeviceId) -> Option<OnPanel> {
     use ecad_electrical::panel;
     let laid = |d| Some(OnPanel::Busbar(d, panel::page_of(doc, panel::busbar_place(doc, d)?.1.enclosure)?));
     let of = |d| panel::footprint_of(doc, d).map(|f| OnPanel::Footprint(f.rep)).or_else(|| laid(d));
     of(d).or_else(|| doc.belongs_to(d).into_iter().find_map(of))
+}
+
+/// The page device `d`, or the nearest device it belongs to, stands on in a panel.
+pub(crate) fn page_on_panel(doc: &Document, d: DeviceId) -> Option<PageId> {
+    match on_panel(doc, d)? {
+        OnPanel::Footprint(rep) => doc.representations().get(&rep).map(|r| r.page),
+        OnPanel::Busbar(_, page) => Some(page),
+    }
 }
 
 /// What a delete of `one` row, or of several, takes with it, in the language shown; empty when it is the rows alone.
@@ -130,8 +139,8 @@ impl App {
     }
 
     /// The one row picked in the list shown, or what to do first.
-    fn picked_row(&self) -> Result<Row, &'static str> {
-        match <[Row; 1]>::try_from(self.picked_rows()?) {
+    fn picked_row(&self, part: Option<TerminalsPart>) -> Result<Row, &'static str> {
+        match <[Row; 1]>::try_from(self.rows_for(part)?) {
             Ok([one]) => Ok(one),
             Err(_) => Err(tr!("workspace.rows.pick_one_row")),
         }
@@ -146,36 +155,7 @@ impl App {
                 let picked = picked(&self.panel.devices.table, tr!("workspace.rows.pick_a_device_first"))?;
                 Ok(picked.into_iter().map(Row::Device).collect())
             }
-            ListsView::TerminalBlocks => {
-                let r = reports.ok_or(open)?;
-                let none = tr!("terminal_strips.edit.pick_a_terminal_first");
-                let strip = r.strip_list.selected().ok_or(tr!("terminal_strips.edit.no_strip_yet"))?;
-                // The strip picked while its own list was clicked last (the first strip only shown is not picked), else the row picked in its table.
-                if r.strips_focus {
-                    let picked = picked(&r.strip_list.table, tr!("workspace.rows.pick_a_strip_first"))?;
-                    return Ok(picked.into_iter().map(Row::Strip).collect());
-                }
-                let keys = picked(&r.connection_points.table, none)?;
-                if let [_] = keys.as_slice() {
-                    self.terminal_row_picked().ok_or(none)?;
-                }
-                let mut rows: Vec<Row> = Vec::new();
-                let mut last: Option<&str> = None;
-                for k in &keys {
-                    match r.connection_points.source.row(*k) {
-                        // A terminal's levels are one terminal.
-                        Some(PlanRow::Block { row, .. }) if last == Some(row.label.as_str()) => {}
-                        Some(PlanRow::Block { row, .. }) => {
-                            last = Some(&row.label);
-                            rows.push(Row::Terminal(strip, TerminalRow::Terminal, row.go));
-                        }
-                        Some(PlanRow::Gap { .. }) if keys.len() > 1 => return Err(tr!("workspace.rows.pick_terminals_alone")),
-                        Some(PlanRow::Gap { .. }) => rows.push(Row::Terminal(strip, TerminalRow::Accessory, None)),
-                        None => {}
-                    }
-                }
-                if rows.is_empty() { Err(none) } else { Ok(rows) }
-            }
+            ListsView::TerminalBlocks => self.terminals_rows(self.terminals_part()),
             ListsView::Wires => {
                 let w = &reports.ok_or(open)?.wires;
                 let none = tr!("shell.ribbon.pick_a_wire_first");
@@ -201,12 +181,73 @@ impl App {
                 picked(&c.table, none)?.into_iter().map(|k| row(k).ok_or(none)).collect()
             }
             ListsView::Plc => {
-                let picked = reports.ok_or(open)?.io.picked().ok_or(tr!("workspace.rows.pick_a_node_or_slot_first"))?;
-                Ok(vec![Row::Device(picked)])
+                let picked = reports.ok_or(open)?.io.picked_devices();
+                if picked.is_empty() {
+                    Err(tr!("workspace.rows.pick_a_node_or_slot_first"))
+                } else {
+                    Ok(picked.into_iter().map(Row::Device).collect())
+                }
             }
             // Their tabs have buttons of their own.
-            ListsView::Power | ListsView::Reports => Err(tr!("workspace.rows.pick_a_device_first")),
+            ListsView::Power | ListsView::Reports | ListsView::PurchaseList => Err(tr!("workspace.rows.pick_a_device_first")),
         }
+    }
+
+    /// What the last click in Terminals \u{25b8} Strips picked: strips, or terminals or accessories of the strip shown.
+    pub(crate) fn terminals_part(&self) -> TerminalsPart {
+        match self.dialogs.reports.as_ref() {
+            Some(r) if r.strips_focus => TerminalsPart::Strip,
+            Some(_) if self.terminal_row_picked() == Some(TerminalRow::Accessory) => TerminalsPart::Accessory,
+            _ => TerminalsPart::Terminal,
+        }
+    }
+
+    /// The rows of `part` picked in Terminals \u{25b8} Strips, or what to do first. Never empty.
+    fn terminals_rows(&self, part: TerminalsPart) -> Result<Vec<Row>, &'static str> {
+        let r = self.dialogs.reports.as_ref().ok_or(tr!("shell.ribbon.open_a_project"))?;
+        let strip = r.strip_list.selected().ok_or(tr!("terminal_strips.edit.no_strip_yet"))?;
+        let none = match part {
+            // The first strip only shown is not picked.
+            TerminalsPart::Strip => {
+                let picked = picked(&r.strip_list.table, tr!("workspace.rows.pick_a_strip_first"))?;
+                return Ok(picked.into_iter().map(Row::Strip).collect());
+            }
+            TerminalsPart::Terminal => tr!("terminal_strips.edit.pick_a_terminal_first"),
+            TerminalsPart::Accessory => tr!("terminal_strips.edit.pick_an_accessory_first"),
+        };
+        let mut keys = picked(&r.connection_points.table, none)?;
+        // Those of the strip shown before go with the next frame.
+        keys.retain(|k| k.0 == strip);
+        let mut rows: Vec<Row> = Vec::new();
+        let mut last: Option<&str> = None;
+        let (mut terminals, mut accessories) = (false, false);
+        for k in &keys {
+            match r.connection_points.source.row(*k) {
+                Some(PlanRow::Block { row, .. }) => {
+                    terminals = true;
+                    // A terminal's levels are one terminal.
+                    if last != Some(row.label.as_str()) {
+                        last = Some(&row.label);
+                        rows.push(Row::Terminal(strip, TerminalRow::Terminal, row.go));
+                    }
+                }
+                Some(PlanRow::Gap { .. }) => {
+                    accessories = true;
+                    rows.push(Row::Terminal(strip, TerminalRow::Accessory, None));
+                }
+                None => {}
+            }
+        }
+        match (part, terminals, accessories) {
+            (_, true, true) => Err(tr!("workspace.rows.pick_terminals_alone")),
+            (TerminalsPart::Terminal, true, _) | (TerminalsPart::Accessory, _, true) => Ok(rows),
+            _ => Err(none),
+        }
+    }
+
+    /// The rows a Rows or Go to button is for: those picked in the list shown, or of one part of Terminals.
+    fn rows_for(&self, part: Option<TerminalsPart>) -> Result<Vec<Row>, &'static str> {
+        part.map_or_else(|| self.picked_rows(), |part| self.terminals_rows(part))
     }
 
     /// What the plain list on tab `v` says, if it has one.
@@ -214,12 +255,13 @@ impl App {
         self.dialogs.reports.as_ref().and_then(|r| r.plain(v)).map(|l| l.words())
     }
 
-    /// Whether a Rows or Go to button can run now, and why not.
-    pub(crate) fn row_run_enabled(&mut self, run: RowRun) -> Result<(), Greyed> {
-        self.row_run_allowed(run).map_err(Greyed::from)
+    /// Whether a Rows or Go to button can run now, and why not. `part`: what it is for in Terminals \u{25b8} Strips, where
+    /// it is for one of the lists.
+    pub(crate) fn row_run_enabled(&mut self, run: RowRun, part: Option<TerminalsPart>) -> Result<(), Greyed> {
+        self.row_run_allowed(run, part).map_err(Greyed::from)
     }
 
-    fn row_run_allowed(&mut self, run: RowRun) -> Result<(), &'static str> {
+    fn row_run_allowed(&mut self, run: RowRun, part: Option<TerminalsPart>) -> Result<(), &'static str> {
         if !self.project_open() {
             return Err(tr!("shell.ribbon.open_a_project"));
         }
@@ -235,10 +277,16 @@ impl App {
             return Ok(());
         }
         if matches!(run, RowRun::Duplicate | RowRun::Delete) {
-            let rows = self.picked_rows()?;
+            if (run, part, self.terminals_part()) == (RowRun::Duplicate, Some(TerminalsPart::Terminal), TerminalsPart::Accessory) {
+                return Err(tr!("workspace.rows.an_accessory_is_not_duplicated"));
+            }
+            let rows = self.rows_for(part)?;
+            if let [Row::Terminal(strip, TerminalRow::Accessory, _), ..] = rows.as_slice() {
+                return self.picked_accessories(*strip).map(|_| ());
+            }
             return self.rows_edit_allowed(run, &rows);
         }
-        let row = self.picked_row()?;
+        let row = self.picked_row(part)?;
         match (run, &row) {
             (RowRun::Add | RowRun::Duplicate | RowRun::Delete, _) => Ok(()),
             (RowRun::Place, Row::Device(d) | Row::Strip(d)) => {
@@ -270,7 +318,7 @@ impl App {
     }
 
     /// Whether the picked rows can be duplicated or deleted together, and why not.
-    fn rows_edit_allowed(&mut self, run: RowRun, rows: &[Row]) -> Result<(), &'static str> {
+    pub(crate) fn rows_edit_allowed(&mut self, run: RowRun, rows: &[Row]) -> Result<(), &'static str> {
         if run == RowRun::Delete {
             // A core picked of a cable with a type: the type keeps its cores.
             let core = self.dialogs.reports.as_ref().is_some_and(|r| r.cables.picked_core().is_some());
@@ -280,9 +328,6 @@ impl App {
                 [Row::Cable(..), _, ..] if core => Err(tr!("workspace.rows.pick_one_row")),
                 _ => Ok(()),
             };
-        }
-        if let [Row::Terminal(_, TerminalRow::Accessory, _)] = rows {
-            return Err(tr!("workspace.rows.an_accessory_is_not_duplicated"));
         }
         let ids: BTreeSet<DeviceId> = devices_of(rows).into_iter().collect();
         match self.read_doc(|doc| not_duplicated_together(doc, &ids)).flatten() {
@@ -296,13 +341,17 @@ impl App {
     /// What the delete of the picked rows takes with it, or the picked row's place draws, for the button's hover.
     pub(crate) fn row_goes_with(&mut self, run: Run) -> Option<String> {
         if run == Run::Shell(ShellRun::Row(RowRun::Place)) {
-            let d = self.picked_row().ok()?.device()?;
+            let d = self.picked_row(None).ok()?.device()?;
             return self.read_doc(|doc| crate::devices::place::next_words(&ecad_electrical::devices::next_symbol::next(doc, d))).flatten();
         }
-        if run != Run::Shell(ShellRun::Row(RowRun::Delete)) {
-            return None;
-        }
-        let rows = self.picked_rows().ok()?;
+        let io = self.dialogs.reports.as_ref().map(|r| &r.io);
+        let rows = match run {
+            Run::Shell(ShellRun::Row(RowRun::Delete)) => self.rows_for(None).ok()?,
+            Run::Shell(ShellRun::Terminals(TerminalsRun::Row(part, RowRun::Delete))) => self.rows_for(Some(part)).ok()?,
+            Run::Shell(ShellRun::Plc(PlcRun::Node(PlcDo::Delete))) => self.plc_rows(io?.node()?),
+            Run::Shell(ShellRun::Plc(PlcRun::Slot(PlcDo::Delete))) => self.plc_rows(io?.selected_slot()?),
+            _ => return None,
+        };
         let words = self.goes_with_words(&rows)?;
         Some(tr!("workspace.rows.also_goes", what = words))
     }
@@ -337,16 +386,16 @@ impl App {
         (!words.is_empty()).then_some(words)
     }
 
-    /// Run a Rows or Go to button.
-    pub(crate) fn row_run(&mut self, run: RowRun) {
+    /// Run a Rows or Go to button ([`App::row_run_enabled`]).
+    pub(crate) fn row_run(&mut self, run: RowRun, part: Option<TerminalsPart>) {
         if run == RowRun::Add {
             return self.add_row();
         }
         if matches!(run, RowRun::Duplicate | RowRun::Delete) {
-            let Ok(rows) = self.picked_rows() else { return };
+            let Ok(rows) = self.rows_for(part) else { return };
             return if run == RowRun::Delete { self.delete_rows(&rows) } else { self.duplicate_rows(&rows) };
         }
-        let Ok(row) = self.picked_row() else { return };
+        let Ok(row) = self.picked_row(part) else { return };
         match run {
             RowRun::Add | RowRun::Duplicate | RowRun::Delete => {}
             RowRun::Place => {

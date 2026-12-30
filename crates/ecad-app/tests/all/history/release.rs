@@ -5,25 +5,16 @@
 //! `ECAD_TESTER_SHOTS` names a folder and a wgpu adapter exists; they are
 //! never committed.
 
-use crate::common::ById;
-use std::path::PathBuf;
+use crate::common::{ById, save_shot as save};
 use std::sync::Arc;
 
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 
-use crate::canvas::mouse::{Deltas, doc, harness_with, head, ok, shot};
+use crate::canvas::mouse::{Deltas, doc, harness_with, head, ok};
 use crate::checks::ui::demo_file;
 
 type H = Harness<'static, ecad_app::shell::app::App>;
-
-fn save(h: &H, deltas: &Deltas, name: &str) {
-    let Some(dir) = std::env::var_os("ECAD_TESTER_SHOTS").map(PathBuf::from) else { return };
-    let _ = std::fs::create_dir_all(&dir);
-    if shot(h, deltas, &dir.join(name)).is_none() {
-        eprintln!("no wgpu adapter: {name} skipped");
-    }
-}
 
 fn click(h: &mut H, label: &str) {
     crate::common::get_by_key(h, label).click();
