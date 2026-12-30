@@ -17,6 +17,14 @@ const MAX_CELLS: i64 = 1_024;
 /// An axis-aligned box `(lo, hi)`.
 pub type Bbox = (Pt, Pt);
 
+/// The sum of `areas`, added up from the smallest: the same to the last digit in whatever order they were found, so that two
+/// places that cover as much stay equal.
+pub(crate) fn total(areas: impl Iterator<Item = f64>) -> f64 {
+    let mut areas: Vec<f64> = areas.filter(|a| *a != 0.0).collect();
+    areas.sort_by(f64::total_cmp);
+    areas.into_iter().sum()
+}
+
 /// Spreads the two numbers of a cell over a table: a page asks for cells far more often than it files under them. The numbers come
 /// from positions on a page, so they need no guard against chosen ones.
 #[derive(Debug, Clone, Default)]

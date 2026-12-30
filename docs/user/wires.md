@@ -547,6 +547,9 @@ reference arrow, another text or the outline of a location box while the wire ha
 another straight of the same line. It starts at least 2.5 mm from the end of a reference arrow's texts, which stand in the same line. When a number put inline has no room, the number beside it moves along its own wire.
 Where no place is free it takes the one that covers least, texts first. A number you moved by hand stays where you put
 it, whatever is there.
+Of two places as good as each other it takes the one further left on the page, then the higher: a connector across a wire cuts it in two
+halves, and the number is on the left or the upper one. The same drawing has its numbers, and the labels of its terminals, in the same
+places every time it is drawn.
 
 **Numbers in a row.** **Align** slides wire numbers along their wires until they are level with one you click
 ([Line tags up](styles.md#line-tags-up)).

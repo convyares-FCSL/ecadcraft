@@ -409,14 +409,19 @@ pub fn texts_beside(
     // `text.<kind>.style`), else `None` (the kind's project style).
     let own = |c: DeviceId, kind: TextKind| -> Option<ecad_model::look::OwnStyle> { crate::devices::beside::own_style(doc, c, kind, m) };
     let height_of = |c: DeviceId, kind: TextKind, project: f64| own(c, kind).map_or(project, |s| s.style.height);
-    for (rid, r) in doc.representations_on(page) {
-        if r.form != Form::Symbol {
-            continue;
-        }
-        let Some((def, pl)) = rep_definition(doc, r) else { continue };
-        if !pl.is_valid() {
-            continue;
-        }
+    // From the left of the page and then from its top: a label looks at those that already stand, so their order is the page's
+    // and never the ids'.
+    let mut symbols: Vec<_> = doc
+        .representations_on(page)
+        .filter(|(_, r)| r.form == Form::Symbol)
+        .filter_map(|(rid, r)| rep_definition(doc, r).map(|(def, pl)| (rid, r, def, pl)))
+        .filter(|(_, _, _, pl)| pl.is_valid())
+        .collect();
+    symbols.sort_by(|a, b| crate::wires::label_rule::left_then_up(a.3.origin, b.3.origin).then(a.0.cmp(&b.0)));
+    for labels in by_rep.values_mut() {
+        labels.sort_by(|(_, _, a), (_, _, b)| crate::wires::label_rule::left_then_up(*a, *b));
+    }
+    for (rid, r, def, pl) in symbols {
         // A reference arrow (a drawing aid) shows the number of its wire instead, at its fixed place behind the arrow.
         if let Subject::Aid(a) = r.subject {
             let target = TextTarget { page: Some(page), representation: Some(rid), run: run_rule(doc, r), ..TextTarget::default() };
