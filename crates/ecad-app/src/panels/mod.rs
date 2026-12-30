@@ -853,7 +853,9 @@ impl App {
         let show = |ui: &mut egui::Ui| {
             let top = ui.cursor().top();
             let room = main.height();
-            let left = |ui: &egui::Ui| room - (ui.cursor().top() - top);
+            // Down to the foot of the panel being drawn, inside its edge.
+            let foot = Stack::frame().total_margin().bottom;
+            let left = |ui: &egui::Ui| room - (ui.cursor().top() - top) - foot;
             let inside = Stack::inside(ui);
             let s = ecad_widgets::SHELL;
             let picked = v.picked().cloned();
@@ -943,7 +945,7 @@ impl App {
                             if !v.stack.head(ui, PANEL_CONTENTS, ecad_text_macros::tr!("reports.detail.contents"), &name, &words) {
                                 return;
                             }
-                            let h = (left(ui) - below - space::M).max(ecad_widgets::paging::table_height(CONTENTS_ROWS) + size::CONTROL);
+                            let h = (left(ui) - below).max(ecad_widgets::paging::table_height(CONTENTS_ROWS) + size::CONTROL);
                             ui.allocate_ui(vec2(inside, h), |ui| {
                                 ui.set_min_height(h);
                                 for e in v.contents_table.show(ui, &v.contents) {

@@ -269,6 +269,23 @@ fn the_menus_of_a_location_and_of_a_thing_in_its_enclosure() {
     assert_eq!(at(&h), (Workspace::Panels, Tab::Layout));
 }
 
+/// In a full screen the three panels fill the view and no more: there is nothing to scroll to.
+#[test]
+fn the_three_panels_fit_a_full_screen() {
+    let (_tmp, mut h, _) = demo("manage-fits");
+    h.set_size(eframe::egui::vec2(1920.0, 1080.0));
+    manage(&mut h);
+    let title = |h: &H| h.get_by_label("Search contents").rect().top();
+    let before = title(&h);
+    let over = h.state().shell.slots.unwrap().main.center();
+    h.hover_at(over);
+    let (unit, delta, phase) = (eframe::egui::MouseWheelUnit::Point, eframe::egui::vec2(0.0, -200.0), eframe::egui::TouchPhase::Move);
+    let source = eframe::egui::MouseWheelSource::Wheel;
+    h.event(eframe::egui::Event::MouseWheel { unit, delta, phase, modifiers: Modifiers::NONE, source });
+    h.run_steps(20);
+    assert_eq!(title(&h), before);
+}
+
 /// Pictures of the screens, for a person to look at (only where a folder for them is set).
 #[test]
 fn look_check_manage() {
