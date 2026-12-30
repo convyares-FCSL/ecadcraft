@@ -39,6 +39,7 @@ fn slots(h: &mut H) -> (DeviceId, DeviceId, DeviceId, DeviceId) {
 fn channels_get_their_test_pulse_in_the_table_and_in_the_slots_properties() {
     let deltas: Deltas = std::sync::Arc::default();
     let (_tmp, mut h) = demo(deltas.clone());
+    h.set_size(eframe::egui::vec2(1920.0, 1080.0));
     let (n, plain, safe, out) = slots(&mut h);
     show_slot(&mut h, n, plain);
     assert!(!opens_with_it(&h), "hidden until it is ticked");
@@ -91,6 +92,7 @@ fn channels_get_their_test_pulse_in_the_table_and_in_the_slots_properties() {
 fn the_io_list_has_the_test_pulse_and_shows_it_where_a_slot_is_safety_rated() {
     let deltas: Deltas = std::sync::Arc::default();
     let (_tmp, mut h) = demo(deltas.clone());
+    h.set_size(eframe::egui::vec2(1920.0, 1080.0));
     let shown = |h: &mut H| {
         h.state_mut().show_list(ListsView::IoList);
         h.run_steps(8);

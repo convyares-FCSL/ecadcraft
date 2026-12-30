@@ -1,11 +1,14 @@
-//! Test pulses that meet, and a pulse at the wrong input (docs/user/checks/wiring.md, "Two test pulses joined" and "Test
-//! pulse at the wrong input"): the two channels of an emergency stop, drawn on a new page of the demo. A right one has no row,
+//! Test pulses that meet, a pulse at the wrong input or at a standard one, and an input fed with none (docs/user/checks/wiring.md,
+//! "Two test pulses joined", "Test pulse at the wrong input", "Safety input fed with no test pulse" and "Test pulse at a
+//! standard input"): the two channels of an emergency stop, drawn on a new page of the demo. A right one has no row,
 //! and each way to wire it wrong has the rows that name both ends.
 
 use ecad_electrical::checks::Kind;
+use egui_kittest::kittest::Queryable;
 use serde_json::json;
 
 use super::miswired::Drawn;
+use crate::common::ById;
 
 /// Safety relay `tag`, a box with its points `labels` 20 mm apart along its lower edge, from `x` at 200.
 fn relay(d: &mut Drawn, tag: &str, x: f64, labels: &[&str]) {
@@ -378,5 +381,178 @@ fn pictures_of_the_rows_and_their_help() {
         d.h.state_mut().open_help_on(kind);
         d.h.run_steps(8);
         let _ = crate::canvas::mouse::shot(&d.h, &deltas, &out.join(name));
+    }
+}
+
+fn missing(d: &mut Drawn) -> Vec<String> {
+    d.rows(Kind::PulseMissing)
+}
+
+fn at_standard(d: &mut Drawn) -> Vec<String> {
+    d.rows(Kind::PulseAtStandardInput)
+}
+
+/// The first channel of the stop fed from `potential`, not from S11, and back to S12.
+fn stop_fed_from(d: &mut Drawn, potential: &str) {
+    relay(d, "K91", 100.0, &["S11", "S12"]);
+    pulse(d, "-K91", "S11", "gives", "T1", "-K91");
+    pulse(d, "-K91", "S12", "expects", "T1", "-K91");
+    d.place("pbnc", "S91", [60.0, 170.0]);
+    d.place("terminal_block", "X91", [60.0, 190.0]);
+    d.live(&[[60.0, 190.0], [60.0, 175.0]], potential);
+    d.wire(&[[60.0, 165.0], [60.0, 150.0], [120.0, 150.0], [120.0, 200.0]]);
+}
+
+/// An input that expects a pulse, fed from the plain 24 V through the stop.
+#[test]
+fn an_input_that_expects_a_pulse_and_is_fed_from_the_supply_is_a_row() {
+    let deltas = crate::canvas::mouse::Deltas::default();
+    let mut d = Drawn::pictured("pulses-plain", deltas.clone());
+    stop_fed_from(&mut d, "24V");
+    let rows = missing(&mut d);
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    assert!(rows[0].starts_with("-K91:S12 expects T1 of -K91 and is fed from 24V with no test pulse, through -S91:"), "{rows:?}");
+    assert_eq!(both(&mut d), none(), "no pulse is at the wrong place");
+    let k91 = crate::pages::project_panel::doc(&mut d.h).components_tagged("-K91")[0];
+    d.h.state_mut().show_list(ecad_app::shell::ListsView::Checks);
+    d.h.run_steps(8);
+    crate::pages::project_panel::take(&d.h, &deltas, "check-fed-with-none.png");
+    // The relay's points, with a pulse picked at one.
+    let m = crate::pages::project_panel::doc(&mut d.h);
+    let rep = m.representations_of(ecad_model::Subject::Device(k91)).next().unwrap().0;
+    d.h.state_mut().choose_workspace(ecad_app::shell::Workspace::Draw);
+    d.h.state_mut().goto_symbols(&[rep]).unwrap();
+    d.h.state_mut().open_inspector();
+    crate::inspector::tabs::only(&mut d.h, ecad_app::shell::cards::Card::Symbol);
+    d.h.state_mut().settings.inspector.folded.set_folded("texts", false, true);
+    d.h.run_steps(6);
+    crate::pages::project_panel::take(&d.h, &deltas, "relay-points.png");
+    d.h.get_by_id("ecad.inspector.points.S12").click();
+    d.h.run_steps(6);
+    crate::pages::project_panel::take(&d.h, &deltas, "relay-points.png");
+    d.h.get_by_id("ecad.inspector.points.S12.test_pulse").click();
+    d.h.run_steps(6);
+    crate::pages::project_panel::take(&d.h, &deltas, "relay-points-list.png");
+    d.h.key_press(eframe::egui::Key::Escape);
+    d.h.run_steps(3);
+    // It expects nothing: nobody knows.
+    d.run("testpulse", json!({"device": "-K91", "point": "S12"}));
+    assert_eq!(missing(&mut d), Vec::<String>::new());
+}
+
+#[test]
+fn an_input_wired_straight_to_the_supply_is_a_row() {
+    let mut d = Drawn::new("pulses-straight");
+    relay(&mut d, "K91", 100.0, &["S12"]);
+    pulse(&mut d, "-K91", "S12", "expects", "T1", "-K91");
+    d.place("terminal_block", "X91", [100.0, 150.0]);
+    d.live(&[[100.0, 150.0], [100.0, 200.0]], "24V");
+    assert_eq!(missing(&mut d), ["-K91:S12 expects T1 of -K91 and is fed from 24V with no test pulse"]);
+}
+
+/// Wired right there is no row, nor for a supply past the output that gives the pulse.
+#[test]
+fn an_input_fed_by_its_pulse_has_no_row() {
+    let mut d = Drawn::new("pulses-fed-right");
+    stop(&mut d);
+    right(&mut d);
+    // The output's own side has a way on to the supply, past the pulse it gives.
+    d.place("no", "K95", [60.0, 170.0]);
+    d.place("terminal_block", "X95", [60.0, 140.0]);
+    d.live(&[[60.0, 140.0], [60.0, 165.0]], "24V");
+    d.wire(&[[60.0, 175.0], [60.0, 190.0], [100.0, 190.0]]);
+    assert_eq!((missing(&mut d), both(&mut d)), (Vec::new(), none()));
+}
+
+#[test]
+fn an_input_that_goes_to_0_v_is_not_fed() {
+    let mut d = Drawn::new("pulses-fed-0v");
+    stop_fed_from(&mut d, "0V");
+    assert_eq!(missing(&mut d), Vec::<String>::new());
+}
+
+#[test]
+fn a_supply_left_out_of_the_checks_feeds_no_input() {
+    let mut d = Drawn::new("pulses-fed-left-out");
+    stop_fed_from(&mut d, "24V");
+    assert_eq!(missing(&mut d).len(), 1);
+    let mut table = d.run("wiresettings", json!({}))["potentials"].clone();
+    for p in table.as_array_mut().unwrap().iter_mut().filter(|p| p["name"] == "24V") {
+        p["checked"] = json!(false);
+    }
+    d.run("wiresettings", json!({"potentials": table}));
+    assert_eq!(missing(&mut d), Vec::<String>::new());
+}
+
+/// Relay -K91 whose S21 gives T2, through a block of -S91 to the first channel of input slot -A91.
+fn to_a_slot(d: &mut Drawn) {
+    relay(d, "K91", 60.0, &["S21"]);
+    pulse(d, "-K91", "S21", "gives", "T2", "-K91");
+    d.place("plcdi", "A91", [60.0, 60.0]);
+    d.run("plcchannels", json!({"slot": "-A91", "rest": true, "at": [40.0, 150.0]}));
+    d.place("pbnc", "S91", [60.0, 180.0]);
+    d.wire(&[[60.0, 200.0], [60.0, 185.0]]);
+    d.wire(&[[60.0, 175.0], [60.0, 165.0], [40.0, 165.0], [40.0, 155.0]]);
+}
+
+/// The slot is not where the pulse comes from: what is stated of its channel is read by the pulse that comes to it.
+#[test]
+fn a_pulse_at_an_input_stated_to_be_a_standard_one_is_a_row() {
+    let deltas = crate::canvas::mouse::Deltas::default();
+    let mut d = Drawn::pictured("pulses-standard", deltas.clone());
+    to_a_slot(&mut d);
+    assert_eq!(at_standard(&mut d), Vec::<String>::new(), "nobody says what the input is");
+    let safety = |d: &mut Drawn, v: &str| d.run("plcchannel", json!({"slot": "-A91", "channel": 0, "safety": v}));
+    safety(&mut d, "standard");
+    let rows = at_standard(&mut d);
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    assert!(rows[0].starts_with("-A91:1 is a standard input and gets T2 from -K91:S21, through -S91:"), "{rows:?}");
+    d.h.state_mut().show_list(ecad_app::shell::ListsView::Checks);
+    d.h.run_steps(8);
+    crate::pages::project_panel::take(&d.h, &deltas, "check-standard-input.png");
+    safety(&mut d, "safety");
+    assert_eq!(at_standard(&mut d), Vec::<String>::new());
+    safety(&mut d, "standard");
+    d.run("testpulse", json!({"device": "-A91", "channel": 0, "use": "expects", "name": "T2", "from": "-K91"}));
+    assert_eq!((at_standard(&mut d), missing(&mut d)), (Vec::new(), Vec::new()), "it expects it");
+}
+
+/// What is said of a slot follows again the pulses that come to that slot, and no other.
+#[test]
+fn a_change_of_a_slot_follows_only_the_pulses_that_come_to_it() {
+    let mut d = Drawn::new("pulses-slot-counts");
+    to_a_slot(&mut d);
+    d.place("plcdi", "A92", [260.0, 60.0]);
+    let followed = |d: &mut Drawn| {
+        let t = d.h.state_mut();
+        let p = t.project().unwrap().clone();
+        p.configure(&mut t.cad.session, |p| p.checks().pulses_followed()).unwrap()
+    };
+    let before = followed(&mut d);
+    d.run("plcchannel", json!({"slot": "-A92", "channel": 0, "safety": "standard"}));
+    assert_eq!(followed(&mut d), before, "no pulse comes to it");
+    d.run("plcchannel", json!({"slot": "-A91", "channel": 0, "safety": "standard"}));
+    assert_eq!(followed(&mut d), before + 1, "the one of -K91");
+}
+
+#[test]
+fn each_of_the_two_is_turned_off_and_ignored_by_itself() {
+    let mut d = Drawn::new("pulses-two-off");
+    stop_fed_from(&mut d, "24V");
+    d.place("plcdi", "A91", [260.0, 60.0]);
+    d.run("plcchannels", json!({"slot": "-A91", "rest": true, "at": [200.0, 150.0]}));
+    d.run("plcchannel", json!({"slot": "-A91", "channel": 0, "safety": "standard"}));
+    d.wire(&[[100.0, 200.0], [100.0, 185.0], [200.0, 185.0], [200.0, 155.0]]);
+    for kind in [Kind::PulseMissing, Kind::PulseAtStandardInput] {
+        let listed = |d: &mut Drawn| {
+            let v = d.run("checks", json!({"kinds": [kind.name()]}));
+            (v["checks"].as_array().cloned().unwrap_or_default(), v["ignored"].as_array().map_or(0, Vec::len))
+        };
+        let (open, _) = listed(&mut d);
+        assert_eq!(open.len(), 1, "{open:?}");
+        d.run("ignorecheck", json!({"finding": open[0]["finding"], "reason": "As agreed"}));
+        assert_eq!((listed(&mut d).0.len(), listed(&mut d).1), (0, 1));
+        d.run("checkrule", json!({"check": kind.name(), "on": "no"}));
+        assert_eq!((listed(&mut d).0.len(), listed(&mut d).1), (0, 0));
     }
 }

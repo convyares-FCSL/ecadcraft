@@ -18,7 +18,7 @@
 //! | the same | the wiring rows ([`miswired`]) of the devices with two points on it, and of those that had such a row |
 //! | the same | the supplies that go nowhere: at the devices touched, and at those whose last trace visited a net it changed (the nets are kept) |
 //! | the same | the signals between two supplies ([`signals`]): at the slots touched, and at those whose last trace visited a net it changed; their rows when those signals changed, or a net of the returns they run between |
-//! | the same | the test pulses ([`pulses`]): of the devices touched that give or expect one, and of those whose last trace visited a net it changed |
+//! | the same | the test pulses ([`pulses`]): of the devices touched that give or expect one, and of those whose last trace visited a net it changed or one at a PLC slot touched |
 //! | the same | the potentials joined on a strip: at that net, and at those whose last trace visited it |
 //! | the same | the terminals not linked: at the strips on the changed nets, and at those whose last trace visited one |
 //! | the same | the devices whose rated voltage is held against their supply: at the devices touched, and at those whose last trace visited a net it changed |
@@ -336,6 +336,8 @@ impl Check {
             | Kind::SignalNoReturn
             | Kind::PulsesJoined
             | Kind::PulseUnexpected
+            | Kind::PulseMissing
+            | Kind::PulseAtStandardInput
             | Kind::NeutralEarth
             | Kind::ConnectorPinTwoWires
             | Kind::ConnectorFamily

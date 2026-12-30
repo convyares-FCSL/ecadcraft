@@ -474,7 +474,9 @@ point's or the slot's own. A name alone changes the name and keeps the rest of w
 
 Nobody guesses a pulse from a label. Where nothing is said, ECAD says nothing. Checks follows the pulses through the circuit: [two that
 are joined](checks/wiring.md#two-test-pulses-joined) are a row, and so is [one at an input that expects
-another](checks/wiring.md#test-pulse-at-the-wrong-input).
+another](checks/wiring.md#test-pulse-at-the-wrong-input), [an input that expects one and is fed from plain
+24 V](checks/wiring.md#safety-input-fed-with-no-test-pulse), and [a pulse at a PLC input stated to be a standard
+one](checks/wiring.md#test-pulse-at-a-standard-input).
 
 ### Leaving a potential out
 
