@@ -696,7 +696,7 @@ nets**.
 
 **Wiring ▸ Wires** lists every wire. Wires are drawn on pages, so nothing is added or deleted here.
 
-- **Grouping** (beside the filter): **Potential**, **Page**, **Cable** or **None**. A group's line reads
+- **Grouping** (beside **Search**): **Potential**, **Page**, **Cable** or **None**. A group's line reads
   `24V · 9` (its name and how many wires); its arrow folds it. The wires with none come last.
 - **Search** looks in all the wire list's columns, shown or not (a cable's name finds its cores), and in Rating and Status. The
   count then reads `15 of 37 wires`.

@@ -11,13 +11,13 @@ on the drawing, never a block on your work. Every check is worked out from the p
   `No problems`. Click it, or press F8, to open the Checks screen from anywhere. The count follows a moment after each edit.
 - **The Checks screen** (Release ▸ **Checks**, beside Publish and Revisions): every check in the project as a
   table, with what was found, on what, where (a click goes there) and its fix buttons. Group the rows by
-  severity, message, object or page; show only **Errors**, **Warnings** or **Notes** with the chips, or the **Ignored** rows; filter
-  by words with the search field; and choose which kinds are listed with **Show** (**All kinds** or **Some
+  severity, message, object or page; show only **Errors**, **Warnings** or **Notes** with the chips, or the **Ignored** rows ([two chips together](workspace.md#the-lists)); find
+  words with **Search**; and choose which kinds are listed with **Show** (**All kinds** or **Some
   kinds**). **Draw ▸ Check ▸ This page** opens it with the checks of the page shown alone, and says which page over the
   table; **Whole project** there, or **Draw ▸ Check ▸ Project**, lists them all again.
 - **Notes of one kind are one row** on the Checks screen, as soon as there are two of them: **No part chosen**, `14 notes`. Click it to
   list them, and again to close it. It stays as you left it while the project is open. Errors and warnings always have a row each. The
-  filter lists the notes it finds without opening them first; grouping or sorting by a column lists every note under it; and **Copy as CSV** and **Save as
+  search lists the notes it finds without opening them first; grouping or sorting by a column lists every note under it; and **Copy as CSV** and **Save as
   Excel** have them all, open or closed. The notes come in the order of [the list of checks](#every-check).
 - **Help on this check**, the **?** at the end of a row or a right-click on it, opens Help at what that check means. In Help the
   checks are listed by their groups, and the search finds one by its words or its name (`voltdrop-over`).

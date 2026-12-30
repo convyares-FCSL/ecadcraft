@@ -389,7 +389,7 @@ Only a click opens an address: no command does, so an agent cannot. It can read 
   carries no size of its own: each device has the one typed for it or accepted from 3D.
 - **Rating** in that table is what the device is rated or set at: a breaker's or fuse's rated current and an overload
   relay's setting range, with the curve or class (`curve B, 16 A`), a contactor's AC-3 current, a power supply's output
-  current, a transformer's power. The filter finds it (`16 A`).
+  current, a transformer's power. **Search** finds it (`16 A`).
 - **Current drawn** is what a motor, lamp, coil, sensor, PLC slot or power supply takes, the same figure
   as in [Power](power.md#current). One that is typed is shown as it is; one worked out from a power says so
   (`0.125 A worked out`), and its tooltip says from what. One that is not known is a dash, and its tooltip says why: a

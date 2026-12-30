@@ -16,7 +16,6 @@ impl PlainRows for ChannelColumn {
     fn words() -> Words {
         Words {
             empty: tr!("printed.no_slots"),
-            filter: tr!("workspace.frame.filter_channels"),
             pick_first: tr!("plc.list.pick_a_channel_first"),
             not_drawn: tr!("plc.io_list.channel_not_drawn"),
             read_only: tr!("plc.io_list.changed_on_plc"),

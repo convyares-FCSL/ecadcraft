@@ -246,7 +246,7 @@ fn a_filter_on_devices_counts_what_it_shows_and_says_when_nothing_matches() {
     h.state_mut().set_workspace(ecad_app::shell::Workspace::Devices);
     h.run_steps(4);
     assert!(h.query_by_label("3 devices").is_some(), "every device, no filter");
-    let filter = "Filter Devices";
+    let filter = "Search Devices";
     h.get_by_label(filter).focus();
     h.run_steps(1);
     h.get_by_label(filter).type_text("-K02");

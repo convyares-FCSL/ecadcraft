@@ -18,7 +18,6 @@ impl PlainRows for ConnectorColumn {
     fn words() -> Words {
         Words {
             empty: tr!("printed.no_connectors"),
-            filter: tr!("connectors.list.filter"),
             pick_first: tr!("connectors.list.pick_a_pin_first"),
             not_drawn: tr!("connectors.list.pin_not_drawn"),
             read_only: tr!("connectors.list.a_connector_is_drawn"),

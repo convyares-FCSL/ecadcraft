@@ -99,9 +99,9 @@ fn the_devices_list_shows_sorts_and_finds_what_a_device_is_rated_at() {
     let order = ["-F54", "-F51", "-K50", "-G50", "-F50", "-F52", "-F53"];
     assert_eq!(sorted(&mut h, RATING, &order), order, "by the current (a bank by its largest fuse), then those without one");
 
-    h.get_by_label("Filter Devices").focus();
+    h.get_by_label("Search Devices").focus();
     h.run_steps(1);
-    h.get_by_label("Filter Devices").type_text("16A");
+    h.get_by_label("Search Devices").type_text("16A");
     h.run_steps(4);
     let f50 = doc(&mut h).components_tagged("-F50")[0];
     assert_eq!(h.state().panel.devices.table.view.visible_keys(), [f50], "typed with or without the space");

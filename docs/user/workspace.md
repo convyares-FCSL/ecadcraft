@@ -129,8 +129,11 @@ The project's checks are on Release ▸ **Checks**; the bottom bar's checks coun
 **Devices**, **Terminals**, **PLC**, **Wiring** and **Calculations** show the whole project as lists, one tab each, and
 Release ▸ **Checks** is one too.
 
-- A list's head has its filter and chips, and its counts; while a filter is on, Devices counts what
-  it shows of all (`4 of 11 devices`). A filter that hides every row says `Nothing matches the filter.`
+- A list's head has its **Search** box and chips, and its counts; while either is in use, Devices counts what
+  it shows of all (`4 of 11 devices`). When no row is left the list says `No rows match.`
+- **Search** shows the rows that have what you type in any cell.
+- **Chips** (**Errors**, **No part**) show the rows of their kind. With two or more on, the switch beside them reads **All of these** (only rows that are
+  of every one) or **Any of these** (rows that are of at least one). The search narrows either further.
 - View is the last tab of every workspace.
 - The panel at the right is headed by what it shows: **Potential**, **Enclosure**, **Revision**, **Symbol**. In a list with several
   kinds of row it is headed by the kind picked, and by nothing until you pick one.
@@ -155,10 +158,10 @@ others take one row:
 - **Its page** opens the page it is drawn on, **On panel** its place on the panel layout page.
 
 A button that does nothing for the row picked is greyed, and its tooltip says why. With a
-picked row hidden by the filter, or a drawn cable among several, nothing is deleted. The keys do not
+picked row hidden by the search, a chip or a folded group, or a drawn cable among several, nothing is deleted. The keys do not
 act on the list while you type in a cell or while the pointer is over the page beside it.
 
-The tables sort (click a header), filter (the search field and chips), group, select several rows
+The tables sort (click a header), filter (the [Search box and chips](#the-lists)), group, select several rows
 (Shift-click, Ctrl-click, Ctrl+A while no cell is being edited, ↑ ↓; in a tree, ← and → fold and unfold a row, or go to
 the row it is under and the first row under it) and edit in place: click a field and
 type (what you type replaces it), or Enter or F2 (or double-click) to change it; Enter writes it as one undo step, Esc puts it back, Tab writes it and moves

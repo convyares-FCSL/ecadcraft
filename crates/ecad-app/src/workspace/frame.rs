@@ -552,26 +552,17 @@ impl App {
         out
     }
 
-    /// The head's left: the filter bound to the tab's table, and its chips.
+    /// The head's left: the search bound to the tab's table, and its chips.
     fn head_filters(&mut self, ui: &mut egui::Ui, tab: ListsView) {
         let out: Vec<HeadAction> = Vec::new();
         let mut wants_words = false;
-        // The filter, bound to the tab's table.
-        let plain = self.dialogs.reports.as_ref().and_then(|r| r.plain(tab)).map(|l| l.words().filter);
-        let (placeholder_text, w) = match tab {
-            ListsView::Devices => (tr!("workspace.frame.filter_devices"), 200.0),
-            ListsView::TerminalBlocks => (tr!("workspace.frame.filter_terminals"), 220.0),
-            ListsView::Plc => (tr!("workspace.frame.filter_channels"), 200.0),
-            ListsView::Wires => (tr!("workspace.frame.filter_wires"), 200.0),
-            ListsView::Cables => (tr!("workspace.frame.filter_cables"), 220.0),
-            ListsView::Power => (tr!("workspace.frame.filter_sources"), 200.0),
-            _ => (plain.unwrap_or(tr!("workspace.frame.filter")), 200.0),
-        };
+        // The search, bound to the tab's table.
+        let w = if matches!(tab, ListsView::TerminalBlocks | ListsView::Cables) { 220.0 } else { 200.0 };
         match tab {
             ListsView::Devices => {
                 let d = &mut self.panel.devices;
-                prim::Field::new(&mut d.filter, prim::FieldKind::Search, crate::text::label(crate::devices::panel::FILTER))
-                    .placeholder(placeholder_text)
+                prim::Field::new(&mut d.filter, prim::FieldKind::Search, crate::text::label(crate::devices::panel::SEARCH))
+                    .placeholder(tr!("settings.later.search"))
                     .width(w)
                     .show(ui);
                 // The chips, then the grouping.
@@ -584,10 +575,10 @@ impl App {
                 if let Some(r) = self.dialogs.reports.as_mut() {
                     match tab {
                         ListsView::TerminalBlocks => {
-                            r.connection_points.table.filter_field(ui, placeholder_text, w);
+                            r.connection_points.table.search_field(ui, w);
                         }
                         ListsView::Wires => {
-                            r.wires.table.filter_field(ui, placeholder_text, w);
+                            r.wires.table.search_field(ui, w);
                             ui.add_space(space::S);
                             let mut g = r.wires.group;
                             prim::segmented(ui, &mut g, &crate::wires::list::GROUPS.map(crate::text::label));
@@ -599,18 +590,18 @@ impl App {
                         ListsView::Power => {
                             let p = &mut r.power;
                             if p.mode == 0 {
-                                p.table.filter_field(ui, placeholder_text, w);
+                                p.table.search_field(ui, w);
                             } else {
-                                p.heat_table.filter_field(ui, tr!("workspace.frame.filter_devices"), w);
+                                p.heat_table.search_field(ui, w);
                             }
                         }
                         ListsView::Cables => {
-                            r.cables.table.filter_field(ui, placeholder_text, w);
+                            r.cables.table.search_field(ui, w);
                             // Add cable and the rest are on the ribbon ([`App::cables_view`] draws the panels).
                         }
                         v => {
                             if let Some(l) = r.plain_mut(v) {
-                                l.table_mut().filter_field(ui, placeholder_text, w);
+                                l.table_mut().search_field(ui, w);
                                 ui.add_space(space::S);
                                 l.group_menu(ui);
                             }

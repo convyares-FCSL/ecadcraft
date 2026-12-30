@@ -23,7 +23,7 @@ Each list lives in the workspace of what it lists, as that workspace's own table
 | Wire list, wire types | Wiring ▸ Wires | Wires | CSV, Excel |
 | [Labels](labels.md) | Report ▸ Labels, beside each of these | Wires, cables, terminals, devices | CSV, a file for each kind |
 
-**Devices ▸ Parts list** is a table like the others: a filter box, the chips **All** and **Marked ?** with
+**Devices ▸ Parts list** is a table like the others: a **Search** box, the chips **All** and **Marked ?** with
 their counts, **BOM setup…** ([How it is bought](#how-it-is-bought)), and **Columns** (the Supplier Part No, rating columns, part lines under their device). **Columns ▸ Rating** offers
 the rating fields some device has a value for; another shows there once a device has one (set it in the
 device's Properties, under Rating); **Part type** shows what each part is on its device; a [user field](properties.md#user-fields) with a name has a tick too: one
@@ -176,7 +176,7 @@ terminals it serves (`1-3, 5`).
 or label, Cover or barrier, Mounting, Spare, or **Custom** with a name you type. **Save as type** under that name puts it on
 the list for the next one (Settings ▸ Standards ▸ **Part types** lists yours: rename one there and every accessory that has it follows; delete one and they keep the name). Left alone it reads **Accessory**, and nothing asks for
 it. The main part reads **Main part**. A part type changes no quantity, no tick and nothing that is bought. **Columns ▸ Part type** shows it on the BOM, where the
-filter box and the sort work on it as on any column; a part that is a contact block here and a spare there is still one row, and lists both.
+**Search** box and the sort work on it as on any column; a part that is a contact block here and a spare there is still one row, and lists both.
 
 A terminal given another number, typed or by Renumber, keeps its place in a part line's `for`, as in a jumper bar.
 

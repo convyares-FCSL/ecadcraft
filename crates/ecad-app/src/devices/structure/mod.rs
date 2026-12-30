@@ -567,20 +567,16 @@ fn panel(ui: &mut egui::Ui, v: &mut StructureView, a: Aspect, todo: &mut Vec<Tod
         ui.set_width(inside);
         ui.set_min_height(room);
         let n = v.lists[i].rows.len() as u64;
-        let (title, count, find) = match a {
-            Aspect::Location => {
-                (tr!("reports.headers.locations"), tr!("devices.structure.n_location", n = n), tr!("devices.structure.find_a_location"))
-            }
-            Aspect::Function => {
-                (tr!("devices.structure.functions"), tr!("devices.structure.n_function", n = n), tr!("devices.structure.find_a_function"))
-            }
+        let (title, count) = match a {
+            Aspect::Location => (tr!("reports.headers.locations"), tr!("devices.structure.n_location", n = n)),
+            Aspect::Function => (tr!("devices.structure.functions"), tr!("devices.structure.n_function", n = n)),
         };
         let unused = v.lists[i].rows.iter().filter(|r| r.unused).count();
         let summary = if unused > 0 { format!("{count} \u{b7} {unused} {}", tr!("cables.list.not_used_2")) } else { count };
         if !v.stacks[i].head(ui, 0, title, "", &summary) {
             return;
         }
-        v.tables[i].filter_field(ui, find, 220.0);
+        v.tables[i].search_field(ui, 220.0);
         ui.add_space(space::S);
         asked(ui, v, a, todo);
         if v.focus == i {

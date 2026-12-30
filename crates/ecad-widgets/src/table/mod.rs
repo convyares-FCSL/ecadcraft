@@ -107,8 +107,8 @@ fn pick_editor<S: TableSource>(ui: &mut Ui, e: &mut CellEdit<S::Key>, src: &S, l
 
 /// What an empty table says unless its owner gives its own words.
 const NOTHING: &str = "Nothing to list.";
-/// What a table says when it has rows and the filter hides them all.
-pub const NO_MATCH: &str = "Nothing matches the filter.";
+/// What a table says when it has rows and the search and the chips hide them all.
+pub const NO_MATCH: &str = "No rows match.";
 
 /// What a table reports to its owner.
 #[derive(Clone, Debug, PartialEq)]
@@ -131,7 +131,7 @@ pub enum TableEvent<K> {
 #[derive(Debug)]
 pub struct Table<K: Ord> {
     id: Id,
-    /// Its accessible name ("Devices"): the search field is "Filter Devices".
+    /// Its accessible name ("Devices"): the search field is "Search Devices".
     pub name: &'static str,
     pub view: ViewModel<K>,
     pub selection: Selection<K>,
@@ -521,12 +521,13 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
 
     /// The search field (`width` px), as the toolbar draws it. The Project workspace puts
     /// it in the workspace's head instead.
-    pub fn filter_field(&mut self, ui: &mut Ui, placeholder: &str, width: f32) -> Response {
-        let label = crate::i18n::format(ui.ctx(), "Filter {table}", &[("table", self.name.to_string())]);
-        Field::new(&mut self.query, FieldKind::Search, &label).placeholder(placeholder).width(width).show(ui)
+    pub fn search_field(&mut self, ui: &mut Ui, width: f32) -> Response {
+        let label = crate::i18n::format(ui.ctx(), "Search {table}", &[("table", self.name.to_string())]);
+        let search = crate::i18n::t(ui.ctx(), "Search");
+        Field::new(&mut self.query, FieldKind::Search, &label).placeholder(search).width(width).show(ui)
     }
 
-    /// The source's filter chips, as the toolbar draws them.
+    /// The source's filter chips, as the toolbar draws them, and the switch that joins two or more.
     pub fn chip_row<S: TableSource<Key = K>>(&mut self, ui: &mut Ui, src: &S) {
         if src.chips().is_empty() {
             return;
@@ -545,6 +546,12 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
             if Chip::new(&words).selected(on).show(ui).response.clicked() {
                 self.view.set_chip(src, i, !on);
             }
+        }
+        if self.view.joined() {
+            let words = [crate::i18n::t(ui.ctx(), "All of these"), crate::i18n::t(ui.ctx(), "Any of these")];
+            let mut any = usize::from(self.view.any_of());
+            prim::segmented(ui, &mut any, &words);
+            self.view.set_any_of(src, any == 1);
         }
     }
 
@@ -602,7 +609,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
     }
 
     /// The toolbar: search, chips, group, export, the row count. The row count and the export buttons keep the right end of the
-    /// first line; the filter, chips and group take the room left of them and wrap onto more lines when it is short, so
+    /// first line; the search, chips and group take the room left of them and wrap onto more lines when it is short, so
     /// nothing draws over another.
     fn show_toolbar<S: TableSource<Key = K>>(&mut self, ui: &mut Ui, src: &S, out: &mut Vec<TableEvent<K>>) {
         let n = self.view.item_count();
@@ -633,8 +640,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
         });
         ui.scope_builder(egui::UiBuilder::new().max_rect(Rect::from_min_size(top, vec2(left_w, 4000.0))), |ui| {
             ui.horizontal_wrapped(|ui| {
-                let filter = crate::i18n::t(ui.ctx(), "Filter");
-                self.filter_field(ui, filter, 220.0f32.min(left_w));
+                self.search_field(ui, 220.0f32.min(left_w));
                 self.chip_row(ui, src);
                 self.group_menu(ui, src);
             });

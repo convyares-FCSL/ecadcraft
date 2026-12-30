@@ -154,9 +154,9 @@ fn an_entry_has_a_row_menu_and_each_list_a_search() {
     assert_eq!(h.state().panel.devices.table.view.visible_keys(), vec![c], "the device with +CP1");
     h.state_mut().open_structure(None);
     h.run_steps(3);
-    h.get_by_label("Filter locations").focus();
+    h.get_by_label("Search locations").focus();
     h.run_steps(1);
-    h.get_by_label("Filter locations").type_text("spare");
+    h.get_by_label("Search locations").type_text("spare");
     h.run_steps(3);
     let rows: Vec<String> = h.query_all_by_role(Role::Row).filter_map(|n| n.accesskit_node().label()).collect();
     assert!(!has(&h, "+CP1") && has(&h, "+SPARE"), "the search keeps +SPARE only: {rows:?}");

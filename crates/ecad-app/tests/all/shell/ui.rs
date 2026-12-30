@@ -148,7 +148,7 @@ fn workspaces_left_tabs_and_the_text_panel() {
     }
     // Devices hosts the Device list; Library its browser; Publish Release and Print Book.
     ctrl_workspace(&mut h, Workspace::Devices);
-    assert!(h.query_by_label(ecad_app::devices::panel::FILTER).is_some(), "Devices ▸ the Device list");
+    assert!(h.query_by_label(ecad_app::devices::panel::SEARCH).is_some(), "Devices ▸ the Device list");
     ctrl_workspace(&mut h, Workspace::Library);
     assert!(h.query_by_id(ecad_app::library::browser::SEARCH).is_some(), "Library ▸ the browser");
     ctrl_workspace(&mut h, Workspace::Release);
@@ -158,7 +158,7 @@ fn workspaces_left_tabs_and_the_text_panel() {
     // Each left tab shows today's content.
     assert!(h.query_by_label("Page 1: 1").is_some(), "Pages");
     crate::pages::project_panel::open_panel(&mut h, ecad_app::shell::LeftTab::Devices);
-    assert!(h.query_by_label(ecad_app::devices::panel::FILTER).is_some(), "Devices");
+    assert!(h.query_by_label(ecad_app::devices::panel::SEARCH).is_some(), "Devices");
     crate::pages::project_panel::open_panel(&mut h, ecad_app::shell::LeftTab::History);
     assert!(h.state().card_is_open(ecad_app::shell::cards::Card::History));
     crate::pages::project_panel::open_panel(&mut h, ecad_app::shell::LeftTab::Pages);
@@ -518,7 +518,7 @@ fn lists_shows_the_device_list_at_the_main_views_width() {
     ctrl_workspace(&mut h, Workspace::Devices);
     assert_eq!(h.state().shell.lists, ecad_app::shell::ListsView::Devices);
     let main = h.state().shell.slots.unwrap().main;
-    let filters: Vec<Rect> = h.query_all_by_label(ecad_app::devices::panel::FILTER).map(|n| n.rect()).collect();
+    let filters: Vec<Rect> = h.query_all_by_label(ecad_app::devices::panel::SEARCH).map(|n| n.rect()).collect();
     assert_eq!(filters.len(), 1, "one Devices view");
     assert!(filters.iter().all(|r| main.contains(r.center())), "in the main view");
     assert!(

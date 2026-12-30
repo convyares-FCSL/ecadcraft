@@ -481,7 +481,7 @@ pub trait TableSource {
         &[]
     }
 
-    /// Whether row `key` passes chip `chip` (chips compose with AND).
+    /// Whether row `key` passes chip `chip` (the person says whether two chips ask for all of them or any of them).
     fn chip(&self, _key: Self::Key, _chip: usize) -> bool {
         true
     }

@@ -75,7 +75,6 @@ impl<C: ListColumn + ReportColumn> TableSource for PlainSource<C> {
 pub struct Words {
     /// The table with no rows.
     pub empty: &'static str,
-    pub filter: &'static str,
     /// Why Its page is greyed: no row picked, and one drawn nowhere.
     pub pick_first: &'static str,
     pub not_drawn: &'static str,

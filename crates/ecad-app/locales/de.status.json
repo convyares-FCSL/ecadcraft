@@ -2987,10 +2987,6 @@
     "en": "Exchange the two tags (one undo step)",
     "status": "draft"
   },
-  "devices.panel.filter_devices": {
-    "en": "Filter Devices",
-    "status": "draft"
-  },
   "devices.panel.from_box": {
     "en": "from box",
     "status": "draft"
@@ -8343,10 +8339,6 @@
     "en": "Hover",
     "status": "draft"
   },
-  "widgets.table.filter_table": {
-    "en": "Filter {table}",
-    "status": "draft"
-  },
   "widgets.table.group_now": {
     "en": "Group: {now}",
     "status": "draft"
@@ -8681,26 +8673,6 @@
   },
   "workspace.frame.filter": {
     "en": "Filter",
-    "status": "draft"
-  },
-  "workspace.frame.filter_cables": {
-    "en": "Filter cables",
-    "status": "draft"
-  },
-  "workspace.frame.filter_channels": {
-    "en": "Filter channels",
-    "status": "draft"
-  },
-  "workspace.frame.filter_devices": {
-    "en": "Filter devices",
-    "status": "draft"
-  },
-  "workspace.frame.filter_terminals": {
-    "en": "Filter terminals",
-    "status": "draft"
-  },
-  "workspace.frame.filter_wires": {
-    "en": "Filter wires",
     "status": "draft"
   },
   "workspace.frame.flagged_with_a_check": {

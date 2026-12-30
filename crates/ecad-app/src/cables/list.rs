@@ -917,9 +917,9 @@ pub(crate) fn show_panels(t: &mut crate::shell::app::App, ui: &mut eframe::egui:
                         "",
                         FILTER_W + TO_PAGE_W + space::M,
                         |ui| {
-                            ecad_widgets::control::TextEntry::new(&mut v.source.find, tr!("workspace.frame.filter_cables"))
+                            ecad_widgets::control::TextEntry::new(&mut v.source.find, tr!("cables.list.search"))
                                 .author_id(FILTER)
-                                .placeholder(tr!("workspace.frame.filter_cables"))
+                                .placeholder(tr!("settings.later.search"))
                                 .width(FILTER_W)
                                 .show(ui);
                             ui.add_space(space::S);

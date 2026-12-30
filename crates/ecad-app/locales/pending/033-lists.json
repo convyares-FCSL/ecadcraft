@@ -1,11 +1,29 @@
 {
   "en": {
-    "widgets.table.reset_columns": "Reset columns"
+    "cables.list.search": "Search cables",
+    "devices.panel.search_devices": "Search Devices",
+    "widgets.table.all_of_these": "All of these",
+    "widgets.table.any_of_these": "Any of these",
+    "widgets.table.no_rows_match": "No rows match.",
+    "widgets.table.reset_columns": "Reset columns",
+    "widgets.table.search_table": "Search {table}"
   },
   "fr": {
-    "widgets.table.reset_columns": "Réinitialiser les colonnes"
+    "cables.list.search": "Rechercher des câbles",
+    "devices.panel.search_devices": "Rechercher des appareils",
+    "widgets.table.all_of_these": "Tous ceux-ci",
+    "widgets.table.any_of_these": "L'un de ceux-ci",
+    "widgets.table.no_rows_match": "Aucune ligne ne correspond.",
+    "widgets.table.reset_columns": "Réinitialiser les colonnes",
+    "widgets.table.search_table": "Rechercher {table}"
   },
   "de": {
-    "widgets.table.reset_columns": "Spalten zurücksetzen"
+    "cables.list.search": "Kabel suchen",
+    "devices.panel.search_devices": "Betriebsmittel suchen",
+    "widgets.table.all_of_these": "Alle davon",
+    "widgets.table.any_of_these": "Eines davon",
+    "widgets.table.no_rows_match": "Keine Zeile passt.",
+    "widgets.table.reset_columns": "Spalten zurücksetzen",
+    "widgets.table.search_table": "{table} suchen"
   }
 }

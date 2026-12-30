@@ -490,7 +490,6 @@
     "cables.editor.core_is_the_only_one": "Le conducteur {core} est le seul de ce câble : un câble en garde au moins un.",
     "cables.editor.core_not_offered": "Le conducteur {core} n'est pas un conducteur de ce câble. Définissez d'abord le type de câble ou les conducteurs.",
     "cables.editor.make_a_cable_type": "Pas encore de type de câble : créez-en un dans Paramètres ▸ Normes ▸ Types de câble",
-    "widgets.table.nothing_matches_the_filter": "Rien ne correspond au filtre.",
     "devices.structure.n_location": {
       "one": "{n} emplacement",
       "other": "{n} emplacements"
@@ -1008,7 +1007,6 @@
     "cables.editor.core_is_the_only_one": "Ader {core} ist die einzige dieses Kabels: Ein Kabel behält mindestens eine.",
     "cables.editor.core_not_offered": "Ader {core} gehört nicht zu den Adern dieses Kabels. Legen Sie zuerst den Kabeltyp oder die Adern fest.",
     "cables.editor.make_a_cable_type": "Noch keine Kabeltypen: Legen Sie einen unter Einstellungen ▸ Normen ▸ Kabeltypen an",
-    "widgets.table.nothing_matches_the_filter": "Nichts entspricht dem Filter.",
     "devices.structure.n_location": {
       "one": "{n} Einbauort",
       "other": "{n} Einbauorte"
