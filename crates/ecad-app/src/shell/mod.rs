@@ -324,6 +324,8 @@ pub struct Shell {
     pub(crate) network_wanted: Option<crate::devices::network::Wanted>,
     /// Release ▸ Revisions' table.
     pub revisions: crate::publish::revisions::RevisionsView,
+    /// Release ▸ Labels, once shown for the project open.
+    pub labels: Option<Box<crate::reports::labels::LabelsView>>,
     /// Compare revisions, while it is open.
     pub compare: compare::CompareView,
     /// Library ▸ Parts' table.
@@ -391,6 +393,7 @@ impl Shell {
             lib_images: crate::library::images::ImagesView::default(),
             network_wanted: None,
             revisions: crate::publish::revisions::RevisionsView::default(),
+            labels: None,
             compare: compare::CompareView::default(),
             structure: crate::devices::structure::StructureView::default(),
         }
@@ -808,8 +811,8 @@ impl App {
                 crate::agent::panel::show(self, ui, slots.right);
             }
             Workspace::Library if own_right && !self.shell.state.text_panel => self.library_panel(ui, slots.right),
+            _ if self.shell.state.no_right() => {}
             Workspace::Release if own_right && !self.shell.state.text_panel => self.publish_right(ui, slots.right),
-            Workspace::Simulation if self.shell.state.no_right() => {}
             Workspace::Simulation => self.simulation_cards(ui, &slots),
             _ => crate::inspector::show(self, ui, &slots),
         }
@@ -908,6 +911,7 @@ impl App {
             _ if self.table_shown().is_some() => self.project_view(ui, slots.main),
             Workspace::Library => self.library_view(ui, slots.main),
             Workspace::Release if tab == Tab::Revisions && self.project_open() => self.revisions_view(ui, slots.main),
+            Workspace::Release if tab == Tab::Labels && self.project_open() => self.labels_view(ui, slots.main),
             Workspace::Release => self.publish_main(ui, slots.main),
             Workspace::Wiring if tab == Tab::Potentials && self.project_open() => self.potentials_view(ui, slots.main),
             Workspace::Wiring if tab == Tab::WireTypes && self.project_open() => self.wire_types_view(ui, slots.main),

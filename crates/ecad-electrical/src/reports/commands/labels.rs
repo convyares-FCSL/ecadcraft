@@ -1,5 +1,5 @@
 //! `labels`: the labels to print for the wires, cable cores, cables, terminals, strips and devices, as rows
-//! ([`crate::reports::labels`]). It writes no file: the files are the person's, written in **Report ▸ Labels**.
+//! ([`crate::reports::labels`]). It writes no file: the files are the person's, written in **Release ▸ Labels**.
 
 use ecad_model::Word;
 use schemars::JsonSchema;

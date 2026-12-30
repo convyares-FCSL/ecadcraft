@@ -126,7 +126,7 @@ pub enum ShellRun {
     TableAddPage,
     /// Put the shown list's choices on the page that shows it.
     TableUpdatePage,
-    /// Open **Labels**: the files for the label printer.
+    /// Go to Release ▸ Labels: the files for the label printer.
     Labels,
     /// The shown table's column chooser.
     TableColumns,

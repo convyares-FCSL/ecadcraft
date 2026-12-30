@@ -304,6 +304,96 @@ pub fn columns(doc: &Document) -> Vec<Column> {
     columns_of(doc, specs)
 }
 
+/// A change to one of a person's own columns of the revision table.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ColumnEdit<'a> {
+    /// A new last column with this header.
+    Add(&'a str),
+    /// Another header for the column of `field`.
+    Rename { field: &'a str, header: &'a str },
+    /// The column of `field` goes from the table. What the revisions say in it stays, and shows again with the column.
+    TakeOut(&'a str),
+}
+
+/// The column lists that `edit` writes, each with its level. A column belongs to the project's standard; the project's own list is
+/// changed too when it has one, as that is the one in use, and is the only one when the project has no standard.
+///
+/// # Errors
+/// A header that is empty, too long, already a column's or holds `,` or `@`; too many columns; Rev or Description taken out.
+pub fn edit_columns(doc: &Document, edit: ColumnEdit<'_>) -> Result<Vec<(ecad_model::registry::Level, String)>, CmdError> {
+    use ecad_model::registry::Level;
+    let own = doc.display().get(COLUMNS_KEY).map(|t| parse_columns(t)).transpose()?;
+    let standard = doc.standard().map(|s| s.values.get(COLUMNS_KEY).map_or_else(|| Ok(builtin_specs()), |t| parse_columns(t))).transpose()?;
+    let mut lists: Vec<(Level, Vec<ColumnSpec>)> = Vec::new();
+    lists.extend(standard.map(|l| (Level::Standard, l)));
+    if own.is_some() || lists.is_empty() {
+        lists.push((Level::Project, own.unwrap_or_else(builtin_specs)));
+    }
+    let shown = columns(doc);
+    let header = match edit {
+        ColumnEdit::Add(h) | ColumnEdit::Rename { header: h, .. } => h.trim(),
+        ColumnEdit::TakeOut(_) => "",
+    };
+    let renamed = match edit {
+        ColumnEdit::Rename { field, .. } => Some(field),
+        _ => None,
+    };
+    if !matches!(edit, ColumnEdit::TakeOut(_)) {
+        if !(1..=MAX_FIELD_CHARS).contains(&header.chars().count()) || header.chars().any(|c| c.is_control() || matches!(c, ',' | '@')) {
+            return Err(CmdError::refused(format!("A column's name is 1 to {MAX_FIELD_CHARS} characters, without a comma or @.")));
+        }
+        if shown.iter().any(|c| Some(c.field.as_str()) != renamed && c.header.to_lowercase() == header.to_lowercase()) {
+            return Err(CmdError::refused(format!("There is a column {header} already.")));
+        }
+    }
+    let field = match edit {
+        ColumnEdit::Add(_) => new_field(header, |f| lists.iter().any(|(_, l)| l.iter().any(|c| c.field == f))),
+        ColumnEdit::Rename { field, .. } | ColumnEdit::TakeOut(field) => field.to_string(),
+    };
+    let mut out = Vec::new();
+    for (level, mut list) in lists {
+        match edit {
+            ColumnEdit::Add(_) => list.push(ColumnSpec { field: field.clone(), header: Some(header.to_string()), width: None }),
+            ColumnEdit::Rename { .. } => {
+                if let Some(c) = list.iter_mut().find(|c| c.field == field) {
+                    c.header = Some(header.to_string());
+                }
+            }
+            ColumnEdit::TakeOut(_) => list.retain(|c| c.field != field),
+        }
+        let text = columns_text(&list);
+        parse_columns(&text)?;
+        out.push((level, text));
+    }
+    Ok(out)
+}
+
+/// A field name for a column headed `header` that `taken` does not have: the built-in field of that header, else the header's
+/// letters and digits, with a number behind them when a column has that name.
+fn new_field(header: &str, taken: impl Fn(&str) -> bool) -> String {
+    let builtin = BUILTIN_HEADERS.iter().zip(FIELDS).find(|(h, _)| h.to_lowercase() == header.to_lowercase()).map(|(_, f)| f);
+    if let Some(f) = builtin.filter(|f| !taken(f)) {
+        return f.to_string();
+    }
+    let plain: String = header.to_lowercase().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '_' }).collect();
+    let plain = plain.trim_matches('_');
+    let stem = if plain.is_empty() { "column" } else { plain };
+    let numbered =
+        |n: usize| if n == 1 { stem.to_string() } else { format!("{}_{n}", stem.get(..stem.len().min(MAX_FIELD_CHARS - 3)).unwrap_or(stem)) };
+    // The list has at most `MAX_COLUMNS` names, so one of these is free.
+    (1..=MAX_COLUMNS + 2).map(numbered).find(|f| is_custom_field(f) && !taken(f)).unwrap_or_else(|| numbered(1))
+}
+
+/// `specs` as [`parse_columns`] reads them.
+fn columns_text(specs: &[ColumnSpec]) -> String {
+    let one = |c: &ColumnSpec| {
+        let header = c.header.as_ref().map(|h| format!(":{h}")).unwrap_or_default();
+        let width = c.width.map(|w| format!("@{w}")).unwrap_or_default();
+        format!("{}{header}{width}", c.field)
+    };
+    specs.iter().map(one).collect::<Vec<_>>().join(", ")
+}
+
 /// The word of [`PAGE_COLUMNS_KEY`] that uses the title block's columns.
 pub const SAME: &str = "same";
 

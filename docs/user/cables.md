@@ -430,7 +430,7 @@ Typed: `cablenew {"cores":"4G","to":{"location":"+FIELD","gland":"M20"}}`,
 ## Import a cable list
 
 A cable list kept in Excel comes in as cables, before or after anything is drawn: **Import** on the ribbon of **Wiring ▸
-Cables**, or **File ▸ Import a list…** with **One row is ▸ A cable**. It is looked at first and imported in one step to undo,
+Cables**. It is looked at first and imported in one step to undo,
 as a [device list](devices.md#import-a-device-list) is.
 
 What a list can have: **Tag** (the one column it must have), Description, Type, Cores, Size, Length, Shield, From location,

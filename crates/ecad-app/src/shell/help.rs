@@ -248,6 +248,7 @@ pub(crate) fn guide_for(w: Workspace, tab: Tab) -> usize {
         (Workspace::Library, _) => "library",
         (Workspace::Simulation, _) => "simulation",
         (Workspace::Release, Tab::Revisions) => "releases",
+        (Workspace::Release, Tab::Labels) => "labels",
         (Workspace::Release, _) => "publish",
     })
 }

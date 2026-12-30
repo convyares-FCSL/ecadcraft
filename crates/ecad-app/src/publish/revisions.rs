@@ -1,25 +1,46 @@
 //! Release ▸ Revisions: the project's revisions as one table on the backdrop, newest first. The first row is the
 //! pending revision: its cells are typed here and written with `revision`, one undo step each. Issued rows
 //! are read. Release, Reopen, Open folder and Issue are the ribbon's; Properties shows the picked revision.
+//! After the six every project has come the project's own columns ([`edit_columns`]): **+ Column** adds one, and a right-click
+//! on its title renames it or takes it out. They are the standard's when the project has one, so a project that starts on it
+//! has them too.
 //!
 //! **Update map:** the copy is `projectprops {}`'s reply, read again (with the release folders on disk) only
 //! when the project's change count moves.
 
 use ecad_electrical::pages::commands::props::{Projectprops, ProjectpropsParams, Revision, RevisionParams};
-use ecad_electrical::releases::revisions::SIX;
-use ecad_widgets::table::{Cell, Changed, Column, ColumnId, Table, TableEvent, TableSource, Width};
+use ecad_electrical::releases::revisions::{COLUMNS_KEY, ColumnEdit, SIX, edit_columns};
+use ecad_electrical::styles::commands::defaults::{self as default_cmds, Target};
+use ecad_widgets::table::{Cell, Changed, Column, ColumnId, MenuItem, Table, TableEvent, TableSource, Width};
 use ecad_widgets::tokens::{space, ui_type};
 use eframe::egui::{self, Rect};
 
 use crate::commands::ribbon::RevisionRun;
 use crate::reports::report::DASH;
 use crate::settings::sheets::{RevRow, Revisions};
-use crate::shell::app::App;
+use crate::shell::app::{App, NameBoxKind};
 use crate::shell::ribbon::Greyed;
 use crate::workspace::panels::Stack;
 
 const STATE: ColumnId = ColumnId(6);
 const FOLDER: ColumnId = ColumnId(7);
+/// The first id of the project's own columns.
+const OWN: u16 = 16;
+/// The stable id of **+ Column**, and its room in the table's head.
+pub const NEW_COLUMN: &str = "ecad.publish.revisions.new_column";
+const NEW_COLUMN_W: f32 = 120.0;
+
+/// An id for each of `fields`, the project's own columns. It comes from the field's name, so what a person chose for a column
+/// (its width, its place) stays with it when another is taken out.
+fn own_ids(fields: &[(String, String)]) -> Vec<ColumnId> {
+    let mut out: Vec<ColumnId> = Vec::new();
+    for (field, _) in fields {
+        let from = field.bytes().fold(0_u32, |h, b| h.wrapping_mul(31).wrapping_add(u32::from(b)));
+        let id = |k: u32| ColumnId(OWN + u16::try_from(from.wrapping_add(k) % 60_000).unwrap_or(0));
+        out.extend((0..=u32::from(OWN)).map(id).find(|i| !out.contains(i)));
+    }
+    out
+}
 
 #[derive(Debug, Default)]
 pub(crate) struct Rows {
@@ -27,6 +48,9 @@ pub(crate) struct Rows {
     /// The pending row's six values, then the issued rows, newest first.
     pending: [String; 6],
     issued: Vec<RevRow>,
+    /// The project's own columns: each one's id, field and title, and what the pending row says in it.
+    own: Vec<(ColumnId, String, String)>,
+    own_pending: Vec<String>,
     keys: Vec<usize>,
     writable: bool,
 }
@@ -41,6 +65,11 @@ impl TableSource for Rows {
     }
     fn cell(&self, k: usize, col: ColumnId) -> Cell {
         let read = |t: &str| Cell::Read { text: if t.is_empty() { DASH.into() } else { t.to_string() }, go: false };
+        if let Some(i) = self.own.iter().position(|o| o.0 == col) {
+            let said = if k == 0 { self.own_pending.get(i) } else { self.issued.get(k - 1).and_then(|r| r.extra.get(i)) };
+            let said = said.map_or("", String::as_str);
+            return if k == 0 && self.writable { Cell::Input(said.to_string()) } else { read(said) };
+        }
         let field = usize::from(col.0);
         // Row 0 is the pending revision.
         if k == 0 {
@@ -65,6 +94,31 @@ impl TableSource for Rows {
             _ => r.fields.get(field).map_or(Cell::Empty, |v| read(v)),
         }
     }
+    fn column_menu(&self, col: ColumnId) -> Vec<MenuItem> {
+        if !self.writable || !self.own.iter().any(|o| o.0 == col) {
+            return Vec::new();
+        }
+        [ecad_text_macros::tr!("publish.revisions.rename_column"), ecad_text_macros::tr!("publish.revisions.take_out")]
+            .map(|w| MenuItem { label: w.to_string(), greyed: None, key: None })
+            .into()
+    }
+}
+
+/// The table's columns: the six, the project's own, then the state and the release folder.
+fn table_columns(own: &[(ColumnId, String, String)]) -> Vec<Column> {
+    let set = |i: u16, title: &'static str, w: f32| Column::set(i, title, Width::Initial(w));
+    let mut cols = vec![
+        set(0, ecad_text_macros::en!("history.release_dialog.rev"), 80.0),
+        set(1, ecad_text_macros::en!("history.release_dialog.date"), 130.0),
+        set(2, ecad_text_macros::en!("cables.editor.description"), 420.0),
+        set(3, ecad_text_macros::en!("history.release_dialog.drawn"), 130.0),
+        set(4, ecad_text_macros::en!("history.release_dialog.checked"), 130.0),
+        set(5, ecad_text_macros::en!("history.release_dialog.approved"), 130.0),
+    ];
+    cols.extend(own.iter().map(|(id, _, title)| Column::set(id.0, title.clone(), Width::Initial(130.0))));
+    cols.push(Column::read(STATE.0, ecad_text_macros::en!("plc.list.state"), Width::Initial(100.0)));
+    cols.push(Column::read(FOLDER.0, ecad_text_macros::en!("publish.revisions.released_to"), Width::Remainder));
+    cols
 }
 
 /// Release ▸ Revisions' state.
@@ -78,6 +132,8 @@ pub struct RevisionsView {
     custom_pending: Vec<String>,
     /// The branch shown when it is not a release line: a revision is issued on main.
     off_main: Option<String>,
+    /// The name of the project's standard, when it has one.
+    standard: Option<String>,
     error: Option<String>,
     seen: Option<u64>,
 }
@@ -86,28 +142,14 @@ impl Default for RevisionsView {
     fn default() -> Self {
         let mut table = Table::new("ecad.publish.revisions", "revisions");
         table.toolbar = false;
-        let col =
-            |i: usize, title: &'static str, w: Width, set: bool| if set { Column::set(i as u16, title, w) } else { Column::read(i as u16, title, w) };
         Self {
-            rows: Rows {
-                cols: vec![
-                    col(0, ecad_text_macros::en!("history.release_dialog.rev"), Width::Initial(80.0), true),
-                    col(1, ecad_text_macros::en!("history.release_dialog.date"), Width::Initial(130.0), true),
-                    col(2, ecad_text_macros::en!("cables.editor.description"), Width::Initial(420.0), true),
-                    col(3, ecad_text_macros::en!("history.release_dialog.drawn"), Width::Initial(130.0), true),
-                    col(4, ecad_text_macros::en!("history.release_dialog.checked"), Width::Initial(130.0), true),
-                    col(5, ecad_text_macros::en!("history.release_dialog.approved"), Width::Initial(130.0), true),
-                    col(usize::from(STATE.0), ecad_text_macros::en!("plc.list.state"), Width::Initial(100.0), false),
-                    col(usize::from(FOLDER.0), ecad_text_macros::en!("publish.revisions.released_to"), Width::Remainder, false),
-                ],
-                keys: vec![0],
-                ..Rows::default()
-            },
+            rows: Rows { cols: table_columns(&[]), keys: vec![0], ..Rows::default() },
             table,
             stack: Stack::new(1),
             custom: Vec::new(),
             custom_pending: Vec::new(),
             off_main: None,
+            standard: None,
             error: None,
             seen: None,
         }
@@ -115,6 +157,14 @@ impl Default for RevisionsView {
 }
 
 impl RevisionsView {
+    /// Where a new column goes, in words.
+    pub(crate) fn belongs(&self) -> String {
+        match &self.standard {
+            Some(name) => ecad_text_macros::tr!("publish.revisions.column_is_the_standards", name = name.clone()),
+            None => ecad_text_macros::tr!("publish.revisions.column_is_the_projects").to_string(),
+        }
+    }
+
     /// The row picked; row 0 is the pending revision.
     pub fn picked_key(&self) -> Option<usize> {
         self.table.selection.cursor().or_else(|| self.table.selection.keys().iter().next().copied())
@@ -164,11 +214,16 @@ impl App {
         let Ok(reply) = self.call::<Projectprops>(ProjectpropsParams::default()) else { return };
         let mut model = Revisions::from_reply(&reply, read_only || off_main.is_some());
         self.fill_folders(&mut model);
+        let standard = self.read_doc(|doc| doc.standard().map(|s| s.header.name.to_string())).flatten();
         let v = &mut self.shell.revisions;
         v.rows.pending = model.pending.clone();
         v.rows.issued = model.issued.clone();
         v.rows.keys = (0..=v.rows.issued.len()).collect();
         v.rows.writable = !model.read_only;
+        v.rows.own = own_ids(&model.custom).into_iter().zip(&model.custom).map(|(id, (f, h))| (id, f.clone(), h.clone())).collect();
+        v.rows.own_pending = model.custom_pending.clone();
+        v.rows.cols = table_columns(&v.rows.own);
+        v.standard = standard;
         v.custom = model.custom.clone();
         v.custom_pending = model.custom_pending.clone();
         v.off_main = off_main;
@@ -194,7 +249,7 @@ impl App {
         let v = &self.shell.revisions;
         let issued = || Err(Greyed::from(ecad_text_macros::tr!("publish.revisions.pick_an_issued_revision_first").to_string()));
         match run {
-            RevisionRun::Issue => Ok(()),
+            RevisionRun::Issue | RevisionRun::AddPage | RevisionRun::Columns => Ok(()),
             RevisionRun::Compare | RevisionRun::Clouds if v.rows.issued.is_empty() => {
                 Err(Greyed::from(ecad_text_macros::tr!("shell.compare.nothing_issued").to_string()))
             }
@@ -215,6 +270,8 @@ impl App {
         match run {
             // Issuing without a release has its own question and rules: the Revisions window asks them.
             RevisionRun::Issue => self.open_revisions(),
+            RevisionRun::AddPage => self.open_add_page_of((ecad_model::GenKind::Revisions, None)),
+            RevisionRun::Columns => v.table.columns_open = true,
             RevisionRun::Compare => match v.picked_issued().and_then(|r| r.fields.first().cloned()) {
                 Some(rev) => self.compare(Some(rev), None),
                 None => self.open_compare(),
@@ -242,6 +299,29 @@ impl App {
         }
     }
 
+    /// Name the column `column` of the table, or a new one, `name`: the refusal, if any.
+    pub(crate) fn name_revision_column(&mut self, column: Option<ColumnId>, name: &str) -> Option<String> {
+        let field = match column {
+            None => None,
+            Some(id) => Some(self.shell.revisions.rows.own.iter().find(|o| o.0 == id)?.1.clone()),
+        };
+        self.edit_revision_columns(match &field {
+            None => ColumnEdit::Add(name),
+            Some(field) => ColumnEdit::Rename { field, header: name },
+        })
+    }
+
+    /// Write the column lists `edit` changes, each at its level: the refusal, if any.
+    fn edit_revision_columns(&mut self, edit: ColumnEdit<'_>) -> Option<String> {
+        let lists = match self.read_doc(|doc| edit_columns(doc, edit))? {
+            Ok(lists) => lists,
+            Err(e) => return Some(e.to_string()),
+        };
+        lists.into_iter().find_map(|(level, text)| {
+            self.run_typed::<default_cmds::Setdefault>(&default_cmds::call(COLUMNS_KEY, level, Target::Project, Some(&text)))
+        })
+    }
+
     /// Release ▸ Revisions: the table, as one panel on the backdrop.
     pub(crate) fn revisions_view(&mut self, ui: &mut egui::Ui, main: Rect) {
         if !self.project_open() {
@@ -252,6 +332,7 @@ impl App {
         crate::shell::fill(ui, main, s.backdrop);
         let mut asks: Vec<String> = Vec::new();
         let mut open_folder = None;
+        let (mut new_column, mut on_title) = (false, None);
         crate::shell::in_rect(ui, main, "ecad.publish.revisions.view", |ui| {
             let v = &mut self.shell.revisions;
             let inside = Stack::inside(ui);
@@ -267,7 +348,14 @@ impl App {
                     ecad_text_macros::tr!("history.release_dialog.rev"),
                     ecad_text_macros::tr!("history.panel.pending")
                 );
-                if !v.stack.head(ui, 0, ecad_text_macros::tr!("inspector.page.revisions"), "", &summary) {
+                let tools = |ui: &mut egui::Ui| {
+                    let words = ecad_text_macros::tr!("publish.revisions.plus_column");
+                    let add = ui.add_enabled_ui(v.rows.writable, |ui| ui.add(ecad_widgets::prim::Button::new(words).small())).inner;
+                    ecad_widgets::prim::author_id(&add, NEW_COLUMN);
+                    new_column = add.on_hover_text(ecad_text_macros::tr!("publish.revisions.new_column")).clicked();
+                };
+                let title = ecad_text_macros::tr!("inspector.page.revisions");
+                if !v.stack.head_with(ui, 0, title, "", &summary, NEW_COLUMN_W, tools, |_| {}) {
                     return;
                 }
                 let note = |ui: &mut egui::Ui, words: &str, ink| {
@@ -296,8 +384,13 @@ impl App {
                         match e {
                             // The pending row's cells: one `revision` each.
                             TableEvent::Commit { key: 0, col, value } => {
-                                let Some(f) = SIX.get(usize::from(col.0)) else { continue };
-                                if v.rows.pending.get(usize::from(col.0)).is_some_and(|was| was.trim() != value.trim()) {
+                                let own = v.rows.own.iter().position(|o| o.0 == col);
+                                let (f, was) = match own {
+                                    Some(i) => (v.rows.own.get(i).map(|o| o.1.as_str()), v.rows.own_pending.get(i)),
+                                    None => (SIX.get(usize::from(col.0)).copied(), v.rows.pending.get(usize::from(col.0))),
+                                };
+                                let Some(f) = f else { continue };
+                                if was.is_some_and(|was| was.trim() != value.trim()) {
                                     let p = RevisionParams::one(f, (!value.trim().is_empty()).then(|| value.trim().to_string()));
                                     asks.extend(ecad_engine::commands::line::<Revision>(&p).ok());
                                 }
@@ -310,9 +403,18 @@ impl App {
                             _ => {}
                         }
                     }
+                    on_title = v.table.take_column_menu();
                 });
             });
         });
+        if new_column {
+            self.open_name_box(NameBoxKind::RevisionColumn(None), String::new());
+        }
+        match on_title.and_then(|(id, item)| Some((self.shell.revisions.rows.own.iter().find(|o| o.0 == id)?.clone(), item))) {
+            Some(((id, _, title), 0)) => self.open_name_box(NameBoxKind::RevisionColumn(Some(id)), title),
+            Some(((_, field, _), _)) => self.shell.revisions.error = self.edit_revision_columns(ColumnEdit::TakeOut(&field)),
+            None => {}
+        }
         for l in asks {
             let refused = self.run_line_refusal(&l).map(|e| e.to_string());
             self.shell.revisions.error = refused;

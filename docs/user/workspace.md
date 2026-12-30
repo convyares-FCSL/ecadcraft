@@ -8,7 +8,7 @@ what it is for. Tools and keys are in [Drawing](drawing.md).
 From the left:
 
 - **The ECAD mark**, **Home** (F12: the start page over the project, [Projects](projects.md#home)) and **File**: New
-  project, Open project…, Save As…, Close project; Import a list…; Print…, Release, Settings ([Projects](projects.md)). Then **Undo**
+  project, Open project…, Save As…, Close project; **Print…** (it opens [Publish](publish.md)), **Release** (it opens [Revisions](releases.md)) and Settings ([Projects](projects.md)). Then **Undo**
   and **Redo**, and the project and the page shown (`demo › 2 Motor starter`).
 - **Search commands** (Ctrl+Space), centred: pages, tags, symbols and actions. Enter or a click on an
   action runs it on the selection or starts its tool.
@@ -34,7 +34,7 @@ order: **Draw**, **Devices**, **Terminals**, **PLC**, **Wiring**, **Panels**, **
 | **Devices**, **Terminals**, **PLC**, **Wiring**, **Calculations** | Lists of the whole project, one tab each ([below](#the-lists)) |
 | **Panels** | Panel layout pages, their way to 3D, and the list of enclosures with what is in them ([Panel layout](panel-layout.md)) |
 | **Library** | The symbol library and the symbol builder ([Library](library.md)) |
-| **Release** | **Publish** (output sets, the pages to print, PDF and DXF: [Publish](publish.md)), **Revisions** ([Releases](releases.md)) and **Checks** ([Checks](checks.md)) |
+| **Release** | **Publish** (output sets, the pages to print, PDF and DXF: [Publish](publish.md)), **Revisions** ([Releases](releases.md)), **Labels** (the files for the label printer: [Labels](labels.md)) and **Checks** ([Checks](checks.md)) |
 | **Simulation** | The pages of Draw with the circuit working on them, what to operate and watch, a graph, and tests ([Simulation](simulation.md)) |
 
 ECAD never changes workspace by itself, and a page opens where you are. Pick a panel layout page in the Page browser or the bottom bar while
@@ -143,7 +143,7 @@ Release ▸ **Checks** is one too.
   number…), which runs the same commands as editing on the page.
 
 The ribbon's groups stand in one order on every list: **Rows**, **Go to**, the list's own groups, **Show** (**Group**,
-**Columns**), **Data** (**Import**, **Export**) and **Report** (**Add to project** or **Update page**, **Labels**). A list has only the
+**Columns**), **Data** (**Import**, **Export**) and **Report** (**Add to project** or **Update page**). A list has only the
 buttons that do something on it. A group whose name has a small arrow has more in its panel: click the name.
 Terminals ▸ Strips has two lists, so in place of **Rows** and **Go to** it has a group for each thing you work on: **Strip**,
 **Terminal** and **Accessory** ([Terminal strips](terminal-strips.md)).

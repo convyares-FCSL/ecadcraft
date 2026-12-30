@@ -82,6 +82,8 @@ pub enum NameBoxKind {
     PanelSize(ecad_model::PanelItemId, &'static str),
     /// `setprop` of this reference with the typed name.
     ReferenceName(ecad_model::AidId),
+    /// Release ▸ Revisions: a new column of the typed name, or another name for this one of the table.
+    RevisionColumn(Option<ecad_widgets::table::ColumnId>),
 }
 
 /// The small name box opened by Rename Page and the wheel's edits of one text: prefilled, OK or Enter runs one command (one transaction,
@@ -485,8 +487,6 @@ pub struct Dialogs {
     pub find_text: Option<crate::pages::find_text::FindText>,
     /// The Print window, when open.
     pub print: Option<crate::publish::to_printer::PrintDialog>,
-    /// The Labels dialog, when open.
-    pub labels: Option<crate::reports::labels::LabelsDialog>,
     /// The Save as Excel dialog, when open.
     pub excel: Option<crate::lists::excel_dialog::ExcelDialog>,
     /// The Import a list dialog, when open.
@@ -674,7 +674,6 @@ impl App {
                 take_off: None,
                 find_text: None,
                 print: None,
-                labels: None,
                 excel: None,
                 import_list: None,
                 add_page: None,
@@ -907,7 +906,6 @@ impl App {
         self.delete_enclosure_window(ui.ctx());
         self.sure_window(ui.ctx());
         self.import_list_window(ui.ctx());
-        self.labels_window(ui.ctx());
         self.print_to_paper_window(ui.ctx());
         self.excel_window(ui.ctx());
         self.add_page_window(ui.ctx());
