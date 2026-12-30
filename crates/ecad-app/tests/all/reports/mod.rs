@@ -21,6 +21,7 @@ mod plain_lists;
 pub(crate) mod printed;
 mod publish_groups;
 mod purchase_list;
+mod revision_columns;
 mod row_of_line;
 mod to_page;
 mod to_printer;

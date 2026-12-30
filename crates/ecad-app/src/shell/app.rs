@@ -82,6 +82,8 @@ pub enum NameBoxKind {
     PanelSize(ecad_model::PanelItemId, &'static str),
     /// `setprop` of this reference with the typed name.
     ReferenceName(ecad_model::AidId),
+    /// Release ▸ Revisions: a new column of the typed name, or another name for this one of the table.
+    RevisionColumn(Option<ecad_widgets::table::ColumnId>),
 }
 
 /// The small name box opened by Rename Page and the wheel's edits of one text: prefilled, OK or Enter runs one command (one transaction,

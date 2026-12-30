@@ -431,7 +431,7 @@ What someone meets in the first ten minutes, and the settings everyone gets lost
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
 | REP-34 W | Release opens on **Publish** each time. Its folders fold, and the pages can be grouped by nothing, by folder or by type | Built | Owner |
-| REP-35 | **Release ▸ Revisions** shows your own revision columns and lets you add, name and take them out there; **Add to project** makes the revision page. A column of your own belongs to your standard, so every new project has it | Columns are in Settings, never shown in the list; the page is made from the Browser | Owner |
+| REP-35 W | **Release ▸ Revisions** shows your own revision columns and lets you add, name and take them out there; **Add to project** makes the revision page. A column of your own belongs to your standard, so every new project has it | Built | Owner |
 | REP-36 W | Labels for the printer are made in one place, **Release ▸ Labels**, from any list | Built | Owner |
 | REP-41 | How the pages of a printed book are numbered, chosen in **Publish**: as in the project, or counted from the first page printed. Design first | Publish says **Numbering: Book** and offers nothing else | Design |
 | REP-42 | Rows of a report that say the same joined into one, by a choice in the report's setup | Not built | Design |

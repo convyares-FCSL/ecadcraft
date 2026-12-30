@@ -11,13 +11,26 @@ file: `The project has no file yet: use Save As first, so the revision is kept w
 ## Release ▸ Revisions
 
 **Release ▸ Revisions** is the table of the project's revisions: the pending one first, marked `pending`,
-then every issued one, newest first (Rev, Date, Description, Drawn, Checked, Approved, State, Released
+then every issued one, newest first (Rev, Date, Description, Drawn, Checked, Approved, [your own columns](#columns-of-your-own), State, Released
 to). The pending row's cells are typed in place, one undo step each; issued rows are read. **Properties**
 shows the picked revision: Identity, People, the project's own revision columns, and where it was
 released to. Settings ▸ Project info ▸ **Revisions…** comes here.
 
 The ribbon: **Release** (below), **Issue** (it opens the Revisions window, which asks first), **Reopen**
-and **Open folder** for the picked issued revision, **History**, and **Compare** (below).
+and **Open folder** for the picked issued revision, **History**, and **Compare** (below). **Add to project**
+opens Add to project on the revision page, which lists the revisions in the book ([Reports](reports.md)), and **Columns** chooses which
+columns the table shows you.
+
+## Columns of your own
+
+**+ Column** over the table adds a column, such as `Customer order`: type its name. It stands after Approved, in the
+revision table of the title block and on the revision page too, and you type in it in the pending row. Right-click its title for
+**Rename column** and **Take it out**. A column taken out leaves the table; what the revisions say in it is kept, and shows again
+when you add a column of the name it was first given. A table has at most 10 columns; Rev and Description always stay.
+
+A column belongs to the project's standard, so a project that starts on that standard has it too. In a project with no standard
+of its own (it uses the built-in IEC) the column is this project's alone; the box that asks its name says which.
+A revision page with a column list of its own ([below](#pending-changes)) keeps to that list.
 
 ## The Revisions window
 

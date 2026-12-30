@@ -19,6 +19,10 @@ pub enum RevisionRun {
     Compare,
     /// Draw revision clouds round what changed since the last one issued.
     Clouds,
+    /// Add the page of the revisions to the book.
+    AddPage,
+    /// Choose which columns the table shows.
+    Columns,
 }
 
 impl RevisionRun {
@@ -31,6 +35,8 @@ impl RevisionRun {
             RevisionRun::OpenFolder => Window("opens the release folder in the operating system's file manager"),
             RevisionRun::Compare => Command("comparerevisions"),
             RevisionRun::Clouds => Command("cloudchanges"),
+            RevisionRun::AddPage => Command("newpage"),
+            RevisionRun::Columns => Window("which columns the person's own table shows"),
         }
     }
 }
@@ -158,4 +164,6 @@ const REVISIONS: &[Group] = &[
         ],
         &[],
     ),
+    g("Report", 1, &[b("Add to project", Icon::NewPage, None, Run::Shell(ShellRun::Revision(RevisionRun::AddPage)))], &[]),
+    g("Show", 1, &[b("Columns", Icon::Table, None, Run::Shell(ShellRun::Revision(RevisionRun::Columns)))], &[]),
 ];

@@ -1,11 +1,29 @@
 {
   "en": {
-    "reports.labels.for_the_printer": "The wires, cables, terminals and devices of the project's lists, one label a row, for the label printer's program."
+    "reports.labels.for_the_printer": "The wires, cables, terminals and devices of the project's lists, one label a row, for the label printer's program.",
+    "publish.revisions.plus_column": "+ Column",
+    "publish.revisions.new_column": "New column",
+    "publish.revisions.rename_column": "Rename column",
+    "publish.revisions.take_out": "Take it out",
+    "publish.revisions.column_is_the_standards": "The column belongs to the standard {name}: a project that starts on it has it too.",
+    "publish.revisions.column_is_the_projects": "The project has no standard of its own, so the column is this project's alone. Make one in Settings ▸ Standards for a column that other projects have too."
   },
   "fr": {
-    "reports.labels.for_the_printer": "Les fils, câbles, bornes et appareils des listes du projet, une étiquette par ligne, pour le logiciel de l'imprimante d'étiquettes."
+    "reports.labels.for_the_printer": "Les fils, câbles, bornes et appareils des listes du projet, une étiquette par ligne, pour le logiciel de l'imprimante d'étiquettes.",
+    "publish.revisions.plus_column": "+ Colonne",
+    "publish.revisions.new_column": "Nouvelle colonne",
+    "publish.revisions.rename_column": "Renommer la colonne",
+    "publish.revisions.take_out": "La retirer",
+    "publish.revisions.column_is_the_standards": "La colonne appartient à la norme {name} : un projet qui part d'elle l'a aussi.",
+    "publish.revisions.column_is_the_projects": "Le projet n'a pas de norme propre : la colonne n'est que dans ce projet. Créez une norme dans Paramètres ▸ Normes pour une colonne que d'autres projets ont aussi."
   },
   "de": {
-    "reports.labels.for_the_printer": "Die Drähte, Kabel, Klemmen und Betriebsmittel aus den Listen des Projekts, eine Beschriftung je Zeile, für das Programm des Etikettendruckers."
+    "reports.labels.for_the_printer": "Die Drähte, Kabel, Klemmen und Betriebsmittel aus den Listen des Projekts, eine Beschriftung je Zeile, für das Programm des Etikettendruckers.",
+    "publish.revisions.plus_column": "+ Spalte",
+    "publish.revisions.new_column": "Neue Spalte",
+    "publish.revisions.rename_column": "Spalte umbenennen",
+    "publish.revisions.take_out": "Entfernen",
+    "publish.revisions.column_is_the_standards": "Die Spalte gehört zur Norm {name}: Ein Projekt, das mit ihr beginnt, hat sie auch.",
+    "publish.revisions.column_is_the_projects": "Das Projekt hat keine eigene Norm, daher gehört die Spalte nur zu diesem Projekt. Legen Sie unter Einstellungen ▸ Normen eine an, damit andere Projekte die Spalte auch haben."
   }
 }
