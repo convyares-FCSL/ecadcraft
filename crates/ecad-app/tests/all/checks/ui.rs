@@ -327,6 +327,49 @@ fn the_demo_labels_and_the_checks_tab_go_to_a_row() {
     h.run_steps(3);
     click(&mut h, &panel::row_label(&pin));
 
+    // -B01:1 without its line: a click on its row goes to page 4, selects the sensor and rings the pin, not the symbol. The demo
+    // wires every pin, so the line is taken away here.
+    let (point, at, line) = {
+        let d = doc(&mut h);
+        let name = |t| ecad_electrical::wires::words::point_words(&d, t);
+        let drawn = ecad_model::connectivity::derive::connection_point_positions(&d, p4);
+        let (point, _, at) = drawn.into_iter().find(|(t, ..)| name(*t) == "-B01:1").expect("the sensor's first pin");
+        let route = d.routes_at(point).next().expect("the demo wires it");
+        let rep = d.representations_of(ecad_model::Subject::Route(route)).map(|(_, r)| r.clone()).find(|r| r.page == p4).unwrap();
+        let t = h.state_mut();
+        let p = t.project().unwrap().clone();
+        let line = p.read(&mut t.cad.session, |p, _| p.pages[&p4].map.item(rep.items[0])).unwrap().unwrap();
+        (point, at, line)
+    };
+    let unwired = |h: &H| {
+        let of_pin = |r: &&panel::Row| r.check.kind == Kind::Unconnected && r.check.object == ecad_electrical::checks::Object::ConnectionPoint(point);
+        h.state().panel.checks.rows().iter().find(of_pin).cloned()
+    };
+    assert_eq!(unwired(&h), None);
+    h.state_mut().cad.run("erase", serde_json::json!({"handles": [line.hex()]})).unwrap();
+    h.state_mut().show_page(p1).unwrap();
+    h.state_mut().cad.session.set_selection(Vec::new());
+    h.state_mut().show_list(ecad_app::shell::ListsView::Checks);
+    h.run_steps(3);
+    let open = unwired(&h).expect("a row of the pin");
+    assert_eq!((open.check.which().as_str(), open.locator.as_str(), ring_of(&mut h)), ("-B01:1", "4/B5", None));
+    super::notes::open_notes_of(&mut h, &open);
+    click(&mut h, &panel::row_label(&open));
+    assert_eq!(h.state().panel.active, Some(p4));
+    let sensor = {
+        let c = doc(&mut h).connection_points()[&point].device().unwrap();
+        let t = h.state_mut();
+        let p = t.project().unwrap().clone();
+        p.read(&mut t.cad.session, |p, _| ecad_engine::checks::handles_of(p, p4, ecad_electrical::checks::Object::Device(c))).unwrap()
+    };
+    assert!(!sensor.is_empty() && h.state().cad.session.selection() == sensor, "the sensor is selected");
+    let ring = ring_of(&mut h).expect("a ring");
+    assert!(ring.0 == p4 && ring.1.near(at, 1e-6) && !ring.1.near(pin.check.at.unwrap(), 1.0), "{ring:?} is not on the pin at {at:?}");
+    save(&h, &deltas, "022-checks-pin.png");
+    ok(&mut h, "u");
+    h.run_steps(3);
+    assert_eq!(unwired(&h), None, "the line is there again");
+
     // A T not joined on a new page: its row, then Join (the line's end lands on the
     // other line, a T; no junction device).
     ok(&mut h, r#"newpage {"title":"Tee"}"#);

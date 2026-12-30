@@ -2,6 +2,7 @@
 //! the project can change meanwhile, and that nothing of the trial stays.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use ecad_electrical::{CmdError, ErrorKind};
 use ecad_engine::Persistence;
@@ -22,6 +23,8 @@ use crate::history::branches_and_versions::{TempDir, raw};
 
 /// How near a click has to be, in millimetres.
 const PICK: f64 = 1.0;
+/// A slice of real time that is never over: all of a frame is done, however slow the computer is.
+const WHOLE: Duration = Duration::MAX;
 
 /// The power circuit on page 1; the coil, the buttons and the holding contact on page 2.
 pub(super) struct Starter {
@@ -149,7 +152,7 @@ impl Starter {
 
     /// Lets time pass as a window does, frame by frame.
     fn wait(&mut self, frames: usize) {
-        self.h.cfg(|p| (0..frames).for_each(|_| _ = p.trial_mut().unwrap().advance(20.0)));
+        self.h.cfg(|p| (0..frames).for_each(|_| _ = p.trial_mut().unwrap().advance_within(20.0, WHOLE)));
     }
 
     fn picture(&mut self, page: PageId) -> Arc<Picture> {
@@ -400,7 +403,7 @@ fn time_passes_at_its_speed_and_never_much_at_once() {
     let mut s = Starter::started(0x57);
     s.h.cfg(|p| {
         let trial = p.trial_mut().unwrap();
-        assert!(trial.advance(1_000_000.0));
+        assert!(trial.advance_within(1_000_000.0, WHOLE));
         assert_eq!(trial.run().now_ms(), u64::from(MOST_MS));
         trial.reset();
         trial.set_speed(0.25);
@@ -418,6 +421,90 @@ fn time_passes_at_its_speed_and_never_much_at_once() {
         assert_eq!(trial.run().now_ms(), 24);
         assert_eq!(trial.shows, Shows { flow: true, potentials: true, figures: true });
     });
+}
+
+/// A relay in series with its own break contact, tried: it switches itself off and on again as long as it has a supply.
+fn chattering(seed: u64) -> (H, DeviceId) {
+    let mut made = H::new(seed);
+    let h = &mut made;
+    h.run("setdefault", json!({"key": "wiring.incoming_supply", "value": "400/230 V 3~ 50 Hz"})).unwrap();
+    let page = h.first_page();
+    let relay = place(h, "coil", (50.0, 90.0));
+    set(h, relay, "rating", "230VAC 12W");
+    add(h, "nc", relay, (50.0, 150.0));
+    let mut at: Vec<Pt> = connection_point_positions(&h.doc(), page).into_iter().map(|(_, _, p)| p).collect();
+    at.sort_by(|a, b| b.y.total_cmp(&a.y));
+    let [feed, out, a1, a2] = at.as_slice() else { panic!("a contact over a coil: {at:?}") };
+    arrow(h, "L1", Pt::new(50.0, 200.0), *feed);
+    line(h, &[*out, *a1]);
+    arrow(h, "N", Pt::new(50.0, 60.0), *a2);
+    h.cfg(|p| p.start_trial().map(|_| ())).unwrap();
+    (made, relay)
+}
+
+/// A frame ends when its slice of real time is over, and what was not done of it never comes later.
+#[test]
+fn a_relay_that_chatters_holds_no_frame_up() {
+    let (mut h, _) = chattering(0x60);
+    h.cfg(|p| {
+        let trial = p.trial_mut().unwrap();
+        let before = trial.run().solved();
+        assert!(trial.advance_within(1_000_000.0, WHOLE));
+        assert_eq!(trial.run().now_ms(), u64::from(MOST_MS));
+        assert!(trial.run().solved() > before + 10, "it has to be worked out again and again");
+
+        trial.reset();
+        trial.set_speed(10.0);
+        for frame in 1..=20 {
+            let (moved, solved) = (trial.moved(), trial.run().solved());
+            assert!(trial.advance_within(100.0, Duration::ZERO));
+            assert_eq!(trial.run().now_ms(), frame * 5, "the least that passes, and nothing of the frames before");
+            assert!(trial.run().solved() <= solved + 1 && trial.moved() > moved);
+        }
+        assert!(trial.advance_within(2.0, WHOLE));
+        assert_eq!(trial.run().now_ms(), 120, "with time enough again it goes on at its speed, and catches up on nothing");
+
+        // One step is a person's, and is done whole.
+        trial.step_ms = MOST_MS;
+        trial.step();
+        assert_eq!(trial.run().now_ms(), 120 + u64::from(MOST_MS));
+    });
+}
+
+/// How much of each frame there was time for, and how long the frames are, make a test longer to watch and change nothing of what comes of it.
+#[test]
+fn what_comes_of_a_test_hangs_on_no_computers_speed() {
+    use ecad_engine::simulation::batch::Batch;
+    use ecad_engine::simulation::drawn::Drawn;
+    use ecad_simulation::script::Script;
+    use ecad_simulation::setup::Setup;
+    let (mut h, relay) = chattering(0x61);
+    let relay = ecad_electrical::devices::tags::tag_shown_of(&h.doc(), relay).unwrap();
+    // Times that are no whole steps, and one check that fails at the end.
+    let steps = json!([{"wait_ms": 3}, {"check": relay, "is": "on", "within_ms": 200}, {"check": relay, "is": "off", "within_ms": 201},
+        {"wait_ms": 333}, {"do": "lose", "what": "L1"}, {"wait_ms": 52}, {"check": relay, "is": "on", "within_ms": 101}]);
+    let test = Script::from_json(&json!({"format": "ecad-test/1", "test": "chatters", "steps": steps}).to_string()).unwrap();
+    let mut batch = Batch::one(Drawn::new(h.p(|p| p.ledger.shared()), None, &[]), &test, &Setup::default(), &[]).unwrap();
+    let came = (0..1_000).find_map(|_| batch.go_on(Duration::ZERO).unwrap()).expect("it ends");
+    let want = &came.tests()[0];
+    assert_eq!(want.steps.iter().map(|s| s.ok).collect::<Vec<_>>().last(), Some(&Some(false)), "{want:?}");
+    assert!(want.steps.iter().rev().skip(1).all(|s| s.ok != Some(false) && s.at_ms.is_some()), "every other step is done: {want:?}");
+
+    let mut frames = Vec::new();
+    for (real_ms, slice) in [(17.0, WHOLE), (17.0, Duration::ZERO), (500.0, WHOLE), (500.0, Duration::ZERO), (0.7, WHOLE)] {
+        let (came, took) = h.cfg(|p| {
+            let trial = p.trial_mut().unwrap();
+            trial.begin_test(&test).unwrap();
+            let took = (1..5_000).find(|_| {
+                trial.advance_within(real_ms, slice);
+                !trial.is_testing()
+            });
+            (trial.outcome().unwrap().clone(), took.expect("it ends"))
+        });
+        assert_eq!(&*came, want, "frames of {real_ms} ms, {slice:?} for each");
+        frames.push(took);
+    }
+    assert!(frames[1] > frames[0] && frames[3] > frames[2], "it is only spread over more frames: {frames:?}");
 }
 
 #[test]
@@ -494,13 +581,13 @@ fn a_test_drives_the_circuit_shown_and_leaves_its_faults() {
     s.h.cfg(|p| {
         let trial = p.trial_mut().unwrap();
         trial.begin_test(&script).unwrap();
-        trial.advance(50.0);
+        trial.advance_within(50.0, WHOLE);
         assert_eq!((trial.is_testing(), trial.test_step(), trial.run().now_ms()), (true, Some(1), 50), "it begins at time 0");
         assert_eq!((trial.run().state(stop), trial.run().state(motor)), (Some(State::Off), Some(State::Broken)));
         assert_eq!(trial.act(Act::Press(stop)), Err(NotDone::TestRuns));
         trial.mend_all();
         assert_eq!(trial.run().state(motor), Some(State::Broken));
-        trial.advance(500.0);
+        trial.advance_within(500.0, WHOLE);
         assert!(!trial.is_testing() && trial.outcome().unwrap().passed);
         assert_eq!(trial.run().state(motor), Some(State::Broken), "it stands as the test left it");
         assert!(trial.sources().iter().any(|(_, there)| !there));

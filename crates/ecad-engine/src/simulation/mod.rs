@@ -8,7 +8,9 @@
 //! - Closing the project, opening a revision or a point of the history, a merge and another branch end it.
 //! - **A test** ([`tests`]) drives the trial while it runs: the circuit shown is the test's, and what a person does is refused
 //!   ([`NotDone::TestRuns`]). When it is over the circuit stands as the test left it.
-//! - It knows no clock: whoever shows it hands it the time that went by ([`Trial::advance`]).
+//! - Whoever shows it hands it the time that went by ([`Trial::advance`]). It looks at the clock only so as not to take longer over that than
+//!   its slice of a frame, as [`batch`] does: what is not done by then is dropped, so that a circuit with much to work out goes slower than
+//!   real time and never falls behind. Of a test no step is lost by it: its steps go by the time of the circuit.
 //! - A page is read once, and what moves on it again when it moved: the lines when the volts and amps were worked out again, the symbols
 //!   when time passed. While nothing changed the same [`Picture`] comes back.
 //!
@@ -33,6 +35,7 @@ pub mod wrongs;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use ecad_canvas::doc::{Drawing, entity_bounds};
 use ecad_model::{PageId, Pt, WireId};
@@ -82,6 +85,8 @@ pub enum NotBegun {
 /// The most milliseconds of the circuit that pass in one call, so that a slow frame never holds the window up. A frame at the highest
 /// speed is within it.
 pub const MOST_MS: u32 = 500;
+/// The real time that one call may take for it.
+const SLICE: Duration = Duration::from_millis(10);
 /// The milliseconds of a single step when nothing else is said: what a contactor takes to pull in.
 pub const STEP_MS: u32 = 20;
 /// The shortest and the longest step.
@@ -260,28 +265,52 @@ impl Trial {
         }
     }
 
-    /// Lets `real_ms` go by, at its speed and at most [`MOST_MS`] of the circuit; what is over is dropped. Whether any time passed for
-    /// the circuit: a paused one stands still.
+    /// Lets `real_ms` go by, at its speed and at most [`MOST_MS`] of the circuit; what is over is dropped, and so is what is not done after
+    /// a slice of real time that a frame can spare. Whether any time passed for the circuit: a paused one stands still.
     pub fn advance(&mut self, real_ms: f64) -> bool {
+        self.advance_within(real_ms, SLICE)
+    }
+
+    /// [`Trial::advance`] with another `slice` of real time. However short it is, a little of the time passes.
+    ///
+    /// The time of a test passes in whole steps of a few milliseconds, as in a [`batch::Batch`], and what is too short for one is kept for the
+    /// next call: what comes of it hangs neither on how long the frames are nor on how much of each was done.
+    pub fn advance_within(&mut self, real_ms: f64, slice: Duration) -> bool {
+        let since = Instant::now();
         if !self.is_running || !real_ms.is_finite() || real_ms <= 0.0 {
             return false;
         }
         let due = (self.left_ms + real_ms * self.speed).min(f64::from(MOST_MS));
-        self.left_ms = due.fract();
+        let is_testing = self.is_testing();
         // From 0 to `MOST_MS`.
-        self.pass(due as u32)
+        let whole = due as u32;
+        let ms = if is_testing { whole - whole % batch::STEP_MS } else { whole };
+        self.left_ms = due - f64::from(ms);
+        let mut left = ms;
+        while left > 0 {
+            let step = left.min(batch::STEP_MS);
+            self.pass(step);
+            left -= step;
+            // The circuit stands as a test left it until the next call.
+            if self.is_testing() != is_testing || since.elapsed() >= slice {
+                break;
+            }
+        }
+        if ms > 0 {
+            self.passed();
+        }
+        ms > 0
     }
 
     /// Pauses it, and lets a single step pass.
     pub fn step(&mut self) {
         self.is_running = false;
         self.pass(self.step_ms.clamp(*STEPS_MS.start(), *STEPS_MS.end()));
+        self.passed();
     }
 
-    fn pass(&mut self, ms: u32) -> bool {
-        if ms == 0 {
-            return false;
-        }
+    /// Lets `ms` of the circuit pass, all of it.
+    fn pass(&mut self, ms: u32) {
         if self.test.is_some() {
             self.advance_test(ms);
         } else {
@@ -294,9 +323,12 @@ impl Trial {
                 wrongs.take(now);
             });
         }
+    }
+
+    /// Notes that time passed.
+    fn passed(&mut self) {
         self.note_wrongs();
         self.moved += 1;
-        true
     }
 
     /// Does something to the circuit, also while it is paused.
