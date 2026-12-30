@@ -106,6 +106,8 @@ cargo xtask test-changed --with-dependents  # also every crate that depends on t
   manifest and lock file, the repository root manifest, cargo configuration and the toolchain file select every
   crate.
 - It runs `cargo test --all-features` for those crates, never the slow set.
+- On Windows, when `ecad-xtask` is one of them, the running program is first renamed to `ecad-xtask.exe.<n>.aside`, since
+  Windows replaces no program that runs. The next such run deletes it.
 
 The everyday checks:
 
