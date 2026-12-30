@@ -202,31 +202,29 @@ that does branch, draw two cables with a box between them.
 
 ## Line missing from the wire list
 
-**What it means.** Two cables' cores or screens join the same two points, or cables join their points in a ring, and the wire
-list has one line fewer than there are cores to connect. Whoever wires from the list leaves one end off.
+**What it means.** The drawing has a line or a cable's core that the wire list has no line for, because the wire listed between those
+two points is another core. Whoever wires from the list leaves one end off.
 
-**The rule.** The wire list has one line fewer than a net has points: three points joined together are two wires. A core that joins
-two points which other wires join already is one more than that. A row comes for each such core or line, with the two points it runs
-between:
+**The rule.** Each core that runs along a line has a wire of its own, also where [cables run side by
+side](../cables.md#cables-side-by-side) or in a ring. A row comes for what is left, with the two points it runs between:
 
-- a cable's core on a line that closes a ring;
-- a cable's core that the wire list has between other points than those its cable's other cores go to, where other cables' cores join
-  its own two already;
-- a second line between two points, or from a point to the line that ends on it, when the one wire there is a cable's core. Another
-  cable's slash is refused on it.
+- a second line between two points, or from a point to the line that ends on it, with no cable on it, when the one wire there is a
+  cable's core;
+- a cable's core with no line of its own, put on its wire by name, that the wire list has between other points than those its cable's
+  other cores go to, where other cables' cores join its own two already;
+- a cable's core on a line that leads to more than two points, where the cable's other cores do not say which two are its own.
 
 **Exceptions.** A net whose [wire order](../wires.md#draw-a-wire) somebody chose: a core in it listed between other points has no row.
 
-**What it leaves out.** Lines in a ring with no cable on them. Two cables whose screens hang from one shared line, when the second
-cable's slash was refused there: its core has no wire at all, and is a row of
+**What it leaves out.** Lines in a ring with no cable on them: they are drawn twice and wired once. Two cables whose screens hang from
+one shared line, when the second cable's slash was refused there: its core has no wire at all, and is a row of
 [Cable core not assigned](#cable-core-not-assigned-slash-or-add-a-wire-or-mark-it-spare). A second way between two points through arrows, with no core on it.
 
-**Fine.** The screens of -W01 from -X01 to -X02 and of -W02 from -X02 to -X03: three shells, two lines in the list. **Not fine.** The
-screens of -W01 and -W02 both from shell -X01:2 to shell -X02:2: two shells, so one line in the list where two are to be connected:
-`The second line from -X01:2 to -X02:2 is not in the wire list: the one listed is -W01 SLD.`
+**Fine.** Two lines from shell -X01:2 to shell -X02:2, one slashed with -W01 and one with -W02: two lines in the list. **Not fine.** The
+same two lines with only -W01 slashed: `The second line from -X01:2 to -X02:2 is not in the wire list: the one listed is -W01 SLD.`
 
-**To put it right.** Give each screen or core a point of its own at one end, if the connector has one. If they do share both
-points, write the missing one on the list by hand and ignore the row with that as its reason.
+**To put it right.** Slash the second line with the cable it belongs to, or erase it if it is drawn twice. For a core with no line of
+its own, draw its line and slash it.
 
 **Settings.** None of its own.
 

@@ -139,7 +139,9 @@ wires are not judged.
   [Fed by two protective devices](#fed-by-two-protective-devices).
 - *Wires in parallel.* Wires between the same two places share the current: by their size and length when those are known
   for every one, else equally, and the row then says so. The same two places are the same two points, the clamps of one
-  terminal, or the + outputs of one supply. Terminals joined by a jumper bar are different places.
+  terminal, or the + outputs of one supply. Terminals joined by a jumper bar are different places. Where two of them run between the
+  same two points, as with [cables side by side](../cables.md#cables-side-by-side), and a size or length is missing, no share is
+  known, and each is sized for the whole current.
 
 - *The way back, 0V or N.* It is sized for the circuits whose return it is, all those with a load past it seen from the supply:
   - of one circuit, the In of its breaker or fuse. A load with none before it counts what the supply gives;

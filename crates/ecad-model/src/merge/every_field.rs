@@ -239,7 +239,7 @@ fn a_cable_and_a_core() {
         &d.cables[&CableId(ID)]
     }
     let core = json!({
-        "id": id(2), "label": "1", "colours": "BN", "purpose": "spare", "position": {"wire": id(3)}, "through": [id(4)], "size": "1.5", "group": 1
+        "id": id(2), "label": "1", "colours": "BN", "purpose": "spare", "position": {"wire": id(3)}, "line": id(7), "through": [id(4)], "size": "1.5", "group": 1
     });
     Record {
         unset: unset::<Cable>(),

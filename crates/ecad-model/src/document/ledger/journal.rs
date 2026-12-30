@@ -409,11 +409,14 @@ impl<'a> Passes<'a> {
     }
 }
 
-/// What a transaction is, for [`apply_tx_extended`]: an edit runs the rules of every edit; the ops of an undo, a redo or
-/// a merge bring what those would add.
+/// What a transaction is, for [`apply_tx_extended`]: an edit runs the rules of every edit; the ops of an undo or a redo
+/// bring what those would add.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Rules {
     Edit,
+    /// The ops bring both sides' wires as they are; only what neither side could know is added
+    /// ([`crate::connectivity::wire_order::merged`]).
+    Merge,
     AsGiven,
 }
 
@@ -442,6 +445,11 @@ pub(super) fn apply_tx_extended<R>(
         if rules == Rules::Edit {
             let ruled = journal.edit_rules(&all, &mut touched)?;
             all.extend(ruled);
+        }
+        if rules == Rules::Merge {
+            let extra = crate::connectivity::wire_order::merged(journal.doc, &all);
+            all.extend(extra.iter().cloned());
+            journal.extend(extra, &mut touched)?;
         }
         if let Some(last) = passes.last {
             let extra = last(journal.doc, &all);

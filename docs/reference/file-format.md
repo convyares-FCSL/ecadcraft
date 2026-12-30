@@ -795,7 +795,8 @@ Each field is left out while empty.
 - A **core offer** (a cable's `offer`, a cable type's `cores`) is `{"counted": {n, earth, size}}` (`earth`
   is `with` or `without`, left out when unsaid; `size` left out when none), `{"grouped": {groups, per_group, size}}` or
   `{"listed": [labels]}`. A core has an `id` of its own in the cable (two cores of one cable with one id is a read error). It has its own `size` and its `group` (from 1), each left out when none, and a `purpose`
-  (`in_use`, `spare` or `drain`).
+  (`in_use`, `spare` or `drain`). A core on a wire has the `line` it runs along, a route's id, left out when it has none; the route
+  has to be there, and a core that is on no wire has no `line` (a read error).
 - A device's or cable's `properties` hold only how its texts are shown (`text.…`), such as how far they stand off one of its symbols
   (`text.<symbol id>.offset`, millimetres), and a device's own values of the
   defaults registry. A key that nothing reads opens the project read only, naming the key and what holds it.

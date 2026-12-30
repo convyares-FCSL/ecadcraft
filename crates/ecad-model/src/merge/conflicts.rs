@@ -1071,12 +1071,15 @@ pub(super) fn merge_members(f: &mut Fields<'_, '_, '_>, a: &[Core], t: &[Core], 
         if am.is_some() && sm.is_none() {
             continue; // removed by the source
         }
+        let position = field(am, m, sm, |x| &x.position);
+        let line = field(am, m, sm, |x| &x.line).filter(|_| position.wire().is_some());
         out.push(Core {
             id: m.id,
             label: set(f, "label", am, m, sm, |x| &x.label),
             colours: set(f, "colours", am, m, sm, |x| &x.colours),
             purpose: set(f, "purpose", am, m, sm, |x| &x.purpose),
-            position: field(am, m, sm, |x| &x.position),
+            position,
+            line,
             through: field(am, m, sm, |x| &x.through),
             size: set(f, "size", am, m, sm, |x| &x.size),
             group: set(f, "group", am, m, sm, |x| &x.group),

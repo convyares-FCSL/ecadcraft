@@ -155,8 +155,8 @@ pub(crate) fn place(doc: &Document, cab: &mut Cable, found: &Crossings, said: &S
     for (m, label) in found.members.iter().zip(labels) {
         let label = label.map(|l| CoreLabel::new(&l)).transpose().map_err(|e| CmdError::refused(format!("Core label: {e}")))?;
         shows.insert(match label {
-            Some(_) => cable::place_core(cab, label, m.position),
-            None => cab.add_core(Core::at(m.position, None)),
+            Some(_) => cable::place_core(cab, label, m.position, Some(m.route)),
+            None => cab.add_core(Core::at(m.position, None).placed(m.position, Some(m.route))),
         });
     }
     Ok(shows)

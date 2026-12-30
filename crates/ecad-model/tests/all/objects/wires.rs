@@ -693,6 +693,7 @@ fn a_cores_purpose_is_kept_apart_from_its_position() {
         colours: Colours::parse("BU"),
         purpose: Purpose::Spare,
         position: CorePosition::Route { route: r, landed: Some(a) },
+        line: None,
         through: Vec::new(),
         size: None,
         group: None,
@@ -712,7 +713,7 @@ fn a_cores_purpose_is_kept_apart_from_its_position() {
     l.commit(Author::User, "land", vec![Op::ModifyRoute { id: r, before: loose, after: landed.clone() }]).unwrap();
     let w = *l.document().wires().keys().next().unwrap();
     let cores = l.document().cables().get(&k).unwrap().cores.clone();
-    assert_eq!(cores[0], Core { position: CorePosition::Wire(w), ..spare.clone() }, "purpose and colours ride along");
+    assert_eq!(cores[0], Core { position: CorePosition::Wire(w), line: Some(r), ..spare.clone() }, "purpose and colours ride along");
     // Erase both lines: the spare core stays unplaced, the unlabelled in-use core goes.
     l.commit(Author::User, "erase", vec![Op::RemoveRoute { id: r, route: landed }, Op::RemoveRoute { id: r2, route: other }]).unwrap();
     let cores = l.document().cables().get(&k).unwrap().cores.clone();

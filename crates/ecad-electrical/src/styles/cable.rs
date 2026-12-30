@@ -321,11 +321,11 @@ pub(crate) fn sync_offered_cores(doc: &Document, before: &ecad_model::Cable, aft
     }
 }
 
-/// Place a core of `cable` at `position` (a write rule): the first unplaced in-use
+/// Place a core of `cable` at `position`, reached along line `line` where one is named (a write rule): the first unplaced in-use
 /// core labelled `label` moves there; with none (or no label), a new in-use core labelled `label`
 /// is added at the end. The core's id.
 pub(crate) fn place_core(
-    cable: &mut ecad_model::Cable, label: Option<ecad_model::CoreLabel>, position: ecad_model::CorePosition,
+    cable: &mut ecad_model::Cable, label: Option<ecad_model::CoreLabel>, position: ecad_model::CorePosition, line: Option<ecad_model::RouteId>,
 ) -> ecad_model::CoreId {
     let free = |m: &ecad_model::Core| m.position == ecad_model::CorePosition::Unplaced && !m.is_spare();
     let at = label
@@ -333,10 +333,10 @@ pub(crate) fn place_core(
         .and_then(|l| cable.cores.iter().position(|m| free(m) && m.label_str().is_some_and(|x| x.trim().eq_ignore_ascii_case(l.as_str().trim()))));
     match at.and_then(|i| cable.cores.get_mut(i)) {
         Some(m) => {
-            m.position = position;
+            *m = m.clone().placed(position, line);
             m.id
         }
-        None => cable.add_core(ecad_model::Core::at(position, label)),
+        None => cable.add_core(ecad_model::Core::at(position, label).placed(position, line)),
     }
 }
 

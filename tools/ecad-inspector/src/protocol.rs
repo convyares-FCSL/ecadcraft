@@ -770,6 +770,9 @@ fn cables(d: &Document) -> Vec<Value> {
                         "purpose": if m.is_spare() { "spare" } else { "in use" },
                         "colours": m.colours.as_ref().map(ToString::to_string),
                     });
+                    if let Some(l) = m.line {
+                        v["line"] = json!(l.short().to_string());
+                    }
                     // Its named points on the cable's references.
                     if !m.through.is_empty() {
                         v["through"] = json!(m.through.iter().map(ToString::to_string).collect::<Vec<_>>());

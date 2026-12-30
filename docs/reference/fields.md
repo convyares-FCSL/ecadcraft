@@ -408,6 +408,7 @@ Stored as `Core`.
 | Size, when it is not the cable's | `size` | typed | no |
 | Its pair or group | `group` | typed | no |
 | In use, spare or drain | `purpose` | typed | no |
+| The line its wire runs along | `line` | drawn | no |
 | The connection points it runs through on other pages | `through` | drawn | no |
 
 ## Cable type

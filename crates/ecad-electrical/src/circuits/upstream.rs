@@ -14,7 +14,8 @@
 //!   protector what its channels are set to, at their + only; an output with a wire and no rated current is not known.
 //! - Wires in a ring feed all that hangs on the ring.
 //! - **In parallel** ([`Parallel`]): conductors that run between the same two places share the current, by their
-//!   resistance when the size and length of every one is known, else equally, and that is said. A place is a connection
+//!   resistance when the size and length of every one is known, else equally, and that is said; two cores drawn side by side between
+//!   the same two points then have no known share, and each is sized for all of it. A place is a connection
 //!   point with those joined to it inside its device: the clamps of one terminal, the + outputs of one supply. Terminals
 //!   that a jumper bar joins are two places.
 //!
@@ -574,6 +575,14 @@ impl Parallel {
             return None;
         }
         let known: Option<Vec<f64>> = all.iter().map(|x| conductance(doc, draws, *x)).collect();
+        // Cores side by side between the same two points: how they share is not known without the size and length of each, and each is
+        // then sized for the whole current.
+        let mut pairs: BTreeSet<[ConnectionPointId; 2]> = BTreeSet::new();
+        let mut ends = all.iter().filter_map(|x| doc.wires().get(x)).map(|x| [x.ends[0].min(x.ends[1]), x.ends[0].max(x.ends[1])]);
+        if known.is_none() && ends.any(|x| !pairs.insert(x)) {
+            self.shares.extend(all.iter().map(|x| (*x, None)));
+            return None;
+        }
         let sum: f64 = known.iter().flatten().sum();
         for (i, x) in all.iter().enumerate() {
             let part = known.as_ref().and_then(|k| k.get(i)).map_or(1.0 / all.len() as f64, |g| g / sum);

@@ -39,6 +39,7 @@ fn core_positions_come_back_from_the_snapshot_and_the_log() {
         colours: ecad_model::objects::wire::Colours::parse("BN"),
         purpose: Purpose::Spare,
         position: CorePosition::Unplaced,
+        line: None,
         through: Vec::new(),
         size: ecad_model::objects::wire::WireSize::parse("1.5"),
         group: Some(2),

@@ -105,8 +105,7 @@ impl CableSlash {
                     }
                 }
                 Some(k) if !refused && doc.cables().contains_key(&k) => {
-                    let crossed: Vec<ecad_model::CorePosition> = found.members.iter().map(|m| m.position).collect();
-                    match ecad_electrical::references::cables::plan_slash_continue(doc, k, &crossed) {
+                    match ecad_electrical::references::cables::plan_slash_continue(doc, k, &found.members) {
                         Ok(_) => (format!("{text}, continuing {}", ecad_electrical::cables::cable_title(doc, k)), false),
                         Err(e) => (format!("-> refused: {e}"), true),
                     }

@@ -72,6 +72,8 @@ pub(crate) struct Index {
     pub(crate) conductor_cables: Multi<WireId, CableId>,
     /// Route → the cables with a core on it (a line with no wire yet).
     pub(crate) route_cables: Multi<RouteId, CableId>,
+    /// The cables with a core on a wire that runs along the line.
+    pub(crate) line_cables: Multi<RouteId, CableId>,
     /// A cable reference's named point → the cable whose core lists it, and that core's place among its cores.
     pub(crate) cable_points: Multi<ConnectionPointId, (CableId, usize)>,
     /// Device → its terminals.
@@ -394,6 +396,9 @@ impl Index {
         }
         if let Some(r) = m.route() {
             bump(&mut self.route_cables, r, id, delta);
+        }
+        if let Some(r) = m.line {
+            bump(&mut self.line_cables, r, id, delta);
         }
         for t in &m.through {
             bump(&mut self.cable_points, *t, (id, at), delta);

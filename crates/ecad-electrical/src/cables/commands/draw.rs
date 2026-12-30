@@ -196,7 +196,7 @@ pub fn plan_slash_assign(
         let mut after = before.clone();
         for (m, core) in found.members.iter().zip(cores.iter()) {
             let label = core.as_deref().and_then(|c| ecad_model::CoreLabel::new(c).ok());
-            shows.insert(crate::styles::cable::place_core(&mut after, label, m.position));
+            shows.insert(crate::styles::cable::place_core(&mut after, label, m.position, Some(m.route)));
         }
         ops.extend(Op::modify_cable(k, before, after));
     }
@@ -271,7 +271,7 @@ pub fn add_to_cable(
     // Each wire takes the next free core, the stored unplaced one of that label.
     for w in conductors {
         let label = free.pop_front().and_then(|l| ecad_model::CoreLabel::new(&l).ok());
-        added.insert(CorePosition::Wire(*w), crate::styles::cable::place_core(&mut after, label, CorePosition::Wire(*w)));
+        added.insert(CorePosition::Wire(*w), crate::styles::cable::place_core(&mut after, label, CorePosition::Wire(*w), None));
     }
     match before {
         Some(b) => {
