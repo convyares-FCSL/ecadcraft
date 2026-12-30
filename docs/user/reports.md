@@ -22,7 +22,7 @@ Each list lives in the workspace of what it lists, as that workspace's own table
 | PLC node overview | PLC | PLC slots, channels | CSV, Excel |
 | I/O list | PLC ▸ I/O list | PLC channels, where their wires go | CSV, Excel |
 | Wire list, wire types | Wiring ▸ Wires | Wires | CSV, Excel |
-| [Labels](labels.md) | Report ▸ Labels, beside each of these | Wires, cables, terminals, devices | CSV, a file for each kind |
+| [Labels](labels.md) | Release ▸ Labels | Wires, cables, terminals, devices | CSV, a file for each kind |
 
 **Devices ▸ Parts list** is a table like the others: a **Search** box, the chips **All** and **Marked ?** with
 their counts, **BOM setup…** ([How it is bought](#how-it-is-bought)), and **Columns** (rating columns, web addresses, part lines under their device).

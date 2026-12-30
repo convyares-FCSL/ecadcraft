@@ -10,7 +10,7 @@ use serde_json::json;
 
 use crate::canvas::mouse::{Deltas, harness_with};
 use crate::common::doc;
-use crate::common::save_shot;
+use crate::common::save_both;
 use crate::common::{get_by_key, has_key, run_undrawn};
 use crate::shell::on_the_demo::{H, demo};
 
@@ -111,11 +111,11 @@ fn the_pages_are_grouped_by_nothing_by_folder_or_by_type_and_a_group_folds() {
         assert!(order.iter().all(|p| !has_key(&h, &tile(*p))), "{by:?}: every group is folded");
         let d = h.state().dialogs.print_book.as_ref().unwrap();
         assert_eq!((d.sheets, d.scope), (sheets, ecad_app::reports::panel::ScopeKind::All));
-        save_shot(&h, &deltas, &format!("publish-{word}-folded.png"));
+        save_both(&mut h, &deltas, &format!("publish-{word}-folded"));
         let first = groups.iter().find(|(_, p)| p.contains(&order[0])).unwrap().0.id();
         press(&mut h, &first);
         assert!(has_key(&h, &tile(order[0])), "{by:?}: opened again");
-        save_shot(&h, &deltas, &format!("publish-{word}.png"));
+        save_both(&mut h, &deltas, &format!("publish-{word}"));
     }
     // By type, the ticked pages still print in book order.
     let last = under(GroupBy::Type).into_values().find(|p| p.contains(&order[0])).unwrap();
@@ -130,7 +130,7 @@ fn the_pages_are_grouped_by_nothing_by_folder_or_by_type_and_a_group_folds() {
 
     press(&mut h, &format!("{}.none", publish::GROUP));
     assert!(!has_key(&h, publish::GROUP_HEAD) && has_key(&h, &tile(order[0])), "one run of pages, under no heading");
-    save_shot(&h, &deltas, "publish-none.png");
+    save_both(&mut h, &deltas, "publish-none");
     let kept = ShellState::from_stored(Some(&h.state().shell.state.to_stored())).0;
     assert_eq!(kept.publish_group, GroupBy::None, "kept on this computer");
 }

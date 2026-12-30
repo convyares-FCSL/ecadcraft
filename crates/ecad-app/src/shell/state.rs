@@ -163,7 +163,7 @@ impl Workspace {
             Workspace::Plc => &[Tab::Cards, Tab::IoList, Tab::Network, Tab::View],
             Workspace::Wiring => &[Tab::Wires, Tab::Cables, Tab::Connectors, Tab::Potentials, Tab::WireTypes, Tab::View],
             Workspace::Calculations => &[Tab::Power, Tab::Heat, Tab::View],
-            Workspace::Release => &[Tab::Publish, Tab::Revisions, Tab::Checks, Tab::View],
+            Workspace::Release => &[Tab::Publish, Tab::Revisions, Tab::Labels, Tab::Checks, Tab::View],
             Workspace::Library => &[Tab::Symbols, Tab::Parts, Tab::TitleBlocks, Tab::Images, Tab::View],
             Workspace::Simulation => &[Tab::Live, Tab::Manage, Tab::View],
         }
@@ -233,6 +233,8 @@ pub enum Tab {
     /// Devices ▸ Purchase list: what to order, one row per part for the whole project.
     PurchaseList,
     Revisions,
+    /// Release ▸ Labels: the files for the label printer.
+    Labels,
     Symbols,
     Parts,
     TitleBlocks,
@@ -285,6 +287,7 @@ impl Tab {
             Tab::PartsList => tr!("reports.list.parts_list"),
             Tab::PurchaseList => tr!("reports.list.purchase_list"),
             Tab::Revisions => tr!("inspector.page.revisions"),
+            Tab::Labels => tr!("settings.sheets.labels"),
             Tab::Symbols => tr!("library.browser.symbols"),
             Tab::Parts => tr!("devices.detail.parts"),
             Tab::TitleBlocks => tr!("library.browser.title_blocks"),
@@ -607,7 +610,7 @@ impl ShellState {
     }
 
     /// Whether the view shown draws its own right column (Library, Publish's own views) instead of the cards; Simulation ▸
-    /// Manage has neither.
+    /// Manage and Release ▸ Labels have neither.
     pub fn own_right(&self) -> bool {
         match self.workspace {
             // The symbol builder keeps its own right column; the browser and the title blocks use Properties.
@@ -619,9 +622,11 @@ impl ShellState {
         }
     }
 
-    /// Whether the view shown has all the width: Simulation ▸ Manage has no column at the right.
+    /// Whether the view shown has all the width: Simulation ▸ Manage and Release ▸ Labels have no column at the right.
     pub(crate) fn no_right(&self) -> bool {
-        self.workspace == Workspace::Simulation && self.tab() == Tab::Manage && !self.text_panel && !self.agent_over
+        matches!((self.workspace, self.tab()), (Workspace::Simulation, Tab::Manage) | (Workspace::Release, Tab::Labels))
+            && !self.text_panel
+            && !self.agent_over
     }
 
     /// The tab the workspace shown shows.

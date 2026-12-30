@@ -1,0 +1,11 @@
+{
+  "en": {
+    "reports.labels.for_the_printer": "The wires, cables, terminals and devices of the project's lists, one label a row, for the label printer's program."
+  },
+  "fr": {
+    "reports.labels.for_the_printer": "Les fils, câbles, bornes et appareils des listes du projet, une étiquette par ligne, pour le logiciel de l'imprimante d'étiquettes."
+  },
+  "de": {
+    "reports.labels.for_the_printer": "Die Drähte, Kabel, Klemmen und Betriebsmittel aus den Listen des Projekts, eine Beschriftung je Zeile, für das Programm des Etikettendruckers."
+  }
+}

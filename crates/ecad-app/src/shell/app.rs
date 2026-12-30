@@ -485,8 +485,6 @@ pub struct Dialogs {
     pub find_text: Option<crate::pages::find_text::FindText>,
     /// The Print window, when open.
     pub print: Option<crate::publish::to_printer::PrintDialog>,
-    /// The Labels dialog, when open.
-    pub labels: Option<crate::reports::labels::LabelsDialog>,
     /// The Save as Excel dialog, when open.
     pub excel: Option<crate::lists::excel_dialog::ExcelDialog>,
     /// The Import a list dialog, when open.
@@ -674,7 +672,6 @@ impl App {
                 take_off: None,
                 find_text: None,
                 print: None,
-                labels: None,
                 excel: None,
                 import_list: None,
                 add_page: None,
@@ -907,7 +904,6 @@ impl App {
         self.delete_enclosure_window(ui.ctx());
         self.sure_window(ui.ctx());
         self.import_list_window(ui.ctx());
-        self.labels_window(ui.ctx());
         self.print_to_paper_window(ui.ctx());
         self.excel_window(ui.ctx());
         self.add_page_window(ui.ctx());

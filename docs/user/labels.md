@@ -3,7 +3,9 @@
 **Labels** writes what the panel is marked with as CSV files, one label a row, for the label printer's program to read. The
 labels come from the same lists as the reports, so they always match the drawings.
 
-Open it with **Report ▸ Labels** in the ribbon of Devices, Wiring and Terminals, or with **Labels** in Release ▸ Publish.
+They are made in one place, **Release ▸ Labels**: the labels of wires, cable cores, cables, terminals, terminal strips and
+devices, whichever list they stand in. What you choose there stays until you close the project. **Labels** in the ribbon of PLC
+goes there too.
 
 ## Choosing what to print
 
@@ -15,7 +17,7 @@ Open it with **Report ▸ Labels** in the ribbon of Devices, Wiring and Terminal
   number`): those have no label, so number or tag them first.
 - **Folder:** where the files go: the project's `export` folder until you choose another.
 
-**Export** writes one file for each kind ticked, such as `demo wire labels.csv`, over the one from last time. A kind with no
+**Export**, there or in the ribbon, writes one file for each kind ticked, such as `demo wire labels.csv`, over the one from last time. A kind with no
 label gets no file.
 
 ## What each file holds

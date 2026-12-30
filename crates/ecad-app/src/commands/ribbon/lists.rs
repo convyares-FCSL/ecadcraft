@@ -97,14 +97,14 @@ pub(crate) const GO_TO: Group = g("Go to", 3, &[ITS_PAGE, ON_PANEL], &[]);
 pub(crate) const GO_TO_PAGE: Group = g("Go to", 3, &[ITS_PAGE], &[]);
 
 /// A table as a page of the book: this is its report.
-pub(crate) const REPORT_GROUP: Group = g("Report", 1, &[ADD_PAGE, LABELS], &[]);
+pub(crate) const REPORT_GROUP: Group = g("Report", 1, &[ADD_PAGE], &[]);
 
 pub(crate) const ADD_PAGE: Button = b("Add to project", Icon::NewPage, None, Run::Shell(ShellRun::TableAddPage));
 
 /// [`REPORT_GROUP`] of a list that a page shows already; Add to project is in its list, for another page.
-pub(crate) const REPORT_UPDATE: Group = g("Report", 1, &[b("Update page", Icon::NewPage, None, Run::Shell(ShellRun::TableUpdatePage)), LABELS], &[]);
+pub(crate) const REPORT_UPDATE: Group = g("Report", 1, &[b("Update page", Icon::NewPage, None, Run::Shell(ShellRun::TableUpdatePage))], &[]);
 
-/// The labels of the whole project, for the label printer.
+/// To Release ▸ Labels.
 pub(crate) const LABELS: Button = b("Labels", Icon::Number, None, Run::Shell(ShellRun::Labels));
 
 /// A list that is read only (Terminals ▸ Terminal list and Wiring ▸ Connectors): its row's drawing, the list and its page.

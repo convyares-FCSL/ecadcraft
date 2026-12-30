@@ -1,7 +1,7 @@
-//! Release's tabs: Publish, Revisions and Checks.
+//! Release's tabs: Publish, Revisions, Labels and Checks.
 
 use super::devices::DEVICES;
-use super::lists::{DATA, GO_TO_PAGE, LABELS, SHOW, STEP};
+use super::lists::{DATA, GO_TO_PAGE, SHOW, STEP};
 use super::*;
 use crate::commands::reach::Reach;
 use crate::shell::LeftTab;
@@ -54,6 +54,8 @@ pub enum PublishRun {
     ExportDxf,
     /// Open the Print window on the ticked pages.
     Print,
+    /// Write the label files of Release ▸ Labels.
+    ExportLabels,
 }
 
 impl PublishRun {
@@ -68,6 +70,7 @@ impl PublishRun {
             PublishRun::ExportPdf => Command("printbook"),
             PublishRun::ExportDxf => Command("exportdxf"),
             PublishRun::Print => Command("print"),
+            PublishRun::ExportLabels => Command("labels"),
         }
     }
 }
@@ -77,13 +80,17 @@ pub(super) fn groups(tab: Tab) -> &'static [Group] {
     match tab {
         Tab::Publish => OUTPUT,
         Tab::Revisions => REVISIONS,
+        Tab::Labels => LABEL_FILES,
         Tab::Checks => CHECK_LIST,
         _ => DEVICES,
     }
 }
 
 /// Every tab's groups.
-pub(crate) const TABS: &[&[Group]] = &[OUTPUT, REVISIONS, CHECK_LIST];
+pub(crate) const TABS: &[&[Group]] = &[OUTPUT, REVISIONS, LABEL_FILES, CHECK_LIST];
+
+/// Release ▸ Labels: what is ticked there, as files for the label printer.
+const LABEL_FILES: &[Group] = &[g("Data", 1, &[b("Export", Icon::Share, None, Run::Shell(ShellRun::Publish(PublishRun::ExportLabels)))], &[])];
 
 /// Release ▸ Checks: a check is found, not made, and is on no page of the book.
 const CHECK_LIST: &[Group] = &[STEP, GO_TO_PAGE, SHOW, DATA];
@@ -116,7 +123,6 @@ const OUTPUT: &[Group] = &[
             b("PDF", Icon::Share, None, Run::Shell(ShellRun::Publish(PublishRun::ExportPdf))),
             b("Print", Icon::Share, None, Run::Shell(ShellRun::Publish(PublishRun::Print))),
             b("DXF", Icon::Share, None, Run::Shell(ShellRun::Publish(PublishRun::ExportDxf))),
-            LABELS,
         ],
         &[],
     ),

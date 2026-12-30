@@ -391,7 +391,7 @@ Import or an Export says what it is:
 | **Import** | [The PLC variables of its CPU](#plc-variables-in-and-out) | [An I/O list](#import-an-io-list) |
 | **Export** | The same variables, as a tag table | The channels shown, as CSV or Excel |
 
-After them: **Not used** and **Make PLC variables**; **Columns** and **Labels**. The
+After them: **Not used** and **Make PLC variables**; **Columns**; and **Labels**, which goes to [Release ▸ Labels](labels.md). The
 **I/O list** tab has the same **Import** and **Export**.
 
 A right-click on a node or a slot has the same: on its tile, in the Device browser and in Devices.
