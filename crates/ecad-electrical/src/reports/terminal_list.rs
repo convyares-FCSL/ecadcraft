@@ -77,9 +77,11 @@ fn of_wire(c: TerminalColumn, w: &SideCell) -> Cell {
     match c {
         T::Clamp1Target | T::Clamp2Target => w.target.as_ref().map_or_else(|| Cell::said(Sentence::new("loose end")), Cell::ok),
         T::Clamp1Wire | T::Clamp2Wire => w.number_said().map_or_else(|| Cell::unknown("The wire has no number.".into()), Cell::said),
-        T::Clamp1Cable | T::Clamp2Cable => w.cable.as_ref().map_or_else(Cell::default, |(_, tag)| or_missing(tag.as_ref(), "The cable has no tag.")),
+        T::Clamp1Cable | T::Clamp2Cable => {
+            w.cable.as_ref().map_or_else(Cell::not_applicable, |(_, tag)| or_missing(tag.as_ref(), "The cable has no tag."))
+        }
         T::Clamp1Core | T::Clamp2Core => {
-            w.cable.as_ref().map_or_else(Cell::default, |_| or_missing(w.core.as_ref(), "The core has no number or colour."))
+            w.cable.as_ref().map_or_else(Cell::not_applicable, |_| or_missing(w.core.as_ref(), "The core has no number or colour."))
         }
         _ => Cell::default(),
     }
@@ -146,13 +148,7 @@ impl ListRows for TerminalColumn {
         use TerminalColumn as T;
         let b = &r.block;
         if let Some(n) = side(self) {
-            let mut cells: Vec<Cell> = b.side(n).into_iter().map(|w| of_wire(self, w)).collect();
-            return match cells.as_slice() {
-                [] => Cell::default(),
-                [_] => cells.remove(0),
-                all if all.iter().all(|c| c.text.is_empty()) => Cell::default(),
-                all => Cell::ok(all.iter().map(|c| if c.text.is_empty() { "\u{2014}" } else { c.text.as_str() }).collect::<Vec<_>>().join(", ")),
-            };
+            return Cell::joined(b.side(n).into_iter().map(|w| of_wire(self, w)).collect());
         }
         let opt = |v: Option<&String>| Cell::ok(v.cloned().unwrap_or_default());
         match self {
@@ -165,13 +161,10 @@ impl ListRows for TerminalColumn {
                 let one = |(n, clamps): (usize, Option<String>)| clamps.map_or(n.to_string(), |c| format!("{n} ({})", on_clamp(c)));
                 Cell::ok(b.bridge_clamps().map(one).collect::<Vec<_>>().join(", "))
             }
-            T::Potential => match &b.potentials {
-                [Some(a), Some(b)] if a != b => Cell::ok(format!("{a}, {b}")),
-                [a, b] => opt(a.as_ref().or(b.as_ref())),
-            },
+            T::Potential => Cell::ok(b.potential()),
             T::TerminalType => b.ty.type_cell(),
             T::State => Cell::word(b.state()),
-            T::Rating => opt(b.rating.as_ref()),
+            T::Rating => opt(b.rating.as_ref()).or_not_applicable(!b.breaks()),
             T::Manufacturer => opt(r.part[0].as_ref()),
             T::ManufacturerPartNo => opt(r.part[1].as_ref()),
             T::Supplier => opt(r.part[2].as_ref()),

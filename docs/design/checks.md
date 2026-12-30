@@ -18,6 +18,18 @@ A **finding** is a check, the objects it is about and the facts it reports.
 A text a check does not declare as an object's name counts as a fact, so a slip in a check brings a row back and never
 hides one.
 
+## What a row is on
+
+- The lists' Checks column, the panels, the counts over the lists and the Checks screen ask one thing: which open rows are on
+  this object. A list or a panel has no check of its own; a remark that is not a row is said as a state, never as a check.
+- A row is on the object it points at, the objects its sentence names and the page it is on; a row of a net is on every wire
+  and connection point of the net.
+- A row that counts over the project is on each thing it counts. What it counts is held by id beside its words and is no part
+  of the finding, so an ignore still holds for the count. A row at one object is on that object, whatever number it gives.
+- What no list shows on its own (a loose part, a cable type, a built-in symbol) is counted and has no mark.
+- A tick is the answer "looked at, nothing found". Where all of a row's wires and points are on pages with checks off, there is
+  no answer.
+
 ## A stored value that cannot be used
 
 - What a field can hold is settled by its type, so a file with anything else in it does not decode and opens as damaged.

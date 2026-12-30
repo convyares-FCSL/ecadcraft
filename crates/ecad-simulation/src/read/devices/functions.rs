@@ -42,16 +42,16 @@ impl Drawn<'_, '_> {
     /// Each function it is drawn with, the device itself first.
     pub(super) fn functions(self) -> Vec<Self> {
         let Some(stored) = Function::of(&self.is) else { return vec![self] };
-        let own = |s: &Symbol| {
-            let starter = s.starter?;
-            if starter.worked.is_some() {
+        let own = |s: &Symbol<'_>| {
+            let says = s.says.filter(|x| x.is_known())?;
+            if says.by_hand().is_some() {
                 return Some(Function::ByHand);
             }
             // What is marked as an output is one of the device itself, whatever symbol it is drawn with.
             let gives = |t: &ConnectionPointId| self.source.doc.point_role(*t) == Some(PointRole::Output);
-            let function = Function::of(starter.device_type?)?;
+            let function = Function::of(says.device_type)?;
             let is_own = function != Function::Supply && s.points.iter().any(gives);
-            (starter.poles.is_empty() && !is_own).then_some(function)
+            (!says.is_contact() && !is_own).then_some(function)
         };
         let works = self.symbols.iter().any(|s| own(s) == Some(Function::ByHand));
         // A lamp in a button, whichever of the two the device is stored as.
@@ -61,9 +61,9 @@ impl Drawn<'_, '_> {
             return vec![self];
         }
         let functions: Vec<Option<Function>> = self.symbols.iter().map(|s| own(s).filter(|function| *function != first)).collect();
-        let Drawn { source, id, is, symbols, .. } = self;
+        let Drawn { source, id, is, symbols, said, .. } = self;
         let typed = is.clone();
-        let mut groups: Vec<(Function, DeviceType, Vec<Symbol>)> = vec![(first, if first == stored { is } else { by_hand() }, Vec::new())];
+        let mut groups: Vec<(Function, DeviceType, Vec<Symbol<'_>>)> = vec![(first, if first == stored { is } else { by_hand() }, Vec::new())];
         for (symbol, function) in symbols.into_iter().zip(functions) {
             let Some(function) = function else {
                 groups[0].2.push(symbol);
@@ -73,7 +73,7 @@ impl Drawn<'_, '_> {
                 symbols.push(symbol);
                 continue;
             }
-            let drawn = symbol.starter.and_then(|s| s.device_type.cloned());
+            let drawn = symbol.says.map(|s| s.device_type.clone());
             let is = if function == Function::ByHand {
                 by_hand()
             } else if function == stored {
@@ -86,7 +86,9 @@ impl Drawn<'_, '_> {
         let make = |(function, is, symbols)| {
             // A coil in a breaker is no relay.
             let is_release = first == Function::Protection && function == Function::Coil;
-            Drawn { source, id, is: if is_release { DeviceType::General } else { is }, symbols, has_figures: function == stored, is_release }
+            // What is said is of the device itself.
+            let said = if function == first { said.clone() } else { Said::default() };
+            Drawn { source, id, is: if is_release { DeviceType::General } else { is }, symbols, said, has_figures: function == stored, is_release }
         };
         groups.into_iter().map(make).collect()
     }

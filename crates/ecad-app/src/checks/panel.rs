@@ -12,13 +12,15 @@ use ecad_text_macros::tr;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use ecad_electrical::checks::{About, shown::Shown};
+use ecad_electrical::checks::About;
+use ecad_electrical::checks::marks::{self, Marks};
+use ecad_electrical::checks::shown::{Place, Shown};
 use eframe::egui::{self, RichText};
 use {ecad_electrical::checks::Check, ecad_electrical::checks::Fix, ecad_electrical::checks::Kind, ecad_electrical::checks::Severity};
 
 use ecad_model::PageId;
 
-use crate::checks::list::CheckKey;
+use crate::checks::list::{CheckKey, Only};
 use crate::pages::project_panel::Action;
 
 /// What the tab says while its first build runs on the background pool.
@@ -225,6 +227,12 @@ pub struct ChecksPanel {
     pub hidden: BTreeSet<Kind>,
     /// The one page whose checks are listed, and its name.
     page: Option<(PageId, String)>,
+    /// What a list's row is, whose checks alone are listed, and its name.
+    about: Option<(marks::Row, String)>,
+    /// What of the project and of the rows those listed for `about` are of.
+    about_read: Option<(u64, u64)>,
+    /// Which checks each object has, for the lists' marks, and the project it is of.
+    marks: (Option<u64>, Marks),
     /// The row gone to last (highlighted).
     pub selected: Option<usize>,
     /// The check gone to last, and its place among those [`ChecksPanel::step`] goes through. Its place is where the next
@@ -269,6 +277,9 @@ impl Default for ChecksPanel {
             unshown: None,
             hidden: BTreeSet::new(),
             page: None,
+            about: None,
+            about_read: None,
+            marks: Default::default(),
             selected: None,
             at: None,
             armed: false,
@@ -294,11 +305,6 @@ impl ChecksPanel {
         self.source.open_rows()
     }
 
-    /// How many times the project's rows changed.
-    pub(crate) fn changed(&self) -> u64 {
-        self.changed
-    }
-
     /// The project's open rows about `of`, in book order, the worst first; read again only after a change.
     pub(crate) fn on(&mut self, serial: u64, p: &ecad_engine::Project, of: &[About]) -> crate::checks::Found {
         let Some(kept) = p.kept_checks() else { return crate::checks::Found { reading: true, ..Default::default() } };
@@ -306,17 +312,18 @@ impl ChecksPanel {
         if self.found.0 != key || self.found.1.len() >= FOUND_KEPT {
             self.found = (key, BTreeMap::new());
         }
-        if let Some(rows) = self.found.1.get(of) {
-            return crate::checks::Found { reading: false, rows: rows.clone() };
-        }
         let doc = p.ledger.document();
+        let off = self.marks.1.off(doc, &of.iter().map(|a| Place::from(*a)).collect::<Vec<_>>());
+        if let Some(rows) = self.found.1.get(of) {
+            return crate::checks::Found { rows: rows.clone(), off, ..Default::default() };
+        }
         let shown = Shown::new(doc, of.iter().copied());
         let checks = ecad_electrical::checks::sort(doc, kept.rows().filter(|c| shown.has(doc, c)).cloned().collect());
         let mut places = ecad_model::naming::numbering::Places::new(doc);
         let rows = checks.into_iter().map(|check| Row { locator: check.locator(&mut places), check, ignored: None });
         let rows = Arc::new(rows.collect::<Vec<_>>());
         self.found.1.insert(of.to_vec(), rows.clone());
-        crate::checks::Found { reading: false, rows }
+        crate::checks::Found { rows, off, ..Default::default() }
     }
 
     /// The page whose checks alone are listed.
@@ -326,11 +333,45 @@ impl ChecksPanel {
 
     /// List the checks of one page, given with its name, or of the whole project.
     pub(crate) fn set_page(&mut self, page: Option<(PageId, String)>) {
-        if self.page() != page.as_ref().map(|p| p.0) {
-            self.source.set_page(page.as_ref().map(|p| p.0));
+        if self.page() != page.as_ref().map(|p| p.0) || self.about.take().is_some() {
+            self.source.list_only(page.as_ref().map(|p| Only::Page(p.0)));
             self.unshown = Some(ecad_widgets::table::Changed::All);
         }
         self.page = page;
+    }
+
+    /// List the checks about what a list's row is, `about`, called `name`.
+    pub(crate) fn list_about(&mut self, about: marks::Row, name: String) {
+        self.page = None;
+        self.about = Some((about, name));
+        self.about_read = None;
+    }
+
+    /// What the checks listed are about, when they are those of a list's row.
+    pub fn about(&self) -> Option<&[Place]> {
+        self.about.as_ref().map(|(a, _)| a.as_slice())
+    }
+
+    /// Find the rows about what is listed again, after a change of the project or of the rows.
+    fn read_about(&mut self, count: u64, doc: &ecad_model::Document) {
+        let Some((about, _)) = &self.about else { return };
+        let now = Some((count, self.changed));
+        if self.about_read == now {
+            return;
+        }
+        self.about_read = now;
+        let shown = Shown::new(doc, about.iter().copied());
+        let rows = self.source.rows().iter().zip(self.source.all_keys());
+        let only = Only::Rows(rows.filter(|(r, _)| shown.has(doc, &r.check)).map(|(_, k)| *k).collect());
+        if self.source.only() != Some(&only) {
+            self.source.list_only(Some(only));
+            self.unshown = Some(ecad_widgets::table::Changed::All);
+        }
+    }
+
+    /// Which checks each object of project `serial` has; `None` while they are read.
+    pub(crate) fn marks(&self, serial: u64) -> Option<&Marks> {
+        (self.marks.0 == Some(serial)).then_some(&self.marks.1)
     }
 
     /// The project ([`crate::shell::app::Seen`]) the rows are of; `None` until its checks have been made.
@@ -372,13 +413,20 @@ impl ChecksPanel {
         }
         let same_view = self.seen.as_ref().is_some_and(|(s, _, h, l)| *s == serial && *h == self.hidden && *l == language);
         let count = p.change_count();
-        let followed = p.follow_checks().filter(|_| same_view);
+        let followed = p.follow_checks();
+        if let Some(kept) = p.kept_checks() {
+            let reached = followed.as_ref().filter(|_| self.marks.0 == Some(serial)).map(|f| &f.reached);
+            self.marks.1.follow(p.ledger.document(), kept, reached);
+            self.marks.0 = Some(serial);
+        }
+        let followed = followed.filter(|_| same_view);
         let since = self.seen.as_ref().map_or(0, |s| s.1);
         if let Some(f) = &followed
             && since == count
             && f.before.is_empty()
             && f.now.is_empty()
         {
+            self.read_about(count, p.ledger.document());
             return;
         }
         self.changed += 1;
@@ -409,6 +457,7 @@ impl ChecksPanel {
             }
         };
         self.seen = Some((serial, count, self.hidden.clone(), language));
+        self.read_about(count, doc);
         if changed == ecad_widgets::table::Changed::Nothing {
             return;
         }
@@ -642,7 +691,7 @@ impl ChecksPanel {
             });
             let (e, w) = self.counts;
             ui.label(RichText::new(crate::inspector::check_card::count_words(e, w)).small().color(dim));
-            if let Some((_, name)) = &self.page {
+            if let Some(name) = self.page.as_ref().map(|(_, name)| name).or(self.about.as_ref().map(|(_, name)| name)) {
                 ui.label(RichText::new(tr!("checks.panel.only_page", page = name)).small().strong());
                 let r = ui.add(ecad_widgets::prim::Button::new(tr!("reports.labels.whole_project")).small());
                 ecad_widgets::prim::author_id(&r, WHOLE_PROJECT);

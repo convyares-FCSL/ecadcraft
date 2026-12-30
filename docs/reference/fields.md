@@ -104,6 +104,7 @@ Stored as `Device`.
 | Symbol | `definition` | set when it is placed | no |
 | Linked symbols: the symbols of it that move together, the leading one first | `symbol_links` | set by **Link symbols** | no |
 | How its texts are shown, and its own values of the project's defaults | `properties` | typed | no |
+| What it does in a circuit, over its part and its symbol | `behaviour` | typed ([behaviour](../design/behaviour.md)) | no |
 | User field 1 to 5 | `user` | user | never |
 
 ### Device main part and accessories
@@ -127,6 +128,7 @@ Stored as `PartLine`.
 | Datasheet, Link (`http://` or `https://`) | `datasheet`, `link` | typed | no |
 | Contacts | `contacts` | typed | no |
 | Wire sizes it takes (`0.14-4, 26-12 AWG`): a terminal's, a ferrule's or a device's own terminals | `wire_sizes` | typed | no |
+| What it does in a circuit, over the device's symbol | `behaviour` | typed ([behaviour](../design/behaviour.md)) | no |
 
 Stored as `Accessory`.
 
@@ -433,10 +435,10 @@ Stored as `WireType`.
 | --- | --- | --- | --- |
 | Name | — | identity | identity |
 | Insulation | `insulation` | typed | no |
-| Part (manufacturer, description, pack size, include in BOM, datasheet, link), allowance | `manufacturer`, `description`, `pack_size`, `on_bom`, `datasheet`, `link`, `allowance` | typed | no |
+| Part (manufacturer, supplier, description, pack size, include in BOM, datasheet, link), allowance | `manufacturer`, `supplier`, `description`, `pack_size`, `on_bom`, `datasheet`, `link`, `allowance` | typed | no |
 | Rated voltage (`300/500 V`) | `rated_voltage` | typed | no |
 | Amps are: continuous or peak | `amps_are` | typed (blank: not known; peak amps are shown and never used) | no |
-| Sizes: each with its colours and their part numbers, its figures and its ferrule | `sizes` | typed | no |
+| Sizes: each with its colours and their part numbers, its figures, its own datasheet and its ferrule | `sizes` | typed | no |
 | How its line is drawn and labelled | `look` | typed (blank: the project's) | no |
 | What its amps are for (material, temperature, conductor class, rated at) | `rating` | typed | no |
 
@@ -741,6 +743,18 @@ Stored as `PlacedImage`.
 | --- | --- | --- | --- |
 | On a page: page, position, width, height, turn, layer | `image`, `page`, `at`, `size`, `turn`, `layer` | typed | yes |
 
+## Attachment
+
+A file kept in the project that is no picture: a test of the simulation, or the setup its tests share.
+
+Stored as `Attachment`.
+
+| Field | Stored as | Kind | Required |
+| --- | --- | --- | --- |
+| Name | `name` | typed | identity |
+| Kind: test, simulation setup | `kind` | typed | identity |
+| File: its size | `hash`, `bytes` | typed (made from the test) | identity |
+
 ## Background drawing
 
 A DXF shown behind a page.
@@ -798,6 +812,29 @@ Stored as `Definition`.
 | Connection points joined inside it | `bridges` | typed | no |
 | Device type, and which part of its device it is | `device_type`, `part_role` | typed | no |
 | What a device made from it starts with | `defaults` | typed, as below | no |
+| What the device it draws does in a circuit | `behaviour` | typed ([behaviour](../design/behaviour.md)), `Functions` below | no |
+| What it can be drawn as while a circuit is tried | `states` | typed, `SymbolStates` below | no |
+
+Stored as `Functions`.
+
+| Field | Stored as | Kind | Required |
+| --- | --- | --- | --- |
+| What the device is itself; what else is in it (the lamp in a button), by a key | `main`, `further` | typed | no |
+
+Stored as `Function`, and on a part and a device, which say a kind and figures alone, as `SaidFunction`.
+
+| Field | Stored as | Kind | Required |
+| --- | --- | --- | --- |
+| Kind | `kind` | typed (blank: nobody has said it) | no |
+| What its points are for; a safety relay's channels; the points a passthrough joins | `points`, `channels`, `joins` | typed | no |
+| Its contacts and poles | `ways` | typed | no |
+| Its figures, but for those its device type has a field for | `figures` | typed | no |
+
+Stored as `SymbolStates`.
+
+| Field | Stored as | Kind | Required |
+| --- | --- | --- | --- |
+| Its states; what is drawn in some of them alone | `list`, `only_in` | typed | no |
 
 Stored as `SymbolDefaults`.
 
@@ -989,10 +1026,12 @@ Stored as `Document`.
 
 | Field | Stored as | Kind | Required |
 | --- | --- | --- | --- |
-| Every object of a kind above, by its id | `aids`, `cables`, `connection_points`, `definitions`, `device_links`, `devices`, `enclosures`, `folders`, `images`, `items`, `layers`, `loose_parts`, `output_sets`, `pages`, `panel_items`, `placed_images`, `reports`, `representations`, `routes`, `styles`, `underlays`, `wires` | — | — |
+| Every object of a kind above, by its id | `aids`, `attachments`, `cables`, `connection_points`, `definitions`, `device_links`, `devices`, `enclosures`, `folders`, `images`, `items`, `layers`, `loose_parts`, `output_sets`, `pages`, `panel_items`, `placed_images`, `reports`, `representations`, `routes`, `styles`, `underlays`, `wires` | — | — |
 | The order of its pages and of its folders | `page_order`, `folder_order` | typed | — |
 | Its details, settings and standard | `project`, `settings`, `standard` | typed | — |
 | Order qty typed on rows of the BOM | `bom_orders` | typed | no |
+| Groups of the parts list, each with its name and its place among them | `bom_groups` | typed | no |
+| Where a part stands in the parts list, and its group | `bom_places` | typed or dragged | no |
 | Checks a person ignored | `ignored` | typed | no |
 | Named versions | `versions` | typed | no |
 | Values of its settings by their word, such as `print.language` | `display` | typed | no |
@@ -1016,6 +1055,12 @@ What a field above holds, where that is more than one word or number.
 | A device of blocks | `DeviceShape::custom` | `blocks` |
 | A block of a device's shape | `ShapeBlock` | `at` (from the device's bottom-left corner), `size`, `depth` |
 | Where a terminal is on its device's front | `Seat` | `edge` (Top, Bottom, Left or Right), `row` (inwards from the edge), `place` (from the left, or from the top) |
+| One function, as a part or a device says it | `SaidFunction` | `kind`, `figures` |
+| A contact or pole of a function | `FunctionWay` | `pole`, `points`, `power` (a main pole), `moves` (when it moves), `closed_in` (the positions a switch that turns has it closed in) |
+| The figures of a function | `Figures` | `voltage`, `gives`, `amps`, `watts`, `rated_amps`, `dial_amps` (what it is set to), `curve`, `positions`, `timing`, `time_ms`, `resets`, `signal`, `range`, `speed_percent`, `up_ms`, `down_ms` |
+| A state of a symbol | `SymbolState` | `key`, `name`, `when`, `function` (blank: what the device is itself) |
+| A shape of a symbol that some states hide | `Graphic` | `graphic`, `hidden_in` |
+| A shape that is drawn in some states alone | `OnlyIn` | `states`, `graphic` |
 | Where a symbol stands | `Placement` | `origin`, `rotation`, `mirror`, `scale` |
 | A drawn symbol | `SymbolInstance` | `definition`, `placement` |
 | A line | `Primitive::Line` | `a`, `b` |
@@ -1059,10 +1104,11 @@ What a field above holds, where that is more than one word or number.
 | What one end of a cable is planned to be | `EndPlan` | `gland`, `shield_inside`, `shield_earthed`, `location`, `function`, `port` |
 | Cores offered by number | `CoreOffer::counted` | `n`, `earth`, `size` |
 | Cores offered in pairs or groups | `CoreOffer::grouped` | `groups`, `per_group`, `size` |
+| Cores offered by size, one part | `SizedCores` | `n`, `per_group`, `earth`, `size` |
 | A cable's rated voltage | `CableVoltage` | `to_earth`, `between` |
 | The rating of a cable type or a wire type | `ConductorRating` | `material`, `max_temperature`, `conductor_class`, `rated_at` |
-| A size of a wire type | `SizeLine` | `size`, `colours`, `amps`, `resistance`, `outside_diameter`, `weight`, `copper`, `ferrule` |
-| A colour a size is sold in | `SizeColour` | `colours`, `manufacturer_part_no` |
+| A size of a wire type | `SizeLine` | `size`, `colours`, `amps`, `resistance`, `outside_diameter`, `weight`, `copper`, `datasheet`, `ferrule` |
+| A colour a size is sold in | `SizeColour` | `colours`, `manufacturer_part_no`, `supplier_part_no` |
 | How a line is drawn and labelled | `LineLook` | `line_colour`, `line_type`, `line_weight`, `label_rule`, `label_form` |
 | A test pulse, as a potential names it | `TestPulse` | `name`, `from` |
 | A test pulse at a connection point or a channel | `PointPulse` | `use` (gives or expects), `name`, `from` |
@@ -1135,6 +1181,9 @@ What a field above holds, where that is more than one word or number.
 | A row's part, a wire | `RowPart::wire` | `manufacturer`, `manufacturer_part_no`, `size`, `colour` |
 | A row's part, as it is drawn | `RowPart::drawn` | `manufacturer`, `description`, `counts` |
 | A row's part, of one device or run | `RowPart::of` | `owner`, `description` |
+| A group of the parts list | `ItemGroup` | `name`, `at` |
+| Where a part stands in the parts list | `ItemPlace` | `group`, `at` |
+| A part that has a place | `PlacedRef` | `part`, `place` |
 | A rev | `Rev` | `stage`, `n` |
 | How revisions are counted | `RevScheme` | `stages` |
 | One stage of it | `StageWords` | `kind`, `prefix`, `width`, `start`, `dash_first`, `skip` |

@@ -106,7 +106,7 @@ fn look_check_cards() {
     h.state_mut().fit_sheet();
     h.run_steps(4);
     let _ = shot(&h, &deltas, &out.join("look-cards-1-home.png"));
-    h.get_by_label("Page card menu").click();
+    h.get_by_label("Page properties card menu").click();
     h.run_steps(4);
     let _ = shot(&h, &deltas, &out.join("look-cards-1-page-menu.png"));
     h.key_press(egui::Key::Escape);
@@ -336,7 +336,7 @@ fn look_check_plc() {
     // Network: the node on a network with an address, drawn by its network over the table of nodes.
     let a01 = ecad_electrical::devices::tags::device_named(&doc(&mut h), "-N01S00").ok().map(|c| c.hex());
     if let Some(c) = a01 {
-        let line = format!(r#"networkconnection {{"device":"{c}","network":"profinet","address":"192.168.1.10"}}"#);
+        let line = format!(r#"networkconnection {{"device":"{c}","connection":1,"network":"profinet","address":"192.168.1.10"}}"#);
         crate::canvas::mouse::ok(&mut h, &line);
     }
     h.state_mut().shell.state.set_tab(ecad_app::shell::Tab::Network);

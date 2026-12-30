@@ -9,18 +9,12 @@ use ecad_app::shell::cards::Card;
 use ecad_engine::panel::draw::PanelObject;
 use ecad_model::{Color, FillPattern, ItemFill, ItemLook, PageId, PageKind, PanelItemId, ShapeFill};
 use egui_kittest::Harness;
-use serde_json::{Value, json};
+use serde_json::json;
 
-use crate::common::ById;
+use crate::common::{ById, press_id as press, run};
 use crate::pages::project_panel::{Deltas, doc, head, shots, take};
 
 type H = Harness<'static, App>;
-
-fn run(h: &mut H, cmd: &str, p: Value) -> Value {
-    let v = h.state_mut().cad.run(cmd, p.clone()).unwrap_or_else(|e| panic!("{cmd} {p}: {e}"));
-    h.run_steps(2);
-    v
-}
 
 fn pick(h: &mut H, page: PageId, items: &[PanelItemId]) {
     let t = h.state_mut();
@@ -28,11 +22,6 @@ fn pick(h: &mut H, page: PageId, items: &[PanelItemId]) {
     let of = |i: &PanelItemId| PanelObject::Item(*i);
     let handles = p.read(&mut t.cad.session, |p, _| items.iter().flat_map(|i| p.pages[&page].map.panel_handles(of(i))).collect::<Vec<_>>()).unwrap();
     t.cad.session.set_selection(handles);
-    h.run_steps(4);
-}
-
-fn press(h: &mut H, id: &str) {
-    h.get_by_id(id).click();
     h.run_steps(4);
 }
 

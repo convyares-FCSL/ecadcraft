@@ -14,6 +14,9 @@ impl App {
     pub fn reports_view(&mut self) {
         self.open_reports();
         self.shell.lists = shell::ListsView::Reports;
+        if let Some(r) = &mut self.dialogs.reports {
+            r.list.parts.show_list(false);
+        }
         if !(self.shell.state.workspace == shell::Workspace::Draw && self.shell.state.companion.is_some()) {
             self.show_list(shell::ListsView::Reports);
         }
@@ -141,6 +144,17 @@ impl App {
             Some(crate::reports::panel::Out::GotoAt(page, at)) => self.goto_place(page, at),
             Some(crate::reports::panel::Out::JoinEnd(open)) => self.join_open_end(open),
             Some(crate::reports::panel::Out::Copied(cells)) => self.terminals_copied(cells),
+            Some(crate::reports::panel::Out::Terminals(strip, run, at)) => {
+                if let Some(r) = self.dialogs.reports.as_mut() {
+                    r.strip_list.pick(vec![strip]);
+                    r.strips_focus = false;
+                }
+                // Its menu is drawn with the ribbon of Terminals.
+                if run == crate::commands::ribbon::TerminalsRun::Accessory {
+                    self.show_list(shell::ListsView::TerminalBlocks);
+                }
+                self.terminals_menu_run(run, at);
+            }
             // Double-clicking a cable shows its cores.
             Some(crate::reports::panel::Out::Select(crate::reports::panel::Tab::Cables, i))
                 if self.dialogs.reports.as_ref().is_some_and(|r| r.cores_of.is_none()) =>
@@ -272,11 +286,11 @@ impl App {
     /// The Parts list, or the Purchase list, read again.
     pub(crate) fn show_parts(&mut self, purchase: bool) -> Option<&mut crate::reports::list::PartsTable> {
         self.open_reports();
-        self.show_list(shell::ListsView::Reports);
+        self.show_list(if purchase { shell::ListsView::PurchaseList } else { shell::ListsView::Reports });
         let r = self.dialogs.reports.as_mut()?;
         r.tab = crate::reports::panel::Tab::Bom;
         r.cores_of = None;
-        r.list.parts.purchase = purchase;
+        r.list.parts.show_list(purchase);
         r.invalidate();
         Some(&mut r.list.parts)
     }

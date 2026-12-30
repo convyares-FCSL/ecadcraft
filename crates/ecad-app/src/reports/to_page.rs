@@ -556,7 +556,7 @@ impl Whose {
             ListsView::Cables => Some(Whose::Cables),
             ListsView::Devices => Some(Whose::Devices),
             ListsView::Connectors | ListsView::TerminalList | ListsView::IoList => Some(Whose::Plain(shown)),
-            ListsView::Reports => Some(Whose::Parts),
+            ListsView::Reports | ListsView::PurchaseList => Some(Whose::Parts),
             _ => None,
         }
     }

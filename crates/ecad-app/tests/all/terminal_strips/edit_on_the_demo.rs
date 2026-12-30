@@ -2,7 +2,7 @@
 //! table, leaving the picked row on the terminal that was edited.
 
 use crate::pages::project_panel::{doc, head};
-use crate::shell::on_the_demo::{H, demo, from_panel, greyed_in_panel, ribbon, ribbon_greyed};
+use crate::shell::on_the_demo::{H, demo, from_panel, greyed_in_panel, press_in, ribbon, ribbon_greyed};
 use ecad_app::shell::ListsView;
 use ecad_app::terminal_strips::plan::PlanRow;
 use ecad_electrical::terminal_strips::accessories::Acc;
@@ -66,7 +66,7 @@ fn the_ribbon_edits_the_picked_strip() {
     let before = drawn(&mut h, strip);
     pick_label(&mut h, "2");
     let at = head(&mut h);
-    ribbon(&mut h, "Insert");
+    press_in(&mut h, "Terminal", "Add");
     h.run_steps(4);
     assert_eq!(head(&mut h), at + 1, "one transaction");
     assert_eq!(picked(&h).as_deref(), Some("3"), "the new spare is picked");
@@ -75,7 +75,7 @@ fn the_ribbon_edits_the_picked_strip() {
     ribbon(&mut h, "Move up");
     h.run_steps(4);
     assert_eq!(picked(&h).as_deref(), Some("2"), "the picked row stays on the terminal moved");
-    ribbon(&mut h, "Delete");
+    press_in(&mut h, "Terminal", "Delete");
     h.run_steps(4);
     assert_eq!(drawn(&mut h, strip), before, "the spare taken out again, every terminal has its number back");
 
@@ -84,7 +84,7 @@ fn the_ribbon_edits_the_picked_strip() {
     h.run_steps(4);
     pick(&mut h, |r| matches!(r, PlanRow::Gap { gap, acc: Acc::Gap(GapItem::Partition), .. } if gap == "1"));
     assert!(ribbon_greyed(&h, "Move up"), "an accessory is not moved");
-    ribbon(&mut h, "Delete");
+    press_in(&mut h, "Accessory", "Delete");
     h.run_steps(4);
     assert_eq!(drawn(&mut h, strip), before);
     assert!(!view(&h).table.view.visible_keys().iter().any(|k| matches!(view(&h).source.row(*k), Some(PlanRow::Gap { gap, .. }) if gap == "1")));
@@ -129,7 +129,7 @@ fn bars(h: &mut H, c: DeviceId) -> Vec<(u32, String)> {
 #[test]
 fn jumper_bar_joins_the_picked_terminals_and_remove_takes_it_off() {
     let (_tmp, mut h, strip) = on_a_strip("strip-link");
-    assert!(ribbon_greyed(&h, "Jumper bar") && greyed_in_panel(&mut h, "Connect", "Remove jumper bar"), "nothing is picked yet");
+    assert!(ribbon_greyed(&h, "Jumper bar") && greyed_in_panel(&mut h, "Terminal", "Remove jumper bar"), "nothing is picked yet");
     pick_labels(&mut h, &["1"]);
     assert!(ribbon_greyed(&h, "Jumper bar"), "one terminal joins nothing");
 
@@ -141,7 +141,7 @@ fn jumper_bar_joins_the_picked_terminals_and_remove_takes_it_off() {
     let made: Vec<String> = bars(&mut h, strip).into_iter().filter(|b| !before.contains(b)).map(|b| b.1).collect();
     assert_eq!(made, ["1, 3"], "2 was not picked");
 
-    from_panel(&mut h, "Connect", "Remove jumper bar");
+    from_panel(&mut h, "Terminal", "Remove jumper bar");
     assert_eq!(head(&mut h), at + 2, "one transaction");
     assert_eq!(bars(&mut h, strip), before, "only the jumper bar on the terminals picked goes");
 }
@@ -152,7 +152,7 @@ fn accessory_goes_after_the_picked_terminal() {
     let (_tmp, mut h, strip) = on_a_strip("strip-accessory");
     pick_labels(&mut h, &["2"]);
     let at = head(&mut h);
-    ribbon(&mut h, "Accessory");
+    press_in(&mut h, "Accessory", "Add");
     h.get_by_label("At end: end plate");
     h.get_by_label("After 2: partition").click();
     h.run_steps(4);
@@ -166,7 +166,7 @@ fn accessory_goes_after_the_picked_terminal() {
     pick_labels(&mut h, &["2"]);
     let was = marked(&mut h);
     for now in [!was, was] {
-        ribbon(&mut h, "Accessory");
+        press_in(&mut h, "Accessory", "Add");
         h.get_by_label(if now { "Marker on 2" } else { "Remove the marker on 2" }).click();
         h.run_steps(4);
         assert_eq!(marked(&mut h), now);

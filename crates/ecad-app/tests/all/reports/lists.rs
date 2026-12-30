@@ -2,23 +2,13 @@
 //! and "Fuses"; docs/user/pages.md, "The cover"): what each list holds, what a fuse supplies typed or worked out (and
 //! marked so), a revision's checked date, and that a cover keeps what is drawn on it while a report page refuses it.
 
+use crate::common::{hex_id as id, try_run as run};
 use ecad_electrical::pages::generated::{Laid, TRow};
 use ecad_model::{DeviceId, GenKind, PageId};
 use serde_json::{Value, json};
 
 use crate::pages::project_panel::doc;
 use crate::shell::on_the_demo::{H, demo};
-
-fn run(h: &mut H, id: &str, p: Value) -> Result<Value, String> {
-    let r = h.state_mut().cad.run(id, p).map_err(|e| e.to_string());
-    h.run_steps(2);
-    r
-}
-
-fn id(v: &Value, key: &str) -> u128 {
-    let s = v[key].as_str().unwrap();
-    u128::from_str_radix(s.rsplit('-').next().unwrap_or(s), 16).unwrap()
-}
 
 fn page(h: &mut H, params: Value) -> PageId {
     let p = PageId(id(&run(h, "newpage", params).unwrap(), "page"));

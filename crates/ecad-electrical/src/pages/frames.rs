@@ -66,9 +66,6 @@ pub const SITE: &str = "site";
 
 pub const COMPANY: &str = "company";
 
-/// Words offered for the project's status; any text is allowed.
-pub const STATUS_SUGGESTIONS: [&str; 4] = ["Draft", "For review", "For construction", "As built"];
-
 /// When pages are drawn, and for whom: whether the drawing has changed since the newest issued revision, the day, and
 /// what an output set has its pages carry.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -380,6 +377,7 @@ pub fn touched_by(effect: &ecad_model::document::effect::Effect<'_>, page: PageI
         | Effect::Enclosure { .. }
         | Effect::PanelItem { .. }
         | Effect::Underlay { .. }
+        | Effect::Attachment { .. }
         | Effect::PlacedImage { .. }
         | Effect::Definition { .. } => false,
     }

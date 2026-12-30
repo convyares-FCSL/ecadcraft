@@ -63,7 +63,7 @@ fn a_wires_number_is_turned_over_from_its_wheel() {
     h.run_steps(5);
     let before = doc(&mut h);
     let all = labels(&mut h, page);
-    let l = named(&all, "L1-02");
+    let l = named(&all, "L1-04");
     let r = line(&mut h, &l);
     see(&mut h, &l);
     let (_, wire) = places(&mut h, &l);
@@ -150,11 +150,31 @@ fn a_wire_without_the_number_turns_the_one_of_its_net() {
 #[test]
 fn a_number_turned_inline_stands_clear() {
     let (_t, mut h, _) = demo("number-form-clear");
-    let page = doc(&mut h).page_order()[1];
+    // Three arrows close together over a breaker, and their partners on another page: each a net of its own.
+    let xs = [320.0, 325.0, 330.0];
+    let pages = [doc(&mut h).page_order()[0], doc(&mut h).page_order()[1]];
+    for (page, tag) in pages.into_iter().zip(["Q91", "Q92"]) {
+        h.state_mut().show_page(page).unwrap();
+        run(&mut h, "place", json!({"symbol": "mpcb3", "at": [325, 240], "tag": tag}));
+        for (x, name) in xs.into_iter().zip(["T1", "T2", "T3"]) {
+            run(&mut h, "place", json!({"symbol": "continuation", "at": [x, 270], "rotation": 180, "name": name}));
+            let line = run(&mut h, "wire", json!({"points": [[x, 270], [x, 250]]}));
+            if !line["wire"].is_null() {
+                run(&mut h, "setprop", json!({"wires": [line["wire"]], "key": "size", "value": "2.5"}));
+                run(&mut h, "setprop", json!({"wires": [line["wire"]], "key": "colours", "value": "BN"}));
+                run(&mut h, "wirenumber", json!({"wire": line["wire"], "value": format!("{name}-01")}));
+            }
+        }
+    }
+    let page = pages[1];
     let before = labels(&mut h, page);
+    let mut three: Vec<WireLabel> = before.iter().filter(|l| l.at.x > 300.0).cloned().collect();
+    three.sort_by(|a, b| a.at.x.total_cmp(&b.at.x));
+    assert_eq!(three.len(), 3);
+    assert!(three.iter().all(|l| l.text.starts_with('T') && l.text.contains("2.5") && l.text.contains("BN")), "{three:?}");
     let meets = |a: (Pt, Pt), b: (Pt, Pt)| a.0.x < b.1.x && b.0.x < a.1.x && a.0.y < b.1.y && b.0.y < a.1.y;
-    for number in ["L1-02", "L2-02", "L3-02"] {
-        let l = named(&before, number);
+    for l in &three {
+        let number = l.text.as_str();
         run(&mut h, "wirelabelform", json!({"wires": [l.conductor], "form": "inline", "page": page}));
         let d = doc(&mut h);
         let now = labels(&mut h, page);
@@ -166,7 +186,7 @@ fn a_number_turned_inline_stands_clear() {
         let points = &it.route(&d).unwrap().points;
         let (lo, hi) = points.iter().fold((f64::MAX, f64::MIN), |(lo, hi), p| (lo.min(p.y), hi.max(p.y)));
         assert!(label_box(it).0.y > lo && label_box(it).1.y < hi, "{number}: between the arrow, where the line starts, and the terminal");
-        for x in now.iter().filter(|x| ["L1-02", "L2-02", "L3-02"].iter().any(|n| x.text.starts_with(n))) {
+        for x in now.iter().filter(|x| three.iter().any(|l| l.rep == x.rep)) {
             assert!(label_box(x).0.y > lo, "{number}: {} is not beside the breaker", x.text);
         }
         for (x, was) in now.iter().filter(|x| !is_inline(x)).filter_map(|x| Some((x, before.iter().find(|p| p.rep == x.rep && p.which == x.which)?)))
@@ -191,7 +211,7 @@ fn pictures_of_a_number_turned_inline() {
     h.state_mut().show_page(page).unwrap();
     h.run_steps(5);
     let all = labels(&mut h, page);
-    let l = named(&all, "L1-02");
+    let l = named(&all, "L1-04");
     see(&mut h, &l);
     let (_, wire) = places(&mut h, &l);
     click(&mut h, wire, PointerButton::Secondary);

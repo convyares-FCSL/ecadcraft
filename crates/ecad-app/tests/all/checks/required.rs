@@ -3,17 +3,12 @@
 //! required lists nothing, though blanks stay valid; the kept rows follow each rule change as a fresh build
 //! does; `applyfielddefaults` takes the company's values again.
 
+use crate::common::run;
 use ecad_electrical::checks::{Check, Kind};
 use serde_json::{Value, json};
 
 use crate::pages::project_panel::doc;
 use crate::shell::on_the_demo::{H, demo};
-
-fn run(h: &mut H, id: &str, p: Value) -> Value {
-    let r = h.state_mut().cad.run(id, p).unwrap_or_else(|e| panic!("{id}: {e}"));
-    h.run_steps(2);
-    r
-}
 
 /// The required-blank rows' words, kept (updated commit by commit) and from scratch.
 fn rows(h: &mut H) -> (Vec<String>, Vec<String>) {

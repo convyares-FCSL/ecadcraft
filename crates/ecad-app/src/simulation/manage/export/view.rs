@@ -8,7 +8,7 @@ use ecad_simulation::held::Held;
 use ecad_text_macros::{en, tr};
 use ecad_widgets::control::{Select, TextEntry};
 use ecad_widgets::prim::{self, Button, Checkbox, IconButton, Kind, Radio, Tone};
-use ecad_widgets::table::{Align, Cell, Column, ColumnId, MenuItem, Table, TableEvent, TableSource, Width};
+use ecad_widgets::table::{Align, Cell, Column, ColumnId, Holds, MenuItem, Table, TableEvent, TableSource, Width};
 use ecad_widgets::tokens::{Icon, line, radius, size, space, ui_type};
 use eframe::egui::{self, Rect, Sense, Stroke, StrokeKind, pos2, vec2};
 
@@ -89,8 +89,8 @@ impl List {
 /// The columns of the list.
 fn columns(Look { is_wide, last, .. }: Look) -> Vec<Column> {
     let mut cols = vec![
-        Column::set(TICK.0, en!("shell.ribbon.pdf"), Width::Fixed(if is_wide { 64.0 } else { 46.0 })).unsorted(),
-        Column::read(NAME.0, en!("simulation.script.name"), Width::Remainder).unsorted(),
+        Column::set(TICK.0, en!("shell.ribbon.pdf"), Width::Fixed(if is_wide { 64.0 } else { 46.0 })).unsorted().holds(Holds::Item).stays(),
+        Column::read(NAME.0, en!("simulation.script.name"), Width::Remainder).unsorted().holds(Holds::Item).stays(),
         Column::read(STEPS.0, en!("simulation.script.steps"), Width::Initial(56.0)).unsorted().align(Align::Right),
         Column::read(LAST.0, en!("simulation.script.result"), Width::Fixed(last)).unsorted(),
     ];

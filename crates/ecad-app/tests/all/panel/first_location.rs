@@ -3,13 +3,13 @@
 //! Enter adds it (as the ribbon's Add ▸ Location does), and New page, Panel layout, `+CP1` adds its page. A
 //! location box is drawn by two clicks in a project with no locations.
 
-use crate::common::ById;
+use crate::common::{self, ById};
 use crate::pages::new_page_on_the_demo::{create, pick};
 use crate::pages::project_panel::{click, doc, head, new_app};
 use ecad_app::pages::new_page;
 use ecad_app::shell::app::App;
 use ecad_electrical::locations::designations::{Aspect, entries};
-use eframe::egui::{Key, vec2};
+use eframe::egui::Key;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 
@@ -24,18 +24,7 @@ const ENTRY: &str = "ecad.structure.entry";
 
 #[test]
 fn a_project_with_no_locations_reaches_a_panel_layout_page_by_clicks() {
-    let mut h = Harness::builder()
-        .with_context_setup(ecad_app::shell::runtime::install_headless)
-        .with_size(vec2(1920.0, 1080.0))
-        .with_step_dt(1.0 / 60.0)
-        .build_ui_state(
-            |ui, t: &mut App| {
-                t.logic(&ui.ctx().clone());
-                t.ui(ui);
-            },
-            new_app(),
-        );
-    h.run_steps(5);
+    let mut h = common::harness(common::Opts::new().size(1920.0, 1080.0).sixty().app(new_app()));
     assert!(doc(&mut h).project().locations.is_empty(), "a fresh project has no locations");
 
     click(&mut h, ecad_app::shell::status_bar::ADD_PAGE);
@@ -81,18 +70,7 @@ fn a_project_with_no_locations_reaches_a_panel_layout_page_by_clicks() {
 /// on the canvas, and its location joins the list.
 #[test]
 fn a_location_box_is_drawn_by_clicks_in_a_project_with_no_locations() {
-    let mut h = Harness::builder()
-        .with_context_setup(ecad_app::shell::runtime::install_headless)
-        .with_size(vec2(1920.0, 1080.0))
-        .with_step_dt(1.0 / 60.0)
-        .build_ui_state(
-            |ui, t: &mut App| {
-                t.logic(&ui.ctx().clone());
-                t.ui(ui);
-            },
-            new_app(),
-        );
-    h.run_steps(5);
+    let mut h = common::harness(common::Opts::new().size(1920.0, 1080.0).sixty().app(new_app()));
     let boxes = doc(&mut h).aids().len();
     h.get_by_label("Location (L)").click();
     h.run_steps(3);
@@ -116,18 +94,7 @@ fn a_location_box_is_drawn_by_clicks_in_a_project_with_no_locations() {
 #[test]
 fn new_location_scrolls_the_new_row_into_view() {
     let height = 800.0;
-    let mut h = Harness::builder()
-        .with_context_setup(ecad_app::shell::runtime::install_headless)
-        .with_size(vec2(1280.0, height))
-        .with_step_dt(1.0 / 60.0)
-        .build_ui_state(
-            |ui, t: &mut App| {
-                t.logic(&ui.ctx().clone());
-                t.ui(ui);
-            },
-            new_app(),
-        );
-    h.run_steps(5);
+    let mut h = common::harness(common::Opts::new().size(1280.0, height).sixty().app(new_app()));
     click(&mut h, ecad_app::shell::status_bar::ADD_PAGE);
     pick(&mut h, new_page::TYPE, "Panel layout");
     click(&mut h, new_page::NEW_LOCATION);
@@ -143,18 +110,7 @@ fn new_location_scrolls_the_new_row_into_view() {
 /// status bar, focused, as **New location…** does.
 #[test]
 fn add_location_opens_the_entry_line_in_view() {
-    let mut h = Harness::builder()
-        .with_context_setup(ecad_app::shell::runtime::install_headless)
-        .with_size(vec2(1456.0, 760.0))
-        .with_step_dt(1.0 / 60.0)
-        .build_ui_state(
-            |ui, t: &mut App| {
-                t.logic(&ui.ctx().clone());
-                t.ui(ui);
-            },
-            new_app(),
-        );
-    h.run_steps(5);
+    let mut h = common::harness(common::Opts::new().size(1456.0, 760.0).sixty().app(new_app()));
     h.state_mut().open_structure(None);
     h.run_steps(4);
     click(&mut h, "Location");
@@ -171,18 +127,7 @@ fn add_location_opens_the_entry_line_in_view() {
 #[test]
 fn a_layout_page_shows_its_own_location_and_panels_names_it_at_once() {
     use ecad_electrical::locations::designations::{self, Aspect};
-    let mut h = Harness::builder()
-        .with_context_setup(ecad_app::shell::runtime::install_headless)
-        .with_size(vec2(1920.0, 1080.0))
-        .with_step_dt(1.0 / 60.0)
-        .build_ui_state(
-            |ui, t: &mut App| {
-                t.logic(&ui.ctx().clone());
-                t.ui(ui);
-            },
-            new_app(),
-        );
-    h.run_steps(5);
+    let mut h = common::harness(common::Opts::new().size(1920.0, 1080.0).sixty().app(new_app()));
     let run = |h: &mut H, cmd: &str, v: serde_json::Value| {
         let r = h.state_mut().cad.run(cmd, v).unwrap();
         h.run_steps(3);
@@ -192,7 +137,7 @@ fn a_layout_page_shows_its_own_location_and_panels_names_it_at_once() {
     run(&mut h, "projectprops", serde_json::json!({"location": "+CP1"}));
     let k = run(&mut h, "place", serde_json::json!({"symbol": "coil", "at": [100, 100]}));
     run(&mut h, "setprop", serde_json::json!({"device": k["device"], "key": "location", "value": "+FIELD"}));
-    // Panels ▸ Panels open first, so its copy is there before the page is made.
+    // Panels ▸ Manage open first, so its copy is there before the page is made.
     h.state_mut().set_workspace(ecad_app::shell::Workspace::Panels);
     h.state_mut().shell.state.set_tab(ecad_app::shell::Tab::PanelsManager);
     h.run_steps(4);

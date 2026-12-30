@@ -1,8 +1,8 @@
 //! The Symbol level's Connection points: one row for each point drawn on the selected symbol, with its label's tick and place,
 //! its wire and the devices it goes to, each a click away. The row's chevron opens what is set on the point: how many wires it
-//! takes, whether it is marked not used and, on a power supply or a transformer, the side it is on. Under the rows, the headings
+//! takes, whether it is marked not used, the test pulse it gives or expects and, on a power supply or a transformer, the side it is on. Under the rows, the headings
 //! over groups of points and a new one over the points from one to another, and whether the device has a polarity. Each change
-//! is one `textplace`, `setprop`, `pointwires`, `pointnotused`, `pointrole` or `pointheading`. The entry for the number of wires
+//! is one `textplace`, `setprop`, `pointwires`, `pointnotused`, `pointrole`, `testpulse` or `pointheading`. The entry for the number of wires
 //! and the list of a point's side are the symbol builder's too, and the list of its polarity is only the builder's.
 
 use ecad_electrical::devices::commands::point_heading::{Pointheading, PointheadingParams};
@@ -16,12 +16,13 @@ use ecad_widgets::tokens::{space, ui_type};
 use eframe::egui::{self, Sense, pos2, vec2};
 
 use crate::AppError;
+use crate::devices::test_pulse::{self, On};
 use crate::inspector::details::{Neighbour, PointRow};
 use crate::inspector::widgets as w;
 use crate::inspector::{DeviceDetails, Inspector, InspectorAction};
 
 /// The stable ids: a point's chevron is `<POINTS>.<its name>`, the n-th device it goes to `<POINTS>.<its name>.to.<n>`, its wires entry `<POINTS>.<its name>.wires`, its polarity
-/// `<POINTS>.<its name>.polarity`, its Not used `<POINTS>.<its name>.not_used`, its side `<POINTS>.<its name>.side`, the
+/// `<POINTS>.<its name>.polarity`, its Not used `<POINTS>.<its name>.not_used`, its side `<POINTS>.<its name>.side`, its test pulse `<POINTS>.<its name>.test_pulse`, the
 /// refusal under them `<POINTS>.refusal`. Also the key of the refusal.
 pub const POINTS: &str = "ecad.inspector.points";
 /// The columns: the chevron, the label with its tick, the label's place and the wire; what the point goes to has the room left.
@@ -227,7 +228,7 @@ impl Inspector {
                 open = (!is_open).then(|| p.name.clone());
             }
             if is_open {
-                point_settings(ui, c, d.has_sides, p, writable, out);
+                self.point_settings(ui, c, d.has_sides, p, writable, out);
             }
         }
         ui.data_mut(|x| x.insert_temp(kept, open));
@@ -318,6 +319,65 @@ impl Inspector {
         });
         clicked
     }
+
+    /// What is set on point `p` of device `c`: how many wires it takes, whether it is marked not used, its side (`sides`) and its test pulse.
+    fn point_settings(
+        &mut self, ui: &mut egui::Ui, c: ecad_model::DeviceId, sides: bool, p: &PointRow, writable: bool, out: &mut Vec<InspectorAction>,
+    ) {
+        w::row(ui, tr!("inspector.points.takes"), |ui| {
+            let label = tr!("inspector.points.wires_of", point = p.name.clone());
+            let id = format!("{POINTS}.{}.wires", p.name);
+            // Another device's point of the same name is another field.
+            let typed = ui.push_id(c, |ui| wires_entry(ui, (&label, &id), &p.takes.to_string(), TAKES_WIDTH, writable)).inner;
+            if let Some(typed) = typed {
+                let line = typed_wires(&p.name, &typed).and_then(|wires| {
+                    let params = PointwiresParams { device: c.hex(), point: p.name.clone(), wires };
+                    ecad_engine::commands::line::<Pointwires>(&params).map_err(AppError::from)
+                });
+                out.push(InspectorAction::Run(POINTS, line));
+            }
+        });
+        // A point with a wire on it is used.
+        if !p.wired || p.not_used {
+            w::row(ui, tr!("cables.list.not_used"), |ui| {
+                let mut on = p.not_used;
+                let label = tr!("inspector.points.not_used_of", point = p.name.clone());
+                let id = format!("{POINTS}.{}.not_used", p.name);
+                Toggle::new(&mut on, &label).author_id(&id).read_only(!writable).show(ui);
+                if on != p.not_used {
+                    let params = PointnotusedParams { device: c.hex(), point: p.name.clone(), not_used: on };
+                    out.push(InspectorAction::Run(POINTS, ecad_engine::commands::line::<Pointnotused>(&params).map_err(AppError::from)));
+                }
+            });
+        }
+        if sides {
+            w::row(ui, tr!("inspector.points.side"), |ui| {
+                let id = format!("{POINTS}.{}.side", p.name);
+                if let Some(side) = side_list(ui, (&p.name, &id), p.role, writable, SIDE_WIDTH) {
+                    let role = side.map(|s| match s {
+                        PointRole::Supply => RoleWord::Supply,
+                        PointRole::Output => RoleWord::Output,
+                    });
+                    let params = PointroleParams { device: c.hex(), point: p.name.clone(), role };
+                    out.push(InspectorAction::Run(POINTS, ecad_engine::commands::line::<Pointrole>(&params).map_err(AppError::from)));
+                }
+            });
+        }
+        if let Some(pulse) = &p.pulse {
+            self.pulses_wanted = true;
+            let id = format!("{POINTS}.{}.test_pulse", p.name);
+            let label = tr!("devices.test_pulse.of_point", point = p.name.clone());
+            let now = pulse.now.as_ref();
+            let picked =
+                w::row(ui, tr!("settings.potential_wire.test_pulse"), |ui| test_pulse::show(ui, &self.pulses.1, c, now, (&label, &id), writable));
+            if let Some(v) = picked {
+                let channel = pulse.channel.map(|n| [n]);
+                let on = channel.as_ref().map_or(On::Point(&p.name), |n| On::Channels(n));
+                out.push(InspectorAction::Run(POINTS, test_pulse::set_line(c, &on, now, &v).map_err(AppError::from)));
+            }
+        }
+        ui.add_space(space::S);
+    }
 }
 
 /// A device a point goes to: a click goes to it.
@@ -328,48 +388,4 @@ fn goes_to(ui: &mut egui::Ui, to: &Neighbour, id: &str) -> Option<InspectorActio
     ecad_widgets::prim::author_id(&r, id);
     let rep = to.rep?;
     r.on_hover_text(format!("{} \u{b7} {}", to.words, tr!("inspector.checks_tab.go_to_it"))).clicked().then(|| InspectorAction::Placements(vec![rep]))
-}
-
-/// What is set on point `p` of device `c`: how many wires it takes, whether it is marked not used, and its side (`sides`).
-fn point_settings(ui: &mut egui::Ui, c: ecad_model::DeviceId, sides: bool, p: &PointRow, writable: bool, out: &mut Vec<InspectorAction>) {
-    w::row(ui, tr!("inspector.points.takes"), |ui| {
-        let label = tr!("inspector.points.wires_of", point = p.name.clone());
-        let id = format!("{POINTS}.{}.wires", p.name);
-        // Another device's point of the same name is another field.
-        let typed = ui.push_id(c, |ui| wires_entry(ui, (&label, &id), &p.takes.to_string(), TAKES_WIDTH, writable)).inner;
-        if let Some(typed) = typed {
-            let line = typed_wires(&p.name, &typed).and_then(|wires| {
-                let params = PointwiresParams { device: c.hex(), point: p.name.clone(), wires };
-                ecad_engine::commands::line::<Pointwires>(&params).map_err(AppError::from)
-            });
-            out.push(InspectorAction::Run(POINTS, line));
-        }
-    });
-    // A point with a wire on it is used.
-    if !p.wired || p.not_used {
-        w::row(ui, tr!("cables.list.not_used"), |ui| {
-            let mut on = p.not_used;
-            let label = tr!("inspector.points.not_used_of", point = p.name.clone());
-            let id = format!("{POINTS}.{}.not_used", p.name);
-            Toggle::new(&mut on, &label).author_id(&id).read_only(!writable).show(ui);
-            if on != p.not_used {
-                let params = PointnotusedParams { device: c.hex(), point: p.name.clone(), not_used: on };
-                out.push(InspectorAction::Run(POINTS, ecad_engine::commands::line::<Pointnotused>(&params).map_err(AppError::from)));
-            }
-        });
-    }
-    if sides {
-        w::row(ui, tr!("inspector.points.side"), |ui| {
-            let id = format!("{POINTS}.{}.side", p.name);
-            if let Some(side) = side_list(ui, (&p.name, &id), p.role, writable, SIDE_WIDTH) {
-                let role = side.map(|s| match s {
-                    PointRole::Supply => RoleWord::Supply,
-                    PointRole::Output => RoleWord::Output,
-                });
-                let params = PointroleParams { device: c.hex(), point: p.name.clone(), role };
-                out.push(InspectorAction::Run(POINTS, ecad_engine::commands::line::<Pointrole>(&params).map_err(AppError::from)));
-            }
-        });
-    }
-    ui.add_space(space::S);
 }

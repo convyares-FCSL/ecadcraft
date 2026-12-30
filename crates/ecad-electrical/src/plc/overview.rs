@@ -14,31 +14,15 @@
 use ecad_model::objects::plc::{ChannelKind, Signal};
 use ecad_model::{DeviceId, Document, PageId, Subject};
 
-use crate::checks::{Fix, Object, Sentence};
+use crate::checks::Sentence;
 use crate::language::{Language, Prints};
 use crate::plc::node::{NodeRef, SlotKind};
-use crate::plc::{ChannelCounts, ChannelState, NodeData, PlcFix, SlotData, kept::Plc};
+use crate::plc::{ChannelCounts, ChannelState, NodeData, SlotData, kept::Plc};
 
 /// Most tiles one node shows (the free tile included): a node is at most [`crate::plc::node::MAX_SLOT`]
 /// slots, but a node tile per slot of a hostile `plc.slots 999` with one slot at 999 is still
 /// bounded here.
 pub const MAX_TILES: usize = 1_001;
-
-/// One channel square.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct Square {
-    /// What the channel counts as.
-    pub state: ChannelState,
-    /// A Checks row names this channel: shown on screen, not printed.
-    pub check: bool,
-}
-
-impl Square {
-    /// The word of the legend and of a hover.
-    pub fn words(self) -> &'static str {
-        if self.check { "has a check" } else { self.state.word() }
-    }
-}
 
 /// What a tile stands for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -67,14 +51,12 @@ pub struct Tile {
     pub what: String,
     /// `Q0.0–Q1.7`; `—` without addresses.
     pub range: String,
-    /// One per channel, in channel order.
-    pub squares: Vec<Square>,
-    /// Its channels counted (a check on one does not change what it counts as).
+    /// What each channel counts as, in channel order: a square each.
+    pub squares: Vec<ChannelState>,
+    /// Its channels counted.
     pub counts: ChannelCounts,
     /// The pages it is drawn on, in book order.
     pub pages: Vec<PageId>,
-    /// Its checks.
-    pub checks: usize,
     /// Where its first drawing is, in the project's reference style (`108-B-2`).
     pub place: Option<String>,
     /// That drawing's page and point.
@@ -159,25 +141,6 @@ pub fn at_on(doc: &Document, c: DeviceId, page: PageId) -> Option<ecad_model::Pt
     doc.representations_of(Subject::Device(c)).filter(|(_, r)| r.page == page).find_map(|(_, r)| {
         crate::devices::tags::rep_definition(doc, r).map(|(_, pl)| pl.origin).or_else(|| r.connection_points.values().next().copied())
     })
-}
-
-/// Slot `slot`'s Checks rows, and the channels they name (`ChannelTwice`, `ChannelOver`,
-/// `ClearTyped` carry the channel's index), with those whose range spans nothing.
-pub fn checks_of(plc: &Plc, slot: DeviceId) -> (usize, Vec<u32>) {
-    let mut n = 0;
-    let mut chans: Vec<u32> = plc.slots.get(&slot).map(|x| x.chans.keys().copied().filter(|i| x.has_flat_range(*i)).collect()).unwrap_or_default();
-    for c in plc.checks_naming(slot) {
-        n += 1;
-        if let Some(Fix::Plc(_, PlcFix::ChannelTwice(i) | PlcFix::ChannelOver(i) | PlcFix::ClearTyped(i))) = &c.fix {
-            chans.push(*i);
-        }
-    }
-    (n, chans)
-}
-
-/// The square of each channel `0..channels` of `slot`.
-pub(crate) fn squares_of(slot: &SlotData, checked: &[u32]) -> Vec<Square> {
-    (0..slot.channels).map(|i| Square { state: slot.state(i), check: checked.contains(&i) }).collect()
 }
 
 /// The slot's address spans (inputs, outputs) as `I0.0–I1.7`, each `None` when it has none.
@@ -321,9 +284,21 @@ pub(crate) fn what_words(slot: &SlotData) -> String {
     }
 }
 
+/// Whether a page shows slot `slot`: one of its channels, or for a slot without any, its symbol.
+pub fn is_drawn(doc: &Document, slot: &SlotData) -> bool {
+    if slot.has_channels { slot.chans.values().any(|c| !c.cells.is_empty()) } else { !pages_of(doc, slot.id).is_empty() }
+}
+
+/// The slots of a chip, in the order of its tiles.
+pub fn chip_slots(plc: &Plc, chip: &Chip) -> Vec<DeviceId> {
+    match chip {
+        Chip::Node(r, _) => plc.slots_of(*r).into_iter().map(|s| s.id).collect(),
+        Chip::NoNode(_) => plc.no_node_by_tag(),
+    }
+}
+
 /// The tile of slot `slot` at its number.
 pub fn slot_tile(doc: &Document, plc: &Plc, slot: &SlotData, head: String) -> Tile {
-    let (checks, checked) = checks_of(plc, slot.id);
     let (place, go) = first_place(doc, slot.id);
     Tile {
         kind: TileKind::Slot(slot.id),
@@ -334,13 +309,12 @@ pub fn slot_tile(doc: &Document, plc: &Plc, slot: &SlotData, head: String) -> Ti
         tag: slot.tag.clone(),
         what: what_words(slot),
         range: if slot.has_channels { range_words(plc, slot) } else { String::new() },
-        squares: if slot.has_channels { squares_of(slot, &checked) } else { Vec::new() },
+        squares: if slot.has_channels { (0..slot.channels).map(|i| slot.state(i)).collect() } else { Vec::new() },
         counts: slot.counts(),
         pages: pages_of(doc, slot.id),
-        checks,
         place,
         go,
-        drawn: if slot.has_channels { slot.chans.values().any(|c| !c.cells.is_empty()) } else { !pages_of(doc, slot.id).is_empty() },
+        drawn: is_drawn(doc, slot),
         kind_words: slot.kind.english(),
         kind_said: slot.kind.clone(),
         title: slot.description.clone().unwrap_or_else(|| match slot.ty {
@@ -371,7 +345,6 @@ fn free_tile(slot_number: u32) -> Tile {
         squares: Vec::new(),
         counts: ChannelCounts::default(),
         pages: Vec::new(),
-        checks: 0,
         place: None,
         go: None,
         drawn: false,
@@ -549,9 +522,4 @@ pub fn chip_counts(plc: &Plc, chip: &Chip) -> ChannelCounts {
         Chip::Node(r, _) => plc.slots_of(*r).into_iter().map(SlotData::counts).sum(),
         Chip::NoNode(_) => plc.no_node_by_tag().into_iter().filter_map(|c| plc.slots.get(&c)).map(SlotData::counts).sum(),
     }
-}
-
-/// Whether a Checks row is about `c`.
-pub(crate) fn names(o: &Object, c: DeviceId) -> bool {
-    *o == Object::Device(c)
 }

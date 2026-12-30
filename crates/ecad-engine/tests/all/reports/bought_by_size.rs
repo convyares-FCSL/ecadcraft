@@ -3,7 +3,7 @@
 
 use crate::common::H;
 
-use ecad_electrical::reports::{BomRow, Group, wire_types};
+use ecad_electrical::reports::{Agreed, BomRow, Group, wire_types};
 use serde_json::{Value, json};
 
 use super::consumables::bom;
@@ -138,4 +138,27 @@ fn a_wire_typed_another_colour_is_bought_by_the_part_of_that_colour() {
     size(&mut h, json!({"size": "0.5", "colours": colours}));
     assert_eq!(parts(&mut h), set(&[("W-RD", "1.5 m"), ("W-BU", "3 m")]));
     assert_eq!(ferrules(&mut h), [(s("FE-05"), s("6"))]);
+}
+
+/// The supplier is the type's, its number the colour's of the size, and the data sheet the size's own where it has one.
+#[test]
+fn a_wire_is_bought_with_its_suppliers_number_and_the_data_sheet_of_its_size() {
+    let mut h = H::new(0x79_14);
+    h.run("bomsetup", json!({"wires": "in"})).unwrap();
+    panel_wire(&mut h, "W-05-BU");
+    h.run(
+        "setstyle",
+        json!({"catalogue": "wire", "id": "panel", "fields": {"supplier": "Reel Supplies", "datasheet": "https://example.com/type.pdf"}}),
+    )
+    .unwrap();
+    let blue = json!([{"colour": "BU", "manufacturer_part_no": "W-05-BU", "supplier_part_no": "88-05"}]);
+    size(&mut h, json!({"size": "0.5", "colours": blue}));
+    wire(&mut h, 0.0);
+    let row = |h: &mut H| -> BomRow { h.cfg(|p| p.reports().wires_and_cables()).into_iter().next().unwrap() };
+    let said = |a: &Option<Agreed>| if let Some(Agreed::All(t)) = a { Some(t.clone()) } else { None };
+    let r = row(&mut h);
+    assert_eq!((said(&r.supplier).as_deref(), said(&r.article).as_deref()), (Some("Reel Supplies"), Some("88-05")));
+    assert_eq!(said(&r.datasheet).as_deref(), Some("https://example.com/type.pdf"));
+    size(&mut h, json!({"size": "0.5", "datasheet": "https://example.com/05.pdf"}));
+    assert_eq!(said(&row(&mut h).datasheet).as_deref(), Some("https://example.com/05.pdf"));
 }

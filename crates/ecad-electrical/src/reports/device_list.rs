@@ -12,14 +12,14 @@ use std::borrow::Cow;
 use ecad_model::objects::fields::{FieldId, Object};
 use ecad_model::objects::parts::{OnBom, PartLine};
 use ecad_model::objects::report::DeviceColumn;
-use ecad_model::{Device, DeviceId, Document, PageId, Pt, Word};
+use ecad_model::{Device, DeviceId, DeviceType, Document, PageId, Pt, Word};
 
 use super::kept::{Judge, ListRows, Read, RowsOf};
 use super::{Cell, ReportColumn};
 use crate::defaults::bom::place;
-use crate::devices::device_list::{DeviceEntry, device_entries, position};
+use crate::devices::device_list::{DeviceEntry, SymbolPage, device_entries, position};
 use crate::devices::ratings::rated_at;
-use crate::pages::generated::{Goes, MISSING};
+use crate::pages::generated::Goes;
 use crate::reports::bom::{part_set, web_addresses};
 
 /// One device.
@@ -43,6 +43,37 @@ fn row(doc: &Document, entry: DeviceEntry) -> DeviceRow {
     let first = entry.symbols.first().and_then(|s| doc.representations().get(&s.rep));
     let go = first.and_then(|r| Some((r.page, position(doc, r)?)));
     DeviceRow { location: crate::locations::resolve(doc, entry.id).value, go, web: web_addresses(doc, entry.id), entry }
+}
+
+/// Whether column `c` applies to a device of type `t`: a node of a PLC names its slots together and has no symbol, part or place
+/// of its own, and a type with no typed rating has none to give.
+pub fn applies(c: DeviceColumn, t: &DeviceType) -> bool {
+    match c {
+        DeviceColumn::Rating => t.has_rating_fields(),
+        DeviceColumn::Manufacturer
+        | DeviceColumn::ManufacturerPartNo
+        | DeviceColumn::Supplier
+        | DeviceColumn::SupplierPartNo
+        | DeviceColumn::HeatLoss
+        | DeviceColumn::Symbol
+        | DeviceColumn::Page
+        | DeviceColumn::Datasheet
+        | DeviceColumn::Link => !t.is_collection(),
+        DeviceColumn::Tag
+        | DeviceColumn::Description
+        | DeviceColumn::DeviceType
+        | DeviceColumn::Function
+        | DeviceColumn::Location
+        | DeviceColumn::Parts
+        | DeviceColumn::Size
+        | DeviceColumn::Mounting
+        | DeviceColumn::InPartsList
+        | DeviceColumn::User1
+        | DeviceColumn::User2
+        | DeviceColumn::User3
+        | DeviceColumn::User4
+        | DeviceColumn::User5 => true,
+    }
 }
 
 /// `curve B, 16 A`; `2 A; 4 A`: what the device is rated or set at.
@@ -111,7 +142,7 @@ impl ListRows for DeviceColumn {
         let device: Option<&Device> = x.doc.devices().get(&e.id);
         let property = |i: usize| Cell::ok(e.properties.get(i).cloned().flatten().unwrap_or_default());
         let main = |of: fn(&PartLine) -> Option<&str>| Cell::ok(device.and_then(|d| of(d.main.as_deref()?)).unwrap_or_default());
-        match self {
+        let cell = match self {
             DeviceColumn::Tag => Cell::ok(e.shown().unwrap_or_default()),
             DeviceColumn::Description => property(1),
             DeviceColumn::DeviceType => device.map_or_else(Cell::default, |d| Cell::word(d.device_type.group().label())),
@@ -150,12 +181,18 @@ impl ListRows for DeviceColumn {
             // Each place once. A footprint on a panel layout is at no place of the circuits.
             DeviceColumn::Page => {
                 let mut places: Vec<&str> = Vec::new();
-                for s in e.symbols.iter().filter(|s| s.place != MISSING) {
+                for s in e.symbols.iter().filter(|s| s.page_type != SymbolPage::Panel) {
                     if !places.contains(&s.place.as_str()) {
                         places.push(&s.place);
                     }
                 }
-                if places.is_empty() { Cell::word("not drawn") } else { Cell::ok(places.join(", ")) }
+                if e.is_collection {
+                    Cell::default()
+                } else if places.is_empty() {
+                    Cell::word("not drawn")
+                } else {
+                    Cell::ok(places.join(", "))
+                }
             }
             DeviceColumn::Datasheet => Cell::ok(r.web[0].as_ref().map(ToString::to_string).unwrap_or_default()),
             DeviceColumn::Link => Cell::ok(r.web[1].as_ref().map(ToString::to_string).unwrap_or_default()),
@@ -163,7 +200,8 @@ impl ListRows for DeviceColumn {
                 let no = self.user_field().filter(|f| f.object() == Object::Device).and_then(FieldId::user_no);
                 Cell::ok(device.zip(no).map(|(d, n)| crate::user_fields::text(&d.user, n)).unwrap_or_default())
             }
-        }
+        };
+        cell.or_not_applicable(device.is_some_and(|d| !applies(self, &d.device_type)))
     }
 
     fn goes(self, r: &DeviceRow) -> Option<Goes> {

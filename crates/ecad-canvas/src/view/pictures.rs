@@ -11,6 +11,7 @@ use std::sync::Arc;
 
 use egui::{Pos2, Shape, Stroke, TextureHandle, TextureOptions};
 
+use super::wake::Wakes;
 use super::xf::Xf;
 use crate::own::doc::Source;
 use crate::own::geom::{Bounds2, Mat3, Vec2};
@@ -27,6 +28,7 @@ const AGAIN: std::time::Duration = std::time::Duration::from_millis(50);
 pub(super) struct Pictures {
     held: HashMap<[u8; 32], Held>,
     frame: u64,
+    wakes: Wakes,
 }
 
 /// A picture on the graphics card.
@@ -80,8 +82,7 @@ impl Pictures {
                     self.held.insert(source.key, Held { level, texture, drawn: self.frame });
                 }
                 None => {
-                    let again = ctx.clone();
-                    if !fetch(source, level, move || again.request_repaint()) {
+                    if !fetch(source, level, self.wakes.wake(ctx)) {
                         ctx.request_repaint_after(AGAIN);
                     }
                 }
@@ -150,12 +151,12 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_millis(5));
         }
         assert_eq!(on_card(&page), 1, "read in the background and then shown");
-        let read = reads();
+        let read = reads(&blue().key);
         assert!(read >= 1);
         for i in 0..40 {
             page.move_to(Pos2::new(300.0 + i as f32, 200.0));
         }
-        assert_eq!(reads(), read, "the pointer moving reads nothing");
+        assert_eq!(reads(&blue().key), read, "the pointer moving reads nothing");
         assert_eq!(on_card(&page), 1);
     }
 }

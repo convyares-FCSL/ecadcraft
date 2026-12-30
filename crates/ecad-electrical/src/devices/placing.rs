@@ -169,9 +169,21 @@ pub struct Placed {
 pub fn plan_place(
     ledger: &Ledger, ids: &mut IdAllocator, high: &mut TagHigh, page: PageId, style: Style, s: &Starter, placement: Placement, target: Target,
 ) -> Result<Placed, CmdError> {
+    plan_place_of(ledger, ids, high, page, style, s, None, placement, target)
+}
+
+/// [`plan_place`] where the edit has the symbol's definition in the project already, as `definition`.
+///
+/// # Errors
+/// Those of [`plan_place`].
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn plan_place_of(
+    ledger: &Ledger, ids: &mut IdAllocator, high: &mut TagHigh, page: PageId, style: Style, s: &Starter, definition: Option<DefinitionId>,
+    placement: Placement, target: Target,
+) -> Result<Placed, CmdError> {
     let doc = ledger.document();
     let mut ops = Vec::new();
-    let definition = match symbols::catalogue::embedded(doc, s) {
+    let definition = match definition.or_else(|| symbols::catalogue::embedded(doc, s)) {
         Some(d) => d,
         None => {
             let d: DefinitionId = ids.fresh();
@@ -463,7 +475,15 @@ fn new_device_ops(
     let device_type = declared(doc, s);
     ops.push(Op::CreateDevice {
         id: c,
-        device: crate::devices::with_given(Device { definition: Some(definition), device_type: device_type.clone(), ..Device::default() }, t)?,
+        device: crate::devices::with_given(
+            Device {
+                definition: Some(definition),
+                network_connections: crate::devices::network::starting(doc, &device_type),
+                device_type: device_type.clone(),
+                ..Device::default()
+            },
+            t,
+        )?,
     });
     let mut made = Vec::new();
     for td in def.connection_points.iter().filter(|_| points) {

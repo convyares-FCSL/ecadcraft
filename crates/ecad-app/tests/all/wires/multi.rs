@@ -10,15 +10,9 @@ use egui_kittest::kittest::{NodeT, Queryable};
 use serde_json::{Value, json};
 
 use crate::canvas::mouse::{Deltas, head, screen};
-use crate::common::ById;
+use crate::common::{ById, click_key as press, run};
 use crate::pages::project_panel::doc;
 use crate::shell::on_the_demo::{H, demo};
-
-fn run(h: &mut H, id: &str, p: Value) -> Value {
-    let r = h.state_mut().cad.run(id, p.clone()).unwrap_or_else(|e| panic!("{id} {p}: {e}"));
-    h.run_steps(2);
-    r
-}
 
 fn new_page(h: &mut H, title: &str) -> PageId {
     h.state_mut().cad.session.cancel();
@@ -560,11 +554,6 @@ fn wires_with_no_point_start_free() {
 }
 
 // ---------------------------------------------------------------- the card
-
-fn press(h: &mut H, id: &str) {
-    h.get_by_id(id).click();
-    h.run_steps(3);
-}
 
 /// Takes `words` from the list `id`.
 fn pick(h: &mut H, id: &str, words: &str) {

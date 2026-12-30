@@ -295,6 +295,25 @@ pub fn replace(from: &Path, to: &Path) -> io::Result<()> {
     retry_transient(|| std::fs::rename(from, to))
 }
 
+/// Give the file `from` the name `to`, where nothing is (within one file system): a file there is never replaced, one that another
+/// program made a moment ago neither.
+///
+/// # Errors
+/// `AlreadyExists`: something is at `to`. Otherwise the file could not be moved. `from` keeps its name.
+pub fn put_new(from: &Path, to: &Path) -> io::Result<()> {
+    fault::reach(to)?;
+    match std::fs::hard_link(from, to) {
+        // It has both names now, and is whole under the new one: one that stays behind is only in the way.
+        Ok(()) => {
+            let _ = remove_file(from);
+            Ok(())
+        }
+        Err(_) if exists(to) => Err(io::ErrorKind::AlreadyExists.into()),
+        // A file system without links has nothing that asks and moves in one.
+        Err(_) => retry_transient(|| std::fs::rename(from, to)),
+    }
+}
+
 /// Remove a file, retried briefly on Windows while another program has it open
 /// ([`retry_transient`]).
 ///

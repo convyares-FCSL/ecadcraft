@@ -10,7 +10,7 @@ use super::stretch::{self, Stretch};
 use super::then::{Follow, MOST_SHOWN, SelectThen, Then, finished, line, transform};
 use crate::own::doc::{EntityKind, Handle};
 use crate::own::geom::{Mat3, Vec2};
-use crate::own::session::{Accept, CommandSpec, Input, Prompt, Result, Session, Step};
+use crate::own::session::{Accept, CommandSpec, HELD, Input, Prompt, Result, Session, Step};
 use crate::own::snap::{Deferred, LineEnd, mode, resolve_deferred};
 
 pub(super) fn specs() -> Vec<CommandSpec> {
@@ -130,6 +130,8 @@ struct Displace {
     array: Array,
     /// The shapes each copy made, for Undo.
     copies: Vec<Vec<Handle>>,
+    /// The shapes are held with the button down ([`HELD`]).
+    held: bool,
 }
 
 /// The base point that `snap` means once the second point is known.
@@ -139,7 +141,7 @@ fn base_on(snap: Deferred, second: Vec2) -> Option<Vec2> {
 
 impl Displace {
     fn new(what: What) -> Self {
-        Displace { what, from: From::Unknown, array: Array::Off, copies: Vec::new() }
+        Displace { what, from: From::Unknown, array: Array::Off, copies: Vec::new(), held: false }
     }
 
     fn copies(&self) -> bool {
@@ -163,6 +165,8 @@ impl Displace {
         if !self.copies() {
             let by = match i {
                 Input::Point(p) => p - base,
+                // Held, there is nothing the base point could mean but where it is held.
+                Input::Enter if self.held => return Ok(Step::Continue),
                 // The base point itself is the move.
                 Input::Enter => base,
                 _ => return Ok(Step::Continue),
@@ -299,6 +303,7 @@ impl Then for Displace {
                 Prompt::new("No tangent from that point. Specify another second point", Accept::POINT)
             }
             (From::Curve { .. }, _) => Prompt::new("No perpendicular from that point. Specify another second point", Accept::POINT),
+            (From::Point(p), _) if self.held => Prompt::new("Let go where it goes, or type how far", Accept::POINT).base(p).dragged(true),
             (From::Point(p), _) if !self.copies() => Prompt::new("Specify second point or <use first point as displacement>", Accept::POINT).base(p),
             (From::Point(_), Array::Count) => Prompt::new("Enter number of items to array", Accept::NUMBER),
             (From::Point(p), Array::Items { fit, .. }) => second(p).kw(if fit { &["Array"] } else { &["Fit"] }),
@@ -324,6 +329,10 @@ impl Then for Displace {
             },
             (From::Unknown, Input::Point(p)) => From::Point(p),
             (From::Unknown, Input::Deferred(snap)) => From::Curve { snap, missed: false },
+            (From::Unknown, Input::Keyword(k)) if k == HELD && matches!(self.what, What::Grab) => {
+                self.held = true;
+                From::Unknown
+            }
             (From::Unknown, Input::Enter) => From::Displacement,
             (From::Unknown, Input::Keyword(k)) if k == "Displacement" => From::Displacement,
             (From::Unknown, Input::Keyword(k)) if k == "mOde" => From::Mode,

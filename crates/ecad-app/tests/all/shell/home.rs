@@ -1,7 +1,7 @@
 //! Home: what it offers and in which order, the open project's card as the project is now, Help, What's new and the
 //! banner after an update. The list itself is in [`super::home_list`].
 
-use crate::common::ById;
+use crate::common::{self, ById};
 use crate::pages::project_panel::new_app;
 use ecad_app::shell::app::App;
 use eframe::egui::vec2;
@@ -11,18 +11,7 @@ use egui_kittest::kittest::{NodeT, Queryable};
 type H = Harness<'static, App>;
 
 fn home() -> H {
-    let mut h = Harness::builder()
-        .with_context_setup(ecad_app::shell::runtime::install_headless)
-        .with_size(vec2(1920.0, 1080.0))
-        .with_step_dt(1.0 / 60.0)
-        .build_ui_state(
-            |ui, t: &mut App| {
-                t.logic(&ui.ctx().clone());
-                t.ui(ui);
-            },
-            new_app(),
-        );
-    h.run_steps(5);
+    let mut h = common::harness(common::Opts::new().size(1920.0, 1080.0).sixty().app(new_app()));
     h.state_mut().set_home(true);
     h.run_steps(5);
     h
@@ -246,5 +235,31 @@ fn an_update_is_said_on_home_until_it_is_read_or_closed() {
         let kept = h.state().shell.state.to_stored();
         h.state_mut().shell.load(Some(&kept), None);
         assert!(!h.state().shell.home.updated, "gone for good");
+    }
+}
+
+/// The mark in the title bar and the window have an icon to show, at every size.
+#[test]
+fn the_icon_is_in_the_program() {
+    let (rgba, [w, h]) = ecad_app::shell::brand::window_icon().expect("the window's icon is read");
+    assert_eq!((w, h, rgba.len()), (256, 256, 256 * 256 * 4));
+}
+
+#[test]
+#[ignore = "takes a picture to look at: set ECAD_TESTER_SHOTS to a folder"]
+fn about_picture() {
+    let Some(dir) = std::env::var_os("ECAD_TESTER_SHOTS").map(std::path::PathBuf::from) else { return };
+    let deltas: crate::canvas::mouse::Deltas = Default::default();
+    let mut h = crate::canvas::mouse::harness_with(Some(deltas.clone()));
+    for (w, height) in [(1920.0, 1080.0), (1366.0, 768.0)] {
+        for theme in ["dark", "light"] {
+            h.state_mut().theme_command(&format!("ui.theme {theme}"));
+            h.set_size(vec2(w, height));
+            h.state_mut().set_home(true);
+            h.state_mut().shell.home.view = ecad_app::shell::home::View::About;
+            h.run_steps(8);
+            let name = format!("about-{theme}-{w}.png");
+            assert!(crate::canvas::mouse::shot(&h, &deltas, &dir.join(name)).is_some(), "no picture");
+        }
     }
 }

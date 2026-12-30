@@ -1,4 +1,4 @@
-//! Devices' tabs: Devices, Parts list and Structure.
+//! Devices' tabs: Devices, Parts list, Purchase list and Structure.
 
 use super::lists::{ADD_ROW, DELETE_ROW, DUPLICATE_ROW, EXPORT, GO_TO, REPORT_GROUP, REPORT_UPDATE, SHOW};
 use super::*;
@@ -44,15 +44,21 @@ impl StructureRun {
     }
 }
 
-/// What a Devices \u{25b8} Parts list ribbon button does.
+/// What a ribbon button of Devices \u{25b8} Parts list or Devices \u{25b8} Purchase list does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PartsRun {
     /// Group by part, or back by location.
     Group,
     /// Add an item that is on no page.
     Item,
-    /// Write the list to a file.
-    Export(TableExport),
+    /// Group by supplier, or not at all.
+    Supplier,
+    /// Group by the groups a person named, or not at all.
+    MyGroups,
+    /// Name a new group.
+    NewGroup,
+    /// Write the list to a CSV file.
+    CsvFile,
 }
 
 impl PartsRun {
@@ -60,7 +66,8 @@ impl PartsRun {
     pub(crate) const fn reach(self) -> Reach {
         use Reach::Command;
         match self {
-            PartsRun::Group | PartsRun::Export(_) => Command("bom"),
+            PartsRun::Group | PartsRun::Supplier | PartsRun::MyGroups | PartsRun::CsvFile => Command("bom"),
+            PartsRun::NewGroup => Command("bomgroup"),
             PartsRun::Item => Command("bomitem"),
         }
     }
@@ -71,20 +78,19 @@ pub(super) fn groups(tab: Tab) -> &'static [Group] {
     match tab {
         Tab::Structure => STRUCTURE,
         Tab::PartsList => PARTS_LIST,
+        Tab::PurchaseList => PURCHASE_LIST,
         _ => DEVICES,
     }
 }
 
 /// Every tab's groups.
-pub(crate) const TABS: &[&[Group]] = &[DEVICES, PARTS_LIST, STRUCTURE];
+pub(crate) const TABS: &[&[Group]] = &[DEVICES, PARTS_LIST, PURCHASE_LIST, STRUCTURE];
 
 /// The Devices list's row tools: Place draws what the device picked has still to draw.
 const DEVICE_ROWS: Group =
     g("Rows", 4, &[ADD_ROW, b("Place", Icon::Pin, None, Run::Shell(ShellRun::Row(RowRun::Place))), DUPLICATE_ROW, DELETE_ROW], &[]);
 
-pub(crate) const PARTS_CSV: Button = b("CSV", Icon::Share, None, Run::Shell(ShellRun::Parts(PartsRun::Export(TableExport::Copy))));
-
-pub(crate) const PARTS_EXCEL: Button = b("Excel", Icon::Table, None, Run::Shell(ShellRun::Parts(PartsRun::Export(TableExport::Excel))));
+pub(crate) const PARTS_CSV_FILE: Button = b("CSV file", Icon::Save, None, Run::Shell(ShellRun::Parts(PartsRun::CsvFile)));
 
 /// A device list comes in here as well as going out.
 const DEVICE_DATA: Group = g("Data", 2, &[b("Import", Icon::Folder, None, Run::Shell(ShellRun::ImportList(ListKind::Devices))), EXPORT], &[]);
@@ -96,14 +102,35 @@ pub(crate) const DEVICES: &[Group] = &[DEVICE_ROWS, GO_TO, SHOW, DEVICE_DATA, RE
 pub const DEVICES_ON_PAGE: &[Group] = &[DEVICE_ROWS, GO_TO, SHOW, DEVICE_DATA, REPORT_UPDATE];
 
 /// Devices ▸ Parts list: put it in the book, then the tables' own.
-const PARTS_LIST: &[Group] = &[PARTS_ROWS, PARTS_SHOW, PARTS_DATA, REPORT_GROUP];
+const PARTS_LIST: &[Group] = &[PARTS_ROWS, PARTS_ORDER, PARTS_SHOW, PARTS_DATA, REPORT_GROUP];
 
 /// [`PARTS_LIST`] once a page shows the list.
-pub const PARTS_LIST_ON_PAGE: &[Group] = &[PARTS_ROWS, PARTS_SHOW, PARTS_DATA, REPORT_UPDATE];
+pub const PARTS_LIST_ON_PAGE: &[Group] = &[PARTS_ROWS, PARTS_ORDER, PARTS_SHOW, PARTS_DATA, REPORT_UPDATE];
 
 const PARTS_ROWS: Group = g("Rows", 4, &[b("Add item", Icon::Plus, None, Run::Shell(ShellRun::Parts(PartsRun::Item)))], &[]);
 
-const PARTS_SHOW: Group = g("Show", 3, &[b("By part", Icon::Number, None, Run::Shell(ShellRun::Parts(PartsRun::Group)))], &[]);
+/// The order a person gives the parts.
+const PARTS_ORDER: Group = g(
+    "Order",
+    3,
+    &[
+        b("New group", Icon::Plus, None, Run::Shell(ShellRun::Parts(PartsRun::NewGroup))),
+        b("My groups", Icon::Table, None, Run::Shell(ShellRun::Parts(PartsRun::MyGroups))),
+    ],
+    &[],
+);
+
+const BY_PART: Button = b("By part", Icon::Number, None, Run::Shell(ShellRun::Parts(PartsRun::Group)));
+
+const PARTS_SHOW: Group = g("Show", 3, &[BY_PART], &[]);
+
+/// Devices ▸ Purchase list: what is ordered from whom.
+const PURCHASE_LIST: &[Group] = &[PARTS_ROWS, PARTS_ORDER, PURCHASE_SHOW, PARTS_DATA, REPORT_GROUP];
+
+/// [`PURCHASE_LIST`] once a page shows the list.
+pub const PURCHASE_LIST_ON_PAGE: &[Group] = &[PARTS_ROWS, PARTS_ORDER, PURCHASE_SHOW, PARTS_DATA, REPORT_UPDATE];
+
+const PURCHASE_SHOW: Group = g("Show", 3, &[BY_PART, b("By supplier", Icon::Table, None, Run::Shell(ShellRun::Parts(PartsRun::Supplier)))], &[]);
 
 const PARTS_DATA: Group = g("Data", 2, &[b("Export", Icon::Share, None, Run::Menu(Menu::ExportParts))], &[]);
 

@@ -6,6 +6,7 @@ use std::borrow::Cow;
 use std::fmt::Debug;
 use std::hash::{Hash, Hasher};
 
+use ecad_model::objects::report::NOT_APPLICABLE;
 use ecad_model::palette::Color;
 
 use crate::prim::Tone;
@@ -58,6 +59,32 @@ pub enum Align {
     Center,
 }
 
+/// What a column holds. The columns of every list start in this order, and those of one kind in the order their source gives
+/// them; a list says what each of its columns holds and nothing of where it stands.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Holds {
+    /// What names the row: its tag, its number, the item.
+    Item,
+    Description,
+    Manufacturer,
+    PartNo,
+    /// The supplier, and its part number.
+    Supplier,
+    Location,
+    Function,
+    Quantity,
+    /// The unit it is counted in, and how many are ordered.
+    Unit,
+    ToOrder,
+    /// What is special to the list.
+    #[default]
+    Own,
+    /// The row's checks.
+    Checks,
+    /// Where it is drawn, with its go-to.
+    Page,
+}
+
 /// One column.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Column {
@@ -80,6 +107,11 @@ pub struct Column {
     pub retyped: bool,
     /// It is hidden until the person ticks it in the column chooser, and in no CSV before.
     pub off: bool,
+    /// It names the row, so it stays in view when the table is scrolled sideways; one that comes first is not moved either.
+    /// When no column of the table says so, the first one with a title does.
+    pub stays: bool,
+    /// What it holds, which is where it stands until a person moves it.
+    pub holds: Holds,
 }
 
 impl Column {
@@ -96,6 +128,8 @@ impl Column {
             long: "",
             retyped: false,
             off: false,
+            stays: false,
+            holds: Holds::Own,
         }
     }
     /// A set (editable) text column.
@@ -122,6 +156,16 @@ impl Column {
     /// Hidden until it is ticked (see [`Column::off`]).
     pub fn off_until_ticked(mut self) -> Self {
         self.off = true;
+        self
+    }
+    /// Stays in view when the table is scrolled sideways (see [`Column::stays`]).
+    pub fn stays(mut self) -> Self {
+        self.stays = true;
+        self
+    }
+    /// What it holds (see [`Holds`]).
+    pub fn holds(mut self, holds: Holds) -> Self {
+        self.holds = holds;
         self
     }
     /// Commit the same value typed again too (see [`Column::retyped`]).
@@ -193,19 +237,16 @@ pub enum Cell {
     /// A number with a unit, right-aligned; sorts by value.
     Number(f64, &'static str),
     /// A value in words around a number (`curve B, 16 A`): drawn like a number, sorts by `value` among them.
-    Quantity {
-        value: f64,
-        text: String,
-    },
+    Quantity { value: f64, text: String },
     /// A value set here: drawn as a field, edited in place (only in a [`ColumnKind::Set`] column).
     Input(String),
     /// A value read from the drawing: grey text; `go` makes it a go-to.
-    Read {
-        text: String,
-        go: bool,
-    },
+    Read { text: String, go: bool },
     /// A provisional value: the provisional colour with a dotted underline.
     Provisional(String),
+    /// Colours, each ticked or not by a click, which reports [`crate::table::TableEvent::Button`] with its index. The ones
+    /// not ticked are faint. Its text is the codes of those that are.
+    Swatches(Vec<Swatch>),
     /// Colour swatches (a wire's colours).
     Swatch(Vec<Color>),
     /// On or off, drawn as [`crate::control::Toggle`]: a click reports
@@ -216,10 +257,13 @@ pub enum Cell {
     /// index 0 (a channel's Not used). It sorts and reads like [`Cell::Toggle`].
     Check(bool),
     /// A colour code with its bar (a core's colour: a short bar, then `BN`); a
-    /// two-colour code has two bars.
+    /// code of two or three colours has as many bars.
     Colour(Vec<Color>, String),
     /// A small label in a tone.
     Badge(String, Tone),
+    /// A label in a tone, with what resting the pointer on it says; a click goes from it: the worst check of a row, how many
+    /// checks it has, and to them.
+    Mark { text: String, tone: Tone, tip: String },
     /// Link lanes.
     Lanes(LaneCell),
     /// A row of a tree the source flattens into rows: indented by `depth` steps, a fold chevron when
@@ -228,19 +272,11 @@ pub enum Cell {
     /// Right on an open row goes to the first row under it, Left on any other row to the row it is under.
     /// The table keeps no tree: the source leaves out the rows under a folded one. With `set`, in a
     /// [`ColumnKind::Set`] column, the text is drawn as a field and edited in place like [`Cell::Input`].
-    Tree {
-        depth: u16,
-        open: Option<bool>,
-        text: String,
-        set: bool,
-    },
+    Tree { depth: u16, open: Option<bool>, text: String, set: bool },
     /// A share against a limit: a thin bar filled to `value` (1 is full; above 1 it is capped with
     /// an over-end in the error tone), a tick at `mark`, the percent after it. Filled in the accent,
     /// in the warning tone above `mark`, in the error tone above 1. Sorts by `value`.
-    Meter {
-        value: f64,
-        mark: f64,
-    },
+    Meter { value: f64, mark: f64 },
     /// Action buttons (a check's fixes): a click reports [`crate::table::TableEvent::Button`] with the
     /// button's index.
     Buttons(Vec<String>),
@@ -252,7 +288,20 @@ pub enum Cell {
     Terminal(TerminalCell),
     /// A small picture, whole and in its own shape. It has no text: another column names it.
     Picture(Picture),
+    /// Its column does not apply to its row: `- - -`, quiet. It sorts, groups and is searched like a blank one.
+    NotApplicable,
+    /// Nothing yet: still to be filled, or nothing to say.
     Empty,
+}
+
+/// One colour of a [`Cell::Swatches`].
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Swatch {
+    pub colours: Vec<Color>,
+    /// Its name for a screen reader, and its tip.
+    pub name: String,
+    pub code: String,
+    pub on: bool,
 }
 
 /// What a [`Cell::Picture`] draws.
@@ -268,6 +317,8 @@ pub struct Picture {
 pub struct TerminalCell {
     /// Its label, in bold on the body (`2`, `1.L`).
     pub label: String,
+    /// What typing in it starts from, where that is not the label it shows (`1` beside `1.L`).
+    pub typed: Option<String>,
     /// Its level's number at the body's left (`1.2`) on a multi-level position.
     pub level: Option<String>,
     /// A protective earth terminal: the two colours of its bars (the drawing's earth colours).
@@ -302,11 +353,11 @@ impl Cell {
         Cell::Read { text: text.into(), go: true }
     }
 
-    /// Its text as the person sees it, a toggle in `words`: what filters match, sorts compare (except
-    /// numbers and toggles), groups gather by and CSV writes.
+    /// Its text as the person sees it, a toggle in `words`: what the CSV writes; [`Cell::value`] is
+    /// what searches match, sorts compare (except numbers and toggles) and groups gather by.
     pub fn text<'a>(&'a self, words: &'a Words) -> Cow<'a, str> {
         match self {
-            Cell::Text(t) | Cell::Input(t) | Cell::Provisional(t) | Cell::Badge(t, _) => Cow::Borrowed(t),
+            Cell::Text(t) | Cell::Input(t) | Cell::Provisional(t) | Cell::Badge(t, _) | Cell::Mark { text: t, .. } => Cow::Borrowed(t),
             Cell::Read { text, .. } | Cell::Quantity { text, .. } => Cow::Borrowed(text),
             Cell::Number(v, unit) => Cow::Owned(number_text(*v, unit)),
             Cell::Lanes(l) => Cow::Borrowed(&l.text),
@@ -315,8 +366,15 @@ impl Cell {
             Cell::Colour(_, t) => Cow::Borrowed(t),
             Cell::Toggle(on) | Cell::Check(on) => Cow::Borrowed(if *on { &words.yes } else { &words.no }),
             Cell::Terminal(t) => Cow::Borrowed(&t.label),
+            Cell::NotApplicable => Cow::Borrowed(NOT_APPLICABLE),
+            Cell::Swatches(all) => Cow::Owned(all.iter().filter(|s| s.on).map(|s| s.code.as_str()).collect::<Vec<_>>().join(", ")),
             Cell::Swatch(_) | Cell::Buttons(_) | Cell::Help(_) | Cell::Picture(_) | Cell::Empty => Cow::Borrowed(""),
         }
+    }
+
+    /// Its text as a value to search, sort and group by: none where its column does not apply.
+    pub fn value<'a>(&'a self, words: &'a Words) -> Cow<'a, str> {
+        if matches!(self, Cell::NotApplicable) { Cow::Borrowed("") } else { self.text(words) }
     }
 
     /// A fingerprint of what it shows, for the change tint: two cells that look the same have
@@ -344,7 +402,7 @@ impl Cell {
                 }
                 t.hash(&mut h);
             }
-            Cell::Badge(t, tone) => {
+            Cell::Badge(t, tone) | Cell::Mark { text: t, tone, .. } => {
                 t.hash(&mut h);
                 tone.name().hash(&mut h);
             }
@@ -352,6 +410,7 @@ impl Cell {
             Cell::Tree { depth, open, text, set } => (depth, open, text, set).hash(&mut h),
             Cell::Meter { value, mark } => (value.to_bits(), mark.to_bits()).hash(&mut h),
             Cell::Buttons(b) => b.hash(&mut h),
+            Cell::Swatches(all) => all.iter().for_each(|s| (&s.code, s.on).hash(&mut h)),
             Cell::Toggle(on) | Cell::Check(on) => on.hash(&mut h),
             Cell::Picture(p) => (p.texture, p.size).hash(&mut h),
             Cell::Terminal(t) => (&t.label, &t.level, t.pe.is_some(), t.first, t.last, t.joins_next, t.faint).hash(&mut h),
@@ -398,6 +457,7 @@ pub trait TableSource {
     /// The object's ID: the row ↔ object link.
     type Key: Copy + Ord + Hash + Debug;
 
+    /// Its columns; they stand by what each [`Holds`].
     fn columns(&self) -> &[Column];
 
     /// Every row, in the source's own order (the order shown when no column sorts).
@@ -422,6 +482,11 @@ pub trait TableSource {
         None
     }
 
+    /// The number and its unit (none is empty) a workbook has for this cell, where it is drawn as text; `None`: what is drawn.
+    fn number(&self, _key: Self::Key, _col: ColumnId) -> Option<(f64, &'static str)> {
+        None
+    }
+
     /// What a copy of the row for a spreadsheet has in this cell, where its text does not say all that is drawn; `None`: its
     /// text.
     fn copied(&self, _key: Self::Key, _col: ColumnId) -> Option<String> {
@@ -431,6 +496,22 @@ pub trait TableSource {
     /// Whether this cell of an [`Editor::Pick`] column that shows a colour is picked here; false leaves it read.
     fn is_picked_here(&self, _key: Self::Key, _col: ColumnId) -> bool {
         true
+    }
+
+    /// Whether a marked cell ([`Cell::Provisional`] or [`Cell::Badge`]) of a set column is edited here, as its unmarked ones are.
+    fn is_marked_set(&self, _key: Self::Key, _col: ColumnId) -> bool {
+        false
+    }
+
+    /// Whether a [`Cell::Colour`] takes you to where its value is set, as a [`Cell::go`] does.
+    fn leads(&self, _key: Self::Key, _col: ColumnId) -> bool {
+        false
+    }
+
+    /// Whether what is typed in a cell of text column `col` is for every row picked: a click on one of them then edits it and
+    /// they stay picked, as a click on a list does.
+    fn is_for_all_picked(&self, _col: ColumnId) -> bool {
+        false
     }
 
     /// What an [`Editor::Pick`] cell offers.
@@ -447,6 +528,24 @@ pub trait TableSource {
     /// this order. One group: itself.
     fn group_levels(&self, _col: ColumnId, group: &str) -> Vec<String> {
         vec![group.to_string()]
+    }
+
+    /// The groups of column `col` that stand as headings while no row is in them, each as [`TableSource::group_levels`] names
+    /// a group of one level. They are listed by that name, while nothing is searched for.
+    fn empty_groups(&self, _col: ColumnId) -> Vec<String> {
+        Vec::new()
+    }
+
+    /// The menu a right-click on the heading of group `group` opens; empty: none. A picked item is read with
+    /// [`crate::table::Table::take_heading_menu`].
+    fn heading_menu(&self, _group: &str) -> Vec<MenuItem> {
+        Vec::new()
+    }
+
+    /// What dropping row `key` on the heading of group `group` would do, as [`TableSource::drop_onto`] says it. `None`: what
+    /// dropping it beside the rows does.
+    fn drop_into(&self, _key: Self::Key, _group: &str) -> Option<Landing> {
+        None
     }
 
     /// What the row of group `group` says (its title, words and summary), with `count` rows in it; `None`: its value and
@@ -472,7 +571,7 @@ pub trait TableSource {
         &[]
     }
 
-    /// Whether row `key` passes chip `chip` (chips compose with AND).
+    /// Whether row `key` passes chip `chip` (the person says whether two chips ask for all of them or any of them).
     fn chip(&self, _key: Self::Key, _chip: usize) -> bool {
         true
     }

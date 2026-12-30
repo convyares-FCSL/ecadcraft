@@ -6,6 +6,7 @@ use crate::shell::app::*;
 use crate::shell::copies::Unread;
 use ecad_canvas::view::closing::{Choice, Closing};
 use ecad_engine::history::event_log::EventKind;
+use ecad_engine::project::save_as::{NEW_FILE, NewFile};
 use ecad_engine::{Persistence, Project, ProjectFileError, ProjectHandle, session_seed};
 use ecad_file::binding::ENDING;
 use ecad_text_macros::tr;
@@ -14,9 +15,6 @@ use std::path::PathBuf;
 
 /// The longest a close waits for the file without a word.
 const UNNOTICED: std::time::Duration = std::time::Duration::from_millis(100);
-
-/// How many files of one name are looked past for a free number.
-const MOST_SAME_NAMES: u32 = 999;
 
 /// Why the app did not open a project file.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -64,24 +62,35 @@ impl App {
     /// Give the project a file named `name` in `folder` (the default folder when empty): `name 2`, `name 3` … when the
     /// name is taken, so no file is ever replaced.
     fn make_file(&mut self, folder: &str, name: &str) -> Result<(), AppError> {
+        let file = self.new_file(folder, name)?;
+        let p = self.project.clone().ok_or_else(|| AppError::refused("no ECAD project is open"))?;
+        let made = p.make_file(&mut self.cad.session, &file);
+        self.after_logic();
+        made.map_err(AppError::from)
+    }
+
+    /// The file of a new project: `name` in `folder`, the default folder when that is empty.
+    fn new_file(&self, folder: &str, name: &str) -> Result<NewFile, AppError> {
         let folder = match folder.trim() {
             "" => self.in_default_folder(""),
             f => f.to_string(),
         };
         let folder = folder.trim_end_matches(['/', '\\']);
-        for n in 1..=MOST_SAME_NAMES {
-            let number = if n == 1 { String::new() } else { format!(" {n}") };
-            let path = format!("{folder}{}{name}{number}.{ENDING}", std::path::MAIN_SEPARATOR);
-            match self.save_as_checked(&path, false) {
-                Err(ecad_engine::file::SaveAsError::Refused(ecad_engine::file::SaveAsRefused::Exists(_))) => {}
-                other => return other.map_err(AppError::from),
-            }
-        }
-        Err(AppError::refused(tr!("shell.files.every_name_is_taken", folder = folder.to_string(), name = name.to_string())))
+        let path = self.resolve_ecad(&format!("{folder}{}{name}.{ENDING}", std::path::MAIN_SEPARATOR))?;
+        // Without a known home the default folder cannot be made; making the file then reports what it finds.
+        let own_folder = self.resolve(&crate::shell::host::host().default_folder).ok();
+        Ok(NewFile { path, own_folder })
     }
 
-    /// Create a new project (only when none is open), and its file in the folder New project's dialog named. With no
-    /// dialog before it, it has no file yet: its changes are kept in the settings folder until Save As.
+    /// Whether New project's dialog was answered as it stood: nobody gave a name, a folder, a standard or a sample.
+    fn as_offered(&self, asked: &NewProject) -> bool {
+        let own = asked.standard.is_none() && asked.sample.is_none();
+        own && asked.name == crate::text::label(PROJECT_NAME) && asked.folder == self.in_default_folder("").trim()
+    }
+
+    /// Create a new project (only when none is open), and its file in the folder New project's dialog named. Of a dialog nobody
+    /// changed anything in, the file is made at the project's first change. With no dialog before it, it has no file: its changes are
+    /// kept in the settings folder until Save As.
     ///
     /// # Errors
     /// A project is already open, or creating it failed.
@@ -97,10 +106,11 @@ impl App {
         };
         let settings = crate::shell::host::host().settings.clone();
         p.configure(&mut self.cad.session, |p| p.display.view_settings = settings)?;
-        self.attach(p);
+        self.attach(p.clone());
         for line in INTRO {
             self.cad.session.echo(*line);
         }
+        let as_offered = asked.as_ref().is_some_and(|a| self.as_offered(a));
         // New project's dialog chose another project's standard: it is copied first (one transaction).
         let (folder, from) = asked.map(|a| (Some(a.folder), a.standard)).unwrap_or_default();
         if let Some(from) = from {
@@ -109,10 +119,15 @@ impl App {
                 self.show_error(e);
             }
         }
-        // Its file is made at once, so nothing is ever left to save.
-        if let Some(folder) = folder
-            && let Err(e) = self.make_file(&folder, &name)
-        {
+        // Its file is made at once, or by its first change, so nothing is ever left to save.
+        let made = match folder {
+            Some(folder) if as_offered => self
+                .new_file(&folder, &name)
+                .and_then(|file| p.configure(&mut self.cad.session, |p| p.file_at_first_change(file)).map_err(AppError::from)),
+            Some(folder) => self.make_file(&folder, &name),
+            None => Ok(()),
+        };
+        if let Err(e) = made {
             self.show_error(e.to_string());
         }
         Ok(())
@@ -791,6 +806,9 @@ impl App {
                         } else {
                             self.say_in_passing(said.to_string());
                         }
+                    }
+                    if command.as_deref() == Some(NEW_FILE) {
+                        self.files.say = Some(tr!("shell.files.saved_as_name", name = crate::shell::status_bar::name_of(&path)));
                     }
                     let h = crate::shell::host::host();
                     self.shell.saved_at = Some(((h.local_time)((h.now_ms)(), false), crate::shell::status_bar::Since::Saved));

@@ -3,19 +3,14 @@
 //! the tag; undo takes it back; deleting the second symbol drops it from the link in the same step, and undo brings
 //! both back.
 
+use crate::common::run;
 use ecad_canvas::Input;
 use ecad_electrical::devices::commands::symbol_links::LAYER;
 use ecad_model::{DeviceId, RepresentationId};
-use serde_json::{Value, json};
+use serde_json::json;
 
 use crate::pages::project_panel::{doc, head, ok};
 use crate::shell::on_the_demo::{H, demo};
-
-fn run(h: &mut H, id: &str, params: Value) -> Value {
-    let r = h.state_mut().cad.run(id, params).unwrap_or_else(|e| panic!("{id}: {e}"));
-    h.run_steps(2);
-    r
-}
 
 /// The dashes drawn on the page shown.
 fn dashes(h: &mut H) -> usize {

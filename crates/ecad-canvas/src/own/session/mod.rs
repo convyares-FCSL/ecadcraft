@@ -33,7 +33,7 @@ pub use owner::{
     ClipboardCopy, Commit, DocumentOwner, Extensions, MAX_MARK_SIZE, MAX_MARKS, Mark, MarkShape, OwnerRef, Provenance, Source, Standing, Start,
     Verdict,
 };
-pub use prompt::{Accept, Drag, Input, Interactive, Measured, Prompt, ReadIn, Says, Sized, Step, TypedFrom};
+pub use prompt::{Accept, Drag, HELD, Input, Interactive, Measured, Prompt, ReadIn, Says, Sized, Step, TypedFrom};
 pub use run::Running;
 pub use select::{Area, PendingWindow, SelectKind, SelectMode};
 pub use settings::Settings;

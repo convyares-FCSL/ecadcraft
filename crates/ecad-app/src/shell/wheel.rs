@@ -255,6 +255,7 @@ impl crate::shell::app::App {
             }
         }
         self.shell.tools.flyout = None;
+        let pressed = held.then_some(at);
         // Kept inside the window, so every slot can be reached (a page row's wheel opens near the
         // window's left edge).
         let at = match self.shell.slots {
@@ -270,7 +271,7 @@ impl crate::shell::app::App {
             }
             None => at,
         };
-        self.shell.tools.wheel = Some(Open { widget: Wheel::new(at, held), target, slots, specs, lists, also, reads: 1 });
+        self.shell.tools.wheel = Some(Open { widget: Wheel::new(at, pressed), target, slots, specs, lists, also, reads: 1 });
     }
 
     /// Those of the actions `ids` that can be done to `target`: a main symbol only from an additional one, a pin's name only
@@ -603,7 +604,7 @@ impl crate::shell::app::App {
     }
 
     /// Whether only labels of a panel layout page are selected, which a person may move and delete.
-    fn labels_are_selected(&self) -> bool {
+    pub(crate) fn labels_are_selected(&self) -> bool {
         let selected = self.cad.session.selection();
         let label = |h: &ecad_canvas::doc::Handle| {
             self.cad.session.doc().ok().and_then(|d| d.entity(*h)).is_some_and(|e| e.common.layer == ecad_electrical::panel::LABEL_LAYER)
@@ -664,7 +665,7 @@ impl crate::shell::app::App {
                 // Show or hide on a tag or label: the symbol it belongs to stays selected after it (the text may go).
                 let symbol = if a.command == "showtext" { self.symbol_of_text(t) } else { None };
                 self.start_command(a.command)?;
-                let r = self.give_object(t).ok_or_else(need).map_err(AppError::refused)?;
+                let r = self.give_panel_things(a, t).or_else(|| self.give_object(t)).ok_or_else(need).map_err(AppError::refused)?;
                 if let Some(rep) = symbol.filter(|_| r.is_ok()) {
                     self.cad.session.cancel();
                     self.select_symbol(rep);
@@ -709,7 +710,9 @@ impl crate::shell::app::App {
             Params::Choose(Choices::Potentials) => {
                 let t = target.ok_or_else(need).map_err(AppError::refused)?;
                 let w = t.conductor.ok_or_else(need).map_err(AppError::refused)?;
-                (self.cad.run(a.command, json!({"wire": w.hex(), "value": choice.unwrap_or(Value::Null)})).map(|_| ())).map_err(AppError::from)
+                // As the list and Properties do: the wires of its net that follow are asked about first.
+                let line = format!("{} {}", a.command, json!({"wire": w.hex(), "value": choice.unwrap_or(Value::Null)}));
+                self.run_line_refusal(&line).map_or(Ok(()), Err)
             }
             Params::Choose(Choices::Anchors) => {
                 let t = target.ok_or_else(need).map_err(AppError::refused)?;
@@ -761,6 +764,17 @@ impl crate::shell::app::App {
         };
         self.after_logic();
         r
+    }
+
+    /// Move on a panel layout takes the object, and all that is selected when it is one of them.
+    fn give_panel_things(&mut self, a: &Action, t: &Target) -> Option<Result<(), AppError>> {
+        let selected = self.cad.session.selection();
+        if a.command != "panelmove" || !t.handles.iter().any(|h| selected.contains(h)) {
+            return None;
+        }
+        let others = selected.into_iter().filter(|h| !t.handles.contains(h));
+        let things = t.handles.iter().copied().chain(others).collect();
+        Some(self.cad.session.input(Input::Pick(things)).map_err(|e| AppError::refused(e.to_string())))
     }
 
     /// Answer the running form's first prompt with the object: the point the person right-clicked

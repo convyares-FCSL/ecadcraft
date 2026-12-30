@@ -159,7 +159,7 @@ fn is_line(p: &PotentialDef) -> bool {
 /// Whether potential `p` is a line that can come in from outside: a control and a safety potential are fed from where they come.
 fn can_come_in(p: &PotentialDef) -> bool {
     match p.kind {
-        Some(PotentialKind::Phase | PotentialKind::DcPlus | PotentialKind::DcMinus) | None => true,
+        Some(PotentialKind::Phase | PotentialKind::DcPlus | PotentialKind::DcMinus | PotentialKind::Custom) | None => true,
         Some(PotentialKind::Control | PotentialKind::Safety) => false,
         Some(PotentialKind::Neutral | PotentialKind::Dc0V | PotentialKind::Earth | PotentialKind::Pen | PotentialKind::Signal) => false,
     }
@@ -178,7 +178,7 @@ fn is_plus(p: &PotentialDef) -> Option<bool> {
 
 /// Whether potential `p` is said to be a line, and not one that nothing is said of.
 pub(super) fn is_said_line(p: &PotentialDef) -> bool {
-    p.kind.is_some_and(PotentialKind::feeds)
+    p.kind.is_some_and(|kind| kind.feeds() && kind != PotentialKind::Custom)
 }
 
 /// Whether potential `p` is said to be the negative side of a DC supply.
@@ -211,7 +211,8 @@ fn volts(p: &PotentialDef, s: Supply, n: usize) -> Volts {
                     | PotentialKind::Pen
                     | PotentialKind::Control
                     | PotentialKind::Signal
-                    | PotentialKind::Safety,
+                    | PotentialKind::Safety
+                    | PotentialKind::Custom,
                 )
                 | None => nominal.0,
             };

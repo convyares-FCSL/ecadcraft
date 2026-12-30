@@ -2,18 +2,13 @@
 //! `above` (one run, the default) or `inline` (the number in a gap of the wire or, when the project says so, in a box, size and colour beside it); a
 //! symbol's tag prefixed with its function and location where its box says otherwise, or bare.
 
+use crate::common::run;
 use ecad_electrical::wires::labels::{INLINE_LENGTH, LabelShape, WireLabel, label_box};
 use ecad_model::{Document, PageId, Pt};
-use serde_json::{Value, json};
+use serde_json::json;
 
 use crate::pages::project_panel::doc;
 use crate::shell::on_the_demo::{H, demo};
-
-fn run(h: &mut H, id: &str, params: Value) -> Value {
-    let r = h.state_mut().cad.run(id, params).unwrap_or_else(|e| panic!("{id}: {e}"));
-    h.run_steps(2);
-    r
-}
 
 /// Page `n` (1-based) of the demo.
 fn page(d: &Document, n: usize) -> PageId {

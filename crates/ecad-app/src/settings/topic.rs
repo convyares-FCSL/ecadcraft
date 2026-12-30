@@ -273,7 +273,7 @@ pub(crate) fn default_rows(t: &mut App, ui: &mut egui::Ui, id: &str, title: &str
                             let colour = TypeColour::parse(current)
                                 .filter(|_| words == TypeColour::WORDS)
                                 .and_then(crate::plc::colours::hue_of)
-                                .map(|h| (h.shown(), None));
+                                .map(|h| ecad_model::palette::wire::WireColors::one(h.shown()));
                             let r = ui
                                 .add_enabled_ui(on, |ui| Select::new(&mut k, &shown, label).author_id(&id).swatch(colour).width(VALUE_W).show(ui))
                                 .inner;

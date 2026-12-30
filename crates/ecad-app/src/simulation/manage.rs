@@ -8,7 +8,7 @@
 //!   Simulation ends them.
 //! - Each of the four has buttons of its own in the ribbon, and none of them changes what another shows. **Export PDF** found by its name leads
 //!   to Results from anywhere.
-//! - Nothing of it is in the project: it is the window's own state on this computer.
+//! - It is the window's own state on this computer, and what a person adds to the project is there too ([`super::in_project`]).
 
 pub(crate) mod export;
 mod form;
@@ -84,9 +84,11 @@ type Of = (String, u64, Option<Supply>, Vec<GivenKind>);
 pub(crate) struct Manage {
     pub(crate) part: Part,
     reading: Option<(Of, Arc<Reading>)>,
-    pub(super) settings: settings::Settings,
+    pub(crate) settings: settings::Settings,
     pub(super) tests: tests_part::Tests,
     pub(crate) results: results::Results,
+    /// The settings that the project keeps.
+    pub(super) shared: Option<super::in_project::Shared>,
     /// The tests that run now, and what they run on.
     pub(super) batch: Option<(Batch, RanOn)>,
     /// What Results shows of them, and what goes into the PDF.
@@ -177,6 +179,19 @@ pub(super) fn renew<S: TableSource>(table: &mut Table<S::Key>, source: &S) {
     table.update(source, Changed::All);
 }
 
+impl super::Simulation {
+    /// Brings the marks of the list that Manage shows up to date; the row whose checks were asked for.
+    pub(crate) fn follow_marks(
+        &mut self, doc: &ecad_model::Document, marks: Option<&ecad_electrical::checks::marks::Marks>,
+    ) -> Option<crate::checks::column::Asked> {
+        match self.manage.part {
+            Part::Plc => self.plc.names.follow_marks(doc, marks),
+            Part::Settings => self.manage.settings.follow_marks(doc, marks),
+            Part::Tests | Part::Results => None,
+        }
+    }
+}
+
 impl App {
     /// The drawing as it is now, read again where it changed. `None`: no project is open, or it is busy.
     pub(super) fn drawn(&mut self) -> Option<Arc<Reading>> {
@@ -245,25 +260,36 @@ impl App {
         self.shell.state.set_tab(Tab::Live);
     }
 
+    fn no_change_while_testing(&self) -> Option<&'static str> {
+        self.simulation.script.at.is_some().then(|| tr!("simulation.script.is_running"))
+    }
+
+    /// Why no test can be copied or deleted now.
+    fn tests_cannot_change(&self) -> Option<&'static str> {
+        let editor = &self.simulation.script;
+        let is_none = || (editor.tests.len() == 1 && editor.script() == &super::script::empty()).then(|| tr!("simulation.tests.none_open"));
+        self.no_change_while_testing().or_else(is_none)
+    }
+
     /// Whether a button for the tests can run now, and why not.
     pub(super) fn test_run_enabled(&self, run: SimulationRun) -> Result<(), Greyed> {
         let editor = &self.simulation.script;
-        let testing = editor.at.is_some().then(|| tr!("simulation.script.is_running"));
+        let testing = self.no_change_while_testing();
         let no_dialog = self.typed_paths().then(|| tr!("simulation.script.no_dialog"));
         let none = editor.tests.iter().all(|t| t.script.steps.is_empty()).then(|| tr!("simulation.tests.none_to_run"));
         let no_steps = editor.script().steps.is_empty().then(|| tr!("simulation.script.no_steps_to_run"));
-        let is_none = (editor.tests.len() == 1 && editor.script() == &super::script::empty()).then(|| tr!("simulation.tests.none_open"));
         let running = self.simulation.manage.batch.is_some().then(|| tr!("simulation.tests.running_now"));
         let why = match run {
             SimulationRun::NewTest => testing,
-            SimulationRun::CopyTest | SimulationRun::DeleteTest => testing.or(is_none),
+            SimulationRun::CopyTest | SimulationRun::DeleteTest => self.tests_cannot_change(),
             SimulationRun::RunTest => running.or(self.test_meant().map_or_else(Some, |place| self.test_cannot_run(place))),
             SimulationRun::RunAll if running.is_some() => None,
             SimulationRun::RunAll => none,
             SimulationRun::LoadTests => testing.or(no_dialog),
             SimulationRun::SaveTest => no_steps.or(no_dialog),
             SimulationRun::SaveAll => none.or(no_dialog),
-            SimulationRun::AddToProject => Some(tr!("simulation.tests.not_in_project")),
+            SimulationRun::AddToProject => testing.or_else(|| self.cannot_add_to_project()),
+            SimulationRun::TakeOut => testing.or_else(|| self.cannot_take_out()),
             SimulationRun::ExportTests => self.export_off(),
             SimulationRun::SaveResult => (!self.has_result()).then(|| tr!("simulation.results.none")).or(no_dialog),
             SimulationRun::Run
@@ -315,7 +341,8 @@ impl App {
             SimulationRun::LoadTests => self.choose_file(PickFor::Test),
             SimulationRun::SaveTest => self.choose_file(PickFor::SaveTest(Kept::Test)),
             SimulationRun::SaveAll => self.choose_file(PickFor::SaveTest(Kept::All)),
-            SimulationRun::AddToProject => {}
+            SimulationRun::AddToProject => return self.add_to_project(),
+            SimulationRun::TakeOut => return self.take_out_of_project(),
             SimulationRun::ExportTests if self.results_shown() => self.export_now(),
             SimulationRun::ExportTests => self.show_results(),
             SimulationRun::SaveResult => self.choose_file(PickFor::SaveTest(Kept::Ran)),
@@ -346,6 +373,11 @@ impl App {
     /// Whether Results is what is seen.
     pub(super) fn results_shown(&self) -> bool {
         self.manage_shown() && self.simulation.manage.part == Part::Results
+    }
+
+    /// Whether Settings is what is seen.
+    pub(super) fn settings_shown(&self) -> bool {
+        self.manage_shown() && self.simulation.manage.part == Part::Settings
     }
 
     /// Goes to Results, from anywhere.

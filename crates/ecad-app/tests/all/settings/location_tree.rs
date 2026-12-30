@@ -9,7 +9,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 
 use crate::canvas::mouse::{Collect, Deltas, shot};
-use crate::common::ById;
+use crate::common::{ById, ok};
 use crate::pages::project_panel::{doc, rev3_app};
 
 type H = Harness<'static, App>;
@@ -31,12 +31,6 @@ fn window(deltas: Deltas) -> H {
         .build_ui_state(app, rev3_app());
     h.run_steps(5);
     h
-}
-
-fn ok(h: &mut H, line: &str) {
-    let e = h.state_mut().submit_command(line);
-    assert!(e.is_none(), "{line}: {e:?}");
-    h.run_steps(2);
 }
 
 /// A project with these locations, Devices ▸ Structure shown.
@@ -148,9 +142,9 @@ fn a_folded_entry_counts_what_is_under_it_apart() {
     let folded = row(&h, "+SITE").0;
     assert!(folded.contains("1 + 2") && folded.contains("Here and under it"), "one here and two under it: {folded}");
     // A search finds what is folded away.
-    h.get_by_label("Filter locations").focus();
+    h.get_by_label("Search locations").focus();
     h.run_steps(1);
-    h.get_by_label("Filter locations").type_text("cp1");
+    h.get_by_label("Search locations").type_text("cp1");
     h.run_steps(3);
     assert_eq!(shown(&h), ["+SITE", "+SITE+ROOM", "+SITE+ROOM+CP1"], "found with the entries it is in");
 }

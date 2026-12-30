@@ -1,17 +1,12 @@
 //! What a wire's label and a cable's tag show, chosen for the project (docs/user/wires.md, "What a label shows").
 
+use crate::common::run as run_ok;
 use ecad_canvas::doc::EntityKind;
 use ecad_model::PageId;
-use serde_json::{Value, json};
+use serde_json::json;
 
 use crate::pages::project_panel::doc;
 use crate::shell::on_the_demo::{H, demo};
-
-fn run_ok(h: &mut H, id: &str, params: Value) -> Value {
-    let r = h.state_mut().cad.run(id, params).unwrap_or_else(|e| panic!("{id}: {e}"));
-    h.run_steps(2);
-    r
-}
 
 /// The texts drawn on `page`.
 fn texts(h: &mut H, page: PageId) -> Vec<String> {

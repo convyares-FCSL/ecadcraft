@@ -2,17 +2,12 @@
 //! sub-part X01. It prints with its device on the drawing, the BOM and the strip plan, follows a rename of its device,
 //! goes with its device when that is deleted, and is refused a tag of its own.
 
+use crate::common::try_run as run;
 use ecad_model::{DeviceId, Document};
 use serde_json::{Value, json};
 
 use crate::pages::project_panel::doc;
 use crate::shell::on_the_demo::{H, demo};
-
-fn run(h: &mut H, id: &str, params: Value) -> Result<Value, String> {
-    let r = h.state_mut().cad.run(id, params).map_err(|e| e.to_string());
-    h.run_steps(2);
-    r
-}
 
 /// The device printed as `shown`.
 fn shown(d: &Document, shown: &str) -> Option<DeviceId> {

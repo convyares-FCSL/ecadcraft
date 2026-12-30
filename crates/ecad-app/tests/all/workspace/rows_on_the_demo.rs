@@ -7,7 +7,7 @@ use ecad_app::shell::{ListsView, Workspace};
 use ecad_model::{DeviceId, PageKind, Role, RouteEnd, Subject};
 
 use crate::pages::project_panel::{doc, head};
-use crate::shell::on_the_demo::{H, button, demo, from_panel, greyed_in_panel, ribbon, ribbon_greyed};
+use crate::shell::on_the_demo::{H, button, demo, from_panel, greyed_in, greyed_in_panel, in_plc, press_in, ribbon, ribbon_greyed};
 
 fn key(h: &mut H, key: Key, modifiers: Modifiers) {
     for pressed in [true, false] {
@@ -224,6 +224,7 @@ fn every_list_s_ribbon_keeps_its_own_buttons_in_view() {
             ListsView::Wires if on_screen(&h, "Update page") => ribbon::WIRES_ON_PAGE,
             ListsView::Cables if on_screen(&h, "Update page") => ribbon::CABLES_ON_PAGE,
             ListsView::Reports if on_screen(&h, "Update page") => ribbon::PARTS_LIST_ON_PAGE,
+            ListsView::PurchaseList if on_screen(&h, "Update page") => ribbon::PURCHASE_LIST_ON_PAGE,
             _ => ribbon::groups(workspace, tab, Default::default()),
         };
         for g in groups {
@@ -270,37 +271,37 @@ fn terminals_act_on_the_strip_or_the_terminal_last_picked() {
     pick(&mut h, "1");
     let rows = |h: &H| h.state().dialogs.reports.as_ref().unwrap().connection_points.table.view.visible_keys().len();
     let (n, at) = (rows(&h), head(&mut h));
-    ribbon(&mut h, "Duplicate");
+    press_in(&mut h, "Terminal", "Duplicate");
     assert_eq!((rows(&h), head(&mut h)), (n + 1, at + 1), "one more terminal, one undo step");
     key(&mut h, Key::Z, Modifiers::COMMAND);
 
     pick(&mut h, "1");
-    ribbon(&mut h, "Its page");
+    press_in(&mut h, "Terminal", "Its page");
     let page = h.state().panel.active.unwrap();
     assert!(d.representations_of(Subject::Device(strip)).any(|(_, r)| r.page == page));
     assert_eq!(h.state().shell.state.workspace, Workspace::Draw);
 
-    // The strip picked in its own list after a terminal of it: Delete means the strip.
+    // The strips have buttons of their own, also after a terminal was picked.
     h.state_mut().show_project_tab(ListsView::TerminalBlocks);
     h.run_steps(4);
     pick(&mut h, "1");
     h.state_mut().dialogs.reports.as_mut().unwrap().strips_focus = true;
     h.run_steps(3);
     let was = doc(&mut h).devices().keys().copied().collect::<Vec<_>>();
-    ribbon(&mut h, "Duplicate");
+    press_in(&mut h, "Strip", "Duplicate");
     let copy = *doc(&mut h).devices().keys().find(|c| !was.contains(c)).expect("a new strip");
     let d2 = doc(&mut h);
     let positions = |c| ecad_electrical::terminal_strips::accessories::positions(&d2, c).len();
     assert_eq!(positions(copy), positions(strip), "it has the same terminals");
     assert_eq!(d2.connection_points_of(copy).count(), 0, "none is drawn");
     assert_eq!(h.state().dialogs.reports.as_ref().unwrap().strip_list.selected(), Some(copy), "the copy is the strip picked");
-    assert!(!ribbon_greyed(&h, "Duplicate"), "and the buttons act on it");
-    ribbon(&mut h, "Delete");
+    assert!(!greyed_in(&h, "Strip", "Duplicate"), "and the buttons act on it");
+    press_in(&mut h, "Strip", "Delete");
     assert_eq!(doc(&mut h).devices().len(), was.len(), "the copy alone went");
 
     h.state_mut().dialogs.reports.as_mut().unwrap().strip_list.table.selection.set([strip]);
     h.run_steps(3);
-    ribbon(&mut h, "Delete");
+    press_in(&mut h, "Strip", "Delete");
     let left = doc(&mut h);
     assert!(!left.devices().contains_key(&strip) && left.devices().len() + 1 == d.devices().len());
 }
@@ -328,7 +329,7 @@ fn a_plc_slot_and_a_node_are_duplicated_and_deleted_from_the_ribbon() {
     let was = data(&d, slot);
 
     let (before, at) = (devices(&mut h), head(&mut h));
-    from_panel(&mut h, "Slots", "Duplicate");
+    in_plc(&mut h, "Slot", "Duplicate");
     assert_eq!(head(&mut h), at + 1, "one undo step");
     let copy = *devices(&mut h).iter().find(|c| !before.contains(c)).expect("a new slot");
     let is = data(&doc(&mut h), copy);
@@ -338,10 +339,10 @@ fn a_plc_slot_and_a_node_are_duplicated_and_deleted_from_the_ribbon() {
     assert_eq!(same, 1, "it has a slot of its own");
     assert!(is.channels().iter().all(|(_, c)| c.text.is_none() && c.plc_variable.is_none() && c.address.is_none()), "nothing is wired to it");
     assert_eq!(picked(&h), Some(copy), "the copy is picked");
-    assert!(greyed_in_panel(&mut h, "Slots", "On panel"), "it is nowhere yet");
+    assert!(greyed_in_panel(&mut h, "Slot", "On panel"), "it is nowhere yet");
     key(&mut h, Key::Delete, Modifiers::NONE);
     assert!(devices(&mut h).contains(&copy), "Del is for what the channels' table has picked");
-    from_panel(&mut h, "Slots", "Delete");
+    in_plc(&mut h, "Slot", "Delete");
     assert_eq!(devices(&mut h), before, "the copy alone went");
 
     // The node takes its slots with it.
@@ -355,13 +356,16 @@ fn a_plc_slot_and_a_node_are_duplicated_and_deleted_from_the_ribbon() {
     h.run_steps(6);
     assert_eq!(picked(&h), Some(node));
     let at = head(&mut h);
-    from_panel(&mut h, "Slots", "Duplicate");
+    // The key goes to what was picked last.
+    key(&mut h, Key::D, Modifiers::COMMAND);
     assert_eq!(head(&mut h), at + 1, "one undo step");
     let new = picked(&h).unwrap();
     assert!(new != node && !before.contains(&new), "the new node is picked");
     assert_eq!(slots(&mut h, new), slots(&mut h, node));
     let tags: std::collections::BTreeSet<_> = doc(&mut h).devices().values().filter_map(|x| x.tag().map(str::to_string)).collect();
     assert_eq!(tags.len(), doc(&mut h).devices().values().filter(|x| x.tag().is_some()).count(), "every tag is its own");
+    in_plc(&mut h, "Node", "Delete");
+    assert!(!devices(&mut h).contains(&new), "Delete of the node's group takes the node");
 }
 
 /// Several picked rows are duplicated, and deleted, in one undo step, in the lists of devices, wires and terminals.
@@ -405,7 +409,7 @@ fn several_picked_rows_are_duplicated_and_deleted_in_one_step() {
     v.table.selection.set(two);
     h.run_steps(3);
     let at = head(&mut h);
-    ribbon(&mut h, "Duplicate");
+    press_in(&mut h, "Terminal", "Duplicate");
     assert_eq!((positions(&mut h).len(), head(&mut h)), (was.len() + 2, at + 1));
     key(&mut h, Key::Z, Modifiers::COMMAND);
     assert_eq!(positions(&mut h), was);

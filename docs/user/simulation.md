@@ -132,16 +132,20 @@ Say what it is, once for each symbol. For a safety relay:
    small ring until you change it. Check it against the data sheet.
 5. Fill in what is missing. It is said at its field, in red, and **Use** waits for it.
 6. Under **Try it** press **Alternative**: the contacts that are joined then are green on the symbol. In **Default** the others are.
-7. Choose whether it is for **every device with this symbol** or only for this one, and press **Use**. The trial begins again.
+7. Choose whether it is for **every device with this symbol** or only for this one, and press **Use**. The trial begins again. Under the choice
+   stands where it is kept: for every device it is stored with the symbol, in the project, so that anyone who opens it can try the circuit.
+   It is one step, and Undo takes it back. For one device alone it is kept on this computer.
 8. Do the same with the emergency stop: **Switch or emergency stop**, which stays when it is pressed, with its contacts closed by default.
 9. Press the reset button. The relay is in, and the contactors behind it follow.
 
 - **A figure you leave out** is the one typed on the device. Where there is none it works at any voltage, and its amps are left out.
 - **A selector:** type how many positions it has, and tick for each contact the positions it is closed in. They are counted from 0.
-- **To change it,** right-click the device and choose **Change its kind…**, or press **Change…** in **Manage ▸
-  Settings ▸ Given kinds**. **Take off** makes the device pale again.
-- **A test can bring kinds of its own.** The form says so, with **Take over into the settings** to have them for every trial.
+- **To change it,** right-click the device and choose **Change its kind…**. One that is for a single device is also in **Manage ▸ Settings ▸
+  Given kinds**: **Change…** opens it, and **Take off** has the device be again what its symbol says.
+- **A test can bring kinds of its own.** The form says so, with **Take it over** to have them for every trial.
 - What you give one device comes before what you give its symbol.
+- **A part and a device** can say a kind and figures too, as the time of one timer. The device comes first, then its part, then its symbol.
+  An agent stores these; there is no field for them yet. Where a part and a symbol say different kinds, [Checks](checks/devices.md) has a row.
 
 A card of a PLC is known from its slot, and needs none of this.
 
@@ -325,7 +329,7 @@ What the list says of a test:
 | **stopped** | You stopped it. It counts as not run |
 | **not run** | It never ran, or it could not run with the others: point at it to read why |
 
-- **New**, **Copy** and **Delete** do what they say. **Run test** runs the one that is open.
+- **New**, **Copy** and **Delete** do what they say. **Run test** runs the one that is open. A right-click on a test in the list has **Run test**, **Copy** and **Delete** for that one.
 - **Run all** runs every test that can run. One that cannot, because it has no steps, names a device that is not there or has the name of another, holds up none of the
   rest. It counts as not run, and says why.
 - **Steps** are added, changed, moved and taken off as [in the card](#add-change-move-take-off). A device is found by typing its tag. Several are picked with **Shift** and
@@ -334,7 +338,11 @@ What the list says of a test:
 - **The blocks** stay open until you close them with ✕. **Add step** brings them back.
 - **Begins with** is how this test alone begins. **Change…** opens the same form as in Settings. What the test says comes before the Settings.
 - **Save…** writes the test that is open, **Save all…** all of them with the Settings, in one file.
-- **Add to project** is grey: the project file has no place for tests yet. A test is kept on this computer, or in a file with **Save…**.
+- **Add to project** puts the test that is open in the project, so whoever opens the project has it. Press it again after a change to save that. Undo
+  takes either back. A circuit that is being tried begins again after it, and stays [live](#go-live) if it was. In **Settings** the same button puts the settings there, which all tests share.
+- **In project** in the list says how a test stands: **in the project**, or **changed here** when the project has it otherwise. One with
+  neither is on this computer alone. When a test changes in the project, by Undo or by an agent, yours follows, unless you changed it too.
+- **Take out** takes the test out of the project and leaves it on this computer. **Delete** takes it from both; Undo brings it back into the project.
 - What came of them, page by page, is in [Results](#results).
 
 A file that was saved in another project is asked about once: **Find by tag** looks its devices up by their names here.
@@ -411,8 +419,9 @@ otherwise it says so, with **Begin again**.
 - **Sensors that follow a device:** a flow switch that goes on 2 s after its pump runs, and off when it stands. Pick the sensor and the device.
   A sensor that gives a value goes to the value you type.
 - **Not part of the simulation:** each device nothing is known of, its symbol, and what is missing. **Go to** shows it on its page, and **Give it a
-  kind…** says [what it is](#tell-it-what-your-own-symbols-are).
-- **Given kinds:** what you said that devices are, and what the open test says, each with how many devices it is for.
+  kind…** says [what it is](#tell-it-what-your-own-symbols-are). **Checks** has the worst check of the drawing on the device, as in
+  [every list](workspace.md#the-checks-column). A click on it opens the Checks screen, and ends the trial.
+- **Given kinds:** what you said that single devices are, and what the open test says, each with how many devices it is for.
 - **The figures it works with:** how long a contactor takes, when a breaker trips. Each has the usual figure beside it, and **Usual again**
   brings it back.
 
@@ -545,6 +554,8 @@ meanwhile.
 - **On:** switch a channel off that you don't want, or all of them with **All channels off**, live or not. An output that is off you work by hand.
 - **Analogue values:** a whole number is the raw value, 0 to 32767 over the range of the signal, or -32767 to 32767 for -10 to 10 V. A `REAL` is the
   value itself in mA, V or °C. When your program has other figures press **Scale…** and type two values in the PLC and what each is of the signal.
+- **Checks** has the worst check of the drawing on the channel, as in [every list](workspace.md#the-checks-column). A click on it opens the Checks
+  screen, which ends the trial. How the channel stands with the PLC is no check: that is said before it.
 - **A safety channel is not joined** and has no switch: its program is one of its own. Two inputs can't have the same variable.
 
 ### What stays, and what goes back to 0
@@ -572,9 +583,11 @@ done. A window that closes waits for it, a few seconds at most. A normally close
 
 ## What is kept, and where
 
-Nothing of the simulation is in the project. Operate and Watch, the rows of the graph, the settings with the supply and the given kinds, your tests and
-their results with their graphs are kept for you on this computer, for each project, and are there next time. So are the address of your PLC, your yes to
-it, the scales and which channels are off. The names of the variables are in the project, as they belong to its PLC channels. To give a test to someone else, save it to a file.
+What a symbol does is stored with it, in the project. A test and the settings are there when you press **Add to project**, and
+the history has one step for each. A run, a click, a fault and a result never are stored in it. Operate and Watch, the rows of the graph, the
+settings with the supply and the kinds of single devices, your tests and their results with their graphs are kept for you on this computer, for each
+project, and are there next time. So are the address of your PLC, your yes to it, the scales and which channels are off. The names of the variables
+are in the project, as they belong to its PLC channels. To give a test to someone without the project, save it to a file.
 
 ## What it does not do
 

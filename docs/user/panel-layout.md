@@ -7,24 +7,41 @@ where it sits. One enclosure belongs to one location (`+CP1`), and holds the dev
 
 Words used here are in the [glossary](../reference/glossary.md).
 
-## Panels ▸ Panels
+## Panels ▸ Manage
 
-The **Panels** workspace's first tab lists every location, in three panels:
+The **Manage** tab lists every location and what is in its enclosure, in three panels:
 
-- **Enclosures:** every location, a row each: its enclosure's size (`no enclosure` without one) and **IP rating**, how many devices are
+- **Enclosures:** a row for each location, five at a time: its **Location**, its **Description**, the **Function** of its layout page,
+  its enclosure's size (`no enclosure` without one) and **IP rating**, how many devices are
   placed and still to place, its rails and the fullest one, its trunking, its **Heat load (%)**
-  (its [heat loss](power.md#heat-of-an-enclosure) against its capacity, once its heat transfer is typed), its layout page and the state of its 3D link. Double-click a row, or click its
-  page number, to open the page.
+  (its [heat loss](power.md#heat-of-an-enclosure) against its capacity, once its heat transfer is typed) and its layout page. A click
+  or a double-click picks the location and leaves you here; its page number opens the page.
 - **Detail:** the picked enclosure's plate and door, and each other side with something on it, as they are laid out, with the devices still to place listed
   beside them.
-- **Contents:** its rails, trunking, cut-outs and devices, each with its type or size, face, length, what a
-  rail holds and how full it is, and its state (`Placed`, `To place`, `Placed, no size`).
+- **Contents:** its rails, trunking, fitted plates, cut-outs and devices: **Item**, **Description** (a device's own, or the
+  [note](#labels) of the others), **Kind**, type or size, face, what it is **Mounted on**, length, how full a rail is and what it holds, and its state
+  (`Placed`, `To place`, `Placed, no size`). **Search** finds any text in the rows; the buttons beside it, such as **Rails 2** and
+  **To place 3**, leave only those rows. It has the room the other two leave; fold **Detail** to see more of it.
 
-**Location** in the ribbon goes to Devices ▸ Structure to type a new location; it is a row here once it is added. The other
-buttons act on the picked row: **Enclosure** gives a location with none an enclosure at the standard's size,
-**Panel page** makes its layout page and **On its page** opens it. **Delete enclosure** is in the panel under **Locations**, and
-**Drawing from 3D**, which goes to the 3D tab, in the one under **Pages**.
-**Properties** shows the enclosure: its sizes, its IP rating, its location's description, its [Heat](power.md#heat-of-an-enclosure) and its part. Rails, trunking and devices are drawn on the layout page.
+A list with more rows than fit has a page bar, or scrolls, as [Long lists](projects.md#project-info-and-project-settings) says for every list.
+
+The ribbon has a group for each of the three, and a button acts on what is picked in its own list:
+
+| Group | In the row | In its panel |
+| --- | --- | --- |
+| Enclosure | **New location** (typed in Devices ▸ Structure; it is a row here once added), **Enclosure** (gives a location with none an enclosure at the standard's size), **Panel page** (makes its layout page), **Its page** (opens it), [**Delete**](#delete-an-enclosure) | Drawing from 3D |
+| Detail | **Plate**, **Door** and **Sides** (what the picture shows, on or off; the page is not changed), **Gland plate** (draws one on the layout page) | |
+| Contents | **Place** (a device still to place), **On panel** (goes to it), **Duplicate**, **Delete**, **Columns** | |
+
+- **Del** and **Ctrl+D** are for the list you clicked last. An enclosure is not duplicated.
+- **Delete** in Contents removes a rail, a trunking run, a fitted plate or a cut-out, and takes a device off the panel: the device stays in the
+  project and is to place again. Each is one step to undo.
+- **Duplicate**, **Place** and **Gland plate** open the layout page, where a click says where it goes ([Draw by clicks](#draw-by-clicks)). The copy of a device is a new
+  device with a tag of its own.
+- **Right-click** a location or a row of Contents for the same, on that row. A greyed item says why when the pointer rests on it.
+
+**Properties** shows the enclosure: its location's description, its location and function, its sizes, its IP rating, its [Heat](power.md#heat-of-an-enclosure) and its part. The function is
+that of its layout page, changed in **Page properties**. Rails, trunking and devices are drawn on the layout page.
 
 ## What a panel layout page shows
 
@@ -55,9 +72,9 @@ when a device moves.
 
 The drawing follows the records, so a change to an enclosure, an item or a device's size redraws it at once. A device, a
 rail, a trunking run or a cut-out is one thing, box or picture from 3D alike: a click anywhere inside its outline takes all of
-it, the one on top where several are. It has no grips and is not dragged: **M**, or
-Move in the ribbon or on its wheel, moves it, and Rotate turns it ([Draw by clicks](#draw-by-clicks)). Mirror, Delete and
-Duplicate are refused with the reason. Only a label is dragged.
+it, the one on top where several are. It has no grips: [drag it](#drag-it), or move it with **M**, or
+Move in the ribbon or on its wheel; Rotate turns it ([Draw by clicks](#draw-by-clicks)). Mirror, Delete and
+Duplicate are refused with the reason. A label is dragged [by its own grip](#labels).
 
 ## Sides
 
@@ -68,7 +85,7 @@ dimensions and notes go on any of them. The size of a wall follows from the encl
 ![Views: a tick for each side the page shows](../images/guides/panel-layout-views.png)
 
 **Choose what a page shows** in **Page properties ▸ Views**: a tick per side, in the groups **Inside** and **Outside**, with what stands on
-each (`4 devices`). **Views** on the **Layout** tab opens the list. A side with something on it that no page shows says so in the warning
+each (`4 devices`). **Views** on the **2D Layout** or the **3D** tab opens the list. A side with something on it that no page shows says so in the warning
 colour (`1 item · on no page`), and so does [Checks](checks/panel.md#side-on-no-page). Clearing a tick takes the view off the page; what is on
 it stays on the enclosure. The last tick cannot be cleared.
 
@@ -203,7 +220,7 @@ a wall and the [drilling drawing](#drilling-drawing) show no fills.
 
 ## Labels
 
-The **Layout** tab's **Labels** group says how things on the page are labelled. Each label looks one of three ways:
+The **2D Layout** tab's **Labels** group says how things on the page are labelled. Each label looks one of three ways:
 **Inline** (in the device), **Leader** (beside it, with a line) or **Balloon** (in a circle, with a line). It prints and
 exports as it shows.
 
@@ -256,7 +273,7 @@ keeps its rectangle.
   middle of its symbol goes on top, one below at the bottom, and nothing is stored. To have them as they are printed on the
   device, [type them](#terminals-as-printed). A terminal strip's front numbers its positions in strip order
   (1, 2, 3 …) along both edges, however the schematics draw them, while its screws keep apart at the page's scale.
-- **Notes.** A rail, trunking run, cut-out or comb busbar can have a note (one line, up to 80 characters): **Note** in the list under Layout ▸ **Annotate**, click the thing and type (**Clear** takes the note away). Every view that shows any of the item prints its note. A cut-out's short note stands by the
+- **Notes.** A rail, trunking run, cut-out or comb busbar can have a note (one line, up to 80 characters): **Note** in the list under 2D Layout ▸ **Annotate**, click the thing and type (**Clear** takes the note away). Every view that shows any of the item prints its note. A cut-out's short note stands by the
   cut-out where nothing is in its way (`M5` beside its hole). Any other stands beside the view, level with the item where it
   can be and wrapped to fit, with a leader line to the item's nearer end: on a page of one side, in the margin nearer the
   item; on a page of several, beside the item's own view, the plate's at its left where there is room. A leader never crosses
@@ -313,8 +330,8 @@ Panels then shows no page: open another in the Page browser, or add one with **+
 
 It is in five places:
 
-- in the panel under **Panels ▸ Layout ▸ This panel**, for the page shown;
-- in the panel under **Panels ▸ Panels ▸ Locations**, for the location picked in the list;
+- in the panel under **Panels ▸ 2D Layout ▸ This panel**, for the page shown;
+- **Panels ▸ Manage ▸ Enclosure ▸ Delete**, the Del key and the menu there, for the location picked in the list;
 - at the foot of **Identity** in the right panel;
 - on the wheel, with a right-click on the outline of any side (the Delete key with the outline selected does the same);
 - in the Page browser: **Delete** on a panel layout page asks this too. Pages of one enclosure can be picked together, not with other
@@ -322,7 +339,7 @@ It is in five places:
 
 ## Draw by clicks
 
-**Panels ▸ Layout** has:
+**Panels ▸ 2D Layout** has:
 
 | Group | In the row | In its panel |
 | --- | --- | --- |
@@ -346,7 +363,7 @@ wheel has:
 | A cut-out or dimension | Edit size (a cut-out) | Rotate | – | – | Properties | Delete | Move | Copy (a cut-out) |
 
 **Edit length** and **Edit size** ask in a small box, in millimetres. **Close up** slides the devices on that device's rail together
-from the rail's start, with no gaps; it is also in the panel of the Layout ribbon's **Modify**. Not on the wheel yet: showing the
+from the rail's start, with no gaps; it is also in the panel of 2D Layout's **Modify**. Not on the wheel yet: showing the
 wires in a trunking.
 
 A click is read on the face under
@@ -383,13 +400,35 @@ On another page the forms refuse to start: `Panel items go on a panel layout pag
   the same. Typed values count from the base point in millimetres of the panel, whatever the page's scale, and are not
   snapped. A device moved along its rail stays on it. A rail carries its devices. A move of nothing says `-K01 is already
   there.` and asks again.
-- **Copy** (Layout ▸ Modify): as Move, but the first one stays. A rail, trunking run or cut-out is copied with its sizes, its part, its
+  With several selected, all go as far, in one step ([Drag it](#drag-it)).
+- **Copy** (2D Layout ▸ Modify): as Move, but the first one stays. A rail, trunking run or cut-out is copied with its sizes, its part, its
   note and its fill, and is one more on the BOM; a rail's copy has no devices on it, a fitted plate's has its cut-outs. A **device** on the panel is the real one, so its copy is a new
   device: the prompt asks first, by name (`Make -K05, a copy of -K04? [Yes/No] <Yes>`). It has the same type and part and the next free tag, and is on
   no schematic page yet, like a device added in the Devices list. A dimension or a comb busbar is not copied: draw another.
-- **Array on panel** (Layout ▸ Modify; the **Array** lower in that list is for drawn lines and text): pick a rail, trunking run or cut-out, then type how many columns and how many rows, the first one among them,
+- **Array on panel** (2D Layout ▸ Modify; the **Array** lower in that list is for drawn lines and text): pick a rail, trunking run or cut-out, then type how many columns and how many rows, the first one among them,
   and how far it is from one to the next, across and up (minus goes left or down). All of it is one undo step.
 - **Rotate**, **Remove from panel** and **Delete:** pick what they act on.
+
+## Drag it
+
+Press on a device, a rail, a trunking run, a cut-out or a fitted plate, drag, and let go where it is to stand. It need not be selected first. This
+is Move with the mouse button held, and one step in History. It goes on the grid while **Snap** is on. Object snaps and polar do not pull it, as you hold it
+anywhere; use **M** to line up two points.
+
+- **While you hold it** you see the outline of where it will land, and the rail it will be on. The box by the pointer has the distance and the angle, clear of the outline. The panel itself changes when you let go.
+- **On its rail** a device slides along, also when your hand drifts a little. Its middle more than half the rail's width away, it leaves the rail.
+- **Over another rail** a device that mounts on a rail takes that one, on its centre line. The devices already there stay where they are; **Close up**
+  closes the gaps.
+- **A rail** brings its devices, and a **fitted plate** all that is on it. Press a rail where no device covers it.
+- **Several:** select them with Shift+click or a box, then drag one of them. All go as far, and each takes the rail it comes to. One that is not among
+  the selected goes alone. Lines and texts you drew on the page yourself stay.
+- **Onto another side** it goes there, as with Move. Several on different sides go to another side one side at a time.
+- **Esc** or the right button while you hold it, or letting go off the page, leaves it where it was.
+- A click without moving still selects, and Shift with a drag draws a selection box or adds to the selection; it moves nothing. A box starts on an empty part of the
+  panel.
+
+What Move refuses is refused here in the same words: a dimension follows what it measures, and a comb busbar its devices. Nothing is moved in a
+[depth view](#depth-does-the-door-shut), and a hole is moved on the side it was drawn on.
 
 ## Place devices
 
@@ -417,7 +456,7 @@ door after the door is taken away is listed too (`-S01 is on the door (outside),
 ## Comb busbars
 
 A comb busbar feeds a row of breakers. It clips into the breakers and is not fixed to the rail. It is the same device in the circuit, where it is a
-[busbar](wires.md#busbars), and on the panel: one tag, one size, one part, one row on the BOM. **Comb busbar**, in the list under Layout ▸ **Mount**, lays it across devices on a rail:
+[busbar](wires.md#busbars), and on the panel: one tag, one size, one part, one row on the BOM. **Comb busbar**, in the list under 2D Layout ▸ **Mount**, lays it across devices on a rail:
 
 1. Pick the comb busbar: those of this enclosure not in the panel yet, and those with no location, are offered. **New** makes the next one (`-WB02`); with
    none to offer it starts with that.
@@ -440,8 +479,8 @@ reaches it. The prompt and Properties say which two devices it finds. Two device
 
 ## The right panel
 
-With nothing selected on a panel layout page **Page properties** shows the enclosure, as the details beside Panels ▸ Panels do
-and in Calculations ▸ Heat: **Identity** (its location, W × H × D, the plate's W × H, **Door** (Has a door or No door) and, with a door, its W × H and [Plate to door](#depth-does-the-door-shut), its **IP rating** and its **Description**), **Views** ([the sides the page shows](#sides)), **Heat** ([what is typed of its heat and the temperature inside](power.md#heat-of-an-enclosure)), **Parts (BOM)** (its one part line, typed there: Manufacturer, Manufacturer Part No, Description, Supplier, Supplier Part No and Pack size) and **Page** (the
+With nothing selected on a panel layout page **Page properties** shows the enclosure, as the details beside Panels ▸ Manage do
+and in Calculations ▸ Heat: **Identity** (its **Description**, its location, the function of its layout page, W × H × D, the plate's W × H, **Door** (Has a door or No door) and, with a door, its W × H and [Plate to door](#depth-does-the-door-shut), its **IP rating**), **Views** ([the sides the page shows](#sides)), **Heat** ([what is typed of its heat and the temperature inside](power.md#heat-of-an-enclosure)), **Parts (BOM)** (its one part line, typed there: Manufacturer, Manufacturer Part No, Description, Supplier, Supplier Part No and Pack size) and **Page** (the
 page's **Scale**).
 
 - **IP rating** is typed from the enclosure's datasheet (`IP65`, `IPX4`). It is printed with the enclosure's size on the BOM
@@ -581,7 +620,8 @@ with the door taken away, `face: "door-outside"` is refused (`+CP1 has no door.`
   `face` moves it to that face too. Only `panelmove` changes an item's face: `rail {"item":…,"face":…}`
   is refused, so a rail never leaves its devices behind. Moved along its rail, a footprint stays on it and as far off its
   centre line as it was; moved off it, it lies on the rail then under its centre, if there is one. A rail
-  carries the devices on it. A dimension follows what it measures and is not moved.
+  carries the devices on it. A dimension follows what it measures and is not moved. `"devices":["-K02"]` and `"items":["<id>"]` beside either move
+  those as far in the same step, each landing as it would by itself; `plate` is for one thing alone.
 - `panelrotate {"device":"-K01"}` turns a footprint 90° about its centre; `{"item":"<id>"}` turns a rail or
   trunking run a quarter anticlockwise about its start, a rail with its devices: a vertical rail then runs
   leftwards from its start, so its devices stay on it.

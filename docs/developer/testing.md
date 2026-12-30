@@ -9,7 +9,9 @@ and the load benchmark.
 
 **One integration test executable per crate.** Each crate has `tests/all/main.rs`, and every test file is a
 module of it, under `tests/all/<feature>/` (the feature folder of the code it covers), one module per file.
-Shared helpers are in `tests/all/common/`. Tests are named `<module path>::<test>`, so
+Shared helpers are in `tests/all/common/`: look there before writing one. In `ecad-app` they start the app in a window, open
+a page, run a command, press, click, type, find a row and keep a picture (`drive.rs`, `picture.rs`); in `ecad-mcp`,
+`on_the_demo` opens a copy of the demo, which is built once for all the tests of a build. Tests are named `<module path>::<test>`, so
 `cargo test -p <crate> <name>` runs one module's tests. A test is named for what it checks, never for where it came from (a step, a round of checks,
 a case letter); `cargo xtask layers` refuses those names and test files outside `tests/all/` (see
 [guards](guards.md#tests-filed-and-named-by-what-they-check)). Never add a new `tests/*.rs` file: each one is its own

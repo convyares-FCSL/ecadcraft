@@ -8,6 +8,10 @@ use crate::own::doc::{Entity, EntityKind, Handle};
 use crate::own::geom::{Mat3, Vec2};
 use crate::own::snap::Deferred;
 
+/// The word that tells a command moving shapes that they are held with the button down: the next point is where they are held,
+/// the one after it where the button comes up.
+pub const HELD: &str = "held";
+
 /// What a prompt accepts.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -178,6 +182,13 @@ pub struct Prompt {
     /// pointed at beside it.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub on_grid: bool,
+    /// The point follows what the person holds with the button down, wherever on it that is: object snaps, polar and tracking do
+    /// not pull it. The grid still does while snap is on.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub held: bool,
+    /// Shapes hang on the pointer with the button down: beside it stand only how far and at what angle, clear of the shapes.
+    #[serde(skip)]
+    pub dragged: bool,
     /// A distance from the base is asked for (a radius); a point answers with how far it is.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub distance: bool,
@@ -234,6 +245,18 @@ impl Prompt {
     pub fn corner(mut self, p: Vec2) -> Self {
         self.corner = true;
         self.base(p)
+    }
+    /// The point goes with what is held (`held`).
+    #[must_use]
+    pub fn held(mut self, held: bool) -> Self {
+        self.held = held;
+        self
+    }
+    /// Shapes hang on the pointer with the button down (`dragged`).
+    #[must_use]
+    pub fn dragged(mut self, dragged: bool) -> Self {
+        self.dragged = dragged;
+        self
     }
     /// Keeps the point on the grid (`on_grid`).
     #[must_use]

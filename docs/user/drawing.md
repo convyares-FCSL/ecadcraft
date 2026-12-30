@@ -52,7 +52,7 @@ names the toggle.
 ![Drawing a wire: the line over the page asks for the next point and says what a click will join](../images/guides/drawing-prompt.png)
 
 A running tool prompts in the **intent line** at the top of the canvas, or at its foot where the tool's card or the pointer is in the way: the prompt, what you are typing, and, for Wire and
-Connect, what the click will join ("joins A1 of -K01"). It ends with what **Esc** does next: **one step back**, or **finish**. It shows only while a tool prompts or a message waits. A refusal says what
+Connect, what the click will join ("joins A1 of -K01"). It ends with what **Esc** does next: **one step back**, **put it back** while what you move hangs on the pointer, or **finish**. It shows only while a tool prompts or a message waits. A refusal says what
 was refused, why, and offers **Show it**; it stays until you dismiss it or go on. What a tool made
 ("Placed -K01 …") shows for a few seconds, then the prompt comes back. The line names the tool by
 its name ("Device Properties"). A prompt that only takes text, such as a new tag, shows nothing
@@ -134,7 +134,8 @@ edit its lines and texts, or erase it and draw it again. A table pasted or impor
 
 ![The wheel of a coil](../images/guides/drawing-wheel.png)
 
-With no tool running, right-click an object on the page. Click a slot, or press, move and release over one. Esc, or a click or release
+With no tool running, right-click an object on the page. Click a slot, or press, move and release over one. A right-click that does not
+move only opens the wheel, also near an edge of the window, where the wheel is moved in to be seen whole. Esc, or a click or release
 outside, closes the wheel. A greyed slot's tooltip says why and may offer the next step.
 
 A slot means the same on every wheel:
@@ -183,7 +184,7 @@ symbols on the same page.
 
 Rest the pointer on an object with no tool running: a tooltip names it (a device's tag and
 type, a connection point and its wire, a wire's number, net and ends, a cable's view and cores).
-Hovering never changes anything.
+Hovering never changes anything. On what you have just dragged it waits until the pointer is at rest, so that the wires stay in sight.
 
 ## Select
 
@@ -231,6 +232,19 @@ To move symbols and reference arrows with their wires, select them and press **G
 two points. The wires are drawn again as you go: straight where they can be, with square corners, and round other symbols where
 there is room. Every wire stays joined, also at a T, and keeps its type, its number and what you typed on it. The wires still run
 between the same terminals [in the same order](wires.md#draw-a-wire), unless the lines come to meet in another order than before.
+
+**With the mouse:** press on a symbol or a reference arrow, drag, and let go where it is to stand. This is Grab with the button held: the same wires, the same snaps,
+and one step to undo. It need not be selected first.
+
+- **Several:** select them, then drag one of them: all that is selected goes. A symbol that is not among the selected goes alone.
+- **Esc** or the right button while you hold it, or letting go off the page, leaves everything where it was. So does a place Grab refuses, and the line over
+  the page says why.
+- **While you hold it** the box by the pointer has the distance and the angle, clear of the symbols and wires that move. Type in it
+  to give them.
+- A click without moving still only selects. With Shift or Ctrl held nothing moves.
+- A drag that starts on empty paper draws the selection box, and one on a wire or a text moves no symbol. While a tool runs, a press
+  answers the tool.
+- A device you drew yourself from lines is moved with **G** or **M**.
 
 To slide a symbol along its wires without bending them, use [Scoot](wires.md#scoot).
 
@@ -317,8 +331,8 @@ page or the title bar. **Settings ▸ Shortcuts** lists every key, and **Change*
 - **Markers.** Drawn over the page at a fixed screen size and never printed: a connection point
   is a ring, an attached wire end a green dot, a loose end a grey square, a warning a triangle
   with "!", an error a disc with "!", and a provisional tag a dotted underline.
-- **Wire colours.** A wire with a colour is drawn in it; a two-colour code (`GNYE`) draws the
-  first colour with dashes of the second. See [Wires](wires.md).
+- **Wire colours.** A wire with a colour is drawn in it; one of two or three
+  colours (`GN/YE`) in the first with dashes of the others. See [Wires](wires.md).
 - **Page text** uses Barlow Semi Condensed; heights are cap heights.
 
 ## Themes

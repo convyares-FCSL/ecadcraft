@@ -25,8 +25,8 @@ use eframe::egui::{self, PointerButton, Role};
 use egui_kittest::kittest::{NodeT, Queryable};
 use serde_json::json;
 
-use super::stage::Stage;
-use crate::pages::project_panel::{doc, head, shots};
+use super::stage::{OnControl, Stage};
+use crate::common::{ById, doc, head, shots};
 
 const NET_ID: &str = "10.0.0.7.1.1";
 const NET_ID_FIELD: &str = "ecad.simulation.plc.setup.net_id";
@@ -116,8 +116,9 @@ impl Rig {
         self.s.h.query_all_by_label_contains(words).any(|n| n.accesskit_node().live() == eframe::egui::accesskit::Live::Off)
     }
 
-    fn id<'a>(&'a self, id: &'a str) -> egui_kittest::Node<'a> {
-        self.s.h.query_all_by(|n| n.author_id() == Some(id)).next().unwrap_or_else(|| panic!("no {id}"))
+    #[track_caller]
+    fn id(&self, id: &str) -> egui_kittest::Node<'_> {
+        self.s.h.get_by_id(id)
     }
 
     fn is_allowed(&self) -> bool {
@@ -214,9 +215,17 @@ impl Rig {
         }
     }
 
-    fn row(&self, channel: &str) -> egui::Rect {
+    fn row_of(&self, channel: &str) -> egui_kittest::Node<'_> {
         let is_it = |n: &egui_kittest::Node<'_>| n.accesskit_node().label().is_some_and(|l| l.split(", ").any(|part| part == channel));
-        self.s.h.query_all_by_role(Role::Row).find(is_it).unwrap_or_else(|| panic!("no row {channel}")).rect()
+        self.s.h.query_all_by_role(Role::Row).find(is_it).unwrap_or_else(|| panic!("no row {channel}"))
+    }
+
+    fn row(&self, channel: &str) -> egui::Rect {
+        self.row_of(channel).rect()
+    }
+
+    fn row_says(&self, channel: &str) -> String {
+        self.row_of(channel).accesskit_node().label().unwrap()
     }
 
     /// The middle of the field for the variable of a channel.
@@ -730,6 +739,105 @@ fn a_trial_that_begins_anew_goes_on_live_and_one_that_is_stopped_does_not() {
     assert!(rig.s.h.state().is_simulating() && !rig.s.h.state().is_plc_live());
 }
 
+/// "The tests of a project" beside "Go live" of the guide.
+#[test]
+fn a_test_and_the_settings_are_added_to_the_project_while_it_is_live_and_it_stays_live() {
+    let mut rig = Rig::whole(Theme::DARK);
+    rig.plc.add("GVL_IO.doPumpOn", Value::Bool(true));
+    rig.turns(3);
+    rig.s.h.state_mut().load_test(super::script::PUMP);
+    rig.s.open_tests();
+    let kept = |rig: &mut Rig| doc(&mut rig.s.h).attachments().len();
+    let (before, names) = (head(&mut rig.s.h), rig.variables());
+    for (run, count) in [(SimulationRun::AddToProject, 1), (SimulationRun::TakeOut, 0), (SimulationRun::AddToProject, 1)] {
+        rig.s.press_ribbon(run);
+        rig.turns(3);
+        assert_eq!(kept(&mut rig), count);
+        assert!(rig.s.h.state().is_simulating() && rig.s.h.state().is_plc_live(), "{run:?}");
+        assert!(rig.output("Q0.0").0, "the program works the new trial");
+    }
+    assert_eq!((head(&mut rig.s.h), rig.variables()), (before + 3, names), "a step each, and the names stay");
+    assert_eq!(rig.plc.connected_to().len(), 1, "on the connection there was");
+    // One that is not live does not become so by it.
+    rig.run(PlcLinkRun::Live);
+    rig.s.press_ribbon(SimulationRun::TakeOut);
+    rig.s.wait(2);
+    assert!(rig.s.h.state().is_simulating() && rig.s.h.state().is_plc_connected() && !rig.s.h.state().is_plc_live());
+}
+
+/// Nothing of the link but the names is in the project, also beside a test that is.
+#[test]
+fn a_stored_test_that_works_the_outputs_runs_while_a_plc_is_connected() {
+    let mut rig = Rig::new(Theme::DARK);
+    rig.s.h.state_mut().load_test(super::script::PUMP);
+    rig.s.open_tests();
+    rig.s.press_ribbon(SimulationRun::AddToProject);
+    rig.set_up();
+    rig.close();
+    rig.names_page();
+    assert!(rig.says("7 of 9 matched"));
+    rig.s.press_ribbon(SimulationRun::RunAll);
+    rig.s.wait(20);
+    assert!(rig.s.h.state().is_plc_connected());
+    assert_eq!((rig.plc.read_count(), rig.plc.written().len()), (0, 0), "a test writes nothing to the PLC");
+    // Undo takes the names back first, then the test.
+    let kept = |rig: &mut Rig| doc(&mut rig.s.h).attachments().len();
+    assert_eq!(kept(&mut rig), 1);
+    rig.s.run("u", json!({}));
+    assert_eq!(kept(&mut rig), 1);
+    rig.s.run("u", json!({}));
+    assert_eq!(kept(&mut rig), 0);
+}
+
+/// "Names and switches" of the guide: its columns stand as those of every list, and the mark of a channel is that of the checks.
+#[test]
+fn the_table_of_the_names_has_the_order_and_the_checks_of_every_list() {
+    let mut rig = Rig::new(Theme::DARK);
+    rig.set_up();
+    rig.close();
+    // A range of nothing is a check of the drawing.
+    let (Kept::Input { device, channel } | Kept::Output { device, channel }) = rig.channel("IW2") else { panic!("a channel") };
+    rig.s.run("plcchannel", json!({"slot": device.hex(), "index": channel, "min": 5, "max": 5, "unit": "bar"}));
+    rig.names_page();
+    rig.s.wait(8);
+    let at = |rig: &Rig, heading: &str| {
+        let top = rig.row("I0.0").top();
+        let all: Vec<_> = rig.s.h.query_all_by_label(heading).map(|n| n.rect()).filter(|r| r.bottom() <= top).collect();
+        all.last().unwrap_or_else(|| panic!("no {heading}")).left()
+    };
+    let lefts = ["On", "I/O channel", "In the drawing", "Variable in the PLC", "Type", "Checks"].map(|heading| at(&rig, heading));
+    assert!(lefts.is_sorted(), "{lefts:?}");
+
+    // Each row has the mark that its channel has in the checks.
+    let d = doc(&mut rig.s.h);
+    let project = rig.s.h.state().project().unwrap().clone();
+    let read = |p: &ecad_engine::Project| p.kept_checks().expect("the checks are read").rows().cloned().collect::<Vec<_>>();
+    let checks = project.read(&mut rig.s.h.state_mut().cad.session, |p, _| read(p)).unwrap();
+    let mut marked = None;
+    for name in ["I0.0", "I0.1", "IW2", "IW4", "Q0.0", "Q0.1", "QW2"] {
+        let (Kept::Input { device, channel } | Kept::Output { device, channel }) = rig.channel(name) else { panic!("a channel") };
+        let shown = ecad_electrical::checks::shown::Shown::new(&d, ecad_electrical::plc::iolist::row_of(&d, device, channel));
+        let word = match checks.iter().filter(|c| shown.has(&d, c)).map(|c| c.severity()).min() {
+            Some(ecad_electrical::checks::Severity::Error) => "Error",
+            Some(ecad_electrical::checks::Severity::Warning) => "Warning",
+            Some(ecad_electrical::checks::Severity::Note) => "Note",
+            None => "\u{2713}",
+        };
+        let says = rig.row_says(name);
+        assert!(says.split(", ").any(|part| part == word), "{name} has {word}: {says}");
+        if word != "\u{2713}" {
+            marked = Some(name);
+        }
+    }
+    // A click on a mark lists its checks.
+    let name = marked.expect("a channel of the demo has a check");
+    let mark = egui::pos2(at(&rig, "Checks") + 20.0, rig.row(name).center().y);
+    rig.click_at(mark);
+    rig.s.wait(2);
+    assert_eq!(rig.s.h.state().shell.state.tab(), Tab::Checks);
+    assert!(rig.s.h.state().is_plc_connected(), "the connection stays");
+}
+
 #[test]
 fn a_window_that_closes_waits_until_the_inputs_of_the_plc_are_0_and_says_so() {
     let mut rig = Rig::whole(Theme::DARK);
@@ -887,7 +995,7 @@ fn pointing_at_a_selector_says_its_position_and_what_a_click_does() {
     s.page("Control");
     s.enter();
     s.run_fed();
-    let at = s.screen([125.0, 215.0]);
+    let at = s.screen(OnControl::Symbol("-S11"));
     s.hover(at);
     s.wait(8);
     assert!(s.h.query_by_label("At Hand").is_some() && s.h.query_by_label("Click: turn to Auto").is_some());

@@ -2,7 +2,7 @@
 //! inside the shared bars, and the screenshots (written only
 //! when `ECAD_TESTER_SHOTS` names a folder; nothing is asserted about the pictures).
 
-use crate::common::ById;
+use crate::common::{ById, click_key as click, run};
 use ecad_app::library::browser;
 use ecad_app::library::draft::Picked;
 use ecad_app::shell::Workspace;
@@ -12,7 +12,7 @@ use ecad_model::Subject;
 use eframe::egui::vec2;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
-use serde_json::{Value, json};
+use serde_json::json;
 
 use crate::pages::project_panel::{doc, rev3_app};
 
@@ -38,11 +38,6 @@ fn window(deltas: Option<crate::canvas::mouse::Deltas>) -> H {
     );
     h.run_steps(5);
     h
-}
-
-fn click(h: &mut H, label: &str) {
-    crate::common::get_by_key(h, label).click();
-    h.run_steps(3);
 }
 
 /// Settings floats over the window under the title bar, lists its sections in order, keeps the ribbon from answering
@@ -198,12 +193,6 @@ fn publish_exports_the_ticked_pages_as_dxf() {
     h.run_steps(2);
     assert!(!h.state().publish.dxf, "PDF chosen");
     assert!(h.state().publish.note.is_none() && h.state().dialogs.print_book.as_ref().is_some_and(|d| d.error.is_none()), "nothing left from DXF");
-}
-
-fn run(h: &mut H, cmd: &str, params: Value) -> Value {
-    let v = h.state_mut().cad.run(cmd, params).unwrap_or_else(|e| panic!("{cmd}: {e}"));
-    h.run_steps(2);
-    v
 }
 
 /// The demo project open on its second page.

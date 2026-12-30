@@ -3,8 +3,7 @@
 //! 0, 90, 45 and 135°. Screenshots are written when `ECAD_TESTER_SHOTS` names a folder and a wgpu
 //! adapter exists; they are never committed.
 
-use crate::common::ById;
-use std::path::PathBuf;
+use crate::common::{ById, save_shot as save, view};
 use std::sync::Arc;
 
 use ecad_app::checks::panel;
@@ -13,30 +12,13 @@ use ecad_model::PageId;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 
-use crate::canvas::mouse::{Deltas, doc, harness_with, ok, screen, shot};
+use crate::canvas::mouse::{Deltas, doc, harness_with, ok, screen};
 use crate::common::pointer_to;
 
 type H = Harness<'static, ecad_app::shell::app::App>;
 
-fn out() -> Option<PathBuf> {
-    let dir = std::env::var_os("ECAD_TESTER_SHOTS").map(PathBuf::from)?;
-    std::fs::create_dir_all(&dir).ok()?;
-    Some(dir)
-}
-
-fn save(h: &H, deltas: &Deltas, name: &str) {
-    if let Some(dir) = out()
-        && shot(h, deltas, &dir.join(name)).is_none()
-    {
-        eprintln!("no wgpu adapter: {name} skipped");
-    }
-}
-
-/// The demo project (`cargo xtask demo`), written to `dir`: the checked-in command list run through the
-/// app's own command path, recorded as the agent `ecad-demo` like the MCP build does.
+/// The demo project (`cargo xtask demo`), written to `dir`: a copy of the one [`built_demo`] makes.
 pub(crate) fn demo_file(dir: &std::path::Path) -> String {
-    use serde_json::{Map, Value, json};
-    const COMMANDS: &str = include_str!("../../../../../examples/demo/commands.jsonl");
     let path = dir.join("demo.ecadproj").to_string_lossy().into_owned();
     // A folder that already holds a demo (a test that builds it twice in one folder) keeps that project's
     // journal: it would be refused on open with a notice that blocks every click and key.
@@ -45,6 +27,40 @@ pub(crate) fn demo_file(dir: &std::path::Path) -> String {
             let _ = std::fs::remove_file(entry.path());
         }
     }
+    ecad_engine::install();
+    std::fs::write(&path, demo_bytes()).unwrap();
+    path
+}
+
+/// The demo's file, built once. Hundreds of tests start from it, and building it is most of what such a test
+/// costs. The tests of one process share it in memory; those that run in a process each (nextest) share it
+/// on disk, under the name of this very test program, so that a program built anew never reads an old one.
+fn demo_bytes() -> &'static [u8] {
+    static DEMO: std::sync::OnceLock<Vec<u8>> = std::sync::OnceLock::new();
+    DEMO.get_or_init(|| {
+        let program = std::env::current_exe().and_then(|p| p.metadata()).unwrap();
+        let built = program.modified().unwrap().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
+        let shared = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("demo-{built}-{}.ecadproj", program.len()));
+        if let Ok(bytes) = std::fs::read(&shared) {
+            return bytes;
+        }
+        // On a thread of its own: the language a test has set does not reach it.
+        let tmp = tempfile::Builder::new().prefix("ecad-demo-built-").tempdir_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
+        let dir = tmp.path().to_path_buf();
+        let path = std::thread::spawn(move || built_demo(&dir)).join().unwrap();
+        let bytes = std::fs::read(&path).unwrap();
+        // Moved into place whole: another process sees all of it or none.
+        let _ = std::fs::rename(&path, &shared);
+        bytes
+    })
+}
+
+/// The checked-in command list run through the app's own command path, recorded as the agent `ecad-demo`
+/// like the MCP build does: a project of its own, with other ids than [`demo_file`]'s.
+pub(crate) fn built_demo(dir: &std::path::Path) -> String {
+    use serde_json::{Map, Value, json};
+    const COMMANDS: &str = include_str!("../../../../../examples/demo/commands.jsonl");
+    let path = dir.join("demo.ecadproj").to_string_lossy().into_owned();
     ecad_engine::install();
     let mut t = ecad_app::shell::app::App::new(None).unwrap();
     let p = t.project().unwrap().clone();
@@ -124,18 +140,6 @@ fn show(h: &mut H, p: PageId) {
     h.run_steps(3);
 }
 
-/// Show the box (x0, y0)-(x1, y1) in the part of the window the panels leave visible (about
-/// 520 px wide, its centre 70 px right of the window's).
-fn view(h: &mut H, x0: f64, y0: f64, x1: f64, y1: f64) {
-    let height = (y1 - y0).max((x1 - x0) * 800.0 / 520.0);
-    let per_px = height / 800.0;
-    if let Ok(st) = h.state_mut().cad.session.state_mut() {
-        let centre = ecad_canvas::geom::Vec2::new((x0 + x1) / 2.0 - 70.0 * per_px, (y0 + y1) / 2.0);
-        let _ = st.set_view(ecad_canvas::View { center: centre, height });
-    }
-    h.run_steps(3);
-}
-
 fn click(h: &mut H, label: &str) {
     // The panels' tabs are reached through the strip and the inspector.
     crate::pages::project_panel::click(h, label);
@@ -171,16 +175,25 @@ fn the_demo_labels_and_the_checks_tab_go_to_a_row() {
         .collect();
     assert!(nets.len() > 1 && labels >= nets.len(), "{labels} labels for {} nets on page 2", nets.len());
     // The circuit, not the whole sheet: labels are small.
-    view(&mut h, 10.0, 90.0, 160.0, 280.0);
+    view(&mut h, 190.0, 70.0, 310.0, 285.0);
     save(&h, &deltas, "022-demo-page2.png");
     show(&mut h, p1);
-    view(&mut h, 20.0, 100.0, 280.0, 270.0);
+    view(&mut h, 20.0, 70.0, 390.0, 275.0);
     save(&h, &deltas, "022-demo-page1.png");
 
     // The hover lens on the wire under the coil (page 3) names its net.
     show(&mut h, p3);
-    view(&mut h, 10.0, 120.0, 160.0, 280.0);
-    let at = screen(&h, 65.0, 135.0);
+    view(&mut h, 10.0, 90.0, 345.0, 288.0);
+    let at = {
+        // On the lamp's line to 0 V, in the middle of its longest run.
+        let d = doc(&mut h);
+        let lamp = d.components_tagged("-H01")[0];
+        let (x2, _) = d.connection_points_of(lamp).find(|(_, p)| p.label.as_deref() == Some("X2")).unwrap();
+        let x2 = ecad_model::connectivity::derive::connection_point_position(&d, p3, x2).unwrap();
+        let line = d.routes().values().find(|r| r.page == p3 && r.points.iter().any(|p| p.dist(x2) < 1e-6)).unwrap();
+        let run = line.points.windows(2).max_by(|a, b| a[0].dist(a[1]).total_cmp(&b[0].dist(b[1]))).unwrap();
+        screen(&h, (run[0].x + run[1].x) / 2.0, (run[0].y + run[1].y) / 2.0)
+    };
     pointer_to(&mut h, at);
     h.run_steps(3);
     let lines = h.state().hover_lines().map(|l| l.iter().map(|x| x.text.clone()).collect::<Vec<String>>()).unwrap_or_default();
@@ -254,8 +267,7 @@ fn the_demo_labels_and_the_checks_tab_go_to_a_row() {
     // buys parts for its supply, motor,
     // starter and PLC only, so -B01 and its plug, -F11, -H01, -H02, -Q03, -S01 and -S02 have none (and no BOM row), nor do
     // +CP1's enclosure, upper rail and trunking. -W01's ends list no gland: a standard size has no diameters to choose it by.
-    // Two descriptions are too long for their fixed places.
-    assert_eq!(rows.len(), 36, "{rows:?}");
+    assert_eq!(rows.len(), 34, "{rows:?}");
     assert_eq!(rows.iter().filter(|r| r.check.kind.name().starts_with("power-")).count(), 2, "{rows:?}");
     // Their fixes: Show in Power on the source, Open potentials on the potential.
     assert!(
@@ -286,7 +298,7 @@ fn the_demo_labels_and_the_checks_tab_go_to_a_row() {
     assert!(rows.iter().all(|r| r.check.kind != Kind::CoreOpen), "{rows:?}");
     assert!(blank("no Manufacturer Part No"), "{rows:?}");
     let pin = rows.iter().find(|r| r.check.kind == Kind::NoPart && r.check.which() == "-B01").unwrap().clone();
-    assert_eq!(pin.locator, "4/B5");
+    assert_eq!(pin.locator, "4/B6");
     // It is one of several notes of its kind: their row is opened first.
     super::notes::open_notes_of(&mut h, &pin);
     click(&mut h, &panel::row_label(&pin));
@@ -352,7 +364,7 @@ fn the_demo_labels_and_the_checks_tab_go_to_a_row() {
     h.state_mut().show_list(ecad_app::shell::ListsView::Checks);
     h.run_steps(3);
     let open = unwired(&h).expect("a row of the pin");
-    assert_eq!((open.check.which().as_str(), open.locator.as_str(), ring_of(&mut h)), ("-B01:1", "4/B5", None));
+    assert_eq!((open.check.which().as_str(), open.locator.as_str(), ring_of(&mut h)), ("-B01:1", "4/B6", None));
     super::notes::open_notes_of(&mut h, &open);
     click(&mut h, &panel::row_label(&open));
     assert_eq!(h.state().panel.active, Some(p4));

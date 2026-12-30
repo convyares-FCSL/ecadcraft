@@ -10,25 +10,33 @@
 //!   proposed the enclosure's.
 //! - Moving and copying are a base point and a second point; over another view it goes there. Copying a device makes a new one, so its
 //!   form first asks, naming the tag it is to have.
+//! - Moving takes a pick of several things too, given by their handles: they go as far as the first of them. What a second point does
+//!   is worked out from the things moved alone; what they carry is found once, when they are picked.
 
-use ecad_canvas::doc::{Entity, EntityKind};
+use ecad_canvas::doc::{Entity, Handle};
 use ecad_canvas::geom::Vec2;
+use ecad_canvas::session::HELD;
 use ecad_canvas::{Accept, Input, Interactive, Prompt, Session, Step};
 use ecad_electrical::panel::geometry::{Rect, footprint_rect, item_rect};
 use ecad_electrical::panel::pick::{PanelHit, object_at, on_rail, problem, rail_under};
 use ecad_electrical::panel::{footprint_area, footprint_size, to_place};
 use ecad_model::Word;
-use ecad_model::objects::panel::{Face, FacePt, Mounting, PanelPlacement, QuarterTurn, Size2};
-use ecad_model::{DeviceId, Document, PanelItemId};
+use ecad_model::objects::panel::{Face, FacePt, Mounting, PanelItemKind, PanelPlacement, QuarterTurn, Size2};
+use ecad_model::{DeviceId, Document, PanelItemId, Subject};
 use serde_json::{Value, json};
 
 use super::{PanelPage, WARNING_ACI, face_keyword, mm};
+use crate::panel::draw::PanelObject;
 use crate::pointer::pick::{can_start, read};
 use crate::pointer::preview::ATTACHED_ACI;
+use crate::project::Mapped;
 use crate::properties::forms::{R, Safe, commit, other, safely};
 
 /// Refusal of `placefootprint`'s form on another kind of page.
 pub(crate) const FOOTPRINTS_ON_PANEL: &str = "Panel footprints go on a panel layout page.";
+
+/// Refusal of a pick with nothing of the panel under it.
+const NOTHING_THERE: &str = "Nothing on the panel there.";
 
 /// The devices still to place on `page`'s enclosure, in tag order.
 fn queue(doc: &Document, page: &PanelPage) -> Vec<DeviceId> {
@@ -342,6 +350,30 @@ impl Picked {
     }
 }
 
+/// What shapes `handles` of the open page are parts of, each once and in their order; the first is what a pick means.
+fn picked_of(s: &Session, handles: &[Handle]) -> R<Vec<Picked>> {
+    let found = read(s, |pr, page| {
+        let doc = pr.ledger.document();
+        let Some(map) = pr.pages.get(&page).map(|v| &v.map) else { return Ok(Vec::new()) };
+        let mut seen = std::collections::HashSet::new();
+        let things = handles.iter().filter_map(|h| match map.get(*h)? {
+            Mapped::Panel(of @ (PanelObject::Footprint(_) | PanelObject::Item(_))) => seen.insert(of).then_some(of),
+            _ => None,
+        });
+        let picked = things.filter_map(|of| match of {
+            PanelObject::Footprint(rep) => {
+                let r = doc.representations().get(&rep)?;
+                let Subject::Device(d) = r.subject else { return None };
+                Some(Picked::Footprint(d, r.form.footprint()?.face))
+            }
+            PanelObject::Item(i) => doc.panel_items().get(&i).map(|it| Picked::Item(i, it.face, item_rect(&it.kind))),
+            _ => None,
+        });
+        Ok(picked.collect())
+    });
+    found.map_err(other)
+}
+
 /// What is under input point `p`.
 pub(super) fn pick_at(s: &Session, page: &PanelPage, p: Vec2) -> R<Picked> {
     let (face, at) = page.point(s, p, page.first_face()).ok_or_else(|| other(super::OFF_FACES))?;
@@ -354,7 +386,7 @@ pub(super) fn pick_at(s: &Session, page: &PanelPage, p: Vec2) -> R<Picked> {
         }))
     })
     .map_err(other)?;
-    hit.ok_or_else(|| other("Nothing on the panel there."))
+    hit.ok_or_else(|| other(NOTHING_THERE))
 }
 
 /// `panelmove`: the click-based form.
@@ -370,7 +402,7 @@ pub(crate) fn panelcopy(s: &Session) -> R<Box<dyn Interactive>> {
 fn carry(s: &Session, copies: bool) -> R<Box<dyn Interactive>> {
     can_start(s)?;
     let page = PanelPage::open(s, super::NOT_PANEL_PAGE)?;
-    Ok(Box::new(Safe(MoveForm { page, copies, picked: None, asks: None, base: None })))
+    Ok(Box::new(Safe(MoveForm { page, copies, picked: None, with: Vec::new(), carried: Vec::new(), held: false, asks: None, base: None })))
 }
 
 struct MoveForm {
@@ -380,10 +412,71 @@ struct MoveForm {
     /// What it asks before a device is copied: the copy is a new device.
     asks: Option<String>,
     picked: Option<Picked>,
+    /// What else is moved as far.
+    with: Vec<Picked>,
+    /// What the rails and fitted plates among these carry covers now, on its face.
+    carried: Vec<(Face, Rect)>,
+    /// It is dragged with the button down.
+    /// The things are held with the button down ([`HELD`]): the pointer is anywhere on them, so no object snap pulls it.
+    held: bool,
     base: Option<FacePt>,
 }
 
+/// Where a move puts a thing.
+struct Landing {
+    covers: Rect,
+    /// What the rail it is then on covers.
+    rail: Option<Rect>,
+}
+
 impl MoveForm {
+    /// Takes `picked`, and `others` with it.
+    fn take(&mut self, s: &Session, picked: Picked, others: Vec<Picked>) -> R<()> {
+        if self.copies {
+            self.asks = Self::question(s, picked)?;
+        }
+        self.picked = Some(picked);
+        self.with = if self.copies { Vec::new() } else { others };
+        if self.copies {
+            return Ok(());
+        }
+        let enclosure = self.page.id;
+        let things: Vec<Picked> = std::iter::once(picked).chain(self.with.iter().copied()).collect();
+        let carriers: Vec<PanelItemId> = things.iter().filter_map(|t| if let Picked::Item(i, ..) = t { Some(*i) } else { None }).collect();
+        let found = read(s, |p, _| {
+            let doc = p.ledger.document();
+            let items = doc.panel_items();
+            let carries = |id: &PanelItemId| carriers.contains(id) && items.get(id).is_some_and(|it| it.is_rail() || it.is_fitted_plate());
+            let rides = |on: Option<PanelItemId>| on.is_some_and(|id| carries(&id));
+            let device_rides = |place: &PanelPlacement| {
+                rides(place.rail) || rides(place.plate) || rides(place.rail.and_then(|r| items.get(&r)).and_then(|it| it.plate))
+            };
+            // What follows another thing is no thing to move beside it.
+            let with = self.with.iter().copied().filter(|t| match t {
+                Picked::Footprint(d, _) => !ecad_electrical::panel::footprint_of(doc, *d).is_some_and(|f| device_rides(&f.place)),
+                Picked::Item(i, ..) => items
+                    .get(i)
+                    .is_some_and(|it| !rides(it.plate) && !matches!(it.kind, PanelItemKind::Dimension { .. } | PanelItemKind::Busbar { .. })),
+            });
+            let with: Vec<Picked> = with.collect();
+            let mut carried = Vec::new();
+            if carriers.iter().any(carries) {
+                let devices = ecad_electrical::panel::footprints(doc, enclosure).into_iter().filter(|f| device_rides(&f.place));
+                carried.extend(devices.map(|f| (f.place.face, footprint_area(doc, &f))));
+                let on_plates = items.values().filter(|it| rides(it.plate));
+                carried.extend(on_plates.filter_map(|it| Some((it.face, item_rect(&it.kind)?))));
+            }
+            Ok((with, carried))
+        });
+        (self.with, self.carried) = found.map_err(other)?;
+        Ok(())
+    }
+
+    /// The side `own` ends on when what is picked goes to `face`.
+    fn side(&self, own: Face, face: Face) -> Face {
+        if self.picked.is_some_and(|p| p.face() == face) { own } else { face }
+    }
+
     /// The face and move a second point gives: the face under a click (the object's own when off both, and for a typed
     /// distance), and how far. `None` for a click in a depth view.
     fn target(&self, s: &Session, p: Vec2, clicked: bool) -> Option<(Face, [f64; 2])> {
@@ -400,22 +493,27 @@ impl MoveForm {
         Some((face, [whole(at.x.0 - base.x.0), whole(at.y.0 - base.y.0)]))
     }
 
-    /// What device `d` covers once it is moved: it keeps to its rail where the pointer does not.
-    fn landing(&self, s: &Session, d: DeviceId, face: Face, by: [f64; 2]) -> Option<Rect> {
-        let area = read(s, |p, _| {
+    /// Where `thing` lands on `face`: a device keeps to its rail, or takes one, where the pointer is not on its line.
+    fn landing(&self, s: &Session, thing: Picked, face: Face, by: [f64; 2]) -> Option<Landing> {
+        let d = match thing {
+            Picked::Item(.., r) => return r.map(|r| Landing { covers: r.shifted(by), rail: None }),
+            Picked::Footprint(d, _) => d,
+        };
+        let found = read(s, |p, _| {
             let doc = p.ledger.document();
             Ok(ecad_electrical::panel::footprint_of(doc, d).map(|f| {
                 let place = ecad_electrical::panel::commands::landing(doc, self.page.id, &f, by, Some(face));
-                footprint_area(doc, &ecad_electrical::panel::Footprint { place, ..f })
+                let rail = place.rail.and_then(|r| doc.panel_items().get(&r)).and_then(|it| item_rect(&it.kind));
+                Landing { covers: footprint_area(doc, &ecad_electrical::panel::Footprint { place, ..f }), rail }
             }))
         });
-        area.ok().flatten()
+        found.ok().flatten()
     }
 
     /// The fitted plate the second point puts the picked thing on, `by` further on `face`: the one its middle comes to stand over.
-    /// None for one it is on already, and for one it stood over and was not on.
+    /// None for one it is on already, for one it stood over and was not on, and for several things.
     fn plate(&self, s: &Session, face: Face, by: [f64; 2]) -> Option<PanelItemId> {
-        let picked = self.picked?;
+        let picked = self.picked.filter(|_| self.with.is_empty())?;
         let found = read(s, |p, _| {
             let doc = p.ledger.document();
             let under = |face: Face, at: FacePt| ecad_electrical::panel::commands::plate_under(doc, self.page.id, face, at);
@@ -479,14 +577,21 @@ impl MoveForm {
                 Ok(Step::Continue)
             }
             Input::Enter => Ok(Step::Done),
+            Input::Keyword(k) if k == HELD && !self.copies => {
+                self.held = true;
+                Ok(Step::Continue)
+            }
             Input::Point(_) if self.asks.is_some() => Ok(Step::Continue),
+            Input::Pick(handles) if self.picked.is_none() => {
+                let mut things = picked_of(s, &handles)?.into_iter();
+                let first = things.next().ok_or_else(|| other(NOTHING_THERE))?;
+                self.take(s, first, things.collect())?;
+                Ok(Step::Continue)
+            }
             Input::Point(p) => match (self.picked, self.base) {
                 (None, _) => {
                     let picked = pick_at(s, &self.page, p)?;
-                    if self.copies {
-                        self.asks = Self::question(s, picked)?;
-                    }
-                    self.picked = Some(picked);
+                    self.take(s, picked, Vec::new())?;
                     Ok(Step::Continue)
                 }
                 (Some(picked), None) => {
@@ -503,6 +608,12 @@ impl MoveForm {
                     }
                     if let Some(plate) = self.plate(s, face, by) {
                         params["plate"] = json!(plate.hex());
+                    }
+                    for (key, id) in self.with.iter().map(Picked::param) {
+                        let more = params[format!("{key}s")].take();
+                        let mut more = if let Value::Array(v) = more { v } else { Vec::new() };
+                        more.push(json!(id));
+                        params[format!("{key}s")] = Value::Array(more);
                     }
                     let why = match commit(s, self.command(), &params) {
                         Ok(r) if r["changed"] == false => r["message"].as_str().unwrap_or_default().to_string(),
@@ -530,11 +641,12 @@ impl Interactive for MoveForm {
         match (self.picked, self.base) {
             (None, _) if self.copies => Prompt::new("Pick a rail, trunking run, cut-out, fitted plate or device to copy", Accept::POINT),
             (None, _) => Prompt::new("Pick a footprint, rail, trunking run, cut-out or fitted plate to move", Accept::POINT),
-            (Some(_), None) => Prompt::new("Base point", Accept::POINT),
+            (Some(_), None) => Prompt::new("Base point", Accept::POINT).held(self.held),
             (Some(_), Some(_)) => {
                 let to = self.target(s, s.cursor, true);
                 let on = to.map_or_else(String::new, |(face, by)| self.on_words(s, face, by));
-                let p = Prompt::new(format!("Second point{on}, or type how far"), Accept::POINT);
+                let asks = if self.held { "Let go where it goes" } else { "Second point" };
+                let p = Prompt::new(format!("{asks}{on}, or type how far"), Accept::POINT).held(self.held).dragged(self.held);
                 // Typed in millimetres of the panel, whatever the page's scale.
                 match self.base_on_page() {
                     Some(base) => p.measured(base, self.page.layout.face(1.0)),
@@ -546,13 +658,19 @@ impl Interactive for MoveForm {
     fn input(&mut self, s: &mut Session, i: Input) -> R<Step> {
         safely(s, self.command(), |s| self.step(s, i))
     }
-    fn preview(&self, s: &Session, cursor: Vec2) -> Vec<EntityKind> {
+    fn preview_objects(&self, s: &Session, cursor: Vec2) -> Vec<Entity> {
         let (Some(picked), Some((face, by))) = (self.picked, self.target(s, cursor, true)) else { return Vec::new() };
-        let moved = match picked {
-            Picked::Footprint(d, ..) => self.landing(s, d, face, by),
-            Picked::Item(.., r) => r.map(|r| Rect { x0: r.x0 + by[0], y0: r.y0 + by[1], x1: r.x1 + by[0], y1: r.y1 + by[1] }),
-        };
-        moved.and_then(|r| self.page.outline(face, &r)).into_iter().collect()
+        let mut rails: Vec<(Face, Rect)> = Vec::new();
+        let mut covered: Vec<(Face, Rect)> = Vec::new();
+        for thing in std::iter::once(picked).chain(self.with.iter().copied()) {
+            let side = self.side(thing.face(), face);
+            let Some(to) = self.landing(s, thing, side, by) else { continue };
+            covered.push((side, to.covers));
+            rails.extend(to.rail.map(|r| (side, r)).filter(|r| !rails.contains(r)));
+        }
+        covered.extend(self.carried.iter().map(|(own, r)| (self.side(*own, face), r.shifted(by))));
+        // Where each will stand, and round it the rail it will be on.
+        covered.into_iter().chain(rails).filter_map(|(side, r)| PanelPage::coloured(s, self.page.outline(side, &r), ATTACHED_ACI)).collect()
     }
 }
 

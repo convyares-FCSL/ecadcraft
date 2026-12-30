@@ -1,0 +1,11 @@
+{
+  "en": {
+    "workspace.detail.checks_off_on_its_page": "Not checked: checks are off on its page"
+  },
+  "fr": {
+    "workspace.detail.checks_off_on_its_page": "Non vérifié : les vérifications sont désactivées sur sa page"
+  },
+  "de": {
+    "workspace.detail.checks_off_on_its_page": "Nicht geprüft: Auf der Seite sind die Prüfungen ausgeschaltet"
+  }
+}

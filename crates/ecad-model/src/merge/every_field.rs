@@ -137,7 +137,7 @@ fn part_line() -> Value {
         "manufacturer": "Generic", "manufacturer_part_no": "CT-9", "supplier": "Shop", "supplier_part_no": "S-1", "description": "A part",
         "datasheet": "https://example.com/d", "link": "https://example.com/l", "qty": "2", "unit": "m", "pack_size": [5],
         "on_bom": "consumables", "stock_length": "6", "contacts": [{"poles": {"count": 1}, "kind": "no"}],
-        "wire_sizes": "0.14-4, 26-12 AWG"
+        "wire_sizes": "0.14-4, 26-12 AWG", "behaviour": {"main": {"kind": "timer"}}
     })
 }
 
@@ -164,7 +164,8 @@ fn a_device() {
             "tag": {"state": "fixed", "tag": "-K01"}, "description": "Pump", "main": part_line(), "accessories": [{"line": part_line()}],
             "location": {"state": "manual", "id": id(2)}, "part_locations": {"contact": id(3)}, "function": {"state": "manual", "id": id(4)},
             "part_of": {"device": id(5), "name": "X01"}, "symbol_links": [{"symbols": [id(6), id(7)]}],
-            "network_connections": [{"name": "Line 1"}], "has_polarity": true, "images": [id(8)], "rating_note": "see datasheet",
+            "network_connections": [{"name": "Line 1"}], "has_polarity": true,
+            "behaviour": {"main": {"figures": {"time_ms": 500}}}, "images": [id(8)], "rating_note": "see datasheet",
             "properties": {"remark": "typed"}, "definition": id(9), "device_type": {"load": {}}, "user": user(), "datasheet": {"pitch": 5.0}
         }),
         same: &[],

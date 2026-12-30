@@ -929,7 +929,7 @@ pub(crate) fn through_checks(doc: &Document, c: DeviceId, tag: &str, on: &mut Pa
                     page: Some(page),
                     at: route.first().copied(),
                     object: crate::checks::Object::Wire(w),
-                    said: match doc.wires().get(&w).and_then(|x| x.number_text()) {
+                    said: match ecad_model::connectivity::wiring::own_number(doc, w) {
                         Some(n) => crate::checks::Sentence::new("Wire {wire} runs through {tag} channel {channel} to {other}")
                             .with("wire", Fill::own(n.to_string())),
                         None => crate::checks::Sentence::new("A wire with no number runs through {tag} channel {channel} to {other}"),

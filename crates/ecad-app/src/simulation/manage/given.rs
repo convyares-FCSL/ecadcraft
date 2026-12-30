@@ -12,7 +12,7 @@ use ecad_simulation::setup::Setup;
 use ecad_simulation::setup::kinds::{GivenKind, Of};
 use ecad_text_macros::{en, tr};
 use ecad_widgets::prim::Tone;
-use ecad_widgets::table::{Cell, Column, ColumnId, Table, TableEvent, TableSource, Width};
+use ecad_widgets::table::{Cell, Column, ColumnId, Holds, Table, TableEvent, TableSource, Width};
 use eframe::egui;
 
 use super::{Reading, low_table, named, plain_table, renew};
@@ -92,7 +92,7 @@ pub(super) struct Given {
 impl Default for Given {
     fn default() -> Given {
         let cols = vec![
-            Column::read(FOR.0, en!("workspace.detail.for"), Width::Initial(190.0)).unsorted(),
+            Column::read(FOR.0, en!("workspace.detail.for"), Width::Initial(190.0)).unsorted().holds(Holds::Item),
             Column::read(KIND.0, en!("simulation.kind.kind"), Width::Initial(190.0)).unsorted(),
             Column::read(DO.0, "", Width::Initial(DO_W)).unsorted(),
             Column::read(SAYS.0, "", Width::Remainder).unsorted(),

@@ -1251,16 +1251,3 @@ impl Writer {
         guard(&halt, || txn.commit().map_err(engine))
     }
 }
-
-/// The table names in schema order, with a short description each (for inspection).
-pub fn table_descriptions() -> [(&'static str, &'static str); 7] {
-    [
-        ("meta", "container facts"),
-        ("branches", "branch ID -> name, status, parent, fork point, head"),
-        ("names", "branch ID -> the names and sessions its steps use, by number"),
-        ("transactions", "(branch, last seq) -> flag, chain value, a record or a block of them"),
-        ("versions", "(branch, kind, name) -> point, chunks, release"),
-        ("chunks", "chunk hash -> flag, body"),
-        ("assets", "asset hash -> flag, media type, body"),
-    ]
-}

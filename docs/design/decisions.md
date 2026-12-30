@@ -147,6 +147,9 @@ As in [`layout.md`](layout.md), and:
   taking the point off and putting it back under its own id in one transaction, so its wires stay. Connector pins and points added later start with none; a
   power supply or transformer with no role on any point is a Checks row where the load tree needs one, never a
   guess.
+- What a device does in a circuit is said by its symbol, its part and the device, and holds in the order device, part, symbol
+  ([behaviour.md](behaviour.md)). A kind that nobody has said is never guessed. A figure the device type has a field for stands there
+  alone.
 - One device has any number of representations, of any embedded definitions, each with its own role; a
   representation with connection points gives each point's position in its own definition.
 - A linked device cannot be deleted until its links are removed.
@@ -297,8 +300,8 @@ As in [`layout.md`](layout.md), and:
 - On-screen text is read by **stable message id** from JSON catalogs in `ecad-app/locales/` (`en.json` is the
   source; `fr.json` and `de.json` beside it), through `tr!`, which checks each id and its placeholders while the
   app compiles. New messages go in one `locales/pending/` file per pull request; `cargo xtask i18n fold-pending`
-  folds them in by hand on `dev`. Each translation's status (draft or checked) is kept in a sidecar file, with the
-  English it was made from, so a changed English shows the translation as stale. ECAD keeps its own catalogs in
+  folds them in by hand on `dev`. What a person has checked is kept in a sidecar file, with the
+  English they read, so a changed English shows the translation as stale; a translation with no entry there is a draft. ECAD keeps its own catalogs in
   this repository.
 
 ## 19. Views and update maps

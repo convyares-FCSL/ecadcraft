@@ -493,8 +493,11 @@ impl Connectivity {
             | Op::DeleteUnderlay { .. }
             | Op::ModifyUnderlay { .. }
             | Op::CreateImage { .. }
+            | Op::CreateAttachment { .. }
             | Op::DeleteImage { .. }
+            | Op::DeleteAttachment { .. }
             | Op::ModifyImage { .. }
+            | Op::ModifyAttachment { .. }
             | Op::CreatePlacedImage { .. }
             | Op::DeletePlacedImage { .. }
             | Op::ModifyPlacedImage { .. }
@@ -518,6 +521,8 @@ impl Connectivity {
             | Op::SetFieldRule { .. }
             | Op::SetCheckSwitch { .. }
             | Op::SetBomOrder { .. }
+            | Op::SetBomGroup { .. }
+            | Op::SetBomPlace { .. }
             | Op::CreateReport { .. }
             | Op::DeleteReport { .. }
             | Op::ModifyReport { .. }

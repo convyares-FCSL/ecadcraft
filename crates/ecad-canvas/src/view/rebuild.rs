@@ -9,6 +9,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, TryRecvError};
 
 use super::list::ListKey;
+use super::wake::Wakes;
 use crate::own::doc::Drawing;
 use crate::own::doc::color::Rgb;
 use crate::own::geom::{Bounds2, Vec2};
@@ -45,12 +46,14 @@ pub(super) struct BuiltMesh {
     pub(super) lwdisplay: bool,
 }
 
-/// A picture being made: what it is for, and where it arrives. Dropping it stops the work.
+/// A picture being made: what it is for, and where it arrives. Dropping it stops the work, which then holds nothing of the
+/// window.
 pub(super) struct Job {
     pub(super) key: ListKey,
     pub(super) window: Option<Bounds2>,
     rx: Receiver<Built>,
     cancel: Arc<AtomicBool>,
+    _wakes: Wakes,
 }
 
 impl Drop for Job {
@@ -117,7 +120,8 @@ pub(super) fn spawn(mut req: Request, key: ListKey, window: Option<Bounds2>, ctx
     let (tx, rx) = std::sync::mpsc::channel();
     let cancel = Arc::new(AtomicBool::new(false));
     req.opts.cancel = Some(cancel.clone());
-    let ctx = ctx.clone();
+    let wakes = Wakes::default();
+    let wake = wakes.wake(ctx);
     let spawned = std::thread::Builder::new().name("page-picture".into()).spawn(move || {
         // After a panic nothing is sent and the job is seen as lost. Stopped work sends nothing either, but its job
         // is gone.
@@ -125,16 +129,16 @@ pub(super) fn spawn(mut req: Request, key: ListKey, window: Option<Bounds2>, ctx
             Ok(None) => {}
             Ok(Some(built)) => {
                 let _ = tx.send(built);
-                ctx.request_repaint();
+                wake();
             }
             Err(_) => {
                 drop(tx);
-                ctx.request_repaint();
+                wake();
             }
         }
     });
     match spawned {
-        Ok(_) => Some(Job { key, window, rx, cancel }),
+        Ok(_) => Some(Job { key, window, rx, cancel, _wakes: wakes }),
         Err(e) => {
             log::warn!("no thread for a page's picture ({e}); making it at once");
             None
@@ -195,7 +199,7 @@ mod tests {
     fn dropping_a_job_cancels_its_build() {
         let (_tx, rx) = std::sync::mpsc::channel();
         let cancel = Arc::new(AtomicBool::new(false));
-        drop(Job { key: Default::default(), window: None, rx, cancel: cancel.clone() });
+        drop(Job { key: Default::default(), window: None, rx, cancel: cancel.clone(), _wakes: Wakes::default() });
         assert!(cancel.load(Ordering::Relaxed));
     }
 }

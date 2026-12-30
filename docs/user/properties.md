@@ -8,7 +8,7 @@ agent or a script uses (`setprop`, `pageprops`, `projectprops`).
 ## Opening it
 
 Click a panel's header; the same closes it. If the panel is turned off, tick it in **View ▸ Panels**. Each header names what the
-panel is about (`03 · Control`, `-K01 · Pump contactor`, `coil A1–A2 · 3/C1`); its pin keeps the panel open.
+panel is about (`03 · Control`, `-K01 · Pump contactor`, `coil A1–A2 · 3/D2`); its pin keeps the panel open.
 A panel with nothing selected says so in one line, such as `No device selected`.
 
 Every titled section folds to a one-line summary; click its title. With **Auto-collapse** on, opening a
@@ -133,8 +133,8 @@ panel row, an asset number, who checked it. Devices, cables, enclosures, loose B
 - **Renaming a field** renames it everywhere and keeps every value. **Clearing its name** hides it and keeps the values:
   name it again and they are back.
 - **In the lists**: Devices, Cables and Panels each have a column for every named field of their type, off until you tick
-  it (**Columns** in the ribbon, or right-click a column title); Devices and Cables take typing in it. The filter finds a value, ticked or not, and
-  **Copy as CSV** and **Save as Excel…** have the columns ticked. The BOM and the cable report have theirs under **Columns**
+  it (**Columns** in the ribbon, or right-click a column title); Devices and Cables take typing in it. **Search** finds a value, ticked or not, and
+  **Export** has the columns ticked. The BOM and the cable report have theirs under **Columns**
   ([Reports](reports.md)); a [title block](pages.md) can show a page's.
 - Two devices made one keep both devices' values; where both have one, the device that stays keeps its own and ECAD says so.
 

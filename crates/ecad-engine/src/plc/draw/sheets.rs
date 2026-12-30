@@ -217,7 +217,7 @@ fn tile(doc: &Document, d: &mut Draw, draws: &DrawStyles, unit: LengthUnit, t: &
         let (row, col) = (k / SQUARES_PER_ROW, k % SQUARES_PER_ROW);
         let sx = x + 1.5 + col as f64 * (SQUARE + SQUARE_GAP);
         let sy = y - 13.0 - SQUARE - row as f64 * (SQUARE + SQUARE_GAP);
-        square(d, sx, sy, s.state);
+        square(d, sx, sy, *s);
     }
     if t.squares.len() > shown {
         let more = format!("+{}", t.squares.len() - shown);

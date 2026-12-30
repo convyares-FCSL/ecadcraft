@@ -103,13 +103,8 @@ fn landing(x: &Read<'_>, points: &[ConnectionPointId], c: Option<WireColumn>) ->
             return Cell::said(Sentence::new("loose end"));
         }
     }
-    match cells.as_slice() {
-        [] => Cell::default(),
-        [_] => cells.remove(0),
-        all if all.iter().all(|c| c.text.is_empty()) => Cell::default(),
-        // One cable or size for all of them is said once for each, so the first wire is the first in every column.
-        all => Cell::ok(all.iter().map(|c| if c.text.is_empty() { "\u{2014}" } else { c.text.as_str() }).collect::<Vec<_>>().join(", ")),
-    }
+    // One cable or size for all of them is said once for each, so the first wire is the first in every column.
+    Cell::joined(cells)
 }
 
 /// Each drawing of `points`: its page and where on it.

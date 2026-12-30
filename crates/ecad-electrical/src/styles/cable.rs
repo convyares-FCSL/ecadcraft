@@ -260,16 +260,89 @@ pub fn type_offer(doc: &Document, id: &StyleRef) -> Option<CoreOffer> {
     }
 }
 
-/// The cross-section of core `core` of cable `cab`: its wire's own size (what the wire list shows and a technician
-/// builds from), else the core's own, else its offer's (its own or its cable type's), else its
-/// cable type's `size`.
+/// The cross-section of core `core` of cable `cab`, the one answer every calculation, check, list and label reads: its own
+/// ([`own_size`]), else the one its cable gives it ([`size_given_to`]).
 pub fn core_size(doc: &Document, cab: &ecad_model::Cable, core: &ecad_model::Core) -> Option<WireSize> {
-    let wire = core.wire().and_then(|w| doc.wires().get(&w)).and_then(|w| w.size);
-    wire.or(core.size).or_else(|| offer_value(doc, cab).and_then(|(o, _)| o.size())).or_else(|| {
+    own_size(doc, core).or_else(|| size_given_to(doc, cab, core))
+}
+
+/// The size cable `cab` gives `core` when it has none of its own: that of its part where the cable's cores are said by size, by its
+/// label (a core of another name has none), else the one for every core ([`given_size`]).
+fn size_given_to(doc: &Document, cab: &ecad_model::Cable, core: &ecad_model::Core) -> Option<WireSize> {
+    match offer_value(doc, cab) {
+        Some((offer @ CoreOffer::BySize(_), _)) => {
+            let label = core.label_str()?.trim();
+            offer.cores().into_iter().find(|o| o.label.eq_ignore_ascii_case(label))?.size
+        }
+        _ => given_size(doc, cab),
+    }
+}
+
+/// Whether the cores of cable `cab` may have more than one size: one has a size of its own, or they are said by size.
+pub(crate) fn sizes_differ(doc: &Document, cab: &ecad_model::Cable) -> bool {
+    has_own_sizes(doc, cab) || matches!(offer_value(doc, cab), Some((CoreOffer::BySize(_), _)))
+}
+
+/// [`core_size`] in mm²; `None` too for a gauge, which has none.
+pub(crate) fn core_area(doc: &Document, cab: &ecad_model::Cable, core: &ecad_model::Core) -> Option<f64> {
+    core_size(doc, cab, core).and_then(super::wire::area)
+}
+
+/// The size `core` has of its own: its wire's (what the wire list shows and a technician builds from), else the core's.
+fn own_size(doc: &Document, core: &ecad_model::Core) -> Option<WireSize> {
+    core.wire().and_then(|w| doc.wires().get(&w)).and_then(|w| w.size).or(core.size)
+}
+
+/// The cross-section cable `cab` gives every core with none of its own: that of its offer (its own cores, else its cable type's),
+/// else its cable type's `size`. None where its cores are said by size.
+pub(crate) fn given_size(doc: &Document, cab: &ecad_model::Cable) -> Option<WireSize> {
+    let offer = offer_value(doc, cab).map(|(o, _)| o);
+    if matches!(offer, Some(CoreOffer::BySize(_))) {
+        return None;
+    }
+    offer.and_then(|o| o.size()).or_else(|| {
         cab.cable_type.as_ref().and_then(|id| ecad_model::registry::styles::field_of(doc, &CATALOGUE, id, "size", None)).and_then(|r| match r.value {
             Value::Size(s) => Some(s),
             _ => None,
         })
+    })
+}
+
+/// The size of its own the core has that wire `w` is; `None` when it takes its cable's, or `w` is no core.
+pub(crate) fn own_core_size(doc: &Document, w: ecad_model::WireId) -> Option<WireSize> {
+    doc.cables_of(w).into_iter().find_map(|k| own_size(doc, doc.cables().get(&k)?.cores.iter().find(|m| m.wire() == Some(w))?))
+}
+
+/// The size of each core of cable `cab` that has a label and a size known, by the label in capitals.
+pub(crate) fn core_sizes(doc: &Document, cab: &ecad_model::Cable) -> std::collections::BTreeMap<String, String> {
+    let of = |m: &ecad_model::Core| Some((m.label_str()?.trim().to_ascii_uppercase(), core_size(doc, cab, m)?.to_string()));
+    cab.cores.iter().filter_map(of).collect()
+}
+
+/// The cross-section of the core that wire `w` is ([`core_size`]); `None` when it is no core.
+pub(crate) fn size_of_core_on(doc: &Document, w: ecad_model::WireId) -> Option<WireSize> {
+    let k = *doc.cables_of(w).first()?;
+    let cab = doc.cables().get(&k)?;
+    core_size(doc, cab, cab.cores.iter().find(|m| m.wire() == Some(w))?)
+}
+
+/// Whether a core of cable `cab` has a size of its own, on the core or on its wire.
+pub(crate) fn has_own_sizes(doc: &Document, cab: &ecad_model::Cable) -> bool {
+    cab.cores.iter().any(|m| has_own_size(doc, m))
+}
+
+/// Whether `core` has a size of its own, on it or on its wire.
+pub fn has_own_size(doc: &Document, core: &ecad_model::Core) -> bool {
+    own_size(doc, core).is_some()
+}
+
+/// `name`, what a cable is called, with its cores by size after it ([`crate::cables::by_size::words`]) where the name does not say them.
+pub(crate) fn with_sizes(doc: &Document, cab: &ecad_model::Cable, name: Option<String>) -> Option<String> {
+    let Some(sizes) = crate::cables::by_size::words(doc, cab) else { return name };
+    Some(match name {
+        Some(name) if name.contains(&sizes) => name,
+        Some(name) => format!("{name} ({sizes})"),
+        None => sizes,
     })
 }
 
@@ -306,17 +379,36 @@ pub(crate) fn sync_offered_cores(doc: &Document, before: &ecad_model::Cable, aft
         }
     }
     // Each offered core's group, and the earth core's green-yellow when it has no colours of its own.
-    // A core keeps the group a person put it in while the offer says the same of it as before.
+    // A core keeps the group a person put it in, or its place in none, while the offer says the same of it as before.
+    let held_before = |m: &ecad_model::Core| before.cores.iter().any(|b| b.id == m.id && b.label == m.label);
     let offered = offer_value(doc, after).map(|(o, _)| o.cores()).unwrap_or_default();
     let was = offer_value(doc, before).map(|(o, _)| o.cores()).unwrap_or_default();
     for m in &mut after.cores {
         let Some(o) = m.label_str().and_then(|l| offered.iter().find(|o| o.label.eq_ignore_ascii_case(l.trim()))) else { continue };
         let same = was.iter().find(|w| w.label.eq_ignore_ascii_case(&o.label)).is_some_and(|w| w.group == o.group);
-        if !same || m.group.is_none() {
+        if !same || (m.group.is_none() && !held_before(m)) {
             m.group = o.group;
         }
         if o.earth && m.colours.is_none() {
             m.colours = ecad_model::objects::wire::Colours::parse(ecad_model::objects::styles::cable::EARTH_LABEL);
+        }
+    }
+}
+
+/// Gives the cores `after` has kept from `before` the size and the pair the cable's own cores gave them, where its cores are now a
+/// list of names (a write rule, run after [`sync_offered_cores`]): a list says neither, as when one core of `4G1.5` or `4x2x0.25`
+/// is taken away. Another cable type set with it gives the cores what it says.
+pub(crate) fn keep_under_a_list(doc: &Document, before: &ecad_model::Cable, after: &mut ecad_model::Cable) {
+    if !matches!(after.offer, Some(CoreOffer::Listed(_))) || after.offer == before.offer || after.cable_type != before.cable_type {
+        return;
+    }
+    let given: Vec<Option<WireSize>> = after.cores.iter().map(|m| size_given_to(doc, after, m)).collect();
+    for (m, is) in after.cores.iter_mut().zip(given) {
+        let Some(b) = before.cores.iter().find(|b| b.id == m.id && b.label == m.label) else { continue };
+        let was = size_given_to(doc, before, b);
+        m.group = b.group;
+        if m.size.is_none() && was != is {
+            m.size = was;
         }
     }
 }
@@ -389,40 +481,74 @@ pub fn drain_key(label: &str) -> String {
 /// A pair's own shield and twist are drawn round the cores of one group.
 pub(crate) const GROUP_PREFIX: &str = "group.";
 /// The highest group number a person types.
-const MAX_GROUP: u16 = 999;
+pub(crate) const MAX_GROUP: u16 = 999;
 
 /// The `setprop` key putting core `label` in a group.
 pub fn group_key(label: &str) -> String {
     format!("{GROUP_PREFIX}{}", label.trim().chars().take(MAX_LABEL_CHARS).collect::<String>())
 }
 
-/// The op putting core `label` of cable `k` in group `value` (`None`: in none). A core with no label is named by its
-/// place, as [`core_labels`] lists it. `None` when it is there already.
+/// The `setprop` key word giving core `<label>` of the cable a colour of its own, over its label's and its cable type's:
+/// `colour.<label>` = up to three colours (`GN/YE`).
+pub(crate) const COLOUR_PREFIX: &str = "colour.";
+
+/// The `setprop` key giving core `label` a colour.
+pub fn colour_key(label: &str) -> String {
+    format!("{COLOUR_PREFIX}{}", label.trim().chars().take(MAX_LABEL_CHARS).collect::<String>())
+}
+
+/// The op giving core `label` of cable `k` colour `value` (`None`: as its label or its cable type says). `None` when it has
+/// it already.
+///
+/// # Errors
+/// No such core; a value that is no colour.
+pub(crate) fn colour_op(doc: &Document, k: CableId, label: &str, value: Option<&str>) -> Result<Option<ecad_model::Op>, CmdError> {
+    let colours = value.map(str::trim).filter(|v| !v.is_empty()).map(crate::wires::by_hand::colours).transpose()?;
+    core_op(doc, k, label, |m| m.colours = colours)
+}
+
+/// The op putting core `label` of cable `k` in group `value` (`None`: in none). `None` when it is there already.
 ///
 /// # Errors
 /// No such core; a value that is not a whole number from 1.
 pub(crate) fn group_op(doc: &Document, k: CableId, label: &str, value: Option<&str>) -> Result<Option<ecad_model::Op>, CmdError> {
-    let cab = doc.cables().get(&k).ok_or_else(|| CmdError::not_found("cable", "No cable with that ID."))?;
     let group = match value.map(str::trim).filter(|v| !v.is_empty()) {
         None => None,
         Some(v) => Some(v.parse::<u16>().ok().filter(|g| (1..=MAX_GROUP).contains(g)).ok_or_else(|| {
             CmdError::refused(format!("{:?} is not a pair or group: give its number, 1 to {MAX_GROUP}, or nothing for none.", crate::cables::clip(v)))
         })?),
     };
+    core_op(doc, k, label, |m| m.group = group)
+}
+
+/// The op making `edit` to core `label` of cable `k` ([`core_at`]). `None` when it changes nothing.
+///
+/// # Errors
+/// No such core.
+fn core_op(doc: &Document, k: CableId, label: &str, edit: impl FnOnce(&mut ecad_model::Core)) -> Result<Option<ecad_model::Op>, CmdError> {
+    let cab = doc.cables().get(&k).ok_or_else(|| CmdError::not_found("cable", "No cable with that ID."))?;
+    let at = core_at(doc, k, cab, label)?;
+    let mut after = cab.clone();
+    if let Some(m) = after.cores.get_mut(at) {
+        edit(m);
+    }
+    Ok(ecad_model::Op::modify_cable(k, cab, after))
+}
+
+/// Where core `label` stands in `cab`, which is cable `k`. A core with no label is named by its place, as [`core_labels`]
+/// lists it.
+///
+/// # Errors
+/// No such core.
+pub(crate) fn core_at(doc: &Document, k: CableId, cab: &ecad_model::Cable, label: &str) -> Result<usize, CmdError> {
     let label = label.trim();
     let named = |m: &ecad_model::Core| m.label_str().is_some_and(|l| l.trim().eq_ignore_ascii_case(label));
     let by_place = || label.parse::<usize>().ok()?.checked_sub(1).filter(|i| cab.cores.get(*i).is_some_and(|m| m.label.is_none()));
-    let at = cab
-        .cores
+    cab.cores
         .iter()
         .position(named)
         .or_else(by_place)
-        .ok_or_else(|| CmdError::refused(format!("{} has no core {}.", crate::cables::cable_title(doc, k), crate::cables::clip(label))))?;
-    let mut after = cab.clone();
-    if let Some(m) = after.cores.get_mut(at) {
-        m.group = group;
-    }
-    Ok(ecad_model::Op::modify_cable(k, cab, after))
+        .ok_or_else(|| CmdError::refused(format!("{} has no core {}.", crate::cables::cable_title(doc, k), crate::cables::clip(label))))
 }
 
 /// Whether `key` ticks a core's purpose (`unused.<core>` or `drain.<core>`).
@@ -546,21 +672,9 @@ pub fn open_cores(doc: &Document, k: CableId) -> Vec<OpenCore> {
         .collect()
 }
 
-/// The cross-section the cores of cable `cab` name, in mm² (`7G1.5`): its own, else its cable type's.
-pub(crate) fn notation_size(doc: &Document, cab: &ecad_model::Cable) -> Option<f64> {
-    offer_value(doc, cab).and_then(|(o, _)| o.size()).and_then(WireSize::mm2)
-}
-
-/// A cable's core size: its offer's (`7G1.5` → 1.5), else its cable type's cross-section.
+/// The size cable `k` gives a core with none of its own ([`given_size`]).
 pub fn size(doc: &Document, k: CableId) -> Option<String> {
-    let cab = doc.cables().get(&k)?;
-    if let Some(s) = offer_value(doc, cab).and_then(|(o, _)| o.size()) {
-        return Some(s.to_string());
-    }
-    of(doc, k)
-        .and_then(|id| ecad_model::registry::styles::field_of(doc, &crate::styles::cable::CATALOGUE, &id, "size", None))
-        .and_then(|r| crate::devices::ratings::parse::cross_section(&r.text()))
-        .map(crate::devices::ratings::dataset::fmt_num)
+    given_size(doc, doc.cables().get(&k)?).map(|s| s.to_string())
 }
 
 /// The cables that name cable type `id`, through the style-choice index.

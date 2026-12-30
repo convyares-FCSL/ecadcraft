@@ -171,6 +171,17 @@ fn not_in_the_fixture(notes: &mut Stored) {
     let id = |n: u128| format!("{n:032x}");
     note::<ecad_model::Folder>(notes, json!({"name": "Control", "parent": null}));
     note::<o::user::DeviceLink>(notes, json!({"kind": "belong_together", "a": id(1), "b": id(2)}));
+    note::<o::behaviour::Behaviour>(
+        notes,
+        json!({"main": {"kind": "relay", "points": {"coil": ["A1", "A2"]}, "ways": [{"pole": "no", "points": ["13", "14"]}], "figures": {"amps": 1.0}}}),
+    );
+    note::<o::behaviour::Said>(notes, json!({"main": {"kind": "timer", "figures": {"time_ms": 5000}}}));
+    let shape = json!({"Line": {"a": {"x": 0.0, "y": 0.0}, "b": {"x": 1.0, "y": 0.0}}});
+    note::<ecad_model::Graphic>(notes, json!({"graphic": shape, "hidden_in": ["on"]}));
+    note::<o::behaviour::SymbolStates>(
+        notes,
+        json!({"list": [{"key": "on", "name": "On", "when": "worked"}], "only_in": [{"states": ["on"], "graphic": shape}]}),
+    );
     note::<ecad_model::SheetSpec>(
         notes,
         json!({"width": 420, "height": 297, "columns": 10, "rows": 6, "column_labels": "Numbers", "row_labels": "Letters"}),
@@ -188,6 +199,8 @@ fn not_in_the_fixture(notes: &mut Stored) {
     note::<ecad_model::Primitive>(notes, json!({"Arc": {"center": {"x": 0.0, "y": 0.0}, "radius": 1.0, "start": 0.0, "end": 1.0}}));
     note::<ecad_model::FillPattern>(notes, json!({"Dots": {"spacing": 2.5}}));
     note::<o::styles::cable::CoreOffer>(notes, json!({"grouped": {"groups": 2, "per_group": 2}}));
+    let by_size = json!([{"n": 2, "per_group": 2, "size": "0.5"}, {"n": 3, "earth": "with", "size": "1.5"}]);
+    note::<o::styles::cable::CoreOffer>(notes, json!({ "by_size": by_size }));
     note::<o::panel::Crop>(notes, json!({"rect": {"lo": {"x": 0.0, "y": 0.0}, "hi": {"x": 9.0, "y": 9.0}}}));
     for climate in ["filter_fan", "heater", "air_conditioner", "heat_exchanger"] {
         note::<o::power::Climate>(notes, json!({climate: {}}));

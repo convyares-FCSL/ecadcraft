@@ -201,6 +201,7 @@ fn describe(root: &Value, s: &Value) -> ((String, String), bool) {
             Named::Device | Named::DeviceOrHalf | Named::Cable => pair("tag or hex id", "a tag or a hex id"),
             Named::Point => pair("pin name or hex id", "a pin name (-K01:A1) or a hex id"),
             Named::Image => pair("image name or hex id", "an image's name or a hex id"),
+            Named::Attachment => pair("test name or hex id", "the name of a test in the project or a hex id"),
             Named::Wire => pair("wire number or hex id", "a wire number or a hex id"),
         }
     } else if s["format"] == "hex-id" {

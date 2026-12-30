@@ -49,8 +49,8 @@ pub(crate) const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("iolist", "a read; Lists ▸ PLC shows it"),
     // Project ▸ PLC's card header, Compare and Import tags.
     ("plcmakevariables", "Project ▸ PLC ▸ Make PLC variables"),
-    ("plcexport", "Project ▸ PLC ▸ Export PLC variables"),
-    ("plcimport", "Project ▸ PLC ▸ Import PLC variables"),
+    ("plcexport", "Project ▸ PLC ▸ Node ▸ Export"),
+    ("plcimport", "Project ▸ PLC ▸ Node ▸ Import"),
     ("plctype", "Project ▸ PLC ▸ the slot's PLC type in Properties"),
     ("plcadd", "Project ▸ PLC ▸ Add node, Add slot and a free slot's Add a slot"),
 ];

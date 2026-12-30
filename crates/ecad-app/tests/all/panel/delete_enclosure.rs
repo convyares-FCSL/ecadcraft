@@ -1,24 +1,19 @@
 //! Deleting an enclosure from the app (docs/user/panel-layout.md, "Delete an enclosure"), on the demo project: the question says
 //! what goes and what stays. `ECAD_TESTER_SHOTS` takes the pictures.
 
+pub(crate) use crate::common::run;
 use ecad_app::pages::project_panel::Action;
 use ecad_app::panels::delete_enclosure::{CANCEL, DELETE, DIALOG};
 use ecad_app::shell::{Tab, Workspace};
 use ecad_model::{Document, PageId, PageKind};
 use eframe::egui::{Event, Key, Modifiers, PointerButton, Pos2};
 use egui_kittest::kittest::{NodeT, Queryable};
-use serde_json::{Value, json};
+use serde_json::json;
 
 use crate::canvas::mouse::{Deltas, screen};
-use crate::common::ById;
+use crate::common::{ById, press_id};
 use crate::pages::project_panel::{doc, head, take};
 use crate::pages::project_workspace::{H, harness};
-
-pub(super) fn run(h: &mut H, cmd: &str, params: Value) -> Value {
-    let v = h.state_mut().cad.run(cmd, params).unwrap_or_else(|e| panic!("{cmd}: {e}"));
-    h.run_steps(2);
-    v
-}
 
 fn layout_page(d: &Document) -> PageId {
     *d.page_order().iter().find(|p| matches!(d.pages()[p].kind, PageKind::PanelLayout { .. })).unwrap()
@@ -110,11 +105,6 @@ fn named(h: &H) -> Vec<Pos2> {
     all
 }
 
-fn press_id(h: &mut H, id: &str) {
-    h.get_by_id(id).click();
-    h.run_steps(4);
-}
-
 /// The question names the page, the devices that stay and the things that go; Cancel and Esc change nothing.
 #[test]
 fn the_question_counts_what_goes_and_what_stays_and_cancel_changes_nothing() {
@@ -172,7 +162,7 @@ fn undo_brings_back_what_came_from_3d() {
     assert!(doc(&mut p.h) == before);
 }
 
-/// The right panel in Panels \u{25b8} Panels, the ribbon there, the wheel and the Delete key on the outline, and Delete on the page in the
+/// The right panel in Panels \u{25b8} Manage, the ribbon there, the wheel and the Delete key on the outline, and Delete on the page in the
 /// Browser all ask the same question.
 #[test]
 fn every_way_in_asks_the_same_question() {
@@ -203,7 +193,7 @@ fn every_way_in_asks_the_same_question() {
     h.state_mut().choose_workspace(Workspace::Panels);
     h.state_mut().shell.state.set_tab(Tab::PanelsManager);
     h.run_steps(5);
-    press_ribbon(&mut h, "Locations");
+    crate::shell::on_the_demo::press_in(&mut h, "Enclosure", "Delete");
     asked(&mut h, "the ribbon");
     let right = named(&h);
     assert_eq!(right.len(), 1, "the ribbon's panel is closed: {right:?}");

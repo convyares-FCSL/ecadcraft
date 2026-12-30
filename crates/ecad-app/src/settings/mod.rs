@@ -42,6 +42,7 @@ pub mod style_catalogues;
 pub(crate) mod text_styles;
 pub mod topic;
 pub mod user_fields;
+pub mod wire_types;
 
 use ecad_model::objects::checks::CheckGroup;
 use ecad_text_macros::tr;
@@ -334,6 +335,8 @@ pub struct Settings {
     pub(crate) typing: bool,
     /// Wiring ▸ Potentials' table.
     pub potentials: potentials::Potentials,
+    /// Wiring ▸ Wire types.
+    pub wire_types: Box<wire_types::WireTypes>,
     /// Project info's picture of the title block.
     pub(crate) title_block: crate::title_blocks::picture::Picture,
     /// Checks' field table.
@@ -373,7 +376,11 @@ impl App {
     }
 
     /// Open Settings ▸ Standards at a style catalogue (a Checks row's Go to).
+    /// Wire types have their own tab, and open there.
     pub fn open_standards_at(&mut self, catalogue: ecad_model::StyleCatalogue) {
+        if catalogue == ecad_model::StyleCatalogue::Wire {
+            return self.open_wire_types();
+        }
         self.open_settings(Section::Standards);
         let v = &mut self.settings.standards;
         if let Some(i) = standards::CATALOGUES.iter().position(|(w, _, _)| *w == catalogue) {

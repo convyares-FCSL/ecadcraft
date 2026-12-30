@@ -84,13 +84,13 @@ fn passes(doc: &Paths<'_>, n: NetKey) -> Vec<NetKey> {
 }
 
 /// The potentials net `n` carries.
-fn carried(doc: &Document, n: NetKey) -> BTreeSet<PotentialId> {
+pub(super) fn carried(doc: &Document, n: NetKey) -> BTreeSet<PotentialId> {
     let Some(net) = doc.connectivity().net(n) else { return BTreeSet::new() };
     net.potentials.keys().copied().chain(wiring::net_potential(doc, net).id).collect()
 }
 
 /// What potential `id` is; none for one left out of the checks.
-fn kind_of(doc: &Document, id: PotentialId) -> Option<PotentialKind> {
+pub(super) fn kind_of(doc: &Document, id: PotentialId) -> Option<PotentialKind> {
     doc.settings().wiring.potentials.iter().find(|p| p.id == id && p.checked)?.kind
 }
 
@@ -166,7 +166,7 @@ impl Points {
 }
 
 /// Which way the signal at point `role` of channel `i` of slot `c` runs: true for an output, none for no signal of a supply.
-fn is_output(doc: &Document, c: DeviceId, i: u32, role: ChannelRole) -> Option<bool> {
+pub(super) fn is_output(doc: &Document, c: DeviceId, i: u32, role: ChannelRole) -> Option<bool> {
     use ChannelRole as R;
     if u16::try_from(i).is_ok_and(|i| crate::plc::terminals::is_relay(doc, c, i)) {
         return None;

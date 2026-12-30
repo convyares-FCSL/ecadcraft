@@ -8,3 +8,5 @@ pub mod draw;
 mod holes;
 pub(crate) mod interact;
 pub mod views;
+
+pub use interact::GLAND;

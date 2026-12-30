@@ -17,8 +17,8 @@ use ecad_model::geometry::units::Radians;
 use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_model::{
-    ConnectionPoint, ConnectionPointDef, ConnectionPointId, Definition, DefinitionId, Device, DeviceId, Document, Form, IdAllocator, Item, ItemId,
-    ItemKind, Ledger, Noun, Op, Origin, PageId, Placement, Primitive, Pt, Representation, RepresentationId, Style, Subject, SymbolInstance,
+    ConnectionPoint, ConnectionPointDef, ConnectionPointId, Definition, DefinitionId, Device, DeviceId, Document, Form, Graphic, IdAllocator, Item,
+    ItemId, ItemKind, Ledger, Noun, Op, Origin, PageId, Placement, Primitive, Pt, Representation, RepresentationId, Style, Subject, SymbolInstance,
     TextHAlign, TextSlot, TextVAlign,
 };
 
@@ -29,6 +29,7 @@ use crate::symbols;
 use crate::symbols::graphics::POINT_GRID_MM;
 use crate::symbols::project::{PROJECT_SYMBOLS, Version};
 use ecad_model::Join;
+use ecad_model::objects::behaviour::{Behaviour, SymbolStates};
 
 /// Most shapes a symbol holds.
 pub(crate) const MAX_SHAPES: usize = 4000;
@@ -55,7 +56,7 @@ const TOL: f64 = 1e-6;
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Content {
     pub name: String,
-    pub graphics: Vec<Primitive>,
+    pub graphics: Vec<Graphic>,
     pub points: Vec<ConnectionPointDef>,
     pub slots: Vec<TextSlot>,
     pub defaults: ecad_model::SymbolDefaults,
@@ -64,6 +65,10 @@ pub struct Content {
     pub bridges: Option<Vec<Vec<PointKey>>>,
     /// What a device this symbol starts is.
     pub device_type: ecad_model::DeviceType,
+    /// What the device it draws does in a circuit; `None` leaves it as the symbol it is a version or a copy of says it.
+    pub behaviour: Option<Behaviour>,
+    /// The states it can be drawn in; `None` as for `behaviour`.
+    pub states: Option<SymbolStates>,
 }
 
 impl Content {
@@ -90,6 +95,8 @@ impl Content {
             device_type: self.device_type.clone(),
             // Declared when a version is made ([`version_definition`]).
             part_role: ecad_model::PartRole::Other,
+            behaviour: Box::new(self.behaviour.clone().unwrap_or_default()),
+            states: Box::new(self.states.clone().unwrap_or_default()),
         })
     }
 
@@ -103,6 +110,8 @@ impl Content {
             defaults: d.defaults.clone(),
             bridges: Some(d.bridges.clone()),
             device_type: d.device_type.clone(),
+            behaviour: Some(Behaviour::clone(&d.behaviour)),
+            states: Some(SymbolStates::clone(&d.states)),
         }
     }
 }
@@ -133,7 +142,7 @@ pub(crate) struct SlotInput {
 pub(crate) struct ContentInput {
     pub name: Option<String>,
     pub key: Option<String>,
-    pub graphics: Vec<Primitive>,
+    pub graphics: Vec<Graphic>,
     pub points: Vec<PointInput>,
     pub slots: Vec<SlotInput>,
     pub defaults: BTreeMap<String, String>,
@@ -151,7 +160,7 @@ pub(crate) fn content(input: ContentInput) -> Result<Content, CmdError> {
     if name.len() > MAX_NAME * 4 {
         return Err(CmdError::refused(format!("The name is too long ({MAX_NAME} characters at most).")));
     }
-    if input.graphics.iter().any(|g| matches!(g, Primitive::Polyline { vertices, .. } if vertices.len() > MAX_VERTICES)) {
+    if input.graphics.iter().any(|g| matches!(&g.shape, Primitive::Polyline { vertices, .. } if vertices.len() > MAX_VERTICES)) {
         return Err(CmdError::refused(format!("A polyline has too many vertices ({MAX_VERTICES} at most).")));
     }
     let mut c = Content { name, graphics: input.graphics, ..Content::default() };
@@ -304,7 +313,7 @@ pub fn problems(c: &Content, rules: &Rules<'_>) -> Vec<Problem> {
     if !part && !c.slots.iter().any(|s| s.text == ecad_model::SlotText::Tag) {
         push(ProblemItem::Slot, "A symbol needs a tag slot.".to_string());
     }
-    if !c.graphics.iter().all(prim_ok) {
+    if !c.graphics.iter().all(|g| prim_ok(&g.shape)) {
         push(ProblemItem::Other, format!("A shape lies outside ±{MAX_EXTENT} mm or is not a number."));
     }
     let grid = crate::defaults::symbols::point_grid(rules.doc);
@@ -415,11 +424,20 @@ pub(crate) struct Comes {
     pub device_type: ecad_model::DeviceType,
     /// Its points joined inside.
     pub bridges: Vec<Vec<PointKey>>,
+    /// What it does in a circuit.
+    pub behaviour: Behaviour,
+    pub states: SymbolStates,
 }
 
 impl Comes {
     fn of(d: &Definition, derived_from: Option<Origin>) -> Comes {
-        Comes { derived_from, device_type: d.device_type.clone(), bridges: d.bridges.clone() }
+        Comes {
+            derived_from,
+            device_type: d.device_type.clone(),
+            bridges: d.bridges.clone(),
+            behaviour: Behaviour::clone(&d.behaviour),
+            states: SymbolStates::clone(&d.states),
+        }
     }
 }
 
@@ -438,12 +456,33 @@ pub(crate) fn version_definition(c: &Content, lineage: DefinitionId, seq: u64, c
     if c.bridges.is_none() {
         d.bridges = joined_inside(&c.points, &comes.bridges, derived_from.as_ref().and_then(crate::symbols::project::starter_of_origin));
     }
+    if c.behaviour.is_none() {
+        let keys: Vec<PointKey> = d.connection_points.iter().map(|p| p.key.clone()).collect();
+        d.behaviour = Box::new(comes.behaviour.kept_on(&keys));
+        let figures = std::mem::take(&mut d.behaviour.main.figures);
+        d.behaviour.main.figures = figures.without_typed(&d.device_type);
+    }
+    if c.states.is_none() {
+        *d.states = comes.states.clone();
+    }
     if seq == 1 && d.defaults.family.is_none() {
         // A copy of a built-in takes the type of its starter's group when it is made.
         d.defaults.family = derived_from.as_ref().and_then(crate::symbols::project::starter_of_origin).map(|s| s.group);
     }
     d.derived_from = derived_from;
     d.part_role = crate::symbols::project::project_part_role(&d);
+    stamped(d, lineage, seq)
+}
+
+/// `d` as version `seq` of `lineage`, if what it says of itself is well formed.
+fn stamped(mut d: Definition, lineage: DefinitionId, seq: u64) -> Result<Definition, CmdError> {
+    let keys: Vec<PointKey> = d.connection_points.iter().map(|p| p.key.clone()).collect();
+    if let Some(why) = d.behaviour.problem(&keys, &d.device_type) {
+        return Err(CmdError::refused(format!("The symbol does not say well what it does: {why}.")));
+    }
+    if let Some(why) = d.states.problem(&d.graphics, &d.behaviour) {
+        return Err(CmdError::refused(format!("The symbol's states: {why}.")));
+    }
     let content_hash = ecad_file::definition_hash(&d).map_err(|e| CmdError::refused(format!("The symbol could not be prepared ({e}).")))?;
     d.origin = Some(Origin { library: PROJECT_SYMBOLS, definition: lineage, library_seq: seq, content_hash });
     Ok(d)
@@ -1017,6 +1056,34 @@ pub(crate) fn plan_edit(
     let e = edit_of(doc, ids, edited, new_lineage)?;
     refuse_problems(content, &Rules { doc, lineage: (!new_lineage && !e.builtin).then_some(e.lineage), grid: true })?;
     let def = version_definition(content, e.lineage, e.seq, &e.comes)?;
+    planned(doc, ids, &e, def, update, copies, builtins)
+}
+
+/// The symbol whose version `edited` is, with `change` made to what it says of its devices: a new version of its newest one, and every
+/// placed copy updated, in one step. Its drawing and its points stay, so nothing that is drawn moves.
+///
+/// # Errors
+/// No such symbol, one of the program's own, nothing changed, or something the symbol cannot say.
+pub fn plan_says(doc: &Document, ids: &mut IdAllocator, edited: DefinitionId, change: impl FnOnce(&mut Definition)) -> Result<SymbolPlan, CmdError> {
+    let given = doc.definitions().get(&edited).ok_or(CmdError::NotFound(Noun::Symbol))?;
+    if symbols::catalogue::of_definition(given).is_some() {
+        return Err(CmdError::refused(format!("{} is a built-in symbol: it says itself what it does.", given.name)));
+    }
+    let e = edit_of(doc, ids, edited, false)?;
+    let mut def = symbols::project::newest(doc, e.lineage).map_or(given, |n| n.def).clone();
+    if e.builtin {
+        def.derived_from = def.origin.clone();
+    }
+    change(&mut def);
+    let def = stamped(def, e.lineage, e.seq)?;
+    planned(doc, ids, &e, def, Update::All, None, true)
+}
+
+/// The new version `def` embedded, and the placed copies that `update` names updated.
+fn planned(
+    doc: &Document, ids: &mut IdAllocator, e: &Edit, def: Definition, update: Update, copies: Option<Vec<RepresentationId>>, builtins: bool,
+) -> Result<SymbolPlan, CmdError> {
+    let new_lineage = update == Update::New;
     if !e.builtin
         && !new_lineage
         && let Some(n) = symbols::project::newest(doc, e.lineage)
@@ -1061,7 +1128,7 @@ pub(crate) fn plan_edit(
     }
     ops.extend(symbols::project::overrides_follow(doc, &ops));
     let (updated, left) = (chosen.len(), rows.len().saturating_sub(chosen.len()));
-    Ok(SymbolPlan { ops, label: format!("Edit symbol {}", content.name), id, updated, left })
+    Ok(SymbolPlan { ops, label: format!("Edit symbol {}", def.name), id, updated, left })
 }
 
 /// `symbolupdate`: the named `copies` (or every copy of `lineage`) moved to version `to` (default:
@@ -1269,7 +1336,7 @@ pub fn plan_make(
     }
     let origin = at.at.unwrap_or_else(|| grid_origin(&prims));
     if content.graphics.is_empty() {
-        content.graphics = prims.iter().map(|x| shifted(x, origin)).collect();
+        content.graphics = prims.iter().map(|x| shifted(x, origin).into()).collect();
         for pt in &mut content.points {
             pt.at = Pt::new(pt.at.x - origin.x, pt.at.y - origin.y);
         }
@@ -1329,7 +1396,7 @@ pub fn plan_promote(doc: &Document, ids: &mut IdAllocator, c: DeviceId, mut cont
         }
     }
     let origin = grid_origin(&prims);
-    content.graphics = prims.iter().map(|x| shifted(x, origin)).collect();
+    content.graphics = prims.iter().map(|x| shifted(x, origin).into()).collect();
     // Points: the drawing's connection points, keyed by terminal key, else label, else 1…n.
     let mut points = Vec::new();
     let mut rekey: Vec<(ConnectionPointId, PointKey)> = Vec::new();
@@ -1535,6 +1602,7 @@ pub fn plan_place(
                         description: description.as_deref().and_then(crate::devices::description_of),
                         rating_note,
                         definition: Some(def_id),
+                        network_connections: crate::devices::network::starting(doc, &device_type),
                         device_type: device_type.clone(),
                         ..Device::default()
                     },

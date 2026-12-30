@@ -3,16 +3,11 @@
 
 use crate::canvas::mouse::{doc, harness_with, screen};
 use crate::checks::ui::demo_file;
+use crate::common::run_laid_out as run;
 use ecad_model::objects::panel::PanelPlacement;
-use serde_json::{Value, json};
+use serde_json::json;
 
 type H = egui_kittest::Harness<'static, ecad_app::shell::app::App>;
-
-fn run(h: &mut H, cmd: &str, params: Value) -> Value {
-    let v = h.state_mut().cad.run(cmd, params).unwrap_or_else(|e| panic!("{cmd}: {e}"));
-    h.run_steps(3);
-    v
-}
 
 /// The footprint of `rep` as it sits now.
 fn placement(h: &mut H, rep: ecad_model::RepresentationId) -> PanelPlacement {

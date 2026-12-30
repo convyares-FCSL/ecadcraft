@@ -1,9 +1,10 @@
 //! What Project ▸ Devices says of a device's current, on the demo: **Rating**, what a breaker, fuse, contactor or supply
 //! is rated or set at, and **Current drawn**, what a device takes, as Project ▸ Power has it.
 
+use crate::common::run_laid_out as run;
 use crate::pages::project_panel::doc;
 use crate::shell::on_the_demo::{H, demo};
-use ecad_app::reports::report::DASH;
+use ecad_model::objects::report::NOT_APPLICABLE;
 use ecad_widgets::table::{ColumnId, Dir, TableSource as _, Words};
 use egui_kittest::kittest::Queryable as _;
 use serde_json::{Value, json};
@@ -28,12 +29,6 @@ fn tip(h: &mut H, tag: &str, title: &str) -> Option<String> {
     let c = doc(h).components_tagged(tag)[0];
     let col = column(h, title);
     h.state().panel.devices.source.tip(c, col)
-}
-
-fn run(h: &mut H, id: &str, p: Value) -> Value {
-    let r = h.state_mut().cad.run(id, p.clone()).unwrap_or_else(|e| panic!("{id} {p}: {e}"));
-    h.run_steps(3);
-    r
 }
 
 fn set(h: &mut H, tag: &str, key: &str, value: &str) {
@@ -93,15 +88,15 @@ fn the_devices_list_shows_sorts_and_finds_what_a_device_is_rated_at() {
     assert_eq!(says(&mut h, "-Q11", RATING), "2.5–4 A", "a motor circuit breaker's setting range");
     assert!(says(&mut h, "-K50", RATING).contains("9 A"), "what a contactor switches, not what its coil takes");
     assert_eq!(says(&mut h, "-G50", RATING), "10 A", "a supply's output");
-    assert_eq!(says(&mut h, "-F53", RATING), DASH, "not rated");
-    assert_eq!((says(&mut h, "-F50", DRAWN), tip(&mut h, "-F50", DRAWN)), (DASH.to_string(), None), "a breaker takes no current");
+    assert_eq!(says(&mut h, "-F53", RATING), "", "not rated yet");
+    assert_eq!((says(&mut h, "-F50", DRAWN), tip(&mut h, "-F50", DRAWN)), (NOT_APPLICABLE.to_string(), None), "a breaker takes no current");
 
     let order = ["-F54", "-F51", "-K50", "-G50", "-F50", "-F52", "-F53"];
     assert_eq!(sorted(&mut h, RATING, &order), order, "by the current (a bank by its largest fuse), then those without one");
 
-    h.get_by_label("Filter Devices").focus();
+    h.get_by_label("Search Devices").focus();
     h.run_steps(1);
-    h.get_by_label("Filter Devices").type_text("16A");
+    h.get_by_label("Search Devices").type_text("16A");
     h.run_steps(4);
     let f50 = doc(&mut h).components_tagged("-F50")[0];
     assert_eq!(h.state().panel.devices.table.view.visible_keys(), [f50], "typed with or without the space");
@@ -116,7 +111,7 @@ fn the_devices_list_shows_what_a_device_draws_or_why_it_is_not_known() {
     let (_tmp, mut h) = with("drawn-current", &devices);
     set(&mut h, "-P51", "rating.power", "2 W");
     assert_eq!(says(&mut h, "-M50", DRAWN), "8.5 A");
-    assert_eq!(says(&mut h, "-M50", RATING), DASH, "a motor's current is drawn, not a rating");
+    assert_eq!(says(&mut h, "-M50", RATING), "", "a motor's current is drawn, not a rating");
 
     let coil = says(&mut h, "-K50", DRAWN);
     assert!(coil.contains("0.125 A") && coil != "0.125 A", "worked out, and says so: {coil}");
@@ -124,7 +119,7 @@ fn the_devices_list_shows_what_a_device_draws_or_why_it_is_not_known() {
     assert!(from.contains("3 W") && from.contains("24 V"), "{from}");
 
     let why = ["-M51", "-P51", "-P50"].map(|t| {
-        assert_eq!(says(&mut h, t, DRAWN), DASH, "{t}");
+        assert_eq!(says(&mut h, t, DRAWN), "", "{t}");
         tip(&mut h, t, DRAWN).unwrap_or_else(|| panic!("{t} says why"))
     });
     assert!(why[0] != why[1] && why[1] != why[2] && why[0] != why[2], "each its own reason: {why:?}");
@@ -146,7 +141,7 @@ fn the_current_drawn_follows_the_supply_the_device_is_on() {
         let first = d.connection_points_of(c).min_by_key(|(_, p)| p.label.clone()).unwrap().0;
         points.iter().find(|(t, _, _)| *t == first).unwrap().2
     });
-    assert_eq!(says(&mut h, "-P50", DRAWN), DASH, "on nothing yet");
+    assert_eq!(says(&mut h, "-P50", DRAWN), "", "on nothing yet");
 
     h.state_mut().show_page(page).unwrap();
     h.run_steps(2);
@@ -180,7 +175,7 @@ fn a_motors_current_is_worked_out_at_the_voltage_that_feeds_it() {
     let (_tmp, mut h) = with("motor-figures", &[("motor3", "-M50", "7.5 kW"), ("coil", "-K50", ""), ("motor1", "-M51", ""), ("trafo", "-T50", "")]);
     run(&mut h, "setdefault", json!({"key": "wiring.incoming_supply", "value": "400/230 V 3~ 50 Hz"}));
     set(&mut h, "-M50", "rating.power_factor", "0.82");
-    assert_eq!(says(&mut h, "-M50", DRAWN), DASH, "no efficiency is assumed");
+    assert_eq!(says(&mut h, "-M50", DRAWN), "", "no efficiency is assumed");
     set(&mut h, "-M50", "rating.efficiency", "90 %");
     let at = |h: &mut H, amps: &str, why: &str| {
         let list = says(h, "-M50", DRAWN);
@@ -250,5 +245,5 @@ fn a_motors_current_is_worked_out_at_the_voltage_that_feeds_it() {
     run(&mut h, "wire", json!({"points": [[a.x, a.y], [a.x, b.y], [b.x, b.y]]}));
     h.state_mut().show_project_tab(ecad_app::shell::ListsView::Devices);
     h.run_steps(6);
-    assert_eq!(says(&mut h, "-M51", DRAWN), DASH, "the voltage behind the transformer is not known");
+    assert_eq!(says(&mut h, "-M51", DRAWN), "", "the voltage behind the transformer is not known");
 }

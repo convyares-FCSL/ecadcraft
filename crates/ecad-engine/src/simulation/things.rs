@@ -8,11 +8,12 @@ use ecad_electrical::devices::tags;
 use ecad_electrical::plc::{channels, edit};
 use ecad_electrical::references::devices::classify::connection_point_points;
 use ecad_electrical::styles::wire::WireDraws;
-use ecad_electrical::symbols::built_in::{Worked, built_in};
+use ecad_electrical::symbols::catalogue::of_definition;
 use ecad_electrical::symbols::reps;
 use ecad_model::connectivity::derive::connection_point_position;
 use ecad_model::connectivity::wiring::{PotentialDef, PotentialKind};
 use ecad_model::naming::words::Word;
+use ecad_model::objects::behaviour::FunctionKind;
 use ecad_model::palette::{Color, Sheet};
 use ecad_model::{ConnectionPointId, DeviceId, Form, PageId, PotentialId, Pt, Subject, Wire, WireId};
 use ecad_simulation::held::Held;
@@ -379,11 +380,11 @@ impl Project {
         let said = tags::description(doc, device.id);
         let names: Vec<String> = said.split('/').map(|name| name.trim().to_owned()).filter(|name| !name.is_empty()).collect();
         let has_names = u32::try_from(names.len()) == Ok(count);
-        // An emergency stop stays too, and has no positions to speak of. One of more positions counts them as a test does, from 0.
+        // An emergency stop stays too, and has no positions to speak of; a built-in symbol that stays is never one. One of more positions counts them as a test does, from 0.
         let is_selector = || {
             let lead = reps::lead(doc, device.id).and_then(|rep| doc.representations().get(&rep));
-            let built_in = lead.and_then(|rep| built_in(tags::rep_definition(doc, rep)?.0));
-            count == 2 && built_in.is_some_and(|built_in| built_in.worked == Some(Worked::Stays))
+            let symbol = lead.and_then(|rep| tags::rep_definition(doc, rep)).map(|(symbol, _)| symbol);
+            count == 2 && symbol.is_some_and(|symbol| symbol.behaviour.main.kind == Some(FunctionKind::Switch) && of_definition(symbol).is_some())
         };
         (has_names || is_selector()).then(|| Positions { at, names: if has_names { names } else { Vec::new() } })
     }

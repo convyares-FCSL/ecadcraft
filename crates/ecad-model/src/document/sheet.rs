@@ -334,8 +334,6 @@ pub const FRAME_CATALOGUE: StyleCatalogue = StyleCatalogue::Frame;
 pub(crate) const BUILTIN_FRAME: &str = "sheet";
 /// The frame field holding the sheet a frame is drawn for.
 pub const FRAME_SHEET_FIELD: &str = "sheet";
-/// The frame field holding its margins, `l,r,b,t` in millimetres.
-pub const FRAME_MARGINS_FIELD: &str = "margins";
 /// Largest margin, in millimetres.
 pub const MAX_MARGIN_MM: f64 = 50.0;
 
@@ -405,18 +403,6 @@ pub fn page_checks(doc: &Document, page: PageId) -> bool {
 /// The pages whose type has checks and references off: one pass over the pages.
 pub fn checks_off_pages(doc: &Document) -> std::collections::BTreeSet<PageId> {
     doc.pages.iter().filter(|(_, p)| !type_checks(doc, &page_type_of(doc, p))).map(|(id, _)| *id).collect()
-}
-
-/// Whether `ops` can change which pages have checks and references off: a page's type or kind, a
-/// page added, a page type record.
-pub fn checks_pages_touched(ops: &[crate::document::op::Op]) -> bool {
-    use crate::document::op::Op;
-    ops.iter().any(|op| match op {
-        Op::ModifyPage { before, after, .. } => before.page_type != after.page_type,
-        Op::AddPage { page, .. } => page.page_type.is_some(),
-        Op::SetStyle { catalogue, .. } => *catalogue == PAGE_CATALOGUE,
-        _ => false,
-    })
 }
 
 /// Whether `page`'s page type shows zones (its `zones` field): its record's `on`/`off`, else the

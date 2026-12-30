@@ -16,7 +16,7 @@ How each screen is used is in the user guides ([`../user/workspace.md`](../user/
   canvas, which runs up to the title bar. The bottom bar is for status, pages and the view.
 - **One workspace per job.** Ten workspaces under four headings (Design: Draw, Panels, Simulation; Data: Devices,
   Terminals, PLC, Wiring, Calculations; Release: Release; Library), each with its own ribbon tabs and every one
-  ending with View. Panels ▸ Layout is for panel layout pages, Draw for any other: chosen, each shows
+  ending with View. Panels ▸ 2D Layout is for panel layout pages, Draw for any other: chosen, each shows
   the last page of its kind. Simulation shows Draw's pages with the circuit working on them: a click there works a device and changes
   nothing of the project, and leaving it ends the trial. What is set up, tested and found stands in its tab Manage, with all the width.
 - **Only the person changes workspace.** They choose one, or press what leads somewhere (**Go to**, a link, a pick in

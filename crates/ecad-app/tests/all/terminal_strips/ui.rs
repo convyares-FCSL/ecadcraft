@@ -3,36 +3,14 @@
 //! with their fixes. Screenshots are written when `ECAD_TESTER_SHOTS` names a folder and a wgpu
 //! adapter exists; they are never committed.
 
-use std::path::PathBuf;
+use crate::common::{save_shot as save, view};
 use std::sync::Arc;
 
 use ecad_electrical::checks::Kind;
 use ecad_model::Subject;
-use egui_kittest::Harness;
 use {ecad_app::pages::project_panel, ecad_app::reports::panel};
 
-use crate::canvas::mouse::{Deltas, doc, harness_with, ok, shot};
-
-type H = Harness<'static, ecad_app::shell::app::App>;
-
-fn save(h: &H, deltas: &Deltas, name: &str) {
-    if let Some(dir) = std::env::var_os("ECAD_TESTER_SHOTS").map(PathBuf::from)
-        && std::fs::create_dir_all(&dir).is_ok()
-        && shot(h, deltas, &dir.join(name)).is_none()
-    {
-        eprintln!("no wgpu adapter: {name} skipped");
-    }
-}
-
-fn view(h: &mut H, x0: f64, y0: f64, x1: f64, y1: f64) {
-    let height = (y1 - y0).max((x1 - x0) * 800.0 / 520.0);
-    let per_px = height / 800.0;
-    if let Ok(st) = h.state_mut().cad.session.state_mut() {
-        let centre = ecad_canvas::geom::Vec2::new((x0 + x1) / 2.0 - 70.0 * per_px, (y0 + y1) / 2.0);
-        let _ = st.set_view(ecad_canvas::View { center: centre, height });
-    }
-    h.run_steps(3);
-}
+use crate::canvas::mouse::{Deltas, doc, harness_with, ok};
 
 #[test]
 fn terminal_strips_in_the_app() {

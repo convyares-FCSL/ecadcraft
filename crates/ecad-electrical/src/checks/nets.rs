@@ -62,17 +62,11 @@ pub(crate) fn net_checks(doc: &Document, id: NetKey, net: &NetData) -> (Vec<Chec
     }
     out.extend(strips.rows);
     out.extend(super::cable_lines::rows(doc, net));
-    if net.fixed.len() > 1 {
-        out.push(Check {
-            kind: Kind::TwoFixed,
-            page,
-            at,
-            object,
-            said: Sentence::subject(net.fixed.keys().cloned().collect::<Vec<_>>().join(", ")),
-            fix: None,
-        });
+    let fixed = if net.fixed.len() > 1 { wiring::fixed_seen(doc, net) } else { Vec::new() };
+    if fixed.len() > 1 {
+        out.push(Check { kind: Kind::TwoFixed, page, at, object, said: Sentence::subject(fixed.join(", ")), fix: None });
     }
-    if let Some(number) = wiring::net_number(doc, net)
+    if let Some(number) = wiring::number_seen(doc, net)
         && wiring::sharing(doc, &number).contains(&id)
     {
         out.push(Check { kind: Kind::SharedNumber, page, at, object, said: Sentence::subject(number), fix: None });
@@ -348,26 +342,13 @@ pub(crate) fn route_checks(doc: &Document, names: &NetNames, r: RouteId, grid: &
     out
 }
 
-/// The checks of conductor `c`: a colour of more than two colours, which no line is drawn in. `draws`: the project's wire
-/// wire types, read once by the caller's loop over conductors.
+/// The checks of conductor `c`. `draws`: the project's wire types, read once by the caller's loop over conductors.
 pub(crate) fn conductor_checks(
     doc: &Document, draws: &crate::styles::wire::WireDraws, enclosures: &super::between_enclosures::Enclosures, names: &NetNames, c: WireId,
 ) -> Vec<Check> {
     let mut out = Vec::new();
     if !doc.wires().contains_key(&c) {
         return out;
-    }
-    // Such a line is drawn in ink and listed as information.
-    if let Some(code) = crate::cables::words::conductor_colour_in(doc, draws, c).filter(|code| code.list().len() > 2) {
-        let (page, at) = conductor_place(doc, c, None);
-        out.push(Check {
-            kind: Kind::UnknownColour,
-            page,
-            at,
-            object: Object::Wire(c),
-            said: Sentence::new("{which} {code}").with("which", conductor_sentence(doc, names, c)).with("code", code.to_string()),
-            fix: None,
-        });
     }
     out.extend(super::between_enclosures::wire_check(doc, enclosures, names, c));
     out.extend(super::wire_fits::rows(doc, draws, names, c));

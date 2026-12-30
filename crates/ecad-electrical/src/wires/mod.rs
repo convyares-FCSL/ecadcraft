@@ -89,7 +89,7 @@ pub const LABEL_GAP: f64 = 0.8;
 /// The least space kept between two labels, and between a label and another wire, millimetres.
 pub(crate) const LABEL_CLEARANCE: f64 = 0.6;
 
-/// The layer of a two-colour wire's dashes (derived, plotted only in colour).
+/// The layer of the dashes of a wire of several colours (derived, plotted only in colour).
 pub const DASH_LAYER: &str = "ECAD-WIRE-COLOUR";
 
 /// The clearance between a label of height `h` and its line.

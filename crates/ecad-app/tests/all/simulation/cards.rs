@@ -10,8 +10,7 @@ use eframe::egui::{Key, PointerButton};
 use egui_kittest::kittest::Queryable;
 use serde_json::json;
 
-use super::graph::COIL;
-use super::stage::{BREAKER, START, Stage, WIRE};
+use super::stage::{BREAKER, COIL, Place, START, STOP, Stage, WIRE};
 use crate::pages::project_panel::doc;
 
 impl Stage {
@@ -27,7 +26,7 @@ impl Stage {
         self.h.query_all_by_label(words).next().is_some()
     }
 
-    fn list(&mut self, at: [f64; 2]) {
+    fn list(&mut self, at: impl Place) {
         self.click_with(at, PointerButton::Secondary);
         self.wait(1);
     }
@@ -139,7 +138,7 @@ fn a_frame_round_three_devices_puts_them_on_watch() {
     let mut s = Stage::new(Theme::DARK);
     s.page("Control");
     s.enter();
-    s.frame([32.0, 262.0], [58.0, 194.0]);
+    s.frame_the_buttons();
     s.tick("Watch");
     let things = s.kept_view().watch.len();
     assert!(things >= 3, "{things}");
@@ -208,6 +207,13 @@ impl Stage {
         self.hover(to);
         self.button(to, PointerButton::Primary, false);
         self.wait(1);
+    }
+
+    /// Drags a frame round the breaker, the stop button and the start button of "Control", which stand in one line.
+    pub(super) fn frame_the_buttons(&mut self) {
+        let at = [BREAKER, STOP, START].map(|x| x.at(self));
+        let edge = |of: fn(f64, f64) -> f64, i: usize| at.iter().map(|p| p[i]).reduce(of).unwrap();
+        self.frame([edge(f64::min, 0) - 13.0, edge(f64::max, 1) + 12.0], [edge(f64::max, 0) + 13.0, edge(f64::min, 1) - 11.0]);
     }
 
     /// A breaker tripped by hand.

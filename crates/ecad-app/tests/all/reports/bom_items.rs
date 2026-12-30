@@ -1,16 +1,11 @@
 //! The BOM page's Item column on the demo (docs/user/reports.md, "Item numbers"): its rows are numbered 1, 2, 3… in the
 //! order it prints them, through every group, in either form and grouping; what is not a row of its own has no number.
 
+use crate::common::{parts_list_by as grouped, run};
 use ecad_electrical::pages::generated::{Laid, TRow};
-use serde_json::{Value, json};
+use serde_json::json;
 
 use crate::shell::on_the_demo::{H, demo};
-
-fn run(h: &mut H, id: &str, params: Value) -> Value {
-    let r = h.state_mut().cad.run(id, params).unwrap_or_else(|e| panic!("{id}: {e}"));
-    h.run_steps(2);
-    r
-}
 
 fn laid(h: &mut H) -> (Vec<String>, Vec<TRow>) {
     let t = h.state_mut();
@@ -22,13 +17,6 @@ fn laid(h: &mut H) -> (Vec<String>, Vec<TRow>) {
         (l.cols.iter().map(|(n, _)| n.clone()).collect(), l.rows)
     })
     .unwrap()
-}
-
-/// Group the parts list by `field`; `none` takes its headings off.
-fn grouped(h: &mut H, field: &str) {
-    let by =
-        if field == "none" { json!({"report": "Parts list", "no_group": true}) } else { json!({"report": "Parts list", "group": {"field": field}}) };
-    run(h, "report", by);
 }
 
 /// The page's item numbers read from 1 with none left out, only on rows with a quantity or a part; how many there are.

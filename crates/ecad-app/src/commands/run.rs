@@ -446,6 +446,7 @@ impl App {
                 }
             }
             A::DeviceMenu(device, what) => self.device_do(device, what),
+            A::Plc(device, what) => self.plc_do(device, what),
             // A drag has nowhere to go with no page shown.
             A::PlaceDevice { dragged: true, .. } if self.shell.page_rect.is_none() => {}
             A::PlaceDevice { device, dragged } => self.place_device(device, dragged),
@@ -1076,7 +1077,7 @@ impl App {
     }
 
     /// Where no page is shown, change to Draw, which gives way to Panels for a panel's page. Who follows a link sees where it goes.
-    fn leave_list(&mut self) {
+    pub(crate) fn leave_list(&mut self) {
         if self.shell.page_rect.is_none() {
             self.set_workspace(crate::shell::Workspace::Draw);
         }

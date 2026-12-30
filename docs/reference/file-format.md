@@ -18,7 +18,7 @@ A file records four numbers. Each is independent of the others and of the produc
 | --- | --- | --- | --- |
 | Container version | `meta.container_version` | `2` (`ecad_file::schema::CONTAINER_VERSION`) | refused: the file does not open |
 | Codec | `meta.codec` | `"bin/1"` (`ecad_file::schema::CODEC`) | refused |
-| Record version | `meta.schema_version` | `17` (`ecad_file::SCHEMA_VERSION`, in `ecad-file/src/record.rs`) | refused, in one sentence: "it was saved by an older ECAD in file version 16, and this ECAD opens only file version 17" (or "a newer ECAD") |
+| Record version | `meta.schema_version` | `18` (`ecad_file::SCHEMA_VERSION`, in `ecad-file/src/record.rs`) | refused, in one sentence: "it was saved by an older ECAD in file version 17, and this ECAD opens only file version 18" (or "a newer ECAD") |
 | Op version | `v` in every op | `1` (`ecad_file::records::OP_VERSION`) | the record is refused (`OpVersion`) |
 
 The **record version** says what record contents mean. It moves once per release: the first change to the format after
@@ -189,7 +189,7 @@ content.
 | --- | --- |
 | `page:<PageId>` | `page`, and by ID `items`, `representations` and `routes` (left out while empty): what is on the page |
 | `model:project` | page order, settings, named versions, the display values, folders and folder order; the standard, the project's style records, the device links, the ignored findings, the orders typed on the BOM, the output sets and the reports a person made or changed (each left out while empty) |
-| `model:<kind>:<b>` | by ID, the objects of one kind whose ID falls in bucket `b`; the kinds are `layer`, `device`, `connection_point`, `wire`, `cable`, `definition`, `aid`, `loose_part`, `enclosure`, `panel_item`, `underlay`, `image` and `placed_image` |
+| `model:<kind>:<b>` | by ID, the objects of one kind whose ID falls in bucket `b`; the kinds are `layer`, `device`, `connection_point`, `wire`, `cable`, `definition`, `aid`, `loose_part`, `enclosure`, `panel_item`, `underlay`, `image`, `attachment` and `placed_image` |
 | `model:meta` | `{"tag_high": {<prefix>: <highest number>}}`: the highest number each tag prefix has had up to the snapshot's point, deleted and undone tags included |
 
 - **Buckets.** A kind with *n* objects has *B* buckets, the smallest power of two with *B* × 1,024 ≥ *n* (at least
@@ -215,9 +215,9 @@ content.
 
 Images, PDFs and other files, keyed by SHA-256 of their own bytes, with a media type of at most 255 bytes. A PNG or a JPEG
 is stored as it is; any other file is [compressed](#compression) when that is smaller. A file is one asset however it is
-stored. They are referenced by hash, never embedded in transactions. Three kinds
-are stored today: an underlay's DXF (media type `image/vnd.dxf`), an image's picture (`image/png`, `image/jpeg`) and a
-part view of a panel laid out in 3D (`application/vnd.ecad.part-view+json`). The ops
+stored. They are referenced by hash, never embedded in transactions. Four kinds
+are stored today: an underlay's DXF (media type `image/vnd.dxf`), an image's picture (`image/png`, `image/jpeg`), a
+part view of a panel laid out in 3D (`application/vnd.ecad.part-view+json`) and an attachment (`application/json`). The ops
 name the hash, and a save writes the bytes with the transaction that first names them; bytes the file has already are not
 written again.
 
@@ -229,6 +229,8 @@ written again.
 - **Part views.** Open reads none and does not look for them. A project whose copy of one is missing or damaged opens for
   writing, saves and is copied. A lost one is a row in Checks
   (`view-lost`), and its device is drawn as a rectangle.
+- **Attachments.** Open reads none. One is read, and checked against its hash, when the tests of the project are listed; a test whose file is
+  missing or damaged is named in Simulation ▸ Manage, and adding it again puts the file back.
 - **Clean up** (`cleanupimages`) removes the assets whose hash stands in no transaction of any branch, no chunk, no version
   row and nothing still to be written. Every step stays in the history, so an asset a saved step once named stays too.
   The room is used again by later writes; Save As makes the file itself smaller. The size it says it freed is what the assets
@@ -436,12 +438,13 @@ Each element of `ops` is a flat object:
 | Panel layout | `CreateEnclosure`, `DeleteEnclosure`, `ModifyEnclosure`, `CreatePanelItem`, `DeletePanelItem`, `ModifyPanelItem` |
 | Underlays | `CreateUnderlay`, `DeleteUnderlay`, `ModifyUnderlay` |
 | Images | `CreateImage`, `DeleteImage`, `ModifyImage`, `CreatePlacedImage`, `DeletePlacedImage`, `ModifyPlacedImage` |
+| Attachments | `CreateAttachment`, `DeleteAttachment`, `ModifyAttachment` |
 | Properties | `SetProperty` |
 | Definitions | `EmbedDefinition`, `RemoveDefinition` |
 | Project, styles and standard | `SetProjectSettings`, `ModifyProject`, `SetStyle`, `SetStandard` |
 | Locations and functions | `AddDesignation`, `RemoveDesignation`, `ModifyDesignation` |
 | Checks | `SetCheckSwitch`, `SetIgnore` |
-| The BOM's orders | `SetBomOrder` |
+| The BOM's orders, groups and places | `SetBomOrder`, `SetBomGroup`, `SetBomPlace` |
 | Output sets | `CreateOutputSet`, `DeleteOutputSet`, `ModifyOutputSet` (its settings), `SetOutputPage` (one page of it) |
 | Reports | `CreateReport`, `DeleteReport`, `ModifyReport` |
 | Versions and revisions | `NameVersion`, `UnnameVersion` |
@@ -457,7 +460,7 @@ the state the op applied to:
 - **Add and remove pairs** (`Add…` ⇄ `Remove…`, `Create…` ⇄ `Delete…`, `Link…` ⇄ `Unlink…`, `EmbedDefinition` ⇄
   `RemoveDefinition`, `NameVersion` ⇄ `UnnameVersion`) carry the whole value. Removing must name the value that
   is there.
-- **An op that sets one value** (`SetProperty`, `SetDeviceDefinition`, `SetCheckSwitch`, `SetIgnore`, `SetBomOrder`)
+- **An op that sets one value** (`SetProperty`, `SetDeviceDefinition`, `SetCheckSwitch`, `SetIgnore`, `SetBomOrder`, `SetBomPlace`)
   carries it as `before` and `after`; the inverse swaps them.
 - **An op that changes an object** (every `Modify…`, `SetProjectSettings`, `SetStyle`, `SetStandard`, `SetFieldRule`,
   `SetOutputPage`) says which object and carries `changes`: [the fields that changed](#changed-fields).
@@ -518,6 +521,14 @@ the field. An element is one of two:
   objects, each once in order, and 256 facts of at most 255 characters. A reason is at most 255 characters. What
   makes two findings the same is in [../design/checks.md](../design/checks.md).
 - A transaction that deletes an object a held finding names removes that finding too, with its own `SetIgnore`.
+
+### The order of the BOM
+
+`SetBomGroup` has `id`, and `before` and `after`: a group `{"name", "at"}`, or `null` (there is none).
+
+`SetBomPlace` has `part`, as in a row below, and `before` and `after`: `{"group", "at"}`, with `group` left out for a part in none, or
+`null` (nobody has placed it). `at` is a text of the characters `!` to `~`; the groups, and the parts of a group, stand in the order
+of theirs. See [../design/bom.md](../design/bom.md#an-order-of-your-own).
 
 ### Orders on the BOM
 
@@ -595,7 +606,7 @@ breaks a rule here is a read error, naming the field.
   `symbol.<library>/<definition>.description` (or `.rating`).
 - A **potential** (a row of `wiring.potentials`) has an `id`, which a wire and a route name in their
   `potential`. `prefix` (24 characters) is left out when its numbers have none, as is `unclassified_prefix`. Left out
-  when not typed: `supply`, `kind` (`phase`, `neutral`, `dc_plus`, `dc_minus`, `dc_0v`, `earth`, `pen`, `control`, `signal`, `safety`), `fed_by` (a device ID), `protected_at` (what its own supply is protected at, in amperes), `wire_type` (a wire type's ID), `colours`, `smallest_size` (of its wires, `0.5` in mm² or `20 AWG`), `look`, `test_pulse` (`{"name": "T1", "from": "<device id>"}`, a safety
+  when not typed: `supply`, `kind` (`phase`, `neutral`, `dc_plus`, `dc_minus`, `dc_0v`, `earth`, `pen`, `control`, `signal`, `safety`, `custom`), `fed_by` (a device ID), `protected_at` (what its own supply is protected at, in amperes), `wire_type` (a wire type's ID), `colours`, `smallest_size` (of its wires, `0.5` in mm² or `20 AWG`), `look`, `test_pulse` (`{"name": "T1", "from": "<device id>"}`, a safety
   potential's, `from` left out when not said) and `description`, what a person says of it (1 to 255 characters on one line).
   `look` is the parts of a wire type's `look` it has of its own. The rows are in phase order, `L1` before `L2`: a list
   sorted on screen never changes it. `follows_incoming` is `true`
@@ -789,12 +800,14 @@ Each field is left out while empty.
   (`project`, `above` or `inline`), each left out when not set. `rated_voltage` is as a cable type's, and `amps_are` is
   `continuous` or `peak`.
 - A wire type's `sizes` (left out while empty) are its sizes, each once and thinnest first: `{"size", "colours", "amps",
-  "resistance", "outside_diameter", "weight", "copper", "ferrule"}`, in amperes, Ω/km at 20 °C, mm and kg/km, each but the size left out
-  when not given. `colours` is a list of `{"colours", "manufacturer_part_no"}`. `14 AWG` and `2.5` are two sizes. A size
+  "resistance", "outside_diameter", "weight", "copper", "datasheet", "ferrule"}`, in amperes, Ω/km at 20 °C, mm and kg/km, each but the size left out
+  when not given. `colours` is a list of `{"colours", "manufacturer_part_no",
+  "supplier_part_no"}`, the supplier being the type's `supplier`. A `datasheet` is of that size alone; left out, it is the type's. `14 AWG` and `2.5` are two sizes. A size
   twice, or out of order, is a read error.
 - A **core offer** (a cable's `offer`, a cable type's `cores`) is `{"counted": {n, earth, size}}` (`earth`
-  is `with` or `without`, left out when unsaid; `size` left out when none), `{"grouped": {groups, per_group, size}}` or
-  `{"listed": [labels]}`. A core has an `id` of its own in the cable (two cores of one cable with one id is a read error). It has its own `size` and its `group` (from 1), each left out when none, and a `purpose`
+  is `with` or `without`, left out when unsaid; `size` left out when none), `{"grouped": {groups, per_group, size}}`,
+  `{"by_size": [{n, per_group, earth, size}]}` (a cable type's cores of more than one size, two parts or more: `per_group` is 2 for pairs and
+  3 for triples, left out for cores alone) or `{"listed": [labels]}`. A core has an `id` of its own in the cable (two cores of one cable with one id is a read error). It has its own `size` and its `group` (from 1), each left out when none, and a `purpose`
   (`in_use`, `spare` or `drain`). A core on a wire has the `line` it runs along, a route's id, left out when it has none; the route
   has to be there, and a core that is on no wire has no `line` (a read error).
 - A device's or cable's `properties` hold only how its texts are shown (`text.…`), such as how far they stand off one of its symbols
@@ -854,6 +867,24 @@ Each field is left out while empty.
   (its wire's number), `reference_place` (where its other end is) and `description`. Its `defaults.family` (left out when none)
   is `contacts`, `actuators`, `protection`, `supplies`, `sensors`, `signals`, `terminals`, `connectors`, `references`, `plc`
   or `other`.
+- A definition's `behaviour` (left out while it says nothing) is what the device it draws does in a circuit: `{"main": <function>,
+  "further": {"<key>": <function>}}`. A function is `{"kind", "points", "channels", "joins", "ways", "figures"}`, each left out while empty.
+  - `kind` is `passthrough`, `disconnect`, `breaker`, `fuse`, `overload_relay`, `residual_current_device`, `button`, `switch`, `selector`,
+    `sensor`, `switched_sensor`, `transmitter`, `relay`, `latching_relay`, `pulse_relay`, `timer`, `safety_relay`, `power_supply`, `lamp`,
+    `motor`, `load`, `drive`, `shunt_release` or `undervoltage_release`. Left out, nobody has said it.
+  - `points` is `{"<use>": ["<point key>"]}`; `use` is `coil`, `set`, `reset`, `supply`, `input`, `output`, `feedback`, `points`, `enable`,
+    `speed_signal`, `direction` or `safe_stop`. `channels` and `joins` are lists of such lists.
+  - `ways` are its contacts and poles: `{"pole": "no", "points": ["13", "14"], "power", "moves", "closed_in"}`. A change-over names the
+    common, the closed side and the open side. `power` is `true` on a main pole; `moves` is left out at `with_device`, else `never`, `on_trip`
+    or `after_its_time`; `closed_in` are the positions of a selector it is closed in, from 0.
+  - `figures` are `voltage`, `gives`, `amps`, `watts`, `rated_amps`, `dial_amps`, `curve`, `positions`, `timing`, `time_ms`, `resets`,
+    `signal`, `range`, `speed_percent`, `up_ms` and `down_ms`, each left out while it is not said. One that the definition's own
+    `device_type` has a field for is refused here.
+- A device's `behaviour`, and a part line's, is the same with `kind` and `figures` alone.
+- A definition's graphic is its shape. One that is not drawn in some states is `{"graphic": <shape>, "hidden_in": ["<state key>"]}`.
+- A definition's `states` (left out while empty) are `{"list": [{"key", "name", "when", "function"}], "only_in": [{"states", "graphic"}]}`. `when` is
+  `worked`, `tripped` or `{"position": 1}`; `function` is the key of a further function, left out for the main one. Two states of one
+  function that can hold at once are refused. `only_in` is what is drawn in those states alone.
 - A polyline's `bulges` (left out while every segment is straight) are `{"<n>": <bulge>}`: the arc of the segment starting at
   vertex n (the closing segment of a closed polyline starts at the last vertex). A bulge is the tangent of a quarter of
   the arc's sweep, positive anticlockwise, finite and not 0. A revision cloud is a closed polyline whose every segment
@@ -926,6 +957,10 @@ Each field is left out while empty.
 - A **placed image** is an image on a page: `{"image", "page", "at": [x, y], "size": [width, height], "turn", "layer"}`,
   in paper mm. `at` is its middle, `size` is before the turn, and `turn` (quarter turns anticlockwise) is left out while
   upright. Its image, page and layer must exist.
+- An **attachment** is a file kept in the project that is no picture: `{"name", "kind", "hash", "bytes"}`. `kind` is `test` (a test of the
+  simulation) or `simulation_setup` (the setup its tests share), `hash` names the file in `assets` and `bytes` is its size. The file is JSON in the format `ecad-tests/1`,
+  with the one test in it, or with the setup and no test. `name` (1 to 200 characters) is the test's name: inside the file it is blank.
+  No two tests share a name, in any case of letters, and there is one `simulation_setup` at most.
 
 ## Canonical JSON
 

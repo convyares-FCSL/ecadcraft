@@ -16,7 +16,8 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
-use ecad_electrical::plc::{address, node, signals};
+use ecad_electrical::checks::marks;
+use ecad_electrical::plc::{address, iolist, node, signals};
 use ecad_model::Document;
 use ecad_model::objects::plc::{ChannelSafety, Signal};
 use ecad_model::objects::signal_range::SignalRange;
@@ -302,6 +303,14 @@ impl Drawn {
     /// The PLC channels of the drawing.
     pub fn plc_channels(&self) -> Vec<PlcChannel> {
         channels(self.doc(), &self.rest().named)
+    }
+
+    /// What `channel` is, as its checks are looked for.
+    pub fn checked_as(&self, channel: &PlcChannel) -> marks::Row {
+        match &channel.id {
+            Kept::Input { device, channel } | Kept::Output { device, channel } => iolist::row_of(self.doc(), *device, *channel),
+            Kept::Device { .. } | Kept::Wire(_) | Kept::Mains(_) => marks::Row::new(),
+        }
     }
 }
 

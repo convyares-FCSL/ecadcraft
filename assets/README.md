@@ -9,11 +9,12 @@
 
 | Folder | What it holds |
 | --- | --- |
+| [`icon/`](icon/README.md) | The app's icon: its drawings (SVG) and the PNG files made from them, one for each size |
 | [`fonts/`](fonts/README.md) | IBM Plex Sans for the interface, Barlow Semi Condensed for pages, with their sources and checksums |
 
 ## What it may depend on
 
-Nothing. `ecad-widgets` and `ecad-model` read the fonts when they are built.
+Nothing. `ecad-widgets` and `ecad-model` read the fonts when they are built, `ecad-app` the icon.
 
 ## Test or change it
 

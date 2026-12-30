@@ -21,6 +21,7 @@ pub(crate) mod bar;
 mod blocks;
 pub(crate) mod check;
 pub mod graph;
+pub(crate) mod in_project;
 pub(crate) mod kind;
 pub mod lists;
 mod load;

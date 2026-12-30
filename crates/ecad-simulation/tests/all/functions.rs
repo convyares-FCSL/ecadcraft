@@ -7,7 +7,7 @@ use ecad_simulation::model::{Hand, Kind, Names, Part, Releases, Thing, Unknown};
 use ecad_simulation::names::Named;
 use ecad_simulation::run::{Act, State, Trip, What};
 use ecad_simulation::script::{Drawing, Given};
-use ecad_simulation::setup::kinds::{KindName, can_be, proposal};
+use ecad_simulation::setup::kinds::{FunctionKind, can_be, proposal};
 use ecad_simulation::setup::{GivenSetup, Place, Setup};
 use serde_json::{Value, json};
 
@@ -122,10 +122,10 @@ fn with_lamps() -> (Document, [DeviceId; 2], DeviceId) {
 fn a_kind_is_given_with_its_further_functions() {
     let (doc, [stop, reset], coil) = with_lamps();
     // What the marks say is proposed: the lamps too.
-    let form = |c: DeviceId, is: KindName| proposal(&doc, c, is).unwrap().to_value();
-    assert_eq!((can_be(&doc, stop)[0], can_be(&doc, reset)[0]), (KindName::Switch, KindName::Button));
+    let form = |c: DeviceId, is: FunctionKind| proposal(&doc, c, is).unwrap().to_value();
+    assert_eq!((can_be(&doc, stop)[0], can_be(&doc, reset)[0]), (FunctionKind::Switch, FunctionKind::Button));
     let lamp = json!([{"is": "lamp", "points": ["X1", "X2"]}]);
-    let given = json!({"kinds": [form(stop, KindName::Switch), form(reset, KindName::Button)]});
+    let given = json!({"kinds": [form(stop, FunctionKind::Switch), form(reset, FunctionKind::Button)]});
     assert_eq!((&given["kinds"][0]["also"], &given["kinds"][1]["also"]), (&lamp, &lamp), "{given}");
     // A form that is read and written is the same form.
     let setup = Setup::from_json(&given.to_string()).unwrap();

@@ -70,6 +70,7 @@ pub fn specs() -> Vec<CommandSpec> {
     v.extend(crate::underlay::specs());
     v.extend(crate::from_3d::specs());
     v.extend(crate::images::specs());
+    v.extend(crate::simulation::in_project::specs());
     for s in &mut v {
         s.params = help_of(s.id);
     }
@@ -106,6 +107,7 @@ const GENERIC: &[Entry] = &[
     Entry::of::<level::Toposition>(),
     Entry::of::<ecad_electrical::terminal_strips::commands::levels_apart::Todevice>(),
     Entry::of::<ecad_electrical::terminal_strips::rule::Placebyrule>(),
+    Entry::of::<ecad_electrical::terminal_strips::ends::Stripends>(),
     Entry::of::<ecad_electrical::terminal_strips::commands::paste::Strippaste>(),
     Entry::of::<strip_edit::Stripnew>(),
     Entry::of::<strip_edit::Stripposition>(),
@@ -122,6 +124,7 @@ const GENERIC: &[Entry] = &[
     Entry::of::<cable::Cableedit>(),
     Entry::of::<cable::Cableremove>(),
     Entry::of::<ecad_electrical::cables::commands::take_off::Cabletakeoff>(),
+    Entry::of::<ecad_electrical::cables::commands::core_edit::Coreedit>().undoable(),
     Entry::of::<style::Styles>(),
     Entry::of::<style::Standard>(),
     Entry::of::<style::Setstyle>(),
@@ -136,6 +139,9 @@ const GENERIC: &[Entry] = &[
     Entry::of::<bom::Bomitem>().interactive(crate::reports::interact::bomitem),
     Entry::of::<bom::Partfield>(),
     Entry::of::<bom::Bomorder>(),
+    Entry::of::<bom::Bought>(),
+    Entry::of::<ecad_electrical::reports::commands::item_order::Bomplace>(),
+    Entry::of::<ecad_electrical::reports::commands::item_order::Bomgroup>(),
     Entry::of::<bom::Bomsetup>(),
     Entry::of::<ecad_electrical::releases::output_sets::Outputset>(),
     Entry::of::<ecad_electrical::releases::output_sets::Outputsetremove>(),
@@ -259,6 +265,7 @@ const GENERIC: &[Entry] = &[
     Entry::of::<ecad_electrical::circuits::powergroup_command::Powergroup>(),
     Entry::of::<heat::Heat>(),
     Entry::of::<ecad_simulation::command::Simulate>(),
+    Entry::of::<ecad_simulation::give::Givekind>(),
     Entry::of::<net::Fixwirenumbers>(),
     Entry::of::<ecad_electrical::wires::commands::label_form::Wirelabelform>(),
     Entry::of::<net::Renumberwires>().interactive(crate::wires::interact::renumberwires),
@@ -492,6 +499,7 @@ pub fn typed_commands() -> Vec<input::Typed> {
             crate::underlay::TYPED,
             crate::from_3d::TYPED,
             crate::images::TYPED,
+            crate::simulation::in_project::TYPED,
         ]
         .concat(),
     );

@@ -2,16 +2,13 @@
 //! half) lists them as the app lists anything, a comma between, so two are never read as one. On the demo, and on arrows with one
 //! to five other ends.
 
+use crate::common::run_undrawn as run;
 use crate::pages::project_panel::doc;
-use crate::shell::on_the_demo::{H, demo};
+use crate::shell::on_the_demo::demo;
 use ecad_electrical::references::devices::table::Shape;
 use ecad_model::look::TextKind;
 use ecad_model::{Document, PageId};
-use serde_json::{Value, json};
-
-fn run(h: &mut H, cmd: &str, p: Value) -> Value {
-    h.state_mut().cad.run(cmd, p.clone()).unwrap_or_else(|e| panic!("{cmd} {p}: {e}"))
-}
+use serde_json::json;
 
 /// The reference texts drawn on `page`.
 fn texts(d: &Document, page: PageId) -> Vec<String> {

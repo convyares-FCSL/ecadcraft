@@ -11,11 +11,11 @@ use crate::reports::plain_list::{PlainRows, RowAt, Words};
 
 impl PlainRows for TerminalColumn {
     const TABLE: (&'static str, &'static str) = ("ecad.lists.terminals", "terminals");
+    const NAMES: &'static [Self] = &[TerminalColumn::Strip, TerminalColumn::Terminal];
 
     fn words() -> Words {
         Words {
             empty: tr!("reports.panel.no_terminal_strips_yet"),
-            filter: tr!("workspace.frame.filter_terminals"),
             pick_first: tr!("terminal_strips.list.pick_a_terminal_first"),
             not_drawn: tr!("workspace.rows.terminal_not_drawn"),
             read_only: tr!("terminal_strips.list.changed_on_strips"),
@@ -26,7 +26,7 @@ impl PlainRows for TerminalColumn {
     /// A level of a terminal of a strip.
     fn at(of: &RowsOf) -> Vec<RowAt> {
         let RowsOf::Terminals(_, rows) = of else { return Vec::new() };
-        rows.iter().map(|r| RowAt { device: r.strip, part: r.block.shown.clone(), go: r.block.go }).collect()
+        rows.iter().map(|r| RowAt::drawn(r.strip, r.block.shown.clone(), r.block.connection_point.into_iter().collect(), r.block.go)).collect()
     }
 
     fn wide(self) -> f32 {

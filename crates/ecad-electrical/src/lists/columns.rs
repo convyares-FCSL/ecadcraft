@@ -26,6 +26,8 @@ pub enum ListKind {
     Cables,
     /// One drawn wire a row.
     Wires,
+    /// One size of a wire type a row, or one size in one colour.
+    WireTypes,
 }
 
 /// A field a column of a list can be.
@@ -96,8 +98,20 @@ pub enum ListField {
     From,
     /// The connection point it runs to.
     To,
-    /// A wire's colours.
+    /// A wire's colours, or those a size of a wire type is sold in.
     Colour,
+    /// The current a size of a wire type carries.
+    Amps,
+    /// Its resistance at 20 °C, in Ω/km when no unit is given.
+    Resistance,
+    /// Its diameter over the insulation, in mm when no unit is given.
+    OutsideDiameter,
+    /// What it weighs, in kg/km when no unit is given.
+    Weight,
+    /// The copper in it, in kg/km when no unit is given.
+    Copper,
+    /// The web address of its data sheet.
+    Datasheet,
 }
 
 use ListField as F;
@@ -158,6 +172,21 @@ impl ListField {
     /// The fields of a wire.
     const OF_WIRES: [ListField; 7] = [F::Number, F::From, F::To, F::Type, F::Size, F::Colour, F::Length];
 
+    /// The fields of a size of a wire type: its colour before the part number of it.
+    const OF_WIRE_TYPES: [ListField; 11] = [
+        F::Type,
+        F::Size,
+        F::Colour,
+        F::ManufacturerPartNo,
+        F::SupplierPartNo,
+        F::OutsideDiameter,
+        F::Weight,
+        F::Copper,
+        F::Amps,
+        F::Resistance,
+        F::Datasheet,
+    ];
+
     /// The fields a list of `kind` has, in the order they are offered.
     pub fn of(kind: ListKind) -> &'static [ListField] {
         match kind {
@@ -165,6 +194,7 @@ impl ListField {
             ListKind::Io => &ListField::OF_IO,
             ListKind::Cables => &ListField::OF_CABLES,
             ListKind::Wires => &ListField::OF_WIRES,
+            ListKind::WireTypes => &ListField::OF_WIRE_TYPES,
         }
     }
 
@@ -204,6 +234,12 @@ impl ListField {
             F::From => "From",
             F::To => "To",
             F::Colour => "Colour",
+            F::Amps => "Amps",
+            F::Resistance => "Resistance",
+            F::OutsideDiameter => "Outside diameter",
+            F::Weight => "Weight",
+            F::Copper => "Copper",
+            F::Datasheet => "Datasheet",
         }
     }
 
@@ -284,7 +320,7 @@ impl ListField {
             (F::Address, _) => &["address", "ioaddress", "plcaddress", "adresse", "eaadresse", "spsadresse", "adressees"],
             (F::PlcVariable, _) => &["plcvariable", "variable", "variablename", "plctag", "tagname", "symbolname", "spsvariable", "variableapi"],
             (F::SafeState, _) => &["safestate", "failsafe", "failstate", "failsafestate", "sichererzustand", "etatsur", "étatsûr"],
-            (F::Type, ListKind::Wires) => &["type", "wiretype", "typ", "adertyp", "leitungstyp", "typedefil"],
+            (F::Type, ListKind::Wires | ListKind::WireTypes) => &["type", "wiretype", "typ", "adertyp", "leitungstyp", "typedefil"],
             (F::Type, _) => &["type", "cabletype", "typ", "kabeltyp", "leitungstyp", "typedecâble"],
             (F::Cores, _) => &["cores", "coreno", "noofcores", "numberofcores", "corecount", "conductors", "adern", "aderzahl", "conducteurs"],
             (F::Size, _) => {
@@ -299,6 +335,41 @@ impl ListField {
             }
             (F::From, _) => &["from", "source", "fromterminal", "end1", "von", "quelle", "de", "origine"],
             (F::To, _) => &["to", "destination", "target", "toterminal", "end2", "nach", "ziel", "vers", "à"],
+            (F::Amps, _) => &[
+                "amps",
+                "amperes",
+                "ampacity",
+                "current",
+                "currentrating",
+                "ratedcurrent",
+                "currentcarryingcapacity",
+                "strom",
+                "strombelastbarkeit",
+                "nennstrom",
+                "courant",
+                "courantadmissible",
+                "intensité",
+            ],
+            (F::Resistance, _) => {
+                &["resistance", "conductorresistance", "maxresistance", "dcresistance", "widerstand", "leiterwiderstand", "résistance"]
+            }
+            (F::OutsideDiameter, _) => &[
+                "outsidediameter",
+                "outerdiameter",
+                "overalldiameter",
+                "nominaldiameter",
+                "nominaloveralldiameter",
+                "diameter",
+                "od",
+                "aussendurchmesser",
+                "außendurchmesser",
+                "durchmesser",
+                "diamètreextérieur",
+                "diamètre",
+            ],
+            (F::Weight, _) => &["weight", "nominalweight", "cableweight", "mass", "gewicht", "leitungsgewicht", "poids", "masse"],
+            (F::Copper, _) => &["copper", "copperweight", "coppercontent", "kupfer", "kupferzahl", "kupfergewicht", "cuivre", "poidsdecuivre"],
+            (F::Datasheet, _) => &["datasheet", "weblink", "url", "datenblatt", "fichetechnique"],
             (F::Colour, _) => &["colour", "color", "wirecolour", "wirecolor", "farbe", "aderfarbe", "couleur"],
             (F::Function, _) => &["function", "funktion", "anlage", "fonction"],
             (F::Location, _) => {
@@ -371,6 +442,30 @@ fn unit(heading: &str) -> Option<String> {
     (!unit.is_empty() && unit.chars().all(char::is_alphabetic)).then(|| unit.to_string())
 }
 
+/// A unit as it is compared: lower case, no spaces or brackets, `ohm` for Ω.
+pub(crate) fn unit_words(text: &str) -> String {
+    let kept = text.chars().filter(|c| !c.is_whitespace() && !matches!(c, '(' | ')' | '[' | ']' | ','));
+    kept.flat_map(char::to_lowercase).collect::<String>().replace(['\u{3c9}', '\u{2126}'], "ohm")
+}
+
+/// The heading of a column of wire figures in two: its words, and the unit it ends with, in brackets or not (`Weight kg/km`). A unit in
+/// brackets that is not known is given as written, so that no figure is read in the wrong one.
+fn heading_and_unit(heading: &str) -> (&str, Option<String>) {
+    if let Some((words, rest)) = heading.split_once(['(', '[']) {
+        let unit = unit_words(rest);
+        return (words, (!unit.is_empty()).then_some(unit));
+    }
+    let ends = heading.char_indices().filter(|(_, c)| c.is_whitespace()).map(|(i, _)| i);
+    for i in ends {
+        let (words, rest) = heading.split_at(i);
+        let unit = unit_words(rest);
+        if crate::lists::wire_types::is_unit(&unit) {
+            return (words, Some(unit));
+        }
+    }
+    (heading, None)
+}
+
 /// One column of a list, and its field.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ListColumn {
@@ -440,12 +535,20 @@ pub(crate) fn match_columns(sheet: &Sheet, kind: ListKind, row: Option<u32>, wan
             known.entry((*w).to_string()).or_insert(*f);
         }
     }
+    // A table of wire has units on its headings, which a list of things seldom has.
+    let parted = |heading: &str| match kind {
+        ListKind::WireTypes => {
+            let (words, unit) = heading_and_unit(heading);
+            (plain(words), unit)
+        }
+        ListKind::Devices | ListKind::Io | ListKind::Cables | ListKind::Wires => (plain(heading), unit(heading)),
+    };
     let at = match row {
         Some(n) => sheet.rows.iter().position(|r| r.number == n).ok_or_else(|| CmdError::refused(format!("Row {n} has nothing in it.")))?,
         None => {
             let score = |i: usize| {
                 let cells = sheet.rows.get(i).map(|r| r.cells.as_slice()).unwrap_or_default();
-                cells.iter().filter_map(|c| known.get(&plain(c))).collect::<std::collections::BTreeSet<_>>().len()
+                cells.iter().filter_map(|c| known.get(&parted(c).0)).collect::<std::collections::BTreeSet<_>>().len()
             };
             // The first of equals.
             (0..sheet.rows.len().min(HEADING_ROWS)).rev().max_by_key(|i| score(*i)).unwrap_or(0)
@@ -468,7 +571,7 @@ pub(crate) fn match_columns(sheet: &Sheet, kind: ListKind, row: Option<u32>, wan
                 column: letter(i),
                 heading: ecad_model::naming::text::clip(heading, 60).to_string(),
                 field: None,
-                unit: unit(heading),
+                unit: parted(heading).1,
                 example: examples.get(i).cloned().flatten(),
             }
         })
@@ -500,7 +603,7 @@ pub(crate) fn match_columns(sheet: &Sheet, kind: ListKind, row: Option<u32>, wan
     }
     let mut taken: std::collections::BTreeSet<ListField> = columns.iter().filter_map(|c| c.field).collect();
     for (c, _) in columns.iter_mut().zip(&set).filter(|(_, set)| !**set) {
-        c.field = known.get(&plain(&c.heading)).copied().filter(|f| taken.insert(*f));
+        c.field = known.get(&parted(&c.heading).0).copied().filter(|f| taken.insert(*f));
     }
     Ok(Headings { row: head.number, columns })
 }

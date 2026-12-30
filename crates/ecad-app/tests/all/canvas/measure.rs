@@ -1,8 +1,8 @@
 //! Measuring on the demo: the keys start the tools, clicks snap, the value is in the bottom bar, and nothing is recorded.
 //! Pictures are written only when `ECAD_TESTER_SHOTS` names a folder.
 
+pub(crate) use crate::common::{run_undrawn as run, screen as at};
 use ecad_app::shell::app::App;
-use ecad_canvas::geom::Vec2;
 use ecad_canvas::view::measured;
 use ecad_model::PageId;
 use ecad_model::geometry::units::Mm;
@@ -11,20 +11,12 @@ use ecad_model::palette::sheet::{DARK, PAPER};
 use eframe::egui::{Color32, Key, Modifiers, Shape};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
-use serde_json::{Value, json};
+use serde_json::json;
 
 use crate::common::{click, pointer_to};
 use crate::pages::project_panel::{Deltas, head, take};
 
 type H = Harness<'static, App>;
-
-pub(super) fn run(h: &mut H, cmd: &str, params: Value) -> Value {
-    h.state_mut().cad.run(cmd, params).unwrap_or_else(|e| panic!("{cmd}: {e}"))
-}
-
-pub(super) fn at(h: &H, x: f64, y: f64) -> eframe::egui::Pos2 {
-    h.state().cad.canvas.xf.expect("a page is shown").to_screen(Vec2::new(x, y))
-}
 
 /// The words painted that are `text`, with their colours.
 fn painted(h: &H, text: &str) -> Vec<Color32> {

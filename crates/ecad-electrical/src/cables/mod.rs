@@ -5,6 +5,7 @@
 
 pub mod apart;
 pub mod asked;
+pub(crate) mod by_size;
 pub mod cable_marks;
 pub mod commands;
 pub mod cores;
@@ -534,9 +535,9 @@ pub fn supplier_of(doc: &Document, k: CableId) -> (String, String) {
     (v(CableField::Supplier), v(CableField::SupplierPartNo))
 }
 
-/// Cable `k`'s core offer as written (`4G`, `BN,BK,GY`) and where it comes from.
+/// Cable `k`'s cores as written (`4G`, `BN,BK,GY`, `4G2.5+2x1.5`) and where they come from: cores with sizes of their own are the cable's.
 pub fn cores_shown(doc: &Document, k: CableId) -> Option<(String, Source)> {
-    let (_, src, text) = cable::offer(doc, k)?;
+    let (text, src) = by_size::shown(doc, doc.cables().get(&k)?)?;
     Some((
         text,
         match src {
@@ -776,9 +777,14 @@ pub(crate) fn value_checks(places: &mut ecad_model::naming::numbering::Places<'_
 
 /// What cable `k` is, in a few words, beside its slash and where one is picked: its cable type's name when that
 /// carries a core notation (`H07RN-F 4G1.5`), else its core offer with the cross-section (`4G1.5`), else the type's
-/// name; `None` for a cable that has none of them.
+/// name; `None` for a cable that has none of them. Cores with sizes of their own are said by size (`4G2.5+2x1.5`).
 pub fn kind_words(doc: &Document, k: CableId) -> Option<String> {
-    kind_of(doc, type_of(doc, k), doc.cables().get(&k).and_then(|c| cable::offer_value(doc, c)))
+    let cab = doc.cables().get(&k)?;
+    let ty = type_of(doc, k);
+    let name = ty.as_ref().map(|id| ecad_model::registry::styles::name(doc, &cable::CATALOGUE, id));
+    let kind = kind_of(doc, ty, cable::offer_value(doc, cab));
+    // A type's name stays; cores and a size alone give way to the cores by size.
+    cable::with_sizes(doc, cab, kind.clone().filter(|_| kind == name)).or(kind)
 }
 
 /// What a cable of type `ty` with the cores `offer` is, as [`kind_words`] says it.
@@ -790,7 +796,7 @@ pub(crate) fn kind_of(doc: &Document, ty: Option<StyleRef>, offer: Option<(CoreO
         return name;
     }
     let Some((cores, from)) = offer else { return name };
-    let size = ty.filter(|_| from == crate::cables::cores::OfferSource::Type && cores.size().is_none());
+    let size = ty.filter(|_| from == crate::cables::cores::OfferSource::Type && cores.size().is_none() && !matches!(cores, CoreOffer::BySize(_)));
     let size = size.and_then(|id| cable::type_text(doc, &id, "size")).unwrap_or_default();
     Some(format!("{cores}{size}"))
 }
@@ -818,7 +824,7 @@ pub fn core_line(doc: &Document, k: CableId, w: ecad_model::WireId) -> Option<St
     parts.extend(cab.tag_shown());
     let label = core.label_str().unwrap_or_default().trim().to_string();
     // The same colour written another way (`GNYE` for `GN/YE`) says nothing more.
-    let same = |c: &str| label.eq_ignore_ascii_case(c) || words::colour_code(&label).is_some_and(|l| Some(l) == words::colour_code(c));
+    let same = |c: &str| label.eq_ignore_ascii_case(c) || words::read_code(&label).is_some_and(|l| Some(l) == words::read_code(c));
     let mark = match colour_of_core(doc, k, i, core) {
         Some(c) if !label.is_empty() && !same(&c) => format!("{c}{label}"),
         Some(c) => c,

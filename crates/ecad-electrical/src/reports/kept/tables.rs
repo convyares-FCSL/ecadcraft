@@ -25,7 +25,7 @@ impl ReportModels {
     /// [`ReportModels::bom_table_with`] with its `Item` column: the number each row has on the BOM page.
     pub fn bom_table_numbered(&self, doc: &Document, group: Group, view: BomView, csv: bool) -> Table {
         let mut rows = self.bom_with(group, view.nested && group == Group::Location);
-        self.number(doc, &mut rows);
+        self.number(doc, self.has_own_order(), &mut rows);
         self.bom_table_of(rows, true, group, &view, csv)
     }
 
@@ -381,6 +381,7 @@ impl ReportModels {
                 FieldId::CableType.label(),
                 FieldId::TypeCores.label(),
                 "Core",
+                FieldId::WireSize.label(),
                 "State",
                 FieldId::WireNumber.label(),
                 "From",
@@ -400,7 +401,8 @@ impl ReportModels {
                 let get = |i: usize| row.get(i).map(|c| Cell { flag: None, ..c.clone() }).unwrap_or_default();
                 let state = get(4);
                 let from = if state.text == "spare" { Cell::default() } else { get(2) };
-                line.extend([get(0), state, get(1), from, get(3)]);
+                let size = r.core_sizes.get(&get(0).text.trim().to_ascii_uppercase()).cloned();
+                line.extend([get(0), Cell::ok(size.unwrap_or_default()), state, get(1), from, get(3)]);
                 t.rows.push(line);
             }
         }
@@ -439,6 +441,12 @@ impl ReportModels {
     /// show `spare` in From.
     pub fn core_table(&self, k: CableId) -> Table {
         self.core_rows(k).0
+    }
+
+    /// The wire of each row of [`ReportModels::core_rows`]; `None` for a core with none.
+    pub fn core_wires(&self, k: CableId) -> Vec<Option<ecad_model::WireId>> {
+        let Some(r) = self.cables.get(&k) else { return Vec::new() };
+        r.core_list().into_iter().map(|(member, ..)| member.and_then(|i| r.members.get(i)).copied()).collect()
     }
 
     /// [`ReportModels::core_table`] with each row's [`CoreState`](crate::cables::cores::CoreState),

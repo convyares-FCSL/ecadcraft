@@ -3,7 +3,7 @@
 
 use crate::canvas::mouse::{doc, harness_with, head};
 use crate::checks::ui::demo_file;
-use crate::common::ById;
+use crate::common::{ById, focused, key};
 use ecad_app::settings::{ADVANCED, Group, Section, topic};
 use eframe::egui::Key;
 use egui_kittest::Harness;
@@ -20,16 +20,6 @@ fn demo(name: &str) -> (tempfile::TempDir, H) {
     h.state_mut().open_project(&path).unwrap();
     h.run_steps(3);
     (tmp, h)
-}
-
-fn focused(h: &H) -> Option<String> {
-    use egui_kittest::kittest::NodeT;
-    h.query_all(egui_kittest::kittest::By::new().predicate(|n| n.is_focused())).find_map(|n| n.accesskit_node().author_id().map(str::to_string))
-}
-
-fn key(h: &mut H, k: Key) {
-    h.key_press(k);
-    h.run_steps(2);
 }
 
 #[test]

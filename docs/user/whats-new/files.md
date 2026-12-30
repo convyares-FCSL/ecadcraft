@@ -38,3 +38,4 @@
 - After **New project** the bottom bar shows the new project's own pages.
 - After an update Home says so once, with a button to What's new. The list of changes under the recent projects is gone.
 - After **Save As** the old file's recovery journal always goes. Now and then it was left beside the old file, which then got back changes made for the new one when it was opened.
+- **A new project nobody has changed leaves no file.** `Untitled.ecadproj` is made at the first change, so opening ECAD and closing it again adds nothing to the projects folder.

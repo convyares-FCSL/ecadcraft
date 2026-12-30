@@ -4,12 +4,12 @@
 use ecad_app::shell::reference_card::{DESCRIPTION, WHAT};
 use ecad_electrical::references::waiting;
 use ecad_model::PageId;
-use eframe::egui::{Event, Key, Modifiers, PointerButton, vec2};
+use eframe::egui::{Event, Key, vec2};
 use egui_kittest::kittest::Queryable;
 use serde_json::json;
 
-use crate::canvas::mouse::{Deltas, screen, shot};
-use crate::common::{ById, press};
+use crate::canvas::mouse::{Deltas, shot};
+use crate::common::{ById, click_page as click, press};
 use crate::pages::project_panel::doc;
 use crate::shell::on_the_demo::{H, demo};
 
@@ -45,17 +45,6 @@ fn look(h: &mut H) {
 fn show(h: &mut H, page: PageId) {
     h.state_mut().show_page(page).unwrap();
     h.run_steps(8);
-}
-
-fn click(h: &mut H, x: f64, y: f64) {
-    let at = screen(h, x, y);
-    h.event(Event::PointerMoved(at));
-    h.run_steps(2);
-    for pressed in [true, false] {
-        h.event(Event::PointerButton { pos: at, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE });
-        h.run_steps(2);
-    }
-    h.run_steps(30);
 }
 
 fn typed(h: &mut H, id: &str, text: &str) {

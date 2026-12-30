@@ -10,10 +10,13 @@
 //! - A channel has a switch, which is no part of the project. One that is off is at 0, is neither written nor read, and is left as it is by **Connect**.
 //!   A safety channel has none.
 //! - The value of a channel is there once it was live. It is grey while it is not: that is the last value.
+//! - The column **Checks** has what the checks of the drawing found on the channel, as in the I/O list ([`crate::checks::column`]). How the channel
+//!   stands with the PLC is no check, and stands before it.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
+use ecad_electrical::checks::marks;
 use ecad_electrical::commands::input::TextOrNumber;
 use ecad_electrical::lists::columns::{ListField, ListKind};
 use ecad_electrical::lists::commands::{Importlist, ImportlistParams};
@@ -27,13 +30,14 @@ use ecad_model::{DeviceId, Document};
 use ecad_text_macros::{en, tr};
 use ecad_widgets::pick::{Own, PickItem, PickList};
 use ecad_widgets::prim::{self, Button, Tone};
-use ecad_widgets::table::{Cell, Column, ColumnId, GroupHead, Table, TableEvent, TableSource, Width};
+use ecad_widgets::table::{Cell, Column, ColumnId, GroupHead, Holds, Table, TableEvent, TableSource, Width};
 use ecad_widgets::tokens::{size, space};
 use eframe::egui;
 
 use super::line;
 use super::marks::Mark;
 use super::{Tally, Unmatched, words};
+use crate::checks::column::{self, Checked, RowChecks};
 use crate::shell::app::App;
 use crate::simulation::manage::{Reading, framed, plain_table, renew};
 use crate::simulation::words::number;
@@ -105,6 +109,21 @@ struct Rows {
     is_live: bool,
     /// The row whose list is open, and what that offers.
     list: Option<(Chan, PickList)>,
+    /// What each is, as its checks are looked for.
+    places: HashMap<Chan, marks::Row>,
+    checks: RowChecks,
+}
+
+impl Checked for Rows {
+    column::kept!();
+
+    fn row_of(&self, key: Chan) -> marks::Row {
+        self.places.get(&key).cloned().unwrap_or_default()
+    }
+
+    fn called(&self, key: Chan) -> String {
+        self.called.get(&key).cloned().unwrap_or_default()
+    }
 }
 
 /// Whether a channel has no variable that the PLC knows.
@@ -190,7 +209,7 @@ impl TableSource for Rows {
         let channel = &row.channel;
         match col {
             // One that can't be joined has no switch, and says why at the end of its row.
-            IS_ON if matches!(row.stands, Stands::Safety | Stands::NotTried) => Cell::Empty,
+            IS_ON if matches!(row.stands, Stands::Safety | Stands::NotTried) => Cell::NotApplicable,
             IS_ON => Cell::Toggle(row.stands != Stands::Off),
             CHANNEL => Cell::Text(self.called.get(&key).cloned().unwrap_or_default()),
             TEXT => Cell::read(channel.text.clone().unwrap_or_default()),
@@ -231,6 +250,7 @@ impl TableSource for Rows {
                 let (says, tone) = self.stands(key, row);
                 if tone == Tone::Neutral { Cell::read(says) } else { Cell::Badge(says, tone) }
             }
+            column::CHECKS => self.checks_cell(key),
             _ => Cell::Empty,
         }
     }
@@ -302,9 +322,9 @@ pub(crate) struct Names {
 impl Default for Names {
     fn default() -> Names {
         let cols = vec![
-            Column::read(IS_ON.0, en!("simulation.plc.on"), Width::Fixed(58.0)).unsorted(),
-            Column::read(CHANNEL.0, en!("simulation.plc.channel"), Width::Initial(90.0)).unsorted(),
-            Column::read(TEXT.0, en!("simulation.plc.in_the_drawing"), Width::Initial(230.0)).unsorted(),
+            Column::read(IS_ON.0, en!("simulation.plc.on"), Width::Fixed(58.0)).unsorted().holds(Holds::Item).stays(),
+            Column::read(CHANNEL.0, en!("simulation.plc.channel"), Width::Initial(90.0)).unsorted().holds(Holds::Item).stays(),
+            Column::read(TEXT.0, en!("simulation.plc.in_the_drawing"), Width::Initial(230.0)).unsorted().holds(Holds::Description),
             Column::read(WAY.0, "", Width::Fixed(34.0)).unsorted(),
             Column::pick(VARIABLE.0, en!("simulation.plc.variable"), Width::Initial(320.0)).unsorted(),
             Column::read(LIST.0, "", Width::Fixed(42.0)).unsorted(),
@@ -312,6 +332,7 @@ impl Default for Names {
             Column::read(NOW.0, en!("shell.compare.now"), Width::Initial(90.0)).unsorted(),
             Column::read(DO.0, "", Width::Initial(170.0)).unsorted(),
             Column::read(STANDS.0, "", Width::Remainder).unsorted(),
+            column::column().unsorted(),
         ];
         Names {
             rows: Rows { cols, ..Rows::default() },
@@ -355,6 +376,11 @@ impl Names {
         self.rows.list = Some((edit.key, list));
     }
 
+    /// Brings the marks of the channels up to date; the row whose checks were asked for.
+    pub(in crate::simulation) fn follow_marks(&mut self, doc: &Document, marks: Option<&marks::Marks>) -> Option<column::Asked> {
+        column::follow(&mut self.table, &mut self.rows, doc, marks)
+    }
+
     /// How many names are suggested.
     pub(super) fn suggested(&self) -> usize {
         self.rows.rows.values().filter(|row| row.suggestion.is_some()).count()
@@ -377,7 +403,9 @@ impl Names {
         let keyed: Vec<(Chan, Row)> = rows.into_iter().filter_map(|row| Some((Chan::of(&row.channel.id)?, row))).collect();
         self.rows.keys = keyed.iter().map(|(key, _)| *key).collect();
         self.rows.called = keyed.iter().map(|(key, row)| (*key, called(&row.channel))).collect();
+        self.rows.places = keyed.iter().map(|(key, row)| (*key, reading.drawn.checked_as(&row.channel))).collect();
         self.rows.rows = keyed.into_iter().collect();
+        self.rows.checks.copied();
         self.rows.list = None;
         renew(&mut self.table, &self.rows);
         self.table.view.set_group(&self.rows, Some(SIDE));
@@ -460,6 +488,7 @@ impl App {
         }
         let to_pick = self.plc_names_to_pick();
         self.simulation.plc.names.offer(reading, to_pick.as_deref());
+        self.follow_marks();
         let room = ui.available_rect_before_wrap();
         framed(ui, room, "ecad.simulation.plc.names", |ui| self.names_table(ui));
     }
@@ -481,6 +510,9 @@ impl App {
         // The second of two quick clicks does not close what the first opened.
         let mut open = was_open.filter(|_| is_second && !is_picked && table.table.edit.is_none());
         for event in events {
+            if table.rows.asks_checks(&event) {
+                continue;
+            }
             match event {
                 TableEvent::Selected(keys) if is_click && table.table.cursor_col == Some(VARIABLE) => {
                     if let ([key], None) = (keys.as_slice(), &table.table.edit) {

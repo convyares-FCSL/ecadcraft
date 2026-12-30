@@ -1,6 +1,7 @@
 //! A pump that is stopped when no flow comes.
 
-use ecad_simulation::model::{Timer, TimerFunction};
+use ecad_model::objects::behaviour::TimerFunction;
+use ecad_simulation::model::Timer;
 
 use super::*;
 

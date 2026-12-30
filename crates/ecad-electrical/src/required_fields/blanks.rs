@@ -2,7 +2,7 @@
 //! for the fields the project requires.
 //!
 //! Kept by object: the Checks list reads an object's blanks again when that object changes ([`Blanks::set`]), and the
-//! counts follow. Only object types with a required field are read ([`Blanks::wants`]). A cable type some cable uses is
+//! counts follow, and what each counts ([`Counted`]). Only object types with a required field are read ([`Blanks::wants`]). A cable type some cable uses is
 //! counted once (a type no cable uses buys nothing). A device's rating is not counted here: `no-rating` lists each device
 //! with none. Some fields always hold a value ([`never_blank`]).
 
@@ -12,7 +12,9 @@ use ecad_model::Document;
 use ecad_model::objects::fields::{FieldId, Object};
 use ecad_model::objects::parts::PartLine;
 
-use crate::checks::{Key, Sentence};
+use crate::checks::counted::Counted;
+use crate::checks::shown::Place;
+use crate::checks::{About, Key, Sentence};
 use crate::reports::DeviceRow;
 use crate::required_fields::{Shown, required, shown};
 
@@ -34,6 +36,22 @@ const CHANNEL_FIELDS: [FieldId; 3] = [FieldId::ChannelText, FieldId::ChannelAddr
 
 /// The blank fields of one object (or of a few counted together), each with how many times.
 pub(crate) type Blank = BTreeMap<FieldId, usize>;
+
+/// Of objects counted together, which leave each field blank.
+pub(crate) type Who = BTreeMap<FieldId, Vec<Place>>;
+
+/// What the object kept under `key` is; `None` for one no check can name (a loose part, a cable type) and for the objects
+/// counted together.
+fn place_of(key: Key) -> Option<Place> {
+    Some(Place::About(match key {
+        Key::Bought(d) | Key::Strip(d) => About::Device(d),
+        Key::Wire(w) => About::Wire(w),
+        Key::Cores(k) => About::Cable(k),
+        Key::Enclosure(e) => About::Enclosure(e),
+        Key::Page(p) => About::Page(p),
+        _ => return None,
+    }))
+}
 
 fn add(counts: &mut Blank, f: FieldId, blank: bool) {
     if blank {
@@ -278,18 +296,22 @@ pub(crate) fn of_page(p: &ecad_model::Page) -> Blank {
     c
 }
 
-/// The blank fields of the project's details, and of its lists of locations and functions.
-pub(crate) fn of_project(doc: &Document) -> Blank {
-    let mut c = Blank::new();
+/// The blank fields of the project's details, and of its lists of locations and functions, with the entries that leave one
+/// blank.
+pub(crate) fn of_project(doc: &Document) -> (Blank, Who) {
+    let (mut c, mut who) = (Blank::new(), Who::new());
     let p = doc.project();
     for f in FieldId::of(Object::Project) {
         add(&mut c, f, f.info().is_some_and(|i| p.info.get(i).is_none()));
     }
-    let entries = p.locations.iter().map(|e| e.descriptions.is_empty());
-    for no_description in entries.chain(p.functions.iter().map(|e| e.descriptions.is_empty())) {
+    let entries = p.locations.iter().map(|e| (About::Location(e.id), e.descriptions.is_empty()));
+    for (entry, no_description) in entries.chain(p.functions.iter().map(|e| (About::Function(e.id), e.descriptions.is_empty()))) {
         add(&mut c, FieldId::DesignationDescription, no_description);
+        if no_description {
+            who.entry(FieldId::DesignationDescription).or_default().push(Place::About(entry));
+        }
     }
-    c
+    (c, who)
 }
 
 /// The blank fields of strip `d` and its accessories.
@@ -309,25 +331,30 @@ pub(crate) fn of_strip(d: &crate::terminal_strips::strip_model::StripData) -> Bl
 /// A gap is a value that is missing where one is needed: a slot in no node or with no number; a used or reserved
 /// channel with no description, no PLC variable, or no address typed or given by the rule; a slot with channels
 /// that has no start, typed or given. A spare channel has nothing to say, so it is no gap.
-pub(crate) fn of_plc(plc: &crate::plc::kept::Plc) -> Blank {
+pub(crate) fn of_plc(plc: &crate::plc::kept::Plc) -> (Blank, Who) {
     use crate::plc::node::NodeRef;
-    let (mut number, mut start) = (0, 0);
-    let mut channels = [0; CHANNEL_FIELDS.len()];
+    let (mut c, mut who) = (Blank::new(), Who::new());
+    let mut count = |f: FieldId, blank: bool, of: &[Place]| {
+        add(&mut c, f, blank);
+        if blank {
+            who.entry(f).or_default().extend(of);
+        }
+    };
     for slot in plc.slots.values() {
-        number += usize::from(slot.node == NodeRef::None || slot.slot_number.is_none());
+        let own = Place::About(About::Device(slot.id));
+        count(FieldId::SlotNumber, slot.node == NodeRef::None || slot.slot_number.is_none(), &[own]);
         if !slot.has_channels {
             continue;
         }
-        start += usize::from(!plc.blocks.contains_key(&slot.id));
+        count(FieldId::SlotAddress, !plc.blocks.contains_key(&slot.id), &[own]);
         for (i, ch) in slot.chans.range(..slot.channels).filter(|(_, ch)| !ch.state().is_free() && !ch.not_used) {
             let blank = [ch.text.is_none(), plc.address_of(slot.id, *i).0.is_none(), ch.plc_variable.is_none()];
-            for (n, blank) in channels.iter_mut().zip(blank) {
-                *n += usize::from(blank);
+            for (f, blank) in CHANNEL_FIELDS.into_iter().zip(blank) {
+                count(f, blank, &[own, Place::Channel(slot.id, *i)]);
             }
         }
     }
-    let counts = [(FieldId::SlotNumber, number), (FieldId::SlotAddress, start)].into_iter().chain(CHANNEL_FIELDS.into_iter().zip(channels));
-    counts.filter(|(_, n)| *n > 0).collect()
+    (c, who)
 }
 
 /// Blank counts by field, what each object leaves blank, and the project's rules as last read.
@@ -335,6 +362,10 @@ pub(crate) fn of_plc(plc: &crate::plc::kept::Plc) -> Blank {
 pub struct Blanks {
     counts: Blank,
     of: BTreeMap<Key, Blank>,
+    /// Which objects leave each required field blank.
+    who: BTreeMap<FieldId, Counted>,
+    /// The same of the objects counted together, by the key they are kept under.
+    together: BTreeMap<Key, Who>,
     /// Each counted field the project requires, with the name it is shown by.
     rules: Vec<(FieldId, Shown)>,
 }
@@ -353,6 +384,34 @@ impl Blanks {
 
     /// The object kept under `key` leaves `blank` blank now.
     pub(crate) fn set(&mut self, key: Key, blank: Blank) {
+        if let Some(p) = place_of(key) {
+            let was = self.of.get(&key);
+            for (f, _) in &self.rules {
+                let has = |b: &Blank| b.contains_key(f);
+                match (was.is_some_and(has), has(&blank)) {
+                    (false, true) => self.who.entry(*f).or_default().insert(p),
+                    (true, false) => self.who.entry(*f).or_default().remove(p),
+                    _ => {}
+                }
+            }
+        }
+        self.recount(key, blank);
+    }
+
+    /// The objects counted together under `key` leave `blank` blank now, those of `who`.
+    pub(crate) fn set_together(&mut self, key: Key, (blank, who): (Blank, Who)) {
+        let was = self.together.insert(key, who).unwrap_or_default();
+        let now = self.together.get(&key).into_iter().flatten();
+        for (f, _) in was.iter().chain(now).filter(|(f, _)| self.rules.iter().any(|(r, _)| r == *f)) {
+            let (was, now) = [&was, &self.together[&key]].map(|w| w.get(f).into_iter().flatten().copied().collect::<BTreeSet<Place>>()).into();
+            let kept = self.who.entry(*f).or_default();
+            was.difference(&now).for_each(|p| kept.remove(*p));
+            now.difference(&was).for_each(|p| kept.insert(*p));
+        }
+        self.recount(key, blank);
+    }
+
+    fn recount(&mut self, key: Key, blank: Blank) {
         for (f, n) in self.of.remove(&key).into_iter().flatten() {
             if let Some(c) = self.counts.get_mut(&f) {
                 *c = c.saturating_sub(n);
@@ -430,7 +489,7 @@ impl Blanks {
                 Shown::Own(label) => crate::checks::Fill::from(Sentence::new(label)),
                 Shown::Named(n) => crate::checks::Fill::from(n.clone()),
             };
-            out.push((*f, said.with("n", n).with("field", field)));
+            out.push((*f, said.with("n", n).with("field", field).counting(self.who.get(f).cloned().unwrap_or_default())));
         }
         out
     }

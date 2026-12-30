@@ -105,6 +105,9 @@ pub struct PartLine {
     /// The sizes of wire it takes: a terminal's clamp, a ferrule, a device's own terminals.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wire_sizes: Option<WireRange>,
+    /// What it does in a circuit (a timer's function, an emergency stop that stays), over the symbol of the device it is fitted to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub behaviour: Option<Box<crate::objects::behaviour::Said>>,
 }
 
 crate::word_enum! {
@@ -134,6 +137,12 @@ pub const LINK: &str = "Link";
 pub const WIRE_SIZES: &str = "Wire sizes it takes";
 /// What the contacts a part has are called (an English key; docs/reference/fields.md).
 pub const CONTACTS: &str = "Contacts";
+
+/// What the kind and the figures of a part in a circuit are called.
+pub const BEHAVIOUR: &str = "What it does";
+
+/// Why the part of anything but a device is refused when it says what it does in a circuit.
+pub const NO_BEHAVIOUR: &str = "only a device's main part and its accessories say what they do in a circuit";
 
 /// Why contacts on the part of anything but a device are refused.
 pub const NO_CONTACTS: &str = "only a device's main part and its accessories have contacts";
@@ -210,6 +219,7 @@ impl PartLine {
             "on_bom" => self.on_bom.map(|on| on.word().to_string()),
             "stock_length" => self.stock_length.map(|l| l.to_string()),
             "contacts" => (!self.contacts.is_empty()).then(|| self.contacts.to_string()),
+            "behaviour" => self.behaviour.as_ref().map(|said| said.to_string()),
             "wire_sizes" => self.wire_sizes.map(|r| r.to_string()),
             _ => None,
         }
@@ -277,6 +287,7 @@ impl PartLine {
             stock_length: self.stock_length.or(named.stock_length),
             contacts: if self.contacts.is_empty() { named.contacts.clone() } else { self.contacts.clone() },
             wire_sizes: self.wire_sizes.or(named.wire_sizes),
+            behaviour: self.behaviour.clone().or_else(|| named.behaviour.clone()),
         }
     }
 
@@ -331,6 +342,9 @@ impl PartLine {
         }
         if !self.contacts.is_empty() {
             return Some(NO_CONTACTS.to_string());
+        }
+        if self.behaviour.is_some() {
+            return Some(NO_BEHAVIOUR.to_string());
         }
         self.problem()
     }

@@ -2,6 +2,7 @@
 //! (docs/user/reports.md, "Consumables" and "Parts cut from stock"): the tick and Stock length in Properties, for a
 //! rail, a device's part and a loose item; the printed BOM's group, after the devices and before what has no part.
 
+use crate::common::{parts_list_by as grouped, run_laid_out as run};
 use ecad_app::shell::ListsView;
 use ecad_electrical::pages::generated::{Laid, TRow, sheets_of};
 use ecad_electrical::reports::BomRow;
@@ -9,16 +10,10 @@ use ecad_electrical::reports::kept::ReportModels;
 use ecad_model::objects::panel::PanelItemKind;
 use ecad_model::objects::parts::{OnBom, PartLine};
 use ecad_model::{GenKind, PanelItemId};
-use serde_json::{Value, json};
+use serde_json::json;
 
 use crate::pages::project_panel::doc;
 use crate::shell::on_the_demo::{H, demo};
-
-fn run(h: &mut H, id: &str, p: Value) -> Value {
-    let r = h.state_mut().cad.run(id, p.clone()).unwrap_or_else(|e| panic!("{id} {p}: {e}"));
-    h.run_steps(3);
-    r
-}
 
 fn type_into(h: &mut H, id: &str, text: &str) {
     use eframe::egui::{Key, Modifiers};
@@ -116,13 +111,6 @@ fn a_devices_part_and_a_loose_item_are_ticked_in_properties() {
     assert!(!bought(&mut h, "FERRULE-1")[0].consumable(), "nothing else is ticked with it");
     run(&mut h, "partline", json!({"device": k, "line": 1, "set": {"on_bom": "consumables"}}));
     assert!(bought(&mut h, "FERRULE-1")[0].consumable());
-}
-
-/// Group the parts list by `field`; `none` takes its headings off.
-fn grouped(h: &mut H, field: &str) {
-    let by =
-        if field == "none" { json!({"report": "Parts list", "no_group": true}) } else { json!({"report": "Parts list", "group": {"field": field}}) };
-    run(h, "report", by);
 }
 
 /// The laid BOM page and how many sheets it is said to take.

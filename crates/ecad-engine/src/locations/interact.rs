@@ -34,7 +34,7 @@ pub(crate) fn locationbox(s: &Session) -> R<Box<dyn Interactive>> {
     can_start(s)?;
     // The project's default: the drawing mode last chosen.
     let polyline = read(s, |p, _| Ok(p.defaults.box_polyline)).unwrap_or(false);
-    let mut tool = Frame { of: Of::Place(Says::default()), mode: Mode::Start, polyline, points: Vec::new(), drawn: None, anchors: Vec::new() };
+    let mut tool = Frame { of: Of::Place(BoxFor::default()), mode: Mode::Start, polyline, points: Vec::new(), drawn: None, anchors: Vec::new() };
     tool.load_anchors(s);
     Ok(Box::new(Safe(tool)))
 }
@@ -68,7 +68,7 @@ fn device_at(s: &Session, h: Handle) -> Option<DeviceId> {
 #[derive(Debug, Clone, PartialEq)]
 enum Of {
     /// A location box, and what was typed for it; nothing: it is asked once the box is drawn.
-    Place(Says),
+    Place(BoxFor),
     /// A device's outline, and the device once it is chosen.
     Device(Option<DeviceId>),
 }
@@ -83,22 +83,22 @@ enum Mode {
 
 /// A location and a function, either of which may be missing.
 #[derive(Debug, Clone, Default, PartialEq)]
-struct Says {
+struct BoxFor {
     location: Option<String>,
     function: Option<String>,
 }
 
-impl Says {
+impl BoxFor {
     /// `designation` as the location or the function.
-    fn one(aspect: Aspect, designation: String) -> Says {
+    fn one(aspect: Aspect, designation: String) -> BoxFor {
         match aspect {
-            Aspect::Location => Says { location: Some(designation), function: None },
-            Aspect::Function => Says { location: None, function: Some(designation) },
+            Aspect::Location => BoxFor { location: Some(designation), function: None },
+            Aspect::Function => BoxFor { location: None, function: Some(designation) },
         }
     }
 
     /// What a typed designation says: `+CP1`, `=F1`, or both one after the other. `None`: it starts with neither sign.
-    fn typed(text: &str) -> Option<Says> {
+    fn typed(text: &str) -> Option<BoxFor> {
         let text = text.trim();
         let split = |other: char| text.find(other).map_or((text, None), |i| (text.get(..i).unwrap_or(text), text.get(i..)));
         let (first, second) = match text.chars().next()? {
@@ -107,7 +107,7 @@ impl Says {
             _ => return None,
         };
         let own = |sign: char| [Some(first), second].into_iter().flatten().find(|t| t.starts_with(sign)).map(str::to_string);
-        Some(Says { location: own('+'), function: own('=') })
+        Some(BoxFor { location: own('+'), function: own('=') })
     }
 }
 
@@ -120,7 +120,7 @@ struct Frame {
     /// The box as drawn and its corners, once it asks what the box is for.
     drawn: Option<(boxes::Shape, Vec<Pt>)>,
     /// The device symbols on the page: anchor and what the device itself says.
-    anchors: Vec<(Pt, Says)>,
+    anchors: Vec<(Pt, BoxFor)>,
 }
 
 impl Frame {
@@ -136,7 +136,7 @@ impl Frame {
                     }
                     let device = doc.devices().get(&c);
                     let own = |a: Aspect| designations::shown(doc, a, device.and_then(|x| designations::device_key(x, a)).as_deref());
-                    Some((ecad_electrical::locations::anchor(doc, r)?, Says { location: own(Aspect::Location), function: own(Aspect::Function) }))
+                    Some((ecad_electrical::locations::anchor(doc, r)?, BoxFor { location: own(Aspect::Location), function: own(Aspect::Function) }))
                 })
                 .collect())
         })
@@ -160,7 +160,7 @@ impl Frame {
 
     /// The box is drawn as `shape`: ask what it is for, where nothing says it yet, else make it.
     fn finish(&mut self, s: &mut Session, shape: boxes::Shape) -> R<Step> {
-        if self.of != Of::Place(Says::default()) {
+        if self.of != Of::Place(BoxFor::default()) {
             return Ok(self.make(s, shape, None));
         }
         match read(s, |p, _| Ok(boxes::corners_of(p.ledger.document(), &shape)?)) {
@@ -188,11 +188,11 @@ impl Frame {
                     Aspect::Location => other("Choose a location, or type a new one."),
                     Aspect::Function => other("Choose a function, or type a new one."),
                 })?;
-                Says::one(choice.aspect, chosen)
+                BoxFor::one(choice.aspect, chosen)
             }
             Input::Text(t) | Input::Keyword(t) => {
                 // Without its sign it is of the kind that is asked for.
-                let says = Says::typed(&t).unwrap_or_else(|| Says::one(choice.aspect, format!("{}{}", choice.aspect.sign(), t.trim())));
+                let says = BoxFor::typed(&t).unwrap_or_else(|| BoxFor::one(choice.aspect, format!("{}{}", choice.aspect.sign(), t.trim())));
                 choice.description.clear();
                 says
             }
@@ -202,7 +202,7 @@ impl Frame {
         self.of = Of::Place(says);
         let step = self.make(s, shape.clone(), Some(&choice));
         if step == Step::Continue {
-            self.of = Of::Place(Says::default());
+            self.of = Of::Place(BoxFor::default());
             self.drawn = Some((shape, corners));
         }
         Ok(step)
@@ -216,7 +216,7 @@ impl Frame {
             boxes::Shape::Item(id) => (None, None, Some(id)),
         };
         let made = match &self.of {
-            Of::Place(Says { location, function }) => {
+            Of::Place(BoxFor { location, function }) => {
                 let (location, function) = (location.clone(), function.clone());
                 let description = asked.map(|c| c.description.trim().to_string()).filter(|d| !d.is_empty());
                 let label = asked.map(|c| c.label);
@@ -300,7 +300,7 @@ impl Frame {
                 }
                 (Mode::Polyline, "c" | "close") => self.close(s),
                 _ if self.points.is_empty() && matches!(self.of, Of::Place(_)) => {
-                    let says = Says::typed(&k).ok_or_else(|| other("Click a corner, or type a location (+CP1) or a function (=F1)."))?;
+                    let says = BoxFor::typed(&k).ok_or_else(|| other("Click a corner, or type a location (+CP1) or a function (=F1)."))?;
                     self.of = Of::Place(says);
                     Ok(Step::Continue)
                 }
@@ -456,7 +456,7 @@ impl Interactive for Frame {
                 Ok((choice.clone(), super::draw::label_entity(&draw, &label, Handle(0))))
             });
             if let Ok((choice, label)) = shown {
-                says = choice.designation.map(|d| Says::one(choice.aspect, d)).unwrap_or_default();
+                says = choice.designation.map(|d| BoxFor::one(choice.aspect, d)).unwrap_or_default();
                 name = Some(label);
             }
         }
@@ -477,15 +477,15 @@ impl Interactive for Frame {
 
 #[cfg(test)]
 mod tests {
-    use super::Says;
+    use super::BoxFor;
 
     #[test]
     fn a_typed_designation_says_a_location_a_function_or_both() {
-        let says = |l: Option<&str>, f: Option<&str>| Some(Says { location: l.map(str::to_string), function: f.map(str::to_string) });
-        assert_eq!(Says::typed(" +SITE+CP1 "), says(Some("+SITE+CP1"), None));
-        assert_eq!(Says::typed("=PUMP"), says(None, Some("=PUMP")));
-        assert_eq!(Says::typed("=PUMP+CP1"), says(Some("+CP1"), Some("=PUMP")));
-        assert_eq!(Says::typed("+CP1=PUMP"), says(Some("+CP1"), Some("=PUMP")));
-        assert_eq!(Says::typed("CP1"), None, "it does not say which it is");
+        let says = |l: Option<&str>, f: Option<&str>| Some(BoxFor { location: l.map(str::to_string), function: f.map(str::to_string) });
+        assert_eq!(BoxFor::typed(" +SITE+CP1 "), says(Some("+SITE+CP1"), None));
+        assert_eq!(BoxFor::typed("=PUMP"), says(None, Some("=PUMP")));
+        assert_eq!(BoxFor::typed("=PUMP+CP1"), says(Some("+CP1"), Some("=PUMP")));
+        assert_eq!(BoxFor::typed("+CP1=PUMP"), says(Some("+CP1"), Some("=PUMP")));
+        assert_eq!(BoxFor::typed("CP1"), None, "it does not say which it is");
     }
 }

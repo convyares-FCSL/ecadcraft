@@ -78,11 +78,11 @@ fn a_report_page_opens_the_list_it_is_made_from() {
     // A report page opens the list nearest to what it lists.
     for (name, home) in [
         ("Parts list", (Workspace::Devices, Tab::PartsList)),
-        ("Purchase list", (Workspace::Devices, Tab::PartsList)),
+        ("Purchase list", (Workspace::Devices, Tab::PurchaseList)),
         ("Wire list", (Workspace::Wiring, Tab::Wires)),
         ("Cable schedule", (Workspace::Wiring, Tab::Cables)),
         ("Cable types", (Workspace::Wiring, Tab::Cables)),
-        ("Connector plan", (Workspace::Terminals, Tab::Connectors)),
+        ("Connector plan", (Workspace::Wiring, Tab::Connectors)),
         ("Device list", (Workspace::Devices, Tab::Devices)),
         ("Terminal list", (Workspace::Terminals, Tab::TerminalList)),
         ("I/O list", (Workspace::Plc, Tab::IoList)),
@@ -194,7 +194,7 @@ fn a_location_is_typed_from_panels() {
     h.state_mut().set_workspace(Workspace::Panels);
     h.state_mut().shell.state.set_tab(Tab::PanelsManager);
     h.run_steps(6);
-    ribbon(&mut h, "Location");
+    ribbon(&mut h, "New location");
     assert_eq!(at(&h), (Workspace::Devices, Tab::Structure));
     for c in "+NEW9".chars() {
         h.event(eframe::egui::Event::Text(c.to_string()));
@@ -212,6 +212,8 @@ fn the_network_buttons_add_a_connection_and_go_to_its_fields() {
     let (_tmp, mut h, _) = demo("network-buttons");
     let n = crate::plc::counts_on_the_demo::node(&mut h, "plccpu", 4);
     let cpu = crate::plc::counts_on_the_demo::controller(&mut h, n);
+    // The one it came with, taken away.
+    h.state_mut().cad.run("networkconnection", serde_json::json!({"device": cpu.hex(), "connection": 1, "remove": true})).unwrap();
     crate::plc::counts_on_the_demo::pick(&mut h, n);
     h.state_mut().shell.state.set_tab(Tab::Network);
     h.run_steps(8);

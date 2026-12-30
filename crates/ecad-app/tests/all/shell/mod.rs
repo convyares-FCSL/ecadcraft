@@ -19,6 +19,7 @@ mod installed_fonts;
 pub(crate) mod keymap;
 pub(crate) mod look;
 pub(crate) mod messages;
+mod new_project;
 pub(crate) mod on_the_demo;
 pub(crate) mod paging;
 pub(crate) mod panels;

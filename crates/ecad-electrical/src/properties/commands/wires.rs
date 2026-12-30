@@ -46,7 +46,7 @@ pub(crate) static RULES: &[PropRule] = &[
 ];
 
 /// A cable's value by `setprop`: one `ModifyCable`. `cores` stores the cores it
-/// offers, `unused.<label>` and `drain.<label>` a core's purpose, `group.<label>` the pair or group it is in, `shield` and `cable_type` the typed fields; any other
+/// offers, `unused.<label>` and `drain.<label>` a core's purpose, `group.<label>` the pair or group it is in, `colour.<label>` its own colour, `shield` and `cable_type` the typed fields; any other
 /// key is refused.
 ///
 /// # Errors
@@ -57,6 +57,9 @@ pub(crate) fn cable_value(doc: &Document, o: ObjectRef, key: &str, value: Option
     let cab = doc.cables().get(&k).ok_or(CmdError::NotFound(ecad_model::Noun::Object))?;
     if let Some(core) = key.strip_prefix(crate::styles::cable::GROUP_PREFIX) {
         return crate::styles::cable::group_op(doc, k, core, value);
+    }
+    if let Some(core) = key.strip_prefix(crate::styles::cable::COLOUR_PREFIX) {
+        return crate::styles::cable::colour_op(doc, k, core, value);
     }
     if crate::styles::cable::is_purpose_key(key) {
         return Ok(crate::styles::cable::purpose_ops(doc, k, key, value)?.into_iter().next());
@@ -135,8 +138,18 @@ pub(crate) fn cable_value(doc: &Document, o: ObjectRef, key: &str, value: Option
         ));
     }
     if key == crate::cables::cores::CORES_KEY {
-        after.offer = value.map(crate::cables::cores::parse_core_offer).transpose()?;
+        let (offer, sizes) = value.map(crate::cables::cores::parse_cable_cores).transpose()?.unzip();
+        let sizes = sizes.flatten();
+        if sizes.as_ref().is_some_and(|s| s.stands(doc, cab)) {
+            return Ok(None);
+        }
+        after.offer = offer;
         crate::styles::cable::sync_offered_cores(doc, cab, &mut after);
+        crate::styles::cable::keep_under_a_list(doc, cab, &mut after);
+        // One record is written here, so a size is not taken off a core's wire.
+        if sizes.is_some_and(|s| !s.give(doc, cab, &mut after).is_empty()) {
+            return Err(CmdError::refused("A wire of this cable has a size of its own. Give the cores with `cableedit`, which clears it."));
+        }
     } else if key == crate::cables::CableField::Description.key() {
         after.set_value(key, value).map_err(|e| CmdError::refused(e.to_string()))?;
     } else {

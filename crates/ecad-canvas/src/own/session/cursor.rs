@@ -25,10 +25,10 @@ impl Session {
             let ortho = s.orthomode != shift;
             let origin = d.header.point("SNAPBASE").map(|p| p.xy()).filter(|p| p.is_finite()).unwrap_or(Vec2::ZERO);
             let grid = Grid { unit: s.snapunit, origin, angle: super::from_degrees(d.header.f64("SNAPANG", 0.0)) };
-            let beside = if s.snapmode && !prompt.on_grid { self.beside_grid(raw, &grid) } else { None };
+            let beside = if s.snapmode && !prompt.on_grid && !prompt.held { self.beside_grid(raw, &grid) } else { None };
             let grid = Grid { origin: beside.map_or(grid.origin, |by| grid.origin - by), ..grid };
             // A snap typed for this one point is still taken.
-            let kept = s.snapmode && (prompt.on_grid || beside.is_some());
+            let kept = prompt.held || (s.snapmode && (prompt.on_grid || beside.is_some()));
             let osmode = self.typed_snap().unwrap_or(if kept { mode::OFF } else { s.osmode });
             let aim = Aim {
                 look: Look { cursor: raw, aperture: pixel * s.aperture, osmode, base: prompt.base, deferred: prompt.deferred },

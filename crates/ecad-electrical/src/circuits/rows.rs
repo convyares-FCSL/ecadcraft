@@ -5,6 +5,7 @@ use super::upstream::{Breakers, Limit, Most, ReturnOf, Share, Upstream};
 use super::*;
 
 use crate::checks::{About, Check, Fill, Fix, KNOWN_LOADS_ONLY, Kind as CheckKind, Object, Sentence};
+use crate::styles::figures::Figures;
 
 /// Whether `k` is one of the rated kinds.
 pub(crate) fn is_rating_kind(k: CheckKind) -> bool {
@@ -348,7 +349,7 @@ pub fn rows(doc: &Document, r: &Rating) -> Vec<Check> {
 /// Whether a subject's wire type or cable type has a rated current (the **Use Datasheet** fix).
 pub(super) fn has_datasheet(doc: &Document, s: RatedSubject) -> bool {
     match s {
-        RatedSubject::Wire(c) => super::circuit::wire_sheet(doc, &wire::wire_draw(doc, c)).0.rated.is_some(),
+        RatedSubject::Wire(c) => Figures::of_draw(doc, &wire::wire_draw(doc, c)).continuous_amps().is_some(),
         RatedSubject::Cable(k) => super::circuit::cable_sheet(doc, cable::of(doc, k).as_ref()).rated.is_some(),
     }
 }
@@ -409,33 +410,32 @@ pub(crate) fn summary_rows(doc: &Document, k: &Kept) -> Vec<Check> {
     let t = k.tally_now();
     let mut out = Vec::new();
     let mut row = |kind: CheckKind, said: Sentence, fix: Option<Fix>| out.push(Check { kind, page: None, at: None, object: Object::None, said, fix });
-    if t.bundling_unset > 0 {
-        let said = if t.bundling_unset == 1 {
+    if t.bundling_unset.len() > 0 {
+        let said = if t.bundling_unset.len() == 1 {
             Sentence::new("1 panel wire has no bundling factor (\u{d7} 1.00 used)")
         } else {
-            Sentence::new("{n} panel wires have no bundling factor (\u{d7} 1.00 used)").with("n", t.bundling_unset)
+            Sentence::new("{n} panel wires have no bundling factor (\u{d7} 1.00 used)").with("n", t.bundling_unset.len())
         };
-        row(CheckKind::RatingBundlingUnset, said, Some(Fix::ChooseRatingTable));
+        row(CheckKind::RatingBundlingUnset, said.counting(t.bundling_unset.clone()), Some(Fix::ChooseRatingTable));
     }
-    if t.no_device > 0 {
-        let said = if t.no_device == 1 {
+    if t.no_device.len() > 0 {
+        let said = if t.no_device.len() == 1 {
             Sentence::new("1 rated wire or cable has no protective device upstream")
         } else {
-            Sentence::new("{n} rated wires and cables have no protective device upstream").with("n", t.no_device)
+            Sentence::new("{n} rated wires and cables have no protective device upstream").with("n", t.no_device.len())
         };
-        row(CheckKind::RatingNoDevice, said, Some(Fix::ShowRatedWires));
+        row(CheckKind::RatingNoDevice, said.counting(t.no_device.clone()), Some(Fix::ShowRatedWires));
     }
-    // Rated subjects lacking a value, and wires from a device or a supply with no rating data.
-    let no_data = t.no_data + k.unrated();
+    let no_data = t.no_data.len();
     if no_data > 0 {
         let said = if no_data == 1 {
             Sentence::new("1 wire or cable has no rating data")
         } else {
             Sentence::new("{n} wires and cables have no rating data").with("n", no_data)
         };
-        row(CheckKind::RatingNoData, said, Some(Fix::OpenStandards(ecad_model::StyleCatalogue::Wire)));
+        row(CheckKind::RatingNoData, said.counting(t.no_data.clone()), Some(Fix::OpenStandards(ecad_model::StyleCatalogue::Wire)));
     }
-    for ((what, id, size), n) in t.unsaid.iter().filter(|(_, n)| **n > 0) {
+    for ((what, id, size), of) in t.unsaid.iter().filter(|(_, of)| of.len() > 0) {
         use super::circuit::Unsaid;
         let said = match what {
             Unsaid::Amps => Sentence::new("{type} gives no amps for {size}: wires with no rated current {n}"),
@@ -448,31 +448,31 @@ pub(crate) fn summary_rows(doc: &Document, k: &Kept) -> Vec<Check> {
         };
         let shown = ecad_model::objects::wire::WireSize::parse(size).map_or_else(|| size.clone(), |s| s.shown());
         let name = ecad_model::registry::styles::name(doc, &crate::styles::wire::CATALOGUE, id);
-        let said = said.with("type", Fill::own(name)).with("size", shown).with("n", *n).also(id.text());
+        let said = said.with("type", Fill::own(name)).with("size", shown).with("n", of.len()).also(id.text()).counting(of.clone());
         row(CheckKind::RatingNoData, said, Some(Fix::OpenStandards(ecad_model::StyleCatalogue::Wire)));
     }
-    if t.assumed > 0 {
-        let said = if t.assumed == 1 {
+    if t.assumed.len() > 0 {
+        let said = if t.assumed.len() == 1 {
             Sentence::new("1 cable has no cable type; Cu, 70 \u{b0}C, class 5 assumed")
         } else {
-            Sentence::new("{n} cables have no cable type; Cu, 70 \u{b0}C, class 5 assumed").with("n", t.assumed)
+            Sentence::new("{n} cables have no cable type; Cu, 70 \u{b0}C, class 5 assumed").with("n", t.assumed.len())
         };
-        row(CheckKind::RatingAssumed, said, Some(Fix::OpenStandards(ecad_model::StyleCatalogue::Cable)));
+        row(CheckKind::RatingAssumed, said.counting(t.assumed.clone()), Some(Fix::OpenStandards(ecad_model::StyleCatalogue::Cable)));
     }
-    if t.no_current > 0 {
-        let said = if t.no_current == 1 {
+    if t.no_current.len() > 0 {
+        let said = if t.no_current.len() == 1 {
             Sentence::new("1 cable has no known current and no device; no volt drop")
         } else {
-            Sentence::new("{n} cables have no known current and no device; no volt drop").with("n", t.no_current)
+            Sentence::new("{n} cables have no known current and no device; no volt drop").with("n", t.no_current.len())
         };
-        row(CheckKind::RatingNoCurrent, said, None);
+        row(CheckKind::RatingNoCurrent, said.counting(t.no_current.clone()), None);
     }
     // Each reason is a row of its own, told apart by its word.
-    let wires = t.no_drop.iter().map(|(why, n)| (no_drop_said(*why).map(|(s, f)| (s.also("wires").also(why.word()), f)), *n));
-    let cables = t.cables_no_drop.iter().map(|(why, n)| (cables_no_drop_said(*why).map(|(s, f)| (s.also("cables").also(why.word()), f)), *n));
-    for (said, n) in wires.chain(cables).filter(|(_, n)| *n > 0) {
+    let wires = t.no_drop.iter().map(|(why, n)| (no_drop_said(*why).map(|(s, f)| (s.also("wires").also(why.word()), f)), n));
+    let cables = t.cables_no_drop.iter().map(|(why, n)| (cables_no_drop_said(*why).map(|(s, f)| (s.also("cables").also(why.word()), f)), n));
+    for (said, of) in wires.chain(cables).filter(|(_, of)| of.len() > 0) {
         if let Some((said, fix)) = said {
-            row(CheckKind::VoltdropMissing, said.with("n", n), Some(fix));
+            row(CheckKind::VoltdropMissing, said.with("n", of.len()).counting(of.clone()), Some(fix));
         }
     }
     // Never silent: a wire sized for less than what is upstream of it can give.

@@ -205,7 +205,8 @@ impl LoosePart {
     /// ([`crate::objects::parts::PartLine::problem`]).
     pub fn problem(&self) -> Option<String> {
         let contacts = || (!self.part.contacts.is_empty()).then(|| crate::objects::parts::NO_CONTACTS.to_string());
-        self.part.problem().or_else(contacts)
+        let behaviour = || self.part.behaviour.is_some().then(|| crate::objects::parts::NO_BEHAVIOUR.to_string());
+        self.part.problem().or_else(contacts).or_else(behaviour)
     }
 }
 

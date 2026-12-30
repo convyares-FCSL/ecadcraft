@@ -34,7 +34,7 @@ pub enum Workspace {
     /// Terminal strips and their bridges.
     Terminals,
     Plc,
-    /// Wires, cables and potentials.
+    /// Wires, cables, connectors and potentials.
     Wiring,
     /// Power and heat.
     Calculations,
@@ -157,11 +157,11 @@ impl Workspace {
             Workspace::Draw => {
                 &[Tab::Page, Tab::Place, Tab::Wire, Tab::Cable, Tab::Number, Tab::Modify, Tab::Annotate, Tab::Pages, Tab::Check, Tab::View]
             }
-            Workspace::Panels => &[Tab::PanelsManager, Tab::Layout, Tab::ThreeD, Tab::View],
-            Workspace::Devices => &[Tab::Devices, Tab::PartsList, Tab::Structure, Tab::View],
-            Workspace::Terminals => &[Tab::Strips, Tab::TerminalList, Tab::Connectors, Tab::View],
+            Workspace::Panels => &[Tab::Layout, Tab::ThreeD, Tab::PanelsManager, Tab::View],
+            Workspace::Devices => &[Tab::Devices, Tab::PartsList, Tab::PurchaseList, Tab::Structure, Tab::View],
+            Workspace::Terminals => &[Tab::Strips, Tab::TerminalList, Tab::View],
             Workspace::Plc => &[Tab::Cards, Tab::IoList, Tab::Network, Tab::View],
-            Workspace::Wiring => &[Tab::Wires, Tab::Cables, Tab::Potentials, Tab::View],
+            Workspace::Wiring => &[Tab::Wires, Tab::Cables, Tab::Connectors, Tab::Potentials, Tab::WireTypes, Tab::View],
             Workspace::Calculations => &[Tab::Power, Tab::Heat, Tab::View],
             Workspace::Release => &[Tab::Publish, Tab::Revisions, Tab::Checks, Tab::View],
             Workspace::Library => &[Tab::Symbols, Tab::Parts, Tab::TitleBlocks, Tab::Images, Tab::View],
@@ -174,7 +174,7 @@ impl Workspace {
         self.tabs().first().copied().unwrap_or(Tab::View)
     }
 
-    /// Whether its main view is about the page (Draw, Simulation, and Panels' layout editor and 3D card): another kind of page opened
+    /// Whether its main view is about the page (Draw, Simulation, and Panels' 2D Layout and 3D): another kind of page opened
     /// there is shown in Draw.
     pub fn shows_page(self, tab: Tab) -> bool {
         match self {
@@ -201,31 +201,37 @@ pub enum Tab {
     Pages,
     Check,
     View,
-    /// Panels ▸ Panels: the enclosures, rails and trunking of every location.
+    /// Panels ▸ Manage: the enclosure of every location, and what is in the one picked.
     PanelsManager,
+    /// Panels ▸ 2D Layout: the layout page.
     Layout,
+    /// Panels ▸ 3D: the layout page with the link to 3D beside it.
     ThreeD,
     Devices,
     Structure,
     Strips,
     /// Terminals ▸ Terminal list: every terminal of every strip, with what lands on its clamps.
     TerminalList,
-    /// Terminals ▸ Connectors: every pin, with what lands on its socket and its plug.
-    Connectors,
     Cards,
     /// PLC ▸ I/O list: every channel of every slot.
     IoList,
     Network,
     Wires,
     Cables,
+    /// Wiring ▸ Connectors: every pin, with what lands on its socket and its plug.
+    Connectors,
     Potentials,
+    /// Wiring ▸ Wire types: each type with its sizes, and the figures of each size.
+    WireTypes,
     Power,
     Heat,
     Publish,
     /// Release ▸ Checks: every check in the project.
     Checks,
-    /// Devices' parts list: one row per part with its quantity (the BOM).
+    /// Devices ▸ Parts list: one row per part with its quantity (the BOM).
     PartsList,
+    /// Devices ▸ Purchase list: what to order, one row per part for the whole project.
+    PurchaseList,
     Revisions,
     Symbols,
     Parts,
@@ -257,8 +263,8 @@ impl Tab {
             Tab::Pages => tr!("developer.debugger.pages"),
             Tab::Check => tr!("shell.workspace.check"),
             Tab::View => tr!("developer.debugger.view"),
-            Tab::PanelsManager => tr!("shell.workspace.panels"),
-            Tab::Layout => tr!("reports.detail.layout"),
+            Tab::PanelsManager => tr!("shell.workspace.manage"),
+            Tab::Layout => tr!("shell.workspace.layout_2d"),
             Tab::ThreeD => tr!("shell.workspace.three_d"),
             Tab::Devices => tr!("devices.panel.devices"),
             Tab::Structure => tr!("shell.workspace.structure"),
@@ -271,18 +277,20 @@ impl Tab {
             Tab::Wires => tr!("devices.renumber_dialog.wires"),
             Tab::Cables => tr!("devices.renumber_dialog.cables"),
             Tab::Potentials => tr!("shell.workspace.potentials"),
+            Tab::WireTypes => tr!("generated.wire_types"),
             Tab::Power => crate::text::label(crate::shell::LISTS_POWER),
             Tab::Heat => tr!("shell.workspace.heat"),
             Tab::Publish => tr!("shell.state.publish"),
             Tab::Checks => tr!("cables.list.checks"),
             Tab::PartsList => tr!("reports.list.parts_list"),
+            Tab::PurchaseList => tr!("reports.list.purchase_list"),
             Tab::Revisions => tr!("inspector.page.revisions"),
             Tab::Symbols => tr!("library.browser.symbols"),
             Tab::Parts => tr!("devices.detail.parts"),
             Tab::TitleBlocks => tr!("library.browser.title_blocks"),
             Tab::Images => tr!("library.images.tab"),
             Tab::Live => tr!("simulation.live"),
-            Tab::Manage => tr!("simulation.manage"),
+            Tab::Manage => tr!("shell.workspace.manage"),
         }
     }
 }
@@ -365,7 +373,7 @@ fn known_cards<'de, D: serde::Deserializer<'de>, T: Default + serde::de::Deseria
 #[serde(default)]
 pub struct ShellState {
     pub workspace: Workspace,
-    /// The tab each workspace last showed. One the ribbon no longer has is left out, so its workspace opens on its first.
+    /// The tab each workspace last showed. One the ribbon does not have is left out, so its workspace opens on its first.
     #[serde(deserialize_with = "known_tabs")]
     pub tabs: BTreeMap<Workspace, Tab>,
     /// The ribbon in one row at any window height (Preferences ▸ Layout); otherwise one row only
@@ -627,7 +635,19 @@ impl ShellState {
     pub fn from_stored(stored: Option<&str>) -> (ShellState, Option<String>) {
         let (mut state, line): (ShellState, _) = read(stored, tr!("shell.state.shell_layout"));
         state.interface_scale = usable_scale(state.interface_scale);
+        state.follow_tab();
         (state, line)
+    }
+
+    /// Show the tab the window was left on in the workspace it stands under, when the one it is stored for does not have it.
+    fn follow_tab(&mut self) {
+        let left_on = self.tabs.get(&self.workspace).copied().filter(|t| !self.workspace.tabs().contains(t));
+        let Some(tab) = left_on else { return };
+        if let Some(home) = Workspace::ALL.into_iter().find(|w| w.tabs().contains(&tab)) {
+            self.tabs.remove(&self.workspace);
+            self.workspace = home;
+            self.tabs.insert(home, tab);
+        }
     }
 
     /// The text stored under [`SHELL_KEY`].

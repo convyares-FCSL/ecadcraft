@@ -4,7 +4,6 @@
 //! `ECAD_TESTER_SHOTS` names a folder and a wgpu adapter exists; they are
 //! never committed.
 
-use std::path::PathBuf;
 use std::sync::Arc;
 
 use ecad_app::library::search;
@@ -13,24 +12,10 @@ use eframe::egui::{self, Event};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 
-use crate::canvas::mouse::{Deltas, doc, harness_with, ok, prompt, screen, shot, type_enter};
-use crate::common::pointer_to;
+use crate::canvas::mouse::{Deltas, doc, harness_with, ok, prompt, screen, type_enter};
+use crate::common::{pointer_to, save_shot as save};
 
 type H = Harness<'static, ecad_app::shell::app::App>;
-
-fn out() -> Option<PathBuf> {
-    let dir = std::env::var_os("ECAD_TESTER_SHOTS").map(PathBuf::from)?;
-    std::fs::create_dir_all(&dir).ok()?;
-    Some(dir)
-}
-
-fn save(h: &H, deltas: &Deltas, name: &str) {
-    if let Some(dir) = out()
-        && shot(h, deltas, &dir.join(name)).is_none()
-    {
-        eprintln!("no wgpu adapter: {name} skipped");
-    }
-}
 
 fn device(h: &mut H, tag: &str) -> DeviceId {
     let d = doc(h);
@@ -246,7 +231,7 @@ fn a_filter_on_devices_counts_what_it_shows_and_says_when_nothing_matches() {
     h.state_mut().set_workspace(ecad_app::shell::Workspace::Devices);
     h.run_steps(4);
     assert!(h.query_by_label("3 devices").is_some(), "every device, no filter");
-    let filter = "Filter Devices";
+    let filter = "Search Devices";
     h.get_by_label(filter).focus();
     h.run_steps(1);
     h.get_by_label(filter).type_text("-K02");

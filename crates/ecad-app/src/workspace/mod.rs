@@ -51,6 +51,8 @@ pub enum ListAction {
     JoinEnd(ecad_electrical::terminal_strips::strip_model::OpenLine),
     /// These cells of terminals went on the clipboard ([`App::terminals_copied`]).
     Copied(String),
+    /// Do this on the strips or terminals picked in Terminals \u{25b8} Strips; what it opens, it opens at the place.
+    Terminals(crate::commands::ribbon::TerminalsRun, Option<eframe::egui::Pos2>),
     /// Say this in the status line (the command line's echo).
     Say(String),
     /// Lists ▸ PLC's own steps, answered by the view ([`crate::plc::list::IoView::handle`]).
@@ -70,14 +72,17 @@ pub enum ListAction {
     /// list, Export PLC variables, the path row's OK, and unfold the free channels.
     AddNode,
     ImportVariables,
-    /// Make PLC variables for the picked slot's channels, and the page of a slot or node not drawn yet.
+    /// Make PLC variables for the picked slot's channels.
     MakeVariables,
-    MakePage,
+    /// Pick this tile too, or no longer; `to`, every tile from the picked one up to it.
+    PickTile {
+        tile: usize,
+        to: bool,
+    },
     /// Show the picked node in Properties, at its addresses.
     NodeAddresses,
-    /// Ask what to add in the node's first free place, and go to the picked slot's or node's page.
+    /// Ask what to add in the node's first free place.
     AddSlot,
-    GoSlotPage,
     ExportVariables,
     PathOk,
     Unfold,

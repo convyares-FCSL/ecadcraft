@@ -45,6 +45,9 @@ pub struct WiresizeParams {
     /// The copper in it, in kg/km.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub copper: Option<Option<TextOrNumber>>,
+    /// The web address of this size's own data sheet, where it is not the type's.
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub datasheet: Option<Option<String>>,
     /// The ferrule at each end of it that lands on a point.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub ferrule: Option<Option<FerruleParam>>,
@@ -65,6 +68,9 @@ pub struct SizeColourParam {
     /// The part number of this size in this colour.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub manufacturer_part_no: Option<String>,
+    /// The number the type's supplier has for it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub supplier_part_no: Option<String>,
 }
 
 /// A ferrule: what is left out stays, null clears it.
@@ -157,10 +163,14 @@ fn edited(mut line: SizeLine, p: &WiresizeParams) -> Result<SizeLine, CmdError> 
     if let Some(all) = &p.colours {
         let mut colours = Vec::new();
         for c in all {
-            let no = c.manufacturer_part_no.as_deref().map(str::trim).filter(|t| !t.is_empty());
+            let number = |no: &Option<String>| {
+                let no = no.as_deref().map(str::trim).filter(|t| !t.is_empty());
+                no.map(ecad_model::naming::text::Text::new).transpose().map_err(|e| CmdError::refused(format!("{e}.")))
+            };
             colours.push(SizeColour {
                 colours: Colours::parse(&c.colour).ok_or_else(|| CmdError::refused(format!("{:?} is no wire colour.", c.colour)))?,
-                manufacturer_part_no: no.map(ecad_model::naming::text::Text::new).transpose().map_err(|e| CmdError::refused(format!("{e}.")))?,
+                manufacturer_part_no: number(&c.manufacturer_part_no)?,
+                supplier_part_no: number(&c.supplier_part_no)?,
             });
         }
         line.colours = colours;
@@ -183,6 +193,9 @@ fn edited(mut line: SizeLine, p: &WiresizeParams) -> Result<SizeLine, CmdError> 
     }
     if let Some(v) = &p.copper {
         line.copper = figure("The copper", "kg/km", v.as_ref())?.map(KgPerKm);
+    }
+    if let Some(v) = &p.datasheet {
+        line.datasheet = crate::reports::commands::parts::web_address(ecad_model::objects::parts::DATASHEET, v.as_deref())?;
     }
     match &p.ferrule {
         Some(Some(f)) => line.ferrule = f.on(line.ferrule.as_ref())?,

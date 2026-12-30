@@ -7,6 +7,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_model::objects::styles::cable::CoreOffer;
+use ecad_model::objects::wire::Colours;
 use ecad_model::{Cable, Core, CoreId, CoreLabel, CorePosition, Document, Pt, StyleRef};
 
 use crate::cables::CableField;
@@ -29,12 +30,14 @@ pub struct Said {
     pub length: Option<String>,
     /// The core each wire crossed takes, in crossing order; else the type's cores in order.
     pub cores: Option<Vec<String>>,
+    /// The colours cores are given by hand, by label; the others are as their label or the type says.
+    pub colours: BTreeMap<String, Colours>,
 }
 
 impl Said {
     /// Whether it says more than which cable it is.
     pub fn of_a_new_cable(&self) -> bool {
-        self.cable_type.is_some() || self.length.is_some() || self.cores.is_some()
+        self.cable_type.is_some() || self.length.is_some() || self.cores.is_some() || !self.colours.is_empty()
     }
 }
 
@@ -119,11 +122,11 @@ fn too_few(name: &str, cores: usize, wires: usize) -> CmdError {
     CmdError::refused(format!("{name} has {cores}; the line crosses {crossed}. Choose a cable type with at least {wires} cores."))
 }
 
-/// Places the wires `found` on the cores of the new cable `cab`: those `said` names, else the cores in order. The cores
-/// placed.
+/// Places the wires `found` on the cores of the new cable `cab`: those `said` names, else the cores in order; and gives the
+/// cores the colours said. The cores placed.
 ///
 /// # Errors
-/// Fewer cores than wires; not one core for each wire; a core named twice, or one the cable type does not have.
+/// A colour for a core it does not have. Fewer cores than wires; not one core for each wire; a core named twice, or one the cable type does not have.
 pub(crate) fn place(doc: &Document, cab: &mut Cable, found: &Crossings, said: &Said) -> Result<BTreeSet<CoreId>, CmdError> {
     let wires = found.members.len();
     let has: Vec<String> = cab.cores.iter().filter_map(|c| c.label_str().map(str::to_string)).collect();
@@ -158,6 +161,12 @@ pub(crate) fn place(doc: &Document, cab: &mut Cable, found: &Crossings, said: &S
             Some(_) => cable::place_core(cab, label, m.position, Some(m.route)),
             None => cab.add_core(Core::at(m.position, None).placed(m.position, Some(m.route))),
         });
+    }
+    for (label, colours) in &said.colours {
+        match cab.cores.iter_mut().find(|c| c.label_str().is_some_and(|l| l.trim().eq_ignore_ascii_case(label.trim()))) {
+            Some(core) => core.colours = Some(colours.clone()),
+            None => return Err(CmdError::refused(format!("The new cable has no core {} to give a colour.", crate::cables::clip(label)))),
+        }
     }
     Ok(shows)
 }

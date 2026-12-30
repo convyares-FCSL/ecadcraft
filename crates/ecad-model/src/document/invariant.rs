@@ -20,7 +20,7 @@
 //! | I4 | A primitive item's geometry is finite | item | touched items |
 //! | I5 | A symbol item's definition exists | item → definition | touched items; items placing a touched definition |
 //! | I6 | A symbol item's placement is valid | item | touched items |
-//! | I7 | A definition's geometry is finite, its connection point keys are unique, and each bridge key is one of them or a placement key (`.s`, `.p`, a level key); its text slots are finite, for known device texts, one per text; its defaults use the known keys; it is not derived from its own origin | definition | touched definitions |
+//! | I7 | A definition's geometry is finite, its connection point keys are unique, and each bridge key is one of them or a placement key (`.s`, `.p`, a level key); its text slots are finite, for known device texts, one per text; its defaults use the known keys; what it does names its own points, and no two states of one function hold at once; it is not derived from its own origin | definition | touched definitions |
 //! | I8 | A connection point's device exists | connection point → device | touched connection points; connection points of a touched device |
 //! | I9 | A device's definition exists | device → definition | touched devices; devices using a touched definition |
 //! | I10 | A representation's subject exists | representation → device, conductor or cable | touched representations; representations of a touched subject |
@@ -46,6 +46,7 @@
 //! | I31 | An underlay is well formed and lies on an existing page, at most one per page | underlay → page | any underlay or page touched (every underlay: few) |
 //! | I32 | An image is well formed; every image a device links to exists, once each | device → image | touched images; touched devices; every device when an image is removed |
 //! | I33 | A placed image is well formed, and its image, page and layer exist | placed image → image, page, layer | any image, placed image, page or layer touched (every placed image: few) |
+//! | I34 | An attachment is well formed; no two tests share a name, and there is one shared setup at most | | any attachment touched (all of them: few) |
 //!
 //! Not invariants of the document: properties (other than a page's `folder`), layer names, project
 //! settings. Named versions are
@@ -69,7 +70,7 @@ use crate::document::op::{ObjectRef, Op};
 use crate::error::{ModelError, Result};
 use crate::geometry::point::PointKey;
 use crate::naming::id::{CableId, ConnectionPointId, DefinitionId, DeviceId, FolderId, ItemId, LayerId, PageId, RepresentationId, RouteId, WireId};
-use crate::{Cable, ConnectionPoint, Definition, Device, Document, Form, Item, ItemKind, Primitive, Representation, Subject, Wire};
+use crate::{Cable, ConnectionPoint, Definition, Device, Document, Form, Item, ItemKind, Representation, Subject, Wire};
 
 /// What a transaction created, modified or removed: the input of [`Document::check_touched`].
 ///
@@ -104,6 +105,8 @@ pub struct Touched {
     pub underlay_refs: bool,
     /// Images made, removed or changed.
     pub images: BTreeSet<crate::naming::id::ImageId>,
+    /// Attachments made, removed or changed.
+    pub attachments: BTreeSet<crate::naming::id::AttachmentId>,
     /// Placed images made, removed or changed.
     pub placed_images: BTreeSet<crate::naming::id::PlacedImageId>,
     /// An image, a placed image, a page or a layer made, removed or changed: I33 is checked for every placed image.
@@ -212,6 +215,9 @@ impl Touched {
                 self.images.insert(*id);
                 self.image_refs = true;
             }
+            Effect::Attachment { id, .. } => {
+                self.attachments.insert(*id);
+            }
             Effect::PlacedImage { id, .. } => {
                 self.placed_images.insert(*id);
                 self.image_refs = true;
@@ -310,6 +316,7 @@ impl Document {
         self.check_panel()?;
         self.check_underlays()?;
         self.check_images()?;
+        self.check_attachments()?;
         self.check_folder_order()?;
         for id in self.folders.keys() {
             self.check_folder(*id)?;
@@ -433,6 +440,25 @@ impl Document {
         Ok(())
     }
 
+    /// I34: every attachment is well formed, no two of one kind share a name, and there is one shared setup at most.
+    fn check_attachments(&self) -> Result<()> {
+        use crate::objects::attachment::AttachmentKind;
+        let mut names = BTreeSet::new();
+        for (id, x) in &self.attachments {
+            if let Some(p) = x.problem() {
+                return bad(format!("attachment {id}: {p}"));
+            }
+            let name = match x.kind {
+                AttachmentKind::Test => x.name.to_lowercase(),
+                AttachmentKind::SimulationSetup => String::new(),
+            };
+            if !names.insert((x.kind, name)) {
+                return bad(format!("attachment {id}: another {} is called {}", x.kind.name(), x.name));
+            }
+        }
+        Ok(())
+    }
+
     /// I32 and I33: every image and placed image. (A device's links are checked with the device.)
     fn check_images(&self) -> Result<()> {
         for (id, i) in &self.images {
@@ -466,6 +492,10 @@ impl Document {
         }
         if d.device_type.is_collection() && !d.network_connections.is_empty() {
             return bad(format!("device {id} is a PLC node: a network connection is one of its slots'"));
+        }
+        let parts = d.main.as_deref().into_iter().chain(d.accessories.iter().map(|a| &a.line));
+        if let Some(why) = d.behaviour.iter().chain(parts.filter_map(|l| l.behaviour.as_ref())).find_map(|b| b.problem()) {
+            return bad(format!("device {id} does not say well what it does: {why}"));
         }
         if d.images.len() > crate::objects::image::MAX_DEVICE_IMAGES {
             return bad(format!("device {id} links to more than {} images", crate::objects::image::MAX_DEVICE_IMAGES));
@@ -723,6 +753,9 @@ impl Document {
         }
         if touched.image_refs {
             self.check_images()?;
+        }
+        if !touched.attachments.is_empty() {
+            self.check_attachments()?;
         }
         if touched.images.iter().any(|i| !self.images.contains_key(i)) {
             for (id, d) in &self.devices {
@@ -1160,7 +1193,7 @@ impl Document {
 
 /// I7.
 fn check_definition(id: DefinitionId, d: &Definition) -> Result<()> {
-    if !d.graphics.iter().all(Primitive::is_finite) || !d.connection_points.iter().all(|t| t.at.is_finite()) {
+    if !d.graphics.iter().all(|g| g.is_finite()) || !d.connection_points.iter().all(|t| t.at.is_finite()) {
         return bad(format!("definition {id} has non-finite geometry"));
     }
     let keys: BTreeSet<&PointKey> = d.connection_points.iter().map(|t| &t.key).collect();
@@ -1186,6 +1219,10 @@ fn check_definition(id: DefinitionId, d: &Definition) -> Result<()> {
         && from.library_seq == own.library_seq
     {
         return bad(format!("definition {id} is derived from itself"));
+    }
+    let keys: Vec<PointKey> = d.connection_points.iter().map(|t| t.key.clone()).collect();
+    if let Some(why) = d.behaviour.problem(&keys, &d.device_type).or_else(|| d.states.problem(&d.graphics, &d.behaviour)) {
+        return bad(format!("definition {id} does not say well what it does: {why}"));
     }
     Ok(())
 }

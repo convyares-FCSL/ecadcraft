@@ -79,7 +79,7 @@ fn half_said_pulses_are_refused_and_write_nothing() {
     place(&mut h, "coil", (100.0, 200.0));
     let head = h.head();
     for (p, why) in [
-        (json!({"device": "-K01", "point": "A1", "name": "T1"}), "gives or expects"),
+        (json!({"device": "-K01", "point": "A1", "name": "T1"}), "given or expected"),
         (json!({"device": "-K01", "point": "A1", "use": "gives"}), "needs a `name`"),
         (json!({"device": "-K01", "use": "gives", "name": "T1"}), "one of them"),
         (json!({"device": "-K01", "point": "A1", "use": "gives", "name": " "}), "1 to 24 characters"),

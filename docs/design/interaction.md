@@ -41,10 +41,19 @@ With no command running:
 - A click anywhere inside a symbol's body picks the symbol, not only a click on its lines.
 - A plain click on empty paper clears the selection (Shift+click there keeps it).
 - Only a **press and drag** draws a selection window (left to right: inside it; right to left:
-  touching it). It replaces the selection; Shift+drag adds to it. A click never leaves a window
+  touching it), begun where a drag moves nothing. It replaces the selection; Shift+drag adds to it. A click never leaves a window
   following the pointer.
 - A plain click on a selected symbol's grip keeps the symbol picked; it does not start stretching
-  it. A symbol moves with the wheel's Move.
+  it.
+- On a schematic page a press and drag on a symbol moves it, or all that is selected when it is part of that: it is Grab with its
+  first point given by the press and the last by the button coming up. What a click there would take decides, so a press on a wire
+  or a text moves no symbol. With Shift or Ctrl held it moves nothing. With snap on, the symbol lands on the grid as near the
+  pointer as it can, wherever on it it is held.
+- On a panel layout page a press and drag on a device, a rail, a trunking run, a cut-out or a fitted plate moves it: it is Move with
+  its first two points given by the press and the last by the button coming up. With Shift held it moves nothing.
+- While something is dragged the line over the page has the prompt and says that Esc puts it back; the box at the pointer has only
+  the distance and the angle, on none of what moves. After it, the tip of what was put down waits until the pointer has been at rest
+  as long as for any tip.
 
 This is ECAD's own rule, applied after the page view has read the frame's clicks
 (`ecad-app/src/shell/clicks.rs`): picks never add up, whatever the `pickadd` setting says, and an
@@ -92,7 +101,7 @@ The project, not the drawing, is the truth; the page is always redrawn from it.
 ## Bounds on what a drawing may ask for
 
 Values that come from a file or from typing are hostile until checked, and what they make the
-engine draw is bounded too. One example: a two-colour wire draws its second colour as dashes, at
+engine draw is bounded too. One example: a wire of two or three colours draws the others over its first as dashes, at
 most 4,000 per wire and 20,000 per page (`cables/words.rs`, `MAX_DASHES`, `MAX_PAGE_DASHES`). A wire
 past the budget keeps its first colour, and the Checks list shows one warning per page
 (`dashes-left-out`). A file that asks for millions of dashes draws in one colour; it does not stop

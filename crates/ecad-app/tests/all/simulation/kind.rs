@@ -8,7 +8,7 @@ use ecad_app::simulation::script::Kept;
 use ecad_model::PageId;
 use ecad_simulation::run::State;
 use ecad_simulation::script::Script;
-use ecad_simulation::setup::kinds::{KindName, Of};
+use ecad_simulation::setup::kinds::{FunctionKind, Of};
 use ecad_widgets::Theme;
 use eframe::egui::{Key, PointerButton, Role};
 use egui_kittest::kittest::{NodeT, Queryable};
@@ -116,7 +116,7 @@ impl Stage {
     }
 
     /// Opens the form for what is drawn at `at`, by the first line of its right-click list.
-    pub(super) fn open_form(&mut self, at: [f64; 2]) {
+    pub(super) fn open_form(&mut self, at: impl super::stage::Place) {
         self.click_with(at, PointerButton::Secondary);
         self.wait(1);
         self.h.get_by_role_and_label(Role::Row, "Give it a kind\u{2026}").click();
@@ -149,8 +149,14 @@ impl Stage {
         self.h.query_all_by_label_contains(words).next().is_some()
     }
 
+    /// What the project's symbol called `name` says it is.
+    fn stored(&mut self, name: &str) -> Option<FunctionKind> {
+        let d = doc(&mut self.h);
+        d.definitions().values().filter(|d| d.name.as_str() == name).find_map(|d| d.behaviour.main.kind)
+    }
+
     /// The kinds of the settings: what each is for, and what it is.
-    fn kinds(&mut self) -> Vec<(Of, KindName)> {
+    fn kinds(&mut self) -> Vec<(Of, FunctionKind)> {
         let mut kinds = Vec::new();
         self.keep(|v| kinds = v.setup.kinds.iter().map(|k| (k.of.clone(), k.is)).collect());
         kinds
@@ -181,7 +187,7 @@ impl Stage {
 fn a_grey_safety_relay_works_once_its_kind_is_given_by_the_form_alone() {
     let mut s = Stage::new(Theme::DARK);
     let page = s.safety_page();
-    let before = (head(&mut s.h), doc(&mut s.h));
+    let before = doc(&mut s.h);
     s.enter();
     s.show(page);
     s.run_fed();
@@ -207,7 +213,9 @@ fn a_grey_safety_relay_works_once_its_kind_is_given_by_the_form_alone() {
     s.use_it();
     s.open_form(STOP);
     s.use_it();
-    assert_eq!(s.kinds(), [(Of::Symbol("safety_relay_31".into()), KindName::SafetyRelay), (Of::Symbol("estop_2nc".into()), KindName::Switch)]);
+    assert_eq!([s.stored("Safety relay"), s.stored("Emergency stop")], [Some(FunctionKind::SafetyRelay), Some(FunctionKind::Switch)]);
+    assert!(s.kinds().is_empty(), "the settings hold none of it");
+    let after = head(&mut s.h);
 
     let contactors = |s: &mut Stage| ["-K95", "-K96"].map(|k| s.state(k));
     assert_eq!((s.state("-K94"), contactors(&mut s)), (Some(State::WaitsForReset), [Some(State::Off); 2]));
@@ -218,14 +226,20 @@ fn a_grey_safety_relay_works_once_its_kind_is_given_by_the_form_alone() {
     s.wait(3);
     assert_eq!(contactors(&mut s), [Some(State::Off); 2]);
 
+    assert_eq!(head(&mut s.h), after, "trying it is no step");
+
     s.restart();
-    assert_eq!((head(&mut s.h), doc(&mut s.h)), before, "nothing of it is in the project");
     s.enter();
     s.show(page);
     s.press_ribbon(SimulationRun::Run);
     s.press_ribbon(SimulationRun::AllOn);
     s.wait(1);
     assert_eq!(s.state("-K94"), Some(State::WaitsForReset), "it is there next time");
+    s.press_ribbon(SimulationRun::Stop);
+    for _ in 0..2 {
+        s.run("undo", json!({}));
+    }
+    assert_eq!(doc(&mut s.h), before, "one step each");
 }
 
 #[test]
@@ -262,10 +276,14 @@ fn a_kind_is_for_every_device_with_the_symbol_or_for_one() {
     s.show(page);
     s.run_fed();
     s.open_form(STOP);
+    assert!(s.says("Stored with the symbol, in the project"));
     s.h.get_by_label("Only -S94").click();
     s.wait(1);
+    assert!(s.says("not in the project"));
+    let before = head(&mut s.h);
     s.use_it();
     assert_eq!([s.state("-S94"), s.state("-S95")], [Some(State::Off), Some(State::Unknown)]);
+    assert_eq!((s.kinds().len(), head(&mut s.h)), (1, before));
     s.tab(Tab::Manage);
     s.part("Settings");
     assert!(s.says("Switch or emergency stop"));
@@ -279,11 +297,11 @@ fn a_kind_is_for_every_device_with_the_symbol_or_for_one() {
     s.wait(1);
     s.use_it();
     assert_eq!([s.state("-S94"), s.state("-S95")], [Some(State::Off); 2]);
-    assert_eq!(s.kinds(), [(Of::Symbol("estop_2nc".into()), KindName::Switch)]);
+    assert!(s.kinds().is_empty() && s.stored("Emergency stop") == Some(FunctionKind::Switch));
 }
 
 #[test]
-fn a_kind_that_a_test_brings_is_taken_over_into_the_settings() {
+fn a_kind_that_a_test_brings_is_taken_over() {
     let mut s = Stage::new(Theme::DARK);
     let page = s.safety_page();
     s.enter();
@@ -298,10 +316,10 @@ fn a_kind_that_a_test_brings_is_taken_over_into_the_settings() {
     s.wait(1);
     s.h.get_by_label("Change its kind\u{2026}").click();
     s.wait(1);
-    assert!(s.says("The test \"Safety\" says this. The settings do not."));
-    s.h.get_by_label("Take over into the settings").click();
+    assert!(s.says("The test \"Safety\" says this."));
+    s.h.get_by_label("Take it over").click();
     s.wait(1);
-    assert_eq!(s.kinds(), [(Of::Symbol("safety_relay_31".into()), KindName::SafetyRelay)]);
+    assert!(s.kinds().is_empty() && s.stored("Safety relay") == Some(FunctionKind::SafetyRelay));
     s.press_ribbon(SimulationRun::DeleteTest);
 }
 
@@ -346,7 +364,7 @@ fn the_graph_stays_after_stop_until_the_next_run_with_its_columns_as_shown() {
     s.enter();
     s.run_fed();
     s.add_to_graph(super::stage::START, "Graph: on or off");
-    s.add_to_graph(super::graph::COIL, "Graph: on or off");
+    s.add_to_graph(super::stage::COIL, "Graph: on or off");
     s.click(super::stage::START);
     s.wait(5);
     let csv = |s: &mut Stage| {

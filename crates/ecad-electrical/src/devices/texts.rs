@@ -200,7 +200,7 @@ pub fn texts_for(
         };
         out.push((TextOf::Tag, t.to_string(), at, sizes.tag, h, v));
     }
-    let drawn = if labels.is_empty() { Vec::new() } else { drawn_lines(&def.graphics, |p| pl.apply(p)) };
+    let drawn = if labels.is_empty() { Vec::new() } else { drawn_lines(def.graphics.iter().map(|g| &g.shape), |p| pl.apply(p)) };
     for (of, label, at) in labels {
         if !at.is_finite() {
             continue;
@@ -273,7 +273,7 @@ pub(crate) fn drawn_lines<'a>(graphics: impl IntoIterator<Item = &'a ecad_model:
 /// Whether page point `p` of a symbol at `pl` lies inside one of its closed polylines (a box body).
 fn inside_body(def: &Definition, pl: &Placement, p: Pt) -> bool {
     let Some(q) = crate::devices::text_place::to_local(pl, p) else { return false };
-    def.graphics.iter().any(|g| match g {
+    def.graphics.iter().any(|g| match &g.shape {
         ecad_model::Primitive::Polyline { vertices, closed: true, .. } if vertices.len() >= 3 => {
             let mut inside = false;
             let mut j = vertices.len() - 1;
@@ -410,14 +410,19 @@ pub fn texts_beside(
     // `text.<kind>.style`), else `None` (the kind's project style).
     let own = |c: DeviceId, kind: TextKind| -> Option<ecad_model::look::OwnStyle> { crate::devices::beside::own_style(doc, c, kind, m) };
     let height_of = |c: DeviceId, kind: TextKind, project: f64| own(c, kind).map_or(project, |s| s.style.height);
-    for (rid, r) in doc.representations_on(page) {
-        if r.form != Form::Symbol {
-            continue;
-        }
-        let Some((def, pl)) = rep_definition(doc, r) else { continue };
-        if !pl.is_valid() {
-            continue;
-        }
+    // From the left of the page and then from its top: a label looks at those that already stand, so their order is the page's
+    // and never the ids'.
+    let mut symbols: Vec<_> = doc
+        .representations_on(page)
+        .filter(|(_, r)| r.form == Form::Symbol)
+        .filter_map(|(rid, r)| rep_definition(doc, r).map(|(def, pl)| (rid, r, def, pl)))
+        .filter(|(_, _, _, pl)| pl.is_valid())
+        .collect();
+    symbols.sort_by(|a, b| crate::wires::label_rule::left_then_up(a.3.origin, b.3.origin).then(a.0.cmp(&b.0)));
+    for labels in by_rep.values_mut() {
+        labels.sort_by(|(_, _, a), (_, _, b)| crate::wires::label_rule::left_then_up(*a, *b));
+    }
+    for (rid, r, def, pl) in symbols {
         // A reference arrow (a drawing aid) shows the number of its wire instead, at its fixed place behind the arrow.
         if let Subject::Aid(a) = r.subject {
             let target = TextTarget { page: Some(page), representation: Some(rid), run: run_rule(doc, r), ..TextTarget::default() };
@@ -544,7 +549,7 @@ pub fn texts_beside(
                 {
                     use ecad_model::Compass8 as C;
                     let (lo, hi) = label_anchor_box(doc, r, t, *point, symbol_box);
-                    let own = drawn_lines(&def.graphics, |p| pl.apply(p));
+                    let own = drawn_lines(def.graphics.iter().map(|g| &g.shape), |p| pl.apply(p));
                     let corners = [C::Se, C::Ne, C::Sw, C::Nw].map(|c| turned(crate::devices::text_place::beside(lo, hi, c, label_gap(doc, height))));
                     let clear =
                         corners.into_iter().map(|x| (x, box_at(x))).filter(|(_, b)| !on_wire(*b) && !own.iter().any(|(p, q)| too_close(*b, *p, *q)));

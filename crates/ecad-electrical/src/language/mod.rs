@@ -208,6 +208,7 @@ pub fn touched(effects: &Effects<'_>) -> bool {
         | Effect::PanelItem { .. }
         | Effect::Underlay { .. }
         | Effect::Image { .. }
+        | Effect::Attachment { .. }
         | Effect::PlacedImage { .. }
         | Effect::DeviceLink { .. }
         | Effect::CheckChoice

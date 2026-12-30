@@ -15,9 +15,10 @@ use crate::own::geom;
 
 const PAD: f32 = 6.0;
 
-/// Draws them at the pointer, with the `notes` under it. `asked`: what the command asks is shown, and whether its values are
+/// Draws them at the pointer, with the `notes` under it. While shapes are dragged, only their distance and angle, clear of `dragged`,
+/// where the shapes and what is joined to them are. `asked`: what the command asks is shown, and whether its values are
 /// shown on the object already (`grip_values`), so that only the prompt and its options are.
-pub(super) fn draw(app: &mut CadApp, p: &egui::Painter, pointer: Pos2, notes: &[Note], asked: Option<bool>) {
+pub(super) fn draw(app: &mut CadApp, p: &egui::Painter, pointer: Pos2, notes: &[Note], dragged: &[Rect], asked: Option<bool>) {
     app.cmd.option_rows.clear();
     // It stays where it is while the options are listed, so they can be reached, and nothing else shows there.
     let (at, notes) = match app.cmd.options {
@@ -33,8 +34,18 @@ pub(super) fn draw(app: &mut CadApp, p: &egui::Painter, pointer: Pos2, notes: &[
         let size = a.size();
         list.map_or(size, |l| vec2(size.x.max(l.x), size.y + LIST_GAP + l.y))
     });
-    let Some(r) = beside::lay_out(p, at, size, notes) else { return };
-    let Some(asked) = asked else { return };
+    let Some(asked) = asked else {
+        beside::lay_out(p, at, None, notes);
+        return;
+    };
+    let r = if app.session.current_prompt().is_some_and(|p| p.dragged) {
+        let mut taken = beside::lay_out(p, at, None, notes).1;
+        taken.extend(dragged);
+        Some(beside::clear_of(p.clip_rect(), at, asked.size(), &taken))
+    } else {
+        beside::lay_out(p, at, size, notes).0
+    };
+    let Some(r) = r else { return };
     let note = Rect::from_min_size(r.min, asked.size());
     asked.paint(p, note);
     list_options(app, p, note, pointer);
@@ -66,7 +77,7 @@ fn ask(app: &CadApp, p: &egui::Painter, fields: bool) -> Option<Asked> {
     let prompt = app.session.current_prompt()?;
     let show_prompt = app.session.settings.dynprompt;
     let options = show_prompt && !prompt.keywords.is_empty();
-    let message = if show_prompt { i18n::t(&prompt.message) } else { "" };
+    let message = if show_prompt && !prompt.dragged { i18n::t(&prompt.message) } else { "" };
     let frame = typing::frame(app).filter(|_| !fields);
     let boxes = frame.zip(app.canvas.cursor).and_then(|(f, c)| {
         // An angle round the base has one box.
@@ -78,7 +89,7 @@ fn ask(app: &CadApp, p: &egui::Painter, fields: bool) -> Option<Asked> {
         Some((f.relative(), value_boxes(app, &f, &entry, c)))
     });
     let content = if let Some((relative, boxes)) = boxes {
-        lay_boxes(p, message, relative, &boxes)
+        lay_boxes(p, message, relative && !prompt.dragged, &boxes)
     } else if show_prompt {
         let typed = format!("{}{}", app.cmd.buffer, app.cmd.unfinished);
         let real = |v: f64| distance(v * app.session.read_in().scale);
@@ -160,7 +171,8 @@ impl Asked {
                 Content::Words(words) => words.size() + vec2(2.0 * PAD, 8.0),
                 Content::Boxes { message, mark, boxes } => {
                     let width: f32 = boxes.iter().map(|b| PAD + b.label.size().x + 3.0 + b.width).sum();
-                    vec2(3.0 * PAD + message.size().x + mark.size().x + width, box_height(message) + 2.0 * PAD - 2.0)
+                    let words = if message.text().is_empty() { 0.0 } else { PAD + message.size().x };
+                    vec2(2.0 * PAD + words + mark.size().x + width, box_height(message) + 2.0 * PAD - 2.0)
                 }
             }
     }
@@ -183,7 +195,7 @@ impl Asked {
         };
         let (cy, box_h) = (r.center().y, box_height(&message));
         let mut x = r.left() + PAD;
-        for (g, gap) in [(message, PAD), (mark, 0.0)] {
+        for (g, gap) in [(message, PAD), (mark, 0.0)].into_iter().filter(|(g, _)| !g.text().is_empty()) {
             let size = g.size();
             p.galley(pos2(x, cy - size.y / 2.0), g, t.text_2);
             x += size.x + gap;

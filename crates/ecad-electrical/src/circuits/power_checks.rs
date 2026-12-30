@@ -22,6 +22,8 @@ use ecad_model::document::effect::Effect;
 use ecad_model::naming::numbering::Places;
 use ecad_model::{DeviceId, Document, EnclosureId, ObjectRef};
 
+use crate::checks::counted::Counted;
+use crate::checks::shown::Place;
 use crate::checks::{About, Check, Fill, Fix, KNOWN_LOADS_ONLY, Key, Kind, Object, Sentence};
 use crate::circuits::budget::{self, Budget, CurrentFrom, SourceBudget};
 use crate::circuits::links::Links;
@@ -63,6 +65,7 @@ pub(crate) fn touches(effect: &Effect<'_>) -> bool {
         | Effect::PanelItem { .. }
         | Effect::Underlay { .. }
         | Effect::Image { .. }
+        | Effect::Attachment { .. }
         | Effect::PlacedImage { .. }
         | Effect::DeviceLink { .. } => false,
     }
@@ -89,7 +92,7 @@ pub(super) struct Tallies {
     /// The sources with a rated current. With none, only what is wrong with the data has rows.
     rated: BTreeSet<SourceKey>,
     /// The loads under a source with no current and no power.
-    no_data: BTreeSet<DeviceId>,
+    no_data: Counted,
     /// The potentials each source gives, and how many sources give each.
     gives: BTreeMap<SourceKey, Vec<String>>,
     given: BTreeMap<String, usize>,
@@ -134,9 +137,9 @@ impl Tallies {
             let missing =
                 |b: &SourceBudget| b.load_of(d).is_some_and(|l| l.from == CurrentFrom::NoData) || b.branches_of(d).any(|x| x.from.is_missing());
             if links.feeding(d).filter_map(|k| sums.sources.get(k)).any(missing) {
-                self.no_data.insert(d);
+                self.no_data.insert(Place::About(About::Device(d)));
             } else {
-                self.no_data.remove(&d);
+                self.no_data.remove(Place::About(About::Device(d)));
             }
         }
     }
@@ -456,7 +459,14 @@ impl Rows<'_> {
             } else {
                 Sentence::new("{n} loads under sources have no current and no power").with("n", count)
             };
-            out.push(Check { kind: Kind::PowerNoLoadData, page: None, at: None, object: Object::None, said, fix: None });
+            out.push(Check {
+                kind: Kind::PowerNoLoadData,
+                page: None,
+                at: None,
+                object: Object::None,
+                said: said.counting(self.tallies.no_data.clone()),
+                fix: None,
+            });
         }
         let checked = |name: &str| doc.settings().wiring.potential(name).is_none_or(|p| p.checked);
         let mut unfed = self.tree.unfed.clone();

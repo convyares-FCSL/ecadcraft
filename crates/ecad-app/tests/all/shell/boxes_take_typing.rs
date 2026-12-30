@@ -37,10 +37,10 @@ fn values(h: &H) -> Vec<String> {
 fn a_box_beside_terminals_wires_and_potentials_takes_typing() {
     let (_tmp, mut h, _) = demo("boxes");
     h.set_size(eframe::egui::vec2(1920.0, 1600.0));
-    for (workspace, tab, read) in [
-        (Workspace::Terminals, Tab::Strips, &["Position", "Level", "Terminal type"][..]),
-        (Workspace::Wiring, Tab::Wires, &["Number", "Potential", "Wire type", "Colour", "Size"]),
-        (Workspace::Wiring, Tab::Potentials, &["Name", "Kind", "Supply", "Prefix"]),
+    for (workspace, tab, read, set) in [
+        (Workspace::Terminals, Tab::Strips, &["Level"][..], &["Position", "Terminal type"][..]),
+        (Workspace::Wiring, Tab::Wires, &["From", "To", "Cable"], &["Number", "Potential", "Wire type", "Colour", "Size"]),
+        (Workspace::Wiring, Tab::Potentials, &["Wires", "Current drawn"], &["Name", "Description", "Kind", "Supply", "Prefix"]),
     ] {
         h.state_mut().choose_workspace(workspace);
         h.state_mut().shell.state.set_tab(tab);
@@ -60,6 +60,13 @@ fn a_box_beside_terminals_wires_and_potentials_takes_typing() {
         let shown = values(&h);
         for label in read {
             assert!(shown.iter().any(|w| w.starts_with(&format!("{label}: "))), "{tab:?}: {label} is read: {shown:?}");
+        }
+        for label in set {
+            let (panel, boxes) = (body(&h), boxes(&h));
+            let named = |n: &Node| n.accesskit_node().label().is_some_and(|l| l == *label || l.starts_with(&format!("{label}: ")));
+            let in_a_box = |n: &Node| panel.contains_rect(n.rect()) && boxes.iter().any(|b| b.expand(1.0).contains(n.rect().center()));
+            let field = [Role::TextInput, Role::Button].into_iter().flat_map(|r| h.query_all_by_role(r)).any(|n| named(&n) && in_a_box(&n));
+            assert!(field, "{tab:?}: {label} is set in a box: {shown:?}");
         }
         for at in boxes(&h) {
             // What stands in the box: an entry that takes what is typed, or a choice that opens its list.

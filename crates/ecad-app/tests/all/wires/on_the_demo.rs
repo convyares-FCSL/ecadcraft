@@ -13,12 +13,12 @@ use crate::common::click;
 use crate::pages::project_panel::{doc, ok};
 use crate::shell::on_the_demo::{H, demo};
 
-/// Page 1 of the demo with two coils placed clear of its drawing, -K09 at (150, 140) and -K10 at (180, 140) (A1 5
+/// Page 1 of the demo with two coils placed clear of its drawing, -K09 at (150, 120) and -K10 at (180, 120) (A1 5
 /// above, A2 5 below), and the view round them.
 fn coils_on_page_one(h: &mut H) {
-    ok(h, r#"place {"symbol":"coil","at":[150,140],"tag":"K09"}"#);
-    ok(h, r#"place {"symbol":"coil","at":[180,140],"tag":"K10"}"#);
-    h.state_mut().cad.run("zoom", json!({"mode": "window", "p1": [100, 110], "p2": [200, 190]})).unwrap();
+    ok(h, r#"place {"symbol":"coil","at":[150,120],"tag":"K09"}"#);
+    ok(h, r#"place {"symbol":"coil","at":[180,120],"tag":"K10"}"#);
+    h.state_mut().cad.run("zoom", json!({"mode": "window", "p1": [100, 90], "p2": [200, 190]})).unwrap();
     // The tool card stands clear of where the wires are drawn.
     h.state_mut().shell.state.tool_card.spot = ecad_app::shell::tool_card::Spot::TopRight;
     h.run_steps(3);
@@ -73,7 +73,7 @@ fn a_potential_chosen_in_the_wire_tool_reaches_the_lists_and_the_sheet() {
     coils_on_page_one(&mut h);
     let before = doc(&mut h).wires().keys().copied().collect();
     wire_tool_with_l1(&mut h);
-    clicks(&mut h, &[(150.0, 135.0), (180.0, 135.0)]);
+    clicks(&mut h, &[(150.0, 115.0), (180.0, 115.0)]);
     let new = new_wires(&mut h, &before);
     assert_eq!(new.len(), 1, "one wire drawn: {:?}", h.state().cad.session.log.iter().rev().take(3).collect::<Vec<_>>());
     carries_l1(&mut h, new[0]);
@@ -87,13 +87,13 @@ fn a_potential_chosen_for_a_free_line_reaches_the_wire_it_becomes() {
     coils_on_page_one(&mut h);
     let before = doc(&mut h).wires().keys().copied().collect();
     wire_tool_with_l1(&mut h);
-    clicks(&mut h, &[(120.0, 170.0), (150.0, 145.0)]);
+    clicks(&mut h, &[(120.0, 150.0), (150.0, 125.0)]);
     assert!(new_wires(&mut h, &before).is_empty(), "a line with a free end carries no wire");
     // Back to auto, so only the line can give the wire its potential.
     button(&mut h, "Wire (W)");
     type_enter(&mut h, "P");
     type_enter(&mut h, "auto");
-    clicks(&mut h, &[(120.0, 170.0), (180.0, 145.0)]);
+    clicks(&mut h, &[(120.0, 150.0), (180.0, 125.0)]);
     let new = new_wires(&mut h, &before);
     assert_eq!(new.len(), 1, "the wire forms: {:?}", h.state().cad.session.log.iter().rev().take(3).collect::<Vec<_>>());
     carries_l1(&mut h, new[0]);
@@ -109,18 +109,18 @@ fn the_wire_tool_stays_on_until_esc_and_a_double_click_ends_a_free_line() {
     let before = doc(&mut h).wires().keys().copied().collect();
     let routes = doc(&mut h).routes().len();
     button(&mut h, "Wire (W)");
-    clicks(&mut h, &[(150.0, 135.0), (180.0, 135.0)]);
+    clicks(&mut h, &[(150.0, 115.0), (180.0, 115.0)]);
     assert!(prompt(&h).starts_with("Specify next point"), "the next wire starts on -K10:A2: {}", prompt(&h));
-    clicks(&mut h, &[(180.0, 135.0)]);
+    clicks(&mut h, &[(180.0, 115.0)]);
     assert!(prompt(&h).starts_with("Specify first point of wire"), "a double-click there drops that start: {}", prompt(&h));
-    clicks(&mut h, &[(150.0, 145.0), (165.0, 170.0), (180.0, 145.0), (180.0, 145.0)]);
+    clicks(&mut h, &[(150.0, 125.0), (165.0, 150.0), (180.0, 125.0), (180.0, 125.0)]);
     assert_eq!(new_wires(&mut h, &before).len(), 2, "two wires in one run");
     // A double-click on a free point: the line ends there.
-    clicks(&mut h, &[(105.0, 155.0), (105.0, 125.0), (105.0, 125.0)]);
+    clicks(&mut h, &[(105.0, 135.0), (105.0, 105.0), (105.0, 105.0)]);
     assert!(prompt(&h).starts_with("Specify first point of wire"), "the double-click ended the line: {}", prompt(&h));
     assert_eq!(doc(&mut h).routes().len(), routes + 3, "the free line is kept");
     // Another tool with a line begun: the line is dropped, and that is said.
-    clicks(&mut h, &[(110.0, 120.0), (130.0, 120.0)]);
+    clicks(&mut h, &[(110.0, 100.0), (130.0, 100.0)]);
     h.state_mut().cad.session.cancel();
     h.run_steps(2);
     assert!(h.state().cad.session.running.is_none(), "the tool is left");
@@ -138,7 +138,7 @@ fn a_potential_is_picked_from_the_list_while_drawing() {
     coils_on_page_one(&mut h);
     let before = doc(&mut h).wires().keys().copied().collect();
     button(&mut h, "Wire (W)");
-    clicks(&mut h, &[(150.0, 135.0)]);
+    clicks(&mut h, &[(150.0, 115.0)]);
     // The line stays where it was when the pointer moves onto it from the page.
     let line = |h: &H| h.get_by_id("ecad.wire.card.potential").rect();
     let still = line(&h);
@@ -151,7 +151,7 @@ fn a_potential_is_picked_from_the_list_while_drawing() {
     }
     h.get_by_label("24V").click();
     h.run_steps(4);
-    clicks(&mut h, &[(180.0, 135.0)]);
+    clicks(&mut h, &[(180.0, 115.0)]);
     let new = new_wires(&mut h, &before);
     assert_eq!(new.len(), 1);
     assert_eq!(
@@ -252,23 +252,23 @@ fn wires_are_drawn_orthogonally_with_the_corner_picked_by_the_mouse() {
     let (_tmp, mut h, _) = demo("b1ortho");
     coils_on_page_one(&mut h);
     button(&mut h, "Wire (W)");
-    clicks(&mut h, &[(150.0, 135.0)]);
+    clicks(&mut h, &[(150.0, 115.0)]);
     // The preview before the click: two legs, not one slanted line.
-    let to = screen(&h, 185.0, 120.0);
+    let to = screen(&h, 185.0, 100.0);
     crate::common::pointer_to(&mut h, to);
     let cursor = h.state().cad.canvas.cursor.unwrap();
     let legs = h.state().cad.session.preview(cursor).iter().filter(|e| matches!(e.kind, ecad_canvas::doc::EntityKind::Line(_))).count();
     assert_eq!(legs, 2, "the preview shows the corner");
-    clicks(&mut h, &[(185.0, 120.0), (185.0, 120.0)]);
+    clicks(&mut h, &[(185.0, 100.0), (185.0, 100.0)]);
     let line = |h: &mut H, from: Pt| doc(h).routes().values().find(|r| r.points.first() == Some(&from)).map(|r| r.points.clone());
-    assert_eq!(line(&mut h, Pt::new(150.0, 135.0)), Some(vec![Pt::new(150.0, 135.0), Pt::new(150.0, 120.0), Pt::new(185.0, 120.0)]));
+    assert_eq!(line(&mut h, Pt::new(150.0, 115.0)), Some(vec![Pt::new(150.0, 115.0), Pt::new(150.0, 100.0), Pt::new(185.0, 100.0)]));
     // Further up than across: the vertical leg first; Undo takes the click and its corner.
-    clicks(&mut h, &[(150.0, 145.0), (140.0, 170.0)]);
+    clicks(&mut h, &[(150.0, 125.0), (140.0, 150.0)]);
     assert!(prompt(&h).contains("Enter: end the line here"), "two points or more: {}", prompt(&h));
     type_enter(&mut h, "U");
     assert!(prompt(&h).starts_with("Specify next point or"), "back to the first point alone: {}", prompt(&h));
-    clicks(&mut h, &[(140.0, 170.0), (140.0, 170.0)]);
-    assert_eq!(line(&mut h, Pt::new(150.0, 145.0)), Some(vec![Pt::new(150.0, 145.0), Pt::new(150.0, 170.0), Pt::new(140.0, 170.0)]));
+    clicks(&mut h, &[(140.0, 150.0), (140.0, 150.0)]);
+    assert_eq!(line(&mut h, Pt::new(150.0, 125.0)), Some(vec![Pt::new(150.0, 125.0), Pt::new(150.0, 150.0), Pt::new(140.0, 150.0)]));
 }
 
 /// One label rule on the demo's page 1: number, potential, size, colour; the potential left out when the number came
@@ -289,7 +289,7 @@ fn the_label_rule_combines_number_potential_size_and_colour_the_same_way() {
         WireId::parse(r["wire"].as_str().unwrap()).unwrap()
     };
     // No potential: the number alone.
-    let a = wire(&mut h, (150.0, 135.0), (180.0, 135.0));
+    let a = wire(&mut h, (150.0, 115.0), (180.0, 115.0));
     let number = doc(&mut h).wires()[&a].number_text().unwrap().to_string();
     assert_eq!(label(&mut h, a), number, "no potential, no size or colour: the number alone");
     // Set to 24V: renumbered in 24V's sequence, said in words; the label does not repeat 24V.
@@ -300,7 +300,7 @@ fn the_label_rule_combines_number_potential_size_and_colour_the_same_way() {
     assert_eq!(r["message"].as_str(), Some(format!("Wire {number} is now {}: 24V wires are numbered in 24V's own sequence.", now.text).as_str()));
     assert_eq!(label(&mut h, a), format!("{}  0.5  BU", now.text));
     // A fixed 11 on 24V: the number kept, the potential said.
-    let b = wire(&mut h, (150.0, 145.0), (180.0, 145.0));
+    let b = wire(&mut h, (150.0, 125.0), (180.0, 125.0));
     ok(&mut h, &format!(r#"wirenumber {{"wire":"{}","value":"11"}}"#, b.hex()));
     ok(&mut h, &format!(r#"potential {{"wire":"{}","value":"24V"}}"#, b.hex()));
     assert_eq!(doc(&mut h).wires()[&b].number.as_ref().map(|n| n.kind.clone()), Some(NumberKind::Fixed));
@@ -1035,17 +1035,17 @@ fn the_wire_tool_does_not_carry_on_across_the_symbol_it_reached() {
     coils_on_page_one(&mut h);
     let before = doc(&mut h).wires().keys().copied().collect();
     button(&mut h, "Wire (W)");
-    clicks(&mut h, &[(180.0, 135.0), (150.0, 135.0)]);
+    clicks(&mut h, &[(180.0, 115.0), (150.0, 115.0)]);
     assert_eq!(new_wires(&mut h, &before).len(), 1);
-    let over = ecad_canvas::geom::Vec2::new(150.0, 145.0);
+    let over = ecad_canvas::geom::Vec2::new(150.0, 125.0);
     use ecad_canvas::doc::EntityKind::{Circle, Text};
     let marks = |e: &ecad_canvas::doc::Entity| matches!(e.kind, Circle(_) | Text(_));
     let session = &h.state().cad.session;
     assert!(session.running.is_some() && session.preview(over).iter().all(marks), "the point is marked, no run is shown");
-    clicks(&mut h, &[(150.0, 145.0)]);
+    clicks(&mut h, &[(150.0, 125.0)]);
     assert_eq!(new_wires(&mut h, &before).len(), 1, "nothing drawn across the coil");
     assert!(prompt(&h).starts_with("Specify next point"), "a new wire starts there: {}", prompt(&h));
-    clicks(&mut h, &[(180.0, 145.0)]);
+    clicks(&mut h, &[(180.0, 125.0)]);
     let new = new_wires(&mut h, &before);
     assert_eq!(new.len(), 2, "-K09:A1 to -K10:A1");
     let d = doc(&mut h);
@@ -1059,7 +1059,7 @@ fn the_wire_tool_does_not_carry_on_across_the_symbol_it_reached() {
     };
     assert!(new.iter().all(|w| devices(w).len() == 2), "each wire joins the two coils");
     // A link: the start left on -K10:A1 is dropped (a double-click), then a wire of its own from A1 to A2.
-    clicks(&mut h, &[(180.0, 145.0), (180.0, 145.0), (180.0, 135.0)]);
+    clicks(&mut h, &[(180.0, 125.0), (180.0, 125.0), (180.0, 115.0)]);
     assert_eq!(new_wires(&mut h, &before).len(), 3, "a wire between two points of one device");
 }
 
@@ -1082,7 +1082,7 @@ fn joined_on_the_demo(fixed: Option<&str>, kept: &str, dropped: &str) {
         d.connection_points_of(dev).find(|(_, x)| x.label.as_ref().is_some_and(|l| l.as_str() == label)).unwrap().0
     };
     for (tag, x) in [("K91", 200), ("K92", 230)] {
-        ok(&mut h, &format!(r#"place {{"symbol":"coil","at":[{x},140],"tag":"{tag}"}}"#));
+        ok(&mut h, &format!(r#"place {{"symbol":"coil","at":[{x},120],"tag":"{tag}"}}"#));
     }
     for (a, b, number) in [("-K09", "-K10", "914"), ("-K91", "-K92", "912")] {
         let (from, to) = (point(&mut h, a, "A2"), point(&mut h, b, "A2"));
@@ -1321,17 +1321,17 @@ fn esc(h: &mut H) {
 fn a_wire_is_finished_where_it_meets_another_and_esc_takes_back_one_corner() {
     let (_tmp, mut h, _) = demo("wire-ends");
     coils_on_page_one(&mut h);
-    ok(&mut h, r#"wire {"points":[[105,120],[145,120]]}"#);
+    ok(&mut h, r#"wire {"points":[[105,100],[145,100]]}"#);
     let routes = |h: &mut H| doc(h).routes().len();
     let before = routes(&mut h);
     button(&mut h, "Wire (W)");
-    clicks(&mut h, &[(115.0, 170.0), (115.0, 120.0)]);
+    clicks(&mut h, &[(115.0, 150.0), (115.0, 100.0)]);
     assert_eq!(routes(&mut h), before + 1, "finished on the wire: {}", prompt(&h));
     assert!(prompt(&h).starts_with("Specify first point of wire"), "{}", prompt(&h));
-    clicks(&mut h, &[(115.0, 120.0)]);
+    clicks(&mut h, &[(115.0, 100.0)]);
     assert!(prompt(&h).starts_with("Specify first point of wire"), "the second click of a double-click: {}", prompt(&h));
 
-    clicks(&mut h, &[(130.0, 170.0), (130.0, 150.0), (120.0, 150.0)]);
+    clicks(&mut h, &[(130.0, 150.0), (130.0, 130.0), (120.0, 130.0)]);
     esc(&mut h);
     assert!(prompt(&h).starts_with("Specify next point"), "the wire goes on: {}", prompt(&h));
     let known: Vec<_> = doc(&mut h).routes().keys().copied().collect();
@@ -1339,10 +1339,10 @@ fn a_wire_is_finished_where_it_meets_another_and_esc_takes_back_one_corner() {
     let d = doc(&mut h);
     let drawn = d.routes().iter().find(|(r, _)| !known.contains(r)).expect("the rest is kept").1;
     let ends: Vec<(f64, f64)> = drawn.points.iter().map(|p| (p.x, p.y)).collect();
-    assert_eq!(ends, [(130.0, 170.0), (130.0, 150.0)], "only the last corner went");
+    assert_eq!(ends, [(130.0, 150.0), (130.0, 130.0)], "only the last corner went");
 
     let last = routes(&mut h);
-    clicks(&mut h, &[(165.0, 170.0), (165.0, 160.0)]);
+    clicks(&mut h, &[(165.0, 150.0), (165.0, 140.0)]);
     esc(&mut h);
     assert!(prompt(&h).starts_with("Specify next point"), "{}", prompt(&h));
     esc(&mut h);
@@ -1359,8 +1359,8 @@ fn show_potential_says_what_it_does_and_waits_for_a_wire() {
     use egui_kittest::kittest::{NodeT, Queryable};
     let (_tmp, mut h, _) = demo("show-potential");
     coils_on_page_one(&mut h);
-    ok(&mut h, r#"wire {"points":[[150,135],[180,135]],"potential":"L1"}"#);
-    ok(&mut h, r#"wire {"points":[[105,120],[145,120]]}"#);
+    ok(&mut h, r#"wire {"points":[[150,115],[180,115]],"potential":"L1"}"#);
+    ok(&mut h, r#"wire {"points":[[105,100],[145,100]]}"#);
     h.state_mut().shell.state.set_tab(ecad_app::shell::Tab::Check);
     h.run_steps(4);
     // Whether it can be pressed, and whether its tip says each of `words`.
@@ -1377,8 +1377,8 @@ fn show_potential_says_what_it_does_and_waits_for_a_wire() {
     let what = "Lights every line of the picked wire's potential";
     let (none, blank) = ("Pick a wire first", "carries no potential");
     assert_eq!(look(&mut h, &[what, none, blank]), (false, vec![true, true, false]), "nothing picked");
-    clicks(&mut h, &[(125.0, 120.0)]);
+    clicks(&mut h, &[(125.0, 100.0)]);
     assert_eq!(look(&mut h, &[what, none, blank]), (false, vec![true, false, true]), "a line of no potential");
-    clicks(&mut h, &[(165.0, 135.0)]);
+    clicks(&mut h, &[(165.0, 115.0)]);
     assert_eq!(look(&mut h, &[what, none, blank]), (true, vec![true, false, false]), "a wire of L1");
 }

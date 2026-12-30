@@ -12,8 +12,9 @@ use ecad_text_macros::tr;
 use std::collections::BTreeMap;
 
 use ecad_electrical::cables::commands::cables::{Cableedit, CableeditParams, Cablenew, CablenewParams, Cableremove, CableremoveParams};
+use ecad_electrical::cables::commands::core_edit::{Coreedit, CoreeditParams, Grouping};
 use ecad_electrical::cables::{self, CableField, Side, Source};
-use ecad_electrical::commands::input::TextOrNumber;
+use ecad_electrical::commands::input::{Bounded, TextOrNumber};
 use ecad_electrical::locations::designations::{self, Aspect};
 use ecad_electrical::styles::commands::custom::Customtype;
 use ecad_electrical::styles::custom::On;
@@ -319,7 +320,7 @@ pub fn entry(ui: &mut egui::Ui, ed: &mut Editor, field: CableField, label: &str,
         ed.focus_tag = false;
     }
     if let Some(m) = error {
-        panel::status_pill(ui, Tone::Error, &m, &m);
+        crate::inspector::fields::refusal(ui, &m);
     }
 }
 
@@ -680,6 +681,27 @@ impl crate::shell::app::App {
         }
     }
 
+    /// The cores picked in Cores of cable `k`, put in a pair or a group together or taken out of theirs: one step. A refusal
+    /// shows over the cores.
+    pub(crate) fn cable_cores_together(&mut self, k: CableId, how: Grouping) {
+        let Some(cores) = self.dialogs.reports.as_ref().map(|r| r.cables.picked_cores()) else { return };
+        self.cable_cores_edit(CoreeditParams { cable: k.hex(), cores: Bounded(cores), group: Some(how), size: None });
+    }
+
+    /// Give `cores` of cable `k` the size `size`; none: as the cable type.
+    pub(crate) fn cable_cores_sized(&mut self, k: CableId, cores: Vec<String>, size: Option<String>) {
+        self.cable_cores_edit(CoreeditParams { cable: k.hex(), cores: Bounded(cores), group: None, size: Some(size.map(TextOrNumber::Text)) });
+    }
+
+    /// `asked` of cores in the Cores table, with why not over them.
+    fn cable_cores_edit(&mut self, asked: CoreeditParams) {
+        let refusal = self.call::<Coreedit>(asked).err().map(|e| e.to_string());
+        if let Some(r) = self.dialogs.reports.as_mut() {
+            r.cables.core_refusal = refusal;
+            r.invalidate();
+        }
+    }
+
     /// `name` typed as cable `k`'s type in the Cables table: a type it has is set, and for any other name its Properties
     /// offer to make it.
     pub(crate) fn cable_type_typed(&mut self, k: CableId, name: &str) {
@@ -702,9 +724,14 @@ impl crate::shell::app::App {
     pub fn cable_ask(&mut self, k: CableId, a: Ask) {
         match a {
             Ask::Edit(field, set) => {
+                let cores = set.cores.clone().flatten().filter(|_| field == CableField::Cores).map(|t| t.text());
                 let res = self.call::<Cableedit>(CableeditParams { cable: k.hex(), set: Some(*set), swap_ends: false });
                 if let Some(r) = self.dialogs.reports.as_mut() {
-                    r.cables.edit.error = res.err().map(|e| (field, e.to_string()));
+                    r.cables.edit.error = res.err().map(|e| {
+                        // Cores that do not read are said in the language shown.
+                        let unread = cores.as_deref().and_then(ecad_electrical::cables::cores::unread);
+                        (field, unread.map_or_else(|| e.to_string(), |why| crate::text::said(&why)))
+                    });
                 }
             }
             Ask::Custom(on, change) => {

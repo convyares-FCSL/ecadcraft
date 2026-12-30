@@ -1,4 +1,4 @@
-//! "Panels ▸ Panels" in `docs/user/panel-layout.md`: every location is listed, and no words of the picture run over others.
+//! "Panels ▸ Manage" in `docs/user/panel-layout.md`: every location is listed, and no words of the picture run over others.
 
 use crate::shell::on_the_demo::{H, demo};
 use ecad_app::shell::{Tab, Workspace};

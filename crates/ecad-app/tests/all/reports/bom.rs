@@ -4,8 +4,7 @@
 //! deletes it; the inspector lists a device's part set read only. Screenshots are written when
 //! `ECAD_TESTER_SHOTS` names a folder and a wgpu adapter exists (never committed).
 
-use crate::common::ById;
-use std::path::PathBuf;
+use crate::common::{ById, click_key as click, save_shot as save};
 use std::sync::Arc;
 
 use ecad_app::pages::project_panel;
@@ -13,21 +12,9 @@ use ecad_app::reports::panel;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 
-use crate::canvas::mouse::{Deltas, doc, harness_with, head, ok, shot};
+use crate::canvas::mouse::{Deltas, doc, harness_with, head, ok};
 
 type H = Harness<'static, ecad_app::shell::app::App>;
-
-fn save(h: &H, deltas: &Deltas, name: &str) {
-    let Some(dir) = std::env::var_os("ECAD_TESTER_SHOTS").map(PathBuf::from) else { return };
-    if std::fs::create_dir_all(&dir).is_ok() && shot(h, deltas, &dir.join(name)).is_none() {
-        eprintln!("no wgpu adapter: {name} skipped");
-    }
-}
-
-fn click(h: &mut H, label: &str) {
-    crate::common::get_by_key(h, label).click();
-    h.run_steps(3);
-}
 
 /// Three contactors with an aux block line each, Reports open on the BOM.
 fn fixture(deltas: Option<Deltas>) -> H {
@@ -63,10 +50,11 @@ fn columns_menu_writes_the_article_column_and_nested_layout() {
     let deltas: Deltas = Arc::default();
     let mut h = fixture(Some(deltas.clone()));
     let t = table(&h);
-    assert!(!t.headers.contains(&"Supplier Part No"));
+    // On screen the column always stands; its tick puts it on the list's page.
+    assert!(t.headers.contains(&"Supplier Part No"));
     let aux = t.rows.iter().find(|r| r[col(&t, "Manufacturer Part No")].text == "AB-1NO").expect("the aux block row");
     assert_eq!((aux[col(&t, "Qty")].text.as_str(), aux[col(&t, "Tags")].text.as_str()), ("3", "-K03, -K04, -K05"));
-    // Columns ▸ Article number: one transaction, the column appears.
+    // Columns ▸ Article number: one transaction, and the column is on the list's page.
     let n = head(&mut h);
     click(&mut h, panel::COLUMNS);
     click(&mut h, panel::COLUMN_ARTICLE);
@@ -75,7 +63,7 @@ fn columns_menu_writes_the_article_column_and_nested_layout() {
     ok(&mut h, r#"partfield {"manufacturer_part_no":"AB-1NO","field":"supplier_part_no","value":"A-0110"}"#);
     h.run_steps(3);
     let t = table(&h);
-    assert_eq!(t.headers.last(), Some(&"Supplier Part No"));
+    assert_eq!(t.headers.iter().filter(|h| **h == "Supplier Part No").count(), 1);
     assert_eq!(t.rows.iter().find(|r| r[col(&t, "Manufacturer Part No")].text == "AB-1NO").unwrap()[col(&t, "Supplier Part No")].text, "A-0110");
     save(&h, &deltas, "047-reports-article.png");
     // Columns ▸ Lines under devices: each device's line under it.
@@ -112,8 +100,8 @@ fn add_item_takes_its_description_over_the_list_and_the_row_reads_metres() {
     let t = table(&h);
     let i = t.rows.iter().position(|r| r[col(&t, "Description")].text == "DIN rail 35x7.5").unwrap_or_else(|| panic!("{:#?}", t.rows));
     let cell = |n: &str| t.rows[i][col(&t, n)].text.as_str();
-    assert_eq!((cell("Location"), cell("Qty"), cell("Tags")), ("+CP1", "2 m", ""));
-    // Its row, picked (a click inside it, off the column borders) and opened with Enter, says it is on no page; the CSV export
+    assert_eq!((cell("Location"), cell("Qty"), cell("Unit"), cell("Tags")), ("+CP1", "2", "m", ""));
+    // Its row, picked (a click on its description: the Item number before it is typed in) and opened with Enter, says it is on no page; the CSV export
     // has a Unit column and a plain Qty.
     let row = h
         .query_all_by_role(eframe::egui::accesskit::Role::Row)
@@ -123,7 +111,7 @@ fn add_item_takes_its_description_over_the_list_and_the_row_reads_metres() {
         })
         .expect("the item's row")
         .rect();
-    let at = eframe::egui::pos2(row.left() + 24.0, row.center().y);
+    let at = eframe::egui::pos2(row.left() + 120.0, row.center().y);
     crate::common::click(&mut h, at);
     h.key_press(eframe::egui::Key::Enter);
     h.run_steps(3);
@@ -175,11 +163,12 @@ fn the_inspector_lists_a_devices_part_set() {
     assert!(h.query_by_id(ecad_app::inspector::PARTS).is_none());
 }
 
-/// The Parts list's own Copy as CSV copies the shown rows and says so (bottom bar, screen reader).
+/// Export ▸ CSV on the Parts list copies the shown rows and says so (bottom bar, screen reader).
 #[test]
-fn copy_as_csv_says_what_it_copied() {
+fn export_as_csv_says_what_it_copied() {
     let mut h = fixture(None);
-    h.get_by_label("Copy as CSV").click();
+    crate::shell::on_the_demo::ribbon(&mut h, "Export");
+    crate::shell::on_the_demo::button(&h, "CSV").click();
     h.run_steps(3);
     let said = ecad_widgets::live::last(&h.ctx).unwrap_or_default();
     assert!(said.ends_with("copied to the clipboard as CSV"), "{said}");

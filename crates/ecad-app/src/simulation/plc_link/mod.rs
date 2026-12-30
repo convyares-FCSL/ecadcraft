@@ -329,6 +329,11 @@ impl App {
         self.read_plc();
     }
 
+    /// Has the trial that begins next be live.
+    pub(super) fn want_plc(&mut self) {
+        self.simulation.plc.wants_live = true;
+    }
+
     /// The person ended the trial, and live with it.
     pub(super) fn want_no_plc(&mut self) {
         self.simulation.plc.wants_live = false;

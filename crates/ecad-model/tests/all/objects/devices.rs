@@ -22,7 +22,7 @@ fn def(name: &str, keys: [&str; 2]) -> Definition {
         bridges: Vec::new(),
         name: name.parse().unwrap(),
         origin: None,
-        graphics: vec![Primitive::Line { a: Pt::new(0.0, 10.0), b: Pt::new(0.0, -10.0) }],
+        graphics: vec![Primitive::Line { a: Pt::new(0.0, 10.0), b: Pt::new(0.0, -10.0) }.into()],
         connection_points: vec![
             ConnectionPointDef {
                 key: keys[0].parse().unwrap(),

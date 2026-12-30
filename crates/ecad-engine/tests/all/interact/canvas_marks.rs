@@ -1,6 +1,5 @@
 //! The canvas, the adapter's part: overlay marks in the token colours and sizes,
-//! colour codes and two-colour wires (screen colours, mono and colour print, the information
-//! check for an unknown code), overlay never printed, `print.colour`, the sheet each project is
+//! colour codes and wires of two and three colours (screen colours, mono and colour print), overlay never printed, `print.colour`, the sheet each project is
 //! shown on, and text heights as cap heights in the sheet font.
 
 use ecad_canvas::doc::EntityKind;
@@ -171,10 +170,43 @@ fn a_gnye_wire_draws_both_colours_and_prints_mono_or_colour() {
     let label = mono.model.iter().any(|e| matches!(&e.kind, EntityKind::Text(t) if t.value.contains("GN/YE")));
     assert!(label, "the mono print's wire label says GN/YE");
     assert!(ecad_electrical::defaults::print::mono(&doc), "print.colour is mono by default");
-    assert_eq!(ecad_electrical::defaults::print::mono_param(&doc, &json!({"colour": "colour"})), Ok(false));
-    assert!(ecad_electrical::defaults::print::mono_param(&doc, &json!({"colour": "sepia"})).is_err());
-    // No information check for a known code.
-    assert!(!ecad_engine::checks::all(&doc, 0.01).iter().any(|c| c.kind == Kind::UnknownColour));
+    let read = <ecad_electrical::defaults::print::PrintColour as ecad_electrical::commands::input::Words>::read;
+    assert!(!ecad_electrical::defaults::print::mono_of(&doc, read("colour")), "as the print itself says");
+    assert!(read("sepia").is_none());
+}
+
+/// A wire of three colours is drawn in all three, in the order they are said: the first under dashes of the second and the
+/// third, which lie one after the other with the first showing between. A colour print has them; a mono one has none.
+#[test]
+fn a_wire_of_three_colours_draws_and_prints_all_three() {
+    let (mut h, w) = colour_page(0x40_0020, "WH/BU/RD");
+    let page = h.first_page();
+    let of = ecad_electrical::cables::words::wire_colours(&ecad_model::objects::wire::Colours::parse("WH/BU/RD").unwrap(), &PAPER).unwrap();
+    let [white, blue, red] = of.list().map(|c| Color::True(rgb(c))).collect::<Vec<_>>()[..] else { panic!("three colours: {of:?}") };
+    assert!(white != blue && blue != red && white != red);
+    assert_eq!(route_colour(&mut h, w), Some(white));
+    let ents = h.pv(|p, pg| pg.entities_of(p, page));
+    let mut dashes: Vec<(f64, f64, Color)> = ents
+        .iter()
+        .filter(|e| e.common.layer == ecad_electrical::wires::DASH_LAYER)
+        .filter_map(|e| if let EntityKind::Line(l) = &e.kind { Some((l.a.x.min(l.b.x), l.a.x.max(l.b.x), e.common.color)) } else { None })
+        .collect();
+    dashes.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let colours: Vec<Color> = dashes.iter().map(|d| d.2).collect();
+    assert!(colours.len() >= 10 && colours.chunks(2).all(|c| c[0] == blue && c.get(1).is_none_or(|c| *c == red)), "{colours:?}");
+    for d in dashes.windows(2) {
+        let gap = d[1].0 - d[0].1;
+        assert!(if d[0].2 == blue { gap.abs() < 1e-6 } else { gap > 1.0 }, "white shows after red only: {d:?}");
+    }
+    let checked = h.project.debug_projection_inputs(&mut h.s).unwrap();
+    assert!(ecad_engine::dev::checks::verify_projection(&checked).ok);
+    let (doc, fan) = (h.doc(), Default::default());
+    let (colour, _) = printbook::build_in(&doc, &[page], &fan, 0.01, None, false, true).unwrap();
+    let printed = |c: Color| colour.model.iter().filter(|e| e.common.color == c).count();
+    assert_eq!(printed(white), 1);
+    assert_eq!(printed(blue) + printed(red), dashes.len());
+    let (mono, _) = printbook::build_pending(&doc, &[page], &fan, 0.01, None, false).unwrap();
+    assert!(mono.model.iter().all(|e| ![white, blue, red].contains(&e.common.color)), "a mono print is in ink");
 }
 
 /// The colour `w`'s route is drawn in on the open page of `h`.
@@ -235,7 +267,7 @@ fn each_project_keeps_its_own_sheet() {
 }
 
 #[test]
-fn an_unknown_code_draws_in_ink_and_raises_one_information_check() {
+fn an_unknown_code_is_refused_wherever_a_colour_is_typed() {
     // A wire's own colours are IEC 60757 colours; anything else is refused.
     let (mut h, w) = colour_page(0x40_0003, "BU");
     let e = h.run("setprop", json!({"wire": w.hex(), "key": "colours", "value": "PURPLISH"})).unwrap_err();
@@ -245,8 +277,7 @@ fn an_unknown_code_draws_in_ink_and_raises_one_information_check() {
     // can hold an unknown colour.
     let e = h.run("wiresize", json!({"wire_type": "Panel wire", "size": "1", "colours": [{"colour": "PURPLISH"}]})).unwrap_err();
     assert!(e.contains("PURPLISH"), "{e}");
-    let doc = h.doc();
-    assert!(ecad_engine::checks::all(&doc, 0.01).iter().all(|c| c.kind != Kind::UnknownColour));
+    assert!(h.doc().wires()[&w].colours.is_none());
 }
 
 /// With every marker kind the page can show, neither print (mono or colour) nor the raster export
@@ -366,6 +397,16 @@ fn a_hostile_page_draws_a_bounded_number_of_dashes_and_says_so() {
     let doc = h.doc();
     assert!(ecad_engine::checks::all(&doc, 0.01).iter().all(|c| c.kind != Kind::DashesLeftOut), "the row goes");
     assert_eq!(h.cfg(|p| p.checks().rows().filter(|r| r.kind == Kind::DashesLeftOut).count()), 0, "the live Checks dropped it too");
+    // Three colours ask for more dashes, and stay in the same budget: seven wires of 10 m, about 3 300 each.
+    for k in 0..7 {
+        let y = 3000.0 + 10.0 * f64::from(k);
+        let w: WireId = id(&h.wire_pp(&[(0.0, y), (10_000.0, y)]).unwrap(), "wire");
+        h.run("setprop", json!({"wire": w.hex(), "key": "colours", "value": "WH/BU/RD"})).unwrap();
+    }
+    let ents = h.pv(|p, pg| pg.entities_of(p, page));
+    let dashes = ents.iter().filter(|e| e.common.layer == ecad_electrical::wires::DASH_LAYER).count();
+    assert!(dashes > 0 && dashes <= ecad_electrical::cables::words::MAX_PAGE_DASHES, "{dashes} dashes");
+    assert_eq!(h.cfg(|p| p.checks().rows().filter(|r| r.kind == Kind::DashesLeftOut).count()), 1, "and what is left out is said");
 }
 
 /// A headless print (no window: the commands installed as `ecad-mcp` does) draws its text in the

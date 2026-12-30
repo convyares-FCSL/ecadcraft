@@ -149,6 +149,10 @@ fn field_value(doc: &Document, f: &ecad_model::registry::styles::Field, v: Field
     if let Kind::Style(c) = f.kind {
         return styles::find(doc, c, &typed).map(|id| Some(id.text())).map_err(|_| CmdError::refused(format!("{}.", field_rule(f))));
     }
+    // What is wrong with cores is said in their own words.
+    if f.key == crate::styles::cable::TYPE_CORES {
+        crate::cables::cores::parse_core_offer(&typed)?;
+    }
     let parsed = match f.kind {
         Kind::Flag => ecad_model::registry::parse_input(f.kind, &typed),
         _ => ecad_model::registry::parse_value_in(doc, f.kind, &typed),
@@ -537,7 +541,7 @@ pub(crate) struct StyleEdit {
     pub id: Option<String>,
     /// The style's name (the new style's, with `new`).
     pub name: Option<String>,
-    /// The style a new one copies (default: the catalogue's first built-in).
+    /// The style a new one copies (default: the catalogue's first built-in; a wire type starts empty).
     pub copy_of: Option<String>,
     /// A new name.
     pub rename: Option<String>,
@@ -577,9 +581,10 @@ pub(crate) fn plan_style(doc: &Document, ids: &mut IdAllocator, cat: &Catalogue,
             return Err(CmdError::in_use(name.to_string(), format!("A {} is already called {name:?}; choose another name.", cat.one.to_lowercase())));
         }
         // A catalogue with no built-in styles (cable types, rating tables) starts an
-        // empty style.
+        // empty style, and so does a wire type: the figures, the maker and the part numbers of another are not its own.
         let from = match copy_of {
             Some(t) => Some(styles::find(doc, cat, &t)?),
+            None if cat.catalogue == ecad_model::StyleCatalogue::Wire => None,
             None => cat.builtins.first().map(|b| StyleRef::Builtin(b.id.to_string())),
         };
         let id = StyleRef::Own(ids.fresh::<u128>());
@@ -1007,7 +1012,7 @@ pub struct SetstyleParams {
     /// Make a new style called `name`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub new: Option<bool>,
-    /// The style a new one copies (default: the catalogue's first built-in).
+    /// The style a new one copies (default: the catalogue's first built-in; a wire type starts empty).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub copy_of: Option<String>,
     /// A new name.

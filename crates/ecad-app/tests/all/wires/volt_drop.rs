@@ -5,6 +5,7 @@
 //! **Every resistance here is made up**: 40 Ω/km for 0.5 mm² and 8 Ω/km for 2.5 mm² at 20 °C. At the wire's 70 °C they
 //! are × (1 + 0.00393 × 50) = 1.1965: 47.86 and 9.572 Ω/km.
 
+pub(crate) use crate::common::run;
 use ecad_app::shell::ListsView;
 use ecad_model::{DeviceId, WireId};
 use eframe::egui::Key;
@@ -15,12 +16,6 @@ use super::rating::{H, harness, show};
 use crate::canvas::mouse::Deltas;
 use crate::common::ById;
 use crate::pages::project_panel::doc;
-
-pub(crate) fn run(h: &mut H, id: &str, p: Value) -> Value {
-    let r = h.state_mut().cad.run(id, p.clone()).unwrap_or_else(|e| panic!("{id} {p}: {e}"));
-    h.run_steps(2);
-    r
-}
 
 pub(crate) fn device(h: &mut H, tag: &str) -> DeviceId {
     let d = doc(h);

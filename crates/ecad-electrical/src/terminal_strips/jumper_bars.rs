@@ -263,7 +263,7 @@ fn earth_mark(doc: &Document, r: &ecad_model::Representation) -> Vec<(Pt, Pt)> {
         ecad_model::Primitive::Line { a, b } => Some((pl.apply(*a), pl.apply(*b))),
         _ => None,
     };
-    def.graphics.iter().filter_map(stroke).collect()
+    def.graphics.iter().map(|g| &g.shape).filter_map(stroke).collect()
 }
 
 fn side_of(clamp: u8) -> BarSide {

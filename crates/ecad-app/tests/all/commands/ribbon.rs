@@ -194,36 +194,45 @@ fn what_stands_on_each_list() {
             Tab::Devices,
             &[("Rows", "Add, Place, Duplicate, Delete", ""), BOTH, ("Show", "Group, Columns", ""), ("Data", "Import, Export", ""), REPORT],
         ),
-        (Workspace::Devices, Tab::PartsList, &[("Rows", "Add item", ""), ("Show", "By part", ""), ("Data", "Export", ""), REPORT]),
+        (
+            Workspace::Devices,
+            Tab::PartsList,
+            &[("Rows", "Add item", ""), ("Order", "New group, My groups", ""), ("Show", "By part", ""), ("Data", "Export", ""), REPORT],
+        ),
+        (
+            Workspace::Devices,
+            Tab::PurchaseList,
+            &[("Rows", "Add item", ""), ("Order", "New group, My groups", ""), ("Show", "By part, By supplier", ""), ("Data", "Export", ""), REPORT],
+        ),
         (
             Workspace::Terminals,
             Tab::Strips,
             &[
-                ("Rows", "Insert, Duplicate, Delete, Move up, Move down", "Paste, Swap top and bottom, Promote, Demote, Make strip position"),
-                BOTH,
-                ("Strip", "New strip, Renumber", ""),
-                ("Connect", "Jumper bar, Accessory", "Remove jumper bar, Place by rule"),
+                ("Strip", "New strip, Renumber, Its plan, On panel, Duplicate, Delete", "Its page, Place by rule"),
+                (
+                    "Terminal",
+                    "Add, Duplicate, Delete, Move up, Move down, Jumper bar, Its page",
+                    "Paste, Remove jumper bar, Swap top and bottom, Change number, Change type, Promote, Demote, Make strip position",
+                ),
+                ("Accessory", "Add, Delete", ""),
                 ("Show", "Group, Columns", ""),
                 ("Data", "Export", ""),
                 ("Report", "Labels", ""),
             ],
         ),
         (Workspace::Terminals, Tab::TerminalList, &[BOTH, COLUMNS, ("Data", "Export", ""), REPORT]),
-        (Workspace::Terminals, Tab::Connectors, &[BOTH, COLUMNS, ("Data", "Export", ""), REPORT]),
         (
             Workspace::Plc,
             Tab::Cards,
             &[
-                ("Node", "Add node, Addresses", ""),
-                ("Slots", "Add slot, Make its page, Go to its page", "Duplicate, Delete, On panel"),
+                ("Node", "Add node, Duplicate, Delete, Add to project, Go to, Import, Export", "Addresses"),
+                ("Slot", "Add slot, Duplicate, Delete, Add to project, Go to, Import, Export", "On panel"),
                 ("Channels", "Not used, Make PLC variables", ""),
-                ("PLC project", "Import PLC variables, Export PLC variables", ""),
                 COLUMNS,
-                ("Data", "Import I/O list, Export", ""),
-                REPORT,
+                ("Report", "Labels", ""),
             ],
         ),
-        (Workspace::Plc, Tab::IoList, &[BOTH, COLUMNS, ("Data", "Import I/O list, Export", ""), REPORT]),
+        (Workspace::Plc, Tab::IoList, &[BOTH, COLUMNS, ("Data", "Import, Export", ""), REPORT]),
         (
             Workspace::Wiring,
             Tab::Wires,
@@ -241,12 +250,14 @@ fn what_stands_on_each_list() {
             Tab::Cables,
             &[
                 ("Cable", "Add cable, Assign, Add core, Remove", "Duplicate, Mark spare, Swap ends"),
+                ("Cores", "Pair, Group, Ungroup", ""),
                 ("Go to", "Its page", ""),
                 COLUMNS,
                 ("Data", "Import, Export", ""),
                 REPORT,
             ],
         ),
+        (Workspace::Wiring, Tab::Connectors, &[BOTH, COLUMNS, ("Data", "Export", ""), REPORT]),
         (
             Workspace::Calculations,
             Tab::Power,
@@ -260,7 +271,12 @@ fn what_stands_on_each_list() {
         (
             Workspace::Panels,
             Tab::PanelsManager,
-            &[("Locations", "Location, Enclosure", "Delete enclosure"), ("Pages", "Panel page, On its page", "Drawing from 3D"), REPORT],
+            &[
+                ("Enclosure", "New location, Enclosure, Panel page, Its page, Delete", "Drawing from 3D"),
+                ("Detail", "Plate, inspector.panel_page.door, Sides, Gland plate", ""),
+                ("Contents", "Place, On panel, Duplicate, Delete, Columns", ""),
+                REPORT,
+            ],
         ),
     ];
     for (w, tab, groups) in want {
@@ -276,9 +292,11 @@ fn a_list_on_a_page_differs_in_update_page_alone() {
     for (w, tab, on_page) in [
         (Workspace::Devices, Tab::Devices, ribbon::DEVICES_ON_PAGE),
         (Workspace::Devices, Tab::PartsList, ribbon::PARTS_LIST_ON_PAGE),
+        (Workspace::Devices, Tab::PurchaseList, ribbon::PURCHASE_LIST_ON_PAGE),
         (Workspace::Wiring, Tab::Wires, ribbon::WIRES_ON_PAGE),
         (Workspace::Wiring, Tab::Cables, ribbon::CABLES_ON_PAGE),
         (Workspace::Terminals, Tab::TerminalList, ribbon::PLAIN_ON_PAGE),
+        (Workspace::Wiring, Tab::Connectors, ribbon::PLAIN_ON_PAGE),
         (Workspace::Plc, Tab::IoList, ribbon::IO_LIST_ON_PAGE),
     ] {
         let mut want = rows(ribbon::groups(w, tab, PageType::Schematic));

@@ -330,7 +330,7 @@ fn refusals_through_mcp_say_why_and_change_nothing() {
         (
             "cableslash",
             json!({"from": [28, -3], "to": [32, 18], "cable": "<c1>", "length": 4}),
-            "`cable_type`, `length` and `cores` are for a new cable",
+            "`cable_type`, `length`, `cores` and `core_colours` are for a new cable",
         ),
         ("cablegoto", json!({}), "`reference` (hex id) is required"),
         ("cablegoto", json!({"reference": "<w0>"}), "No such reference."),

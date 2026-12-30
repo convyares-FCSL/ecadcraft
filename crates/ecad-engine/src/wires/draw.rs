@@ -24,8 +24,8 @@ pub fn labels_on_page_with(
 }
 
 /// Draw the page's wires and cores in their colour codes: the route entity
-/// takes the first colour, and a two-colour code adds the second colour's 2 mm on / 2 mm off
-/// dashes over it on [`DASH_LAYER`], mapped to the conductor like its label (picking a dash
+/// takes the first colour, and a code of two or three colours adds the others as 2 mm dashes over it
+/// ([`ecad_electrical::cables::words::dashes_along`]) on [`DASH_LAYER`], mapped to the conductor like its label (picking a dash
 /// picks the wire, [`crate::cables::draw::pick_routes`]). Colours are those of `sheet`, the sheet the
 /// page is projected for. An unknown code leaves the route in ink.
 /// Derived on every projection of the page, never stored.
@@ -43,7 +43,7 @@ pub(crate) fn colour_routes(
         d.layers.push(ecad_canvas::doc::Layer::new(DASH_LAYER));
     }
     let index: std::collections::HashMap<Handle, usize> = ents.iter().enumerate().map(|(i, e)| (e.handle, i)).collect();
-    // The page's dash budget: past it a two-colour wire keeps its first colour only (Checks says).
+    // The page's dash budget: past it a wire of several colours keeps its first colour only (Checks says).
     let budget = ecad_electrical::cables::words::dash_budget(doc, lines, page, draws);
     let mut dashes = Vec::new();
     for r in routes {
@@ -81,8 +81,8 @@ pub(crate) fn style_routes(
         }
         // A line looks as the wire it stands for.
         let Some(c) = lines.wire(x) else { continue };
-        // A busbar run: heavy and short-dashed, whatever its wire type says.
-        if doc.wires().get(&c).is_some_and(|w| w.busbar.is_some()) {
+        // A line a busbar runs along: heavy and short-dashed, whatever wire shares it and whatever its wire type says.
+        if lines.is_busbar(x) {
             let Some(e) = r.items.first().and_then(|i| item_handle(*i)).and_then(|h| index.get(&h)).and_then(|i| ents.get_mut(*i)) else { continue };
             e.common.linetype = ecad_model::palette::wire::BUSBAR_LINETYPE.into();
             e.common.lineweight = ecad_canvas::doc::Lineweight::Mm100(busbar);
@@ -101,20 +101,17 @@ pub(crate) fn style_routes(
     }
 }
 
-/// The dash entities of a two-colour route (handles unset): the second colour's 2 mm on / 2 mm
-/// off lines on [`DASH_LAYER`], continuous, with the route entity's `common` otherwise (its lineweight).
+/// The dash entities of a route of two or three colours (handles unset): the lines of the colours over the first
+/// on [`DASH_LAYER`], continuous, with the route entity's `common` otherwise (its lineweight).
 /// None for a one-colour route. Also what the page check expects ([`crate::dev::verify`]).
 pub(crate) fn route_dashes(r: &crate::cables::draw::ColouredRoute, route: &Common) -> Vec<Entity> {
     use ecad_canvas::doc::color::Color;
-    let Some(second) = r.colours.dashes else { return Vec::new() };
-    let (on, off) = (f64::from(ecad_model::palette::wire::DASH_ON_MM), f64::from(ecad_model::palette::wire::DASH_OFF_MM));
-    let color = Color::True(crate::cables::draw::rgb(second));
-    let common = Common { layer: DASH_LAYER.into(), color, linetype: Common::default().linetype, ..route.clone() };
-    ecad_electrical::cables::words::dash_segments(&r.points, on, off)
+    let common = Common { layer: DASH_LAYER.into(), linetype: Common::default().linetype, ..route.clone() };
+    ecad_electrical::cables::words::dashes_along(&r.points, &r.colours)
         .into_iter()
-        .map(|(a, b)| Entity {
+        .map(|(a, b, c)| Entity {
             handle: Handle::default(),
-            common: common.clone(),
+            common: Common { color: Color::True(crate::cables::draw::rgb(c)), ..common.clone() },
             kind: EntityKind::Line(ecad_canvas::doc::Line { a: Vec3::new(a.x, a.y, 0.0), b: Vec3::new(b.x, b.y, 0.0) }),
         })
         .collect()

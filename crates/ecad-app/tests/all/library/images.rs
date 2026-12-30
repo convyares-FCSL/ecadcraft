@@ -14,7 +14,7 @@ use egui_kittest::kittest::{NodeT, Queryable};
 use serde_json::{Value, json};
 use std::path::Path;
 
-use crate::common::{ById, Opts, harness};
+use crate::common::{ById, Opts, harness, run};
 use crate::pages::project_panel::{Deltas, doc, head, shot, shots};
 
 type H = Harness<'static, App>;
@@ -58,12 +58,6 @@ fn nameplate(path: &Path) {
         let print = (60..900).contains(&x) && y > 60 && y < 540 && y % 80 > 50 && (x / 14) % 5 != 0;
         if edge || print { [20, 20, 20, 255] } else { [235, 235, 228, 255] }
     });
-}
-
-fn run(h: &mut H, cmd: &str, params: Value) -> Value {
-    let v = h.state_mut().cad.run(cmd, params).unwrap_or_else(|e| panic!("{cmd}: {e}"));
-    h.run_steps(2);
-    v
 }
 
 /// The demo open at Library ▸ Images, its file and the pictures in `dir`.
@@ -363,7 +357,16 @@ fn a_device_gets_a_picture_in_its_panel_and_loses_it_again() {
 #[test]
 fn clean_up_says_why_nothing_was_freed_and_a_page_at_rest_reads_no_picture() {
     let tmp = tempfile::Builder::new().prefix("ecad-image-rest-").tempdir().unwrap();
-    let mut h = with_pictures(tmp.path(), &Deltas::default());
+    let mut h = images_tab(tmp.path(), &Deltas::default());
+    // Pictures of its own: another test in the same process may read the ones they share.
+    for (name, shade) in [("Logo", 31), ("Nameplate", 32)] {
+        let file = tmp.path().join(format!("{name}.png"));
+        write(&file, Format::Png, 600, 240, |x, _| [shade, (x / 4) as u8, 170, 255]);
+        run(&mut h, "addimage", json!({"path": file}));
+    }
+    let keys: Vec<[u8; 32]> = doc(&mut h).images().values().filter(|i| ["Logo", "Nameplate"].contains(&i.name.as_str())).map(|i| i.hash.0).collect();
+    assert_eq!(keys.len(), 2);
+    let reads = || keys.iter().map(ecad_canvas::pictures::reads).sum::<usize>();
     click(&mut h, "Clean up");
     assert!(said(&h).contains("History can still show it"), "{}", said(&h));
     let (page, at) = free_place(&mut h);
@@ -373,10 +376,11 @@ fn clean_up_says_why_nothing_was_freed_and_a_page_at_rest_reads_no_picture() {
     for _ in 0..200 {
         h.run_steps(1);
         std::thread::sleep(std::time::Duration::from_millis(5));
-        last = ecad_canvas::pictures::reads();
+        last = reads();
     }
+    assert!(last > 0, "the picture on the page was read");
     h.run_steps(60);
-    assert_eq!(ecad_canvas::pictures::reads(), last, "sixty more frames read nothing");
+    assert_eq!(reads(), last, "sixty more frames read nothing");
 }
 
 /// Wait until the panel's picture is read.

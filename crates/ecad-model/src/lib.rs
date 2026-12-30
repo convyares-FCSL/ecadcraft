@@ -71,12 +71,14 @@ pub use crate::error::{ModelError, Noun, ParseError, Parsed, Result};
 pub use crate::geometry::geom::{Placement, Pt};
 pub use crate::geometry::point::{ChannelRole, Compass, PointKey};
 pub use crate::naming::id::{
-    AidId, CableId, ConductorId, ConnectionPointId, CoreId, DefinitionId, DeviceId, EnclosureId, FolderId, FunctionId, IdAllocator, ImageId, ItemId,
-    LayerId, LibraryId, LinkId, LocationId, LoosePartId, NetId, OutputSetId, PageId, PanelItemId, PlacedImageId, PotentialId, ProjectId, ReportId,
-    RepresentationId, RouteId, StandardId, StripItemId, TxId, UnderlayId, WireId, hex_id,
+    AidId, AttachmentId, BomGroupId, CableId, ConductorId, ConnectionPointId, CoreId, DefinitionId, DeviceId, EnclosureId, FolderId, FunctionId,
+    IdAllocator, ImageId, ItemId, LayerId, LibraryId, LinkId, LocationId, LoosePartId, NetId, OutputSetId, PageId, PanelItemId, PlacedImageId,
+    PotentialId, ProjectId, ReportId, RepresentationId, RouteId, StandardId, StripItemId, TxId, UnderlayId, WireId, hex_id,
 };
 pub use crate::naming::words::{Side, Word};
 pub use crate::objects::aid::{Aid, AidKind, BoxLabel, LocationBox, NodeOverview, RevisionRow};
+pub use crate::objects::attachment::Attachment;
+pub use crate::objects::behaviour::Graphic;
 pub use crate::objects::device_front::{DeviceEdge, DeviceShape, Seat, ShapeBlock, ShapeKind};
 pub use crate::objects::devices::{DeviceGroup, DeviceType, TextField};
 pub use crate::objects::image::{Image, PlacedImage};

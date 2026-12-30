@@ -9,7 +9,8 @@
 //!   ([`crate::shell::tool_card`]); where the card says the question, the line does not. The options of a grip in hand,
 //!   which is no tool and has no card, are chips here; those of Place Symbol are in the Device card. The line keeps its place while the pointer is on it, so nothing on
 //!   it moves away under the mouse.
-//!   It ends with what the next Esc does: takes back a step, leaves out the words being typed, or finishes.
+//!   It ends with what the next Esc does: takes back a step, leaves out the words being typed, puts back what hangs on the
+//!   pointer, or finishes.
 //! - A refusal: what was refused, why, and **Show it** where there is a place to show; a line a running tool echoed
 //!   (its refusal of a click, or what it made: "Placed -K01") shows the same way, and so does a core an edit moved
 //!   away from its cable.
@@ -170,6 +171,8 @@ impl App {
             tr!("shell.intent.leave_the_words_out")
         } else if self.cad.session.escape_takes_back() {
             tr!("shell.intent.one_step_back")
+        } else if self.moves_in_hand() {
+            tr!("shell.intent.put_it_back")
         } else {
             tr!("shell.intent.finish")
         };
@@ -273,6 +276,12 @@ impl App {
         if show_it && let Some(rf) = refusal {
             self.show_refusal(&rf);
         }
+    }
+
+    /// Whether what Grab, or Move on a panel layout, moves hangs on the pointer: Esc then leaves it where it was.
+    fn moves_in_hand(&self) -> bool {
+        let moves = self.cad.session.running.as_ref().is_some_and(|r| matches!(r.id.as_str(), "grab" | "panelmove"));
+        moves && self.cad.session.current_prompt().is_some_and(|p| p.base.is_some())
     }
 
     /// The running tool's icon and name for the intent line: the symbol being placed, or the

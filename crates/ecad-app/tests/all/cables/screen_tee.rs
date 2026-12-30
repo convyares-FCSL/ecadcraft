@@ -6,15 +6,9 @@
 use ecad_model::{CableId, ConnectionPointId, PageId, WireId};
 use serde_json::{Value, json};
 
-use crate::common::points_at;
+use crate::common::{points_at, run};
 use crate::pages::project_panel::doc;
 use crate::shell::on_the_demo::{H, demo};
-
-fn run(h: &mut H, id: &str, p: Value) -> Value {
-    let r = h.state_mut().cad.run(id, p.clone()).unwrap_or_else(|e| panic!("{id} {p}: {e}"));
-    h.run_steps(2);
-    r
-}
 
 fn wire(h: &mut H, points: &[(i32, i32)]) {
     let points: Vec<[i32; 2]> = points.iter().map(|(x, y)| [*x, *y]).collect();

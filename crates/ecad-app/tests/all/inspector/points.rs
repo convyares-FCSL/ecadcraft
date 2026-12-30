@@ -323,3 +323,33 @@ fn a_picture_of_a_heading_over_points() {
     h.run_steps(8);
     let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join("pin-headings-card.png"));
 }
+
+/// A point's test pulse is picked where its own settings are (docs/user/wires.md, "Test pulses"); a terminal's point, which only
+/// passes a wire on, has no such row.
+#[test]
+fn a_points_test_pulse_is_picked_in_its_row() {
+    let (_tmp, mut h, _) = demo("point-pulse");
+    let made = h.state_mut().cad.run("place", json!({"symbol": "coil", "tag": "K91", "at": [40.0, 40.0]})).unwrap();
+    let other = DeviceId::parse(made["device"].as_str().unwrap()).unwrap();
+    h.state_mut().cad.run("testpulse", json!({"device": "-K91", "point": "A1", "use": "gives", "name": "T7"})).unwrap();
+    let c = points_of(&mut h, "-K01", "A1");
+    let id = format!("{POINTS}.A1.test_pulse");
+    let pick = |h: &mut H, value: &str| {
+        h.get_by_id(&id).click();
+        h.run_steps(6);
+        h.get_by_id(&format!("{id}.{value}")).click();
+        h.run_steps(6);
+    };
+    let said = |h: &mut H| point(h, c, "A1").1.test_pulse.map(|p| (ecad_model::Word::word(p.pulse_use).to_string(), p.name.to_string(), p.from));
+    pick(&mut h, "gives T1");
+    assert_eq!(said(&mut h), Some(("gives".into(), "T1".into(), None)), "its own device's");
+    pick(&mut h, &format!("expects T7 of {}", other.hex()));
+    assert_eq!(said(&mut h), Some(("expects".into(), "T7".into(), Some(other))));
+    let before = head(&mut h);
+    pick(&mut h, "");
+    assert_eq!((said(&mut h), head(&mut h)), (None, before + 1), "None takes it off, in one step");
+    let strip = doc(&mut h).components_tagged("-X1")[0];
+    let label = doc(&mut h).connection_points_of(strip).find_map(|(_, x)| x.label.clone()).unwrap().to_string();
+    points_of(&mut h, "-X1", &label);
+    assert!(h.query_by_id(&format!("{POINTS}.{label}.test_pulse")).is_none());
+}

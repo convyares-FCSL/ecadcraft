@@ -15,7 +15,7 @@ use egui_kittest::kittest::{NodeT, Queryable};
 use serde_json::{Value, json};
 
 use crate::canvas::mouse::{Deltas, doc};
-use crate::common::ById;
+use crate::common::{ById, run_laid_out as run};
 use crate::pages::project_panel::take;
 use crate::pages::project_workspace::{H, harness, show};
 use crate::shell::on_the_demo::{ribbon, ribbon_greyed};
@@ -56,12 +56,6 @@ fn cables_list(dir: &std::path::Path, deltas: &Deltas) -> H {
 
 fn cables_view(h: &mut H) -> &mut cables::CablesView {
     &mut h.state_mut().dialogs.reports.as_mut().unwrap().cables
-}
-
-fn run(h: &mut H, id: &str, params: Value) -> Value {
-    let r = h.state_mut().cad.run(id, params).unwrap_or_else(|e| panic!("{id}: {e}"));
-    h.run_steps(3);
-    r
 }
 
 fn view(h: &mut H) -> &mut wires::WiresView {
@@ -264,10 +258,10 @@ fn what_only_the_screen_has_is_said_and_left_out() {
     let tmp = tempfile::Builder::new().prefix("ecad-to-page-status-").tempdir().unwrap();
     let mut h = wires_list(tmp.path(), &Deltas::default());
     group(&mut h, "None");
-    sort(&mut h, wires::STATUS, Dir::Asc);
+    sort(&mut h, ecad_app::checks::column::CHECKS, Dir::Asc);
     click(&mut h, PUSH);
     let d = h.state().dialogs.to_page.as_ref().expect("the box says it");
-    assert!(d.lines().is_empty() && d.left_out.len() == 1 && d.left_out[0].contains("Status"), "{:?}", d.left_out);
+    assert!(d.lines().is_empty() && d.left_out.len() == 1 && d.left_out[0].contains("Checks"), "{:?}", d.left_out);
     click(&mut h, CANCEL);
     let v = view(&mut h);
     v.table.view.set_sort(&v.source, None);
