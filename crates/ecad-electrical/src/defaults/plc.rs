@@ -493,17 +493,6 @@ pub static POINTS_OUTPUTS: Entry = Entry {
     project: ProjectSource::Property,
 };
 
-pub static REFERENCE_TABLE: Entry = Entry {
-    key: "plc.references.table",
-    label: "Channel table under a slot body",
-    group: GROUP,
-
-    kind: Kind::Flag,
-    slot: Slot::new(&crate::defaults::data::DATA),
-    levels: SPO,
-    project: ProjectSource::Property,
-};
-
 // ----------------------------------------------------------------
 
 /// Whether `t` is a page-title pattern: text whose only `{…}` parts are `{tag}`, `{plc_type}`,
@@ -603,7 +592,6 @@ pub static ENTRIES: &[&Entry] = &[
     &ROTATION,
     &POINTS_INPUTS,
     &POINTS_OUTPUTS,
-    &REFERENCE_TABLE,
     &CHDI,
     &CHDQ,
     &CHAI,
