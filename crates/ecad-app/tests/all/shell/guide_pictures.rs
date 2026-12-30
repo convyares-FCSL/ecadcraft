@@ -83,7 +83,7 @@ const PICTURES: &[Picture] = &[
         s.run("place", json!({"symbol": "coil", "at": [60, 170], "tag": "K01"}));
         s.run("place", json!({"symbol": "no", "at": [90, 170], "tag": "K01"}));
         s.run("wire", json!({"points": [[60, 195], [60, 175]]}));
-        s.crop([35.0, 150.0], [105.0, 212.0])
+        s.crop([35.0, 142.0], [105.0, 212.0])
     }),
     window("drawing-wheel", Project::Demo, |s| {
         s.page("Control");
@@ -137,7 +137,9 @@ const PICTURES: &[Picture] = &[
     }),
     page("references-contact-table", Project::Demo, |s| {
         s.page("Control");
-        s.crop([27.0, 100.0], [104.0, 160.8])
+        // The 0 V wire runs under the coil: the table stands clear of it.
+        s.run("setdefault", json!({"key": "print.contact_table_gap", "value": "18"}));
+        s.crop([14.0, 96.0], [104.0, 160.8])
     }),
     page("references-arrows", Project::Demo, |s| {
         s.new_page();
