@@ -203,6 +203,19 @@ pub struct Band {
     pub last: ColumnId,
 }
 
+/// The text an edit of `key`'s cell in column `c` starts with; `None` when the cell is not set here.
+pub(super) fn set_text<S: TableSource>(src: &S, key: S::Key, c: &Column) -> Option<String> {
+    let picks = c.kind == ColumnKind::Set(Editor::Pick);
+    match src.cell(key, c.id) {
+        _ if !c.is_set() => None,
+        Cell::Input(v) | Cell::Tree { text: v, set: true, .. } => Some(v),
+        Cell::Terminal(t) if t.editable => Some(t.typed.unwrap_or(t.label)),
+        Cell::Colour(_, v) if picks && src.is_picked_here(key, c.id) => Some(v),
+        Cell::Provisional(v) | Cell::Badge(v, _) if src.is_marked_set(key, c.id) => Some(v),
+        _ => None,
+    }
+}
+
 impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
     /// A table; `salt` keeps its id apart from other tables'.
     pub fn new(salt: &'static str, name: &'static str) -> Self {
@@ -346,28 +359,12 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
             self.announce = Some(why);
             return false;
         }
-        let picks = src.columns().iter().any(|c| c.id == col && c.kind == ColumnKind::Set(Editor::Pick));
-        match src.cell(key, col) {
-            Cell::Colour(_, v) if picks && src.is_picked_here(key, col) => {
-                self.edit = Some(CellEdit::new(key, col, v));
-                self.refusal = None;
-                self.on_column(col);
-                true
-            }
-            Cell::Terminal(t) if set && t.editable => {
-                self.edit = Some(CellEdit::new(key, col, t.typed.unwrap_or(t.label)));
-                self.refusal = None;
-                self.on_column(col);
-                true
-            }
-            Cell::Input(v) | Cell::Tree { text: v, set: true, .. } if set => {
-                self.edit = Some(CellEdit::new(key, col, v));
-                self.refusal = None;
-                self.on_column(col);
-                true
-            }
-            _ => false,
-        }
+        let text = src.columns().iter().find(|c| c.id == col).and_then(|c| set_text(src, key, c));
+        let Some(text) = text else { return false };
+        self.edit = Some(CellEdit::new(key, col, text));
+        self.refusal = None;
+        self.on_column(col);
+        true
     }
 
     /// The keyboard goes to column `col`, which is brought into view.
@@ -388,11 +385,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
                 if n == start && pos <= after {
                     continue;
                 }
-                let picks = c.kind == ColumnKind::Set(Editor::Pick);
-                if matches!(src.cell(*k, c.id), Cell::Colour(..) if picks)
-                    || matches!(src.cell(*k, c.id), Cell::Input(_) | Cell::Tree { set: true, .. })
-                    || matches!(src.cell(*k, c.id), Cell::Terminal(t) if t.editable)
-                {
+                if set_text(src, *k, c).is_some() {
                     return Some((*k, c.id));
                 }
             }
@@ -517,6 +510,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
             }
             match src.cell(k, col) {
                 Cell::Read { go: true, .. } | Cell::Mark { .. } => out.push(TableEvent::GoTo { key: k, col }),
+                Cell::Colour(..) if src.leads(k, col) => out.push(TableEvent::GoTo { key: k, col }),
                 _ => out.push(TableEvent::Open(k)),
             }
         }

@@ -492,10 +492,15 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
                 }
                 let at_cursor = f.focused && selected && self.selection.cursor() == Some(k) && self.cursor_col == Some(c.id);
                 let id = self.id.with(("cell", k, c.id));
-                if c.kind == ColumnKind::Set(Editor::Pick) && matches!(cell, Cell::Colour(..)) && src.is_picked_here(k, c.id) {
+                let framed = matches!(cell, Cell::Colour(..) | Cell::Provisional(_) | Cell::Badge(..));
+                if framed && super::set_text(src, k, c).is_some() {
                     cells::input_frame(ui, rect, at_cursor);
                 }
-                match cells::draw_with_id(ui, rect, &cell, c.align, at_cursor, id) {
+                let leads = matches!(cell, Cell::Colour(..)) && src.leads(k, c.id);
+                let room = if leads { rect.with_max_x(cells::go_mark(rect).left() - space::XS) } else { rect };
+                let hit = cells::draw_with_id(ui, room, &cell, c.align, at_cursor, id);
+                let hit = hit.or_else(|| (leads && cells::go_link(ui, rect, id)).then_some(cells::Hit::Go));
+                match hit {
                     Some(cells::Hit::Go) => hits.goto = Some((k, c.id)),
                     Some(cells::Hit::Button(index)) => hits.button = Some((k, c.id, index)),
                     None => {}
@@ -584,7 +589,10 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
             } else {
                 let shown = self.view.visible_keys();
                 // A list opened on one of several rows picked is for all of them: they stay picked.
-                let picks = |c: ColumnId| src.columns().iter().any(|x| x.id == c && x.kind == ColumnKind::Set(Editor::Pick));
+                let picks = |c: ColumnId| {
+                    let of = |x: &Column| x.id == c && (x.kind == ColumnKind::Set(Editor::Pick) || x.is_set() && src.is_for_all_picked(c));
+                    src.columns().iter().any(of)
+                };
                 let several = self.selection.contains(k) && self.selection.in_order(&shown).len() > 1;
                 if several
                     && !m.shift

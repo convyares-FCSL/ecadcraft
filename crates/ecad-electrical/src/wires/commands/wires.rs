@@ -12,7 +12,7 @@ use ecad_model::{
     Style, StyleRef, Wire, WireId,
 };
 
-use super::nets::{self, NetPage, NetPoint, NetReply, PotentialSetting, WireTypeName, WiresettingsReply};
+use super::nets::{self, NetFollowed, NetPage, NetPoint, NetReply, PotentialSetting, WireTypeName, WiresettingsReply};
 use super::order::WireRun;
 use crate::error::{CmdError, msg};
 use crate::wires;
@@ -225,6 +225,8 @@ fn next_like(doc: &Document, value: &str, net: &NetData) -> String {
 enum Unmergeable {
     /// They carry these two different potentials.
     Potentials(String, String),
+    /// They are of one net already, whose wires have a number each.
+    OneNet,
     /// Both have fixed numbers of their own.
     BothFixed,
     /// This net has no free wire end to land a continuation arrow on: its wires all run between two connection
@@ -236,6 +238,7 @@ impl std::fmt::Display for Unmergeable {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Unmergeable::Potentials(x, y) => write!(f, "they carry different potentials ({x} and {y}), so joining them would short them"),
+            Unmergeable::OneNet => f.write_str("they are joined already"),
             Unmergeable::BothFixed => f.write_str("both nets have fixed numbers of their own"),
             Unmergeable::NoOpenEnd(at) => {
                 write!(f, "the net at {at} has no free wire end to land a reference arrow on (all its wires run between two connection points)")
@@ -298,8 +301,34 @@ pub(crate) fn arrow_rotation(d: Pt) -> Radians {
 /// # Errors
 /// As [`chosen_net`]; a net with no number yet.
 pub(crate) fn current_number(doc: &Document, choice: &NetChoice) -> Result<String, CmdError> {
+    let (_, net) = numbered_together(doc, choice)?;
+    wiring::net_number(doc, &net).ok_or(CmdError::refused(msg::NO_NUMBER_TO_FIX))
+}
+
+/// The wires a number given to `choice` is for, which show one number by the project's rule, and their net: the whole net, or a
+/// wire alone where each has its own. A net named by a point is taken whole.
+///
+/// # Errors
+/// As [`chosen_net`].
+fn numbered_together(doc: &Document, choice: &NetChoice) -> Result<(NetKey, NetData), CmdError> {
     let id = chosen_net(doc, choice)?;
-    doc.connectivity().net(id).and_then(|n| wiring::net_number(doc, n)).ok_or(CmdError::refused(msg::NO_NUMBER_TO_FIX))
+    let net = doc.connectivity().net(id).ok_or(CmdError::NotFound(Noun::Net))?;
+    let shows = |u: &NetData, n: &String| wiring::net_number(doc, u).as_deref() == Some(n.trim());
+    let of = match (choice.conductor, &choice.number) {
+        (Some(c), _) => wiring::unit_with(doc, net, c),
+        (None, Some(n)) if choice.connection_point.is_none() => wiring::units(doc, net).into_iter().find(|u| shows(u, n)),
+        _ => wiring::seen(doc, net),
+    };
+    Ok((id, of.map_or_else(|| net.clone(), std::borrow::Cow::into_owned)))
+}
+
+/// How many wires show one number with the wires `of` by the project's rule, they among them; `None` where `of` show more
+/// than one, so that one typed for the first is not for all of them.
+pub fn number_shared_by(doc: &Document, of: &[WireId]) -> Option<usize> {
+    let conn = doc.connectivity();
+    let first = *of.first()?;
+    let unit = wiring::unit_with(doc, conn.net(conn.net_of_conductor(first)?)?, first)?;
+    of.iter().all(|w| unit.wires.contains(w)).then_some(unit.wires.len())
 }
 
 /// What to do when another net uses the number `wirenumber` was given.
@@ -348,14 +377,10 @@ impl Numbered {
 pub(crate) fn wirenumber(
     doc: &Document, ids: &mut IdAllocator, style: Style, choice: &NetChoice, value: Option<&str>, conflict: Option<Conflict>,
 ) -> Result<Numbered, CmdError> {
-    let id = chosen_net(doc, choice)?;
-    let net = doc.connectivity().net(id).ok_or(CmdError::NotFound(Noun::Net))?.clone();
+    let (id, net) = numbered_together(doc, choice)?;
     if net.wires.is_empty() {
         return Err(CmdError::refused("That net has no wire to number."));
     }
-    // A number typed for the net's other wires passes over its cables' cores while the project does not number them.
-    let on_core = choice.conductor.is_some_and(|w| wiring::is_core(doc, w));
-    let net = if on_core { net } else { wiring::seen(doc, &net).map_or_else(|| net.clone(), std::borrow::Cow::into_owned) };
     let conductors = net.wires.len();
     let Some(v) = value else {
         let number = wiring::net_number(doc, &net).ok_or(CmdError::refused("That net has no number to release."))?;
@@ -365,14 +390,21 @@ pub(crate) fn wirenumber(
     let v = v.to_string();
     let conn = doc.connectivity();
     let exempt = doc.settings().wiring.potentials.iter().any(|x| !x.numbered && x.prefix.as_deref() == Some(v.as_str()));
-    let others: Vec<NetKey> = if exempt { Vec::new() } else { conn.nets_numbered(&v).map(|(n, _)| n).filter(|n| *n != id).collect() };
-    let Some(other_id) = others.first().copied() else {
+    // The rest of its own net counts where the project gives it another number.
+    let rest = || {
+        let own = conn.net(id).into_iter().flat_map(|n| wiring::units(doc, n));
+        own.filter(|u| u.wires.is_disjoint(&net.wires) && wiring::net_number(doc, u).as_deref() == Some(v.as_str())).map(|u| (id, u.into_owned()))
+    };
+    let shown =
+        |n: &NetData| wiring::units(doc, n).into_iter().find(|u| u.numbers.contains_key(&v)).map_or_else(|| n.clone(), std::borrow::Cow::into_owned);
+    let elsewhere = || conn.nets_numbered(&v).filter(|(n, _)| *n != id).filter_map(|(n, _)| Some((n, shown(conn.net(n)?))));
+    let others: Vec<(NetKey, NetData)> = if exempt { Vec::new() } else { rest().chain(elsewhere()).collect() };
+    let Some((other_id, other)) = others.first().cloned() else {
         let ops = wiring::write_ops(doc, &net, &v, true);
         return Ok(Numbered::Fixed { ops, number: v, conductors });
     };
-    let other = conn.net(other_id).ok_or(CmdError::NotFound(Noun::Net))?.clone();
     let next = next_like(doc, &v, &net);
-    let sense = merge_sense(doc, &net, &other);
+    let sense = if other_id == id { Err(Unmergeable::OneNet) } else { merge_sense(doc, &net, &other) };
     match conflict {
         None => {
             let merge = match &sense {
@@ -427,17 +459,19 @@ pub(crate) fn wirenumber(
     }
 }
 
-/// `potential`: the ops giving the whole net of wire `c` the potential `value` (`None`: clear it),
-/// and how many wires the net has (a wire in no net is a net of its own).
+/// `potential`: the ops giving the whole nets of the wires `named` the potential `value` (`None`: clear it), and every wire of
+/// those nets (a wire in no net is a net of its own).
 ///
 /// # Errors
 /// No such wire.
-pub fn potential(doc: &Document, c: WireId, value: Option<&str>) -> Result<(Vec<Op>, usize), CmdError> {
-    if !doc.wires().contains_key(&c) {
+pub fn potential(doc: &Document, named: &[WireId], value: Option<&str>) -> Result<(Vec<Op>, BTreeSet<WireId>), CmdError> {
+    if !named.iter().all(|c| doc.wires().contains_key(c)) {
         return Err(CmdError::NotFound(Noun::Wire));
     }
     let conn = doc.connectivity();
-    let wires: Vec<WireId> = conn.net_of_conductor(c).and_then(|id| conn.net(id)).map_or_else(|| vec![c], |n| n.wires.iter().copied().collect());
+    let nets: BTreeSet<NetKey> = named.iter().filter_map(|c| conn.net_of_conductor(*c)).collect();
+    let mut wires: BTreeSet<WireId> = nets.into_iter().filter_map(|id| conn.net(id)).flat_map(|n| n.wires.iter().copied()).collect();
+    wires.extend(named);
     // The row of that name (added here when new).
     let mut ops = Vec::new();
     let value = match value.map(str::trim).filter(|v| !v.is_empty()) {
@@ -455,7 +489,31 @@ pub fn potential(doc: &Document, c: WireId, value: Option<&str>) -> Result<(Vec<
             ops.push(Op::ModifyWire { id: *w, before: before.clone(), after });
         }
     }
-    Ok((ops, wires.len()))
+    Ok((ops, wires))
+}
+
+/// The wires `ops` change beside those `named`, which follow since they are of the same nets; `None` when none does.
+pub(crate) fn follow(doc: &Document, named: &[WireId], ops: &[Op]) -> Option<NetFollowed> {
+    /// How many wires are named before the rest is counted.
+    const NAMED: usize = 5;
+    let changed = || ops.iter().filter_map(|o| if let Op::ModifyWire { id, .. } = o { Some(*id) } else { None });
+    let named: BTreeSet<WireId> = named.iter().copied().collect();
+    let wires: Vec<WireId> = changed().filter(|w| !named.contains(w)).collect();
+    if wires.is_empty() {
+        return None;
+    }
+    let mut words: Vec<String> = wires.iter().map(|w| wires::words::wire_with_ends(doc, *w)).collect();
+    words.sort_by(|a, b| ecad_model::naming::order::natural_cmp(a, b));
+    words.truncate(NAMED);
+    let of_its_own = |w: &WireId| {
+        doc.wires().get(w).is_some_and(|x| (x.wire_type.is_some() || x.colours.is_some() || x.size.is_some()) && !wiring::is_core(doc, *w))
+    };
+    Some(NetFollowed {
+        wires: wires.len(),
+        pages: wires.iter().flat_map(|w| wires::routes::wire_pages(doc, *w)).collect::<BTreeSet<_>>().len(),
+        by_hand: changed().filter(of_its_own).count(),
+        named: words,
+    })
 }
 
 /// `potential {line}`: the ops giving line `r` the potential `value` (`None`: clear it): the net of the wire it
@@ -467,8 +525,8 @@ pub fn potential(doc: &Document, c: WireId, value: Option<&str>) -> Result<(Vec<
 pub fn line_potential(doc: &Document, r: ecad_model::RouteId, value: Option<&str>) -> Result<(Vec<Op>, usize, Option<WireId>), CmdError> {
     let route = doc.routes().get(&r).ok_or(CmdError::NotFound(Noun::Wire))?;
     if let Some(w) = crate::wires::routes::wire_of_route(doc, r) {
-        let (ops, n) = potential(doc, w, value)?;
-        return Ok((ops, n, Some(w)));
+        let (ops, wires) = potential(doc, &[w], value)?;
+        return Ok((ops, wires.len(), Some(w)));
     }
     let mut ops = Vec::new();
     let value = match value.map(str::trim).filter(|v| !v.is_empty()) {

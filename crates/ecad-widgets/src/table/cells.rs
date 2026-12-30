@@ -229,6 +229,21 @@ pub fn draw(ui: &mut Ui, rect: Rect, cell: &Cell, align: Align, focused: bool) -
     draw_with_id(ui, rect, cell, align, focused, id)
 }
 
+/// Where the go-to mark of a cell stands: at its right.
+pub(crate) fn go_mark(rect: Rect) -> Rect {
+    let side = crate::tokens::size::ICON - 2.0;
+    Rect::from_center_size(pos2(rect.right() - space::M - crate::tokens::size::ICON / 2.0, rect.center().y), vec2(side, side))
+}
+
+/// The go-to mark of a cell, which says the value takes you to where it is set. Whether it was clicked.
+pub(crate) fn go_link(ui: &mut Ui, rect: Rect, id: egui::Id) -> bool {
+    let s = crate::SHELL;
+    let mark = go_mark(rect);
+    let go = ui.interact(mark, id.with("go"), egui::Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
+    crate::icons::paint(ui.painter(), mark, crate::tokens::Icon::GoTo, color(if go.hovered() { s.text } else { s.text_3 }));
+    go.clicked()
+}
+
 /// [`draw`] with the id its controls take (the table's: from the row's key, so a control keeps its
 /// id when rows scroll or move).
 pub(crate) fn draw_with_id(ui: &mut Ui, rect: Rect, cell: &Cell, align: Align, focused: bool, id: egui::Id) -> Option<Hit> {
@@ -243,19 +258,13 @@ pub(crate) fn draw_with_id(ui: &mut Ui, rect: Rect, cell: &Cell, align: Align, f
             if t.is_empty() {
                 return None;
             }
-            // The go-to mark at the cell's right says the value takes you to it.
-            let mark = Rect::from_center_size(
-                pos2(rect.right() - space::M - crate::tokens::size::ICON / 2.0, rect.center().y),
-                vec2(crate::tokens::size::ICON - 2.0, crate::tokens::size::ICON - 2.0),
-            );
-            let room = rect.with_max_x(mark.left() - space::XS);
+            let room = rect.with_max_x(go_mark(rect).left() - space::XS);
             let mut child = ui.new_child(egui::UiBuilder::new().max_rect(room.shrink2(vec2(space::M, 0.0))).layout(layout(align)));
             child.set_clip_rect(room.intersect(ui.clip_rect()));
             let value = prim::read_value(&mut child, t).clicked();
             // The mark is the same link; the value is the one a screen reader is told of.
-            let go = ui.interact(mark, id.with("go"), egui::Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
-            crate::icons::paint(ui.painter(), mark, crate::tokens::Icon::GoTo, color(if go.hovered() { s.text } else { s.text_3 }));
-            return (value || go.clicked()).then_some(Hit::Go);
+            let go = go_link(ui, rect, id);
+            return (value || go).then_some(Hit::Go);
         }
         Cell::Provisional(t) => {
             let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect.shrink2(vec2(space::M, 0.0))).layout(layout(align)));

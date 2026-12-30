@@ -1283,6 +1283,13 @@ pub fn renumber(doc: &Document, all: bool, only: Option<&BTreeSet<WireId>>) -> V
     plan_ops(doc, scope, false, only)
 }
 
+/// The group of `net` that a number typed for wire `c` is for: the wires that show one number with it ([`units`]). It passes over
+/// the cores of cables while the project does not number them, unless `c` is one.
+pub fn unit_with<'a>(doc: &Document, net: &'a NetData, c: WireId) -> Option<Cow<'a, NetData>> {
+    let unit = units_all(doc, net).into_iter().find(|u| u.wires.contains(&c))?;
+    if is_core(doc, c) || Numbering::of(doc).cores { Some(unit) } else { without_cores(doc, unit) }
+}
+
 /// The groups of wires that show one number each ([`units`]), of the wires `only` names (`None`: every wire's).
 pub fn units_of<'a>(doc: &'a Document, only: Option<&BTreeSet<WireId>>) -> Vec<Cow<'a, NetData>> {
     let conn = doc.connectivity();

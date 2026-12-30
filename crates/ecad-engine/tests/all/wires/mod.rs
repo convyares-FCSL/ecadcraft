@@ -12,6 +12,7 @@ mod labels_in_place;
 pub(crate) mod leg_labels;
 pub(crate) mod line_potential;
 pub(crate) mod loose_lines;
+mod many_wires;
 pub(crate) mod nets;
 mod number_clear;
 mod number_form;

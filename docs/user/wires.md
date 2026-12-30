@@ -527,7 +527,9 @@ numbers kept.` The rest is in Draw ▸ Number, and in the list a right-click on 
 - **This page only**: the wires on the page shown that have no number. A net that goes on to another page is numbered there too.
 - **Renumber all**: every automatic number again, in order. It opens the Renumber dialog with its preview first, as it
   changes numbers already on drawings.
-- **Edit number**: pick a wire and type its number, which becomes fixed.
+- **Edit number**: pick a wire and type its number, which becomes fixed. It is for every wire that shows one number with it: the
+  whole net, or that wire alone where each wire has a number of its own. A number can also be typed in
+  [Wiring ▸ Wires](#change-wires-in-the-table).
 - **Fix number**, **Free number**: on the wires picked. A fixed number stays as it is through a renumber; a freed one keeps
   its number until the next.
 - **Take numbers off**: of the wires picked, this page or the whole project. It says how many are automatic and how many
@@ -737,8 +739,8 @@ nets**.
 - **Search** looks in all the wire list's columns, shown or not (a cable's name finds its cores), and in Rating and Checks. The
   count then reads `15 of 37 wires`.
 - **Columns**: Wire number, Potential, From, To, Colour (its bar, then its code), Size and
-  Wire type (each with [where it comes from](#the-wire-a-potential-takes), and picked here), Rating (what the wire may carry, when it has been rated), Ferrules (the ferrule of its size in its
-  [wire type](styles.md#wire-types), by its part number, blank when there is none and `- - -` for a cable's core), Length (in metres, typed here; blank when
+  Wire type (each with [where it comes from](#the-wire-a-potential-takes)), Rating (what the wire may carry, when it has been rated), Ferrules (the ferrule of its size in its
+  [wire type](styles.md#wire-types), by its part number, blank when there is none and `- - -` for a cable's core), Length (in metres; blank when
   not known),
   [Checks](workspace.md#the-checks-column) (what its rating found too) and Page. A provisional number is marked in its own cell.
 - **Ribbon**: **Columns**; **Export** (the rows shown, as CSV or Excel) and **Add to project** (the wire list as a page
@@ -748,8 +750,27 @@ nets**.
   end. **Number wires** numbers the wires that have no number. **Renumber**
   opens the Renumber dialog on the picked rows' wires (Ctrl-click or Shift-click for several), or on every wire with no
   row picked: see [Wire numbers](#wire-numbers). A number fixed by hand is kept, and the preview marks it `F`.
-- **Properties** of the picked wire: Identity, Made as (its wire type, colour and size), Rating when
+- **Properties** of the picked wire: Identity (its number and potential), Made as (its wire type, colour and size), Rating when
   it has one, and Ends.
+
+### Change wires in the table
+
+Number, Potential, Colour, Size, Wire type and Length are set in the wire's row: double-click the cell, or press Enter or F2 on it.
+
+- **For several wires at once**, pick their rows (Ctrl-click or Shift-click), then click the cell in one of them. What you pick or
+  type is for all of them, in one step to undo.
+- **Wire type, colour and size** you set are the wire's own, and the cell says `(by hand)`. **Take its potential's**, at the top of
+  the list, gives them back.
+- **Potential** is the whole net's. When wires you did not pick change with it, ECAD asks first and names them: `2 more wires on 1
+  page change potential too, since they are of the same net: …`. **Yes** changes them; **No** leaves everything as it was. What is
+  set by hand on a wire stays. A page's Properties and **Set potential** on a wire's
+  wheel ask the same; the `potential` command changes them at once and answers which they were (`follow`).
+- **Number** is for every wire that shows one number with it, and the line over the list says how many: `24V-02 is on 3 wires`. The number of another
+  net is refused, so no number is there twice, and so is one number for wires that have a number each. Empty the cell to let
+  the number go: it stays until the next [numbering run](#wire-numbers).
+- **A core of a cable** has its type, colour and size from the cable: its cells say `Core 1 of -W1` and `BK (-W1)`, and
+  the arrow opens Wiring ▸ Cables on that cable. With cores among the rows picked, the other wires change and the cores stay.
+- **Properties** beside the table takes the same for the one wire it names.
 
 ## Command window
 
@@ -788,7 +809,10 @@ For a script or an agent, or typed in the [command window](drawing.md#the-comman
 
 - **Join, connect and disconnect:** `joinwires {"at":[50,0]}`.
 
-- **Nets and potentials:** `potential {"wire":"<id>","value":"24V"}` sets the whole net.
+- **Nets and potentials:** `potential {"wire":"<id>","value":"24V"}` sets the whole net; `"wires": ["<id>", "<id>"]` sets the net of
+  each in one step. The answer's `follow` says which wires you did not name changed with them.
+- **Several wires in one step:** `setprop {"wires": ["<id>", "<id>"], "key": "colours", "value": "BU"}` (`size`, `length`; null gives
+  back), and `wiretype {"wires": ["<id>", "<id>"], "value": "Panel wire"}`.
 - `potential {"line":"<id>","value":"24V"}`.
 
 - **Draw a potential as a line:** `potentialline {"potential": "24V", "from": [50, 260], "to": [250, 260]}`.

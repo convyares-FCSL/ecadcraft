@@ -2030,6 +2030,7 @@
   "paused — agent changes are refused": "agent.banner.paused_agent_changes_are_refused",
   "pin by pin": "shell.connector.pin_by_pin",
   "pin name": "commands.actions.pin_name",
+  "pinned": "shell.cards.pinned",
   "place channels": "commands.actions.place_channels",
   "place symbol": "commands.actions.place_symbol",
   "place terminals": "commands.actions.place_terminals",
