@@ -142,9 +142,9 @@ fn a_check_on_a_channel_is_on_its_row() {
         let list = &h.state().dialogs.reports.as_ref().unwrap().io_list;
         list.at.iter().enumerate().map(|(k, r)| (r.part.clone(), list.source.about(k), list.source.cell(k, CHECKS))).collect()
     };
-    let on: Vec<&str> = rows.iter().filter(|(_, of, _)| twice(&mut h, of)).map(|(part, ..)| part.as_str()).collect();
-    assert_eq!(on, ["0"]);
-    assert!(matches!(rows[0].2, Cell::Mark { .. }), "{:?}", rows[0].2);
+    let on: Vec<_> = rows.iter().filter(|(_, of, _)| twice(&mut h, of)).collect();
+    assert_eq!(on.iter().map(|(part, ..)| part.as_str()).collect::<Vec<_>>(), ["0"]);
+    assert!(matches!(on[0].2, Cell::Mark { .. }), "{:?}", on[0].2);
     assert!(twice(&mut h, &[ecad_electrical::checks::About::Device(slot)]));
 }
 
