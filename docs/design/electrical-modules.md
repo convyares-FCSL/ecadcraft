@@ -94,10 +94,13 @@ machine busy with other work). What a border would save on a quiet machine was n
 ## The way there
 
 Each step compiles, passes the tests and can be joined alone. The last column is the check's list: pairs of files where the first uses a layer after its own.
+For a step that is built it is what the check counts; for the others it was worked out part by part, with 256 at the start, and shows how far each step gets.
+
+**Built:** step 1.
 
 | # | Step | Size | Gain | List |
 | --- | --- | --- | --- | --- |
-| 1 | The check, with today's list | A table of files, a reader and its tests in `xtask`; no product code | It gets no worse from here on | 256 |
+| 1 | The check, with today's list | A table of files, a reader and its tests in `xtask`; no product code | It gets no worse from here on | 264 |
 | 2 | Words: findings and sentences leave `checks`, reading input leaves the runner | 24 parts, 832 lines, 8 files | A rule can make a finding without the list of checks | 238 |
 | 3 | Library: slot, terminal and connector types, cable cores and sizes go to their own files | 167 parts, 1,873 lines, 41 files | Symbols and catalogues stand on the library alone | 173 |
 | 4 | The four changes above | Four small changes in code that works, each with a test of its own | The only step that can change what the program does | 171 |
@@ -119,12 +122,14 @@ Steps 2, 3, 5 and 6 only move code. Step 7 needs 2, 3 and the change to the wire
 
 ## The check that keeps it so
 
-A rule in `cargo xtask layers`, in a file of its own beside the crate table:
+A rule in `cargo xtask layers`, in a file of its own beside the crate table (`tools/xtask/src/electrical_layers.rs`; [what it can't see](../developer/guards.md#layers-inside-ecad-electrical)):
 
 - **A table** gives each folder its layer, and a file its own where it differs. A file with no layer fails.
 - **It reads** each `use` and path of `ecad-electrical/src` as the count above does, and follows `pub use` to where the thing is defined. A use of a
-  later layer fails, with its line and both layers.
-- **A list of what is still allowed** names pairs of files, 256 at the start. An entry nobody needs any more fails until it is taken out, and the length of
+  later layer fails, with its line and both layers. A `pub use` alone is a door and no use, so a name can keep its path when its thing moves to a later layer.
+- **A list of what is still allowed** names pairs of files, 264 at the start. That is 8 more than the count part by part, which had put the findings and the
+  table cells in Words already, and a type's methods in the file of the type; the check gives a file one layer, for all that stands in it.
+  An entry nobody needs any more fails until it is taken out, and the length of
   the list is written beside it: a longer list fails. Whoever raises that number does so in one line, in plain sight.
 - **At the end** the list is empty and goes. The table stays for Drawing to Commands; Cargo holds the border of the library.
 

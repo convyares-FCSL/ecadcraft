@@ -12,7 +12,7 @@
 //!   `ecad-store` reach no OS (file system, environment, processes, network, clock). The crate
 //!   rules: `anyhow` only in Programs, xtask and ecad-bench, `tokio` nowhere, `rayon` only where
 //!   the work is. Every workspace member has a README with the standard sections. Each family of
-//!   rules is a module: [`mod@layers`], [`ui_style`], [`drawn_text`], [`errors`], [`readme`] and the
+//!   rules is a module: [`mod@layers`], [`electrical_layers`], [`ui_style`], [`drawn_text`], [`errors`], [`readme`] and the
 //!   `*_guards` modules; this file holds the shared source helpers and the commands.
 //! - `licences`: the licence of every package ECAD is built from, and the notices of what is copied into it
 //!   (see [`mod@licences`]).
@@ -54,6 +54,7 @@ mod bench_gate;
 mod clean;
 mod defaults_guards;
 mod drawn_text;
+mod electrical_layers;
 mod ending_guards;
 mod engine_guards;
 mod errors;
@@ -232,6 +233,7 @@ fn layers() -> Result<(), String> {
     v.extend(types_guards::violations(&meta)?);
     v.extend(views_guards::violations(&meta)?);
     v.extend(engine_guards::violations(&meta)?);
+    v.extend(electrical_layers::violations(&meta)?);
     v.extend(starter_guards::violations(&meta)?);
     v.extend(defaults_guards::violations(&meta)?);
     v.extend(history_guards::violations(&meta)?);
