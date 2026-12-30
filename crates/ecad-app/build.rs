@@ -1,5 +1,6 @@
 //! It sets `ECAD_BUILD`, the commit the app is built at: `ECAD_BUILD_COMMIT` when the build sets it, else git's
-//! short commit of the checkout, else empty (the ? menu and About ECAD show it beside the version).
+//! short commit of the checkout, else empty (the ? menu and About ECAD show it beside the version). `ECAD_BUILT` is when,
+//! in seconds since 1970: `SOURCE_DATE_EPOCH` when the build sets it, so that a build can be made again the same, else now.
 //!
 //! It also joins each release's What's new files (`docs/user/whats-new`, without the README) in `whats_new.rs` in
 //! `OUT_DIR`, which Home shows, and lists the guides' pictures
@@ -16,7 +17,7 @@ fn main() {
     println!("cargo:rerun-if-changed=locales");
 }
 
-/// `ECAD_BUILD`: the commit this is built at, rebuilt when the checkout's head moves.
+/// `ECAD_BUILD` and `ECAD_BUILT`: the commit this is built at and when, anew when the checkout's head moves.
 fn build_commit() {
     println!("cargo:rerun-if-env-changed=ECAD_BUILD_COMMIT");
     let git = |args: &[&str]| {
@@ -35,6 +36,10 @@ fn build_commit() {
     }
     let commit = std::env::var("ECAD_BUILD_COMMIT").ok().filter(|s| !s.trim().is_empty()).or_else(|| git(&["rev-parse", "--short=9", "HEAD"]));
     println!("cargo:rustc-env=ECAD_BUILD={}", commit.unwrap_or_default().trim());
+    println!("cargo:rerun-if-env-changed=SOURCE_DATE_EPOCH");
+    let now = || std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|t| t.as_secs().to_string()).ok();
+    let built = std::env::var("SOURCE_DATE_EPOCH").ok().filter(|s| !s.trim().is_empty()).or_else(now);
+    println!("cargo:rustc-env=ECAD_BUILT={}", built.unwrap_or_default().trim());
 }
 
 /// List each release's What's new in `OUT_DIR/whats_new.rs`, the newest first: its number and its files joined in name order.

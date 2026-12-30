@@ -33,7 +33,16 @@
     "shell.home.n_changes": {
       "one": "{n} change",
       "other": "{n} changes"
-    }
+    },
+    "shell.home.built_on": "Built on",
+    "shell.home.system": "System",
+    "shell.home.screen": "Screen",
+    "shell.home.copy_details": "Copy details",
+    "shell.home.copy_details_tip": "The version, the system and the screen, to paste into a report. Nothing of your project.",
+    "shell.home.copied_details": "Copied the details.",
+    "shell.home.roadmap": "Roadmap",
+    "shell.home.licences": "Licences",
+    "shell.home.notices": "Notices"
   },
   "fr": {
     "shell.help.start": "Tous les thèmes",
@@ -69,7 +78,16 @@
     "shell.home.n_changes": {
       "one": "{n} nouveauté",
       "other": "{n} nouveautés"
-    }
+    },
+    "shell.home.built_on": "Compilé le",
+    "shell.home.system": "Système",
+    "shell.home.screen": "Écran",
+    "shell.home.copy_details": "Copier les détails",
+    "shell.home.copy_details_tip": "La version, le système et l'écran, à coller dans un rapport. Rien de votre projet.",
+    "shell.home.copied_details": "Détails copiés.",
+    "shell.home.roadmap": "Feuille de route",
+    "shell.home.licences": "Licences",
+    "shell.home.notices": "Mentions"
   },
   "de": {
     "shell.help.start": "Alle Themen",
@@ -105,6 +123,15 @@
     "shell.home.n_changes": {
       "one": "{n} Änderung",
       "other": "{n} Änderungen"
-    }
+    },
+    "shell.home.built_on": "Erstellt am",
+    "shell.home.system": "System",
+    "shell.home.screen": "Bildschirm",
+    "shell.home.copy_details": "Details kopieren",
+    "shell.home.copy_details_tip": "Version, System und Bildschirm zum Einfügen in eine Meldung. Nichts aus Ihrem Projekt.",
+    "shell.home.copied_details": "Details kopiert.",
+    "shell.home.roadmap": "Fahrplan",
+    "shell.home.licences": "Lizenzen",
+    "shell.home.notices": "Hinweise"
   }
 }

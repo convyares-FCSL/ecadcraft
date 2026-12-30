@@ -11,8 +11,7 @@ its cross, Esc or the house button again goes back.
 
 - **Search projects** (top right) narrows the list by name or folder.
 - **Side list**: **New project** and **Open project…**; then **Recent**, **Samples**, **What's new** ([below](#whats-new)) and **Help**; at the foot **Settings**, **Report a problem…**
-  ([Quick start](quick-start.md#reporting-a-problem)) and **About ECAD** (the version, the language shown, the standard and the
-  projects folder).
+  ([Quick start](quick-start.md#reporting-a-problem)) and **About ECAD** ([below](#about-ecad)).
 - **After an update**, the first start of another release than the one last started on this computer, a banner at the top of
   Home says which release ECADCraft is now, with a button **What's new** and a cross. Either takes it away for good.
 - **Help** has the user guides ([Reading Help](#reading-help)).
@@ -46,6 +45,14 @@ The guides are in English and are those of this build.
 What changed, release by release. The version you have is at the top with its areas, such as Wires or Panels: open an area to read its changes. The
 releases before it are folded under **Earlier**. A link in a change opens its guide in Help, and **What comes next** at the top right opens
 the roadmap in your browser.
+
+### About ECAD
+
+The version and the build, the day it was built, your system and screen, the language shown, the standard and the projects folder.
+
+- **Copy details** copies the first five, to paste into a report. Nothing of your project and no folder is in it.
+- **GitHub** and **Roadmap** open in your browser.
+- **Licences**: the notices, and the licence of ECADCraft, of each font and of what it is built with. Click one to read it.
 
 ### Recent
 

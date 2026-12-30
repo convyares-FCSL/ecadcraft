@@ -208,6 +208,53 @@ fn whats_new_opens_the_newest_release_and_folds_the_others() {
     assert!(h.query_all_by_label_contains("no browser here").next().is_some(), "the roadmap was asked for");
 }
 
+/// Copy details takes what About ECAD shows of the build and the system and nothing of where projects are kept; a link asks
+/// for its address, and a licence opens. Pictures in both themes when `ECAD_TESTER_SHOTS` names a folder.
+#[test]
+fn about_copies_its_details_and_opens_links_and_licences() {
+    use ecad_app::shell::home::View;
+    let deltas = crate::common::Deltas::default();
+    let mut h = common::harness(common::Opts::new().size(1920.0, 1080.0).sixty().deltas(Some(deltas.clone())).app(new_app()));
+    h.state_mut().open_home_at(View::About);
+    h.run_steps(5);
+    if let Some(out) = crate::pages::project_panel::shots() {
+        for (theme, name) in [(ecad_widgets::Theme::LIGHT, "light"), (ecad_widgets::Theme::DARK, "dark")] {
+            h.state_mut().shell.state.theme = ecad_app::shell::theme::Choice::One(theme);
+            h.run_steps(6);
+            drop(crate::canvas::mouse::shot(&h, &deltas, &out.join(format!("about-{name}.png"))));
+        }
+    }
+    h.get_by_id("ecad.home.about.copy").click();
+    let mut copied = None;
+    for _ in 0..4 {
+        h.step();
+        copied = copied.or(h.output().platform_output.commands.iter().find_map(|c| match c {
+            eframe::egui::OutputCommand::CopyText(t) => Some(t.clone()),
+            _ => None,
+        }));
+    }
+    let copied = copied.expect("the details are copied");
+    let line = ecad_app::shell::title_bar::build_line();
+    assert!(copied.starts_with(&format!("Version: {line}\nBuilt on: 20")), "{copied}");
+    let folder = ecad_app::text::label("Projects folder");
+    assert!(!copied.contains(folder), "{copied}");
+    h.state_mut().files.open_web = |a| Err(std::io::Error::other(format!("asked for {}", a.as_str())));
+    for (id, address) in [("github", "ecadcraft"), ("roadmap", "ecadcraft/blob/dev/docs/roadmap.md")] {
+        h.get_by_id(&format!("ecad.home.about.{id}")).click();
+        h.run_steps(4);
+        let asked = format!("asked for https://github.com/convyares-FCSL/{address}");
+        assert!(h.query_all_by_label_contains(&asked).next().is_some(), "{id}");
+    }
+    let height = |h: &H| h.get_by_id("ecad.home.licence.1").rect().top();
+    let before = height(&h);
+    h.get_by_id("ecad.home.licence.0").click();
+    h.run_steps(4);
+    assert!(height(&h) > before + 100.0, "the notices stand open over the next licence");
+    if let Some(out) = crate::pages::project_panel::shots() {
+        drop(crate::canvas::mouse::shot(&h, &deltas, &out.join("about-notices-dark.png")));
+    }
+}
+
 /// The build is named by its commit: About ECAD and the ? menu show the version and the commit the app is built at.
 #[test]
 fn about_and_the_help_menu_show_the_build_commit() {

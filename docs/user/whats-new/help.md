@@ -7,3 +7,4 @@
 - **Checks is one page** with a table for each group. Each row opens the check's own page. See [Reading Help](../projects.md#reading-help).
 - F1 at Release ▸ Checks opens that page.
 - **What's new is by release**, the one you have open and the others folded, each area once, with a link to the roadmap.
+- **About ECAD** says when it was built, copies its details for a report, links to GitHub and the roadmap, and has the licences to read. See [About ECAD](../projects.md#about-ecad).
