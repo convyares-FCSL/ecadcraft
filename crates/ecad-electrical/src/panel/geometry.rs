@@ -48,6 +48,11 @@ impl Rect {
         p.x.0 > self.x0 - near && p.x.0 < self.x1 + near && p.y.0 > self.y0 - near && p.y.0 < self.y1 + near
     }
 
+    /// It `by` further on its face.
+    pub fn shifted(&self, by: [f64; 2]) -> Rect {
+        Rect { x0: self.x0 + by[0], y0: self.y0 + by[1], x1: self.x1 + by[0], y1: self.y1 + by[1] }
+    }
+
     pub fn centre(&self) -> FacePt {
         FacePt::new((self.x0 + self.x1) / 2.0, (self.y0 + self.y1) / 2.0)
     }

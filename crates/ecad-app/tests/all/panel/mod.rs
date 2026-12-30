@@ -8,6 +8,7 @@ mod clear_texts_on_the_demo;
 mod delete_enclosure;
 mod device_fronts;
 mod devices;
+mod drag_by_hand;
 mod fills_on_the_demo;
 mod first_location;
 mod footprint_select;
