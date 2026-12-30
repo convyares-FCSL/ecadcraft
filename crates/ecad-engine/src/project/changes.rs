@@ -439,7 +439,7 @@ impl Project {
             return Err(ProjectError::refused(m));
         }
         // A past state or a sample shown read-only, or a circuit being tried, takes no edit, from the person or an agent.
-        if let Some(m) = self.view_refusal() {
+        if let Some(m) = self.refusal_of(&ops) {
             return Err(ProjectError::of(ErrorKind::ReadOnly, m));
         }
         // Nothing is drawn on a generated page.
@@ -453,9 +453,25 @@ impl Project {
     /// ([`crate::pages::commands::sheets::RevisionView::refusal`]), a circuit is being tried ([`crate::simulation`]), or a sample is open
     /// ([`crate::samples`]); `None` otherwise.
     pub fn view_refusal(&self) -> Option<String> {
+        self.past_refusal().or_else(|| self.display.trial.is_some().then(|| crate::simulation::REFUSAL.to_string()))
+    }
+
+    /// Why the variables of the PLC channels may not be changed now: as [`Self::view_refusal`], but that a circuit being tried
+    /// takes that change while it is not joined to a PLC.
+    pub fn names_refusal(&self) -> Option<String> {
+        let is_live = self.display.trial.as_ref().is_some_and(|trial| trial.is_plc_live());
+        self.past_refusal().or_else(|| is_live.then(|| crate::simulation::plc::NAMES_REFUSAL.to_string()))
+    }
+
+    /// The refusal of a past state and of a sample.
+    fn past_refusal(&self) -> Option<String> {
         let past = self.display.revision_view.as_ref().map(crate::pages::commands::sheets::RevisionView::refusal);
-        let tried = || self.display.trial.is_some().then(|| crate::simulation::REFUSAL.to_string());
-        past.or_else(tried).or_else(|| self.display.sample.then(|| crate::samples::REFUSAL.to_string()))
+        past.or_else(|| self.display.sample.then(|| crate::samples::REFUSAL.to_string()))
+    }
+
+    /// Why the view shown refuses these `ops`.
+    fn refusal_of(&self, ops: &[Op]) -> Option<String> {
+        if ecad_electrical::plc::variables_only::changes_only_variables(ops) { self.names_refusal() } else { self.view_refusal() }
     }
 
     /// Why the person's edit may not go ahead now: an agent has control of the project. `None` in an agent's own call.
@@ -465,9 +481,9 @@ impl Project {
         Some(why)
     }
 
-    /// Why nothing may be written now: [`Self::person_refusal`], else [`Self::view_refusal`].
-    pub(crate) fn write_refusal(&self) -> Option<(ErrorKind, String)> {
-        let view = || self.view_refusal().map(|m| (ErrorKind::ReadOnly, m));
+    /// Why `ops` may not be written now: [`Self::person_refusal`], else what the view shown says to them.
+    pub(crate) fn write_refusal(&self, ops: &[Op]) -> Option<(ErrorKind, String)> {
+        let view = || self.refusal_of(ops).map(|m| (ErrorKind::ReadOnly, m));
         self.person_refusal().map(|m| (ErrorKind::Busy, m)).or_else(view)
     }
 

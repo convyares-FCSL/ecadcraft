@@ -92,6 +92,7 @@ work put off, each with a number. Its page lists them all with their status. Whe
 - [Decisions](design/decisions.md): the binding decisions, by topic.
 - [What ECAD is for](design/product.md): who it is for, its principles, what it fixes and what is out of scope.
 - [Source layout](design/layout.md): the binding source layout.
+- [How `ecad-electrical` is divided](design/electrical-modules.md): what stands on what in it, how it should stand, and the steps there.
 - Why each part works the way it does: [agent access](design/agent.md), [cables](design/cables.md),
   [checks](design/checks.md),
   [defaults](design/defaults.md), [devices](design/devices.md), [history](design/history.md),
@@ -99,7 +100,7 @@ work put off, each with a number. Its page lists them all with their status. Whe
   [numbering](design/numbering.md),
   [object model](design/object-model.md), [panel labels](design/panel-labels.md),
   [a panel from 3D](design/panel-from-3d.md), [side views of a cabinet](design/panel-side-views.md),
-  [comb busbars, shapes and types on a panel](design/panel-items.md), [PLC](design/plc.md),
+  [comb busbars, shapes and types on a panel](design/panel-items.md), [PLC](design/plc.md), [the link to a PLC](design/plc-link.md),
   [references](design/references.md), [what a device does in a circuit](design/behaviour.md), [tests kept in the project](design/kept-tests.md), [saving](design/saving.md), [styles](design/styles.md),
   [terminal strips](design/terminal-strips.md), [UI](design/ui.md), [views](design/views.md),
   [wires and potentials](design/wires.md).

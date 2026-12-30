@@ -535,6 +535,14 @@ pub fn check(bytes: &[u8], file: &FileHead) -> Result<Recoverable, JournalError>
 }
 
 impl Recoverable {
+    /// When the last change here, read from the journal at `path`, was made, in milliseconds since 1970; 0 when that is not
+    /// known. The file's own time is when the disk took it, which can be seconds later, so it counts only for a change that
+    /// has no time.
+    pub fn changed_ms(&self, path: &Path) -> u64 {
+        let written = || disk::modified(path).ok()?.duration_since(std::time::UNIX_EPOCH).ok().and_then(|d| u64::try_from(d.as_millis()).ok());
+        self.txs.last().and_then(|t| t.time_ms).or_else(written).unwrap_or_default()
+    }
+
     /// The names known at the journal's base, to begin it again.
     pub fn names_at_base(&self) -> Names {
         let mut names = self.names.clone();

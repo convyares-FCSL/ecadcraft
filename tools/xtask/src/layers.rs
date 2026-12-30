@@ -1,4 +1,4 @@
-//! The crate-map rules: the layer table (Core, Canvas, Engine, UI kit, App, Programs, Dev, and the build-time Macro crate) and what each layer may
+//! The crate-map rules: the layer table (Core, Canvas, Engine, UI kit, App, Programs, Dev, the build-time Macro crate and the System crate) and what each layer may
 //! depend on, in `Cargo.toml` and in its sources; Core reaches no OS except `ecad-store`, and the app none but
 //! a monotonic clock for UI timing; the crate rules
 //! (`anyhow`, `tokio`, `rayon`); and developer tools kept apart from product code (dev features read only in
@@ -37,6 +37,9 @@ pub(crate) enum Class {
     /// nothing but [`MACRO_ALLOWED`], and only the crates that use its macro (`tr!`, `derive(Merge3)`) depend on it. It reads the
     /// calling crate's own files while that crate compiles, so the OS rules do not apply to it.
     Macro,
+    /// The way to a program of another maker on the same computer (`twincat-ads`): it uses no crate of ours, and only the crates in
+    /// [`SYSTEM_USERS`] use it, tests included.
+    System,
     /// `xtask`: a developer tool under `tools/` (counted in Dev), exempt from the source guards; no rules.
     Exempt,
 }
@@ -55,6 +58,10 @@ pub(crate) const TABLE: &[(&str, Class)] = &[
     ("ecad-electrical", Class::Core),
     // Trying a circuit before it is built, on the electrical rules.
     ("ecad-simulation", Class::Core),
+    // Talking to a PLC by name; the way to a real PLC is handed in.
+    ("ecad-plc-link", Class::Core),
+    // The library of TwinCAT, which reaches a PLC.
+    ("twincat-ads", Class::System),
     // The look of a page, on top of the definitions and the electrical rules.
     ("ecad-drawing-style", Class::Core),
     // The screen tokens; the canvas palette is `ecad_model::palette`.
@@ -67,6 +74,9 @@ pub(crate) const TABLE: &[(&str, Class)] = &[
     ("ecad-inspector", Class::Dev),
     ("ecad-xtask", Class::Exempt),
 ];
+
+/// The crates that may use a System crate, tests included.
+pub(crate) const SYSTEM_USERS: &[&str] = &["ecad-desktop"];
 
 /// The Canvas's feature that brings in the window and the page view.
 pub(crate) const VIEW: &str = "view";
@@ -84,13 +94,15 @@ pub(crate) fn layer_name(class: Class) -> &'static str {
         Class::App => "App",
         Class::Programs => "Programs",
         Class::Macro => "Macro",
+        Class::System => "System",
         Class::Dev | Class::Exempt => "Dev",
     }
 }
 
 /// The order inside Core: a Core crate depends only on Core
 /// crates before it, so no cycle (such as `ecad-file` → `ecad-electrical`) can be written.
-pub(crate) const CORE_ORDER: &[&str] = &["ecad-model", "ecad-store", "ecad-file", "ecad-electrical", "ecad-simulation", "ecad-drawing-style"];
+pub(crate) const CORE_ORDER: &[&str] =
+    &["ecad-model", "ecad-store", "ecad-file", "ecad-electrical", "ecad-simulation", "ecad-plc-link", "ecad-drawing-style"];
 
 /// Dependencies that break the layer rules for now, each with the change that removes it. An entry
 /// no longer needed fails `layers`.
@@ -304,7 +316,7 @@ pub(crate) fn layer_violations(meta: &Value) -> Result<Vec<String>, String> {
             // depends on a layer above it, not even in tests. Dev crates are checked below,
             // dev-dependencies included.
             let rank = |c: Class| match c {
-                Class::Macro | Class::Core => Some(0),
+                Class::Macro | Class::System | Class::Core => Some(0),
                 Class::Canvas | Class::Engine | Class::UiKit => Some(1),
                 Class::App => Some(2),
                 Class::Programs => Some(3),
@@ -312,7 +324,9 @@ pub(crate) fn layer_violations(meta: &Value) -> Result<Vec<String>, String> {
             };
             let above = dev && matches!((rank(class), dep_class.and_then(rank)), (Some(own), Some(theirs)) if theirs > own);
             let view = dep_class == Some(Class::Canvas) && d["features"].as_array().is_some_and(|f| f.iter().any(|x| x.as_str() == Some(VIEW)));
+            let system = (class == Class::System && dep_class.is_some()) || (dep_class == Some(Class::System) && !SYSTEM_USERS.contains(&name));
             let bad = above
+                || system
                 || !dev
                     && match class {
                         Class::Core => {
@@ -326,6 +340,8 @@ pub(crate) fn layer_violations(meta: &Value) -> Result<Vec<String>, String> {
                         Class::App => dep_class == Some(Class::Programs),
                         Class::Programs => view && !VIEW_OK.contains(&name),
                         Class::Macro => !MACRO_ALLOWED.contains(&dep),
+                        // `system` above holds the rest of its rules.
+                        Class::System => ui,
                         Class::Dev | Class::Exempt => false,
                     };
             if bad && LAYER_EXCEPTIONS.iter().any(|(n, d, _)| *n == name && *d == dep) {
@@ -337,7 +353,7 @@ pub(crate) fn layer_violations(meta: &Value) -> Result<Vec<String>, String> {
             if dep_class == Some(Class::Macro) && !dev && !calls(p["manifest_path"].as_str().unwrap_or_default(), call) {
                 out.push(format!("{name} depends on {dep} but makes no `{call}` call: only the crates that use the macro depend on it"));
             }
-            let product = matches!(class, Class::Core | Class::Canvas | Class::Engine | Class::App | Class::Programs | Class::UiKit);
+            let product = matches!(class, Class::Core | Class::Canvas | Class::Engine | Class::App | Class::Programs | Class::UiKit | Class::System);
             if product
                 && class_of(dep) == Some(Class::Dev)
                 && let Some(why) = dev_dependency_problem(p, d, dep)
@@ -425,7 +441,7 @@ pub(crate) fn os_violations(meta: &Value) -> Result<Vec<String>, String> {
             Class::Core if name != CORE_OS_OK => CORE_WHY,
             Class::App => APP_WHY,
             Class::Engine => ENGINE_WHY,
-            Class::Core | Class::Canvas | Class::UiKit | Class::Programs | Class::Macro | Class::Dev | Class::Exempt => continue,
+            Class::Core | Class::Canvas | Class::UiKit | Class::Programs | Class::Macro | Class::System | Class::Dev | Class::Exempt => continue,
         };
         for d in p["dependencies"].as_array().into_iter().flatten() {
             let dep = d["name"].as_str().unwrap_or_default();
@@ -575,7 +591,7 @@ pub(crate) fn source_violations(meta: &Value) -> Result<Vec<String>, String> {
     for p in meta["packages"].as_array().ok_or("cargo metadata: no packages")? {
         let name = p["name"].as_str().unwrap_or_default();
         let class = class_of(name);
-        if !matches!(class, Some(Class::Core | Class::Canvas | Class::Engine | Class::App | Class::Programs | Class::UiKit)) {
+        if !matches!(class, Some(Class::Core | Class::Canvas | Class::Engine | Class::App | Class::Programs | Class::UiKit | Class::System)) {
             continue;
         }
         let Some(dir) = p["manifest_path"].as_str().map(PathBuf::from).and_then(|m| m.parent().map(Path::to_path_buf)) else { continue };

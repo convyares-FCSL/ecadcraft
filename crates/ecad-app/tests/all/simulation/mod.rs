@@ -9,6 +9,7 @@ mod kind;
 mod live;
 mod manage;
 mod pictures;
+mod plc_link;
 mod script;
 mod slider;
 mod stage;

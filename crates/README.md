@@ -17,6 +17,7 @@ build.
 | **UI kit** | ECAD's widgets and screen look: how a value, button, table or panel looks. Knows nothing about projects. |
 | **App** | The ECAD application: shell, workspaces, panels, dialogs, lists and tabs. |
 | **Programs** | Things a person or agent starts: each a thin start. |
+| **System** | The way to a program of another maker on the same computer. Knows nothing about ECADCraft. |
 | **Dev** | Developer and test tools under `tools/`. Never shipped. |
 
 ## Who may use whom
@@ -49,6 +50,7 @@ flowchart TD
     subgraph Core
         style[ecad-drawing-style] --> electrical[ecad-electrical] --> file[ecad-file]
         simulation[ecad-simulation] --> electrical
+        plclink[ecad-plc-link]
         file --> store[ecad-store]
         file --> model[ecad-model]
     end
@@ -56,10 +58,15 @@ flowchart TD
         text[ecad-text-macros]
         merge[ecad-merge-derive]
     end
+    subgraph System
+        twincat[twincat-ads]
+    end
     bench --> app
     bench --> inspector
     inspector --> file
     desktop --> app
+    desktop --> plclink
+    desktop --> twincat
     mcp --> engine
     app --> engine
     app --> widgets
@@ -67,16 +74,17 @@ flowchart TD
     engine --> canvas
     engine --> style
     engine --> simulation
+    engine --> plclink
     widgets --> model
     model --> merge
 ```
 
-Engine and UI kit are siblings: neither uses the other. The Programs may use each other. `xtask` uses no crate of ours, and nothing in the product uses a Dev crate.
+Engine and UI kit are siblings: neither uses the other. The Programs may use each other. `xtask` uses no crate of ours, and nothing in the product uses a Dev crate. Only `ecad-desktop` uses `twincat-ads`, which uses no crate of ours.
 
 Inside Core the order is fixed: `ecad-model`, `ecad-store`, `ecad-file`, `ecad-electrical`,
-`ecad-simulation`, `ecad-drawing-style`. A Core crate uses only Core crates before it in that list, so a
+`ecad-simulation`, `ecad-plc-link`, `ecad-drawing-style`. A Core crate uses only Core crates before it in that list, so a
 cycle cannot be written. The model defines what things are, electrical what they mean, the
-simulation what a circuit does when it is tried, and the drawing style how they look. The UI kit uses `ecad-model` for the canvas palette.
+simulation what a circuit does when it is tried, the PLC link how a PLC is talked to by name, and the drawing style how they look. The UI kit uses `ecad-model` for the canvas palette.
 
 ## Every crate
 
@@ -89,6 +97,8 @@ simulation what a circuit does when it is tried, and the drawing style how they 
 | [`ecad-file`](ecad-file/README.md) | Core | The `.ecadproj` file: records, integrity chain, read, save, recover. |
 | [`ecad-electrical`](ecad-electrical/README.md) | Core | The electrical rules, one folder per feature: devices, wires, cables, terminal strips, PLC, panels, checks, reports. |
 | [`ecad-simulation`](ecad-simulation/README.md) | Core | Trying a circuit before it is built: what moves, what is live, what goes wrong, and tests of it. |
+| [`ecad-plc-link`](ecad-plc-link/README.md) | Core | Talking to a PLC by the names of its variables, on a thread of its own. |
+| [`twincat-ads`](twincat-ads/README.md) | System | The variables of a TwinCAT PLC by name, through the library TwinCAT installs on Windows. The one crate with `unsafe` code, in one module. |
 | [`ecad-drawing-style`](ecad-drawing-style/README.md) | Core | The look of a page on the model's definitions and the electrical rules. |
 | [`ecad-canvas`](ecad-canvas/README.md) | Canvas | The drawing canvas: shapes, snaps, text, the drawing commands and undo, with the page view behind a feature. |
 | [`ecad-engine`](ecad-engine/README.md) | Engine | The session: draws pages from the model, interaction, the generic command runner and the session commands, in feature folders. |

@@ -92,7 +92,7 @@ impl Trial {
         self.test.as_ref()?.runner.at_step()
     }
 
-    /// What came of the last test, while nothing was done since. Of one that runs it has the steps, and [`Trial::results_since`] what came of them.
+    /// What came of the last test, while a person did nothing since; what a PLC does leaves it. Of one that runs it has the steps, and [`Trial::results_since`] what came of them.
     pub fn outcome(&self) -> Option<&Arc<Outcome>> {
         self.outcome.as_ref()
     }

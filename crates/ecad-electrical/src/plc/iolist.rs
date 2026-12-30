@@ -302,16 +302,26 @@ impl Row {
 
     /// What it is, as its checks are looked for: its points, or the channel itself while it is not drawn.
     pub fn of(&self) -> marks::Row {
-        if self.points.is_empty() {
-            return vec![Place::Channel(self.slot, self.index)];
-        }
-        self.points.iter().map(|t| About::ConnectionPoint(*t).into()).collect()
+        place_of(&self.points, self.slot, self.index)
     }
 
     /// A spare channel.
     pub fn is_free(&self) -> bool {
         self.state.is_free()
     }
+}
+
+/// What the channel of these `points` is, as its checks are looked for.
+fn place_of(points: &[ecad_model::ConnectionPointId], slot: DeviceId, index: u32) -> marks::Row {
+    if points.is_empty() {
+        return vec![Place::Channel(slot, index)];
+    }
+    points.iter().map(|t| About::ConnectionPoint(*t).into()).collect()
+}
+
+/// What channel `index` of `slot` is, as its checks are looked for: the same as [`Row::of`] for a list with rows of its own.
+pub fn row_of(doc: &Document, slot: DeviceId, index: u32) -> marks::Row {
+    place_of(&super::copies(doc, slot, index).concat(), slot, index)
 }
 
 /// The place of a symbol representation, in the project's reference style.

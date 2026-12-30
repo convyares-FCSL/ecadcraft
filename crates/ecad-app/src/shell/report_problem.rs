@@ -316,15 +316,11 @@ impl App {
     /// The report as it would go now.
     pub fn report(&self, ctx: &egui::Context) -> Option<Report> {
         let r = self.dialogs.report.as_ref()?;
-        let build = match env!("ECAD_BUILD") {
-            "" => String::new(),
-            commit => format!(" ({commit})"),
-        };
         Some(Report {
             kind: r.kind,
             title: r.title.clone(),
             happened: r.happened.clone(),
-            version: format!("{}{build}", env!("CARGO_PKG_VERSION")),
+            version: crate::shell::title_bar::VERSION.into(),
             system: crate::shell::host::host().system.clone(),
             screen: screen(ctx),
             error: r.error.clone(),
