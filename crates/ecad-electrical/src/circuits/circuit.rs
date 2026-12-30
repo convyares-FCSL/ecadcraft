@@ -1283,7 +1283,7 @@ fn volt_drop_of(
 fn net_words(doc: &Document, n: ecad_model::NetKey) -> Option<String> {
     use ecad_model::connectivity::wiring;
     let net = doc.connectivity().net(n)?;
-    Some(wiring::net_number(doc, net).or_else(|| wiring::net_potential(doc, net).name).or_else(|| net.names.first().cloned()).unwrap_or_default())
+    Some(wiring::number_seen(doc, net).or_else(|| wiring::net_potential(doc, net).name).or_else(|| net.names.first().cloned()).unwrap_or_default())
 }
 
 /// Every rated subject of `doc`.

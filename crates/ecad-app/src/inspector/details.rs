@@ -244,7 +244,7 @@ fn goes(doc: &Document, points: &[ConnectionPointId], deps: &mut BTreeSet<Object
     for net in points.iter().filter_map(|t| conn.net(conn.net_of_connection_point(*t)?)) {
         deps.extend(net.wires.iter().take(MAX_ROWS).map(|w| ObjectRef::Wire(*w)));
         if numbers.is_empty() {
-            numbers.extend(ecad_model::connectivity::wiring::net_number(doc, net));
+            numbers.extend(ecad_model::connectivity::wiring::number_seen(doc, net));
         }
         if none {
             far.extend(net.connection_points.iter().filter(|t| !points.contains(t)));

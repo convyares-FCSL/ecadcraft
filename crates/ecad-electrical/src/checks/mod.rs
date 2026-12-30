@@ -1282,6 +1282,16 @@ impl Scope {
                 self.devices.extend(crate::references::devices::read::with_tables(doc));
             }
             // How cables are drawn: a cable drawn as text has no slash to check.
+            // The numbers stored on the cores of cables show, or do no more.
+            Effect::Prop { object: ObjectRef::Project | ObjectRef::Standard, key, .. }
+                if key.raw == ecad_model::connectivity::wiring::NUMBER_CORES_KEY =>
+            {
+                self.relocate = true;
+                let numbered = |w: &ecad_model::WireId| doc.wires().get(w).is_some_and(|x| x.number.is_some());
+                for w in doc.cables().values().flat_map(|c| c.cores.iter().filter_map(|m| m.wire())).filter(numbered) {
+                    self.node(doc, Node::Wire(w));
+                }
+            }
             Effect::Prop { object: ObjectRef::Project | ObjectRef::Standard, key, .. } if key.raw == crate::defaults::wires::CABLE_FORM.key => {
                 self.relocate = true;
                 self.cables.extend(doc.cables().keys().copied());

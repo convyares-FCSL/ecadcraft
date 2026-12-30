@@ -10,7 +10,7 @@ use crate::terminal_strips::terminal_blocks::shown_label;
 pub fn wire_lines(doc: &Document, w: Option<WireId>, route: Option<RouteId>, page: PageId) -> Vec<HoverLine> {
     let conductor = w.and_then(|w| doc.wires().get(&w));
     let mut lines: Vec<HoverLine> = match w {
-        Some(_) => vec![format!("Wire {}", conductor.and_then(|x| x.number_text()).unwrap_or("(no number)")).into()],
+        Some(w) => vec![format!("Wire {}", ecad_model::connectivity::wiring::own_number(doc, w).unwrap_or("(no number)")).into()],
         None => vec!["Wire line (no connection points yet)".into()],
     };
     if let Some((w, k)) = w.and_then(|w| doc.cables_of(w).first().map(|k| (w, *k))) {

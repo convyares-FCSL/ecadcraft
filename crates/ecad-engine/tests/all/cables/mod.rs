@@ -1,5 +1,6 @@
-pub(crate) mod core_sizes;
-mod cores;
+mod core_numbers;
+mod core_sizes;
+pub(crate) mod cores;
 pub(crate) mod draw;
 mod drawn;
 pub(crate) mod fan_labels;
