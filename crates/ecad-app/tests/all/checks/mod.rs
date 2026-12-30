@@ -11,6 +11,7 @@ pub(crate) mod notes;
 pub(crate) mod on_the_demo;
 mod only_what_is_so;
 pub(crate) mod pin_two_wires;
+mod pulses;
 mod rated_supply;
 pub(crate) mod required;
 pub(crate) mod reversed;
