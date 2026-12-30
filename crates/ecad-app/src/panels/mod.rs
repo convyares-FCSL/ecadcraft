@@ -25,6 +25,7 @@ use ecad_electrical::locations::designations;
 use ecad_electrical::panel;
 use ecad_model::objects::panel::{CutOutShape, Face, PanelItemKind};
 use ecad_model::{DeviceId, EnclosureId, PageId, PanelItemId};
+use ecad_widgets::paging::table_height;
 use ecad_widgets::table::{Cell, Changed, Column, ColumnId, Holds, MenuItem, Table, TableEvent, TableSource, Width};
 use ecad_widgets::tokens::{size, space};
 use eframe::egui::{self, Rect, pos2, vec2};
@@ -41,28 +42,12 @@ const PANEL_DETAIL: usize = 1;
 const PANEL_CONTENTS: usize = 2;
 /// The Detail picture's height, and the least it takes in a low window.
 const PICTURE_H: f32 = 250.0;
-const PICTURE_LEAST: f32 = 90.0;
-/// The most rows the enclosures take; the rest are scrolled to.
+const PICTURE_LEAST: f32 = 70.0;
+/// The most rows of the enclosures shown at a time.
 const ENCLOSURE_ROWS: usize = 5;
-/// The least rows Contents has room for, under its search and its heading.
-const CONTENTS_ROWS: usize = 4;
-
-/// The height a list that scrolls needs for `rows` rows: its head, the rows, and the bar it scrolls sideways by.
-fn rows_height(rows: usize) -> f32 {
-    (rows + 1) as f32 * size::ROW_TABLE + space::L
-}
-
-/// Draw a list that scrolls in its card whatever the setting for long lists says: a page bar takes the room of a row, and in a card
-/// this low most rows would be on other pages.
-fn scrolling<R>(ui: &mut egui::Ui, list: impl FnOnce(&mut egui::Ui) -> R) -> R {
-    use ecad_widgets::paging::LongLists;
-    let ctx = ui.ctx().clone();
-    let kept = LongLists::shown(&ctx);
-    LongLists::Scroll.install(&ctx);
-    let drawn = list(ui);
-    kept.install(&ctx);
-    drawn
-}
+/// The rows of Contents the picture makes room for, and the least it has in a low window, under its search and its heading.
+const CONTENTS_ROWS: usize = 8;
+const CONTENTS_LEAST: usize = 4;
 
 const LOCATION: ColumnId = ColumnId(0);
 const NAME: ColumnId = ColumnId(1);
@@ -904,10 +889,11 @@ impl App {
             v.enclosures.writable = writable;
             v.contents.writable = writable;
             v.contents.several = v.contents_table.selection.keys().len() > 1;
-            // Enclosures is as tall as its rows need, and in a low window the picture gives way to the least rows of Contents.
-            let enclosures_h = rows_height(v.enclosures.rows.len().clamp(1, ENCLOSURE_ROWS));
-            let contents_least = rows_height(CONTENTS_ROWS) + size::SEARCH_FIELD + space::XS;
-            let lists = enclosures_h + contents_least;
+            // Enclosures is as tall as its rows need, and the picture gives way to the rows of Contents.
+            let enclosures_h = table_height(ui.ctx(), v.enclosures.rows.len(), ENCLOSURE_ROWS);
+            let contents_h = |rows: usize| table_height(ui.ctx(), v.contents.rows.len(), rows) + size::SEARCH_FIELD + space::XS;
+            let contents_least = contents_h(CONTENTS_LEAST);
+            let lists = enclosures_h + contents_h(CONTENTS_ROWS);
             // Each panel's head and edge, and the gaps between the three.
             let gap = ui.spacing().item_spacing.y;
             let heads = 3.0 * (size::CONTROL + Stack::frame().total_margin().sum().y + gap) + 2.0 * (space::M + gap);
@@ -929,7 +915,7 @@ impl App {
                             }
                             ui.allocate_ui(vec2(inside, enclosures_h), |ui| {
                                 ui.set_min_height(enclosures_h);
-                                for e in scrolling(ui, |ui| v.table.show(ui, &v.enclosures)) {
+                                for e in v.table.show(ui, &v.enclosures) {
                                     if v.enclosures.asks_checks(&e) {
                                         continue;
                                     }
@@ -994,7 +980,7 @@ impl App {
                             let h = (left(ui) - below).max(contents_least);
                             ui.allocate_ui(vec2(inside, h), |ui| {
                                 ui.set_min_height(h);
-                                for e in scrolling(ui, |ui| v.contents_table.show(ui, &v.contents)) {
+                                for e in v.contents_table.show(ui, &v.contents) {
                                     if v.contents.asks_checks(&e) {
                                         continue;
                                     }
