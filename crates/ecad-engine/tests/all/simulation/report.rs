@@ -96,7 +96,7 @@ impl Bench {
 
     fn report(&self, tests: Vec<Entered>) -> Report {
         let (settings, left_out) = (self.settings.clone(), Vec::new());
-        Report { tests, left_out, settings, made_ms: 1_780_000_100_000, graphs: true, sign: true }
+        Report { tests, ran_ms: None, left_out, settings, made_ms: 1_780_000_100_000, graphs: true, sign: true }
     }
 }
 

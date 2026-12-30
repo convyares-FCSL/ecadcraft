@@ -266,6 +266,7 @@ fn with_breakers_off_at_the_start_the_line_and_a_dead_device_say_so() {
     s.page("Control");
     s.enter();
     s.tab(Tab::Manage);
+    s.part("Settings");
     s.h.get_by_label("Breakers off").click();
     s.wait(1);
     let mut kept = None;

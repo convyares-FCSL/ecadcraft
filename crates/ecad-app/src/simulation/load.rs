@@ -115,6 +115,7 @@ impl App {
     fn put_tests(&mut self, tests: Vec<Script>, met: &[(usize, Choice)]) {
         let mut first = None;
         let none = super::script::empty();
+        self.simulation.manage.export.show_summary();
         self.simulation.script.tests.retain(|e| e.script != none);
         for (i, mut test) in tests.into_iter().enumerate() {
             let choice = met.iter().find(|(at, _)| *at == i).map(|(_, choice)| *choice);

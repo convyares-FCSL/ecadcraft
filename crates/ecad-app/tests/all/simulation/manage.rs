@@ -29,7 +29,7 @@ impl Stage {
         panic!("the tests do not end");
     }
 
-    /// What came of the run picked in Results.
+    /// What Results shows, as its file.
     fn ran(&mut self) -> SetOutcome {
         let path = self.file("ran.json");
         self.h.state_mut().save_test(Kept::Ran, &path);
@@ -57,6 +57,7 @@ fn a_figure_that_was_changed_holds_for_the_next_run_and_for_a_test() {
     s.run_fed();
     s.setup(r#"{ "supply": "400/230 V 3~ 50 Hz", "figures": { "coil_pulls_in_ms": 400 } }"#);
     s.tab(Tab::Manage);
+    s.part("Settings");
     // The circuit that runs still has the old one.
     s.h.get_by_label("Begin again").click();
     s.wait(1);
@@ -102,7 +103,7 @@ fn a_sensor_follows_a_device_as_the_settings_have_it() {
 }
 
 #[test]
-fn every_test_of_the_demos_set_runs_without_the_page_and_two_runs_are_compared() {
+fn every_test_of_the_demos_set_runs_without_the_page_and_each_run_can_be_saved() {
     let mut s = Stage::new(Theme::DARK);
     s.page("Control");
     let before = (head(&mut s.h), doc(&mut s.h));
@@ -142,13 +143,9 @@ fn every_test_of_the_demos_set_runs_without_the_page_and_two_runs_are_compared()
     assert!(s.h.query_all_by_label_contains(&found).next().is_some(), "{}: {found}", failed.test);
     s.h.get_by_label("Results").click();
     s.wait(1);
-    s.h.get_all_by_label("Compare with").next().unwrap().click();
-    s.wait(1);
-    s.h.get_all_by_label_contains("  3 tests").last().unwrap().click();
-    s.wait(1);
-    for word in ["now fails", "gone"] {
-        assert!(s.h.query_all_by_label_contains(word).next().is_some(), "{word}");
-    }
+    s.show_run(&["3 tests", "outdated"]);
+    let again = s.ran();
+    assert_eq!((again.passed, again.tests.len()), (first.passed, first.tests.len()), "the run that is picked is saved");
     assert_eq!((head(&mut s.h), doc(&mut s.h)), before, "nothing of it is in the project");
 }
 

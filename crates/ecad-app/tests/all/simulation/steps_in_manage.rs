@@ -29,7 +29,8 @@ impl Stage {
 
     /// Goes to this part of Manage.
     pub(super) fn part(&mut self, part: &str) {
-        self.h.get_by_label(part).click();
+        let id = format!("ecad.simulation.manage.part.{}", part.to_lowercase());
+        self.h.query_all_by(|n| n.author_id() == Some(id.as_str())).next().unwrap_or_else(|| panic!("no {part}")).click();
         self.wait(1);
     }
 
@@ -160,7 +161,7 @@ fn run_all_runs_those_that_can_and_says_of_the_others_why_not() {
     s.wait(1);
     assert!(s.tells("It did not run: step 2: nothing is called -S99"));
     s.part("Results");
-    assert!(s.tells("2 of 4 not run"));
+    assert!(s.tells("2 of them have no result that counts now"));
     for why in ["it has no steps yet", "nothing is called -S99"] {
         assert!(s.tells(why), "{why}");
     }
@@ -187,7 +188,7 @@ fn a_pass_from_before_a_change_does_not_count_and_counts_again_when_the_change_i
         assert_eq!(s.h.query_all_by_label_contains("done ").count() > 0, word == "passed", "the marks of its steps");
         s.part("Results");
         let row = s.in_list(name);
-        assert!(row.contains("passed") && row.contains("outdated: ") == (word != "passed"), "Results: {row}");
+        assert!(row.contains(word), "Results: {row}");
         s.tab(Tab::Live);
         assert!(s.tells(if word == "passed" { "Passed in" } else { why }), "the card: {word} {why}");
     };

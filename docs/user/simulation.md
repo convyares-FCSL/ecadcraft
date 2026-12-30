@@ -7,8 +7,8 @@ It is not an exact picture of the electricity. [What it does not do](#what-it-do
 
 Choose **Simulation** in the workspace switcher (Ctrl+8). It shows the same pages as Draw, with the Page browser and the bottom bar as they are.
 
-**Live** is the page with the circuit working on it. **Manage** has [the settings](#settings), [every test](#the-tests-of-a-project) and
-[what came of them](#results).
+**Live** is the page with the circuit working on it. **Manage** has [every test](#the-tests-of-a-project), [what came of them](#results) and
+[the settings](#settings).
 
 Is part of your own drawing pale and dead? Then a symbol of your own does not say what it does:
 [Tell it what your own symbols are](#tell-it-what-your-own-symbols-are).
@@ -327,12 +327,70 @@ What the list says of a test:
 - **The blocks** stay open until you close them with ✕. **Add step** brings them back.
 - **Begins with** is how this test alone begins. **Change…** opens the same form as in Settings. What the test says comes before the Settings.
 - **Save…** writes the test that is open, **Save all…** all of them with the Settings, in one file.
-- **Export PDF…** prints [what came of them](#the-results-as-a-pdf).
+- **Add to project** is grey: the project file has no place for tests yet. A test is kept on this computer, or in a file with **Save…**.
+- What came of them, page by page, is in [Results](#results).
 
 A file that was saved in another project is asked about once: **Find by tag** looks its devices up by their names here.
 
 Loading a file asks where it has another test by a name you have: **Replace** yours, **Keep both**, or **Leave it** as it is. It says so when no
 file has yours. Deleting a test that no file has asks too.
+
+## Results
+
+**Manage ▸ Results** shows how each test went at the left, its page in the middle, and at the right what goes into [the PDF](#the-results-as-a-pdf).
+
+1. Press **Run all**. Each test says **passed**, **failed** with the step it failed at, **outdated** or **not run**, as in
+   [the list of the tests](#the-tests-of-a-project), and when it ran.
+2. Click a test to read its page: each step, what was found, and its graph. **Summary** goes to the first page.
+3. Right-click a test that failed and choose **Go to** to see its device on its page of the drawing.
+
+**Run test** runs the test whose page is shown.
+
+**Results of** says which results these are. **The last run of each test** is what you see first. Under it stand the runs that are kept, the newest first,
+with when each was, how many tests it had, or the name of the only one, and how it went. Pick one to see its tests as they went then. Whatever was changed since makes
+them outdated there too. The last 50 are kept, and a new run brings you back to the last run of each test.
+
+**Save result…** writes what is shown as a file: the run you picked, or the last run of each test. A result there that no longer counts goes in as not run, with
+the reason.
+
+## The results as a PDF
+
+A PDF of what came of the tests, for the file of the job or for someone to sign. It says on its first page that it is a simulation of the drawing and not a test
+of the built panel.
+
+1. Open **Manage ▸ Results**. Every test is ticked, and in the middle is the page as it will print. **Search commands** finds **Export PDF of the test results** from
+   anywhere, and leads here.
+2. Tick what goes in: single tests, **All**, **None** or **Only failed**. You can still read a test that is not ticked; its page says **not in the PDF**.
+3. Choose at the right what goes on the pages, and where the file goes. It is offered beside the other exports of the project, by its drawing number and revision.
+4. Press **Export PDF**, there or in the ribbon: the file is written as the choices stand. A file of that name that is there already is named first, and then
+   written over.
+
+**Tests with no result that counts** are named, each with why: it did not run, you stopped it, its result is no longer among the 50 that are kept, or the
+drawing, the test or the Settings were changed after it ran. You choose:
+
+| Choice | Does |
+| --- | --- |
+| **Run these first** | Runs them, then writes the file. One that fails goes in as failed. One that cannot run goes in as NOT RUN, with the reason. **Stop test** ends it, and no file is written |
+| **Put them in as they are** | Marks them NOT RUN, OLD DRAWING, OLD TEST or OLD SETTINGS, with how it went then |
+| **Leave them out** | The summary names them as not in the report |
+
+None of them ever counts as passed: the box at the top and the count say **not proven**.
+
+In an earlier run nothing can be run again. **Run these first** leads back to the last run of each test there, with the same tests ticked.
+
+**The pages:**
+
+- **The summary** has the project, its drawing number and revision, the supply, how the tests begin, how many passed, failed or are not proven, each test with its page,
+  the tests of the project that are not in it, and a place to sign, which you can leave out. Of an earlier run it says when that ran, and which of its tests are not in it.
+- **Each test** begins on a page of its own, and a long one runs on with its head again. Every step has where its device is drawn, as your references write it, the time it was
+  allowed and took, and what came of it. A step that failed has a heavy frame with what was expected, what was found and where to look.
+- **What else happened** is what went wrong in the circuit without a step asking for it.
+- **The graph** has the rows you had on the [graph](#the-graph) when the test ran, else the devices its steps are about. You can leave the graphs out.
+- Of a test that goes through its steps several times the first time is there, and the last or the one that failed.
+- Where the drawing was changed after a test ran, its page leaves the places empty.
+
+Everything is black. The paper is A4 upright, or Letter for a project on US paper or in inches, whatever the size of the project's pages. The frame, the title block and the
+language are those of its report pages; a title block of your own that is too wide for that paper gives way to the built-in one. The page numbers are the PDF's own. It is made by hand: it is no page of the project, and in no output set and no release.
 
 ## Settings
 
@@ -350,54 +408,6 @@ otherwise it says so, with **Begin again**.
 - **Given kinds:** what you said that devices are, and what the open test says, each with how many devices it is for.
 - **The figures it works with:** how long a contactor takes, when a breaker trips. Each has the usual figure beside it, and **Usual again**
   brings it back.
-
-## Results
-
-**Manage ▸ Results** has a line for each run, of one test or of all: when it was, how it went, which revision the drawing had, and whether the
-drawing, a test or the Settings were changed since. One from before a change is **outdated**, with how it went then. Pick one to read its steps, what was found, and
-which tests did not run and why. The last 50 are kept.
-
-**Compare with** an earlier run says what is different: which tests now fail, now pass, fail elsewhere, are new or are gone. Do that after a
-change of the drawing.
-
-**Save result…** writes it as a file.
-
-## The results as a PDF
-
-A PDF of what came of the tests, for the file of the job or for someone to sign. It says on its first page that it is a simulation of the drawing and not a test
-of the built panel.
-
-1. Open **Manage ▸ Tests** and press **Export PDF…**. Every test is ticked, and in the middle is the page as it will print.
-2. Tick what goes in: single tests, **All**, **None** or **Only failed**. A click on a test shows its page.
-3. Choose at the right what goes on the pages, and where the file goes. It is offered beside the other exports of the project, by its drawing number and revision.
-4. Press **Export PDF**. A file of that name that is there already is named first, and then written over.
-
-**Cancel**, the cross and **Esc** put Manage back as it was.
-
-**Tests with no result that counts** are named, each with why: it did not run, you stopped it, its result is no longer among the 50 that are kept, or the
-drawing, the test or the Settings were changed after it ran. You choose:
-
-| Choice | Does |
-| --- | --- |
-| **Run these first** | Runs them, then writes the file. One that fails goes in as failed. One that cannot run goes in as NOT RUN, with the reason |
-| **Put them in as they are** | Marks them NOT RUN, OLD DRAWING, OLD TEST or OLD SETTINGS, with how it went then |
-| **Leave them out** | The summary names them as not in the report |
-
-None of them ever counts as passed: the box at the top and the count say **not proven**.
-
-**The pages:**
-
-- **The summary** has the project, its drawing number and revision, the supply, how the tests begin, how many passed, failed or are not proven, each test with its page,
-  the tests of the project that are not in it, and a place to sign, which you can leave out.
-- **Each test** begins on a page of its own, and a long one runs on with its head again. Every step has where its device is drawn, as your references write it, the time it was
-  allowed and took, and what came of it. A step that failed has a heavy frame with what was expected, what was found and where to look.
-- **What else happened** is what went wrong in the circuit without a step asking for it.
-- **The graph** has the rows you had on the [graph](#the-graph) when the test ran, else the devices its steps are about. You can leave the graphs out.
-- Of a test that goes through its steps several times the first time is there, and the last or the one that failed.
-- Where the drawing was changed after a test ran, its page leaves the places empty.
-
-Everything is black. The paper is A4 upright, or Letter for a project on US paper or in inches, whatever the size of the project's pages. The frame, the title block and the
-language are those of its report pages; a title block of your own that is too wide for that paper gives way to the built-in one. The page numbers are the PDF's own. It is made by hand: it is no page of the project, and in no output set and no release.
 
 ## The supply
 

@@ -105,15 +105,15 @@ fn facts(on: &mut Sheets<'_>, lang: Language, (doc, input): (&Document, &FrameIn
         lang.say(if has_mains { "as the drawing says" } else { "none" }).to_string()
     });
     let wide = on.wide();
-    for (name, is) in [
-        ("Project", of(TITLE)),
-        ("Drawing number", of(DRAWING_NUMBER)),
-        ("Revision", lang.said(&revision)),
+    let ran = report.ran_ms.map(|at| ("Ran on", words::day_and_time(doc, &super::moment(at))));
+    let first = [("Project", of(TITLE)), ("Drawing number", of(DRAWING_NUMBER)), ("Revision", lang.said(&revision))];
+    let rest = [
         ("Made on", words::day_and_time(doc, &crate::history::full_time(Some(report.made_ms)))),
         ("Made with", format!("ECADCraft {}", env!("CARGO_PKG_VERSION"))),
         ("Supply", supply),
         ("At the start", words::at_the_start(lang, &report.settings)),
-    ] {
+    ];
+    for (name, is) in first.into_iter().chain(ran).chain(rest) {
         on.fact([0.0, FACT * wide, wide], lang.say(name), &is);
     }
 }
@@ -147,11 +147,14 @@ fn counts(on: &mut Sheets<'_>, lang: Language, report: &Report) {
     on.y = top - high - on.row * 0.6;
 }
 
-/// The tests of the project that are not in the report, each by its name.
+/// The tests of the project, or of the run it is of, that are not in the report, each by its name.
 fn left_out(on: &mut Sheets<'_>, lang: Language, report: &Report) {
     let missing = report.left_out.len();
     let all = report.tests.len() + missing;
-    let has = words::counted(lang, all, "The project has 1 test.", "The project has {n} tests.");
+    let has = match report.ran_ms {
+        Some(_) => words::counted(lang, all, "The run had 1 test.", "The run had {n} tests."),
+        None => words::counted(lang, all, "The project has 1 test.", "The project has {n} tests."),
+    };
     if missing == 0 {
         let words = words::counted(lang, all, "It is in this report.", "All of them are in this report.");
         paragraph(on, &[strong(format!("{has} ")), plain(words)]);
@@ -228,7 +231,7 @@ fn result(lang: Language, doc: &Document, test: &Entered) -> (Option<bool>, Vec<
             (Some(false), vec![strong(words)])
         }
         Standing::Outdated { since, passed } => {
-            let day = test.ran().map(|(ran, _)| words::day(doc, &super::moment(ran))).unwrap_or_default();
+            let day = test.ran().map(|(ran, _)| words::day(doc, &super::moment(ran.when_ms))).unwrap_or_default();
             let then = super::old_result(lang, *since, *passed, &day);
             (None, vec![strong(format!("{} ", lang.say(super::old(*since)))), plain(then)])
         }

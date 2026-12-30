@@ -1,10 +1,13 @@
-//! The results of the tests as a PDF, on the demo project, as "The results as a PDF" in `docs/user/simulation.md` has it.
+//! Manage ▸ Results on the demo project: how each test went, its page, an earlier run and the PDF, as "Results" and "The results as a PDF" in
+//! `docs/user/simulation.md` have it.
 
 use std::path::Path;
 
 use ecad_app::commands::ribbon::SimulationRun;
+use ecad_app::shell::{Tab, Workspace};
 use ecad_widgets::Theme;
-use eframe::egui::{Key, Role};
+use eframe::egui::{Key, Modifiers, PointerButton, Role};
+use egui_kittest::Node;
 use egui_kittest::kittest::{NodeT, Queryable};
 use serde_json::{Value, json};
 
@@ -16,6 +19,10 @@ const HOLDS: &str = "The pump holds and trips";
 const LOST: &str = "The supply is lost while it runs";
 const LONG: &str = "The pump starts and stops";
 const APART: &str = "Nothing happens by itself";
+/// The button that writes the file, and the box of the runs.
+const GO: &str = "ecad.simulation.export.go";
+const WHICH: &str = "ecad.simulation.results.which";
+const PAPER: &str = "ecad.simulation.export.paper";
 
 /// A test that passes, one that fails at step 8, one of 28 steps and a short one.
 fn tests() -> Value {
@@ -57,15 +64,58 @@ impl Stage {
         s
     }
 
-    fn export(&mut self) {
-        self.press_ribbon(SimulationRun::ExportTests);
+    /// The one with this id.
+    fn by_id<'s>(&'s self, id: &'s str) -> Node<'s> {
+        self.h.query_all_by(|n| n.author_id() == Some(id)).next().unwrap_or_else(|| panic!("no {id}"))
+    }
+
+    fn press_id(&mut self, id: &str) {
+        self.by_id(id).click();
+        self.wait(1);
+    }
+
+    /// Whether the button of the ribbon called so is there, and whether it can be pressed.
+    fn in_ribbon(&self, name: &str) -> Option<bool> {
+        // The ribbon stands over all that Manage shows.
+        let top = self.by_id("ecad.simulation.manage.part.tests").rect().top();
+        let mut all = self.h.query_all_by_role_and_label(Role::Button, name);
+        all.find(|n| n.rect().bottom() < top).map(|n| !n.accesskit_node().is_disabled())
+    }
+
+    /// Shows the run of the box whose line has all of `words`.
+    pub(super) fn show_run(&mut self, words: &[&str]) {
+        self.press_id(WHICH);
+        let has = |n: &Node<'_>| n.accesskit_node().label().is_some_and(|l| l != "Results of" && words.iter().all(|w| l.contains(w)));
+        let top = self.by_id(WHICH).rect().bottom();
+        let line = self.h.query_all_by(|_| true).find(|n| has(n) && n.accesskit_node().bounding_box().is_some() && n.rect().top() >= top);
+        line.unwrap_or_else(|| panic!("no run {words:?}")).click();
+        self.wait(1);
+    }
+
+    /// The row of the test `name`.
+    fn row(&self, name: &str) -> Node<'_> {
+        self.h
+            .query_all_by_role(Role::Row)
+            .find(|r| r.accesskit_node().label().is_some_and(|l| l.contains(name)))
+            .unwrap_or_else(|| panic!("no {name}"))
+    }
+
+    fn row_says(&self, name: &str) -> String {
+        self.row(name).accesskit_node().label().unwrap()
+    }
+
+    /// Clicks the test `name` in the list, beside its tick.
+    fn pick_test(&mut self, name: &str, button: PointerButton) {
+        let at = self.row(name).rect().left_center() + eframe::egui::vec2(140.0, 0.0);
+        self.hover(at);
+        self.button(at, button, true);
+        self.button(at, button, false);
         self.wait(1);
     }
 
     /// What the page shown says, with which one it is before it.
     fn paper(&self) -> String {
-        let is_it = |n: &egui_kittest::Node<'_>| n.accesskit_node().label().is_some_and(|l| l.contains(" of ") && l.contains('\n'));
-        self.h.query_all_by_role(Role::Image).find(is_it).and_then(|n| n.accesskit_node().label()).expect("a page is shown")
+        self.by_id(PAPER).accesskit_node().label().expect("it says what is on it")
     }
 
     fn reads(&self, words: &str) -> bool {
@@ -74,8 +124,7 @@ impl Stage {
 
     /// Ticks the test at `place` of the list, or takes its tick off.
     fn tick_test(&mut self, name: &str) {
-        let row = self.h.query_all_by_role(Role::Row).find(|r| r.accesskit_node().label().is_some_and(|l| l.contains(name))).expect("a row");
-        let at = row.rect().left_center() + eframe::egui::vec2(20.0, 0.0);
+        let at = self.row(name).rect().left_center() + eframe::egui::vec2(20.0, 0.0);
         self.hover(at);
         self.button(at, eframe::egui::PointerButton::Primary, true);
         self.button(at, eframe::egui::PointerButton::Primary, false);
@@ -107,73 +156,191 @@ impl Stage {
         panic!("nothing was written");
     }
 
-    /// Sets the check of the first test at `from` to look for another thing: the test is changed.
+    /// Puts another test in place of the first, and goes to Results.
     fn change_first(&mut self, json: &str) {
-        self.h.get_all_by_label_contains(HOLDS).next().unwrap().click();
-        self.wait(1);
+        self.part("Tests");
+        self.pick_test(HOLDS, PointerButton::Primary);
         assert!(self.h.state_mut().take_test(json));
-        self.wait(1);
+        self.part("Results");
     }
 }
 
+/// The three parts and the buttons of each; the grey one says why.
 #[test]
-fn what_is_ticked_goes_in_and_closing_it_puts_manage_back() {
+fn manage_opens_on_tests_with_results_and_settings_after_it_and_buttons_of_their_own() {
+    let mut s = Stage::new(Theme::LIGHT);
+    s.enter();
+    s.tab(Tab::Manage);
+    let at = |s: &Stage, part: &str| s.by_id(&format!("ecad.simulation.manage.part.{}", part.to_lowercase())).rect().left();
+    assert!(at(&s, "Tests") < at(&s, "Results") && at(&s, "Results") < at(&s, "Settings"));
+    // On Tests without being asked.
+    assert!(s.reads("+ Add step"));
+    assert_eq!((s.in_ribbon("New"), s.in_ribbon("Export PDF"), s.in_ribbon("Add to project")), (Some(true), None, Some(false)));
+    let grey = s.h.get_by_role_and_label(Role::Button, "Add to project").rect().center();
+    s.hover(grey);
+    s.wait(10);
+    assert!(s.reads("The project file has no place for tests yet. A test is kept on this computer, or in a file with Save."));
+
+    // With no test there is a line and no paper.
+    s.part("Results");
+    assert!(s.reads("There is no test yet. Make one in Tests, or load one there.") && !s.reads("As it will print"));
+    assert_eq!((s.in_ribbon("New"), s.in_ribbon("Add to project")), (None, None));
+    assert!(["Run test", "Run all", "Export PDF", "Save result\u{2026}"].iter().all(|name| s.in_ribbon(name) == Some(false)));
+    s.press_id("ecad.simulation.manage.part.settings");
+    assert_eq!((s.in_ribbon("New"), s.in_ribbon("Export PDF"), s.in_ribbon("Add to project")), (Some(true), None, None));
+}
+
+#[test]
+fn a_click_shows_the_page_of_a_test_ticks_say_what_goes_in_and_tests_stays_as_it_was() {
     let mut s = Stage::with_tests(Theme::DARK);
     s.press_label("Close the blocks");
+    s.pick_test(LONG, PointerButton::Primary);
     s.run_all();
     let before = (head(&mut s.h), doc(&mut s.h));
-    s.export();
+    s.part("Results");
     assert!(s.reads("4 of 4 ticked") && s.reads("page 1 of 7"));
     let summary = s.paper();
     assert!(summary.contains("1 OF 4 FAILED") && summary.contains("FAILED at step 8"), "{summary}");
-    // A click on a test leads to its page, and the ticks to what is in it.
-    s.h.get_all_by_label_contains(LOST).next().unwrap().click();
-    s.wait(1);
+    assert!(s.row_says(LOST).contains("failed at step 8"));
+    s.pick_test(LOST, PointerButton::Primary);
     let page = s.paper();
     assert!(page.contains("Test 3 of 4") && page.contains("Pump contactor, page 3, column 1, row C"), "{page}");
+    // It stays in sight while others are taken out before it.
+    s.tick_test(HOLDS);
+    assert!(s.paper().contains("Test 2 of 3") && s.paper().contains(LOST));
     s.press_label("Only failed");
     assert!(s.reads("1 of 4 ticked") && s.reads("page 2 of 2"));
-    s.press_label("Previous page");
+    // One that does not go in can be read too.
+    s.pick_test(APART, PointerButton::Primary);
+    assert!(s.reads("not in the PDF") && s.paper().contains(APART) && s.paper().contains("PASSED"));
+    s.press_label("Summary");
     let summary = s.paper();
     assert!(summary.contains("The project has 4 tests. 3 are not in this report:"), "{summary}");
     assert!([HOLDS, LONG, APART].iter().all(|name| summary.contains(name)), "{summary}");
-    s.tick_test(APART);
-    assert!(s.reads("2 of 4 ticked") && s.reads("page 1 of 3"));
     s.press_label("None");
-    let go = s.h.get_by_role_and_label(Role::Button, "Export PDF");
-    assert!(go.accesskit_node().is_disabled());
+    assert!(s.reads("Tick a test at the left.") && s.h.query_all_by(|n| n.author_id() == Some(PAPER)).next().is_none());
+    assert!(s.by_id(GO).accesskit_node().is_disabled() && s.in_ribbon("Export PDF") == Some(false));
 
-    // The cross, Cancel, the button again and Escape: the steps are there as before, with the blocks closed.
-    for close in ["Close", "Cancel", "", "Escape"] {
-        if close == "Escape" {
-            s.h.key_press(Key::Escape);
-            s.wait(1);
-        } else if close.is_empty() {
-            s.export();
-        } else {
-            s.press_label(close);
-        }
-        assert!(!s.reads("As it will print") && s.reads("+ Add step"), "{close}");
-        assert!(s.h.query_by_label("Type to find a block").is_none(), "{close}");
-        s.export();
-        assert!(s.reads("4 of 4 ticked"), "{close}");
-    }
+    // Escape leaves it as it is, and there is nothing to close it with.
+    s.h.key_press(Key::Escape);
+    s.wait(1);
+    assert!(s.reads("0 of 4 ticked") && s.h.query_by_label("Cancel").is_none() && s.h.query_by_label("Close").is_none());
+    s.part("Tests");
+    assert!(s.reads("+ Add step") && !s.reads("As it will print"));
+    assert!(s.h.query_by_label("Type to find a block").is_none(), "the blocks are closed as they were");
+    let name = s.h.get_by_role_and_label(Role::TextInput, "Name of the test").accesskit_node().value();
+    assert_eq!(name.as_deref(), Some(LONG), "the same test is open");
+    // A tick belongs to its test, also where one before it is gone.
+    s.part("Results");
+    s.tick_test(LOST);
+    s.part("Tests");
+    s.pick_test(HOLDS, PointerButton::Primary);
+    s.press_ribbon(SimulationRun::DeleteTest);
+    s.wait(1);
+    s.part("Results");
+    assert!(s.reads("1 of 3 ticked") && s.paper().contains(LOST));
     assert_eq!((head(&mut s.h), doc(&mut s.h)), before, "nothing of it is in the project");
+}
+
+/// What came of each then, and what was changed since makes it outdated there as everywhere.
+#[test]
+fn an_earlier_run_shows_what_came_of_it_then_and_counts_nothing_from_before_a_change() {
+    let mut s = Stage::with_tests(Theme::LIGHT);
+    s.run_all();
+    let changed = json!({"format": "ecad-test/1", "test": HOLDS, "steps": [{"check": "-K01", "is": "on"}]}).to_string();
+    s.change_first(&changed);
+    s.run_all();
+    assert!(s.row_says(HOLDS).contains("failed at step 1") && s.reads("page 1 of 7"));
+    assert!(s.paper().contains("2 OF 4 FAILED"));
+
+    s.show_run(&["4 tests", "outdated: 1 of 4 failed"]);
+    assert!(s.row_says(HOLDS).contains(", 8, outdated"), "its steps of then: {}", s.row_says(HOLDS));
+    assert!(s.row_says(LONG).contains("passed") && s.row_says(LOST).contains("failed at step 8"));
+    let summary = s.paper();
+    assert!(summary.contains("1 OF 4 FAILED, 1 NOT PROVEN") && summary.contains("Ran on") && summary.contains("The run had 4 tests."), "{summary}");
+    s.pick_test(HOLDS, PointerButton::Primary);
+    let page = s.paper();
+    assert!(page.contains("OLD TEST") && page.contains("-Q03") && page.contains("Ran on"), "{page}");
+
+    // Its ticks are its own.
+    s.tick_test(LONG);
+    assert!(s.reads("3 of 4 ticked"));
+    s.show_run(&["the last run of each test"]);
+    assert!(s.reads("4 of 4 ticked"));
+
+    // Another drawing: nothing of either counts.
+    s.run("setprop", json!({"device": "-K01", "key": "description", "value": "First pump"}));
+    s.wait(1);
+    s.show_run(&["outdated: 1 of 4 failed"]);
+    assert!([HOLDS, LONG, LOST, APART].iter().all(|name| s.row_says(name).contains("outdated")));
+    assert!(s.paper().contains("4 OF 4 NOT PROVEN"));
+    // To run them first is to go back to the last run of each, with the same ticks.
+    s.tick_test(LOST);
+    s.press_label("Run these 3 first");
+    assert!(s.reads("Run 3 tests and export") && s.reads("3 of 4 ticked") && s.paper().contains("The project has 4 tests. 1 is not in this report:"));
+}
+
+#[test]
+fn a_test_that_failed_leads_to_its_device_from_its_row() {
+    let mut s = Stage::with_tests(Theme::DARK);
+    s.run_all();
+    s.part("Results");
+    s.pick_test(HOLDS, PointerButton::Secondary);
+    assert!(!s.reads("Go to "), "it passed");
+    s.pick_test(LOST, PointerButton::Secondary);
+    s.press_label("Go to -K01");
+    assert!(s.h.state().shell.state.tab() == Tab::Live);
+}
+
+/// Run test means the test whose page is shown.
+#[test]
+fn a_test_is_run_from_results_and_stays_there() {
+    let mut s = Stage::with_tests(Theme::LIGHT);
+    s.part("Results");
+    assert!(s.reads("Nothing was run yet. Press Run all, and the page of each test is shown here."));
+    assert_eq!(s.in_ribbon("Run test"), Some(false), "none is picked");
+    s.pick_test(APART, PointerButton::Primary);
+    s.press_ribbon(SimulationRun::RunTest);
+    s.wait(5);
+    assert!(s.row_says(APART).contains("passed") && s.row_says(LOST).contains("not run"));
+    assert!(s.paper().contains("Test 4 of 4") && s.paper().contains("PASSED"));
+}
+
+/// Found by its name it leads to Results from another workspace and from another part of Manage, and writes nothing.
+#[test]
+fn export_pdf_found_by_its_name_leads_to_results() {
+    let mut s = Stage::with_tests(Theme::DARK);
+    s.run_all();
+    let search = |s: &mut Stage| {
+        s.h.key_press_modifiers(Modifiers::COMMAND, Key::Space);
+        s.wait(1);
+        s.h.state_mut().search.query = "export pdf".into();
+        s.wait(1);
+        s.h.get_all_by_label_contains("Export PDF of the test results").next().unwrap().click();
+        s.wait(2);
+    };
+    let is_there = |s: &Stage| {
+        s.h.state().shell.state.workspace == Workspace::Simulation && s.reads("As it will print") && !s.reads("Wrote ") && s.reads("4 of 4 ticked")
+    };
+    search(&mut s);
+    assert!(is_there(&s), "from Tests");
+    s.part("Tests");
+    s.h.state_mut().choose_workspace(Workspace::Draw);
+    s.wait(1);
+    search(&mut s);
+    assert!(is_there(&s), "from Draw");
 }
 
 /// One for each cause, and none of them ever counts as passed.
 #[test]
 fn a_result_that_does_not_count_is_named_with_its_cause_and_never_passes() {
     let mut s = Stage::with_tests(Theme::LIGHT);
-    s.export();
+    s.part("Results");
     assert!(s.reads("4 of them have no result that counts now") && s.reads("Run 4 tests and export"));
-    assert!(s.paper().contains("runs first") && s.paper().contains("4 OF 4 NOT PROVEN"));
-    s.press_label("Cancel");
     s.run_all();
 
     // Only the first was changed.
     s.change_first(&json!({"format": "ecad-test/1", "test": HOLDS, "steps": [{"wait_ms": 5}]}).to_string());
-    s.export();
     assert!(s.reads("1 of them has no result that counts now") && s.reads("the test was changed after it ran"));
     s.press_label("Put them in as they are");
     let page = s.paper();
@@ -183,22 +350,17 @@ fn a_result_that_does_not_count_is_named_with_its_cause_and_never_passes() {
     s.press_label("Leave them out");
     let page = s.paper();
     assert!(page.contains("1 is not in this report:") && page.contains("1 OF 3 FAILED"), "{page}");
-    s.press_label("Cancel");
 
     s.setup(r#"{ "supply": "400/230 V 3~ 50 Hz", "figures": { "coil_pulls_in_ms": 25 } }"#);
     s.wait(1);
-    s.export();
-    assert!(s.reads("the Settings were changed after it ran"));
     s.press_label("Put them in as they are");
+    assert!(s.reads("the Settings were changed after it ran"));
     let page = s.paper();
     assert!(page.contains("OLD SETTINGS") && page.contains("4 OF 4 NOT PROVEN"), "{page}");
-    s.press_label("Cancel");
 
     s.run("setprop", json!({"device": "-K01", "key": "description", "value": "First pump"}));
     s.wait(1);
-    s.export();
     assert!(s.reads("the drawing was changed after it ran") && !s.reads("the Settings were changed after it ran"));
-    s.press_label("Put them in as they are");
     let page = s.paper();
     assert!(page.contains("OLD DRAWING") && !page.lines().any(|line| line == "FAILED"), "{page}");
 }
@@ -207,29 +369,32 @@ fn a_result_that_does_not_count_is_named_with_its_cause_and_never_passes() {
 fn those_without_a_result_run_first_and_one_that_cannot_goes_in_with_the_reason() {
     let mut s = Stage::with_tests(Theme::DARK);
     s.load_these(&json!([{"test": "Wrong", "steps": [{"do": "press", "what": "-S99"}]}]));
-    s.export();
+    s.part("Results");
     assert!(s.reads("5 of them have no result that counts now") && s.reads("Wrong: cannot run: "));
-    let page = s.paper();
-    assert!(page.contains("NOT RUN") && page.contains("-S99"), "{page}");
     let path = s.file("new/all of them.pdf");
     s.export_to(&path);
-    s.press_label("Run 4 tests and export");
+    // By the ribbon, as the choices stand.
+    s.press_ribbon(SimulationRun::ExportTests);
     s.until_written();
     let page = s.paper();
-    assert!(page.contains("1 OF 5 FAILED, 1 NOT PROVEN") && !page.contains("runs first"), "{page}");
+    assert!(
+        page.contains("1 OF 5 FAILED, 1 NOT PROVEN") && page.contains("NOT RUN") && page.contains("-S99") && !page.contains("runs first"),
+        "{page}"
+    );
     let file = std::fs::read(&path).unwrap();
     assert!(file.starts_with(b"%PDF-") && file.len() > 5_000);
     // They stand so in the list from then on.
     assert!(s.reads("1 of them has no result that counts now"));
 
-    // Stopped by Cancel nothing is written, and nothing runs on.
+    // Stopped, nothing is written, and nothing runs on.
     s.setup(r#"{ "supply": "400/230 V 3~ 50 Hz", "figures": { "coil_pulls_in_ms": 25 } }"#);
     s.wait(1);
     let other = s.file("other.pdf");
     s.export_to(&other);
-    s.h.get_by_label("Run 4 tests and export").click();
-    s.h.run_steps(1);
-    s.press_label("Cancel");
+    // One that takes a while.
+    s.load_these(&json!([{"test": "Slow", "steps": [{"wait_ms": 500_000}]}]));
+    s.press_ribbon(SimulationRun::ExportTests);
+    s.press_label("Stop test");
     s.wait(3);
     assert!(!Path::new(&other).exists() && s.h.query_by_label("Stop test").is_none());
 }
@@ -238,12 +403,12 @@ fn those_without_a_result_run_first_and_one_that_cannot_goes_in_with_the_reason(
 fn a_file_that_is_there_is_named_and_one_that_cannot_be_written_loses_nothing() {
     let mut s = Stage::with_tests(Theme::LIGHT);
     s.run_all();
-    s.export();
+    s.part("Results");
     let path = s.file("tests.pdf");
     std::fs::write(&path, "another").unwrap();
     s.export_to(&path);
     assert!(s.reads("A file of that name is there from Today "));
-    s.press_label("Export PDF");
+    s.press_id(GO);
     assert!(s.reads("Wrote "));
     assert!(std::fs::read(&path).unwrap().starts_with(b"%PDF-"));
 
@@ -252,16 +417,16 @@ fn a_file_that_is_there_is_named_and_one_that_cannot_be_written_loses_nothing() 
     s.export_to(&path);
     assert!(!s.reads("A file of that name"));
     std::fs::write(&path, "another").unwrap();
-    s.press_label("Export PDF");
+    s.press_id(GO);
     assert!(s.reads("A file of that name has come there meanwhile"));
     assert_eq!(std::fs::read(&path).unwrap(), b"another");
-    s.press_label("Export PDF");
+    s.press_id(GO);
     assert!(s.reads("Wrote "));
 
     // Its folder is a file.
     let path = format!("{path}/no.pdf");
     s.export_to(&path);
-    s.press_label("Export PDF");
+    s.press_id(GO);
     assert!(s.reads("was not written") && s.reads("The results are all still here."));
     assert!(s.reads("4 of 4 ticked") && s.paper().contains("1 OF 4 FAILED"));
 }
@@ -273,16 +438,16 @@ fn a_file_that_is_open_in_a_reader_is_said_and_stays_as_it_is() {
     use std::os::windows::fs::OpenOptionsExt;
     let mut s = Stage::with_tests(Theme::DARK);
     s.run_all();
-    s.export();
+    s.part("Results");
     let path = s.file("open.pdf");
     std::fs::write(&path, "in the reader").unwrap();
     s.export_to(&path);
     let reader = std::fs::OpenOptions::new().read(true).share_mode(1).open(&path).unwrap();
-    s.press_label("Export PDF");
+    s.press_id(GO);
     assert!(s.reads("was not written") && s.reads("If it is open in a reader"));
     drop(reader);
     assert_eq!(std::fs::read(&path).unwrap(), b"in the reader");
-    s.press_label("Export PDF");
+    s.press_id(GO);
     assert!(s.reads("Wrote "));
 }
 
@@ -309,64 +474,93 @@ fn child_takes_the_file_on_a4() {
     s.run("revision", json!({"description": "First issue", "drawn": "AB"}));
     s.run("issuerevision", json!({}));
     s.run_all();
-    s.export();
-    take(&mut s, &to, "10-a4-light");
+    s.part("Results");
+    take(&mut s, &to, "20-a4-light");
     s.export_to(to.join("demo-tests-a4.pdf").to_str().unwrap());
-    s.press_label("Export PDF");
+    s.press_id(GO);
     s.until_written();
 }
 
-/// The export with its three choices, and the file itself, in English and in German.
+/// Tests, and Results with a test that failed, the summary, an earlier run, outdated ones and nothing yet, the grey button's words, in German
+/// and in a small window, and the file itself.
+fn pictures_of_results(to: &Path, theme: Theme, name: &str) {
+    let mut s = Stage::with_tests(theme);
+    take(&mut s, to, &format!("01-tests-{name}"));
+    let grey = s.h.get_by_role_and_label(Role::Button, "Add to project").rect().center();
+    s.hover(grey);
+    s.wait(10);
+    println!("grey");
+    shot(&s.h, &s.deltas, &to.join(format!("02-add-to-project-{name}.png"))).expect("a graphics adapter, also one in software");
+    s.part("Results");
+    take(&mut s, to, &format!("03-nothing-yet-{name}"));
+    s.run_all();
+    take(&mut s, to, &format!("04-summary-{name}"));
+    s.pick_test(LOST, PointerButton::Primary);
+    take(&mut s, to, &format!("05-failed-{name}"));
+    s.pick_test(LOST, PointerButton::Secondary);
+    s.wait(4);
+    println!("menu");
+    shot(&s.h, &s.deltas, &to.join(format!("06-go-to-{name}.png"))).expect("a graphics adapter, also one in software");
+    s.h.key_press(Key::Escape);
+    s.wait(1);
+    s.tick_test(APART);
+    s.pick_test(APART, PointerButton::Primary);
+    take(&mut s, to, &format!("07-not-ticked-{name}"));
+    s.tick_test(APART);
+    s.change_first(&json!({"format": "ecad-test/1", "test": HOLDS, "steps": [{"wait_ms": 5}]}).to_string());
+    s.pick_test(HOLDS, PointerButton::Primary);
+    s.press_label("Put them in as they are");
+    take(&mut s, to, &format!("08-one-outdated-{name}"));
+    s.run_all();
+    s.press_id(WHICH);
+    s.wait(4);
+    println!("box");
+    shot(&s.h, &s.deltas, &to.join(format!("09-the-runs-{name}.png"))).expect("a graphics adapter, also one in software");
+    s.h.key_press(Key::Escape);
+    s.wait(1);
+    s.show_run(&["outdated: 1 of 4 failed"]);
+    take(&mut s, to, &format!("10-earlier-run-{name}"));
+    s.export_to(to.join("demo-tests-earlier.pdf").to_str().unwrap());
+    s.press_id(GO);
+    if !s.reads("Wrote ") {
+        s.press_id(GO);
+    }
+    s.until_written();
+    take(&mut s, to, &format!("11-written-{name}"));
+    s.show_run(&["the last run of each test"]);
+    s.h.set_size(eframe::egui::vec2(1100.0, 700.0));
+    s.wait(2);
+    println!("small");
+    shot(&s.h, &s.deltas, &to.join(format!("12-small-{name}.png"))).expect("a graphics adapter, also one in software");
+    s.h.set_size(eframe::egui::vec2(1920.0, 1080.0));
+    s.wait(1);
+    s.h.state_mut().language_command("ui.language de");
+    s.wait(2);
+    s.pick_test(LOST, PointerButton::Primary);
+    take(&mut s, to, &format!("13-german-{name}"));
+    s.h.set_size(eframe::egui::vec2(1100.0, 700.0));
+    s.wait(2);
+    println!("small german");
+    shot(&s.h, &s.deltas, &to.join(format!("14-small-german-{name}.png"))).expect("a graphics adapter, also one in software");
+    let mut s = Stage::new(theme);
+    s.enter();
+    s.tab(Tab::Manage);
+    s.part("Results");
+    take(&mut s, to, &format!("15-no-test-{name}"));
+}
+
 #[test]
 #[ignore = "takes pictures to look at: set ECAD_TESTER_SHOTS to a folder"]
-fn child_takes_the_pictures_of_the_export() {
+fn child_takes_the_pictures_of_results_in_the_dark() {
     let Some(to) = shots() else { return };
     ecad_app::canvas::register_sheet_faces();
-    for (theme, name) in [(Theme::DARK, "dark"), (Theme::LIGHT, "light")] {
-        let mut s = Stage::with_tests(theme);
-        s.export();
-        take(&mut s, &to, &format!("01-nothing-ran-{name}"));
-        s.press_label("Cancel");
-        s.run_all();
-        s.export();
-        take(&mut s, &to, &format!("02-all-ran-{name}"));
-        s.press_label("Next page");
-        take(&mut s, &to, &format!("03-second-page-{name}"));
-        s.export_to(to.join("demo-tests.pdf").to_str().unwrap());
-        s.press_label("Export PDF");
-        s.until_written();
-        take(&mut s, &to, &format!("04-written-{name}"));
-        s.press_label("Cancel");
-        s.change_first(&json!({"format": "ecad-test/1", "test": HOLDS, "steps": [{"wait_ms": 5}]}).to_string());
-        s.export();
-        for (choice, shot) in [("Run it first", "05"), ("Put them in as they are", "06"), ("Leave them out", "07")] {
-            s.press_label(choice);
-            take(&mut s, &to, &format!("{shot}-old-test-{name}"));
-        }
-        s.press_label("Cancel");
-        s.run("setprop", json!({"device": "-K01", "key": "description", "value": "Pump contactor of the first pump"}));
-        s.wait(2);
-        s.export();
-        s.press_label("Put them in as they are");
-        take(&mut s, &to, &format!("08-old-drawing-{name}"));
-        s.export_to(to.join("demo-tests-old.pdf").to_str().unwrap());
-        s.press_label("Export PDF");
-        if !s.reads("Wrote ") {
-            s.press_label("Export PDF");
-        }
-        s.until_written();
-        s.press_label("Cancel");
-        s.run("setdefault", json!({"key": "print.language", "value": "german"}));
-        s.wait(1);
-        s.run_all();
-        s.h.state_mut().language_command("ui.language de");
-        s.wait(2);
-        s.export();
-        take(&mut s, &to, &format!("09-german-{name}"));
-        s.h.state_mut().language_command("ui.language en");
-        s.wait(2);
-        s.export_to(to.join("demo-tests-german.pdf").to_str().unwrap());
-        s.press_label("Export PDF");
-        s.until_written();
-    }
+    pictures_of_results(&to, Theme::DARK, "dark");
+}
+
+#[test]
+#[ignore = "takes pictures to look at: set ECAD_TESTER_SHOTS to a folder"]
+fn child_takes_the_pictures_of_results_in_the_light() {
+    let Some(to) = shots() else { return };
+    ecad_app::canvas::register_sheet_faces();
+    pictures_of_results(&to, Theme::LIGHT, "light");
 }

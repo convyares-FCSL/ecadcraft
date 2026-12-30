@@ -23,6 +23,7 @@ use crate::commands::actions::{self, Enabled};
 use crate::commands::ribbon::{self, Button, Group, Menu, PageType, Run, STAYS, ShellRun, Stand};
 use crate::shell::app::App;
 use crate::shell::{ListsView, Tab, Workspace, bar};
+use crate::simulation::manage::Part;
 
 /// Accessible labels.
 pub const TILE: &str = "Workspace";
@@ -1386,11 +1387,16 @@ impl App {
     }
 }
 
-/// The groups of the tab shown: a list that a page shows offers Update page.
+/// The groups of the tab shown: a list that a page shows offers Update page, and each part of Simulation ▸ Manage has its own.
 fn groups_now(t: &mut App) -> &'static [Group] {
     let (workspace, tab) = (t.shell.state.workspace, t.shell.state.tab());
     let reports = t.dialogs.reports.as_ref();
     match (workspace, tab) {
+        (Workspace::Simulation, Tab::Manage) => match t.simulation.manage.part {
+            Part::Tests => ribbon::groups(workspace, tab, PageType::default()),
+            Part::Results => ribbon::MANAGE_RESULTS,
+            Part::Settings => ribbon::MANAGE_SETTINGS,
+        },
         (Workspace::Wiring, Tab::Wires) if reports.is_some_and(|r| r.wires.pages.any()) => ribbon::WIRES_ON_PAGE,
         (Workspace::Wiring, Tab::Cables) if reports.is_some_and(|r| r.cables.pages.any()) => ribbon::CABLES_ON_PAGE,
         (Workspace::Devices, Tab::Devices) if t.panel.devices.pages.any() => ribbon::DEVICES_ON_PAGE,
@@ -1477,6 +1483,9 @@ mod tests {
                 tabs.push((format!("{name} on a page"), groups));
             }
             tabs.push(("A built-in title block".to_string(), ribbon::TITLE_BLOCK_BUILT_IN));
+            for (name, groups) in [("Results", ribbon::MANAGE_RESULTS), ("Settings", ribbon::MANAGE_SETTINGS)] {
+                tabs.push((format!("Simulation {name}"), groups));
+            }
             let sizes = [(Language::English, 1600.0), (Language::English, 1920.0), (Language::French, 1920.0), (Language::German, 1920.0)];
             for (language, w) in sizes {
                 let window = Rect::from_min_size(egui::Pos2::ZERO, vec2(w, 1080.0));

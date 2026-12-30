@@ -12,7 +12,7 @@
 //! - It begins at time 0 with the circuit as drawn, or as its [`Setup`] has it. What is given beside a test ([`Setup::over`]) comes
 //!   before what the test says itself.
 //! - Several tests are a [`TestSet`], in one file with the setup they share. Each begins anew, and one that fails does not stop the rest.
-//! - [`compare`] tells what is different from an earlier result, and [`steps_for`] which steps fit a thing.
+//! - [`steps_for`] tells which steps fit a thing.
 //!
 //! # Example
 //! ```
@@ -28,7 +28,6 @@
 
 mod additions;
 mod blocks;
-mod compare;
 mod ground;
 mod json;
 pub(super) mod looks;
@@ -42,7 +41,6 @@ mod wrongs;
 
 pub use additions::steps_for;
 pub use blocks::{Block, Group, give};
-pub use compare::{Compared, Failed, StillFails, compare};
 pub use ground::{Drawing, Fixed, Ground};
 pub use json::Given;
 pub(super) use json::{ID, Words, plain, step as read_step, write_thing};

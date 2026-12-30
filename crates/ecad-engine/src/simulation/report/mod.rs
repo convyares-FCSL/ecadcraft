@@ -118,7 +118,9 @@ impl Entered {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Report {
     pub tests: Vec<Entered>,
-    /// The names of the tests of the project that are not in it.
+    /// When the run was that all of it is of, in milliseconds since 1970. `None`: each test is as its own last run left it.
+    pub ran_ms: Option<u64>,
+    /// The names of the tests of the project, or of that run, that are not in it.
     pub left_out: Vec<String>,
     /// How every test begins.
     pub settings: Setup,
@@ -175,9 +177,9 @@ fn old_result(lang: Language, since: Since, passed: bool, day: &str) -> String {
     lang.said(&sentence.with("day", day))
 }
 
-/// When a run was, here, as [`ecad_simulation::printed::day`] takes it.
-fn moment(ran: &Ran) -> String {
-    crate::history::full_time(Some(ran.when_ms))
+/// A time, here, as [`ecad_simulation::printed::day`] takes it.
+fn moment(when_ms: u64) -> String {
+    crate::history::full_time(Some(when_ms))
 }
 
 /// The pages, filled.

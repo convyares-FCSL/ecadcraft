@@ -256,10 +256,9 @@ fn a_channel_stays_the_same_when_its_card_counts_otherwise() {
     assert!(!steps.is_empty() && steps.iter().all(|s| s.what().unwrap().id == on.names().id(thing)));
 }
 
-/// Another name for the same device is no difference between two results.
+/// In its file a result has the name of each thing and what it is known by, whatever it is called now.
 #[test]
-fn a_new_tag_is_no_difference_to_an_earlier_result() {
-    use ecad_simulation::script::compare;
+fn a_result_has_the_name_and_the_id_of_what_a_step_is_about() {
     let mut m = motor();
     let mut test = starts(&m);
     test.steps.truncate(2);
@@ -270,16 +269,10 @@ fn a_new_tag_is_no_difference_to_an_earlier_result() {
     call(&mut m.doc, m.contactor, "-K77");
     let now = run(&m.doc, &test).unwrap();
     assert!(!before.passed && !now.passed && before.steps[1].step != now.steps[1].step);
-    let compared = compare(std::slice::from_ref(&before), std::slice::from_ref(&now));
-    assert!(matches!(&compared.still_fail[..], [still] if !still.elsewhere), "{compared:?}");
-    // In its file the result has the name and the id.
+    assert_eq!(before.steps[1].id, now.steps[1].id);
     let json: Value = serde_json::to_value(&now).unwrap();
     assert_eq!((&json["steps"][1]["what"], &json["steps"][1]["id"]), (&json!("-K77"), &json!({"device": m.contactor})));
     assert_eq!(serde_json::from_value::<Outcome>(json).unwrap(), now);
-    // Another device at the same step is one.
-    let mut other = before.clone();
-    other.steps[1].id = Some(Kept::Device { device: m.lamp, part: None });
-    assert!(compare(&[other], &[now]).still_fail[0].elsewhere);
 }
 
 #[test]

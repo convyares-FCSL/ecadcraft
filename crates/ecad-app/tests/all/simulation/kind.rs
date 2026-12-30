@@ -267,6 +267,7 @@ fn a_kind_is_for_every_device_with_the_symbol_or_for_one() {
     s.use_it();
     assert_eq!([s.state("-S94"), s.state("-S95")], [Some(State::Off), Some(State::Unknown)]);
     s.tab(Tab::Manage);
+    s.part("Settings");
     assert!(s.says("Switch or emergency stop"));
     s.tab(Tab::Live);
     s.show(page);

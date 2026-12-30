@@ -259,7 +259,7 @@ impl App {
             ui.spacing_mut().item_spacing.x = space::S;
             if !is_testing {
                 let run = Button::new(tr!("simulation.script.run")).kind(Kind::Primary).small();
-                let why = self.test_cannot_run();
+                let why = self.test_cannot_run(self.simulation.script.open);
                 if ui.add(if let Some(why) = why { run.disabled(why) } else { run }).clicked() {
                     did = Some(Did::Run);
                 }
