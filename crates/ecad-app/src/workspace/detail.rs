@@ -1634,6 +1634,7 @@ pub fn show_with(t: &mut App, ui: &mut egui::Ui, rect: Rect, key: Option<Selecte
         crate::plc::addresses::begin(t, node);
     }
     let mut slot_edit = None;
+    let pulses = t.dialogs.reports.as_ref().map(|r| r.io.source.pulses.clone()).filter(|_| slot_info.is_some()).unwrap_or_default();
     if let Some(r) = t.dialogs.reports.as_mut() {
         r.io.slot_info = slot_info;
         if let Some(info) = r.io.slot_info.clone() {
@@ -1751,6 +1752,16 @@ pub fn show_with(t: &mut App, ui: &mut egui::Ui, rect: Rect, key: Option<Selecte
                     out.extend(lines.into_iter().map(|(k, l)| Out::Slot(k, l)));
                 }
                 rule(ui);
+                if !info.pulses.is_empty() {
+                    let id = egui::Id::unique("ecad.project.detail.pulses");
+                    let said = info.pulses.iter().filter(|(.., p)| p.is_some()).count().to_string();
+                    if section_head(ui, id, tr!("devices.test_pulse.test_pulses"), &said) {
+                        let mut lines = Vec::new();
+                        crate::plc::slot_editor::test_pulses(ui, info, &pulses, st, writable, &mut lines);
+                        out.extend(lines.into_iter().map(|(k, l)| Out::Slot(k, l)));
+                    }
+                    rule(ui);
+                }
             }
             // A cable's sections (the Rating section) were drawn inside the editor, after Part.
             if d.cable_editor.is_none() {

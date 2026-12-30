@@ -1,0 +1,29 @@
+{
+  "en": {
+    "checks.which.gives_pulse": "gives {pulse}",
+    "checks.which.expects_pulse": "expects {pulse}",
+    "devices.test_pulse.type_one": "As: gives T3, or expects T3 of -K5",
+    "devices.test_pulse.test_pulses": "Test pulses",
+    "devices.test_pulse.of_point": "Test pulse of {point}",
+    "devices.test_pulse.of_channel": "Test pulse of channel {channel}",
+    "devices.test_pulse.channel": "Channel {channel}"
+  },
+  "fr": {
+    "checks.which.gives_pulse": "donne {pulse}",
+    "checks.which.expects_pulse": "attend {pulse}",
+    "devices.test_pulse.type_one": "Comme : donne T3, ou attend T3 de -K5",
+    "devices.test_pulse.test_pulses": "Impulsions de test",
+    "devices.test_pulse.of_point": "Impulsion de test de {point}",
+    "devices.test_pulse.of_channel": "Impulsion de test de la voie {channel}",
+    "devices.test_pulse.channel": "Voie {channel}"
+  },
+  "de": {
+    "checks.which.gives_pulse": "gibt {pulse}",
+    "checks.which.expects_pulse": "erwartet {pulse}",
+    "devices.test_pulse.type_one": "Wie: gibt T3, oder erwartet T3 von -K5",
+    "devices.test_pulse.test_pulses": "Testimpulse",
+    "devices.test_pulse.of_point": "Testimpuls von {point}",
+    "devices.test_pulse.of_channel": "Testimpuls von Kanal {channel}",
+    "devices.test_pulse.channel": "Kanal {channel}"
+  }
+}

@@ -265,10 +265,10 @@ to `S22`. **Not fine.** The same with a jumper bar on terminals 1 and 2, where t
 are joined by a jumper bar, -X1:1 to -X1:2: T1 from -K3:S11 and T2 from -K3:S21, through -S1:11-12, -S1:21-22`.
 
 **To put it right.** Take away the jumper bar or the wire named, or move the wire to the terminal of its own channel. If the
-drawing is right, correct what the point gives, with `testpulse` ([Test pulses](../wires.md#test-pulses)).
+drawing is right, correct what the point or the channel gives, in its **Test pulse** ([Test pulses](../wires.md#test-pulses)).
 
-**Settings.** None of its own. A pulse is said of a point or a channel with `testpulse`, and of a safety potential in
-**Wiring ▸ Potentials**.
+**Settings.** None of its own. A point's pulse is set in **Symbol properties ▸ Connection points**, a PLC channel's in the
+channels' **Test pulse** column or its slot's Properties, and a safety potential's in **Wiring ▸ Potentials**.
 
 ## Test pulse at the wrong input
 
@@ -296,7 +296,7 @@ expects `T1` of -K3 may share that output. **Not fine.** Contact 11-12 goes to `
 -K3:S11, through -S1:11-12`.
 
 **To put it right.** Swap the two wires at the contact, the terminals or the inputs, wherever they are crossed. If the
-drawing is right, correct what the input expects, with `testpulse` ([Test pulses](../wires.md#test-pulses)).
+drawing is right, correct what the input expects, in its **Test pulse** ([Test pulses](../wires.md#test-pulses)).
 
-**Settings.** None of its own. A pulse is said of a point or a channel with `testpulse`, and of a safety potential in
-**Wiring ▸ Potentials**.
+**Settings.** None of its own. A point's pulse is set in **Symbol properties ▸ Connection points**, a PLC channel's in the
+channels' **Test pulse** column or its slot's Properties, and a safety potential's in **Wiring ▸ Potentials**.

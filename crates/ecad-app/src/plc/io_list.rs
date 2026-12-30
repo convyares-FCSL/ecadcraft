@@ -29,12 +29,21 @@ impl PlainRows for ChannelColumn {
         rows.iter().map(|r| RowAt { device: r.row.slot, part: r.row.index.to_string(), go: r.row.page.zip(r.row.at) }).collect()
     }
 
+    /// The test pulses, where a channel is a safety channel.
+    fn also_opens(of: &RowsOf) -> &'static [Self] {
+        match of {
+            RowsOf::PlcChannels(_, rows) if rows.iter().any(|r| r.row.is_safety()) => &[ChannelColumn::TestPulse],
+            _ => &[],
+        }
+    }
+
     fn wide(self) -> f32 {
         use ChannelColumn as C;
         match self {
             C::Channel | C::Slot | C::Wire => 70.0,
             C::PlcVariable | C::Description | C::GoesTo => 180.0,
             C::Terminal | C::ManufacturerPartNo => 130.0,
+            C::TestPulse => 160.0,
             _ => 100.0,
         }
     }
