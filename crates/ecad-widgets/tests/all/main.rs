@@ -8,5 +8,6 @@ mod icons;
 mod primitives;
 mod style;
 mod table;
+mod table_columns;
 mod tokens;
 mod wheel;

@@ -11,6 +11,7 @@ use crate::reports::plain_list::{PlainRows, RowAt, Words};
 
 impl PlainRows for TerminalColumn {
     const TABLE: (&'static str, &'static str) = ("ecad.lists.terminals", "terminals");
+    const NAMES: &'static [Self] = &[TerminalColumn::Strip, TerminalColumn::Terminal];
 
     fn words() -> Words {
         Words {

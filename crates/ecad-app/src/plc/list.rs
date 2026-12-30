@@ -257,12 +257,12 @@ pub const WRITES_OFF: &str = "Writes are off.";
 pub fn columns(all: bool) -> Vec<Column> {
     if all {
         return vec![
-            Column::read(SLOT.0, en!("plc.list.slot"), Width::Initial(56.0)).groupable(),
-            Column::read(NODE.0, en!("shell.ribbon.node"), Width::Initial(56.0)).groupable(),
-            Column::read(SLOT_NUMBER.0, en!("plc.slot"), Width::Initial(40.0)),
+            Column::read(SLOT.0, en!("plc.list.slot"), Width::Initial(56.0)).stays().groupable(),
+            Column::read(NODE.0, en!("shell.ribbon.node"), Width::Initial(56.0)).stays().groupable(),
+            Column::read(SLOT_NUMBER.0, en!("plc.slot"), Width::Initial(40.0)).stays(),
             Column::read(TYPE.0, en!("checks.which.field_plc_type"), Width::Initial(TYPE_W)).groupable(),
-            Column::read(CHANNEL.0, en!("plc.list.ch"), Width::Initial(32.0)),
-            Column::set(ADDRESS.0, en!("plc.detail.address"), Width::Initial(80.0)),
+            Column::read(CHANNEL.0, en!("plc.list.ch"), Width::Initial(32.0)).stays(),
+            Column::set(ADDRESS.0, en!("plc.detail.address"), Width::Initial(80.0)).stays(),
             Column::set(PLC_VARIABLE.0, en!("plc.plc_variable"), Width::Initial(140.0)),
             Column::set(TEXT.0, en!("cables.editor.description"), Width::Initial(180.0)),
             Column::set(PINS.0, en!("commands.run.pins"), Width::Initial(64.0)),
@@ -274,8 +274,8 @@ pub fn columns(all: bool) -> Vec<Column> {
         ];
     }
     vec![
-        Column::read(CHANNEL.0, en!("plc.list.ch"), Width::Initial(32.0)),
-        Column::set(ADDRESS.0, en!("plc.detail.address"), Width::Initial(80.0)),
+        Column::read(CHANNEL.0, en!("plc.list.ch"), Width::Initial(32.0)).stays(),
+        Column::set(ADDRESS.0, en!("plc.detail.address"), Width::Initial(80.0)).stays(),
         Column::set(PLC_VARIABLE.0, en!("plc.plc_variable"), Width::Initial(140.0)),
         Column::set(TEXT.0, en!("cables.editor.description"), Width::Initial(200.0)),
         Column::pick(TYPE.0, en!("plc.list.channel_type"), Width::Initial(KIND_W)),

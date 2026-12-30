@@ -1,0 +1,11 @@
+{
+  "en": {
+    "widgets.table.reset_columns": "Reset columns"
+  },
+  "fr": {
+    "widgets.table.reset_columns": "Réinitialiser les colonnes"
+  },
+  "de": {
+    "widgets.table.reset_columns": "Spalten zurücksetzen"
+  }
+}

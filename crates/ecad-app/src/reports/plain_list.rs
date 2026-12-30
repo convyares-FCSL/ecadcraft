@@ -89,6 +89,8 @@ pub struct Words {
 pub trait PlainRows: ListColumn + ReportColumn {
     /// Its table's id, and what the table is called.
     const TABLE: (&'static str, &'static str);
+    /// The columns that name a row: they stay in view.
+    const NAMES: &'static [Self];
     fn words() -> Words;
     /// What each row of the list worked out is.
     fn at(of: &RowsOf) -> Vec<RowAt>;
@@ -179,6 +181,7 @@ impl<C: PlainRows> PlainList<C> {
                 let title = c.field().and_then(|f| names.get(&f).cloned()).map_or(c.header().into(), std::borrow::Cow::Owned);
                 let wide = if Some(*c) == last { Width::Remainder } else { Width::Initial(c.wide()) };
                 let column = Column::read(Self::id(*c)?.0, title, wide).groupable();
+                let column = if C::NAMES.contains(c) { column.stays() } else { column };
                 Some(if self.opens.contains(c) { column } else { column.off_until_ticked() })
             })
             .collect();

@@ -44,8 +44,8 @@ pub fn columns(ignored: bool) -> Vec<Column> {
         [Column::read(FIX.0, en!("checks.list.fix"), Width::Initial(250.0)).align(Align::Right), Column::read(IGNORE.0, "", Width::Initial(84.0))]
     };
     let mut cols = vec![
-        Column::read(SEVERITY.0, en!("checks.list.severity"), Width::Initial(72.0)).groupable(),
-        Column::read(MESSAGE.0, en!("checks.list.message"), Width::Remainder).groupable(),
+        Column::read(SEVERITY.0, en!("checks.list.severity"), Width::Initial(72.0)).stays().groupable(),
+        Column::read(MESSAGE.0, en!("checks.list.message"), Width::Remainder).stays().groupable(),
         Column::read(OBJECT.0, en!("checks.list.object"), Width::Initial(110.0)).groupable(),
         Column::read(PAGE.0, en!("cables.detail.page"), Width::Initial(96.0)).groupable(),
     ];

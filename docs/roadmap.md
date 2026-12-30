@@ -298,7 +298,7 @@ share is changed once, first; then the workspaces one by one.
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
-| UI-54 | Columns dragged into the order you want, kept for you, with **Reset columns**; a list wider than the window scrolls sideways and its first columns (the tag) stay in view | A column's width can be dragged and a column hidden. Their order is fixed, and columns past the edge are cut off | Owner |
+| UI-54 W | Columns dragged into the order you want, kept for you, with **Reset columns**; a list wider than the window scrolls sideways and its first columns (the tag) stay in view | Built ([how](user/workspace.md#columns)) | Owner |
 | UI-55 | Filter chips joined by **and** or by **or**, with a switch that reads **All of these** or **Any of these**. The box over a list says **Search**, and shows the rows that match | Chips are **and** only, and the box says **Filter** | Owner |
 | UI-56 | `- - -` in a cell that does not apply, blank only in one that is still to be filled, in every list and on its report page | Both are blank, so a finished row looks unfinished | Owner |
 | CHK-43 | A **Checks** column in every list, with the worst mark of the row and a click to its checks | Only some lists have marks. Two shorted terminals are an error in Checks, while the strip's list has no column for it | Owner |

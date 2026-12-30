@@ -166,6 +166,22 @@ on. A refused edit shows its reason under the cell. A value you set looks like a
 read from the drawing is grey and, when it has a target, a click goes there. A change made anywhere
 tints the changed cells for a moment.
 
+### Columns
+
+Every list has its columns as you want them, kept for you on this computer and in no project's history:
+
+- **Move** a column: drag its heading. A line shows where it lands; let go to put it there, or press Esc to leave it. The first column, which names
+  the row (the tag), keeps its place.
+- **Width:** drag the line at a heading's right.
+- **Hide or show:** right-click a heading, or **Columns** in the ribbon or at the right end of the headings, and tick the columns you want.
+- **Reset columns**, on the same menu, gives back the order, the widths and the columns the list came with.
+
+A list wider than its place scrolls sideways: with the bar under its rows, a sideways wheel, or Shift and the wheel. The column that names
+the row stays at the left edge. ← and → take the keyboard from cell to cell along a row (in a tree they fold it), Tab goes to the next cell you can
+set, and the list scrolls to the cell.
+
+**Copy as CSV**, **Save as Excel…** and Ctrl+C have the columns shown, in your order. A report page keeps the order of its own.
+
 What each tab holds: [Devices](devices.md), [Terminal strips](terminal-strips.md), [PLC](plc.md),
 [Wires](wires.md), [Cables](cables.md#the-cable-manager), [Power](power.md), [Reports](reports.md). The project's
 checks are Release ▸ Checks; a row's "1 check" opens it, filtered to that item.

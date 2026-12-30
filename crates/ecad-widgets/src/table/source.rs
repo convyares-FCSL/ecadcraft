@@ -80,6 +80,9 @@ pub struct Column {
     pub retyped: bool,
     /// It is hidden until the person ticks it in the column chooser, and in no CSV before.
     pub off: bool,
+    /// It names the row, so it stays in view when the table is scrolled sideways; one that comes first is not moved either.
+    /// When no column of the table says so, the first one with a title does.
+    pub stays: bool,
 }
 
 impl Column {
@@ -96,6 +99,7 @@ impl Column {
             long: "",
             retyped: false,
             off: false,
+            stays: false,
         }
     }
     /// A set (editable) text column.
@@ -122,6 +126,11 @@ impl Column {
     /// Hidden until it is ticked (see [`Column::off`]).
     pub fn off_until_ticked(mut self) -> Self {
         self.off = true;
+        self
+    }
+    /// Stays in view when the table is scrolled sideways (see [`Column::stays`]).
+    pub fn stays(mut self) -> Self {
+        self.stays = true;
         self
     }
     /// Commit the same value typed again too (see [`Column::retyped`]).

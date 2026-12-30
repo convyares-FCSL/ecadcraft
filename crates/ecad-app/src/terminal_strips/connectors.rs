@@ -13,6 +13,7 @@ use crate::reports::plain_list::{PlainRows, RowAt, Words};
 
 impl PlainRows for ConnectorColumn {
     const TABLE: (&'static str, &'static str) = ("ecad.lists.connectors", "connectors");
+    const NAMES: &'static [Self] = &[ConnectorColumn::Connector, ConnectorColumn::Pin];
 
     fn words() -> Words {
         Words {

@@ -11,6 +11,7 @@ use crate::reports::plain_list::{PlainRows, RowAt, Words};
 
 impl PlainRows for ChannelColumn {
     const TABLE: (&'static str, &'static str) = ("ecad.lists.channels", "channels");
+    const NAMES: &'static [Self] = &[ChannelColumn::Node, ChannelColumn::Slot, ChannelColumn::Channel, ChannelColumn::Address];
 
     fn words() -> Words {
         Words {
