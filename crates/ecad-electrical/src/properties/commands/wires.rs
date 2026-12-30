@@ -138,8 +138,17 @@ pub(crate) fn cable_value(doc: &Document, o: ObjectRef, key: &str, value: Option
         ));
     }
     if key == crate::cables::cores::CORES_KEY {
-        after.offer = value.map(crate::cables::cores::parse_core_offer).transpose()?;
+        let (offer, by) = value.map(crate::cables::cores::parse_cable_cores).transpose()?.unzip();
+        let by = by.flatten();
+        if by.as_ref().is_some_and(|by| crate::cables::by_size::stands(doc, cab, by)) {
+            return Ok(None);
+        }
+        after.offer = offer;
         crate::styles::cable::sync_offered_cores(doc, cab, &mut after);
+        // One record is written here, so a size is not taken off a core's wire.
+        if by.is_some_and(|by| !by.give(doc, cab, &mut after).is_empty()) {
+            return Err(CmdError::refused("A wire of this cable has a size of its own. Give the cores with `cableedit`, which clears it."));
+        }
     } else if key == crate::cables::CableField::Description.key() {
         after.set_value(key, value).map_err(|e| CmdError::refused(e.to_string()))?;
     } else {

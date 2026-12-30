@@ -269,7 +269,7 @@ pub fn core_size(doc: &Document, cab: &ecad_model::Cable, core: &ecad_model::Cor
 }
 
 /// The cross-section cable `cab` gives a core with none of its own: its offer's, else its cable type's.
-fn given_size(doc: &Document, cab: &ecad_model::Cable) -> Option<WireSize> {
+pub(crate) fn given_size(doc: &Document, cab: &ecad_model::Cable) -> Option<WireSize> {
     offer_value(doc, cab).and_then(|(o, _)| o.size()).or_else(|| {
         cab.cable_type.as_ref().and_then(|id| ecad_model::registry::styles::field_of(doc, &CATALOGUE, id, "size", None)).and_then(|r| match r.value {
             Value::Size(s) => Some(s),
@@ -306,30 +306,9 @@ pub fn has_own_size(doc: &Document, core: &ecad_model::Core) -> bool {
     core.size.is_some() || core.wire().and_then(|w| doc.wires().get(&w)).is_some_and(|w| w.size.is_some())
 }
 
-/// The cores of cable `cab` by size, `4G2.5+2x1.5`, in core order, with `G` where one of them is the earth. `None` when each has
-/// the size the cable gives it, or the size of one is not known. The drain is not counted.
-pub(crate) fn sizes_words(doc: &Document, cab: &ecad_model::Cable) -> Option<String> {
-    if !has_own_sizes(doc, cab) {
-        return None;
-    }
-    let given = given_size(doc, cab);
-    let earth = ecad_model::objects::wire::Colours::parse(ecad_model::objects::styles::cable::EARTH_LABEL);
-    let mut by: Vec<(WireSize, usize, bool)> = Vec::new();
-    for m in cab.cores.iter().filter(|m| !m.is_drain()) {
-        let size = core_size(doc, cab, m)?;
-        let is_earth = m.colours.is_some() && m.colours == earth;
-        match by.iter_mut().find(|(s, ..)| *s == size) {
-            Some((_, n, e)) => (*n, *e) = (*n + 1, *e || is_earth),
-            None => by.push((size, 1, is_earth)),
-        }
-    }
-    let one = |(size, n, earth): &(WireSize, usize, bool)| format!("{n}{}{size}", if *earth { "G" } else { "x" });
-    by.iter().any(|(s, ..)| Some(*s) != given).then(|| by.iter().map(one).collect::<Vec<_>>().join("+"))
-}
-
-/// `name`, what a cable is called, with its cores by size after it ([`sizes_words`]) where the name does not say them.
+/// `name`, what a cable is called, with its cores by size after it ([`crate::cables::by_size::words`]) where the name does not say them.
 pub(crate) fn with_sizes(doc: &Document, cab: &ecad_model::Cable, name: Option<String>) -> Option<String> {
-    let Some(sizes) = sizes_words(doc, cab) else { return name };
+    let Some(sizes) = crate::cables::by_size::words(doc, cab) else { return name };
     Some(match name {
         Some(name) if name.contains(&sizes) => name,
         Some(name) => format!("{name} ({sizes})"),
