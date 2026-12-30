@@ -1,8 +1,9 @@
 //! The terminal manager as a column set: the row model laid out
 //! as a terminal plan, mirrored: clamp 1's columns right-aligned towards the strip, the strip in the
-//! middle, clamp 2's columns left-aligned away from it. Only the editable fields are inputs:
-//! Position and Label (`terminalblocklabel`), Rating on a fuse position (`setprop rating.<position>`); the
-//! jumper bars are lanes beside the terminals. Everything else is read.
+//! middle, clamp 2's columns left-aligned away from it. Only the editable fields are inputs, each where it takes something:
+//! Position and Label (`terminalblocklabel`), Level and Type (`stripposition`), Rating on a drawn fuse position
+//! (`setprop rating.<position>`). Position, Level and Type are for every terminal picked. The jumper bars are lanes beside
+//! the terminals. Everything else is read.
 //!
 //! **Update map.** The rows are the report models' strip rows (`ReportModels::strips`), once they are worked out again. Only
 //! the strips whose rows differ (or that appeared or went) are patched in the table. Full rebuild only on first show, or a
@@ -14,13 +15,17 @@ use ecad_text_macros::{en, tr};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
+use ecad_electrical::commands::input::Said;
 use ecad_electrical::reports::kept::ReportModels;
+use ecad_electrical::symbols::StarterKey;
 use ecad_electrical::terminal_strips::commands::accessories::{JumperBarParam, JumperParams, Jumperbar, WordsParam};
 use ecad_electrical::terminal_strips::commands::edit::{PositionEdit, Stripposition, StrippositionParams};
 use ecad_electrical::terminal_strips::commands::levels::{Terminalblocklabel, TerminalblocklabelParams};
 use ecad_electrical::terminal_strips::strip_model::{BlockRow, OpenLine, PlanItem, SideCell, StripData};
-use ecad_model::DeviceId;
+use ecad_electrical::terminal_strips::terminal_blocks as tt;
 use ecad_model::objects::parts::PartLine;
+use ecad_model::{DeviceId, StripItemId};
+use ecad_widgets::pick::{PickItem, PickList};
 use ecad_widgets::table::{
     Align, Cell, Changed, Column, ColumnId, GroupHead, Landing, Lane, LaneCell, MenuItem, Table, TableEvent, TableSource, TerminalCell, Width,
 };
@@ -38,7 +43,7 @@ pub const IN_WIRE: ColumnId = ColumnId(2);
 pub const POSITION: ColumnId = ColumnId(3);
 pub const LABEL: ColumnId = ColumnId(4);
 pub const LEVEL: ColumnId = ColumnId(5);
-pub(crate) const TYPE: ColumnId = ColumnId(6);
+pub const TYPE: ColumnId = ColumnId(6);
 pub const RATING: ColumnId = ColumnId(7);
 pub(crate) const JUMPER_BARS: ColumnId = ColumnId(8);
 pub const OUT_WIRE: ColumnId = ColumnId(9);
@@ -92,11 +97,13 @@ pub fn columns() -> Vec<Column> {
         Column::read(CORE.0, en!("cables.list.core"), Width::Initial(60.0)).long(en!("terminal_strips.plan.to_core")),
         Column::read(CABLE.0, en!("cables.list.cable"), Width::Initial(70.0)).long(en!("terminal_strips.plan.to_cable")),
         Column::read(OUT_TARGET.0, en!("cables.list.to"), Width::Initial(130.0)),
-        Column::read(LEVEL.0, en!("terminal_strips.detail.level"), Width::Initial(60.0)),
-        Column::read(TYPE.0, en!("terminal_strips.detail.terminal_type"), Width::Initial(180.0)).groupable(),
+        Column::pick(LEVEL.0, en!("terminal_strips.detail.level"), Width::Initial(70.0)),
+        Column::pick(TYPE.0, en!("terminal_strips.detail.terminal_type"), Width::Initial(180.0)).groupable(),
         Column::read(PART.0, FieldId::StripNumber.label(), Width::Initial(130.0)).groupable(),
         Column::read(ACCESSORY.0, en!("commands.actions.accessory"), Width::Initial(100.0)),
         // Added where they are wanted.
+        Column::set(LABEL.0, en!("terminal_strips.plan.label"), Width::Initial(100.0)).off_until_ticked(),
+        Column::set(RATING.0, en!("devices.rating"), Width::Initial(100.0)).off_until_ticked(),
         Column::read(POTENTIAL.0, en!("wires.detail.potential"), Width::Initial(100.0)).groupable().off_until_ticked(),
         Column::read(STATE.0, en!("plc.list.state"), Width::Initial(80.0)).groupable().off_until_ticked(),
         Column::read(DESCRIPTION.0, en!("cables.editor.description"), Width::Initial(180.0)).off_until_ticked(),
@@ -291,6 +298,7 @@ fn plan_rows(s: &StripData, accessories: bool, style: ecad_model::ReferenceStyle
                         let at = Some((r.label.clone(), r.level));
                         TerminalCell {
                             label: r.shown.clone(),
+                            typed: Some(r.label.clone()),
                             level: (n > 1).then(|| format!("{}.{}", r.label, r.level)),
                             pe: if r.pe { earth } else { None },
                             first: at == first_row,
@@ -378,6 +386,8 @@ impl TerminalStripPlanSource {
             bar,
             item(tr!("shell.ribbon.remove_jumper_bar"), TerminalsRun::RemoveJumperBar),
             item(tr!("commands.actions.swap_top_and_bottom"), TerminalsRun::Swap),
+            item(tr!("terminal_strips.menu.change_the_number"), TerminalsRun::Number),
+            item(tr!("terminal_strips.menu.change_the_type"), TerminalsRun::Type),
             item(level_words, level),
         ];
         if self.writable {
@@ -450,10 +460,22 @@ impl TerminalStripPlanSource {
             TerminalsRun::JumperToNext => self.next_to_join(picked).err(),
             TerminalsRun::RemoveJumperBar => self.bar_on(picked).err(),
             TerminalsRun::MoveUp | TerminalsRun::MoveDown => one,
-            TerminalsRun::Promote | TerminalsRun::Demote => one.or_else(|| match terminals.as_slice() {
-                [row] => self.stays_as_it_is(run, picked.first()?.0, row),
-                _ => Some(tr!("workspace.rows.pick_one_row")),
-            }),
+            TerminalsRun::Number | TerminalsRun::Type | TerminalsRun::Promote | TerminalsRun::Demote if labels.is_empty() => {
+                Some(tr!("terminal_strips.edit.pick_a_terminal_first"))
+            }
+            TerminalsRun::Number | TerminalsRun::Type | TerminalsRun::Promote | TerminalsRun::Demote if mixed => {
+                Some(tr!("workspace.rows.pick_terminals_alone"))
+            }
+            TerminalsRun::Promote if labels.len() > 1 && terminals.iter().any(|r| r.ty.key == StarterKey::TerminalBlockFuse) => {
+                Some(tr!("terminal_strips.edit.one_fuse_at_a_time"))
+            }
+            TerminalsRun::Promote if terminals.iter().any(|r| Some(r.level) != terminals.first().map(|r| r.level)) => {
+                Some(tr!("terminal_strips.edit.pick_one_level_of_each"))
+            }
+            TerminalsRun::Promote | TerminalsRun::Demote => {
+                let strip = picked.first()?.0;
+                terminals.iter().find_map(|row| self.stays_as_it_is(run, strip, row))
+            }
             TerminalsRun::Swap | TerminalsRun::Row(Terminal, _) if labels.is_empty() => Some(tr!("terminal_strips.edit.pick_a_terminal_first")),
             TerminalsRun::Swap | TerminalsRun::InsertBefore | TerminalsRun::Insert | TerminalsRun::Accessory | TerminalsRun::Row(Terminal, _)
                 if mixed =>
@@ -473,9 +495,20 @@ impl TerminalStripPlanSource {
         }
     }
 
+    /// What the levels at `rows` can become, in words and as the ribbon does it; `None` where they stay as they are.
+    pub(crate) fn level_to(&self, rows: &[BlockKey]) -> Option<(&'static str, TerminalsRun)> {
+        let Some(PlanRow::Block { row, .. }) = self.rows.get(rows.first()?) else { return None };
+        // A fuse terminal has one level; it becomes a device from the ribbon and the menu.
+        if row.ty.key == StarterKey::TerminalBlockFuse {
+            return None;
+        }
+        let (words, run) = parted(row);
+        self.refuses(run, rows).is_none().then_some((words, run))
+    }
+
     /// Why the level at `row` of strip `strip` can't be made a terminal ([`TerminalsRun::Promote`]) or a level.
     fn stays_as_it_is(&self, run: TerminalsRun, strip: DeviceId, row: &BlockRow) -> Option<&'static str> {
-        let fuse = row.ty.key == ecad_electrical::symbols::StarterKey::TerminalBlockFuse;
+        let fuse = row.ty.key == StarterKey::TerminalBlockFuse;
         if run == TerminalsRun::Promote {
             let parts = ecad_electrical::terminal_strips::commands::levels_apart::parts_at(row.ty, row.level);
             return match (fuse, parts) {
@@ -596,6 +629,7 @@ impl TableSource for TerminalStripPlanSource {
         if col == crate::checks::column::CHECKS {
             return self.checks_cell(key);
         }
+        let set = |text: String, takes: bool| if takes && self.writable { Cell::Input(text) } else { Cell::read(text) };
         let (tag, row, first, marker, lanes, place) = match r {
             PlanRow::Gap { tag, words, .. } => {
                 return match col {
@@ -606,7 +640,7 @@ impl TableSource for TerminalStripPlanSource {
             }
             PlanRow::Block { tag, row, first, marker, lanes, place, term, part, .. } => {
                 if col == POSITION {
-                    return Cell::Terminal(term.clone());
+                    return Cell::Terminal(TerminalCell { editable: term.editable && self.writable, ..term.clone() });
                 }
                 if let Some(said) = of_part(part, col) {
                     return Cell::read(said);
@@ -620,7 +654,6 @@ impl TableSource for TerminalStripPlanSource {
                 (tag, row, *first, *marker, lanes, place)
             }
         };
-        let drawn = row.connection_point.is_some();
         match col {
             STRIP => Cell::read(tag.clone()),
             // Where nothing else is on the clamp, a line that ends on nothing is offered to be joined.
@@ -633,17 +666,11 @@ impl TableSource for TerminalStripPlanSource {
             OUT_SIZE => Cell::read(side(row.side(2), size)),
             POTENTIAL => Cell::read(row.potential()),
             STATE => Cell::read(crate::text::label(row.state())),
-            POSITION if first && drawn => Cell::Input(row.label.clone()),
-            POSITION if first => Cell::read(format!("{}{}", row.label, if marker { " \u{25ad}" } else { "" })),
-            POSITION => Cell::Empty,
-            LABEL if drawn => Cell::Input(row.shown.clone()),
-            LABEL => Cell::read(format!("{} ({})", row.shown, row.state())),
-            LEVEL if !row.ty.multi() => Cell::NotApplicable,
-            LEVEL => Cell::read(row.level_name.clone()),
-            TYPE => Cell::read(crate::text::label(row.ty.name)),
-            RATING if row.breaks() && first => Cell::Input(row.rating.clone().unwrap_or_default()),
-            RATING if !row.breaks() => Cell::NotApplicable,
-            RATING => Cell::Empty,
+            LABEL => set(own_label(row), true),
+            LEVEL => set(row.level.to_string(), self.level_to(&[key]).is_some()),
+            TYPE => set(crate::text::label(row.ty.name).to_string(), true),
+            RATING if row.ty.key != StarterKey::TerminalBlockFuse => Cell::NotApplicable,
+            RATING => set(row.rating.clone().unwrap_or_default(), row.connection_point.is_some()),
             JUMPER_BARS => Cell::Lanes(lanes.clone()),
             OUT_WIRE => Cell::read(side(row.side(2), number)),
             // A marker on the position, a fuse with its rating.
@@ -683,6 +710,24 @@ impl TableSource for TerminalStripPlanSource {
                 Some(bars.chain(Some(lanes.text.as_str()).filter(|t| !t.is_empty())).collect::<Vec<_>>().join("; "))
             }
             _ => None,
+        }
+    }
+
+    fn picks(&self, key: BlockKey, col: ColumnId) -> PickList {
+        let Some(PlanRow::Block { row, .. }) = self.rows.get(&key) else { return PickList::default() };
+        let item = |text: String, value: &str| PickItem { group: String::new(), text, value: value.into(), swatch: None };
+        match col {
+            TYPE => PickList {
+                items: tt::TYPES.iter().map(|t| item(crate::text::label(t.name).to_string(), t.key_word())).collect(),
+                find: tr!("plc.offers.find_a_type").into(),
+                ..PickList::default()
+            },
+            LEVEL => {
+                let level = row.level.to_string();
+                let other = self.level_to(&[key]).map(|(words, run)| item(words.into(), level_word(run)));
+                PickList { items: std::iter::once(item(level.clone(), &level)).chain(other).collect(), ..PickList::default() }
+            }
+            _ => PickList::default(),
         }
     }
 
@@ -729,7 +774,7 @@ impl TableSource for TerminalStripPlanSource {
 fn parted(row: &BlockRow) -> (&'static str, TerminalsRun) {
     if row.ty.multi() {
         (tr!("terminal_strips.plan.make_it_a_terminal"), TerminalsRun::Promote)
-    } else if row.ty.key == ecad_electrical::symbols::StarterKey::TerminalBlockFuse {
+    } else if row.ty.key == StarterKey::TerminalBlockFuse {
         (tr!("terminal_strips.plan.make_it_a_device"), TerminalsRun::Promote)
     } else {
         (tr!("terminal_strips.plan.make_it_a_level"), TerminalsRun::Demote)
@@ -790,20 +835,39 @@ fn strip_head(s: &StripData) -> GroupHead {
     GroupHead { title: s.tag.clone(), words, right: right.join(" \u{b7} ") }
 }
 
+/// The level's own label; blank where it shows the one its number and level give it.
+pub(crate) fn own_label(row: &BlockRow) -> String {
+    if row.label_overridden { row.shown.clone() } else { String::new() }
+}
+
+/// The value a level is picked as to do `run`.
+pub(crate) fn level_word(run: TerminalsRun) -> &'static str {
+    if run == TerminalsRun::Demote { "demote" } else { "promote" }
+}
+
+/// The line that numbers the terminals `at` of strip `strip` on from `first`, or gives the one of them that number or name.
+pub(crate) fn number_line(strip: DeviceId, at: Vec<String>, first: &str) -> Option<String> {
+    let position = Some(first.trim().to_string());
+    label_line(TerminalblocklabelParams { strip: Some(strip), at: Some(WordsParam::List(at)), position, ..TerminalblocklabelParams::default() })
+}
+
+/// The line that makes the terminals `at` of strip `strip` terminals of type `word`.
+pub(crate) fn type_line(strip: DeviceId, at: Vec<String>, word: &str) -> Option<String> {
+    let ty = Some(Said(tt::by_word(word)?));
+    let params = StrippositionParams { strip, edit: PositionEdit::Type, at: Some(WordsParam::List(at)), to: None, level: None, ty };
+    ecad_engine::commands::line::<Stripposition>(&params).ok()
+}
+
 /// The command line an edit of `col` on `row` (of strip `c`) runs, `value` trimmed.
 pub fn edit_line(c: DeviceId, row: &BlockRow, col: ColumnId, value: &str) -> Option<String> {
     let v = value.trim();
     let strip = c.hex();
     match col {
-        POSITION => label_line(TerminalblocklabelParams {
-            strip: Some(c),
-            at: Some(row.label.clone()),
-            position: Some(v.to_string()),
-            ..TerminalblocklabelParams::default()
-        }),
+        POSITION => number_line(c, vec![row.label.clone()], v),
+        TYPE => type_line(c, vec![row.label.clone()], v),
         LABEL => label_line(TerminalblocklabelParams {
             strip: Some(c),
-            at: Some(row.label.clone()),
+            at: Some(WordsParam::Text(row.label.clone())),
             level: Some(u64::from(row.level)),
             text: Some((!v.is_empty()).then(|| v.to_string())),
             ..TerminalblocklabelParams::default()
@@ -832,7 +896,8 @@ pub struct TerminalStripPlanView {
     read: u64,
     /// The cell whose edit is running (its refusal goes under it).
     pending: Option<(BlockKey, ColumnId)>,
-    /// The position to pick at the next sync: the one an edit made, moved or left in its place.
+    /// The position to pick at the next sync: the one an edit made, moved or left in its place. With none, what was picked
+    /// stays picked, whatever its number or type became.
     pub(crate) pick: Option<(DeviceId, String)>,
     /// The row a report page's line goes to, once the strip's rows are read.
     pub(crate) wanted: Option<(DeviceId, PlanAt)>,
@@ -897,6 +962,27 @@ impl TerminalStripPlanView {
         }
     }
 
+    /// The item and level at each row picked.
+    fn picked_items(&self) -> Vec<(BlockKey, (StripItemId, u32))> {
+        let of = |k: &BlockKey| match self.source.row(*k)? {
+            PlanRow::Block { row, .. } => Some((*k, (row.item?, row.level))),
+            PlanRow::Gap { .. } => None,
+        };
+        self.table.selection.keys().iter().filter_map(of).collect()
+    }
+
+    /// Pick the rows the items of `was` are on now. A row of no such item stays picked by its place.
+    fn follow(&mut self, was: &[(BlockKey, (StripItemId, u32))]) {
+        let strips: BTreeSet<DeviceId> = was.iter().map(|(k, _)| k.0).collect();
+        let at: HashMap<(DeviceId, StripItemId, u32), BlockKey> = strips
+            .into_iter()
+            .flat_map(|c| self.source.strip_rows(c).map(move |(k, r)| (c, k, r)))
+            .filter_map(|(c, k, r)| if let PlanRow::Block { row, .. } = r { Some(((c, row.item?, row.level), k)) } else { None })
+            .collect();
+        let now: HashMap<BlockKey, BlockKey> = was.iter().filter_map(|(k, (i, n))| Some((*k, *at.get(&(k.0, *i, *n))?))).collect();
+        self.table.selection.remap(|k| Some(now.get(&k).copied().unwrap_or(k)));
+    }
+
     fn read(&mut self, serial: u64, o: &ReportModels, strip: Option<DeviceId>, accessories: bool, style: ecad_model::ReferenceStyle) {
         let key = (serial, strip, accessories, style as u64);
         let shown: Vec<&StripData> = match strip {
@@ -924,6 +1010,7 @@ impl TerminalStripPlanView {
             return;
         }
         self.read = o.build_id;
+        let picked = self.picked_items();
         let mut touched = Vec::new();
         let now: BTreeSet<DeviceId> = order.iter().copied().collect();
         for s in &shown {
@@ -940,6 +1027,7 @@ impl TerminalStripPlanView {
             return;
         }
         self.source.order(&order);
+        self.follow(&picked);
         self.table.update(&self.source, Changed::Keys(touched));
     }
 
@@ -959,6 +1047,23 @@ impl TerminalStripPlanView {
             }
         }
         labels
+    }
+
+    /// What `value` set in `col` on row `key` does: a number, a level or a type on every terminal picked, where `key` is one of
+    /// them, and anything else on it alone.
+    fn edited(&self, key: BlockKey, col: ColumnId, value: &str) -> Option<ListAction> {
+        let Some(PlanRow::Block { row, .. }) = self.source.row(key) else { return None };
+        if col == LEVEL {
+            let run = [TerminalsRun::Promote, TerminalsRun::Demote].into_iter().find(|r| level_word(*r) == value)?;
+            return Some(ListAction::Terminals(run, None));
+        }
+        let several = if self.table.selection.contains(key) { self.picked_labels(key.0) } else { Vec::new() };
+        let line = match col {
+            POSITION if several.len() > 1 => number_line(key.0, several, value),
+            TYPE if several.len() > 1 => type_line(key.0, several, value),
+            _ => edit_line(key.0, row, col, value),
+        };
+        line.map(ListAction::Run)
     }
 
     /// The command line that takes the row `key` was dropped with to the place of `onto`: every terminal picked, when it is
@@ -999,11 +1104,13 @@ impl TerminalStripPlanView {
             }
             match e {
                 TableEvent::Commit { key, col, value } if writable => {
-                    if let Some(PlanRow::Block { row, .. }) = self.source.row(key)
-                        && let Some(line) = edit_line(key.0, row, col, &value)
-                    {
-                        self.pending = Some((key, col));
-                        out.push(ListAction::Run(line));
+                    if let Some(action) = self.edited(key, col, &value) {
+                        if matches!(action, ListAction::Run(_)) {
+                            self.pending = Some((key, col));
+                        } else if !self.table.selection.contains(key) {
+                            self.table.selection.click(key);
+                        }
+                        out.push(action);
                     }
                 }
                 TableEvent::GoTo { key, .. } | TableEvent::Open(key) => {

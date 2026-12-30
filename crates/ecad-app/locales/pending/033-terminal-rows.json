@@ -2,16 +2,52 @@
   "en": {
     "terminal_strips.plan.from_size": "From size",
     "terminal_strips.plan.to_size": "To size",
-    "terminal_strips.plan.terminal_size": "Terminal size"
+    "terminal_strips.plan.terminal_size": "Terminal size",
+    "terminal_strips.menu.change_the_number": "Change its number or name…",
+    "terminal_strips.menu.change_the_type": "Change its type…",
+    "terminal_strips.edit.one_fuse_at_a_time": "Fuse terminals become devices one at a time.",
+    "terminal_strips.edit.pick_one_level_of_each": "Pick the same level of each terminal.",
+    "terminal_strips.edit.show_the_column_first": "The table does not show this column. Tick it in Columns first.",
+    "terminal_strips.detail.count_on_from": "Count on from…",
+    "terminal_strips.detail.terminals_of": {
+      "one": "{tag}: {n} terminal",
+      "other": "{tag}: {n} terminals"
+    },
+    "shell.ribbon.change_number": "Change number",
+    "shell.ribbon.change_type": "Change type"
   },
   "fr": {
     "terminal_strips.plan.from_size": "Section côté départ",
     "terminal_strips.plan.to_size": "Section côté arrivée",
-    "terminal_strips.plan.terminal_size": "Section de la borne"
+    "terminal_strips.plan.terminal_size": "Section de la borne",
+    "terminal_strips.menu.change_the_number": "Changer son numéro ou son nom…",
+    "terminal_strips.menu.change_the_type": "Changer son type…",
+    "terminal_strips.edit.one_fuse_at_a_time": "Les bornes à fusible deviennent des appareils une par une.",
+    "terminal_strips.edit.pick_one_level_of_each": "Choisissez le même étage de chaque borne.",
+    "terminal_strips.edit.show_the_column_first": "Le tableau n'affiche pas cette colonne. Cochez-la d'abord dans Colonnes.",
+    "terminal_strips.detail.count_on_from": "Compter à partir de…",
+    "terminal_strips.detail.terminals_of": {
+      "one": "{tag} : {n} borne",
+      "other": "{tag} : {n} bornes"
+    },
+    "shell.ribbon.change_number": "Changer le numéro",
+    "shell.ribbon.change_type": "Changer le type"
   },
   "de": {
     "terminal_strips.plan.from_size": "Querschnitt Herkunft",
     "terminal_strips.plan.to_size": "Querschnitt Ziel",
-    "terminal_strips.plan.terminal_size": "Klemmenquerschnitt"
+    "terminal_strips.plan.terminal_size": "Klemmenquerschnitt",
+    "terminal_strips.menu.change_the_number": "Nummer oder Name ändern…",
+    "terminal_strips.menu.change_the_type": "Typ ändern…",
+    "terminal_strips.edit.one_fuse_at_a_time": "Sicherungsklemmen werden einzeln zu Geräten.",
+    "terminal_strips.edit.pick_one_level_of_each": "Dieselbe Etage jeder Klemme wählen.",
+    "terminal_strips.edit.show_the_column_first": "Die Tabelle zeigt diese Spalte nicht. Zuerst unter Spalten ankreuzen.",
+    "terminal_strips.detail.count_on_from": "Weiterzählen ab…",
+    "terminal_strips.detail.terminals_of": {
+      "one": "{tag}: {n} Klemme",
+      "other": "{tag}: {n} Klemmen"
+    },
+    "shell.ribbon.change_number": "Nummer ändern",
+    "shell.ribbon.change_type": "Typ ändern"
   }
 }

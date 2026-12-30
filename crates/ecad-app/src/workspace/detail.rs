@@ -413,6 +413,9 @@ pub(crate) enum FieldOn {
     Cable(ecad_model::CableId),
     /// A loose item: `bomitem`.
     Item(ecad_model::LoosePartId),
+    /// Terminals of a strip, by the row picked and their position labels, on one level: `terminalblocklabel`, `stripposition`
+    /// and `setprop`.
+    Terminals { row: crate::terminal_strips::plan::BlockKey, at: Vec<String>, level: u32 },
 }
 
 /// Whose fields the store holds.
@@ -434,6 +437,7 @@ impl FieldOn {
             FieldOn::Description(a, id) => FieldOwner::Designation(*a, *id),
             FieldOn::Cable(c) => FieldOwner::Cable(*c),
             FieldOn::Item(i) => FieldOwner::Item(*i),
+            FieldOn::Terminals { row, .. } => FieldOwner::Terminal(*row),
         }
     }
 
@@ -467,6 +471,7 @@ impl FieldOn {
                 params.insert(key.into(), value);
                 format!("enclosure {}", serde_json::Value::Object(params))
             }
+            FieldOn::Terminals { row, at, level } => crate::terminal_strips::detail::line(row.0, at, *level, key, v),
             FieldOn::PanelPage(_, page) => format!("pageprops {}", serde_json::json!({"page": page.hex(), key: v})),
             FieldOn::Door(_, location, front) => {
                 let door = if v == "none" { "none" } else { front.as_str() };
@@ -698,7 +703,9 @@ fn with_user_fields(t: &mut App, mut d: Detail, device: Option<DeviceId>) -> Det
             FieldOn::Cable(c) => (Object::Cable, doc.cables().get(c).map(|x| &x.user)),
             FieldOn::Item(i) => (Object::Item, doc.loose_parts().get(i).map(|x| &x.user)),
             FieldOn::Enclosure(e, _) => (Object::PanelPart, doc.enclosures().get(e).map(|x| &x.user)),
-            FieldOn::PanelPage(..) | FieldOn::Door(..) | FieldOn::LocationOf(..) | FieldOn::Description(..) => return Vec::new(),
+            FieldOn::PanelPage(..) | FieldOn::Door(..) | FieldOn::LocationOf(..) | FieldOn::Description(..) | FieldOn::Terminals { .. } => {
+                return Vec::new();
+            }
         };
         let Some(values) = values else { return Vec::new() };
         user::named(doc, object).into_iter().map(|(n, name)| (user::key(n), name, user::text(values, n))).collect()
@@ -756,6 +763,7 @@ fn field_row(ui: &mut egui::Ui, f: &FieldEdit, section: &'static str, writable: 
         });
         if let Some((value, _)) = f.choices.get(now).filter(|_| now != was) {
             out.push(Out::Line(f.on.line(f.key, value)));
+            store.wrote = Some(section);
         }
         return;
     }

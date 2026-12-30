@@ -166,9 +166,11 @@ impl crate::shell::app::App {
             TerminalsRun::AddLast => return self.run_position_edit(strip, None, PositionEdit::Insert, None),
             TerminalsRun::Insert => return self.edit_picked_positions(PositionEdit::Insert),
             TerminalsRun::InsertBefore => return self.edit_picked_positions(PositionEdit::InsertBefore),
+            TerminalsRun::Number => return self.edit_cell_picked(super::plan::POSITION),
+            TerminalsRun::Type => return self.edit_cell_picked(super::plan::TYPE),
             TerminalsRun::MoveUp => PositionEdit::Up,
             TerminalsRun::MoveDown => PositionEdit::Down,
-            TerminalsRun::Demote => PositionEdit::Demote,
+            TerminalsRun::Demote => return self.edit_picked_positions(PositionEdit::Demote),
             TerminalsRun::Promote => return self.promote_picked(strip, picked.map(|(k, _)| k)),
             TerminalsRun::Swap => return self.edit_picked_positions(PositionEdit::Swap),
             TerminalsRun::Paste => {
@@ -261,7 +263,30 @@ impl crate::shell::app::App {
         });
     }
 
-    /// The level at `row` becomes a terminal of its own, and a fuse terminal a device; a refusal shows at the row.
+    /// Open the cell `col` of the row picked, to type or pick in for every terminal picked. The bottom bar says so where the
+    /// column is not shown.
+    fn edit_cell_picked(&mut self, col: ecad_widgets::table::ColumnId) {
+        let Some(v) = self.dialogs.reports.as_mut().map(|r| &mut r.connection_points) else { return };
+        let on_terminal = |k: &BlockKey| matches!(v.source.row(*k), Some(PlanRow::Block { .. }));
+        // The number is typed on a terminal's first level.
+        let takes = |k: &BlockKey| matches!(v.source.row(*k), Some(PlanRow::Block { first, .. }) if *first || col != POSITION);
+        let picked = v.picked_keys();
+        let Some(key) = picked.iter().copied().find(takes).or_else(|| {
+            let (strip, n) = *picked.iter().find(|k| on_terminal(k))?;
+            v.source.strip_rows(strip).map(|(k, _)| k).filter(|k| k.1 <= n && takes(k)).last()
+        }) else {
+            return;
+        };
+        if v.table.columns_shown(&v.source).contains(&col) {
+            v.table.go_to(&v.source, &picked);
+            v.table.start_edit(&v.source, key, col);
+        } else {
+            self.ribbon.said = Some(tr!("terminal_strips.edit.show_the_column_first").to_string());
+        }
+    }
+
+    /// The level at `row`, and at the other terminals picked, becomes a terminal of its own, and a fuse terminal a device; a
+    /// refusal shows at the row.
     fn promote_picked(&mut self, strip: DeviceId, row: Option<BlockKey>) {
         let source = self.dialogs.reports.as_ref().map(|r| &r.connection_points.source);
         let Some(PlanRow::Block { row: r, .. }) = source.zip(row).and_then(|(s, k)| s.row(k)) else { return };
@@ -274,7 +299,8 @@ impl crate::shell::app::App {
             }
             return;
         }
-        let at = Some(WordsParam::Text(label));
+        let several = self.picked_labels(strip);
+        let at = Some(WordsParam::List(if several.len() > 1 { several } else { vec![label] }));
         let params = StrippositionParams { strip, edit: PositionEdit::Promote, at, to: None, level: Some(level), ty: None };
         match self.call::<Stripposition>(params) {
             Ok(done) => {

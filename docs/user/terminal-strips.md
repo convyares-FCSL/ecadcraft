@@ -87,7 +87,8 @@ Hovering a terminal block shows its label, its type and level, and what each cla
 24V-07`, `clamp 2  -W01 core 3 → -M01:U1`).
 
 - **Fuse and disconnect** positions break the net: clamp 1 and clamp 2 each have their own wire number. Give a fuse
-  position its rating in the **Rating** cell of Terminals ▸ Strips (`6,3A T` reads as **6.3 A, T**).
+  position its rating in its Properties in Terminals ▸ Strips, or in the **Rating** column there once it is ticked
+  (`6,3A T` reads as **6.3 A, T**).
   Checks lists **Fuse positions without a rating** until each one has one. Each fuse terminal prints its rating to
   its left, at mid-height, in the drawing's short form (`6.3A T`: the current and the characteristic); a position
   with no rating prints nothing. Move it or hide it on one symbol as a tag is (drag it, Move text, or
@@ -143,10 +144,10 @@ and spare, in the order it is wired:
 - What it is: **Level**, **Terminal type**, **Manufacturer Part No**, **Accessory** and **Checks**.
 
 A cable or single wires can be on either side: the drawing says. **Size** is what the wire list has: the wire's own cross-section, its wire
-type's, or for a core its cable's. A size that nothing gives is blank. **Columns** adds **Potential**, **State** (drawn, free or spare),
+type's, or for a core its cable's. A size that nothing gives is blank. **Columns** adds **Label**, **Rating**, **Potential**, **State** (drawn, free or spare),
 **Description**, **Manufacturer**, **Supplier** and **Supplier Part No** ([Columns](workspace.md#columns)).
 
-**Terminal** gives a position another number or name (`N`, `PE1`, `20`), drawn or spare.
+What a terminal is, is set on its row or in Properties: see [Change a terminal](#change-a-terminal).
 
 **Join it** stands under **From** or **To** where a line is drawn from that clamp and its other end is on nothing. If the end
 lies on another line, the two are joined at once. Otherwise the page opens at the open end: click the connection point it goes
@@ -156,7 +157,7 @@ The ribbon has a group for each thing you work on: **Strip** acts on the strips 
 terminals picked in the table, and **Accessory** on the accessories picked there, whichever list you clicked last. The keys
 Ctrl+D and Del act on the list you clicked last. A greyed button says why when you point at it. Each edit is one undo step.
 **Its page** of a strip and **Place by rule** are in the panel under **Strip**; **Paste**, **Remove jumper bar**, **Swap top and bottom**,
-**Promote**, **Demote** and **Make strip position** are in the one under **Terminal**.
+**Change number**, **Change type**, **Promote**, **Demote** and **Make strip position** are in the one under **Terminal**.
 
 **Strip:**
 
@@ -186,8 +187,11 @@ Ctrl+D and Del act on the list you clicked last. A greyed button says why when y
 - **Swap top and bottom** changes the side the wires of the picked terminals land on: those on clamp 1 are on clamp 2, and the
   other way round. The terminal's symbol is turned over where it is and no wire moves on the page. A jumper bar on fuse or
   disconnect terminals goes to the other clamp with the wires it joins, so all its terminals are swapped together.
+- **Change number** and **Change type** open the cell of the terminals picked, to type or pick in
+  ([Change a terminal](#change-a-terminal)).
 - **Demote** makes the picked terminal the next level of the terminal before it, and **Promote** makes the picked level a
-  terminal of its own again, after the one it was on. The numbers after it count down or up. Two feed-through terminals make a
+  terminal of its own again, after the one it was on. With several picked, those side by side all become levels of the terminal before
+  the first, and the same level is taken off each terminal. The numbers after it count down or up. Two feed-through terminals make a
   two-level one, a third makes a three-level one, and a PE terminal on a two-level one makes an L/N/PE one; ECAD refuses any
   other pair and names the types. The wires, jumper bars and accessories stay, and the symbols stay where they are on the page.
   A terminal with wires at its ends and at its sides is refused until they are at two opposite sides, because a level has one
@@ -214,14 +218,30 @@ takes the lowest free number. Where only the offer says how many there are of a 
 type. A terminal placed with no number given is the next spare of its type. When the offer is made smaller, the last spares on the
 rail go.
 
+### Change a terminal
+
+These are set on the terminal's row, drawn or spare, or in **Properties**. With several terminals picked, the first three are set for all
+of them, in one undo step. What cannot be done is refused, and the message says why.
+
+- **Terminal** is its position: another number or name (`N`, `PE1`, `20`). Several picked count on along the rail from what you type: `20`
+  on three gives 20, 21 and 22, and `PE1` gives PE1, PE2 and PE3. To type for several, press F2 on them, or use **Change its number or
+  name…** on their menu. A number another terminal has is refused.
+- **Level** makes a terminal a level of the one before it, or a level a terminal of its own, as **Demote** and **Promote**
+  do. Where neither is possible the level is only read.
+- **Terminal type** is picked from a list. The terminal keeps its place, its number and its wires, and its symbol on the page is drawn as the
+  new type. Its own part and a fuse's rating go with the old type, and the message says so. A type with fewer levels than are drawn is
+  refused.
+- **Label** renames one level; blank gives back the label its number gives it. **Rating** sets the rating of a fuse terminal that is drawn.
+  Both are for one terminal at a time. In the table, tick their columns in **Columns** first.
+
 ### The menus of a strip, a terminal and an accessory
 
 Right-click a row, or press the Menu key on it. An item that does not apply is greyed, and says why when you point at it. On one of
 several picked rows, the menu works on them all; on a row that is not picked, on that row alone.
 
 - **A terminal:** **Add a terminal before** and **after**; **Add an accessory…**, which opens the accessory menu there; **Jumper bar to
-  the next terminal**, or **on the terminals picked** when there are several; **Remove jumper bar**; **Swap top and bottom**; what the
-  terminal can become (**Make it a level of the terminal before it**, **Make it a terminal of its own** or **Make it a device**); **Go to
+  the next terminal**, or **on the terminals picked** when there are several; **Remove jumper bar**; **Swap top and bottom**; **Change its
+  number or name…**; **Change its type…**; what the terminal can become (**Make it a level of the terminal before it**, **Make it a terminal of its own** or **Make it a device**); **Go to
   its page**; and **Delete**. Where they apply it also has **Join it**, **Hide jumper bar** or **Show jumper bar** (see
   [Jumper bars](#jumper-bars)) and **Start a new sheet of the plan here** (see [Strip pages](#strip-pages)), for the terminal you
   clicked alone.
@@ -477,6 +497,7 @@ strip {"strip": "<strip id>", "offer": "12+2PE"}
 setprop {"device": "<strip id>", "key": "rating.<position>", "value": "2A"}
 terminalblocklabel {"connection_point": "<id>", "text": "2N"}
 terminalblocklabel {"connection_point": "<id>", "position": "2.1"}
+terminalblocklabel {"strip": "<id>", "at": ["4", "5", "6"], "position": "20"}
 toposition {"device": "<fuse terminal id>"}
 todevice {"strip": "<id>", "position": "4"}
 stripnew {"offer": "12+2PE"}
@@ -488,6 +509,7 @@ stripposition {"strip": "<id>", "edit": "move", "at": ["2", "3"], "to": "8"}
 stripposition {"strip": "<id>", "edit": "swap", "at": "4"}
 stripposition {"strip": "<id>", "edit": "demote", "at": "5"}
 stripposition {"strip": "<id>", "edit": "promote", "at": "4", "level": 2}
+stripposition {"strip": "<id>", "edit": "type", "at": ["4", "5"], "type": "fuse"}
 stripposition {"strip": "<id>", "edit": "new_sheet", "at": "20"}
 stripposition {"strip": "<id>", "edit": "same_sheet", "at": "20"}
 setdefault {"key": "terminal_block.rule.end_stops", "level": "project", "value": "yes"}

@@ -35,9 +35,13 @@ pub enum TerminalsRun {
     MoveDown,
     /// The picked terminals' wires change clamps, top to bottom.
     Swap,
-    /// The picked level becomes a terminal of its own, and a fuse terminal a device.
+    /// Type another number or name for the picked terminals in the table.
+    Number,
+    /// Pick another type for the picked terminals in the table.
+    Type,
+    /// The picked levels become terminals of their own, and a fuse terminal a device.
     Promote,
-    /// The picked terminal becomes a level of the one before it.
+    /// The picked terminals become levels of the one before them.
     Demote,
     /// Join the picked terminals with a jumper bar.
     JumperBar,
@@ -69,7 +73,8 @@ impl TerminalsRun {
             TerminalsRun::Row(_, run) => run.reach(),
             TerminalsRun::AddLast | TerminalsRun::InsertBefore => Command("stripposition"),
             TerminalsRun::Insert | TerminalsRun::MoveUp | TerminalsRun::MoveDown | TerminalsRun::Swap => Command("stripposition"),
-            TerminalsRun::Promote | TerminalsRun::Demote => Command("stripposition"),
+            TerminalsRun::Number => Command("terminalblocklabel"),
+            TerminalsRun::Type | TerminalsRun::Promote | TerminalsRun::Demote => Command("stripposition"),
             TerminalsRun::JumperBar | TerminalsRun::JumperToNext | TerminalsRun::RemoveJumperBar => Command("jumperbar"),
             TerminalsRun::Accessory => Command("accessory"),
             TerminalsRun::Paste => Command("strippaste"),
@@ -141,6 +146,8 @@ const TERMINALS: &[Group] = &[
             in_panel(b("Paste", Icon::Paste, Some("action.paste"), Run::Shell(ShellRun::Terminals(TerminalsRun::Paste)))),
             in_panel(t("Remove jumper bar", Icon::Disconnect, TerminalsRun::RemoveJumperBar)),
             in_panel(t("Swap top and bottom", Icon::Mirror, TerminalsRun::Swap)),
+            in_panel(t("Change number", Icon::Number, TerminalsRun::Number)),
+            in_panel(t("Change type", Icon::TerminalBlock, TerminalsRun::Type)),
             in_panel(t("Promote", Icon::ChevronsLeft, TerminalsRun::Promote)),
             in_panel(t("Demote", Icon::ChevronsRight, TerminalsRun::Demote)),
             in_panel(t("Make strip position", Icon::TerminalBlock, TerminalsRun::ToPosition)),

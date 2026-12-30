@@ -10,6 +10,7 @@ pub mod paste;
 pub mod place_blocks;
 pub mod plan;
 pub mod reads;
+mod retype;
 pub mod strip;
 pub(crate) mod swap;
 pub mod terminal_strips;

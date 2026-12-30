@@ -355,7 +355,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
                 true
             }
             Cell::Terminal(t) if set && t.editable => {
-                self.edit = Some(CellEdit::new(key, col, t.label));
+                self.edit = Some(CellEdit::new(key, col, t.typed.unwrap_or(t.label)));
                 self.refusal = None;
                 self.on_column(col);
                 true
