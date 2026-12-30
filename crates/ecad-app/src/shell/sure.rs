@@ -95,7 +95,8 @@ impl App {
     }
 
     /// Ask before `line` when it gives a potential another wire, or a wire another potential, and other wires change with it;
-    /// whether it is asked. The numbers are those the command answers with. A line the command refuses is not asked about: it is
+    /// whether it is asked. Every screen that sets a potential comes here, by [`App::run_line`]. The
+    /// numbers are those the command answers with. A line the command refuses is not asked about: it is
     /// run, and says why.
     pub(crate) fn asks_rewiring(&mut self, line: &str) -> bool {
         let Some((id, params)) = line.trim().split_once(' ').filter(|(id, _)| *id == Potential::ID || followed::COMMANDS.contains(id)) else {

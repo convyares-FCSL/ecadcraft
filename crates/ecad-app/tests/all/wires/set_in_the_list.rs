@@ -164,6 +164,44 @@ fn a_potential_says_which_wires_follow_before_it_is_done() {
     assert_eq!((head(h), text(h, d.other, POTENTIAL).as_str()), (before + 3, "24V"));
 }
 
+/// Set potential on a wire's wheel asks what the list asks, and an agent's command answers with what follows and asks nothing
+/// (docs/user/wires.md, "Change wires in the table").
+#[test]
+fn set_potential_on_the_wheel_asks_as_the_list_does() {
+    let (_tmp, mut h) = demo(Deltas::default());
+    let h = &mut h;
+    let d = drawn(h);
+    let before = head(h);
+    let set = |h: &mut H, w: WireId, to: &str| {
+        super::rewired::selected(h, w);
+        let t = h.state_mut().target_from_selection().expect("the wire");
+        let action = ecad_app::commands::actions::find("wire.potential").unwrap();
+        let r = h.state_mut().run_action(action, Some(&t), Some(json!(to)));
+        h.run_steps(4);
+        r.map_err(|e| e.to_string())
+    };
+    for (answer, steps) in [(NO, 0), (YES, 1)] {
+        set(h, d.net[0], "0V").unwrap();
+        assert!(has_key(h, DIALOG), "it asks");
+        assert_eq!(head(h), before, "asking records nothing");
+        assert!(h.query_all_by_label_contains("2 more wires on 1 page change potential too").next().is_some());
+        h.get_by_id(answer).click();
+        h.run_steps(6);
+        assert_eq!(head(h), before + steps);
+    }
+    // A wire alone on its net: none follows, so it is done at once.
+    set(h, d.other, "0V").unwrap();
+    assert!(!has_key(h, DIALOG));
+    assert_eq!(head(h), before + 2);
+    // What the command refuses is said, not asked about.
+    let long = "x".repeat(10_000);
+    assert!(set(h, d.net[0], &long).is_err());
+    assert!(!has_key(h, DIALOG));
+    let r = run(h, "potential", json!({"wire": d.net[0].hex(), "value": "24V"}));
+    h.run_steps(4);
+    assert_eq!((r["follow"]["wires"].as_u64(), has_key(h, DIALOG), head(h)), (Some(2), false, before + 3), "{r}");
+}
+
 /// One number for the wires that share one, and never the same number twice by chance.
 #[test]
 fn a_number_follows_the_projects_rule() {
