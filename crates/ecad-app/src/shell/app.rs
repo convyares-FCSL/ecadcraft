@@ -339,9 +339,9 @@ pub(crate) struct NewProject {
     pub(crate) folder: String,
     /// The project file whose standard is copied.
     pub(crate) standard: Option<String>,
-    /// The sample it starts from.
-    pub(crate) sample: Option<PathBuf>,
-    /// What its title block says of it, and the language its drawings print in when it is not the standard's or the sample's.
+    /// The file of the project it starts from, a sample or one used as template.
+    pub(crate) template: Option<String>,
+    /// What its title block says of it, and the language its drawings print in when it is not that of the standard or project it starts from.
     pub(crate) facts: crate::shell::home::NewFacts,
     pub(crate) language: Option<ecad_model::Language>,
 }
@@ -459,7 +459,7 @@ pub struct Dialogs {
     pub(crate) notice: Option<String>,
     /// The last error shown, for a report of a problem, and the window that makes one, when open.
     pub(crate) last_error: Option<crate::shell::report_problem::LastError>,
-    pub report: Option<crate::shell::report_problem::ReportProblem>,
+    pub report: Option<Box<crate::shell::report_problem::ReportProblem>>,
     /// The question before a command that changes a lot at once, while it is open.
     pub(crate) sure: Option<crate::shell::sure::Question>,
     /// The page name box (Rename Page), when open.

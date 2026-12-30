@@ -430,6 +430,7 @@ impl App {
             A::OpenProject => self.open_project_dialog(),
             A::SaveAs => self.request_save_as(),
             A::UseSample => self.use_open_sample(),
+            A::UseAsTemplate => self.use_open_as_template(),
             A::CloseProject => self.ask_to_close(),
             A::RenameInBox(page) => self.open_rename_box(Some(page)),
             A::PageProperties(page) => {

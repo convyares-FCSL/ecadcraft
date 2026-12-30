@@ -16,7 +16,7 @@ motor control panel ([how to write it](#install-and-run)), with **Open project�
 
 ## The window
 
-- **Title bar:** Home, **File** (New project, Open project…, Save As…, Close project, Print…, Release,
+- **Title bar:** Home, **File** (New project, Open project…, Save As…, Use as template, Close project, Print…, Release,
   Settings), Undo and Redo, the project and page shown, **Search commands** (Ctrl+Space) for pages, tags, symbols and
   actions, and at the right agent access, the light and dark switch, **Settings** and **?** (help).
 - **Ribbon:** at its left the **Workspace** tile: click it to change between **Draw**, **Devices**, **Terminals**, **PLC**,
@@ -84,12 +84,26 @@ Locks, read-only files and project settings are in [Projects](projects.md).
 
 ## Reporting a problem
 
-**?** in the title bar ▸ **Report a problem…** (also at the bottom of Home's side list) opens a window with a box for what
-happened: what you did, what you expected and what you saw. Under it is the whole text of the report, as it goes: what you typed,
-the version and build, the system, the screen and the last error the app showed.
+**?** in the title bar ▸ **Report a problem…** (also at the bottom of Home's side list) opens a window for a report.
 
-- **Open on GitHub** opens a new issue of ECAD's public repository in your browser, filled in with that text. Nothing is sent before
-  you submit it there, which needs a GitHub account. A text too long for a web address is copied instead, to paste in.
+1. Pick what it is: **Bug**, **Idea** or **Question**.
+2. Fill in **Title** and the box under it: for a bug, what you did, what you expected and what you saw. Only these two are needed.
+3. Tick what is to go along. All of it is off until you do:
+   - **Picture of the window** is taken at once, without the report in front of it, and shown small. If it is wrong, **Take it again**: the
+     report goes away for 5 seconds, so that you can open the menu or the page to be seen, and comes back with the new picture.
+   - **Add a picture…** takes a PNG or JPEG of your own. It goes without the camera's data (place, time, device).
+   - **The project file**, with its size. Anyone can read it on GitHub, with its history and every name in it, so leave out a
+     customer's project. The line is there when the open project has a file.
+4. Read the text at the bottom. It is the whole text of the report, as it goes: for a bug or a question the title, what you typed, the version and
+   build, the system, the screen and the last error the app showed; for an idea only the title and what you typed.
+5. Press **Open on GitHub**.
+
+- **Open on GitHub** opens a new report on ECAD's public pages in your browser, filled in with that text: an issue for a bug or an
+  idea, a discussion for a question. Nothing is sent before you submit it there, which needs a GitHub account. A text too long for a web
+  address is copied instead, to paste in.
+- **Pictures and the project file cannot go in a web address.** ECAD puts them in a folder of its own and opens it beside the browser: drag
+  them into a text box of the form. The project is there as `project.zip`, as GitHub takes no `.ecadproj`. The folder keeps the files of the last
+  report only; the next **Open on GitHub** deletes them.
 - **Copy** puts the text on the clipboard.
 - The app itself sends nothing, and nothing of the project is in the text but what you type: names, tags and paths in the last
   error are left out, with `…` in their place. A command's own name stays (`setprop: …`).

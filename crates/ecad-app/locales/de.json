@@ -5755,7 +5755,7 @@
   "shell.report.text_version": "Version: {version}",
   "shell.report.this_goes": "Das ist der ganze Text der Meldung. Er ist öffentlich, sobald Sie ihn auf GitHub absenden.",
   "shell.report.title": "Problem melden",
-  "shell.report.too_long": "Der Text ist zu lang für die Adresse im Browser: Auf GitHub öffnen kopiert den ganzen Text zum Einfügen bei What happened.",
+  "shell.report.too_long": "Der Text ist zu lang für die Adresse im Browser: Auf GitHub öffnen kopiert den ganzen Text zum Einfügen bei {field}.",
   "shell.report.what_happened": "Was ist passiert? Was Sie getan, was Sie erwartet und was Sie gesehen haben.",
   "shell.reports": "Berichte",
   "shell.ribbon.a_typed_cable_keeps_its_cores": "Dieses Kabel hat einen Kabeltyp, der seine Adern behält: Als Reserve markieren legt die gewählte Ader zurück.",

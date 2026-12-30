@@ -69,6 +69,7 @@ it does not change that time; changing something in it does.
   that is open in another window, and one with work that is not in its file yet: open that one first. The
   [daily copies](recovery.md#daily-copies) made under the old name are not offered for the new one.
 - **Project properties** opens the project at **Settings ▸ Project**: its title, number, customer and the rest.
+- **Use as template** starts a new project from it ([Use as template](#use-as-template)).
 - **A right-click** on a row has these too.
 - **The star** keeps a project at the top. Fifty projects are listed; when there are more, the oldest without a star goes.
 - **Show in its folder** opens the folder of the file. **Take off this list** takes the project and its picture off Home. The
@@ -97,10 +98,39 @@ Example projects that come with ECAD: for now the demo, a small control panel. W
 
 - **Open** shows the sample to look round in. It is read-only: nothing in it changes, and the window says it is a sample.
 - **Use** makes a project of your own from it. It asks a name and a folder, as New project does, and opens the new project. That
-  project's history starts there; the sample stays as it was. While a sample is open, **Use this sample** in the bottom bar and
-  in the Project panel does the same.
+  project's history starts there; the sample stays as it was. What it has of the sample is what a project has of its
+  [template](#use-as-template). While a sample is open, **Use this sample** in the bottom bar and in the Project panel does the same.
 
 A sample you look at is not put on the Recent list. A project you make from one is.
+
+### Use as template
+
+For a job like one you have drawn before: a new project that starts from that one. It is not the same project again. What was
+drawn and set comes along, and what was true of that job only starts empty.
+
+1. On Home, right-click the project and choose **Use as template**, or use the button of that name on its card. With the project
+   open, it is in the **File** menu. In **New project** you can also choose it at **Starts from**, beside an empty project and the
+   samples.
+2. Give the new project a **Name**, and what you know of the new job: its project number, customer, site and the rest.
+3. **Create**.
+
+| Kept | Starts empty |
+| --- | --- |
+| The pages with their titles, folders and backgrounds, the title blocks and images | The title, project number, drawing number, customer, site and status |
+| The devices with their tags, parts and links, the wires with their numbers, the cables, terminal strips and connectors | The history, with its branches and checkpoints |
+| The PLC and its channels | The revisions, and the revision clouds on the pages |
+| The panel layout, with its enclosures and loose parts | Each **Order qty** you typed |
+| The locations and functions | The checks you ignored |
+| The settings, the standard, the project's own styles and symbols, and the logo | The values of your own fields, on every kind of object and in the title block. Their names stay |
+| The company, unless you type another, and the cover's notes | The link to a 3D model |
+| The output sets, the reports and the tests of the simulation | The results of the tests |
+
+- **The other project is only read.** It stays as it is, also when it is open, here or in another window. Work of its that is not in
+  its file yet comes along. When some of that work cannot be read, ECAD says so and makes no project: open the other one first.
+- **The next number** of a tag follows the highest that is drawn, not the highest that was ever used.
+- **A text you drew on a page or in a title block's own layout** is part of the drawing, so it is kept. Look there for the old
+  customer's name.
+- A project with no file yet cannot be used as template: change something in it first, so that it gets one.
 
 ## New, open, close
 
@@ -109,9 +139,10 @@ and **Settings**.
 
 | Item | Does |
 | --- | --- |
-| **New project** | Asks a **Name** and a **Folder**, then makes the project and its file there, *name*`.ecadproj`, on **Create** or Enter in the name. Left as the dialog offers it, the project gets its file at the first change ([Saving](saving.md#a-new-project)). A name that is taken gets a number (`Panel 2.ecadproj`); the folder offered is the one in **Settings ▸ Folders and copies**. **Standard**: the built-in IEC, or a copy of another project's standard (pick its `.ecadproj` file; the copy is the new project's first change, and brings the company's incoming supply with it: [Wires](wires.md), "The potentials table"). **Drawings in** is the language printed on the pages ([Drawing language](pages.md#drawing-language)): English, German or French, or the one that comes with the other project's standard or the sample. It has nothing to do with the language ECAD is shown in. **Project number**, and under **More** the customer, site, company, drawing number and **Drawn by**, go into the title block; each can be left blank and typed later in **Settings ▸ Project**, and **Drawn by** is of the first revision, in Release ▸ Revisions. An open project is closed first, as **Close project** does |
+| **New project** | Asks a **Name** and a **Folder**, then makes the project and its file there, *name*`.ecadproj`, on **Create** or Enter in the name. Left as the dialog offers it, the project gets its file at the first change ([Saving](saving.md#a-new-project)). A name that is taken gets a number (`Panel 2.ecadproj`); the folder offered is the one in **Settings ▸ Folders and copies**. **Starts from**: an empty project, a sample, or a project of yours used [as template](#use-as-template). **Standard**, for an empty one: the built-in IEC, or a copy of another project's standard (pick its `.ecadproj` file; the copy is the new project's first change, and brings the company's incoming supply with it: [Wires](wires.md), "The potentials table"). **Drawings in** is the language printed on the pages ([Drawing language](pages.md#drawing-language)): English, German or French, or the one that comes with the other project's standard, the sample or the template. It has nothing to do with the language ECAD is shown in. **Project number**, and under **More** the customer, site, company, drawing number and **Drawn by**, go into the title block; each can be left blank and typed later in **Settings ▸ Project**, and **Drawn by** is of the first revision, in Release ▸ Revisions. An open project is closed first, as **Close project** does |
 | **Open project…** | Shows the system's Open dialog; the open project stays open until you choose a file, and is then closed first. **Cancel** keeps it. The file is read in the background: Home says **Opening** and its name until it is open, and the window stays responsive |
 | **Save As…** | Shows the system's Save dialog (it can make a new folder and asks before replacing a file) and makes the new file while you go on drawing. The bottom bar says **Copying to** and the name, then **Saved as** and the name; from then on you are in the new file. What you draw while it copies goes into the new file; the old one stays as it was when you chose Save As. See [Saving](saving.md), "A copy" |
+| **Use as template** | Asks for a new project that starts from the open one ([Use as template](#use-as-template)) |
 | **Close project** | Writes what is left into the file and closes, with nothing to answer. Home shows again |
 
 A project file (`.ecadproj`) dropped on the window opens in place of the open project, which is closed as **Close** does: its

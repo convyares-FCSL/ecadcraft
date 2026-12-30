@@ -58,6 +58,9 @@ pub const NEW_FOLDER: &str = "ecad.home.new.folder";
 /// New project's standard choice, and the project whose standard it copies.
 pub const NEW_STANDARD: &str = "ecad.home.new.standard";
 pub const NEW_STANDARD_FROM: &str = "ecad.home.new.standard_from";
+/// What New project starts from, and the project it is when that is one of the person's own.
+pub const NEW_START: &str = "ecad.home.new.start";
+pub const NEW_TEMPLATE: &str = "ecad.home.new.template";
 /// New project's language of the drawings, and **More**.
 pub const NEW_LANGUAGE: &str = "ecad.home.new.language";
 pub const NEW_MORE: &str = "ecad.home.new.more";
@@ -70,6 +73,7 @@ pub const SHOW_FOLDER: &str = "ecad.home.folder";
 pub const TAKE_OFF: &str = "ecad.home.take_off";
 pub const RENAME: &str = "ecad.home.rename";
 pub const PROPERTIES: &str = "ecad.home.properties";
+pub const TEMPLATE: &str = "ecad.home.template";
 /// Take the projects whose files are not there off the list.
 pub const TIDY: &str = "ecad.home.tidy";
 /// Before one of the ids above, the same in the menu of a project's row.
@@ -146,15 +150,15 @@ pub struct NewDraft {
     pub folder: String,
     /// The folder for new projects, when it is not there: another is asked for.
     pub missing: Option<String>,
-    /// The standard it starts on: the built-in IEC, or a copy of another project's.
+    /// What it starts from.
+    pub start: StartFrom,
+    /// The standard it starts on, when it starts from nothing: the built-in IEC, or a copy of another project's.
     pub standard: StartStandard,
     /// The project file whose standard is copied (with [`StartStandard::FromProject`]).
     pub standard_from: String,
-    /// The sample it starts from, which has its standard with it.
-    pub sample: Option<Sample>,
     /// What its title block says of it.
     pub facts: NewFacts,
-    /// The language its drawings print in; `None` is the one of the standard or the sample it starts from.
+    /// The language its drawings print in; `None` is the one of the standard, the sample or the template it starts from.
     pub language: Option<ecad_model::Language>,
     /// **More** is open.
     pub more: bool,
@@ -177,6 +181,28 @@ impl NewFacts {
     /// Whether none is given.
     pub(crate) fn is_blank(&self) -> bool {
         [&self.project_number, &self.customer, &self.site, &self.company, &self.drawing_number, &self.drawn].iter().all(|t| t.trim().is_empty())
+    }
+}
+
+/// What a new project starts from. A sample and a template have their standard with them.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub enum StartFrom {
+    /// An empty first page.
+    #[default]
+    Nothing,
+    Sample(Sample),
+    /// A project of the person's own, used as template: its file.
+    Template(String),
+}
+
+impl StartFrom {
+    /// The project file it is read from.
+    fn file(self) -> Option<String> {
+        match self {
+            StartFrom::Nothing => None,
+            StartFrom::Sample(s) => Some(s.path.to_string_lossy().into_owned()),
+            StartFrom::Template(path) => Some(path.trim().to_string()),
+        }
     }
 }
 
@@ -229,6 +255,8 @@ enum Do {
     CloseUnfiled,
     LookRound(Sample),
     UseSample(Sample),
+    /// Ask for a project that starts from the one at the path.
+    UseAsTemplate(String),
     QuickStart,
     /// Open what a link in What's new goes to.
     Follow(String),
@@ -261,18 +289,18 @@ impl App {
     /// Open the New project dialog (Home, and File ▸ New project).
     pub fn ask_new_project(&mut self) {
         let name = crate::text::label(crate::shell::app::PROJECT_NAME).to_string();
-        self.ask_new(name, None);
+        self.ask_new(name, StartFrom::Nothing);
     }
 
-    fn ask_new(&mut self, name: String, sample: Option<Sample>) {
+    fn ask_new(&mut self, name: String, start: StartFrom) {
         let missing = self.missing_projects_folder();
         self.shell.home.new = Some(NewDraft {
             name,
             folder: if missing.is_some() { String::new() } else { self.in_default_folder("") },
             missing,
+            start,
             standard: StartStandard::Iec,
             standard_from: String::new(),
-            sample,
             facts: NewFacts::default(),
             language: None,
             more: false,
@@ -300,8 +328,8 @@ impl App {
                 self.files.pending_new = Some(NewProject {
                     name: d.name.trim().to_string(),
                     folder: d.folder.trim().to_string(),
-                    standard: standard.filter(|_| d.sample.is_none()),
-                    sample: d.sample.map(|s| s.path),
+                    standard: standard.filter(|_| d.start == StartFrom::Nothing),
+                    template: d.start.file(),
                     facts: d.facts,
                     language: d.language,
                 });
@@ -362,7 +390,8 @@ impl App {
                 self.files.pending_open = Some(sample.path.to_string_lossy().into_owned());
                 self.close_then(AfterClose::Sample);
             }
-            Do::UseSample(sample) => self.ask_new(sample.name.clone(), Some(sample)),
+            Do::UseSample(sample) => self.ask_new(sample.name.clone(), StartFrom::Sample(sample)),
+            Do::UseAsTemplate(path) => self.ask_new(String::new(), StartFrom::Template(path)),
             Do::QuickStart => self.open_quick_start(),
             // Followed where the window's context is at hand.
             Do::Follow(_) => {}
@@ -376,6 +405,15 @@ impl App {
         let listed = self.samples().ok().and_then(|all| all.into_iter().find(|s| s.path == path));
         let sample = listed.unwrap_or(Sample { path, name: st.name, about: String::new() });
         self.home_do(Do::UseSample(sample));
+    }
+
+    /// Ask for a new project that starts from the open one (File ▸ Use as template): nothing for one with no file yet.
+    pub fn use_open_as_template(&mut self) {
+        match self.status().map(|s| (s.sample, s.file.path)) {
+            Some((true, _)) => self.use_open_sample(),
+            Some((false, Some(path))) => self.home_do(Do::UseAsTemplate(path)),
+            Some((false, None)) | None => {}
+        }
     }
 
     /// The samples on this computer.
