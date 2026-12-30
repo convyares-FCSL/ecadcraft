@@ -190,12 +190,16 @@ fn the_types_have_it_in_settings() {
     assert_eq!(held.as_deref(), Some("BK,BU,GN/YE,WH/BU/RD"));
 
     let wire = new_type(h, "wire", "Site wire", json!({}));
-    style_shown(h, ecad_model::StyleCatalogue::Wire, &wire);
+    // A wire type's are in Properties beside Wiring ▸ Wire types.
+    h.state_mut().open_wire_types();
+    h.run_steps(5);
+    h.state_mut().settings.wire_types.pick(Some(wire));
+    h.run_steps(5);
     let line = format!("{IN_SETTINGS}.line_colour");
     press(h, &format!("{line}.choose"));
     assert!(has_key(h, &format!("{line}.1.WH")) && !has_key(h, &format!("{line}.2.WH")), "a line is one colour");
     press(h, &format!("{line}.RD"));
-    assert_eq!(h.state().settings.standards.style_detail.edit, "RD");
+    assert_eq!(h.state().settings.wire_types.detail.edit, "RD");
 }
 
 /// Pictures of the picker on a card, in a list and in Settings, in both themes, and of a line of three colours on the page

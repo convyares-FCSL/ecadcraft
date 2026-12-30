@@ -156,7 +156,7 @@ impl Workspace {
             Workspace::Devices => &[Tab::Devices, Tab::PartsList, Tab::PurchaseList, Tab::Structure, Tab::View],
             Workspace::Terminals => &[Tab::Strips, Tab::TerminalList, Tab::View],
             Workspace::Plc => &[Tab::Cards, Tab::IoList, Tab::Network, Tab::View],
-            Workspace::Wiring => &[Tab::Wires, Tab::Cables, Tab::Connectors, Tab::Potentials, Tab::View],
+            Workspace::Wiring => &[Tab::Wires, Tab::Cables, Tab::Connectors, Tab::Potentials, Tab::WireTypes, Tab::View],
             Workspace::Calculations => &[Tab::Power, Tab::Heat, Tab::View],
             Workspace::Release => &[Tab::Publish, Tab::Revisions, Tab::Checks, Tab::View],
             Workspace::Library => &[Tab::Symbols, Tab::Parts, Tab::TitleBlocks, Tab::Images, Tab::View],
@@ -214,6 +214,8 @@ pub enum Tab {
     /// Wiring ▸ Connectors: every pin, with what lands on its socket and its plug.
     Connectors,
     Potentials,
+    /// Wiring ▸ Wire types: each type with its sizes, and the figures of each size.
+    WireTypes,
     Power,
     Heat,
     Publish,
@@ -264,6 +266,7 @@ impl Tab {
             Tab::Wires => tr!("devices.renumber_dialog.wires"),
             Tab::Cables => tr!("devices.renumber_dialog.cables"),
             Tab::Potentials => tr!("shell.workspace.potentials"),
+            Tab::WireTypes => tr!("generated.wire_types"),
             Tab::Power => crate::text::label(crate::shell::LISTS_POWER),
             Tab::Heat => tr!("shell.workspace.heat"),
             Tab::Publish => tr!("shell.state.publish"),

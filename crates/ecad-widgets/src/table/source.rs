@@ -244,6 +244,9 @@ pub enum Cell {
     Read { text: String, go: bool },
     /// A provisional value: the provisional colour with a dotted underline.
     Provisional(String),
+    /// Colours, each ticked or not by a click, which reports [`crate::table::TableEvent::Button`] with its index. The ones
+    /// not ticked are faint. Its text is the codes of those that are.
+    Swatches(Vec<Swatch>),
     /// Colour swatches (a wire's colours).
     Swatch(Vec<Color>),
     /// On or off, drawn as [`crate::control::Toggle`]: a click reports
@@ -289,6 +292,16 @@ pub enum Cell {
     NotApplicable,
     /// Nothing yet: still to be filled, or nothing to say.
     Empty,
+}
+
+/// One colour of a [`Cell::Swatches`].
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Swatch {
+    pub colours: Vec<Color>,
+    /// Its name for a screen reader, and its tip.
+    pub name: String,
+    pub code: String,
+    pub on: bool,
 }
 
 /// What a [`Cell::Picture`] draws.
@@ -354,6 +367,7 @@ impl Cell {
             Cell::Toggle(on) | Cell::Check(on) => Cow::Borrowed(if *on { &words.yes } else { &words.no }),
             Cell::Terminal(t) => Cow::Borrowed(&t.label),
             Cell::NotApplicable => Cow::Borrowed(NOT_APPLICABLE),
+            Cell::Swatches(all) => Cow::Owned(all.iter().filter(|s| s.on).map(|s| s.code.as_str()).collect::<Vec<_>>().join(", ")),
             Cell::Swatch(_) | Cell::Buttons(_) | Cell::Help(_) | Cell::Picture(_) | Cell::Empty => Cow::Borrowed(""),
         }
     }
@@ -396,6 +410,7 @@ impl Cell {
             Cell::Tree { depth, open, text, set } => (depth, open, text, set).hash(&mut h),
             Cell::Meter { value, mark } => (value.to_bits(), mark.to_bits()).hash(&mut h),
             Cell::Buttons(b) => b.hash(&mut h),
+            Cell::Swatches(all) => all.iter().for_each(|s| (&s.code, s.on).hash(&mut h)),
             Cell::Toggle(on) | Cell::Check(on) => on.hash(&mut h),
             Cell::Picture(p) => (p.texture, p.size).hash(&mut h),
             Cell::Terminal(t) => (&t.label, &t.level, t.pe.is_some(), t.first, t.last, t.joins_next, t.faint).hash(&mut h),

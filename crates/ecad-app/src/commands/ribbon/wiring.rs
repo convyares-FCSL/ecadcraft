@@ -1,4 +1,4 @@
-//! Wiring's tabs: Wires, Cables, Connectors and Potentials.
+//! Wiring's tabs: Wires, Cables, Connectors, Potentials and Wire types.
 
 use super::devices::DEVICES;
 use super::lists::{DELETE_ROW, DUPLICATE_ROW, EXPORT, GO_TO_PAGE, PLAIN, REPORT_GROUP, REPORT_UPDATE, SHOW_COLUMNS};
@@ -35,6 +35,35 @@ impl CableRun {
     }
 }
 
+/// What a Wire types ribbon button does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WireTypeRun {
+    /// Add a type by its name.
+    Add,
+    /// Add a copy of the type picked.
+    Copy,
+    Delete,
+    /// Offer the sizes the type picked has not.
+    AddSize,
+    /// Take the size picked out of its type.
+    DeleteSize,
+    /// Open the data sheet of the size picked, or its type's.
+    Datasheet,
+}
+
+impl WireTypeRun {
+    /// What an agent runs to do the same.
+    pub(crate) const fn reach(self) -> Reach {
+        use Reach::Command;
+        match self {
+            WireTypeRun::Add | WireTypeRun::Copy => Command("setstyle"),
+            WireTypeRun::Delete => Command("deletestyle"),
+            WireTypeRun::AddSize | WireTypeRun::DeleteSize => Command("wiresize"),
+            WireTypeRun::Datasheet => Reach::Window("opens a web address in the person's browser; the types' own command says the address"),
+        }
+    }
+}
+
 /// The groups of `tab`.
 pub(super) fn groups(tab: Tab) -> &'static [Group] {
     match tab {
@@ -42,12 +71,13 @@ pub(super) fn groups(tab: Tab) -> &'static [Group] {
         Tab::Cables => CABLES,
         Tab::Connectors => PLAIN,
         Tab::Potentials => POTENTIALS,
+        Tab::WireTypes => WIRE_TYPES,
         _ => DEVICES,
     }
 }
 
 /// Every tab's groups.
-pub(crate) const TABS: &[&[Group]] = &[WIRES, CABLES, PLAIN, POTENTIALS];
+pub(crate) const TABS: &[&[Group]] = &[WIRES, CABLES, PLAIN, POTENTIALS, WIRE_TYPES];
 
 pub(crate) const FIX_NUMBER: Button = b("Fix number", Icon::Number, None, Run::Action("wire.fix"));
 
@@ -120,3 +150,37 @@ const POTENTIALS: &[Group] = &[g(
     ],
     &[],
 )];
+
+/// Wiring ▸ Wire types: the type picked, the size picked, and a manufacturer's table brought in.
+const WIRE_TYPES: &[Group] = &[
+    g(
+        "Wire type",
+        3,
+        &[
+            b("Add type", Icon::Plus, None, Run::Shell(ShellRun::WireType(WireTypeRun::Add))),
+            b("Copy", Icon::Duplicate, None, Run::Shell(ShellRun::WireType(WireTypeRun::Copy))),
+            b("Delete", Icon::Delete, None, Run::Shell(ShellRun::WireType(WireTypeRun::Delete))),
+        ],
+        &[],
+    ),
+    g(
+        "Size",
+        2,
+        &[
+            b("Add size", Icon::Plus, None, Run::Shell(ShellRun::WireType(WireTypeRun::AddSize))),
+            b("Remove size", Icon::Delete, None, Run::Shell(ShellRun::WireType(WireTypeRun::DeleteSize))),
+        ],
+        &[],
+    ),
+    g(
+        "Data",
+        3,
+        &[
+            b("Import table", Icon::Folder, None, Run::Shell(ShellRun::ImportList(ListKind::WireTypes))),
+            EXPORT,
+            b("Datasheet", Icon::GoTo, None, Run::Shell(ShellRun::WireType(WireTypeRun::Datasheet))),
+        ],
+        &[],
+    ),
+    SHOW_COLUMNS,
+];

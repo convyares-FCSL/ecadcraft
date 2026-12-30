@@ -476,4 +476,4 @@ No allowance: `Wire length not set for Blue 1.0 (set an allowance in Standards)`
 
 **To put it right.** The row opens the wire types. Set the allowance, or leave the type out of the BOM.
 
-**Settings.** **Allowance (m per wire)** of a wire type, and whether the BOM lists it, in **Settings ▸ Standards**.
+**Settings.** **Allowance (m per wire)** of a wire type, and whether the BOM lists it, in Properties beside **Wiring ▸ Wire types**.

@@ -715,10 +715,33 @@ What a list can have: Wire number, From, To, Type, Size, Colour and Length.
 - **A number** beside a From and To is given to that wire's net, fixed as if typed. A number another net has is said and left.
 - **Type** is a wire type of the project by its name. A blank cell changes nothing.
 
+## The Wire types table
+
+**Wiring ▸ Wire types** has the project's [wire types](styles.md#wire-types) at the top. Pick one, and its sizes are under it. The size
+holds every figure; the colour is for the wireman, and no calculation reads it.
+
+- **A type:** **Add type** asks for its name, **Copy** starts from the one picked, sizes and all. Its cells are typed in the table; how its
+  wires are drawn, their labels, its reel lengths and what comes from the standard are in **Properties** beside it. **Delete** takes it out
+  at once when no wire is of it, and otherwise asks which type takes its place. **Panel wire** is built in and stays.
+- **A size:** **+ Size…** offers those the type has not yet, of the **ISO** series (0.5 to 50 mm²) or the **US** series (22 to 3/0 AWG),
+  and any other can be typed: `1.25`, `18 AWG`. The switch beside it says which of the two is shown. **Remove size** takes out the one
+  picked, and its figures with it.
+- **Its figures:** outside diameter, weight, copper, amps and resistance at 20 °C. One that is not known stays blank: what needs it says
+  so, and nothing is guessed. What the amps are for (all the time or a short time, and the temperature) is the type's.
+- **Its colours:** a click on a colour ticks it, or takes the tick off. The nine usual ones are there; **Other colour** has the rest, and
+  mixes of up to three.
+- **Its part number:** with `*` where the colour's code stands, one number is typed for every colour: `W-1-*` is `W-1-BK` for black and
+  `W-1-GN/YE` for green/yellow. Where the manufacturer's numbers follow no such rule, each colour has its own in the table under the sizes, with
+  the supplier's.
+- **Datasheet** on the ribbon opens the page of the size picked, else the type's.
+- **Wires** counts the wires of the project that are of the type, and of the size.
+
+Each cell is one step to undo. **Export** copies the sizes shown, or saves them as Excel; **Columns** chooses which are listed.
+
 ## Bring in a manufacturer's table
 
-The sizes of a [wire type](styles.md#wire-types) come in from a table as CSV or Excel: **File ▸ Import a list…** with **One row is ▸ A
-wire size**. **Wire type** says which type the table is of; a table with a **Type** column says it row by row, and a type the project has
+The sizes of a [wire type](styles.md#wire-types) come in from a table as CSV or Excel: **Import table** on the ribbon of **Wiring ▸ Wire
+types**, or **File ▸ Import a list…** with **One row is ▸ A wire size**. **Wire type** says which type the table is of; a table with a **Type** column says it row by row, and a type the project has
 not is made. It is looked at first and imported in one step to undo, as a [device list](devices.md#import-a-device-list) is.
 
 What a table can have: Type, Size, Colour, Manufacturer Part No, Supplier Part No, Outside diameter, Weight, Copper, Amps, Resistance and
@@ -879,5 +902,6 @@ For a script or an agent, or typed in the [command window](drawing.md#the-comman
   `setdefault {"key":"wiring.number_auto","value":"yes"}`, `wiring.number_cores` (`yes`, `no`) and `wiring.number_order`
   (`columns`, `rows`).
 
+- **A size of a wire type:** `wiresize {"wire_type": "Panel A", "size": "1.5", "amps": 15, "colours": [{"colour": "BK"}]}`.
 - **Bring in a table of wire:** `importlist {"path": "C:/lists/sizes.csv", "kind": "wire_types", "wire_type": "Panel A", "dry_run": true}`.
 - **Import a wire list:** `importlist {"path": "C:/lists/wires.csv", "kind": "wires", "dry_run": true}`.

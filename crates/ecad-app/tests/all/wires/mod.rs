@@ -43,3 +43,4 @@ pub(crate) mod teed_leads_on_the_demo;
 mod traced_supply;
 pub(crate) mod volt_drop;
 pub(crate) mod ways_to_a_load;
+mod wire_types;

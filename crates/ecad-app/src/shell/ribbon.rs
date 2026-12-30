@@ -1082,6 +1082,7 @@ impl App {
             ShellRun::Parts(r) => self.parts_run_enabled(r),
             ShellRun::Terminals(r) => self.terminals_run_enabled(r),
             ShellRun::Structure(r) => self.structure_run_enabled(r),
+            ShellRun::WireType(r) => self.wire_type_enabled(r),
             ShellRun::Potential(add) => need(open).and_then(|()| {
                 let table = &self.settings.potentials.table;
                 let picked = table.selection.cursor().is_some() || !table.selection.keys().is_empty();
@@ -1318,6 +1319,7 @@ impl App {
                 ShellRun::Parts(r) => self.parts_run(r),
                 ShellRun::Terminals(r) => self.terminals_run(r),
                 ShellRun::Structure(r) => self.structure_run(r),
+                ShellRun::WireType(r) => self.settings.wire_types.ask = Some(r),
                 ShellRun::Potential(add) => {
                     let p = &mut self.settings.potentials;
                     (p.ask_add, p.ask_remove) = (add, !add);

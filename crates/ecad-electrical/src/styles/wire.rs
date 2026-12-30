@@ -60,6 +60,15 @@ fn is_voltage(s: &str) -> bool {
 
 const TEXT64: Kind = Kind::Parsed { max_chars: 64, parse: any_text };
 
+/// The sizes a wire is usually sold in, in mm²: those of IEC 60228 from 0.5 to 50. Any other is typed.
+pub const ISO_SERIES: [&str; 12] = ["0.5", "0.75", "1", "1.5", "2.5", "4", "6", "10", "16", "25", "35", "50"];
+
+/// The same in American gauges.
+pub const AWG_SERIES: [&str; 16] = [
+    "22 AWG", "20 AWG", "18 AWG", "16 AWG", "14 AWG", "12 AWG", "10 AWG", "8 AWG", "6 AWG", "4 AWG", "3 AWG", "2 AWG", "1 AWG", "1/0 AWG", "2/0 AWG",
+    "3/0 AWG",
+];
+
 /// The fields of a wire type, for the editor and the `style` command.
 pub static FIELDS: [Field; 20] = [
     Field {
@@ -712,6 +721,7 @@ mod tests {
             ("label_rule", "each"),
             ("label_form", "inline"),
             ("manufacturer", "Maker"),
+            ("supplier", "Dealer"),
             ("description", "Flexible wire"),
             ("datasheet", "https://example.com/h07v-k.pdf"),
             ("link", "https://example.com/wire"),

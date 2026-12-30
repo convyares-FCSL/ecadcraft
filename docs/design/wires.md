@@ -4,9 +4,6 @@ The rule for what is stored of a wire, which value wins, and what reads which fi
 [wires guide](../user/wires.md) and [Styles](../user/styles.md); the stored fields are in the
 [field reference](../reference/fields.md).
 
-**Not built yet** (on the [roadmap](../roadmap.md)): the tab for wire types with a line for each size. Until then a type's sizes
-are set by command.
-
 ## In five lines
 
 - A **potential** is the net: L1, N, PE, 24V. It says what the wire is connected to, and which wire is normally used for it.

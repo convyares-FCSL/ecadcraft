@@ -158,7 +158,7 @@ fn look_check_screenshots() {
         }
     };
 
-    // Settings ▸ Standards: the text styles with Tag's detail, then the wire types with the panel wire's.
+    // Settings ▸ Standards: the text styles with Tag's detail, then the wire types.
     h.state_mut().open_standards(None);
     h.run_steps(3);
     click(&mut h, standards::CATALOGUE_STYLES);
@@ -166,13 +166,11 @@ fn look_check_screenshots() {
     h.state_mut().settings.standards.style_focus = Some(tag);
     h.run_steps(4);
     save(&h, "050-standards-text.png");
-    click(&mut h, "ecad.standards.catalogue.wire");
-    let v = &h.state().settings.standards;
-    let wire = standards::CATALOGUES.iter().position(|c| c.0 == ecad_model::StyleCatalogue::Wire).unwrap();
-    let panel = v.cats[wire].0.key_of(&StyleRef::Builtin("panel".into())).unwrap();
-    h.state_mut().settings.standards.style_focus = Some(panel);
+    // Wire types stand in Wiring, and are led to from here.
+    click(&mut h, standards::WIRE_TYPES);
+    assert!(h.state().wire_types_shown() && !h.state().shell.settings_open);
     h.run_steps(4);
-    save(&h, "050-standards-wire.png");
+    save(&h, "050-wire-types.png");
     h.state_mut().close_settings();
     h.run_steps(3);
 
@@ -295,10 +293,10 @@ fn style_changes_patch_the_standards_tables_and_rebuild_none() {
 
 /// A wire type change patches, rebuilds nothing.
 #[test]
-fn a_wire_type_change_patches_and_rebuilds_none() {
+fn a_change_of_a_type_patches_and_rebuilds_none() {
     let mut h = shown_standards();
     let (rebuilds, patches) = counters(&h);
-    ok(&mut h, r#"setstyle {"catalogue":"wire","id":"panel","fields":{"line_colour":"RD"}}"#);
+    ok(&mut h, r#"setstyle {"catalogue":"text","id":"tag","fields":{"height":"3"}}"#);
     h.run_steps(2);
     assert_eq!(counters(&h), (rebuilds, patches + 1));
     let c = crate::canvas::mouse::doc(&mut h).wires().keys().next().copied().unwrap();
@@ -324,9 +322,9 @@ fn the_catalogue_strip_and_the_header_are_named() {
     assert!(missing.is_empty(), "tab names missing: {missing:?}");
 }
 
-/// The Wire types tab.
+/// The line that leads to Wiring ▸ Wire types.
 #[test]
-fn the_wire_types_tab_is_named() {
+fn the_line_to_the_wire_types_is_named() {
     let h = shown_standards();
     assert!(h.query_by_id("ecad.standards.catalogue.wire").is_some());
 }

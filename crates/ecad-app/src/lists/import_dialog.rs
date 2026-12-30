@@ -406,6 +406,9 @@ impl crate::shell::app::App {
                     types.into_iter().map(|r| r.name).collect()
                 });
                 d.types = names.unwrap_or_default();
+                if kind == ListKind::WireTypes && self.wire_types_shown() {
+                    d.wire_type = self.settings.wire_types.row().map(|r| r.name.clone()).unwrap_or_default();
+                }
             }
             self.dialogs.import_list = Some(d);
         }
@@ -434,7 +437,7 @@ impl crate::shell::app::App {
                         ListKind::Io => crate::shell::ListsView::Plc,
                         ListKind::Cables => crate::shell::ListsView::Cables,
                         ListKind::Wires => crate::shell::ListsView::Wires,
-                        ListKind::WireTypes => return self.open_standards_at(ecad_model::StyleCatalogue::Wire),
+                        ListKind::WireTypes => return self.open_wire_types(),
                     };
                     self.show_project_tab(list);
                 }

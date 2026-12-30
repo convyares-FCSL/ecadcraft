@@ -263,6 +263,7 @@ pub const fn of_shell(s: ShellRun) -> Reach {
         ShellRun::Cable(c) => c.reach(),
         ShellRun::Terminals(t) => t.reach(),
         ShellRun::Potential(_) => Command("wiresettings"),
+        ShellRun::WireType(r) => r.reach(),
         ShellRun::PanelLabel(l) => l.reach(),
         ShellRun::AboutLink => Window(VIEW),
         ShellRun::DeleteEnclosure => Command("deleteenclosure"),

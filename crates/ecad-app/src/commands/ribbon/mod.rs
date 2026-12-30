@@ -38,7 +38,7 @@ pub use plc::{IO_LIST_ON_PAGE, PlcRun};
 pub use release::{PublishRun, RevisionRun};
 pub use terminals::{TerminalsPart, TerminalsRun};
 pub(crate) use view::SIDE_PANELS;
-pub use wiring::{CABLES_ON_PAGE, CableRun, WIRES_ON_PAGE};
+pub use wiring::{CABLES_ON_PAGE, CableRun, WIRES_ON_PAGE, WireTypeRun};
 
 use devices::PARTS_CSV_FILE;
 use draw::{MIRRORS, REPORT_CSV, REPORT_EXCEL, WIRE_NUMBERS};
@@ -146,6 +146,8 @@ pub enum ShellRun {
     Terminals(TerminalsRun),
     /// Wiring ▸ Potentials: add a potential (`true`), or remove the picked one.
     Potential(bool),
+    /// One of Wiring ▸ Wire types' own actions.
+    WireType(WireTypeRun),
     /// Group the shown table by its next groupable column, then by none.
     TableGroup,
     /// One of Panels' own actions.
