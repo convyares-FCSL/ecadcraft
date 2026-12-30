@@ -1,6 +1,6 @@
 # Versioned built-in defaults
 
-Status: Draft, not started; in release 0.5.0, as nothing is kept for older projects before then
+Status: Draft, not started; in release 0.6.0, as nothing is kept for older projects before then
 
 ## Today
 

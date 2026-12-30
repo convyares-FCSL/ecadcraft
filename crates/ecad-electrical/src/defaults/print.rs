@@ -8,20 +8,6 @@ use ecad_model::registry::data::Slot;
 use ecad_model::registry::{Entry, Kind, Level, ProjectSource};
 
 ecad_model::word_enum! {
-    /// How continuation sheets are numbered.
-    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-    pub enum ContinuationNumbers {
-        Sequence,
-    }
-}
-ecad_model::word_enum! {
-    /// How a missing value is marked on a print.
-    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-    pub enum MissingMark {
-        Boxed,
-    }
-}
-ecad_model::word_enum! {
     /// Whether prints are black or in the wires' colours.
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
     pub enum PrintColour {
@@ -41,14 +27,6 @@ const fn entry(key: &'static str, label: &'static str, kind: Kind) -> Entry {
 const fn entry_at(levels: &'static [Level], key: &'static str, label: &'static str, kind: Kind) -> Entry {
     Entry { key, label, group: GROUP, kind, slot: Slot::new(&crate::defaults::data::DATA), levels, project: ProjectSource::Property }
 }
-
-/// How a generated page's continuation sheets are numbered: `sequence` is the
-/// trailing digits plus one (`400, 401`), else `N2`, `N3`.
-pub static CONTINUATION_NUMBERS: Entry =
-    entry("print.continuation_numbers", "Continuation sheet numbers", Kind::Choice(<ContinuationNumbers as ecad_model::Word>::WORDS));
-
-/// How a missing value in a generated table is marked: `boxed` is `?` in a box.
-pub static MISSING_MARK: Entry = entry("print.missing_mark", "Missing value mark", Kind::Choice(<MissingMark as ecad_model::Word>::WORDS));
 
 /// `ecad.missing-box`: how far the box round a missing value is inset into its cell.
 pub static MISSING_BOX_INSET: Entry = entry("print.missing_box_inset", "Missing value box inset", Kind::Length { min: 0.0, max: 2.0 });
@@ -401,8 +379,6 @@ pub static ENTRIES: &[&Entry] = &[
     &REVISION_ORDER,
     &DATE_FORMAT,
     &crate::language::LANGUAGE,
-    &CONTINUATION_NUMBERS,
-    &MISSING_MARK,
     &MISSING_BOX_INSET,
     &CONTACT_TABLE_GAP,
     &CONTACT_TABLE_DESCRIPTIONS,

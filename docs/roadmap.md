@@ -39,17 +39,18 @@ on, ask in Discussions › Proposals first.
 | **0.3.2** | **Quicker to draw:** symbols join in line, one small card for every tool, Draw's ribbon and side panels |
 | **0.3.3** | **Lists you can work in:** everything changed where it is listed; wire types and potentials set apart |
 | **0.3.4** | **Settings, Help and first impressions** |
-| **0.4.0** | **Libraries:** the `.ecadlib` file and its manager, the ISO library, and every symbol and default gone through |
-| 0.4.1 | Parts and their data: choose a part and the rest fills in |
-| 0.4.2 | **The US way** (symbols, sheets, ladder pages, inches), and the Standard Company library |
-| 0.4.3 | Samples and lessons |
-| **0.5.0** | **Makers' data,** a library for each maker, PLC cards included; the project file is fixed at its end |
-| 0.5.1 | Other systems (TIA Portal, TwinCAT, old drawings), and what was waiting |
-| **0.6.0** | **Simulation:** run a circuit, watch and force, test scripts |
-| **0.7.0** | **Proof for the finished machine:** fault protection and the test sheet |
-| **0.7.1** | **Wires on the panel:** routes, trunking fill, the workshop's cut list |
+| **0.4.0** | **Simulation and the PLC:** run a circuit, watch and force, test scripts, and the link to a real PLC over ADS and OPC UA |
+| **0.5.0** | **Libraries:** the `.ecadlib` file and its manager, the ISO library, and every symbol and default gone through |
+| 0.5.1 | Parts and their data: choose a part and the rest fills in |
+| 0.5.2 | **The US way** (symbols, sheets, ladder pages, inches), and the Standard Company library |
+| 0.5.3 | Samples and lessons |
+| **0.6.0** | **Makers' data,** a library for each maker, PLC cards included; the project file is fixed at its end |
+| **0.7.0** | **Plugins:** the app opened to others, and what is tied to one vendor |
+| **0.8.0** | **Everything else:** more makers, other systems (old drawings, other CAD), and what was waiting |
+| 0.8.1 | Proof for the finished machine: fault protection and the test sheet |
+| 0.8.2 | Wires on the panel: routes, trunking fill, the workshop's cut list |
 | [First public release](#the-first-public-release-when-the-owner-says-so) | The installer, the packages, the website and the videos: not tied to a version, it starts when the owner says so |
-| [Deferred](#deferred) | Agreed ideas for after that: plugins first, most likely 0.8.0 |
+| [Deferred](#deferred) | Agreed ideas for after that |
 
 **What decides where an item goes:**
 
@@ -69,7 +70,7 @@ that run together own the same folder. So several releases are worked on at once
 | 1. Right first (0.3.1) | The circuit and every check, then its speed · the page and paper · the window · the guides, the demo project and the PDF | `ecad-electrical/checks` and `circuits` · symbols, labels, `ecad-electrical/wires` and `ecad-drawing-style` · `ecad-app/shell` and `inspector` · `docs` and `samples` |
 | 2. What all share | The ribbon (UI-51) · the one list (UI-54 to UI-57) · the one card (DRW-48, UI-60) · the wire and its figures (WIR-106, WIR-109, WIR-110, WIR-97) | `ecad-app/commands` · `ecad-widgets/table` · the tool's prompt and picker in `ecad-app/shell` · `ecad-model` and `ecad-electrical/wires` |
 | 3. The screens (0.3.2 to 0.3.4) | The drawing tools · the side panels · Devices and Parts · Terminals and PLC · Wiring · Panels, Library and title blocks · Settings and Agent · Home, Help and Release | `ecad-engine`'s tools · `inspector`, `pages`, `history`, and the left panels and **New page** in `shell` · `devices`, `reports` · `terminal_strips`, `plc` · `wires`, `cables`, and Potentials and wire types in `settings` · `panels`, `library`, `title_blocks` · `settings`, `agent` · the rest of `shell`, `publish` |
-| 4. Libraries (0.4) | The library file first; then the ISO library with its review group by group · parts, then a library for each maker · the US way and the company library, then samples · fault protection · panels and routing | Data files, each library its own · `ecad-electrical/circuits` · `ecad-electrical/panel` |
+| 4. Libraries (0.5 and 0.6) | The library file first; then the ISO library with its review group by group · parts, then a library for each maker · the US way and the company library, then samples · fault protection · panels and routing | Data files, each library its own · `ecad-electrical/circuits` · `ecad-electrical/panel` |
 
 - **No other lane that changes the app runs beside step 2.** Its four parts touch every screen, but not each other. It is short, and it is what keeps the lanes
   of step 3 apart.
@@ -80,11 +81,11 @@ that run together own the same folder. So several releases are worked on at once
   that reads the drawing and changes nothing in it: the kinds first (SIM-1), then an engine with no window, tested on small circuits, then
   the page and its panels, last the scripts and Manage. It adds one workspace and one file of commands, takes in `dev` every few days,
   stores nothing in the project file until the format lane adds it, and works with a table of kinds of its own until the symbols carry
-  theirs (SIM-9). It goes out when it is ready, 0.6.0 at the latest.
+  theirs (SIM-9). It goes out when it is ready, 0.4.0 at the latest.
 - **From step 4 on there are three more tracks** that do not wait for each other: libraries and parts, fault protection, and routing.
   Fault protection starts as soon as a wire holds its figures (WIR-110), routing once there are panel symbols (SYM-27). A track that is
   ready early goes out early: the owner moves its rows to the next release.
-- **Two things still stand alone:** the review of how the app is built (TOOL-25), and fixing the file, both in 0.5.0. The other lanes
+- **Two things still stand alone:** the review of how the app is built (TOOL-25), and fixing the file, both in 0.6.0. The other lanes
   pause for them.
 - **The side panels lane owns the properties panel.** The lists use its parts, and ask it for a change.
 - **A new setting** goes where the list of SET-12 puts it.
@@ -100,13 +101,15 @@ that run together own the same folder. So several releases are worked on at once
 These hold until the owner changes them here. A review, a lane or a new idea does not reopen them; it adds an item below, and agreed work
 keeps its place.
 
-- **The order:** the releases above. Libraries are 0.4, makers' data 0.5.0, simulation 0.6.0, fault
-  protection 0.7.0, routing 0.7.1, plugins after that. An item keeps its release until the owner moves it.
+- **The order:** the releases above. Simulation and the PLC are 0.4, libraries 0.5, makers' data 0.6, plugins 0.7, and everything else
+  0.8. 0.4 is built beside 0.3.4 and 0.5, on another computer, and none of them waits for it. An item keeps its release until the owner moves it.
 - **The name** is ECADCraft.
 - **An independent, open source app** under MIT or Apache-2.0. It works alongside SolidCraft through the panel exchange file, and does not
   become a plugin or a part of another app.
 - **ECADCraft stands on its own,** without CADCraft's code beyond what [ATTRIBUTION.md](../ATTRIBUTION.md) names.
 - **No backward compatibility before the first public release,** and always after it.
+- **What is tied to one vendor is a plugin,** built after the plugins themselves and after the first public release: its file formats, its
+  catalogue, its configurators. ADS, the link to TwinCAT, is the one exception and is built in. Makers' libraries are data, not plugins.
 - **Parts and symbols come from library files,** never built into the program.
 - **The reference pack shows what the app must be able to do;** it is not the standard, and the app is never made worse to match it.
 - **The small rows matter as much as the large ones.** A page that says 24 V where it should, with no text over other text, is what makes
@@ -395,8 +398,8 @@ What someone meets in the first ten minutes, and the settings everyone gets lost
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
-| SET-12 | Settings gone through one by one: kept, moved, joined or taken out, in one list the owner agrees; it also says where each new setting of 0.3.2 and 0.3.3 goes. Then fewer pages in plain words, **This project** apart from **This computer**, no Advanced and no page that repeats others; the full list stands once, for finding a setting by name. A search that finds everything, one way of saving on every page, and **Restore this page's defaults**. Every setting has a line that says what it changes. Design first | 20 pages and 416 defaults, 191 of them only in one long list and none with an explanation. Some rows wait for OK, others apply at once. The search misses checks, shortcuts and page types | Owner |
-| SET-13 | The four settings that do nothing are taken out, and a test keeps it so. Settings that stand twice on one page stand once | `plc.references.table`, `print.continuation_numbers`, `print.missing_mark` and `print.contact_table_fallback` are listed and never read; digits, wire colours, wire labels and the shortest wire are there twice | Reading the code |
+| SET-12 | Settings gone through one by one: kept, moved, joined or taken out, in one list the owner agrees; it also says where each new setting of 0.3.2 and 0.3.3 goes. Then fewer pages in plain words, **This project** apart from **This computer**, no Advanced and no page that repeats others; the full list stands once, for finding a setting by name. A search that finds everything, one way of saving on every page, and **Restore this page's defaults**. Every setting has a line that says what it changes. Design first | 20 pages and 425 defaults: 383 on the page of their subject, 36 only in one long list and 6 where the thing itself is edited; none with an explanation. Some rows wait for OK, others apply at once. The search misses checks, shortcuts and page types | Owner |
+| SET-13 W | The four settings that do nothing are taken out, and a test keeps it so. Settings that stand twice on one page stand once | Built: three did nothing and are out (`plc.references.table`, `print.continuation_numbers`, `print.missing_mark`); the fourth, `print.contact_table_fallback`, was gone already. `cargo xtask layers` names a default that nothing reads. Twelve stood twice and stand once: the digits of a tag, wire colours, wire labels and the shortest wire; and on **Text styles** the font and whether seven kinds of text are shown. **Shown** of the wire labels can be picked in the table now | Reading the code |
 | SET-14 | **Project**: the project's details first, the title block's picture below them, opened by a click on **Project** itself. **Standards** is a page of its own at the top level | The picture comes first, and Standards is a page under Project | Owner |
 | SET-15 | **Sheets**: pick a frame from pictures, see it change, and set its columns, rows, border, references and contact tables in one place, with title blocks and page types beside it. Design first | Sheet, page types, references and frames on four pages, mostly as text; frames under Standards | Owner |
 | SET-16 | **Text styles** and **Tags and numbering** as one table each, with a sample drawn as you change it; the settings under a table look like the table. Design first | A table above and a list of other defaults below it, in two styles | Owner |
@@ -470,14 +473,64 @@ and no numbered release waits for it.
 | TOOL-37 | **Three short videos:** a first circuit, a cable and a strip, issuing the PDF. Made once the screens of 0.3.4 stand | None | Owner |
 | TOOL-17 | Three outside people draw a page before the first public release | Not done | Owner |
 
-## Release 0.4.0: library files and symbols
+## Release 0.4.0: simulation and the PLC
+
+A control circuit proved before anyone builds it. Does the emergency stop drop both contactors, does it need a reset, does the PLC see the
+right input? It runs on the page itself, and changes nothing in the project. It starts from the written page of kinds (SIM-1) and from
+symbols that say how they work (SIM-9).
+
+**Built already:** the workspace with its page, cards, graph, tests and results ([Simulation](user/simulation.md)). **Left:** what the review
+found, and the link to a real PLC. The kind of a symbol set in the symbol builder comes with the libraries (SIM-2, in 0.5.0).
+
+| # | What you get | Today | From |
+| --- | --- | --- | --- |
+| SIM-3 ✓ | **A Simulation workspace** with two tabs. **Live** is the page itself, with **Operate**, **Watch** and **Script** at the right in place of the properties; run, pause, step and reset. A click on a device works it: on, off, trip, press. The drawing can't be changed while it runs, and running changes nothing in the project. **Manage** has the settings, the tests and the results (SIM-11). Design first | Built ([how](user/simulation.md#the-ribbon)): Live and Manage, with a fourth card, **Check**, for what is wrong in the circuit now | Owner |
+| SIM-4 ✓ | It never stays silent: a device with no kind stays on the page in grey, with nothing flowing through it, and is listed in Manage where it can be given one | Built ([how](user/simulation.md#tell-it-what-your-own-symbols-are)): such a device is pale, the line over the page names what is dead behind it, and **Give it a kind…** is there and in Manage ▸ Settings | Owner |
+| SIM-5 | **Operate and Watch.** Operate holds what you drive: breakers, switches, buttons, a toggle for each digital PLC output and a slider for each analogue one. Watch holds what answers: PLC inputs with their state or value, contactors, lamps, loads. A right-click on the page adds a device to either, to the graph or to the script. Anything can be forced and let go, with a mark on the page and **Release all** | Built but for **Release all** ([how](user/simulation.md#operate-and-watch)): a forced channel is let go one by one with **Stop forcing**, and **Mend all** puts right what was cut, lost or tripped | Owner |
+| SIM-6 ✓ | **The graph,** a panel at the bottom that only a simulation has, hidden until it is asked for: the items you pick over time on one scale, on and off as well as values, with two cursors that read the time between them, and saved as a picture or CSV | Built ([how](user/simulation.md#the-graph)) | Owner |
+| SIM-7 ✓ | **Test scripts** of numbered steps: what is done (turn on, off, trip, press, set, ramp, wait) with what must be true under it (on, off, above, below, within a time), written `-K01 = ON`. **Add step** opens a list of ready-made steps; a step is removed, or moved by its grip while nothing runs. A device is typed, or added from the page with **Add to script** in its right-click menu; the step follows the device when its tag changes. The **Script** card at the side is for up to 15 steps; a longer test is built in Manage, and the card follows it with play, pause and stop. A test is in the project only when a person presses **Add to project**: it is kept as an image is, an item of its own in the file, and the history holds its name and the link, never its steps. A run and its result are never stored there. A test and a result are saved to a file as JSON, and a test is loaded from one. A failed step says what was expected and what was found. Agents and the command line run the same scripts. Stores | Built ([how](user/simulation.md#a-test-step-by-step), [design](design/kept-tests.md)): **Add to project** keeps a test, and the settings that the tests share, in the project; an agent has the same with `addtest` | Owner |
+| SIM-8 ✓ | Faults to try: **Cut wire**, then a click on any wire, and a click to mend it; a supply lost, whichever you pick; a contact that welds; a breaker that trips. They can be steps of a test too, and show whether the feedback loop and the second channel do their job | Built ([how](user/simulation.md#the-ribbon)): **Cut wire**, **Supply lost** and **Mend all** in the ribbon, the faults of a device with a right-click, and all of them as steps of a test | Owner |
+| SIM-10 ✓ | **What flows, drawn on the page:** each potential in its colour while it is live, the way the current goes, and volts and amps on the wires, each switched on and off. The figures come from the supplies and the ratings of the loads: a steady picture, not a wave form, and a figure that is not known is left out | Built ([how](user/simulation.md#what-the-page-shows)): `≥` stands before amps that are at least so much | Owner |
+| SIM-11 ✓ | **Manage,** with the tabs Tests, Results and Settings: the tests in a list at the left, many small ones, each with notes, repeats and faults, **Run all**; how each went, with its page, its graph and the runs before it, kept on this computer; how a trial runs (speed, step, how each device stands at the start); and a PDF of the results made by hand, a summary and then a page for each test you tick. A run or a result is never put in the project | Built ([how](user/simulation.md#the-tests-of-a-project), [Results](user/simulation.md#results)). How often a test repeats is typed in its text | Owner |
+| SIM-12 ✓ | **What would go wrong, goes wrong.** A breaker, a fuse or a supply that carries more than its rating trips by itself after a time; a device on more voltage than it is made for (400 V on a 230 V motor) breaks; one on too little does not pull in. It flashes on the page and says why in one line, and stays so until it is reset or mended. A test can wait for it. The times are simple to start with, and come from the trip curves once CHK-52 has them | Built ([how](user/simulation.md#check)). Its trip times are round figures, the same for any curve, until CHK-52 has the curves | Owner |
+| SIM-19 | **Names that hide a device:** one name behind two breakers, typed twice by mistake, is told; so is a feeder that goes out to a terminal when no intake is drawn, which the guide explains as well | With one breaker off, everything on that name stays live through the other, and nothing is said. A lone feeder is read as the intake | Review of the simulation |
+| SIM-20 | **No note on a right drawing:** a change-over between two intakes, a control transformer with one side of its secondary on earth, and lines of one phase each typed 230 V, which are told to need their place in the three phases | Each of the first two gets a warning; between the last there is no voltage, so a 400 V motor stands still and nothing says why | Review of the simulation |
+| SIM-21 | **Currents that divide:** two poles in parallel share the current, a breaker with no rating is told before it is tried, and a trip in one circuit leaves the times of the others alone | One pole carries it all and may trip; a breaker with no rating never trips; every overload's time starts again | Review of the simulation |
+| SIM-22 | **Quick on the largest projects:** a relay that moves works out only the part of the circuit it can reach, and the bar shows when the simulation runs slower than the speed picked | The whole circuit is worked out at each move; time that is dropped is not shown | Review of the simulation |
+| SIM-23 | **A test that runs the circuit:** each device in turn is opened in random circuits, and what is still live is compared with what was told; the growth of every pass is counted | The rule is tested on circuits that are read, not run; one pass is not counted | Review of the simulation |
+| SIM-24 | **Test pulses in the simulation:** a pulse goes from the point or the PLC channel that gives it to the input that expects it, by its name, as PLC-55 sets it and Checks reads it, and an input that gets another pulse or a plain supply does not go on | A pulse output is read as a steady supply; Checks alone tells two pulses that meet, or one at the wrong input | The simulation |
+| SIM-25 | **A selector with a spring** (I-0-II): it goes back from a position by itself, from one side or from both. Stores | A selector stays where it is put | Owner |
+| SIM-26 | **The line over the page of a simulation says what matters:** how the simulation stands apart from how the PLC stands, with its address, the names, what is not joined and the button to press, each to be seen at a glance. Design first | One line holds all of it, and tells little | Owner |
+| SIM-27 | **How much time the graph shows** is chosen by the person | It chooses by itself | Owner |
+
+**The drawing and the PLC program together**
+
+The PLC program runs in its own software, and the simulated drawing plays the machine it is wired to. ECADCraft never writes to a PLC a
+person has not approved by name for tests, and no address or login goes in the project file.
+
+| # | What you get | Today | From |
+| --- | --- | --- | --- |
+| SIM-13 | **The simulation worked from outside:** its PLC outputs set and its PLC inputs read, digital and analogue, by the variable name each channel has. While connected a name is picked from the list the PLC gives, and a pairing is suggested where one matches the drawing; while not connected it is typed, and checked at the next connection. A channel with no name is listed Under **PLC integration** a **Setup** button opens the short how-to, with this computer's own address (its NetId for ADS) to copy and paste into the PLC's route | Not built | Owner |
+| SIM-15 | **ADS for TwinCAT, built in, first:** the program keeps its inputs and outputs in a global variable list, its cards are switched off, and ECADCraft writes the inputs and reads the outputs by name. Nothing is written to a PLC that was not approved by name. To try first: a real PLC program with such a list. A PLC that runs slower than real time is noticed and said, with what to do: TwinCAT's user-mode runtime slows down while its window is minimised | Not built | Owner |
+| PLC-56 | **The PLC's own names in the PLC workspace:** while connected, the column **PLC variable** offers the names the PLC has, of a fitting type, and marks a name the PLC does not have. **Connect** and **Disconnect** are there too: one link, shared with the simulation. Live values, and switching a channel on or off, stay in the simulation | A name can only be typed, made or imported there | Owner |
+| SIM-14 | **OPC UA, built in, after ADS,** for the PLCs of other makers: ECADCraft connects to the PLC's own server. A trial against a real PLC first, then the design. With [`async-opcua`](https://crates.io/crates/async-opcua) (MPL-2.0) from crates.io, used unchanged; the owner has agreed to its licence | Not built | Owner |
+
+**The 3D link,** beside the rest, where SolidCraft is installed
+
+| # | What you get | Today | From |
+| --- | --- | --- | --- |
+| PAN-46 | The SolidCraft plugin's loose ends: **Export** stops and names a part given as rail, trunking or fitted plate that has no body; a cabinet that does not face the front is said so in words; **Make box** makes fitted plates too; a gland plate is found by **Auto locate** | An export without them says nothing or draws them wrong; the rest is done by hand | Building the 3D link |
+| PAN-47 | The plugin tried on every new version of SolidCraft before that version is recommended, by a list of steps one person can go through | Tried on 0.74; 0.75 only on Linux, and 0.76 is out | Building the 3D link |
+| PAN-49 | The 3D link says what happened: a first **Export** never says that views are as before; a device moved only in 3D is not listed as moved on both sides at the first **Update from 3D**; a group's row in **Devices** shows the location its parts were given | Each says something else, though what is stored is right | Trying the 3D link |
+
+## Release 0.5.0: library files and symbols
 
 What you draw with comes from libraries anyone can write and share. `.ecadlib` is readable text (a folder of small TOML files, CSV for
 large tables), validated by a checker and versioned by content; a project keeps its own copy of what it uses. Parts live in separate files
 (EU, US, a company's own), never built in. All symbols are independently authored; no standards database is reproduced. Where each
 manufacturer's data comes from, and whether it may be shipped, is settled first (SYM-34).
 
-**In this order:** the library file and its screen (SYM-4, SYM-31); the layers (SYM-5), on which the US symbols of 0.4.2 stand; then how a
+**In this order:** the library file and its screen (SYM-4, SYM-31); the layers (SYM-5), on which the US symbols of 0.5.2 stand; then how a
 symbol works (the page of SIM-1, then SIM-9) and what its front on a panel is (SYM-27); then the ISO library is made (SYM-37), and gone
 through group by group (SYM-1, SYM-7, SYM-38, SET-19). So every symbol is gone through once, with its schematic side, its panel side and
 its behaviour settled together.
@@ -496,8 +549,9 @@ its behaviour settled together.
 | SET-20 | What a standard can't set yet, made part of it: the title block's columns and rows, the sizes of a cover page, the look of the strip drawing, and line weights with their print styles | In the code ([brief](briefs/README.md)) | Design |
 | SIM-1 ✓ | A written page that fixes the **kinds** a thing can be in a simulation, what can be done to each and what it does: passthrough, disconnect, breaker or fuse, button or switch, sensor, coil with contacts, timer, safety relay, supply, load, drive, PLC output and input, digital or analogue. It settles the place this has in library and project files, before the symbols are gone through and long before the file is fixed. Stores | Built: the page is agreed ([list of briefs](briefs/README.md)), and the simulation has its kinds ([how](user/simulation.md#tell-it-what-your-own-symbols-are)). They are stored with a symbol by SIM-9 | Owner |
 | SIM-9 ✓ | Every symbol has one of the kinds of SIM-1, if only passthrough, and says what works it and which contacts move and how. Those of the libraries have theirs set; one of your own is given its kind. Kept with the symbol, so that SYM-7 goes through each symbol once. Giving it in the symbol builder and trying it out there come with SIM-2. Design first. Stores | Built ([how](user/simulation.md#tell-it-what-your-own-symbols-are), [what is stored](design/behaviour.md)): the built-in symbols say it themselves, **Give it a kind…** stores it with a symbol of your own in one step, and an agent does the same with `givekind`. A part and a device can say a kind and figures over it, by an agent only: Properties has no field for them yet. A kind for one device given in the form stays with the settings of the trial. Checks has a row where a part and its symbol say different kinds | Owner |
+| SIM-2 | **Behaviour in the symbol builder.** What SIM-9 stores, set by picking and not by typing: a coil with its contacts, a delay, a button that latches, a safety relay with two channels, a reset and its feedback. A **Try it** in the builder works the symbol on its own. Kept in the library with the symbol, never built into the program. Design first. Stores | In part: the form **Give it a kind…** with **Try it** works in the simulation ([how](user/simulation.md#tell-it-what-your-own-symbols-are)). What it gives is stored with the symbol (SIM-9), and so are the states of a symbol, by an agent alone. Left: the same in the symbol builder, a place to draw the states, and the page that shows a symbol in the state it is in while the circuit is tried | Owner |
 | SYM-34 | Where the data comes from, settled in writing: for each maker its source, and whether it may be shipped with the program; the same for wire-size tables and for what is taken from standards | Not settled | Review |
-| SYM-27 | **Panel symbols** in the symbol builder: a part's front as it stands on the panel, with its real size, its terminals each in their place, how it mounts and the room it needs; terminals, breakers and other everyday parts first. Kept in a library with its schematic symbol and later its manufacturer's part (SYM-20), so a part can be added from its panel symbol as well as from its schematic one. The routing of 0.7.1 starts from it. Design first. Stores | A device on a layout is a box of its size, with a generated front or a picture from 3D, and no terminals; the builder makes schematic symbols only | Owner |
+| SYM-27 | **Panel symbols** in the symbol builder: a part's front as it stands on the panel, with its real size, its terminals each in their place, how it mounts and the room it needs; terminals, breakers and other everyday parts first. Kept in a library with its schematic symbol and later its manufacturer's part (SYM-20), so a part can be added from its panel symbol as well as from its schematic one. The routing of 0.8.2 starts from it. Design first. Stores | A device on a layout is a box of its size, with a generated front or a picture from 3D, and no terminals; the builder makes schematic symbols only | Owner |
 | PLC-38 | A symbol you draw can say it is a PLC slot; its type is chosen on the slot | Only a symbol made with **Edit symbol** on a built-in; any other is a general device | Found by the PLC lane |
 | SYM-13 | Snippets: a saved piece of circuit, such as a motor starter, to place again | Hidden | Design |
 
@@ -515,15 +569,7 @@ its behaviour settled together.
 | SYM-38 | **Every symbol gone through with the owner,** on review sheets, group by group (contacts, coils, protection, switches and buttons, signals, sensors, power, terminals, connectors, PLC, references): one A3 page each, each symbol at its printed size with its name, group, points and labels, its front, its kind and its defaults. What is agreed is marked in the library, so a later change to it shows | Checked by those who drew them | Owner |
 | SET-19 | **Every default value gone through with the owner:** what it is, what it changes and what it should be, group by group, first for ISO. The result goes into the library. (SET-12 decides which settings a person sees; this decides what each one is) | Each was set as its part of the app was built | Owner |
 
-**Panels and 3D,** beside the rest, where SolidCraft is installed
-
-| # | What you get | Today | From |
-| --- | --- | --- | --- |
-| PAN-46 | The SolidCraft plugin's loose ends: **Export** stops and names a part given as rail, trunking or fitted plate that has no body; a cabinet that does not face the front is said so in words; **Make box** makes fitted plates too; a gland plate is found by **Auto locate** | An export without them says nothing or draws them wrong; the rest is done by hand | Building the 3D link |
-| PAN-47 | The plugin tried on every new version of SolidCraft before that version is recommended, by a list of steps one person can go through | Tried on 0.74; 0.75 only on Linux, and 0.76 is out | Building the 3D link |
-| PAN-49 | The 3D link says what happened: a first **Export** never says that views are as before; a device moved only in 3D is not listed as moved on both sides at the first **Update from 3D**; a group's row in **Devices** shows the location its parts were given | Each says something else, though what is stored is right | Trying the 3D link |
-
-## Release 0.4.1: parts and their data
+## Release 0.5.1: parts and their data
 
 A part chosen once fills in everything that hangs on it: ratings, size, terminals, colours, what is bought. The device's own properties
 are laid out again here, once there is real data to show.
@@ -552,7 +598,7 @@ are laid out again here, once there is real data to show.
 | CHK-49 | A sensor's or a cordset's core colours are held against the pins they land on: brown on +, blue on 0 V, black on the signal, or as the part says | Not built | Audit |
 | WIR-107 | Wire sizing works in a new project without typing: a starter wire type for ISO and one for US sizes, with the source of the figures named and their basis shown, yours to change or replace. Which source may be shipped is settled first (SYM-34) | It needs ratings typed or a table brought in; until then a wire is not judged | Audit |
 
-## Release 0.4.2: the US way, and your company's
+## Release 0.5.2: the US way, and your company's
 
 A project that starts right for the country and for the company. The US way is more than other symbols: it is another kind of drawing.
 
@@ -580,7 +626,7 @@ either.
 | SYM-44 | **The UK and the EU style,** on the ISO library and holding only what differs: wire colours, voltages, tag habits | Not built | Owner |
 | REP-31 | A report of your own (its data, columns, headings, filter, sort and group) kept in a library and used in other projects | A report belongs to its project | Owner |
 
-## Release 0.4.3: samples and lessons
+## Release 0.5.3: samples and lessons
 
 Something to open and learn from, made with the libraries and the parts that are there by then.
 
@@ -593,20 +639,22 @@ Something to open and learn from, made with the libraries and the parts that are
 | SYM-48 | Sample: a PLC with its inputs and outputs | Not built | Owner |
 | SYM-49 | Sample: a safety circuit with two channels | Not built | Owner |
 | UI-36 | **A learning path in levels,** each a control panel. **Basic:** three-phase motor control with contactors and timers: a project set up, its schematics, a terminal strip, wires, a revision, the book published; at the end the panel can be built from it. **Advanced:** the same grown into a small conveyor panel, with cables, locations, checks, the panel in 2D and the simulation on the page. The third level is UI-75 | Not built; Quick start and the guides | Owner |
+| TOOL-64 | **The demo with a start and a stop into its PLC,** so that the pump can be started by hand in Auto; its texts, its tests and the guide follow | In Auto only the level switch starts the pump | Owner |
+| UI-75 | **The third level of the learning path, Expert** (UI-36): the conveyor with a PLC, its network, tests in the simulation's Manage, the link to the PLC and to 3D, up to a full drawing pack and a PLC set up and tested | Not built | Owner |
 
-## Release 0.5.0: makers' data
+## Release 0.6.0: makers' data
 
 The libraries are filled with the parts people really buy. The project file is [fixed](#when-the-format-is-fixed) last of all, when nothing
 planned still moves it.
 
 **In this order:** the review of how the app is built (TOOL-25) while the file may still change; the makers' data (SYM-42 first, then the
-first six makers and SYM-43, from as soon as 0.4.1 is in); then what is fixed is written down (FIL-19).
+first six makers and SYM-43, from as soon as 0.5.1 is in); then what is fixed is written down (FIL-19).
 
 **Makers' data**
 
 The first six makers are Schneider, Weidmuller, Rittal, Pilz, Puls and Beckhoff. A maker's library holds the parts most used, each with
 its symbols, its panel symbol, its kind for simulation, its figures, its terminals and a link to its data sheet. The next makers are in
-0.5.1.
+0.8.0.
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
@@ -655,7 +703,22 @@ its symbols, its panel symbol, its kind for simulation, its figures, its termina
 | UI-69 | **German,** in the same way | A draft | Owner |
 | UI-70 | **The guides** in French and in German | English only | Owner |
 
-## Release 0.5.1: other systems, and what was waiting
+## Release 0.7.0: plugins
+
+The app opened to others: a design agreed with the owner first, then how one runs and is installed, then the plugins for one vendor.
+
+| # | What you get | Today | From |
+| --- | --- | --- | --- |
+| TOOL-20 | After the first public release, plugins: others can add to the app without its code being changed. A design agreed with the owner comes before any building: what a plugin may reach (only the app's own commands, the folders a person approves, no network), what the person is shown when it is installed, forms and panels drawn by the app, one undo for each run, limits on memory and time | Not designed. The lessons of building one for SolidCraft are the start | Owner |
+| TOOL-41 | Plugins: how one runs: only the app's own commands, the folders a person approves, no network, one undo for each run, limits on memory and time | Not built | Owner |
+| TOOL-42 | Plugins: installing one, and what the person is shown and asked | Not built | Owner |
+| TOOL-45 | Plugins: forms and panels of their own, drawn by the app | Not built | Owner |
+| PLC-14 | **A plugin for TIA Portal:** tag tables exchanged in its own format | CSV only | Owner |
+| PLC-51 | **A plugin for TwinCAT:** tag tables exchanged in its own format, and later the nodes and slots read from its hardware configuration | CSV only | Owner |
+| SYM-62 | **Plugins for a manufacturer:** its online catalogue searched from ECADCraft and a part taken over, and its configurators opened. It needs the network, which plugins do not have as first planned: settled in their design | Makers' libraries are files; their data sheets are links | Owner |
+| UI-25 | A ribbon tab of one's own, with the buttons a person picks; looked into with the plugins (TOOL-20), after the first public release | Not built | Owner |
+
+## Release 0.8.0: other systems, and what was waiting
 
 What is wanted and holds up nothing: it may be taken in any order. What outside people
 ask for first goes on top.
@@ -676,10 +739,7 @@ Made in the same way as the first six, by the same tool (SYM-42).
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
-| PLC-14 | **TIA Portal:** tag tables exchanged in its own format | CSV only | Owner |
-| PLC-51 | **TwinCAT:** tag tables exchanged in its own format | CSV only | Owner |
 | PLC-15 | **The drawing compared with the PLC project:** what differs is listed, and each change is taken or left. Stores | Nothing of an imported table is kept, so nothing is compared | Design |
-| PLC-16 | Nodes and slots built from a PLC hardware configuration; AutomationML, which TIA Portal and TwinCAT both write, is the format to read first | Not built | Design |
 | FIL-45 | A review of import and export with other CAD systems: which formats, what each brings over and what is lost. First to try: an agent given a PDF of the old drawings draws them again in ECADCraft, so that no format need be read | A title block is read from a DXF, and lists from CSV or Excel; pages go out as PDF and DXF | Owner |
 | REP-21 | Take on an old drawing from its PDF, with an agent proposing and you accepting | Not built | Owner |
 | TER-43 | A terminal list brought in from CSV or Excel, as device, cable, wire and I/O lists are | Not built | Owner |
@@ -698,38 +758,10 @@ Made in the same way as the first six, by the same tool (SYM-42).
 | UI-37 | A **high contrast** theme | Light, dark and full dark (UI-1) | Owner |
 | UI-71 | A **warm** theme with a cream page; the themes people commonly use elsewhere are looked at first, and the colours are our own | Light, dark and full dark (UI-1) | Owner |
 | TOOL-49 | **ECADCraft to try in the browser,** on the website, before downloading: the demo project in memory, with nothing saved and no PLC or 3D link. A short trial build first, to answer three things before more is made: whether it builds, how large the download is, and whether the demo runs smoothly. The desktop program stays the product | Desktop only; the core crates that hold the drawing touch no files or network, while saving, history and printing do | Owner |
-
-## Release 0.6.0: Simulation
-
-A control circuit proved before anyone builds it. Does the emergency stop drop both contactors, does it need a reset, does the PLC see the
-right input? It runs on the page itself, and changes nothing in the project. It starts from the page written in 0.4.0 (SIM-1) and from
-library symbols that say how they work.
-
-**Built already:** the workspace with its page, cards, graph, tests and results ([Simulation](user/simulation.md)). **Left:** the kind in the symbol
-builder (SIM-2), what a test and a symbol store (SIM-7, SIM-9), and what the review found. A link to a real PLC program comes after it, in 0.7.2.
-
-| # | What you get | Today | From |
-| --- | --- | --- | --- |
-| SIM-2 | **Behaviour in the symbol builder.** What SIM-9 stores, set by picking and not by typing: a coil with its contacts, a delay, a button that latches, a safety relay with two channels, a reset and its feedback. A **Try it** in the builder works the symbol on its own. Kept in the library with the symbol, never built into the program. Design first. Stores | In part: the form **Give it a kind…** with **Try it** works in the simulation ([how](user/simulation.md#tell-it-what-your-own-symbols-are)). What it gives is stored with the symbol (SIM-9), and so are the states of a symbol, by an agent alone. Left: the same in the symbol builder, a place to draw the states, and the page that shows a symbol in the state it is in while the circuit is tried | Owner |
-| SIM-3 ✓ | **A Simulation workspace** with two tabs. **Live** is the page itself, with **Operate**, **Watch** and **Script** at the right in place of the properties; run, pause, step and reset. A click on a device works it: on, off, trip, press. The drawing can't be changed while it runs, and running changes nothing in the project. **Manage** has the settings, the tests and the results (SIM-11). Design first | Built ([how](user/simulation.md#the-ribbon)): Live and Manage, with a fourth card, **Check**, for what is wrong in the circuit now | Owner |
-| SIM-4 ✓ | It never stays silent: a device with no kind stays on the page in grey, with nothing flowing through it, and is listed in Manage where it can be given one | Built ([how](user/simulation.md#tell-it-what-your-own-symbols-are)): such a device is pale, the line over the page names what is dead behind it, and **Give it a kind…** is there and in Manage ▸ Settings | Owner |
-| SIM-5 | **Operate and Watch.** Operate holds what you drive: breakers, switches, buttons, a toggle for each digital PLC output and a slider for each analogue one. Watch holds what answers: PLC inputs with their state or value, contactors, lamps, loads. A right-click on the page adds a device to either, to the graph or to the script. Anything can be forced and let go, with a mark on the page and **Release all** | Built but for **Release all** ([how](user/simulation.md#operate-and-watch)): a forced channel is let go one by one with **Stop forcing**, and **Mend all** puts right what was cut, lost or tripped | Owner |
-| SIM-6 ✓ | **The graph,** a panel at the bottom that only a simulation has, hidden until it is asked for: the items you pick over time on one scale, on and off as well as values, with two cursors that read the time between them, and saved as a picture or CSV | Built ([how](user/simulation.md#the-graph)) | Owner |
-| SIM-7 ✓ | **Test scripts** of numbered steps: what is done (turn on, off, trip, press, set, ramp, wait) with what must be true under it (on, off, above, below, within a time), written `-K01 = ON`. **Add step** opens a list of ready-made steps; a step is removed, or moved by its grip while nothing runs. A device is typed, or added from the page with **Add to script** in its right-click menu; the step follows the device when its tag changes. The **Script** card at the side is for up to 15 steps; a longer test is built in Manage, and the card follows it with play, pause and stop. A test is in the project only when a person presses **Add to project**: it is kept as an image is, an item of its own in the file, and the history holds its name and the link, never its steps. A run and its result are never stored there. A test and a result are saved to a file as JSON, and a test is loaded from one. A failed step says what was expected and what was found. Agents and the command line run the same scripts. Stores | Built ([how](user/simulation.md#a-test-step-by-step), [design](design/kept-tests.md)): **Add to project** keeps a test, and the settings that the tests share, in the project; an agent has the same with `addtest` | Owner |
-| SIM-8 ✓ | Faults to try: **Cut wire**, then a click on any wire, and a click to mend it; a supply lost, whichever you pick; a contact that welds; a breaker that trips. They can be steps of a test too, and show whether the feedback loop and the second channel do their job | Built ([how](user/simulation.md#the-ribbon)): **Cut wire**, **Supply lost** and **Mend all** in the ribbon, the faults of a device with a right-click, and all of them as steps of a test | Owner |
-| SIM-10 ✓ | **What flows, drawn on the page:** each potential in its colour while it is live, the way the current goes, and volts and amps on the wires, each switched on and off. The figures come from the supplies and the ratings of the loads: a steady picture, not a wave form, and a figure that is not known is left out | Built ([how](user/simulation.md#what-the-page-shows)): `≥` stands before amps that are at least so much | Owner |
-| SIM-11 ✓ | **Manage,** with the tabs Tests, Results and Settings: the tests in a list at the left, many small ones, each with notes, repeats and faults, **Run all**; how each went, with its page, its graph and the runs before it, kept on this computer; how a trial runs (speed, step, how each device stands at the start); and a PDF of the results made by hand, a summary and then a page for each test you tick. A run or a result is never put in the project | Built ([how](user/simulation.md#the-tests-of-a-project), [Results](user/simulation.md#results)). How often a test repeats is typed in its text | Owner |
-| SIM-12 ✓ | **What would go wrong, goes wrong.** A breaker, a fuse or a supply that carries more than its rating trips by itself after a time; a device on more voltage than it is made for (400 V on a 230 V motor) breaks; one on too little does not pull in. It flashes on the page and says why in one line, and stays so until it is reset or mended. A test can wait for it. The times are simple to start with, and come from the trip curves once CHK-52 has them | Built ([how](user/simulation.md#check)). Its trip times are round figures, the same for any curve, until CHK-52 has the curves | Owner |
-| SIM-19 | **Names that hide a device:** one name behind two breakers, typed twice by mistake, is told; so is a feeder that goes out to a terminal when no intake is drawn, which the guide explains as well | With one breaker off, everything on that name stays live through the other, and nothing is said. A lone feeder is read as the intake | Review of the simulation |
-| SIM-20 | **No note on a right drawing:** a change-over between two intakes, a control transformer with one side of its secondary on earth, and lines of one phase each typed 230 V, which are told to need their place in the three phases | Each of the first two gets a warning; between the last there is no voltage, so a 400 V motor stands still and nothing says why | Review of the simulation |
-| SIM-21 | **Currents that divide:** two poles in parallel share the current, a breaker with no rating is told before it is tried, and a trip in one circuit leaves the times of the others alone | One pole carries it all and may trip; a breaker with no rating never trips; every overload's time starts again | Review of the simulation |
-| SIM-22 | **Quick on the largest projects:** a relay that moves works out only the part of the circuit it can reach, and the bar shows when the simulation runs slower than the speed picked | The whole circuit is worked out at each move; time that is dropped is not shown | Review of the simulation |
-| SIM-23 | **A test that runs the circuit:** each device in turn is opened in random circuits, and what is still live is compared with what was told; the growth of every pass is counted | The rule is tested on circuits that are read, not run; one pass is not counted | Review of the simulation |
-| SIM-24 | **Test pulses in the simulation:** a pulse goes from the point or the PLC channel that gives it to the input that expects it, by its name, as PLC-55 sets it and Checks reads it, and an input that gets another pulse or a plain supply does not go on | A pulse output is read as a steady supply; Checks alone tells two pulses that meet, or one at the wrong input | The simulation |
-| SIM-25 | **A selector with a spring** (I-0-II): it goes back from a position by itself, from one side or from both. Stores | A selector stays where it is put | Owner |
 | TOOL-32 | macOS and a browser looked into: a written answer, with what each would cost to make and to keep, before anything is built. A page to try it in the browser is TOOL-49 | Desktop only, Windows and Linux; the website speaks of a sandbox | Owner |
+| SIM-17 | **The machine itself, from a plant simulation:** it reads the motors and valves and gives the sensors back | Not built | Owner |
 
-## Release 0.7.0: proof for the finished machine
+## Release 0.8.1: proof for the finished machine
 
 The figures an inspector asks for, and the sheet filled in at the test. It needs a wire to hold its figures (WIR-110), and nothing else before it.
 
@@ -752,10 +784,10 @@ The figures an inspector asks for, and the sheet filled in at the test. It needs
 | REP-20 | **As-built:** a set of drawings marked as built, with who changed what on site. Stores | Not built | Owner |
 | REP-38 | **Redlines:** changes marked by hand on a print or a PDF, taken over one by one, with a log of them | Not built | Owner |
 
-## Release 0.7.1: wires on the panel
+## Release 0.8.2: wires on the panel
 
 Every wire takes its way through the trunking, so its length, the fill of each run and the workshop's cut list are known and not guessed.
-It needs the panel symbols of 0.4.0, where each terminal has its place.
+It needs the panel symbols of 0.5.0, where each terminal has its place.
 
 **In this order:** PAN-36, then PAN-4 and PAN-48 from its routes, then PAN-19 and PAN-50.
 
@@ -770,41 +802,21 @@ It needs the panel symbols of 0.4.0, where each terminal has its place.
 
 ## When the format is fixed
 
-From 0.5.0 the project file is fixed: a release opens every file an earlier release from 0.5.0 on wrote. Until
+From 0.6.0 the project file is fixed: a release opens every file an earlier release from 0.6.0 on wrote. Until
 then it may change, and older files need not open. After it a row may only **add** to the file, and never changes what is there. These
-will: DRW-24, DRW-16, REP-30 and PLC-15 in 0.5.1, SIM-7 and SIM-11 in 0.6.0, CHK-52 and REP-20 in 0.7.0, PAN-36, PAN-48, PAN-19 and PAN-39
-in 0.7.1. No room is kept for them beforehand (FIL-13 stays dropped). It is fixed when FIL-3, FIL-4, FIL-8, FIL-11, FIL-19 and FIL-52 to
+will: DRW-24, DRW-16, REP-30 and PLC-15 in 0.8.0, CHK-52 and REP-20 in 0.8.1, PAN-36, PAN-48, PAN-19 and PAN-39
+in 0.8.2. No room is kept for them beforehand (FIL-13 stays dropped). It is fixed when FIL-3, FIL-4, FIL-8, FIL-11, FIL-19 and FIL-52 to
 FIL-55 are done; they are what is left of [the format release](archive/plans/release-0.2.8.md). A damaged file already opens read-only at
 what is sound (FIL-12).
 
-## Release 0.7.2: the drawing and the PLC program together
-
-A stretch goal, after the simulation. The PLC program runs in its own software, and the simulated drawing plays the machine it is wired to. ECADCraft never writes to a PLC a
-person has not approved by name for tests, and no address or login goes in the project file. SIM-13 comes first, as the others use it.
-
-| # | What you get | Today | From |
-| --- | --- | --- | --- |
-| SIM-13 | **The simulation worked from outside:** its PLC outputs set and its PLC inputs read, digital and analogue, by the variable name each channel has. While connected a name is picked from the list the PLC gives, and a pairing is suggested where one matches the drawing; while not connected it is typed, and checked at the next connection. A channel with no name is listed Under **PLC integration** a **Setup** button opens the short how-to, with this computer's own address (its NetId for ADS) to copy and paste into the PLC's route | Not built | Owner |
-| PLC-56 | **The PLC's own names in the PLC workspace:** while connected, the column **PLC variable** offers the names the PLC has, of a fitting type, and marks a name the PLC does not have. **Connect** and **Disconnect** are there too: one link, shared with the simulation. Live values, and switching a channel on or off, stay in the simulation | A name can only be typed, made or imported there | Owner |
-| SIM-15 | **ADS for TwinCAT, built in, first:** the program keeps its inputs and outputs in a global variable list, its cards are switched off, and ECADCraft writes the inputs and reads the outputs by name. Nothing is written to a PLC that was not approved by name. To try first: a real PLC program with such a list. A PLC that runs slower than real time is noticed and said, with what to do: TwinCAT's user-mode runtime slows down while its window is minimised | Not built | Owner |
-| SIM-14 | **OPC UA, built in, after ADS,** for the PLCs of other makers: ECADCraft connects to the PLC's own server. Design first. The libraries found are MPL-2.0, so the owner's yes to the licence comes first | Not built | Owner |
-| SIM-16 | **The drawing's PLC in TwinCAT,** after both: the nodes and slots of the project written out as its I/O, so that a simulated scan finds them and they are linked as real ones are. It needs TwinCAT's real-time runtime, with a network port each for the PLC and the simulated cards, or a second computer. Goes with PLC-16 | Not built | Owner |
-| UI-75 | **The third level of the learning path, Expert** (UI-36): the conveyor with a PLC, its network, tests in the simulation's Manage, the link to the PLC and to 3D, up to a full drawing pack and a PLC set up and tested | Not built | Owner |
-| SIM-17 | **The machine itself, from a plant simulation:** it reads the motors and valves and gives the sensors back | Not built | Owner |
-
 ## Deferred
 
-Agreed ideas for after 0.7.1, most likely 0.8.0: the app opened to others. The owner places them; none is dropped.
+Agreed ideas for after 0.8.2. The owner places them; none is dropped.
 
-**Plugins and agents**
+**Agents**
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
-| TOOL-20 | After the first public release, plugins: others can add to the app without its code being changed. A design agreed with the owner comes before any building: what a plugin may reach (only the app's own commands, the folders a person approves, no network), what the person is shown when it is installed, forms and panels drawn by the app, one undo for each run, limits on memory and time | Not designed. The lessons of building one for SolidCraft are the start | Owner |
-| TOOL-41 | Plugins: how one runs: only the app's own commands, the folders a person approves, no network, one undo for each run, limits on memory and time | Not built | Owner |
-| TOOL-42 | Plugins: installing one, and what the person is shown and asked | Not built | Owner |
-| TOOL-45 | Plugins: forms and panels of their own, drawn by the app | Not built | Owner |
-| UI-25 | A ribbon tab of one's own, with the buttons a person picks; looked into with the plugins (TOOL-20), after the first public release | Not built | Owner |
 | AGT-4 | A chat with an agent inside the app, with forms and choices drawn in it | Not built | Owner |
 
 **Files and history**
@@ -834,7 +846,7 @@ Agreed ideas for after 0.7.1, most likely 0.8.0: the app opened to others. The o
 | UI-15 | Every control named for a screen reader, checked by using one | Partly | Review |
 
 Out of scope on purpose: hazardous areas, functional-safety calculations, and a 3D program of our own. 3D panel layout is done in
-SolidCraft, through the panel exchange file. A simulation (0.6.0) shows how a circuit behaves; it is never a proof of functional safety,
+SolidCraft, through the panel exchange file. A simulation (0.4.0) shows how a circuit behaves; it is never a proof of functional safety,
 and says so.
 
 **Simulation**
@@ -851,7 +863,8 @@ first; one's own keys and settings in a file are added (UI-68, SET-18).
 
 ## Dropped
 
-Decided against, so nobody builds them again: terminal sides called inside and outside; a "generated on" date in the title
+Decided against, so nobody builds them again: the drawing's nodes and slots written out as TwinCAT's I/O (SIM-16: more trouble
+than it is worth; reading one in is a plugin's job, PLC-51); terminal sides called inside and outside; a "generated on" date in the title
 block; automatic wire numbers by default; Git merge drivers for project files; symbols matched to the reference pack's look; opening older
 files before the first public release; a terminal strip bought ready made as one part (TER-40: a terminal is bought like any other part, by unit
 and pack); a PLC channel that stores which device it is for (its wires say it); working on
@@ -868,7 +881,7 @@ zones, rails and trunking at an angle, extend, offset and break, a separate wire
 its own went from the rows that held them.
 
 Dropped on 27 December 2026: a live link with SolidCraft (PAN-18: files both ways are enough), and room kept in the records for what later
-releases store (FIL-13: the file changes freely until 0.5.0), and snapshots kept apart from the program's own types (FIL-6: two copies of every
+releases store (FIL-13: the file changes freely until 0.6.0), and snapshots kept apart from the program's own types (FIL-6: two copies of every
 type to keep in step; looked at again only if old files need it once they have to open).
 
 Reopened on 28 December 2026, once 0.3.0 was in use: one more unit for a part, the pack (it was REP-22, now DEV-92). The rest of the lists
@@ -1466,7 +1479,7 @@ A real job from the first page to an issued book and a tested panel, with no hal
 - the branch that leaves CADCraft is merged, and the repository is reorganised once: no seam, ECAD at the root, without the CADCraft
   workspace or its documents, licence and copyright notices kept. Full testing follows;
 - the project file is converted to its compact form (FIL-5). It may still change after that, and an older file need not open, until
-  [the format is fixed](#when-the-format-is-fixed) in 0.5.0.
+  [the format is fixed](#when-the-format-is-fixed) in 0.6.0.
 
 **Project and tests**
 
