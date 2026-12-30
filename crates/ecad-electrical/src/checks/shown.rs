@@ -4,6 +4,7 @@
 //! - A check is about the object it points at, the objects its sentence names and the page it is on.
 //! - A row of a net (two potentials joined, two numbers) is about every wire and connection point of that net, whichever of
 //!   them it points at.
+//! - A row that counts over the project is about each thing it counts ([`super::counted`]).
 //! - A device has the rows of its connection points, of the lines that end on them and of its symbols; a wire those of its
 //!   line; a cable those of its ends and cores.
 
@@ -15,8 +16,8 @@ use super::{About, Check, Fix, Kind, Object};
 use crate::plc::PlcFix;
 
 /// What a check can be about: an object of the project, or a net, which has no stored id.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub(super) enum Place {
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub(crate) enum Place {
     About(About),
     Net(NetKey),
     /// A channel of a PLC slot, which has no stored id.
@@ -38,7 +39,7 @@ fn of_a_net(kind: Kind) -> bool {
     )
 }
 
-/// What `check` is about.
+/// What `check` is about, beside what it counts.
 pub(super) fn places(doc: &Document, check: &Check) -> Vec<Place> {
     let mut about = Vec::new();
     about.extend(check.object.about());
@@ -121,6 +122,6 @@ impl Shown {
 
     /// Whether `check` is about it.
     pub fn has(&self, doc: &Document, check: &Check) -> bool {
-        places(doc, check).iter().any(|p| self.0.contains(p))
+        check.said.counted().is_some_and(|c| self.0.iter().any(|p| c.has(p))) || places(doc, check).iter().any(|p| self.0.contains(p))
     }
 }

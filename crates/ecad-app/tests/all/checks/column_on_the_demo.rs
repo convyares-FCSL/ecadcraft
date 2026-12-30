@@ -18,7 +18,7 @@ use crate::shell::on_the_demo::{H, open_core};
 
 /// The demo in a full window, with a core left open and L1 joined to L2 by a jumper bar: errors on a strip, on two of its
 /// terminals and on the wires that land there.
-fn demo(tag: &str) -> (tempfile::TempDir, H, Deltas) {
+pub(super) fn demo(tag: &str) -> (tempfile::TempDir, H, Deltas) {
     let tmp = tempfile::Builder::new().prefix(&format!("ecad-checks-column-{tag}-")).tempdir().unwrap();
     let path = crate::checks::ui::demo_file(tmp.path());
     let deltas = Deltas::default();
@@ -48,12 +48,12 @@ fn addressed_twice(h: &mut H) -> DeviceId {
     slot
 }
 
-fn show(h: &mut H, list: ListsView) {
+pub(super) fn show(h: &mut H, list: ListsView) {
     h.state_mut().show_list(list);
     h.run_steps(6);
 }
 
-fn open(h: &mut H) -> (Document, Vec<Check>) {
+pub(super) fn open(h: &mut H) -> (Document, Vec<Check>) {
     let p = h.state().project().unwrap().clone();
     let rows = p.read(&mut h.state_mut().cad.session, |p, _| p.kept_checks().expect("the checks are read").rows().cloned().collect()).unwrap();
     (doc(h), rows)
@@ -172,6 +172,8 @@ fn an_edit_renews_only_the_rows_it_reaches() {
 #[test]
 fn the_column_sorts_by_severity_and_is_hidden_like_any_other() {
     let (_tmp, mut h, _) = demo("sort");
+    // With fields required, every device of the demo leaves one blank.
+    ok(&mut h, "requirenofields");
     show(&mut h, ListsView::Devices);
     let v = &mut h.state_mut().panel.devices;
     v.table.view.set_sort(&v.source, Some((CHECKS, Dir::Asc)));

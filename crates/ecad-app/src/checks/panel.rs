@@ -310,17 +310,18 @@ impl ChecksPanel {
         if self.found.0 != key || self.found.1.len() >= FOUND_KEPT {
             self.found = (key, BTreeMap::new());
         }
-        if let Some(rows) = self.found.1.get(of) {
-            return crate::checks::Found { reading: false, rows: rows.clone() };
-        }
         let doc = p.ledger.document();
+        let off = self.marks.1.off(doc, of);
+        if let Some(rows) = self.found.1.get(of) {
+            return crate::checks::Found { rows: rows.clone(), off, ..Default::default() };
+        }
         let shown = Shown::new(doc, of.iter().copied());
         let checks = ecad_electrical::checks::sort(doc, kept.rows().filter(|c| shown.has(doc, c)).cloned().collect());
         let mut places = ecad_model::naming::numbering::Places::new(doc);
         let rows = checks.into_iter().map(|check| Row { locator: check.locator(&mut places), check, ignored: None });
         let rows = Arc::new(rows.collect::<Vec<_>>());
         self.found.1.insert(of.to_vec(), rows.clone());
-        crate::checks::Found { reading: false, rows }
+        crate::checks::Found { rows, off, ..Default::default() }
     }
 
     /// The page whose checks alone are listed.

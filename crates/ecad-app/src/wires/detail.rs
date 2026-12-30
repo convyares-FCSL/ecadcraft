@@ -2,7 +2,6 @@
 
 use ecad_electrical::reports::kept::WireColumn;
 use ecad_text_macros::tr;
-use ecad_widgets::prim::Tone;
 
 use crate::shell::app::App;
 use crate::wires::list::{COLOUR, SIZE, WIRE_TYPE};
@@ -14,7 +13,6 @@ pub(crate) fn wire(t: &App, k: usize) -> Option<Detail> {
     let rows = &v.source.rows;
     let number = rows.text(k, WireColumn::WireNumber.header());
     let (from, to, page) = (rows.text(k, WireColumn::From.header()), rows.text(k, WireColumn::To.header()), rows.text(k, WireColumn::Page.header()));
-    let says = rows.rows.get(k).map(|r| r.iter().filter_map(|c| c.flag.clone()).map(|f| (f, Tone::Warning)).collect()).unwrap_or_default();
     let (cable, core) = (rows.text(k, WireColumn::Cable.header()), rows.text(k, WireColumn::Core.header()));
     let cable = if core.is_empty() { cable } else { format!("{cable} core {core}") };
     // The hints: a number is given by the numbering ("auto") unless it is provisional; a
@@ -33,11 +31,10 @@ pub(crate) fn wire(t: &App, k: usize) -> Option<Detail> {
         subtitle: kind_line(tr!("cables.list.wire"), &[&rows.text(k, WireColumn::Potential.header()), &format!("{from} \u{2192} {to}")]),
         go: v.gos.get(k).copied().flatten().map(|(pg, at)| (page.clone(), Go::Place(pg, at))),
         about: v.source.ids.get(k).copied().map(About::Wire).into_iter().collect(),
-        says,
+        says: Vec::new(),
         editor: false,
         slot: false,
         cable_editor: None,
-        core_fixes: Vec::new(),
         page_first: false,
         sections: vec![
             Section {

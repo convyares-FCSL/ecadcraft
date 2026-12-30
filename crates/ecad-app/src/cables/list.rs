@@ -86,8 +86,6 @@ pub struct CablesSource {
     /// Each row's cable, and the rating results.
     pub ids: Vec<CableId>,
     pub rating: crate::wires::list::RatingCopy,
-    /// Each row's open cores, read with the copy.
-    pub open: Vec<Vec<ecad_electrical::styles::cable::OpenCore>>,
     /// Each row's drawn state and planned ends, from the cable rows.
     pub info: Vec<RowInfo>,
     /// Each row's cable type, by name (empty: none): the Type column shows and picks it.
@@ -153,7 +151,6 @@ impl Default for CablesSource {
             rows: ReportRows::default(),
             ids: Vec::new(),
             rating: Default::default(),
-            open: Vec::new(),
             info: Vec::new(),
             words: Vec::new(),
             find: String::new(),
@@ -805,14 +802,6 @@ impl CablesView {
         self.colours_of = want;
         let c = &mut self.cores;
         c.colours = selected.map(|k| cable::core_colours(doc, k)).unwrap_or_default();
-        // Each cable's open cores, read when the project changed (as the cable copy is).
-        // A cable not drawn has no open cores.
-        let open: Vec<Vec<ecad_electrical::styles::cable::OpenCore>> =
-            self.ids.iter().map(|k| if ecad_electrical::cables::is_drawn(doc, *k) { cable::open_cores(doc, *k) } else { Vec::new() }).collect();
-        if open != self.source.open {
-            self.source.open = open;
-            self.table.update(&self.source, Changed::All);
-        }
         // The editor's copy of the selected cable.
         match selected {
             Some(k) => self.edit.set_copy(crate::cables::editor::copy(doc, k)),
@@ -913,13 +902,12 @@ impl CablesView {
         self.table.selection.cursor().or_else(|| self.table.selection.keys().iter().next().copied())
     }
 
-    /// The footer's counts: cables, cables with a check, cables without a length.
-    pub fn counts(&self) -> (usize, usize, usize) {
+    /// The footer's counts: cables, cables without a length.
+    pub fn counts(&self) -> (usize, usize) {
         let keys = &self.source.rows.keys;
-        let flagged = keys.iter().filter(|k| self.source.rows.flag(**k).is_some()).count();
         let lengths = self.source.rows.headers.contains(&CableColumn::Length.header());
         let no_length = keys.iter().filter(|k| !lengths || self.source.rows.text(**k, CableColumn::Length.header()).is_empty()).count();
-        (keys.len(), flagged, no_length)
+        (keys.len(), no_length)
     }
 
     /// The core picked in Cores, by its label, while the person last clicked there.

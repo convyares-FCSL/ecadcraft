@@ -33,6 +33,8 @@ pub struct RowChecks {
     seen: Option<u64>,
     /// The checks were read at least once.
     known: bool,
+    /// How many of the list's rows have a check, and the worst of them.
+    with: (usize, Option<Severity>),
     asked: Option<Asked>,
 }
 
@@ -42,14 +44,15 @@ impl RowChecks {
         self.seen = None;
     }
 
-    /// The mark of the row that is `of`; blank while the checks are being read, a tick where there is none, and `- - -` for a
-    /// row no check can name.
+    /// The mark of the row that is `of`; blank while the checks are being read, a tick where they were read and found nothing, and
+    /// `- - -` for a row no check looks at.
     pub(crate) fn cell(&self, of: &[About]) -> Cell {
         if of.is_empty() {
             return Cell::NotApplicable;
         }
         match self.marks.of(of) {
             _ if !self.known => Cell::Empty,
+            None if !self.marks.looked_at(of) => Cell::NotApplicable,
             None => Cell::Badge("\u{2713}".into(), Tone::Ok),
             Some(m) => {
                 let (text, tone) = match m.worst {
@@ -65,6 +68,17 @@ impl RowChecks {
     /// The mark of the row that is `of`.
     pub fn mark(&self, of: &[About]) -> Option<Mark> {
         self.marks.of(of)
+    }
+
+    /// `5 with a check`, in the tone of the worst; `None` when no row has one.
+    pub(crate) fn count_words(&self) -> Option<(String, Tone)> {
+        let (n, worst) = self.with;
+        Some((tr!("workspace.frame.flagged_with_a_check", flagged = n.to_string()), crate::checks::tone(worst?)))
+    }
+
+    /// How many of the list's rows have a check.
+    pub fn with_a_check(&self) -> usize {
+        self.with.0
     }
 
     /// How many rows had their checks read, since the list was opened (tests: only those an edit reaches).
@@ -122,6 +136,7 @@ pub trait Checked: TableSource {
 pub(crate) fn follow<S: Checked>(table: &mut Table<S::Key>, src: &mut S, doc: &Document, marks: Option<&Marks>) -> Option<Asked> {
     let asked = src.checks_mut().asked.take();
     let Some(marks) = marks else {
+        src.checks_mut().with = (0, None);
         if std::mem::take(&mut src.checks_mut().known) {
             src.checks_mut().copied();
             table.update(src, Changed::All);
@@ -134,6 +149,8 @@ pub(crate) fn follow<S: Checked>(table: &mut Table<S::Key>, src: &mut S, doc: &D
         let first = !std::mem::replace(&mut src.checks_mut().known, true);
         let other: BTreeSet<Vec<About>> = src.checks_mut().marks.follow(doc, marks, rows.iter().map(|(_, of)| of.clone()));
         src.checks_mut().seen = now;
+        let on: Vec<Severity> = rows.iter().filter_map(|(_, of)| src.checks().mark(of)).map(|m| m.worst).collect();
+        src.checks_mut().with = (on.len(), on.into_iter().min());
         if first {
             table.update(src, Changed::All);
         } else if !other.is_empty() {
@@ -174,7 +191,10 @@ impl App {
                     strips.or(follow(&mut r.connection_points.table, &mut r.connection_points.source, doc, marks))
                 }
                 ListsView::Plc if tab == Tab::Network => follow(&mut r.io.net_table, &mut r.io.net, doc, marks),
-                ListsView::Plc => follow(&mut r.io.table, &mut r.io.source, doc, marks),
+                ListsView::Plc => {
+                    r.io.follow_tiles(doc, marks);
+                    follow(&mut r.io.table, &mut r.io.source, doc, marks)
+                }
                 ListsView::Connectors | ListsView::TerminalList | ListsView::IoList => r.plain_mut(lists).and_then(|l| l.follow_marks(doc, marks)),
                 ListsView::Wires => follow(&mut r.wires.table, &mut r.wires.source, doc, marks),
                 ListsView::Cables => {

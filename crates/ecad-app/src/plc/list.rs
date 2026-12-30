@@ -16,7 +16,8 @@
 //! carries its sync state from the kept index (`Plc::sync`).
 
 use crate::checks::column::Checked as _;
-use ecad_electrical::checks::About;
+use ecad_electrical::checks::marks::{self, Marks, RowMarks};
+use ecad_electrical::checks::{About, Severity};
 use ecad_text_macros::{en, tr};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -704,7 +705,9 @@ pub(crate) enum TileLink {
 }
 
 /// A tile as the strip draws it, and what its links do.
-fn strip_tile(t: &Tile, numbers: &[String], writable: bool, doc: &Document, colours: &Colours) -> (strip::Tile, Vec<Vec<TileLink>>) {
+fn strip_tile(
+    t: &Tile, numbers: &[String], writable: bool, doc: &Document, colours: &Colours, mark: Option<marks::Mark>,
+) -> (strip::Tile, Vec<Vec<TileLink>>) {
     let name = format!("ecad.plc.tile.{}", t.element());
     let mut lines = Vec::new();
     let mut acts = Vec::new();
@@ -723,10 +726,15 @@ fn strip_tile(t: &Tile, numbers: &[String], writable: bool, doc: &Document, colo
             }]);
             acts.push(vec![TileLink::Place { slot_number: t.slot_number.unwrap_or(0) }]);
         }
-        TileKind::Slot(c) if t.checks > 0 => {
-            let words =
-                if t.checks == 1 { tr!("plc.list.n1_check").to_string() } else { tr!("plc.list.checks_checks", checks = t.checks.to_string()) };
-            lines.push(vec![Link { text: words, tone: Tone::Error, enabled: true, tip: None, name: format!("{name}.checks") }]);
+        TileKind::Slot(c) if let Some(m) = mark => {
+            let n = m.errors + m.warnings + m.notes;
+            let tone = match m.worst {
+                Severity::Error => Tone::Error,
+                Severity::Warning => Tone::Warning,
+                Severity::Note => Tone::Accent,
+            };
+            let words = if n == 1 { tr!("plc.list.n1_check").to_string() } else { tr!("plc.list.checks_checks", checks = n.to_string()) };
+            lines.push(vec![Link { text: words, tone, enabled: true, tip: None, name: format!("{name}.checks") }]);
             acts.push(vec![TileLink::Checks(c)]);
         }
         TileKind::Slot(_) => {}
@@ -841,6 +849,8 @@ pub struct IoView {
     pub chip: usize,
     /// The shown chip's tiles, as read and as the strip draws them, and what their links do.
     pub tiles: Vec<Tile>,
+    /// The checks on their slots.
+    tile_marks: RowMarks,
     pub strip: Vec<strip::Tile>,
     /// Each tile's symbols, first page first: selecting a tile selects them, so the inspector
     /// shows the slot.
@@ -986,6 +996,7 @@ impl Default for IoView {
             chips: Vec::new(),
             chip: 0,
             tiles: Vec::new(),
+            tile_marks: RowMarks::default(),
             strip: Vec::new(),
             symbols: Vec::new(),
             links: Vec::new(),
@@ -1251,7 +1262,11 @@ impl IoView {
         }
         self.totals = self.chips.get(self.chip).map(|c| counts_words(overview::chip_counts(plc, c))).unwrap_or_default();
         self.numbers = tiles.iter().map(|t| Self::numbers_of(doc, t)).collect();
-        let made: Vec<_> = tiles.iter().zip(&self.numbers).map(|(t, n)| strip_tile(t, n, self.source.writable, doc, &self.source.colours)).collect();
+        let made: Vec<_> = tiles
+            .iter()
+            .zip(&self.numbers)
+            .map(|(t, n)| strip_tile(t, n, self.source.writable, doc, &self.source.colours, self.mark_of(t)))
+            .collect();
         self.strip = made.iter().map(|(t, _)| t.clone()).collect();
         self.links = made.into_iter().map(|(_, l)| l).collect();
         self.symbols = tiles.iter().map(|t| symbols_of(doc, t)).collect();
@@ -1598,13 +1613,39 @@ impl IoView {
         }
     }
 
+    /// The checks on the slot of tile `t`: the mark its row has in any list.
+    fn mark_of(&self, t: &Tile) -> Option<marks::Mark> {
+        self.tile_marks.of(&[About::Device(t.slot()?)])
+    }
+
+    /// Bring the count of checks on the tiles up to date with `marks`; none while the checks are being read.
+    pub(crate) fn follow_tiles(&mut self, doc: &Document, marks: Option<&Marks>) {
+        let slots: Vec<Vec<About>> = self.tiles.iter().filter_map(Tile::slot).map(|c| vec![About::Device(c)]).collect();
+        let other = match marks {
+            Some(marks) => self.tile_marks.follow(doc, marks, slots),
+            None => {
+                self.tile_marks = RowMarks::default();
+                return;
+            }
+        };
+        for i in 0..self.tiles.len() {
+            let Some(t) = self.tiles.get(i).filter(|t| t.slot().is_some_and(|c| other.contains(&vec![About::Device(c)]))) else { continue };
+            let Some(numbers) = self.numbers.get(i) else { continue };
+            let (tile, links) = strip_tile(t, numbers, self.source.writable, doc, &self.source.colours, self.mark_of(t));
+            if let (Some(b), Some(c)) = (self.strip.get_mut(i), self.links.get_mut(i)) {
+                (*b, *c) = (tile, links);
+            }
+        }
+        self.mark_also();
+    }
+
     /// A page renumbered: the link words of the tiles whose numbers moved.
     fn renumbered(&mut self, doc: &Document) {
         for i in 0..self.tiles.len() {
             let Some(t) = self.tiles.get(i) else { continue };
             let now = Self::numbers_of(doc, t);
             if self.numbers.get(i) != Some(&now) {
-                let (st, links) = strip_tile(t, &now, self.source.writable, doc, &self.source.colours);
+                let (st, links) = strip_tile(t, &now, self.source.writable, doc, &self.source.colours, self.mark_of(t));
                 if let (Some(b), Some(c), Some(d)) = (self.strip.get_mut(i), self.links.get_mut(i), self.numbers.get_mut(i)) {
                     *b = st;
                     *c = links;

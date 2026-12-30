@@ -70,6 +70,7 @@ mod cable_lines;
 pub mod cables;
 pub mod choice;
 pub mod coils;
+pub mod counted;
 pub(crate) mod devices;
 mod grid;
 pub mod images;

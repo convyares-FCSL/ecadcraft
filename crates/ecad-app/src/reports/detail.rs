@@ -55,7 +55,6 @@ pub(crate) fn report(t: &App, k: usize) -> Option<Detail> {
         editor: false,
         slot: false,
         cable_editor: None,
-        core_fixes: Vec::new(),
         page_first: false,
         sections: vec![Section {
             title: tr!("reports.detail.contents"),

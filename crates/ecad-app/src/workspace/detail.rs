@@ -589,11 +589,9 @@ pub(crate) struct Detail {
     pub(crate) go: Option<(String, Go)>,
     /// What it is, as Checks knows it: the checks on these are shown. Empty for what no check can be about (a report).
     pub(crate) about: Vec<About>,
-    /// What its list says of its state beside its checks. What is wrong with it (a tone of error or warning) is shown only
-    /// while Checks has nothing on it, so a fault is said once.
+    /// What its list says of its state (`2 spare cores`), under its checks at the head. None is a check: those are only what
+    /// Checks has on `about`.
     pub(crate) says: Vec<(String, Tone)>,
-    /// The open cores' fixes, as buttons under the checks.
-    pub(crate) core_fixes: Vec<ecad_electrical::checks::Fix>,
     /// The Devices row's property editor goes after the head.
     pub(crate) editor: bool,
     /// A PLC slot: its Identity is the slot editor's (tag, description, type, node, slot, start).
@@ -606,16 +604,12 @@ pub(crate) struct Detail {
 }
 
 impl Detail {
-    /// What the panel says is wrong with it or worth knowing: what Checks found, row for row, then what its list says.
+    /// What Checks found on it, row for row.
     fn said(&self, found: &crate::checks::Found) -> Vec<(String, Tone)> {
         if found.reading && !self.about.is_empty() {
             return vec![(tr!("plc.detail.checks_being_read").to_string(), Tone::Neutral)];
         }
-        let mut out: Vec<(String, Tone)> =
-            found.rows.iter().map(|r| (crate::checks::line(&r.check), crate::checks::tone(r.check.severity()))).collect();
-        let none = out.is_empty();
-        out.extend(self.says.iter().filter(|(_, t)| none || !matches!(t, Tone::Error | Tone::Warning)).cloned());
-        out
+        found.rows.iter().map(|r| (crate::checks::line(&r.check), crate::checks::tone(r.check.severity()))).collect()
     }
 }
 
@@ -647,10 +641,11 @@ fn detail(t: &App, key: Option<Selected>) -> Option<Detail> {
     if t.panels_shown() {
         let (id, tag) = t.panels_picked()?;
         let (enc, described) = t.shell.panels.picked_enclosure.as_ref()?;
+        // Its checks are those its row counts; what is on its page is said there.
         let page = t.shell.panels.picked().and_then(|r| r.page.as_ref().map(|p| p.0));
         let heat = crate::power::heat_form::section(t, id);
         let mut d = crate::panels::enclosure_detail(id, &tag, (enc, described), heat, None, page);
-        d.about = std::iter::once(About::Enclosure(id)).chain(page.map(About::Page)).collect();
+        d.about = vec![About::Enclosure(id)];
         return Some(d);
     }
     if let Some((id, v)) = t.panel_page_enclosure() {
@@ -1600,6 +1595,13 @@ fn check_card(t: &mut App, ui: &mut egui::Ui, rect: Rect, key: crate::checks::li
     }
 }
 
+/// Every check the panel shows of the row picked, as it words them; `None` when it shows none of a list's rows (tests: the
+/// same as the row's mark).
+pub fn checks_listed(t: &mut App) -> Option<Vec<String>> {
+    let about = detail(t, selected_key(t))?.about;
+    Some(t.checks_on(&about).rows.iter().map(|r| crate::checks::line(&r.check)).collect())
+}
+
 /// [`show`] for the row `key` (Draw's one selected cable shows the Cables detail so).
 pub fn show_with(t: &mut App, ui: &mut egui::Ui, rect: Rect, key: Option<Selected>) {
     // The list last shown keeps its row picked while a tab that is no list shows another object.
@@ -1708,6 +1710,10 @@ pub fn show_with(t: &mut App, ui: &mut egui::Ui, rect: Rect, key: Option<Selecte
             // One check line: the first (the worst is listed first), and how many more there are.
             match said.split_first() {
                 None if d.about.is_empty() => {}
+                None if found.off => {
+                    let words = tr!("workspace.detail.checks_off_on_its_page");
+                    panel::status_pill(ui, Tone::Neutral, words, words);
+                }
                 None => {
                     let words = tr!("workspace.detail.no_checks_on_title", title = d.title.to_string());
                     panel::status_pill(ui, Tone::Ok, &words, &format!("\u{2713} {words}"));
@@ -1730,6 +1736,9 @@ pub fn show_with(t: &mut App, ui: &mut egui::Ui, rect: Rect, key: Option<Selecte
                         }
                     });
                 }
+            }
+            for (words, tone) in &d.says {
+                panel::status_pill(ui, *tone, words, words);
             }
             ui.add_space(space::S);
             rule(ui);
@@ -1787,11 +1796,11 @@ pub fn show_with(t: &mut App, ui: &mut egui::Ui, rect: Rect, key: Option<Selecte
                     rule(ui);
                 }
             }
-            // Checks, at the foot: every check on it, each with its go-to, and its open cores' fixes.
-            if said.len() > 1 || !found.rows.is_empty() || !d.core_fixes.is_empty() {
+            // Checks, at the foot: every check on it, each with its go-to, an open core with its fix.
+            if !found.rows.is_empty() {
                 let id = egui::Id::unique("ecad.project.detail.checks");
                 if section_head(ui, id, tr!("cables.list.checks"), &said.len().to_string()) {
-                    // What Checks found comes first in `said`, row for row.
+                    // Row for row what Checks found.
                     let mut lines = said.iter();
                     for together in crate::inspector::check_card::by_notes(&found.rows) {
                         let lines = lines.by_ref().take(together.len()).collect::<Vec<_>>();
@@ -1800,6 +1809,11 @@ pub fn show_with(t: &mut App, ui: &mut egui::Ui, rect: Rect, key: Option<Selecte
                         }
                         for (r, (words, tone)) in together.iter().zip(lines) {
                             panel::status_pill(ui, *tone, words, words);
+                            if let Some(f @ ecad_electrical::checks::Fix::CoreOpen(..)) = r.check.fix
+                                && ui.add(prim::Button::new(crate::text::label(crate::checks::panel::GO_TO_OPEN_END)).small()).clicked()
+                            {
+                                out.push(Out::Panel(crate::pages::project_panel::Action::CoreFix(f, 1)));
+                            }
                             if r.check.page.is_none() {
                                 continue;
                             }
@@ -1807,14 +1821,6 @@ pub fn show_with(t: &mut App, ui: &mut egui::Ui, rect: Rect, key: Option<Selecte
                             if ecad_widgets::control::link(ui, &format!("\u{2192} {place}")).clicked() {
                                 out.push(Out::Panel(crate::pages::project_panel::Action::GotoCheck(Box::new(r.check.clone()))));
                             }
-                        }
-                    }
-                    for (words, tone) in lines {
-                        panel::status_pill(ui, *tone, words, words);
-                    }
-                    for f in &d.core_fixes {
-                        if ui.add(prim::Button::new(crate::text::label(crate::checks::panel::GO_TO_OPEN_END)).small()).clicked() {
-                            out.push(Out::Panel(crate::pages::project_panel::Action::CoreFix(*f, 1)));
                         }
                     }
                 }

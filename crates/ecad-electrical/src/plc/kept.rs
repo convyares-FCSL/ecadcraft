@@ -4,6 +4,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::checks::counted::Counted;
+use crate::checks::shown::Place;
 use crate::checks::{About, Fill, Sentence};
 use crate::devices::network;
 use ecad_model::document::effect::Effect;
@@ -102,7 +104,7 @@ pub struct Plc {
     /// Each slot's address block, worked out per CPU.
     pub blocks: BTreeMap<DeviceId, address::Block>,
     /// Used channels without an address, by node (the `no-address` count row).
-    no_address: BTreeMap<Group, usize>,
+    no_address: BTreeMap<Group, Vec<(DeviceId, u32)>>,
     /// The I/O test sheet's slots and rows.
     tests: PerWidth<Vec<testsheet::Group>>,
 }
@@ -277,9 +279,9 @@ impl Plc {
     /// Work out group `g`'s Checks rows.
     fn set_checks(&mut self, doc: &Document, g: Group, on: &mut draw::PageRuns, m: &dyn Look) {
         if self.nodes.contains_key(&g) {
-            let n = self.no_address_of(doc, g);
-            if n > 0 {
-                self.no_address.insert(g, n);
+            let of = self.no_address_of(doc, g);
+            if !of.is_empty() {
+                self.no_address.insert(g, of);
             }
         }
         let rows = self.group_checks(doc, g, on, m);
@@ -308,17 +310,17 @@ impl Plc {
     }
 
     /// Used channels of node `r`'s slots with no address, but in the slots that give none as the project gives none.
-    fn no_address_of(&self, doc: &Document, r: DeviceId) -> usize {
+    fn no_address_of(&self, doc: &Document, r: DeviceId) -> Vec<(DeviceId, u32)> {
         let on_purpose = address::Style::of_project(doc) == address::Style::None;
-        let mut n = 0;
+        let mut of = Vec::new();
         for slot in self.slots_of(r).into_iter().filter(|s| !(on_purpose && s.style == Some(address::Style::None))) {
             for (i, ch) in &slot.chans {
                 if ch.used && !ch.not_used && self.address_of(slot.id, *i).0.is_none() {
-                    n += 1;
+                    of.push((slot.id, *i));
                 }
             }
         }
-        n
+        of
     }
 
     fn tag_of(&self, c: DeviceId) -> String {
@@ -673,26 +675,29 @@ impl Plc {
         let n = self.no_node.len();
         if n > 0 {
             let said = if n == 1 { Sentence::new("1 PLC slot is in no node") } else { Sentence::new("{n} PLC slots are in no node").with("n", n) };
+            let of: Counted = self.no_node.iter().map(|c| About::Device(*c)).collect();
             out.push(Check {
                 kind: Kind::NoNode,
                 page: None,
                 at: None,
                 object: Object::None,
-                said,
+                said: said.counting(of),
                 fix: Some(Fix::Plc(DeviceId(0), PlcFix::NoNode)),
             });
         }
         out.extend(self.signal_checks());
-        let n: usize = self.no_address.values().sum();
+        let n = self.no_address.values().map(Vec::len).sum::<usize>();
         if n > 0 {
             let said =
                 if n == 1 { Sentence::new("1 used channel has no address") } else { Sentence::new("{n} used channels have no address").with("n", n) };
+            let channels = self.no_address.values().flatten();
+            let of: Counted = channels.flat_map(|(c, i)| [Place::About(About::Device(*c)), Place::Channel(*c, *i)]).collect();
             out.push(Check {
                 kind: Kind::NoAddress,
                 page: None,
                 at: None,
                 object: Object::None,
-                said,
+                said: said.counting(of),
                 fix: Some(Fix::Plc(DeviceId(0), PlcFix::NoAddress)),
             });
         }

@@ -21,6 +21,8 @@ use std::sync::Arc;
 
 use ecad_model::objects::checks::About;
 
+use super::counted::Counted;
+
 /// The template of a row that only names its subject.
 const SUBJECT: &str = "{subject}";
 /// The fact of a row whose figure is worked out from only the loads whose current is known: known in full, the same
@@ -28,6 +30,8 @@ const SUBJECT: &str = "{subject}";
 pub(crate) const KNOWN_LOADS_ONLY: &str = "known loads only";
 /// The name of a value no template shows ([`Sentence::also`]).
 const UNSAID: &str = "unsaid";
+/// The name of the things a row counts ([`Sentence::counting`]), which no template shows.
+const COUNTED: &str = "counted";
 
 /// What a placeholder stands for.
 #[derive(Debug, Clone, PartialEq)]
@@ -47,6 +51,8 @@ pub enum Fill {
     Said(Box<Sentence>),
     /// Sentences of their own listed with commas (`-A1 channel 2, -A2 channel 3`), each translated when shown.
     Saids(Vec<Sentence>),
+    /// What a row that counts over the project counts: never shown, and no part of what makes the finding the same.
+    Counted(Counted),
 }
 
 /// The language a sentence is shown in: how its catalog words and its nested sentences read.
@@ -155,6 +161,7 @@ impl Fill {
             Fill::Name(_, of) => about.extend(of),
             Fill::Said(s) => s.state(about, facts),
             Fill::Saids(ss) => ss.iter().for_each(|s| s.state(about, facts)),
+            Fill::Counted(_) => {}
             Fill::Text(_) | Fill::Number(..) | Fill::Word(_) | Fill::Words(_) => facts.push(self.text(&English)),
         }
     }
@@ -165,7 +172,7 @@ impl Fill {
             Fill::Name(_, of) => about.extend(of),
             Fill::Said(s) => s.names(about),
             Fill::Saids(ss) => ss.iter().for_each(|s| s.names(about)),
-            Fill::Text(_) | Fill::Number(..) | Fill::Word(_) | Fill::Words(_) => {}
+            Fill::Text(_) | Fill::Number(..) | Fill::Word(_) | Fill::Words(_) | Fill::Counted(_) => {}
         }
     }
 
@@ -191,7 +198,7 @@ impl Fill {
             Fill::Name(f, _) => f.holds(words),
             Fill::Said(s) => s.holds(words),
             Fill::Saids(ss) => ss.iter().any(|s| s.holds(words)),
-            Fill::Number(..) | Fill::Word(_) | Fill::Words(_) => false,
+            Fill::Number(..) | Fill::Word(_) | Fill::Words(_) | Fill::Counted(_) => false,
         }
     }
 
@@ -213,6 +220,7 @@ impl Fill {
             Fill::Number(v, d) => ecad_model::geometry::units::decimal_text(*v, *d),
             Fill::Word(w) => tongue.word(w),
             Fill::Words(ws) => ws.iter().map(|w| tongue.word(w)).collect::<Vec<_>>().join(", "),
+            Fill::Counted(_) => String::new(),
             Fill::Said(s) => tongue.said(s),
             Fill::Saids(ss) => ss.iter().map(|s| tongue.said(s)).collect::<Vec<_>>().join(", "),
         }
@@ -259,6 +267,22 @@ impl Sentence {
     #[must_use]
     pub fn also(self, value: impl Into<Fill>) -> Self {
         self.with(UNSAID, value)
+    }
+
+    /// The row counts `of`: it is on each of them.
+    #[must_use]
+    pub(crate) fn counting(self, of: Counted) -> Self {
+        self.with(COUNTED, Fill::Counted(of))
+    }
+
+    /// What the row counts, when it counts over the project.
+    pub(crate) fn counted(&self) -> Option<&Counted> {
+        self.values.iter().find_map(|(_, v)| if let Fill::Counted(c) = v { Some(c) } else { None })
+    }
+
+    /// What tells a row from another of its kind that its words do not say ([`Sentence::also`]).
+    pub(crate) fn unsaid(&self) -> String {
+        self.values.iter().filter(|(n, _)| *n == UNSAID).map(|(_, v)| v.text(&English)).collect::<Vec<_>>().join(" ")
     }
 
     /// The objects it names and the facts it states, added to `about` and `facts`.

@@ -177,7 +177,7 @@ impl crate::checks::column::Checked for TerminalStripPlanSource {
     crate::checks::column::kept!();
     fn about(&self, key: BlockKey) -> Vec<About> {
         match self.rows.get(&key) {
-            Some(PlanRow::Block { row, .. }) => row.connection_point.map(About::ConnectionPoint).into_iter().collect(),
+            Some(PlanRow::Block { row, .. }) => row.points.iter().copied().map(About::ConnectionPoint).collect(),
             _ => Vec::new(),
         }
     }

@@ -800,7 +800,7 @@ impl App {
                 (false, crate::text::label(LEGEND_READ), words.map(|w| (w, Tone::Neutral)).into_iter().collect())
             }
             ListsView::Wires => {
-                let (n, prov, flagged) = r.map_or((0, 0, 0), |r| r.wires.counts());
+                let (n, prov) = r.map_or((0, 0), |r| r.wires.counts());
                 let all = tr!("shell.wheel.n_wire", n = n as u64);
                 // While a search is on, how many of them it shows.
                 let words = match r.map(|r| &r.wires.table.view) {
@@ -813,22 +813,18 @@ impl App {
                 if prov > 0 {
                     v.push((tr!("workspace.frame.n_provisional_number", n = prov as u64), Tone::Provisional));
                 }
-                if flagged > 0 {
-                    v.push((tr!("workspace.frame.flagged_with_a_check", flagged = flagged.to_string()), Tone::Warning));
-                }
+                v.extend(r.and_then(|r| crate::checks::column::Checked::checks(&r.wires.source).count_words()));
                 (false, crate::text::label(LEGEND_READ), v)
             }
             ListsView::Cables => {
-                let (n, flagged, no_length) = r.map_or((0, 0, 0), |r| r.cables.counts());
+                let (n, no_length) = r.map_or((0, 0), |r| r.cables.counts());
                 let mut v = vec![(tr!("workspace.frame.n_cable", n = n as u64), Tone::Neutral)];
                 // `4 cables · 1 not drawn`.
                 let undrawn = r.map_or(0, |r| r.cables.undrawn.len());
                 if undrawn > 0 {
                     v.push((tr!("workspace.frame.undrawn_not_drawn", undrawn = undrawn.to_string()), Tone::Neutral));
                 }
-                if flagged > 0 {
-                    v.push((tr!("workspace.frame.flagged_with_a_check", flagged = flagged.to_string()), Tone::Error));
-                }
+                v.extend(r.and_then(|r| crate::checks::column::Checked::checks(&r.cables.source).count_words()));
                 if no_length > 0 {
                     v.push((tr!("workspace.frame.no_length_without_a_length", no_length = no_length.to_string()), Tone::Warning));
                 }

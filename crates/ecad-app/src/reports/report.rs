@@ -96,11 +96,6 @@ impl ReportRows {
         self.get(k, header).map(|c| c.value().to_string()).unwrap_or_default()
     }
 
-    /// Whether any cell of row `k` is flagged (`?`), and the first reason.
-    pub fn flag(&self, k: usize) -> Option<String> {
-        self.rows.get(k)?.iter().find_map(|c| c.flag.clone())
-    }
-
     /// Row `k`'s cell under `header` as the table shows it: a flagged value in the warning tone.
     pub fn cell(&self, k: usize, header: &str) -> Cell {
         match self.get(k, header) {

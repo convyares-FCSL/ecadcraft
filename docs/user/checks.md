@@ -28,13 +28,14 @@ on the drawing, never a block on your work. Every check is worked out from the p
   kind are one row that opens.
 - **Every other panel** (a picked row of a list: a wire, cable, terminal, strip, device, PLC slot, supply, potential, location
   or enclosure) asks the same list. It shows the worst check at the top and them all under **Checks**, each with a link to its
-  place. It says **No checks on …** only when Checks has none.
+  place. It says **No checks on …** only when Checks has none. What a list says of a row's state, such as `2 spare cores`, stands under it and is no check.
 - **The Checks column of every list** has the worst mark of each row, how many when you point at it, and a click that opens the Checks screen on that
   row's checks alone ([The Checks column](workspace.md#the-checks-column)).
 
 What counts as being on a thing: a device has the checks on its connection points, its symbols and the lines that end on
 them; a wire has those on its line; and a wire or a terminal has those on its whole net, as when two potentials are
-joined. An ignored row and a check that is off are left out, in the panels as in the counters. A kind you leave out with
+joined. A row that counts over the project (`22 wires have no Size`, `12 nets have no number`) is on each thing it counts. A row about one
+thing that gives a number (`-W01: 5 cores used, cable offers 4`) is on that thing. An ignored row and a check that is off are left out, in the panels as in the counters. A kind you leave out with
 **Show** is still in the panels: that only shortens the list on the Checks screen.
 
 Selecting a check marks it on the page, shows it in the panel at the right with its fixes, and leaves you in the list. The page's number, the mark beside it, **Go to** or a double-click on the row takes you

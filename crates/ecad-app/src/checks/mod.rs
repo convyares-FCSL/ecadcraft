@@ -23,6 +23,8 @@ pub fn kind_words(k: Kind) -> String {
 pub(crate) struct Found {
     /// The checks are still being read: nothing found yet is not a pass.
     pub(crate) reading: bool,
+    /// All it is of is on pages with checks and references off: nothing found is not a pass.
+    pub(crate) off: bool,
     pub(crate) rows: std::sync::Arc<Vec<panel::Row>>,
 }
 

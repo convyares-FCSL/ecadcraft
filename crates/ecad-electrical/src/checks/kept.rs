@@ -6,6 +6,7 @@
 
 use super::between_enclosures::{Enclosures, by_location, wires_moved};
 use super::cables::{cable_checks_in, reference_checks};
+use super::counted::Counted;
 use super::devices::{component_checks_in, no_poles, supply_mismatch};
 use super::grid::{Cell, Grid};
 use super::miswired::{connectors_on, dead_ends, device_shorts, on_twice, strip_links, strips_on};
@@ -35,7 +36,7 @@ pub struct Checks {
     by_key: BTreeMap<Key, Vec<Check>>,
     grid: Grid,
     /// Nets with conductors and no number (for the one Unnumbered row).
-    unnumbered: BTreeSet<NetKey>,
+    unnumbered: Counted,
     /// Provisional tags are on: the Unnumbered row is a warning, `… provisional`.
     provisional: bool,
     /// Bumped on every change, for views that copy the rows.
@@ -163,7 +164,7 @@ impl Checks {
         for (id, net) in conn.nets() {
             ch.set_traced(Key::Net(id), net_checks(doc, id, net));
             if !net.wires.is_empty() && net.numbers.is_empty() {
-                ch.unnumbered.insert(id);
+                ch.unnumbered.insert(Place::Net(id));
             }
         }
         let draws = crate::styles::wire::WireDraws::new(doc);
@@ -268,6 +269,11 @@ impl Checks {
     /// Every open and ignored row, in no particular order.
     pub fn all_shown(&self) -> impl Iterator<Item = Shown> {
         self.by_key.values().flatten().filter_map(|c| self.shown(c))
+    }
+
+    /// The pages whose type has checks and references off.
+    pub(super) fn off(&self) -> &BTreeSet<PageId> {
+        &self.off
     }
 
     /// Every subject with rows.
@@ -528,7 +534,8 @@ impl Checks {
                         Sentence::new("1 wire number provisional")
                     } else {
                         Sentence::new("{n} wire numbers provisional").with("n", n)
-                    },
+                    }
+                    .counting(self.unnumbered.clone()),
                     fix: Some(Fix::Finalise),
                 }
             } else {
@@ -537,7 +544,8 @@ impl Checks {
                     page: None,
                     at: None,
                     object: Object::None,
-                    said: if n == 1 { Sentence::new("1 net has no number") } else { Sentence::new("{n} nets have no number").with("n", n) },
+                    said: if n == 1 { Sentence::new("1 net has no number") } else { Sentence::new("{n} nets have no number").with("n", n) }
+                        .counting(self.unnumbered.clone()),
                     fix: Some(Fix::NumberThem),
                 }
             }
@@ -671,14 +679,14 @@ impl Checks {
                 Some(net) => {
                     self.set_traced(Key::Net(*id), net_checks(doc, *id, net));
                     if !net.wires.is_empty() && net.numbers.is_empty() {
-                        self.unnumbered.insert(*id);
+                        self.unnumbered.insert(Place::Net(*id));
                     } else {
-                        self.unnumbered.remove(id);
+                        self.unnumbered.remove(Place::Net(*id));
                     }
                 }
                 None => {
                     self.set_traced(Key::Net(*id), Default::default());
-                    self.unnumbered.remove(id);
+                    self.unnumbered.remove(Place::Net(*id));
                 }
             }
         }

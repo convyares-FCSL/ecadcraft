@@ -279,10 +279,6 @@
     "en": "Rating",
     "status": "draft"
   },
-  "cables.detail.tag_is_not_in_the_drawing": {
-    "en": "{tag} is not in the drawing yet.",
-    "status": "draft"
-  },
   "cables.editor.add_a_core": {
     "en": "Add a core",
     "status": "draft"
@@ -7873,10 +7869,6 @@
   },
   "shell.wheel.page_number": {
     "en": "Page {number}",
-    "status": "draft"
-  },
-  "terminal_strips.detail.an_end_is_open": {
-    "en": "An end is open.",
     "status": "draft"
   },
   "terminal_strips.detail.bridge_g": {

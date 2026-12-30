@@ -18,6 +18,7 @@ use ecad_model::naming::numbering::Places;
 use ecad_model::objects::fields::FieldId;
 use ecad_model::{CableId, DeviceId, Document, EnclosureId, LoosePartId, NetKey, ObjectRef, PageId, Pt, Subject, WireId};
 
+use super::counted::Counted;
 use super::{About, Check, Fill, Fix, Key, Kind, Object, Sentence};
 use crate::language::{Language, Prints};
 use crate::locations;
@@ -376,7 +377,7 @@ pub(super) fn panel_rows(doc: &Document, e: EnclosureId, items: &[ecad_model::Pa
     out
 }
 
-fn object_of(o: Owner) -> Object {
+pub(crate) fn object_of(o: Owner) -> Object {
     match o {
         Owner::Device(c) => Object::Device(c),
         Owner::PanelItem(i) => Object::PanelItem(i),
@@ -456,7 +457,10 @@ impl Articles {
             page: None,
             at: None,
             object: first.2.device().map_or(Object::None, Object::Device),
-            said: said.with("pn", pn.clone().unwrap_or_default()).with("articles", words.join(", ")),
+            said: said
+                .with("pn", pn.clone().unwrap_or_default())
+                .with("articles", words.join(", "))
+                .counting(entries.keys().filter_map(|e| object_of(e.2).about()).collect()),
             fix: Some(Fix::UseArticle(first.2, first.3)),
         };
         Some((first.clone(), row))
@@ -724,29 +728,41 @@ fn keep<K: Ord, V: Default + PartialEq>(map: &mut BTreeMap<K, V>, k: K, v: V) {
 }
 
 impl State {
-    /// The rows that count over the project: one each.
+    /// The rows that count over the project: one each, on the devices it counts. A built-in symbol has no row in a list.
     fn counts(&self) -> Vec<Check> {
         let mut out = Vec::new();
-        let mut count = |kind, n: usize, one: &'static str, many: &'static str, fix| {
+        let mut count = |kind, n: usize, of: Counted, one: &'static str, many: &'static str, fix| {
             if n > 0 {
-                out.push(project_row(kind, if n == 1 { Sentence::new(one) } else { Sentence::new(many).with("n", n) }, fix));
+                let said = if n == 1 { Sentence::new(one) } else { Sentence::new(many).with("n", n) };
+                out.push(project_row(kind, said.counting(of), fix));
             }
         };
         // Uncovered fuses count only once the project lists any fuse insert.
         let inserts = self.fuses.values().any(|(_, inserts)| *inserts > 0);
         let gaps = if inserts { self.fuses.values().map(|(gaps, _)| gaps).sum() } else { 0 };
-        count(Kind::FuseNoInsert, gaps, "1 fuse has no insert", "{n} fuses have no insert", Fix::ShowReports);
+        let open = self.fuses.iter().filter(|(_, (gaps, _))| *gaps > 0).map(|(d, _)| About::Device(*d)).collect();
+        count(Kind::FuseNoInsert, gaps, open, "1 fuse has no insert", "{n} fuses have no insert", Fix::ShowReports);
         let devices = self.fuse_devices.len();
-        count(Kind::FuseDevice, devices, "1 fuse terminal is a device of its own", "{n} fuse terminals are devices of their own", Fix::FuseDevices);
+        let of = self.fuse_devices.iter().map(|d| About::Device(*d)).collect();
+        count(
+            Kind::FuseDevice,
+            devices,
+            of,
+            "1 fuse terminal is a device of its own",
+            "{n} fuse terminals are devices of their own",
+            Fix::FuseDevices,
+        );
         count(
             Kind::StarterOutOfDate,
             self.stale,
+            Counted::default(),
             "1 built-in symbol is older than the library's",
             "{n} built-in symbols are older than the library's",
             Fix::UpdateStarters,
         );
         let unrated = self.unrated.values().sum();
-        count(Kind::NoFuseRating, unrated, "1 fuse position has no rating", "{n} fuse positions have no rating", Fix::ShowReports);
+        let of = self.unrated.keys().map(|d| About::Device(*d)).collect();
+        count(Kind::NoFuseRating, unrated, of, "1 fuse position has no rating", "{n} fuse positions have no rating", Fix::ShowReports);
         out
     }
 
@@ -880,13 +896,13 @@ impl super::kept::Checks {
             }
         }
         if s.designations && state.blanks.wants(&[O::Designation, O::Project]) {
-            state.blanks.set(Key::Project, blanks::of_project(doc));
+            state.blanks.set_together(Key::Project, blanks::of_project(doc));
         }
         if s.definitions {
             state.stale = crate::symbols::starter_update::stale(doc).len();
         }
         if s.plc {
-            state.blanks.set(Key::PlcProject, blanks::of_plc(plc));
+            state.blanks.set_together(Key::PlcProject, blanks::of_plc(plc));
             let had: Vec<Key> = self.keys_in(Key::Plc(DeviceId(0))..=Key::Plc(DeviceId(u128::MAX))).collect();
             for k in had.into_iter().filter(|k| !matches!(k, Key::Plc(g) if plc.group_rows().contains_key(g))) {
                 self.set(k, Vec::new());

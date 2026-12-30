@@ -190,12 +190,15 @@ Every list has a **Checks** column, but for lists of what no check names (the pa
 
 - It shows the worst mark of the row: `Error`, `Warning` or `Note`. Point at it for how many there are: `2 errors, 1 warning`.
 - **Click** it to open the [Checks screen](checks.md#where-to-see-them) with that row's checks alone. **Whole project** there lists them all again.
-- A tick means that Checks has nothing on the row. The cell is blank while the checks are being read, just after a project opens, and `- - -` on a row that
-  no check can name, such as a location with no enclosure or a PLC channel that is not drawn.
+- A tick means that the checks looked at the row and found nothing. The cell is blank while the checks are being read, just after a project opens, and
+  `- - -` on a row that no check looks at: a location with no enclosure, a PLC channel that is not drawn, or a wire or terminal that is only on pages
+  whose type has checks off.
 - It sorts with the worst first, and can be hidden like any other column.
 
+The count over a list (`5 with a check`) is the number of its rows with a mark, and a slot's tile in PLC has the count its row would.
+
 The marks count what is on a thing as [the panels do](checks.md#where-to-see-them): a terminal strip has those of its terminals, a cable those of its cores, a
-line of the Parts list those of the devices it counts. An ignored check and one that is off are not counted. A kind left out with **Show** is counted all the
+line of the Parts list those of the devices it counts. A check that counts over the project (`22 wires have no Size`) is on each of the things it counts. An ignored check and one that is off are not counted. A kind left out with **Show** is counted all the
 same, and is not in the list that opens.
 
 ### Columns

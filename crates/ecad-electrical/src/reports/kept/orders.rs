@@ -2,6 +2,7 @@
 //! is read, and the Checks rows of the orders typed for another Qty.
 
 use super::*;
+use crate::checks::counted::Counted;
 use crate::checks::{About, Fill, Sentence};
 
 impl ReportModels {
@@ -100,7 +101,9 @@ impl ReportModels {
                         None if id.section == Section::WiresAndCables => continue,
                         None => Sentence::new("{part}: Order qty {order} is typed for a row the BOM does not have now"),
                     };
-                out.push(order_check(said.with("part", Fill::own(part)).with("order", Fill::own(typed))));
+                let of = row.into_iter().flat_map(|r| r.entries.iter().filter_map(|(o, _)| crate::checks::bought::object_of(*o).about()));
+                let of: Counted = of.chain(row.into_iter().flat_map(|r| r.cables.iter().map(|k| About::Cable(*k)))).collect();
+                out.push(order_check(said.with("part", Fill::own(part)).with("order", Fill::own(typed)).counting(of)));
             }
         }
         out

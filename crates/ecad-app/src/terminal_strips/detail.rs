@@ -11,7 +11,6 @@ use ecad_electrical::terminal_strips::strip_model::BlockRow;
 use ecad_electrical::terminal_strips::terminal_blocks as tt;
 use ecad_model::DeviceId;
 use ecad_text_macros::tr;
-use ecad_widgets::prim::Tone;
 
 use super::plan::{BlockKey, PlanRow, TerminalStripPlanSource, level_word, number_line, own_label, type_line};
 use crate::commands::ribbon::TerminalsRun;
@@ -122,7 +121,6 @@ fn several(tag: &str, strip: &str, identity: Section, n: usize) -> Detail {
         editor: false,
         slot: false,
         cable_editor: None,
-        core_fixes: Vec::new(),
         page_first: false,
         sections: vec![identity],
     }
@@ -147,10 +145,6 @@ pub(crate) fn connection_point(t: &App, k: BlockKey) -> Option<Detail> {
         let terminals: BTreeSet<&str> = rows.iter().map(|(_, r)| r.label.as_str()).collect();
         return Some(several(tag, &strip, identity, terminals.len()));
     }
-    let mut says = Vec::new();
-    if !row.open.is_empty() || row.clamps.iter().flatten().any(|c| c.target.is_none()) {
-        says.push((tr!("terminal_strips.detail.an_end_is_open").to_string(), Tone::Error));
-    }
     let go = row.go.map(|(pg, at)| Go::Place(pg, at));
     // The same as a device: Identity, Parts (BOM), Symbol; plus a Terminal section only a terminal has.
     Some(Detail {
@@ -160,11 +154,10 @@ pub(crate) fn connection_point(t: &App, k: BlockKey) -> Option<Detail> {
         subtitle: kind_line(tr!("commands.actions.terminal"), &[row.ty.name, &strip]),
         go: go.clone().map(|g| (place.clone(), g)),
         about: row.points.iter().copied().map(About::ConnectionPoint).collect(),
-        says,
+        says: Vec::new(),
         editor: false,
         slot: false,
         cable_editor: None,
-        core_fixes: Vec::new(),
         page_first: false,
         sections: vec![
             // Its state, link and ends are read from the drawing: they are columns of the table, not Properties.

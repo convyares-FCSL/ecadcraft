@@ -687,12 +687,10 @@ impl WiresView {
         self.table.selection.keys().iter().filter_map(|k| self.source.ids.get(*k).copied()).collect()
     }
 
-    /// The footer's counts: wires, provisional numbers, rows with a check.
-    pub fn counts(&self) -> (usize, usize, usize) {
+    /// The footer's counts: wires, provisional numbers.
+    pub fn counts(&self) -> (usize, usize) {
         let keys = &self.source.rows.keys;
-        let prov = keys.iter().filter(|k| self.source.provisional(**k)).count();
-        let flagged = keys.iter().filter(|k| self.source.rows.flag(**k).is_some()).count();
-        (keys.len(), prov, flagged)
+        (keys.len(), keys.iter().filter(|k| self.source.provisional(**k)).count())
     }
 
     /// Draw the table. Returns where to go (a double-click or a read cell's go-to), and what was set in it.
