@@ -31,11 +31,11 @@ impl Doubt {
         let line = name(self.line());
         match self {
             Doubt::SeveralReturns { returns, .. } => Sentence::new(
-                "It is not known which of {returns} brings the current of {line} back, so all of them are taken for one, as if they were linked. Type for each line and its way back what it is fed by in the potentials table: the power supply, the terminals or the plug they come in at",
+                "It is not known which of {returns} brings the current of {line} back, so all of them are taken for one, as if they were joined. Type for each line and its way back what it is fed by in the potentials table: the power supply, the terminals or the plug they come in at",
             )
             .with("returns", names(returns)),
             Doubt::AnothersReturn { returns, .. } => Sentence::new(
-                "{line} is taken to go back by {returns}, which belongs to another supply, because no way back of its own is drawn. That works only where the two supplies are linked. If they are not, draw the way back of {line}",
+                "{line} is taken to go back by {returns}, which belongs to another supply, because no way back of its own is drawn. That works only where the two supplies are joined. If they are not, draw the way back of {line}",
             )
             .with("returns", names(returns)),
             Doubt::OnEarth { at, is_dc: false, .. } => Sentence::new(

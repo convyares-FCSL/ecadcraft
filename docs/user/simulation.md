@@ -441,7 +441,7 @@ that too: give the line at one side a name of its own.
 
 ### Several 0 V
 
-Two supplies are two circuits: a lamp from `24V_A` to `0V_B` stays dark until `0V_A` and `0V_B` are linked in the drawing. Which 0 V belongs to
+Two supplies are two circuits: a lamp from `24V_A` to `0V_B` stays dark until `0V_A` and `0V_B` are joined in the drawing. Which 0 V belongs to
 which line is known when both come out of a power supply that is drawn, when both have the same **Fed by**, or when each has its own voltage typed in
 the potentials table. Where nothing says it, all of these 0 V are taken for one, and **Check** has a note at each line. Press **Fed by…** there, and
 type what feeds the line and its 0 V.
