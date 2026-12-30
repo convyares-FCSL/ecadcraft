@@ -55,7 +55,7 @@ fn one_after_the_other(first: &str, second: &str) {
 #[test]
 fn panels_shows_the_page_of_the_project_opened_after_another() {
     let (a, b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
-    one_after_the_other(&crate::checks::ui::demo_file(a.path()), &crate::checks::ui::demo_file(b.path()));
+    one_after_the_other(&crate::checks::ui::demo_file(a.path()), &crate::checks::ui::built_demo(b.path()));
 }
 
 /// The demo with its panel layout page shown in Panels.

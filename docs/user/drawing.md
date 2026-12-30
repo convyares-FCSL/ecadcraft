@@ -232,6 +232,17 @@ two points. The wires are drawn again as you go: straight where they can be, wit
 there is room. Every wire stays joined, also at a T, and keeps its type, its number and what you typed on it. The wires still run
 between the same terminals [in the same order](wires.md#draw-a-wire), unless the lines come to meet in another order than before.
 
+**With the mouse:** press on a symbol or a reference arrow, drag, and let go where it is to stand. This is Grab with the button held: the same wires, the same snaps,
+and one step to undo. It need not be selected first.
+
+- **Several:** select them, then drag one of them: all that is selected goes. A symbol that is not among the selected goes alone.
+- **Esc** or the right button while you hold it, or letting go off the page, leaves everything where it was. So does a place Grab refuses, and the line over
+  the page says why.
+- A click without moving still only selects. With Shift or Ctrl held nothing moves.
+- A drag that starts on empty paper draws the selection box, and one on a wire or a text moves no symbol. While a tool runs, a press
+  answers the tool.
+- A device you drew yourself from lines is moved with **G** or **M**.
+
 To slide a symbol along its wires without bending them, use [Scoot](wires.md#scoot).
 
 ## Trim, line up, copy in rows

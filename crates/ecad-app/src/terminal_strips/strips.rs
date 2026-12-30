@@ -269,7 +269,6 @@ impl StripsView {
     fn pick_wanted(&mut self) {
         if !self.wanted.is_empty() && self.wanted.iter().all(|c| self.source.rows.contains_key(c)) {
             let wanted = std::mem::take(&mut self.wanted);
-            self.table.reveal(&wanted);
             // Also those a filter hides: their terminals are shown.
             self.table.selection.set(wanted);
         }

@@ -41,10 +41,14 @@ With no command running:
 - A click anywhere inside a symbol's body picks the symbol, not only a click on its lines.
 - A plain click on empty paper clears the selection (Shift+click there keeps it).
 - Only a **press and drag** draws a selection window (left to right: inside it; right to left:
-  touching it). It replaces the selection; Shift+drag adds to it. A click never leaves a window
+  touching it), begun where a drag moves nothing. It replaces the selection; Shift+drag adds to it. A click never leaves a window
   following the pointer.
 - A plain click on a selected symbol's grip keeps the symbol picked; it does not start stretching
-  it. A symbol moves with the wheel's Move.
+  it.
+- On a schematic page a press and drag on a symbol moves it, or all that is selected when it is part of that: it is Grab with its
+  first point given by the press and the last by the button coming up. What a click there would take decides, so a press on a wire
+  or a text moves no symbol. With Shift or Ctrl held it moves nothing. With snap on, the symbol lands on the grid as near the
+  pointer as it can, wherever on it it is held.
 - On a panel layout page a press and drag on a device, a rail, a trunking run, a cut-out or a fitted plate moves it: it is Move with
   its first two points given by the press and the last by the button coming up. With Shift held it moves nothing.
 

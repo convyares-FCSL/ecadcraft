@@ -315,6 +315,14 @@ impl Sentence {
         &self.values
     }
 
+    /// The whole number placeholder `name` stands for.
+    pub(crate) fn number(&self, name: &str) -> Option<u32> {
+        self.values.iter().find_map(|(n, v)| match v {
+            Fill::Number(x, 0) if *n == name => Some(*x as u32),
+            _ => None,
+        })
+    }
+
     /// Whether this only names a subject (or says nothing): there is no sentence to translate.
     pub fn is_subject(&self) -> bool {
         self.template == SUBJECT || self.template.is_empty()

@@ -32,11 +32,8 @@ fn save(h: &H, deltas: &Deltas, name: &str) {
     }
 }
 
-/// The demo project (`cargo xtask demo`), written to `dir`: the checked-in command list run through the
-/// app's own command path, recorded as the agent `ecad-demo` like the MCP build does.
+/// The demo project (`cargo xtask demo`), written to `dir`: a copy of the one [`built_demo`] makes.
 pub(crate) fn demo_file(dir: &std::path::Path) -> String {
-    use serde_json::{Map, Value, json};
-    const COMMANDS: &str = include_str!("../../../../../examples/demo/commands.jsonl");
     let path = dir.join("demo.ecadproj").to_string_lossy().into_owned();
     // A folder that already holds a demo (a test that builds it twice in one folder) keeps that project's
     // journal: it would be refused on open with a notice that blocks every click and key.
@@ -45,6 +42,40 @@ pub(crate) fn demo_file(dir: &std::path::Path) -> String {
             let _ = std::fs::remove_file(entry.path());
         }
     }
+    ecad_engine::install();
+    std::fs::write(&path, demo_bytes()).unwrap();
+    path
+}
+
+/// The demo's file, built once. Hundreds of tests start from it, and building it is most of what such a test
+/// costs. The tests of one process share it in memory; those that run in a process each (nextest) share it
+/// on disk, under the name of this very test program, so that a program built anew never reads an old one.
+fn demo_bytes() -> &'static [u8] {
+    static DEMO: std::sync::OnceLock<Vec<u8>> = std::sync::OnceLock::new();
+    DEMO.get_or_init(|| {
+        let program = std::env::current_exe().and_then(|p| p.metadata()).unwrap();
+        let built = program.modified().unwrap().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
+        let shared = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("demo-{built}-{}.ecadproj", program.len()));
+        if let Ok(bytes) = std::fs::read(&shared) {
+            return bytes;
+        }
+        // On a thread of its own: the language a test has set does not reach it.
+        let tmp = tempfile::Builder::new().prefix("ecad-demo-built-").tempdir_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
+        let dir = tmp.path().to_path_buf();
+        let path = std::thread::spawn(move || built_demo(&dir)).join().unwrap();
+        let bytes = std::fs::read(&path).unwrap();
+        // Moved into place whole: another process sees all of it or none.
+        let _ = std::fs::rename(&path, &shared);
+        bytes
+    })
+}
+
+/// The checked-in command list run through the app's own command path, recorded as the agent `ecad-demo`
+/// like the MCP build does: a project of its own, with other ids than [`demo_file`]'s.
+pub(crate) fn built_demo(dir: &std::path::Path) -> String {
+    use serde_json::{Map, Value, json};
+    const COMMANDS: &str = include_str!("../../../../../examples/demo/commands.jsonl");
+    let path = dir.join("demo.ecadproj").to_string_lossy().into_owned();
     ecad_engine::install();
     let mut t = ecad_app::shell::app::App::new(None).unwrap();
     let p = t.project().unwrap().clone();

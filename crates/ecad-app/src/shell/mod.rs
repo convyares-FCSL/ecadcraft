@@ -29,6 +29,7 @@ pub mod app;
 pub(crate) mod arrow_tiles;
 pub(crate) mod bar;
 pub mod box_card;
+pub mod brand;
 pub mod cable_card;
 pub mod cards;
 pub(crate) mod clicks;
@@ -273,8 +274,8 @@ pub struct Shell {
     pub(crate) grip_drag: Option<(ecad_canvas::doc::Handle, usize, egui::Pos2)>,
     /// The wire's number a press went down on, until the button comes up.
     pub(crate) number_drag: Option<clicks::NumberDrag>,
-    /// What a press went down on, on a panel layout page, until the button comes up.
-    pub(crate) panel_drag: Option<clicks::PanelDrag>,
+    /// What a press went down on that goes with the pointer, until the button comes up.
+    pub(crate) carry: Option<clicks::Carry>,
     /// What clicks and selection windows take.
     pub filter: ecad_engine::pointer::filter::Filter,
     /// The bottom bar's filter menu is to open.
@@ -364,7 +365,7 @@ impl Shell {
             restore_view: false,
             grip_drag: None,
             number_drag: None,
-            panel_drag: None,
+            carry: None,
             filter: Default::default(),
             open_filter: false,
             filtered: None,

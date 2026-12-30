@@ -248,3 +248,29 @@ fn an_update_is_said_on_home_until_it_is_read_or_closed() {
         assert!(!h.state().shell.home.updated, "gone for good");
     }
 }
+
+/// The mark in the title bar and the window have an icon to show, at every size.
+#[test]
+fn the_icon_is_in_the_program() {
+    let (rgba, [w, h]) = ecad_app::shell::brand::window_icon().expect("the window's icon is read");
+    assert_eq!((w, h, rgba.len()), (256, 256, 256 * 256 * 4));
+}
+
+#[test]
+#[ignore = "takes a picture to look at: set ECAD_TESTER_SHOTS to a folder"]
+fn about_picture() {
+    let Some(dir) = std::env::var_os("ECAD_TESTER_SHOTS").map(std::path::PathBuf::from) else { return };
+    let deltas: crate::canvas::mouse::Deltas = Default::default();
+    let mut h = crate::canvas::mouse::harness_with(Some(deltas.clone()));
+    for (w, height) in [(1920.0, 1080.0), (1366.0, 768.0)] {
+        for theme in ["dark", "light"] {
+            h.state_mut().theme_command(&format!("ui.theme {theme}"));
+            h.set_size(vec2(w, height));
+            h.state_mut().set_home(true);
+            h.state_mut().shell.home.view = ecad_app::shell::home::View::About;
+            h.run_steps(8);
+            let name = format!("about-{theme}-{w}.png");
+            assert!(crate::canvas::mouse::shot(&h, &deltas, &dir.join(name)).is_some(), "no picture");
+        }
+    }
+}
