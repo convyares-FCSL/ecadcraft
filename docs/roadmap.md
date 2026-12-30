@@ -568,7 +568,7 @@ Something to open and learn from, made with the libraries and the parts that are
 | SYM-47 | Sample: 24 V with a UPS | Not built | Owner |
 | SYM-48 | Sample: a PLC with its inputs and outputs | Not built | Owner |
 | SYM-49 | Sample: a safety circuit with two channels | Not built | Owner |
-| UI-36 | **A learning path:** ten short lessons in the app, one after the other, from a first circuit to a finished panel, on the sample projects (SYM-19) | Not built; Quick start and the guides | Owner |
+| UI-36 | **A learning path in levels,** each a control panel. **Basic:** three-phase motor control with contactors and timers: a project set up, its schematics, a terminal strip, wires, a revision, the book published; at the end the panel can be built from it. **Advanced:** the same grown into a small conveyor panel, with cables, locations, checks, the panel in 2D and the simulation on the page. The third level is UI-75 | Not built; Quick start and the guides | Owner |
 
 ## Release 0.5.0: makers' data, and the first public release
 
@@ -764,6 +764,7 @@ person has not approved by name for tests, and no address or login goes in the p
 | SIM-15 | **ADS for TwinCAT, built in, first:** the program keeps its inputs and outputs in a global variable list, its cards are switched off, and ECADCraft writes the inputs and reads the outputs by name. Nothing is written to a PLC that was not approved by name. To try first: a real PLC program with such a list | Not built | Owner |
 | SIM-14 | **OPC UA, built in, after ADS,** for the PLCs of other makers: ECADCraft connects to the PLC's own server. Design first. The libraries found are MPL-2.0, so the owner's yes to the licence comes first | Not built | Owner |
 | SIM-16 | **The drawing's PLC in TwinCAT,** after both: the nodes and slots of the project written out as its I/O, so that a simulated scan finds them and they are linked as real ones are. It needs TwinCAT's real-time runtime, with a network port each for the PLC and the simulated cards, or a second computer. Goes with PLC-16 | Not built | Owner |
+| UI-75 | **The third level of the learning path, Expert** (UI-36): the conveyor with a PLC, its network, tests in the simulation's Manage, the link to the PLC and to 3D, up to a full drawing pack and a PLC set up and tested | Not built | Owner |
 | SIM-17 | **The machine itself, from a plant simulation:** it reads the motors and valves and gives the sensors back | Not built | Owner |
 
 ## Deferred
