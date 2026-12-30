@@ -51,6 +51,8 @@ pub enum ListAction {
     JoinEnd(ecad_electrical::terminal_strips::strip_model::OpenLine),
     /// These cells of terminals went on the clipboard ([`App::terminals_copied`]).
     Copied(String),
+    /// Do this on the strips or terminals picked in Terminals \u{25b8} Strips; what it opens, it opens at the place.
+    Terminals(crate::commands::ribbon::TerminalsRun, Option<eframe::egui::Pos2>),
     /// Say this in the status line (the command line's echo).
     Say(String),
     /// Lists ▸ PLC's own steps, answered by the view ([`crate::plc::list::IoView::handle`]).
