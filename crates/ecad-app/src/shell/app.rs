@@ -262,8 +262,8 @@ pub struct Files {
     pub(crate) keep_open: Option<bool>,
     /// The home folder that `~` in typed paths stands for ([`crate::shell::host::Host::home`] by default).
     pub home: Option<PathBuf>,
-    /// The exchange folder of the link to a 3D program: the program installs the one in the home folder; by default none, and
-    /// Panels ▸ 3D says so.
+    /// The exchange folder of the link to a 3D program: the one chosen in Settings, else the one in the home folder
+    /// ([`App::use_link_folder`]); none until the program asks for it, and Panels ▸ 3D says so.
     pub exchange: Option<ecad_engine::underlay::exchange_folder::Folder>,
     /// The `.ecadproj` files in a folder ([`crate::shell::host::Host::list_projects`] by default).
     pub list_projects: fn(&std::path::Path) -> Vec<String>,

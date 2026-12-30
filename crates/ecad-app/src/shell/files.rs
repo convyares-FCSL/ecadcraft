@@ -299,6 +299,18 @@ impl App {
         }
     }
 
+    /// The folder for the 3D link where a person chose none: in the home folder, `None` when that is not known.
+    pub(crate) fn own_link_folder(&self) -> Option<ecad_engine::underlay::exchange_folder::Folder> {
+        self.files.home.as_deref().map(ecad_engine::underlay::exchange_folder::Folder::in_home)
+    }
+
+    /// Take the folder for the 3D link from this computer's settings: the one a person chose, else the one in the home folder.
+    pub fn use_link_folder(&mut self) {
+        use ecad_engine::underlay::exchange_folder::Folder;
+        let chosen = Some(self.shell.state.link_folder.trim()).filter(|f| !f.is_empty()).and_then(|f| self.resolve(f).ok());
+        self.set_exchange_folder(chosen.map(Folder::at).or_else(|| self.own_link_folder()));
+    }
+
     /// Take `folder` as this machine's folder for the 3D link, for the project open now and those opened later.
     pub fn set_exchange_folder(&mut self, folder: Option<ecad_engine::underlay::exchange_folder::Folder>) {
         self.files.exchange = folder;

@@ -465,8 +465,8 @@ pub struct ShellState {
     pub ask_cable: bool,
     /// The theme in use, or Auto (`ui.theme`, the bottom bar, Settings ▸ Appearance), per computer.
     pub theme: crate::shell::theme::Choice,
-    /// The default light theme and the default dark one: what the top bar's light/dark button switches between, and Auto
-    /// uses.
+    /// The person's light theme and their dark one, each any of the themes: what the top bar's light/dark button switches
+    /// between, and Auto uses.
     #[serde(serialize_with = "crate::shell::theme::kept::word", deserialize_with = "crate::shell::theme::kept::light")]
     pub light_theme: ecad_widgets::Theme,
     #[serde(serialize_with = "crate::shell::theme::kept::word", deserialize_with = "crate::shell::theme::kept::dark")]
@@ -490,6 +490,8 @@ pub struct ShellState {
     pub copies_kept: u16,
     /// The folder of the daily copies; empty for ECAD's own.
     pub copies_folder: String,
+    /// The folder for the 3D link (Settings ▸ Projects and copies), per computer; empty for the one in the home folder.
+    pub link_folder: String,
     /// The supply last given for a trial of a circuit, offered for the next project.
     pub simulated_supply: String,
     /// The Library shows the symbol builder (its tool strip, and the 380 px right
@@ -561,6 +563,7 @@ impl Default for ShellState {
             projects_folder: String::new(),
             copies_kept: ecad_engine::copies::DAYS,
             copies_folder: String::new(),
+            link_folder: String::new(),
             simulated_supply: crate::simulation::FIRST_SUPPLY.to_string(),
             builder: false,
             review: false,

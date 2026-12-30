@@ -134,3 +134,32 @@ fn the_pages_are_grouped_by_nothing_by_folder_or_by_type_and_a_group_folds() {
     let kept = ShellState::from_stored(Some(&h.state().shell.state.to_stored())).0;
     assert_eq!(kept.publish_group, GroupBy::None, "kept on this computer");
 }
+
+/// The word before the box of the page range stands as far from it as **Group** does from its choices.
+#[test]
+fn the_word_before_the_page_range_is_clear_of_its_box() {
+    use egui_kittest::kittest::Queryable;
+    let tmp = tempfile::Builder::new().prefix("ecad-publish-range-").tempdir().unwrap();
+    let path = crate::checks::ui::demo_file(tmp.path());
+    let deltas = Deltas::default();
+    let mut h = harness_with(Some(deltas.clone()));
+    h.state_mut().close_project();
+    h.run_steps(2);
+    h.state_mut().open_project(&path).unwrap();
+    h.state_mut().set_workspace(Workspace::Release);
+    h.run_steps(6);
+    for theme in ecad_widgets::Theme::all() {
+        h.state_mut().theme_command(&format!("ui.theme {}", theme.word()));
+        h.run_steps(4);
+        crate::common::save_shot(&h, &deltas, &format!("publish-range-{}.png", theme.word()));
+    }
+    let before = |words: &str, thing: eframe::egui::Rect| {
+        let on_its_left = |r: &eframe::egui::Rect| r.right() <= thing.left() + 1.0 && r.y_range().contains(thing.center().y);
+        let nearest = h.query_all_by_label(words).map(|n| n.rect()).filter(on_its_left).map(|r| thing.left() - r.right());
+        nearest.min_by(f32::total_cmp).unwrap_or_else(|| panic!("{words} is on the left"))
+    };
+    // The box begins the padding of a field before the text in it.
+    let range = before("Pages", h.get_by_label("Page range").rect()) - ecad_widgets::tokens::space::M;
+    let group = before("Group", get_by_key(&h, &format!("{}.none", publish::GROUP)).rect()) - ecad_widgets::tokens::space::XXS;
+    assert!(range >= group - 0.5, "{range} px before the range, {group} px before the groups");
+}
