@@ -96,7 +96,7 @@ fn marks(d: &Document, page: PageId, s: DeviceId) -> Vec<Box2> {
                 if ecad_electrical::symbols::catalogue::of_definition(def)
                     .is_some_and(|s| s.key == ecad_electrical::symbols::StarterKey::TerminalBlockPe)
                 {
-                    out.extend(def.graphics.iter().filter_map(|g| match g {
+                    out.extend(def.graphics.iter().filter_map(|g| match &g.shape {
                         Primitive::Line { a, b } => Some((x.placement.apply(*a), x.placement.apply(*b))),
                         _ => None,
                     }));

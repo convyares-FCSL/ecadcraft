@@ -80,7 +80,7 @@ fn every_op_ledger() -> Ledger {
     let def: ecad_model::DefinitionId = ids.fresh();
     let def_v = Definition {
         name: "K".parse().unwrap(),
-        graphics: vec![Primitive::Circle { center: Pt::new(0.0, 0.0), radius: 2.0 }],
+        graphics: vec![Primitive::Circle { center: Pt::new(0.0, 0.0), radius: 2.0 }.into()],
         connection_points: vec![ConnectionPointDef {
             key: "1".parse().unwrap(),
             label: None,

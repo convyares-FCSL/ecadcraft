@@ -120,7 +120,7 @@ fn on_circle(center: Pt, radius: f64, p: Pt) -> Option<Pt> {
 }
 
 /// The extents of `prims` (min, max), when they have any finite points.
-pub fn extents(prims: &[Primitive]) -> Option<(Pt, Pt)> {
+pub fn extents<'a>(prims: impl IntoIterator<Item = &'a Primitive>) -> Option<(Pt, Pt)> {
     let mut lo = Pt::new(f64::INFINITY, f64::INFINITY);
     let mut hi = Pt::new(f64::NEG_INFINITY, f64::NEG_INFINITY);
     let mut add = |p: Pt| {

@@ -51,6 +51,12 @@ impl Wrong {
             Wrong::NoPoint { device, point } => {
                 Sentence::new("{device} has no point {point}, or more than one").with("device", device.as_str()).with("point", point.as_str())
             }
+            Wrong::NotOnSymbol { symbol, point, is_twice: true } => {
+                Sentence::new("the symbol {symbol} has several points called {point}: which is meant is not known. Give each a name of its own").with("symbol", symbol.as_str()).with("point", point.as_str())
+            }
+            Wrong::NotOnSymbol { symbol, point, is_twice: false } => {
+                Sentence::new("the symbol {symbol} has no point called {point}").with("symbol", symbol.as_str()).with("point", point.as_str())
+            }
             Wrong::IsSlot(name) => Sentence::new("{name} is a slot of a PLC: what it is is known from the slot").with("name", name.as_str()),
             Wrong::OfDevice { device, why } => Sentence::new("{device}: {why}").with("device", device.as_str()).with("why", why.sentence()),
             Wrong::InAlso { place, why } => Sentence::new("\"also\" {place}: {why}").with("place", place + 1).with("why", why.sentence()),

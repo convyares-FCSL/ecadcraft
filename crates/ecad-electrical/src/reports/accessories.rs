@@ -90,6 +90,7 @@ pub(crate) fn from_keys(props: &Properties) -> Result<Vec<Accessory>, CmdError> 
                 stock_length: l.stock_length.map(|q| ecad_model::objects::loose_part::Qty(q.0)),
                 contacts: l.contacts,
                 wire_sizes: l.wire_sizes,
+                behaviour: None,
             };
             let applies_to = l
                 .subs

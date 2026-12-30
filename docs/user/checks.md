@@ -247,6 +247,7 @@ right**: each topic says what it does not see.
 | [Additional main symbol without a main symbol](checks/devices.md#additional-main-symbol-without-a-main-symbol) | `additional-alone` | Warning |
 | [Contacts that nothing works](checks/devices.md#contacts-that-nothing-works) | `nothing-works-it` | Warning |
 | [Busbar not drawn](checks/devices.md#busbar-not-drawn) | `busbar-not-drawn` | Note |
+| [Part and symbol say different kinds](checks/devices.md#part-and-symbol-say-different-kinds) | `kinds-differ` | Note |
 | [Outline of a device that is gone](checks/devices.md#outline-of-a-device-that-is-gone) | `outline-alone` | Warning |
 | [Location box outline crosses itself](checks/devices.md#location-box-outline-crosses-itself) | `box-crosses` | Warning |
 | [Location boxes overlap without nesting](checks/devices.md#location-boxes-overlap-without-nesting) | `boxes-overlap` | Note |

@@ -192,7 +192,7 @@ pub(crate) fn base() -> Base {
         bridges: Vec::new(),
         name: "K".parse().unwrap(),
         origin: None,
-        graphics: vec![Primitive::Circle { center: Pt::new(0.0, 0.0), radius: 2.0 }],
+        graphics: vec![Primitive::Circle { center: Pt::new(0.0, 0.0), radius: 2.0 }.into()],
         connection_points: vec![ConnectionPointDef {
             key: "1".parse().unwrap(),
             label: None,
@@ -1244,7 +1244,7 @@ impl Gen {
             bridges: Vec::new(),
             name: "d".parse().unwrap(),
             origin: None,
-            graphics: vec![Primitive::Circle { center: Pt::new(0.0, 0.0), radius: r }],
+            graphics: vec![Primitive::Circle { center: Pt::new(0.0, 0.0), radius: r }.into()],
             connection_points,
             ..Definition::new("d".parse().unwrap())
         }

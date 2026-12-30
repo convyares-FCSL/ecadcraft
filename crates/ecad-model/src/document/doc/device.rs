@@ -65,6 +65,11 @@ pub struct Device {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[merge(show = has_polarity_shown)]
     pub has_polarity: Option<bool>,
+    /// What it does in a circuit where a person has said so for this device: over its part's and its symbol's own. Left out while
+    /// it is as they say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[merge(label = "What it does")]
+    pub behaviour: Option<Box<crate::objects::behaviour::Said>>,
     /// Pictures of it kept in the project (a photo, a nameplate), in order; left out while it has none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub images: Vec<crate::naming::id::ImageId>,

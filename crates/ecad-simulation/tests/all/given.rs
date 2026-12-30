@@ -6,7 +6,7 @@ use ecad_simulation::model::{DriveSpeed, Kind, Moves, Thing, Unknown};
 use ecad_simulation::read::wrong_kinds;
 use ecad_simulation::run::{Act, Fault, State};
 use ecad_simulation::script::{Drawing, Given, Refusal};
-use ecad_simulation::setup::kinds::{GivenKind, KindName, Of, can_be, proposal};
+use ecad_simulation::setup::kinds::{FunctionKind, GivenKind, Of, can_be, proposal};
 use ecad_simulation::setup::{GivenSetup, Setup};
 use serde_json::{Value, json};
 
@@ -14,7 +14,7 @@ use super::grey::{Tried, safe_starter};
 use super::reader::Board;
 
 /// What the safety relay and the emergency stop of [`safe_starter`] are.
-fn kinds() -> Value {
+pub(super) fn kinds() -> Value {
     json!({"kinds": [
         {"symbol": "safety_relay_31", "is": "safety_relay", "supply": ["A1", "A2"], "channels": [["S11", "S12"], ["S21", "S22"]],
          "reset": ["S12", "S34"], "voltage": "24 V DC", "watts": 2.4,
@@ -160,16 +160,16 @@ fn every_kind_is_json_there_and_back_and_makes_its_device() {
         assert_eq!(t.read.devices_of(one).len(), 1 + setup.kinds[0].also.len());
         assert!(device.kind.is_some() && !device.unknown.contains(&Unknown::Kind), "{json}");
         let fits = match (setup.kinds[0].is, device.kind.as_ref().unwrap()) {
-            (KindName::Passthrough, Kind::Passthrough) => t.read.circuit.joins.len() == 6,
-            (KindName::Selector, Kind::Hand(_)) => matches!(device.ways[0].moves, Moves::InPositions(p) if p.has(2) && !p.has(0)),
-            (KindName::Timer, Kind::Timer(timer)) => timer.time_ms == Some(5_000) && device.ways.len() == 3,
-            (KindName::OverloadRelay, Kind::Breaker(b)) => b.at_once.is_none() && device.ways[0].closed_at_rest,
-            (KindName::Drive, Kind::Drive(drive)) => match &drive.speed {
+            (FunctionKind::Passthrough, Kind::Passthrough) => t.read.circuit.joins.len() == 6,
+            (FunctionKind::Selector, Kind::Hand(_)) => matches!(device.ways[0].moves, Moves::InPositions(p) if p.has(2) && !p.has(0)),
+            (FunctionKind::Timer, Kind::Timer(timer)) => timer.time_ms == Some(5_000) && device.ways.len() == 3,
+            (FunctionKind::OverloadRelay, Kind::Breaker(b)) => b.at_once.is_none() && device.ways[0].closed_at_rest,
+            (FunctionKind::Drive, Kind::Drive(drive)) => match &drive.speed {
                 DriveSpeed::Fixed(part) => *part == 0.4 && (drive.up_ms, drive.safe_stop.len()) == (Some(3_000), 1),
                 DriveSpeed::Signal { .. } => drive.enable.is_none() && device.unknown.contains(&Unknown::Enable),
             },
-            (KindName::Relay, Kind::Coil(coil)) => coil.rated.amps.is_some_and(|a| (a - 3.0 / 230.0).abs() < 1e-9),
-            (KindName::Transmitter, Kind::Transmitter(made)) => {
+            (FunctionKind::Relay, Kind::Coil(coil)) => coil.rated.amps.is_some_and(|a| (a - 3.0 / 230.0).abs() < 1e-9),
+            (FunctionKind::Transmitter, Kind::Transmitter(made)) => {
                 made.takes.to_string().contains(if made.takes.high > 100.0 { "°C" } else { "0..16 bar" })
             }
             _ => true,
@@ -178,7 +178,7 @@ fn every_kind_is_json_there_and_back_and_makes_its_device() {
         met.insert(setup.kinds[0].is);
         met.extend(setup.kinds[0].also.iter().map(|also| also.is));
     }
-    assert_eq!(met.into_iter().collect::<Vec<_>>(), KindName::ALL, "each kind is tried");
+    assert_eq!(met.into_iter().collect::<Vec<_>>(), FunctionKind::ALL, "each kind is tried");
 }
 
 #[test]
@@ -255,14 +255,14 @@ fn all_that_is_wrong_is_said_at_once() {
 }
 
 /// What is proposed for a box with these points: the likeliest kinds, and the form for `is`.
-fn proposed(labels: &[&str], is: KindName) -> (Vec<KindName>, Option<Value>) {
+fn proposed(labels: &[&str], is: FunctionKind) -> (Vec<FunctionKind>, Option<Value>) {
     let (doc, [one, _]) = boxes(labels);
     (can_be(&doc, one), proposal(&doc, one, is).map(|kind| kind.to_value()))
 }
 
 #[test]
 fn a_form_is_filled_in_from_the_usual_marks() {
-    use KindName as N;
+    use FunctionKind as N;
     let way = |pole: &str, points: &[&str]| json!({"pole": pole, "points": points});
     let power = |pole: &str, points: &[&str]| json!({"pole": pole, "points": points, "power": true});
     let moved = |mut way: Value, moves: &str| {
@@ -307,26 +307,26 @@ fn a_form_is_filled_in_from_the_usual_marks() {
 
 #[test]
 fn what_the_marks_do_not_say_is_left_open() {
-    let (list, form) = proposed(&["a", "b", "c"], KindName::Relay);
-    assert!(form.is_none() && list.contains(&KindName::Relay) && !list.contains(&KindName::SafetyRelay), "{list:?}");
-    for is in KindName::ALL {
+    let (list, form) = proposed(&["a", "b", "c"], FunctionKind::Relay);
+    assert!(form.is_none() && list.contains(&FunctionKind::Relay) && !list.contains(&FunctionKind::SafetyRelay), "{list:?}");
+    for is in FunctionKind::ALL {
         assert_eq!(proposed(&["a", "b", "c", "d", "e", "f"], *is).1, None, "{}", is.word());
     }
     // A reset of which one point is marked is not taken as it is.
     let (doc, [one, _]) = boxes(&["A1", "A2", "S11", "S12", "S34", "13", "14"]);
-    let form = proposal(&doc, one, KindName::SafetyRelay).unwrap();
+    let form = proposal(&doc, one, FunctionKind::SafetyRelay).unwrap();
     assert_eq!(form.of, Of::Symbol("box".to_string()));
     let said: Vec<String> = form.wrong().iter().map(ToString::to_string).collect();
     assert_eq!(said, [r#""reset" is to be two points, not [S34]"#]);
-    let blank = GivenKind::new(form.of, KindName::Motor);
+    let blank = GivenKind::new(form.of, FunctionKind::Motor);
     assert!(blank.wrong()[0].to_string().contains(r#""points" is missing"#));
 }
 
 /// Two points A1 and A2 and no contact are a valve before a relay; with a contact it is a relay.
 #[test]
 fn a_coil_with_no_contact_is_a_load_first() {
-    assert_eq!(proposed(&["A1", "A2"], KindName::Load).0[..2], [KindName::Load, KindName::Relay]);
-    assert_eq!(proposed(&["A1", "A2", "13", "14"], KindName::Relay).0[0], KindName::Relay);
+    assert_eq!(proposed(&["A1", "A2"], FunctionKind::Load).0[..2], [FunctionKind::Load, FunctionKind::Relay]);
+    assert_eq!(proposed(&["A1", "A2", "13", "14"], FunctionKind::Relay).0[0], FunctionKind::Relay);
 }
 
 /// The proposal for the relay of the starter: where its reset goes back to is found from the wires, and it works as it is.
@@ -334,7 +334,7 @@ fn a_coil_with_no_contact_is_a_load_first() {
 fn a_proposal_runs_with_its_reset_from_the_wires() {
     let s = safe_starter();
     let relay = proposal(&s.doc, s.relay, can_be(&s.doc, s.relay)[0]).unwrap();
-    assert_eq!(relay.role(ecad_simulation::setup::kinds::Role::Reset), ["S12", "S34"]);
+    assert_eq!(relay.role(ecad_simulation::setup::kinds::PointUse::Reset), ["S12", "S34"]);
     let stop = proposal(&s.doc, s.stop, can_be(&s.doc, s.stop)[0]).unwrap();
     let setup = Setup { kinds: vec![relay, stop], ..Setup::default() };
     let mut t = Tried::of(&s.doc, &setup.to_json().unwrap());

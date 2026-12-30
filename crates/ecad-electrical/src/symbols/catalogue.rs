@@ -399,7 +399,7 @@ pub fn of_definition(d: &Definition) -> Option<&'static Starter> {
 
 /// The part of definition `d`'s graphics its symbol draws on a page: all of it, but of a PLC channel cell or a slot's
 /// terminal its edge alone, the first of them: its slot draws the rest ([`crate::plc::draw`]).
-pub fn on_page(d: &Definition) -> &[ecad_model::Primitive] {
+pub fn on_page(d: &Definition) -> &[ecad_model::Graphic] {
     let is_cell = of_definition(d).is_some_and(|s| s.kind == Kind::SlotTerminal || super::cells::cell_shape(s.key).is_some());
     d.graphics.get(..1).filter(|_| is_cell).unwrap_or(&d.graphics)
 }

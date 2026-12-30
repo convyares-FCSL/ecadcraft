@@ -166,6 +166,72 @@ pub enum Primitive {
     },
 }
 
+/// A graphic of a symbol: its shape alone, or with the states it is hidden in.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum Graphic {
+    Hidden(HiddenGraphic),
+    Shape(Primitive),
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HiddenGraphic {
+    pub graphic: Primitive,
+    pub hidden_in: Vec<m::objects::behaviour::StateKey>,
+}
+
+impl From<&m::Graphic> for Graphic {
+    fn from(g: &m::Graphic) -> Self {
+        let shape = Primitive::from(&g.shape);
+        if g.hidden_in.is_empty() { Graphic::Shape(shape) } else { Graphic::Hidden(HiddenGraphic { graphic: shape, hidden_in: g.hidden_in.clone() }) }
+    }
+}
+
+impl From<Graphic> for m::Graphic {
+    fn from(g: Graphic) -> Self {
+        match g {
+            Graphic::Shape(shape) => m::Primitive::from(shape).into(),
+            Graphic::Hidden(h) => m::Graphic { shape: h.graphic.into(), hidden_in: h.hidden_in },
+        }
+    }
+}
+
+/// The states of a symbol, and what is drawn in them alone.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SymbolStates {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub list: Vec<m::objects::behaviour::SymbolState>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub only_in: Vec<OnlyIn>,
+}
+
+/// Something that is drawn in some states alone.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct OnlyIn {
+    pub states: Vec<m::objects::behaviour::StateKey>,
+    pub graphic: Primitive,
+}
+
+impl From<SymbolStates> for m::objects::behaviour::SymbolStates {
+    fn from(s: SymbolStates) -> Self {
+        let only_in = s.only_in.into_iter().map(|o| m::objects::behaviour::OnlyIn { states: o.states, shape: o.graphic.into() });
+        m::objects::behaviour::SymbolStates { list: s.list, only_in: only_in.collect() }
+    }
+}
+
+impl SymbolStates {
+    fn is_empty(&self) -> bool {
+        self.list.is_empty() && self.only_in.is_empty()
+    }
+}
+
+fn says_nothing(b: &m::objects::behaviour::Behaviour) -> bool {
+    b.is_empty()
+}
+
 fn is_left(h: &m::TextHAlign) -> bool {
     *h == m::TextHAlign::Left
 }
@@ -338,6 +404,9 @@ pub struct Device {
     /// symbol says.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub has_polarity: Option<bool>,
+    /// What it does in a circuit, over its part's and its symbol's own; left out while it is as they say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub behaviour: Option<Box<m::objects::behaviour::Said>>,
     /// Text that did not read as the group's typed rating.
     pub rating_note: Option<m::objects::devices::RatingNote>,
     pub properties: BTreeMap<String, String>,
@@ -660,7 +729,7 @@ pub struct ConnectionPointDef {
 pub struct Definition {
     pub name: m::DefinitionName,
     pub origin: Option<Origin>,
-    pub graphics: Vec<Primitive>,
+    pub graphics: Vec<Graphic>,
     pub connection_points: Vec<ConnectionPointDef>,
     /// Groups of terminal keys joined inside the device. Left out when empty, so
     /// a definition without bridges is written, and hashed, exactly as before.
@@ -681,6 +750,12 @@ pub struct Definition {
     /// A placed copy's part in its device. Left out for `other`.
     #[serde(default, skip_serializing_if = "m::PartRole::is_other")]
     pub part_role: m::PartRole,
+    /// What the device it draws does in a circuit. Left out while it says nothing.
+    #[serde(default, skip_serializing_if = "says_nothing")]
+    pub behaviour: Box<m::objects::behaviour::Behaviour>,
+    /// The states it can be drawn in. Left out while it has none.
+    #[serde(default, skip_serializing_if = "SymbolStates::is_empty")]
+    pub states: SymbolStates,
 }
 
 /// A text slot of a definition.
@@ -1586,6 +1661,7 @@ impl From<&m::Device> for Device {
             images: c.images.clone(),
             network_connections: c.network_connections.clone(),
             has_polarity: c.has_polarity,
+            behaviour: c.behaviour.clone(),
             rating_note: c.rating_note.clone(),
             properties: c.properties.clone(),
             definition: c.definition,
@@ -1767,6 +1843,11 @@ impl From<&m::Definition> for Definition {
             derived_from: d.derived_from.as_ref().map(origin),
             device_type: d.device_type.clone(),
             part_role: d.part_role,
+            behaviour: d.behaviour.clone(),
+            states: SymbolStates {
+                list: d.states.list.clone(),
+                only_in: d.states.only_in.iter().map(|o| OnlyIn { states: o.states.clone(), graphic: (&o.shape).into() }).collect(),
+            },
         }
     }
 }
@@ -2071,6 +2152,7 @@ impl From<Device> for m::Device {
             images: c.images,
             network_connections: c.network_connections,
             has_polarity: c.has_polarity,
+            behaviour: c.behaviour.clone(),
             rating_note: c.rating_note,
             properties: c.properties,
             definition: c.definition,
@@ -2207,6 +2289,8 @@ impl From<Definition> for m::Definition {
             derived_from: d.derived_from.map(morigin),
             device_type: d.device_type,
             part_role: d.part_role,
+            behaviour: d.behaviour,
+            states: Box::new(d.states.into()),
         }
     }
 }

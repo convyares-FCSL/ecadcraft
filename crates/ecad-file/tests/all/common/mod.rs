@@ -40,8 +40,9 @@ pub(crate) fn coil(graphics_scale: f64) -> Definition {
                 vertices: vec![Pt::new(-5.0, -10.0), Pt::new(5.0, -10.0), Pt::new(5.0, 10.0), Pt::new(-5.0, 10.0)],
                 closed: true,
                 bulges: ecad_model::Bulges::STRAIGHT,
-            },
-            Primitive::Circle { center: Pt::new(0.0, 0.0), radius: graphics_scale },
+            }
+            .into(),
+            Primitive::Circle { center: Pt::new(0.0, 0.0), radius: graphics_scale }.into(),
         ],
         connection_points: vec![
             ConnectionPointDef {
@@ -967,8 +968,10 @@ pub(crate) fn fixture() -> Fixture {
         let r = doc.representations_of(Subject::Device(c1)).find(|(_, r)| r.form == Form::Symbol).map(|(_, r)| r.clone()).unwrap();
         let style = doc.items()[&r.items[0]].style.clone();
         let mut twist = Definition::new(DefinitionName::new("Twisted pair").unwrap());
-        twist.graphics =
-            vec![Primitive::Line { a: Pt::new(-2.5, -3.0), b: Pt::new(2.5, 3.0) }, Primitive::Line { a: Pt::new(2.5, -3.0), b: Pt::new(-2.5, 3.0) }];
+        twist.graphics = vec![
+            Primitive::Line { a: Pt::new(-2.5, -3.0), b: Pt::new(2.5, 3.0) }.into(),
+            Primitive::Line { a: Pt::new(2.5, -3.0), b: Pt::new(-2.5, 3.0) }.into(),
+        ];
         let (def, item, rep): (DefinitionId, ItemId, RepresentationId) = (f.ids.fresh(), f.ids.fresh(), f.ids.fresh());
         let placement = Placement { origin: Pt::new(60.0, 40.0), rotation: geometry::units::Radians(0.0), mirror: false, scale: 1.0 };
         f.commit(

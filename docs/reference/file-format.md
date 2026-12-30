@@ -854,6 +854,24 @@ Each field is left out while empty.
   (its wire's number), `reference_place` (where its other end is) and `description`. Its `defaults.family` (left out when none)
   is `contacts`, `actuators`, `protection`, `supplies`, `sensors`, `signals`, `terminals`, `connectors`, `references`, `plc`
   or `other`.
+- A definition's `behaviour` (left out while it says nothing) is what the device it draws does in a circuit: `{"main": <function>,
+  "further": {"<key>": <function>}}`. A function is `{"kind", "points", "channels", "joins", "ways", "figures"}`, each left out while empty.
+  - `kind` is `passthrough`, `disconnect`, `breaker`, `fuse`, `overload_relay`, `residual_current_device`, `button`, `switch`, `selector`,
+    `sensor`, `switched_sensor`, `transmitter`, `relay`, `latching_relay`, `pulse_relay`, `timer`, `safety_relay`, `power_supply`, `lamp`,
+    `motor`, `load`, `drive`, `shunt_release` or `undervoltage_release`. Left out, nobody has said it.
+  - `points` is `{"<use>": ["<point key>"]}`; `use` is `coil`, `set`, `reset`, `supply`, `input`, `output`, `feedback`, `points`, `enable`,
+    `speed_signal`, `direction` or `safe_stop`. `channels` and `joins` are lists of such lists.
+  - `ways` are its contacts and poles: `{"pole": "no", "points": ["13", "14"], "power", "moves", "closed_in"}`. A change-over names the
+    common, the closed side and the open side. `power` is `true` on a main pole; `moves` is left out at `with_device`, else `never`, `on_trip`
+    or `after_its_time`; `closed_in` are the positions of a selector it is closed in, from 0.
+  - `figures` are `voltage`, `gives`, `amps`, `watts`, `rated_amps`, `dial_amps`, `curve`, `positions`, `timing`, `time_ms`, `resets`,
+    `signal`, `range`, `speed_percent`, `up_ms` and `down_ms`, each left out while it is not said. One that the definition's own
+    `device_type` has a field for is refused here.
+- A device's `behaviour`, and a part line's, is the same with `kind` and `figures` alone.
+- A definition's graphic is its shape. One that is not drawn in some states is `{"graphic": <shape>, "hidden_in": ["<state key>"]}`.
+- A definition's `states` (left out while empty) are `{"list": [{"key", "name", "when", "function"}], "only_in": [{"states", "graphic"}]}`. `when` is
+  `worked`, `tripped` or `{"position": 1}`; `function` is the key of a further function, left out for the main one. Two states of one
+  function that can hold at once are refused. `only_in` is what is drawn in those states alone.
 - A polyline's `bulges` (left out while every segment is straight) are `{"<n>": <bulge>}`: the arc of the segment starting at
   vertex n (the closing segment of a closed polyline starts at the last vertex). A bulge is the tangent of a quarter of
   the arc's sweep, positive anticlockwise, finite and not 0. A revision cloud is a closed polyline whose every segment

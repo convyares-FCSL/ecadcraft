@@ -20,7 +20,7 @@
 //! | I4 | A primitive item's geometry is finite | item | touched items |
 //! | I5 | A symbol item's definition exists | item → definition | touched items; items placing a touched definition |
 //! | I6 | A symbol item's placement is valid | item | touched items |
-//! | I7 | A definition's geometry is finite, its connection point keys are unique, and each bridge key is one of them or a placement key (`.s`, `.p`, a level key); its text slots are finite, for known device texts, one per text; its defaults use the known keys; it is not derived from its own origin | definition | touched definitions |
+//! | I7 | A definition's geometry is finite, its connection point keys are unique, and each bridge key is one of them or a placement key (`.s`, `.p`, a level key); its text slots are finite, for known device texts, one per text; its defaults use the known keys; what it does names its own points, and no two states of one function hold at once; it is not derived from its own origin | definition | touched definitions |
 //! | I8 | A connection point's device exists | connection point → device | touched connection points; connection points of a touched device |
 //! | I9 | A device's definition exists | device → definition | touched devices; devices using a touched definition |
 //! | I10 | A representation's subject exists | representation → device, conductor or cable | touched representations; representations of a touched subject |
@@ -69,7 +69,7 @@ use crate::document::op::{ObjectRef, Op};
 use crate::error::{ModelError, Result};
 use crate::geometry::point::PointKey;
 use crate::naming::id::{CableId, ConnectionPointId, DefinitionId, DeviceId, FolderId, ItemId, LayerId, PageId, RepresentationId, RouteId, WireId};
-use crate::{Cable, ConnectionPoint, Definition, Device, Document, Form, Item, ItemKind, Primitive, Representation, Subject, Wire};
+use crate::{Cable, ConnectionPoint, Definition, Device, Document, Form, Item, ItemKind, Representation, Subject, Wire};
 
 /// What a transaction created, modified or removed: the input of [`Document::check_touched`].
 ///
@@ -466,6 +466,10 @@ impl Document {
         }
         if d.device_type.is_collection() && !d.network_connections.is_empty() {
             return bad(format!("device {id} is a PLC node: a network connection is one of its slots'"));
+        }
+        let parts = d.main.as_deref().into_iter().chain(d.accessories.iter().map(|a| &a.line));
+        if let Some(why) = d.behaviour.iter().chain(parts.filter_map(|l| l.behaviour.as_ref())).find_map(|b| b.problem()) {
+            return bad(format!("device {id} does not say well what it does: {why}"));
         }
         if d.images.len() > crate::objects::image::MAX_DEVICE_IMAGES {
             return bad(format!("device {id} links to more than {} images", crate::objects::image::MAX_DEVICE_IMAGES));
@@ -1160,7 +1164,7 @@ impl Document {
 
 /// I7.
 fn check_definition(id: DefinitionId, d: &Definition) -> Result<()> {
-    if !d.graphics.iter().all(Primitive::is_finite) || !d.connection_points.iter().all(|t| t.at.is_finite()) {
+    if !d.graphics.iter().all(|g| g.is_finite()) || !d.connection_points.iter().all(|t| t.at.is_finite()) {
         return bad(format!("definition {id} has non-finite geometry"));
     }
     let keys: BTreeSet<&PointKey> = d.connection_points.iter().map(|t| &t.key).collect();
@@ -1186,6 +1190,10 @@ fn check_definition(id: DefinitionId, d: &Definition) -> Result<()> {
         && from.library_seq == own.library_seq
     {
         return bad(format!("definition {id} is derived from itself"));
+    }
+    let keys: Vec<PointKey> = d.connection_points.iter().map(|t| t.key.clone()).collect();
+    if let Some(why) = d.behaviour.problem(&keys, &d.device_type).or_else(|| d.states.problem(&d.graphics, &d.behaviour)) {
+        return bad(format!("definition {id} does not say well what it does: {why}"));
     }
     Ok(())
 }

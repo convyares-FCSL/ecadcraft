@@ -758,12 +758,13 @@ fn what_is_not_known_is_said() {
     let lamp = b.place(1, K::Lamp);
     let breaker = b.place(1, K::Mcb1);
     let button = b.place(1, K::Pbno);
-    // The make contact and the button are edited copies: symbols of the project.
+    // The make contact and the button are symbols of the project that say nothing of what they do.
     b.edit(|p| {
         for d in p.definitions.values_mut() {
             let o = d.origin.as_mut().unwrap();
             if [K::No, K::Pbno].iter().any(|k| starter(*k).id == o.definition) {
                 o.library = PROJECT_SYMBOLS;
+                d.behaviour = Default::default();
             }
         }
         let device = ecad_model::Device { device_type: DeviceType::General, ..Default::default() };

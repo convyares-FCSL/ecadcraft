@@ -16,7 +16,7 @@
 use std::collections::{BTreeMap, VecDeque};
 
 use super::fields::{Fields, Merge3, Shown};
-use crate::objects::parts::{Accessory, CONTACTS, PartField, PartLine};
+use crate::objects::parts::{Accessory, BEHAVIOUR, CONTACTS, PartField, PartLine};
 use crate::{Document, Word};
 use PartField as P;
 
@@ -53,7 +53,18 @@ fn apart(a: &PartLine, t: &PartLine, s: &PartLine) -> bool {
         (&p.manufacturer, &p.manufacturer_part_no)
     }
     fn belongs(p: &PartLine) -> impl PartialEq + '_ {
-        (&p.supplier, &p.supplier_part_no, &p.description, &p.datasheet, &p.link, &p.pack_size, &p.stock_length, &p.contacts, &p.wire_sizes)
+        (
+            &p.supplier,
+            &p.supplier_part_no,
+            &p.description,
+            &p.datasheet,
+            &p.link,
+            &p.pack_size,
+            &p.stock_length,
+            &p.contacts,
+            &p.wire_sizes,
+            &p.behaviour,
+        )
     }
     let clashes =
         clash(&a.manufacturer, &t.manufacturer, &s.manufacturer) || clash(&a.manufacturer_part_no, &t.manufacturer_part_no, &s.manufacturer_part_no);
@@ -70,7 +81,8 @@ fn apart(a: &PartLine, t: &PartLine, s: &PartLine) -> bool {
 fn in_full(p: &PartLine, _: &[&Document]) -> String {
     let field = |f: &PartField| p.text(f.word()).map(|v| format!("{} {v}", f.name()));
     let contacts = p.text("contacts").map(|v| format!("{CONTACTS} {v}"));
-    let said: Vec<String> = <PartField as Word>::ALL.iter().filter_map(field).chain(contacts).collect();
+    let does = p.text("behaviour").map(|v| format!("{BEHAVIOUR} {v}"));
+    let said: Vec<String> = <PartField as Word>::ALL.iter().filter_map(field).chain(contacts).chain(does).collect();
     if said.is_empty() { "(none)".into() } else { said.join(", ") }
 }
 
@@ -118,6 +130,7 @@ impl Merge3 for PartLine {
             on_bom: own(f, P::OnBom, &a.on_bom, &t.on_bom, &s.on_bom),
             stock_length: own(f, P::StockLength, &a.stock_length, &t.stock_length, &s.stock_length),
             wire_sizes: own(f, P::WireSizes, &a.wire_sizes, &t.wire_sizes, &s.wire_sizes),
+            behaviour: f.value("behaviour", BEHAVIOUR, &a.behaviour, &t.behaviour, &s.behaviour, Shown::shown),
             contacts: f.value("contacts", CONTACTS, &a.contacts, &t.contacts, &s.contacts, Shown::shown),
         }
     }

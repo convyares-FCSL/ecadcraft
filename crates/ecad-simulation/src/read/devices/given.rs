@@ -11,15 +11,18 @@
 
 use std::collections::BTreeMap;
 
+use ecad_model::geometry::units::Amps;
+use ecad_model::objects::behaviour::Figures;
 use ecad_model::objects::devices::Breaker as Rating;
 
+use super::super::super::held::Held;
 use super::super::super::kinds::symbol_name;
 use super::super::super::model::{
     Drive, DriveSpeed, Hand, Latching, Positions, Probe, Release, Releases, SafetyRelay, SafetyReset, Timer, Transmitter as Made, Wired as By,
 };
 use super::super::super::names::{device_names, device_of};
 use super::super::super::script::Wrong;
-use super::super::super::setup::kinds::{GivenWay, KindName, Of, Resets, Role, WayMoves, no_ways};
+use super::super::super::setup::kinds::{Asks, FunctionKind, GivenWay, Of, PointUse, Resets, WayMoves, no_ways};
 use super::super::super::signals::{Carries, Span, carries};
 use super::*;
 
@@ -100,7 +103,7 @@ pub(super) struct Joined {
 /// The points of a device by the labels a form has them by.
 type At = BTreeMap<String, ConnectionPointId>;
 
-impl Drawn<'_, '_> {
+impl<'s> Drawn<'s, '_> {
     fn name(&self) -> String {
         device_names(&self.source.doc, self.id).into_iter().next().unwrap_or_default()
     }
@@ -119,16 +122,74 @@ impl Drawn<'_, '_> {
         if !wrong.is_empty() {
             return Err(wrong);
         }
-        let at = self.points_called(kind)?;
+        self.made_of(kind, &self.points_called(kind)?, false)
+    }
+
+    /// The kind that its symbol says, with what the device and its main part say over it. `None`: none of them says one that the
+    /// drawing does not say already.
+    pub(super) fn stored(&self) -> Option<Result<Joined, Vec<Wrong>>> {
+        let says = |s: &Symbol<'s>| s.says.map(|x| x.behaviour);
+        let kind = |s: &&Symbol<'s>| says(s).is_some_and(|b| b.main.kind.is_some());
+        // How a built-in switch is worked goes with the contacts of all its blocks.
+        let is_plain = |s: &Symbol<'s>| s.says.is_none_or(|x| x.is_built_in || x.behaviour.main.kind.is_none());
+        let is_worked = self.symbols.iter().any(|s| s.says.is_some_and(|x| x.by_hand().is_some()));
+        let said_plain = self.said.main.kind.is_none_or(|is| is_by_hand(is) && is_worked) && self.said.further.values().all(|f| f.kind.is_none());
+        if said_plain && self.symbols.iter().all(is_plain) {
+            return None;
+        }
+        let own = self.symbols.iter().find(kind).or_else(|| self.symbols.iter().find(|s| !self.is_contact(s))).or(self.symbols.first())?;
+        let mut stored = says(own).cloned().unwrap_or_default().with(&self.said);
+        self.with_typed(&mut stored.main.figures, own);
+        let of = Of::Device(Held::from(""));
+        let form = GivenKind::of_stored(&of, &stored, &|key| key.to_string())?;
+        if matches!(self.is, DeviceType::PlcSlot(_) | DeviceType::PlcNode(_)) {
+            return None;
+        }
+        let mut wrong = form.wrong();
+        let at: At = own.keys.iter().map(|(key, t)| (key.to_string(), *t)).collect();
+        for label in form.functions().flat_map(GivenKind::groups).flatten().filter(|label| !at.contains_key(*label)) {
+            wrong.push(Wrong::NoPoint { device: self.name(), point: label.clone() });
+        }
+        Some(if wrong.is_empty() { self.made_of(&form, &at, true) } else { Err(wrong) })
+    }
+
+    /// Puts what is typed as the rating of the device over `figures`, and that of its symbol under them.
+    fn with_typed(&self, figures: &mut Figures, own: &Symbol<'_>) {
+        let Some(device) = self.source.doc.devices().get(&self.id) else { return };
+        let of_symbol = own.says.map(|x| Figures::typed_as(x.device_type)).unwrap_or_default();
+        *figures = Figures::typed_as(&device.device_type).over(figures).over(&of_symbol);
+        // What Calculations counts for it is what it draws.
+        if !budget::current_alone(&self.source.doc, self.id, None).1.is_missing() {
+            (figures.amps, figures.watts) = (None, None);
+        }
+        if let DeviceType::PowerSupply(_) = device.device_type
+            && let Some(amps) = trace::amps_of(&self.source.doc, self.id, None)
+        {
+            figures.rated_amps = Some(Amps(amps));
+        }
+    }
+
+    /// The device as `kind` has it, whose points are called as `at` has them. `stored`: contacts that another symbol draws are its too.
+    fn made_of(&self, kind: &GivenKind, at: &At, stored: bool) -> Result<Joined, Vec<Wrong>> {
         let number = |label: &String| self.source.at(*at.get(label.trim())?);
         let of_others: BTreeSet<Point> = kind.also.iter().flat_map(GivenKind::groups).flatten().filter_map(number).collect();
+        let called = |label: &String| {
+            let point = at.get(label.trim()).map(|t| ecad_electrical::devices::merge::label_of(&self.source.doc, *t));
+            point.unwrap_or_else(|| label.clone())
+        };
         let mut out = Joined { parts: Vec::new(), joins: Vec::new() };
         for (i, function) in kind.functions().enumerate() {
             let mut unknown = Vec::new();
-            let mut ways = if function.ways.is_empty() { Vec::new() } else { self.given_ways(function, &at) };
+            let mut ways = if function.ways.is_empty() { Vec::new() } else { self.given_ways(function, at) };
             if function.ways.is_empty() && i == 0 {
                 ways = self.drawn_ways(function.is, &mut unknown);
                 ways.retain(|w| !w.ends.iter().all(|p| of_others.contains(p)));
+            }
+            if stored && i == 0 {
+                let more = self.contacts(moves_of(function.is).1, &mut unknown);
+                let is_new = |w: &Way| !w.ends.iter().all(|p| of_others.contains(p)) && !ways.iter().any(|own| own.ends == w.ends);
+                let more: Vec<Way> = more.into_iter().filter(is_new).collect();
+                ways.extend(more);
             }
             if ways.is_empty() && function.is.needs_ways() {
                 return Err(vec![no_ways()]);
@@ -139,11 +200,11 @@ impl Drawn<'_, '_> {
             }
             let has_figures = i == 0 || self.is_typed_for(function.is);
             // Everything it needs is there and named: only a form that was not looked over comes to nothing.
-            let made = self.kind_given(function, &at, &ways, has_figures, &mut unknown);
+            let made = self.kind_given(function, at, &ways, has_figures, &mut unknown);
             let made = made.ok_or_else(|| vec![Wrong::NotMade(ecad_model::Word::word(function.is))])?;
             let name = (i > 0).then(|| {
                 // By its first points that no part before it is called by: a timer block has the coil of its contactor.
-                let names = || function.groups().map(|group| group.iter().map(|label| label.trim()).collect::<Vec<_>>().join("/"));
+                let names = || function.groups().map(|group| group.iter().map(called).collect::<Vec<_>>().join("/"));
                 let is_new = |name: &String| !out.parts.iter().any(|(_, met)| met.as_ref() == Some(name));
                 names().find(is_new).or_else(|| names().next()).unwrap_or_default()
             });
@@ -153,31 +214,31 @@ impl Drawn<'_, '_> {
     }
 
     /// Whether the figures typed on the device are those of a function that is `is`.
-    fn is_typed_for(&self, is: KindName) -> bool {
+    fn is_typed_for(&self, is: FunctionKind) -> bool {
         let Some(stored) = self.source.doc.devices().get(&self.id).map(|d| &d.device_type) else { return false };
         match is {
-            KindName::Lamp => matches!(stored, DeviceType::Indicator(_)),
-            KindName::Load => matches!(stored, DeviceType::Load(_)),
-            KindName::Motor => matches!(stored, DeviceType::Motor(_)),
-            KindName::Relay | KindName::PulseRelay | KindName::LatchingRelay | KindName::Timer => {
+            FunctionKind::Lamp => matches!(stored, DeviceType::Indicator(_)),
+            FunctionKind::Load => matches!(stored, DeviceType::Load(_)),
+            FunctionKind::Motor => matches!(stored, DeviceType::Motor(_)),
+            FunctionKind::Relay | FunctionKind::PulseRelay | FunctionKind::LatchingRelay | FunctionKind::Timer => {
                 matches!(stored, DeviceType::Switching(Switching { operator: Operator::Coil(_) | Operator::SolidState(_), .. }))
             }
-            KindName::SwitchedSensor | KindName::Transmitter => matches!(stored, DeviceType::Sensor(_)),
-            KindName::Passthrough
-            | KindName::Disconnect
-            | KindName::Breaker
-            | KindName::Fuse
-            | KindName::OverloadRelay
-            | KindName::ResidualCurrentDevice
-            | KindName::Button
-            | KindName::Switch
-            | KindName::Selector
-            | KindName::Sensor
-            | KindName::SafetyRelay
-            | KindName::PowerSupply
-            | KindName::Drive
-            | KindName::ShuntRelease
-            | KindName::UndervoltageRelease => false,
+            FunctionKind::SwitchedSensor | FunctionKind::Transmitter => matches!(stored, DeviceType::Sensor(_)),
+            FunctionKind::Passthrough
+            | FunctionKind::Disconnect
+            | FunctionKind::Breaker
+            | FunctionKind::Fuse
+            | FunctionKind::OverloadRelay
+            | FunctionKind::ResidualCurrentDevice
+            | FunctionKind::Button
+            | FunctionKind::Switch
+            | FunctionKind::Selector
+            | FunctionKind::Sensor
+            | FunctionKind::SafetyRelay
+            | FunctionKind::PowerSupply
+            | FunctionKind::Drive
+            | FunctionKind::ShuntRelease
+            | FunctionKind::UndervoltageRelease => false,
         }
     }
 
@@ -195,35 +256,10 @@ impl Drawn<'_, '_> {
         if wrong.is_empty() { Ok(at) } else { Err(wrong) }
     }
 
-    fn drawn_ways(&self, is: KindName, unknown: &mut Vec<Unknown>) -> Vec<Way> {
+    fn drawn_ways(&self, is: FunctionKind, unknown: &mut Vec<Unknown>) -> Vec<Way> {
         let stored = self.stored_poles();
         let poles = if stored.is_empty() { self.pairs() } else { stored };
-        let (poles_move, contacts_move) = match is {
-            KindName::OverloadRelay => (Moves::Never, Moves::OnTrip),
-            KindName::Timer => (Moves::WithDevice, Moves::AfterItsTime),
-            KindName::Passthrough
-            | KindName::Disconnect
-            | KindName::Breaker
-            | KindName::Fuse
-            | KindName::ResidualCurrentDevice
-            | KindName::Button
-            | KindName::Switch
-            | KindName::Selector
-            | KindName::Sensor
-            | KindName::SwitchedSensor
-            | KindName::Transmitter
-            | KindName::Relay
-            | KindName::LatchingRelay
-            | KindName::PulseRelay
-            | KindName::SafetyRelay
-            | KindName::PowerSupply
-            | KindName::Lamp
-            | KindName::Motor
-            | KindName::Load
-            | KindName::Drive
-            | KindName::ShuntRelease
-            | KindName::UndervoltageRelease => (Moves::WithDevice, Moves::WithDevice),
-        };
+        let (poles_move, contacts_move) = moves_of(is);
         let mut ways = self.poles(poles, poles_move == Moves::Never, poles_move);
         ways.extend(self.contacts(contacts_move, unknown));
         ways
@@ -233,7 +269,7 @@ impl Drawn<'_, '_> {
         let mut out = Vec::new();
         for GivenWay { pole, points, power, moves, closed_in } in &kind.ways {
             let end = |i: usize| self.source.at(*at.get(points.get(i)?.trim())?);
-            let turns = kind.is == KindName::Selector;
+            let turns = kind.is == FunctionKind::Selector;
             let closed_in = Positions::of(closed_in);
             let apart: Vec<u32> = (0..kind.positions.unwrap_or_default()).filter(|p| !closed_in.has(*p)).collect();
             let mut add = |ends: [Option<Point>; 2], closed_at_rest: bool, positions: Positions| {
@@ -289,25 +325,25 @@ impl Drawn<'_, '_> {
     }
 
     fn drive_given(&self, kind: &GivenKind, at: &At, unknown: &mut Vec<Unknown>) -> Option<Kind> {
-        let all = |role: Role| kind.role(role).iter().map(|label| self.source.at(*at.get(label.trim())?)).collect::<Option<Vec<Point>>>();
-        let pair = |role: Role| Some(<[Point; 2]>::try_from(all(role)?).ok());
-        let enable = pair(Role::Enable)?;
+        let all = |role: PointUse| kind.role(role).iter().map(|label| self.source.at(*at.get(label.trim())?)).collect::<Option<Vec<Point>>>();
+        let pair = |role: PointUse| Some(<[Point; 2]>::try_from(all(role)?).ok());
+        let enable = pair(PointUse::Enable)?;
         unknown.extend(enable.is_none().then_some(Unknown::Enable));
         unknown.extend(kind.voltage.is_none().then_some(Unknown::Volts));
         unknown.extend((kind.up_ms.is_none() || kind.down_ms.is_none()).then_some(Unknown::Time));
-        let speed = match (&kind.signal, pair(Role::SpeedSignal)?) {
+        let speed = match (&kind.signal, pair(PointUse::SpeedSignal)?) {
             (Some(signal), Some(ends)) => DriveSpeed::Signal { signal: signal.clone(), ends },
             (Some(_), None) | (None, _) => DriveSpeed::Fixed(kind.speed_percent.unwrap_or(100.0) / 100.0),
         };
         let rated = Volts::rated(kind.voltage);
         Some(Kind::Drive(Drive {
-            input: all(Role::Input)?,
+            input: all(PointUse::Input)?,
             rated: Rated { volts: rated.size, dc: Some(false), amps: None },
-            output: <[Point; 3]>::try_from(all(Role::Output)?).ok()?,
+            output: <[Point; 3]>::try_from(all(PointUse::Output)?).ok()?,
             output_volts: Volts::rated(kind.gives).size,
             enable,
-            direction: pair(Role::Direction)?,
-            safe_stop: all(Role::SafeStop)?.as_chunks::<2>().0.to_vec(),
+            direction: pair(PointUse::Direction)?,
+            safe_stop: all(PointUse::SafeStop)?.as_chunks::<2>().0.to_vec(),
             speed,
             up_ms: kind.up_ms,
             down_ms: kind.down_ms,
@@ -325,11 +361,12 @@ impl Drawn<'_, '_> {
             let [a, b] = ids(labels)?[..] else { return None };
             self.source.both(self.plus_first([a, b]))
         };
-        let coil = |role: Role, unknown: &mut Vec<Unknown>| {
+        let coil = |role: PointUse, unknown: &mut Vec<Unknown>| {
             Some(Coil { ends: fed(kind.role(role))?, rated: self.given_rating(kind, 2, has_figures, unknown) })
         };
-        let feed =
-            |unknown: &mut Vec<Unknown>| Some(Feed { ends: fed(kind.role(Role::Supply))?, rated: self.given_rating(kind, 2, has_figures, unknown) });
+        let feed = |unknown: &mut Vec<Unknown>| {
+            Some(Feed { ends: fed(kind.role(PointUse::Supply))?, rated: self.given_rating(kind, 2, has_figures, unknown) })
+        };
         let is_delayed = ways.iter().any(|w| w.moves == Moves::AfterItsTime);
         let trips = |at_once: Option<f64>, by_hand: bool, unknown: &mut Vec<Unknown>| {
             let rated = kind.rated_amps.or(self.typed_rating().0);
@@ -337,78 +374,112 @@ impl Drawn<'_, '_> {
             Some(Kind::Breaker(Breaker { rated, at_once, residual: false, by_hand }))
         };
         let load = |shows: Shows, unknown: &mut Vec<Unknown>| {
-            let labels = kind.role(Role::Points);
+            let labels = kind.role(PointUse::Points);
             let ends = if labels.len() == 2 { fed(labels)?.to_vec() } else { self.source.all(&ids(labels)?).collect() };
             Some(Kind::Load(Load { shows, rated: self.given_rating(kind, ends.len(), has_figures, unknown), ends }))
         };
         match kind.is {
-            KindName::Passthrough => Some(Kind::Passthrough),
-            KindName::Disconnect => Some(Kind::Disconnect),
-            KindName::Breaker => trips(kind.curve.map(at_once).or(self.typed_rating().1), true, unknown),
-            KindName::Fuse => trips(Some(FUSE_AT_ONCE), false, unknown),
-            KindName::OverloadRelay => trips(None, false, unknown),
-            KindName::ResidualCurrentDevice => Some(Kind::Breaker(Breaker { rated: None, at_once: None, residual: true, by_hand: true })),
-            KindName::Button => Some(Kind::Hand(Hand::SpringsBack)),
-            KindName::Switch => Some(Kind::Hand(Hand::Stays)),
-            KindName::Selector => Some(Kind::Hand(Hand::Turns { positions: kind.positions? })),
-            KindName::Sensor => Some(Kind::Sensor),
-            KindName::SwitchedSensor => Some(Kind::FedSensor(feed(unknown)?)),
-            KindName::Transmitter => {
+            FunctionKind::Passthrough => Some(Kind::Passthrough),
+            FunctionKind::Disconnect => Some(Kind::Disconnect),
+            FunctionKind::Breaker => trips(kind.curve.map(at_once).or(self.typed_rating().1), true, unknown),
+            FunctionKind::Fuse => trips(Some(FUSE_AT_ONCE), false, unknown),
+            FunctionKind::OverloadRelay => trips(None, false, unknown),
+            FunctionKind::ResidualCurrentDevice => Some(Kind::Breaker(Breaker { rated: None, at_once: None, residual: true, by_hand: true })),
+            FunctionKind::Button => Some(Kind::Hand(Hand::SpringsBack)),
+            FunctionKind::Switch => Some(Kind::Hand(Hand::Stays)),
+            FunctionKind::Selector => Some(Kind::Hand(Hand::Turns { positions: kind.positions? })),
+            FunctionKind::Sensor => Some(Kind::Sensor),
+            FunctionKind::SwitchedSensor => Some(Kind::FedSensor(feed(unknown)?)),
+            FunctionKind::Transmitter => {
                 let signal = kind.signal.clone()?;
                 let takes = Span::of_sensor(&signal, kind.range.as_ref())?;
                 let wired = match carries(&signal)? {
                     Carries::Temperature => {
-                        let points = ids(kind.role(Role::Points))?;
+                        let points = ids(kind.role(PointUse::Points))?;
                         let marked = if let [a, b] = points[..] { is_marked([self.polarity(a), self.polarity(b)]) } else { false };
                         By::Thermometer(Probe { points: self.source.all(&points).collect(), marked })
                     }
-                    Carries::Current if kind.role(Role::Output).is_empty() => {
+                    Carries::Current if kind.role(PointUse::Output).is_empty() => {
                         let mut in_loop = feed(unknown)?;
                         // It draws what its signal is.
                         in_loop.rated.amps = None;
                         unknown.retain(|u| *u != Unknown::Amps);
                         By::Loop(in_loop)
                     }
-                    Carries::Current | Carries::Voltage => By::Fed { feed: feed(unknown)?, ends: two(kind.role(Role::Output))? },
+                    Carries::Current | Carries::Voltage => By::Fed { feed: feed(unknown)?, ends: two(kind.role(PointUse::Output))? },
                 };
                 Some(Kind::Transmitter(Made { signal, takes, wired }))
             }
-            KindName::Relay => Some(Kind::Coil(coil(Role::Coil, unknown)?)),
-            KindName::PulseRelay => Some(Kind::Impulse(coil(Role::Coil, unknown)?)),
-            KindName::LatchingRelay => Some(Kind::Latching(Latching { set: coil(Role::Set, unknown)?, reset: coil(Role::Reset, unknown)? })),
-            KindName::Timer => {
-                unknown.extend(kind.time_ms.is_none().then_some(Unknown::Time));
-                Some(Kind::Timer(Timer { coil: coil(Role::Coil, unknown)?, function: kind.timing?, time_ms: kind.time_ms }))
+            FunctionKind::Relay => Some(Kind::Coil(coil(PointUse::Coil, unknown)?)),
+            FunctionKind::PulseRelay => Some(Kind::Impulse(coil(PointUse::Coil, unknown)?)),
+            FunctionKind::LatchingRelay => {
+                Some(Kind::Latching(Latching { set: coil(PointUse::Set, unknown)?, reset: coil(PointUse::Reset, unknown)? }))
             }
-            KindName::SafetyRelay => {
+            FunctionKind::Timer => {
+                unknown.extend(kind.time_ms.is_none().then_some(Unknown::Time));
+                Some(Kind::Timer(Timer { coil: coil(PointUse::Coil, unknown)?, function: kind.timing?, time_ms: kind.time_ms }))
+            }
+            FunctionKind::SafetyRelay => {
                 unknown.extend((is_delayed && kind.time_ms.is_none()).then_some(Unknown::Time));
                 let pair = |labels: &[String]| if labels.is_empty() { Some(None) } else { two(labels).map(Some) };
                 let reset = match kind.resets() {
                     Resets::ByItself => SafetyReset::ByItself,
-                    Resets::ByHand => SafetyReset::ByHand(two(kind.role(Role::Reset))?),
-                    Resets::ByHandLetGo => SafetyReset::ByHandLetGo(two(kind.role(Role::Reset))?),
+                    Resets::ByHand => SafetyReset::ByHand(two(kind.role(PointUse::Reset))?),
+                    Resets::ByHandLetGo => SafetyReset::ByHandLetGo(two(kind.role(PointUse::Reset))?),
                 };
                 Some(Kind::SafetyRelay(SafetyRelay {
                     feed: feed(unknown)?,
                     channel: two(kind.channels.first()?)?,
                     second: pair(kind.channels.get(1).map(Vec::as_slice).unwrap_or_default())?,
-                    feedback: pair(kind.role(Role::Feedback))?,
+                    feedback: pair(kind.role(PointUse::Feedback))?,
                     reset,
                     delay_ms: kind.time_ms,
                 }))
             }
-            KindName::PowerSupply => {
-                let (input, output) = (ids(kind.role(Role::Input))?, ids(kind.role(Role::Output))?);
+            FunctionKind::PowerSupply => {
+                let (input, output) = (ids(kind.role(PointUse::Input))?, ids(kind.role(PointUse::Output))?);
                 let (made, _) = self.makes(&input, output, Volts::rated(kind.voltage).size, Volts::rated(kind.gives), kind.rated_amps);
                 unknown.extend(made.unknown);
                 made.kind
             }
-            KindName::Lamp => load(Shows::Lights, unknown),
-            KindName::Motor => load(Shows::Turns, unknown),
-            KindName::Load => load(Shows::Works, unknown),
-            KindName::Drive => self.drive_given(kind, at, unknown),
-            KindName::ShuntRelease => Some(Kind::Release(Release { coil: coil(Role::Coil, unknown)?, trips: Releases::WithVoltage })),
-            KindName::UndervoltageRelease => Some(Kind::Release(Release { coil: coil(Role::Coil, unknown)?, trips: Releases::WithoutVoltage })),
+            FunctionKind::Lamp => load(Shows::Lights, unknown),
+            FunctionKind::Motor => load(Shows::Turns, unknown),
+            FunctionKind::Load => load(Shows::Works, unknown),
+            FunctionKind::Drive => self.drive_given(kind, at, unknown),
+            FunctionKind::ShuntRelease => Some(Kind::Release(Release { coil: coil(PointUse::Coil, unknown)?, trips: Releases::WithVoltage })),
+            FunctionKind::UndervoltageRelease => {
+                Some(Kind::Release(Release { coil: coil(PointUse::Coil, unknown)?, trips: Releases::WithoutVoltage }))
+            }
         }
+    }
+}
+
+/// When the poles and the contacts of a device that is `is` move, where nothing says it.
+fn moves_of(is: FunctionKind) -> (Moves, Moves) {
+    match is {
+        FunctionKind::OverloadRelay => (Moves::Never, Moves::OnTrip),
+        FunctionKind::Timer => (Moves::WithDevice, Moves::AfterItsTime),
+        FunctionKind::Passthrough
+        | FunctionKind::Disconnect
+        | FunctionKind::Breaker
+        | FunctionKind::Fuse
+        | FunctionKind::ResidualCurrentDevice
+        | FunctionKind::Button
+        | FunctionKind::Switch
+        | FunctionKind::Selector
+        | FunctionKind::Sensor
+        | FunctionKind::SwitchedSensor
+        | FunctionKind::Transmitter
+        | FunctionKind::Relay
+        | FunctionKind::LatchingRelay
+        | FunctionKind::PulseRelay
+        | FunctionKind::SafetyRelay
+        | FunctionKind::PowerSupply
+        | FunctionKind::Lamp
+        | FunctionKind::Motor
+        | FunctionKind::Load
+        | FunctionKind::Drive
+        | FunctionKind::ShuntRelease
+        | FunctionKind::UndervoltageRelease => (Moves::WithDevice, Moves::WithDevice),
     }
 }

@@ -1,4 +1,5 @@
 pub(crate) mod aids;
+pub(crate) mod behaviour;
 pub(crate) mod cables;
 pub(crate) mod device_types;
 pub(crate) mod devices;

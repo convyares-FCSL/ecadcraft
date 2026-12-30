@@ -119,7 +119,7 @@ pub fn builtin(part: TablePart) -> Result<Definition, CmdError> {
     };
     let name =
         ecad_model::DefinitionName::new(part.name()).map_err(|e| CmdError::refused(format!("{} could not be prepared ({e}).", part.name())))?;
-    let mut d = Definition { graphics, texts, ..Definition::new(name) };
+    let mut d = Definition { graphics: graphics.into_iter().map(Into::into).collect(), texts, ..Definition::new(name) };
     let content_hash = ecad_file::definition_hash(&d).map_err(|e| CmdError::refused(format!("{} could not be prepared ({e}).", part.name())))?;
     d.origin = Some(Origin { library: BUILTIN_LIBRARY, definition: part.id(), library_seq: 1, content_hash });
     Ok(d)

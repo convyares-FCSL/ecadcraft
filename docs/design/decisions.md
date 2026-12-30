@@ -140,6 +140,9 @@ As in [`layout.md`](layout.md), and:
   taking the point off and putting it back under its own id in one transaction, so its wires stay. Connector pins and points added later start with none; a
   power supply or transformer with no role on any point is a Checks row where the load tree needs one, never a
   guess.
+- What a device does in a circuit is said by its symbol, its part and the device, and holds in the order device, part, symbol
+  ([behaviour.md](behaviour.md)). A kind that nobody has said is never guessed. A figure the device type has a field for stands there
+  alone.
 - One device has any number of representations, of any embedded definitions, each with its own role; a
   representation with connection points gives each point's position in its own definition.
 - A linked device cannot be deleted until its links are removed.

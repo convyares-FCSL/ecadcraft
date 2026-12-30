@@ -9,7 +9,7 @@ use ecad_model::Document;
 
 use super::run::Then;
 use super::script::{Check, Expect, Is, Measure, Step};
-use super::setup::kinds::{GivenKind, KindName};
+use super::setup::kinds::GivenKind;
 use super::setup::{Breakers, Setup};
 use ecad_electrical::checks::{Fill, Sentence};
 use ecad_electrical::defaults::print;
@@ -145,37 +145,8 @@ pub fn wanted(lang: Language, check: &Check) -> Vec<Run> {
     out
 }
 
-fn kind(is: KindName) -> &'static str {
-    match is {
-        KindName::Passthrough => "Passthrough",
-        KindName::Disconnect => "Disconnect",
-        KindName::Breaker => "Breaker",
-        KindName::Fuse => "Fuse",
-        KindName::OverloadRelay => "Overload relay",
-        KindName::ResidualCurrentDevice => "Residual current device",
-        KindName::Button => "Push button",
-        KindName::Switch => "Switch or emergency stop",
-        KindName::Selector => "Selector with positions",
-        KindName::Sensor => "Sensor with a contact",
-        KindName::SwitchedSensor => "Sensor with a supply",
-        KindName::Transmitter => "Sensor with a value",
-        KindName::Relay => "Coil with contacts",
-        KindName::LatchingRelay => "Latching relay",
-        KindName::PulseRelay => "Pulse relay",
-        KindName::Timer => "Timer",
-        KindName::SafetyRelay => "Safety relay",
-        KindName::PowerSupply => "Power supply",
-        KindName::Lamp => "Lamp",
-        KindName::Motor => "Motor",
-        KindName::Load => "Other load",
-        KindName::Drive => "Drive or soft starter",
-        KindName::ShuntRelease => "Shunt release",
-        KindName::UndervoltageRelease => "Undervoltage release",
-    }
-}
-
 fn given(lang: Language, form: &GivenKind) -> String {
-    let all: Vec<&str> = std::iter::once(form).chain(&form.also).map(|form| lang.say(kind(form.is))).collect();
+    let all: Vec<&str> = std::iter::once(form).chain(&form.also).map(|form| lang.say(form.is.name())).collect();
     format!("{}: {}", form.of.name(), all.join(", "))
 }
 

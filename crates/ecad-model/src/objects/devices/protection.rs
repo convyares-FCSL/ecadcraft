@@ -274,6 +274,21 @@ impl Protection {
         }
     }
 
+    /// The range its current is set in on a dial, of a motor breaker or an overload relay.
+    pub fn dial_range(&self) -> Option<CurrentRange> {
+        match self {
+            Protection::MotorBreaker(m) => m.current_range,
+            Protection::Overload(o) => o.current_range,
+            Protection::Fuse(_)
+            | Protection::FuseTerminalBlock(_)
+            | Protection::FuseBank(_)
+            | Protection::ElectronicProtector(_)
+            | Protection::Mcb(_)
+            | Protection::Rcd(_)
+            | Protection::Rcbo(_) => None,
+        }
+    }
+
     /// Why it is not well formed, if it is not: a value out of range or not a number, or a fuse
     /// bank output out of range.
     pub fn problem(&self) -> Option<String> {

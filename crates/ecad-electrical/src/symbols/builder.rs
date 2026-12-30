@@ -124,9 +124,15 @@ impl ContentFields {
     pub fn content(self) -> Result<Content, CmdError> {
         let mut graphics = Vec::new();
         for m in self.graphics.map(|b| b.0).unwrap_or_default() {
-            let rec: ecad_file::records::Primitive =
-                serde_json::from_value(Value::Object(m)).map_err(|e| CmdError::input(format!("A shape could not be read: {e}")))?;
-            graphics.push(ecad_model::Primitive::from(rec));
+            // Read as the one it is, so that what is wrong with it is named.
+            let is_hidden = m.contains_key("hidden_in");
+            let value = Value::Object(m);
+            let rec = if is_hidden {
+                serde_json::from_value(value).map(ecad_file::records::Graphic::Hidden)
+            } else {
+                serde_json::from_value(value).map(ecad_file::records::Graphic::Shape)
+            };
+            graphics.push(rec.map_err(|e| CmdError::input(format!("A shape could not be read: {e}")))?.into());
         }
         let points = self.points.map(|b| b.0).unwrap_or_default().into_iter().map(|p| PointInput {
             key: p.key.map(|k| match k {

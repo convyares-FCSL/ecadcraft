@@ -23,7 +23,7 @@ use ecad_engine::simulation::given::Asked;
 use ecad_model::{DeviceId, Word};
 use ecad_simulation::script::Wrong;
 use ecad_simulation::setup::Setup;
-use ecad_simulation::setup::kinds::{GivenKind, KindName, Of};
+use ecad_simulation::setup::kinds::{FunctionKind, GivenKind, Of};
 use ecad_text_macros::tr;
 use ecad_widgets::dialog::{Dialog, action};
 use ecad_widgets::paging;
@@ -57,8 +57,8 @@ const DOES_Y: f32 = 23.0;
 
 /// One function of the device: what it is, and what was filled in for each kind that was looked at.
 struct Function {
-    is: KindName,
-    drafts: BTreeMap<KindName, Draft>,
+    is: FunctionKind,
+    drafts: BTreeMap<FunctionKind, Draft>,
     /// It is there because the marks of the points say it, and no person changed it yet.
     is_proposed: bool,
 }
@@ -110,7 +110,7 @@ impl Giving {
 
     /// Has the function that is shown be of kind `is`, with its fields as they were left or filled in from the marks. What else the device is
     /// goes with what it is itself, as long as a person has not changed it.
-    fn pick(&mut self, drawn: &Drawn, is: KindName) {
+    fn pick(&mut self, drawn: &Drawn, is: FunctionKind) {
         self.stands = 0;
         let mut form = drawn.first_form(&self.asked, is);
         let also = std::mem::take(&mut form.also);
@@ -142,7 +142,7 @@ impl Giving {
     /// Adds a function, the likeliest that the device is not yet, and shows it.
     fn add(&mut self, drawn: &Drawn) {
         let kinds = self.kinds_beside();
-        let is_new = |is: &&KindName| !self.functions.iter().any(|f| f.is == **is);
+        let is_new = |is: &&FunctionKind| !self.functions.iter().any(|f| f.is == **is);
         let Some(is) = kinds.iter().find(is_new).or(kinds.first()).copied() else { return };
         self.open = self.functions.len();
         self.functions.push(Function { is, drafts: BTreeMap::new(), is_proposed: false });
@@ -160,7 +160,7 @@ impl Giving {
     }
 
     /// What the device can be beside what it is.
-    fn kinds_beside(&self) -> Vec<KindName> {
+    fn kinds_beside(&self) -> Vec<FunctionKind> {
         self.functions.first().map(|f| further(f.is)).unwrap_or_default()
     }
 
@@ -203,7 +203,7 @@ impl Giving {
         match why {
             Wrong::InAlso { place, .. } => place + 1,
             Wrong::OfDevice { why, .. } => self.whose(why),
-            Wrong::NoPoint { point, .. } => first(&|f| f.draft().is_some_and(|d| d.has_point(point))),
+            Wrong::NoPoint { point, .. } | Wrong::NotOnSymbol { point, .. } => first(&|f| f.draft().is_some_and(|d| d.has_point(point))),
             Wrong::NotMade(is) => first(&|f| f.is.word() == *is),
             _ => 0,
         }
@@ -217,24 +217,24 @@ impl Giving {
 }
 
 /// What is in another device most often: that comes first.
-const OFTEN: [KindName; 6] =
-    [KindName::ShuntRelease, KindName::UndervoltageRelease, KindName::Lamp, KindName::Timer, KindName::Relay, KindName::Load];
+const OFTEN: [FunctionKind; 6] =
+    [FunctionKind::ShuntRelease, FunctionKind::UndervoltageRelease, FunctionKind::Lamp, FunctionKind::Timer, FunctionKind::Relay, FunctionKind::Load];
 
 /// What a device that is `main` can be beside that, the likeliest first, with the points and the contacts of that alone. A release only where there is a breaker to trip.
-fn further(main: KindName) -> Vec<KindName> {
-    let is_refused = |also: &KindName| {
+fn further(main: FunctionKind) -> Vec<FunctionKind> {
+    let is_refused = |also: &FunctionKind| {
         let of = || Of::Device("".into());
         let form = GivenKind { also: vec![GivenKind::new(of(), *also)], ..GivenKind::new(of(), main) };
         form.wrong().iter().any(|w| matches!(w, Wrong::InAlso { why, .. } if matches!(**why, Wrong::NoBreaker(_))))
     };
-    let rest = KindName::ALL.iter().filter(|is| !OFTEN.contains(is));
+    let rest = FunctionKind::ALL.iter().filter(|is| !OFTEN.contains(is));
     OFTEN.iter().chain(rest).copied().filter(|also| !is_refused(also)).collect()
 }
 
 /// What a person did in the form.
 #[derive(Default)]
 struct Did {
-    pick: Option<KindName>,
+    pick: Option<FunctionKind>,
     changed: bool,
     /// Another function is wanted.
     add: bool,
@@ -350,7 +350,7 @@ impl Giving {
         did
     }
 
-    fn kinds(&self, ui: &mut egui::Ui) -> Option<KindName> {
+    fn kinds(&self, ui: &mut egui::Ui) -> Option<FunctionKind> {
         let mut picked = None;
         let is_now = self.functions.get(self.open)?.is;
         let kinds = if self.open == 0 { self.asked.can_be.clone() } else { self.kinds_beside() };
