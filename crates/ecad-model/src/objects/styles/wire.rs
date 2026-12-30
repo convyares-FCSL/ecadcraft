@@ -263,6 +263,9 @@ pub struct WireType {
     pub look: LineLook,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub manufacturer: Option<Text<MAX_PART_TEXT>>,
+    /// The company it is bought from, whose number each colour of a size has.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub supplier: Option<Text<MAX_PART_TEXT>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<Text<MAX_PART_TEXT>>,
     /// Extra length per wire for the cut list.
@@ -309,6 +312,7 @@ impl WireType {
             put(key, Some(v));
         }
         put("manufacturer", self.manufacturer.as_ref().map(ToString::to_string));
+        put("supplier", self.supplier.as_ref().map(ToString::to_string));
         put("datasheet", self.datasheet.as_ref().map(ToString::to_string));
         put("link", self.link.as_ref().map(ToString::to_string));
         put("description", self.description.as_ref().map(ToString::to_string));

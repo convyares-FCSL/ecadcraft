@@ -36,7 +36,11 @@ pub struct WirePart {
     /// None when the type has none for the wire's size and colour.
     pub manufacturer_part_no: Option<String>,
     pub manufacturer: Option<String>,
+    pub supplier: Option<String>,
+    /// None when the type has none for the wire's size and colour.
+    pub supplier_part_no: Option<String>,
     pub description: Option<String>,
+    /// That of the wire's size, else the type's.
     pub datasheet: Option<String>,
     pub link: Option<String>,
     /// Metres each of its wires is taken to need when it has no length; 0 when none is set.
@@ -58,6 +62,8 @@ impl WirePart {
         Some(WirePart {
             manufacturer_part_no: None,
             manufacturer: text("manufacturer"),
+            supplier: text("supplier"),
+            supplier_part_no: None,
             description: text("description"),
             datasheet: text("datasheet"),
             link: text("link"),
@@ -76,7 +82,14 @@ impl WirePart {
     /// What a wire drawn as `draw` buys; `None` when its type has no part number.
     pub(crate) fn of_wire(doc: &Document, draw: &WireDraw) -> Option<WirePart> {
         let part = WirePart::of(doc, draw.wire_type.as_ref()?)?;
-        Some(WirePart { manufacturer_part_no: draw.part_no(doc), ..part })
+        let line = draw.line(doc);
+        let of_colour = line.as_ref().and_then(|l| draw.of_colour(l));
+        Some(WirePart {
+            manufacturer_part_no: of_colour.and_then(|c| c.manufacturer_part_no.as_ref()).map(ToString::to_string),
+            supplier_part_no: of_colour.and_then(|c| c.supplier_part_no.as_ref()).map(ToString::to_string),
+            datasheet: line.as_ref().and_then(|l| l.datasheet.as_ref()).map(ToString::to_string).or(part.datasheet),
+            ..part
+        })
     }
 
     /// Whether the BOM set up as `setup` lists its wires.

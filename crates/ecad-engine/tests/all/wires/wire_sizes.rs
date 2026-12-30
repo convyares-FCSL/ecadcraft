@@ -26,7 +26,8 @@ fn a_size_holds_its_colours_their_part_numbers_and_its_figures() {
         .run(
             "wiresize",
             json!({"wire_type": "Panel A", "size": "2.5", "amps": "24 A", "resistance": 7.98, "outside_diameter": 3.4, "weight": 33, "copper": 24,
-                "colours": [{"colour": "BK", "manufacturer_part_no": "A-25-BK"}, {"colour": "GN/YE", "manufacturer_part_no": "A-25-GY"}],
+                "datasheet": "https://example.com/a-25.pdf",
+                "colours": [{"colour": "BK", "manufacturer_part_no": "A-25-BK", "supplier_part_no": "77-25"}, {"colour": "GN/YE", "manufacturer_part_no": "A-25-GY"}],
                 "ferrule": {"manufacturer_part_no": "F-25", "wire_sizes": "2.5, 14 AWG"}}),
         )
         .unwrap();
@@ -37,6 +38,8 @@ fn a_size_holds_its_colours_their_part_numbers_and_its_figures() {
     let of = |t: &str| size_line(&doc, &id, size(t)).unwrap();
     assert_eq!((of("2.5").amps.unwrap().0, of("14 AWG").amps.unwrap().0), (24.0, 20.0));
     assert_eq!(of("2.5").colours.iter().map(|c| c.manufacturer_part_no.as_ref().unwrap().as_str()).collect::<Vec<_>>(), ["A-25-BK", "A-25-GY"]);
+    assert_eq!(of("2.5").colours[0].supplier_part_no.as_deref(), Some("77-25"));
+    assert_eq!(of("2.5").datasheet.map(|d| d.to_string()).as_deref(), Some("https://example.com/a-25.pdf"));
     assert_eq!(of("2.5").ferrule.unwrap().wire_sizes.unwrap().takes(size("2.5")), Some(true));
     assert_eq!(size_lines(&doc, &id).len(), 2);
     // What is left out stays; null clears.

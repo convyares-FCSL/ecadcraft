@@ -4,7 +4,9 @@
 //! - One line for each size, listed as [`WireSize::listed`] orders them. 14 AWG and 2.5 mm² are two wires with a line each:
 //!   neither is turned into the other.
 //! - A line holds the figures that go by the size alone, whatever the colour: its amps, resistance, diameter, weight, copper
-//!   and ferrule. Each colour it is sold in has its own part number.
+//!   and ferrule, and the data sheet of that size where it has one of its own. Each colour it is sold in has its own part number
+//!   and supplier part number.
+//! - What the amps are based on is the type's to say, once for all its sizes.
 //! - A figure left out is not known. Nothing stands in for it: a check that needs it names it.
 
 use serde::{Deserialize, Serialize};
@@ -12,6 +14,7 @@ use serde::{Deserialize, Serialize};
 use super::wire::MAX_PART_TEXT;
 use crate::geometry::units::{Amps, KgPerKm, Mm, OhmsPerKm};
 use crate::naming::text::Text;
+use crate::naming::web::WebAddress;
 use crate::objects::parts::PartLine;
 use crate::objects::wire::{Colours, WireSize};
 
@@ -28,6 +31,16 @@ pub struct SizeColour {
     /// The part number of this size in this colour.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub manufacturer_part_no: Option<Text<MAX_PART_TEXT>>,
+    /// What the type's supplier calls it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub supplier_part_no: Option<Text<MAX_PART_TEXT>>,
+}
+
+impl SizeColour {
+    /// `colours` with no part number.
+    pub fn new(colours: Colours) -> SizeColour {
+        SizeColour { colours, manufacturer_part_no: None, supplier_part_no: None }
+    }
 }
 
 /// Why the sizes of a wire type are not well formed.
@@ -70,6 +83,9 @@ pub struct SizeLine {
     /// The copper in it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub copper: Option<KgPerKm>,
+    /// The data sheet of this size; left out: the type's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub datasheet: Option<WebAddress>,
     /// The ferrule it is ended with, one at each end that lands on a point: a consumable. Left out: none is bought.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ferrule: Option<PartLine>,
@@ -78,7 +94,17 @@ pub struct SizeLine {
 impl SizeLine {
     /// A line of `size` with nothing said of it.
     pub fn new(size: WireSize) -> SizeLine {
-        SizeLine { size, colours: Vec::new(), amps: None, resistance: None, outside_diameter: None, weight: None, copper: None, ferrule: None }
+        SizeLine {
+            size,
+            colours: Vec::new(),
+            amps: None,
+            resistance: None,
+            outside_diameter: None,
+            weight: None,
+            copper: None,
+            datasheet: None,
+            ferrule: None,
+        }
     }
 
     /// Its line for `colours`, when it is sold in them.
@@ -187,9 +213,9 @@ impl From<WireSizes> for Vec<SizeLine> {
 /// `2.5: BK (P-1), BN; 24 A`: the line in words, for a message, a list and the inspector.
 impl std::fmt::Display for SizeLine {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let colour = |c: &SizeColour| match &c.manufacturer_part_no {
-            Some(n) => format!("{} ({n})", c.colours),
-            None => c.colours.to_string(),
+        let colour = |c: &SizeColour| {
+            let numbers: Vec<String> = [&c.manufacturer_part_no, &c.supplier_part_no].into_iter().flatten().map(ToString::to_string).collect();
+            if numbers.is_empty() { c.colours.to_string() } else { format!("{} ({})", c.colours, numbers.join(" / ")) }
         };
         let mut said = vec![self.colours.iter().map(colour).collect::<Vec<_>>().join(", ")];
         said.push(self.amps.map(|v| v.to_string()).unwrap_or_default());
@@ -197,6 +223,7 @@ impl std::fmt::Display for SizeLine {
         said.push(self.outside_diameter.map(|v| format!("diameter {v}")).unwrap_or_default());
         said.push(self.weight.map(|v| v.to_string()).unwrap_or_default());
         said.push(self.copper.map(|v| format!("copper {v}")).unwrap_or_default());
+        said.push(self.datasheet.as_ref().map(ToString::to_string).unwrap_or_default());
         if let Some(p) = &self.ferrule {
             said.push(format!("ferrule {}", p.named()));
             said.push(p.wire_sizes.map(|r| format!("it takes {r}")).unwrap_or_default());

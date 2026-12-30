@@ -380,7 +380,7 @@ fn with_size(text: &str, size: Option<&str>, comma_is_decimal: bool) -> Result<S
     use ecad_model::objects::styles::cable::CoreOffer;
     let text = text.trim();
     let (Some(size), Ok(offer)) = (size, crate::cables::cores::parse_core_offer(text)) else { return Ok(text.to_string()) };
-    if offer.size().is_some() || matches!(offer, CoreOffer::Listed(_)) {
+    if offer.size().is_some() || matches!(offer, CoreOffer::BySize(_) | CoreOffer::Listed(_)) {
         return Ok(text.to_string());
     }
     let between = if text.ends_with(|c: char| c.is_ascii_digit()) { "x" } else { "" };

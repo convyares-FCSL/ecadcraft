@@ -130,13 +130,132 @@ impl Earth {
 /// The label of the earth core a `G` offer names.
 pub const EARTH_LABEL: &str = "GNYE";
 
-/// What cores a cable offers, as typed: a count, a count of groups, or a list of labels.
+/// The names of the cores of a pair or a triple, after its number.
+const IN_GROUP: [char; 3] = ['a', 'b', 'c'];
+
+/// So many cores, pairs or triples of one size.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SizedCores {
+    /// How many cores, or how many pairs or triples.
+    pub n: u16,
+    /// How many cores are together: 1, or 2 in pairs and 3 in triples.
+    #[serde(default = "alone", skip_serializing_if = "is_alone")]
+    pub per_group: u8,
+    #[serde(default, skip_serializing_if = "Earth::is_unsaid")]
+    pub earth: Earth,
+    pub size: WireSize,
+}
+
+fn alone() -> u8 {
+    1
+}
+
+fn is_alone(n: &u8) -> bool {
+    *n == 1
+}
+
+/// `4G2.5`, `2x1.5`, `2x2x0.5`.
+impl fmt::Display for SizedCores {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let (n, size) = (self.n, self.size);
+        match (self.per_group, self.earth) {
+            (1, Earth::With) => write!(f, "{n}G{size}"),
+            (1, Earth::Without) => write!(f, "{n}X{size}"),
+            (1, Earth::Unsaid) => write!(f, "{n}x{size}"),
+            (per, _) => write!(f, "{n}x{per}x{size}"),
+        }
+    }
+}
+
+/// Why cores by size are not well formed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum BySizeRefused {
+    #[error("cores by size are two parts or more")]
+    OnePart,
+    #[error("each part has at least 1 core, alone, in pairs or in triples")]
+    Part,
+    #[error("a cable offers at most {MAX_OFFER_CORES} cores")]
+    TooMany,
+    #[error("a cable has one green-yellow core, which is in no pair")]
+    Earth,
+}
+
+/// Cores of more than one size (`4G2.5+2x1.5`): two parts or more, each with one size.
+///
+/// # Semantics
+/// - The cores are named as an offer of one size names them: `1`, `2`… over all the parts, the green-yellow one
+///   [`EARTH_LABEL`], last; pairs `1a`, `1b`, `2a`….
+/// - Each core has the size of its part.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(try_from = "Vec<SizedCores>", into = "Vec<SizedCores>")]
+pub struct CoresBySize(Vec<SizedCores>);
+
+impl CoresBySize {
+    /// The parts, in the order they are written.
+    pub fn parts(&self) -> &[SizedCores] {
+        &self.0
+    }
+
+    /// The cores, pairs and triples in the order they are named, each as its cores.
+    pub fn units(&self) -> Vec<Vec<OfferedCore>> {
+        let (mut groups, mut plain) = (0u16, 0u16);
+        let mut out = Vec::new();
+        for p in &self.0 {
+            let size = Some(p.size);
+            for _ in 0..p.n.saturating_sub(u16::from(p.earth == Earth::With)) {
+                out.push(if p.per_group > 1 {
+                    groups = groups.saturating_add(1);
+                    let named = IN_GROUP.iter().take(usize::from(p.per_group));
+                    named.map(|l| OfferedCore { label: format!("{groups}{l}"), earth: false, group: Some(groups), size }).collect()
+                } else {
+                    plain = plain.saturating_add(1);
+                    vec![OfferedCore { label: plain.to_string(), earth: false, group: None, size }]
+                });
+            }
+        }
+        let earth = self.0.iter().find(|p| p.earth == Earth::With);
+        out.extend(earth.map(|p| vec![OfferedCore { label: EARTH_LABEL.to_string(), earth: true, group: None, size: Some(p.size) }]));
+        out
+    }
+}
+
+impl TryFrom<Vec<SizedCores>> for CoresBySize {
+    type Error = BySizeRefused;
+
+    fn try_from(parts: Vec<SizedCores>) -> Result<CoresBySize, BySizeRefused> {
+        if parts.len() < 2 {
+            return Err(BySizeRefused::OnePart);
+        }
+        if parts.iter().any(|p| p.n == 0 || !(1..=3).contains(&p.per_group)) {
+            return Err(BySizeRefused::Part);
+        }
+        if parts.iter().map(|p| usize::from(p.n) * usize::from(p.per_group)).sum::<usize>() > MAX_OFFER_CORES {
+            return Err(BySizeRefused::TooMany);
+        }
+        let mut earth = parts.iter().filter(|p| p.earth == Earth::With);
+        if earth.next().is_some_and(|p| p.per_group > 1) || earth.next().is_some() {
+            return Err(BySizeRefused::Earth);
+        }
+        Ok(CoresBySize(parts))
+    }
+}
+
+impl From<CoresBySize> for Vec<SizedCores> {
+    fn from(c: CoresBySize) -> Vec<SizedCores> {
+        c.0
+    }
+}
+
+/// What cores a cable offers, as typed: a count, a count of groups, cores by size, or a list of labels.
 ///
 /// # Semantics
 /// - `Counted { n, earth, size }` (`7`, `7G`, `5X`, `7G1.5`, `3x2.5`): cores `1`…`n`; with an
 ///   earth, the last is the green-yellow core [`EARTH_LABEL`].
 /// - `Grouped { groups, per_group, size }` (`4x2x0.25`): pairs (2) or triples (3), cores `1a`,
 ///   `1b`, `2a`…, each core knowing its group.
+/// - `BySize(parts)` (`4G2.5+2x1.5`): cores of more than one size, as a cable type has them ([`CoresBySize`]). A cable of its own
+///   cores has their names as its offer, and on each core the size that is not the offer's.
 /// - `Listed(labels)` (`BN, BK, GY`): one core per label, as typed. A label is a name, never read
 ///   for a colour.
 ///
@@ -158,6 +277,7 @@ pub enum CoreOffer {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         size: Option<WireSize>,
     },
+    BySize(CoresBySize),
     Listed(Vec<crate::CoreLabel>),
 }
 
@@ -169,30 +289,35 @@ pub struct OfferedCore {
     pub earth: bool,
     /// Its group (1, 2…) in a grouped offer.
     pub group: Option<u16>,
+    /// The size the offer gives it.
+    pub size: Option<WireSize>,
 }
 
 impl CoreOffer {
     /// The cores it names, in core order (at most [`MAX_OFFER_CORES`]).
     pub fn cores(&self) -> Vec<OfferedCore> {
-        let plain = |label: String| OfferedCore { label, earth: false, group: None };
+        let size = self.size();
+        let plain = |label: String| OfferedCore { label, earth: false, group: None, size };
         match self {
             CoreOffer::Counted { n, earth, .. } => {
                 let n = usize::from(*n).min(MAX_OFFER_CORES);
                 (1..=n)
                     .map(|i| match earth {
-                        Earth::With if i == n => OfferedCore { label: EARTH_LABEL.to_string(), earth: true, group: None },
+                        Earth::With if i == n => OfferedCore { label: EARTH_LABEL.to_string(), earth: true, group: None, size },
                         Earth::With | Earth::Without | Earth::Unsaid => plain(i.to_string()),
                     })
                     .collect()
             }
             CoreOffer::Grouped { groups, per_group, .. } => {
-                let letters = ['a', 'b', 'c'];
                 let per = usize::from(*per_group);
                 (1..=*groups)
-                    .flat_map(|g| letters.iter().take(per).map(move |l| OfferedCore { label: format!("{g}{l}"), earth: false, group: Some(g) }))
+                    .flat_map(|g| {
+                        IN_GROUP.iter().take(per).map(move |l| OfferedCore { label: format!("{g}{l}"), earth: false, group: Some(g), size })
+                    })
                     .take(MAX_OFFER_CORES)
                     .collect()
             }
+            CoreOffer::BySize(by) => by.units().into_iter().flatten().collect(),
             CoreOffer::Listed(labels) => labels.iter().take(MAX_OFFER_CORES).map(|l| plain(l.to_string())).collect(),
         }
     }
@@ -202,16 +327,16 @@ impl CoreOffer {
         self.cores().into_iter().map(|c| c.label).collect()
     }
 
-    /// The cores' cross-section it names.
+    /// The one cross-section it names for all its cores.
     pub fn size(&self) -> Option<WireSize> {
         match self {
             CoreOffer::Counted { size, .. } | CoreOffer::Grouped { size, .. } => *size,
-            CoreOffer::Listed(_) => None,
+            CoreOffer::BySize(_) | CoreOffer::Listed(_) => None,
         }
     }
 }
 
-/// As typed: `7G1.5`, `5X`, `3x2.5`, `4x2x0.25`, `BN, BK`.
+/// As typed: `7G1.5`, `5X`, `3x2.5`, `4x2x0.25`, `4G2.5+2x1.5`, `BN, BK`.
 impl fmt::Display for CoreOffer {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let size = |s: &Option<WireSize>| s.map(|s| s.to_string()).unwrap_or_default();
@@ -222,6 +347,7 @@ impl fmt::Display for CoreOffer {
             CoreOffer::Counted { n, earth: Earth::Unsaid, size: Some(s) } => write!(f, "{n}x{s}"),
             CoreOffer::Grouped { groups, per_group, size: None } => write!(f, "{groups}x{per_group}"),
             CoreOffer::Grouped { groups, per_group, size: Some(s) } => write!(f, "{groups}x{per_group}x{s}"),
+            CoreOffer::BySize(by) => f.write_str(&by.parts().iter().map(ToString::to_string).collect::<Vec<_>>().join("+")),
             CoreOffer::Listed(l) => f.write_str(&l.iter().map(|c| c.as_str()).collect::<Vec<_>>().join(", ")),
         }
     }
@@ -319,7 +445,7 @@ pub const MAX_WORDS: usize = 64;
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CableType {
-    /// The cores' size.
+    /// The cores' size, where its core offer names none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub size: Option<WireSize>,
     /// The current its cores carry at the temperature it is given at.

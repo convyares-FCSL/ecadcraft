@@ -712,7 +712,7 @@ pub(super) fn panel_temperature_at(doc: &Document, ctx: &mut Context, c: WireId)
 fn rated_core(doc: &Paths<'_>, ctx: &mut Context, k: CableId, device: Option<&super::protection::Device>) -> Option<f64> {
     let cab = doc.cables().get(&k)?;
     let size_of = |m: &ecad_model::Core| cable::core_area(doc, cab, m);
-    if !cable::has_own_sizes(doc, cab) {
+    if !cable::sizes_differ(doc, cab) {
         return cable::given_size(doc, cab).and_then(wire::area);
     }
     let conductors = || cab.cores.iter().filter(|m| !m.is_drain());

@@ -254,7 +254,7 @@ many. Tags may overlap: nothing else moves out of the way. An aligned tag counts
 A wire type is the wire on the reel, as its maker sells it: one insulation, in many sizes, each size in several colours. It
 does not say where it is used; the [potential](wires.md#the-wire-a-potential-takes) says that.
 
-**The type** has its **insulation** (`pvc`, `xlpe`, `epr`, `rubber`, `silicone`, `ptfe`, `lszh`), its **manufacturer**,
+**The type** has its **insulation** (`pvc`, `xlpe`, `epr`, `rubber`, `silicone`, `ptfe`, `lszh`), its **manufacturer** and **supplier**,
 description, web addresses, **rated voltage**, **conductor material** and **class**, and what its amps are for:
 
 - **Amps are for** `continuous` or `peak`. Peak amps are shown and never used: Checks says there are no continuous amps.
@@ -267,7 +267,8 @@ or `dashdot`, in ECAD's fine patterns that location boxes use too, short enough 
 [reports.md](reports.md#how-it-is-bought)). A potential's own look comes before its wire type's, each part on its own.
 
 **Each size** has its amps, its resistance in Ω/km at 20 °C, outside diameter, weight and copper, once, whatever the colour; the
-**colours** it is sold in with the manufacturer part number of each; and the **ferrule** for it. `14 AWG` and `2.5` are two sizes, each
+**colours** it is sold in with the manufacturer part number and the supplier part number of each; a **datasheet** of its own, where it is
+not the type's; and the **ferrule** for it. `14 AWG` and `2.5` are two sizes, each
 with figures of its own. A wire of a size its type has no line for has no figures and no part number. The BOM buys one ferrule
 for each end of every wire of the size; see [Consumables](reports.md#consumables). A size with none is asked for nothing. For
 now the sizes are set by command and listed by `styles`:

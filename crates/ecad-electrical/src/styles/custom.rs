@@ -179,9 +179,11 @@ pub(crate) fn set_wire_line(
         let colours = wire.colours.clone().or(draw.colour.map(|(c, _)| c));
         let colours = colours.ok_or_else(|| CmdError::refused("Give the wire a colour first: a part number is that of a size in a colour."))?;
         let no = v.map(ecad_model::naming::text::Text::new).transpose().map_err(|e| CmdError::refused(format!("{e}.")))?;
-        line.colours.retain(|c| c.colours != colours);
-        if no.is_some() {
-            line.colours.push(SizeColour { colours, manufacturer_part_no: no });
+        let mut of_colour = line.colour(&colours).cloned().unwrap_or_else(|| SizeColour::new(colours));
+        of_colour.manufacturer_part_no = no;
+        line.colours.retain(|c| c.colours != of_colour.colours);
+        if of_colour.manufacturer_part_no.is_some() || of_colour.supplier_part_no.is_some() {
+            line.colours.push(of_colour);
         }
     }
     if line == SizeLine::new(size) {

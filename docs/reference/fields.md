@@ -433,10 +433,10 @@ Stored as `WireType`.
 | --- | --- | --- | --- |
 | Name | — | identity | identity |
 | Insulation | `insulation` | typed | no |
-| Part (manufacturer, description, pack size, include in BOM, datasheet, link), allowance | `manufacturer`, `description`, `pack_size`, `on_bom`, `datasheet`, `link`, `allowance` | typed | no |
+| Part (manufacturer, supplier, description, pack size, include in BOM, datasheet, link), allowance | `manufacturer`, `supplier`, `description`, `pack_size`, `on_bom`, `datasheet`, `link`, `allowance` | typed | no |
 | Rated voltage (`300/500 V`) | `rated_voltage` | typed | no |
 | Amps are: continuous or peak | `amps_are` | typed (blank: not known; peak amps are shown and never used) | no |
-| Sizes: each with its colours and their part numbers, its figures and its ferrule | `sizes` | typed | no |
+| Sizes: each with its colours and their part numbers, its figures, its own datasheet and its ferrule | `sizes` | typed | no |
 | How its line is drawn and labelled | `look` | typed (blank: the project's) | no |
 | What its amps are for (material, temperature, conductor class, rated at) | `rating` | typed | no |
 
@@ -1059,10 +1059,11 @@ What a field above holds, where that is more than one word or number.
 | What one end of a cable is planned to be | `EndPlan` | `gland`, `shield_inside`, `shield_earthed`, `location`, `function`, `port` |
 | Cores offered by number | `CoreOffer::counted` | `n`, `earth`, `size` |
 | Cores offered in pairs or groups | `CoreOffer::grouped` | `groups`, `per_group`, `size` |
+| Cores offered by size, one part | `SizedCores` | `n`, `per_group`, `earth`, `size` |
 | A cable's rated voltage | `CableVoltage` | `to_earth`, `between` |
 | The rating of a cable type or a wire type | `ConductorRating` | `material`, `max_temperature`, `conductor_class`, `rated_at` |
-| A size of a wire type | `SizeLine` | `size`, `colours`, `amps`, `resistance`, `outside_diameter`, `weight`, `copper`, `ferrule` |
-| A colour a size is sold in | `SizeColour` | `colours`, `manufacturer_part_no` |
+| A size of a wire type | `SizeLine` | `size`, `colours`, `amps`, `resistance`, `outside_diameter`, `weight`, `copper`, `datasheet`, `ferrule` |
+| A colour a size is sold in | `SizeColour` | `colours`, `manufacturer_part_no`, `supplier_part_no` |
 | How a line is drawn and labelled | `LineLook` | `line_colour`, `line_type`, `line_weight`, `label_rule`, `label_form` |
 | A test pulse, as a potential names it | `TestPulse` | `name`, `from` |
 | A test pulse at a connection point or a channel | `PointPulse` | `use` (gives or expects), `name`, `from` |

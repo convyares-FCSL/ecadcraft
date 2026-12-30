@@ -2157,7 +2157,11 @@ fn wire_sizes() -> ecad_model::objects::styles::wire_sizes::WireSizes {
     use ecad_model::geometry::units::{Amps, KgPerKm, Mm, OhmsPerKm};
     use ecad_model::objects::styles::wire_sizes::{SizeColour, SizeLine, WireSizes};
     use ecad_model::objects::wire::{Colours, WireSize};
-    let colour = |c: &str, no: &str| SizeColour { colours: Colours::parse(c).unwrap(), manufacturer_part_no: Some(no.parse().unwrap()) };
+    let colour = |c: &str, no: &str| SizeColour {
+        manufacturer_part_no: Some(no.parse().unwrap()),
+        supplier_part_no: Some(format!("S-{no}").parse().unwrap()),
+        ..SizeColour::new(Colours::parse(c).unwrap())
+    };
     let mut all = WireSizes::default();
     all.put(SizeLine {
         colours: vec![colour("BU", "W-05-BU"), colour("BK", "W-05-BK")],
@@ -2166,6 +2170,7 @@ fn wire_sizes() -> ecad_model::objects::styles::wire_sizes::WireSizes {
         outside_diameter: Some(Mm(2.1)),
         weight: Some(KgPerKm(9.0)),
         copper: Some(KgPerKm(4.8)),
+        datasheet: Some(ecad_model::naming::web::WebAddress::new("https://example.com/w-05.pdf").unwrap()),
         ferrule: Some(ecad_model::objects::parts::PartLine {
             manufacturer: Some("Crimp Works".parse().unwrap()),
             manufacturer_part_no: Some("FE-05".parse().unwrap()),
