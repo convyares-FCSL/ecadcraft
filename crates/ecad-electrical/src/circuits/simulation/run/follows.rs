@@ -123,7 +123,15 @@ impl Run {
     }
 
     /// A sensor that a person works follows no more, until its device starts or stops. One that is set is whole again, and so is an output.
+    /// The coils move after what was switched; a value that is set, often many times in a second, switches nothing.
     pub(super) fn by_hand(&mut self, act: Act) {
+        if !matches!(act, Act::Set { .. } | Act::ForceValue { .. }) {
+            for part in &mut self.parts {
+                if let super::parts::Standing::Coil(coil) = part {
+                    coil.led();
+                }
+            }
+        }
         if let Act::Set { thing, .. } = act {
             // It was set just now, so it is one that can fail.
             let _ = self.set_beyond(thing, None);

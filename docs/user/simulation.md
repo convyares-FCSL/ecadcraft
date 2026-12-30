@@ -327,6 +327,7 @@ What the list says of a test:
 - **The blocks** stay open until you close them with ✕. **Add step** brings them back.
 - **Begins with** is how this test alone begins. **Change…** opens the same form as in Settings. What the test says comes before the Settings.
 - **Save…** writes the test that is open, **Save all…** all of them with the Settings, in one file.
+- **Export PDF…** prints [what came of them](#the-results-as-a-pdf).
 
 A file that was saved in another project is asked about once: **Find by tag** looks its devices up by their names here.
 
@@ -361,6 +362,43 @@ change of the drawing.
 
 **Save result…** writes it as a file.
 
+## The results as a PDF
+
+A PDF of what came of the tests, for the file of the job or for someone to sign. It says on its first page that it is a simulation of the drawing and not a test
+of the built panel.
+
+1. Open **Manage ▸ Tests** and press **Export PDF…**. Every test is ticked, and in the middle is the page as it will print.
+2. Tick what goes in: single tests, **All**, **None** or **Only failed**. A click on a test shows its page.
+3. Choose at the right what goes on the pages, and where the file goes. It is offered beside the other exports of the project, by its drawing number and revision.
+4. Press **Export PDF**. A file of that name that is there already is named first, and then written over.
+
+**Cancel**, the cross and **Esc** put Manage back as it was.
+
+**Tests with no result that counts** are named, each with why: it did not run, you stopped it, its result is no longer among the 50 that are kept, or the
+drawing, the test or the Settings were changed after it ran. You choose:
+
+| Choice | Does |
+| --- | --- |
+| **Run these first** | Runs them, then writes the file. One that fails goes in as failed. One that cannot run goes in as NOT RUN, with the reason |
+| **Put them in as they are** | Marks them NOT RUN, OLD DRAWING, OLD TEST or OLD SETTINGS, with how it went then |
+| **Leave them out** | The summary names them as not in the report |
+
+None of them ever counts as passed: the box at the top and the count say **not proven**.
+
+**The pages:**
+
+- **The summary** has the project, its drawing number and revision, the supply, how the tests begin, how many passed, failed or are not proven, each test with its page,
+  the tests of the project that are not in it, and a place to sign, which you can leave out.
+- **Each test** begins on a page of its own, and a long one runs on with its head again. Every step has where its device is drawn, as your references write it, the time it was
+  allowed and took, and what came of it. A step that failed has a heavy frame with what was expected, what was found and where to look.
+- **What else happened** is what went wrong in the circuit without a step asking for it.
+- **The graph** has the rows you had on the [graph](#the-graph) when the test ran, else the devices its steps are about. You can leave the graphs out.
+- Of a test that goes through its steps several times the first time is there, and the last or the one that failed.
+- Where the drawing was changed after a test ran, its page leaves the places empty.
+
+Everything is black. The paper is A4 upright, or Letter for a project on US paper or in inches, whatever the size of the project's pages. The frame, the title block and the
+language are those of its report pages; a title block of your own that is too wide for that paper gives way to the built-in one. The page numbers are the PDF's own. It is made by hand: it is no page of the project, and in no output set and no release.
+
 ## The supply
 
 Where the project says what comes in, nothing is asked. Type it in Wiring ▸ Potentials, or set the incoming supply in Settings, and it is
@@ -382,7 +420,7 @@ Two supplies that each come through a contact of their own both feed the line, a
 ## What is kept, and where
 
 Nothing of the simulation is in the project. Operate and Watch, the rows of the graph, the settings with the supply and the given kinds, your tests and
-their results are kept for you on this computer, for each project, and are there next time. To give a test to someone else, save it to a file.
+their results with their graphs are kept for you on this computer, for each project, and are there next time. To give a test to someone else, save it to a file.
 
 ## What it does not do
 

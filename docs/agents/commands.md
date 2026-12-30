@@ -145,6 +145,8 @@ resistance, times are round figures, and starting currents, leakage to earth and
 Each list has at most 200 rows; `total` says how many there are, and `next` goes into `after` for the rest. The same call gives the same
 answer each time.
 
+`simulate` writes no file. The PDF of the test results is made in the window alone, by a person: **Export PDF…** in Simulation ▸ Manage ▸ Tests.
+
 ### Tests
 
 A test is a JSON object: `format` (`"ecad-test/1"`), `test` (its name), `steps`, and if wanted `notes`, `repeat` (1 to 1000 times) and `setup`.

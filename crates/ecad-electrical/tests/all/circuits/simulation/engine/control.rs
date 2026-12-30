@@ -176,6 +176,43 @@ fn a_relay_that_switches_itself_off_chatters_until_it_is_cut() {
     assert!(b.notices().is_empty());
 }
 
+/// Pressed as fast as a test can: that is the button, and not the relay's own contacts.
+#[test]
+fn a_contactor_that_is_switched_many_times_in_a_second_does_not_chatter() {
+    let mut s = starter();
+    let mut moves = 0;
+    for _ in 0..12 {
+        for (button, state) in [(s.start, State::PulledIn), (s.stop, State::Off)] {
+            s.bench.act(Act::Press(button));
+            s.bench.run.advance(25);
+            moves += usize::from(s.bench.state(s.contactor) == state);
+            s.bench.act(Act::LetGo(button));
+            assert_eq!(s.bench.of(s.contactor), []);
+        }
+    }
+    assert_eq!(moves, 24, "it moved each time, all in {} ms", s.bench.run.now_ms());
+}
+
+#[test]
+fn a_relay_that_an_act_starts_to_chatter_is_said_also_while_more_is_done() {
+    let mut d = Drawing::default();
+    d.one_phase();
+    let switch = d.hand(Hand::Stays, "L", "a", NO);
+    let other = d.hand(Hand::Stays, "L", "x", NO);
+    let relay = d.coil("b", "N", rated(230.0, None), &[("a", "b", NC)]);
+    let mut b = d.tried();
+    b.run.advance(1_000);
+    assert_eq!(b.of(relay), []);
+    b.act(Act::Press(switch));
+    b.run.advance(1_000);
+    assert_eq!(b.of(relay), [What::Chatters]);
+    for _ in 0..10 {
+        b.act(Act::Press(other));
+        b.run.advance(200);
+        assert_eq!(b.of(relay), [What::Chatters]);
+    }
+}
+
 #[test]
 fn a_dc_coil_on_ac_does_not_pull_in_and_says_so() {
     let mut d = Drawing::default();

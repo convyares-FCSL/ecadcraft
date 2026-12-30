@@ -6,8 +6,10 @@
 //! - What is typed here is held against the drawing as it is now ([`Reading`]), whether a trial runs or not.
 //! - Tests are run here without the page ([`Batch`]), some milliseconds in each frame, so that the window never stands still. Leaving
 //!   Simulation ends them.
+//! - **Export PDF…** ([`export`]) takes the place of the tests while it is open.
 //! - Nothing of it is in the project: it is the window's own state on this computer.
 
+pub(crate) mod export;
 mod form;
 mod given;
 pub(crate) mod results;
@@ -84,6 +86,8 @@ pub(crate) struct Manage {
     pub(crate) results: results::Results,
     /// The tests that run now, and what they run on.
     pub(super) batch: Option<(Batch, RanOn)>,
+    /// The PDF of the results, while it is being chosen what goes in.
+    pub(super) export: Option<Box<export::Export>>,
     /// Why tests did not begin.
     pub(super) refused: Option<String>,
     /// The drawing that the tests and the settings were held against last, the trial that ran then, and whether Manage was shown.
@@ -192,14 +196,17 @@ impl App {
     /// What Manage does in a frame, shown or not: tests go on, and results that were read are taken.
     pub(super) fn manage_goes_on(&mut self, ctx: &egui::Context) {
         self.take_results(ctx);
+        self.export_goes_on(false);
         let Some((batch, on)) = &mut self.simulation.manage.batch else { return };
         ctx.request_repaint();
         match batch.go_on(SLICE) {
             Ok(None) => {}
             Ok(Some(came)) => {
                 let on = on.clone();
+                let beside = batch.take_beside();
                 self.simulation.manage.batch = None;
-                self.note_result(came, on);
+                self.note_result(came, on, beside);
+                self.export_goes_on(true);
             }
             Err(why) => (self.simulation.manage.batch, self.simulation.manage.refused) = (None, Some(words::refusal(&why))),
         }
@@ -250,6 +257,7 @@ impl App {
             SimulationRun::LoadTests => testing.or(no_dialog),
             SimulationRun::SaveTest => no_steps.or(no_dialog),
             SimulationRun::SaveAll => none.or(no_dialog),
+            SimulationRun::ExportTests => return self.export_enabled(),
             SimulationRun::Run
             | SimulationRun::Pause
             | SimulationRun::Step
@@ -271,6 +279,7 @@ impl App {
 
     /// Runs a button for the tests.
     pub(super) fn run_of_tests(&mut self, run: SimulationRun) {
+        self.closes_export(run);
         match run {
             SimulationRun::NewTest => {
                 let name = self.simulation.script.free_name(tr!("simulation.tests.new_name"));
@@ -289,6 +298,7 @@ impl App {
             SimulationRun::LoadTests => self.choose_file(PickFor::Test),
             SimulationRun::SaveTest => self.choose_file(PickFor::SaveTest(Kept::Test)),
             SimulationRun::SaveAll => self.choose_file(PickFor::SaveTest(Kept::All)),
+            SimulationRun::ExportTests => self.toggle_export(),
             SimulationRun::Run
             | SimulationRun::Pause
             | SimulationRun::Step
@@ -311,23 +321,20 @@ impl App {
 
     /// Begins the test that is open, or `all` of them, without the page.
     fn run_apart(&mut self, all: bool) {
-        self.simulation.manage.refused = None;
-        let settings = self.simulation_view().setup;
-        let Some(key_head) = self.project.clone().and_then(|p| p.read(&mut self.cad.session, |p, _| p.ledger.shared()).ok()) else { return };
-        let drawn = Drawn::new(key_head, settings.supply, &settings.kinds);
         let editor = &self.simulation.script;
-        let begun = if all {
+        if all {
             // The empty one that stands where there is none is no test.
             let tests: Vec<Script> = editor.tests.iter().map(|t| t.script.clone()).filter(|t| *t != editor.none).collect();
-            Ok(Batch::all(drawn, &tests, &settings))
-        } else {
-            Batch::one(drawn, editor.script(), &settings)
-        };
-        match begun {
-            Ok(batch) => {
-                self.note_not_run(batch.not_run());
-                self.simulation.manage.batch = self.tests_on(batch.tests()).map(|on| (batch, on));
-            }
+            self.run_tests_apart(&tests);
+            return;
+        }
+        self.simulation.manage.refused = None;
+        let view = self.simulation_view();
+        let settings = view.setup;
+        let Some(key_head) = self.project.clone().and_then(|p| p.read(&mut self.cad.session, |p, _| p.ledger.shared()).ok()) else { return };
+        let drawn = Drawn::new(key_head, settings.supply, &settings.kinds);
+        match Batch::one(drawn, self.simulation.script.script(), &settings, &view.graph) {
+            Ok(batch) => self.simulation.manage.batch = self.tests_on(batch.tests()).map(|on| (batch, on)),
             Err(why) => self.simulation.manage.refused = Some(words::refusal(&why)),
         }
     }
@@ -358,7 +365,8 @@ impl App {
                 let mut at = PARTS.iter().position(|p| *p == self.simulation.manage.part).unwrap_or(0);
                 Segmented::new(&mut at, &words).name("ecad.simulation.manage.part").show(ui);
                 self.simulation.manage.part = PARTS.get(at).copied().unwrap_or_default();
-                prim::note(ui, tr!("simulation.manage.where"), Tone::Neutral);
+                let is_export = self.simulation.manage.export.is_some() && self.simulation.manage.part == Part::Tests;
+                prim::note(ui, if is_export { tr!("simulation.export.how") } else { tr!("simulation.manage.where") }, Tone::Neutral);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| self.batch_line(ui));
             });
             ui.add_space(space::XS);
@@ -368,7 +376,11 @@ impl App {
             };
             match self.simulation.manage.part {
                 Part::Settings => self.settings_part(ui, &reading),
-                Part::Tests => self.tests_part(ui, &reading),
+                Part::Tests => {
+                    if !self.export_part(ui) {
+                        self.tests_part(ui, &reading);
+                    }
+                }
                 Part::Results => self.results_part(ui),
             }
         });

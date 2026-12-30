@@ -52,6 +52,7 @@ impl Trial {
 
     /// Has the record these rows and no other. One that is new begins now; one whose thing the drawing has no more is left out.
     pub fn follow_rows(&mut self, rows: &[GraphRow]) {
+        self.rows = rows.to_vec();
         let wanted: Vec<(Thing, Shown)> = rows.iter().filter_map(|r| Some((self.thing_of(&r.thing)?, r.shown()))).collect();
         let is_gone = |r: &Row| !wanted.contains(&(r.thing, r.shown));
         let gone: Vec<usize> = self.record.rows().iter().enumerate().filter(|(_, r)| is_gone(r)).map(|(i, _)| i).collect();

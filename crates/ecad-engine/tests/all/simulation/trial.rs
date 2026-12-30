@@ -24,16 +24,16 @@ use crate::history::branches_and_versions::{TempDir, raw};
 const PICK: f64 = 1.0;
 
 /// The power circuit on page 1; the coil, the buttons and the holding contact on page 2.
-struct Starter {
-    h: H,
+pub(super) struct Starter {
+    pub(super) h: H,
     power: PageId,
     control: PageId,
     breaker: DeviceId,
-    contactor: DeviceId,
+    pub(super) contactor: DeviceId,
     overload: DeviceId,
-    motor: DeviceId,
-    stop: DeviceId,
-    start: DeviceId,
+    pub(super) motor: DeviceId,
+    pub(super) stop: DeviceId,
+    pub(super) start: DeviceId,
     /// On the line from the stop button to the start button, where the holding contact is joined to it.
     joint: Pt,
 }
@@ -76,7 +76,7 @@ fn middle(a: Pt, b: Pt) -> Pt {
 }
 
 impl Starter {
-    fn drawn(seed: u64) -> Starter {
+    pub(super) fn drawn(seed: u64) -> Starter {
         let mut made = H::new(seed);
         let h = &mut made;
         h.run("setdefault", json!({"key": "wiring.incoming_supply", "value": "400/230 V 3~ 50 Hz"})).unwrap();
@@ -550,7 +550,7 @@ fn a_test_follows_its_device_and_says_when_it_is_deleted() {
     let gone = Refusal::Steps(vec![WrongStep { step: 2, why: Wrong::Gone(motor) }]);
     assert_eq!(begun(&mut s, &before), Err(gone.clone()));
     assert!(!s.h.p(|p| p.trial().unwrap().is_testing()));
-    assert_eq!(Batch::one(drawn(&mut s), &before, &none).err(), Some(gone));
+    assert_eq!(Batch::one(drawn(&mut s), &before, &none, &[]).err(), Some(gone));
 }
 
 /// Of several tests every one runs that can, and of each other one it is said why it did not.
@@ -575,7 +575,7 @@ fn a_bad_test_holds_up_none_of_the_others() {
         test("last", json!([{"wait_ms": 5}])),
     ];
     let drawn = Drawn::new(s.h.p(|p| p.ledger.shared()), None, &[]);
-    let mut batch = Batch::all(drawn, &tests, &Setup::default());
+    let mut batch = Batch::all(drawn, &tests, &Setup::default(), &[]);
     let came = (0..100).find_map(|_| batch.go_on(std::time::Duration::from_millis(50)).unwrap()).expect("they end");
     assert_eq!(came.tests().iter().map(|t| (t.test.as_str(), t.passed)).collect::<Vec<_>>(), [("first", true), ("last", true)]);
     let why: Vec<(&str, &str)> = came.not_run().iter().map(|t| (t.test.as_str(), t.why[0].as_str())).collect();

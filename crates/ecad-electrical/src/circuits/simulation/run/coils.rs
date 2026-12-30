@@ -4,6 +4,8 @@
 //! - The contacts move when the voltage has asked for it without a pause for the time of the figures. A coil that latches or changes
 //!   over at each pulse needs its voltage that long, and then keeps its contacts where they are.
 //! - The time of a timer begins when its contacts that move at once have moved.
+//! - **It chatters** when it moves often in a second by itself. Its first move after something was switched is that of whoever switched it, and is
+//!   not counted ([`CoilPart::led`]), so that a button pressed many times makes no relay chatter.
 //! - Contacts that are welded stay once they have moved, the delayed ones of a timer too.
 //! - A **release** has no contacts. It trips the breaker it is in, when its voltage has come or gone for as long as a coil takes to move.
 
@@ -29,8 +31,10 @@ pub(super) struct CoilPart {
     asked_ms: u32,
     pub(super) fault: Option<Fault>,
     pub(super) broken: Option<Over>,
-    /// When it moved, in the last second.
+    /// When it moved by itself, in the last second.
     moved_at: VecDeque<u64>,
+    /// Something was switched and it has not moved since.
+    is_led: bool,
 }
 
 /// How the coil moves the contacts.
@@ -95,7 +99,7 @@ impl ReleasePart {
 impl CoilPart {
     fn new(made: Coil, works: Works, marked: &BTreeSet<[Point; 2]>) -> CoilPart {
         let made = Taker::new(made.ends, made.rated, marked);
-        CoilPart { made, works, pulled: false, asked_ms: 0, fault: None, broken: None, moved_at: VecDeque::new() }
+        CoilPart { made, works, pulled: false, asked_ms: 0, fault: None, broken: None, moved_at: VecDeque::new(), is_led: false }
     }
 
     pub(super) fn holds(made: Coil, marked: &BTreeSet<[Point; 2]>) -> CoilPart {
@@ -139,6 +143,11 @@ impl CoilPart {
         timer.timing(self.pulled, figures)
     }
 
+    /// Something was switched, by a person or a test: its next move follows from that.
+    pub(super) fn led(&mut self) {
+        self.is_led = true;
+    }
+
     pub(super) fn chatters(&self) -> bool {
         self.moved_at.len() > CHATTER_MOVES
     }
@@ -151,7 +160,7 @@ impl CoilPart {
         let was = self.pulled;
         self.move_contacts(now, figures, ms);
         let mut moved = was != self.pulled;
-        if moved {
+        if moved && !std::mem::take(&mut self.is_led) {
             self.moved_at.push_back(at_ms);
         }
         if let Works::Times(timer) = &mut self.works {

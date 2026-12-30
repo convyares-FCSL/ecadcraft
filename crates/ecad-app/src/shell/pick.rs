@@ -49,6 +49,8 @@ pub enum PickFor {
     Test,
     /// Where the test shown is written, or what came of it.
     SaveTest(crate::simulation::script::Kept),
+    /// Where the PDF of the test results is written.
+    TestsPdf,
     /// Where the graph of the circuit tried is written.
     SaveGraph(crate::simulation::graph::GraphFile),
     /// The [`path_field`] with this id.
@@ -300,6 +302,11 @@ impl App {
                 let r = PickRequest::save(TESTS).title(tr!("simulation.script.save_title")).filter("JSON", &["json"]).suggested_extension("json");
                 start(None, r).file_name(self.simulation.script.file_name(*kept))
             }
+            PickFor::TestsPdf => {
+                let at = self.export_at();
+                let r = PickRequest::save(OUTPUTS).title(tr!("simulation.export.save_title")).filter("PDF", &["pdf"]).suggested_extension("pdf");
+                named(at.as_deref(), start(at.as_deref().and_then(Path::parent).map(Path::to_path_buf), r))
+            }
             PickFor::SaveGraph(file) => {
                 let (kind, ending) = file.kind();
                 let r = PickRequest::save(OUTPUTS).title(tr!("simulation.graph.save_title")).filter(kind, &[ending]).suggested_extension(ending);
@@ -374,6 +381,7 @@ impl App {
             PickFor::Background => self.background_file(&text),
             PickFor::Test => self.load_test(&text),
             PickFor::SaveTest(kept) => self.save_test(kept, &text),
+            PickFor::TestsPdf => self.export_to(text),
             PickFor::SaveGraph(file) => self.save_graph(file, &text),
             PickFor::Field(field) => {
                 ctx.data_mut(|d| d.insert_temp(answer_id(&field), text));

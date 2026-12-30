@@ -12,6 +12,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use ecad_electrical::circuits::simulation::script::{NotRun, Outcome, StepResult, compare};
+use ecad_engine::simulation::beside::Beside;
 use ecad_engine::simulation::results::{Came, MOST_RESULTS, Mark, News, Ran, RanOn, Since, Store};
 use ecad_text_macros::{en, tr};
 use ecad_widgets::control::Select;
@@ -20,6 +21,7 @@ use ecad_widgets::table::{Cell, Column, ColumnId, Table, TableEvent, TableSource
 use ecad_widgets::tokens::{size, space};
 use eframe::egui::{self, Rect, pos2};
 
+use super::export::InRun;
 use super::tests_part::{framed, named};
 use super::{plain_table, renew};
 use crate::shell::app::App;
@@ -257,6 +259,16 @@ impl Results {
         self.runs.rows.iter().find_map(of)
     }
 
+    /// The run in which the test called `name` `ran`, and its place there. One that was called otherwise then is found by what it does.
+    pub(super) fn run_of(&self, name: &str, ran: &KeptRan) -> Option<InRun> {
+        let of = |run: &Arc<Ran>, any_name: bool| {
+            let mut all = run.came.tests().iter().enumerate();
+            let place = all.position(|(i, o)| (any_name || o.test == name) && run.on.test(i).as_ref() == Some(&ran.on))?;
+            Some((run.clone(), place))
+        };
+        [false, true].into_iter().find_map(|any_name| self.runs.rows.iter().find_map(|run| of(run, any_name)))
+    }
+
     fn set(&mut self, rows: Vec<Arc<Ran>>) {
         self.runs.since.clear();
         self.runs.keys = rows.iter().map(|r| r.when_ms).collect();
@@ -431,7 +443,7 @@ impl App {
     }
 
     /// Keeps what came of a run that is over and ran `on` this, and says at each test how it went.
-    pub(super) fn note_result(&mut self, came: Came, on: RanOn) {
+    pub(super) fn note_result(&mut self, came: Came, on: RanOn, beside: Vec<Beside>) {
         let editor = &mut self.simulation.script;
         for (i, outcome) in came.tests().iter().enumerate() {
             let Some(test) = on.test(i) else { continue };
@@ -446,7 +458,7 @@ impl App {
         let results = &mut self.simulation.manage.results;
         // Each has a time of its own.
         let when_ms = results.runs.rows.first().map_or(now, |last| now.max(last.when_ms + 1));
-        let mut all = vec![Arc::new(Ran { when_ms, on, came })];
+        let mut all = vec![Arc::new(Ran { when_ms, on, came, beside })];
         all.extend(results.runs.rows.iter().cloned());
         all.truncate(MOST_RESULTS);
         results.set(all.clone());
@@ -466,7 +478,8 @@ impl App {
         let editor = &mut self.simulation.script;
         let (Some(outcome), Some(on)) = (editor.outcome.take(), editor.runs_on.take()) else { return };
         if outcome.passed || outcome.steps.iter().any(|s| s.ok == Some(false)) {
-            self.note_result(Came::One(outcome.as_ref().clone()), on);
+            let beside = self.trial(|_, t| t.beside().cloned()).flatten();
+            self.note_result(Came::One(outcome.as_ref().clone()), on, beside.into_iter().collect());
             return;
         }
         // One that a person stopped came to nothing.
@@ -591,7 +604,7 @@ mod tests {
             notices: Vec::new(),
         };
         let mut results = Results::default();
-        results.set([3, 2].map(|n| Arc::new(Ran { when_ms: n, on: on(n), came: Came::One(outcome(n)) })).to_vec());
+        results.set([3, 2].map(|n| Arc::new(Ran { when_ms: n, on: on(n), came: Came::One(outcome(n)), beside: Vec::new() })).to_vec());
         let ran = |head: u64| KeptRan { on: on(head).test(0).unwrap(), failed_at: None };
         assert_eq!(results.outcome_of("a", &ran(2)).map(|o| o.took_ms), Some(2));
         assert_eq!((results.outcome_of("a", &ran(4)), results.outcome_of("b", &ran(2))), (None, None));

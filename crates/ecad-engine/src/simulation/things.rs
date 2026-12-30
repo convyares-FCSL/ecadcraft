@@ -21,7 +21,7 @@ use ecad_model::connectivity::derive::connection_point_position;
 use ecad_model::connectivity::wiring::{PotentialDef, PotentialKind};
 use ecad_model::naming::words::Word;
 use ecad_model::palette::{Color, Sheet};
-use ecad_model::{ConnectionPointId, DeviceId, Form, PageId, PotentialId, Pt, Subject, WireId};
+use ecad_model::{ConnectionPointId, DeviceId, Form, PageId, PotentialId, Pt, Subject, Wire, WireId};
 
 use super::{NotDone, Refused, Trial};
 use crate::project::Project;
@@ -344,6 +344,27 @@ impl Project {
             Thing::Mains(_) => return None,
         };
         self.point_place(&points, near)
+    }
+
+    /// Where `thing` is drawn for a page that names it: as [`Project::trial_place`], of a channel with no place of its own its card, and of a mains
+    /// the first wire on one of its lines.
+    pub fn thing_place(&self, trial: &Trial, thing: Thing) -> Option<(PageId, Pt)> {
+        self.trial_place(trial, thing, None).or_else(|| match thing {
+            Thing::Output(part, _) | Thing::Input(part, _) => self.trial_place(trial, Thing::Part(part), None),
+            Thing::Mains(mains) => {
+                let lines = &trial.run().circuit().mains.get(mains)?.lines;
+                let first = lines.first()?.potential;
+                let on_it = |(id, w): (&WireId, &Wire)| (w.potential == Some(first)).then_some(*id);
+                let wires: BTreeSet<WireId> = self.ledger.document().wires().iter().filter_map(on_it).collect();
+                let ends = trial.run().circuit().wires.iter().filter(|w| wires.contains(&w.id)).flat_map(|w| w.ends);
+                let points = points_at(&trial.read, ends);
+                let (page, _) = self.point_place(&points, None)?;
+                // Of several on that page the one a reader comes to first: the highest, then the one at the left.
+                let on_page = points.iter().filter_map(|t| connection_point_position(self.ledger.document(), page, *t));
+                on_page.min_by(|a, b| b.y.total_cmp(&a.y).then(a.x.total_cmp(&b.x))).map(|at| (page, at))
+            }
+            Thing::Part(_) | Thing::Wire(_) => None,
+        })
     }
 
     /// Where what is open is drawn: the contact itself, on `near` when it is there.

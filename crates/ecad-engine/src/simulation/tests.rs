@@ -18,6 +18,7 @@ use ecad_electrical::circuits::simulation::setup::Setup;
 use ecad_store::disk;
 
 use super::Trial;
+use super::beside::{Beside, Follow};
 use crate::ProjectError;
 
 /// The largest file of a test that is read.
@@ -26,6 +27,7 @@ const MOST_BYTES: u64 = 4 << 20;
 /// A test that drives the circuit.
 pub(super) struct Test {
     runner: Runner,
+    follow: Follow,
     script: Script,
     /// How many of its results were read for the faults they made.
     read: usize,
@@ -68,7 +70,9 @@ impl Trial {
     pub fn begin_test(&mut self, script: &Script) -> Result<(), Refusal> {
         let runner = self.runner(script)?;
         self.outcome = Some(Arc::new(runner.outcome()));
-        self.test = Some(Box::new(Test { read: 0, runner, script: script.clone() }));
+        let follow = Follow::new(script.clone(), runner.run(), &self.named, &self.rows);
+        self.beside = None;
+        self.test = Some(Box::new(Test { read: 0, runner, follow, script: script.clone() }));
         self.begin_anew();
         Ok(())
     }
@@ -93,6 +97,11 @@ impl Trial {
         self.outcome.as_ref()
     }
 
+    /// What is kept beside the outcome of the last test that was over.
+    pub fn beside(&self) -> Option<&Beside> {
+        self.beside.as_ref()
+    }
+
     /// What came of the steps of the test that runs from the one at place `from` on, over all repeats. None: none runs.
     pub fn results_since(&self, from: usize) -> &[StepResult] {
         self.test.as_ref().map(|test| test.runner.results_since(from)).unwrap_or_default()
@@ -102,7 +111,9 @@ impl Trial {
     pub fn end_test(&mut self) {
         if let Some(mut test) = self.test.take() {
             self.follow(&mut test);
-            self.outcome = Some(Arc::new(test.runner.outcome()));
+            let outcome = test.runner.outcome();
+            self.beside = Some(test.follow.beside(&outcome, 1));
+            self.outcome = Some(Arc::new(outcome));
             self.run = test.runner.run().clone();
             self.moved += 1;
         }
@@ -112,7 +123,9 @@ impl Trial {
         let Some(mut test) = self.test.take() else { return };
         let Trial { record, wrongs, .. } = self;
         let is_recorded = !record.rows().is_empty();
-        test.runner.advance_with(ms, |now| {
+        let Test { runner, follow, .. } = test.as_mut();
+        runner.advance_with(ms, |now| {
+            follow.take(now);
             if is_recorded {
                 record.take(now);
             }

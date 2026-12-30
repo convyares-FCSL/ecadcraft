@@ -21,9 +21,11 @@
 //! ([`ecad_electrical::circuits::simulation::page`]). Excluded: how it looks, and commands to work it.
 
 pub mod batch;
+pub mod beside;
 pub mod drawn;
 pub mod given;
 pub mod graph;
+pub mod report;
 pub mod results;
 pub mod tests;
 pub mod things;
@@ -45,6 +47,9 @@ use ecad_electrical::circuits::simulation::setup::kinds::GivenKind;
 use ecad_electrical::circuits::simulation::signals::Span;
 use ecad_model::{PageId, Pt, WireId};
 use serde::{Deserialize, Serialize};
+
+use beside::Beside;
+use graph::GraphRow;
 
 use crate::ProjectError;
 use crate::pointer::kind::classify;
@@ -138,7 +143,11 @@ pub struct Trial {
     /// How it begins, also after a reset.
     begins: Begins,
     record: Record,
+    /// The rows a person has on the graph.
+    rows: Vec<GraphRow>,
     test: Option<Box<tests::Test>>,
+    /// What is kept beside the outcome of the last test.
+    beside: Option<Beside>,
     /// What came of the test that runs, or that was the last thing done.
     outcome: Option<Arc<Outcome>>,
     /// Time passes. A paused one still takes what a person does.
@@ -181,7 +190,9 @@ impl Trial {
             run: Run::new(read.circuit.clone(), begins.clone()),
             begins,
             record: Record::new(),
+            rows: Vec::new(),
             test: None,
+            beside: None,
             outcome: None,
             read,
             is_running: true,

@@ -47,6 +47,8 @@ pub enum SimulationRun {
     SaveTest,
     /// Every test in one file.
     SaveAll,
+    /// The results of the tests as a PDF.
+    ExportTests,
 }
 
 impl SimulationRun {
@@ -77,7 +79,8 @@ impl SimulationRun {
             | SimulationRun::RunAll
             | SimulationRun::LoadTests
             | SimulationRun::SaveTest
-            | SimulationRun::SaveAll => Window("the person's own tests, kept by the window; an agent gives its tests to simulate"),
+            | SimulationRun::SaveAll
+            | SimulationRun::ExportTests => Window("the person's own tests, kept by the window; an agent gives its tests to simulate"),
         }
     }
 }
@@ -162,6 +165,7 @@ const MANAGE: &[Group] = &[
             run("simulation.script.load", Icon::Folder, SimulationRun::LoadTests),
             run("simulation.script.save", Icon::Save, SimulationRun::SaveTest),
             run("simulation.ribbon.save_all", Icon::Share, SimulationRun::SaveAll),
+            run("publish.export_pdf", Icon::WorkspaceRelease, SimulationRun::ExportTests),
         ],
         &[],
     ),

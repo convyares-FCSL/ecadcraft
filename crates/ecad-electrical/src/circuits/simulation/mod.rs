@@ -21,6 +21,7 @@ pub(crate) mod kinds;
 pub mod model;
 pub mod names;
 pub mod page;
+pub mod printed;
 pub mod read;
 pub mod record;
 pub mod run;

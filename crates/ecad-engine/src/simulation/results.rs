@@ -4,6 +4,7 @@
 //! - They are in a folder of ECAD's own, a file a project, and never in the project.
 //! - The last [`MOST_RESULTS`] of a project are kept, and no more of them than [`MOST_BYTES`]: the oldest go first. One that is larger
 //!   alone is there until the program ends.
+//! - Beside the outcome of each test are its graph and what a page needs to print it ([`Beside`]).
 //! - One thread reads and writes, in the order asked, so that no frame waits for the disk ([`Store`]).
 //! - **What it is of** ([`TestAt`]): the drawing, the settings and the test itself as they were when it began. Changed since, each of the three
 //!   makes it one that says nothing any more of how things are ([`TestAt::changed`]). Put back as it was, it counts again.
@@ -19,6 +20,7 @@ use ecad_electrical::releases::revisions;
 use ecad_store::disk;
 use serde::{Deserialize, Serialize};
 
+use super::beside::Beside;
 use crate::project::Project;
 use crate::recents::pictures::Keep;
 
@@ -154,6 +156,9 @@ pub struct Ran {
     pub when_ms: u64,
     pub on: RanOn,
     pub came: Came,
+    /// What is kept beside the outcome of each test that ran, in their order. None: of a run that was kept without it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub beside: Vec<Beside>,
 }
 
 impl Project {
@@ -286,7 +291,7 @@ mod tests {
             Outcome { format: OutcomeFormat::One, test: name.into(), passed: true, took_ms: 1, setup: None, steps: Vec::new(), notices: Vec::new() };
         let drawing = DrawingAt { branch: "main".into(), head: 7 };
         let on = RanOn { revision: "A".into(), drawing, settings: Mark::of_settings(&Setup::default()), tests: vec![Mark(1)] };
-        Arc::new(Ran { when_ms, on, came: Came::One(outcome) })
+        Arc::new(Ran { when_ms, on, came: Came::One(outcome), beside: Vec::new() })
     }
 
     #[test]
