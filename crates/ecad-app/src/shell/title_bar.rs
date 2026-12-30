@@ -11,7 +11,7 @@
 //! Checks counter and the revision are in the bottom bar ([`crate::shell::status_bar`]).
 
 use ecad_text_macros::tr;
-use ecad_widgets::tokens::{Icon, line, radius, size, space, ui_type};
+use ecad_widgets::tokens::{Icon, line, size, space, ui_type};
 use eframe::egui::{self, Rect, pos2, vec2};
 
 use crate::pages::project_panel::Action;
@@ -95,11 +95,10 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
     let mut actions = Vec::new();
     let mut settings = false;
 
-    // The mark: a lettered square and the app's name.
+    // The mark: the app's icon and its name.
     let mut x = rect.left() + space::M;
     let mark = Rect::from_min_size(pos2(x, y - MARK / 2.0), vec2(MARK, MARK));
-    ui.painter().rect_filled(mark, ecad_widgets::style::corner(radius::CHIP), ecad_widgets::color(s.accent));
-    ui.painter().text(mark.center(), egui::Align2::CENTER_CENTER, "E", bar::font(ui, ui_type::CAPTION), ecad_widgets::color(s.on_accent));
+    crate::shell::brand::mark(ui, mark);
     x = bar::text_at(ui, mark.right() + space::S, y, "ECAD", ui_type::BODY_EMPHASIS, ecad_widgets::color(s.text)) + space::M;
 
     // Home shows the start page over the project, and goes back to the project.

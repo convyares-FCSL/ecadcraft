@@ -274,8 +274,10 @@ pub fn draws_buttons(frame: Option<&Decision>, mac: bool) -> bool {
 /// The main window's options. `restoring`: a window state saved by the last session is restored
 /// instead of opening centred.
 pub fn options(restoring: bool) -> eframe::NativeOptions {
+    let icon = ecad_app::shell::brand::window_icon().map(|(rgba, [width, height])| egui::IconData { rgba, width, height });
     eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
+            .with_icon(icon.unwrap_or_default())
             .with_title(ecad_app::shell::app::TITLE)
             .with_inner_size(DEFAULT_SIZE)
             .with_min_inner_size(MIN_SIZE)

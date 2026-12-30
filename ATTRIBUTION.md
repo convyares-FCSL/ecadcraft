@@ -9,6 +9,7 @@ domain or CC0, or Creative Commons that allows redistribution). Screenshots of o
 
 | Asset | Author | Source | Licence | Notes |
 |---|---|---|---|---|
+| `assets/icon/` | ECADCraft contributors | Original work, drawn for ECADCraft; the first sketches were made with an image generator (Gemini) | MIT OR Apache-2.0 | The app's icon at each size and the large picture in About |
 | `licenses/jpeg-encoder-0.7.1/` | jpeg-encoder contributors and Independent JPEG Group | [jpeg-encoder 0.7.1](https://crates.io/crates/jpeg-encoder/0.7.1) | (MIT OR Apache-2.0) AND IJG | Licences of the JPEG writer (`craft-image-codecs`), as the crate gives them, and the notice of its SIMD code. |
 | `licenses/option-ext-0.2.0/` | Simon Ochsenreither | [option-ext 0.2.0](https://crates.io/crates/option-ext/0.2.0) | MPL-2.0 | Licence of a small helper of the library that finds the user's folders (`dirs`), as the crate gives it. The helper is used unmodified; `NOTICE` says where its source is. |
 | `epaint_default_fonts::EGUI_ICONS` (dependency font input) | John Slegers | [egui 3825167](https://github.com/storytold/egui/tree/3825167ffcd80f99c1c72993f084d7cd86c50ba9/crates/epaint_default_fonts/fonts), [emoji-icon-font](https://github.com/jslegers/emoji-icon-font) | MIT (Copyright (c) 2014 John Slegers; full upstream text in `NOTICE`) | egui-icons.ttf, a five-glyph subset, registered by egui's default font definitions; built into the programs unmodified, no font file copied into this repository. |
