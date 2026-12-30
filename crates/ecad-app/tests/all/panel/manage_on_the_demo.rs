@@ -269,21 +269,81 @@ fn the_menus_of_a_location_and_of_a_thing_in_its_enclosure() {
     assert_eq!(at(&h), (Workspace::Panels, Tab::Layout));
 }
 
-/// In a full screen the three panels fill the view and no more: there is nothing to scroll to.
-#[test]
-fn the_three_panels_fit_a_full_screen() {
-    let (_tmp, mut h, _) = demo("manage-fits");
-    h.set_size(eframe::egui::vec2(1920.0, 1080.0));
-    manage(&mut h);
-    let title = |h: &H| h.get_by_label("Search contents").rect().top();
-    let before = title(&h);
-    let over = h.state().shell.slots.unwrap().main.center();
-    h.hover_at(over);
-    let (unit, delta, phase) = (eframe::egui::MouseWheelUnit::Point, eframe::egui::vec2(0.0, -200.0), eframe::egui::TouchPhase::Move);
+/// Turn the wheel down over `at`.
+fn wheel_down(h: &mut H, at: eframe::egui::Pos2, by: f32) {
+    h.hover_at(at);
+    let (unit, delta, phase) = (eframe::egui::MouseWheelUnit::Point, eframe::egui::vec2(0.0, -by), eframe::egui::TouchPhase::Move);
     let source = eframe::egui::MouseWheelSource::Wheel;
     h.event(eframe::egui::Event::MouseWheel { unit, delta, phase, modifiers: Modifiers::NONE, source });
     h.run_steps(20);
-    assert_eq!(title(&h), before);
+}
+
+/// The rows of Contents that are whole on the screen, over the card's edge and the bar it scrolls sideways by.
+fn whole_rows(h: &H) -> Vec<String> {
+    let under = h.get_by_label("Search contents").rect().bottom();
+    let foot = h.state().shell.slots.unwrap().main.bottom() - 21.0;
+    let whole = |r: eframe::egui::Rect| r.top() > under && r.bottom() <= foot && r.height() >= ecad_widgets::tokens::size::ROW_TABLE - 0.5;
+    h.query_all_by_role(Role::Row).filter(|n| whole(n.rect())).filter_map(|n| n.accesskit_node().label()).collect()
+}
+
+/// Contents has the room the other two panels leave and scrolls in its own card, with no page numbers, whatever the setting for
+/// long lists. The page itself has nothing to scroll to, in a full screen and in a laptop's.
+#[test]
+fn contents_takes_the_room_left_and_scrolls_in_its_card() {
+    for (w, high, least) in [(1920.0, 1080.0, 8), (1366.0, 768.0, 4)] {
+        let (_tmp, mut h, _) = demo("manage-room");
+        h.set_size(eframe::egui::vec2(w, high));
+        manage(&mut h);
+        let first = whole_rows(&h);
+        assert!(first.len() >= least, "{w}: {} rows of Contents: {first:?}", first.len());
+        assert!(h.query_by_label_contains("Page 1 of").is_none(), "{w}: no page numbers");
+        let search = h.get_by_label("Search contents").rect();
+        let detail = h.get_all_by_label("Detail").map(|n| n.rect()).max_by(|a, b| a.top().total_cmp(&b.top())).unwrap();
+        wheel_down(&mut h, detail.center(), 200.0);
+        assert_eq!(h.get_by_label("Search contents").rect(), search, "{w}: the page stays");
+        wheel_down(&mut h, search.center_bottom() + eframe::egui::vec2(0.0, 80.0), 2000.0);
+        assert_eq!(h.get_by_label("Search contents").rect(), search, "{w}: and so does the card");
+        let last = whole_rows(&h);
+        assert!(last.last() != first.last() && last.len() >= least, "{w}: its rows scrolled: {last:?}");
+        assert_eq!(h.state().shell.state.long_lists, ecad_app::shell::state::LongLists::Pages, "the setting is as it was");
+    }
+}
+
+/// Enclosures is as tall as its locations need, five at most; the rest are scrolled to.
+#[test]
+fn enclosures_is_as_tall_as_its_rows_and_scrolls_from_the_sixth() {
+    let (_tmp, mut h, _) = demo("manage-tall");
+    h.set_size(eframe::egui::vec2(1920.0, 1080.0));
+    manage(&mut h);
+    let tall = |h: &H| h.get_by_label("Search contents").rect().top();
+    // The locations whose code is drawn and not cut off.
+    let locations = |h: &H| {
+        let foot = h.get_by_label("Search contents").rect().top();
+        let codes = h.query_all_by_role(Role::Row).filter(|n| n.rect().top() < foot);
+        let codes: Vec<String> = codes.filter_map(|n| n.accesskit_node().label()?.split(", ").next().map(str::to_string)).collect();
+        let whole = |c: &eframe::egui::epaint::ClippedShape| match &c.shape {
+            eframe::egui::Shape::Text(t) => c.clip_rect.contains_rect(t.visual_bounding_rect()).then(|| t.galley.text().to_string()),
+            _ => None,
+        };
+        let drawn: std::collections::BTreeSet<String> = h.output().shapes.iter().filter_map(whole).collect();
+        codes.iter().filter(|c| drawn.contains(*c)).count()
+    };
+    let (three, were) = (tall(&h), locations(&h));
+    assert_eq!(were, 3);
+    let more = |h: &mut H, name: &str| {
+        run(h, "designationadd", json!({"aspect": "location", "tag": name}));
+        h.run_steps(6);
+    };
+    more(&mut h, "+L4");
+    more(&mut h, "+L5");
+    assert_eq!((locations(&h), tall(&h)), (5, three + 2.0 * ecad_widgets::tokens::size::ROW_TABLE));
+    more(&mut h, "+L6");
+    more(&mut h, "+L7");
+    assert_eq!((locations(&h), tall(&h)), (5, three + 2.0 * ecad_widgets::tokens::size::ROW_TABLE));
+    assert!(!listed(&h, "+L7"));
+    let on = row(&h, "+CP1").rect().center();
+    wheel_down(&mut h, on, 500.0);
+    assert!(listed(&h, "+L7"));
 }
 
 /// Pictures of the screens, for a person to look at (only where a folder for them is set).

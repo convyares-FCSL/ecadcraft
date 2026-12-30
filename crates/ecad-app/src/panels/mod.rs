@@ -39,11 +39,28 @@ const PANEL_DETAIL: usize = 1;
 const PANEL_CONTENTS: usize = 2;
 /// The Detail picture's height, and the least it takes in a low window.
 const PICTURE_H: f32 = 250.0;
-const PICTURE_LEAST: f32 = 110.0;
-/// The enclosures have room for this many rows, however few there are and however low the window.
+const PICTURE_LEAST: f32 = 90.0;
+/// The most rows the enclosures take; the rest are scrolled to.
 const ENCLOSURE_ROWS: usize = 5;
 /// The least rows Contents has room for, under its search and its heading.
 const CONTENTS_ROWS: usize = 4;
+
+/// The height a list that scrolls needs for `rows` rows: its head, the rows, and the bar it scrolls sideways by.
+fn rows_height(rows: usize) -> f32 {
+    (rows + 1) as f32 * size::ROW_TABLE + space::L
+}
+
+/// Draw a list that scrolls in its card whatever the setting for long lists says: a page bar takes the room of a row, and in a card
+/// this low most rows would be on other pages.
+fn scrolling<R>(ui: &mut egui::Ui, list: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    use ecad_widgets::paging::LongLists;
+    let ctx = ui.ctx().clone();
+    let kept = LongLists::shown(&ctx);
+    LongLists::Scroll.install(&ctx);
+    let drawn = list(ui);
+    kept.install(&ctx);
+    drawn
+}
 
 const LOCATION: ColumnId = ColumnId(0);
 const NAME: ColumnId = ColumnId(1);
@@ -862,9 +879,13 @@ impl App {
             v.enclosures.writable = writable;
             v.contents.writable = writable;
             v.contents.several = v.contents_table.selection.keys().len() > 1;
-            // What the picture leaves in a low window goes to the lists' least rows.
-            let lists = ecad_widgets::paging::table_height(ENCLOSURE_ROWS) + ecad_widgets::paging::table_height(CONTENTS_ROWS) + size::CONTROL;
-            let heads = 3.0 * (size::CONTROL + 3.0 * space::M);
+            // Enclosures is as tall as its rows need, and in a low window the picture gives way to the least rows of Contents.
+            let enclosures_h = rows_height(v.enclosures.rows.len().clamp(1, ENCLOSURE_ROWS));
+            let contents_least = rows_height(CONTENTS_ROWS) + size::SEARCH_FIELD + space::XS;
+            let lists = enclosures_h + contents_least;
+            // Each panel's head and edge, and the gaps between the three.
+            let gap = ui.spacing().item_spacing.y;
+            let heads = 3.0 * (size::CONTROL + Stack::frame().total_margin().sum().y + gap) + 2.0 * (space::M + gap);
             let picture = (room - lists - heads).clamp(PICTURE_LEAST, PICTURE_H);
             for (at, panel) in v.stack.order.clone().into_iter().enumerate() {
                 let below = v.stack.below(panel);
@@ -881,12 +902,9 @@ impl App {
                             if !v.stack.head(ui, PANEL_ENCLOSURES, ecad_text_macros::tr!("panels.enclosures"), "", &summary) {
                                 return;
                             }
-                            // Room for five; more rows make it taller, up to a third of the view.
-                            let most = ((room / 3.0 / size::ROW_TABLE) as usize).max(ENCLOSURE_ROWS);
-                            let h = ecad_widgets::paging::table_height(v.enclosures.rows.len().clamp(ENCLOSURE_ROWS, most));
-                            ui.allocate_ui(vec2(inside, h), |ui| {
-                                ui.set_min_height(h);
-                                for e in v.table.show(ui, &v.enclosures) {
+                            ui.allocate_ui(vec2(inside, enclosures_h), |ui| {
+                                ui.set_min_height(enclosures_h);
+                                for e in scrolling(ui, |ui| v.table.show(ui, &v.enclosures)) {
                                     match e {
                                         TableEvent::Selected(_) => v.focus = ManageList::Enclosures,
                                         TableEvent::GoTo { key, .. } => {
@@ -945,10 +963,10 @@ impl App {
                             if !v.stack.head(ui, PANEL_CONTENTS, ecad_text_macros::tr!("reports.detail.contents"), &name, &words) {
                                 return;
                             }
-                            let h = (left(ui) - below).max(ecad_widgets::paging::table_height(CONTENTS_ROWS) + size::CONTROL);
+                            let h = (left(ui) - below).max(contents_least);
                             ui.allocate_ui(vec2(inside, h), |ui| {
                                 ui.set_min_height(h);
-                                for e in v.contents_table.show(ui, &v.contents) {
+                                for e in scrolling(ui, |ui| v.contents_table.show(ui, &v.contents)) {
                                     match e {
                                         TableEvent::Selected(_) => v.focus = ManageList::Contents,
                                         TableEvent::Export(what) => crate::workspace::export(ui, what),
