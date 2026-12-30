@@ -173,7 +173,10 @@ pub(crate) fn rows(tab: &mut ShapeTab, ui: &mut egui::Ui, v: &Picked, writable: 
         };
         let other = shown.to_hex();
         let r = w::row(ui, tr!("cables.list.colour"), |ui| {
-            let list = Select::new(&mut k, &words, tr!("cables.list.colour")).author_id(COLOUR).placeholder(&other).swatch(Some((shown, None)));
+            let list = Select::new(&mut k, &words, tr!("cables.list.colour"))
+                .author_id(COLOUR)
+                .placeholder(&other)
+                .swatch(Some(ecad_model::palette::wire::WireColors::one(shown)));
             list.read_only(!writable).width(ui.available_width()).show(ui)
         });
         if r.changed()

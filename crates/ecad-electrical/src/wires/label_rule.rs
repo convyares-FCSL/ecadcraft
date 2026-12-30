@@ -11,6 +11,27 @@ pub(crate) enum LabelRule {
     Each(f64),
 }
 
+/// Where a line is on its page: its end further left (the higher of two as far left), then its other one.
+pub(crate) type Place = (Pt, Pt);
+
+/// The place of the line through `points`.
+pub(crate) fn place_of(points: &[Pt]) -> Place {
+    let origin = Pt::new(0.0, 0.0);
+    let (a, b) = (points.first().copied().unwrap_or(origin), points.last().copied().unwrap_or(origin));
+    if left_then_up(a, b).is_le() { (a, b) } else { (b, a) }
+}
+
+/// Which of two points comes first on a page, read from its left and then from its top.
+pub(crate) fn left_then_up(a: Pt, b: Pt) -> std::cmp::Ordering {
+    a.x.total_cmp(&b.x).then(b.y.total_cmp(&a.y))
+}
+
+/// Which of two lines comes first on a page. What stands on it is worked out in this order, so that the same drawing gives the
+/// same places whatever ids its lines have.
+pub(crate) fn first_on_page(a: Place, b: Place) -> std::cmp::Ordering {
+    left_then_up(a.0, b.0).then(left_then_up(a.1, b.1))
+}
+
 /// One route as the label rule sees it.
 #[derive(Debug, Clone)]
 pub(crate) struct LabelCandidate {
@@ -21,19 +42,21 @@ pub(crate) struct LabelCandidate {
     pub text: String,
     /// Length of its longest segment.
     pub longest: f64,
+    /// Where it is on the page ([`first_on_page`]).
+    pub place: Place,
     /// It stands on a PLC slot with room for the label in the slot's row.
     pub in_row: bool,
 }
 
 /// The candidates (by index) that get a label under `rule`: with
 /// [`LabelRule::Net`] one per (net, label text), on a route with room in the row of a PLC slot before the others, then on
-/// the route whose longest segment is longest (ties: lower conductor ID, then lower representation ID); with [`LabelRule::Each`] every route
+/// the route whose longest segment is longest (ties: the one further left, then higher, on the page); with [`LabelRule::Each`] every route
 /// long enough. In both, every net drawn on the page is labelled at least once. The result keeps
 /// the candidates' order.
 pub(crate) fn labelled(candidates: &[LabelCandidate], rule: LabelRule) -> Vec<usize> {
     // The better of two candidates for one label.
     let better = |a: &LabelCandidate, b: &LabelCandidate| match a.in_row.cmp(&b.in_row).then(a.longest.total_cmp(&b.longest)) {
-        std::cmp::Ordering::Equal => (a.conductor, a.rep) < (b.conductor, b.rep),
+        std::cmp::Ordering::Equal => (first_on_page(a.place, b.place)).then((a.conductor, a.rep).cmp(&(b.conductor, b.rep))).is_lt(),
         o => o.is_gt(),
     };
     let mut chosen = vec![false; candidates.len()];

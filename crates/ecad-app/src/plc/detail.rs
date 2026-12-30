@@ -107,6 +107,10 @@ pub(crate) fn slot(t: &App, i: usize) -> Option<Detail> {
         symbol.texts.push(tr!("shell.plc.points_to_place", points = info.to_place.0.clone()).to_string());
     }
     symbol.actions = crate::plc::slot_editor::page_actions(info);
+    if info.page.is_none() {
+        let ask = crate::pages::project_panel::Action::Plc(c, crate::plc::menu::PlcDo::AddToProject);
+        symbol.asks.push((tr!("pages.add_page.add_to_project"), ask));
+    }
     Some(Detail {
         title: info.tag.clone(),
         subtitle: kind_line(tr!("inspector.layout_tab.slot"), &[&info.subtitle]),

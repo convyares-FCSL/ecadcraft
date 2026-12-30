@@ -119,7 +119,9 @@ pub(crate) fn typed(ui: &mut egui::Ui, row: &Row, label: &str, hint: &str, name:
         let inherited = read_value(row, &row.value);
         let placeholder = if row.varies || row.inherited { inherited.as_str() } else { "" };
         // One of a list as well as typed: the chevron sits inside the box, at its right.
-        let (r, chevron) = if menu {
+        // A wire's colour has the picker at its chevron.
+        let colours = row.key == "colours";
+        let (r, chevron) = if menu || colours {
             let (r, c) = w::input_choice(ui, &mut buf, (placeholder, hint, label, name), id.with("entry"), invalid, tr!("inspector.fields.choose"));
             (r, Some(c))
         } else {
@@ -141,7 +143,12 @@ pub(crate) fn typed(ui: &mut egui::Ui, row: &Row, label: &str, hint: &str, name:
                 out.commit = Some(buf.clone());
             }
         }
-        if let Some(c) = chevron {
+        if let Some(c) = chevron.as_ref().filter(|_| colours) {
+            ecad_widgets::prim::author_id(c, &format!("{name}.choose"));
+            let given = ecad_widgets::pick::PickItem { text: tr!("wires.taken.give_back").into(), ..Default::default() };
+            let offers = crate::wires::colour::list(Some(given), None, shown.clone());
+            out.commit = crate::wires::colour::under(ui, c, &offers, &shown, name).or(out.commit.take());
+        } else if let Some(c) = chevron {
             let c = c.on_hover_text(tr!("inspector.fields.choose"));
             let aspect = Aspect::of_property(&row.key);
             egui::Popup::menu(&c).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| match aspect {

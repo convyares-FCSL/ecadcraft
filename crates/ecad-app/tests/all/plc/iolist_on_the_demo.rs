@@ -169,11 +169,11 @@ fn the_page_and_the_csv_say_what_a_technician_wires_and_tests_from() {
     let states = |c: DeviceId, s: &str| rows.iter().filter(|r| r["Slot tag"] == tags[&c] && r["State"] == s).count();
     assert_eq!(["used", "reserved", "spare"].map(|s| states(n.remote, s)), [0, 3, 13]);
 
-    // A wired input: its variable, its terminal and where the wire goes; an input has no safe state.
+    // A wired input: its variable, its terminal and where the wire goes; a safe state does not apply to an input.
     let r = row(n.di, 0);
     assert_eq!([&r["PLC variable"], &r["Description"], &r["Signal"]], ["EStop_Released", "Emergency stop released", "24 V"]);
     assert!(!r["Wire"].is_empty() && !r["Terminal"].is_empty() && r["Goes to"].contains(':') && !r["Page"].is_empty(), "{r:?}");
-    assert_eq!(r["Safe state"], "");
+    assert_eq!(r["Safe state"], ecad_model::objects::report::NOT_APPLICABLE);
     // An output's safe state: its own, and the one its part fixes.
     assert_eq!(row(n.remote, 2)["Safe state"], "On");
     assert!(row(n.dq, 0)["Safe state"].contains("fixed"));

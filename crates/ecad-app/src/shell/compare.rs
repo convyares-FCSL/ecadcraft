@@ -168,8 +168,8 @@ impl Default for CompareView {
             to: None,
             rows: Rows {
                 cols: vec![
-                    Column::read(PAGE.0, en!("cables.detail.page"), Width::Initial(70.0)).groupable(),
-                    Column::read(THING.0, en!("shell.compare.what"), Width::Initial(210.0)),
+                    Column::read(PAGE.0, en!("cables.detail.page"), Width::Initial(70.0)).stays().groupable(),
+                    Column::read(THING.0, en!("shell.compare.what"), Width::Initial(210.0)).stays(),
                     Column::read(CHANGE.0, en!("shell.compare.change"), Width::Initial(100.0)).groupable(),
                     Column::read(FIELD.0, en!("shell.compare.field"), Width::Initial(140.0)),
                     Column::read(WAS.0, en!("shell.compare.was"), Width::Initial(180.0)),

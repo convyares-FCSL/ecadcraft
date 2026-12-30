@@ -15,6 +15,31 @@ use crate::reports::{BomRow, BomView, CableRow, Cell, EndCell, Group, ReportColu
 
 pub use ecad_model::objects::report::{CableColumn, WireColumn};
 
+/// Whether column `c` applies to wire row `r`.
+fn wire_has(c: WireColumn, r: &WireRow) -> bool {
+    let run = r.busbar.is_some();
+    match c {
+        // A core the project does not number has none to miss.
+        WireColumn::WireNumber => !run && (r.takes_number || r.wire_number.is_some()),
+        // A busbar's run is not a wire to cut.
+        WireColumn::CrossSection | WireColumn::Colour | WireColumn::Length => !run,
+        // A core's are its cable's.
+        WireColumn::WireType => !run && (!r.is_core || r.wire_type.is_some()),
+        WireColumn::Ferrule => !run && (!r.is_core || r.ferrule.is_some()),
+        // The strip a wire bridges and the busbar a run is of are said here too.
+        WireColumn::Cable => r.is_core || !r.cable.is_empty(),
+        WireColumn::Core => r.is_core,
+        WireColumn::From
+        | WireColumn::FromDevice
+        | WireColumn::FromLocation
+        | WireColumn::To
+        | WireColumn::ToDevice
+        | WireColumn::ToLocation
+        | WireColumn::Potential
+        | WireColumn::Page => true,
+    }
+}
+
 /// The cell of column `c` for wire row `r`.
 pub(crate) fn wire_cell(c: WireColumn, m: &ReportModels, r: &WireRow) -> Cell {
     let style = m.style;
@@ -24,13 +49,10 @@ pub(crate) fn wire_cell(c: WireColumn, m: &ReportModels, r: &WireRow) -> Cell {
         (None, None) => Cell::default(),
     };
     let end_device = |e: &EndCell| Cell::ok(e.device.and_then(|d| m.devices.get(&d)).map(|d| d.tag.clone()).unwrap_or_default());
-    // A busbar run is not a wire to cut: no number, size or colour is asked of it.
-    if r.busbar.is_some() && matches!(c, WireColumn::WireNumber | WireColumn::CrossSection | WireColumn::Colour | WireColumn::WireType) {
-        return Cell::default();
+    if !wire_has(c, r) {
+        return Cell::not_applicable();
     }
     match c {
-        // A core the project does not number has none to miss.
-        WireColumn::WireNumber if r.wire_number.is_none() && !r.takes_number => Cell::default(),
         WireColumn::WireNumber => Cell::opt(&r.wire_number, || "The wire has no number.".into()),
         WireColumn::From => Cell::opt(&r.from.text(style), || "Loose end.".into()),
         WireColumn::FromDevice => end_device(&r.from),
@@ -386,8 +408,13 @@ impl BomColumn {
             BomColumn::Field(BomField::Datasheet) => Cell::agreed(r.datasheet.as_ref()),
             BomColumn::Field(BomField::Link) => Cell::agreed(r.link.as_ref()),
             BomColumn::Field(BomField::Consumable) => Cell::word(if r.consumable() { "yes" } else { "" }),
-            BomColumn::Field(BomField::StockLength) => Cell::ok(r.stock.as_ref().map(|s| s.length.to_string()).unwrap_or_default()),
-            BomColumn::Field(BomField::CutLengths) => Cell::ok(r.stock.as_ref().map(cuts::Stock::lengths_text).unwrap_or_default()),
+            // Only what is bought by the metre is cut from a length.
+            BomColumn::Field(BomField::StockLength) => {
+                Cell::ok(r.stock.as_ref().map(|s| s.length.to_string()).unwrap_or_default()).or_not_applicable(!r.metres)
+            }
+            BomColumn::Field(BomField::CutLengths) => {
+                Cell::ok(r.stock.as_ref().map(cuts::Stock::lengths_text).unwrap_or_default()).or_not_applicable(!r.metres)
+            }
             BomColumn::Rating(w) => Cell::agreed(r.ratings.iter().find(|(x, _)| *x == w).map(|(_, v)| v)),
             BomColumn::User(f) => Cell::ok(m.user_of(r, f)),
         }

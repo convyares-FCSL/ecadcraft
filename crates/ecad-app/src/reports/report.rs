@@ -91,9 +91,9 @@ impl ReportRows {
         self.rows.get(k)?.get(i)
     }
 
-    /// Its text, or empty.
+    /// Its text; empty with no such cell, or where the column does not apply.
     pub fn text(&self, k: usize, header: &str) -> String {
-        self.get(k, header).map(|c| c.text.clone()).unwrap_or_default()
+        self.get(k, header).map(|c| c.value().to_string()).unwrap_or_default()
     }
 
     /// Whether any cell of row `k` is flagged (`?`), and the first reason.
@@ -104,6 +104,7 @@ impl ReportRows {
     /// Row `k`'s cell under `header` as the table shows it: a flagged value in the warning tone.
     pub fn cell(&self, k: usize, header: &str) -> Cell {
         match self.get(k, header) {
+            Some(c) if c.not_applicable => Cell::NotApplicable,
             Some(c) if c.flag.is_some() => Cell::Badge(c.text.clone(), Tone::Warning),
             Some(c) => Cell::Text(c.text.clone()),
             None => Cell::Empty,

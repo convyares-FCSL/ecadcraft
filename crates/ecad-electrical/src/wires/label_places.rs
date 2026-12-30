@@ -17,7 +17,7 @@ use ecad_model::look::{Look, TextStyle};
 use ecad_model::{CableId, Document, ItemKind, PageId, Primitive, Pt, RepresentationId, Subject, WireId};
 
 use super::LABEL_CLEARANCE;
-use super::label_grid::{Bbox, Grid, grown};
+use super::label_grid::{Bbox, Grid, grown, total};
 use super::labels::{Inline, LabelShape, reading_angle, text_box};
 use super::routes::LineWires;
 use crate::cables::layout::CableDrawing;
@@ -590,10 +590,10 @@ impl Placed {
     /// What box `bx` covers.
     fn covered(&self, bx: &Bbox, wanted: &Wanted, near: &Near<'_>) -> Cover {
         let wide = grown(bx, LABEL_CLEARANCE);
-        let labels: f64 = self.near(&wide).map(|(_, l)| overlap_area(&wide, &l.spot.bx)).sum();
+        let labels = total(self.near(&wide).map(|(_, l)| overlap_area(&wide, &l.spot.bx)));
         let room = grown(bx, TEXT_ROOM);
-        let texts: f64 = near.texts.near(&room).into_iter().map(|q| overlap_area(&room, q)).sum();
-        let symbols: f64 = if wanted.off_symbols { near.symbols.near(bx).into_iter().map(|q| overlap_area(bx, q)).sum() } else { 0.0 };
+        let texts = total(near.texts.near(&room).into_iter().map(|q| overlap_area(&room, q)));
+        let symbols = if wanted.off_symbols { total(near.symbols.near(bx).into_iter().map(|q| overlap_area(bx, q))) } else { 0.0 };
         (labels + texts, !near.is_clear_of_slashes(bx), symbols, !near.is_clear_of_wires(bx, wanted.rep), !near.is_clear_of_outlines(bx))
     }
 

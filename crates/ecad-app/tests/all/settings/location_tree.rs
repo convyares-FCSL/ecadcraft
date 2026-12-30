@@ -148,9 +148,9 @@ fn a_folded_entry_counts_what_is_under_it_apart() {
     let folded = row(&h, "+SITE").0;
     assert!(folded.contains("1 + 2") && folded.contains("Here and under it"), "one here and two under it: {folded}");
     // A search finds what is folded away.
-    h.get_by_label("Filter locations").focus();
+    h.get_by_label("Search locations").focus();
     h.run_steps(1);
-    h.get_by_label("Filter locations").type_text("cp1");
+    h.get_by_label("Search locations").type_text("cp1");
     h.run_steps(3);
     assert_eq!(shown(&h), ["+SITE", "+SITE+ROOM", "+SITE+ROOM+CP1"], "found with the entries it is in");
 }

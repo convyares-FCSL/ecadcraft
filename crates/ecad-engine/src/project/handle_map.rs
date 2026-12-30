@@ -94,7 +94,7 @@ pub struct HandleMap {
     jumper_bars: BTreeMap<(DeviceId, u32, u32), Handle>,
     /// Symbol link dashes: (device, link group, index) → handle.
     symbol_links: BTreeMap<(DeviceId, u32, u32), Handle>,
-    /// A two-colour wire's dashes, (route representation, index) → handle, mapped to
+    /// The dashes of a wire of several colours, (route representation, index) → handle, mapped to
     /// the conductor as its label is (derived: left out of an edit with other objects, refused
     /// alone), and each dash's route handle.
     dashes: BTreeMap<(RepresentationId, u32), Handle>,

@@ -52,6 +52,7 @@ impl<C: ListColumn + ReportColumn> TableSource for PlainSource<C> {
     }
     fn cell(&self, key: usize, col: ColumnId) -> Cell {
         match Self::field(col).and_then(|c| self.read(key, c)) {
+            Some(c) if c.not_applicable => Cell::NotApplicable,
             Some(c) => Cell::Text(c.said.as_ref().map_or_else(|| c.text.clone(), crate::text::said)),
             None => Cell::Empty,
         }
@@ -62,7 +63,7 @@ impl<C: ListColumn + ReportColumn> TableSource for PlainSource<C> {
     /// Every column's, shown or not, as a report's search reads them.
     fn words(&self, key: usize) -> String {
         let cells = self.rows.rows.get(key).into_iter().flatten();
-        cells.map(|c| c.text.to_lowercase()).collect::<Vec<_>>().join("\u{1f}")
+        cells.map(|c| c.value().to_lowercase()).collect::<Vec<_>>().join("\u{1f}")
     }
     fn rank(&self, key: usize, col: ColumnId) -> Option<Rank> {
         let c = Self::field(col)?;
@@ -75,7 +76,6 @@ impl<C: ListColumn + ReportColumn> TableSource for PlainSource<C> {
 pub struct Words {
     /// The table with no rows.
     pub empty: &'static str,
-    pub filter: &'static str,
     /// Why Its page is greyed: no row picked, and one drawn nowhere.
     pub pick_first: &'static str,
     pub not_drawn: &'static str,
@@ -89,6 +89,8 @@ pub struct Words {
 pub trait PlainRows: ListColumn + ReportColumn {
     /// Its table's id, and what the table is called.
     const TABLE: (&'static str, &'static str);
+    /// The columns that name a row: they stay in view.
+    const NAMES: &'static [Self];
     fn words() -> Words;
     /// What each row of the list worked out is.
     fn at(of: &RowsOf) -> Vec<RowAt>;
@@ -179,6 +181,7 @@ impl<C: PlainRows> PlainList<C> {
                 let title = c.field().and_then(|f| names.get(&f).cloned()).map_or(c.header().into(), std::borrow::Cow::Owned);
                 let wide = if Some(*c) == last { Width::Remainder } else { Width::Initial(c.wide()) };
                 let column = Column::read(Self::id(*c)?.0, title, wide).groupable();
+                let column = if C::NAMES.contains(c) { column.stays() } else { column };
                 Some(if self.opens.contains(c) { column } else { column.off_until_ticked() })
             })
             .collect();

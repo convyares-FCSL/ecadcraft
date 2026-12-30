@@ -1,3 +1,4 @@
+pub(crate) mod add_to_project_on_the_demo;
 pub(crate) mod adding_on_the_demo;
 pub(crate) mod addresses_on_the_demo;
 pub(crate) mod card_on_the_demo;
@@ -12,6 +13,7 @@ pub(crate) mod iolist_on_the_demo;
 pub(crate) mod lists_on_the_demo;
 pub(crate) mod missing_channels_on_the_demo;
 pub(crate) mod mixed_slot_on_the_demo;
+pub(crate) mod node_and_slot_menu_on_the_demo;
 pub(crate) mod own_symbol_on_the_demo;
 pub(crate) mod project_symbol_on_slot;
 pub(crate) mod safety_on_the_demo;

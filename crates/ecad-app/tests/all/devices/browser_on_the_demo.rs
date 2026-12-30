@@ -1,7 +1,7 @@
 //! The Device browser on the demo: its four groupings on the search's line, what a group's head and a device's row say, the
 //! row's right-click menu, and a long group folded again. The guide: docs/user/devices.md, "Find and list devices".
 
-use ecad_app::devices::panel::{FILTER, Grouping};
+use ecad_app::devices::panel::{Grouping, SEARCH};
 use ecad_app::settings::Section;
 use ecad_app::shell::LeftTab;
 use ecad_app::shell::cards::Card;
@@ -48,7 +48,7 @@ fn choose(h: &mut H, item: &str) {
 #[test]
 fn the_four_groupings_stand_on_the_search_s_line_in_their_order() {
     let (_tmp, h) = browser("groupings", Grouping::Type);
-    let search = h.get_by_label(FILTER).rect();
+    let search = h.get_by_label(SEARCH).rect();
     let at = ["By type", "By location", "By function", "Not grouped"].map(|l| h.get_by_label(l).rect());
     assert!(at.iter().all(|r| (r.center().y - search.center().y).abs() < 2.0), "one line: {search:?} {at:?}");
     assert!(at[0].left() >= search.right() && at.windows(2).all(|w| w[0].right() <= w[1].left()), "in order: {at:?}");
@@ -98,7 +98,7 @@ fn a_letter_s_words_typed_in_settings_head_its_group() {
 #[test]
 fn a_row_has_no_contacts_still_to_draw() {
     let (_tmp, h) = browser("rows", Grouping::None);
-    let left = h.get_by_label(FILTER).rect();
+    let left = h.get_by_label(SEARCH).rect();
     let words = h.output().shapes.iter().filter_map(|c| match &c.shape {
         Shape::Text(t) if t.pos.x < left.right() + 200.0 && t.pos.y > left.bottom() => Some(t.galley.text().to_string()),
         _ => None,

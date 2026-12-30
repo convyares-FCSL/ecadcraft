@@ -45,7 +45,7 @@ fn pick_terminals(h: &mut H, labels: &[&str]) {
 
 /// The row of a list whose name has `row` in it.
 fn row_named<'a>(h: &'a H, row: &'a str) -> egui_kittest::Node<'a> {
-    h.query_all_by_label_contains(row).filter(|n| n.accesskit_node().role() == Role::Row).next_back().expect("the row")
+    h.query_all_by_label_contains(row).rfind(|n| n.accesskit_node().role() == Role::Row).expect("the row")
 }
 
 /// Right-click the row whose name has `row` in it.
@@ -57,7 +57,7 @@ fn open(h: &mut H, row: &str) {
 /// The open menu's item `item`: below the ribbon, which may have a button of the same name.
 fn item<'a>(h: &'a H, item: &'a str) -> egui_kittest::Node<'a> {
     let below = h.state().shell.slots.expect("laid out").ribbon.bottom();
-    let found = h.query_all_by_label(item).filter(|n| n.rect().top() > below && n.accesskit_node().role() == Role::Button).next_back();
+    let found = h.query_all_by_label(item).rfind(|n| n.rect().top() > below && n.accesskit_node().role() == Role::Button);
     found.unwrap_or_else(|| panic!("{item} is on the menu"))
 }
 

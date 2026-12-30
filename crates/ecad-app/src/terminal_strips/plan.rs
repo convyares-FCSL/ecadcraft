@@ -68,7 +68,7 @@ pub fn columns() -> Vec<Column> {
         Column::read(IN_WIRE.0, en!("cables.list.wire"), Width::Initial(80.0)).long(en!("terminal_strips.plan.from_wire")).align(Align::Right),
         // The strip drawn: each terminal with its rings, its levels, PE in green and yellow; its jumper bars;
         // its type and its part number.
-        Column::set(POSITION.0, en!("commands.actions.terminal"), Width::Initial(140.0)).align(Align::Center),
+        Column::set(POSITION.0, en!("commands.actions.terminal"), Width::Initial(140.0)).stays().align(Align::Center),
         Column::read(JUMPER_BARS.0, en!("terminal_strips.plan.jumper_bars_bridges"), Width::Initial(130.0)),
         Column::read(TYPE.0, en!("terminal_strips.detail.terminal_type"), Width::Initial(160.0)).groupable(),
         Column::read(PART.0, ecad_model::objects::fields::FieldId::StripNumber.label(), Width::Initial(130.0)).groupable(),
@@ -190,7 +190,7 @@ fn plan_rows(s: &StripData, accessories: bool, style: ecad_model::ReferenceStyle
     let sheets_at: BTreeSet<&str> = s.rows.iter().filter(|r| r.new_sheet).map(|r| r.label.as_str()).collect();
     let first_row = s.rows.first().map(|r| (r.label.clone(), r.level));
     let last_row = s.rows.last().map(|r| (r.label.clone(), r.level));
-    let earth = crate::workspace::detail::swatch("GNYE").and_then(|(a, b)| b.map(|b| (a, b)));
+    let earth = crate::wires::colour::swatch("GNYE").and_then(|c| c.dashes.map(|b| (c.solid, b)));
     for item in s.plan(accessories) {
         match item {
             PlanItem::Gap { gap, acc } => {
@@ -576,9 +576,11 @@ impl TableSource for TerminalStripPlanSource {
             POSITION => Cell::Empty,
             LABEL if drawn => Cell::Input(row.shown.clone()),
             LABEL => Cell::read(format!("{} ({})", row.shown, row.state())),
+            LEVEL if !row.ty.multi() => Cell::NotApplicable,
             LEVEL => Cell::read(row.level_name.clone()),
             TYPE => Cell::read(crate::text::label(row.ty.name)),
             RATING if row.breaks() && first => Cell::Input(row.rating.clone().unwrap_or_default()),
+            RATING if !row.breaks() => Cell::NotApplicable,
             RATING => Cell::Empty,
             JUMPER_BARS => Cell::Lanes(lanes.clone()),
             OUT_WIRE => Cell::read(side(row.side(2), number)),
@@ -684,6 +686,10 @@ fn open_on(row: &BlockRow, col: ColumnId) -> Option<OpenLine> {
 
 /// A side's cable, or its core (a colour bar when the core is named by its colour).
 fn side_cable(cells: Vec<&SideCell>, core: bool) -> Cell {
+    // Wires that are no cable's have none to name.
+    if !cells.is_empty() && cells.iter().all(|c| c.cable.is_none()) {
+        return Cell::NotApplicable;
+    }
     let cabled: Vec<&SideCell> = cells.into_iter().filter(|c| c.cable.is_some()).collect();
     if !core {
         return Cell::read(
@@ -692,8 +698,8 @@ fn side_cable(cells: Vec<&SideCell>, core: bool) -> Cell {
     }
     let cores: Vec<String> = cabled.iter().map(|c| c.core.clone().unwrap_or_else(|| "?".into())).collect();
     match cores.as_slice() {
-        [one] => match crate::workspace::detail::swatch(one) {
-            Some((a, b)) => Cell::Colour(std::iter::once(a).chain(b).collect(), one.clone()),
+        [one] => match crate::wires::colour::swatch(one) {
+            Some(c) => Cell::Colour(c.list().collect(), one.clone()),
             None => Cell::read(one.clone()),
         },
         _ => Cell::read(cores.join(", ")),

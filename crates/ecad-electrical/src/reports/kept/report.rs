@@ -293,9 +293,9 @@ fn passes(test: &Test, shown: &str) -> bool {
     }
 }
 
-/// The text of `cell` a report compares, sorts and groups by: blank where the value is not known, or there is no type.
+/// The text of `cell` a report compares, sorts and groups by: blank where the value is not known, the column does not apply, or there is no type.
 fn value(cell: &Cell) -> &str {
-    if cell.flag.is_some() || cell.text == NO_TYPE { "" } else { &cell.text }
+    if cell.flag.is_some() || cell.text == NO_TYPE { "" } else { cell.value() }
 }
 
 /// What `cell` of a column is sorted by: a size and a length as numbers.
@@ -587,7 +587,7 @@ impl ReportModels {
         for (i, (r, heading, _)) in rows.iter().enumerate().filter(|(_, (_, h, _))| !h.1.is_empty()) {
             if last != Some(heading) {
                 let words = C::under(by, &x, r).words.unwrap_or_default();
-                headings.push((i, if words.flag.is_some() || words.text.is_empty() { Cell::said(Sentence::new(BLANK)) } else { words }));
+                headings.push((i, if words.flag.is_some() || words.value().is_empty() { Cell::said(Sentence::new(BLANK)) } else { words }));
                 last = Some(heading);
             }
         }

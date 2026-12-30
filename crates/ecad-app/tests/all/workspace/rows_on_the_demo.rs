@@ -7,7 +7,7 @@ use ecad_app::shell::{ListsView, Workspace};
 use ecad_model::{DeviceId, PageKind, Role, RouteEnd, Subject};
 
 use crate::pages::project_panel::{doc, head};
-use crate::shell::on_the_demo::{H, button, demo, from_panel, greyed_in, greyed_in_panel, press_in, ribbon, ribbon_greyed};
+use crate::shell::on_the_demo::{H, button, demo, from_panel, greyed_in, greyed_in_panel, in_plc, press_in, ribbon, ribbon_greyed};
 
 fn key(h: &mut H, key: Key, modifiers: Modifiers) {
     for pressed in [true, false] {
@@ -328,7 +328,7 @@ fn a_plc_slot_and_a_node_are_duplicated_and_deleted_from_the_ribbon() {
     let was = data(&d, slot);
 
     let (before, at) = (devices(&mut h), head(&mut h));
-    from_panel(&mut h, "Slots", "Duplicate");
+    in_plc(&mut h, "Slot", "Duplicate");
     assert_eq!(head(&mut h), at + 1, "one undo step");
     let copy = *devices(&mut h).iter().find(|c| !before.contains(c)).expect("a new slot");
     let is = data(&doc(&mut h), copy);
@@ -338,10 +338,10 @@ fn a_plc_slot_and_a_node_are_duplicated_and_deleted_from_the_ribbon() {
     assert_eq!(same, 1, "it has a slot of its own");
     assert!(is.channels().iter().all(|(_, c)| c.text.is_none() && c.plc_variable.is_none() && c.address.is_none()), "nothing is wired to it");
     assert_eq!(picked(&h), Some(copy), "the copy is picked");
-    assert!(greyed_in_panel(&mut h, "Slots", "On panel"), "it is nowhere yet");
+    assert!(greyed_in_panel(&mut h, "Slot", "On panel"), "it is nowhere yet");
     key(&mut h, Key::Delete, Modifiers::NONE);
     assert!(devices(&mut h).contains(&copy), "Del is for what the channels' table has picked");
-    from_panel(&mut h, "Slots", "Delete");
+    in_plc(&mut h, "Slot", "Delete");
     assert_eq!(devices(&mut h), before, "the copy alone went");
 
     // The node takes its slots with it.
@@ -355,13 +355,16 @@ fn a_plc_slot_and_a_node_are_duplicated_and_deleted_from_the_ribbon() {
     h.run_steps(6);
     assert_eq!(picked(&h), Some(node));
     let at = head(&mut h);
-    from_panel(&mut h, "Slots", "Duplicate");
+    // The key goes to what was picked last.
+    key(&mut h, Key::D, Modifiers::COMMAND);
     assert_eq!(head(&mut h), at + 1, "one undo step");
     let new = picked(&h).unwrap();
     assert!(new != node && !before.contains(&new), "the new node is picked");
     assert_eq!(slots(&mut h, new), slots(&mut h, node));
     let tags: std::collections::BTreeSet<_> = doc(&mut h).devices().values().filter_map(|x| x.tag().map(str::to_string)).collect();
     assert_eq!(tags.len(), doc(&mut h).devices().values().filter(|x| x.tag().is_some()).count(), "every tag is its own");
+    in_plc(&mut h, "Node", "Delete");
+    assert!(!devices(&mut h).contains(&new), "Delete of the node's group takes the node");
 }
 
 /// Several picked rows are duplicated, and deleted, in one undo step, in the lists of devices, wires and terminals.

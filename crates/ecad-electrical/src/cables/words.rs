@@ -1,6 +1,6 @@
 //! The words and codes of cables and wires: core-label and colour-code
 //! limits, IEC 60757 colour codes and the colours they draw in, shortened text, and which
-//! two-colour wires on a page get their dashes. Pure rules over the document; the cable fan
+//! wires of several colours on a page get their dashes. Pure rules over the document; the cable fan
 //! drawing that uses them stays in `draw`.
 
 use ecad_model::geometry::colour::ConductorColour;
@@ -64,26 +64,22 @@ pub(crate) const MAX_CODE_CHARS: usize = 16;
 /// assert_eq!(colour_code("PURPLISH"), None);
 /// ```
 pub fn colour_code(code: &str) -> Option<(usize, Option<usize>)> {
-    let c = code.trim();
-    if c.is_empty() || c.chars().count() > MAX_CODE_CHARS || !c.is_ascii() {
-        return None;
-    }
-    match Colours::parse(c)?.list() {
+    match read_code(code)?.list() {
         [a] => Some((*a as usize, None)),
         [a, b] => Some((*a as usize, Some(*b as usize))),
         _ => None,
     }
 }
 
-/// How a wire of colours `colours` is drawn on `sheet`: its solid colour, and the dashes' colour
-/// for two colours; `None` for three colours (drawn in ink).
+/// The one to three colours a core's label or a colour code names; `None` for any other text.
+pub(crate) fn read_code(code: &str) -> Option<Colours> {
+    let c = code.trim();
+    if c.chars().count() > MAX_CODE_CHARS || !c.is_ascii() { None } else { Colours::parse(c) }
+}
+
+/// How a wire of colours `colours` is drawn on `sheet`: its solid colour, and the dashes of the second and the third.
 pub fn wire_colours(colours: &Colours, sheet: &ecad_model::palette::Sheet) -> Option<ecad_model::palette::wire::WireColors> {
-    let (a, b) = match colours.list() {
-        [a] => (*a, None),
-        [a, b] => (*a, Some(*b)),
-        _ => return None,
-    };
-    Some(ecad_model::palette::wire::WireColors { solid: drawn(a, sheet), dashes: b.map(|b| drawn(b, sheet)) })
+    ecad_model::palette::wire::WireColors::of(colours.list().iter().map(|c| drawn(*c, sheet)))
 }
 
 /// The colour `c` is drawn in on `sheet`.
@@ -122,17 +118,48 @@ pub fn conductor_colour_in(doc: &Document, draws: &crate::styles::wire::WireDraw
 /// Most dashes [`dash_segments`] makes for one route.
 pub const MAX_DASHES: usize = 4_000;
 
-/// The dashes of a two-colour wire along `points`: `on` long, `off` apart, starting with a dash
-/// at the first point (spec: 2 mm on, 2 mm off, `ecad_model::palette::wire`). At most [`MAX_DASHES`];
+/// The dashes laid along `points` over the solid first colour of a wire of `colours`, each with its colour: the second
+/// colour's from the first point, the third's straight after each of them, then as much of the first colour. Each is
+/// [`DASH_ON_MM`] long. None for a wire of one colour.
+///
+/// # Example
+/// ```
+/// use ecad_electrical::cables::words::{dashes_along, wire_colours};
+/// use ecad_model::{Pt, objects::wire::Colours, palette::sheet::PAPER};
+/// let of = wire_colours(&Colours::parse("WH/BU/RD").unwrap(), &PAPER).unwrap();
+/// let dashes = dashes_along(&[Pt::new(0.0, 0.0), Pt::new(6.0, 0.0)], &of);
+/// assert_eq!(dashes.iter().map(|(a, b, _)| (a.x, b.x)).collect::<Vec<_>>(), [(0.0, 2.0), (2.0, 4.0)]);
+/// ```
+///
+/// [`DASH_ON_MM`]: ecad_model::palette::wire::DASH_ON_MM
+pub fn dashes_along(points: &[Pt], colours: &ecad_model::palette::wire::WireColors) -> Vec<(Pt, Pt, ecad_model::palette::Color)> {
+    let over: Vec<_> = colours.list().skip(1).collect();
+    let (on, off) = dash_lengths(over.len());
+    let of = |(i, c): (usize, ecad_model::palette::Color)| dashes_from(points, on * i as f64, on, off).into_iter().map(move |(a, b)| (a, b, c));
+    over.into_iter().enumerate().flat_map(of).collect()
+}
+
+/// How long each dash of a wire with `over` colours over its first is, and how far apart those of one colour are.
+fn dash_lengths(over: usize) -> (f64, f64) {
+    let (on, off) = (f64::from(ecad_model::palette::wire::DASH_ON_MM), f64::from(ecad_model::palette::wire::DASH_OFF_MM));
+    (on, off + on * over.saturating_sub(1) as f64)
+}
+
+/// Dashes along `points`: `on` long, `off` apart, starting with a dash at the first point. At most [`MAX_DASHES`];
 /// none when a length is not positive and finite.
 pub fn dash_segments(points: &[Pt], on: f64, off: f64) -> Vec<(Pt, Pt)> {
+    dashes_from(points, 0.0, on, off)
+}
+
+/// [`dash_segments`], the first dash `start` along (less than a dash and its gap).
+fn dashes_from(points: &[Pt], start: f64, on: f64, off: f64) -> Vec<(Pt, Pt)> {
     let mut out = Vec::new();
     if !(on.is_finite() && off.is_finite() && on > 0.0 && off > 0.0) {
         return out;
     }
     let period = on + off;
     // How far along the dash pattern the current segment starts.
-    let mut phase = 0.0_f64;
+    let mut phase = (period - start) % period;
     for w in points.windows(2) {
         let (Some(a), Some(b)) = (w.first(), w.get(1)) else { continue };
         let len = a.dist(*b);
@@ -157,8 +184,8 @@ pub fn dash_segments(points: &[Pt], on: f64, off: f64) -> Vec<(Pt, Pt)> {
     out
 }
 
-/// Most two-colour dashes one page draws (all its wires together). A hostile file could ask for
-/// tens of millions; beyond this the remaining two-colour wires are drawn in their first colour
+/// Most dashes of the wires of several colours one page draws (all its wires together). A hostile file could ask for
+/// tens of millions; beyond this the remaining ones are drawn in their first colour
 /// only, and Checks lists the page ([`dash_budget`], `checks::Kind::DashesLeftOut`).
 pub const MAX_PAGE_DASHES: usize = 20_000;
 
@@ -182,7 +209,7 @@ pub(crate) fn dash_count(points: &[Pt], on: f64, off: f64) -> usize {
     n
 }
 
-/// Which two-colour wires on `page` get their dashes, within [`MAX_PAGE_DASHES`] (and
+/// Which wires of two or three colours on `page` get their dashes, within [`MAX_PAGE_DASHES`] (and
 /// [`MAX_DASHES`] per wire), in the page's route order; the rest are drawn in their first colour
 /// only. The same answer for the projection and for Checks: it reads the document only.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -195,7 +222,6 @@ pub struct DashBudget {
 /// The [`DashBudget`] of `page`, with the project's wire types `draws` and the wires of its `lines` read once for the
 /// page.
 pub fn dash_budget(doc: &Document, lines: &crate::wires::routes::LineWires<'_>, page: PageId, draws: &crate::styles::wire::WireDraws) -> DashBudget {
-    let (on, off) = (f64::from(ecad_model::palette::wire::DASH_ON_MM), f64::from(ecad_model::palette::wire::DASH_OFF_MM));
     let mut out = DashBudget::default();
     let mut total: usize = 0;
     // Each route on the page (the page index), in the colour of the wire it stands for.
@@ -205,12 +231,10 @@ pub fn dash_budget(doc: &Document, lines: &crate::wires::routes::LineWires<'_>, 
         else {
             continue;
         };
-        // Only two-colour codes have dashes.
-        let Some(code) = conductor_colour_in(doc, draws, c) else { continue };
-        if code.list().len() != 2 {
-            continue;
-        }
-        let n = dash_count(&points, on, off);
+        // The colours over the first are its dashes; a wire of one colour has none.
+        let Some(over) = conductor_colour_in(doc, draws, c).map(|code| code.list().len() - 1).filter(|n| *n > 0) else { continue };
+        let (on, off) = dash_lengths(over);
+        let n = dash_count(&points, on, off).saturating_mul(over);
         if n > MAX_DASHES || total.saturating_add(n) > MAX_PAGE_DASHES {
             if !out.left_out.contains(&c) {
                 out.left_out.push(c);
@@ -394,7 +418,7 @@ impl FlagShape {
 /// ```
 pub fn core_colour(label: &str, i: usize, colours: &[String]) -> Option<String> {
     let l = label.trim();
-    if l.chars().any(|c| c.is_ascii_alphabetic()) && colour_code(l).is_some() {
+    if l.chars().any(|c| c.is_ascii_alphabetic()) && read_code(l).is_some() {
         return Some(l.to_ascii_uppercase());
     }
     colours.get(i).cloned()

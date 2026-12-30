@@ -12,7 +12,8 @@ use ecad_model::{CableId, DeviceId, Document, PageId, Pt, RepresentationId, Wire
 use ecad_text_macros::tr;
 
 use crate::commands::actions::{READ_ONLY, ToolGroup};
-use crate::commands::ribbon::{RowRun, Run, ShellRun, TerminalsPart, TerminalsRun};
+use crate::commands::ribbon::{PlcRun, RowRun, Run, ShellRun, TerminalsPart, TerminalsRun};
+use crate::plc::menu::PlcDo;
 use crate::shell::app::App;
 use crate::shell::ribbon::Greyed;
 use crate::shell::{ListsView, Workspace};
@@ -172,8 +173,12 @@ impl App {
                 picked(&c.table, none)?.into_iter().map(|k| row(k).ok_or(none)).collect()
             }
             ListsView::Plc => {
-                let picked = reports.ok_or(open)?.io.picked().ok_or(tr!("workspace.rows.pick_a_node_or_slot_first"))?;
-                Ok(vec![Row::Device(picked)])
+                let picked = reports.ok_or(open)?.io.picked_devices();
+                if picked.is_empty() {
+                    Err(tr!("workspace.rows.pick_a_node_or_slot_first"))
+                } else {
+                    Ok(picked.into_iter().map(Row::Device).collect())
+                }
             }
             // Their tabs have buttons of their own.
             ListsView::Power | ListsView::Reports => Err(tr!("workspace.rows.pick_a_device_first")),
@@ -305,7 +310,7 @@ impl App {
     }
 
     /// Whether the picked rows can be duplicated or deleted together, and why not.
-    fn rows_edit_allowed(&mut self, run: RowRun, rows: &[Row]) -> Result<(), &'static str> {
+    pub(crate) fn rows_edit_allowed(&mut self, run: RowRun, rows: &[Row]) -> Result<(), &'static str> {
         if run == RowRun::Delete {
             // A core picked of a cable with a type: the type keeps its cores.
             let core = self.dialogs.reports.as_ref().is_some_and(|r| r.cables.picked_core().is_some());
@@ -327,19 +332,18 @@ impl App {
 
     /// What the delete of the picked rows takes with it, or the picked row's place draws, for the button's hover.
     pub(crate) fn row_goes_with(&mut self, run: Run) -> Option<String> {
-        let (run, part) = match run {
-            Run::Shell(ShellRun::Row(run)) => (run, None),
-            Run::Shell(ShellRun::Terminals(TerminalsRun::Row(part, run))) => (run, Some(part)),
-            _ => return None,
-        };
-        if run == RowRun::Place {
-            let d = self.picked_row(part).ok()?.device()?;
+        if run == Run::Shell(ShellRun::Row(RowRun::Place)) {
+            let d = self.picked_row(None).ok()?.device()?;
             return self.read_doc(|doc| crate::devices::place::next_words(&ecad_electrical::devices::next_symbol::next(doc, d))).flatten();
         }
-        if run != RowRun::Delete {
-            return None;
-        }
-        let rows = self.rows_for(part).ok()?;
+        let io = self.dialogs.reports.as_ref().map(|r| &r.io);
+        let rows = match run {
+            Run::Shell(ShellRun::Row(RowRun::Delete)) => self.rows_for(None).ok()?,
+            Run::Shell(ShellRun::Terminals(TerminalsRun::Row(part, RowRun::Delete))) => self.rows_for(Some(part)).ok()?,
+            Run::Shell(ShellRun::Plc(PlcRun::Node(PlcDo::Delete))) => self.plc_rows(io?.node()?),
+            Run::Shell(ShellRun::Plc(PlcRun::Slot(PlcDo::Delete))) => self.plc_rows(io?.selected_slot()?),
+            _ => return None,
+        };
         let words = self.goes_with_words(&rows)?;
         Some(tr!("workspace.rows.also_goes", what = words))
     }

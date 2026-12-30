@@ -639,10 +639,16 @@ fn action_enabled(t: &mut App, a: &actions::Action) -> Result<(), Greyed> {
 }
 
 /// What a button does, where its name alone does not say it: its tip has it, wherever the button stands.
-fn does(run: Run) -> Option<&'static str> {
+fn does(t: &App, run: Run) -> Option<&'static str> {
+    use crate::commands::ribbon::PlcRun;
     use ecad_engine::pointer::shown::What;
+    let plc = t.table_shown() == Some(crate::shell::ListsView::Plc);
     match run {
         Run::Shell(ShellRun::Show(What::Potential)) => Some(tr!("shell.ribbon.show_potential_does")),
+        Run::Shell(ShellRun::Plc(PlcRun::ImportVariables)) => Some(tr!("shell.ribbon.import_variables_does")),
+        Run::Shell(ShellRun::Plc(PlcRun::ExportVariables)) => Some(tr!("shell.ribbon.export_variables_does")),
+        Run::Shell(ShellRun::ImportList(ecad_electrical::lists::columns::ListKind::Io)) => Some(tr!("shell.ribbon.import_io_does")),
+        Run::Menu(Menu::Export) if plc => Some(tr!("shell.ribbon.export_io_does")),
         _ => None,
     }
 }
@@ -691,7 +697,7 @@ fn tool_button(t: &mut App, ui: &mut egui::Ui, r: Rect, b: &Button, one_row: boo
     let w = widget(b, key.as_deref(), one_row).enabled(can.is_ok()).on(on);
     let mut name = w.name();
     let resp = w.show_at(ui, r, egui::Id::unique(("ecad.ribbon.button", b.label, b.run_key())));
-    if let Some(does) = does(b.run) {
+    if let Some(does) = does(t, b.run) {
         name = format!("{name}\n{does}");
     }
     let resp = match &can {
@@ -924,7 +930,7 @@ fn group_list(t: &mut App, ui: &mut egui::Ui, at: Rect, g: &Group, shown: Shown,
                     ui.separator();
                     ui.add_space(space::XS);
                 }
-                let does = if let Ask::Run(run) = ask { does(run) } else { None };
+                let does = if let Ask::Run(run) = ask { does(t, run) } else { None };
                 if panel_row(ui, icon, label, key.as_deref(), does, can, on) {
                     asks.push(ask);
                     close = true;
@@ -1115,8 +1121,8 @@ impl App {
             ShellRun::Publish(crate::commands::ribbon::PublishRun::ExportDxf) => need(open).and_then(|()| self.publish_can_export(true)),
             ShellRun::Plc(p) => need(open).and_then(|()| match p {
                 crate::commands::ribbon::PlcRun::ExportVariables => Ok(()),
-                crate::commands::ribbon::PlcRun::GoPage if self.dialogs.reports.as_ref().is_some_and(|r| r.io.selected_slot().is_some()) => Ok(()),
-                crate::commands::ribbon::PlcRun::GoPage => Err(Greyed::from(tr!("shell.ribbon.pick_a_slot_first").to_string())),
+                crate::commands::ribbon::PlcRun::Node(what) => self.plc_ribbon_can(true, what).map_err(Greyed::from),
+                crate::commands::ribbon::PlcRun::Slot(what) => self.plc_ribbon_can(false, what).map_err(Greyed::from),
                 crate::commands::ribbon::PlcRun::Connect | crate::commands::ribbon::PlcRun::NetworkAddress => {
                     match self.dialogs.reports.as_ref().and_then(|r| r.io.net_picked()).map(|r| r.on) {
                         None => Err(Greyed::from(tr!("plc.addresses.pick_a_node_first"))),
@@ -1135,9 +1141,6 @@ impl App {
                 },
                 crate::commands::ribbon::PlcRun::Addresses if self.dialogs.reports.as_ref().is_none_or(|r| r.io.node().is_none()) => {
                     Err(Greyed::from(tr!("plc.addresses.pick_a_node_first").to_string()))
-                }
-                crate::commands::ribbon::PlcRun::MakePage if self.dialogs.reports.as_ref().is_none_or(|r| r.io.selected_slot().is_none()) => {
-                    Err(Greyed::from(tr!("shell.ribbon.pick_a_slot_first").to_string()))
                 }
                 crate::commands::ribbon::PlcRun::MakeVariables if self.dialogs.reports.as_ref().is_none_or(|r| r.io.selected_slot().is_none()) => {
                     Err(Greyed::from(tr!("shell.ribbon.pick_a_slot_first").to_string()))
@@ -1349,10 +1352,10 @@ impl App {
                             self.panel.devices.store.addresses.focus = true;
                             ListAction::NodeAddresses
                         }
-                        PlcRun::MakePage => ListAction::MakePage,
+                        PlcRun::Node(what) => return self.plc_ribbon_do(true, what),
+                        PlcRun::Slot(what) => return self.plc_ribbon_do(false, what),
                         PlcRun::AddSlot => ListAction::AddSlot,
-                        PlcRun::GoPage => ListAction::GoSlotPage,
-                        PlcRun::ImportIo => ListAction::ImportVariables,
+                        PlcRun::ImportVariables => ListAction::ImportVariables,
                         PlcRun::ExportVariables => ListAction::ExportVariables,
                         PlcRun::MakeVariables => ListAction::MakeVariables,
                         PlcRun::NotUsed => {
@@ -1406,11 +1409,15 @@ pub(crate) fn run_row_keys(t: &mut App, ctx: &egui::Context) {
     let groups = groups_now(t);
     // Terminals has a Delete and a Duplicate for each of its lists: the key is for the list clicked last.
     let part = t.terminals_part();
+    // In PLC a key goes to what was picked last: the node, or a slot.
+    let node = t.dialogs.reports.as_ref().is_some_and(|r| r.io.focus == crate::plc::list::Focus::Node);
     let on_a_row = |b: &&Button| match b.run {
         Run::Shell(ShellRun::Row(_) | ShellRun::Structure(_)) => true,
         // An accessory has no Duplicate: the terminals' one says why.
         Run::Shell(ShellRun::Terminals(TerminalsRun::Row(TerminalsPart::Terminal, RowRun::Duplicate))) => part != TerminalsPart::Strip,
         Run::Shell(ShellRun::Terminals(TerminalsRun::Row(of, _))) => of == part,
+        Run::Shell(ShellRun::Plc(crate::commands::ribbon::PlcRun::Node(_))) => node,
+        Run::Shell(ShellRun::Plc(crate::commands::ribbon::PlcRun::Slot(_))) => !node,
         _ => false,
     };
     for b in groups.iter().flat_map(|g| g.buttons.iter()).filter(on_a_row) {

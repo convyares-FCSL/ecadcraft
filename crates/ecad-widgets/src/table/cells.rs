@@ -276,7 +276,7 @@ pub(crate) fn draw_with_id(ui: &mut Ui, rect: Rect, cell: &Cell, align: Align, f
             }
         }
         Cell::Colour(colours, code) => {
-            // A short bar per colour (stacked halves for two), then the code.
+            // A short bar per colour (side by side), then the code.
             let (w, h) = (space::XL, space::XS + 1.0);
             let x = rect.left() + space::M;
             let bar = Rect::from_min_size(pos2(x, rect.center().y - h / 2.0), vec2(w, h));
@@ -343,6 +343,7 @@ pub(crate) fn draw_with_id(ui: &mut Ui, rect: Rect, cell: &Cell, align: Align, f
                 return Some(Hit::Button(0));
             }
         }
+        Cell::NotApplicable => text(ui, rect, ecad_model::objects::report::NOT_APPLICABLE, color(s.text_3), align),
         Cell::Empty => {}
     }
     None

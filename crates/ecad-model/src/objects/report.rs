@@ -25,6 +25,9 @@ use crate::naming::text::Text;
 use crate::naming::words::Word;
 use crate::objects::fields::FieldId;
 
+/// What a cell says where its column does not apply to its row. A blank cell is one still to be filled.
+pub const NOT_APPLICABLE: &str = "- - -";
+
 /// A report's name.
 pub type ReportName = Text<40>;
 /// A column heading of a person's own.

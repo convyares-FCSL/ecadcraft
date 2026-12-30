@@ -843,6 +843,18 @@ fn a_toggle_cell_sorts_by_its_value_and_reads_in_the_language_shown() {
     assert_eq!(h.state().0.view.visible_keys(), vec![2, 4], "the filter matches the words shown");
 }
 
+/// A go-to with more places than its column has room for stays on one line, inside its row.
+#[test]
+fn a_go_to_too_long_for_its_column_keeps_to_one_line() {
+    let mut src = demo();
+    let places = "2/B1, 3/C1, 3/B2, 3/C2, 4/A1";
+    src.set(1, 2, places);
+    let mut h = widget(src);
+    h.run();
+    let tall = h.get_by_role_and_label(egui::accesskit::Role::Link, places).rect().height();
+    assert!(tall < 24.0, "one line, not {tall}");
+}
+
 /// A filter that hides every row says so: the table's own empty words are for a table with no rows at all.
 #[test]
 fn a_filter_that_hides_every_row_says_nothing_matches() {

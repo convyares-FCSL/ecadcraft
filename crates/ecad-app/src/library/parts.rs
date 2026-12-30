@@ -81,8 +81,8 @@ pub struct PartsView {
 fn columns(names: &Names) -> Vec<Column> {
     let read = |id: ColumnId, title: &'static str, w: Width| Column::read(id.0, title, w);
     let cols = vec![
-        read(MANUFACTURER, FieldId::PartMaker.label(), Width::Initial(180.0)),
-        read(NUMBER, FieldId::ManufacturerPartNo.label(), Width::Initial(200.0)),
+        read(MANUFACTURER, FieldId::PartMaker.label(), Width::Initial(180.0)).stays(),
+        read(NUMBER, FieldId::ManufacturerPartNo.label(), Width::Initial(200.0)).stays(),
         read(DESCRIPTION, ecad_text_macros::en!("cables.editor.description"), Width::Initial(320.0)),
         read(QTY, ecad_text_macros::en!("reports.headers.used"), Width::Initial(70.0)),
         read(SIZE, ecad_text_macros::en!("library.parts.device_size"), Width::Initial(130.0)),
