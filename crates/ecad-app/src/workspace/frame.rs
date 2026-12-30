@@ -252,6 +252,7 @@ impl App {
         if !open {
             return;
         }
+        self.follow_marks();
         let writable = self.project_writable();
         let tab = self.shell.lists;
         let body_in = body.shrink2(vec2(space::XS, 0.0));
@@ -385,6 +386,7 @@ impl App {
         {
             r.cables.stack.arrange(&order, &folded);
         }
+        self.follow_marks();
         let go = in_rect(ui, main, "ecad.project.cables", |ui| crate::cables::list::show_panels(self, ui));
         if let Some(r) = self.dialogs.reports.as_ref() {
             let stack = &r.cables.stack;
@@ -409,6 +411,7 @@ impl App {
         if let Some(to) = self.shell.state.table_export.take() {
             self.head_action(ui.ctx(), HeadAction::Export(to));
         }
+        self.follow_marks();
         let Some(r) = self.dialogs.reports.as_mut() else { return };
         r.io.arrange(self.shell.state.plc_panels);
         r.io_shown = true;
@@ -728,15 +731,12 @@ impl App {
                 }
             }
             ListAction::ChecksOf(c) => {
-                // The slot's checks: the Checks screen, filtered to it.
+                // The slot's checks: the Checks screen, on it alone.
                 let tag = self
                     .project
                     .clone()
                     .and_then(|p| p.read(&mut self.cad.session, |p, _| ecad_electrical::devices::tags::tag_words(p.ledger.document(), c)).ok());
-                if let Some(t) = tag {
-                    self.panel.checks.table.query = t;
-                }
-                self.show_checks();
+                self.show_checks_of(vec![ecad_electrical::checks::About::Device(c)], tag.unwrap_or_default());
             }
             _ => {}
         }

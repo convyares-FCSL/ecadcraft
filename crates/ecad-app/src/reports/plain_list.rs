@@ -7,13 +7,15 @@
 //! **Update map.** The rows are taken again when the report models were worked out again, whole; the pages that show the list
 //! when the project changed. Any other frame reads nothing.
 
+use crate::checks::column::Checked as _;
+use ecad_electrical::checks::{About, marks::Marks};
 use std::collections::BTreeMap;
 
 use ecad_electrical::reports::ReportColumn;
 use ecad_electrical::reports::kept::{Listed, ReportModels, RowsOf, rank_of};
 use ecad_model::naming::order::Rank;
 use ecad_model::objects::report::{self, ListColumn, SortLine};
-use ecad_model::{DeviceId, Document, PageId, Pt};
+use ecad_model::{ConnectionPointId, DeviceId, Document, PageId, Pt};
 use ecad_widgets::table::export::Grid;
 use ecad_widgets::table::{Cell, Changed, Column, ColumnId, Dir, Holds, Table, TableEvent, TableSource, Width};
 use eframe::egui;
@@ -30,6 +32,16 @@ pub struct PlainSource<C> {
     /// The columns the rows have, in order: a user field without a name has none.
     fields: Vec<C>,
     rows: ReportRows,
+    /// What each row is.
+    about: Vec<Vec<About>>,
+    checks: crate::checks::column::RowChecks,
+}
+
+impl<C: ListColumn + ReportColumn> crate::checks::column::Checked for PlainSource<C> {
+    crate::checks::column::kept!();
+    fn about(&self, key: usize) -> Vec<About> {
+        self.about.get(key).cloned().unwrap_or_default()
+    }
 }
 
 impl<C: ListColumn + ReportColumn> PlainSource<C> {
@@ -51,6 +63,9 @@ impl<C: ListColumn + ReportColumn> TableSource for PlainSource<C> {
         &self.rows.keys
     }
     fn cell(&self, key: usize, col: ColumnId) -> Cell {
+        if col == crate::checks::column::CHECKS {
+            return self.checks_cell(key);
+        }
         match Self::field(col).and_then(|c| self.read(key, c)) {
             Some(c) if c.not_applicable => Cell::NotApplicable,
             Some(c) => Cell::Text(c.said.as_ref().map_or_else(|| c.text.clone(), crate::text::said)),
@@ -109,6 +124,8 @@ pub struct RowAt {
     /// The device it is of, and which part of it (a pin's name).
     pub device: DeviceId,
     pub part: String,
+    /// Its points, where it is drawn.
+    pub points: Vec<ConnectionPointId>,
     /// Where it is drawn.
     pub go: Option<(PageId, Pt)>,
 }
@@ -139,7 +156,7 @@ impl<C: PlainRows> Default for PlainList<C> {
         table.empty = C::words().empty;
         let ready_made = report::ready_made(C::READY_MADE).and_then(|r| C::choices(&r.lists).cloned());
         Self {
-            source: PlainSource { cols: Vec::new(), fields: Vec::new(), rows: ReportRows::default() },
+            source: PlainSource { cols: Vec::new(), fields: Vec::new(), rows: ReportRows::default(), about: Vec::new(), checks: Default::default() },
             table,
             pages: Pages::default(),
             at: Vec::new(),
@@ -190,8 +207,13 @@ impl<C: PlainRows> PlainList<C> {
                 Some(if self.opens.contains(c) { column } else { column.off_until_ticked() })
             })
             .collect();
+        // Before its page, the last of what is its own.
+        let at = self.source.cols.iter().position(|c| c.holds == Holds::Page).unwrap_or(self.source.cols.len());
+        self.source.cols.insert(at, crate::checks::column::column());
         self.source.rows.take(table);
         let was = std::mem::replace(&mut self.at, C::at(&of));
+        self.source.about = self.at.iter().map(|r| r.points.iter().map(|t| About::ConnectionPoint(*t)).collect()).collect();
+        self.source.checks.copied();
         if !self.table.selection.is_empty() {
             let now: BTreeMap<_, _> = self.at.iter().enumerate().map(|(k, r)| ((r.device, r.part.as_str()), k)).collect();
             self.table.selection.remap(|k| was.get(k).and_then(|r| now.get(&(r.device, r.part.as_str()))).copied());
@@ -264,6 +286,8 @@ pub trait PlainView {
     /// The box that puts it on a page, and what its head has for that.
     fn dialog(&self, asked: Asked, names: &Names) -> ToPage;
     fn head(&self, writable: bool) -> Head;
+    /// Bring the marks of its rows up to date; the row whose checks were asked for.
+    fn follow_marks(&mut self, doc: &Document, marks: Option<&Marks>) -> Option<crate::checks::column::Asked>;
     /// Draw the table. Returns where the row opened is drawn (a double-click or Enter).
     fn show(&mut self, ui: &mut egui::Ui) -> Option<(PageId, Pt)>;
 
@@ -325,9 +349,15 @@ impl<C: PlainRows> PlainView for PlainList<C> {
     fn head(&self, writable: bool) -> Head {
         Head::of(&self.pages, self.differs(), writable)
     }
+    fn follow_marks(&mut self, doc: &Document, marks: Option<&Marks>) -> Option<crate::checks::column::Asked> {
+        crate::checks::column::follow(&mut self.table, &mut self.source, doc, marks)
+    }
     fn show(&mut self, ui: &mut egui::Ui) -> Option<(PageId, Pt)> {
         let mut go = None;
         for e in self.table.show(ui, &self.source) {
+            if self.source.asks_checks(&e) {
+                continue;
+            }
             match e {
                 TableEvent::GoTo { key, .. } | TableEvent::Open(key) => go = self.at.get(key).and_then(|r| r.go),
                 TableEvent::Export(what) => crate::workspace::export(ui, what),

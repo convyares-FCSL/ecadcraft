@@ -502,7 +502,7 @@ that changes nothing in the project and no page. When the list is as you want it
   count until you choose one.
 
 A page finds, sorts and groups as the list does, with blanks last. A search looks in every column a report can have, shown or
-not: a cable's name finds its cores in the wires, a manufacturer its cables. The wires' **Rating** and **Status** are on the screen alone, and the cables' **Checks** and web addresses: when the list is sorted by one, or the
+not: a cable's name finds its cores in the wires, a manufacturer its cables. **Checks** is on the screen alone in every list, and so are the wires' **Rating** and the cables' web addresses: when the list is sorted by one, or the
 search finds wires by one, the box says so and leaves it out. The cable schedule has columns the list on screen has not
 (Description, Manufacturer, Spare): they stay on the page. A user field ticked in the list goes on the page too.
 On **Devices**, the chips, **Qty**, **Current drawn** and **On panel** are on the screen alone, and the box says so of any in use. The search there finds `-K01` by `k1`; a page has only the rows that contain

@@ -933,6 +933,12 @@ impl App {
         self.show_project_tab(ListsView::Checks);
     }
 
+    /// Open the Checks screen on the checks about what a list's row is, called `name`.
+    pub(crate) fn show_checks_of(&mut self, about: Vec<ecad_electrical::checks::About>, name: String) {
+        self.panel.checks.list_about(about, name);
+        self.show_project_tab(ListsView::Checks);
+    }
+
     /// Whether `at` is over the page shown, with no window or popup above it there.
     pub fn over_shown_page(&self, ctx: &egui::Context, at: egui::Pos2) -> bool {
         self.shell.page_rect.is_some_and(|r| r.contains(at)) && ctx.layer_id_at(at).is_none_or(|l| l.order == egui::Order::Background)

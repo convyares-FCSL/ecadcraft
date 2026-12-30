@@ -719,14 +719,13 @@ nets**.
 
 - **Grouping** (beside **Search**): **Potential**, **Page**, **Cable** or **None**. A group's line reads
   `24V · 9` (its name and how many wires); its arrow folds it. The wires with none come last.
-- **Search** looks in all the wire list's columns, shown or not (a cable's name finds its cores), and in Rating and Status. The
+- **Search** looks in all the wire list's columns, shown or not (a cable's name finds its cores), and in Rating and Checks. The
   count then reads `15 of 37 wires`.
 - **Columns**: Wire number, Potential, From, To, Colour (its bar, then its code), Size and
   Wire type (each with [where it comes from](#the-wire-a-potential-takes), and picked here), Rating (what the wire may carry, when it has been rated), Ferrules (the ferrule of its size in its
   [wire type](styles.md#wire-types), by its part number, blank when there is none and `- - -` for a cable's core), Length (in metres, typed here; blank when
   not known),
-  Page and Status (a tick when Checks has no error or warning on the wire; else `error`, `check`, `provisional` or what its
-  rating found).
+  [Checks](workspace.md#the-checks-column) (what its rating found too) and Page. A provisional number is marked in its own cell.
 - **Ribbon**: **Columns**; **Export** (the rows shown, as CSV or Excel) and **Add to project** (the wire list as a page
   of the book, with the search, sort, group and columns you keep; **Update page** once there is one: see
   [From a list to its page](reports.md#from-a-list-to-its-page)); **Its page** goes to where the picked wire is drawn. **Delete**

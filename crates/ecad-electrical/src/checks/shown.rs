@@ -7,17 +7,20 @@
 //! - A device has the rows of its connection points, of the lines that end on them and of its symbols; a wire those of its
 //!   line; a cable those of its ends and cores.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
-use ecad_model::{ConnectionPointId, Document, NetKey, Subject};
+use ecad_model::{ConnectionPointId, DeviceId, Document, NetKey, Subject};
 
-use super::{About, Check, Kind, Object, Severity};
+use super::{About, Check, Fix, Kind, Object};
+use crate::plc::PlcFix;
 
 /// What a check can be about: an object of the project, or a net, which has no stored id.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-enum Place {
+pub(super) enum Place {
     About(About),
     Net(NetKey),
+    /// A channel of a PLC slot, which has no stored id.
+    Channel(DeviceId, u32),
 }
 
 /// Whether the rows of `kind` are about a whole net.
@@ -36,12 +39,16 @@ fn of_a_net(kind: Kind) -> bool {
 }
 
 /// What `check` is about.
-fn places(doc: &Document, check: &Check) -> Vec<Place> {
+pub(super) fn places(doc: &Document, check: &Check) -> Vec<Place> {
     let mut about = Vec::new();
     about.extend(check.object.about());
     about.extend(check.page.map(About::Page));
     check.said.names(&mut about);
     let mut out: Vec<Place> = about.into_iter().map(Place::About).collect();
+    // A check on one channel is kept on its slot; its fix says which.
+    if let Some(Fix::Plc(slot, PlcFix::ChannelTwice(i) | PlcFix::ChannelOver(i) | PlcFix::ClearTyped(i) | PlcFix::Rename(i))) = check.fix {
+        out.push(Place::Channel(slot, i));
+    }
     if of_a_net(check.kind) {
         let conn = doc.connectivity();
         out.extend(
@@ -62,7 +69,7 @@ fn point(doc: &Document, t: ConnectionPointId) -> impl Iterator<Item = Place> {
 }
 
 /// What one object of a panel brings with it.
-fn parts(doc: &Document, of: About) -> Vec<Place> {
+pub(super) fn parts(doc: &Document, of: About) -> Vec<Place> {
     let conn = doc.connectivity();
     let mut out = vec![Place::About(of)];
     match of {
@@ -74,6 +81,8 @@ fn parts(doc: &Document, of: About) -> Vec<Place> {
         About::ConnectionPoint(t) => {
             out.extend(point(doc, t));
             out.extend(conn.net_of_connection_point(t).map(Place::Net));
+            let point = doc.connection_points().get(&t);
+            out.extend(point.and_then(|p| Some(Place::Channel(p.device()?, u32::from(p.key.as_ref()?.channel()?.0)))));
         }
         About::Wire(w) => {
             out.extend(conn.net_of_conductor(w).map(Place::Net));
@@ -113,27 +122,5 @@ impl Shown {
     /// Whether `check` is about it.
     pub fn has(&self, doc: &Document, check: &Check) -> bool {
         places(doc, check).iter().any(|p| self.0.contains(p))
-    }
-}
-
-/// The worst check on each object, for a list that marks many rows: the checks are read once.
-#[derive(Debug, Clone, PartialEq, Default)]
-pub struct Worst(BTreeMap<Place, Severity>);
-
-impl Worst {
-    pub fn new<'a>(doc: &Document, checks: impl IntoIterator<Item = &'a Check>) -> Self {
-        let mut worst: BTreeMap<Place, Severity> = BTreeMap::new();
-        for c in checks {
-            for p in places(doc, c) {
-                let s = worst.entry(p).or_insert(c.severity());
-                *s = (*s).min(c.severity());
-            }
-        }
-        Worst(worst)
-    }
-
-    /// The severity of the worst check on `of`; `None` without one.
-    pub fn on(&self, doc: &Document, of: About) -> Option<Severity> {
-        parts(doc, of).iter().filter_map(|p| self.0.get(p)).min().copied()
     }
 }

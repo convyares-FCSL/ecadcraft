@@ -1,6 +1,7 @@
 mod between_enclosures;
 mod bond;
 mod coils;
+mod column_on_the_demo;
 mod every_panel;
 pub(crate) mod help;
 pub(crate) mod ignored;

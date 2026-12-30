@@ -13,7 +13,9 @@
 //! they change, the devices it says draw another current are read again, that column only. Full rebuild only on first show,
 //! a new project, or a feed that rolled over.
 
+use crate::checks::column::Checked as _;
 use crate::reports::report::user_field;
+use ecad_electrical::checks::About;
 use ecad_model::objects::fields::FieldId;
 use ecad_text_macros::{en, tr};
 use std::collections::{BTreeSet, HashMap};
@@ -139,10 +141,10 @@ pub fn column_of(key: &str) -> Option<ColumnId> {
 pub fn columns(names: &crate::reports::report::Names) -> Vec<Column> {
     let cols = vec![
         Column::set(TAG.0, en!("cables.editor.tag"), Width::Initial(90.0)).holds(Holds::Item),
-        Column::set(DESCRIPTION.0, en!("cables.editor.description"), Width::Initial(210.0)).holds(Holds::Description),
+        Column::set(DESCRIPTION.0, en!("cables.editor.description"), Width::Initial(190.0)).holds(Holds::Description),
         Column::read(FUNCTION.0, en!("cables.editor.function"), Width::Initial(90.0)).groupable().holds(Holds::Function),
-        Column::read(LOCATION.0, en!("cables.editor.location"), Width::Initial(110.0)).groupable().holds(Holds::Location),
-        Column::read(MANUFACTURER.0, FieldId::PartMaker.label(), Width::Initial(110.0)).groupable().holds(Holds::Manufacturer),
+        Column::read(LOCATION.0, en!("cables.editor.location"), Width::Initial(100.0)).groupable().holds(Holds::Location),
+        Column::read(MANUFACTURER.0, FieldId::PartMaker.label(), Width::Initial(100.0)).groupable().holds(Holds::Manufacturer),
         Column::read(PART.0, FieldId::ManufacturerPartNo.label(), Width::Initial(150.0)).groupable().holds(Holds::PartNo),
         Column::set(SIZE.0, en!("inspector.datasheet.size"), Width::Initial(150.0)).off_until_ticked(),
         Column::choice(MOUNTING.0, en!("power.detail.mounting"), Width::Initial(100.0), MOUNTINGS).groupable().off_until_ticked(),
@@ -153,7 +155,8 @@ pub fn columns(names: &crate::reports::report::Names) -> Vec<Column> {
         Column::read(DRAWN.0, en!("devices.list.current_drawn"), Width::Initial(150.0)).align(ecad_widgets::table::Align::Right),
         Column::read(HEAT_LOSS.0, en!("power.heat_loss"), Width::Initial(80.0)).align(ecad_widgets::table::Align::Right),
         Column::read(SYMBOL.0, en!("devices.list.symbol_name"), Width::Initial(160.0)).groupable().off_until_ticked(),
-        Column::read(PAGES.0, en!("library.browser.symbols"), Width::Initial(150.0)).holds(Holds::Page),
+        crate::checks::column::column(),
+        Column::read(PAGES.0, en!("library.browser.symbols"), Width::Initial(130.0)).holds(Holds::Page),
         Column::read(PANEL.0, en!("shell.ribbon.on_panel"), Width::Remainder).groupable().holds(Holds::Page),
         Column::read(DATASHEET.0, en!("wires.rating.datasheet"), Width::Initial(220.0)).off_until_ticked(),
         Column::read(LINK.0, en!("shell.web.link"), Width::Initial(220.0)).off_until_ticked(),
@@ -260,11 +263,26 @@ pub struct DevicesSource {
     pub search: bool,
     /// What the menu of a PLC node or slot offers, here and in the Device browser.
     pub offered: crate::plc::menu::Offered,
+    checks: crate::checks::column::RowChecks,
+}
+
+impl crate::checks::column::Checked for DevicesSource {
+    crate::checks::column::kept!();
+    fn about(&self, key: DeviceId) -> Vec<About> {
+        vec![About::Device(key)]
+    }
 }
 
 impl Default for DevicesSource {
     fn default() -> Self {
-        Self { cols: columns(&Default::default()), keys: Vec::new(), rows: HashMap::new(), search: true, offered: Default::default() }
+        Self {
+            cols: columns(&Default::default()),
+            keys: Vec::new(),
+            rows: HashMap::new(),
+            search: true,
+            offered: Default::default(),
+            checks: Default::default(),
+        }
     }
 }
 
@@ -417,6 +435,7 @@ impl DevicesSource {
     pub fn build(&mut self, doc: &ecad_model::Document, loads: Option<&NetLoads>, entries: &[DeviceEntry]) {
         let mut cache = ecad_electrical::locations::BoxCache::default();
         self.keys = entries.iter().map(|e| e.id).collect();
+        self.checks.copied();
         self.rows = entries.iter().map(|e| (e.id, row(doc, loads, e, &mut cache))).collect();
     }
 
@@ -435,6 +454,7 @@ impl DevicesSource {
         }
         if !touched.is_empty() {
             self.keys = entries.iter().map(|e| e.id).collect();
+            self.checks.copied();
         }
     }
 
@@ -479,6 +499,7 @@ impl TableSource for DevicesSource {
                 None => Cell::Input(String::new()),
             },
             DESCRIPTION => Cell::Input(prop(1)),
+            crate::checks::column::CHECKS => self.checks_cell(key),
             _ if let Some(n) = user_field(col) => Cell::Input(ecad_electrical::user_fields::text(&r.user, n)),
             FUNCTION => Cell::read(prop(5)),
             LOCATION => Cell::read(r.location.clone()),

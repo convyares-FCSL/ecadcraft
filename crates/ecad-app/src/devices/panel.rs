@@ -15,6 +15,7 @@
 //!
 //! Excluded: cables, terminals, creating or deleting devices.
 
+use crate::checks::column::Checked as _;
 use ecad_text_macros::tr;
 use std::collections::BTreeSet;
 
@@ -1138,6 +1139,9 @@ impl DevicesPanel {
         // The device's symbols, first first; empty for a device with none.
         let symbols = |s: &DevicesSource, c: DeviceId| s.row(c).map(dl::DeviceRow::symbols).unwrap_or_default();
         for e in events {
+            if self.source.asks_checks(&e) {
+                continue;
+            }
             match e {
                 TableEvent::Selected(keys) => {
                     let first = keys.first().copied();

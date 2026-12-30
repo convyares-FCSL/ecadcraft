@@ -150,8 +150,8 @@ pub struct ChecksSource {
     places: HashMap<CheckKey, usize, BuildHasherDefault<KeyHasher>>,
     /// How many of the rows are open: they come first, the ignored ones after them.
     open: usize,
-    /// The one page whose checks are listed, and the keys of its rows; `None` lists every row.
-    page: Option<(PageId, Vec<CheckKey>)>,
+    /// Which checks alone are listed, and the keys of their rows; `None` lists every row.
+    only: Option<(Only, Vec<CheckKey>)>,
     /// Row identities worked out by the last copy (tests: only the rows that changed).
     pub identified: usize,
     /// Fix buttons are offered (the project can be written).
@@ -160,7 +160,7 @@ pub struct ChecksSource {
 
 impl Default for ChecksSource {
     fn default() -> Self {
-        Self { cols: columns(false), rows: Vec::new(), keys: Vec::new(), places: HashMap::default(), open: 0, page: None, identified: 0, fixes: true }
+        Self { cols: columns(false), rows: Vec::new(), keys: Vec::new(), places: HashMap::default(), open: 0, only: None, identified: 0, fixes: true }
     }
 }
 
@@ -193,6 +193,23 @@ fn identity(r: &Row) -> u64 {
     h.finish()
 }
 
+/// Which checks alone are listed.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum Only {
+    Page(PageId),
+    /// These rows: those about what a list's row is.
+    Rows(BTreeSet<CheckKey>),
+}
+
+impl Only {
+    fn has(&self, r: &Row, key: CheckKey) -> bool {
+        match self {
+            Only::Page(p) => r.check.page == Some(*p),
+            Only::Rows(keys) => keys.contains(&key),
+        }
+    }
+}
+
 impl ChecksSource {
     /// The row of `key`.
     pub fn row(&self, key: CheckKey) -> Option<&Row> {
@@ -217,20 +234,25 @@ impl ChecksSource {
         changed
     }
 
-    /// List only the checks on `page`, or every check. The table then takes the rows whole.
-    pub(crate) fn set_page(&mut self, page: Option<PageId>) {
-        self.page = page.map(|p| (p, Vec::new()));
-        self.list_page();
+    /// List only the checks that `only` says, or every check. The table then takes the rows whole.
+    pub(crate) fn list_only(&mut self, only: Option<Only>) {
+        self.only = only.map(|o| (o, Vec::new()));
+        self.list();
     }
 
-    /// Read the listed page's rows again from the rows.
-    fn list_page(&mut self) {
-        if let Some((page, keys)) = &mut self.page {
-            *keys = self.rows.iter().zip(&self.keys).filter(|(r, _)| r.check.page == Some(*page)).map(|(_, k)| *k).collect();
+    /// Which checks alone are listed.
+    pub(crate) fn only(&self) -> Option<&Only> {
+        self.only.as_ref().map(|(o, _)| o)
+    }
+
+    /// Read the listed rows again from the rows.
+    fn list(&mut self) {
+        if let Some((only, keys)) = &mut self.only {
+            *keys = self.rows.iter().zip(&self.keys).filter(|(r, k)| only.has(r, **k)).map(|(_, k)| *k).collect();
         }
     }
 
-    /// The keys of every row, in book order, whichever page is listed.
+    /// The keys of every row, in book order, whichever are listed.
     pub(crate) fn all_keys(&self) -> &[CheckKey] {
         &self.keys
     }
@@ -252,7 +274,7 @@ impl ChecksSource {
             self.places.insert(k, i);
         }
         self.rows = rows;
-        self.list_page();
+        self.list();
     }
 
     /// The key of a new row of identity `id`: the first of those that say the same not taken.
@@ -325,7 +347,7 @@ impl ChecksSource {
         }
         touched.sort_unstable();
         touched.dedup();
-        self.list_page();
+        self.list();
         Some(Changed::Keys(touched))
     }
 }
@@ -338,7 +360,7 @@ impl TableSource for ChecksSource {
     }
 
     fn keys(&self) -> &[CheckKey] {
-        self.page.as_ref().map_or(&self.keys, |(_, keys)| keys)
+        self.only.as_ref().map_or(&self.keys, |(_, keys)| keys)
     }
 
     fn rows_stay(&self) -> bool {
@@ -346,9 +368,9 @@ impl TableSource for ChecksSource {
     }
 
     fn contains(&self, key: CheckKey) -> bool {
-        match &self.page {
+        match &self.only {
             None => self.places.contains_key(&key),
-            Some((page, _)) => self.row(key).is_some_and(|r| r.check.page == Some(*page)),
+            Some((only, _)) => self.row(key).is_some_and(|r| only.has(r, key)),
         }
     }
 

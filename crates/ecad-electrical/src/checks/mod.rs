@@ -75,6 +75,7 @@ mod grid;
 pub mod images;
 mod joined;
 pub mod kept;
+pub mod marks;
 pub(crate) mod miswired;
 pub mod nets;
 pub mod open_ends;

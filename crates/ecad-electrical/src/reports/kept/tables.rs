@@ -441,6 +441,12 @@ impl ReportModels {
         self.core_rows(k).0
     }
 
+    /// The wire of each row of [`ReportModels::core_rows`]; `None` for a core with none.
+    pub fn core_wires(&self, k: CableId) -> Vec<Option<ecad_model::WireId>> {
+        let Some(r) = self.cables.get(&k) else { return Vec::new() };
+        r.core_list().into_iter().map(|(member, ..)| member.and_then(|i| r.members.get(i)).copied()).collect()
+    }
+
     /// [`ReportModels::core_table`] with each row's [`CoreState`](crate::cables::cores::CoreState),
     /// in row order.
     pub fn core_rows(&self, k: CableId) -> (Table, Vec<crate::cables::cores::CoreState>) {

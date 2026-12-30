@@ -27,7 +27,9 @@ impl PlainRows for ChannelColumn {
     /// A channel of a slot.
     fn at(of: &RowsOf) -> Vec<RowAt> {
         let RowsOf::PlcChannels(_, rows) = of else { return Vec::new() };
-        rows.iter().map(|r| RowAt { device: r.row.slot, part: r.row.index.to_string(), go: r.row.page.zip(r.row.at) }).collect()
+        rows.iter()
+            .map(|r| RowAt { device: r.row.slot, part: r.row.index.to_string(), points: r.row.points.clone(), go: r.row.page.zip(r.row.at) })
+            .collect()
     }
 
     fn wide(self) -> f32 {

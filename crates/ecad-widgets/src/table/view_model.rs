@@ -5,6 +5,7 @@
 //! search text is kept, lower-cased). [`ViewModel::patch`] re-reads only the touched keys and moves
 //! each to its sorted place, by binary search.
 
+use crate::prim::Tone;
 use std::cmp::Ordering;
 use std::collections::{BTreeSet, HashMap};
 
@@ -40,6 +41,12 @@ fn rank(cell: &Cell, words: &Words) -> Rank {
         Cell::Number(v, _) | Cell::Quantity { value: v, .. } | Cell::Meter { value: v, .. } => Rank::Number(*v),
         Cell::Toggle(on) | Cell::Check(on) => Rank::Number(f64::from(u8::from(*on))),
         Cell::Empty | Cell::NotApplicable => Rank::Text(String::new()),
+        // The worst first, then the rows with none.
+        Cell::Mark { tone, .. } => Rank::Number(match tone {
+            Tone::Error => 0.0,
+            Tone::Warning => 1.0,
+            _ => 2.0,
+        }),
         c => Rank::Text(c.text(words).into_owned()),
     }
 }

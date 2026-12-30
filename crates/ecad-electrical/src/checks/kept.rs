@@ -12,6 +12,7 @@ use super::miswired::{connectors_on, dead_ends, device_shorts, on_twice, strip_l
 use super::nets::{aid_checks, conductor_checks, connection_point_checks, net_checks, page_checks, route_checks};
 use super::places::NetNames;
 use super::reversed::reversed;
+use super::shown::Place;
 use super::signals::{self, Signal};
 use std::collections::BTreeSet;
 
@@ -91,6 +92,42 @@ pub struct Marked {
     choice: Option<Choice>,
     /// The list was built again: a subject not in `rows` had none.
     rebuilt: bool,
+    /// Whose parts the changes may have changed.
+    reached: Reached,
+}
+
+/// What the changes since a copy of the list was brought up to date reached.
+#[derive(Debug, Clone, Default)]
+pub struct Reached {
+    /// The subjects with other rows.
+    pub(super) keys: BTreeSet<Key>,
+    /// The objects whose points, lines, symbols or nets may be others.
+    about: BTreeSet<About>,
+    nets: BTreeSet<NetKey>,
+    /// Something of a panel is other.
+    pub(super) panel: bool,
+}
+
+impl Reached {
+    pub(super) fn is_empty(&self) -> bool {
+        self.keys.is_empty() && self.about.is_empty() && self.nets.is_empty() && !self.panel
+    }
+
+    pub(super) fn places(&self) -> impl Iterator<Item = Place> {
+        self.about.iter().copied().map(Place::About).chain(self.nets.iter().copied().map(Place::Net))
+    }
+
+    /// Add what `scope` names, with the nets worked out from it.
+    fn note(&mut self, scope: &Scope, nets: &BTreeSet<NetKey>) {
+        self.about.extend(scope.wires.iter().map(|w| About::Wire(*w)));
+        self.about.extend(scope.routes.iter().map(|r| About::Route(*r)));
+        self.about.extend(scope.connection_points.iter().map(|t| About::ConnectionPoint(*t)));
+        self.about.extend(scope.devices.iter().map(|d| About::Device(*d)));
+        self.about.extend(scope.aids.iter().map(|a| About::Aid(*a)));
+        self.about.extend(scope.cables.iter().chain(&scope.cable_references).map(|k| About::Cable(*k)));
+        self.nets.extend(scope.old_nets.iter().chain(nets));
+        self.panel |= scope.panel;
+    }
 }
 
 /// The open rows of the subjects a command changed: as they were, and as they are.
@@ -108,6 +145,7 @@ pub type Shown = (Check, Option<String>);
 pub struct Followed {
     pub before: Vec<Shown>,
     pub now: Vec<Shown>,
+    pub reached: Reached,
 }
 
 impl Checks {
@@ -200,7 +238,7 @@ impl Checks {
     /// The open rows of the subjects changed since [`Checks::mark`]; the list is no longer marked. A change to the
     /// project's choice, or a list built again, touches every subject.
     pub fn moved(&mut self) -> Moved {
-        let Some(Marked { rows, choice, rebuilt }) = self.marked.take() else { return Moved::default() };
+        let Some(Marked { rows, choice, rebuilt, .. }) = self.marked.take() else { return Moved::default() };
         let whole = rebuilt || choice.is_some();
         let was = choice.as_ref().unwrap_or(&self.choice);
         // Built again, the list says nothing of what a subject not noted had: it had none. The list itself is gone through
@@ -218,17 +256,28 @@ impl Checks {
     /// What changed since this was last asked, for a copy of the rows that takes in only that. `None`: take every row
     /// again ([`Checks::all_shown`]): it was never asked of this list, or the project's choice of checks changed.
     pub fn follow(&mut self) -> Option<Followed> {
-        let Marked { rows, choice, .. } = self.followed.replace(Marked::default())?;
+        let Marked { rows, choice, mut reached, .. } = self.followed.replace(Marked::default())?;
         if choice.is_some() {
             return None;
         }
+        reached.keys = rows.keys().copied().collect();
         let now = rows.keys().filter_map(|k| self.by_key.get(k)).flatten().filter_map(|c| self.shown(c)).collect();
-        Some(Followed { before: rows.values().flatten().filter_map(|c| self.shown(c)).collect(), now })
+        Some(Followed { before: rows.values().flatten().filter_map(|c| self.shown(c)).collect(), now, reached })
     }
 
     /// Every open and ignored row, in no particular order.
     pub fn all_shown(&self) -> impl Iterator<Item = Shown> {
         self.by_key.values().flatten().filter_map(|c| self.shown(c))
+    }
+
+    /// Every subject with rows.
+    pub(super) fn keys(&self) -> impl Iterator<Item = Key> {
+        self.by_key.keys().copied()
+    }
+
+    /// The open rows of `key`.
+    pub(super) fn open_under(&self, key: Key) -> impl Iterator<Item = &Check> {
+        self.by_key.get(&key).into_iter().flatten().filter(|c| self.choice.is_open(c))
     }
 
     fn shown(&self, c: &Check) -> Option<Shown> {
@@ -596,6 +645,9 @@ impl Checks {
             scope.wires.extend(wires_moved(doc, &was, &self.enclosures));
         }
         let read_through = self.read_through(doc, &nets, &mut scope);
+        if let Some(m) = &mut self.followed {
+            m.reached.note(&scope, &nets);
+        }
         // The neutral and earth bond marked at another place, or gone: every other place says so.
         if scope.bond {
             let of = |(k, rows): (&Key, &Vec<Check>)| match k {

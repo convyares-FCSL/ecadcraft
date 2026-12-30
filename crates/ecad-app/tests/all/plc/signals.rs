@@ -158,6 +158,7 @@ fn project_plc_shows_the_node_the_slot_and_its_signal_list() {
             "Not used",
             "Terminals",
             "Drives",
+            "Checks",
             "Page"
         ],
         "no PLC or Test column"

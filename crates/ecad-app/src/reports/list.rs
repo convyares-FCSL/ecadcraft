@@ -7,6 +7,8 @@
 //!
 //! **Update map.** Nothing of its own; the hosted window keeps its own.
 
+use crate::checks::column::Checked as _;
+use ecad_electrical::checks::About;
 use ecad_electrical::reports::bom::PartField;
 use ecad_electrical::reports::kept::{Listed, ReportModels, RowsOf};
 use ecad_electrical::reports::{BomRow, ReportColumn as _};
@@ -193,6 +195,16 @@ pub struct PartsSource {
     cols: Vec<Column>,
     rows: Vec<Vec<ecad_electrical::reports::Cell>>,
     keys: Vec<usize>,
+    /// What each row counts.
+    about: Vec<Vec<About>>,
+    checks: crate::checks::column::RowChecks,
+}
+
+impl crate::checks::column::Checked for PartsSource {
+    crate::checks::column::kept!();
+    fn about(&self, key: usize) -> Vec<About> {
+        self.about.get(key).cloned().unwrap_or_default()
+    }
 }
 
 /// The chip that keeps the rows with a cell marked `?`.
@@ -236,6 +248,9 @@ impl TableSource for PartsSource {
         &self.keys
     }
     fn cell(&self, key: usize, col: ColumnId) -> Cell {
+        if col == crate::checks::column::CHECKS {
+            return self.checks_cell(key);
+        }
         let at = Some(usize::from(col.0));
         if let Some(o) = self.orders.get(key) {
             if at == self.order_col && o.row.is_some() && self.writable {
@@ -469,6 +484,34 @@ impl PartsTable {
     }
 }
 
+/// What a row of the parts list counts, as its checks are looked for.
+fn counted(r: &BomRow) -> Vec<About> {
+    use ecad_electrical::reports::Owner;
+    let of = r.entries.iter().filter_map(|(o, _)| match o {
+        Owner::Device(d) => Some(About::Device(*d)),
+        Owner::Enclosure(e) => Some(About::Enclosure(*e)),
+        Owner::PanelItem(i) => Some(About::PanelItem(*i)),
+        Owner::Gland(k, _) => Some(About::Cable(*k)),
+        Owner::Ferrules(_) | Owner::Loose(_) => None,
+    });
+    let all: std::collections::BTreeSet<About> = of.chain(r.cables.iter().map(|k| About::Cable(*k))).collect();
+    all.into_iter().collect()
+}
+
+/// How wide a column of the parts list or the purchase list is at first.
+fn wide(c: PartColumn) -> f32 {
+    use PartColumn as P;
+    match c {
+        P::Item | P::Qty | P::Unit => 64.0,
+        P::Location | P::Function => 110.0,
+        P::Manufacturer | P::Supplier | P::OrderQty => 130.0,
+        P::ManufacturerPartNo | P::SupplierPartNo => 160.0,
+        P::Description => 260.0,
+        P::Tags => 200.0,
+        _ => 140.0,
+    }
+}
+
 /// What a column of the parts list or the purchase list holds.
 fn holds(c: PartColumn) -> Holds {
     use PartColumn as P;
@@ -512,7 +555,6 @@ pub(crate) fn show(t: &mut crate::shell::app::App, ui: &mut egui::Ui) {
     let key = (r.copies, r.writable);
     if r.list.parts.seen != Some(key) {
         let table = r.table().clone();
-        let widths = [150.0, 90.0, 190.0, 200.0, 300.0, 150.0, 180.0];
         let writable = r.writable;
         let (orders, web) = (r.orders.clone(), r.web.clone());
         let p = &mut r.list.parts;
@@ -538,6 +580,7 @@ pub(crate) fn show(t: &mut crate::shell::app::App, ui: &mut egui::Ui) {
             })
         };
         let holds: Vec<Holds> = p.shown().iter().map(|c| holds(*c)).collect();
+        let widths: Vec<f32> = p.shown().iter().map(|c| wide(*c)).collect();
         let fields = if p.purchase { p.shown().iter().map(field).collect() } else { Vec::new() };
         // Wire and cable are bought by their types, so nothing of them is typed here.
         let part = |r: &BomRow| {
@@ -545,6 +588,8 @@ pub(crate) fn show(t: &mut crate::shell::app::App, ui: &mut egui::Ui) {
             Some((number, r.manufacturer.clone().unwrap_or_default()))
         };
         p.source.parts = p.rows().iter().map(part).collect();
+        p.source.about = p.rows().iter().map(counted).collect();
+        p.source.checks.copied();
         p.source.fields = fields;
         let fields: Vec<bool> = p.source.fields.iter().map(|f| f.is_some() && writable).collect();
         // A designation of several levels is read to its end, the level that tells two apart.
@@ -573,6 +618,7 @@ pub(crate) fn show(t: &mut crate::shell::app::App, ui: &mut egui::Ui) {
                 column.holds(holds.get(i).copied().unwrap_or_default())
             })
             .collect();
+        p.source.cols.push(crate::checks::column::column());
         p.source.keys = (0..table.rows.len()).collect();
         p.source.rows = table.rows;
         p.table.update(&p.source, Changed::All);
@@ -682,6 +728,9 @@ pub(crate) fn show(t: &mut crate::shell::app::App, ui: &mut egui::Ui) {
         crate::shell::web::open_item(ui.ctx(), p.source.web.get(k), item);
     }
     for e in events {
+        if p.source.asks_checks(&e) {
+            continue;
+        }
         match e {
             ecad_widgets::table::TableEvent::Export(what) => crate::workspace::export(ui, what),
             ecad_widgets::table::TableEvent::Open(k) => open = Some(k),

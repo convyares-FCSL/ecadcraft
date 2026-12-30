@@ -1,11 +1,14 @@
 {
   "en": {
-    "devices.list.symbol_name": "Symbol name"
+    "devices.list.symbol_name": "Symbol name",
+    "reports.to_page.found_by_rating_or_checks": "The search also finds wires by their Rating or Checks. A page has neither, so it leaves those wires out."
   },
   "fr": {
-    "devices.list.symbol_name": "Nom du symbole"
+    "devices.list.symbol_name": "Nom du symbole",
+    "reports.to_page.found_by_rating_or_checks": "La recherche trouve aussi des fils par leur calibre ou leurs vérifications. Une page n'a ni l'un ni l'autre et laisse ces fils de côté."
   },
   "de": {
-    "devices.list.symbol_name": "Name des Symbols"
+    "devices.list.symbol_name": "Name des Symbols",
+    "reports.to_page.found_by_rating_or_checks": "Die Suche findet auch Drähte über Belastbarkeit oder Prüfungen. Eine Seite hat beides nicht und lässt diese Drähte weg."
   }
 }

@@ -15,6 +15,8 @@ pub mod three_d;
 pub(crate) mod update_from_3d;
 pub mod views;
 
+use crate::checks::column::Checked as _;
+use ecad_electrical::checks::About;
 use ecad_electrical::locations::designations;
 use ecad_electrical::panel;
 use ecad_model::objects::panel::{CutOutShape, Face, PanelItemKind};
@@ -83,6 +85,14 @@ pub(crate) struct Enclosures {
     cols: Vec<Column>,
     pub(crate) rows: Vec<Row>,
     keys: Vec<usize>,
+    checks: crate::checks::column::RowChecks,
+}
+
+impl crate::checks::column::Checked for Enclosures {
+    crate::checks::column::kept!();
+    fn about(&self, key: usize) -> Vec<About> {
+        self.rows.get(key).and_then(|r| r.enclosure).map(About::Enclosure).into_iter().collect()
+    }
 }
 
 /// The columns of the enclosures, with the user fields that have a name.
@@ -99,6 +109,7 @@ fn columns(names: &Names) -> Vec<Column> {
         read(RAIL_USE, ecad_text_macros::en!("panels.fullest_rail"), 150.0),
         read(TRUNKING, ecad_text_macros::en!("commands.actions.trunking"), 90.0),
         read(HEAT, ecad_text_macros::en!("panels.heat_load_percent"), 150.0),
+        crate::checks::column::column(),
         Column::read(PAGE.0, ecad_text_macros::en!("devices.structure.layout_page"), Width::Remainder).holds(Holds::Page),
     ];
     cols.extend(user_columns(ecad_model::objects::fields::Object::PanelPart, names, false));
@@ -126,6 +137,7 @@ impl TableSource for Enclosures {
             NAME => Cell::Read { text: r.name.clone(), go: false },
             SIZE if none => Cell::Read { text: ecad_text_macros::tr!("panels.no_enclosure").into(), go: false },
             SIZE => Cell::Text(r.size.clone()),
+            crate::checks::column::CHECKS => self.checks_cell(k),
             _ if none => dash(),
             IP_RATING if r.ip_rating.is_empty() => dash(),
             IP_RATING => Cell::Text(r.ip_rating.clone()),
@@ -153,6 +165,7 @@ impl TableSource for Enclosures {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(crate) struct Item {
     kind: &'static str,
+    about: Option<About>,
     name: String,
     what: String,
     face: &'static str,
@@ -168,6 +181,14 @@ pub(crate) struct Contents {
     cols: Vec<Column>,
     pub(crate) rows: Vec<Item>,
     keys: Vec<usize>,
+    checks: crate::checks::column::RowChecks,
+}
+
+impl crate::checks::column::Checked for Contents {
+    crate::checks::column::kept!();
+    fn about(&self, key: usize) -> Vec<About> {
+        self.rows.get(key).and_then(|r| r.about).into_iter().collect()
+    }
 }
 
 impl TableSource for Contents {
@@ -184,12 +205,12 @@ impl TableSource for Contents {
         match col {
             KIND => Cell::Read { text: r.kind.into(), go: false },
             ITEM => Cell::Text(r.name.clone()),
+            crate::checks::column::CHECKS => self.checks_cell(k),
             WHAT => text(&r.what),
             FACE => text(r.face),
             LENGTH => r.length.map_or_else(dash, |l| Cell::Number(l, "mm")),
             FILL => r.fill.map_or_else(dash, |value| Cell::Meter { value, mark: 0.8 }),
             HOLDS => text(&r.holds),
-            STATE if r.warn => Cell::Badge(r.state.clone(), ecad_widgets::prim::Tone::Warning),
             STATE => text(&r.state),
             _ => Cell::Empty,
         }
@@ -229,7 +250,7 @@ pub struct PanelsView {
     pub(crate) enclosures: Enclosures,
     pub(crate) table: Table<usize>,
     pub(crate) contents: Contents,
-    contents_table: Table<usize>,
+    pub(crate) contents_table: Table<usize>,
     picture: Picture,
     pub(crate) stack: Stack,
     /// The project's change count, whether its loads were known, and the row picked, of the copy kept.
@@ -270,6 +291,7 @@ impl Default for PanelsView {
                     read(FILL, ecad_text_macros::en!("inspector.panel_page.fill"), 170.0),
                     read(HOLDS, ecad_text_macros::en!("terminal_strips.strips.holds"), 130.0),
                     Column::read(STATE.0, ecad_text_macros::en!("plc.list.state"), Width::Remainder),
+                    crate::checks::column::column(),
                 ],
                 ..Contents::default()
             },
@@ -344,6 +366,7 @@ impl PanelsView {
         self.enclosures.cols = columns(&ecad_electrical::required_fields::renamed(doc));
         self.enclosures.keys = (0..rows.len()).collect();
         self.enclosures.rows = rows;
+        self.enclosures.checks.copied();
     }
 
     /// Read the picked enclosure's contents and picture.
@@ -371,6 +394,7 @@ impl PanelsView {
                         let u = panel::rail_use(doc, *id);
                         items.push(Item {
                             kind: ecad_text_macros::tr!("commands.actions.rail"),
+                            about: Some(About::PanelItem(*id)),
                             name: name.clone(),
                             what: panel::profile_text(*profile).into(),
                             face: face_word(it.face),
@@ -395,6 +419,7 @@ impl PanelsView {
                         let of_type = trunking_type.word().map_or_else(|| trunking_type.name().to_string(), |w| crate::text::label(w).to_string());
                         items.push(Item {
                             kind: ecad_text_macros::tr!("commands.actions.trunking"),
+                            about: Some(About::PanelItem(*id)),
                             name: name.clone(),
                             what: format!("{} \u{d7} {} {}", num(width.0), num(depth.0), of_type),
                             face: face_word(it.face),
@@ -408,6 +433,7 @@ impl PanelsView {
                     PanelItemKind::FittedPlate { size, .. } => {
                         items.push(Item {
                             kind: ecad_text_macros::tr!("commands.actions.fitted_plate"),
+                            about: Some(About::PanelItem(*id)),
                             name: name.clone(),
                             what: format!("{} \u{d7} {}", num(size.width.0), num(size.height.0)),
                             face: face_word(it.face),
@@ -422,12 +448,13 @@ impl PanelsView {
                     _ => {}
                 }
             }
-            for it in doc.panel_items().values().filter(|it| it.enclosure == e) {
+            for (id, it) in doc.panel_items().iter().filter(|(_, it)| it.enclosure == e) {
                 if let PanelItemKind::CutOut { shape, .. } = &it.kind {
                     let note = &it.note;
                     cut_outs += 1;
                     items.push(Item {
                         kind: ecad_text_macros::tr!("commands.actions.cut_out"),
+                        about: Some(About::PanelItem(*id)),
                         name: format!("{} {cut_outs}", ecad_text_macros::tr!("commands.actions.cut_out")),
                         what: panel::cut_out_text(shape),
                         face: face_word(it.face),
@@ -456,6 +483,7 @@ impl PanelsView {
                 let no_size = panel::footprint_size(doc, f.device).placeholder;
                 devices.push(Item {
                     kind: ecad_text_macros::tr!("commands.actions.device"),
+                    about: Some(About::Device(f.device)),
                     name: tag(f.device),
                     what: size_words(f.device),
                     face: face_word(f.place.face),
@@ -474,6 +502,7 @@ impl PanelsView {
             for d in panel::to_place(doc, e) {
                 devices.push(Item {
                     kind: ecad_text_macros::tr!("commands.actions.device"),
+                    about: Some(About::Device(d)),
                     name: tag(d),
                     what: size_words(d),
                     state: ecad_text_macros::tr!("devices.list.to_place").to_string(),
@@ -486,6 +515,7 @@ impl PanelsView {
         }
         self.contents.keys = (0..items.len()).collect();
         self.contents.rows = items;
+        self.contents.checks.copied();
         self.picture = picture;
     }
 
@@ -662,6 +692,7 @@ impl App {
             return;
         }
         self.panels_sync();
+        self.follow_marks();
         let mut open_page = None;
         crate::shell::in_rect(ui, main, "ecad.panels.manager", |ui| {
             let v = &mut self.shell.panels;
@@ -689,6 +720,9 @@ impl App {
                             ui.allocate_ui(vec2(inside, h), |ui| {
                                 ui.set_min_height(h);
                                 for e in v.table.show(ui, &v.enclosures) {
+                                    if v.enclosures.asks_checks(&e) {
+                                        continue;
+                                    }
                                     match e {
                                         TableEvent::Open(k) => open_page = v.enclosures.rows.get(k).and_then(|r| r.page.as_ref().map(|p| p.0)),
                                         TableEvent::GoTo { key, .. } => {
@@ -746,6 +780,9 @@ impl App {
                             ui.allocate_ui(vec2(inside, h), |ui| {
                                 ui.set_min_height(h);
                                 for e in v.contents_table.show(ui, &v.contents) {
+                                    if v.contents.asks_checks(&e) {
+                                        continue;
+                                    }
                                     if let TableEvent::Export(what) = e {
                                         crate::workspace::export(ui, what);
                                     }

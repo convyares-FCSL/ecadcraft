@@ -5,6 +5,8 @@
 //! **Update map.** Rebuilt from the kept report models' strips when their revision or the model build
 //! changed; any other commit: nothing.
 
+use crate::checks::column::Checked as _;
+use ecad_electrical::checks::About;
 use ecad_text_macros::{en, tr};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -39,6 +41,7 @@ pub fn columns() -> Vec<Column> {
         Column::read(JUMPER_BARS.0, en!("terminal_strips.strips.jumper_bars"), Width::Initial(90.0)).align(Align::Right),
         Column::read(ACCESSORIES.0, en!("reports.panel.accessories"), Width::Initial(110.0)).align(Align::Right),
         Column::read(SPARE.0, en!("reports.headers.spare"), Width::Initial(90.0)).align(Align::Right),
+        crate::checks::column::column(),
         Column::read(PLAN.0, en!("terminal_strips.strips.plan_page"), Width::Initial(110.0)).holds(Holds::Page),
         Column::read(REST.0, "", Width::Remainder).holds(Holds::Page),
     ]
@@ -85,6 +88,14 @@ pub struct StripsSource {
     cols: Vec<Column>,
     keys: Vec<DeviceId>,
     rows: BTreeMap<DeviceId, StripRow>,
+    checks: crate::checks::column::RowChecks,
+}
+
+impl crate::checks::column::Checked for StripsSource {
+    crate::checks::column::kept!();
+    fn about(&self, key: DeviceId) -> Vec<About> {
+        vec![About::Device(key)]
+    }
 }
 
 impl TableSource for StripsSource {
@@ -110,6 +121,7 @@ impl TableSource for StripsSource {
         let Some(r) = self.rows.get(&key) else { return Cell::Empty };
         match col {
             TAG => Cell::Text(r.tag.clone()),
+            crate::checks::column::CHECKS => self.checks_cell(key),
             DESCRIPTION => Cell::read(r.description.clone()),
             LOCATION => Cell::read(r.location.clone()),
             FUNCTION => Cell::read(r.function.clone()),
@@ -176,6 +188,7 @@ impl StripsView {
         self.source.keys = shown.iter().map(|s| s.component).collect();
         let book = ecad_model::document::book::Book::of(doc);
         self.source.rows = shown.iter().map(|s| (s.component, StripRow::of(s, doc, book))).collect();
+        self.source.checks.copied();
         self.table.update(&self.source, Changed::All);
         self.wanted.retain(|c| doc.devices().contains_key(c));
         self.pick_wanted();
@@ -202,6 +215,9 @@ impl StripsView {
     pub fn show(&mut self, ui: &mut eframe::egui::Ui) -> (bool, Option<ecad_model::PageId>) {
         let mut go = None;
         for e in self.table.show(ui, &self.source) {
+            if self.source.asks_checks(&e) {
+                continue;
+            }
             match e {
                 TableEvent::Export(what) => crate::workspace::export(ui, what),
                 TableEvent::GoTo { key, .. } => go = self.source.rows.get(&key).and_then(|r| r.plan.as_ref().map(|(_, pg)| *pg)),

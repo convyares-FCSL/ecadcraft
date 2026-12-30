@@ -12,6 +12,8 @@
 //! **Update map:** none. The copy is `wiresettings {}`'s reply, read again after each commit while the
 //! table is shown.
 
+use crate::checks::column::Checked as _;
+use ecad_electrical::checks::About;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
@@ -129,6 +131,14 @@ pub struct PotentialsSource {
     pub(crate) offers: Rc<Offers>,
     /// How each row's lines are drawn.
     pub(crate) lines: Vec<LineShown>,
+    checks: crate::checks::column::RowChecks,
+}
+
+impl crate::checks::column::Checked for PotentialsSource {
+    crate::checks::column::kept!();
+    fn about(&self, key: usize) -> Vec<About> {
+        self.on_it.get(key).and_then(|o| o.id).map(About::Potential).into_iter().collect()
+    }
 }
 
 /// Each kind with its name (an English key), in the order they are offered.
@@ -213,6 +223,7 @@ impl TableSource for PotentialsSource {
         let on = self.on_it.get(k);
         let dash = || Cell::Read { text: crate::reports::report::DASH.into(), go: false };
         match col {
+            crate::checks::column::CHECKS => return self.checks_cell(k),
             WIRES => return Cell::Number(on.map_or(0.0, |o| o.wires as f64), ""),
             LOAD => {
                 return match on.and_then(OnIt::load) {
@@ -261,6 +272,7 @@ impl TableSource for PotentialsSource {
             return Cell::Read { text, go: false };
         }
         match col {
+            crate::checks::column::CHECKS => self.checks_cell(k),
             NAME => Cell::Input(r.name.to_string()),
             WIRE_TYPE => Cell::Input(self.offers.type_name(r)),
             COLOUR => Cell::Input(String::new()),
@@ -372,7 +384,8 @@ fn columns() -> Vec<Column> {
         Column::set(FED_BY.0, en!("settings.potentials.fed_by"), Width::Initial(120.0)),
         Column::read(WIRES.0, en!("devices.renumber_dialog.wires"), Width::Initial(70.0)),
         Column::set(PREFIX.0, en!("devices.renumber_dialog.prefix"), Width::Initial(80.0)),
-        Column::read(NUMBERED.0, en!("settings.potentials.numbered"), Width::Remainder),
+        Column::read(NUMBERED.0, en!("settings.potentials.numbered"), Width::Initial(90.0)),
+        crate::checks::column::column(),
     ]
 }
 
@@ -752,6 +765,9 @@ impl Potentials {
         let h = ui.available_height().max(rows_h);
         let events = ui.allocate_ui(egui::vec2(ui.available_width(), h), |ui| self.table.show(ui, &self.source)).inner;
         for e in events {
+            if self.source.asks_checks(&e) {
+                continue;
+            }
             match e {
                 TableEvent::Commit { key, col, value } if writable => match self.commit(key, col, value.clone()) {
                     Ok(line) => {
@@ -958,6 +974,7 @@ impl App {
                 Some(r) => p.read(&mut self.cad.session, |p, _| on_potentials(p.ledger.document(), r, &view.source.rows)).unwrap_or_default(),
                 None => Vec::new(),
             };
+            view.source.checks.copied();
             view.table.update(&view.source, Changed::All);
         }
         let picked = view.picked().and_then(|k| view.source.rows.get(k)).filter(|r| r.kind == Some(PotentialKind::Safety));
@@ -971,6 +988,12 @@ impl App {
                 })
                 .ok()
                 .flatten();
+        }
+        let marks = self.panel.checks.marks(self.seen.project_serial);
+        let mut follow = |doc: &ecad_model::Document| crate::checks::column::follow(&mut view.table, &mut view.source, doc, marks);
+        let asked = p.read(&mut self.cad.session, |p, _| follow(p.ledger.document())).ok().flatten();
+        if let Some((about, name)) = asked {
+            self.show_checks_of(about, name);
         }
         let writable = self.project_writable();
         let asks = view.show(ui, writable);

@@ -8,6 +8,8 @@
 //! the strips whose rows differ (or that appeared or went) are patched in the table. Full rebuild only on first show, or a
 //! new strip filter, accessories switch or reference style.
 
+use crate::checks::column::Checked as _;
+use ecad_electrical::checks::About;
 use ecad_text_macros::{en, tr};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
@@ -61,7 +63,7 @@ pub fn columns() -> Vec<Column> {
         // Each side of the strip the same: what it goes to, its cable and core, its wire. Neither side is
         // assumed to be wires or a cable.
         Column::read(PLACE.0, en!("cables.detail.page"), Width::Initial(80.0)),
-        Column::read(IN_TARGET.0, en!("cables.list.from"), Width::Initial(150.0)).align(Align::Right),
+        Column::read(IN_TARGET.0, en!("cables.list.from"), Width::Initial(140.0)).align(Align::Right),
         Column::read(IN_CABLE.0, en!("cables.list.cable"), Width::Initial(70.0)).long(en!("terminal_strips.plan.from_cable")).align(Align::Right),
         Column::read(IN_CORE.0, en!("cables.list.core"), Width::Initial(70.0)).long(en!("terminal_strips.plan.from_core")).align(Align::Right),
         Column::read(IN_WIRE.0, en!("cables.list.wire"), Width::Initial(80.0)).long(en!("terminal_strips.plan.from_wire")).align(Align::Right),
@@ -69,14 +71,15 @@ pub fn columns() -> Vec<Column> {
         // its type and its part number.
         Column::set(POSITION.0, en!("commands.actions.terminal"), Width::Initial(140.0)).stays().align(Align::Center),
         Column::read(JUMPER_BARS.0, en!("terminal_strips.plan.jumper_bars_bridges"), Width::Initial(130.0)),
-        Column::read(TYPE.0, en!("terminal_strips.detail.terminal_type"), Width::Initial(160.0)).groupable(),
+        Column::read(TYPE.0, en!("terminal_strips.detail.terminal_type"), Width::Initial(150.0)).groupable(),
         Column::read(PART.0, ecad_model::objects::fields::FieldId::StripNumber.label(), Width::Initial(130.0)).groupable(),
-        Column::read(ACCESSORY.0, en!("commands.actions.accessory"), Width::Initial(120.0)),
+        Column::read(ACCESSORY.0, en!("commands.actions.accessory"), Width::Initial(100.0)),
         Column::read(OUT_WIRE.0, en!("cables.list.wire"), Width::Initial(80.0)).long(en!("terminal_strips.plan.to_wire")),
         Column::read(CORE.0, en!("cables.list.core"), Width::Initial(70.0)).long(en!("terminal_strips.plan.to_core")),
         Column::read(CABLE.0, en!("cables.list.cable"), Width::Initial(70.0)).long(en!("terminal_strips.plan.to_cable")),
-        Column::read(OUT_TARGET.0, en!("cables.list.to"), Width::Initial(150.0)),
-        Column::read(REST.0, "", Width::Remainder),
+        Column::read(OUT_TARGET.0, en!("cables.list.to"), Width::Initial(140.0)),
+        crate::checks::column::column(),
+        Column::read(REST.0, "", Width::Remainder).holds(ecad_widgets::table::Holds::Page),
     ]
 }
 
@@ -144,11 +147,36 @@ pub struct TerminalStripPlanSource {
     heads: HashMap<String, GroupHead>,
     /// Whether the project can be edited, so a row offers what it can do.
     writable: bool,
+    checks: crate::checks::column::RowChecks,
+}
+
+impl crate::checks::column::Checked for TerminalStripPlanSource {
+    crate::checks::column::kept!();
+    fn about(&self, key: BlockKey) -> Vec<About> {
+        match self.rows.get(&key) {
+            Some(PlanRow::Block { row, .. }) => row.connection_point.map(About::ConnectionPoint).into_iter().collect(),
+            _ => Vec::new(),
+        }
+    }
+    fn called(&self, key: BlockKey) -> String {
+        match self.rows.get(&key) {
+            Some(PlanRow::Block { tag, row, .. }) => format!("{tag}:{}", row.shown),
+            _ => String::new(),
+        }
+    }
 }
 
 impl Default for TerminalStripPlanSource {
     fn default() -> Self {
-        Self { cols: columns(), keys: Vec::new(), rows: HashMap::new(), by_strip: BTreeMap::new(), heads: HashMap::new(), writable: false }
+        Self {
+            cols: columns(),
+            keys: Vec::new(),
+            rows: HashMap::new(),
+            by_strip: BTreeMap::new(),
+            heads: HashMap::new(),
+            writable: false,
+            checks: Default::default(),
+        }
     }
 }
 
@@ -326,6 +354,7 @@ impl TerminalStripPlanSource {
     /// The strips in `order` (tag order), their keys laid end to end.
     fn order(&mut self, order: &[DeviceId]) {
         self.keys = order.iter().filter_map(|c| self.by_strip.get(c)).flatten().copied().collect();
+        self.checks.copied();
     }
 }
 
@@ -346,6 +375,9 @@ impl TableSource for TerminalStripPlanSource {
 
     fn cell(&self, key: BlockKey, col: ColumnId) -> Cell {
         let Some(r) = self.rows.get(&key) else { return Cell::Empty };
+        if col == crate::checks::column::CHECKS {
+            return self.checks_cell(key);
+        }
         let (tag, row, first, marker, lanes, place) = match r {
             PlanRow::Gap { tag, words, .. } => {
                 return match col {
@@ -647,7 +679,8 @@ impl TerminalStripPlanView {
         };
         let order: Vec<DeviceId> = shown.iter().map(|s| s.component).collect();
         if self.built != Some(key) {
-            self.source = TerminalStripPlanSource::default();
+            let checks = std::mem::take(&mut self.source.checks);
+            self.source = TerminalStripPlanSource { checks, ..TerminalStripPlanSource::default() };
             for s in &shown {
                 self.source.set_strip(s.component, plan_rows(s, accessories, style), Some(strip_head(s)));
             }
@@ -728,6 +761,9 @@ impl TerminalStripPlanView {
         self.source.writable = writable;
         self.table.row_drop = writable;
         for e in self.table.show(ui, &self.source) {
+            if self.source.asks_checks(&e) {
+                continue;
+            }
             match e {
                 TableEvent::Commit { key, col, value } if writable => {
                     if let Some(PlanRow::Block { row, .. }) = self.source.row(key)

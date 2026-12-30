@@ -4,6 +4,9 @@
   list, its checks, its page. An order you gave a list stays yours. See [Columns](../workspace.md#columns).
 - **Devices** has the quantity, and says where a device is in two columns, **Symbols** and **On panel**, each with a go-to. The panel's page is named, where it
   read `?`. **Parts list** has the supplier, the supplier's number and the unit. See [Devices](../devices.md).
+- Every list has a **Checks** column: the worst mark of each row, how many when you point at it, and a click that opens Checks on that row alone. It takes the
+  place of **Status** in Wires and **Check** in Power. See [The Checks column](../workspace.md#the-checks-column).
+- Right-click anywhere on a row for its menu.
 - Drag a column's heading to put the column where you want it. A line shows where it lands, and your order is kept for you. **Reset columns**, on the menu of
   a right-click on a heading, gives back the order, the widths and the columns a list came with.
 - A list wider than its place scrolls sideways, and the tag stays in view. See [The lists](../workspace.md#columns).
