@@ -82,7 +82,7 @@ type Of = (String, u64, Option<Supply>, Vec<GivenKind>);
 pub(crate) struct Manage {
     pub(crate) part: Part,
     reading: Option<(Of, Arc<Reading>)>,
-    pub(super) settings: settings::Settings,
+    pub(crate) settings: settings::Settings,
     pub(super) tests: tests_part::Tests,
     pub(crate) results: results::Results,
     /// The tests that run now, and what they run on.
@@ -243,18 +243,28 @@ impl App {
         self.shell.state.set_tab(Tab::Live);
     }
 
+    fn no_change_while_testing(&self) -> Option<&'static str> {
+        self.simulation.script.at.is_some().then(|| tr!("simulation.script.is_running"))
+    }
+
+    /// Why no test can be copied or deleted now.
+    fn tests_cannot_change(&self) -> Option<&'static str> {
+        let editor = &self.simulation.script;
+        let is_none = || (editor.tests.len() == 1 && editor.script() == &super::script::empty()).then(|| tr!("simulation.tests.none_open"));
+        self.no_change_while_testing().or_else(is_none)
+    }
+
     /// Whether a button for the tests can run now, and why not.
     pub(super) fn test_run_enabled(&self, run: SimulationRun) -> Result<(), Greyed> {
         let editor = &self.simulation.script;
-        let testing = editor.at.is_some().then(|| tr!("simulation.script.is_running"));
+        let testing = self.no_change_while_testing();
         let no_dialog = self.typed_paths().then(|| tr!("simulation.script.no_dialog"));
         let none = editor.tests.iter().all(|t| t.script.steps.is_empty()).then(|| tr!("simulation.tests.none_to_run"));
         let no_steps = editor.script().steps.is_empty().then(|| tr!("simulation.script.no_steps_to_run"));
-        let is_none = (editor.tests.len() == 1 && editor.script() == &super::script::empty()).then(|| tr!("simulation.tests.none_open"));
         let running = self.simulation.manage.batch.is_some().then(|| tr!("simulation.tests.running_now"));
         let why = match run {
             SimulationRun::NewTest => testing,
-            SimulationRun::CopyTest | SimulationRun::DeleteTest => testing.or(is_none),
+            SimulationRun::CopyTest | SimulationRun::DeleteTest => self.tests_cannot_change(),
             SimulationRun::RunTest => running.or(self.test_meant().map_or_else(Some, |place| self.test_cannot_run(place))),
             SimulationRun::RunAll if running.is_some() => None,
             SimulationRun::RunAll => none,

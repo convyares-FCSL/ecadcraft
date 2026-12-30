@@ -187,7 +187,7 @@ terminal with no fuse and the cable and core of a wire in none; in the parts lis
 
 ### The Checks column
 
-Every list has a **Checks** column, but for lists of what no check names (the parts of a library, the revisions):
+Every list has a **Checks** column, but for lists of what no check names (the parts of a library, the revisions, the tests of a simulation) and the short tables of a form:
 
 - It shows the worst mark of the row: `Error`, `Warning` or `Note`. Point at it for how many there are: `2 errors, 1 warning`.
 - **Click** it to open the [Checks screen](checks.md#where-to-see-them) with that row's checks alone. **Whole project** there lists them all again.

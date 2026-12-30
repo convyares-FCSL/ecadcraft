@@ -169,7 +169,7 @@ impl App {
         let Some(p) = self.project.clone() else { return };
         let serial = self.seen.project_serial;
         let (workspace, tab, lists) = (self.shell.state.workspace, self.shell.state.tab(), self.shell.lists);
-        let App { panel, dialogs, shell, cad, .. } = self;
+        let App { panel, dialogs, shell, cad, simulation, .. } = self;
         let marks = panel.checks.marks(serial);
         let devices = &mut panel.devices;
         let asked = p.read(&mut cad.session, |p, _| {
@@ -180,6 +180,7 @@ impl App {
                     let of = follow(&mut v.table, &mut v.enclosures, doc, marks);
                     return of.or(follow(&mut v.contents_table, &mut v.contents, doc, marks));
                 }
+                (Workspace::Simulation, _) => return simulation.manage.settings.follow_marks(doc, marks),
                 (Workspace::Devices, Tab::Structure) => return shell.structure.follow_marks(doc, marks),
                 _ => {}
             }

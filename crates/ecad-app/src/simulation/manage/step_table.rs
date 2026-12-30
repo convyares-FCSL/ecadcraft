@@ -11,7 +11,7 @@ use ecad_simulation::script::{Action, Step};
 use ecad_text_macros::{en, tr};
 use ecad_widgets::pick::{PickItem, PickList, PickSelect, Picked};
 use ecad_widgets::prim::{self, Button, Tone};
-use ecad_widgets::table::{Cell, Column, ColumnId, Table, TableEvent, TableSource, Width};
+use ecad_widgets::table::{Cell, Column, ColumnId, Holds, Table, TableEvent, TableSource, Width};
 use ecad_widgets::tokens::{size, space};
 use eframe::egui::{self, vec2};
 
@@ -47,7 +47,7 @@ pub(super) struct StepTable {
 impl StepTable {
     pub(super) fn new(salt: &'static str) -> StepTable {
         let cols = vec![
-            Column::pick(THING.0, en!("commands.actions.device"), Width::Initial(150.0)).unsorted(),
+            Column::pick(THING.0, en!("commands.actions.device"), Width::Initial(150.0)).unsorted().holds(Holds::Item),
             Column::pick(DO.0, en!("simulation.settings.starts"), Width::Initial(130.0)).unsorted(),
             Column::set(VALUE.0, en!("settings.sheets.value"), Width::Initial(90.0)).unsorted(),
             Column::read(WRONG.0, "", Width::Remainder).unsorted(),
@@ -177,7 +177,7 @@ impl TableSource for Rows {
         match col {
             DO => Cell::Input(verb(at)),
             THING => at.what().map_or(Cell::Empty, |what| Cell::Input(what.name.clone())),
-            VALUE => value_of(at).map_or(Cell::Empty, Cell::Input),
+            VALUE => value_of(at).map_or(Cell::NotApplicable, Cell::Input),
             WRONG => self.wrong.get(key).cloned().flatten().map_or(Cell::Empty, |why| Cell::Badge(why, Tone::Error)),
             _ => Cell::Empty,
         }

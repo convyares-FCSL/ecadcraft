@@ -287,7 +287,7 @@ impl Tab {
             Tab::TitleBlocks => tr!("library.browser.title_blocks"),
             Tab::Images => tr!("library.images.tab"),
             Tab::Live => tr!("simulation.live"),
-            Tab::Manage => tr!("simulation.manage"),
+            Tab::Manage => tr!("shell.workspace.manage"),
         }
     }
 }

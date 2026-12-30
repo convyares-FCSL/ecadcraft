@@ -4,6 +4,7 @@
 //! - It is the same test as in the section Script of Live ([`crate::simulation::script::Editor`]), and the same list of steps
 //!   ([`App::step_list`]), wide. It has no bound here.
 //! - The blocks stand open until a person closes them; **Add step** brings them back.
+//! - A right-click on a test runs, copies or deletes that one, as the ribbon does with the one that is open.
 //! - A test is run without the page. The list says of each how it stands ([`crate::simulation::stands`]).
 //! - Where there is no room for three, the steps take their narrow form.
 
@@ -13,12 +14,13 @@ use ecad_simulation::script::Script;
 use ecad_text_macros::{en, tr};
 use ecad_widgets::control::TextEntry;
 use ecad_widgets::prim::{self, Button, Tone};
-use ecad_widgets::table::{Align, Cell, Column, ColumnId, Table, TableEvent, TableSource, Width};
+use ecad_widgets::table::{Align, Cell, Column, ColumnId, Holds, MenuItem, Table, TableEvent, TableSource, Width};
 use ecad_widgets::tokens::{size, space, ui_type};
 use eframe::egui::{self, Rect, pos2, vec2};
 
 use super::form::{Form, summary};
 use super::{Reading, plain_table, renew};
+use crate::commands::ribbon::{Run, ShellRun, SimulationRun};
 use crate::shell::app::App;
 use crate::simulation::pickers::Beside;
 use crate::simulation::stands::Stands;
@@ -43,7 +45,12 @@ struct Row {
     steps: usize,
     stands: Stands,
     saved: bool,
+    /// Why it cannot run now.
+    no_run: Option<&'static str>,
 }
+
+/// The menu of a test, in order.
+const MENU: [SimulationRun; 3] = [SimulationRun::RunTest, SimulationRun::CopyTest, SimulationRun::DeleteTest];
 
 /// The list of the tests.
 #[derive(Default)]
@@ -51,6 +58,8 @@ struct List {
     cols: Vec<Column>,
     keys: Vec<usize>,
     rows: Vec<Row>,
+    /// Why no test can be copied or deleted now.
+    no_change: Option<&'static str>,
 }
 
 impl TableSource for List {
@@ -83,6 +92,20 @@ impl TableSource for List {
             _ => None,
         }
     }
+
+    fn has_row_menu(&self) -> bool {
+        true
+    }
+
+    fn row_menu(&self, key: usize) -> Vec<MenuItem> {
+        let Some(at) = self.rows.get(key) else { return Vec::new() };
+        let item = |label: &str, greyed: Option<&str>| MenuItem { label: label.into(), greyed: greyed.map(Into::into), key: None };
+        vec![
+            item(tr!("simulation.script.run"), at.no_run),
+            item(tr!("commands.actions.copy"), self.no_change),
+            item(tr!("commands.actions.delete"), self.no_change),
+        ]
+    }
 }
 
 /// The name of a test, or that it has none.
@@ -103,7 +126,7 @@ pub(crate) struct Tests {
 impl Default for Tests {
     fn default() -> Tests {
         let cols = vec![
-            Column::read(NAME.0, en!("simulation.script.name"), Width::Remainder).unsorted(),
+            Column::read(NAME.0, en!("simulation.script.name"), Width::Remainder).unsorted().holds(Holds::Item),
             Column::read(STEPS.0, en!("simulation.script.steps"), Width::Initial(56.0)).unsorted().align(Align::Right),
             Column::read(LAST.0, en!("simulation.tests.last"), Width::Initial(134.0)).unsorted(),
         ];
@@ -156,22 +179,37 @@ impl App {
 
     fn tests_list(&mut self, ui: &mut egui::Ui) {
         let editor = &self.simulation.script;
+        let running = self.simulation.manage.batch.is_some().then(|| tr!("simulation.tests.running_now"));
+        let no_change = self.tests_cannot_change();
         let row = |(i, t): (usize, &crate::simulation::script::Entry)| Row {
             name: t.script.test.clone(),
             steps: t.script.steps.len(),
             stands: self.stands(i),
             saved: t.kept.saved,
+            no_run: running.or_else(|| self.test_cannot_run(i)),
         };
         let rows: Vec<Row> = editor.tests.iter().enumerate().map(row).collect();
         let open = editor.open;
         let tests = &mut self.simulation.manage.tests;
-        if tests.list.rows != rows || !tests.table.built() {
+        if tests.list.rows != rows || tests.list.no_change != no_change || !tests.table.built() {
             tests.list.keys = (0..rows.len()).collect();
-            tests.list.rows = rows;
+            (tests.list.rows, tests.list.no_change) = (rows, no_change);
             renew(&mut tests.table, &tests.list);
         }
         tests.table.reveal(&[open]);
-        for event in tests.table.show(ui, &tests.list) {
+        let events = tests.table.show(ui, &tests.list);
+        if let Some((place, item)) = tests.table.take_menu() {
+            if place != open {
+                self.show_test(place);
+                self.simulation.manage.tests.is_setup = false;
+            }
+            if let Some(run) = MENU.get(item) {
+                // An item is greyed as it was drawn; a change since then refuses it here.
+                self.ribbon_run(Run::Shell(ShellRun::Simulation(*run)));
+            }
+            return;
+        }
+        for event in events {
             match event {
                 TableEvent::Selected(keys) => {
                     if let Some(place) = keys.last().copied().filter(|place| *place != open) {

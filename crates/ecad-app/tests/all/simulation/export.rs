@@ -17,8 +17,8 @@ use crate::pages::project_panel::{doc, head, shots};
 
 const HOLDS: &str = "The pump holds and trips";
 const LOST: &str = "The supply is lost while it runs";
-const LONG: &str = "The pump starts and stops";
-const APART: &str = "Nothing happens by itself";
+pub(super) const LONG: &str = "The pump starts and stops";
+pub(super) const APART: &str = "Nothing happens by itself";
 /// The button that writes the file, and the box of the runs.
 const GO: &str = "ecad.simulation.export.go";
 const WHICH: &str = "ecad.simulation.results.which";
@@ -54,7 +54,7 @@ fn tests() -> Value {
 
 impl Stage {
     /// Manage ▸ Tests with [`tests`] and the supply of the demo.
-    fn with_tests(theme: Theme) -> Stage {
+    pub(super) fn with_tests(theme: Theme) -> Stage {
         let mut s = Stage::new(theme);
         s.page("Control");
         s.enter();
@@ -93,23 +93,30 @@ impl Stage {
     }
 
     /// The row of the test `name`.
-    fn row(&self, name: &str) -> Node<'_> {
+    pub(super) fn row(&self, name: &str) -> Node<'_> {
         self.h
             .query_all_by_role(Role::Row)
             .find(|r| r.accesskit_node().label().is_some_and(|l| l.contains(name)))
             .unwrap_or_else(|| panic!("no {name}"))
     }
 
-    fn row_says(&self, name: &str) -> String {
+    pub(super) fn row_says(&self, name: &str) -> String {
         self.row(name).accesskit_node().label().unwrap()
     }
 
     /// Clicks the test `name` in the list, beside its tick.
-    fn pick_test(&mut self, name: &str, button: PointerButton) {
+    pub(super) fn pick_test(&mut self, name: &str, button: PointerButton) {
         let at = self.row(name).rect().left_center() + eframe::egui::vec2(140.0, 0.0);
         self.hover(at);
         self.button(at, button, true);
         self.button(at, button, false);
+        self.wait(1);
+    }
+
+    /// Presses `item` of the menu of a row, not the button of the ribbon with the same name.
+    pub(super) fn press_menu(&mut self, item: &str) {
+        let top = self.by_id("ecad.simulation.manage.part.tests").rect().top();
+        self.h.query_all_by_label(item).rfind(|n| n.rect().top() > top).unwrap_or_else(|| panic!("no {item}")).click();
         self.wait(1);
     }
 

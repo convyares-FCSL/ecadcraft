@@ -8,8 +8,10 @@ use ecad_simulation::run::State;
 use ecad_simulation::script::{SetOutcome, TestSet};
 use ecad_simulation::setup::Setup;
 use ecad_widgets::Theme;
+use eframe::egui::PointerButton;
 use egui_kittest::kittest::Queryable;
 
+use super::export::{APART, LONG};
 use super::script::PUMP;
 use super::stage::{START, Stage};
 use crate::pages::project_panel::{doc, head};
@@ -68,12 +70,12 @@ fn a_figure_that_was_changed_holds_for_the_next_run_and_for_a_test() {
     // Held for longer than the coil takes.
     let at = s.screen(START);
     s.hover(at);
-    s.button(at, eframe::egui::PointerButton::Primary, true);
+    s.button(at, PointerButton::Primary, true);
     s.wait(2);
     assert_eq!(s.state("-K01"), Some(State::Off));
     s.wait(4);
     assert_eq!(s.state("-K01"), Some(State::PulledIn));
-    s.button(at, eframe::egui::PointerButton::Primary, false);
+    s.button(at, PointerButton::Primary, false);
 
     s.h.state_mut().load_test(PUMP);
     s.h.state_mut().run_test();
@@ -184,4 +186,64 @@ fn a_test_no_file_has_is_asked_about_before_it_is_lost_and_all_is_there_after_a_
     assert!(s.h.query_all_by_label_contains("-S02, on or off, ").next().is_some());
     assert_eq!(s.state("-Q11"), Some(State::Off));
     s.h.get_by_label("\u{d7}0.5");
+}
+
+/// "The tests of a project" in `docs/user/simulation.md`: the menu of a test is about that one, not the one that is open.
+#[test]
+fn a_right_click_on_a_test_runs_copies_and_deletes_that_one() {
+    let mut s = Stage::with_tests(Theme::DARK);
+    let names = |s: &Stage| s.tests().into_iter().map(|(name, _)| name).collect::<Vec<_>>();
+    let before = names(&s);
+    s.pick_test(LONG, PointerButton::Primary);
+    for (item, count) in [("Copy", before.len() + 1), ("Delete", before.len())] {
+        s.pick_test(APART, PointerButton::Secondary);
+        s.press_menu(item);
+        assert_eq!(names(&s).iter().filter(|n| n.starts_with(APART)).count(), count + 1 - before.len(), "{item}");
+        assert_eq!(names(&s).len(), count, "{item}");
+    }
+    assert!(names(&s).iter().any(|n| n == LONG));
+    s.pick_test(LONG, PointerButton::Secondary);
+    s.press_menu("Run test");
+    for _ in 0..600 {
+        if s.h.query_by_label("Stop test").is_none() {
+            break;
+        }
+        s.h.run_steps(1);
+    }
+    s.wait(1);
+    assert!(s.row_says(LONG).contains("passed"), "{}", s.row_says(LONG));
+    assert!(!s.row_says(APART).contains("passed"), "{}", s.row_says(APART));
+}
+
+/// "Settings" in `docs/user/simulation.md`: a device nothing is known of has its mark from the rows of Checks, and a click lists them.
+#[test]
+fn a_device_nothing_is_known_of_has_the_mark_of_its_checks() {
+    let mut s = Stage::new(Theme::DARK);
+    s.safety_page();
+    s.enter();
+    s.tab(Tab::Manage);
+    s.part("Settings");
+    s.wait(4);
+    let device = doc(&mut s.h).components_tagged("S95")[0];
+    let open = {
+        let p = s.h.state().project().unwrap().clone();
+        let rows = p.read(&mut s.h.state_mut().cad.session, |p, _| p.kept_checks().expect("the checks are read").rows().cloned().collect::<Vec<_>>());
+        rows.unwrap()
+    };
+    let d = doc(&mut s.h);
+    let shown = ecad_electrical::checks::shown::Shown::new(&d, [ecad_electrical::checks::About::Device(device)]);
+    let worst = open.iter().filter(|c| shown.has(&d, c)).map(|c| c.severity()).min().expect("its points are open");
+    let word = match worst {
+        ecad_electrical::checks::Severity::Error => "Error",
+        ecad_electrical::checks::Severity::Warning => "Warning",
+        ecad_electrical::checks::Severity::Note => "Note",
+    };
+    assert!(s.row_says("S95").contains(word), "{}", s.row_says("S95"));
+    let row = s.row("S95").rect();
+    let at = eframe::egui::pos2(row.right() - 50.0, row.center().y);
+    s.hover(at);
+    s.button(at, PointerButton::Primary, true);
+    s.button(at, PointerButton::Primary, false);
+    s.wait(2);
+    assert_eq!(s.h.state().shell.state.tab(), Tab::Checks);
 }

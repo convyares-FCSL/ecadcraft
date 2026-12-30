@@ -7,18 +7,20 @@
 
 use std::sync::Arc;
 
+use ecad_electrical::checks::About;
 use ecad_engine::simulation::STEPS_MS;
 use ecad_engine::simulation::drawn::Grey;
 use ecad_model::DeviceId;
 use ecad_text_macros::{en, tr};
 use ecad_widgets::control::{TextEntry, Toggle};
 use ecad_widgets::prim::{self, Button, Segmented, Tone};
-use ecad_widgets::table::{Cell, Column, ColumnId, Table, TableEvent, TableSource, Width};
+use ecad_widgets::table::{Cell, Column, ColumnId, Holds, Table, TableEvent, TableSource, Width};
 use ecad_widgets::tokens::{size, space};
 use eframe::egui::{self, Rect, vec2};
 
 use super::form::Form;
 use super::{Reading, low_table, plain_table, renew};
+use crate::checks::column::{self, Checked, RowChecks};
 use crate::shell::app::App;
 use crate::simulation::panel::read_number;
 use crate::simulation::ribbon::SPEEDS;
@@ -43,6 +45,15 @@ struct Greys {
     cols: Vec<Column>,
     keys: Vec<DeviceId>,
     rows: Vec<Grey>,
+    checks: RowChecks,
+}
+
+impl Checked for Greys {
+    column::kept!();
+
+    fn about(&self, key: DeviceId) -> Vec<About> {
+        vec![About::Device(key)]
+    }
 }
 
 impl TableSource for Greys {
@@ -62,6 +73,7 @@ impl TableSource for Greys {
             NAME => Cell::Text(if at.words.is_empty() { at.name.clone() } else { format!("{}  {}", at.name, at.words) }),
             SYMBOL => Cell::read(at.symbol.clone()),
             MISSING => Cell::read(missing(at)),
+            column::CHECKS => self.checks_cell(key),
             DO => {
                 let give = at.can_give.then(|| tr!("simulation.kind.give").to_string());
                 Cell::Buttons(std::iter::once(tr!("cables.manager.go_to").to_string()).chain(give).collect())
@@ -93,15 +105,16 @@ pub(crate) struct Settings {
 impl Default for Settings {
     fn default() -> Settings {
         let cols = vec![
-            Column::read(NAME.0, en!("commands.actions.device"), Width::Initial(150.0)),
+            Column::read(NAME.0, en!("commands.actions.device"), Width::Initial(150.0)).holds(Holds::Item),
             Column::read(SYMBOL.0, en!("commands.actions.symbol"), Width::Initial(140.0)),
             Column::read(DO.0, "", Width::Initial(DO_W)).unsorted(),
             Column::read(MISSING.0, en!("simulation.settings.missing"), Width::Remainder).unsorted(),
+            column::column(),
         ];
         Settings {
             form: Form::new(["ecad.simulation.start", "ecad.simulation.sensors", "ecad.simulation.figures"], false),
             step: None,
-            greys: Greys { cols, keys: Vec::new(), rows: Vec::new() },
+            greys: Greys { cols, keys: Vec::new(), rows: Vec::new(), checks: RowChecks::default() },
             greys_table: plain_table("ecad.simulation.greys", "greys", en!("simulation.settings.all_known")),
             given: super::given::Given::default(),
             of: None,
@@ -124,6 +137,15 @@ fn card(ui: &mut egui::Ui, title: &str, about: &str, add: impl FnOnce(&mut egui:
     ui.add_space(space::M);
 }
 
+impl Settings {
+    /// Brings the marks of its devices up to date; the row whose checks were asked for.
+    pub(crate) fn follow_marks(
+        &mut self, doc: &ecad_model::Document, marks: Option<&ecad_electrical::checks::marks::Marks>,
+    ) -> Option<column::Asked> {
+        column::follow(&mut self.greys_table, &mut self.greys, doc, marks)
+    }
+}
+
 impl App {
     pub(super) fn settings_part(&mut self, ui: &mut egui::Ui, reading: &Arc<Reading>) {
         let setup = self.simulation_view().setup;
@@ -132,9 +154,11 @@ impl App {
         if s.of.as_ref().is_none_or(|was| !Arc::ptr_eq(was, reading)) {
             s.greys.rows.clone_from(&reading.grey);
             s.greys.keys = reading.grey.iter().map(|g| g.device).collect();
+            s.greys.checks.copied();
             renew(&mut s.greys_table, &s.greys);
             s.of = Some(reading.clone());
         }
+        self.follow_marks();
         let room = ui.available_rect_before_wrap();
         let mut set = None;
         let (mut go, mut give) = (None, None);
@@ -173,6 +197,9 @@ impl App {
             card(&mut second, tr!("simulation.settings.greys"), tr!("simulation.settings.greys_how"), |ui| {
                 let s = &mut self.simulation.manage.settings;
                 for event in low_table(ui, &mut s.greys_table, &s.greys) {
+                    if s.greys.asks_checks(&event) {
+                        continue;
+                    }
                     match event {
                         TableEvent::Button { key, index: GIVE, .. } => give = Some(key),
                         TableEvent::Button { key, .. } | TableEvent::Open(key) => go = Some(key),

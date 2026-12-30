@@ -318,7 +318,7 @@ What the list says of a test:
 | **stopped** | You stopped it. It counts as not run |
 | **not run** | It never ran, or it could not run with the others: point at it to read why |
 
-- **New**, **Copy** and **Delete** do what they say. **Run test** runs the one that is open.
+- **New**, **Copy** and **Delete** do what they say. **Run test** runs the one that is open. A right-click on a test in the list has **Run test**, **Copy** and **Delete** for that one.
 - **Run all** runs every test that can run. One that cannot, because it has no steps, names a device that is not there or has the name of another, holds up none of the
   rest. It counts as not run, and says why.
 - **Steps** are added, changed, moved and taken off as [in the card](#add-change-move-take-off). A device is found by typing its tag. Several are picked with **Shift** and
@@ -404,7 +404,8 @@ otherwise it says so, with **Begin again**.
 - **Sensors that follow a device:** a flow switch that goes on 2 s after its pump runs, and off when it stands. Pick the sensor and the device.
   A sensor that gives a value goes to the value you type.
 - **Not part of the simulation:** each device nothing is known of, its symbol, and what is missing. **Go to** shows it on its page, and **Give it a
-  kind…** says [what it is](#tell-it-what-your-own-symbols-are).
+  kind…** says [what it is](#tell-it-what-your-own-symbols-are). **Checks** has the worst check of the drawing on the device, as in
+  [every list](workspace.md#the-checks-column). A click on it opens the Checks screen, and ends the trial.
 - **Given kinds:** what you said that devices are, and what the open test says, each with how many devices it is for.
 - **The figures it works with:** how long a contactor takes, when a breaker trips. Each has the usual figure beside it, and **Usual again**
   brings it back.
