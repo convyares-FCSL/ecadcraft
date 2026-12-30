@@ -6,6 +6,7 @@
 use ecad_electrical::reports::kept::RowsOf;
 use ecad_model::objects::report::ChannelColumn;
 use ecad_text_macros::tr;
+use ecad_widgets::table::Holds;
 
 use crate::reports::plain_list::{PlainRows, RowAt, Words};
 
@@ -36,6 +37,19 @@ impl PlainRows for ChannelColumn {
             C::PlcVariable | C::Description | C::GoesTo => 180.0,
             C::Terminal | C::ManufacturerPartNo => 130.0,
             _ => 100.0,
+        }
+    }
+
+    fn holds(self) -> Holds {
+        use ChannelColumn as C;
+        match self {
+            C::Node | C::Slot | C::SlotTag | C::Channel | C::Address => Holds::Item,
+            C::Description => Holds::Description,
+            C::Manufacturer => Holds::Manufacturer,
+            C::ManufacturerPartNo => Holds::PartNo,
+            C::Location => Holds::Location,
+            C::Page => Holds::Page,
+            _ => Holds::Own,
         }
     }
 }

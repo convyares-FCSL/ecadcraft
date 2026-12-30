@@ -32,8 +32,8 @@ pub use cells::paint_picture;
 pub use edit::{CellEdit, Refusal};
 pub use selection::Selection;
 pub use source::{
-    Align, Cell, Changed, Column, ColumnId, ColumnKind, Editor, GroupHead, Landing, Lane, LaneCell, MenuItem, Picture, TableSource, TerminalCell,
-    Width, Words,
+    Align, Cell, Changed, Column, ColumnId, ColumnKind, Editor, GroupHead, Holds, Landing, Lane, LaneCell, MenuItem, Picture, TableSource,
+    TerminalCell, Width, Words,
 };
 pub use tint::{TINT_SECONDS, TintMap};
 pub use view_model::{Dir, Row, ViewModel, natural_cmp};
@@ -513,7 +513,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
                 return;
             }
             match src.cell(k, col) {
-                Cell::Read { go: true, .. } => out.push(TableEvent::GoTo { key: k, col }),
+                Cell::Read { go: true, .. } | Cell::Mark { .. } => out.push(TableEvent::GoTo { key: k, col }),
                 _ => out.push(TableEvent::Open(k)),
             }
         }

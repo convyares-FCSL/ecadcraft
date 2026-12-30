@@ -94,3 +94,39 @@ fn a_column_is_moved_the_list_scrolled_and_two_chips_joined() {
         let _ = take(&h, &deltas, &named("4-any-of-these"));
     }
 }
+
+/// The headings of the list shown, from left to right, as its file has them.
+fn first_row(csv: &str) -> Vec<String> {
+    csv.lines().next().unwrap_or_default().split(',').map(str::to_string).collect()
+}
+
+/// Whether `these` stand in `all` in this order, with whatever else between them.
+fn in_order(all: &[String], these: &[&str]) -> bool {
+    let mut rest = all.iter();
+    these.iter().all(|t| rest.any(|a| a == t))
+}
+
+#[test]
+fn the_columns_of_each_list_start_in_one_order() {
+    let (_tmp, mut h, _) = devices("one-order", (1920.0, 1080.0));
+    let d = &h.state().panel.devices;
+    let shown = first_row(&d.table.csv(&d.source));
+    assert!(
+        in_order(&shown, &["Tag", "Description", "Manufacturer", "Manufacturer Part No", "Location", "Function", "Rating", "On page"]),
+        "{shown:?}"
+    );
+    for tab in [ListsView::Wires, ListsView::Cables, ListsView::Plc, ListsView::IoList, ListsView::Reports] {
+        h.state_mut().show_project_tab(tab);
+        h.run_steps(8);
+    }
+    let r = h.state().dialogs.reports.as_ref().unwrap();
+    let wires = first_row(&r.wires.table.csv(&r.wires.source));
+    assert_eq!((wires.first(), wires.last()), (Some(&"Wire number".to_string()), Some(&"Page".to_string())), "{wires:?}");
+    let cables = first_row(&r.cables.table.csv(&r.cables.source));
+    assert_eq!((cables.first(), cables.last()), (Some(&"Cable".to_string()), Some(&"Checks".to_string())), "{cables:?}");
+    let io = first_row(&r.io_list.table.csv(&r.io_list.source));
+    assert!(in_order(&io, &["Channel", "Address", "Description", "PLC variable", "Page"]), "{io:?}");
+    let parts = &r.list.parts;
+    let shown = first_row(&parts.table.csv(&parts.source));
+    assert!(in_order(&shown, &["Item", "Description", "Manufacturer", "Manufacturer Part No", "Qty", "Order qty", "Tags"]), "{shown:?}");
+}

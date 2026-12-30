@@ -19,7 +19,7 @@ use ecad_model::objects::report::SortLine;
 use ecad_model::objects::wire::WireSize;
 use ecad_text_macros::{en, tr};
 use ecad_widgets::prim::Tone;
-use ecad_widgets::table::{Cell, Changed, Column, ColumnId, Table, TableEvent, TableSource, Width};
+use ecad_widgets::table::{Cell, Changed, Column, ColumnId, Holds, Table, TableEvent, TableSource, Width};
 
 use crate::reports::report::{From, ReportColumns, ReportRows};
 use crate::reports::to_page::{Aspect, ListPage, OnScreen, Pages};
@@ -177,6 +177,15 @@ impl Shows {
         }
     }
 
+    fn holds(self) -> Holds {
+        match self {
+            Shows::Marked(_) => Holds::Item,
+            Shows::Status => Holds::Checks,
+            Shows::Report(WireColumn::Page) => Holds::Page,
+            _ => Holds::Own,
+        }
+    }
+
     /// Where its cells come from.
     fn from(self) -> From {
         match self {
@@ -200,8 +209,8 @@ const SHOWN: [(ColumnId, Shows, Width, bool); 12] = [
     (RATING, Shows::Rating, Width::Initial(90.0), true),
     (FERRULES, Shows::Ferrules, Width::Initial(140.0), true),
     (LENGTH, Shows::Length, Width::Initial(90.0), true),
-    (PAGE, Shows::Report(WireColumn::Page), Width::Initial(76.0), true),
-    (STATUS, Shows::Status, Width::Remainder, true),
+    (STATUS, Shows::Status, Width::Initial(150.0), true),
+    (PAGE, Shows::Report(WireColumn::Page), Width::Remainder, true),
 ];
 
 /// The columns that show a field, for its display name (Settings ▸ Checks).
@@ -240,7 +249,7 @@ pub fn columns() -> Vec<Column> {
         Shows::Colour | Shows::Size | Shows::WireType => Column::pick(id.0, shows.title(), width),
         _ => Column::read(id.0, shows.title(), width),
     };
-    SHOWN.iter().map(|(id, shows, width, _)| column(*id, *shows, *width)).collect()
+    SHOWN.iter().map(|(id, shows, width, _)| column(*id, *shows, *width).holds(shows.holds())).collect()
 }
 
 /// The wire report as a table source.

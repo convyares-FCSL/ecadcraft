@@ -26,7 +26,7 @@ use ecad_model::connectivity::potential_names::said_by;
 use ecad_model::connectivity::wiring::PotentialKind;
 use ecad_model::{PotentialId, Word};
 use ecad_text_macros::{en, tr};
-use ecad_widgets::table::{Cell, Changed, Column, ColumnId, Table, TableEvent, TableSource, Width};
+use ecad_widgets::table::{Cell, Changed, Column, ColumnId, Holds, Table, TableEvent, TableSource, Width};
 use ecad_widgets::tokens::space;
 use eframe::egui;
 
@@ -356,8 +356,8 @@ impl Default for Potentials {
 /// The columns, their titles in English (the table shows them in the language shown).
 fn columns() -> Vec<Column> {
     vec![
-        Column::set(NAME.0, en!("wires.detail.potential"), Width::Initial(110.0)),
-        Column::set(DESCRIPTION.0, en!("cables.editor.description"), Width::Initial(130.0)),
+        Column::set(NAME.0, en!("wires.detail.potential"), Width::Initial(110.0)).holds(Holds::Item),
+        Column::set(DESCRIPTION.0, en!("cables.editor.description"), Width::Initial(130.0)).holds(Holds::Description),
         Column::choice(KIND.0, en!("settings.text_styles.kind"), Width::Initial(110.0), KIND_NAMES),
         Column::set(SUPPLY.0, en!("settings.potentials.supply"), Width::Initial(150.0)).retyped(),
         Column::choice(FROM.0, en!("settings.potentials.supply_from"), Width::Initial(120.0), FROMS),

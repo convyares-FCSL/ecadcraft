@@ -11,7 +11,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use ecad_electrical::reports::kept::ReportModels;
 use ecad_electrical::terminal_strips::strip_model::StripData;
 use ecad_model::DeviceId;
-use ecad_widgets::table::{Align, Cell, Changed, Column, ColumnId, Table, TableEvent, TableSource, Width};
+use ecad_widgets::table::{Align, Cell, Changed, Column, ColumnId, Holds, Table, TableEvent, TableSource, Width};
 
 pub const TAG: ColumnId = ColumnId(0);
 pub const DESCRIPTION: ColumnId = ColumnId(1);
@@ -30,17 +30,17 @@ pub const REST: ColumnId = ColumnId(10);
 /// The columns.
 pub fn columns() -> Vec<Column> {
     vec![
-        Column::read(TAG.0, en!("terminal_strips.detail.strip"), Width::Initial(90.0)),
-        Column::read(DESCRIPTION.0, en!("cables.editor.description"), Width::Initial(240.0)),
-        Column::read(LOCATION.0, en!("cables.editor.location"), Width::Initial(110.0)).groupable(),
-        Column::read(FUNCTION.0, en!("cables.editor.function"), Width::Initial(110.0)).groupable(),
+        Column::read(TAG.0, en!("terminal_strips.detail.strip"), Width::Initial(90.0)).holds(Holds::Item),
+        Column::read(DESCRIPTION.0, en!("cables.editor.description"), Width::Initial(240.0)).holds(Holds::Description),
+        Column::read(LOCATION.0, en!("cables.editor.location"), Width::Initial(110.0)).groupable().holds(Holds::Location),
+        Column::read(FUNCTION.0, en!("cables.editor.function"), Width::Initial(110.0)).groupable().holds(Holds::Function),
         Column::read(POSITIONS.0, en!("properties.positions"), Width::Initial(90.0)).align(Align::Right),
         Column::read(LEVELS.0, en!("terminal_strips.strips.levels"), Width::Initial(70.0)).align(Align::Right),
         Column::read(JUMPER_BARS.0, en!("terminal_strips.strips.jumper_bars"), Width::Initial(90.0)).align(Align::Right),
         Column::read(ACCESSORIES.0, en!("reports.panel.accessories"), Width::Initial(110.0)).align(Align::Right),
         Column::read(SPARE.0, en!("reports.headers.spare"), Width::Initial(90.0)).align(Align::Right),
-        Column::read(PLAN.0, en!("terminal_strips.strips.plan_page"), Width::Initial(110.0)),
-        Column::read(REST.0, "", Width::Remainder),
+        Column::read(PLAN.0, en!("terminal_strips.strips.plan_page"), Width::Initial(110.0)).holds(Holds::Page),
+        Column::read(REST.0, "", Width::Remainder).holds(Holds::Page),
     ]
 }
 

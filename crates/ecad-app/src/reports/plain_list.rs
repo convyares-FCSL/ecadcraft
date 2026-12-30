@@ -15,7 +15,7 @@ use ecad_model::naming::order::Rank;
 use ecad_model::objects::report::{self, ListColumn, SortLine};
 use ecad_model::{DeviceId, Document, PageId, Pt};
 use ecad_widgets::table::export::Grid;
-use ecad_widgets::table::{Cell, Changed, Column, ColumnId, Dir, Table, TableEvent, TableSource, Width};
+use ecad_widgets::table::{Cell, Changed, Column, ColumnId, Dir, Holds, Table, TableEvent, TableSource, Width};
 use eframe::egui;
 
 use crate::reports::panel::Reports;
@@ -96,6 +96,11 @@ pub trait PlainRows: ListColumn + ReportColumn {
     fn at(of: &RowsOf) -> Vec<RowAt>;
     /// How wide the column is at first.
     fn wide(self) -> f32;
+    /// What the column holds, by which it stands. A list that reads across, clamp to clamp or socket to plug, keeps its
+    /// report's order.
+    fn holds(self) -> Holds {
+        Holds::Own
+    }
 }
 
 /// What a row of the list is.
@@ -180,7 +185,7 @@ impl<C: PlainRows> PlainList<C> {
             .filter_map(|c| {
                 let title = c.field().and_then(|f| names.get(&f).cloned()).map_or(c.header().into(), std::borrow::Cow::Owned);
                 let wide = if Some(*c) == last { Width::Remainder } else { Width::Initial(c.wide()) };
-                let column = Column::read(Self::id(*c)?.0, title, wide).groupable();
+                let column = Column::read(Self::id(*c)?.0, title, wide).groupable().holds(c.holds());
                 let column = if C::NAMES.contains(c) { column.stays() } else { column };
                 Some(if self.opens.contains(c) { column } else { column.off_until_ticked() })
             })

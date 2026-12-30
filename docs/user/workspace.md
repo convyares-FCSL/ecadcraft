@@ -184,7 +184,11 @@ terminal with no fuse and the cable and core of a wire in none; in the parts lis
 
 ### Columns
 
-Every list has its columns as you want them, kept for you on this computer and in no project's history:
+Every list starts with its columns in one order: the tag or the item, description, manufacturer, part number, location, function and
+quantity; then what is special to the list; then its checks; then the page, with its go-to. The lists of **Terminals** have an order of
+their own, as they read across a terminal or a pin from one side to the other.
+
+From there the columns are as you want them, kept for you on this computer and in no project's history:
 
 - **Move** a column: drag its heading. A line shows where it lands; let go to put it there, or press Esc to leave it. The first column, which names
   the row (the tag), keeps its place.

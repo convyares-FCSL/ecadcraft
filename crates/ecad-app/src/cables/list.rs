@@ -19,7 +19,7 @@ use ecad_model::objects::report::SortLine;
 use ecad_model::{CableId, Word as _};
 use ecad_text_macros::{en, tr};
 use ecad_widgets::prim::Tone;
-use ecad_widgets::table::{Cell, Changed, Column, ColumnId, Table, TableEvent, TableSource, Width};
+use ecad_widgets::table::{Cell, Changed, Column, ColumnId, Holds, Table, TableEvent, TableSource, Width};
 
 use crate::reports::report::{From, ReportColumns, ReportRows};
 use crate::reports::to_page::{Aspect, ListPage, OnScreen, Pages};
@@ -41,7 +41,7 @@ pub const LINK: ColumnId = ColumnId(10);
 /// Properties sets them); the rest is read from the drawing and the plan.
 pub fn columns(names: &crate::reports::report::Names) -> Vec<Column> {
     let mut cols = vec![
-        Column::set(CABLE.0, en!("cables.list.cable"), Width::Initial(90.0)),
+        Column::set(CABLE.0, en!("cables.list.cable"), Width::Initial(90.0)).holds(Holds::Item),
         Column::set(TYPE.0, en!("cables.editor.cable_type"), Width::Initial(150.0)),
         Column::read(CORES.0, en!("cables.editor.cores"), Width::Initial(110.0)),
         Column::set(LENGTH.0, en!("cables.editor.length"), Width::Initial(80.0)),
@@ -53,7 +53,7 @@ pub fn columns(names: &crate::reports::report::Names) -> Vec<Column> {
         Column::read(LINK.0, en!("shell.web.link"), Width::Initial(220.0)).off_until_ticked(),
     ];
     cols.extend(user_columns(Object::Cable, names, true));
-    cols.push(Column::read(CHECKS.0, en!("cables.list.checks"), Width::Remainder));
+    cols.push(Column::read(CHECKS.0, en!("cables.list.checks"), Width::Remainder).holds(Holds::Checks));
     cols
 }
 
@@ -373,7 +373,7 @@ impl Default for CoresSource {
     fn default() -> Self {
         Self {
             cols: vec![
-                Column::read(CORE.0, en!("cables.list.core"), Width::Initial(80.0)),
+                Column::read(CORE.0, en!("cables.list.core"), Width::Initial(80.0)).holds(Holds::Item),
                 Column::read(COLOUR.0, en!("cables.list.colour"), Width::Initial(110.0)),
                 Column::read(SIZE.0, en!("checks.which.field_size"), Width::Initial(90.0)),
                 Column::set(GROUP.0, en!("cables.list.pair_or_group"), Width::Initial(110.0)),

@@ -19,7 +19,7 @@ use ecad_electrical::locations::designations;
 use ecad_electrical::panel;
 use ecad_model::objects::panel::{CutOutShape, Face, PanelItemKind};
 use ecad_model::{EnclosureId, PageId};
-use ecad_widgets::table::{Cell, Changed, Column, ColumnId, Table, TableEvent, TableSource, Width};
+use ecad_widgets::table::{Cell, Changed, Column, ColumnId, Holds, Table, TableEvent, TableSource, Width};
 use ecad_widgets::tokens::{size, space};
 use eframe::egui::{self, Rect, pos2, vec2};
 
@@ -85,12 +85,12 @@ pub(crate) struct Enclosures {
     keys: Vec<usize>,
 }
 
-/// The columns of the enclosures, with the user fields that have a name before the last, which takes the room left.
+/// The columns of the enclosures, with the user fields that have a name.
 fn columns(names: &Names) -> Vec<Column> {
     let read = |id: ColumnId, title: &'static str, w: f32| Column::read(id.0, title, Width::Initial(w));
     let mut cols = vec![
-        read(LOCATION, ecad_text_macros::en!("cables.editor.location"), 110.0),
-        read(NAME, ecad_text_macros::en!("cables.editor.description"), 200.0),
+        read(LOCATION, ecad_text_macros::en!("cables.editor.location"), 110.0).holds(Holds::Item),
+        read(NAME, ecad_text_macros::en!("cables.editor.description"), 200.0).holds(Holds::Description),
         read(SIZE, ecad_text_macros::en!("inspector.panel_page.enclosure"), 170.0),
         read(IP_RATING, ecad_text_macros::en!("inspector.rating.ip_rating"), 90.0),
         read(PLACED, ecad_text_macros::en!("power.list.placed"), 80.0),
@@ -99,11 +99,9 @@ fn columns(names: &Names) -> Vec<Column> {
         read(RAIL_USE, ecad_text_macros::en!("panels.fullest_rail"), 150.0),
         read(TRUNKING, ecad_text_macros::en!("commands.actions.trunking"), 90.0),
         read(HEAT, ecad_text_macros::en!("panels.heat_load_percent"), 150.0),
-        Column::read(PAGE.0, ecad_text_macros::en!("devices.structure.layout_page"), Width::Remainder),
+        Column::read(PAGE.0, ecad_text_macros::en!("devices.structure.layout_page"), Width::Remainder).holds(Holds::Page),
     ];
-    let last = cols.pop();
     cols.extend(user_columns(ecad_model::objects::fields::Object::PanelPart, names, false));
-    cols.extend(last);
     cols
 }
 
@@ -264,9 +262,9 @@ impl Default for PanelsView {
             table,
             contents: Contents {
                 cols: vec![
-                    read(KIND, ecad_text_macros::en!("settings.text_styles.kind"), 100.0),
-                    read(ITEM, ecad_text_macros::en!("panels.item"), 130.0),
-                    read(WHAT, ecad_text_macros::en!("panels.type_or_size"), 220.0),
+                    read(KIND, ecad_text_macros::en!("settings.text_styles.kind"), 100.0).holds(Holds::Item),
+                    read(ITEM, ecad_text_macros::en!("panels.item"), 130.0).holds(Holds::Item),
+                    read(WHAT, ecad_text_macros::en!("panels.type_or_size"), 220.0).holds(Holds::Description),
                     read(FACE, ecad_text_macros::en!("panels.face"), 90.0),
                     read(LENGTH, ecad_text_macros::en!("cables.editor.length"), 100.0),
                     read(FILL, ecad_text_macros::en!("inspector.panel_page.fill"), 170.0),

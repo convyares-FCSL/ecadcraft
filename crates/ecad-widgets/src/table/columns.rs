@@ -28,9 +28,16 @@ const TICKED: &str = "ticked";
 const ORDER: &str = "order";
 const WIDTHS: &str = "widths";
 
-/// Which of `cols` (the source's) stay in view when the table is scrolled sideways: those that say so ([`Column::stays`]),
-/// else the first one with a title and what stands before it.
-fn staying(cols: &[Column]) -> Vec<ColumnId> {
+/// `cols` as a list starts with them: by what each one [holds](crate::table::Holds), then as the source gives them.
+fn at_first(cols: &[Column]) -> Vec<&Column> {
+    let mut cols: Vec<&Column> = cols.iter().collect();
+    cols.sort_by_key(|c| c.holds);
+    cols
+}
+
+/// Which of `cols`, as the list starts with them, stay in view when the table is scrolled sideways: those that say so
+/// ([`Column::stays`]), else the first one with a title and what stands before it.
+fn staying(cols: &[&Column]) -> Vec<ColumnId> {
     let named: Vec<ColumnId> = cols.iter().filter(|c| c.stays).map(|c| c.id).collect();
     if !named.is_empty() {
         return named;
@@ -89,7 +96,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
 
     /// Put column `id` before column `before` (`None`: last), for this person.
     pub(crate) fn move_column<S: TableSource<Key = K>>(&mut self, ctx: &egui::Context, src: &S, id: ColumnId, before: Option<ColumnId>) {
-        let own: Vec<u16> = src.columns().iter().map(|c| c.id.0).collect();
+        let own: Vec<u16> = at_first(src.columns()).iter().map(|c| c.id.0).collect();
         self.kept.order = layout::moved(&layout::arranged(&self.kept.order, &own), id.0, before.map(|b| b.0));
         ctx.data_mut(|d| d.insert_persisted(self.id.with(ORDER), self.kept.order.clone()));
     }
@@ -105,11 +112,12 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
         });
     }
 
-    /// Every column of `cols` in the person's order. The source's first ones that stay in view keep their places.
-    fn in_order<'a>(&self, cols: &'a [Column], stays: &[ColumnId]) -> Vec<&'a Column> {
+    /// Every column of `cols`, as the list starts with them, in the person's order. The first ones that stay in view keep
+    /// their places.
+    fn in_order<'a>(&self, cols: &[&'a Column], stays: &[ColumnId]) -> Vec<&'a Column> {
         let own: Vec<u16> = cols.iter().map(|c| c.id.0).collect();
-        let fixed: Vec<&Column> = cols.iter().take_while(|c| stays.contains(&c.id)).collect();
-        let rest = |id: &u16| cols.iter().skip(fixed.len()).find(|c| c.id.0 == *id);
+        let fixed: Vec<&Column> = cols.iter().copied().take_while(|c| stays.contains(&c.id)).collect();
+        let rest = |id: &u16| cols.iter().copied().skip(fixed.len()).find(|c| c.id.0 == *id);
         let order = layout::arranged(&self.kept.order, &own);
         let moved: Vec<&Column> = order.iter().filter_map(rest).collect();
         fixed.into_iter().chain(moved).collect()
@@ -117,9 +125,10 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
 
     /// The columns shown, as they stand on the screen.
     pub(crate) fn standing<'a>(&self, cols: &'a [Column]) -> Standing<'a> {
-        let stays = staying(cols);
+        let cols = at_first(cols);
+        let stays = staying(&cols);
         let fixed = cols.iter().take_while(|c| stays.contains(&c.id)).filter(|c| self.shows(c)).count();
-        let shown: Vec<&Column> = self.in_order(cols, &stays).into_iter().filter(|c| self.shows(c)).collect();
+        let shown: Vec<&Column> = self.in_order(&cols, &stays).into_iter().filter(|c| self.shows(c)).collect();
         Standing { stays: shown.iter().map(|c| stays.contains(&c.id)).collect(), cols: shown, fixed }
     }
 
@@ -139,7 +148,8 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
     /// Closes with Esc, a click outside, Done or the button again.
     pub(crate) fn chooser<S: TableSource<Key = K>>(&mut self, ui: &mut Ui, src: &S, area: Rect) {
         let s = crate::SHELL;
-        let every = self.in_order(src.columns(), &staying(src.columns()));
+        let cols = at_first(src.columns());
+        let every = self.in_order(&cols, &staying(&cols));
         let titled: Vec<(&Column, bool)> = every.into_iter().filter(|c| !c.title.is_empty()).map(|c| (c, self.shows(c))).collect();
         let shown = titled.iter().filter(|(_, on)| *on).count();
         let name = crate::i18n::t(ui.ctx(), "Columns");

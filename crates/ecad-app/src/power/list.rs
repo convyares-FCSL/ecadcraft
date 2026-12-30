@@ -15,7 +15,7 @@ use ecad_electrical::circuits::power_command::SourceRow;
 use ecad_electrical::panel::heat::{EnclosureBudget, HeatSource, Scaling};
 use ecad_model::{DeviceId, EnclosureId};
 use ecad_widgets::prim::Tone;
-use ecad_widgets::table::{Align, Cell, Changed, Column, ColumnId, Table, TableEvent, TableSource, Width};
+use ecad_widgets::table::{Align, Cell, Changed, Column, ColumnId, Holds, Table, TableEvent, TableSource, Width};
 use ecad_widgets::tokens::{line, radius, space, ui_type};
 use eframe::egui::{self, Sense, Stroke, StrokeKind, vec2};
 
@@ -86,7 +86,7 @@ pub struct CurrentSource {
 impl CurrentSource {
     fn columns(inrush: bool) -> Vec<Column> {
         let mut v = vec![
-            Column::read(SOURCE.0, en!("library.browser.source"), Width::Initial(160.0)),
+            Column::read(SOURCE.0, en!("library.browser.source"), Width::Initial(160.0)).holds(Holds::Item),
             Column::read(TYPE.0, en!("checks.which.field_device_type"), Width::Initial(130.0)),
             Column::read(POTENTIAL.0, en!("wires.detail.potential"), Width::Initial(90.0)),
             Column::read(CAPACITY.0, en!("power.detail.capacity"), Width::Initial(90.0)).align(Align::Right),
@@ -96,7 +96,7 @@ impl CurrentSource {
             v.push(Column::read(INRUSH.0, en!("power.inrush"), Width::Initial(90.0)).align(Align::Right));
         }
         v.push(Column::read(SOURCE_LOAD.0, en!("power.load_percent"), Width::Initial(150.0)));
-        v.push(Column::read(CHECK.0, en!("power.list.check"), Width::Remainder));
+        v.push(Column::read(CHECK.0, en!("power.list.check"), Width::Remainder).holds(Holds::Checks));
         v
     }
 
@@ -224,7 +224,7 @@ pub struct HeatTable {
 
 impl HeatTable {
     fn columns(all: bool) -> Vec<Column> {
-        let mut v = vec![Column::read(DEVICE.0, en!("commands.actions.device"), Width::Initial(100.0))];
+        let mut v = vec![Column::read(DEVICE.0, en!("commands.actions.device"), Width::Initial(100.0)).holds(Holds::Item)];
         if all {
             v.push(Column::read(ENCLOSURE.0, en!("inspector.panel_page.enclosure"), Width::Initial(90.0)).groupable());
         }

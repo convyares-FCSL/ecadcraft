@@ -7,7 +7,7 @@ use std::collections::{BTreeSet, HashMap};
 use ecad_electrical::locations::commands::designations::DesignationRow;
 use ecad_electrical::locations::designations::{Aspect, Entry};
 use ecad_text_macros::{en, tr};
-use ecad_widgets::table::{Cell, Column, ColumnId, Landing, MenuItem, TableSource, Width, Words};
+use ecad_widgets::table::{Cell, Column, ColumnId, Holds, Landing, MenuItem, TableSource, Width, Words};
 
 use crate::commands::ribbon::StructureRun;
 use crate::reports::report::DASH;
@@ -103,8 +103,8 @@ impl List {
         let set = |id: ColumnId, title: &'static str, w: f32| Column::set(id.0, title, Width::Initial(w));
         let read = |id: ColumnId, title: &'static str, w: Width| Column::read(id.0, title, w);
         self.cols = vec![
-            set(TAG, en!("settings.designations.tag"), 160.0),
-            set(DESCRIPTION, en!("cables.editor.description"), 130.0),
+            set(TAG, en!("settings.designations.tag"), 160.0).holds(Holds::Item),
+            set(DESCRIPTION, en!("cables.editor.description"), 130.0).holds(Holds::Description),
             read(DEVICES, en!("devices.panel.devices"), Width::Initial(70.0)),
             read(PAGES, en!("developer.debugger.pages"), Width::Initial(60.0)),
         ];

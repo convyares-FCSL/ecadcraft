@@ -28,7 +28,7 @@ use ecad_model::objects::panel::Mounting;
 use ecad_model::objects::report::DeviceColumn;
 use ecad_model::{DeviceId, Word};
 use ecad_widgets::prim::Tone;
-use ecad_widgets::table::{Cell, Changed, Column, ColumnId, TableSource, Width};
+use ecad_widgets::table::{Cell, Changed, Column, ColumnId, Holds, TableSource, Width};
 
 pub const TAG: ColumnId = ColumnId(0);
 pub const DESCRIPTION: ColumnId = ColumnId(1);
@@ -137,12 +137,12 @@ pub fn column_of(key: &str) -> Option<ColumnId> {
 /// the chips still filter by both.
 pub fn columns(names: &crate::reports::report::Names) -> Vec<Column> {
     let cols = vec![
-        Column::set(TAG.0, en!("cables.editor.tag"), Width::Initial(90.0)),
-        Column::set(DESCRIPTION.0, en!("cables.editor.description"), Width::Initial(210.0)),
-        Column::read(FUNCTION.0, en!("cables.editor.function"), Width::Initial(90.0)).groupable(),
-        Column::read(LOCATION.0, en!("cables.editor.location"), Width::Initial(110.0)).groupable(),
-        Column::read(MANUFACTURER.0, FieldId::PartMaker.label(), Width::Initial(110.0)).groupable(),
-        Column::read(PART.0, FieldId::ManufacturerPartNo.label(), Width::Initial(150.0)).groupable(),
+        Column::set(TAG.0, en!("cables.editor.tag"), Width::Initial(90.0)).holds(Holds::Item),
+        Column::set(DESCRIPTION.0, en!("cables.editor.description"), Width::Initial(210.0)).holds(Holds::Description),
+        Column::read(FUNCTION.0, en!("cables.editor.function"), Width::Initial(90.0)).groupable().holds(Holds::Function),
+        Column::read(LOCATION.0, en!("cables.editor.location"), Width::Initial(110.0)).groupable().holds(Holds::Location),
+        Column::read(MANUFACTURER.0, FieldId::PartMaker.label(), Width::Initial(110.0)).groupable().holds(Holds::Manufacturer),
+        Column::read(PART.0, FieldId::ManufacturerPartNo.label(), Width::Initial(150.0)).groupable().holds(Holds::PartNo),
         Column::set(SIZE.0, en!("inspector.datasheet.size"), Width::Initial(150.0)).off_until_ticked(),
         Column::choice(MOUNTING.0, en!("power.detail.mounting"), Width::Initial(100.0), MOUNTINGS).groupable().off_until_ticked(),
         Column::read(PARTS.0, en!("devices.detail.parts"), Width::Initial(56.0)).align(ecad_widgets::table::Align::Right),
@@ -152,10 +152,10 @@ pub fn columns(names: &crate::reports::report::Names) -> Vec<Column> {
         Column::read(HEAT_LOSS.0, en!("power.heat_loss"), Width::Initial(80.0)).align(ecad_widgets::table::Align::Right),
         Column::read(PANEL.0, en!("wires.rating.panel"), Width::Initial(90.0)).groupable(),
         Column::read(SYMBOL.0, en!("commands.actions.symbol"), Width::Initial(160.0)).groupable(),
-        Column::read(PAGES.0, en!("devices.list.on_page"), Width::Initial(130.0)),
+        Column::read(PAGES.0, en!("devices.list.on_page"), Width::Initial(130.0)).holds(Holds::Page),
         Column::read(DATASHEET.0, en!("wires.rating.datasheet"), Width::Initial(220.0)).off_until_ticked(),
         Column::read(LINK.0, en!("shell.web.link"), Width::Initial(220.0)).off_until_ticked(),
-        Column::read(TO_DRAW.0, en!("devices.list.to_draw"), Width::Remainder),
+        Column::read(TO_DRAW.0, en!("devices.list.to_draw"), Width::Remainder).holds(Holds::Page),
     ];
     let mut cols = crate::reports::report::named_columns(cols, &FIELDS, names);
     // Before the last, which takes the room left.

@@ -40,7 +40,7 @@ use ecad_electrical::plc::signals;
 use ecad_engine::plc::commands::page::{Plcpage, PlcpageParams};
 use ecad_model::{DeviceId, Document, PageId};
 use ecad_widgets::table::strip::{self, Link, Mark, StripEvent, Tone};
-use ecad_widgets::table::{Cell, Changed, Column, ColumnId, Table, TableEvent, TableSource, Width};
+use ecad_widgets::table::{Cell, Changed, Column, ColumnId, Holds, Table, TableEvent, TableSource, Width};
 
 use crate::workspace::ListAction;
 
@@ -172,14 +172,14 @@ impl NetSource {
     fn set(&mut self, rows: Vec<NetRow>) -> bool {
         if self.cols.is_empty() {
             self.cols = vec![
-                Column::read(NET_NODE.0, en!("commands.actions.device"), Width::Initial(96.0)),
+                Column::read(NET_NODE.0, en!("commands.actions.device"), Width::Initial(96.0)).holds(Holds::Item),
                 Column::read(NET_KIND.0, en!("cables.editor.type"), Width::Initial(96.0)),
-                Column::read(NET_PLACE.0, en!("cables.editor.location"), Width::Initial(160.0)),
+                Column::read(NET_PLACE.0, en!("cables.editor.location"), Width::Initial(160.0)).holds(Holds::Location),
                 Column::read(NET_NETWORK.0, en!("page_types.network"), Width::Initial(160.0)),
                 Column::read(NET_ADDRESS.0, en!("plc.detail.address"), Width::Initial(140.0)),
                 Column::read(NET_PORT.0, en!("devices.network.ports"), Width::Initial(120.0)),
                 Column::read(NET_CABLE.0, en!("cables.list.cable"), Width::Initial(80.0)),
-                Column::read(NET_PAGE.0, en!("cables.detail.page"), Width::Initial(72.0)),
+                Column::read(NET_PAGE.0, en!("cables.detail.page"), Width::Initial(72.0)).holds(Holds::Page),
                 Column::read(NET_SLOTS.0, en!("plc.list.slots"), Width::Remainder),
             ];
         }
@@ -257,27 +257,27 @@ pub const WRITES_OFF: &str = "Writes are off.";
 pub fn columns(all: bool) -> Vec<Column> {
     if all {
         return vec![
-            Column::read(SLOT.0, en!("plc.list.slot"), Width::Initial(56.0)).stays().groupable(),
-            Column::read(NODE.0, en!("shell.ribbon.node"), Width::Initial(56.0)).stays().groupable(),
-            Column::read(SLOT_NUMBER.0, en!("plc.slot"), Width::Initial(40.0)).stays(),
+            Column::read(SLOT.0, en!("plc.list.slot"), Width::Initial(56.0)).stays().groupable().holds(Holds::Item),
+            Column::read(NODE.0, en!("shell.ribbon.node"), Width::Initial(56.0)).stays().groupable().holds(Holds::Item),
+            Column::read(SLOT_NUMBER.0, en!("plc.slot"), Width::Initial(40.0)).stays().holds(Holds::Item),
             Column::read(TYPE.0, en!("checks.which.field_plc_type"), Width::Initial(TYPE_W)).groupable(),
-            Column::read(CHANNEL.0, en!("plc.list.ch"), Width::Initial(32.0)).stays(),
-            Column::set(ADDRESS.0, en!("plc.detail.address"), Width::Initial(80.0)).stays(),
+            Column::read(CHANNEL.0, en!("plc.list.ch"), Width::Initial(32.0)).stays().holds(Holds::Item),
+            Column::set(ADDRESS.0, en!("plc.detail.address"), Width::Initial(80.0)).stays().holds(Holds::Item),
             Column::set(PLC_VARIABLE.0, en!("plc.plc_variable"), Width::Initial(140.0)),
-            Column::set(TEXT.0, en!("cables.editor.description"), Width::Initial(180.0)),
+            Column::set(TEXT.0, en!("cables.editor.description"), Width::Initial(180.0)).holds(Holds::Description),
             Column::set(PINS.0, en!("commands.run.pins"), Width::Initial(64.0)),
             Column::read(STATE.0, en!("plc.list.state"), Width::Initial(80.0)).groupable(),
             Column::set(SAFE.0, en!("plc.detail.safe"), Width::Initial(84.0)),
             Column::read(TARGETS.0, en!("plc.list.wired_to"), Width::Initial(120.0)),
             Column::read(WIRE.0, en!("cables.list.wire"), Width::Initial(64.0)),
-            Column::read(PLACE.0, en!("library.browser.place"), Width::Remainder),
+            Column::read(PLACE.0, en!("library.browser.place"), Width::Remainder).holds(Holds::Page),
         ];
     }
     vec![
-        Column::read(CHANNEL.0, en!("plc.list.ch"), Width::Initial(32.0)).stays(),
-        Column::set(ADDRESS.0, en!("plc.detail.address"), Width::Initial(80.0)).stays(),
+        Column::read(CHANNEL.0, en!("plc.list.ch"), Width::Initial(32.0)).stays().holds(Holds::Item),
+        Column::set(ADDRESS.0, en!("plc.detail.address"), Width::Initial(80.0)).stays().holds(Holds::Item),
         Column::set(PLC_VARIABLE.0, en!("plc.plc_variable"), Width::Initial(140.0)),
-        Column::set(TEXT.0, en!("cables.editor.description"), Width::Initial(200.0)),
+        Column::set(TEXT.0, en!("cables.editor.description"), Width::Initial(200.0)).holds(Holds::Description),
         Column::pick(TYPE.0, en!("plc.list.channel_type"), Width::Initial(KIND_W)),
         Column::pick(SIGNAL.0, en!("plc.detail.signal"), Width::Initial(152.0)),
         Column::set(SCALE_MIN.0, en!("plc.list.min"), Width::Initial(56.0)),
@@ -288,7 +288,7 @@ pub fn columns(all: bool) -> Vec<Column> {
         Column::read(NOT_USED.0, en!("cables.list.not_used"), Width::Initial(72.0)),
         Column::read(TERMINALS.0, en!("reports.panel.terminals"), Width::Initial(168.0)),
         Column::read(DRIVES.0, en!("plc.detail.drives"), Width::Initial(120.0)),
-        Column::read(PAGE.0, en!("cables.detail.page"), Width::Remainder),
+        Column::read(PAGE.0, en!("cables.detail.page"), Width::Remainder).holds(Holds::Page),
     ]
 }
 

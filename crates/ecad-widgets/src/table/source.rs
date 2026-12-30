@@ -59,6 +59,32 @@ pub enum Align {
     Center,
 }
 
+/// What a column holds. The columns of every list start in this order, and those of one kind in the order their source gives
+/// them; a list says what each of its columns holds and nothing of where it stands.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Holds {
+    /// What names the row: its tag, its number, the item.
+    Item,
+    Description,
+    Manufacturer,
+    PartNo,
+    /// The supplier, and its part number.
+    Supplier,
+    Location,
+    Function,
+    Quantity,
+    /// The unit it is counted in, and how many are ordered.
+    Unit,
+    ToOrder,
+    /// What is special to the list.
+    #[default]
+    Own,
+    /// The row's checks.
+    Checks,
+    /// Where it is drawn, with its go-to.
+    Page,
+}
+
 /// One column.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Column {
@@ -84,6 +110,8 @@ pub struct Column {
     /// It names the row, so it stays in view when the table is scrolled sideways; one that comes first is not moved either.
     /// When no column of the table says so, the first one with a title does.
     pub stays: bool,
+    /// What it holds, which is where it stands until a person moves it.
+    pub holds: Holds,
 }
 
 impl Column {
@@ -101,6 +129,7 @@ impl Column {
             retyped: false,
             off: false,
             stays: false,
+            holds: Holds::Own,
         }
     }
     /// A set (editable) text column.
@@ -132,6 +161,11 @@ impl Column {
     /// Stays in view when the table is scrolled sideways (see [`Column::stays`]).
     pub fn stays(mut self) -> Self {
         self.stays = true;
+        self
+    }
+    /// What it holds (see [`Holds`]).
+    pub fn holds(mut self, holds: Holds) -> Self {
+        self.holds = holds;
         self
     }
     /// Commit the same value typed again too (see [`Column::retyped`]).
@@ -224,6 +258,9 @@ pub enum Cell {
     Colour(Vec<Color>, String),
     /// A small label in a tone.
     Badge(String, Tone),
+    /// A label in a tone, with what resting the pointer on it says; a click goes from it: the worst check of a row, how many
+    /// checks it has, and to them.
+    Mark { text: String, tone: Tone, tip: String },
     /// Link lanes.
     Lanes(LaneCell),
     /// A row of a tree the source flattens into rows: indented by `depth` steps, a fold chevron when
@@ -305,7 +342,7 @@ impl Cell {
     /// what searches match, sorts compare (except numbers and toggles) and groups gather by.
     pub fn text<'a>(&'a self, words: &'a Words) -> Cow<'a, str> {
         match self {
-            Cell::Text(t) | Cell::Input(t) | Cell::Provisional(t) | Cell::Badge(t, _) => Cow::Borrowed(t),
+            Cell::Text(t) | Cell::Input(t) | Cell::Provisional(t) | Cell::Badge(t, _) | Cell::Mark { text: t, .. } => Cow::Borrowed(t),
             Cell::Read { text, .. } | Cell::Quantity { text, .. } => Cow::Borrowed(text),
             Cell::Number(v, unit) => Cow::Owned(number_text(*v, unit)),
             Cell::Lanes(l) => Cow::Borrowed(&l.text),
@@ -349,7 +386,7 @@ impl Cell {
                 }
                 t.hash(&mut h);
             }
-            Cell::Badge(t, tone) => {
+            Cell::Badge(t, tone) | Cell::Mark { text: t, tone, .. } => {
                 t.hash(&mut h);
                 tone.name().hash(&mut h);
             }
@@ -403,6 +440,7 @@ pub trait TableSource {
     /// The object's ID: the row ↔ object link.
     type Key: Copy + Ord + Hash + Debug;
 
+    /// Its columns; they stand by what each [`Holds`].
     fn columns(&self) -> &[Column];
 
     /// Every row, in the source's own order (the order shown when no column sorts).

@@ -15,7 +15,7 @@ use ecad_model::{Document, ReportId};
 use ecad_text_macros::{en, tr};
 use ecad_widgets::pick::{Own, PickItem, PickList};
 use ecad_widgets::prim::Tone;
-use ecad_widgets::table::{Cell, Changed, Column, ColumnId, Table, TableSource, Width};
+use ecad_widgets::table::{Cell, Changed, Column, ColumnId, Holds, Table, TableSource, Width};
 use eframe::egui;
 
 use crate::reports::panel::{GROUP, Tab, WHICH};
@@ -58,7 +58,7 @@ impl Default for ListSource {
     fn default() -> Self {
         Self {
             cols: vec![
-                Column::read(REPORT.0, en!("reports.list.report"), Width::Initial(230.0)),
+                Column::read(REPORT.0, en!("reports.list.report"), Width::Initial(230.0)).holds(Holds::Item),
                 Column::read(READS.0, en!("reports.detail.reads"), Width::Initial(180.0)),
                 Column::read(LAYOUT.0, en!("reports.detail.layout"), Width::Initial(160.0)),
                 Column::read(IN_BOOK.0, en!("reports.detail.in_the_book"), Width::Initial(180.0)),
@@ -465,6 +465,24 @@ impl PartsTable {
     }
 }
 
+/// What a column of the parts list or the purchase list holds.
+fn holds(c: PartColumn) -> Holds {
+    use PartColumn as P;
+    match c {
+        P::Item => Holds::Item,
+        P::Description => Holds::Description,
+        P::Manufacturer => Holds::Manufacturer,
+        P::ManufacturerPartNo => Holds::PartNo,
+        P::Supplier | P::SupplierPartNo => Holds::Supplier,
+        P::Location => Holds::Location,
+        P::Function => Holds::Function,
+        P::Qty => Holds::Quantity,
+        P::Unit => Holds::Unit,
+        P::OrderQty => Holds::ToOrder,
+        _ => Holds::Own,
+    }
+}
+
 /// The Parts list tab: the project's parts as a table of the workspace's own. Group, Item and Export are the
 /// ribbon's; the filter, the `?` chip and Columns are in the table's own head row.
 pub(crate) fn show(t: &mut crate::shell::app::App, ui: &mut egui::Ui) {
@@ -514,6 +532,7 @@ pub(crate) fn show(t: &mut crate::shell::app::App, ui: &mut egui::Ui) {
                 _ => return None,
             })
         };
+        let holds: Vec<Holds> = p.shown().iter().map(|c| holds(*c)).collect();
         let fields = if p.purchase { p.shown().iter().map(field).collect() } else { Vec::new() };
         // Wire and cable are bought by their types, so nothing of them is typed here.
         let part = |r: &BomRow| {
@@ -526,6 +545,7 @@ pub(crate) fn show(t: &mut crate::shell::app::App, ui: &mut egui::Ui) {
         // A designation of several levels is read to its end, the level that tells two apart.
         let location_col = named(ecad_model::objects::fields::FieldId::DeviceLocation.label());
         let longest = |i: usize| table.rows.iter().filter_map(|r| r.get(i)).map(|c| c.text.chars().count()).max().unwrap_or(0);
+        let last = (0..table.headers.len()).max_by_key(|i| (holds.get(*i), *i));
         // A column whose field the project renamed is headed by that name (Settings ▸ Checks).
         p.source.cols = table
             .headers
@@ -536,15 +556,16 @@ pub(crate) fn show(t: &mut crate::shell::app::App, ui: &mut egui::Ui) {
                 if Some(i) == location_col {
                     wide = wide.max((longest(i) as f32 * 9.0 + 2.0 * space::M).min(320.0));
                 }
-                let w = if i + 1 == table.headers.len() { Width::Remainder } else { Width::Initial(wide) };
+                let w = if Some(i) == last { Width::Remainder } else { Width::Initial(wide) };
                 let title: std::borrow::Cow<'static, str> = if table.named(i) { table.heading(i).to_string().into() } else { (*h).into() };
-                if Some(i) == order_col {
+                let column = if Some(i) == order_col {
                     Column::pick(i as u16, title, w).retyped()
                 } else if fields.get(i) == Some(&true) {
                     Column::set(i as u16, title, w)
                 } else {
                     Column::read(i as u16, title, w)
-                }
+                };
+                column.holds(holds.get(i).copied().unwrap_or_default())
             })
             .collect();
         p.source.keys = (0..table.rows.len()).collect();
