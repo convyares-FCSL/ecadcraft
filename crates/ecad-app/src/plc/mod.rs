@@ -1,5 +1,6 @@
 //! PLC.
 
+pub mod add_slots;
 pub mod addresses;
 pub mod colours;
 pub(crate) mod detail;

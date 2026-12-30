@@ -201,8 +201,12 @@ impl App {
                 picked(&c.table, none)?.into_iter().map(|k| row(k).ok_or(none)).collect()
             }
             ListsView::Plc => {
-                let picked = reports.ok_or(open)?.io.picked().ok_or(tr!("workspace.rows.pick_a_node_or_slot_first"))?;
-                Ok(vec![Row::Device(picked)])
+                let picked = reports.ok_or(open)?.io.picked_devices();
+                if picked.is_empty() {
+                    Err(tr!("workspace.rows.pick_a_node_or_slot_first"))
+                } else {
+                    Ok(picked.into_iter().map(Row::Device).collect())
+                }
             }
             // Their tabs have buttons of their own.
             ListsView::Power | ListsView::Reports => Err(tr!("workspace.rows.pick_a_device_first")),

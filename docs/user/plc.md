@@ -348,7 +348,7 @@ panels) and **…** at its right (**Move up**, **Move down**, **Fold**); the arr
 
 - **Node**: one small tile per node (its tag, its CPU or coupler, where it is and its slots' network addresses),
   then **Add a node**, which asks what its first slot is: **CPU** or **Bus coupler**. It is added on no page and listed under
-  **Not on a page yet** until **Make its page** draws it. Pick a node to see its slots. An arrow at each end pages along when there are many.
+  **Not on a page yet** until [**Add to project**](#add-slots-to-the-project) draws it. Pick a node to see its slots. An arrow at each end pages along when there are many.
 - **Slots**: one tile per slot of the picked node, by number, its CPU or coupler included, and the next free slot last.
   **Add a slot** on the free slot (or **Add slot** on the ribbon) opens the list of PLC types and puts a slot
   of the one picked there on no page. Until it is drawn its **PLC type** in Properties can change to any other: it keeps its
@@ -357,7 +357,8 @@ panels) and **…** at its right (**Move up**, **Move down**, **Fold**); the arr
   it is (`16 outputs, relay`) and one square per
   channel, eight a row: filled when used, outlined when spare or not used, tinted when reserved, red when it has a
   check. A slot with more than 16 channels ends in a count of the rest. The mark beside the tag goes to
-  the slot's page, or makes its page when it is not drawn yet. **…** ▸ **Two rows** lays a long node out
+  the slot's page, or asks to add it to the project when it is not drawn yet. Ctrl+click picks more slots, Shift+click all
+  up to the one clicked: **Duplicate**, **Delete** and **Add to project** then take them all. **…** ▸ **Two rows** lays a long node out
   in two rows. The head line says how many slots are used of those the node has beside its
   CPU or coupler: a full node of 32 reads `32 / 32`.
 - **Channels**: every channel of the picked slot, spare ones too. **Address**, **PLC variable**, **Description** and
@@ -381,7 +382,7 @@ panels) and **…** at its right (**Move up**, **Move down**, **Fold**); the arr
 - A **channel** has no panel of its own: it is a row of its slot, set in the Channels table, and Properties
   shows the slot.
 
-The ribbon's **PLC** tab has **Add node** and **Addresses** (of the picked node); **Add slot**; **Make its page** and
+The ribbon's **PLC** tab has **Add node** and **Addresses** (of the picked node); **Add slot**; **Add to project** and
 **Go to its page** for the picked slot, or for the node when the node was picked last, with **Duplicate**, **Delete** and **On
 panel** for the same one in the panel under **Slots**; **Not used** and **Make PLC variables**; **Import
 PLC variables** and **Export PLC variables**; **Columns**, **Import I/O list**, **Export**, **Add to project** and **Labels**. The
@@ -458,9 +459,26 @@ out in [Importing a list](../design/lists.md).
 
 This is a one-way exchange: nothing of an imported table is kept, and nothing is compared afterwards.
 
+## Add slots to the project
+
+**Add to project** of a slot (on the ribbon, on its tile or in its Properties) asks which slots get their pages. Each choice
+says how many slots it is, and how many of those have nothing left to draw; one with none left is greyed.
+
+| Choice | Slots |
+| --- | --- |
+| **This slot** | The one it was asked for |
+| **The picked** | Those picked in the strip, or in the Devices list |
+| **Those with no page** | Every slot of the node that no page shows |
+| **All of the node** | Those too that a page shows in part: their missing channels are drawn |
+
+**Folder** is where the pages go last; left as it is, they go after the node's last slot page. All pages are made in one step to
+undo, a slot drawn already is never drawn twice, and you are then on the first page made.
+
+Typed: `plcpage {"slot": "-N01S01", "with": ["-N01S02", "-N01S04"]}`, with `"folder"` for another folder.
+
 ## PLC pages and lists
 
-- **Make its page** (on a tile, or **Detail page** in Draw ▸ Place): a new page after the node's last
+- **A slot's page** ([**Add to project**](#add-slots-to-the-project), or **Detail page** in Draw ▸ Place): a new page after the node's last
   slot page, titled `-N01S02 DQ 16`, with every channel not yet drawn and the slot body. See
   [How a slot stands on its page](#how-a-slot-stands-on-its-page). A CPU or bus coupler is drawn the same way; a node has no page of
   its own, being only its slots.
@@ -500,7 +518,7 @@ This is a one-way exchange: nothing of an imported table is kept, and nothing is
 
 ### How a slot stands on its page
 
-**Make its page** puts the slot in the middle of the sheet, at least 10 mm clear of each side of the frame. How many terminals a
+**Add to project** puts the slot in the middle of the sheet, at least 10 mm clear of each side of the frame. How many terminals a
 sheet takes follows from its size and its margins: 19 across A3, fewer on a smaller sheet. Of those, 16 at most are
 terminals of channels, so a slot of 16 inputs and two supplies is 360 mm wide on one A3 sheet.
 
@@ -602,6 +620,7 @@ plcplace {"slot": "-N01S01", "at": [40, 200], "from": 0, "to": 15, "terminals": 
 plcoverview {"node": "-N01", "at": [30, 260]}
 plcpage {"slot": "<id>"}
 plcpage {"slot": "-N01"}
+plcpage {"slot": "-N01S01", "with": ["-N01S02", "-N01S04"], "folder": "<id>"}
 plcflip {"slot": "-N01S01"}
 iolist {"state": "spare"}
 newpage {"generated": "iolist"}

@@ -984,7 +984,7 @@
     "status": "draft"
   },
   "cmd.plcpage": {
-    "en": "Make Slot Page",
+    "en": "Add Slot to Project",
     "status": "draft"
   },
   "cmd.plcnodes": {
@@ -5217,10 +5217,6 @@
   },
   "plc.slot_editor.head_d_of_u_channels_drawn": {
     "en": "{head} · {d} of {u} channels drawn",
-    "status": "draft"
-  },
-  "plc.slot_editor.make_its_page": {
-    "en": "Make its page",
     "status": "draft"
   },
   "plc.slot_editor.n1_line_qty": {

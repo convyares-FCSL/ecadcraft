@@ -1,5 +1,5 @@
 //! On the demo project, a node and its slots added by what they are: by its CPU or bus coupler and by PLC type, changed
-//! while they are drawn nowhere, and drawn by Make its page; on screen and by command.
+//! while they are drawn nowhere, and drawn by Add to project; on screen and by command.
 
 use super::counts_on_the_demo::{H, demo, iolist, node, pick, run, slot, view};
 use crate::canvas::mouse::{Deltas, doc};
@@ -151,7 +151,7 @@ fn a_slot_not_drawn_yet_changes_type_and_keeps_its_channels_where_the_new_type_h
     to(&mut h, "DQ").unwrap();
     assert!(is(&mut h).1 > 0);
 
-    // What Make its page draws is the type it is now, and then it changes only as a drawn slot does.
+    // What Add to project draws is the type it is now, and then it changes only as a drawn slot does.
     pick(&mut h, n);
     take(&h, &deltas, "type-changed.png");
     run(&mut h, "plcpage", json!({"slot": c.hex()})).unwrap();
@@ -163,7 +163,7 @@ fn a_slot_not_drawn_yet_changes_type_and_keeps_its_channels_where_the_new_type_h
 }
 
 #[test]
-fn make_its_page_draws_a_cpu_or_a_coupler_and_says_where_it_is_when_it_is_drawn() {
+fn add_to_project_draws_a_cpu_or_a_coupler_and_says_where_it_is_when_it_is_drawn() {
     let deltas: Deltas = std::sync::Arc::default();
     let (_tmp, mut h) = demo(deltas.clone());
     for head in ["CPU", "IM"] {
@@ -174,8 +174,8 @@ fn make_its_page_draws_a_cpu_or_a_coupler_and_says_where_it_is_when_it_is_drawn(
         let node = ecad_electrical::plc::edit::slot_of(&doc(&mut h), n).unwrap().node.unwrap();
         super::set_in_properties_on_the_demo::show_slot(&mut h, node, n);
         take(&h, &deltas, &format!("node-undrawn-{head}.png"));
-        // From the ribbon with the slot picked, as from Properties.
-        ribbon(&mut h, ListAction::MakePage);
+        click(&mut h, "ecad.plc.tile.0.toproject");
+        click(&mut h, ecad_app::plc::add_slots::ADD);
         let pages = drawn_on(&mut h, n);
         assert_eq!(pages.len(), 1, "{head}");
         let d = doc(&mut h);

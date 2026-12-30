@@ -37,11 +37,12 @@ use ecad_electrical::plc::kept::Plc;
 use ecad_electrical::plc::node::{SlotKind, SlotType};
 use ecad_electrical::plc::overview::{self, Chip, Square, Tile, TileKind};
 use ecad_electrical::plc::signals;
-use ecad_engine::plc::commands::page::{Plcpage, PlcpageParams};
 use ecad_model::{DeviceId, Document, PageId};
 use ecad_widgets::table::strip::{self, Link, Mark, StripEvent, Tone};
 use ecad_widgets::table::{Cell, Changed, Column, ColumnId, Table, TableEvent, TableSource, Width};
 
+use crate::devices::panel::DeviceDo;
+use crate::pages::project_panel::Action;
 use crate::workspace::ListAction;
 
 /// A row: its slot and channel index.
@@ -624,7 +625,7 @@ fn strip_tile(t: &Tile, numbers: &[String], writable: bool, doc: &Document, colo
     let off = (!writable).then(|| crate::text::label(WRITES_OFF).into());
     let free = t.kind == TileKind::Free;
     // Only what can be acted on is a link: add to a free slot, a slot's checks. Where it is drawn, or
-    // making its page, is the mark beside the tag.
+    // adding it to the project, is the mark beside the tag.
     match t.kind {
         TileKind::Free => {
             lines.push(vec![Link {
@@ -659,7 +660,7 @@ fn strip_tile(t: &Tile, numbers: &[String], writable: bool, doc: &Document, colo
     let go = match (t.kind, numbers.first()) {
         (TileKind::Free, _) => None,
         (TileKind::Slot(_), _) if !t.drawn => {
-            Some((format!("{name}.makepage"), tr!("plc.slot_editor.make_its_page").to_string(), strip::GoKind::Make))
+            Some((format!("{name}.toproject"), tr!("pages.add_page.add_to_project").to_string(), strip::GoKind::Make))
         }
         (_, Some(n)) => Some((format!("{name}.page.{n}"), tr!("plc.list.go_to_page_n", n = n.to_string()), strip::GoKind::GoTo)),
         (_, None) => None,
@@ -669,6 +670,7 @@ fn strip_tile(t: &Tile, numbers: &[String], writable: bool, doc: &Document, colo
     let kind = if free || t.kind_words.eq_ignore_ascii_case(&t.title) { String::new() } else { crate::text::said(&t.kind_said) };
     let kind = kind.strip_prefix(&format!("{title}, ")).map(str::to_string).unwrap_or(kind);
     let tile = strip::Tile {
+        also: false,
         name: name.clone(),
         head,
         title: if free { String::new() } else { t.tag.clone() },
@@ -764,6 +766,8 @@ pub struct IoView {
     pub totals: String,
     /// The selected tile.
     pub selected: Option<usize>,
+    /// The slots picked with the selected one.
+    also: BTreeSet<DeviceId>,
     /// `All slots` (else `This slot`).
     pub all_slots: bool,
     /// The cell whose edit is running, for its refusal.
@@ -896,6 +900,7 @@ impl Default for IoView {
             numbers: Vec::new(),
             totals: String::new(),
             selected: None,
+            also: BTreeSet::new(),
             all_slots: false,
             pending: None,
             pending_reveal: None,
@@ -955,7 +960,7 @@ impl IoView {
         self.folded[TOPOLOGY] = false;
     }
 
-    /// Add what the open row asks for as a `ty`, on no page: Make its page draws it.
+    /// Add what the open row asks for as a `ty`, on no page: Add to project draws it.
     fn add(&mut self, ty: &str) -> Option<ListAction> {
         use ecad_electrical::commands::input::Words;
         let plc_type = Some(Said(SlotType::read(ty)?));
@@ -990,7 +995,54 @@ impl IoView {
         self.added = true;
     }
 
-    /// The device Make its page, Go to its page and the Rows buttons act on: what Properties shows, the node or the picked slot.
+    /// The devices the Rows buttons act on: the node, or the slots picked.
+    pub(crate) fn picked_devices(&self) -> Vec<DeviceId> {
+        match self.focus {
+            Focus::Node => self.node().into_iter().collect(),
+            Focus::Slot | Focus::Channel => self.picked_slots(),
+        }
+    }
+
+    /// The slots picked, in the strip's order: the one shown and those picked with it.
+    pub fn picked_slots(&self) -> Vec<DeviceId> {
+        let on = |i: usize, c: &DeviceId| self.selected == Some(i) || self.also.contains(c);
+        self.tiles.iter().enumerate().filter_map(|(i, t)| t.slot().filter(|c| on(i, c))).collect()
+    }
+
+    /// Pick tile `i` with the others, or no longer; `to`, every slot from the one shown up to it.
+    fn pick_tile(&mut self, i: usize, to: bool) {
+        let Some(c) = self.tiles.get(i).and_then(Tile::slot) else { return };
+        let shown = self.selected_slot();
+        self.focus = Focus::Slot;
+        if to {
+            let from = self.selected.unwrap_or(i);
+            let range = self.tiles.get(from.min(i)..=from.max(i)).unwrap_or_default();
+            self.also = range.iter().filter_map(Tile::slot).filter(|x| Some(*x) != shown).collect();
+        } else if self.also.remove(&c) {
+        } else if shown == Some(c) {
+            // The one shown goes: another of the picked is shown in its place.
+            if let Some(next) = self.also.pop_first() {
+                self.selected = self.tile_of(next);
+            }
+        } else {
+            self.also.extend(shown);
+            self.selected = Some(i);
+        }
+        if self.selected_slot().is_none() {
+            self.selected = Some(i);
+            self.also.remove(&c);
+        }
+        self.mark_also();
+    }
+
+    /// The strip's tiles show which are picked with the one shown.
+    fn mark_also(&mut self) {
+        for (t, drawn) in self.tiles.iter().zip(&mut self.strip) {
+            drawn.also = t.slot().is_some_and(|c| self.also.contains(&c));
+        }
+    }
+
+    /// The device Properties shows: the node or the picked slot.
     pub fn picked(&self) -> Option<DeviceId> {
         let node = || self.node().filter(|_| self.focus == Focus::Node);
         node().or_else(|| match self.selected_device()?.1 {
@@ -1109,6 +1161,10 @@ impl IoView {
             .and_then(|c| self.tiles.iter().position(|t| t.slot() == Some(c)))
             .or_else(|| self.tiles.iter().position(|t| !t.squares.is_empty()))
             .or_else(|| self.tiles.iter().position(|t| t.slot().is_some()));
+        let shown = self.selected_slot();
+        let here: BTreeSet<DeviceId> = self.tiles.iter().filter_map(Tile::slot).collect();
+        self.also.retain(|c| here.contains(c) && Some(*c) != shown);
+        self.mark_also();
     }
 
     /// The table's scope from the selection: the selected slot, or every slot.
@@ -1459,6 +1515,7 @@ impl IoView {
         if i != self.chip && i < self.chips.len() {
             self.chip = i;
             self.selected = None;
+            self.also.clear();
             self.built = None;
         }
     }
@@ -1467,6 +1524,8 @@ impl IoView {
     pub fn select(&mut self, i: usize) {
         if i < self.tiles.len() {
             self.selected = Some(i);
+            self.also.clear();
+            self.mark_also();
         }
     }
 
@@ -1888,7 +1947,7 @@ impl IoView {
         }
         let add = strip::Pick { name: ADD_NODE.into(), title: tr!("plc.list.add_a_node").into(), ..strip::Pick::default() };
         let arrows = strip::Arrows { earlier: tr!("plc.list.earlier_nodes"), later: tr!("plc.list.later_nodes") };
-        match strip::picker(ui, eframe::egui::Id::unique(NODES), &self.picks, Some(self.chip), &add, self.source.writable, arrows) {
+        match strip::picker(ui, eframe::egui::Id::unique(NODES), &self.picks, Some(self.chip), &add, self.source.writable, arrows, &mut |_, _| {}) {
             Some(strip::PickEvent::Select(i)) => out.push(ListAction::Chip(i)),
             Some(strip::PickEvent::Add) => out.push(ListAction::AddNode),
             None => {}
@@ -1912,7 +1971,7 @@ impl IoView {
             return;
         }
         let arrows = strip::Arrows { earlier: tr!("plc.list.earlier_slots"), later: tr!("plc.list.later_slots") };
-        let shown = strip::show(ui, egui::Id::unique(STRIP), &self.strip, self.selected, if self.two_rows { 2 } else { 1 }, arrows);
+        let shown = strip::show(ui, egui::Id::unique(STRIP), &self.strip, self.selected, if self.two_rows { 2 } else { 1 }, arrows, &mut |_, _| {});
         self.add_row(ui, Adding::Slot(0), out);
         // `Slots 1 to 9 of 64`, when some are out of view.
         if let Some((a, b)) = shown.in_view.filter(|(a, b)| b - a + 1 < self.strip.len()) {
@@ -1922,11 +1981,12 @@ impl IoView {
         for e in shown.events {
             match e {
                 StripEvent::Select(i) => out.push(ListAction::Tile(i)),
-                // The mark beside the tag: to its page, or make the page of a slot not drawn yet.
+                StripEvent::Also { tile, to } => out.push(ListAction::PickTile { tile, to }),
+                // The mark beside the tag: to its page, or a slot not drawn yet to the project.
                 StripEvent::Go(i) => {
                     let Some(t) = self.tiles.get(i) else { continue };
                     match (t.kind, t.pages.first()) {
-                        (TileKind::Slot(c), _) if !t.drawn => out.extend(run(command_line::<Plcpage>(&PlcpageParams { slot: c.hex(), after: None }))),
+                        (TileKind::Slot(c), _) if !t.drawn => out.push(ListAction::Panel(Action::DeviceMenu(c, DeviceDo::AddToProject))),
                         (_, Some(p)) => out.push(ListAction::GoToSlot(*p, t.slot())),
                         (_, None) => {}
                     }
@@ -2164,9 +2224,10 @@ impl IoView {
                 let t = self.tiles.get(self.tile_of(c)?)?;
                 Some(ListAction::GoToSlot(*t.pages.first()?, Some(c)))
             }
-            ListAction::MakePage => {
-                let c = self.selected_slot()?;
-                run(command_line::<Plcpage>(&PlcpageParams { slot: c.hex(), after: None }))
+            ListAction::AddToProject => Some(ListAction::Panel(Action::DeviceMenu(self.selected_slot()?, DeviceDo::AddToProject))),
+            ListAction::PickTile { tile, to } => {
+                self.pick_tile(tile, to);
+                None
             }
             ListAction::ImportVariables => {
                 let path = if self.folder.is_empty() { String::new() } else { format!("{}{}", self.folder, std::path::MAIN_SEPARATOR) };

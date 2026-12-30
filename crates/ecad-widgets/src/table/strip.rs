@@ -108,6 +108,8 @@ pub struct Tile {
     pub links: Vec<Vec<Link>>,
     /// A dashed border (a free place).
     pub dashed: bool,
+    /// It is picked along with the selected one.
+    pub also: bool,
     /// The mark at the title's right: its stable id (its author id) and what it does (`None`: no mark).
     pub go: Option<(String, GoKind)>,
     /// The mark's words: its accessible name, shown when the pointer rests on it.
@@ -121,6 +123,8 @@ pub struct Tile {
 pub enum StripEvent {
     /// Tile `i` was clicked.
     Select(usize),
+    /// Tile `tile` was clicked with Ctrl, to pick it as well or no longer; or with Shift, to pick all up to it (`to`).
+    Also { tile: usize, to: bool },
     /// Mark `mark` of tile `tile` was clicked (`double`: double-clicked).
     Mark { tile: usize, mark: usize, double: bool },
     /// Part `part` of link line `line` of tile `tile` was clicked.
@@ -234,9 +238,11 @@ pub fn legend(ui: &mut Ui, items: &[(Mark, &str)]) {
 }
 
 /// Draw `tiles` in `rows` rows (one or two), `selected` with the accent border. A strip wider than the
-/// view pages with the arrow at each end, and a newly selected tile is brought into view. Returns what
-/// was clicked and which tiles are in view.
-pub fn show(ui: &mut Ui, id: Id, tiles: &[Tile], selected: Option<usize>, rows: usize, arrows: Arrows<'_>) -> Shown {
+/// view pages with the arrow at each end, and a newly selected tile is brought into view. `menu` is handed each tile in view, to
+/// hang a right-click menu on. Returns what was clicked and which tiles are in view.
+pub fn show(
+    ui: &mut Ui, id: Id, tiles: &[Tile], selected: Option<usize>, rows: usize, arrows: Arrows<'_>, menu: &mut dyn FnMut(&egui::Response, usize),
+) -> Shown {
     let mut out = Vec::new();
     let words = tiles.iter().map(words_height).fold(0.0, f32::max);
     let marks = tiles.iter().map(|t| mark_rows(t.marks.len())).max().unwrap_or(0);
@@ -256,7 +262,7 @@ pub fn show(ui: &mut Ui, id: Id, tiles: &[Tile], selected: Option<usize>, rows: 
                     ui.spacing_mut().item_spacing.x = space::M;
                     for (k, t) in row.iter().enumerate() {
                         let i = r * per_row + k;
-                        let rect = tile(ui, id.with(i), i, t, selected == Some(i), h, &mut out);
+                        let rect = tile(ui, id.with(i), i, t, selected == Some(i), h, &mut out, menu);
                         if moved && selected == Some(i) {
                             ui.scroll_to_rect(rect, None);
                         }
@@ -291,21 +297,29 @@ pub enum PickEvent {
 }
 
 /// A row of small tiles between the paging arrows, `selected` with the accent border, then a dashed tile
-/// `add` (greyed when `can_add` is false). Returns what was clicked.
-pub fn picker(ui: &mut Ui, id: Id, picks: &[Pick], selected: Option<usize>, add: &Pick, can_add: bool, arrows: Arrows<'_>) -> Option<PickEvent> {
+/// `add` (greyed when `can_add` is false). `menu` is handed each tile, to hang a right-click menu on. Returns what was clicked.
+#[allow(clippy::too_many_arguments)]
+pub fn picker(
+    ui: &mut Ui, id: Id, picks: &[Pick], selected: Option<usize>, add: &Pick, can_add: bool, arrows: Arrows<'_>,
+    menu: &mut dyn FnMut(&egui::Response, usize),
+) -> Option<PickEvent> {
     let mut out = None;
-    paged(ui, id, PICK_HEIGHT, arrows, |ui| out = pick_row(ui, picks, selected, add, can_add));
+    paged(ui, id, PICK_HEIGHT, arrows, |ui| out = pick_row(ui, picks, selected, add, can_add, menu));
     out
 }
 
-fn pick_row(ui: &mut Ui, picks: &[Pick], selected: Option<usize>, add: &Pick, can_add: bool) -> Option<PickEvent> {
+fn pick_row(
+    ui: &mut Ui, picks: &[Pick], selected: Option<usize>, add: &Pick, can_add: bool, menu: &mut dyn FnMut(&egui::Response, usize),
+) -> Option<PickEvent> {
     let mut out = None;
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = space::M;
         for (i, p) in picks.iter().enumerate() {
-            if pick_tile(ui, p, selected == Some(i)).clicked() {
+            let resp = pick_tile(ui, p, selected == Some(i));
+            if resp.clicked() {
                 out = Some(PickEvent::Select(i));
             }
+            menu(&resp, i);
         }
         if add_tile(ui, add, can_add).clicked() {
             out = Some(PickEvent::Add);
@@ -389,21 +403,30 @@ fn joined<'a>(parts: impl IntoIterator<Item = &'a str>) -> String {
     parts.into_iter().filter(|p| !p.is_empty()).collect::<Vec<_>>().join(", ")
 }
 
+/// What a click on tile `i` asks for, by the keys held with it.
+fn clicked(ui: &Ui, i: usize) -> StripEvent {
+    let held = ui.input(|x| x.modifiers);
+    if held.command || held.shift { StripEvent::Also { tile: i, to: held.shift } } else { StripEvent::Select(i) }
+}
+
 /// One tile.
-fn tile(ui: &mut Ui, id: Id, i: usize, t: &Tile, selected: bool, h: f32, out: &mut Vec<StripEvent>) -> Rect {
+#[allow(clippy::too_many_arguments)]
+fn tile(
+    ui: &mut Ui, id: Id, i: usize, t: &Tile, selected: bool, h: f32, out: &mut Vec<StripEvent>, menu: &mut dyn FnMut(&egui::Response, usize),
+) -> Rect {
     let s = crate::SHELL;
     let (rect, resp) = ui.allocate_exact_size(vec2(TILE_WIDTH, h), Sense::click());
     let words = joined([t.head.as_str(), t.title.as_str()].into_iter().chain(t.lines.iter().map(String::as_str)).chain([t.kind.as_str()]));
-    resp.widget_info(|| WidgetInfo::selected(Role::Button, true, selected, &words));
+    resp.widget_info(|| WidgetInfo::selected(Role::Button, true, selected || t.also, &words));
     crate::prim::author_id(&resp, &t.name);
     if !ui.is_rect_visible(rect) {
         if resp.clicked() {
-            out.push(StripEvent::Select(i));
+            out.push(clicked(ui, i));
         }
         return rect;
     }
     let p = ui.painter();
-    let ground = if selected {
+    let ground = if selected || t.also {
         s.accent_soft
     } else if resp.hovered() {
         s.hover
@@ -418,7 +441,8 @@ fn tile(ui: &mut Ui, id: Id, i: usize, t: &Tile, selected: bool, h: f32, out: &m
     } else if selected {
         p.rect_stroke(rect, corner(radius::CHIP), Stroke::new(2.0, color(s.accent_text)), StrokeKind::Inside);
     } else {
-        p.rect_stroke(rect, corner(radius::CHIP), Stroke::new(line::HAIRLINE_PX, color(s.line)), StrokeKind::Inside);
+        let ink = if t.also { s.accent_text } else { s.line };
+        p.rect_stroke(rect, corner(radius::CHIP), Stroke::new(line::HAIRLINE_PX, color(ink)), StrokeKind::Inside);
     }
     if let Some(h) = t.hue {
         edge(ui, rect, h);
@@ -516,6 +540,8 @@ fn tile(ui: &mut Ui, id: Id, i: usize, t: &Tile, selected: bool, h: f32, out: &m
     // Marks at the tile's foot, a row of eight per byte, as wide as the tile. A tile with more marks
     // than fit ends in a count of the rest in place of its last mark.
     let mut mark_hit = None;
+    // A right-click on a mark is one on its tile.
+    let mut whole = resp.clone();
     let room = MARKS_PER_ROW * MARK_ROWS;
     // The count takes the room of the last two marks.
     let drawn = if t.marks.len() > room { room - 2 } else { t.marks.len() };
@@ -534,6 +560,7 @@ fn tile(ui: &mut Ui, id: Id, i: usize, t: &Tile, selected: bool, h: f32, out: &m
     for (k, m) in t.marks.iter().enumerate().take(drawn) {
         let r = cell(k);
         let mr = ui.interact(r.expand(MARK_GAP / 2.0), id.with(("mark", k)), Sense::click());
+        whole = whole.union(mr.clone());
         paint_mark(ui, r, *m);
         let tip = t.tips.get(k).filter(|x| !x.is_empty());
         mr.widget_info(|| WidgetInfo::labeled(Role::Button, true, tip.cloned().unwrap_or_else(|| k.to_string())));
@@ -555,7 +582,8 @@ fn tile(ui: &mut Ui, id: Id, i: usize, t: &Tile, selected: bool, h: f32, out: &m
     } else if let Some((line, part)) = link_hit {
         out.push(StripEvent::Link { tile: i, line, part });
     } else if resp.clicked() {
-        out.push(StripEvent::Select(i));
+        out.push(clicked(ui, i));
     }
+    menu(&whole, i);
     rect
 }

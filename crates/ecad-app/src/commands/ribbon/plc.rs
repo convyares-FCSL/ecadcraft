@@ -14,8 +14,9 @@ pub enum PlcRun {
     Addresses,
     /// Add a slot in the node's first free place, from the catalogue.
     AddSlot,
-    /// Draw the picked slot on a page of its own, and go to the page it is drawn on.
-    MakePage,
+    /// Ask which slots go on pages of their own, draw them there and go to the first.
+    AddToProject,
+    /// Go to the page the picked slot is drawn on.
     GoPage,
     /// Fill tags and descriptions from an I/O list file.
     ImportIo,
@@ -41,7 +42,7 @@ impl PlcRun {
             PlcRun::AddNode => Command("plcadd"),
             PlcRun::Addresses => Command("plcaddress"),
             PlcRun::AddSlot => Command("plcadd"),
-            PlcRun::MakePage => Command("plcpage"),
+            PlcRun::AddToProject => Command("plcpage"),
             PlcRun::GoPage => Window(reach::GO_TO),
             PlcRun::ImportIo => Command("plcimport"),
             PlcRun::ExportVariables => Command("plcexport"),
@@ -90,7 +91,7 @@ const PLC: &[Group] = &[
         5,
         &[
             b("Add slot", Icon::Plus, None, Run::Shell(ShellRun::Plc(PlcRun::AddSlot))),
-            b("Make its page", Icon::NewPage, None, Run::Shell(ShellRun::Plc(PlcRun::MakePage))),
+            b("Add to project", Icon::NewPage, None, Run::Shell(ShellRun::Plc(PlcRun::AddToProject))),
             b("Go to its page", Icon::GoTo, None, Run::Shell(ShellRun::Plc(PlcRun::GoPage))),
             // The node or the slot picked. Del is left out: with a channel picked it would take the whole slot.
             in_panel(DUPLICATE_ROW),

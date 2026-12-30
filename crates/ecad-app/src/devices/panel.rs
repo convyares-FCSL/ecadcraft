@@ -146,6 +146,7 @@ impl crate::shell::app::App {
             }
             DeviceDo::InDevices => self.show_device_row(d),
             DeviceDo::OnPanel => self.show_on_panel(d),
+            DeviceDo::AddToProject => self.ask_add_slots(d),
             DeviceDo::Duplicate => self.duplicate_rows(&row),
             DeviceDo::Delete => self.delete_rows(&row),
         }
@@ -170,6 +171,8 @@ pub enum DeviceDo {
     /// Its row in the Devices workspace.
     InDevices,
     OnPanel,
+    /// Its pages: of a PLC slot those that draw it, asked for with the others of its node.
+    AddToProject,
     Duplicate,
     Delete,
 }

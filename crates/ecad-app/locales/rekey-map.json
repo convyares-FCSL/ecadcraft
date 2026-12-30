@@ -867,7 +867,6 @@
   "Make field": "title_blocks.inspector.make_field",
   "Make it the same device": "devices.panel.make_it_the_same_device",
   "Make it the same {noun}": "inspector.fields.make_it_the_same_noun",
-  "Make its page": "plc.slot_editor.make_its_page",
   "Make strip position": "checks.panel.make_strip_position",
   "Make symbol": "commands.actions.make_symbol",
   "Make symbol from a selection": "library.builder.make_symbol_from_a_selection",

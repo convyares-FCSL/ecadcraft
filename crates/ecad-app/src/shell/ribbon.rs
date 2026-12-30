@@ -1134,7 +1134,7 @@ impl App {
                 crate::commands::ribbon::PlcRun::Addresses if self.dialogs.reports.as_ref().is_none_or(|r| r.io.node().is_none()) => {
                     Err(Greyed::from(tr!("plc.addresses.pick_a_node_first").to_string()))
                 }
-                crate::commands::ribbon::PlcRun::MakePage if self.dialogs.reports.as_ref().is_none_or(|r| r.io.selected_slot().is_none()) => {
+                crate::commands::ribbon::PlcRun::AddToProject if self.dialogs.reports.as_ref().is_none_or(|r| r.io.selected_slot().is_none()) => {
                     Err(Greyed::from(tr!("shell.ribbon.pick_a_slot_first").to_string()))
                 }
                 crate::commands::ribbon::PlcRun::MakeVariables if self.dialogs.reports.as_ref().is_none_or(|r| r.io.selected_slot().is_none()) => {
@@ -1347,7 +1347,7 @@ impl App {
                             self.panel.devices.store.addresses.focus = true;
                             ListAction::NodeAddresses
                         }
-                        PlcRun::MakePage => ListAction::MakePage,
+                        PlcRun::AddToProject => ListAction::AddToProject,
                         PlcRun::AddSlot => ListAction::AddSlot,
                         PlcRun::GoPage => ListAction::GoSlotPage,
                         PlcRun::ImportIo => ListAction::ImportVariables,

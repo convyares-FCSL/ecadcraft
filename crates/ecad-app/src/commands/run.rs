@@ -1076,7 +1076,7 @@ impl App {
     }
 
     /// Where no page is shown, change to Draw, which gives way to Panels for a panel's page. Who follows a link sees where it goes.
-    fn leave_list(&mut self) {
+    pub(crate) fn leave_list(&mut self) {
         if self.shell.page_rect.is_none() {
             self.set_workspace(crate::shell::Workspace::Draw);
         }
