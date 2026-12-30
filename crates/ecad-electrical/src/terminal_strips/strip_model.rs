@@ -34,6 +34,8 @@ pub struct SideCell {
     /// The core's colour code (`BN`): its own stored colour, else a colour-code label, else its cable type's colour at
     /// its place ([`crate::cables::words::core_colour`]).
     pub colour: Option<String>,
+    /// Its cross-section, as the wire list has it ([`crate::reports::WireRow::size`]); `None` where nothing gives one.
+    pub size: Option<String>,
     /// The far end's component (a device or a continuation).
     pub far: Option<DeviceId>,
 }
@@ -140,6 +142,14 @@ impl BlockRow {
             "spare"
         } else {
             "drawn"
+        }
+    }
+
+    /// The potentials on it, those of its two sides where they differ.
+    pub fn potential(&self) -> String {
+        match &self.potentials {
+            [Some(a), Some(b)] if a != b => format!("{a}, {b}"),
+            [a, b] => a.as_ref().or(b.as_ref()).cloned().unwrap_or_default(),
         }
     }
 
@@ -872,6 +882,7 @@ pub(crate) fn strip_data(doc: &Document, c: DeviceId, o: &ReportModels, cx: &Pag
                 cable,
                 core,
                 colour,
+                size: row_of.and_then(|r| r.size().cloned()),
                 far,
             };
             if let Some(v) = row.clamps.get_mut(clamp - 1) {
@@ -890,6 +901,7 @@ pub(crate) fn strip_data(doc: &Document, c: DeviceId, o: &ReportModels, cx: &Pag
                 cable: None,
                 core: None,
                 colour: None,
+                size: None,
                 far: None,
             };
             if let Some(v) = row.clamps.get_mut(clamp - 1) {

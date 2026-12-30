@@ -1415,6 +1415,13 @@ pub(crate) fn size_and_colour(
     (r.cross_section.clone().or_else(size), r.colour.clone().or_else(colour))
 }
 
+impl WireRow {
+    /// Its cross-section: its own or its wire type's, else, for a core, the one its cable gives it.
+    pub fn size(&self) -> Option<&String> {
+        self.cross_section.as_ref().or(self.as_core.size.as_ref())
+    }
+}
+
 /// A cable end as the schedule shows it: `+CP1 -X01`.
 fn ends_text(location: &Option<String>, devices: &[String]) -> String {
     let mut parts: Vec<String> = location.iter().cloned().collect();

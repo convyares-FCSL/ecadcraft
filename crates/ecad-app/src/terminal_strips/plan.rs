@@ -55,42 +55,56 @@ pub const IN_CORE: ColumnId = ColumnId(16);
 pub const REST: ColumnId = ColumnId(17);
 /// What the terminal is bought as: its own part number, else its type's.
 pub const PART: ColumnId = ColumnId(18);
+/// The cross-section of the wires on each side.
+pub const IN_SIZE: ColumnId = ColumnId(19);
+pub const OUT_SIZE: ColumnId = ColumnId(20);
+/// The sizes of wire the terminal takes, as its part says.
+pub const TERMINAL_SIZE: ColumnId = ColumnId(21);
+pub(crate) const POTENTIAL: ColumnId = ColumnId(22);
+/// Drawn, free or spare.
+pub(crate) const STATE: ColumnId = ColumnId(23);
+/// The rest of what it is bought as.
+pub(crate) const DESCRIPTION: ColumnId = ColumnId(24);
+pub(crate) const MANUFACTURER: ColumnId = ColumnId(25);
+pub(crate) const SUPPLIER: ColumnId = ColumnId(26);
+pub(crate) const SUPPLIER_PART: ColumnId = ColumnId(27);
 
-/// The columns, laid out as a terminal plan: clamp 1 (read from the
-/// drawing, right-aligned towards the strip), the strip (what you set), clamp 2 (read, left-aligned
-/// away from it). Each strip is a group of rows (grouped by [`STRIP`], which is not a column).
+/// The columns, in the order a terminal is wired: what clamp 1 goes to and its wire (right-aligned towards the terminal), the
+/// terminal with the sizes it takes and its jumper bars, clamp 2's wire and what it goes to (left-aligned away from it), then what the
+/// terminal is. Each strip is a group of rows (grouped by [`STRIP`], which is not a column).
 pub fn columns() -> Vec<Column> {
+    use ecad_model::objects::fields::FieldId;
     vec![
         // Each side of the strip the same: what it goes to, its cable and core, its wire. Neither side is
         // assumed to be wires or a cable.
         Column::read(PLACE.0, en!("cables.detail.page"), Width::Initial(80.0)),
-        Column::read(IN_TARGET.0, en!("cables.list.from"), Width::Initial(140.0)).align(Align::Right),
+        Column::read(IN_TARGET.0, en!("cables.list.from"), Width::Initial(130.0)).align(Align::Right),
         Column::read(IN_CABLE.0, en!("cables.list.cable"), Width::Initial(70.0)).long(en!("terminal_strips.plan.from_cable")).align(Align::Right),
-        Column::read(IN_CORE.0, en!("cables.list.core"), Width::Initial(70.0)).long(en!("terminal_strips.plan.from_core")).align(Align::Right),
+        Column::read(IN_CORE.0, en!("cables.list.core"), Width::Initial(60.0)).long(en!("terminal_strips.plan.from_core")).align(Align::Right),
         Column::read(IN_WIRE.0, en!("cables.list.wire"), Width::Initial(80.0)).long(en!("terminal_strips.plan.from_wire")).align(Align::Right),
-        // The strip drawn: each terminal with its rings, its levels, PE in green and yellow; its jumper bars;
-        // its type and its part number.
+        Column::read(IN_SIZE.0, en!("cables.list.size"), Width::Initial(60.0)).long(en!("terminal_strips.plan.from_size")).align(Align::Right),
+        // The strip drawn: each terminal with its rings, its levels, PE in green and yellow.
         Column::set(POSITION.0, en!("commands.actions.terminal"), Width::Initial(140.0)).stays().align(Align::Center),
+        Column::read(TERMINAL_SIZE.0, en!("terminal_strips.plan.terminal_size"), Width::Initial(100.0)),
         Column::read(JUMPER_BARS.0, en!("terminal_strips.plan.jumper_bars_bridges"), Width::Initial(130.0)),
-        Column::read(TYPE.0, en!("terminal_strips.detail.terminal_type"), Width::Initial(150.0)).groupable(),
-        Column::read(PART.0, ecad_model::objects::fields::FieldId::StripNumber.label(), Width::Initial(130.0)).groupable(),
-        Column::read(ACCESSORY.0, en!("commands.actions.accessory"), Width::Initial(100.0)),
         Column::read(OUT_WIRE.0, en!("cables.list.wire"), Width::Initial(80.0)).long(en!("terminal_strips.plan.to_wire")),
-        Column::read(CORE.0, en!("cables.list.core"), Width::Initial(70.0)).long(en!("terminal_strips.plan.to_core")),
+        Column::read(OUT_SIZE.0, en!("cables.list.size"), Width::Initial(60.0)).long(en!("terminal_strips.plan.to_size")),
+        Column::read(CORE.0, en!("cables.list.core"), Width::Initial(60.0)).long(en!("terminal_strips.plan.to_core")),
         Column::read(CABLE.0, en!("cables.list.cable"), Width::Initial(70.0)).long(en!("terminal_strips.plan.to_cable")),
-        Column::read(OUT_TARGET.0, en!("cables.list.to"), Width::Initial(140.0)),
+        Column::read(OUT_TARGET.0, en!("cables.list.to"), Width::Initial(130.0)),
+        Column::read(LEVEL.0, en!("terminal_strips.detail.level"), Width::Initial(60.0)),
+        Column::read(TYPE.0, en!("terminal_strips.detail.terminal_type"), Width::Initial(180.0)).groupable(),
+        Column::read(PART.0, FieldId::StripNumber.label(), Width::Initial(130.0)).groupable(),
+        Column::read(ACCESSORY.0, en!("commands.actions.accessory"), Width::Initial(100.0)),
+        // Added where they are wanted.
+        Column::read(POTENTIAL.0, en!("wires.detail.potential"), Width::Initial(100.0)).groupable().off_until_ticked(),
+        Column::read(STATE.0, en!("plc.list.state"), Width::Initial(80.0)).groupable().off_until_ticked(),
+        Column::read(DESCRIPTION.0, en!("cables.editor.description"), Width::Initial(180.0)).off_until_ticked(),
+        Column::read(MANUFACTURER.0, FieldId::StripMaker.label(), Width::Initial(130.0)).groupable().off_until_ticked(),
+        Column::read(SUPPLIER.0, FieldId::StripSupplier.label(), Width::Initial(130.0)).groupable().off_until_ticked(),
+        Column::read(SUPPLIER_PART.0, FieldId::StripOrderCode.label(), Width::Initial(130.0)).off_until_ticked(),
         crate::checks::column::column(),
         Column::read(REST.0, "", Width::Remainder).holds(ecad_widgets::table::Holds::Page),
-    ]
-}
-
-/// The band captions over the plan's three parts.
-pub fn bands() -> Vec<ecad_widgets::table::Band> {
-    use ecad_widgets::table::Band;
-    vec![
-        Band { caption: tr!("terminal_strips.plan.clamp_1_read_from_the_drawing"), first: PLACE, last: JUMPER_BARS },
-        Band { caption: tr!("terminal_strips.plan.the_strip_what_you_set"), first: POSITION, last: ACCESSORY },
-        Band { caption: tr!("terminal_strips.plan.clamp_2_read_from_the_drawing"), first: CABLE, last: OUT_TARGET },
     ]
 }
 
@@ -196,6 +210,25 @@ fn side(cells: Vec<&SideCell>, f: fn(&SideCell) -> Option<String>) -> String {
 /// A conductor's wire number, with its clamp from the third on.
 fn number(c: &SideCell) -> Option<String> {
     c.number_said().map(|t| crate::text::said(&t))
+}
+
+/// A conductor's cross-section; blank where nothing gives one.
+fn size(c: &SideCell) -> Option<String> {
+    Some(c.size.clone().unwrap_or_default())
+}
+
+/// What column `col` says of what a terminal is bought as; `None` for a column of something else.
+fn of_part(part: &PartLine, col: ColumnId) -> Option<String> {
+    let text = |v: Option<&str>| Some(v.unwrap_or_default().to_string());
+    match col {
+        PART => text(part.manufacturer_part_no()),
+        TERMINAL_SIZE => Some(part.wire_sizes.map(|r| r.to_string()).unwrap_or_default()),
+        DESCRIPTION => text(part.description.as_ref().map(|d| d.as_str())),
+        MANUFACTURER => text(part.manufacturer()),
+        SUPPLIER => text(part.supplier()),
+        SUPPLIER_PART => text(part.supplier_part_no()),
+        _ => None,
+    }
 }
 
 /// Strip `s`'s plan rows.
@@ -575,8 +608,8 @@ impl TableSource for TerminalStripPlanSource {
                 if col == POSITION {
                     return Cell::Terminal(term.clone());
                 }
-                if col == PART {
-                    return Cell::read(part.manufacturer_part_no().unwrap_or_default().to_string());
+                if let Some(said) = of_part(part, col) {
+                    return Cell::read(said);
                 }
                 if col == IN_CABLE || col == IN_CORE {
                     return side_cable(row.side(1), col == IN_CORE);
@@ -596,6 +629,10 @@ impl TableSource for TerminalStripPlanSource {
             }
             IN_TARGET => Cell::read(side(row.side(1), |c| c.target.clone())),
             IN_WIRE => Cell::read(side(row.side(1), number)),
+            IN_SIZE => Cell::read(side(row.side(1), size)),
+            OUT_SIZE => Cell::read(side(row.side(2), size)),
+            POTENTIAL => Cell::read(row.potential()),
+            STATE => Cell::read(crate::text::label(row.state())),
             POSITION if first && drawn => Cell::Input(row.label.clone()),
             POSITION if first => Cell::read(format!("{}{}", row.label, if marker { " \u{25ad}" } else { "" })),
             POSITION => Cell::Empty,

@@ -14,6 +14,7 @@ pub(crate) mod page_form;
 pub(crate) mod pages;
 mod plan_cables_on_the_demo;
 pub(crate) mod plan_print;
+mod rows_on_the_demo;
 mod strip_edited_on_the_demo;
 mod strip_page_on_the_demo;
 mod strip_tags_on_the_demo;

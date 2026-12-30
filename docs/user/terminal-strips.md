@@ -134,11 +134,19 @@ over, for this terminal alone (the strip's own setting is in its Properties). Dr
 Every strip's terminals in one read-only list, for a page, CSV or Excel, are on **Terminals ▸ Terminal list**: see
 [Reports](reports.md#device-list-terminal-list-and-io-list).
 
-**Terminals ▸ Strips** lists every strip and, under them, every position, drawn and spare, laid out as a terminal
-plan: clamp 1's columns (**From**, **Cable**, **Core**, **Wire**) towards the strip, the strip in the middle
-(**Terminal**, **Label**, **Level**, **Terminal type**, **Manufacturer Part No**, **Rating**, **Jumper bars, bridges**), clamp 2's columns (**Wire**,
-**Core**, **Cable**, **To**) away from it, and **Page**. **Terminal** gives a position another number or name (`N`, `PE1`, `20`), drawn or
-spare, and **Label** renames one level; **Rating** sets a fuse position's rating. Everything else is read from the drawing.
+**Terminals ▸ Strips** lists every strip, with a go-to beside its **Plan page**, and under them every terminal of the strip picked, drawn
+and spare, in the order it is wired:
+
+- **Page**, with its go-to, then clamp 1's side: **From**, **Cable**, **Core**, **Wire** and the wire's **Size**.
+- **Terminal**, its **Terminal size** (the sizes of wire its part takes) and its **Jumper bars, bridges**.
+- Clamp 2's side: **Wire**, **Size**, **Core**, **Cable** and **To**.
+- What it is: **Level**, **Terminal type**, **Manufacturer Part No**, **Accessory** and **Checks**.
+
+A cable or single wires can be on either side: the drawing says. **Size** is what the wire list has: the wire's own cross-section, its wire
+type's, or for a core its cable's. A size that nothing gives is blank. **Columns** adds **Potential**, **State** (drawn, free or spare),
+**Description**, **Manufacturer**, **Supplier** and **Supplier Part No** ([Columns](workspace.md#columns)).
+
+**Terminal** gives a position another number or name (`N`, `PE1`, `20`), drawn or spare.
 
 **Join it** stands under **From** or **To** where a line is drawn from that clamp and its other end is on nothing. If the end
 lies on another line, the two are joined at once. Otherwise the page opens at the open end: click the connection point it goes

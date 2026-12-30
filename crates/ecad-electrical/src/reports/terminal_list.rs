@@ -161,10 +161,7 @@ impl ListRows for TerminalColumn {
                 let one = |(n, clamps): (usize, Option<String>)| clamps.map_or(n.to_string(), |c| format!("{n} ({})", on_clamp(c)));
                 Cell::ok(b.bridge_clamps().map(one).collect::<Vec<_>>().join(", "))
             }
-            T::Potential => match &b.potentials {
-                [Some(a), Some(b)] if a != b => Cell::ok(format!("{a}, {b}")),
-                [a, b] => opt(a.as_ref().or(b.as_ref())),
-            },
+            T::Potential => Cell::ok(b.potential()),
             T::TerminalType => b.ty.type_cell(),
             T::State => Cell::word(b.state()),
             T::Rating => opt(b.rating.as_ref()).or_not_applicable(!b.breaks()),

@@ -215,12 +215,10 @@ stored. Each row is one level, grouped by position in plan order; a position who
 levels than are drawn shows **free** levels; positions the strip offers (`12`, `12+2PE`, `12+2PE+4x3`)
 with no drawn block are **spare**. Counts and BOM quantities are in positions.
 
-Which side a wire is on is derived per row, in this order: a cable core is **outside**; else the far
-device's location against the strip's; else the route's direction at the block (up or left is
-**inside**). The order puts the designer's facts (cables, locations) before geometry, which is only a
-guess.
+Which side a wire is on is the clamp it lands on in the drawing: clamp 1's wires are on one side of the row,
+clamp 2's on the other. What a wire is (a cable's core or a single wire) and where its far end is never decide a side.
 
-The row is laid out **inside | strip | outside**, mirrored, with the fields a person may edit (the
+The row is laid out **clamp 1 | strip | clamp 2**, mirrored, with the fields a person may edit (the
 position, a level's own label, a fuse rating, jumper bars, accessories) kept visibly apart from the
 derived ones. Strip pages draw the same rows, either as a table or as the strip graphic
 (`terminal_block.plan.style`, resolved page → project → built-in).

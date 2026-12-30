@@ -60,10 +60,7 @@ pub(crate) fn wire_cell(c: WireColumn, m: &ReportModels, r: &WireRow) -> Cell {
         WireColumn::To => Cell::opt(&r.to.text(style), || "Loose end.".into()),
         WireColumn::ToDevice => end_device(&r.to),
         WireColumn::ToLocation => end_loc(&r.to),
-        // The wire's own value or its wire type's; a core with neither has its cable's.
-        WireColumn::CrossSection => {
-            Cell::opt(&r.cross_section.clone().or_else(|| r.as_core.size.clone()), || "No cross-section, and its wire type gives none.".into())
-        }
+        WireColumn::CrossSection => Cell::opt(&r.size().cloned(), || "No cross-section, and its wire type gives none.".into()),
         WireColumn::Colour => match r.colour.as_ref().or(r.as_core.colour.as_ref()) {
             Some(c) => Cell::said(crate::language::colour(&ecad_model::connectivity::wiring::colour_text(m.colour_style, c))),
             None => Cell::unknown("No colour, and its wire type gives none.".into()),

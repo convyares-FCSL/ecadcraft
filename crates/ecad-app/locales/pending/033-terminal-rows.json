@@ -1,0 +1,17 @@
+{
+  "en": {
+    "terminal_strips.plan.from_size": "From size",
+    "terminal_strips.plan.to_size": "To size",
+    "terminal_strips.plan.terminal_size": "Terminal size"
+  },
+  "fr": {
+    "terminal_strips.plan.from_size": "Section côté départ",
+    "terminal_strips.plan.to_size": "Section côté arrivée",
+    "terminal_strips.plan.terminal_size": "Section de la borne"
+  },
+  "de": {
+    "terminal_strips.plan.from_size": "Querschnitt Herkunft",
+    "terminal_strips.plan.to_size": "Querschnitt Ziel",
+    "terminal_strips.plan.terminal_size": "Klemmenquerschnitt"
+  }
+}
