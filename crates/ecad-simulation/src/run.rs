@@ -5,10 +5,12 @@
 //!   moves at each of its times and is said to chatter; it never holds the program up.
 //! - It begins in the default state, as drawn: breakers, disconnects and supplies on, switches at rest, nothing cut and no fault, but for what
 //!   it is given ([`Begins::acts`]).
-//! - **Too much current:** a breaker trips after its time, or at once. Of several at the same moment one trips, and the
-//!   others begin their time again: after its time the one that is most over its rating, at once the one with the smallest
-//!   rating. Of two that are alike the one nearest the load does. A supply shuts down in the same way.
-//! - **A short circuit** trips the smallest breaker that carries it. With none that can open, the source itself shuts down.
+//! - **Too much current:** a breaker trips after its time, or at once. Of several at the same moment one trips: after its time the one that is
+//!   most over its rating, at once the one with the smallest rating. Of two that are alike the one nearest the load does. The others that
+//!   carry less once that one is off begin their time again, as they lie in the same way; what runs in another circuit runs on. A supply shuts
+//!   down in the same way.
+//! - **A short circuit** trips the smallest breaker that carries it, or its share of it where several lie side by side. With none that
+//!   can open, the source itself shuts down.
 //! - What tripped, shut down or broke stays so until a person puts it right.
 //! - A device is named by its place in the circuit ([`Part`]).
 //! - A device with electronics in it feels its supply, its inputs and its channels at the next step.
@@ -54,6 +56,11 @@ use values::Paths;
 
 /// The longest step, in milliseconds.
 const STEP_MS: u32 = 5;
+/// What carries this part of a short circuit lies in its way: over three phases, or beside others, a pole has less than the whole of it. A load
+/// draws far less.
+const OF_A_SHORT: f64 = 0.05;
+/// A current that keeps this part of it when something is off does not come from there: it moves by the rounding and the source alone.
+const KEPT: f64 = 0.99;
 
 /// What a person or a test does to a circuit.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -656,14 +663,12 @@ impl Run {
         changed |= self.release();
         let due = self.parts.iter().enumerate().filter_map(|(d, p)| Some((d, p.is_due(d, &self.solution, &self.figures)?)));
         let due: Vec<(usize, f64)> = due.collect();
-        if let Some(worst) = self.first_to_open(&due) {
-            for (device, part) in self.parts.iter_mut().enumerate() {
-                if device == worst {
-                    part.trip_after_its_time(device, &self.solution);
-                } else {
-                    part.starts_anew();
-                }
+        let worst = self.first_to_open(&due);
+        if let Some(worst) = worst {
+            for device in self.in_one_way_with(worst) {
+                self.parts.get_mut(device).into_iter().for_each(Standing::starts_anew);
             }
+            self.parts.get_mut(worst).into_iter().for_each(|part| part.trip_after_its_time(worst, &self.solution));
             changed = true;
         }
         if changed {
@@ -674,6 +679,22 @@ impl Run {
         } else if !changed && (is_first || self.notices.iter().any(|n| n.what == What::Chatters)) {
             self.tell();
         }
+    }
+
+    /// What carries too much for some time already and carries less with the poles of `device` open, or its output gone. An overload relay opens
+    /// none itself: what it stops is what goes through it.
+    fn in_one_way_with(&self, device: usize) -> Vec<usize> {
+        let over = |(d, part): (usize, &Standing)| part.over(d, &self.solution).filter(|(ran_ms, _)| *ran_ms > 0).map(|(_, amps)| (d, amps));
+        let all: Vec<(usize, f64)> = self.parts.iter().enumerate().filter_map(over).filter(|(d, _)| *d != device).collect();
+        if all.is_empty() {
+            return Vec::new();
+        }
+        let mut setting = self.setting();
+        setting.closed.get_mut(device).into_iter().flatten().for_each(|closed| *closed = false);
+        setting.supplies.get_mut(device).into_iter().for_each(|gives| *gives = false);
+        let without = solve_on(&self.shape, &self.circuit, &setting, Some(&self.solution));
+        let amps = |d: usize| self.parts.get(d).and_then(|part| part.over(d, &without)).map_or(0.0, |(_, amps)| amps);
+        all.into_iter().filter(|(d, was)| amps(*d) < KEPT * was).map(|(d, _)| d).collect()
     }
 
     /// Has each release that is due trip its breakers. Whether one tripped.
@@ -767,8 +788,7 @@ impl Run {
             let Standing::Breaker(b) = part else { continue };
             let Some(rated) = b.made.rated.filter(|_| b.may_trip()) else { continue };
             let amps = b.amps(device, &self.solution);
-            // Over three phases a pole carries less than the whole of it.
-            let trip = if b.switches && short.is_some_and(|short| amps >= short / 2.0) {
+            let trip = if b.switches && short.is_some_and(|short| amps >= short * OF_A_SHORT) {
                 Trip::Short { amps, rated }
             } else if b.made.at_once.is_some_and(|times| amps > 0.0 && amps >= times * rated) {
                 Trip::AtOnce { amps, rated }

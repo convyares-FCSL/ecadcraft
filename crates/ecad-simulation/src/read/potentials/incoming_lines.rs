@@ -2,6 +2,8 @@
 //!
 //! # Semantics
 //! - What they are is in [`potentials`](super): which lines come in, and which way back belongs to which.
+//! - **A way back that belongs to another supply** is right where the two are to be chosen between: when both lead to one place, each through
+//!   something that opens, a load there goes back by it whichever it has. That is a change-over, and nothing is told.
 //! - What nothing says of the ways back is the same for every line with one supply typed, so it is worked out once for each such supply.
 
 use super::super::steps::{Step, count};
@@ -24,6 +26,16 @@ struct Incoming<'p> {
     returns: Vec<PotentialId>,
     ties: Ties,
     lines: Vec<&'p PotentialDef>,
+}
+
+/// The supplies that come in, and what is told of them.
+pub(super) struct Comes {
+    /// The conductors of each.
+    pub(super) mains: Vec<Vec<(PotentialId, Volts)>>,
+    /// What is not known of their ways back.
+    pub(super) doubts: Vec<Doubt>,
+    /// The lines with one phase each, those with the same volts together.
+    pub(super) one_phase: Vec<Vec<PotentialId>>,
 }
 
 /// Whether way back `p` is one for DC where `s` is DC, or for AC where it is AC: by the supply typed for it, else by its kind.
@@ -90,8 +102,8 @@ impl<'p> Returns<'p> {
 }
 
 impl Potentials<'_, '_> {
-    /// The conductors of each mains, and what is not known of their ways back.
-    pub(super) fn mains(&self) -> (Vec<Vec<(PotentialId, Volts)>>, Vec<Doubt>) {
+    /// The supplies that come in.
+    pub(super) fn mains(&self) -> Comes {
         let drawn = |p: &&PotentialDef| !self.nets_of(p).is_empty();
         let mut out: Vec<Incoming<'_>> = Vec::new();
         let mut ways_back = self.returns();
@@ -132,6 +144,16 @@ impl Potentials<'_, '_> {
             }
         }
         let doubts = self.doubt_returns(&mut out, &mut ways_back);
+        let mut one_phase: Vec<(f64, Vec<PotentialId>)> = Vec::new();
+        for x in &out {
+            let Supply::Ac1 { line_to_neutral, line_to_line: None, .. } = x.supply else { continue };
+            let lines = x.lines.iter().filter(|p| drawn(p)).map(|p| p.id);
+            match one_phase.iter_mut().find(|(volts, _)| *volts == line_to_neutral.0) {
+                Some((_, all)) => all.extend(lines),
+                None => one_phase.push((line_to_neutral.0, lines.collect())),
+            }
+        }
+        let one_phase = one_phase.into_iter().map(|(_, lines)| lines).filter(|lines| lines.len() > 1).collect();
         let conductors = |Incoming { supply, returns, mut lines, .. }: Incoming<'_>| {
             // A table with more lines than the supply has phases (`L` beside `L1` to `L3`): those that are drawn count.
             if lines.len() > 3 {
@@ -141,7 +163,7 @@ impl Potentials<'_, '_> {
             let lines: Vec<_> = lines.collect();
             (!lines.is_empty()).then(|| lines.into_iter().chain(returns.into_iter().map(|r| (r, Volts::default()))).collect())
         };
-        (out.into_iter().filter_map(conductors).collect(), doubts)
+        Comes { mains: out.into_iter().filter_map(conductors).collect(), doubts, one_phase }
     }
 
     /// The ways back that are drawn.
@@ -174,6 +196,12 @@ impl Potentials<'_, '_> {
             }
         }
         let mut out = Vec::new();
+        let anothers: BTreeSet<PotentialId> = all.iter().filter(|x| x.ties == Ties::Anothers).flat_map(|x| x.returns.iter().copied()).collect();
+        let meet: BTreeMap<PotentialId, BTreeSet<NetKey>> = anothers.into_iter().map(|r| (r, self.leads_where(r, all))).collect();
+        let is_to_choose = |x: &Incoming<'_>| {
+            let nets = || x.lines.iter().flat_map(|p| self.nets_of(p));
+            x.returns.iter().filter_map(|r| meet.get(r)).any(|meet| nets().any(|n| meet.contains(n)))
+        };
         for (i, x) in all.iter_mut().enumerate() {
             let Some(line) = drawn(x) else { continue };
             let is_shared = x.ties == Ties::Free && x.returns.iter().filter_map(|r| with.get(r)).flatten().any(|other| *other != i);
@@ -181,10 +209,25 @@ impl Potentials<'_, '_> {
             if could.len() > 1 {
                 x.returns.clone_from(&could);
                 out.push(Doubt::SeveralReturns { line, returns: could });
-            } else if x.ties == Ties::Anothers {
+            } else if x.ties == Ties::Anothers && !is_to_choose(x) {
                 out.push(Doubt::AnothersReturn { line, returns: x.returns.clone() });
             }
         }
         out
+    }
+
+    /// The nets that lead to where the supply of way back `r`, one of `all` or one that is drawn, leads too.
+    fn leads_where(&self, r: PotentialId, all: &[Incoming<'_>]) -> BTreeSet<NetKey> {
+        let is_own = |x: &&Incoming<'_>| x.ties == Ties::Known && x.returns.contains(&r);
+        let mut from: Vec<NetKey> = all.iter().filter(is_own).flat_map(|x| x.lines.iter().flat_map(|p| self.nets_of(p)).copied()).collect();
+        let doc = &self.source.doc;
+        let made_by = |n: &NetKey| {
+            let points = doc.connectivity().net(*n).into_iter().flat_map(|net| &net.connection_points);
+            points.filter(|t| self.outputs.contains(t)).filter_map(|t| doc.connection_points().get(t)?.device()).collect::<Vec<_>>()
+        };
+        let back = self.nets.get(&r).map(Vec::as_slice).unwrap_or_default();
+        let makers: BTreeSet<DeviceId> = back.iter().filter(|n| self.made.contains(n)).flat_map(made_by).collect();
+        from.extend(self.made.iter().filter(|n| !back.contains(n) && made_by(n).iter().any(|c| makers.contains(c))));
+        self.leads.leading_to(self.past(from))
     }
 }
