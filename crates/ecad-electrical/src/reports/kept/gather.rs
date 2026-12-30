@@ -243,31 +243,29 @@ impl ReportModels {
         let part = |f: crate::cables::CableField| clean(crate::cables::part_value(doc, k, f).map(|(v, _)| v).as_deref());
         let (heads, count) = read::cable_cores(doc, k, cab);
         let o = crate::cables::ends(doc, k);
-        let mut missing = false;
-        // The devices at the cores' ends, per location, at each end.
-        let mut at_end: [BTreeMap<(LocKey, String), BTreeSet<((String, u64, String), DeviceId)>>; 2] = [BTreeMap::new(), BTreeMap::new()];
+        // The devices at the cores' ends, per location, at each end; those with no location last.
+        type AtEnd = BTreeMap<(LocKey, Option<String>), BTreeSet<((String, u64, String), DeviceId)>>;
+        let mut at_end: [AtEnd; 2] = [BTreeMap::new(), BTreeMap::new()];
         for (c, side) in &o.side {
             let (loc, tag) = match self.devices.get(c) {
                 Some(d) => (d.location.value.clone(), d.tag.clone()),
                 None => (locations::resolve(doc, *c).value, crate::devices::tags::tag_shown_of(doc, *c).unwrap_or_else(|| "?".into())),
             };
-            match loc {
-                Some(l) => {
-                    at_end[side.slot()].entry((loc_key(Some(&l)), l)).or_default().insert((tag_key(&tag), *c));
-                }
-                None => missing = true,
-            }
+            at_end[side.slot()].entry((loc_key(loc.as_deref()), loc)).or_default().insert((tag_key(&tag), *c));
         }
+        // An end's locations, when every device there has one.
         let places = |i: usize| -> Option<String> {
-            let v: Vec<&str> = at_end[i].keys().map(|(_, l)| l.as_str()).collect();
+            let v: Vec<&str> = at_end[i].keys().map(|(_, l)| l.as_deref()).collect::<Option<_>>()?;
             (!v.is_empty()).then(|| v.join(", "))
         };
         let tags_at = |i: usize| -> Vec<String> { at_end[i].values().flatten().map(|((_, _, t), _)| t.clone()).collect() };
-        let (from, to, reason) = match (missing, o.side.is_empty()) {
-            (true, _) => (None, None, Some("A device at one of its cores' ends has no location.".to_string())),
-            (false, true) => (None, None, Some("No core ends at a device.".to_string())),
-            (false, false) => (places(0), places(1), None),
+        let missing = at_end.iter().any(|e| e.keys().any(|(_, l)| l.is_none()));
+        let reason = match (missing, o.side.is_empty()) {
+            (true, _) => Some("A device at one of its cores' ends has no location.".to_string()),
+            (false, true) => Some("No core ends at a device.".to_string()),
+            (false, false) => None,
         };
+        let (from, to) = (places(0), places(1));
         let (from_devices, to_devices) = (tags_at(0), tags_at(1));
         let reversed: Vec<bool> = heads.iter().map(|m| m.wire().is_some_and(|w| o.reversed.contains(&w))).collect();
         Some(CableRow {

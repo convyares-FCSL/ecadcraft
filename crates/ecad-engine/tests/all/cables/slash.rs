@@ -320,7 +320,9 @@ fn refusals_write_nothing_and_say_why() {
         (
             "a wire already in a cable",
             json!({"from": [40, 3], "to": [40, 7]}),
-            format!("Wire W5 is already in cable {cable_tag}; a wire can be in only one cable. Nothing was created."),
+            format!(
+                "Wire W5 is already in cable {cable_tag}; a wire can be in only one cable. For another cable, draw a second line beside it. Nothing was created."
+            ),
         ),
         ("empty space", json!({"from": [100, 100], "to": [110, 110]}), "The slash crosses no wires; nothing was created.".into()),
         (
@@ -968,7 +970,7 @@ fn refusals_leave_the_head_unchanged_with_a_clear_message() {
             assert!(e.starts_with("Wire "), "{e}");
             // The cable has a tag, and the message names it.
             assert!(e.contains("cable -W"), "{what}: names the cable: {e}");
-            assert!(e.ends_with("; a wire can be in only one cable. Nothing was created."), "{e}");
+            assert!(e.ends_with("; a wire can be in only one cable. For another cable, draw a second line beside it. Nothing was created."), "{e}");
         }
     }
     // A slash over W5 and a free wire is refused as a whole (no partial cable).
@@ -982,7 +984,12 @@ fn refusals_leave_the_head_unchanged_with_a_clear_message() {
     f.h.run("wirenumber", json!({"wire": w5, "value": "W5"})).unwrap();
     f.h.run("setprop", json!({"cable": k.hex(), "key": "tag", "value": "C1"})).unwrap();
     let e = slash(&mut f.h, (40.0, 3.0), (40.0, 7.0)).unwrap_err();
-    assert!(e.contains("Wire W5 is already in cable -C01; a wire can be in only one cable. Nothing was created."), "{e}");
+    assert!(
+        e.contains(
+            "Wire W5 is already in cable -C01; a wire can be in only one cable. For another cable, draw a second line beside it. Nothing was created."
+        ),
+        "{e}"
+    );
 }
 
 /// Interactive: a refused second point writes nothing, echoes the message and keeps the first

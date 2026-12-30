@@ -682,6 +682,7 @@ impl Document {
         }
         for r in &touched.routes {
             cables.extend(referrers(&ix.route_cables, r));
+            cables.extend(referrers(&ix.line_cables, r));
         }
         for id in &cables {
             if let Some(c) = self.cables.get(id) {
@@ -1126,6 +1127,14 @@ impl Document {
                     self.representations_showing(*t).filter(|(_, r)| r.subject == Subject::Cable(id) && r.role == crate::Role::Reference).count();
                 if placed != 1 {
                     return bad(format!("cable {id}'s point {t} is placed by {placed} references, not one"));
+                }
+            }
+            if let Some(line) = m.line {
+                if m.wire().is_none() {
+                    return bad(format!("cable {id} has a core along line {line} with no wire"));
+                }
+                if !self.routes.contains_key(&line) {
+                    return bad(format!("cable {id} has a core along missing line {line}"));
                 }
             }
             match m.position {

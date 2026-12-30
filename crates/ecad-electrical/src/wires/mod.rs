@@ -57,6 +57,7 @@ pub mod labels;
 pub mod minimum;
 pub mod multi;
 pub mod order_numbers;
+pub mod parted;
 pub mod placing;
 pub mod pulses;
 pub mod router;

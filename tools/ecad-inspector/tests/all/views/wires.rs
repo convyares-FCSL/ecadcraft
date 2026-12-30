@@ -209,6 +209,55 @@ fn core_positions_are_shown_raw_and_readable() {
 }
 
 #[test]
+fn the_line_a_core_runs_along_is_shown_raw_and_readable() {
+    use ecad_model::{Cable, CableId, Core, PageId, Pt, Route, RouteEnd, RouteId, WireId};
+    let dir = TempDir::new("core-line");
+    let mut l = history();
+    let page: PageId = *l.document().page_order().first().unwrap();
+    let mut ids = IdAllocator::seeded(75);
+    let (k, line, a, b): (CableId, RouteId, DeviceId, DeviceId) = (ids.fresh(), ids.fresh(), ids.fresh(), ids.fresh());
+    let ends: [ConnectionPointId; 2] = [ids.fresh(), ids.fresh()];
+    let point = |owner: DeviceId| ConnectionPoint {
+        owner: owner.into(),
+        label: Some("1".parse().unwrap()),
+        key: Some("1".parse().unwrap()),
+        accepts: Default::default(),
+        polarity: None,
+        protective_earth: false,
+        not_used: false,
+        heading: None,
+        seat: None,
+        test_pulse: None,
+        role: None,
+    };
+    let drawn = Route::new(page, vec![Pt::new(0.0, 0.0), Pt::new(40.0, 0.0)], ends.map(RouteEnd::Point));
+    let ops = vec![
+        Op::CreateDevice { id: a, device: Device::default() },
+        Op::CreateDevice { id: b, device: Device::default() },
+        Op::AddConnectionPoint { id: ends[0], connection_point: point(a) },
+        Op::AddConnectionPoint { id: ends[1], connection_point: point(b) },
+        Op::AddRoute { id: line, route: drawn },
+    ];
+    l.commit(Author::User, "wire", ops).unwrap();
+    let w: WireId = *l.document().wires().iter().find(|(_, x)| x.ends.contains(&ends[0])).expect("the line's wire").0;
+    let core = Core { line: Some(line), ..Core::on_wire(w, ecad_model::CoreLabel::new("1").ok()) };
+    l.commit(Author::User, "slash", vec![Op::CreateCable { id: k, cable: Cable { cores: vec![core], ..Cable::default() } }]).unwrap();
+    let path = written(&dir, &l);
+    let f = FileSource::from_path(&path);
+    assert!(matches!(f.wait_verified(Duration::from_secs(60)), VerifyState::Done { .. }));
+    let s = Some(&f as &dyn Source);
+    let rows = ask(s, serde_json::json!({"op": "rows", "table": "transactions", "count": 1000}));
+    let key = rows["ok"]["rows"].as_array().and_then(|r| r.last()).and_then(|r| r["key"].as_str().map(str::to_string)).unwrap();
+    let readable = ask(s, serde_json::json!({"op": "row", "table": "transactions", "key": key, "form": "readable"}));
+    let text = readable["ok"]["decoded"].to_string();
+    assert!(text.contains("\"line\"") && text.contains(&line.hex()), "{text}");
+    let raw = ask(s, serde_json::json!({"op": "row", "table": "transactions", "key": key, "form": "raw"}));
+    assert!(raw["ok"]["hex"].as_str().is_some_and(|h| !h.is_empty()), "the raw row");
+    let cables = ask(s, serde_json::json!({"op": "cables"})).to_string();
+    assert!(cables.contains(&format!("\"line\":\"{}\"", line.short())), "{cables}");
+}
+
+#[test]
 fn number_by_and_its_settings_op_are_shown_raw_and_readable() {
     // `wiring.number_by` in the Project view and in the settings op.
     let dir = TempDir::new("072d-number-by");

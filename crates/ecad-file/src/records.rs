@@ -513,6 +513,9 @@ pub struct Core {
     pub colours: Option<m::objects::wire::Colours>,
     pub purpose: Purpose,
     pub position: CorePosition,
+    /// The line the core's wire runs along; left out while the core is on no wire, or none was named.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line: Option<RouteId>,
     /// The core's named points on the cable's references.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub through: Vec<m::ConnectionPointId>,
@@ -1708,6 +1711,7 @@ impl From<&m::Core> for Core {
             colours: c.colours.clone(),
             purpose: c.purpose.into(),
             position: c.position.into(),
+            line: c.line,
             through: c.through.clone(),
             size: c.size,
             group: c.group,
@@ -2154,6 +2158,7 @@ impl From<Core> for m::Core {
             colours: c.colours,
             purpose: c.purpose.into(),
             position: c.position.into(),
+            line: c.line,
             through: c.through,
             size: c.size,
             group: c.group,

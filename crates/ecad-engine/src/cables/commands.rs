@@ -166,12 +166,13 @@ impl Command for Cableslash {
                     let style = plain_style(p);
                     let plan = rules::slash_new(&p.ledger, &mut p.ids, &mut p.indexes.tag_high, page, style, from, to, &found, &said)?;
                     p.apply_edit(pg, "cableslash", "Cable", plan.ops)?;
+                    let members = ecad_electrical::cables::slash::placed(p.ledger.document(), &found.members);
                     Ok(CableslashReply::New {
                         cable: plan.cable,
                         item: plan.item,
                         representation: plan.rep,
-                        wires: rules::crossing_wires(&found.members),
-                        lines: rules::crossing_lines(&found.members),
+                        wires: rules::crossing_wires(&members),
+                        lines: rules::crossing_lines(&members),
                         ignored: found.ignored.iter().map(|(i, _)| *i).collect(),
                         touched: found.touched.clone(),
                     })
@@ -659,12 +660,13 @@ pub(crate) fn run_slash_assign(
     let style = crate::commands::plain_style(p);
     let plan = ecad_electrical::cables::commands::draw::plan_slash_assign(p.ledger.document(), &mut p.ids, page, style, k, from, to, found)?;
     p.apply_edit(pg, "cableslash", "Cable", plan.ops)?;
+    let members = ecad_electrical::cables::slash::placed(p.ledger.document(), &found.members);
     Ok(CableslashReply::Assigned {
         cable: k,
         item: plan.item,
         representation: plan.rep,
-        wires: rules::crossing_wires(&found.members),
-        lines: rules::crossing_lines(&found.members),
+        wires: rules::crossing_wires(&members),
+        lines: rules::crossing_lines(&members),
         cores: plan.cores,
         ignored: found.ignored.iter().map(|(i, _)| *i).collect(),
         touched: found.touched.clone(),

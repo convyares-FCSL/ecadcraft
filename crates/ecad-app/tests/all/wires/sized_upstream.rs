@@ -311,3 +311,32 @@ fn power_and_the_count_of_unrated_wires_know_a_transformer() {
     assert_eq!(count(h), rated + 1, "the wire from the transformer has none");
     same_afresh(h);
 }
+
+/// Two cables side by side between the same two clamps: with no size and length for each, nobody knows how they share, so each is
+/// sized for all of it (docs/user/cables.md, "Cables side by side").
+#[test]
+fn cores_side_by_side_have_no_share_that_is_not_known() {
+    let (_tmp, mut h) = demo(Deltas::default());
+    let h = &mut h;
+    let page = page(h, &[("psu", "G95", [100.0, 250.0]), ("lamp", "H95", [70.0, 130.0])]);
+    set(h, "G95", "rating.current", json!("40 A"));
+    let ([in1, out1], _) = clamps(h, page, "terminal_block_disconnect", [70.0, 215.0]);
+    let ([in2, out2], _) = clamps(h, page, "terminal_block_disconnect", [70.0, 180.0]);
+    let (plus, x1) = (pin(h, page, "G95", "+"), pin(h, page, "H95", "X1"));
+    line(h, &[plus, [plus[0], 235.0], [in1[0], 235.0], in1], Some("24V")).unwrap();
+    line(h, &[out1, in2], None).unwrap();
+    line(h, &[out2, x1], None).unwrap();
+    let mid = (out1[1] + in2[1]) / 2.0;
+    let beside = json!({"points": [out1, [out1[0], mid + 4.0], [40.0, mid + 4.0], [40.0, mid - 4.0], [in2[0], mid - 4.0], in2]});
+    run(h, "wire", beside);
+    run(h, "cableslash", json!({"from": [out1[0] - 3.0, mid], "to": [out1[0] + 3.0, mid], "tag": "-W95"}));
+    run(h, "cableslash", json!({"from": [37.0, mid], "to": [43.0, mid], "tag": "-W96"}));
+    let d = doc(h);
+    let core = |tag: &str| d.cables().values().find(|c| c.tag_shown().is_some_and(|t| t.contains(tag))).and_then(|c| c.cores[0].wire()).unwrap();
+    let cores = ["W95", "W96"].map(core);
+    assert_ne!(cores[0], cores[1]);
+    for w in cores {
+        assert_eq!((amps(h, w), sized(h, w)["in_parallel"].clone()), (40.0, Value::Null));
+    }
+    same_afresh(h);
+}

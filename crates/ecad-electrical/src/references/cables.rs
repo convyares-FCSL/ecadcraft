@@ -22,6 +22,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::CmdError;
+use crate::cables::slash::Crossing;
 use ecad_model::connectivity::derive::{CableReference, cable_references, cable_references_of};
 use ecad_model::{
     CableId, ConnectionPointId, CorePosition, Document, End, ItemId, LengthUnit, Op, PageId, Pt, Representation, RepresentationId, RouteEnd, RouteId,
@@ -1116,16 +1117,21 @@ pub struct SlashOnto {
 /// # Errors
 /// A crossed line in another cable; more new lines than the offer's free cores; more cores
 /// placed than a cable holds. Nothing is written then.
-pub fn plan_slash_continue(doc: &Document, cable: CableId, crossed: &[CorePosition]) -> Result<SlashOnto, CmdError> {
+pub fn plan_slash_continue(doc: &Document, cable: CableId, crossed: &[Crossing]) -> Result<SlashOnto, CmdError> {
     let c = doc.cables().get(&cable).ok_or(CmdError::NotFound(ecad_model::Noun::Cable))?;
     let tag = title(doc, cable);
     let mut out = Vec::with_capacity(crossed.len());
     let mut shows = BTreeSet::new();
     let mut new = Vec::new();
     let mut not = Vec::new();
-    for at in crossed {
+    let mut unsaid: BTreeMap<ecad_model::CoreId, ecad_model::RouteId> = BTreeMap::new();
+    for Crossing { route, position: at, .. } in crossed {
         if let Some(m) = c.cores.iter().find(|m| m.position == *at && *at != CorePosition::Unplaced) {
             shows.insert(m.id);
+            // The slash says which line a core put on its wire with none named runs along.
+            if m.wire().is_some() && m.line.is_none() {
+                unsaid.insert(m.id, *route);
+            }
             out.push(Continued { position: *at, core: m.label_str().map(str::to_string) });
             continue;
         }
@@ -1137,7 +1143,7 @@ pub fn plan_slash_continue(doc: &Document, cable: CableId, crossed: &[CorePositi
                 CorePosition::Route { .. } | CorePosition::Unplaced => format!("A line it crosses is a core of {}.", title(doc, other)),
             }),
             None => {
-                new.push(out.len());
+                new.push((out.len(), *route));
                 out.push(Continued { position: *at, core: None });
             }
         }
@@ -1148,11 +1154,11 @@ pub fn plan_slash_continue(doc: &Document, cable: CableId, crossed: &[CorePositi
         if more > 0 {
             lines.push(format!("+{more}"));
         }
-        lines.push(format!("Nothing was changed; a wire is a core of one cable only, so slash only {tag}'s wires and free ones."));
+        lines.push(format!("Nothing was changed; a wire is a core of one cable only, so slash only {tag}'s wires and free ones, or draw a second line beside one that is taken."));
         return Err(CmdError::refused(lines.join("\n")));
     }
     let mut ops = Vec::new();
-    if !new.is_empty() {
+    if !new.is_empty() || !unsaid.is_empty() {
         let placed = c.cores.iter().filter(|m| m.position != CorePosition::Unplaced).count();
         if placed + new.len() > crate::cables::slash::MAX_CABLE_MEMBERS {
             return Err(crate::cables::commands::cables::too_many());
@@ -1162,10 +1168,13 @@ pub fn plan_slash_continue(doc: &Document, cable: CableId, crossed: &[CorePositi
             None => vec![None; new.len()],
         };
         let mut after = c.clone();
-        for (i, label) in new.iter().zip(labels) {
+        for m in &mut after.cores {
+            m.line = m.line.or(unsaid.get(&m.id).copied());
+        }
+        for ((i, line), label) in new.iter().zip(labels) {
             let Some(m) = out.get_mut(*i) else { continue };
             let stored = label.as_deref().and_then(|l| ecad_model::CoreLabel::new(l).ok());
-            shows.insert(crate::styles::cable::place_core(&mut after, stored, m.position));
+            shows.insert(crate::styles::cable::place_core(&mut after, stored, m.position, Some(*line)));
             m.core = label;
         }
         ops.extend(Op::modify_cable(cable, c, after));

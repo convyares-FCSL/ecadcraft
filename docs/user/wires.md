@@ -77,7 +77,7 @@ wire, its two connection points and their names.
 **A T.** A line that ends on the middle of another line joins that net. A dot is drawn there, on
 screen and in print, or an angle (below). It is drawn from the lines, never stored: it moves and goes with its
 line, and cannot be erased or moved on its own. Hovering the line says which wire its end joins
-(`End B joins wire 3 (a T).`). Crossing lines never join.
+(`End B joins wire 3 (a T).`). Crossing lines never join. Lines that leave one point along each other have a dot too, where they part.
 
 **The order they are wired in.** The wires follow the lines as they stand, whatever order you drew them in:
 

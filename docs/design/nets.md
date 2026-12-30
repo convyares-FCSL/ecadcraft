@@ -32,6 +32,20 @@ next. A point with no room for a second wire is linked to the nearest one in the
 what it takes only where the lines leave no other way. Lines in a loop are walked round once.
 Lengths play no other part.
 
+A net has one wire fewer than its points, and one more for each cable's core whose own line closes a loop. A core keeps the line it
+runs along (`Core::line`), set wherever a core is put on a drawn line, so two cables between the same two points are told apart by
+what was drawn and not by a guess. The rules:
+
+- The extra wire comes after the others in the net's order. It has its own ends, core, length and id, and the net's number.
+- A core named onto a wire without a line has none, and closes no loop. Lines without a core close none either.
+- A line that is moved, joined or gets another id hands its core on with its wire. Parted by a device or a T, the core's line is the
+  piece its slash crosses.
+- A core whose line is erased comes off its wire and stays in its cable, not placed. No other core moves onto or off a wire for it.
+- One line carries one cable. A second cable needs a second line.
+- Two branches that each put a core on a line of the same pair are both right: the merge gives the second its extra wire.
+
+Why the line is stored: a second conductor between two points is real, and nothing but the line drawn for it says which cable it is.
+
 A person can choose another order. Each wire of the net then keeps the end it is wired from, and the net keeps those wires
 through every edit until the choice is cleared: a point that leaves is cut out and its neighbours joined, a point that joins is
 wired as the walk has it. The choice is on the wires, so it saves, merges and undoes as they do. It is never refused for the wires

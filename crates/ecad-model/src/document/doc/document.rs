@@ -1137,6 +1137,12 @@ impl Document {
         referrers(&self.index.route_cables, &r).collect()
     }
 
+    /// The cores on a wire that runs along line `r`: each with its cable and wire.
+    pub fn cores_along(&self, r: RouteId) -> impl Iterator<Item = (CableId, &crate::Core, WireId)> + '_ {
+        let cores = move |k: CableId| self.cables.get(&k).into_iter().flat_map(|c| &c.cores).filter(move |m| m.line == Some(r));
+        referrers(&self.index.line_cables, &r).flat_map(move |k| cores(k).filter_map(move |m| Some((k, m, m.wire()?))))
+    }
+
     /// The cable and core index whose named point `t` is (a point of a cable reference), through the index.
     pub fn cable_point(&self, t: ConnectionPointId) -> Option<(CableId, usize)> {
         referrers(&self.index.cable_points, &t).next()

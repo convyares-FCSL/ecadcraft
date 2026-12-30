@@ -1476,10 +1476,14 @@ impl<'a> PageIndex<'a> {
                         idx.prims.entry(at).or_default().extend(r.items.iter().filter_map(prim));
                         idx.items.entry(at).or_default().extend(r.items.iter().filter_map(|i| Some((*i, prim(i)?))));
                         let Some(p) = r.items.first().and_then(prim).filter(|p| p.path_ends().is_some()) else { continue };
-                        // The line running straight between the wire's two points wins.
+                        // The core's own line wins, then one running straight between the wire's two points.
+                        let own = |r: RouteId| doc.cores_along(r).any(|(_, _, o)| o == w);
+                        if idx.routes.get(&at).is_some_and(|(r, _)| own(*r)) {
+                            continue;
+                        }
                         let direct =
                             route.zip(doc.wires().get(&w)).is_some_and(|(x, c)| c.ends.iter().all(|t| x.ends.contains(&RouteEnd::Point(*t))));
-                        if direct || !idx.routes.contains_key(&at) {
+                        if own(x) || direct || !idx.routes.contains_key(&at) {
                             idx.routes.insert(at, (x, p));
                         }
                     }

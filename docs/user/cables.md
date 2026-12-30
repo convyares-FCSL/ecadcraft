@@ -43,7 +43,8 @@ them, from its first point; the order means nothing else. A line with no wire ye
 too: its core moves onto the wire when the line is finished.
 
 **One cable per wire.** A slash across a wire already in a cable is refused: `Wire … is already in
-cable …; a wire can be in only one cable.` The prompt stays, so you can try another point.
+cable …; a wire can be in only one cable. For another cable, draw a second line beside it.` The prompt stays, so you can try
+another point. The second line, straight between the same two points, takes the other cable: [Cables side by side](#cables-side-by-side).
 
 **An existing cable.** Type `C` (Cable) at the prompt, then a cable's tag, or Enter for **New**:
 the slash then assigns that cable. While the tool runs, Device properties lists **New cable**, the
@@ -123,11 +124,27 @@ whose core runs there, also beyond an arrow. A line drawn past the joint in one 
 moves along its own part. The short piece from the joint down to the pin belongs to both cables, and has no label of its own when it is part of
 a longer line; drawn as a line by itself, it names one of the two. A slash takes the core that runs where it crosses the line.
 
-**What it cannot list:** a net has one wire fewer than its points. Where two cables' cores both run between the same two of its
-points, or cables join its points in a ring, one of the cores is listed to another point of the net, or its cable is refused there. Checks says which: [Line missing from the wire list](checks/cables.md#line-missing-from-the-wire-list).
-
 Moving the end of a core's line onto another connection point keeps the core on that line, also where a drain lands on
 it.
+
+## Cables side by side
+
+Two cables can run between the same two points, such as two screens from shell -X01:2 to shell -X02:2, and cables can join their
+points in a ring. Draw a line for each core and slash each line with its own cable. Each core then has a line of its own in the wire
+list, the cable schedule and the connector and terminal reports, with its own two ends, cable, core and length. The wires share
+their net, so they have the same number, unless the project numbers each wire by itself. A terminal or pin counts them all: two
+screens on one shell are two wires on it.
+
+- **One line, one cable.** A second cable's slash on a line that has one is refused. Draw a second line beside it.
+- **Two lines with no cable on them** are one wire, however often they are drawn. A wire of its own comes with a cable's core.
+- **Erase a core's line** and that core comes off its wire. It stays in its cable, not placed, and the other cable's core stays as it
+  was. Undo gives both back.
+- **Move, bend or join the line**, and the core stays on it. A terminal put on the line parts it: the core stays on the piece its slash
+  crosses, and the other piece is a wire of its own.
+- **A core put on a wire by name**, typed or from a list, has no line of its own. Two of those between the same points cannot be told
+  apart by the drawing; slash their lines.
+
+What still has no line in the list is named by Checks: [Line missing from the wire list](checks/cables.md#line-missing-from-the-wire-list).
 
 ## Screen, pairs and length
 

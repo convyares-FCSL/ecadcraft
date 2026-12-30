@@ -283,7 +283,7 @@ pub(crate) fn fixture() -> Fixture {
     let screened: CableId = f.ids.fresh();
     let drain = Core { purpose: ecad_model::Purpose::Drain, ..Core::unplaced(ecad_model::CoreLabel::new("SLD").ok()) };
     // A slash across the wire, with the core it shows.
-    let core = Core::on_wire(w, ecad_model::CoreLabel::new("1").ok());
+    let core = Core { line: Some(route), ..Core::on_wire(w, ecad_model::CoreLabel::new("1").ok()) };
     let shows = Form::Slash { cores: [core.id].into() };
     let (slash, slash_rep): (ItemId, RepresentationId) = (f.ids.fresh(), f.ids.fresh());
     f.commit(

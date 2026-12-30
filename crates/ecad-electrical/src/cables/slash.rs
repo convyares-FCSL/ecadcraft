@@ -258,6 +258,17 @@ pub fn crossings(doc: &Document, page: PageId, from: Pt, to: Pt, tol: f64) -> Cr
         }
     }
     order(&mut out.members, tol);
+    // Lines side by side between two points are a core each: the first is the wire's, any other gets one of its own.
+    let mut first: BTreeMap<WireId, Vec<RouteId>> = BTreeMap::new();
+    for m in &mut out.members {
+        let Some(w) = m.position.wire() else { continue };
+        let there = first.entry(w).or_default();
+        if there.iter().any(|r| ecad_model::connectivity::wire_order::both_draw(doc, w, m.route, *r)) {
+            m.position = CorePosition::Route { route: m.route, landed: None };
+        } else {
+            there.push(m.route);
+        }
+    }
     // A wire drawn by several routes counts once, at its first crossing.
     let mut seen = BTreeSet::new();
     out.members.retain(|m| seen.insert(m.position));
@@ -267,6 +278,12 @@ pub fn crossings(doc: &Document, page: PageId, from: Pt, to: Pt, tol: f64) -> Cr
     ignored.sort_by(|x, y| x.0.total_cmp(&y.0).then(x.1.cmp(&y.1)));
     out.ignored = ignored.into_iter().map(|(_, i, at)| (i, at)).collect();
     out
+}
+
+/// `members` as they are once their cores are placed: one that was on its line for want of a wire has its own.
+pub fn placed(doc: &Document, members: &[Crossing]) -> Vec<Crossing> {
+    let now = |m: &Crossing| if m.position.wire().is_some() { m.position } else { ecad_model::connectivity::wire_order::core_position(doc, m.route) };
+    members.iter().map(|m| Crossing { position: now(m), ..*m }).collect()
 }
 
 /// The crossed lines that already have a core in a cable, each with the first such cable.
@@ -596,11 +613,18 @@ pub(crate) fn already_in_cable(doc: &Document, blocked: &[(CorePosition, CableId
     match blocked {
         [(w, k)] => {
             let word = if w.wire().is_some() { "Wire " } else { "The " };
-            format!("{word}{} is already in {}; a wire can be in only one cable. {tail}", bare_position_name(doc, *w), cable_label(doc, *k))
+            format!(
+                "{word}{} is already in {}; a wire can be in only one cable. For another cable, draw a second line beside it. {tail}",
+                bare_position_name(doc, *w),
+                cable_label(doc, *k)
+            )
         }
         _ => {
             let names: Vec<String> = blocked.iter().map(|(w, _)| bare_position_name(doc, *w)).collect();
-            format!("Wires {} are already in a cable; a wire can be in only one cable. {tail}", name_list(&names))
+            format!(
+                "Wires {} are already in a cable; a wire can be in only one cable. For another cable, draw a second line beside it. {tail}",
+                name_list(&names)
+            )
         }
     }
 }
