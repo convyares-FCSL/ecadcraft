@@ -25,8 +25,8 @@ the owner](#waiting-for-the-owner), what was [dropped](#dropped) or [joined](#jo
 
 ## In progress
 
-**0.3.0** is out: tagged `ecad-v0.3.0`, December 2026. The owner has gone through all of it by hand, and it has been set beside other
-programs. What was found is in the releases below, and the work starts with 0.3.1. Four of its rows are still open: DRW-55, CHK-40, TOOL-43 and WIR-112. 0.3.2 has begun beside them. The live list of work is the [open pull requests into
+**0.3.3** is done: every row of 0.3.1, 0.3.2 and 0.3.3 is built, and one tag, `ecad-v0.3.3`, stands for the three. The work goes on with
+0.3.4. The live list of work is the [open pull requests into
 `dev`](https://github.com/convyares-FCSL/ecadcraft/pulls?q=is%3Apr+is%3Aopen+base%3Adev). Releases are tagged on `dev`. To take an item
 on, ask in Discussions › Proposals first.
 
@@ -375,7 +375,7 @@ share is changed once, first; then the workspaces one by one.
 | --- | --- | --- | --- |
 | FIL-59 ✓ | A new project nobody has changed leaves no file: starting the program and closing it again adds nothing to the projects folder. The first change makes the file | Built ([how](user/saving.md#a-new-project)) | Owner |
 | TOOL-50 ✓ | **A small clean-up, once the simulation is in and before anything is stored for it:** the translation status files hold only what was checked, the tests share one set of helpers, and code that nothing uses goes. What `ecad-electrical` still takes from the app and from `ecad-file` is TOOL-61 | Built | Audit |
-| TOOL-43 W | Why the first start of the day is slow: mended, or its reason written down | On Linux it is not slow any more. The installed fonts are listed once the window is shown; before, every start opened every font file of the computer. Timed with `ECAD_STARTUP_TIMING=1` on a computer that had just been started: the demo stands after 0.77 s, and 0.64 to 0.76 s with everything in memory. With nothing in memory, 0.86 and 0.88 s, and 0.3.2 takes the same (0.83 and 0.88 s). About 0.3 s goes on asking the graphics driver how smooth it can draw, and as much on the window and the driver's own start. Windows is TOOL-63 | Audit |
+| TOOL-43 ✓ | Why the first start of the day is slow: mended, or its reason written down | On Linux it is not slow any more. The installed fonts are listed once the window is shown; before, every start opened every font file of the computer. Timed with `ECAD_STARTUP_TIMING=1` on a computer that had just been started: the demo stands after 0.77 s, and 0.64 to 0.76 s with everything in memory. With nothing in memory, 0.86 and 0.88 s, and 0.3.2 takes the same (0.83 and 0.88 s). About 0.3 s goes on asking the graphics driver how smooth it can draw, and as much on the window and the driver's own start. Windows is TOOL-63 | Audit |
 | TOOL-54 ✓ | The test that takes pictures of drawing by mouse (`drawing_by_mouse_screenshots`) passes with pictures asked for as well as without | Built: connection points are hidden until they are switched on, and the test now switches them on before it looks for their rings | Building PAN-45 |
 | TOOL-55 ✓ | The test of a PLC slot's menu in Devices (`the_device_browser_and_devices_have_the_same_menu_on_a_slot`) passes with the lists that scroll sideways | Built: a right-click opens the menu anywhere on a row, in every list | Building TER-48 |
 | TOOL-56 ✓ | The demo project's pages read clearly with the fixed places of a symbol's texts: no text over a symbol, no contact table across a wire, and the texts of two reference arrows apart. It is what a new person opens first | Built: the pages are spread over their sheets with the wiring as it was. The three phases come and go 10 mm apart, a breaker's and an overload's contact table stands at the right of its symbol, each path of the control page has a column of its own, and Checks has nothing to say of texts on the demo. A test holds it so | The simulation |
