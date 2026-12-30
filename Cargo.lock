@@ -1868,6 +1868,7 @@ dependencies = [
  "ecad-inspector",
  "ecad-mcp",
  "ecad-model",
+ "ecad-simulation",
  "ecad-store",
  "egui",
  "serde_json",

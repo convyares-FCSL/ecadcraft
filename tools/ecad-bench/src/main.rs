@@ -34,7 +34,7 @@ fn main() -> ExitCode {
     }
     // Only the connector rows (connplace, connpins, connside, pinlabel) on one version 2
     // file.
-    // `--write <tier> <lean|churned|rich|supplied> <file>`: write one generated project, to time a part on.
+    // `--write <tier> <lean|churned|rich|supplied|tried> <file>`: write one generated project, to time a part on.
     if let [flag, name, variant, file] = args.as_slice()
         && flag == "--write"
     {
@@ -43,6 +43,7 @@ fn main() -> ExitCode {
                 "lean" => ecad_bench::Variant::Lean,
                 "churned" => ecad_bench::Variant::Churned,
                 "supplied" => ecad_bench::Variant::Supplied,
+                "tried" => ecad_bench::Variant::Tried,
                 "rich" => return ecad_bench::rich::write_rich(t, std::path::Path::new(file)).map_err(|e| e.to_string()),
                 other => return Err(format!("unknown variant {other}")),
             };
@@ -56,7 +57,7 @@ fn main() -> ExitCode {
             }
         };
     }
-    // `--part <measure|container|compare|history|reports|strips|text|wires|plc|panel|underlay|release|print|sizes|calls|window> <file>`:
+    // `--part <measure|container|compare|history|reports|strips|text|wires|plc|panel|underlay|release|print|sizes|calls|window|simulation> <file>`:
     // one group of rows on a written project, printed as it is measured; the full table needs a tier run.
     if let [flag, part, file] = args.as_slice()
         && flag == "--part"
