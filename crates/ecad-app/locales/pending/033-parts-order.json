@@ -1,0 +1,17 @@
+{
+  "en": {
+    "terminal_strips.strips.end_stop_start": "End stop, start",
+    "terminal_strips.strips.end_stop_end": "End stop, end",
+    "cmd.stripends": "End Stops and End Plate"
+  },
+  "fr": {
+    "terminal_strips.strips.end_stop_start": "Butée, début",
+    "terminal_strips.strips.end_stop_end": "Butée, fin",
+    "cmd.stripends": "Butées et flasque d'extrémité"
+  },
+  "de": {
+    "terminal_strips.strips.end_stop_start": "Endhalter, Anfang",
+    "terminal_strips.strips.end_stop_end": "Endhalter, Ende",
+    "cmd.stripends": "Endhalter und Abschlussdeckel"
+  }
+}

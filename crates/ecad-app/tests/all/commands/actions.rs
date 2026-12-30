@@ -149,6 +149,7 @@ const ECAD_COMMANDS: &[&str] = &[
     "toposition",
     "todevice",
     "placebyrule",
+    "stripends",
     "strippaste",
     "stripnew",
     "stripposition",

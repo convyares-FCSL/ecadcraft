@@ -323,7 +323,7 @@ share is changed once, first; then the workspaces one by one.
 | TER-46 W | The terminals of a strip in the order they are wired: page, from, cable, core, wire, size, terminal size, jumper bar, wire, size, core, cable, to; then its type, part number, accessories and checks. Any other column can be added. A strip's plan page has a go-to beside it. Design first | Built ([how](user/terminal-strips.md#terminals--strips)): six more columns can be ticked | Owner |
 | TER-47 W | A terminal's position, level and type changed on its row and in its panel, one or several at once. Its label and its rating can be typed in the table, as the guide says | Built ([how](user/terminal-strips.md#change-a-terminal)): on the row, in Properties, on the menu and on the ribbon, by the same commands. Label and Rating are columns to tick | Owner |
 | TER-48 W | A right-click on a terminal adds a terminal, adds an accessory or deletes, and one on a strip works the strip. The ribbon has three groups, **Strip**, **Terminal** and **Accessory**, so it is clear which list a button acts on | Built ([how](user/terminal-strips.md#the-menus-of-a-strip-a-terminal-and-an-accessory)): the menus work on every row picked, and a greyed item says why | Owner |
-| TER-49 | **End stop** at the start and at the end, and **End plate**, as ticks on the strip. Stores | Accessories placed one by one, or by a rule that is off | Owner |
+| TER-49 W | **End stop** at the start and at the end, and **End plate**, as ticks on the strip. Stores | Built ([how](user/terminal-strips.md#accessories)): three ticks on the strip's row, for one strip or several | Owner |
 
 **Wires, cables and potentials**
 

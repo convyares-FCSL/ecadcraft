@@ -345,3 +345,42 @@ fn copied_rows_are_cells_and_paste_as_terminals_of_another_strip() {
     h.state_mut().cad.run("undo", json!({})).unwrap();
     assert!(doc(&mut h) == before, "one undo");
 }
+
+/// The ticks End stop, start; End stop, end; and End plate of a strip's row close it, for every strip picked, in one step
+/// (docs/user/terminal-strips.md, "Accessories").
+#[test]
+fn a_strip_is_closed_by_the_ticks_of_its_row() {
+    use ecad_app::terminal_strips::strips::{END_PLATE, END_STOP_END, END_STOP_START};
+    use ecad_electrical::terminal_strips::ends::Ends;
+    use ecad_widgets::table::TableSource as _;
+    let deltas = Deltas::default();
+    let (_tmp, mut h, _) = demo_page_with(Some(deltas.clone()));
+    h.set_size(egui::vec2(1920.0, 1080.0));
+    wires(&mut h, &[[100, 110, 100, 210], [140, 110, 140, 210]]);
+    let strip = terminals(&mut h, [90, 160], [150, 160], json!({}));
+    let other = h.state_mut().cad.run("stripnew", json!({})).unwrap()["strip"].as_str().unwrap().to_string();
+    let other = ecad_model::DeviceId::parse(&other).unwrap();
+    show(&mut h, strip);
+    let ends = |h: &mut H, c| Ends::of(doc(h).devices()[&c].device_type.as_strip().unwrap());
+    let tick = |h: &mut H, c: DeviceId, col| {
+        let row = h.state().dialogs.reports.as_ref().unwrap().strip_list.source.keys().iter().position(|k| *k == c).unwrap();
+        let of = [END_STOP_START, END_STOP_END, END_PLATE].iter().position(|x| *x == col).unwrap();
+        h.query_all_by_label("Tick").nth(3 * row + of).expect("the tick").click();
+        h.run_steps(6);
+    };
+    tick(&mut h, strip, END_STOP_START);
+    assert_eq!(ends(&mut h, strip), Ends { end_stop_start: true, ..Ends::default() });
+    h.state_mut().dialogs.reports.as_mut().unwrap().strip_list.table.selection.set([strip, other]);
+    h.run_steps(2);
+    for col in [END_STOP_END, END_PLATE] {
+        tick(&mut h, strip, col);
+    }
+    for c in [strip, other] {
+        assert!(ends(&mut h, c).end_stop_end && ends(&mut h, c).end_plate);
+    }
+    picture(&h, &deltas, "strip-ends.png");
+    tick(&mut h, strip, END_PLATE);
+    assert!(!ends(&mut h, other).end_plate, "off for both");
+    h.state_mut().cad.run("undo", json!({})).unwrap();
+    assert!(ends(&mut h, strip).end_plate && ends(&mut h, other).end_plate, "one step");
+}
