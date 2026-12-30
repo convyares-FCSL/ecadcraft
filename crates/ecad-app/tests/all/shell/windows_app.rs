@@ -2,29 +2,13 @@
 //! paths, the home folder, the project's own file in another spelling, folders that must not be
 //! made, and hostile input.
 
+use crate::common::Tmp;
 use std::path::{Path, PathBuf};
 
 use ecad_app::shell::app::App;
 use ecad_file::binding::HOME_UNKNOWN;
 use ecad_file::binding::normalize_with;
 use serde_json::json;
-
-/// A fresh folder under the system temp folder, removed when dropped.
-struct TempDir(PathBuf);
-
-impl TempDir {
-    fn new(name: &str) -> Self {
-        let p = std::env::temp_dir().join(format!("ecad-t003-{name}-{}", ecad_store::disk::unique()));
-        std::fs::create_dir_all(&p).unwrap();
-        TempDir(p)
-    }
-}
-
-impl Drop for TempDir {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
-}
 
 fn new_app(home: Option<&Path>, snapshots: Option<PathBuf>) -> App {
     ecad_engine::install();
@@ -133,7 +117,7 @@ fn child_saves_odd_paths() {
 /// Odd text typed in the dialog never panics, and whatever is saved is where the banner says.
 #[test]
 fn odd_paths_through_the_dialog_save_where_the_banner_says() {
-    let cwd = TempDir::new("odd-cwd");
+    let cwd = Tmp::new("odd-cwd");
     std::fs::create_dir_all(cwd.0.join("inner")).unwrap();
     let out = std::process::Command::new(std::env::current_exe().unwrap())
         .env("ECAD_TEST_CHILD", "1")
@@ -154,7 +138,7 @@ fn odd_paths_through_the_dialog_save_where_the_banner_says() {
 /// Mixed separators and `~` with doubled separators all name the same file under the home folder.
 #[test]
 fn mixed_separators_under_the_home_folder() {
-    let home = TempDir::new("mixed");
+    let home = Tmp::new("mixed");
     std::fs::create_dir_all(home.0.join("sub")).unwrap();
     for typed in [r"~/sub\a", r"~\sub/b", r"~\\sub\\c"] {
         let mut t = new_app(Some(&home.0), None);
@@ -171,7 +155,7 @@ fn mixed_separators_under_the_home_folder() {
 /// A missing folder that is not the default one is never created, on every platform.
 #[test]
 fn a_missing_folder_is_not_created() {
-    let d = TempDir::new("missing");
+    let d = Tmp::new("missing");
     let mut t = new_app(None, None);
     let typed = d.0.join("nowhere").join("demo").display().to_string();
     let e = save_as(&mut t, &typed).unwrap_or_default();
@@ -185,7 +169,7 @@ fn a_missing_folder_is_not_created() {
 #[cfg(windows)]
 #[test]
 fn a_case_variant_opens_the_same_project_on_windows() {
-    let d = TempDir::new("case-open");
+    let d = Tmp::new("case-open");
     let mut t = new_app(None, None);
     let own = d.0.join("Plan.ecadproj").display().to_string();
     assert_eq!(save_as(&mut t, &own), None);
@@ -209,7 +193,7 @@ fn a_case_variant_opens_the_same_project_on_windows() {
 #[cfg(windows)]
 #[test]
 fn a_second_opener_through_another_spelling_is_read_only() {
-    let d = TempDir::new("case-lock");
+    let d = Tmp::new("case-lock");
     let mut first = new_app(None, None);
     let own = d.0.join("Shared.ecadproj").display().to_string();
     assert_eq!(save_as(&mut first, &own), None);
@@ -283,7 +267,7 @@ fn child_exports_a_snapshot_to_tilde() {
 /// never make a folder literally named `~`.
 #[test]
 fn snapshots_with_a_tilde_never_make_a_tilde_folder() {
-    let cwd = TempDir::new("snap-cwd");
+    let cwd = Tmp::new("snap-cwd");
     let out = std::process::Command::new(std::env::current_exe().unwrap())
         .env("ECAD_TEST_CHILD", "1")
         .args(["--exact", "shell::windows_app::child_exports_a_snapshot_to_tilde", "--ignored", "--nocapture", "--test-threads=1"])
@@ -308,7 +292,7 @@ fn tilde_without_a_home_says_what_to_do() {
 /// project is opened instead; nothing is created.
 #[test]
 fn an_unopenable_project_argument_is_reported_in_the_window() {
-    let d = TempDir::new("missing-arg");
+    let d = Tmp::new("missing-arg");
     ecad_engine::install();
     for name in ["nothere.ecadproj", "CON.ecadproj"] {
         let typed = d.0.join(name).display().to_string();
@@ -326,7 +310,7 @@ fn an_unopenable_project_argument_is_reported_in_the_window() {
 #[cfg(windows)]
 #[test]
 fn a_unc_path_saves_and_reopens_when_the_share_is_reachable() {
-    let d = TempDir::new("unc");
+    let d = Tmp::new("unc");
     let local = d.0.display().to_string();
     let Some(rest) = local.strip_prefix(r"C:\") else { return };
     let unc = PathBuf::from(format!(r"\\localhost\C$\{rest}"));
@@ -366,7 +350,7 @@ fn a_unc_path_saves_and_reopens_when_the_share_is_reachable() {
 /// What the dialog shows for odd names: refused with words, never a panic.
 #[test]
 fn dot_and_drive_relative_names_are_refused_in_the_dialog() {
-    let d = TempDir::new("f3-refused");
+    let d = Tmp::new("f3-refused");
     let mut t = new_app(Some(&d.0), None);
     let rows = [
         (".", "not ."),
@@ -389,7 +373,7 @@ fn dot_and_drive_relative_names_are_refused_in_the_dialog() {
 /// paths (Explorer's "Copy as path"), with or without spaces, save to the unquoted file.
 #[test]
 fn the_extension_is_added_once_and_quotes_are_stripped() {
-    let d = TempDir::new("f3-once");
+    let d = Tmp::new("f3-once");
     std::fs::create_dir_all(d.0.join("My Projects")).unwrap();
     let base = d.0.display().to_string();
     let rows = [
@@ -415,7 +399,7 @@ fn the_extension_is_added_once_and_quotes_are_stripped() {
 /// Mismatched or single quotes never panic and never save a file whose name has a quote.
 #[test]
 fn mismatched_quotes_never_panic() {
-    let d = TempDir::new("f3-quotes");
+    let d = Tmp::new("f3-quotes");
     let base = d.0.display().to_string();
     let sep = std::path::MAIN_SEPARATOR;
     let rows = [
@@ -471,7 +455,7 @@ fn legitimate_paths_are_still_accepted() {
 #[test]
 fn snapshots_argument_with_a_tilde_goes_to_the_home_folder() {
     use std::ffi::OsString;
-    let home = TempDir::new("f1-home");
+    let home = Tmp::new("f1-home");
     for typed in ["~/snaps", r"~\snaps2"] {
         let snapshots = Some(PathBuf::from(OsString::from(typed)));
         let mut t = new_app(Some(&home.0), snapshots);
@@ -513,7 +497,7 @@ fn tilde_paths_use_one_separator_throughout() {
 /// single-separator path, and the file is there.
 #[test]
 fn the_banner_shows_the_expanded_path_with_one_separator() {
-    let home = TempDir::new("r3-banner");
+    let home = Tmp::new("r3-banner");
     std::fs::create_dir_all(home.0.join("ecad-projects")).unwrap();
     let foreign = if cfg!(windows) { '/' } else { '\\' };
     for (typed, file) in [("~/ecad-projects/demo", "demo.ecadproj"), (r"~\ecad-projects\demo2", "demo2.ecadproj")] {

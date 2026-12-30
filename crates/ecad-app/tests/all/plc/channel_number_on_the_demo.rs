@@ -3,6 +3,7 @@
 
 use crate::canvas::mouse::{doc, harness_with};
 use crate::checks::ui::demo_file;
+use crate::common::run;
 use serde_json::{Value, json};
 
 type H = egui_kittest::Harness<'static, ecad_app::shell::app::App>;
@@ -19,12 +20,6 @@ fn drawn(h: &mut H, page: ecad_model::PageId) -> Vec<String> {
             _ => None,
         })
         .collect()
-}
-
-fn run(h: &mut H, cmd: &str, p: Value) -> Value {
-    let r = h.state_mut().cad.run(cmd, p.clone()).unwrap_or_else(|e| panic!("{cmd} {p}: {e}"));
-    h.run_steps(2);
-    r
 }
 
 #[test]

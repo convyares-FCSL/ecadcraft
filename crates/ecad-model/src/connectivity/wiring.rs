@@ -58,8 +58,6 @@ use crate::objects::wire::{Colours, NumberKind, WireNumber};
 
 pub use crate::connectivity::{POTENTIAL as POTENTIAL_KEY, WIRE_NUMBER as WIRE_NUMBER_KEY};
 
-/// Wire property: the cross-section shown on its label (`0.5`, `18 AWG`).
-pub const CROSS_SECTION: &str = "cross_section";
 /// Wire property: the colour shown on its label (`BU`, IEC 60757; free text allowed).
 pub const COLOUR: &str = "colour";
 /// Longest wire number, cross-section, colour, potential name or number prefix, in characters.

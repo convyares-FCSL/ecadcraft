@@ -170,8 +170,9 @@ fn a_gnye_wire_draws_both_colours_and_prints_mono_or_colour() {
     let label = mono.model.iter().any(|e| matches!(&e.kind, EntityKind::Text(t) if t.value.contains("GN/YE")));
     assert!(label, "the mono print's wire label says GN/YE");
     assert!(ecad_electrical::defaults::print::mono(&doc), "print.colour is mono by default");
-    assert_eq!(ecad_electrical::defaults::print::mono_param(&doc, &json!({"colour": "colour"})), Ok(false));
-    assert!(ecad_electrical::defaults::print::mono_param(&doc, &json!({"colour": "sepia"})).is_err());
+    let read = <ecad_electrical::defaults::print::PrintColour as ecad_electrical::commands::input::Words>::read;
+    assert!(!ecad_electrical::defaults::print::mono_of(&doc, read("colour")), "as the print itself says");
+    assert!(read("sepia").is_none());
 }
 
 /// A wire of three colours is drawn in all three, in the order they are said: the first under dashes of the second and the

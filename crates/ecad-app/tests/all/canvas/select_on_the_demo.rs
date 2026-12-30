@@ -3,7 +3,7 @@
 //! selected, and a tag dragged by its grip lands at an anchor.
 
 use crate::canvas::mouse::{doc, screen};
-use crate::common::ById;
+use crate::common::{self, ById};
 use eframe::egui::{self, Modifiers};
 
 #[test]
@@ -11,18 +11,7 @@ fn one_click_on_a_symbol_selects_one_object() {
     let tmp = tempfile::Builder::new().prefix("ecad-select-demo-").tempdir().unwrap();
     let dir = tmp.path().to_path_buf();
     let path = crate::checks::ui::demo_file(&dir);
-    let mut h = egui_kittest::Harness::builder()
-        .with_context_setup(ecad_app::shell::runtime::install_headless)
-        .with_size(egui::vec2(1920.0, 1080.0))
-        .with_step_dt(1.0 / 60.0)
-        .build_ui_state(
-            |ui, t: &mut ecad_app::shell::app::App| {
-                t.logic(&ui.ctx().clone());
-                t.ui(ui);
-            },
-            crate::pages::project_panel::new_app(),
-        );
-    h.run_steps(5);
+    let mut h = common::harness(common::Opts::new().size(1920.0, 1080.0).sixty().app(crate::pages::project_panel::new_app()));
     h.state_mut().cad.session.viewport_px = (1280.0, 800.0);
     h.state_mut().close_project();
     h.run_steps(2);
@@ -67,18 +56,7 @@ fn one_click_on_a_symbol_selects_one_object() {
 fn on_k01_contacts(tag: &str) -> (tempfile::TempDir, egui_kittest::Harness<'static, ecad_app::shell::app::App>, ecad_model::RepresentationId) {
     let tmp = tempfile::Builder::new().prefix(&format!("ecad-select-demo-{tag}-")).tempdir().unwrap();
     let path = crate::checks::ui::demo_file(tmp.path());
-    let mut h = egui_kittest::Harness::builder()
-        .with_context_setup(ecad_app::shell::runtime::install_headless)
-        .with_size(egui::vec2(1920.0, 1080.0))
-        .with_step_dt(1.0 / 60.0)
-        .build_ui_state(
-            |ui, t: &mut ecad_app::shell::app::App| {
-                t.logic(&ui.ctx().clone());
-                t.ui(ui);
-            },
-            crate::pages::project_panel::new_app(),
-        );
-    h.run_steps(5);
+    let mut h = common::harness(common::Opts::new().size(1920.0, 1080.0).sixty().app(crate::pages::project_panel::new_app()));
     h.state_mut().cad.session.viewport_px = (1280.0, 800.0);
     h.state_mut().close_project();
     h.run_steps(2);
@@ -356,18 +334,7 @@ fn a_tag_dragged_by_its_grip_from_its_selected_symbol_reads_where_it_landed() {
     let tmp = tempfile::Builder::new().prefix("ecad-select-demo-grip-").tempdir().unwrap();
     let dir = tmp.path().to_path_buf();
     let path = crate::checks::ui::demo_file(&dir);
-    let mut h = egui_kittest::Harness::builder()
-        .with_context_setup(ecad_app::shell::runtime::install_headless)
-        .with_size(egui::vec2(1920.0, 1080.0))
-        .with_step_dt(1.0 / 60.0)
-        .build_ui_state(
-            |ui, t: &mut ecad_app::shell::app::App| {
-                t.logic(&ui.ctx().clone());
-                t.ui(ui);
-            },
-            crate::pages::project_panel::new_app(),
-        );
-    h.run_steps(5);
+    let mut h = common::harness(common::Opts::new().size(1920.0, 1080.0).sixty().app(crate::pages::project_panel::new_app()));
     h.state_mut().cad.session.viewport_px = (1280.0, 800.0);
     h.state_mut().close_project();
     h.run_steps(2);

@@ -348,11 +348,6 @@ impl Cell {
     }
 }
 
-/// The symbol legend's cells as drawn: [`legend_rows`] shown, in their order.
-pub fn legend_cells(doc: &Document) -> Vec<Cell> {
-    legend_rows(doc).into_iter().filter(|(_, r)| r.shown).map(|(c, _)| c).collect()
-}
-
 /// Every generated legend cell with the person's overrides.
 pub fn legend_rows(doc: &Document) -> Vec<(Cell, EditedRow)> {
     let cells = generated_cells(doc);

@@ -3,36 +3,22 @@
 //! undrawn slot, Description is edited in the table, and the strip follows its update map.
 //! A screenshot when `ECAD_TESTER_SHOTS` names a folder.
 
-use crate::common::ById;
+use crate::common::{self, ById};
 use ecad_app::plc::list::{self, IoView};
 use ecad_app::shell::app::App;
 use ecad_app::shell::{ListsView, Workspace};
 use ecad_model::DeviceId;
 use ecad_widgets::table::TableSource;
-use eframe::egui;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 
-use crate::canvas::mouse::{Collect, Deltas};
+use crate::canvas::mouse::Deltas;
 use crate::pages::project_panel::{doc, head, new_app, ok, take};
 
 type H = Harness<'static, App>;
 
 fn harness(deltas: Deltas) -> H {
-    let mut h = Harness::builder()
-        .with_context_setup(ecad_app::shell::runtime::install_headless)
-        .with_size(egui::vec2(1920.0, 1080.0))
-        .with_step_dt(1.0 / 60.0)
-        .renderer(Collect(deltas))
-        .build_ui_state(
-            |ui, t: &mut App| {
-                t.logic(&ui.ctx().clone());
-                t.ui(ui);
-            },
-            new_app(),
-        );
-    h.run_steps(5);
-    h
+    common::harness(common::Opts::new().size(1920.0, 1080.0).sixty().deltas(Some(deltas)).app(new_app()))
 }
 
 fn tagged(h: &mut H, tag: &str) -> DeviceId {

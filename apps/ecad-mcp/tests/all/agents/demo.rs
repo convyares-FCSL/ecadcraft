@@ -4,6 +4,8 @@
 use ecad_mcp::{EcadMcp, Options, demo};
 use ecad_model::{Author, Subject};
 
+use crate::common::on_the_demo;
+
 #[test]
 fn the_demo_command_list_builds_the_control_panel() {
     let mut mcp = EcadMcp::in_memory("demo", 0xDE30, Options { write: true, agent: None }).unwrap();
@@ -84,8 +86,7 @@ fn the_demo_command_list_builds_the_control_panel() {
 /// the junction, and its Checks list.
 #[test]
 fn the_demo_nets_and_wire_numbers() {
-    let mut mcp = EcadMcp::in_memory("demo", 0xDE30, Options { write: true, agent: None }).unwrap();
-    demo::run(&mut mcp, demo::COMMANDS).unwrap_or_else(|e| panic!("{e}"));
+    let (_folder, mut mcp) = on_the_demo();
     let doc = mcp.with_session(|s, p| p.read(s, |p, _| p.ledger.document().clone()).unwrap()).unwrap();
     // Every conductor's label, by page, as the pages show them.
     let mut shown: Vec<String> = Vec::new();
@@ -257,8 +258,7 @@ fn the_demo_nets_and_wire_numbers() {
 /// and the generated pages.
 #[test]
 fn the_demo_locations_reports_and_generated_pages() {
-    let mut mcp = EcadMcp::in_memory("demo", 0xDE30, Options { write: true, agent: None }).unwrap();
-    demo::run(&mut mcp, demo::COMMANDS).unwrap_or_else(|e| panic!("{e}"));
+    let (_folder, mut mcp) = on_the_demo();
     let read = |mcp: &mut EcadMcp| mcp.with_session(|s, p| p.read(s, |p, _| p.ledger.document().clone()).unwrap()).unwrap();
     let doc = read(&mut mcp);
     // Nothing is inherited; the project, the page and the box only propose, at each device's go-to

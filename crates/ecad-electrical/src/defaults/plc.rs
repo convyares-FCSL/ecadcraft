@@ -297,9 +297,6 @@ macro_rules! prefixes {
                 _ => None,
             }
         }
-
-        /// The prefix entries of the PLC starters.
-        pub static PREFIXES: &[&Entry] = &[$(&$name),*];
     };
 }
 

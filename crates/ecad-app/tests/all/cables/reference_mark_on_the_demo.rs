@@ -1,22 +1,14 @@
 //! The mark where a cable goes on to another page (docs/user/cables.md), on the demo and on cables of many shapes: every
 //! core it stands for reaches it, and no line runs through its page reference.
 
+use crate::common::{hex_id as id, run_undrawn as run};
 use ecad_electrical::cables::layout::{Role, Shape, cable_on_page};
 use ecad_model::look::Look;
 use ecad_model::{CableId, Document, PageId, Pt, RouteEnd, RouteId};
-use serde_json::{Value, json};
+use serde_json::json;
 
 use crate::pages::project_panel::doc;
-use crate::shell::on_the_demo::{H, demo};
-
-fn run(h: &mut H, id: &str, p: Value) -> Value {
-    h.state_mut().cad.run(id, p.clone()).unwrap_or_else(|e| panic!("{id} {p}: {e}"))
-}
-
-fn id(v: &Value, key: &str) -> u128 {
-    let s = v[key].as_str().unwrap();
-    u128::from_str_radix(s.rsplit('-').next().unwrap_or(s), 16).unwrap()
-}
+use crate::shell::on_the_demo::demo;
 
 /// Whether segment `a`-`b` runs through the inside of `lo`-`hi`.
 fn through(a: Pt, b: Pt, lo: Pt, hi: Pt) -> bool {

@@ -8,8 +8,8 @@ use ecad_electrical::defaults::bom::RollUp;
 use ecad_electrical::reports::bom::Setup;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
 
-use crate::canvas::mouse::{Deltas, shot};
-use crate::common::{get_by_key, has_key};
+use crate::canvas::mouse::Deltas;
+use crate::common::{get_by_key, has_key, save_shot as picture};
 use crate::pages::project_panel::{doc, ok};
 use crate::shell::on_the_demo::{H, ribbon};
 
@@ -27,12 +27,6 @@ fn site(deltas: &Deltas) -> H {
         ok(&mut h, &format!(r#"partset {{"device":"{d}","manufacturer":"Generic","manufacturer_part_no":"KM-9","pack_size":"5"}}"#));
     }
     h
-}
-
-fn picture(h: &H, deltas: &Deltas, name: &str) {
-    if let Some(dir) = std::env::var_os("ECAD_TESTER_SHOTS") {
-        shot(h, deltas, &std::path::Path::new(&dir).join(name));
-    }
 }
 
 /// The groups shown, as `<designation>: <count>`, in order.

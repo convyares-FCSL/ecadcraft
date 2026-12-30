@@ -1,6 +1,7 @@
 //! Everything a person can do has a place to click: a ribbon button, its object's wheel, a key or a menu, never the
 //! search alone.
 
+use crate::common::{pointer_button as pointer, run_laid_out as run};
 use ecad_app::commands::actions::{self, ACTIONS};
 use ecad_app::commands::ribbon::{self, Run};
 use ecad_app::shell::Tab;
@@ -8,7 +9,7 @@ use ecad_app::shell::Workspace;
 use ecad_app::shell::app::App;
 use ecad_canvas::doc::color::Color;
 use ecad_model::{DeviceId, RepresentationId, WireId};
-use eframe::egui::{Event, Modifiers, PointerButton, Pos2, vec2};
+use eframe::egui::{Event, PointerButton, Pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use serde_json::{Value, json};
@@ -19,12 +20,6 @@ use crate::shell::on_the_demo::{demo, ribbon as press_ribbon, ribbon_greyed};
 
 type H = Harness<'static, App>;
 
-fn run(h: &mut H, id: &str, p: Value) -> Value {
-    let v = h.state_mut().cad.run(id, p).unwrap_or_else(|e| panic!("{id}: {e}"));
-    h.run_steps(3);
-    v
-}
-
 fn id<T: serde::de::DeserializeOwned>(v: &Value) -> T {
     serde_json::from_value(v.clone()).unwrap()
 }
@@ -32,12 +27,6 @@ fn id<T: serde::de::DeserializeOwned>(v: &Value) -> T {
 /// Show the part of the page round `x`, `y`.
 fn look_at(h: &mut H, x: f64, y: f64) {
     run(h, "zoom", json!({"mode": "window", "p1": [x - 60.0, y - 35.0], "p2": [x + 60.0, y + 35.0]}));
-}
-
-fn pointer(h: &mut H, at: Pos2, button: PointerButton, pressed: bool) {
-    h.event(Event::PointerMoved(at));
-    h.event(Event::PointerButton { pos: at, button, pressed, modifiers: Modifiers::NONE });
-    h.run_steps(2);
 }
 
 /// A right-click on the page at `x`, `y`: the wheel stays open.

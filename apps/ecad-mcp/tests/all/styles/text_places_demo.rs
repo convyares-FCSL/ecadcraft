@@ -3,16 +3,11 @@
 
 use ecad_canvas::doc::EntityKind;
 use ecad_electrical::devices::texts::TextOf;
-use ecad_mcp::{EcadMcp, Options, demo};
+use ecad_mcp::EcadMcp;
 use ecad_model::{Compass8, DeviceId, Document, Form, PageId, Pt, RepresentationId, Subject};
 use serde_json::json;
 
-/// The demo, built through the MCP `execute` tool.
-fn demo_mcp() -> EcadMcp {
-    let mut mcp = EcadMcp::in_memory("demo", 0xDE31, Options { write: true, agent: None }).unwrap();
-    demo::run(&mut mcp, demo::COMMANDS).unwrap_or_else(|e| panic!("{e}"));
-    mcp
-}
+use crate::common::on_the_demo;
 
 fn doc_of(mcp: &mut EcadMcp) -> Document {
     mcp.with_session(|s, p| p.read(s, |p, _| p.ledger.document().clone()).unwrap()).unwrap()
@@ -74,7 +69,7 @@ fn turns(a: f64, b: f64) -> bool {
 
 #[test]
 fn a_turned_symbols_tag_still_reads_upright() {
-    let mut mcp = demo_mcp();
+    let (_folder, mut mcp) = on_the_demo();
     let doc = doc_of(&mut mcp);
     let (_, rep, page) = tagged_symbol(&doc, "-K01");
     let mut total: f64 = 0.0;
@@ -112,7 +107,7 @@ fn bx(row: &serde_json::Value) -> (Pt, Pt) {
 fn the_free_anchors_of_a_tag_keep_clear_of_wires_and_texts() {
     use ecad_electrical::devices::text_place::free_anchors;
     use ecad_model::look::TextKind;
-    let mut mcp = demo_mcp();
+    let (_folder, mut mcp) = on_the_demo();
     let doc = doc_of(&mut mcp);
     let c = doc.components_tagged("-K01")[0];
     let (rep, page) = doc

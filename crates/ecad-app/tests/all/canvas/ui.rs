@@ -11,26 +11,14 @@ use ecad_canvas::doc::Handle;
 use ecad_model::{DeviceId, PageId, RepresentationId, Subject};
 use eframe::egui::{self, vec2};
 use egui_kittest::Harness;
-use serde_json::{Value, json};
+use serde_json::json;
 
 use crate::canvas::mouse::Deltas;
-use crate::common::{self, Opts};
+use crate::common::{self, Opts, execute as exec, hex_id};
 use crate::pages::project_panel::{click, new_app};
 
 fn harness() -> Harness<'static, App> {
     common::harness(Opts::new().size(1920.0, 1080.0).app(new_app()))
-}
-
-fn exec(h: &mut Harness<'static, App>, cmd: &str, params: Value) -> Value {
-    let v = h.state_mut().cad.session.execute(cmd, &params).unwrap_or_else(|e| panic!("{cmd} {params}: {e}"));
-    h.run_steps(2);
-    v
-}
-
-fn hex_id<T: From<u128>>(v: &Value, key: &str) -> T {
-    let s = v[key].as_str().unwrap_or_else(|| panic!("{key} in {v}"));
-    let hex = s.rsplit('-').next().unwrap_or(s);
-    T::from(u128::from_str_radix(hex, 16).unwrap())
 }
 
 fn reads(h: &Harness<'static, App>) -> u64 {
@@ -245,17 +233,7 @@ fn screenshots_of_the_canvas() {
     canvas::register_sheet_faces();
     let path = crate::checks::ui::demo_file(&dir);
     let deltas: crate::canvas::mouse::Deltas = std::sync::Arc::default();
-    let mut h = Harness::builder()
-        .with_context_setup(crate::common::context)
-        .with_size(vec2(1920.0, 1080.0))
-        .renderer(crate::canvas::mouse::Collect(deltas.clone()))
-        .build_ui_state(
-            |ui, t: &mut App| {
-                t.logic(&ui.ctx().clone());
-                t.ui(ui);
-            },
-            new_app(),
-        );
+    let mut h = common::built(common::Opts::new().size(1920.0, 1080.0).deltas(Some(deltas.clone())).app(new_app()));
     h.run_steps(3);
     h.state_mut().close_project();
     h.run_steps(2);

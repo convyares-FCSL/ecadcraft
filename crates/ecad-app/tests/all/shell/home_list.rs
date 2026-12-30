@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use crate::canvas::mouse::{Deltas, harness_with};
-use crate::common::ById;
+use crate::common::{ById, click_key as press};
 use ecad_app::settings::Section;
 use ecad_app::shell::app::App;
 use ecad_app::shell::home::{self, View};
@@ -110,11 +110,6 @@ fn pictures(dir: &tempfile::TempDir) -> Vec<Vec<u8>> {
 
 fn row(h: &H, path: &Path) -> String {
     h.get_by_id(&format!("{}{}", home::ROW, path.display())).accesskit_node().label().unwrap_or_default()
-}
-
-fn press(h: &mut H, id: &str) {
-    h.get_by_id(id).click();
-    h.run_steps(3);
 }
 
 fn pick(h: &mut H, path: &Path) {

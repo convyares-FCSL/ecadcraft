@@ -1,6 +1,7 @@
 //! What Project ▸ Devices says of a device's current, on the demo: **Rating**, what a breaker, fuse, contactor or supply
 //! is rated or set at, and **Current drawn**, what a device takes, as Project ▸ Power has it.
 
+use crate::common::run_laid_out as run;
 use crate::pages::project_panel::doc;
 use crate::shell::on_the_demo::{H, demo};
 use ecad_model::objects::report::NOT_APPLICABLE;
@@ -28,12 +29,6 @@ fn tip(h: &mut H, tag: &str, title: &str) -> Option<String> {
     let c = doc(h).components_tagged(tag)[0];
     let col = column(h, title);
     h.state().panel.devices.source.tip(c, col)
-}
-
-fn run(h: &mut H, id: &str, p: Value) -> Value {
-    let r = h.state_mut().cad.run(id, p.clone()).unwrap_or_else(|e| panic!("{id} {p}: {e}"));
-    h.run_steps(3);
-    r
 }
 
 fn set(h: &mut H, tag: &str, key: &str, value: &str) {

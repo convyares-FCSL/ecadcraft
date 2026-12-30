@@ -5,7 +5,7 @@
 //! draft changed. Screenshots (the editor and a page with the house block) are written
 //! when `ECAD_TESTER_SHOTS` names a folder and a wgpu adapter exists (never committed).
 
-use crate::common::ById;
+use crate::common::{ById, click_key as click, save_shot as save};
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -14,21 +14,9 @@ use ecad_model::objects::title_block::BlockItem;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 
-use crate::canvas::mouse::{Deltas, harness_with, ok, shot};
+use crate::canvas::mouse::{Deltas, harness_with, ok};
 
 type H = Harness<'static, ecad_app::shell::app::App>;
-
-fn save(h: &H, deltas: &Deltas, name: &str) {
-    let Some(dir) = std::env::var_os("ECAD_TESTER_SHOTS").map(PathBuf::from) else { return };
-    if std::fs::create_dir_all(&dir).is_ok() && shot(h, deltas, &dir.join(name)).is_none() {
-        eprintln!("no wgpu adapter: {name} skipped");
-    }
-}
-
-fn click(h: &mut H, label: &str) {
-    crate::common::get_by_key(h, label).click();
-    h.run_steps(3);
-}
 
 fn fixture(deltas: Option<Deltas>) -> H {
     let mut h = harness_with(deltas);

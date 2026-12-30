@@ -15,18 +15,13 @@ use egui_kittest::kittest::{NodeT, Queryable};
 use serde_json::json;
 
 use crate::canvas::mouse::{Deltas, shot};
-use crate::common::ById;
+use crate::common::{ById, press_id as click};
 use crate::pages::project_panel::doc;
 use crate::shell::on_the_demo::{H, demo};
 
 fn library(h: &mut H) {
     h.state_mut().set_workspace(Workspace::Library);
     h.run_steps(6);
-}
-
-fn click(h: &mut H, id: &str) {
-    h.get_by_id(id).click();
-    h.run_steps(4);
 }
 
 fn right_click(h: &mut H, id: &str, item: &str) {

@@ -10,13 +10,9 @@ use ecad_model::Word as _;
 use serde_json::{Value, json};
 
 use crate::canvas::mouse::{Deltas, button, shot};
-use crate::common::{get_by_key, has_key};
+use crate::common::{get_by_key, has_key, run_undrawn as run};
 use crate::pages::project_panel::head;
 use crate::shell::on_the_demo::{H, demo};
-
-fn run(h: &mut H, id: &str, params: Value) -> Value {
-    h.state_mut().cad.run(id, params).unwrap_or_else(|e| panic!("{id}: {e}"))
-}
 
 fn rows(v: &Value) -> Vec<Value> {
     v["rows"].as_array().cloned().unwrap_or_else(|| panic!("{v}"))

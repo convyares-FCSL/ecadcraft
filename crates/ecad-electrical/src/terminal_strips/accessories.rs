@@ -24,7 +24,7 @@ use crate::reports::same_text;
 use ecad_model::connectivity::jumper_bars::{self, BarEnd, Positions};
 use ecad_model::objects::devices::{GapItem, StripDefaults, StripItem, StripItemKind, StripPart, TerminalStrip};
 use ecad_model::objects::fields::FieldId;
-use ecad_model::objects::parts::{OnBom, PartField, PartLine};
+use ecad_model::objects::parts::{OnBom, PartLine};
 use ecad_model::{DeviceId, Document, IdAllocator, Op};
 
 use crate::CmdError;
@@ -553,12 +553,6 @@ pub fn strip_part(strip: &TerminalStrip, defaults: &StripDefaults, p: &StripPart
         Some(d) => own.over(d),
         None => own,
     }
-}
-
-/// The fields of strip part `p` that come from the project ([`PartLine::inherits`]).
-pub fn strip_part_inherits(strip: &TerminalStrip, defaults: &StripDefaults, p: &StripPart) -> Vec<PartField> {
-    let own = strip.parts.get(p).cloned().unwrap_or_default();
-    defaults.parts.get(p).map(|d| own.inherits(d)).unwrap_or_default()
 }
 
 /// The bar size strip `strip` uses: its own, else the project's, else [`DEFAULT_BAR`].

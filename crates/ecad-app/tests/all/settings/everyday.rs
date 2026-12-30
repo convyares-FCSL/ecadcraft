@@ -1,9 +1,9 @@
 //! Settings ▸ Everyday on the demo project: the few settings of the first week, each the one its own section has, and the
 //! search that finds every setting.
 
-use crate::canvas::mouse::{Deltas, doc, harness_with, shot};
+use crate::canvas::mouse::{Deltas, doc, harness_with};
 use crate::checks::ui::demo_file;
-use crate::common::ById;
+use crate::common::{ById, save_shot as picture};
 use ecad_app::settings::{ADVANCED, Section, search, topic};
 use ecad_app::shell::app::App;
 use egui_kittest::Harness;
@@ -22,12 +22,6 @@ fn demo() -> (tempfile::TempDir, H, Deltas) {
     h.state_mut().open_project(&path).unwrap();
     h.run_steps(3);
     (tmp, h, deltas)
-}
-
-fn picture(h: &H, deltas: &Deltas, name: &str) {
-    if let Some(dir) = std::env::var_os("ECAD_TESTER_SHOTS") {
-        shot(h, deltas, &std::path::Path::new(&dir).join(name));
-    }
 }
 
 fn type_in(h: &mut H, id: &str, text: &str) {

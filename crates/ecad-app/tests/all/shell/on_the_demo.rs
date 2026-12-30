@@ -2,12 +2,12 @@
 //! list, [`crate::checks::ui::demo_file`]), opened as a file, driven through the app's own commands and UI. Nothing is
 //! added to the demo that would hide what the hand test saw.
 
-use crate::common::ById;
+use crate::common::{self, ById};
 use ecad_app::shell::ListsView;
 use ecad_app::shell::app::App;
 use ecad_model::CableId;
 use eframe::egui::accesskit::Role;
-use eframe::egui::{self, Key, vec2};
+use eframe::egui::{self, Key};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 
@@ -28,22 +28,7 @@ pub(crate) fn symbol_at(d: &ecad_model::Document, title: &str, tag: &str) -> eca
 pub(crate) fn demo(tag: &str) -> (tempfile::TempDir, H, String) {
     let tmp = tempfile::Builder::new().prefix(&format!("ecad-on-demo-{tag}-")).tempdir().unwrap();
     let path = crate::checks::ui::demo_file(tmp.path());
-    let mut h = Harness::builder()
-        .with_context_setup(ecad_app::shell::runtime::install_headless)
-        .with_size(vec2(1920.0, 1080.0))
-        .with_step_dt(1.0 / 60.0)
-        .build_ui_state(
-            |ui, t: &mut App| {
-                let r = ui.ctx().content_rect();
-                ui.scope_builder(egui::UiBuilder::new().max_rect(r), |ui| {
-                    ui.set_clip_rect(r);
-                    t.logic(&ui.ctx().clone());
-                    t.ui(ui);
-                });
-            },
-            new_app(),
-        );
-    h.run_steps(5);
+    let mut h = common::harness(common::Opts::new().size(1920.0, 1080.0).sixty().clipped().app(new_app()));
     h.state_mut().close_project();
     h.run_steps(2);
     h.state_mut().open_project(&path).unwrap();

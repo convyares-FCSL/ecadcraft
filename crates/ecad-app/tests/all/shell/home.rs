@@ -1,7 +1,7 @@
 //! Home: what it offers and in which order, the open project's card as the project is now, Help, What's new and the
 //! banner after an update. The list itself is in [`super::home_list`].
 
-use crate::common::ById;
+use crate::common::{self, ById};
 use crate::pages::project_panel::new_app;
 use ecad_app::shell::app::App;
 use eframe::egui::vec2;
@@ -11,18 +11,7 @@ use egui_kittest::kittest::{NodeT, Queryable};
 type H = Harness<'static, App>;
 
 fn home() -> H {
-    let mut h = Harness::builder()
-        .with_context_setup(ecad_app::shell::runtime::install_headless)
-        .with_size(vec2(1920.0, 1080.0))
-        .with_step_dt(1.0 / 60.0)
-        .build_ui_state(
-            |ui, t: &mut App| {
-                t.logic(&ui.ctx().clone());
-                t.ui(ui);
-            },
-            new_app(),
-        );
-    h.run_steps(5);
+    let mut h = common::harness(common::Opts::new().size(1920.0, 1080.0).sixty().app(new_app()));
     h.state_mut().set_home(true);
     h.run_steps(5);
     h

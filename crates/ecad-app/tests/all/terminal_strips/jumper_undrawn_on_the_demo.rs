@@ -1,21 +1,13 @@
 //! A jumper bar is strip data: it names positions and levels whether or not a page draws them, as a strip's plan
 //! links terminals inside it. Two bars that meet in a level no page draws join through it.
 
-use crate::canvas::mouse::{doc, harness_with, ok};
+use crate::canvas::mouse::{doc, ok};
 use crate::checks::ui::demo_file;
+use crate::common::opened;
 use ecad_model::ConnectionPointId;
 use serde_json::{Value, json};
 
 type H = egui_kittest::Harness<'static, ecad_app::shell::app::App>;
-
-fn opened(path: &str) -> H {
-    let mut h = harness_with(None);
-    h.state_mut().close_project();
-    h.run_steps(2);
-    h.state_mut().open_project(path).unwrap();
-    h.run_steps(3);
-    h
-}
 
 fn point(r: &Value) -> ConnectionPointId {
     serde_json::from_value(r["connection_points"][0]["connection_point"].clone()).unwrap()

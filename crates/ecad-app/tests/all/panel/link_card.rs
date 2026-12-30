@@ -2,37 +2,21 @@
 //! writes `+CP1` into it and says what it wrote, and everything on the card is inside its edges. The layout page stays in
 //! view beside it, and what the link is stands behind its **i**.
 
-use crate::common::ById;
+use crate::common::{self, ById, run_laid_out as run};
 use crate::pages::project_panel::{click, head, new_app};
 use ecad_app::panels::three_d::{ABOUT, FOLDER_PATH, STATE};
 use ecad_app::shell::app::App;
 use ecad_engine::underlay::exchange_folder::{Folder, INDEX};
-use eframe::egui::{self, vec2};
+use eframe::egui;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use serde_json::{Value, json};
 
 type H = Harness<'static, App>;
 
-fn run(h: &mut H, cmd: &str, params: Value) -> Value {
-    let v = h.state_mut().cad.run(cmd, params).unwrap_or_else(|e| panic!("{cmd}: {e}"));
-    h.run_steps(3);
-    v
-}
-
 /// A window with `-K01` in `+CP1`, its layout page shown, and `exchange` as the exchange folder.
 fn window(exchange: Option<Folder>) -> H {
-    let mut h = Harness::builder()
-        .with_context_setup(ecad_app::shell::runtime::install_headless)
-        .with_size(vec2(1920.0, 1080.0))
-        .with_step_dt(1.0 / 60.0)
-        .build_ui_state(
-            |ui, t: &mut App| {
-                t.logic(&ui.ctx().clone());
-                t.ui(ui);
-            },
-            new_app(),
-        );
+    let mut h = common::built(common::Opts::new().size(1920.0, 1080.0).sixty().app(new_app()));
     h.state_mut().files.exchange = exchange;
     h.run_steps(5);
     let k = run(&mut h, "place", json!({"symbol": "coil", "at": [100, 100]}));
@@ -134,17 +118,7 @@ fn everything_on_the_3d_card_is_inside_its_edges() {
     let title = "Drawing from 3D \u{b7} +CP1";
     let tmp = tempfile::Builder::new().prefix("ecad-3d-card-").tempdir().unwrap();
     for width in [1920.0, 1000.0] {
-        let mut h = Harness::builder()
-            .with_context_setup(ecad_app::shell::runtime::install_headless)
-            .with_size(vec2(width, 1080.0))
-            .with_step_dt(1.0 / 60.0)
-            .build_ui_state(
-                |ui, t: &mut App| {
-                    t.logic(&ui.ctx().clone());
-                    t.ui(ui);
-                },
-                new_app(),
-            );
+        let mut h = common::built(common::Opts::new().size(width, 1080.0).sixty().app(new_app()));
         h.state_mut().files.exchange = Some(Folder::at(tmp.path().join("a person's folder with a long name").join("ECADCraft").join("3D link")));
         h.run_steps(5);
         let k = run(&mut h, "place", json!({"symbol": "coil", "at": [100, 100]}));

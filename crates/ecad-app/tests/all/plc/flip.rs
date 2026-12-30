@@ -5,21 +5,14 @@ use std::path::PathBuf;
 
 use eframe::egui::{Event, Modifiers, PointerButton};
 use egui_kittest::kittest::Queryable;
-use serde_json::{Value, json};
+use serde_json::json;
 
-use crate::canvas::mouse::{Deltas, doc, harness_with, shot};
-
-type H = egui_kittest::Harness<'static, ecad_app::shell::app::App>;
-
-fn run(h: &mut H, id: &str, p: Value) -> Value {
-    let r = h.state_mut().cad.run(id, p.clone()).unwrap_or_else(|e| panic!("{id} {p}: {e}"));
-    h.run_steps(2);
-    r
-}
+use crate::canvas::mouse::harness_with;
+use crate::common::{Deltas, H, doc, run, screen, shot};
 
 /// Right-click on the page at `x`, `y`.
 fn wheel_at(h: &mut H, x: f64, y: f64) {
-    let at = h.state().cad.canvas.xf.expect("the page is drawn").to_screen(ecad_canvas::geom::Vec2::new(x, y));
+    let at = screen(h, x, y);
     for pressed in [true, false] {
         h.event(Event::PointerMoved(at));
         h.event(Event::PointerButton { pos: at, button: PointerButton::Secondary, pressed, modifiers: Modifiers::NONE });

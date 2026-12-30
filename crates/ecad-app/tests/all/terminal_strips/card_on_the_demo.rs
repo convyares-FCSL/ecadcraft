@@ -4,20 +4,14 @@ use ecad_app::shell::terminal_card::{NUMBER, STRIP, TYPES};
 use ecad_canvas::Input;
 use ecad_engine::terminal_strips::next::{Choice, Onto};
 use ecad_model::{Document, PageId};
-use eframe::egui::{Event, Key, Modifiers, PointerButton, vec2};
+use eframe::egui::{Event, Key, Modifiers, vec2};
 use egui_kittest::kittest::{NodeT, Queryable};
-use serde_json::{Value, json};
+use serde_json::json;
 
 use crate::canvas::mouse::{Deltas, screen, shot};
-use crate::common::ById;
+use crate::common::{ById, click_page as click, run};
 use crate::pages::project_panel::doc;
 use crate::shell::on_the_demo::{H, demo};
-
-fn run(h: &mut H, id: &str, p: Value) -> Value {
-    let r = h.state_mut().cad.run(id, p.clone()).unwrap_or_else(|e| panic!("{id} {p}: {e}"));
-    h.run_steps(2);
-    r
-}
 
 /// A new page with four wires down it, clear of the card.
 fn wires(h: &mut H) {
@@ -35,17 +29,6 @@ fn wires(h: &mut H) {
 fn start(h: &mut H, action: &str) {
     h.state_mut().start_tool(ecad_app::commands::actions::find(action).unwrap());
     h.run_steps(4);
-}
-
-fn click(h: &mut H, x: f64, y: f64) {
-    let at = screen(h, x, y);
-    h.event(Event::PointerMoved(at));
-    h.run_steps(2);
-    for pressed in [true, false] {
-        h.event(Event::PointerButton { pos: at, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE });
-        h.run_steps(2);
-    }
-    h.run_steps(30);
 }
 
 fn space(h: &mut H) {

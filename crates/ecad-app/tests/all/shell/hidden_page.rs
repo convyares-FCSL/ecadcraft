@@ -1,13 +1,10 @@
 //! The page while it is not on the screen, on the demo project: it takes no keys, and no command waits on it unseen.
 
 use super::on_the_demo::{H, demo};
+use crate::common::running;
 use ecad_app::shell::{Tab, Workspace};
 use eframe::egui::{self, Key, Modifiers};
 use serde_json::json;
-
-fn running(h: &H) -> Option<String> {
-    h.state().cad.session.running.as_ref().map(|r| r.id.to_lowercase())
-}
 
 fn pick_a_coil(h: &mut H) {
     let rep = crate::inspector::tabs::coil(h);
