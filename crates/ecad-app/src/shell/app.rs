@@ -189,6 +189,9 @@ pub fn window_title(project: Option<&str>, info: Option<&BranchInfo>) -> String 
 type EcadStyleKey = (&'static str, Option<egui::Theme>, ecad_widgets::Theme);
 
 /// The app's state around the page view's [`CadApp`].
+///
+/// The app is moved whole as it starts, and each step that hands it on has a copy of it on the stack, of which a program's main
+/// thread has 1 MB on Windows. So its large parts are boxed.
 pub struct App {
     pub cad: CadApp,
     pub(crate) project: Option<ProjectHandle>,
@@ -196,7 +199,7 @@ pub struct App {
     /// the project summary.
     pub developer: developer::Developer,
     /// The read-only debugger panel (closed until opened from ECAD Dev).
-    pub debugger: Debugger,
+    pub debugger: Box<Debugger>,
     /// Lists are built on the calling thread, not on the background pool (headless runs).
     pub builds_inline: bool,
     /// Whether the computer is set to dark, as the program reads it each frame; `None` where the computer does not say.
@@ -206,25 +209,25 @@ pub struct App {
     pub release_build: ecad_engine::background::Jobs<(Option<String>, bool, ecad_engine::releases::release::View)>,
     pub release_asked: Option<(Option<String>, bool, ecad_engine::background::At)>,
     /// The Project panel.
-    pub panel: ProjectPanel,
+    pub panel: Box<ProjectPanel>,
     /// The symbol search window, opened from the ECAD tab's Find Symbol.
     pub search: crate::library::search::SymbolSearch,
     /// The ribbon's open list and switcher.
     pub ribbon: crate::shell::ribbon::RibbonState,
     /// The Library workspace (the browser, or the symbol builder).
-    pub library: library::Library,
+    pub library: Box<library::Library>,
     /// The Release workspace.
     pub publish: publish::Publish,
     /// What the inspector's property rows show and ask for.
     pub props: crate::settings::sheets::Shared,
     /// Settings, a place you visit (its section, the Standards screen, the inspector's rows).
-    pub settings: settings::Settings,
+    pub settings: Box<settings::Settings>,
     /// Live agent access (preference, listener, bridge sessions, the session shown).
     pub agent: agent::Agent,
-    /// The circuit being tried in Simulation, as the window shows it. Boxed as the dialogs are.
+    /// The circuit being tried in Simulation, as the window shows it.
     pub simulation: Box<crate::simulation::Simulation>,
     /// The shell around the drawing (workspaces, panels, the developer switch).
-    pub shell: shell::Shell,
+    pub shell: Box<shell::Shell>,
     /// The project's files: snapshots, the file dialog, Save As and closing.
     pub files: Files,
     /// What stands behind Home's list: pictures, looks at the files.
@@ -239,7 +242,7 @@ pub struct App {
     pub(crate) branch: BranchView,
     /// What each copy the app keeps was built for.
     pub seen: Seen,
-    /// The open dialogs and what they wait on. Boxed: a third of the app's own size, which is moved whole as it starts.
+    /// The open dialogs and what they wait on.
     pub dialogs: Box<Dialogs>,
 }
 
@@ -576,24 +579,24 @@ impl App {
         // ECAD's translations for the words the page view draws (prompts, command labels).
         crate::text::install();
         let props: crate::settings::sheets::Shared = Arc::default();
-        let mut shell = shell::Shell::new(Arc::clone(&props));
+        let mut shell = Box::new(shell::Shell::new(Arc::clone(&props)));
         shell.notes.extend(shell::keymap::load(&shell::host::host().settings));
         App {
             cad,
             project: None,
             developer: developer::Developer::default(),
-            debugger: Debugger::default(),
+            debugger: Box::default(),
             builds_inline: false,
             computer_dark: None,
             release_build: Default::default(),
             release_asked: None,
-            panel: ProjectPanel::default(),
+            panel: Box::default(),
             search: crate::library::search::SymbolSearch::default(),
             ribbon: crate::shell::ribbon::RibbonState::default(),
-            library: library::Library::default(),
+            library: Box::default(),
             publish: publish::Publish::default(),
             props,
-            settings: settings::Settings::default(),
+            settings: Box::default(),
             agent,
             shell,
             files: Files {

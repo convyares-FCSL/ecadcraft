@@ -844,3 +844,11 @@ fn closing_an_unchanged_project_writes_nothing() {
     assert!(before.0 == after.0, "the bytes are unchanged");
     assert_eq!(before.1, after.1, "the file's modified time is unchanged");
 }
+
+/// The app is moved whole as it starts, and each step that hands it on has a copy on the stack: a new part of any size goes in a
+/// box.
+#[test]
+fn the_app_is_small_enough_to_be_moved_about_on_the_stack() {
+    let bytes = std::mem::size_of::<App>();
+    assert!(bytes <= 16 * 1024, "{bytes} bytes: box its largest parts (`shell::app::App`)");
+}
