@@ -81,8 +81,8 @@ pub(crate) fn style_routes(
         }
         // A line looks as the wire it stands for.
         let Some(c) = lines.wire(x) else { continue };
-        // A busbar run: heavy and short-dashed, whatever its wire type says.
-        if doc.wires().get(&c).is_some_and(|w| w.busbar.is_some()) {
+        // A line a busbar runs along: heavy and short-dashed, whatever wire shares it and whatever its wire type says.
+        if lines.is_busbar(x) {
             let Some(e) = r.items.first().and_then(|i| item_handle(*i)).and_then(|h| index.get(&h)).and_then(|i| ents.get_mut(*i)) else { continue };
             e.common.linetype = ecad_model::palette::wire::BUSBAR_LINETYPE.into();
             e.common.lineweight = ecad_canvas::doc::Lineweight::Mm100(busbar);
