@@ -9,6 +9,8 @@
 //!   writing takes no address at all, so there is no way to say another one.
 //! - **Only listed names are written,** and nothing here can start, stop, reset or load a PLC: a connection has no such call.
 //! - **A name is kept, never a handle.** A handle is void after the PLC restarts, so names are looked up again at each connection.
+//! - **A session can take back what it wrote:** its last round writes 0 or FALSE to every name it wrote ([`session::Session::end`]).
+//! - The speed of the PLC is measured by its own count of cycles, where it has one ([`pace`]).
 //! - Values are typed ([`value::Value`]). A number that does not fit its type is refused, never cut.
 //! - It reads no clock: the time comes from the caller ([`time::Time`]).
 //!
@@ -46,6 +48,7 @@
 
 pub mod address;
 pub mod fake;
+pub mod pace;
 pub mod plan;
 pub mod plc;
 pub mod session;

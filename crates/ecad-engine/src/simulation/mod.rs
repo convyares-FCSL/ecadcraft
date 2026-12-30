@@ -17,6 +17,7 @@
 //! - A trial can be set up with what the drawing does not say ([`Setup`]): the supply that comes in, what a device is, how devices stand at
 //!   the start, other figures, sensors that follow a device. That is never stored in the project.
 //! - What the things of a [`graph`] do is recorded at every step, and so is what goes wrong ([`wrongs`]).
+//! - A trial can be joined to a [`plc`], whose program then works the outputs of its cards.
 //! - The same is asked of the circuit [`drawn`] while nothing runs: what is where on a page, its name, and how it is kept.
 //!
 //! What a line, a symbol or a click means is `ecad-simulation`'s
@@ -27,6 +28,7 @@ pub mod beside;
 pub mod drawn;
 pub mod given;
 pub mod graph;
+pub mod plc;
 pub mod report;
 pub mod results;
 pub mod tests;
@@ -68,6 +70,9 @@ pub const PAST: &str = "An earlier state of the project is shown. Go back to the
 pub enum NotDone {
     #[error("A test is running. Stop it to work the circuit by hand.")]
     TestRuns,
+    /// Its program works this output of a card.
+    #[error("The PLC works this output. Disconnect it to work the output by hand.")]
+    PlcWorks,
     #[error(transparent)]
     Refused(#[from] Refused),
 }
@@ -151,6 +156,8 @@ pub struct Trial {
     /// The rows a person has on the graph.
     rows: Vec<GraphRow>,
     test: Option<Box<tests::Test>>,
+    /// The PLC it is joined to.
+    plc: Option<Box<plc::Link>>,
     /// What is kept beside the outcome of the last test.
     beside: Option<Beside>,
     /// What came of the test that runs, or that was the last thing done.
@@ -197,6 +204,7 @@ impl Trial {
             record: Record::new(),
             rows: Vec::new(),
             test: None,
+            plc: None,
             beside: None,
             outcome: None,
             read,
@@ -253,7 +261,7 @@ impl Trial {
         self.moved
     }
 
-    /// How many times real time it goes.
+    /// How many times real time it was set to go. It goes otherwise while it matches a PLC ([`Trial::goes_at`]).
     pub fn speed(&self) -> f64 {
         self.speed
     }
@@ -277,10 +285,12 @@ impl Trial {
     /// next call: what comes of it hangs neither on how long the frames are nor on how much of each was done.
     pub fn advance_within(&mut self, real_ms: f64, slice: Duration) -> bool {
         let since = Instant::now();
+        self.hear_plc();
         if !self.is_running || !real_ms.is_finite() || real_ms <= 0.0 {
             return false;
         }
-        let due = (self.left_ms + real_ms * self.speed).min(f64::from(MOST_MS));
+        self.take_from_plc();
+        let due = (self.left_ms + real_ms * self.goes_at()).min(f64::from(MOST_MS));
         let is_testing = self.is_testing();
         // From 0 to `MOST_MS`.
         let whole = due as u32;
@@ -299,14 +309,18 @@ impl Trial {
         if ms > 0 {
             self.passed();
         }
+        self.give_to_plc();
         ms > 0
     }
 
     /// Pauses it, and lets a single step pass.
     pub fn step(&mut self) {
         self.is_running = false;
+        self.hear_plc();
+        self.take_from_plc();
         self.pass(self.step_ms.clamp(*STEPS_MS.start(), *STEPS_MS.end()));
         self.passed();
+        self.give_to_plc();
     }
 
     /// Lets `ms` of the circuit pass, all of it.
@@ -334,7 +348,7 @@ impl Trial {
     /// Does something to the circuit, also while it is paused.
     ///
     /// # Errors
-    /// As [`Run::act`], and while a test runs.
+    /// As [`Run::act`], while a test runs, and for an output that a PLC works.
     pub fn act(&mut self, act: Act) -> Result<(), NotDone> {
         self.act_on(act, None)
     }
@@ -342,13 +356,24 @@ impl Trial {
     /// [`Trial::act`] by a person on `page`, where a wire then shows that it is cut.
     ///
     /// # Errors
-    /// As [`Run::act`], and while a test runs.
+    /// As [`Trial::act`].
     pub fn act_on(&mut self, act: Act, page: Option<PageId>) -> Result<(), NotDone> {
         if self.test.is_some() {
             return Err(NotDone::TestRuns);
         }
-        self.run.act(act)?;
+        if let Act::Output { device: part, channel, .. } | Act::Set { thing: Thing::Output(part, channel), .. } = act
+            && self.is_worked_by_plc(Thing::Output(part, channel))
+        {
+            return Err(NotDone::PlcWorks);
+        }
+        self.done(act, page)?;
         self.outcome = None;
+        Ok(())
+    }
+
+    /// Does `act` on the circuit that no test drives, and notes what it did.
+    fn done(&mut self, act: Act, page: Option<PageId>) -> Result<(), Refused> {
+        self.run.act(act)?;
         match act {
             Act::Cut(w) => {
                 self.cut_on.extend(page.map(|page| (w, page)));

@@ -1978,6 +1978,7 @@ dependencies = [
  "ecad-engine",
  "ecad-file",
  "ecad-model",
+ "ecad-plc-link",
  "ecad-simulation",
  "ecad-store",
  "rayon",

@@ -85,7 +85,8 @@ Core crates are ordered by what they know: `ecad-model`, `ecad-store`, `ecad-fil
 - `ecad-simulation` tries a circuit before anyone builds it: it reads the drawing into a circuit with the rules of
   `ecad-electrical`, works its devices step by step and runs tests on it. `ecad-electrical` knows nothing of it.
 - `ecad-plc-link` talks to a PLC by the names of its variables: it says what a way to a PLC must offer and works one on a thread of its
-  own. It uses no other crate of ours and reaches no network: the way to a real PLC, and the time, are handed in.
+  own. It uses no other crate of ours and reaches no network: the way to a real PLC, and the time, are handed in. Which channel of the
+  drawing is which variable, and what goes over while a circuit is tried, is `ecad-engine`'s `simulation/plc/`.
 - `ecad-drawing-style` decides how things look: built-in title blocks and frames, text styles, fonts and text
   fitting. It is last in Core.
 

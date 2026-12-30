@@ -21,6 +21,7 @@ pub(crate) fn refusal(why: &Refusal) -> String {
 pub(crate) fn not_done(why: &NotDone) -> String {
     match why {
         NotDone::TestRuns => tr!("simulation.test_runs").to_string(),
+        NotDone::PlcWorks => tr!("simulation.plc_works").to_string(),
         NotDone::Refused(why) => said(&why.sentence()),
     }
 }

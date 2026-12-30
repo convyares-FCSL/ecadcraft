@@ -4,18 +4,24 @@
 //! - Nothing is looked for before the first connection. Without TwinCAT the program starts and runs, and connecting says
 //!   [`Trouble::NotInstalled`].
 //! - A name is read or written only if the PLC listed it on this connection with the same type, and still has the size of that type.
+//! - The cycles of the program are those of its first task, from the list of system variables that TwinCAT gives every PLC project.
 //! - Each request ends within [`LIMIT`].
 
 use std::collections::HashMap;
 use std::time::Duration;
 
 use ecad_plc_link::address::{Address, AdsAddress, Approved};
-use ecad_plc_link::plc::{Assignment, Channel, PlcConnection, PlcDriver, PlcState, Trouble, Variable, VariableKind};
+use ecad_plc_link::plc::{Assignment, Channel, CycleNames, PlcConnection, PlcDriver, PlcState, Trouble, Variable, VariableKind};
 use ecad_plc_link::value::{Value, ValueType};
 use twincat_ads::{AmsAddress, Elementary, Fault, Kind, State, TwinCat};
 
 /// How long a request to the PLC may take.
 const LIMIT: Duration = Duration::from_secs(2);
+
+/// What TwinCAT calls the number of cycles of the first task, and the time one is set to take, in steps of 100 ns.
+const CYCLE_COUNT: &str = "TwinCAT_SystemInfoVarList._TaskInfo[1].CycleCount";
+const CYCLE_TIME: &str = "TwinCAT_SystemInfoVarList._TaskInfo[1].CycleTime";
+const CYCLE_UNIT: Duration = Duration::from_nanos(100);
 
 /// The way to TwinCAT.
 #[derive(Default)]
@@ -67,6 +73,10 @@ impl PlcConnection for Connection {
         let bytes: Vec<(&str, Vec<u8>)> = values.iter().map(|given| (given.name.as_str(), given.value.to_bytes())).collect();
         let bytes: Vec<(&str, &[u8])> = bytes.iter().map(|(name, bytes)| (*name, bytes.as_slice())).collect();
         self.ads.write(&bytes).map_err(|fault| trouble(fault, self.address))
+    }
+
+    fn cycles(&self) -> Option<CycleNames> {
+        Some(CycleNames { count: CYCLE_COUNT.to_owned(), length: CYCLE_TIME.to_owned(), unit: CYCLE_UNIT })
     }
 }
 

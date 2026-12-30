@@ -2,8 +2,8 @@
 
 use ecad_plc_link::fake::FakeTime;
 use ecad_plc_link::plan::{Direction, LeftOut, Plan, PlanFault, Sending, Why};
-use ecad_plc_link::plc::{Assignment, Channel};
-use ecad_plc_link::session::Session;
+use ecad_plc_link::plc::{Assignment, Channel, Wanted};
+use ecad_plc_link::session::{Refused, Session};
 use ecad_plc_link::value::{Value, ValueType};
 
 use crate::worked::{TIMING, approved, plc};
@@ -52,4 +52,33 @@ fn a_name_the_plc_can_not_offer_is_listed_with_its_reason_and_the_others_work() 
     assert_eq!(latest.left_out, expected);
     assert_eq!(latest.values, [Assignment::new("gvl.OTHER", Value::Dint(5))], "with the name as the plan has it");
     assert_eq!(plc.written(), [Assignment::new("GVL.start", Value::Bool(true))], "with the name as the PLC has it");
+}
+
+#[test]
+fn a_name_that_may_have_several_types_takes_the_one_the_plc_has() {
+    let time = FakeTime::new();
+    let plc = plc(&time);
+    let numbers = |name: &str| Wanted { name: name.to_owned(), kinds: vec![ValueType::Int, ValueType::Real] };
+    let plan = Plan::of_any_type(vec![numbers("gvl.level"), numbers("GVL.start")], vec![numbers("GVL.speeds[2]")], TIMING, Sending::Changes);
+    let session = Session::start(Box::new(plc.clone()), approved(), plan.unwrap(), Box::new(time.clone())).unwrap();
+    assert!(time.at_rest());
+    let latest = session.latest();
+    let why = Why::NoneOf { wanted: vec![ValueType::Int, ValueType::Real], found: ValueType::Bool };
+    assert_eq!(latest.left_out, [LeftOut { name: "GVL.start".to_owned(), direction: Direction::Write, why }]);
+    assert_eq!(latest.writes, [Channel::new("gvl.level", ValueType::Int)]);
+    assert_eq!(latest.values, [Assignment::new("GVL.speeds[2]", Value::Real(1.5))]);
+    let refused = session.give(&[Assignment::new("GVL.level", Value::Bool(true))]).unwrap_err().0;
+    assert_eq!(refused, [Refused::NoneOf { name: "GVL.level".to_owned(), given: ValueType::Bool }]);
+
+    // Another program has another type: what was given for the old one is not written, and the next value is.
+    session.give(&[Assignment::new("GVL.level", Value::Int(5))]).unwrap();
+    assert!(time.step());
+    plc.restart();
+    plc.add("GVL.level", Value::Real(0.5));
+    assert!(time.step() && time.step());
+    assert_eq!((plc.value("GVL.level"), session.latest().writes), (Some(Value::Real(0.5)), vec![Channel::new("gvl.level", ValueType::Real)]));
+    session.give(&[Assignment::new("GVL.level", Value::Real(2.5))]).unwrap();
+    assert!(time.step());
+    assert_eq!(plc.value("GVL.level"), Some(Value::Real(2.5)));
+    assert!(session.names().iter().any(|variable| variable.name == "GVL.other"));
 }

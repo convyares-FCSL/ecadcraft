@@ -9,14 +9,20 @@
 //! - A PLC whose program does not run is such a trouble: nothing is written to it, and its values are not taken as fresh.
 //! - **Stopping** ends the thread after the call to the PLC that is under way, which a driver answers in bounded time. No write starts after
 //!   it. What was written stays in the PLC as it is.
+//! - **Ending** ([`Session::end`]) is stopping with one last round, which writes 0 or FALSE to every name that was written, on whichever
+//!   connection. It does so whatever the PLC is doing, connects again once if it has to, and gives up after the time it was given.
+//!   A name the PLC has no more is no failure. An [`Ending`] tells how it went, also after the session is dropped.
+//! - Another session on the same PLC begins with [`Session::start_after`], so that a last round never undoes what the new one wrote.
 
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::collections::{HashMap, HashSet};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
 use crate::address::Approved;
+use crate::pace::{Cycles, Meter, Pace};
 use crate::plan::{Checked, LeftOut, Plan, SHORTEST_REST, Sending, key};
-use crate::plc::{Assignment, Channel, PlcConnection, PlcDriver, PlcState, Trouble};
+use crate::plc::{Assignment, Channel, CycleNames, PlcConnection, PlcDriver, PlcState, Trouble, Variable, VariableKind};
 use crate::time::{Bell, Time};
 use crate::value::{Value, ValueType};
 
@@ -55,6 +61,23 @@ pub struct Latest {
     pub rounds: u64,
     /// How long the last of them took.
     pub took: Option<Duration>,
+    /// How long ago the trouble began. `None`: there is none.
+    pub broken_for: Option<Duration>,
+    /// The names that are written on this connection, as the plan has them, each with the type it has in the PLC.
+    pub writes: Vec<Channel>,
+    /// How fast the PLC goes. `None`: it does not say, or it is too early to tell.
+    pub pace: Option<Pace>,
+}
+
+/// How a session ended.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum End {
+    /// It was stopped: what it wrote stays in the PLC.
+    LeftAsItWas,
+    /// All it wrote is 0 or FALSE again.
+    PutBack,
+    /// Its last round failed: some of what it wrote can be in the PLC still.
+    NotPutBack(Trouble),
 }
 
 /// Why a value was not taken.
@@ -73,6 +96,14 @@ pub enum Refused {
         /// The type of the value.
         given: ValueType,
     },
+    /// The value is of a type that is none of those the name may have.
+    #[error("{name} does not take {given}")]
+    NoneOf {
+        /// The name.
+        name: String,
+        /// The type of the value.
+        given: ValueType,
+    },
     /// The value is no number, or has no end.
     #[error("the value for {0} is not a number")]
     NoNumber(String),
@@ -85,8 +116,14 @@ pub struct NoThread;
 
 struct Shared {
     plan: Plan,
+    /// The place in the plan of each name that may be written.
+    places: HashMap<String, usize>,
     time: Box<dyn Time>,
     board: Mutex<Board>,
+    /// Until when the last round may take. `None`: none was asked for.
+    put_back_until: Mutex<Option<Duration>>,
+    end: Mutex<Option<End>>,
+    ended: Condvar,
 }
 
 /// What the caller and the thread leave for each other.
@@ -99,9 +136,32 @@ struct Board {
     left_out: Vec<LeftOut>,
     rounds: u64,
     took: Option<Duration>,
+    broken_at: Option<Duration>,
+    writes: Vec<Channel>,
+    pace: Option<Pace>,
+    names: Arc<[Variable]>,
 }
 
 impl Shared {
+    /// How it ended. The first word on it stands.
+    fn finish(&self, end: End) {
+        self.board().standing = Standing::Ended;
+        self.end.lock().unwrap_or_else(PoisonError::into_inner).get_or_insert(end);
+        self.ended.notify_all();
+    }
+
+    fn put_back_until(&self) -> Option<Duration> {
+        *self.put_back_until.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn break_off(&self, trouble: Trouble) {
+        let now = self.time.now();
+        let mut board = self.board();
+        board.standing = Standing::Broken(trouble);
+        board.broken_at.get_or_insert(now);
+        board.pace = None;
+    }
+
     fn board(&self) -> MutexGuard<'_, Board> {
         self.board.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -113,6 +173,16 @@ impl Session {
     /// # Errors
     /// [`NoThread`] when the computer gives no thread. A PLC that can't be reached is no error here: [`Session::latest`] tells it.
     pub fn start(driver: Box<dyn PlcDriver>, to: Approved, plan: Plan, time: Box<dyn Time>) -> Result<Session, NoThread> {
+        Session::start_after(None, driver, to, plan, time)
+    }
+
+    /// [`Session::start`], which connects only when the session of `before` is over. That one is to be stopped or ended: this one can't end before it.
+    ///
+    /// # Errors
+    /// As [`Session::start`].
+    pub fn start_after(
+        before: Option<Ending>, driver: Box<dyn PlcDriver>, to: Approved, plan: Plan, time: Box<dyn Time>,
+    ) -> Result<Session, NoThread> {
         let board = Board {
             given: vec![None; plan.writes().len()],
             standing: Standing::Connecting,
@@ -121,10 +191,22 @@ impl Session {
             left_out: Vec::new(),
             rounds: 0,
             took: None,
+            broken_at: None,
+            writes: Vec::new(),
+            pace: None,
+            names: Arc::default(),
         };
-        let shared = Arc::new(Shared { plan, time, board: Mutex::new(board) });
+        let shared = Arc::new(Shared {
+            places: plan.writes().iter().enumerate().map(|(place, wanted)| (key(&wanted.name), place)).collect(),
+            plan,
+            time,
+            board: Mutex::new(board),
+            put_back_until: Mutex::new(None),
+            end: Mutex::new(None),
+            ended: Condvar::new(),
+        });
         let bell = Bell::default();
-        let worker = Worker { shared: Arc::clone(&shared), bell: bell.clone(), driver, to };
+        let worker = Worker { shared: Arc::clone(&shared), bell: bell.clone(), driver, to, before, written: HashSet::new() };
         let thread = std::thread::Builder::new().name("plc-link".to_owned()).spawn(move || worker.work()).map_err(|_| NoThread)?;
         Ok(Session { shared, bell, thread })
     }
@@ -155,11 +237,14 @@ impl Session {
     }
 
     fn place(&self, given: &Assignment) -> Result<usize, Refused> {
-        let asked = key(&given.name);
-        let mut writes = self.shared.plan.writes().iter().enumerate();
-        let (place, channel) = writes.find(|(_, channel)| key(&channel.name) == asked).ok_or_else(|| Refused::NotListed(given.name.clone()))?;
-        if channel.kind != given.value.kind() {
-            return Err(Refused::OtherType { name: given.name.clone(), wanted: channel.kind, given: given.value.kind() });
+        let not_listed = || Refused::NotListed(given.name.clone());
+        let place = *self.shared.places.get(&key(&given.name)).ok_or_else(not_listed)?;
+        let kinds = self.shared.plan.writes().get(place).map(|wanted| wanted.kinds.as_slice()).ok_or_else(not_listed)?;
+        if !kinds.contains(&given.value.kind()) {
+            return Err(match *kinds {
+                [wanted] => Refused::OtherType { name: given.name.clone(), wanted, given: given.value.kind() },
+                _ => Refused::NoneOf { name: given.name.clone(), given: given.value.kind() },
+            });
         }
         if !given.value.is_sound() {
             return Err(Refused::NoNumber(given.name.clone()));
@@ -178,7 +263,30 @@ impl Session {
             left_out: board.left_out.clone(),
             rounds: board.rounds,
             took: board.took,
+            broken_for: board.broken_at.map(|since| now.saturating_sub(since)),
+            writes: board.writes.clone(),
+            pace: board.pace,
         }
+    }
+
+    /// All the names the PLC had at the last connection. The same `Arc` until it is connected to again.
+    pub fn names(&self) -> Arc<[Variable]> {
+        Arc::clone(&self.shared.board().names)
+    }
+
+    /// Tells it to end with a last round that takes back what it wrote, and returns at once. The round begins nothing new once `within`
+    /// went by; the call that is under way then ends in its own time. It does nothing to a session that was stopped before.
+    pub fn end(&self, within: Duration) {
+        if !self.bell.has_rung() {
+            let until = self.shared.time.now().saturating_add(within);
+            *self.shared.put_back_until.lock().unwrap_or_else(PoisonError::into_inner) = Some(until);
+            self.bell.ring();
+        }
+    }
+
+    /// Tells how it ends, for whoever still wants to know when the session is gone.
+    pub fn ending(&self) -> Ending {
+        Ending(Arc::clone(&self.shared))
     }
 
     /// Tells it to end, and returns at once.
@@ -198,6 +306,29 @@ impl Drop for Session {
     }
 }
 
+/// The end of a session.
+#[derive(Clone)]
+pub struct Ending(Arc<Shared>);
+
+impl Ending {
+    /// How the session ended. `None`: it has not.
+    pub fn how(&self) -> Option<End> {
+        self.0.end.lock().unwrap_or_else(PoisonError::into_inner).clone()
+    }
+
+    /// [`Ending::how`], once it has ended or this long went by. For a program that is about to close: its threads end with it.
+    pub fn wait(&self, at_most: Duration) -> Option<End> {
+        let end = self.0.end.lock().unwrap_or_else(PoisonError::into_inner);
+        self.0.ended.wait_timeout_while(end, at_most, |end| end.is_none()).unwrap_or_else(PoisonError::into_inner).0.clone()
+    }
+}
+
+impl std::fmt::Debug for Ending {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_tuple("Ending").field(&self.how()).finish()
+    }
+}
+
 /// The values that were not taken, each with the reason.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("{}", .0.iter().map(ToString::to_string).collect::<Vec<_>>().join("; "))]
@@ -209,14 +340,26 @@ struct Worker {
     bell: Bell,
     driver: Box<dyn PlcDriver>,
     to: Approved,
+    before: Option<Ending>,
+    /// The names that were written on any connection, in small letters.
+    written: HashSet<String>,
 }
+
+/// A connection that works, with the names that can be written on it.
+struct Open {
+    plc: Box<dyn PlcConnection>,
+    writes: Vec<Channel>,
+}
+
+/// How long a session waits for another to end before it looks again.
+const WAIT: Duration = Duration::from_secs(1);
 
 /// Says that the session has ended, however its thread ends.
 struct SaysEnded(Arc<Shared>);
 
 impl Drop for SaysEnded {
     fn drop(&mut self) {
-        self.0.board().standing = Standing::Ended;
+        self.0.finish(End::NotPutBack(Trouble::NotUnderstood("the link stopped by itself".to_owned())));
     }
 }
 
@@ -230,29 +373,77 @@ enum Next {
 impl Worker {
     fn work(mut self) {
         let _says_ended = SaysEnded(Arc::clone(&self.shared));
+        // Also when it was stopped by now: whoever waits for this one waits for that one too.
+        while self.before.as_ref().is_some_and(|before| before.wait(WAIT).is_none()) {}
+        let mut open = None;
         while !self.bell.has_rung() {
-            if let Err(trouble) = self.connected() {
-                self.shared.board().standing = Standing::Broken(trouble);
-                self.shared.time.rest(&self.bell, self.shared.plan.timing().again.max(SHORTEST_REST));
+            match self.connected() {
+                Ok(still) => open = Some(still),
+                Err(trouble) => {
+                    self.shared.break_off(trouble);
+                    self.shared.time.rest(&self.bell, self.shared.plan.timing().again.max(SHORTEST_REST));
+                }
             }
         }
+        let end = self.last_round(open);
+        self.shared.finish(end);
     }
 
-    /// Works one connection until the session is stopped or something goes wrong. Returning drops the connection.
-    fn connected(&mut self) -> Result<(), Trouble> {
+    /// Writes 0 or FALSE to all that was written, if that was asked for.
+    fn last_round(&mut self, mut open: Option<Open>) -> End {
+        let Some(until) = self.shared.put_back_until() else { return End::LeftAsItWas };
+        if self.written.is_empty() {
+            return End::PutBack;
+        }
+        let mut trouble = Trouble::GoneAway;
+        // The connection there is can be void, and then a new one is made.
+        for _ in 0..2 {
+            match self.put_back(open.take(), until) {
+                Ok(()) => return End::PutBack,
+                Err(why) => trouble = why,
+            }
+        }
+        End::NotPutBack(trouble)
+    }
+
+    fn put_back(&mut self, open: Option<Open>, until: Duration) -> Result<(), Trouble> {
+        let shared = Arc::clone(&self.shared);
+        let in_time = || if shared.time.now() < until { Ok(()) } else { Err(Trouble::GoneAway) };
+        in_time()?;
+        let Open { mut plc, writes } = match open {
+            Some(open) => open,
+            None => {
+                let mut plc = self.driver.connect(&self.to)?;
+                in_time()?;
+                let writes = shared.plan.check(&plc.names()?).writes.into_iter().map(|kept| kept.channel).collect();
+                Open { plc, writes }
+            }
+        };
+        let of_ours = writes.into_iter().filter(|channel| self.written.contains(&key(&channel.name)));
+        let zeros: Vec<Assignment> = of_ours.map(|channel| Assignment::new(channel.name, channel.kind.zero())).collect();
+        in_time()?;
+        if zeros.is_empty() { Ok(()) } else { plc.write(&zeros) }
+    }
+
+    /// Works one connection until the session is stopped, and gives it back then, or until something goes wrong.
+    fn connected(&mut self) -> Result<Open, Trouble> {
         let mut plc = self.driver.connect(&self.to)?;
         runs(plc.as_mut())?;
-        let checked = self.shared.plan.check(&plc.names()?);
+        let names = plc.names()?;
+        let checked = self.shared.plan.check(&names);
         let mut round = Round::new(&checked, &self.shared.plan, self.shared.time.now());
+        round.meter = plc.cycles().and_then(|cycles| Metered::of(&cycles, &names));
         {
             let mut board = self.shared.board();
             board.values.retain(|old| round.names.contains(&old.name));
             board.left_out = checked.left_out;
+            board.names = names.into();
+            board.writes = round.writes.iter().map(|due| Channel::new(due.name.clone(), due.channel.kind)).collect();
         }
         loop {
             let started = self.shared.time.now();
             if self.round(plc.as_mut(), &mut round, started)? == Next::Stop {
-                return Ok(());
+                return Ok(Open { plc, writes: round.writes.into_iter().map(|due| due.channel).collect() });
             }
             let took = self.shared.time.now().saturating_sub(started);
             {
@@ -260,12 +451,13 @@ impl Worker {
                 board.standing = Standing::Working;
                 board.rounds += 1;
                 board.took = Some(took);
+                board.broken_at = None;
             }
             self.shared.time.rest(&self.bell, self.shared.plan.timing().round.saturating_sub(took).max(SHORTEST_REST));
         }
     }
 
-    fn round(&self, plc: &mut dyn PlcConnection, round: &mut Round, started: Duration) -> Result<Next, Trouble> {
+    fn round(&mut self, plc: &mut dyn PlcConnection, round: &mut Round, started: Duration) -> Result<Next, Trouble> {
         // With nothing to read, only the state tells that the PLC is still there.
         if round.asked.is_empty() || started.saturating_sub(round.state_at) >= self.shared.plan.timing().state {
             if self.bell.has_rung() {
@@ -279,18 +471,29 @@ impl Worker {
             return Ok(Next::Stop);
         }
         if !values.is_empty() {
+            // Before they are: some of a write that fails can have arrived.
+            self.written.extend(values.iter().map(|given| key(&given.name)));
             plc.write(&values)?;
         }
         if self.bell.has_rung() {
             return Ok(Next::Stop);
         }
-        if !round.asked.is_empty() {
+        let cycles = round.meter.iter().flat_map(|meter| meter.asked.iter());
+        let asked: Vec<Channel> = round.asked.iter().chain(cycles).cloned().collect();
+        if !asked.is_empty() {
             let asked_at = self.shared.time.now();
-            let answer = plc.read(&round.asked)?;
+            let mut answer = plc.read(&asked)?;
+            let took = self.shared.time.now().saturating_sub(asked_at);
+            let of_cycles = answer.split_off(round.asked.len().min(answer.len()));
             let values = round.named(&answer)?;
+            // What it said was so somewhere between the question and the answer.
+            let pace = round.meter.as_mut().and_then(|meter| meter.take(asked_at.saturating_add(took / 2), &of_cycles));
             let mut board = self.shared.board();
-            board.values = values;
-            board.asked_at = Some(asked_at);
+            if !round.asked.is_empty() {
+                board.values = values;
+                board.asked_at = Some(asked_at);
+            }
+            board.pace = pace;
         }
         Ok(Next::GoOn)
     }
@@ -305,31 +508,78 @@ fn runs(plc: &mut dyn PlcConnection) -> Result<(), Trouble> {
 
 /// What the rounds of one connection share. A new connection starts a new one, so everything is written again.
 struct Round {
-    /// The names to write, each with its place in the plan and the value last written.
-    writes: Vec<(usize, Channel, Option<Value>)>,
+    writes: Vec<Due>,
     /// The names to read, as the PLC spells them.
     asked: Vec<Channel>,
     /// The same names, as the plan has them.
     names: Vec<String>,
     /// When the PLC last said that it runs.
     state_at: Duration,
+    /// `None`: this PLC does not tell its cycles.
+    meter: Option<Metered>,
+}
+
+/// A name to write.
+struct Due {
+    /// Its place in the plan.
+    place: usize,
+    /// The name as the plan has it.
+    name: String,
+    /// The name as the PLC spells it, and its type there.
+    channel: Channel,
+    /// The value last written.
+    written: Option<Value>,
+}
+
+/// The names that tell the cycles of the PLC, and what they said so far.
+struct Metered {
+    /// The count and the length.
+    asked: [Channel; 2],
+    unit: Duration,
+    meter: Meter,
+}
+
+impl Metered {
+    /// `None`: the PLC does not have both names.
+    fn of(cycles: &CycleNames, names: &[Variable]) -> Option<Metered> {
+        let find = |name: &str| {
+            let name = key(name);
+            let found = names.iter().find(|variable| key(&variable.name) == name)?;
+            (found.kind == VariableKind::Usable(ValueType::Udint)).then(|| Channel::new(found.name.clone(), ValueType::Udint))
+        };
+        Some(Metered { asked: [find(&cycles.count)?, find(&cycles.length)?], unit: cycles.unit, meter: Meter::default() })
+    }
+
+    fn take(&mut self, at: Duration, answer: &[Value]) -> Option<Pace> {
+        let [Value::Udint(count), Value::Udint(length)] = *answer else { return None };
+        self.meter.take(at, Cycles { count, length: self.unit.saturating_mul(length) })
+    }
 }
 
 impl Round {
     fn new(checked: &Checked, plan: &Plan, state_at: Duration) -> Round {
         Round {
-            writes: checked.writes.iter().map(|kept| (kept.place, kept.channel.clone(), None)).collect(),
+            writes: checked
+                .writes
+                .iter()
+                .map(|kept| {
+                    let name = plan.writes().get(kept.place).map_or_else(|| kept.channel.name.clone(), |wanted| wanted.name.clone());
+                    Due { place: kept.place, name, channel: kept.channel.clone(), written: None }
+                })
+                .collect(),
             asked: checked.reads.iter().map(|kept| kept.channel.clone()).collect(),
             names: checked.reads.iter().filter_map(|kept| plan.reads().get(kept.place)).map(|channel| channel.name.clone()).collect(),
             state_at,
+            meter: None,
         }
     }
 
     /// The values this round writes. They count as written: when writing them fails, the connection ends and this goes with it.
     fn due(&mut self, given: &[Option<Value>], sending: Sending) -> Vec<Assignment> {
         let mut values = Vec::new();
-        for (place, channel, written) in &mut self.writes {
-            let Some(value) = given.get(*place).copied().flatten() else { continue };
+        for Due { place, channel, written, .. } in &mut self.writes {
+            // One of another type was given for the program that ran before.
+            let Some(value) = given.get(*place).copied().flatten().filter(|value| value.kind() == channel.kind) else { continue };
             if sending == Sending::Everything || *written != Some(value) {
                 *written = Some(value);
                 values.push(Assignment::new(channel.name.clone(), value));

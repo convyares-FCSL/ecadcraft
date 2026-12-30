@@ -7,8 +7,11 @@
 //! - **Every call ends in bounded time.** A driver has a limit for each request and answers [`Trouble::GoneAway`] when it passes.
 //! - A read or a write is of many names in one go, and fails as a whole: after any [`Trouble`] the connection is dropped and made again. Some
 //!   of the values of a write that failed may have reached the PLC.
+//! - A PLC can have variables that count the cycles of its program ([`PlcConnection::cycles`]). Which they are only the driver knows.
 //! - The driver compares name, type and size with the PLC before it writes. A PLC can take a value that is too short and change only
 //!   half of what is there, so it is not left to the PLC to refuse.
+
+use std::time::Duration;
 
 use crate::address::{Address, Approved};
 use crate::value::{Value, ValueType};
@@ -47,6 +50,22 @@ pub trait PlcConnection {
     /// # Errors
     /// The first [`Trouble`] with any of them.
     fn write(&mut self, values: &[Assignment]) -> Result<(), Trouble>;
+
+    /// The names under which such a PLC tells the cycles of its program. `None`: it has none. The PLC may lack the names all the same.
+    fn cycles(&self) -> Option<CycleNames> {
+        None
+    }
+}
+
+/// The variables that tell how the program of a PLC cycles. Both are `UDINT`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CycleNames {
+    /// How many cycles there were. It goes on from zero after its largest number.
+    pub count: String,
+    /// How long one cycle is meant to take.
+    pub length: String,
+    /// What a length of one stands for.
+    pub unit: Duration,
 }
 
 /// What a PLC is doing.
@@ -99,6 +118,21 @@ impl Channel {
     /// A name with its type.
     pub fn new(name: impl Into<String>, kind: ValueType) -> Channel {
         Channel { name: name.into(), kind }
+    }
+}
+
+/// A name to read or write, and the types it may have. The one it has in the PLC is used.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Wanted {
+    /// The full name in the PLC.
+    pub name: String,
+    /// The types.
+    pub kinds: Vec<ValueType>,
+}
+
+impl From<Channel> for Wanted {
+    fn from(channel: Channel) -> Wanted {
+        Wanted { name: channel.name, kinds: vec![channel.kind] }
     }
 }
 

@@ -2,6 +2,7 @@
 //!
 //! # Semantics
 //! - A [`Plan`] names every variable the session may write and every one it reads. There is no adding to it: another plan is another session.
+//! - A name can be given several types it may have ([`Plan::of_any_type`]). At each connection it takes the one it has in the PLC then.
 //! - Capitals make no difference in a name, as in a PLC program.
 //! - At each connection the plan is compared with what the PLC has. A name that is missing, of another type, not usable or a constant is
 //!   [`LeftOut`] with the reason, and the session goes on with the others.
@@ -9,7 +10,7 @@
 use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
-use crate::plc::{Channel, Variable, VariableKind};
+use crate::plc::{Channel, Variable, VariableKind, Wanted};
 use crate::value::ValueType;
 
 /// The least time between two rounds, so that a session never keeps a PLC busy without a break.
@@ -44,8 +45,8 @@ pub enum Sending {
 /// What a session writes and reads.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Plan {
-    writes: Vec<Channel>,
-    reads: Vec<Channel>,
+    writes: Vec<Wanted>,
+    reads: Vec<Wanted>,
     timing: Timing,
     sending: Sending,
 }
@@ -64,6 +65,15 @@ impl Plan {
     /// # Errors
     /// [`PlanFault`] when a list has a name twice.
     pub fn new(writes: Vec<Channel>, reads: Vec<Channel>, timing: Timing, sending: Sending) -> Result<Plan, PlanFault> {
+        let wanted = |list: Vec<Channel>| list.into_iter().map(Wanted::from).collect();
+        Plan::of_any_type(wanted(writes), wanted(reads), timing, sending)
+    }
+
+    /// [`Plan::new`] for names that may have one of several types.
+    ///
+    /// # Errors
+    /// [`PlanFault`] when a list has a name twice.
+    pub fn of_any_type(writes: Vec<Wanted>, reads: Vec<Wanted>, timing: Timing, sending: Sending) -> Result<Plan, PlanFault> {
         for list in [&writes, &reads] {
             let mut seen = HashSet::new();
             if let Some(twice) = list.iter().find(|channel| !seen.insert(key(&channel.name))) {
@@ -74,12 +84,12 @@ impl Plan {
     }
 
     /// The names it may write.
-    pub fn writes(&self) -> &[Channel] {
+    pub fn writes(&self) -> &[Wanted] {
         &self.writes
     }
 
     /// The names it reads.
-    pub fn reads(&self) -> &[Channel] {
+    pub fn reads(&self) -> &[Wanted] {
         &self.reads
     }
 
@@ -94,12 +104,12 @@ impl Plan {
     pub(crate) fn check(&self, names: &[Variable]) -> Checked {
         let has: HashMap<String, &Variable> = names.iter().map(|variable| (key(&variable.name), variable)).collect();
         let mut left_out = Vec::new();
-        let mut keep = |list: &[Channel], direction: Direction| {
+        let mut keep = |list: &[Wanted], direction: Direction| {
             let mut kept = Vec::new();
-            for (place, channel) in list.iter().enumerate() {
-                match find(&has, channel) {
-                    Ok(name) => kept.push(Kept { place, channel: Channel::new(name, channel.kind) }),
-                    Err(why) => left_out.push(LeftOut { name: channel.name.clone(), direction, why }),
+            for (place, wanted) in list.iter().enumerate() {
+                match find(&has, wanted) {
+                    Ok(channel) => kept.push(Kept { place, channel }),
+                    Err(why) => left_out.push(LeftOut { name: wanted.name.clone(), direction, why }),
                 }
             }
             kept
@@ -115,14 +125,17 @@ pub(crate) fn key(name: &str) -> String {
     name.to_ascii_lowercase()
 }
 
-/// The name as the PLC spells it, or why it can't be used.
-fn find(has: &HashMap<String, &Variable>, channel: &Channel) -> Result<String, Why> {
-    let variable = has.get(&key(&channel.name)).ok_or(Why::Missing)?;
+/// The name as the PLC spells it with the type it has there, or why it can't be used.
+fn find(has: &HashMap<String, &Variable>, wanted: &Wanted) -> Result<Channel, Why> {
+    let variable = has.get(&key(&wanted.name)).ok_or(Why::Missing)?;
     match &variable.kind {
         VariableKind::NotUsable(found) => Err(Why::NotUsable { found: found.clone() }),
-        VariableKind::Usable(found) if *found != channel.kind => Err(Why::OtherType { wanted: channel.kind, found: *found }),
+        VariableKind::Usable(found) if !wanted.kinds.contains(found) => Err(match wanted.kinds[..] {
+            [wanted] => Why::OtherType { wanted, found: *found },
+            _ => Why::NoneOf { wanted: wanted.kinds.clone(), found: *found },
+        }),
         VariableKind::Usable(_) if variable.constant => Err(Why::Constant),
-        VariableKind::Usable(_) => Ok(variable.name.clone()),
+        VariableKind::Usable(found) => Ok(Channel::new(variable.name.clone(), *found)),
     }
 }
 
@@ -170,6 +183,14 @@ pub enum Why {
     OtherType {
         /// The type in the plan.
         wanted: ValueType,
+        /// The type in the PLC.
+        found: ValueType,
+    },
+    /// It has a type that is none of those it may have.
+    #[error("it is {found} in the PLC, which does not fit")]
+    NoneOf {
+        /// The types in the plan.
+        wanted: Vec<ValueType>,
         /// The type in the PLC.
         found: ValueType,
     },

@@ -15,8 +15,8 @@ stop, reset or load a PLC: those calls are not declared here. A value is written
 - A PLC program that runs, with the licence it needs.
 - For a PLC on another computer, a route to it, made in TwinCAT, and one from it back to this computer. The PLC knows this computer by its
   AMS NetId, which `TwinCat::local_net_id` tells.
-- For a user-mode runtime on the same PC, its window left open. While the window is minimised the program runs about ten times too slowly:
-  a task of 10 ms was measured at 10 cycles a second, against 94 with the window open.
+- For a user-mode runtime on the same PC, its window left in sight. While the window is minimised, or hidden behind others, the program runs about ten times too slowly:
+  a task of 10 ms was measured at 10 cycles a second, against 94 with the window in sight.
 
 **When TwinCAT is not there.** Everything builds and runs. `TwinCat::find` gives `NotFound`, which says what is missing: another system than
 Windows, no entry in the registry, or no library. When TwinCAT is installed and its router does not run, `TwinCat::find` succeeds, and both

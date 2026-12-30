@@ -141,6 +141,42 @@ impl ValueType {
         }
     }
 
+    /// The lowest and the highest whole number it holds. `None`: it is on or off, or a decimal number.
+    pub fn ends(self) -> Option<[i128; 2]> {
+        fn of<T: Into<i128>>(low: T, high: T) -> Option<[i128; 2]> {
+            Some([low.into(), high.into()])
+        }
+        match self {
+            ValueType::Bool | ValueType::Bit | ValueType::Real | ValueType::Lreal => None,
+            ValueType::Sint => of(i8::MIN, i8::MAX),
+            ValueType::Usint => of(u8::MIN, u8::MAX),
+            ValueType::Int => of(i16::MIN, i16::MAX),
+            ValueType::Uint => of(u16::MIN, u16::MAX),
+            ValueType::Dint => of(i32::MIN, i32::MAX),
+            ValueType::Udint => of(u32::MIN, u32::MAX),
+            ValueType::Lint => of(i64::MIN, i64::MAX),
+            ValueType::Ulint => of(u64::MIN, u64::MAX),
+        }
+    }
+
+    /// 0, or FALSE.
+    pub const fn zero(self) -> Value {
+        match self {
+            ValueType::Bool => Value::Bool(false),
+            ValueType::Bit => Value::Bit(false),
+            ValueType::Sint => Value::Sint(0),
+            ValueType::Usint => Value::Usint(0),
+            ValueType::Int => Value::Int(0),
+            ValueType::Uint => Value::Uint(0),
+            ValueType::Dint => Value::Dint(0),
+            ValueType::Udint => Value::Udint(0),
+            ValueType::Lint => Value::Lint(0),
+            ValueType::Ulint => Value::Ulint(0),
+            ValueType::Real => Value::Real(0.0),
+            ValueType::Lreal => Value::Lreal(0.0),
+        }
+    }
+
     /// On or off, as a value of this type.
     ///
     /// # Errors
@@ -254,6 +290,23 @@ impl Value {
             Value::Real(_) => ValueType::Real,
             Value::Lreal(_) => ValueType::Lreal,
         }
+    }
+
+    /// Its number. `None`: it is on or off.
+    pub fn number(&self) -> Option<f64> {
+        Some(match self {
+            Value::Bool(_) | Value::Bit(_) => return None,
+            Value::Sint(number) => (*number).into(),
+            Value::Usint(number) => (*number).into(),
+            Value::Int(number) => (*number).into(),
+            Value::Uint(number) => (*number).into(),
+            Value::Dint(number) => (*number).into(),
+            Value::Udint(number) => (*number).into(),
+            Value::Lint(number) => *number as f64,
+            Value::Ulint(number) => *number as f64,
+            Value::Real(number) => (*number).into(),
+            Value::Lreal(number) => *number,
+        })
     }
 
     /// Its bytes, as many as its type has.

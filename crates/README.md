@@ -74,6 +74,7 @@ flowchart TD
     engine --> canvas
     engine --> style
     engine --> simulation
+    engine --> plclink
     widgets --> model
     model --> merge
 ```

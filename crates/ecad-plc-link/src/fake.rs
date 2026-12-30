@@ -13,7 +13,7 @@ use std::time::Duration;
 
 use crate::address::{Address, Approved};
 use crate::plan::key;
-use crate::plc::{Assignment, Channel, PlcConnection, PlcDriver, PlcState, Trouble, Variable, VariableKind};
+use crate::plc::{Assignment, Channel, CycleNames, PlcConnection, PlcDriver, PlcState, Trouble, Variable, VariableKind};
 use crate::time::{Bell, Time};
 use crate::value::Value;
 
@@ -121,6 +121,7 @@ struct World {
     /// How many more calls are answered before it goes away. `None`: it stays.
     calls_left: Option<u32>,
     connecting_fails: Option<Trouble>,
+    cycles: Option<CycleNames>,
     slow: Duration,
     held: bool,
     /// Whether a call waits for the hold to end.
@@ -149,6 +150,7 @@ impl FakePlc {
             program: 0,
             calls_left: None,
             connecting_fails: None,
+            cycles: None,
             slow: Duration::ZERO,
             held: false,
             waiting: false,
@@ -223,6 +225,11 @@ impl FakePlc {
     /// What connecting to it fails with. `None`: it does not fail.
     pub fn fail_connecting(&self, trouble: Option<Trouble>) {
         self.world().connecting_fails = trouble;
+    }
+
+    /// The names it tells its cycles by, from the next connection on. A test gives it the variables too.
+    pub fn tell_cycles(&self, names: CycleNames) {
+        self.world().cycles = Some(names);
     }
 
     /// Takes this long for each answer. From [`TIMEOUT`] on, the driver gives up.
@@ -347,6 +354,10 @@ impl PlcConnection for FakeConnection {
             world.written.push(given.clone());
         }
         Ok(())
+    }
+
+    fn cycles(&self) -> Option<CycleNames> {
+        self.plc.world().cycles.clone()
     }
 }
 
