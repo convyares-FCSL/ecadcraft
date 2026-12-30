@@ -303,6 +303,7 @@ share is changed once, first; then the workspaces one by one.
 | UI-56 | `- - -` in a cell that does not apply, blank only in one that is still to be filled, in every list and on its report page | Both are blank, so a finished row looks unfinished | Owner |
 | CHK-43 | A **Checks** column in every list, with the worst mark of the row and a click to its checks | Only some lists have marks. Two shorted terminals are an error in Checks, while the strip's list has no column for it | Owner |
 | CHK-62 W | **Test pulses that meet or come back wrong:** two different pulses of a safety relay or safety card joined anywhere, and a pulse back at an input that expects another, such as two channels crossed in a remote emergency stop. It names both ends and the contact block between them | Built ([joined](user/checks/wiring.md#two-test-pulses-joined), [wrong input](user/checks/wiring.md#test-pulse-at-the-wrong-input)). The pulse of a point or a channel is said with `testpulse` only; no panel shows it | Owner |
+| CHK-63 | A safety input that expects a test pulse and is fed from plain 24 V, and a test pulse that ends at an input that is no safety input, are rows in Checks. With PLC-55 | CHK-62 looks only at pulses that meet and at the wrong pulse | Building CHK-62 |
 | UI-57 | The columns of each list start in one order: tag or item, description, manufacturer, part number, location, function, quantity, then what is special to the list, then its checks and the page with its go-to. Terminals keeps an order of its own (TER-46) | Each list has an order of its own | Owner |
 
 **Devices and parts**
@@ -347,6 +348,7 @@ share is changed once, first; then the workspaces one by one.
 | PLC-46 | For a slot too the button is **Add to project** and no longer **Make its page**, and it asks which slots: this one, the picked, the missing or all. The app then goes to the page it made | Two names for the same thing; it makes the page and stays | Owner |
 | PLC-47 | A CPU, a coupler and a communication card come with their network connections, shown at the top of their panel | Added one by one with **Add a connection** | Owner |
 | PLC-48 | One **Import** and one **Export** in each group, told apart by the group and the icon | Two of each on one ribbon | Owner |
+| PLC-55 | The test pulse a point or a PLC channel gives or expects is seen and set in its panel and its list, so that CHK-62 has something to go by without a typed command. A blank one is no question | Only with the command `testpulse`; a safety potential has it in **Wiring ▸ Potentials** | Building CHK-62 |
 
 **Panels**
 
