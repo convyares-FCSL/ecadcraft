@@ -358,7 +358,7 @@ pub(crate) fn show_detail(
         ecad_widgets::prim::author_id(&r, CONSEQUENCE);
     }
     ui.label(RichText::new(&d.name).strong()).on_hover_text(d.id.text());
-    ui.label(RichText::new(format!("{} · {}", cat.one, d.layer.badge())).small());
+    ui.label(RichText::new(format!("{} · {}", crate::text::label(cat.one), layer_words(d.layer))).small());
     ui.add_space(ecad_widgets::tokens::space::S);
     if d.has_standard {
         ui.horizontal(|ui| {
@@ -376,14 +376,17 @@ pub(crate) fn show_detail(
     } else {
         ui.label(RichText::new(tr!("settings.style_catalogues.standard_level_make_a_standard_to")).small().weak());
     }
+    let is_wire = cat.catalogue == ecad_model::StyleCatalogue::Wire;
+    // A stored word as a person reads it; what is typed freely is as it stands.
+    let said = |key: &str, v: &str| if is_wire { super::wire_types::word_shown(key, v) } else { v.to_string() };
     egui::Grid::new(("ecad.standards.style.fields", cat.catalogue)).num_columns(3).spacing([10.0, 4.0]).show(ui, |ui| {
         for f in &d.fields {
             let chain = tr!(
                 "settings.style_catalogues.built_in_builtin_standard_project",
-                builtin = f.builtin.to_string(),
+                builtin = said(f.key, &f.builtin),
                 standard =
-                    (f.standard.as_ref().map_or(String::new(), |v| tr!("settings.style_catalogues.standard_v", v = v.to_string()))).to_string(),
-                project = (f.project.as_ref().map_or(String::new(), |v| tr!("settings.style_catalogues.project_v", v = v.to_string()))).to_string()
+                    (f.standard.as_ref().map_or(String::new(), |v| tr!("settings.style_catalogues.standard_v", v = said(f.key, v)))).to_string(),
+                project = (f.project.as_ref().map_or(String::new(), |v| tr!("settings.style_catalogues.project_v", v = said(f.key, v)))).to_string()
             );
             // The levels under the field's name, so its value is always in view.
             ui.vertical(|ui| {
@@ -403,13 +406,22 @@ pub(crate) fn show_detail(
                 let r = Toggle::new(&mut on, crate::text::label(f.label)).author_id(&name).read_only(!writable).show(ui);
                 text = ecad_model::naming::words::flag_word(on).to_string();
                 r
-            } else if writable && cat.catalogue == ecad_model::StyleCatalogue::Wire && f.key == "line_colour" {
-                let words = [("ink", tr!("settings.potential_wire.black")), ("wire", tr!("settings.potential_wire.the_wires_colour"))];
-                let first = words.map(|(value, text)| PickItem { text: text.into(), value: value.into(), ..PickItem::default() });
+            } else if writable && let Some(words) = super::wire_types::words_of(f.key).filter(|_| is_wire) {
+                let shown: Vec<String> = words.iter().map(|w| said(f.key, w)).collect();
+                let names: Vec<&str> = shown.iter().map(String::as_str).collect();
+                let mut at = words.iter().position(|w| *w == text).unwrap_or(usize::MAX);
+                let r = Select::new(&mut at, &names, crate::text::label(f.label)).author_id(&name).width(FIELD_WIDTH).show(ui);
+                picked = words.get(at).filter(|w| **w != text).map(|w| (*w).to_string());
+                r
+            } else if writable && is_wire && f.key == "line_colour" {
+                let words = ["ink", "wire"];
+                let first = words.map(|value| PickItem { text: said(f.key, value), value: value.into(), ..PickItem::default() });
                 let offers = colour::single(first.to_vec(), text.clone());
                 let now = text.clone();
-                let entry = TextEntry::new(&mut text, crate::text::label(f.label)).width(FIELD_WIDTH);
+                let mut shown = if words.contains(&text.as_str()) { said(f.key, &text) } else { text.clone() };
+                let entry = TextEntry::new(&mut shown, crate::text::label(f.label)).width(FIELD_WIDTH);
                 let (r, code) = ui.horizontal(|ui| colour::entry(ui, entry, &offers, &now, &name)).inner;
+                text = words.iter().find(|w| said(f.key, w) == shown).map_or(shown, |w| (*w).to_string());
                 picked = code;
                 r
             } else if writable && cat.catalogue == ecad_model::StyleCatalogue::Cable && f.key == "core_colours" {
@@ -558,6 +570,15 @@ pub(crate) fn show_detail(
         ui.label(RichText::new(e).small().color(ui.visuals().error_fg_color));
     }
     out
+}
+
+/// Where a style's record is, in words.
+fn layer_words(l: Layer) -> &'static str {
+    match l {
+        Layer::Builtin => tr!("settings.style_catalogues.badge_built_in"),
+        Layer::Standard => tr!("library.browser.standard"),
+        Layer::Project => tr!("settings.style_catalogues.badge_project_only"),
+    }
 }
 
 /// The tone of a field's source on a badge.

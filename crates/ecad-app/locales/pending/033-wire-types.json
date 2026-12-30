@@ -49,7 +49,19 @@
     "ribbon.wire_types.add_size": "Add size",
     "ribbon.wire_types.import_table": "Import table",
     "checks.list.open_wire_types": "Open wire types",
-    "settings.wire_types.is_built_in": "This wire type is built in and stays."
+    "settings.wire_types.is_built_in": "This wire type is built in and stays.",
+    "registry.label.insulation": "Insulation",
+    "registry.label.line_type": "Line type",
+    "registry.label.line_weight": "Line weight",
+    "registry.label.label_rule": "Label rule",
+    "registry.label.label_form": "Label form",
+    "registry.label.allowance_m_per_wire": "Allowance (m per wire)",
+    "registry.label.rated_at_c": "Rated at (°C)",
+    "registry.label.max_conductor_temperature_c": "Max conductor temperature (°C)",
+    "registry.label.material": "Material",
+    "registry.label.conductor_class": "Conductor class",
+    "settings.style_catalogues.badge_built_in": "Built in",
+    "settings.style_catalogues.badge_project_only": "Project only"
   },
   "de": {
     "lists.import.a_wire_size": "Ein Querschnitt",
@@ -101,7 +113,19 @@
     "ribbon.wire_types.add_size": "Querschnitt hinzufügen",
     "ribbon.wire_types.import_table": "Tabelle importieren",
     "checks.list.open_wire_types": "Drahttypen öffnen",
-    "settings.wire_types.is_built_in": "Dieser Drahttyp ist fest eingebaut und bleibt."
+    "settings.wire_types.is_built_in": "Dieser Drahttyp ist fest eingebaut und bleibt.",
+    "registry.label.insulation": "Isolierung",
+    "registry.label.line_type": "Linienart",
+    "registry.label.line_weight": "Linienstärke",
+    "registry.label.label_rule": "Beschriftungsregel",
+    "registry.label.label_form": "Beschriftungsform",
+    "registry.label.allowance_m_per_wire": "Zuschlag (m je Draht)",
+    "registry.label.rated_at_c": "Bemessen bei (°C)",
+    "registry.label.max_conductor_temperature_c": "Max. Leitertemperatur (°C)",
+    "registry.label.material": "Werkstoff",
+    "registry.label.conductor_class": "Leiterklasse",
+    "settings.style_catalogues.badge_built_in": "Fest eingebaut",
+    "settings.style_catalogues.badge_project_only": "Nur im Projekt"
   },
   "fr": {
     "lists.import.a_wire_size": "Une section",
@@ -153,6 +177,18 @@
     "ribbon.wire_types.add_size": "Ajouter une section",
     "ribbon.wire_types.import_table": "Importer un tableau",
     "checks.list.open_wire_types": "Ouvrir les types de fil",
-    "settings.wire_types.is_built_in": "Ce type de fil est intégré et reste."
+    "settings.wire_types.is_built_in": "Ce type de fil est intégré et reste.",
+    "registry.label.insulation": "Isolation",
+    "registry.label.line_type": "Type de trait",
+    "registry.label.line_weight": "Épaisseur de trait",
+    "registry.label.label_rule": "Règle d'étiquetage",
+    "registry.label.label_form": "Forme de l'étiquette",
+    "registry.label.allowance_m_per_wire": "Supplément (m par fil)",
+    "registry.label.rated_at_c": "Assigné à (°C)",
+    "registry.label.max_conductor_temperature_c": "Température max. du conducteur (°C)",
+    "registry.label.material": "Matériau",
+    "registry.label.conductor_class": "Classe du conducteur",
+    "settings.style_catalogues.badge_built_in": "Intégré",
+    "settings.style_catalogues.badge_project_only": "Projet seulement"
   }
 }

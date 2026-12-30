@@ -8,11 +8,13 @@
 
 use std::collections::BTreeMap;
 
+use ecad_electrical::CmdError;
 use ecad_electrical::styles::wire::{AWG_SERIES, CATALOGUE, ISO_SERIES, WireDraws, size_lines};
+use ecad_model::objects::styles::wire::{RouteLabelForm, RouteLabels};
 use ecad_model::objects::styles::wire_sizes::{SizeColour, SizeLine};
 use ecad_model::objects::wire::{Colours, WireSize};
 use ecad_model::registry::{self, Kind};
-use ecad_model::{Document, StyleRef};
+use ecad_model::{Document, StyleRef, Word as _};
 use ecad_text_macros::{en, tr};
 use ecad_widgets::control::{Select, TextEntry};
 use ecad_widgets::pick::{Own, PickItem, PickList, PickSelect, Picked};
@@ -133,8 +135,15 @@ fn read(doc: &Document) -> Vec<TypeRow> {
 }
 
 /// A field's stored word as a person reads it.
-fn word_shown(key: &str, word: &str) -> String {
+pub(super) fn word_shown(key: &str, word: &str) -> String {
+    use super::potential_wire::{form_words, label_words};
     match (key, word) {
+        ("line_colour", "ink") => tr!("settings.potential_wire.black").into(),
+        ("line_colour", "wire") => tr!("settings.potential_wire.the_wires_colour").into(),
+        ("line_type", w) => super::potentials::line_words(w).into(),
+        ("label_rule", w) => RouteLabels::parse(w).map(label_words).unwrap_or_default().into(),
+        ("label_form", w) => RouteLabelForm::parse(w).map(form_words).unwrap_or_default().into(),
+        ("material", "cu") => tr!("lists.field.copper").into(),
         ("insulation", "rubber") => tr!("settings.wire_types.rubber").into(),
         ("insulation", "silicone") => tr!("settings.wire_types.silicone").into(),
         // The others are the materials' own short names: PVC, XLPE.
@@ -146,7 +155,7 @@ fn word_shown(key: &str, word: &str) -> String {
 }
 
 /// The words `key` is one of; none for a field that is typed.
-fn words_of(key: &str) -> Option<&'static [&'static str]> {
+pub(super) fn words_of(key: &str) -> Option<&'static [&'static str]> {
     match CATALOGUE.field(key)?.kind {
         Kind::Choice(w) => Some(w),
         _ => None,
@@ -433,7 +442,7 @@ impl Default for WireTypes {
         };
         Self {
             types: TypesSource::new(),
-            type_table: table(TYPES, "wire types"),
+            type_table: table(TYPES, "types"),
             sizes: SizesSource::new(),
             size_table: table(SIZES, "sizes"),
             colours: ColoursSource::new(),
@@ -575,7 +584,7 @@ impl WireTypes {
     ///
     /// # Errors
     /// One part number for several colours, with nothing that tells them apart.
-    fn size_line(&self, k: usize, col: ColumnId, value: &str) -> Result<Option<String>, String> {
+    fn size_line(&self, k: usize, col: ColumnId, value: &str) -> Result<Option<String>, CmdError> {
         let (Some(id), Some(l)) = (&self.picked, self.sizes.lines.get(k)) else { return Ok(None) };
         let key = match col {
             OUTSIDE => "outside_diameter",
@@ -595,14 +604,14 @@ impl WireTypes {
             PART_NO => {
                 let typed = value.trim();
                 if l.colours.len() > 1 && !typed.is_empty() && !typed.contains(ANY_COLOUR) {
-                    return Err(tr!("settings.wire_types.one_number", n = l.colours.len() as u64));
+                    return Err(CmdError::refused(tr!("settings.wire_types.one_number", n = l.colours.len() as u64)));
                 }
                 let mut all = l.colours.clone();
                 for c in &mut all {
                     let no = typed.replace(ANY_COLOUR, &c.colours.to_string());
                     c.manufacturer_part_no = match no.as_str() {
                         "" => None,
-                        no => Some(ecad_model::naming::text::Text::new(no).map_err(|e| e.to_string())?),
+                        no => Some(ecad_model::naming::text::Text::new(no).map_err(|e| CmdError::refused(e.to_string()))?),
                     };
                 }
                 return Ok(Some(wiresize(id, l.size, &colours_param(&all))));
@@ -625,13 +634,13 @@ impl WireTypes {
     }
 
     /// The line a typed part number of a colour runs.
-    fn colour_line(&self, k: usize, col: ColumnId, value: &str) -> Result<Option<String>, String> {
+    fn colour_line(&self, k: usize, col: ColumnId, value: &str) -> Result<Option<String>, CmdError> {
         let (Some(id), Some(size)) = (&self.picked, self.size) else { return Ok(None) };
         let mut all = self.colours.rows.clone();
         let Some(c) = all.get_mut(k) else { return Ok(None) };
         let no = match value.trim() {
             "" => None,
-            no => Some(ecad_model::naming::text::Text::new(no).map_err(|e| e.to_string())?),
+            no => Some(ecad_model::naming::text::Text::new(no).map_err(|e| CmdError::refused(e.to_string()))?),
         };
         *(if col == COLOUR_PART_NO { &mut c.manufacturer_part_no } else { &mut c.supplier_part_no }) = no;
         Ok(Some(wiresize(id, size, &colours_param(&all))))
@@ -822,7 +831,7 @@ impl WireTypes {
                 match e {
                     TableEvent::Commit { key, col, value } if writable => match self.colour_line(key, col, &value) {
                         Ok(line) => out.extend(line.map(|l| (From::Colour(key, col), l))),
-                        Err(e) => self.colour_table.refuse(key, col, e),
+                        Err(e) => self.colour_table.refuse(key, col, e.to_string()),
                     },
                     TableEvent::Export(what) => crate::workspace::export(ui, what),
                     _ => {}
@@ -851,7 +860,7 @@ impl WireTypes {
             }
             TableEvent::Commit { key, col, value } if writable => match self.size_line(key, col, &value) {
                 Ok(line) => out.extend(line.map(|l| (From::Size(key, col), l))),
-                Err(e) => self.size_table.refuse(key, col, e),
+                Err(e) => self.size_table.refuse(key, col, e.to_string()),
             },
             TableEvent::Export(what) => crate::workspace::export(ui, what),
             _ => {}

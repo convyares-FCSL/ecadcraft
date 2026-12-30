@@ -208,11 +208,11 @@ impl<'a> WireTypeRows<'a> {
         }
         if was.as_ref() != Some(&line) {
             let put = match self.types.get_mut(&id).map(|k| &mut k.after.body) {
-                Some(StyleBody::Wire(w)) => w.sizes.put(line).map_err(|e| e.to_string()),
-                _ => Err(format!("{name} is no wire type.")),
+                Some(StyleBody::Wire(w)) => w.sizes.put(line).map_err(|e| CmdError::refused(e.to_string())),
+                _ => Err(CmdError::refused(format!("{name} is no wire type."))),
             };
             if let Err(why) = put {
-                return unread(None, why);
+                return unread(None, why.to_string());
             }
         }
         out.state = match (was.is_none(), out.changes.is_empty()) {
@@ -231,7 +231,7 @@ impl<'a> WireTypeRows<'a> {
         let text = decimal(text, self.comma_is_decimal)?;
         let column = at.at(F::Size).and_then(|i| at.columns.get(i));
         let by_gauge = column.is_some_and(|c| c.unit.as_deref() == Some("awg") || c.heading.to_lowercase().contains("awg"));
-        let bare = text.chars().all(|c| c.is_ascii_digit() || matches!(c, '/' | '.'));
+        let bare = !text.contains(char::is_alphabetic);
         let said = if by_gauge && bare { format!("{text} AWG") } else { text };
         WireSize::parse(&said).ok_or_else(|| {
             CmdError::refused(format!("\"{}\" is not a size: give mm\u{b2} (2.5) or a gauge (18 AWG).", ecad_model::naming::text::clip(&said, 24)))

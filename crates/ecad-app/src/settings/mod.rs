@@ -336,7 +336,7 @@ pub struct Settings {
     /// Wiring ▸ Potentials' table.
     pub potentials: potentials::Potentials,
     /// Wiring ▸ Wire types.
-    pub wire_types: wire_types::WireTypes,
+    pub wire_types: Box<wire_types::WireTypes>,
     /// Project info's picture of the title block.
     pub(crate) title_block: crate::title_blocks::picture::Picture,
     /// Checks' field table.
