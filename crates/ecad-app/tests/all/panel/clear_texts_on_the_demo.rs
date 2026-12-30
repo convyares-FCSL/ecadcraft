@@ -4,7 +4,8 @@
 //! along its line.
 
 use crate::canvas::mouse::doc;
-use crate::shell::on_the_demo::{H, demo};
+use crate::common::run_undrawn as run;
+use crate::shell::on_the_demo::demo;
 use ecad_canvas::doc::{EntityKind, HAlign, VAlign};
 use ecad_canvas::geom::Bounds2;
 use ecad_electrical::panel::{footprint_area, footprints};
@@ -15,10 +16,6 @@ use ecad_model::{Document, PageId, PageKind};
 use serde_json::{Value, json};
 
 type P = (f64, f64);
-
-fn run(h: &mut H, cmd: &str, p: Value) -> Value {
-    h.state_mut().cad.run(cmd, p.clone()).unwrap_or_else(|e| panic!("{cmd} {p}: {e}"))
-}
 
 /// What a part draws, as short straight pieces.
 fn pieces(kind: &EntityKind) -> Vec<(P, P)> {

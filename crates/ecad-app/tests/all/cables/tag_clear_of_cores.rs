@@ -1,16 +1,13 @@
 //! A slash's texts keep clear of its cores (docs/user/cables.md, "Make a cable with a slash"): the cable's tag, type and
 //! length are drawn over no core's line and no core's number, however close to the last core the slash ends.
 
+use crate::common::run_undrawn as run;
 use ecad_electrical::cables::layout::{Part, Role, Shape, cable_on_page};
 use ecad_model::CableId;
-use serde_json::{Value, json};
+use serde_json::json;
 
 use crate::pages::project_panel::doc;
-use crate::shell::on_the_demo::{H, demo};
-
-fn run(h: &mut H, id: &str, p: Value) -> Value {
-    h.state_mut().cad.run(id, p.clone()).unwrap_or_else(|e| panic!("{id} {p}: {e}"))
-}
+use crate::shell::on_the_demo::demo;
 
 /// Left, bottom, right and top of a text part.
 fn text_box(p: &Part, height: f64) -> Option<(f64, f64, f64, f64)> {

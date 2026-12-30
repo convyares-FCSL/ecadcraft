@@ -3,17 +3,11 @@
 //! move is made and the cable stays as it was. What still belongs to the cable says nothing.
 
 use ecad_model::{CableId, ConnectionPointId, End, RouteId, WireId};
-use serde_json::{Value, json};
+use serde_json::json;
 
-use crate::common::points_at;
+use crate::common::{points_at, run};
 use crate::pages::project_panel::{doc, head};
 use crate::shell::on_the_demo::{H, demo};
-
-fn run(h: &mut H, id: &str, p: Value) -> Value {
-    let r = h.state_mut().cad.run(id, p.clone()).unwrap_or_else(|e| panic!("{id} {p}: {e}"));
-    h.run_steps(2);
-    r
-}
 
 /// The command line's lines about a core that runs apart from its cable.
 fn told(h: &H) -> Vec<String> {

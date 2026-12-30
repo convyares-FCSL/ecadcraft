@@ -18,12 +18,11 @@
 //! Every in-process harness points the project's settings at a temporary folder.
 
 use crate::canvas::mouse::Deltas;
-use crate::common::{self, Opts, Tmp, click, pointer_to};
+use crate::common::{self, Opts, Tmp, click, head, ok, pointer_to, prompt, screen, shot};
 use ecad_app::shell::app::App;
-use ecad_canvas::geom::Vec2;
 use ecad_engine::cables::views::{self};
 use ecad_model::palette::Meaning;
-use eframe::egui::{self, Key, Pos2};
+use eframe::egui::{self, Key};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use serde_json::{Value, json};
@@ -32,12 +31,6 @@ use std::sync::Arc;
 
 fn harness() -> Harness<'static, App> {
     common::harness(Opts::new().views_nothing())
-}
-
-fn head(h: &mut Harness<'static, App>) -> u64 {
-    let t = h.state_mut();
-    let p = t.project().unwrap().clone();
-    p.read(&mut t.cad.session, |p, _| p.ledger.head()).unwrap()
 }
 
 fn unsaved(h: &mut Harness<'static, App>) -> u64 {
@@ -54,14 +47,6 @@ fn fan_lines(h: &mut Harness<'static, App>) -> usize {
 
 fn views_of(h: &mut Harness<'static, App>) -> Value {
     h.state_mut().cad.run("cableview", json!({})).unwrap()["views"].clone()
-}
-
-fn screen(h: &Harness<'static, App>, x: f64, y: f64) -> Pos2 {
-    h.state().cad.canvas.xf.expect("the canvas was laid out").to_screen(Vec2::new(x, y))
-}
-
-fn prompt(h: &Harness<'static, App>) -> String {
-    h.state().cad.session.current_prompt().map(|p| p.display()).unwrap_or_default()
 }
 
 /// One drawn component: a closed rectangle typed at the command line, converted, with terminals
@@ -150,12 +135,6 @@ fn harness_with_views_at(settings: &Tmp, deltas: Option<Deltas>) -> Harness<'sta
     common::harness(Opts::new().views_at(settings.0.clone()).deltas(deltas))
 }
 
-fn ok(h: &mut Harness<'static, App>, line: &str) {
-    let e = h.state_mut().submit_command(line);
-    assert!(e.is_none(), "{line}: {e:?}");
-    h.run_steps(2);
-}
-
 /// Fixture G: wires at y = 0, 5 and 10 between two components 60 mm apart, cut by cable C1's slash; then
 /// `zoom e`.
 fn fixture_zoomed_to_drawing(h: &mut Harness<'static, App>) {
@@ -173,116 +152,6 @@ fn fixture_zoomed_to_drawing(h: &mut Harness<'static, App>) {
     assert!(h.state_mut().zoom_to_drawing(), "zoom to the drawing");
     h.state_mut().cad.session.set_selection(Vec::new());
     h.run_steps(3);
-}
-
-fn block_on<F: std::future::Future>(f: F) -> F::Output {
-    use std::task::{Context, Poll, Wake, Waker};
-    struct T(std::thread::Thread);
-    impl Wake for T {
-        fn wake(self: Arc<Self>) {
-            self.0.unpark();
-        }
-    }
-    let waker = Waker::from(Arc::new(T(std::thread::current())));
-    let mut cx = Context::from_waker(&waker);
-    let mut f = std::pin::pin!(f);
-    loop {
-        if let Poll::Ready(v) = f.as_mut().poll(&mut cx) {
-            return v;
-        }
-        std::thread::park_timeout(std::time::Duration::from_millis(5));
-    }
-}
-
-/// Render the harness's last frame with egui-wgpu and save it as PNG; `None` without an adapter.
-fn shot(h: &Harness<'static, App>, deltas: &Deltas, path: &std::path::Path) -> Option<egui::ColorImage> {
-    use eframe::egui_wgpu::{self, wgpu};
-    let _alone = crate::common::graphics();
-    let setup = egui_wgpu::WgpuSetup::without_display_handle();
-    let instance = block_on(setup.new_instance());
-    let config = egui_wgpu::WgpuConfiguration { wgpu_setup: setup, ..Default::default() };
-    let rs = block_on(egui_wgpu::RenderState::create(&config, &instance, None, egui_wgpu::RendererOptions::PREDICTABLE)).ok()?;
-    let ctx = &h.ctx;
-    let ppp = ctx.pixels_per_point();
-    {
-        let mut r = rs.renderer.write();
-        for (id, img) in deltas.lock().unwrap().iter() {
-            match img {
-                Some(img) => r.update_texture(&rs.device, &rs.queue, *id, img),
-                None => r.free_texture(id),
-            }
-        }
-    }
-    let size = ctx.content_rect().size() * ppp;
-    let screen = egui_wgpu::ScreenDescriptor { pixels_per_point: ppp, size_in_pixels: [size.x.round() as u32, size.y.round() as u32] };
-    let tess = ctx.tessellate(h.output().shapes.clone(), ppp);
-    let mut encoder = rs.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: None });
-    let texture = rs.device.create_texture(&wgpu::TextureDescriptor {
-        label: None,
-        size: wgpu::Extent3d { width: screen.size_in_pixels[0], height: screen.size_in_pixels[1], depth_or_array_layers: 1 },
-        mip_level_count: 1,
-        sample_count: 1,
-        dimension: wgpu::TextureDimension::D2,
-        format: rs.target_format,
-        usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
-        view_formats: &[],
-    });
-    let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
-    {
-        let mut r = rs.renderer.write();
-        let user = r.update_buffers(&rs.device, &rs.queue, &mut encoder, &tess, &screen);
-        {
-            let mut pass = encoder
-                .begin_render_pass(&wgpu::RenderPassDescriptor {
-                    label: None,
-                    color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                        view: &view,
-                        resolve_target: None,
-                        ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::BLACK), store: wgpu::StoreOp::Store },
-                        depth_slice: None,
-                    })],
-                    ..Default::default()
-                })
-                .forget_lifetime();
-            r.render(&mut pass, &tess, &screen);
-        }
-        rs.queue.submit(user.into_iter().chain(std::iter::once(encoder.finish())));
-    }
-    let (w, hgt) = (texture.width() as usize, texture.height() as usize);
-    let align = wgpu::COPY_BYTES_PER_ROW_ALIGNMENT as usize;
-    let padded = (w * 4).div_ceil(align) * align;
-    let buffer = rs.device.create_buffer(&wgpu::BufferDescriptor {
-        label: None,
-        size: (padded * hgt) as u64,
-        usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
-        mapped_at_creation: false,
-    });
-    let mut enc = rs.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: None });
-    enc.copy_texture_to_buffer(
-        texture.as_image_copy(),
-        wgpu::TexelCopyBufferInfo {
-            buffer: &buffer,
-            layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(padded as u32), rows_per_image: None },
-        },
-        wgpu::Extent3d { width: w as u32, height: hgt as u32, depth_or_array_layers: 1 },
-    );
-    let idx = rs.queue.submit(std::iter::once(enc.finish()));
-    let (tx, rx) = std::sync::mpsc::channel();
-    buffer.slice(..).map_async(wgpu::MapMode::Read, move |v| drop(tx.send(v)));
-    rs.device.poll(wgpu::PollType::Wait { submission_index: Some(idx), timeout: Some(std::time::Duration::from_secs(20)) }).ok()?;
-    rx.recv().ok()?.ok()?;
-    let data = buffer.slice(..).get_mapped_range().ok()?.to_vec();
-    let bgra = matches!(rs.target_format, wgpu::TextureFormat::Bgra8Unorm | wgpu::TextureFormat::Bgra8UnormSrgb);
-    let mut pixels = Vec::with_capacity(w * hgt);
-    for row in data.chunks_exact(padded) {
-        for &[c0, c1, c2, _] in row[..w * 4].as_chunks::<4>().0 {
-            let (r, g, b) = if bgra { (c2, c1, c0) } else { (c0, c1, c2) };
-            pixels.push(egui::Color32::from_rgb(r, g, b));
-        }
-    }
-    let image = egui::ColorImage { size: [w, hgt], pixels, source_size: egui::vec2(w as f32, hgt as f32) };
-    ecad_canvas::view::control::save_picture(&image, path).unwrap();
-    Some(image)
 }
 
 /// The entry's id, label, group, tooltip and place.

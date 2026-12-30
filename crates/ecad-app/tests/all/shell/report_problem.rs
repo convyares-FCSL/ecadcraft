@@ -1,12 +1,11 @@
 //! **Report a problem**: the window shows the whole text a report has, with nothing of the project in it, and opens the
 //! repository's bug form with that text or copies it.
 
-use std::path::Path;
 use std::sync::Mutex;
 
-use crate::canvas::mouse::{Deltas, doc, harness_with, shot};
+use crate::canvas::mouse::{Deltas, doc, harness_with};
 use crate::checks::ui::demo_file;
-use crate::common::ById;
+use crate::common::{ById, save_shot as picture};
 use ecad_app::shell::app::App;
 use ecad_app::shell::host::Host;
 use ecad_app::shell::report_problem::{COPY, HAPPENED, OPEN, PRIVATE, Report, SECURITY, WINDOW, own_words};
@@ -32,12 +31,6 @@ fn demo() -> (tempfile::TempDir, H, Deltas) {
     h.state_mut().open_project(path.to_str().unwrap()).unwrap();
     h.run_steps(3);
     (tmp, h, deltas)
-}
-
-fn picture(h: &H, deltas: &Deltas, name: &str) {
-    if let Some(dir) = std::env::var_os("ECAD_TESTER_SHOTS") {
-        shot(h, deltas, &Path::new(&dir).join(name));
-    }
 }
 
 fn report(h: &H) -> Report {

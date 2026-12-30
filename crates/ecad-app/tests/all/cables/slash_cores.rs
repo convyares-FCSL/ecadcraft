@@ -2,17 +2,11 @@
 //! (docs/user/cables.md, "Which cores a slash shows"): the drawing, Checks and the panel's data keep saying what each
 //! slash was drawn over.
 
-use serde_json::{Value, json};
+use serde_json::json;
 
-use crate::common::{Opts, harness, points_at};
+use crate::common::{Opts, harness, points_at, run_laid_out as run};
 use crate::pages::project_panel::{doc, take};
 use crate::shell::on_the_demo::H;
-
-fn run(h: &mut H, id: &str, p: Value) -> Value {
-    let r = h.state_mut().cad.run(id, p.clone()).unwrap_or_else(|e| panic!("{id} {p}: {e}"));
-    h.run_steps(3);
-    r
-}
 
 #[test]
 fn a_wire_moved_under_the_other_slash_stays_with_its_own() {

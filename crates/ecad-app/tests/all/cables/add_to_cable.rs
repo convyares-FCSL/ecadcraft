@@ -7,7 +7,7 @@ use egui_kittest::kittest::{NodeT, Queryable};
 use serde_json::json;
 
 use crate::canvas::mouse::{Deltas, doc, head, screen};
-use crate::common::{Opts, click, harness, pointer_to};
+use crate::common::{Opts, click, harness, pointer_to, run};
 use crate::shell::on_the_demo::H;
 
 /// The demo with three wires between coils placed clear of its drawing on page 1 (the first at y = 135, then 30
@@ -37,12 +37,6 @@ fn wires_and_cables(deltas: &Deltas) -> (tempfile::TempDir, H, Vec<WireId>, Cabl
     run(&mut h, "zoom", json!({"mode": "window", "p1": [320, 60], "p2": [410, 160]}));
     h.run_steps(3);
     (tmp, h, wires, five)
-}
-
-fn run(h: &mut H, command: &str, params: serde_json::Value) -> serde_json::Value {
-    let r = h.state_mut().cad.run(command, params).unwrap_or_else(|e| panic!("{command}: {e}"));
-    h.run_steps(2);
-    r
 }
 
 /// The wheel of the wire drawn at `y`, and the middle of its **Add to cable** slot.

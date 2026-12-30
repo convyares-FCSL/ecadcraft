@@ -2,7 +2,7 @@
 //! on the demo.
 
 use crate::canvas::mouse::{Deltas, shot};
-use crate::common::ById;
+use crate::common::{ById, run_laid_out as run};
 use crate::pages::project_panel::{doc, head};
 use crate::shell::on_the_demo::{H, demo, greyed_in, press_in};
 use ecad_app::shell::{Tab, Workspace};
@@ -18,12 +18,6 @@ fn manage(h: &mut H) {
     h.state_mut().choose_workspace(Workspace::Panels);
     h.state_mut().shell.state.set_tab(Tab::PanelsManager);
     h.run_steps(6);
-}
-
-fn run(h: &mut H, cmd: &str, params: serde_json::Value) -> serde_json::Value {
-    let done = h.state_mut().cad.run(cmd, params).unwrap_or_else(|e| panic!("{cmd}: {e}"));
-    h.run_steps(3);
-    done
 }
 
 /// The enclosure of `+CP1`, its first rail and a device that stands on it.

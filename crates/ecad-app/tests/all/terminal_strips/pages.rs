@@ -3,29 +3,17 @@
 //! and of a long strip's second sheet are written when `ECAD_TESTER_SHOTS` names a folder and a
 //! wgpu adapter exists; they are never committed.
 
+use crate::common::{self, execute as exec, hex_id};
 use std::sync::Arc;
 
 use ecad_app::shell::app::App;
 use ecad_model::{DeviceId, PageId};
-use eframe::egui::vec2;
 use egui_kittest::Harness;
-use serde_json::{Value, json};
+use serde_json::json;
 
 use crate::pages::project_panel::{doc, new_app, shots};
 
 type H = Harness<'static, App>;
-
-fn exec(h: &mut H, cmd: &str, params: Value) -> Value {
-    let v = h.state_mut().cad.session.execute(cmd, &params).unwrap_or_else(|e| panic!("{cmd} {params}: {e}"));
-    h.run_steps(2);
-    v
-}
-
-fn hex_id<T: From<u128>>(v: &Value, key: &str) -> T {
-    let s = v[key].as_str().unwrap_or_else(|| panic!("{key} in {v}"));
-    let hex = s.rsplit('-').next().unwrap_or(s);
-    T::from(u128::from_str_radix(hex, 16).unwrap())
-}
 
 /// Look at model x0..x1 by y0..y1 (millimetres).
 fn view(h: &mut H, x0: f64, y0: f64, x1: f64, y1: f64) {
@@ -84,17 +72,7 @@ fn fixture_g(h: &mut H) -> DeviceId {
 #[test]
 fn new_page_terminal_strips_makes_and_opens_a_graphic_page() {
     let deltas: crate::canvas::mouse::Deltas = Arc::default();
-    let mut h = Harness::builder()
-        .with_context_setup(ecad_app::shell::runtime::install_headless)
-        .with_size(vec2(1920.0, 1080.0))
-        .renderer(crate::canvas::mouse::Collect(deltas.clone()))
-        .build_ui_state(
-            |ui, t: &mut App| {
-                t.logic(&ui.ctx().clone());
-                t.ui(ui);
-            },
-            new_app(),
-        );
+    let mut h = common::built(common::Opts::new().size(1920.0, 1080.0).deltas(Some(deltas.clone())).app(new_app()));
     h.run_steps(3);
     let x1 = fixture_g(&mut h);
     let pages = doc(&mut h).page_order().len();

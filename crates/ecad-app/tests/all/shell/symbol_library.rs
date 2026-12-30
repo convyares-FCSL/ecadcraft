@@ -3,7 +3,7 @@
 //! size.
 
 use crate::canvas::mouse::{Collect, Deltas, shot};
-use crate::common::{ById, pointer_to};
+use crate::common::{ById, focused, key, pointer_to, press_id as click};
 use crate::pages::project_panel::{doc, rev3_app as new_app};
 use ecad_app::library::browser::{GROUPS, Listing, Tile};
 use ecad_app::shell::app::App;
@@ -54,23 +54,8 @@ fn demo_drawn(deltas: Deltas) -> (tempfile::TempDir, H) {
     (tmp, h)
 }
 
-fn focused(h: &H) -> Option<String> {
-    use egui_kittest::kittest::NodeT;
-    h.query_all(egui_kittest::kittest::By::new().predicate(|n| n.is_focused())).find_map(|n| n.accesskit_node().author_id().map(str::to_string))
-}
-
-fn key(h: &mut H, k: Key) {
-    h.key_press(k);
-    h.run_steps(2);
-}
-
 fn tile(k: StarterKey) -> String {
     format!("{TILE}.{k}")
-}
-
-fn click(h: &mut H, id: &str) {
-    h.get_by_id(id).click();
-    h.run_steps(4);
 }
 
 /// Right-click the tile `id` and choose `item`.

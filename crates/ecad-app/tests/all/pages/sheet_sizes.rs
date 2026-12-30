@@ -9,16 +9,12 @@ use ecad_electrical::pages::generated::LAYER;
 use ecad_engine::export::printbook;
 use ecad_model::document::sheet;
 use ecad_model::{GenKind, PageId, Word};
-use serde_json::{Value, json};
+use serde_json::json;
 
-use crate::common::get_by_key;
+use crate::common::{get_by_key, run_undrawn as run};
 use crate::pages::project_panel::{Deltas, doc, shots, take};
 
 type H = egui_kittest::Harness<'static, ecad_app::shell::app::App>;
-
-fn run(h: &mut H, cmd: &str, params: Value) -> Value {
-    h.state_mut().cad.run(cmd, params).unwrap_or_else(|e| panic!("{cmd}: {e}"))
-}
 
 /// The sheets `pages` print on, and what is drawn off them or, on a generated page, in the title block.
 fn printed(h: &mut H, pages: &[PageId]) -> (usize, Vec<String>) {

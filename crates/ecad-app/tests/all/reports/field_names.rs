@@ -2,18 +2,13 @@
 //! `FieldId::label`. On the demo, the Devices list, a cable, a strip, the printed BOM and the CSV all show the same
 //! names, and a display name the project gives a field replaces it.
 
-use serde_json::{Value, json};
+use crate::common::run;
+use serde_json::json;
 
 use crate::pages::project_panel::doc;
 use crate::settings::languages::all_words;
 use crate::shell::on_the_demo::{H, demo};
 use ecad_app::shell::ListsView;
-
-fn run(h: &mut H, id: &str, p: Value) -> Value {
-    let r = h.state_mut().cad.run(id, p).unwrap_or_else(|e| panic!("{id}: {e}"));
-    h.run_steps(2);
-    r
-}
 
 /// The words on screen, which hold none of a field's other words.
 fn words(h: &mut H, at: &str) -> std::collections::BTreeSet<String> {

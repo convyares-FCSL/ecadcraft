@@ -1,41 +1,23 @@
 //! A DXF as a page's background by clicks: the Draw tools' **Background** asks for the file and places it on the page shown, of
 //! any kind; the Page card's **Background** section names the file, sets the scale and deletes it, one transaction each.
 
-use crate::common::ById;
+use crate::common::{self, ById, run_laid_out as run};
 use crate::pages::project_panel::{click, doc, head, new_app};
 use ecad_app::inspector::background::{BACKGROUND, DELETE, SCALE, SOURCE};
 use ecad_app::inspector::section_name;
 use ecad_app::shell::app::App;
 use ecad_app::shell::cards::Card;
 use ecad_model::PageId;
-use eframe::egui::vec2;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
-use serde_json::{Value, json};
+use serde_json::json;
 use std::sync::Arc;
 
 type H = Harness<'static, App>;
 
-fn run(h: &mut H, cmd: &str, params: Value) -> Value {
-    let v = h.state_mut().cad.run(cmd, params).unwrap_or_else(|e| panic!("{cmd}: {e}"));
-    h.run_steps(3);
-    v
-}
-
 /// A window with a schematic page and `+CP1`'s layout page; both.
 fn window() -> (H, PageId, PageId) {
-    let mut h = Harness::builder()
-        .with_context_setup(ecad_app::shell::runtime::install_headless)
-        .with_size(vec2(1920.0, 1080.0))
-        .with_step_dt(1.0 / 60.0)
-        .build_ui_state(
-            |ui, t: &mut App| {
-                t.logic(&ui.ctx().clone());
-                t.ui(ui);
-            },
-            new_app(),
-        );
-    h.run_steps(5);
+    let mut h = common::harness(common::Opts::new().size(1920.0, 1080.0).sixty().app(new_app()));
     let schematic = doc(&mut h).page_order()[0];
     let k = run(&mut h, "place", json!({"symbol": "coil", "at": [100, 100]}));
     run(&mut h, "setprop", json!({"device": k["device"], "key": "location", "value": "+CP1"}));

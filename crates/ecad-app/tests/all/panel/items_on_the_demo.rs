@@ -1,24 +1,19 @@
 //! What stands on +CP1 of the demo and is set in Properties: a trunking run's type and the enclosure's IP rating and description, as they
 //! read on the BOM; and a busbar and a note put there by clicks. `ECAD_TESTER_SHOTS` takes the pictures.
 
+pub(crate) use crate::common::run_laid_out as run;
 use ecad_electrical::devices::tags::tag_words;
 use ecad_electrical::panel;
 use ecad_model::objects::panel::{FacePt, TrunkingType};
 use ecad_model::{DeviceId, EnclosureId, PageId, PanelItemId, PanelItemKind};
 use eframe::egui;
 use egui_kittest::kittest::Queryable;
-use serde_json::{Value, json};
+use serde_json::json;
 
 use crate::canvas::mouse::Deltas;
-use crate::common::ById;
+use crate::common::{ById, prompt};
 use crate::pages::project_panel::{doc, take};
 use crate::pages::project_workspace::{H, harness};
-
-pub(super) fn run(h: &mut H, cmd: &str, params: Value) -> Value {
-    let v = h.state_mut().cad.run(cmd, params).unwrap_or_else(|e| panic!("{cmd}: {e}"));
-    h.run_steps(3);
-    v
-}
 
 /// The demo on the layout page of its first enclosure.
 pub(crate) fn layout(deltas: &Deltas) -> (tempfile::TempDir, H, EnclosureId, PageId) {
@@ -143,10 +138,6 @@ fn click(h: &mut H, e: EnclosureId, at: FacePt, button: egui::PointerButton) {
 fn start(h: &mut H, id: &str) {
     h.state_mut().start_tool(ecad_app::commands::actions::find(id).unwrap());
     h.run_steps(4);
-}
-
-fn prompt(h: &H) -> String {
-    h.state().cad.session.current_prompt().map(|p| p.display()).unwrap_or_default()
 }
 
 /// The devices at the ends of busbar `bar`.

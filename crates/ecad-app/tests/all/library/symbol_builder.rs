@@ -4,7 +4,7 @@
 //! wheel's Edit and Make symbol slots, Update and Compare from Properties, and
 //! screenshots (written only when `ECAD_TESTER_SHOTS` names a folder).
 
-use crate::common::ById;
+use crate::common::{ById, run};
 use ecad_app::commands::actions::{self, Slot};
 use ecad_app::library::builder::{self, Tool};
 use ecad_app::library::draft::Picked;
@@ -46,12 +46,6 @@ fn shell(deltas: Option<crate::canvas::mouse::Deltas>) -> H {
     );
     h.run_steps(5);
     h
-}
-
-fn run(h: &mut H, cmd: &str, params: Value) -> Value {
-    let v = h.state_mut().cad.run(cmd, params).unwrap_or_else(|e| panic!("{cmd}: {e}"));
-    h.run_steps(2);
-    v
 }
 
 /// The screen point of builder millimetre point (x, y).

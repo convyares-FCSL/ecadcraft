@@ -1,6 +1,7 @@
 //! The Checks list and the report models are built on the background pool: the Checks tab, the Reports window and the
 //! pre-release check say "Running…" until they first are, and an edit is taken in by a later frame, never by its own.
 
+use crate::common::submit as ok;
 use std::time::Duration;
 
 use ecad_app::shell::app::App;
@@ -13,11 +14,6 @@ fn new_app() -> App {
     let mut t = App::new(None).unwrap();
     t.builds_inline = false;
     t
-}
-
-fn ok(t: &mut App, line: &str) {
-    let e = t.submit_command(line);
-    assert!(e.is_none(), "{line}: {e:?}");
 }
 
 fn frame(t: &mut App, ctx: &egui::Context) {

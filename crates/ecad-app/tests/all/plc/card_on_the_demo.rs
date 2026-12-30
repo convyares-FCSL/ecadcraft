@@ -7,13 +7,13 @@ use ecad_app::commands::actions::find;
 use ecad_app::shell::app::App;
 use ecad_app::shell::plc_card::{CHANNELS, EDGE, FROM, LEFT, NEW_NODE, NEW_SLOT, NODE_ROW, PUTS, SLOT, TO};
 use ecad_model::{DeviceId, PageId, Pt};
-use eframe::egui::{Event, Key, Modifiers, pos2, vec2};
+use eframe::egui::{Event, Key, Modifiers, pos2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::NodeT;
 use serde_json::{Value, json};
 
-use crate::canvas::mouse::{Collect, Deltas, doc, screen, shot};
-use crate::common::{ById, click, pointer_to};
+use crate::canvas::mouse::{Deltas, doc, screen, shot};
+use crate::common::{self, ById, click, pointer_to};
 use crate::pages::project_panel::new_app;
 
 type H = Harness<'static, App>;
@@ -21,19 +21,7 @@ type H = Harness<'static, App>;
 fn window((w, h): (f32, f32), deltas: Deltas) -> (tempfile::TempDir, H) {
     let tmp = tempfile::tempdir().unwrap();
     let path = crate::checks::ui::demo_file(tmp.path());
-    let mut h = Harness::builder()
-        .with_context_setup(ecad_app::shell::runtime::install_headless)
-        .with_size(vec2(w, h))
-        .with_step_dt(1.0 / 60.0)
-        .renderer(Collect(deltas))
-        .build_ui_state(
-            |ui, t: &mut App| {
-                t.logic(&ui.ctx().clone());
-                t.ui(ui);
-            },
-            new_app(),
-        );
-    h.run_steps(5);
+    let mut h = common::harness(common::Opts::new().size(w, h).sixty().deltas(Some(deltas)).app(new_app()));
     h.state_mut().close_project();
     h.run_steps(2);
     h.state_mut().open_project(&path).unwrap();

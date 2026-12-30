@@ -9,8 +9,8 @@ use eframe::egui::{self, Event, Key, Rect, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 
-use crate::canvas::mouse::{Collect, Deltas, shot};
-use crate::common::{ById, by_id, click, drag, pointer_to};
+use crate::canvas::mouse::{Deltas, shot};
+use crate::common::{self, ById, by_id, click, drag, pointer_to, running};
 use crate::pages::project_panel::new_app;
 
 type H = Harness<'static, App>;
@@ -18,19 +18,7 @@ type H = Harness<'static, App>;
 fn window(w: f32, h: f32, deltas: Deltas) -> (tempfile::TempDir, H) {
     let tmp = tempfile::tempdir().unwrap();
     let path = crate::checks::ui::demo_file(tmp.path());
-    let mut h = Harness::builder()
-        .with_context_setup(ecad_app::shell::runtime::install_headless)
-        .with_size(vec2(w, h))
-        .with_step_dt(1.0 / 60.0)
-        .renderer(Collect(deltas))
-        .build_ui_state(
-            |ui, t: &mut App| {
-                t.logic(&ui.ctx().clone());
-                t.ui(ui);
-            },
-            new_app(),
-        );
-    h.run_steps(5);
+    let mut h = common::harness(common::Opts::new().size(w, h).sixty().deltas(Some(deltas)).app(new_app()));
     h.state_mut().close_project();
     h.run_steps(2);
     h.state_mut().open_project(&path).unwrap();
@@ -50,10 +38,6 @@ fn stop(h: &mut H) {
 
 fn card(h: &H) -> Rect {
     h.state().shell.tools.card.rect.expect("the tool's card")
-}
-
-fn running(h: &H) -> Option<String> {
-    h.state().cad.session.running.as_ref().map(|r| r.id.to_lowercase())
 }
 
 fn type_on_page(h: &mut H, text: &str) {

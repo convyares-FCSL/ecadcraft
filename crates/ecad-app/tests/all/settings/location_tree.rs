@@ -9,7 +9,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 
 use crate::canvas::mouse::{Collect, Deltas, shot};
-use crate::common::ById;
+use crate::common::{ById, ok};
 use crate::pages::project_panel::{doc, rev3_app};
 
 type H = Harness<'static, App>;
@@ -31,12 +31,6 @@ fn window(deltas: Deltas) -> H {
         .build_ui_state(app, rev3_app());
     h.run_steps(5);
     h
-}
-
-fn ok(h: &mut H, line: &str) {
-    let e = h.state_mut().submit_command(line);
-    assert!(e.is_none(), "{line}: {e:?}");
-    h.run_steps(2);
 }
 
 /// A project with these locations, Devices ▸ Structure shown.

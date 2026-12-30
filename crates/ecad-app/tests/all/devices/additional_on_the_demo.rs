@@ -3,16 +3,11 @@
 //! points as every other placement does (definition key and label, in the symbol's order), and the CPU's own body
 //! stays drawn: an additional main symbol draws the device again, it never removes a drawing the person placed.
 
+use crate::common::run;
 use serde_json::{Value, json};
 
 use crate::pages::project_panel::doc;
-use crate::shell::on_the_demo::{H, demo};
-
-fn run(h: &mut H, id: &str, params: Value) -> Value {
-    let r = h.state_mut().cad.run(id, params).unwrap_or_else(|e| panic!("{id}: {e}"));
-    h.run_steps(2);
-    r
-}
+use crate::shell::on_the_demo::demo;
 
 #[test]
 fn a_cpu_drawn_again_with_a_project_symbol_replies_with_its_own_points() {

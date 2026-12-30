@@ -3,7 +3,7 @@
 
 use super::counts_on_the_demo::{H, demo, iolist, node, pick, run, slot, view};
 use crate::canvas::mouse::{Deltas, doc};
-use crate::common::ById;
+use crate::common::{ById, press_id_filled as click};
 use crate::pages::project_panel::take;
 use ecad_app::workspace::ListAction;
 use ecad_electrical::plc::node::{SlotKind, channel_count};
@@ -12,11 +12,6 @@ use ecad_model::{DeviceId, PageId, Subject};
 use ecad_widgets::table::TableSource;
 use egui_kittest::kittest::Queryable;
 use serde_json::json;
-
-fn click(h: &mut H, id: &str) {
-    h.get_by_id(id).click();
-    h.run_steps(8);
-}
 
 /// Every PLC node and slot of the project.
 fn plc_devices(h: &mut H) -> Vec<DeviceId> {

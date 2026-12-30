@@ -2,6 +2,7 @@
 //! row of the Parts list, and takes something off the BOM with its tick **Include in BOM** (docs/user/reports.md, "How it is
 //! bought").
 
+pub(crate) use crate::common::save_shot as picture;
 use ecad_app::reports::bom_setup as setup;
 use ecad_app::shell::ListsView;
 use ecad_electrical::defaults::bom::CablesOnBom;
@@ -10,7 +11,7 @@ use ecad_widgets::table::{Cell, ColumnId, TableSource as _};
 use eframe::egui::Key;
 use serde_json::{Value, json};
 
-use crate::canvas::mouse::{Deltas, shot};
+use crate::canvas::mouse::Deltas;
 use crate::common::{get_by_key, has_key};
 use crate::pages::project_panel::{doc, head};
 use crate::shell::on_the_demo::{H, demo};
@@ -25,13 +26,6 @@ pub(crate) fn demo_drawn(deltas: &Deltas) -> (tempfile::TempDir, H) {
     h.state_mut().open_project(&path).unwrap();
     h.run_steps(4);
     (tmp, h)
-}
-
-/// The frame as `name` in the folder `ECAD_TESTER_SHOTS` names, if it is set.
-pub(crate) fn picture(h: &H, deltas: &Deltas, name: &str) {
-    if let Some(dir) = std::env::var_os("ECAD_TESTER_SHOTS") {
-        shot(h, deltas, &std::path::Path::new(&dir).join(name));
-    }
 }
 
 pub(crate) fn run(h: &mut H, id: &str, params: Value) -> Value {

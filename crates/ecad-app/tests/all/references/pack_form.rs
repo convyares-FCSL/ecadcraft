@@ -2,15 +2,10 @@
 //! with lettered columns, numbered rows and `page-column-row`, every reference the book prints and every answer an
 //! agent reads uses `3-B-5`; none keeps today's `3/B5`.
 
-use serde_json::{Value, json};
+use crate::common::run;
+use serde_json::json;
 
 use crate::shell::on_the_demo::{H, demo};
-
-fn run(h: &mut H, id: &str, params: Value) -> Value {
-    let r = h.state_mut().cad.run(id, params).unwrap_or_else(|e| panic!("{id}: {e}"));
-    h.run_steps(2);
-    r
-}
 
 /// Every text of the whole book as DXF, and the answers agents read references in.
 fn everything(h: &mut H, dir: &std::path::Path) -> String {
