@@ -84,7 +84,7 @@ fn each_table_is_its_workspaces_tab_with_one_head_and_foot() {
     let dir = tmp.path().to_path_buf();
     assert_eq!(
         frame::tab_labels(),
-        ["Devices", "Terminals", "Terminal list", "Connectors", "PLC", "I/O list", "Wires", "Cables", "Power", "Reports"]
+        ["Devices", "Terminals", "Terminal list", "PLC", "I/O list", "Wires", "Cables", "Connectors", "Power", "Reports"]
     );
     let deltas: Deltas = std::sync::Arc::default();
     let mut h = harness(deltas);

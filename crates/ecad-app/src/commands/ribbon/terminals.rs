@@ -1,6 +1,6 @@
-//! Terminals' tabs: Strips, Terminal list and Connectors.
+//! Terminals' tabs: Strips and Terminal list.
 
-use super::lists::{DATA, GO_TO, LABELS, REPORT_GROUP, REPORT_UPDATE, SHOW, SHOW_COLUMNS};
+use super::lists::{DATA, LABELS, PLAIN, SHOW};
 use super::*;
 use crate::commands::reach::{self, Reach};
 
@@ -152,9 +152,3 @@ const TERMINALS: &[Group] = &[
     DATA,
     g("Report", 1, &[LABELS], &[]),
 ];
-
-/// A list that is read only (Terminals ▸ Connectors and Terminal list): its row's drawing, the list and its page.
-const PLAIN: &[Group] = &[GO_TO, SHOW_COLUMNS, DATA, REPORT_GROUP];
-
-/// [`PLAIN`] once a page shows the list.
-pub const PLAIN_ON_PAGE: &[Group] = &[GO_TO, SHOW_COLUMNS, DATA, REPORT_UPDATE];

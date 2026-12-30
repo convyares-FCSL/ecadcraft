@@ -173,7 +173,7 @@ pub struct Reports {
     pub cables: crate::cables::list::CablesView,
     pub wires_shown: bool,
     pub cables_shown: bool,
-    /// Terminals ▸ Connectors, kept in step while shown.
+    /// Wiring ▸ Connectors, kept in step while shown.
     pub connectors: crate::reports::plain_list::PlainList<ecad_model::objects::report::ConnectorColumn>,
     /// Terminals ▸ Terminal list and PLC ▸ I/O list, the same.
     pub terminal_list: crate::reports::plain_list::PlainList<ecad_model::objects::report::TerminalColumn>,

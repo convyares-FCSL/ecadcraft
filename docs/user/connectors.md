@@ -159,7 +159,7 @@ A family or size row that is meant (an adapter between them) can be ignored like
 
 ## The connector plan
 
-**Terminals ▸ Connectors** lists every pin with what lands on its socket and on its plug, spare pins too, and puts the list on a page
+**Wiring ▸ Connectors** lists every pin with what lands on its socket and on its plug, spare pins too, and puts the list on a page
 of the book: see [Connector plan](reports.md#connector-plan).
 
 ## Limits

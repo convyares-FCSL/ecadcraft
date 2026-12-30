@@ -15,9 +15,9 @@ Each list lives in the workspace of what it lists, as that workspace's own table
 | Parts list (the BOM) | Devices ▸ Parts list | Devices, part sets | CSV, Excel |
 | Terminal plans | Terminals | Terminals, cables | CSV, Excel |
 | Terminal list | Terminals ▸ Terminal list | Terminals, what lands on their clamps | CSV, Excel |
-| Connector plan | Terminals ▸ Connectors | Connectors, what is drawn to them | CSV, Excel |
 | Device list | Devices | Devices, their parts | CSV, Excel |
 | Cable list | Wiring ▸ Cables | Cables, cores | CSV, Excel |
+| Connector plan | Wiring ▸ Connectors | Connectors, what is drawn to them | CSV, Excel |
 | PLC node overview | PLC | PLC slots, channels | CSV, Excel |
 | I/O list | PLC ▸ I/O list | PLC channels, where their wires go | CSV, Excel |
 | Wire list, wire types | Wiring ▸ Wires | Wires | CSV, Excel |
@@ -401,7 +401,7 @@ Read a row across to follow a wire through the connector.
 - In a place, it has the connectors with **either** half there.
 - A bulkhead has no halves, so it is not on it.
 
-**Terminals ▸ Connectors** is the same list on screen, with **Add to project** and **Update page**. Double-click a row to go to where
+**Wiring ▸ Connectors** is the same list on screen, with **Add to project** and **Update page**. Double-click a row to go to where
 its pin is drawn; the connector picked is in Properties. Nothing is typed in the list: the drawing says what is on a pin.
 
 ### Device list, terminal list and I/O list
@@ -485,7 +485,7 @@ with **both** ends there.
 
 ### From a list to its page
 
-The lists in **Devices**, **Terminals ▸ Terminal list**, **Terminals ▸ Connectors**, **PLC ▸ I/O list**, **Wiring ▸ Wires** and **Wiring ▸ Cables** are yours to search, sort and hide columns in, and all but the cables to group; the parts list
+The lists in **Devices**, **Terminals ▸ Terminal list**, **PLC ▸ I/O list**, **Wiring ▸ Wires**, **Wiring ▸ Cables** and **Wiring ▸ Connectors** are yours to search, sort and hide columns in, and all but the cables to group; the parts list
 and the purchase list to search, sort and group:
 that changes nothing in the project and no page. When the list is as you want it in the book, put it there:
 

@@ -1,7 +1,7 @@
-//! Wiring's tabs: Wires, Cables and Potentials.
+//! Wiring's tabs: Wires, Cables, Connectors and Potentials.
 
 use super::devices::DEVICES;
-use super::lists::{DELETE_ROW, DUPLICATE_ROW, EXPORT, GO_TO_PAGE, REPORT_GROUP, REPORT_UPDATE, SHOW_COLUMNS};
+use super::lists::{DELETE_ROW, DUPLICATE_ROW, EXPORT, GO_TO_PAGE, PLAIN, REPORT_GROUP, REPORT_UPDATE, SHOW_COLUMNS};
 use super::*;
 use crate::commands::reach::Reach;
 use ecad_electrical::lists::columns::ListKind;
@@ -36,13 +36,14 @@ pub(super) fn groups(tab: Tab) -> &'static [Group] {
     match tab {
         Tab::Wires => WIRES,
         Tab::Cables => CABLES,
+        Tab::Connectors => PLAIN,
         Tab::Potentials => POTENTIALS,
         _ => DEVICES,
     }
 }
 
 /// Every tab's groups.
-pub(crate) const TABS: &[&[Group]] = &[WIRES, CABLES, POTENTIALS];
+pub(crate) const TABS: &[&[Group]] = &[WIRES, CABLES, PLAIN, POTENTIALS];
 
 pub(crate) const FIX_NUMBER: Button = b("Fix number", Icon::Number, None, Run::Action("wire.fix"));
 

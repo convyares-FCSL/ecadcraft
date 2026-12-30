@@ -20,7 +20,7 @@
 - **The purchase list** is new: one row for each part with its Qty, and no devices. Group it by manufacturer, supplier, location or
   function. Type a field on a row, and it is written wherever that part is used. See [The purchase list](../reports.md#the-purchase-list).
 - **The connector plan** is new: a row for each pin, what lands on the socket at its left and on the plug at its right, spare pins
-  too. It is the list **Terminals ▸ Connectors**, a page, a file and part of a release (`… connector plan.csv`). See
+  too. It is the list **Wiring ▸ Connectors**, a page, a file and part of a release (`… connector plan.csv`). See
   [Connector plan](../reports.md#connector-plan).
 - **Devices, terminals and PLC channels are reports too**: the **Device list**, the **Terminal list** and the **I/O list**, each with its page,
   its CSV and Excel files, **Add to project** and **Update page**. **Terminals ▸ Terminal list** and **PLC ▸ I/O list** are new on screen.

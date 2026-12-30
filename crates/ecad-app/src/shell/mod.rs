@@ -115,8 +115,6 @@ pub enum ListsView {
     #[default]
     Devices,
     TerminalBlocks,
-    /// Terminals ▸ Connectors.
-    Connectors,
     /// Terminals ▸ Terminal list.
     TerminalList,
     /// Project ▸ PLC (the nodes, their slots and a slot's channels).
@@ -125,6 +123,8 @@ pub enum ListsView {
     IoList,
     Wires,
     Cables,
+    /// Wiring ▸ Connectors.
+    Connectors,
     /// Project ▸ Power (Current and Heat).
     Power,
     Checks,
@@ -141,7 +141,7 @@ impl ListsView {
             ListsView::Devices => (Workspace::Devices, Tab::Devices),
             ListsView::Checks => (Workspace::Release, Tab::Checks),
             ListsView::TerminalBlocks => (Workspace::Terminals, Tab::Strips),
-            ListsView::Connectors => (Workspace::Terminals, Tab::Connectors),
+            ListsView::Connectors => (Workspace::Wiring, Tab::Connectors),
             ListsView::TerminalList => (Workspace::Terminals, Tab::TerminalList),
             ListsView::IoList => (Workspace::Plc, Tab::IoList),
             ListsView::Plc => (Workspace::Plc, Tab::Cards),
@@ -157,7 +157,7 @@ impl ListsView {
         Some(match (w, tab) {
             (Workspace::Devices, Tab::Devices) => ListsView::Devices,
             (Workspace::Terminals, Tab::Strips) => ListsView::TerminalBlocks,
-            (Workspace::Terminals, Tab::Connectors) => ListsView::Connectors,
+            (Workspace::Wiring, Tab::Connectors) => ListsView::Connectors,
             (Workspace::Terminals, Tab::TerminalList) => ListsView::TerminalList,
             (Workspace::Plc, Tab::IoList) => ListsView::IoList,
             // Network is PLC's second view of the same nodes.

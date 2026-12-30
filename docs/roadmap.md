@@ -338,7 +338,7 @@ share is changed once, first; then the workspaces one by one.
 | WIR-103 | Pick two or more cores and press **Pair** or **Group** | The pair or group number is typed in its column, which is not found | Owner |
 | WIR-104 | Any core with a size or a colour of its own, with a cable type or without one, as in a motor cable with power and control cores | One size for the whole cable; the file could hold more | Owner |
 | WIR-102 | Whether a core of a cable has a wire number is a project setting | Always as the wire's | Owner |
-| WIR-100 | **Connectors** stands under Wiring | Under Terminals | Owner |
+| WIR-100 W | **Connectors** stands under Wiring | Built: Wiring ▸ Connectors, between Cables and Potentials | Owner |
 
 **PLC**
 

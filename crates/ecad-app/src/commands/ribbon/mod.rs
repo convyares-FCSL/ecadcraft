@@ -32,11 +32,11 @@ pub use calculations::CalcRun;
 pub use devices::{DEVICES_ON_PAGE, PARTS_LIST_ON_PAGE, PartsRun, StructureRun};
 pub use draw::ReportPageRun;
 pub use library::{ImagesRun, LibraryRun, TITLE_BLOCK_BUILT_IN};
-pub use lists::{RowRun, TableExport};
+pub use lists::{PLAIN_ON_PAGE, RowRun, TableExport};
 pub use panels::{LabelRun, PanelsRun};
 pub use plc::{IO_LIST_ON_PAGE, PlcRun};
 pub use release::{PublishRun, RevisionRun};
-pub use terminals::{PLAIN_ON_PAGE, TerminalsPart, TerminalsRun};
+pub use terminals::{TerminalsPart, TerminalsRun};
 pub(crate) use view::SIDE_PANELS;
 pub use wiring::{CABLES_ON_PAGE, CableRun, WIRES_ON_PAGE};
 
