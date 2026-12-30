@@ -22,8 +22,7 @@ pub(crate) enum Class {
     /// The link between a project and its drawing (`ecad-engine`): Core and the Canvas without its view; no
     /// UI toolkit or UI kit, no App or Programs crate.
     Engine,
-    /// ECAD's interface kit: may use egui, epaint and
-    /// egui_extras and ecad-model (the canvas palette), but
+    /// ECAD's interface kit: may use egui, epaint and ecad-model (the canvas palette), but
     /// no other ECAD crate, so the widgets stay swappable and test without wgpu.
     UiKit,
     /// The application (`ecad-app`): Core, Canvas and its view, Engine and UI kit, but no Programs crate.
@@ -205,7 +204,7 @@ pub(crate) const RAYON_OK: &[&str] = &["ecad-model", "ecad-file", "ecad-electric
 pub(crate) const UI_CRATES: &[&str] = &["craft-ui", "egui", "epaint", "egui_extras", "eframe", "egui-wgpu", "wgpu", "winit", "rfd", "ecad-widgets"];
 
 /// What a UiKit crate may depend on, besides dev-dependencies.
-pub(crate) const UIKIT_ALLOWED: &[&str] = &["egui", "epaint", "egui_extras", "ecad-model"];
+pub(crate) const UIKIT_ALLOWED: &[&str] = &["egui", "epaint", "ecad-model"];
 
 /// What a Macro crate may depend on, besides dev-dependencies: the macro toolkit and the catalog reader.
 pub(crate) const MACRO_ALLOWED: &[&str] = &["proc-macro2", "quote", "syn", "serde_json"];

@@ -25,7 +25,7 @@ with them. [`architecture.md`](architecture.md#the-layers) gives the rules in fu
   it is Dev.
 - **A dependency on the wrong layer.** Core using the Canvas, a UI toolkit, the UI kit, the Engine or anything
   above; a Core crate using one later in `CORE_ORDER` (a cycle); the Engine using a UI crate or
-  the Canvas's view; the Canvas using another ECAD crate, or a UI toolkit outside its `view` feature; the UI kit using anything but `egui`, `epaint`, `egui_extras` and `ecad-model`;
+  the Canvas's view; the Canvas using another ECAD crate, or a UI toolkit outside its `view` feature; the UI kit using anything but `egui`, `epaint` and `ecad-model`;
   `ecad-mcp` using the Canvas's view. A dev-dependency is held to the layer order only: no crate depends on a layer
   above it, not even in tests.
 - **A library not held to one commit.** Every git dependency in an ECAD `Cargo.toml` comes from a `storytold`

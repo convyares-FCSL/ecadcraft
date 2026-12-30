@@ -101,7 +101,7 @@ These rules apply to normal dependencies in `Cargo.toml`:
 | Core | Core crates before it in the order; crates.io crates | any UI toolkit or `ecad-widgets`, Canvas, Engine, App, Programs |
 | Canvas | a UI toolkit only through its `view` feature | every other ECAD crate |
 | Engine | Core; Canvas without its view | any UI toolkit or `ecad-widgets`, App, Programs |
-| UI kit | `egui`, `epaint`, `egui_extras` and `ecad-model` (the canvas palette), nothing else | every other ECAD crate |
+| UI kit | `egui`, `epaint` and `ecad-model` (the canvas palette), nothing else | every other ECAD crate |
 | App | Core, Canvas and its view, Engine, UI kit | Programs |
 | Programs | anything in the product, other Programs included | the Canvas's view, except in `ecad-desktop` |
 | Macro | `proc-macro2`, `quote`, `syn`, `serde_json` | every other crate, ECAD's or crates.io's |
