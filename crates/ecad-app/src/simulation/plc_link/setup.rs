@@ -22,6 +22,8 @@ use crate::shell::app::App;
 use crate::workspace::panels::Stack;
 
 const DIALOG: &str = "ecad.simulation.plc.setup";
+/// The room an answer of four lines takes. It is kept before there is one, so that nothing moves when it comes.
+const ANSWER_H: f32 = 80.0;
 /// The widest it is, and the part of that which the steps have.
 const WIDTH: f32 = 1020.0;
 const STEPS_PART: f32 = 0.56;
@@ -195,6 +197,7 @@ fn result(ui: &mut egui::Ui, looked: Option<&Looked>, is_looking: bool, is_elsew
     let Some(looked) = looked else {
         framed(ui, Tone::Neutral, |ui| {
             let words = if is_looking { tr!("simulation.plc.testing") } else { tr!("simulation.plc.setup.not_tested") };
+            ui.set_min_height(ANSWER_H);
             prim::body(ui, words, true);
         });
         return;
@@ -217,6 +220,7 @@ fn result(ui: &mut egui::Ui, looked: Option<&Looked>, is_looking: bool, is_elsew
         }
     };
     framed(ui, tone, |ui| {
+        ui.set_min_height(ANSWER_H);
         let shown = text(ui, title, ui_type::BODY_EMPHASIS, tone.text());
         for line in &says {
             text(ui, line, ui_type::BODY, s.text);
