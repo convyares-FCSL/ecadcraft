@@ -373,7 +373,7 @@ fn known_cards<'de, D: serde::Deserializer<'de>, T: Default + serde::de::Deseria
 #[serde(default)]
 pub struct ShellState {
     pub workspace: Workspace,
-    /// The tab each workspace last showed. One the ribbon does not have is left out, so its workspace opens on its first.
+    /// The tab each workspace last showed; Release opens on its first whatever it last showed. One the ribbon does not have is left out, so its workspace opens on its first.
     #[serde(deserialize_with = "known_tabs")]
     pub tabs: BTreeMap<Workspace, Tab>,
     /// The ribbon in one row at any window height (Preferences ▸ Layout); otherwise one row only
@@ -443,6 +443,8 @@ pub struct ShellState {
     pub text_panel: bool,
     /// Publish's Text weight: sheet text printed and exported in its font's regular face instead of semi-bold.
     pub print_regular_text: bool,
+    /// What Release ▸ Publish groups the pages by, per person.
+    pub publish_group: crate::publish::GroupBy,
     /// What the Print window was last printed with, on this computer.
     pub print: crate::publish::to_printer::Choice,
     /// The sheet's grid is shown (View ▸ Grid, the bottom bar's Grid), per person; the screen only.
@@ -536,6 +538,7 @@ impl Default for ShellState {
             companion: None,
             text_panel: false,
             print_regular_text: false,
+            publish_group: crate::publish::GroupBy::default(),
             print: Default::default(),
             grid: true,
             grid_lines: false,
@@ -565,12 +568,15 @@ impl Default for ShellState {
 }
 
 impl ShellState {
-    /// Show workspace `w`. The pages (Draw, Panels) and the tables each have their own open and closed cards about what is
+    /// Show workspace `w`, on the tab it last showed; Release opens on Publish each time. The pages (Draw, Panels) and the tables each have their own open and closed cards about what is
     /// selected: a row picked in a table opens Device there, and leaves it on the pages as it was.
     pub fn set_workspace(&mut self, w: Workspace) {
         use crate::shell::cards::Card;
         let on_pages = |w: Workspace| w.group() == WorkspaceGroup::Design;
         let crosses = on_pages(self.workspace) != on_pages(w);
+        if w == Workspace::Release && self.workspace != w {
+            self.tabs.remove(&w);
+        }
         self.workspace = w;
         if !crosses {
             return;
@@ -635,6 +641,7 @@ impl ShellState {
     pub fn from_stored(stored: Option<&str>) -> (ShellState, Option<String>) {
         let (mut state, line): (ShellState, _) = read(stored, tr!("shell.state.shell_layout"));
         state.interface_scale = usable_scale(state.interface_scale);
+        state.tabs.remove(&Workspace::Release);
         state.follow_tab();
         (state, line)
     }
