@@ -166,7 +166,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, slots: &Slots) {
     }
     let listed = t.listed_device().is_some();
     let beside_list = !t.shell.state.workspace.shows_page(t.shell.state.tab());
-    for card in Card::ALL.into_iter().filter(|c| !c.is_navigation()) {
+    for card in Card::ALL.into_iter().filter(|c| !c.is_navigation() && !Card::SIMULATION.contains(c)) {
         let body = slots.bodies[card.index()];
         let (name, summary) = match card {
             Card::Page => (card.name().to_string(), page_summary.as_str()),
@@ -180,7 +180,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, slots: &Slots) {
             "" => tr!("commands.actions.properties").to_string(),
             what => tr!("inspector.properties_of", what = what.to_string()),
         });
-        let head = crate::shell::left::SlotHead { card, name: &name, summary, label: label.as_deref(), items: Vec::new() };
+        let head = crate::shell::left::SlotHead { card, name: &name, summary, label: label.as_deref(), hint: None, items: Vec::new() };
         if crate::shell::left::card_layer(t, ui, slots, head, body, |t, ui, rect| body_of(t, ui, rect, card)) {
             t.toggle_card(card);
         }
@@ -243,6 +243,15 @@ fn device_other(t: &mut App, ui: &mut egui::Ui, rect: Rect) -> bool {
         return true;
     }
     false
+}
+
+/// The Agent card alone, beside the cards of a trial.
+pub(crate) fn agent_card(t: &mut App, ui: &mut egui::Ui, slots: &Slots) {
+    let card = Card::Agent;
+    let head = crate::shell::left::SlotHead { card, name: card.name(), summary: "", label: None, hint: None, items: Vec::new() };
+    if crate::shell::left::card_layer(t, ui, slots, head, slots.bodies[card.index()], |t, ui, rect| body_of(t, ui, rect, card)) {
+        t.toggle_card(card);
+    }
 }
 
 /// The body of an open card that [`show`] draws.

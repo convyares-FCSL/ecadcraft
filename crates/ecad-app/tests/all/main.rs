@@ -21,6 +21,7 @@ mod references;
 mod reports;
 mod settings;
 mod shell;
+mod simulation;
 mod terminal_strips;
 mod title_blocks;
 mod wires;

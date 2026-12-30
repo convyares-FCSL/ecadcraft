@@ -2,8 +2,8 @@
 //! Search commands (Ctrl+Space) at the right, the tools in captioned groups and, in two rows, the groups'
 //! captions under them. Its contents are data ([`crate::commands::ribbon`]).
 //!
-//! - **The tile** shows the workspace and opens the switcher: the nine workspaces under four
-//!   headings, each with what it is for and its key (Ctrl+1 to Ctrl+9).
+//! - **The tile** shows the workspace and opens the switcher: the ten workspaces under four
+//!   headings, each with what it is for and its key (Ctrl+1 to Ctrl+9, then Ctrl+0).
 //! - **Tabs:** the workspace's tabs; on a report page Draw has one tab, Report, in place of those that draw.
 //! - **Buttons** show their icon, their label and their key cap. A button that cannot run now stays in
 //!   place, greyed, and its hover says why. What is not built is not shown.
@@ -23,6 +23,7 @@ use crate::commands::actions::{self, Enabled};
 use crate::commands::ribbon::{self, Button, Group, Menu, PageType, Run, STAYS, ShellRun, Stand};
 use crate::shell::app::App;
 use crate::shell::{ListsView, Tab, Workspace, bar};
+use crate::simulation::manage::Part;
 
 /// Accessible labels.
 pub const TILE: &str = "Workspace";
@@ -303,8 +304,9 @@ fn switcher(ui: &mut egui::Ui, tile: Rect, current: Workspace, open: &mut bool, 
                 // Its tabs, as the ribbon names them (View is every workspace's, so it is left out).
                 let tabs: Vec<&str> = w.tabs().iter().filter(|t| **t != Tab::View).map(|t| tab_label(*t, *w, PageType::Schematic)).collect();
                 bar::text_at(ui, x, r.top() + 47.0, &tabs.join(" \u{b7} "), ui_type::SMALL, col(s.text_3));
-                let key = tr!("shell.ribbon.ctrl_n", n = (i + 1).to_string());
-                keycap(ui, pos2(r.right() - space::M, r.center().y), &key, true);
+                if let Some(key) = crate::shell::keymap::first_words(&format!("workspace.{}", i + 1)) {
+                    keycap(ui, pos2(r.right() - space::M, r.center().y), &key, true);
+                }
                 if resp.clicked() {
                     asks.push(Ask::Workspace(*w));
                     *open = false;
@@ -544,6 +546,9 @@ fn groups_row(t: &mut App, ui: &mut egui::Ui, tools: Rect, captions: Option<Rect
             if g.buttons.iter().any(|b| b.run == SIDE_PANELS) {
                 t.panels_popup(ui, r);
             }
+            for b in g.buttons {
+                t.simulation_popup(ui, b.run, r);
+            }
         } else {
             let mut bx = area.left() + space::S;
             for b in on_ribbon(g, shown) {
@@ -551,7 +556,8 @@ fn groups_row(t: &mut App, ui: &mut egui::Ui, tools: Rect, captions: Option<Rect
                 let r = Rect::from_min_size(pos2(bx, area.top() + space::XXS), vec2(bw, area.height() - 2.0 * space::XXS));
                 let was_open = (b.run == ACCESSORY && t.ribbon.accessories)
                     || (b.run == TO_POSITION && t.ribbon.fuses)
-                    || (b.run == SIDE_PANELS && t.ribbon.panels);
+                    || (b.run == SIDE_PANELS && t.ribbon.panels)
+                    || t.simulation_list_open(b.run);
                 if b.run == TO_POSITION {
                     t.show_fuse_terminals(ui, r);
                 }
@@ -561,6 +567,7 @@ fn groups_row(t: &mut App, ui: &mut egui::Ui, tools: Rect, captions: Option<Rect
                 if b.run == SIDE_PANELS {
                     t.panels_popup(ui, r);
                 }
+                t.simulation_popup(ui, b.run, r);
                 // A click on Accessory or Panels while its menu is open only closes the menu.
                 if let Some(run) = tool_button(t, ui, r, b, one_row).filter(|_| !was_open) {
                     asks.push(Ask::Run(run));
@@ -665,6 +672,7 @@ fn lit(t: &mut App, b: &Button) -> bool {
         Run::Shell(ShellRun::Show(w)) => t.shown_now().is_some_and(|x| x.what() == w),
         Run::Shell(ShellRun::Parts(crate::commands::ribbon::PartsRun::Group)) => t.parts_by_part(),
         Run::Shell(ShellRun::TableGroup) => t.list_is_grouped(),
+        Run::Shell(ShellRun::Simulation(r)) => t.simulation_run_lit(r),
         Run::Shell(ShellRun::Library(r)) => t.library_run_lit(r),
         Run::Shell(ShellRun::Calc(c)) => t.dialogs.reports.as_ref().is_some_and(|r| match c {
             crate::commands::ribbon::CalcRun::Inrush => r.power.inrush,
@@ -1070,6 +1078,7 @@ impl App {
             ShellRun::Parts(r) => self.parts_run_enabled(r),
             ShellRun::Terminals(r) => self.terminals_run_enabled(r),
             ShellRun::Structure(r) => self.structure_run_enabled(r),
+            ShellRun::Simulation(r) => need(open).and_then(|()| self.simulation_run_enabled(r)),
             ShellRun::Potential(add) => need(open).and_then(|()| {
                 let table = &self.settings.potentials.table;
                 let picked = table.selection.cursor().is_some() || !table.selection.keys().is_empty();
@@ -1302,6 +1311,7 @@ impl App {
                 ShellRun::Parts(r) => self.parts_run(r),
                 ShellRun::Terminals(r) => self.terminals_run(r),
                 ShellRun::Structure(r) => self.structure_run(r),
+                ShellRun::Simulation(r) => self.simulation_run(r),
                 ShellRun::Potential(add) => {
                     let p = &mut self.settings.potentials;
                     (p.ask_add, p.ask_remove) = (add, !add);
@@ -1377,11 +1387,16 @@ impl App {
     }
 }
 
-/// The groups of the tab shown: a list that a page shows offers Update page.
+/// The groups of the tab shown: a list that a page shows offers Update page, and each part of Simulation ▸ Manage has its own.
 fn groups_now(t: &mut App) -> &'static [Group] {
     let (workspace, tab) = (t.shell.state.workspace, t.shell.state.tab());
     let reports = t.dialogs.reports.as_ref();
     match (workspace, tab) {
+        (Workspace::Simulation, Tab::Manage) => match t.simulation.manage.part {
+            Part::Tests => ribbon::groups(workspace, tab, PageType::default()),
+            Part::Results => ribbon::MANAGE_RESULTS,
+            Part::Settings => ribbon::MANAGE_SETTINGS,
+        },
         (Workspace::Wiring, Tab::Wires) if reports.is_some_and(|r| r.wires.pages.any()) => ribbon::WIRES_ON_PAGE,
         (Workspace::Wiring, Tab::Cables) if reports.is_some_and(|r| r.cables.pages.any()) => ribbon::CABLES_ON_PAGE,
         (Workspace::Devices, Tab::Devices) if t.panel.devices.pages.any() => ribbon::DEVICES_ON_PAGE,
@@ -1468,6 +1483,9 @@ mod tests {
                 tabs.push((format!("{name} on a page"), groups));
             }
             tabs.push(("A built-in title block".to_string(), ribbon::TITLE_BLOCK_BUILT_IN));
+            for (name, groups) in [("Results", ribbon::MANAGE_RESULTS), ("Settings", ribbon::MANAGE_SETTINGS)] {
+                tabs.push((format!("Simulation {name}"), groups));
+            }
             let sizes = [(Language::English, 1600.0), (Language::English, 1920.0), (Language::French, 1920.0), (Language::German, 1920.0)];
             for (language, w) in sizes {
                 let window = Rect::from_min_size(egui::Pos2::ZERO, vec2(w, 1080.0));

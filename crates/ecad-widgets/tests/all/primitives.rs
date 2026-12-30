@@ -362,7 +362,7 @@ fn a_pick_list_that_takes_a_value_never_picks_an_item_for_it() {
 #[test]
 fn a_pick_list_narrows_and_is_picked_from_by_the_keys() {
     use ecad_widgets::pick::{Own, PickItem, PickList, PickSelect, Picked};
-    let item = |group: &str, text: &str| PickItem { group: group.into(), text: text.into(), value: text.to_lowercase(), swatch: None };
+    let item = |group: &str, text: &str| PickItem { group: group.into(), text: text.into(), value: text.to_lowercase(), swatch: None, off: None };
     let list = PickList {
         items: vec![item("Current", "4..20 mA"), item("Thermocouples", "Type J"), item("Thermocouples", "Type K")],
         own: Some(Own { label: "Custom".into(), ask: "Its name".into() }),

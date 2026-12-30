@@ -190,11 +190,23 @@ pub enum Icon {
     Image,
     /// Can't be changed: a closed padlock.
     Lock,
+    /// Simulation workspace: a triangle in a ring.
+    WorkspaceSimulation,
+    /// Play: a triangle (the ribbon).
+    Play,
+    /// Pause: two bars (the ribbon).
+    Pause,
+    /// Step: a bar and a triangle (the ribbon).
+    Step,
+    /// Stop: a square (the ribbon).
+    Stop,
+    /// Flow: an arrow head on a line (the ribbon).
+    Flow,
 }
 
 impl Icon {
     /// Every icon, in declaration order.
-    pub const ALL: [Icon; 90] = [
+    pub const ALL: [Icon; 96] = [
         Icon::Select,
         Icon::Wire,
         Icon::Place,
@@ -285,6 +297,12 @@ impl Icon {
         Icon::Cube,
         Icon::Image,
         Icon::Lock,
+        Icon::WorkspaceSimulation,
+        Icon::Play,
+        Icon::Pause,
+        Icon::Step,
+        Icon::Stop,
+        Icon::Flow,
     ];
 
     /// A readable name, used as the accessible label of an icon with no label of its own.
@@ -380,6 +398,12 @@ impl Icon {
             Icon::Cube => "3D",
             Icon::Image => "Image",
             Icon::Lock => "Locked",
+            Icon::WorkspaceSimulation => "Simulation workspace",
+            Icon::Play => "Play",
+            Icon::Pause => "Pause",
+            Icon::Step => "Step",
+            Icon::Stop => "Stop",
+            Icon::Flow => "Flow",
         }
     }
 }

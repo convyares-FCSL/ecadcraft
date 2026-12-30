@@ -190,16 +190,20 @@ fn the_pages_made_for_plc_slots_have_no_row() {
     run(&mut h, "u", json!({}));
     let d = doc(&mut h);
     let analogue = |c: &ecad_model::DeviceId| ecad_electrical::plc::draw::type_text(&d, *c) == "AI 4";
-    let ai = d.devices().keys().copied().find(analogue).unwrap();
-    assert!(ecad_electrical::plc::channels::points(&d, ai).is_empty(), "no channel of it is drawn");
+    // The demo's own card of the type is drawn.
+    let is_open = |c: &ecad_model::DeviceId| analogue(c) && ecad_electrical::plc::channels::points(&d, *c).is_empty();
+    let ai = d.devices().keys().copied().find(is_open).expect("no channel of it is drawn");
     let slots: Vec<_> = d.devices().keys().copied().filter(|c| ecad_electrical::plc::slot_kind_of(&d, *c).is_some()).collect();
     for s in slots {
-        run(&mut h, "plcpage", json!({"slot": s.hex()}));
+        // The demo's own slots are drawn already.
+        if d.representations_of(ecad_model::Subject::Device(s)).all(|(_, r)| r.form.footprint().is_some()) {
+            run(&mut h, "plcpage", json!({"slot": s.hex()}));
+        }
     }
     for form in ["above", "inline"] {
         run(&mut h, "setdefault", json!({"key": "wiring.label_form", "value": form}));
         let d = doc(&mut h);
-        assert!(d.page_order().iter().skip(9).map(|p| texts(&d, *p).len()).sum::<usize>() > 200, "the slots' texts");
+        assert!(d.page_order().iter().skip(11).map(|p| texts(&d, *p).len()).sum::<usize>() > 200, "the slots' texts");
         assert_eq!(ecad_electrical::plc::channels::points(&d, ai).len(), 4, "every analogue channel is drawn");
         let found = new_rows(&mut h);
         assert!(found.is_empty(), "{form}: {:?}", found.iter().map(|r| (r.page, r.at, r.which())).collect::<Vec<_>>());

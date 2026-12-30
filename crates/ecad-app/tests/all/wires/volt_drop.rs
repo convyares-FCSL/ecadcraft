@@ -97,12 +97,19 @@ pub(crate) fn supplies(h: &mut H, set: &[(&str, &str)]) {
         r.entry("prefix").or_insert(json!(""));
         if let Some((_, s)) = set.iter().find(|(n, _)| r["name"] == json!(n)) {
             r.remove("supply");
+            r.remove("follows_incoming");
             if !s.is_empty() {
                 r.insert("supply".into(), json!(s));
             }
         }
     }
     run(h, "wiresettings", json!({"potentials": rows}));
+}
+
+/// Take off what the demo says of its incoming supply: its lines have none, and follow none.
+pub(crate) fn no_incoming(h: &mut H) {
+    run(h, "setdefault", json!({"key": "wiring.incoming_supply", "reset": true}));
+    supplies(h, &[("L", ""), ("L1", ""), ("L2", ""), ("L3", ""), ("N", "")]);
 }
 
 /// Take the ratings off the demo's loads and breakers, so a test types each current it counts with and the rest are not known.
@@ -115,7 +122,8 @@ pub(crate) fn unrated(h: &mut H) {
     }
 }
 
-/// The demo opened, with the made-up resistances as its rating table and none of its loads' currents known.
+/// The demo opened, with the made-up resistances as its rating table, none of its motor starter's loads' currents known, and nothing said of
+/// what comes in, so that a test gives the supply it counts with.
 pub(crate) fn demo(deltas: Deltas) -> (tempfile::TempDir, H) {
     let tmp = tempfile::Builder::new().prefix("ecad-volt-drop-").tempdir().unwrap();
     let path = crate::checks::ui::demo_file(tmp.path());
@@ -125,6 +133,7 @@ pub(crate) fn demo(deltas: Deltas) -> (tempfile::TempDir, H) {
     h.state_mut().open_project(&path).unwrap();
     h.run_steps(3);
     unrated(&mut h);
+    no_incoming(&mut h);
     // A cable's resistance is in the rating table, a wire's in the size of its wire type.
     run(&mut h, "setstyle", json!({"catalogue": "wire", "id": "panel", "fields": {"max_temperature": 70}}));
     for (size, resistance) in [("0.5", 40), ("1.5", 12), ("2.5", 8)] {

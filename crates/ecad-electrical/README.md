@@ -31,8 +31,8 @@ is `ecad-drawing-style`; the rules reach it only through `ecad_model::look::Look
 ## Must not depend on
 Core rules: no canvas, no UI, no OS access (no files, clock, environment or process:
 callers pass the time in) and no font lookup. It uses only `ecad-model`, `ecad-store` and
-`ecad-file` (for `definition_hash`), the Core crates before it. Only `ecad-drawing-style` comes
-after it in Core.
+`ecad-file` (for `definition_hash`), the Core crates before it. The Core crates after it use it,
+and it knows nothing of them.
 
 ## Key types
 `checks::Check` and `checks::Fix` (a Checks row and its fix), `commands::run::Generic` (a

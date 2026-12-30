@@ -135,8 +135,8 @@ impl App {
     /// pointer leaves the object, a button is pressed or a command starts. Only reads.
     pub(crate) fn hover_tooltip(&mut self, ctx: &egui::Context) {
         let (now, pointer, pressed) = ctx.input(|i| (i.time, i.pointer.hover_pos(), i.pointer.any_down()));
-        // Only over the page shown, not over a hosted view laid over the hidden page.
-        let pointer = pointer.filter(|at| self.over_shown_page(ctx, *at));
+        // Only over the page shown, not over a hosted view laid over the hidden page. A circuit being tried has words of its own.
+        let pointer = pointer.filter(|at| !self.is_simulating() && self.over_shown_page(ctx, *at));
         let idle = self.cad.session.running.is_none() && !pressed;
         // A terminal under the pointer wins over the wire ending on it or the symbol around it.
         let connection_point = match pointer.filter(|_| idle) {

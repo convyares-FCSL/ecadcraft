@@ -51,7 +51,7 @@ pub fn key(i: u32, role: ChannelRole) -> Option<PointKey> {
 }
 
 /// The channel and role of terminal `t` of a slot; `None` for a point that is not a channel's.
-pub(crate) fn point_of(doc: &Document, t: ConnectionPointId) -> Option<(u32, ChannelRole)> {
+pub fn point_of(doc: &Document, t: ConnectionPointId) -> Option<(u32, ChannelRole)> {
     let (i, role) = doc.connection_points().get(&t)?.key.as_ref()?.channel()?;
     Some((u32::from(i), role))
 }

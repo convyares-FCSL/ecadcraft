@@ -450,10 +450,10 @@ pub fn pins_words(pins: &[(ecad_model::ChannelRole, String)]) -> String {
     roles_words(pins)
 }
 
-/// The terminals of channel `r`: its points', then its slot's others that serve it (`1, 2 supply out, 9 common`), in the words `say` gives.
-pub fn terminals_words(r: &Row, say: impl Fn(&'static str) -> String) -> String {
-    let pins = Some(pins_words(&r.pins)).filter(|p| !p.is_empty());
-    pins.into_iter().chain(crate::plc::terminals::beside_words(&r.beside, say)).collect::<Vec<_>>().join(", ")
+/// The terminals of channel `r`: its points', then its slot's others that serve it (`1, 2 supply out, 9 common`).
+pub fn terminals_words(r: &Row) -> Sentence {
+    let pins = Some(pins_words(&r.pins)).filter(|p| !p.is_empty()).map(Sentence::subject);
+    Sentence::subject(Fill::Saids(pins.into_iter().chain(crate::plc::terminals::beside_words(&r.beside)).collect()))
 }
 
 /// `+:1 -:5`: each terminal with its role.
@@ -607,11 +607,11 @@ fn cell_of(c: ChannelColumn, r: &Row, lang: Language) -> Cell {
         C::Range => Cell::ok(r.range.as_ref().map(ToString::to_string).unwrap_or_default()),
         C::Safety => Cell::word(r.safety.map(ChannelSafety::label).unwrap_or_default()),
         C::SafeState => match (r.safe_fixed, r.safe_shown()) {
-            (Some(s), _) => Cell::said(Sentence::new("{value} (fixed)").with("value", crate::plc::signals::safe_in(lang, s))),
-            (None, Some((s, _))) => Cell::ok(crate::plc::signals::safe_in(lang, s)),
+            (Some(s), _) => Cell::said(Sentence::new("{value} (fixed)").with("value", crate::plc::signals::safe_said(s))),
+            (None, Some((s, _))) => Cell::said(crate::plc::signals::safe_said(s)),
             (None, None) => Cell::default(),
         },
-        C::Terminal => Cell::ok(terminals_words(r, |w| lang.say(w).to_string())),
+        C::Terminal => Cell::said(terminals_words(r)),
         C::Wire => Cell::ok(wires_words(r)),
         C::GoesTo => Cell::said(places_words(&r.targets, r.more)),
         C::Page => own(&r.place),
@@ -687,9 +687,9 @@ impl ListRows for ChannelColumn {
 
     /// A terminal, its wire and where that goes; then the terminals with no wire, and the slot's others that serve the channel,
     /// a role to a line.
-    fn across(columns: &[Self], x: &Read<'_>, r: &ChannelRow) -> Vec<Across> {
+    fn across(columns: &[Self], _: &Read<'_>, r: &ChannelRow) -> Vec<Across> {
         use ChannelColumn as C;
-        let (r, lang) = (&r.row, Language::of(x.doc));
+        let r = &r.row;
         let bare = Landed { pins: r.pins.iter().filter(|p| !r.landed.iter().any(|l| l.pins.contains(p))).cloned().collect(), ..Landed::default() };
         let landed = r.landed.iter().chain((!bare.pins.is_empty()).then_some(&bare));
         let of_landed = |c: C, l: &Landed| match c {
@@ -699,9 +699,9 @@ impl ListRows for ChannelColumn {
             C::GoesTo => Some(Cell::said(places_words(&l.targets, l.more))),
             _ => None,
         };
-        let beside = crate::plc::terminals::beside_words(&r.beside, |w| lang.say(w).to_string());
-        let of_beside = |c: C, words: &str| match c {
-            C::Terminal => Some(Cell::ok(words)),
+        let beside = crate::plc::terminals::beside_words(&r.beside);
+        let of_beside = |c: C, words: &Sentence| match c {
+            C::Terminal => Some(Cell::said(words.clone())),
             C::Wire | C::GoesTo => Some(Cell::default()),
             _ => None,
         };

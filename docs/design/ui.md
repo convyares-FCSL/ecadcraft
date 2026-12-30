@@ -14,10 +14,11 @@ How each screen is used is in the user guides ([`../user/workspace.md`](../user/
 - **The suite's shell.** The title bar is for the project and the app; under it the ribbon (the workspace tile,
   the workspace's tabs, its tools in captioned groups) floats over the backdrop, and on a page over the
   canvas, which runs up to the title bar. The bottom bar is for status, pages and the view.
-- **One workspace per job.** Nine workspaces under four headings (Design: Draw, Panels; Data: Devices,
+- **One workspace per job.** Ten workspaces under four headings (Design: Draw, Panels, Simulation; Data: Devices,
   Terminals, PLC, Wiring, Calculations; Release: Release; Library), each with its own ribbon tabs and every one
   ending with View. Panels ▸ Layout is for panel layout pages, Draw for any other: chosen, each shows
-  the last page of its kind.
+  the last page of its kind. Simulation shows Draw's pages with the circuit working on them: a click there works a device and changes
+  nothing of the project, and leaving it ends the trial. What is set up, tested and found stands in its tab Manage, with all the width.
 - **Only the person changes workspace.** They choose one, or press what leads somewhere (**Go to**, a link, a pick in
   Search commands). A page picked in the Browser or the bottom bar, the next or previous check, a page added, undo and an agent
   open the page where the person is, whatever its kind, with the tools that do not apply greyed. A workspace with no page to show has
@@ -58,17 +59,19 @@ The layout is pure arithmetic from the window's size and the shell state to a re
 | Slot | Size | Holds |
 | --- | --- | --- |
 | Title bar | 34 px | ECAD, Home, File, undo, redo, `project › page`, the agent icon, Preferences, Help, the version, the window's buttons where ECAD draws the frame (always on Windows, so there is one bar and not two; `shell/window_edges.rs` resizes that window) |
-| Ribbon | 100 px in two rows, 64 px in one row (a window under 1020 px tall, or Preferences ▸ Layout) | The workspace tile (its switcher, Ctrl+1 to Ctrl+9), the tabs with Search commands (Ctrl+Space) at the right, the tools in captioned groups; floats over the backdrop |
+| Ribbon | 100 px in two rows, 64 px in one row (a window under 1020 px tall, or Preferences ▸ Layout) | The workspace tile (its switcher, Ctrl+1 to Ctrl+9, then Ctrl+0), the tabs with Search commands (Ctrl+Space) at the right, the tools in captioned groups; floats over the backdrop |
 | Left cards | one card wide | Browser, Devices, Symbol library and History: one open at a time, at the left, on a page |
 | Canvas | the rest; on a page from the title bar down, under the ribbon | The sheet, fitted with frame and title block clear of the ribbon |
-| Right panel | 320 px on a page, wider in the table workspaces; a 56 px rail when closed | The selection; the Agent panel while agent access is on |
+| Right panel | 320 px on a page, wider in the table workspaces; a 56 px rail when closed | The selection, or in Simulation ▸ Live the cards **Operate**, **Watch**, **Script** and **Check** (Manage has none); the Agent panel while agent access is on |
+| Graph | 290 px at first, in Simulation ▸ Live and hidden until it is asked for | What things did over time, over the foot of the page |
 | Bottom bar | 32 px | Status at the left, the page well in the centre, the view at the right |
 
 - **Cards float and stay open.** The left cards float over the drawing with a shadow; the drawing never moves for
   them. A card stays open while you draw until you close it (its header or its "…" menu). **View ▸ Panels** turns any
   panel off and on; an off panel keeps its place and state, and only something that asks for it by name brings it back.
 - **The right panel starts closed.** At the start only its pinned cards are open, however it was left, and no page
-  shown or symbol picked opens it; a pin, a card's or a section's, outlasts a restart.
+  shown or symbol picked opens it; a pin, a card's or a section's, outlasts a restart. The four cards of Simulation are open at first and
+  then as they were left: they are what the workspace is worked with.
 - **The right panel is details only, never navigation.** Its rail has one labelled button per tab (Device,
   Layout, Checks); Checks carries a dot when there are problems. While a symbol is being placed, the panel
   describes the device about to be placed and what the click changes.
@@ -79,7 +82,7 @@ The layout is pure arithmetic from the window's size and the shell state to a re
 - **Settings is a place you visit, not a workspace.** It opens from the project menu over the window, keeps the
   same top and bottom bars, and Esc goes back.
 - **Workspaces change only the main view and the ribbon.** Everything else stays where it is, so nothing is
-  relearned on switching (Ctrl+1 to Ctrl+9). A go-to from a row, a check or a reference switches for you, and
+  relearned on switching (Ctrl+1 to Ctrl+9, Ctrl+0). A go-to from a row, a check or a reference switches for you, and
   Back (Alt+Left) returns.
 - **The window's own state is not the project's.** Which workspace and panels are open, and each page's zoom,
   are kept in the app's own storage per user, never in the `.ecadproj` file: a view is how one person looks at a

@@ -54,6 +54,8 @@ pub(crate) const TABLE: &[(&str, Class)] = &[
     ("ecad-engine", Class::Engine),
     // The electrical rules.
     ("ecad-electrical", Class::Core),
+    // Trying a circuit before it is built, on the electrical rules.
+    ("ecad-simulation", Class::Core),
     // The look of a page, on top of the definitions and the electrical rules.
     ("ecad-drawing-style", Class::Core),
     // The screen tokens; the canvas palette is `ecad_model::palette`.
@@ -89,7 +91,7 @@ pub(crate) fn layer_name(class: Class) -> &'static str {
 
 /// The order inside Core: a Core crate depends only on Core
 /// crates before it, so no cycle (such as `ecad-file` → `ecad-electrical`) can be written.
-pub(crate) const CORE_ORDER: &[&str] = &["ecad-model", "ecad-store", "ecad-file", "ecad-electrical", "ecad-drawing-style"];
+pub(crate) const CORE_ORDER: &[&str] = &["ecad-model", "ecad-store", "ecad-file", "ecad-electrical", "ecad-simulation", "ecad-drawing-style"];
 
 /// Dependencies that break the layer rules for now, each with the change that removes it. An entry
 /// no longer needed fails `layers`.
@@ -120,13 +122,13 @@ pub(crate) const DEV_FEATURE_HOOKS: (&[&str], &str) = (
 
 /// Paths a layer's sources (`src/`, outside `//` comments) must not name, each matched where it
 /// starts a name. Cargo alone is not enough for the Engine and `ecad-mcp`, because a workspace build turns
-/// the Canvas's view on for every crate; for ecad-electrical the check repeats Cargo's rule with a clearer
+/// the Canvas's view on for every crate; for ecad-electrical and ecad-simulation the check repeats Cargo's rule with a clearer
 /// message.
 pub(crate) fn forbidden_paths(name: &str, class: Class) -> &'static [&'static str] {
     match class {
         Class::Engine => &["ecad_canvas::view"],
         Class::Programs if !VIEW_OK.contains(&name) => &["ecad_canvas::view"],
-        Class::Core if name == "ecad-electrical" => &["ecad_canvas"],
+        Class::Core if name == "ecad-electrical" || name == "ecad-simulation" => &["ecad_canvas"],
         _ => &[],
     }
 }
@@ -384,7 +386,7 @@ pub(crate) fn forbidden_path_places(name: &str, class: Class, rel: &str, text: &
     name_places(rel, text, &lines, forbidden_paths(name, class))
 }
 
-/// The layer table's source checks for the Engine, Programs and ecad-electrical ([`forbidden_paths`]): the
+/// The layer table's source checks for the Engine, Programs, ecad-electrical and ecad-simulation ([`forbidden_paths`]): the
 /// lines of their `src/` that name a forbidden path. A hard rule: no allowlist.
 pub(crate) fn path_violations(meta: &Value) -> Result<Vec<String>, String> {
     let root = PathBuf::from(meta["workspace_root"].as_str().ok_or("cargo metadata: no workspace root")?);
@@ -400,7 +402,7 @@ pub(crate) fn path_violations(meta: &Value) -> Result<Vec<String>, String> {
             let text = std::fs::read_to_string(&f).map_err(|e| format!("{}: {e}", f.display()))?;
             let rel = f.strip_prefix(&root).unwrap_or(&f).to_string_lossy().replace('\\', "/");
             out.extend(forbidden_path_places(name, class, &rel, &text).into_iter().map(|p| match class {
-                Class::Core => format!("{p} (ecad-electrical reads a Document and returns data or ops: no drawing crate)"),
+                Class::Core => format!("{p} ({name} reads a Document and returns data or ops: no drawing crate)"),
                 _ => format!("{p} (this crate builds without a window)"),
             }));
         }

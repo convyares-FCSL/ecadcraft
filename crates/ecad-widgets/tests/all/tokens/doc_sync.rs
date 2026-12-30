@@ -69,7 +69,7 @@ fn constants() -> BTreeMap<String, Vec<String>> {
     for (name, v) in ecad_widgets::tokens::fade::ALL {
         put(name.into(), vec![format!("{} %", (v * 100.0).round())]);
     }
-    for h in ecad_widgets::tokens::hue::ALL {
+    for h in ecad_widgets::tokens::hue::ALL.into_iter().chain([ecad_widgets::tokens::hue::MOVED]) {
         put(h.name.into(), vec![h.dark.to_token(), h.light.to_token()]);
     }
     for (name, s) in ui_type::ALL {

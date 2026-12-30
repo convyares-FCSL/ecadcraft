@@ -17,8 +17,18 @@ use eframe::egui::{self, Key, KeyboardShortcut, Modifiers};
 use crate::shell::keymap;
 
 /// The workspaces' binding ids, in switcher order.
-const WORKSPACE_KEYS: [&str; 9] =
-    ["workspace.1", "workspace.2", "workspace.3", "workspace.4", "workspace.5", "workspace.6", "workspace.7", "workspace.8", "workspace.9"];
+const WORKSPACE_KEYS: [&str; 10] = [
+    "workspace.1",
+    "workspace.2",
+    "workspace.3",
+    "workspace.4",
+    "workspace.5",
+    "workspace.6",
+    "workspace.7",
+    "workspace.8",
+    "workspace.9",
+    "workspace.10",
+];
 
 use crate::shell::app::App;
 use crate::shell::cards::Column;
@@ -195,6 +205,16 @@ pub(crate) fn handle(t: &mut App, ctx: &egui::Context, slots: &Slots) {
         drop_chord(ctx, c);
         t.fit_sheet();
     }
+    // A circuit is worked there and nothing is drawn: no tool has its key, and Escape closes what is open over the page.
+    if t.simulation_shown() {
+        if draw && escape_pressed(ctx) {
+            t.simulation_escape();
+        }
+        if over_main {
+            side_keys(t, ctx);
+        }
+        return;
+    }
     if page {
         action_keys(t, ctx, over_main, prompting);
         if !prompting && t.shell.tools.wheel.is_none() {
@@ -229,12 +249,7 @@ pub(crate) fn handle(t: &mut App, ctx: &egui::Context, slots: &Slots) {
                 t.group_key(bind);
             }
         }
-        for (id, side) in [("panels_left", Column::Left), ("panels_right", Column::Right)] {
-            if let Some(c) = keymap::take_chord(ctx, id) {
-                drop_chord(ctx, c);
-                t.toggle_side(side);
-            }
-        }
+        side_keys(t, ctx);
         // Measuring works from every tab, on every page.
         for id in ["measure.distance", "measure.area"] {
             if page && let Some(c) = keymap::take_chord(ctx, id) {
@@ -249,6 +264,16 @@ pub(crate) fn handle(t: &mut App, ctx: &egui::Context, slots: &Slots) {
             if !t.cad.session.selection().is_empty() {
                 t.cad.session.set_selection(Vec::new());
             }
+        }
+    }
+}
+
+/// The keys that fold or open the cards of a side.
+fn side_keys(t: &mut App, ctx: &egui::Context) {
+    for (id, side) in [("panels_left", Column::Left), ("panels_right", Column::Right)] {
+        if let Some(c) = keymap::take_chord(ctx, id) {
+            drop_chord(ctx, c);
+            t.toggle_side(side);
         }
     }
 }

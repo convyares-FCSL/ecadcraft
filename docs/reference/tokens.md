@@ -89,6 +89,7 @@ words, never text and never the only sign of what a thing is. Each reaches 3:1 o
 | `hue.brown` | `#C49A78` | `#7B4F2C` | Brown |
 | `hue.purple` | `#B48CFF` | `#7440C9` | Purple |
 | `hue.grey` | `#9AA3B2` | `#667085` | Grey |
+| `hue.moved` | `#FF6FC0` | `#C2187A` | A contact that moved while its circuit is tried, on the page. Never offered, so that nothing else has it |
 
 ## UI type
 
@@ -257,6 +258,12 @@ Tool icons echo the schematic.
 | `icon.cloud` | Revision cloud | Scallops round a box (an action) |
 | `icon.eye` | Show or hide | An eye (an action) |
 | `icon.lock` | Locked | A closed padlock (a preview's bar) |
+| `icon.workspace_simulation` | Simulation workspace | A triangle in a ring |
+| `icon.play` | Play | A triangle (the ribbon) |
+| `icon.pause` | Pause | Two bars (the ribbon) |
+| `icon.step` | Step | A bar and a triangle (the ribbon) |
+| `icon.stop` | Stop | A square (the ribbon) |
+| `icon.flow` | Flow | An arrow head on a line (the ribbon) |
 | `icon.connector` | Connector | A socket's cup over a plug's pin, each on its lead (Place ▸ Connector) |
 | `icon.new_symbol` | New symbol | A symbol box on two leads, a plus at its top right (Library ▸ New symbol) |
 | `icon.connection_point` | Connection point | A hollow ring at a lead's end (the builder's C tool) |

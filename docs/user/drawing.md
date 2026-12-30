@@ -285,7 +285,7 @@ paper's. The height of a text and the thickness of a line are always the printed
 
 | Key | Does |
 | --- | --- |
-| Ctrl+1 … Ctrl+9 | The workspaces, in switcher order (Draw, Devices, Terminals, PLC, Wiring, Panels, Calculations, Library, Release) |
+| Ctrl+1 … Ctrl+9, Ctrl+0 | The workspaces, in switcher order (Draw, Devices, Terminals, PLC, Wiring, Panels, Calculations, Simulation, Library, Release) |
 | Ctrl+N, Ctrl+O, Ctrl+, | New project, Open project and Settings, as in **File** and the gear |
 | Ctrl+P | [Print](publish.md#print-on-paper) the page shown, or in Release the ticked pages |
 | Ctrl+Space | Search pages, tags, symbols and actions; Enter or a click runs an action on the selection or starts its tool; Esc closes it |
@@ -298,7 +298,7 @@ paper's. The height of a text and the thickness of a line are always the printed
 | Q, Shift+Q | [Measure](#measure) a distance or an area |
 | Shift+F | Fit what is selected, as View ▸ Zoom to selection does |
 | ], [ | Fold the panels that stand on the right, or on the left; again: open the ones that were open |
-| Ctrl+=, Ctrl+- | Make the whole interface larger or smaller (Ctrl+0: the system's size); kept for next time |
+| Ctrl+=, Ctrl+- | Make the whole interface larger or smaller (Ctrl+Shift+0: the system's size); kept for next time |
 | Esc | Close the wheel or an open list; clear the selection |
 
 Single-letter keys count only while no text field has the keyboard, and, but for F, only while the pointer is over the

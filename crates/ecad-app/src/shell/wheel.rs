@@ -117,6 +117,7 @@ impl crate::shell::app::App {
         let press = ctx.input(|i| i.pointer.button_pressed(egui::PointerButton::Secondary).then(|| i.pointer.interact_pos()).flatten());
         if let Some(at) = press
             && idle
+            && !self.simulation_shown()
             && self.shell.tools.wheel.is_none()
             && self.over_shown_page(&ctx, at)
         {
@@ -137,8 +138,11 @@ impl crate::shell::app::App {
     /// start its tool).
     fn search_ran(&mut self) {
         let Some(pick) = self.search.ran.take() else { return };
-        // A tool works on the page shown; with none shown, on the one Draw goes to.
-        if !self.page_in_main() {
+        // A tool works on the page shown; with none shown, or where nothing is drawn, on the one Draw goes to.
+        let is_page = matches!(pick, crate::library::search::Pick::Page(_));
+        // One of Simulation's own goes there itself.
+        let is_simulation = matches!(pick, crate::library::search::Pick::Action(id) if actions::find(id).is_some_and(|a| matches!(a.params, Params::App(App::Simulation(_)))));
+        if !is_simulation && (!self.page_in_main() || (self.simulation_shown() && !is_page)) {
             self.set_workspace(Workspace::Draw);
         }
         match pick {
@@ -911,6 +915,13 @@ impl crate::shell::app::App {
                 self.swap_terminal(strip, point)?;
             }
             App::AgentPanel => self.set_agent_panel(true),
+            App::Simulation(run) => {
+                if !self.project_open() {
+                    return Err(AppError::refused(tr!("shell.ribbon.open_a_project")));
+                }
+                self.simulation_run_enabled(run).map_err(|why| AppError::refused(why.to_string()))?;
+                self.simulation_run(run);
+            }
             App::MakeBusbar => {
                 // Every selected line's wire, as the wheel classifies each.
                 let sel = self.cad.session.selection();

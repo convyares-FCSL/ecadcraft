@@ -63,7 +63,7 @@ fn a_ring_is_joined_in_properties_and_drawn_on_the_network_page() {
     h.state_mut().shell.state.set_tab(ecad_app::shell::Tab::Network);
     h.run_steps(8);
     let cables: Vec<&str> = view(&h).net.rows.iter().map(|r| r.cables.as_str()).collect();
-    assert_eq!(cables, ["-W06, -W02", "-W02, -W03", "-W03, -W04", "-W04, -W05", "-W05, -W06"]);
+    assert_eq!(cables, ["-W06, -W02", "-W02, -W03", "-W03, -W04", "-W04, -W05", "-W05, -W06", ""], "the demo's own node, on no network, comes last");
     // The page each is drawn on, as the book numbers it; a slot that is not drawn is on its node's.
     let d = doc(&mut h);
     let place = |c: DeviceId| ecad_electrical::symbols::reps::goto_place(&d, c);
@@ -73,8 +73,9 @@ fn a_ring_is_joined_in_properties_and_drawn_on_the_network_page() {
         on.map(|(page, _)| ecad_electrical::references::cables::page_number(&d, page)).unwrap_or_default()
     };
     let pages: Vec<String> = view(&h).net.rows.iter().map(|r| r.page.clone()).collect();
-    assert_eq!(pages, all.iter().map(|c| number(*c)).collect::<Vec<_>>());
-    assert!(pages[2..].iter().all(|p| !p.is_empty()), "the drives are drawn: {pages:?}");
+    let own = d.components_tagged("-N11")[0];
+    assert_eq!(pages, all.iter().chain([&own]).map(|c| number(*c)).collect::<Vec<_>>());
+    assert!(pages[2..all.len()].iter().all(|p| !p.is_empty()), "the drives are drawn: {pages:?}");
     take(&h, &deltas, "network-tab.png");
 
     // A switch with two panels on another network, and a node on no cable.

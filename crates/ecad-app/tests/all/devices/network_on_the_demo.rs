@@ -73,7 +73,7 @@ fn a_drives_two_connections_are_typed_in_properties_and_listed_with_the_cpus() {
     h.run_steps(20);
     take(&h, &deltas, "drive-with-two-network-connections.png");
 
-    // PLC > Network: the drive's two and the CPU's, and a node on no network.
+    // PLC > Network: the drive's two and the CPU's, and two nodes on no network: this one and the demo's.
     let n = node(&mut h, "plccpu", 4);
     let cpu = controller(&mut h, n);
     run(&mut h, "networkconnection", json!({"device": cpu.hex(), "network": "profinet", "name": "Line 1", "address": "192.168.0.10"})).unwrap();
@@ -90,6 +90,7 @@ fn a_drives_two_connections_are_typed_in_properties_and_listed_with_the_cpus() {
             line("PROFINET Line 1", "192.168.0.10", true),
             line("PROFINET Line 1", "192.168.0.20", true),
             line("PROFIBUS Plant", "12", true),
+            line("", "", false),
             line("", "", false)
         ]
     );

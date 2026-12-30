@@ -70,9 +70,11 @@ fn set(h: &mut H, key: &str, value: Option<&str>) {
 fn project(deltas: &Deltas) -> (tempfile::TempDir, H) {
     let (tmp, mut h) = every_kind(deltas);
     let d = doc(&mut h);
-    // A cable's core cannot be a busbar run, and which wire comes first differs from run to run.
-    let loose = |w: &&ecad_model::WireId| d.cables_of(**w).is_empty() && !ecad_electrical::wires::routes::wire_pages(&d, **w).is_empty();
-    let wire = d.wires().keys().find(loose).expect("a drawn wire in no cable").hex();
+    // The wire to the contactor's coil has a line of its own. One that shares its line with others can have none that shows how it
+    // looks: a line looks as the one wire it stands for.
+    let ends = |w: &ecad_model::Wire| w.ends.map(|t| ecad_electrical::wires::words::point_words(&d, t));
+    let to_coil = |w: &ecad_model::Wire| ["-F11:12", "-K01:A1"].iter().all(|t| ends(w).iter().any(|end| end == t));
+    let wire = d.wires().iter().find(|(_, w)| to_coil(w)).expect("the wire to the coil").0.hex();
     run(&mut h, "busbar", json!({"wires": [wire]})).unwrap();
     run(&mut h, "projectprops", json!({"customer": "Northfield"})).unwrap();
     (tmp, h)

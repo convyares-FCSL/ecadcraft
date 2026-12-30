@@ -76,8 +76,9 @@ fn the_missing_channels_go_down_as_far_as_the_frame_and_the_rest_on_another_page
     press(&mut h, n, ai, first);
     let d = doc(&mut h);
     assert_eq!(on_page(&d, ai, first), [0, 1, 2, 3]);
-    let said = "No more channels of -N01S01 fit inside the frame here. Still to place: channels 4–7.";
-    assert!(reads(&h, said), "it says so");
+    let tag = ecad_electrical::devices::tags::tag_words(&d, ai);
+    let said = format!("No more channels of {tag} fit inside the frame here. Still to place: channels 4–7.");
+    assert!(reads(&h, &said), "it says so");
 
     let second = new_page(&mut h, "More levels");
     press(&mut h, n, ai, second);

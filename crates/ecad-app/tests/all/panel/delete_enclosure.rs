@@ -124,8 +124,8 @@ fn the_question_counts_what_goes_and_what_stays_and_cancel_changes_nothing() {
         press_ribbon(&mut h, "This panel");
         h.run_steps(3);
         assert!(says(&h, "Delete +CP1's enclosure and its layout page?"));
-        assert!(says(&h, "11 devices stay in the project, off the panel."));
-        assert!(says(&h, "1 rail and 1 trunking run go."));
+        assert!(says(&h, "19 devices stay in the project, off the panel."));
+        assert!(says(&h, "2 rails and 1 trunking run go."));
         if by_key {
             h.key_press(Key::Escape);
             h.run_steps(4);

@@ -12,7 +12,7 @@ pub(crate) fn wire_words(doc: &Document, w: WireId) -> String {
 }
 
 /// Where wire `w` runs, which names one with no number: `-K1:A1 to -X1:3`.
-pub(crate) fn wire_ends(doc: &Document, w: WireId) -> String {
+pub fn wire_ends(doc: &Document, w: WireId) -> String {
     doc.wires().get(&w).map(|x| x.ends.map(|p| point_words(doc, p)).join(" to ")).unwrap_or_default()
 }
 
@@ -83,7 +83,7 @@ pub fn route_wire_words(doc: &Document, r: RouteId) -> String {
 }
 
 /// A connection point in words: `-K01:A1`; a continuation `→24V`.
-pub(crate) fn point_words(doc: &Document, t: ConnectionPointId) -> String {
+pub fn point_words(doc: &Document, t: ConnectionPointId) -> String {
     let Some(term) = doc.connection_points().get(&t) else { return "?".into() };
     if let Some(a) = term.owner.aid() {
         return format!("\u{2192}{}", crate::continuations::display_name(doc, a));

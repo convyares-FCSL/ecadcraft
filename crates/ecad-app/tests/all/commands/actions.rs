@@ -292,6 +292,7 @@ const ECAD_COMMANDS: &[&str] = &[
     "panelfrom3d",
     "paneldetach",
     "panelfollow",
+    "simulate",
 ];
 
 fn ecad_ids() -> BTreeSet<String> {

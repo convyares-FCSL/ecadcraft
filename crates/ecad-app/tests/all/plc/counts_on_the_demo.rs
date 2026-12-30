@@ -66,14 +66,20 @@ fn printed(h: &mut H, kind: &str) -> Vec<String> {
     let page = run(h, "newpage", what).unwrap()["page"].as_str().unwrap().to_string();
     h.state_mut().show_page(ecad_model::PageId::parse(&page).unwrap()).unwrap();
     h.run_steps(3);
-    let d = h.state().cad.session.doc().unwrap();
-    d.model
-        .iter()
-        .filter_map(|e| match &e.kind {
+    // Every sheet of it.
+    let mut out = Vec::new();
+    for sheet in 0..h.state().panel.sheets().numbers.len().max(1) {
+        if sheet > 0 {
+            h.state_mut().step_page(true);
+            h.run_steps(3);
+        }
+        let d = h.state().cad.session.doc().unwrap();
+        out.extend(d.model.iter().filter_map(|e| match &e.kind {
             ecad_canvas::doc::EntityKind::Text(t) => Some(t.value.clone()),
             _ => None,
-        })
-        .collect()
+        }));
+    }
+    out
 }
 
 /// The release's PLC list: its headings, and the row of device `tag` in it.

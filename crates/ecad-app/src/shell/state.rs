@@ -22,8 +22,7 @@ pub const MAX_PAGES: usize = 4096;
 pub(crate) const COMPANION_RATIO: f32 = 0.5;
 
 /// The workspaces: one per job, each a focused space with its own ribbon tabs. The switcher
-/// lists them under four headings ([`WorkspaceGroup`]) in this order, and Ctrl+1 to Ctrl+9 follow
-/// it.
+/// lists them in this order, and Ctrl+1 to Ctrl+9 follow it; Ctrl+0 is the tenth.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub enum Workspace {
     /// Schematic, single-line and generated pages, and drawings made from 3D: the book's pages.
@@ -42,6 +41,8 @@ pub enum Workspace {
     /// Publishing (PDF, DXF), revisions and the project's checks.
     Release,
     Library,
+    /// The pages with the circuit working on them ([`crate::simulation`]).
+    Simulation,
 }
 
 /// The switcher's headings.
@@ -68,8 +69,8 @@ impl WorkspaceGroup {
 }
 
 impl Workspace {
-    /// In switcher order, which is the order of the work (Ctrl+1 to Ctrl+9).
-    pub const ALL: [Workspace; 9] = [
+    /// In switcher order, which is the order of the work (Ctrl+1 to Ctrl+9, then Ctrl+0).
+    pub const ALL: [Workspace; 10] = [
         Workspace::Draw,
         Workspace::Devices,
         Workspace::Terminals,
@@ -77,6 +78,7 @@ impl Workspace {
         Workspace::Wiring,
         Workspace::Panels,
         Workspace::Calculations,
+        Workspace::Simulation,
         Workspace::Library,
         Workspace::Release,
     ];
@@ -93,6 +95,7 @@ impl Workspace {
             Workspace::Calculations => tr!("shell.workspace.calculations"),
             Workspace::Release => tr!("shell.workspace.release"),
             Workspace::Library => tr!("shell.state.library"),
+            Workspace::Simulation => tr!("shell.workspace.simulation"),
         }
     }
 
@@ -108,13 +111,14 @@ impl Workspace {
             Workspace::Calculations => tr!("shell.workspace.calculations_purpose"),
             Workspace::Release => tr!("shell.workspace.release_purpose"),
             Workspace::Library => tr!("shell.workspace.library_purpose"),
+            Workspace::Simulation => tr!("shell.workspace.simulation_purpose"),
         }
     }
 
     /// The kind of workspace it is (the data workspaces keep the tables' rows ready).
     pub fn group(self) -> WorkspaceGroup {
         match self {
-            Workspace::Draw | Workspace::Panels => WorkspaceGroup::Design,
+            Workspace::Draw | Workspace::Panels | Workspace::Simulation => WorkspaceGroup::Design,
             Workspace::Devices | Workspace::Terminals | Workspace::Plc | Workspace::Wiring | Workspace::Calculations => WorkspaceGroup::Data,
             Workspace::Release => WorkspaceGroup::Release,
             Workspace::Library => WorkspaceGroup::Library,
@@ -134,6 +138,7 @@ impl Workspace {
             Workspace::Calculations => Icon::Power,
             Workspace::Release => Icon::WorkspaceRelease,
             Workspace::Library => Icon::WorkspaceLibrary,
+            Workspace::Simulation => Icon::WorkspaceSimulation,
         }
     }
 
@@ -160,6 +165,7 @@ impl Workspace {
             Workspace::Calculations => &[Tab::Power, Tab::Heat, Tab::View],
             Workspace::Release => &[Tab::Publish, Tab::Revisions, Tab::Checks, Tab::View],
             Workspace::Library => &[Tab::Symbols, Tab::Parts, Tab::TitleBlocks, Tab::Images, Tab::View],
+            Workspace::Simulation => &[Tab::Live, Tab::Manage, Tab::View],
         }
     }
 
@@ -168,11 +174,12 @@ impl Workspace {
         self.tabs().first().copied().unwrap_or(Tab::View)
     }
 
-    /// Whether its main view is about the page (Draw, and Panels' layout editor and 3D card): another kind of page opened
+    /// Whether its main view is about the page (Draw, Simulation, and Panels' layout editor and 3D card): another kind of page opened
     /// there is shown in Draw.
     pub fn shows_page(self, tab: Tab) -> bool {
         match self {
             Workspace::Draw => true,
+            Workspace::Simulation => tab != Tab::Manage,
             Workspace::Panels => matches!(tab, Tab::Layout | Tab::ThreeD | Tab::View),
             _ => false,
         }
@@ -225,6 +232,10 @@ pub enum Tab {
     TitleBlocks,
     /// Library's pictures kept in the project.
     Images,
+    /// Simulation ▸ Live: the page with the circuit working on it.
+    Live,
+    /// Simulation ▸ Manage: how it is set up, its tests and what came of them.
+    Manage,
 }
 
 impl Tab {
@@ -270,6 +281,8 @@ impl Tab {
             Tab::Parts => tr!("devices.detail.parts"),
             Tab::TitleBlocks => tr!("library.browser.title_blocks"),
             Tab::Images => tr!("library.images.tab"),
+            Tab::Live => tr!("simulation.live"),
+            Tab::Manage => tr!("simulation.manage"),
         }
     }
 }
@@ -464,6 +477,8 @@ pub struct ShellState {
     pub copies_kept: u16,
     /// The folder of the daily copies; empty for ECAD's own.
     pub copies_folder: String,
+    /// The supply last given for a trial of a circuit, offered for the next project.
+    pub simulated_supply: String,
     /// The Library shows the symbol builder (its tool strip, and the 380 px right
     /// panel). View state, never stored.
     #[serde(skip)]
@@ -532,6 +547,7 @@ impl Default for ShellState {
             projects_folder: String::new(),
             copies_kept: ecad_engine::copies::DAYS,
             copies_folder: String::new(),
+            simulated_supply: crate::simulation::FIRST_SUPPLY.to_string(),
             builder: false,
             review: false,
             compare: false,
@@ -576,16 +592,22 @@ impl ShellState {
         self.tabs.get(&w).copied().filter(|t| w.tabs().contains(t)).unwrap_or_else(|| w.first_tab())
     }
 
-    /// Whether the view shown draws its own right column (Library, and Publish's own views) instead
-    /// of the inspector.
+    /// Whether the view shown draws its own right column (Library, Publish's own views) instead of the cards; Simulation ▸
+    /// Manage has neither.
     pub fn own_right(&self) -> bool {
         match self.workspace {
             // The symbol builder keeps its own right column; the browser and the title blocks use Properties.
             Workspace::Library => self.builder,
             // Publish \u{25b8} Output has its own settings column; Revisions and Checks are tables with Properties.
             Workspace::Release => !matches!(self.tab(), Tab::Revisions | Tab::Checks),
+            Workspace::Simulation => !self.workspace.shows_page(self.tab()),
             _ => false,
         }
+    }
+
+    /// Whether the view shown has all the width: Simulation ▸ Manage has no column at the right.
+    pub(crate) fn no_right(&self) -> bool {
+        self.workspace == Workspace::Simulation && self.tab() == Tab::Manage && !self.text_panel && !self.agent_over
     }
 
     /// The tab the workspace shown shows.
@@ -646,6 +668,12 @@ pub struct ProjectViews {
     pub last_page: Option<String>,
     /// The output set Publish showed last, by its ID; none: Full booklet.
     pub output_set: Option<String>,
+    /// What the person keeps for trying its circuit: how it is set up, their lists and the rows of the graph.
+    #[serde(skip_serializing_if = "crate::simulation::lists::View::is_empty")]
+    pub simulation: crate::simulation::lists::View,
+    /// The tests of its circuit.
+    #[serde(skip_serializing_if = "crate::simulation::script::KeptTests::is_empty")]
+    pub simulated_tests: crate::simulation::script::KeptTests,
     /// When it was last opened, as a counter (larger is more recent).
     pub opened: u64,
 }

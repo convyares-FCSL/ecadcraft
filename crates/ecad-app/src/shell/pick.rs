@@ -45,6 +45,14 @@ pub enum PickFor {
     Image(Option<ecad_model::ImageId>),
     /// The DXF to put on the page shown as its background.
     Background,
+    /// The test to try the circuit with.
+    Test,
+    /// Where the test shown is written, or what came of it.
+    SaveTest(crate::simulation::script::Kept),
+    /// Where the PDF of the test results is written.
+    TestsPdf,
+    /// Where the graph of the circuit tried is written.
+    SaveGraph(crate::simulation::graph::GraphFile),
     /// The [`path_field`] with this id.
     Field(String),
 }
@@ -93,6 +101,7 @@ pub const OUTPUTS: &str = "export";
 pub const DRAWINGS: &str = "drawing";
 pub const TABLES: &str = "table";
 pub const PICTURES: &str = "picture";
+pub const TESTS: &str = "test";
 
 /// The extensions of a picture file.
 pub const PICTURE_TYPES: &[&str] = &["png", "jpg", "jpeg"];
@@ -288,6 +297,21 @@ impl App {
                 start(None, PickRequest::open(PICTURES).title(tr!("shell.pick.choose_a_picture")).filter("PNG, JPEG", PICTURE_TYPES))
             }
             PickFor::Background => start(None, PickRequest::open(DRAWINGS).title(tr!("shell.pick.choose_a_dxf")).filter("DXF", &["dxf"])),
+            PickFor::Test => start(None, PickRequest::open(TESTS).title(tr!("simulation.script.load_title")).filter("JSON", &["json"])),
+            PickFor::SaveTest(kept) => {
+                let r = PickRequest::save(TESTS).title(tr!("simulation.script.save_title")).filter("JSON", &["json"]).suggested_extension("json");
+                start(None, r).file_name(self.simulation.script.file_name(*kept))
+            }
+            PickFor::TestsPdf => {
+                let at = self.export_at();
+                let r = PickRequest::save(OUTPUTS).title(tr!("simulation.export.save_title")).filter("PDF", &["pdf"]).suggested_extension("pdf");
+                named(at.as_deref(), start(at.as_deref().and_then(Path::parent).map(Path::to_path_buf), r))
+            }
+            PickFor::SaveGraph(file) => {
+                let (kind, ending) = file.kind();
+                let r = PickRequest::save(OUTPUTS).title(tr!("simulation.graph.save_title")).filter(kind, &[ending]).suggested_extension(ending);
+                start(None, r).file_name(format!("{}.{ending}", tr!("simulation.graph.file")))
+            }
             // A field's request is made by the field ([`ask_path`]).
             PickFor::Field(_) => return None,
         })
@@ -355,6 +379,10 @@ impl App {
             }
             PickFor::Image(replace) => self.image_file(replace, text),
             PickFor::Background => self.background_file(&text),
+            PickFor::Test => self.load_test(&text),
+            PickFor::SaveTest(kept) => self.save_test(kept, &text),
+            PickFor::TestsPdf => self.export_to(text),
+            PickFor::SaveGraph(file) => self.save_graph(file, &text),
             PickFor::Field(field) => {
                 ctx.data_mut(|d| d.insert_temp(answer_id(&field), text));
             }

@@ -63,8 +63,9 @@ pub struct DerivedText {
     pub rotation: ecad_model::TextTurn,
 }
 
-/// The page box of a placed definition.
-pub(crate) fn placed_box(def: &Definition, pl: &Placement) -> Option<(Pt, Pt)> {
+/// The box on the page of definition `def` placed as `pl`: its lower left and its upper right corner. `None` when it has no
+/// finite size.
+pub fn placed_box(def: &Definition, pl: &Placement) -> Option<(Pt, Pt)> {
     let (lo, hi) = symbols::graphics::bounds(def);
     let corners = [lo, Pt::new(hi.x, lo.y), hi, Pt::new(lo.x, hi.y)].map(|q| pl.apply(q));
     let (mut a, mut b) = (corners[0], corners[0]);
