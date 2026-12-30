@@ -509,7 +509,7 @@ fn supposed(doc: &Document, read: &Read) -> Vec<SupposedRow> {
     let row = |s: &Supposed| {
         let line = doc.settings().wiring.potential_name(s.line);
         let by = read.circuit.devices.get(s.by.0).map_or_else(String::new, |d| device_names(doc, d.id).into_iter().next().unwrap_or_default());
-        let at = s.at.map_or_else(String::new, |t| ecad_electrical::wires::words::point_words(doc, t));
+        let at = s.at.map_or_else(String::new, |at| at.words(|t| ecad_electrical::wires::words::point_words(doc, t)));
         SupposedRow { what: s.sentence(&line, &by, &at).english(), taken: s.taken, line, by }
     };
     read.supposed.iter().map(row).collect()

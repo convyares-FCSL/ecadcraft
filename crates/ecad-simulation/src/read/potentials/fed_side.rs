@@ -10,12 +10,20 @@
 //!   what is drawn first where none is stored, and it is told ([`TakenFor::FedHere`]). What the potential is typed as fed by settles it.
 //!   It is not told where it is drawn as such a pole is as a rule: a main switch, with nothing but the terminals ahead of it and the arrows of
 //!   the line behind it; and a feeder that goes out to terminals, of a line that comes in at another place.
-//! - **With one name drawn at both sides** they are one conductor, whatever the pole does: that is told too ([`TakenFor::PastIt`]).
+//! - **With one name drawn at both sides** they are one conductor, and there is no such side ([`past`](super::super::past) tells it).
 //! - A name past the pole can also stand for what comes in ahead of it with no name on it ([`Potentials::front`]). So a supply side with no name
-//!   where the drawing ends is taken to be fed though the load side has the name. That is how an incoming supply is drawn, so it is told only
-//!   where something speaks against it: a load ahead of the pole, or a terminal that the line could come in at behind it.
+//!   where the drawing ends is taken to be fed though the load side has the name; of a pole that stores no sides, its first end. That is how
+//!   an incoming supply is drawn, so it is told only where something speaks against it: a load wired to that side, or a terminal that the line
+//!   could come in at behind it. What has a breaker of its own there, as the light of a cabinet has, speaks against nothing.
 //! - A fuse bank and an electronic protector have one feed for all their outputs, and are never fed from those.
+//! - What is known of a net is worked out once for all poles ([`Known`]), and so is the way to the best that there is ([`Compass`]): a line with a
+//!   hundred breakers on it is not gone over for each of them.
 
+use std::cell::OnceCell;
+use std::collections::VecDeque;
+use std::collections::btree_map::Entry;
+
+use super::super::steps::{Step, count};
 use super::*;
 
 /// How sure it is that a supply comes to a net. The later the surer.
@@ -41,7 +49,7 @@ struct Side {
     ends_nameless: bool,
     /// It ends at the net beside the pole, on a potential: at a terminal, a plug or a device rather than an arrow.
     ends_named: bool,
-    /// Something draws a current there.
+    /// Something at the net beside the pole draws a current.
     has_load: bool,
 }
 
@@ -71,10 +79,87 @@ pub(super) struct FedSides {
 /// Where each net leads on to.
 type Beside = BTreeMap<NetKey, Vec<NetKey>>;
 
+/// The way to the nearest of some nets: from each net the next one, and none from one of them.
+type Way = BTreeMap<NetKey, Option<NetKey>>;
+
+/// What there is at best among the nets that lead to each other, and the way there. Of a line that many poles are on it says for each of them at
+/// once what is on the rest of it.
+struct Compass {
+    /// The number of the group of each net. Those with a name drawn again are in one.
+    group: BTreeMap<NetKey, usize>,
+    /// The best evidence of each group, and whether the drawing ends there at a net with no potential.
+    best: BTreeMap<usize, (Evidence, bool)>,
+    to_best: Way,
+    to_nameless: Way,
+}
+
+/// The nets by what leads from one to another, for all poles.
+struct Graph {
+    beside: Beside,
+    back: Beside,
+    /// For the poles of a line, and for those of a way back.
+    compass: [OnceCell<Compass>; 2],
+    /// The ways to what a potential is typed as fed by, and the steps taken there without one. It is worked out when these come to as many.
+    to_feeder: RefCell<BTreeMap<(DeviceId, bool), (usize, Option<Way>)>>,
+}
+
+impl Graph {
+    fn of(beside: Beside) -> Graph {
+        let mut back = Beside::new();
+        for (from, to) in beside.iter().flat_map(|(from, all)| all.iter().map(move |to| (*from, *to))) {
+            back.entry(to).or_default().push(from);
+        }
+        Graph { beside, back, compass: Default::default(), to_feeder: RefCell::default() }
+    }
+
+    /// The way to the nearest of `to`, over the nets that `may` be gone through.
+    fn way(&self, to: impl IntoIterator<Item = NetKey>, may: impl Fn(NetKey) -> bool) -> Way {
+        let mut out: Way = to.into_iter().filter(|n| may(*n)).map(|n| (n, None)).collect();
+        let mut open: VecDeque<NetKey> = out.keys().copied().collect();
+        while let Some(n) = open.pop_front() {
+            for from in self.back.get(&n).into_iter().flatten().copied() {
+                count(Step::Sides, 1);
+                if let Entry::Vacant(e) = out.entry(from)
+                    && may(from)
+                {
+                    e.insert(Some(n));
+                    open.push_back(from);
+                }
+            }
+        }
+        out
+    }
+}
+
+/// Whether `way` leads from `from` to its end without net `but`.
+fn leads(way: &Way, from: NetKey, but: NetKey) -> bool {
+    let mut at = from;
+    loop {
+        count(Step::Sides, 1);
+        match way.get(&at) {
+            Some(None) => return true,
+            Some(Some(next)) if *next != but => at = *next,
+            Some(Some(_)) | None => return false,
+        }
+    }
+}
+
+/// What is known of the nets, whichever pole asks.
+struct Known {
+    evidence: BTreeMap<NetKey, Evidence>,
+    /// Those that the drawing ends at.
+    ends: BTreeSet<NetKey>,
+    /// Of each line, those where it is made or could come in.
+    origins: BTreeMap<PotentialId, Vec<NetKey>>,
+    /// Those that something draws a current from.
+    loads: BTreeSet<NetKey>,
+}
+
 impl Potentials<'_, '_> {
     /// The side of each of `poles` that is fed. `contacts` are the nets at the two ends of everything else that opens,
     /// `loads` the nets that something draws a current from.
-    pub(super) fn fed_sides(&self, poles: &[Pole], contacts: &[[NetKey; 2]], loads: &BTreeSet<NetKey>) -> FedSides {
+    pub(super) fn fed_sides(&self, poles: &[Pole], contacts: &[[NetKey; 2]], loads: BTreeSet<NetKey>) -> FedSides {
+        let known = self.known(loads);
         let mut by_poles = Beside::new();
         for pole in poles {
             let [a, b] = pole.nets;
@@ -88,35 +173,36 @@ impl Potentials<'_, '_> {
             by_all.entry(*a).or_default().push(*b);
             by_all.entry(*b).or_default().push(*a);
         }
+        let [by_poles, by_all] = [by_poles, by_all].map(Graph::of);
         let mut out = FedSides::default();
+        let mut told: BTreeSet<(PotentialId, Part)> = BTreeSet::new();
         for pole in poles {
             let [a, b] = pole.nets;
-            let (is_turned, taken) = if a == b {
-                (false, Some(TakenFor::PastIt))
-            } else if pole.shares_feed {
-                (false, None)
-            } else {
-                let (is_turned, is_open) = self.is_turned(pole, [&by_poles, &by_all], loads);
-                (is_turned, is_open.then_some(TakenFor::FedHere))
-            };
+            let (is_turned, is_open) = if a == b || pole.shares_feed { (false, false) } else { self.is_turned(pole, [&by_poles, &by_all], &known) };
             if is_turned {
                 out.turned.insert((pole.part, pole.way));
                 out.turned_points.extend(pole.points.iter().filter(|_| pole.has_sides));
             }
             let [fed, other] = if is_turned { [b, a] } else { [a, b] };
             let line = self.on(fed).or(self.on(other)).filter(|p| is_line(p));
-            if let (Some(taken), Some(line)) = (taken, line)
-                && !out.told.iter().any(|s| s.line == line.id && s.by == pole.part)
-            {
-                let at = if taken == TakenFor::PastIt { Some(pole.points[1]) } else { self.entry(fed) };
-                out.told.push(Supposed { line: line.id, taken, by: pole.part, at });
+            if let Some(line) = line.filter(|line| is_open && told.insert((line.id, pole.part))) {
+                out.told.push(Supposed { line: line.id, taken: TakenFor::FedHere, by: pole.part, at: self.entry(fed).map(Where::One) });
             }
         }
         out
     }
 
+    fn known(&self, loads: BTreeSet<NetKey>) -> Known {
+        let made: BTreeSet<PotentialId> = self.nets.iter().filter(|(_, nets)| nets.iter().any(|n| self.made.contains(n))).map(|(p, _)| *p).collect();
+        let all = || self.source.doc.connectivity().nets().map(|(n, _)| n);
+        let ends: BTreeSet<NetKey> = all().filter(|n| !self.ends(*n).is_empty()).collect();
+        let is_origin = |n: &NetKey| self.made.contains(n) || ends.contains(n);
+        let origins = self.nets.iter().map(|(p, nets)| (*p, nets.iter().copied().filter(is_origin).collect())).collect();
+        Known { evidence: all().map(|n| (n, self.evidence(n, &made))).collect(), ends, origins, loads }
+    }
+
     /// Whether `pole` is fed at its second end, and whether the drawing leaves that open.
-    fn is_turned(&self, pole: &Pole, [by_poles, by_all]: [&Beside; 2], loads: &BTreeSet<NetKey>) -> (bool, bool) {
+    fn is_turned(&self, pole: &Pole, [by_poles, by_all]: [&Graph; 2], known: &Known) -> (bool, bool) {
         let [a, b] = pole.nets;
         let is_fed_by_it = |n: NetKey| self.on(n).and_then(|p| self.fed_by(p)) == Some(pole.device);
         match (is_fed_by_it(a), is_fed_by_it(b)) {
@@ -124,9 +210,9 @@ impl Potentials<'_, '_> {
             (false, true) => return (false, false),
             (true, true) | (false, false) => {}
         }
-        let mut sides = [self.side(a, b, by_poles, loads), self.side(b, a, by_poles, loads)];
+        let mut sides = [self.side(pole, [a, b], by_poles, known), self.side(pole, [b, a], by_poles, known)];
         if sides.iter().all(|s| s.best < Evidence::Supplied) {
-            let further = [self.side(a, b, by_all, loads), self.side(b, a, by_all, loads)];
+            let further = [self.side(pole, [a, b], by_all, known), self.side(pole, [b, a], by_all, known)];
             if further.iter().any(|s| s.best >= Evidence::Supplied) {
                 sides = further;
             }
@@ -139,22 +225,23 @@ impl Potentials<'_, '_> {
             let could_be_ahead = ahead.best == Evidence::None && ahead.ends_nameless;
             return match behind.best {
                 Evidence::None | Evidence::OnSupplied | Evidence::ComesIn if could_be_ahead => (false, false),
-                Evidence::Supplied | Evidence::Sure if could_be_ahead => (false, pole.has_sides && (ahead.has_load || behind.ends_named)),
+                Evidence::Supplied | Evidence::Sure if could_be_ahead => (false, ahead.has_load || behind.ends_named),
                 Evidence::None | Evidence::OnSupplied | Evidence::ComesIn | Evidence::Supplied | Evidence::Sure | Evidence::Here => (true, false),
             };
         }
         let is_one_line = self.on(a).zip(self.on(b)).is_some_and(|(p, q)| p.id == q.id);
-        let is_first = !pole.has_sides && is_one_line && self.place(b) < self.place(a);
+        // With no sides stored a terminal at the second end that is drawn first is where it comes in. An arrow there is only a name.
+        let is_first = !pole.has_sides && is_one_line && behind.ends_named && self.place(b) < self.place(a);
         let (taken, other) = if is_first { ((b, &behind), (a, &ahead)) } else { ((a, &ahead), (b, &behind)) };
-        (is_first, ahead.best > Evidence::None && !self.is_plain(taken, other, is_one_line))
+        (is_first, ahead.best > Evidence::None && !self.is_plain(taken, other, is_one_line, known))
     }
 
     /// Whether a pole with as good evidence at both sides is drawn as such a one is as a rule, fed at the side `taken`.
-    fn is_plain(&self, (n, taken): (NetKey, &Side), (m, other): (NetKey, &Side), is_one_line: bool) -> bool {
+    fn is_plain(&self, (n, taken): (NetKey, &Side), (m, other): (NetKey, &Side), is_one_line: bool, known: &Known) -> bool {
         // Whether the line of a net has a place to come in at on another net.
         let has_origin = |of: NetKey| {
-            let nets = self.on(of).map(|p| self.nets_of(p)).unwrap_or_default();
-            nets.iter().any(|x| *x != n && *x != m && (self.made.contains(x) || !self.ends(*x).is_empty()))
+            let origins = self.on(of).and_then(|p| known.origins.get(&p.id));
+            origins.into_iter().flatten().any(|x| *x != n && *x != m)
         };
         if !is_one_line {
             return has_origin(n) && !has_origin(m);
@@ -166,24 +253,35 @@ impl Potentials<'_, '_> {
         is_main_switch || is_feeder
     }
 
-    /// What leads to net `from`, away from the net `other`.
-    fn side(&self, from: NetKey, other: NetKey, beside: &Beside, loads: &BTreeSet<NetKey>) -> Side {
+    /// What leads to net `from` of `pole`, away from the net `other`.
+    fn side(&self, pole: &Pole, [from, other]: [NetKey; 2], graph: &Graph, known: &Known) -> Side {
         let own = [from, other].map(|n| self.on(n));
         let is_return = own.iter().flatten().any(|p| !is_line(p));
-        let ways_in: Vec<DeviceId> = own.iter().flatten().filter_map(|p| self.way_in_of(p)).collect();
+        let feeders = own.iter().flatten().filter_map(|p| self.fed_by(p)).filter(|c| *c != pole.device);
+        let feeds: Vec<(DeviceId, &BTreeSet<NetKey>)> = feeders.filter_map(|c| Some((c, self.on_feeder.get(&c)?))).collect();
         let mut out = Side { best: Evidence::None, ends_nameless: false, ends_named: false, has_load: false };
+        if self.on(from).is_some_and(|p| is_line(p) == is_return) {
+            return out;
+        }
+        out.ends_named = self.on(from).is_some() && known.ends.contains(&from);
+        out.has_load = known.loads.contains(&from);
+        if let Some((best, ends_nameless)) = self.at_best(graph, [from, other], is_return, &feeds, known) {
+            return Side { best, ends_nameless, ..out };
+        }
+        let mut steps = 0;
         let mut seen = BTreeSet::from([from, other]);
         let mut open = vec![from];
         while let Some(n) = open.pop() {
+            let beside = graph.beside.get(&n).map(Vec::as_slice).unwrap_or_default();
+            steps += 1 + beside.len();
             let on = self.on(n);
             if on.is_some_and(|p| is_line(p) == is_return) {
                 continue;
             }
-            let found = if ways_in.iter().any(|c| self.is_on(*c, n)) { Evidence::Here } else { self.evidence(n) };
+            let found =
+                if feeds.iter().any(|(_, on)| on.contains(&n)) { Evidence::Here } else { known.evidence.get(&n).copied().unwrap_or(Evidence::None) };
             out.best = out.best.max(found);
             out.ends_nameless |= on.is_none() && self.comes_in_at(n).is_some();
-            out.ends_named |= n == from && on.is_some() && !self.ends(n).is_empty();
-            out.has_load |= loads.contains(&n);
             if out.best == Evidence::Here {
                 break;
             }
@@ -193,12 +291,90 @@ impl Potentials<'_, '_> {
                 .filter(|p| own[1].is_none_or(|q| q.id != p.id))
                 .map(|p| self.nets_of(p))
                 .unwrap_or_default();
-            open.extend(beside.get(&n).into_iter().flatten().chain(again).copied().filter(|m| seen.insert(*m)));
+            open.extend(beside.iter().chain(again).copied().filter(|m| seen.insert(*m)));
+        }
+        count(Step::Sides, steps);
+        for (c, _) in feeds {
+            graph.to_feeder.borrow_mut().entry((c, is_return)).or_default().0 += steps;
         }
         out
     }
 
-    fn evidence(&self, n: NetKey) -> Evidence {
+    /// What [`Potentials::side`] finds, when that can be told without going over all that leads there: the best that there is at all is there, and
+    /// the way to it does not go through the pole. None when it cannot.
+    fn at_best(
+        &self, graph: &Graph, [from, other]: [NetKey; 2], is_return: bool, feeds: &[(DeviceId, &BTreeSet<NetKey>)], known: &Known,
+    ) -> Option<(Evidence, bool)> {
+        let [of_line, of_return] = &graph.compass;
+        let compass = if is_return { of_return } else { of_line }.get_or_init(|| self.compass(graph, is_return, known));
+        let group = compass.group.get(&from)?;
+        let mut could_be_fed = false;
+        for (c, on) in feeds {
+            if on.contains(&from) {
+                return Some((Evidence::Here, false));
+            }
+            count(Step::Sides, on.len().min(compass.group.len()));
+            if !on.iter().any(|n| compass.group.get(n) == Some(group)) {
+                continue;
+            }
+            could_be_fed = true;
+            let mut ways = graph.to_feeder.borrow_mut();
+            let (steps, way) = ways.entry((*c, is_return)).or_default();
+            if way.is_none() && *steps >= compass.group.len() {
+                *way = Some(graph.way(on.iter().copied(), |n| compass.group.contains_key(&n)));
+            }
+            if way.as_ref().is_some_and(|way| leads(way, from, other)) {
+                return Some((Evidence::Here, false));
+            }
+        }
+        if could_be_fed {
+            return None;
+        }
+        match *compass.best.get(group)? {
+            (Evidence::None, false) => Some((Evidence::None, false)),
+            (Evidence::None, true) => leads(&compass.to_nameless, from, other).then_some((Evidence::None, true)),
+            (best, _) => leads(&compass.to_best, from, other).then_some((best, false)),
+        }
+    }
+
+    fn compass(&self, graph: &Graph, is_return: bool, known: &Known) -> Compass {
+        let nets: Vec<NetKey> = known.evidence.keys().copied().filter(|n| self.on(*n).is_none_or(|p| is_line(p) != is_return)).collect();
+        let mut group: BTreeMap<NetKey, usize> = BTreeMap::new();
+        for (i, start) in nets.iter().enumerate() {
+            let mut open = vec![*start];
+            while let Some(n) = open.pop() {
+                count(Step::Sides, 1);
+                if group.contains_key(&n) || nets.binary_search(&n).is_err() {
+                    continue;
+                }
+                group.insert(n, i);
+                let both = [&graph.beside, &graph.back].into_iter().filter_map(|to| to.get(&n)).flatten();
+                open.extend(both);
+            }
+        }
+        // A name that is drawn again joins its groups.
+        let mut joined = super::super::past::Groups::new(nets.len());
+        for all in self.nets.values() {
+            let of: Vec<usize> = all.iter().filter_map(|n| group.get(n).copied()).collect();
+            of.windows(2).filter_map(|two| <[usize; 2]>::try_from(two).ok()).for_each(|two| _ = joined.join(two));
+        }
+        group.values_mut().for_each(|own| *own = joined.of(*own));
+        let evidence = |n: &NetKey| known.evidence.get(n).copied().unwrap_or(Evidence::None);
+        let is_nameless = |n: &NetKey| self.on(*n).is_none() && self.comes_in_at(*n).is_some();
+        let mut best: BTreeMap<usize, (Evidence, bool)> = BTreeMap::new();
+        for (n, own) in &group {
+            let (most, has_nameless) = best.entry(*own).or_insert((Evidence::None, false));
+            *most = (*most).max(evidence(n));
+            *has_nameless |= is_nameless(n);
+        }
+        let is_best = |(n, own): &(&NetKey, &usize)| best.get(*own).is_some_and(|(most, _)| *most > Evidence::None && *most == evidence(n));
+        let to_best = graph.way(group.iter().filter(is_best).map(|(n, _)| *n), |n| group.contains_key(&n));
+        let to_nameless = graph.way(group.keys().copied().filter(is_nameless), |n| group.contains_key(&n));
+        Compass { group, best, to_best, to_nameless }
+    }
+
+    /// What net `n` says for itself. `made` are the potentials that a supply makes.
+    fn evidence(&self, n: NetKey, made: &BTreeSet<PotentialId>) -> Evidence {
         if self.made.contains(&n) {
             return Evidence::Here;
         }
@@ -206,7 +382,7 @@ impl Potentials<'_, '_> {
         if is_line(p) && !can_come_in(p) {
             return Evidence::None;
         }
-        let is_sure = p.follows_incoming || self.way_in_of(p).is_some() || self.nets_of(p).iter().any(|n| self.made.contains(n));
+        let is_sure = p.follows_incoming || self.way_in_of(p).is_some() || made.contains(&p.id);
         match (self.comes_in_at(n).is_some(), is_sure, p.supply.is_some()) {
             (true, true, _) => Evidence::Sure,
             (true, false, true) => Evidence::Supplied,
@@ -220,11 +396,5 @@ impl Potentials<'_, '_> {
     pub(super) fn way_in_of(&self, p: &PotentialDef) -> Option<DeviceId> {
         let kind = |c: &DeviceId| self.source.doc.devices().get(c).map(|d| &d.device_type);
         self.fed_by(p).filter(|c| matches!(kind(c), Some(DeviceType::TerminalStrip(_) | DeviceType::Connector(_))))
-    }
-
-    /// Whether a point of device `c` is on net `n`.
-    pub(super) fn is_on(&self, c: DeviceId, n: NetKey) -> bool {
-        let doc = &self.source.doc;
-        doc.connection_points_of(c).any(|(t, _)| doc.connectivity().net_of_connection_point(t) == Some(n))
     }
 }

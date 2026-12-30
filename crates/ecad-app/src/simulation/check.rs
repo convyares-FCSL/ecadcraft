@@ -166,7 +166,7 @@ fn rows(p: &Project, t: &Trial) -> Vec<Said> {
     out.extend(t.read().supposed.iter().map(|s| {
         let by = Thing::Part(s.by);
         let line = wiring.potential_name(s.line);
-        let at = s.at.map(|at| p.trial_point_name(at)).unwrap_or_default();
+        let at = s.at.map(|at| at.words(|t| p.trial_point_name(t))).unwrap_or_default();
         let says = said(&s.sentence(&line, &t.name(by), &at));
         still(Severity::Note, line.clone(), says, p.trial_place(t, by, None), Some(Help::FedBy(line)))
     }));
@@ -179,6 +179,10 @@ fn rows(p: &Project, t: &Trial) -> Vec<Said> {
         match doubt {
             Doubt::SeveralReturns { .. } => still(Severity::Note, line.clone(), says, None, Some(Help::FedBy(line))),
             Doubt::AnothersReturn { .. } => still(Severity::Note, line, says, None, None),
+            Doubt::Joined { at: [at, _] } => {
+                let device = p.ledger.document().connection_points().get(at).and_then(|point| point.device());
+                still(Severity::Note, line, says, device.and_then(|device| p.symbol_place(device, None)), None)
+            }
             Doubt::OnEarth { at, .. } => {
                 let device = p.ledger.document().connection_points().get(at).and_then(|point| point.device());
                 still(Severity::Warning, line, says, device.and_then(|device| p.symbol_place(device, None)), None)

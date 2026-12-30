@@ -436,8 +436,17 @@ A breaker, a fuse or a switch is fed at the side the supply comes to, from above
 same line comes in at both sides, by an arrow at one and a terminal at the other, **Check** has a note with the side it was taken to be fed at. Settle it
 with **Fed by…**, as above: type the terminals or the plug the line comes in at.
 
-Two arrows with the same name are one line. Drawn at both sides of a breaker they lead past it, and nothing goes dead when it is off. **Check** says
-that too: give the line at one side a name of its own.
+### A name that leads past a switch
+
+Arrows with the same name are one line. Drawn at both sides of a fuse, a breaker, a switch or a contact they lead past it, and opening it takes nothing
+away. So does a line that could come in at two terminals, with a switch at each: with one of them off it is still live from the other. **Check** has a
+note for each such device, with the two places that the name joins. It stays until the drawing no longer does that:
+
+- Give the line at one of the two places a name of its own.
+- If they are terminals, one where the line comes in and one where it goes out, press **Fed by…** and type the terminals or the plug it comes in at.
+
+A bridge that you draw as a line past a fuse is not told, and nor are two breakers side by side from one line. For a breaker that opens a line and its
+neutral together, a neutral with the same name at both sides is not told either; for a fuse in the 0 V it is.
 
 ### Several 0 V
 

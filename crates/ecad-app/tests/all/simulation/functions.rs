@@ -359,3 +359,21 @@ fn a_frame_puts_the_wires_that_lie_in_it_on_watch() {
     s.keep(|v| kept = (v.watch.iter().filter(is_wire).count(), v.operate.iter().filter(is_wire).count()));
     assert!(kept.0 > 0 && kept.1 == 0, "{kept:?}");
 }
+
+/// A switch with arrows of one name at both sides takes nothing away: Check has a note with both places, for a name that is no potential too.
+#[test]
+fn a_name_that_leads_past_a_switch_is_in_check() {
+    let mut s = Stage::new(Theme::DARK);
+    let page = s.new_page("Names");
+    for (x, tag, name) in [(100.0, "S103", "24V"), (150.0, "S104", "GO_ON")] {
+        s.run("place", json!({"symbol": "sel", "at": [x, 210.0], "tag": tag}));
+        s.arrow_over(page, name, tag, "13", 240.0);
+        s.arrow_under(page, name, tag, "14", 180.0);
+    }
+    s.enter();
+    s.show(page);
+    s.press_ribbon(SimulationRun::Run);
+    s.wait(1);
+    assert!(s.says_so("The name 24V joins -S103:13, -S103:14 past -S103"));
+    assert!(s.says_so("The arrows at -S104:13, -S104:14 have one name"));
+}

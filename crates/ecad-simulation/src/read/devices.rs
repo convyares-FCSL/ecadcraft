@@ -31,7 +31,7 @@ use std::collections::BTreeSet;
 
 use ecad_model::connectivity::jumper_bars;
 use ecad_model::connectivity::supply::Supply as Fed;
-use ecad_model::connectivity::wiring::{PotentialDef, net_potential};
+use ecad_model::connectivity::wiring::PotentialDef;
 use ecad_model::geometry::units::{Current, RatedVoltage};
 use ecad_model::objects::devices::{
     BlockFunction, Control, Motor, MotorKind, Operator, Output, Phases, PoleKind, PowerSupply, Protection, ProtectionKind, Switching, TripCurve,
@@ -540,10 +540,8 @@ impl<'s, 'd> Drawn<'s, 'd> {
 
     /// The potential connection point `t` is on.
     fn potential(&self, t: ConnectionPointId) -> Option<&PotentialDef> {
-        let doc = &self.source.doc;
-        let conn = doc.connectivity();
-        let id = net_potential(doc, conn.net(conn.net_of_connection_point(t)?)?).id?;
-        doc.settings().wiring.by_id(id)
+        let conn = self.source.doc.connectivity();
+        self.source.table.on(conn.net(conn.net_of_connection_point(t)?)?)
     }
 
     fn supply(&self, p: &PowerSupply, joins: &mut Joins) -> (Device, Option<String>) {
