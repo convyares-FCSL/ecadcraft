@@ -140,6 +140,7 @@ impl Command for Makesymbol {
             slots: p.slots,
             defaults: p.defaults,
             bridges: p.bridges,
+            states: None,
         };
         let content = fields.content()?;
         let replace = p.replace.unwrap_or(true);
