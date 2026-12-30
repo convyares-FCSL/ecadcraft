@@ -420,6 +420,8 @@ pub fn project_page_pending(
 
 /// The part of a T that is its dot.
 const TEE_DOT: u8 = 0;
+/// The part of a line's end that is the dot where it parts from a line it runs along.
+const PARTED_DOT: u8 = 1;
 /// The first part number of a T's strokes, after its dot.
 const TEE_STROKE: u8 = 8;
 /// The part of a T that covers the last piece of a line that turns there.
@@ -792,6 +794,18 @@ pub(crate) fn project_page_kept(
             ents.push(Entity { handle: h, common: common.clone(), kind });
             map.insert_tee(r, end, part, h);
         }
+    }
+    // Lines that run together have a dot where they part, on the colour, layer and weight of the line that leaves.
+    let shown = |r| ecad_electrical::wires::routes::route_item(doc, r).is_some_and(|(_, i, _)| !hidden.contains(&i));
+    for (r, end, at) in ecad_electrical::wires::parted::parted_on_page(doc, page, shown) {
+        let handle = ecad_electrical::wires::routes::route_item(doc, r).and_then(|(_, i, _)| map.item(i));
+        let common = handle
+            .and_then(|h| ents.iter().find(|e| e.handle == h))
+            .map(|e| Common { linetype: "Continuous".into(), ..e.common.clone() })
+            .unwrap_or_default();
+        let h = prev.tee(r, end, PARTED_DOT).unwrap_or_else(|| d.new_handle());
+        ents.push(Entity { handle: h, common, kind: dot_kind(at, dot) });
+        map.insert_tee(r, end, PARTED_DOT, h);
     }
     // Location box labels: derived on every draw, never stored.
     for l in ecad_electrical::locations::labels_on_page(doc, page) {

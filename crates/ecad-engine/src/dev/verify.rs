@@ -411,7 +411,10 @@ pub fn verify_page_pending(
         .filter(|(r, _, _)| ecad_electrical::wires::routes::route_item(doc, *r).is_some_and(|(_, i, _)| !hidden.contains(&i)))
         .partition(|(r, end, _)| strokes.iter().any(|s| (s.route, s.end) == (*r, *end)));
     let radius = ecad_electrical::defaults::wires::dot_radius(doc);
-    let dots: Vec<_> = dots.iter().map(|(r, _, at)| (*r, crate::project::dot_kind(*at, radius))).collect();
+    // And one where a line parts from a line it runs along.
+    let shown_line = |r| ecad_electrical::wires::routes::route_item(doc, r).is_some_and(|(_, i, _)| !hidden.contains(&i));
+    let parted = ecad_electrical::wires::parted::parted_on_page(doc, page, shown_line);
+    let dots: Vec<_> = dots.iter().chain(&parted).map(|(r, _, at)| (*r, crate::project::dot_kind(*at, radius))).collect();
     if dots_shown.len() != dots.len() || !dots_shown.iter().all(|d| dots.contains(d)) {
         problems.push("the T dots drawn differ from the T's of the document".into());
     }

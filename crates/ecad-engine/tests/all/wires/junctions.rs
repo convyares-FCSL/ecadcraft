@@ -269,3 +269,39 @@ fn a_tee_is_a_dot_or_an_angle() {
     assert_eq!(dots(&mut h, page).len(), 1);
     h.check();
 }
+
+/// Lines that leave one place along each other and then part have a dot where they part, as three lines meet there; where the first
+/// of them turns off, or the lines go apart at the point itself, there is none.
+#[test]
+fn lines_that_run_together_and_part_have_a_dot_there() {
+    let mut h = H::new(0x32_71);
+    let page = h.first_page();
+    h.points_at(&[(0.0, 100.0), (0.0, 0.0), (60.0, 100.0), (60.0, 0.0), (30.0, 100.0)]);
+    let wire = |h: &mut H, points: &[(f64, f64)]| -> RouteId { id(&h.run("wire", json!({"points": pts(points)})).unwrap(), "route") };
+    let at = |h: &mut H| {
+        let mut v: Vec<(i64, i64)> = dots(h, page).iter().map(|d| (d.2.x.round() as i64, d.2.y.round() as i64)).collect();
+        v.sort_unstable();
+        v
+    };
+    wire(&mut h, &[(0.0, 100.0), (0.0, 0.0)]);
+    assert!(at(&mut h).is_empty());
+    // Beside the first, between the same two points: apart 10 mm from each.
+    let second = wire(&mut h, &[(0.0, 100.0), (0.0, 90.0), (15.0, 90.0), (15.0, 10.0), (0.0, 10.0), (0.0, 0.0)]);
+    assert_eq!(at(&mut h), [(0, 10), (0, 90)]);
+    // Apart at the point itself: the point says it.
+    wire(&mut h, &[(0.0, 100.0), (30.0, 100.0)]);
+    assert_eq!(at(&mut h), [(0, 10), (0, 90)]);
+    h.check();
+    // A T that runs along the line it lands on before it leaves it.
+    wire(&mut h, &[(60.0, 100.0), (60.0, 0.0)]);
+    wire(&mut h, &[(75.0, 40.0), (60.0, 40.0), (60.0, 60.0)]);
+    assert_eq!(at(&mut h), [(0, 10), (0, 90), (60, 40), (60, 60)]);
+    h.check();
+    // Kept with the lines: gone with the second line, back with undo, and on the page made again.
+    let line = h.line_handle(page, second);
+    h.run("erase", json!({"handles": [line.hex()]})).unwrap();
+    assert_eq!(at(&mut h), [(60, 40), (60, 60)]);
+    h.cmdline("u");
+    assert_eq!(at(&mut h), [(0, 10), (0, 90), (60, 40), (60, 60)]);
+    h.check();
+}

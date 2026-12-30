@@ -332,29 +332,40 @@ fn the_wire_types_of_a_place_count_the_wires_with_both_ends_in_it() {
     );
 }
 
-/// Two cables between the same two connectors, their screens on the same two shells: the wire list and the cable schedule have each
-/// core and each screen (docs/user/cables.md, "Cables side by side").
+/// Two cables between the terminals of two strips, their screens on the same two terminals: the wire list and the cable schedule have
+/// each core and each screen, with its own ends (docs/user/cables.md, "Cables side by side").
 #[test]
 fn two_cables_side_by_side_have_all_their_rows() {
     let (_tmp, mut h, _) = demo("side-by-side");
     let h = &mut h;
     let drawing = PageId::parse(text(&run(h, "newpage", json!({"title": "Side by side"}))["page"])).unwrap();
     run(h, "openpage", json!({"page": drawing.hex()}));
-    for (tag, y, location) in [("X93", 200.0, "+CP1"), ("X94", 100.0, "+JB1")] {
-        let t = crate::common::points_at(h.state_mut(), &[(100.0, y), (110.0, y), (140.0, y)])[0];
-        let device = doc(h).connection_points()[&t].device().unwrap();
-        run(h, "setprop", json!({"device": device.hex(), "key": "tag", "value": tag}));
-        run(h, "setprop", json!({"device": device.hex(), "key": "location", "value": location}));
+    // Three terminals on each strip; the clamps that face the other strip.
+    let mut clamps: Vec<Vec<[f64; 2]>> = Vec::new();
+    for (tag, location, y, below) in [("X93", "+CP1", 200.0, true), ("X94", "+JB1", 100.0, false)] {
+        let mut facing = Vec::new();
+        for x in [100.0, 120.0, 160.0] {
+            let before = doc(h);
+            run(h, "place", json!({"symbol": "terminal_block", "at": [x, y], "tag": tag}));
+            let d = doc(h);
+            let new = d.connection_points().keys().filter(|t| !before.connection_points().contains_key(*t));
+            let mut at: Vec<_> =
+                new.filter_map(|t| ecad_model::connectivity::derive::connection_point_position(&d, drawing, *t)).map(|p| [p.x, p.y]).collect();
+            at.sort_by(|a, b| a[1].total_cmp(&b[1]));
+            facing.push(if below { at[0] } else { at[at.len() - 1] });
+        }
+        let d = doc(h);
+        let strip = d.devices().iter().find(|(_, x)| x.tag_shown().is_some_and(|t| t.contains(tag))).unwrap().0.hex();
+        run(h, "setprop", json!({"device": strip, "key": "location", "value": location}));
+        clamps.push(facing);
     }
-    for points in [
-        json!([[100, 200], [100, 100]]),
-        json!([[110, 200], [110, 100]]),
-        json!([[110, 200], [110, 185], [130, 185], [130, 115], [110, 115], [110, 100]]),
-        json!([[140, 200], [140, 100]]),
-    ] {
-        run(h, "wire", json!({ "points": points }));
+    let (top, foot) = (clamps[0].clone(), clamps[1].clone());
+    for i in 0..3 {
+        run(h, "wire", json!({"points": [top[i], foot[i]]}));
     }
-    for (tag, from, to) in [("-W93", 96, 114), ("-W94", 126, 144)] {
+    let (a, b) = (top[1], foot[1]);
+    run(h, "wire", json!({"points": [a, [a[0], 180.0], [145.0, 180.0], [145.0, 120.0], [b[0], 120.0], b]}));
+    for (tag, from, to) in [("-W93", 95, 125), ("-W94", 140, 165)] {
         let cable = run(h, "cablenew", json!({"tag": tag, "cores": "1"}))["cable"].clone();
         run(h, "cableedit", json!({"cable": cable, "set": {"shield": "overall"}}));
         run(h, "setprop", json!({"cable": cable, "key": "drain.SLD", "value": "yes"}));
@@ -367,15 +378,11 @@ fn two_cables_side_by_side_have_all_their_rows() {
     picture(h, list, "side-by-side-wire-list.pdf");
     picture(h, schedule, "side-by-side-cable-schedule.pdf");
     let d = doc(h);
-    for (page, name) in [(list, "wire list"), (schedule, "cable schedule")] {
-        let cells: Vec<String> = rows(&d, page, GenKind::Report).into_iter().map(|r| format!("{r:?}")).collect();
-        for tag in ["W93", "W94"] {
-            let of: Vec<&String> = cells.iter().filter(|r| r.contains(tag)).collect();
-            assert!(!of.is_empty() && of.iter().all(|r| r.contains("-X93") && r.contains("-X94")), "{name}, {tag}: {of:?}");
-            if page == list {
-                assert_eq!(of.len(), 2, "{name}: {of:?}");
-                assert_eq!(of.iter().filter(|r| r.contains("X93:2") && r.contains("X94:2")).count(), 1, "{name}: {of:?}");
-            }
-        }
+    let rows_of = |page| rows(&d, page, GenKind::Report).into_iter().map(|r| format!("{r:?}")).collect::<Vec<_>>();
+    let (wires, cables) = (rows_of(list), rows_of(schedule));
+    for tag in ["W93", "W94"] {
+        let named = |all: &[String]| all.iter().filter(|r| r.contains(tag) && r.contains("-X93") && r.contains("-X94")).cloned().collect::<Vec<_>>();
+        assert_eq!((named(&wires).len(), named(&cables).len()), (2, 1), "{tag}: {wires:?} {cables:?}");
+        assert_eq!(named(&wires).iter().filter(|r| r.contains("X93:2") && r.contains("X94:2")).count(), 1, "{tag}: {wires:?}");
     }
 }

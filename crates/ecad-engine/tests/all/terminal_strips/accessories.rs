@@ -716,7 +716,7 @@ fn last_echo(h: &H) -> String {
 }
 
 /// `Mapped` variants of the ordinary drawing; any other variant on a page is accessory or jumper bar drawing.
-const OLD_MAPPED: [&str; 8] = ["Item(", "Marker(", "Fan(", "RefText(", "Tag(", "Label(", "Frame(", "DeviceReference("];
+const OLD_MAPPED: [&str; 9] = ["Item(", "Marker(", "Fan(", "RefText(", "Tag(", "Label(", "Frame(", "DeviceReference(", "Tee("];
 
 struct Drawn {
     handle: ecad_canvas::doc::Handle,
