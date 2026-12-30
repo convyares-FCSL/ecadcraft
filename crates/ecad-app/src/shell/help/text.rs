@@ -421,9 +421,9 @@ mod tests {
         let said = |s: &egui::text::LayoutSection| text[s.byte_range.start.into()..s.byte_range.end.into()].to_string();
         w.mark("wire", ground);
         assert_eq!(w.job.text, text);
-        let marked: Vec<_> = w.job.sections.iter().filter(|s| s.format.background == ground).map(|s| said(s)).collect();
+        let marked: Vec<_> = w.job.sections.iter().filter(|s| s.format.background == ground).map(&said).collect();
         assert_eq!(marked, ["Wi", "re", "wire"]);
-        let all: String = w.job.sections.iter().map(|s| said(s)).collect();
+        let all: String = w.job.sections.iter().map(said).collect();
         assert_eq!(all, text);
     }
 }

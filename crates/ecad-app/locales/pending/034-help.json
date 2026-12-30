@@ -29,13 +29,13 @@
     "shell.help.topic.words_about": "What a potential, a strip or a node is",
     "shell.home.your_version": "You have this version",
     "shell.home.what_comes_next": "What comes next: the roadmap",
-    "shell.home.earlier": "Earlier",
+    "shell.home.earlier": "Earlier releases",
     "shell.home.n_changes": {
       "one": "{n} change",
       "other": "{n} changes"
     },
     "shell.home.built_on": "Built on",
-    "shell.home.system": "System",
+    "shell.home.system": "Operating system",
     "shell.home.screen": "Screen",
     "shell.home.copy_details": "Copy details",
     "shell.home.copy_details_tip": "The version, the system and the screen, to paste into a report. Nothing of your project.",
@@ -74,13 +74,13 @@
     "shell.help.topic.words_about": "Ce qu'est un potentiel, un bornier ou un nœud",
     "shell.home.your_version": "C'est la version que vous avez",
     "shell.home.what_comes_next": "La suite : la feuille de route",
-    "shell.home.earlier": "Avant",
+    "shell.home.earlier": "Versions précédentes",
     "shell.home.n_changes": {
       "one": "{n} nouveauté",
       "other": "{n} nouveautés"
     },
     "shell.home.built_on": "Compilé le",
-    "shell.home.system": "Système",
+    "shell.home.system": "Système d'exploitation",
     "shell.home.screen": "Écran",
     "shell.home.copy_details": "Copier les détails",
     "shell.home.copy_details_tip": "La version, le système et l'écran, à coller dans un rapport. Rien de votre projet.",
@@ -119,13 +119,13 @@
     "shell.help.topic.words_about": "Was ein Potenzial, eine Klemmleiste oder ein Knoten ist",
     "shell.home.your_version": "Diese Version haben Sie",
     "shell.home.what_comes_next": "Was als Nächstes kommt: der Fahrplan",
-    "shell.home.earlier": "Früher",
+    "shell.home.earlier": "Frühere Versionen",
     "shell.home.n_changes": {
       "one": "{n} Änderung",
       "other": "{n} Änderungen"
     },
     "shell.home.built_on": "Erstellt am",
-    "shell.home.system": "System",
+    "shell.home.system": "Betriebssystem",
     "shell.home.screen": "Bildschirm",
     "shell.home.copy_details": "Details kopieren",
     "shell.home.copy_details_tip": "Version, System und Bildschirm zum Einfügen in eine Meldung. Nichts aus Ihrem Projekt.",

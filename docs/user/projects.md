@@ -43,7 +43,7 @@ The guides are in English and are those of this build.
 ### What's new
 
 What changed, release by release. The version you have is at the top with its areas, such as Wires or Panels: open an area to read its changes. The
-releases before it are folded under **Earlier**. A link in a change opens its guide in Help, and **What comes next** at the top right opens
+releases before it are folded under **Earlier releases**. A link in a change opens its guide in Help, and **What comes next** at the top right opens
 the roadmap in your browser.
 
 ### About ECAD
