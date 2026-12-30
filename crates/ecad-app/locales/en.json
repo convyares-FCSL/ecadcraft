@@ -417,7 +417,7 @@
   "commands.actions.project_cables_cable_new_cable": "Project ▸ Cables: + Cable (New cable)",
   "commands.actions.project_cables_remove_refused_for_a": "Project ▸ Cables: Remove (refused for a drawn cable)",
   "commands.actions.project_cables_the_details_pane_s": "Project ▸ Cables: the Details pane's boxes and Add a core",
-  "commands.actions.project_plc_export_tags": "Project ▸ PLC ▸ Export PLC variables",
+  "commands.actions.project_plc_export_tags": "Project ▸ PLC ▸ Node ▸ Export",
   "commands.actions.project_plc_import_an_i_o": "Project ▸ PLC ▸ Import an I/O list",
   "commands.actions.project_plc_the_slot_header_s": "Project ▸ PLC ▸ Make PLC variables",
   "commands.actions.project_plc_the_slot_s_type": "Project ▸ PLC ▸ the slot's PLC type in Properties",

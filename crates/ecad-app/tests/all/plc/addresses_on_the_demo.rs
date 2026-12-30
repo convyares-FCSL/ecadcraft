@@ -46,9 +46,7 @@ fn a_nodes_addresses_change_in_one_go_after_what_changes_is_shown() {
 
     // The ribbon's Addresses goes to the node's, whatever slot is picked.
     show_slot(&mut h, n, b);
-    let ribbon = h.query_all_by_label("Addresses").next().expect("on the ribbon");
-    ribbon.click();
-    h.run_steps(6);
+    crate::shell::on_the_demo::from_panel(&mut h, "Node", "Addresses");
     // The first input byte typed: every input moves, nothing is written yet.
     let at = head(&mut h);
     type_over(&mut h, FIRST_INPUT, "4");

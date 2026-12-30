@@ -637,10 +637,16 @@ fn action_enabled(t: &mut App, a: &actions::Action) -> Result<(), Greyed> {
 }
 
 /// What a button does, where its name alone does not say it: its tip has it, wherever the button stands.
-fn does(run: Run) -> Option<&'static str> {
+fn does(t: &App, run: Run) -> Option<&'static str> {
+    use crate::commands::ribbon::PlcRun;
     use ecad_engine::pointer::shown::What;
+    let plc = t.table_shown() == Some(crate::shell::ListsView::Plc);
     match run {
         Run::Shell(ShellRun::Show(What::Potential)) => Some(tr!("shell.ribbon.show_potential_does")),
+        Run::Shell(ShellRun::Plc(PlcRun::ImportVariables)) => Some(tr!("shell.ribbon.import_variables_does")),
+        Run::Shell(ShellRun::Plc(PlcRun::ExportVariables)) => Some(tr!("shell.ribbon.export_variables_does")),
+        Run::Shell(ShellRun::ImportList(ecad_electrical::lists::columns::ListKind::Io)) => Some(tr!("shell.ribbon.import_io_does")),
+        Run::Menu(Menu::Export) if plc => Some(tr!("shell.ribbon.export_io_does")),
         _ => None,
     }
 }
@@ -689,7 +695,7 @@ fn tool_button(t: &mut App, ui: &mut egui::Ui, r: Rect, b: &Button, one_row: boo
     let w = widget(b, key.as_deref(), one_row).enabled(can.is_ok()).on(on);
     let mut name = w.name();
     let resp = w.show_at(ui, r, egui::Id::unique(("ecad.ribbon.button", b.label, b.run_key())));
-    if let Some(does) = does(b.run) {
+    if let Some(does) = does(t, b.run) {
         name = format!("{name}\n{does}");
     }
     let resp = match &can {
@@ -922,7 +928,7 @@ fn group_list(t: &mut App, ui: &mut egui::Ui, at: Rect, g: &Group, shown: Shown,
                     ui.separator();
                     ui.add_space(space::XS);
                 }
-                let does = if let Ask::Run(run) = ask { does(run) } else { None };
+                let does = if let Ask::Run(run) = ask { does(t, run) } else { None };
                 if panel_row(ui, icon, label, key.as_deref(), does, can, on) {
                     asks.push(ask);
                     close = true;
@@ -1347,7 +1353,7 @@ impl App {
                         PlcRun::Node(what) => return self.plc_ribbon_do(true, what),
                         PlcRun::Slot(what) => return self.plc_ribbon_do(false, what),
                         PlcRun::AddSlot => ListAction::AddSlot,
-                        PlcRun::ImportIo => ListAction::ImportVariables,
+                        PlcRun::ImportVariables => ListAction::ImportVariables,
                         PlcRun::ExportVariables => ListAction::ExportVariables,
                         PlcRun::MakeVariables => ListAction::MakeVariables,
                         PlcRun::NotUsed => {

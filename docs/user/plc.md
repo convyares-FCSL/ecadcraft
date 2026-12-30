@@ -311,7 +311,7 @@ A slot can have its own style over its node's, so one slot prints its addresses 
 
 A slot's style is also in its Properties, **Address style** (its node's first, then each style by an address it writes).
 
-A whole node is addressed in one go in its Properties, under **Addresses** (the ribbon's **Addresses** goes there):
+A whole node is addressed in one go in its Properties, under **Addresses** (**Node ▸ Addresses** on the ribbon goes there):
 **Address style**, **First input byte** and **First output byte**; where the node sets none, it goes on after the CPU's nodes before it, and
 the first counts from the project's. What would change is listed before it does, slot by slot (`-N01S01: I2.0 – I2.7 → I6.0 – I6.7`); **Change addresses** makes it, in one step, and
 **Cancel** leaves everything as it is. An address typed by hand stays, and the list says how many do; tick **Replace
@@ -383,9 +383,16 @@ panels) and **…** at its right (**Move up**, **Move down**, **Fold**); the arr
   shows the slot.
 
 The ribbon's **PLC** tab has a group for the node in view, **Node**, and one for the slots picked, **Slot**. Each has **Add**, **Add to
-project**, **Go to**, **Duplicate** and **Delete**; Node has **Addresses** too, and Slot **On panel**. After them: **Not used** and **Make PLC variables**; **Import
-PLC variables** and **Export PLC variables**; **Columns**, **Import I/O list**, **Export** and **Labels**. The
-**I/O list** tab has **Import I/O list** too.
+project**, **Go to**, **Duplicate**, **Delete**, **Import** and **Export**; in the panel under its name Node has **Addresses** too, and Slot **On panel**. The hover of an
+Import or an Export says what it is:
+
+| | In **Node** | In **Slot** |
+| --- | --- | --- |
+| **Import** | [The PLC variables of its CPU](#plc-variables-in-and-out) | [An I/O list](#import-an-io-list) |
+| **Export** | The same variables, as a tag table | The channels shown, as CSV or Excel |
+
+After them: **Not used** and **Make PLC variables**; **Columns** and **Labels**. The
+**I/O list** tab has the same **Import** and **Export**.
 
 A right-click on a node or a slot has the same: on its tile, in the Device browser and in Devices.
 
@@ -432,7 +439,7 @@ is set as any other output.
 
 ## Import an I/O list
 
-An I/O list kept in Excel fills the channels, before or after anything is drawn: **Import I/O list** on the ribbon, or
+An I/O list kept in Excel fills the channels, before or after anything is drawn: **Slot ▸ Import** on the ribbon, or
 **File ▸ Import a list…** with **One row is ▸ A PLC channel**. It is looked at first and imported in one step to undo, as
 a [device list](devices.md#import-a-device-list) is.
 
@@ -456,12 +463,12 @@ out in [Importing a list](../design/lists.md).
 
 ## PLC variables in and out
 
-- **Export PLC variables** writes a CSV tag table (`<project> PLC variables.csv`) of the CPU of the node in view, with all its
+- **Node ▸ Export** writes a CSV tag table (`<project> PLC variables.csv`) of the CPU of the node in view, with all its
   nodes; **Every CPU** for all of them. The
   echo counts channels left out (those without a PLC variable). Values a spreadsheet would run as a formula
   (starting `=`, `+`, `-` or `@`, as device tags do) are written with a leading `'`. Export changes
   nothing.
-- **Import PLC variables** reads a CSV of the PLC project's variables (comma, or `;` with a BOM). Each row's channel,
+- **Node ▸ Import** reads a CSV of the PLC project's variables (comma, or `;` with a BOM). Each row's channel,
   found by address, takes the row's name as its PLC variable and its comment as its description, in one step. It fills
   the CPU of the node in view; **Every CPU** fills all of them, and is refused when an address of the table is on two of
   them. An IO-Link port is at two addresses, its input's and its output's: a row at either fills it. Where the table names the

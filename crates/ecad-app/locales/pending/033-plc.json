@@ -1,5 +1,9 @@
 {
   "en": {
+    "shell.ribbon.import_variables_does": "The PLC variables of its CPU, from a tag table of the PLC project",
+    "shell.ribbon.export_variables_does": "The PLC variables of its CPU, as a tag table for the PLC project",
+    "shell.ribbon.import_io_does": "An I/O list, from Excel or CSV",
+    "shell.ribbon.export_io_does": "The channels shown, as CSV or Excel",
     "plc.add_slots.title": "Add slots to the project",
     "plc.add_slots.this": "This slot",
     "plc.add_slots.picked": "The picked",
@@ -13,6 +17,10 @@
     "plc.menu.node_on_no_page": "Neither the node nor a slot of it is on a page yet."
   },
   "fr": {
+    "shell.ribbon.import_variables_does": "Les variables API de son CPU, depuis une table de variables du projet API",
+    "shell.ribbon.export_variables_does": "Les variables API de son CPU, en table de variables pour le projet API",
+    "shell.ribbon.import_io_does": "Une liste des E/S, depuis Excel ou CSV",
+    "shell.ribbon.export_io_does": "Les voies affichées, en CSV ou Excel",
     "plc.add_slots.title": "Ajouter des emplacements au projet",
     "plc.add_slots.this": "Cet emplacement",
     "plc.add_slots.picked": "Les sélectionnés",
@@ -26,6 +34,10 @@
     "plc.menu.node_on_no_page": "Ni le nœud ni un de ses emplacements n'est encore sur une page."
   },
   "de": {
+    "shell.ribbon.import_variables_does": "Die SPS-Variablen seiner CPU, aus einer Variablentabelle des SPS-Projekts",
+    "shell.ribbon.export_variables_does": "Die SPS-Variablen seiner CPU, als Variablentabelle für das SPS-Projekt",
+    "shell.ribbon.import_io_does": "Eine E/A-Liste, aus Excel oder CSV",
+    "shell.ribbon.export_io_does": "Die gezeigten Kanäle, als CSV oder Excel",
     "plc.add_slots.title": "Steckplätze zum Projekt hinzufügen",
     "plc.add_slots.this": "Dieser Steckplatz",
     "plc.add_slots.picked": "Die ausgewählten",

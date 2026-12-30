@@ -417,7 +417,7 @@
   "commands.actions.project_cables_cable_new_cable": "Projet ▸ Câbles : + Câble (Nouveau câble)",
   "commands.actions.project_cables_remove_refused_for_a": "Projet ▸ Câbles : Supprimer (refusé pour un câble dessiné)",
   "commands.actions.project_cables_the_details_pane_s": "Projet ▸ Câbles : les champs du volet Détails et Ajouter un conducteur",
-  "commands.actions.project_plc_export_tags": "Projet ▸ Automate ▸ Exporter les variables automate",
+  "commands.actions.project_plc_export_tags": "Projet ▸ Automate ▸ Nœud ▸ Exporter",
   "commands.actions.project_plc_import_an_i_o": "Projet ▸ Automate ▸ Importer une liste des E/S",
   "commands.actions.project_plc_the_slot_header_s": "Projet ▸ Automate ▸ Créer les variables automate",
   "commands.actions.project_plc_the_slot_s_type": "Projet ▸ Automate ▸ le type d'automate de l'emplacement dans Propriétés",

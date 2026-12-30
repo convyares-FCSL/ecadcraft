@@ -1660,7 +1660,7 @@
     "status": "draft"
   },
   "commands.actions.project_plc_export_tags": {
-    "en": "Project ▸ PLC ▸ Export PLC variables",
+    "en": "Project ▸ PLC ▸ Node ▸ Export",
     "status": "draft"
   },
   "commands.actions.project_plc_import_an_i_o": {
