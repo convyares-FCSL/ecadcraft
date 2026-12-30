@@ -20,7 +20,7 @@ use super::graph::GraphRow;
 use super::results::Came;
 
 /// The time of the circuit that passes between two looks at the clock.
-const STEP_MS: u32 = 5;
+pub(super) const STEP_MS: u32 = 5;
 
 /// One test, or several one after the other, being run.
 #[derive(Debug)]
