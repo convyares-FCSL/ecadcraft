@@ -5,6 +5,7 @@
 //! - The cores are named as an offer of one size names them: `1`, `2`… over all the parts, the green/yellow one `GNYE`; pairs `1a`, `1b`,
 //!   `2a`….
 //! - Typed for a cable that has cores, a core that has one of the sizes keeps it, up to the count typed; the rest take theirs in core order.
+//! - One size typed (`6G4`) is every core's ([`Typed::Whole`]).
 //! - Stored are the cores' names, as the cable's offer, and on each core the size that is not the offer's.
 
 use std::collections::BTreeMap;
@@ -189,7 +190,7 @@ impl BySize {
 
     /// Gives the cores of `after` their sizes, pairs and green/yellow (a write rule, run once they are named by [`BySize::offer`]). `before`: the
     /// cable as it was. The ops that take a size off a core's wire, which would stand over the core's own.
-    pub(crate) fn give(&self, doc: &Document, before: &Cable, after: &mut Cable) -> Vec<Op> {
+    fn give(&self, doc: &Document, before: &Cable, after: &mut Cable) -> Vec<Op> {
         let key = |l: &str| l.trim().to_ascii_uppercase();
         let had = |m: &Core| Some((key(m.label_str()?), core_size(doc, before, m)?));
         let had: BTreeMap<String, WireSize> = before.cores.iter().filter_map(had).collect();
@@ -206,12 +207,53 @@ impl BySize {
             if unit.earth && core.colours.is_none() {
                 core.colours = Colours::parse(EARTH_LABEL);
             }
-            if let Some((id, wire)) = core.wire().and_then(|w| Some((w, doc.wires().get(&w)?))).filter(|(_, w)| w.size.is_some()) {
-                ops.push(Op::ModifyWire { id, before: wire.clone(), after: Wire { size: None, ..wire.clone() } });
-            }
+            ops.extend(size_off_wire(doc, core));
         }
         ops
     }
+}
+
+/// The sizes typed with a cable's cores.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum Typed {
+    /// One for the whole cable, `6G4`: its offer says it, and no core has another.
+    Whole,
+    /// By part, `4G2.5+2x1.5`.
+    Parts(BySize),
+}
+
+impl Typed {
+    /// Gives the cores of `after`, named as typed, their sizes (a write rule). `before`: the cable as it was. The ops that take a size off a
+    /// core's wire, which would stand over the one typed.
+    pub(crate) fn give(&self, doc: &Document, before: &Cable, after: &mut Cable) -> Vec<Op> {
+        match self {
+            Typed::Parts(by) => by.give(doc, before, after),
+            Typed::Whole => {
+                let cores = after.cores.iter_mut().filter(|m| !m.is_drain());
+                let whole = |core: &mut Core| {
+                    core.size = None;
+                    size_off_wire(doc, core)
+                };
+                cores.filter_map(whole).collect()
+            }
+        }
+    }
+
+    /// Whether cable `cab` has its cores as typed, so that nothing is to be written. One size for the whole cable is always written: it may
+    /// be its cable type's.
+    pub(crate) fn stands(&self, doc: &Document, cab: &Cable) -> bool {
+        match self {
+            Typed::Whole => false,
+            Typed::Parts(by) => shown(doc, cab).and_then(|(now, _)| BySize::read(&now)).is_some_and(|now| now == *by),
+        }
+    }
+}
+
+/// The op that takes the size off the wire of `core`, when it has one.
+fn size_off_wire(doc: &Document, core: &Core) -> Option<Op> {
+    let id = core.wire()?;
+    let wire = doc.wires().get(&id).filter(|w| w.size.is_some())?;
+    Some(Op::ModifyWire { id, before: wire.clone(), after: Wire { size: None, ..wire.clone() } })
 }
 
 /// The cores of cable `cab` by size, `4G2.5+2x1.5`, in core order, with `G` where one of them is the earth, and pairs as pairs
@@ -279,9 +321,4 @@ pub(crate) fn shown(doc: &Document, cab: &Cable) -> Option<(String, OfferSource)
         Some(by) => Some((by, OfferSource::Cores)),
         None => Some((offer.to_string(), from)),
     }
-}
-
-/// Whether cable `cab` has its cores by size as `typed` says them.
-pub(crate) fn stands(doc: &Document, cab: &Cable, typed: &BySize) -> bool {
-    shown(doc, cab).and_then(|(now, _)| BySize::read(&now)).is_some_and(|now| now == *typed)
 }

@@ -59,6 +59,38 @@ fn the_box_says_the_sizes_and_takes_them_typed() {
     h.check();
 }
 
+/// One size typed is the whole cable's: every core gets it, on the core and on its wire. **Add core** adds one and leaves the rest.
+#[test]
+fn one_size_typed_is_the_size_of_every_core() {
+    let mut h = H::new(0x33_0119);
+    for (x, tag) in [(0.0, "-X01"), (120.0, "-X02")] {
+        h.run("place", json!({"symbol": "terminal_block", "at": [x, 0], "tag": tag})).unwrap();
+    }
+    let w: WireId = id(&h.run("wire", json!({"points": [[0, 0], [120, 0]]})).unwrap(), "wire");
+    let k = cable(&mut h, "4G2.5+2x1.5");
+    h.run("cableadd", json!({"cable": k.hex(), "wires": [w.hex()], "cores": ["4"]})).unwrap();
+    h.run("setprop", json!({"wire": w.hex(), "key": "size", "value": "1"})).unwrap();
+    h.run("setprop", json!({"cable": k.hex(), "key": "cores", "value": "6G4"})).unwrap_err();
+    let next = ecad_electrical::cables::commands::cables::next_offer(&h.doc(), k);
+    typed(&mut h, k, &next).unwrap();
+    assert_eq!(shown(&mut h, k).as_deref(), Some("5G2.5+1x1+1x1.5"), "a core more changes none of the others");
+    typed(&mut h, k, "7G2.5+2x1.5").unwrap();
+
+    let head = h.head();
+    typed(&mut h, k, "9G4").unwrap();
+    assert_eq!(h.head(), head + 1, "one step");
+    assert_eq!(cables::cores_shown(&h.doc(), k), Some(("9G4".into(), Source::Here)));
+    assert!(cores(&mut h, k).iter().all(|c| c.ends_with(" 4")), "{:?}", cores(&mut h, k));
+    typed(&mut h, k, "9G4").unwrap();
+    assert_eq!(h.head(), head + 1, "typed again it changes nothing");
+
+    // A cable type is no size typed: a core keeps its own under it.
+    h.run("coreedit", json!({"cable": k.hex(), "cores": ["4"], "size": "1.5"})).unwrap();
+    h.run("cableedit", json!({"cable": k.hex(), "set": {"cores": null, "cable_type": "Motor 9G6"}})).unwrap();
+    assert_eq!(shown(&mut h, k).as_deref(), Some("8G6+1x1.5"));
+    h.check();
+}
+
 /// **Remove** on a core of a cable with no cable type: every other core has the size, the pair and the colours it had.
 #[test]
 fn a_core_taken_away_changes_nothing_on_the_others() {

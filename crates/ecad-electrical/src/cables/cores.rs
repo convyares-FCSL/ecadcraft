@@ -17,7 +17,7 @@ pub const MAX_CORES: usize = 100;
 /// The green-yellow core of an IEC `G` cable.
 pub const GNYE: &str = ecad_model::objects::styles::cable::EARTH_LABEL;
 use crate::CmdError;
-use crate::cables::by_size::{BySize, Part};
+use crate::cables::by_size::{BySize, Part, Typed};
 
 fn cores_refusal(text: &str) -> CmdError {
     let shown: String = text.chars().take(24).collect();
@@ -30,20 +30,28 @@ pub(crate) fn too_many() -> CmdError {
     CmdError::refused(format!("A cable offers at most {MAX_CORES} cores."))
 }
 
-/// The cores typed for a cable: what [`parse_core_offer`] reads, or cores of more than one size (`4G2.5+2x1.5`), whose sizes go on the cores.
+/// The cores typed for a cable: what [`parse_core_offer`] reads, or cores of more than one size (`4G2.5+2x1.5`), and the sizes typed with
+/// them, which go on the cores. An offer as its record says none: it changes no core that stays.
 ///
 /// # Errors
 /// As [`parse_core_offer`], and a part joined with `+` that does not read.
-pub(crate) fn parse_cable_cores(text: &str) -> Result<(CoreOffer, Option<BySize>), CmdError> {
-    match by_size(text)? {
-        Some(by) => Ok((by.offer(), Some(by))),
-        None => Ok((parse_core_offer(text)?, None)),
+pub(crate) fn parse_cable_cores(text: &str) -> Result<(CoreOffer, Option<Typed>), CmdError> {
+    if let Some(by) = by_size(text)? {
+        return Ok((by.offer(), Some(Typed::Parts(by))));
     }
+    let offer = parse_core_offer(text)?;
+    let whole = offer.size().is_some() && !is_record(text);
+    Ok((offer, whole.then_some(Typed::Whole)))
+}
+
+/// Whether `text` is an offer as its record ([`offer_record`]), not as a person types one.
+fn is_record(text: &str) -> bool {
+    text.trim_start().starts_with('{')
 }
 
 /// The parts `text` joins with `+`; none in a list of names, whose names may have one.
 fn by_size(text: &str) -> Result<Option<BySize>, CmdError> {
-    if text.trim().starts_with('{') || !text.contains('+') {
+    if is_record(text) || !text.contains('+') {
         return Ok(None);
     }
     match BySize::read(text) {
@@ -250,7 +258,7 @@ pub fn parse_core_offer(text: &str) -> Result<CoreOffer, CmdError> {
             return Err(CmdError::refused("A cable type has cores of one size. Type cores of two sizes on the cable, in its Cores."));
         }
         by.offer()
-    } else if t.starts_with('{') {
+    } else if is_record(t) {
         serde_json::from_str::<CoreOffer>(t).map_err(|_| cores_refusal(text))?
     } else {
         let upper = t.to_ascii_uppercase();
