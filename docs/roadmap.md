@@ -592,6 +592,7 @@ Something to open and learn from, made with the libraries and the parts that are
 | SYM-48 | Sample: a PLC with its inputs and outputs | Not built | Owner |
 | SYM-49 | Sample: a safety circuit with two channels | Not built | Owner |
 | UI-36 | **A learning path in levels,** each a control panel. **Basic:** three-phase motor control with contactors and timers: a project set up, its schematics, a terminal strip, wires, a revision, the book published; at the end the panel can be built from it. **Advanced:** the same grown into a small conveyor panel, with cables, locations, checks, the panel in 2D and the simulation on the page. The third level is UI-75 | Not built; Quick start and the guides | Owner |
+| TOOL-64 | **The demo with a start and a stop into its PLC,** so that the pump can be started by hand in Auto; its texts, its tests and the guide follow | In Auto only the level switch starts the pump | Owner |
 
 ## Release 0.5.0: makers' data
 
@@ -726,6 +727,8 @@ builder (SIM-2), what a test and a symbol store (SIM-7, SIM-9), and what the rev
 | SIM-23 | **A test that runs the circuit:** each device in turn is opened in random circuits, and what is still live is compared with what was told; the growth of every pass is counted | The rule is tested on circuits that are read, not run; one pass is not counted | Review of the simulation |
 | SIM-24 | **Test pulses in the simulation:** a pulse goes from the point or the PLC channel that gives it to the input that expects it, by its name, as PLC-55 sets it and Checks reads it, and an input that gets another pulse or a plain supply does not go on | A pulse output is read as a steady supply; Checks alone tells two pulses that meet, or one at the wrong input | The simulation |
 | SIM-25 | **A selector with a spring** (I-0-II): it goes back from a position by itself, from one side or from both. Stores | A selector stays where it is put | Owner |
+| SIM-26 | **The line over the page of a simulation says what matters:** how the simulation stands apart from how the PLC stands, with its address, the names, what is not joined and the button to press, each to be seen at a glance. Design first | One line holds all of it, and tells little | Owner |
+| SIM-27 | **How much time the graph shows** is chosen by the person | It chooses by itself | Owner |
 | TOOL-32 | macOS and a browser looked into: a written answer, with what each would cost to make and to keep, before anything is built. A page to try it in the browser is TOOL-49 | Desktop only, Windows and Linux; the website speaks of a sandbox | Owner |
 
 ## Release 0.7.0: proof for the finished machine
