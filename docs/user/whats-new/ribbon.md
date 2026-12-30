@@ -13,8 +13,8 @@
 - A line of a report page can be picked: click it, then **Row of this line** (or double-click it) opens the list at that very row. It is on the right-click wheel too.
 - **View ▸ Zoom to selection** fits what is selected on the page.
 - Calculations ▸ Power ▸ **In Panels** shows the picked source on its panel page.
-- PLC ▸ **Not used** marks the picked channels as not used, or takes the mark off.
-- PLC ▸ Network has **Add network**, **Connect** and **Addresses** for the row picked.
+- PLC ▸ Channels ▸ **Not used** marks the picked channels as not used, or takes the mark off, as the tick in the table does. It is in the panel under the group's name, and so is **Go to** of a slot, which the mark on its tile does too.
+- PLC ▸ Network has **Add network**, **Network cable** and **Addresses** for the row picked.
 - Panels ▸ **Location** adds a location.
 - Release ▸ Publish ▸ **Changed only** ticks the pages changed since the last revision issued, reports included.
 - Greyed buttons that did nothing are gone: the single-line page's device links, **Insert in book** on a report page (a list's **Add to project** does it), the View tab's layouts (**View ▸ Panels** says which panels show), Power's **Supply**, **Feeds** and **By panel**, PLC's **Compare**, a wire's **Marker**, a supply's **Boost time**, the **+** after the tabs, Home's **Import…**, **Language** and **Units** in Settings ▸ Project, and the Agent panel's **Review** and **Merge into main**.

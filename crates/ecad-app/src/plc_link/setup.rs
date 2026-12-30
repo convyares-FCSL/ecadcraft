@@ -5,6 +5,7 @@
 //! - **Connect** needs no yes, and neither reads nor writes a value ([`super::connect`]). What it found stands beside it. Another address ends it.
 //! - **The tick is the only way to approve an address,** and only a person can set it: no command does. It stands beside what was found, and any
 //!   change of the address takes it away. While it is live the address stays as it is, and taking the tick off disconnects.
+//! - In the PLC workspace it is for the names alone: neither the tick nor **Go live** is there, nor a word of the real I/O.
 //! - **Go live** is the last step. Where a person pressed **PLC live** before the tick was there, setting it goes on with that.
 
 use ecad_plc_link::plc::Trouble;
@@ -62,24 +63,24 @@ struct Step {
     important: Option<&'static str>,
 }
 
-fn steps(is_elsewhere: bool) -> [Step; 5] {
+/// `is_for_names`: no value is to go over, so nothing is said of the real I/O.
+fn steps(is_elsewhere: bool, is_for_names: bool) -> Vec<Step> {
     let plain = |title, how| Step { title, how, important: None };
     let first = if is_elsewhere {
         plain(tr!("simulation.plc.setup.route"), tr!("simulation.plc.setup.route_how"))
     } else {
         plain(tr!("simulation.plc.setup.runtime"), tr!("simulation.plc.setup.runtime_how"))
     };
-    [
-        first,
-        plain(tr!("simulation.plc.setup.list"), tr!("simulation.plc.setup.list_how")),
-        Step {
-            title: tr!("simulation.plc.setup.cards"),
-            how: tr!("simulation.plc.setup.cards_how"),
-            important: Some(tr!("simulation.plc.setup.important")),
-        },
-        plain(tr!("simulation.plc.setup.start"), tr!("simulation.plc.setup.start_how")),
-        plain(tr!("simulation.plc.setup.which"), ""),
-    ]
+    let cards = Step {
+        title: tr!("simulation.plc.setup.cards"),
+        how: tr!("simulation.plc.setup.cards_how"),
+        important: Some(tr!("simulation.plc.setup.important")),
+    };
+    let mut steps = vec![first, plain(tr!("simulation.plc.setup.list"), tr!("simulation.plc.setup.list_how"))];
+    steps.extend((!is_for_names).then_some(cards));
+    steps.push(plain(tr!("simulation.plc.setup.start"), tr!("simulation.plc.setup.start_how")));
+    steps.push(plain(tr!("simulation.plc.setup.which"), ""));
+    steps
 }
 
 fn text(ui: &mut egui::Ui, words: &str, style: ecad_widgets::tokens::ui_type::TypeStyle, ink: ecad_model::palette::Color) -> egui::Response {
@@ -243,14 +244,16 @@ impl App {
     /// Opens Setup. `is_for_live`: to set the tick, and then go live.
     pub(super) fn open_plc_setup(&mut self, is_for_live: bool) {
         let Kept { net_id, port, .. } = self.plc_kept();
-        self.simulation.plc.setup = Some(Setup { net_id, port, is_for_live });
+        self.plc_link.setup = Some(Setup { net_id, port, is_for_live });
     }
 
     /// Setup, while it is open.
     pub(super) fn plc_setup(&mut self, ctx: &egui::Context) {
-        let Some(mut setup) = self.simulation.plc.setup.take() else { return };
+        let Some(mut setup) = self.plc_link.setup.take() else { return };
         self.ask_this_computer();
-        let plc = &self.simulation.plc;
+        // Values are Simulation's alone, and so is the yes to write them.
+        let is_for_names = !self.simulation_shown();
+        let plc = &self.plc_link;
         let kept = plc.kept.clone();
         let (has_way, is_joined, is_connected) = (plc.way.is_some(), plc.is_joined(), plc.connection.is_some());
         let here = plc.looking.here.as_ref();
@@ -287,7 +290,7 @@ impl App {
                     ui.new_child(egui::UiBuilder::new().id_salt(id).max_rect(rect).layout(egui::Layout::top_down(egui::Align::Min)))
                 };
                 let mut first = column(ui, 0.0, left, "steps");
-                for (at, step) in steps(kept.is_elsewhere).iter().enumerate() {
+                for (at, step) in steps(kept.is_elsewhere, is_for_names).iter().enumerate() {
                     numbered(&mut first, at + 1, |ui| {
                         let s = ecad_widgets::SHELL;
                         text(ui, step.title, ui_type::BODY_EMPHASIS, s.text);
@@ -314,7 +317,7 @@ impl App {
                 }
                 // Live waits for it.
                 let is_asked = setup.is_for_live && kept.approved().is_none();
-                framed(&mut second, if is_asked { Tone::Warning } else { Tone::Neutral }, |ui| {
+                let allow = |ui: &mut egui::Ui| {
                     let mut allows = kept.approved().is_some();
                     ui.add_enabled_ui(kept.address().is_some(), |ui| {
                         let r = prim::Checkbox::new(&mut allows, tr!("simulation.plc.setup.allow")).show(ui);
@@ -327,14 +330,19 @@ impl App {
                     if is_asked {
                         prim::note(ui, tr!("simulation.plc.setup.tick_to_go_live"), Tone::Warning);
                     }
-                });
+                };
+                if !is_for_names {
+                    framed(&mut second, if is_asked { Tone::Warning } else { Tone::Neutral }, allow);
+                }
                 let bottom = first.min_rect().bottom().max(second.min_rect().bottom());
                 ui.allocate_rect(Rect::from_min_max(top, egui::pos2(top.x + width, bottom)), egui::Sense::hover());
             },
             |ui| {
                 let not_allowed = kept.approved().is_none().then(|| tr!("simulation.plc.setup.allow_first"));
                 let why = live.as_deref().or(not_allowed).filter(|_| !is_joined);
-                let live = action(ui, tr!("simulation.plc.go_live"), Kind::Primary, "ecad.simulation.plc.setup.live", why).clicked() && why.is_none();
+                let live = !is_for_names
+                    && action(ui, tr!("simulation.plc.go_live"), Kind::Primary, "ecad.simulation.plc.setup.live", why).clicked()
+                    && why.is_none();
                 let close = action(ui, tr!("developer.debugger.close"), Kind::Secondary, "ecad.simulation.plc.setup.close", None).clicked();
                 (live, close)
             },
@@ -350,7 +358,7 @@ impl App {
             Some(Asked::Disconnect) => self.run_of_plc(PlcLinkRun::Disconnect),
             Some(Asked::Allow(is_allowed)) => {
                 self.keep_plc(|kept| kept.approve(is_allowed));
-                if !is_allowed && self.simulation.plc.is_held {
+                if !is_allowed && self.plc_link.is_held {
                     self.disconnect_plc();
                 }
                 if is_allowed && setup.is_for_live {
@@ -365,7 +373,7 @@ impl App {
             (true, _) => self.run_of_plc(PlcLinkRun::Live),
             (false, true) => {}
             (false, false) if shown.closed => {}
-            (false, false) => self.simulation.plc.setup = Some(setup),
+            (false, false) => self.plc_link.setup = Some(setup),
         }
     }
 }
@@ -375,7 +383,7 @@ impl App {
     fn set_plc_address(&mut self, net_id: &str, port: &str) {
         let was = self.plc_kept().address();
         self.keep_plc(|kept| kept.set_address(net_id, port));
-        if self.simulation.plc.kept.address() != was && self.is_plc_connected() {
+        if self.plc_link.kept.address() != was && self.is_plc_connected() {
             self.disconnect_plc();
         }
     }

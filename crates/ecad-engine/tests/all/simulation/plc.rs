@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use ecad_engine::simulation::drawn::Drawn;
-use ecad_engine::simulation::plc::channels::{Direction, Offer, PlcChannel, PlcNames, Row, Stands, rows};
+use ecad_engine::simulation::plc::channels::{Direction, Offer, PlcChannel, PlcNames, Row, Stands, listed, rows};
 use ecad_engine::simulation::plc::scale::{NoScale, Scale};
 use ecad_engine::simulation::plc::{Join, LinkState, NotJoined, Own};
 use ecad_engine::simulation::{NotDone, Trial};
@@ -283,6 +283,32 @@ fn each_channel_says_how_it_stands_with_the_names_of_the_plc() {
         ("QW2", does_not_fit("STRING(80)")),
     ];
     assert_eq!(told(&rig.rows()), expected.map(|(address, stands)| (address.to_owned(), stands)));
+}
+
+#[test]
+fn a_list_has_every_channel_and_holds_its_name_against_the_plc_whether_a_circuit_has_it_or_not() {
+    let mut rig = Rig::named(0x90);
+    let of_circuit = rig.rows();
+    rig.plc.add("G.diLevelHigh", on(false));
+    let names = PlcNames::of(rig.names());
+    let inputs = rig.inputs;
+    let all = rig.h.p(|p| listed(p.ledger.document()));
+    assert!(all.iter().any(|channel| channel.text.is_none() && channel.variable.is_none()), "spare ones too");
+    for row in of_circuit {
+        let same = all.iter().find(|channel| channel.id == row.channel.id).unwrap();
+        assert_eq!((names.stands(same), &same.variable, &same.address), (row.stands, &row.channel.variable, &row.channel.address));
+    }
+    let given = |all: &[PlcChannel], off: &BTreeSet<Kept>| {
+        let found = names.suggested(all, off);
+        found.into_iter().map(|(place, one)| (all[place].id.clone(), one.variable)).collect::<Vec<_>>()
+    };
+    let level = Kept::Input { device: inputs, channel: 1 };
+    assert_eq!(given(&all, &BTreeSet::new()), [(level.clone(), "G.diLevelHigh".to_owned())]);
+    assert!(given(&all, &BTreeSet::from([level])).is_empty(), "one that is switched off is left as it is");
+    rig.h.cfg(|p| p.stop_trial());
+    channel(&mut rig.h, inputs, 1, json!({"safety": "safety"}));
+    let all = rig.h.p(|p| listed(p.ledger.document()));
+    assert!(given(&all, &BTreeSet::new()).is_empty(), "a safety channel has a program of its own");
 }
 
 #[test]

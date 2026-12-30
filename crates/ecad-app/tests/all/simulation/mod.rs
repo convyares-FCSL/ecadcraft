@@ -10,6 +10,7 @@ mod live;
 mod manage;
 mod pictures;
 mod plc_link;
+mod plc_names;
 mod script;
 mod slider;
 mod stage;

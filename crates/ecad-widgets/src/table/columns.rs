@@ -138,9 +138,9 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
         src.columns().iter().filter(|c| self.shows(c)).map(|c| c.id).collect()
     }
 
-    /// The columns an export has: those the table shows, in the order it shows them.
+    /// The columns an export has: those the table shows, in the order it shows them. One with no title has buttons or marks, and nothing to read.
     pub(crate) fn exported<S: TableSource<Key = K>>(&self, src: &S) -> Vec<Column> {
-        self.standing(src.columns()).cols.into_iter().cloned().collect()
+        self.standing(src.columns()).cols.into_iter().filter(|c| !c.title.is_empty()).cloned().collect()
     }
 
     /// The column chooser, dropping from the Columns button at the header row's right end: a tick

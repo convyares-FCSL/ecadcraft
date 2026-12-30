@@ -20,7 +20,7 @@ use ecad_simulation::setup::Setup;
 use serde::{Deserialize, Deserializer, Serialize};
 
 use super::manage::Reading;
-use super::plc_link::kept::Kept as PlcKept;
+use crate::plc_link::kept::Kept as PlcKept;
 use crate::shell::app::App;
 
 /// What a person keeps for the trials of one project.

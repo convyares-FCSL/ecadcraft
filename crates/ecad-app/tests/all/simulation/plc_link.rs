@@ -5,8 +5,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use ecad_app::commands::ribbon::{PlcLinkRun, SimulationRun};
+use ecad_app::plc_link::way::{PlcWay, Runtime, ThisComputer};
 use ecad_app::shell::Tab;
-use ecad_app::simulation::plc_link::way::{PlcWay, Runtime, ThisComputer};
 use ecad_engine::simulation::Trial;
 use ecad_engine::simulation::plc::Join;
 use ecad_engine::simulation::things::Kept;
@@ -36,7 +36,7 @@ const GO_LIVE: &str = "ecad.simulation.plc.setup.live";
 
 /// A way to the PLC in memory, by the time of a test.
 struct InMemory {
-    plc: FakePlc,
+    pub(super) plc: FakePlc,
     time: FakeTime,
     /// That of the connection, which rests by itself.
     looks: FakeTime,
@@ -68,16 +68,16 @@ impl PlcWay for InMemory {
     }
 }
 
-struct Rig {
-    s: Stage,
-    plc: FakePlc,
+pub(super) struct Rig {
+    pub(super) s: Stage,
+    pub(super) plc: FakePlc,
     time: FakeTime,
     looks: FakeTime,
 }
 
 impl Rig {
     /// The demo in Simulation, and a PLC with a program for its pump: two of its names are those of no channel's text.
-    fn new(theme: Theme) -> Rig {
+    pub(super) fn new(theme: Theme) -> Rig {
         let mut s = Stage::new(theme);
         let (time, looks) = (FakeTime::new(), FakeTime::new());
         let plc = FakePlc::new(&time);
@@ -96,38 +96,43 @@ impl Rig {
         Rig { s, plc, time, looks }
     }
 
-    fn run(&mut self, run: PlcLinkRun) {
+    pub(super) fn run(&mut self, run: PlcLinkRun) {
         self.s.press_ribbon(SimulationRun::Plc(run));
         self.s.wait(1);
     }
 
-    fn press(&mut self, label: &str) {
+    pub(super) fn press(&mut self, label: &str) {
         self.s.h.get_by_role_and_label(Role::Button, label).click();
         self.s.wait(1);
     }
 
-    fn close(&mut self) {
+    pub(super) fn close(&mut self) {
         self.id("ecad.simulation.plc.setup.close").click();
         self.s.wait(1);
     }
 
     /// Whether the window shows these words. What a screen reader was told last does not count.
-    fn says(&self, words: &str) -> bool {
+    pub(super) fn says(&self, words: &str) -> bool {
         self.s.h.query_all_by_label_contains(words).any(|n| n.accesskit_node().live() == eframe::egui::accesskit::Live::Off)
     }
 
     #[track_caller]
-    fn id(&self, id: &str) -> egui_kittest::Node<'_> {
+    pub(super) fn id(&self, id: &str) -> egui_kittest::Node<'_> {
         self.s.h.get_by_id(id)
     }
 
-    fn is_allowed(&self) -> bool {
+    pub(super) fn is_allowed(&self) -> bool {
         self.id(ALLOW).accesskit_node().toggled() == Some(eframe::egui::accesskit::Toggled::True)
     }
 
     /// Setup with the address typed.
-    fn address(&mut self) {
+    pub(super) fn address(&mut self) {
         self.run(PlcLinkRun::Setup);
+        self.type_address();
+    }
+
+    /// The address typed in Setup, which is open.
+    pub(super) fn type_address(&mut self) {
         self.id(NET_ID_FIELD).click();
         self.s.wait(1);
         self.id(NET_ID_FIELD).type_text(NET_ID);
@@ -135,7 +140,7 @@ impl Rig {
     }
 
     /// Setup filled in as a person does, and connected.
-    fn set_up(&mut self) {
+    pub(super) fn set_up(&mut self) {
         self.address();
         self.id(CONNECT).click();
         self.s.wait(1);
@@ -143,13 +148,13 @@ impl Rig {
         self.s.wait(4);
     }
 
-    fn allow(&mut self) {
+    pub(super) fn allow(&mut self) {
         self.id(ALLOW).click();
         self.s.wait(1);
     }
 
     /// Set up as the guide has it, and live. Two channels of nine are not joined.
-    fn live(theme: Theme) -> Rig {
+    pub(super) fn live(theme: Theme) -> Rig {
         let mut rig = Rig::new(theme);
         rig.set_up();
         rig.allow();
@@ -161,7 +166,7 @@ impl Rig {
     }
 
     /// The same with the other two matched by hand.
-    fn whole(theme: Theme) -> Rig {
+    pub(super) fn whole(theme: Theme) -> Rig {
         let mut rig = Rig::new(theme);
         rig.set_up();
         rig.allow();
@@ -174,7 +179,7 @@ impl Rig {
     }
 
     /// Rounds of the link, or of the connection while it is not live, with frames after each.
-    fn turns(&mut self, count: usize) {
+    pub(super) fn turns(&mut self, count: usize) {
         for _ in 0..count {
             let time = if self.s.h.state().is_plc_live() { &self.time } else { &self.looks };
             assert!(time.step());
@@ -183,7 +188,7 @@ impl Rig {
     }
 
     /// The slot and the channel of an address.
-    fn channel(&mut self, name: &str) -> Kept {
+    pub(super) fn channel(&mut self, name: &str) -> Kept {
         let project = self.s.h.state().project().unwrap().clone();
         let session = &mut self.s.h.state_mut().cad.session;
         let of = |p: &ecad_engine::project::Project| {
@@ -194,20 +199,20 @@ impl Rig {
     }
 
     /// Gives a channel a variable, as the table does when one is picked.
-    fn name(&mut self, channel: &str, variable: &str) {
+    pub(super) fn name(&mut self, channel: &str, variable: &str) {
         let (Kept::Input { device, channel } | Kept::Output { device, channel }) = self.channel(channel) else { panic!("a channel") };
         self.s.run("plcchannel", json!({"slot": device.hex(), "index": channel, "plc_variable": variable}));
         self.s.wait(1);
     }
 
     /// Forces an input, or lets go of it.
-    fn force(&mut self, name: &str, value: Option<bool>) {
+    pub(super) fn force(&mut self, name: &str, value: Option<bool>) {
         let (_, device, channel) = self.input(name);
         self.act(Act::Force { device, channel, value });
     }
 
     /// Manage ▸ PLC.
-    fn names_page(&mut self) {
+    pub(super) fn names_page(&mut self) {
         self.s.tab(Tab::Manage);
         if !self.says("PLC inputs") {
             self.s.h.get_by_label("PLC").click();
@@ -215,39 +220,39 @@ impl Rig {
         }
     }
 
-    fn row_of(&self, channel: &str) -> egui_kittest::Node<'_> {
+    pub(super) fn row_of(&self, channel: &str) -> egui_kittest::Node<'_> {
         let is_it = |n: &egui_kittest::Node<'_>| n.accesskit_node().label().is_some_and(|l| l.split(", ").any(|part| part == channel));
         self.s.h.query_all_by_role(Role::Row).find(is_it).unwrap_or_else(|| panic!("no row {channel}"))
     }
 
-    fn row(&self, channel: &str) -> egui::Rect {
+    pub(super) fn row(&self, channel: &str) -> egui::Rect {
         self.row_of(channel).rect()
     }
 
-    fn row_says(&self, channel: &str) -> String {
+    pub(super) fn row_says(&self, channel: &str) -> String {
         self.row_of(channel).accesskit_node().label().unwrap()
     }
 
     /// The middle of the field for the variable of a channel.
-    fn field(&self, channel: &str) -> egui::Pos2 {
+    pub(super) fn field(&self, channel: &str) -> egui::Pos2 {
         let heading = self.s.h.get_by_label("Variable in the PLC").rect();
         egui::pos2(heading.center().x, self.row(channel).center().y)
     }
 
     /// A click of the mouse, and the frames until the next can come.
-    fn click_at(&mut self, at: egui::Pos2) {
+    pub(super) fn click_at(&mut self, at: egui::Pos2) {
         self.s.hover(at);
         self.s.button(at, PointerButton::Primary, true);
         self.s.button(at, PointerButton::Primary, false);
     }
 
     /// What the open list offers, from the top. Empty: none is open.
-    fn list(&self) -> Vec<String> {
+    pub(super) fn list(&self) -> Vec<String> {
         self.s.h.query_all_by_role(Role::ListBoxOption).filter_map(|n| n.accesskit_node().label()).collect()
     }
 
     /// Clicks what the open list offers.
-    fn pick(&mut self, what: &str) {
+    pub(super) fn pick(&mut self, what: &str) {
         let at = self.s.h.query_all_by_role(Role::ListBoxOption).find(|n| n.accesskit_node().label().is_some_and(|l| l.starts_with(what)));
         let at = at.unwrap_or_else(|| panic!("no {what}")).rect().center();
         self.click_at(at);
@@ -255,7 +260,7 @@ impl Rig {
     }
 
     /// The switch in the row of a channel.
-    fn switch(&mut self, channel: &str) {
+    pub(super) fn switch(&mut self, channel: &str) {
         self.names_page();
         let row = self.row(channel);
         let toggles: Vec<_> = self.s.h.query_all_by_role(Role::CheckBox).collect();
@@ -265,7 +270,7 @@ impl Rig {
     }
 
     /// Waits for what the thread of a paused link does by itself.
-    fn settles(&mut self, name: &str, value: Value) {
+    pub(super) fn settles(&mut self, name: &str, value: Value) {
         for _ in 0..2000 {
             if self.plc.value(name) == Some(value) {
                 return;
@@ -276,7 +281,7 @@ impl Rig {
     }
 
     /// Whether the output with that text is on in the drawing, and what it is there.
-    fn output(&mut self, name: &str) -> (bool, Part, u32) {
+    pub(super) fn output(&mut self, name: &str) -> (bool, Part, u32) {
         let project = self.s.h.state().project().unwrap().clone();
         let session = &mut self.s.h.state_mut().cad.session;
         let of = |t: &Trial| {
@@ -288,7 +293,7 @@ impl Rig {
         project.read(session, |p, _| of(p.trial().unwrap())).unwrap()
     }
 
-    fn act(&mut self, act: Act) {
+    pub(super) fn act(&mut self, act: Act) {
         let project = self.s.h.state().project().unwrap().clone();
         let session = &mut self.s.h.state_mut().cad.session;
         project.configure(session, |p| p.trial_mut().unwrap().act(act)).unwrap().unwrap();
@@ -296,7 +301,7 @@ impl Rig {
     }
 
     /// The variables that the channels of the drawing have.
-    fn variables(&mut self) -> Vec<String> {
+    pub(super) fn variables(&mut self) -> Vec<String> {
         let d = doc(&mut self.s.h);
         let slots = d.devices().keys().filter_map(|id| ecad_electrical::plc::edit::slot_of(&d, *id));
         let mut all: Vec<String> = Vec::new();
@@ -312,7 +317,7 @@ impl Rig {
     }
 
     /// The cycles the program did so far, for a PLC at `speed` over that many rounds of 100 ms.
-    fn cycles(&mut self, rounds: u32, speed: f64) {
+    pub(super) fn cycles(&mut self, rounds: u32, speed: f64) {
         let Some(Value::Udint(mut count)) = self.plc.value("SYS.count") else { panic!("it counts") };
         for _ in 0..rounds {
             count += (10.0 * speed).round() as u32;
@@ -455,7 +460,7 @@ fn setup_says_what_to_do_where_the_plc_does_not_answer() {
 }
 
 impl Rig {
-    fn connect_anew(&mut self) {
+    pub(super) fn connect_anew(&mut self) {
         if self.s.h.state().is_plc_connected() {
             self.id("ecad.simulation.plc.setup.disconnect").click();
             self.s.wait(1);
@@ -643,7 +648,7 @@ fn the_program_works_the_drawing_and_the_line_says_how_the_link_stands() {
 
 impl Rig {
     /// Where a channel is drawn on the page shown.
-    fn dot(&mut self, thing: Thing) -> [f64; 2] {
+    pub(super) fn dot(&mut self, thing: Thing) -> [f64; 2] {
         let project = self.s.h.state().project().unwrap().clone();
         let session = &mut self.s.h.state_mut().cad.session;
         let of = |p: &mut ecad_engine::project::Project| {
@@ -661,7 +666,7 @@ impl Rig {
     }
 
     /// Frames until this is said: the last round is beside the window.
-    fn until(&mut self, words: &str) {
+    pub(super) fn until(&mut self, words: &str) {
         for _ in 0..2000 {
             if self.says(words) {
                 return;
@@ -697,7 +702,7 @@ fn an_input_with_no_variable_is_in_check_once_and_every_forced_input_is_released
 }
 
 impl Rig {
-    fn input(&mut self, name: &str) -> (bool, Part, u32) {
+    pub(super) fn input(&mut self, name: &str) -> (bool, Part, u32) {
         let project = self.s.h.state().project().unwrap().clone();
         let session = &mut self.s.h.state_mut().cad.session;
         let of = |t: &Trial| {
@@ -1008,7 +1013,7 @@ fn pointing_at_a_selector_says_its_position_and_what_a_click_does() {
 
 impl Rig {
     /// The thing called `name`, of a trial.
-    fn thing(&mut self, name: &str) -> Thing {
+    pub(super) fn thing(&mut self, name: &str) -> Thing {
         let project = self.s.h.state().project().unwrap().clone();
         let session = &mut self.s.h.state_mut().cad.session;
         let of = |t: &Trial| t.things().into_iter().find(|thing| t.name(*thing) == name).unwrap_or_else(|| panic!("no {name}"));
@@ -1016,13 +1021,13 @@ impl Rig {
     }
 
     /// The tick of that name in the open right-click.
-    fn tick(&mut self, name: &str) {
+    pub(super) fn tick(&mut self, name: &str) {
         self.s.h.get_by_role_and_label(Role::CheckBox, name).click();
         self.s.wait(1);
     }
 
     /// Whether the open right-click has it, and whether it can be done.
-    fn offers(&self, what: &str) -> Option<bool> {
+    pub(super) fn offers(&self, what: &str) -> Option<bool> {
         self.s.h.query_all_by_label(what).next().map(|n| !n.accesskit_node().is_disabled())
     }
 }

@@ -15,7 +15,7 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::Arc;
 use std::time::Duration;
 
-use ecad_app::simulation::plc_link::way::{PlcWay, ThisComputer};
+use ecad_app::plc_link::way::{PlcWay, ThisComputer};
 use ecad_plc_link::address::{Address, AdsAddress, Approved};
 use ecad_plc_link::plc::{Assignment, Channel, CycleNames, PlcConnection, PlcDriver, PlcReader, PlcState, Trouble, Variable, VariableKind};
 use ecad_plc_link::value::{Value, ValueType};

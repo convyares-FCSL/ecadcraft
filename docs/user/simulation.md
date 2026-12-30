@@ -518,7 +518,8 @@ There are two steps, and a button for each:
 **Connect** matches the names too. A channel whose variable the program has keeps it. One with no variable, or one the program does not have, gets the
 variable whose name is clearly like its text: "Pump runs" gets `diPumpRuns`. A line says how many, with **Undo** for all of them and **Show**.
 
-It stays connected until you press **Disconnect** or close the project, whether a circuit is tried or not. When the PLC goes away the line says so, and it
+It stays connected until you press **Disconnect** or close the project, whether a circuit is tried or not. The PLC workspace has the same **Setup**, **Connect** and
+**Disconnect**, and the same connection. When the PLC goes away the line says so, and it
 connects again by itself. When the program is changed the names are read again.
 
 ### Go live
@@ -549,7 +550,7 @@ meanwhile.
 
 - **A name that is not in the list:** type the whole name, and Enter. Constants and the variables of TwinCAT's own libraries are not listed. Without a connection
   the list has the names that were read last.
-- It is the PLC variable of the channel, the same as in the PLC workspace. The variable that the channel had goes back to 0.
+- It is the PLC variable of the channel, the same as in the PLC workspace, which [offers the names too](plc.md#the-names-of-your-own-plc). The variable that the channel had goes back to 0.
 - **Suggestions:** **Use** is there where a likely name was not taken, after an undo for example.
 - **On:** switch a channel off that you don't want, or all of them with **All channels off**, live or not. An output that is off you work by hand.
 - **Analogue values:** a whole number is the raw value, 0 to 32767 over the range of the signal, or -32767 to 32767 for -10 to 10 V. A `REAL` is the

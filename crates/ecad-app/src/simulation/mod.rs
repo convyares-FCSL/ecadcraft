@@ -12,7 +12,7 @@
 //! - The line over the page ([`bar`]) says what goes on; the cards at the right ([`panel`]) are **Operate** and **Watch** ([`lists`]),
 //!   a test built step by step ([`script`], of ready-made [`blocks`], shown as a [`step_list`]; how it went is said by [`stands`]) and what is wrong ([`check`]); the
 //!   [`graph`] at the foot of the page has what things did over time.
-//! - The trial can be joined to a person's own PLC program ([`plc_link`]).
+//! - The trial can be joined to a person's own PLC program ([`crate::plc_link`]).
 //! - It repaints only while something moves, at most 30 times a second; a running circuit with nothing moving on the page ten times, for
 //!   its clock.
 //! - What it shows, its lists and the supply a person gave are the window's own, never the project's.
@@ -31,12 +31,11 @@ pub(crate) mod mouse;
 pub(crate) mod paint;
 pub(crate) mod panel;
 mod pickers;
-pub mod plc_link;
 mod ribbon;
 pub(crate) mod scene;
 pub mod script;
 mod sentence;
-mod slider;
+pub(crate) mod slider;
 mod stands;
 mod step_list;
 mod steps;
@@ -121,8 +120,6 @@ pub struct Simulation {
     pub(crate) manage: Box<manage::Manage>,
     /// The form of a kind, while it is open.
     giving: Option<Box<kind::Giving>>,
-    /// The link to a PLC. On the heap as Manage is.
-    pub(crate) plc: Box<plc_link::PlcLink>,
     /// What was clicked on the page last.
     last: Option<Thing>,
     lists: lists::Lists,
@@ -165,7 +162,6 @@ impl Default for Simulation {
             graph: Default::default(),
             manage: Default::default(),
             giving: None,
-            plc: Default::default(),
             last: None,
             lists: Default::default(),
             scene: None,
@@ -214,6 +210,21 @@ impl App {
     /// Whether a circuit is being tried.
     pub fn is_simulating(&self) -> bool {
         self.simulation.is_on
+    }
+
+    /// Whether time passes for the trial, and no test drives it: what goes on in it goes over a link to a PLC.
+    pub(crate) fn is_trial_going(&self) -> bool {
+        self.simulation.now.is_running && !self.simulation.now.is_testing
+    }
+
+    /// Whether a test works the circuit.
+    pub(crate) fn is_trial_testing(&self) -> bool {
+        self.simulation.now.is_testing
+    }
+
+    /// Which trial it is, counted. `None`: nothing is tried.
+    pub(crate) fn trial_serial(&self) -> Option<u64> {
+        self.simulation.is_on.then_some(self.simulation.serial)
     }
 
     /// What of a trial the page shows, also of the next.
@@ -309,7 +320,6 @@ impl App {
             if self.simulation.is_on {
                 self.stop_simulation();
             }
-            self.simulation.plc.close_windows();
             // Tests that run stop there too.
             self.simulation.manage.batch = None;
             if !self.project_open() {
@@ -419,7 +429,7 @@ impl App {
 
     /// Begins to try the circuit as it is drawn, set up as the project's settings have it. What these do not say of the supply and of devices
     /// is as the test that is open has it.
-    fn start_simulation(&mut self, is_running: bool) {
+    pub(crate) fn start_simulation(&mut self, is_running: bool) {
         let settings = self.simulation_view().setup;
         let test = &self.simulation.script.script().setup;
         let kinds = kinds_over(&settings.kinds, &test.kinds);
@@ -509,10 +519,10 @@ impl App {
             check: check::Check { of: None, ..was.check },
             manage: was.manage,
             giving: was.giving,
-            plc: Box::new(was.plc.without_trial()),
             ..Default::default()
         };
         self.simulation.bar.supply = was.bar.supply;
+        *self.plc_link = std::mem::take(&mut *self.plc_link).without_trial();
     }
 
     /// Escape in Simulation: closes what is open over the page, then ends cutting. Whether it did something.
@@ -611,7 +621,7 @@ impl App {
         let is_near = slider::fits(xf.scale);
         let read = |t: &Trial| (scene::beside(t, &picture.symbols), if is_near { slider::handles(t, &picture.symbols) } else { Vec::new() });
         let (beside, handles) = self.trial(|_, t| read(t)).unwrap_or_default();
-        let plc = self.simulation.plc.on_page(&picture.symbols, ui.painter(), xf.scale);
+        let plc = self.plc_link.on_page(&picture.symbols, ui.painter(), xf.scale);
         let Ok(st) = self.cad.session.state() else { return false };
         let given = scene::Given {
             page,
@@ -632,7 +642,7 @@ impl App {
         let painter = ui.painter_at(rect.intersect(page_rect));
         let now = paint::Moment { circuit_ms: self.simulation.now.ms, window_s: ui.ctx().input(|i| i.time), flow: shows.flow };
         paint::paint(&painter, &xf, sheet, &made, (&picture, looks), (now, &self.simulation.mouse.hands));
-        plc_link::marks::paint(&painter, &xf, sheet, &made.plc);
+        crate::plc_link::marks::paint(&painter, &xf, sheet, &made.plc);
         if let Some(at) = self.simulation.mouse.on_symbol(&picture) {
             paint::outline(&painter, &xf, sheet, &at);
         }
