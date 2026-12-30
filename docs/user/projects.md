@@ -119,7 +119,7 @@ drawn and set comes along, and what was true of that job only starts empty.
 | The pages with their titles, folders and backgrounds, the title blocks and images | The title, project number, drawing number, customer, site and status |
 | The devices with their tags, parts and links, the wires with their numbers, the cables, terminal strips and connectors | The history, with its branches and checkpoints |
 | The PLC and its channels | The revisions, and the revision clouds on the pages |
-| The panel layout, with its enclosures and loose parts | The order quantities you typed |
+| The panel layout, with its enclosures and loose parts | Each **Order qty** you typed |
 | The locations and functions | The checks you ignored |
 | The settings, the standard, the project's own styles and symbols, and the logo | The values of your own fields, on every kind of object and in the title block. Their names stay |
 | The company, unless you type another, and the cover's notes | The link to a 3D model |

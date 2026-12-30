@@ -9,8 +9,9 @@ use serde_json::{Value, json};
 use super::template_fields::{EMPTIED, KEPT};
 use crate::common::{H, close_all, reopen, tmp_dir};
 use ecad_canvas::Session;
+use ecad_electrical::template::{emptied, is_own_field};
 use ecad_engine::cables::views::Settings;
-use ecad_engine::template::{emptied, is_own_field, start_from};
+use ecad_engine::template::start_from;
 use ecad_model::Document;
 
 // ---------------------------------------------------------------- every stored field has its place in the table
@@ -82,10 +83,10 @@ fn declared(file: &str, text: &str, types: &mut BTreeMap<String, Vec<Declared>>,
                             inside.split(", ").filter_map(|f| f.trim().split_once(": ")).map(|(n, of)| (format!("{variant}.{n}"), of.into())),
                         );
                     }
-                } else if let Some(of) = after.strip_prefix(": ").filter(|_| at == depth + if is_enum { 8 } else { 4 }) {
-                    if !std::mem::take(&mut skipped) {
-                        fields.push((if is_enum { format!("{variant}.{first}") } else { first }, of.to_string()));
-                    }
+                } else if let Some(of) = after.strip_prefix(": ").filter(|_| at == depth + if is_enum { 8 } else { 4 })
+                    && !std::mem::take(&mut skipped)
+                {
+                    fields.push((if is_enum { format!("{variant}.{first}") } else { first }, of.to_string()));
                 }
             }
         }
