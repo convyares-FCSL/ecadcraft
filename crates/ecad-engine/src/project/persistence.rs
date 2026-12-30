@@ -158,6 +158,7 @@ impl Project {
     /// # Errors
     /// As [`Project::save_to_file`], with the project's name: "`<name>` was not saved: …".
     pub(crate) fn save_pending(&mut self, pg: &mut Pages<'_>) -> Result<(), ProjectFileError> {
+        self.first_file_now(pg).map_err(|e| ProjectFileError::Io(e.to_string()))?;
         self.settle_write(pg);
         // A branch action writes to the file itself, so the lock is asked for even with nothing to save.
         if !self.unsaved() && self.storage.file.lock().is_none_or(|(_, l)| l.held()) {
@@ -312,6 +313,9 @@ impl Project {
     /// failure to write.
     pub(crate) fn save_to_file(&mut self, pg: &mut Pages<'_>, path: Option<&str>, save_as: bool) -> Result<Value, ProjectFileError> {
         self.settle_write(pg);
+        if path.is_none() && !save_as {
+            self.first_file_now(pg).map_err(|e| ProjectFileError::Io(e.to_string()))?;
+        }
         let r = match path.filter(|p| !p.trim().is_empty()) {
             Some(p) => self.save_as_now(pg, p),
             None if save_as => self.save_as_now(pg, ""),

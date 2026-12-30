@@ -14,6 +14,14 @@ save, also when you close. This guide says how your work is kept and how to get 
   project's name until the file has everything, and then closes by itself. **Cancel** there goes back to the project.
 - The file keeps the whole history of the project, not only its last state.
 
+### A new project
+
+- **New project left as its dialog offers it** (name, folder and standard) has no file until you change something. The first
+  change makes `Untitled.ecadproj` in the folder for new projects, and the bottom bar says its name. Close it unchanged and it
+  leaves nothing.
+- **One you give a name, another folder or another project's standard**, and one made from a sample, has its file at once.
+- A name that is taken gets a number, `Untitled 2.ecadproj`. No file is ever replaced.
+
 ## The save state
 
 It is at the left of the bottom bar. Rest the pointer on it for the whole sentence.
@@ -25,7 +33,7 @@ It is at the left of the bottom bar. Rest the pointer on it for the whole senten
 | **Saved hh:mm** | the file has everything since that time |
 | **Copying to** *name*… | **Save As…** is making the new file; go on working |
 | **Not in the file yet** | the file cannot be written just now; the reason is in its text |
-| **No file yet** | the project's file could not be made; your changes are kept in ECAD's settings folder |
+| **No file yet** | nothing in the new project has been changed yet, and the first change makes its file. After a change: the file could not be made; your changes are kept in ECAD's settings folder, and ECAD tries again every few seconds |
 | **Read-only** | the file cannot be changed from here ([Projects](projects.md), "Read-only projects") |
 
 **Ctrl+S** says the same in the bottom bar, `All changes are saved.` or what is wrong. It writes nothing.
