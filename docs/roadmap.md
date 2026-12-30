@@ -317,7 +317,7 @@ share is changed once, first; then the workspaces one by one.
 | DEV-89 W | **Parts list** and **Purchase list** each a tab of its own on the ribbon, beside Devices: Devices to look after devices, Parts list for the BOM, Purchase list to buy. **Save as Excel** and **Copy as CSV** go from the panel; **Export** on the ribbon does both | Built ([how](user/reports.md#the-purchase-list)); the Checks list's two exports are on its ribbon too | Owner |
 | DEV-90 W | An order of your own for the Parts list and the Purchase list: item numbers you type or drag, and groups you name (enclosure, AC, DC, PLC). A new item waits under **Not grouped**, or under **Consumables** if it is one; an item need not be a device, such as a licence. Group by never moves a column. The Item number on the panel's BOM labels follows. Stores | Built ([how](user/reports.md#an-order-of-your-own)): **New group** and **My groups** on the ribbon, rows dragged or numbered in both lists | Owner |
 | DEV-92 W | The unit, the pack size and the quantity to order of a device's part changed in the Parts list itself, with one line that says how they work together: bought each, by the metre or by the pack, and a pack size asked for only when it is by the pack. Stores | Built ([how](user/reports.md#each-by-the-metre-or-by-the-pack)): on the row in both lists, for one row or several | Owner |
-| DEV-95 | The heading **Consumables, +CP1** of a parts list grouped by location, in French and in German | Read in English; the test of every workspace in both languages (`settings::languages`) fails on it | Building CHK-65 |
+| DEV-95 W | The heading **Consumables, +CP1** of a parts list grouped by location, in French and in German | Built | Building CHK-65 |
 
 **Terminals**
 
