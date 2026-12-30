@@ -1,8 +1,8 @@
-//! No `unsafe` anywhere in the repository's Rust, with one exception: the WebAssembly glue wit-bindgen generates
-//! for the SolidCraft plugin ([`GENERATED_GLUE`]), a crate outside ECAD's workspace. ECAD's workspace forbids
-//! `unsafe_code`, so the compiler already refuses it there; this guard covers every other Rust file the
-//! repository tracks (the plugins are outside the workspace), and refuses a lint allowance for it as well as the code
-//! itself.
+//! No `unsafe` anywhere in the repository's Rust, but in two files ([`ALLOWED`]): the WebAssembly glue wit-bindgen generates
+//! for the SolidCraft plugin, a crate outside ECAD's workspace, and the module of `twincat-ads` that calls TwinCAT's own library.
+//! ECAD's workspace forbids `unsafe_code`, so the compiler already refuses it there; `twincat-ads` denies it, which a module could
+//! lift. This guard covers every other Rust file the repository tracks, the other files of `twincat-ads` and the plugins included, and
+//! refuses a lint allowance for it as well as the code itself.
 //!
 //! Textual, like the other guards: every tracked or new `.rs` file (`git ls-files`), outside `//` comments. It looks
 //! for an allowance of the `unsafe_code` lint and for the keyword opening a block, function, impl, trait or extern
@@ -11,8 +11,9 @@
 use std::path::Path;
 use std::process::Command;
 
-/// The one file allowed `unsafe`: generated Component Model glue, no hand-written code.
-pub(crate) const GENERATED_GLUE: &str = "plugins/solidcraft/plugin/src/bindings.rs";
+/// The files allowed `unsafe`: the generated Component Model glue, with no hand-written code, and the calls into TwinCAT's library.
+/// Each is one file by its full path; a module beside it or below it is not allowed.
+const ALLOWED: [&str; 2] = ["plugins/solidcraft/plugin/src/bindings.rs", "crates/twincat-ads/src/dll.rs"];
 
 /// The keyword, written so this file does not match itself.
 const KEYWORD: &str = concat!("un", "safe");
@@ -51,20 +52,25 @@ pub(crate) fn violations(repo: &Path) -> Result<Vec<String>, String> {
         return Err(format!("git ls-files failed: {}", String::from_utf8_lossy(&out.stderr)));
     }
     let mut problems = Vec::new();
-    for rel in String::from_utf8_lossy(&out.stdout).lines().filter(|p| *p != GENERATED_GLUE) {
+    for rel in String::from_utf8_lossy(&out.stdout).lines() {
         let Ok(text) = std::fs::read_to_string(repo.join(rel)) else { continue };
-        for (n, line) in text.lines().enumerate() {
-            if let Some(what) = finding(line) {
-                problems.push(format!("{rel}:{}: {what}; the only unsafe allowed is the generated glue in {GENERATED_GLUE}", n + 1));
-            }
-        }
+        problems.extend(file_problems(rel, &text));
     }
     Ok(problems)
 }
 
+/// The problems of one file, `rel` being its path from the repository's root.
+fn file_problems(rel: &str, text: &str) -> Vec<String> {
+    if ALLOWED.contains(&rel) {
+        return Vec::new();
+    }
+    let found = text.lines().enumerate().filter_map(|(n, line)| finding(line).map(|what| (n + 1, what)));
+    found.map(|(n, what)| format!("{rel}:{n}: {what}; it is allowed only in {}", ALLOWED.join(" and "))).collect()
+}
+
 #[cfg(test)]
 mod tests {
-    use super::finding;
+    use super::{file_problems, finding};
 
     /// Blocks, functions, impls and allowances are found; the word in a comment, a name or a forbid is not.
     #[test]
@@ -81,6 +87,28 @@ mod tests {
         }
         for not in [format!("// {k} {{ }}"), format!("#![forbid({k}_code)]"), format!("let {k}_count = 1;"), format!("deny({k}_code)")] {
             assert!(finding(&not).is_none(), "{not}");
+        }
+    }
+
+    /// The two files are allowed by their full path, and nothing else is: no second file, no second module of the same crate.
+    #[test]
+    fn unsafe_code_is_allowed_in_two_files_only() {
+        let k = super::KEYWORD;
+        let text = format!("#![allow({k}_code)]\nfn f() {{ {k} {{ x() }} }}\n");
+        for allowed in ["plugins/solidcraft/plugin/src/bindings.rs", "crates/twincat-ads/src/dll.rs"] {
+            assert!(file_problems(allowed, &text).is_empty(), "{allowed}");
+        }
+        for refused in [
+            "crates/twincat-ads/src/lib.rs",
+            "crates/twincat-ads/src/connection.rs",
+            "crates/twincat-ads/src/dll/more.rs",
+            "crates/twincat-ads/src/dll2.rs",
+            "crates/twincat-ads/tests/all/dll.rs",
+            "crates/ecad-plc-link/src/dll.rs",
+            "apps/ecad-desktop/src/twincat.rs",
+            "plugins/other/crates/twincat-ads/src/dll.rs",
+        ] {
+            assert_eq!(file_problems(refused, &text).len(), 2, "{refused}");
         }
     }
 }

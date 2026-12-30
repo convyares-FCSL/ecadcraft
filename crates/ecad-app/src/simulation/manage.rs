@@ -1,12 +1,12 @@
-//! **Manage**: the tests ([`tests_part`]), what came of them and the PDF of that ([`export`], of what [`results`] keeps), and how the circuit is
-//! set up ([`settings`]), where the page stands on Live.
+//! **Manage**: the tests ([`tests_part`]), what came of them and the PDF of that ([`export`], of what [`results`] keeps), the names of a
+//! person's own PLC ([`super::plc_link::names`]), and how the circuit is set up ([`settings`]), where the page stands on Live.
 //!
 //! # Semantics
 //! - The trial on Live goes on, or stands as it was.
 //! - What is typed here is held against the drawing as it is now ([`Reading`]), whether a trial runs or not.
 //! - Tests are run here without the page ([`Batch`]), some milliseconds in each frame, so that the window never stands still. Leaving
 //!   Simulation ends them.
-//! - Each of the three has buttons of its own in the ribbon, and none of them changes what another shows. **Export PDF** found by its name leads
+//! - Each of the four has buttons of its own in the ribbon, and none of them changes what another shows. **Export PDF** found by its name leads
 //!   to Results from anywhere.
 //! - It is the window's own state on this computer, and what a person adds to the project is there too ([`super::in_project`]).
 
@@ -18,7 +18,7 @@ mod settings;
 mod step_table;
 mod tests_part;
 
-pub(super) use tests_part::named;
+pub(super) use tests_part::{framed, named};
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -59,10 +59,12 @@ pub(crate) enum Part {
     #[default]
     Tests,
     Results,
+    /// Which variable of a PLC each channel is ([`super::plc_link::names`]).
+    Plc,
     Settings,
 }
 
-const PARTS: [Part; 3] = [Part::Tests, Part::Results, Part::Settings];
+const PARTS: [Part; 4] = [Part::Tests, Part::Results, Part::Plc, Part::Settings];
 
 /// The drawing as it is now, as a circuit with the names of its things.
 pub(crate) struct Reading {
@@ -177,6 +179,19 @@ pub(super) fn renew<S: TableSource>(table: &mut Table<S::Key>, source: &S) {
     table.update(source, Changed::All);
 }
 
+impl super::Simulation {
+    /// Brings the marks of the list that Manage shows up to date; the row whose checks were asked for.
+    pub(crate) fn follow_marks(
+        &mut self, doc: &ecad_model::Document, marks: Option<&ecad_electrical::checks::marks::Marks>,
+    ) -> Option<crate::checks::column::Asked> {
+        match self.manage.part {
+            Part::Plc => self.plc.names.follow_marks(doc, marks),
+            Part::Settings => self.manage.settings.follow_marks(doc, marks),
+            Part::Tests | Part::Results => None,
+        }
+    }
+}
+
 impl App {
     /// The drawing as it is now, read again where it changed. `None`: no project is open, or it is busy.
     pub(super) fn drawn(&mut self) -> Option<Arc<Reading>> {
@@ -288,6 +303,8 @@ impl App {
             | SimulationRun::Cut
             | SimulationRun::SupplyLost
             | SimulationRun::MendAll
+            | SimulationRun::ReleaseAll
+            | SimulationRun::Plc(_)
             | SimulationRun::Flow
             | SimulationRun::Potentials
             | SimulationRun::Figures
@@ -340,6 +357,8 @@ impl App {
             | SimulationRun::Cut
             | SimulationRun::SupplyLost
             | SimulationRun::MendAll
+            | SimulationRun::ReleaseAll
+            | SimulationRun::Plc(_)
             | SimulationRun::Flow
             | SimulationRun::Potentials
             | SimulationRun::Figures
@@ -409,12 +428,14 @@ impl App {
             ui.add_space(space::M);
             ui.horizontal(|ui| {
                 ui.set_min_height(size::CONTROL);
-                let words = [tr!("simulation.manage.tests"), tr!("simulation.manage.results"), tr!("publish.settings")];
+                let words =
+                    [tr!("simulation.manage.tests"), tr!("simulation.manage.results"), tr!("shell.workspace.plc_tab"), tr!("publish.settings")];
                 let mut at = PARTS.iter().position(|p| *p == self.simulation.manage.part).unwrap_or(0);
                 Segmented::new(&mut at, &words).name("ecad.simulation.manage.part").show(ui);
                 self.simulation.manage.part = PARTS.get(at).copied().unwrap_or_default();
                 let how = match self.simulation.manage.part {
                     Part::Results => tr!("simulation.export.how"),
+                    Part::Plc => tr!("simulation.plc.manage_how"),
                     Part::Tests | Part::Settings => tr!("simulation.manage.where"),
                 };
                 prim::note(ui, how, Tone::Neutral);
@@ -428,6 +449,7 @@ impl App {
             match self.simulation.manage.part {
                 Part::Tests => self.tests_part(ui, &reading),
                 Part::Results => self.results_part(ui),
+                Part::Plc => self.plc_part(ui, &reading),
                 Part::Settings => self.settings_part(ui, &reading),
             }
         });

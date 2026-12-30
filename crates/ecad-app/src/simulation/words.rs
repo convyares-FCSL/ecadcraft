@@ -1,6 +1,6 @@
 //! What a trial says in words, in the language shown.
 
-use ecad_engine::simulation::things::Reading;
+use ecad_engine::simulation::things::{Positions, Reading};
 use ecad_engine::simulation::{NotBegun, NotDone};
 use ecad_simulation::page::Offer;
 use ecad_simulation::record::{Change, Row, Shown};
@@ -21,6 +21,7 @@ pub(crate) fn refusal(why: &Refusal) -> String {
 pub(crate) fn not_done(why: &NotDone) -> String {
     match why {
         NotDone::TestRuns => tr!("simulation.test_runs").to_string(),
+        NotDone::PlcWorks => tr!("simulation.plc_works").to_string(),
         NotDone::Refused(why) => said(&why.sentence()),
     }
 }
@@ -52,6 +53,28 @@ pub(crate) fn offer(o: &Offer, takes: Option<&Span>) -> String {
     }
     // The rest are whole phrases, found by their English.
     crate::text::label(&o.to_string()).to_string()
+}
+
+/// What the drawing calls a position, else its number from 1.
+fn position(of: &Positions, at: u32) -> String {
+    let name = usize::try_from(at).ok().and_then(|at| of.names.get(at)).cloned();
+    name.unwrap_or_else(|| tr!("simulation.tip.position", n = (at + 1).to_string()))
+}
+
+/// Where a selector stands.
+pub(crate) fn at_position(of: &Positions) -> String {
+    tr!("simulation.tip.at_position", position = position(of, of.at))
+}
+
+/// Where an offer turns a selector to. `None`: it does something else.
+pub(crate) fn turned_by(o: &Offer, of: &Positions) -> Option<String> {
+    let to = match o.act {
+        Act::Turn { position, .. } => position,
+        // One of two positions is at the other after each press.
+        Act::Press(_) => 1 - of.at.min(1),
+        _ => return None,
+    };
+    Some(tr!("simulation.tip.turn_to", position = position(of, to)))
 }
 
 /// `5.2 bar`, or that there is none.

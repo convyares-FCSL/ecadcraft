@@ -8,10 +8,12 @@ use ecad_electrical::devices::tags;
 use ecad_electrical::plc::{channels, edit};
 use ecad_electrical::references::devices::classify::connection_point_points;
 use ecad_electrical::styles::wire::WireDraws;
+use ecad_electrical::symbols::catalogue::of_definition;
 use ecad_electrical::symbols::reps;
 use ecad_model::connectivity::derive::connection_point_position;
 use ecad_model::connectivity::wiring::{PotentialDef, PotentialKind};
 use ecad_model::naming::words::Word;
+use ecad_model::objects::behaviour::FunctionKind;
 use ecad_model::palette::{Color, Sheet};
 use ecad_model::{ConnectionPointId, DeviceId, Form, PageId, PotentialId, Pt, Subject, Wire, WireId};
 use ecad_simulation::held::Held;
@@ -39,6 +41,15 @@ pub enum Control {
     Turn { at: u32, positions: u32 },
     /// It is set to a value: a sensor that gives one, an analogue output.
     Value { at: f64, takes: Span },
+}
+
+/// The positions of a selector.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Positions {
+    /// The one it stands in, counted from 0.
+    pub at: u32,
+    /// What the drawing calls them. Empty: it does not say.
+    pub names: Vec<String>,
 }
 
 /// What a thing shows.
@@ -294,6 +305,32 @@ impl Trial {
         }
     }
 
+    /// The inputs of PLC cards that a person has read something.
+    fn forced(&self) -> impl Iterator<Item = (Part, u32)> {
+        let run = self.run();
+        let devices = run.circuit().devices.iter().enumerate();
+        let cards = devices.filter_map(|(at, device)| if let Some(Kind::Card(card)) = &device.kind { Some((Part(at), card)) } else { None });
+        let inputs = cards.flat_map(|(part, card)| {
+            let digital = card.inputs.iter().map(|input| input.channel);
+            digital.chain(card.value_inputs.iter().map(|input| input.channel)).map(move |channel| (part, channel))
+        });
+        inputs.filter(|(part, channel)| run.forced(*part, *channel).is_some() || run.forced_to(*part, *channel).is_some())
+    }
+
+    /// Whether an input of a PLC card is forced.
+    pub fn is_forcing(&self) -> bool {
+        self.forced().next().is_some()
+    }
+
+    /// Lets go of every input of a PLC card that is forced: each reads its signal again.
+    ///
+    /// # Errors
+    /// While a test runs.
+    pub fn release_all(&mut self) -> Result<(), NotDone> {
+        let forced: Vec<(Part, u32)> = self.forced().collect();
+        forced.into_iter().try_for_each(|(device, channel)| self.act(Act::Force { device, channel, value: None }))
+    }
+
     /// `thing` as it is kept for the next trial.
     pub fn kept(&self, thing: Thing) -> Option<Kept> {
         self.named.id(thing)
@@ -323,6 +360,33 @@ impl Project {
             }),
         };
         words.unwrap_or_default()
+    }
+
+    /// The positions of a selector, as the trial works it. `None`: it is none.
+    ///
+    /// # Semantics
+    /// One that is drawn as a selector has two. Their names are the drawing's where its description has as many of them, with a stroke between:
+    /// `Hand / Auto`, the one it begins in first.
+    pub fn trial_positions(&self, trial: &Trial, thing: Thing) -> Option<Positions> {
+        use ecad_simulation::model::Hand;
+        let Thing::Part(part) = thing else { return None };
+        let doc = self.ledger.document();
+        let device = trial.run().circuit().devices.get(part.0)?;
+        let (count, at) = match (device.kind.as_ref()?, trial.run().state(part)?) {
+            (Kind::Hand(Hand::Turns { positions }), State::At { position }) => (*positions, position),
+            (Kind::Hand(Hand::Stays), state) => (2, u32::from(state == State::On)),
+            _ => return None,
+        };
+        let said = tags::description(doc, device.id);
+        let names: Vec<String> = said.split('/').map(|name| name.trim().to_owned()).filter(|name| !name.is_empty()).collect();
+        let has_names = u32::try_from(names.len()) == Ok(count);
+        // An emergency stop stays too, and has no positions to speak of; a built-in symbol that stays is never one. One of more positions counts them as a test does, from 0.
+        let is_selector = || {
+            let lead = reps::lead(doc, device.id).and_then(|rep| doc.representations().get(&rep));
+            let symbol = lead.and_then(|rep| tags::rep_definition(doc, rep)).map(|(symbol, _)| symbol);
+            count == 2 && symbol.is_some_and(|symbol| symbol.behaviour.main.kind == Some(FunctionKind::Switch) && of_definition(symbol).is_some())
+        };
+        (has_names || is_selector()).then(|| Positions { at, names: if has_names { names } else { Vec::new() } })
     }
 
     /// Where `thing` of the circuit `trial` is drawn: its main symbol, on `near` when that is not told or drawn there.

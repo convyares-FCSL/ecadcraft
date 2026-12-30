@@ -25,6 +25,7 @@ use ecad_text_macros::tr;
 use ecad_widgets::tokens::hue::{self, Hue};
 
 use super::paint::{cut_mm, own_channels};
+use super::plc_link::marks;
 use super::slider::{self, Handle, Place, Slider};
 use super::words;
 
@@ -49,6 +50,8 @@ const ALONG: f64 = 4.0;
 const NO_VOLTS: f64 = 0.5;
 /// Two ends of lines that are one.
 const GRID: f64 = 20.0;
+/// How far a curve may be from the straight pieces it is taken for, in millimetres.
+const CURVE: f64 = 0.2;
 /// As many lines as make a joint.
 const MEET: usize = 3;
 
@@ -152,6 +155,7 @@ struct Key {
     conductors: Arc<Conductors>,
     notes: Vec<Says>,
     handles: Vec<Handle>,
+    plc: Vec<marks::Wanted>,
     scale: f64,
     sheet: &'static str,
     shows: [bool; 2],
@@ -166,6 +170,8 @@ pub(crate) struct Given<'a> {
     pub(crate) beside: &'a Beside,
     /// What a slider sets, where the page is near enough for one.
     pub(super) handles: &'a [Handle],
+    /// What the channels are in the PLC the trial is joined to.
+    pub(crate) plc: &'a [marks::Wanted],
     pub(crate) colours: &'a BTreeMap<PotentialId, Color>,
     pub(crate) sheet: &'static Sheet,
     pub(crate) potentials: bool,
@@ -186,6 +192,7 @@ pub(crate) struct Scene {
     pub(crate) notes: Vec<Note>,
     pub(crate) cuts: Vec<CutMark>,
     pub(crate) sliders: Vec<Slider>,
+    pub(crate) plc: Vec<marks::Placed>,
 }
 
 fn cell(p: Pt) -> (i64, i64) {
@@ -204,6 +211,7 @@ impl Scene {
             && (k.scale - given.scale).abs() < f64::EPSILON * given.scale.abs()
             && k.notes == notes
             && k.handles == given.handles
+            && k.plc == given.plc
     }
 
     /// `was`, or a new one where something changed.
@@ -234,18 +242,19 @@ impl Scene {
         for line in given.picture.conductors.lines.iter().filter(|l| !l.live && !l.looped && l.flow.is_some()) {
             live.push(Live { points: line.points.clone(), colour: given.sheet.ink_2, flow: line.flow });
         }
-        let (notes, cuts, sliders) = notes(given, &said, single);
+        let (notes, cuts, sliders, plc) = notes(given, &said, single);
         let key = Key {
             page: given.page,
             drawing: (given.drawing.1, given.drawing.2),
             conductors: given.picture.conductors.clone(),
             notes: said,
             handles: given.handles.to_vec(),
+            plc: given.plc.to_vec(),
             scale: given.scale,
             sheet: given.sheet.word,
             shows: [given.potentials, given.figures],
         };
-        Scene { key, live, ends, notes, cuts, sliders }
+        Scene { key, live, ends, notes, cuts, sliders, plc }
     }
 
     /// The page it is of.
@@ -338,6 +347,21 @@ impl Room {
         self.taken.push(boxed(at, size));
         Some(at)
     }
+
+    /// Room with `taken` in it, and no lines yet.
+    pub(super) fn of(taken: Vec<Box2>) -> Room {
+        Room { taken, legs: Vec::new() }
+    }
+
+    /// The lines that nothing may cover from now on.
+    pub(super) fn lines_are(&mut self, lines: Vec<[Pt; 2]>) {
+        self.legs = lines;
+    }
+
+    /// [`Room::take`], with the box it took.
+    pub(super) fn take_box(&mut self, size: [f64; 2], places: impl IntoIterator<Item = Pt>) -> Option<Box2> {
+        self.take(size, places).map(|at| boxed(at, size))
+    }
 }
 
 /// Where the value of a channel can stand whose point is at `at`: beside its wire, further and further from the card.
@@ -413,11 +437,22 @@ impl Handle {
     }
 }
 
-fn notes(given: &Given<'_>, said: &[Says], single: Color) -> (Vec<Note>, Vec<CutMark>, Vec<Slider>) {
+/// The straight pieces of all that is drawn on a page but its texts.
+fn drawn_lines(drawing: &Drawing) -> Vec<[Pt; 2]> {
+    let (mut lines, mut areas) = (Vec::new(), Vec::new());
+    let shapes = drawing.model.iter().filter(|e| e.kind.text().is_none());
+    shapes.flat_map(|e| e.kind.prims()).for_each(|piece| piece.trace(CURVE, &mut lines, &mut areas));
+    let all = lines.iter().chain(&areas);
+    let pieces = all.flat_map(|points| points.iter().zip(points.iter().skip(1)));
+    pieces.map(|(a, b)| [Pt::new(a.x, a.y), Pt::new(b.x, b.y)]).collect()
+}
+
+fn notes(given: &Given<'_>, said: &[Says], single: Color) -> (Vec<Note>, Vec<CutMark>, Vec<Slider>, Vec<marks::Placed>) {
     let drawing = given.drawing.0;
     let texts = drawing.model.iter().filter(|e| e.kind.text().is_some()).map(|e| entity_bounds(drawing, e, 0)).filter(|b| !b.is_empty());
-    let mut taken: Vec<Box2> = texts.map(|b| Box2 { lo: Pt::new(b.min.x, b.min.y), hi: Pt::new(b.max.x, b.max.y) }).collect();
-    taken.extend(given.picture.symbols.iter().map(|s| s.at));
+    let mut taken: Vec<Box2> = given.picture.symbols.iter().map(|s| s.at).collect();
+    let of_symbols = taken.len();
+    taken.extend(texts.map(|b| Box2 { lo: Pt::new(b.min.x, b.min.y), hi: Pt::new(b.max.x, b.max.y) }));
     let conductors = &given.picture.conductors;
     let legs = conductors.lines.iter().flat_map(|l| l.points.iter().zip(l.points.iter().skip(1)).map(|(a, b)| [*a, *b])).collect();
     let mut room = Room { taken, legs };
@@ -444,8 +479,16 @@ fn notes(given: &Given<'_>, said: &[Says], single: Color) -> (Vec<Note>, Vec<Cut
             out.push(Note { at, text: text.clone(), tone: *tone });
         }
     }
+    // What the drawing's own values left, before the volts and amps.
+    let plc = if given.plc.is_empty() {
+        Vec::new()
+    } else {
+        // They stand on the card, between its lines and its texts.
+        marks::place(given.plc, room.taken.get(of_symbols..).unwrap_or_default().to_vec(), &drawn_lines(drawing))
+    };
+    room.taken.extend(plc.iter().map(|mark| mark.at));
     if !given.figures {
-        return (out, cuts, sliders);
+        return (out, cuts, sliders, plc);
     }
     let mut figures: Vec<_> = conductors.figures.iter().collect();
     // Those with little room choose first.
@@ -471,5 +514,5 @@ fn notes(given: &Given<'_>, said: &[Says], single: Color) -> (Vec<Note>, Vec<Cut
             out.push(Note { at, text, tone: Tone::Figure(colour.unwrap_or(single)) });
         }
     }
-    (out, cuts, sliders)
+    (out, cuts, sliders, plc)
 }

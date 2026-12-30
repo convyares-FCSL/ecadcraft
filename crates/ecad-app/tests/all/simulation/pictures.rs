@@ -16,13 +16,13 @@ use crate::canvas::mouse::shot;
 use crate::pages::project_panel::shots;
 
 impl Stage {
-    fn take(&mut self, to: &Path, name: &str) {
+    pub(super) fn take(&mut self, to: &Path, name: &str) {
         println!("{name}");
         shot(&self.h, &self.deltas, &to.join(format!("{name}.png"))).expect("a graphics adapter, also one in software");
     }
 
     /// The pointer where nothing is.
-    fn aside(&mut self) {
+    pub(super) fn aside(&mut self) {
         self.hover(eframe::egui::pos2(960.0, 1040.0));
     }
 
@@ -41,7 +41,7 @@ impl Stage {
     }
 
     /// Brings this part of the page as near as a person does to read it.
-    fn near(&mut self, from: [f64; 2], to: [f64; 2]) {
+    pub(super) fn near(&mut self, from: [f64; 2], to: [f64; 2]) {
         let part = Bounds2 { min: Vec2::new(from[0], from[1]), max: Vec2::new(to[0], to[1]) };
         let room = Rect::from_min_max(pos2(300.0, 185.0), pos2(1560.0, 1010.0));
         assert!(self.h.state_mut().fit_bounds(part, room));
@@ -244,6 +244,14 @@ fn child_takes_the_pictures_of_values() {
     }
 }
 
+/// A test that the card shows whole, to work on: a long one it only shows.
+const SHORT: &str = r#"{ "format": "ecad-test/1", "test": "Start and run up", "setup": { "supply": "400/230 V 3~ 50 Hz" }, "steps": [
+    { "do": "press", "what": "-S02" },
+    { "check": "-K01", "is": "on", "within_ms": 200 },
+    { "do": "let_go", "what": "-S02" },
+    { "check": "-M01", "above": 99, "of": "speed", "within_ms": 2000 }
+] }"#;
+
 /// The section Script: the steps, one at work, passed, failed with what was found, as text, and what came of it.
 #[test]
 #[ignore = "takes pictures to look at: set ECAD_TESTER_SHOTS to a folder"]
@@ -257,7 +265,9 @@ fn child_takes_the_pictures_of_a_test() {
         s.run_fed();
         s.wait(2);
         s.take(&to, &format!("40-no-test-{name}"));
-        s.h.state_mut().load_test(PUMP);
+        let short = s.file("short.json");
+        std::fs::write(&short, SHORT).unwrap();
+        s.h.state_mut().load_test(&short);
         s.control();
         s.take(&to, &format!("41-steps-{name}"));
         s.open_tests();
@@ -286,7 +296,7 @@ fn child_takes_the_pictures_of_a_test() {
             s.wait(1);
             s.take(&to, &format!("{shot}-{name}"));
         }
-        let text = std::fs::read_to_string(PUMP).unwrap().replacen("\"within_ms\": 200", "\"within_ms\": 10", 1);
+        let text = SHORT.replacen("\"within_ms\": 200", "\"within_ms\": 10", 1);
         assert!(s.h.state_mut().take_test(&text));
         s.h.state_mut().set_simulation_speed(1.0);
         s.wait(1);
