@@ -46,11 +46,12 @@ Typed: `standard {}` (read), `standard {"new":"House"}`, `standard {"from":"<oth
 ## Style catalogues
 
 Settings ▸ Standards lists the catalogues on the left under **All defaults**: **Text styles**,
-**Location boxes**, **Frames**, **Wire types**, **Cable types**, **Connector types** (saved from the [connector builder](connectors.md#a-type-of-your-own); renamed and deleted here, changed by
+**Location boxes**, **Frames**, **Cable types**, **Connector types** (saved from the [connector builder](connectors.md#a-type-of-your-own); renamed and deleted here, changed by
 saving again), **Gland types**, **Part types**, **Rating tables** and **Heat transfer**
 (the W/m²K entries [Power](power.md) uses for an enclosure; empty until you add one: type its name, then
 **New heat-transfer entry**, then its W/m²K and source). The Power defaults (warn level, ambient, inside
-limit, starts) are under **All defaults**, area Power. (Page types are in **Settings ▸ Page types**.)
+limit, starts) are under **All defaults**, area Power. (Page types are in **Settings ▸ Page types**.) The last line leads to **Wiring ▸ Wire types**, where
+[wire types](wires.md#the-wire-types-table) are.
 
 Select a style to see each field's chain (Built-in → Standard → Project), change it at **Project**
 or **Standard** level, and **Reset** a level. **Used by** names what uses the style.
@@ -254,7 +255,7 @@ many. Tags may overlap: nothing else moves out of the way. An aligned tag counts
 A wire type is the wire on the reel, as its maker sells it: one insulation, in many sizes, each size in several colours. It
 does not say where it is used; the [potential](wires.md#the-wire-a-potential-takes) says that.
 
-**The type** has its **insulation** (`pvc`, `xlpe`, `epr`, `rubber`, `silicone`, `ptfe`, `lszh`), its **manufacturer**,
+**The type** has its **insulation** (`pvc`, `xlpe`, `epr`, `rubber`, `silicone`, `ptfe`, `lszh`), its **manufacturer** and **supplier**,
 description, web addresses, **rated voltage**, **conductor material** and **class**, and what its amps are for:
 
 - **Amps are for** `continuous` or `peak`. Peak amps are shown and never used: Checks says there are no continuous amps.
@@ -267,14 +268,15 @@ or `dashdot`, in ECAD's fine patterns that location boxes use too, short enough 
 [reports.md](reports.md#how-it-is-bought)). A potential's own look comes before its wire type's, each part on its own.
 
 **Each size** has its amps, its resistance in Ω/km at 20 °C, outside diameter, weight and copper, once, whatever the colour; the
-**colours** it is sold in with the manufacturer part number of each; and the **ferrule** for it. `14 AWG` and `2.5` are two sizes, each
+**colours** it is sold in with the manufacturer part number and the supplier part number of each; a **datasheet** of its own, where it is
+not the type's; and the **ferrule** for it. `14 AWG` and `2.5` are two sizes, each
 with figures of its own. A wire of a size its type has no line for has no figures and no part number. The BOM buys one ferrule
-for each end of every wire of the size; see [Consumables](reports.md#consumables). A size with none is asked for nothing. For
-now the sizes are set by command and listed by `styles`:
+for each end of every wire of the size; see [Consumables](reports.md#consumables). A size with none is asked for nothing. Typed:
 `wiresize {"wire_type":"Panel wire","size":"0.5","amps":5,"colours":[{"colour":"BU","manufacturer_part_no":"W-05-BU"}],"ferrule":{"manufacturer_part_no":"FE-05"}}`.
 What is left out stays, `null` clears it, and `"remove":true` takes the size out.
 
-**Panel wire** is the one built-in type. It has no figures: give it those of the wire you use, or make a type of your own.
+**Panel wire** is the one built-in type. It has no figures: give it those of the wire you use, or make a type of your own. A new type
+starts empty: its figures and part numbers are not those of another wire. **Copy** takes over all of the one picked.
 
 **A wire's type** is the one set on it (**Wire type** under Draw ▸ **Device** with the wire selected on its page, or `wiretype`;
 Wiring ▸ Wires only shows it), else its potential's, else none. Its colour and size go the same way, each on its own. Choosing a type
@@ -289,8 +291,8 @@ used, and no check asks for it. **Save as type** keeps the values as a wire type
 The Wire tool asks `[Potential/Wire type/Join]`; **Wire type** chooses the type for new wires for
 that run of the tool.
 
-Edit the types in **Settings ▸ Standards ▸ Wire types** like any style. **Cable types** work the
-same way and can name a core colour scheme (`harmonised`, `numbered`, `din47100`, `icea_k2`); see
+Types and their sizes are edited in **Wiring ▸ Wire types** ([The Wire types table](wires.md#the-wire-types-table)). **Cable types** are in
+**Settings ▸ Standards**, and can name a core colour scheme (`harmonised`, `numbered`, `din47100`, `icea_k2`); see
 [cables.md](cables.md).
 
 Typed: `styles {"catalogue":"wire"}`, `setstyle {"catalogue":"wire","id":"panel","fields":{"insulation":"pvc"}}`,

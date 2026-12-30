@@ -188,6 +188,8 @@ fn not_in_the_fixture(notes: &mut Stored) {
     note::<ecad_model::Primitive>(notes, json!({"Arc": {"center": {"x": 0.0, "y": 0.0}, "radius": 1.0, "start": 0.0, "end": 1.0}}));
     note::<ecad_model::FillPattern>(notes, json!({"Dots": {"spacing": 2.5}}));
     note::<o::styles::cable::CoreOffer>(notes, json!({"grouped": {"groups": 2, "per_group": 2}}));
+    let by_size = json!([{"n": 2, "per_group": 2, "size": "0.5"}, {"n": 3, "earth": "with", "size": "1.5"}]);
+    note::<o::styles::cable::CoreOffer>(notes, json!({ "by_size": by_size }));
     note::<o::panel::Crop>(notes, json!({"rect": {"lo": {"x": 0.0, "y": 0.0}, "hi": {"x": 9.0, "y": 9.0}}}));
     for climate in ["filter_fan", "heater", "air_conditioner", "heat_exchanger"] {
         note::<o::power::Climate>(notes, json!({climate: {}}));

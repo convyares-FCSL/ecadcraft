@@ -219,7 +219,7 @@ pub fn paint_picture(ui: &Ui, rect: Rect, picture: &crate::table::Picture) {
 pub enum Hit {
     /// The go-to of a read cell or a mark.
     Go,
-    /// Button `i` of a [`Cell::Buttons`] cell.
+    /// Button `i` of a [`Cell::Buttons`] cell, or colour `i` of a [`Cell::Swatches`] one.
     Button(usize),
 }
 
@@ -291,6 +291,7 @@ pub(crate) fn draw_with_id(ui: &mut Ui, rect: Rect, cell: &Cell, align: Align, f
                 x += side + space::XXS;
             }
         }
+        Cell::Swatches(all) => return swatches(ui, rect, all, id),
         Cell::Colour(colours, code) => {
             // A short bar per colour (side by side), then the code.
             let (w, h) = (space::XL, space::XS + 1.0);
@@ -364,6 +365,41 @@ pub(crate) fn draw_with_id(ui: &mut Ui, rect: Rect, cell: &Cell, align: Align, f
     }
     None
 }
+
+/// The width of one of a row of swatches.
+const SWATCH_W: f32 = 18.0;
+
+/// The colours of a cell side by side: a ticked one whole with a ring round it, the rest faint. The one clicked.
+fn swatches(ui: &mut Ui, rect: Rect, all: &[crate::table::Swatch], id: egui::Id) -> Option<Hit> {
+    let s = crate::SHELL;
+    let mut hit = None;
+    let mut x = rect.left() + space::M;
+    for (i, swatch) in all.iter().enumerate() {
+        let at = Rect::from_min_size(pos2(x, rect.center().y - space::L / 2.0), vec2(SWATCH_W, space::L));
+        x += SWATCH_W + space::S;
+        if at.right() > rect.right() {
+            break;
+        }
+        let r = ui.interact(at.expand(space::XXS), id.with(("swatch", i)), egui::Sense::click());
+        r.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, swatch.on, &swatch.name));
+        let strength = if swatch.on || r.hovered() { 1.0 } else { FAINT };
+        let n = swatch.colours.len().max(1) as f32;
+        for (part, c) in swatch.colours.iter().enumerate() {
+            let left = at.left() + at.width() * part as f32 / n;
+            let bar = Rect::from_min_size(pos2(left, at.top()), vec2(at.width() / n, at.height()));
+            ui.painter().rect_filled(bar, corner(1.0), color(*c).gamma_multiply(strength));
+        }
+        let (ring, width) = if swatch.on || r.has_focus() { (s.accent_text, line::FOCUS_RING_PX) } else { (s.line_strong, line::HAIRLINE_PX) };
+        ui.painter().rect_stroke(at.expand(1.0), corner(radius::CHIP / 2.0), Stroke::new(width, color(ring)), StrokeKind::Outside);
+        if r.on_hover_text(&swatch.name).clicked() {
+            hit = Some(Hit::Button(i));
+        }
+    }
+    hit
+}
+
+/// How strong a colour that is not ticked is drawn.
+const FAINT: f32 = 0.25;
 
 fn layout(align: Align) -> egui::Layout {
     match align {

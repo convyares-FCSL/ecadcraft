@@ -18,7 +18,7 @@ A file records four numbers. Each is independent of the others and of the produc
 | --- | --- | --- | --- |
 | Container version | `meta.container_version` | `2` (`ecad_file::schema::CONTAINER_VERSION`) | refused: the file does not open |
 | Codec | `meta.codec` | `"bin/1"` (`ecad_file::schema::CODEC`) | refused |
-| Record version | `meta.schema_version` | `17` (`ecad_file::SCHEMA_VERSION`, in `ecad-file/src/record.rs`) | refused, in one sentence: "it was saved by an older ECAD in file version 16, and this ECAD opens only file version 17" (or "a newer ECAD") |
+| Record version | `meta.schema_version` | `18` (`ecad_file::SCHEMA_VERSION`, in `ecad-file/src/record.rs`) | refused, in one sentence: "it was saved by an older ECAD in file version 17, and this ECAD opens only file version 18" (or "a newer ECAD") |
 | Op version | `v` in every op | `1` (`ecad_file::records::OP_VERSION`) | the record is refused (`OpVersion`) |
 
 The **record version** says what record contents mean. It moves once per release: the first change to the format after
@@ -797,12 +797,14 @@ Each field is left out while empty.
   (`project`, `above` or `inline`), each left out when not set. `rated_voltage` is as a cable type's, and `amps_are` is
   `continuous` or `peak`.
 - A wire type's `sizes` (left out while empty) are its sizes, each once and thinnest first: `{"size", "colours", "amps",
-  "resistance", "outside_diameter", "weight", "copper", "ferrule"}`, in amperes, Ω/km at 20 °C, mm and kg/km, each but the size left out
-  when not given. `colours` is a list of `{"colours", "manufacturer_part_no"}`. `14 AWG` and `2.5` are two sizes. A size
+  "resistance", "outside_diameter", "weight", "copper", "datasheet", "ferrule"}`, in amperes, Ω/km at 20 °C, mm and kg/km, each but the size left out
+  when not given. `colours` is a list of `{"colours", "manufacturer_part_no",
+  "supplier_part_no"}`, the supplier being the type's `supplier`. A `datasheet` is of that size alone; left out, it is the type's. `14 AWG` and `2.5` are two sizes. A size
   twice, or out of order, is a read error.
 - A **core offer** (a cable's `offer`, a cable type's `cores`) is `{"counted": {n, earth, size}}` (`earth`
-  is `with` or `without`, left out when unsaid; `size` left out when none), `{"grouped": {groups, per_group, size}}` or
-  `{"listed": [labels]}`. A core has an `id` of its own in the cable (two cores of one cable with one id is a read error). It has its own `size` and its `group` (from 1), each left out when none, and a `purpose`
+  is `with` or `without`, left out when unsaid; `size` left out when none), `{"grouped": {groups, per_group, size}}`,
+  `{"by_size": [{n, per_group, earth, size}]}` (a cable type's cores of more than one size, two parts or more: `per_group` is 2 for pairs and
+  3 for triples, left out for cores alone) or `{"listed": [labels]}`. A core has an `id` of its own in the cable (two cores of one cable with one id is a read error). It has its own `size` and its `group` (from 1), each left out when none, and a `purpose`
   (`in_use`, `spare` or `drain`). A core on a wire has the `line` it runs along, a route's id, left out when it has none; the route
   has to be there, and a core that is on no wire has no `line` (a read error).
 - A device's or cable's `properties` hold only how its texts are shown (`text.…`), such as how far they stand off one of its symbols

@@ -460,7 +460,7 @@ A wire whose type lacks what its amps rest on is in a row of its own, one for ea
 **To put it right.** Give the size its amps and the wire type what they are for ([Wire types](../styles.md#wire-types)), choose a rating
 table that has the size, or rate the wire by hand.
 
-**Settings.** The wire types and the rating table, in **Settings ▸ Standards**.
+**Settings.** The wire types, in **Wiring ▸ Wire types**, and the rating table, in **Settings ▸ Standards**.
 
 ## No rating table value for this subject
 

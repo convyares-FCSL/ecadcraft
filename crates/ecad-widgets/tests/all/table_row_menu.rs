@@ -2,7 +2,7 @@
 //! a click, and with the table scrolled sideways.
 
 use ecad_widgets::prim::Tone;
-use ecad_widgets::table::{Cell, Column, ColumnId, LaneCell, MenuItem, Picture, Table, TableEvent, TableSource, TerminalCell, Width, Words};
+use ecad_widgets::table::{Cell, Column, ColumnId, LaneCell, MenuItem, Picture, Swatch, Table, TableEvent, TableSource, TerminalCell, Width, Words};
 use egui::{Modifiers, PointerButton, Pos2, accesskit::Role, pos2, vec2};
 use egui_kittest::{Harness, kittest::Queryable};
 
@@ -20,6 +20,7 @@ fn cells() -> Vec<(&'static str, bool, Cell)> {
         ("Go", false, Cell::Read { text: "1/B3 and more of it".into(), go: true }),
         ("Provisional", false, Cell::Provisional("-K?".into())),
         ("Swatch", false, Cell::Swatch(vec![ink])),
+        ("Swatches", false, Cell::Swatches(vec![Swatch { colours: vec![ink], name: "Blue".into(), code: "BU".into(), on: true }])),
         ("Toggle", false, Cell::Toggle(true)),
         ("Check", false, Cell::Check(true)),
         ("Colour", true, Cell::Colour(vec![ink], "BU".into())),

@@ -24,8 +24,13 @@ pub(crate) fn swatch(code: &str) -> Option<WireColors> {
     wire_colours(&Colours::parse(code)?, &PAPER)
 }
 
+/// The colours of [`USUAL`].
+pub(crate) fn usual() -> Vec<Colours> {
+    USUAL.iter().filter_map(|c| Colours::new(c.to_vec())).collect()
+}
+
 /// `Green/yellow`: a colour's name in the language shown.
-fn name(c: &Colours) -> String {
+pub(crate) fn name(c: &Colours) -> String {
     let words = c.list().iter().map(|c| crate::text::by_id(&format!("printed.colour.{}", c.key())).to_string());
     words.enumerate().map(|(i, w)| if i == 0 { w } else { w.to_lowercase() }).collect::<Vec<_>>().join("/")
 }
@@ -51,7 +56,7 @@ fn mix(places: usize) -> Mix {
 pub(crate) fn list(first: Option<PickItem>, made: Option<(String, &[Colours])>, now: String) -> PickList {
     let (title, made) = made.filter(|(_, m)| !m.is_empty()).unwrap_or_default();
     let rest = if made.is_empty() { "" } else { tr!("wires.colour.usual") };
-    let usual = USUAL.iter().filter_map(|c| Colours::new(c.to_vec())).filter(|c| !made.contains(c));
+    let usual = usual().into_iter().filter(|c| !made.contains(c));
     let items = first.into_iter().chain(made.iter().map(|c| item(&title, c))).chain(usual.map(|c| item(rest, &c)));
     PickList {
         items: items.collect(),

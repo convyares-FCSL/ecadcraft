@@ -188,21 +188,35 @@ fn a_core_in_use_stays_and_what_cannot_be_read_is_refused() {
     h.check();
 }
 
+/// docs/user/cables.md, "Cores of more than one size": a cable type has them too, and its cables take them.
 #[test]
-fn a_cable_type_has_cores_of_one_size() {
+fn a_cable_type_has_cores_of_two_sizes() {
     let mut h = H::new(0x33_0118);
     let new = |h: &mut H, name: &str, fields: Value| h.run("setstyle", json!({"catalogue": "cable", "new": true, "name": name, "fields": fields}));
-    let why = new(&mut h, "Motor", json!({"cores": "4G2.5+2x1.5"})).unwrap_err().to_string();
-    assert!(why.contains("on the cable"), "{why}");
-    let ty = new(&mut h, "Motor", json!({"cores": "6G2.5"})).unwrap();
-    let k = cable(&mut h, "6G2.5");
+    let why = new(&mut h, "Motor", json!({"cores": "4G2.5+2G1.5"})).unwrap_err().to_string();
+    assert!(why.contains("one green/yellow core"), "{why}");
+    let ty = new(&mut h, "Motor", json!({"cores": "4G2.5+2x1.5"})).unwrap();
+    let k = cable(&mut h, "1");
     h.run("cableedit", json!({"cable": k.hex(), "set": {"cores": null, "cable_type": ty["id"]}})).unwrap();
-    assert_eq!(cables::cores_shown(&h.doc(), k), Some(("6G2.5".into(), Source::Type)));
-    h.run("coreedit", json!({"cable": k.hex(), "cores": ["4", "5"], "size": "1.5"})).unwrap();
-    assert_eq!(cables::cores_shown(&h.doc(), k), Some(("4G2.5+2x1.5".into(), Source::Here)));
+    assert_eq!(cables::cores_shown(&h.doc(), k), Some(("4G2.5+2x1.5".into(), Source::Type)));
+    // Each core has the size of its part, and none stores it.
+    let sizes = |h: &mut H| -> Vec<String> {
+        let doc = h.doc();
+        let cab = &doc.cables()[&k];
+        assert!(cab.cores.iter().all(|c| c.size.is_none()) && cab.offer.is_none());
+        let size = |c| ecad_electrical::styles::cable::core_size(&doc, cab, c).unwrap();
+        cab.cores.iter().map(|c| format!("{} {}", c.label_str().unwrap(), size(c))).collect()
+    };
+    assert_eq!(sizes(&mut h), ["1 2.5", "2 2.5", "3 2.5", "4 1.5", "5 1.5", "GNYE 2.5"]);
+    h.run("setstyle", json!({"catalogue": "cable", "id": ty["id"], "fields": {"cores": "4G4+2x1.5"}})).unwrap();
+    assert_eq!(sizes(&mut h), ["1 4", "2 4", "3 4", "4 1.5", "5 1.5", "GNYE 4"]);
+    // One core by hand: the cable's own.
+    h.run("coreedit", json!({"cable": k.hex(), "cores": ["5"], "size": "0.75"})).unwrap();
+    assert_eq!(cables::cores_shown(&h.doc(), k), Some(("4G4+1x1.5+1x0.75".into(), Source::Here)));
 
-    // A name that says two sizes gives the type all its cores, and no size.
+    // A name that says two sizes gives the type all its cores, each with its size.
     let k = cable(&mut h, "1");
     h.run("cableedit", json!({"cable": k.hex(), "set": {"cores": null, "cable_type": "Servo 4G2.5+2x1.5"}})).unwrap();
-    assert_eq!(cables::cores_shown(&h.doc(), k), Some(("6G".into(), Source::Type)));
+    assert_eq!(cables::cores_shown(&h.doc(), k), Some(("4G2.5+2x1.5".into(), Source::Type)));
+    h.check();
 }

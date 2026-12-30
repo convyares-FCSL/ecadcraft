@@ -509,6 +509,10 @@ impl App {
 
     /// Open the shown table's column chooser (Terminals: the terminal plan's).
     pub(crate) fn open_columns(&mut self) {
+        if self.wire_types_shown() {
+            self.settings.wire_types.size_table.columns_open = true;
+            return;
+        }
         match self.shell.lists {
             ListsView::Devices => self.panel.devices.table.columns_open = true,
             v => {

@@ -292,7 +292,13 @@ impl<'a> Devices<'a> {
             | F::Number
             | F::From
             | F::To
-            | F::Colour => {
+            | F::Colour
+            | F::Amps
+            | F::Resistance
+            | F::OutsideDiameter
+            | F::Weight
+            | F::Copper
+            | F::Datasheet => {
                 return Ok(None);
             }
             F::Description => crate::properties::commands::devices::with_text(&device, ecad_model::TextField::Description, Some(text)).map(Some)?,
@@ -367,7 +373,13 @@ impl<'a> Devices<'a> {
             | F::Number
             | F::From
             | F::To
-            | F::Colour => None,
+            | F::Colour
+            | F::Amps
+            | F::Resistance
+            | F::OutsideDiameter
+            | F::Weight
+            | F::Copper
+            | F::Datasheet => None,
             F::Description => d.description.as_ref().map(ToString::to_string),
             F::Symbol => d.definition.and_then(|x| self.work.definitions().get(&x)).map(|x| x.name.to_string()),
             F::Function => place(Aspect::Function),

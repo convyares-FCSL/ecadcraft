@@ -103,9 +103,10 @@ pub fn find(query: &str) -> Vec<Found> {
         key: Some(e.key),
         table: None,
     });
-    let tables = standards::CATALOGUES.iter().filter_map(|(w, ..)| {
-        let c = ecad_drawing_style::REGISTRY.catalogue(*w)?;
-        Some(Found { label: crate::text::label(c.plural), section: Section::Standards, key: None, table: Some(*w) })
+    // Wire types are found too, and open in their own tab.
+    let tables = standards::CATALOGUES.iter().map(|(w, ..)| *w).chain([ecad_model::StyleCatalogue::Wire]).filter_map(|w| {
+        let c = ecad_drawing_style::REGISTRY.catalogue(w)?;
+        Some(Found { label: crate::text::label(c.plural), section: Section::Standards, key: None, table: Some(w) })
     });
     let rows = own_rows().into_iter().map(|(label, section)| Found { label, section, key: None, table: None });
     let (first, rest): (Vec<Found>, Vec<Found>) = rows

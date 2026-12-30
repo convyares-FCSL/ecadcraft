@@ -4,9 +4,6 @@ The rule for what is stored of a wire, which value wins, and what reads which fi
 [wires guide](../user/wires.md) and [Styles](../user/styles.md); the stored fields are in the
 [field reference](../reference/fields.md).
 
-**Not built yet** (on the [roadmap](../roadmap.md)): the tab for wire types with a line for each size. Until then a type's sizes
-are set by command.
-
 ## In five lines
 
 - A **potential** is the net: L1, N, PE, 24V. It says what the wire is connected to, and which wire is normally used for it.
@@ -14,6 +11,23 @@ are set by command.
 - The **size** is where the figures are: amps, resistance, diameter, weight, copper. Each is kept once, whatever the colour.
 - The **colour** is for the wireman. No calculation reads it. With the size it decides which part number is bought.
 - A **wire** takes its type, colour and size from its potential, each on its own, unless one is changed by hand.
+
+## What is stored, and where
+
+Each thing is stored once, and what is not known is left out of the file.
+
+| Where | What it holds |
+| --- | --- |
+| **The wire type**, for all its sizes | Name, insulation, conductor material and class, rated voltage; what its amps are based on (continuous or peak, the temperature they are for, the highest temperature of the conductor); manufacturer, supplier, description, data sheet, link, reel lengths, include in BOM, allowance; the look of its line |
+| **Each size** of it | The size, mm² or AWG; amps, resistance at 20 °C, outside diameter, weight, copper; its own data sheet, only where it is not the type's; its ferrule |
+| **Each colour** of a size | The colour; its manufacturer part number and supplier part number |
+| **The potential** | Which wire type, colour and smallest size its wires take |
+| **The wire** | Its type, colour or size, only where set by hand |
+| **The cable type** | Its cores, of one size or of more (`4G2.5+2x1.5`): the parts as written. A core of a cable of that type stores a size only where set by hand |
+| **The rating table** | Amps by installation method, resistance by conductor class, and the factors for grouping and temperature: for cables, and the factors for wires. No figure of a wire |
+
+What the amps are based on stands on the type and not on each size: a maker's table is given for one temperature, and a figure on
+another basis is another wire type.
 
 ## Which one wins
 
@@ -71,6 +85,8 @@ to a device, one look has to do for both:
 | The potential's protected at | What the wires before the first breaker must stand |
 | Diameter, weight, copper | Nothing yet: trunking fill and the purchase list will |
 
+- One module reads them, `ecad-electrical/src/styles/figures.rs`: every calculation and check asks it, and a new one (fill, weight, earth
+  loop) takes its figure from there. A cable's core has its size there, and no other figure: a cable's amps are its cable type's.
 - A wire of a size its type has no line for has blank figures, and the missing one is named.
 - A blank rating temperature, highest temperature or conductor class gives no result, and the blank is named. Nothing is
   assumed for a wire.

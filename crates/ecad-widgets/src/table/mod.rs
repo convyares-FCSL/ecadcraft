@@ -32,7 +32,7 @@ pub use cells::paint_picture;
 pub use edit::{CellEdit, Refusal};
 pub use selection::Selection;
 pub use source::{
-    Align, Cell, Changed, Column, ColumnId, ColumnKind, Editor, GroupHead, Holds, Landing, Lane, LaneCell, MenuItem, Picture, TableSource,
+    Align, Cell, Changed, Column, ColumnId, ColumnKind, Editor, GroupHead, Holds, Landing, Lane, LaneCell, MenuItem, Picture, Swatch, TableSource,
     TerminalCell, Width, Words,
 };
 pub use tint::{TINT_SECONDS, TintMap};

@@ -796,7 +796,7 @@ pub(crate) fn kind_of(doc: &Document, ty: Option<StyleRef>, offer: Option<(CoreO
         return name;
     }
     let Some((cores, from)) = offer else { return name };
-    let size = ty.filter(|_| from == crate::cables::cores::OfferSource::Type && cores.size().is_none());
+    let size = ty.filter(|_| from == crate::cables::cores::OfferSource::Type && cores.size().is_none() && !matches!(cores, CoreOffer::BySize(_)));
     let size = size.and_then(|id| cable::type_text(doc, &id, "size")).unwrap_or_default();
     Some(format!("{cores}{size}"))
 }
