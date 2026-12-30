@@ -279,6 +279,164 @@ fn child_work_is_put_back() {
     assert!(h.query_by_id(home::PUT_BACK).is_none(), "it is in the file");
 }
 
+/// The demo with a project number, a customer and one revision issued, closed.
+fn issued(h: &mut H, path: &Path) {
+    open(h, path);
+    h.state_mut().cad.run("projectprops", json!({"project_number": "P-1042", "customer": "Example Ltd"})).unwrap();
+    h.state_mut().cad.run("revision", json!({"description": "First issue", "drawn": "AB"})).unwrap();
+    h.state_mut().cad.run("issuerevision", json!({"provisional": "issue"})).unwrap();
+    h.run_steps(3);
+    close(h);
+}
+
+/// Open the menu of the row of `path`, as a right-click does, and choose `item`.
+fn choose(h: &mut H, path: &Path, item: &str) {
+    h.get_by_id(&format!("{}{}", home::ROW, path.display())).click_secondary();
+    h.run_steps(3);
+    press(h, &format!("{}{item}", home::MENU));
+}
+
+#[test]
+fn a_project_on_home_says_its_number_its_customer_and_its_latest_revision() {
+    in_child("child_what_a_row_says");
+}
+
+#[test]
+#[ignore = "run by a_project_on_home_says_its_number_its_customer_and_its_latest_revision in a child process"]
+fn child_what_a_row_says() {
+    let Some((dir, mut h)) = start("ecad-home-says") else { return };
+    let (a, b) = (project(&dir, "Panel A"), project(&dir, "Panel B"));
+    issued(&mut h, &a);
+    open(&mut h, &b);
+    close(&mut h);
+    let rev = entry(&h, &a).revision.expect("it was open here");
+    assert!(!rev.is_empty());
+    // The files are away: what Home says comes from the list alone.
+    for p in [&a, &b] {
+        std::fs::remove_file(p).unwrap();
+    }
+    let views = h.state().shell.views.to_stored();
+    drop(h);
+    let mut h = app();
+    h.state_mut().shell.load(None, Some(&views));
+    settled(&mut h);
+    let said = row(&h, &a);
+    for word in ["P-1042", "Example Ltd", &format!("Rev {rev}")] {
+        assert!(said.contains(word), "{word}: {said}");
+    }
+    assert!(row(&h, &b).contains("no revision"), "{}", row(&h, &b));
+    h.state_mut().shell.home.search = "p-1042".into();
+    h.run_steps(3);
+    assert!(h.query_by_id(&format!("{}{}", home::ROW, a.display())).is_some(), "found by its number");
+    assert!(h.query_by_id(&format!("{}{}", home::ROW, b.display())).is_none());
+}
+
+#[test]
+fn a_project_is_renamed_on_home_and_its_properties_open_from_there() {
+    in_child("child_rename_and_properties");
+}
+
+#[test]
+#[ignore = "run by a_project_is_renamed_on_home_and_its_properties_open_from_there in a child process"]
+fn child_rename_and_properties() {
+    let Some((dir, mut h)) = start("ecad-home-rename") else { return };
+    let (a, b) = (project(&dir, "Panel A"), project(&dir, "Panel B"));
+    let c = dir.path().join("mine").join("Pump 1.2.ecadproj");
+    for p in [&a, &b] {
+        open(&mut h, p);
+        close(&mut h);
+    }
+    press(&mut h, &format!("{}{}", home::STAR, a.display()));
+    settled(&mut h);
+    let rename = |h: &mut H, to: &str| {
+        let field = h.get_by_id(home::RENAME_NAME);
+        field.focus();
+        h.run_steps(2);
+        h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+        h.run_steps(2);
+        h.get_by_id(home::RENAME_NAME).type_text(to);
+        h.run_steps(2);
+        press(h, home::RENAME_DO);
+    };
+    // A name that is taken is refused where it was typed, and nothing changes.
+    let before = std::fs::read(&b).unwrap();
+    choose(&mut h, &a, home::RENAME);
+    rename(&mut h, "Panel B");
+    assert!(h.query_by_label_contains("already has a project called Panel B").is_some());
+    assert!(a.is_file() && std::fs::read(&b).unwrap() == before);
+    // Another one goes with the file, its star and its picture.
+    rename(&mut h, "Pump 1.2");
+    settled(&mut h);
+    assert!(c.is_file() && !a.exists());
+    let e = entry(&h, &c);
+    assert!(e.star && e.name == "Pump 1.2" && h.state().shell.views.recent.len() == 2, "{e:?}");
+    assert_eq!(pictures(&dir).len(), 2);
+
+    // The open one is closed for it, with all its work, and opens again.
+    open(&mut h, &c);
+    wire(&mut h, 200.0).unwrap();
+    let was = doc(&mut h);
+    h.state_mut().set_home(true);
+    h.run_steps(3);
+    press(&mut h, home::RENAME);
+    rename(&mut h, "Panel A");
+    let end = std::time::Instant::now() + LONG;
+    while !(h.state().project_open() && a.is_file()) {
+        assert!(std::time::Instant::now() < end, "{:?}", h.state().notice());
+        std::thread::sleep(Duration::from_millis(10));
+        h.run_steps(1);
+    }
+    h.run_steps(4);
+    assert!(!c.exists() && doc(&mut h) == was);
+    assert_eq!(h.state_mut().status().unwrap().name, "Panel A");
+    close(&mut h);
+    settled(&mut h);
+    assert_eq!(h.state().shell.views.recent.len(), 2);
+
+    choose(&mut h, &b, home::PROPERTIES);
+    h.state_mut().wait_opened(LONG);
+    h.run_steps(4);
+    assert_eq!(h.state_mut().status().unwrap().name, "Panel B");
+    assert!(h.state().shell.settings_open && h.state().settings.section == Section::Project);
+}
+
+#[test]
+fn tidying_the_list_takes_off_the_projects_whose_files_are_gone_and_no_others() {
+    in_child("child_tidy");
+}
+
+#[test]
+#[ignore = "run by tidying_the_list_takes_off_the_projects_whose_files_are_gone_and_no_others in a child process"]
+fn child_tidy() {
+    use ecad_app::shell::sure;
+    let Some((dir, mut h)) = start("ecad-home-tidy") else { return };
+    let (a, b) = (project(&dir, "Panel A"), project(&dir, "Panel B"));
+    for p in [&a, &b] {
+        open(&mut h, p);
+        close(&mut h);
+    }
+    settled(&mut h);
+    press(&mut h, home::TIDY);
+    settled(&mut h);
+    assert!(h.state().notice().unwrap_or_default().contains("stays as it is"), "nothing is gone");
+    h.state_mut().dismiss_notice();
+    h.run_steps(2);
+
+    std::fs::remove_file(&a).unwrap();
+    press(&mut h, home::TIDY);
+    settled(&mut h);
+    assert!(h.query_by_label_contains("goes off the list, since its file is not there: Panel A").is_some());
+    press(&mut h, sure::NO);
+    assert_eq!(h.state().shell.views.recent.len(), 2);
+    press(&mut h, home::TIDY);
+    settled(&mut h);
+    press(&mut h, sure::YES);
+    settled(&mut h);
+    let left: Vec<PathBuf> = h.state().shell.views.recent.iter().map(|r| r.path.clone().into()).collect();
+    assert_eq!(left, [b.clone()]);
+    assert!(b.is_file() && pictures(&dir).len() == 1);
+}
+
 /// A folder of samples with the demo project in it.
 fn samples(dir: &tempfile::TempDir) -> (PathBuf, PathBuf) {
     let folder = dir.path().join("samples");
@@ -405,7 +563,7 @@ fn child_pictures_of_home() {
     let views = ten_projects(&dir);
     after_a_crash(&dir, &views);
     small_window(&views);
-    a_sample(&dir);
+    a_sample();
 }
 
 /// A window whose app is `w` by `tall` (the harness leaves a margin of 8 round it), with no project open.
@@ -470,6 +628,14 @@ fn ten_projects(dir: &tempfile::TempDir) -> String {
         let first = h.state().panel.rows()[0].id;
         h.state_mut().show_page(first).unwrap();
         wire(&mut h, 200.0).unwrap();
+        if n % 3 != 0 {
+            let number = format!("P-{}", 1030 + n);
+            h.state_mut().cad.run("projectprops", json!({"project_number": number, "customer": "Example Water Ltd"})).unwrap();
+        }
+        if n % 2 == 1 {
+            h.state_mut().cad.run("revision", json!({"description": "First issue"})).unwrap();
+            h.state_mut().cad.run("issuerevision", json!({"provisional": "issue"})).unwrap();
+        }
         let page = h.state().panel.rows()[page].id;
         h.state_mut().show_page(page).unwrap();
         close(&mut h);
@@ -480,6 +646,13 @@ fn ten_projects(dir: &tempfile::TempDir) -> String {
     }
     pick(&mut h, &at(dir, 9));
     take(&mut h, &deltas, "ten-projects");
+    h.get_by_id(&format!("{}{}", home::ROW, at(dir, 5).display())).click_secondary();
+    h.run_steps(3);
+    take(&mut h, &deltas, "menu");
+    press(&mut h, &format!("{}{}", home::MENU, home::RENAME));
+    take(&mut h, &deltas, "rename");
+    press(&mut h, "ecad.home.rename.cancel");
+    pick(&mut h, &at(dir, 9));
 
     std::fs::rename(at(dir, 2), dir.path().join("away.ecadproj")).unwrap();
     open(&mut h, &at(dir, 9));
@@ -509,20 +682,20 @@ fn small_window(views: &str) {
     take(&mut h, &deltas, "small-1366x768");
 }
 
-fn a_sample(dir: &tempfile::TempDir) {
+fn a_sample() {
     let (mut h, deltas) = window(1920.0, 1080.0);
-    h.state_mut().files.samples = Some(samples(dir).0);
+    h.state_mut().files.samples = Some(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../samples"));
     // The list is read when Home is shown again.
     h.state_mut().new_project().unwrap();
     h.run_steps(3);
     close(&mut h);
     h.state_mut().shell.home.view = View::Samples;
     take(&mut h, &deltas, "samples-one");
-    press(&mut h, &format!("{}Motor starter", home::USE_SAMPLE));
+    press(&mut h, &format!("{}Demo panel", home::USE_SAMPLE));
     take(&mut h, &deltas, "sample-use");
     h.state_mut().shell.home.new = None;
     h.run_steps(2);
-    press(&mut h, &format!("{}Motor starter", home::LOOK_ROUND));
+    press(&mut h, &format!("{}Demo panel", home::LOOK_ROUND));
     h.state_mut().wait_opened(LONG);
     h.run_steps(6);
     take(&mut h, &deltas, "sample-open");

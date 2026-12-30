@@ -410,7 +410,7 @@ What someone meets in the first ten minutes, and the settings everyone gets lost
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
-| UI-42 | A project on Home shows its latest revision, its project number and customer, and its menu has **Rename** and **Project properties**; more room between the buttons. **Tidy the list** takes off projects whose file is gone. **Samples** opens the demo project until there are more (SYM-19) | None of these; Samples is empty | Owner |
+| UI-42 W | A project on Home shows its latest revision, its project number and customer, and its menu has **Rename** and **Project properties**; more room between the buttons. **Tidy the list** takes off projects whose file is gone. **Samples** opens the demo project until there are more (SYM-19) | Built. The menu is the right-click on a row; the picked project has the same as buttons | Owner |
 | UI-47 | **New project** asks for the project number, with customer, drawn by and the rest under **More**, and sets the language of the drawings, from those there are. Design first | It asks a name, a folder and a standard. Its Language is greyed and shows the program's own language, which the new project does not take | Owner |
 | FIL-49 | **New project from an existing one**: its pages, standard and devices in a project of its own, with no history or revisions of the old one. What is emptied (job number, customer, dates) is agreed first | New project copies another's standard only; a file saved under another name stays the same project to ECAD | Owner |
 
@@ -585,7 +585,7 @@ Something to open and learn from, made with the libraries and the parts that are
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
-| SYM-19 | **Samples** on Home filled, with a house border: a sample is a file and its entry in `samples/`, no code. The five samples are the rows below | None yet | Owner |
+| SYM-19 | **Samples** on Home filled, with a house border: a sample is a file and its entry in `samples/`, no code. The five samples are the rows below | The demo alone | Owner |
 | SYM-45 | Sample: a motor with its safety circuit | Not built | Owner |
 | SYM-46 | Sample: power with drives | Not built | Owner |
 | SYM-47 | Sample: 24 V with a UPS | Not built | Owner |

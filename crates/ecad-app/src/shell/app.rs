@@ -352,6 +352,8 @@ pub enum AfterClose {
     Sample,
     /// Open the kept work of a project that never had a file: its journal in the settings folder.
     Unfiled(PathBuf),
+    /// Call the project in the file `path` `name`, and open it again.
+    Rename { path: String, name: String },
 }
 
 /// The ECAD command field.

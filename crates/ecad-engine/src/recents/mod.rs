@@ -1,9 +1,10 @@
 //! What Home shows of the projects on its list without opening one: a small picture of the page each was left on
 //! ([`pictures`]), and a look at each file from outside ([`looks`]). Both work on threads of their own, so an absent drive
-//! holds neither the window nor a project being opened.
+//! holds neither the window nor a project being opened. [`rename`] gives a project that is not open another name.
 
 pub mod looks;
 pub mod pictures;
+pub mod rename;
 
 /// When a project was last worked on, in local time: the day in words where it is near.
 #[derive(Debug, Clone, PartialEq, Eq)]

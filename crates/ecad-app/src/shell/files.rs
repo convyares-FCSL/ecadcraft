@@ -212,7 +212,7 @@ impl App {
                 self.opened(o);
             }
             Err(e) => {
-                self.recents.at_checks = false;
+                self.recents.opens_at = None;
                 self.show_error(e.to_string());
             }
         }
@@ -250,8 +250,8 @@ impl App {
         } else {
             self.dialogs.notice = Some(summary.clone());
         }
-        if std::mem::take(&mut self.recents.at_checks) {
-            self.show_checks();
+        if let Some(at) = self.recents.opens_at.take() {
+            self.show_at(at);
         }
         summary
     }
@@ -632,7 +632,7 @@ impl App {
             self.files.after_close = None;
             self.files.pending_new = None;
             self.files.pending_open = None;
-            self.recents.at_checks = false;
+            self.recents.opens_at = None;
         }
     }
 
@@ -657,6 +657,7 @@ impl App {
             AfterClose::Unfiled(journal) => {
                 self.open_untitled(Some(&journal));
             }
+            AfterClose::Rename { path, name } => self.rename_and_open(path, &name),
         }
     }
 

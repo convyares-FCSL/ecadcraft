@@ -10,21 +10,26 @@
 //!   now and then while it is changed, when Home is opened over it and as the project closes.
 //! - Pictures are read, and files looked at ([`ecad_engine::recents::looks`]), for the rows on screen and the newest only.
 //! - **Taking a project off** touches the list and its picture, never the project.
+//! - **Tidy the list** looks at every file on it once and takes off, after a question, those the system says are not there.
+//! - **Rename** gives the project's file another name ([`ecad_engine::recents::rename`]); an open one is closed for it and opened again.
 //! - **Find the file** takes only a file with the project's own ID.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use ecad_canvas::view::wake::Wakes;
+use ecad_electrical::pages::frames;
 use ecad_engine::background::{At, Jobs};
 use ecad_engine::recents::looks::{Ask, Found, Looks, News, Unfiled, Work};
 use ecad_engine::recents::pictures::Pictures;
+use ecad_engine::recents::rename::{self, RenameError};
 use ecad_engine::{ProjectError, ProjectFileError};
 use ecad_model::{PageId, ProjectId};
 use ecad_text_macros::tr;
 use eframe::egui;
 
+use crate::error::AppError;
 use crate::shell::app::{AfterClose, App};
 use crate::shell::copies::Unread;
 use crate::shell::state::Recent;
@@ -39,6 +44,8 @@ const SETTLED: Duration = Duration::from_secs(2);
 const DRAW_AGAIN: Duration = Duration::from_secs(20);
 /// How soon a file on screen is looked at again.
 const LOOK_AGAIN: Duration = Duration::from_secs(10);
+/// How long **Tidy the list** waits for a file: a drive that does not answer by then keeps its projects on the list.
+const ANSWERS: Duration = Duration::from_secs(5);
 /// How long the program waits for the last picture as it ends.
 const LAST: Duration = Duration::from_secs(2);
 
@@ -64,6 +71,14 @@ pub(crate) enum Thumb {
     Here([egui::TextureHandle; 2]),
 }
 
+/// What a project picked on Home opens at.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum OpensAt {
+    Checks,
+    /// Settings \u{25b8} Project info.
+    Properties,
+}
+
 /// What Home knows beside the list.
 #[derive(Default)]
 pub(crate) struct Recents {
@@ -86,14 +101,29 @@ pub(crate) struct Recents {
     looked: bool,
     /// Their notice was closed: it is not shown again before the next start.
     pub(crate) without_file_closed: bool,
-    /// The project being opened opens at its checks.
-    pub(crate) at_checks: bool,
+    /// What the project being opened opens at, when that is not its page.
+    pub(crate) opens_at: Option<OpensAt>,
+    /// **Tidy the list**: the files whose look it waits for, and since when.
+    tidying: Option<(Instant, BTreeSet<String>)>,
     /// The entry a file is looked for, in the app's own path dialog.
     pub(crate) looking_for: Option<String>,
     /// The file being compared with an entry's project.
     comparing: Jobs<Result<ProjectId, ProjectFileError>>,
     compared: Option<(String, String)>,
     comparison: u64,
+}
+
+/// Why the project to be called `name` keeps its name.
+fn rename_refused(name: &str, e: &RenameError) -> AppError {
+    AppError::refused(match e {
+        RenameError::Name(_) => tr!("shell.home.rename_no_name", name = name.trim().to_string()),
+        RenameError::Character(c) => tr!("shell.home.rename_character", c = c.to_string()),
+        RenameError::Taken(_) => tr!("shell.home.rename_taken", name = name.trim().to_string()),
+        RenameError::Gone => tr!("shell.home.file_gone").to_string(),
+        RenameError::Open => tr!("shell.home.rename_open").to_string(),
+        RenameError::WorkKept => tr!("shell.home.rename_work_kept").to_string(),
+        RenameError::Io(e) => tr!("shell.home.rename_failed", why = e.to_string()),
+    })
 }
 
 /// What the open project is, for its entry and picture.
@@ -139,6 +169,7 @@ impl App {
         }
         let news = self.recents.looks.take();
         self.take_found(ctx, news);
+        self.follow_tidying(ctx);
         self.take_comparison(ctx);
     }
 
@@ -150,7 +181,7 @@ impl App {
         };
         let Some(st) = self.status() else { return };
         let was = self.recents.seen.replace(Seen { path: o.path.clone(), head: o.head });
-        let worked = was.is_some_and(|w| w.path == o.path && w.head != o.head);
+        let worked = was.as_ref().is_some_and(|w| w.path == o.path && w.head != o.head);
         let now = || (crate::shell::host::host().now_ms)();
         let old = self.shell.views.recent_at(&o.path).cloned();
         let mut entry = old.clone().unwrap_or_else(|| Recent { path: o.path.clone(), worked_ms: now(), ..Recent::default() });
@@ -163,6 +194,15 @@ impl App {
         if st.unsaved == 0 && self.panel.checks.made_for() == Some(self.seen.project_serial) {
             let (all, errors) = self.checks_count();
             entry.checks = Some((errors, all.saturating_sub(errors)));
+        }
+        if was.is_none_or(|w| w.path != o.path || w.head != o.head)
+            && let Some((number, customer, revision)) = self.read_doc(|doc| {
+                let text = |key| frames::project_text(doc, key).unwrap_or_default();
+                let newest = ecad_electrical::releases::revisions::issued(doc).first().map(|r| r.rev().to_string());
+                (text(frames::PROJECT_NUMBER), text(frames::CUSTOMER), newest.unwrap_or_default())
+            })
+        {
+            (entry.number, entry.customer, entry.revision) = (number, customer, Some(revision));
         }
         if let Some(row) = o.page.and_then(|a| self.panel.rows().iter().find(|r| r.id == a)) {
             entry.page = format!("{} {}", row.number, row.title).trim().to_string();
@@ -324,10 +364,85 @@ impl App {
         self.forget_picture(path);
     }
 
-    /// Open the project at `path` in place of the open one, on its Checks list.
-    pub(crate) fn open_at_checks(&mut self, path: String) {
+    /// Open the project at `path` in place of the open one, at its checks or its properties.
+    pub(crate) fn open_at(&mut self, path: String, at: OpensAt) {
         self.open_in_place(path);
-        self.recents.at_checks = self.files.opening.is_some() || self.files.after_close.is_some();
+        self.recents.opens_at = (self.files.opening.is_some() || self.files.after_close.is_some()).then_some(at);
+    }
+
+    /// Show `at` of the open project.
+    pub(crate) fn show_at(&mut self, at: OpensAt) {
+        match at {
+            OpensAt::Checks => self.show_checks(),
+            OpensAt::Properties => self.open_settings(crate::settings::Section::Project),
+        }
+    }
+
+    /// Look at every file on the list but the open one's, to take off those that are not there ([`App::follow_tidying`]).
+    pub(crate) fn tidy_list(&mut self, ctx: &egui::Context) {
+        let open = self.status().and_then(|s| s.file.path);
+        let all: BTreeSet<String> =
+            self.shell.views.recent.iter().filter(|r| !open.as_ref().is_some_and(|o| r.is_at(o))).map(|r| r.path.clone()).collect();
+        for path in &all {
+            self.recents.asked.remove(path);
+            self.recents.found.remove(path);
+            self.look_at(ctx, path);
+        }
+        self.recents.tidying = Some((Instant::now(), all));
+    }
+
+    /// Once every file has been looked at, or had its time: ask before those that are not there go off the list.
+    fn follow_tidying(&mut self, ctx: &egui::Context) {
+        let Some((since, all)) = &self.recents.tidying else { return };
+        if since.elapsed() < ANSWERS && !all.iter().all(|p| self.recents.found.contains_key(p)) {
+            ctx.request_repaint_after(Duration::from_millis(100));
+            return;
+        }
+        let gone: Vec<String> = all.iter().filter(|p| self.recents.found.get(*p).is_some_and(|f| f.gone)).cloned().collect();
+        self.recents.tidying = None;
+        if gone.is_empty() {
+            self.dialogs.notice = Some(tr!("shell.home.nothing_to_tidy").to_string());
+        } else {
+            self.ask_sure(crate::shell::sure::Act::TidyList(gone));
+        }
+    }
+
+    /// Call the project at `path` `name`. The open one is closed first and opened again under its new name.
+    ///
+    /// # Errors
+    /// Why it keeps its name, in words.
+    pub fn rename_project(&mut self, path: &str, name: &str) -> Result<(), AppError> {
+        let file = PathBuf::from(path);
+        let to = rename::renamed(&file, name).map_err(|e| rename_refused(name, &e))?;
+        if to == file {
+            return Ok(());
+        }
+        if self.status().and_then(|s| s.file.path).is_some_and(|o| o.eq_ignore_ascii_case(path)) {
+            self.close_then(AfterClose::Rename { path: path.to_string(), name: name.to_string() });
+            return Ok(());
+        }
+        self.rename_closed(path, name).map(|_| ())
+    }
+
+    /// Rename the file at `path`, which is not open here; its entry goes with it. The new path.
+    fn rename_closed(&mut self, path: &str, name: &str) -> Result<String, AppError> {
+        let to = rename::rename(std::path::Path::new(path), name).map_err(|e| rename_refused(name, &e))?;
+        let to = to.to_string_lossy().into_owned();
+        if let Some(entry) = self.shell.views.recent_at(path).cloned() {
+            self.entry_is_at(entry, to.clone());
+        }
+        Ok(to)
+    }
+
+    /// The project at `path` was closed to be renamed: it opens again, under its old name when it could not be.
+    pub(crate) fn rename_and_open(&mut self, path: String, name: &str) {
+        match self.rename_closed(&path, name) {
+            Ok(to) => self.open_in_place(to),
+            Err(why) => {
+                self.open_in_place(path);
+                self.show_error(why.to_string());
+            }
+        }
     }
 
     /// Open the project that never had a file whose work is in `journal`, in place of the open one.

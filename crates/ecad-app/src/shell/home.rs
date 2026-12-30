@@ -16,6 +16,7 @@
 mod list;
 pub(crate) use list::when_words;
 mod new_project;
+mod rename;
 mod samples;
 
 use std::path::PathBuf;
@@ -28,10 +29,12 @@ use ecad_widgets::tokens::{Icon, line, radius, size, space, ui_type};
 use eframe::egui::{self, Rect, Sense, Stroke, StrokeKind, pos2, vec2};
 
 pub(crate) use new_project::new_dialog;
+pub(crate) use rename::rename_dialog;
 
 use crate::pages::preview::Preview;
 use crate::pages::project_panel::Action;
 use crate::shell::app::{AfterClose, App, NewProject};
+use crate::shell::recents::OpensAt;
 use crate::shell::{bar, title_bar};
 
 /// The floating panel: the part of the room under the title bar it takes, its largest size, its
@@ -56,6 +59,15 @@ pub const OPEN_PROJECT: &str = "ecad.home.open";
 pub const AT_CHECKS: &str = "ecad.home.checks";
 pub const SHOW_FOLDER: &str = "ecad.home.folder";
 pub const TAKE_OFF: &str = "ecad.home.take_off";
+pub const RENAME: &str = "ecad.home.rename";
+pub const PROPERTIES: &str = "ecad.home.properties";
+/// Take the projects whose files are not there off the list.
+pub const TIDY: &str = "ecad.home.tidy";
+/// Before one of the ids above, the same in the menu of a project's row.
+pub const MENU: &str = "ecad.home.menu.";
+/// Rename's name and its button.
+pub const RENAME_NAME: &str = "ecad.home.rename.name";
+pub const RENAME_DO: &str = "ecad.home.rename.do";
 pub const FIND_FILE: &str = "ecad.home.find";
 pub const DAILY_COPY: &str = "ecad.home.copy";
 pub const ROW: &str = "ecad.home.row.";
@@ -79,6 +91,8 @@ pub struct Home {
     pub open: bool,
     /// The New project dialog, while open.
     pub new: Option<NewDraft>,
+    /// The Rename dialog, while open.
+    pub(crate) rename: Option<rename::Draft>,
     /// The picture of the open project's page.
     picture: Option<(ecad_model::PageId, Preview)>,
     /// The samples there are, looked up once per showing.
@@ -161,7 +175,15 @@ enum Do {
     /// Go back to the open project, to its page or to its checks.
     CarryOn,
     OwnChecks,
-    OpenAtChecks(String),
+    /// Show the open project at its properties, or open the one at the path there.
+    OwnProperties,
+    OpenAt(String, OpensAt),
+    /// Ask for another name of the project at the path, give it, or leave it.
+    AskRename(String),
+    Rename,
+    CancelRename,
+    /// Look for the projects whose files are not there.
+    Tidy(egui::Context),
     ShowFolder(String),
     Star(String, bool),
     TakeOff(String),
@@ -265,7 +287,21 @@ impl App {
                 self.shell.home.open = false;
                 self.show_checks();
             }
-            Do::OpenAtChecks(path) => self.open_at_checks(path),
+            Do::OwnProperties => {
+                self.shell.home.open = false;
+                self.show_at(OpensAt::Properties);
+            }
+            Do::OpenAt(path, at) => self.open_at(path, at),
+            Do::AskRename(path) => self.shell.home.rename = Some(rename::Draft::of(path)),
+            Do::Rename => {
+                let Some(mut d) = self.shell.home.rename.take() else { return };
+                if let Err(why) = self.rename_project(&d.path, &d.name) {
+                    d.refused = Some(why.to_string());
+                    self.shell.home.rename = Some(d);
+                }
+            }
+            Do::CancelRename => self.shell.home.rename = None,
+            Do::Tidy(ctx) => self.tidy_list(&ctx),
             Do::ShowFolder(path) => {
                 if let Some(folder) = std::path::Path::new(&path).parent()
                     && let Err(e) = crate::history::release_dialog::open_folder(folder)

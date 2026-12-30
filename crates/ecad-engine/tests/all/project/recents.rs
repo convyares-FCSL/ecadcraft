@@ -199,3 +199,37 @@ fn looks_go_on_beside_the_window_one_at_a_time_for_each_file() {
     }
     assert_eq!(counted, Some(Vec::new()));
 }
+
+#[test]
+fn a_project_is_renamed_only_when_nothing_is_replaced_and_no_work_is_left_behind() {
+    use ecad_engine::recents::rename::{RenameError as E, rename};
+    let dir = tmp_dir("rename");
+    let file = dir.join("Panel A.ecadproj");
+    std::fs::write(&file, b"a").unwrap();
+    std::fs::write(dir.join("Panel B.ecadproj"), b"b").unwrap();
+    for (name, refused) in [("", "Name"), ("CON", "Name"), ("a/b", "Character"), ("a\\b", "Character"), ("what?", "Character"), ("Panel B", "Taken")]
+    {
+        let e = rename(&file, name).unwrap_err();
+        assert!(format!("{e:?}").starts_with(refused), "{name}: {e:?}");
+    }
+    let held = ecad_store::WriterLock::try_acquire(&file, "another window").unwrap();
+    assert!(matches!(rename(&file, "New"), Err(E::Open)));
+    drop(held);
+    let journal = ecad_file::journal::beside(&file);
+    std::fs::write(&journal, b"work").unwrap();
+    assert!(matches!(rename(&file, "New"), Err(E::WorkKept)));
+    std::fs::remove_file(&journal).unwrap();
+    assert_eq!(rename(&file, "Panel A").unwrap(), file, "the name it has");
+    // A dot is part of the name, and so is the letter case.
+    let mut at = file;
+    for name in ["Panel 1.2", "PANEL 1.2"] {
+        at = rename(&at, name).unwrap();
+        assert_eq!(at, dir.join(format!("{name}.ecadproj")));
+        assert_eq!(std::fs::read(&at).unwrap(), b"a");
+    }
+    let mut left: Vec<_> = std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect();
+    left.sort();
+    assert_eq!(left, ["PANEL 1.2.ecadproj", "Panel B.ecadproj"]);
+    assert_eq!(std::fs::read(dir.join("Panel B.ecadproj")).unwrap(), b"b");
+    assert!(matches!(rename(&dir.join("Away.ecadproj"), "New"), Err(E::Gone)));
+}
