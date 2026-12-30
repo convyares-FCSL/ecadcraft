@@ -11,6 +11,7 @@ use ecad_text_macros::{en, tr};
 use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_electrical::reports::kept::ReportModels;
+use ecad_electrical::terminal_strips::ends::{Ends, Stripends, StripendsParams};
 use ecad_electrical::terminal_strips::strip_model::StripData;
 use ecad_model::DeviceId;
 use ecad_widgets::table::{Align, Cell, Changed, Column, ColumnId, Holds, MenuItem, Table, TableEvent, TableSource, Width};
@@ -31,6 +32,10 @@ pub const SPARE: ColumnId = ColumnId(8);
 pub const PLAN: ColumnId = ColumnId(9);
 /// The room left, empty.
 pub const REST: ColumnId = ColumnId(10);
+/// What closes its ends, each a tick.
+pub const END_STOP_START: ColumnId = ColumnId(11);
+pub const END_STOP_END: ColumnId = ColumnId(12);
+pub const END_PLATE: ColumnId = ColumnId(13);
 
 /// The columns.
 pub fn columns() -> Vec<Column> {
@@ -43,6 +48,9 @@ pub fn columns() -> Vec<Column> {
         Column::read(LEVELS.0, en!("terminal_strips.strips.levels"), Width::Initial(70.0)).align(Align::Right),
         Column::read(JUMPER_BARS.0, en!("terminal_strips.strips.jumper_bars"), Width::Initial(90.0)).align(Align::Right),
         Column::read(ACCESSORIES.0, en!("reports.panel.accessories"), Width::Initial(110.0)).align(Align::Right),
+        Column::read(END_STOP_START.0, en!("terminal_strips.strips.end_stop_start"), Width::Initial(110.0)),
+        Column::read(END_STOP_END.0, en!("terminal_strips.strips.end_stop_end"), Width::Initial(110.0)),
+        Column::read(END_PLATE.0, en!("settings.strip_defaults.end_plate"), Width::Initial(90.0)),
         Column::read(SPARE.0, en!("reports.headers.spare"), Width::Initial(90.0)).align(Align::Right),
         crate::checks::column::column(),
         Column::read(PLAN.0, en!("terminal_strips.strips.plan_page"), Width::Initial(110.0)).holds(Holds::Page),
@@ -63,6 +71,7 @@ struct StripRow {
     levels: u32,
     jumper_bars: usize,
     accessories: usize,
+    ends: Ends,
     spare: usize,
     /// Whether a page draws a terminal of it, and whether it is on a panel.
     drawn: bool,
@@ -83,6 +92,7 @@ impl StripRow {
             levels: s.rows.iter().map(|r| r.level).max().unwrap_or(1),
             jumper_bars: a.jumper_bars.len(),
             accessories,
+            ends: ecad_electrical::terminal_strips::strip_of(doc, s.component).map(Ends::of).unwrap_or_default(),
             spare: s.spare + s.spare_pe,
             drawn: s.rows.iter().any(|r| r.connection_point.is_some()),
             on_panel: crate::workspace::rows::on_panel(doc, s.component).is_some(),
@@ -126,6 +136,21 @@ impl StripsSource {
     /// Strip `c`'s terminal plan page.
     pub(crate) fn plan_of(&self, c: DeviceId) -> Option<ecad_model::PageId> {
         self.rows.get(&c)?.plan.as_ref().map(|(_, pg)| *pg)
+    }
+
+    /// The command that turns the tick in column `col` of strip `c` over; with several strips picked, `c` among them, all get
+    /// what `c` gets.
+    fn turn_over(&self, c: DeviceId, col: ColumnId) -> Option<ListAction> {
+        let ends = self.rows.get(&c).filter(|_| self.writable)?.ends;
+        let strips = if self.picked.contains(&c) { self.picked.iter().copied().collect() } else { vec![c] };
+        let mut p = StripendsParams { strips, ..StripendsParams::default() };
+        match col {
+            END_STOP_START => p.end_stop_start = Some(!ends.end_stop_start),
+            END_STOP_END => p.end_stop_end = Some(!ends.end_stop_end),
+            END_PLATE => p.end_plate = Some(!ends.end_plate),
+            _ => return None,
+        }
+        ecad_engine::commands::line::<Stripends>(&p).ok().map(ListAction::Run)
     }
 
     /// `run` in strip `c`'s menu: its words, why it can't run on the strips picked, and its key.
@@ -192,6 +217,9 @@ impl TableSource for StripsSource {
             LEVELS => Cell::Number(f64::from(r.levels), ""),
             JUMPER_BARS => Cell::Number(r.jumper_bars as f64, ""),
             ACCESSORIES => Cell::Number(r.accessories as f64, ""),
+            END_STOP_START => Cell::Check(r.ends.end_stop_start),
+            END_STOP_END => Cell::Check(r.ends.end_stop_end),
+            END_PLATE => Cell::Check(r.ends.end_plate),
             SPARE => Cell::Number(r.spare as f64, ""),
             _ => Cell::Empty,
         }
@@ -294,6 +322,7 @@ impl StripsView {
             match e {
                 TableEvent::Export(what) => crate::workspace::export(ui, what),
                 TableEvent::Selected(_) => clicked = true,
+                TableEvent::Button { key, col, .. } => out.extend(self.source.turn_over(key, col)),
                 TableEvent::GoTo { key, .. } => {
                     out.extend(self.source.plan_of(key).map(|pg| ListAction::GoTo(pg, ecad_model::Pt::default())));
                 }

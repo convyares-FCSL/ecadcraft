@@ -441,7 +441,7 @@ Each element of `ops` is a flat object:
 | Project, styles and standard | `SetProjectSettings`, `ModifyProject`, `SetStyle`, `SetStandard` |
 | Locations and functions | `AddDesignation`, `RemoveDesignation`, `ModifyDesignation` |
 | Checks | `SetCheckSwitch`, `SetIgnore` |
-| The BOM's orders | `SetBomOrder` |
+| The BOM's orders, groups and places | `SetBomOrder`, `SetBomGroup`, `SetBomPlace` |
 | Output sets | `CreateOutputSet`, `DeleteOutputSet`, `ModifyOutputSet` (its settings), `SetOutputPage` (one page of it) |
 | Reports | `CreateReport`, `DeleteReport`, `ModifyReport` |
 | Versions and revisions | `NameVersion`, `UnnameVersion` |
@@ -457,7 +457,7 @@ the state the op applied to:
 - **Add and remove pairs** (`Add…` ⇄ `Remove…`, `Create…` ⇄ `Delete…`, `Link…` ⇄ `Unlink…`, `EmbedDefinition` ⇄
   `RemoveDefinition`, `NameVersion` ⇄ `UnnameVersion`) carry the whole value. Removing must name the value that
   is there.
-- **An op that sets one value** (`SetProperty`, `SetDeviceDefinition`, `SetCheckSwitch`, `SetIgnore`, `SetBomOrder`)
+- **An op that sets one value** (`SetProperty`, `SetDeviceDefinition`, `SetCheckSwitch`, `SetIgnore`, `SetBomOrder`, `SetBomPlace`)
   carries it as `before` and `after`; the inverse swaps them.
 - **An op that changes an object** (every `Modify…`, `SetProjectSettings`, `SetStyle`, `SetStandard`, `SetFieldRule`,
   `SetOutputPage`) says which object and carries `changes`: [the fields that changed](#changed-fields).
@@ -518,6 +518,14 @@ the field. An element is one of two:
   objects, each once in order, and 256 facts of at most 255 characters. A reason is at most 255 characters. What
   makes two findings the same is in [../design/checks.md](../design/checks.md).
 - A transaction that deletes an object a held finding names removes that finding too, with its own `SetIgnore`.
+
+### The order of the BOM
+
+`SetBomGroup` has `id`, and `before` and `after`: a group `{"name", "at"}`, or `null` (there is none).
+
+`SetBomPlace` has `part`, as in a row below, and `before` and `after`: `{"group", "at"}`, with `group` left out for a part in none, or
+`null` (nobody has placed it). `at` is a text of the characters `!` to `~`; the groups, and the parts of a group, stand in the order
+of theirs. See [../design/bom.md](../design/bom.md#an-order-of-your-own).
 
 ### Orders on the BOM
 

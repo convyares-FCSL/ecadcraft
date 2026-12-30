@@ -316,6 +316,10 @@ any other part on the rail, under a name you type (**Custom**).
 ECAD adds none until you ask: place each by hand, or [by rule](#place-by-rule). They appear in the terminal plan where they are on the rail, and on the BOM. One keeps its
 place when a terminal beside it is erased: a partition after 4 is after 3 once 4 is gone. A marker goes with its terminal.
 
+- **End stop, start**, **End stop, end** and **End plate** are ticks on the strip's row in Terminals ▸ Strips. Tick one and the part is
+  on the rail: a stop before the first terminal, a stop after the last, a plate after the last terminal and before its stop. What is at
+  the end stays there when you add terminals. Take the tick off and it comes off the strip, whoever placed it. With several strips
+  picked, one tick sets them all, in one undo step. A plate between two terminals has no tick.
 - **Accessory** (Draw ▸ Place, or **Accessory** beside **Jumper bar** on a terminal block's wheel): pick a
   position and choose what goes after it, for example a partition. **cUstom** asks for the name.
 - The Terminals tab's **Accessory ▾** menu places items at the strip's start or end (**At start: end
@@ -514,6 +518,7 @@ stripposition {"strip": "<id>", "edit": "new_sheet", "at": "20"}
 stripposition {"strip": "<id>", "edit": "same_sheet", "at": "20"}
 setdefault {"key": "terminal_block.rule.end_stops", "level": "project", "value": "yes"}
 placebyrule {"strips": ["<id>"]}
+stripends {"strips": ["<id>"], "end_stop_start": true, "end_stop_end": true, "end_plate": true}
 accessory {"strip": "<id>", "at": "start", "items": ["end_stop"]}
 accessory {"strip": "<id>", "at": "all", "on": true, "items": ["marker"]}
 accessory {"strip": "<id>", "at": "2", "remove": ["partition"]}

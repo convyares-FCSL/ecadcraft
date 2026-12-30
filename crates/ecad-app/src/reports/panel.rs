@@ -149,6 +149,8 @@ pub struct Reports {
     pub export: Option<String>,
     /// The + Item line (the new item's description), when open.
     pub item: Option<String>,
+    /// The line that names a group of the parts list, when open: the group renamed (none: a new one), and its name.
+    pub group_name: Option<(Option<ecad_model::BomGroupId>, String)>,
     /// A message under the toolbar (the export echo or a refusal).
     pub note: Option<String>,
     /// How many times the copy was taken (tests: only when the models changed).
@@ -227,6 +229,8 @@ pub const ITEM_NO_PAGE: &str = "Items are on no page.";
 
 /// The + Item line's stable id (its author id; tests find it by it).
 pub const ITEM_ENTRY: &str = "ecad.reports.item.description";
+/// The line that names a group (its author id; tests find it by it).
+pub const GROUP_ENTRY: &str = "ecad.reports.group.name";
 pub const READ_ONLY: &str = "The project is read-only.";
 
 impl Reports {
@@ -338,6 +342,7 @@ impl Reports {
         self.orders.clear();
         if self.tab == Tab::Bom {
             self.list.parts.list(o, doc);
+            self.list.parts.own = crate::reports::list::OwnOrder::of(o);
             let rows = self.list.parts.rows();
             // Nested lines are of one device each; the order is of the whole row.
             let nested = !self.list.parts.purchase && o.view.nested && self.list.parts.grouped() == Some(PartColumn::Location);

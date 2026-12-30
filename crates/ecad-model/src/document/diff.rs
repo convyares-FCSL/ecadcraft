@@ -353,6 +353,7 @@ pub fn ops_between_in(from: &Document, to: &Document, keep_project_key: &dyn Fn(
         }
         ignores(&from.ignored, &to.ignored, &mut link_adds);
         orders(&from.bom_orders, &to.bom_orders, &mut link_adds);
+        item_order(from, to, &mut link_adds);
         output_sets(&from.output_sets, &to.output_sets, &mut link_adds);
         reports(&from.reports, &to.reports, &mut link_adds);
     }
@@ -473,6 +474,22 @@ fn orders(from: &BomOrders, to: &BomOrders, out: &mut Vec<Op>) {
     }
 }
 
+/// The groups and places of the parts list from `from` to `to`.
+fn item_order(from: &Document, to: &Document, out: &mut Vec<Op>) {
+    for id in from.bom_groups.keys().chain(to.bom_groups.keys()).copied().collect::<BTreeSet<_>>() {
+        let (before, after) = (from.bom_groups.get(&id), to.bom_groups.get(&id));
+        if before != after {
+            out.push(Op::SetBomGroup { id, before: before.cloned().map(Box::new), after: after.cloned().map(Box::new) });
+        }
+    }
+    for part in from.bom_places.keys().chain(to.bom_places.keys()).collect::<BTreeSet<_>>() {
+        let (before, after) = (from.bom_places.get(part), to.bom_places.get(part));
+        if before != after {
+            out.push(Op::SetBomPlace { part: Box::new(part.clone()), before: before.cloned().map(Box::new), after: after.cloned().map(Box::new) });
+        }
+    }
+}
+
 /// The output sets from `from` to `to`.
 fn output_sets(from: &OutputSets, to: &OutputSets, out: &mut Vec<Op>) {
     for (id, a) in from {
@@ -546,6 +563,8 @@ pub fn objects(ops: &[Op]) -> BTreeMap<(&'static str, u128), usize> {
             Op::SetCheckSwitch { check, .. } => ("check_switch", *check as u128),
             Op::SetIgnore { .. } => ("ignored_check", 0),
             Op::SetBomOrder { .. } => ("bom_order", 0),
+            Op::SetBomGroup { id, .. } => ("bom_group", id.0),
+            Op::SetBomPlace { .. } => ("bom_place", 0),
             Op::CreateOutputSet { id, .. } | Op::DeleteOutputSet { id, .. } | Op::ModifyOutputSet { id, .. } | Op::SetOutputPage { id, .. } => {
                 ("output_set", id.0)
             }
