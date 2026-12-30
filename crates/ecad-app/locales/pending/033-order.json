@@ -1,0 +1,11 @@
+{
+  "en": {
+    "devices.list.symbol_name": "Symbol name"
+  },
+  "fr": {
+    "devices.list.symbol_name": "Nom du symbole"
+  },
+  "de": {
+    "devices.list.symbol_name": "Name des Symbols"
+  }
+}

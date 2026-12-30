@@ -188,6 +188,7 @@ pub struct PartsSource {
     fields: Vec<Option<PartField>>,
     qty_col: Option<usize>,
     order_col: Option<usize>,
+    unit_col: Option<usize>,
     writable: bool,
     cols: Vec<Column>,
     rows: Vec<Vec<ecad_electrical::reports::Cell>>,
@@ -251,6 +252,8 @@ impl TableSource for PartsSource {
             Some(c) if c.not_applicable => Cell::NotApplicable,
             Some(c) if self.writes(key, col).is_some() => Cell::Input(c.text.clone()),
             Some(c) if c.flag.is_some() => Cell::Badge(c.text.clone(), Tone::Warning),
+            // The unit is a word of the program, not of the part.
+            Some(c) if at == self.unit_col => Cell::read(crate::text::label(&c.text)),
             Some(c) if col.0 == 0 => Cell::Text(c.text.clone()),
             Some(c) => Cell::read(c.text.clone()),
             None => Cell::Empty,
@@ -516,6 +519,7 @@ pub(crate) fn show(t: &mut crate::shell::app::App, ui: &mut egui::Ui) {
         let named = |h: &str| table.headers.iter().position(|x| *x == h);
         p.source.order_col = named(ecad_electrical::defaults::bom::ORDER_QTY);
         p.source.qty_col = named(ecad_model::objects::fields::FieldId::PartQuantity.label());
+        p.source.unit_col = named(ecad_model::objects::fields::FieldId::PartUnit.label());
         p.source.orders = orders;
         p.source.web = web;
         p.source.writable = writable;

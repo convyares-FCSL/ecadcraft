@@ -753,7 +753,6 @@
   "devices.list.names_update_available": "{names} · update available",
   "devices.list.not_on_a_page_yet": "Not on a page yet",
   "devices.list.not_yet": "not yet",
-  "devices.list.on_page": "On page",
   "devices.list.provisional": "Provisional",
   "devices.panel.a_provisional_tag_can_t_be": "A provisional tag can't be fixed; give it a number first.",
   "devices.panel.click_goes_to_it_edit_many": "Click goes to it. Edit many at once in Project.",

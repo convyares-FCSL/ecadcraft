@@ -488,6 +488,14 @@ impl ReportModels {
         let Lists::Parts(c) = &mut r.lists else { return None };
         c.filter.clear();
         c.sort.clear();
+        // The list on screen has what a part is bought by, which its page need not.
+        if id == report::PARTS_LIST {
+            for field in [PartColumn::Supplier, PartColumn::SupplierPartNo, PartColumn::Unit] {
+                if !c.columns.iter().any(|c| c.field == field) {
+                    c.columns.push(report::ReportColumn { field, heading: None });
+                }
+            }
+        }
         if let Some(by) = by {
             c.group = by.map(|field| report::GroupLine { field, new_sheet: false });
         }

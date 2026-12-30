@@ -178,7 +178,7 @@ A cell that reads `- - -` does not apply to its row: the rating of a terminal st
 - `- - -` is not a value: a search does not find it, and it sorts, groups and filters as a blank does.
 - Where a value can be typed all the same, type it in Properties, and the cell shows it: a push button with a current typed has a rating.
 
-The columns that say so are, in **Devices**, Rating, Current drawn and Panel, and for a PLC node its part, its heat loss, its symbol and its page; in **PLC**, the range and
+The columns that say so are, in **Devices**, Qty, Rating, Current drawn and On panel, and for a PLC node its part, its heat loss, its symbol and its page; in **PLC**, the range and
 the safe state; in **Wires**, the cable and core of a wire in no cable, and the wire type and ferrule of a cable's core; in a cable's cores, the ends of a core marked spare; in **Terminals**, the rating of a
 terminal with no fuse and the cable and core of a wire in none; in the parts lists, the cut lengths of what is not bought by the metre; and in **Potentials**, where an earth's supply comes from.
 

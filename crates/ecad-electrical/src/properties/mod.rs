@@ -837,9 +837,10 @@ pub fn device_section(
                     ecad_model::ItemKind::Primitive(_) => None,
                 })
                 .or_else(|| r.connection_points.values().next().copied());
+            let (number, style) = (book.number(doc, r.page), doc.settings().reference_style());
             let place = at
-                .and_then(|p| ecad_model::connectivity::derive::place_on(&grid, &book.number(doc, r.page), p))
-                .map_or_else(|| "?".into(), |pl| pl.text(doc.settings().reference_style()));
+                .and_then(|p| ecad_model::connectivity::derive::place_on(&grid, &number, p))
+                .map_or_else(|| ecad_model::connectivity::derive::page_place(style, &number), |pl| pl.text(style));
             rows.push(Row { place: DevicePlace::Shown, ..Row::ro("where", "Where", place) });
         }
         format!("ECAD · DEVICE {tag}")

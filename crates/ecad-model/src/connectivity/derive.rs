@@ -271,6 +271,14 @@ pub fn zone_text(column: &str, row: &str) -> String {
     if lettered(row) && !lettered(column) { format!("{row}{column}") } else { format!("{column}{row}") }
 }
 
+/// The text of a place on page `page` that has no zone, in `style`: the page alone, `2` or `/2`. A panel's page has no zones.
+pub fn page_place(style: ReferenceStyle, page: &str) -> String {
+    match style {
+        ReferenceStyle::PageColumnRow | ReferenceStyle::PageZone => page.to_string(),
+        ReferenceStyle::PageColumn => format!("/{page}"),
+    }
+}
+
 /// What a reference shows for a place that cannot be located, or for no other end.
 pub fn unlocated(style: ReferenceStyle) -> &'static str {
     match style {
