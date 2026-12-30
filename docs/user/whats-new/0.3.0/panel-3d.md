@@ -3,7 +3,7 @@
 ### Panel layout in 3D
 
 - **Update from 3D** brings a panel laid out in SolidCraft onto its layout page: places, sizes, rails, trunking and cut-outs, each device drawn as it looks in 3D. It asks before a size or a part changes, and it is one undo step.
-- Panels go to SolidCraft and back through one folder, `ECADCraft/3D link` in your home folder, so you approve it there once for all your projects. ECAD makes it; there is no file name to type. Settings ▸ Projects and copies takes another folder.
+- Panels go to SolidCraft and back through one folder, `ECADCraft/3D link` in your home folder, so you approve it there once for all your projects. ECAD makes it; there is no file name to type.
 - In SolidCraft you work in the finished cabinet. **Import/Refresh** brings the tags, part numbers, sizes and places of your devices into its design and draws nothing. Press it again whenever ECAD or the design has changed: every part keeps its device and nothing moves.
 - The plugin's buttons are a group **ECAD** in SolidCraft's tab **Assemble**, beside Move and Joint. **Show inside/outside**, **Devices**, **Rails**, **Messages** and **Tags** are in the tab **View**, and **Make box** in the tab **Insert**. There are fourteen, each with its own icon. **Devices** and **Rails** show or hide a list each, and **Messages** what the last button said in full, which is open at first.
 - Each device's tag stands at its part in SolidCraft's 3D view. The tags follow at the next click in a list or **Import/Refresh**, and your own notes are left alone. The button **Tags** turns them off and on.
