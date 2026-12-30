@@ -5,7 +5,7 @@
 //! **A topic page is where you set something.** It holds the project's own rows for that topic (the project
 //! settings copy, [`crate::settings::sheets::ProjectProps`], drawn as one [`Part`]; OK writes what changed as one
 //! `projectprops`) and then the topic's **Defaults**: every registry entry whose group belongs to the topic
-//! ([`TOPICS`]), with its value, its origin badge and Reset. A default applies on its own through `setdefault`, as
+//! ([`TOPICS`]) and that no row above sets, with its value, its origin badge and Reset. A default applies on its own through `setdefault`, as
 //! in Standards, and its "Where it comes from" opens Standards at its chain, so every default keeps exactly one
 //! entry there. The values are Standards' rows ([`crate::settings::standards_list::DefaultsSource`], with its
 //! update map); nothing here keeps a copy of the project.
@@ -57,13 +57,20 @@ const MOVED: &[(&str, Section)] = &[
 ];
 
 /// Defaults a topic's own rows already set (the project settings copy): left out of its Defaults, so nothing is set
-/// in two places on one page.
+/// in two places on one page. By their key; [`OWN_ENTRIES`] are the others, and [`in_text_table`] the texts of Text styles.
 const OWN_ROWS: &[&str] = &[
+    ecad_model::naming::builtins::TAG_PADDING,
     ecad_model::naming::tag::DASH_KEY,
     ecad_model::naming::tag::CASE_KEY,
+    ecad_model::naming::builtins::COLOUR_STYLE,
     ecad_electrical::releases::revisions::COLUMNS_KEY,
     ecad_electrical::releases::revisions::PAGE_COLUMNS_KEY,
     ecad_electrical::releases::revisions::PENDING_KEY,
+];
+static OWN_ENTRIES: &[&Entry] = &[
+    &ecad_electrical::defaults::wires::WIRING_LABEL_RULE,
+    &ecad_electrical::defaults::wires::WIRING_LABEL_MIN_LENGTH,
+    &ecad_drawing_style::defaults::text::FONT,
 ];
 
 /// Stable ids (author ids): a default's value, Apply, Reset and its link to Standards, each followed by `.<key>`.
@@ -95,12 +102,18 @@ pub struct TopicView {
     pub(crate) go: Option<&'static str>,
 }
 
-/// The topic `entry` is set on, if any.
+/// Whether `entry` shows or hides a kind of text in Text styles' table; the texts beside a symbol have a card of their own.
+fn in_text_table(entry: &Entry) -> bool {
+    let shows = |k: &ecad_model::look::TextKind| ecad_drawing_style::text::show_entry(*k).is_some_and(|e| e.key == entry.key);
+    crate::inspector::ticks::rank(entry.key).is_none() && ecad_model::look::TextKind::ALL.iter().any(shows)
+}
+
+/// The topic whose Defaults have `entry`, if any: none for one a page's own row sets.
 pub fn topic_of(entry: &Entry) -> Option<Section> {
     if let Some((_, s)) = MOVED.iter().find(|(k, _)| *k == entry.key) {
         return Some(*s);
     }
-    if OWN_ROWS.contains(&entry.key) {
+    if OWN_ROWS.contains(&entry.key) || OWN_ENTRIES.iter().any(|e| e.key == entry.key) || in_text_table(entry) {
         return None;
     }
     TOPICS.iter().find(|(_, groups)| groups.contains(&entry.group)).map(|(s, _)| *s)

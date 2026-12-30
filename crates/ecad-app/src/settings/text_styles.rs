@@ -42,11 +42,11 @@ pub struct Row {
     pub bold: bool,
     bold_orig: bool,
     builtin_bold: bool,
-    /// `on`, `off` or `first`; `None` for kinds whose visibility is not set here.
+    /// `on`, `off` or `first`; `None` for a kind that is always shown.
     pub show: Option<String>,
     show_orig: Option<String>,
     builtin_show: Option<String>,
-    /// Wire labels and kinds with no show setting: Shown is fixed here.
+    /// A kind with no show setting: it is always shown.
     pub show_fixed: bool,
 }
 
@@ -113,8 +113,7 @@ impl TextSection {
     pub fn from_reply(v: &TextstyleReply) -> Self {
         let mut rows = Vec::new();
         for k in &v.kinds {
-            // Wire labels and kinds with no show setting keep their visibility rules.
-            let show_fixed = k.kind == TextKind::WireLabel || k.show.is_none();
+            let show_fixed = k.show.is_none();
             let font = k.font.clone().unwrap_or_default();
             rows.push(Row {
                 kind: k.kind,
@@ -377,9 +376,11 @@ mod tests {
     #[test]
     fn fixed_kinds_always_show_and_a_tag_does_not() {
         let t = read();
-        for k in [TextKind::WireLabel, TextKind::Grid, TextKind::TitleValue, TextKind::Table] {
+        for k in [TextKind::Grid, TextKind::TitleValue, TextKind::Table] {
             assert!(t.rows.iter().find(|r| r.kind == k).unwrap().show_fixed, "{k:?}");
         }
-        assert!(!t.rows.iter().find(|r| r.kind == TextKind::Tag).unwrap().show_fixed);
+        for k in [TextKind::Tag, TextKind::WireLabel] {
+            assert!(!t.rows.iter().find(|r| r.kind == k).unwrap().show_fixed, "{k:?}");
+        }
     }
 }

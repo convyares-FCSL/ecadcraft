@@ -45,6 +45,7 @@ fn own_rows() -> Vec<(&'static str, Section)> {
         (tr!("cables.list.size"), Section::Sheet),
         (tr!("reports.detail.columns"), Section::Sheet),
         (tr!("inspector.layout_tab.rows"), Section::Sheet),
+        (tr!("settings.text_styles.font"), Section::TextStyles),
         (tr!("settings.sheets.page_step"), Section::Tags),
         (tr!("settings.sheets.digits"), Section::Tags),
         (tr!("settings.sheets.case"), Section::Tags),
