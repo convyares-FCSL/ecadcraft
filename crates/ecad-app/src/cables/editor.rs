@@ -320,7 +320,7 @@ pub fn entry(ui: &mut egui::Ui, ed: &mut Editor, field: CableField, label: &str,
         ed.focus_tag = false;
     }
     if let Some(m) = error {
-        panel::status_pill(ui, Tone::Error, &m, &m);
+        crate::inspector::fields::refusal(ui, &m);
     }
 }
 
@@ -724,9 +724,14 @@ impl crate::shell::app::App {
     pub fn cable_ask(&mut self, k: CableId, a: Ask) {
         match a {
             Ask::Edit(field, set) => {
+                let cores = set.cores.clone().flatten().filter(|_| field == CableField::Cores).map(|t| t.text());
                 let res = self.call::<Cableedit>(CableeditParams { cable: k.hex(), set: Some(*set), swap_ends: false });
                 if let Some(r) = self.dialogs.reports.as_mut() {
-                    r.cables.edit.error = res.err().map(|e| (field, e.to_string()));
+                    r.cables.edit.error = res.err().map(|e| {
+                        // Cores that do not read are said in the language shown.
+                        let unread = cores.as_deref().and_then(ecad_electrical::cables::cores::unread);
+                        (field, unread.map_or_else(|| e.to_string(), |why| crate::text::said(&why)))
+                    });
                 }
             }
             Ask::Custom(on, change) => {
