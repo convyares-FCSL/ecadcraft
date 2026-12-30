@@ -24,9 +24,9 @@ that records every change, so it opens anywhere, works offline, and is never a b
 It is for the designer who draws control panels without a CAD administrator: one person, or a team of two or three. Why
 and how: [What ECAD is for](docs/design/product.md).
 
-> **Alpha, version 0.3.0.** You can take a job from the first page to an issued book and a panel layout, and most of what the app is
+> **Alpha, version 0.3.3.** You can take a job from the first page to an issued book and a panel layout, and most of what the app is
 > meant to do is there. It is not for production drawings yet: the file format is still changing, and a file from one version may not
-> open in the next until the format is fixed in 0.5.0, the planned beta and first public release. There is no installer or download:
+> open in the next until the format is fixed, planned for 0.5.0. There is no installer or download:
 > you [build it from source](#try-it), on Windows or Linux.
 
 ## What it does today
