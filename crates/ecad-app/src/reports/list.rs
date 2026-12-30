@@ -291,7 +291,7 @@ struct Head {
 impl Head {
     fn new(cell: &ecad_electrical::reports::Cell) -> Head {
         // The words of the program are said in the language shown; a person's are as typed.
-        let text = if cell.said.is_some() { crate::text::label(&cell.text).to_string() } else { cell.text.clone() };
+        let text = cell.said.as_ref().map_or_else(|| cell.text.clone(), crate::text::said);
         Head { text, group: None }
     }
 }
