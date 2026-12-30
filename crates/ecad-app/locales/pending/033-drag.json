@@ -1,14 +1,17 @@
 {
   "en": {
     "prompt.panel.interact.footprints.let_go_where_it_goes": "Let go where it goes, or type how far",
-    "prompt.panel.interact.footprints.second_point_or_type_how_far": "Second point, or type how far"
+    "prompt.panel.interact.footprints.second_point_or_type_how_far": "Second point, or type how far",
+    "shell.intent.put_it_back": "put it back"
   },
   "fr": {
     "prompt.panel.interact.footprints.let_go_where_it_goes": "Relâcher à l’endroit voulu, ou saisir la distance",
-    "prompt.panel.interact.footprints.second_point_or_type_how_far": "Second point, ou saisir la distance"
+    "prompt.panel.interact.footprints.second_point_or_type_how_far": "Second point, ou saisir la distance",
+    "shell.intent.put_it_back": "remettre en place"
   },
   "de": {
     "prompt.panel.interact.footprints.let_go_where_it_goes": "Am Ziel loslassen oder Abstand eingeben",
-    "prompt.panel.interact.footprints.second_point_or_type_how_far": "Zweiter Punkt oder Abstand eingeben"
+    "prompt.panel.interact.footprints.second_point_or_type_how_far": "Zweiter Punkt oder Abstand eingeben",
+    "shell.intent.put_it_back": "zurücklegen"
   }
 }

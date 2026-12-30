@@ -52,7 +52,7 @@ names the toggle.
 ![Drawing a wire: the line over the page asks for the next point and says what a click will join](../images/guides/drawing-prompt.png)
 
 A running tool prompts in the **intent line** at the top of the canvas, or at its foot where the tool's card or the pointer is in the way: the prompt, what you are typing, and, for Wire and
-Connect, what the click will join ("joins A1 of -K01"). It ends with what **Esc** does next: **one step back**, or **finish**. It shows only while a tool prompts or a message waits. A refusal says what
+Connect, what the click will join ("joins A1 of -K01"). It ends with what **Esc** does next: **one step back**, **put it back** while what you move hangs on the pointer, or **finish**. It shows only while a tool prompts or a message waits. A refusal says what
 was refused, why, and offers **Show it**; it stays until you dismiss it or go on. What a tool made
 ("Placed -K01 …") shows for a few seconds, then the prompt comes back. The line names the tool by
 its name ("Device Properties"). A prompt that only takes text, such as a new tag, shows nothing
@@ -238,6 +238,8 @@ and one step to undo. It need not be selected first.
 - **Several:** select them, then drag one of them: all that is selected goes. A symbol that is not among the selected goes alone.
 - **Esc** or the right button while you hold it, or letting go off the page, leaves everything where it was. So does a place Grab refuses, and the line over
   the page says why.
+- **While you hold it** the box by the pointer has the distance and the angle, clear of the symbols and wires that move. Type in it
+  to give them.
 - A click without moving still only selects. With Shift or Ctrl held nothing moves.
 - A drag that starts on empty paper draws the selection box, and one on a wire or a text moves no symbol. While a tool runs, a press
   answers the tool.

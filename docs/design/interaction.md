@@ -51,7 +51,9 @@ With no command running:
   pointer as it can, wherever on it it is held.
 - On a panel layout page a press and drag on a device, a rail, a trunking run, a cut-out or a fitted plate moves it: it is Move with
   its first two points given by the press and the last by the button coming up. With Shift held it moves nothing.
-- After a drag the tip of what was put down waits until the pointer has been at rest as long as for any tip.
+- While something is dragged the line over the page has the prompt and says that Esc puts it back; the box at the pointer has only
+  the distance and the angle, on none of what moves. After it, the tip of what was put down waits until the pointer has been at rest
+  as long as for any tip.
 
 This is ECAD's own rule, applied after the page view has read the frame's clicks
 (`ecad-app/src/shell/clicks.rs`): picks never add up, whatever the `pickadd` setting says, and an

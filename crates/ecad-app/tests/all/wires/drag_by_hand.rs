@@ -7,7 +7,7 @@ use ecad_canvas::doc::{EntityKind, Handle};
 use ecad_canvas::geom::Vec2;
 use ecad_model::connectivity::derive::connection_point_position;
 use ecad_model::{Document, Form, ItemKind, PageId, Pt, Representation, RepresentationId, RouteId, Subject};
-use eframe::egui::{Event, Key, Modifiers, PointerButton, Pos2, vec2};
+use eframe::egui::{Event, Key, Modifiers, PointerButton, Pos2, Rect, Shape, vec2};
 use serde_json::json;
 
 use super::grab::{landings, wires};
@@ -250,6 +250,69 @@ fn esc_the_right_button_and_letting_go_off_the_page_put_it_back() {
     assert_eq!((head(&mut p.h), p.running()), (n, None));
 }
 
+/// The words painted in the last frame and where.
+pub(crate) fn painted(h: &H) -> Vec<(String, Rect)> {
+    let of = |c: &eframe::egui::epaint::ClippedShape| match &c.shape {
+        Shape::Text(t) => Some((t.galley.text().to_string(), t.visual_bounding_rect())),
+        _ => None,
+    };
+    h.output().shapes.iter().filter_map(of).collect()
+}
+
+/// The line over the page says the sentence once, and that Esc puts it back. The box at the pointer has the two figures only.
+pub(crate) fn held_says_it_once(h: &H) -> Rect {
+    let line = h.state().intent_text();
+    assert!(line.contains("Let go where it goes") && line.ends_with("Esc put it back"), "{line}");
+    let page = h.state().cad.canvas.xf.unwrap().rect;
+    let all = painted(h);
+    assert_eq!(all.iter().filter(|(t, _)| t.contains("Let go where it goes")).count(), 1, "the sentence is in the line only");
+    all.into_iter().find(|(t, r)| t.ends_with('\u{b0}') && page.contains_rect(*r)).expect("the angle stands in the box").1
+}
+
+#[test]
+fn while_it_is_held_the_line_says_esc_puts_it_back_and_the_box_leaves_the_wires_in_sight() {
+    let mut p = control_page(Default::default());
+    let (a, b) = (p.symbol(START), p.symbol(OTHER));
+    let both = vec![p.handle(a), p.handle(b)];
+    p.h.state_mut().cad.session.set_selection(both);
+    let from = p.on(a, [0.0, 0.0]);
+    for by in [[15.0, 0.0], [40.0, 5.0], [15.0, -30.0]] {
+        let to = p.on(a, by);
+        p.hold(from, to);
+        let angle = held_says_it_once(&p.h);
+        let t = p.h.state();
+        let (xf, session) = (t.cad.canvas.xf.unwrap(), &t.cad.session);
+        let (drag, with) = session.drag(t.cad.canvas.cursor.unwrap()).unwrap();
+        let d = session.doc().unwrap();
+        for h in &drag.handles {
+            let b = ecad_canvas::doc::entity_bounds(d, d.entity(*h).unwrap(), 0);
+            let r = Rect::from_two_pos(xf.to_screen(drag.matrix.apply(b.min)), xf.to_screen(drag.matrix.apply(b.max)));
+            assert!(!r.intersects(angle), "{by:?}: {angle:?} on a symbol at {r:?}");
+        }
+        for e in &with {
+            let EntityKind::LwPolyline(l) = &e.kind else { continue };
+            for w in l.vertices.windows(2) {
+                let r = Rect::from_two_pos(xf.to_screen(w[0].p), xf.to_screen(w[1].p));
+                assert!(!r.intersects(angle), "{by:?}: {angle:?} on a wire at {r:?}");
+            }
+        }
+        p.h.key_press(Key::Escape);
+        p.h.run_steps(2);
+        p.button(to, PointerButton::Primary, false);
+    }
+    // Grab by its key: the box says what is asked, and once it hangs on the pointer Esc puts it back too.
+    p.h.state_mut().cad.session.start("grab").unwrap();
+    p.h.run_steps(2);
+    assert!(p.h.state().intent_text().ends_with("Esc finish"), "{}", p.h.state().intent_text());
+    let base = p.on(a, [0.0, 0.0]);
+    click(&mut p.h, base);
+    let to = p.on(a, [15.0, 0.0]);
+    p.h.event(Event::PointerMoved(to));
+    p.h.run_steps(3);
+    assert!(p.h.state().intent_text().ends_with("Esc put it back"), "{}", p.h.state().intent_text());
+    assert!(painted(&p.h).iter().filter(|(t, _)| t.contains("Specify second point")).count() >= 2, "in the line and in the box");
+}
+
 /// The tip would cover the wires of what was just let go, so it waits until the hand is still, or goes elsewhere.
 #[test]
 fn after_a_drag_no_tip_comes_while_the_pointer_moves_on_the_symbol() {
@@ -384,6 +447,7 @@ fn pictures_of_a_drag() {
     let (from, to) = (p.on(a, [0.0, 0.0]), p.on(a, [15.0, 0.0]));
     p.hold(from, to);
     shot(&mut p, "3-two-held");
+    shot(&mut p, "5-held-box");
     p.button(to, PointerButton::Primary, false);
     shot(&mut p, "4-two-let-go");
 }

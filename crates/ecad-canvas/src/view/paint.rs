@@ -11,10 +11,11 @@ use super::theme::Colours;
 use super::xf::Xf;
 use super::{CadApp, grid, grip_values, grips, i18n, pictures, state::CanvasState, typing, value_boxes};
 use crate::own::doc::color::Rgb;
-use crate::own::geom::{Mat3, Vec2};
+use crate::own::doc::{Drawing, Entity, EntityKind, entity_bounds};
+use crate::own::geom::{Bounds2, Mat3, Vec2};
 use crate::own::render::DisplayList;
 
-use crate::own::session::{Mark, MarkShape, SelectKind, Session};
+use crate::own::session::{Drag, Mark, MarkShape, SelectKind, Session};
 
 /// Where the pointer is.
 pub(super) struct At {
@@ -46,7 +47,7 @@ pub(super) fn page(app: &mut CadApp, ui: &egui::Ui, xf: &Xf, at: &At) {
     highlights(app, p, xf, &t);
     p.extend(marks(&app.session.owner_overlay(), xf));
     grips::draw(app, p, xf, xf.rect, at.pointer);
-    commands_drawing(app, p, xf, bg);
+    let dragged = commands_drawing(app, p, xf, bg);
     super::measured::draw(app, p, xf);
     selection_band(app, p, xf, at.raw, &t);
 
@@ -76,7 +77,7 @@ pub(super) fn page(app: &mut CadApp, ui: &egui::Ui, xf: &Xf, at: &At) {
     // A distance keeps its prompt and options beside its one field.
     let fields = grip_values::draw(app, p);
     let asks = !fields || app.session.current_prompt().is_some_and(|p| p.distance);
-    value_boxes::draw(app, &beside::painter(ui.ctx(), xf.rect), pointer, &notes, asks.then_some(fields));
+    value_boxes::draw(app, &beside::painter(ui.ctx(), xf.rect), pointer, &notes, &dragged, asks.then_some(fields));
 }
 
 /// How strongly the sheet covers an object the click takes out of the selection.
@@ -115,27 +116,68 @@ fn highlights(app: &mut CadApp, p: &egui::Painter, xf: &Xf, t: &Colours) {
     }
 }
 
-/// What the running command is about to draw, or what it drags.
-fn commands_drawing(app: &mut CadApp, p: &egui::Painter, xf: &Xf, bg: Rgb) {
+/// What the running command is about to draw, or what it drags. Where that is on the screen, while the button holds it.
+fn commands_drawing(app: &mut CadApp, p: &egui::Painter, xf: &Xf, bg: Rgb) -> Vec<Rect> {
     if !app.session.prompting() {
-        return;
+        return Vec::new();
     }
     // Where no click answers, what is about to be drawn stays in view while the pointer is off the page.
     let waits = || app.session.current_prompt().is_some_and(|p| !p.accept.point);
-    let Some(c) = app.canvas.cursor.or_else(|| waits().then_some(app.session.cursor)) else { return };
-    let Ok(st) = app.session.state() else { return };
+    let Some(c) = app.canvas.cursor.or_else(|| waits().then_some(app.session.cursor)) else { return Vec::new() };
+    let Ok(st) = app.session.state() else { return Vec::new() };
+    let held = app.session.current_prompt().is_some_and(|p| p.dragged);
+    let mut dragged = Vec::new();
     let shapes = match app.canvas.gpu.and_then(|_| app.session.drag(c)) {
         Some((drag, others)) => {
             let copied = app.session.clipboard.as_deref().filter(|_| drag.clipboard).map(|clip| &clip.drawing);
             let transparency = app.session.settings.transparency_display;
+            if held {
+                dragged = places_of(&st.doc, &drag, xf);
+            }
             draw_drag_gpu(&mut app.canvas, p, xf, &Dragged { doc: copied.unwrap_or(&st.doc), drag: &drag, bg, transparency });
             others
         }
-        None => app.session.preview(c),
+        None => {
+            if held && let Some((drag, _)) = app.session.drag(c) {
+                dragged = places_of(&st.doc, &drag, xf);
+            }
+            app.session.preview(c)
+        }
     };
+    if held {
+        shapes.iter().for_each(|e| dragged.extend(boxes_of(&st.doc, e, xf)));
+    }
     let list: DisplayList = preview(&st.doc, &shapes, xf.scale);
     pictures::draw(&mut app.canvas.pictures, p, xf, &pictures::of(&list), &Mat3::IDENTITY);
     draw_list(p, xf, &list, bg, false);
+    dragged
+}
+
+/// Where the shapes that follow the pointer are on the screen.
+fn places_of(d: &Drawing, drag: &Drag, xf: &Xf) -> Vec<Rect> {
+    let bounds = drag.handles.iter().filter_map(|h| d.entity(*h)).map(|e| entity_bounds(d, e, 0)).filter(|b| !b.is_empty());
+    let corners = |b: Bounds2| [b.min, Vec2::new(b.max.x, b.min.y), b.max, Vec2::new(b.min.x, b.max.y)].map(|c| xf.to_screen(drag.matrix.apply(c)));
+    bounds.map(|b| Rect::from_points(&corners(b))).collect()
+}
+
+/// The boxes `e` takes on the screen: a line's follow it, so what lies beside it is free.
+fn boxes_of(d: &Drawing, e: &Entity, xf: &Xf) -> Vec<Rect> {
+    /// The longest piece of a slanted line that gets one box.
+    const PIECE: f32 = 24.0;
+    let points: Vec<Pos2> = match &e.kind {
+        EntityKind::Line(l) => vec![xf.to_screen(l.a.xy()), xf.to_screen(l.b.xy())],
+        EntityKind::LwPolyline(l) => l.vertices.iter().map(|v| xf.to_screen(v.p)).collect(),
+        _ => {
+            let b = entity_bounds(d, e, 0);
+            return if b.is_empty() { Vec::new() } else { vec![Rect::from_two_pos(xf.to_screen(b.min), xf.to_screen(b.max))] };
+        }
+    };
+    let pieces = |w: &[Pos2]| {
+        let (a, by) = (w[0], w[1] - w[0]);
+        let n = (by.x.abs().min(by.y.abs()) / PIECE).ceil().clamp(1.0, 100.0) as usize;
+        (0..n).map(move |i| Rect::from_two_pos(a + by * (i as f32 / n as f32), a + by * ((i + 1) as f32 / n as f32)))
+    };
+    points.windows(2).flat_map(pieces).collect()
 }
 
 /// The rectangle that selects: its first corner, and whether it also takes what it only touches. `to`: its other corner.

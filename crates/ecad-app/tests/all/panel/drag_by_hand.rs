@@ -125,6 +125,21 @@ impl Panel {
 }
 
 #[test]
+fn while_a_device_is_held_the_line_says_esc_puts_it_back() {
+    let (mut p, _) = panel();
+    let (on, _) = p.on_the_rail();
+    let (from, to) = (p.on(on[0], [0.0, 0.0]), p.on(on[0], [30.0, 0.0]));
+    let n = head(&mut p.h);
+    p.hold(from, to);
+    assert_eq!(p.running().as_deref(), Some("panelmove"));
+    crate::wires::drag_by_hand::held_says_it_once(&p.h);
+    p.h.key_press(Key::Escape);
+    p.h.run_steps(2);
+    p.button(to, false);
+    assert_eq!((head(&mut p.h), p.running()), (n, None));
+}
+
+#[test]
 fn a_device_is_dragged_along_its_rail_in_one_step() {
     let (mut p, _) = panel();
     let (on, rail) = p.on_the_rail();

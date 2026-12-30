@@ -303,7 +303,7 @@ impl Then for Displace {
                 Prompt::new("No tangent from that point. Specify another second point", Accept::POINT)
             }
             (From::Curve { .. }, _) => Prompt::new("No perpendicular from that point. Specify another second point", Accept::POINT),
-            (From::Point(p), _) if self.held => Prompt::new("Let go where it goes, or type how far", Accept::POINT).base(p),
+            (From::Point(p), _) if self.held => Prompt::new("Let go where it goes, or type how far", Accept::POINT).base(p).dragged(true),
             (From::Point(p), _) if !self.copies() => Prompt::new("Specify second point or <use first point as displacement>", Accept::POINT).base(p),
             (From::Point(_), Array::Count) => Prompt::new("Enter number of items to array", Accept::NUMBER),
             (From::Point(p), Array::Items { fit, .. }) => second(p).kw(if fit { &["Array"] } else { &["Fit"] }),
