@@ -129,6 +129,15 @@ fn claims(was: &TerminalStrip, now: &TerminalStrip, groups: &BTreeMap<&str, Vec<
             out.insert((*label).to_string(), id);
         }
     }
+    // The edit relabelled the item itself, with its points or some of them.
+    for (label, points) in groups {
+        if !out.contains_key(*label)
+            && let Some(id) = has.get(label).filter(|id| points.iter().any(|p| on(p).as_ref() == Some(*id)))
+            && taken.insert(*id)
+        {
+            out.insert((*label).to_string(), *id);
+        }
+    }
     // Relabelled points take theirs along, when nothing of it stayed.
     for (label, points) in groups {
         if !out.contains_key(*label)

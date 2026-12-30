@@ -562,7 +562,7 @@ fn rail(h: &mut H, c: DeviceId) -> Vec<String> {
 /// A spare keeps its type between spares of other types, whatever goes in beside it.
 #[test]
 fn a_spare_of_another_type_stands_where_it_is_put() {
-    let mut f = fixture(0x5e_30);
+    let mut f = fixture(0x5e_40);
     let s = f.strip.hex();
     f.h.run("stripposition", json!({"strip": s, "edit": "insert", "at": "7", "type": "FUSE"})).unwrap();
     f.h.run("stripposition", json!({"strip": s, "edit": "insert", "at": "6", "type": "PE"})).unwrap();
@@ -574,7 +574,7 @@ fn a_spare_of_another_type_stands_where_it_is_put() {
 /// undo takes the lot back.
 #[test]
 fn pasted_rows_make_and_change_terminals() {
-    let mut f = fixture(0x5e_31);
+    let mut f = fixture(0x5e_41);
     let s = f.strip.hex();
     let before = f.h.doc();
     let rows = [
@@ -667,7 +667,7 @@ fn rows_with_no_headings_are_numbers_and_types() {
     assert!(h.doc() == doc, "the same again changes nothing");
     refused(&mut h, "strippaste", json!({"strip": c.hex(), "text": "Type\tManufacturer\nPE\tA"}), &["headed Terminal"]);
 
-    let mut f = fixture(0x5e_33);
+    let mut f = fixture(0x5e_43);
     f.h.run("strip", json!({"strip": f.strip.hex(), "offer": null})).unwrap();
     f.h.run("terminalblocklabel", json!({"connection_point": f.terms[5].hex(), "position": "N"})).unwrap();
     let v = paste(&mut f.h, f.strip, "6\n7\tPE");
@@ -770,4 +770,117 @@ fn a_field_of_a_part_leaves_the_strips_part_lines_as_they_are() {
     }
     assert_eq!(device(&mut f), before, "cleared again, the strip is as it was");
     f.h.check();
+}
+
+/// Several terminals side by side all become levels of the one before them, others elsewhere at the same time, and one level
+/// of each is taken off again: one undo each, and the strip is as it was.
+#[test]
+fn several_terminals_become_levels_and_terminals_again_together() {
+    let mut f = dressed(0x5e_40);
+    let s = f.strip.hex();
+    f.h.run("terminalblocklabel", json!({"strip": s, "at": "5", "text": "24V"})).unwrap();
+    let doc = f.h.doc();
+    let (was, nets) = (types(&mut f.h, f.strip), (0..6).map(|i| f.net(i)).collect::<Vec<_>>());
+    let v = f.h.run("stripposition", json!({"strip": s, "edit": "demote", "at": ["2", "5"]})).unwrap();
+    f.same_as_built();
+    assert_eq!(v["position"], "1", "{v}");
+    assert_eq!(types(&mut f.h, f.strip), ["1 x2", "2 feed-through", "3 x2", "4 feed-through"]);
+    assert_eq!(f.labels(), "1 1 2 3 3 4");
+    assert_eq!((0..6).map(|i| f.net(i)).collect::<Vec<_>>(), nets);
+    assert!(f.h.doc().wires() == doc.wires());
+    assert_eq!(f.held("level_label.3.2").as_deref(), Some("24V"), "a level's own label goes with it");
+    f.h.run("stripposition", json!({"strip": s, "edit": "promote", "at": ["1", "3"]})).unwrap();
+    f.same_as_built();
+    assert_eq!(types(&mut f.h, f.strip), was);
+    assert_eq!(f.labels(), "1 2 3 4 5 6");
+    assert_eq!((0..6).map(|i| f.net(i)).collect::<Vec<_>>(), nets);
+    assert_eq!((f.held("offer").as_deref(), f.held("level_label.5.1").as_deref()), (Some("8"), Some("24V")));
+    f.h.run("undo", json!({})).unwrap();
+    f.h.run("undo", json!({})).unwrap();
+    assert!(f.h.doc().devices() == doc.devices(), "one undo each");
+    // Two after one are its second and third level.
+    f.h.run("stripposition", json!({"strip": s, "edit": "demote", "at": ["2", "3"]})).unwrap();
+    f.same_as_built();
+    assert_eq!(f.labels(), "1 1 1 2 3 4");
+    refused(&mut f.h, "stripposition", json!({"strip": s, "edit": "demote", "at": ["2", "3"]}), &["No terminal type"]);
+}
+
+/// Terminals numbered past 9 keep what they hold when one before them is parted.
+#[test]
+fn levels_taken_off_across_ten_keep_what_each_terminal_holds() {
+    let mut f = fixture(0x5e_41);
+    let s = f.strip.hex();
+    f.h.run("strip", json!({"strip": s, "offer": null})).unwrap();
+    f.h.run("terminalblocklabel", json!({"strip": s, "at": ["1", "2", "3", "4", "5", "6"], "position": "6"})).unwrap();
+    f.h.run("stripposition", json!({"strip": s, "edit": "demote", "at": ["7", "9", "11"]})).unwrap();
+    assert_eq!(f.labels(), "6 6 7 7 8 8");
+    f.h.run("accessory", json!({"strip": s, "at": "8", "on": true, "items": "marker"})).unwrap();
+    f.h.run("terminalblocklabel", json!({"strip": s, "at": "8", "level": 1, "text": "L+"})).unwrap();
+    f.h.run("stripposition", json!({"strip": s, "edit": "promote", "at": ["6", "7", "8"]})).unwrap();
+    f.same_as_built();
+    assert_eq!(f.labels(), "6 7 8 9 10 11");
+    assert_eq!(f.held("level_label.10.1").as_deref(), Some("L+"), "the first level stays with its terminal");
+    assert_eq!(f.held("level_label.11.1"), None);
+}
+
+/// Several terminals are numbered on from one number, in one undo; a number another has is refused.
+#[test]
+fn several_terminals_are_numbered_on() {
+    let mut f = dressed(0x5e_42);
+    let s = f.strip.hex();
+    let line = |f: &mut F, at: &[&str], to: &str| f.h.run("terminalblocklabel", json!({"strip": s, "at": at, "position": to}));
+    let nets: Vec<_> = (0..6).map(|i| f.net(i)).collect();
+    let v = line(&mut f, &["2", "1", "3"], "20").unwrap();
+    assert_eq!(v["message"], "-X01:1, 2, 3 are now -X01:20, 21, 22.");
+    f.same_as_built();
+    assert_eq!(f.labels(), "20 21 22 4 5 6");
+    assert_eq!((0..6).map(|i| f.net(i)).collect::<Vec<_>>(), nets, "the bar goes with them");
+    assert!(line(&mut f, &["20", "21"], "4").unwrap_err().contains("already has a position 4"));
+    assert!(line(&mut f, &["20", "21"], "PE").unwrap_err().contains("ends in a number"));
+    line(&mut f, &["20", "21"], "PE1").unwrap();
+    assert_eq!(f.labels(), "PE1 PE2 22 4 5 6");
+    // Onto each other's numbers, and the spares 7 and 8.
+    line(&mut f, &["5", "6", "7"], "6").unwrap_err();
+    line(&mut f, &["4", "5", "6"], "3").unwrap();
+    assert_eq!(f.labels(), "PE1 PE2 22 3 4 5");
+}
+
+/// A terminal's type changes where it is, with its wires: one or several, drawn or spare, in one undo.
+#[test]
+fn a_terminals_type_changes_where_it_is() {
+    let mut f = dressed(0x5e_43);
+    let s = f.strip.hex();
+    let kind = |f: &mut F, at: Value, ty: &str| f.h.run("stripposition", json!({"strip": s, "edit": "type", "at": at, "type": ty}));
+    f.h.run("strippart", json!({"strip": s, "at": "2", "manufacturer_part_no": "TB-2"})).unwrap();
+    let (doc, wired) = (f.h.doc(), landings(&mut f.h, f.strip));
+    let v = kind(&mut f, json!(["2", "5", "7"]), "FUSE").unwrap();
+    f.same_as_built();
+    assert!(v["message"].as_str().unwrap().contains("Not kept: its own part"), "{v}");
+    assert_eq!(types(&mut f.h, f.strip), ["1 feed-through", "2 fuse", "3 feed-through", "4 feed-through", "5 fuse", "6 feed-through"]);
+    assert_eq!(f.held("offer").as_deref(), Some("5+3FUSE"), "the spare too");
+    let ends =
+        |d: &ecad_model::Document| d.wires().iter().map(|(w, x)| (*w, x.end(ecad_model::End::A), x.end(ecad_model::End::B))).collect::<Vec<_>>();
+    assert_eq!(ends(&f.h.doc()), ends(&doc), "each wire is on the points it was on");
+    assert_eq!(f.held("jumper_bar.1").as_deref(), Some("1-4"));
+    f.h.run("setprop", json!({"device": s, "key": "rating.2", "value": "4 A"})).unwrap();
+    // Back: the drawing is as it was, and the rating goes with the fuse.
+    let v = kind(&mut f, json!(["2", "5", "7"]), "feed-through").unwrap();
+    f.same_as_built();
+    assert!(v["message"].as_str().unwrap().contains("rating"), "{v}");
+    assert_eq!(landings(&mut f.h, f.strip), wired);
+    assert_eq!(f.held("offer").as_deref(), Some("8"));
+    // What it is already: nothing to record.
+    let n = f.h.head();
+    kind(&mut f, json!("1"), "feed-through").unwrap();
+    assert_eq!(f.h.head(), n);
+    // More levels: the terminal is the first of them; fewer than are drawn is refused.
+    kind(&mut f, json!("6"), "x2").unwrap();
+    f.edit("demote", "2");
+    assert_eq!(types(&mut f.h, f.strip).last().unwrap(), "5 x2");
+    refused(&mut f.h, "stripposition", json!({"strip": s, "edit": "type", "at": "1", "type": "PE"}), &["Level 2", "one level"]);
+    refused(&mut f.h, "stripposition", json!({"strip": s, "edit": "type", "at": "1"}), &["type"]);
+    kind(&mut f, json!("1"), "x2b").unwrap();
+    kind(&mut f, json!("5"), "PE").unwrap();
+    f.same_as_built();
+    assert_eq!((types(&mut f.h, f.strip).first().unwrap().as_str(), types(&mut f.h, f.strip).last().unwrap().as_str()), ("1 x2b", "5 pe"));
 }

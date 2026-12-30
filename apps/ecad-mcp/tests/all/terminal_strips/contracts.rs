@@ -106,6 +106,8 @@ fn with_writes_off_the_strip_writes_are_refused_and_the_reads_work() {
         ("strip", json!({"strip": "00000000000000000000000000000001", "offer": "12"})),
         ("setprop", json!({"cable": "00000000000000000000000000000001", "key": "cores", "value": "7G"})),
         ("setprop", json!({"device": "00000000000000000000000000000001", "key": "numbering", "value": "new_number"})),
+        ("stripposition", json!({"strip": "00000000000000000000000000000001", "edit": "type", "at": "1", "type": "pe"})),
+        ("terminalblocklabel", json!({"strip": "00000000000000000000000000000001", "at": ["1", "2"], "position": "5"})),
         ("newpage", json!({"generated": "terminal_blocks"})),
         ("renumber", json!({"kind": "terminal_blocks"})),
     ] {
@@ -119,6 +121,30 @@ fn with_writes_off_the_strip_writes_are_refused_and_the_reads_work() {
     c.exec("cablelist", json!({}));
     c.exec("checks", json!({}));
     assert_eq!(c.log(), before, "nothing recorded");
+}
+
+/// Several terminals given another type, numbered on, and made levels and back: each is one transaction by the agent.
+#[test]
+fn an_agent_changes_several_terminals_in_one_transaction() {
+    let mut c = writer(WRITER_SEED);
+    for x in [100, 120, 140] {
+        c.wire_pp(json!({"points": [[x, 200], [x, 100]]}));
+    }
+    let strip = hex(&c.exec("terminalblocks", json!({"from": [90, 170], "to": [150, 170]})), "strip");
+    for (cmd, params, label) in [
+        ("stripposition", json!({"edit": "type", "at": ["2", "3"], "type": "fuse"}), "Make -X01:2, 3 a fuse terminal"),
+        ("stripposition", json!({"edit": "type", "at": ["2", "3"], "type": "feed-through"}), "Make -X01:2, 3 a feed-through terminal"),
+        ("stripposition", json!({"edit": "demote", "at": ["2", "3"]}), "Make -X01:2, 3 levels"),
+        ("stripposition", json!({"edit": "promote", "at": ["1"], "level": 3}), "Make level 3 of -X01:1 a terminal"),
+        ("terminalblocklabel", json!({"at": ["1", "2"], "position": "5"}), "Relabel positions: -X01"),
+    ] {
+        let mut params = params;
+        params["strip"] = json!(strip);
+        let n = c.log().len();
+        c.exec(cmd, params);
+        assert_eq!(last_by_agent(&mut c).0, label);
+        assert_eq!(c.log().len(), n + 1, "{label}");
+    }
 }
 
 /// `describe_command` shows each strip command's params and reply, and the replies through `execute` read as their

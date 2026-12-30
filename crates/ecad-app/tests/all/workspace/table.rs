@@ -201,9 +201,10 @@ fn terminal_blocks_table_types_a_terminal_in_one_transaction() {
         if let Some(a) = want {
             assert_eq!(c.align, a, "{}", c.title);
         }
-        // The terminal is typed in place; its label and rating are the drawing's.
-        let set = c.id == connection_points::POSITION;
-        assert_eq!(c.is_set(), set, "only the terminal is an input: {}", c.title);
+        // What a terminal is, is set in place; its wires are the drawing's.
+        use connection_points::{LABEL, LEVEL, POSITION, RATING, TYPE};
+        let set = [POSITION, LEVEL, TYPE, LABEL, RATING].contains(&c.id);
+        assert_eq!(c.is_set(), set, "only what a terminal is, is an input: {}", c.title);
     }
     let first = keys[0];
     let target = v.source.cell(first, connection_points::IN_TARGET).text(&ecad_widgets::table::Words::default()).into_owned();

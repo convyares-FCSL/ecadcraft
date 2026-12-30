@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use ecad_model::connectivity::derive::Place;
 use ecad_model::objects::devices::GapItem;
 use ecad_model::objects::parts::PartLine;
-use ecad_model::{CableId, ConnectionPointId, DeviceId, Document, End, PageId, Pt, RepresentationId, RouteEnd, RouteId, WireId};
+use ecad_model::{CableId, ConnectionPointId, DeviceId, Document, End, PageId, Pt, RepresentationId, RouteEnd, RouteId, StripItemId, WireId};
 
 use super::*;
 use crate::checks::{Fill, Sentence};
@@ -34,6 +34,8 @@ pub struct SideCell {
     /// The core's colour code (`BN`): its own stored colour, else a colour-code label, else its cable type's colour at
     /// its place ([`crate::cables::words::core_colour`]).
     pub colour: Option<String>,
+    /// Its cross-section, as the wire list has it ([`crate::reports::WireRow::size`]); `None` where nothing gives one.
+    pub size: Option<String>,
     /// The far end's component (a device or a continuation).
     pub far: Option<DeviceId>,
 }
@@ -88,6 +90,8 @@ pub struct OpenLine {
 /// one row).
 #[derive(Debug, Clone, PartialEq)]
 pub struct BlockRow {
+    /// Its item on the strip, the same whatever its number or type becomes; `None` for a terminal the strip does not hold yet.
+    pub item: Option<StripItemId>,
     /// The level's terminal (its lowest clamp); `None` for a free or spare row.
     pub connection_point: Option<ConnectionPointId>,
     /// Every connection point of the level's drawing (its clamps), `connection_point` first.
@@ -143,6 +147,14 @@ impl BlockRow {
         }
     }
 
+    /// The potentials on it, those of its two sides where they differ.
+    pub fn potential(&self) -> String {
+        match &self.potentials {
+            [Some(a), Some(b)] if a != b => format!("{a}, {b}"),
+            [a, b] => a.as_ref().or(b.as_ref()).cloned().unwrap_or_default(),
+        }
+    }
+
     /// Whether the position's type breaks the net (disconnect, fuse).
     pub fn breaks(&self) -> bool {
         self.ty.breaks
@@ -173,6 +185,7 @@ impl BlockRow {
 
     fn blank(label: String, ty: &'static crate::terminal_strips::terminal_blocks::BlockType, level: u32, level_name: String) -> BlockRow {
         BlockRow {
+            item: None,
             connection_point: None,
             points: Vec::new(),
             shown: label.clone(),
@@ -872,6 +885,7 @@ pub(crate) fn strip_data(doc: &Document, c: DeviceId, o: &ReportModels, cx: &Pag
                 cable,
                 core,
                 colour,
+                size: row_of.and_then(|r| r.size().cloned()),
                 far,
             };
             if let Some(v) = row.clamps.get_mut(clamp - 1) {
@@ -890,6 +904,7 @@ pub(crate) fn strip_data(doc: &Document, c: DeviceId, o: &ReportModels, cx: &Pag
                 cable: None,
                 core: None,
                 colour: None,
+                size: None,
                 far: None,
             };
             if let Some(v) = row.clamps.get_mut(clamp - 1) {
@@ -1035,7 +1050,9 @@ pub(crate) fn strip_data(doc: &Document, c: DeviceId, o: &ReportModels, cx: &Pag
             for lvl in 1..=ty.count() {
                 let name = names.get(usize::try_from(lvl - 1).unwrap_or(0)).cloned().unwrap_or_else(|| lvl.to_string());
                 let mut r = BlockRow::blank(n.clone(), ty, lvl, name.clone());
-                r.shown = if ty.multi() { format!("{n}{separator}{name}") } else { n.clone() };
+                let over = typed.level_label(&n, lvl).map(ToString::to_string);
+                r.label_overridden = over.is_some();
+                r.shown = over.unwrap_or_else(|| if ty.multi() { format!("{n}{separator}{name}") } else { n.clone() });
                 rows.push(r);
             }
             if let Some(x) = spare_by_type.get_mut(tt::index_of(ty)) {
@@ -1086,9 +1103,11 @@ pub(crate) fn strip_data(doc: &Document, c: DeviceId, o: &ReportModels, cx: &Pag
     }
     // Each row's position index, and the positions a new sheet starts at.
     let sheets_at: BTreeSet<&str> = typed.blocks().filter(|(_, b)| b.new_sheet).map(|(_, b)| b.label.as_str()).collect();
+    let item_of: BTreeMap<&str, StripItemId> = typed.blocks().map(|(id, b)| (b.label.as_str(), id)).collect();
     let mut last: Option<String> = None;
     let mut n = 0usize;
     for r in &mut rows {
+        r.item = item_of.get(r.label.as_str()).copied();
         if last.as_ref().is_some_and(|l| *l != r.label) {
             n += 1;
             r.new_sheet = sheets_at.contains(r.label.as_str());

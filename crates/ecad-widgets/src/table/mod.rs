@@ -209,7 +209,7 @@ pub(super) fn set_text<S: TableSource>(src: &S, key: S::Key, c: &Column) -> Opti
     match src.cell(key, c.id) {
         _ if !c.is_set() => None,
         Cell::Input(v) | Cell::Tree { text: v, set: true, .. } => Some(v),
-        Cell::Terminal(t) if t.editable => Some(t.label),
+        Cell::Terminal(t) if t.editable => Some(t.typed.unwrap_or(t.label)),
         Cell::Colour(_, v) if picks && src.is_picked_here(key, c.id) => Some(v),
         Cell::Provisional(v) | Cell::Badge(v, _) if src.is_marked_set(key, c.id) => Some(v),
         _ => None,

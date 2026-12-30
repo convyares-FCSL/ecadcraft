@@ -330,8 +330,6 @@
   },
   "fr": {
     "wires.rating.rows_kind_method_insulation": "# lignes : type,méthode/isolant,…\n",
-    "terminal_strips.plan.clamp_1_read_from_the_drawing": "Serrage 1 · lu dans le dessin",
-    "terminal_strips.plan.clamp_2_read_from_the_drawing": "Serrage 2 · lu dans le dessin",
     "cmd.textplace": "Placer le texte",
     "publish.text_weight": "Graisse du texte",
     "publish.semibold": "Demi-gras",
@@ -846,8 +844,6 @@
   },
   "de": {
     "wires.rating.rows_kind_method_insulation": "# Zeilen: Art,Verfahren/Isolierung,…\n",
-    "terminal_strips.plan.clamp_1_read_from_the_drawing": "Klemmstelle 1 · aus der Zeichnung gelesen",
-    "terminal_strips.plan.clamp_2_read_from_the_drawing": "Klemmstelle 2 · aus der Zeichnung gelesen",
     "cmd.textplace": "Text platzieren",
     "publish.text_weight": "Schriftstärke",
     "publish.semibold": "Halbfett",

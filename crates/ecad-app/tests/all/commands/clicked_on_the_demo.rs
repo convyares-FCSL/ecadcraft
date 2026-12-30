@@ -178,7 +178,6 @@ const ON_ITS_OBJECT: &[&str] = &[
     "page.preview",
     // Its own words.
     "text.edit",
-    "terminal_block.label",
     "connector.renamepin",
     "wire.potential",
     // Delete, as the Delete key does, named for what it is of.

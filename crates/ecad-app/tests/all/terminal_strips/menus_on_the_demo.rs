@@ -13,12 +13,12 @@ use egui::{Key, Modifiers, Role};
 use egui_kittest::kittest::{NodeT, Queryable};
 use serde_json::json;
 
-fn view(h: &H) -> &TerminalStripPlanView {
+pub(super) fn view(h: &H) -> &TerminalStripPlanView {
     &h.state().dialogs.reports.as_ref().unwrap().connection_points
 }
 
 /// Terminals ▸ Strips on a strip of five feed-through terminals drawn on wires, and one spare after them.
-fn five(deltas: &Deltas) -> (tempfile::TempDir, H, DeviceId) {
+pub(super) fn five(deltas: &Deltas) -> (tempfile::TempDir, H, DeviceId) {
     let (tmp, mut h, _) = demo_page_with(Some(deltas.clone()));
     wires(&mut h, &[100, 120, 140, 160, 180].map(|x| [x, 110, x, 210]));
     let strip = terminals(&mut h, [90, 160], [190, 160], json!({}));
@@ -39,7 +39,7 @@ fn pick(h: &mut H, is: impl Fn(&PlanRow) -> bool) {
     h.run_steps(3);
 }
 
-fn pick_terminals(h: &mut H, labels: &[&str]) {
+pub(super) fn pick_terminals(h: &mut H, labels: &[&str]) {
     pick(h, |r| matches!(r, PlanRow::Block { row, .. } if labels.contains(&row.label.as_str())));
 }
 
@@ -49,26 +49,26 @@ fn row_named<'a>(h: &'a H, row: &'a str) -> egui_kittest::Node<'a> {
 }
 
 /// Right-click the row whose name has `row` in it.
-fn open(h: &mut H, row: &str) {
+pub(super) fn open(h: &mut H, row: &str) {
     row_named(h, row).click_secondary();
     h.run_steps(4);
 }
 
 /// The open menu's item `item`: below the ribbon, which may have a button of the same name.
-fn item<'a>(h: &'a H, item: &'a str) -> egui_kittest::Node<'a> {
+pub(super) fn item<'a>(h: &'a H, item: &'a str) -> egui_kittest::Node<'a> {
     let below = h.state().shell.slots.expect("laid out").ribbon.bottom();
     let found = h.query_all_by_label(item).rfind(|n| n.rect().top() > below && n.accesskit_node().role() == Role::Button);
     found.unwrap_or_else(|| panic!("{item} is on the menu"))
 }
 
-fn choose(h: &mut H, row: &str, what: &str) {
+pub(super) fn choose(h: &mut H, row: &str, what: &str) {
     open(h, row);
     item(h, what).click();
     h.run_steps(8);
 }
 
 /// Whether `what` is greyed on the menu of `row`, and `why` is its reason.
-fn greyed(h: &mut H, row: &str, what: &str, why: &str) {
+pub(super) fn greyed(h: &mut H, row: &str, what: &str, why: &str) {
     open(h, row);
     assert!(item(h, what).accesskit_node().is_disabled(), "{row}: {what}");
     item(h, what).hover();
@@ -78,7 +78,7 @@ fn greyed(h: &mut H, row: &str, what: &str, why: &str) {
     h.run_steps(4);
 }
 
-fn labels(h: &mut H, strip: DeviceId) -> Vec<String> {
+pub(super) fn labels(h: &mut H, strip: DeviceId) -> Vec<String> {
     positions(&doc(h), strip)
 }
 
@@ -89,7 +89,7 @@ fn accessories(h: &H) -> Vec<String> {
     rows.filter_map(|r| if let PlanRow::Gap { gap, acc, .. } = r { Some(format!("{gap} {acc}")) } else { None }).collect()
 }
 
-fn undo(h: &mut H) {
+pub(super) fn undo(h: &mut H) {
     h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
     h.run_steps(6);
 }

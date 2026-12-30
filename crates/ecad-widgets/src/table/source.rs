@@ -304,6 +304,8 @@ pub struct Picture {
 pub struct TerminalCell {
     /// Its label, in bold on the body (`2`, `1.L`).
     pub label: String,
+    /// What typing in it starts from, where that is not the label it shows (`1` beside `1.L`).
+    pub typed: Option<String>,
     /// Its level's number at the body's left (`1.2`) on a multi-level position.
     pub level: Option<String>,
     /// A protective earth terminal: the two colours of its bars (the drawing's earth colours).

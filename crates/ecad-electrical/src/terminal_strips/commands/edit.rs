@@ -14,6 +14,7 @@
 //!   places under them.
 //! - **Swap** ([`super::swap`]) changes the clamps the wires of a position land on.
 //! - **Demote** and **promote** ([`super::levels_apart`]) make a terminal a level of the one before it, and a level a terminal.
+//! - **Type** ([`super::retype`]) makes terminals another type where they are.
 //! - **New sheet** and **same sheet** choose where the strip's terminal plan, table or picture, goes on to a new sheet. The
 //!   choice goes with its terminal too.
 //! - A spare keeps the number or name and the type it has on the rail; a new one takes the lowest free number
@@ -28,6 +29,7 @@ use serde::{Deserialize, Serialize, Serializer};
 
 use super::accessories::WordsParam;
 use super::levels_apart;
+use super::retype::plan_type;
 use super::swap::plan_swap;
 use crate::commands::input::Said;
 use crate::commands::run::{Cx, Generic, Outcome, Reply, Request};
@@ -61,9 +63,12 @@ pub enum PositionEdit {
     /// are, and no wire moves on the page.
     Swap,
     /// It becomes the last level of the position before it, a two-level or three-level terminal then. Its wires stay on it.
+    /// Of several side by side, all become levels of the position before the first.
     Demote,
     /// Its level `level` (absent: the last) becomes a position of its own after it.
     Promote,
+    /// It becomes a terminal of the type `type` where it is, with its wires.
+    Type,
     /// The strip's terminal plan goes on to a new sheet at it.
     #[serde(rename = "new_sheet")]
     NewSheet,
@@ -183,7 +188,7 @@ impl Numbers {
 }
 
 /// The plain numbers among `labels`, highest first: what an edit does after one leaves the lower ones where they are.
-fn from_the_last(labels: &[String]) -> Vec<(u32, &str)> {
+pub(super) fn from_the_last(labels: &[String]) -> Vec<(u32, &str)> {
     let mut v: Vec<(u32, &str)> = labels.iter().filter_map(|l| Some((number(l)?, l.as_str()))).collect();
     v.sort_by_key(|(n, _)| std::cmp::Reverse(*n));
     v
@@ -260,8 +265,11 @@ pub(super) struct Change {
     pub(super) map: BTreeMap<String, String>,
     /// The positions that go.
     pub(super) gone: BTreeSet<String>,
-    /// The position of `gone` that is part of another now, and which one: part lines for it are for that one.
-    pub(super) joins: Option<(String, String)>,
+    /// The positions of `gone` that are part of another now, each with that one's label after the edit: part lines for them
+    /// are for that one.
+    pub(super) joins: BTreeMap<String, String>,
+    /// The positions whose connection points `ops` label already.
+    pub(super) redrawn: BTreeSet<String>,
     /// The offer after it (`None`: as it is).
     pub(super) counts: Option<Counts>,
     /// The ops on the drawing.
@@ -271,8 +279,8 @@ pub(super) struct Change {
     pub(super) strip: TerminalStrip,
     /// The spares put in, by their new labels.
     pub(super) wanted: Vec<(String, &'static BlockType)>,
-    /// The level that becomes a position.
-    pub(super) made: Option<super::levels_apart::Made>,
+    /// The levels that become positions.
+    pub(super) made: Vec<super::levels_apart::Made>,
     pub(super) label: String,
     pub(super) message: String,
     pub(super) position: Option<String>,
@@ -284,7 +292,7 @@ pub(super) struct Change {
 /// # Errors
 /// A part line only for what goes, or a gap left with too many accessories.
 pub(super) fn numbered_on(doc: &Document, c: DeviceId, held: &Held, change: Change) -> Result<Plan, CmdError> {
-    let Change { map, gone, joins, counts, mut ops, was, mut strip, wanted, made, label, message, position } = change;
+    let Change { map, gone, joins, redrawn, counts, mut ops, was, mut strip, wanted, made, label, message, position } = change;
     let device = doc.devices().get(&c).ok_or(CmdError::NotFound(Noun::Strip))?;
     let (tag, order) = (&held.tag, &held.order);
     if let Some(n) = counts {
@@ -304,7 +312,7 @@ pub(super) fn numbered_on(doc: &Document, c: DeviceId, held: &Held, change: Chan
     spares.extend(made.iter().filter(|m| !m.drawn).map(|m| (m.label.clone(), m.ty)));
     // The terminals relabelled.
     for p in tt::positions(doc, c) {
-        if let Some(to) = map.get(&p.label) {
+        if let Some(to) = map.get(&p.label).filter(|_| !redrawn.contains(&p.label)) {
             let ts: Vec<ConnectionPointId> = p.connection_points().collect();
             ops.extend(super::levels::relabel_ops(doc, &ts, &crate::devices::point_label(to)?));
         }
@@ -314,7 +322,7 @@ pub(super) fn numbered_on(doc: &Document, c: DeviceId, held: &Held, change: Chan
     let keyed = crate::reports::accessories::keyed(doc, Some(&[c]));
     let mut for_ops = Vec::new();
     let (mut named, mut lost) = (map.clone(), gone.clone());
-    if let Some((was, on)) = joins {
+    for (was, on) in joins {
         lost.remove(&was);
         named.insert(was, on);
     }
@@ -329,7 +337,7 @@ pub(super) fn numbered_on(doc: &Document, c: DeviceId, held: &Held, change: Chan
         after = x;
     }
     items::relabel(&mut strip, &map, &gone);
-    if let Some(m) = &made {
+    for m in &made {
         m.put_on(&mut strip, c)?;
     }
     items::hold_all(&mut strip, c, &spares);
@@ -360,16 +368,77 @@ pub(super) fn spare_named(doc: &Document, c: DeviceId, held: &Held, was: &str, n
     let change = Change {
         map: BTreeMap::from([(was.to_string(), now.to_string())]),
         gone: BTreeSet::new(),
-        joins: None,
+        joins: BTreeMap::new(),
+        redrawn: BTreeSet::new(),
         counts: None,
         ops: Vec::new(),
         was: strip.clone(),
         strip: strip.clone(),
         wanted: Vec::new(),
-        made: None,
+        made: Vec::new(),
         label: "Relabel position".into(),
         message: format!("{tag}:{was} is now {tag}:{now}."),
         position: Some(now.to_string()),
+    };
+    numbered_on(doc, c, held, change)
+}
+
+/// The plan that numbers the positions `at` of strip `c` on from `first` (`20`, `PE1`), in rail order.
+///
+/// # Errors
+/// No such position, a first label with no number at its end, or a number another terminal has.
+pub(super) fn counted_from(doc: &Document, c: DeviceId, held: &Held, at: &[String], first: &str) -> Result<Plan, CmdError> {
+    let strip = strip_of(doc, c).ok_or(CmdError::NotFound(Noun::Strip))?;
+    let (tag, order) = (&held.tag, &held.order);
+    if let Some(a) = at.iter().find(|a| !order.contains(a)) {
+        return Err(CmdError::refused(format!("{tag} has no position {a}.")));
+    }
+    let at: Vec<&String> = order.iter().filter(|o| at.contains(o)).collect();
+    let name = first.trim_end_matches(|x: char| x.is_ascii_digit());
+    let digits = first.strip_prefix(name).unwrap_or_default();
+    let last = |n: &u32| n.checked_add(MAX_POSITIONS).is_some();
+    let from: u32 = digits.parse().ok().filter(last).ok_or_else(|| {
+        CmdError::refused(format!("Several terminals count on from a number: type one that ends in a number (20, PE1), not {first}."))
+    })?;
+    let map: BTreeMap<String, String> = at
+        .iter()
+        .zip(from..)
+        .map(|(was, n)| ((*was).clone(), format!("{name}{n:0width$}", width = digits.len())))
+        .filter(|(was, now)| was != now)
+        .collect();
+    for now in map.values() {
+        super::levels::position_ok(now)?;
+        if order.contains(now) && !at.contains(&now) {
+            return Err(CmdError::refused(format!(
+                "{tag} already has a position {now}, so {} cannot count on from {first}. Pick another number.",
+                {
+                    let was: Vec<&str> = at.iter().map(|a| a.as_str()).collect();
+                    was.join(", ")
+                }
+            )));
+        }
+    }
+    let now = |l: &&String| map.get(*l).unwrap_or(l).to_string();
+    let after: Vec<String> = at.iter().map(now).collect();
+    let was = at.iter().map(|a| a.as_str()).collect::<Vec<_>>().join(", ");
+    if map.is_empty() {
+        let message = format!("{tag}:{was} are numbered so already.");
+        return Ok(Plan { ops: Vec::new(), label: String::new(), message, position: None, lines: Vec::new() });
+    }
+    let change = Change {
+        map,
+        gone: BTreeSet::new(),
+        joins: BTreeMap::new(),
+        redrawn: BTreeSet::new(),
+        counts: None,
+        ops: Vec::new(),
+        was: strip.clone(),
+        strip: strip.clone(),
+        wanted: Vec::new(),
+        made: Vec::new(),
+        label: "Relabel positions".into(),
+        message: format!("{tag}:{was} are now {tag}:{}.", after.join(", ")),
+        position: after.first().cloned(),
     };
     numbered_on(doc, c, held, change)
 }
@@ -411,8 +480,8 @@ fn plan_position(
     }
     // In rail order.
     let at: Vec<String> = order.iter().filter(|o| at.contains(o.as_str())).cloned().collect();
-    if ty.is_some() && !matches!(edit, PositionEdit::Insert | PositionEdit::InsertBefore) {
-        return Err(CmdError::input("`type` goes with \"insert\" and \"insert_before\" only."));
+    if ty.is_some() && !matches!(edit, PositionEdit::Insert | PositionEdit::InsertBefore | PositionEdit::Type) {
+        return Err(CmdError::input("`type` goes with \"insert\", \"insert_before\" and \"type\" only."));
     }
     if to.is_some() && edit != PositionEdit::Move {
         return Err(CmdError::input("`to` goes with \"move\" only."));
@@ -429,8 +498,15 @@ fn plan_position(
     }
     match edit {
         PositionEdit::Swap => return plan_swap(doc, c, device, typed, &tag, &at),
-        PositionEdit::Demote => return levels_apart::plan_demote(doc, ids, c, typed, held, &here("make a level")?),
-        PositionEdit::Promote => return levels_apart::plan_promote(doc, ids, c, typed, held, &here("take a level off")?, level),
+        PositionEdit::Demote | PositionEdit::Promote | PositionEdit::Type if at.is_empty() => {
+            return Err(CmdError::input("Name the position to change with `at`."));
+        }
+        PositionEdit::Demote => return levels_apart::plan_demote(doc, ids, c, typed, held, &at),
+        PositionEdit::Promote => return levels_apart::plan_promote(doc, ids, c, typed, held, &at, level),
+        PositionEdit::Type => {
+            let ty = ty.ok_or(CmdError::input("Name the terminal type with `type`."))?;
+            return plan_type(doc, ids, c, typed, held, &at, ty);
+        }
         _ => {}
     }
     let index = |l: &str| order.iter().position(|o| o == l);
@@ -568,8 +644,21 @@ fn plan_position(
         // Planned above: each has a plan of its own.
         _ => return Err(CmdError::input("No position is moved.")),
     };
-    let change =
-        Change { map, gone, joins: None, counts, ops, was: typed.clone(), strip: typed.clone(), wanted, made: None, label, message, position };
+    let change = Change {
+        map,
+        gone,
+        joins: BTreeMap::new(),
+        redrawn: BTreeSet::new(),
+        counts,
+        ops,
+        was: typed.clone(),
+        strip: typed.clone(),
+        wanted,
+        made: Vec::new(),
+        label,
+        message,
+        position,
+    };
     numbered_on(doc, c, &held, change)
 }
 
@@ -605,8 +694,8 @@ fn type_code<S: Serializer>(ty: &Option<Said<&'static BlockType>>, s: S) -> Resu
     }
 }
 
-/// Inserts, deletes or moves positions of a terminal strip, drawn or spare, swaps which clamp their wires land on, or makes
-/// one a level of the terminal before it and back. The labels after them count on, and what each
+/// Inserts, deletes or moves positions of a terminal strip, drawn or spare, swaps which clamp their wires land on, gives them
+/// another type, or makes them levels of the terminal before them and back. The labels after them count on, and what each
 /// position holds (rating, accessories, jumper bars) goes with its terminal. Or starts a new sheet of the strip's terminal
 /// plan at one. One transaction.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
@@ -616,17 +705,18 @@ pub struct StrippositionParams {
     pub strip: DeviceId,
     /// What to do.
     pub edit: PositionEdit,
-    /// The position's label (absent with "insert": after the last). With "insert", "insert_before", "delete", "move" and
-    /// "swap", several as a list.
+    /// The position's label (absent with "insert": after the last). Several as a list, except with "up", "down",
+    /// "new_sheet" and "same_sheet".
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub at: Option<WordsParam>,
     /// With "move": the position whose place it takes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub to: Option<String>,
-    /// With "promote": the level taken off (absent: the last).
+    /// With "promote": the level taken off each position (absent: the last).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub level: Option<u32>,
-    /// With "insert" and "insert_before": the terminal type (absent: as the position it goes beside).
+    /// With "type": the terminal type they become. With "insert" and "insert_before": the new one's (absent: as the position
+    /// it goes beside).
     #[serde(default, rename = "type", skip_serializing_if = "Option::is_none", serialize_with = "type_code")]
     pub ty: Option<Said<&'static BlockType>>,
 }
