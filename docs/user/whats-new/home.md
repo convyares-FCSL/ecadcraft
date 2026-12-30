@@ -1,4 +1,4 @@
-## Home and new projects
+## Projects and files
 
 - Each project on Home shows its project number, its customer and the latest revision issued, as they were when it was last open here.
 - A right-click on a project has **Rename…** and **Project properties**; the picked project has both as buttons.

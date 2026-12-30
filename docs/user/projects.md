@@ -10,24 +10,49 @@ file starts here). With a project open, the house button in the title bar shows 
 its cross, Esc or the house button again goes back.
 
 - **Search projects** (top right) narrows the list by name, folder, project number or customer.
-- **Side list**: **New project** and **Open project…**; then **Recent**, **Samples**, **What's new** (this release's changes,
-  area by area) and **Help**; at the foot **Settings**, **Report a problem…**
-  ([Quick start](quick-start.md#reporting-a-problem)) and **About ECAD** (the version, the language shown, the standard and the
-  projects folder).
+- **Side list**: **New project** and **Open project…**; then **Recent**, **Samples**, **What's new** ([below](#whats-new)) and **Help**; at the foot **Settings**, **Report a problem…**
+  ([Quick start](quick-start.md#reporting-a-problem)) and **About ECAD** ([below](#about-ecad)).
 - **After an update**, the first start of another release than the one last started on this computer, a banner at the top of
   Home says which release ECADCraft is now, with a button **What's new** and a cross. Either takes it away for good.
-- **Help** has the user guides: the list of guides in groups at the left, the picked guide at the right. Home's search box then
-  finds guides by title, then by text, then the checks. The guides are in English and are those of this build. A link in one opens
-  there, and **Back** over the text returns to where you were; a link to anything else opens in the browser.
+- **Help** has the user guides ([Reading Help](#reading-help)).
 
 Opening or creating a project always leaves Home; the house button brings it back.
 
 **Keys:** **F12** shows Home over the project and goes back; **F10** opens and closes the Agent panel; **F6** takes back control from an agent, or lets it go on;
 **F1** is Help, opened at the guide of the workspace you are in (Cables in Wiring ▸ Cables, Panel layout
-in Panels, Quick start with no project open). **Ctrl+1** to **Ctrl+9** and **Ctrl+0** go to the workspaces
+in Panels, the page of the checks at Release ▸ Checks, Quick start with no project open). **Ctrl+1** to **Ctrl+9** and **Ctrl+0** go to the workspaces
 in the selector's order; **Ctrl+N**, **Ctrl+O** and **Ctrl+,** are New project, Open project and
 **Settings**; **Ctrl+Space** searches commands. In ECAD the three function keys no longer do what the
 drawing engine uses them for (command list, polar tracking, dynamic input).
+
+### Reading Help
+
+Help starts with nine topics. A topic opens at its first guide, and its other guides stand at the left.
+
+- **On this page**, under the guides, lists the headings of the guide you read. Click one to go there; the one you are at is marked.
+- **Back** and **Forward** go between the pages you had open, each at the place you left it. **All topics** goes to the start.
+- **Search**: type in Home's search box while Help is shown. The column at the left lists the guides with the words in their title, then
+  those with them in their text, then the checks. Click one: it opens at the first place that has the words, and all of them are marked. The
+  arrows at the top right go to the next place and the one before.
+- **Checks** is one page. Open a group for the table of its checks, what each means in one sentence and how serious it is. Click a row for the
+  check's own page; **Back** returns to the table.
+- A link to another guide opens it in Help. A link to anything else opens in your browser.
+
+The guides are in English and are those of this build.
+
+### What's new
+
+What changed, release by release. The version you have is at the top with its areas, such as Wires or Panels: open an area to read its changes. The
+releases before it are folded under **Earlier releases**. A link in a change opens its guide in Help, and **What comes next** at the top right opens
+the roadmap in your browser.
+
+### About ECAD
+
+The version and the build, the day it was built, your system and screen, the language shown, the standard and the projects folder.
+
+- **Copy details** copies the first five, to paste into a report. Nothing of your project and no folder is in it.
+- **GitHub** and **Roadmap** open in your browser.
+- **Licences**: the notices, and the licence of ECADCraft, of each font and of what it is built with. Click one to read it.
 
 ### Recent
 

@@ -19,8 +19,8 @@ on the drawing, never a block on your work. Every check is worked out from the p
   list them, and again to close it. It stays as you left it while the project is open. Errors and warnings always have a row each. The
   search lists the notes it finds without opening them first; grouping or sorting by a column lists every note under it; and **Export** on the
   ribbon has them all, open or closed. The notes come in the order of [the list of checks](#every-check).
-- **Help on this check**, the **?** at the end of a row or a right-click on it, opens Help at what that check means. In Help the
-  checks are listed by their groups, and the search finds one by its words or its name (`voltdrop-over`).
+- **Help on this check**, the **?** at the end of a row or a right-click on it, opens Help at what that check means. **Checks** in
+  Help is one page with a table for each group ([Reading Help](projects.md#reading-help)), and the search finds a check by its words or its name (`voltdrop-over`).
 - The **Check** panel shows what Checks has on what you look at, each row once. With nothing selected on a page it lists
   every check on that page, those on its wires, points and devices too. With something selected it lists the checks on that:
   a device and the symbol picked, a wire, a line, a cable, an arrow, or several of them together; the checks on the page
