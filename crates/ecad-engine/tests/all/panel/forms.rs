@@ -10,6 +10,7 @@ use ecad_canvas::Input;
 use ecad_canvas::geom::Vec2;
 use ecad_electrical::panel::layout::{FaceLayout, layout};
 use ecad_electrical::panel::{footprint_of, to_place};
+use ecad_engine::panel::draw::PanelObject;
 use ecad_model::objects::panel::{Anchor, Axis, CutOutShape, Face, FacePt, ItemPoint, PanelItemKind};
 use ecad_model::{DeviceId, Document, EnclosureId, PageId, PageKind, PanelItemId};
 use serde_json::json;
@@ -406,4 +407,81 @@ fn an_array_of_a_cut_out_is_typed_and_is_one_step() {
     let e = t.h.run("panelcopy", json!({"device": k.hex(), "by": [50, 0]})).unwrap_err().to_string();
     assert!(e.contains("is not on the panel"), "{e}");
     assert_eq!(t.log_len(), before + 1, "a refusal writes nothing");
+}
+
+/// What a drag asks each frame, on a panel with three devices and with a dozen: the work goes by what is moved, and the page is
+/// not drawn again.
+#[test]
+fn a_frame_of_a_move_works_out_what_is_moved_whatever_else_is_on_the_page() {
+    use ecad_electrical::dev::{Counted, counted};
+    let mut t = panel();
+    t.rail_at_600();
+    let page = t.page.hex();
+    let k = t.k.clone();
+    for (n, d) in k.iter().enumerate() {
+        t.h.run("placefootprint", json!({"device": d.hex(), "page": page, "at": [60 + 50 * n, 600]})).unwrap();
+    }
+    let frame = |t: &mut Panel, devices: &[DeviceId]| {
+        let doc = t.h.doc();
+        let things: Vec<_> = devices.iter().map(|d| PanelObject::Footprint(footprint_of(&doc, *d).unwrap().rep)).collect();
+        let handles = t.h.p(|p| {
+            let map = &p.pages[&p.active_page().unwrap()].map;
+            things.iter().flat_map(|of| map.panel_handles(*of)).collect()
+        });
+        t.start("panelmove");
+        t.h.s.input(Input::Pick(handles)).unwrap();
+        t.click(Face::Plate, 60.0, 600.0);
+        let drawn = t.h.s.state().unwrap().doc.clone();
+        let at = t.at(Face::Plate, 90.0, 604.0);
+        let before = counted(Counted::Footprint);
+        t.h.s.move_cursor(at, 1.0, false);
+        let shown = t.h.s.preview(at).len();
+        let _ = t.h.s.current_prompt();
+        let read = counted(Counted::Footprint) - before;
+        assert!(std::sync::Arc::ptr_eq(&drawn, &t.h.s.state().unwrap().doc), "the page is as it was");
+        assert_eq!(shown, devices.len() + 1, "what is moved, and its rail");
+        t.h.s.cancel();
+        read
+    };
+    let few = [frame(&mut t, &k[..1]), frame(&mut t, &k)];
+    assert!(few[0] >= 1 && few[1] <= 3 * few[0], "{few:?}");
+    for n in 0..9 {
+        t.h.run("panelcopy", json!({"device": k[0].hex(), "by": [50 * n, -200]})).unwrap();
+    }
+    assert_eq!([frame(&mut t, &k[..1]), frame(&mut t, &k)], few, "nine more devices are no more work");
+}
+
+/// Several things as one command: each lands as it would alone, what a rail among them carries goes once, and what follows
+/// another thing is left to follow it.
+#[test]
+fn several_things_move_as_far_in_one_transaction() {
+    let mut t = panel();
+    let rail = t.rail_at_600();
+    let page = t.page.hex();
+    for (n, d) in t.k.clone().into_iter().enumerate() {
+        let y = if n == 2 { 300 } else { 600 };
+        t.h.run("placefootprint", json!({"device": d.hex(), "page": page, "at": [100 + 60 * n, y]})).unwrap();
+    }
+    let k = t.k.clone();
+    let places = |t: &mut Panel| k.iter().map(|d| footprint_of(&t.h.doc(), *d).unwrap().place).collect::<Vec<_>>();
+    let was = places(&mut t);
+    let before = t.log_len();
+    // The rail, one of its devices, and one on no rail: both on the rail move once.
+    let devices = [k[0].hex(), k[2].hex()];
+    let r = t.h.run("panelmove", json!({"item": rail.hex(), "devices": devices, "by": [0, -50]})).unwrap();
+    t.h.check();
+    assert_eq!(t.log_len(), before + 1);
+    let now = places(&mut t);
+    for (n, (a, b)) in was.iter().zip(&now).enumerate() {
+        assert!(close(b.at.y.0, a.at.y.0 - 50.0) && close(b.at.x.0, a.at.x.0) && a.rail == b.rail, "{n}: {a:?} {b:?}");
+    }
+    assert!(r["message"].as_str().unwrap().contains("rail 1"), "{r}");
+    t.h.s.undo().unwrap();
+    assert_eq!(places(&mut t), was);
+    // One beside a rail that goes away does not land on it.
+    let r = t.h.run("panelmove", json!({"item": rail.hex(), "devices": [k[2].hex()], "by": [0, 300]})).unwrap();
+    assert_eq!(places(&mut t)[2].rail, None, "{r}");
+    t.h.s.undo().unwrap();
+    let nothing = t.h.run("panelmove", json!({"device": k[0].hex(), "devices": [k[1].hex()], "by": [0, 0]})).unwrap();
+    assert_eq!(nothing["changed"], json!(false));
 }

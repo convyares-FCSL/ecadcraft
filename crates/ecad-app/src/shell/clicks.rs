@@ -16,6 +16,8 @@
 //!   near one); the symbol is selected after it, so its device stays
 //!   in reach. The page view itself moves a grip by click and click only.
 //! - A wire's number dragged slides along its wire, seen as it is dragged.
+//! - A device, a rail, a trunking run, a cut-out or a fitted plate of a panel layout page pressed and dragged goes with the pointer
+//!   as Move takes it, and with it what else is selected when it is one of those. Let go off the page, it stays where it was.
 //!
 //! The page view opens a window on a press over nothing and closes it on a slow drag's release. Here an
 //! idle window still open after the button came up is closed where the pointer is when it was
@@ -39,6 +41,16 @@ pub(crate) struct NumberDrag {
     from: egui::Pos2,
     /// The number follows the pointer.
     moving: bool,
+}
+
+/// A press on what stands on a panel layout, held.
+#[derive(Debug, Clone)]
+pub(crate) struct PanelDrag {
+    /// The parts of what was pressed, then of what else was selected with it.
+    things: Vec<Handle>,
+    from: egui::Pos2,
+    /// Where Move started from, once the things follow the pointer.
+    base: Option<Vec2>,
 }
 
 /// A press on the page.
@@ -72,6 +84,7 @@ impl App {
         }
         self.grip_drag(ctx, shift);
         self.number_drag(ctx);
+        self.panel_drag(ctx, shift);
         if down {
             return;
         }
@@ -254,6 +267,120 @@ impl App {
                 self.after_logic();
             }
         }
+    }
+
+    /// What stands on a panel layout dragged: once the pointer is a drag away from the press on it, it follows as Move takes it, and
+    /// stays where the button comes up. Esc, or letting go off the page, leaves it where it was.
+    fn panel_drag(&mut self, ctx: &egui::Context, shift: bool) {
+        let (pressed, released, at, now) =
+            ctx.input(|i| (i.pointer.primary_pressed(), i.pointer.primary_released(), i.pointer.interact_pos(), i.time));
+        let Some(xf) = self.cad.canvas.xf else { return };
+        if pressed {
+            // The press carries the keys held: with Shift or Ctrl it adds to the selection.
+            let keys = ctx.input(|i| {
+                let press = i.events.iter().find_map(|e| match e {
+                    egui::Event::PointerButton { button: egui::PointerButton::Primary, pressed: true, modifiers, .. } => Some(*modifiers),
+                    _ => None,
+                });
+                press.unwrap_or(i.modifiers) | i.modifiers
+            });
+            let held = self.shell.grip_drag.is_some() || self.shell.number_drag.is_some();
+            let idle = self.cad.session.running.is_none() && !held && !keys.shift && !keys.command;
+            self.shell.panel_drag = at.filter(|at| idle && self.on_page(ctx, *at)).and_then(|from| {
+                let things = self.panel_things_dragged(xf.to_world(from))?;
+                Some(PanelDrag { things, from, base: None })
+            });
+        }
+        let Some(drag) = self.shell.panel_drag.clone() else { return };
+        let Some(base) = drag.base else {
+            if released || ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+                self.shell.panel_drag = None;
+            } else if at.is_some_and(|to| to.distance(drag.from) >= DRAG_POINTS) {
+                let base = self.start_panel_drag(&drag.things, xf.to_world(drag.from), now);
+                self.shell.panel_drag = base.map(|base| PanelDrag { base: Some(base), ..drag });
+            }
+            return;
+        };
+        if self.cad.session.running.is_none() {
+            self.shell.panel_drag = None;
+            return;
+        }
+        if !released {
+            return;
+        }
+        self.shell.panel_drag = None;
+        let still = ctx.input(|i| i.pointer.delta() == egui::Vec2::ZERO);
+        let to = at.filter(|at| self.on_page(ctx, *at)).map(|at| {
+            let shown = self.cad.canvas.cursor.filter(|_| still);
+            shown.unwrap_or_else(|| self.cad.session.move_cursor(xf.to_world(at), now, shift).point)
+        });
+        match to.filter(|to| !to.near(base, 1e-9)) {
+            Some(to) => {
+                if let Err(e) = self.cad.session.input(ecad_canvas::Input::Point(to)) {
+                    self.cad.session.echo(e.to_string());
+                }
+                // Refused, with the reason said: Move would ask for another point, and the button is up.
+                if self.cad.session.running.is_some() {
+                    let why = self.cad.session.log.last().cloned().unwrap_or_default();
+                    self.cad.session.cancel();
+                    let what = crate::commands::actions::find("panel.move").map_or("", |a| a.label);
+                    let what = crate::text::label(what).to_string();
+                    self.shell.tools.intent.refusal =
+                        Some(crate::shell::wheel::Refusal { what, why, page: self.panel.active, at: Some([to.x, to.y]), refused: true });
+                }
+            }
+            None => self.cad.session.cancel(),
+        }
+        self.after_logic();
+    }
+
+    /// Starts Move with `things`, from `at` on the page. The point it starts from, as the grid and the snaps hold it.
+    fn start_panel_drag(&mut self, things: &[Handle], at: Vec2, now: f64) -> Option<Vec2> {
+        // What the press started gives way.
+        if self.cad.session.running.is_some() {
+            self.cad.session.cancel();
+        }
+        self.cad.canvas.hot_grips.clear();
+        self.cad.session.pending_window = None;
+        self.cad.session.set_selection(things.to_vec());
+        if !self.writable() {
+            let a = crate::commands::actions::find("panel.move")?;
+            self.start_tool(a);
+            return None;
+        }
+        self.shell.tools.intent.refusal = None;
+        self.start_command("panelmove").ok()?;
+        let held = ecad_canvas::Input::Keyword(ecad_engine::panel::HELD.into());
+        let taken = self.cad.session.input(held).and_then(|()| self.cad.session.input(ecad_canvas::Input::Pick(things.to_vec())));
+        let base = self.cad.session.move_cursor(at, now, false).point;
+        let started = taken.and_then(|()| self.cad.session.input(ecad_canvas::Input::Point(base)));
+        if let Err(e) = started {
+            self.cad.session.cancel();
+            self.cad.session.echo(e.to_string());
+            return None;
+        }
+        Some(base)
+    }
+
+    /// What a drag from `at` moves on a panel layout page: the device or item there, and what else is selected when it is. A
+    /// selected label is not the device it stands on.
+    fn panel_things_dragged(&mut self, at: Vec2) -> Option<Vec<Handle>> {
+        let taken = self.cad.session.pick_candidates(at).first().copied();
+        let selected = self.cad.session.selection();
+        if taken.is_some_and(|h| selected.contains(&h)) && self.labels_are_selected() {
+            return None;
+        }
+        let (uid, drawing) = self.cad.session.state().ok().map(|st| (st.uid, st.doc.clone()))?;
+        let project = self.project.clone()?;
+        let mut things = project
+            .read(&mut self.cad.session, |p, _| ecad_engine::pointer::pick::panel_thing_dragged(p, uid, &drawing, at, taken))
+            .ok()
+            .flatten()?;
+        if selected.iter().any(|h| things.contains(h)) {
+            let others: Vec<Handle> = selected.into_iter().filter(|h| !things.contains(h)).collect();
+            things.extend(others);
+        }
+        Some(things)
     }
 
     /// Whether screen point `at` is on the page, under no card or dialog.

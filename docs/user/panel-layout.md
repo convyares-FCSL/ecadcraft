@@ -55,9 +55,9 @@ when a device moves.
 
 The drawing follows the records, so a change to an enclosure, an item or a device's size redraws it at once. A device, a
 rail, a trunking run or a cut-out is one thing, box or picture from 3D alike: a click anywhere inside its outline takes all of
-it, the one on top where several are. It has no grips and is not dragged: **M**, or
-Move in the ribbon or on its wheel, moves it, and Rotate turns it ([Draw by clicks](#draw-by-clicks)). Mirror, Delete and
-Duplicate are refused with the reason. Only a label is dragged.
+it, the one on top where several are. It has no grips: [drag it](#drag-it), or move it with **M**, or
+Move in the ribbon or on its wheel; Rotate turns it ([Draw by clicks](#draw-by-clicks)). Mirror, Delete and
+Duplicate are refused with the reason. A label is dragged [by its own grip](#labels).
 
 ## Sides
 
@@ -383,6 +383,7 @@ On another page the forms refuse to start: `Panel items go on a panel layout pag
   the same. Typed values count from the base point in millimetres of the panel, whatever the page's scale, and are not
   snapped. A device moved along its rail stays on it. A rail carries its devices. A move of nothing says `-K01 is already
   there.` and asks again.
+  With several selected, all go as far, in one step ([Drag it](#drag-it)).
 - **Copy** (Layout ▸ Modify): as Move, but the first one stays. A rail, trunking run or cut-out is copied with its sizes, its part, its
   note and its fill, and is one more on the BOM; a rail's copy has no devices on it, a fitted plate's has its cut-outs. A **device** on the panel is the real one, so its copy is a new
   device: the prompt asks first, by name (`Make -K05, a copy of -K04? [Yes/No] <Yes>`). It has the same type and part and the next free tag, and is on
@@ -390,6 +391,27 @@ On another page the forms refuse to start: `Panel items go on a panel layout pag
 - **Array on panel** (Layout ▸ Modify; the **Array** lower in that list is for drawn lines and text): pick a rail, trunking run or cut-out, then type how many columns and how many rows, the first one among them,
   and how far it is from one to the next, across and up (minus goes left or down). All of it is one undo step.
 - **Rotate**, **Remove from panel** and **Delete:** pick what they act on.
+
+## Drag it
+
+Press on a device, a rail, a trunking run, a cut-out or a fitted plate, drag, and let go where it is to stand. It need not be selected first. This
+is Move with the mouse button held, and one step in History. It goes on the grid while **Snap** is on. Object snaps and polar do not pull it, as you hold it
+anywhere; use **M** to line up two points.
+
+- **While you hold it** you see the outline of where it will land, and the rail it will be on. The panel itself changes when you let go.
+- **On its rail** a device slides along, also when your hand drifts a little. Its middle more than half the rail's width away, it leaves the rail.
+- **Over another rail** a device that mounts on a rail takes that one, on its centre line. The devices already there stay where they are; **Close up**
+  closes the gaps.
+- **A rail** brings its devices, and a **fitted plate** all that is on it. Press a rail where no device covers it.
+- **Several:** select them with Shift+click or a box, then drag one of them. All go as far, and each takes the rail it comes to. One that is not among
+  the selected goes alone. Lines and texts you drew on the page yourself stay.
+- **Onto another side** it goes there, as with Move. Several on different sides go to another side one side at a time.
+- **Esc** while you hold it, or letting go off the page, leaves it where it was.
+- A click without moving still selects, and Shift with a drag draws a selection box or adds to the selection; it moves nothing. A box starts on an empty part of the
+  panel.
+
+What Move refuses is refused here in the same words: a dimension follows what it measures, and a comb busbar its devices. Nothing is moved in a
+[depth view](#depth-does-the-door-shut), and a hole is moved on the side it was drawn on.
 
 ## Place devices
 
@@ -581,7 +603,8 @@ with the door taken away, `face: "door-outside"` is refused (`+CP1 has no door.`
   `face` moves it to that face too. Only `panelmove` changes an item's face: `rail {"item":…,"face":…}`
   is refused, so a rail never leaves its devices behind. Moved along its rail, a footprint stays on it and as far off its
   centre line as it was; moved off it, it lies on the rail then under its centre, if there is one. A rail
-  carries the devices on it. A dimension follows what it measures and is not moved.
+  carries the devices on it. A dimension follows what it measures and is not moved. `"devices":["-K02"]` and `"items":["<id>"]` beside either move
+  those as far in the same step, each landing as it would by itself; `plate` is for one thing alone.
 - `panelrotate {"device":"-K01"}` turns a footprint 90° about its centre; `{"item":"<id>"}` turns a rail or
   trunking run a quarter anticlockwise about its start, a rail with its devices: a vertical rail then runs
   leftwards from its start, so its devices stay on it.

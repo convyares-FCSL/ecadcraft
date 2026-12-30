@@ -354,7 +354,7 @@ share is changed once, first; then the workspaces one by one.
 | --- | --- | --- | --- |
 | PAN-42 | **Panels ▸ Panels** laid out again: the enclosures with room for five rows, their details in the order tag, description, location and function, then the contents with checks, a filter and the item number first, and a ribbon group for each of the three. A click on a location stays where it is. Design first | One row shows and the rest are on pages; a double-click on any cell leaves the workspace | Owner |
 | PAN-43 | The tabs of Panels: **2D Layout**, **3D**, **Manage**, View. The 3D tab keeps the layout in view, with what it says about the link behind an **i** | 3D is a page of text that takes the layout's place | Owner |
-| PAN-45 | A device on a panel layout is dragged with the mouse, snapping to its rail, as a symbol is on a page | Moved with Move, or with its grip once picked | Building the 3D link |
+| PAN-45 W | A device on a panel layout is dragged with the mouse, snapping to its rail, as a symbol is on a page | Built ([how](user/panel-layout.md#drag-it)): rails, trunking, cut-outs and fitted plates too, and several together | Building the 3D link |
 
 **The program**
 

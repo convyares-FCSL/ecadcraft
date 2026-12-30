@@ -263,6 +263,8 @@ pub struct Shell {
     pub(crate) grip_drag: Option<(ecad_canvas::doc::Handle, usize, egui::Pos2)>,
     /// The wire's number a press went down on, until the button comes up.
     pub(crate) number_drag: Option<clicks::NumberDrag>,
+    /// What a press went down on, on a panel layout page, until the button comes up.
+    pub(crate) panel_drag: Option<clicks::PanelDrag>,
     /// What clicks and selection windows take.
     pub filter: ecad_engine::pointer::filter::Filter,
     /// The bottom bar's filter menu is to open.
@@ -352,6 +354,7 @@ impl Shell {
             restore_view: false,
             grip_drag: None,
             number_drag: None,
+            panel_drag: None,
             filter: Default::default(),
             open_filter: false,
             filtered: None,
