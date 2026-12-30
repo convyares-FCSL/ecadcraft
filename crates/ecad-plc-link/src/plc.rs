@@ -4,10 +4,18 @@
 //! - A [`PlcDriver`] connects to one approved address. All that is done to the PLC goes through the [`PlcConnection`] it returns, and no call
 //!   of that takes an address.
 //! - A connection reads the state, lists the names, reads and writes. It can't start, stop, reset or load the PLC.
+//! - **Looking needs no approval,** because it can't write: [`PlcDriver::look`] takes any address and returns a [`PlcReader`], which has no
+//!   call that writes. There is no way from a reader to a connection:
+//!   ```compile_fail,E0599
+//!   use ecad_plc_link::plc::{PlcConnection, PlcReader};
+//!   fn write_through(reader: &mut dyn PlcReader) {
+//!       let _ = reader.write(&[]);
+//!   }
+//!   ```
 //! - **Every call ends in bounded time.** A driver has a limit for each request and answers [`Trouble::GoneAway`] when it passes.
 //! - A read or a write is of many names in one go, and fails as a whole: after any [`Trouble`] the connection is dropped and made again. Some
 //!   of the values of a write that failed may have reached the PLC.
-//! - A PLC can have variables that count the cycles of its program ([`PlcConnection::cycles`]). Which they are only the driver knows.
+//! - A PLC can have variables that count the cycles of its program ([`PlcReader::cycles`]). Which they are only the driver knows.
 //! - The driver compares name, type and size with the PLC before it writes. A PLC can take a value that is too short and change only
 //!   half of what is there, so it is not left to the PLC to refuse.
 
@@ -23,10 +31,16 @@ pub trait PlcDriver: Send {
     /// # Errors
     /// The [`Trouble`] that kept it from connecting.
     fn connect(&mut self, to: &Approved) -> Result<Box<dyn PlcConnection>, Trouble>;
+
+    /// Connects to a PLC only to read from it. Nobody has to have approved it.
+    ///
+    /// # Errors
+    /// The [`Trouble`] that kept it from connecting.
+    fn look(&mut self, at: Address) -> Result<Box<dyn PlcReader>, Trouble>;
 }
 
-/// A connection to one PLC. Dropping it ends it.
-pub trait PlcConnection {
+/// A connection to one PLC that can only read. Dropping it ends it.
+pub trait PlcReader {
     /// What the PLC is doing.
     ///
     /// # Errors
@@ -45,16 +59,19 @@ pub trait PlcConnection {
     /// The first [`Trouble`] with any of them.
     fn read(&mut self, wanted: &[Channel]) -> Result<Vec<Value>, Trouble>;
 
-    /// Writes these values. Each name is spelled as [`names`](Self::names) last listed it.
-    ///
-    /// # Errors
-    /// The first [`Trouble`] with any of them.
-    fn write(&mut self, values: &[Assignment]) -> Result<(), Trouble>;
-
     /// The names under which such a PLC tells the cycles of its program. `None`: it has none. The PLC may lack the names all the same.
     fn cycles(&self) -> Option<CycleNames> {
         None
     }
+}
+
+/// A connection to one approved PLC, that writes too.
+pub trait PlcConnection: PlcReader {
+    /// Writes these values. Each name is spelled as [`names`](PlcReader::names) last listed it.
+    ///
+    /// # Errors
+    /// The first [`Trouble`] with any of them.
+    fn write(&mut self, values: &[Assignment]) -> Result<(), Trouble>;
 }
 
 /// The variables that tell how the program of a PLC cycles. Both are `UDINT`.

@@ -22,7 +22,7 @@ use std::time::Duration;
 use crate::address::Approved;
 use crate::pace::{Cycles, Meter, Pace};
 use crate::plan::{Checked, LeftOut, Plan, SHORTEST_REST, Sending, key};
-use crate::plc::{Assignment, Channel, CycleNames, PlcConnection, PlcDriver, PlcState, Trouble, Variable, VariableKind};
+use crate::plc::{Assignment, Channel, CycleNames, PlcConnection, PlcDriver, PlcReader, PlcState, Trouble, Variable, VariableKind};
 use crate::time::{Bell, Time};
 use crate::value::{Value, ValueType};
 
@@ -499,7 +499,7 @@ impl Worker {
     }
 }
 
-fn runs(plc: &mut dyn PlcConnection) -> Result<(), Trouble> {
+fn runs(plc: &mut dyn PlcReader) -> Result<(), Trouble> {
     match plc.state()? {
         PlcState::Running => Ok(()),
         state @ (PlcState::Stopped | PlcState::Config | PlcState::NoProgram | PlcState::Other(_)) => Err(Trouble::NotRunning(state)),

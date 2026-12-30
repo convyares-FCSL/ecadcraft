@@ -87,6 +87,8 @@ Core crates are ordered by what they know: `ecad-model`, `ecad-store`, `ecad-fil
 - `ecad-plc-link` talks to a PLC by the names of its variables: it says what a way to a PLC must offer and works one on a thread of its
   own. It uses no other crate of ours and reaches no network: the way to a real PLC, and the time, are handed in. Which channel of the
   drawing is which variable, and what goes over while a circuit is tried, is `ecad-engine`'s `simulation/plc/`.
+  Its screens are `ecad-app`'s `simulation/plc_link/`, which gets the way to a PLC from the program as a `PlcWay`. Whoever only looks at a PLC gets a
+  `PlcReader`, which can't write; a person's yes to an address is needed for more, and only the tick in Setup gives it.
 - `ecad-drawing-style` decides how things look: built-in title blocks and frames, text styles, fonts and text
   fitting. It is last in Core.
 

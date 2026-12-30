@@ -6,6 +6,7 @@
 //! - What the drawing does not say is there too: a device nothing is known of with what is dead behind it, a line nothing feeds, and one that
 //!   could be fed in more than one way, with what it was taken for and the way to settle it. So is a line whose way back is not known, and one that meets earth
 //!   with nothing that leads back from there.
+//! - While the trial is joined to a PLC each input that its program does not get is there once, with the reason.
 //! - It is about the circuit at work, not the project's own checks ([`crate::checks`]), and nothing of it goes there.
 
 use ecad_electrical::checks::Severity;
@@ -21,6 +22,7 @@ use ecad_widgets::prim::{self, Button};
 use ecad_widgets::tokens::{line, size, space, ui_type};
 use eframe::egui::{self, RichText, pos2, vec2};
 
+use super::plc_link::Unmatched;
 use super::{bar, words};
 use crate::shell::app::App;
 use crate::text::said;
@@ -60,10 +62,10 @@ pub(crate) struct Said {
     pub(crate) help: Option<Help>,
 }
 
-/// The rows, and what they were read for: the trial and its count of changes.
+/// The rows, and what they were read for: the trial, its count of changes and that of the link to a PLC.
 #[derive(Debug, Default)]
 pub(crate) struct Check {
-    pub(super) of: Option<(u64, u64)>,
+    pub(super) of: Option<(u64, u64, u64)>,
     pub(crate) rows: Vec<Said>,
 }
 
@@ -127,7 +129,7 @@ fn help(t: &Trial, w: &Wrong) -> Option<Help> {
 }
 
 /// Every row of the trial `t`, the newest first.
-fn rows(p: &Project, t: &Trial) -> Vec<Said> {
+fn rows(p: &Project, t: &Trial, unmatched: &[Unmatched]) -> Vec<Said> {
     let number = |place: &Option<(PageId, Pt)>| place.map(|(page, _)| ecad_model::document::book::page_number(p.ledger.document(), page));
     let wrong = |w: &Wrong| {
         let place = p.trial_place(t, w.thing, None);
@@ -159,6 +161,10 @@ fn rows(p: &Project, t: &Trial) -> Vec<Said> {
     out.extend(bar::dead(p, t).into_iter().map(|d| {
         let says = tr!("simulation.check.not_known", dead = bar::named(&d.behind));
         still(Severity::Warning, d.name, says, p.symbol_place(d.device, None), d.can_give.then_some(Help::Give(d.device)))
+    }));
+    out.extend(unmatched.iter().map(|of| {
+        let name = format!("{}  {}", t.name(of.thing), p.trial_words(t, of.thing));
+        still(Severity::Warning, name.trim_end().to_owned(), of.says.clone(), p.trial_place(t, of.thing, None), None)
     }));
     let wiring = &p.ledger.document().settings().wiring;
     let unfed = t.read().unfed.iter().map(|line| wiring.potential_name(*line));
@@ -260,9 +266,10 @@ impl App {
     pub(super) fn read_check(&mut self) {
         let serial = self.simulation.serial;
         let was = self.simulation.check.of;
+        let (unmatched, of_plc) = (self.simulation.plc.unmatched.clone(), self.simulation.plc.changes);
         let read = self.trial(|p, t| {
-            let of = Some((serial, t.wrongs_changed()));
-            (of != was).then(|| (of, rows(p, t)))
+            let of = Some((serial, t.wrongs_changed(), of_plc));
+            (of != was).then(|| (of, rows(p, t, &unmatched)))
         });
         if let Some(Some((of, rows))) = read {
             self.simulation.check = Check { of, rows };

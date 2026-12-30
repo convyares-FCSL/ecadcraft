@@ -16,13 +16,13 @@ use crate::canvas::mouse::shot;
 use crate::pages::project_panel::shots;
 
 impl Stage {
-    fn take(&mut self, to: &Path, name: &str) {
+    pub(super) fn take(&mut self, to: &Path, name: &str) {
         println!("{name}");
         shot(&self.h, &self.deltas, &to.join(format!("{name}.png"))).expect("a graphics adapter, also one in software");
     }
 
     /// The pointer where nothing is.
-    fn aside(&mut self) {
+    pub(super) fn aside(&mut self) {
         self.hover(eframe::egui::pos2(960.0, 1040.0));
     }
 
@@ -41,7 +41,7 @@ impl Stage {
     }
 
     /// Brings this part of the page as near as a person does to read it.
-    fn near(&mut self, from: [f64; 2], to: [f64; 2]) {
+    pub(super) fn near(&mut self, from: [f64; 2], to: [f64; 2]) {
         let part = Bounds2 { min: Vec2::new(from[0], from[1]), max: Vec2::new(to[0], to[1]) };
         let room = Rect::from_min_max(pos2(300.0, 185.0), pos2(1560.0, 1010.0));
         assert!(self.h.state_mut().fit_bounds(part, room));

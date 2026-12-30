@@ -397,6 +397,12 @@ fn a_forced_input_is_written_as_it_is_forced() {
     rig.turns(2);
     assert_eq!((rig.has("G.diPumpRuns"), rig.has("G.aiPressure")), (on(true), Value::Int(32767)));
     assert!(!rig.is_pump_on());
+    // All of them are let go at once, digital and analogue.
+    assert!(rig.trial(|t| t.is_forcing()));
+    rig.trial(|t| t.release_all()).unwrap();
+    assert!(!rig.trial(|t| t.is_forcing()));
+    rig.turns(2);
+    assert_eq!((rig.has("G.diPumpRuns"), rig.has("G.aiPressure")), (on(false), Value::Int(0)));
 }
 
 #[test]

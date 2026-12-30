@@ -14,7 +14,8 @@ its input and pass hooks run each frame). What a person sees and clicks inside t
 - `surface`, `samples`: how frames are presented, and the samples per pixel.
 - `folder`, `host`: the folder for new projects, the login name, the file manager, the local clock and the page view's file dialog: everything the app needs from the operating system.
 - The system's file pickers: `main` installs craft-dialogs' `FileService` as the app's picker and shows the panel it asks for at the end of each frame (`FilePanels::pump`), so the window never blocks.
-- `twincat`: the way to a TwinCAT PLC that a session of `ecad-plc-link` works through, on `twincat-ads`. Nothing in the app offers it yet.
+- `twincat`: the way to a TwinCAT PLC that a session of `ecad-plc-link` works through, on `twincat-ads`. On Windows `main` hands it to the app. `twincat/here.rs` reads what a
+  route has to know of this computer, and which runtimes are set up on it.
 - `startup`: start-up timing.
 
 ## Must not depend on
@@ -29,6 +30,6 @@ Programs rules: no Dev crate. It uses `ecad-app`, `ecad-canvas`, `ecad-engine`, 
 ```bash
 cargo test -p ecad-desktop
 ```
-Its tests are in `tests/all/` (command line, start-up timing, default folder, the way to a PLC), `src/window.rs` and `src/twincat.rs`.
+Its tests are in `tests/all/` (command line, start-up timing, default folder, the way to a PLC), `src/window.rs`, `src/twincat.rs` and `src/twincat/here.rs`.
 One needs a real TwinCAT and is ignored: `twincat::a_real_program_is_worked_by_name` says what it asks for. To run the program and try it, see
 [`docs/user/quick-start.md`](../../docs/user/quick-start.md) (`cargo run --release -p ecad-desktop`).

@@ -4,7 +4,7 @@
 //! - A list holds only what a person put there, in their order, before the circuit runs or while it does. It is the same on every page.
 //! - It is kept for the project as the window's own state, by the ids of the project, so that it finds its things again after a rename. A
 //!   thing the drawing has no more is left out, and kept.
-//! - How a trial is set up, the rows of the graph, the speed, the step and what the page shows are kept the same way. Nothing of this is ever
+//! - How a trial is set up, the rows of the graph, the speed, the step, what the page shows and the PLC it can be joined to are kept the same way. Nothing of this is ever
 //!   in the project's file.
 
 use std::collections::BTreeSet;
@@ -20,6 +20,7 @@ use ecad_simulation::setup::Setup;
 use serde::{Deserialize, Deserializer, Serialize};
 
 use super::manage::Reading;
+use super::plc_link::kept::Kept as PlcKept;
 use crate::shell::app::App;
 
 /// What a person keeps for the trials of one project.
@@ -45,6 +46,18 @@ pub struct View {
     /// What the page shows, where that is not all.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub shows: Option<Shows>,
+    /// The PLC the trials can be joined to: its address, the person's yes to it, and scales.
+    #[serde(skip_serializing_if = "is_no_plc", deserialize_with = "plc_or_none")]
+    pub plc: PlcKept,
+}
+
+fn is_no_plc(plc: &PlcKept) -> bool {
+    *plc == PlcKept::default()
+}
+
+/// An address that is not understood any more is none, and nothing is approved then.
+fn plc_or_none<'de, D: Deserializer<'de>>(from: D) -> Result<PlcKept, D::Error> {
+    Ok(serde_json::from_value(serde_json::Value::deserialize(from)?).unwrap_or_default())
 }
 
 /// A setup that is not understood any more is as if none was given: the rest of what is kept stays.

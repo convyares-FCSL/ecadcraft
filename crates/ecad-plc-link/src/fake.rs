@@ -13,7 +13,7 @@ use std::time::Duration;
 
 use crate::address::{Address, Approved};
 use crate::plan::key;
-use crate::plc::{Assignment, Channel, CycleNames, PlcConnection, PlcDriver, PlcState, Trouble, Variable, VariableKind};
+use crate::plc::{Assignment, Channel, CycleNames, PlcConnection, PlcDriver, PlcReader, PlcState, Trouble, Variable, VariableKind};
 use crate::time::{Bell, Time};
 use crate::value::Value;
 
@@ -128,6 +128,7 @@ struct World {
     waiting: bool,
     written: Vec<Assignment>,
     connected_to: Vec<Address>,
+    looked_at: Vec<Address>,
 }
 
 struct FakeVariable {
@@ -156,6 +157,7 @@ impl FakePlc {
             waiting: false,
             written: Vec::new(),
             connected_to: Vec::new(),
+            looked_at: Vec::new(),
         };
         FakePlc { world: Arc::new((Mutex::new(world), Condvar::new())), time: time.clone() }
     }
@@ -200,6 +202,11 @@ impl FakePlc {
     /// The addresses it was connected to, in order.
     pub fn connected_to(&self) -> Vec<Address> {
         self.world().connected_to.clone()
+    }
+
+    /// The addresses that were only looked at, in order.
+    pub fn looked_at(&self) -> Vec<Address> {
+        self.world().looked_at.clone()
     }
 
     /// Restarts it: what older connections know of its names is void.
@@ -283,12 +290,24 @@ impl FakePlc {
 
 impl PlcDriver for FakePlc {
     fn connect(&mut self, to: &Approved) -> Result<Box<dyn PlcConnection>, Trouble> {
+        let made = self.reached(|world| world.connected_to.push(to.address()))?;
+        Ok(Box::new(made))
+    }
+
+    fn look(&mut self, at: Address) -> Result<Box<dyn PlcReader>, Trouble> {
+        let made = self.reached(|world| world.looked_at.push(at))?;
+        Ok(Box::new(made))
+    }
+}
+
+impl FakePlc {
+    fn reached(&self, note: impl FnOnce(&mut World)) -> Result<FakeConnection, Trouble> {
         let mut world = self.call()?;
         if let Some(trouble) = &world.connecting_fails {
             return Err(trouble.clone());
         }
-        world.connected_to.push(to.address());
-        Ok(Box::new(FakeConnection { plc: self.clone(), program: world.program, listed: BTreeSet::new() }))
+        note(&mut world);
+        Ok(FakeConnection { plc: self.clone(), program: world.program, listed: BTreeSet::new() })
     }
 }
 
@@ -327,7 +346,7 @@ impl World {
     }
 }
 
-impl PlcConnection for FakeConnection {
+impl PlcReader for FakeConnection {
     fn state(&mut self) -> Result<PlcState, Trouble> {
         Ok(self.plc.call()?.state)
     }
@@ -347,6 +366,12 @@ impl PlcConnection for FakeConnection {
         Ok(values)
     }
 
+    fn cycles(&self) -> Option<CycleNames> {
+        self.plc.world().cycles.clone()
+    }
+}
+
+impl PlcConnection for FakeConnection {
     fn write(&mut self, values: &[Assignment]) -> Result<(), Trouble> {
         let mut world = self.call()?;
         for given in values {
@@ -354,10 +379,6 @@ impl PlcConnection for FakeConnection {
             world.written.push(given.clone());
         }
         Ok(())
-    }
-
-    fn cycles(&self) -> Option<CycleNames> {
-        self.plc.world().cycles.clone()
     }
 }
 

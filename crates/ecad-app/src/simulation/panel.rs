@@ -187,6 +187,14 @@ impl App {
         }
     }
 
+    /// `row`, that says so where the PLC works it.
+    fn with_plc(&self, row: Row) -> Row {
+        if self.simulation.plc.is_joined_at(row.thing) {
+            return Row { words: format!("{}   {}", row.words, tr!("simulation.plc.by_plc")).trim_start().to_owned(), ..row };
+        }
+        row
+    }
+
     /// The rows of a list. `title` tells them from those of the other one.
     fn list_rows(&mut self, ui: &mut egui::Ui, list: List, title: &str) -> Option<Did> {
         let mut did = None;
@@ -201,6 +209,7 @@ impl App {
             prim::body(ui, tr!("simulation.line.not_running"), true);
         }
         let mut drawn: Vec<Rect> = Vec::new();
+        let rows: Vec<Row> = rows.into_iter().map(|row| self.with_plc(row)).collect();
         let mut dragged = self.simulation.panel.dragged;
         let now = self.trial(|_, t| rows.iter().map(|r| (t.control(r.thing), t.reading(r.thing))).collect::<Vec<_>>());
         // While nothing runs a row is its name alone.

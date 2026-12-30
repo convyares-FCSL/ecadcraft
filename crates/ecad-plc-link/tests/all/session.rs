@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 use ecad_plc_link::address::{Address, Approved};
 use ecad_plc_link::fake::{FakePlc, FakeTime};
 use ecad_plc_link::plan::{Plan, Sending};
-use ecad_plc_link::plc::{Assignment, PlcConnection, PlcDriver, PlcState, Trouble};
+use ecad_plc_link::plc::{Assignment, PlcConnection, PlcDriver, PlcReader, PlcState, Trouble, VariableKind};
 use ecad_plc_link::session::{Refused, Session, Standing};
 use ecad_plc_link::value::{Value, ValueType};
 
@@ -159,6 +159,25 @@ impl PlcDriver for Counted {
     fn connect(&mut self, to: &Approved) -> Result<Box<dyn PlcConnection>, Trouble> {
         self.plc.connect(to)
     }
+
+    fn look(&mut self, at: Address) -> Result<Box<dyn PlcReader>, Trouble> {
+        self.plc.look(at)
+    }
+}
+
+#[test]
+fn looking_needs_no_approval_and_writes_nothing() {
+    let time = FakeTime::new();
+    let mut plc: FakePlc = plc(&time);
+    let address = ADDRESS.parse::<Address>().unwrap();
+    let mut reader = plc.look(address).unwrap();
+    assert_eq!(reader.state(), Ok(PlcState::Running));
+    let names = reader.names().unwrap();
+    let level = names.iter().find(|variable| variable.name == "GVL.level").unwrap();
+    assert_eq!(level.kind, VariableKind::Usable(ValueType::Int));
+    let values = reader.read(&[ecad_plc_link::plc::Channel::new("GVL.level", ValueType::Int)]);
+    assert_eq!(values.unwrap().len(), 1);
+    assert_eq!((plc.looked_at(), plc.connected_to(), plc.written()), (vec![address], Vec::new(), Vec::new()));
 }
 
 #[test]

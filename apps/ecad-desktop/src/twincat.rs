@@ -6,12 +6,17 @@
 //! - A name is read or written only if the PLC listed it on this connection with the same type, and still has the size of that type.
 //! - The cycles of the program are those of its first task, from the list of system variables that TwinCAT gives every PLC project.
 //! - Each request ends within [`LIMIT`].
+//! - The app gets it as a [`PlcWay`] on Windows alone, where there is a TwinCAT ([`way`]).
+
+mod here;
 
 use std::collections::HashMap;
+use std::sync::Arc;
 use std::time::Duration;
 
+use ecad_app::simulation::plc_link::way::{PlcWay, ThisComputer};
 use ecad_plc_link::address::{Address, AdsAddress, Approved};
-use ecad_plc_link::plc::{Assignment, Channel, CycleNames, PlcConnection, PlcDriver, PlcState, Trouble, Variable, VariableKind};
+use ecad_plc_link::plc::{Assignment, Channel, CycleNames, PlcConnection, PlcDriver, PlcReader, PlcState, Trouble, Variable, VariableKind};
 use ecad_plc_link::value::{Value, ValueType};
 use twincat_ads::{AmsAddress, Elementary, Fault, Kind, State, TwinCat};
 
@@ -23,6 +28,24 @@ const CYCLE_COUNT: &str = "TwinCAT_SystemInfoVarList._TaskInfo[1].CycleCount";
 const CYCLE_TIME: &str = "TwinCAT_SystemInfoVarList._TaskInfo[1].CycleTime";
 const CYCLE_UNIT: Duration = Duration::from_nanos(100);
 
+/// The way the app has to a TwinCAT, one driver after the other.
+struct Way;
+
+impl PlcWay for Way {
+    fn driver(&self) -> Box<dyn PlcDriver> {
+        Box::new(TwinCatDriver::default())
+    }
+
+    fn here(&self) -> ThisComputer {
+        here::here()
+    }
+}
+
+/// The way to a PLC there is on this system. `None`: TwinCAT runs on Windows only, so the app says that there is none.
+pub fn way() -> Option<Arc<dyn PlcWay>> {
+    cfg!(windows).then(|| Arc::new(Way) as Arc<dyn PlcWay>)
+}
+
 /// The way to TwinCAT.
 #[derive(Default)]
 pub struct TwinCatDriver {
@@ -31,14 +54,23 @@ pub struct TwinCatDriver {
 
 impl PlcDriver for TwinCatDriver {
     fn connect(&mut self, to: &Approved) -> Result<Box<dyn PlcConnection>, Trouble> {
-        let address = to.address();
+        Ok(Box::new(self.reach(to.address())?))
+    }
+
+    fn look(&mut self, at: Address) -> Result<Box<dyn PlcReader>, Trouble> {
+        Ok(Box::new(self.reach(at)?))
+    }
+}
+
+impl TwinCatDriver {
+    fn reach(&mut self, address: Address) -> Result<Connection, Trouble> {
         let Address::Ads(AdsAddress { net_id, port }) = address;
         let twincat = match self.twincat.take() {
             Some(twincat) => twincat,
             None => TwinCat::find().map_err(|missing| Trouble::NotInstalled { looked_for: missing.to_string() })?,
         };
         let ads = self.twincat.insert(twincat).connect(AmsAddress { net_id, port }, LIMIT).map_err(|fault| trouble(fault, address))?;
-        Ok(Box::new(Connection { ads, address, listed: HashMap::new() }))
+        Ok(Connection { ads, address, listed: HashMap::new() })
     }
 }
 
@@ -49,7 +81,7 @@ struct Connection {
     listed: HashMap<String, VariableKind>,
 }
 
-impl PlcConnection for Connection {
+impl PlcReader for Connection {
     fn state(&mut self) -> Result<PlcState, Trouble> {
         self.ads.state().map(plc_state).map_err(|fault| trouble(fault, self.address))
     }
@@ -68,15 +100,17 @@ impl PlcConnection for Connection {
         values.ok_or_else(|| Trouble::NotUnderstood("the values read".to_owned()))
     }
 
+    fn cycles(&self) -> Option<CycleNames> {
+        Some(CycleNames { count: CYCLE_COUNT.to_owned(), length: CYCLE_TIME.to_owned(), unit: CYCLE_UNIT })
+    }
+}
+
+impl PlcConnection for Connection {
     fn write(&mut self, values: &[Assignment]) -> Result<(), Trouble> {
         listed(&self.listed, values.iter().map(|given| (given.name.as_str(), given.value.kind())))?;
         let bytes: Vec<(&str, Vec<u8>)> = values.iter().map(|given| (given.name.as_str(), given.value.to_bytes())).collect();
         let bytes: Vec<(&str, &[u8])> = bytes.iter().map(|(name, bytes)| (*name, bytes.as_slice())).collect();
         self.ads.write(&bytes).map_err(|fault| trouble(fault, self.address))
-    }
-
-    fn cycles(&self) -> Option<CycleNames> {
-        Some(CycleNames { count: CYCLE_COUNT.to_owned(), length: CYCLE_TIME.to_owned(), unit: CYCLE_UNIT })
     }
 }
 

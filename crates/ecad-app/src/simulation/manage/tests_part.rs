@@ -125,7 +125,7 @@ impl Tests {
 }
 
 /// A frame in `rect`, with `add` in it.
-pub(super) fn framed(ui: &mut egui::Ui, rect: Rect, id: &str, add: impl FnOnce(&mut egui::Ui)) {
+pub(in crate::simulation) fn framed(ui: &mut egui::Ui, rect: Rect, id: &str, add: impl FnOnce(&mut egui::Ui)) {
     crate::shell::in_rect(ui, rect, id, |ui| {
         let inside = Stack::inside(ui);
         let high = (ui.available_height() - 2.0 * (space::M + ecad_widgets::tokens::line::HAIRLINE_PX)).max(0.0);

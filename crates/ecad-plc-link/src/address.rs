@@ -3,7 +3,7 @@
 //! # Semantics
 //! - An [`Address`] says where a PLC is and gives no right to anything.
 //! - An [`Approved`] address is made in one way only, [`Approved::by_person`], which takes the address as the person confirmed it. It can't be
-//!   changed, read from a file or made from an address alone, and a connection is made to nothing else.
+//!   changed, read from a file or made from an address alone, and a connection that can write is made to nothing else.
 
 use std::fmt;
 use std::str::FromStr;

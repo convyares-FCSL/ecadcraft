@@ -294,6 +294,32 @@ impl Trial {
         }
     }
 
+    /// The inputs of PLC cards that a person has read something.
+    fn forced(&self) -> impl Iterator<Item = (Part, u32)> {
+        let run = self.run();
+        let devices = run.circuit().devices.iter().enumerate();
+        let cards = devices.filter_map(|(at, device)| if let Some(Kind::Card(card)) = &device.kind { Some((Part(at), card)) } else { None });
+        let inputs = cards.flat_map(|(part, card)| {
+            let digital = card.inputs.iter().map(|input| input.channel);
+            digital.chain(card.value_inputs.iter().map(|input| input.channel)).map(move |channel| (part, channel))
+        });
+        inputs.filter(|(part, channel)| run.forced(*part, *channel).is_some() || run.forced_to(*part, *channel).is_some())
+    }
+
+    /// Whether an input of a PLC card is forced.
+    pub fn is_forcing(&self) -> bool {
+        self.forced().next().is_some()
+    }
+
+    /// Lets go of every input of a PLC card that is forced: each reads its signal again.
+    ///
+    /// # Errors
+    /// While a test runs.
+    pub fn release_all(&mut self) -> Result<(), NotDone> {
+        let forced: Vec<(Part, u32)> = self.forced().collect();
+        forced.into_iter().try_for_each(|(device, channel)| self.act(Act::Force { device, channel, value: None }))
+    }
+
     /// `thing` as it is kept for the next trial.
     pub fn kept(&self, thing: Thing) -> Option<Kept> {
         self.named.id(thing)

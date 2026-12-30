@@ -7,8 +7,10 @@ It is not an exact picture of the electricity. [What it does not do](#what-it-do
 
 Choose **Simulation** in the workspace switcher (Ctrl+8). It shows the same pages as Draw, with the Page browser and the bottom bar as they are.
 
-**Live** is the page with the circuit working on it. **Manage** has [every test](#the-tests-of-a-project), [what came of them](#results) and
-[the settings](#settings).
+**Live** is the page with the circuit working on it. **Manage** has [every test](#the-tests-of-a-project), [what came of them](#results),
+[the names of your PLC](#match-the-names) and [the settings](#settings).
+
+The drawing can also play the machine for a real PLC program: [Your own PLC program](#your-own-plc-program).
 
 Is part of your own drawing pale and dead? Then a symbol of your own does not say what it does:
 [Tell it what your own symbols are](#tell-it-what-your-own-symbols-are).
@@ -31,8 +33,8 @@ Is part of your own drawing pale and dead? Then a symbol of your own does not sa
 
 ### Its PLC
 
-The demo has a PLC with a card each of digital outputs (DQ), digital inputs (DI), analogue inputs (AI) and analogue outputs (AQ). Its program
-does not run: you are the program.
+The demo has a PLC with a card each of digital outputs (DQ), digital inputs (DI), analogue inputs (AI) and analogue outputs (AQ). No program
+runs here: you are the program. With a TwinCAT of your own [its program can be](#your-own-plc-program).
 
 1. Press **Run** and open **Control**. Click the selector `-S11`: it goes from Hand to Auto.
 2. Open **PLC digital** and click channel 0 of the outputs, `Q0.0` "Pump on". The relay `-K11` pulls in and its contact starts the pump. Input
@@ -67,8 +69,12 @@ The same can be written down once and tried again after every change: [A test, s
 | **Cut wire** | While it is lit a click cuts a wire, or mends one that is cut. Esc ends it |
 | **Supply lost** | Tick a supply to take it away, and take the tick off to give it back |
 | **Mend all** | Wires, devices and supplies are whole again, and what tripped is on |
+| **Release all** | Lets go of every PLC input that you forced: each reads its signal again |
 | **Flow**, **Potentials**, **Volts and amps** | What the page shows |
 | **Graph** | What things did over time, at the foot of the page: [The graph](#the-graph) |
+| **Setup** | Where your own PLC program runs, a test of the connection, and your yes to write to it: [Set it up](#set-it-up) |
+| **Connect**, **Disconnect** | Join the trial to that PLC, or let it go. With no trial **Connect** begins one. While no PLC is allowed it leads to **Setup** |
+| **Match PLC speed** | The circuit goes as fast as the PLC really does, and **Speed** shows how fast that is. Press it again for the speed you set |
 
 While a circuit is tried the drawing can't be changed, by you or by an agent. Leaving the workspace ends the trial.
 
@@ -470,14 +476,79 @@ A line that is joined to earth trips its breaker only when the current finds its
 Otherwise nothing trips, and **Check** has a warning that names the line and the point where it meets the earth, also when only a contact that is open
 stands between them.
 
+## Your own PLC program
+
+The simulated drawing plays the machine for a real program: ECADCraft writes what the PLC inputs of the drawing read into the program's variables, and
+what the program gives works the PLC outputs of the drawing. You press a button on the page, and your program answers.
+
+It needs Windows, TwinCAT 3 on the same computer, and a program that runs: on this computer in a user-mode runtime, or on another PLC.
+
+> **The program really runs.** Switch its real I/O off first. A slot that is still on switches real things, and its inputs overwrite those of
+> the drawing.
+
+### Set it up
+
+1. In your program keep the inputs and outputs in a global variable list, such as `GVL_IO.diPumpRuns`. Digital ones are `BOOL` or `BIT`, analogue
+   ones a whole number, `REAL` or `LREAL`.
+2. Press **Setup** in the group **PLC link**, and say where the program runs.
+   - **On this computer:** start the runtime and keep its window in sight. Minimised, or hidden behind other windows, it runs about ten times too
+     slowly. The runtimes that are set up on this computer are listed: pick yours. No route is needed.
+   - **On another PLC or computer:** it needs a route to this computer. Its name, IP address and AMS NetId are there, each with **Copy**.
+     This computer needs a route to the PLC too. Both are made in TwinCAT.
+3. Type the AMS NetId and the port, 851 for the first program, and press **Test connection**. It only reads. It says how many variables the
+   program has, or what to do when nothing answers.
+4. Tick **I allow ECADCraft to write to this PLC**. That holds for this one address, on this computer and for this project, and ends when you change the
+   address. Only you can do it: an agent can't.
+
+### Match the names
+
+Press **Match the names…**, or open **Manage ▸ PLC**. Each PLC channel of the drawing is there with its variable and how it stands.
+
+- **A name is suggested** where the text of a channel and the name of a variable are clearly alike: "Pump runs" and `diPumpRuns`. Press **Use**, or
+  **Use the suggestions** for all of them, which one undo takes back.
+- **Pick a name** from the list of the PLC, or type it. It is the PLC variable of the channel, the same as in the PLC workspace.
+- **While the simulation runs the drawing can't be changed**, and so the names can't. **Read names** needs no simulation, so match them before you press Run.
+  **Stop to change names** ends a trial; the names of the PLC stay in the list.
+- **Analogue values:** a whole number is the raw value, 0 to 32767 over the range of the signal, or -32767 to 32767 for -10 to 10 V. A `REAL` is the
+  value itself in mA, V or °C. When your program has other figures press **Scale…** and type two values in the PLC and what each is of the signal. It holds from
+  the next connection on.
+- **A safety channel is not joined:** its program is one of its own. An output with no variable is worked by hand. Two inputs can't have the same variable.
+
+### Run it
+
+1. Press **Connect**. The line over the page says **PLC connected**, the port, how many channels are joined, and how long a round takes.
+2. Each joined channel has a mark on its card with the last part of its variable's name. When you are too far away for the words only the sign is there. Point at
+   it for the whole name. An orange ring is an input the program does not get, and **Check** has it too.
+3. Work the drawing as always. What the PLC works you can't: a click on such an output says so.
+
+### What happens when
+
+| When | Then |
+| --- | --- |
+| You press **Pause**, or a test drives the circuit | Nothing goes over, and everything stays as it was on both sides |
+| The program stops | Its outputs are off in the drawing, and the circuit goes on. When the program runs again it works them again |
+| The connection is lost | Everything stays as it was on both sides. The line says since when, and it connects again by itself |
+| You press **Disconnect** or **Stop**, leave Simulation, or close the project or the window | Every input that was written goes back to 0 in the PLC. The line says so, also when it could not be done. A window that closes waits for it, a few seconds at most |
+| The PLC runs far too slowly | A line says at how many percent of real time. Keep the runtime's window in sight, or press **Match PLC speed** |
+
+A normally closed contact reads 0 too after the end, as if its wire was broken.
+
+### What the link can't do
+
+- It can't start, stop or load a program. That stays in TwinCAT.
+- It is no fast link: a round takes some milliseconds to a few hundred. A pulse shorter than a round can be missed on either side.
+- It reaches TwinCAT 3 only, and from Windows only.
+- An agent can match names, and can't connect to the PLC or allow writing to it.
+
 ## What is kept, and where
 
 Nothing of the simulation is in the project. Operate and Watch, the rows of the graph, the settings with the supply and the given kinds, your tests and
-their results with their graphs are kept for you on this computer, for each project, and are there next time. To give a test to someone else, save it to a file.
+their results with their graphs are kept for you on this computer, for each project, and are there next time. So are the address of your PLC, your yes to
+it and the scales. The names of the variables are in the project, as they belong to its PLC channels. To give a test to someone else, save it to a file.
 
 ## What it does not do
 
-- The program of a PLC does not run: you switch its outputs, and its inputs read what comes back.
+- It runs no PLC program itself: you switch the outputs, or [your own PLC](#your-own-plc-program) does, and the inputs read what comes back.
 - Currents come from the ratings of the loads. Starting currents, wave forms, volt drop and leakage to earth are left out.
 - Times are round figures: a contactor pulls in after 20 ms, a motor takes 1 s to its speed, and an overload trips after the same time
   whatever its curve.

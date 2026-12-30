@@ -74,6 +74,10 @@ struct Under {
     works: Option<Thing>,
     /// A click will do something once the circuit runs.
     waits: bool,
+    /// Its variable in the PLC the trial is joined to, or why it has none there.
+    plc: Option<String>,
+    /// The PLC works it, and a click does not.
+    plc_works: bool,
     /// What the drawing does not say of it, and what follows.
     unknown: Vec<String>,
     /// The device it is, and whether nothing says what that does.
@@ -298,10 +302,13 @@ impl App {
         let near = if is_cutting { NEAR_WIRE } else { NEAR } / xf.scale;
         let at_page = Pt::new(world.x, world.y);
         let at_rest = if self.simulation.is_on { None } else { self.page_at_rest(page) };
+        // On the mark of the PLC link its channel is meant.
+        let marks = self.simulation.scene.as_ref().filter(|scene| at_rest.is_none() && scene.page() == page).map(|scene| &scene.plc);
+        let on_mark = marks.and_then(|marks| marks.iter().find(|mark| mark.at.holds(at_page, 0.0))).map(|mark| mark.thing);
         let thing = self.trial_mut(|p| {
             let picture = at_rest.as_ref().map_or_else(|| p.trial_picture(page), |(_, on)| Some(on.picture.clone()))?;
             // The point of a channel is the channel, though its wire ends there.
-            let on_point = channel_at(&picture, at_page).filter(|_| !is_cutting);
+            let on_point = channel_at(&picture, at_page).or(on_mark).filter(|_| !is_cutting);
             let meant = |p: &mut Project| match &at_rest {
                 Some((reading, on)) => p.drawn_thing_at(&reading.drawn, on, at_page, near),
                 None => p.trial_thing_at(page, at_page, near),
@@ -340,6 +347,7 @@ impl App {
     /// What is told of `thing` at `at`; a click is for `works` where that is another.
     fn under(&mut self, thing: Thing, at: Pt, works: Option<Thing>) -> Option<Under> {
         let (is_on, is_cutting) = (self.simulation.is_on, self.simulation.is_cutting);
+        let plc = self.plc_says_of(thing);
         self.circuit(|p, t| {
             let offers = t.offers(works.unwrap_or(thing));
             let click = if is_cutting { offers.first() } else { offers.first().filter(|o| o.on_click) };
@@ -370,6 +378,8 @@ impl App {
                 }),
                 works,
                 waits,
+                plc,
+                plc_works: t.is_worked_by_plc(thing),
                 unknown,
             }
         })
@@ -578,10 +588,15 @@ impl App {
                 if let Some(reading) = &under.reading {
                     line(ui, reading, ui_type::BODY, s.text);
                 }
+                if let Some(plc) = &under.plc {
+                    line(ui, plc, ui_type::BODY, s.text);
+                }
                 for unknown in &under.unknown {
                     line(ui, unknown, ui_type::SMALL, s.warning);
                 }
-                if let Some(click) = &under.click {
+                if under.plc_works {
+                    line(ui, tr!("simulation.plc_works"), ui_type::SMALL, s.text_2);
+                } else if let Some(click) = &under.click {
                     let words = if hands.pointed.is_some() { click.clone() } else { tr!("simulation.tip.click", what = click.clone()) };
                     line(ui, &words, ui_type::BODY, s.accent_text);
                 }

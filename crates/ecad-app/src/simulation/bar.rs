@@ -1,6 +1,6 @@
 //! The line over the page of a trial: that it runs and since when, what went wrong and why, what nothing feeds with a field for the
 //! supply, what is dead because nothing says what a device does, that every breaker is off, how a test goes, and what a click does. The supply that
-//! the window gave is said there too.
+//! the window gave is said there too, and how the link to a PLC stands ([`super::plc_link`]).
 
 use ecad_electrical::checks::Severity;
 use ecad_engine::Project;
@@ -18,6 +18,7 @@ use ecad_widgets::tokens::{Icon, line, radius, size, space, ui_type};
 use eframe::egui::{self, Rect, RichText, pos2, vec2};
 
 use super::paint::is_strong;
+use super::plc_link::LEAVES;
 use super::stands::Stands;
 use super::{check, words};
 use crate::commands::ribbon::SimulationRun;
@@ -249,6 +250,7 @@ impl App {
             ui.spacing_mut().item_spacing.x = space::M;
             asked = self.line_words(&mut ui, wrong.as_ref(), assumed.as_deref(), &mut typed);
         });
+        self.plc_slow_strip(ui, place);
         self.simulation.bar.supply = Some(typed);
         match asked {
             Some(Asked::Run) => self.simulation_run(SimulationRun::Run),
@@ -267,13 +269,19 @@ impl App {
         }
     }
 
-    fn line_words(&self, ui: &mut egui::Ui, wrong: Option<&Wrong>, assumed: Option<&str>, typed: &mut String) -> Option<Asked> {
+    fn line_words(&mut self, ui: &mut egui::Ui, wrong: Option<&Wrong>, assumed: Option<&str>, typed: &mut String) -> Option<Asked> {
         let s = ecad_widgets::SHELL;
         let words = |ui: &mut egui::Ui, text: &str, style, ink| {
             let font = ecad_widgets::fonts::font(ui.ctx(), style);
             ui.add(egui::Label::new(RichText::new(text).font(font).color(ecad_widgets::color(ink))).truncate())
         };
         let mut asked = None;
+        if !self.simulation.is_on {
+            let most = (ui.available_width() - LEAVES).max(0.0);
+            if self.plc_words(ui, most) {
+                ui.separator();
+            }
+        }
         let bar = &self.simulation.bar;
         if !self.simulation.is_on {
             words(ui, tr!("simulation.line.not_running"), ui_type::BODY_EMPHASIS, s.text);
@@ -293,10 +301,16 @@ impl App {
             ui.set_min_width(TIME_W);
             words(ui, &format!("{:.1} s", self.simulation.now.ms as f64 / 1000.0), ui_type::BODY, s.text_2);
         });
-        if self.simulation.speed != 1.0 {
-            words(ui, &words::speed(self.simulation.speed), ui_type::BODY_EMPHASIS, s.text);
+        let speed = self.simulation.plc.matched_speed().map_or(self.simulation.speed, |speed| (speed * 100.0).round() / 100.0);
+        if speed != 1.0 {
+            words(ui, &words::speed(speed), ui_type::BODY_EMPHASIS, s.text);
         }
         ui.separator();
+        let most = (ui.available_width() - LEAVES).max(0.0);
+        if self.plc_words(ui, most) {
+            ui.separator();
+        }
+        let bar = &self.simulation.bar;
         // What came of a test that was changed since, or of another than the one that is open, is not said.
         let is_so = |test: &TestSaid| match (test, self.open_stands()) {
             (TestSaid::Running(_), _) | (TestSaid::Passed, Stands::Passed) | (TestSaid::Failed(_), Stands::Failed { .. }) => true,

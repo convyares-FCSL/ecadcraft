@@ -24,7 +24,7 @@ Core rules: no canvas, no UI, no OS access (no files, network, clock or environm
 PLC). It uses no other crate of ours, and knows nothing of a project, its drawing or the simulation.
 
 ## Key types
-`plc::PlcDriver` and `plc::PlcConnection` (a way to a PLC), `plc::Trouble` (what went wrong), `address::Approved` (the only address
+`plc::PlcDriver` and `plc::PlcConnection` (a way to a PLC), `plc::PlcReader` (a connection that can only read, for which nobody has to approve the PLC), `plc::Trouble` (what went wrong), `address::Approved` (the only address
 that is connected to), `plan::Plan` (what is written and read), `session::Session` (a PLC being worked), `session::Ending` (how it ended, for whoever outlives it), `value::Value`.
 
 ## How to test
