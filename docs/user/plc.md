@@ -355,8 +355,8 @@ panels) and **…** at its right (**Move up**, **Move down**, **Fold**); the arr
   channels, or says why it cannot (a power supply has none).
   A tile has the colour of its PLC type down its left edge, and shows the slot number, the tag, its description, what
   it is (`16 outputs, relay`) and one square per
-  channel, eight a row: filled when used, outlined when spare or not used, tinted when reserved, red when it has a
-  check. A slot with more than 16 channels ends in a count of the rest. The mark beside the tag goes to
+  channel, eight a row: filled when used, outlined when spare or not used, tinted when reserved, red while [Checks](checks.md) has
+  an open row of that channel: not one that is ignored, nor of a check that is off. A slot with more than 16 channels ends in a count of the rest. The mark beside the tag goes to
   the slot's page, or asks to add it to the project when it is not drawn yet. Ctrl+click picks more slots, Shift+click all
   up to the one clicked: **Duplicate**, **Delete** and **Add to project** then take them all. **…** ▸ **Two rows** lays a long node out
   in two rows. The head line says how many slots are used of those the node has beside its
@@ -670,7 +670,7 @@ node's starts too (`input_start`, `output_start`), and with `slot` where a slot'
 
 What each answers is its reply in `describe_command`. In `plcnodes`, each entry of a node's `slots` says
 what it is in `entry`: `free` (an empty slot), `slot` (a slot in its place) or `outside` (a slot of the node
-outside its slots). `plcexport` says where the table went in `to`: `file` (with `path`) or `text`
+outside its slots), and `checks` counts the slot's open rows in Checks, as its tile does. `plcexport` says where the table went in `to`: `file` (with `path`) or `text`
 (without it, the table is in `text`).
 
 ## Limits

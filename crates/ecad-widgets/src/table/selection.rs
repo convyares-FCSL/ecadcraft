@@ -14,11 +14,13 @@ pub struct Selection<K: Ord> {
     anchor: Option<K>,
     /// The row the keyboard is on.
     cursor: Option<K>,
+    /// Rows were picked and the table has not been drawn since: it brings the first of them into view.
+    picked: bool,
 }
 
 impl<K: Ord> Default for Selection<K> {
     fn default() -> Self {
-        Self { keys: BTreeSet::new(), anchor: None, cursor: None }
+        Self { keys: BTreeSet::new(), anchor: None, cursor: None, picked: false }
     }
 }
 
@@ -52,6 +54,7 @@ impl<K: Copy + Ord> Selection<K> {
         self.keys.insert(k);
         self.anchor = Some(k);
         self.cursor = Some(k);
+        self.picked = true;
     }
 
     /// A click on row `k` with `keys` held, in `shown`'s order: Shift selects the range, Ctrl toggles, neither selects one.
@@ -121,11 +124,22 @@ impl<K: Copy + Ord> Selection<K> {
         Some(k)
     }
 
-    /// Set the selection to `keys` (from the page), the cursor on the first.
+    /// Set the selection to `keys` (from the page), the cursor on the first. The table brings the first of them into view.
     pub fn set(&mut self, keys: impl IntoIterator<Item = K>) {
+        self.keep(keys);
+        self.picked = !self.keys.is_empty();
+    }
+
+    /// The rows picked are at `keys` now that the rows were read again: the list stays where the person left it.
+    pub fn keep(&mut self, keys: impl IntoIterator<Item = K>) {
         self.keys = keys.into_iter().collect();
         self.anchor = self.keys.first().copied();
         self.cursor = self.anchor;
+    }
+
+    /// Whether rows were picked since this was last asked.
+    pub(crate) fn take_picked(&mut self) -> bool {
+        std::mem::take(&mut self.picked)
     }
 
     /// Drop keys that are no longer rows.

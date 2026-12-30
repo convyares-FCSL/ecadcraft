@@ -278,7 +278,7 @@ fn wheel_down(h: &mut H, at: eframe::egui::Pos2, by: f32) {
     h.run_steps(20);
 }
 
-/// The rows of Contents that are whole on the screen, over the card's edge and the bar it scrolls sideways by.
+/// The rows of Contents that are whole on the screen, over the card's edge.
 fn whole_rows(h: &H) -> Vec<String> {
     let under = h.get_by_label("Search contents").rect().bottom();
     let foot = h.state().shell.slots.unwrap().main.bottom() - 21.0;
@@ -286,39 +286,53 @@ fn whole_rows(h: &H) -> Vec<String> {
     h.query_all_by_role(Role::Row).filter(|n| whole(n.rect())).filter_map(|n| n.accesskit_node().label()).collect()
 }
 
-/// Contents has the room the other two panels leave and scrolls in its own card, with no page numbers, whatever the setting for
-/// long lists. The page itself has nothing to scroll to, in a full screen and in a laptop's.
+/// Contents has the room the other two panels leave: with pages it shows whole rows and a page bar, else it scrolls in its own
+/// card, as the setting for long lists says. The page itself has nothing to scroll to, in a full screen and in a laptop's.
 #[test]
-fn contents_takes_the_room_left_and_scrolls_in_its_card() {
+fn contents_takes_the_room_left_and_shows_its_rows_as_the_setting_says() {
     for (w, high, least) in [(1920.0, 1080.0, 8), (1366.0, 768.0, 4)] {
         let (_tmp, mut h, _) = demo("manage-room");
         h.set_size(eframe::egui::vec2(w, high));
         manage(&mut h);
         let first = whole_rows(&h);
         assert!(first.len() >= least, "{w}: {} rows of Contents: {first:?}", first.len());
-        assert!(h.query_by_label_contains("Page 1 of").is_none(), "{w}: no page numbers");
         let search = h.get_by_label("Search contents").rect();
         let detail = h.get_all_by_label("Detail").map(|n| n.rect()).max_by(|a, b| a.top().total_cmp(&b.top())).unwrap();
         wheel_down(&mut h, detail.center(), 200.0);
         assert_eq!(h.get_by_label("Search contents").rect(), search, "{w}: the page stays");
+        let bar = h.get_by_label_contains("Page 1 of").rect();
+        assert!(bar.bottom() <= h.state().shell.slots.unwrap().main.bottom(), "{w}: the page bar is in the card");
+        let under = h.query_all_by_role(Role::Row).filter(|n| n.rect().top() > search.bottom());
+        assert_eq!(under.count(), first.len(), "{w}: every row drawn is whole");
+        h.get_by_label("Next page").click();
+        h.run_steps(4);
+        let second = whole_rows(&h);
+        assert!(second.first().is_some_and(|r| !first.contains(r)), "{w}: the next page: {second:?}");
+        h.state_mut().long_lists_command("ui.longlists scroll");
+        h.run_steps(4);
+        assert!(h.query_by_label_contains("Page 1 of").is_none(), "{w}: no page bar");
+        let search = h.get_by_label("Search contents").rect();
+        let top = whole_rows(&h);
         wheel_down(&mut h, search.center_bottom() + eframe::egui::vec2(0.0, 80.0), 2000.0);
-        assert_eq!(h.get_by_label("Search contents").rect(), search, "{w}: and so does the card");
+        assert_eq!(h.get_by_label("Search contents").rect(), search, "{w}: the card stays");
         let last = whole_rows(&h);
-        assert!(last.last() != first.last() && last.len() >= least, "{w}: its rows scrolled: {last:?}");
-        assert_eq!(h.state().shell.state.long_lists, ecad_app::shell::state::LongLists::Pages, "the setting is as it was");
+        assert!(last.last() != top.last() && last.len() >= least, "{w}: its rows scrolled: {last:?}");
     }
 }
 
-/// Enclosures is as tall as its locations need, five at most; the rest are scrolled to.
+/// Enclosures is as tall as its locations need, five at most; from the sixth it has a page bar, or scrolls when the setting
+/// says so.
 #[test]
-fn enclosures_is_as_tall_as_its_rows_and_scrolls_from_the_sixth() {
+fn enclosures_is_as_tall_as_its_rows_and_turns_from_the_sixth() {
     let (_tmp, mut h, _) = demo("manage-tall");
     h.set_size(eframe::egui::vec2(1920.0, 1080.0));
     manage(&mut h);
-    let tall = |h: &H| h.get_by_label("Search contents").rect().top();
+    let row_h = ecad_widgets::tokens::size::ROW_TABLE;
+    // Detail is under it, so its heading moves as Enclosures grows.
+    let tall = |h: &H| h.get_all_by_label("Detail").map(|n| n.rect().top()).fold(0.0, f32::max);
     // The locations whose code is drawn and not cut off.
     let locations = |h: &H| {
-        let foot = h.get_by_label("Search contents").rect().top();
+        let foot = tall(h);
         let codes = h.query_all_by_role(Role::Row).filter(|n| n.rect().top() < foot);
         let codes: Vec<String> = codes.filter_map(|n| n.accesskit_node().label()?.split(", ").next().map(str::to_string)).collect();
         let whole = |c: &eframe::egui::epaint::ClippedShape| match &c.shape {
@@ -328,18 +342,27 @@ fn enclosures_is_as_tall_as_its_rows_and_scrolls_from_the_sixth() {
         let drawn: std::collections::BTreeSet<String> = h.output().shapes.iter().filter_map(whole).collect();
         codes.iter().filter(|c| drawn.contains(*c)).count()
     };
+    let bars = |h: &H| h.query_all_by_label("Next page").filter(|n| n.rect().top() < tall(h)).count();
     let (three, were) = (tall(&h), locations(&h));
-    assert_eq!(were, 3);
+    assert_eq!((were, bars(&h)), (3, 0));
     let more = |h: &mut H, name: &str| {
         run(h, "designationadd", json!({"aspect": "location", "tag": name}));
         h.run_steps(6);
     };
     more(&mut h, "+L4");
     more(&mut h, "+L5");
-    assert_eq!((locations(&h), tall(&h)), (5, three + 2.0 * ecad_widgets::tokens::size::ROW_TABLE));
+    assert_eq!((locations(&h), bars(&h), tall(&h)), (5, 0, three + 2.0 * row_h));
     more(&mut h, "+L6");
     more(&mut h, "+L7");
-    assert_eq!((locations(&h), tall(&h)), (5, three + 2.0 * ecad_widgets::tokens::size::ROW_TABLE));
+    assert_eq!((locations(&h), bars(&h), tall(&h)), (5, 1, three + 3.0 * row_h), "five rows and the page bar");
+    assert!(!listed(&h, "+L7"));
+    let turn = h.query_all_by_label("Next page").min_by(|a, b| a.rect().top().total_cmp(&b.rect().top())).unwrap();
+    turn.click();
+    h.run_steps(4);
+    assert!(listed(&h, "+L7"));
+    h.state_mut().long_lists_command("ui.longlists scroll");
+    h.run_steps(4);
+    assert_eq!((locations(&h), bars(&h), tall(&h)), (5, 0, three + 2.0 * row_h));
     assert!(!listed(&h, "+L7"));
     let on = row(&h, "+CP1").rect().center();
     wheel_down(&mut h, on, 500.0);

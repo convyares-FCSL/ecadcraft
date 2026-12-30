@@ -5,6 +5,7 @@
 
 use egui::{Id, Key, Modifiers, Rect, Response, Role, Sense, Stroke, Ui, WidgetInfo, pos2, vec2};
 
+use crate::paging::SIDE_BAR;
 use crate::prim::{self, Field, FieldKind};
 use crate::table::columns::Standing;
 use crate::table::layout::{InView, Layout, Placed};
@@ -13,8 +14,6 @@ use crate::table::{Dir, Row, Table, TableEvent, cells, choice_editor, drop_words
 use crate::tokens::{Icon, line, radius, size, space, ui_type};
 use crate::{color, icons};
 
-/// The room the bar that scrolls sideways has under the rows.
-const SIDE_BAR: f32 = 12.0;
 /// The least width of a titled column that takes the room left.
 const REST_LEAST: f32 = 120.0;
 /// A column dragged this near the edge of the columns that scroll moves them along, by [`NUDGE`] a frame.
@@ -130,11 +129,16 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
         let bands = self.band_runs(src.columns(), &cols);
         let head_h = if bands.is_empty() { size::ROW_TABLE } else { 2.0 * size::ROW_TABLE - space::M };
         let bar_h = if layout.scrolls() { SIDE_BAR } else { 0.0 };
-        let jump = self.scroll_to.take().and_then(|k| self.view.row_of(k));
-        // The bar under the rows has the page bar's room where there is no page bar.
+        let asked = self.scroll_to.take().and_then(|k| self.view.row_of(k));
+        // Rows picked from elsewhere since the last frame: the first of them is shown.
+        let outside = self.selection.take_picked() && asked.is_none();
+        let first = || self.view.rows().iter().position(|r| matches!(r, Row::Item(k) if self.selection.contains(*k)));
+        let picked = if outside { first() } else { None };
+        let jump = asked.or(picked);
         let height = ui.available_height() - head_h;
+        // The bar under the rows has the page bar's room where there is no page bar.
         let per = crate::paging::rows_that_fit(height, row_h);
-        let per = if all_rows > per { crate::paging::rows_that_fit(height - bar_h, row_h) } else { per };
+        let per = if all_rows > per { crate::paging::rows_to_a_page(all_rows, height - bar_h, row_h) } else { per };
         let mut pager = crate::paging::Pager::new(all_rows, per, crate::paging::page(ui.ctx(), self.id));
         if paging {
             if let Some(i) = jump {
@@ -171,6 +175,9 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
         }
         let shown = if paging { pager.rows(all_rows) } else { 0..all_rows };
         let row_at = jump.filter(|_| !paging).map(|i| self.view.rows().iter().take(i).map(row_height).sum::<f32>());
+        // One that was picked where it can be seen stays there.
+        let seen_whole = |top: &f32| self.in_view.is_some_and(|v| v.min <= *top && top + size::ROW_TABLE <= v.max);
+        let row_at = row_at.filter(|top| asked.is_some() || !seen_whole(top));
         if let Some(top) = row_at
             && height.is_finite()
         {
@@ -192,6 +199,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
             let seen = layout.in_view(offset).cols;
             let f = Frame { cols: &cols, seen: &seen, left: area.left(), across, clip, now, focused, pointer };
             self.rows_drawn = rows.len();
+            self.in_view = (!paging).then(|| egui::Rangef::new(clip.top() - top, clip.bottom() - top - bar_h));
             for (at, r) in &rows {
                 let full = Rect::from_min_size(pos2(f.left, top + at), vec2(across, row_height(r)));
                 match r {
@@ -240,6 +248,8 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
             self.drag_over(ui, src, k, hits.over.take(), area);
         }
         self.act(ui, src, hits, out);
+        // What was picked in the list itself is in view.
+        self.selection.take_picked();
     }
 
     /// The runs of shown columns each caption stands over (its columns may have been moved apart): the caption, and the

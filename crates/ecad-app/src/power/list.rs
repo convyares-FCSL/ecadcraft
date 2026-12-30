@@ -568,7 +568,7 @@ impl PowerView {
         self.heat.cols = HeatTable::columns(only.is_none());
         self.table.update(&self.current, Changed::All);
         if let Some(i) = was_line.as_ref().and_then(|k| self.current.lines.iter().position(|l| l.key == *k)) {
-            self.table.selection.set([i]);
+            self.table.selection.keep([i]);
         } else if was_line.is_some() {
             self.table.selection.set([]);
         }
@@ -628,7 +628,7 @@ impl PowerView {
         let feeds = |l: &SourceLine| self.budget.sources.get(&l.key).is_some_and(|b| b.loads.iter().any(|x| x.device == c));
         let at = self.current.lines.iter().position(|l| l.key.device == c).or_else(|| self.current.lines.iter().position(feeds));
         if let Some(i) = at {
-            self.table.reveal(&[i]);
+            self.table.go_to(&self.current, &[i]);
         }
     }
 

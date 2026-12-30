@@ -5,6 +5,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::checks::counted::Counted;
+use crate::checks::marks::Marks;
 use crate::checks::shown::Place;
 use crate::checks::{About, Fill, Sentence};
 use crate::devices::network;
@@ -843,20 +844,6 @@ impl Plc {
         self.tests.get(scale, || testsheet::groups(doc, self, scale))
     }
 
-    /// The Checks rows about device `c` (a slot or a node), from its own group, its node's (slot rows sit there) and its
-    /// CPU's (address rows).
-    pub(crate) fn checks_naming(&self, c: DeviceId) -> impl Iterator<Item = &Check> {
-        let node = self.slots.get(&c).and_then(|x| match x.node {
-            NodeRef::Node(r) | NodeRef::Missing(r) => Some(r),
-            _ => None,
-        });
-        let own = self.checks.get(&c).into_iter().flatten();
-        let cpu = self.nodes.get(&node.unwrap_or(c)).map(|r| r.cpu);
-        let more = node.filter(|r| *r != c).and_then(|r| self.checks.get(&r)).into_iter().flatten();
-        let of_cpu = cpu.filter(|r| *r != c && Some(*r) != node).and_then(|r| self.checks.get(&r)).into_iter().flatten();
-        own.chain(more).chain(of_cpu).filter(move |k| overview::names(&k.object, c))
-    }
-
     /// The nodes by tag.
     pub fn nodes_by_tag(&self) -> Vec<&NodeData> {
         let mut v: Vec<&NodeData> = self.nodes.values().collect();
@@ -890,8 +877,8 @@ impl Plc {
         crate::plc::SlotCount { used: n(others.len()), of: r.slots.saturating_sub(n(heads.difference(&others).count())) }
     }
 
-    /// One slot as `plcnodes` lists it.
-    pub(crate) fn slot_plan(&self, doc: &Document, c: DeviceId) -> Option<SlotPlan> {
+    /// One slot as `plcnodes` lists it, with its checks from `marks`.
+    pub(crate) fn slot_plan(&self, doc: &Document, marks: &Marks, c: DeviceId) -> Option<SlotPlan> {
         let slot = self.slots.get(&c)?;
         let tile = overview::slot_tile(doc, self, slot, String::new());
         let (inputs, outputs) = overview::spans(self, slot);
@@ -921,13 +908,13 @@ impl Plc {
             manufacturer_part_no: slot.manufacturer_part_no.clone(),
             manufacturer: slot.manufacturer.clone(),
             pages: tile.pages.iter().map(|p| crate::references::cables::page_number(doc, *p)).collect(),
-            checks: tile.checks,
+            checks: marks.of(doc, &[About::Device(c)]).map_or(0, |m| m.count()),
             range: AddressRange { inputs, outputs },
         })
     }
 
     /// One node as `plcnodes` lists it: its slots in order, free ones too, then the slots outside its slots.
-    pub(crate) fn node_plan(&self, doc: &Document, r: &NodeData) -> NodePlan {
+    pub(crate) fn node_plan(&self, doc: &Document, marks: &Marks, r: &NodeData) -> NodePlan {
         let slots = self.slots_of(r.id);
         let mut entries = Vec::new();
         let lowest = slots.iter().filter(|c| r.has_slot(c)).filter_map(|c| c.slot_number).min();
@@ -936,10 +923,10 @@ impl Plc {
             if here.is_empty() && s >= r.first {
                 entries.push(NodeEntry::Free { slot_number: s });
             }
-            entries.extend(here.into_iter().filter_map(|c| self.slot_plan(doc, c.id)).map(|c| NodeEntry::Slot(Box::new(c))));
+            entries.extend(here.into_iter().filter_map(|c| self.slot_plan(doc, marks, c.id)).map(|c| NodeEntry::Slot(Box::new(c))));
         }
         let outside = slots.iter().filter(|c| !r.has_slot(c));
-        entries.extend(outside.filter_map(|c| self.slot_plan(doc, c.id)).map(|c| NodeEntry::Outside(Box::new(c))));
+        entries.extend(outside.filter_map(|c| self.slot_plan(doc, marks, c.id)).map(|c| NodeEntry::Outside(Box::new(c))));
         NodePlan { node: r.id, tag: r.tag.clone(), first: r.first, slot_count: r.slots, slots: entries }
     }
 }

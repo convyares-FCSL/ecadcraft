@@ -153,6 +153,8 @@ pub struct Table<K: Ord> {
     /// What an empty table says.
     pub empty: &'static str,
     scroll_to: Option<K>,
+    /// The rows in view, from the top of the first, when the list was last drawn as one scrolling column.
+    in_view: Option<egui::Rangef>,
     built: bool,
     /// egui's time at the last frame drawn: changes reported between frames are tinted from it.
     now: f64,
@@ -235,6 +237,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
             export_buttons: true,
             empty: NOTHING,
             scroll_to: None,
+            in_view: None,
             built: false,
             now: 0.0,
             rows_drawn: 0,

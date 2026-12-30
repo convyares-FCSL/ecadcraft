@@ -9,7 +9,7 @@ use ecad_app::shell::app::App;
 use ecad_app::shell::state::LongLists;
 use eframe::egui::{self, Key, vec2};
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT, Queryable};
 
 type H = Harness<'static, App>;
 
@@ -58,6 +58,30 @@ fn a_long_list_shows_pages_and_a_page_bar_until_the_setting_says_scroll() {
     h.run_steps(3);
     assert!(h.query_by_label_contains("Page 2 of").is_none(), "Scroll has no page bar");
     assert_eq!(h.state().shell.state.long_lists, LongLists::Scroll);
+}
+
+/// A default gone to is on the page shown, also when its row was picked already and the list has been turned since.
+#[test]
+fn a_default_gone_to_turns_the_list_to_its_page() {
+    let (_tmp, mut h) = demo(Deltas::default(), vec2(1500.0, 520.0), "goto");
+    h.state_mut().open_standards(None);
+    h.run_steps(4);
+    let v = &h.state().settings.standards;
+    let last = v.table.view.visible_keys().last().copied();
+    let key = ecad_drawing_style::REGISTRY.entries().map(|e| e.key).find(|k| v.defaults.key_of(k) == last).unwrap();
+    let shown = |h: &H| {
+        let rows = h.query_all_by_role(egui::accesskit::Role::Row);
+        rows.into_iter().any(|n| n.accesskit_node().toggled() == Some(egui::accesskit::Toggled::True))
+    };
+    for again in [false, true] {
+        h.state_mut().open_standards(Some(key));
+        h.run_steps(4);
+        assert!(shown(&h), "again: {again}");
+        // The list of topics beside it, at the left, has pages of its own.
+        h.query_all_by_label("Page 1").max_by(|a, b| a.rect().left().total_cmp(&b.rect().left())).unwrap().click();
+        h.run_steps(4);
+        assert!(!shown(&h), "the first page has not got the row");
+    }
 }
 
 /// The scrolling areas screens may still build themselves, by file and how many, each with why it is not a list of

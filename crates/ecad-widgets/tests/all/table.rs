@@ -9,7 +9,8 @@ use ecad_widgets::table::{
     natural_cmp,
 };
 use egui::Key;
-use egui_kittest::kittest::Queryable;
+use egui::accesskit::Role;
+use egui_kittest::kittest::{NodeT, Queryable};
 
 use crate::common::harness;
 
@@ -350,7 +351,7 @@ fn a_column_off_until_ticked_shows_once_it_is_ticked() {
     assert_eq!(last(&h.state().2), "Tag,Description,Kind");
     h.state_mut().0.columns_open = true;
     h.run();
-    h.get_by_role_and_label(egui::accesskit::Role::CheckBox, "Page").click();
+    h.get_by_role_and_label(Role::CheckBox, "Page").click();
     h.run();
     h.state_mut().0.columns_open = false;
     h.run();
@@ -364,7 +365,7 @@ fn a_column_hidden_on_screen_is_in_no_export() {
     let mut h = widget(demo());
     h.state_mut().0.columns_open = true;
     h.run();
-    h.get_by_role_and_label(egui::accesskit::Role::CheckBox, "Description").click();
+    h.get_by_role_and_label(Role::CheckBox, "Description").click();
     h.run();
     let (t, src, _) = h.state();
     let csv = t.csv(src);
@@ -851,7 +852,7 @@ fn a_go_to_too_long_for_its_column_keeps_to_one_line() {
     src.set(1, 2, places);
     let mut h = widget(src);
     h.run();
-    let tall = h.get_by_role_and_label(egui::accesskit::Role::Link, places).rect().height();
+    let tall = h.get_by_role_and_label(Role::Link, places).rect().height();
     assert!(tall < 24.0, "one line, not {tall}");
 }
 
@@ -959,6 +960,54 @@ fn pages_show_the_rows_that_fit_and_turn_with_page_down_and_the_selection() {
     h.run_steps(3);
     let last = format!("Page {} of {}", 500usize.div_ceil(per), 500usize.div_ceil(per));
     assert!(h.query_by_label_contains(&last).is_some(), "the last row's page is shown: {last}");
+}
+
+/// A row picked from outside the list is shown: its page is turned to, or it is scrolled to. Rows read again leave the list
+/// where it is, and so does a pick of a row in view.
+#[test]
+fn a_row_picked_from_outside_is_brought_into_view() {
+    use ecad_widgets::paging::LongLists;
+    let shown = |h: &egui_kittest::Harness<'static, State>| {
+        h.query_all_by_role(Role::Row).any(|n| n.accesskit_node().toggled() == Some(egui::accesskit::Toggled::True))
+    };
+    for mode in [LongLists::Pages, LongLists::Scroll] {
+        let mut h = paged(mode, big(500));
+        h.state_mut().0.selection.set([400]);
+        h.run_steps(3);
+        assert!(shown(&h), "{mode:?}: set");
+        h.state_mut().0.selection.click(3);
+        h.run_steps(3);
+        assert!(shown(&h), "{mode:?}: clicked");
+        h.state_mut().0.selection.keep([400]);
+        h.run_steps(3);
+        assert!(!shown(&h), "{mode:?}: read again");
+        // The list stands at its top, and the row under the third is in view.
+        let top = |h: &egui_kittest::Harness<'static, State>| h.query_all_by_role(Role::Row).next().unwrap().accesskit_node().label();
+        let was = top(&h);
+        h.state_mut().0.selection.set([5]);
+        h.run_steps(3);
+        assert!(shown(&h) && top(&h) == was, "{mode:?}: in view already");
+    }
+}
+
+/// Rows that fit are all on one page with no page bar, also the one that has the bar's own row; one more brings the bar.
+#[test]
+fn a_list_as_tall_as_its_rows_has_no_page_bar() {
+    use ecad_widgets::paging::{LongLists, table_height};
+    for (rows, drawn, bar) in [(4, 4, false), (5, 5, false), (6, 6, false), (7, 5, true)] {
+        let mut table = Table::new("demo", "Devices");
+        table.toolbar = false;
+        let h = harness(
+            move |ui, s: &mut State| {
+                LongLists::Pages.install(ui.ctx());
+                let high = table_height(ui.ctx(), rows as usize, 5);
+                ui.allocate_ui(egui::vec2(ui.available_width(), high), |ui| s.0.show(ui, &s.1));
+            },
+            (table, big(rows), Vec::new()),
+        );
+        assert_eq!(h.query_by_label_contains("Page 1 of").is_some(), bar, "{rows} rows");
+        assert_eq!(h.state().0.rows_drawn, drawn, "{rows} rows");
+    }
 }
 
 /// Long lists = Scroll: one scrolling column, no page bar; and a list that fits has no bar in either mode.

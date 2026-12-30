@@ -146,8 +146,8 @@ fn tiles_of_a_node_slots_squares_and_totals() {
     );
     assert_eq!(tiles[1].range, "I0.0\u{2013}I1.7");
     assert_eq!(tiles[1].squares.len(), 16);
-    assert_eq!(tiles[1].squares.iter().filter(|s| s.state == ChannelState::Used).count(), 8);
-    assert_eq!(tiles[2].squares[1].state, ChannelState::Reserved);
+    assert_eq!(tiles[1].squares.iter().filter(|s| **s == ChannelState::Used).count(), 8);
+    assert_eq!(tiles[2].squares[1], ChannelState::Reserved);
     assert_eq!(tiles[4].head, "Slot 4");
     assert_eq!(tiles[4].element(), "free.4");
     assert!(!tiles[1].pages.is_empty(), "drawn");
@@ -157,30 +157,29 @@ fn tiles_of_a_node_slots_squares_and_totals() {
 }
 
 #[test]
-fn a_channel_with_a_check_is_red_and_counted() {
-    let F { mut h, cpu, di, .. } = fixture(5104);
+fn a_slots_checks_are_the_open_rows_of_checks() {
+    let F { mut h, di, .. } = fixture(5104);
     // Channel 3 typed with channel 0's address: an `address-twice` row names it.
     h.run("plcchannel", json!({"slot": di.hex(), "channel": 3, "address": "I0.0"})).unwrap();
-    let d = h.doc();
-    let tile = h.cfg(|p| {
-        let plc = &p.reports().plc;
-        let node = plc.nodes.get(&cpu).unwrap().clone();
-        overview::node_tiles(&d, plc, &node).into_iter().find(|t| t.kind == TileKind::Slot(di)).unwrap()
-    });
-    assert!(tile.squares[3].check);
-    assert!(tile.checks >= 1);
+    let count = |h: &mut H| h.run("plcnodes", json!({})).unwrap()["nodes"][0]["slots"][1]["checks"].as_u64().unwrap();
+    let on = count(&mut h);
+    assert!(on >= 1);
+    h.run("checkrule", json!({"check": "address-twice", "on": "no"})).unwrap();
+    assert_eq!(count(&mut h), on - 1);
 }
 
 #[test]
 fn plcracks_returns_the_tile_data_and_records_nothing() {
-    let F { mut h, .. } = fixture(5105);
+    let F { mut h, di: slot, .. } = fixture(5105);
     let head = h.head();
     let v = h.run("plcnodes", json!({})).unwrap();
     assert_eq!(h.head(), head);
     let di = &v["nodes"][0]["slots"][1];
     assert_eq!(di["tag"], "-N01S01");
     assert_eq!(di["range"], json!({"inputs": "I0.0\u{2013}I1.7", "outputs": null}));
-    assert_eq!(di["checks"], 0);
+    let d = h.doc();
+    let shown = ecad_electrical::checks::shown::Shown::new(&d, [ecad_electrical::checks::About::Device(slot)]);
+    assert_eq!(di["checks"], h.cfg(|p| p.checks().rows().filter(|c| shown.has(&d, c)).count()), "its open rows in Checks");
     assert_eq!(di["pages"].as_array().map(Vec::len), Some(1));
     let dq = &v["nodes"][0]["slots"][3];
     assert!(dq["range"]["outputs"].is_string(), "{dq}");
