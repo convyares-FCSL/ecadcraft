@@ -4,7 +4,6 @@
 //! and each way to wire it wrong has the rows that name both ends.
 
 use ecad_electrical::checks::Kind;
-use egui_kittest::kittest::Queryable;
 use serde_json::json;
 
 use super::miswired::Drawn;

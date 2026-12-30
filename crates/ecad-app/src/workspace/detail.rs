@@ -162,6 +162,8 @@ pub(crate) struct Section {
     pub(crate) title: &'static str,
     /// It starts folded.
     pub(crate) folded: bool,
+    /// It comes above a slot's Identity.
+    pub(crate) above: bool,
     pub(crate) hint: String,
     pub(crate) props: Vec<Prop>,
     /// Plain lines (a part set's lines, the report's columns).
@@ -1744,6 +1746,10 @@ pub fn show_with(t: &mut App, ui: &mut egui::Ui, rect: Rect, key: Option<Selecte
                 }
                 rule(ui);
             }
+            for sec in d.sections.iter().filter(|s| s.above && !s.title.is_empty()) {
+                out.extend(draw_section(ui, sec, writable, &mut store));
+                rule(ui);
+            }
             if let (true, Some((info, st))) = (d.slot, slot_edit.as_mut()) {
                 let id = egui::Id::unique("ecad.project.detail.slot");
                 if section_head(ui, id, tr!("cables.editor.identity"), tr!("cables.editor.set_here")) {
@@ -1765,7 +1771,7 @@ pub fn show_with(t: &mut App, ui: &mut egui::Ui, rect: Rect, key: Option<Selecte
             }
             // A cable's sections (the Rating section) were drawn inside the editor, after Part.
             if d.cable_editor.is_none() {
-                for sec in d.sections.iter().filter(|s| !s.title.is_empty()) {
+                for sec in d.sections.iter().filter(|s| !s.above && !s.title.is_empty()) {
                     out.extend(draw_section(ui, sec, writable, &mut store));
                     rule(ui);
                 }

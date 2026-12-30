@@ -76,8 +76,15 @@ fn a_drives_two_connections_are_typed_in_properties_and_listed_with_the_cpus() {
     // PLC > Network: the drive's two and the CPU's, and a node on no network.
     let n = node(&mut h, "plccpu", 4);
     let cpu = controller(&mut h, n);
-    run(&mut h, "networkconnection", json!({"device": cpu.hex(), "network": "profinet", "name": "Line 1", "address": "192.168.0.10"})).unwrap();
-    node(&mut h, "plcim", 4);
+    run(
+        &mut h,
+        "networkconnection",
+        json!({"device": cpu.hex(), "connection": 1, "network": "profinet", "name": "Line 1", "address": "192.168.0.10"}),
+    )
+    .unwrap();
+    let remote = node(&mut h, "plcim", 4);
+    let coupler = controller(&mut h, remote);
+    run(&mut h, "networkconnection", json!({"device": coupler.hex(), "connection": 1, "remove": true})).unwrap();
     pick(&mut h, n);
     h.state_mut().shell.state.set_tab(ecad_app::shell::Tab::Network);
     h.run_steps(8);
@@ -100,4 +107,26 @@ fn a_drives_two_connections_are_typed_in_properties_and_listed_with_the_cpus() {
     h.run_steps(5);
     press(&mut h, &format!("{ID}.2.remove"));
     assert_eq!(list(&mut h, drive), now[..1]);
+}
+
+/// Just added, a CPU's panel opens with its connection, over its tag and its parts.
+#[test]
+fn a_new_cpu_has_its_connection_at_the_top_of_its_panel() {
+    let deltas: Deltas = std::sync::Arc::default();
+    let (_tmp, mut h) = demo(deltas.clone());
+    h.set_size(egui::vec2(1920.0, 1080.0));
+    let made = run(&mut h, "place", json!({"symbol": "motor3", "at": [300, 60], "tag": "T01"})).unwrap();
+    run(&mut h, "networkconnection", json!({"device": made["device"], "network": "profinet"})).unwrap();
+    let n = node(&mut h, "plccpu", 4);
+    let cpu = controller(&mut h, n);
+    let input = crate::plc::counts_on_the_demo::slot(&mut h, &n, "plcdi", 8);
+    crate::plc::set_in_properties_on_the_demo::show_slot(&mut h, n, cpu);
+    take(&h, &deltas, "cpu-just-added.png");
+    let top = |h: &H, id: &str| h.get_by_id(id).rect().top();
+    assert!(top(&h, &format!("{ID}.1.network")) < top(&h, "ecad.plc.slot.editor.type"));
+    assert_eq!(list(&mut h, cpu).iter().map(NetworkConnection::network_words).collect::<Vec<_>>(), ["PROFINET"]);
+    press(&mut h, &format!("{ID}.1.remove"));
+    assert_eq!(list(&mut h, cpu), []);
+    crate::plc::set_in_properties_on_the_demo::show_slot(&mut h, n, input);
+    assert!(h.query_by_id(&format!("{ID}.1.network")).is_none());
 }

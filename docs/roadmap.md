@@ -346,7 +346,7 @@ share is changed once, first; then the workspaces one by one.
 | --- | --- | --- | --- |
 | PLC-45 W | A right-click on a node or a slot: delete, duplicate, properties, go to, add to project. **Add to project** and **Go to** stand in the node's group on the ribbon too | Built ([The PLC workspace](user/plc.md#the-plc-workspace)) | Owner |
 | PLC-46 W | For a slot too the button is **Add to project** and no longer **Make its page**, and it asks which slots: this one, the picked, the missing or all. The app then goes to the page it made | Built ([Add slots to the project](user/plc.md#add-slots-to-the-project)) | Owner |
-| PLC-47 | A CPU, a coupler and a communication card come with their network connections, shown at the top of their panel | Added one by one with **Add a connection** | Owner |
+| PLC-47 W | A CPU, a coupler and a communication card come with their network connections, shown at the top of their panel | Built ([Network connections](user/devices.md#network-connections)): one connection each, of the network most of the project is on. No PLC type says how many it has or of what kind | Owner |
 | PLC-48 W | One **Import** and one **Export** in each group, told apart by the group and the icon | Built ([The PLC workspace](user/plc.md#the-plc-workspace)) | Owner |
 | PLC-55 W | The test pulse a point or a PLC channel gives or expects is seen and set in its panel and its list, so that CHK-62 has something to go by without a typed command. A blank one is no question | Built ([Test pulses](user/wires.md#test-pulses)): in the channels' table, a slot's Properties and a point's own settings; the I/O list has it as a column | Building CHK-62 |
 
