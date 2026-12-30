@@ -66,7 +66,7 @@ fn open(held: bool) -> egui_kittest::Harness<'static, S> {
                 }
             }
         },
-        S { w: Some(Wheel::new(C, held)), slots: slots(), events: Vec::new() },
+        S { w: Some(Wheel::new(C, held.then_some(C))), slots: slots(), events: Vec::new() },
     )
 }
 
@@ -97,6 +97,26 @@ fn press_move_release_and_click_click_run_the_same_slot() {
     assert!(h.state().w.is_some() && h.state().events.is_empty());
     h.get_by_label("Delete device").click();
     h.run();
+    assert_eq!(h.state().events, [Event::Run(4)]);
+}
+
+/// A wheel moved in from an edge: what counts is how far the pointer went since the press.
+#[test]
+fn a_press_let_go_where_it_was_chooses_nothing_wherever_the_wheel_stands() {
+    let beyond = C + vec2(wt::OUTER_RADIUS + 20.0, 0.0);
+    for from in (0..wt::SLOTS).map(|i| slot_center(C, i)).chain([beyond]) {
+        let mut h = open(true);
+        h.state_mut().w = Some(Wheel::new(C, Some(from)));
+        button(&mut h, from + vec2(2.0, 1.0), PointerButton::Secondary, false);
+        assert!(h.state().w.is_some() && h.state().events.is_empty(), "{from:?}: {:?}", h.state().events);
+        // Open, a click chooses what is under the pointer.
+        button(&mut h, slot_center(C, 4), PointerButton::Primary, true);
+        assert_eq!(h.state().events, [Event::Run(4)], "{from:?}");
+    }
+    // Moved on to a slot, it is chosen in one stroke.
+    let mut h = open(true);
+    h.state_mut().w = Some(Wheel::new(C, Some(beyond)));
+    button(&mut h, slot_center(C, 4), PointerButton::Secondary, false);
     assert_eq!(h.state().events, [Event::Run(4)]);
 }
 

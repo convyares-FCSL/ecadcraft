@@ -525,7 +525,7 @@ fn no_two_labels_of_a_wheel_overlap() {
             });
             for at in [window.center(), window.left_top() + vec2(150.0, 260.0), window.right_bottom() - vec2(130.0, 260.0)] {
                 for open in (0..8).map(Some).filter(|i| slots[i.unwrap()].as_ref().is_some_and(|s| s.list.is_some())).chain([None]) {
-                    let mut w = Wheel::new(at, false);
+                    let mut w = Wheel::new(at, None);
                     w.list = open;
                     let words = label_rects(&ctx, &w, "-K01", &slots);
                     for (i, a) in words.iter().enumerate() {

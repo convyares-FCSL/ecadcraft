@@ -255,6 +255,7 @@ impl crate::shell::app::App {
             }
         }
         self.shell.tools.flyout = None;
+        let pressed = held.then_some(at);
         // Kept inside the window, so every slot can be reached (a page row's wheel opens near the
         // window's left edge).
         let at = match self.shell.slots {
@@ -270,7 +271,7 @@ impl crate::shell::app::App {
             }
             None => at,
         };
-        self.shell.tools.wheel = Some(Open { widget: Wheel::new(at, held), target, slots, specs, lists, also, reads: 1 });
+        self.shell.tools.wheel = Some(Open { widget: Wheel::new(at, pressed), target, slots, specs, lists, also, reads: 1 });
     }
 
     /// Those of the actions `ids` that can be done to `target`: a main symbol only from an additional one, a pin's name only

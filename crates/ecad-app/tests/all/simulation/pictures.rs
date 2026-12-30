@@ -260,11 +260,15 @@ fn child_takes_the_pictures_of_a_test() {
         s.h.state_mut().load_test(PUMP);
         s.control();
         s.take(&to, &format!("41-steps-{name}"));
-        s.h.get_by_label("Note").click();
-        s.wait(2);
+        s.open_tests();
+        s.press_label("Note of step 3");
+        s.h.run_steps(2);
+        s.h.get_by_role_and_label(Role::TextInput, "Note of step 3").type_text("It holds itself");
+        s.h.run_steps(2);
         s.take(&to, &format!("51-note-typed-{name}"));
         s.h.key_press(eframe::egui::Key::Escape);
         s.wait(1);
+        s.tab(ecad_app::shell::Tab::Live);
         s.h.get_by_label("Run test").click();
         s.wait(8);
         s.take(&to, &format!("42-at-work-{name}"));
