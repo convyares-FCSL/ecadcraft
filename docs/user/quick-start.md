@@ -16,7 +16,7 @@ motor control panel ([how to write it](#install-and-run)), with **Open project�
 
 ## The window
 
-- **Title bar:** Home, **File** (New project, Open project…, Save As…, Close project, Print…, Release,
+- **Title bar:** Home, **File** (New project, Open project…, Save As…, Use as template, Close project, Print…, Release,
   Settings), Undo and Redo, the project and page shown, **Search commands** (Ctrl+Space) for pages, tags, symbols and
   actions, and at the right agent access, the light and dark switch, **Settings** and **?** (help).
 - **Ribbon:** at its left the **Workspace** tile: click it to change between **Draw**, **Devices**, **Terminals**, **PLC**,

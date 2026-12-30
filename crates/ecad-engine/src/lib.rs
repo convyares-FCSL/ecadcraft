@@ -18,6 +18,7 @@
 //! - [`history`]: the History tab: versions, points, restore, branches and merging.
 //! - [`agent`]: what an agent may run, its caps, its author name and its read tools.
 //! - [`recents`], [`samples`]: what Home shows of the projects on its list, and the sample projects.
+//! - [`template`]: a new project started from another one, or from a sample.
 //! - [`background`], [`warm`]: work off the UI thread, and the first builds of the kept views.
 //! - [`mod@sketch`]: the page's drawing and edit tools on a symbol or a title block being drawn.
 //! - [`export`]: export formats (Print Book PDF, DXF) and the `exportdxf` command.
@@ -68,6 +69,7 @@ pub mod simulation;
 pub mod sketch;
 pub mod styles;
 pub mod symbols;
+pub mod template;
 pub mod terminal_strips;
 pub mod title_blocks;
 mod translate;
