@@ -571,6 +571,9 @@ pub(crate) fn names_devices(c: &Choices<PartColumn>) -> bool {
     c.columns.iter().any(|c| matches!(c.field, PartColumn::Tags | PartColumn::TagRuns))
 }
 
+/// The height of the lists' first line, which has the card's grip at its left.
+pub(crate) const FIRST_LINE: f32 = 40.0;
+
 /// The Parts list or the Purchase list tab: the project's parts as a table of the workspace's own. By part, Add item and
 /// Export are the ribbon's; the filter, the `?` chip and Columns are in the table's own head row.
 pub(crate) fn show(t: &mut crate::shell::app::App, ui: &mut egui::Ui) {
@@ -684,8 +687,10 @@ pub(crate) fn show(t: &mut crate::shell::app::App, ui: &mut egui::Ui) {
     }
     // How it is grouped, its columns and its page sit over the table; the ribbon has the rest.
     let mut click = None;
-    ui.horizontal(|ui| {
-        ui.add_space(space::S);
+    let line = egui::vec2(ui.available_width(), FIRST_LINE);
+    ui.allocate_ui_with_layout(line, egui::Layout::left_to_right(egui::Align::Center), |ui| {
+        ui.set_min_height(FIRST_LINE);
+        ui.add_space(crate::workspace::frame::TABLE_GRIP_W);
         ecad_widgets::prim::body(ui, tr!("reports.panel.group"), true);
         r.list.parts.group_picker(ui, &r.names);
         r.bom_tools(ui, &mut out, false);
