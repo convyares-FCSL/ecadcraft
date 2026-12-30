@@ -225,6 +225,26 @@ pub fn panel_thing_at(p: &Project, uid: u64, drawing: &Drawing, at: Vec2, taken:
     (labelled.is_none() || labelled == Some(thing)).then(|| map.panel_handles(thing))
 }
 
+/// Every part of the device or item that a drag from `at` on a panel layout page moves: what a click there means
+/// ([`panel_thing_at`]), on the side it stands on. `None` in a depth view and on the other side of a hole, where nothing is moved.
+pub fn panel_thing_dragged(p: &Project, uid: u64, drawing: &Drawing, at: Vec2, taken: Option<Handle>) -> Option<Vec<Handle>> {
+    let page = p.page_of(uid)?;
+    let map = &p.pages.get(&page)?.map;
+    let doc = p.ledger.document();
+    let id = doc.pages().get(&page)?.kind.enclosure()?;
+    let parts = panel_thing_at(p, uid, drawing, at, taken).or_else(|| Some(vec![taken?]))?;
+    let Some(Mapped::Panel(thing)) = parts.first().and_then(|h| map.get(*h)) else { return None };
+    let own = match thing {
+        PanelObject::Footprint(rep) => doc.representations().get(&rep)?.form.footprint()?.face,
+        PanelObject::Item(item) => doc.panel_items().get(&item)?.face,
+        _ => return None,
+    };
+    let enclosure = doc.enclosures().get(&id)?;
+    let layout = ecad_electrical::panel::layout::layout(doc, page, enclosure)?;
+    let elsewhere = layout.is_over_depth(enclosure, pt(at)) || layout.from_page(enclosure, pt(at)).is_some_and(|(face, _)| face != own);
+    (!elsewhere).then(|| map.panel_handles(thing))
+}
+
 /// Of `under` (objects of drawing `uid`, in the order to prefer them), the first one that is a
 /// symbol drawn on its page: a click inside a symbol's body picks the symbol, not only a click on
 /// its lines. Only reads.

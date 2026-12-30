@@ -210,6 +210,10 @@ check_kinds! {
     CoilOpen = "coil-open", Faults, Warning, "Coil with one side open";
     /// PLC signals between two supplies whose 0 V are joined nowhere.
     SignalNoReturn = "signal-no-return", Faults, Warning, "Signal between supplies with no common 0 V";
+    /// Two different test pulses joined, by what always conducts or through contacts.
+    PulsesJoined = "pulses-joined", Faults, Error, "Two test pulses joined";
+    /// A safety input that another test pulse comes to than the one it expects.
+    PulseUnexpected = "pulse-unexpected", Faults, Error, "Test pulse at the wrong input";
     /// Terminals of one strip and one potential on separate nets, one fed, the other coming only to loads.
     StripNotJoined = "strip-not-joined", Faults, Warning, "Terminals of one potential not joined";
     /// A supply's two outputs on one net.

@@ -302,7 +302,8 @@ share is changed once, first; then the workspaces one by one.
 | UI-55 | Filter chips joined by **and** or by **or**, with a switch that reads **All of these** or **Any of these**. The box over a list says **Search**, and shows the rows that match | Chips are **and** only, and the box says **Filter** | Owner |
 | UI-56 | `- - -` in a cell that does not apply, blank only in one that is still to be filled, in every list and on its report page | Both are blank, so a finished row looks unfinished | Owner |
 | CHK-43 | A **Checks** column in every list, with the worst mark of the row and a click to its checks | Only some lists have marks. Two shorted terminals are an error in Checks, while the strip's list has no column for it | Owner |
-| CHK-62 | **Test pulses that meet or come back wrong:** two different pulses of a safety relay or safety card joined anywhere, and a pulse back at an input that expects another, such as two channels crossed in a remote emergency stop. It names both ends and the contact block between them | Not built; the pulse itself is stored with WIR-106 | Owner |
+| CHK-62 W | **Test pulses that meet or come back wrong:** two different pulses of a safety relay or safety card joined anywhere, and a pulse back at an input that expects another, such as two channels crossed in a remote emergency stop. It names both ends and the contact block between them | Built ([joined](user/checks/wiring.md#two-test-pulses-joined), [wrong input](user/checks/wiring.md#test-pulse-at-the-wrong-input)). The pulse of a point or a channel is said with `testpulse` only; no panel shows it | Owner |
+| CHK-63 | A safety input that expects a test pulse and is fed from plain 24 V, and a test pulse that ends at an input that is no safety input, are rows in Checks. With PLC-55 | CHK-62 looks only at pulses that meet and at the wrong pulse | Building CHK-62 |
 | UI-57 | The columns of each list start in one order: tag or item, description, manufacturer, part number, location, function, quantity, then what is special to the list, then its checks and the page with its go-to. Terminals keeps an order of its own (TER-46) | Each list has an order of its own | Owner |
 
 **Devices and parts**
@@ -347,6 +348,7 @@ share is changed once, first; then the workspaces one by one.
 | PLC-46 | For a slot too the button is **Add to project** and no longer **Make its page**, and it asks which slots: this one, the picked, the missing or all. The app then goes to the page it made | Two names for the same thing; it makes the page and stays | Owner |
 | PLC-47 | A CPU, a coupler and a communication card come with their network connections, shown at the top of their panel | Added one by one with **Add a connection** | Owner |
 | PLC-48 | One **Import** and one **Export** in each group, told apart by the group and the icon | Two of each on one ribbon | Owner |
+| PLC-55 | The test pulse a point or a PLC channel gives or expects is seen and set in its panel and its list, so that CHK-62 has something to go by without a typed command. A blank one is no question | Only with the command `testpulse`; a safety potential has it in **Wiring ▸ Potentials** | Building CHK-62 |
 
 **Panels**
 
@@ -354,7 +356,7 @@ share is changed once, first; then the workspaces one by one.
 | --- | --- | --- | --- |
 | PAN-42 | **Panels ▸ Panels** laid out again: the enclosures with room for five rows, their details in the order tag, description, location and function, then the contents with checks, a filter and the item number first, and a ribbon group for each of the three. A click on a location stays where it is. Design first | One row shows and the rest are on pages; a double-click on any cell leaves the workspace | Owner |
 | PAN-43 | The tabs of Panels: **2D Layout**, **3D**, **Manage**, View. The 3D tab keeps the layout in view, with what it says about the link behind an **i** | 3D is a page of text that takes the layout's place | Owner |
-| PAN-45 | A device on a panel layout is dragged with the mouse, snapping to its rail, as a symbol is on a page | Moved with Move, or with its grip once picked | Building the 3D link |
+| PAN-45 W | A device on a panel layout is dragged with the mouse, snapping to its rail, as a symbol is on a page | Built ([how](user/panel-layout.md#drag-it)): rails, trunking, cut-outs and fitted plates too, and several together | Building the 3D link |
 
 **The program**
 
@@ -362,6 +364,7 @@ share is changed once, first; then the workspaces one by one.
 | --- | --- | --- | --- |
 | TOOL-50 | **A small clean-up, once the simulation is in and before anything is stored for it:** the translation status files hold only what was checked, the tests share one set of helpers, code that nothing uses goes, and `ecad-electrical` no longer reads the app's language files or takes the whole of `ecad-file` for two hash functions | The two status files are 17,500 lines that all say draft; one test helper stands in seven copies | Audit |
 | TOOL-43 | Why the first start of the day is slow: mended, or its reason written down | Half built: the installed fonts are listed once the window is shown. Before, every start opened every font file of the computer beside its other work, which is slow while none of them is in memory yet. An export or an agent without a window no longer lists them. The other causes are read from the code, not measured: the program file is over 100 MB, read from the disk at the first start, and on Windows a virus scanner may read it whole first; the graphics driver is started twice, once to ask how smooth it can draw and once for the window. To do, once the simulation is in: time a first start with `ECAD_STARTUP_TIMING=1`, beside 0.3.2's, then mend what it shows | Audit |
+| TOOL-54 | The test that takes pictures of drawing by mouse (`drawing_by_mouse_screenshots`) passes with pictures asked for as well as without | It fails with `ECAD_TESTER_SHOTS` set: a ring it looks for is not there | Building PAN-45 |
 
 ## Release 0.3.4: settings, Help and first impressions
 
@@ -420,13 +423,13 @@ What someone meets in the first ten minutes, and the settings everyone gets lost
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
 | TOOL-51 | **`ecad-electrical` untangled,** before the library is built on it. A written plan first: which modules stand on which, what becomes a crate of its own, and a check that keeps it so. Nothing changes for the person using it | 30 of its 33 modules depend on each other in a circle, so a change in one can reach all | Audit |
-| TOOL-33 | Not before the rest of 0.3.1 to 0.3.4 is through. **First a written plan the owner agrees:** what history goes along, what happens to links, tags and open branches, and where the archive of old documents goes (56,000 lines). Then a new repository with ECAD's own history, and the attribution and licences of all that was carried over. Made between two waves, before the website and the installer point anywhere | The folders are in order (TOOL-3); the repository is still the one that began as a fork | Owner |
-| TOOL-7 | An installer built on GitHub and tried on a PC with no developer tools, with nothing of the builder's machine in it, the Microsoft runtime it needs included, every licence listed and in the package (`LICENSE-MIT`, `LICENSE-APACHE`, `NOTICE`, `licenses/`, the fonts' own; SolidCraft's notice in the plugin's package). It is for the owner's own trials first; it goes to people the owner knows when the owner says the app is ready for them, not by a date. It is signed later (TOOL-31) | A release build command | Review |
+| TOOL-33 | **Starts when the owner says so.** Not before the rest of 0.3.1 to 0.3.4 is through. **First a written plan the owner agrees:** what history goes along, what happens to links, tags and open branches, and where the archive of old documents goes (56,000 lines). Then a new repository with ECAD's own history, and the attribution and licences of all that was carried over. Made between two waves, before the website and the installer point anywhere | The folders are in order (TOOL-3); the repository is still the one that began as a fork | Owner |
+| TOOL-7 | **Starts when the owner says so.** An installer built on GitHub and tried on a PC with no developer tools, with nothing of the builder's machine in it, the Microsoft runtime it needs included, every licence listed and in the package (`LICENSE-MIT`, `LICENSE-APACHE`, `NOTICE`, `licenses/`, the fonts' own; SolidCraft's notice in the plugin's package). It is for the owner's own trials first; it goes to people the owner knows when the owner says the app is ready for them, not by a date. It is signed later (TOOL-31) | A release build command | Review |
 | TOOL-39 | **Every licence** of what is in the package, found by a tool, listed in **About** and put in the package, and the build stops on one that is missing | Kept by hand in [ATTRIBUTION.md](../ATTRIBUTION.md) | Review |
-| TOOL-40 | **A package for Linux,** one file that runs on the usual desktops with nothing to build | Built from source only | Reading the roadmap |
-| TOOL-8 | **The website** put on the web: who it is for, what it does not do, how it differs from other free tools, how AI is used and checked, with a film that shows only what the program has | A first draft, five pages, is written and not on the web | Owner |
-| TOOL-37 | **Three short videos:** a first circuit, a cable and a strip, issuing the PDF. Made once the screens of 0.3.4 stand | None | Owner |
-| TOOL-38 | **The app's icon** | None; the letter E stands in | Owner |
+| TOOL-40 | **Starts when the owner says so.** **A package for Linux,** one file that runs on the usual desktops with nothing to build | Built from source only | Reading the roadmap |
+| TOOL-8 | **Starts when the owner says so.** **The website** put on the web: who it is for, what it does not do, how it differs from other free tools, how AI is used and checked, with a film that shows only what the program has | A first draft, five pages, is written and not on the web | Owner |
+| TOOL-37 | **Starts when the owner says so.** **Three short videos:** a first circuit, a cable and a strip, issuing the PDF. Made once the screens of 0.3.4 stand | None | Owner |
+| TOOL-38 | **Starts when the owner says so.** **The app's icon** | None; the letter E stands in | Owner |
 | TOOL-29 | The GitHub page tidied: its description, a link to the website, and no failed or left-over workflows | Spelling mistakes, no link, red marks from old workflows | Audit |
 
 ## Release 0.4.0: library files and symbols

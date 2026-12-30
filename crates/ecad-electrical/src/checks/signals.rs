@@ -84,13 +84,13 @@ fn passes(doc: &Paths<'_>, n: NetKey) -> Vec<NetKey> {
 }
 
 /// The potentials net `n` carries.
-fn carried(doc: &Document, n: NetKey) -> BTreeSet<PotentialId> {
+pub(super) fn carried(doc: &Document, n: NetKey) -> BTreeSet<PotentialId> {
     let Some(net) = doc.connectivity().net(n) else { return BTreeSet::new() };
     net.potentials.keys().copied().chain(wiring::net_potential(doc, net).id).collect()
 }
 
 /// What potential `id` is; none for one left out of the checks.
-fn kind_of(doc: &Document, id: PotentialId) -> Option<PotentialKind> {
+pub(super) fn kind_of(doc: &Document, id: PotentialId) -> Option<PotentialKind> {
     doc.settings().wiring.potentials.iter().find(|p| p.id == id && p.checked)?.kind
 }
 

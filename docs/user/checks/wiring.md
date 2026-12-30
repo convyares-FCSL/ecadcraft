@@ -229,3 +229,74 @@ fine.** The same without that wire: `0V and 0V2 are not joined, so this signal b
 them where the supplies are kept apart on purpose.
 
 **Settings.** None of its own. **Kind** is in **Wiring ▸ Potentials**.
+
+## Two test pulses joined
+
+**What it means.** A safety relay or a safety output sends a test pulse of its own down each channel, so that it sees when
+two channels touch. Where two different pulses are joined, it sees a fault and will not start, or stops as soon as the
+contacts between them close.
+
+**The rule.** Each pulse is followed from the point or PLC channel that **gives** it. It goes along wires, cable cores and
+arrows, through terminals, jumper bars, fuse terminals and plugs, and through every drawn contact, open or closed: an
+emergency stop, a gate switch, a contactor's feedback. A row comes when it meets another pulse. Two pulses are different when
+their names are, or the devices they come from: `T1` of -K3 and `T1` of -K5 are two.
+
+The row names both sources. It says where they are joined: the jumper bar, or the middle of the way between them, which is
+one point or two. Contacts on the way are named by their two points. With one contact between the two sources, or any odd
+number, there is no middle to name, and the row names only the contacts.
+
+**Exceptions.** One pulse used for several buttons is one pulse, wherever it meets itself. A change-over joins its common
+point to one way out at a time, so its two ways out are not joined. Nor are a normally open and a normally closed contact of
+one device, which are never closed together.
+
+**What it leaves out.**
+
+- A point or a channel that nobody said gives a pulse. ECAD does not guess it from a label such as `S11`.
+- A pulse on a supply, a return or an earth: it is not followed through a contact onto one.
+- Two safety potentials with a pulse each and no output drawn. Joined without a contact between them, they are [a net that
+  joins two potentials](nets.md#net-joins-two-potentials).
+- A potential's own pulse, on a net where an output that gives one is drawn.
+- A net on a potential left out of the checks, and what is past it.
+- Contacts on a page whose type has checks off, and contacts drawn as a plain box.
+- What lies past 256 nets, for a pulse that goes to more.
+
+**Fine.** -K3 gives `T1` at `S11` and `T2` at `S21`. `S11` goes through contact 11-12 of -S1 to `S12`, and `S21` through 21-22
+to `S22`. **Not fine.** The same with a jumper bar on terminals 1 and 2, where the two channels come back: `Two test pulses
+are joined by a jumper bar, -X1:1 to -X1:2: T1 from -K3:S11 and T2 from -K3:S21, through -S1:11-12, -S1:21-22`.
+
+**To put it right.** Take away the jumper bar or the wire named, or move the wire to the terminal of its own channel. If the
+drawing is right, correct what the point gives, with `testpulse` ([Test pulses](../wires.md#test-pulses)).
+
+**Settings.** None of its own. A pulse is said of a point or a channel with `testpulse`, and of a safety potential in
+**Wiring ▸ Potentials**.
+
+## Test pulse at the wrong input
+
+**What it means.** An input of a safety relay or of a safety input slot expects the pulse of its own channel, and another one comes
+back to it. The two channels of an emergency stop crossed are the usual cause. The relay sees a fault and will not start.
+
+**The rule.** From each point or PLC channel that **expects** a pulse, the way is followed back as for [two test pulses
+joined](#two-test-pulses-joined), to the nearest pulse on each way. A row comes when that pulse has another name than the one
+expected, or comes from another device. It names the input, what it expects, what it gets and from where, and the contacts
+between the two, from the source to the input.
+
+**Exceptions.** Where two different pulses come to the input, the row is at [the place they
+meet](#two-test-pulses-joined), and the input has none.
+
+**What it leaves out.**
+
+- An input that no pulse comes to: one with no wire, or fed from plain 24 V.
+- An input that nobody said expects a pulse, and a pulse that comes to a plain input.
+- Where the device a pulse comes from is not said, or is no longer in the project, only the names are compared.
+- The same contacts, nets and distances as for two test pulses joined.
+
+**Fine.** `S12` of -K3 expects `T1` and is wired through contact 11-12 of -S1 to `S11`, which gives it. A second relay whose input
+expects `T1` of -K3 may share that output. **Not fine.** Contact 11-12 goes to `S22` and 21-22 to `S12`, which makes two rows:
+`-K3:S12 expects T1 of -K3 and gets T2 from -K3:S21, through -S1:21-22` and `-K3:S22 expects T2 of -K3 and gets T1 from
+-K3:S11, through -S1:11-12`.
+
+**To put it right.** Swap the two wires at the contact, the terminals or the inputs, wherever they are crossed. If the
+drawing is right, correct what the input expects, with `testpulse` ([Test pulses](../wires.md#test-pulses)).
+
+**Settings.** None of its own. A pulse is said of a point or a channel with `testpulse`, and of a safety potential in
+**Wiring ▸ Potentials**.

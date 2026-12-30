@@ -45,6 +45,8 @@ With no command running:
   following the pointer.
 - A plain click on a selected symbol's grip keeps the symbol picked; it does not start stretching
   it. A symbol moves with the wheel's Move.
+- On a panel layout page a press and drag on a device, a rail, a trunking run, a cut-out or a fitted plate moves it: it is Move with
+  its first two points given by the press and the last by the button coming up. With Shift held it moves nothing.
 
 This is ECAD's own rule, applied after the page view has read the frame's clicks
 (`ecad-app/src/shell/clicks.rs`): picks never add up, whatever the `pickadd` setting says, and an

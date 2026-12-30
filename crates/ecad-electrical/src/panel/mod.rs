@@ -355,7 +355,11 @@ pub fn footprints(doc: &Document, e: EnclosureId) -> Vec<Footprint> {
     let Some(page) = page_of(doc, e) else { return Vec::new() };
     doc.representations_on(page)
         .filter_map(|(rep, r)| match (&r.form, r.subject) {
-            (Form::Footprint(place), Subject::Device(device)) => Some(Footprint { rep, device, place: place.clone() }),
+            (Form::Footprint(place), Subject::Device(device)) => {
+                #[cfg(feature = "test-counts")]
+                crate::dev::count(crate::dev::Counted::Footprint);
+                Some(Footprint { rep, device, place: place.clone() })
+            }
             _ => None,
         })
         .collect()
@@ -452,6 +456,8 @@ pub fn room_size(doc: &Document, d: DeviceId, place: &PanelPlacement) -> Size2 {
 
 /// The rectangle footprint `f` covers on its face.
 pub fn footprint_area(doc: &Document, f: &Footprint) -> Rect {
+    #[cfg(feature = "test-counts")]
+    crate::dev::count(crate::dev::Counted::Footprint);
     footprint_rect(room_size(doc, f.device, &f.place), &f.place)
 }
 

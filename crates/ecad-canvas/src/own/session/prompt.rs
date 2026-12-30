@@ -178,6 +178,10 @@ pub struct Prompt {
     /// pointed at beside it.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub on_grid: bool,
+    /// The point follows what the person holds with the button down, wherever on it that is: object snaps, polar and tracking do
+    /// not pull it. The grid still does while snap is on.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub held: bool,
     /// A distance from the base is asked for (a radius); a point answers with how far it is.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub distance: bool,
@@ -234,6 +238,12 @@ impl Prompt {
     pub fn corner(mut self, p: Vec2) -> Self {
         self.corner = true;
         self.base(p)
+    }
+    /// The point goes with what is held (`held`).
+    #[must_use]
+    pub fn held(mut self, held: bool) -> Self {
+        self.held = held;
+        self
     }
     /// Keeps the point on the grid (`on_grid`).
     #[must_use]
