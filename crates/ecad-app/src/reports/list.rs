@@ -15,11 +15,11 @@ use ecad_electrical::reports::commands::bom::{BoughtBy, Rows};
 use ecad_electrical::reports::kept::{Listed, ReportModels, RowsOf};
 use ecad_electrical::reports::{BomRow, ReportColumn as _};
 use ecad_model::objects::report::{self, Choices, ColumnWord, ListColumn as _, PartColumn, SortLine};
-use ecad_model::{Document, ReportId, Word as _};
+use ecad_model::{BomGroupId, Document, ReportId, Word as _};
 use ecad_text_macros::{en, tr};
 use ecad_widgets::pick::{Own, PickItem, PickList};
 use ecad_widgets::prim::Tone;
-use ecad_widgets::table::{Cell, Changed, Column, ColumnId, Holds, Table, TableSource, Width};
+use ecad_widgets::table::{Cell, Changed, Column, ColumnId, GroupHead, Holds, Landing, Table, TableSource, Width};
 use eframe::egui;
 
 use crate::reports::panel::{GROUP, Tab};
@@ -181,10 +181,7 @@ impl RowBought {
     fn units(&self) -> PickList {
         let item = |by: BoughtBy, text: &str| PickItem { text: text.to_string(), value: by.word().to_string(), ..PickItem::default() };
         PickList {
-            items: vec![
-                item(BoughtBy::Each, crate::text::label(ecad_electrical::reports::EACH).as_ref()),
-                item(BoughtBy::Metres, crate::text::label("m").as_ref()),
-            ],
+            items: vec![item(BoughtBy::Each, crate::text::label(ecad_electrical::reports::EACH)), item(BoughtBy::Metres, crate::text::label("m"))],
             own: Some(Own { label: tr!("reports.list.by_the_pack").into(), ask: tr!("reports.list.how_many_in_a_pack").into() }),
             find: tr!("reports.list.how_many_in_a_pack").into(),
             typed: Some(if self.by == BoughtBy::Pack { self.packs.clone() } else { self.by.word().to_string() }),
@@ -254,6 +251,14 @@ pub struct PartsSource {
     order_col: Option<usize>,
     unit_col: Option<usize>,
     pack_col: Option<usize>,
+    item_col: Option<usize>,
+    /// The headings the rows are under, in order, and which of them each row is under.
+    heads: Vec<Head>,
+    under: Vec<Option<usize>>,
+    /// The groups a person named, for a row's menu.
+    own: OwnOrder,
+    /// Rows can be dragged: they are shown in the order a person gives them.
+    drags: bool,
     writable: bool,
     cols: Vec<Column>,
     rows: Vec<Vec<ecad_electrical::reports::Cell>>,
@@ -272,6 +277,57 @@ impl crate::checks::column::Checked for PartsSource {
     }
 }
 
+/// The column the rows are grouped by. It is none of those shown: the headings say it, so no column moves.
+const UNDER: ColumnId = ColumnId(901);
+
+/// A heading of the list.
+#[derive(Debug, Clone, PartialEq, Default)]
+struct Head {
+    text: String,
+    /// The group a person named, when it is one.
+    group: Option<BomGroupId>,
+}
+
+impl Head {
+    fn new(cell: &ecad_electrical::reports::Cell) -> Head {
+        // The words of the program are said in the language shown; a person's are as typed.
+        let text = if cell.said.is_some() { crate::text::label(&cell.text).to_string() } else { cell.text.clone() };
+        Head { text, group: None }
+    }
+}
+
+/// How the table names heading `i`: a text that sorts as the headings stand, with its words, so that one folded away is not
+/// another once their order changes.
+fn head_name(i: usize, head: &Head) -> String {
+    format!("{i:05} {}", head.text)
+}
+
+/// The order a person gave the parts, as the lists show it.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(crate) struct OwnOrder {
+    /// The groups they named, in order.
+    groups: Vec<(BomGroupId, String)>,
+    /// There is one: a group, or a part with a place.
+    on: bool,
+}
+
+impl OwnOrder {
+    pub(crate) fn of(o: &ReportModels) -> OwnOrder {
+        OwnOrder { groups: o.item_groups().into_iter().map(|(id, g)| (id, g.name.to_string())).collect(), on: o.has_own_order() }
+    }
+}
+
+/// The command that puts `rows` at Item number `item`, or in `group` (`None`: in none).
+fn place_line(rows: Rows, item: Option<u32>, group: Option<Option<String>>) -> Option<String> {
+    use ecad_electrical::reports::commands::item_order::{Bomplace, BomplaceParams};
+    ecad_engine::commands::line::<Bomplace>(&BomplaceParams { row: rows, item, group }).ok()
+}
+
+/// The command `p` of a group.
+fn group_line(p: &ecad_electrical::reports::commands::item_order::BomgroupParams) -> Option<String> {
+    ecad_engine::commands::line::<ecad_electrical::reports::commands::item_order::Bomgroup>(p).ok()
+}
+
 /// The chip that keeps the rows with a cell marked `?`.
 const MARKED: &str = "Marked ?";
 
@@ -280,6 +336,21 @@ impl PartsSource {
     fn writes(&self, key: usize, col: ColumnId) -> Option<(&(String, String), PartField)> {
         let field = self.fields.get(usize::from(col.0)).copied().flatten().filter(|_| self.writable)?;
         Some((self.parts.get(key)?.as_ref()?, field))
+    }
+
+    /// The Item number of row `key`, as shown.
+    fn item(&self, key: usize) -> &str {
+        self.item_col.and_then(|c| self.rows.get(key)?.get(c)).map_or("", |c| c.text.as_str())
+    }
+
+    /// The menu of a row after its web addresses: the groups it can go to.
+    fn moves(&self, key: usize) -> Vec<(Option<BomGroupId>, String)> {
+        if !self.writable || self.orders.get(key).is_none_or(|o| o.row.is_none()) {
+            return Vec::new();
+        }
+        let to = self.own.groups.iter().map(|(id, name)| (Some(*id), tr!("reports.list.move_to_group", group = name.clone())));
+        let out = (None, tr!("reports.list.move_to_none").to_string());
+        to.chain(self.own.on.then_some(out)).collect()
     }
 
     /// How the part of row `key` is bought, when it can be changed there.
@@ -303,6 +374,15 @@ impl PartsSource {
         use ecad_electrical::commands::input::Said;
         use ecad_electrical::reports::commands::bom::{Partfield, PartfieldParams};
         let at = Some(usize::from(col.0));
+        if at == self.item_col {
+            let rows = self.rows_of(picked, |_| true)?;
+            let text = text.trim();
+            if text.is_empty() {
+                return place_line(rows, None, Some(None));
+            }
+            // What is no number is refused by the command, which says why.
+            return (self.item(key) != text).then(|| place_line(rows, Some(text.parse().unwrap_or(0)), None))?;
+        }
         if at == self.order_col {
             return order_line(self.rows_of(picked, |_| true)?, text);
         }
@@ -333,6 +413,39 @@ impl PartsSource {
     }
 }
 
+impl PartsSource {
+    /// The heading the table names `group`.
+    fn head(&self, group: &str) -> Option<&Head> {
+        self.heads.get(group.split(' ').next()?.parse::<usize>().ok()?)
+    }
+}
+
+/// The list with what its rows are under as a first column, for a file, which has no headings.
+struct WithHeads<'a> {
+    of: &'a PartsSource,
+    cols: Vec<Column>,
+}
+
+impl TableSource for WithHeads<'_> {
+    type Key = usize;
+    fn columns(&self) -> &[Column] {
+        &self.cols
+    }
+    fn keys(&self) -> &[usize] {
+        &self.of.keys
+    }
+    fn cell(&self, key: usize, col: ColumnId) -> Cell {
+        if col != UNDER {
+            return self.of.cell(key, col);
+        }
+        let head = self.of.under.get(key).copied().flatten().and_then(|i| self.of.heads.get(i));
+        Cell::read(head.map(|h| h.text.clone()).unwrap_or_default())
+    }
+    fn number(&self, key: usize, col: ColumnId) -> Option<(f64, &'static str)> {
+        if col == UNDER { None } else { self.of.number(key, col) }
+    }
+}
+
 impl TableSource for PartsSource {
     type Key = usize;
     fn columns(&self) -> &[Column] {
@@ -345,7 +458,13 @@ impl TableSource for PartsSource {
         if col == crate::checks::column::CHECKS {
             return self.checks_cell(key);
         }
+        if col == UNDER {
+            return Cell::Text(self.under.get(key).copied().flatten().and_then(|i| Some(head_name(i, self.heads.get(i)?))).unwrap_or_default());
+        }
         let at = Some(usize::from(col.0));
+        if at == self.item_col && self.writable && self.orders.get(key).is_some_and(|o| o.row.is_some()) {
+            return Cell::Input(self.item(key).to_string());
+        }
         if let Some(b) = self.bought(key) {
             if at == self.unit_col {
                 return Cell::Input(b.unit());
@@ -403,10 +522,56 @@ impl TableSource for PartsSource {
         true
     }
     fn row_menu(&self, key: usize) -> Vec<ecad_widgets::table::MenuItem> {
-        crate::shell::web::menu(self.web.get(key))
+        let to = self.moves(key).into_iter().map(|(_, label)| ecad_widgets::table::MenuItem { label, greyed: None, key: None });
+        crate::shell::web::menu(self.web.get(key)).into_iter().chain(to).collect()
+    }
+    fn group_levels(&self, _: ColumnId, group: &str) -> Vec<String> {
+        if group.is_empty() { Vec::new() } else { vec![group.to_string()] }
+    }
+    fn group_head(&self, group: &str, count: usize) -> Option<GroupHead> {
+        let title = self.head(group)?.text.clone();
+        Some(GroupHead { title, words: String::new(), right: tr!("wires.rating.n_row", n = count as u64) })
+    }
+    fn empty_groups(&self, _: ColumnId) -> Vec<String> {
+        self.heads.iter().enumerate().filter(|(_, h)| h.group.is_some()).map(|(i, h)| head_name(i, h)).collect()
+    }
+    fn heading_menu(&self, group: &str) -> Vec<ecad_widgets::table::MenuItem> {
+        let Some(id) = self.head(group).and_then(|h| h.group).filter(|_| self.writable) else { return Vec::new() };
+        let at = self.own.groups.iter().position(|(g, _)| *g == id).unwrap_or_default();
+        let greyed = |when: bool, why: &str| when.then(|| why.to_string());
+        let item = |label: &str, greyed| ecad_widgets::table::MenuItem { label: label.to_string(), greyed, key: None };
+        vec![
+            item(tr!("reports.list.rename_group"), None),
+            item(tr!("reports.list.group_up"), greyed(at == 0, tr!("reports.list.group_is_first"))),
+            item(tr!("reports.list.group_down"), greyed(at + 1 == self.own.groups.len(), tr!("reports.list.group_is_last"))),
+            item(tr!("reports.list.delete_group"), None),
+        ]
+    }
+    fn drop_onto(&self, key: usize, onto: Option<usize>) -> Landing {
+        match onto {
+            _ if !self.drags || self.orders.get(key).is_none_or(|o| o.row.is_none()) => Landing::Nowhere(String::new()),
+            Some(k) if k != key && !self.item(k).is_empty() => Landing::There(tr!("reports.list.becomes_item", item = self.item(k).to_string())),
+            _ => Landing::Nowhere(String::new()),
+        }
+    }
+    fn drop_into(&self, key: usize, group: &str) -> Option<Landing> {
+        Some(match self.head(group) {
+            Some(h) if self.drags && self.orders.get(key).is_some_and(|o| o.row.is_some()) => Landing::There(if h.group.is_some() {
+                tr!("reports.list.move_to_group", group = h.text.clone())
+            } else {
+                tr!("reports.list.move_to_none").to_string()
+            }),
+            _ => Landing::Nowhere(String::new()),
+        })
+    }
+    fn matches(&self, key: usize, query: &str) -> Option<bool> {
+        // What a row is listed under is searched as its columns are.
+        let head = self.heads.get(self.under.get(key).copied().flatten()?)?;
+        head.text.to_lowercase().contains(query).then_some(true)
     }
     fn is_for_all_picked(&self, col: ColumnId) -> bool {
-        Some(usize::from(col.0)) == self.pack_col
+        let at = Some(usize::from(col.0));
+        at == self.pack_col || at == self.item_col
     }
     fn picks(&self, key: usize, col: ColumnId) -> PickList {
         if Some(usize::from(col.0)) == self.unit_col {
@@ -424,8 +589,9 @@ impl TableSource for PartsSource {
 }
 
 /// What the parts list and the purchase list can be grouped by, in the picker's order; `None` for no headings.
-pub(crate) const GROUPS: [Option<PartColumn>; 6] = [
+pub(crate) const GROUPS: [Option<PartColumn>; 7] = [
     None,
+    Some(PartColumn::ItemGroup),
     Some(PartColumn::Manufacturer),
     Some(PartColumn::Supplier),
     Some(PartColumn::Location),
@@ -442,6 +608,8 @@ pub struct PartsTable {
     groups: [Option<Option<PartColumn>>; 2],
     /// The pages that show each.
     pages: [Pages<PartColumn>; 2],
+    /// The order a person gave the parts.
+    pub(crate) own: OwnOrder,
     /// The list shown, and the columns its report has.
     pub(crate) listed: Option<Listed>,
     pub(crate) columns: Vec<report::ReportColumn<PartColumn>>,
@@ -466,6 +634,7 @@ impl Default for PartsTable {
             purchase: false,
             groups: [None; 2],
             pages: Default::default(),
+            own: OwnOrder::default(),
             listed: None,
             columns: Vec::new(),
             source: PartsSource::default(),
@@ -494,9 +663,31 @@ impl PartsTable {
 
     /// The rows shown, for a workbook.
     pub(crate) fn grid(&self) -> ecad_widgets::table::export::Grid {
-        let mut grid = self.table.grid(&self.source);
+        let mut grid = match self.with_heads() {
+            Some(s) => self.table.grid(&s),
+            None => self.table.grid(&self.source),
+        };
         grid.name = self.name().to_string();
         grid
+    }
+
+    /// The rows shown, as CSV.
+    pub(crate) fn csv(&self) -> String {
+        match self.with_heads() {
+            Some(s) => self.table.csv(&s),
+            None => self.table.csv(&self.source),
+        }
+    }
+
+    /// The list with its headings as a column, when it has any the columns do not say.
+    fn with_heads(&self) -> Option<WithHeads<'_>> {
+        let grouped = &self.listed.as_ref()?.grouped;
+        if grouped.headers.is_empty() {
+            return None;
+        }
+        let title = if grouped.named(0) { grouped.heading(0) } else { crate::text::label(grouped.heading(0)) };
+        let first = Column::read(UNDER.0, title.to_string(), Width::Initial(140.0)).holds(Holds::Item).stays();
+        Some(WithHeads { of: &self.source, cols: std::iter::once(first).chain(self.source.cols.iter().cloned()).collect() })
     }
 
     /// The name of the list shown.
@@ -529,8 +720,10 @@ impl PartsTable {
         let names = ColumnNames::of::<PartColumn>(names);
         let name = |c: PartColumn| names.name(Some(&ColumnWord::of(c)));
         let by = self.grouped().map_or_else(|| tr!("cables.editor.none").to_string(), name);
-        // Unsorted, a part's row is where the first of its tags is.
-        let sort = self.chosen().sort.unwrap_or(SortLine { field: PartColumn::Tags, descending: false });
+        // Unsorted, a part's row is where a person put it, else where the first of its tags is.
+        let own = self.own.on || self.grouped() == Some(PartColumn::ItemGroup);
+        let usual = if own { PartColumn::Item } else { PartColumn::Tags };
+        let sort = self.chosen().sort.unwrap_or(SortLine { field: usual, descending: false });
         let sorted = name(sort.field);
         [by, if sort.descending { tr!("reports.to_page.reversed", column = sorted) } else { sorted }]
     }
@@ -567,11 +760,41 @@ impl PartsTable {
         }
     }
 
+    /// What each row is listed under: the groups of a person's own with the empty ones, or the list's headings.
+    fn set_heads(&mut self) {
+        let mine = self.grouped() == Some(PartColumn::ItemGroup);
+        let mut heads: Vec<Head> = Vec::new();
+        if mine {
+            heads.extend(self.own.groups.iter().map(|(id, name)| Head { text: name.clone(), group: Some(*id) }));
+        }
+        let mut under = Vec::new();
+        if let Some(l) = &self.listed {
+            let mut at = None;
+            let mut starts = l.headings.iter().peekable();
+            for i in 0..l.table.rows.len() {
+                if let Some((_, cell)) = starts.next_if(|(first, _)| *first == i) {
+                    // A heading in words of the program's own is none a person named.
+                    let named = heads.iter().position(|h| h.group.is_some() && cell.said.is_none() && h.text == cell.text);
+                    at = Some(named.unwrap_or_else(|| {
+                        heads.push(Head::new(cell));
+                        heads.len() - 1
+                    }));
+                }
+                under.push(at);
+            }
+        }
+        self.source.heads = heads;
+        self.source.under = under;
+        self.source.own = self.own.clone();
+        self.source.drags = mine || (self.own.on && self.grouped().is_none());
+    }
+
     /// The column each of the table's is.
     fn shown(&self) -> Vec<PartColumn> {
-        let Some(l) = &self.listed else { return Vec::new() };
-        let RowsOf::Parts(columns, _) = &l.of else { return Vec::new() };
-        self.grouped().filter(|_| !l.grouped.headers.is_empty()).into_iter().chain(columns.iter().copied()).collect()
+        match self.listed.as_ref().map(|l| &l.of) {
+            Some(RowsOf::Parts(columns, _)) => columns.clone(),
+            _ => Vec::new(),
+        }
     }
 
     /// The command that gives its report `columns`.
@@ -610,6 +833,7 @@ impl PartsTable {
             .iter()
             .map(|g| match g {
                 None => tr!("cables.editor.none").to_string(),
+                Some(PartColumn::ItemGroup) => tr!("ribbon.button.my_groups").to_string(),
                 Some(c) => {
                     c.field().map_or_else(|| crate::text::label(c.header()).into(), |f| crate::reports::report::field_name(names, f)).to_string()
                 }
@@ -679,6 +903,29 @@ pub(crate) fn names_devices(c: &Choices<PartColumn>) -> bool {
     c.columns.iter().any(|c| matches!(c.field, PartColumn::Tags | PartColumn::TagRuns))
 }
 
+/// A line over the list that asks for one text: `Some(true)` once it is given, `Some(false)` once it is left.
+fn name_line(ui: &mut egui::Ui, words: &str, does: &str, id: &str, hint: &str, text: &mut String) -> Option<bool> {
+    use ecad_widgets::prim::{Button, Kind};
+    ui.horizontal(|ui| {
+        ui.add_space(ecad_widgets::tokens::space::S);
+        ecad_widgets::prim::body(ui, words, true);
+        let e = ecad_widgets::control::TextEntry::new(text, words).author_id(id).placeholder(hint).width(420.0).show(ui);
+        // The line takes the keys as it opens.
+        let opened = egui::Id::unique((id, "opened"));
+        let frame = ui.ctx().cumulative_frame_nr();
+        let last: Option<u64> = ui.data(|d| d.get_temp(opened));
+        ui.data_mut(|d| d.insert_temp(opened, frame));
+        if last.is_none_or(|last| last + 1 < frame) {
+            e.request_focus();
+        }
+        let given =
+            ui.add(Button::new(does).kind(Kind::Primary).small()).clicked() || (e.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)));
+        let left = ui.add(Button::new(tr!("agent.undo_session.cancel")).small()).clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape));
+        if given { Some(true) } else { left.then_some(false) }
+    })
+    .inner
+}
+
 /// The height of the lists' first line, which has the card's grip at its left.
 pub(crate) const FIRST_LINE: f32 = 40.0;
 
@@ -706,7 +953,7 @@ pub(crate) fn show(t: &mut crate::shell::app::App, ui: &mut egui::Ui) {
     // The rows follow the report's copy.
     let key = (r.copies, r.writable);
     if r.list.parts.seen != Some(key) {
-        let table = r.table().clone();
+        let table = r.list.parts.listed.as_ref().map(|l| l.table.clone()).unwrap_or_default();
         let writable = r.writable;
         let (orders, web) = (r.orders.clone(), r.web.clone());
         let p = &mut r.list.parts;
@@ -714,11 +961,14 @@ pub(crate) fn show(t: &mut crate::shell::app::App, ui: &mut egui::Ui) {
         p.source.order_col = named(ecad_electrical::defaults::bom::ORDER_QTY);
         p.source.qty_col = named(ecad_model::objects::fields::FieldId::PartQuantity.label());
         p.source.unit_col = named(ecad_model::objects::fields::FieldId::PartUnit.label());
+        p.source.item_col = p.shown().iter().position(|c| *c == PartColumn::Item);
+        p.set_heads();
         p.source.pack_col = named(ecad_model::objects::fields::FieldId::PartPack.label());
         p.source.orders = orders;
         p.source.web = web;
         p.source.writable = writable;
         let (order_col, unit_col, pack_col) = (p.source.order_col, p.source.unit_col, p.source.pack_col);
+        let item_col = p.source.item_col;
         let field = |c: &PartColumn| {
             Some(match c {
                 PartColumn::Manufacturer => PartField::Manufacturer,
@@ -764,9 +1014,7 @@ pub(crate) fn show(t: &mut crate::shell::app::App, ui: &mut egui::Ui) {
                     Column::pick(i as u16, title, w).retyped()
                 } else if Some(i) == unit_col && writable {
                     Column::pick(i as u16, title, w)
-                } else if Some(i) == pack_col && writable {
-                    Column::set(i as u16, title, w)
-                } else if fields.get(i) == Some(&true) {
+                } else if (writable && (Some(i) == pack_col || Some(i) == item_col)) || fields.get(i) == Some(&true) {
                     Column::set(i as u16, title, w)
                 } else {
                     Column::read(i as u16, title, w)
@@ -778,7 +1026,10 @@ pub(crate) fn show(t: &mut crate::shell::app::App, ui: &mut egui::Ui) {
         p.source.keys = (0..table.rows.len()).collect();
         p.source.rows = table.rows;
         p.source.units = table.units;
+        let headed = (!p.source.heads.is_empty()).then_some(UNDER);
+        p.table.view.set_group(&p.source, headed);
         p.table.update(&p.source, Changed::All);
+        p.table.row_drop = writable && p.source.drags;
         if let Some(at) = p.picked.and_then(|i| r.items.iter().position(|x| *x == Some(i))) {
             p.table.selection.set([at]);
         }
@@ -837,32 +1088,38 @@ pub(crate) fn show(t: &mut crate::shell::app::App, ui: &mut egui::Ui) {
     // + Item: the new item's description is typed here; Enter or Add adds it (`bomitem`), one step. Left blank, the
     // item is added without one (Checks names it).
     if let Some(text) = r.item.as_mut() {
-        let (mut go, mut cancel) = (false, false);
-        ui.horizontal(|ui| {
-            ui.add_space(space::S);
-            ecad_widgets::prim::body(ui, tr!("reports.list.new_item"), true);
-            let e = ecad_widgets::control::TextEntry::new(text, tr!("reports.list.new_item"))
-                .author_id(crate::reports::panel::ITEM_ENTRY)
-                .placeholder(tr!("prompt.reports.interact.item_description"))
-                .width(420.0)
-                .show(ui);
-            // The line takes the keys as it opens.
-            if text.is_empty() && !e.has_focus() {
-                e.request_focus();
-            }
-            go = ui.add(ecad_widgets::prim::Button::new(tr!("plc.slot_editor.add")).kind(ecad_widgets::prim::Kind::Primary).small()).clicked()
-                || (e.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)));
-            cancel = ui.add(ecad_widgets::prim::Button::new(tr!("agent.undo_session.cancel")).small()).clicked()
-                || ui.input(|i| i.key_pressed(egui::Key::Escape));
-        });
-        let description = text.trim().to_string();
-        let adding = go;
-        if adding {
+        let words = tr!("reports.list.new_item");
+        let given = name_line(
+            ui,
+            words,
+            tr!("plc.slot_editor.add"),
+            crate::reports::panel::ITEM_ENTRY,
+            tr!("prompt.reports.interact.item_description"),
+            text,
+        );
+        if given == Some(true) {
+            let description = text.trim();
             let params = if description.is_empty() { serde_json::json!({}) } else { serde_json::json!({"description": description}) };
             out = Some(crate::reports::panel::Out::Run(format!("bomitem {params}")));
         }
-        if cancel || adding {
+        if given.is_some() {
             r.item = None;
+        }
+    }
+    // New group, or a group's new name: typed here; Enter or the button gives it, one step.
+    if let Some((of, text)) = r.group_name.as_mut() {
+        let words = if of.is_some() { tr!("reports.list.rename_group") } else { tr!("ribbon.button.new_group") };
+        let does = if of.is_some() { tr!("commands.actions.rename") } else { tr!("plc.slot_editor.add") };
+        match name_line(ui, words, does, crate::reports::panel::GROUP_ENTRY, words, text) {
+            Some(true) if !text.trim().is_empty() => {
+                use ecad_electrical::reports::commands::item_order::BomgroupParams;
+                let p = BomgroupParams { group: of.map(|g| g.hex()), name: Some(text.trim().to_string()), ..BomgroupParams::default() };
+                out = group_line(&p).map(crate::reports::panel::Out::Run);
+                r.group_name = None;
+                r.list.parts.set_group(Some(PartColumn::ItemGroup));
+            }
+            Some(false) => r.group_name = None,
+            _ => {}
         }
     }
     ui.add_space(space::XS);
@@ -878,8 +1135,48 @@ pub(crate) fn show(t: &mut crate::shell::app::App, ui: &mut egui::Ui) {
             p.table.show(ui, &p.source)
         })
         .inner;
+    // What a menu or a drop does to the order, for every row picked when it is on one of them.
+    let picked_with = |p: &PartsTable, k: usize| -> Vec<usize> {
+        if p.table.selection.contains(k) { p.table.selection.keys().iter().copied().collect() } else { vec![k] }
+    };
     if let Some((k, item)) = p.table.take_menu() {
-        crate::shell::web::open_item(ui.ctx(), p.source.web.get(k), item);
+        let web = crate::shell::web::menu(p.source.web.get(k)).len();
+        if item < web {
+            crate::shell::web::open_item(ui.ctx(), p.source.web.get(k), item);
+        } else if let Some((group, _)) = p.source.moves(k).into_iter().nth(item - web) {
+            let rows = p.source.rows_of(&picked_with(p, k), |_| true);
+            out = rows.and_then(|r| place_line(r, None, Some(group.map(|g| g.hex())))).map(crate::reports::panel::Out::Run);
+        }
+    }
+    if let Some((k, Some(onto))) = p.table.take_dropped() {
+        let item = p.source.item(onto).parse().ok();
+        let rows = p.source.rows_of(&picked_with(p, k), |_| true).filter(|_| item.is_some());
+        out = rows.and_then(|r| place_line(r, item, None)).map(crate::reports::panel::Out::Run);
+    }
+    if let Some((k, group)) = p.table.take_dropped_into()
+        && let Some(group) = p.source.head(&group).map(|h| h.group)
+    {
+        let rows = p.source.rows_of(&picked_with(p, k), |_| true);
+        out = rows.and_then(|r| place_line(r, None, Some(group.map(|g| g.hex())))).map(crate::reports::panel::Out::Run);
+    }
+    if let Some((group, item)) = p.table.take_heading_menu()
+        && let Some(id) = p.source.head(&group).and_then(|h| h.group)
+    {
+        use ecad_electrical::reports::commands::item_order::BomgroupParams;
+        let at = p.own.groups.iter().position(|(g, _)| *g == id).unwrap_or_default();
+        let of = BomgroupParams { group: Some(id.hex()), ..BomgroupParams::default() };
+        let to = |n: usize| u32::try_from(n).ok();
+        let change = match item {
+            0 => {
+                let name = p.own.groups.get(at).map(|(_, n)| n.clone()).unwrap_or_default();
+                r.group_name = Some((Some(id), name));
+                None
+            }
+            1 => Some(BomgroupParams { to: to(at), ..of }),
+            2 => Some(BomgroupParams { to: to(at + 2), ..of }),
+            _ => Some(BomgroupParams { delete: Some(true), ..of }),
+        };
+        out = change.and_then(|c| group_line(&c)).map(crate::reports::panel::Out::Run).or(out);
     }
     for e in events {
         if p.source.asks_checks(&e) {
@@ -894,8 +1191,7 @@ pub(crate) fn show(t: &mut crate::shell::app::App, ui: &mut egui::Ui) {
     }
     if let Some((k, col, text)) = &typed {
         // Several rows picked, one of them changed: all of them are.
-        let several = p.table.selection.contains(*k);
-        let picked: Vec<usize> = if several { p.table.selection.keys().iter().copied().collect() } else { vec![*k] };
+        let picked = picked_with(p, *k);
         out = p.source.line(*k, *col, text, &picked).map(crate::reports::panel::Out::Run);
     }
     p.picked = p.table.selection.cursor().or_else(|| p.table.selection.keys().iter().next().copied()).and_then(|k| r.items.get(k).copied().flatten());
@@ -935,7 +1231,9 @@ impl crate::shell::app::App {
             return Err(Greyed::from(tr!("shell.ribbon.open_a_project").to_string()));
         }
         match run {
-            PartsRun::Item if !self.writable() => Err(Greyed::from(crate::text::label(crate::commands::actions::READ_ONLY).to_string())),
+            PartsRun::Item | PartsRun::NewGroup if !self.writable() => {
+                Err(Greyed::from(crate::text::label(crate::commands::actions::READ_ONLY).to_string()))
+            }
             _ => Ok(()),
         }
     }
@@ -946,7 +1244,8 @@ impl crate::shell::app::App {
         self.dialogs.reports.as_ref().is_some_and(|r| match run {
             PartsRun::Group => r.list.parts.grouped().is_none(),
             PartsRun::Supplier => r.list.parts.by_supplier(),
-            PartsRun::Item | PartsRun::CsvFile => false,
+            PartsRun::MyGroups => r.list.parts.grouped() == Some(PartColumn::ItemGroup),
+            PartsRun::Item | PartsRun::NewGroup | PartsRun::CsvFile => false,
         })
     }
 
@@ -964,6 +1263,18 @@ impl crate::shell::app::App {
                 if let Some(r) = self.dialogs.reports.as_mut() {
                     let by = (!r.list.parts.by_supplier()).then_some(PartColumn::Supplier);
                     r.list.parts.set_group(by);
+                }
+            }
+            PartsRun::MyGroups => {
+                if let Some(r) = self.dialogs.reports.as_mut() {
+                    let on = r.list.parts.grouped() == Some(PartColumn::ItemGroup);
+                    r.list.parts.set_group((!on).then_some(PartColumn::ItemGroup));
+                }
+            }
+            // A line over the list takes the group's name.
+            PartsRun::NewGroup => {
+                if let Some(r) = self.dialogs.reports.as_mut() {
+                    r.group_name = Some((None, String::new()));
                 }
             }
             PartsRun::CsvFile => {

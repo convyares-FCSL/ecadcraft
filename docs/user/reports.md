@@ -567,7 +567,7 @@ Each list has columns of its own, which Properties offers and a refusal names:
 
 - **Parts list** and **Purchase list:** `item`, `tags`, `tag_runs` (**Tags in runs**, `-X01…-X05`), `description`, `part_type`,
   `manufacturer`, `manufacturer_part_no`, `supplier`, `supplier_part_no`, `qty`, `order_qty`, `unit`, `pack_size`, `location`,
-  `function`, `device_type`, `datasheet`, `link`, `consumable`, `stock_length`, `cut_lengths`, each rating (`rating_current`), and the
+  `function`, `device_type`, `item_group`, `datasheet`, `link`, `consumable`, `stock_length`, `cut_lengths`, each rating (`rating_current`), and the
   user fields of a device, item, enclosure or cable that have a name (`device.user_1`).
 - **Cable schedule:** `tag`, `type` (**Cable type**), `description`, `manufacturer`, `manufacturer_part_no`, `supplier`,
   `supplier_part_no`, `cores`, `used`, `spare`, `from`, `to`, `from_location`, `to_location`, `length`, `glands`, `shield`,
@@ -608,8 +608,8 @@ under a heading for each location. A file has no headings, so it has the locatio
 
 - **Columns** over the list ticks a column on or off, for the page and the files too. Their order and headings are in the
   page's **Properties**, or `report {"report": "Parts list", "columns": […]}`.
-- **Group** over the list is yours: None, Manufacturer, Supplier, Location, Function or Device type. The page keeps its own until you
-  press **Update page**.
+- **Group** over the list is yours: None, [My groups](#an-order-of-your-own), Manufacturer, Supplier, Location, Function or Device
+  type. The columns stay where they are. The page keeps its own until you press **Update page**.
 - **Form**, in the page's Properties, is **Plain** or a **Ruled** table as a drawing pack prints it: each group with its own ruled
   table and header row, a location's heading with its description (`+CP1 - Control panel`).
 - With a **Unit** column, Qty is a plain number; without one it says its unit when that is not pieces (`2.5 m`).
@@ -617,18 +617,42 @@ under a heading for each location. A file has no headings, so it has the locatio
   and not filtered. Grouped by supplier or manufacturer, consumables, wires and cables are under theirs.
 - A list of one location leaves out the wires and cables, which are counted for the whole project.
 
-**Item numbers.** **Item** numbers the rows 1, 2, 3… in the order the parts list's page prints them, through every group. The numbers are
+**Item numbers.** Until you give the list [an order of your own](#an-order-of-your-own), **Item** numbers the rows 1, 2, 3… in the order the parts list's page prints them, through every group. The numbers are
 worked out, not stored: add or remove a part and the rows after it move up or down. A part listed at two locations has a row, so a
 number, at each. The cuts under a row, and a device with no part chosen, have none. The list on screen, the `bom` command and the
 BOM refs on panel labels give the same number. Grouped another way than the page, a row lists every number its part has
 there (`7, 19`).
+
+### An order of your own
+
+Give the parts list the order you build or buy in, under groups you name: Enclosure, AC, DC, PLC. It is one order for the Parts
+list and the Purchase list.
+
+1. In **Devices ▸ Parts list**, press **New group** on the ribbon, type its name and press Enter. The list is then shown by **My
+   groups**.
+2. Drag a part onto the heading of a group: it goes last in it. Or right-click the row and pick **Move to** the group.
+3. Drag a part onto another to give it that Item number, or type the number in its **Item** cell. The parts after it move down one.
+   A part given a number joins the group of the part that had it.
+
+- **What you have not placed waits** under **Not grouped**, or under **Consumables** if it is one. A new device or item waits there
+  too, and one that is no device, such as a licence, is placed as any other.
+- **Several rows** picked are moved together, in the order they have.
+- **Empty the Item cell**, or pick **Take out of its group**, and the part waits again.
+- **Right-click a heading** to rename the group, move it up or down, or delete it. Its parts then wait again.
+- The **Item** number follows on every list, page and file and on the panel's BOM labels, however the list is grouped. A part used
+  at two locations has one number.
+- The page has your groups once you press **Update page** with **My groups** shown, or pick **Item group** as its Group.
+
+Typed: `bomgroup {"name": "DC"}`, then `bomplace {"row": …, "group": "DC"}` or `bomplace {"row": …, "item": 3}`, with `row` as
+`bom` gives it, or a list of them. `bomplace` with `"group": null` makes it wait again. `bomgroup {"group": "DC", "to": 1}` makes the
+group the first, `"name"` renames it and `"delete": true` takes it away.
 
 ### The purchase list
 
 **Devices ▸ Purchase list**, the tab beside **Parts list**, is what to order: one row for each part, with its Qty for the whole project.
 It names no devices unless you tick **Tags** in its **Columns**.
 
-- **Group** by Manufacturer, Supplier, Location or Function. A part bought from two suppliers, or used at two locations, has a row
+- **Group** by My groups, Manufacturer, Supplier, Location or Function. A part bought from two suppliers, or used at two locations, has a row
   under each with the quantity that belongs there. With **None** it has one row with the total.
 - **By supplier** on the ribbon groups it by who it is bought from, and **By part** gives each part one row.
 - When a part has two values, the cell reads `?`, and resting on it says which device has which.

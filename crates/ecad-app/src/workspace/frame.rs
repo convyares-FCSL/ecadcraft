@@ -674,7 +674,7 @@ impl App {
             ListsView::Wires => r.map(|r| r.wires.table.csv(&r.wires.source))?,
             ListsView::Cables => r.map(|r| r.cables.csv())?,
             ListsView::Power => r.map(|r| r.power.csv())?,
-            ListsView::Reports | ListsView::PurchaseList => r.map(|r| r.list.parts.table.csv(&r.list.parts.source))?,
+            ListsView::Reports | ListsView::PurchaseList => r.map(|r| r.list.parts.csv())?,
         };
         let k = n(&csv);
         Some((csv, k))

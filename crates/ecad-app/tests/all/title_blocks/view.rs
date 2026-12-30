@@ -50,7 +50,7 @@ fn wheel(h: &mut H, at: Pos2, lines: f32) {
     h.run_steps(2);
 }
 
-fn drag(h: &mut H, button: PointerButton, a: Pos2, b: Pos2) {
+pub(crate) fn drag(h: &mut H, button: PointerButton, a: Pos2, b: Pos2) {
     let press = |pos, pressed| Event::PointerButton { pos, button, pressed, modifiers: Modifiers::NONE };
     for e in [Event::PointerMoved(a), press(a, true), Event::PointerMoved(a + (b - a) * 0.5), Event::PointerMoved(b), press(b, false)] {
         h.event(e);

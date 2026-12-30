@@ -139,6 +139,8 @@ const GENERIC: &[Entry] = &[
     Entry::of::<bom::Partfield>(),
     Entry::of::<bom::Bomorder>(),
     Entry::of::<bom::Bought>(),
+    Entry::of::<ecad_electrical::reports::commands::item_order::Bomplace>(),
+    Entry::of::<ecad_electrical::reports::commands::item_order::Bomgroup>(),
     Entry::of::<bom::Bomsetup>(),
     Entry::of::<ecad_electrical::releases::output_sets::Outputset>(),
     Entry::of::<ecad_electrical::releases::output_sets::Outputsetremove>(),

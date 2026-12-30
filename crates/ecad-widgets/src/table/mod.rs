@@ -189,6 +189,10 @@ pub struct Table<K: Ord> {
     dropping: Option<K>,
     /// The row last dropped and the one it was dropped on, until [`Table::take_dropped`] takes them.
     dropped: Option<(K, Option<K>)>,
+    /// The row last dropped on a group's heading, until [`Table::take_dropped_into`] takes it.
+    dropped_into: Option<(K, String)>,
+    /// The item last picked in the menu of a group's heading, until [`Table::take_heading_menu`] takes it.
+    heading_menu: Option<(String, usize)>,
     /// The row whose menu the keyboard opened, and whether it is still to be opened.
     key_menu: Option<(K, bool)>,
     /// The rows picked are to be copied at the next frame.
@@ -253,6 +257,8 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
             row_drop: false,
             dropping: None,
             dropped: None,
+            dropped_into: None,
+            heading_menu: None,
             key_menu: None,
             copying: false,
         }
@@ -261,6 +267,17 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
     /// The row menu item picked since the last call: the row and the index in [`TableSource::row_menu`].
     pub fn take_menu(&mut self) -> Option<(K, usize)> {
         self.menu.take()
+    }
+
+    /// The item picked in the menu of a group's heading since the last call: the group and the index in
+    /// [`TableSource::heading_menu`].
+    pub fn take_heading_menu(&mut self) -> Option<(String, usize)> {
+        self.heading_menu.take()
+    }
+
+    /// The row dropped on a group's heading since the last call, and the group, where [`TableSource::drop_into`] allows it.
+    pub fn take_dropped_into(&mut self) -> Option<(K, String)> {
+        self.dropped_into.take()
     }
 
     /// The row a drag has started on since the last call, in a table whose rows can be dragged ([`Table::row_drag`]).
@@ -743,32 +760,10 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
         }
         let mut picked = None;
         let shown = popup.show(|ui| {
-            let mut enabled = Vec::new();
-            let items = src.row_menu(k);
-            // The keys stand in one column after the longest words.
-            let keys_at = ui.min_rect().left() + items.iter().filter(|i| i.key.is_some()).map(|i| label_width(ui, &i.label)).fold(0.0, f32::max);
-            for (i, item) in items.iter().enumerate() {
-                let b = ui
-                    .horizontal(|ui| {
-                        let b = ui.add_enabled(item.greyed.is_none(), prim::Button::new(&item.label).kind(Kind::Quiet).small());
-                        if let Some(key) = &item.key {
-                            ui.add_space((keys_at - ui.cursor().left()).max(0.0));
-                            prim::keycap(ui, key);
-                        }
-                        b
-                    })
-                    .inner;
-                let b = match &item.greyed {
-                    Some(why) => b.on_disabled_hover_text(why),
-                    None => {
-                        enabled.push(b.id);
-                        b
-                    }
-                };
-                if b.clicked() {
-                    picked = Some(i);
-                    ui.close();
-                }
+            let (enabled, chosen) = menu_items(ui, &src.row_menu(k));
+            if chosen.is_some() {
+                picked = chosen;
+                ui.close();
             }
             if let Some(opening) = by_key {
                 walk_menu(ui, &enabled, opening);
@@ -786,9 +781,9 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
         picked
     }
 
-    /// While row `k` is dragged: the row it would land on is ringed (`over`; anywhere else in `area`, the whole table) and the
+    /// While row `k` is dragged: the row or the heading it would land on is ringed (`over`; anywhere else in `area`, the whole table) and the
     /// pointer says what letting go does, or why it does nothing. Esc drops it nowhere.
-    fn drag_over<S: TableSource<Key = K>>(&mut self, ui: &Ui, src: &S, k: K, over: Option<(K, Rect)>, area: Rect) {
+    fn drag_over<S: TableSource<Key = K>>(&mut self, ui: &Ui, src: &S, k: K, over: Option<(Over<K>, Rect)>, area: Rect) {
         let s = crate::SHELL;
         let (at, released, down) = ui.input(|i| (i.pointer.interact_pos(), i.pointer.primary_released(), i.pointer.primary_down()));
         if crate::keys::escape_pressed(ui.ctx()) || !(down || released) {
@@ -803,14 +798,19 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
             ui.ctx().set_cursor_icon(egui::CursorIcon::NoDrop);
             return;
         };
-        let onto = over.map(|(x, _)| x);
-        let (words, ok) = match src.drop_onto(k, onto) {
+        let into = if let Some((Over::Heading(g), _)) = &over { src.drop_into(k, g) } else { None };
+        let over = over.filter(|(o, _)| into.is_some() || matches!(o, Over::Row(_)));
+        let landing = into.unwrap_or_else(|| src.drop_onto(k, if let Some((Over::Row(x), _)) = &over { Some(*x) } else { None }));
+        let (words, ok) = match landing {
             Landing::There(w) => (w, true),
             Landing::Nowhere(w) => (w, false),
         };
         if released {
-            if ok {
-                self.dropped = Some((k, onto));
+            match over {
+                _ if !ok => {}
+                Some((Over::Heading(g), _)) => self.dropped_into = Some((k, g)),
+                Some((Over::Row(x), _)) => self.dropped = Some((k, Some(x))),
+                None => self.dropped = Some((k, None)),
             }
             return;
         }
@@ -847,6 +847,58 @@ pub fn drop_words(ui: &Ui, list: Id, at: egui::Pos2, words: &str, ok: bool) {
             });
         },
     );
+}
+
+/// The items of a menu, each a button with its key beside it: the ids of those that can be picked, and the one picked.
+fn menu_items(ui: &mut Ui, items: &[MenuItem]) -> (Vec<Id>, Option<usize>) {
+    let (mut enabled, mut picked) = (Vec::new(), None);
+    // The keys stand in one column after the longest words.
+    let keys_at = ui.min_rect().left() + items.iter().filter(|i| i.key.is_some()).map(|i| label_width(ui, &i.label)).fold(0.0, f32::max);
+    for (i, item) in items.iter().enumerate() {
+        let b = ui
+            .horizontal(|ui| {
+                let b = ui.add_enabled(item.greyed.is_none(), prim::Button::new(&item.label).kind(Kind::Quiet).small());
+                if let Some(key) = &item.key {
+                    ui.add_space((keys_at - ui.cursor().left()).max(0.0));
+                    prim::keycap(ui, key);
+                }
+                b
+            })
+            .inner;
+        let b = match &item.greyed {
+            Some(why) => b.on_disabled_hover_text(why),
+            None => {
+                enabled.push(b.id);
+                b
+            }
+        };
+        if b.clicked() {
+            picked = Some(i);
+        }
+    }
+    (enabled, picked)
+}
+
+/// The menu of group `label`'s heading, while a right-click has it open: the item picked.
+fn group_menu<S: TableSource>(resp: &Response, src: &S, label: &str) -> Option<usize> {
+    if resp.secondary_clicked() && src.heading_menu(label).is_empty() {
+        return None;
+    }
+    let shown = egui::Popup::context_menu(resp).show(|ui| {
+        let (_, picked) = menu_items(ui, &src.heading_menu(label));
+        if picked.is_some() {
+            ui.close();
+        }
+        picked
+    });
+    shown.and_then(|r| r.inner)
+}
+
+/// What a dragged row is over.
+enum Over<K> {
+    Row(K),
+    /// The heading of a group.
+    Heading(String),
 }
 
 /// How wide a menu item saying `label` is, with room after it.

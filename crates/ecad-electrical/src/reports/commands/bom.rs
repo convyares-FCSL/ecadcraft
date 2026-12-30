@@ -23,8 +23,9 @@ use crate::defaults::bom::{CablesOnBom, WiresOnBom};
 use crate::error::CmdError;
 use crate::locations::designations::{Aspect, Pending};
 use crate::reports::bom::*;
+use crate::reports::commands::item_order::follow;
 use crate::reports::repeats::Repeats;
-use crate::reports::BomRow;
+use crate::reports::{BomRow, same_text};
 use ecad_model::Word;
 use ecad_model::naming::text::TextError;
 use ecad_model::registry::Level;
@@ -1247,7 +1248,22 @@ impl Generic for Bomitem {
                 ItemChange::Add { fields: fields.fields(), user: p.user.unwrap_or_default() }
             }
         };
-        let plan = plan_bomitem(cx.doc, cx.ids, change)?;
+        let mut plan = plan_bomitem(cx.doc, cx.ids, change)?;
+        let edited = plan.ops.iter().find_map(|op| if let Op::ModifyLoosePart { after, .. } = op { Some(after.clone()) } else { None });
+        if let Some(after) = edited {
+            // An item bought on a row of its own is the same row under its new words.
+            let own = [(crate::reports::Owner::Loose(plan.item), 0)];
+            plan.ops.extend(follow(
+                cx,
+                |r| r.entries == own && r.devices.is_empty(),
+                |r| {
+                    r.manufacturer = after.part.manufacturer().map(str::to_string);
+                    r.manufacturer_part_no = after.part.manufacturer_part_no().map(str::to_string);
+                    r.description = after.part.description.as_ref().map(ToString::to_string);
+                    r.metres = after.part.counted_in() == ItemUnit::Metres && r.stock.is_none();
+                },
+            ));
+        }
         let item = plan.item;
         let user_fields = move |doc: &Document| {
             let values = doc.loose_parts().get(&item).map(|p| &p.user);
@@ -1292,6 +1308,19 @@ impl Generic for Partfield {
         let mut plan = plan_partfield(&keyed, &p.manufacturer_part_no, p.manufacturer.as_deref(), p.field.0, value.as_deref())?;
         plan.ops = crate::reports::accessories::fold(&keyed, plan.ops)?;
         let changed = !plan.ops.is_empty();
+        if changed && matches!(p.field.0, PartField::ManufacturerPartNo | PartField::Manufacturer | PartField::Description) {
+            let same = |a: Option<&str>, b: &str| same_text(a) == same_text(Some(b));
+            let of = |r: &BomRow| {
+                same(r.manufacturer_part_no.as_deref(), &p.manufacturer_part_no)
+                    && p.manufacturer.as_ref().is_none_or(|m| same(r.manufacturer.as_deref(), m))
+            };
+            let value = value.map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
+            plan.ops.extend(follow(cx, of, |r| match p.field.0 {
+                PartField::ManufacturerPartNo => r.manufacturer_part_no.clone_from(&value),
+                PartField::Manufacturer => r.manufacturer.clone_from(&value),
+                _ => r.description.clone_from(&value),
+            }));
+        }
         let answer = PartfieldReply { changed, parts: plan.parts, message: plan.message };
         Ok(echoed(Outcome::edit_if_any(Self::TITLE, plan.ops, answer)))
     }
@@ -1309,7 +1338,7 @@ pub enum Rows {
 
 impl Rows {
     /// Each of them once.
-    fn each(self) -> std::collections::BTreeSet<BomRowId> {
+    pub(crate) fn each(self) -> std::collections::BTreeSet<BomRowId> {
         match self {
             Rows::Many(v) => v.into_iter().collect(),
             Rows::One(r) => [r].into(),
@@ -1379,6 +1408,13 @@ impl Generic for Bought {
         let keyed = crate::reports::accessories::keyed(cx.doc, None);
         let mut plan = plan_bought(&keyed, &rows, p.by, p.pack_size.map(|t| t.text()).as_deref())?;
         plan.ops = crate::reports::accessories::fold(&keyed, plan.ops)?;
+        if !plan.ops.is_empty() && p.by != BoughtBy::Pack {
+            let of = |r: &BomRow| rows.iter().any(|x| x.id.as_ref().map(|id| &id.part) == r.id.as_ref().map(|id| &id.part));
+            plan.ops.extend(follow(cx, of, |r| {
+                r.metres = p.by == BoughtBy::Metres;
+                r.stock = None;
+            }));
+        }
         let reply = BoughtReply { changed: !plan.ops.is_empty(), message: plan.message };
         Ok(echoed(Outcome::edit_if_any("How it is bought", plan.ops, reply)))
     }

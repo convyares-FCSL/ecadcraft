@@ -442,6 +442,18 @@ pub enum Op {
         before: Option<crate::objects::bom::OrderQty>,
         after: Option<crate::objects::bom::OrderQty>,
     },
+    /// Name a group of the parts list, rename or move it, or take it away (`None`). (Boxed: it keeps every op small.)
+    SetBomGroup {
+        id: crate::BomGroupId,
+        before: Option<Box<crate::objects::item_order::ItemGroup>>,
+        after: Option<Box<crate::objects::item_order::ItemGroup>>,
+    },
+    /// Give a part its place in the parts list, move it, or let it wait again (`None`). (Boxed: it keeps every op small.)
+    SetBomPlace {
+        part: Box<crate::objects::bom::RowPart>,
+        before: Option<Box<crate::objects::item_order::ItemPlace>>,
+        after: Option<Box<crate::objects::item_order::ItemPlace>>,
+    },
     /// Ignore a finding, change its reason, or put it back (`None`: not ignored).
     SetIgnore {
         finding: crate::objects::checks::Finding,
@@ -608,6 +620,8 @@ impl Op {
             Op::SetFieldRule { at, field, before, after } => Op::SetFieldRule { at, field, before: after, after: before },
             Op::SetCheckSwitch { at, check, before, after } => Op::SetCheckSwitch { at, check, before: after, after: before },
             Op::SetBomOrder { row, before, after } => Op::SetBomOrder { row, before: after, after: before },
+            Op::SetBomGroup { id, before, after } => Op::SetBomGroup { id, before: after, after: before },
+            Op::SetBomPlace { part, before, after } => Op::SetBomPlace { part, before: after, after: before },
             Op::SetIgnore { finding, before, after } => Op::SetIgnore { finding, before: after, after: before },
             Op::CreateOutputSet { id, set } => Op::DeleteOutputSet { id, set },
             Op::DeleteOutputSet { id, set } => Op::CreateOutputSet { id, set },
@@ -1228,6 +1242,27 @@ impl Op {
                     None => doc.bom_orders.remove(row),
                 };
             }
+            Op::SetBomGroup { id, before, after } => {
+                if checked && doc.bom_groups.get(id) != before.as_deref() {
+                    return Err(pre("a group of the parts list differs from the recorded value".into()));
+                }
+                if before.is_none() && after.is_some() && doc.bom_groups.len() >= crate::objects::item_order::MAX_GROUPS {
+                    return Err(pre(format!("a project has at most {} groups in its parts list", crate::objects::item_order::MAX_GROUPS)));
+                }
+                match after {
+                    Some(g) => doc.bom_groups.insert(*id, (**g).clone()),
+                    None => doc.bom_groups.remove(id),
+                };
+            }
+            Op::SetBomPlace { part, before, after } => {
+                if checked && doc.bom_places.get(part) != before.as_deref() {
+                    return Err(pre("the place of a part in the parts list differs from the recorded value".into()));
+                }
+                match after {
+                    Some(p) => doc.bom_places.insert((**part).clone(), (**p).clone()),
+                    None => doc.bom_places.remove(part),
+                };
+            }
             Op::CreateOutputSet { id, set } => {
                 absent(&doc.output_sets, *id, "output set")?;
                 doc.output_sets.insert(*id, set.clone());
@@ -1369,6 +1404,8 @@ impl Op {
             Op::SetCheckSwitch { .. } => "SetCheckSwitch",
             Op::SetIgnore { .. } => "SetIgnore",
             Op::SetBomOrder { .. } => "SetBomOrder",
+            Op::SetBomGroup { .. } => "SetBomGroup",
+            Op::SetBomPlace { .. } => "SetBomPlace",
             Op::CreateOutputSet { .. } => "CreateOutputSet",
             Op::DeleteOutputSet { .. } => "DeleteOutputSet",
             Op::ModifyOutputSet { .. } => "ModifyOutputSet",

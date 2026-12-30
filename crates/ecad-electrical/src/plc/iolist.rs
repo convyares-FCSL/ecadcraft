@@ -702,7 +702,7 @@ impl ListRows for ChannelColumn {
     /// The slots in no node are last.
     fn under(by: Option<Self>, x: &Read<'_>, r: &ChannelRow) -> Under {
         let last = by == Some(ChannelColumn::SlotTag) && r.node.is_none();
-        Under { part: u8::from(last), words: by.map(|c| c.heading(x, r)) }
+        Under { part: usize::from(last), words: by.map(|c| c.heading(x, r)) }
     }
 
     fn on_page(self, _: &Read<'_>, r: &ChannelRow) -> Option<Cell> {

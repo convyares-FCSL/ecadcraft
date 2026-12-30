@@ -13,6 +13,7 @@ use ecad_model::{CableId, ConnectionPointId, DeviceId, Document, End, LoosePartI
 
 mod columns;
 mod gather;
+pub(crate) mod item_order;
 mod orders;
 pub(crate) mod read;
 mod report;
@@ -25,10 +26,11 @@ use crate::reports::*;
 pub use columns::{BomColumn, BomField, CableColumn, CoreColumn, WireColumn};
 pub(crate) use columns::{OnScreen, wire_cell};
 use ecad_model::look::Look;
+pub use item_order::NOT_GROUPED;
 pub use report::{ANY_COLUMN, Listed, RowsOf, filter_words, rank_of, wire_rank};
 pub(crate) use report::{Across, Drawn, Judge, ListRows, Read, Under, own_widths};
 pub use rows::Split;
-pub(crate) use rows::group_labelled;
+pub(crate) use rows::{group_labelled, runs};
 
 /// The kept report models (see the module docs).
 #[derive(Debug, Clone, Default)]
@@ -61,6 +63,9 @@ pub struct ReportModels {
     pub view: BomView,
     /// What people decided about the Order qty of the BOM's rows.
     orders: ecad_model::objects::bom::BomOrders,
+    /// The groups a person named in the parts list, and the places they gave parts.
+    groups: ecad_model::objects::item_order::BomGroups,
+    places: ecad_model::objects::item_order::BomPlaces,
     /// The locations and functions of the project's lists by tag: what a row's group is stored as.
     location_ids: BTreeMap<String, ecad_model::LocationId>,
     function_ids: BTreeMap<String, ecad_model::FunctionId>,

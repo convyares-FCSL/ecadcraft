@@ -54,7 +54,7 @@ fn choose(h: &mut H, id: &str, words: &str) {
 }
 
 /// The Parts list's row of `pn` and the columns headed `name`.
-fn at(h: &H, pn: &str, name: &str) -> (usize, ColumnId) {
+pub(crate) fn at(h: &H, pn: &str, name: &str) -> (usize, ColumnId) {
     let s = &h.state().dialogs.reports.as_ref().unwrap().list.parts.source;
     let col = s.columns().iter().find(|c| c.title == name).unwrap_or_else(|| panic!("{name}")).id;
     let is = |c: Cell| c == Cell::read(pn) || c == Cell::Input(pn.into());
@@ -62,7 +62,7 @@ fn at(h: &H, pn: &str, name: &str) -> (usize, ColumnId) {
     (s.keys().iter().copied().find(|k| has(*k)).unwrap_or_else(|| panic!("no row {pn}")), col)
 }
 
-fn cell(h: &H, pn: &str, name: &str) -> Cell {
+pub(crate) fn cell(h: &H, pn: &str, name: &str) -> Cell {
     let (k, c) = at(h, pn, name);
     h.state().dialogs.reports.as_ref().unwrap().list.parts.source.cell(k, c)
 }
@@ -73,7 +73,7 @@ fn open_order(h: &mut H, pn: &str, text: &str) {
 }
 
 /// Picks the rows of `parts` and edits the first one's cell under `name`, typing `text` on it when there is any.
-fn open_cell(h: &mut H, parts: &[&str], name: &str, text: &str) {
+pub(crate) fn open_cell(h: &mut H, parts: &[&str], name: &str, text: &str) {
     let rows: Vec<usize> = parts.iter().map(|pn| at(h, pn, name).0).collect();
     let c = at(h, parts[0], name).1;
     let p = &mut h.state_mut().dialogs.reports.as_mut().unwrap().list.parts;

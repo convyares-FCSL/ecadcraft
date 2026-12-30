@@ -342,6 +342,12 @@ struct ProjectChunkRef<'a> {
     bom_orders: &'a ecad_model::objects::bom::BomOrders,
     /// Left out while empty.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    bom_groups: &'a ecad_model::objects::item_order::BomGroups,
+    /// Left out while empty.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty", with = "ecad_model::objects::item_order::as_list")]
+    bom_places: &'a ecad_model::objects::item_order::BomPlaces,
+    /// Left out while empty.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     output_sets: &'a ecad_model::objects::output_set::OutputSets,
     /// Left out while empty.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
@@ -371,6 +377,10 @@ struct ProjectChunk {
     ignored: ecad_model::objects::checks::Ignored,
     #[serde(default, with = "ecad_model::objects::bom::as_list")]
     bom_orders: ecad_model::objects::bom::BomOrders,
+    #[serde(default)]
+    bom_groups: ecad_model::objects::item_order::BomGroups,
+    #[serde(default, with = "ecad_model::objects::item_order::as_list")]
+    bom_places: ecad_model::objects::item_order::BomPlaces,
     #[serde(default)]
     output_sets: ecad_model::objects::output_set::OutputSets,
     #[serde(default)]
@@ -483,6 +493,8 @@ fn project_chunk(doc: &Document) -> Result<NewChunk, FileError> {
         device_links: doc.device_links(),
         ignored: doc.ignored(),
         bom_orders: doc.bom_orders(),
+        bom_groups: doc.bom_groups(),
+        bom_places: doc.bom_places(),
         output_sets: doc.output_sets(),
         reports: doc.reports(),
         folders: doc.folders(),
@@ -724,6 +736,8 @@ fn merge_parsed(parsed: Vec<Result<Parsed, FileError>>) -> Result<(DocumentParts
                 doc.device_links = p.device_links;
                 doc.ignored = p.ignored;
                 doc.bom_orders = p.bom_orders;
+                doc.bom_groups = p.bom_groups;
+                doc.bom_places = p.bom_places;
                 doc.output_sets = p.output_sets;
                 doc.reports = p.reports;
                 doc.folders = p.folders;
