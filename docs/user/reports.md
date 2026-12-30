@@ -100,6 +100,20 @@ always counted; **Order qty**, beside it, is the second: `3 packs of 5`.
 They are kept in the project. With **Keep as the company's defaults** ticked they go to the company standard, and every project on
 that standard starts from them. They are also in Settings ▸ Standards ▸ BOM (`bom.cables`, `bom.wires`).
 
+#### Each, by the metre or by the pack
+
+**Unit**, on a row of the Parts list or the Purchase list, says how the part is bought. Double-click it and pick:
+
+- **each**: one by one. Qty counts pieces.
+- **m**: by the metre. Qty is a length.
+- **How many in a pack**: type `10`, or the sizes it is sold in, `1, 5, 10`. The Unit then says **pack**, and **Pack size**
+  beside it can be changed. Only a part bought by the pack has a pack size.
+
+Qty goes on counting pieces or metres; the **Order qty** is the whole packs that cover it. Pick several rows and change one of
+them, its Unit, Pack size or Order qty, and all of them change in one step. The Unit and the Pack size are the part's, so they are
+written wherever it is used. Wires and cables are bought as their types say. The page and the files say **each** or **m** under
+Unit, which is what Qty counts.
+
 **Pack sizes.** A part can be sold in several sizes: type them in **Pack size** as a list, `1, 5, 10`. `1` says that it
 is sold singly too. For a part in metres a size is a reel's length, `25, 100`. A part line, an item, an enclosure, a cable, and a
 wire or cable type each have the field. Two of one part are one row whatever sizes each of them names: the row knows them all.
@@ -146,7 +160,8 @@ cable type have **Include in BOM** too. For a cable: its own tick wins over its 
 follows its type, then BOM setup.
 
 Typed: `bomsetup {"cables":"all","wires":"in"}` (with `"level":"standard"` for the company's defaults; `null` clears
-one), `bomorder {"row":…,"order":"packs of 5"}` (`row` as `bom` answers it; `packs of 1` is singly, `14` or `1 x 25 m reel` an
+one), `bought {"row":…,"by":"pack","pack_size":"1, 5, 10"}` (or `"by":"each"`, `"by":"m"`; `row` can be a list),
+`bomorder {"row":…,"order":"packs of 5"}` (`row` as `bom` answers it; `packs of 1` is singly, `14` or `1 x 25 m reel` an
 order of your own, `null` as worked out), and `on_bom` on
 `partset`, `partline`, `bomitem`, `enclosure` and `rail` (`"listed"`, `"consumables"` or `"left_out"`).
 
@@ -158,7 +173,7 @@ packs that makes is never stored.
 
 ### How many a device takes
 
-Click a row of the Parts list. Properties shows, for each device that uses the part, **Qty** (`2`, or `2.5 m` for a length),
+Click a row of the Parts list. Beside [the row's own Unit and Pack size](#each-by-the-metre-or-by-the-pack), Properties shows, for each device that uses the part, **Qty** (`2`, or `2.5 m` for a length),
 **Unit** and **Pack size**; with more than one device, choose which at the top. What is typed is the device's own, one undo step
 each, and the list counts it at once. A device's own properties do not have them.
 
@@ -618,7 +633,8 @@ It names no devices unless you tick **Tags** in its **Columns**.
 - **By supplier** on the ribbon groups it by who it is bought from, and **By part** gives each part one row.
 - When a part has two values, the cell reads `?`, and resting on it says which device has which.
 - **Type a field** on a row, and it is written wherever that part is used, in one step: Manufacturer, Manufacturer Part No, Supplier,
-  Supplier Part No, Description, Datasheet, Link or Pack size. Empty clears it. A row with no manufacturer part number, and the wires and
+  Supplier Part No, Description, Datasheet or Link. Empty clears it. **Unit** and **Pack size** are changed
+  [as in the Parts list](#each-by-the-metre-or-by-the-pack). A row with no manufacturer part number, and the wires and
   cables, are typed where they are kept.
 - Grouped by supplier, a supplier typed on one row is still the whole part's: its other rows join it.
 

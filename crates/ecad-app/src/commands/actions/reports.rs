@@ -7,6 +7,7 @@ pub(crate) const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("reports", "Lists ▸ Reports"),
     ("importlist", "File ▸ Import a list…, Import on Devices ▸ Devices, Wiring ▸ Wires and Wiring ▸ Cables, and Project ▸ PLC ▸ Slot ▸ Import"),
     ("bomitem", "Lists ▸ Reports ▸ BOM ▸ + Item"),
+    ("bought", "Devices ▸ Parts list and Purchase list: the Unit and Pack size cells"),
     ("bomorder", "Devices ▸ Parts list: the Order qty cell's list"),
     ("report", "Wiring ▸ Wires ▸ Update page, and the Properties of a report page"),
     ("reportremove", "typed, and for agents"),

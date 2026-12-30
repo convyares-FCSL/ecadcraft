@@ -138,6 +138,7 @@ const GENERIC: &[Entry] = &[
     Entry::of::<bom::Bomitem>().interactive(crate::reports::interact::bomitem),
     Entry::of::<bom::Partfield>(),
     Entry::of::<bom::Bomorder>(),
+    Entry::of::<bom::Bought>(),
     Entry::of::<bom::Bomsetup>(),
     Entry::of::<ecad_electrical::releases::output_sets::Outputset>(),
     Entry::of::<ecad_electrical::releases::output_sets::Outputsetremove>(),

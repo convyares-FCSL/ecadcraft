@@ -9,11 +9,13 @@
 
 use crate::checks::column::Checked as _;
 use ecad_electrical::checks::About;
+use ecad_electrical::commands::input::TextOrNumber;
 use ecad_electrical::reports::bom::PartField;
+use ecad_electrical::reports::commands::bom::{BoughtBy, Rows};
 use ecad_electrical::reports::kept::{Listed, ReportModels, RowsOf};
 use ecad_electrical::reports::{BomRow, ReportColumn as _};
 use ecad_model::objects::report::{self, Choices, ColumnWord, ListColumn as _, PartColumn, SortLine};
-use ecad_model::{Document, ReportId};
+use ecad_model::{Document, ReportId, Word as _};
 use ecad_text_macros::{en, tr};
 use ecad_widgets::pick::{Own, PickItem, PickList};
 use ecad_widgets::prim::Tone;
@@ -136,6 +138,59 @@ pub(crate) struct RowOrder {
     typed: bool,
     /// The list its cell opens.
     list: PickList,
+    /// How its part is bought, where that is said on the row; none for wire and cable, which are bought by their types.
+    bought: Option<RowBought>,
+}
+
+/// How the part of a BOM row is bought, as its Unit and Pack size show and set it.
+#[derive(Debug, Clone, PartialEq)]
+struct RowBought {
+    by: BoughtBy,
+    /// Its Qty is a length.
+    metres: bool,
+    /// The sizes of its packs; blank when it is not bought by the pack.
+    packs: String,
+}
+
+impl RowBought {
+    fn of(r: &BomRow) -> Option<RowBought> {
+        if r.section == ecad_model::objects::bom::Section::WiresAndCables {
+            return None;
+        }
+        let metres = r.metres || r.stock.is_some();
+        let packs = r.pack_size.to_string();
+        let by = match (packs.is_empty(), metres) {
+            (false, _) => BoughtBy::Pack,
+            (true, true) => BoughtBy::Metres,
+            (true, false) => BoughtBy::Each,
+        };
+        Some(RowBought { by, metres, packs })
+    }
+
+    /// What the Unit cell says.
+    fn unit(&self) -> String {
+        let count = crate::text::label(if self.metres { "m" } else { ecad_electrical::reports::EACH });
+        match self.by {
+            BoughtBy::Pack if self.metres => tr!("reports.list.by_the_pack_of", unit = count.to_string()),
+            BoughtBy::Pack => tr!("reports.list.by_the_pack").into(),
+            BoughtBy::Each | BoughtBy::Metres => count.to_string(),
+        }
+    }
+
+    /// What the Unit cell offers. By the pack asks how many are in one.
+    fn units(&self) -> PickList {
+        let item = |by: BoughtBy, text: &str| PickItem { text: text.to_string(), value: by.word().to_string(), ..PickItem::default() };
+        PickList {
+            items: vec![
+                item(BoughtBy::Each, crate::text::label(ecad_electrical::reports::EACH).as_ref()),
+                item(BoughtBy::Metres, crate::text::label("m").as_ref()),
+            ],
+            own: Some(Own { label: tr!("reports.list.by_the_pack").into(), ask: tr!("reports.list.how_many_in_a_pack").into() }),
+            find: tr!("reports.list.how_many_in_a_pack").into(),
+            typed: Some(if self.by == BoughtBy::Pack { self.packs.clone() } else { self.by.word().to_string() }),
+            ..PickList::default()
+        }
+    }
 }
 
 impl RowOrder {
@@ -155,6 +210,7 @@ impl RowOrder {
             row: r.id.clone(),
             typed_for: r.order_changed().map(|o| o.typed_for.map_or_else(|| crate::reports::report::DASH.to_string(), |q| q.to_string())),
             typed: r.own_order().is_some(),
+            bought: RowBought::of(r).filter(|_| r.id.is_some()),
             list: PickList {
                 items,
                 own: Some(Own { label: tr!("reports.list.order_own").into(), ask: tr!("reports.list.order_find").into() }),
@@ -165,14 +221,20 @@ impl RowOrder {
             text,
         }
     }
+}
 
-    /// The command that sets it to `text`; blank clears it.
-    fn line(&self, text: &str) -> Option<String> {
-        use ecad_electrical::commands::input::TextOrNumber;
-        use ecad_electrical::reports::commands::bom::{Bomorder, BomorderParams};
-        let order = Some((!text.trim().is_empty()).then(|| TextOrNumber::Text(text.trim().to_string())));
-        ecad_engine::commands::line::<Bomorder>(&BomorderParams { row: self.row.clone()?, order }).ok()
-    }
+/// The command that sets the Order qty of `rows` to `text`; blank clears it.
+fn order_line(rows: Rows, text: &str) -> Option<String> {
+    use ecad_electrical::reports::commands::bom::{Bomorder, BomorderParams};
+    let order = Some((!text.trim().is_empty()).then(|| TextOrNumber::Text(text.trim().to_string())));
+    ecad_engine::commands::line::<Bomorder>(&BomorderParams { row: rows, order }).ok()
+}
+
+/// The command that says how the parts of `rows` are bought.
+fn bought_line(rows: Rows, by: BoughtBy, packs: Option<&str>) -> Option<String> {
+    use ecad_electrical::reports::commands::bom::{Bought, BoughtParams};
+    let pack_size = packs.map(|p| TextOrNumber::Text(p.trim().to_string()));
+    ecad_engine::commands::line::<Bought>(&BoughtParams { row: rows, by, pack_size }).ok()
 }
 
 /// The parts list's rows as a table source: the report's own cells, a `?` cell as a warning badge, and the Order qty picked
@@ -191,6 +253,7 @@ pub struct PartsSource {
     qty_col: Option<usize>,
     order_col: Option<usize>,
     unit_col: Option<usize>,
+    pack_col: Option<usize>,
     writable: bool,
     cols: Vec<Column>,
     rows: Vec<Vec<ecad_electrical::reports::Cell>>,
@@ -219,12 +282,41 @@ impl PartsSource {
         Some((self.parts.get(key)?.as_ref()?, field))
     }
 
-    /// The command that writes what was typed in this cell; blank clears it.
-    fn line(&self, key: usize, col: ColumnId, text: &str) -> Option<String> {
-        use ecad_electrical::commands::input::{Said, TextOrNumber};
+    /// How the part of row `key` is bought, when it can be changed there.
+    fn bought(&self, key: usize) -> Option<&RowBought> {
+        self.orders.get(key)?.bought.as_ref().filter(|_| self.writable)
+    }
+
+    /// The rows among `keys` that `of` holds for, as a command names them.
+    fn rows_of(&self, keys: &[usize], of: impl Fn(&RowOrder) -> bool) -> Option<Rows> {
+        let mut rows: Vec<_> = keys.iter().filter_map(|k| self.orders.get(*k)).filter(|o| of(o)).filter_map(|o| o.row.clone()).collect();
+        match rows.len() {
+            0 => None,
+            1 => rows.pop().map(Rows::One),
+            _ => Some(Rows::Many(rows)),
+        }
+    }
+
+    /// The command that writes what was typed in this cell; blank clears it. `picked` is the rows it is for when the column is
+    /// for all of them.
+    fn line(&self, key: usize, col: ColumnId, text: &str, picked: &[usize]) -> Option<String> {
+        use ecad_electrical::commands::input::Said;
         use ecad_electrical::reports::commands::bom::{Partfield, PartfieldParams};
-        if Some(usize::from(col.0)) == self.order_col {
-            return self.orders.get(key)?.line(text);
+        let at = Some(usize::from(col.0));
+        if at == self.order_col {
+            return order_line(self.rows_of(picked, |_| true)?, text);
+        }
+        if at == self.unit_col {
+            let rows = self.rows_of(picked, |o| o.bought.is_some())?;
+            return match BoughtBy::parse(text) {
+                Some(by) if by != BoughtBy::Pack => bought_line(rows, by, None),
+                _ => bought_line(rows, BoughtBy::Pack, Some(text)),
+            };
+        }
+        if at == self.pack_col {
+            // The rows picked that are not bought by the pack have no pack size.
+            let rows = self.rows_of(picked, |o| o.bought.as_ref().is_some_and(|b| b.by == BoughtBy::Pack))?;
+            return (self.bought(key)?.packs != text.trim()).then(|| bought_line(rows, BoughtBy::Pack, Some(text)))?;
         }
         let ((number, manufacturer), field) = self.writes(key, col)?;
         // A cell left as it was writes nothing, a `?` least of all.
@@ -254,6 +346,14 @@ impl TableSource for PartsSource {
             return self.checks_cell(key);
         }
         let at = Some(usize::from(col.0));
+        if let Some(b) = self.bought(key) {
+            if at == self.unit_col {
+                return Cell::Input(b.unit());
+            }
+            if at == self.pack_col {
+                return if b.by == BoughtBy::Pack { Cell::Input(b.packs.clone()) } else { Cell::NotApplicable };
+            }
+        }
         if let Some(o) = self.orders.get(key) {
             if at == self.order_col && o.row.is_some() && self.writable {
                 return Cell::Input(o.text.clone());
@@ -305,7 +405,13 @@ impl TableSource for PartsSource {
     fn row_menu(&self, key: usize) -> Vec<ecad_widgets::table::MenuItem> {
         crate::shell::web::menu(self.web.get(key))
     }
-    fn picks(&self, key: usize, _: ColumnId) -> PickList {
+    fn is_for_all_picked(&self, col: ColumnId) -> bool {
+        Some(usize::from(col.0)) == self.pack_col
+    }
+    fn picks(&self, key: usize, col: ColumnId) -> PickList {
+        if Some(usize::from(col.0)) == self.unit_col {
+            return self.bought(key).map(RowBought::units).unwrap_or_default();
+        }
         self.orders.get(key).map(|o| o.list.clone()).unwrap_or_default()
     }
     fn chips(&self) -> &[&'static str] {
@@ -538,7 +644,9 @@ fn counted(r: &BomRow) -> Vec<About> {
 fn wide(c: PartColumn) -> f32 {
     use PartColumn as P;
     match c {
-        P::Item | P::Qty | P::Unit => 64.0,
+        P::Item | P::Qty => 64.0,
+        P::Unit => 84.0,
+        P::PackSize => 90.0,
         P::Location | P::Function => 110.0,
         P::Manufacturer | P::Supplier | P::OrderQty => 130.0,
         P::ManufacturerPartNo | P::SupplierPartNo => 160.0,
@@ -560,7 +668,7 @@ fn holds(c: PartColumn) -> Holds {
         P::Location => Holds::Location,
         P::Function => Holds::Function,
         P::Qty => Holds::Quantity,
-        P::Unit => Holds::Unit,
+        P::Unit | P::PackSize => Holds::Unit,
         P::OrderQty => Holds::ToOrder,
         _ => Holds::Own,
     }
@@ -606,10 +714,11 @@ pub(crate) fn show(t: &mut crate::shell::app::App, ui: &mut egui::Ui) {
         p.source.order_col = named(ecad_electrical::defaults::bom::ORDER_QTY);
         p.source.qty_col = named(ecad_model::objects::fields::FieldId::PartQuantity.label());
         p.source.unit_col = named(ecad_model::objects::fields::FieldId::PartUnit.label());
+        p.source.pack_col = named(ecad_model::objects::fields::FieldId::PartPack.label());
         p.source.orders = orders;
         p.source.web = web;
         p.source.writable = writable;
-        let order_col = p.source.order_col;
+        let (order_col, unit_col, pack_col) = (p.source.order_col, p.source.unit_col, p.source.pack_col);
         let field = |c: &PartColumn| {
             Some(match c {
                 PartColumn::Manufacturer => PartField::Manufacturer,
@@ -619,7 +728,6 @@ pub(crate) fn show(t: &mut crate::shell::app::App, ui: &mut egui::Ui) {
                 PartColumn::Description => PartField::Description,
                 PartColumn::Datasheet => PartField::Datasheet,
                 PartColumn::Link => PartField::Link,
-                PartColumn::PackSize => PartField::PackSize,
                 _ => return None,
             })
         };
@@ -654,6 +762,10 @@ pub(crate) fn show(t: &mut crate::shell::app::App, ui: &mut egui::Ui) {
                 let title: std::borrow::Cow<'static, str> = if table.named(i) { table.heading(i).to_string().into() } else { (*h).into() };
                 let column = if Some(i) == order_col {
                     Column::pick(i as u16, title, w).retyped()
+                } else if Some(i) == unit_col && writable {
+                    Column::pick(i as u16, title, w)
+                } else if Some(i) == pack_col && writable {
+                    Column::set(i as u16, title, w)
                 } else if fields.get(i) == Some(&true) {
                     Column::set(i as u16, title, w)
                 } else {
@@ -699,6 +811,10 @@ pub(crate) fn show(t: &mut crate::shell::app::App, ui: &mut egui::Ui) {
             ecad_widgets::live::announce_new(ui.ctx(), "ecad.parts_list", &n);
             ecad_widgets::prim::note(ui, &n, Tone::Neutral);
         }
+    });
+    ui.horizontal(|ui| {
+        ui.add_space(space::S);
+        ecad_widgets::prim::note(ui, tr!("reports.list.how_bought_works"), Tone::Neutral);
     });
     // Export ▸ CSV file: the ribbon asks; the path is typed here.
     if let Some(path) = r.export.as_mut() {
@@ -777,7 +893,10 @@ pub(crate) fn show(t: &mut crate::shell::app::App, ui: &mut egui::Ui) {
         }
     }
     if let Some((k, col, text)) = &typed {
-        out = p.source.line(*k, *col, text).map(crate::reports::panel::Out::Run);
+        // Several rows picked, one of them changed: all of them are.
+        let several = p.table.selection.contains(*k);
+        let picked: Vec<usize> = if several { p.table.selection.keys().iter().copied().collect() } else { vec![*k] };
+        out = p.source.line(*k, *col, text, &picked).map(crate::reports::panel::Out::Run);
     }
     p.picked = p.table.selection.cursor().or_else(|| p.table.selection.keys().iter().next().copied()).and_then(|k| r.items.get(k).copied().flatten());
     // A row opened (double-click or Enter): its first device on its page; an item is on no page, which is said.

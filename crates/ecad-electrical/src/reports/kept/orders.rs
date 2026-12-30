@@ -44,6 +44,23 @@ impl ReportModels {
         self.parts_by(doc, grouping(&id.group)).into_iter().map(|(_, r)| r).find(|r| r.id.as_ref() == Some(id))
     }
 
+    /// The rows `ids` names, each grouping read once; `None` when the BOM lacks one of them.
+    pub(crate) fn bom_rows_named(&self, doc: &Document, ids: &BTreeSet<BomRowId>) -> Option<Vec<BomRow>> {
+        let mut left = ids.clone();
+        let mut out = Vec::new();
+        while let Some(by) = left.first().map(|id| grouping(&id.group)) {
+            let of_group: BTreeSet<BomRowId> = left.iter().filter(|id| grouping(&id.group) == by).cloned().collect();
+            let found = self.parts_by(doc, by).into_iter().map(|(_, r)| r).filter(|r| r.id.as_ref().is_some_and(|id| of_group.contains(id)));
+            let n = out.len();
+            out.extend(found);
+            if out.len() - n < of_group.len() {
+                return None;
+            }
+            left.retain(|id| !of_group.contains(id));
+        }
+        Some(out)
+    }
+
     /// Where the BOM lists the row `id` was ordered on now that it is rolled up to a level above its location: the
     /// location it was ordered for, and that row.
     fn rolled_away(&self, id: &BomRowId) -> Option<(&str, BomRowId)> {

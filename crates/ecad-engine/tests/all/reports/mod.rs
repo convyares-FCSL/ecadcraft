@@ -1,4 +1,5 @@
 pub(crate) mod bom;
+mod bought_by;
 mod bought_by_size;
 pub(crate) mod bought_once;
 mod cable_ends;

@@ -489,11 +489,11 @@ impl ReportModels {
         c.filter.clear();
         c.sort.clear();
         // The list on screen has what a part is bought by, which its page need not.
-        if id == report::PARTS_LIST {
-            for field in [PartColumn::Supplier, PartColumn::SupplierPartNo, PartColumn::Unit] {
-                if !c.columns.iter().any(|c| c.field == field) {
-                    c.columns.push(report::ReportColumn { field, heading: None });
-                }
+        let bought = [PartColumn::Unit, PartColumn::PackSize];
+        let supplied = [PartColumn::Supplier, PartColumn::SupplierPartNo].into_iter().filter(|_| id == report::PARTS_LIST);
+        for field in supplied.chain(bought) {
+            if !c.columns.iter().any(|c| c.field == field) {
+                c.columns.push(report::ReportColumn { field, heading: None });
             }
         }
         if let Some(by) = by {

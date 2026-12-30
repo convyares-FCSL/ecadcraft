@@ -2,16 +2,31 @@
   "en": {
     "terminal_strips.strips.end_stop_start": "End stop, start",
     "terminal_strips.strips.end_stop_end": "End stop, end",
-    "cmd.stripends": "End Stops and End Plate"
+    "cmd.stripends": "End Stops and End Plate",
+    "cmd.bought": "How It Is Bought",
+    "reports.list.by_the_pack": "pack",
+    "reports.list.by_the_pack_of": "pack ({unit})",
+    "reports.list.how_many_in_a_pack": "How many in a pack",
+    "reports.list.how_bought_works": "Qty counts pieces or metres. Bought by the pack, the Order qty is the whole packs that cover it."
   },
   "fr": {
     "terminal_strips.strips.end_stop_start": "Butée, début",
     "terminal_strips.strips.end_stop_end": "Butée, fin",
-    "cmd.stripends": "Butées et flasque d'extrémité"
+    "cmd.stripends": "Butées et flasque d'extrémité",
+    "cmd.bought": "Mode d'achat",
+    "reports.list.by_the_pack": "paquet",
+    "reports.list.by_the_pack_of": "paquet ({unit})",
+    "reports.list.how_many_in_a_pack": "Combien par paquet",
+    "reports.list.how_bought_works": "La Qté compte des pièces ou des mètres. Achetée par paquet, la Qté à commander est le nombre de paquets entiers qui la couvre."
   },
   "de": {
     "terminal_strips.strips.end_stop_start": "Endhalter, Anfang",
     "terminal_strips.strips.end_stop_end": "Endhalter, Ende",
-    "cmd.stripends": "Endhalter und Abschlussdeckel"
+    "cmd.stripends": "Endhalter und Abschlussdeckel",
+    "cmd.bought": "Einkaufsart",
+    "reports.list.by_the_pack": "Packung",
+    "reports.list.by_the_pack_of": "Packung ({unit})",
+    "reports.list.how_many_in_a_pack": "Wie viele je Packung",
+    "reports.list.how_bought_works": "Die Menge zählt Stück oder Meter. Beim Kauf in Packungen ist die Bestellmenge die Zahl ganzer Packungen, die sie deckt."
   }
 }

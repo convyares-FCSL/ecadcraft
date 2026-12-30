@@ -22,9 +22,9 @@ use crate::commands::run::{Cx, Generic, Outcome, Pages};
 use crate::defaults::bom::{CablesOnBom, WiresOnBom};
 use crate::error::CmdError;
 use crate::locations::designations::{Aspect, Pending};
-use crate::reports::BomRow;
 use crate::reports::bom::*;
 use crate::reports::repeats::Repeats;
+use crate::reports::BomRow;
 use ecad_model::Word;
 use ecad_model::naming::text::TextError;
 use ecad_model::registry::Level;
@@ -465,6 +465,53 @@ pub(crate) struct PartFieldPlan {
     pub message: String,
 }
 
+/// What a change of a part writes on each of its lines.
+#[derive(Clone, Copy)]
+enum Edit<'a> {
+    /// One field, as typed (`None` clears it).
+    Field(PartField, Option<&'a str>),
+    /// How a part counted in metres, or in pieces, is bought.
+    Bought(Buying<'a>),
+}
+
+/// How a part is bought.
+#[derive(Clone, Copy)]
+struct Buying<'a> {
+    /// What it is counted in now. A line of the part counted in the other is another row of the BOM and stays as it is.
+    from_metres: bool,
+    metres: bool,
+    /// The sizes of its packs; none when it is not bought by the pack.
+    packs: Option<&'a str>,
+}
+
+impl Edit<'_> {
+    /// Writes it on `line`; `fixed`: what the line is of says what it is counted in.
+    fn put(self, line: &mut ecad_model::objects::parts::PartLine, fixed: bool) -> Result<(), CmdError> {
+        let b = match self {
+            Edit::Field(field, value) => return put(line, field, value),
+            Edit::Bought(b) => b,
+        };
+        if b.metres != b.from_metres && fixed {
+            let words = if b.from_metres { "in metres" } else { "in pieces" };
+            return Err(CmdError::refused(format!("{} is counted {words} by what it is.", line.manufacturer_part_no().unwrap_or("The part"))));
+        }
+        if !fixed && (line.counted_in() == ItemUnit::Metres) != b.from_metres {
+            return Ok(());
+        }
+        if b.metres != b.from_metres {
+            if !b.metres && !line.count().whole() {
+                return Err(CmdError::refused(format!("The quantity is {}: a count of pieces is whole. Set a whole quantity first.", line.count())));
+            }
+            line.unit = b.metres.then_some(ItemUnit::Metres);
+            if !b.metres {
+                line.stock_length = None;
+            }
+        }
+        line.pack_size = b.packs.map(parse_packs).transpose()?.unwrap_or_default();
+        Ok(())
+    }
+}
+
 /// Field `field` of `line` as typed (`None` clears it).
 fn put(line: &mut ecad_model::objects::parts::PartLine, field: PartField, value: Option<&str>) -> Result<(), CmdError> {
     let key = field.word();
@@ -491,9 +538,7 @@ fn put(line: &mut ecad_model::objects::parts::PartLine, field: PartField, value:
 pub(crate) fn plan_partfield(
     keyed: &crate::reports::accessories::Keyed<'_>, manufacturer_part_no: &str, manufacturer: Option<&str>, field: PartField, value: Option<&str>,
 ) -> Result<PartFieldPlan, CmdError> {
-    use crate::terminal_strips::parts::{Owner as StripOwner, Slot, own, put_all, set_ops};
     use ecad_model::objects::parts::PartLine;
-    let doc = keyed.doc;
     let pn = Some(manufacturer_part_no.trim()).filter(|t| !t.is_empty()).ok_or(CmdError::input("`manufacturer_part_no` is required"))?;
     let value = value.map(str::trim).filter(|v| !v.is_empty());
     put(&mut PartLine::default(), field, value)?;
@@ -505,40 +550,66 @@ pub(crate) fn plan_partfield(
         return Err(CmdError::refused(format!("{pn} is used {} times; at most {} per call.", places.len(), MAX_COMPONENTS * 4)));
     }
     let mut counts: Vec<([&str; 2], usize)> = Vec::new();
-    let mut ops = Vec::new();
-    // The project's defaults change in one op; a device's own part, a connector's halves and a strip's slots in one per
-    // device, planned on the device as `keyed` has it, so its part lines stay.
-    let mut defaults: Vec<(Slot<'_>, PartLine)> = Vec::new();
-    let mut devices: BTreeMap<DeviceId, ecad_model::Device> = BTreeMap::new();
     for t in &places {
         match counts.iter_mut().find(|(what, _)| *what == t.what()) {
             Some((_, n)) => *n += 1,
             None => counts.push((t.what(), 1)),
         }
+    }
+    let ops = write_places(keyed, &[(places.as_slice(), Edit::Field(field, value))])?;
+    let used = |([one, many], n): &([&str; 2], usize)| format!("{n} {}", if *n == 1 { one } else { many });
+    let used = counts.iter().map(used).collect::<Vec<_>>().join(", ");
+    let (n, name) = (places.len(), field.label());
+    let s = if n == 1 { "" } else { "s" };
+    let message = match value {
+        Some(v) => format!("Set {name} {v} on {n} part{s} ({used})."),
+        None => format!("Cleared the {name} of {n} part{s} ({used})."),
+    };
+    Ok(PartFieldPlan { ops, parts: n, message })
+}
+
+/// Each edit written on each of its places; no two edits have a place in common.
+fn write_places(keyed: &crate::reports::accessories::Keyed<'_>, edits: &[(&[PartPlace<'_>], Edit<'_>)]) -> Result<Vec<Op>, CmdError> {
+    use crate::terminal_strips::parts::{Owner as StripOwner, Slot, own, put_all, set_ops};
+    use ecad_model::objects::parts::PartLine;
+    let doc = keyed.doc;
+    let mut ops = Vec::new();
+    // The project's defaults change in one op; a device's own part, a connector's halves and a strip's slots in one per
+    // device, planned on the device as `keyed` has it, so its part lines stay.
+    let mut defaults: Vec<(Slot<'_>, PartLine)> = Vec::new();
+    let mut devices: BTreeMap<DeviceId, ecad_model::Device> = BTreeMap::new();
+    for (t, edit) in edits.iter().flat_map(|(places, edit)| places.iter().map(move |t| (t, *edit))) {
         match t {
             PartPlace::Main(c) => {
                 let Some(d) = keyed.device(*c) else { continue };
                 if let Some(m) = devices.entry(*c).or_insert_with(|| d.clone()).main.as_deref_mut() {
-                    put(m, field, value)?;
+                    edit.put(m, false)?;
                 }
             }
             PartPlace::Half(c, plug) => {
                 let Some(d) = keyed.device(*c) else { continue };
                 if let ecad_model::DeviceType::Connector(x) = &mut devices.entry(*c).or_insert_with(|| d.clone()).device_type {
-                    put(x.half_mut(*plug), field, value)?;
+                    edit.put(x.half_mut(*plug), true)?;
                 }
             }
             PartPlace::Line(c, n) => {
-                let key = part_key(*n, field.of_line());
-                let before = keyed.device(*c).and_then(|x| x.properties.get(&key)).cloned();
-                let after = field_value(doc, *c, field.of_line(), value, false, None)?;
-                if before != after {
-                    ops.push(Op::SetProperty { object: ObjectRef::Device(*c), key, before, after });
-                }
+                let fields = match edit {
+                    Edit::Field(field, value) => vec![(field.of_line(), value.map(str::to_string))],
+                    Edit::Bought(b) => {
+                        let unit = keyed.device(*c).and_then(|x| x.properties.get(&part_key(*n, Field::Unit)));
+                        if unit.is_some_and(|u| u == crate::reports::bom::METRES) != b.from_metres {
+                            continue;
+                        }
+                        let unit = (Field::Unit, b.metres.then(|| crate::reports::bom::METRES.to_string()));
+                        let stock = (!b.metres).then_some((Field::StockLength, None));
+                        [unit, (Field::PackSize, b.packs.map(str::to_string))].into_iter().chain(stock).collect()
+                    }
+                };
+                ops.extend(line_ops(keyed, *c, *n, &fields)?);
             }
             PartPlace::Strip(owner, slot) => {
                 let mut line = own(doc, *owner, slot);
-                put(&mut line, field, value)?;
+                edit.put(&mut line, true)?;
                 match owner {
                     StripOwner::Project => defaults.push((slot.clone(), line)),
                     StripOwner::Strip(c) => {
@@ -550,20 +621,20 @@ pub(crate) fn plan_partfield(
             PartPlace::Item(id) => {
                 let Some(before) = doc.loose_parts().get(id) else { continue };
                 let mut after = before.clone();
-                put(&mut after.part, field, value)?;
+                edit.put(&mut after.part, false)?;
                 ops.extend((after != *before).then(|| Op::ModifyLoosePart { id: *id, before: before.clone(), after }));
             }
             PartPlace::Enclosure(id) => {
                 let Some(before) = doc.enclosures().get(id) else { continue };
                 let mut after = before.clone();
-                put(&mut after.part, field, value)?;
+                edit.put(&mut after.part, true)?;
                 ops.extend((after != *before).then(|| Op::ModifyEnclosure { id: *id, before: before.clone(), after }));
             }
             PartPlace::PanelItem(id) => {
                 let Some(before) = doc.panel_items().get(id) else { continue };
                 let mut after = before.clone();
                 if let Some(part) = panel_part_mut(&mut after.kind) {
-                    put(part, field, value)?;
+                    edit.put(part, true)?;
                 }
                 ops.extend((after != *before).then(|| Op::ModifyPanelItem { id: *id, before: before.clone(), after }));
             }
@@ -575,15 +646,74 @@ pub(crate) fn plan_partfield(
     });
     ops.splice(0..0, changed);
     ops.extend(set_ops(doc, StripOwner::Project, defaults)?);
-    let used = |([one, many], n): &([&str; 2], usize)| format!("{n} {}", if *n == 1 { one } else { many });
-    let used = counts.iter().map(used).collect::<Vec<_>>().join(", ");
-    let (n, name) = (places.len(), field.label());
-    let s = if n == 1 { "" } else { "s" };
-    let message = match value {
-        Some(v) => format!("Set {name} {v} on {n} part{s} ({used})."),
-        None => format!("Cleared the {name} of {n} part{s} ({used})."),
+    Ok(ops)
+}
+
+/// What `bought` records and says.
+pub(crate) struct BoughtPlan {
+    pub ops: Vec<Op>,
+    pub message: String,
+}
+
+/// `bought`: how the parts of `rows` are bought, on every line that buys them. A row with a part number is written wherever
+/// that part is used, as `partfield` writes; one without, on what it lists.
+///
+/// # Errors
+/// A row of the wires and cables, a unit what it is of does not take, or packs that do not read.
+fn plan_bought(keyed: &crate::reports::accessories::Keyed<'_>, rows: &[BomRow], by: BoughtBy, packs: Option<&str>) -> Result<BoughtPlan, CmdError> {
+    use crate::reports::Owner;
+    let packs = packs.map(str::trim).filter(|p| !p.is_empty());
+    match (by, packs) {
+        (BoughtBy::Pack, None) => return Err(CmdError::input("Say how many are in a pack, `pack_size`: 10, or 1, 5, 10.")),
+        (BoughtBy::Each | BoughtBy::Metres, Some(_)) => return Err(CmdError::input("`pack_size` is for a part bought by the pack.")),
+        _ => {}
+    }
+    let mut names = Vec::new();
+    let mut edits: Vec<(Vec<PartPlace<'_>>, Edit<'_>)> = Vec::new();
+    let mut seen = std::collections::BTreeSet::new();
+    for r in rows {
+        if r.section == ecad_model::objects::bom::Section::WiresAndCables {
+            return Err(CmdError::refused(format!("{} is bought as its wire type or cable says. Change it there.", r.name())));
+        }
+        let metres = match by {
+            BoughtBy::Each => false,
+            BoughtBy::Metres => true,
+            BoughtBy::Pack => r.metres || r.stock.is_some(),
+        };
+        let buying = Buying { from_metres: r.metres || r.stock.is_some(), metres, packs };
+        let places = match r.manufacturer_part_no.as_deref() {
+            Some(pn) => part_places(keyed, pn, Some(r.manufacturer.as_deref().unwrap_or_default())),
+            None => {
+                let place = |(o, line): &(Owner, u8)| match o {
+                    Owner::Device(d) if *line == 0 => Some(PartPlace::Main(*d)),
+                    Owner::Device(d) => Some(PartPlace::Line(*d, *line)),
+                    Owner::Loose(i) => Some(PartPlace::Item(*i)),
+                    Owner::Enclosure(e) => Some(PartPlace::Enclosure(*e)),
+                    Owner::PanelItem(i) => Some(PartPlace::PanelItem(*i)),
+                    Owner::Gland(..) | Owner::Ferrules(_) => None,
+                };
+                r.entries.iter().filter_map(place).collect()
+            }
+        };
+        if places.is_empty() {
+            return Err(CmdError::refused(format!("How {} is bought is said where its part is kept, not in this list.", r.name())));
+        }
+        // Two rows of one part (at two locations) write the same.
+        let word = |t: &Option<String>| t.as_deref().unwrap_or_default().trim().to_lowercase();
+        if r.manufacturer_part_no.is_none() || seen.insert((word(&r.manufacturer_part_no), word(&r.manufacturer), buying.from_metres)) {
+            names.push(r.name());
+            edits.push((places, Edit::Bought(buying)));
+        }
+    }
+    let edits: Vec<_> = edits.iter().map(|(places, edit)| (places.as_slice(), *edit)).collect();
+    let ops = write_places(keyed, &edits)?;
+    let what = match (by, packs) {
+        (BoughtBy::Each, _) => "each".to_string(),
+        (BoughtBy::Metres, _) => "by the metre".to_string(),
+        (BoughtBy::Pack, p) => format!("by the pack of {}", p.unwrap_or_default()),
     };
-    Ok(PartFieldPlan { ops, parts: n, message })
+    let who = if let [one] = names.as_slice() { one.clone() } else { format!("{} parts", names.len()) };
+    Ok(BoughtPlan { ops, message: format!("{who}: bought {what}.") })
 }
 
 /// The part of what is on a face, when it is bought.
@@ -1167,14 +1297,101 @@ impl Generic for Partfield {
     }
 }
 
-/// Sets the Order qty of one BOM row: a pack size the part comes in, whose packs are counted again when the row's Qty
+/// One row of the BOM, or several.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(untagged)]
+pub enum Rows {
+    /// Several.
+    Many(Vec<BomRowId>),
+    /// One.
+    One(BomRowId),
+}
+
+impl Rows {
+    /// Each of them once.
+    fn each(self) -> std::collections::BTreeSet<BomRowId> {
+        match self {
+            Rows::Many(v) => v.into_iter().collect(),
+            Rows::One(r) => [r].into(),
+        }
+    }
+}
+
+ecad_model::word_enum! {
+    /// How a part is bought.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum BoughtBy {
+        /// One by one: its Qty counts pieces.
+        Each,
+        /// By the metre: its Qty is a length.
+        #[strum(serialize = "m")]
+        Metres,
+        /// By the pack: its Qty counts what it did, and what is ordered is the whole packs that cover it.
+        Pack,
+    }
+}
+
+/// Sets how the parts of BOM rows are bought: each, by the metre, or by the pack, which alone has a pack size. It is written
+/// wherever the part is used. One transaction.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct BoughtParams {
+    /// The row, as `bom` gives it in `row`, or a list of them.
+    pub row: Rows,
+    /// `each`, `m` or `pack`.
+    pub by: BoughtBy,
+    /// By the pack: the sizes it is sold in, `10` or `1, 5, 10`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pack_size: Option<TextOrNumber>,
+}
+
+/// What `bought` answers.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct BoughtReply {
+    /// Whether anything changed.
+    pub changed: bool,
+    /// What was done, in words.
+    pub message: String,
+}
+
+impl Reply for BoughtReply {}
+
+/// `bought`: how parts of the BOM are bought.
+pub enum Bought {}
+impl Request for Bought {
+    const ID: &'static str = "bought";
+    type Params = BoughtParams;
+    type Reply = BoughtReply;
+}
+
+/// The refusal when the BOM has no row a call names.
+fn no_row() -> CmdError {
+    CmdError::not_found("BOM row", "The BOM has no such row now. Take `row` from the row as `bom` gives it.")
+}
+
+impl Generic for Bought {
+    const TITLE: &'static str = "How It Is Bought";
+
+    fn run(p: BoughtParams, cx: &mut Cx<'_>) -> Result<Outcome<BoughtReply>, CmdError> {
+        let models = cx.derived.reports(cx.doc);
+        let rows = models.bom_rows_named(cx.doc, &p.row.each()).ok_or_else(no_row)?;
+        // The part-line rules read numbered keys: planned on the devices written out so, read back into accessories.
+        let keyed = crate::reports::accessories::keyed(cx.doc, None);
+        let mut plan = plan_bought(&keyed, &rows, p.by, p.pack_size.map(|t| t.text()).as_deref())?;
+        plan.ops = crate::reports::accessories::fold(&keyed, plan.ops)?;
+        let reply = BoughtReply { changed: !plan.ops.is_empty(), message: plan.message };
+        Ok(echoed(Outcome::edit_if_any("How it is bought", plan.ops, reply)))
+    }
+}
+
+/// Sets the Order qty of BOM rows: a pack size the part comes in, whose packs are counted again when the row's Qty
 /// changes, or an order of your own, which stays (when the Qty is another one, the BOM and Checks say so). Null: the
 /// smallest pack the part comes in again. One transaction.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct BomorderParams {
-    /// The row, as `bom` gives it in `row`.
-    pub row: BomRowId,
+    /// The row, as `bom` gives it in `row`, or a list of them: each gets the order.
+    pub row: Rows,
     /// A pack size of the row (`packs of 5`; `packs of 1`: singly), or your own: a quantity (`12`, `30 m`) or words (`1 x 25 m
     /// reel`). Null clears it.
     #[serde(deserialize_with = "nullable")]
@@ -1187,7 +1404,7 @@ pub struct BomorderParams {
 pub struct BomorderReply {
     /// Whether anything changed.
     pub changed: bool,
-    /// The Order qty as the row shows it now; absent when the row is not on the BOM.
+    /// The Order qty as the row, or the first of several, shows it now; absent when the row is not on the BOM.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub order: Option<String>,
     /// What was done, in words.
@@ -1210,28 +1427,39 @@ impl Generic for Bomorder {
 
     fn run(p: BomorderParams, cx: &mut Cx<'_>) -> Result<Outcome<BomorderReply>, CmdError> {
         let models = cx.derived.reports(cx.doc);
-        let found = models.bom_row(cx.doc, &p.row);
-        let before = cx.doc.bom_orders().get(&p.row).cloned();
+        let rows = p.row.each();
         let text = p.order.flatten().map(|t| t.text()).filter(|t| !t.trim().is_empty());
-        let name = found.as_ref().map_or_else(|| p.row.part.words(), BomRow::name);
-        let Some(text) = text else {
-            let message =
-                if before.is_some() { format!("{name}: Order qty cleared.") } else { format!("{name}: nothing is kept for its Order qty.") };
-            let reply = BomorderReply { changed: before.is_some(), order: found.map(|r| BomRow { order: None, ..r }.order_text()), message };
-            let ops = before.map(|b| Op::SetBomOrder { row: Box::new(p.row), before: Some(b), after: None });
-            return Ok(echoed(Outcome::edit_if_any("Clear order quantity", ops.into_iter().collect(), reply)));
-        };
-        let mut row =
-            found.ok_or_else(|| CmdError::not_found("BOM row", "The BOM has no such row now. Take `row` from the row as `bom` gives it."))?;
-        let order = row
-            .order_said(&text)
-            .ok_or_else(|| CmdError::refused(format!("The Order qty is more than 0, or one line of at most {MAX_ORDER} characters.")))?;
-        let changed = before.as_ref() != Some(&order);
-        row.order = Some(order.clone());
-        let shown = row.order_text();
-        let message = if changed { format!("{name}: Order qty {shown}.") } else { format!("{name}: the Order qty is already {shown}.") };
-        let ops = if changed { vec![Op::SetBomOrder { row: Box::new(p.row), before, after: Some(order) }] } else { Vec::new() };
-        Ok(echoed(Outcome::edit_if_any("Order quantity", ops, BomorderReply { changed, order: Some(shown), message })))
+        let clearing = text.is_none();
+        let (mut ops, mut said, mut shown) = (Vec::new(), Vec::new(), None);
+        for id in rows {
+            let found = models.bom_row(cx.doc, &id);
+            let before = cx.doc.bom_orders().get(&id).cloned();
+            let name = found.as_ref().map_or_else(|| id.part.words(), BomRow::name);
+            let Some(text) = &text else {
+                said.push(if before.is_some() {
+                    format!("{name}: Order qty cleared.")
+                } else {
+                    format!("{name}: nothing is kept for its Order qty.")
+                });
+                shown = shown.or(found.map(|r| BomRow { order: None, ..r }.order_text()));
+                ops.extend(before.map(|b| Op::SetBomOrder { row: Box::new(id), before: Some(b), after: None }));
+                continue;
+            };
+            let mut row = found.ok_or_else(no_row)?;
+            let order = row
+                .order_said(text)
+                .ok_or_else(|| CmdError::refused(format!("The Order qty is more than 0, or one line of at most {MAX_ORDER} characters.")))?;
+            let changed = before.as_ref() != Some(&order);
+            row.order = Some(order.clone());
+            let now = row.order_text();
+            said.push(if changed { format!("{name}: Order qty {now}.") } else { format!("{name}: the Order qty is already {now}.") });
+            shown = shown.or(Some(now));
+            if changed {
+                ops.push(Op::SetBomOrder { row: Box::new(id), before, after: Some(order) });
+            }
+        }
+        let reply = BomorderReply { changed: !ops.is_empty(), order: shown, message: said.join(" ") };
+        Ok(echoed(Outcome::edit_if_any(if clearing { "Clear order quantity" } else { "Order quantity" }, ops, reply)))
     }
 }
 

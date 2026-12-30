@@ -730,7 +730,7 @@ fn most<'a>(v: impl Iterator<Item = &'a str>) -> Option<String> {
 }
 
 /// The word people read for a quantity counted in pieces.
-pub(crate) const EACH: &str = "each";
+pub const EACH: &str = "each";
 /// A part line under its device.
 const NESTED: &str = "  \u{21b3} {description}";
 
