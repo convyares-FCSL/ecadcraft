@@ -8,8 +8,9 @@
 //! - It is held against the drawing after every change. What is wrong is said at its field, and **Use** waits until nothing is.
 //! - It holds for every device drawn with the symbol, or for one, which comes before the symbol's.
 //! - Its contacts are tried beside it ([`shown`]), without the circuit.
-//! - **Use** puts it with the settings of the project ([`super::lists::View`]), the window's own state, and begins the trial again where
-//!   there is one. One that a test brings is shown as the test's until it is taken over into the settings.
+//! - **Use** stores it with the symbol in the project, in one step, when it is for every device with it. For one device alone it goes with the
+//!   settings of the trials ([`super::lists::View`]), the window's own state, and the form says which. The trial begins again where there is one.
+//! - One that a test brings is shown as the test's until it is taken over.
 
 mod draft;
 mod form;
@@ -18,9 +19,11 @@ pub(crate) mod words;
 
 use std::collections::BTreeMap;
 
+use ecad_electrical::commands::run::Generic;
 use ecad_engine::simulation::drawn::Drawn;
 use ecad_engine::simulation::given::Asked;
 use ecad_model::{DeviceId, Word};
+use ecad_simulation::give::{Givekind, GivekindParams, GivenForm};
 use ecad_simulation::script::Wrong;
 use ecad_simulation::setup::Setup;
 use ecad_simulation::setup::kinds::{FunctionKind, GivenKind, Of};
@@ -186,7 +189,14 @@ impl Giving {
             }
         }
         let of = self.of();
-        let wrong = self.whole().map(|form| drawn.wrong_in(&form)).unwrap_or_default();
+        let wrong = |form: GivenKind| {
+            let mut wrong = drawn.wrong_in(&form);
+            // The device can have a label of its own for a point.
+            let labels = self.asked.drawn.as_ref().filter(|_| self.for_all).and_then(|d| form.to_stored(d).err()).unwrap_or_default();
+            wrong.extend(labels.into_iter().filter(|why| wrong.is_empty() && matches!(why, Wrong::NotOnSymbol { .. })).collect::<Vec<_>>());
+            wrong
+        };
+        let wrong = self.whole().map(wrong).unwrap_or_default();
         let whose: Vec<usize> = wrong.iter().map(|why| self.whose(why)).collect();
         for (i, function) in self.functions.iter_mut().enumerate() {
             let own = wrong.iter().zip(&whose).filter(|(_, of)| **of == i).map(|(why, _)| why.clone());
@@ -257,6 +267,7 @@ impl App {
         let all = kinds_over(&own, &script.setup.kinds);
         let given = reading.drawn.given_to(device, &all).cloned();
         let of_test = given.as_ref().filter(|g| !own.contains(g)).map(|_| script.test.clone());
+        let given = given.or_else(|| asked.stored());
         self.simulation.giving = Giving::new(&reading.drawn, asked, given, of_test).map(Box::new);
     }
 
@@ -304,14 +315,33 @@ impl App {
         self.simulation.giving = Some(giving);
     }
 
-    /// Keeps `made` with the settings, in place of what was said there for the same, and begins the trial again.
+    /// Stores `made` with its symbol, or keeps it with the settings when it is for one device, in place of what was said there for the same.
+    /// The trial begins again.
     fn use_kind(&mut self, made: GivenKind, asked: &Asked) {
         let mut setup = self.simulation_view().setup;
         let own = Of::Device(asked.held());
         // What this one device was given would be heard before what its symbol is given now.
         setup.kinds.retain(|k| !k.of.is(&made.of) && !(matches!(made.of, Of::Symbol(_)) && k.of.is(&own)));
-        setup.kinds.push(made);
-        self.use_settings(setup);
+        let Of::Symbol(name) = &made.of else {
+            setup.kinds.push(made);
+            self.use_settings(setup);
+            return;
+        };
+        let is_new = asked.stored().as_ref() != Some(&made);
+        let params = GivekindParams { symbol: Some(name.clone()), kind: Some(GivenForm::of(&made)), ..GivekindParams::default() };
+        let (is_on, is_running) = (self.simulation.is_on, self.simulation.now.is_running);
+        if is_on {
+            // The project does not change while it is tried.
+            self.stop_simulation();
+        }
+        let refused = if is_new { self.run_typed::<Givekind>(&params) } else { None };
+        match refused {
+            Some(why) => self.refuse(crate::text::label(Givekind::TITLE), why, None),
+            None => self.set_settings(setup),
+        }
+        if is_on {
+            self.start_simulation(is_running);
+        }
     }
 
     /// Changes the settings, and begins the trial again where there is one.
@@ -420,6 +450,11 @@ impl Giving {
             did.changed |= self.for_all != (at == 0);
             self.for_all = at == 0;
         });
+        prim::body(
+            ui,
+            if self.for_all && for_all.is_some() { tr!("simulation.kind.kept_in_symbol") } else { tr!("simulation.kind.kept_here") },
+            true,
+        );
         self.tabs(ui, did);
         let is_further = self.open > 0;
         let Some(function) = self.functions.get_mut(self.open) else { return };

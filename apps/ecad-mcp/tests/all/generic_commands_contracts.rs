@@ -487,6 +487,7 @@ const PAGES_AND_STYLES: &[(&str, Params)] = &[
         note(c);
         json!({"find": "drain", "replace": "feed"})
     }),
+    ("givekind", |_, f| json!({"device": f.coil, "kind": {"is": "timer", "timing": "on_delay", "time_ms": 5000}})),
     ("deviceimages", |c, f| json!({"device": f.coil, "images": [image(c)]})),
     ("panelnote", |c, _| {
         enclosure(c);

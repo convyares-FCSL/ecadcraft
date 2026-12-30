@@ -240,9 +240,17 @@ when it is as usual. Nothing of it is stored in the project.
 
 ### What a device is
 
-An own symbol, or an edited copy of a built-in one, does not say what its device does. `kinds` in `setup` says it for a trial, for every device
-with a symbol (`"symbol": "safety_relay_31"`, the name that `kinds` in the answer has) or for one (`"device": "-K3"`). One for a device comes
-before one for its symbol, and both before what is drawn. Nothing of it is stored in the project.
+A new symbol of your own does not say what its device does until it is told. `givekind` stores it in the project, and undo takes it back:
+
+- `{"symbol": "safety_relay_31", "kind": {"is": "safety_relay", …}}` for every device drawn with the symbol. Its placed copies are updated.
+- `{"device": "-K3", "kind": {"is": "timer", "timing": "on_delay", "time_ms": 8000}}` for one device: its kind and figures alone, as its points
+  and contacts are its symbol's. `is` can be left out. With `"part": true` its main part says it.
+- With no `kind` what was said there goes. The device comes before its part, and that before the symbol. `wrong` in the answer says what a device
+  lacks to be of its kind; it is grey until that is right.
+
+`kinds` in `setup` says it for one trial and stores nothing, for every device with a symbol (`"symbol": "safety_relay_31"`, the name that `kinds`
+in the answer has) or for one (`"device": "-K3"`). One for a device comes before one for its symbol, and both before what is stored. The forms are
+the same.
 
 ```json
 { "kinds": [

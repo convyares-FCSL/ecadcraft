@@ -271,9 +271,9 @@
     "simulation.kind.kind": "Kind",
     "simulation.kind.for_all": "Every device with this symbol ({count})",
     "simulation.kind.for_one": "Only {name}",
-    "simulation.kind.of_test": "The test \"{test}\" says this. The settings do not.",
+    "simulation.kind.of_test": "The test \"{test}\" says this.",
     "simulation.kind.by_test": "by the test \"{test}\"",
-    "simulation.kind.take_over": "Take over into the settings",
+    "simulation.kind.take_over": "Take it over",
     "simulation.kind.filled_in": "Filled in from the marks of its points. Check it.",
     "simulation.kind.a_guess": "Taken from the marks of its points",
     "simulation.kind.unnamed": {
@@ -331,7 +331,7 @@
     "simulation.kind.joined": "Joined: {points}",
     "simulation.kind.apart": "Apart: {points}",
     "simulation.kind.given": "Given kinds",
-    "simulation.kind.given_how": "What you said that devices are, where the drawing does not say it.",
+    "simulation.kind.given_how": "What you said that single devices are. What a symbol does is stored with it, in the project.",
     "simulation.kind.none_given": "No kind was given yet.",
     "simulation.kind.symbol_n": {
       "one": "{name}, {n} device",
@@ -756,9 +756,9 @@
     "simulation.kind.kind": "Genre",
     "simulation.kind.for_all": "Tous les appareils avec ce symbole ({count})",
     "simulation.kind.for_one": "Seulement {name}",
-    "simulation.kind.of_test": "Le test « {test} » l'indique, pas les réglages.",
+    "simulation.kind.of_test": "Le test « {test} » l'indique.",
     "simulation.kind.by_test": "par le test « {test} »",
-    "simulation.kind.take_over": "Reprendre dans les réglages",
+    "simulation.kind.take_over": "Reprendre",
     "simulation.kind.filled_in": "Rempli d'après les repères de ses points. Vérifiez-le.",
     "simulation.kind.a_guess": "Tiré des repères de ses points",
     "simulation.kind.unnamed": {
@@ -816,7 +816,7 @@
     "simulation.kind.joined": "Reliés : {points}",
     "simulation.kind.apart": "Séparés : {points}",
     "simulation.kind.given": "Genres donnés",
-    "simulation.kind.given_how": "Ce que vous avez indiqué des appareils, là où le dessin ne le dit pas.",
+    "simulation.kind.given_how": "Ce que vous avez indiqué pour un appareil seul. Ce que fait un symbole est enregistré avec lui, dans le projet.",
     "simulation.kind.none_given": "Aucun genre n'a encore été donné.",
     "simulation.kind.symbol_n": {
       "one": "{name}, {n} appareil",
@@ -1241,9 +1241,9 @@
     "simulation.kind.kind": "Art",
     "simulation.kind.for_all": "Alle Betriebsmittel mit diesem Symbol ({count})",
     "simulation.kind.for_one": "Nur {name}",
-    "simulation.kind.of_test": "Das sagt der Test „{test}“, nicht die Einstellungen.",
+    "simulation.kind.of_test": "Das sagt der Test „{test}“.",
     "simulation.kind.by_test": "durch den Test „{test}“",
-    "simulation.kind.take_over": "In die Einstellungen übernehmen",
+    "simulation.kind.take_over": "Übernehmen",
     "simulation.kind.filled_in": "Aus den Bezeichnungen der Anschlüsse ausgefüllt. Bitte prüfen.",
     "simulation.kind.a_guess": "Aus den Bezeichnungen der Anschlüsse",
     "simulation.kind.unnamed": {
@@ -1301,7 +1301,7 @@
     "simulation.kind.joined": "Verbunden: {points}",
     "simulation.kind.apart": "Getrennt: {points}",
     "simulation.kind.given": "Angegebene Arten",
-    "simulation.kind.given_how": "Was Sie zu Betriebsmitteln angegeben haben, wo die Zeichnung nichts sagt.",
+    "simulation.kind.given_how": "Was Sie zu einzelnen Betriebsmitteln angegeben haben. Was ein Symbol tut, ist mit ihm im Projekt gespeichert.",
     "simulation.kind.none_given": "Noch wurde keine Art angegeben.",
     "simulation.kind.symbol_n": {
       "one": "{name}, {n} Betriebsmittel",

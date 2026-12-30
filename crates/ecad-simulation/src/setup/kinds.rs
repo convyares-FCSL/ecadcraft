@@ -20,7 +20,7 @@
 
 mod json;
 mod proposals;
-mod stored;
+pub(crate) mod stored;
 
 use std::collections::{BTreeMap, BTreeSet};
 

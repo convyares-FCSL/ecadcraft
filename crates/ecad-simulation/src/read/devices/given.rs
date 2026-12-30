@@ -22,6 +22,7 @@ use super::super::super::model::{
 };
 use super::super::super::names::{device_names, device_of};
 use super::super::super::script::Wrong;
+use super::super::super::setup::kinds::stored::{said_over, usual_moves};
 use super::super::super::setup::kinds::{Asks, FunctionKind, GivenWay, Of, PointUse, Resets, WayMoves, no_ways};
 use super::super::super::signals::{Carries, Span, carries};
 use super::*;
@@ -138,7 +139,7 @@ impl<'s> Drawn<'s, '_> {
             return None;
         }
         let own = self.symbols.iter().find(kind).or_else(|| self.symbols.iter().find(|s| !self.is_contact(s))).or(self.symbols.first())?;
-        let mut stored = says(own).cloned().unwrap_or_default().with(&self.said);
+        let mut stored = said_over(&says(own).cloned().unwrap_or_default(), &self.said);
         self.with_typed(&mut stored.main.figures, own);
         let of = Of::Device(Held::from(""));
         let form = GivenKind::of_stored(&of, &stored, &|key| key.to_string())?;
@@ -267,20 +268,14 @@ impl<'s> Drawn<'s, '_> {
 
     fn given_ways(&self, kind: &GivenKind, at: &At) -> Vec<Way> {
         let mut out = Vec::new();
-        for GivenWay { pole, points, power, moves, closed_in } in &kind.ways {
+        for GivenWay { pole, points, power, moves: said, closed_in } in &kind.ways {
             let end = |i: usize| self.source.at(*at.get(points.get(i)?.trim())?);
             let turns = kind.is == FunctionKind::Selector;
             let closed_in = Positions::of(closed_in);
             let apart: Vec<u32> = (0..kind.positions.unwrap_or_default()).filter(|p| !closed_in.has(*p)).collect();
             let mut add = |ends: [Option<Point>; 2], closed_at_rest: bool, positions: Positions| {
                 let [Some(a), Some(b)] = ends else { return };
-                let moves = match moves {
-                    _ if turns => Moves::InPositions(positions),
-                    WayMoves::WithDevice => Moves::WithDevice,
-                    WayMoves::OnTrip => Moves::OnTrip,
-                    WayMoves::Never => Moves::Never,
-                    WayMoves::AfterItsTime => Moves::AfterItsTime,
-                };
+                let moves = if turns { Moves::InPositions(positions) } else { moves(*said) };
                 let closed_at_rest = if turns { positions.has(0) } else { closed_at_rest || moves == Moves::Never };
                 out.push(Way { ends: [a, b], closed_at_rest, moves, power: *power });
             };
@@ -456,30 +451,15 @@ impl<'s> Drawn<'s, '_> {
 
 /// When the poles and the contacts of a device that is `is` move, where nothing says it.
 fn moves_of(is: FunctionKind) -> (Moves, Moves) {
-    match is {
-        FunctionKind::OverloadRelay => (Moves::Never, Moves::OnTrip),
-        FunctionKind::Timer => (Moves::WithDevice, Moves::AfterItsTime),
-        FunctionKind::Passthrough
-        | FunctionKind::Disconnect
-        | FunctionKind::Breaker
-        | FunctionKind::Fuse
-        | FunctionKind::ResidualCurrentDevice
-        | FunctionKind::Button
-        | FunctionKind::Switch
-        | FunctionKind::Selector
-        | FunctionKind::Sensor
-        | FunctionKind::SwitchedSensor
-        | FunctionKind::Transmitter
-        | FunctionKind::Relay
-        | FunctionKind::LatchingRelay
-        | FunctionKind::PulseRelay
-        | FunctionKind::SafetyRelay
-        | FunctionKind::PowerSupply
-        | FunctionKind::Lamp
-        | FunctionKind::Motor
-        | FunctionKind::Load
-        | FunctionKind::Drive
-        | FunctionKind::ShuntRelease
-        | FunctionKind::UndervoltageRelease => (Moves::WithDevice, Moves::WithDevice),
+    let (poles, contacts) = usual_moves(is);
+    (moves(poles), moves(contacts))
+}
+
+fn moves(said: WayMoves) -> Moves {
+    match said {
+        WayMoves::WithDevice => Moves::WithDevice,
+        WayMoves::OnTrip => Moves::OnTrip,
+        WayMoves::Never => Moves::Never,
+        WayMoves::AfterItsTime => Moves::AfterItsTime,
     }
 }

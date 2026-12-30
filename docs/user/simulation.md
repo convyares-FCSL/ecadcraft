@@ -125,16 +125,20 @@ Say what it is, once for each symbol. For a safety relay:
    small ring until you change it. Check it against the data sheet.
 5. Fill in what is missing. It is said at its field, in red, and **Use** waits for it.
 6. Under **Try it** press **Alternative**: the contacts that are joined then are green on the symbol. In **Default** the others are.
-7. Choose whether it is for **every device with this symbol** or only for this one, and press **Use**. The trial begins again.
+7. Choose whether it is for **every device with this symbol** or only for this one, and press **Use**. The trial begins again. Under the choice
+   stands where it is kept: for every device it is stored with the symbol, in the project, so that anyone who opens it can try the circuit.
+   It is one step, and Undo takes it back. For one device alone it is kept on this computer.
 8. Do the same with the emergency stop: **Switch or emergency stop**, which stays when it is pressed, with its contacts closed by default.
 9. Press the reset button. The relay is in, and the contactors behind it follow.
 
 - **A figure you leave out** is the one typed on the device. Where there is none it works at any voltage, and its amps are left out.
 - **A selector:** type how many positions it has, and tick for each contact the positions it is closed in. They are counted from 0.
-- **To change it,** right-click the device and choose **Change its kind…**, or press **Change…** in **Manage ▸
-  Settings ▸ Given kinds**. **Take off** makes the device pale again.
-- **A test can bring kinds of its own.** The form says so, with **Take over into the settings** to have them for every trial.
+- **To change it,** right-click the device and choose **Change its kind…**. One that is for a single device is also in **Manage ▸ Settings ▸
+  Given kinds**: **Change…** opens it, and **Take off** has the device be again what its symbol says.
+- **A test can bring kinds of its own.** The form says so, with **Take it over** to have them for every trial.
 - What you give one device comes before what you give its symbol.
+- **A part and a device** can say a kind and figures too, as the time of one timer. The device comes first, then its part, then its symbol.
+  An agent stores these; there is no field for them yet. Where a part and a symbol say different kinds, [Checks](checks/devices.md) has a row.
 
 A card of a PLC is known from its slot, and needs none of this.
 
@@ -406,7 +410,7 @@ otherwise it says so, with **Begin again**.
 - **Not part of the simulation:** each device nothing is known of, its symbol, and what is missing. **Go to** shows it on its page, and **Give it a
   kind…** says [what it is](#tell-it-what-your-own-symbols-are). **Checks** has the worst check of the drawing on the device, as in
   [every list](workspace.md#the-checks-column). A click on it opens the Checks screen, and ends the trial.
-- **Given kinds:** what you said that devices are, and what the open test says, each with how many devices it is for.
+- **Given kinds:** what you said that single devices are, and what the open test says, each with how many devices it is for.
 - **The figures it works with:** how long a contactor takes, when a breaker trips. Each has the usual figure beside it, and **Usual again**
   brings it back.
 
@@ -473,8 +477,9 @@ stands between them.
 
 ## What is kept, and where
 
-Nothing of the simulation is in the project. Operate and Watch, the rows of the graph, the settings with the supply and the given kinds, your tests and
-their results with their graphs are kept for you on this computer, for each project, and are there next time. To give a test to someone else, save it to a file.
+What a symbol does is stored with it, in the project. A run, a click, a fault and a result never are. Operate and Watch, the rows of the graph, the
+settings with the supply and the kinds of single devices, your tests and their results with their graphs are kept for you on this computer, for each
+project, and are there next time. To give a test to someone else, save it to a file.
 
 ## What it does not do
 

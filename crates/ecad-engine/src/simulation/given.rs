@@ -158,6 +158,12 @@ impl Drawn {
 }
 
 impl Asked {
+    /// What its symbol says it is, as the project stores it.
+    pub fn stored(&self) -> Option<GivenKind> {
+        let (name, _) = self.symbol.as_ref()?;
+        GivenKind::of_symbol(&Of::Symbol(name.clone()), self.drawn.as_ref()?)
+    }
+
     /// The device as a kind is given for it.
     pub fn held(&self) -> Held<DeviceId> {
         Held { name: self.name.clone(), id: Some(self.device) }

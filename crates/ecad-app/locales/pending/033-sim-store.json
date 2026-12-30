@@ -4,20 +4,29 @@
     "checks.which.who_its_part_says_part_its_symbol": "{who}: its part says {part}, its symbol {symbol}; the part's holds",
     "simulation.said.the_kind_it_was_given_does_not": "The kind it was given does not fit its symbol: something that kind cannot do without is not said there. So it lets nothing through. Give its symbol the points and contacts of that kind, or give it another one",
     "simulation.said.the_symbol_symbol_has_several_points_called": "the symbol {symbol} has several points called {point}: which is meant is not known. Give each a name of its own",
-    "simulation.said.the_symbol_symbol_has_no_point_called": "the symbol {symbol} has no point called {point}"
+    "simulation.said.the_symbol_symbol_has_no_point_called": "the symbol {symbol} has no point called {point}",
+    "simulation.kind.kept_in_symbol": "Stored with the symbol, in the project",
+    "simulation.kind.kept_here": "Kept on this computer with the settings of the simulation, not in the project",
+    "cmd.givekind": "Give a Kind"
   },
   "fr": {
     "checks.kind.kinds_differ": "L'article et le symbole disent des types différents",
     "checks.which.who_its_part_says_part_its_symbol": "{who} : son article dit {part}, son symbole {symbol} ; c'est l'article qui compte",
     "simulation.said.the_kind_it_was_given_does_not": "Le type qui lui a été donné ne convient pas à son symbole : il y manque quelque chose dont ce type a besoin. Il ne laisse donc rien passer. Donnez à son symbole les bornes et les contacts de ce type, ou donnez-lui un autre type",
     "simulation.said.the_symbol_symbol_has_several_points_called": "le symbole {symbol} a plusieurs bornes appelées {point} : on ne sait pas laquelle est voulue. Donnez à chacune son propre nom",
-    "simulation.said.the_symbol_symbol_has_no_point_called": "le symbole {symbol} n'a pas de borne appelée {point}"
+    "simulation.said.the_symbol_symbol_has_no_point_called": "le symbole {symbol} n'a pas de borne appelée {point}",
+    "simulation.kind.kept_in_symbol": "Enregistré avec le symbole, dans le projet",
+    "simulation.kind.kept_here": "Gardé sur cet ordinateur avec les réglages de la simulation, pas dans le projet",
+    "cmd.givekind": "Donner un type"
   },
   "de": {
     "checks.kind.kinds_differ": "Artikel und Symbol nennen verschiedene Arten",
     "checks.which.who_its_part_says_part_its_symbol": "{who}: sein Artikel sagt {part}, sein Symbol {symbol}; es gilt der Artikel",
     "simulation.said.the_kind_it_was_given_does_not": "Die Art, die ihm gegeben wurde, passt nicht zu seinem Symbol: Dort fehlt etwas, ohne das diese Art nicht auskommt. Deshalb lässt es nichts durch. Geben Sie seinem Symbol die Anschlüsse und Kontakte dieser Art, oder geben Sie ihm eine andere",
     "simulation.said.the_symbol_symbol_has_several_points_called": "das Symbol {symbol} hat mehrere Anschlüsse namens {point}: Welcher gemeint ist, ist nicht bekannt. Geben Sie jedem einen eigenen Namen",
-    "simulation.said.the_symbol_symbol_has_no_point_called": "das Symbol {symbol} hat keinen Anschluss namens {point}"
+    "simulation.said.the_symbol_symbol_has_no_point_called": "das Symbol {symbol} hat keinen Anschluss namens {point}",
+    "simulation.kind.kept_in_symbol": "Mit dem Symbol im Projekt gespeichert",
+    "simulation.kind.kept_here": "Auf diesem Computer bei den Einstellungen der Simulation, nicht im Projekt",
+    "cmd.givekind": "Art angeben"
   }
 }

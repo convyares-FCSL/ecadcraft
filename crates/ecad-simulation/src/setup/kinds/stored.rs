@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use ecad_model::geometry::units::{Amps, Percent, Watts};
-use ecad_model::objects::behaviour::{Behaviour, Figures, Function, FunctionKey, FunctionWay};
+use ecad_model::objects::behaviour::{Behaviour, Figures, Function, FunctionKey, FunctionKind, FunctionWay, Said, WayMoves};
 use ecad_model::{Definition, PointKey, Word};
 
 use super::super::super::script::Wrong;
@@ -132,4 +132,49 @@ fn one(of: &Of, f: &Function, name: &dyn Fn(&PointKey) -> String) -> Option<Give
         down_ms: n.down_ms,
         also: Vec::new(),
     })
+}
+
+/// What a symbol says, with what a device and its part say over it. Contacts of the symbol were said to move as its own kind has them:
+/// where another kind is said, they move as that one's do.
+pub(crate) fn said_over(symbol: &Behaviour, said: &Said) -> Behaviour {
+    let mut whole = symbol.with(said);
+    let as_its_kind = |f: &mut Function, under: Option<FunctionKind>| {
+        if let Some(is) = f.kind.filter(|is| under.is_some_and(|under| under != *is)) {
+            let (poles, contacts) = usual_moves(is);
+            f.ways.iter_mut().for_each(|w| w.moves = if w.power { poles } else { contacts });
+        }
+    };
+    as_its_kind(&mut whole.main, symbol.main.kind);
+    whole.further.iter_mut().for_each(|(key, f)| as_its_kind(f, symbol.further.get(key).and_then(|under| under.kind)));
+    whole
+}
+
+/// When the poles and the contacts of a device that is `is` move, where nothing says it.
+pub(crate) fn usual_moves(is: FunctionKind) -> (WayMoves, WayMoves) {
+    match is {
+        FunctionKind::OverloadRelay => (WayMoves::Never, WayMoves::OnTrip),
+        FunctionKind::Timer => (WayMoves::WithDevice, WayMoves::AfterItsTime),
+        FunctionKind::Passthrough
+        | FunctionKind::Disconnect
+        | FunctionKind::Breaker
+        | FunctionKind::Fuse
+        | FunctionKind::ResidualCurrentDevice
+        | FunctionKind::Button
+        | FunctionKind::Switch
+        | FunctionKind::Selector
+        | FunctionKind::Sensor
+        | FunctionKind::SwitchedSensor
+        | FunctionKind::Transmitter
+        | FunctionKind::Relay
+        | FunctionKind::LatchingRelay
+        | FunctionKind::PulseRelay
+        | FunctionKind::SafetyRelay
+        | FunctionKind::PowerSupply
+        | FunctionKind::Lamp
+        | FunctionKind::Motor
+        | FunctionKind::Load
+        | FunctionKind::Drive
+        | FunctionKind::ShuntRelease
+        | FunctionKind::UndervoltageRelease => (WayMoves::WithDevice, WayMoves::WithDevice),
+    }
 }

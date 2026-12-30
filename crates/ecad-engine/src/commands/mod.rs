@@ -260,6 +260,7 @@ const GENERIC: &[Entry] = &[
     Entry::of::<ecad_electrical::circuits::powergroup_command::Powergroup>(),
     Entry::of::<heat::Heat>(),
     Entry::of::<ecad_simulation::command::Simulate>(),
+    Entry::of::<ecad_simulation::give::Givekind>(),
     Entry::of::<net::Fixwirenumbers>(),
     Entry::of::<ecad_electrical::wires::commands::label_form::Wirelabelform>(),
     Entry::of::<net::Renumberwires>().interactive(crate::wires::interact::renumberwires),
