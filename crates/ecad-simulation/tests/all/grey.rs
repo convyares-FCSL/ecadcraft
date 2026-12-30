@@ -29,6 +29,7 @@ impl Tried {
         let setup = Setup::from_json(setup).unwrap_or_else(|e| panic!("{e}"));
         let read = read_given(doc, &Assumed { incoming: setup.supply }, &setup.kinds);
         super::past::is_told(doc, &read);
+        super::names::are_numbered(doc, &read);
         let mut run = Run::new(read.circuit.clone(), Figures::default());
         run.advance(100);
         Tried { doc: doc.clone(), read, run }

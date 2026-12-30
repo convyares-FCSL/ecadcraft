@@ -304,6 +304,7 @@ impl Tested {
         assert_eq!(read, ecad_simulation::read::read(&doc), "the same drawing gives the same circuit");
         assert_eq!(read.points.len(), read.circuit.points);
         super::past::is_told(&doc, &read);
+        super::names::are_numbered(&doc, &read);
         let last = read.circuit.wires.iter().flat_map(|w| w.ends).chain(read.circuit.joins.iter().flatten().copied()).max();
         assert!(last.is_none_or(|p| p < read.circuit.points));
         Tested { doc, read }

@@ -18,12 +18,14 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use ecad_model::connectivity::wiring;
 use ecad_model::objects::plc::{ChannelKind, Signal};
 use ecad_model::{DeviceId, Document, WireId};
 
 use super::held::{Held, Kept};
 use super::model::{Kind, Moves, Names, Part, Thing};
 use super::read::Read;
+use super::read::steps::{Step, count};
 use super::script::Wrong;
 use ecad_electrical::devices::tags;
 use ecad_electrical::plc::{address, channels, edit, signals, tagtable};
@@ -99,7 +101,8 @@ impl Named {
                 all.extend(outputs.chain(inputs).chain(values).chain(read).map(|(n, thing)| channel(doc, d.id, n, thing, &mut blocks)));
             }
         }
-        all.extend(read.circuit.wires.iter().map(|w| wire(doc, w.id)));
+        let mut numbers = wire_numbers(doc);
+        all.extend(read.circuit.wires.iter().map(|w| wire(doc, w.id, numbers.remove(&w.id))));
         for (i, m) in read.circuit.mains.iter().enumerate() {
             let names = m.lines.first().map(|l| doc.settings().wiring.potential_name(l.potential));
             let id = m.lines.first().map(|l| Kept::Mains(l.potential));
@@ -206,10 +209,21 @@ fn channel(doc: &Document, c: DeviceId, n: u32, thing: Thing, blocks: &mut BTree
     Called { thing, id, also: also.collect(), names: address.into_iter().chain(device_names(doc, c).into_iter().map(on_card)).collect() }
 }
 
-fn wire(doc: &Document, w: WireId) -> Called {
+/// The number that each wire shows, net by net: asked wire by wire, each would go through all the others of its net.
+fn wire_numbers(doc: &Document) -> BTreeMap<WireId, String> {
+    let mut out = BTreeMap::new();
+    for (_, net) in doc.connectivity().nets() {
+        count(Step::Numbers, net.wires.len());
+        out.extend(wiring::shown_on(doc, net));
+    }
+    out
+}
+
+/// Wire `w`, which shows the number `shown`. One that shows none is known by its own, as a cable's core is.
+fn wire(doc: &Document, w: WireId, shown: Option<String>) -> Called {
     let ends = words::wire_ends(doc, w);
     let back = doc.wires().get(&w).map(|x| format!("{} to {}", words::point_words(doc, x.ends[1]), words::point_words(doc, x.ends[0])));
-    let number = words::number_known(doc, w);
+    let number = shown.or_else(|| doc.wires().get(&w)?.number_text().map(str::to_string));
     let numbered = number.iter().map(|n| format!("{ends} ({n})")).collect::<Vec<_>>();
     Called {
         thing: Thing::Wire(w),

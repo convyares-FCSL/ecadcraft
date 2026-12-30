@@ -1,10 +1,11 @@
-//! Reading a drawing takes no more than so many steps for each device, however large the drawing is.
+//! Reading a drawing and naming what is on it takes no more than so many steps for each device, however large the drawing is.
 
 use ecad_electrical::symbols::StarterKey as K;
 use ecad_model::connectivity::supply::Supply;
 use ecad_model::connectivity::wiring::PotentialKind;
 use ecad_model::geometry::units::Volts;
 use ecad_model::{DeviceType, Document};
+use ecad_simulation::names::Named;
 use ecad_simulation::read::read;
 use ecad_simulation::read::steps::{Step, taken};
 
@@ -121,6 +122,25 @@ fn steps(doc: &Document, said: Said) -> Vec<(Step, u64)> {
     let read = read(&doc);
     assert!(!read.behind.is_empty());
     taken().into_iter().zip(before).map(|((step, now), (_, before))| (step, now - before)).collect()
+}
+
+/// Each wire is looked at once for the numbers of all, also where one 0 V goes through the whole project.
+#[test]
+fn the_steps_of_naming_the_wires_grow_with_the_wires_and_not_with_their_nets() {
+    let of = |cells| {
+        let doc = plant(cells);
+        let read = read(&doc);
+        let count = || taken().into_iter().find(|(step, _)| *step == Step::Numbers).unwrap().1;
+        let before = count();
+        Named::of(&doc, &read);
+        let longest = doc.connectivity().nets().map(|(_, net)| net.wires.len()).max().unwrap();
+        (count() - before, doc.wires().len() as u64, longest)
+    };
+    let (small, large) = (of(1), of(10));
+    assert!(large.2 >= small.2 * 5, "one net with many times the wires: {small:?}, {large:?}");
+    for (steps, wires, _) in [small, large] {
+        assert!(steps > 0 && steps <= wires, "{steps} steps for {wires} wires");
+    }
 }
 
 /// Five times the project takes at most five times the steps, of every sort.
