@@ -1394,11 +1394,11 @@ fn groups_now(t: &mut App) -> &'static [Group] {
     let (workspace, tab) = (t.shell.state.workspace, t.shell.state.tab());
     let reports = t.dialogs.reports.as_ref();
     match (workspace, tab) {
-        (Workspace::Simulation, Tab::Live) if t.is_plc_joined() => ribbon::LIVE_JOINED,
+        (Workspace::Simulation, Tab::Live) if t.is_plc_connected() => ribbon::LIVE_JOINED,
         (Workspace::Simulation, Tab::Manage) => match t.simulation.manage.part {
             Part::Tests => ribbon::groups(workspace, tab, PageType::default()),
             Part::Results => ribbon::MANAGE_RESULTS,
-            Part::Plc if t.is_plc_joined() => ribbon::MANAGE_PLC_JOINED,
+            Part::Plc if t.is_plc_connected() => ribbon::MANAGE_PLC_JOINED,
             Part::Plc => ribbon::MANAGE_PLC,
             Part::Settings => ribbon::MANAGE_SETTINGS,
         },

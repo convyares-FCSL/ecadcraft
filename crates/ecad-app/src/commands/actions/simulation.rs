@@ -30,7 +30,7 @@ pub(crate) const ACTIONS: &[Action] = &[
         "simulation.plc.connect",
         "",
         App::Simulation(SimulationRun::Plc(PlcLinkRun::Connect)),
-        "Connect the simulation to the PLC",
+        "Connect to the PLC",
         Icon::Connect,
         None,
         &["simulation", "plc", "twincat", "ads"],

@@ -65,27 +65,26 @@ pub enum SimulationRun {
 pub enum PlcLinkRun {
     /// Say where the PLC is, test it and allow writing to it.
     Setup,
-    /// Join the trial to the PLC; with none, begin one.
+    /// Reach the PLC, read the names of its variables, and match the channels to them.
     Connect,
     Disconnect,
+    /// Have the values go both ways, and begin a trial where there is none; or no more.
+    Live,
     /// Go as fast as the PLC really does, or at the speed that was set again.
     MatchSpeed,
-    /// Read the names of the PLC's variables. Nothing is written.
-    ReadNames,
-    /// Take every variable that is suggested for a channel.
-    UseNames,
 }
 
 impl PlcLinkRun {
     const fn reach(self) -> Reach {
-        use Reach::{Command, Window};
+        use Reach::Window;
         match self {
             PlcLinkRun::Setup => Window("only a person allows writing to a PLC, and only in this window"),
-            PlcLinkRun::Connect | PlcLinkRun::Disconnect | PlcLinkRun::MatchSpeed => {
+            PlcLinkRun::Connect | PlcLinkRun::Disconnect => {
+                Window("reaches the person's own PLC from their window; iolist has the variable of each channel, and plcchannel sets it")
+            }
+            PlcLinkRun::Live | PlcLinkRun::MatchSpeed => {
                 Window("joins the person's own trial on the page to their own PLC; an agent has no trial there, and tries the circuit with simulate")
             }
-            PlcLinkRun::ReadNames => Window("shows the names of the person's own PLC beside the channels; iolist has the variable of each"),
-            PlcLinkRun::UseNames => Command("plcchannel"),
         }
     }
 }
@@ -185,15 +184,14 @@ const SETUP: Button = run("simulation.plc.setup", Icon::Gear, SimulationRun::Plc
 const CONNECT: Button = run("commands.actions.connect", Icon::Connect, SimulationRun::Plc(PlcLinkRun::Connect));
 const DISCONNECT: Button = run("agent.banner.disconnect", Icon::Disconnect, SimulationRun::Plc(PlcLinkRun::Disconnect));
 const MATCH_SPEED: Button = run("simulation.plc.match_speed", Icon::Flow, SimulationRun::Plc(PlcLinkRun::MatchSpeed));
-const READ_NAMES: Button = run("simulation.plc.read_names", Icon::Search, SimulationRun::Plc(PlcLinkRun::ReadNames));
-const USE_NAMES: Button = run("simulation.plc.match_by_name", Icon::Checks, SimulationRun::Plc(PlcLinkRun::UseNames));
+const PLC_LIVE: Button = run("simulation.plc.live", Icon::Play, SimulationRun::Plc(PlcLinkRun::Live));
 /// The caption of the group of the PLC link.
 const LINK: &str = "simulation.plc.link";
 
 /// Simulation ▸ Live.
-const LIVE: &[Group] = &[WORK, FAULTS, SHOW, g(LINK, 1, &[SETUP, CONNECT, MATCH_SPEED], &[])];
-/// The same while the trial is joined to a PLC.
-pub const LIVE_JOINED: &[Group] = &[WORK, FAULTS, SHOW, g(LINK, 1, &[SETUP, DISCONNECT, MATCH_SPEED], &[])];
+const LIVE: &[Group] = &[WORK, FAULTS, SHOW, g(LINK, 1, &[SETUP, CONNECT, PLC_LIVE, MATCH_SPEED], &[])];
+/// The same while a PLC is connected.
+pub const LIVE_JOINED: &[Group] = &[WORK, FAULTS, SHOW, g(LINK, 1, &[SETUP, DISCONNECT, PLC_LIVE, MATCH_SPEED], &[])];
 
 const THIS_TEST: Group = g(
     "simulation.ribbon.test",
@@ -237,9 +235,9 @@ pub const MANAGE_RESULTS: &[Group] = &[
 ];
 
 /// The same on PLC.
-pub const MANAGE_PLC: &[Group] = &[g(LINK, 1, &[SETUP, CONNECT, READ_NAMES, USE_NAMES], &[])];
-/// The same on PLC while the trial is joined.
-pub const MANAGE_PLC_JOINED: &[Group] = &[g(LINK, 1, &[SETUP, DISCONNECT, READ_NAMES, USE_NAMES], &[])];
+pub const MANAGE_PLC: &[Group] = &[g(LINK, 1, &[SETUP, CONNECT, PLC_LIVE], &[])];
+/// The same on PLC while one is connected.
+pub const MANAGE_PLC_JOINED: &[Group] = &[g(LINK, 1, &[SETUP, DISCONNECT, PLC_LIVE], &[])];
 
 /// The same on Settings.
 pub const MANAGE_SETTINGS: &[Group] = &[THIS_TEST, TRY, g("developer.debugger.file", 1, &[LOAD, SAVE, SAVE_ALL], &[])];
