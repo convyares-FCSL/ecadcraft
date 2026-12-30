@@ -1,19 +1,21 @@
-//! `coreedit`: cores of one cable put in a pair or a group together, or taken out of theirs.
+//! `coreedit`: cores of one cable put in a pair or a group together or taken out of theirs, and given a size of their own.
 
 use std::collections::BTreeSet;
 
-use ecad_model::{Cable, CableId, Core, Op};
+use ecad_model::objects::wire::Wire;
+use ecad_model::{Cable, CableId, Core, Document, Op};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::cables::cable_title;
 use crate::cables::slash::MAX_CABLE_MEMBERS;
-use crate::commands::input::Bounded;
+use crate::commands::input::{Bounded, TextOrNumber, nullable};
 use crate::commands::run::{Cx, Generic, Outcome, Reply, Request};
 use crate::error::CmdError;
 use crate::styles::cable::{MAX_GROUP, core_at};
 
-/// Puts cores of a cable in a pair or a group together, or takes them out of theirs, in one step.
+/// Puts cores of a cable in a pair or a group together, or takes them out of theirs, and gives them a size of their own, in one
+/// step.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CoreeditParams {
@@ -22,7 +24,11 @@ pub struct CoreeditParams {
     /// The cores, by label.
     pub cores: Bounded<String, 1, MAX_CABLE_MEMBERS>,
     /// Pair or group them under the next free number, or take them out of theirs.
-    pub group: Grouping,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group: Option<Grouping>,
+    /// The size of each, such as `2.5` or `14 AWG`; null: as the cable type.
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub size: Option<Option<TextOrNumber>>,
 }
 
 /// What becomes of the cores' pair or group.
@@ -53,7 +59,7 @@ impl Grouping {
 pub struct CoreeditReply {
     /// The cable.
     pub cable: CableId,
-    /// The number of their pair or group now; none when they are in none.
+    /// The number their pair or group was given.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub group: Option<u16>,
     /// Whether anything changed.
@@ -76,26 +82,47 @@ impl Generic for Coreedit {
         let k = super::cables::cable_named(cx.doc, &p.cable)?;
         let cab = cx.doc.cables().get(&k).ok_or(CmdError::NotFound(ecad_model::Noun::Cable))?;
         let at = p.cores.0.iter().map(|label| core_at(cx.doc, k, cab, label)).collect::<Result<BTreeSet<usize>, _>>()?;
-        let group = match p.group {
-            Grouping::None => None,
-            Grouping::Pair if at.len() != 2 => {
-                return Err(CmdError::refused(format!("A pair is two cores of {}. Group takes more.", cable_title(cx.doc, k))));
-            }
-            Grouping::Group if at.len() < 2 => {
-                return Err(CmdError::refused(format!("A group is two or more cores of {}.", cable_title(cx.doc, k))));
-            }
-            Grouping::Pair | Grouping::Group => Some(
-                next_group(cab, &at)
-                    .ok_or_else(|| CmdError::refused(format!("{} has no pair or group number left, 1 to {MAX_GROUP}.", cable_title(cx.doc, k))))?,
-            ),
+        let title = match (p.group, &p.size) {
+            (Some(how), None) => how.title(),
+            (None, Some(_)) => "Core size",
+            (Some(_), Some(_)) => Self::TITLE,
+            (None, None) => return Err(CmdError::input("`group` or `size` is required")),
         };
+        let group = p.group.map(|how| number_for(cx.doc, k, cab, &at, how)).transpose()?;
+        let size = TextOrNumber::nullable_text(p.size).map(|s| s.map(|s| crate::wires::by_hand::size(&s)).transpose()).transpose()?;
         let mut after = cab.clone();
+        let mut ops: Vec<Op> = Vec::new();
         for (_, core) in after.cores.iter_mut().enumerate().filter(|(i, _)| at.contains(i)) {
-            core.group = group;
+            if let Some(group) = group {
+                core.group = group;
+            }
+            let Some(size) = size else { continue };
+            core.size = size;
+            // A size typed on the core's wire would stand over the core's own.
+            if let Some((id, before)) = core.wire().and_then(|w| Some((w, cx.doc.wires().get(&w)?))).filter(|(_, w)| w.size.is_some()) {
+                ops.push(Op::ModifyWire { id, before: before.clone(), after: Wire { size: None, ..before.clone() } });
+            }
         }
-        let ops: Vec<Op> = Op::modify_cable(k, cab, after).into_iter().collect();
-        let answer = CoreeditReply { cable: k, group, changed: !ops.is_empty() };
-        Ok(if ops.is_empty() { Outcome::answer(answer) } else { Outcome::edit(p.group.title(), ops, answer) })
+        ops.extend(Op::modify_cable(k, cab, after));
+        let answer = CoreeditReply { cable: k, group: group.flatten(), changed: !ops.is_empty() };
+        Ok(if ops.is_empty() { Outcome::answer(answer) } else { Outcome::edit(title, ops, answer) })
+    }
+}
+
+/// The number the cores at `at` of cable `k` get when they are put together `how`; `None` for none.
+///
+/// # Errors
+/// A pair that is not two cores, a group of fewer than two, or no number left.
+fn number_for(doc: &Document, k: CableId, cab: &Cable, at: &BTreeSet<usize>, how: Grouping) -> Result<Option<u16>, CmdError> {
+    let tag = || cable_title(doc, k);
+    match how {
+        Grouping::None => Ok(None),
+        Grouping::Pair if at.len() != 2 => Err(CmdError::refused(format!("A pair is two cores of {}. Group takes more.", tag()))),
+        Grouping::Group if at.len() < 2 => Err(CmdError::refused(format!("A group is two or more cores of {}.", tag()))),
+        Grouping::Pair | Grouping::Group => {
+            let none_left = || CmdError::refused(format!("{} has no pair or group number left, 1 to {MAX_GROUP}.", tag()));
+            next_group(cab, at).map(Some).ok_or_else(none_left)
+        }
     }
 }
 

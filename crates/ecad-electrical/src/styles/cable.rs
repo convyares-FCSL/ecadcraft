@@ -265,11 +265,75 @@ pub fn type_offer(doc: &Document, id: &StyleRef) -> Option<CoreOffer> {
 /// cable type's `size`.
 pub fn core_size(doc: &Document, cab: &ecad_model::Cable, core: &ecad_model::Core) -> Option<WireSize> {
     let wire = core.wire().and_then(|w| doc.wires().get(&w)).and_then(|w| w.size);
-    wire.or(core.size).or_else(|| offer_value(doc, cab).and_then(|(o, _)| o.size())).or_else(|| {
+    wire.or(core.size).or_else(|| given_size(doc, cab))
+}
+
+/// The cross-section cable `cab` gives a core with none of its own: its offer's, else its cable type's.
+fn given_size(doc: &Document, cab: &ecad_model::Cable) -> Option<WireSize> {
+    offer_value(doc, cab).and_then(|(o, _)| o.size()).or_else(|| {
         cab.cable_type.as_ref().and_then(|id| ecad_model::registry::styles::field_of(doc, &CATALOGUE, id, "size", None)).and_then(|r| match r.value {
             Value::Size(s) => Some(s),
             _ => None,
         })
+    })
+}
+
+/// The size of its own the core has that wire `w` is; `None` when it takes its cable's, or `w` is no core.
+pub(crate) fn own_core_size(doc: &Document, w: ecad_model::WireId) -> Option<WireSize> {
+    doc.cables_of(w).into_iter().find_map(|k| doc.cables().get(&k)?.cores.iter().find(|m| m.wire() == Some(w))?.size)
+}
+
+/// The size of each core of cable `cab` that has a label and a size known, by the label in capitals.
+pub(crate) fn core_sizes(doc: &Document, cab: &ecad_model::Cable) -> std::collections::BTreeMap<String, String> {
+    let of = |m: &ecad_model::Core| Some((m.label_str()?.trim().to_ascii_uppercase(), core_size(doc, cab, m)?.to_string()));
+    cab.cores.iter().filter_map(of).collect()
+}
+
+/// The cross-section of the core that wire `w` is ([`core_size`]); `None` when it is no core.
+pub(crate) fn size_of_core_on(doc: &Document, w: ecad_model::WireId) -> Option<WireSize> {
+    let k = *doc.cables_of(w).first()?;
+    let cab = doc.cables().get(&k)?;
+    core_size(doc, cab, cab.cores.iter().find(|m| m.wire() == Some(w))?)
+}
+
+/// Whether a core of cable `cab` has a size of its own, on the core or on its wire.
+pub(crate) fn has_own_sizes(doc: &Document, cab: &ecad_model::Cable) -> bool {
+    cab.cores.iter().any(|m| has_own_size(doc, m))
+}
+
+/// Whether `core` has a size of its own, on it or on its wire.
+pub fn has_own_size(doc: &Document, core: &ecad_model::Core) -> bool {
+    core.size.is_some() || core.wire().and_then(|w| doc.wires().get(&w)).is_some_and(|w| w.size.is_some())
+}
+
+/// The cores of cable `cab` by size, `4G2.5+2x1.5`, in core order, with `G` where one of them is the earth. `None` when each has
+/// the size the cable gives it, or the size of one is not known. The drain is not counted.
+pub(crate) fn sizes_words(doc: &Document, cab: &ecad_model::Cable) -> Option<String> {
+    if !has_own_sizes(doc, cab) {
+        return None;
+    }
+    let given = given_size(doc, cab);
+    let earth = ecad_model::objects::wire::Colours::parse(ecad_model::objects::styles::cable::EARTH_LABEL);
+    let mut by: Vec<(WireSize, usize, bool)> = Vec::new();
+    for m in cab.cores.iter().filter(|m| !m.is_drain()) {
+        let size = core_size(doc, cab, m)?;
+        let is_earth = m.colours.is_some() && m.colours == earth;
+        match by.iter_mut().find(|(s, ..)| *s == size) {
+            Some((_, n, e)) => (*n, *e) = (*n + 1, *e || is_earth),
+            None => by.push((size, 1, is_earth)),
+        }
+    }
+    let one = |(size, n, earth): &(WireSize, usize, bool)| format!("{n}{}{size}", if *earth { "G" } else { "x" });
+    by.iter().any(|(s, ..)| Some(*s) != given).then(|| by.iter().map(one).collect::<Vec<_>>().join("+"))
+}
+
+/// `name`, what a cable is called, with its cores by size after it ([`sizes_words`]) where the name does not say them.
+pub(crate) fn with_sizes(doc: &Document, cab: &ecad_model::Cable, name: Option<String>) -> Option<String> {
+    let Some(sizes) = sizes_words(doc, cab) else { return name };
+    Some(match name {
+        Some(name) if name.contains(&sizes) => name,
+        Some(name) => format!("{name} ({sizes})"),
+        None => sizes,
     })
 }
 

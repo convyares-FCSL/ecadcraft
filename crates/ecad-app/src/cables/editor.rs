@@ -685,7 +685,16 @@ impl crate::shell::app::App {
     /// shows over the cores.
     pub(crate) fn cable_cores_together(&mut self, k: CableId, how: Grouping) {
         let Some(cores) = self.dialogs.reports.as_ref().map(|r| r.cables.picked_cores()) else { return };
-        let asked = CoreeditParams { cable: k.hex(), cores: Bounded(cores), group: how };
+        self.cable_cores_edit(CoreeditParams { cable: k.hex(), cores: Bounded(cores), group: Some(how), size: None });
+    }
+
+    /// Give `cores` of cable `k` the size `size`; none: as the cable type.
+    pub(crate) fn cable_cores_sized(&mut self, k: CableId, cores: Vec<String>, size: Option<String>) {
+        self.cable_cores_edit(CoreeditParams { cable: k.hex(), cores: Bounded(cores), group: None, size: Some(size.map(TextOrNumber::Text)) });
+    }
+
+    /// `asked` of cores in the Cores table, with why not over them.
+    fn cable_cores_edit(&mut self, asked: CoreeditParams) {
         let refusal = self.call::<Coreedit>(asked).err().map(|e| e.to_string());
         if let Some(r) = self.dialogs.reports.as_mut() {
             r.cables.core_refusal = refusal;

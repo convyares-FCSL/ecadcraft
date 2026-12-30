@@ -381,6 +381,7 @@ impl ReportModels {
                 FieldId::CableType.label(),
                 FieldId::TypeCores.label(),
                 "Core",
+                FieldId::WireSize.label(),
                 "State",
                 FieldId::WireNumber.label(),
                 "From",
@@ -400,7 +401,8 @@ impl ReportModels {
                 let get = |i: usize| row.get(i).map(|c| Cell { flag: None, ..c.clone() }).unwrap_or_default();
                 let state = get(4);
                 let from = if state.text == "spare" { Cell::default() } else { get(2) };
-                line.extend([get(0), state, get(1), from, get(3)]);
+                let size = r.core_sizes.get(&get(0).text.trim().to_ascii_uppercase()).cloned();
+                line.extend([get(0), Cell::ok(size.unwrap_or_default()), state, get(1), from, get(3)]);
                 t.rows.push(line);
             }
         }

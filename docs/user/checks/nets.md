@@ -445,11 +445,11 @@ loose. A ferrule that is too large does not hold, and one that is too small does
 
 **The rule.** The wire's size, its own or the one its potential gives it, is compared with **Wire sizes it takes** of the
 terminal at each end, and of the ferrule its wire type has for that size. A terminal's are its own part's, else those of its
-type on the strip, else the project's. A size in mm² is compared with a range in mm², and AWG with AWG. There is a row for each
+type on the strip, else the project's. A cable's core has the size typed for it, else its cable's. A size in mm² is compared with a range in mm², and AWG with AWG. There is a row for each
 terminal, and one for the ferrule.
 
 **What it leaves out.** Wires with no size. Parts that do not say which sizes they take, or say so only in the other unit.
-Cable cores and busbar runs. The terminals of devices that are not terminal strips. Several wires in one clamp.
+Busbar runs, and the ferrules of a cable's cores: a cable type has none. The terminals of devices that are not terminal strips. Several wires in one clamp.
 
 **Fine.** -X1:1 takes 0.14 to 4 mm² and the wire is 2.5 mm². **Not fine.** The wire is 6 mm²: `L1-01 is 6 mm²; terminal -X1:1
 takes 0.14-4`. The same with a ferrule for 0.5 to 1 mm² on a wire of 1.5 mm²: `24V-01 is 1.5 mm²; its ferrule takes 0.5-1`.

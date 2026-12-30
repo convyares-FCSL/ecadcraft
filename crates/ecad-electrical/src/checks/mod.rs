@@ -1362,6 +1362,8 @@ impl Scope {
             // A cable type's cores, diameter, shield and armour reach its users' rows.
             Effect::Style { catalogue: ecad_model::StyleCatalogue::Cable, id, .. } => {
                 self.cables.extend(crate::styles::cable::users(doc, id));
+                // The size its cores have is one a terminal takes or not.
+                self.wires.extend(wire_fits::of_cable_type(doc, id));
             }
             // A PLC part's terminals say what the channels of its slots return to.
             Effect::Style { catalogue: ecad_model::StyleCatalogue::PlcPart, .. } => {

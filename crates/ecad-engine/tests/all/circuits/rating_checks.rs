@@ -158,6 +158,28 @@ fn table_basis_and_volt_drop_with_the_synthetic_table() {
     let _ = f.core;
 }
 
+/// docs/user/cables.md, "Cores of more than one size": a cable is rated by the thinnest core its protective device feeds.
+#[test]
+fn a_cable_is_rated_by_the_size_of_the_cores_its_device_feeds() {
+    let mut f = fixture();
+    let t = f.h.run("ratingtable", json!({"name": "Test (synthetic)", "csv": SYNTHETIC})).unwrap();
+    f.h.run("setdefault", json!({"key": "rating.table", "level": "project", "value": t["id"]})).unwrap();
+    setprop(&mut f.h, "cable", f.w01.hex(), "cores", json!("H07RN-F 4G1.5"));
+    setprop(&mut f.h, "cable", f.w01.hex(), "length", json!("12 m"));
+    f.h.run("rating", json!({"cable": f.w01.hex(), "basis": "table", "method": "E", "ambient": 35, "grouped": 3, "system": "ac3", "voltage": 400}))
+        .unwrap();
+    let all = ratings(&mut f.h, json!({"cable": f.w01.hex()}));
+    // The core that is fed is the first; a thin core beside it changes nothing.
+    f.h.run("coreedit", json!({"cable": "-W01", "cores": ["2", "3"], "size": "0.75"})).unwrap();
+    let beside = ratings(&mut f.h, json!({"cable": f.w01.hex()}));
+    assert_eq!((iz(&beside), vd_volts(&beside)), (iz(&all), vd_volts(&all)));
+    f.h.run("coreedit", json!({"cable": "-W01", "cores": ["1"], "size": "0.75"})).unwrap();
+    let thin = ratings(&mut f.h, json!({"cable": f.w01.hex()}));
+    assert_eq!(thin["size"], json!(0.75), "{thin}");
+    assert!((vd_volts(&thin).unwrap() / vd_volts(&all).unwrap() - 2.0).abs() < 1e-6, "twice the resistance: {thin}");
+    f.h.check();
+}
+
 #[test]
 fn volt_drop_over_names_the_larger_size() {
     let mut f = fixture();
