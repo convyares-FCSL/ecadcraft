@@ -1032,10 +1032,21 @@ impl Agent {
 // ---------- raw control lines over the socket ----------
 
 /// The window's token. The window writes it just after it takes the port.
+/// Whether the listener on `port` takes `token`. It answers this itself, so no frame of the window is needed.
+fn taken(port: u16, token: &str) -> bool {
+    let Ok(mut s) = TcpStream::connect(("127.0.0.1", port)) else { return false };
+    s.set_read_timeout(Some(GUARD)).unwrap();
+    let mut line = String::new();
+    let asked = writeln!(s, "{}", json!({"id": 0, "method": "control.running", "token": token}));
+    asked.is_ok() && BufReader::new(s).read_line(&mut line).is_ok() && line.contains("\"ok\":true")
+}
+
+/// The token of the window on `port`, once the window takes it. Until its listener has written its own, the file can be
+/// one that an earlier window on that port left behind, and a request with that is refused and its connection closed.
 fn token(port: u16) -> String {
     let start = Instant::now();
     loop {
-        if let Some(t) = ecad_engine::agent::channel::token(port) {
+        if let Some(t) = ecad_engine::agent::channel::token(port).filter(|t| taken(port, t)) {
             return t;
         }
         assert!(start.elapsed() < GUARD, "no token file for port {port}");
@@ -1048,7 +1059,7 @@ fn raw_live(live: &mut Live, lines: Vec<Value>) -> Vec<Value> {
     let port = live.port;
     let n = lines.len();
     let (tx, rx) = channel::<Value>();
-    std::thread::spawn(move || {
+    let sender = std::thread::spawn(move || {
         let Ok(mut s) = TcpStream::connect(("127.0.0.1", port)) else { return };
         let _ = s.set_read_timeout(Some(GUARD));
         let mut r = BufReader::new(s.try_clone().unwrap());
@@ -1066,12 +1077,14 @@ fn raw_live(live: &mut Live, lines: Vec<Value>) -> Vec<Value> {
     let mut out = Vec::new();
     let t0 = Instant::now();
     while out.len() < n {
+        let over = sender.is_finished();
         while let Ok(v) = rx.try_recv() {
             out.push(v);
         }
         if out.len() >= n {
             break;
         }
+        assert!(!over, "the connection ended with {} replies of {n}: {out:?}", out.len());
         assert!(t0.elapsed() < GUARD, "raw replies: got {} of {n}: {out:?}", out.len());
         live.pump();
     }

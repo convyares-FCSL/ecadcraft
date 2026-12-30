@@ -16,6 +16,7 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
+use ecad_canvas::view::wake::Wakes;
 use ecad_engine::background::{At, Jobs};
 use ecad_engine::recents::looks::{Ask, Found, Looks, News, Unfiled, Work};
 use ecad_engine::recents::pictures::Pictures;
@@ -75,6 +76,8 @@ pub(crate) struct Recents {
     shown: Option<((String, PageId), Instant)>,
     thumbs: BTreeMap<String, Thumb>,
     looks: Looks,
+    /// What the pictures and the looks wake the window with.
+    wakes: Wakes,
     found: BTreeMap<String, Found>,
     asked: BTreeMap<String, Instant>,
     /// The projects that never had a file ECAD keeps the work of, the newest first.
@@ -237,8 +240,8 @@ impl App {
     pub(crate) fn thumb(&mut self, ctx: &egui::Context, path: &str) -> Option<[egui::TextureHandle; 2]> {
         if !self.recents.thumbs.contains_key(path) {
             let small = (SMALL_W * ctx.pixels_per_point()).ceil() as u32;
-            let wake = ctx.clone();
-            let asked = self.pictures().map(|p| p.read(PathBuf::from(path), small, move || wake.request_repaint())).is_some();
+            let wake = self.recents.wakes.wake(ctx);
+            let asked = self.pictures().map(|p| p.read(PathBuf::from(path), small, wake)).is_some();
             self.recents.thumbs.insert(path.to_string(), if asked { Thumb::Asked } else { Thumb::None });
         }
         match self.recents.thumbs.get(path) {
@@ -260,8 +263,7 @@ impl App {
         let newest = !project.is_empty() && self.shell.views.recent.iter().find(|r| r.project == project).is_some_and(|r| r.is_at(path));
         let project = ecad_model::hex_id(&project).filter(|_| newest).map(ProjectId);
         let ask = Ask { file: PathBuf::from(path), project, settings, copies: self.copies_folders() };
-        let wake = ctx.clone();
-        self.recents.looks.ask(ask, move || wake.request_repaint());
+        self.recents.looks.ask(ask, self.recents.wakes.wake(ctx));
     }
 
     /// Have the projects that never had a file looked for, once each time Home is shown.
@@ -270,8 +272,7 @@ impl App {
             return;
         }
         if let Some(dir) = crate::shell::host::host().settings.dir() {
-            let wake = ctx.clone();
-            self.recents.looks.find_without_file(dir.to_path_buf(), move || wake.request_repaint());
+            self.recents.looks.find_without_file(dir.to_path_buf(), self.recents.wakes.wake(ctx));
         }
     }
 
