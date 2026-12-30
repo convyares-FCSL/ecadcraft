@@ -15,13 +15,13 @@
 
 use std::sync::Arc;
 
-use ecad_electrical::circuits::simulation::script::{self, MOST_TESTS, Noted, Outcome, Refusal, Script, StepResult, TestSet};
-use ecad_electrical::circuits::simulation::setup::Setup;
 use ecad_engine::Project;
 use ecad_engine::export::dxf;
 use ecad_engine::simulation::drawn::refused_kinds;
 use ecad_engine::simulation::results::{Mark, RanOn, TestAt};
 use ecad_engine::simulation::{STEP_MS, Trial, tests};
+use ecad_simulation::script::{self, MOST_TESTS, Noted, Outcome, Refusal, Script, StepResult, TestSet};
+use ecad_simulation::setup::Setup;
 use ecad_text_macros::tr;
 use serde::{Deserialize, Serialize};
 

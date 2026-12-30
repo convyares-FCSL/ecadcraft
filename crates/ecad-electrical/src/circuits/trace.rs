@@ -155,7 +155,7 @@ pub fn pair(label: &str) -> Option<String> {
 /// The points on the other side of the pole of protective device `c` at point `t`: its pair's ([`pair`]). Points with no
 /// pair there are taken in the order of their labels, the first on the line side with the first on the load side,
 /// when there are as many on each. None for an auxiliary contact.
-pub(crate) fn across_pole(doc: &Document, c: DeviceId, t: ConnectionPointId) -> Vec<ConnectionPointId> {
+pub fn across_pole(doc: &Document, c: DeviceId, t: ConnectionPointId) -> Vec<ConnectionPointId> {
     let Some(side) = doc.point_role(t) else { return Vec::new() };
     let mut sides: [Vec<(ConnectionPointId, String)>; 2] = Default::default();
     for (id, x) in doc.connection_points_of(c) {
@@ -182,7 +182,7 @@ pub(crate) fn across_pole(doc: &Document, c: DeviceId, t: ConnectionPointId) -> 
 /// The points of its device that the contact or pole at point `t` leads to: its pair's ([`pair`]), and of a change-over
 /// (`11`, `12` and `14`, with no `13` there) the common for either way out and both ways out for the common. A protective
 /// device's pole and its auxiliary contact never lead to each other, whatever their numbers.
-pub(crate) fn contact_points(doc: &Document, t: ConnectionPointId) -> Vec<ConnectionPointId> {
+pub fn contact_points(doc: &Document, t: ConnectionPointId) -> Vec<ConnectionPointId> {
     let Some((x, c)) = doc.connection_points().get(&t).and_then(|x| Some((x, x.device()?))) else { return Vec::new() };
     let label = x.label.as_deref().unwrap_or_default();
     let protects = matches!(doc.devices().get(&c).map(|d| &d.device_type), Some(ecad_model::DeviceType::Protection(_)));
@@ -475,7 +475,7 @@ pub(crate) fn rating_text(doc: &Document, c: DeviceId, fuse: Option<&str>) -> St
 
 /// In of a device (or its fuse): a protective device's or a strip's fuse position's typed rated
 /// current, a power supply's output current, a transformer's secondary current (checks read only the typed fields).
-pub(crate) fn amps_of(doc: &Document, c: DeviceId, fuse: Option<&str>) -> Option<f64> {
+pub fn amps_of(doc: &Document, c: DeviceId, fuse: Option<&str>) -> Option<f64> {
     let d = doc.devices().get(&c)?;
     match &d.device_type {
         ecad_model::DeviceType::Protection(p) => {

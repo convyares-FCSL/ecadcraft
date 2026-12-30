@@ -17,8 +17,8 @@
 //! - What the things of a [`graph`] do is recorded at every step, and so is what goes wrong ([`wrongs`]).
 //! - The same is asked of the circuit [`drawn`] while nothing runs: what is where on a page, its name, and how it is kept.
 //!
-//! What a line, a symbol or a click means is `ecad-electrical`'s
-//! ([`ecad_electrical::circuits::simulation::page`]). Excluded: how it looks, and commands to work it.
+//! What a line, a symbol or a click means is `ecad-simulation`'s
+//! ([`ecad_simulation::page`]). Excluded: how it looks, and commands to work it.
 
 pub mod batch;
 pub mod beside;
@@ -35,17 +35,17 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use ecad_canvas::doc::{Drawing, entity_bounds};
-use ecad_electrical::circuits::simulation::model::{Part, Thing};
-use ecad_electrical::circuits::simulation::names::Named;
-use ecad_electrical::circuits::simulation::page::{self, Box2, Conductors, Index, Laid, Offer, Symbol};
-use ecad_electrical::circuits::simulation::read::{Assumed, Read, read_given, wrong_kinds};
-use ecad_electrical::circuits::simulation::record::Record;
-use ecad_electrical::circuits::simulation::run::{Act, Begins, Fault, Refused, Run, Source};
-use ecad_electrical::circuits::simulation::script::{Outcome, Refusal, Wrong};
-use ecad_electrical::circuits::simulation::setup::Setup;
-use ecad_electrical::circuits::simulation::setup::kinds::GivenKind;
-use ecad_electrical::circuits::simulation::signals::Span;
 use ecad_model::{PageId, Pt, WireId};
+use ecad_simulation::model::{Part, Thing};
+use ecad_simulation::names::Named;
+use ecad_simulation::page::{self, Box2, Conductors, Index, Laid, Offer, Symbol};
+use ecad_simulation::read::{Assumed, Read, read_given, wrong_kinds};
+use ecad_simulation::record::Record;
+use ecad_simulation::run::{Act, Begins, Fault, Refused, Run, Source};
+use ecad_simulation::script::{Outcome, Refusal, Wrong};
+use ecad_simulation::setup::Setup;
+use ecad_simulation::setup::kinds::GivenKind;
+use ecad_simulation::signals::Span;
 use serde::{Deserialize, Serialize};
 
 use beside::Beside;

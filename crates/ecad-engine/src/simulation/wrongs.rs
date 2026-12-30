@@ -11,8 +11,8 @@
 use std::mem::{Discriminant, discriminant};
 
 use ecad_electrical::checks::Severity;
-use ecad_electrical::circuits::simulation::model::{Kind, Part, Thing};
-use ecad_electrical::circuits::simulation::run::{About, Fault, Notice, Run, Source, State, What};
+use ecad_simulation::model::{Kind, Part, Thing};
+use ecad_simulation::run::{About, Fault, Notice, Run, Source, State, What};
 
 use super::Trial;
 
@@ -253,7 +253,7 @@ impl Trial {
     /// # Errors
     /// A test runs.
     pub fn switch_all(&mut self, on: bool) -> Result<(), super::NotDone> {
-        use ecad_electrical::circuits::simulation::run::Act;
+        use ecad_simulation::run::Act;
         if self.is_testing() {
             return Err(super::NotDone::TestRuns);
         }

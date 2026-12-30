@@ -10,13 +10,13 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use ecad_electrical::circuits::simulation::model::Thing;
-use ecad_electrical::circuits::simulation::page::Symbol;
-use ecad_electrical::circuits::simulation::setup::Setup;
 use ecad_engine::simulation::Shows;
 use ecad_engine::simulation::graph::GraphRow;
 use ecad_engine::simulation::things::Kept;
 use ecad_model::{PageId, Pt};
+use ecad_simulation::model::Thing;
+use ecad_simulation::page::Symbol;
+use ecad_simulation::setup::Setup;
 use serde::{Deserialize, Deserializer, Serialize};
 
 use super::manage::Reading;

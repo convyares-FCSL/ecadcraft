@@ -2,10 +2,10 @@
 
 use ecad_canvas::doc::HAlign;
 use ecad_electrical::checks::Sentence;
-use ecad_electrical::circuits::simulation::printed::{counted, measured_time, plain, strong};
-use ecad_electrical::circuits::simulation::record::Shown;
-use ecad_electrical::circuits::simulation::script::Measure;
 use ecad_electrical::language::Prints;
+use ecad_simulation::printed::{counted, measured_time, plain, strong};
+use ecad_simulation::record::Shown;
+use ecad_simulation::script::Measure;
 
 use super::sheets::{FRAME, RULE, Sheets, TRACE};
 use super::test::TestPages;

@@ -469,9 +469,9 @@ pub fn shows_output(signal: &Signal) -> bool {
     signal.direction() == Direction::Output
 }
 
-/// Slot `c`'s automatic address of channel `i` (input; and output for IO-Link), worked out from the
-/// document (texts, commands).
-pub(crate) fn of_channel(
+/// Slot `c`'s automatic address of channel `i` (input; and output for IO-Link), worked out from the document. `kept` is the kept
+/// PLC view where there is one; `cache` holds the blocks of each node met so far: hand the same one to every call on one document.
+pub fn of_channel(
     doc: &Document, c: DeviceId, i: u32, kept: Option<&crate::plc::kept::Plc>, cache: &mut BTreeMap<DeviceId, BTreeMap<DeviceId, Block>>,
 ) -> (Option<String>, Option<String>) {
     let (NodeRef::Node(r), Some(slot_number)) = (node::node_ref(doc, c), node::slot_number_of(doc, c)) else { return (None, None) };

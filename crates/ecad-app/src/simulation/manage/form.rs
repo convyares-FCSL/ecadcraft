@@ -8,11 +8,11 @@
 
 use std::sync::Arc;
 
-use ecad_electrical::circuits::simulation::run::Then;
-use ecad_electrical::circuits::simulation::script::Wrong;
-use ecad_electrical::circuits::simulation::setup::{Breakers, Follower, Place, Setting, Setup};
 use ecad_electrical::devices::supply;
 use ecad_model::naming::words::{Word, flag};
+use ecad_simulation::run::Then;
+use ecad_simulation::script::Wrong;
+use ecad_simulation::setup::{Breakers, Follower, Place, Setting, Setup};
 use ecad_text_macros::{en, tr};
 use ecad_widgets::control::TextEntry;
 use ecad_widgets::pick::{PickList, PickSelect, Picked};

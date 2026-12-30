@@ -18,15 +18,15 @@ use std::sync::Arc;
 use std::time::{Duration, UNIX_EPOCH};
 
 use ecad_electrical::checks::Sentence;
-use ecad_electrical::circuits::simulation::printed::{not_kept, stopped};
-use ecad_electrical::circuits::simulation::script::Script;
-use ecad_electrical::circuits::simulation::setup::Setup;
 use ecad_electrical::releases::revisions;
 use ecad_engine::export::{dxf, output_folder, output_stem, printbook};
 use ecad_engine::simulation::batch::{Batch, cannot_run};
 use ecad_engine::simulation::drawn::Drawn;
 use ecad_engine::simulation::report::{Entered, Pages, Report, Standing};
 use ecad_engine::simulation::results::{Mark, Ran, Since};
+use ecad_simulation::printed::{not_kept, stopped};
+use ecad_simulation::script::Script;
+use ecad_simulation::setup::Setup;
 use ecad_store::disk;
 use ecad_text_macros::tr;
 use eframe::egui;

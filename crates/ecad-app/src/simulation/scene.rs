@@ -13,14 +13,14 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use ecad_canvas::doc::{Drawing, entity_bounds};
-use ecad_electrical::circuits::simulation::model::{Part, Thing};
-use ecad_electrical::circuits::simulation::page::{Box2, Channel, Conductors, Cut, Symbol};
-use ecad_electrical::circuits::simulation::run::State;
-use ecad_electrical::circuits::simulation::solve::Flow;
 use ecad_engine::simulation::things::Reading;
 use ecad_engine::simulation::{Picture, Trial};
 use ecad_model::palette::{Color, Sheet};
 use ecad_model::{PageId, PotentialId, Pt, RepresentationId};
+use ecad_simulation::model::{Part, Thing};
+use ecad_simulation::page::{Box2, Channel, Conductors, Cut, Symbol};
+use ecad_simulation::run::State;
+use ecad_simulation::solve::Flow;
 use ecad_text_macros::tr;
 use ecad_widgets::tokens::hue::{self, Hue};
 
@@ -353,7 +353,7 @@ fn beside_channel(at: Pt, [w, h]: [f64; 2]) -> impl Iterator<Item = Pt> {
 fn cut_mark(cut: &Cut, given: &Given<'_>, room: &mut Room) -> CutMark {
     let r = cut_mm(given.scale);
     let lines = &given.picture.conductors.lines;
-    let near = |l: &&ecad_electrical::circuits::simulation::page::Line| l.wires.contains(&cut.wire) || l.cut;
+    let near = |l: &&ecad_simulation::page::Line| l.wires.contains(&cut.wire) || l.cut;
     let legs = lines.iter().filter(near).flat_map(|l| l.points.iter().zip(l.points.iter().skip(1)));
     let of = legs.min_by(|a, b| {
         let far = |(p, q): &(&Pt, &Pt)| ecad_model::geometry::geom::nearest_on_segment(cut.at, **p, **q).dist(cut.at);

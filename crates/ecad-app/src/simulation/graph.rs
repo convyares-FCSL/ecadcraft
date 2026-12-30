@@ -10,12 +10,12 @@
 //! - The rows are asked for the time shown only.
 //! - After **Stop** the lines stay as they were until the next Run, to be read, measured and saved.
 
-use ecad_electrical::circuits::simulation::model::Thing;
-use ecad_electrical::circuits::simulation::record::{Row, Shown};
 use ecad_engine::simulation::Trial;
 use ecad_engine::simulation::graph::{GraphRow, Graphed, Recorded, SHOT_LINE, Shot, ShotRow, height, mark_every, range, seconds, trace};
 use ecad_engine::simulation::tests::{write_bytes, write_file};
 use ecad_model::palette::Color;
+use ecad_simulation::model::Thing;
+use ecad_simulation::record::{Row, Shown};
 use ecad_text_macros::tr;
 use ecad_widgets::prim::{self, Button, IconButton, Tone};
 use ecad_widgets::tokens::{Icon, hue, line, radius, size, space, ui_type};

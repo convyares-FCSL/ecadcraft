@@ -11,9 +11,9 @@
 
 use std::collections::BTreeSet;
 
-use ecad_electrical::circuits::simulation::model::Thing;
-use ecad_electrical::circuits::simulation::script::{Block, Script, Step};
 use ecad_engine::simulation::Trial;
+use ecad_simulation::model::Thing;
+use ecad_simulation::script::{Block, Script, Step};
 use ecad_text_macros::tr;
 use ecad_widgets::control::{TextEntry, link};
 use ecad_widgets::pick::{PickItem, PickList};

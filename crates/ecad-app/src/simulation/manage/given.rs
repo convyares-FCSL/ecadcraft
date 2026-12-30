@@ -6,10 +6,10 @@
 
 use std::sync::Arc;
 
-use ecad_electrical::circuits::simulation::script::Script;
-use ecad_electrical::circuits::simulation::setup::Setup;
-use ecad_electrical::circuits::simulation::setup::kinds::{GivenKind, Of};
 use ecad_model::DeviceId;
+use ecad_simulation::script::Script;
+use ecad_simulation::setup::Setup;
+use ecad_simulation::setup::kinds::{GivenKind, Of};
 use ecad_text_macros::{en, tr};
 use ecad_widgets::prim::Tone;
 use ecad_widgets::table::{Cell, Column, ColumnId, Table, TableEvent, TableSource, Width};

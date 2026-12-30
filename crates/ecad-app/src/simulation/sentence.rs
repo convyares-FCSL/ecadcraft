@@ -5,7 +5,7 @@
 //!   the name or for a number of the step is a part by itself. So a step reads the same here, in a result and for an agent.
 
 use ecad_electrical::checks::{Fill, Sentence};
-use ecad_electrical::circuits::simulation::script::{Action, Expect, Step};
+use ecad_simulation::script::{Action, Expect, Step};
 
 /// The placeholder that stands for the thing.
 const NAME: &str = "what";
@@ -166,7 +166,7 @@ pub(super) fn short(step: &Step) -> String {
 
 #[cfg(test)]
 mod tests {
-    use ecad_electrical::circuits::simulation::script::{Check, Measure};
+    use ecad_simulation::script::{Check, Measure};
 
     use super::*;
 

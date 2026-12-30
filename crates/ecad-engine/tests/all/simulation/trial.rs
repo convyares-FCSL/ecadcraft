@@ -3,10 +3,6 @@
 
 use std::sync::Arc;
 
-use ecad_electrical::circuits::simulation::model::{Part, Thing};
-use ecad_electrical::circuits::simulation::page::{Line, Symbol};
-use ecad_electrical::circuits::simulation::run::{Act, State};
-use ecad_electrical::circuits::simulation::solve::Flow;
 use ecad_electrical::{CmdError, ErrorKind};
 use ecad_engine::Persistence;
 use ecad_engine::commands::take_refusal;
@@ -15,6 +11,10 @@ use ecad_model::connectivity::derive::connection_point_positions;
 use ecad_model::connectivity::wiring::default_potential_id;
 use ecad_model::geometry::geom::nearest_on_segment;
 use ecad_model::{Author, DeviceId, PageId, Pt};
+use ecad_simulation::model::{Part, Thing};
+use ecad_simulation::page::{Line, Symbol};
+use ecad_simulation::run::{Act, State};
+use ecad_simulation::solve::Flow;
 use serde_json::{Value, json};
 
 use crate::common::{H, id};
@@ -344,7 +344,7 @@ fn a_trial_leaves_the_file_and_the_history_as_they_were() {
     let [_, below] = s.ends(control, s.stop, 50.0);
     let Some(Thing::Wire(wire)) = s.thing_at(control, Pt::new(below.x, below.y - 3.0)) else { panic!("a wire") };
     s.act(Act::Cut(wire));
-    s.act(Act::Fail { thing: Thing::Part(motor), fault: ecad_electrical::circuits::simulation::run::Fault::BurntOut });
+    s.act(Act::Fail { thing: Thing::Part(motor), fault: ecad_simulation::run::Fault::BurntOut });
     s.wait(100);
     assert_eq!(s.picture(control).conductors.cuts.len(), 1);
     s.h.cfg(|p| p.stop_trial());
@@ -479,8 +479,8 @@ fn a_revision_a_merge_and_closing_end_it() {
 /// While a test runs a person can do nothing to the circuit. When it is over the faults it made are there, and can be mended.
 #[test]
 fn a_test_drives_the_circuit_shown_and_leaves_its_faults() {
-    use ecad_electrical::circuits::simulation::script::Script;
     use ecad_engine::simulation::NotDone;
+    use ecad_simulation::script::Script;
     let mut s = Starter::started(0x5b);
     let (motor, stop) = (s.part(s.motor), s.part(s.stop));
     let name = s.h.p(|p| p.trial().unwrap().name(Thing::Part(motor)));
@@ -515,10 +515,10 @@ fn a_test_drives_the_circuit_shown_and_leaves_its_faults() {
 /// deleted the test says so and does not begin.
 #[test]
 fn a_test_follows_its_device_and_says_when_it_is_deleted() {
-    use ecad_electrical::circuits::simulation::script::{Refusal, Script, Wrong, WrongStep};
-    use ecad_electrical::circuits::simulation::setup::Setup;
     use ecad_engine::simulation::batch::Batch;
     use ecad_engine::simulation::drawn::Drawn;
+    use ecad_simulation::script::{Refusal, Script, Wrong, WrongStep};
+    use ecad_simulation::setup::Setup;
     let mut s = Starter::drawn(0x5d);
     let none = Setup::default();
     let drawn = |s: &mut Starter| Drawn::new(s.h.p(|p| p.ledger.shared()), None, &[]);
@@ -556,10 +556,10 @@ fn a_test_follows_its_device_and_says_when_it_is_deleted() {
 /// Of several tests every one runs that can, and of each other one it is said why it did not.
 #[test]
 fn a_bad_test_holds_up_none_of_the_others() {
-    use ecad_electrical::circuits::simulation::script::Script;
-    use ecad_electrical::circuits::simulation::setup::Setup;
     use ecad_engine::simulation::batch::Batch;
     use ecad_engine::simulation::drawn::Drawn;
+    use ecad_simulation::script::Script;
+    use ecad_simulation::setup::Setup;
     let mut s = Starter::drawn(0x5e);
     let start = ecad_electrical::devices::tags::tag_shown_of(&s.h.doc(), s.start).unwrap();
     let test = |name: &str, steps: serde_json::Value| {

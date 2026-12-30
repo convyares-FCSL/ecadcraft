@@ -1,11 +1,11 @@
 //! `simulate` through `execute` (follows "Trying the circuit" in `docs/agents/commands.md`): it reads only, answers how the demo's circuit
 //! stands and what came of a test, and says all that is wrong with a test at once.
 
-use ecad_electrical::circuits::simulation::command::{DeviceRow, SimulateReply, ValueRow};
-use ecad_electrical::circuits::simulation::setup::Setting;
 use ecad_mcp::{EcadMcp, Options, demo};
 use ecad_model::Word;
 use ecad_model::connectivity::derive::connection_point_position;
+use ecad_simulation::command::{DeviceRow, SimulateReply, ValueRow};
+use ecad_simulation::setup::Setting;
 use serde_json::{Value, json};
 
 use crate::common::{Client, as_reply, assert_described, writer};

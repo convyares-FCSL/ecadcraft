@@ -6,7 +6,7 @@
 //! ([`crate::generic`]), a session command's run ([`input::typed`]), and [`call`] reading it back.
 //!
 //! A command's JSON form builds a transaction from resolved inputs (IDs, coordinates) and commits it through
-//! [`Project::apply_edit`]. Generic commands are declared in `ecad-electrical` and run by the one generic
+//! [`Project::apply_edit`]. Generic commands are declared in `ecad-electrical` (`simulate` in `ecad-simulation`) and run by the one generic
 //! runner; the commands that need the session live in their feature area's `commands` module of this crate
 //! (for example [`crate::pages::commands`], [`crate::references::commands`]) and register in [`specs`].
 //! Commands reach the command line, scripts, the control channel and MCP through the engine's extension
@@ -256,7 +256,7 @@ const GENERIC: &[Entry] = &[
     Entry::of::<power::Power>(),
     Entry::of::<ecad_electrical::circuits::powergroup_command::Powergroup>(),
     Entry::of::<heat::Heat>(),
-    Entry::of::<ecad_electrical::circuits::simulation::command::Simulate>(),
+    Entry::of::<ecad_simulation::command::Simulate>(),
     Entry::of::<net::Fixwirenumbers>(),
     Entry::of::<ecad_electrical::wires::commands::label_form::Wirelabelform>(),
     Entry::of::<net::Renumberwires>().interactive(crate::wires::interact::renumberwires),

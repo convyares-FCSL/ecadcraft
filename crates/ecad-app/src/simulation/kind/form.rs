@@ -1,14 +1,14 @@
 //! The fields of a kind: its points by what they are for, its contacts, and its figures. Each has its mark while it is a guess, and what is
 //! wrong with it under it.
 
-use ecad_electrical::circuits::simulation::model::TimerFunction;
-use ecad_electrical::circuits::simulation::setup::kinds::{GivenWay, KindName, Resets, Role, WayMoves};
-use ecad_electrical::circuits::simulation::signals::{Carries, carries};
 use ecad_model::Word;
 use ecad_model::geometry::units::{Current, RatedVoltage, Volts};
 use ecad_model::objects::devices::{PoleKind, TripCurve};
 use ecad_model::objects::plc::AnalogSignal;
 use ecad_model::objects::signal_range::SignalRange;
+use ecad_simulation::model::TimerFunction;
+use ecad_simulation::setup::kinds::{GivenWay, KindName, Resets, Role, WayMoves};
+use ecad_simulation::signals::{Carries, carries};
 use ecad_text_macros::tr;
 use ecad_widgets::control::{Select, TextEntry, Toggle};
 use ecad_widgets::prim::{self, Button, IconButton, Mark, Segmented, Tone};

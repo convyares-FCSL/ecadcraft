@@ -43,16 +43,16 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Duration;
 
-use ecad_electrical::circuits::simulation::model::Thing;
-use ecad_electrical::circuits::simulation::run::{Act, State};
-use ecad_electrical::circuits::simulation::setup::Setup;
-use ecad_electrical::circuits::simulation::setup::kinds::GivenKind;
 use ecad_engine::Project;
 use ecad_engine::simulation::{DrawnPage, NotDone, Picture, STEP_MS, Shows, Trial};
 use ecad_model::connectivity::supply::Supply;
 use ecad_model::connectivity::wiring::PotentialKind;
 use ecad_model::palette::Color;
 use ecad_model::{PageId, PotentialId};
+use ecad_simulation::model::Thing;
+use ecad_simulation::run::{Act, State};
+use ecad_simulation::setup::Setup;
+use ecad_simulation::setup::kinds::GivenKind;
 use eframe::egui::{self, Rect};
 
 use crate::shell::app::App;

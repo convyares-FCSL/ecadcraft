@@ -14,7 +14,7 @@
 use std::collections::BTreeSet;
 use std::ops::Range;
 
-use ecad_electrical::circuits::simulation::script::{Block, Check, Group, Noted, Outcome, Step, StepResult};
+use ecad_simulation::script::{Block, Check, Group, Noted, Outcome, Step, StepResult};
 use ecad_text_macros::tr;
 use ecad_widgets::control::{TextEntry, link};
 use ecad_widgets::pick::{PickList, PickSelect, Picked};
@@ -286,7 +286,7 @@ fn parts(step: &Step) -> (Vec<Part>, Vec<Part>) {
         left.push(Part::Words("=".into(), false));
     }
     left.push(Part::Expect(state.to_string()));
-    use ecad_electrical::circuits::simulation::script::Expect;
+    use ecad_simulation::script::Expect;
     if let Expect::Above { of, than } | Expect::Below { of, than } = expect {
         left.push(Part::Number("than", format!("{} {}", words::number(*than), of.unit()).trim_end().to_string()));
     }

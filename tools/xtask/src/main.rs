@@ -785,6 +785,7 @@ mod tests {
                 "ecad-inspector",
                 "ecad-mcp",
                 "ecad-model",
+                "ecad-simulation",
                 "ecad-widgets"
             ]
         );
@@ -801,6 +802,7 @@ mod tests {
                 "ecad-file",
                 "ecad-inspector",
                 "ecad-mcp",
+                "ecad-simulation",
                 "ecad-store"
             ]
         );
@@ -824,6 +826,7 @@ mod tests {
             ("ecad-app", "ecad-desktop", serde_json::json!("dev"), 1, "App tests using a program"),
             ("ecad-mcp", "ecad-app", serde_json::json!("dev"), 0, "a program's tests use the app"),
             ("ecad-electrical", "ecad-engine", serde_json::json!("dev"), 1, "Core tests using the engine"),
+            ("ecad-simulation", "ecad-engine", serde_json::json!("dev"), 1, "Core tests using the engine"),
             ("ecad-engine", "ecad-model", serde_json::json!("dev"), 0, "the engine's tests use Core"),
         ];
         for (name, dep, kind, n, what) in rows {
@@ -1010,7 +1013,7 @@ fn c() -> std::result::Result<Vec<u8>,String> { Ok(vec![]) }
         }
     }
 
-    /// The Engine's sources name no view, nor do `ecad-mcp`'s, ecad-electrical's no drawing
+    /// The Engine's sources name no view, nor do `ecad-mcp`'s, ecad-electrical's and ecad-simulation's no drawing
     /// crate at all; comments and longer names do not count, and the app and the desktop program are free.
     #[test]
     fn forbidden_paths_are_found_in_app_programs_and_the_rules() {
@@ -1021,6 +1024,7 @@ fn c() -> std::result::Result<Vec<u8>,String> { Ok(vec![]) }
             ("ecad-app", "use ecad_canvas::view::CadApp;", 0),
             ("ecad-desktop", "use ecad_canvas::view::CadApp;", 0),
             ("ecad-electrical", "use ecad_canvas::doc::Entity;", 1),
+            ("ecad-simulation", "use ecad_canvas::doc::Entity;", 1),
             ("ecad-electrical", "let m = ecad_engine_like::x();", 0),
             ("ecad-electrical", "use ecad_model::Document; // not ecad_canvas", 0),
             ("ecad-engine", "use ecad_canvas::doc::Entity;", 0),
@@ -1039,6 +1043,7 @@ fn c() -> std::result::Result<Vec<u8>,String> { Ok(vec![]) }
         let rows: &[(&str, &str, Value, usize)] = &[
             ("ecad-model", "dirs", Value::Null, 1),
             ("ecad-electrical", "directories", Value::Null, 1),
+            ("ecad-simulation", "directories", Value::Null, 1),
             ("ecad-file", "dirs", "dev".into(), 0),
             ("ecad-store", "dirs", Value::Null, 0),
             ("ecad-app", "dirs", Value::Null, 1),
@@ -1148,6 +1153,7 @@ fn c() -> std::result::Result<Vec<u8>,String> { Ok(vec![]) }
             ("ecad-engine", "ecad-app", Value::Null, 1, "the Engine on the app"),
             ("ecad-engine", "ecad-mcp", Value::Null, 1, "the Engine on a program"),
             ("ecad-electrical", "ecad-engine", Value::Null, 1, "Core on the Engine"),
+            ("ecad-simulation", "ecad-engine", Value::Null, 1, "Core on the Engine"),
             ("ecad-model", "ecad-app", Value::Null, 1, "Core on the app"),
             ("ecad-model", "ecad-mcp", Value::Null, 1, "Core on a program"),
         ];
@@ -1373,6 +1379,8 @@ ui.add_space(4.0);"
             ("ecad-file", "ecad-store", 0),
             ("ecad-electrical", "ecad-file", 0),
             ("ecad-file", "ecad-electrical", 1),
+            ("ecad-simulation", "ecad-electrical", 0),
+            ("ecad-electrical", "ecad-simulation", 1),
             ("ecad-model", "ecad-store", 1),
             ("ecad-engine", "ecad-widgets", 1),
             ("ecad-app", "ecad-widgets", 0),

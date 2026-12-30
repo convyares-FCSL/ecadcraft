@@ -11,8 +11,8 @@
 use std::time::{Duration, Instant};
 
 use ecad_electrical::checks::Sentence;
-use ecad_electrical::circuits::simulation::script::{Ground, LIMIT_MS, NotRun, Outcome, Refusal, Runner, Script, SetOutcome, SetOutcomeFormat};
-use ecad_electrical::circuits::simulation::setup::Setup;
+use ecad_simulation::script::{Ground, LIMIT_MS, NotRun, Outcome, Refusal, Runner, Script, SetOutcome, SetOutcomeFormat};
+use ecad_simulation::setup::Setup;
 
 use super::beside::{Beside, Follow};
 use super::drawn::Drawn;

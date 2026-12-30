@@ -2,7 +2,7 @@
 //! step" in `docs/user/simulation.md` has them.
 
 use ecad_app::commands::ribbon::SimulationRun;
-use ecad_electrical::circuits::simulation::run::State;
+use ecad_simulation::run::State;
 use ecad_widgets::Theme;
 use eframe::egui::{Key, Modifiers, PointerButton, Pos2, Rect, vec2};
 use egui_kittest::kittest::{NodeT, Queryable};
@@ -158,8 +158,8 @@ fn a_block_is_added_its_device_is_clicked_on_the_page_and_the_click_works_nothin
 /// The menu has all it had, and the box every block that fits the device.
 #[test]
 fn add_to_script_opens_beside_the_whole_menu_and_only_by_a_click() {
-    use ecad_electrical::circuits::simulation::script::Group;
     use ecad_model::Word;
+    use ecad_simulation::script::Group;
     let mut s = Stage::with_steps(Theme::LIGHT, &json!([]));
     s.click_with(BREAKER, PointerButton::Secondary);
     s.wait(1);
@@ -198,7 +198,7 @@ fn add_to_script_opens_beside_the_whole_menu_and_only_by_a_click() {
     assert!(s.h.query_by_label("Step for -Q03").is_none() && s.h.query_by_label("Trip").is_some());
     s.press_label("Add to script\u{2026}");
     s.press_label("All blocks\u{2026}");
-    assert_eq!(shown(&s).len(), ecad_electrical::circuits::simulation::script::Block::ALL.len());
+    assert_eq!(shown(&s).len(), ecad_simulation::script::Block::ALL.len());
     // One that does not fit is grey and adds nothing.
     s.press_label("press");
     assert_eq!(s.steps().len(), 0);

@@ -6,18 +6,18 @@
 
 use std::sync::Arc;
 
-use ecad_electrical::circuits::simulation::held::Kept;
-use ecad_electrical::circuits::simulation::model::{Circuit, Figures, Kind, Names, Part, Thing, Unknown};
-use ecad_electrical::circuits::simulation::names::Named;
-use ecad_electrical::circuits::simulation::read::{Assumed, read_given, wrong_kinds};
-use ecad_electrical::circuits::simulation::record::{Shown, shown_of};
-use ecad_electrical::circuits::simulation::run::Run;
-use ecad_electrical::circuits::simulation::script::{Ground, Refusal, Runner, Script, Step, Wrong, steps_for};
-use ecad_electrical::circuits::simulation::setup::kinds::{GivenKind, can_be, held_kinds};
-use ecad_electrical::circuits::simulation::setup::{Place, Setup, WrongSetup};
 use ecad_electrical::devices::tags;
 use ecad_model::connectivity::supply::Supply;
 use ecad_model::{DeviceId, Document};
+use ecad_simulation::held::Kept;
+use ecad_simulation::model::{Circuit, Figures, Kind, Names, Part, Thing, Unknown};
+use ecad_simulation::names::Named;
+use ecad_simulation::read::{Assumed, read_given, wrong_kinds};
+use ecad_simulation::record::{Shown, shown_of};
+use ecad_simulation::run::Run;
+use ecad_simulation::script::{Ground, Refusal, Runner, Script, Step, Wrong, steps_for};
+use ecad_simulation::setup::kinds::{GivenKind, can_be, held_kinds};
+use ecad_simulation::setup::{Place, Setup, WrongSetup};
 
 use super::Trial;
 

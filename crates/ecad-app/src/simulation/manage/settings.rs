@@ -199,7 +199,7 @@ impl App {
     }
 
     /// Says that the circuit that is tried began with another setup, with the way to begin again.
-    fn began_otherwise(&mut self, ui: &mut egui::Ui, setup: &ecad_electrical::circuits::simulation::setup::Setup) {
+    fn began_otherwise(&mut self, ui: &mut egui::Ui, setup: &ecad_simulation::setup::Setup) {
         if !self.simulation.is_on || self.simulation.began == *setup {
             return;
         }

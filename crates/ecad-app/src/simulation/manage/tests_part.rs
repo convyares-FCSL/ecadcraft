@@ -9,7 +9,7 @@
 
 use std::sync::Arc;
 
-use ecad_electrical::circuits::simulation::script::Script;
+use ecad_simulation::script::Script;
 use ecad_text_macros::{en, tr};
 use ecad_widgets::control::TextEntry;
 use ecad_widgets::prim::{self, Button, Tone};

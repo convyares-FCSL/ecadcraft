@@ -1,9 +1,9 @@
 //! What a kind and its fields are called, in the language shown.
 
-use ecad_electrical::circuits::simulation::model::TimerFunction;
-use ecad_electrical::circuits::simulation::setup::kinds::{GivenKind, KindName, Resets, Role, WayMoves};
 use ecad_engine::simulation::given::Stands;
 use ecad_model::objects::devices::PoleKind;
+use ecad_simulation::model::TimerFunction;
+use ecad_simulation::setup::kinds::{GivenKind, KindName, Resets, Role, WayMoves};
 use ecad_text_macros::tr;
 
 use super::draft::{Field, SpeedBy};

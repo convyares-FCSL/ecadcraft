@@ -11,10 +11,10 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use ecad_electrical::circuits::simulation::model::{Kind, Thing};
-use ecad_electrical::circuits::simulation::run::{Run, Source};
-use ecad_electrical::circuits::simulation::script::{Action, Outcome, Refusal, Runner, Script, Step, StepResult, steps_for};
-use ecad_electrical::circuits::simulation::setup::Setup;
+use ecad_simulation::model::{Kind, Thing};
+use ecad_simulation::run::{Run, Source};
+use ecad_simulation::script::{Action, Outcome, Refusal, Runner, Script, Step, StepResult, steps_for};
+use ecad_simulation::setup::Setup;
 use ecad_store::disk;
 
 use super::Trial;

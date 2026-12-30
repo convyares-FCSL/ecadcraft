@@ -3,9 +3,9 @@
 
 use ecad_app::commands::ribbon::SimulationRun;
 use ecad_app::shell::Workspace;
-use ecad_electrical::circuits::simulation::run::{Act, State};
 use ecad_engine::simulation::REFUSAL;
 use ecad_model::PageId;
+use ecad_simulation::run::{Act, State};
 use ecad_widgets::Theme;
 use eframe::egui::{Key, Modifiers, PointerButton, pos2};
 use egui_kittest::kittest::Queryable;

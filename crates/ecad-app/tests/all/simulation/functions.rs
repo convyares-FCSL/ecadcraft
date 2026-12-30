@@ -3,10 +3,10 @@
 
 use ecad_app::commands::ribbon::SimulationRun;
 use ecad_app::shell::{Tab, Workspace};
-use ecad_electrical::circuits::simulation::run::State;
-use ecad_electrical::circuits::simulation::setup::Breakers;
-use ecad_electrical::circuits::simulation::setup::kinds::KindName;
 use ecad_model::PageId;
+use ecad_simulation::run::State;
+use ecad_simulation::setup::Breakers;
+use ecad_simulation::setup::kinds::KindName;
 use ecad_widgets::Theme;
 use eframe::egui::{Event, Key, PointerButton, Role};
 use egui_kittest::kittest::Queryable;

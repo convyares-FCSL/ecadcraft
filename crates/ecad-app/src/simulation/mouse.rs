@@ -12,16 +12,16 @@
 
 use std::collections::BTreeMap;
 
-use ecad_electrical::circuits::simulation::model::{Kind, Thing};
-use ecad_electrical::circuits::simulation::page::{Box2, Offer};
-use ecad_electrical::circuits::simulation::record::Shown;
-use ecad_electrical::circuits::simulation::run::{Act, Open, Why};
-use ecad_electrical::circuits::simulation::setup::kinds::can_be;
-use ecad_electrical::circuits::simulation::signals::{Side, Span};
 use ecad_engine::Project;
 use ecad_engine::simulation::Picture;
 use ecad_engine::simulation::graph::GraphRow;
 use ecad_model::{DeviceId, PageId, Pt, WireId};
+use ecad_simulation::model::{Kind, Thing};
+use ecad_simulation::page::{Box2, Offer};
+use ecad_simulation::record::Shown;
+use ecad_simulation::run::{Act, Open, Why};
+use ecad_simulation::setup::kinds::can_be;
+use ecad_simulation::signals::{Side, Span};
 use ecad_text_macros::tr;
 use ecad_widgets::control::{TextEntry, link};
 use ecad_widgets::prim::{self, Button, Checkbox};

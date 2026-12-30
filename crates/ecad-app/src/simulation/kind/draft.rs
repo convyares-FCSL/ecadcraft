@@ -9,11 +9,11 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use ecad_electrical::circuits::simulation::script::Wrong;
-use ecad_electrical::circuits::simulation::setup::kinds::{GivenKind, GivenWay, KindName, Of, Resets, Role, Takes, Told, WayMoves};
 use ecad_model::Word;
 use ecad_model::geometry::units::Current;
 use ecad_model::objects::devices::PoleKind;
+use ecad_simulation::script::Wrong;
+use ecad_simulation::setup::kinds::{GivenKind, GivenWay, KindName, Of, Resets, Role, Takes, Told, WayMoves};
 use ecad_text_macros::tr;
 
 use crate::text::said;

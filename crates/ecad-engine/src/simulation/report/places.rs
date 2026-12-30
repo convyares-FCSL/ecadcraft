@@ -2,11 +2,11 @@
 
 use std::collections::BTreeMap;
 
-use ecad_electrical::circuits::simulation::held::Held;
-use ecad_electrical::circuits::simulation::model::Thing;
 use ecad_model::connectivity::derive::place_on;
 use ecad_model::document::book::page_number;
 use ecad_model::document::sheet::Grid;
+use ecad_simulation::held::Held;
+use ecad_simulation::model::Thing;
 
 use crate::project::Project;
 use crate::simulation::drawn::Drawn;

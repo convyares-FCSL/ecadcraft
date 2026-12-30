@@ -78,7 +78,7 @@ pub mod nets;
 pub mod open_ends;
 mod passes_point;
 mod reversed;
-pub(crate) use reversed::is_swapped;
+pub use reversed::is_swapped;
 mod sentence;
 pub mod shown;
 mod signals;

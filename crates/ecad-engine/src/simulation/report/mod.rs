@@ -23,14 +23,14 @@ use std::sync::Arc;
 use ecad_canvas::doc::color::Color;
 use ecad_canvas::doc::{Drawing, EntityKind, EntityStore, PictureFiles};
 use ecad_electrical::checks::Sentence;
-use ecad_electrical::circuits::simulation::printed::{named, not_kept};
-use ecad_electrical::circuits::simulation::script::{Outcome, Script};
-use ecad_electrical::circuits::simulation::setup::Setup;
 use ecad_electrical::language::{Language, Prints};
 use ecad_electrical::pages::generated;
 use ecad_model::document::book::Book;
 use ecad_model::document::sheet::{paper_for, unit_scale};
 use ecad_model::{Document, PageId, Pt};
+use ecad_simulation::printed::{named, not_kept};
+use ecad_simulation::script::{Outcome, Script};
+use ecad_simulation::setup::Setup;
 
 use super::beside::Beside;
 use super::drawn::Drawn;
@@ -175,7 +175,7 @@ fn old_result(lang: Language, since: Since, passed: bool, day: &str) -> String {
     lang.said(&sentence.with("day", day))
 }
 
-/// When a run was, here, as [`ecad_electrical::circuits::simulation::printed::day`] takes it.
+/// When a run was, here, as [`ecad_simulation::printed::day`] takes it.
 fn moment(ran: &Ran) -> String {
     crate::history::full_time(Some(ran.when_ms))
 }

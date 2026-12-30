@@ -19,6 +19,8 @@ ecad-store = { workspace = true }
 thiserror = { workspace = true }
 # The release check plan, by its own path.
 ecad-electrical = { workspace = true }
+# The Simulation workspace shows what it works out.
+ecad-simulation = { workspace = true }
 ecad-drawing-style = { workspace = true }
 # The style, fonts and primitives of ECAD's interface.
 ecad-widgets = { path = "../../crates/ecad-widgets" }

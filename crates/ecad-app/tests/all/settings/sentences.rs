@@ -48,7 +48,7 @@ fn literal(rest: &str) -> Option<String> {
 /// a template is written where it is used, so a scan finds it.
 fn literals_after(marker: &str) -> Vec<(String, String)> {
     let mut files = Vec::new();
-    for of in ["../ecad-electrical/src", "../ecad-engine/src"] {
+    for of in ["../ecad-electrical/src", "../ecad-simulation/src", "../ecad-engine/src"] {
         sources(&Path::new(env!("CARGO_MANIFEST_DIR")).join(of), &mut files);
     }
     let mut out = Vec::new();

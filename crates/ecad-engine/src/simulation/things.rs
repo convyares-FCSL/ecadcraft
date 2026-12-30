@@ -4,14 +4,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_electrical::cables::words::{conductor_colour_in, wire_colours};
-use ecad_electrical::circuits::simulation::held::Held;
-pub use ecad_electrical::circuits::simulation::held::Kept;
-use ecad_electrical::circuits::simulation::model::{Kind, Moves, Names, Part, Thing};
-use ecad_electrical::circuits::simulation::read::{Is, Read};
-use ecad_electrical::circuits::simulation::run::{Act, Open, Source, State, Timing};
-use ecad_electrical::circuits::simulation::script::{Block, Step, Wrong, give};
-use ecad_electrical::circuits::simulation::signals::{Beyond, Span, Value};
-use ecad_electrical::circuits::simulation::solve::Drawn;
 use ecad_electrical::devices::tags;
 use ecad_electrical::plc::{channels, edit};
 use ecad_electrical::references::devices::classify::connection_point_points;
@@ -22,6 +14,14 @@ use ecad_model::connectivity::wiring::{PotentialDef, PotentialKind};
 use ecad_model::naming::words::Word;
 use ecad_model::palette::{Color, Sheet};
 use ecad_model::{ConnectionPointId, DeviceId, Form, PageId, PotentialId, Pt, Subject, Wire, WireId};
+use ecad_simulation::held::Held;
+pub use ecad_simulation::held::Kept;
+use ecad_simulation::model::{Kind, Moves, Names, Part, Thing};
+use ecad_simulation::read::{Is, Read};
+use ecad_simulation::run::{Act, Open, Source, State, Timing};
+use ecad_simulation::script::{Block, Step, Wrong, give};
+use ecad_simulation::signals::{Beyond, Span, Value};
+use ecad_simulation::solve::Drawn;
 
 use super::{NotDone, Refused, Trial};
 use crate::project::Project;
@@ -130,7 +130,7 @@ impl Trial {
             Thing::Output(part, channel) => return self.run().output(part, channel).map(|on| Control::Toggle { on }),
             Thing::Input(..) | Thing::Wire(_) | Thing::Mains(_) => return None,
         };
-        use ecad_electrical::circuits::simulation::model::Hand;
+        use ecad_simulation::model::Hand;
         let device = self.run().circuit().devices.get(part.0)?;
         let state = self.run().state(part)?;
         let on = state == State::On;

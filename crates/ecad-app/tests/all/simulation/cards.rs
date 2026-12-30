@@ -3,8 +3,8 @@
 use ecad_app::commands::ribbon::SimulationRun;
 use ecad_app::shell::cards::{Card, Column};
 use ecad_app::simulation::lists::View;
-use ecad_electrical::circuits::simulation::run::{Act, State};
 use ecad_model::PageId;
+use ecad_simulation::run::{Act, State};
 use ecad_widgets::Theme;
 use eframe::egui::{Key, PointerButton};
 use egui_kittest::kittest::Queryable;

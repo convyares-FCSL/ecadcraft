@@ -14,9 +14,9 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::Duration;
 
-use ecad_electrical::circuits::simulation::script::{NotRun, Outcome, Script, SetOutcome};
-use ecad_electrical::circuits::simulation::setup::Setup;
 use ecad_electrical::releases::revisions;
+use ecad_simulation::script::{NotRun, Outcome, Script, SetOutcome};
+use ecad_simulation::setup::Setup;
 use ecad_store::disk;
 use serde::{Deserialize, Serialize};
 
@@ -282,7 +282,7 @@ fn work(folder: &Path, keep: Keep, asked: &Receiver<Ask>, tell: &Sender<News>) {
 
 #[cfg(test)]
 mod tests {
-    use ecad_electrical::circuits::simulation::script::OutcomeFormat;
+    use ecad_simulation::script::OutcomeFormat;
 
     use super::*;
 

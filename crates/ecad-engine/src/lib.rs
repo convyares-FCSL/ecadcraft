@@ -23,7 +23,7 @@
 //! - [`export`]: export formats (Print Book PDF, DXF) and the `exportdxf` command.
 //! - [`dev`]: the debugger, verify, the snapshot and test support.
 //!
-//! Feature areas, each the engine half of the same area in `ecad-electrical` (its commands, drawing and click
+//! Feature areas, each the engine half of the same area in `ecad-electrical` (of [`simulation`], of `ecad-simulation`; its commands, drawing and click
 //! forms): [`cables`], [`checks`], [`connectors`], [`continuations`], [`devices`], [`locations`], [`pages`],
 //! [`plc`], [`properties`], [`references`], [`releases`], [`reports`], [`simulation`], [`styles`], [`symbols`],
 //! [`terminal_strips`], [`title_blocks`], [`wires`].

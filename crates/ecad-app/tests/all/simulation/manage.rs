@@ -4,9 +4,9 @@
 use ecad_app::commands::ribbon::SimulationRun;
 use ecad_app::shell::Tab;
 use ecad_app::simulation::script::Kept;
-use ecad_electrical::circuits::simulation::run::State;
-use ecad_electrical::circuits::simulation::script::{SetOutcome, TestSet};
-use ecad_electrical::circuits::simulation::setup::Setup;
+use ecad_simulation::run::State;
+use ecad_simulation::script::{SetOutcome, TestSet};
+use ecad_simulation::setup::Setup;
 use ecad_widgets::Theme;
 use egui_kittest::kittest::Queryable;
 

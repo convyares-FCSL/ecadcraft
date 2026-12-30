@@ -6,9 +6,9 @@
 //! - The groups are told apart by their names and by the shape of their blocks; the colour only helps.
 //! - What is typed is looked for in the name of a block and in other words for the same ([`finds`]): "open" finds off.
 
-use ecad_electrical::circuits::simulation::script::{Block, Group, Step, Wrong};
 use ecad_model::Word;
 use ecad_model::palette::Color;
+use ecad_simulation::script::{Block, Group, Step, Wrong};
 use ecad_text_macros::tr;
 use ecad_widgets::prim;
 use ecad_widgets::tokens::{fade, hue, line, radius, size, space, ui_type};

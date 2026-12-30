@@ -7,18 +7,18 @@
 //! - **Tried** ([`stands_of`], [`contacts`]): each way as it stands at rest, in, tripped, or in a position. No circuit is needed for it, so it
 //!   works while something is missing in the form still.
 //!
-//! Excluded: which kinds there are and what each needs ([`ecad_electrical::circuits::simulation::setup::kinds`]).
+//! Excluded: which kinds there are and what each needs ([`ecad_simulation::setup::kinds`]).
 
-use ecad_electrical::circuits::simulation::held::Held;
-use ecad_electrical::circuits::simulation::model::{Names, Thing, TimerFunction};
-use ecad_electrical::circuits::simulation::names::device_of;
-use ecad_electrical::circuits::simulation::read::wrong_kinds;
-use ecad_electrical::circuits::simulation::script::Wrong;
-use ecad_electrical::circuits::simulation::setup::kinds::{GivenKind, GivenWay, KindName, Of, WayMoves, can_be, named, proposal, symbol_name};
 use ecad_electrical::devices::tags;
 use ecad_electrical::references::devices::classify::connection_point_points;
 use ecad_model::objects::devices::PoleKind;
 use ecad_model::{Definition, DeviceId, Representation, Subject};
+use ecad_simulation::held::Held;
+use ecad_simulation::model::{Names, Thing, TimerFunction};
+use ecad_simulation::names::device_of;
+use ecad_simulation::read::wrong_kinds;
+use ecad_simulation::script::Wrong;
+use ecad_simulation::setup::kinds::{GivenKind, GivenWay, KindName, Of, WayMoves, can_be, named, proposal, symbol_name};
 
 use super::drawn::Drawn;
 

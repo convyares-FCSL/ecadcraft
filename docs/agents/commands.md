@@ -48,7 +48,7 @@ records nothing ([mcp.md](mcp.md#dry-runs)).
 ## Generic and session commands
 
 Every command has one definition: its id, its params type and its reply type (`Request`). A **generic
-command** is a declaration in `ecad-electrical`: that definition with its access (whether it only
+command** is a declaration in `ecad-electrical` (`simulate` in `ecad-simulation`): that definition with its access (whether it only
 reads), the files it reads or writes, and its edit. It is one `Entry` line in the `GENERIC` list of
 `crates/ecad-engine/src/commands/mod.rs`, and the one generic runner does the rest (read the parameters,
 lock the project, commit the edit as one transaction, answer); the agent gate reads the same declaration. A

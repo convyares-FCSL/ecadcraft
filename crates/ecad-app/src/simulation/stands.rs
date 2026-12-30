@@ -8,9 +8,9 @@
 
 use std::sync::Arc;
 
-use ecad_electrical::circuits::simulation::script::Outcome;
-use ecad_electrical::circuits::simulation::setup::Setup;
 use ecad_engine::simulation::results::{DrawingAt, Mark, RanOn, Since, TestAt};
+use ecad_simulation::script::Outcome;
+use ecad_simulation::setup::Setup;
 use ecad_text_macros::tr;
 use ecad_widgets::prim::Tone;
 use ecad_widgets::table::Cell;
@@ -152,7 +152,7 @@ impl App {
     }
 
     /// What `tests` run on now.
-    pub(super) fn tests_on(&mut self, tests: &[ecad_electrical::circuits::simulation::script::Script]) -> Option<RanOn> {
+    pub(super) fn tests_on(&mut self, tests: &[ecad_simulation::script::Script]) -> Option<RanOn> {
         let settings = self.simulation_view().setup;
         self.project.clone()?.read(&mut self.cad.session, |p, _| p.tests_on(tests, &settings)).ok()
     }

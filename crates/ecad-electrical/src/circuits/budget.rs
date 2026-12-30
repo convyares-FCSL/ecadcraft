@@ -290,7 +290,7 @@ fn by_its_supply(d: &ecad_model::Device) -> bool {
 
 /// What device `c` draws when no source reaches it, by the rules it has under one: read on the nets of its own points
 /// (a supply's input points, a PLC slot its node's backplane). `out` is what its own loads draw, for a supply that feeds.
-pub(crate) fn current_alone(doc: &Paths<'_>, c: DeviceId, out: Option<f64>) -> (f64, CurrentFrom) {
+pub fn current_alone(doc: &Paths<'_>, c: DeviceId, out: Option<f64>) -> (f64, CurrentFrom) {
     if matches!(doc.devices().get(&c).map(|d| &d.device_type), Some(DeviceType::PlcSlot(m)) if !m.feeds_backplane()) {
         return current_on(doc, c, None);
     }
@@ -364,8 +364,9 @@ pub fn drawn_alone(doc: &Document, c: DeviceId) -> Drawn {
     if draws(doc, c) { drawn(doc, c, current_alone(&Paths::new(doc), c, None)) } else { Drawn::NoLoad }
 }
 
-/// A load's current drawn and where it came from (not a power supply's input: [`supply_input`]).
-pub(crate) fn current_on(doc: &Paths<'_>, c: DeviceId, net: Option<NetKey>) -> (f64, CurrentFrom) {
+/// The current device `c` draws as a load, in A, and where the figure comes from. A power typed on it is taken at the voltage of
+/// the potential on `net`, the net that feeds it. What a power supply takes in is not told here: [`current_alone`] has that.
+pub fn current_on(doc: &Paths<'_>, c: DeviceId, net: Option<NetKey>) -> (f64, CurrentFrom) {
     #[cfg(feature = "test-counts")]
     crate::dev::count_worked_out();
     let Some(d) = doc.devices().get(&c) else { return (0.0, CurrentFrom::NoData) };

@@ -7,7 +7,7 @@
 
 use std::sync::Arc;
 
-use ecad_electrical::circuits::simulation::script::{Action, Step};
+use ecad_simulation::script::{Action, Step};
 use ecad_text_macros::{en, tr};
 use ecad_widgets::pick::{PickItem, PickList, PickSelect, Picked};
 use ecad_widgets::prim::{self, Button, Tone};

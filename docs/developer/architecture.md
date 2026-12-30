@@ -44,7 +44,7 @@ guard.
 
 | Layer | What it is | Crates |
 | --- | --- | --- |
-| **Core** | What a project is and means, with no screen and no drawing engine | `ecad-model`, `ecad-store`, `ecad-file`, `ecad-electrical`, `ecad-drawing-style` |
+| **Core** | What a project is and means, with no screen and no drawing engine | `ecad-model`, `ecad-store`, `ecad-file`, `ecad-electrical`, `ecad-simulation`, `ecad-drawing-style` |
 | **Canvas** | The drawing: its shapes, text, commands, snaps and pictures, with the page view behind its `view` feature | `ecad-canvas` |
 | **Engine** | The link between the project and its drawing: draws pages from the model, turns edits into transactions, runs commands | `ecad-engine` |
 | **UI kit** | ECAD's widgets and screen tokens; knows nothing about projects | `ecad-widgets` |
@@ -61,7 +61,7 @@ App         ecad-app
 Engine  ecad-engine   UI kit: ecad-widgets          Engine and UI kit are siblings: neither uses the other
              \      /
         ecad-canvas                                 (for Engine, App, Programs and Dev; uses no ECAD crate)
-Core    model -> store -> file -> electrical -> drawing-style
+Core    model -> store -> file -> electrical -> simulation -> drawing-style
 Macro   ecad-text-macros                            (used by the crates that call tr!; uses no workspace crate)
         ecad-merge-derive                           (used by ecad-model, whose stored structs derive Merge3)
 Dev     ecad-bench, ecad-inspector, xtask           (may use anything; no product crate uses them)
@@ -70,7 +70,7 @@ Dev     ecad-bench, ecad-inspector, xtask           (may use anything; no produc
 ### The order inside Core
 
 Core crates are ordered by what they know: `ecad-model`, `ecad-store`, `ecad-file`, `ecad-electrical`,
-`ecad-drawing-style`. A Core crate depends only on Core crates before it in that list, so a cycle (such as
+`ecad-simulation`, `ecad-drawing-style`. A Core crate depends only on Core crates before it in that list, so a cycle (such as
 `ecad-file` → `ecad-electrical`) cannot be written.
 
 - `ecad-model` defines what things are: the project, pages, devices, wires, cables, title blocks and their
@@ -80,6 +80,8 @@ Core crates are ordered by what they know: `ecad-model`, `ecad-store`, `ecad-fil
 - `ecad-file` is the `.ecadproj` format: records, the history chain, opening, saving, recovery and Verify.
 - `ecad-electrical` decides what things mean electrically: devices, wires, cables, terminal strips, references,
   checks, reports, locations, revisions. It reads a `Document` and returns plain data or ops.
+- `ecad-simulation` tries a circuit before anyone builds it: it reads the drawing into a circuit with the rules of
+  `ecad-electrical`, works its devices step by step and runs tests on it. `ecad-electrical` knows nothing of it.
 - `ecad-drawing-style` decides how things look: built-in title blocks and frames, text styles, fonts and text
   fitting. It is last in Core.
 
@@ -128,7 +130,7 @@ More rules, in the same guard:
   by default (`ecad-app` is the one crate allowed to have it on by default, for the desktop app's debugger).
   The details are in [`debugger.md`](debugger.md#the-developer-tool-tree).
 - **Source checks.** The Engine's sources and `ecad-mcp`'s never name the Canvas's view: Cargo alone is not enough, because building the whole workspace turns the view on for every crate.
-  `ecad-electrical`'s sources name no drawing crate at all.
+  `ecad-electrical`'s and `ecad-simulation`'s sources name no drawing crate at all.
 - **Core reaches no OS, except `ecad-store`.** Outside their test modules, the other Core crates do not use the
   file system, the environment, processes, the network, the clock or OS randomness (`std::fs`, `std::env`,
   `std::process`, `std::net`, `SystemTime`, `Instant::now`, `RandomState`, `chrono::Local`, `Utc::now`,
@@ -155,6 +157,7 @@ together. Layers are a recorded decision, so the owner agrees first.
 | `ecad-store` | Core | The only crate that touches the disk: the redb handle, the writer lock, atomic replacement, the small file and folder steps the engine needs, clock and randomness |
 | `ecad-file` | Core | The `.ecadproj` format: records, canonical JSON, the history chain, snapshots, branches, Verify, Save and Save As |
 | `ecad-electrical` | Core | The electrical rules, one folder per feature, and the generic command declarations |
+| `ecad-simulation` | Core | Trying a circuit: the drawing read into a circuit, what moves and what is live, tests of it, and the `simulate` command |
 | `ecad-drawing-style` | Core | The look of a page: built-in title blocks and frames, text styles, fonts and text widths (`FontLook`), `REGISTRY` |
 | `ecad-canvas` | Canvas | The drawing: shapes, text, commands, snaps, pictures and the page view; no ECAD knowledge |
 | `ecad-engine` | Engine | The session over the drawing: drawing, interaction, the generic command runner, session commands, undo, save, export |

@@ -18,12 +18,12 @@ pub(crate) mod words;
 
 use std::collections::BTreeMap;
 
-use ecad_electrical::circuits::simulation::script::Wrong;
-use ecad_electrical::circuits::simulation::setup::Setup;
-use ecad_electrical::circuits::simulation::setup::kinds::{GivenKind, KindName, Of};
 use ecad_engine::simulation::drawn::Drawn;
 use ecad_engine::simulation::given::Asked;
 use ecad_model::{DeviceId, Word};
+use ecad_simulation::script::Wrong;
+use ecad_simulation::setup::Setup;
+use ecad_simulation::setup::kinds::{GivenKind, KindName, Of};
 use ecad_text_macros::tr;
 use ecad_widgets::dialog::{Dialog, action};
 use ecad_widgets::paging;

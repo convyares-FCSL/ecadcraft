@@ -10,11 +10,11 @@
 //!   over.
 
 use ecad_electrical::checks::{Fill, Sentence};
-use ecad_electrical::circuits::simulation::model::{Names, Thing};
-use ecad_electrical::circuits::simulation::record::{Change, Record, Shown, shown_of};
-use ecad_electrical::circuits::simulation::run::Run;
-use ecad_electrical::circuits::simulation::script::{Expect, Measure, Outcome, Script, Step};
 use ecad_electrical::language::{Language, Prints};
+use ecad_simulation::model::{Names, Thing};
+use ecad_simulation::record::{Change, Record, Shown, shown_of};
+use ecad_simulation::run::Run;
+use ecad_simulation::script::{Expect, Measure, Outcome, Script, Step};
 use serde::{Deserialize, Serialize};
 
 use super::graph::GraphRow;

@@ -29,8 +29,9 @@ use super::trace::{Step, step};
 /// The most nets of one group that are each walked from.
 const MOST_STARTS: usize = 16;
 
-/// The points a device joins point `t` to, by the way the supply comes.
-pub(super) fn crossed_from(doc: &Paths<'_>, t: ConnectionPointId) -> Vec<ConnectionPointId> {
+/// The points a device joins point `t` to, by the way the supply comes; none at the load side of a
+/// protective device, and none where nothing leads on.
+pub fn crossed_from(doc: &Paths<'_>, t: ConnectionPointId) -> Vec<ConnectionPointId> {
     match step(doc, t) {
         Step::Cross(to) => to,
         Step::Found(..) | Step::Stop => Vec::new(),
@@ -39,9 +40,7 @@ pub(super) fn crossed_from(doc: &Paths<'_>, t: ConnectionPointId) -> Vec<Connect
 
 /// Whether the drawing ends at point `t` of net `n`, so that the supply can come in there: one wire comes to it, at any of the
 /// clamps `cross` joined to it (`wires_on` counts those at a point of the net), and it leads to no other net.
-pub(super) fn is_end(
-    doc: &Document, n: NetKey, t: ConnectionPointId, cross: &[ConnectionPointId], wires_on: &dyn Fn(ConnectionPointId) -> usize,
-) -> bool {
+pub fn is_end(doc: &Document, n: NetKey, t: ConnectionPointId, cross: &[ConnectionPointId], wires_on: &dyn Fn(ConnectionPointId) -> usize) -> bool {
     let conn = doc.connectivity();
     // The other clamp of a terminal, with nothing on it, leads nowhere.
     let leads_on = |y: &ConnectionPointId| {

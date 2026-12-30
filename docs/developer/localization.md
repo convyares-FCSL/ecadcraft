@@ -129,8 +129,8 @@ of it is stored in the `.ecadproj`: it is built when the check is and rendered w
 The template is also the **catalog key**. `ecad_app::text::said(&sentence)` finds the message with that English
 (`checks.which.*`, or the one message that carries the same text) and fills it from the values, so a translation can
 reorder the placeholders. With no message the sentence reads in English, and a test fails first:
-`settings::sentences` reads every `Sentence::new("…")`, `Fill::Word("…")` and `.say("…")` literal in `ecad-electrical` and
-`ecad-engine` and requires a message in French and German with the same placeholders. So a feature that adds a check sentence adds
+`settings::sentences` reads every `Sentence::new("…")`, `Fill::Word("…")` and `.say("…")` literal in `ecad-electrical`,
+`ecad-simulation` and `ecad-engine` and requires a message in French and German with the same placeholders. So a feature that adds a check sentence adds
 its message, `{locale: {id: text}}` as always, to its pending file (id `checks.which.<what it says>`).
 
 What is still written in English as a value: names Core derives with an English word in them (`Cable C1`, `wire`),

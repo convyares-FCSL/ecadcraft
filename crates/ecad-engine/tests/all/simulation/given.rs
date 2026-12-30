@@ -1,8 +1,8 @@
 //! The contacts of a kind that is being filled in, as they stand while they are tried in the form.
 
-use ecad_electrical::circuits::simulation::setup::Setup;
-use ecad_electrical::circuits::simulation::setup::kinds::GivenKind;
 use ecad_engine::simulation::given::{Stands, contacts, stands_of};
+use ecad_simulation::setup::Setup;
+use ecad_simulation::setup::kinds::GivenKind;
 
 fn form(kind: &str) -> GivenKind {
     let setup = Setup::from_json(&format!(r#"{{ "kinds": [{{ "device": "-K1", {kind} }}] }}"#)).unwrap_or_else(|e| panic!("{kind}: {e}"));

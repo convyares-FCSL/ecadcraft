@@ -11,9 +11,9 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use ecad_electrical::circuits::simulation::script::{NotRun, Outcome, StepResult, compare};
 use ecad_engine::simulation::beside::Beside;
 use ecad_engine::simulation::results::{Came, MOST_RESULTS, Mark, News, Ran, RanOn, Since, Store};
+use ecad_simulation::script::{NotRun, Outcome, StepResult, compare};
 use ecad_text_macros::{en, tr};
 use ecad_widgets::control::Select;
 use ecad_widgets::prim::{self, Button, Tone};
@@ -579,9 +579,9 @@ impl App {
 
 #[cfg(test)]
 mod tests {
-    use ecad_electrical::circuits::simulation::script::{OutcomeFormat, Script};
-    use ecad_electrical::circuits::simulation::setup::Setup;
     use ecad_engine::simulation::results::DrawingAt;
+    use ecad_simulation::script::{OutcomeFormat, Script};
+    use ecad_simulation::setup::Setup;
 
     use super::*;
 

@@ -13,10 +13,10 @@ use craft_image_codecs::{ChannelLayout, EncodeOptions, Format, Image, encode};
 use ecad_canvas::doc::color::{Color, Rgb};
 use ecad_canvas::doc::{Common, Drawing, EntityKind, HAlign, LwPolyline, VAlign};
 use ecad_canvas::geom::{PolyVertex, Vec2};
-use ecad_electrical::circuits::simulation::model::Thing;
-use ecad_electrical::circuits::simulation::record::{Change, Record, Row, Shown, shown_of};
-use ecad_electrical::circuits::simulation::script::Measure;
 use ecad_model::Pt;
+use ecad_simulation::model::Thing;
+use ecad_simulation::record::{Change, Record, Row, Shown, shown_of};
+use ecad_simulation::script::Measure;
 use serde::{Deserialize, Serialize};
 
 use super::Trial;

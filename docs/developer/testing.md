@@ -19,7 +19,7 @@ Which crate a test belongs to:
 
 | Test | Crate and folder |
 | --- | --- |
-| A rule: a `&Document` in, a result out | `ecad-electrical/tests/all/<feature>/` |
+| A rule: a `&Document` in, a result out | `ecad-electrical/tests/all/<feature>/`; of trying a circuit, `ecad-simulation/tests/all/` |
 | A session, drawing or click test, or a command run through the engine | `ecad-engine/tests/all/<feature>/` |
 | A screen, panel or dialog | `ecad-app/tests/all/<feature>/` |
 | An agent's view of a command (MCP contract tests) | `ecad-mcp/tests/all/<feature>/`; the generic-command table and the shared helpers stay at `tests/all/` (`generic_commands_contracts.rs`, `mcp_contracts.rs`) |

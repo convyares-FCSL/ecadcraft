@@ -12,12 +12,12 @@
 
 use ecad_canvas::geom::Vec2;
 use ecad_canvas::view::canvas::Xf;
-use ecad_electrical::circuits::simulation::model::Thing;
-use ecad_electrical::circuits::simulation::page::{Box2, Symbol};
-use ecad_electrical::circuits::simulation::signals::{Side, Span, Value};
 use ecad_engine::simulation::things::Control;
 use ecad_engine::simulation::{NotDone, Trial};
 use ecad_model::{Pt, RepresentationId};
+use ecad_simulation::model::Thing;
+use ecad_simulation::page::{Box2, Symbol};
+use ecad_simulation::signals::{Side, Span, Value};
 use ecad_text_macros::tr;
 use eframe::egui::{self, Key, Modifiers, Pos2, Rect, Sense, vec2};
 

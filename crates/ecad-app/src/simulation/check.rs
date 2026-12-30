@@ -8,12 +8,12 @@
 //! - It is about the circuit at work, not the project's own checks ([`crate::checks`]), and nothing of it goes there.
 
 use ecad_electrical::checks::Severity;
-use ecad_electrical::circuits::simulation::model::{Kind, Part, Thing};
-use ecad_electrical::circuits::simulation::run::{Act, Fault, Source, State};
 use ecad_engine::Project;
 use ecad_engine::simulation::Trial;
 use ecad_engine::simulation::wrongs::{Cause, Wrong};
 use ecad_model::{DeviceId, PageId, Pt};
+use ecad_simulation::model::{Kind, Part, Thing};
+use ecad_simulation::run::{Act, Fault, Source, State};
 use ecad_text_macros::tr;
 use ecad_widgets::prim::{self, Button};
 use ecad_widgets::tokens::{line, size, space, ui_type};

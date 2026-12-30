@@ -2,10 +2,10 @@
 
 use ecad_canvas::doc::HAlign;
 use ecad_electrical::checks::Sentence;
-use ecad_electrical::circuits::simulation::printed::{self as words, Run, measured_time, plain, strong};
 use ecad_electrical::language::{Language, Prints};
 use ecad_electrical::pages::frames::{DRAWING_NUMBER, TITLE, project_text};
 use ecad_model::Document;
+use ecad_simulation::printed::{self as words, Run, measured_time, plain, strong};
 
 use super::sheets::{FRAME, HEAVY, RULE, Sheets};
 use super::{Entered, Report, Standing};

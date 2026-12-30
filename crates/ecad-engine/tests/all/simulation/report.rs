@@ -8,15 +8,15 @@ use ecad_canvas::doc::{Drawing, EntityKind, HAlign, Text, VAlign, entity_bounds}
 use ecad_canvas::fonts::{TextFont, text_width};
 use ecad_canvas::geom::{Bounds2, Vec2};
 use ecad_electrical::checks::Sentence;
-use ecad_electrical::circuits::simulation::record::Shown;
-use ecad_electrical::circuits::simulation::script::Script;
-use ecad_electrical::circuits::simulation::setup::Setup;
 use ecad_electrical::devices::tags::tag_shown_of;
 use ecad_engine::simulation::batch::Batch;
 use ecad_engine::simulation::drawn::Drawn;
 use ecad_engine::simulation::graph::GraphRow;
 use ecad_engine::simulation::report::{Counted, Entered, Pages, Report, Standing};
 use ecad_engine::simulation::results::{Ran, Since};
+use ecad_simulation::record::Shown;
+use ecad_simulation::script::Script;
+use ecad_simulation::setup::Setup;
 use serde_json::{Value, json};
 
 use super::trial::Starter;
@@ -310,7 +310,7 @@ fn the_graph_of_a_test_has_the_rows_of_the_person_else_what_its_steps_are_about(
         graph.rows.iter().map(|row| (row.name.clone(), row.shown())).collect::<Vec<_>>()
     };
     let [start, contactor, motor] = [&b.start, &b.contactor, &b.motor].map(Clone::clone);
-    use ecad_electrical::circuits::simulation::script::Measure;
+    use ecad_simulation::script::Measure;
     let ran = b.run(std::slice::from_ref(&passes), &[]);
     let speed = Shown::Figure(Measure::Speed);
     assert_eq!(rows(&ran), [(start, Shown::OnOff), (contactor.clone(), Shown::OnOff), (motor, speed)]);

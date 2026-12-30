@@ -3,12 +3,12 @@
 
 use ecad_canvas::geom::Vec2;
 use ecad_canvas::view::canvas::Xf;
-use ecad_electrical::circuits::simulation::page::{Box2, Channel, Contact, Symbol};
-use ecad_electrical::circuits::simulation::run::State;
-use ecad_electrical::circuits::simulation::solve::Flow;
 use ecad_engine::simulation::Picture;
 use ecad_model::Pt;
 use ecad_model::palette::{Color, Sheet};
+use ecad_simulation::page::{Box2, Channel, Contact, Symbol};
+use ecad_simulation::run::State;
+use ecad_simulation::solve::Flow;
 use ecad_widgets::tokens::{fade, hue, line, radius};
 use eframe::egui::{self, Color32, Pos2, Rect, Shape, Stroke, StrokeKind, pos2, vec2};
 

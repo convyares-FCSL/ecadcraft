@@ -270,7 +270,7 @@ symbol of a person's own, is grey until its kind is given for the trial.
 
 ## Where it goes
 
-`circuits/simulation/` in `ecad-electrical`, as the [decisions](../design/decisions.md) place all circuit calculations. The rules know nothing of
+`ecad-simulation`, a crate of its own on the rules of `ecad-electrical`, as the [decisions](../design/decisions.md) have it. The rules know nothing of
 the screen, the clock or files: a step of time is handed to them. How it looks is SIM-3's.
 
 ## The first circuit

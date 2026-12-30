@@ -2,14 +2,14 @@
 
 use std::collections::BTreeMap;
 
-use ecad_electrical::circuits::simulation::model::{Figures, Names, Part, Thing, Unknown};
-use ecad_electrical::circuits::simulation::names::Named;
-use ecad_electrical::circuits::simulation::read::{Assumed, Read, read, read_with};
-use ecad_electrical::circuits::simulation::run::{Act, Run, State};
 use ecad_mcp::{EcadMcp, Options, demo};
 use ecad_model::Document;
 use ecad_model::connectivity::supply::Supply;
 use ecad_model::geometry::units::Volts;
+use ecad_simulation::model::{Figures, Names, Part, Thing, Unknown};
+use ecad_simulation::names::Named;
+use ecad_simulation::read::{Assumed, Read, read, read_with};
+use ecad_simulation::run::{Act, Run, State};
 
 /// What is typed for a trial where the project does not say it.
 const INCOMING: Assumed =

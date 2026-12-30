@@ -3,14 +3,14 @@
 //! the window gave is said there too.
 
 use ecad_electrical::checks::Severity;
-use ecad_electrical::circuits::simulation::model::{Kind, Thing};
-use ecad_electrical::circuits::simulation::read::Behind;
-use ecad_electrical::circuits::simulation::run::{Fault, What};
-use ecad_electrical::circuits::simulation::setup::kinds::can_be;
 use ecad_engine::Project;
 use ecad_engine::simulation::Trial;
 use ecad_engine::simulation::wrongs::Cause;
 use ecad_model::{DeviceId, PageId, Pt};
+use ecad_simulation::model::{Kind, Thing};
+use ecad_simulation::read::Behind;
+use ecad_simulation::run::{Fault, What};
+use ecad_simulation::setup::kinds::can_be;
 use ecad_text_macros::tr;
 use ecad_widgets::control::{TextEntry, link};
 use ecad_widgets::prim;

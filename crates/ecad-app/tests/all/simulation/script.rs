@@ -3,8 +3,8 @@
 
 use ecad_app::commands::ribbon::SimulationRun;
 use ecad_app::simulation::script::Kept;
-use ecad_electrical::circuits::simulation::run::State;
-use ecad_electrical::circuits::simulation::script::Outcome;
+use ecad_simulation::run::State;
+use ecad_simulation::script::Outcome;
 use ecad_widgets::Theme;
 use eframe::egui::{Modifiers, PointerButton, Role};
 use egui_kittest::kittest::Queryable;

@@ -13,13 +13,13 @@
 
 use std::collections::BTreeMap;
 
-use ecad_electrical::circuits::simulation::model::{Kind, Moves, Part, Shows, Way};
-use ecad_electrical::circuits::simulation::read::Read;
 use ecad_electrical::devices::tags::rep_definition;
 use ecad_electrical::references::devices::classify::connection_point_points;
 use ecad_electrical::symbols::{StarterKey, catalogue::starter};
 use ecad_model::geometry::geom::placed;
 use ecad_model::{Document, Form, ItemKind, PageId, Primitive, Pt, Representation, RepresentationId, Subject};
+use ecad_simulation::model::{Kind, Moves, Part, Shows, Way};
+use ecad_simulation::read::Read;
 
 /// The least a body measures, in millimetres: smaller shapes are marks on it.
 const LEAST_BODY: f64 = 2.0;

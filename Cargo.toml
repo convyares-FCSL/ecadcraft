@@ -18,6 +18,7 @@ ecad-store = { path = "crates/ecad-store" }
 ecad-file = { path = "crates/ecad-file" }
 ecad-drawing-style = { path = "crates/ecad-drawing-style" }
 ecad-electrical = { path = "crates/ecad-electrical" }
+ecad-simulation = { path = "crates/ecad-simulation" }
 # The drawing canvas.
 ecad-canvas = { path = "crates/ecad-canvas" }
 serde = { version = "1", features = ["derive"] }

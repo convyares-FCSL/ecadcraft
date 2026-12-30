@@ -22,16 +22,16 @@ pub(super) use tests_part::named;
 use std::sync::Arc;
 use std::time::Duration;
 
-use ecad_electrical::circuits::simulation::model::Thing;
-use ecad_electrical::circuits::simulation::script::{NotRun, Script};
-use ecad_electrical::circuits::simulation::setup::Setup;
-use ecad_electrical::circuits::simulation::setup::kinds::GivenKind;
 use ecad_engine::simulation::batch::Batch;
 use ecad_engine::simulation::drawn::{Drawn, Grey, Listed};
 use ecad_engine::simulation::results::RanOn;
 use ecad_engine::simulation::things::Kept as Id;
 use ecad_model::connectivity::supply::Supply;
 use ecad_model::{DeviceId, PageId, Pt};
+use ecad_simulation::model::Thing;
+use ecad_simulation::script::{NotRun, Script};
+use ecad_simulation::setup::Setup;
+use ecad_simulation::setup::kinds::GivenKind;
 use ecad_text_macros::tr;
 use ecad_widgets::pick::{PickItem, PickList};
 use ecad_widgets::prim::{self, Button, Segmented, Tone};
@@ -283,7 +283,7 @@ impl App {
         match run {
             SimulationRun::NewTest => {
                 let name = self.simulation.script.free_name(tr!("simulation.tests.new_name"));
-                let script = ecad_electrical::circuits::simulation::script::Script { test: name, ..super::script::empty() };
+                let script = ecad_simulation::script::Script { test: name, ..super::script::empty() };
                 self.add_test(script, false);
             }
             SimulationRun::CopyTest => {

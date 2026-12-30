@@ -9,7 +9,7 @@
 use std::collections::BTreeSet;
 
 use ecad_electrical::checks::Severity;
-use ecad_electrical::circuits::simulation::script::{Group, Outcome, Script};
+use ecad_simulation::script::{Group, Outcome, Script};
 use ecad_text_macros::tr;
 use ecad_widgets::control::{TextArea, TextEntry, code_view, link};
 use ecad_widgets::paging::{self, LongLists, Pager};
@@ -209,7 +209,7 @@ impl App {
         }
     }
 
-    fn thing_at_step(&mut self, place: usize) -> Option<ecad_electrical::circuits::simulation::model::Thing> {
+    fn thing_at_step(&mut self, place: usize) -> Option<ecad_simulation::model::Thing> {
         let what = self.simulation.script.script().steps.get(place)?.step.what()?.clone();
         self.circuit(|_, t| t.thing_held(&what))?
     }

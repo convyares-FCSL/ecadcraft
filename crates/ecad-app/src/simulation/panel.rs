@@ -1,10 +1,10 @@
 //! The cards of a trial at the right, in place of those about what is selected: **Operate**, what a person works from any page,
 //! **Watch**, what they look at, the test ([`super::steps`]) and what is wrong ([`super::check`]).
 
-use ecad_electrical::circuits::simulation::model::Thing;
-use ecad_electrical::circuits::simulation::run::{Act, State};
-use ecad_electrical::circuits::simulation::signals::Span;
 use ecad_engine::simulation::things::{Control, Reading};
+use ecad_simulation::model::Thing;
+use ecad_simulation::run::{Act, State};
+use ecad_simulation::signals::Span;
 use ecad_text_macros::tr;
 use ecad_widgets::control::{TextEntry, Toggle};
 use ecad_widgets::prim::{self, Button, IconButton, Kind, Segmented};

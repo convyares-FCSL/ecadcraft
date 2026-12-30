@@ -23,6 +23,7 @@
 
 pub mod anchors;
 pub mod builder;
+pub mod built_in;
 pub mod builtin;
 pub mod catalogue;
 pub(crate) mod cells;

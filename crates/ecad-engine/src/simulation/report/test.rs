@@ -8,9 +8,9 @@
 
 use ecad_canvas::doc::HAlign;
 use ecad_electrical::checks::Sentence;
-use ecad_electrical::circuits::simulation::printed::{self as words, Run, measured_time, plain, strong};
-use ecad_electrical::circuits::simulation::script::{Noted, Outcome, Step, StepResult};
 use ecad_electrical::language::{Language, Prints};
+use ecad_simulation::printed::{self as words, Run, measured_time, plain, strong};
+use ecad_simulation::script::{Noted, Outcome, Step, StepResult};
 
 use super::places::{Places, Spot};
 use super::sheets::{FAINT, FRAME, HEAVY, RULE, Sheets};
@@ -131,7 +131,7 @@ impl<'a, 'b> TestPages<'a, 'b> {
         let outcome = of.outcome();
         // A thing can be elsewhere in the drawing that the test ran on.
         let is_elsewhere = matches!(of.stands, Standing::Outdated { since: Since::Drawing, .. });
-        let mut spot = |what: &ecad_electrical::circuits::simulation::held::Held| if is_elsewhere { None } else { places.of(what) };
+        let mut spot = |what: &ecad_simulation::held::Held| if is_elsewhere { None } else { places.of(what) };
         let steps = &of.script.steps;
         let rounds = self.rounds(outcome);
         for (nth, round) in rounds.iter().enumerate() {
@@ -279,8 +279,7 @@ impl<'a, 'b> TestPages<'a, 'b> {
     }
 
     fn rows_of(
-        &self, steps: &[Noted], results: &[StepResult], began_ms: u64,
-        spot: &mut dyn FnMut(&ecad_electrical::circuits::simulation::held::Held) -> Option<Spot>,
+        &self, steps: &[Noted], results: &[StepResult], began_ms: u64, spot: &mut dyn FnMut(&ecad_simulation::held::Held) -> Option<Spot>,
     ) -> Vec<Row> {
         let lang = self.lang;
         let mut last = began_ms;

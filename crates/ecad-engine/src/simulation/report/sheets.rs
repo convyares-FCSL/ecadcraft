@@ -2,9 +2,9 @@
 //! next thing stands. In paper millimetres, y upwards, as the report pages of the project ([`Draw`]).
 
 use ecad_canvas::doc::{Drawing, HAlign, TextStyle};
-use ecad_electrical::circuits::simulation::printed::{Run, strong};
 use ecad_model::Document;
 use ecad_model::look::{TextDraw, TextKind, TextMetrics};
+use ecad_simulation::printed::{Run, strong};
 
 use crate::pages::frame::FrameInput;
 use crate::pages::generated::Draw;

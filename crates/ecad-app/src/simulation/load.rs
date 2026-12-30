@@ -8,9 +8,9 @@
 //!   devices are to be found by their tags; when it knows some the others were deleted, which is said at their steps.
 //! - The setup that several tests of a file share goes into each of them, so that each does here what it does there.
 
-use ecad_electrical::circuits::simulation::script::{Given, Script, TestSet};
-use ecad_electrical::circuits::simulation::setup::Setup;
 use ecad_engine::simulation::tests;
+use ecad_simulation::script::{Given, Script, TestSet};
+use ecad_simulation::setup::Setup;
 use ecad_text_macros::tr;
 use ecad_widgets::dialog::{Dialog, action};
 use ecad_widgets::paging;

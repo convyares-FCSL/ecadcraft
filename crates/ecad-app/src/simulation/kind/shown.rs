@@ -1,9 +1,9 @@
 //! The symbol of the device drawn large, with its points and their labels, and its contacts as they stand while they are tried.
 
-use ecad_electrical::circuits::simulation::setup::kinds::GivenKind;
 use ecad_electrical::symbols::graphics::bounds;
 use ecad_engine::simulation::given::{Asked, Contact, Stands, contacts, stands_of};
 use ecad_model::{Definition, Pt};
+use ecad_simulation::setup::kinds::GivenKind;
 use ecad_text_macros::tr;
 use ecad_widgets::prim::{self, Segmented};
 use ecad_widgets::tokens::{hue, line, radius, space, ui_type};

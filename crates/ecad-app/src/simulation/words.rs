@@ -1,13 +1,13 @@
 //! What a trial says in words, in the language shown.
 
-use ecad_electrical::circuits::simulation::page::Offer;
-use ecad_electrical::circuits::simulation::record::{Change, Row, Shown};
-use ecad_electrical::circuits::simulation::run::{Act, State, Timing};
-use ecad_electrical::circuits::simulation::said::Said;
-use ecad_electrical::circuits::simulation::script::{Measure, Refusal};
-use ecad_electrical::circuits::simulation::signals::{Beyond, Side, Span, Value};
 use ecad_engine::simulation::things::Reading;
 use ecad_engine::simulation::{NotBegun, NotDone};
+use ecad_simulation::page::Offer;
+use ecad_simulation::record::{Change, Row, Shown};
+use ecad_simulation::run::{Act, State, Timing};
+use ecad_simulation::said::Said;
+use ecad_simulation::script::{Measure, Refusal};
+use ecad_simulation::signals::{Beyond, Side, Span, Value};
 use ecad_text_macros::tr;
 
 use crate::text::said;
