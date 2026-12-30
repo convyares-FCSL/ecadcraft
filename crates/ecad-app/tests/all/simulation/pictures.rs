@@ -386,7 +386,8 @@ impl Stage {
     fn pin_of(&mut self, page: &str, tag: &str) -> [f64; 2] {
         let page = self.page(page);
         let d = crate::pages::project_panel::doc(&mut self.h);
-        let device = *d.devices().keys().find(|c| ecad_electrical::devices::tags::tag_shown_of(&d, **c).is_some_and(|t| t.ends_with(tag))).unwrap();
+        // The whole tag: the slot -N11S01 ends as the button -S01 does.
+        let device = d.components_tagged(&format!("-{tag}"))[0];
         let points = d.connection_points_of(device);
         let at: Vec<_> = points.filter_map(|(t, _)| ecad_model::connectivity::derive::connection_point_position(&d, page, t)).collect();
         let n = at.len() as f64;
