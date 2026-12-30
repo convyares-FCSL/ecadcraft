@@ -16,7 +16,7 @@
 //! - The look of the line, each part on its own: the potential's, else the wire type's, else the project's.
 //!
 //! # Figures
-//! They are those of the wire's size in its type ([`size_line`]); a size the type has no line for has none. The part number is
+//! [`super::figures`] is where calculations and checks read them. They are those of the wire's size in its type ([`size_line`]); a size the type has no line for has none. The part number is
 //! the one of the wire's colour in that size.
 //!
 //! This module draws nothing; `wires`, `draw` and `reports` read [`WireDraws`].

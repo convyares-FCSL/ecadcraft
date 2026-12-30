@@ -207,8 +207,9 @@ impl ReportModels {
             }
             let of = (id.clone(), size.clone());
             let part = parts.entry(of.clone()).or_insert_with(|| {
-                let line = crate::styles::wire::size_line(doc, id, ecad_model::objects::wire::WireSize::parse(size)?)?;
-                line.ferrule.filter(ecad_model::objects::parts::PartLine::is_bought)
+                let size = ecad_model::objects::wire::WireSize::parse(size)?;
+                let figures = crate::styles::figures::Figures::new(doc, Some(id), Some(size));
+                figures.ferrule().filter(|p| p.is_bought()).cloned()
             });
             let Some(part) = part else { continue };
             let words = part.description.as_ref().map(|t| t.as_str());

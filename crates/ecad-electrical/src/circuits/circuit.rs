@@ -5,7 +5,10 @@
 use super::paths::Paths;
 use super::supply::{Cores, SupplyFrom};
 use crate::circuits::*;
+pub use crate::styles::figures::Unsaid;
+use crate::styles::figures::{Figures, resistances};
 use ecad_model::objects::wire::WireSize;
+
 /// Round half up to `dp` decimals.
 pub fn half_up(x: f64, dp: i32) -> f64 {
     let m = 10f64.powi(dp);
@@ -565,48 +568,9 @@ pub(super) fn cable_sheet(doc: &Document, id: Option<&StyleRef>) -> Sheet {
     }
 }
 
-/// What a wire type leaves unsaid, for which its wires have no rated current though it gives amps.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Unsaid {
-    /// It has no amps for the size.
-    Amps,
-    /// Its amps are peak amps.
-    Continuous,
-    /// Whether its amps are continuous.
-    AmpsAre,
-    /// The temperature its amps are for.
-    RatedAt,
-    /// The highest temperature of its conductor.
-    MaxTemperature,
-}
-
-/// The values of a wire drawn as `draw`, as its type gives them for its size, and what the type leaves unsaid of a type that
-/// gives amps. Nothing is assumed.
-pub(super) fn wire_sheet(doc: &Document, draw: &wire::WireDraw) -> (Sheet, Option<Unsaid>) {
-    use ecad_model::objects::styles::wire::AmpsAre;
-    let f = |k: &str| draw.wire_type.as_ref().and_then(|id| ecad_model::registry::styles::field_of(doc, &wire::CATALOGUE, id, k, None));
-    let number = |k: &str| f(k).filter(|r| !r.text().is_empty()).map(|r| r.number());
-    let line = draw.line(doc);
-    let amps = line.as_ref().and_then(|l| l.amps).map(|a| a.0);
-    let amps_are = f("amps_are").and_then(|r| AmpsAre::parse(&r.text()));
-    let (rated_at, max) = (number("rated_at"), number("max_temperature"));
-    let unsaid = match (amps, amps_are) {
-        (None, _) => Some(Unsaid::Amps),
-        (_, Some(AmpsAre::Peak)) => Some(Unsaid::Continuous),
-        (_, None) => Some(Unsaid::AmpsAre),
-        _ if rated_at.is_none() => Some(Unsaid::RatedAt),
-        _ if max.is_none() => Some(Unsaid::MaxTemperature),
-        _ => None,
-    };
-    let unsaid = unsaid.filter(|_| draw.cross_section.is_some() && draw.wire_type.as_ref().is_some_and(|id| wire::gives_amps(doc, id)));
-    let sheet = Sheet {
-        rated: amps.filter(|_| amps_are == Some(AmpsAre::Continuous)),
-        rated_at,
-        max,
-        class: 0,
-        resistance: line.and_then(|l| l.resistance).map(|r| r.0),
-    };
-    (sheet, unsaid)
+/// The values of a wire whose figures are `f`. Nothing is assumed.
+pub(super) fn wire_sheet(f: &Figures) -> Sheet {
+    Sheet { rated: f.continuous_amps(), rated_at: f.rated_at, max: f.max_temperature, class: 0, resistance: f.resistance() }
 }
 
 /// Whether conductor `c` is a rated subject.
@@ -752,16 +716,14 @@ pub(crate) fn evaluate(doc: &Paths<'_>, ctx: &mut Context, s: RatedSubject, foun
     let basis = own_basis.unwrap_or(default_basis);
     // Datasheet values, size.
     let mut unsaid = None;
-    let mut wire_type = None;
-    let mut wire_size = None;
+    let mut of_wire = None;
     let (sh, size, assumed) = match s {
         RatedSubject::Wire(c) => {
-            let draw = ctx.draws.draw(doc, c);
-            let (sh, not_said) = wire_sheet(doc, &draw);
-            unsaid = not_said;
-            wire_size = draw.cross_section.map(|(s, _)| s);
-            wire_type = draw.wire_type;
-            (sh, wire_size.and_then(wire::area), false)
+            let f = Figures::of_draw(doc, &ctx.draws.draw(doc, c));
+            unsaid = f.unsaid(doc);
+            let of = (wire_sheet(&f), f.area(), false);
+            of_wire = Some(f);
+            of
         }
         RatedSubject::Cable(k) => {
             let ty = cable::of(doc, k);
@@ -922,8 +884,8 @@ pub(crate) fn evaluate(doc: &Paths<'_>, ctx: &mut Context, s: RatedSubject, foun
                 }
             }
             _ => {
-                issues.push(match (unsaid, &wire_type, wire_size) {
-                    (Some(what), Some(id), Some(size)) => Issue::Unsaid(what, id.clone(), size.to_string()),
+                issues.push(match (unsaid, of_wire.as_ref().and_then(|f| f.wire_type.as_ref().zip(f.size))) {
+                    (Some(what), Some((id, size))) => Issue::Unsaid(what, id.clone(), size.to_string()),
                     _ => Issue::NoData,
                 });
                 None
@@ -1031,10 +993,13 @@ pub(crate) fn evaluate(doc: &Paths<'_>, ctx: &mut Context, s: RatedSubject, foun
     {
         // A larger one of several in parallel takes more of the current too.
         let by_size = limit.share.is_some_and(|s| !s.taken_as_equal);
-        let larger = match (basis, &wire_type) {
+        let larger = match (basis, &of_wire) {
             _ if by_size => None,
             (Basis::Table, _) => loaded.ok().zip(sh.max).and_then(|(n, max)| larger_size(ctx, size, method, max, n, &factors, limit.amps)),
-            (Basis::Datasheet, Some(id)) => wire_size.and_then(|s| larger_of_type(doc, id, s, &factors, limit.amps)),
+            (Basis::Datasheet, Some(f)) => {
+                let k: f64 = factors.iter().map(|x| x.factor).product();
+                f.larger_that_carries(doc, |a| a * k >= limit.amps)
+            }
             _ => None,
         };
         issues.push(Issue::Under { larger });
@@ -1062,7 +1027,17 @@ pub(crate) fn evaluate(doc: &Paths<'_>, ctx: &mut Context, s: RatedSubject, foun
         Some(warm(r20?, sh.max?) * circuit?.length()? / 1000.0)
     });
     let said = issues.len();
-    let voltdrop = volt_drop_of(doc, ctx, s, &inp, (&cores, supply), (&sh, wire_type.as_ref()), size, (load, guard), &mut issues);
+    let voltdrop = volt_drop_of(
+        doc,
+        ctx,
+        s,
+        &inp,
+        (&cores, supply),
+        (&sh, of_wire.as_ref().and_then(|f| f.wire_type.as_ref())),
+        size,
+        (load, guard),
+        &mut issues,
+    );
     let drop_checked = super::supply::is_checked(doc, s);
     if !drop_checked {
         issues.truncate(said);
@@ -1110,13 +1085,6 @@ pub(super) fn larger_size(ctx: &Context, size: Option<f64>, method: &str, max: f
         .into_iter()
         .find(|(s, cap)| *s > size + 1e-9 && cap * k >= i_n)
         .map(|(s, _)| WireSize::Mm2(ecad_model::geometry::units::Mm2(s)))
-}
-
-/// The smallest larger size of wire type `id` whose amps × the same factors reach `i_n`.
-fn larger_of_type(doc: &Document, id: &StyleRef, size: WireSize, factors: &[Factor], i_n: f64) -> Option<WireSize> {
-    let k: f64 = factors.iter().map(|f| f.factor).product();
-    let larger = wire::size_lines(doc, id).into_iter().filter(|l| size.thinner_than(&l.size) == Some(true));
-    larger.into_iter().find(|l| l.amps.is_some_and(|a| a.0 * k >= i_n)).map(|l| l.size)
 }
 
 /// The currents a volt drop may rest on, the first that gives a figure: the load when all of it is known; else the
@@ -1256,7 +1224,7 @@ fn volt_drop_of(
             // The larger sizes, each with its resistance: of the rating table for a cable, of its type for a wire.
             let all: Vec<(f64, f64)> = match (table, wire_type) {
                 (Some(t), _) => t.data.resistance_sizes(sh.class).into_iter().filter_map(|x| Some((x, t.data.resistance(sh.class, x)?))).collect(),
-                (None, Some(id)) => wire::size_lines(doc, id).into_iter().filter_map(|l| Some((l.size.mm2()?, l.resistance?.0))).collect(),
+                (None, Some(id)) => resistances(doc, id),
                 (None, None) => Vec::new(),
             };
             let (known, beyond): (Vec<_>, Vec<_>) = all.into_iter().filter(|(x, _)| *x > size + 1e-9).partition(|(x, _)| *x <= WORKED_OUT_TO);

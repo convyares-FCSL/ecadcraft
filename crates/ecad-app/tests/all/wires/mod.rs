@@ -4,6 +4,7 @@ mod colour_picker;
 pub(crate) mod connector_half;
 mod fed_at_once;
 mod fed_by_supply;
+mod figures_on_the_demo;
 mod from_supply;
 pub(crate) mod grab;
 mod heat_rating;

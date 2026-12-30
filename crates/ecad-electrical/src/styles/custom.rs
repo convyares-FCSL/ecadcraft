@@ -126,12 +126,13 @@ pub const WIRE_LINE: [(&str, &str); 5] = [
 pub fn wire_line_value(doc: &Document, w: WireId, key: &str) -> Option<String> {
     let wire = doc.wires().get(&w)?;
     let draw = super::wire::wire_draw(doc, w);
+    let figures = || super::figures::Figures::of_draw(doc, &draw);
     match key {
         "size" => wire.size.map(|s| s.to_string()),
         "colours" => wire.colours.as_ref().map(ToString::to_string),
         "manufacturer_part_no" => draw.part_no(doc),
-        "amps" => draw.line(doc)?.amps.map(|a| a.0.to_string()),
-        "resistance" => draw.line(doc)?.resistance.map(|r| r.0.to_string()),
+        "amps" => figures().amps().map(|a| a.to_string()),
+        "resistance" => figures().resistance().map(|r| r.to_string()),
         _ => None,
     }
 }

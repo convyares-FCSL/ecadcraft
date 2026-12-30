@@ -85,6 +85,8 @@ to a device, one look has to do for both:
 | The potential's protected at | What the wires before the first breaker must stand |
 | Diameter, weight, copper | Nothing yet: trunking fill and the purchase list will |
 
+- One module reads them, `ecad-electrical/src/styles/figures.rs`: every calculation and check asks it, and a new one (fill, weight, earth
+  loop) takes its figure from there. A cable's core has its size there, and no other figure: a cable's amps are its cable type's.
 - A wire of a size its type has no line for has blank figures, and the missing one is named.
 - A blank rating temperature, highest temperature or conductor class gives no result, and the blank is named. Nothing is
   assumed for a wire.
