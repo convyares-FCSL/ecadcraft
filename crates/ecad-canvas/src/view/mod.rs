@@ -42,6 +42,7 @@ pub mod theme;
 mod typing;
 mod value_boxes;
 mod value_entry;
+pub mod wake;
 pub mod words_box;
 mod xf;
 

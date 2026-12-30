@@ -665,7 +665,7 @@ pub(crate) fn show(t: &mut crate::shell::app::App, ui: &mut egui::Ui) {
         p.source.units = table.units;
         p.table.update(&p.source, Changed::All);
         if let Some(at) = p.picked.and_then(|i| r.items.iter().position(|x| *x == Some(i))) {
-            p.table.selection.set([at]);
+            p.table.selection.keep([at]);
         }
         p.seen = Some(key);
     }
@@ -675,8 +675,7 @@ pub(crate) fn show(t: &mut crate::shell::app::App, ui: &mut egui::Ui) {
     if let Some(part) = p.wanted.take_if(|_| read)
         && let Some(k) = p.source.parts.iter().position(|x| x.as_ref() == Some(&part))
     {
-        p.table.selection.set([k]);
-        p.table.reveal(&[k]);
+        p.table.go_to(&p.source, &[k]);
     }
     if let Some(row) = p.wanted_row.take_if(|_| read) {
         let found: Vec<usize> = p.rows().iter().enumerate().filter(|(_, r)| r.counts_same(&row)).map(|(k, _)| k).collect();

@@ -211,7 +211,6 @@ impl StandardsView {
         self.focus = Some(k);
         self.want = None;
         self.table.selection.set([k]);
-        self.table.reveal(&[k]);
     }
 }
 

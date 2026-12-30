@@ -11,6 +11,7 @@ use std::sync::Arc;
 
 use egui::{Pos2, Shape, Stroke, TextureHandle, TextureOptions};
 
+use super::wake::Wakes;
 use super::xf::Xf;
 use crate::own::doc::Source;
 use crate::own::geom::{Bounds2, Mat3, Vec2};
@@ -27,6 +28,7 @@ const AGAIN: std::time::Duration = std::time::Duration::from_millis(50);
 pub(super) struct Pictures {
     held: HashMap<[u8; 32], Held>,
     frame: u64,
+    wakes: Wakes,
 }
 
 /// A picture on the graphics card.
@@ -80,8 +82,7 @@ impl Pictures {
                     self.held.insert(source.key, Held { level, texture, drawn: self.frame });
                 }
                 None => {
-                    let again = ctx.clone();
-                    if !fetch(source, level, move || again.request_repaint()) {
+                    if !fetch(source, level, self.wakes.wake(ctx)) {
                         ctx.request_repaint_after(AGAIN);
                     }
                 }

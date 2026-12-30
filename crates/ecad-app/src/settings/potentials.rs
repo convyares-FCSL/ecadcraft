@@ -799,8 +799,7 @@ impl Potentials {
         self.read(count, rows);
         let wanted = self.pending.take();
         if let Some(k) = wanted.and_then(|name| self.source.rows.iter().position(|r| r.name.as_str().eq_ignore_ascii_case(&name))) {
-            self.table.selection.set([k]);
-            self.table.reveal(&[k]);
+            self.table.go_to(&self.source, &[k]);
         }
     }
 

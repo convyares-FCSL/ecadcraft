@@ -50,6 +50,12 @@ pub(super) fn places(doc: &Document, check: &Check) -> Vec<Place> {
     if let Some(Fix::Plc(slot, PlcFix::ChannelTwice(i) | PlcFix::ChannelOver(i) | PlcFix::ClearTyped(i) | PlcFix::Rename(i))) = check.fix {
         out.push(Place::Channel(slot, i));
     }
+    // One with nothing to mend it states the channel by the number shown.
+    if let (Kind::ChannelRange | Kind::ChannelType, Object::Device(slot)) = (check.kind, check.object)
+        && let Some(n) = check.said.number("channel")
+    {
+        out.push(Place::Channel(slot, n.saturating_sub(crate::plc::channels::first_number(doc, slot))));
+    }
     if of_a_net(check.kind) {
         let conn = doc.connectivity();
         out.extend(

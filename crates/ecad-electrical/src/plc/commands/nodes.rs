@@ -6,6 +6,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize, Serializer};
 
 use super::{NodeChoice, plan_plc_type, slot_number_given, slot_plan};
+use crate::checks::marks::Marks;
 use crate::commands::input::{Said, TextOrNumber, nullable};
 use crate::commands::run::{Access, Cx, Generic, Outcome, Pages, Reply, Request};
 use crate::error::CmdError;
@@ -291,7 +292,7 @@ pub struct SlotPlan {
     pub manufacturer: Option<String>,
     /// The pages it is drawn on, by number.
     pub pages: Vec<String>,
-    /// Its Checks rows.
+    /// Its open Checks rows: none that is ignored, none of a check that is off.
     pub checks: usize,
     /// Its address ranges, in words.
     pub range: AddressRange,
@@ -325,9 +326,12 @@ impl Generic for Plcnodes {
             Some(t) => Some(node_named(doc, t)?),
             None => None,
         };
+        let mut marks = Marks::default();
+        marks.follow(doc, cx.derived.checks(doc, cx.tolerance), None);
         let plc = cx.derived.plc(doc);
-        let nodes = plc.nodes_by_tag().into_iter().filter(|r| only.is_none_or(|x| x == r.id)).map(|r| plc.node_plan(doc, r)).collect();
-        let no_node = if only.is_some() { Vec::new() } else { plc.no_node_by_tag().into_iter().filter_map(|c| plc.slot_plan(doc, c)).collect() };
+        let nodes = plc.nodes_by_tag().into_iter().filter(|r| only.is_none_or(|x| x == r.id)).map(|r| plc.node_plan(doc, &marks, r)).collect();
+        let no_node =
+            if only.is_some() { Vec::new() } else { plc.no_node_by_tag().into_iter().filter_map(|c| plc.slot_plan(doc, &marks, c)).collect() };
         Ok(Outcome::answer(PlcnodesReply { nodes, no_node }))
     }
 }
