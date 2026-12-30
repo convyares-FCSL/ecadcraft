@@ -365,7 +365,7 @@ share is changed once, first; then the workspaces one by one.
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
-| DRW-61 | A symbol on a schematic page is dragged with the mouse, one or several picked, and its wires follow as they do with Grab. A click still only picks it, and **Esc** puts it back | Only by Move or Grab; the mouse drags on panel layouts (PAN-45) | Owner |
+| DRW-61 W | A symbol on a schematic page is dragged with the mouse, one or several picked, and its wires follow as they do with Grab. A click still only picks it, and **Esc** puts it back | Built ([how](user/drawing.md#move-turn-copy-delete)): it is Grab with the button held. A device drawn from lines still goes by Grab or Move | Owner |
 
 **The program**
 

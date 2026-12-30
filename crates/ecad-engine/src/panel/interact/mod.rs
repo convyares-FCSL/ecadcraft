@@ -20,7 +20,6 @@ mod plates;
 
 pub(crate) use array::panelarray;
 pub(crate) use busbar::{panelbusbar, panelnote};
-pub use footprints::HELD;
 pub(crate) use footprints::{deletepanelitem, panelcopy, panelmove, panelrotate, placefootprint, removefootprint};
 pub(crate) use items::{cutout, dimension, rail, trunking};
 pub use plates::GLAND;
