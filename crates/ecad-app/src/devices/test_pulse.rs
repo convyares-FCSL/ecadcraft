@@ -57,6 +57,7 @@ impl Offers {
             own: Some(Own { label: tr!("plc.offers.custom").into(), ask: tr!("devices.test_pulse.type_one").into() }),
             find: tr!("settings.potential_wire.find_a_pulse").into(),
             typed: None,
+            mix: None,
         }
     }
 }
