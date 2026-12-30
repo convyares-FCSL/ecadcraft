@@ -743,6 +743,18 @@ Stored as `PlacedImage`.
 | --- | --- | --- | --- |
 | On a page: page, position, width, height, turn, layer | `image`, `page`, `at`, `size`, `turn`, `layer` | typed | yes |
 
+## Attachment
+
+A file kept in the project that is no picture: a test of the simulation, or the setup its tests share.
+
+Stored as `Attachment`.
+
+| Field | Stored as | Kind | Required |
+| --- | --- | --- | --- |
+| Name | `name` | typed | identity |
+| Kind: test, simulation setup | `kind` | typed | identity |
+| File: its size | `hash`, `bytes` | typed (made from the test) | identity |
+
 ## Background drawing
 
 A DXF shown behind a page.
@@ -1014,7 +1026,7 @@ Stored as `Document`.
 
 | Field | Stored as | Kind | Required |
 | --- | --- | --- | --- |
-| Every object of a kind above, by its id | `aids`, `cables`, `connection_points`, `definitions`, `device_links`, `devices`, `enclosures`, `folders`, `images`, `items`, `layers`, `loose_parts`, `output_sets`, `pages`, `panel_items`, `placed_images`, `reports`, `representations`, `routes`, `styles`, `underlays`, `wires` | — | — |
+| Every object of a kind above, by its id | `aids`, `attachments`, `cables`, `connection_points`, `definitions`, `device_links`, `devices`, `enclosures`, `folders`, `images`, `items`, `layers`, `loose_parts`, `output_sets`, `pages`, `panel_items`, `placed_images`, `reports`, `representations`, `routes`, `styles`, `underlays`, `wires` | — | — |
 | The order of its pages and of its folders | `page_order`, `folder_order` | typed | — |
 | Its details, settings and standard | `project`, `settings`, `standard` | typed | — |
 | Order qty typed on rows of the BOM | `bom_orders` | typed | no |

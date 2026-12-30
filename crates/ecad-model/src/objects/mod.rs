@@ -2,6 +2,7 @@
 //! title blocks, styles.
 
 pub mod aid;
+pub mod attachment;
 pub mod behaviour;
 pub mod bom;
 pub mod checks;

@@ -228,8 +228,13 @@ pub fn decode_raw(table: &str, key: &[u8], value: &[u8], names: &Names) -> Resul
         "assets" => {
             let row = AssetRow::read(value).map_err(|e| e.to_string())?;
             let (media, bytes) = (row.media, row.bytes().map_err(|e| e.to_string())?);
-            // A text file (a DXF, a part view) shows its first 4 kB, so the kept copy is never a black box.
-            let is_text = [ecad_model::objects::underlay::DXF_MEDIA, ecad_model::objects::panel::in_3d::PART_VIEW_MEDIA].contains(&media);
+            // A text file (a DXF, a part view, a test) shows its first 4 kB, so the kept copy is never a black box.
+            let texts = [
+                ecad_model::objects::underlay::DXF_MEDIA,
+                ecad_model::objects::panel::in_3d::PART_VIEW_MEDIA,
+                ecad_model::objects::attachment::MEDIA,
+            ];
+            let is_text = texts.contains(&media);
             let text = (media.starts_with("text/") || is_text)
                 .then(|| String::from_utf8_lossy(bytes.get(..bytes.len().min(ASSET_TEXT)).unwrap_or_default()).into_owned());
             match text {

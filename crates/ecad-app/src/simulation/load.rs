@@ -1,5 +1,5 @@
-//! What a person is asked before a test is lost: where a file brings one whose name is there already, and before one is deleted that no
-//! file has.
+//! What a person is asked before a test is lost: where a file brings one whose name is there already, and before one is deleted that
+//! neither a file nor the project has.
 //!
 //! # Semantics
 //! - A test that comes in is put beside those there are, so nothing is lost without a word. One that is the same as one there, with the
@@ -46,7 +46,7 @@ pub(crate) enum Asking {
     Load { tests: Vec<Script>, met: Vec<(usize, Choice)> },
     /// The tests of a file from another project, none of whose devices are here: whether they are to be found by their names.
     Foreign(TestSet),
-    /// The test at this place is to be deleted, and no file has it.
+    /// The test at this place is to be deleted, and neither a file nor the project has it.
     Delete(usize),
 }
 
@@ -124,7 +124,7 @@ impl App {
             let place = match (there, choice) {
                 (Some(place), Some(Choice::Replace)) => {
                     if let Some(entry) = editor.tests.get_mut(place) {
-                        *entry = Entry::new(test, true);
+                        entry.put(test, true);
                     }
                     place
                 }
@@ -162,11 +162,19 @@ impl App {
     pub(super) fn delete_test(&mut self) {
         let editor = &mut self.simulation.script;
         let place = editor.open;
-        let is_safe = editor.tests.get(place).is_none_or(|t| t.kept.saved || t.script.steps.is_empty());
+        let is_safe = editor.tests.get(place).is_none_or(|t| t.is_safe() || t.script.steps.is_empty());
         if is_safe {
-            self.drop_test(place);
+            self.delete_at(place);
         } else {
             editor.asking = Some(Asking::Delete(place));
+        }
+    }
+
+    /// Deletes the test at `place`, from the project too where that has it.
+    fn delete_at(&mut self, place: usize) {
+        let there = self.simulation.script.tests.get(place).and_then(|t| t.kept.in_project.as_ref()).map(|there| there.id);
+        if there.is_none_or(|id| self.remove_from_project(id)) {
+            self.drop_test(place);
         }
     }
 
@@ -182,7 +190,7 @@ impl App {
 
     fn ask_which(&mut self, ctx: &egui::Context, tests: Vec<Script>, mut met: Vec<(usize, Choice)>) {
         let editor = &self.simulation.script;
-        let is_saved = |name: &str| editor.tests.iter().find(|e| e.script.test == name).is_some_and(|e| e.kept.saved);
+        let is_saved = |name: &str| editor.tests.iter().find(|e| e.script.test == name).is_some_and(Entry::is_safe);
         let words = [tr!("history.release_dialog.replace"), tr!("history.release_dialog.keep_both"), tr!("simulation.tests.leave")];
         let id = egui::Id::unique(DIALOG);
         let shown = Dialog::new(id, tr!("simulation.tests.there_already"), DIALOG).medium().show(
@@ -264,7 +272,7 @@ impl App {
             },
         );
         match shown.footer {
-            (true, _) => self.drop_test(place),
+            (true, _) => self.delete_at(place),
             (false, true) => {}
             (false, false) if shown.closed => {}
             (false, false) => self.simulation.script.asking = Some(Asking::Delete(place)),

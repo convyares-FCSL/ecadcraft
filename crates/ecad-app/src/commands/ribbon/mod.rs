@@ -1,8 +1,7 @@
 //! The ribbon's contents: for each workspace's tab, its captioned groups of buttons. Like the action
 //! table ([`crate::commands::actions`]) this is data and defines no command: a button names an
 //! action, a tool group (its last-used tool, as the tool strip's group button did), a shell command
-//! the window runs ([`ShellRun`]). What is not built has no button, but for **Add to project** of a test: people look for it, and it says in grey
-//! where a test is kept.
+//! the window runs ([`ShellRun`]). What is not built has no button.
 //! A test checks every action named is in the action table.
 //!
 //! Each workspace has a file of its own: its tabs, what only its buttons run and how an agent does the same. What every

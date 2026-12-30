@@ -189,6 +189,7 @@ impl<'i> DerivedView<Inputs<'i>> for DevicesFeed {
             | Effect::PanelItem { .. }
             | Effect::Underlay { .. }
             | Effect::Image { .. }
+            | Effect::Attachment { .. }
             | Effect::PlacedImage { .. } => {}
             Effect::Project { .. } => {}
             // An entry reads otherwise: the devices storing it, or one under it, show that.

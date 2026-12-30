@@ -380,6 +380,7 @@ pub fn touched_by(effect: &ecad_model::document::effect::Effect<'_>, page: PageI
         | Effect::Enclosure { .. }
         | Effect::PanelItem { .. }
         | Effect::Underlay { .. }
+        | Effect::Attachment { .. }
         | Effect::PlacedImage { .. }
         | Effect::Definition { .. } => false,
     }

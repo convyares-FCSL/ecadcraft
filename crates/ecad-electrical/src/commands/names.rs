@@ -96,6 +96,7 @@ pub(crate) enum Named {
     DeviceOrHalf,
     Point,
     Image,
+    Attachment,
     Cable,
     Wire,
 }
@@ -108,11 +109,24 @@ impl Named {
             "DeviceOrHalf" => Some(Named::DeviceOrHalf),
             "ConnectionPointId" => Some(Named::Point),
             "ImageId" => Some(Named::Image),
+            "AttachmentId" => Some(Named::Attachment),
             "CableId" => Some(Named::Cable),
             "WireId" => Some(Named::Wire),
             _ => None,
         }
     }
+}
+
+/// The test of the simulation that the project keeps as `name`, in any case of letters; or the setup they share, by its name.
+///
+/// # Errors
+/// None is called that.
+fn test_named(doc: &Document, name: &str) -> Result<ecad_model::AttachmentId, CmdError> {
+    let name = name.trim().to_lowercase();
+    let mut named = doc.attachments().iter().filter(|(_, x)| x.name.to_lowercase() == name).map(|(k, x)| (x.kind, *k)).collect::<Vec<_>>();
+    named.sort_unstable();
+    let found = named.first().map(|(_, k)| *k);
+    found.ok_or_else(|| CmdError::not_found("test", format!("No test in the project is called {name:?}; `tests` lists them.")))
 }
 
 /// Most choices a refusal lists.
@@ -153,6 +167,7 @@ fn walk(doc: &Document, root: &Value, s: &Value, v: &mut Value) -> Result<bool, 
             Some(Named::DeviceOrHalf) => Some(device_or_half_named(doc, t)?.to_string()),
             Some(Named::Point) => Some(point_named(doc, t)?.hex()),
             Some(Named::Image) => Some(crate::images::image_named(doc, t)?.hex()),
+            Some(Named::Attachment) => Some(test_named(doc, t)?.hex()),
             Some(Named::Cable) => Some(cable_named(doc, t)?.hex()),
             Some(Named::Wire) => Some(wire_named(doc, t)?.hex()),
             None => None,

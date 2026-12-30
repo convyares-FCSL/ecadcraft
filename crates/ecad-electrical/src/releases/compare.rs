@@ -734,6 +734,7 @@ impl<'a> Compare<'a> {
                     | Obj::Cable(_)
                     | Obj::Enclosure(_)
                     | Obj::Image(_)
+                    | Obj::Attachment(_)
                     | Obj::Project
             ) && holds(self.from, *o)
                 && holds(self.to, *o)

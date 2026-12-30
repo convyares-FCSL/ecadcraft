@@ -129,7 +129,7 @@
     "simulation.results.pick_first": "Click a test at the left first.",
     "simulation.results.is_gone": "The project does not have this test any more.",
     "simulation.results.no_tests": "There is no test yet. Make one in Tests, or load one there.",
-    "simulation.tests.not_in_project": "The project file has no place for tests yet. A test is kept on this computer, or in a file with Save.",
+    "simulation.tests.not_in_project": "It is not in the project. It is on this computer alone.",
     "printed.simulation.run_one": "The run had 1 test.",
     "printed.simulation.run_many": "The run had {n} tests.",
     "commands.actions.export_test_results": "Export PDF of the test results"
@@ -264,7 +264,7 @@
     "simulation.results.pick_first": "Cliquez d'abord un test à gauche.",
     "simulation.results.is_gone": "Le projet n'a plus ce test.",
     "simulation.results.no_tests": "Il n'y a pas encore de test. Créez-en un dans Les tests, ou chargez-en un.",
-    "simulation.tests.not_in_project": "Le fichier du projet n'a pas encore de place pour les tests. Un test est gardé sur cet ordinateur, ou dans un fichier avec Enregistrer.",
+    "simulation.tests.not_in_project": "Ce n'est pas dans le projet, seulement sur cet ordinateur.",
     "printed.simulation.run_one": "L'exécution comptait 1 test.",
     "printed.simulation.run_many": "L'exécution comptait {n} tests.",
     "commands.actions.export_test_results": "Exporter en PDF les résultats des tests"
@@ -399,7 +399,7 @@
     "simulation.results.pick_first": "Klicken Sie zuerst links einen Test an.",
     "simulation.results.is_gone": "Das Projekt hat diesen Test nicht mehr.",
     "simulation.results.no_tests": "Es gibt noch keinen Test. Legen Sie unter Tests einen an, oder laden Sie dort einen.",
-    "simulation.tests.not_in_project": "Die Projektdatei hat noch keinen Platz für Tests. Ein Test bleibt auf diesem Computer, oder mit Speichern in einer Datei.",
+    "simulation.tests.not_in_project": "Das ist nicht im Projekt, nur auf diesem Computer.",
     "printed.simulation.run_one": "Der Lauf hatte 1 Test.",
     "printed.simulation.run_many": "Der Lauf hatte {n} Tests.",
     "commands.actions.export_test_results": "PDF der Testergebnisse exportieren"

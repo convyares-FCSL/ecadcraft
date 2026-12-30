@@ -1020,6 +1020,7 @@ pub(crate) fn names_named_by(doc: &Document, effect: &ecad_model::document::effe
         | Effect::PanelItem { .. }
         | Effect::Underlay { .. }
         | Effect::Image { .. }
+        | Effect::Attachment { .. }
         | Effect::PlacedImage { .. } => {}
     }
 }

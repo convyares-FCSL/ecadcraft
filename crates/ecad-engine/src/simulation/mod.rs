@@ -27,6 +27,7 @@ pub mod beside;
 pub mod drawn;
 pub mod given;
 pub mod graph;
+pub mod in_project;
 pub mod report;
 pub mod results;
 pub mod tests;

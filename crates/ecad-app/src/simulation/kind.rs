@@ -329,19 +329,13 @@ impl App {
         };
         let is_new = asked.stored().as_ref() != Some(&made);
         let params = GivekindParams { symbol: Some(name.clone()), kind: Some(GivenForm::of(&made)), ..GivekindParams::default() };
-        let (is_on, is_running) = (self.simulation.is_on, self.simulation.now.is_running);
-        if is_on {
-            // The project does not change while it is tried.
-            self.stop_simulation();
-        }
-        let refused = if is_new { self.run_typed::<Givekind>(&params) } else { None };
-        match refused {
-            Some(why) => self.refuse(crate::text::label(Givekind::TITLE), why, None),
-            None => self.set_settings(setup),
-        }
-        if is_on {
-            self.start_simulation(is_running);
-        }
+        self.edit_beside_trial(|app| {
+            let refused = if is_new { app.run_typed::<Givekind>(&params) } else { None };
+            match refused {
+                Some(why) => app.refuse(crate::text::label(Givekind::TITLE), why, None),
+                None => app.set_settings(setup),
+            }
+        });
     }
 
     /// Changes the settings, and begins the trial again where there is one.

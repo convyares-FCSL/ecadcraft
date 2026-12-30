@@ -354,8 +354,9 @@ pub(crate) fn fixture() -> Fixture {
     f.commit("Panel layout", ops);
     let ops = underlay(&mut f);
     f.commit("Underlay", ops);
-    let ops = images(&mut f);
-    f.commit("Images", ops);
+    let mut ops = images(&mut f);
+    ops.extend(tests(&mut f));
+    f.commit("Images and tests", ops);
     // A terminal's point on one side of its circle.
     let edge: ConnectionPointId = f.ids.fresh();
     f.commit(
@@ -1557,6 +1558,24 @@ fn underlay(f: &mut Fixture) -> Vec<Op> {
         id: f.ids.fresh(),
         underlay: Box::new(Underlay { page: f.page, source, dxf: hash, at: Pt::new(10.0, 10.0), scale: 0.5 }),
     }]
+}
+
+/// What stands for a test's file and for that of the shared setup: the file layer reads none.
+pub(crate) const TEST: &[u8] = br#"{"a test":true}"#;
+pub(crate) const TEST_SETUP: &[u8] = br#"{"a setup":true}"#;
+
+/// A test, and the setup that tests share.
+fn tests(f: &mut Fixture) -> Vec<Op> {
+    use ecad_model::objects::attachment::{AssetHash, AttachmentKind, MEDIA};
+    let kept = [("Pump starts", AttachmentKind::Test, TEST), ("Simulation setup", AttachmentKind::SimulationSetup, TEST_SETUP)];
+    kept.into_iter()
+        .map(|(name, kind, file)| {
+            let hash = AssetHash(ecad_file::schema::asset_hash(file));
+            f.ledger.keep_asset(hash, ecad_model::objects::underlay::Asset { media: MEDIA.into(), bytes: file.into() });
+            let attachment = ecad_model::Attachment { name: name.parse().unwrap(), kind, hash, bytes: file.len() as u64 };
+            Op::CreateAttachment { id: f.ids.fresh(), attachment: Box::new(attachment) }
+        })
+        .collect()
 }
 
 /// What stands for a picture's bytes: the file layer reads none.

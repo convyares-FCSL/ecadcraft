@@ -331,7 +331,11 @@ What the list says of a test:
 - **The blocks** stay open until you close them with ✕. **Add step** brings them back.
 - **Begins with** is how this test alone begins. **Change…** opens the same form as in Settings. What the test says comes before the Settings.
 - **Save…** writes the test that is open, **Save all…** all of them with the Settings, in one file.
-- **Add to project** is grey: the project file has no place for tests yet. A test is kept on this computer, or in a file with **Save…**.
+- **Add to project** puts the test that is open in the project, so whoever opens the project has it. Press it again after a change to save that. Undo
+  takes either back. In **Settings** the same button puts the settings there, which all tests share.
+- **In project** in the list says how a test stands: **in the project**, or **changed here** when the project has it otherwise. One with
+  neither is on this computer alone. When a test changes in the project, by Undo or by an agent, yours follows, unless you changed it too.
+- **Take out** takes the test out of the project and leaves it on this computer. **Delete** takes it from both; Undo brings it back into the project.
 - What came of them, page by page, is in [Results](#results).
 
 A file that was saved in another project is asked about once: **Find by tag** looks its devices up by their names here.
@@ -477,9 +481,10 @@ stands between them.
 
 ## What is kept, and where
 
-What a symbol does is stored with it, in the project. A run, a click, a fault and a result never are. Operate and Watch, the rows of the graph, the
+What a symbol does is stored with it, in the project. A test and the settings are there when you press **Add to project**, and
+the history has one step for each. A run, a click, a fault and a result never are stored in it. Operate and Watch, the rows of the graph, the
 settings with the supply and the kinds of single devices, your tests and their results with their graphs are kept for you on this computer, for each
-project, and are there next time. To give a test to someone else, save it to a file.
+project, and are there next time. To give a test to someone without the project, save it to a file.
 
 ## What it does not do
 

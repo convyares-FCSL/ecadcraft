@@ -493,8 +493,11 @@ impl Connectivity {
             | Op::DeleteUnderlay { .. }
             | Op::ModifyUnderlay { .. }
             | Op::CreateImage { .. }
+            | Op::CreateAttachment { .. }
             | Op::DeleteImage { .. }
+            | Op::DeleteAttachment { .. }
             | Op::ModifyImage { .. }
+            | Op::ModifyAttachment { .. }
             | Op::CreatePlacedImage { .. }
             | Op::DeletePlacedImage { .. }
             | Op::ModifyPlacedImage { .. }

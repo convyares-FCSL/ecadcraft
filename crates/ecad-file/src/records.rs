@@ -1539,6 +1539,18 @@ pub enum Op {
         id: m::ImageId,
         changes: Changes,
     },
+    CreateAttachment {
+        id: m::AttachmentId,
+        attachment: Box<m::Attachment>,
+    },
+    DeleteAttachment {
+        id: m::AttachmentId,
+        attachment: Box<m::Attachment>,
+    },
+    ModifyAttachment {
+        id: m::AttachmentId,
+        changes: Changes,
+    },
     /// An image placed on a page, put there, removed or changed.
     CreatePlacedImage {
         id: m::PlacedImageId,
@@ -2044,6 +2056,9 @@ impl Op {
             m::Op::CreateImage { id, image } => Op::CreateImage { id: *id, image: image.clone() },
             m::Op::DeleteImage { id, image } => Op::DeleteImage { id: *id, image: image.clone() },
             m::Op::ModifyImage { id, before, after } => Op::ModifyImage { id: *id, changes: Changes::between(Some(before), Some(after))? },
+            m::Op::CreateAttachment { id, attachment } => Op::CreateAttachment { id: *id, attachment: attachment.clone() },
+            m::Op::DeleteAttachment { id, attachment } => Op::DeleteAttachment { id: *id, attachment: attachment.clone() },
+            m::Op::ModifyAttachment { id, before, after } => Op::ModifyAttachment { id: *id, changes: Changes::between(Some(before), Some(after))? },
             m::Op::CreatePlacedImage { id, placed } => Op::CreatePlacedImage { id: *id, placed: placed.clone() },
             m::Op::DeletePlacedImage { id, placed } => Op::DeletePlacedImage { id: *id, placed: placed.clone() },
             m::Op::ModifyPlacedImage { id, before, after } => {
@@ -2395,7 +2410,9 @@ impl Op {
             Op::CreateUnderlay { id, underlay } => m::Op::CreateUnderlay { id, underlay },
             Op::DeleteUnderlay { id, underlay } => m::Op::DeleteUnderlay { id, underlay },
             Op::CreateImage { id, image } => m::Op::CreateImage { id, image },
+            Op::CreateAttachment { id, attachment } => m::Op::CreateAttachment { id, attachment },
             Op::DeleteImage { id, image } => m::Op::DeleteImage { id, image },
+            Op::DeleteAttachment { id, attachment } => m::Op::DeleteAttachment { id, attachment },
             Op::CreatePlacedImage { id, placed } => m::Op::CreatePlacedImage { id, placed },
             Op::DeletePlacedImage { id, placed } => m::Op::DeletePlacedImage { id, placed },
             change @ (Op::ModifyPage { .. }
@@ -2422,6 +2439,7 @@ impl Op {
             | Op::ModifyPanelItem { .. }
             | Op::ModifyUnderlay { .. }
             | Op::ModifyImage { .. }
+            | Op::ModifyAttachment { .. }
             | Op::ModifyPlacedImage { .. }) => return Ok(m::RecordedOp::Change(std::sync::Arc::new(ChangeOp(change)))),
         })))
     }
@@ -2589,6 +2607,10 @@ impl Op {
             Op::ModifyImage { id, changes } => {
                 let (before, after) = of(changes).object(doc.images().get(id), || format!("image {id}"))?;
                 m::Op::ModifyImage { id: *id, before: Box::new(before), after: Box::new(after) }
+            }
+            Op::ModifyAttachment { id, changes } => {
+                let (before, after) = of(changes).object(doc.attachments().get(id), || format!("attachment {id}"))?;
+                m::Op::ModifyAttachment { id: *id, before: Box::new(before), after: Box::new(after) }
             }
             Op::ModifyPlacedImage { id, changes } => {
                 let (before, after) = of(changes).object(doc.placed_images().get(id), || format!("placed image {id}"))?;

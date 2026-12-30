@@ -286,6 +286,7 @@ impl Touch {
             | Effect::PanelItem { .. }
             | Effect::Underlay { .. }
             | Effect::Image { .. }
+            | Effect::Attachment { .. }
             | Effect::PlacedImage { .. }
             | Effect::DeviceLink { .. } => {}
         }

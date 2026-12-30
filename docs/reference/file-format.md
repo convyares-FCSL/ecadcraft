@@ -189,7 +189,7 @@ content.
 | --- | --- |
 | `page:<PageId>` | `page`, and by ID `items`, `representations` and `routes` (left out while empty): what is on the page |
 | `model:project` | page order, settings, named versions, the display values, folders and folder order; the standard, the project's style records, the device links, the ignored findings, the orders typed on the BOM, the output sets and the reports a person made or changed (each left out while empty) |
-| `model:<kind>:<b>` | by ID, the objects of one kind whose ID falls in bucket `b`; the kinds are `layer`, `device`, `connection_point`, `wire`, `cable`, `definition`, `aid`, `loose_part`, `enclosure`, `panel_item`, `underlay`, `image` and `placed_image` |
+| `model:<kind>:<b>` | by ID, the objects of one kind whose ID falls in bucket `b`; the kinds are `layer`, `device`, `connection_point`, `wire`, `cable`, `definition`, `aid`, `loose_part`, `enclosure`, `panel_item`, `underlay`, `image`, `attachment` and `placed_image` |
 | `model:meta` | `{"tag_high": {<prefix>: <highest number>}}`: the highest number each tag prefix has had up to the snapshot's point, deleted and undone tags included |
 
 - **Buckets.** A kind with *n* objects has *B* buckets, the smallest power of two with *B* × 1,024 ≥ *n* (at least
@@ -215,9 +215,9 @@ content.
 
 Images, PDFs and other files, keyed by SHA-256 of their own bytes, with a media type of at most 255 bytes. A PNG or a JPEG
 is stored as it is; any other file is [compressed](#compression) when that is smaller. A file is one asset however it is
-stored. They are referenced by hash, never embedded in transactions. Three kinds
-are stored today: an underlay's DXF (media type `image/vnd.dxf`), an image's picture (`image/png`, `image/jpeg`) and a
-part view of a panel laid out in 3D (`application/vnd.ecad.part-view+json`). The ops
+stored. They are referenced by hash, never embedded in transactions. Four kinds
+are stored today: an underlay's DXF (media type `image/vnd.dxf`), an image's picture (`image/png`, `image/jpeg`), a
+part view of a panel laid out in 3D (`application/vnd.ecad.part-view+json`) and an attachment (`application/json`). The ops
 name the hash, and a save writes the bytes with the transaction that first names them; bytes the file has already are not
 written again.
 
@@ -229,6 +229,8 @@ written again.
 - **Part views.** Open reads none and does not look for them. A project whose copy of one is missing or damaged opens for
   writing, saves and is copied. A lost one is a row in Checks
   (`view-lost`), and its device is drawn as a rectangle.
+- **Attachments.** Open reads none. One is read, and checked against its hash, when the tests of the project are listed; a test whose file is
+  missing or damaged is named in Simulation ▸ Manage, and adding it again puts the file back.
 - **Clean up** (`cleanupimages`) removes the assets whose hash stands in no transaction of any branch, no chunk, no version
   row and nothing still to be written. Every step stays in the history, so an asset a saved step once named stays too.
   The room is used again by later writes; Save As makes the file itself smaller. The size it says it freed is what the assets
@@ -436,6 +438,7 @@ Each element of `ops` is a flat object:
 | Panel layout | `CreateEnclosure`, `DeleteEnclosure`, `ModifyEnclosure`, `CreatePanelItem`, `DeletePanelItem`, `ModifyPanelItem` |
 | Underlays | `CreateUnderlay`, `DeleteUnderlay`, `ModifyUnderlay` |
 | Images | `CreateImage`, `DeleteImage`, `ModifyImage`, `CreatePlacedImage`, `DeletePlacedImage`, `ModifyPlacedImage` |
+| Attachments | `CreateAttachment`, `DeleteAttachment`, `ModifyAttachment` |
 | Properties | `SetProperty` |
 | Definitions | `EmbedDefinition`, `RemoveDefinition` |
 | Project, styles and standard | `SetProjectSettings`, `ModifyProject`, `SetStyle`, `SetStandard` |
@@ -944,6 +947,10 @@ Each field is left out while empty.
 - A **placed image** is an image on a page: `{"image", "page", "at": [x, y], "size": [width, height], "turn", "layer"}`,
   in paper mm. `at` is its middle, `size` is before the turn, and `turn` (quarter turns anticlockwise) is left out while
   upright. Its image, page and layer must exist.
+- An **attachment** is a file kept in the project that is no picture: `{"name", "kind", "hash", "bytes"}`. `kind` is `test` (a test of the
+  simulation) or `simulation_setup` (the setup its tests share), `hash` names the file in `assets` and `bytes` is its size. The file is JSON in the format `ecad-tests/1`,
+  with the one test in it, or with the setup and no test. `name` (1 to 200 characters) is the test's name: inside the file it is blank.
+  No two tests share a name, in any case of letters, and there is one `simulation_setup` at most.
 
 ## Canonical JSON
 

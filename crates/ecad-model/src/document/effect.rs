@@ -191,6 +191,12 @@ pub enum Effect<'a> {
         before: Option<&'a crate::objects::image::Image>,
         after: Option<&'a crate::objects::image::Image>,
     },
+    /// An attachment kept in the project.
+    Attachment {
+        id: crate::naming::id::AttachmentId,
+        before: Option<&'a crate::objects::attachment::Attachment>,
+        after: Option<&'a crate::objects::attachment::Attachment>,
+    },
     /// An image placed on a page.
     PlacedImage {
         id: crate::naming::id::PlacedImageId,
@@ -240,12 +246,13 @@ pub enum EffectKind {
     PanelItem,
     Underlay,
     Image,
+    Attachment,
     PlacedImage,
 }
 
 impl EffectKind {
     /// Every kind, in declaration order.
-    pub const ALL: [EffectKind; 32] = [
+    pub const ALL: [EffectKind; 33] = [
         EffectKind::Page,
         EffectKind::Layer,
         EffectKind::Item,
@@ -271,6 +278,7 @@ impl EffectKind {
         EffectKind::PanelItem,
         EffectKind::Underlay,
         EffectKind::Image,
+        EffectKind::Attachment,
         EffectKind::PlacedImage,
         EffectKind::FieldRule,
         EffectKind::CheckChoice,
@@ -280,14 +288,14 @@ impl EffectKind {
         EffectKind::Designation,
     ];
 
-    fn bit(self) -> u32 {
+    fn bit(self) -> u64 {
         1 << (self as u32)
     }
 }
 
 /// A set of [`EffectKind`]s.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct EffectKindSet(u32);
+pub struct EffectKindSet(u64);
 
 impl EffectKindSet {
     /// Whether `kind` is in the set.
@@ -368,6 +376,7 @@ impl Effect<'_> {
             Effect::PanelItem { .. } => EffectKind::PanelItem,
             Effect::Underlay { .. } => EffectKind::Underlay,
             Effect::Image { .. } => EffectKind::Image,
+            Effect::Attachment { .. } => EffectKind::Attachment,
             Effect::PlacedImage { .. } => EffectKind::PlacedImage,
         }
     }
@@ -548,6 +557,9 @@ fn classify(op: &Op) -> Effect<'_> {
         Op::CreateImage { id, image } => Effect::Image { id: *id, before: None, after: Some(image) },
         Op::DeleteImage { id, image } => Effect::Image { id: *id, before: Some(image), after: None },
         Op::ModifyImage { id, before, after } => Effect::Image { id: *id, before: Some(before), after: Some(after) },
+        Op::CreateAttachment { id, attachment } => Effect::Attachment { id: *id, before: None, after: Some(attachment) },
+        Op::DeleteAttachment { id, attachment } => Effect::Attachment { id: *id, before: Some(attachment), after: None },
+        Op::ModifyAttachment { id, before, after } => Effect::Attachment { id: *id, before: Some(before), after: Some(after) },
         Op::CreatePlacedImage { id, placed } => Effect::PlacedImage { id: *id, before: None, after: Some(placed) },
         Op::DeletePlacedImage { id, placed } => Effect::PlacedImage { id: *id, before: Some(placed), after: None },
         Op::ModifyPlacedImage { id, before, after } => Effect::PlacedImage { id: *id, before: Some(before), after: Some(after) },
@@ -594,6 +606,7 @@ fn fold_key(e: &Effect<'_>, remove: bool) -> Option<Open> {
         | Effect::PanelItem { .. }
         | Effect::Underlay { .. }
         | Effect::Image { .. }
+        | Effect::Attachment { .. }
         | Effect::PlacedImage { .. } => None,
     }
 }

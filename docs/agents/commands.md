@@ -189,6 +189,15 @@ It begins with the circuit as drawn, or as its [setup](#how-the-circuit-begins) 
 [`examples/demo/test-pump.json`](../../examples/demo/test-pump.json) is a whole test, of the pump of the demo project. Its supply is
 `400/230 V 3~ 50 Hz`.
 
+A project keeps tests of its own, which its person runs too:
+
+- `tests {}` lists them by name; `{"read": "Pump starts"}` answers one whole in `content`, with the setup they share: give it to `simulate` as `test`.
+- `addtest {"test": {…}}` keeps one, or several (`ecad-tests/1`) with the setup they share. One takes the place of the test with its name, or of
+  the one in `replace`. It is refused as a whole when a field is not known. What the drawing does not have is told in `wrong`, and stays as you gave it.
+- `removetest {"test": "Pump starts"}` takes one out.
+
+Each is one step to undo. Add a test once it passes and your person wants it kept; what came of a run is never stored.
+
 ### Held by id
 
 A test you write names its things and nothing more. When the program reads it into a project it looks each name up and puts what the project knows
@@ -210,8 +219,8 @@ the thing by beside it, so that the test still means the same device when that i
   `id`. A kind for a symbol has none.
 - **The id counts.** The thing is found by it, whatever the name beside it says, and what came of the test has the name of today. To mean another thing
   in a file change the name and take the id out. In the window a name that is changed in the text counts by itself.
-- **With no id** the name is looked up, as ever. `simulate` stores nothing, so it does not fill in ids: loading the test in the Simulation
-  workspace does.
+- **With no id** the name is looked up, as ever. `simulate` stores nothing, so it does not fill in ids: `addtest` does, and so does loading
+  the test in the Simulation workspace.
 - **An id that is not in the drawing** is refused at its step: the thing was deleted, or the test comes from another project. It is `not_found`, and the
   name is not used in its place, also where a thing here has it. Take the ids out to have a test found by its names in another project; the window asks for that when it loads such a file.
 

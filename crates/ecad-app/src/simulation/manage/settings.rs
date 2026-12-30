@@ -149,6 +149,7 @@ impl Settings {
 impl App {
     pub(super) fn settings_part(&mut self, ui: &mut egui::Ui, reading: &Arc<Reading>) {
         let setup = self.simulation_view().setup;
+        self.others_in_project(ui, &setup);
         let s = &mut self.simulation.manage.settings;
         s.form.set(&setup, reading);
         if s.of.as_ref().is_none_or(|was| !Arc::ptr_eq(was, reading)) {

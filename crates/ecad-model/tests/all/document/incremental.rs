@@ -117,6 +117,8 @@ pub(crate) struct Base {
     /// An image and its place on the page.
     image: ecad_model::ImageId,
     placed: ecad_model::PlacedImageId,
+    /// Two tests kept in the project.
+    tests: [ecad_model::AttachmentId; 2],
     /// An image nothing uses.
     spare_image: ecad_model::ImageId,
     output_set: ecad_model::OutputSetId,
@@ -140,6 +142,12 @@ fn image(px: u32) -> Box<ecad_model::Image> {
         bytes: 900,
         before: None,
     })
+}
+
+/// A test called `name`, its file of `bytes` bytes.
+fn attached(name: &str, bytes: u64) -> Box<ecad_model::Attachment> {
+    use ecad_model::objects::attachment::{AssetHash, AttachmentKind};
+    Box::new(ecad_model::Attachment { name: name.parse().unwrap(), kind: AttachmentKind::Test, hash: AssetHash([bytes as u8; 32]), bytes })
 }
 
 /// `image` on `page`, `width` mm wide.
@@ -300,6 +308,7 @@ pub(crate) fn base() -> Base {
     let underlay_id: ecad_model::UnderlayId = ids.fresh();
     let underlay_v = underlay(page, 1.0);
     let (image_id, placed_id): (ecad_model::ImageId, ecad_model::PlacedImageId) = (ids.fresh(), ids.fresh());
+    let tests: [ecad_model::AttachmentId; 2] = [ids.fresh(), ids.fresh()];
     let spare_image: ecad_model::ImageId = ids.fresh();
     let output_set: ecad_model::OutputSetId = ids.fresh();
     let report: ecad_model::ReportId = ids.fresh();
@@ -339,6 +348,8 @@ pub(crate) fn base() -> Base {
                 Op::CreateImage { id: spare_image, image: image(10) },
                 Op::CreateOutputSet { id: output_set, set: set_named("Customer") },
                 Op::CreateReport { id: report, report: report_named("Wires of +CP1") },
+                Op::CreateAttachment { id: tests[0], attachment: attached("Pump", 10) },
+                Op::CreateAttachment { id: tests[1], attachment: attached("Fan", 10) },
                 Op::CreatePlacedImage { id: placed_id, placed: placed(image_id, page, layer, 20.0) },
             ],
         )
@@ -392,6 +403,7 @@ pub(crate) fn base() -> Base {
         underlay_v,
         image: image_id,
         placed: placed_id,
+        tests,
         spare_image,
         output_set,
         report,
@@ -588,6 +600,9 @@ pub(crate) fn applicable(b: &mut Base) -> Vec<Op> {
         Op::DeleteUnderlay { id: b.underlay, underlay: Box::new(b.underlay_v.clone()) },
         Op::CreateImage { id: b.ids.fresh(), image: image(30) },
         Op::ModifyImage { id: b.image, before: image(10), after: image(20) },
+        Op::CreateAttachment { id: b.ids.fresh(), attachment: attached("Lamp", 30) },
+        Op::ModifyAttachment { id: b.tests[0], before: attached("Pump", 10), after: attached("Pump", 20) },
+        Op::DeleteAttachment { id: b.tests[1], attachment: attached("Fan", 10) },
         Op::CreatePlacedImage { id: b.ids.fresh(), placed: placed(b.image, b.page, b.layer_id, 5.0) },
         Op::ModifyPlacedImage { id: b.placed, before: placed(b.image, b.page, b.layer_id, 20.0), after: placed(b.image, b.page, b.layer_id, 40.0) },
         Op::DeletePlacedImage { id: b.placed, placed: placed(b.image, b.page, b.layer_id, 20.0) },
@@ -802,6 +817,11 @@ fn failing(b: &mut Base) -> Vec<Op> {
         Op::CreateImage { id: b.ids.fresh(), image: image(0) },
         Op::DeleteImage { id: b.ids.fresh(), image: image(10) },
         Op::ModifyImage { id: b.image, before: image(11), after: image(12) },
+        // A test twice; one with nothing in it; a `before` not as stored; one that is not there.
+        Op::CreateAttachment { id: b.tests[0], attachment: attached("Lamp", 10) },
+        Op::CreateAttachment { id: b.ids.fresh(), attachment: attached("Lamp", 0) },
+        Op::ModifyAttachment { id: b.tests[0], before: attached("Pump", 11), after: attached("Pump", 12) },
+        Op::DeleteAttachment { id: b.ids.fresh(), attachment: attached("Fan", 10) },
         // An image on a page twice; of no width; one that is not there.
         Op::CreatePlacedImage { id: b.placed, placed: placed(b.image, b.page, b.layer_id, 20.0) },
         Op::DeletePlacedImage { id: b.ids.fresh(), placed: placed(b.image, b.page, b.layer_id, 20.0) },

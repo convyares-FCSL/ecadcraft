@@ -189,6 +189,7 @@ pub(crate) fn touches(doc: &Document, effect: &Effect<'_>) -> bool {
         | Effect::Folder { .. }
         | Effect::Aid { .. }
         | Effect::Image { .. }
+        | Effect::Attachment { .. }
         | Effect::PlacedImage { .. }
         | Effect::DeviceLink { .. } => false,
     }
@@ -249,6 +250,7 @@ pub(crate) fn in_depth(doc: &Document, effect: &Effect<'_>, out: &mut std::colle
         | Effect::Folder { .. }
         | Effect::Aid { .. }
         | Effect::Image { .. }
+        | Effect::Attachment { .. }
         | Effect::PlacedImage { .. }
         | Effect::DeviceLink { .. } => {}
     }

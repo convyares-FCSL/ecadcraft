@@ -46,6 +46,7 @@
 //! | I31 | An underlay is well formed and lies on an existing page, at most one per page | underlay → page | any underlay or page touched (every underlay: few) |
 //! | I32 | An image is well formed; every image a device links to exists, once each | device → image | touched images; touched devices; every device when an image is removed |
 //! | I33 | A placed image is well formed, and its image, page and layer exist | placed image → image, page, layer | any image, placed image, page or layer touched (every placed image: few) |
+//! | I34 | An attachment is well formed; no two tests share a name, and there is one shared setup at most | | any attachment touched (all of them: few) |
 //!
 //! Not invariants of the document: properties (other than a page's `folder`), layer names, project
 //! settings. Named versions are
@@ -104,6 +105,8 @@ pub struct Touched {
     pub underlay_refs: bool,
     /// Images made, removed or changed.
     pub images: BTreeSet<crate::naming::id::ImageId>,
+    /// Attachments made, removed or changed.
+    pub attachments: BTreeSet<crate::naming::id::AttachmentId>,
     /// Placed images made, removed or changed.
     pub placed_images: BTreeSet<crate::naming::id::PlacedImageId>,
     /// An image, a placed image, a page or a layer made, removed or changed: I33 is checked for every placed image.
@@ -212,6 +215,9 @@ impl Touched {
                 self.images.insert(*id);
                 self.image_refs = true;
             }
+            Effect::Attachment { id, .. } => {
+                self.attachments.insert(*id);
+            }
             Effect::PlacedImage { id, .. } => {
                 self.placed_images.insert(*id);
                 self.image_refs = true;
@@ -310,6 +316,7 @@ impl Document {
         self.check_panel()?;
         self.check_underlays()?;
         self.check_images()?;
+        self.check_attachments()?;
         self.check_folder_order()?;
         for id in self.folders.keys() {
             self.check_folder(*id)?;
@@ -428,6 +435,25 @@ impl Document {
             }
             if !pages.insert(u.page) {
                 return bad(format!("page {} has more than one underlay", u.page));
+            }
+        }
+        Ok(())
+    }
+
+    /// I34: every attachment is well formed, no two of one kind share a name, and there is one shared setup at most.
+    fn check_attachments(&self) -> Result<()> {
+        use crate::objects::attachment::AttachmentKind;
+        let mut names = BTreeSet::new();
+        for (id, x) in &self.attachments {
+            if let Some(p) = x.problem() {
+                return bad(format!("attachment {id}: {p}"));
+            }
+            let name = match x.kind {
+                AttachmentKind::Test => x.name.to_lowercase(),
+                AttachmentKind::SimulationSetup => String::new(),
+            };
+            if !names.insert((x.kind, name)) {
+                return bad(format!("attachment {id}: another {} is called {}", x.kind.name(), x.name));
             }
         }
         Ok(())
@@ -727,6 +753,9 @@ impl Document {
         }
         if touched.image_refs {
             self.check_images()?;
+        }
+        if !touched.attachments.is_empty() {
+            self.check_attachments()?;
         }
         if touched.images.iter().any(|i| !self.images.contains_key(i)) {
             for (id, d) in &self.devices {

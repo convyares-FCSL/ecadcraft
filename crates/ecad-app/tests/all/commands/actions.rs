@@ -294,6 +294,9 @@ const ECAD_COMMANDS: &[&str] = &[
     "paneldetach",
     "panelfollow",
     "simulate",
+    "tests",
+    "addtest",
+    "removetest",
     "givekind",
 ];
 

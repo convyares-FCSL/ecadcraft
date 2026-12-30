@@ -796,6 +796,7 @@ impl PowerScope {
             | Effect::PanelItem { .. }
             | Effect::Underlay { .. }
             | Effect::Image { .. }
+            | Effect::Attachment { .. }
             | Effect::PlacedImage { .. } => {}
         }
     }

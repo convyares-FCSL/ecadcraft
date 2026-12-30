@@ -1036,3 +1036,39 @@ fn child_takes_the_pictures_of_manage_and_the_slider_in_the_light() {
     pictures_of_the_slider(&to, Theme::LIGHT, "light");
     pictures_of_the_steps_in_manage(&to, Theme::LIGHT, "light");
 }
+
+/// What of a trial is in the project: tests as it has them and otherwise, settings other than its own, and a potential that was just added.
+#[test]
+#[ignore = "takes pictures to look at: set ECAD_TESTER_SHOTS to a folder"]
+fn child_takes_the_pictures_of_tests_in_the_project() {
+    let Some(to) = shots() else { return };
+    ecad_app::canvas::register_sheet_faces();
+    for (theme, name) in [(Theme::DARK, "dark"), (Theme::LIGHT, "light")] {
+        let mut s = Stage::with_tests(theme);
+        for test in [super::export::APART, super::export::LONG] {
+            s.pick_test(test, PointerButton::Primary);
+            s.press_ribbon(SimulationRun::AddToProject);
+            s.wait(1);
+        }
+        s.h.get_by_label("Note").type_text("After the repair");
+        s.wait(2);
+        s.aside();
+        s.take(&to, &format!("sim9-tests-in-project-{name}"));
+        s.part("Settings");
+        s.press_ribbon(SimulationRun::AddToProject);
+        s.setup(r#"{ "supply": "400/230 V 3~ 50 Hz", "figures": { "coil_pulls_in_ms": 400 } }"#);
+        s.wait(2);
+        s.aside();
+        s.take(&to, &format!("sim9-settings-of-the-project-{name}"));
+        s.h.state_mut().open_potentials();
+        s.wait(2);
+        s.h.get_by_label("Add potential").click();
+        s.wait(2);
+        s.h.state_mut().settings.potentials.table.edit.as_mut().unwrap().text = "24V2".into();
+        s.wait(1);
+        s.h.key_press(eframe::egui::Key::Enter);
+        s.wait(3);
+        s.aside();
+        s.take(&to, &format!("wir97-potential-added-{name}"));
+    }
+}

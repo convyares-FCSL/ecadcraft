@@ -215,6 +215,7 @@ pub(crate) fn pages_touched(doc: &Document, effect: &Effect<'_>, nets: &mut BTre
         | Effect::PanelItem { .. }
         | Effect::Underlay { .. }
         | Effect::Image { .. }
+        | Effect::Attachment { .. }
         | Effect::PlacedImage { .. }
         | Effect::DeviceLink { .. } => {}
     }
