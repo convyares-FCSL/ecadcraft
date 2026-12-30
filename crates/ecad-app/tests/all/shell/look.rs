@@ -106,7 +106,7 @@ fn look_check_cards() {
     h.state_mut().fit_sheet();
     h.run_steps(4);
     let _ = shot(&h, &deltas, &out.join("look-cards-1-home.png"));
-    h.get_by_label("Page card menu").click();
+    h.get_by_label("Page properties card menu").click();
     h.run_steps(4);
     let _ = shot(&h, &deltas, &out.join("look-cards-1-page-menu.png"));
     h.key_press(egui::Key::Escape);

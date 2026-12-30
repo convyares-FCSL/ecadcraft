@@ -187,8 +187,11 @@ Or type them all in the cable's **Cores**, in its Properties: `4G2.5+2x1.5`.
 - **The Cores box** says what the cable is, `4G2.5+2x1.5`, and takes the same form: each size with its cores, joined by `+`, with
   `G` for the size the green/yellow core has, and pairs or triples as `2x2x0.5+3x1.5`. Cores more than there were are added. A core that has one
   of the sizes keeps it, up to the count typed; the others take theirs in core order. As for any cores typed, never fewer than those in use. A part
-  that does not read is refused, and nothing is changed.
-- One size typed for the whole cable, `6G4`, leaves the cores with a size of their own as they are: **As the cable type** gives them the cable's.
+  that does not read is refused, and nothing is changed: why, and what can be typed, stands under the box.
+- One size typed there, `6G4`, is the size of the whole cable: every core gets it, those with a size of their own too. A cable type picked for a
+  cable leaves a core its own size.
+- **Remove** on a core of a cable with no cable type changes nothing on the others: `4G1.5` without its core 2 has the cores `1, 3, GNYE`, each
+  of 1.5 mm², and pairs stay pairs. A list typed over a count does the same for each core it names.
 - Cores with names of their own (`BN, BK, GY`) stay named in the box; their sizes are in the **Cores** table.
 - A cable type has cores of one size: two sizes are refused there, and typed on the cable. A type made by a name such as
   `Servo 4G2.5+2x1.5` gets its six cores and no size.
@@ -197,7 +200,10 @@ Or type them all in the cable's **Cores**, in its Properties: `4G2.5+2x1.5`.
   `Motor cable (4G2.5+2x1.5)`. This is so at its slash, in the lists and in the cable schedule. The drain core is not counted.
 - **Where it is used:** the wire list, the core labels, the drawing in **Detail**, the cable schedule's file in a release, volt drop,
   the cable's rating and the check of the size a terminal takes. A cable is rated by the thinnest of the cores that come from its protective
-  device; with no device, by the cores with the most current.
+  device; with no device, by the cores with the most current. With no wire on any core, by the thinnest of all. It needs no cable
+  type, and the cores may have names (`BN, BK, GY`): once a size is typed for one, the cable is rated, and where the size of a core
+  that counts is not known the row says that the size is missing.
+- **Which size counts,** the same everywhere: the core's own, else the size in the cable's own **Cores** (`4G1.5`), else its cable type's.
 - A size set on the core's wire alone, in Properties, comes before the core's. Typing one in the **Cores** table clears it.
 - Typed: `coreedit {"cable":"-W01","cores":["4","5"],"size":"1.5"}` (null: as the cable type). `cablecores` says each core's size.
 
