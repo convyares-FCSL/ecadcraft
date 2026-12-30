@@ -68,7 +68,7 @@ fn what_cannot_be_is_refused_in_words_and_writes_nothing() {
 }
 
 /// The strokes of a page of the book: each dash of a line is one.
-fn strokes(h: &mut H, page: PageId) -> usize {
+pub(crate) fn strokes(h: &mut H, page: PageId) -> usize {
     let tol = h.p(|p| p.tolerance);
     let (d, sheets) = printbook::build(&h.doc(), &[page], &BTreeSet::new(), tol, None).unwrap();
     let drawn = Rc::new(pdf::Drawn::new(d, sheets.clone()));

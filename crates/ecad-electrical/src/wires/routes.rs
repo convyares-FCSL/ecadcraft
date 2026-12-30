@@ -264,6 +264,10 @@ pub struct LineWires<'a> {
     nets: RefCell<BTreeMap<NetId, Rc<NetWires>>>,
     points: RefCell<BTreeMap<ConnectionPointId, Rc<PointWires>>>,
     numbers: RefCell<BTreeMap<ecad_model::NetKey, Rc<BTreeMap<WireId, String>>>>,
+    /// The busbar runs of the project by net, read when a line is first asked about.
+    busbars: std::cell::OnceCell<BTreeMap<NetId, Vec<(WireId, [ConnectionPointId; 2])>>>,
+    /// The lines a busbar runs along, by net.
+    along_busbars: RefCell<BTreeMap<NetId, Rc<BTreeSet<RouteId>>>>,
 }
 
 /// One net's wires.
@@ -314,7 +318,15 @@ struct PointWires {
 impl<'a> LineWires<'a> {
     /// Nothing read yet: each net is read when a line on it is first asked about.
     pub fn new(doc: &'a Document) -> Self {
-        LineWires { doc, lines: RefCell::default(), nets: RefCell::default(), points: RefCell::default(), numbers: RefCell::default() }
+        LineWires {
+            doc,
+            lines: RefCell::default(),
+            nets: RefCell::default(),
+            points: RefCell::default(),
+            numbers: RefCell::default(),
+            busbars: std::cell::OnceCell::new(),
+            along_busbars: RefCell::default(),
+        }
     }
 
     /// The wire route `r` stands for ([`wire_of_route`]).
@@ -325,6 +337,34 @@ impl<'a> LineWires<'a> {
         let w = self.find_wire(r);
         self.lines.borrow_mut().insert(r, w);
         w
+    }
+
+    /// Whether route `r` is drawn as a busbar: the wire it stands for is one's run, or a run goes along a part of it. Lines in a loop do not
+    /// say which way a run goes, so there the wire the line stands for decides.
+    pub fn is_busbar(&self, r: RouteId) -> bool {
+        if self.wire(r).and_then(|w| self.doc.wires().get(&w)).is_some_and(|w| w.busbar.is_some()) {
+            return true;
+        }
+        let of_net = self.busbars.get_or_init(|| {
+            let mut out: BTreeMap<NetId, Vec<(WireId, [ConnectionPointId; 2])>> = BTreeMap::new();
+            for (id, w) in self.doc.busbar_runs().filter_map(|id| Some((id, self.doc.wires().get(&id)?))) {
+                out.entry(w.net).or_default().push((id, w.ends));
+            }
+            out
+        });
+        if of_net.is_empty() {
+            return false;
+        }
+        let Some(net) = point_of_route(self.doc, r).and_then(|t| self.at(t).net) else { return false };
+        let Some(runs) = of_net.get(&net) else { return false };
+        if let Some(lines) = self.along_busbars.borrow().get(&net) {
+            return lines.contains(&r);
+        }
+        let along = |runs: &[LineRun]| runs.iter().any(|x| matches!(x.through, Through::One(_) | Through::Several));
+        let lines: BTreeSet<RouteId> = runs_of_net(self.doc, runs).into_iter().filter(|(_, x)| along(x)).map(|(r, _)| r).collect();
+        let is = lines.contains(&r);
+        self.along_busbars.borrow_mut().insert(net, Rc::new(lines));
+        is
     }
 
     fn find_wire(&self, r: RouteId) -> Option<WireId> {

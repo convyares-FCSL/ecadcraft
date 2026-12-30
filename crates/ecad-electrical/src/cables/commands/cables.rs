@@ -17,6 +17,7 @@ use ecad_model::naming::words::Word;
 use ecad_model::objects::styles::cable::CoreOffer;
 use ecad_model::{CableId, Document, IdAllocator, Ledger, ObjectRef, Op, PageId, Properties, StyleRef};
 
+use crate::cables::by_size::{self, BySize};
 use crate::cables::{CableField, MAX_LENGTH, MAX_TEXT, MAX_WORDS, MIN_LENGTH, Side, clip, drawn_pages, is_drawn, length_of, plan_words, planned};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -275,8 +276,8 @@ fn checked(
             }
             Ok(Some(t))
         }
-        CableField::Cores => crate::cables::cores::parse_core_offer(&t)
-            .map(|o| Some(crate::cables::cores::offer_record(&o)))
+        CableField::Cores => crate::cables::cores::parse_cable_cores(&t)
+            .map(|(o, _)| Some(crate::cables::cores::offer_record(&o)))
             .map_err(|e| bad(BadReason::BadOffer(e.to_string()))),
         CableField::CableType if styles::custom::is_word(&t) => {
             Ok(Some(styles::custom::make(ids, ecad_model::objects::styles::StyleBody::Cable(Default::default()), ops).text()))
@@ -298,6 +299,11 @@ fn own_values(doc: &Document, k: CableId, field: CableField) -> Option<StyleRef>
         CableField::Gland(side) => styles::custom::On::Gland(k, side).values(doc),
         _ => None,
     }
+}
+
+/// The cores by size typed in `fields`, whose sizes go on the cores once they are named.
+fn typed_by_size(fields: &CableInput) -> Option<BySize> {
+    crate::cables::cores::parse_cable_cores(fields.cores.as_ref()?.as_deref()?).ok()?.1
 }
 
 /// The gland `text` names for a cable's end: a gland type by ID or name, or [`NO_GLAND`].
@@ -571,6 +577,9 @@ pub fn plan_new(ledger: &Ledger, ids: &mut IdAllocator, high: &mut TagHigh, fiel
     take_part(&mut cable, &ecad_model::Cable::default())?;
     let tag = tag.shown();
     crate::styles::cable::sync_offered_cores(doc, &ecad_model::Cable::default(), &mut cable);
+    if let Some(by) = typed_by_size(fields) {
+        ops.extend(by.give(doc, &ecad_model::Cable::default(), &mut cable));
+    }
     ops.push(Op::CreateCable { id, cable });
     Ok(NewCable { id, tag, ops, added: pending.words() })
 }
@@ -624,7 +633,12 @@ pub(crate) fn edit_ops(
             after.extend(a.map(|v| (to.key().to_string(), v)));
         }
     }
+    let by_size = typed_by_size(set);
     for (field, v) in set.entries() {
+        // Cores by size that stand there already: nothing of them is written.
+        if field == CableField::Cores && set.cable_type.is_none() && by_size.as_ref().is_some_and(|by| by_size::stands(doc, cab, by)) {
+            continue;
+        }
         let value = if field == CableField::Tag {
             match as_text(field, v)? {
                 // Clearing the tag would leave the cable without one.
@@ -671,6 +685,9 @@ pub(crate) fn edit_ops(
         std::mem::swap(&mut cable.ends.from.port, &mut cable.ends.to.port);
     }
     crate::styles::cable::sync_offered_cores(doc, cab, &mut cable);
+    if let Some(by) = by_size.filter(|_| changed.contains(&CableField::Cores)) {
+        ops.extend(by.give(doc, cab, &mut cable));
+    }
     ops.extend(Op::modify_cable(k, cab, cable));
     Ok((ops, changed, pending.words()))
 }

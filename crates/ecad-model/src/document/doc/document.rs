@@ -1042,6 +1042,11 @@ impl Document {
         referrers(&self.index.busbar_runs, &bar)
     }
 
+    /// The wires that are runs of a busbar, whichever, through the index.
+    pub fn busbar_runs(&self) -> impl Iterator<Item = WireId> + '_ {
+        self.index.busbar_runs.values().flat_map(|runs| runs.keys().copied())
+    }
+
     /// Every tagged device through the tag index, by tag key, then ID: no scan of the
     /// devices.
     pub fn tagged(&self) -> impl Iterator<Item = (&crate::naming::tag::Key, DeviceId)> {

@@ -227,7 +227,7 @@ impl<'a> WiringRows<'a> {
         match field {
             F::Description => c.description().map(ToString::to_string),
             F::Type => c.cable_type.as_ref().map(|t| ecad_model::registry::styles::name(&self.work, &crate::styles::cable::CATALOGUE, t)),
-            F::Cores => c.offer.as_ref().map(ToString::to_string),
+            F::Cores => crate::cables::cores_shown(&self.work, id).filter(|(_, from)| *from == crate::cables::Source::Here).map(|(text, _)| text),
             F::Length => c.length.map(|l| format!("{l} m")),
             F::Shield => c.shield.map(|s| ecad_model::Word::word(s).to_string()),
             F::Manufacturer => c.value(MANUFACTURER_KEY),

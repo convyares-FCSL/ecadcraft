@@ -32,6 +32,17 @@ are set by command.
   first, with how many wires change; a command asks nothing.
 - `14 AWG` and `2.5 mm²` are different wires (14 AWG is 2.08 mm²). Each has a line and figures of its own.
 
+## A line that two wires share
+
+A line is drawn as the wire it stands for, and shows that wire's label. Where another wire goes along a part of it, as from a T
+to a device, one look has to do for both:
+
+- If one of them is a run of a busbar, the whole line is drawn as the busbar: its dashes and its weight. That is what a technician must not
+  miss, since nobody cuts a wire there.
+- Which wires go along a line is read from what is stored: the ends of the busbar's runs, and where the lines land on points and on each other.
+  In a loop the lines do not say which way a run goes, and the wire the line stands for decides.
+- The colour stays that of the wire the line stands for.
+
 ## The kinds of potential
 
 | Kind | In a circuit |
