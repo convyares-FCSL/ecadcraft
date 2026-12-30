@@ -11,7 +11,8 @@
 //! **Update map:** see [`crate::reports::report`]: the copy is taken again only when the report models'
 //! revision changed, and only while the tab is shown.
 
-use ecad_electrical::checks::{About, Severity};
+use crate::checks::column::Checked as _;
+use ecad_electrical::checks::About;
 use ecad_electrical::reports::kept::{self, ReportModels, WireColumn};
 use ecad_electrical::styles::wire::WireFrom;
 use ecad_model::naming::order::Rank;
@@ -19,7 +20,7 @@ use ecad_model::objects::report::SortLine;
 use ecad_model::objects::wire::WireSize;
 use ecad_text_macros::{en, tr};
 use ecad_widgets::prim::Tone;
-use ecad_widgets::table::{Cell, Changed, Column, ColumnId, Table, TableEvent, TableSource, Width};
+use ecad_widgets::table::{Cell, Changed, Column, ColumnId, Holds, Table, TableEvent, TableSource, Width};
 
 use crate::reports::report::{From, ReportColumns, ReportRows};
 use crate::reports::to_page::{Aspect, ListPage, OnScreen, Pages};
@@ -108,7 +109,6 @@ pub const WIRE_TYPE: ColumnId = ColumnId(5);
 pub const FERRULES: ColumnId = ColumnId(6);
 pub const LENGTH: ColumnId = ColumnId(7);
 pub const PAGE: ColumnId = ColumnId(8);
-pub const STATUS: ColumnId = ColumnId(9);
 pub(crate) const RATING: ColumnId = ColumnId(10);
 pub const POTENTIAL: ColumnId = ColumnId(20);
 /// Group columns, not shown. A page's is its number alone, as a report's heading is.
@@ -121,11 +121,6 @@ pub const GROUPS: [&str; 4] = ["Potential", "Page", "Cable", "None"];
 const GROUPED: [Option<(ColumnId, WireColumn)>; 4] =
     [Some((POTENTIAL, WireColumn::Potential)), Some((ON_PAGE, WireColumn::Page)), Some((CABLE, WireColumn::Cable)), None];
 
-/// The status words.
-pub const OK: &str = "ok";
-pub(crate) const PROVISIONAL: &str = "provisional";
-pub const CHECK: &str = "check";
-
 /// What a Wires tab column shows.
 #[derive(Debug, Clone, Copy)]
 enum Shows {
@@ -135,8 +130,6 @@ enum Shows {
     Marked(WireColumn),
     /// The ferrule its wire type names, else a dash.
     Ferrules,
-    /// The row's status.
-    Status,
     /// The wire report's colour, with its swatch.
     Colour,
     /// The wire report's cross-section, with its unit and where it comes from.
@@ -155,7 +148,6 @@ impl Shows {
         match self {
             Shows::Report(c) | Shows::Marked(c) => c.header(),
             Shows::Ferrules => en!("wires.detail.ferrules"),
-            Shows::Status => en!("cables.list.status"),
             Shows::Colour => WireColumn::Colour.header(),
             Shows::Size => WireColumn::CrossSection.header(),
             Shows::WireType => WireColumn::WireType.header(),
@@ -173,7 +165,15 @@ impl Shows {
             Shows::Size => Some(WireColumn::CrossSection),
             Shows::WireType => Some(WireColumn::WireType),
             Shows::Length => Some(WireColumn::Length),
-            Shows::Status | Shows::Rating => None,
+            Shows::Rating => None,
+        }
+    }
+
+    fn holds(self) -> Holds {
+        match self {
+            Shows::Marked(_) => Holds::Item,
+            Shows::Report(WireColumn::Page) => Holds::Page,
+            _ => Holds::Own,
         }
     }
 
@@ -181,27 +181,24 @@ impl Shows {
     fn from(self) -> From {
         match self {
             Shows::Report(c) => From::Header(c.header()),
-            Shows::Marked(_) | Shows::Ferrules | Shows::Status | Shows::Colour | Shows::Size | Shows::WireType | Shows::Rating | Shows::Length => {
-                From::Derived
-            }
+            Shows::Marked(_) | Shows::Ferrules | Shows::Colour | Shows::Size | Shows::WireType | Shows::Rating | Shows::Length => From::Derived,
         }
     }
 }
 
 /// The Wires tab's columns, in order: each one's id, what it shows, its width and whether it sorts.
-const SHOWN: [(ColumnId, Shows, Width, bool); 12] = [
-    (WIRE, Shows::Marked(WireColumn::WireNumber), Width::Initial(120.0), true),
+const SHOWN: [(ColumnId, Shows, Width, bool); 11] = [
+    (WIRE, Shows::Marked(WireColumn::WireNumber), Width::Initial(100.0), true),
     (POTENTIAL, Shows::Report(WireColumn::Potential), Width::Initial(90.0), true),
-    (FROM, Shows::Report(WireColumn::From), Width::Initial(260.0), true),
-    (TO, Shows::Report(WireColumn::To), Width::Initial(260.0), true),
+    (FROM, Shows::Report(WireColumn::From), Width::Initial(220.0), true),
+    (TO, Shows::Report(WireColumn::To), Width::Initial(220.0), true),
     (COLOUR, Shows::Colour, Width::Initial(150.0), true),
     (SIZE, Shows::Size, Width::Initial(150.0), true),
-    (WIRE_TYPE, Shows::WireType, Width::Initial(180.0), true),
+    (WIRE_TYPE, Shows::WireType, Width::Initial(160.0), true),
     (RATING, Shows::Rating, Width::Initial(90.0), true),
-    (FERRULES, Shows::Ferrules, Width::Initial(140.0), true),
+    (FERRULES, Shows::Ferrules, Width::Initial(120.0), true),
     (LENGTH, Shows::Length, Width::Initial(90.0), true),
-    (PAGE, Shows::Report(WireColumn::Page), Width::Initial(76.0), true),
-    (STATUS, Shows::Status, Width::Remainder, true),
+    (PAGE, Shows::Report(WireColumn::Page), Width::Remainder, true),
 ];
 
 /// The columns that show a field, for its display name (Settings ▸ Checks).
@@ -240,7 +237,10 @@ pub fn columns() -> Vec<Column> {
         Shows::Colour | Shows::Size | Shows::WireType => Column::pick(id.0, shows.title(), width),
         _ => Column::read(id.0, shows.title(), width),
     };
-    SHOWN.iter().map(|(id, shows, width, _)| column(*id, *shows, *width)).collect()
+    let mut cols: Vec<Column> = SHOWN.iter().map(|(id, shows, width, _)| column(*id, *shows, *width).holds(shows.holds())).collect();
+    // Before its page.
+    cols.insert(cols.len().saturating_sub(1), crate::checks::column::column());
+    cols
 }
 
 /// The wire report as a table source.
@@ -267,8 +267,14 @@ pub struct WiresSource {
     /// The project can be changed here: a length is a field, else read text.
     pub writable: bool,
     pub rating: RatingCopy,
-    /// The worst check on each row's wire; `None` while the checks are being read.
-    worst: Option<Vec<Option<Severity>>>,
+    checks: crate::checks::column::RowChecks,
+}
+
+impl crate::checks::column::Checked for WiresSource {
+    crate::checks::column::kept!();
+    fn about(&self, key: usize) -> Vec<About> {
+        self.ids.get(key).map(|w| About::Wire(*w)).into_iter().collect()
+    }
 }
 
 impl Default for WiresSource {
@@ -286,7 +292,7 @@ impl Default for WiresSource {
             ferrules: Vec::new(),
             writable: false,
             rating: RatingCopy::default(),
-            worst: None,
+            checks: Default::default(),
         }
     }
 }
@@ -317,11 +323,6 @@ impl WiresSource {
         WireSize::parse(&text).map_or(text, |s| s.shown())
     }
 
-    /// The severity of the worst check on row `k`'s wire.
-    fn worst(&self, k: usize) -> Option<Severity> {
-        self.worst.as_ref().and_then(|w| w.get(k).copied().flatten())
-    }
-
     /// Whether row `k`'s number is provisional.
     pub fn provisional(&self, k: usize) -> bool {
         ecad_model::naming::tag::provisional(&self.rows.text(k, WireColumn::WireNumber.header())).is_some_and(|(_, n)| n > 0)
@@ -340,10 +341,10 @@ impl WiresSource {
         if self.is_picked_here(k, col) { Cell::Input(said) } else { Cell::Text(said) }
     }
 
-    /// What row `k` says that no report does: its rating and status, in lower case.
+    /// What row `k` says that no report does: its rating and its checks, in lower case.
     fn words_on_screen(&self, k: usize) -> String {
         let words = ecad_widgets::table::Words::default();
-        [RATING, STATUS].map(|c| self.derived(k, c).text(&words).to_lowercase()).join("\u{1f}")
+        [RATING, crate::checks::column::CHECKS].map(|c| self.derived(k, c).text(&words).to_lowercase()).join("\u{1f}")
     }
 }
 
@@ -403,22 +404,7 @@ impl ReportColumns for WiresSource {
                     _ => Cell::Empty,
                 }
             }
-            // An error of its rating says what it is; any other error Checks has on the wire comes before the rest.
-            STATUS if self.worst(k) == Some(Severity::Error) && !self.rating(k).is_some_and(|r| r.fails()) => {
-                Cell::Badge(tr!("checks.list.error").to_lowercase(), Tone::Error)
-            }
-            // The worst rating row in words.
-            STATUS if let Some((w, fails)) = self.rating(k).and_then(|r| r.status().map(|w| (w, r.fails()))) => {
-                Cell::Badge(w, if fails { Tone::Error } else { Tone::Warning })
-            }
-            STATUS if self.provisional(k) => Cell::Badge(crate::text::label(PROVISIONAL).into(), Tone::Provisional),
-            STATUS if self.rows.flag(k).is_some() || self.worst(k) == Some(Severity::Warning) => {
-                Cell::Badge(crate::text::label(CHECK).into(), Tone::Warning)
-            }
-            // Nothing found yet is not a pass.
-            STATUS if self.worst.is_none() => Cell::Empty,
-            // Fine is a tick; anything else says what in words.
-            STATUS => Cell::Badge("\u{2713}".into(), Tone::Ok),
+            crate::checks::column::CHECKS => self.checks_cell(k),
             _ => Cell::Empty,
         }
     }
@@ -512,8 +498,6 @@ pub struct WiresView {
     /// Where each row's wire is drawn (its go-to).
     pub gos: Vec<Option<(ecad_model::PageId, ecad_model::Pt)>>,
     seen: Option<(u64, u64)>,
-    /// What the worst checks were read at: the project's serial, its change count, the checks' and this copy's.
-    checked: Option<(u64, u64, u64, u64)>,
     /// The wire to pick once its row is there (Show row).
     pub(crate) pending_select: Vec<ecad_model::WireId>,
     /// How many times the copy was taken (tests: the update map).
@@ -535,7 +519,6 @@ impl Default for WiresView {
             gos: Vec::new(),
             pending_select: Vec::new(),
             seen: None,
-            checked: None,
             copies: 0,
             pages: Default::default(),
         }
@@ -588,6 +571,7 @@ impl WiresView {
         self.source.names = doc.settings().wiring.potentials.iter().map(|p| (p.id, p.name.to_string())).collect();
         self.source.offers = crate::settings::potential_wire::Offers::read(doc);
         self.copies += 1;
+        self.source.checks.copied();
         self.table.update(&self.source, Changed::All);
         self.apply_group();
     }
@@ -630,19 +614,18 @@ impl WiresView {
         }
     }
 
-    /// What of the choices no page can show, since only the screen has it: the search finds a wire by its rating or status, or
+    /// What of the choices no page can show, since only the screen has it: the search finds a wire by its rating or checks, or
     /// the list is sorted by one. In words. One pass over the rows shown.
     pub(crate) fn left_out(&self) -> Vec<String> {
         let mut out = Vec::new();
         let low = self.table.query.trim().to_lowercase();
         let only_here = |k: &usize| !self.source.words.get(*k).is_some_and(|w| w.contains(&low));
         if !low.is_empty() && self.table.view.visible_keys().iter().any(only_here) {
-            out.push(tr!("reports.to_page.found_by_rating_or_status").to_string());
+            out.push(tr!("reports.to_page.found_by_rating_or_checks").to_string());
         }
-        if let Some((_, shows, ..)) =
-            self.table.view.sort().and_then(|(col, _)| SHOWN.iter().find(|(c, ..)| *c == col && report_column(col).is_none()))
-        {
-            out.push(tr!("reports.to_page.sorted_by_screen_only", column = crate::text::label(shows.title()).to_string()));
+        let sorted = self.table.view.sort().filter(|(col, _)| report_column(*col).is_none());
+        if let Some(column) = sorted.and_then(|(col, _)| self.source.cols.iter().find(|c| c.id == col)) {
+            out.push(tr!("reports.to_page.sorted_by_screen_only", column = crate::text::label(&column.title).to_string()));
         }
         out
     }
@@ -654,24 +637,7 @@ impl WiresView {
         (!how.is_empty()).then_some((page, how))
     }
 
-    /// Read the worst check on each wire again after a change to the checks or the rows, for Status.
-    pub(crate) fn sync_checks(&mut self, serial: u64, changed: u64, p: &ecad_engine::Project) {
-        let key = (serial, p.change_count(), changed, self.copies);
-        if self.checked == Some(key) {
-            return;
-        }
-        let Some(kept) = p.kept_checks() else { return };
-        self.checked = Some(key);
-        let doc = p.ledger.document();
-        let worst = ecad_electrical::checks::shown::Worst::new(doc, kept.rows());
-        let now = Some(self.source.ids.iter().map(|w| worst.on(doc, About::Wire(*w))).collect());
-        if self.source.worst != now {
-            self.source.worst = now;
-            self.table.update(&self.source, Changed::All);
-        }
-    }
-
-    /// Bring the rating copy up to date and patch the Status cells of the re-checked
+    /// Bring the rating copy up to date and patch the Rating cells of the re-checked
     /// wires only.
     pub fn sync_rating(&mut self, serial: u64, kept: &ecad_electrical::circuits::kept::Kept) {
         match self.source.rating.sync(serial, kept) {
@@ -733,6 +699,9 @@ impl WiresView {
     pub fn show(&mut self, ui: &mut eframe::egui::Ui) -> (Option<(ecad_model::PageId, ecad_model::Pt)>, Option<Typed>) {
         let (mut go, mut typed) = (None, None);
         for e in self.table.show(ui, &self.source) {
+            if self.source.asks_checks(&e) {
+                continue;
+            }
             match e {
                 TableEvent::GoTo { key, .. } | TableEvent::Open(key) => go = self.gos.get(key).copied().flatten(),
                 TableEvent::Export(what) => crate::workspace::export(ui, what),

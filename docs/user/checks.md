@@ -29,7 +29,8 @@ on the drawing, never a block on your work. Every check is worked out from the p
 - **Every other panel** (a picked row of a list: a wire, cable, terminal, strip, device, PLC slot, supply, potential, location
   or enclosure) asks the same list. It shows the worst check at the top and them all under **Checks**, each with a link to its
   place. It says **No checks on …** only when Checks has none.
-- **Wiring ▸ Wires ▸ Status** has a tick only for a wire with no error and no warning.
+- **The Checks column of every list** has the worst mark of each row, how many when you point at it, and a click that opens the Checks screen on that
+  row's checks alone ([The Checks column](workspace.md#the-checks-column)).
 
 What counts as being on a thing: a device has the checks on its connection points, its symbols and the lines that end on
 them; a wire has those on its line; and a wire or a terminal has those on its whole net, as when two potentials are

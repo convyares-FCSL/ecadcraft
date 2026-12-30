@@ -1,5 +1,6 @@
 //! Checks.
 
+pub mod column;
 pub mod list;
 pub mod panel;
 

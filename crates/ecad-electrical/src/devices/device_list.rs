@@ -194,10 +194,10 @@ fn symbol_entry(doc: &Document, book: &Book, rid: RepresentationId, r: &ecad_mod
         SymbolEntry {
             rep: rid,
             page: r.page,
-            page_number,
             column: place.as_ref().map(|p| p.column),
             row: place.as_ref().map(|p| p.row),
-            place: place.map_or_else(|| ecad_model::connectivity::derive::unlocated(style).to_string(), |p| p.text(style)),
+            place: place.map_or_else(|| ecad_model::connectivity::derive::page_place(style, &page_number), |p| p.text(style)),
+            page_number,
             name,
             update: crate::symbols::graphics::update_available(doc, rid).is_some(),
             part: match r.role {

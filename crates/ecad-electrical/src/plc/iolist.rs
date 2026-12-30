@@ -100,6 +100,8 @@ pub struct Row {
     pub typed: bool,
     /// Its points' terminals: those drawn, and of a channel not drawn those its slot's terminals say.
     pub pins: Vec<(ecad_model::ChannelRole, String)>,
+    /// Its points, when it is drawn.
+    pub points: Vec<ecad_model::ConnectionPointId>,
     /// Its slot's other terminals that serve it: its common, its supply, its shield.
     pub beside: Vec<(TerminalRole, String)>,
     /// Where they come from.
@@ -426,6 +428,7 @@ pub fn rows_of(doc: &Document, plc: &Plc, slot: &SlotData) -> Vec<Row> {
             address_out,
             typed,
             pins,
+            points: ch.map(|c| c.points.iter().map(|(_, t, _)| *t).collect()).unwrap_or_default(),
             beside: crate::plc::terminals::beside(doc, slot.id, i),
             terminals_from: slot.terminals_from,
             state: slot.state(i),

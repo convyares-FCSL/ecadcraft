@@ -10,10 +10,12 @@
 //! models were worked out again, and only while the tab is shown; the core table also when another
 //! cable is selected.
 
+use crate::checks::column::Checked as _;
 use crate::reports::report::{user_columns, user_field};
 use ecad_electrical::cables::CableField;
 use ecad_electrical::cables::commands::core_edit::Grouping;
 use ecad_electrical::cables::cores::CoreState;
+use ecad_electrical::checks::About;
 use ecad_electrical::reports::kept::{CableColumn, CoreColumn, ReportModels};
 use ecad_model::objects::fields::Object;
 use ecad_model::objects::report::SortLine;
@@ -21,7 +23,7 @@ use ecad_model::objects::wire::WireSize;
 use ecad_model::{CableId, Word as _};
 use ecad_text_macros::{en, tr};
 use ecad_widgets::prim::Tone;
-use ecad_widgets::table::{Cell, Changed, Column, ColumnId, Table, TableEvent, TableSource, Width};
+use ecad_widgets::table::{Cell, Changed, Column, ColumnId, Holds, Table, TableEvent, TableSource, Width};
 
 use crate::reports::report::{From, ReportColumns, ReportRows};
 use crate::reports::to_page::{Aspect, ListPage, OnScreen, Pages};
@@ -34,7 +36,6 @@ pub const FROM: ColumnId = ColumnId(4);
 pub const TO: ColumnId = ColumnId(5);
 pub(crate) const GLANDS: ColumnId = ColumnId(6);
 pub(crate) const USED: ColumnId = ColumnId(7);
-pub(crate) const CHECKS: ColumnId = ColumnId(8);
 /// The web addresses of the cable's part.
 pub const DATASHEET: ColumnId = ColumnId(9);
 pub const LINK: ColumnId = ColumnId(10);
@@ -43,7 +44,7 @@ pub const LINK: ColumnId = ColumnId(10);
 /// Properties sets them); the rest is read from the drawing and the plan.
 pub fn columns(names: &crate::reports::report::Names) -> Vec<Column> {
     let mut cols = vec![
-        Column::set(CABLE.0, en!("cables.list.cable"), Width::Initial(90.0)),
+        Column::set(CABLE.0, en!("cables.list.cable"), Width::Initial(90.0)).holds(Holds::Item),
         Column::set(TYPE.0, en!("cables.editor.cable_type"), Width::Initial(150.0)),
         Column::read(CORES.0, en!("cables.editor.cores"), Width::Initial(110.0)),
         Column::set(LENGTH.0, en!("cables.editor.length"), Width::Initial(80.0)),
@@ -55,7 +56,7 @@ pub fn columns(names: &crate::reports::report::Names) -> Vec<Column> {
         Column::read(LINK.0, en!("shell.web.link"), Width::Initial(220.0)).off_until_ticked(),
     ];
     cols.extend(user_columns(Object::Cable, names, true));
-    cols.push(Column::read(CHECKS.0, en!("cables.list.checks"), Width::Remainder));
+    cols.push(crate::checks::column::column());
     cols
 }
 
@@ -98,6 +99,14 @@ pub struct CablesSource {
     /// What the rows are narrowed to (any of its words holds it), and the rows that match.
     pub find: String,
     matches: Vec<usize>,
+    checks: crate::checks::column::RowChecks,
+}
+
+impl crate::checks::column::Checked for CablesSource {
+    crate::checks::column::kept!();
+    fn about(&self, key: usize) -> Vec<About> {
+        self.ids.get(key).map(|k| About::Cable(*k)).into_iter().collect()
+    }
 }
 
 /// The cables a page of the table holds at first, and the choices in the panel's menu.
@@ -110,6 +119,7 @@ impl CablesSource {
         let find = self.find.trim().to_lowercase();
         let hit = |k: &usize| find.is_empty() || self.words.get(*k).is_some_and(|w| w.contains(&find));
         self.matches = self.rows.keys.iter().copied().filter(hit).collect();
+        self.checks.copied();
     }
 
     /// Read the words the search looks in, while there is a search and they are not read yet.
@@ -148,6 +158,7 @@ impl Default for CablesSource {
             words: Vec::new(),
             find: String::new(),
             matches: Vec::new(),
+            checks: Default::default(),
             type_names: Vec::new(),
             user: Vec::new(),
         }
@@ -198,7 +209,6 @@ impl ReportColumns for CablesSource {
                     None => Cell::read(crate::reports::report::DASH),
                 }
             }
-            CHECKS if !self.drawn(k) => Cell::Badge(tr!("cables.detail.not_drawn").into(), Tone::Neutral),
             GLANDS => match self.info.get(k).map(|i| &i.glands) {
                 Some([None, None]) | None => Cell::read(crate::reports::report::DASH),
                 Some([a, b]) => {
@@ -224,25 +234,7 @@ impl ReportColumns for CablesSource {
                 k = (r.text(k, CableColumn::Used.header())).to_string(),
                 k2 = (r.text(k, CableColumn::Cores.header())).to_string()
             )),
-            CHECKS => {
-                // Open cores are errors, first.
-                if let Some(n) = self.open.get(k).map(Vec::len).filter(|n| *n > 0) {
-                    return Cell::Badge(tr!("cables.list.n_error", n = n as u64), Tone::Error);
-                }
-                // A rating row comes first.
-                if let Some(rt) = self.rating(k)
-                    && let Some(w) = rt.status()
-                {
-                    return Cell::Badge(w, if rt.fails() { Tone::Error } else { Tone::Warning });
-                }
-                match r.flag(k) {
-                    Some(_) => Cell::Badge("check".into(), Tone::Warning),
-                    None if let Some(n) = self.spare(k).filter(|n| *n > 0) => {
-                        Cell::Read { text: ecad_electrical::cables::cores::spare_core_words(n), go: false }
-                    }
-                    None => Cell::Badge("ok".into(), Tone::Ok),
-                }
-            }
+            crate::checks::column::CHECKS => self.checks_cell(k),
             _ => Cell::Empty,
         }
     }
@@ -325,9 +317,19 @@ pub struct CoresSource {
     pub page: usize,
     pub per_page: usize,
     shown: Vec<usize>,
+    /// Each row's wire, where its core has one.
+    wires: Vec<Option<ecad_model::WireId>>,
+    checks: crate::checks::column::RowChecks,
     /// The rows picked, and whether the project can be written: what a row's menu goes by.
     picked: std::collections::BTreeSet<usize>,
     writable: bool,
+}
+
+impl crate::checks::column::Checked for CoresSource {
+    crate::checks::column::kept!();
+    fn about(&self, key: usize) -> Vec<About> {
+        self.wires.get(key).copied().flatten().map(About::Wire).into_iter().collect()
+    }
 }
 
 /// What a row of Cores offers on a right-click, for the cores picked.
@@ -424,17 +426,18 @@ impl Default for CoresSource {
     fn default() -> Self {
         Self {
             cols: vec![
-                Column::read(CORE.0, en!("cables.list.core"), Width::Initial(80.0)),
+                Column::read(CORE.0, en!("cables.list.core"), Width::Initial(80.0)).holds(Holds::Item),
                 Column::pick(COLOUR.0, en!("cables.list.colour"), Width::Initial(130.0)),
                 Column::pick(SIZE.0, en!("checks.which.field_size"), Width::Initial(110.0)),
                 Column::set(GROUP.0, en!("cables.list.pair_or_group"), Width::Initial(110.0)),
-                Column::read(FROM_END.0, en!("cables.list.from"), Width::Initial(280.0)),
+                Column::read(FROM_END.0, en!("cables.list.from"), Width::Initial(230.0)),
                 Column::read(WIRE.0, en!("cables.list.wire"), Width::Initial(120.0)),
-                Column::read(TO_END.0, en!("cables.list.to"), Width::Initial(280.0)),
+                Column::read(TO_END.0, en!("cables.list.to"), Width::Initial(230.0)),
                 Column::read(TO_END_WIRE.0, en!("cables.list.wire"), Width::Initial(120.0)),
                 Column::read(STATUS.0, en!("cables.list.status"), Width::Initial(150.0)),
                 Column::read(DRAIN.0, en!("cables.list.drain"), Width::Initial(80.0)),
-                Column::read(UNUSED.0, en!("cables.list.spare"), Width::Remainder),
+                Column::read(UNUSED.0, en!("cables.list.spare"), Width::Initial(80.0)),
+                crate::checks::column::column(),
             ],
             rows: ReportRows::default(),
             colours: Vec::new(),
@@ -448,6 +451,8 @@ impl Default for CoresSource {
             page: 0,
             per_page: 10,
             shown: Vec::new(),
+            wires: Vec::new(),
+            checks: Default::default(),
             picked: Default::default(),
             writable: false,
         }
@@ -497,6 +502,7 @@ impl ReportColumns for CoresSource {
             (STATUS, Some(state)) => Cell::Badge(crate::text::label(state.word()).to_string(), Tone::Warning),
             (STATUS, None) => Cell::Empty,
             (UNUSED, _) => Cell::Toggle(self.is_unused(k)),
+            (crate::checks::column::CHECKS, _) => self.checks_cell(k),
             (DRAIN, _) => Cell::Toggle(self.drains.contains(&self.rows.text(k, CoreColumn::Core.header()))),
             _ => Cell::Empty,
         }
@@ -723,10 +729,12 @@ impl CablesView {
                     let (table, states) = o.core_rows(c);
                     self.cores.rows.take(table);
                     self.cores.states = states;
+                    self.cores.wires = o.core_wires(c);
                 }
                 None => {
                     self.cores.rows = ReportRows::default();
                     self.cores.states = Vec::new();
+                    self.cores.wires = Vec::new();
                 }
             }
             // Another cable, or its cores read again: the page it was on, from its first row when it is new.
@@ -735,6 +743,7 @@ impl CablesView {
                 self.core_table.selection.set([]);
             }
             self.cores_shown_for = selected;
+            self.cores.checks.copied();
             self.core_table.update(&self.cores, Changed::All);
         }
     }
@@ -952,6 +961,9 @@ impl CablesView {
         self.cores.picked = self.core_table.selection.keys().clone();
         let yes = |on: bool| on.then(|| ecad_model::naming::words::flag_word(true).to_string());
         for e in self.core_table.show(ui, &self.cores) {
+            if self.cores.asks_checks(&e) {
+                continue;
+            }
             match e {
                 TableEvent::Export(what) => crate::workspace::export(ui, what),
                 TableEvent::Button { key, col, .. } => {
@@ -1087,6 +1099,9 @@ pub(crate) fn show_panels(t: &mut crate::shell::app::App, ui: &mut eframe::egui:
                             crate::shell::web::open_item(ui.ctx(), v.source.info.get(k).map(|i| &i.web), item);
                         }
                         for e in events {
+                            if v.source.asks_checks(&e) {
+                                continue;
+                            }
                             match e {
                                 TableEvent::GoTo { key, .. } | TableEvent::Open(key) => go = v.gos.get(key).copied().flatten(),
                                 TableEvent::Export(what) => crate::workspace::export(ui, what),

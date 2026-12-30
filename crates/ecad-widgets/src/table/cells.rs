@@ -217,7 +217,7 @@ pub fn paint_picture(ui: &Ui, rect: Rect, picture: &crate::table::Picture) {
 /// What a click in a cell asked for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Hit {
-    /// The go-to of a read cell.
+    /// The go-to of a read cell or a mark.
     Go,
     /// Button `i` of a [`Cell::Buttons`] cell.
     Button(usize),
@@ -265,6 +265,13 @@ pub(crate) fn draw_with_id(ui: &mut Ui, rect: Rect, cell: &Cell, align: Align, f
         Cell::Badge(t, tone) => {
             let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect.shrink2(vec2(space::M, 0.0))).layout(layout(align)));
             prim::badge(&mut child, t, *tone);
+        }
+        Cell::Mark { text: t, tone, tip } => {
+            let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect.shrink2(vec2(space::M, 0.0))).layout(layout(align)));
+            let badge = prim::badge(&mut child, t, *tone).rect;
+            let go = ui.interact(badge, id.with("mark"), egui::Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
+            go.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("{t}: {tip}")));
+            return go.on_hover_text(tip).clicked().then_some(Hit::Go);
         }
         Cell::Swatch(colours) => {
             let side = space::L;

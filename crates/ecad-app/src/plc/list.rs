@@ -15,6 +15,8 @@
 //! after the first of a run, and Import tags with its preview. Each row
 //! carries its sync state from the kept index (`Plc::sync`).
 
+use crate::checks::column::Checked as _;
+use ecad_electrical::checks::About;
 use ecad_text_macros::{en, tr};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -41,7 +43,7 @@ use ecad_electrical::plc::overview::{self, Chip, Square, Tile, TileKind};
 use ecad_electrical::plc::signals;
 use ecad_model::{DeviceId, Document, PageId};
 use ecad_widgets::table::strip::{self, Link, Mark, StripEvent, Tone};
-use ecad_widgets::table::{Cell, Changed, Column, ColumnId, Table, TableEvent, TableSource, Width};
+use ecad_widgets::table::{Cell, Changed, Column, ColumnId, Holds, Table, TableEvent, TableSource, Width};
 
 use crate::pages::project_panel::Action;
 use crate::workspace::ListAction;
@@ -172,24 +174,34 @@ pub struct NetSource {
     cols: Vec<Column>,
     keys: Vec<usize>,
     pub rows: Vec<NetRow>,
+    checks: crate::checks::column::RowChecks,
+}
+
+impl crate::checks::column::Checked for NetSource {
+    crate::checks::column::kept!();
+    fn about(&self, key: usize) -> Vec<About> {
+        self.rows.get(key).and_then(|r| r.on.as_ref()).map(|(d, _)| About::Device(*d)).into_iter().collect()
+    }
 }
 
 impl NetSource {
     fn set(&mut self, rows: Vec<NetRow>) -> bool {
         if self.cols.is_empty() {
             self.cols = vec![
-                Column::read(NET_NODE.0, en!("commands.actions.device"), Width::Initial(96.0)),
+                Column::read(NET_NODE.0, en!("commands.actions.device"), Width::Initial(96.0)).holds(Holds::Item),
                 Column::read(NET_KIND.0, en!("cables.editor.type"), Width::Initial(96.0)),
-                Column::read(NET_PLACE.0, en!("cables.editor.location"), Width::Initial(160.0)),
+                Column::read(NET_PLACE.0, en!("cables.editor.location"), Width::Initial(160.0)).holds(Holds::Location),
                 Column::read(NET_NETWORK.0, en!("page_types.network"), Width::Initial(160.0)),
                 Column::read(NET_ADDRESS.0, en!("plc.detail.address"), Width::Initial(140.0)),
                 Column::read(NET_PORT.0, en!("devices.network.ports"), Width::Initial(120.0)),
                 Column::read(NET_CABLE.0, en!("cables.list.cable"), Width::Initial(80.0)),
-                Column::read(NET_PAGE.0, en!("cables.detail.page"), Width::Initial(72.0)),
+                crate::checks::column::column(),
+                Column::read(NET_PAGE.0, en!("cables.detail.page"), Width::Initial(72.0)).holds(Holds::Page),
                 Column::read(NET_SLOTS.0, en!("plc.list.slots"), Width::Remainder),
             ];
         }
         let changed = rows != self.rows;
+        self.checks.copied();
         self.keys = (0..rows.len()).collect();
         self.rows = rows;
         changed
@@ -212,6 +224,7 @@ impl TableSource for NetSource {
         let dash = |v: &String| if v.is_empty() { "\u{2014}".to_string() } else { v.clone() };
         match col {
             NET_NODE => Cell::Text(r.tag.clone()),
+            crate::checks::column::CHECKS => self.checks_cell(key),
             NET_KIND => Cell::read(r.kind.clone()),
             NET_PLACE => Cell::read(dash(&r.place)),
             NET_NETWORK => Cell::read(dash(&r.network)),
@@ -264,28 +277,29 @@ pub const WRITES_OFF: &str = "Writes are off.";
 pub fn columns(all: bool) -> Vec<Column> {
     if all {
         return vec![
-            Column::read(SLOT.0, en!("plc.list.slot"), Width::Initial(56.0)).stays().groupable(),
-            Column::read(NODE.0, en!("shell.ribbon.node"), Width::Initial(56.0)).stays().groupable(),
-            Column::read(SLOT_NUMBER.0, en!("plc.slot"), Width::Initial(40.0)).stays(),
+            Column::read(SLOT.0, en!("plc.list.slot"), Width::Initial(56.0)).stays().groupable().holds(Holds::Item),
+            Column::read(NODE.0, en!("shell.ribbon.node"), Width::Initial(56.0)).stays().groupable().holds(Holds::Item),
+            Column::read(SLOT_NUMBER.0, en!("plc.slot"), Width::Initial(40.0)).stays().holds(Holds::Item),
             Column::read(TYPE.0, en!("checks.which.field_plc_type"), Width::Initial(TYPE_W)).groupable(),
-            Column::read(CHANNEL.0, en!("plc.list.ch"), Width::Initial(32.0)).stays(),
-            Column::set(ADDRESS.0, en!("plc.detail.address"), Width::Initial(80.0)).stays(),
+            Column::read(CHANNEL.0, en!("plc.list.ch"), Width::Initial(32.0)).stays().holds(Holds::Item),
+            Column::set(ADDRESS.0, en!("plc.detail.address"), Width::Initial(80.0)).stays().holds(Holds::Item),
             Column::set(PLC_VARIABLE.0, en!("plc.plc_variable"), Width::Initial(140.0)),
-            Column::set(TEXT.0, en!("cables.editor.description"), Width::Initial(180.0)),
+            Column::set(TEXT.0, en!("cables.editor.description"), Width::Initial(180.0)).holds(Holds::Description),
             Column::set(PINS.0, en!("commands.run.pins"), Width::Initial(64.0)),
             Column::read(STATE.0, en!("plc.list.state"), Width::Initial(80.0)).groupable(),
             Column::set(SAFE.0, en!("plc.detail.safe"), Width::Initial(84.0)),
             Column::pick(TEST_PULSE.0, en!("settings.potential_wire.test_pulse"), Width::Initial(PULSE_W)).off_until_ticked(),
             Column::read(TARGETS.0, en!("plc.list.wired_to"), Width::Initial(120.0)),
             Column::read(WIRE.0, en!("cables.list.wire"), Width::Initial(64.0)),
-            Column::read(PLACE.0, en!("library.browser.place"), Width::Remainder),
+            crate::checks::column::column(),
+            Column::read(PLACE.0, en!("library.browser.place"), Width::Remainder).holds(Holds::Page),
         ];
     }
     vec![
-        Column::read(CHANNEL.0, en!("plc.list.ch"), Width::Initial(32.0)).stays(),
-        Column::set(ADDRESS.0, en!("plc.detail.address"), Width::Initial(80.0)).stays(),
+        Column::read(CHANNEL.0, en!("plc.list.ch"), Width::Initial(32.0)).stays().holds(Holds::Item),
+        Column::set(ADDRESS.0, en!("plc.detail.address"), Width::Initial(80.0)).stays().holds(Holds::Item),
         Column::set(PLC_VARIABLE.0, en!("plc.plc_variable"), Width::Initial(140.0)),
-        Column::set(TEXT.0, en!("cables.editor.description"), Width::Initial(200.0)),
+        Column::set(TEXT.0, en!("cables.editor.description"), Width::Initial(200.0)).holds(Holds::Description),
         Column::pick(TYPE.0, en!("plc.list.channel_type"), Width::Initial(KIND_W)),
         Column::pick(SIGNAL.0, en!("plc.detail.signal"), Width::Initial(152.0)),
         Column::set(SCALE_MIN.0, en!("plc.list.min"), Width::Initial(56.0)),
@@ -297,7 +311,8 @@ pub fn columns(all: bool) -> Vec<Column> {
         Column::read(NOT_USED.0, en!("cables.list.not_used"), Width::Initial(72.0)),
         Column::read(TERMINALS.0, en!("reports.panel.terminals"), Width::Initial(168.0)),
         Column::read(DRIVES.0, en!("plc.detail.drives"), Width::Initial(120.0)),
-        Column::read(PAGE.0, en!("cables.detail.page"), Width::Remainder),
+        crate::checks::column::column(),
+        Column::read(PAGE.0, en!("cables.detail.page"), Width::Remainder).holds(Holds::Page),
     ]
 }
 
@@ -333,6 +348,17 @@ pub struct IoSource {
     pub per_page: usize,
     pub page: usize,
     pub total: usize,
+    checks: crate::checks::column::RowChecks,
+}
+
+impl crate::checks::column::Checked for IoSource {
+    crate::checks::column::kept!();
+    fn about(&self, key: IoKey) -> Vec<About> {
+        self.rows.get(&key).into_iter().flat_map(|r| &r.points).map(|t| About::ConnectionPoint(*t)).collect()
+    }
+    fn called(&self, key: IoKey) -> String {
+        self.rows.get(&key).map(|r| format!("{} {}", r.slot_tag, r.channel)).unwrap_or_default()
+    }
 }
 
 impl Default for IoSource {
@@ -353,6 +379,7 @@ impl Default for IoSource {
             per_page: 0,
             page: 0,
             total: 0,
+            checks: Default::default(),
         }
     }
 }
@@ -415,6 +442,7 @@ impl IoSource {
             self.page = 0;
         }
         self.shown = self.keys.iter().copied().collect();
+        self.checks.copied();
     }
 
     /// A free channel: no tag, no description, not wired.
@@ -472,6 +500,9 @@ impl TableSource for IoSource {
 
     fn cell(&self, key: IoKey, col: ColumnId) -> Cell {
         let Some(r) = self.rows.get(&key) else { return Cell::Empty };
+        if col == crate::checks::column::CHECKS {
+            return self.checks_cell(key);
+        }
         let input = |t: String| if self.writable { Cell::Input(t) } else { Cell::read(t) };
         // A free channel shows what its slot gives it (Ch, Address, Type, Signal, Terminals), `spare` in Tag, an empty
         // Description (typing it reserves the channel), its range, its safe state, its safety and its tick.
@@ -1326,6 +1357,7 @@ impl IoView {
                 names,
                 per_page: self.source.per_page,
                 page: self.source.page,
+                checks: std::mem::take(&mut self.source.checks),
                 ..IoSource::default()
             };
             for slot in iolist::slots_in_order(plc) {
@@ -1791,6 +1823,9 @@ impl IoView {
             })
             .inner;
         for e in events {
+            if self.net.asks_checks(&e) {
+                continue;
+            }
             if let TableEvent::Selected(keys) = e
                 && let Some(r) = keys.first().and_then(|i| self.net.rows.get(*i))
             {
@@ -2212,6 +2247,9 @@ impl IoView {
             }
         }
         for e in events {
+            if self.source.asks_checks(&e) {
+                continue;
+            }
             match e {
                 TableEvent::Commit { key, col, value } if self.source.writable => {
                     if let Some(line) = self.line_of(key, col, &value) {

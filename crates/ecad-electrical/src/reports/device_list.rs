@@ -17,9 +17,9 @@ use ecad_model::{Device, DeviceId, DeviceType, Document, PageId, Pt, Word};
 use super::kept::{Judge, ListRows, Read, RowsOf};
 use super::{Cell, ReportColumn};
 use crate::defaults::bom::place;
-use crate::devices::device_list::{DeviceEntry, device_entries, position};
+use crate::devices::device_list::{DeviceEntry, SymbolPage, device_entries, position};
 use crate::devices::ratings::rated_at;
-use crate::pages::generated::{Goes, MISSING};
+use crate::pages::generated::Goes;
 use crate::reports::bom::{part_set, web_addresses};
 
 /// One device.
@@ -181,7 +181,7 @@ impl ListRows for DeviceColumn {
             // Each place once. A footprint on a panel layout is at no place of the circuits.
             DeviceColumn::Page => {
                 let mut places: Vec<&str> = Vec::new();
-                for s in e.symbols.iter().filter(|s| s.place != MISSING) {
+                for s in e.symbols.iter().filter(|s| s.page_type != SymbolPage::Panel) {
                     if !places.contains(&s.place.as_str()) {
                         places.push(&s.place);
                     }

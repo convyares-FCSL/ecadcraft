@@ -77,27 +77,6 @@ pub(crate) fn next_words(next: &Next) -> Option<String> {
     }
 }
 
-/// [`next_words`] for a list's row, short: a contact by its numbers (`NO 13/14`), a choice by its names (`NO or NC`).
-pub(crate) fn row_words(next: &Next) -> Option<String> {
-    let short = |n: &NextSymbol| match n.what {
-        What::Starter(StarterKey::No) => "NO".to_string(),
-        What::Starter(StarterKey::Nc) => "NC".to_string(),
-        What::Starter(StarterKey::Co) => "CO".to_string(),
-        // A channel by its number: its symbol's name fills the row.
-        What::Starter(k) if ecad_electrical::plc::points::cell_of(k).is_some() && n.pin.is_some() => {
-            tr!("devices.place.channel_n", n = n.pin.clone().unwrap_or_default())
-        }
-        _ => words(&NextSymbol { labels: Vec::new(), ..n.clone() }),
-    };
-    match next.symbols() {
-        [] => next_words(next),
-        [n] if matches!(n.what, What::Starter(StarterKey::No | StarterKey::Nc | StarterKey::Co)) => {
-            Some(format!("{} {}", short(n), n.labels.join("/")))
-        }
-        several => Some(several.iter().map(short).collect::<Vec<_>>().join(tr!("devices.place.or"))),
-    }
-}
-
 impl App {
     /// Place what device `d` has still to draw on the page shown: its one symbol goes to the cursor, and a choice of
     /// several opens in the symbol search's second step.

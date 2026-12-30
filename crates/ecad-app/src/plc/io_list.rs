@@ -6,6 +6,7 @@
 use ecad_electrical::reports::kept::RowsOf;
 use ecad_model::objects::report::ChannelColumn;
 use ecad_text_macros::tr;
+use ecad_widgets::table::Holds;
 
 use crate::reports::plain_list::{PlainRows, RowAt, Words};
 
@@ -26,7 +27,9 @@ impl PlainRows for ChannelColumn {
     /// A channel of a slot.
     fn at(of: &RowsOf) -> Vec<RowAt> {
         let RowsOf::PlcChannels(_, rows) = of else { return Vec::new() };
-        rows.iter().map(|r| RowAt { device: r.row.slot, part: r.row.index.to_string(), go: r.row.page.zip(r.row.at) }).collect()
+        rows.iter()
+            .map(|r| RowAt { device: r.row.slot, part: r.row.index.to_string(), points: r.row.points.clone(), go: r.row.page.zip(r.row.at) })
+            .collect()
     }
 
     /// The test pulses, where a channel is a safety channel.
@@ -45,6 +48,19 @@ impl PlainRows for ChannelColumn {
             C::Terminal | C::ManufacturerPartNo => 130.0,
             C::TestPulse => 160.0,
             _ => 100.0,
+        }
+    }
+
+    fn holds(self) -> Holds {
+        use ChannelColumn as C;
+        match self {
+            C::Node | C::Slot | C::SlotTag | C::Channel | C::Address => Holds::Item,
+            C::Description => Holds::Description,
+            C::Manufacturer => Holds::Manufacturer,
+            C::ManufacturerPartNo => Holds::PartNo,
+            C::Location => Holds::Location,
+            C::Page => Holds::Page,
+            _ => Holds::Own,
         }
     }
 }

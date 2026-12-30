@@ -7,6 +7,8 @@
 //!
 //! **Update map.** Nothing of its own; the hosted window keeps its own.
 
+use crate::checks::column::Checked as _;
+use ecad_electrical::checks::About;
 use ecad_electrical::reports::bom::PartField;
 use ecad_electrical::reports::kept::{Listed, ReportModels, RowsOf};
 use ecad_electrical::reports::{BomRow, ReportColumn as _};
@@ -15,7 +17,7 @@ use ecad_model::{Document, ReportId};
 use ecad_text_macros::{en, tr};
 use ecad_widgets::pick::{Own, PickItem, PickList};
 use ecad_widgets::prim::Tone;
-use ecad_widgets::table::{Cell, Changed, Column, ColumnId, Table, TableSource, Width};
+use ecad_widgets::table::{Cell, Changed, Column, ColumnId, Holds, Table, TableSource, Width};
 use eframe::egui;
 
 use crate::reports::panel::{GROUP, Tab};
@@ -58,7 +60,7 @@ impl Default for ListSource {
     fn default() -> Self {
         Self {
             cols: vec![
-                Column::read(REPORT.0, en!("reports.list.report"), Width::Initial(230.0)),
+                Column::read(REPORT.0, en!("reports.list.report"), Width::Initial(230.0)).holds(Holds::Item),
                 Column::read(READS.0, en!("reports.detail.reads"), Width::Initial(180.0)),
                 Column::read(LAYOUT.0, en!("reports.detail.layout"), Width::Initial(160.0)),
                 Column::read(IN_BOOK.0, en!("reports.detail.in_the_book"), Width::Initial(180.0)),
@@ -188,12 +190,23 @@ pub struct PartsSource {
     fields: Vec<Option<PartField>>,
     qty_col: Option<usize>,
     order_col: Option<usize>,
+    unit_col: Option<usize>,
     writable: bool,
     cols: Vec<Column>,
     rows: Vec<Vec<ecad_electrical::reports::Cell>>,
     /// The unit of each column's numbers.
     units: Vec<Option<&'static str>>,
     keys: Vec<usize>,
+    /// What each row counts.
+    about: Vec<Vec<About>>,
+    checks: crate::checks::column::RowChecks,
+}
+
+impl crate::checks::column::Checked for PartsSource {
+    crate::checks::column::kept!();
+    fn about(&self, key: usize) -> Vec<About> {
+        self.about.get(key).cloned().unwrap_or_default()
+    }
 }
 
 /// The chip that keeps the rows with a cell marked `?`.
@@ -237,6 +250,9 @@ impl TableSource for PartsSource {
         &self.keys
     }
     fn cell(&self, key: usize, col: ColumnId) -> Cell {
+        if col == crate::checks::column::CHECKS {
+            return self.checks_cell(key);
+        }
         let at = Some(usize::from(col.0));
         if let Some(o) = self.orders.get(key) {
             if at == self.order_col && o.row.is_some() && self.writable {
@@ -253,6 +269,8 @@ impl TableSource for PartsSource {
             Some(c) if c.not_applicable => Cell::NotApplicable,
             Some(c) if self.writes(key, col).is_some() => Cell::Input(c.text.clone()),
             Some(c) if c.flag.is_some() => Cell::Badge(c.text.clone(), Tone::Warning),
+            // The unit is a word of the program, not of the part.
+            Some(c) if at == self.unit_col => Cell::read(crate::text::label(&c.text)),
             Some(c) if col.0 == 0 => Cell::Text(c.text.clone()),
             Some(c) => Cell::read(c.text.clone()),
             None => Cell::Empty,
@@ -502,6 +520,52 @@ impl PartsTable {
     }
 }
 
+/// What a row of the parts list counts, as its checks are looked for.
+fn counted(r: &BomRow) -> Vec<About> {
+    use ecad_electrical::reports::Owner;
+    let of = r.entries.iter().filter_map(|(o, _)| match o {
+        Owner::Device(d) => Some(About::Device(*d)),
+        Owner::Enclosure(e) => Some(About::Enclosure(*e)),
+        Owner::PanelItem(i) => Some(About::PanelItem(*i)),
+        Owner::Gland(k, _) => Some(About::Cable(*k)),
+        Owner::Ferrules(_) | Owner::Loose(_) => None,
+    });
+    let all: std::collections::BTreeSet<About> = of.chain(r.cables.iter().map(|k| About::Cable(*k))).collect();
+    all.into_iter().collect()
+}
+
+/// How wide a column of the parts list or the purchase list is at first.
+fn wide(c: PartColumn) -> f32 {
+    use PartColumn as P;
+    match c {
+        P::Item | P::Qty | P::Unit => 64.0,
+        P::Location | P::Function => 110.0,
+        P::Manufacturer | P::Supplier | P::OrderQty => 130.0,
+        P::ManufacturerPartNo | P::SupplierPartNo => 160.0,
+        P::Description => 260.0,
+        P::Tags => 200.0,
+        _ => 140.0,
+    }
+}
+
+/// What a column of the parts list or the purchase list holds.
+fn holds(c: PartColumn) -> Holds {
+    use PartColumn as P;
+    match c {
+        P::Item => Holds::Item,
+        P::Description => Holds::Description,
+        P::Manufacturer => Holds::Manufacturer,
+        P::ManufacturerPartNo => Holds::PartNo,
+        P::Supplier | P::SupplierPartNo => Holds::Supplier,
+        P::Location => Holds::Location,
+        P::Function => Holds::Function,
+        P::Qty => Holds::Quantity,
+        P::Unit => Holds::Unit,
+        P::OrderQty => Holds::ToOrder,
+        _ => Holds::Own,
+    }
+}
+
 /// Whether the report `c` is of names devices: it is then a parts list, else a purchase list.
 pub(crate) fn names_devices(c: &Choices<PartColumn>) -> bool {
     c.columns.iter().any(|c| matches!(c.field, PartColumn::Tags | PartColumn::TagRuns))
@@ -532,13 +596,13 @@ pub(crate) fn show(t: &mut crate::shell::app::App, ui: &mut egui::Ui) {
     let key = (r.copies, r.writable);
     if r.list.parts.seen != Some(key) {
         let table = r.table().clone();
-        let widths = [150.0, 90.0, 190.0, 200.0, 300.0, 150.0, 180.0];
         let writable = r.writable;
         let (orders, web) = (r.orders.clone(), r.web.clone());
         let p = &mut r.list.parts;
         let named = |h: &str| table.headers.iter().position(|x| *x == h);
         p.source.order_col = named(ecad_electrical::defaults::bom::ORDER_QTY);
         p.source.qty_col = named(ecad_model::objects::fields::FieldId::PartQuantity.label());
+        p.source.unit_col = named(ecad_model::objects::fields::FieldId::PartUnit.label());
         p.source.orders = orders;
         p.source.web = web;
         p.source.writable = writable;
@@ -556,6 +620,8 @@ pub(crate) fn show(t: &mut crate::shell::app::App, ui: &mut egui::Ui) {
                 _ => return None,
             })
         };
+        let holds: Vec<Holds> = p.shown().iter().map(|c| holds(*c)).collect();
+        let widths: Vec<f32> = p.shown().iter().map(|c| wide(*c)).collect();
         let fields = if p.purchase { p.shown().iter().map(field).collect() } else { Vec::new() };
         // Wire and cable are bought by their types, so nothing of them is typed here.
         let part = |r: &BomRow| {
@@ -563,11 +629,14 @@ pub(crate) fn show(t: &mut crate::shell::app::App, ui: &mut egui::Ui) {
             Some((number, r.manufacturer.clone().unwrap_or_default()))
         };
         p.source.parts = p.rows().iter().map(part).collect();
+        p.source.about = p.rows().iter().map(counted).collect();
+        p.source.checks.copied();
         p.source.fields = fields;
         let fields: Vec<bool> = p.source.fields.iter().map(|f| f.is_some() && writable).collect();
         // A designation of several levels is read to its end, the level that tells two apart.
         let location_col = named(ecad_model::objects::fields::FieldId::DeviceLocation.label());
         let longest = |i: usize| table.rows.iter().filter_map(|r| r.get(i)).map(|c| c.text.chars().count()).max().unwrap_or(0);
+        let last = (0..table.headers.len()).max_by_key(|i| (holds.get(*i), *i));
         // A column whose field the project renamed is headed by that name (Settings ▸ Checks).
         p.source.cols = table
             .headers
@@ -578,17 +647,19 @@ pub(crate) fn show(t: &mut crate::shell::app::App, ui: &mut egui::Ui) {
                 if Some(i) == location_col {
                     wide = wide.max((longest(i) as f32 * 9.0 + 2.0 * space::M).min(320.0));
                 }
-                let w = if i + 1 == table.headers.len() { Width::Remainder } else { Width::Initial(wide) };
+                let w = if Some(i) == last { Width::Remainder } else { Width::Initial(wide) };
                 let title: std::borrow::Cow<'static, str> = if table.named(i) { table.heading(i).to_string().into() } else { (*h).into() };
-                if Some(i) == order_col {
+                let column = if Some(i) == order_col {
                     Column::pick(i as u16, title, w).retyped()
                 } else if fields.get(i) == Some(&true) {
                     Column::set(i as u16, title, w)
                 } else {
                     Column::read(i as u16, title, w)
-                }
+                };
+                column.holds(holds.get(i).copied().unwrap_or_default())
             })
             .collect();
+        p.source.cols.push(crate::checks::column::column());
         p.source.keys = (0..table.rows.len()).collect();
         p.source.rows = table.rows;
         p.source.units = table.units;
@@ -690,6 +761,9 @@ pub(crate) fn show(t: &mut crate::shell::app::App, ui: &mut egui::Ui) {
         crate::shell::web::open_item(ui.ctx(), p.source.web.get(k), item);
     }
     for e in events {
+        if p.source.asks_checks(&e) {
+            continue;
+        }
         match e {
             ecad_widgets::table::TableEvent::Export(what) => crate::workspace::export(ui, what),
             ecad_widgets::table::TableEvent::Open(k) => open = Some(k),

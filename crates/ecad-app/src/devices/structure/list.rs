@@ -2,12 +2,14 @@
 //! under it. A folded entry's rows are left out and its counts then take in what is under it. A list with no entry under
 //! another is a plain list. Nothing here changes the project.
 
+use crate::checks::column::Checked as _;
+use ecad_electrical::checks::About;
 use std::collections::{BTreeSet, HashMap};
 
 use ecad_electrical::locations::commands::designations::DesignationRow;
 use ecad_electrical::locations::designations::{Aspect, Entry};
 use ecad_text_macros::{en, tr};
-use ecad_widgets::table::{Cell, Column, ColumnId, Landing, MenuItem, TableSource, Width, Words};
+use ecad_widgets::table::{Cell, Column, ColumnId, Holds, Landing, MenuItem, TableSource, Width, Words};
 
 use crate::commands::ribbon::StructureRun;
 use crate::reports::report::DASH;
@@ -51,7 +53,7 @@ pub(super) const KEYS: [(&str, StructureRun); 4] = [
     ("structure.move_under", StructureRun::MoveUnder),
 ];
 
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub(super) struct List {
     cols: Vec<Column>,
     pub(super) rows: Vec<DesignationRow>,
@@ -67,9 +69,39 @@ pub(super) struct List {
     nested: bool,
     pub(super) housing: HashMap<EntryId, Housing>,
     pub(super) writable: bool,
+    aspect: Aspect,
+    checks: crate::checks::column::RowChecks,
+}
+
+impl crate::checks::column::Checked for List {
+    crate::checks::column::kept!();
+    fn about(&self, key: EntryId) -> Vec<About> {
+        vec![match self.aspect {
+            Aspect::Location => About::Location(ecad_model::LocationId(key)),
+            Aspect::Function => About::Function(ecad_model::FunctionId(key)),
+        }]
+    }
 }
 
 impl List {
+    pub(super) fn of(aspect: Aspect) -> List {
+        List {
+            cols: Vec::new(),
+            rows: Vec::new(),
+            ids: Vec::new(),
+            ends: Vec::new(),
+            at: HashMap::new(),
+            keys: Vec::new(),
+            folded: BTreeSet::new(),
+            searching: false,
+            nested: false,
+            housing: HashMap::new(),
+            writable: false,
+            aspect,
+            checks: Default::default(),
+        }
+    }
+
     /// Take `rows` and `housing` as the project has them now.
     pub(super) fn fill(&mut self, rows: &[DesignationRow], housing: HashMap<EntryId, Housing>) {
         self.rows = rows.to_vec();
@@ -94,6 +126,7 @@ impl List {
 
     /// The columns and the rows shown, from the rows, the folds and whether something is searched for.
     fn lay_out(&mut self) {
+        self.checks.copied();
         self.keys.clear();
         let mut i = 0;
         while let Some(id) = self.ids.get(i).copied() {
@@ -103,8 +136,8 @@ impl List {
         let set = |id: ColumnId, title: &'static str, w: f32| Column::set(id.0, title, Width::Initial(w));
         let read = |id: ColumnId, title: &'static str, w: Width| Column::read(id.0, title, w);
         self.cols = vec![
-            set(TAG, en!("settings.designations.tag"), 160.0),
-            set(DESCRIPTION, en!("cables.editor.description"), 130.0),
+            set(TAG, en!("settings.designations.tag"), 160.0).holds(Holds::Item),
+            set(DESCRIPTION, en!("cables.editor.description"), 130.0).holds(Holds::Description),
             read(DEVICES, en!("devices.panel.devices"), Width::Initial(70.0)),
             read(PAGES, en!("developer.debugger.pages"), Width::Initial(60.0)),
         ];
@@ -113,6 +146,7 @@ impl List {
             self.cols.push(read(ENCLOSURE, en!("inspector.panel_page.enclosure"), Width::Initial(130.0)));
         }
         self.cols.push(read(USED, en!("settings.style_catalogues.used_by"), Width::Remainder));
+        self.cols.push(crate::checks::column::column());
         // A tree keeps its own order.
         if self.nested {
             self.cols.iter_mut().for_each(|c| c.sortable = false);
@@ -356,6 +390,7 @@ impl TableSource for List {
                 set: self.writable,
             },
             TAG => typed(r.tag.clone()),
+            crate::checks::column::CHECKS => self.checks_cell(k),
             DESCRIPTION => typed(r.description.clone().unwrap_or_default()),
             DEVICES => self.count(i, r.devices, r.under),
             PAGES => self.count(i, r.pages, r.pages_under),

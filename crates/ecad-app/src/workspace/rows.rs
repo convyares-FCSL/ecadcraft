@@ -95,6 +95,14 @@ pub(crate) fn on_panel(doc: &Document, d: DeviceId) -> Option<OnPanel> {
     of(d).or_else(|| doc.belongs_to(d).into_iter().find_map(of))
 }
 
+/// The page device `d`, or the nearest device it belongs to, stands on in a panel.
+pub(crate) fn page_on_panel(doc: &Document, d: DeviceId) -> Option<PageId> {
+    match on_panel(doc, d)? {
+        OnPanel::Footprint(rep) => doc.representations().get(&rep).map(|r| r.page),
+        OnPanel::Busbar(_, page) => Some(page),
+    }
+}
+
 /// What a delete of `one` row, or of several, takes with it, in the language shown; empty when it is the rows alone.
 fn goes_words(g: &GoesWith, one: bool) -> String {
     let mut out: Vec<String> = Vec::new();

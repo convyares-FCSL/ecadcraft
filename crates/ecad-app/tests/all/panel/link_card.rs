@@ -1,9 +1,10 @@
 //! Panels ▸ 3D's card on the folder shared with the 3D program: it makes and shows the folder, the ribbon's **Export for 3D**
-//! writes `+CP1` into it and says what it wrote, and everything on the card is inside its edges.
+//! writes `+CP1` into it and says what it wrote, and everything on the card is inside its edges. The layout page stays in
+//! view beside it, and what the link is stands behind its **i**.
 
 use crate::common::ById;
 use crate::pages::project_panel::{click, head, new_app};
-use ecad_app::panels::three_d::FOLDER_PATH;
+use ecad_app::panels::three_d::{ABOUT, FOLDER_PATH, STATE};
 use ecad_app::shell::app::App;
 use ecad_engine::underlay::exchange_folder::{Folder, INDEX};
 use eframe::egui::{self, vec2};
@@ -42,6 +43,12 @@ fn window(exchange: Option<Folder>) -> H {
     h
 }
 
+/// What the card says about the link, by its **i**.
+fn about(h: &mut H) {
+    h.get_by_id(ABOUT).click();
+    h.run_steps(4);
+}
+
 #[test]
 fn the_card_makes_the_folder_and_the_panel_is_exported_into_it() {
     let tmp = tempfile::Builder::new().prefix("ecad 3D card ").tempdir().unwrap();
@@ -49,9 +56,11 @@ fn the_card_makes_the_folder_and_the_panel_is_exported_into_it() {
     let mut h = window(Some(Folder::at(&root)));
     run(&mut h, "projectprops", json!({"title": "Motor starter"}));
     assert!(!root.exists(), "nothing is made before the card is shown");
-    // The layout page shows in Panels ▸ Layout; its ribbon goes to the 3D tab, whose card shows the folder.
+    // The layout page shows in Panels ▸ 2D Layout; its ribbon goes to the 3D tab, whose card shows the folder.
     click(&mut h, "Drawing from 3D");
     h.run_steps(3);
+    assert!(h.query_by_id(FOLDER_PATH).is_none() && h.query_by_id(STATE).is_some(), "the state alone, until the i is pressed");
+    about(&mut h);
     assert!(h.query_by_id(FOLDER_PATH).is_some());
     let list = || -> Value { serde_json::from_slice(&std::fs::read(root.join(INDEX)).expect("the list")).unwrap() };
     assert_eq!(list()["panels"], json!([]), "the folder is made, with an empty list");
@@ -79,6 +88,7 @@ fn without_a_home_folder_the_card_and_the_buttons_say_so() {
     let mut h = window(None);
     click(&mut h, "Drawing from 3D");
     h.run_steps(3);
+    about(&mut h);
     let words = "ECAD cannot find your home folder, so there is no folder for the 3D link.";
     assert!(h.query_by_id(FOLDER_PATH).is_none() && h.query_by_label(words).is_some());
     for button in ["Export for 3D", "Update from 3D"] {
@@ -88,6 +98,33 @@ fn without_a_home_folder_the_card_and_the_buttons_say_so() {
         h.run_steps(3);
         assert_eq!(h.state().settings.link_3d.error.as_deref(), Some(words), "{button}");
     }
+}
+
+/// The layout page is in view in Panels ▸ 3D and takes a click as in 2D Layout, but not one on the card over it. The ribbon's
+/// **About the link** and the card's **i** are the same switch.
+#[test]
+fn the_layout_page_stays_in_view_beside_the_card() {
+    use ecad_app::shell::Tab;
+    let tmp = tempfile::Builder::new().prefix("ecad 3D beside ").tempdir().unwrap();
+    let mut h = window(Some(Folder::at(tmp.path())));
+    let page = h.state().panel.active;
+    h.state_mut().shell.state.set_tab(Tab::PanelsManager);
+    h.run_steps(3);
+    assert!(h.state().shell.page_rect.is_none());
+    h.state_mut().shell.state.set_tab(Tab::ThreeD);
+    h.run_steps(4);
+    let shown = h.state().shell.page_rect.expect("the page is in view");
+    assert_eq!(h.state().panel.active, page);
+    let card = h.get_by_id(STATE).rect();
+    let ctx = h.ctx.clone();
+    assert!(shown.contains(card.center()) && !h.state().over_shown_page(&ctx, card.center()), "the card is over the page");
+    assert!(h.state().over_shown_page(&ctx, h.state().shell.slots.unwrap().clear().center()), "and leaves its middle free");
+    about(&mut h);
+    assert!(h.query_by_id(FOLDER_PATH).is_some());
+    let on_ribbon = h.query_all_by_label("About the link").find(|n| n.rect().bottom() < shown.top().max(card.top())).expect("on the ribbon");
+    on_ribbon.click();
+    h.run_steps(4);
+    assert!(h.query_by_id(FOLDER_PATH).is_none(), "the ribbon's button hides it");
 }
 
 /// Nothing on the 3D card is laid out past its edges, at a full and at a small window, before and after a step has said
@@ -117,6 +154,7 @@ fn everything_on_the_3d_card_is_inside_its_edges() {
         h.run_steps(3);
         h.state_mut().shell.state.set_tab(ecad_app::shell::Tab::ThreeD);
         h.run_steps(4);
+        about(&mut h);
         for said in [None, Some("Wrote +CP1 for 3D: ")] {
             if let Some(words) = said {
                 let folder = "a project folder with a long name/".repeat(4);

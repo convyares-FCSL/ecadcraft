@@ -264,10 +264,10 @@ fn what_only_the_screen_has_is_said_and_left_out() {
     let tmp = tempfile::Builder::new().prefix("ecad-to-page-status-").tempdir().unwrap();
     let mut h = wires_list(tmp.path(), &Deltas::default());
     group(&mut h, "None");
-    sort(&mut h, wires::STATUS, Dir::Asc);
+    sort(&mut h, ecad_app::checks::column::CHECKS, Dir::Asc);
     click(&mut h, PUSH);
     let d = h.state().dialogs.to_page.as_ref().expect("the box says it");
-    assert!(d.lines().is_empty() && d.left_out.len() == 1 && d.left_out[0].contains("Status"), "{:?}", d.left_out);
+    assert!(d.lines().is_empty() && d.left_out.len() == 1 && d.left_out[0].contains("Checks"), "{:?}", d.left_out);
     click(&mut h, CANCEL);
     let v = view(&mut h);
     v.table.view.set_sort(&v.source, None);

@@ -753,7 +753,6 @@
   "devices.list.names_update_available": "{names} · mise à jour disponible",
   "devices.list.not_on_a_page_yet": "Pas encore sur une page",
   "devices.list.not_yet": "pas encore",
-  "devices.list.on_page": "Sur la page",
   "devices.list.provisional": "Provisoire",
   "devices.panel.a_provisional_tag_can_t_be": "Un repère provisoire ne peut pas être figé ; donnez-lui d'abord un numéro.",
   "devices.panel.click_goes_to_it_edit_many": "Un clic y mène. Modifiez-en plusieurs à la fois dans Projet.",

@@ -501,7 +501,7 @@ hover, Properties and the cable list all read that one list.
 grip at its left (drag it up or down to reorder the panels), its name with a fold arrow, and **…** at its
 right (**Move up**, **Move down**, **Fold**). The order and the folds are remembered.
 
-- **Cables**: every cable as a table (Cable, Cable type, Cores, Length, From, To, Glands, Cores used, Checks), with
+- **Cables**: every cable as a table (Cable, Cable type, Cores, Length, From, To, Glands, Cores used, [Checks](workspace.md#the-checks-column)), with
   its **Search** box in the head (it looks in every column the cable schedule can have, shown or not). Pick a row; the cable stays picked when a new tag or a deletion
   moves the rows. Cable, Cable type and Length are typed in
   their cells. **Cable type** is one of the project's cable types, by name (the demo has three, `H07RN-F 3G1.5`,
@@ -514,7 +514,8 @@ right (**Move up**, **Move down**, **Fold**). The order and the folds are rememb
 - **Detail**: the picked cable drawn end to end, its name in the head: its two ends, each core in its colour
   through to its connection point, and an open end in red.
 - **Cores**: the picked cable's cores as a table (core, colour, size, **Pair or group**, each end and the wire there,
-  status, **Spare**). **Colour** is picked in its cell, for
+  status, **Spare**, and the [Checks](workspace.md#the-checks-column) on its wire; what is said of a core with no wire is on
+  the cable's row). **Colour** is picked in its cell, for
   that core alone ([Choosing a colour](wires.md#choosing-a-colour); `setprop {"cable":"<id>","key":"colour.<core>","value":"WH/BU/RD"}`); blank, it is the
   core's label where that is a colour, else the cable type's. **Size** is typed or picked, for one core or for all the cores picked ([Cores of more than one size](#cores-of-more-than-one-size)); **Pair or group** is the
   number of the pair or group the core is in. It takes the room that is left and pages when a cable has more

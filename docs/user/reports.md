@@ -25,7 +25,8 @@ Each list lives in the workspace of what it lists, as that workspace's own table
 | [Labels](labels.md) | Report ▸ Labels, beside each of these | Wires, cables, terminals, devices | CSV, a file for each kind |
 
 **Devices ▸ Parts list** is a table like the others: a **Search** box, the chips **All** and **Marked ?** with
-their counts, **BOM setup…** ([How it is bought](#how-it-is-bought)), and **Columns** (the Supplier Part No, rating columns, part lines under their device). **Columns ▸ Rating** offers
+their counts, **BOM setup…** ([How it is bought](#how-it-is-bought)), and **Columns** (rating columns, web addresses, part lines under their device).
+It always has the supplier, the Supplier Part No and the unit; tick them under **Columns** to have them on the list's page too. **Columns ▸ Rating** offers
 the rating fields some device has a value for; another shows there once a device has one (set it in the
 device's Properties, under Rating); **Part type** shows what each part is on its device; a [user field](properties.md#user-fields) with a name has a tick too: one
 column for each name, filled by every device, item, enclosure and cable with a field of that name (values that differ in a row are
@@ -504,10 +505,10 @@ that changes nothing in the project and no page. When the list is as you want it
   count until you choose one.
 
 A page finds, sorts and groups as the list does, with blanks last. A search looks in every column a report can have, shown or
-not: a cable's name finds its cores in the wires, a manufacturer its cables. The wires' **Rating** and **Status** are on the screen alone, and the cables' **Checks** and web addresses: when the list is sorted by one, or the
+not: a cable's name finds its cores in the wires, a manufacturer its cables. **Checks** is on the screen alone in every list, and so are the wires' **Rating** and the cables' web addresses: when the list is sorted by one, or the
 search finds wires by one, the box says so and leaves it out. The cable schedule has columns the list on screen has not
 (Description, Manufacturer, Spare): they stay on the page. A user field ticked in the list goes on the page too.
-On **Devices**, the chips, **Current drawn**, **Panel** and **To draw** are on the screen alone, and the box says so of any in use. The search there finds `-K01` by `k1`; a page has only the rows that contain
+On **Devices**, the chips, **Qty**, **Current drawn** and **On panel** are on the screen alone, and the box says so of any in use. The search there finds `-K01` by `k1`; a page has only the rows that contain
 the words as typed, and the box says that too.
 
 **On the page itself**, **Page properties ▸ What it shows** has the choices in words: where, filter, sort, group and columns, each

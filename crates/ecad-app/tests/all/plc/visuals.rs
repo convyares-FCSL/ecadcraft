@@ -178,6 +178,7 @@ fn edit_lines_follow_the_column() {
         address_out: None,
         typed: false,
         pins,
+        points: Vec::new(),
         beside: Vec::new(),
         terminals_from: ecad_electrical::plc::terminals::Source::Counted,
         text: None,

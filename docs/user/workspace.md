@@ -32,7 +32,7 @@ order: **Draw**, **Devices**, **Terminals**, **PLC**, **Wiring**, **Panels**, **
 | --- | --- |
 | **Draw** | The page and the panels |
 | **Devices**, **Terminals**, **PLC**, **Wiring**, **Calculations** | Lists of the whole project, one tab each ([below](#the-lists)) |
-| **Panels** | Panel layout pages and the enclosure in 3D ([Panel layout](panel-layout.md)) |
+| **Panels** | Panel layout pages, their way to 3D, and the list of enclosures with what is in them ([Panel layout](panel-layout.md)) |
 | **Library** | The symbol library and the symbol builder ([Library](library.md)) |
 | **Release** | **Publish** (output sets, the pages to print, PDF and DXF: [Publish](publish.md)), **Revisions** ([Releases](releases.md)) and **Checks** ([Checks](checks.md)) |
 
@@ -180,13 +180,31 @@ A cell that reads `- - -` does not apply to its row: the rating of a terminal st
 - `- - -` is not a value: a search does not find it, and it sorts, groups and filters as a blank does.
 - Where a value can be typed all the same, type it in Properties, and the cell shows it: a push button with a current typed has a rating.
 
-The columns that say so are, in **Devices**, Rating, Current drawn and Panel, and for a PLC node its part, its heat loss, its symbol and its page; in **PLC**, the range and
+The columns that say so are, in **Devices**, Qty, Rating, Current drawn and On panel, and for a PLC node its part, its heat loss, its symbol and its page; in **PLC**, the range and
 the safe state; in **Wires**, the cable and core of a wire in no cable, and the wire type and ferrule of a cable's core; in a cable's cores, the ends of a core marked spare; in **Terminals**, the rating of a
 terminal with no fuse and the cable and core of a wire in none; in the parts lists, the cut lengths of what is not bought by the metre; and in **Potentials**, where an earth's supply comes from.
 
+### The Checks column
+
+Every list has a **Checks** column, but for lists of what no check names (the parts of a library, the revisions):
+
+- It shows the worst mark of the row: `Error`, `Warning` or `Note`. Point at it for how many there are: `2 errors, 1 warning`.
+- **Click** it to open the [Checks screen](checks.md#where-to-see-them) with that row's checks alone. **Whole project** there lists them all again.
+- A tick means that Checks has nothing on the row. The cell is blank while the checks are being read, just after a project opens, and `- - -` on a row that
+  no check can name, such as a location with no enclosure or a PLC channel that is not drawn.
+- It sorts with the worst first, and can be hidden like any other column.
+
+The marks count what is on a thing as [the panels do](checks.md#where-to-see-them): a terminal strip has those of its terminals, a cable those of its cores, a
+line of the Parts list those of the devices it counts. An ignored check and one that is off are not counted. A kind left out with **Show** is counted all the
+same, and is not in the list that opens.
+
 ### Columns
 
-Every list has its columns as you want them, kept for you on this computer and in no project's history:
+Every list starts with its columns in one order: the tag or the item, description, manufacturer, part number, location, function and
+quantity; then what is special to the list; then its checks; then the page, with its go-to. The lists of **Terminals** have an order of
+their own, as they read across a terminal or a pin from one side to the other.
+
+From there the columns are as you want them, kept for you on this computer and in no project's history:
 
 - **Move** a column: drag its heading. A line shows where it lands; let go to put it there, or press Esc to leave it. The first column, which names
   the row (the tag), keeps its place.
@@ -202,7 +220,7 @@ set, and the list scrolls to the cell.
 
 What each tab holds: [Devices](devices.md), [Terminal strips](terminal-strips.md), [PLC](plc.md),
 [Wires](wires.md), [Cables](cables.md#the-cable-manager), [Power](power.md), [Reports](reports.md). The project's
-checks are Release ▸ Checks; a row's "1 check" opens it, filtered to that item.
+checks are Release ▸ Checks; the mark in a row's **Checks**, and a PLC slot's `1 check`, open it on that item alone.
 
 ## Settings
 

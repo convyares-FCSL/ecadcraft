@@ -32,7 +32,7 @@ fn the_list_and_its_page_say_the_same_of_every_device() {
     let src = &h.state().panel.devices.source;
     // The screen's column and the page's.
     for (title, header) in
-        [("Rating", "Rating"), ("Heat loss", "Heat loss"), ("Symbol", "Symbol"), ("On page", "Page"), ("Manufacturer", "Manufacturer")]
+        [("Rating", "Rating"), ("Heat loss", "Heat loss"), ("Symbol name", "Symbol"), ("Symbols", "Page"), ("Manufacturer", "Manufacturer")]
     {
         let at = page.table.headers.iter().position(|h| *h == header).unwrap_or_else(|| panic!("{header}"));
         let col = column(&h, title);
@@ -55,7 +55,7 @@ fn a_node_has_no_part_page_or_place_in_a_panel() {
     let d = doc(&mut h);
     let node = *d.devices().iter().find(|(_, x)| x.device_type.is_collection()).expect("a PLC node").0;
     let src = &h.state().panel.devices.source;
-    for title in ["Manufacturer", "On page", "Symbol", "Panel"] {
+    for title in ["Manufacturer", "Symbols", "Symbol name", "On panel"] {
         assert_eq!(src.cell(node, column(&h, title)), Cell::NotApplicable, "{title}");
     }
     assert!(src.cell(node, column(&h, "Tag")).text(&Words::default()).starts_with('-'), "it has its tag");

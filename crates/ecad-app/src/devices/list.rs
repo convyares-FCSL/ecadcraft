@@ -13,14 +13,16 @@
 //! they change, the devices it says draw another current are read again, that column only. Full rebuild only on first show,
 //! a new project, or a feed that rolled over.
 
+use crate::checks::column::Checked as _;
 use crate::reports::report::user_field;
+use ecad_electrical::checks::About;
 use ecad_model::objects::fields::FieldId;
 use ecad_text_macros::{en, tr};
 use std::collections::{BTreeSet, HashMap};
 
 use ecad_electrical::circuits::budget::{self, CurrentFrom, Drawn, NotKnown};
 use ecad_electrical::circuits::load::NetLoads;
-use ecad_electrical::devices::device_list::DeviceEntry;
+use ecad_electrical::devices::device_list::{DeviceEntry, SymbolPage};
 use ecad_electrical::devices::ratings::{RatedAt, rated_at};
 use ecad_electrical::locations::designations::{self, Aspect};
 use ecad_electrical::reports::device_list::applies;
@@ -28,7 +30,7 @@ use ecad_model::objects::panel::Mounting;
 use ecad_model::objects::report::DeviceColumn;
 use ecad_model::{DeviceId, Word};
 use ecad_widgets::prim::Tone;
-use ecad_widgets::table::{Cell, Changed, Column, ColumnId, TableSource, Width};
+use ecad_widgets::table::{Cell, Changed, Column, ColumnId, Holds, TableSource, Width};
 
 pub const TAG: ColumnId = ColumnId(0);
 pub const DESCRIPTION: ColumnId = ColumnId(1);
@@ -50,7 +52,8 @@ pub const HEAT_LOSS: ColumnId = ColumnId(11);
 pub const DRAWN: ColumnId = ColumnId(12);
 pub const PANEL: ColumnId = ColumnId(13);
 /// What the device has still to draw, which Place places.
-pub const TO_DRAW: ColumnId = ColumnId(14);
+/// How many of its main part it has.
+pub const QTY: ColumnId = ColumnId(14);
 /// What a breaker, fuse, contactor or supply is rated or set at.
 pub const RATING: ColumnId = ColumnId(15);
 
@@ -84,7 +87,7 @@ pub enum InPanel {
 }
 
 /// The column a page of the device list has for column `col`; none where only the screen has it: what a device draws, whether
-/// it is in its panel and what is still to draw are work to do, and not on a page.
+/// it is in its panel are work to do, and not on a page.
 pub(crate) fn report_column(col: ColumnId) -> Option<DeviceColumn> {
     Some(match col {
         TAG => DeviceColumn::Tag,
@@ -133,35 +136,33 @@ pub fn column_of(key: &str) -> Option<ColumnId> {
 }
 
 /// The columns, in order. The state (provisional, not on a page yet,
-/// fixed) is no column of its own: the tag shows a provisional one, On page says "not yet", and
+/// fixed) is no column of its own: the tag shows a provisional one, Symbols says "not yet", and
 /// the chips still filter by both.
 pub fn columns(names: &crate::reports::report::Names) -> Vec<Column> {
     let cols = vec![
-        Column::set(TAG.0, en!("cables.editor.tag"), Width::Initial(90.0)),
-        Column::set(DESCRIPTION.0, en!("cables.editor.description"), Width::Initial(210.0)),
-        Column::read(FUNCTION.0, en!("cables.editor.function"), Width::Initial(90.0)).groupable(),
-        Column::read(LOCATION.0, en!("cables.editor.location"), Width::Initial(110.0)).groupable(),
-        Column::read(MANUFACTURER.0, FieldId::PartMaker.label(), Width::Initial(110.0)).groupable(),
-        Column::read(PART.0, FieldId::ManufacturerPartNo.label(), Width::Initial(150.0)).groupable(),
+        Column::set(TAG.0, en!("cables.editor.tag"), Width::Initial(90.0)).holds(Holds::Item),
+        Column::set(DESCRIPTION.0, en!("cables.editor.description"), Width::Initial(190.0)).holds(Holds::Description),
+        Column::read(FUNCTION.0, en!("cables.editor.function"), Width::Initial(90.0)).groupable().holds(Holds::Function),
+        Column::read(LOCATION.0, en!("cables.editor.location"), Width::Initial(100.0)).groupable().holds(Holds::Location),
+        Column::read(MANUFACTURER.0, FieldId::PartMaker.label(), Width::Initial(100.0)).groupable().holds(Holds::Manufacturer),
+        Column::read(PART.0, FieldId::ManufacturerPartNo.label(), Width::Initial(150.0)).groupable().holds(Holds::PartNo),
         Column::set(SIZE.0, en!("inspector.datasheet.size"), Width::Initial(150.0)).off_until_ticked(),
         Column::choice(MOUNTING.0, en!("power.detail.mounting"), Width::Initial(100.0), MOUNTINGS).groupable().off_until_ticked(),
-        Column::read(PARTS.0, en!("devices.detail.parts"), Width::Initial(56.0)).align(ecad_widgets::table::Align::Right),
+        Column::read(QTY.0, FieldId::PartQuantity.label(), Width::Initial(56.0)).align(ecad_widgets::table::Align::Right).holds(Holds::Quantity),
+        Column::read(PARTS.0, en!("devices.detail.parts"), Width::Initial(56.0)).align(ecad_widgets::table::Align::Right).off_until_ticked(),
+        Column::read(INCLUDE.0, en!("workspace.detail.include_in_bom"), Width::Initial(120.0)),
         Column::read(RATING.0, en!("devices.rating"), Width::Initial(120.0)).align(ecad_widgets::table::Align::Right),
         Column::read(DRAWN.0, en!("devices.list.current_drawn"), Width::Initial(150.0)).align(ecad_widgets::table::Align::Right),
-        Column::read(INCLUDE.0, en!("workspace.detail.include_in_bom"), Width::Initial(120.0)),
         Column::read(HEAT_LOSS.0, en!("power.heat_loss"), Width::Initial(80.0)).align(ecad_widgets::table::Align::Right),
-        Column::read(PANEL.0, en!("wires.rating.panel"), Width::Initial(90.0)).groupable(),
-        Column::read(SYMBOL.0, en!("commands.actions.symbol"), Width::Initial(160.0)).groupable(),
-        Column::read(PAGES.0, en!("devices.list.on_page"), Width::Initial(130.0)),
+        Column::read(SYMBOL.0, en!("devices.list.symbol_name"), Width::Initial(160.0)).groupable().off_until_ticked(),
+        crate::checks::column::column(),
+        Column::read(PAGES.0, en!("library.browser.symbols"), Width::Initial(130.0)).holds(Holds::Page),
+        Column::read(PANEL.0, en!("shell.ribbon.on_panel"), Width::Remainder).groupable().holds(Holds::Page),
         Column::read(DATASHEET.0, en!("wires.rating.datasheet"), Width::Initial(220.0)).off_until_ticked(),
         Column::read(LINK.0, en!("shell.web.link"), Width::Initial(220.0)).off_until_ticked(),
-        Column::read(TO_DRAW.0, en!("devices.list.to_draw"), Width::Remainder),
     ];
     let mut cols = crate::reports::report::named_columns(cols, &FIELDS, names);
-    // Before the last, which takes the room left.
-    let last = cols.pop();
     cols.extend(crate::reports::report::user_columns(ecad_model::objects::fields::Object::Device, names, true));
-    cols.extend(last);
     cols
 }
 
@@ -176,7 +177,7 @@ const FIELDS: [(ColumnId, FieldId); 5] = [
 
 /// What the Main part column says of a device with no part.
 pub(crate) const NO_PARTS: &str = "No parts yet";
-/// What On page says of a device on no page.
+/// What Symbols says of a device on no page.
 pub const NOT_YET: &str = "not yet";
 
 /// One device's row: its list entry and its location as shown.
@@ -207,6 +208,11 @@ pub struct DeviceRow {
     /// The web addresses of its main part.
     pub web: crate::shell::web::Addresses,
     pub panel: InPanel,
+    /// The page of its place on the panel; empty where it has none.
+    pub panel_page: String,
+    /// How many of its main part it has, and whether in metres; `None` for a device that is only the name of others, and for a
+    /// strip, whose parts are its terminals.
+    pub qty: Option<(f64, bool)>,
     /// Its own size as it is typed (`45x90x75`); empty when it has none.
     pub size: String,
     pub mounting: Option<Mounting>,
@@ -221,12 +227,24 @@ impl DeviceRow {
             MANUFACTURER => none(2),
             PART => none(3),
             SYMBOL => e.symbols.is_empty() && e.given_symbol.is_none(),
+            QTY => self.qty.is_none(),
             PAGES => e.symbols.is_empty(),
             RATING => self.rated.is_empty(),
             HEAT_LOSS => self.heat_loss.is_none(),
             DATASHEET | LINK => self.web[usize::from(col == LINK)].is_none(),
             _ => false,
         }
+    }
+
+    /// Where its symbols are on the pages, in order.
+    fn places(&self) -> Vec<&str> {
+        self.entry.symbols.iter().filter(|s| s.page_type != SymbolPage::Panel).map(|s| s.place.as_str()).collect()
+    }
+
+    /// Its symbols on the pages; those on the panel where it has no other.
+    pub fn symbols(&self) -> Vec<ecad_model::RepresentationId> {
+        let of = |panel: bool| self.entry.symbols.iter().filter(|s| (s.page_type == SymbolPage::Panel) == panel).map(|s| s.rep).collect::<Vec<_>>();
+        Some(of(false)).filter(|v| !v.is_empty()).unwrap_or_else(|| of(true))
     }
 
     /// Whether `tag`, a whole location or function (`+CP1`, `=PUMP`), is the device's or one above it.
@@ -245,11 +263,26 @@ pub struct DevicesSource {
     pub search: bool,
     /// What the menu of a PLC node or slot offers, here and in the Device browser.
     pub offered: crate::plc::menu::Offered,
+    checks: crate::checks::column::RowChecks,
+}
+
+impl crate::checks::column::Checked for DevicesSource {
+    crate::checks::column::kept!();
+    fn about(&self, key: DeviceId) -> Vec<About> {
+        vec![About::Device(key)]
+    }
 }
 
 impl Default for DevicesSource {
     fn default() -> Self {
-        Self { cols: columns(&Default::default()), keys: Vec::new(), rows: HashMap::new(), search: true, offered: Default::default() }
+        Self {
+            cols: columns(&Default::default()),
+            keys: Vec::new(),
+            rows: HashMap::new(),
+            search: true,
+            offered: Default::default(),
+            checks: Default::default(),
+        }
     }
 }
 
@@ -265,6 +298,18 @@ pub(crate) fn groups_of(place: bool, text: &str) -> Vec<String> {
 /// The entries down to the one that `l`, a resolved value of aspect `a`, names.
 fn path_of(doc: &ecad_model::Document, a: Aspect, l: ecad_electrical::locations::Located) -> Vec<(String, String)> {
     l.key.map(|k| designations::path_of(doc, a, &k)).unwrap_or_default()
+}
+
+/// The page of `e`'s place on the panel: its footprint's, or that of the enclosure it is a laid busbar of.
+fn panel_page(doc: &ecad_model::Document, e: &DeviceEntry) -> String {
+    let mut places: Vec<String> = e.symbols.iter().filter(|s| s.page_type == SymbolPage::Panel).map(|s| s.place.clone()).collect();
+    places.dedup();
+    if places.is_empty() {
+        let page = crate::workspace::rows::page_on_panel(doc, e.id);
+        let number = |p| ecad_model::document::book::page_number(doc, p);
+        places.extend(page.map(|p| ecad_model::connectivity::derive::page_place(doc.settings().reference_style(), &number(p))));
+    }
+    places.join(", ")
 }
 
 /// What device `c` draws: from `loads`, the kept currents of Power, or read alone until they are kept.
@@ -310,6 +355,12 @@ fn row(doc: &ecad_model::Document, loads: Option<&NetLoads>, e: &DeviceEntry, ca
         rated: rated_at(doc, e.id),
         web: ecad_electrical::reports::bom::web_addresses(doc, e.id),
         panel,
+        panel_page: if panel == InPanel::Placed { panel_page(doc, e) } else { String::new() },
+        qty: device.filter(|d| !d.device_type.is_collection()).filter(|_| ecad_electrical::terminal_strips::strip_of(doc, e.id).is_none()).map(|d| {
+            let main = d.main.as_deref();
+            let metres = main.is_some_and(|m| m.counted_in() == ecad_model::objects::loose_part::ItemUnit::Metres);
+            (main.map_or(1.0, |m| m.count().0 as f64 / 1000.0), metres)
+        }),
         size: doc.devices().get(&e.id).and_then(|d| d.datasheet.size).map(|z| z.typed()).unwrap_or_default(),
         mounting: doc.devices().get(&e.id).and_then(|d| d.datasheet.mounting),
     }
@@ -384,6 +435,7 @@ impl DevicesSource {
     pub fn build(&mut self, doc: &ecad_model::Document, loads: Option<&NetLoads>, entries: &[DeviceEntry]) {
         let mut cache = ecad_electrical::locations::BoxCache::default();
         self.keys = entries.iter().map(|e| e.id).collect();
+        self.checks.copied();
         self.rows = entries.iter().map(|e| (e.id, row(doc, loads, e, &mut cache))).collect();
     }
 
@@ -402,6 +454,7 @@ impl DevicesSource {
         }
         if !touched.is_empty() {
             self.keys = entries.iter().map(|e| e.id).collect();
+            self.checks.copied();
         }
     }
 
@@ -446,6 +499,7 @@ impl TableSource for DevicesSource {
                 None => Cell::Input(String::new()),
             },
             DESCRIPTION => Cell::Input(prop(1)),
+            crate::checks::column::CHECKS => self.checks_cell(key),
             _ if let Some(n) = user_field(col) => Cell::Input(ecad_electrical::user_fields::text(&r.user, n)),
             FUNCTION => Cell::read(prop(5)),
             LOCATION => Cell::read(r.location.clone()),
@@ -464,9 +518,11 @@ impl TableSource for DevicesSource {
                 }
                 Cell::read(names.join(", "))
             }
-            TO_DRAW => Cell::read(crate::devices::place::row_words(&e.next).unwrap_or_default()),
-            PAGES if e.symbols.is_empty() => Cell::read(crate::text::label(NOT_YET)),
-            PAGES => Cell::Read { text: e.symbols.iter().map(|s| s.place.as_str()).collect::<Vec<_>>().join(", "), go: true },
+            PAGES => match r.places() {
+                places if places.is_empty() => Cell::read(crate::text::label(NOT_YET)),
+                places => Cell::Read { text: places.join(", "), go: true },
+            },
+            QTY => r.qty.map_or(Cell::NotApplicable, |(n, metres)| Cell::Number(n, if metres { "m" } else { "" })),
             // The main part's manufacturer and supplier part number; a device with no part says so quietly.
             MANUFACTURER => Cell::read(prop(2)),
             INCLUDE => Cell::Check(r.on_bom),
@@ -487,7 +543,8 @@ impl TableSource for DevicesSource {
             },
             DRAWN => drawn_cell(&r.drawn),
             PANEL => match r.panel {
-                InPanel::Placed => Cell::read(tr!("power.list.placed")),
+                InPanel::Placed if r.panel_page.is_empty() => Cell::read(tr!("power.list.placed")),
+                InPanel::Placed => Cell::Read { text: r.panel_page.clone(), go: true },
                 InPanel::ToPlace => Cell::Badge(tr!("devices.list.to_place").into(), Tone::Warning),
                 InPanel::NoPanel => Cell::NotApplicable,
                 InPanel::NotKnown => Cell::Empty,

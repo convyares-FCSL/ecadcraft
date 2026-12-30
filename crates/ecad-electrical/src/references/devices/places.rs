@@ -26,16 +26,15 @@ impl<'a> Places<'a> {
         })
     }
 
-    /// `100-B-3` (or `/100.B`) for `at` on `page`; `?` (`/?`) when it cannot be located.
+    /// `100-B-3` (or `/100.B`) for `at` on `page`, the page alone where it has no zone; `?` (`/?`) for a page not in the book.
     pub fn text(&mut self, page: PageId, at: Option<Pt>) -> String {
         let style = self.doc.settings().reference_style();
-        let unlocated = ecad_model::connectivity::derive::unlocated(style).to_string();
-        let Some(at) = at else { return unlocated };
         let (grid, number, located) = self.page(page);
         if !*located {
-            return unlocated;
+            return ecad_model::connectivity::derive::unlocated(style).to_string();
         }
-        ecad_model::connectivity::derive::place_on(grid, number, at).map_or(unlocated, |p| p.text(style))
+        let place = at.and_then(|at| ecad_model::connectivity::derive::place_on(grid, number, at));
+        place.map_or_else(|| ecad_model::connectivity::derive::page_place(style, number), |p| p.text(style))
     }
 
     /// The page's shown number.

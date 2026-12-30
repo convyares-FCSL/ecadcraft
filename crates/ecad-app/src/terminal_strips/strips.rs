@@ -5,13 +5,15 @@
 //! **Update map.** Rebuilt from the kept report models' strips when their revision or the model build
 //! changed; any other commit: nothing.
 
+use crate::checks::column::Checked as _;
+use ecad_electrical::checks::About;
 use ecad_text_macros::{en, tr};
 use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_electrical::reports::kept::ReportModels;
 use ecad_electrical::terminal_strips::strip_model::StripData;
 use ecad_model::DeviceId;
-use ecad_widgets::table::{Align, Cell, Changed, Column, ColumnId, MenuItem, Table, TableEvent, TableSource, Width};
+use ecad_widgets::table::{Align, Cell, Changed, Column, ColumnId, Holds, MenuItem, Table, TableEvent, TableSource, Width};
 
 use crate::commands::ribbon::{RowRun, TerminalsPart, TerminalsRun};
 use crate::workspace::ListAction;
@@ -33,17 +35,18 @@ pub const REST: ColumnId = ColumnId(10);
 /// The columns.
 pub fn columns() -> Vec<Column> {
     vec![
-        Column::read(TAG.0, en!("terminal_strips.detail.strip"), Width::Initial(90.0)),
-        Column::read(DESCRIPTION.0, en!("cables.editor.description"), Width::Initial(240.0)),
-        Column::read(LOCATION.0, en!("cables.editor.location"), Width::Initial(110.0)).groupable(),
-        Column::read(FUNCTION.0, en!("cables.editor.function"), Width::Initial(110.0)).groupable(),
+        Column::read(TAG.0, en!("terminal_strips.detail.strip"), Width::Initial(90.0)).holds(Holds::Item),
+        Column::read(DESCRIPTION.0, en!("cables.editor.description"), Width::Initial(240.0)).holds(Holds::Description),
+        Column::read(LOCATION.0, en!("cables.editor.location"), Width::Initial(110.0)).groupable().holds(Holds::Location),
+        Column::read(FUNCTION.0, en!("cables.editor.function"), Width::Initial(110.0)).groupable().holds(Holds::Function),
         Column::read(POSITIONS.0, en!("properties.positions"), Width::Initial(90.0)).align(Align::Right),
         Column::read(LEVELS.0, en!("terminal_strips.strips.levels"), Width::Initial(70.0)).align(Align::Right),
         Column::read(JUMPER_BARS.0, en!("terminal_strips.strips.jumper_bars"), Width::Initial(90.0)).align(Align::Right),
         Column::read(ACCESSORIES.0, en!("reports.panel.accessories"), Width::Initial(110.0)).align(Align::Right),
         Column::read(SPARE.0, en!("reports.headers.spare"), Width::Initial(90.0)).align(Align::Right),
-        Column::read(PLAN.0, en!("terminal_strips.strips.plan_page"), Width::Initial(110.0)),
-        Column::read(REST.0, "", Width::Remainder),
+        crate::checks::column::column(),
+        Column::read(PLAN.0, en!("terminal_strips.strips.plan_page"), Width::Initial(110.0)).holds(Holds::Page),
+        Column::read(REST.0, "", Width::Remainder).holds(Holds::Page),
     ]
 }
 
@@ -93,9 +96,17 @@ pub struct StripsSource {
     cols: Vec<Column>,
     keys: Vec<DeviceId>,
     rows: BTreeMap<DeviceId, StripRow>,
+    checks: crate::checks::column::RowChecks,
     /// Whether the project can be edited, and the strips picked: what a row's menu goes by.
     writable: bool,
     picked: BTreeSet<DeviceId>,
+}
+
+impl crate::checks::column::Checked for StripsSource {
+    crate::checks::column::kept!();
+    fn about(&self, key: DeviceId) -> Vec<About> {
+        vec![About::Device(key)]
+    }
 }
 
 /// A strip's menu, in order.
@@ -172,6 +183,7 @@ impl TableSource for StripsSource {
         let Some(r) = self.rows.get(&key) else { return Cell::Empty };
         match col {
             TAG => Cell::Text(r.tag.clone()),
+            crate::checks::column::CHECKS => self.checks_cell(key),
             DESCRIPTION => Cell::read(r.description.clone()),
             LOCATION => Cell::read(r.location.clone()),
             FUNCTION => Cell::read(r.function.clone()),
@@ -246,6 +258,7 @@ impl StripsView {
         self.source.keys = shown.iter().map(|s| s.component).collect();
         let book = ecad_model::document::book::Book::of(doc);
         self.source.rows = shown.iter().map(|s| (s.component, StripRow::of(s, doc, book))).collect();
+        self.source.checks.copied();
         self.table.update(&self.source, Changed::All);
         self.wanted.retain(|c| doc.devices().contains_key(c));
         self.pick_wanted();
@@ -276,6 +289,9 @@ impl StripsView {
             self.source.picked.clone_from(self.table.selection.keys());
         }
         for e in self.table.show(ui, &self.source) {
+            if self.source.asks_checks(&e) {
+                continue;
+            }
             match e {
                 TableEvent::Export(what) => crate::workspace::export(ui, what),
                 TableEvent::Selected(_) => clicked = true,

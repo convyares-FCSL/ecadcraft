@@ -33,7 +33,7 @@ pub use devices::{DEVICES_ON_PAGE, PARTS_LIST_ON_PAGE, PURCHASE_LIST_ON_PAGE, Pa
 pub use draw::ReportPageRun;
 pub use library::{ImagesRun, LibraryRun, TITLE_BLOCK_BUILT_IN};
 pub use lists::{PLAIN_ON_PAGE, RowRun, TableExport};
-pub use panels::{LabelRun, PanelsRun};
+pub use panels::{DetailPart, LabelRun, ManageRun, PanelsRun};
 pub use plc::{IO_LIST_ON_PAGE, PlcRun};
 pub use release::{PublishRun, RevisionRun};
 pub use terminals::{TerminalsPart, TerminalsRun};
@@ -150,6 +150,10 @@ pub enum ShellRun {
     TableGroup,
     /// One of Panels' own actions.
     Panels(PanelsRun),
+    /// Something done to what is picked in Panels ▸ Manage.
+    Manage(ManageRun),
+    /// Show or hide what Panels ▸ 3D says about the link.
+    AboutLink,
     /// Ask whether to delete the enclosure of the page shown, or the one picked in Panels.
     DeleteEnclosure,
     /// Label what is picked on a panel layout page, or everything on it.
@@ -275,7 +279,7 @@ pub enum PageType {
     Schematic,
     /// A generated page (a parts list, a terminal plan): nothing draws.
     Report,
-    /// A panel layout page (shown in Panels ▸ Layout).
+    /// A panel layout page (shown in Panels ▸ 2D Layout).
     Panel,
 }
 

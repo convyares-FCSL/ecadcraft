@@ -260,3 +260,72 @@ fn a_caption_follows_its_columns() {
     assert_eq!(at.len(), 2, "one over each run of its columns");
     assert!(at[0] < heading(&h, "C3").unwrap().left() && at[1] > heading(&h, "C1").unwrap().left());
 }
+
+#[test]
+fn columns_stand_by_what_they_hold_until_a_person_moves_one() {
+    use ecad_widgets::table::Holds;
+    let col = |i: u16, t: &'static str, holds| Column::read(i, t, Width::Initial(90.0)).holds(holds);
+    let src = Wide {
+        cols: vec![
+            col(0, "Page", Holds::Page),
+            col(1, "Checks", Holds::Checks),
+            col(2, "Rating", Holds::Own),
+            col(3, "Qty", Holds::Quantity),
+            col(4, "Location", Holds::Location),
+            col(5, "Tag", Holds::Item),
+            col(6, "Heat", Holds::Own),
+            col(7, "Description", Holds::Description),
+        ],
+        keys: vec![0],
+        read: Count::new(0),
+    };
+    let mut h = shown(src, LongLists::Pages);
+    let first = ["Tag", "Description", "Location", "Qty", "Rating", "Heat", "Checks", "Page"];
+    assert_eq!(headings(&h), first, "one order, and two of a kind as the source gives them");
+    assert_eq!(columns_of(&h.state().0.csv(&h.state().1)), first.join(","), "an export has what the table shows");
+    // The column that names the row is the first, whichever the source gives first.
+    let (tag, page) = (heading(&h, "Tag").unwrap(), heading(&h, "Page").unwrap());
+    drag(&mut h, page.center(), pos2(tag.left() + 5.0, tag.center().y));
+    assert_eq!(headings(&h), ["Tag", "Page", "Description", "Location", "Qty", "Rating", "Heat", "Checks"], "a person's own order is theirs");
+    h.state_mut().0.columns_open = true;
+    h.run();
+    h.get_by_role_and_label(Role::Button, "Reset columns").click();
+    h.run();
+    assert_eq!(headings(&h), first);
+}
+
+/// One row with a mark.
+struct Marked(Vec<Column>);
+
+impl TableSource for Marked {
+    type Key = u32;
+    fn columns(&self) -> &[Column] {
+        &self.0
+    }
+    fn keys(&self) -> &[u32] {
+        &[7]
+    }
+    fn cell(&self, _: u32, _: ColumnId) -> Cell {
+        Cell::Mark { text: "Error".into(), tone: ecad_widgets::prim::Tone::Error, tip: "1 error, 2 warnings".into() }
+    }
+    fn row_label(&self, _: u32, _: &Words) -> String {
+        "Row".into()
+    }
+}
+
+#[test]
+fn a_mark_says_how_many_and_a_click_goes_from_it() {
+    let src = Marked(vec![Column::read(3, "Checks", Width::Initial(120.0))]);
+    let mut h = harness(
+        |ui, s: &mut (Table<u32>, Marked, Vec<TableEvent<u32>>)| {
+            let events = s.0.show(ui, &s.1);
+            s.2.extend(events);
+        },
+        (Table::new("marked", "Things"), src, Vec::new()),
+    );
+    let mark = h.get_by_role_and_label(Role::Button, "Error: 1 error, 2 warnings");
+    mark.hover();
+    mark.click();
+    h.run();
+    assert!(h.state().2.contains(&TableEvent::GoTo { key: 7, col: ColumnId(3) }), "{:?}", h.state().2);
+}

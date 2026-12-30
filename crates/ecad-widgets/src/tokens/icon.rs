@@ -190,11 +190,13 @@ pub enum Icon {
     Image,
     /// Can't be changed: a closed padlock.
     Lock,
+    /// What something is and how it is used: an i in a circle.
+    Info,
 }
 
 impl Icon {
     /// Every icon, in declaration order.
-    pub const ALL: [Icon; 90] = [
+    pub const ALL: [Icon; 91] = [
         Icon::Select,
         Icon::Wire,
         Icon::Place,
@@ -285,6 +287,7 @@ impl Icon {
         Icon::Cube,
         Icon::Image,
         Icon::Lock,
+        Icon::Info,
     ];
 
     /// A readable name, used as the accessible label of an icon with no label of its own.
@@ -380,6 +383,7 @@ impl Icon {
             Icon::Cube => "3D",
             Icon::Image => "Image",
             Icon::Lock => "Locked",
+            Icon::Info => "About",
         }
     }
 }

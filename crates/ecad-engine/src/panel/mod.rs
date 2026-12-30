@@ -9,4 +9,4 @@ mod holes;
 pub(crate) mod interact;
 pub mod views;
 
-pub use interact::HELD;
+pub use interact::{GLAND, HELD};

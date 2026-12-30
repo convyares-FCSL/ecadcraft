@@ -753,7 +753,6 @@
   "devices.list.names_update_available": "{names} · Aktualisierung verfügbar",
   "devices.list.not_on_a_page_yet": "Noch auf keiner Seite",
   "devices.list.not_yet": "noch nicht",
-  "devices.list.on_page": "Auf Seite",
   "devices.list.provisional": "Vorläufig",
   "devices.panel.a_provisional_tag_can_t_be": "Ein vorläufiges Kennzeichen kann nicht festgelegt werden; geben Sie ihm zuerst eine Nummer.",
   "devices.panel.click_goes_to_it_edit_many": "Ein Klick springt dorthin. Mehrere gleichzeitig unter Projekt bearbeiten.",

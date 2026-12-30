@@ -19,7 +19,7 @@ A comb busbar clips into the breakers it feeds and is not fixed to the rail. In 
 
 The device `-WB1` has the part, and the panel item only says where it lies, so there is one row to order.
 
-**What a person does.** Layout ▸ Mount ▸ **Comb busbar**. The prompt offers the comb busbars of this enclosure not in panel yet, and **New** (`-WB2`); the
+**What a person does.** 2D Layout ▸ Mount ▸ **Comb busbar**. The prompt offers the comb busbars of this enclosure not in panel yet, and **New** (`-WB2`); the
 person picks. They click the rail, then **Auto** or the first and the last device. From then on it is a device: its wheel has Edit tag, Go to drawing
 and Show row.
 
@@ -32,7 +32,7 @@ and Show row.
 | tag, poles, rated current, part, height and depth | as on any device | typed on the device, and there only |
 | length, position, devices spanned | Length | worked out from the footprints; never stored, never typed |
 
-- **A note** has a button too: Layout ▸ Annotate ▸ **Note**, click the thing, type. It is the `note` a panel item has today; nothing new is stored.
+- **A note** has a button too: 2D Layout ▸ Annotate ▸ **Note**, click the thing, type. It is the `note` a panel item has today; nothing new is stored.
 - **BOM.** One row, the device's. Counted in pieces it is one; counted in metres it is the worked-out length, cut from its stock length. In metres and
   not on a panel it has no quantity.
 - **3D.** It is written among the `devices`, by its `cmp-` id, with its worked-out place and size, and `across` with its rail, ends and edge. 3D shows

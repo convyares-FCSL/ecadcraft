@@ -32,8 +32,8 @@ pub use cells::paint_picture;
 pub use edit::{CellEdit, Refusal};
 pub use selection::Selection;
 pub use source::{
-    Align, Cell, Changed, Column, ColumnId, ColumnKind, Editor, GroupHead, Landing, Lane, LaneCell, MenuItem, Picture, TableSource, TerminalCell,
-    Width, Words,
+    Align, Cell, Changed, Column, ColumnId, ColumnKind, Editor, GroupHead, Holds, Landing, Lane, LaneCell, MenuItem, Picture, TableSource,
+    TerminalCell, Width, Words,
 };
 pub use tint::{TINT_SECONDS, TintMap};
 pub use view_model::{Dir, Row, ViewModel, natural_cmp};
@@ -516,7 +516,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
                 return;
             }
             match src.cell(k, col) {
-                Cell::Read { go: true, .. } => out.push(TableEvent::GoTo { key: k, col }),
+                Cell::Read { go: true, .. } | Cell::Mark { .. } => out.push(TableEvent::GoTo { key: k, col }),
                 _ => out.push(TableEvent::Open(k)),
             }
         }
@@ -721,20 +721,26 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
         out
     }
 
-    /// Row `k`'s menu while it is open: by a right-click at the pointer, by the keyboard under the row. The item picked.
+    /// Row `k`'s menu while it is open: by a right-click (`right_clicked`: anywhere on the row) at the pointer, by the keyboard
+    /// under the row. The item picked.
     /// `key_menu`: [`Table::key_menu`]; `table`: the table's id, which has the keyboard again after it.
-    fn row_menu<S: TableSource<Key = K>>(key_menu: &mut Option<(K, bool)>, table: Id, resp: &Response, src: &S, k: K) -> Option<usize> {
+    fn row_menu<S: TableSource<Key = K>>(
+        key_menu: &mut Option<(K, bool)>, table: Id, resp: &Response, right_clicked: bool, src: &S, k: K,
+    ) -> Option<usize> {
         let ctx = &resp.ctx;
-        if resp.secondary_clicked() {
+        if right_clicked {
             *key_menu = None;
         }
         let by_key = key_menu.filter(|(x, _)| *x == k).map(|(_, opening)| opening);
         // A row that offers nothing opens nothing.
-        if (resp.secondary_clicked() || by_key == Some(true)) && src.row_menu(k).is_empty() {
+        if (right_clicked || by_key == Some(true)) && src.row_menu(k).is_empty() {
             *key_menu = None;
             return None;
         }
         let mut popup = egui::Popup::context_menu(resp);
+        if right_clicked {
+            popup = popup.open_memory(Some(egui::SetOpenCommand::Bool(true)));
+        }
         if let Some(opening) = by_key {
             if opening {
                 egui::Popup::open_id(ctx, egui::Popup::default_response_id(resp));

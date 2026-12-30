@@ -1,10 +1,12 @@
 //! A panel shows what Checks has on what it shows (docs/user/checks.md, "Where to see them"): on a page drawn with two
 //! shorted terminals, a loose line and a lamp left open, no panel says there are no checks on something Checks has a row on.
 
+use ecad_app::checks::column::CHECKS;
 use ecad_app::shell::ListsView;
 use ecad_app::shell::cards::Card;
 use ecad_electrical::checks::{Kind, Object};
 use ecad_model::{DeviceId, WireId};
+use ecad_widgets::prim::Tone;
 use ecad_widgets::table::{Cell, TableSource};
 use egui_kittest::kittest::{NodeT, Queryable};
 use serde_json::json;
@@ -13,6 +15,11 @@ use super::joined::strip;
 use super::miswired::Drawn;
 use crate::pages::project_panel::doc;
 use crate::shell::on_the_demo::H;
+
+/// The tone of a mark in a list's Checks column.
+fn tone(cell: &Cell) -> Option<Tone> {
+    if let Cell::Mark { tone, .. } = cell { Some(*tone) } else { None }
+}
 
 /// Every text on the screen that holds `words`.
 fn reads(h: &H, words: &str) -> Vec<String> {
@@ -71,15 +78,14 @@ fn the_rows_of_the_lists_say_the_short() {
     let wires = wires_on(&mut d, x);
     assert_eq!(wires.len(), 4);
     d.h.state_mut().open_reports();
-    // The wire's panel, and its Status: no tick while it has an error.
+    // The wire's panel, and its mark in the list.
     d.h.state_mut().show_list(ListsView::Wires);
     d.h.run_steps(6);
     for w in wires {
         let list = &mut d.h.state_mut().dialogs.reports.as_mut().unwrap().wires;
         let k = list.source.ids.iter().position(|i| *i == w).unwrap();
         list.table.selection.set([k]);
-        let status = list.source.cell(k, ecad_app::wires::list::STATUS);
-        assert!(!matches!(&status, Cell::Badge(t, _) if t == "\u{2713}"), "{status:?}");
+        assert_eq!(tone(&list.source.cell(k, CHECKS)), Some(Tone::Error), "the wire");
         d.h.run_steps(4);
         says_the_short(&d, "a wire's row");
     }
@@ -91,8 +97,11 @@ fn the_rows_of_the_lists_say_the_short() {
     r.strips_focus = true;
     d.h.run_steps(4);
     says_the_short(&d, "the strip's row");
+    let r = d.h.state().dialogs.reports.as_ref().unwrap();
+    assert_eq!(tone(&r.strip_list.source.cell(x, CHECKS)), Some(Tone::Error), "the strip");
     for i in 0..2 {
         let r = d.h.state_mut().dialogs.reports.as_mut().unwrap();
+        assert_eq!(tone(&r.connection_points.source.cell((x, i), CHECKS)), Some(Tone::Error), "terminal {}", i + 1);
         r.strips_focus = false;
         r.connection_points.table.selection.set([(x, i)]);
         d.h.run_steps(4);
