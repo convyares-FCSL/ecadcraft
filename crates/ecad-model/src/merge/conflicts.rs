@@ -2,7 +2,7 @@
 
 use crate::objects::bom::BomOrders;
 use crate::objects::checks::{CheckSwitches, Ignored};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::naming::id::DeviceId;
 use crate::naming::tag::{self};
@@ -234,6 +234,20 @@ fn merge_orders(ctx: &mut Ctx<'_, '_>, obj: Obj, sides: [&BomOrders; 3]) -> BomO
         out.extend(v.map(|o| (row.clone(), o)));
     }
     out
+}
+
+/// Merge the groups of the parts list and the places in it (`[ancestor, target, source]`), each on its own. Names and orders
+/// are a matter of taste, so where both sides changed one the target's stands and nothing is asked. A place in a group that is
+/// gone after the merge waits again.
+fn merge_item_order(m: &mut Document, sides: [&Document; 3]) {
+    fn each<K: Ord + Clone, V: PartialEq + Clone>([a, t, s]: [&BTreeMap<K, V>; 3]) -> BTreeMap<K, V> {
+        let all: BTreeSet<&K> = [a, t, s].iter().flat_map(|x| x.keys()).collect();
+        all.into_iter().filter_map(|k| if t.get(k) == a.get(k) { s.get(k) } else { t.get(k) }.map(|v| (k.clone(), v.clone()))).collect()
+    }
+    m.bom_groups = each(sides.map(|d| &d.bom_groups));
+    m.bom_places = each(sides.map(|d| &d.bom_places));
+    let groups = &m.bom_groups;
+    m.bom_places.retain(|_, p| p.group.is_none_or(|g| groups.contains_key(&g)));
 }
 
 /// What 3D last said of one object, when it needs no question: at most one side was updated from 3D, or both to the same.
@@ -663,6 +677,7 @@ pub(super) fn merge_objects(ctx: &mut Ctx<'_, '_>, m: &mut Document, objects: &[
                     });
                 m.ignored = merge_ignored([&a.ignored, &t.ignored, &s.ignored]);
                 m.bom_orders = merge_orders(ctx, obj, [&a.bom_orders, &t.bom_orders, &s.bom_orders]);
+                merge_item_order(m, [a, t, s]);
                 m.output_sets = super::output_set::merge(ctx, obj, [&a.output_sets, &t.output_sets, &s.output_sets]);
                 m.reports = super::report::merge(ctx, obj, [&a.reports, &t.reports, &s.reports]);
                 m.settings = merge_settings(ctx, obj, &a.settings, &t.settings, &s.settings);

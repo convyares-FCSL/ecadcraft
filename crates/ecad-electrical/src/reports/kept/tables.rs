@@ -25,7 +25,7 @@ impl ReportModels {
     /// [`ReportModels::bom_table_with`] with its `Item` column: the number each row has on the BOM page.
     pub fn bom_table_numbered(&self, doc: &Document, group: Group, view: BomView, csv: bool) -> Table {
         let mut rows = self.bom_with(group, view.nested && group == Group::Location);
-        self.number(doc, &mut rows);
+        self.number(doc, self.has_own_order(), &mut rows);
         self.bom_table_of(rows, true, group, &view, csv)
     }
 

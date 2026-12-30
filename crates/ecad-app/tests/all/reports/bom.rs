@@ -114,7 +114,7 @@ fn add_item_takes_its_description_over_the_list_and_the_row_reads_metres() {
     let i = t.rows.iter().position(|r| r[col(&t, "Description")].text == "DIN rail 35x7.5").unwrap_or_else(|| panic!("{:#?}", t.rows));
     let cell = |n: &str| t.rows[i][col(&t, n)].text.as_str();
     assert_eq!((cell("Location"), cell("Qty"), cell("Unit"), cell("Tags")), ("+CP1", "2", "m", ""));
-    // Its row, picked (a click inside it, off the column borders) and opened with Enter, says it is on no page; the CSV export
+    // Its row, picked (a click on its description: the Item number before it is typed in) and opened with Enter, says it is on no page; the CSV export
     // has a Unit column and a plain Qty.
     let row = h
         .query_all_by_role(eframe::egui::accesskit::Role::Row)
@@ -124,7 +124,7 @@ fn add_item_takes_its_description_over_the_list_and_the_row_reads_metres() {
         })
         .expect("the item's row")
         .rect();
-    let at = eframe::egui::pos2(row.left() + 24.0, row.center().y);
+    let at = eframe::egui::pos2(row.left() + 120.0, row.center().y);
     crate::common::click(&mut h, at);
     h.key_press(eframe::egui::Key::Enter);
     h.run_steps(3);

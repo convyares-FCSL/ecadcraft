@@ -2,6 +2,7 @@
 
 pub mod bom;
 pub mod boxes;
+pub mod item_order;
 pub mod labels;
 pub mod lists;
 pub mod parts;

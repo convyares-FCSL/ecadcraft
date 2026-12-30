@@ -163,7 +163,8 @@ fn record_and_definition_hashes_are_pinned() {
         // Two reference arrows with no name, linked with each other, and a cable's reference end with where it leads. An arrow's
         // symbol with a slot for each of its texts. How far the texts stand off, and a user field shown at one symbol.
         // The line a cable's core on a wire runs along.
-        ("head", "cc95a4b0da98c376fb82dca7dd5ce154e989c0310f37e7cd2a1e70ab34dde12d"),
+        // A group of the parts list, a part placed in it and moved, and one placed in none.
+        ("head", "7f975683848ecc614b60e36304f6bb12ccb982129096873b2e2724e575bc5457"),
     ];
     for ((name, h), (wname, w)) in got.iter().chain(std::iter::once(&head)).zip(want) {
         assert_eq!((*name, h.as_str()), (wname, w), "a pinned hash changed");
@@ -178,8 +179,8 @@ fn record_and_definition_hashes_are_pinned() {
 /// that number. A changed hash under the number the last release wrote is the forgotten bump.
 const PIN: Pin = Pin {
     version: 17,
-    records: "cc95a4b0da98c376fb82dca7dd5ce154e989c0310f37e7cd2a1e70ab34dde12d",
-    snapshot: "dda734d8bb384a201b36aac4785bffefc6bad59a4fe4bf7dc3d38196837a0149",
+    records: "7f975683848ecc614b60e36304f6bb12ccb982129096873b2e2724e575bc5457",
+    snapshot: "21f5cda1131467136f12964947bff8eaa1de926591038f9cc8c0e02da94197e1",
 };
 
 /// See [`PIN`].

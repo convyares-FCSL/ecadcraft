@@ -10,7 +10,7 @@ use crate::prim::{self, Field, FieldKind};
 use crate::table::columns::Standing;
 use crate::table::layout::{InView, Layout, Placed};
 use crate::table::source::{Align, Cell, Column, ColumnId, ColumnKind, Editor, GroupHead, TableSource, Width};
-use crate::table::{Dir, Row, Table, TableEvent, cells, choice_editor, drop_words, editing_id, pick_editor, refusal_note};
+use crate::table::{Dir, Over, Row, Table, TableEvent, cells, choice_editor, drop_words, editing_id, pick_editor, refusal_note};
 use crate::tokens::{Icon, line, radius, size, space, ui_type};
 use crate::{color, icons};
 
@@ -53,13 +53,15 @@ struct Hits<K> {
     button: Option<(K, ColumnId, usize)>,
     /// How an edit ended: committed, by Tab, and the table keeps the keyboard.
     edit_end: Option<(bool, bool, bool)>,
-    /// The row under a dragged one.
-    over: Option<(K, Rect)>,
+    /// What is under a dragged row.
+    over: Option<(Over<K>, Rect)>,
+    /// The item picked in the menu of a group's heading.
+    heading_menu: Option<(String, usize)>,
 }
 
 impl<K> Default for Hits<K> {
     fn default() -> Self {
-        Self { sort: None, clicked: None, menu: None, toggle: None, goto: None, button: None, edit_end: None, over: None }
+        Self { sort: None, clicked: None, menu: None, toggle: None, goto: None, button: None, edit_end: None, over: None, heading_menu: None }
     }
 }
 
@@ -217,6 +219,12 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
                         if resp.clicked() {
                             hits.toggle = Some(label.clone());
                         }
+                        if f.pointer.is_some_and(|p| full.intersect(clip).contains(p)) {
+                            hits.over = Some((Over::Heading(label.clone()), full));
+                        }
+                        if let Some(i) = super::group_menu(&resp, src, label) {
+                            hits.heading_menu = Some((label.clone(), i));
+                        }
                         group_lines.push(line);
                     }
                     Row::Item(k) => self.item(ui, src, &f, *k, full, &mut hits),
@@ -246,6 +254,9 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
         ui.advance_cursor_after_rect(head.union(if paging { room } else { drawn.inner_rect }));
         if paging && pager.pages > 1 {
             crate::paging::bar(ui, self.id, pager);
+        }
+        if hits.heading_menu.is_some() {
+            self.heading_menu = hits.heading_menu.take();
         }
         if hits.menu.is_some() {
             self.menu = hits.menu.take();
@@ -433,7 +444,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
         let resp = interact_within(ui, full, f.clip, self.id.with(("row", k)));
         let resp = if self.row_drag || self.row_drop { resp.interact(Sense::drag()) } else { resp };
         if f.pointer.is_some_and(|p| full.intersect(f.clip).contains(p)) {
-            hits.over = Some((k, full));
+            hits.over = Some((Over::Row(k), full));
         }
         // The label is made only when accessibility asks for it.
         resp.widget_info(|| WidgetInfo::selected(Role::Row, true, selected, src.row_label(k, self.view.words())));
