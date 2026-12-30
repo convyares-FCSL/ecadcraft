@@ -53,7 +53,7 @@ pub const NOTHING: &str = "Select a row to see it here.";
 /// The Rating section of a cable with nothing to rate yet.
 pub(crate) const RATE_NOTE: &str = "Set a cable type to rate this cable.";
 
-fn first<K: Copy + Ord>(t: &ecad_widgets::table::Table<K>) -> Option<K> {
+pub(crate) fn first<K: Copy + Ord>(t: &ecad_widgets::table::Table<K>) -> Option<K> {
     t.selection.cursor().or_else(|| t.selection.keys().iter().next().copied())
 }
 
@@ -1607,7 +1607,11 @@ fn check_card(t: &mut App, ui: &mut egui::Ui, rect: Rect, key: crate::checks::li
 /// Every check the panel shows of the row picked, as it words them; `None` when it shows none of a list's rows (tests: the
 /// same as the row's mark).
 pub fn checks_listed(t: &mut App) -> Option<Vec<String>> {
-    let about = detail(t, selected_key(t))?.about;
+    let about = match selected_key(t) {
+        // A device's panel is Properties, whose Checks card asks for the device.
+        Some(Selected::Device(c)) => vec![About::Device(c)],
+        key => detail(t, key)?.about,
+    };
     Some(t.checks_on(&about).rows.iter().map(|r| crate::checks::line(&r.check)).collect())
 }
 

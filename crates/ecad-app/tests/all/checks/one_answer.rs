@@ -108,6 +108,12 @@ fn the_column_the_panel_the_count_and_checks_say_the_same_of_every_row() {
         r(a).connection_points.table.selection.set([k]);
     };
     assert!(same(&mut h, "Terminals", |a| &a.dialogs.reports.as_ref().unwrap().connection_points.source, pick) > 0);
+    show(&mut h, ListsView::Devices);
+    assert!(same(&mut h, "Devices", |a| &a.panel.devices.source, |a, k| a.panel.devices.selected = Some(k)) > 0);
+    show(&mut h, ListsView::Reports);
+    assert!(
+        same(&mut h, "Parts list", |a| &a.dialogs.reports.as_ref().unwrap().list.parts.source, |a, k| r(a).list.parts.table.selection.set([k])) > 0
+    );
     show(&mut h, ListsView::Power);
     same(&mut h, "Power", |a| &a.dialogs.reports.as_ref().unwrap().power.current, |a, k| r(a).power.table.selection.set([k]));
 }
