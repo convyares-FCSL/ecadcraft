@@ -5,6 +5,7 @@ mod coils;
 pub(super) mod control;
 mod electronics;
 mod figures;
+mod kept;
 mod order;
 mod power;
 pub(super) mod pump;

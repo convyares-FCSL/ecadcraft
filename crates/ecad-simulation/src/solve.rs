@@ -16,6 +16,7 @@
 //!   rated current, so the short is not carried over to what feeds it.
 //! - A drive gives its motor three phases of its own, a third of a turn apart in the order it is to turn, and draws at its input the power
 //!   these have, shared evenly over its phases. They have the full voltage whatever the speed: how the voltage goes down with it is left out.
+//! - What a solve needs of the circuit's shape is kept apart ([`shape`]), so that a trial works it out once.
 //! - The current of a single wire, join or closed way is what leaves the node beyond it. In a ring the current is shown going
 //!   round one side only, and one link of the ring shows none.
 //!
@@ -23,6 +24,7 @@
 //! ([`run`](super::run)).
 
 mod network;
+pub(super) mod shape;
 pub(super) mod signals;
 
 use std::collections::{BTreeMap, VecDeque};
@@ -33,7 +35,8 @@ use super::model::{
 use super::signals::{Carries, carries};
 use ecad_model::objects::plc::AnalogSignal;
 use network::{Branch, Joined, Parts, dot, node_volts, plus, size};
-use signals::{Loop, Source};
+use shape::Shape;
+use signals::Loop;
 
 /// What a source has inside it, in siemens: one milliohm.
 const SOURCE: f64 = 1000.0;
@@ -268,8 +271,8 @@ impl Solution {
     }
 }
 
-/// Something that joins two points and is closed.
-#[derive(Clone, Copy)]
+/// Something that joins two points while it is closed.
+#[derive(Debug, Clone, Copy)]
 enum Link {
     Wire(usize),
     Join(usize),
@@ -312,32 +315,32 @@ struct Placed {
 ///
 /// `before` is an earlier solution of the same circuit. It only saves work.
 pub fn solve(circuit: &Circuit, setting: &Setting, before: Option<&Solution>) -> Solution {
-    let links = links(circuit, setting);
+    solve_on(&Shape::of(circuit), circuit, setting, before)
+}
+
+/// [`solve`], with the `shape` of the same circuit at hand.
+pub(super) fn solve_on(shape: &Shape, circuit: &Circuit, setting: &Setting, before: Option<&Solution>) -> Solution {
+    let closed = shape.closed(circuit, setting);
     let mut joined = Joined::new(circuit.points);
-    for (ends, _) in &links {
+    for ((ends, _), _) in shape.links.iter().zip(&closed).filter(|(_, closed)| **closed) {
         joined.join(ends[0], ends[1]);
     }
     let nodes: Vec<usize> = (0..circuit.points).map(|p| joined.root(p)).collect();
 
     let mut feeding = before.map(|b| b.feeding.clone()).unwrap_or_default();
     feeding.resize(circuit.devices.len(), Feeding::default());
-    // One supply may feed the next, so a load takes as many turns to be felt at the first of them.
-    let mut turns = 10 + circuit.devices.iter().filter(|d| matches!(d.kind, Some(Kind::Supply(_) | Kind::Drive(_)))).count();
+    let mut turns = shape.turns;
     // The return inside each mains, and inside each drive by its device.
-    let has_drives = circuit.devices.iter().any(|d| matches!(d.kind, Some(Kind::Drive(_))));
-    let inside = circuit.mains.len() + if has_drives { circuit.devices.len() } else { 0 };
-    let sources = signals::sources(circuit);
+    let inside = circuit.mains.len() + if shape.has_drives { circuit.devices.len() } else { 0 };
+    let sources = &shape.sources;
     let mut loops: Vec<Loop> = before.map(|b| b.loops.iter().map(|l| l.again()).collect()).unwrap_or_default();
     loops.resize(sources.len(), Loop::default());
-    if !sources.is_empty() {
-        turns += 20;
-    }
     loop {
-        let placed = branches(circuit, setting, &nodes, &feeding, sources.iter().zip(&loops));
+        let placed = branches(shape, circuit, setting, &nodes, &feeding, &loops);
         let branches: Vec<Branch> = placed.iter().map(|p| p.branch).collect();
         let (volts, islands) = node_volts(circuit.points + inside, &branches, &returns(&placed));
         let currents: Vec<Parts> = placed.iter().map(|p| p.branch.current(&volts)).collect();
-        let now = feeding_now(circuit, &nodes, &volts, &placed, &currents, &feeding);
+        let now = feeding_now(shape, circuit, &nodes, &volts, &placed, &currents, &feeding);
         let mut through: Vec<Option<Parts>> = vec![None; sources.len()];
         for (p, current) in placed.iter().zip(&currents) {
             if let Some(slot) = p.signal.and_then(|i| through.get_mut(i)) {
@@ -347,23 +350,11 @@ pub fn solve(circuit: &Circuit, setting: &Setting, before: Option<&Solution>) ->
         let held: Vec<Loop> = sources.iter().zip(&loops).zip(through).map(|((s, l), c)| signals::next(s, setting, l, c)).collect();
         turns -= 1;
         if turns == 0 || (settled(&now, &feeding) && signals::settled(&held, &loops)) {
-            return read(circuit, &links, nodes, &volts, islands, &placed, &currents, now, held);
+            return read(shape, circuit, &closed, nodes, &volts, islands, &placed, &currents, now, held);
         }
         feeding = now;
         loops = held;
     }
-}
-
-/// Everything that joins two points at this moment.
-fn links(circuit: &Circuit, setting: &Setting) -> Vec<([Point; 2], Link)> {
-    let wires = circuit.wires.iter().enumerate().filter(|(i, _)| !setting.is_cut(*i)).map(|(i, w)| (w.ends, Link::Wire(i)));
-    let joins = circuit.joins.iter().enumerate().map(|(i, ends)| (*ends, Link::Join(i)));
-    // Nobody knows what a device with no kind does, so it lets nothing through.
-    let ways = circuit.devices.iter().enumerate().filter(|(_, device)| device.kind.is_some()).flat_map(|(d, device)| {
-        let closed = device.ways.iter().enumerate().filter(move |(w, way)| setting.is_closed(d, *w, way.closed_at_rest));
-        closed.map(move |(w, way)| (way.ends, Link::Way(d, w)))
-    });
-    wires.chain(joins).chain(ways).filter(|(ends, _)| ends.iter().all(|p| *p < circuit.points)).collect()
 }
 
 /// The figure, when it says something.
@@ -432,9 +423,7 @@ pub(super) fn drawing(device: &Device) -> Vec<(Rated, Vec<[Point; 2]>)> {
 }
 
 /// Every load and every live source, between the nodes.
-fn branches<'s>(
-    circuit: &Circuit, setting: &Setting, nodes: &[usize], feeding: &[Feeding], signals: impl Iterator<Item = (&'s Source, &'s Loop)>,
-) -> Vec<Placed> {
+fn branches(shape: &Shape, circuit: &Circuit, setting: &Setting, nodes: &[usize], feeding: &[Feeding], loops: &[Loop]) -> Vec<Placed> {
     let mut out = Vec::new();
     let mut place = |what: What, ends: [Point; 2], siemens: f64, lifts: Parts| {
         if let (Some(a), Some(b)) = (nodes.get(ends[0]), nodes.get(ends[1])) {
@@ -442,7 +431,7 @@ fn branches<'s>(
             out.push(Placed { what, points: [Some(ends[0]), Some(ends[1])], branch, signal: None });
         }
     };
-    for (d, device) in circuit.devices.iter().enumerate() {
+    for (d, (device, lies)) in circuit.devices.iter().zip(&shape.lies).enumerate() {
         let takes = setting.takes.get(d).copied().unwrap_or(1.0);
         if let Some(Kind::Supply(supply)) = &device.kind {
             let was = feeding.get(d).copied().unwrap_or_default();
@@ -453,16 +442,13 @@ fn branches<'s>(
                 place(What::Output(d), supply.output, SOURCE, lifts);
             }
         }
-        if let Some(Kind::Drive(drive)) = &device.kind {
+        for pair in &lies.fed {
             let was = feeding.get(d).copied().unwrap_or_default();
-            drive.fed_between().into_iter().for_each(|pair| place(What::Input(d), pair, IDLE + was.siemens, [0.0; 3]));
+            place(What::Input(d), *pair, IDLE + was.siemens, [0.0; 3]);
         }
         if takes > 0.0 {
-            for (rated, ends) in drawing(device) {
-                let (each, known) = siemens(&rated, ends.len() > 1);
-                for pair in ends {
-                    place(What::Load(d, known), pair, each * takes, [0.0; 3]);
-                }
+            for load in &lies.draws {
+                place(What::Load(d, load.known), load.ends, load.siemens * takes, [0.0; 3]);
             }
         }
     }
@@ -488,7 +474,7 @@ fn branches<'s>(
             }
         }
     }
-    for (i, (source, held)) in signals.enumerate() {
+    for (i, (source, held)) in shape.sources.iter().zip(loops).enumerate() {
         let ends = source.branch_ends();
         if let (Some(a), Some(b), Some((siemens, lifts))) = (nodes.get(ends[0]), nodes.get(ends[1]), source.branch(setting, held)) {
             let what = if source.is_source() { What::Signal } else { What::Load(source.device, true) };
@@ -508,13 +494,15 @@ fn returns(placed: &[Placed]) -> Vec<usize> {
 }
 
 /// What each supply and each drive is towards its input, from what it gives.
-fn feeding_now(circuit: &Circuit, nodes: &[usize], volts: &[Parts], placed: &[Placed], currents: &[Parts], before: &[Feeding]) -> Vec<Feeding> {
+fn feeding_now(
+    shape: &Shape, circuit: &Circuit, nodes: &[usize], volts: &[Parts], placed: &[Placed], currents: &[Parts], before: &[Feeding],
+) -> Vec<Feeding> {
     let across = |ends: [Point; 2]| match (nodes.get(ends[0]), nodes.get(ends[1])) {
         (Some(a), Some(b)) => plus(volts[*a], volts[*b], -1.0),
         _ => [0.0; 3],
     };
     let mut out = vec![Feeding::default(); circuit.devices.len()];
-    for (device, now) in circuit.devices.iter().zip(&mut out) {
+    for ((device, lies), now) in circuit.devices.iter().zip(&shape.lies).zip(&mut out) {
         if let Some(Kind::Supply(supply)) = &device.kind {
             let input = across(supply.input);
             let ac = input[0].hypot(input[1]);
@@ -522,9 +510,7 @@ fn feeding_now(circuit: &Circuit, nodes: &[usize], volts: &[Parts], placed: &[Pl
                 now.angle = [input[0] / ac, input[1] / ac];
             }
         }
-        if let Some(Kind::Drive(drive)) = &device.kind {
-            now.volts = drive.fed_between().into_iter().map(|pair| size(across(pair))).fold(0.0, f64::max);
-        }
+        now.volts = lies.fed.iter().map(|pair| size(across(*pair))).fold(0.0, f64::max);
     }
     let mut watts_of: BTreeMap<usize, f64> = BTreeMap::new();
     for (p, current) in placed.iter().zip(currents) {
@@ -546,10 +532,8 @@ fn feeding_now(circuit: &Circuit, nodes: &[usize], volts: &[Parts], placed: &[Pl
         }
     }
     for (d, watts) in watts_of {
-        if let Some(Kind::Drive(drive)) = &circuit.devices[d].kind {
-            let squares: f64 = drive.fed_between().into_iter().map(|pair| size(across(pair)).powi(2)).sum();
-            out[d].siemens = if out[d].volts >= CLEAR_VOLTS { watts.max(0.0) / squares } else { before[d].siemens };
-        }
+        let squares: f64 = shape.lies[d].fed.iter().map(|pair| size(across(*pair)).powi(2)).sum();
+        out[d].siemens = if out[d].volts >= CLEAR_VOLTS { watts.max(0.0) / squares } else { before[d].siemens };
     }
     out
 }
@@ -568,7 +552,7 @@ fn settled(now: &[Feeding], before: &[Feeding]) -> bool {
 
 /// What a person reads off a solved circuit.
 fn read(
-    circuit: &Circuit, links: &[([Point; 2], Link)], nodes: Vec<usize>, volts: &[Parts], islands: Vec<Option<usize>>, placed: &[Placed],
+    shape: &Shape, circuit: &Circuit, closed: &[bool], nodes: Vec<usize>, volts: &[Parts], islands: Vec<Option<usize>>, placed: &[Placed],
     currents: &[Parts], feeding: Vec<Feeding>, loops: Vec<Loop>,
 ) -> Solution {
     let partial = partial(circuit, &nodes, placed, currents);
@@ -633,7 +617,7 @@ fn read(
     for ((d, _), line) in &lines {
         out.devices[*d].amps = out.devices[*d].amps.max(size(*line));
     }
-    link_currents(circuit, links, placed, currents, volts, &leaves, &mut out);
+    link_currents(shape, circuit, closed, placed, currents, volts, leaves, &mut out);
     out
 }
 
@@ -683,16 +667,10 @@ fn partial(circuit: &Circuit, nodes: &[usize], placed: &[Placed], currents: &[Pa
 
 /// The current of each link: every node is walked from where its current comes in, and a link carries what leaves beyond it.
 fn link_currents(
-    circuit: &Circuit, links: &[([Point; 2], Link)], placed: &[Placed], currents: &[Parts], volts: &[Parts], leaves: &[(Parts, bool)],
+    shape: &Shape, circuit: &Circuit, closed: &[bool], placed: &[Placed], currents: &[Parts], volts: &[Parts], mut leaves: Vec<(Parts, bool)>,
     out: &mut Solution,
 ) {
-    let mut at: Vec<Vec<(Point, usize)>> = vec![Vec::new(); circuit.points];
-    for (i, (ends, _)) in links.iter().enumerate() {
-        at[ends[0]].push((ends[1], i));
-        at[ends[1]].push((ends[0], i));
-    }
     let mut seen = vec![false; circuit.points];
-    let mut leaves = leaves.to_vec();
     for start in starts(circuit, placed, currents, volts, &out.nodes) {
         if std::mem::replace(&mut seen[start], true) {
             continue;
@@ -700,8 +678,8 @@ fn link_currents(
         let mut walked: Vec<(Point, Point, usize)> = Vec::new();
         let mut next = VecDeque::from([start]);
         while let Some(from) = next.pop_front() {
-            for (to, link) in &at[from] {
-                if !std::mem::replace(&mut seen[*to], true) {
+            for (to, link) in &shape.beside[from] {
+                if closed[*link] && !std::mem::replace(&mut seen[*to], true) {
                     walked.push((from, *to, *link));
                     next.push_back(*to);
                 }
@@ -711,7 +689,7 @@ fn link_currents(
             let (beyond, complete) = leaves[to];
             leaves[from].0 = plus(leaves[from].0, beyond, 1.0);
             leaves[from].1 &= complete;
-            let (ends, link) = links[link];
+            let (ends, link) = shape.links[link];
             let ahead = ends[0] == from;
             let amps = plus([0.0; 3], beyond, if ahead { 1.0 } else { -1.0 });
             let some = size(amps) > NO_AMPS;

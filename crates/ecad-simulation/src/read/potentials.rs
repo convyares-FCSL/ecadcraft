@@ -40,8 +40,8 @@
 //!   contact leads to it; or the terminals or the plug it comes in at from outside, which make it a supply of its own.
 //! - A potential comes into a net at one point ([`Potentials::entry`]), so that a wire that is cut takes away what is past it.
 //! - **A mains named only behind its main switch** or a breaker comes in ahead of that, where the drawing begins
-//!   ([`Potentials::front`]). What is ahead has no name of its own. Of a switch, which has no supply side stored, ahead is what is
-//!   drawn first. The potential drawn again elsewhere is then fed from behind the switch.
+//!   ([`Potentials::front`]). What is ahead has no name of its own. Of a switch, which has no supply side stored, that is what
+//!   is at its first end, and at its second when it is drawn before the name. The potential drawn again elsewhere is then fed from behind the switch.
 //! - **A line that nothing feeds** has no supply typed, and nothing that makes one leads to it. It is told, and nothing is assumed.
 //!   One that another of these leads to, through a breaker, is dead because of that one and is not told beside it.
 //! - **A supply assumed for a trial** ([`super::Assumed`]) is that of the potentials that follow the incoming supply, whatever is
@@ -49,13 +49,15 @@
 //!   of the table, with the returns that no supply of the drawing makes.
 
 mod fed_side;
+mod incoming_lines;
 mod led;
 
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_model::connectivity::source::supply_output;
 use ecad_model::connectivity::supply::Supply;
-use ecad_model::connectivity::wiring::{PotentialDef, PotentialKind, net_potential};
+use ecad_model::connectivity::wiring::{PotentialDef, PotentialKind};
 use ecad_model::objects::devices::Protection;
 use ecad_model::{ConnectionPointId, DeviceId, DeviceType, Document, NetKey, PointRole, PotentialId};
 
@@ -63,7 +65,8 @@ use super::super::gaps::{gaps, own_voltage_at};
 use super::super::model::{Circuit, Device, Kind, Mains, MainsLine, Moves, Part, Point, Unknown, Volts};
 use super::super::solve::drawing;
 use super::leads::{Arrival, Drawn, Lead, Leads};
-use super::{Doubt, Is, Joins, Place, Source, Supposed, TakenFor};
+use super::steps::{Step, count};
+use super::{Doubt, Is, Joins, Place, Source, Supposed, TakenFor, Where};
 use ecad_electrical::circuits::{incoming, trace};
 use fed_side::{FedSides, Pole};
 use led::LedTo;
@@ -114,6 +117,11 @@ struct Potentials<'s, 'd> {
     made: BTreeSet<NetKey>,
     /// The outputs of what makes a voltage, whatever the drawing stores it as.
     outputs: BTreeSet<ConnectionPointId>,
+    /// The nets on each device that a potential is typed as fed by, and those at its outputs.
+    on_feeder: BTreeMap<DeviceId, BTreeSet<NetKey>>,
+    out_of_feeder: BTreeMap<DeviceId, BTreeSet<NetKey>>,
+    /// Where a potential comes into the nets that were asked for ([`Potentials::entry`]).
+    entries: RefCell<BTreeMap<NetKey, Option<ConnectionPointId>>>,
     /// The potential of each net; none for a signal.
     potential_on: BTreeMap<NetKey, PotentialId>,
     /// Which side of each breaker and switch is fed.
@@ -122,11 +130,13 @@ struct Potentials<'s, 'd> {
     leads: Leads,
     /// The nets at the other side of the main poles of the switches and breakers on each net; of a breaker from the side that is not fed only.
     ahead: BTreeMap<NetKey, BTreeSet<NetKey>>,
-    /// Of those pairs, behind and ahead, the ones of a device with a supply side.
+    /// Of those pairs, behind and ahead, the ones that go from the load side of a device, or from its second end where it stores no sides.
     sided: BTreeSet<(NetKey, NetKey)>,
     /// The nets on each device nothing is known of, or a part of one, but for returns and earths.
     unknown: Vec<BTreeSet<NetKey>>,
     unknown_parts: Vec<Part>,
+    /// Which of them are on each net.
+    unknown_at: BTreeMap<NetKey, Vec<usize>>,
     /// Its points.
     unknown_points: BTreeMap<ConnectionPointId, usize>,
     /// The nets with a voltage of their own that no name feeds, with what contacts lead to from there.
@@ -210,58 +220,12 @@ fn volts(p: &PotentialDef, s: Supply, n: usize) -> Volts {
     }
 }
 
-/// The potentials that net `n` carries: by its wires, and by the arrows that come to it. More than one where they are joined.
-pub(super) fn carried(doc: &Document, n: Option<NetKey>) -> Vec<&PotentialDef> {
-    let Some(net) = n.and_then(|n| doc.connectivity().net(n)) else { return Vec::new() };
-    let wiring = &doc.settings().wiring;
-    let ids: BTreeSet<PotentialId> =
-        net.potentials.keys().copied().chain(net.names.iter().filter_map(|name| Some(wiring.potential(name)?.id))).collect();
-    wiring.potentials.iter().filter(|p| ids.contains(&p.id)).collect()
-}
-
 /// What a line or a way back is known to belong to.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Owner {
     Incoming,
     /// The supply that is drawn, or what it is typed as fed by.
     Device(DeviceId),
-}
-
-/// How the ways back of a supply were found.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Ties {
-    /// The drawing or the table says it.
-    Known,
-    /// Nothing says whose they are.
-    Free,
-    /// They belong to another supply.
-    Anothers,
-}
-
-/// A supply that comes in.
-struct Incoming<'p> {
-    supply: Supply,
-    owner: Option<Owner>,
-    returns: Vec<PotentialId>,
-    ties: Ties,
-    lines: Vec<&'p PotentialDef>,
-}
-
-/// Whether way back `p` is one for DC where `s` is DC, or for AC where it is AC: by the supply typed for it, else by its kind.
-fn is_alike(p: &PotentialDef, s: Supply) -> bool {
-    p.supply.map_or(p.kind == Some(PotentialKind::Dc0V), is_dc) == is_dc(s)
-}
-
-/// Those of the ways back `all` that suit the supply `s` best: with the same typed, else with none, else with another.
-fn first_of(s: Supply, all: &[&PotentialDef]) -> Vec<PotentialId> {
-    let those = |is: &dyn Fn(&PotentialDef) -> bool| all.iter().filter(|p| is(p)).map(|p| p.id).collect::<Vec<_>>();
-    let tiers = [
-        those(&|p| p.supply == Some(s)),
-        those(&|p| p.supply.is_none() && is_alike(p, s)),
-        those(&|p| p.supply.is_some() && is_alike(p, s)),
-        those(&|p| p.supply.is_none()),
-    ];
-    tiers.into_iter().find(|t| !t.is_empty()).unwrap_or_default()
 }
 
 impl<'s, 'd> Potentials<'s, 'd> {
@@ -274,13 +238,13 @@ impl<'s, 'd> Potentials<'s, 'd> {
         let mut nets: BTreeMap<PotentialId, Vec<NetKey>> = BTreeMap::new();
         let mut potential_on: BTreeMap<NetKey, PotentialId> = BTreeMap::new();
         for (_, n, net) in &all {
-            let is_signal = |id| doc.settings().wiring.by_id(id).is_some_and(|p| p.kind == Some(PotentialKind::Signal));
-            if let Some(id) = net_potential(doc, net).id.filter(|id| !is_signal(*id)) {
+            let is_signal = |p: &PotentialDef| p.kind == Some(PotentialKind::Signal);
+            if let Some(own) = source.table.on(net).filter(|p| !is_signal(p)) {
+                let id = own.id;
                 nets.entry(id).or_default().push(*n);
                 potential_on.insert(*n, id);
                 // Where a way back or an earth is joined to something else the net is both.
-                let own_feeds = doc.settings().wiring.by_id(id).is_some_and(is_line);
-                let others = carried(doc, Some(*n)).into_iter().filter(|p| p.id != id && !is_signal(p.id) && !(own_feeds && is_line(p)));
+                let others = source.table.carried(Some(*n)).into_iter().filter(|p| p.id != id && !is_signal(p) && !(is_line(own) && is_line(p)));
                 others.for_each(|p| nets.entry(p.id).or_default().push(*n));
             }
         }
@@ -322,6 +286,10 @@ impl<'s, 'd> Potentials<'s, 'd> {
             sided: BTreeSet::new(),
             unknown: Vec::new(),
             unknown_parts: gaps.iter().map(|gap| gap.part).collect(),
+            unknown_at: BTreeMap::new(),
+            on_feeder: BTreeMap::new(),
+            out_of_feeder: BTreeMap::new(),
+            entries: RefCell::default(),
             unknown_points: BTreeMap::new(),
             apart: BTreeSet::new(),
             led: BTreeSet::new(),
@@ -334,7 +302,14 @@ impl<'s, 'd> Potentials<'s, 'd> {
         out.ways_in = all.iter().filter_map(|(_, n, _)| Some((*n, out.first_way_in(*n)?))).collect();
         let (poles, contacts) = poles_and_contacts(source, circuit, &ids);
         let loads: BTreeSet<NetKey> = circuit.devices.iter().flat_map(draws_at).filter_map(net_at).collect();
-        out.sides = out.fed_sides(&poles, &contacts, &loads);
+        let feeders: BTreeSet<DeviceId> = out.table().iter().filter_map(|p| out.fed_by(p)).collect();
+        let points = |c: DeviceId| doc.connection_points_of(c).map(|(t, _)| t);
+        out.on_feeder = feeders.iter().map(|c| (*c, points(*c).filter_map(net_of).collect())).collect();
+        out.sides = out.fed_sides(&poles, &contacts, loads);
+        out.entries.borrow_mut().clear();
+        let gives = |t: &ConnectionPointId| out.role(*t) == Some(PointRole::Output) || out.outputs.contains(t);
+        let out_of_feeder = feeders.iter().map(|c| (*c, points(*c).filter(gives).filter_map(net_of).collect())).collect();
+        out.out_of_feeder = out_of_feeder;
 
         let mut leads = Leads::default();
         for [from, to] in inside {
@@ -360,9 +335,8 @@ impl<'s, 'd> Potentials<'s, 'd> {
                     && isolates
                 {
                     ahead.entry(b).or_default().insert(a);
-                    if has_sides {
-                        sided.insert((b, a));
-                    } else {
+                    sided.insert((b, a));
+                    if !has_sides {
                         ahead.entry(a).or_default().insert(b);
                     }
                 }
@@ -396,14 +370,14 @@ impl<'s, 'd> Potentials<'s, 'd> {
 
     /// The potential of net `n`.
     fn on(&self, n: NetKey) -> Option<&PotentialDef> {
-        self.source.doc.settings().wiring.by_id(*self.potential_on.get(&n)?)
+        self.source.table.row(*self.potential_on.get(&n)?)
     }
 
     /// Whether an arrow with the name of its potential comes to net `n`: it is drawn again there.
     fn is_drawn_again(&self, n: NetKey) -> bool {
         let doc = &self.source.doc;
         let (Some(net), Some(own)) = (doc.connectivity().net(n), self.on(n)) else { return false };
-        net.names.iter().any(|name| doc.settings().wiring.potential(name).is_some_and(|p| p.id == own.id))
+        net.names.iter().any(|name| self.source.table.named(name).is_some_and(|p| p.id == own.id))
     }
 
     /// Takes in the devices nothing is known of, each by its points. Each leads from its nets to the others of the same potential, and by nets
@@ -415,10 +389,14 @@ impl<'s, 'd> Potentials<'s, 'd> {
             self.unknown.push(nets);
         }
         let mut pairs: Vec<(NetKey, NetKey, Option<Part>)> = Vec::new();
+        let mut comes_in: BTreeMap<NetKey, bool> = BTreeMap::new();
         for (nets, part) in self.unknown.iter().zip(&self.unknown_parts) {
             for (a, b) in nets.iter().flat_map(|a| nets.iter().map(move |b| (*a, *b))).filter(|(a, b)| a != b) {
                 let leads = match (self.on(a), self.on(b)) {
-                    (Some(p), Some(q)) => p.id == q.id && !(self.is_drawn_again(b) || (!is_line(q) && self.first_way_in(b).is_some())),
+                    (Some(p), Some(q)) => {
+                        p.id == q.id
+                            && !(self.is_drawn_again(b) || (!is_line(q) && *comes_in.entry(b).or_insert_with(|| self.first_way_in(b).is_some())))
+                    }
                     (Some(p), None) | (None, Some(p)) => is_line(p) && !self.is_drawn_again(b),
                     (None, None) => true,
                 };
@@ -427,6 +405,9 @@ impl<'s, 'd> Potentials<'s, 'd> {
         }
         let mut unknown = std::mem::take(&mut self.unknown);
         unknown.iter_mut().for_each(|nets| nets.retain(|n| self.on(*n).is_none_or(is_line)));
+        for (i, n) in unknown.iter().enumerate().flat_map(|(i, nets)| nets.iter().map(move |n| (i, *n))) {
+            self.unknown_at.entry(n).or_default().push(i);
+        }
         self.unknown = unknown;
         pairs
     }
@@ -435,6 +416,7 @@ impl<'s, 'd> Potentials<'s, 'd> {
     /// here from there, so nothing comes in at it.
     fn is_led_through(&self, n: NetKey, t: ConnectionPointId) -> bool {
         let id = |n: NetKey| self.on(n).map(|p| p.id);
+        count(Step::Sides, 1);
         let nets = self.unknown_points.get(&t).and_then(|i| self.unknown.get(*i));
         nets.is_some_and(|nets| nets.iter().any(|m| *m != n && (id(*m).is_none() || id(*m) == id(n))))
     }
@@ -445,9 +427,10 @@ impl<'s, 'd> Potentials<'s, 'd> {
         let mut open: Vec<NetKey> = own.into_iter().filter(|n| !self.made.contains(n) && !self.is_drawn_again(*n)).collect();
         open.extend(gives.into_iter().filter(|n| !self.made.contains(n) && self.comes_in_at(*n).is_none()));
         let mut apart: BTreeSet<NetKey> = open.iter().copied().collect();
+        let mut fed: BTreeMap<NetKey, bool> = BTreeMap::new();
         while let Some(n) = open.pop() {
             for m in self.leads.beside(n) {
-                if !apart.contains(&m) && !self.leads.has_way_in(m) && !self.is_fed_at(m) {
+                if !apart.contains(&m) && !self.leads.has_way_in(m) && !*fed.entry(m).or_insert_with(|| self.is_fed_at(m)) {
                     apart.insert(m);
                     open.push(m);
                 }
@@ -460,8 +443,8 @@ impl<'s, 'd> Potentials<'s, 'd> {
     fn comes_in_by(&self, p: &PotentialDef) -> bool {
         let Some(c) = self.way_in_of(p) else { return false };
         let doc = &self.source.doc;
-        let front = |n: &NetKey| self.front(*n).and_then(|t| doc.connection_points().get(&t)?.device());
-        self.nets_of(p).iter().any(|n| self.is_on(c, *n) || front(n) == Some(c))
+        let front = |n: &NetKey| self.front(*n).into_iter().any(|t| doc.connection_points().get(&t).and_then(|x| x.device()) == Some(c));
+        self.nets_of(p).iter().any(|n| self.on_feeder.get(&c).is_some_and(|on| on.contains(n)) || front(n))
     }
 
     /// Whether something that is known to have a supply side is fed at net `n`: a breaker, a power supply, or electronics.
@@ -550,110 +533,10 @@ impl<'s, 'd> Potentials<'s, 'd> {
         self.fed_by(p).or_else(made).map(Owner::Device)
     }
 
-    /// The conductors of each mains, and what is not known of their ways back.
-    fn mains(&self) -> (Vec<Vec<(PotentialId, Volts)>>, Vec<Doubt>) {
-        let drawn = |p: &&PotentialDef| !self.nets_of(p).is_empty();
-        let mut out: Vec<Incoming<'_>> = Vec::new();
-        let lines = || self.table().iter().filter(|p| self.comes_in(p));
-        if let Some(supply) = lines().find(|p| self.follows(p)).and_then(|p| self.supply_of(p)) {
-            let mut returns: Vec<PotentialId> =
-                self.table().iter().filter(|p| p.follows_incoming && p.goes_back()).filter(drawn).map(|p| p.id).collect();
-            if returns.is_empty() && !self.assumed_for.is_empty() {
-                let is_free = |p: &&PotentialDef| p.goes_back() && drawn(p) && !self.nets_of(p).iter().any(|n| self.made.contains(n));
-                returns = first_of(supply, &self.table().iter().filter(is_free).collect::<Vec<_>>());
-            }
-            let lines = lines().filter(|p| self.follows(p)).collect();
-            out.push(Incoming { supply, owner: Some(Owner::Incoming), returns, ties: Ties::Known, lines });
-        }
-        for p in lines().filter(|p| !self.follows(p)) {
-            // A phase that is not drawn still has its place beside the others.
-            let Some(supply) = p.supply.filter(|s| drawn(&p) || !is_dc(*s)) else { continue };
-            let owner = self.owner(p);
-            let (returns, ties) = self.returns_of(supply, owner);
-            let is_same = |x: &Incoming<'_>| {
-                let is_one_supply = match (x.supply, supply) {
-                    // Plus and minus with no 0 V drawn between them are the two sides of one.
-                    (Supply::Dc { nominal: a }, Supply::Dc { nominal: b }) => {
-                        returns.is_empty() && a.0.abs() == b.0.abs() && is_plus(p).is_some_and(|own| x.lines.iter().all(|l| is_plus(l) == Some(!own)))
-                    }
-                    (own, other) => own == other,
-                };
-                is_one_supply && x.returns == returns && x.owner == owner && x.lines.iter().all(|p| !self.follows(p))
-            };
-            match out.iter_mut().find(|x| is_same(x)) {
-                Some(x) => x.lines.push(p),
-                None => out.push(Incoming { supply, owner, returns, ties, lines: vec![p] }),
-            }
-        }
-        let doubts = self.doubt_returns(&mut out);
-        let conductors = |Incoming { supply, returns, mut lines, .. }: Incoming<'_>| {
-            // A table with more lines than the supply has phases (`L` beside `L1` to `L3`): those that are drawn count.
-            if lines.len() > 3 {
-                lines.retain(drawn);
-            }
-            let lines = lines.into_iter().enumerate().filter(|(_, p)| drawn(p)).map(|(n, p)| (p.id, volts(p, supply, n)));
-            let lines: Vec<_> = lines.collect();
-            (!lines.is_empty()).then(|| lines.into_iter().chain(returns.into_iter().map(|r| (r, Volts::default()))).collect())
-        };
-        (out.into_iter().filter_map(conductors).collect(), doubts)
-    }
-
-    /// The ways back that are drawn.
-    fn ways_back(&self) -> impl Iterator<Item = &PotentialDef> {
-        self.table().iter().filter(|p| p.goes_back() && !self.nets_of(p).is_empty())
-    }
-
-    /// The ways back of a line with the supply `s` of its own that belongs to `owner`.
-    fn returns_of(&self, s: Supply, owner: Option<Owner>) -> (Vec<PotentialId>, Ties) {
-        let of = |is_its: &dyn Fn(&PotentialDef) -> bool| first_of(s, &self.ways_back().filter(|p| is_alike(p, s) && is_its(p)).collect::<Vec<_>>());
-        let own = if owner.is_some() { of(&|p| self.owner(p) == owner) } else { Vec::new() };
-        if !own.is_empty() {
-            return (own, Ties::Known);
-        }
-        let free = of(&|p| self.owner(p).is_none());
-        if !free.is_empty() {
-            return (free, Ties::Free);
-        }
-        let anothers = of(&|_| true);
-        if !anothers.is_empty() {
-            return (anothers, Ties::Anothers);
-        }
-        (first_of(s, &self.ways_back().filter(|p| p.supply.is_none()).collect::<Vec<_>>()), Ties::Free)
-    }
-
-    /// What is not known of the ways back of `all`. Several supplies that could each have any of some ways back get all of these.
-    fn doubt_returns(&self, all: &mut [Incoming<'_>]) -> Vec<Doubt> {
-        let drawn = |x: &Incoming<'_>| x.lines.iter().find(|p| !self.nets_of(p).is_empty()).map(|p| p.id);
-        let shared: Vec<Vec<PotentialId>> = all
-            .iter()
-            .enumerate()
-            .map(|(i, x)| {
-                let meets =
-                    |other: &Incoming<'_>| other.ties == Ties::Free && drawn(other).is_some() && other.returns.iter().any(|r| x.returns.contains(r));
-                if x.ties != Ties::Free || !all.iter().enumerate().any(|(j, other)| i != j && meets(other)) {
-                    return Vec::new();
-                }
-                let could = self.ways_back().filter(|p| is_alike(p, x.supply) && self.owner(p).is_none());
-                could.filter(|p| p.supply.is_none_or(|own| own == x.supply)).map(|p| p.id).collect()
-            })
-            .collect();
-        let mut out = Vec::new();
-        for (x, could) in all.iter_mut().zip(shared) {
-            let Some(line) = drawn(x) else { continue };
-            if could.len() > 1 {
-                x.returns.clone_from(&could);
-                out.push(Doubt::SeveralReturns { line, returns: could });
-            } else if x.ties == Ties::Anothers {
-                out.push(Doubt::AnothersReturn { line, returns: x.returns.clone() });
-            }
-        }
-        out
-    }
-
     /// The nets that what opens leads to from the nets `from`, with them.
     fn past(&self, from: impl IntoIterator<Item = NetKey>) -> BTreeSet<NetKey> {
         let mut out: BTreeSet<NetKey> = from.into_iter().collect();
-        out.extend(self.leads.walk(out.iter().copied(), |lead| self.leads.goes_on(lead), |_| Vec::new()).into_keys());
+        out.extend(self.leads.walk(out.iter().copied()).into_keys());
         out
     }
 
@@ -669,17 +552,21 @@ impl<'s, 'd> Potentials<'s, 'd> {
         let first: BTreeMap<NetKey, (bool, bool, Place)> =
             nets.iter().map(|n| (*n, (!self.made.contains(n), is_behind(*n), self.place(*n)))).collect();
         nets.sort_by_key(|n| (first.get(n).map(|(made, behind, _)| (*made, *behind)), !self.leads.has_way_in(*n), first.get(n)));
-        let mut heads: Vec<NetKey> = Vec::new();
+        let mut heads: BTreeSet<NetKey> = BTreeSet::new();
         let mut covered: BTreeSet<NetKey> = BTreeSet::new();
         for n in &nets {
             if covered.contains(n) {
                 continue;
             }
             let past = self.past([*n]);
-            heads.retain(|h| !past.contains(h));
-            heads.push(*n);
+            count(Step::Heads, past.len());
+            past.iter().for_each(|h| _ = heads.remove(h));
+            heads.insert(*n);
             covered.extend(past);
         }
+        // In the order they were taken in, for those of one place.
+        nets.retain(|n| heads.contains(n));
+        let mut heads = nets;
         heads.sort_by_key(|n| first.get(n));
         heads
     }
@@ -690,20 +577,21 @@ impl<'s, 'd> Potentials<'s, 'd> {
     }
 
     /// Where the mains that is named on net `n` comes in ahead of the switches and breakers that `n` is behind. None when nothing
-    /// is drawn there for it to come in at, when that has a name or a supply of its own, and when it could be several places.
-    fn front(&self, n: NetKey) -> Option<ConnectionPointId> {
+    /// is drawn there for it to come in at, and when that has a name or a supply of its own. Of several places nothing says which it is, so it
+    /// comes in at them all: then none of the switches between them takes anything away, and that is told ([`super::past`]).
+    fn front(&self, n: NetKey) -> Vec<ConnectionPointId> {
         let doc = &self.source.doc;
         let nameless = |m: &NetKey| {
             let net = doc.connectivity().net(*m);
-            !self.made.contains(m) && net.is_some_and(|net| net_potential(doc, net).name.is_none())
+            !self.made.contains(m) && net.is_some_and(|net| self.source.table.is_nameless(net))
         };
         if self.made.contains(&n) {
-            return None;
+            return Vec::new();
         }
         let behind = self.place(n);
         let mut found: BTreeMap<NetKey, ConnectionPointId> = BTreeMap::new();
         let mut came_from: BTreeMap<NetKey, NetKey> = BTreeMap::new();
-        // Each net with whether every device on the way says itself which of its sides is ahead.
+        // Each net with whether every device on the way was gone through from behind.
         let mut open = vec![(n, true)];
         while let Some((at, known)) = open.pop() {
             if at != n
@@ -712,6 +600,7 @@ impl<'s, 'd> Potentials<'s, 'd> {
             {
                 found.insert(at, t);
             }
+            count(Step::Front, self.ahead.get(&at).map_or(0, BTreeSet::len));
             for m in self.ahead.get(&at).into_iter().flatten().filter(|m| **m != n && nameless(m)) {
                 if let std::collections::btree_map::Entry::Vacant(e) = came_from.entry(*m) {
                     e.insert(at);
@@ -727,8 +616,7 @@ impl<'s, 'd> Potentials<'s, 'd> {
                 at = *m;
             }
         }
-        let mut found = found.into_values();
-        found.next().filter(|_| found.next().is_none())
+        found.into_values().collect()
     }
 
     /// Join each net fed by the name of its potential to where that is made. The lines that nothing feeds.
@@ -742,14 +630,15 @@ impl<'s, 'd> Potentials<'s, 'd> {
             let heads = self.heads(&self.can_be_fed(self.nets_of(p)));
             let point = mains.get(&p.id).copied();
             if let (Some(point), Some(first)) = (point, heads.first().copied())
-                && self.front(first).is_some()
+                && !self.front(first).is_empty()
             {
                 // The others are the same potential drawn again: fed from behind the switch, but for one with a way in of its own.
                 for n in &heads {
-                    match self.front(*n).and_then(|t| self.source.at(t)) {
-                        Some(front) => joins.join(point, front),
-                        None => joins.chain(entry(first).into_iter().chain(entry(*n))),
+                    let fronts: Vec<Point> = self.front(*n).into_iter().filter_map(|t| self.source.at(t)).collect();
+                    if fronts.is_empty() {
+                        joins.chain(entry(first).into_iter().chain(entry(*n)));
                     }
+                    fronts.into_iter().for_each(|front| joins.join(point, front));
                 }
                 fed.extend(self.past(heads));
                 continue;
@@ -781,6 +670,7 @@ impl<'s, 'd> Potentials<'s, 'd> {
         };
         loop {
             let before = loose.len();
+            count(Step::Names, before);
             loose.retain(|(p, heads)| {
                 // A control or a safety potential waits for what feeds it.
                 let Some(from) = self.maker(p, heads, &fed).filter(|n| can_come_in(p) || fed.contains(n)) else { return true };
@@ -803,19 +693,22 @@ impl<'s, 'd> Potentials<'s, 'd> {
             is_line(p) && !mains.contains_key(&p.id) && !nets.is_empty() && !nets.iter().any(|n| fed.contains(n))
         };
         // One that another of them leads to is dead because of that one. One behind what nothing is known of is told with that.
-        let mut roots: Vec<&PotentialDef> = Vec::new();
+        let mut roots: BTreeSet<usize> = BTreeSet::new();
+        let mut root_on: BTreeMap<NetKey, Vec<usize>> = BTreeMap::new();
         let mut covered: BTreeSet<NetKey> = BTreeSet::new();
-        for p in self.table().iter().filter(is_unfed).filter(|p| !self.is_behind_unknown(p)) {
+        for (i, p) in self.table().iter().enumerate().filter(|(_, p)| is_unfed(p) && !self.is_behind_unknown(p)) {
             let nets = self.nets_of(p);
             if nets.iter().any(|n| covered.contains(n)) {
                 continue;
             }
             let past = self.past(nets.iter().copied());
-            roots.retain(|q| !self.nets_of(q).iter().any(|n| past.contains(n)));
-            roots.push(p);
+            count(Step::Names, past.len());
+            past.iter().flat_map(|n| root_on.get(n).into_iter().flatten()).for_each(|other| _ = roots.remove(other));
+            roots.insert(i);
+            nets.iter().for_each(|n| root_on.entry(*n).or_default().push(i));
             covered.extend(past);
         }
-        roots.into_iter().map(|p| p.id).collect()
+        roots.into_iter().filter_map(|i| self.table().get(i)).map(|p| p.id).collect()
     }
 
     /// Joins every earth to the others, and to the neutral where the project says that the two are bonded.
@@ -826,7 +719,7 @@ impl<'s, 'd> Potentials<'s, 'd> {
         joins.chain(self.table().iter().filter(is_earth).filter_map(first));
         let is_neutral = |p: &&PotentialDef| matches!(p.kind, Some(PotentialKind::Neutral | PotentialKind::Pen));
         let Some(bond) = doc.settings().wiring.bond(doc) else { return };
-        let there = carried(doc, doc.connectivity().net_of_connection_point(bond));
+        let there = self.source.table.carried(doc.connectivity().net_of_connection_point(bond));
         if !there.iter().all(|p| is_neutral(p) || is_earth(p)) {
             return;
         }
@@ -841,18 +734,15 @@ impl<'s, 'd> Potentials<'s, 'd> {
     fn maker(&self, p: &PotentialDef, heads: &[NetKey], fed: &BTreeSet<NetKey>) -> Option<NetKey> {
         let one = |nets: Vec<NetKey>| if let [n] = nets.as_slice() { Some(*n) } else { None };
         if let Some(c) = self.fed_by(p) {
-            let doc = &self.source.doc;
-            let outputs =
-                doc.connection_points_of(c).map(|(t, _)| t).filter(|t| self.role(*t) == Some(PointRole::Output) || self.outputs.contains(t));
-            let on: BTreeSet<NetKey> = outputs.filter_map(|t| doc.connectivity().net_of_connection_point(t)).collect();
-            // Of several outputs, the one on the potential itself.
-            let own: Vec<NetKey> = on.iter().copied().filter(|n| self.nets_of(p).contains(n)).collect();
+            count(Step::Names, self.nets_of(p).len());
+            let among = |nets: &[NetKey], on: &BTreeSet<NetKey>| one(nets.iter().copied().filter(|n| on.contains(n)).collect());
+            let on = self.out_of_feeder.get(&c)?;
             if on.is_empty() {
                 // A contact: the net of the potential that it leads to.
-                let on: BTreeSet<NetKey> = doc.connection_points_of(c).filter_map(|(t, _)| doc.connectivity().net_of_connection_point(t)).collect();
-                return one(heads.iter().copied().filter(|n| on.contains(n)).collect());
+                return among(heads, self.on_feeder.get(&c)?);
             }
-            return one(own).or_else(|| one(on.into_iter().collect()));
+            // Of several outputs, the one on the potential itself.
+            return among(self.nets_of(p), on).or_else(|| on.first().copied().filter(|_| on.len() == 1));
         }
         let of = |known: &BTreeSet<NetKey>| one(heads.iter().copied().filter(|n| known.contains(n)).collect());
         of(fed).or_else(|| of(&self.made)).or_else(|| of(&self.led_at))
@@ -861,37 +751,51 @@ impl<'s, 'd> Potentials<'s, 'd> {
     /// What the lines were taken for where it could be otherwise. `mains`: the potentials that come in.
     fn supposed(&self, mains: &BTreeMap<PotentialId, Point>) -> Vec<Supposed> {
         let mut out = Vec::new();
+        let mut told: BTreeMap<PotentialId, Vec<Supposed>> = BTreeMap::new();
+        self.sides.told.iter().for_each(|s| told.entry(s.line).or_default().push(*s));
         for p in self.table().iter().filter(|p| is_line(p)) {
             out.extend(self.unsure.get(&p.id).filter(|_| p.supply.is_some()));
             let nets = self.can_be_fed(self.nets_of(p));
             let is_there = mains.contains_key(&p.id) || nets.iter().any(|n| self.made.contains(n));
-            if is_there || self.led.contains(&p.id) {
-                out.extend(self.sides.told.iter().filter(|s| s.line == p.id));
+            // What feeds the line is known, or typed.
+            if is_there || self.led.contains(&p.id) || self.fed_by(p).is_some() {
+                out.extend(told.get(&p.id).into_iter().flatten());
             }
             if !is_there || nets.len() < 2 {
                 continue;
             }
             // Its name drawn again behind a contact it feeds itself.
             let heads = self.heads(&nets);
-            let behind = self.leads.walk(heads.iter().copied(), |lead| self.leads.goes_on(lead), |_| Vec::new());
+            let behind = self.leads.walk(heads.iter().copied());
             let again = nets.iter().filter(|n| self.is_drawn_again(**n)).filter_map(|n| Some((*n, *behind.get(n)?)));
             let unsure = again.filter(|(_, how)| !how.known).filter_map(|(n, how)| Some((n, how.by?)));
-            out.extend(unsure.map(|(n, by)| Supposed { line: p.id, taken: TakenFor::BehindItself, by, at: self.entry(n) }));
+            out.extend(unsure.map(|(n, by)| Supposed { line: p.id, taken: TakenFor::BehindItself, by, at: self.entry(n).map(Where::One) }));
         }
         out
     }
 
     /// Whether line `p` has what comes through a device nothing is known of, or a voltage of its own.
     fn is_behind_unknown(&self, p: &PotentialDef) -> bool {
-        let at = |n: &NetKey| self.led_at.contains(n) && self.unknown.iter().any(|nets| nets.contains(n));
+        let at = |n: &NetKey| self.led_at.contains(n) && self.unknown_at.contains_key(n);
         self.led.contains(&p.id) && self.nets_of(p).iter().any(|n| self.apart.contains(n) || at(n))
     }
 
     /// Where a potential comes into net `n`: at what feeds it there; else where the drawing first has it come in, by an arrow or
     /// at a terminal, a plug or a device the drawing ends at; else where the net's wires start.
     fn entry(&self, n: NetKey) -> Option<ConnectionPointId> {
+        if let Some(known) = self.entries.borrow().get(&n) {
+            return *known;
+        }
+        let entry = self.first_entry(n);
+        self.entries.borrow_mut().insert(n, entry);
+        entry
+    }
+
+    /// [`Potentials::entry`], worked out.
+    fn first_entry(&self, n: NetKey) -> Option<ConnectionPointId> {
         let doc = &self.source.doc;
         let net = doc.connectivity().net(n)?;
+        count(Step::Names, net.connection_points.len());
         let feeds = |t: &&ConnectionPointId| self.outputs.contains(*t) || self.is_load_side(**t);
         if let Some(t) = net.connection_points.iter().find(feeds) {
             return Some(*t);
@@ -912,6 +816,7 @@ impl<'s, 'd> Potentials<'s, 'd> {
     fn first_way_in(&self, n: NetKey) -> Option<(Place, ConnectionPointId)> {
         let doc = &self.source.doc;
         let net = doc.connectivity().net(n)?;
+        count(Step::Names, net.connection_points.len());
         let ends = self.ends(n);
         let place = |t: ConnectionPointId| self.source.drawn_at(t).map(|(place, ..)| place);
         let comes_in = net.connection_points.iter().filter_map(|t| match doc.connection_points().get(t).and_then(|x| x.device()) {

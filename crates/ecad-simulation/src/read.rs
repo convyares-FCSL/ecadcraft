@@ -21,6 +21,8 @@
 //!   itself, and never kept in the project.
 //! - **What brings the current back** to a supply is told where the drawing leaves it open ([`Read::doubts`]): several 0 V that no one says the
 //!   supply of, and a line that meets earth with nothing that leads back from there.
+//! - **What opens and takes nothing away** is told ([`past`]), whatever rule of the reading led to that: in [`Read::supposed`], or in
+//!   [`Read::doubts`] where the name that leads past it is no potential.
 //! - A device drawn only on pages without checks and references (Plain ones), or with no connection points, is left out.
 //!
 //! Excluded: what the circuit does ([`super::solve`], [`super::run`]).
@@ -30,7 +32,10 @@ mod devices;
 mod doubts;
 mod earthed;
 mod leads;
+mod past;
 mod potentials;
+pub mod steps;
+mod table;
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -46,6 +51,8 @@ pub use behind::Behind;
 pub use doubts::Doubt;
 use ecad_electrical::checks::Sentence;
 use ecad_electrical::circuits::paths::Paths;
+use past::{Made, Past};
+use table::Table;
 
 /// What a point of the circuit is in the drawing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -64,15 +71,41 @@ pub struct Assumed {
     pub incoming: Option<Supply>,
 }
 
+/// Where on the drawing something is that is told of a line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Where {
+    One(ConnectionPointId),
+    /// Two places that are joined by a name.
+    Both([ConnectionPointId; 2]),
+}
+
+impl Where {
+    pub fn first(self) -> ConnectionPointId {
+        match self {
+            Where::One(at) | Where::Both([at, _]) => at,
+        }
+    }
+
+    pub fn all(self) -> impl Iterator<Item = ConnectionPointId> {
+        let second = if let Where::Both([_, second]) = self { Some(second) } else { None };
+        std::iter::once(self.first()).chain(second)
+    }
+
+    /// The names of the places, one after the other. `name` gives that of a point.
+    pub fn words(self, name: impl Fn(ConnectionPointId) -> String) -> String {
+        self.all().map(name).collect::<Vec<_>>().join(", ")
+    }
+}
+
 /// What a line was taken for where the drawing could mean something else as well.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Supposed {
     pub line: PotentialId,
     pub taken: TakenFor,
-    /// The device whose contact leads to it, or could, or the breaker or switch it is at both sides of.
+    /// The device whose contact leads to it, or could, or what it is at both sides of.
     pub by: Part,
     /// Where on the drawing.
-    pub at: Option<ConnectionPointId>,
+    pub at: Option<Where>,
 }
 
 impl Supposed {
@@ -92,7 +125,7 @@ impl Supposed {
                 "{line} is taken to come in at {at} and to go on from there through {by}, though the supply could come to the other side of that as well. If it does, type what {line} is fed by in the potentials table: the terminals or the plug it comes in at. Or give the two sides names of their own, and type {by} as what feeds the one behind it",
             ),
             TakenFor::PastIt => Sentence::new(
-                "{line} is drawn by its name at both sides of {by}, also at {at}, so the name leads past {by} and nothing goes dead when that is off. Give the line at one side a name of its own",
+                "The name {line} joins {at} past {by}, so opening {by} takes nothing away. Give the line at one of these places a name of its own. If they are terminals, one where it comes in and one where it goes out, type what {line} is fed by in the potentials table: the terminals or the plug it comes in at",
             ),
         };
         sentence.with("line", line).with("by", by).with("at", at)
@@ -111,7 +144,7 @@ ecad_model::word_enum! {
         BehindItself,
         /// It comes in at one side of a breaker, a fuse or a switch and goes on through that, though it could come in at the other.
         FedHere,
-        /// Its name is drawn at both sides of a breaker, a fuse or a switch, and leads past that.
+        /// Its name leads past something that opens, which then takes nothing away.
         PastIt,
     }
 }
@@ -127,9 +160,10 @@ pub struct Read {
     /// of them is not listed.
     pub unfed: Vec<PotentialId>,
     /// The lines that could be fed otherwise than they were taken for, in the order of the potentials table. Typed as fed by a device
-    /// one is settled, and not here any more.
+    /// one is settled, and not here any more, but for a line whose name leads past something that opens: that is told as long as it does.
     pub supposed: Vec<Supposed>,
     /// What the drawing leaves open of the ways back to its supplies: first those of the lines that come in, then the lines that meet earth.
+    /// Last what opens and is led past by the name of an arrow that is no potential.
     pub doubts: Vec<Doubt>,
     /// The devices that nothing is known of and that have something dead behind them, from the supply on.
     pub behind: Vec<Behind>,
@@ -195,6 +229,7 @@ impl Joins {
 /// A document as it is read, with the number of each connection point.
 struct Source<'d> {
     doc: Paths<'d>,
+    table: Table<'d>,
     points: BTreeMap<ConnectionPointId, Point>,
     pages: BTreeMap<PageId, usize>,
 }
@@ -211,6 +246,7 @@ impl<'d> Source<'d> {
     fn of(doc: &'d Document) -> Source<'d> {
         Source {
             doc: Paths::new(doc),
+            table: Table::of(doc),
             points: doc.connection_points().keys().enumerate().map(|(i, t)| (*t, i)).collect(),
             pages: doc.page_order().iter().enumerate().map(|(i, p)| (*p, i)).collect(),
         }
@@ -330,17 +366,19 @@ pub fn read_given(doc: &Document, assumed: &Assumed, kinds: &[GivenKind]) -> Rea
 
     let mut found = devices::read(&source, kinds, &mut joins);
     // The parts of one device stay in their order.
-    found.devices.sort_by_cached_key(|(d, _)| source.first_place(d.id));
+    let mut places: BTreeMap<DeviceId, Option<Place>> = BTreeMap::new();
+    found.devices.sort_by_cached_key(|(d, _)| *places.entry(d.id).or_insert_with(|| source.first_place(d.id)));
+    let mut arrows = Joins::default();
     for (t, x) in doc.connection_points() {
-        let to = match x.device() {
+        let (into, to) = match x.device() {
             // A terminal that can be opened joins nothing, whatever its symbol bridges.
-            Some(_) if found.opened.contains(t) => Vec::new(),
-            Some(_) => bridged(doc, *t),
+            Some(_) if found.opened.contains(t) => continue,
+            Some(_) => (&mut joins, bridged(doc, *t)),
             // The tail and the tip of an arrow are one place.
-            None => source.beside(*t).into_iter().chain(doc.connection_points_of(x.owner).map(|(t, _)| t)).collect(),
+            None => (&mut arrows, source.beside(*t).into_iter().chain(doc.connection_points_of(x.owner).map(|(t, _)| t)).collect()),
         };
         if let Some(a) = source.at(*t) {
-            source.all(&to).for_each(|b| joins.join(a, b));
+            source.all(&to).for_each(|b| into.join(a, b));
         }
     }
     let mut by_device: BTreeMap<DeviceId, Vec<usize>> = BTreeMap::new();
@@ -359,11 +397,25 @@ pub fn read_given(doc: &Document, assumed: &Assumed, kinds: &[GivenKind]) -> Rea
         circuit.not_known.extend(devices::not_known(&source, &parts, found.given.contains(id)));
     }
 
-    let potentials::Found { by_potential, unfed, supposed, mut doubts } =
-        potentials::read(&source, &mut circuit, &found.inside, assumed.incoming, &mut points, &mut joins);
-    circuit.joins = joins.0.into_iter().collect();
+    let mut names = Joins::default();
+    let potentials::Found { by_potential, unfed, mut supposed, mut doubts } =
+        potentials::read(&source, &mut circuit, &found.inside, assumed.incoming, &mut points, &mut names);
+    let made =
+        Made { inside: joins.0.iter().copied().collect(), arrows: arrows.0.iter().copied().collect(), names: names.0.iter().copied().collect() };
+    circuit.joins = joins.0.into_iter().chain(arrows.0).chain(names.0).collect::<BTreeSet<_>>().into_iter().collect();
     circuit.points = points.len();
     doubts.extend(earthed::earthed(&source, &circuit));
+    let past = past::past(&source, &circuit, &points, &made);
+    // Which side of it is fed is no question where it takes nothing away.
+    let led_past: BTreeSet<Part> = past.iter().map(|p| p.by).collect();
+    supposed.retain(|s| s.taken != TakenFor::FedHere || !led_past.contains(&s.by));
+    for Past { by, line, at } in past {
+        match line {
+            Some(line) => supposed.push(Supposed { line, taken: TakenFor::PastIt, by, at: Some(Where::Both(at)) }),
+            None => doubts.push(Doubt::Joined { at }),
+        }
+    }
+    supposed.sort_by_cached_key(|s| source.table.place(s.line));
     let behind = behind::behind(&circuit);
     Read { circuit, points, unfed, supposed, doubts, behind, parts, by_point: source.points, by_potential, by_wire, by_device }
 }

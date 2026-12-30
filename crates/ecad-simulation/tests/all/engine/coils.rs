@@ -9,7 +9,7 @@ const LATE_NO: (bool, Moves, bool) = (false, Moves::AfterItsTime, false);
 const LATE_NC: (bool, Moves, bool) = (true, Moves::AfterItsTime, false);
 
 /// A latching relay with a button on each coil. A lamp hangs on its contact.
-fn latching() -> (Bench, Source, [Part; 4]) {
+pub(super) fn latching() -> (Bench, Source, [Part; 4]) {
     let mut d = Drawing::default();
     let mains = d.one_phase();
     let [set, reset] = ["set", "reset"].map(|coil| d.hand(Hand::Stays, "L", coil, NO));
@@ -75,7 +75,7 @@ fn an_impulse_relay_changes_over_at_each_pulse_and_not_when_let_go() {
 }
 
 /// A timer worked by a switch, with a contact that moves at once and two that move by its time.
-fn timer(function: TimerFunction, time_ms: Option<u32>) -> (Bench, Source, Part, Part) {
+pub(super) fn timer(function: TimerFunction, time_ms: Option<u32>) -> (Bench, Source, Part, Part) {
     let mut d = Drawing::default();
     let mains = d.one_phase();
     let switch = d.hand(Hand::Stays, "L", "A1", NO);

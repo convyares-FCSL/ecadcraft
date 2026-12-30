@@ -14,7 +14,7 @@ const FROM_ABOVE: [&str; 2] = ["1", "2"];
 const FROM_BELOW: [&str; 2] = ["2", "1"];
 
 /// Breaker, fuse or motor breaker `key` of 6 A.
-fn protects(b: &mut Board, key: K) -> DeviceId {
+pub(super) fn protects(b: &mut Board, key: K) -> DeviceId {
     let device = b.place(1, key);
     let rated_current = Some(Amps(6.0));
     b.set(device, |t| {
@@ -63,7 +63,7 @@ fn has_l1(t: &Tried) -> bool {
     t.run.has_mains(0)
 }
 
-fn note(t: &Tried) -> Vec<TakenFor> {
+pub(super) fn note(t: &Tried) -> Vec<TakenFor> {
     t.read.supposed.iter().map(|s| s.taken).collect()
 }
 

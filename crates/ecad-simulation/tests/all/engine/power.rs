@@ -139,7 +139,7 @@ fn too_much_voltage_is_said_and_far_too_much_breaks_the_motor() {
 }
 
 /// A motor behind a breaker and two contactors, the second with two phases changed over; each is worked by a switch.
-fn reversing() -> (Bench, [Part; 4]) {
+pub(super) fn reversing() -> (Bench, [Part; 4]) {
     let mut d = Drawing::default();
     d.three_phases();
     let breaker = d.breaker(10.0, Some(10.0), &[("L1", "Q 2"), ("L2", "Q 4"), ("L3", "Q 6")]);

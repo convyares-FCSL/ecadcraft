@@ -7,11 +7,12 @@
 //! - They are told from the supply on: behind one that has a supply can be another, which has the rest.
 //! - A device that draws a current is dead behind it when one of its points is there: its feed, or its way back.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::super::gaps::{Gap, gaps};
 use super::super::model::{Circuit, Device, Kind, Part, Point, Transmitter, Wired};
 use super::super::solve::drawing;
+use super::steps::{Step, count};
 
 /// A device that nothing is known of, or a part of one, and what is dead because of it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -43,8 +44,38 @@ impl Beside {
         let mut out = BTreeSet::new();
         let mut open: Vec<Point> = from.into_iter().collect();
         while let Some(p) = open.pop() {
+            count(Step::Behind, 1);
             if !but.contains(&p) && out.insert(p) {
                 open.extend(self.0.get(p).into_iter().flatten());
+            }
+        }
+        out
+    }
+}
+
+/// The points that nothing comes to, in the regions that hang together.
+struct Regions {
+    of: BTreeMap<Point, usize>,
+    /// What draws a current in each.
+    dead: BTreeMap<usize, Vec<Part>>,
+}
+
+impl Regions {
+    fn of(circuit: &Circuit, beside: &Beside, reached: &BTreeSet<Point>) -> Regions {
+        let mut out = Regions { of: BTreeMap::new(), dead: BTreeMap::new() };
+        for start in 0..circuit.points {
+            let mut open = vec![start];
+            while let Some(p) = open.pop() {
+                count(Step::Behind, 1);
+                if !reached.contains(&p) && !out.of.contains_key(&p) {
+                    out.of.insert(p, start);
+                    open.extend(beside.0.get(p).into_iter().flatten());
+                }
+            }
+        }
+        for (i, device) in circuit.devices.iter().enumerate() {
+            for region in draws_at(device).iter().filter_map(|p| out.of.get(p)) {
+                out.dead.entry(*region).or_default().push(Part(i));
             }
         }
         out
@@ -68,8 +99,8 @@ fn draws_at(device: &Device) -> Vec<Point> {
 
 /// The devices of `circuit` that nothing is known of and that something is dead behind.
 pub(super) fn behind(circuit: &Circuit) -> Vec<Behind> {
-    let mut left: Vec<Gap> = gaps(circuit);
-    if left.is_empty() {
+    let gaps: Vec<Gap> = gaps(circuit);
+    if gaps.is_empty() {
         return Vec::new();
     }
     let beside = Beside::of(circuit);
@@ -84,30 +115,41 @@ pub(super) fn behind(circuit: &Circuit) -> Vec<Behind> {
         if supply.output_dc { back.push(supply.output[1]) } else { live.push(supply.output[1]) }
     }
     live.extend(circuit.devices.iter().filter_map(|d| if let Some(Kind::Drive(x)) = &d.kind { Some(x.output) } else { None }).flatten());
-    let mut live = beside.reached(live, &nowhere);
+    let live = beside.reached(live, &nowhere);
     let mut reached = beside.reached(back, &nowhere);
     reached.extend(&live);
 
+    // What nothing comes to lies in regions that nothing joins, so one that is come to at all is come to whole.
+    let regions = Regions::of(circuit, &beside, &reached);
+    let mut at: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+    for (i, gap) in gaps.iter().enumerate() {
+        let of: BTreeSet<usize> = gap.all().filter_map(|p| regions.of.get(&p).copied()).collect();
+        of.into_iter().for_each(|region| at.entry(region).or_default().push(i));
+    }
+    let mut left: BTreeSet<usize> = (0..gaps.len()).collect();
+    let mut now: BTreeSet<usize> = (0..gaps.len()).filter(|i| gaps.get(*i).is_some_and(|gap| gap.all().any(|p| live.contains(&p)))).collect();
+    let mut taken: BTreeSet<usize> = BTreeSet::new();
     let mut out = Vec::new();
     loop {
         // Those that a supply comes to; when there is none left, those that have a way back at least.
-        let from = if left.iter().any(|gap| gap.all().any(|p| live.contains(&p))) { &live } else { &reached };
-        let (now, rest): (Vec<Gap>, Vec<Gap>) = left.into_iter().partition(|gap| gap.all().any(|p| from.contains(&p)));
-        left = rest;
+        if now.is_empty() {
+            now = left.iter().copied().filter(|i| gaps.get(*i).is_some_and(|gap| gap.all().any(|p| reached.contains(&p)))).collect();
+        }
         if now.is_empty() {
             return out;
         }
-        let regions: Vec<BTreeSet<Point>> = now.iter().map(|gap| beside.reached(gap.points.iter().copied(), &reached)).collect();
-        for (gap, region) in now.iter().zip(&regions) {
-            let is_dead = |d: &Device| draws_at(d).iter().any(|p| region.contains(p));
-            let dead: Vec<Part> = circuit.devices.iter().enumerate().filter(|(_, d)| is_dead(d)).map(|(i, _)| Part(i)).collect();
+        now.iter().for_each(|i| _ = left.remove(i));
+        let mut come_to: BTreeSet<usize> = BTreeSet::new();
+        for gap in now.iter().filter_map(|i| gaps.get(*i)) {
+            let behind: BTreeSet<usize> = gap.points.iter().filter_map(|p| regions.of.get(p).copied()).filter(|r| !taken.contains(r)).collect();
+            let dead: BTreeSet<Part> = behind.iter().filter_map(|r| regions.dead.get(r)).flatten().copied().collect();
+            count(Step::Behind, 1 + dead.len());
             if !dead.is_empty() {
-                out.push(Behind { device: gap.part, dead });
+                out.push(Behind { device: gap.part, dead: dead.into_iter().collect() });
             }
+            come_to.extend(behind);
         }
-        for region in regions {
-            live.extend(&region);
-            reached.extend(region);
-        }
+        now = come_to.iter().filter_map(|r| at.remove(r)).flatten().filter(|i| left.contains(i)).collect();
+        taken.extend(come_to);
     }
 }
