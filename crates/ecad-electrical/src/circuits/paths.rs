@@ -15,8 +15,9 @@ use ecad_model::{ConnectionPointId, DeviceId, DeviceType, Document, NetKey};
 
 use super::trace::{Step, step};
 
-/// A document and what was read of it so far.
-pub(crate) struct Paths<'d> {
+/// A document and what was read of it so far. It reads as the [`Document`] itself; whoever works out several things from one
+/// document makes it once and hands it to each, so that no net is looked through twice.
+pub struct Paths<'d> {
     doc: &'d Document,
     strips: RefCell<BTreeMap<DeviceId, Arc<Strip>>>,
     connectors: RefCell<BTreeMap<DeviceId, Arc<crate::connectors::Drawn>>>,
@@ -86,7 +87,8 @@ impl Strip {
 }
 
 impl<'d> Paths<'d> {
-    pub(crate) fn new(doc: &'d Document) -> Paths<'d> {
+    /// `doc` with nothing read of it yet.
+    pub fn new(doc: &'d Document) -> Paths<'d> {
         Paths {
             doc,
             strips: RefCell::default(),

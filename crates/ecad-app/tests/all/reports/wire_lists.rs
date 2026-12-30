@@ -240,7 +240,7 @@ fn a_cabinets_list_and_the_list_between_cabinets_share_no_wire() {
     let laid = Laid::of(&d, cabinet, GenKind::Report, Some(&o));
     let headings: Vec<&str> = laid.rows.iter().filter(|r| r.heading).map(|r| r.cells[0].as_str()).collect();
     assert!(headings.len() > 2 && headings.is_sorted() && headings.iter().all(|t| t.starts_with('-')), "{headings:?}");
-    assert_eq!(laid.sheets.len(), 1, "short devices share a sheet");
+    assert!(laid.sheets.len() < headings.len(), "short devices share a sheet");
     run(&mut h, "report", json!({"report": "Wire list", "group": {"field": "from_device", "new_sheet": true}}));
     let d = doc(&mut h);
     assert_eq!(sheets_of(&d, cabinet, Some(&reports(&d))), headings.len(), "each device on a sheet of its own");

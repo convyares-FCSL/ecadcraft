@@ -63,7 +63,7 @@ pub mod load;
 pub mod load_drop;
 pub mod load_tree;
 pub(crate) mod motor_figures;
-pub(crate) mod paths;
+pub mod paths;
 pub mod power_checks;
 pub mod power_command;
 pub mod power_view;

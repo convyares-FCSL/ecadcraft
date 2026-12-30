@@ -48,6 +48,7 @@ flowchart TD
     end
     subgraph Core
         style[ecad-drawing-style] --> electrical[ecad-electrical] --> file[ecad-file]
+        simulation[ecad-simulation] --> electrical
         file --> store[ecad-store]
         file --> model[ecad-model]
     end
@@ -65,6 +66,7 @@ flowchart TD
     app --> text
     engine --> canvas
     engine --> style
+    engine --> simulation
     widgets --> model
     model --> merge
 ```
@@ -72,9 +74,9 @@ flowchart TD
 Engine and UI kit are siblings: neither uses the other. The Programs may use each other. `xtask` uses no crate of ours, and nothing in the product uses a Dev crate.
 
 Inside Core the order is fixed: `ecad-model`, `ecad-store`, `ecad-file`, `ecad-electrical`,
-`ecad-drawing-style`. A Core crate uses only Core crates before it in that list, so a
-cycle cannot be written. The model defines what things are, electrical what they mean, and the
-drawing style how they look. The UI kit uses `ecad-model` for the canvas palette.
+`ecad-simulation`, `ecad-drawing-style`. A Core crate uses only Core crates before it in that list, so a
+cycle cannot be written. The model defines what things are, electrical what they mean, the
+simulation what a circuit does when it is tried, and the drawing style how they look. The UI kit uses `ecad-model` for the canvas palette.
 
 ## Every crate
 
@@ -86,6 +88,7 @@ drawing style how they look. The UI kit uses `ecad-model` for the canvas palette
 | [`ecad-store`](ecad-store/README.md) | Core | Bytes under the file: media, the writer lock, atomic replace. The only Core crate that touches the OS. |
 | [`ecad-file`](ecad-file/README.md) | Core | The `.ecadproj` file: records, integrity chain, read, save, recover. |
 | [`ecad-electrical`](ecad-electrical/README.md) | Core | The electrical rules, one folder per feature: devices, wires, cables, terminal strips, PLC, panels, checks, reports. |
+| [`ecad-simulation`](ecad-simulation/README.md) | Core | Trying a circuit before it is built: what moves, what is live, what goes wrong, and tests of it. |
 | [`ecad-drawing-style`](ecad-drawing-style/README.md) | Core | The look of a page on the model's definitions and the electrical rules. |
 | [`ecad-canvas`](ecad-canvas/README.md) | Canvas | The drawing canvas: shapes, snaps, text, the drawing commands and undo, with the page view behind a feature. |
 | [`ecad-engine`](ecad-engine/README.md) | Engine | The session: draws pages from the model, interaction, the generic command runner and the session commands, in feature folders. |

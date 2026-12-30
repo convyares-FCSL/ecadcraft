@@ -1,0 +1,48 @@
+{
+  "format": "ecad-tests/1",
+  "setup": { "supply": "400/230 V 3~ 50 Hz" },
+  "tests": [
+    {
+      "test": "Start, run up, stop",
+      "notes": "The pump holds itself, and the stop button stops it for good.",
+      "steps": [
+        { "check": "-H02", "is": "on", "note": "The lamp that says the pump stands" },
+        { "do": "press", "what": "-S02" },
+        { "check": "-K01", "is": "on", "within_ms": 200 },
+        { "do": "let_go", "what": "-S02" },
+        { "check": "-M01", "above": 99, "of": "speed", "within_ms": 2000, "note": "At full speed" },
+        { "check": "-H01", "is": "on" },
+        { "do": "press", "what": "-S01" },
+        { "check": "-K01", "is": "off", "within_ms": 200, "note": "Drops at once" },
+        { "do": "let_go", "what": "-S01" },
+        { "check": "-M01", "is": "off", "within_ms": 2000, "for_ms": 500, "note": "Has stopped" }
+      ]
+    },
+    {
+      "test": "The supply is lost while it runs",
+      "notes": "It does not start by itself when the supply comes back.",
+      "steps": [
+        { "do": "press", "what": "-S02" },
+        { "check": "-K01", "is": "on", "within_ms": 200 },
+        { "do": "let_go", "what": "-S02" },
+        { "wait_ms": 1500 },
+        { "do": "lose", "what": "L1" },
+        { "check": "-K01", "is": "off", "within_ms": 200 },
+        { "do": "give_back", "what": "L1" },
+        { "check": "-K01", "is": "off", "for_ms": 1000 },
+        { "check": "-H02", "is": "on" }
+      ]
+    },
+    {
+      "test": "The motor breaker is off",
+      "notes": "The contactor and the lamp do not show it: the pump stands though the lamp says that it runs.",
+      "setup": { "start": [{ "do": "off", "what": "-Q11" }] },
+      "steps": [
+        { "do": "press", "what": "-S02" },
+        { "check": "-H01", "is": "on", "within_ms": 200 },
+        { "do": "let_go", "what": "-S02" },
+        { "check": "-M01", "is": "off", "for_ms": 1000 }
+      ]
+    }
+  ]
+}

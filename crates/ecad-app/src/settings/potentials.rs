@@ -324,6 +324,8 @@ pub struct Potentials {
     pub merge: Option<(String, String)>,
     /// The potential to pick once the rows are read.
     pub(crate) pending: Option<String>,
+    /// What feeds the one that is picked then is to be typed.
+    pub(crate) to_fed_by: bool,
     seen: Option<u64>,
     /// The pulses of the safety potential picked, with the project's change count they were read at.
     pulses: Option<((u64, PotentialId), Pulses)>,
@@ -355,6 +357,7 @@ impl Default for Potentials {
             refusal: None,
             merge: None,
             pending: None,
+            to_fed_by: false,
             seen: None,
             pulses: None,
             read_from: None,
@@ -760,6 +763,11 @@ impl Potentials {
             ecad_widgets::prim::note(ui, e, ecad_widgets::prim::Tone::Error);
         }
         ui.add_space(space::XS);
+        if std::mem::take(&mut self.to_fed_by)
+            && let Some(k) = selected
+        {
+            self.table.start_edit(&self.source, k, FED_BY);
+        }
         // The table takes the panel's room, and at least its rows'.
         let rows_h = (self.source.rows.len().max(1) as f32 + 2.0) * ecad_widgets::tokens::size::ROW_TABLE;
         let h = ui.available_height().max(rows_h);
@@ -799,8 +807,7 @@ impl Potentials {
         self.read(count, rows);
         let wanted = self.pending.take();
         if let Some(k) = wanted.and_then(|name| self.source.rows.iter().position(|r| r.name.as_str().eq_ignore_ascii_case(&name))) {
-            self.table.selection.set([k]);
-            self.table.reveal(&[k]);
+            self.table.go_to(&self.source, &[k]);
         }
     }
 

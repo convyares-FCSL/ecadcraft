@@ -2,3 +2,4 @@
 mod commit_cost;
 mod continuations;
 mod power;
+mod simulation;

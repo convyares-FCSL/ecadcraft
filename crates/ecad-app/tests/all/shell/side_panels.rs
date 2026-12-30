@@ -74,7 +74,9 @@ fn the_list_turns_each_panel_off_and_on_as_it_was_and_stays_open() {
     open_only(&mut h, &[Card::Browser, Card::Device]);
     move_to(&mut h, Card::History, Drop::Column(Column::Right, 0));
     open_list(&mut h);
-    assert_eq!(rows(&h), Card::ALL.map(|c| (c.name().to_string(), true)), "all on, in the one order, wherever they stand");
+    let all: Vec<Card> = Card::ALL.into_iter().filter(|c| c.is_in(Workspace::Draw)).collect();
+    let on: Vec<(String, bool)> = all.iter().map(|c| (c.name().to_string(), true)).collect();
+    assert_eq!(rows(&h), on, "all on, in the one order, wherever they stand");
     let places = h.state().shell_state().cards.clone();
     let devices_top = |h: &H| h.state().shell.slots.unwrap().card_heads[Card::Devices.index()].top();
     let was = devices_top(&h);
@@ -87,7 +89,7 @@ fn the_list_turns_each_panel_off_and_on_as_it_was_and_stays_open() {
     assert_eq!((open(&h), devices_top(&h)), (vec![Card::Browser], was), "back as it was: open, in its place");
     h.get_by_label("Show all").click();
     h.run_steps(4);
-    assert_eq!((open(&h), shown(&h).len()), (vec![Card::Browser, Card::Device], Card::N));
+    assert_eq!((open(&h), shown(&h).len()), (vec![Card::Browser, Card::Device], all.len()));
     assert_eq!(h.state().shell_state().cards, places);
     ribbon(&mut h, "Panels");
     assert_eq!(rows(&h), [], "the button closes it");

@@ -31,8 +31,8 @@ command ids use the same words.
 - `ecad-widgets` is the UI kit (generic controls and screen tokens; tokens are a module).
 - Core is ordered by what a crate knows: `ecad-model` defines what things are (a project, a page, a title block
   and its fields, the text kinds), `ecad-electrical` what they mean electrically (location, function, revisions,
-  what fills a field), and `ecad-drawing-style` how they look (built-in title blocks and frames, text styles, fonts
-  and text fitting). The order is model → store → file → electrical → drawing-style.
+  what fills a field), `ecad-simulation` what a circuit does when it is tried, and `ecad-drawing-style` how they look (built-in title blocks and frames, text styles, fonts
+  and text fitting). The order is model → store → file → electrical → simulation → drawing-style.
 - Electrical lays out its own content but owns no look: it asks through a `Look` trait that `ecad-model`
   defines and `ecad-drawing-style` implements: a text kind's style, whether a text is shown, a text's width, and a
   page frame's text styles, lines and title block (the built-in one when the frame defines none). The checks that
@@ -83,7 +83,7 @@ As in [`layout.md`](layout.md), and:
   read, keeps text that is no rating as the note, draws the rating line, and holds the rating tables' dataset.
   Wire and cable sizing lives in `circuits/` (`circuit` for sizing and volt drop, `trace`, `protection`, `load`);
   results are Checks rows. Future circuit maths (power budget, short circuit, selectivity) goes in `circuits/` and
-  nowhere else.
+  nowhere else. Trying a circuit is no such calculation and has a crate of its own, `ecad-simulation`, which asks these rules.
 
 ## 5. ecad-engine
 

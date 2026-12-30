@@ -16,7 +16,8 @@ fn two_supplies(tag: &str, powered: bool) -> Drawn {
     second.as_object_mut().unwrap().remove("id");
     rows.push(second);
     d.run("wiresettings", json!({"potentials": table}));
-    d.place("plcdi", "A91", [60.0, 60.0]);
+    // In no node: the demo's PLC has a node, which would take it.
+    d.run("place", json!({"symbol": "plcdi", "at": [60.0, 60.0], "tag": "A91", "node": null}));
     d.run("plcchannels", json!({"slot": "-A91", "rest": true, "at": [40.0, 150.0]}));
     d.place("terminal_block", "X91", [70.0, 110.0]);
     if powered {
@@ -80,7 +81,7 @@ fn a_supply_that_is_not_known_gives_no_row() {
 #[test]
 fn an_output_and_the_lamp_it_drives_on_another_supply_are_a_row() {
     let mut d = two_supplies("signal-output", false);
-    d.place("plcdq", "A92", [260.0, 60.0]);
+    d.run("place", json!({"symbol": "plcdq", "at": [260.0, 60.0], "tag": "A92", "node": null}));
     d.run("plcchannels", json!({"slot": "-A92", "rest": true, "at": [40.0, 230.0]}));
     d.place("terminal_block", "X97", [270.0, 110.0]);
     d.live(&[[270.0, 85.0], [270.0, 110.0]], "0V");

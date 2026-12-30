@@ -573,7 +573,7 @@ impl TableSource for IoSource {
             CHANNEL => Cell::read(r.channel.to_string()),
             ADDRESS => input(iolist::address_words(r)),
             PINS => input(iolist::pins_words(&r.pins)),
-            TERMINALS => Cell::read(iolist::terminals_words(r, |w| crate::text::label(w).to_string())),
+            TERMINALS => Cell::read(crate::text::said(&iolist::terminals_words(r))),
             TEXT => input(r.text.clone().unwrap_or_default()),
             STATE => Cell::read(r.state.word()),
             TARGETS => Cell::read(iolist::targets_words(r)),

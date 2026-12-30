@@ -48,7 +48,7 @@ records nothing ([mcp.md](mcp.md#dry-runs)).
 ## Generic and session commands
 
 Every command has one definition: its id, its params type and its reply type (`Request`). A **generic
-command** is a declaration in `ecad-electrical`: that definition with its access (whether it only
+command** is a declaration in `ecad-electrical` (`simulate` in `ecad-simulation`): that definition with its access (whether it only
 reads), the files it reads or writes, and its edit. It is one `Entry` line in the `GENERIC` list of
 `crates/ecad-engine/src/commands/mod.rs`, and the one generic runner does the rest (read the parameters,
 lock the project, commit the edit as one transaction, answer); the agent gate reads the same declaration. A
@@ -114,6 +114,194 @@ one step, all or the `texts` named. Tags, wire numbers and the other texts ECAD 
 copied, turned (in quarters), scaled and erased by its handle like any object. It lies under everything else on the page.
 With no parameters `placeimage` asks for a click. A DXF export leaves images out and says on which pages. `deviceimages` sets the images of a device. `cleanupimages` takes the bytes nothing needs out of the file;
 it is not a step and cannot be undone.
+
+## Trying the circuit
+
+`simulate` tries the project's circuit before anyone builds it, to find faults in its logic and in its drawing. It only reads: it works
+with writes off, and nothing that is assumed, pressed, cut or broken is stored. It is no exact picture of the electricity: a load is a
+resistance, times are round figures, and starting currents, leakage to earth and the program of a PLC are left out.
+
+1. Run `simulate {}`. The circuit runs as drawn for a second (`run_ms`), breakers on and nothing pressed, and `devices` has each
+   device with its `state` in words, its `volts` and its `amps` (`at_least` when something it feeds does not say what it draws), and in
+   `values` what a sensor with a signal gives and each channel of a PLC card gives or reads, with the values it `takes`. When
+   every breaker and disconnect is off at the end, `all_off` says so first, and `why` of a dead device names the first one that is off on its way.
+2. `unfed` names the line potentials that nothing feeds: all that is on them is dead. Say what comes in with
+   `"setup": {"supply": "400/230 V 3~ 50 Hz"}` (or `"24 V DC"`), for this trial only, or give the project its incoming supply.
+3. `supposed` names the lines that the drawing lets be fed in more than one way: one with a supply typed that comes in somewhere, by an arrow or at
+   a terminal, and that a contact could lead to as well. `taken` says what it was taken for: `its_own` supply, `led_to` through the contact of the
+   device in `by`, or `behind_itself`, its name drawn again behind a contact that it feeds itself. Two supplies that each go through a contact or
+   to one side of a change-over both feed what lies between them. `what` says where, and how to settle it: with `fed_by` of that potential in
+   `wiresettings`. That is the power supply it comes from, the terminals or the plug it comes in at, or the device whose contact leads to it.
+4. `unknown` has what the drawing does not say, by device: what is not known, what follows from it, and where to say it. A device that
+   nothing says what it does lets nothing through, and nothing is live behind it because of a name on its wires. `behind` has each such
+   device with what is `dead` only because of it, and a dead device says in `why` which one its way goes through.
+5. `kinds` has one example of each symbol of such devices: its points, what it `can_be`, the likeliest first, and a `proposal` made from the
+   marks of its points. Show it to your person, complete it, and [give it back](#what-a-device-is).
+6. `notices` has what went wrong, with the time and the thing it is about: a breaker that tripped, a short circuit, a voltage too high or
+   too low, a phase missing, plus and minus the wrong way round, a relay that chatters, a 4 to 20 mA loop that is broken, a sensor on an
+   input for another signal, an analogue output that reaches nothing.
+7. Write a test, with the names `devices` answers.
+
+Each list has at most 200 rows; `total` says how many there are, and `next` goes into `after` for the rest. The same call gives the same
+answer each time.
+
+`simulate` writes no file. The PDF of the test results is made in the window alone, by a person: **Export PDF** in Simulation ▸ Manage ▸ Results.
+
+### Tests
+
+A test is a JSON object: `format` (`"ecad-test/1"`), `test` (its name), `steps`, and if wanted `notes`, `repeat` (1 to 1000 times) and `setup`.
+It begins with the circuit as drawn, or as its [setup](#how-the-circuit-begins) has it, and stops at the first step that fails.
+`describe_command` has its schema, with every step and word. A step can have a `note`, which is given back with what came of it.
+
+| Step | Does |
+| --- | --- |
+| `{"do": "press", "what": "-S1"}` | holds a button until `let_go`; a switch that stays goes over to its other position |
+| `{"do": "on", "what": "-Q1"}`, `off` | switches a breaker, a disconnect or a switch that stays; an output of a PLC to 1 or 0; what a sensor senses |
+| `{"do": "trip", "what": "-F1"}`, `reset` | a breaker, a fuse, an overload relay or a drive |
+| `{"do": "turn", "what": "-S3", "to": 2}` | turns a switch to a position, counted from 0 |
+| `{"do": "cut", "what": "-Q1:2 to -K1:1"}`, `mend` | a wire; `mend` also makes a broken device whole |
+| `{"do": "lose", "what": "L1"}`, `give_back` | a mains or a power supply |
+| `{"do": "fail", "what": "-K1", "fault": "welded"}` | a fault: `welded` or `stuck` contacts, a `jammed` motor or valve, a load `burnt_out`; `under` or `over`: a sensor with a signal or an analogue output gives 3.5 or 22 mA of 4 to 20. `mend` ends it |
+| `{"do": "force", "what": "%I0.0", "to": 1}` | has an input of a PLC read 1 or 0, an analogue one a value; `null`: what it has again |
+| `{"do": "set", "what": "-A2:AO0", "to": 5}` | sets an analogue output (V or mA), or a sensor with a signal, in the unit of its measuring range |
+| `{"do": "ramp", "what": "-A2:AO0", "to": 10, "over_ms": 3000}` | the same, evenly from where the value is |
+| `{"wait_ms": 500}` | lets time pass |
+| `{"check": "-K1", "is": "on", "within_ms": 200}` | how a thing stands: `on`, `off`, `tripped`, `broken`, `jammed`, `forward`, `backward`, `no_notice`; an analogue input `under_range` or `over_range` |
+| `{"check": "-M1", "above": 3.5, "of": "amps"}` | a figure `above` or `below` a value: `amps`, `volts` or `speed` (percent) |
+| `{"check": "-A1:AI0", "above": 11.9}` | with no `of`, or `value`: what a sensor or an analogue output gives, or an analogue input reads |
+
+- **Times** are the circuit's own, not the clock's. A check looks at once; `within_ms` gives it so long to come true, and `for_ms` has it stay
+  true for so long. A contactor takes 20 ms to pull in and a motor 1 s to run up, so a check after a press needs `within_ms`. A test takes
+  at most ten minutes and goes through at most 100,000 steps.
+- **Values** begin at their low end (0 V, 4 mA, 0 bar), and one outside is refused with the range. A sensor takes the values of its measuring
+  range, a channel those of its signal; a thermometer is read in °C. An input reads what is really on its wires, so check it, and not the
+  output, to find a fault in the drawing.
+- **A word that stands twice** in one step is refused in a file.
+- **Ids** go beside names when the program writes a test, and you leave them out. See [Held by id](#held-by-id).
+- **Names** are those on the drawing: a device (`-K1`), a part of one (`-X1:4`, the lamp in a push button `-S1:X1/X2`), a channel of a PLC by its address or its card (`%I0.0`,
+  `-A1:DI0`), a wire by its two ends or its number, a mains by its first line (`L1`). Where two things have the same name each gets what
+  tells them apart, as `devices` shows.
+- **The outcome** has `passed`, each step as a sentence with when it was over, and in `failed` the step that failed with what was found
+  instead. A notice does not fail a test by itself: check for `no_notice`.
+- **A test with something wrong in it does not run.** The refusal lists every step at fault. It is `not_found` when only names are wrong,
+  else `needs_value`.
+
+[`examples/demo/test-pump.json`](../../examples/demo/test-pump.json) is a whole test, of the pump of the demo project. Its supply is
+`400/230 V 3~ 50 Hz`.
+
+### Held by id
+
+A test you write names its things and nothing more. When the program reads it into a project it looks each name up and puts what the project knows
+the thing by beside it, so that the test still means the same device when that is called otherwise:
+
+```json
+{ "do": "press", "what": "-S02", "id": { "device": "0192f3a4b5c6d7e8f90123456789abcd" } }
+```
+
+| `id` | Of |
+| --- | --- |
+| `{"device": …}` | a device |
+| `{"device": …, "part": "4"}` | one part of it, as in its name `-X1:4` |
+| `{"device": …, "input": 0}`, `"output"` | a channel of a PLC card, by its place there counted from 0, whatever number the card begins with |
+| `{"wire": …}` | a wire |
+| `{"potential": …}` | a mains, by the potential of its first line |
+
+- **It stands** beside `what` and `check` as `id`, in a sensor that follows a device as `sensor_id` and `follows_id`, and in a kind for one device as
+  `id`. A kind for a symbol has none.
+- **The id counts.** The thing is found by it, whatever the name beside it says, and what came of the test has the name of today. To mean another thing
+  in a file change the name and take the id out. In the window a name that is changed in the text counts by itself.
+- **With no id** the name is looked up, as ever. `simulate` stores nothing, so it does not fill in ids: loading the test in the Simulation
+  workspace does.
+- **An id that is not in the drawing** is refused at its step: the thing was deleted, or the test comes from another project. It is `not_found`, and the
+  name is not used in its place, also where a thing here has it. Take the ids out to have a test found by its names in another project; the window asks for that when it loads such a file.
+
+### How the circuit begins
+
+`setup` says what is not in the drawing, beside a run or a test (`{"setup": {…}, "test": {…}}`) or in the test itself. Each part is left out
+when it is as usual. Nothing of it is stored in the project.
+
+| Part | Says |
+| --- | --- |
+| `"supply": "400/230 V 3~ 50 Hz"` | what comes in: it stands for the project's incoming supply, or, when no line follows that, for the lines in `unfed` |
+| `"kinds": [{"symbol": "estop_2nc", "is": "switch", "ways": […]}]` | what devices are where the drawing does not say it, [below](#what-a-device-is) |
+| `"breakers": "off"` | every breaker, motor breaker, residual-current device and disconnect is off. Left out, the circuit begins in its default state, as drawn: these are on. Either way fuses are in, an overload relay is not tripped, nothing is pressed, coils are dropped, switches and selectors are in their first position, a power supply is on once it is fed, and outputs of a PLC are 0 |
+| `"start": [{"do": "off", "what": "-Q1"}]` | how single devices stand at the start, after `breakers`, as steps that take no time: a breaker `on` or `off`, a switch `on` or at a position, an output `on`, a sensor `set` to 5 |
+| `"figures": {"motor_runs_up_ms": 3000}` | the figures that are to differ, below |
+| `"sensors": [{"sensor": "-B2", "follows": "-M1", "after_ms": 2000, "then": "on"}]` | a sensor that follows a device: a flow switch that goes on 2 s after the pump began to run, and off when it stands |
+
+- **A sensor that follows** has `then` `on` or `off`, or with a signal `"to": 8`: it goes there evenly in `after_ms` while the device runs, and as
+  fast back to its low end when it stops. `on` is that it senses something: a contact that is closed at rest opens then. A device runs while it
+  is on: a motor turns, a valve is open, a coil is in. A step that works the sensor wins until the device starts or stops the next time.
+- **The figures,** with what they are as usual: `coil_pulls_in_percent` (85) and `coil_lets_go_percent` (50) of its voltage, `coil_pulls_in_ms` (20),
+  `coil_lets_go_ms` (10), `voltage_too_high_percent` (110), `voltage_breaks_percent` (130), `breaker_holds_percent` (113) of its rating,
+  `breaker_trips_ms` (5000), `motor_runs_up_ms` (1000), `timer_ms` (1000) of a timer that does not say its time, `input_on_percent` (62.5) and
+  `input_off_percent` (20.833) of an input's voltage. Each has a range, and a value outside it is refused with that.
+- **Where a test and the call both say the same thing,** of the same device or figure, the call is heard.
+
+### What a device is
+
+An own symbol, or an edited copy of a built-in one, does not say what its device does. `kinds` in `setup` says it for a trial, for every device
+with a symbol (`"symbol": "safety_relay_31"`, the name that `kinds` in the answer has) or for one (`"device": "-K3"`). One for a device comes
+before one for its symbol, and both before what is drawn. Nothing of it is stored in the project.
+
+```json
+{ "kinds": [
+  { "symbol": "safety_relay_31", "is": "safety_relay", "supply": ["A1", "A2"], "channels": [["S11", "S12"], ["S21", "S22"]],
+    "reset": ["S12", "S34"], "voltage": "24 V DC",
+    "ways": [ { "pole": "no", "points": ["13", "14"] }, { "pole": "no", "points": ["23", "24"] }, { "pole": "nc", "points": ["41", "42"] } ] },
+  { "symbol": "estop_2nc", "is": "switch",
+    "ways": [ { "pole": "nc", "points": ["11", "12"] }, { "pole": "nc", "points": ["21", "22"] } ] } ] }
+```
+
+| `is` | Needs | Takes too |
+| --- | --- | --- |
+| `passthrough` | `joins`, a list of points for each group | |
+| `disconnect`, `residual_current_device`, `button` (springs back), `switch` (stays), `sensor` | `ways` | |
+| `breaker` | `ways` | `rated_amps`, `curve` (`b`, `c`, `d`, `k`, `z`) |
+| `fuse`, `overload_relay` | `ways` | `rated_amps` |
+| `selector` | `positions`, `ways` with `closed_in` | |
+| `switched_sensor` | `supply`, `ways` from its plus (PNP) or its minus (NPN) to its output | `voltage`, `amps` or `watts` |
+| `transmitter` | `signal`, and `supply`, or of a thermometer `points` | `output`, `range`, `voltage`, `amps` or `watts` |
+| `relay`, `pulse_relay` | `coil` | `ways`, `voltage`, `amps` or `watts` |
+| `latching_relay` | `set`, `reset` | `ways`, `voltage`, `amps` or `watts` |
+| `timer` | `coil`, `timing` (`on_delay`, `off_delay`, `pulse`, `flashing`) | `time_ms`, `ways`, `voltage`, `amps` or `watts` |
+| `safety_relay` | `supply`, one or two `channels`, `ways`, and `reset` or `"resets": "by_itself"` | `resets` (`by_hand`, else `by_hand_let_go`), `feedback`, `time_ms` of delayed outputs, `voltage`, `amps` or `watts` |
+| `power_supply` | `input`, `output` | `gives`, `rated_amps`, `voltage` of its input, `ways` |
+| `lamp`, `motor`, `load` | `points`: two, three phases, or of a motor both ends of three windings | `voltage`, `amps` or `watts` |
+| `drive` | `input` (two points or three phases), `output` (three phases, as its motor turns forward) | `enable`, `direction`, `safe_stop` (two points, or four for two channels), `speed_signal` with `signal`, or `speed_percent`, `up_ms`, `down_ms`, `ways`, `voltage` of its input, `gives` |
+| `shunt_release`, `undervoltage_release` | `coil`; only in `also` of a breaker, a fuse, an overload relay or a residual-current device | `voltage`, `amps` or `watts` |
+
+- **Points** are the labels on the drawing, of a pair with a plus and a minus the plus first.
+- **A way** has its `pole`, `no` (open at rest), `nc` (closed) or `co` (a change-over), and its `points`: of a change-over the common, the closed
+  side and the open side. `"power": true` is a main pole. `moves` is left out for one that moves with its device, else `on_trip`, `never` (the main
+  poles of an overload relay) or `after_its_time`. `closed_in` has the positions of a selector, from 0.
+- **Ways that are left out** are the contacts drawn with built-in symbols. A figure that is left out is the one typed on the device.
+- **More than one function:** `also` has the further ones of the same device, each a kind with its own points and ways: the lamp in a push button
+  (`"also": [{"is": "lamp", "points": ["X1", "X2"]}]`), the release in a motor breaker, the lock of a guard switch, the timer block on a contactor.
+  Each is a thing by itself in a test and in the answer, named by the device and its points: `-S1` is pressed, `-S1:X1/X2` lights. One drawn with
+  built-in symbols, a push button with a lamp, needs no kind.
+- **An emergency stop** is a `switch`: it stays when it is pressed, and `off` or a second `press` lets it go. No built-in symbol is one, so a push
+  button that is drawn for it springs back.
+- **A drive** runs its motor while it is fed, enabled and its safe stop is closed, at the speed of its signal and the other way round with its
+  `direction`. With no speed given it is a soft starter, and with no `enable` it runs as soon as it is fed. Each pair of points that switches it is
+  on by a contact between the two, or by a voltage there. After its safe stop opened, or after a trip, it does not start again by itself: its enable
+  has to go off first. Its ready contacts move with it, its fault contacts `on_trip`. It has no current but that of its motor.
+- **All that is wrong is said at once:** a kind without what it needs, a word that does not belong to it, a point that is not there or is named
+  twice. A slot of a PLC is known from the slot, and cannot be given.
+
+### Several tests
+
+One file can have several tests, with the setup they share. No two have the same name, and there are at most 200:
+
+```json
+{ "format": "ecad-tests/1", "setup": { "supply": "400/230 V 3~ 50 Hz" },
+  "tests": [ { "test": "The pump starts", "steps": [ … ] }, { "test": "The supply is lost", "setup": { … }, "steps": [ … ] } ] }
+```
+
+Give it as `test`. Each begins anew, and one that fails does not stop the rest. `tests` in the answer has how many `passed` and `failed`, and
+for each test whether it passed, the step that `failed`, and its first 20 `notices`; run one alone for all its steps. What one test's own
+`setup` says comes before the shared one. `unfed`, `unknown`, `behind` and `kinds` are told with the shared one.
+[`examples/demo/tests-pump.json`](../../examples/demo/tests-pump.json) is one for the demo project.
 
 ## Report rows
 

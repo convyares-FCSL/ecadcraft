@@ -136,13 +136,12 @@ fn scene(tag: &str) -> Scene {
     h.run_steps(3);
     run(&mut h, "newpage", json!({"location": "+CP1"}));
     let d = doc(&mut h);
-    let first = d.panel_items().iter().find(|(_, it)| it.is_rail()).map(|(id, _)| *id).expect("the demo's rail");
+    let [first, second] = super::demo_rails(&d);
     let upper = d.panel_items().iter().find(|(_, it)| !it.is_rail()).map(|(id, _)| *id).expect("the demo's trunking");
     let width = d.enclosures().values().next().unwrap().plate.width.0;
-    let second = item_of(&run(&mut h, "rail", json!({"location": "+CP1", "from": [50, 450], "length": 450})));
-    let third = item_of(&run(&mut h, "rail", json!({"location": "+CP1", "from": [50, 250], "length": 450})));
+    let third = item_of(&run(&mut h, "rail", json!({"location": "+CP1", "from": [50, 130], "length": 450})));
     // Between the lower two rails, across the line halfway between them.
-    let lower = item_of(&run(&mut h, "trunking", json!({"location": "+CP1", "from": [30, 350], "length": 490, "size": "40x60"})));
+    let lower = item_of(&run(&mut h, "trunking", json!({"location": "+CP1", "from": [30, 215], "length": 490, "size": "40x60"})));
     let left = item_of(&run(
         &mut h,
         "cutout",

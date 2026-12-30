@@ -2,7 +2,7 @@
 //!
 //! - the title bar: ECAD, Home, File, save, undo, redo, `project › page`, the agent icon, Settings,
 //!   help, the version and the window's buttons ([`title_bar`]);
-//! - the ribbon under it: the workspace tile and its switcher (nine workspaces, Ctrl+1 to Ctrl+9),
+//! - the ribbon under it: the workspace tile and its switcher (ten workspaces, Ctrl+1 to Ctrl+9 and Ctrl+0),
 //!   the workspace's tabs with Search commands (Ctrl+Space) at the right, and the tools in captioned
 //!   groups ([`ribbon`]); the tool groups' state (last-used tools, the wheel, the intent line) is
 //!   kept in [`tool_strip`];
@@ -470,10 +470,10 @@ pub(crate) struct LeftEmpty {
     deleted: PageId,
 }
 
-/// Whether workspace `w` is for panel layout pages (Panels) or the others (Draw); `None` where it is for no kind.
+/// Whether workspace `w` is for panel layout pages (Panels) or the others (Draw, Simulation); `None` where it is for no kind.
 fn own_kind(w: Workspace) -> Option<bool> {
     match w {
-        Workspace::Draw => Some(false),
+        Workspace::Draw | Workspace::Simulation => Some(false),
         Workspace::Panels => Some(true),
         _ => None,
     }
@@ -567,7 +567,7 @@ impl App {
         ListsView::of(self.shell.state.workspace, self.shell.state.tab())
     }
 
-    /// A workspace chosen by the person (the switcher, Ctrl+1 to Ctrl+9): Draw and Panels each show
+    /// A workspace chosen by the person (the switcher, Ctrl+1 to Ctrl+9, Ctrl+0): Draw and Panels each show
     /// their own kind of page, the last one shown there, else the book's first, else their empty screen.
     pub fn choose_workspace(&mut self, w: Workspace) {
         self.enter(w);
@@ -651,7 +651,7 @@ impl App {
         }
         let panel = self.panel_page_shown();
         match self.shell.state.workspace {
-            Workspace::Draw if panel => {
+            Workspace::Draw | Workspace::Simulation if panel => {
                 self.enter(Workspace::Panels);
                 self.shell.state.set_tab(Tab::Layout);
             }
@@ -785,6 +785,7 @@ impl App {
             keys::handle(self, ui.ctx(), &slots);
         }
         self.refresh_panel();
+        self.simulation_goes_on(ui.ctx());
         self.follow_edits(ui.ctx());
         self.sync_props();
         self.track_pages();
@@ -807,6 +808,8 @@ impl App {
             }
             Workspace::Library if own_right && !self.shell.state.text_panel => self.library_panel(ui, slots.right),
             Workspace::Release if own_right && !self.shell.state.text_panel => self.publish_right(ui, slots.right),
+            Workspace::Simulation if self.shell.state.no_right() => {}
+            Workspace::Simulation => self.simulation_cards(ui, &slots),
             _ => crate::inspector::show(self, ui, &slots),
         }
         left::side_edges(self, ui, &slots);
@@ -867,9 +870,9 @@ impl App {
         // when no page is shown its drawing is laid out hidden under the hosted view.
         let rect = page_rect.unwrap_or(slots.main);
         // Asked before the page takes the click: a double-click on a reference follows it, on any other text edits it.
-        let followed = self.double_clicked_reference(&ctx);
+        let followed = if self.simulation_shown() { None } else { self.double_clicked_reference(&ctx) };
         let row = followed.is_none() && self.lines_pointed_at(&ctx);
-        self.cad.leave_double_click = followed.is_some() || row;
+        self.cad.leave_double_click = followed.is_some() || row || self.simulation_shown();
         in_rect(ui, rect, "ecad.shell.page", |ui| {
             if page_rect.is_none() {
                 ui.set_invisible();
@@ -886,6 +889,7 @@ impl App {
         }
         self.drop_dragged(&ctx, page_rect);
         crate::canvas::paint(self, ui, page_rect);
+        self.simulation_page(ui, page_rect);
         crate::agent::last_write::paint(self, ui, page_rect);
         self.clear_goto_ring(ring_input);
         // Right-click opens the wheel (no tool running); then the intent line.
@@ -908,7 +912,8 @@ impl App {
             Workspace::Panels if tab == Tab::PanelsManager && self.project_open() => self.panels_view(ui, slots.main),
             Workspace::Devices if tab == Tab::Structure && self.project_open() => self.structure_view(ui, slots.main),
             Workspace::Panels if tab == Tab::ThreeD && self.project_open() => self.three_d_card(ui, slots),
-            Workspace::Draw | Workspace::Panels if self.shell.no_page => self.empty_screen(ui, slots.main),
+            Workspace::Simulation if tab == Tab::Manage && self.project_open() => self.simulation_manage(ui, slots.main),
+            Workspace::Draw | Workspace::Panels | Workspace::Simulation if self.shell.no_page => self.empty_screen(ui, slots.main),
             _ => {}
         }
     }
@@ -956,7 +961,7 @@ impl App {
     /// Fit the page shown with its frame and title block visible and a 24 px margin;
     /// a page without a frame fits its drawing.
     pub fn fit_sheet(&mut self) -> bool {
-        let Some(rect) = self.shell.slots.map(|s| s.clear()) else { return false };
+        let Some(rect) = self.shell.slots.map(|s| self.clear_of_graph(s.clear())) else { return false };
         self.fit_sheet_in(rect)
     }
 

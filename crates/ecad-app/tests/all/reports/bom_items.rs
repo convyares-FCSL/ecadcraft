@@ -55,7 +55,7 @@ fn the_bom_pages_rows_are_numbered_in_the_order_it_prints_them() {
     let (_tmp, mut h, _) = demo("bom-items");
     run(&mut h, "partset", json!({"device": "-Q01", "manufacturer": "Generic", "manufacturer_part_no": "ISO-3"}));
     // A rail cut from a stock length has its cuts on lines of their own.
-    let rail = crate::pages::project_panel::doc(&mut h).panel_items().iter().find(|(_, it)| it.is_rail()).map(|(id, _)| id.hex()).unwrap();
+    let rail = crate::panel::demo_rails(&crate::pages::project_panel::doc(&mut h))[0].hex();
     run(&mut h, "rail", json!({"item": rail, "manufacturer_part_no": "TS35-2M", "manufacturer": "Generic", "stock_length": "2"}));
     let list = numbered(&mut h, "list");
     assert!(list > 3, "{list}");

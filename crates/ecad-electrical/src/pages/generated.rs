@@ -83,6 +83,22 @@ pub fn kind_of(doc: &Document, page: PageId) -> Option<GenKind> {
     doc.pages().get(&page).and_then(|p| p.kind.generated_kind())
 }
 
+/// The sheet of a report that is no page of `doc`, with `page` as the page it is like: A4 upright, and Letter upright for a project on US paper or in
+/// inches.
+pub fn upright_sheet(doc: &Document, page: PageId) -> ecad_model::document::sheet::SheetSpec {
+    use ecad_model::document::sheet::{SheetSpec, sheet_of};
+    let spec = sheet_of(doc, page);
+    let is_us = spec.preset_name().is_some_and(|name| ["Letter", "Legal", "Tabloid", "ANSI"].iter().any(|us| name.starts_with(us)));
+    let name = if is_us || doc.settings().length_unit == ecad_model::LengthUnit::Inch { "Letter portrait" } else { "A4 portrait" };
+    SheetSpec::preset(name).unwrap_or(spec)
+}
+
+/// The first page of `doc` that is drawn from its data and is no cover: what a page like its report pages takes its frame from.
+pub fn first_report_page(doc: &Document) -> Option<PageId> {
+    let is_one = |page: &&PageId| kind_of(doc, **page).is_some_and(|kind| kind != GenKind::Cover);
+    doc.page_order().iter().find(is_one).copied()
+}
+
 /// Whether the project has a page worked out from the report models: a report (its sheet count needs them), or a panel
 /// layout with BOM refs or its cable entries listed.
 pub fn has_bom_page(doc: &Document) -> bool {

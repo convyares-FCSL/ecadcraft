@@ -22,6 +22,7 @@ use std::collections::BTreeSet;
 
 use ecad_model::{DeviceId, Document, Op};
 
+use crate::checks::Sentence;
 use crate::defaults::plc::SafeState;
 use crate::defaults::{self};
 use crate::language::{Language, Prints};
@@ -373,23 +374,27 @@ pub(crate) fn safe_value_on(doc: &Document, c: DeviceId, m: &PlcSlot, i: u32, va
 
 /// A safe value in words: `Off`, `On`, `Hold`, `Min`, `Max`, or the value as stored.
 pub fn safe_words(v: &str) -> String {
+    safe_word(v).unwrap_or(v).to_string()
+}
+
+/// The word of ECAD's own for safe value `v`; `None` for a value of a person's own.
+fn safe_word(v: &str) -> Option<&'static str> {
     match <SafeState as ecad_model::Word>::parse(v) {
-        Some(SafeState::Off) => return "Off".into(),
-        Some(SafeState::On) => return "On".into(),
-        Some(SafeState::Hold) => return "Hold".into(),
+        Some(SafeState::Off) => return Some("Off"),
+        Some(SafeState::On) => return Some("On"),
+        Some(SafeState::Hold) => return Some("Hold"),
         None => {}
     }
     match v {
-        "min" => "Min".into(),
-        "max" => "Max".into(),
-        other => other.to_string(),
+        "min" => Some("Min"),
+        "max" => Some("Max"),
+        _ => None,
     }
 }
 
-/// [`safe_words`] in `lang`: a value of a person's own as they typed it.
-pub(crate) fn safe_in(lang: Language, v: &str) -> String {
-    let words = safe_words(v);
-    if words == v { words } else { lang.say(&words).to_string() }
+/// [`safe_words`] to be said in any language: a value of a person's own stays as they typed it.
+pub(crate) fn safe_said(v: &str) -> Sentence {
+    safe_word(v).map_or_else(|| Sentence::subject(v), Sentence::new)
 }
 
 /// The PLC a slot belongs to: its node's CPU, or `None` for the slots in no node (one PLC together).

@@ -65,6 +65,10 @@ pub(crate) struct PagePress {
 impl App {
     /// Apply ECAD's selection rule to this frame's clicks on the page (after the page view's logic).
     pub(crate) fn ecad_clicks(&mut self, ctx: &egui::Context) {
+        // A click there works the circuit ([`crate::simulation::mouse`]).
+        if self.simulation_shown() {
+            return;
+        }
         self.cad.session.settings.pickadd = false;
         // Shift as the button came up (the release carries the keys held), else as held now.
         let (down, pointer, shift) = ctx.input(|i| {

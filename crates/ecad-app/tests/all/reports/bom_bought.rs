@@ -146,16 +146,16 @@ fn a_panel_item_with_no_part_is_a_checks_row_and_not_a_bom_row() {
     let (enc, rail) = {
         let d = crate::pages::project_panel::doc(&mut h);
         let enc = *d.enclosures().keys().next().expect("+CP1's enclosure");
-        let rail = d.panel_items().iter().find(|(_, it)| it.is_rail()).map(|(id, _)| *id).expect("the demo's rail");
+        let [rail, _] = crate::panel::demo_rails(&d);
         (enc, rail)
     };
     let described = |h: &mut H, words: &str| {
         let (cols, rows) = laid(h);
         let col = cols.iter().position(|c| c == "Description").unwrap();
-        part_rows(&rows).iter().any(|r| r.cells[col].starts_with(words))
+        part_rows(&rows).iter().filter(|r| r.cells[col].starts_with(words)).count()
     };
-    assert!(!described(&mut h, "DIN rail"), "the demo's rail has no part: no BOM row");
-    assert!(!described(&mut h, "Enclosure"), "the demo's enclosure has no part: no BOM row");
+    assert_eq!(described(&mut h, "DIN rail"), 1, "the PLC's rail has a part, the other none: no BOM row");
+    assert_eq!(described(&mut h, "Enclosure"), 0, "the demo's enclosure has no part: no BOM row");
     let no_part = |h: &mut H, o: Object| checks(h).into_iter().find(|c| c.kind == Kind::NoPart && c.object == o);
     let row = no_part(&mut h, Object::PanelItem(rail)).expect("a no-part row for the rail");
     assert_eq!(row.fix, Some(Fix::ChoosePart(Owner::PanelItem(rail))));
@@ -165,7 +165,7 @@ fn a_panel_item_with_no_part_is_a_checks_row_and_not_a_bom_row() {
 
     // Given a part, the rail is on the BOM and leaves Checks.
     run(&mut h, "rail", json!({"item": rail.hex(), "manufacturer_part_no": "TS35-2M", "manufacturer": "Generic"}));
-    assert!(described(&mut h, "DIN rail"), "the rail's row once it has a part");
+    assert_eq!(described(&mut h, "DIN rail"), 2, "the rail's row once it has a part");
     assert!(no_part(&mut h, Object::PanelItem(rail)).is_none(), "the rail leaves Checks");
     assert!(no_part(&mut h, Object::Enclosure(enc)).is_some(), "the enclosure, still with no part, stays");
 }

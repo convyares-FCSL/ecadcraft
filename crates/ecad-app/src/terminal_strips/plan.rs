@@ -715,7 +715,7 @@ impl TableSource for TerminalStripPlanSource {
 
     fn picks(&self, key: BlockKey, col: ColumnId) -> PickList {
         let Some(PlanRow::Block { row, .. }) = self.rows.get(&key) else { return PickList::default() };
-        let item = |text: String, value: &str| PickItem { group: String::new(), text, value: value.into(), swatch: None };
+        let item = |text: String, value: &str| PickItem { group: String::new(), text, value: value.into(), swatch: None, off: None };
         match col {
             TYPE => PickList {
                 items: tt::TYPES.iter().map(|t| item(crate::text::label(t.name).to_string(), t.key_word())).collect(),

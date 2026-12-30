@@ -23,6 +23,7 @@ mod printing;
 mod ratings;
 mod references;
 mod reports;
+mod simulation;
 mod styles;
 mod terminal_strips;
 mod title_blocks;

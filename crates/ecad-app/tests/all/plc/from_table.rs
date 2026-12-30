@@ -31,9 +31,11 @@ fn add_node_and_add_slot_make_devices_on_no_page() {
     let (_tmp, mut h, _) = demo("plcadd");
     h.state_mut().show_project_tab(ListsView::Plc);
     h.run_steps(6);
+    let own = ecad_electrical::plc::node::nodes(&doc(&mut h));
     let cpu = adds(&mut h, "Add node", "CPU");
     let NodeRef::Node(first) = node_ref(&doc(&mut h), cpu) else { panic!("in the node it starts") };
-    assert_eq!(ecad_electrical::plc::node::nodes(&doc(&mut h)), [first]);
+    let nodes: BTreeSet<DeviceId> = ecad_electrical::plc::node::nodes(&doc(&mut h)).into_iter().collect();
+    assert_eq!(nodes, own.into_iter().chain([first]).collect(), "one more than the demo has");
     assert_eq!(doc(&mut h).representations_of(Subject::Device(cpu)).count(), 0, "not on a page");
     let slot = adds(&mut h, "Add slot", "DI");
     assert_eq!(node_ref(&doc(&mut h), slot), NodeRef::Node(first), "in the node shown");

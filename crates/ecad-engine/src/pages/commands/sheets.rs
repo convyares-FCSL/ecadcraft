@@ -320,8 +320,7 @@ impl Command for Openrevision {
                 .map(|pg| IssuedPage { page: *pg, number: book.number(&then, *pg), title: then.pages().get(pg).map(|x| x.title.to_string()) })
                 .collect();
             let date = row.get("date").to_string();
-            p.display.revision_view =
-                Some(RevisionView { rev: row.rev().to_string(), date: date.clone(), at, doc: Arc::new(then), bar: None, id: next_view_id() });
+            p.show_past(RevisionView { rev: row.rev().to_string(), date: date.clone(), at, doc: Arc::new(then), bar: None, id: next_view_id() });
             Ok(OpenrevisionReply { rev: row.rev().to_string(), date, at, pages })
         })
     }

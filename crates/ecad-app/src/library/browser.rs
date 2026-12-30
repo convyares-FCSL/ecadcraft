@@ -351,18 +351,22 @@ fn name_place(at: egui::Pos2, size: egui::Vec2, left: bool, symbol: Rect, room: 
     places.find(|r| room.contains_rect(*r) && !taken.iter().any(|t| t.intersects(*r)))
 }
 
-/// Draw definition `d` fitted in `rect` in `ink`, with its points and slots where `marks` are given.
-pub(crate) fn paint_symbol(p: &egui::Painter, rect: Rect, d: &Definition, ink: Color32, marks: Option<Marks>) {
+/// Where definition `d` is on the screen when it is fitted in `rect`. `None`: there is no room for it.
+pub(crate) fn fitted(rect: Rect, d: &Definition) -> Option<crate::sketch::Place> {
     let (lo, hi) = symbols::graphics::bounds(d);
     let (w, h) = ((hi.x - lo.x).max(5.0), (hi.y - lo.y).max(5.0));
     let s = ((rect.width() as f64) / w).min((rect.height() as f64) / h).min(8.0);
-    if !s.is_finite() || s <= 0.0 {
-        return;
-    }
     let c = Pt::new((lo.x + hi.x) / 2.0, (lo.y + hi.y) / 2.0);
-    let at = |q: Pt| pos2(rect.center().x + ((q.x - c.x) * s) as f32, rect.center().y - ((q.y - c.y) * s) as f32);
+    let origin = pos2(rect.center().x - (c.x * s) as f32, rect.center().y + (c.y * s) as f32);
+    (s.is_finite() && s > 0.0).then_some(crate::sketch::Place { origin, scale: s as f32 })
+}
+
+/// Draw definition `d` fitted in `rect` in `ink`, with its points and slots where `marks` are given.
+pub(crate) fn paint_symbol(p: &egui::Painter, rect: Rect, d: &Definition, ink: Color32, marks: Option<Marks>) {
+    let Some(place) = fitted(rect, d) else { return };
+    let s = f64::from(place.scale);
+    let at = |q: Pt| place.to_screen(q);
     let st = Stroke::new(((0.35 * s) as f32).clamp(1.0, 2.0), ink);
-    let place = crate::sketch::Place { origin: at(Pt::new(0.0, 0.0)), scale: s as f32 };
     for g in &d.graphics {
         match g {
             Primitive::Text { at: a, height, value, .. } => {
@@ -375,6 +379,7 @@ pub(crate) fn paint_symbol(p: &egui::Painter, rect: Rect, d: &Definition, ink: C
         }
     }
     let Some(marks) = marks else { return };
+    let (lo, hi) = symbols::graphics::bounds(d);
     let small = || ecad_widgets::style::ui_font(ui_type::MICRO.size);
     let mut taken = Vec::new();
     for t in &d.connection_points {
@@ -389,7 +394,7 @@ pub(crate) fn paint_symbol(p: &egui::Painter, rect: Rect, d: &Definition, ink: C
     for sl in d.texts.iter().filter(|_| marks.names) {
         let name = p.layout_no_wrap(crate::library::draft::slot_label(&sl.text.word()), small(), marks.slot);
         let symbol = Rect::from_two_pos(at(lo), at(hi));
-        if let Some(r) = name_place(at(sl.at), name.size(), sl.at.x < c.x, symbol, p.clip_rect(), &taken) {
+        if let Some(r) = name_place(at(sl.at), name.size(), sl.at.x < (lo.x + hi.x) / 2.0, symbol, p.clip_rect(), &taken) {
             let end = if r.center().x < at(sl.at).x { r.right_center() } else { r.left_center() };
             p.line_segment([at(sl.at), end], Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, marks.slot));
             p.galley(r.min, name, marks.slot);

@@ -11,7 +11,7 @@
 //! ([`PROBES`]) time full rebuilds on purpose. The lists have no counts: a listed file that no
 //! longer does it fails until it is removed.
 //!
-//! In ecad-electrical, no match over `Effect`/`EffectKind` ends in a wildcard arm, so a new effect
+//! In ecad-electrical and ecad-simulation, no match over `Effect`/`EffectKind` ends in a wildcard arm, so a new effect
 //! kind needs a decision in every view's note, and no view note routes a property key by its prefix
 //! (`.starts_with("`): a key's meaning belongs in its definition. Both are bans. Clippy's
 //! `wildcard_enum_match_arm` cannot replace the first: it flags a wildcard over any enum.
@@ -95,8 +95,8 @@ fn is_view_slot(rel: &str) -> bool {
     DERIVED.iter().any(|m| if m.ends_with('/') { rel.starts_with(m) } else { rel == *m })
 }
 
-/// The crate whose matches over effects and view notes are checked.
-const EFFECT_CRATE: &str = "crates/ecad-electrical/src/";
+/// The crates whose matches over effects and view notes are checked.
+const EFFECT_CRATES: &[&str] = &["crates/ecad-electrical/src/", "crates/ecad-simulation/src/"];
 
 /// Whether `rel` is a view's own module, or `Views`.
 fn is_own_slot(rel: &str) -> bool {
@@ -285,7 +285,7 @@ pub(crate) fn violations(meta: &Value) -> Result<Vec<String>, String> {
         for f in paths {
             let rel = f.strip_prefix(&root).unwrap_or(&f).to_string_lossy().replace('\\', "/");
             let text = std::fs::read_to_string(&f).map_err(|e| format!("{}: {e}", f.display()))?;
-            if rel.starts_with(EFFECT_CRATE) {
+            if EFFECT_CRATES.iter().any(|c| rel.starts_with(c)) {
                 let (wild, prefix) = effect_routing(&rel, &text, is_view_slot(&rel));
                 if !wild.is_empty() {
                     wild_found.push((rel.clone(), wild));
