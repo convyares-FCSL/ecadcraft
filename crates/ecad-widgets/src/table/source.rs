@@ -481,6 +481,22 @@ pub trait TableSource {
         true
     }
 
+    /// Whether a marked cell ([`Cell::Provisional`] or [`Cell::Badge`]) of a set column is edited here, as its unmarked ones are.
+    fn is_marked_set(&self, _key: Self::Key, _col: ColumnId) -> bool {
+        false
+    }
+
+    /// Whether a [`Cell::Colour`] takes you to where its value is set, as a [`Cell::go`] does.
+    fn leads(&self, _key: Self::Key, _col: ColumnId) -> bool {
+        false
+    }
+
+    /// Whether what is typed in a cell of text column `col` is for every row picked: a click on one of them then edits it and
+    /// they stay picked, as a click on a list does.
+    fn is_for_all_picked(&self, _col: ColumnId) -> bool {
+        false
+    }
+
     /// What an [`Editor::Pick`] cell offers.
     fn picks(&self, _key: Self::Key, _col: ColumnId) -> crate::pick::PickList {
         crate::pick::PickList::default()

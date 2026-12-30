@@ -16,6 +16,12 @@ pub(crate) fn wire_ends(doc: &Document, w: WireId) -> String {
     doc.wires().get(&w).map(|x| x.ends.map(|p| point_words(doc, p)).join(" to ")).unwrap_or_default()
 }
 
+/// Wire `w` by its number and where it runs: `24V-02 (-K1:A1 to -X1:3)`.
+pub(crate) fn wire_with_ends(doc: &Document, w: WireId) -> String {
+    let ends = wire_ends(doc, w);
+    ecad_model::connectivity::wiring::wire_number(doc, w).map_or_else(|| ends.clone(), |n| format!("{n} ({ends})"))
+}
+
 /// Wire `w` from its end at `t`, where that end is said already: `wire 24V-05`, else `wire to -X1:3`.
 pub(crate) fn wire_from(doc: &Document, w: WireId, t: ConnectionPointId) -> String {
     let Some(x) = doc.wires().get(&w) else { return String::new() };

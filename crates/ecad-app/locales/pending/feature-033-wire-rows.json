@@ -1,0 +1,74 @@
+{
+  "en": {
+    "wires.set.core_of": "Core {core} of {cable}",
+    "wires.set.a_number_each": "The wires picked have numbers of their own, so one number cannot be for all of them. Pick the wires that share a number, or use Number wires.",
+    "wires.set.number_in_use": "{number} is the number of another net already ({by}). Type another, or use Edit number on the page to swap the two or join them.",
+    "wires.set.number_on": {
+      "one": "{number} is on {n} wire: a new number is for it too",
+      "other": "{number} is on {n} wires: a new number is for all of them"
+    },
+    "wires.set.cores_picked": {
+      "one": "{n} core picked keeps its cable's type, colour and size",
+      "other": "{n} cores picked keep their cable's type, colour and size"
+    },
+    "wires.set.of_its_net": "its whole net",
+    "wires.set.automatic": "automatic",
+    "wires.set.provisional": "provisional",
+    "wires.set.on_wires": {
+      "one": "on {n} wire",
+      "other": "on {n} wires"
+    },
+    "sure.potential_follows": {
+      "one": "{n} more wire on {pages} changes potential too, since it is of the same net: {wires}.",
+      "other": "{n} more wires on {pages} change potential too, since they are of the same net: {wires}."
+    }
+  },
+  "de": {
+    "wires.set.core_of": "Ader {core} von {cable}",
+    "wires.set.a_number_each": "Die gewählten Drähte haben eigene Nummern, eine Nummer kann also nicht für alle gelten. Wählen Sie die Drähte, die sich eine Nummer teilen, oder nehmen Sie Drähte nummerieren.",
+    "wires.set.number_in_use": "{number} ist schon die Nummer eines anderen Netzes ({by}). Geben Sie eine andere ein, oder tauschen oder verbinden Sie die beiden auf der Seite mit Nummer bearbeiten.",
+    "wires.set.number_on": {
+      "one": "{number} steht an {n} Draht: eine neue Nummer gilt auch für ihn",
+      "other": "{number} steht an {n} Drähten: eine neue Nummer gilt für alle"
+    },
+    "wires.set.cores_picked": {
+      "one": "{n} gewählte Ader behält Typ, Farbe und Querschnitt ihres Kabels",
+      "other": "{n} gewählte Adern behalten Typ, Farbe und Querschnitt ihres Kabels"
+    },
+    "wires.set.of_its_net": "ganzes Netz",
+    "wires.set.automatic": "automatisch",
+    "wires.set.provisional": "vorläufig",
+    "wires.set.on_wires": {
+      "one": "an {n} Draht",
+      "other": "an {n} Drähten"
+    },
+    "sure.potential_follows": {
+      "one": "{n} weiterer Draht auf {pages} wechselt das Potenzial mit, weil er zum selben Netz gehört: {wires}.",
+      "other": "{n} weitere Drähte auf {pages} wechseln das Potenzial mit, weil sie zum selben Netz gehören: {wires}."
+    }
+  },
+  "fr": {
+    "wires.set.core_of": "Conducteur {core} de {cable}",
+    "wires.set.a_number_each": "Les fils choisis ont chacun leur numéro : un même numéro ne peut pas valoir pour tous. Choisissez les fils qui partagent un numéro, ou utilisez Numéroter les fils.",
+    "wires.set.number_in_use": "{number} est déjà le numéro d'un autre réseau ({by}). Saisissez-en un autre, ou utilisez Modifier le numéro sur la page pour échanger les deux ou les relier.",
+    "wires.set.number_on": {
+      "one": "{number} est sur {n} fil : un nouveau numéro vaut aussi pour lui",
+      "other": "{number} est sur {n} fils : un nouveau numéro vaut pour tous"
+    },
+    "wires.set.cores_picked": {
+      "one": "{n} conducteur choisi garde le type, la couleur et la section de son câble",
+      "other": "{n} conducteurs choisis gardent le type, la couleur et la section de leur câble"
+    },
+    "wires.set.of_its_net": "tout son réseau",
+    "wires.set.automatic": "automatique",
+    "wires.set.provisional": "provisoire",
+    "wires.set.on_wires": {
+      "one": "sur {n} fil",
+      "other": "sur {n} fils"
+    },
+    "sure.potential_follows": {
+      "one": "{n} autre fil sur {pages} change aussi de potentiel, car il est du même réseau : {wires}.",
+      "other": "{n} autres fils sur {pages} changent aussi de potentiel, car ils sont du même réseau : {wires}."
+    }
+  }
+}

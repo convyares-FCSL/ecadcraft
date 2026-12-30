@@ -189,6 +189,8 @@ pub(crate) struct Section {
     pub(crate) heat: Option<crate::power::heat_form::HeatForm>,
     /// The wire of the potential picked (drawn by [`crate::settings::potential_wire`]).
     pub(crate) potential: Option<crate::settings::potential_wire::Panel>,
+    /// Values of the wire picked in Wiring ▸ Wires (drawn by [`crate::wires::set`]).
+    pub(crate) wire: Option<crate::wires::set::Panel>,
     /// Opened now, whatever it was folded to.
     pub(crate) open_now: bool,
     pub(crate) note: Option<&'static str>,
@@ -424,6 +426,7 @@ pub(crate) enum FieldOwner {
     Item(ecad_model::LoosePartId),
     Terminal(crate::terminal_strips::plan::BlockKey),
     Designation(Aspect, u128),
+    Wire(ecad_model::WireId),
 }
 
 impl FieldOn {
@@ -806,6 +809,10 @@ fn draw_section(ui: &mut egui::Ui, sec: &Section, writable: bool, store: &mut Fi
         {
             out.push(Out::Potential(p.row, col, value));
             store.wrote = Some(sec.title);
+        }
+        if let Some(ask) = sec.wire.as_ref().and_then(|p| p.show(ui, store, writable)) {
+            store.wrote = Some(sec.title);
+            out.push(Out::Wire(ask));
         }
         for f in &sec.first {
             field_row(ui, f, sec.title, writable, store, &mut out);
@@ -1520,6 +1527,8 @@ enum Out {
     Line(String),
     /// A part of the wire of the potential in this row of its table, and what it was picked as.
     Potential(usize, ecad_widgets::table::ColumnId, String),
+    /// A value of a wire, or the cable it is a core of.
+    Wire(crate::wires::set::Ask),
     /// Why what was typed is no command: shown where a refusal is.
     Refused(ecad_electrical::CmdError),
     /// A slot's Identity field, by its key, and the line to run.
@@ -1830,6 +1839,11 @@ pub fn show_with(t: &mut App, ui: &mut egui::Ui, rect: Rect, key: Option<Selecte
                     Ok(line) => t.run_line(&line),
                     Err(e) => Some(e.to_string()),
                 };
+                t.panel.devices.store.ran(refusal);
+            }
+            Out::Wire(crate::wires::set::Ask::Cable(cable)) => t.show_cores(cable),
+            Out::Wire(crate::wires::set::Ask::Set(set)) => {
+                let refusal = t.set_wires(set);
                 t.panel.devices.store.ran(refusal);
             }
             Out::Refused(why) => t.panel.devices.store.ran(Some(why.to_string())),

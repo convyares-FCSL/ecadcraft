@@ -180,7 +180,7 @@ fn the_wire_commands_refuse_input_uniformly() {
             "`conflict` must be one of \"swap\", \"another\", \"merge\", or null",
         ),
         ("potential", json!({}), "`value` (text, or null) is required"),
-        ("potential", json!({"value": "24V"}), "Give one of `wire` or `line`."),
+        ("potential", json!({"value": "24V"}), "Give one of `wire`, `wires` or `line`."),
         ("potential", json!({"wire": "00000000000000000000000000000001"}), "`value` (text, or null) is required"),
         ("wiretype", json!({"wires": "1", "value": null}), "`wires` must be a list of wire number or hex ids, or null"),
         ("wiresettings", json!({"scheme": 1}), r#"`scheme` must be one of "potential", "page", "page-column", or null"#),

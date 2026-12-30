@@ -5,7 +5,9 @@
 //! question is open.
 
 use ecad_electrical::commands::input::Bounded;
+use ecad_electrical::commands::request::Request as _;
 use ecad_electrical::pages::commands::page_types::{Renumberpages, RenumberpagesParams};
+use ecad_electrical::wires::commands::nets::{NetFollowed, Potential, PotentialReply};
 use ecad_electrical::wires::followed::{self, PartChange, PotentialRewired, WirePart};
 use ecad_engine::pages::commands::page_types::{Deletepage, DeletepageParams};
 use ecad_model::{FolderId, PageId, StyleRef};
@@ -35,7 +37,7 @@ pub(crate) enum Act {
     PageType(PageId, StyleRef),
     /// Delete the title block of this id; what uses it gets the built-in one.
     DeleteTitleBlock(String),
-    /// Run this command line, which gives a potential another wire. The project was at this change when it was asked.
+    /// Run this command line, which changes more wires than those it names. The project was at this change when it was asked.
     Rewire {
         line: String,
         at: u64,
@@ -92,18 +94,27 @@ impl App {
         self.dialogs.sure = Some(Question { lines: vec![what, after.to_string()], act, shown: false });
     }
 
-    /// Ask before `line` when it gives a potential another wire and wires change with it; whether it is asked. The numbers are
-    /// those the command answers with. A line the command refuses is not asked about: it is run, and says why.
+    /// Ask before `line` when it gives a potential another wire, or a wire another potential, and other wires change with it;
+    /// whether it is asked. The numbers are those the command answers with. A line the command refuses is not asked about: it is
+    /// run, and says why.
     pub(crate) fn asks_rewiring(&mut self, line: &str) -> bool {
-        let Some((id, params)) = line.trim().split_once(' ').filter(|(id, _)| followed::COMMANDS.contains(id)) else { return false };
+        let Some((id, params)) = line.trim().split_once(' ').filter(|(id, _)| *id == Potential::ID || followed::COMMANDS.contains(id)) else {
+            return false;
+        };
         let (Some(p), Ok(params)) = (self.project.clone(), serde_json::from_str(params)) else { return false };
         let session = &mut self.cad.session;
         let Ok(at) = p.read(session, |p, _| p.change_count()) else { return false };
         let Ok(mut reply) = ecad_engine::commands::would_answer(session, &p, id, &params) else { return false };
-        let rewired = reply.get_mut("rewired").map(serde_json::Value::take).and_then(|v| serde_json::from_value::<Vec<PotentialRewired>>(v).ok());
-        let Some(rewired) = rewired.filter(|r| !r.is_empty()) else { return false };
         let undo = tr!("panels.delete.undo").to_string();
-        let lines = rewired.iter().map(rewired_words).chain([undo]).collect();
+        let lines = if id == Potential::ID {
+            let follow = serde_json::from_value::<PotentialReply>(reply).ok().and_then(|r| r.follow);
+            let Some(follow) = follow else { return false };
+            vec![followed_words(&follow), undo]
+        } else {
+            let rewired = reply.get_mut("rewired").map(serde_json::Value::take).and_then(|v| serde_json::from_value::<Vec<PotentialRewired>>(v).ok());
+            let Some(rewired) = rewired.filter(|r| !r.is_empty()) else { return false };
+            rewired.iter().map(rewired_words).chain([undo]).collect()
+        };
         self.dialogs.sure = Some(Question { lines, act: Act::Rewire { line: line.to_string(), at }, shown: false });
         true
     }
@@ -190,6 +201,16 @@ fn rewired_words(r: &PotentialRewired) -> String {
         _ if alone => format!("{said} {}", tr!("sure.by_hand_stay", n = by_hand)),
         _ => format!("{said} {}", tr!("sure.by_hand_keep", n = by_hand)),
     }
+}
+
+/// The wires that change potential with the ones it is set on: `2 more wires on 1 page change potential too, since they are of
+/// the same net: …. 1 keeps what is set by hand.`
+fn followed_words(f: &NetFollowed) -> String {
+    let more = f.wires.saturating_sub(f.named.len());
+    let named = f.named.join(", ");
+    let named = if more == 0 { named } else { tr!("sure.and_more", names = named, n = more as u64) };
+    let said = tr!("sure.potential_follows", n = f.wires as u64, pages = tr!("sure.n_pages", n = f.pages as u64), wires = named);
+    if f.by_hand == 0 { said } else { format!("{said} {}", tr!("sure.by_hand_keep", n = f.by_hand as u64)) }
 }
 
 /// What a part was and is, the unit said once; none for the look of the line.
