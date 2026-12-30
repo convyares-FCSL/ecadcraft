@@ -467,9 +467,10 @@ pub struct CableRow {
     /// Its type is values typed for it alone (**Custom**): nothing asks for the ones left blank.
     pub custom: bool,
     pub cores: usize,
+    /// Each end's locations; none while a device there has none.
     pub from_location: Option<String>,
     pub to_location: Option<String>,
-    /// Why From/To is `?`, if it is.
+    /// Why one of them is `?`, if it is.
     pub location_reason: Option<String>,
     pub manufacturer: Option<String>,
     /// Its own description, else its part line's (its own or its cable type's).
@@ -493,7 +494,7 @@ pub struct CableRow {
     pub tails: Vec<WireId>,
     /// Per member, whether its wire runs From-last (its end B is the cable's From end).
     pub reversed: Vec<bool>,
-    /// The devices and strips at its cores' ends in its From and To locations.
+    /// The devices and strips at its cores' From and To ends, with or without a location.
     pub from_devices: Vec<String>,
     pub to_devices: Vec<String>,
     /// Whether it is drawn (it has members or a representation); a cable built in

@@ -377,7 +377,7 @@ the reply adds `sheet` and `sheets`; it records nothing).
 description, manufacturer and manufacturer part number, its cores, how many are used and how many are spare, where it runs
 from and to, and its length in metres. It is a ruled table.
 
-- **From** and **To** are each end's location and the devices there. A cable no core of which ends at a device shows the ends
+- **From** and **To** are each end's location and the devices there: `+CP1 -X01`, or `-X01` alone while it has no location. A cable no core of which ends at a device shows the ends
   you planned. **From location** and **To location**, which you can add, are the location's tag, then ` - ` and its
   description when the location list has one (`+CP1 - Control panel`).
 - **Spare** is the cable's cores less the ones it uses; it stays blank when its core count is unknown (set its cores or
