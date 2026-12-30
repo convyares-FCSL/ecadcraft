@@ -19,9 +19,9 @@
 mod checks;
 mod column;
 mod links;
-mod page;
-mod pictures;
-mod text;
+pub(crate) mod page;
+pub(crate) mod pictures;
+pub(crate) mod text;
 mod topics;
 
 use std::sync::OnceLock;

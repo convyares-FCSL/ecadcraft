@@ -13,7 +13,7 @@ use crate::shell::bar;
 /// How strongly a found word's ground shows, in percent of the accent.
 const FOUND: u8 = 35;
 /// The widest a guide's text runs: longer lines are hard to read.
-pub(super) const TEXT_W: f32 = 860.0;
+pub(crate) const TEXT_W: f32 = 860.0;
 /// How far in a list's words stand, its marks in that room.
 const ITEM: f32 = 24.0;
 

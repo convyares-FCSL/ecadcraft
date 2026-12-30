@@ -6,3 +6,4 @@
 - **Back** and **Forward** go between the pages you had open, each at the place you left it.
 - **Checks is one page** with a table for each group. Each row opens the check's own page. See [Reading Help](../projects.md#reading-help).
 - F1 at Release ▸ Checks opens that page.
+- **What's new is by release**, the one you have open and the others folded, each area once, with a link to the roadmap.

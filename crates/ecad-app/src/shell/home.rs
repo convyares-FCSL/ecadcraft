@@ -7,6 +7,7 @@
 //! - Side list: **New project**, **Open project…**; the views **Recent**, **Samples**, **What's new** and **Help**; at the
 //!   foot Settings, Report a problem and About ECAD, and the standard a new project starts on.
 //! - Recent ([`list`]): the projects worked on here, with the picked one beside them.
+//! - What's new ([`news`]): what changed, release by release.
 //! - Samples ([`samples`]): the projects that came with ECAD, to look round in or to start from.
 //!
 //! New project asks a name and a folder first ([`new_project`]). The list is app state
@@ -16,6 +17,7 @@
 mod list;
 pub(crate) use list::when_words;
 mod new_project;
+mod news;
 mod samples;
 
 use std::path::PathBuf;
@@ -95,6 +97,8 @@ pub struct Home {
     pub updated: bool,
     /// The page of Help that is read, and the way back.
     pub(crate) reading: crate::shell::help::Reading,
+    /// What is open in What's new.
+    news: news::News,
 }
 
 /// What Home's body shows.
@@ -103,7 +107,7 @@ pub enum View {
     #[default]
     Recent,
     Samples,
-    /// What changed in this release.
+    /// What changed, by release.
     WhatsNew,
     /// Help: the guides, read here.
     Learn,
@@ -170,6 +174,8 @@ enum Do {
     LookRound(Sample),
     UseSample(Sample),
     QuickStart,
+    /// Open what a link in What's new goes to.
+    Follow(String),
 }
 
 impl App {
@@ -283,6 +289,8 @@ impl App {
             }
             Do::UseSample(sample) => self.ask_new(sample.name.clone(), Some(sample)),
             Do::QuickStart => self.open_quick_start(),
+            // Followed where the window's context is at hand.
+            Do::Follow(_) => {}
         }
     }
 
@@ -362,7 +370,7 @@ pub(crate) fn show(t: &mut App, ctx: &egui::Context, under: Rect) {
             view => {
                 egui::ScrollArea::vertical().auto_shrink([false, false]).show(&mut page, |ui| match view {
                     View::Samples => samples::view(t, ui, &mut todo),
-                    View::WhatsNew => whats_new_view(ui),
+                    View::WhatsNew => todo.extend(news::view(ui, &mut t.shell.home.news).map(Do::Follow)),
                     View::About => about_view(t, ui),
                     View::Recent | View::Learn => {}
                 });
@@ -370,7 +378,10 @@ pub(crate) fn show(t: &mut App, ctx: &egui::Context, under: Rect) {
         }
     });
     for d in todo {
-        t.home_do(d);
+        match d {
+            Do::Follow(link) => t.follow_help(ctx, crate::shell::whats_new::FROM, &link),
+            d => t.home_do(d),
+        }
     }
 }
 
@@ -486,38 +497,6 @@ fn side_list(t: &mut App, ui: &mut egui::Ui, rect: Rect, todo: &mut Vec<Do>) {
 /// A line of text in the content, read by screen readers.
 fn words(ui: &mut egui::Ui, text: &str, style: ui_type::TypeStyle, ink: ecad_model::palette::Color) {
     ui.label(egui::RichText::new(text).font(bar::font(ui, style)).color(ecad_widgets::color(ink)));
-}
-
-/// One change: a bullet and its sentence, wrapped.
-fn change(ui: &mut egui::Ui, text: &str) {
-    let s = ecad_widgets::SHELL;
-    ui.horizontal_top(|ui| {
-        words(ui, "\u{2022}", ui_type::BODY, s.text_3);
-        ui.add(egui::Label::new(egui::RichText::new(text).font(bar::font(ui, ui_type::BODY)).color(ecad_widgets::color(s.text))).wrap());
-    });
-}
-
-/// The What's new view: this release's changes, area by area.
-fn whats_new_view(ui: &mut egui::Ui) {
-    let s = ecad_widgets::SHELL;
-    ui.spacing_mut().item_spacing.y = space::XS;
-    ui.add_space(space::L);
-    words(ui, &tr!("shell.home.whats_new_in", release = crate::shell::whats_new::release().to_string()), ui_type::CAPTION, s.text_2);
-    let areas = crate::shell::whats_new::areas();
-    if areas.is_empty() {
-        ui.add_space(space::XS);
-        words(ui, tr!("shell.home.nothing_new_yet"), ui_type::BODY, s.text_2);
-    }
-    for a in areas {
-        ui.add_space(space::L);
-        if !a.name.is_empty() {
-            words(ui, &a.name, ui_type::OBJECT, s.text);
-        }
-        for c in &a.changes {
-            change(ui, c);
-        }
-    }
-    ui.add_space(space::XL);
 }
 
 /// The icon behind About: the widest it is, the room at the left it leaves to the words, and how strongly it shows

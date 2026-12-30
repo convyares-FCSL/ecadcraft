@@ -29,7 +29,7 @@ pub(super) fn is_kept(path: &str) -> bool {
 
 /// The pictures of the guide shown, once they are read; `None` for one that cannot be.
 #[derive(Default)]
-pub(super) struct Pictures {
+pub(crate) struct Pictures {
     guide: usize,
     read: HashMap<String, Option<TextureHandle>>,
 }

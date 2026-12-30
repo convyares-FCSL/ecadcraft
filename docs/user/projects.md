@@ -10,8 +10,7 @@ file starts here). With a project open, the house button in the title bar shows 
 its cross, Esc or the house button again goes back.
 
 - **Search projects** (top right) narrows the list by name or folder.
-- **Side list**: **New project** and **Open project…**; then **Recent**, **Samples**, **What's new** (this release's changes,
-  area by area) and **Help**; at the foot **Settings**, **Report a problem…**
+- **Side list**: **New project** and **Open project…**; then **Recent**, **Samples**, **What's new** ([below](#whats-new)) and **Help**; at the foot **Settings**, **Report a problem…**
   ([Quick start](quick-start.md#reporting-a-problem)) and **About ECAD** (the version, the language shown, the standard and the
   projects folder).
 - **After an update**, the first start of another release than the one last started on this computer, a banner at the top of
@@ -41,6 +40,12 @@ Help starts with nine topics. A topic opens at its first guide, and its other gu
 - A link to another guide opens it in Help. A link to anything else opens in your browser.
 
 The guides are in English and are those of this build.
+
+### What's new
+
+What changed, release by release. The version you have is at the top with its areas, such as Wires or Panels: open an area to read its changes. The
+releases before it are folded under **Earlier**. A link in a change opens its guide in Help, and **What comes next** at the top right opens
+the roadmap in your browser.
 
 ### Recent
 

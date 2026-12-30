@@ -238,7 +238,7 @@ fn pictures_of_help() {
     h.set_size(vec2(1920.0, 1080.0));
     for (theme, name) in [(Theme::LIGHT, "light"), (Theme::DARK, "dark")] {
         h.state_mut().shell.state.theme = Choice::One(theme);
-        let mut take = |h: &mut H, what: &str| {
+        let take = |h: &mut H, what: &str| {
             h.run_steps(6);
             drop(shot(h, &deltas, &out.join(format!("{what}-{name}.png"))));
         };

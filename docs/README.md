@@ -21,7 +21,7 @@ work put off, each with a number. Its page lists them all with their status. Whe
 - [The panels](user/panels.md): what each panel beside the page shows, and how to move, pin and fold them.
 - [Drawing](user/drawing.md): the tool strip, the wheel, picking, the keys, the canvas and the command line.
 - [Projects](user/projects.md): new, open, Save As, locks, read-only files and project settings.
-- [What's new](user/whats-new/README.md): one file per feature of the release being built, shown on Home ▸ What's new.
+- [What's new](user/whats-new/README.md): one file per feature, by release, shown on Home ▸ What's new.
 - [Saving](user/saving.md): how work is kept, and the ways back to an earlier state.
 - [Recovery](user/recovery.md): what the next open puts back after a crash.
 - [Pages](user/pages.md): page types, folders, numbering, front pages, frames and title blocks.

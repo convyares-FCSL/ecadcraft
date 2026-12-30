@@ -26,7 +26,14 @@
     "shell.help.topic.projects": "Projects and files",
     "shell.help.topic.projects_about": "Saving, copies, history and agents",
     "shell.help.topic.words": "Words",
-    "shell.help.topic.words_about": "What a potential, a strip or a node is"
+    "shell.help.topic.words_about": "What a potential, a strip or a node is",
+    "shell.home.your_version": "You have this version",
+    "shell.home.what_comes_next": "What comes next: the roadmap",
+    "shell.home.earlier": "Earlier",
+    "shell.home.n_changes": {
+      "one": "{n} change",
+      "other": "{n} changes"
+    }
   },
   "fr": {
     "shell.help.start": "Tous les thèmes",
@@ -55,7 +62,14 @@
     "shell.help.topic.projects": "Projets et fichiers",
     "shell.help.topic.projects_about": "Enregistrement, copies, historique et agents",
     "shell.help.topic.words": "Mots",
-    "shell.help.topic.words_about": "Ce qu'est un potentiel, un bornier ou un nœud"
+    "shell.help.topic.words_about": "Ce qu'est un potentiel, un bornier ou un nœud",
+    "shell.home.your_version": "C'est la version que vous avez",
+    "shell.home.what_comes_next": "La suite : la feuille de route",
+    "shell.home.earlier": "Avant",
+    "shell.home.n_changes": {
+      "one": "{n} nouveauté",
+      "other": "{n} nouveautés"
+    }
   },
   "de": {
     "shell.help.start": "Alle Themen",
@@ -84,6 +98,13 @@
     "shell.help.topic.projects": "Projekte und Dateien",
     "shell.help.topic.projects_about": "Speichern, Kopien, Verlauf und Agenten",
     "shell.help.topic.words": "Begriffe",
-    "shell.help.topic.words_about": "Was ein Potenzial, eine Klemmleiste oder ein Knoten ist"
+    "shell.help.topic.words_about": "Was ein Potenzial, eine Klemmleiste oder ein Knoten ist",
+    "shell.home.your_version": "Diese Version haben Sie",
+    "shell.home.what_comes_next": "Was als Nächstes kommt: der Fahrplan",
+    "shell.home.earlier": "Früher",
+    "shell.home.n_changes": {
+      "one": "{n} Änderung",
+      "other": "{n} Änderungen"
+    }
   }
 }

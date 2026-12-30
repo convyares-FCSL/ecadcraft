@@ -128,11 +128,10 @@ fn help_search_finds_a_check_by_its_name_and_its_kind() {
     }
 }
 
-/// What's new reads areas and their changes from the release's files, as plain sentences; every build has at least
-/// one change listed while a release is being built.
+/// What's new reads areas and their changes from the files of a release, each area once, as plain sentences.
 #[test]
 fn whats_new_reads_areas_and_changes() {
-    use ecad_app::shell::whats_new::{Area, parse};
+    use ecad_app::shell::whats_new::{parse, releases};
     let rows: &[(&str, &[(&str, &[&str])])] = &[
         ("## Files\n\n- **Open** uses the `system` dialog.\n- Save says so.\n", &[("Files", &["Open uses the system dialog.", "Save says so."])]),
         ("- Before any area.\n## A\n- one\n## Empty\nprose\n", &[("", &["Before any area."]), ("A", &["one"])]),
@@ -141,18 +140,72 @@ fn whats_new_reads_areas_and_changes() {
             "## A\n- The **length\n  at the slash** hides. See [Change\n  a list](../a.md#b).\n- two\n\nprose\n",
             &[("A", &["The length at the slash hides. See Change a list.", "two"])],
         ),
+        // An area of several files is one: what is right under it first, then its parts, each once.
+        (
+            "## A\n- one\n### Part\n- in it\n## B\n- b\n## A\n- two\n### Part\n- in it too\n",
+            &[("A", &["one", "two", "in it", "in it too"]), ("B", &["b"])],
+        ),
         ("", &[]),
     ];
     for (text, want) in rows {
-        let want: Vec<Area> =
-            want.iter().map(|(n, c)| Area { name: (*n).to_string(), changes: c.iter().map(|s| (*s).to_string()).collect() }).collect();
-        assert_eq!(parse(text), want, "{text:?}");
+        let read: Vec<(String, Vec<String>)> = parse(text).iter().map(|a| (a.name.clone(), a.changes().map(str::to_string).collect())).collect();
+        let want: Vec<_> = want.iter().map(|(n, c)| ((*n).to_string(), c.iter().map(|s| (*s).to_string()).collect::<Vec<_>>())).collect();
+        assert_eq!(read, want, "{text:?}");
     }
-    let areas = ecad_app::shell::whats_new::areas();
-    assert!(!areas.is_empty(), "this build lists its changes");
-    for c in areas.iter().flat_map(|a| &a.changes) {
-        assert!(!c.contains("](") && c.ends_with(['.', '?', '!', ')', ':']), "cut short or a raw link: {c}");
+    assert!(!releases().is_empty(), "there are changes listed");
+    for r in releases() {
+        let names: std::collections::BTreeSet<_> = r.areas.iter().map(|a| &a.name).collect();
+        assert_eq!(names.len(), r.areas.len(), "{}: an area is there once", r.number);
+        for c in r.areas.iter().flat_map(ecad_app::shell::whats_new::Area::changes) {
+            assert!(!c.contains("](") && c.ends_with(['.', '?', '!', ')', ':']), "{}: cut short or a raw link: {c}", r.number);
+        }
     }
+}
+
+/// The newest release is open at its first area and the others are folded; a link in it opens Help, and the roadmap opens in
+/// the browser. Pictures in both themes when `ECAD_TESTER_SHOTS` names a folder.
+#[test]
+fn whats_new_opens_the_newest_release_and_folds_the_others() {
+    use ecad_app::shell::home::View;
+    use ecad_app::shell::whats_new::releases;
+    let deltas = crate::common::Deltas::default();
+    let mut h = common::harness(common::Opts::new().size(1920.0, 1080.0).sixty().deltas(Some(deltas.clone())).app(new_app()));
+    h.state_mut().open_home_at(View::WhatsNew);
+    h.run_steps(5);
+    let shown = |h: &H, change: &str| h.query_all_by_label_contains(change).next().is_some();
+    let first = |r: usize, a: usize| releases()[r].areas[a].changes().next().unwrap().to_string();
+    assert!(shown(&h, &first(0, 0)), "the newest release's first area is open");
+    assert!(!shown(&h, &first(1, 0)));
+    let (older, area) = (releases()[1].number, &releases()[1].areas[0].name);
+    for fold in [format!("ecad.home.news.{older}"), format!("ecad.home.news.{older}.{area}")] {
+        let fold = |h: &H| h.query_all_by_id(&fold).next().map(|n| n.rect()).unwrap_or_else(|| panic!("no {fold}"));
+        h.get_by_id(&format!("ecad.home.news.{older}")).scroll_to_me();
+        h.run_steps(8);
+        let at = fold(&h).left_center() + vec2(40.0, 0.0);
+        h.event(eframe::egui::Event::PointerMoved(at));
+        for pressed in [true, false] {
+            let button = eframe::egui::PointerButton::Primary;
+            h.event(eframe::egui::Event::PointerButton { pos: at, button, pressed, modifiers: Default::default() });
+        }
+        h.run_steps(4);
+    }
+    assert!(shown(&h, &first(1, 0)), "{older}, {area}");
+    if let Some(out) = crate::pages::project_panel::shots() {
+        for (theme, name) in [(ecad_widgets::Theme::LIGHT, "light"), (ecad_widgets::Theme::DARK, "dark")] {
+            h.state_mut().shell.state.theme = ecad_app::shell::theme::Choice::One(theme);
+            h.run_steps(6);
+            drop(crate::canvas::mouse::shot(&h, &deltas, &out.join(format!("news-older-{name}.png"))));
+        }
+    }
+    h.state_mut().files.open_web = |a| {
+        assert!(a.as_str().ends_with("/docs/roadmap.md"), "{}", a.as_str());
+        Err(std::io::Error::other("no browser here"))
+    };
+    h.get_by_id("ecad.home.roadmap").scroll_to_me();
+    h.run_steps(8);
+    h.get_by_id("ecad.home.roadmap").click();
+    h.run_steps(4);
+    assert!(h.query_all_by_label_contains("no browser here").next().is_some(), "the roadmap was asked for");
 }
 
 /// The build is named by its commit: About ECAD and the ? menu show the version and the commit the app is built at.
