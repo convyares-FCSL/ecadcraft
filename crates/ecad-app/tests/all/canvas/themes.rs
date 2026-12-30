@@ -8,7 +8,6 @@ use ecad_app::shell::status_bar;
 use ecad_app::shell::theme::Choice;
 use ecad_widgets::Theme;
 use eframe::egui::accesskit::Role;
-use eframe::egui::vec2;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 
@@ -197,21 +196,7 @@ fn screenshots_of_both_themes_the_parts_list_and_compare() {
     ecad_app::canvas::register_sheet_faces();
     let path = crate::checks::ui::demo_file(&dir);
     let deltas: crate::canvas::mouse::Deltas = std::sync::Arc::default();
-    let mut h = Harness::builder()
-        .with_context_setup(ecad_app::shell::runtime::install_headless)
-        .with_size(vec2(1920.0, 1080.0))
-        .renderer(crate::canvas::mouse::Collect(deltas.clone()))
-        .build_ui_state(
-            |ui, t: &mut App| {
-                let r = ui.ctx().content_rect();
-                ui.scope_builder(eframe::egui::UiBuilder::new().max_rect(r), |ui| {
-                    ui.set_clip_rect(r);
-                    t.logic(&ui.ctx().clone());
-                    t.ui(ui);
-                });
-            },
-            new_app(),
-        );
+    let mut h = common::built(common::Opts::new().size(1920.0, 1080.0).clipped().deltas(Some(deltas.clone())).app(new_app()));
     h.run_steps(6);
     h.state_mut().close_project();
     h.run_steps(2);

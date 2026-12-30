@@ -21,10 +21,8 @@ use ecad_model::{Device, StyleRef};
 /// The rows of wire `w`: one for each end on a terminal that does not take it, and one for its ferrule.
 pub(crate) fn rows(doc: &Document, draws: &WireDraws, names: &NetNames, w: WireId) -> Vec<Check> {
     let Some(wire) = doc.wires().get(&w).filter(|x| x.busbar.is_none()) else { return Vec::new() };
-    let is_core = ecad_model::connectivity::wiring::is_core(doc, w);
-    let draw = draws.draw(doc, w);
-    let of_cable = || crate::styles::cable::size_of_core_on(doc, w);
-    let Some(size) = draw.cross_section.map(|(s, _)| s).or_else(of_cable) else { return Vec::new() };
+    let figures = crate::styles::figures::Figures::of(doc, draws, w);
+    let Some(size) = figures.size else { return Vec::new() };
     let refused = |r: &WireRange| r.takes(size) == Some(false);
     let row = |said: Sentence, end| {
         let (page, at) = conductor_place(doc, w, end);
@@ -38,8 +36,7 @@ pub(crate) fn rows(doc: &Document, draws: &WireDraws, names: &NetNames, w: WireI
             out.push(row(said.with("terminal", Fill::own(wires::words::point_words(doc, t))).with("range", r.to_string()), Some(end)));
         }
     }
-    let line = draw.wire_type.filter(|_| !is_core).and_then(|id| crate::styles::wire::size_line(doc, &id, size));
-    if let Some(r) = line.and_then(|l| l.ferrule?.wire_sizes).filter(refused) {
+    if let Some(r) = figures.ferrule().and_then(|f| f.wire_sizes).filter(refused) {
         out.push(row(Sentence::new("{wire} is {size}; its ferrule takes {range}").with("range", r.to_string()), None));
     }
     out

@@ -1,12 +1,12 @@
 //! `simulate` through `execute` (follows "Trying the circuit" in `docs/agents/commands.md`): it reads only, answers how the demo's circuit
 //! stands and what came of a test, and says all that is wrong with a test at once.
 
-use ecad_mcp::{EcadMcp, Options, demo};
 use ecad_model::Word;
 use ecad_model::connectivity::derive::connection_point_position;
 use ecad_simulation::command::{DeviceRow, SimulateReply, ValueRow};
 use ecad_simulation::setup::Setting;
 use serde_json::{Value, json};
+use tempfile::TempDir;
 
 use crate::common::{Client, as_reply, assert_described, writer};
 use crate::mcp_contracts::reader;
@@ -19,17 +19,16 @@ const PUMP_TESTS: &str = include_str!("../../../../../examples/demo/tests-pump.j
 /// The tests of its PLC.
 const PLC_TESTS: &str = include_str!("../../../../../examples/demo/tests-plc.json");
 
-fn on_the_demo() -> Client {
-    let mut mcp = EcadMcp::in_memory("demo", 0xDE30, Options { write: true, agent: None }).unwrap();
-    demo::run(&mut mcp, demo::COMMANDS).unwrap_or_else(|e| panic!("{e}"));
-    Client::new(mcp)
+fn on_the_demo() -> (TempDir, Client) {
+    let (folder, mcp) = crate::common::on_the_demo();
+    (folder, Client::new(mcp))
 }
 
 /// The demo that does not say what comes in.
-fn unfed_demo() -> Client {
-    let mut c = on_the_demo();
+fn unfed_demo() -> (TempDir, Client) {
+    let (folder, mut c) = on_the_demo();
     c.exec("setdefault", json!({"key": "wiring.incoming_supply", "value": "none"}));
-    c
+    (folder, c)
 }
 
 fn simulate(c: &mut Client, params: Value) -> SimulateReply {
@@ -56,7 +55,7 @@ fn device<'r>(r: &'r SimulateReply, name: &str) -> &'r DeviceRow {
 #[test]
 fn a_test_is_kept_in_the_project_and_given_back_whole() {
     assert_described(&["tests", "addtest", "removetest"]);
-    let mut c = on_the_demo();
+    let (_folder, mut c) = on_the_demo();
     let set: Value = serde_json::from_str(PUMP_TESTS).unwrap();
     let count = set["tests"].as_array().unwrap().len();
     let added = c.exec("addtest", json!({"test": set}));
@@ -153,12 +152,13 @@ fn it_runs_with_writes_off_and_says_what_it_takes() {
 #[test]
 fn the_demo_as_drawn_is_told_device_by_device() {
     // As it is nothing has to be asked, and all of it is known.
-    let r = simulate(&mut on_the_demo(), json!({}));
+    let (_folder, mut c) = on_the_demo();
+    let r = simulate(&mut c, json!({}));
     assert!(r.unfed.is_empty() && r.unknown.is_empty() && r.supposed.is_empty() && r.notices.is_empty(), "{r:?}");
     assert!(device(&r, "-H02").state == "lit" && device(&r, "-G01").volts == Some(24.0), "{:?}", r.devices);
 
     // Without what comes in, and with what the sensor draws not said.
-    let mut c = unfed_demo();
+    let (_folder, mut c) = unfed_demo();
     c.exec("setprop", json!({"device": "-B01", "key": "current_drawn", "value": null}));
     let (before, doc) = (c.log(), c.doc());
     let dead = simulate(&mut c, json!({}));
@@ -195,7 +195,7 @@ fn the_demo_as_drawn_is_told_device_by_device() {
 /// A thing by its id is found whatever name stands beside it, and an id that nothing has is refused though the name is there.
 #[test]
 fn a_thing_is_found_by_its_id_before_its_name() {
-    let mut c = on_the_demo();
+    let (_folder, mut c) = on_the_demo();
     let doc = c.doc();
     let is_it = |d: &&ecad_model::DeviceId| ecad_electrical::devices::tags::tag_shown_of(&doc, **d).as_deref() == Some("-K01");
     let contactor = doc.devices().keys().find(is_it).unwrap().hex();
@@ -210,7 +210,7 @@ fn a_thing_is_found_by_its_id_before_its_name() {
 /// What `examples/README.md` says of the test kept with the demo.
 #[test]
 fn the_example_test_of_the_demo_passes() {
-    let mut c = on_the_demo();
+    let (_folder, mut c) = on_the_demo();
     let pump: Value = serde_json::from_str(PUMP).unwrap();
     let r = simulate(&mut c, json!({"test": pump}));
     let o = r.outcome.unwrap();
@@ -218,7 +218,8 @@ fn the_example_test_of_the_demo_passes() {
     assert_eq!((o.steps.len(), r.total.steps), (pump["steps"].as_array().unwrap().len(), o.steps.len()));
     assert!(r.devices.is_empty() && r.notices.is_empty(), "{:?}", r.notices);
     // With no supply the lamp that says the pump stands is dark: the test stops there and says so.
-    let r = simulate(&mut unfed_demo(), json!({"test": pump}));
+    let (_folder, mut c) = unfed_demo();
+    let r = simulate(&mut c, json!({"test": pump}));
     let failed = r.outcome.unwrap().failed.unwrap();
     assert_eq!((failed.step.as_str(), failed.found.as_deref()), ("check -H02 is on", Some("expected that it is on, found off")));
     assert_eq!(r.unfed, ["L1", "L2", "L3"]);
@@ -227,7 +228,7 @@ fn the_example_test_of_the_demo_passes() {
 /// What `examples/README.md` says of the file of tests kept with the demo.
 #[test]
 fn the_example_tests_of_the_demo_are_run_as_one() {
-    let mut c = on_the_demo();
+    let (_folder, mut c) = on_the_demo();
     let tests: Value = serde_json::from_str(PUMP_TESTS).unwrap();
     let before = c.log();
     let r = simulate(&mut c, json!({"test": tests}));
@@ -256,7 +257,7 @@ fn the_example_tests_of_the_demo_are_run_as_one() {
 /// What `examples/README.md` says of the tests of the demo's PLC, and `docs/user/simulation.md`, "Its PLC".
 #[test]
 fn the_example_tests_of_the_demos_plc_pass() {
-    let mut c = on_the_demo();
+    let (_folder, mut c) = on_the_demo();
     let before = c.log();
     let tests: Value = serde_json::from_str(PLC_TESTS).unwrap();
     let r = simulate(&mut c, json!({"test": tests}));
@@ -268,7 +269,7 @@ fn the_example_tests_of_the_demos_plc_pass() {
 /// The pump of the demo with a flow switch that is told to follow it.
 #[test]
 fn a_setup_is_told_beside_a_run() {
-    let mut c = on_the_demo();
+    let (_folder, mut c) = on_the_demo();
     c.exec("newpage", json!({"title": "Flow"}));
     c.exec("place", json!({"symbol": "flowno", "at": [300.0, 60.0], "tag": "B03"}));
     let setup = json!({
@@ -288,7 +289,7 @@ fn a_setup_is_told_beside_a_run() {
 /// The example in the command's own help is one that works.
 #[test]
 fn the_example_in_the_help_passes() {
-    let mut c = on_the_demo();
+    let (_folder, mut c) = on_the_demo();
     let help = ecad_engine::commands::help_of("simulate");
     let example = help.split('`').find(|part| part.starts_with(r#"{"setup": {"supply""#)).unwrap_or_else(|| panic!("{help}"));
     let r = simulate(&mut c, serde_json::from_str(example).unwrap());
@@ -298,7 +299,7 @@ fn the_example_in_the_help_passes() {
 
 #[test]
 fn all_that_is_wrong_with_a_test_is_said_at_once() {
-    let mut c = on_the_demo();
+    let (_folder, mut c) = on_the_demo();
     let names = test(json!([{"do": "press", "what": "-S99"}, {"do": "press", "what": "-S02"}, {"check": "-K99", "is": "on"}]));
     let (kind, said) = refused(&mut c, json!({"test": names}));
     assert_eq!(kind, json!("not_found"));

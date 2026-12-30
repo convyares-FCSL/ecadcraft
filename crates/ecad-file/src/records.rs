@@ -1434,6 +1434,18 @@ pub enum Op {
         before: Option<m::objects::bom::OrderQty>,
         after: Option<m::objects::bom::OrderQty>,
     },
+    /// A group of the parts list named, changed or taken away (`null`); the model's strict records.
+    SetBomGroup {
+        id: m::BomGroupId,
+        before: Option<Box<m::objects::item_order::ItemGroup>>,
+        after: Option<Box<m::objects::item_order::ItemGroup>>,
+    },
+    /// A part given its place in the parts list, moved, or left to wait again (`null`); the model's strict records.
+    SetBomPlace {
+        part: Box<m::objects::bom::RowPart>,
+        before: Option<Box<m::objects::item_order::ItemPlace>>,
+        after: Option<Box<m::objects::item_order::ItemPlace>>,
+    },
     /// A finding ignored, its reason changed, or put back (`null`: not ignored); the model's strict records.
     SetIgnore {
         finding: m::objects::checks::Finding,
@@ -2035,6 +2047,8 @@ impl Op {
                 Op::SetOutputPage { id: *id, page: *page, changes: Changes::between(before.as_ref(), after.as_ref())? }
             }
             m::Op::SetBomOrder { row, before, after } => Op::SetBomOrder { row: row.clone(), before: before.clone(), after: after.clone() },
+            m::Op::SetBomGroup { id, before, after } => Op::SetBomGroup { id: *id, before: before.clone(), after: after.clone() },
+            m::Op::SetBomPlace { part, before, after } => Op::SetBomPlace { part: part.clone(), before: before.clone(), after: after.clone() },
             m::Op::SetIgnore { finding, before, after } => Op::SetIgnore { finding: finding.clone(), before: before.clone(), after: after.clone() },
             m::Op::AddDeviceLink { id, link } => Op::AddDeviceLink { id: *id, link: *link },
             m::Op::RemoveDeviceLink { id, link } => Op::RemoveDeviceLink { id: *id, link: *link },
@@ -2396,6 +2410,8 @@ impl Op {
             Op::CreateReport { id, report } => m::Op::CreateReport { id, report },
             Op::DeleteReport { id, report } => m::Op::DeleteReport { id, report },
             Op::SetBomOrder { row, before, after } => m::Op::SetBomOrder { row, before, after },
+            Op::SetBomGroup { id, before, after } => m::Op::SetBomGroup { id, before, after },
+            Op::SetBomPlace { part, before, after } => m::Op::SetBomPlace { part, before, after },
             Op::SetIgnore { finding, before, after } => m::Op::SetIgnore { finding, before, after },
             Op::AddDeviceLink { id, link } => m::Op::AddDeviceLink { id, link },
             Op::RemoveDeviceLink { id, link } => m::Op::RemoveDeviceLink { id, link },

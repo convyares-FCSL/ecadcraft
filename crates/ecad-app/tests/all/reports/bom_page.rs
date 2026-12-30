@@ -2,16 +2,11 @@
 //! a drawing pack's columns, one row per part with every tag that uses it, sub-parts after their device; grouped by
 //! location, function, type or nothing.
 
+use crate::common::{parts_list_by as grouped, run};
 use ecad_electrical::pages::generated::TRow;
 use serde_json::{Value, json};
 
 use crate::shell::on_the_demo::{H, demo};
-
-fn run(h: &mut H, id: &str, params: Value) -> Value {
-    let r = h.state_mut().cad.run(id, params).unwrap_or_else(|e| panic!("{id}: {e}"));
-    h.run_steps(2);
-    r
-}
 
 /// The BOM page's laid rows and column names.
 fn laid(h: &mut H) -> (Vec<String>, Vec<TRow>) {
@@ -31,13 +26,6 @@ fn ruled(h: &mut H) {
     let all = ["item", "tags", "description", "manufacturer", "manufacturer_part_no", "supplier", "supplier_part_no", "qty", "order_qty", "unit"];
     let columns: Vec<Value> = all.iter().map(|c| json!({"field": c})).collect();
     run(h, "report", json!({"report": "Parts list", "form": "ruled", "columns": columns}));
-}
-
-/// Group the parts list by `field`; `none` takes its headings off.
-fn grouped(h: &mut H, field: &str) {
-    let by =
-        if field == "none" { json!({"report": "Parts list", "no_group": true}) } else { json!({"report": "Parts list", "group": {"field": field}}) };
-    run(h, "report", by);
 }
 
 fn headings(rows: &[TRow]) -> Vec<String> {

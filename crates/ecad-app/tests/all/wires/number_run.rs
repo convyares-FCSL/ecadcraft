@@ -1,5 +1,6 @@
 //! Number wires on the demo (docs/user/wires.md, "Wire numbers").
 
+pub(crate) use crate::common::{pointer_button as pointer, run_laid_out as run};
 use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_app::commands::actions;
@@ -7,19 +8,13 @@ use ecad_app::commands::ribbon::Run;
 use ecad_app::shell::Workspace;
 use ecad_electrical::wires::commands::wires::wires_on;
 use ecad_model::{PageId, WireId};
-use eframe::egui::{Event, Modifiers, PointerButton, Pos2, vec2};
+use eframe::egui::{Event, PointerButton, Pos2, vec2};
 use egui_kittest::kittest::Queryable;
-use serde_json::{Value, json};
+use serde_json::json;
 
 use crate::canvas::mouse::{Deltas, screen};
 use crate::pages::project_panel::doc;
 use crate::shell::on_the_demo::{H, demo};
-
-pub(super) fn run(h: &mut H, id: &str, p: Value) -> Value {
-    let v = h.state_mut().cad.run(id, p).unwrap_or_else(|e| panic!("{id}: {e}"));
-    h.run_steps(3);
-    v
-}
 
 /// The demo's page 1 on Draw, numbered by a run only, with no number on any wire.
 fn ready(h: &mut H) -> PageId {
@@ -30,12 +25,6 @@ fn ready(h: &mut H) -> PageId {
     h.state_mut().show_page(page).unwrap();
     h.run_steps(5);
     page
-}
-
-pub(super) fn pointer(h: &mut H, at: Pos2, button: PointerButton, pressed: bool) {
-    h.event(Event::PointerMoved(at));
-    h.event(Event::PointerButton { pos: at, button, pressed, modifiers: Modifiers::NONE });
-    h.run_steps(2);
 }
 
 pub(super) fn click(h: &mut H, at: Pos2, button: PointerButton) {

@@ -2,17 +2,12 @@
 //! command"): a slot named by its slot number (`-N01 Slot03`, as `plcnodes` lists it) and the demo sensor's plug sub-part
 //! (`-B01 X01`) are found by every command that takes a device, not only by their IDs.
 
+use crate::common::try_run as run;
 use ecad_model::DeviceId;
 use serde_json::{Value, json};
 
 use crate::pages::project_panel::doc;
 use crate::shell::on_the_demo::{H, demo};
-
-fn run(h: &mut H, id: &str, params: Value) -> Result<Value, String> {
-    let r = h.state_mut().cad.run(id, params).map_err(|e| e.to_string());
-    h.run_steps(2);
-    r
-}
 
 /// `r` did not fail to find the device it was given by name.
 fn found(id: &str, name: &str, r: &Result<Value, String>) {

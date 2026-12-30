@@ -6,20 +6,14 @@ use ecad_app::settings::Section;
 use ecad_canvas::geom::Vec2;
 use ecad_model::PageId;
 use eframe::egui::{Event, Key, Modifiers, vec2};
-use serde_json::{Value, json};
+use serde_json::json;
 
 use crate::canvas::mouse::{Deltas, screen};
-use crate::common::ById;
+use crate::common::{ById, run_laid_out as run};
 use crate::pages::project_panel::{doc, take};
 use crate::shell::on_the_demo::H;
 
 const DISTANCE: &str = "ecad.settings.join-in-line.distance";
-
-fn run(h: &mut H, id: &str, p: Value) -> Value {
-    let r = h.state_mut().cad.run(id, p.clone()).unwrap_or_else(|e| panic!("{id} {p}: {e}"));
-    h.run_steps(3);
-    r
-}
 
 fn new_page(h: &mut H) {
     let v = run(h, "newpage", json!({"type": "schematic", "title": "In line"}));

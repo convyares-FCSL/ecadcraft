@@ -576,6 +576,15 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> ViewModel<K> {
             }
         }
         close(&mut rows, &mut within, 0);
+        // A group with nothing in it stands where its name comes among the others.
+        for g in self.group_by.filter(|_| self.query.is_empty() && self.chips_on == 0).map(|c| src.empty_groups(c)).unwrap_or_default() {
+            let top = |r: &Row<K>| if let Row::Group { label, depth: 0, .. } = r { Some(label.clone()) } else { None };
+            if rows.iter().filter_map(top).any(|l| l == g) {
+                continue;
+            }
+            let at = rows.iter().position(|r| top(r).is_some_and(|l| l > g)).unwrap_or(rows.len());
+            rows.insert(at, Row::Group { open: !self.is_closed(&g), label: g, count: 0, depth: 0 });
+        }
         let listed = (folded && !own.is_empty()).then(|| passing.iter().map(|e| e.key).collect());
         self.listed = listed;
         self.headings = rows.iter().any(|r| matches!(r, Row::Group { .. }));

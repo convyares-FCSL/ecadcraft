@@ -594,11 +594,10 @@ impl Parallel {
 
 /// The size of wire or core `w` over its length, which its conductance goes by; none when either is not known.
 fn conductance(doc: &Document, draws: &WireDraws, w: WireId) -> Option<f64> {
-    use crate::styles::{cable, wire::area};
-    let (size, metres) = match doc.cables_of(w).first() {
-        None => (draws.draw(doc, w).cross_section.map(|(s, _)| s), doc.wires().get(&w)?.length()),
-        Some(k) => (cable::size_of_core_on(doc, w), doc.cables().get(k)?.length()),
+    let metres = match doc.cables_of(w).first() {
+        None => doc.wires().get(&w)?.length(),
+        Some(k) => doc.cables().get(k)?.length(),
     };
-    let size = size.and_then(area);
+    let size = crate::styles::figures::size_of(doc, draws, w).and_then(crate::styles::wire::area);
     Some(size.filter(|x| *x > 0.0)? / metres.filter(|x| *x > 0.0)?)
 }

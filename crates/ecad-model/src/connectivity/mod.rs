@@ -521,6 +521,8 @@ impl Connectivity {
             | Op::SetFieldRule { .. }
             | Op::SetCheckSwitch { .. }
             | Op::SetBomOrder { .. }
+            | Op::SetBomGroup { .. }
+            | Op::SetBomPlace { .. }
             | Op::CreateReport { .. }
             | Op::DeleteReport { .. }
             | Op::ModifyReport { .. }

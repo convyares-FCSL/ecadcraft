@@ -6,57 +6,46 @@
 //!   `2a`….
 //! - Typed for a cable that has cores, a core that has one of the sizes keeps it, up to the count typed; the rest take theirs in core order.
 //! - One size typed (`6G4`) is every core's ([`Typed::Whole`]).
-//! - Stored are the cores' names, as the cable's offer, and on each core the size that is not the offer's.
+//! - A cable type stores the parts as written ([`CoreOffer::BySize`]), and each core of a cable of it has the size its part gives.
+//! - Typed for a cable, stored are the cores' names, as the cable's offer, and on each core the size that is not the offer's.
 
 use std::collections::BTreeMap;
 
-use ecad_model::objects::styles::cable::{CoreOffer, EARTH_LABEL, Earth};
+use ecad_model::objects::styles::cable::{BySizeRefused, CoreOffer, CoresBySize, EARTH_LABEL, Earth, OfferedCore, SizedCores};
 use ecad_model::objects::wire::{Colours, Wire, WireSize};
 use ecad_model::{Cable, Core, CoreLabel, Document, Op};
 
-use crate::cables::cores::{MAX_CORES, OfferSource, too_many};
+use crate::cables::cores::{OfferSource, too_many};
 use crate::checks::Sentence;
 use crate::styles::cable::{core_size, has_own_sizes, offer_value};
 
-/// So many cores, pairs or triples of one size.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) struct Part {
-    n: u16,
-    /// How many cores are together: 1, or 2 in pairs and 3 in triples.
-    per: u8,
-    earth: Earth,
-    size: WireSize,
+/// The cores of one size `text` writes; `None` for anything else, a count without a size too.
+pub(crate) fn read_part(text: &str) -> Option<SizedCores> {
+    let (n, rest) = count(text)?;
+    // An upper-case X straight after the count says that none is the earth.
+    let straight = text.trim_start().trim_start_matches(|c: char| c.is_ascii_digit()).starts_with('X');
+    let earth = match rest.chars().next()? {
+        'G' | 'g' => Earth::With,
+        'X' if straight => Earth::Without,
+        'X' | 'x' | '\u{d7}' | '(' => Earth::Unsaid,
+        _ => return None,
+    };
+    let bracket = rest.starts_with('(');
+    let rest = rest.get(rest.chars().next()?.len_utf8()..)?.trim_start();
+    let inner = rest.strip_prefix('(').filter(|_| !bracket).unwrap_or(rest);
+    let grouped = count(inner).filter(|(g, _)| matches!(g, 2 | 3)).and_then(|(g, r)| Some((g, r.strip_prefix(['x', 'X', '\u{d7}'])?)));
+    if let Some((per, size)) = grouped.filter(|_| earth != Earth::With) {
+        let closed = bracket || inner.len() < rest.len();
+        let size = if closed { size.trim_end().strip_suffix(')')? } else { size };
+        return Some(SizedCores { n, per_group: u8::try_from(per).ok()?, earth: Earth::Unsaid, size: WireSize::parse(size)? });
+    }
+    (!bracket).then(|| WireSize::parse(rest)).flatten().map(|size| SizedCores { n, per_group: 1, earth, size })
 }
 
-impl Part {
-    /// The part `text` writes; `None` for anything else, a count without a size too.
-    pub(crate) fn read(text: &str) -> Option<Part> {
-        let (n, rest) = count(text)?;
-        // An upper-case X straight after the count says that none is the earth.
-        let straight = text.trim_start().trim_start_matches(|c: char| c.is_ascii_digit()).starts_with('X');
-        let earth = match rest.chars().next()? {
-            'G' | 'g' => Earth::With,
-            'X' if straight => Earth::Without,
-            'X' | 'x' | '\u{d7}' | '(' => Earth::Unsaid,
-            _ => return None,
-        };
-        let bracket = rest.starts_with('(');
-        let rest = rest.get(rest.chars().next()?.len_utf8()..)?.trim_start();
-        let inner = rest.strip_prefix('(').filter(|_| !bracket).unwrap_or(rest);
-        let grouped = count(inner).filter(|(g, _)| matches!(g, 2 | 3)).and_then(|(g, r)| Some((g, r.strip_prefix(['x', 'X', '\u{d7}'])?)));
-        if let Some((per, size)) = grouped.filter(|_| earth != Earth::With) {
-            let closed = bracket || inner.len() < rest.len();
-            let size = if closed { size.trim_end().strip_suffix(')')? } else { size };
-            return Some(Part { n, per: u8::try_from(per).ok()?, earth: Earth::Unsaid, size: WireSize::parse(size)? });
-        }
-        (!bracket).then(|| WireSize::parse(rest)).flatten().map(|size| Part { n, per: 1, earth, size })
-    }
-
-    /// The offer of these cores alone.
-    pub(crate) fn offer(self) -> CoreOffer {
-        let (n, size) = (self.n, Some(self.size));
-        if self.per > 1 { CoreOffer::Grouped { groups: n, per_group: self.per, size } } else { CoreOffer::Counted { n, earth: self.earth, size } }
-    }
+/// The offer of the cores of `part` alone.
+pub(crate) fn offer_of_part(part: SizedCores) -> CoreOffer {
+    let SizedCores { n, per_group, earth, size } = part;
+    if per_group > 1 { CoreOffer::Grouped { groups: n, per_group, size: Some(size) } } else { CoreOffer::Counted { n, earth, size: Some(size) } }
 }
 
 /// The number `text` starts with, and what follows it without the spaces between.
@@ -67,116 +56,86 @@ fn count(text: &str) -> Option<(u16, &str)> {
     Some((digits.parse().ok()?, rest.trim_start()))
 }
 
-/// Cores that go together: a core alone, a pair or a triple.
-struct Unit {
-    per: u8,
-    /// Its number, for a pair or a triple.
-    group: Option<u16>,
-    earth: bool,
-    labels: Vec<String>,
+/// Why no cable has the cores typed.
+fn refused(why: BySizeRefused) -> Sentence {
+    match why {
+        BySizeRefused::OnePart | BySizeRefused::Part => Sentence::new("Each part has at least 1 core: 4G2.5+2x1.5."),
+        BySizeRefused::TooMany => too_many(),
+        BySizeRefused::Earth => Sentence::new("A cable has one green/yellow core: write G for one size only, as in 4G2.5+2x1.5."),
+    }
 }
 
 /// The cores of a cable said by size, in two parts or more.
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct BySize(Vec<Part>);
+pub(crate) struct BySize(CoresBySize);
 
 impl BySize {
     /// The parts `text` joins with `+`; `None` when it has none or one of them does not read.
-    pub(crate) fn read(text: &str) -> Option<BySize> {
-        let parts: Vec<Part> = text.split('+').map(Part::read).collect::<Option<_>>()?;
-        (parts.len() > 1).then_some(BySize(parts))
+    ///
+    /// # Errors
+    /// What no cable has: a part of no cores, more than [`MAX_CORES`] in all, or two green/yellow cores.
+    pub(crate) fn read(text: &str) -> Option<Result<BySize, Sentence>> {
+        let parts: Vec<SizedCores> = text.split('+').map(read_part).collect::<Option<_>>()?;
+        (parts.len() > 1).then(|| CoresBySize::try_from(parts).map(BySize).map_err(refused))
     }
 
     /// The parts a name says, as `Servo 4G2.5+2x1.5` does.
     pub(crate) fn of_name(name: &str) -> Option<BySize> {
-        BySize::read(name).or_else(|| name.split_whitespace().find_map(BySize::read))
+        let read = |t: &str| BySize::read(t)?.ok();
+        read(name).or_else(|| name.split_whitespace().find_map(read))
     }
 
-    /// Refuses what no cable has.
-    ///
-    /// # Errors
-    /// A part of no cores, more than [`MAX_CORES`] in all, or two green/yellow cores.
-    pub(crate) fn check(&self) -> Result<(), Sentence> {
-        let cores: usize = self.0.iter().map(|p| usize::from(p.n) * usize::from(p.per)).sum();
-        if self.0.iter().any(|p| p.n == 0) {
-            return Err(Sentence::new("Each part has at least 1 core: 4G2.5+2x1.5."));
+    /// The parts a record of cores by size holds.
+    pub(crate) fn of_record(by: CoresBySize) -> BySize {
+        BySize(by)
+    }
+
+    /// The cores as a cable type stores them: one count where all are of one size and stand alone, or all in pairs; else by size.
+    pub(crate) fn of_type(&self) -> CoreOffer {
+        match self.offer() {
+            CoreOffer::Listed(_) => CoreOffer::BySize(self.0.clone()),
+            one if self.one_size() => one,
+            _ => CoreOffer::BySize(self.0.clone()),
         }
-        if cores > MAX_CORES {
-            return Err(too_many());
-        }
-        if self.0.iter().filter(|p| p.earth == Earth::With).count() > 1 {
-            return Err(Sentence::new("A cable has one green/yellow core: write G for one size only, as in 4G2.5+2x1.5."));
-        }
-        Ok(())
     }
 
     /// Whether every core has the same size.
     pub(crate) fn one_size(&self) -> bool {
-        self.0.windows(2).all(|w| matches!(w, [a, b] if a.size == b.size))
+        self.0.parts().windows(2).all(|w| matches!(w, [a, b] if a.size == b.size))
     }
 
     /// The cores by name, as a cable stores them: a count or a count of pairs where that says them, with the first part's size, else a list.
     pub(crate) fn offer(&self) -> CoreOffer {
-        let first = self.0.first();
-        let (per, size) = (first.map_or(1, |p| p.per), first.map(|p| p.size));
-        let n = self.0.iter().fold(0u16, |n, p| n.saturating_add(p.n));
-        if self.0.iter().any(|p| p.per != per) {
-            let labels = self.units().into_iter().flat_map(|u| u.labels);
-            return CoreOffer::Listed(labels.filter_map(|l| CoreLabel::new(&l).ok()).collect());
+        let first = self.0.parts().first();
+        let (per, size) = (first.map_or(1, |p| p.per_group), first.map(|p| p.size));
+        let n = self.0.parts().iter().fold(0u16, |n, p| n.saturating_add(p.n));
+        if self.0.parts().iter().any(|p| p.per_group != per) {
+            let labels = self.0.units().into_iter().flatten();
+            return CoreOffer::Listed(labels.filter_map(|c| CoreLabel::new(&c.label).ok()).collect());
         }
         if per > 1 {
             return CoreOffer::Grouped { groups: n, per_group: per, size };
         }
-        let has = |e: Earth| self.0.iter().any(|p| p.earth == e);
+        let has = |e: Earth| self.0.parts().iter().any(|p| p.earth == e);
         let earth = [Earth::With, Earth::Without].into_iter().find(|e| has(*e)).unwrap_or_default();
         CoreOffer::Counted { n, earth, size }
     }
 
-    /// Its cores by name, pair by pair, with no size: what a name says of the cores of a cable type.
-    pub(crate) fn offer_without_size(&self) -> CoreOffer {
-        match self.offer() {
-            CoreOffer::Counted { n, earth, .. } => CoreOffer::Counted { n, earth, size: None },
-            CoreOffer::Grouped { groups, per_group, .. } => CoreOffer::Grouped { groups, per_group, size: None },
-            listed @ CoreOffer::Listed(_) => listed,
-        }
-    }
-
-    /// The cores, pairs and triples in the order they are named: the green/yellow core last.
-    fn units(&self) -> Vec<Unit> {
-        let (mut groups, mut plain) = (0u16, 0u16);
-        let mut out = Vec::new();
-        for p in &self.0 {
-            let singles = p.n.saturating_sub(u16::from(p.earth == Earth::With));
-            for _ in 0..if p.per > 1 { p.n } else { singles } {
-                let (group, labels) = if p.per > 1 {
-                    groups = groups.saturating_add(1);
-                    (Some(groups), ['a', 'b', 'c'].iter().take(usize::from(p.per)).map(|l| format!("{groups}{l}")).collect())
-                } else {
-                    plain = plain.saturating_add(1);
-                    (None, vec![plain.to_string()])
-                };
-                out.push(Unit { per: p.per, group, earth: false, labels });
-            }
-        }
-        if self.0.iter().any(|p| p.earth == Earth::With) {
-            out.push(Unit { per: 1, group: None, earth: true, labels: vec![EARTH_LABEL.to_string()] });
-        }
-        out
-    }
-
     /// Which part each of `units` is of. `now`: the size a core has.
-    fn shared_out(&self, units: &[Unit], now: impl Fn(&str) -> Option<WireSize>) -> Vec<Option<WireSize>> {
+    fn shared_out(&self, units: &[Vec<OfferedCore>], now: impl Fn(&str) -> Option<WireSize>) -> Vec<Option<WireSize>> {
         let mut given: Vec<Option<WireSize>> = vec![None; units.len()];
-        let mut left: Vec<u16> = self.0.iter().map(|p| p.n).collect();
-        let has = |u: &Unit, size: WireSize| u.labels.iter().all(|l| now(l) == Some(size));
+        let mut left: Vec<u16> = self.0.parts().iter().map(|p| p.n).collect();
+        let has = |u: &[OfferedCore], size: WireSize| u.iter().all(|c| now(&c.label) == Some(size));
+        let is_earth = |u: &[OfferedCore]| u.iter().any(|c| c.earth);
         // The green/yellow core first, then the cores that have the size already, then the others in order.
         for turn in 0..3 {
-            for (p, left) in self.0.iter().zip(&mut left) {
+            for (p, left) in self.0.parts().iter().zip(&mut left) {
                 for (u, size) in units.iter().zip(&mut given) {
+                    let alike = !is_earth(u) && u.len() == usize::from(p.per_group);
                     let fits = match turn {
-                        0 => u.earth && p.earth == Earth::With,
-                        1 => !u.earth && u.per == p.per && has(u, p.size),
-                        _ => !u.earth && u.per == p.per,
+                        0 => is_earth(u) && p.earth == Earth::With,
+                        1 => alike && has(u, p.size),
+                        _ => alike,
                     };
                     if *left > 0 && size.is_none() && fits {
                         *size = Some(p.size);
@@ -194,17 +153,17 @@ impl BySize {
         let key = |l: &str| l.trim().to_ascii_uppercase();
         let had = |m: &Core| Some((key(m.label_str()?), core_size(doc, before, m)?));
         let had: BTreeMap<String, WireSize> = before.cores.iter().filter_map(had).collect();
-        let units = self.units();
+        let units = self.0.units();
         let given = self.shared_out(&units, |l| had.get(&key(l)).copied());
-        let of: BTreeMap<String, (&Unit, WireSize)> =
-            units.iter().zip(given).filter_map(|(u, s)| Some((u, s?))).flat_map(|(u, s)| u.labels.iter().map(move |l| (key(l), (u, s)))).collect();
+        let of: BTreeMap<String, (&OfferedCore, WireSize)> =
+            units.iter().zip(given).filter_map(|(u, s)| Some((u, s?))).flat_map(|(u, s)| u.iter().map(move |c| (key(&c.label), (c, s)))).collect();
         let offered = after.offer.as_ref().and_then(CoreOffer::size);
         let mut ops = Vec::new();
         for core in &mut after.cores {
-            let Some((unit, size)) = core.label_str().and_then(|l| of.get(&key(l))) else { continue };
+            let Some((offered_core, size)) = core.label_str().and_then(|l| of.get(&key(l))) else { continue };
             core.size = Some(*size).filter(|s| offered != Some(*s));
-            core.group = unit.group.or(core.group);
-            if unit.earth && core.colours.is_none() {
+            core.group = offered_core.group.or(core.group);
+            if offered_core.earth && core.colours.is_none() {
                 core.colours = Colours::parse(EARTH_LABEL);
             }
             ops.extend(size_off_wire(doc, core));
@@ -244,7 +203,7 @@ impl Typed {
     pub(crate) fn stands(&self, doc: &Document, cab: &Cable) -> bool {
         match self {
             Typed::Whole => false,
-            Typed::Parts(by) => shown(doc, cab).and_then(|(now, _)| BySize::read(&now)).is_some_and(|now| now == *by),
+            Typed::Parts(by) => shown(doc, cab).and_then(|(now, _)| BySize::read(&now)?.ok()).is_some_and(|now| now == *by),
         }
     }
 }
@@ -312,7 +271,7 @@ pub(crate) fn shown(doc: &Document, cab: &Cable) -> Option<(String, OfferSource)
     let (offer, from) = offer_value(doc, cab)?;
     let named = |by: &str| {
         let CoreOffer::Listed(_) = &offer else { return true };
-        let (mut own, mut said) = (offer.labels(), BySize::read(by).map(|b| b.offer().labels()).unwrap_or_default());
+        let (mut own, mut said) = (offer.labels(), BySize::read(by).and_then(Result::ok).map(|b| b.offer().labels()).unwrap_or_default());
         own.sort();
         said.sort();
         own == said

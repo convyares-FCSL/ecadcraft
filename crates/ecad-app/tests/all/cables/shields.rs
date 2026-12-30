@@ -1,6 +1,7 @@
 //! What a technician reads about a cable's shields on the page (docs/user/cables.md, "Screen, pairs and length"): which
 //! cores are inside which shield, and at which end it is earthed.
 
+use crate::common::run_undrawn as run;
 use ecad_electrical::cables::layout::{CableDrawing, Part, Role, Shape, cable_on_page};
 use ecad_electrical::symbols::Kind;
 use ecad_model::{CableId, ItemKind, PageId, Pt, WireId};
@@ -8,10 +9,6 @@ use serde_json::{Value, json};
 
 use crate::pages::project_panel::doc;
 use crate::shell::on_the_demo::{H, demo};
-
-fn run(h: &mut H, id: &str, p: Value) -> Value {
-    h.state_mut().cad.run(id, p.clone()).unwrap_or_else(|e| panic!("{id} {p}: {e}"))
-}
 
 /// Half way along the cables here.
 const MIDDLE: f64 = 162.5;

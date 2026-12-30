@@ -1,24 +1,19 @@
 //! Deleting an enclosure from the app (docs/user/panel-layout.md, "Delete an enclosure"), on the demo project: the question says
 //! what goes and what stays. `ECAD_TESTER_SHOTS` takes the pictures.
 
+pub(crate) use crate::common::run;
 use ecad_app::pages::project_panel::Action;
 use ecad_app::panels::delete_enclosure::{CANCEL, DELETE, DIALOG};
 use ecad_app::shell::{Tab, Workspace};
 use ecad_model::{Document, PageId, PageKind};
 use eframe::egui::{Event, Key, Modifiers, PointerButton, Pos2};
 use egui_kittest::kittest::{NodeT, Queryable};
-use serde_json::{Value, json};
+use serde_json::json;
 
 use crate::canvas::mouse::{Deltas, screen};
-use crate::common::ById;
+use crate::common::{ById, press_id};
 use crate::pages::project_panel::{doc, head, take};
 use crate::pages::project_workspace::{H, harness};
-
-pub(super) fn run(h: &mut H, cmd: &str, params: Value) -> Value {
-    let v = h.state_mut().cad.run(cmd, params).unwrap_or_else(|e| panic!("{cmd}: {e}"));
-    h.run_steps(2);
-    v
-}
 
 fn layout_page(d: &Document) -> PageId {
     *d.page_order().iter().find(|p| matches!(d.pages()[p].kind, PageKind::PanelLayout { .. })).unwrap()
@@ -108,11 +103,6 @@ fn named(h: &H) -> Vec<Pos2> {
     let mut all: Vec<Pos2> = h.get_all_by_label("Delete enclosure").map(|n| n.rect().center()).collect();
     all.sort_by(|a, b| a.y.total_cmp(&b.y));
     all
-}
-
-fn press_id(h: &mut H, id: &str) {
-    h.get_by_id(id).click();
-    h.run_steps(4);
 }
 
 /// The question names the page, the devices that stay and the things that go; Cancel and Esc change nothing.

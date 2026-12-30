@@ -646,7 +646,7 @@ impl Interactive for MoveForm {
                 let to = self.target(s, s.cursor, true);
                 let on = to.map_or_else(String::new, |(face, by)| self.on_words(s, face, by));
                 let asks = if self.held { "Let go where it goes" } else { "Second point" };
-                let p = Prompt::new(format!("{asks}{on}, or type how far"), Accept::POINT).held(self.held);
+                let p = Prompt::new(format!("{asks}{on}, or type how far"), Accept::POINT).held(self.held).dragged(self.held);
                 // Typed in millimetres of the panel, whatever the page's scale.
                 match self.base_on_page() {
                     Some(base) => p.measured(base, self.page.layout.face(1.0)),

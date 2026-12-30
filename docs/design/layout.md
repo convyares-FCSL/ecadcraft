@@ -253,8 +253,8 @@ Beside `src/`, `locales/` holds the on-screen messages, read by stable id (`../d
 ecad-app/locales/
   en.json                       id → English: the source every tr! call is checked against
   fr.json, de.json              id → translation
-  fr.status.json, de.status.json  each translation's status (draft or checked), the checker's note and the
-                                English it was made from
+  fr.status.json, de.status.json  the translations a person has checked or commented on, with the
+                                English they read; one with no entry is a draft
   rekey-map.json                English → id, so the re-key tool keeps ids stable
   pending/                      one file of new messages per pull request, folded into the catalogs by hand
 ```

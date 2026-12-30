@@ -3,6 +3,7 @@
 //! projects, snapshot export, and frames laid out headless. What these tests cannot show is how it
 //! looks and feels on a display.
 
+use crate::common::{Tmp, doc_of as doc, frame as one_frame};
 use std::path::PathBuf;
 
 use ecad_app::shell::app::{Answer, App, DialogKind, SNAPSHOT_NOTE};
@@ -23,47 +24,10 @@ fn the_title_and_note_say_ecad() {
     assert!(note.starts_with("ECAD") && !note.to_lowercase().contains("experiment"), "{note}");
 }
 
-/// A fresh folder under the system temp folder, removed when dropped.
-struct TempDir(PathBuf);
-
-impl TempDir {
-    fn new(name: &str) -> Self {
-        let p = std::env::temp_dir().join(format!("ecad-app-{name}-{}", ecad_store::disk::unique()));
-        std::fs::create_dir_all(&p).unwrap();
-        TempDir(p)
-    }
-    fn path(&self, name: &str) -> String {
-        self.0.join(name).display().to_string()
-    }
-    /// `name` inside a folder that does not exist.
-    fn missing_folder(&self, name: &str) -> String {
-        self.0.join("missing-folder").join(name).display().to_string()
-    }
-}
-
-impl Drop for TempDir {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
-}
-
 fn edit(t: &mut App) {
     // The same line again stays a line of its own (else its ends would close a loop);
     // its ends are free, so it carries no wire.
     t.cad.run("wire", json!({"points": [[0, 0], [40, 0]], "join": false})).unwrap();
-}
-
-fn doc(t: &mut App) -> ecad_model::Document {
-    let p = t.project().unwrap().clone();
-    p.read(&mut t.cad.session, |p, _| p.ledger.document().clone()).unwrap()
-}
-
-fn one_frame(t: &mut App, ctx: &eframe::egui::Context) {
-    let mut out = ctx.run_ui(eframe::egui::RawInput::default(), |ui| {
-        t.logic(ui.ctx());
-        t.ui(ui);
-    });
-    out.textures_delta.clear();
 }
 
 /// Give the project a file the way a person does: Save As, type a path, confirm.
@@ -94,7 +58,7 @@ fn starts_with_one_new_project_and_nothing_to_lose() {
 
 #[test]
 fn save_as_gives_a_file_and_later_changes_go_there_by_themselves() {
-    let d = TempDir::new("save");
+    let d = Tmp::new("save");
     let mut t = new_app(None);
     edit(&mut t);
     // The dialog suggests the default folder.
@@ -139,7 +103,7 @@ fn save_as_gives_a_file_and_later_changes_go_there_by_themselves() {
 #[test]
 fn the_title_names_the_project_and_a_clean_close_deletes_the_lock_file() {
     use ecad_app::shell::app::TITLE;
-    let d = TempDir::new("title");
+    let d = Tmp::new("title");
     let mut t = new_app(None);
     let untitled = t.window_title();
     assert!(untitled.contains(&t.status().unwrap().name) && untitled.contains(TITLE) && untitled != TITLE, "{untitled}");
@@ -157,7 +121,7 @@ fn the_title_names_the_project_and_a_clean_close_deletes_the_lock_file() {
 
 #[test]
 fn save_as_over_an_existing_file_asks_once_more() {
-    let d = TempDir::new("replace");
+    let d = Tmp::new("replace");
     let other = d.path("other.ecadproj");
     std::fs::write(&other, b"someone else's file\n").unwrap();
     let mut t = new_app(None);
@@ -175,11 +139,11 @@ fn save_as_over_an_existing_file_asks_once_more() {
 
 #[test]
 fn a_failed_save_keeps_the_dialog_open_with_the_reason() {
-    let d = TempDir::new("missing");
+    let d = Tmp::new("missing");
     let mut t = new_app(None);
     edit(&mut t);
     t.request_save_as();
-    t.set_dialog_path(&d.missing_folder("p.ecadproj"));
+    t.set_dialog_path(&d.0.join("missing-folder").join("p.ecadproj").display().to_string());
     t.confirm_dialog();
     let (_, _, error) = t.dialog().unwrap();
     let error = error.unwrap_or_default().to_string();
@@ -195,7 +159,7 @@ fn a_failed_save_keeps_the_dialog_open_with_the_reason() {
 /// settings folder for its journal either, so closing it would lose work: that is asked.
 #[test]
 fn closing_asks_only_when_it_would_lose_work() {
-    let d = TempDir::new("close");
+    let d = Tmp::new("close");
     let mut t = new_app(None);
     edit(&mut t);
     t.close_project();
@@ -265,7 +229,7 @@ fn the_page_tab_closes_quietly_and_closing_the_project_asks() {
 
 #[test]
 fn quitting_that_would_lose_work_asks_and_otherwise_just_quits() {
-    let d = TempDir::new("quit");
+    let d = Tmp::new("quit");
     let mut t = new_app(None);
     edit(&mut t);
     assert!(t.request_quit(), "the window close is held");
@@ -299,7 +263,7 @@ fn quitting_that_would_lose_work_asks_and_otherwise_just_quits() {
 
 #[test]
 fn open_reopens_a_saved_project_with_its_history() {
-    let d = TempDir::new("open");
+    let d = Tmp::new("open");
     let path = d.path("p.ecadproj");
     let mut t = new_app(None);
     edit(&mut t);
@@ -338,7 +302,7 @@ fn open_reopens_a_saved_project_with_its_history() {
 /// A file of another version: the Open dialog, Home's list and starting with the file each say so, and nothing opens.
 #[test]
 fn a_file_of_another_version_is_refused_wherever_it_is_opened() {
-    let d = TempDir::new("other-version");
+    let d = Tmp::new("other-version");
     let path = d.path("old.ecadproj");
     let mut t = new_app(None);
     edit(&mut t);
@@ -368,7 +332,7 @@ fn a_file_of_another_version_is_refused_wherever_it_is_opened() {
 
 #[test]
 fn a_second_window_on_the_same_file_is_read_only() {
-    let d = TempDir::new("second");
+    let d = Tmp::new("second");
     let path = d.path("shared.ecadproj");
     let mut first = new_app(None);
     edit(&mut first);
@@ -393,7 +357,7 @@ fn a_second_window_on_the_same_file_is_read_only() {
 
 #[test]
 fn snapshots_are_exported_as_diagnostics_only() {
-    let dir = TempDir::new("snapshots");
+    let dir = Tmp::new("snapshots");
     let snaps = dir.0.join("snaps");
     let mut t = new_app(Some(snaps.clone()));
     edit(&mut t);
@@ -416,7 +380,7 @@ fn snapshots_are_exported_as_diagnostics_only() {
 
 #[test]
 fn frames_lay_out_headless_with_every_dialog() {
-    let d = TempDir::new("frames");
+    let d = Tmp::new("frames");
     let ctx = eframe::egui::Context::default();
     let mut t = new_app(Some(d.0.join("snaps")));
     one_frame(&mut t, &ctx);
@@ -424,7 +388,7 @@ fn frames_lay_out_headless_with_every_dialog() {
     t.request_save_as();
     one_frame(&mut t, &ctx);
     assert!(t.dialog().is_some(), "the Save As dialog is up");
-    t.set_dialog_path(&d.missing_folder("p"));
+    t.set_dialog_path(&d.0.join("missing-folder").join("p").display().to_string());
     t.confirm_dialog();
     one_frame(&mut t, &ctx);
     t.cancel_dialog();
@@ -448,7 +412,7 @@ fn frames_lay_out_headless_with_every_dialog() {
 #[test]
 fn the_quick_start_runs_headless() {
     use ecad_canvas::doc::EntityKind;
-    let home = TempDir::new("quickstart-home");
+    let home = Tmp::new("quickstart-home");
     let mut t = new_app(None);
     t.files.home = Some(home.0.clone());
     let p = t.project().unwrap().clone();
@@ -592,7 +556,7 @@ fn frame_with(t: &mut App, ctx: &eframe::egui::Context, events: Vec<eframe::egui
 #[test]
 fn the_file_dialog_takes_typed_text_and_enter() {
     use eframe::egui::{Event, Key, Modifiers};
-    let d = TempDir::new("keys");
+    let d = Tmp::new("keys");
     let ctx = eframe::egui::Context::default();
     let mut t = new_app(None);
     edit(&mut t);
@@ -651,7 +615,7 @@ fn ecad_files(folder: &std::path::Path) -> Vec<String> {
 #[test]
 fn open_lists_the_project_files_in_the_folder_to_pick_from() {
     use ecad_app::pages::project_panel::Action;
-    let d = TempDir::new("pick");
+    let d = Tmp::new("pick");
     let path = d.path("picked.ecadproj");
     let mut t = new_app(None);
     t.files.list_projects = ecad_files;
@@ -685,7 +649,7 @@ fn a_project_always_opens_on_draw() {
     assert_eq!(t.shell_state().workspace, Workspace::Draw);
     // A saved project opened again, from Draw and from Project, through the Open dialog's list and
     // through a typed path, with frames run after it as the window does.
-    let d = TempDir::new("opens-on-draw");
+    let d = Tmp::new("opens-on-draw");
     let path = d.path("drawn.ecadproj");
     let ctx = eframe::egui::Context::default();
     let mut t = new_app(None);
@@ -824,7 +788,7 @@ fn ctrl_shift_0_gives_the_interface_its_own_size_and_ctrl_0_does_not() {
 #[test]
 fn the_status_says_opened_until_a_write_says_saved() {
     use ecad_app::shell::status_bar::{SaveState, Since};
-    let d = TempDir::new("opened");
+    let d = Tmp::new("opened");
     let path = d.path("p.ecadproj");
     let mut t = new_app(None);
     edit(&mut t);
@@ -858,7 +822,7 @@ fn the_status_says_opened_until_a_write_says_saved() {
 /// modified time (a close with no change writes nothing).
 #[test]
 fn closing_an_unchanged_project_writes_nothing() {
-    let d = TempDir::new("untouched");
+    let d = Tmp::new("untouched");
     let path = d.path("u.ecadproj");
     let mut t = new_app(None);
     edit(&mut t);

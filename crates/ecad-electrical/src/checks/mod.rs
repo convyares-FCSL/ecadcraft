@@ -1531,12 +1531,6 @@ pub fn book_order(doc: &Document) -> HashMap<PageId, usize> {
     doc.page_order().iter().enumerate().map(|(i, p)| (*p, i)).collect()
 }
 
-/// Every open row of `doc`, worked out from scratch, in book order, measuring text with `m`
-/// (ecad-engine's `crate::checks::all` passes the canvas's fonts).
-pub fn all_measured(doc: &Document, tol: f64, m: &dyn Look, registry: &ecad_model::registry::data::Registry) -> Vec<Check> {
-    listed(doc, tol, m, registry, &images::LostImages::new()).open
-}
-
 /// The rows of a document: the open ones and the ignored ones, each in book order.
 #[derive(Debug, Clone, Default)]
 pub struct Listed {
@@ -1563,7 +1557,8 @@ impl Listed {
     }
 }
 
-/// As [`all_measured`], with the rows of the pictures in `lost` and the ignored rows.
+/// Every row of `doc`, open and ignored, worked out from scratch, in book order, measuring text with `m` (ecad-engine passes
+/// the canvas's fonts), with the rows of the pictures in `lost`.
 pub fn listed(doc: &Document, tol: f64, m: &dyn Look, registry: &ecad_model::registry::data::Registry, lost: &images::LostImages) -> Listed {
     let power = crate::circuits::power_view::PowerView::build(doc);
     let rating = crate::circuits::kept::Kept::build_with(doc, power.loads().clone());

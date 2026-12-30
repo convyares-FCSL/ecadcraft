@@ -932,24 +932,6 @@ pub fn shown_measured(doc: &Document, places: &mut Places<'_>, names: &BTreeSet<
 
 // ---------------------------------------------------------------- per commit
 
-/// The names the references of the project share, those of linked ones left out, with how many ends each has; those waiting
-/// for a second end first.
-pub fn names_shared(doc: &Document) -> Vec<(String, usize)> {
-    let mut out: Vec<(String, usize)> = Vec::new();
-    let mut last = String::new();
-    for (key, a) in doc.continuation_names().filter(|(_, a)| doc.linked_arrow(*a).is_none()) {
-        match out.last_mut().filter(|_| key == last) {
-            Some((_, n)) => *n += 1,
-            None => {
-                out.push((display_name(doc, a), 1));
-                last = key.to_string();
-            }
-        }
-    }
-    out.sort_by_key(|(_, n)| *n > 1);
-    out
-}
-
 /// The continuation names `ops` could change the texts or runs of, looked up in `doc` (called on
 /// the state before and after the ops).
 pub fn names_named(doc: &Document, ops: &[Op]) -> BTreeSet<Joined> {

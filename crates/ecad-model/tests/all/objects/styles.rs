@@ -136,7 +136,7 @@ fn style_choices_are_indexed_and_kept() {
     // A deleted device takes its choice with it.
     let comp = l.document().devices().get(&c).cloned().unwrap();
     l.commit(Author::User, "delete", vec![Op::DeleteDevice { id: c, device: comp }]).unwrap();
-    assert_eq!(l.document().style_users_of(&own).count(), 0);
+    assert_eq!(l.document().style_choices().filter(|(style, _, _)| *style == own.as_str()).count(), 0);
     assert!(l.document().check_index().is_ok());
 }
 

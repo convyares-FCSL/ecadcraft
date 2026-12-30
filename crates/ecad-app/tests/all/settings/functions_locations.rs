@@ -1,10 +1,9 @@
 //! Devices ▸ Structure shows the project's locations and functions with the counts `designations` gives,
 //! follows commits that touch the lists, and its ribbon's Remove unused is one immediate command.
 
-use crate::common::ById;
+use crate::common::{self, ById, ok};
 use ecad_app::shell::app::App;
 use ecad_electrical::locations::designations::{self, Aspect};
-use eframe::egui::vec2;
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 
@@ -13,29 +12,7 @@ use crate::pages::project_panel::{doc, rev3_app};
 type H = Harness<'static, App>;
 
 fn window() -> H {
-    let mut h = Harness::builder()
-        .with_context_setup(ecad_app::shell::runtime::install_headless)
-        .with_size(vec2(1920.0, 1200.0))
-        .with_step_dt(1.0 / 60.0)
-        .build_ui_state(
-            |ui, t: &mut App| {
-                let r = ui.ctx().content_rect();
-                ui.scope_builder(eframe::egui::UiBuilder::new().max_rect(r), |ui| {
-                    ui.set_clip_rect(r);
-                    t.logic(&ui.ctx().clone());
-                    t.ui(ui);
-                });
-            },
-            rev3_app(),
-        );
-    h.run_steps(5);
-    h
-}
-
-fn ok(h: &mut H, line: &str) {
-    let e = h.state_mut().submit_command(line);
-    assert!(e.is_none(), "{line}: {e:?}");
-    h.run_steps(2);
+    common::harness(common::Opts::new().size(1920.0, 1200.0).sixty().clipped().app(rev3_app()))
 }
 
 fn tags(h: &H, a: Aspect) -> Vec<String> {

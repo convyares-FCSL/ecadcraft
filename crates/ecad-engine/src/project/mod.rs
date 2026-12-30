@@ -38,7 +38,7 @@ mod handle_map;
 mod history_check;
 pub mod journal;
 mod open;
-mod save_as;
+pub mod save_as;
 pub(crate) use open::Fresh;
 pub use open::Opening;
 mod owner;

@@ -251,6 +251,13 @@ const WIRES_AND_CABLES: &[(&str, Params)] = &[
     ("wiresettings", |_, _| json!({"label_rule": "each", "label_min_length": 10})),
 ];
 
+/// Cable ties, made a loose item of the BOM: their row.
+fn ties(c: &mut Client) -> Value {
+    c.exec("bomitem", json!({"description": "Cable ties", "manufacturer_part_no": "TIE-100"}));
+    let rows = c.exec("bom", json!({}))["rows"].as_array().unwrap().clone();
+    rows.iter().find(|r| r["manufacturer_part_no"] == "TIE-100").unwrap()["row"].clone()
+}
+
 /// Devices, their parts and symbols, and numbering.
 const DEVICES: &[(&str, Params)] = &[
     ("ecadduplicate", |_, f| json!({"device": f.coil})),
@@ -259,12 +266,13 @@ const DEVICES: &[(&str, Params)] = &[
         json!({"manufacturer_part_no": "AB-1NO", "field": "supplier_part_no", "value": "A-0110"})
     }),
     ("bomitem", |_, _| json!({"description": "DIN rail 35x7.5", "qty": "1.5", "unit": "m"})),
-    ("bomorder", |c, _| {
-        c.exec("bomitem", json!({"description": "Cable ties", "manufacturer_part_no": "TIE-100"}));
-        let rows = c.exec("bom", json!({}))["rows"].as_array().unwrap().clone();
-        let ties = rows.iter().find(|r| r["manufacturer_part_no"] == "TIE-100").unwrap();
-        json!({"row": ties["row"], "order": "1 bag"})
+    ("bomorder", |c, _| json!({"row": ties(c), "order": "1 bag"})),
+    ("bomgroup", |_, _| json!({"name": "Enclosure"})),
+    ("bomplace", |c, _| {
+        c.exec("bomgroup", json!({"name": "Enclosure"}));
+        json!({"row": ties(c), "group": "Enclosure"})
     }),
+    ("bought", |c, _| json!({"row": ties(c), "by": "pack", "pack_size": 100})),
     ("bomsetup", |_, _| json!({"cables": "all"})),
     ("devicedelete", |_, f| json!({"device": f.contact})),
     ("drawtable", |_, _| json!({"at": [20, 250], "columns": [30, 40], "rows": [8], "cells": [["A", "B"]]})),
@@ -359,6 +367,7 @@ const DEVICES: &[(&str, Params)] = &[
 const PLC_AND_STRIPS: &[(&str, Params)] = &[
     ("accessory", |_, f| json!({"strip": f.strip, "at": "start", "items": ["end_stop"]})),
     ("jumperbar", |_, f| json!({"connection_points": [f.strip_points[0], f.strip_points[2]]})),
+    ("stripends", |_, f| json!({"strips": [f.strip], "end_plate": true, "end_stop_end": true})),
     ("strippart", |_, f| json!({"strip": f.strip, "item": "end_stop", "manufacturer_part_no": "ES-1"})),
     ("strip", |_, f| json!({"strip": f.strip, "offer": "12+2PE"})),
     ("plcadd", |_, f| json!({"symbol": "plcdq", "node": f.node, "slot_number": 4})),

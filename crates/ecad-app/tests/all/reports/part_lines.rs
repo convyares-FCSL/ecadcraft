@@ -2,16 +2,11 @@
 //! `partset` edits the one main part, so a second call changes that line and adds none; its answer names `partline`,
 //! which adds the device's further lines (accessories).
 
+pub(crate) use crate::common::run;
 use serde_json::{Value, json};
 
 use crate::pages::project_panel::doc;
 use crate::shell::on_the_demo::{H, demo};
-
-pub(crate) fn run(h: &mut H, id: &str, p: Value) -> Value {
-    let r = h.state_mut().cad.run(id, p).unwrap_or_else(|e| panic!("{id}: {e}"));
-    h.run_steps(2);
-    r
-}
 
 /// Type `text` into the field with the stable id `id`, replacing what is there, and press Enter.
 pub(crate) fn type_into(h: &mut H, id: &str, text: &str) {

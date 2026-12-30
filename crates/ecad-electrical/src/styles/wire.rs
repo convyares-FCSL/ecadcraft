@@ -16,7 +16,7 @@
 //! - The look of the line, each part on its own: the potential's, else the wire type's, else the project's.
 //!
 //! # Figures
-//! They are those of the wire's size in its type ([`size_line`]); a size the type has no line for has none. The part number is
+//! [`super::figures`] is where calculations and checks read them. They are those of the wire's size in its type ([`size_line`]); a size the type has no line for has none. The part number is
 //! the one of the wire's colour in that size.
 //!
 //! This module draws nothing; `wires`, `draw` and `reports` read [`WireDraws`].
@@ -60,8 +60,17 @@ fn is_voltage(s: &str) -> bool {
 
 const TEXT64: Kind = Kind::Parsed { max_chars: 64, parse: any_text };
 
+/// The sizes a wire is usually sold in, in mm²: those of IEC 60228 from 0.5 to 50. Any other is typed.
+pub const ISO_SERIES: [&str; 12] = ["0.5", "0.75", "1", "1.5", "2.5", "4", "6", "10", "16", "25", "35", "50"];
+
+/// The same in American gauges.
+pub const AWG_SERIES: [&str; 16] = [
+    "22 AWG", "20 AWG", "18 AWG", "16 AWG", "14 AWG", "12 AWG", "10 AWG", "8 AWG", "6 AWG", "4 AWG", "3 AWG", "2 AWG", "1 AWG", "1/0 AWG", "2/0 AWG",
+    "3/0 AWG",
+];
+
 /// The fields of a wire type, for the editor and the `style` command.
-pub static FIELDS: [Field; 19] = [
+pub static FIELDS: [Field; 20] = [
     Field {
         key: "insulation",
         label: "Insulation",
@@ -105,6 +114,7 @@ pub static FIELDS: [Field; 19] = [
         over: None,
     },
     Field { key: "manufacturer", label: FieldId::PartMaker.label(), kind: TEXT64, slot: Slot::new(&crate::defaults::data::DATA), over: None },
+    Field { key: "supplier", label: FieldId::PartSupplier.label(), kind: TEXT64, slot: Slot::new(&crate::defaults::data::DATA), over: None },
     Field { key: "description", label: "Description", kind: TEXT64, slot: Slot::new(&crate::defaults::data::DATA), over: None },
     Field {
         key: "allowance",
@@ -256,6 +266,7 @@ pub fn get<'a>(w: &'a WireType, key: &str) -> Option<Value<'a>> {
         "label_rule" => w.look.label_rule.map(|v| Value::Choice(v.word())),
         "label_form" => w.look.label_form.map(|v| Value::Choice(v.word())),
         "manufacturer" => text(w.manufacturer.as_ref().map(|t| t.as_str())),
+        "supplier" => text(w.supplier.as_ref().map(|t| t.as_str())),
         "description" => text(w.description.as_ref().map(|t| t.as_str())),
         "datasheet" => text(w.datasheet.as_ref().map(|t| t.as_str())),
         "link" => text(w.link.as_ref().map(|t| t.as_str())),
@@ -327,6 +338,7 @@ pub fn set(w: &mut WireType, key: &str, value: Option<&str>) -> Result<(), CmdEr
             "label_rule" => w.look.label_rule = None,
             "label_form" => w.look.label_form = None,
             "manufacturer" => w.manufacturer = None,
+            "supplier" => w.supplier = None,
             "description" => w.description = None,
             "allowance" => w.allowance = None,
             "rated_at" => r.rated_at = None,
@@ -347,6 +359,7 @@ pub fn set(w: &mut WireType, key: &str, value: Option<&str>) -> Result<(), CmdEr
         "label_rule" => w.look.label_rule = Some(word(key, t)?),
         "label_form" => w.look.label_form = Some(word(key, t)?),
         "manufacturer" => w.manufacturer = Some(text(t)?),
+        "supplier" => w.supplier = Some(text(t)?),
         "description" => w.description = Some(text(t)?),
         "allowance" => w.allowance = Some(Metres(number(key, t)?)),
         "rated_at" => w.rating.rated_at = Some(Celsius(number(key, t)?)),
@@ -417,8 +430,12 @@ impl WireDraw {
 
     /// The part number of its size and colour in its wire type; `None` when the type gives none.
     pub(crate) fn part_no(&self, doc: &Document) -> Option<String> {
-        let line = self.line(doc)?;
-        line.colour(&self.colour.as_ref()?.0)?.manufacturer_part_no.as_ref().map(ToString::to_string)
+        self.of_colour(&self.line(doc)?)?.manufacturer_part_no.as_ref().map(ToString::to_string)
+    }
+
+    /// What `line`, the line of its size, says of its colour.
+    pub(crate) fn of_colour<'a>(&self, line: &'a SizeLine) -> Option<&'a ecad_model::objects::styles::wire_sizes::SizeColour> {
+        line.colour(&self.colour.as_ref()?.0)
     }
 
     /// The line of its size in its wire type; `None` when it has no type or no size, or the type has no such line.
@@ -458,7 +475,7 @@ pub(crate) fn gives_amps(doc: &Document, id: &StyleRef) -> bool {
 
 /// Whether wire type `id` has a part number to buy, in any size and colour.
 pub(crate) fn has_part(doc: &Document, id: &StyleRef) -> bool {
-    layers(doc, id).iter().flat_map(|l| l.lines()).any(|l| l.colours.iter().any(|c| c.manufacturer_part_no.is_some()))
+    layers(doc, id).iter().flat_map(|l| l.lines()).any(|l| l.colours.iter().any(|c| c.manufacturer_part_no.is_some() || c.supplier_part_no.is_some()))
 }
 
 /// The sizes each layer gives wire type `id`, the one that counts first: the project's, the standard's, the built-in's.
@@ -704,6 +721,7 @@ mod tests {
             ("label_rule", "each"),
             ("label_form", "inline"),
             ("manufacturer", "Maker"),
+            ("supplier", "Dealer"),
             ("description", "Flexible wire"),
             ("datasheet", "https://example.com/h07v-k.pdf"),
             ("link", "https://example.com/wire"),

@@ -29,7 +29,7 @@ fn expected(op: &Op) -> EffectKind {
         "SetStandard" => EffectKind::Standard,
         "SetFieldRule" => EffectKind::FieldRule,
         "SetCheckSwitch" | "SetIgnore" => EffectKind::CheckChoice,
-        "SetBomOrder" => EffectKind::BomOrder,
+        "SetBomOrder" | "SetBomGroup" | "SetBomPlace" => EffectKind::BomOrder,
         "CreateOutputSet" | "DeleteOutputSet" | "ModifyOutputSet" | "SetOutputPage" => EffectKind::OutputSet,
         "CreateReport" | "DeleteReport" | "ModifyReport" => EffectKind::Report,
         "AddDesignation" | "RemoveDesignation" | "ModifyDesignation" => EffectKind::Designation,

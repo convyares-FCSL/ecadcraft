@@ -15,7 +15,7 @@ use egui_kittest::kittest::{NodeT, Queryable};
 use serde_json::{Value, json};
 
 use crate::canvas::mouse::{Deltas, doc};
-use crate::common::ById;
+use crate::common::{ById, run_laid_out as run};
 use crate::pages::project_panel::take;
 use crate::pages::project_workspace::{H, harness, show};
 use crate::shell::on_the_demo::{ribbon, ribbon_greyed};
@@ -56,12 +56,6 @@ fn cables_list(dir: &std::path::Path, deltas: &Deltas) -> H {
 
 fn cables_view(h: &mut H) -> &mut cables::CablesView {
     &mut h.state_mut().dialogs.reports.as_mut().unwrap().cables
-}
-
-fn run(h: &mut H, id: &str, params: Value) -> Value {
-    let r = h.state_mut().cad.run(id, params).unwrap_or_else(|e| panic!("{id}: {e}"));
-    h.run_steps(3);
-    r
 }
 
 fn view(h: &mut H) -> &mut wires::WiresView {

@@ -12,7 +12,7 @@ use egui_kittest::kittest::Queryable;
 use serde_json::json;
 
 use crate::canvas::mouse::{Deltas, doc, harness_with, ok, shot};
-use crate::common::ById;
+use crate::common::{ById, press_id as click};
 
 type H = egui_kittest::Harness<'static, ecad_app::shell::app::App>;
 
@@ -31,11 +31,6 @@ fn names(h: &H) -> Vec<String> {
 
 fn id_of(h: &H, name: &str) -> String {
     h.state().library.tb.rows.iter().find(|r| r.name == name).unwrap().id.clone()
-}
-
-fn click(h: &mut H, id: &str) {
-    h.get_by_id(id).click();
-    h.run_steps(4);
 }
 
 /// Right-click the card of the block called `name` and pick `what`.

@@ -86,6 +86,7 @@ pub fn fix_names(f: Fix) -> Vec<String> {
             Fix::SetDesignation(_, ecad_electrical::locations::designations::Aspect::Function) => crate::text::label(cp::SET_FUNCTION),
             Fix::ShowDesignations => crate::text::label(cp::SHOW_IN_SETTINGS),
             Fix::ShowReports | Fix::ShowCables => tr!("checks.panel.show_2"),
+            Fix::OpenStandards(ecad_model::StyleCatalogue::Wire) => tr!("checks.list.open_wire_types"),
             Fix::OpenStandards(_) => crate::text::label(cp::GO_TO_STANDARDS),
             Fix::OfferDrawn(_) => crate::text::label(cp::OFFER),
             Fix::RenumberStrip(_) => crate::text::label(cp::RENUMBER_STRIP),

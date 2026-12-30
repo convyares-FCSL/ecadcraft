@@ -207,6 +207,11 @@ fn device_other(t: &mut App, ui: &mut egui::Ui, rect: Rect) -> bool {
         in_scroll(ui, body, crate::library::details::DETAILS, |ui| t.library_right(ui));
         return true;
     }
+    if t.wire_types_shown() {
+        let body = Rect::from_min_max(pos2(rect.left() + space::L, rect.top() + space::S), pos2(rect.right() - space::M, rect.bottom()));
+        in_scroll(ui, body, crate::settings::wire_types::DETAIL, |ui| t.wire_type_detail(ui));
+        return true;
+    }
     // A device picked in a list has the sections it has on a page.
     if t.listed_device().is_some() {
         return false;
@@ -565,6 +570,7 @@ fn list_word(t: &App) -> &'static str {
     }
     match t.shell.state.tab() {
         Tab::Potentials => tr!("wires.detail.potential"),
+        Tab::WireTypes => tr!("settings.potentials.wire_type"),
         Tab::PanelsManager => tr!("shell.ribbon.enclosure"),
         Tab::Structure => match t.shell.structure.picked() {
             Some((Aspect::Location, _)) => tr!("cables.editor.location"),

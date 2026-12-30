@@ -557,6 +557,8 @@ pub(crate) fn applicable(b: &mut Base) -> Vec<Op> {
         },
         Op::SetIgnore { finding: finding(b.comp), before: None, after: Some(ecad_model::objects::checks::Ignore::default()) },
         Op::SetBomOrder { row: order_row(b.comp), before: None, after: Some(order()) },
+        Op::SetBomGroup { id: b.ids.fresh(), before: None, after: Some(item_group()) },
+        Op::SetBomPlace { part: Box::new(order_row(b.comp).part), before: None, after: Some(item_place()) },
         Op::CreateReport { id: b.ids.fresh(), report: report_named("Loose wires") },
         Op::ModifyReport { id: b.report, before: report_named("Wires of +CP1"), after: report_named("Wires") },
         Op::DeleteReport { id: b.report, report: report_named("Wires of +CP1") },
@@ -621,6 +623,16 @@ fn order_row(c: ecad_model::DeviceId) -> Box<ecad_model::objects::bom::BomRowId>
 fn order() -> ecad_model::objects::bom::OrderQty {
     use ecad_model::objects::bom::{OrderAmount, OrderQty, Total, TypedOrder};
     OrderQty::Typed(TypedOrder { amount: OrderAmount::parse("2", false).unwrap(), typed_for: Total::new(1000) })
+}
+
+fn item_group() -> Box<ecad_model::objects::item_order::ItemGroup> {
+    use ecad_model::objects::item_order::{ItemGroup, Place};
+    Box::new(ItemGroup { name: "Enclosure".parse().unwrap(), at: Place::new("P").unwrap() })
+}
+
+fn item_place() -> Box<ecad_model::objects::item_order::ItemPlace> {
+    use ecad_model::objects::item_order::{ItemPlace, Place};
+    Box::new(ItemPlace { group: None, at: Place::new("P").unwrap() })
 }
 
 /// A finding about device `d`.
@@ -755,6 +767,8 @@ fn failing(b: &mut Base) -> Vec<Op> {
         },
         Op::SetIgnore { finding: finding(b.comp), before: Some(ecad_model::objects::checks::Ignore::default()), after: None },
         Op::SetBomOrder { row: order_row(b.comp), before: Some(order()), after: None },
+        Op::SetBomGroup { id: b.ids.fresh(), before: Some(item_group()), after: None },
+        Op::SetBomPlace { part: Box::new(order_row(b.comp).part), before: Some(item_place()), after: None },
         // An output set twice; settings and a page not as stored; one that is not there.
         Op::CreateReport { id: b.report, report: report_named("Wires of +CP1") },
         Op::ModifyReport { id: b.report, before: report_named("Loose wires"), after: report_named("Wires") },

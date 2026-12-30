@@ -249,13 +249,4 @@ impl App {
             }
         }
     }
-
-    /// Answer the open confirmation as its buttons do: `Some(n)` undoes the first `n` steps,
-    /// `None` cancels (tests and the UI shell).
-    pub fn agent_undo_answer(&mut self, n: Option<usize>) {
-        let Some(c) = self.agent.undo_confirm.take() else { return };
-        if let Some(n) = n {
-            self.agent_undo_steps(&c.plan, n.min(c.plan.steps.len()));
-        }
-    }
 }

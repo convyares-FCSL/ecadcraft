@@ -60,13 +60,13 @@ impl Panel {
         self.at(p.face, p.at.x.0 + by[0], p.at.y.0 + by[1])
     }
 
-    /// The devices on the demo's rail from left to right, and the rail.
+    /// The devices on the demo's upper rail from left to right, and that rail: well clear of the empty one.
     fn on_the_rail(&mut self) -> (Vec<DeviceId>, PanelItemId) {
         let d = doc(&mut self.h);
         let mut all = footprints(&d, *d.enclosures().keys().next().unwrap());
         all.retain(|f| f.place.rail.is_some());
         all.sort_by(|a, b| a.place.at.x.0.total_cmp(&b.place.at.x.0));
-        let rail = all[0].place.rail.unwrap();
+        let rail = all.iter().max_by(|a, b| a.place.at.y.0.total_cmp(&b.place.at.y.0)).unwrap().place.rail.unwrap();
         all.retain(|f| f.place.rail == Some(rail));
         assert!(all.len() >= 2, "the demo's rail holds devices");
         (all.into_iter().map(|f| f.device).collect(), rail)
@@ -122,6 +122,21 @@ impl Panel {
     fn says(&self) -> String {
         self.h.state().shell.tools.intent.refusal.as_ref().map(|r| r.why.clone()).unwrap_or_default()
     }
+}
+
+#[test]
+fn while_a_device_is_held_the_line_says_esc_puts_it_back() {
+    let (mut p, _) = panel();
+    let (on, _) = p.on_the_rail();
+    let (from, to) = (p.on(on[0], [0.0, 0.0]), p.on(on[0], [30.0, 0.0]));
+    let n = head(&mut p.h);
+    p.hold(from, to);
+    assert_eq!(p.running().as_deref(), Some("panelmove"));
+    crate::wires::drag_by_hand::held_says_it_once(&p.h);
+    p.h.key_press(Key::Escape);
+    p.h.run_steps(2);
+    p.button(to, false);
+    assert_eq!((head(&mut p.h), p.running()), (n, None));
 }
 
 #[test]

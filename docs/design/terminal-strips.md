@@ -182,6 +182,11 @@ placed until a person asks:
 the designer decides, and the plan, the BOM and the strip pages read what they placed. Missing part
 data and odd placements are Checks rows; nothing is refused because of a check.
 
+**Ticks at the ends.** The strip list has a tick for an end stop at the start, one at the end and one for the end plate. A tick is read
+off the items and stored nowhere: it is on while the accessory is there, whoever placed it, so the plan, the BOM and the tick cannot
+differ. An end plate put on this way closes the strip (`Accessory.closes`), before its end stop, and the rule takes it as the plate of
+the last terminal.
+
 **By rule, when asked.** Four defaults (`terminal_block.rule.*`, company standard, project or strip, each off until ticked)
 say what a strip gets: an end stop at each end, an end plate after each row of one type, a partition between two potentials or
 two types. `placebyrule` places them on the strips named and marks each one (`Accessory.by_rule`), so asking again moves or

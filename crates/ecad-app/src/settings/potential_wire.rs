@@ -231,7 +231,7 @@ fn thickness(mm: f64) -> String {
     format!("{} mm", number_text(mm, ""))
 }
 
-fn label_words(l: RouteLabels) -> &'static str {
+pub(super) fn label_words(l: RouteLabels) -> &'static str {
     match l {
         RouteLabels::Net => tr!("settings.sheets.one_per_net"),
         RouteLabels::Each => tr!("settings.sheets.every_wire"),
@@ -240,7 +240,7 @@ fn label_words(l: RouteLabels) -> &'static str {
     }
 }
 
-fn form_words(l: RouteLabelForm) -> &'static str {
+pub(super) fn form_words(l: RouteLabelForm) -> &'static str {
     match l {
         RouteLabelForm::Above => tr!("inspector.texts.above"),
         RouteLabelForm::Inline => tr!("panels.labels.inline"),

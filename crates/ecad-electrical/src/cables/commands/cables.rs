@@ -771,7 +771,8 @@ pub fn next_offer(doc: &Document, k: CableId) -> String {
     let next = match cable::offer_value(doc, cab).map(|(o, _)| o) {
         Some(CoreOffer::Counted { n, earth, size }) => CoreOffer::Counted { n: n.saturating_add(1), earth, size },
         Some(CoreOffer::Grouped { groups, per_group, size }) => CoreOffer::Grouped { groups: groups.saturating_add(1), per_group, size },
-        Some(CoreOffer::Listed(mut v)) => {
+        Some(by @ (CoreOffer::BySize(_) | CoreOffer::Listed(_))) => {
+            let mut v: Vec<ecad_model::CoreLabel> = by.labels().iter().filter_map(|l| ecad_model::CoreLabel::new(l).ok()).collect();
             let high = v.iter().filter_map(|c| c.as_str().parse::<usize>().ok()).max().unwrap_or(0);
             v.extend(ecad_model::CoreLabel::new(&(high + 1).to_string()).ok());
             CoreOffer::Listed(v)

@@ -4,12 +4,12 @@
 use ecad_app::shell::cable_card::{COLOUR, DONT_ASK, LENGTH, NEW_TYPE, TAG, TYPE, WIRE, WRONG};
 use ecad_model::connectivity::derive::connection_point_position;
 use ecad_model::{Cable, CableId, DeviceId, PageId, Pt};
-use eframe::egui::{Event, Key, Modifiers, PointerButton, vec2};
+use eframe::egui::{Event, Key, Modifiers, vec2};
 use egui_kittest::kittest::Queryable;
 use serde_json::json;
 
-use crate::canvas::mouse::{Deltas, head, screen, shot, type_enter};
-use crate::common::ById;
+use crate::canvas::mouse::{Deltas, head, shot, type_enter};
+use crate::common::{ById, click_page as click, press_id as press};
 use crate::pages::project_panel::doc;
 use crate::shell::on_the_demo::{H, demo};
 
@@ -47,28 +47,12 @@ fn page(h: &mut H, wires: usize) -> PageId {
     id
 }
 
-fn click(h: &mut H, x: f64, y: f64) {
-    let at = screen(h, x, y);
-    h.event(Event::PointerMoved(at));
-    h.run_steps(2);
-    for pressed in [true, false] {
-        h.event(Event::PointerButton { pos: at, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE });
-        h.run_steps(2);
-    }
-    h.run_steps(30);
-}
-
 /// Draw a cable across the `wires` of the page.
 fn draw(h: &mut H, wires: usize) {
     h.state_mut().start_tool(ecad_app::commands::actions::find("cable.slash").unwrap());
     h.run_steps(4);
     click(h, 142.0, 119.0);
     click(h, 143.0 + 15.0 * wires as f64, 122.0);
-}
-
-fn press(h: &mut H, id: &str) {
-    h.get_by_id(id).click();
-    h.run_steps(4);
 }
 
 /// Replace what stands in box `id`; Enter there is the box's own.

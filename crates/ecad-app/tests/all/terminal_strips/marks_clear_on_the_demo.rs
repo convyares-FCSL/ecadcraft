@@ -3,6 +3,7 @@
 
 use super::edges::demo_app;
 use super::strip_tags_on_the_demo::{Box2, faults, texts};
+use crate::common::doc_of as doc;
 use ecad_app::shell::app::App;
 use ecad_electrical::references::devices::table::Shape;
 use ecad_electrical::symbols::StarterKey;
@@ -72,11 +73,6 @@ fn bars_on_marks(d: &Document, page: PageId, numbers_hidden: bool) -> Vec<String
     assert!(!bars.is_empty(), "the bar is drawn");
     let on = |a: Pt, b: Pt| marks.iter().find(|m| apart(&(Pt::new(a.x.min(b.x), a.y.min(b.y)), Pt::new(a.x.max(b.x), a.y.max(b.y))), m) <= PEN_MM);
     bars.iter().filter_map(|p| on(p.a, p.b).map(|m| format!("the bar {:?} to {:?} is on the mark {m:?}", p.a, p.b))).collect()
-}
-
-fn doc(t: &mut App) -> Document {
-    let p = t.project().unwrap().clone();
-    p.read(&mut t.cad.session, |p, _| p.ledger.document().clone()).unwrap()
 }
 
 /// What touches on a page of each one-level type, with a strip that has no bar and one with a bar over all of it.

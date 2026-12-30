@@ -255,6 +255,8 @@ fn every_op_ledger() -> Ledger {
     // Two location entries, an enclosure at the first and a rail on its plate.
     use ecad_model::objects::panel::{Axis, Enclosure, Face, FacePt, PanelItem, PanelItemKind, RailProfile, Size2, Size3};
     let (cp1, cp2): (ecad_model::LocationId, ecad_model::LocationId) = (ids.fresh(), ids.fresh());
+    let item_group: ecad_model::BomGroupId = ids.fresh();
+    let place = |at: &str| ecad_model::objects::item_order::Place::new(at).unwrap();
     let order_on = |manufacturer_part_no: &str, order| Op::SetBomOrder {
         row: Box::new(ecad_model::objects::bom::BomRowId {
             section: ecad_model::objects::bom::Section::Parts,
@@ -481,6 +483,22 @@ EOF
             before: None,
             after: Some(ecad_model::objects::checks::Ignore { reason: Some("Numbered on site".parse().unwrap()) }),
         },
+        // A group of the parts list, and a part placed in it.
+        Op::SetBomGroup {
+            id: item_group,
+            before: None,
+            after: Some(Box::new(ecad_model::objects::item_order::ItemGroup { name: "Enclosure".parse().unwrap(), at: place("P") })),
+        },
+        Op::SetBomPlace {
+            part: Box::new(ecad_model::objects::bom::RowPart::Number {
+                manufacturer: Some("acme".parse().unwrap()),
+                manufacturer_part_no: "tb-1".parse().unwrap(),
+                description: None,
+                counts: ecad_model::objects::bom::RowCounts::Pieces,
+            }),
+            before: None,
+            after: Some(Box::new(ecad_model::objects::item_order::ItemPlace { group: Some(item_group), at: place("Q") })),
+        },
         // Two orders on the BOM: packs of a size picked, and one typed.
         order_on("tb-1", ecad_model::objects::bom::OrderQty::PacksOf(ecad_model::objects::loose_part::Pack::new(5).unwrap())),
         order_on(
@@ -555,7 +573,7 @@ EOF
 }
 
 /// The ops recorded with an old and a new value: each sets one value, not an object.
-const ONE_VALUE: [&str; 5] = ["SetBomOrder", "SetCheckSwitch", "SetDeviceDefinition", "SetIgnore", "SetProperty"];
+const ONE_VALUE: [&str; 7] = ["SetBomGroup", "SetBomOrder", "SetBomPlace", "SetCheckSwitch", "SetDeviceDefinition", "SetIgnore", "SetProperty"];
 
 /// Whatever kind of object an op changes, its record holds the fields that changed and not the object, and reads back
 /// whole. A new op that records an object before and after fails here.
@@ -665,6 +683,16 @@ fn every_op_kind_renders_raw_and_readable() {
                         _ => false,
                     }
                 }
+                // A group by its name, and a part with the group it is in.
+                Some(name @ ("SetBomGroup" | "SetBomPlace")) => {
+                    let now = if o["after"].is_null() { &o["before"] } else { &o["after"] };
+                    now["at"].is_string()
+                        && if name == "SetBomGroup" {
+                            now["name"] == "Enclosure"
+                        } else {
+                            now["group"].is_string() && o["part"]["number"]["manufacturer_part_no"] == "tb-1"
+                        }
+                }
                 // An output set by its name, with how it is written and what it leaves out.
                 Some("CreateOutputSet" | "DeleteOutputSet") => {
                     let (set, left_out) = (&o["set"]["settings"], &o["set"]["left_out"]);
@@ -728,7 +756,9 @@ fn every_op_kind_renders_raw_and_readable() {
         "DeleteReport",
         "ModifyOutputSet",
         "ModifyReport",
+        "SetBomGroup",
         "SetBomOrder",
+        "SetBomPlace",
         "SetCheckSwitch",
         "SetIgnore",
         "SetOutputPage",

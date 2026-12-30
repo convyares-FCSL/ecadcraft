@@ -1,6 +1,7 @@
 //! Texts written upwards beside what they name, on the demo project: a device's tag block turned a quarter with
 //! `textplace`, and a location box's label giving its location's description, placed along one of its edges.
 
+use crate::common::doc_of as doc;
 use ecad_app::shell::app::App;
 use ecad_model::Document;
 use serde_json::{Value, json};
@@ -12,11 +13,6 @@ fn demo_app(tag: &str) -> (tempfile::TempDir, App) {
     t.close_project();
     t.open_project(&path).unwrap();
     (tmp, t)
-}
-
-fn doc(t: &mut App) -> Document {
-    let p = t.project().unwrap().clone();
-    p.read(&mut t.cad.session, |p, _| p.ledger.document().clone()).unwrap()
 }
 
 /// The `pagetexts` row of the tag of symbol `rep` on `page`.

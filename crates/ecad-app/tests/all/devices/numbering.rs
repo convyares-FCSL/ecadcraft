@@ -4,8 +4,7 @@
 //! numbering now, and the merge dialog's Make them one device. Screenshots of each
 //! are written when `ECAD_TESTER_SHOTS` names a folder and a wgpu adapter exists.
 
-use crate::common::ById;
-use std::path::PathBuf;
+use crate::common::{ById, head, save_shot};
 use std::sync::Arc;
 
 use ecad_model::DeviceId;
@@ -14,28 +13,14 @@ use egui_kittest::kittest::Queryable;
 use serde_json::json;
 use {ecad_app::checks::panel, ecad_app::pages::project_panel};
 
-use crate::canvas::mouse::{Deltas, doc, harness_with, ok, shot};
+use crate::canvas::mouse::{Deltas, doc, harness_with, ok};
 use crate::checks::ui::demo_file;
 
 type H = Harness<'static, ecad_app::shell::app::App>;
 
-fn save_shot(h: &H, deltas: &Deltas, name: &str) {
-    let Some(dir) = std::env::var_os("ECAD_TESTER_SHOTS").map(PathBuf::from) else { return };
-    let _ = std::fs::create_dir_all(&dir);
-    if shot(h, deltas, &dir.join(name)).is_none() {
-        eprintln!("no wgpu adapter: {name} skipped");
-    }
-}
-
 fn click(h: &mut H, label: &str) {
     // The panels' tabs are reached through the strip and the inspector.
     crate::pages::project_panel::click(h, label);
-}
-
-fn head(h: &mut H) -> u64 {
-    let t = h.state_mut();
-    let p = t.project().unwrap().clone();
-    p.read(&mut t.cad.session, |p, _| p.ledger.head()).unwrap()
 }
 
 fn tagged(h: &mut H, t: &str) -> DeviceId {

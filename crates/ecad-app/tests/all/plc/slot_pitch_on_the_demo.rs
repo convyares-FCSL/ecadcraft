@@ -3,23 +3,13 @@
 //! after the cells, near their line, sits in that frame; a thermocouple slot numbers its pins for the count it is made
 //! with.
 
+use crate::common::{hex_id as id, run};
 use ecad_electrical::references::devices::table::Shape;
 use ecad_model::{DeviceId, PageId};
 use serde_json::{Value, json};
 
 use crate::pages::project_panel::doc;
 use crate::shell::on_the_demo::{H, demo};
-
-fn run(h: &mut H, id: &str, p: Value) -> Value {
-    let r = h.state_mut().cad.run(id, p.clone()).unwrap_or_else(|e| panic!("{id} {p}: {e}"));
-    h.run_steps(2);
-    r
-}
-
-fn id(v: &Value, key: &str) -> u128 {
-    let s = v[key].as_str().unwrap();
-    u128::from_str_radix(s.rsplit('-').next().unwrap_or(s), 16).unwrap()
-}
 
 fn new_page(h: &mut H) -> PageId {
     let page = PageId(id(&run(h, "newpage", json!({"title": "PLC"})), "page"));

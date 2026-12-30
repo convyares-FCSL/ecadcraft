@@ -5,17 +5,13 @@ use super::counts_on_the_demo::{H, demo, node, pick, run, slot, view};
 use super::set_in_properties_on_the_demo::reads;
 use crate::canvas::mouse::{Deltas, doc};
 use crate::common::ById;
+pub(crate) use crate::common::press_id_filled as click;
 use crate::pages::project_panel::take;
 use ecad_app::plc::add_slots::{ADD, ALL, CANCEL, MISSING, PICKED, THIS};
 use ecad_model::{DeviceId, PageId, Subject};
 use eframe::egui::Modifiers;
 use egui_kittest::kittest::NodeT;
 use serde_json::json;
-
-pub(crate) fn click(h: &mut H, id: &str) {
-    h.get_by_id(id).click();
-    h.run_steps(8);
-}
 
 fn pages(h: &mut H) -> Vec<PageId> {
     doc(h).page_order().to_vec()

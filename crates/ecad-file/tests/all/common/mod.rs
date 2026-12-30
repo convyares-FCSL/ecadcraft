@@ -830,9 +830,11 @@ pub(crate) fn fixture() -> Fixture {
             ],
         );
     }
-    // Orders on the BOM: a pack size picked at a location, a quantity typed for the whole project, and one in words.
+    // Orders on the BOM: a pack size picked at a location, a quantity typed for the whole project, and one in words. Its own
+    // order: a group, a part placed in it and moved, and one placed among those waiting.
     {
         use ecad_model::objects::bom::{BomGroup, BomRowId, OrderAmount, OrderQty, RowCounts, RowOwner, RowPart, Section, Total, TypedOrder};
+        use ecad_model::objects::item_order::{ItemGroup, ItemPlace, Place};
         let at = f.ledger.document().project().locations.first().map(|l| l.id);
         let number = |pn: &str, counts| RowPart::Number {
             manufacturer: Some("acme".parse().unwrap()),
@@ -847,10 +849,19 @@ pub(crate) fn fixture() -> Fixture {
         let wire =
             RowPart::Wire { manufacturer: None, manufacturer_part_no: "w-1".parse().unwrap(), size: Some("1.5".parse().unwrap()), colour: None };
         let own = RowPart::Of { owner: RowOwner::Device(c1), description: None };
+        let id: ecad_model::BomGroupId = f.ids.fresh();
+        let group = |name: &str| Some(Box::new(ItemGroup { name: name.parse().unwrap(), at: Place::new("P").unwrap() }));
+        let at_place = |group, at: &str| Some(Box::new(ItemPlace { group, at: Place::new(at).unwrap() }));
+        let placed = Box::new(number("tb-1", RowCounts::Pieces));
         f.commit(
             "BOM orders",
             vec![
                 kept(Section::Parts, BomGroup::Location(at), number("tb-1", RowCounts::Pieces), pack_size),
+                Op::SetBomGroup { id, before: None, after: group("Enclosure") },
+                Op::SetBomPlace { part: placed.clone(), before: None, after: at_place(Some(id), "P") },
+                Op::SetBomPlace { part: Box::new(own.clone()), before: None, after: at_place(None, "Pa~") },
+                Op::SetBomPlace { part: placed, before: at_place(Some(id), "P"), after: at_place(Some(id), "R") },
+                Op::SetBomGroup { id, before: group("Enclosure"), after: group("Box") },
                 kept(Section::Parts, BomGroup::Project, own, typed("2", false, Total::new(1000))),
                 kept(Section::WiresAndCables, BomGroup::Project, wire, typed("1 x 25 m reel", true, None)),
             ],
@@ -2179,7 +2190,11 @@ fn wire_sizes() -> ecad_model::objects::styles::wire_sizes::WireSizes {
     use ecad_model::geometry::units::{Amps, KgPerKm, Mm, OhmsPerKm};
     use ecad_model::objects::styles::wire_sizes::{SizeColour, SizeLine, WireSizes};
     use ecad_model::objects::wire::{Colours, WireSize};
-    let colour = |c: &str, no: &str| SizeColour { colours: Colours::parse(c).unwrap(), manufacturer_part_no: Some(no.parse().unwrap()) };
+    let colour = |c: &str, no: &str| SizeColour {
+        manufacturer_part_no: Some(no.parse().unwrap()),
+        supplier_part_no: Some(format!("S-{no}").parse().unwrap()),
+        ..SizeColour::new(Colours::parse(c).unwrap())
+    };
     let mut all = WireSizes::default();
     all.put(SizeLine {
         colours: vec![colour("BU", "W-05-BU"), colour("BK", "W-05-BK")],
@@ -2188,6 +2203,7 @@ fn wire_sizes() -> ecad_model::objects::styles::wire_sizes::WireSizes {
         outside_diameter: Some(Mm(2.1)),
         weight: Some(KgPerKm(9.0)),
         copper: Some(KgPerKm(4.8)),
+        datasheet: Some(ecad_model::naming::web::WebAddress::new("https://example.com/w-05.pdf").unwrap()),
         ferrule: Some(ecad_model::objects::parts::PartLine {
             manufacturer: Some("Crimp Works".parse().unwrap()),
             manufacturer_part_no: Some("FE-05".parse().unwrap()),

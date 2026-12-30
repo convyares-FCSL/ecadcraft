@@ -1,20 +1,17 @@
 //! The report pages as they print, on the demo (docs/user/reports.md, "Report pages in the book"): one BOM row for one
 //! part, what has no part at the BOM's end, a ruled cable list, and which sheet of the report each sheet is.
 
+use crate::common::run_undrawn as run;
 use ecad_canvas::doc::EntityKind;
 use ecad_electrical::checks::Kind;
 use ecad_electrical::pages::generated::{Laid, TRow, kind_of, sheets_of};
 use ecad_electrical::reports::Group;
 use ecad_electrical::reports::kept::ReportModels;
 use ecad_model::{Document, GenKind, PageId};
-use serde_json::{Value, json};
+use serde_json::json;
 
 use crate::pages::project_panel::doc;
 use crate::shell::on_the_demo::{H, demo};
-
-fn run(h: &mut H, id: &str, params: Value) -> Value {
-    h.state_mut().cad.run(id, params).unwrap_or_else(|e| panic!("{id}: {e}"))
-}
 
 fn reports(d: &Document) -> ReportModels {
     ReportModels::build_with(d, &ecad_engine::styles::draw::LOOK)

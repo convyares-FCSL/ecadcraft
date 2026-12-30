@@ -440,7 +440,8 @@ fn the_symbol_legend_shows_symbols_used() {
     h.activate(first);
     h.run("place", json!({"symbol": "coil", "at": [100, 100]})).unwrap();
     let d = h.doc();
-    let cells = ecad_electrical::pages::front::legend_cells(&d);
+    let rows = ecad_electrical::pages::front::legend_rows(&d);
+    let cells: Vec<_> = rows.into_iter().filter(|(_, r)| r.shown).map(|(c, _)| c).collect();
     assert_eq!(cells.len(), 1, "{cells:?}");
     let name = cells.first().map(|c| c.name(Language::English)).unwrap_or_default();
     assert!(cover_texts(&mut h, cover).contains(&name));

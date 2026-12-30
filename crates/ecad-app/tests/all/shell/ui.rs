@@ -3,7 +3,7 @@
 //! the developer switch, keys only over the page), nothing lost from the old panels, and the
 //! update maps (a dot on a page changed elsewhere, no rebuild for it).
 
-use crate::common::ById;
+use crate::common::{self, ById, keys};
 use std::collections::BTreeSet;
 
 use crate::pages::project_panel::{active, click, doc, head, new_app, ok};
@@ -58,13 +58,7 @@ fn the_shell_state_round_trips_and_a_corrupt_value_starts_with_defaults() {
     // The line reaches the command history once.
     let mut t = new_app();
     t.shell.load(Some("{oops"), None);
-    let mut h = Harness::builder().with_context_setup(crate::common::context).with_size(vec2(1920.0, 1080.0)).build_ui_state(
-        |ui, t: &mut App| {
-            t.logic(&ui.ctx().clone());
-            t.ui(ui);
-        },
-        t,
-    );
+    let mut h = common::built(common::Opts::new().size(1920.0, 1080.0).app(t));
     h.run_steps(3);
     let lines = h.state().cad.session.log.iter().filter(|l| l.contains("The saved shell layout could not be read")).count();
     assert_eq!(lines, 1);
@@ -118,20 +112,7 @@ fn page_views_are_kept_for_32_projects() {
 }
 
 fn shell_harness() -> Harness<'static, App> {
-    let mut h = Harness::builder().with_context_setup(crate::common::context).with_size(vec2(1920.0, 1080.0)).build_ui_state(
-        |ui, t: &mut App| {
-            t.logic(&ui.ctx().clone());
-            t.ui(ui);
-        },
-        new_app(),
-    );
-    h.run_steps(5);
-    h
-}
-
-fn keys(h: &mut Harness<'static, App>, m: Modifiers, k: Key) {
-    h.key_press_modifiers(m, k);
-    h.run_steps(3);
+    common::harness(common::Opts::new().size(1920.0, 1080.0).app(new_app()))
 }
 
 /// Ctrl and the workspace's number: its place in the switcher.
@@ -393,17 +374,7 @@ fn screenshots_of_the_four_workspaces() {
     let Some(out) = crate::pages::project_panel::shots() else { return };
     let path = crate::checks::ui::demo_file(&dir);
     let deltas: crate::canvas::mouse::Deltas = std::sync::Arc::default();
-    let mut h = Harness::builder()
-        .with_context_setup(crate::common::context)
-        .with_size(vec2(1920.0, 1080.0))
-        .renderer(crate::canvas::mouse::Collect(deltas.clone()))
-        .build_ui_state(
-            |ui, t: &mut App| {
-                t.logic(&ui.ctx().clone());
-                t.ui(ui);
-            },
-            new_app(),
-        );
+    let mut h = common::built(common::Opts::new().size(1920.0, 1080.0).deltas(Some(deltas.clone())).app(new_app()));
     h.run_steps(3);
     h.state_mut().close_project();
     h.run_steps(2);

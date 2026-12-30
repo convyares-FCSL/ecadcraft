@@ -126,12 +126,13 @@ pub const WIRE_LINE: [(&str, &str); 5] = [
 pub fn wire_line_value(doc: &Document, w: WireId, key: &str) -> Option<String> {
     let wire = doc.wires().get(&w)?;
     let draw = super::wire::wire_draw(doc, w);
+    let figures = || super::figures::Figures::of_draw(doc, &draw);
     match key {
         "size" => wire.size.map(|s| s.to_string()),
         "colours" => wire.colours.as_ref().map(ToString::to_string),
         "manufacturer_part_no" => draw.part_no(doc),
-        "amps" => draw.line(doc)?.amps.map(|a| a.0.to_string()),
-        "resistance" => draw.line(doc)?.resistance.map(|r| r.0.to_string()),
+        "amps" => figures().amps().map(|a| a.to_string()),
+        "resistance" => figures().resistance().map(|r| r.to_string()),
         _ => None,
     }
 }
@@ -179,9 +180,11 @@ pub(crate) fn set_wire_line(
         let colours = wire.colours.clone().or(draw.colour.map(|(c, _)| c));
         let colours = colours.ok_or_else(|| CmdError::refused("Give the wire a colour first: a part number is that of a size in a colour."))?;
         let no = v.map(ecad_model::naming::text::Text::new).transpose().map_err(|e| CmdError::refused(format!("{e}.")))?;
-        line.colours.retain(|c| c.colours != colours);
-        if no.is_some() {
-            line.colours.push(SizeColour { colours, manufacturer_part_no: no });
+        let mut of_colour = line.colour(&colours).cloned().unwrap_or_else(|| SizeColour::new(colours));
+        of_colour.manufacturer_part_no = no;
+        line.colours.retain(|c| c.colours != of_colour.colours);
+        if of_colour.manufacturer_part_no.is_some() || of_colour.supplier_part_no.is_some() {
+            line.colours.push(of_colour);
         }
     }
     if line == SizeLine::new(size) {

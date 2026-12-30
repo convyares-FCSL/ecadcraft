@@ -1014,11 +1014,6 @@ impl Project {
         }
     }
 
-    /// The last transaction sent to the journal thread, or the journal's base.
-    pub fn journal_sent(&self) -> u64 {
-        self.storage.journal.sent
-    }
-
     /// The journal file in use now, if any.
     pub fn journal_path(&self) -> Option<PathBuf> {
         self.journal_target().map(|t| t.path)

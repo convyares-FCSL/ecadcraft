@@ -23,7 +23,7 @@ use super::volt_drop::{demo, run};
 use super::ways_to_a_load::{contact, lamp, line};
 use crate::cables::worst_line::pin;
 use crate::canvas::mouse::{Deltas, doc, head};
-use crate::common::{ById, has_key};
+use crate::common::{ById, has_key, press_id as answer};
 
 /// A wire's type, colour, size and look, wherever each comes from.
 type Shown = (Option<String>, Option<String>, Option<String>, String);
@@ -83,11 +83,6 @@ fn typed(h: &mut H, name: &str, col: ColumnId, text: &str) {
 /// What the question says of 24V.
 fn asked(h: &H) -> Vec<String> {
     h.query_all_by_label_contains("24V: ").filter_map(|n| n.accesskit_node().value().or_else(|| n.accesskit_node().label())).collect()
-}
-
-fn answer(h: &mut H, id: &str) {
-    h.get_by_id(id).click();
-    h.run_steps(4);
 }
 
 fn size(h: &mut H, name: &str) -> Option<String> {

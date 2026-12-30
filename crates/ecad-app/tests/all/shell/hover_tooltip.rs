@@ -1,8 +1,7 @@
 //! Which object the hover names: a connection point before the wire or the symbol it is on.
 
+use crate::common::{self, doc, ok, screen};
 use ecad_app::shell::app::App;
-use ecad_canvas::geom::Vec2;
-use ecad_model::Document;
 use eframe::egui::{self, Event, Pos2};
 use egui_kittest::Harness;
 use serde_json::json;
@@ -11,36 +10,12 @@ fn harness() -> Harness<'static, App> {
     ecad_engine::install();
     let mut t = App::new(None).unwrap();
     t.hover.delay = 0.0;
-    let mut h = Harness::builder().with_context_setup(crate::common::context).with_size(egui::vec2(1920.0, 1200.0)).build_ui_state(
-        |ui, t: &mut App| {
-            t.logic(&ui.ctx().clone());
-            t.ui(ui);
-        },
-        t,
-    );
-    h.run_steps(5);
-    h
-}
-
-fn doc(h: &mut Harness<'static, App>) -> Document {
-    let t = h.state_mut();
-    let p = t.project().unwrap().clone();
-    p.read(&mut t.cad.session, |p, _| p.ledger.document().clone()).unwrap()
-}
-
-fn screen(h: &Harness<'static, App>, x: f64, y: f64) -> Pos2 {
-    h.state().cad.canvas.xf.expect("canvas laid out").to_screen(Vec2::new(x, y))
+    common::harness(common::Opts::new().size(1920.0, 1200.0).app(t))
 }
 
 fn pointer_to(h: &mut Harness<'static, App>, at: Pos2) {
     h.event(Event::PointerMoved(at));
     h.run_steps(3);
-}
-
-fn ok(h: &mut Harness<'static, App>, line: &str) {
-    let e = h.state_mut().submit_command(line);
-    assert!(e.is_none(), "{line}: {e:?}");
-    h.run_steps(2);
 }
 
 fn zoom_window(h: &mut Harness<'static, App>, p1: [f64; 2], p2: [f64; 2]) {

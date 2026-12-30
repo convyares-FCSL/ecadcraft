@@ -12,7 +12,7 @@ use ecad_model::{Author, Ledger, Op, StyleCatalogue, StyleLayer, StyleRecord, St
 /// One size, in one colour.
 fn sized(size: &str, colours: &str) -> WireSizes {
     let mut all = WireSizes::default();
-    let colour = SizeColour { colours: Colours::parse(colours).unwrap(), manufacturer_part_no: None };
+    let colour = SizeColour::new(Colours::parse(colours).unwrap());
     all.put(SizeLine { colours: vec![colour], ..SizeLine::new(WireSize::parse(size).unwrap()) }).unwrap();
     all
 }
@@ -253,4 +253,25 @@ fn a_core_offer_names_its_cores() {
     assert_eq!(listed.labels(), ["2"]);
     assert_eq!(serde_json::to_value(&counted).unwrap(), serde_json::json!({"counted": {"n": 7, "earth": "with", "size": "1.5"}}));
     assert_eq!(CoreOffer::Counted { n: 3, earth: Earth::Unsaid, size: WireSize::parse("2.5") }.to_string(), "3x2.5");
+}
+
+/// Cores of more than one size: each core has the size of its part, and what no cable has does not read.
+#[test]
+fn a_core_offer_by_size_gives_each_core_its_size() {
+    use ecad_model::objects::styles::cable::CoreOffer;
+    let stored = serde_json::json!({"by_size": [{"n": 2, "per_group": 2, "size": "0.5"}, {"n": 3, "earth": "with", "size": "1.5"}]});
+    let offer: CoreOffer = serde_json::from_value(stored.clone()).unwrap();
+    assert_eq!((offer.to_string().as_str(), offer.size()), ("2x2x0.5+3G1.5", None));
+    let cores: Vec<String> = offer.cores().iter().map(|c| format!("{} {}", c.label, c.size.unwrap())).collect();
+    assert_eq!(cores, ["1a 0.5", "1b 0.5", "2a 0.5", "2b 0.5", "1 1.5", "2 1.5", "GNYE 1.5"]);
+    assert_eq!(serde_json::to_value(&offer).unwrap(), stored);
+    for bad in [
+        serde_json::json!([{"n": 4, "size": "2.5"}]),
+        serde_json::json!([{"n": 4, "size": "2.5"}, {"n": 0, "size": "1.5"}]),
+        serde_json::json!([{"n": 4, "size": "2.5"}, {"n": 2, "per_group": 4, "size": "1.5"}]),
+        serde_json::json!([{"n": 4, "earth": "with", "size": "2.5"}, {"n": 2, "earth": "with", "size": "1.5"}]),
+        serde_json::json!([{"n": 90, "size": "2.5"}, {"n": 20, "size": "1.5"}]),
+    ] {
+        assert!(serde_json::from_value::<CoreOffer>(serde_json::json!({"by_size": bad})).is_err(), "{bad}");
+    }
 }

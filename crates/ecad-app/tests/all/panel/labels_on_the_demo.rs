@@ -1,6 +1,7 @@
 //! The labels of a panel layout page (docs/user/panel-layout.md, "Labels"), on the demo project: what the page shows, a
 //! label changed by itself, and what keeps and what follows when the project changes.
 
+use crate::common::{parts_list_by as grouped, run};
 use crate::shell::on_the_demo::{H, demo};
 use ecad_canvas::doc::{EntityKind, Handle};
 use ecad_engine::panel::draw::{PanelObject, PanelPart};
@@ -8,15 +9,9 @@ use ecad_model::objects::panel_labels::{LabelKey, LabelLook, LabelPlace, LabelSh
 use ecad_model::{DeviceId, Document, PageId, PageKind};
 use eframe::egui::accesskit::Role;
 use egui_kittest::kittest::{NodeT, Queryable};
-use serde_json::{Value, json};
+use serde_json::json;
 
 use crate::pages::project_panel::{doc, head};
-
-fn run(h: &mut H, cmd: &str, p: Value) -> Value {
-    let v = h.state_mut().cad.run(cmd, p.clone()).unwrap_or_else(|e| panic!("{cmd} {p}: {e}"));
-    h.run_steps(2);
-    v
-}
 
 /// The demo with its panel layout page shown.
 fn panel(tag: &str) -> (tempfile::TempDir, H, String, PageId) {
@@ -173,13 +168,6 @@ fn a_label_is_deleted_by_itself_and_goes_with_its_footprint() {
     assert!(labels(&mut h, page).own.is_empty());
     run(&mut h, "undo", json!({}));
     assert!(labels(&mut h, page).own.contains_key(&k));
-}
-
-/// Group the parts list by `field`; `none` takes its headings off.
-fn grouped(h: &mut H, field: &str) {
-    let by =
-        if field == "none" { json!({"report": "Parts list", "no_group": true}) } else { json!({"report": "Parts list", "group": {"field": field}}) };
-    run(h, "report", by);
 }
 
 /// The Item number the BOM page prints on the row that lists `tag`.

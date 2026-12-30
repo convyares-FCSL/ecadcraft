@@ -16,7 +16,7 @@ use crate::common::*;
 fn a_wire_type_record_is_shown_raw_and_readable() {
     let dir = TempDir::new("072g-wire-type");
     let mut l = history();
-    let colours = vec![SizeColour { colours: Colours::parse("GN/YE").unwrap(), manufacturer_part_no: None }];
+    let colours = vec![SizeColour::new(Colours::parse("GN/YE").unwrap())];
     let mut sizes = WireSizes::default();
     sizes.put(SizeLine { colours, ..SizeLine::new(WireSize::parse("6").unwrap()) }).unwrap();
     let w = WireType { sizes, insulation: Some(Insulation::Xlpe), ..WireType::default() };

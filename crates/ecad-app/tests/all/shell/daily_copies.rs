@@ -4,8 +4,8 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
-use crate::canvas::mouse::{Deltas, harness_with, shot};
-use crate::common::ById;
+use crate::canvas::mouse::{Deltas, harness_with};
+use crate::common::{ById, save_shot as picture};
 use ecad_app::settings::{Section, projects};
 use ecad_app::shell::app::App;
 use ecad_app::shell::copies::OFFERED;
@@ -28,13 +28,6 @@ fn app(copies: &Path) -> (H, Deltas) {
     h.state_mut().shell.state.copies_folder = copies.display().to_string();
     h.run_steps(4);
     (h, deltas)
-}
-
-/// A picture of the window, when `ECAD_TESTER_SHOTS` names a folder.
-fn picture(h: &H, deltas: &Deltas, name: &str) {
-    if let Some(dir) = std::env::var_os("ECAD_TESTER_SHOTS") {
-        shot(h, deltas, &Path::new(&dir).join(name));
-    }
 }
 
 /// The person's folder with a project in it, and the folder of the copies.

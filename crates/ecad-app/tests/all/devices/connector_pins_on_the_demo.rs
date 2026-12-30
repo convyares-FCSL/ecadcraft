@@ -1,20 +1,12 @@
 //! Connector pins on the demo, as a pack draws a device's plug: pins on leads that a terminal's wire tees onto, also
 //! after the project is reopened, and a second group of pins named as the part marks them.
 
-use crate::canvas::mouse::{doc, harness_with, ok};
+use crate::canvas::mouse::{doc, ok};
 use crate::checks::ui::demo_file;
+use crate::common::opened;
 use serde_json::{Value, json};
 
 type H = egui_kittest::Harness<'static, ecad_app::shell::app::App>;
-
-fn opened(path: &str) -> H {
-    let mut h = harness_with(None);
-    h.state_mut().close_project();
-    h.run_steps(2);
-    h.state_mut().open_project(path).unwrap();
-    h.run_steps(3);
-    h
-}
 
 fn new_page(h: &mut H, title: &str) {
     ok(h, &format!(r#"newpage {{"title":"{title}"}}"#));

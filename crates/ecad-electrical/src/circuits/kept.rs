@@ -763,11 +763,6 @@ impl Kept {
     pub fn protected_by(&self, c: DeviceId) -> usize {
         self.protects.get(&c).map_or(0, BTreeSet::len)
     }
-
-    /// Whether any subject uses the Table basis.
-    pub fn any_table(&self) -> bool {
-        self.results.values().any(|r| r.basis == Basis::Table)
-    }
 }
 
 /// The rating table's own rows: bad rows, odd pairs.

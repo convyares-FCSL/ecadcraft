@@ -5,6 +5,7 @@ use super::upstream::{Breakers, Limit, Most, ReturnOf, Share, Upstream};
 use super::*;
 
 use crate::checks::{About, Check, Fill, Fix, KNOWN_LOADS_ONLY, Kind as CheckKind, Object, Sentence};
+use crate::styles::figures::Figures;
 
 /// Whether `k` is one of the rated kinds.
 pub(crate) fn is_rating_kind(k: CheckKind) -> bool {
@@ -348,7 +349,7 @@ pub fn rows(doc: &Document, r: &Rating) -> Vec<Check> {
 /// Whether a subject's wire type or cable type has a rated current (the **Use Datasheet** fix).
 pub(super) fn has_datasheet(doc: &Document, s: RatedSubject) -> bool {
     match s {
-        RatedSubject::Wire(c) => super::circuit::wire_sheet(doc, &wire::wire_draw(doc, c)).0.rated.is_some(),
+        RatedSubject::Wire(c) => Figures::of_draw(doc, &wire::wire_draw(doc, c)).continuous_amps().is_some(),
         RatedSubject::Cable(k) => super::circuit::cable_sheet(doc, cable::of(doc, k).as_ref()).rated.is_some(),
     }
 }

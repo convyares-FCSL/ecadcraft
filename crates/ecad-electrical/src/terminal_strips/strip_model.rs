@@ -345,12 +345,6 @@ impl StripData {
         }
     }
 
-    /// Feed-through and PE quantities for the BOM: drawn plus spare of each type.
-    pub fn quantities(&self) -> (usize, usize) {
-        let q = |key: crate::symbols::StarterKey| self.types.iter().find(|t| t.ty.key == key).map_or(0, TypeCount::qty);
-        (q(crate::symbols::StarterKey::TerminalBlock), q(crate::symbols::StarterKey::TerminalBlockPe))
-    }
-
     /// The types whose drawn positions are more than the offer gives them.
     pub fn over_offer(&self) -> Vec<(&TypeCount, u32)> {
         let Some(o) = self.offer else { return Vec::new() };
@@ -392,11 +386,6 @@ impl StripData {
     /// The highest drawn row of type `t`.
     pub fn highest_of(&self, t: &crate::terminal_strips::terminal_blocks::BlockType) -> Option<&BlockRow> {
         self.rows.iter().rev().find(|r| r.connection_point.is_some() && r.ty == t)
-    }
-
-    /// The plan index of row `i`'s position (rows of one position share it).
-    pub fn position_index(&self, i: usize) -> usize {
-        self.pos_of_row.get(i).copied().unwrap_or(0)
     }
 
     /// The type word of the symbol that draws terminal `t` (`position-mixed`).

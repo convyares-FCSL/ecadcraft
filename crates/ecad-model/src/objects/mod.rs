@@ -10,6 +10,7 @@ pub mod device_front;
 pub mod devices;
 pub mod fields;
 pub mod image;
+pub mod item_order;
 pub mod loose_part;
 pub mod network;
 pub mod output_set;

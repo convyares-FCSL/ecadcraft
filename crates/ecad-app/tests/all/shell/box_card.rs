@@ -5,12 +5,12 @@ use ecad_app::shell::box_card::{BOX_FOR, CORNER, DESCRIPTION, DIRECTION, LIST, S
 use ecad_canvas::Input;
 use ecad_electrical::locations::{LocBox, boxes_on};
 use ecad_model::{BoxLabel, Compass8, PageId, TextTurn};
-use eframe::egui::{Event, Key, Modifiers, PointerButton, vec2};
+use eframe::egui::{Event, Key, vec2};
 use egui_kittest::kittest::Queryable;
 use serde_json::json;
 
-use crate::canvas::mouse::{Deltas, screen, shot};
-use crate::common::ById;
+use crate::canvas::mouse::{Deltas, shot};
+use crate::common::{ById, click_page as click, press_id as press};
 use crate::pages::project_panel::doc;
 use crate::shell::on_the_demo::{H, demo};
 
@@ -31,17 +31,6 @@ fn page(h: &mut H) -> PageId {
     id
 }
 
-fn click(h: &mut H, x: f64, y: f64) {
-    let at = screen(h, x, y);
-    h.event(Event::PointerMoved(at));
-    h.run_steps(2);
-    for pressed in [true, false] {
-        h.event(Event::PointerButton { pos: at, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE });
-        h.run_steps(2);
-    }
-    h.run_steps(30);
-}
-
 /// Start `action` and draw the box round the symbols.
 fn draw(h: &mut H, action: &str) {
     draw_within(h, action, 0.0);
@@ -53,11 +42,6 @@ fn draw_within(h: &mut H, action: &str, less: f64) {
     h.run_steps(4);
     click(h, 145.0 + less, 90.0 + less);
     click(h, 210.0 - less, 150.0 - less);
-}
-
-fn press(h: &mut H, id: &str) {
-    h.get_by_id(id).click();
-    h.run_steps(4);
 }
 
 fn typed(h: &mut H, id: &str, text: &str) {

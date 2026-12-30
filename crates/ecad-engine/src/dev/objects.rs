@@ -100,6 +100,11 @@ pub fn op_view(op: &Op) -> OpView {
         Op::SetBomOrder { row, before, after } => {
             (before.as_ref().and_then(|o| val(&json!({"row": row, "order": o}))), after.as_ref().and_then(|o| val(&json!({"row": row, "order": o}))))
         }
+        Op::SetBomGroup { before, after, .. } => (val(before), val(after)),
+        Op::SetBomPlace { part, before, after } => {
+            let of = |p: &Option<Box<ecad_model::objects::item_order::ItemPlace>>| p.as_ref().and_then(|p| val(&json!({"part": part, "place": p})));
+            (of(before), of(after))
+        }
         Op::CreateOutputSet { set, .. } => (None, val(set)),
         Op::DeleteOutputSet { set, .. } => (val(set), None),
         Op::ModifyOutputSet { before, after, .. } => (val(before), val(after)),
@@ -266,6 +271,8 @@ pub(crate) fn op_targets(op: &Op) -> Vec<ObjectId> {
                 }
             }
         }
+        // The groups and places of the parts list are the project's.
+        Op::SetBomGroup { .. } | Op::SetBomPlace { .. } => out.push(ObjectId::Settings),
         // An ignored finding shows in the history of what it is about.
         Op::SetIgnore { finding, .. } => {
             out.push(ObjectId::Settings);
@@ -302,6 +309,10 @@ fn about_object(a: About) -> Option<ObjectId> {
 /// The typed BOM orders, as the project's settings show them.
 #[derive(serde::Serialize)]
 struct OrdersView<'a>(#[serde(with = "ecad_model::objects::bom::as_list")] &'a ecad_model::objects::bom::BomOrders);
+
+/// The places in the parts list, as the project's settings show them.
+#[derive(serde::Serialize)]
+struct PlacesView<'a>(#[serde(with = "ecad_model::objects::item_order::as_list")] &'a ecad_model::objects::item_order::BomPlaces);
 
 /// The ignored findings, as the project's settings show them.
 #[derive(serde::Serialize)]
@@ -429,6 +440,12 @@ pub fn object_json(doc: &Document, id: ObjectId) -> Option<Value> {
             }
             if let Some(o) = v.as_object_mut().filter(|_| !doc.bom_orders().is_empty()) {
                 o.insert("bom_orders".into(), val(&OrdersView(doc.bom_orders()))?);
+            }
+            if let Some(o) = v.as_object_mut().filter(|_| !doc.bom_groups().is_empty()) {
+                o.insert("bom_groups".into(), val(doc.bom_groups())?);
+            }
+            if let Some(o) = v.as_object_mut().filter(|_| !doc.bom_places().is_empty()) {
+                o.insert("bom_places".into(), val(&PlacesView(doc.bom_places()))?);
             }
             if let Some(o) = v.as_object_mut().filter(|_| !doc.output_sets().is_empty()) {
                 o.insert("output_sets".into(), val(doc.output_sets())?);

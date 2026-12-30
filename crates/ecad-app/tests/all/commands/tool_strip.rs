@@ -2,21 +2,15 @@
 //! a symbol, the connector builder and the
 //! radial wheel. These check the layout and write the screenshots.
 
-use crate::common::ById;
+use crate::common::{ById, pointer_button as pointer, running};
 use crate::pages::project_panel::{doc, rev3_app as new_app};
 use ecad_app::shell::app::App;
 use ecad_app::shell::placing::Step;
-use eframe::egui::{self, Event, Modifiers, PointerButton, Pos2, vec2};
+use eframe::egui::{self, Event, PointerButton, Pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 
 type H = Harness<'static, App>;
-
-fn pointer(h: &mut H, at: Pos2, button: PointerButton, pressed: bool) {
-    h.event(Event::PointerMoved(at));
-    h.event(Event::PointerButton { pos: at, button, pressed, modifiers: Modifiers::NONE });
-    h.run_steps(2);
-}
 
 fn hover(h: &mut H, at: Pos2) {
     h.event(Event::PointerMoved(at));
@@ -62,11 +56,6 @@ fn demo(h: &mut H, dir: &std::path::Path) {
 /// A folder of its own for one test's demo project, removed when it is dropped.
 fn temp(name: &str) -> tempfile::TempDir {
     tempfile::Builder::new().prefix(&format!("ecad-uiv3c-{name}-")).tempdir().unwrap()
-}
-
-/// The running command, if any.
-fn running(h: &H) -> Option<String> {
-    h.state().cad.session.running.as_ref().map(|r| r.id.to_lowercase())
 }
 
 /// Where -H01 (the demo's running lamp) is drawn: the middle of its symbol, found by going to it (its page is

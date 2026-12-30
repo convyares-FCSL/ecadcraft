@@ -1,16 +1,13 @@
 //! Text that prints over other text, a wire or an arrow is a row, with a jump, and a page that prints well has none
 //! (docs/user/checks/pages.md, "Text prints over something else, or past the frame").
 
+use crate::common::run_undrawn as run;
 use crate::pages::project_panel::doc;
 use crate::shell::on_the_demo::{H, demo};
 use ecad_electrical::checks::{Check, Kind};
 use ecad_electrical::pages::printed_texts::{self, Of, Printed};
 use ecad_model::{Document, PageId, Pt};
 use serde_json::{Value, json};
-
-fn run(h: &mut H, cmd: &str, p: Value) -> Value {
-    h.state_mut().cad.run(cmd, p.clone()).unwrap_or_else(|e| panic!("{cmd} {p}: {e}"))
-}
 
 /// The rows the Checks list keeps, held against those of the document read afresh.
 pub(crate) fn rows(h: &mut H) -> Vec<Check> {

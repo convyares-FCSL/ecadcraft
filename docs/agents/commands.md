@@ -352,7 +352,7 @@ headers, so the keys and the cells always line up.
   `location` (grouped by location) or `locations` (grouped by part), `qty` (a number), `unit`, `tags`, `line`
   (nested layout), `description`, `manufacturer`, `manufacturer_part_no`, `supplier_part_no`, `datasheet` and `link` (each when shown), then one
   `rating.<word>` per rating column. `order` is the Order qty as it prints, `pack_size` the sizes it is sold in, and `row`
-  names the row for `bomorder` (left out on a row that cannot take an order), whose `order` is a pack size (`packs of 5`) or an order of
+  names the row for `bomorder`, `bought` and `bomplace` (left out on a row that cannot take an order), whose `order` is a pack size (`packs of 5`) or an order of
   your own (`14`). `consumable` is `yes` on a row of the Consumables; a row cut from
   stock counts pieces in `qty`, with `stock_length` (metres) and `cut_lengths`. `location` is the location the row is listed
   under: with `report {"report":"Parts list","roll_up":"2"}`, the one at level 2 above the device's own.

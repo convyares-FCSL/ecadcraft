@@ -7,8 +7,8 @@
 //! cable writes nothing and offers a Go to that shows its page; the slash picker lists New cable,
 //! then not-drawn cables, then drawn ones. Headless on the demo project.
 
-use crate::canvas::mouse::{Collect, Deltas};
-use crate::common::ById;
+use crate::canvas::mouse::Deltas;
+use crate::common::{self, ById};
 use crate::pages::project_panel::{doc, head, ok, rev3_app as new_app};
 use ecad_app::cables::editor::Ask;
 use ecad_app::shell::ListsView;
@@ -17,31 +17,14 @@ use ecad_electrical::cables::CableField;
 use ecad_electrical::cables::Side;
 use ecad_electrical::cables::commands::cables::CablenewParams;
 use ecad_model::{CableId, Document};
-use eframe::egui::{self, Key, vec2};
+use eframe::egui::{self, Key};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 
 type H = Harness<'static, App>;
 
 fn harness(deltas: Deltas) -> H {
-    let mut h = Harness::builder()
-        .with_context_setup(ecad_app::shell::runtime::install_headless)
-        .with_size(vec2(1920.0, 1080.0))
-        .with_step_dt(1.0 / 60.0)
-        .renderer(Collect(deltas))
-        .build_ui_state(
-            |ui, t: &mut App| {
-                let r = ui.ctx().content_rect();
-                ui.scope_builder(egui::UiBuilder::new().max_rect(r), |ui| {
-                    ui.set_clip_rect(r);
-                    t.logic(&ui.ctx().clone());
-                    t.ui(ui);
-                });
-            },
-            new_app(),
-        );
-    h.run_steps(5);
-    h
+    common::harness(common::Opts::new().size(1920.0, 1080.0).sixty().clipped().deltas(Some(deltas)).app(new_app()))
 }
 
 fn demo(h: &mut H, dir: &std::path::Path) {

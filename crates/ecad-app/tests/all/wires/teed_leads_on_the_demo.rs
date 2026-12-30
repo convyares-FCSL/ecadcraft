@@ -2,20 +2,12 @@
 //! terminal, as a pack draws a device's supply): terminals and PLC channels land, the tee still reaches both leads,
 //! on the project as built and as saved and opened again.
 
-use crate::canvas::mouse::{doc, harness_with, ok};
+use crate::canvas::mouse::{doc, ok};
 use crate::checks::ui::demo_file;
+use crate::common::opened;
 use serde_json::{Value, json};
 
 type H = egui_kittest::Harness<'static, ecad_app::shell::app::App>;
-
-fn opened(path: &str) -> H {
-    let mut h = harness_with(None);
-    h.state_mut().close_project();
-    h.run_steps(2);
-    h.state_mut().open_project(path).unwrap();
-    h.run_steps(3);
-    h
-}
 
 /// A new page with four leads 20 mm apart, the first two joined by a wire teed onto both at `y`, the last two
 /// likewise; the line across them runs at y = 150.

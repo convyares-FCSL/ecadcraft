@@ -14,7 +14,7 @@ use egui_kittest::kittest::{NodeT, Queryable};
 use serde_json::{Value, json};
 use std::path::Path;
 
-use crate::common::{ById, Opts, harness};
+use crate::common::{ById, Opts, harness, run};
 use crate::pages::project_panel::{Deltas, doc, head, shot, shots};
 
 type H = Harness<'static, App>;
@@ -58,12 +58,6 @@ fn nameplate(path: &Path) {
         let print = (60..900).contains(&x) && y > 60 && y < 540 && y % 80 > 50 && (x / 14) % 5 != 0;
         if edge || print { [20, 20, 20, 255] } else { [235, 235, 228, 255] }
     });
-}
-
-fn run(h: &mut H, cmd: &str, params: Value) -> Value {
-    let v = h.state_mut().cad.run(cmd, params).unwrap_or_else(|e| panic!("{cmd}: {e}"));
-    h.run_steps(2);
-    v
 }
 
 /// The demo open at Library ▸ Images, its file and the pictures in `dir`.

@@ -129,6 +129,8 @@ typed_id!(/// A drawing aid: a continuation or a location box.
     AidId, "aid");
 typed_id!(/// A loose part: panel-only material on the BOM.
     LoosePartId, "lpt");
+typed_id!(/// A group a person named in the parts list.
+    BomGroupId, "bgr");
 typed_id!(/// An enclosure: the cabinet or box at one location entry.
     EnclosureId, "enc");
 typed_id!(/// A panel item: a rail, trunking run, cut-out or dimension on an enclosure's plate or door.

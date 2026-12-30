@@ -9,13 +9,8 @@ use egui_kittest::kittest::Queryable;
 use serde_json::json;
 
 use super::project_panel::{click, doc, head, key, ok};
-use crate::common::{ById, has_key};
+use crate::common::{has_key, press_id as answer};
 use crate::shell::on_the_demo::{H, demo};
-
-fn answer(h: &mut H, id: &str) {
-    h.get_by_id(id).click();
-    h.run_steps(4);
-}
 
 fn numbers(h: &mut H) -> Vec<String> {
     let d = doc(h);

@@ -153,15 +153,6 @@ impl DesignationEntry {
         }
     }
 
-    /// Whether `other` is the same entry (same tree, same id), whatever it says.
-    pub fn same_entry(&self, other: &DesignationEntry) -> bool {
-        match (self, other) {
-            (DesignationEntry::Location(a), DesignationEntry::Location(b)) => a.id == b.id,
-            (DesignationEntry::Function(a), DesignationEntry::Function(b)) => a.id == b.id,
-            _ => false,
-        }
-    }
-
     /// Whether it and `other` read the same: the same tag under the same parent. What everything under it is
     /// called depends on nothing else.
     pub fn reads_as(&self, other: &DesignationEntry) -> bool {

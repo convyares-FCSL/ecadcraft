@@ -62,24 +62,69 @@ fn places(room: Rect, at: Pos2, above: Option<Vec2>, under: &[Vec2]) -> (Option<
     (all.pop(), rest)
 }
 
-/// Paints the notes under the pointer `at`, and gives back where a part of size `above` goes over it.
-pub(super) fn lay_out(p: &egui::Painter, at: Pos2, above: Option<Vec2>, notes: &[Note]) -> Option<Rect> {
+/// Paints the notes under the pointer `at`, and gives back where a part of size `above` goes over it, and where the notes are.
+pub(super) fn lay_out(p: &egui::Painter, at: Pos2, above: Option<Vec2>, notes: &[Note]) -> (Option<Rect>, Vec<Rect>) {
     let t = Colours::get();
     let ink = |n: &Note| if n.refused { t.refused } else { t.text };
     let words: Vec<_> = notes.iter().map(|n| p.layout_no_wrap(n.text.clone(), theme::small(), ink(n))).collect();
     let sizes: Vec<Vec2> = words.iter().map(|w| w.size() + 2.0 * PAD).collect();
     let (over, under) = places(p.clip_rect(), at, above, &sizes);
-    for ((r, words), n) in under.into_iter().zip(words).zip(notes) {
+    for ((&r, words), n) in under.iter().zip(words).zip(notes) {
         p.rect_filled(r, 2.0, t.ground);
         p.rect_stroke(r, 2.0, egui::Stroke::new(1.0, t.edge), egui::StrokeKind::Inside);
         p.galley(r.min + PAD, words, ink(n));
     }
-    over
+    (over, under)
+}
+
+/// How far from the pointer a free place for a part is looked for, and in what steps.
+const FARTHEST: i32 = 15;
+const STEP: f32 = 24.0;
+
+/// Where a part of size `size` lies nearest the pointer `at` in `room` and on none of `taken`; where there is no such place, the
+/// one that lies on the fewest of them.
+pub(super) fn clear_of(room: Rect, at: Pos2, size: Vec2, taken: &[Rect]) -> Rect {
+    let mut around: Vec<(i32, i32)> = (-FARTHEST..=FARTHEST).flat_map(|x| (-FARTHEST..=FARTHEST).map(move |y| (x, y))).collect();
+    // Up and to the right first, where the box of any other prompt stands.
+    around.sort_by_key(|(x, y)| (x * x + y * y, *y, -*x));
+    let first = pos2(at.x + RIGHT, at.y - ABOVE - size.y);
+    let place = |(x, y): (i32, i32)| {
+        // To the left of the pointer and below it, it ends and starts as far from it as it does above and to the right.
+        let left = if x < 0 { at.x - RIGHT - size.x + (x + 1) as f32 * STEP } else { first.x + x as f32 * STEP };
+        let top = if y > 0 { at.y + UNDER + (y - 1) as f32 * STEP } else { first.y + y as f32 * STEP };
+        Rect::from_min_size(pos2(left, top), size)
+    };
+    let mut best: Option<(usize, Rect)> = None;
+    for r in around.into_iter().map(place).filter(|r| room.contains_rect(*r)) {
+        let on = taken.iter().filter(|t| t.intersects(r.expand(GAP))).count();
+        if on == 0 {
+            return r;
+        }
+        if best.is_none_or(|(n, _)| on < n) {
+            best = Some((on, r));
+        }
+    }
+    best.map_or_else(|| Rect::from_min_size(first, size), |(_, r)| r)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// It stays by the pointer where that is free, and goes past what is dragged and its lines where it is not.
+    #[test]
+    fn a_part_is_put_clear_of_what_is_dragged() {
+        let room = Rect::from_min_size(pos2(40.0, 30.0), vec2(1000.0, 700.0));
+        let (at, size) = (pos2(500.0, 400.0), vec2(130.0, 26.0));
+        let alone = clear_of(room, at, size, &[]);
+        assert!(alone.left() > at.x && alone.bottom() < at.y, "{alone:?}");
+        let symbol = Rect::from_center_size(at, vec2(80.0, 90.0));
+        let line = Rect::from_min_max(pos2(560.0, 30.0), pos2(560.0, 730.0));
+        let placed = clear_of(room, at, size, &[symbol, line]);
+        assert!(room.contains_rect(placed) && !placed.intersects(symbol) && !placed.intersects(line), "{placed:?}");
+        assert!(placed.distance_to_pos(at) < 200.0, "{placed:?} is still by the pointer");
+        assert!(room.contains_rect(clear_of(room, at, size, &[room])), "with no free place it is still seen");
+    }
 
     /// Everywhere in the drawing area, its corners too, no part lies over another, over the pointer or out of the area.
     #[test]

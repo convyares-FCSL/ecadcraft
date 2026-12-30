@@ -10,36 +10,22 @@
 //! nothing), Keep main for all, a Now row's right-click menu, F2 renames, the graph reads the next
 //! 200 rows at the end of the list, and a version's details name the devices it added.
 
-use crate::canvas::mouse::{Deltas, doc, harness_with, ok, shot};
+use crate::canvas::mouse::{Deltas, doc, harness_with, ok};
 use crate::checks::ui::demo_file;
+use crate::common::{last_label, save_shot};
 use ecad_file::history::NodeKind;
 use eframe::egui;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use serde_json::{Value, json};
-use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 type H = Harness<'static, ecad_app::shell::app::App>;
 
-fn save_shot(h: &H, deltas: &Deltas, name: &str) {
-    let Some(dir) = std::env::var_os("ECAD_TESTER_SHOTS").map(PathBuf::from) else { return };
-    let _ = std::fs::create_dir_all(&dir);
-    if shot(h, deltas, &dir.join(name)).is_none() {
-        eprintln!("no wgpu adapter: {name} skipped");
-    }
-}
-
 fn click(h: &mut H, label: &str) {
     // The panels' tabs are reached through the strip and the inspector.
     crate::pages::project_panel::click(h, label);
-}
-
-fn last_label(h: &mut H) -> String {
-    let t = h.state_mut();
-    let p = t.project().unwrap().clone();
-    p.read(&mut t.cad.session, |p, _| p.ledger.log().last().map(|t| t.label.to_string()).unwrap_or_default()).unwrap()
 }
 
 fn description(h: &mut H, c: ecad_model::DeviceId) -> Option<String> {

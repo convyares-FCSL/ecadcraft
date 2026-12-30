@@ -1,6 +1,7 @@
 //! The wire list and wire types pages on the demo (docs/user/reports.md, "Wire list and wire types"): one row per wire in
 //! the order a panel is wired, a core with its cable, and a wire type's estimate as the BOM counts it.
 
+use crate::common::run;
 use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_app::shell::Workspace;
@@ -14,12 +15,6 @@ use serde_json::{Value, json};
 
 use crate::pages::project_panel::doc;
 use crate::shell::on_the_demo::{H, demo};
-
-fn run(h: &mut H, id: &str, params: Value) -> Value {
-    let r = h.state_mut().cad.run(id, params).unwrap_or_else(|e| panic!("{id}: {e}"));
-    h.run_steps(2);
-    r
-}
 
 fn reports(d: &Document) -> ReportModels {
     ReportModels::build_with(d, &ecad_engine::styles::draw::LOOK)

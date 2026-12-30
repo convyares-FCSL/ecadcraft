@@ -293,8 +293,8 @@ As in [`layout.md`](layout.md), and:
 - On-screen text is read by **stable message id** from JSON catalogs in `ecad-app/locales/` (`en.json` is the
   source; `fr.json` and `de.json` beside it), through `tr!`, which checks each id and its placeholders while the
   app compiles. New messages go in one `locales/pending/` file per pull request; `cargo xtask i18n fold-pending`
-  folds them in by hand on `dev`. Each translation's status (draft or checked) is kept in a sidecar file, with the
-  English it was made from, so a changed English shows the translation as stale. ECAD keeps its own catalogs in
+  folds them in by hand on `dev`. What a person has checked is kept in a sidecar file, with the
+  English they read, so a changed English shows the translation as stale; a translation with no entry there is a draft. ECAD keeps its own catalogs in
   this repository.
 
 ## 19. Views and update maps

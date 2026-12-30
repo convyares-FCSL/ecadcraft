@@ -261,9 +261,26 @@ pub fn type_offer(doc: &Document, id: &StyleRef) -> Option<CoreOffer> {
 }
 
 /// The cross-section of core `core` of cable `cab`, the one answer every calculation, check, list and label reads: its own
-/// ([`own_size`]), else the one its cable gives it ([`given_size`]).
+/// ([`own_size`]), else the one its cable gives it ([`size_given_to`]).
 pub fn core_size(doc: &Document, cab: &ecad_model::Cable, core: &ecad_model::Core) -> Option<WireSize> {
-    own_size(doc, core).or_else(|| given_size(doc, cab))
+    own_size(doc, core).or_else(|| size_given_to(doc, cab, core))
+}
+
+/// The size cable `cab` gives `core` when it has none of its own: that of its part where the cable's cores are said by size, by its
+/// label (a core of another name has none), else the one for every core ([`given_size`]).
+fn size_given_to(doc: &Document, cab: &ecad_model::Cable, core: &ecad_model::Core) -> Option<WireSize> {
+    match offer_value(doc, cab) {
+        Some((offer @ CoreOffer::BySize(_), _)) => {
+            let label = core.label_str()?.trim();
+            offer.cores().into_iter().find(|o| o.label.eq_ignore_ascii_case(label))?.size
+        }
+        _ => given_size(doc, cab),
+    }
+}
+
+/// Whether the cores of cable `cab` may have more than one size: one has a size of its own, or they are said by size.
+pub(crate) fn sizes_differ(doc: &Document, cab: &ecad_model::Cable) -> bool {
+    has_own_sizes(doc, cab) || matches!(offer_value(doc, cab), Some((CoreOffer::BySize(_), _)))
 }
 
 /// [`core_size`] in mm²; `None` too for a gauge, which has none.
@@ -276,10 +293,14 @@ fn own_size(doc: &Document, core: &ecad_model::Core) -> Option<WireSize> {
     core.wire().and_then(|w| doc.wires().get(&w)).and_then(|w| w.size).or(core.size)
 }
 
-/// The cross-section cable `cab` gives a core with none of its own: that of its offer (its own cores, else its cable type's),
-/// else its cable type's `size`.
+/// The cross-section cable `cab` gives every core with none of its own: that of its offer (its own cores, else its cable type's),
+/// else its cable type's `size`. None where its cores are said by size.
 pub(crate) fn given_size(doc: &Document, cab: &ecad_model::Cable) -> Option<WireSize> {
-    offer_value(doc, cab).and_then(|(o, _)| o.size()).or_else(|| {
+    let offer = offer_value(doc, cab).map(|(o, _)| o);
+    if matches!(offer, Some(CoreOffer::BySize(_))) {
+        return None;
+    }
+    offer.and_then(|o| o.size()).or_else(|| {
         cab.cable_type.as_ref().and_then(|id| ecad_model::registry::styles::field_of(doc, &CATALOGUE, id, "size", None)).and_then(|r| match r.value {
             Value::Size(s) => Some(s),
             _ => None,
@@ -381,9 +402,10 @@ pub(crate) fn keep_under_a_list(doc: &Document, before: &ecad_model::Cable, afte
     if !matches!(after.offer, Some(CoreOffer::Listed(_))) || after.offer == before.offer || after.cable_type != before.cable_type {
         return;
     }
-    let (was, is) = (given_size(doc, before), given_size(doc, after));
-    for m in &mut after.cores {
+    let given: Vec<Option<WireSize>> = after.cores.iter().map(|m| size_given_to(doc, after, m)).collect();
+    for (m, is) in after.cores.iter_mut().zip(given) {
         let Some(b) = before.cores.iter().find(|b| b.id == m.id && b.label == m.label) else { continue };
+        let was = size_given_to(doc, before, b);
         m.group = b.group;
         if m.size.is_none() && was != is {
             m.size = was;

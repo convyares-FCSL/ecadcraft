@@ -34,6 +34,7 @@ pub mod cable;
 pub(crate) mod checks;
 pub mod commands;
 pub mod custom;
+pub mod figures;
 pub mod gland;
 pub mod heattransfer;
 pub mod page;

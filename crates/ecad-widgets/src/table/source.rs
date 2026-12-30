@@ -244,6 +244,9 @@ pub enum Cell {
     Read { text: String, go: bool },
     /// A provisional value: the provisional colour with a dotted underline.
     Provisional(String),
+    /// Colours, each ticked or not by a click, which reports [`crate::table::TableEvent::Button`] with its index. The ones
+    /// not ticked are faint. Its text is the codes of those that are.
+    Swatches(Vec<Swatch>),
     /// Colour swatches (a wire's colours).
     Swatch(Vec<Color>),
     /// On or off, drawn as [`crate::control::Toggle`]: a click reports
@@ -289,6 +292,16 @@ pub enum Cell {
     NotApplicable,
     /// Nothing yet: still to be filled, or nothing to say.
     Empty,
+}
+
+/// One colour of a [`Cell::Swatches`].
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Swatch {
+    pub colours: Vec<Color>,
+    /// Its name for a screen reader, and its tip.
+    pub name: String,
+    pub code: String,
+    pub on: bool,
 }
 
 /// What a [`Cell::Picture`] draws.
@@ -354,6 +367,7 @@ impl Cell {
             Cell::Toggle(on) | Cell::Check(on) => Cow::Borrowed(if *on { &words.yes } else { &words.no }),
             Cell::Terminal(t) => Cow::Borrowed(&t.label),
             Cell::NotApplicable => Cow::Borrowed(NOT_APPLICABLE),
+            Cell::Swatches(all) => Cow::Owned(all.iter().filter(|s| s.on).map(|s| s.code.as_str()).collect::<Vec<_>>().join(", ")),
             Cell::Swatch(_) | Cell::Buttons(_) | Cell::Help(_) | Cell::Picture(_) | Cell::Empty => Cow::Borrowed(""),
         }
     }
@@ -396,6 +410,7 @@ impl Cell {
             Cell::Tree { depth, open, text, set } => (depth, open, text, set).hash(&mut h),
             Cell::Meter { value, mark } => (value.to_bits(), mark.to_bits()).hash(&mut h),
             Cell::Buttons(b) => b.hash(&mut h),
+            Cell::Swatches(all) => all.iter().for_each(|s| (&s.code, s.on).hash(&mut h)),
             Cell::Toggle(on) | Cell::Check(on) => on.hash(&mut h),
             Cell::Picture(p) => (p.texture, p.size).hash(&mut h),
             Cell::Terminal(t) => (&t.label, &t.level, t.pe.is_some(), t.first, t.last, t.joins_next, t.faint).hash(&mut h),
@@ -513,6 +528,24 @@ pub trait TableSource {
     /// this order. One group: itself.
     fn group_levels(&self, _col: ColumnId, group: &str) -> Vec<String> {
         vec![group.to_string()]
+    }
+
+    /// The groups of column `col` that stand as headings while no row is in them, each as [`TableSource::group_levels`] names
+    /// a group of one level. They are listed by that name, while nothing is searched for.
+    fn empty_groups(&self, _col: ColumnId) -> Vec<String> {
+        Vec::new()
+    }
+
+    /// The menu a right-click on the heading of group `group` opens; empty: none. A picked item is read with
+    /// [`crate::table::Table::take_heading_menu`].
+    fn heading_menu(&self, _group: &str) -> Vec<MenuItem> {
+        Vec::new()
+    }
+
+    /// What dropping row `key` on the heading of group `group` would do, as [`TableSource::drop_onto`] says it. `None`: what
+    /// dropping it beside the rows does.
+    fn drop_into(&self, _key: Self::Key, _group: &str) -> Option<Landing> {
+        None
     }
 
     /// What the row of group `group` says (its title, words and summary), with `count` rows in it; `None`: its value and

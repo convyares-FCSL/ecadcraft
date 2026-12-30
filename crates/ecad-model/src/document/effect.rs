@@ -137,7 +137,8 @@ pub enum Effect<'a> {
     },
     /// Which checks are on, or which findings are ignored, changed (`SetCheckSwitch`, `SetIgnore`).
     CheckChoice,
-    /// The Order qty of a BOM row was typed, changed or cleared (`SetBomOrder`).
+    /// What a person decides about the BOM's rows changed: an Order qty (`SetBomOrder`), a group of the parts list or a part's
+    /// place in it (`SetBomGroup`, `SetBomPlace`).
     BomOrder,
     /// An output set made, removed or changed (`CreateOutputSet`, `DeleteOutputSet`, `ModifyOutputSet`, `SetOutputPage`).
     /// Nothing drawn or listed reads one.
@@ -530,7 +531,7 @@ fn classify(op: &Op) -> Effect<'_> {
         Op::SetStandard { before, after } => Effect::Standard { before: before.as_ref(), after: after.as_ref() },
         Op::SetFieldRule { at, field, .. } => Effect::FieldRule { at: *at, field: *field },
         Op::SetCheckSwitch { .. } | Op::SetIgnore { .. } => Effect::CheckChoice,
-        Op::SetBomOrder { .. } => Effect::BomOrder,
+        Op::SetBomOrder { .. } | Op::SetBomGroup { .. } | Op::SetBomPlace { .. } => Effect::BomOrder,
         Op::CreateOutputSet { .. } | Op::DeleteOutputSet { .. } | Op::ModifyOutputSet { .. } | Op::SetOutputPage { .. } => Effect::OutputSet,
         Op::CreateReport { .. } | Op::DeleteReport { .. } | Op::ModifyReport { .. } => Effect::Report,
         Op::AddDesignation(e) => Effect::Designation { before: None, after: Some(e) },
