@@ -446,7 +446,7 @@ What someone meets in the first ten minutes, and the settings everyone gets lost
 | --- | --- | --- | --- |
 | TOOL-51 | **`ecad-electrical` untangled,** before the library is built on it. A written plan first: which modules stand on which, what becomes a crate of its own, and a check that keeps it so. Nothing changes for the person using it | 30 of its 33 modules depend on each other in a circle, so a change in one can reach all | Audit |
 | TOOL-63 | The first start of the day on Windows, timed, and mended if it is slow | Not timed. The program file is large, and a virus scanner may read all of it before the program begins; the start-up marks count from `main`, so the time before it is taken from outside | Building TOOL-43 |
-| TOOL-65 | The test of the projects with no file on Home holds whatever the load on the computer | It failed once in five runs, beside other tests: the project opened by itself at the start was not the one drawn last. Which is newest goes by the time of the journal's file; the cause is not proved | Building UI-42 |
+| TOOL-65 W | The test of the projects with no file on Home holds whatever the load on the computer | Built: the program could open the wrong project. It went by the time of the journal's file, which is when the disk took the change, up to 5 s after it was made; it goes by the time of the last change now, on Home too | Building UI-42 |
 | TOOL-38 ✓ | **The app's icon:** the letters EC as wires ending in terminal screws, in the window, the taskbar and the title bar, and large and faint in About | Built ([assets/icon](../assets/icon/README.md)). The program file's own icon in Windows goes with the installer (TOOL-7) | Owner |
 
 ## The first public release: when the owner says so
