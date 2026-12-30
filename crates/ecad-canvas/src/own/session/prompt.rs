@@ -8,6 +8,10 @@ use crate::own::doc::{Entity, EntityKind, Handle};
 use crate::own::geom::{Mat3, Vec2};
 use crate::own::snap::Deferred;
 
+/// The word that tells a command moving shapes that they are held with the button down: the next point is where they are held,
+/// the one after it where the button comes up.
+pub const HELD: &str = "held";
+
 /// What a prompt accepts.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]

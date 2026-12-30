@@ -9,6 +9,7 @@ use ecad_app::shell::app::App;
 use ecad_app::shell::{ListsView, Slots};
 use ecad_app::workspace::frame;
 use ecad_widgets::table::TableSource;
+use eframe::egui::accesskit::Role;
 use eframe::egui::{self, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
@@ -127,7 +128,11 @@ fn a_selected_row_opens_the_right_panel_on_it() {
     h.state_mut().dialogs.reports.as_mut().unwrap().wires.table.selection.set([k]);
     h.run_steps(4);
     assert!(h.state().card_is_open(ecad_app::shell::cards::Card::Device), "the panel opened");
-    assert!(h.query_by_label_contains(&format!("Number: {number}")).is_some(), "the wire's number in the panel");
+    let panel = h.state().shell.slots.expect("laid out").bodies[ecad_app::shell::cards::Card::Device.index()].expect("the panel is open");
+    let typed = h.query_all_by_role(Role::TextInput).filter(|n| panel.contains_rect(n.rect())).map(|n| n.accesskit_node());
+    let shown: Vec<_> = typed.filter(|n| n.label().as_deref() == Some("Number")).filter_map(|n| n.value()).collect();
+    assert!(!number.is_empty());
+    assert_eq!(shown, [number], "the wire's number in the panel, in the box it is typed in");
     let ferrules = format!("Ferrules: {}", ecad_app::reports::report::DASH);
     assert!(h.query_by_label(&ferrules).is_some(), "its type names none");
 }

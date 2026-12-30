@@ -423,7 +423,7 @@ anywhere; use **M** to line up two points.
 - **Several:** select them with Shift+click or a box, then drag one of them. All go as far, and each takes the rail it comes to. One that is not among
   the selected goes alone. Lines and texts you drew on the page yourself stay.
 - **Onto another side** it goes there, as with Move. Several on different sides go to another side one side at a time.
-- **Esc** while you hold it, or letting go off the page, leaves it where it was.
+- **Esc** or the right button while you hold it, or letting go off the page, leaves it where it was.
 - A click without moving still selects, and Shift with a drag draws a selection box or adds to the selection; it moves nothing. A box starts on an empty part of the
   panel.
 

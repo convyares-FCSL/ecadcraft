@@ -15,6 +15,7 @@
 
 use ecad_canvas::doc::{Entity, Handle};
 use ecad_canvas::geom::Vec2;
+use ecad_canvas::session::HELD;
 use ecad_canvas::{Accept, Input, Interactive, Prompt, Session, Step};
 use ecad_electrical::panel::geometry::{Rect, footprint_rect, item_rect};
 use ecad_electrical::panel::pick::{PanelHit, object_at, on_rail, problem, rail_under};
@@ -388,9 +389,6 @@ pub(super) fn pick_at(s: &Session, page: &PanelPage, p: Vec2) -> R<Picked> {
     hit.ok_or_else(|| other(NOTHING_THERE))
 }
 
-/// The word that tells Move its things are held with the button down: the pointer is anywhere on them, so no object snap pulls it.
-pub const HELD: &str = "held";
-
 /// `panelmove`: the click-based form.
 pub(crate) fn panelmove(s: &Session) -> R<Box<dyn Interactive>> {
     carry(s, false)
@@ -419,6 +417,7 @@ struct MoveForm {
     /// What the rails and fitted plates among these carry covers now, on its face.
     carried: Vec<(Face, Rect)>,
     /// It is dragged with the button down.
+    /// The things are held with the button down ([`HELD`]): the pointer is anywhere on them, so no object snap pulls it.
     held: bool,
     base: Option<FacePt>,
 }
