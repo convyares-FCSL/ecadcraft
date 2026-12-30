@@ -11,7 +11,6 @@
 //! Excluded: where a picture lies and what is drawn for a lost one ([`crate::own::render`]).
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
 
 use craft_image_codecs::{DecodeOptions, Format, Limits, decode_as_with, detect};
@@ -111,18 +110,10 @@ pub fn limits() -> Limits {
 /// The PNG or JPEG file `bytes` as pixels, upright, its longest side at most `longest`. `None`: it cannot be read.
 pub fn read(bytes: &[u8], longest: u32) -> Option<Pixels> {
     let format = detect(bytes).filter(|f| matches!(f, Format::Png | Format::Jpeg))?;
-    READS.fetch_add(1, Ordering::Relaxed);
     let image = decode_as_with(format, bytes, &DecodeOptions { limits: limits(), keep_orientation: false }).ok()?;
     let (w, h) = image.dimensions();
     let whole = Pixels { px: [w, h], rgba: image.into_rgba8(&limits()).ok()? };
     Some(if w.max(h) <= longest { whole } else { whole.at_most(longest) })
-}
-
-static READS: AtomicUsize = AtomicUsize::new(0);
-
-/// How many times a file was read since the program began.
-pub fn reads() -> usize {
-    READS.load(Ordering::Relaxed)
 }
 
 /// What was read: each colour times its alpha. `None`: the picture cannot be read.
@@ -137,6 +128,8 @@ struct Kept {
     asked: u64,
     /// Being read on another thread.
     reading: BTreeSet<Key>,
+    /// How many times each picture was read, at any size.
+    reads: BTreeMap<[u8; 32], usize>,
 }
 
 impl Kept {
@@ -189,7 +182,13 @@ pub fn read_at(source: &Source, level: u32) -> Read {
     made
 }
 
+/// How many times the picture `key` was read since the program began, at any size.
+pub fn reads(key: &[u8; 32]) -> usize {
+    kept(|k| k.reads.get(key).copied().unwrap_or(0))
+}
+
 fn made(source: &Source, level: u32) -> Read {
+    kept(|k| *k.reads.entry(source.key).or_default() += 1);
     source.bytes.as_deref().and_then(|b| read(b, level)).map(|p| Arc::new(p.premultiplied()))
 }
 

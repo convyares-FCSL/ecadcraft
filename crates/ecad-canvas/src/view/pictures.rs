@@ -151,12 +151,12 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_millis(5));
         }
         assert_eq!(on_card(&page), 1, "read in the background and then shown");
-        let read = reads();
+        let read = reads(&blue().key);
         assert!(read >= 1);
         for i in 0..40 {
             page.move_to(Pos2::new(300.0 + i as f32, 200.0));
         }
-        assert_eq!(reads(), read, "the pointer moving reads nothing");
+        assert_eq!(reads(&blue().key), read, "the pointer moving reads nothing");
         assert_eq!(on_card(&page), 1);
     }
 }
