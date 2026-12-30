@@ -148,7 +148,11 @@ fn the_word_before_the_page_range_is_clear_of_its_box() {
     h.state_mut().open_project(&path).unwrap();
     h.state_mut().set_workspace(Workspace::Release);
     h.run_steps(6);
-    crate::common::save_shot(&h, &deltas, "publish-range.png");
+    for theme in ecad_widgets::Theme::all() {
+        h.state_mut().theme_command(&format!("ui.theme {}", theme.word()));
+        h.run_steps(4);
+        crate::common::save_shot(&h, &deltas, &format!("publish-range-{}.png", theme.word()));
+    }
     let before = |words: &str, thing: eframe::egui::Rect| {
         let on_its_left = |r: &eframe::egui::Rect| r.right() <= thing.left() + 1.0 && r.y_range().contains(thing.center().y);
         let nearest = h.query_all_by_label(words).map(|n| n.rect()).filter(on_its_left).map(|r| thing.left() - r.right());
