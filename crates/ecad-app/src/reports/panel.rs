@@ -100,6 +100,8 @@ pub enum Out {
     JoinEnd(ecad_electrical::terminal_strips::strip_model::OpenLine),
     /// These cells of terminals went on the clipboard.
     Copied(String),
+    /// Do this on the terminals picked, of this strip.
+    Terminals(ecad_model::DeviceId, crate::commands::ribbon::TerminalsRun, Option<egui::Pos2>),
     Close,
 }
 
@@ -171,7 +173,7 @@ pub struct Reports {
     pub cables: crate::cables::list::CablesView,
     pub wires_shown: bool,
     pub cables_shown: bool,
-    /// Terminals ▸ Connectors, kept in step while shown.
+    /// Wiring ▸ Connectors, kept in step while shown.
     pub connectors: crate::reports::plain_list::PlainList<ecad_model::objects::report::ConnectorColumn>,
     /// Terminals ▸ Terminal list and PLC ▸ I/O list, the same.
     pub terminal_list: crate::reports::plain_list::PlainList<ecad_model::objects::report::TerminalColumn>,
@@ -206,8 +208,6 @@ pub struct Reports {
 }
 
 /// The BOM's controls' stable ids (author ids).
-/// The switch between the parts list and the purchase list.
-pub const WHICH: &str = "ecad.reports.which";
 /// The picker of what the list is grouped by.
 pub const GROUP: &str = "ecad.reports.group";
 pub const COLUMNS: &str = "ecad.reports.columns";
@@ -697,6 +697,10 @@ impl Reports {
                             crate::workspace::ListAction::GoTo(pg, at) => Out::GotoAt(pg, at),
                             crate::workspace::ListAction::JoinEnd(open) => Out::JoinEnd(open),
                             crate::workspace::ListAction::Copied(cells) => Out::Copied(cells),
+                            crate::workspace::ListAction::Terminals(run, at) => {
+                                let Some((strip, _)) = self.connection_points.table.selection.cursor() else { continue };
+                                Out::Terminals(strip, run, at)
+                            }
                             _ => continue,
                         });
                     }
@@ -1041,22 +1045,24 @@ impl PrintBook {
     }
 }
 
-/// What the Accessory menu offers at position `at` of strip `c`, which has a marker or not: (words, `accessory` params).
-pub(crate) fn accessory_menu_at(c: ecad_model::DeviceId, at: &str, marked: bool) -> Vec<(String, serde_json::Value)> {
+/// What the Accessory menu offers at the positions `at` of strip `c`, which have a marker each or not: (words, `accessory`
+/// params).
+pub(crate) fn accessory_menu_at(c: ecad_model::DeviceId, at: &[String], marked: bool) -> Vec<(String, serde_json::Value)> {
     use serde_json::json;
     let s = c.hex();
+    let said = crate::workspace::rows::tag_list(at);
     let marker = if marked {
-        (tr!("reports.panel.remove_the_marker_on", at = at.to_string()), json!({"strip": s, "at": at, "on": true, "items": null}))
+        (tr!("reports.panel.remove_the_marker_on", at = said.clone()), json!({"strip": s, "at": at, "on": true, "items": null}))
     } else {
-        (tr!("reports.panel.marker_on", at = at.to_string()), json!({"strip": s, "at": at, "on": true, "items": ["marker"]}))
+        (tr!("reports.panel.marker_on", at = said.clone()), json!({"strip": s, "at": at, "on": true, "items": ["marker"]}))
     };
     vec![
-        (tr!("reports.panel.after_partition", at = at.to_string()), json!({"strip": s, "at": at, "add": ["partition"]})),
-        (tr!("reports.panel.after_end_plate", at = at.to_string()), json!({"strip": s, "at": at, "add": ["end_plate"]})),
-        (tr!("reports.panel.after_end_stop", at = at.to_string()), json!({"strip": s, "at": at, "add": ["end_stop"]})),
-        (tr!("reports.panel.after_strip_label", at = at.to_string()), json!({"strip": s, "at": at, "add": ["strip_label"]})),
-        (tr!("reports.panel.after_test_plug", at = at.to_string()), json!({"strip": s, "at": at, "add": ["test_plug"]})),
-        (tr!("reports.panel.after_shield_clamp", at = at.to_string()), json!({"strip": s, "at": at, "add": ["shield_clamp"]})),
+        (tr!("reports.panel.after_partition", at = said.clone()), json!({"strip": s, "at": at, "add": ["partition"]})),
+        (tr!("reports.panel.after_end_plate", at = said.clone()), json!({"strip": s, "at": at, "add": ["end_plate"]})),
+        (tr!("reports.panel.after_end_stop", at = said.clone()), json!({"strip": s, "at": at, "add": ["end_stop"]})),
+        (tr!("reports.panel.after_strip_label", at = said.clone()), json!({"strip": s, "at": at, "add": ["strip_label"]})),
+        (tr!("reports.panel.after_test_plug", at = said.clone()), json!({"strip": s, "at": at, "add": ["test_plug"]})),
+        (tr!("reports.panel.after_shield_clamp", at = said.clone()), json!({"strip": s, "at": at, "add": ["shield_clamp"]})),
         marker,
     ]
 }

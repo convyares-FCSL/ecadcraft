@@ -811,6 +811,8 @@ fn drawing_by_mouse_screenshots() {
     let deltas: Deltas = Arc::default();
     // The cards closed: open, they cover the coil.
     let mut h = common::harness(Opts::new().deltas(Some(deltas.clone())));
+    // The rings are looked for with no tool running.
+    h.state_mut().shell.state.points_shown = true;
     // Check E's drawing (terminals typed, as in E), then `zoom e`.
     ok(&mut h, "line 0,0 40,0 40,20 0,20 c");
     view(&mut h);

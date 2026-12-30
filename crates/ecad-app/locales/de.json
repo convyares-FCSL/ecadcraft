@@ -2229,10 +2229,6 @@
   "workspace.frame.blocks_on_strips": "{blocks} auf {strips}",
   "workspace.frame.close_the_page_beside": "Seite daneben schließen",
   "workspace.frame.comes_from_the_part_set_the": "stammt aus dem Artikelsatz, dem Symbol oder der Seite",
-  "workspace.frame.copied_n_row_as_csv": {
-    "one": "{n} Zeile als CSV kopiert.",
-    "other": "{n} Zeilen als CSV kopiert."
-  },
   "workspace.frame.details": "Details",
   "workspace.frame.filter": "Filtern",
   "workspace.frame.flagged_with_a_check": "{flagged} mit Prüfung",

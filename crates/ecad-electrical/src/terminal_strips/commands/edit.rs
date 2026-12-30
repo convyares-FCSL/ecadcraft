@@ -6,7 +6,8 @@
 //!   a position holds (its rating, own numbering, level labels, marker, the accessory after it, its place in a jumper bar
 //!   or a part line's list) goes with its terminal, so no net changes.
 //! - Several positions are inserted after or deleted in one edit, as if one after another from the highest number down.
-//! - **Insert** makes room after a position and offers one more; the labels that follow without a gap count up.
+//! - **Insert** makes room after a position and offers one more; the labels that follow without a gap count up. **Insert
+//!   before** takes the number before the position where that is free, else the position's own, which then counts up too.
 //! - **Delete** takes the position off: its symbols go from every page and its wires stay with an open end, as erasing
 //!   them does; the labels that follow without a gap count down.
 //! - **Move** takes positions to the place of another: the labels stay where they are on the rail and the terminals change
@@ -44,6 +45,9 @@ use crate::terminal_strips::{MAX_POSITIONS, Offer, offer_of, parse_offer, strip_
 pub enum PositionEdit {
     /// A spare position after it (with no `at`: after the last).
     Insert,
+    /// A spare position before it.
+    #[serde(rename = "insert_before")]
+    InsertBefore,
     /// The position goes, with its symbols; its wires stay, with an open end.
     Delete,
     /// It changes places with the position before it.
@@ -138,6 +142,18 @@ impl Numbers {
             }
         }
         self.0.insert(n + 1, At::New(ty));
+    }
+
+    /// Put a spare of type `ty` before `n`: on the number before it when nothing is there, else on `n`, which moves one up
+    /// with the run after it.
+    fn insert_before(&mut self, n: u32, ty: &'static BlockType) {
+        match n.checked_sub(1) {
+            Some(free) if free > 0 && !self.0.contains_key(&free) => {
+                self.0.insert(free, At::New(ty));
+            }
+            Some(before) => self.insert_after(before, ty),
+            None => {}
+        }
     }
 
     /// Take `n` out and move the run after it one down.
@@ -395,8 +411,8 @@ fn plan_position(
     }
     // In rail order.
     let at: Vec<String> = order.iter().filter(|o| at.contains(o.as_str())).cloned().collect();
-    if ty.is_some() && edit != PositionEdit::Insert {
-        return Err(CmdError::input("`type` goes with \"insert\" only."));
+    if ty.is_some() && !matches!(edit, PositionEdit::Insert | PositionEdit::InsertBefore) {
+        return Err(CmdError::input("`type` goes with \"insert\" and \"insert_before\" only."));
     }
     if to.is_some() && edit != PositionEdit::Move {
         return Err(CmdError::input("`to` goes with \"move\" only."));
@@ -425,21 +441,30 @@ fn plan_position(
     let mut ops = Vec::new();
     let mut wanted: Vec<(String, &'static BlockType)> = Vec::new();
     let (label, message, position) = match edit {
-        PositionEdit::Insert => {
+        PositionEdit::Insert | PositionEdit::InsertBefore => {
             let type_at = |a: &str| ty.or_else(|| held.type_of(a)).unwrap_or_else(tt::feedthrough);
             let mut numbers = Numbers::of(&held);
+            let before = edit == PositionEdit::InsertBefore;
             if at.is_empty() {
+                if before {
+                    return Err(CmdError::input("Name the position to insert before with `at`."));
+                }
                 // After the last: the first number free.
                 let new = (1..=MAX_POSITIONS).find(|m| !numbers.0.contains_key(m)).ok_or(CmdError::refused("No number is free."))?;
                 numbers.0.insert(new, At::New(type_at(order.last().map_or("", String::as_str))));
             }
             if let Some(a) = at.iter().find(|a| number(a).is_none()) {
                 return Err(CmdError::refused(format!(
-                    "{tag}:{a} is not a plain number, so a spare cannot be numbered after it. Insert one after a number, then type the name you want."
+                    "{tag}:{a} is not a plain number, so a spare cannot be numbered {} it. Insert one after a number, then type the name you want.",
+                    if before { "before" } else { "after" }
                 )));
             }
             for (n, a) in from_the_last(&at) {
-                numbers.insert_after(n, type_at(a));
+                if before {
+                    numbers.insert_before(n, type_at(a));
+                } else {
+                    numbers.insert_after(n, type_at(a));
+                }
             }
             map = numbers.moved();
             wanted = numbers.put_in();
@@ -591,8 +616,8 @@ pub struct StrippositionParams {
     pub strip: DeviceId,
     /// What to do.
     pub edit: PositionEdit,
-    /// The position's label (absent with "insert": after the last). With "insert", "delete", "move" and "swap", several as
-    /// a list.
+    /// The position's label (absent with "insert": after the last). With "insert", "insert_before", "delete", "move" and
+    /// "swap", several as a list.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub at: Option<WordsParam>,
     /// With "move": the position whose place it takes.
@@ -601,7 +626,7 @@ pub struct StrippositionParams {
     /// With "promote": the level taken off (absent: the last).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub level: Option<u32>,
-    /// With "insert": the terminal type (absent: as the position it goes after).
+    /// With "insert" and "insert_before": the terminal type (absent: as the position it goes beside).
     #[serde(default, rename = "type", skip_serializing_if = "Option::is_none", serialize_with = "type_code")]
     pub ty: Option<Said<&'static BlockType>>,
 }

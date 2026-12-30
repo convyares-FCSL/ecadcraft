@@ -75,13 +75,28 @@ fn the_shell_state_round_trips_and_a_corrupt_value_starts_with_defaults() {
 fn a_stored_tab_the_ribbon_does_not_have_opens_the_first() {
     use ecad_app::shell::Tab;
     let mut s = ShellState { workspace: Workspace::Terminals, grid: false, ..ShellState::default() };
-    s.tabs.insert(Workspace::Terminals, Tab::Connectors);
+    s.tabs.insert(Workspace::Terminals, Tab::TerminalList);
     s.tabs.insert(Workspace::Wiring, Tab::Cables);
-    let stored = s.to_stored().replace("\"Connectors\"", "\"NoSuchTab\"");
+    let stored = s.to_stored().replace("\"TerminalList\"", "\"NoSuchTab\"");
     assert!(stored.contains("NoSuchTab"));
     let (back, line) = ShellState::from_stored(Some(&stored));
     assert_eq!((back.workspace, back.tab(), back.tab_of(Workspace::Wiring), back.grid), (Workspace::Terminals, Tab::Strips, Tab::Cables, false));
     assert_eq!(line, None);
+}
+
+/// A window left on a tab that stands under another workspace opens on that tab there; one left elsewhere stays where it was.
+#[test]
+fn a_window_left_on_a_tab_opens_where_the_tab_stands() {
+    use ecad_app::shell::Tab;
+    let mut s = ShellState { workspace: Workspace::Terminals, ..ShellState::default() };
+    s.tabs.insert(Workspace::Terminals, Tab::Connectors);
+    s.tabs.insert(Workspace::Wiring, Tab::Cables);
+    let (back, line) = ShellState::from_stored(Some(&s.to_stored()));
+    assert_eq!((back.workspace, back.tab(), line), (Workspace::Wiring, Tab::Connectors, None));
+    assert_eq!(back.tab_of(Workspace::Terminals), Tab::Strips);
+    s.workspace = Workspace::Draw;
+    let (back, _) = ShellState::from_stored(Some(&s.to_stored()));
+    assert_eq!((back.workspace, back.tab_of(Workspace::Terminals), back.tab_of(Workspace::Wiring)), (Workspace::Draw, Tab::Strips, Tab::Cables));
 }
 
 #[test]

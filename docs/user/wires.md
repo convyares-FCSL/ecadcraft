@@ -461,10 +461,22 @@ not drawn.
 or one you type (`T1`, or `T1, -K3` with the device that sends it). Where an output drawn on the potential gives the pulse, that one is
 shown as from the drawing, and nothing is stored.
 
-Nobody guesses a pulse from a label. Where nothing is said, ECAD says nothing. For now the pulse of a point or a channel is set
-[from the command line](#command-window) only, and no panel shows it. Checks follows the pulses through the circuit: [two that
+**A point's pulse** is picked where its other settings are: select the device's symbol, open the point's row in **Symbol properties ▸
+Connection points**, then **Test pulse**. A terminal's point and a connector's have none: they only pass a wire on.
+
+**A PLC channel's pulse** is picked in the PLC workspace, in the channels' **Test pulse** column, for every channel picked at once. The
+column is there from the start for a slot with a safety channel; for any other, tick it in **Columns**. A slot's Properties has
+the same under **Test pulses**, with a row for each safety channel. The I/O list shows it in its **Test pulse** column.
+
+Each opens one list: **None**, `gives T1`, `expects T1`, and what another device gives, `expects T1 of -K3`. `T1`, `T2` and every
+name in the project are offered. **Custom** takes one you type the same way, `gives T3` or `expects T3 of -K5`; with no device it is the
+point's or the slot's own. A name alone changes the name and keeps the rest of what is there.
+
+Nobody guesses a pulse from a label. Where nothing is said, ECAD says nothing. Checks follows the pulses through the circuit: [two that
 are joined](checks/wiring.md#two-test-pulses-joined) are a row, and so is [one at an input that expects
-another](checks/wiring.md#test-pulse-at-the-wrong-input).
+another](checks/wiring.md#test-pulse-at-the-wrong-input), [an input that expects one and is fed from plain
+24 V](checks/wiring.md#safety-input-fed-with-no-test-pulse), and [a pulse at a PLC input stated to be a standard
+one](checks/wiring.md#test-pulse-at-a-standard-input).
 
 ### Leaving a potential out
 
@@ -534,7 +546,8 @@ order, then down each column of the page's frame grid and top to bottom (or alon
 below. One run is one undo step.
 
 **Cable cores** carry no wire number unless **Number cable cores** is on: a core is named by its cable and core
-(see [Cables](cables.md)). A net that runs on through a core is numbered for its other wires.
+(see [Cables](cables.md)). Off, a core shows no number on its line, on a label or in a list, and a numbering run passes it over. A number
+typed on it stays stored (a message can still name the core by it) and is back when the setting is on again. A net that runs on through a core is numbered for its other wires.
 
 Every wire shows a label made the same way everywhere: its net's number (never left out; `?` until it has
 one) (hovering a wire with no number says `Unnumbered` while numbering as you draw is off), its potential, its cross-section and colour. The number, the cross-section and the colour stand apart by nearly a figure's width, on screen, in the PDF and in print, so that `24V-01` and `0.5` are never read as one number. With numbering as you draw off, a wire with no number shows only
@@ -792,7 +805,7 @@ For a script or an agent, or typed in the [command window](drawing.md#the-comman
   `control`, `signal` or `safety`. `look` is `{"line_colour"?, "line_type"?, "line_weight"?, "label_rule"?, "label_form"?}`, and
   `test_pulse` is `{"name": "T1", "from"?: "-K3"}`, on a safety potential only.
 - **Test pulses:** `testpulse {"device":"-K3","point":"S11","use":"gives","name":"T1"}`,
-  `testpulse {"device":"-N01S02","channel":3,"use":"expects","name":"T1","from":"-K3"}`; without `use` it takes what was said off.
+  `testpulse {"device":"-N01S02","channel":3,"use":"expects","name":"T1","from":"-K3"}` (`"channels":[3,4]` for several); without `use` it takes what was said off.
 
 - **Wire numbers:** `textplace {"wire":"<id>","kind":"wire_label","at":[x,y],"another":true}`; `"place":1` names the first copy
   (0 is the number itself, then its copies in the order they were made), to move it with `at` or take it away with

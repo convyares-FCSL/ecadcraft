@@ -95,7 +95,7 @@ Hovering a terminal block shows its label, its type and level, and what each cla
 - A fuse terminal placed as a device of its own shows in Checks (**Fuse terminals that are devices of
   their own**) with **Make strip position**: it becomes a fuse position of the nearest strip on the page,
   keeping its wires and rating. The fuse terminal's wheel has it too, beside **Edit symbol**.
-  In **Terminals**, **Make strip position** (Strips ▸ Rows) lists these fuse terminals, and the one you click becomes a
+  In **Terminals**, **Make strip position** (Strips ▸ Terminal) lists these fuse terminals, and the one you click becomes a
   position of the strip picked. Typed: `toposition`.
 - A bridge is a wire between two terminal blocks of one strip, drawn with **Bridge** in the **Wire** group. On a fuse or disconnect terminal it is on the clamp its wire lands on: the strip page draws it
   there, and the terminal plan, the Reports table and the CSV name the clamp (`bridge 1 clamp 2`). On the schematic it
@@ -144,25 +144,34 @@ spare, and **Label** renames one level; **Rating** sets a fuse position's rating
 lies on another line, the two are joined at once. Otherwise the page opens at the open end: click the connection point it goes
 to. A supply's feed that ends open is meant, so it has no button.
 
-The ribbon edits the strip shown and the terminals picked in the table. Each is one undo step. **Duplicate** and **Delete**
-take every terminal picked (typed: `stripposition` with a list in `at`), or every strip picked in the upper list. **Paste**, **Swap
-top and bottom**, **Promote**, **Demote** and **Make strip position** are in the panel under **Rows**, and **Remove jumper bar** and **Place
-by rule** in the one under **Connect**; jumper bars are made, taken off and read here:
+The ribbon has a group for each thing you work on: **Strip** acts on the strips picked in the upper list, **Terminal** on the
+terminals picked in the table, and **Accessory** on the accessories picked there, whichever list you clicked last. The keys
+Ctrl+D and Del act on the list you clicked last. A greyed button says why when you point at it. Each edit is one undo step.
+**Its page** of a strip and **Place by rule** are in the panel under **Strip**; **Paste**, **Remove jumper bar**, **Swap top and bottom**,
+**Promote**, **Demote** and **Make strip position** are in the one under **Terminal**.
+
+**Strip:**
 
 - **New strip** makes a strip with the next tag and one spare position, before anything is drawn. Set how many
   positions it offers in Properties; draw its terminals on their wires later.
-- **Insert** adds a spare after the picked terminal, of the same type. The numbers after it count up as far as the
-  first gap.
+- **Renumber** opens the Renumber dialog for this strip.
+- **Its plan** shows the page with the strip's terminal plan, and **On panel** the strip on its panel.
+- **Duplicate** makes another strip with the next tag and the same terminals, all spare, with their fuse ratings, level
+  labels, markers, accessories, jumper bars and parts. Each keeps its number or name and its type.
+- **Delete** deletes every strip picked.
+- **Its page** goes to where the strip is drawn.
+- **Place by rule** puts end stops, end plates and partitions on the strips picked ([Place by rule](#place-by-rule)).
+
+**Terminal:**
+
+- **Add** adds a spare after each terminal picked, of the same type, or at the strip's end when none is picked. The numbers
+  after it count up as far as the first gap.
 - **Paste**, or Ctrl+V over the table, takes terminals copied from another strip or from a spreadsheet, a row each
   ([Copy terminals](#copy-terminals), [Paste terminals](#paste-terminals)).
-- **Duplicate** with a terminal picked does the same as Insert: a terminal's wires are its own. With the strip picked in
-  the upper list it makes another strip with the next tag and the same terminals, all spare, with their fuse
-  ratings, level labels, markers, accessories, jumper bars and parts. Each keeps
-  its number or name and its type.
-- **Its page** and **On panel** go to where the picked terminal is drawn and to its strip on the panel.
-- **Delete** with the strip picked in the upper list deletes the strip. With a terminal picked, it takes the terminal
-  off the strip and its symbols off every page; the message names the pages. Its wires stay, with an open end that
-  Checks lists. The numbers after it count down. On an accessory's row it removes the accessory.
+- **Duplicate** does the same as Add: a terminal's wires are its own.
+- **Its page** goes to where the picked terminal is drawn.
+- **Delete** takes the terminals picked off the strip and their symbols off every page; the message names the pages. Their wires
+  stay, with an open end that Checks lists. The numbers after them count down.
 - **Move up** and **Move down** change places with the terminal before or after. To go further, drag the row onto the terminal
   whose place it takes; the pointer names it. The terminals between move by one. Drag one of several picked rows and they all
   go. An accessory goes with the terminal before it.
@@ -177,15 +186,17 @@ by rule** in the one under **Connect**; jumper bars are made, taken off and read
   clamp at each end. A part chosen for the one terminal is not kept: it takes the part of its new type.
 - **Promote** on a fuse terminal takes it off the strip as a device of its own with the next tag (`-F5`). Its symbol, wires,
   rating and part go with it. Take it off its jumper bar first. **Make strip position** puts it back.
-- **Renumber** opens the Renumber dialog for this strip.
 - **Jumper bar** joins the terminals picked with one: hold Ctrl or Shift and click two or more. It joins exactly
   those picked, not one between them. As on the page, a jumper bar between two potentials is made, and Checks says so:
   an error when it is a short circuit ([Net joins two potentials](checks/nets.md#net-joins-two-potentials)).
 - **Remove jumper bar** takes off the one on the terminals picked. Where several meet, pick every terminal of the one
   to remove.
-- **Place by rule** puts end stops, end plates and partitions on the strips picked ([Place by rule](#place-by-rule)).
-- **Accessory** opens a menu: a partition, end plate, end stop, strip label, test plug or shield clamp after the picked terminal, a
+
+**Accessory:**
+
+- **Add** opens a menu: a partition, end plate, end stop, strip label, test plug or shield clamp after each terminal picked, a
   marker on it, the strip's own ends and markers, and a part under a name you type.
+- **Delete** removes the accessories picked. Several go together when they are of one kind, or all at one place.
 
 A terminal keeps its rating, marker, the accessory after it and its jumper bars when its number changes, and a part line stays with
 the terminals it is for. An inserted spare never joins a jumper bar.
@@ -195,10 +206,21 @@ takes the lowest free number. Where only the offer says how many there are of a 
 type. A terminal placed with no number given is the next spare of its type. When the offer is made smaller, the last spares on the
 rail go.
 
-Right-click a terminal, or press the Menu key on its row, for **Join it**, **Hide jumper bar** or
-**Show jumper bar** (see [Jumper bars](#jumper-bars)), **Start a new sheet of the plan here** (see
-[Strip pages](#strip-pages)), **Swap top and bottom**, and what the terminal can become: **Make it a level of the terminal
-before it**, **Make it a terminal of its own** or **Make it a device**.
+### The menus of a strip, a terminal and an accessory
+
+Right-click a row, or press the Menu key on it. An item that does not apply is greyed, and says why when you point at it. On one of
+several picked rows, the menu works on them all; on a row that is not picked, on that row alone.
+
+- **A terminal:** **Add a terminal before** and **after**; **Add an accessory…**, which opens the accessory menu there; **Jumper bar to
+  the next terminal**, or **on the terminals picked** when there are several; **Remove jumper bar**; **Swap top and bottom**; what the
+  terminal can become (**Make it a level of the terminal before it**, **Make it a terminal of its own** or **Make it a device**); **Go to
+  its page**; and **Delete**. Where they apply it also has **Join it**, **Hide jumper bar** or **Show jumper bar** (see
+  [Jumper bars](#jumper-bars)) and **Start a new sheet of the plan here** (see [Strip pages](#strip-pages)), for the terminal you
+  clicked alone.
+- **An accessory:** **Add an accessory…** and **Delete**.
+- **A strip:** **Add a terminal**, a spare at its end; **Go to its terminal plan**, **its page** or **its place on the panel**;
+  **Renumber…**; **Place by rule**; **Duplicate**; **Properties**, where you type its tag, description, location and function; and
+  **Delete**.
 
 The Reports window's **Terminals** tab shows the same plan per strip, with an **Accessories** switch and
 the **Accessory ▾** menu for a strip's ends and markers.
@@ -451,6 +473,7 @@ toposition {"device": "<fuse terminal id>"}
 todevice {"strip": "<id>", "position": "4"}
 stripnew {"offer": "12+2PE"}
 stripposition {"strip": "<id>", "edit": "insert", "at": "4"}
+stripposition {"strip": "<id>", "edit": "insert_before", "at": "4"}
 stripposition {"strip": "<id>", "edit": "delete", "at": "5"}
 stripposition {"strip": "<id>", "edit": "up", "at": "6"}
 stripposition {"strip": "<id>", "edit": "move", "at": ["2", "3"], "to": "8"}

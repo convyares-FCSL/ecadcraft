@@ -12,7 +12,7 @@ pub(crate) struct NetNames {
 impl NetNames {
     /// The net's number, or its first device point.
     fn words(&self, doc: &Document, id: NetKey, net: &NetData) -> String {
-        let name = || wiring::net_number(doc, net).unwrap_or_else(|| wires::words::net_points(doc, net).first().cloned().unwrap_or_default());
+        let name = || wiring::number_seen(doc, net).unwrap_or_else(|| wires::words::net_points(doc, net).first().cloned().unwrap_or_default());
         self.of.borrow_mut().entry(id).or_insert_with(name).clone()
     }
 }

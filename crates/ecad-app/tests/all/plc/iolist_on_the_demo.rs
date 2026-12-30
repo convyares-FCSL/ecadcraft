@@ -38,7 +38,8 @@ pub(crate) fn nodes(h: &mut H) -> Nodes {
     for (n, address, manufacturer, number) in [(cpu, "192.168.0.10", "Acme", "CPU-15"), (coupler, "192.168.0.11", "Acme", "IM-2")] {
         set(h, n, "location", &place);
         let own = controller(h, n);
-        run(h, "networkconnection", json!({"device": own.hex(), "network": "profinet", "name": "Line 1", "address": address})).unwrap();
+        run(h, "networkconnection", json!({"device": own.hex(), "connection": 1, "network": "profinet", "name": "Line 1", "address": address}))
+            .unwrap();
         part(h, own, manufacturer, number);
     }
     let own = controller(h, cpu);

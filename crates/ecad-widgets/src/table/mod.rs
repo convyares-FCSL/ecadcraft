@@ -148,6 +148,8 @@ pub struct Table<K: Ord> {
     pub query: String,
     /// Show the toolbar (search, chips, group, export).
     pub toolbar: bool,
+    /// The toolbar has Copy as CSV and Save as Excel. Off where the ribbon's Export does both.
+    pub export_buttons: bool,
     /// What an empty table says.
     pub empty: &'static str,
     scroll_to: Option<K>,
@@ -217,6 +219,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
             cursor_col: None,
             query: String::new(),
             toolbar: true,
+            export_buttons: true,
             empty: NOTHING,
             scroll_to: None,
             built: false,
@@ -608,7 +611,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
         (!keys.is_empty()).then(|| export::Export::Cells(export::cells(src, &columns, &headings, &keys, self.view.words()), keys.len()))
     }
 
-    /// The toolbar: search, chips, group, export, the row count. The row count and the export buttons keep the right end of the
+    /// The toolbar: search, chips, group, export, the row count. The row count and the export buttons, where it has them, keep the right end of the
     /// first line; the search, chips and group take the room left of them and wrap onto more lines when it is short, so
     /// nothing draws over another.
     fn show_toolbar<S: TableSource<Key = K>>(&mut self, ui: &mut Ui, src: &S, out: &mut Vec<TableEvent<K>>) {
@@ -620,18 +623,21 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
             ui.painter().layout_no_wrap(text.to_string(), crate::fonts::font(ui.ctx(), style), egui::Color32::PLACEHOLDER).size().x
         };
         // What the right end takes: the count (at most 200 px), the buttons and the gaps.
-        let words = width_of(ui, &count, ui_type::SMALL).min(200.0) + width_of(ui, copy, ui_type::SMALL) + width_of(ui, excel, ui_type::SMALL);
-        let right_w = words + 6.0 * space::M + 3.0 * ui.spacing().item_spacing.x;
+        let mut right_w = width_of(ui, &count, ui_type::SMALL).min(200.0) + 2.0 * space::M + ui.spacing().item_spacing.x;
+        if self.export_buttons {
+            let words = width_of(ui, copy, ui_type::SMALL) + width_of(ui, excel, ui_type::SMALL);
+            right_w += words + 4.0 * space::M + 2.0 * ui.spacing().item_spacing.x;
+        }
         let full = ui.available_width();
         let left_w = (full - right_w).max(120.0);
         let top = ui.cursor().min;
         // The right end first: the left part, which may be taller, then sets where the table starts.
         let first = Rect::from_min_max(pos2(top.x + full - right_w, top.y), pos2(top.x + full, top.y + size::CONTROL));
         ui.scope_builder(egui::UiBuilder::new().max_rect(first).layout(egui::Layout::right_to_left(egui::Align::Center)), |ui| {
-            if ui.add(prim::Button::new(copy).kind(Kind::Quiet).small()).clicked() {
+            if self.export_buttons && ui.add(prim::Button::new(copy).kind(Kind::Quiet).small()).clicked() {
                 out.push(TableEvent::Export(export::Export::Copy(self.csv(src))));
             }
-            if ui.add(prim::Button::new(excel).kind(Kind::Quiet).small()).clicked() {
+            if self.export_buttons && ui.add(prim::Button::new(excel).kind(Kind::Quiet).small()).clicked() {
                 out.push(TableEvent::Export(export::Export::Excel(self.grid(src))));
             }
             let g = cells::fitted(ui, &count, ui_type::SMALL, color(crate::SHELL.text_3), 200.0);

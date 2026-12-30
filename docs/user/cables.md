@@ -154,10 +154,13 @@ In traditional view each slash shows what the cable is, from its own data:
 
 - **Screen** (the cable's or its type's Shield): a dashed oval round each pair's crossings (`pairs`), one round
   all of them (`overall`), or both (`overall+pairs`).
-- **Which cores are in which shield:** a cable type such as `4x2x0.25` puts its cores in pairs. For any other cable, type
-  the number of its **Pair or group** beside each core in the **Cores** table: cores with one number share a shield
-  (`setprop {"cable":"<id>","key":"group.<core>","value":"2"}`; null takes the core out). It stays until the cable is
-  given a type or cores that say something else.
+- **Which cores are in which shield:** a cable type such as `4x2x0.25` puts its cores in pairs. For any other cable, pick
+  the cores in the **Cores** table (Ctrl or Shift for more than one) and press **Pair** or **Group** in the ribbon's **Cores** group, or
+  right-click them. A pair is two cores, a group two or more; they get the lowest number no other core has, and cores with
+  one number share a shield. **Ungroup** takes the picked cores out. Each is one step in History. The number can also be typed, under **Pair or
+  group**. It stays until the cable is given a type or cores that say something else.
+  Typed: `coreedit {"cable":"-W01","cores":["BN","WH"],"group":"pair"}` (`pair`, `group` or `none`), or one core's number with
+  `setprop {"cable":"<id>","key":"group.<core>","value":"2"}` (null takes it out).
 - **Where the shield is earthed:** each end in the cable's Properties has **Shield earth**: *Not said*, *Earthed here* or
   *Not earthed here*; a cable with an overall shield and pair shields says it for each. The slash then says so under the
   tag, naming what the end lands on: `Shield earthed at -X1 only`, `Overall shield earthed at -X1 and -M3`. While
@@ -173,6 +176,21 @@ In traditional view each slash shows what the cable is, from its own data:
   (`wiring.cable_length`, `show` or `hide`) turns it off.
 - **Type:** under the tag, the cable's type, else its cores; **Cable type at the slash** (`wiring.cable_type`, `yes` or
   `no`) turns it off for the project.
+
+## Cores of more than one size
+
+A core can have a size of its own, with a cable type or without one: a motor cable has four cores of 2.5 mm² and two of
+1.5 mm² for the brake. In **Wiring ▸ Cables**, pick the cores in the **Cores** table and type or pick the size in one
+of their **Size** cells: all the cores picked get it, in one step. **As the cable type** gives them the cable's size back.
+
+- **How it reads:** a cable with cores and no cable type is said by size, in the order of its cores: `4G2.5+2x1.5`, with `G` where the
+  green/yellow core is one of them. A cable type keeps its name, with the cores by size after it when the name does not say them:
+  `Motor cable (4G2.5+2x1.5)`. This is so at its slash, in the lists and in the cable schedule. The drain core is not counted.
+- **Where it is used:** the wire list, the core labels, the drawing in **Detail**, the cable schedule's file in a release, volt drop,
+  the cable's rating and the check of the size a terminal takes. A cable is rated by the thinnest of the cores that come from its protective
+  device; with no device, by the cores with the most current.
+- A size set on the core's wire alone, in Properties, comes before the core's. Typing one in the **Cores** table clears it.
+- Typed: `coreedit {"cable":"-W01","cores":["4","5"],"size":"1.5"}` (null: as the cable type). `cablecores` says each core's size.
 
 ## Twist and screen marks
 
@@ -479,17 +497,17 @@ right (**Move up**, **Move down**, **Fold**). The order and the folds are rememb
   or **20 a page** sets how many, and fewer leaves more room for the cores.
 - **Detail**: the picked cable drawn end to end, its name in the head: its two ends, each core in its colour
   through to its connection point, and an open end in red.
-- **Cores**: the picked cable's cores as a table (core, colour, size, **Group**, each end and the wire there,
+- **Cores**: the picked cable's cores as a table (core, colour, size, **Pair or group**, each end and the wire there,
   status, **Spare**, and the [Checks](workspace.md#the-checks-column) on its wire; what is said of a core with no wire is on
   the cable's row). **Colour** is picked in its cell, for
   that core alone ([Choosing a colour](wires.md#choosing-a-colour); `setprop {"cable":"<id>","key":"colour.<core>","value":"WH/BU/RD"}`); blank, it is the
-  core's label where that is a colour, else the cable type's. **Size** is the core's own, else the offer's, else the cable type's; **Group** is the
-  pair or triple of a grouped offer (`4x2x0.25`). It takes the room that is left and pages when a cable has more
+  core's label where that is a colour, else the cable type's. **Size** is typed or picked, for one core or for all the cores picked ([Cores of more than one size](#cores-of-more-than-one-size)); **Pair or group** is the
+  number of the pair or group the core is in. It takes the room that is left and pages when a cable has more
   cores than fit. This is
   where what is missing shows; a core left open on purpose is marked **Spare** (the same as **Mark spare**).
 
 The ribbon's **Cable** group has **Add cable** (a new cable, picked at once), **Assign** (assign the picked cable, when it is not
-drawn yet, in the drawing), **Add core** and **Remove**. In its panel, under the group's name, are **Duplicate** (another cable of the same type, part and length, with the next tag, on no page yet and with none of its cores in use; a cable with no cable type is copied without cores), **Mark spare** (the picked core) and **Swap ends** (swap the picked cable's From and To end in the project: each core's From and To, and each end's plan and gland, go with them, in one step that Undo takes back; typed, `cableedit {"cable":"-W01","swap_ends":true}`). Then come **Its page**,
+drawn yet, in the drawing), **Add core** and **Remove**. In its panel, under the group's name, are **Duplicate** (another cable of the same type, part and length, with the next tag, on no page yet and with none of its cores in use; a cable with no cable type is copied without cores), **Mark spare** (the picked core) and **Swap ends** (swap the picked cable's From and To end in the project: each core's From and To, and each end's plan and gland, go with them, in one step that Undo takes back; typed, `cableedit {"cable":"-W01","swap_ends":true}`). The **Cores** group has **Pair**, **Group** and **Ungroup** for the cores picked ([Screen, pairs and length](#screen-pairs-and-length)). Then come **Its page**,
 **Columns**; **Import** ([a cable list](#import-a-cable-list)) and **Export** (every cable, as CSV or Excel, whatever page is shown); and in **Report**, **Add to project**, or **Update page** once a page shows the list
 ([From a list to its page](reports.md#from-a-list-to-its-page)). **Properties** shows the picked cable, laid out as every bought thing is: **Identity** (tag, cable type, cores,
 length, shield), **Parts (BOM)** (its manufacturer, manufacturer part number, description, pack size, **Supplied** premade or from a reel, and

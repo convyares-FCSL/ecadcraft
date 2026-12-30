@@ -1,4 +1,4 @@
-//! Terminals ▸ Connectors: every pin of the project's connectors, with what lands on its socket at the left and on its plug at
+//! Wiring ▸ Connectors: every pin of the project's connectors, with what lands on its socket at the left and on its plug at
 //! the right. It is the connector plan on screen ([`ecad_electrical::reports::connector_plan`]): the drawing says what is on a
 //! pin, so nothing is typed here.
 //!

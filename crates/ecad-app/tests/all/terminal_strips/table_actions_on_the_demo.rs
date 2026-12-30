@@ -232,7 +232,7 @@ fn promote_and_demote_change_the_picked_terminal() {
     let press = |h: &mut H, row: &str, button: &str| {
         h.query_all_by_label_contains(row).next().expect("the terminal's row").click();
         h.run_steps(4);
-        crate::shell::on_the_demo::from_panel(h, "Rows", button);
+        crate::shell::on_the_demo::from_panel(h, "Terminal", button);
     };
     press(&mut h, ":2", "Demote");
     assert_eq!(types(&mut h), ["x2", "fuse"]);
@@ -252,7 +252,7 @@ fn place_by_rule_dresses_the_picked_strip() {
     let strip = terminals(&mut h, [90, 160], [110, 160], json!({}));
     show(&mut h, strip);
     let press = |h: &mut H| {
-        crate::shell::on_the_demo::from_panel(h, "Connect", "Place by rule");
+        crate::shell::on_the_demo::from_panel(h, "Strip", "Place by rule");
         doc(h).devices()[&strip].device_type.as_strip().unwrap().items.iter().filter(|i| i.as_accessory().is_some_and(|a| a.by_rule)).count()
     };
     assert_eq!(press(&mut h), 0);

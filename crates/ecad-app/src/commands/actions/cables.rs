@@ -51,5 +51,6 @@ pub(crate) const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("cablecores", "Lists ▸ Reports"),
     // The cable manager on Wiring ▸ Cables.
     ("cablenew", "Wiring ▸ Cables: the ribbon's Add cable"),
+    ("coreedit", "Wiring ▸ Cables: the ribbon's Pair, Group and Ungroup, and the menu of a core"),
     ("cableremove", "Wiring ▸ Cables: the ribbon's Remove (refused for a drawn cable)"),
 ];

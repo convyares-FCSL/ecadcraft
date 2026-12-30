@@ -299,6 +299,7 @@ pub fn shape_new_slot(doc: &ecad_model::Document, ops: &mut [ecad_model::Op], c:
     let Some(device) = made else { return Err(CmdError::refused("`channels` and `signal` go with a new slot.")) };
     if let Some(t) = new.plc_type {
         device.device_type = new_type(doc, &of_stated(t));
+        device.network_connections = crate::devices::network::starting(doc, &device.device_type);
     }
     let DeviceType::PlcSlot(m) = &mut device.device_type else {
         return Err(CmdError::refused("`channels` and `signal` go with a PLC slot that has channels."));

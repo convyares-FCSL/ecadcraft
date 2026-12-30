@@ -26,6 +26,7 @@ use ecad_widgets::table::{
 };
 use serde_json::json;
 
+use crate::commands::ribbon::{RowRun, TerminalsPart, TerminalsRun};
 use crate::workspace::ListAction;
 
 /// A row: its strip and its place in the strip's plan.
@@ -145,9 +146,10 @@ pub struct TerminalStripPlanSource {
     by_strip: BTreeMap<DeviceId, Vec<BlockKey>>,
     /// Each strip's header line, by its tag (the group the rows are under).
     heads: HashMap<String, GroupHead>,
-    /// Whether the project can be edited, so a row offers what it can do.
+    /// Whether the project can be edited, and the rows picked: what a row's menu goes by.
     writable: bool,
     checks: crate::checks::column::RowChecks,
+    picked: Vec<BlockKey>,
 }
 
 impl crate::checks::column::Checked for TerminalStripPlanSource {
@@ -176,6 +178,7 @@ impl Default for TerminalStripPlanSource {
             heads: HashMap::new(),
             writable: false,
             checks: Default::default(),
+            picked: Vec::new(),
         }
     }
 }
@@ -312,9 +315,51 @@ impl TerminalStripPlanSource {
         touched
     }
 
-    /// What row `k`'s menu offers: each item's words, and what it does.
-    fn offered(&self, k: BlockKey) -> Vec<(String, ListAction)> {
-        let Some(PlanRow::Block { row, new_sheet, bars, .. }) = self.rows.get(&k).filter(|_| self.writable) else { return Vec::new() };
+    /// What row `k`'s menu offers, and what each item does: on every row picked when `k` is one of them, else on `k` alone.
+    /// What goes by its words with one terminal (a line to join, a bar to hide, a sheet's start) is for `k`.
+    fn offered(&self, k: BlockKey) -> Vec<(MenuItem, ListAction)> {
+        use RowRun::{Delete, ItsPage};
+        let one = [k];
+        let rows = if self.picked.contains(&k) { self.picked.as_slice() } else { &one };
+        let item = |words: &str, run: TerminalsRun| {
+            let reads = matches!(run, TerminalsRun::Row(_, ItsPage));
+            let why = if self.writable || reads { self.refuses(run, rows) } else { Some(crate::text::label(crate::commands::actions::READ_ONLY)) };
+            let key = matches!(run, TerminalsRun::Row(_, Delete)).then(|| crate::shell::keymap::first_words("action.delete")).flatten();
+            (MenuItem { label: words.to_string(), greyed: why.map(str::to_string), key }, ListAction::Terminals(run, None))
+        };
+        let add_accessory = item(tr!("terminal_strips.menu.add_an_accessory"), TerminalsRun::Accessory);
+        let delete = |part| item(tr!("commands.actions.delete"), TerminalsRun::Row(part, Delete));
+        let Some(PlanRow::Block { row, new_sheet, bars, .. }) = self.rows.get(&k) else {
+            return vec![add_accessory, delete(TerminalsPart::Accessory)];
+        };
+        let bar = if self.blocks(rows).len() > 1 {
+            item(tr!("terminal_strips.menu.jumper_bar_on_the_picked"), TerminalsRun::JumperBar)
+        } else {
+            item(tr!("terminal_strips.menu.jumper_bar_to_the_next"), TerminalsRun::JumperToNext)
+        };
+        let (level_words, level) = parted(row);
+        let mut out = vec![
+            item(tr!("terminal_strips.menu.add_a_terminal_before"), TerminalsRun::InsertBefore),
+            item(tr!("terminal_strips.menu.add_a_terminal_after"), TerminalsRun::Insert),
+            add_accessory,
+            bar,
+            item(tr!("shell.ribbon.remove_jumper_bar"), TerminalsRun::RemoveJumperBar),
+            item(tr!("commands.actions.swap_top_and_bottom"), TerminalsRun::Swap),
+            item(level_words, level),
+        ];
+        if self.writable {
+            out.extend(
+                self.of_this_terminal(k, row, *new_sheet, bars).into_iter().map(|(label, a)| (MenuItem { label, greyed: None, key: None }, a)),
+            );
+        }
+        out.push(item(tr!("cables.list.go_to_its_page"), TerminalsRun::Row(TerminalsPart::Terminal, ItsPage)));
+        out.push(delete(TerminalsPart::Terminal));
+        out
+    }
+
+    /// What the menu of the terminal at `k` has only when it is there to do: its open lines to join, its bars to hide or show,
+    /// and where a sheet of the plan starts.
+    fn of_this_terminal(&self, k: BlockKey, row: &BlockRow, new_sheet: Option<bool>, bars: &[BarHere]) -> Vec<(String, ListAction)> {
         let mut out: Vec<(String, ListAction)> = Vec::new();
         for o in &row.open {
             // By the column its button is under.
@@ -332,7 +377,7 @@ impl TerminalStripPlanSource {
             out.extend(ecad_engine::commands::line::<Jumperbar>(&params).ok().map(|l| (words, ListAction::Run(l))));
         }
         if let Some(on) = new_sheet {
-            let (words, edit) = if *on {
+            let (words, edit) = if on {
                 (tr!("terminal_strips.plan.no_new_sheet_here"), PositionEdit::SameSheet)
             } else {
                 (tr!("terminal_strips.plan.new_sheet_here"), PositionEdit::NewSheet)
@@ -341,14 +386,154 @@ impl TerminalStripPlanSource {
                 StrippositionParams { strip: k.0, edit, at: Some(WordsParam::List(vec![row.label.clone()])), to: None, level: None, ty: None };
             out.extend(ecad_engine::commands::line::<Stripposition>(&params).ok().map(|l| (words.to_string(), ListAction::Run(l))));
         }
-        if row.connection_point.is_some() {
-            let at = Some(WordsParam::List(vec![row.label.clone()]));
-            let params = StrippositionParams { strip: k.0, edit: PositionEdit::Swap, at, to: None, level: None, ty: None };
-            let words = tr!("commands.actions.swap_top_and_bottom").to_string();
-            out.extend(ecad_engine::commands::line::<Stripposition>(&params).ok().map(|l| (words, ListAction::Run(l))));
-        }
-        out.extend(parted(k.0, row).and_then(|(words, line)| Some((words.to_string(), ListAction::Run(line.ok()?)))));
         out
+    }
+
+    /// The levels of strip `c`'s terminals, in rail order.
+    fn blocks_of(&self, c: DeviceId) -> impl Iterator<Item = &BlockRow> {
+        self.strip_rows(c).filter_map(|(_, r)| if let PlanRow::Block { row, .. } = r { Some(&**row) } else { None })
+    }
+
+    /// The levels of terminals among `keys`.
+    pub(crate) fn blocks(&self, keys: &[BlockKey]) -> Vec<&PlanRow> {
+        keys.iter().filter_map(|k| self.rows.get(k)).filter(|r| matches!(r, PlanRow::Block { .. })).collect()
+    }
+
+    /// Why `run` can't run on the rows `picked` of a strip (`None`: it can, as far as the rows say). The ribbon and a row's menu
+    /// grey by it.
+    pub(crate) fn refuses(&self, run: TerminalsRun, picked: &[BlockKey]) -> Option<&'static str> {
+        use TerminalsPart::{Accessory, Terminal};
+        let terminals: Vec<&BlockRow> =
+            picked.iter().filter_map(|k| if let PlanRow::Block { row, .. } = self.rows.get(k)? { Some(&**row) } else { None }).collect();
+        let labels: BTreeSet<&str> = terminals.iter().map(|r| r.label.as_str()).collect();
+        let mixed = !terminals.is_empty() && terminals.len() < picked.len();
+        let one = match labels.len() {
+            0 => Some(tr!("terminal_strips.edit.pick_a_terminal_first")),
+            1 => None,
+            _ => Some(tr!("workspace.rows.pick_one_row")),
+        };
+        match run {
+            TerminalsRun::JumperBar if terminals.len() < 2 => Some(tr!("terminal_strips.edit.pick_two_to_join")),
+            TerminalsRun::JumperToNext => self.next_to_join(picked).err(),
+            TerminalsRun::RemoveJumperBar => self.bar_on(picked).err(),
+            TerminalsRun::MoveUp | TerminalsRun::MoveDown => one,
+            TerminalsRun::Promote | TerminalsRun::Demote => one.or_else(|| match terminals.as_slice() {
+                [row] => self.stays_as_it_is(run, picked.first()?.0, row),
+                _ => Some(tr!("workspace.rows.pick_one_row")),
+            }),
+            TerminalsRun::Swap | TerminalsRun::Row(Terminal, _) if labels.is_empty() => Some(tr!("terminal_strips.edit.pick_a_terminal_first")),
+            TerminalsRun::Swap | TerminalsRun::InsertBefore | TerminalsRun::Insert | TerminalsRun::Accessory | TerminalsRun::Row(Terminal, _)
+                if mixed =>
+            {
+                Some(tr!("workspace.rows.pick_terminals_alone"))
+            }
+            TerminalsRun::Swap => {
+                let drawn: BTreeSet<&str> =
+                    self.blocks_of(picked.first()?.0).filter(|r| r.connection_point.is_some()).map(|r| r.label.as_str()).collect();
+                (!labels.is_subset(&drawn)).then(|| tr!("workspace.rows.terminal_not_drawn"))
+            }
+            TerminalsRun::Row(Terminal, RowRun::ItsPage) => {
+                one.or_else(|| terminals.iter().all(|r| r.go.is_none()).then(|| tr!("workspace.rows.terminal_not_drawn")))
+            }
+            TerminalsRun::Row(Accessory, RowRun::Delete) => self.accessories_of(picked).err(),
+            _ => None,
+        }
+    }
+
+    /// Why the level at `row` of strip `strip` can't be made a terminal ([`TerminalsRun::Promote`]) or a level.
+    fn stays_as_it_is(&self, run: TerminalsRun, strip: DeviceId, row: &BlockRow) -> Option<&'static str> {
+        let fuse = row.ty.key == ecad_electrical::symbols::StarterKey::TerminalBlockFuse;
+        if run == TerminalsRun::Promote {
+            let parts = ecad_electrical::terminal_strips::commands::levels_apart::parts_at(row.ty, row.level);
+            return match (fuse, parts) {
+                (true, _) if row.connection_point.is_none() => Some(tr!("workspace.rows.terminal_not_drawn")),
+                (true, _) | (_, true) => None,
+                _ => Some(tr!("terminal_strips.edit.level_is_not_parted")),
+            };
+        }
+        if !row.ty.passes_through() {
+            return Some(tr!("terminal_strips.edit.not_a_level_of_another"));
+        }
+        let first = self.blocks_of(strip).next().map(|r| r.label.as_str());
+        (first == Some(row.label.as_str())).then(|| tr!("terminal_strips.edit.no_terminal_before_it"))
+    }
+
+    /// The jumper bar taken off the terminals `picked`: the one on exactly those, else the only one on all of them.
+    ///
+    /// # Errors
+    /// No terminal, no such bar, or several.
+    pub(crate) fn bar_on(&self, picked: &[BlockKey]) -> Result<u32, &'static str> {
+        let on = |r: &PlanRow, n: u32| matches!(r, PlanRow::Block { bars, .. } if bars.iter().any(|b| b.n == n));
+        let rows = self.blocks(picked);
+        let (Some(PlanRow::Block { bars, .. }), Some((strip, _))) = (rows.first(), picked.first()) else {
+            return Err(tr!("terminal_strips.edit.pick_a_terminal_first"));
+        };
+        let common: Vec<u32> = bars.iter().map(|b| b.n).filter(|n| rows.iter().all(|r| on(r, *n))).collect();
+        let size = |n: u32| self.strip_rows(*strip).filter(|(_, r)| on(r, n)).count();
+        match common.as_slice() {
+            [] => Err(tr!("terminal_strips.edit.no_jumper_bar_here")),
+            [one] => Ok(*one),
+            many => many.iter().copied().find(|n| size(*n) == rows.len()).ok_or(tr!("terminal_strips.edit.several_jumper_bars_here")),
+        }
+    }
+
+    /// The jumper bar text that joins the one level picked with the same level of the next terminal.
+    ///
+    /// # Errors
+    /// Not one level, no terminal after it, one without that level, or a bar that joins them already.
+    pub(crate) fn next_to_join(&self, picked: &[BlockKey]) -> Result<String, &'static str> {
+        let rows = self.blocks(picked);
+        let ([PlanRow::Block { row, bars, .. }], Some((strip, _))) = (rows.as_slice(), picked.first()) else {
+            return Err(if rows.is_empty() { tr!("terminal_strips.edit.pick_a_terminal_first") } else { tr!("workspace.rows.pick_one_row") });
+        };
+        let blocks = || self.strip_rows(*strip).filter_map(|(_, r)| if let PlanRow::Block { row, bars, .. } = r { Some((row, bars)) } else { None });
+        let next = blocks().skip_while(|(r, _)| r.label != row.label).find(|(r, _)| r.label != row.label);
+        let next = next.map(|(r, _)| &r.label).ok_or(tr!("terminal_strips.edit.no_terminal_after_it"))?;
+        let (_, on_next) =
+            blocks().find(|(r, _)| r.label == *next && r.level == row.level).ok_or(tr!("terminal_strips.edit.next_has_no_such_level"))?;
+        if bars.iter().any(|b| on_next.iter().any(|x| x.n == b.n)) {
+            return Err(tr!("terminal_strips.edit.joined_already"));
+        }
+        Ok(ecad_electrical::terminal_strips::terminal_blocks::jumper_bar_text(&[&row.label, next], &self.labels(*strip), row.level, None))
+    }
+
+    /// The labels of strip `c`'s terminals, each once, in rail order.
+    pub(crate) fn labels(&self, c: DeviceId) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        for row in self.blocks_of(c) {
+            if out.last() != Some(&row.label) {
+                out.push(row.label.clone());
+            }
+        }
+        out
+    }
+
+    /// The accessories `picked`, as one `accessory` call takes them off: their places, and the items at each.
+    ///
+    /// # Errors
+    /// None picked, terminals among them, or not the same items at every place.
+    pub(crate) fn accessories_of(&self, picked: &[BlockKey]) -> Result<(Vec<String>, Vec<String>), &'static str> {
+        let mut places: Vec<(String, Vec<String>)> = Vec::new();
+        let mut terminals = false;
+        for k in picked {
+            match self.rows.get(k) {
+                Some(PlanRow::Gap { gap, acc, .. }) => match places.iter_mut().find(|(g, _)| g == gap) {
+                    Some((_, items)) => items.push(acc.to_string()),
+                    None => places.push((gap.clone(), vec![acc.to_string()])),
+                },
+                Some(PlanRow::Block { .. }) => terminals = true,
+                None => {}
+            }
+        }
+        for (_, items) in &mut places {
+            items.sort();
+        }
+        match places.first().map(|(_, items)| items.clone()) {
+            None => Err(tr!("terminal_strips.edit.pick_an_accessory_first")),
+            Some(_) if terminals => Err(tr!("workspace.rows.pick_terminals_alone")),
+            Some(items) if places.iter().all(|(_, x)| *x == items) => Ok((places.into_iter().map(|(g, _)| g).collect(), items)),
+            Some(_) => Err(tr!("terminal_strips.edit.pick_accessories_of_one_kind")),
+        }
     }
 
     /// The strips in `order` (tag order), their keys laid end to end.
@@ -465,7 +650,7 @@ impl TableSource for TerminalStripPlanSource {
     }
 
     fn has_row_menu(&self) -> bool {
-        self.writable
+        true
     }
 
     fn drop_onto(&self, key: BlockKey, onto: Option<BlockKey>) -> Landing {
@@ -482,7 +667,7 @@ impl TableSource for TerminalStripPlanSource {
     }
 
     fn row_menu(&self, key: BlockKey) -> Vec<MenuItem> {
-        self.offered(key).into_iter().map(|(label, _)| MenuItem { label, greyed: None, key: None }).collect()
+        self.offered(key).into_iter().map(|(item, _)| item).collect()
     }
 
     fn group_head(&self, group: &str, _: usize) -> Option<GroupHead> {
@@ -502,24 +687,16 @@ impl TableSource for TerminalStripPlanSource {
     }
 }
 
-/// What makes the terminal or level at `row` of strip `strip` something else: a level of the terminal before it, a
-/// terminal of its own, or a device.
-fn parted(strip: DeviceId, row: &BlockRow) -> Option<(&'static str, Result<String, ecad_electrical::CmdError>)> {
-    use ecad_electrical::terminal_strips::commands::levels_apart::{Todevice, TodeviceParams, parts_at};
-    let edit = |edit, level| {
-        let at = Some(WordsParam::List(vec![row.label.clone()]));
-        ecad_engine::commands::line::<Stripposition>(&StrippositionParams { strip, edit, at, to: None, level, ty: None })
-    };
+/// What makes the terminal or level at `row` something else, in words and as the ribbon does it: a terminal of its own, a
+/// device, or a level of the terminal before it.
+fn parted(row: &BlockRow) -> (&'static str, TerminalsRun) {
     if row.ty.multi() {
-        let apart = parts_at(row.ty, row.level);
-        return apart.then(|| (tr!("terminal_strips.plan.make_it_a_terminal"), edit(PositionEdit::Promote, Some(row.level))));
+        (tr!("terminal_strips.plan.make_it_a_terminal"), TerminalsRun::Promote)
+    } else if row.ty.key == ecad_electrical::symbols::StarterKey::TerminalBlockFuse {
+        (tr!("terminal_strips.plan.make_it_a_device"), TerminalsRun::Promote)
+    } else {
+        (tr!("terminal_strips.plan.make_it_a_level"), TerminalsRun::Demote)
     }
-    if row.ty.passes_through() {
-        return Some((tr!("terminal_strips.plan.make_it_a_level"), edit(PositionEdit::Demote, None)));
-    }
-    let fuse = row.ty.key == ecad_electrical::symbols::StarterKey::TerminalBlockFuse && row.connection_point.is_some();
-    let device = TodeviceParams { strip, position: row.label.clone() };
-    fuse.then(|| (tr!("terminal_strips.plan.make_it_a_device"), ecad_engine::commands::line::<Todevice>(&device)))
 }
 
 /// The clamp whose conductors column `col` shows.
@@ -622,6 +799,8 @@ pub struct TerminalStripPlanView {
     pub(crate) pick: Option<(DeviceId, String)>,
     /// The row a report page's line goes to, once the strip's rows are read.
     pub(crate) wanted: Option<(DeviceId, PlanAt)>,
+    /// Whether a row was clicked, or reached with the keyboard, when the table was last drawn.
+    pub(crate) clicked: bool,
     /// Rebuilds and patched keys (tests).
     pub rebuilds: u64,
 }
@@ -641,7 +820,17 @@ impl Default for TerminalStripPlanView {
         table.empty = tr!("reports.panel.no_terminal_strips_yet");
         // A group of rows per strip; no side captions: neither side is always the panel or the field.
         table.view.set_group(&TerminalStripPlanSource::default(), Some(STRIP));
-        Self { source: TerminalStripPlanSource::default(), table, built: None, read: 0, pending: None, pick: None, wanted: None, rebuilds: 0 }
+        Self {
+            source: TerminalStripPlanSource::default(),
+            table,
+            built: None,
+            read: 0,
+            pending: None,
+            pick: None,
+            wanted: None,
+            clicked: false,
+            rebuilds: 0,
+        }
     }
 }
 
@@ -717,6 +906,11 @@ impl TerminalStripPlanView {
         self.table.update(&self.source, Changed::Keys(touched));
     }
 
+    /// The rows picked among those shown, in their order.
+    pub(crate) fn picked_keys(&self) -> Vec<BlockKey> {
+        if self.table.selection.is_empty() { Vec::new() } else { self.table.selection.in_order(&self.table.view.visible_keys()) }
+    }
+
     /// The labels of the terminals picked, each once, in the order shown.
     pub(crate) fn picked_labels(&self, strip: DeviceId) -> Vec<String> {
         let mut labels: Vec<String> = Vec::new();
@@ -759,6 +953,8 @@ impl TerminalStripPlanView {
     pub fn show(&mut self, ui: &mut eframe::egui::Ui, writable: bool) -> Vec<ListAction> {
         let mut out = Vec::new();
         self.source.writable = writable;
+        self.source.picked = self.picked_keys();
+        self.clicked = false;
         self.table.row_drop = writable;
         for e in self.table.show(ui, &self.source) {
             if self.source.asks_checks(&e) {
@@ -791,15 +987,21 @@ impl TerminalStripPlanView {
                         out.extend(open_on(row, col).map(ListAction::JoinEnd));
                     }
                 }
-                TableEvent::Commit { .. } | TableEvent::Selected(_) => {}
+                TableEvent::Selected(_) => self.clicked = true,
+                TableEvent::Commit { .. } => {}
             }
         }
         if let Some((key, Some(onto))) = self.table.take_dropped() {
             out.extend(self.dropped(key, onto).map(ListAction::Run));
         }
         if let Some((key, item)) = self.table.take_menu() {
-            self.table.selection.click(key);
-            out.extend(self.source.offered(key).into_iter().nth(item).map(|(_, a)| a));
+            let action = self.source.offered(key).into_iter().nth(item).map(|(_, a)| a);
+            if !self.table.selection.contains(key) {
+                self.table.selection.click(key);
+            }
+            // An item clicked opens what it opens where it stood; one picked with the keyboard, under the ribbon's button.
+            let at = ui.input(|i| if i.pointer.any_click() { i.pointer.interact_pos() } else { None });
+            out.extend(action.map(|a| if let ListAction::Terminals(run, _) = a { ListAction::Terminals(run, at) } else { a }));
         }
         out
     }

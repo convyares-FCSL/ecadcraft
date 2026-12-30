@@ -1,9 +1,10 @@
-//! Wiring's tabs: Wires, Cables and Potentials.
+//! Wiring's tabs: Wires, Cables, Connectors and Potentials.
 
 use super::devices::DEVICES;
-use super::lists::{DELETE_ROW, DUPLICATE_ROW, EXPORT, GO_TO_PAGE, REPORT_GROUP, REPORT_UPDATE, SHOW_COLUMNS};
+use super::lists::{DELETE_ROW, DUPLICATE_ROW, EXPORT, GO_TO_PAGE, PLAIN, REPORT_GROUP, REPORT_UPDATE, SHOW_COLUMNS};
 use super::*;
 use crate::commands::reach::Reach;
+use ecad_electrical::cables::commands::core_edit::Grouping;
 use ecad_electrical::lists::columns::ListKind;
 
 /// What a Cables ribbon button does.
@@ -17,6 +18,8 @@ pub enum CableRun {
     AddCore,
     /// Mark the picked core of a cable with a type spare (it stays one of the type's cores).
     Spare,
+    /// Put the picked cores in a pair or a group together, or take them out of theirs.
+    Together(Grouping),
 }
 
 impl CableRun {
@@ -27,6 +30,7 @@ impl CableRun {
             CableRun::Assign => Command("cableslash"),
             CableRun::Swap | CableRun::AddCore => Command("cableedit"),
             CableRun::Spare => Command("setprop"),
+            CableRun::Together(_) => Command("coreedit"),
         }
     }
 }
@@ -36,13 +40,14 @@ pub(super) fn groups(tab: Tab) -> &'static [Group] {
     match tab {
         Tab::Wires => WIRES,
         Tab::Cables => CABLES,
+        Tab::Connectors => PLAIN,
         Tab::Potentials => POTENTIALS,
         _ => DEVICES,
     }
 }
 
 /// Every tab's groups.
-pub(crate) const TABS: &[&[Group]] = &[WIRES, CABLES, POTENTIALS];
+pub(crate) const TABS: &[&[Group]] = &[WIRES, CABLES, PLAIN, POTENTIALS];
 
 pub(crate) const FIX_NUMBER: Button = b("Fix number", Icon::Number, None, Run::Action("wire.fix"));
 
@@ -71,10 +76,10 @@ const WIRES_NUMBER: Group = g(
 const WIRES_DATA: Group = g("Data", 2, &[b("Import", Icon::Folder, None, Run::Shell(ShellRun::ImportList(ListKind::Wires))), EXPORT], &[]);
 
 /// Wiring ▸ Cables: the cable picked, or a new one.
-const CABLES: &[Group] = &[CABLE, GO_TO_PAGE, SHOW_COLUMNS, CABLES_DATA, REPORT_GROUP];
+const CABLES: &[Group] = &[CABLE, CORES, GO_TO_PAGE, SHOW_COLUMNS, CABLES_DATA, REPORT_GROUP];
 
 /// [`CABLES`] once a page shows the cable list.
-pub const CABLES_ON_PAGE: &[Group] = &[CABLE, GO_TO_PAGE, SHOW_COLUMNS, CABLES_DATA, REPORT_UPDATE];
+pub const CABLES_ON_PAGE: &[Group] = &[CABLE, CORES, GO_TO_PAGE, SHOW_COLUMNS, CABLES_DATA, REPORT_UPDATE];
 
 const CABLE: Group = g(
     "Cable",
@@ -87,6 +92,18 @@ const CABLE: Group = g(
         in_panel(DUPLICATE_ROW),
         more("Mark spare", Icon::Minus, Run::Shell(ShellRun::Cable(CableRun::Spare))),
         more("Swap ends", Icon::Mirror, Run::Shell(ShellRun::Cable(CableRun::Swap))),
+    ],
+    &[],
+);
+
+/// The cores picked in the Cores table.
+const CORES: Group = g(
+    "Cores",
+    3,
+    &[
+        b("Pair", Icon::CableBundle, None, Run::Shell(ShellRun::Cable(CableRun::Together(Grouping::Pair)))),
+        b("Group", Icon::WireSet, None, Run::Shell(ShellRun::Cable(CableRun::Together(Grouping::Group)))),
+        b("Ungroup", Icon::Disconnect, None, Run::Shell(ShellRun::Cable(CableRun::Together(Grouping::None)))),
     ],
     &[],
 );

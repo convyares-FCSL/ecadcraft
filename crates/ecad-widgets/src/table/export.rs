@@ -35,8 +35,8 @@ pub enum Value {
 pub fn grid<S: TableSource>(name: &str, src: &S, columns: &[Column], keys: &[S::Key], words: &Words) -> Grid {
     let value = |k: S::Key, c: &Column| {
         let cell = src.cell(k, c.id);
-        let number = if let Cell::Number(v, unit) = &cell { number_text(*v, "").parse().ok().map(|n| Value::Number(n, unit)) } else { None };
-        number.unwrap_or_else(|| Value::Text(cell.text(words).into_owned()))
+        let number = if let Cell::Number(v, unit) = &cell { number_text(*v, "").parse().ok().map(|n| (n, *unit)) } else { src.number(k, c.id) };
+        number.map(|(n, unit)| Value::Number(n, unit)).unwrap_or_else(|| Value::Text(cell.text(words).into_owned()))
     };
     Grid {
         name: name.to_string(),

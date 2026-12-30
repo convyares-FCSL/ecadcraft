@@ -18,7 +18,7 @@
 //! | the same | the wiring rows ([`miswired`]) of the devices with two points on it, and of those that had such a row |
 //! | the same | the supplies that go nowhere: at the devices touched, and at those whose last trace visited a net it changed (the nets are kept) |
 //! | the same | the signals between two supplies ([`signals`]): at the slots touched, and at those whose last trace visited a net it changed; their rows when those signals changed, or a net of the returns they run between |
-//! | the same | the test pulses ([`pulses`]): of the devices touched that give or expect one, and of those whose last trace visited a net it changed |
+//! | the same | the test pulses ([`pulses`]): of the devices touched that give or expect one, and of those whose last trace visited a net it changed or one at a PLC slot touched |
 //! | the same | the potentials joined on a strip: at that net, and at those whose last trace visited it |
 //! | the same | the terminals not linked: at the strips on the changed nets, and at those whose last trace visited one |
 //! | the same | the devices whose rated voltage is held against their supply: at the devices touched, and at those whose last trace visited a net it changed |
@@ -337,6 +337,8 @@ impl Check {
             | Kind::SignalNoReturn
             | Kind::PulsesJoined
             | Kind::PulseUnexpected
+            | Kind::PulseMissing
+            | Kind::PulseAtStandardInput
             | Kind::NeutralEarth
             | Kind::ConnectorPinTwoWires
             | Kind::ConnectorFamily
@@ -1283,6 +1285,16 @@ impl Scope {
                 self.devices.extend(crate::references::devices::read::with_tables(doc));
             }
             // How cables are drawn: a cable drawn as text has no slash to check.
+            // The numbers stored on the cores of cables show, or do no more.
+            Effect::Prop { object: ObjectRef::Project | ObjectRef::Standard, key, .. }
+                if key.raw == ecad_model::connectivity::wiring::NUMBER_CORES_KEY =>
+            {
+                self.relocate = true;
+                let numbered = |w: &ecad_model::WireId| doc.wires().get(w).is_some_and(|x| x.number.is_some());
+                for w in doc.cables().values().flat_map(|c| c.cores.iter().filter_map(|m| m.wire())).filter(numbered) {
+                    self.node(doc, Node::Wire(w));
+                }
+            }
             Effect::Prop { object: ObjectRef::Project | ObjectRef::Standard, key, .. } if key.raw == crate::defaults::wires::CABLE_FORM.key => {
                 self.relocate = true;
                 self.cables.extend(doc.cables().keys().copied());
@@ -1363,6 +1375,8 @@ impl Scope {
             // A cable type's cores, diameter, shield and armour reach its users' rows.
             Effect::Style { catalogue: ecad_model::StyleCatalogue::Cable, id, .. } => {
                 self.cables.extend(crate::styles::cable::users(doc, id));
+                // The size its cores have is one a terminal takes or not.
+                self.wires.extend(wire_fits::of_cable_type(doc, id));
             }
             // A PLC part's terminals say what the channels of its slots return to.
             Effect::Style { catalogue: ecad_model::StyleCatalogue::PlcPart, .. } => {

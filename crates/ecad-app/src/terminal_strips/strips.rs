@@ -13,7 +13,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use ecad_electrical::reports::kept::ReportModels;
 use ecad_electrical::terminal_strips::strip_model::StripData;
 use ecad_model::DeviceId;
-use ecad_widgets::table::{Align, Cell, Changed, Column, ColumnId, Holds, Table, TableEvent, TableSource, Width};
+use ecad_widgets::table::{Align, Cell, Changed, Column, ColumnId, Holds, MenuItem, Table, TableEvent, TableSource, Width};
+
+use crate::commands::ribbon::{RowRun, TerminalsPart, TerminalsRun};
+use crate::workspace::ListAction;
 
 pub const TAG: ColumnId = ColumnId(0);
 pub const DESCRIPTION: ColumnId = ColumnId(1);
@@ -61,6 +64,9 @@ struct StripRow {
     jumper_bars: usize,
     accessories: usize,
     spare: usize,
+    /// Whether a page draws a terminal of it, and whether it is on a panel.
+    drawn: bool,
+    on_panel: bool,
 }
 
 impl StripRow {
@@ -78,6 +84,8 @@ impl StripRow {
             jumper_bars: a.jumper_bars.len(),
             accessories,
             spare: s.spare + s.spare_pe,
+            drawn: s.rows.iter().any(|r| r.connection_point.is_some()),
+            on_panel: crate::workspace::rows::on_panel(doc, s.component).is_some(),
         }
     }
 }
@@ -89,12 +97,66 @@ pub struct StripsSource {
     keys: Vec<DeviceId>,
     rows: BTreeMap<DeviceId, StripRow>,
     checks: crate::checks::column::RowChecks,
+    /// Whether the project can be edited, and the strips picked: what a row's menu goes by.
+    writable: bool,
+    picked: BTreeSet<DeviceId>,
 }
 
 impl crate::checks::column::Checked for StripsSource {
     crate::checks::column::kept!();
     fn about(&self, key: DeviceId) -> Vec<About> {
         vec![About::Device(key)]
+    }
+}
+
+/// A strip's menu, in order.
+const MENU: [TerminalsRun; 9] = [
+    TerminalsRun::AddLast,
+    TerminalsRun::Plan,
+    TerminalsRun::Row(TerminalsPart::Strip, RowRun::ItsPage),
+    TerminalsRun::Row(TerminalsPart::Strip, RowRun::OnPanel),
+    TerminalsRun::Renumber,
+    TerminalsRun::PlaceByRule,
+    TerminalsRun::Row(TerminalsPart::Strip, RowRun::Duplicate),
+    TerminalsRun::Properties,
+    TerminalsRun::Row(TerminalsPart::Strip, RowRun::Delete),
+];
+
+impl StripsSource {
+    /// Strip `c`'s terminal plan page.
+    pub(crate) fn plan_of(&self, c: DeviceId) -> Option<ecad_model::PageId> {
+        self.rows.get(&c)?.plan.as_ref().map(|(_, pg)| *pg)
+    }
+
+    /// `run` in strip `c`'s menu: its words, why it can't run on the strips picked, and its key.
+    fn item(&self, run: TerminalsRun, c: DeviceId) -> MenuItem {
+        use RowRun::{Delete, Duplicate, ItsPage, OnPanel};
+        use TerminalsPart::Strip;
+        let row = self.rows.get(&c);
+        let several = self.picked.len() > 1 && self.picked.contains(&c);
+        let one = |why: Option<&'static str>| if several { Some(tr!("workspace.rows.pick_one_row")) } else { why };
+        let edit = |why: Option<&'static str>| if self.writable { why } else { Some(crate::text::label(crate::commands::actions::READ_ONLY)) };
+        let (label, greyed, key) = match run {
+            TerminalsRun::AddLast => (tr!("terminal_strips.menu.add_a_terminal"), edit(one(None)), None),
+            TerminalsRun::Plan => {
+                let none = self.plan_of(c).is_none().then(|| tr!("terminal_strips.edit.no_plan_page"));
+                (tr!("terminal_strips.menu.go_to_its_plan"), one(none), None)
+            }
+            TerminalsRun::Row(Strip, ItsPage) => {
+                let none = row.is_none_or(|r| !r.drawn).then(|| tr!("workspace.rows.device_not_drawn"));
+                (tr!("cables.list.go_to_its_page"), one(none), None)
+            }
+            TerminalsRun::Row(Strip, OnPanel) => {
+                let none = row.is_none_or(|r| !r.on_panel).then(|| tr!("workspace.rows.not_on_a_panel"));
+                (tr!("terminal_strips.menu.go_to_its_panel"), one(none), None)
+            }
+            TerminalsRun::Renumber => (tr!("checks.panel.renumber"), edit(one(None)), None),
+            TerminalsRun::PlaceByRule => (tr!("shell.ribbon.place_by_rule"), edit(None), None),
+            TerminalsRun::Row(Strip, Duplicate) => (tr!("commands.actions.duplicate"), edit(None), Some("action.duplicate")),
+            TerminalsRun::Row(Strip, Delete) => (tr!("commands.actions.delete"), edit(None), Some("action.delete")),
+            _ => (tr!("commands.actions.properties"), one(None), None),
+        };
+        MenuItem { label: label.to_string(), greyed: greyed.map(str::to_string), key: key.and_then(crate::shell::keymap::first_words) }
     }
 }
 
@@ -133,6 +195,14 @@ impl TableSource for StripsSource {
             SPARE => Cell::Number(r.spare as f64, ""),
             _ => Cell::Empty,
         }
+    }
+
+    fn has_row_menu(&self) -> bool {
+        true
+    }
+
+    fn row_menu(&self, key: DeviceId) -> Vec<MenuItem> {
+        MENU.into_iter().map(|run| self.item(run, key)).collect()
     }
 
     fn row_label(&self, key: DeviceId, _: &ecad_widgets::table::Words) -> String {
@@ -210,24 +280,37 @@ impl StripsView {
         if one.is_some_and(|c| many.contains(&c)) { many } else { one.into_iter().collect() }
     }
 
-    /// Draw the list. Returns whether the person picked another strip this frame, and the plan page
-    /// to show when its go-to was clicked.
-    pub fn show(&mut self, ui: &mut eframe::egui::Ui) -> (bool, Option<ecad_model::PageId>) {
-        let mut go = None;
+    /// Draw the list. Returns whether the person picked a strip this frame, the one shown too, and what the list asks for: the plan page
+    /// whose go-to was clicked, or an item of a strip's menu.
+    pub fn show(&mut self, ui: &mut eframe::egui::Ui, writable: bool) -> (bool, Vec<ListAction>) {
+        let (mut out, mut clicked) = (Vec::new(), false);
+        self.source.writable = writable;
+        if self.source.picked != *self.table.selection.keys() {
+            self.source.picked.clone_from(self.table.selection.keys());
+        }
         for e in self.table.show(ui, &self.source) {
             if self.source.asks_checks(&e) {
                 continue;
             }
             match e {
                 TableEvent::Export(what) => crate::workspace::export(ui, what),
-                TableEvent::GoTo { key, .. } => go = self.source.rows.get(&key).and_then(|r| r.plan.as_ref().map(|(_, pg)| *pg)),
+                TableEvent::Selected(_) => clicked = true,
+                TableEvent::GoTo { key, .. } => {
+                    out.extend(self.source.plan_of(key).map(|pg| ListAction::GoTo(pg, ecad_model::Pt::default())));
+                }
                 _ => {}
             }
         }
+        if let Some((key, item)) = self.table.take_menu() {
+            if !self.table.selection.contains(key) {
+                self.table.selection.click(key);
+            }
+            out.extend(MENU.get(item).map(|run| ListAction::Terminals(*run, None)));
+        }
         let now = self.selected();
-        let picked = now != self.shown && self.shown.is_some();
+        let picked = clicked || (now != self.shown && self.shown.is_some());
         self.shown = now;
-        (picked, go)
+        (picked, out)
     }
 }
 

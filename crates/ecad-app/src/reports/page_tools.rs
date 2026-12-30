@@ -82,7 +82,9 @@ impl App {
                 Lists::Wires(_) | Lists::WireTypes(_) => ListsView::Wires,
                 Lists::Cables(_) | Lists::CableTypes(_) => ListsView::Cables,
                 Lists::Fuses(_) | Lists::Devices(_) => ListsView::Devices,
-                Lists::Parts(_) => ListsView::Reports,
+                // A page whose list names devices is the parts list's, as on the list's own head.
+                Lists::Parts(ref c) if crate::reports::list::names_devices(c) => ListsView::Reports,
+                Lists::Parts(_) => ListsView::PurchaseList,
                 Lists::ConnectorPins(_) => ListsView::Connectors,
                 Lists::Terminals(_) => ListsView::TerminalList,
                 Lists::PlcChannels(_) => ListsView::IoList,

@@ -32,6 +32,7 @@ const ECAD_COMMANDS: &[&str] = &[
     "setprop",
     "cableadd",
     "cabletakeoff",
+    "coreedit",
     "place",
     "symbols",
     "deviceoutline",

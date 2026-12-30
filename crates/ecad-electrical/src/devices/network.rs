@@ -2,10 +2,11 @@
 //! one address given twice on one network, a port with two cables, and a cable at a port that is gone. The data is [`ecad_model::objects::network`].
 
 use ecad_model::naming::numbering::Places;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_model::objects::network::{AddressForm, NetworkConnection, NetworkType, port_key};
-use ecad_model::{CableId, DeviceId, Document};
+use ecad_model::objects::plc::PlcType;
+use ecad_model::{CableId, DeviceId, DeviceType, Document};
 
 use crate::checks::{About, Check, Fill, Kind, Object, Sentence};
 
@@ -15,6 +16,31 @@ const NAMED: usize = 3;
 /// The network connections of device `c`, in order.
 pub fn connections(doc: &Document, c: DeviceId) -> &[NetworkConnection] {
     doc.devices().get(&c).map(|d| d.network_connections.as_slice()).unwrap_or_default()
+}
+
+/// Whether a slot of type `t` is what joins its node to a network: a CPU, a bus coupler or a communication slot.
+pub fn is_on_networks(t: &PlcType) -> bool {
+    matches!(t, PlcType::Cpu(_) | PlcType::Coupler | PlcType::Communication(_))
+}
+
+/// The network connections a new device of type `t` starts with: a CPU, a bus coupler and a communication slot are on one
+/// network, any other says so itself. No type states which or how many, so it is one, of the type most connections of the
+/// project have, and with none to go by its network is blank. IO-Link is not counted: it runs from a master to one device.
+pub fn starting(doc: &Document, t: &DeviceType) -> Vec<NetworkConnection> {
+    let DeviceType::PlcSlot(slot) = t else { return Vec::new() };
+    if !is_on_networks(&slot.plc_type) {
+        return Vec::new();
+    }
+    let mut counts: BTreeMap<NetworkType, usize> = BTreeMap::new();
+    for (d, i) in doc.network_connections() {
+        let network = connections(doc, d).get(i).and_then(|x| x.network);
+        if let Some(n) = network.filter(|n| *n != NetworkType::IoLink) {
+            *counts.entry(n).or_default() += 1;
+        }
+    }
+    // Of two as common, the first in the list of types.
+    let network = counts.into_iter().rev().max_by_key(|(_, n)| *n).map(|(t, _)| t);
+    vec![NetworkConnection { network, ..NetworkConnection::default() }]
 }
 
 /// The network connections of node `r`: its slots', by slot number.

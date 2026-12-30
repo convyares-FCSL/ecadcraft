@@ -194,6 +194,7 @@ fn edit_lines_follow_the_column() {
         safe: None,
         safe_default: None,
         safe_fixed: None,
+        test_pulse: None,
         safety: None,
         range: None,
         signal: None,

@@ -586,6 +586,28 @@ pub fn net_number(doc: &Document, net: &NetData) -> Option<String> {
     lower_fixed(net).or_else(|| kept_of(doc, net))
 }
 
+/// The number a person sees `net` by ([`net_number`]): not one that only a cable's core has while the project does not number
+/// cores ([`own_number`]).
+pub fn number_seen(doc: &Document, net: &NetData) -> Option<String> {
+    if net.numbers.is_empty() {
+        return None;
+    }
+    net_number(doc, seen(doc, net)?.as_ref())
+}
+
+/// The fixed numbers a person sees on `net`, as [`number_seen`].
+pub fn fixed_seen(doc: &Document, net: &NetData) -> Vec<String> {
+    seen(doc, net).map(|n| n.fixed.keys().cloned().collect()).unwrap_or_default()
+}
+
+/// `net` with the wires whose numbers are shown; `None` when it has none.
+pub fn seen<'a>(doc: &Document, net: &'a NetData) -> Option<Cow<'a, NetData>> {
+    if Numbering::of(doc).cores {
+        return Some(Cow::Borrowed(net));
+    }
+    without_cores(doc, Cow::Borrowed(net))
+}
+
 /// Whether the net's number is fixed by hand.
 pub fn net_fixed(net: &NetData) -> bool {
     !net.fixed.is_empty()
@@ -822,6 +844,13 @@ fn unit_of(net: &NetData, id: WireId, w: &crate::objects::wire::Wire) -> NetData
     u
 }
 
+/// The number stored on wire `c`, where it has one to show: a cable's core has none while the project does not number cores
+/// ([`Numbering::cores`]), and what is stored on it comes back when it does.
+pub fn own_number(doc: &Document, c: WireId) -> Option<&str> {
+    let n = doc.wires.get(&c)?.number_text()?;
+    (!is_core(doc, c) || Numbering::of(doc).cores).then_some(n)
+}
+
 /// The number each wire of `net` shows ([`wire_number`]), the net's groups worked out once for all of them.
 pub fn shown_on(doc: &Document, net: &NetData) -> Vec<(WireId, String)> {
     let run = |c: &WireId| doc.wires.get(c).is_some_and(|w| w.busbar.is_some());
@@ -831,9 +860,7 @@ pub fn shown_on(doc: &Document, net: &NetData) -> Vec<(WireId, String)> {
             .filter_map(|u| Some((net_number(doc, &u)?, u)))
             .flat_map(|(n, u)| u.wires.iter().filter(|c| !run(c)).map(|c| (*c, n.clone())).collect::<Vec<_>>())
             .collect(),
-        NumberBy::Conductor => {
-            net.wires.iter().filter(|c| !run(c)).filter_map(|c| Some((*c, doc.wires.get(c)?.number_text()?.to_string()))).collect()
-        }
+        NumberBy::Conductor => net.wires.iter().filter(|c| !run(c)).filter_map(|c| Some((*c, own_number(doc, *c)?.to_string()))).collect(),
     }
 }
 
@@ -851,7 +878,7 @@ pub fn wire_number(doc: &Document, c: WireId) -> Option<String> {
                 .and_then(|n| conn.net(n))
                 .and_then(|n| units(doc, n).into_iter().find(|u| u.wires.contains(&c)).and_then(|u| net_number(doc, &u)))
         }
-        NumberBy::Conductor => doc.wires.get(&c).and_then(|w| w.number_text()).map(str::to_string),
+        NumberBy::Conductor => own_number(doc, c).map(str::to_string),
     }
 }
 

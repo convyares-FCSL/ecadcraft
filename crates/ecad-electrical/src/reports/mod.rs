@@ -493,6 +493,8 @@ pub struct CableRow {
     pub members: Vec<WireId>,
     /// Their stored core labels, in member order.
     pub member_cores: Vec<Option<String>>,
+    /// The size of each of its cores that has a label and a size known, by the label in capitals.
+    pub core_sizes: BTreeMap<String, String>,
     /// The last member of each core chain (its To), aligned with `members`.
     pub tails: Vec<WireId>,
     /// Per member, whether its wire runs From-last (its end B is the cable's From end).
@@ -1229,8 +1231,7 @@ impl Table {
     pub fn sheet(&self, name: &str) -> crate::lists::xlsx::Sheet {
         use crate::lists::xlsx::{Sheet, Value};
         let value = |i: usize, c: &Cell| {
-            let unit = self.units.get(i).copied().flatten().filter(|_| c.text.starts_with(|c: char| c.is_ascii_digit()));
-            let number = unit.and_then(|u| Some((c.text.strip_suffix(u).unwrap_or(&c.text).trim_end().parse::<f64>().ok()?, u)));
+            let number = number_in(self.units.get(i).copied().flatten(), &c.text);
             number.map_or_else(|| Value::Text(c.text.clone()), |(n, u)| Value::Number(n, u))
         };
         Sheet {
@@ -1239,6 +1240,12 @@ impl Table {
             rows: self.rows.iter().map(|r| r.iter().enumerate().map(|(i, c)| value(i, c)).collect()).collect(),
         }
     }
+}
+
+/// The number `text` reads in a column of `unit`, and that unit; none for a column of words, or a value with another unit.
+pub fn number_in(unit: Option<&'static str>, text: &str) -> Option<(f64, &'static str)> {
+    let unit = unit.filter(|_| text.starts_with(|c: char| c.is_ascii_digit()))?;
+    Some((text.strip_suffix(unit).unwrap_or(text).trim_end().parse().ok()?, unit))
 }
 
 /// A column of a report table, by what it shows (the wire report's `WireColumn`, the cable report's

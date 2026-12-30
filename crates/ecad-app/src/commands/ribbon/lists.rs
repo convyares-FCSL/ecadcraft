@@ -106,3 +106,9 @@ pub(crate) const REPORT_UPDATE: Group = g("Report", 1, &[b("Update page", Icon::
 
 /// The labels of the whole project, for the label printer.
 pub(crate) const LABELS: Button = b("Labels", Icon::Number, None, Run::Shell(ShellRun::Labels));
+
+/// A list that is read only (Terminals ▸ Terminal list and Wiring ▸ Connectors): its row's drawing, the list and its page.
+pub(crate) const PLAIN: &[Group] = &[GO_TO, SHOW_COLUMNS, DATA, REPORT_GROUP];
+
+/// [`PLAIN`] once a page shows the list.
+pub const PLAIN_ON_PAGE: &[Group] = &[GO_TO, SHOW_COLUMNS, DATA, REPORT_UPDATE];

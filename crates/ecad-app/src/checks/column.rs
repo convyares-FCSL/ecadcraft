@@ -183,7 +183,9 @@ impl App {
                 }
                 ListsView::Power if tab == Tab::Heat => follow(&mut r.power.heat_table, &mut r.power.heat, doc, marks),
                 ListsView::Power => follow(&mut r.power.table, &mut r.power.current, doc, marks),
-                ListsView::Reports if r.tab == ReportTab::Bom => follow(&mut r.list.parts.table, &mut r.list.parts.source, doc, marks),
+                ListsView::Reports | ListsView::PurchaseList if r.tab == ReportTab::Bom => {
+                    follow(&mut r.list.parts.table, &mut r.list.parts.source, doc, marks)
+                }
                 _ => None,
             };
             asked = asked.or(of);

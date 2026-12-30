@@ -789,7 +789,7 @@ fn a_release_writes_the_terminal_block_plan_and_cable_schedule() {
     assert_eq!(lines.count(), 3, "{plan}");
     let schedule = read("cable schedule");
     let rows: Vec<&str> = schedule.lines().collect();
-    assert_eq!(rows[0].trim_start_matches('\u{feff}'), "Cable,Cable type,Cores offered,Core,State,Wire number,From,To");
+    assert_eq!(rows[0].trim_start_matches('\u{feff}'), "Cable,Cable type,Cores offered,Core,Size,State,Wire number,From,To");
     assert_eq!(rows.len(), 1 + 4, "{schedule}");
     let spare = rows.iter().find(|r| r.contains(",spare,")).unwrap();
     assert!(spare.ends_with("spare,,,"), "a spare core: no wire, from or to: {spare}");

@@ -176,11 +176,12 @@ fn the_inspector_lists_a_devices_part_set() {
     assert!(h.query_by_id(ecad_app::inspector::PARTS).is_none());
 }
 
-/// The Parts list's own Copy as CSV copies the shown rows and says so (bottom bar, screen reader).
+/// Export ▸ CSV on the Parts list copies the shown rows and says so (bottom bar, screen reader).
 #[test]
-fn copy_as_csv_says_what_it_copied() {
+fn export_as_csv_says_what_it_copied() {
     let mut h = fixture(None);
-    h.get_by_label("Copy as CSV").click();
+    crate::shell::on_the_demo::ribbon(&mut h, "Export");
+    crate::shell::on_the_demo::button(&h, "CSV").click();
     h.run_steps(3);
     let said = ecad_widgets::live::last(&h.ctx).unwrap_or_default();
     assert!(said.ends_with("copied to the clipboard as CSV"), "{said}");

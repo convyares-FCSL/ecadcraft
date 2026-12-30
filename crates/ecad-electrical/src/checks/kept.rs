@@ -733,6 +733,11 @@ impl Checks {
             .flat_map(|c| [Key::DeadEnd(c), Key::Reversed(c), Key::Poles(c), Key::Supply(c), Key::Signals(c), Key::Pulses(c)])
             .collect();
         traced.extend(changed.iter().filter_map(|n| self.traced_by.get(n)).flatten().copied());
+        // What a PLC channel says of itself is read by the pulses that come to it.
+        let slots = scope.devices.iter().filter(|c| crate::plc::edit::slot_of(doc, **c).is_some());
+        let at_slots = slots.flat_map(|c| doc.connection_points_of(*c)).filter_map(|(t, _)| conn.net_of_connection_point(t));
+        let pulses = at_slots.filter_map(|n| self.traced_by.get(&n)).flatten().filter(|k| matches!(k, Key::Pulses(_)));
+        traced.extend(pulses.copied());
         traced.extend(nets.iter().filter_map(|id| conn.net(*id)).flat_map(|n| strips_on(doc, n)).map(Key::StripLinks));
         traced.extend(naming.iter().filter(|k| {
             matches!(k, Key::Miswired(_) | Key::DeadEnd(_) | Key::Reversed(_) | Key::Poles(_) | Key::Supply(_) | Key::StripLinks(_) | Key::Pulses(_))

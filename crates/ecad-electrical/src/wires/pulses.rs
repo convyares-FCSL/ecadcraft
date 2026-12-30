@@ -2,8 +2,45 @@
 
 use std::collections::BTreeSet;
 
-use ecad_model::objects::test_pulse::{PulseUse, TestPulse};
+use ecad_model::objects::test_pulse::{PointPulse, PulseUse, TestPulse};
 use ecad_model::{ConnectionPointId, DeviceId, Document, Node, PotentialId};
+
+use crate::checks::{About, Fill, Sentence};
+
+/// What a connection point or a channel does with its test pulse, as a list and a panel show it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Shown {
+    pub pulse_use: PulseUse,
+    pub name: String,
+    /// The device that sends it, by its tag, when that is another one than its own; no tag when it is no longer in the project.
+    pub from: Option<(DeviceId, Option<String>)>,
+}
+
+impl Shown {
+    pub fn of(doc: &Document, p: &PointPulse) -> Shown {
+        let tag = |d: DeviceId| doc.devices().contains_key(&d).then(|| crate::devices::tags::tag_words(doc, d));
+        Shown { pulse_use: p.pulse_use, name: p.name.to_string(), from: p.from.map(|d| (d, tag(d))) }
+    }
+
+    /// `gives T1`, `expects T1 of -K3`.
+    pub fn said(&self) -> Sentence {
+        let pulse = match &self.from {
+            Some((d, Some(tag))) => {
+                Sentence::new("{pulse} of {device}").with("pulse", self.name.clone()).with("device", Fill::name(About::Device(*d), tag.clone()))
+            }
+            Some((_, None)) | None => Sentence::subject(self.name.clone()),
+        };
+        match self.pulse_use {
+            PulseUse::Gives => Sentence::new("gives {pulse}").with("pulse", pulse),
+            PulseUse::Expects => Sentence::new("expects {pulse}").with("pulse", pulse),
+        }
+    }
+}
+
+/// What channel `index` of slot `slot` says of a test pulse.
+pub fn of_channel(doc: &Document, slot: DeviceId, index: u32) -> Option<Shown> {
+    crate::plc::edit::slot_of(doc, slot)?.channel(index)?.test_pulse.as_ref().map(|p| Shown::of(doc, p))
+}
 
 /// What device `c` says of test pulses: each pulse, whether it is given or expected, and the point it is at. A channel's is its
 /// first point; one not drawn has none.
@@ -35,6 +72,12 @@ fn given(doc: &Document) -> impl Iterator<Item = (TestPulse, Option<ConnectionPo
 pub fn known(doc: &Document) -> BTreeSet<TestPulse> {
     let named = doc.settings().wiring.potentials.iter().filter_map(|p| p.test_pulse.clone());
     given(doc).map(|(p, _)| p).chain(named).collect()
+}
+
+/// Every name a point, a channel or a potential says of a pulse, given or expected.
+pub fn names(doc: &Document) -> BTreeSet<String> {
+    let named = doc.settings().wiring.potentials.iter().filter_map(|p| p.test_pulse.as_ref()).map(|p| p.name.to_string());
+    doc.devices().keys().flat_map(|c| said(doc, *c)).map(|(p, ..)| p.name.to_string()).chain(named).collect()
 }
 
 /// The pulses that outputs drawn on the nets of potential `p` give: with one, the potential's own is not read.

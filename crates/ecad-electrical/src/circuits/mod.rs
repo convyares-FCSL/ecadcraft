@@ -205,14 +205,11 @@ impl RatedSubject {
     pub fn fill(self, doc: &Document) -> crate::checks::Fill {
         use crate::checks::Fill;
         match self {
-            RatedSubject::Wire(c) => doc
-                .wires()
-                .get(&c)
-                .and_then(|x| x.number_text())
+            RatedSubject::Wire(c) => ecad_model::connectivity::wiring::own_number(doc, c)
                 .map(str::to_string)
                 .or_else(|| {
                     let conn = doc.connectivity();
-                    conn.net_of_conductor(c).and_then(|n| conn.net(n)).and_then(|n| ecad_model::connectivity::wiring::net_number(doc, n))
+                    conn.net_of_conductor(c).and_then(|n| conn.net(n)).and_then(|n| ecad_model::connectivity::wiring::number_seen(doc, n))
                 })
                 .map_or(Fill::own(Fill::Word("wire")), Fill::own),
             RatedSubject::Cable(k) => Fill::own(crate::cables::cable_title(doc, k)),

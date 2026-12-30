@@ -155,6 +155,7 @@ fn project_plc_shows_the_node_the_slot_and_its_signal_list() {
             "Unit",
             "Safe state",
             "Safety",
+            "Test pulse",
             "Not used",
             "Terminals",
             "Drives",

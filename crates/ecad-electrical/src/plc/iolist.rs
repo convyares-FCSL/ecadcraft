@@ -36,7 +36,7 @@ pub const NO_SLOTS: &str = "No PLC slots with channels.";
 /// Most targets one wire of a channel names, of the terminals it passes through and again of what it reaches.
 pub(crate) const MAX_TARGETS: usize = 8;
 /// The fields of a row the PLC manager edits, with the command that writes each.
-pub(crate) const EDITABLE: [(&str, &str); 13] = [
+pub(crate) const EDITABLE: [(&str, &str); 14] = [
     ("address", "plcchannel"),
     ("pins", "plcchannel"),
     ("text", "plcchannel"),
@@ -50,6 +50,7 @@ pub(crate) const EDITABLE: [(&str, &str); 13] = [
     ("unit", "plcchannel"),
     ("safety", "plcchannel"),
     ("not_used", "plcchannel"),
+    ("test_pulse", "testpulse"),
 ];
 
 /// What a channel is wired to: another connection point on its nets.
@@ -138,6 +139,8 @@ pub struct Row {
     pub safe_fixed: Option<&'static str>,
     /// Whether it is a safety channel, its own or its slot's (`None`: nobody says).
     pub safety: Option<ChannelSafety>,
+    /// The test pulse it gives or expects.
+    pub test_pulse: Option<crate::wires::pulses::Shown>,
     /// The Test column, always `None` for now.
     pub test: crate::plc::signals::TestState,
 }
@@ -291,6 +294,11 @@ impl Row {
         }
     }
 
+    /// Whether it is stated to be a safety channel, itself or by its slot.
+    pub fn is_safety(&self) -> bool {
+        self.safety == Some(ChannelSafety::Safety)
+    }
+
     /// A spare channel.
     pub fn is_free(&self) -> bool {
         self.state.is_free()
@@ -369,7 +377,7 @@ pub fn rows_of(doc: &Document, plc: &Plc, slot: &SlotData) -> Vec<Row> {
             }
             nets.push(id);
             let mut land =
-                Landed { pins: vec![(*role, pin.clone())], wire: ecad_model::connectivity::wiring::net_number(doc, net), ..Landed::default() };
+                Landed { pins: vec![(*role, pin.clone())], wire: ecad_model::connectivity::wiring::number_seen(doc, net), ..Landed::default() };
             for o in &net.connection_points {
                 let Some(term) = doc.connection_points().get(o) else { continue };
                 if term.device() == Some(slot.id) {
@@ -429,6 +437,7 @@ pub fn rows_of(doc: &Document, plc: &Plc, slot: &SlotData) -> Vec<Row> {
             safe_default,
             safe_fixed: kind.and_then(|k| crate::plc::signals::safe_fixed(k, slot.safety_of(i))),
             safety: slot.safety_of(i),
+            test_pulse: crate::wires::pulses::of_channel(doc, slot.id, i),
             range: ch.and_then(|c| c.range.clone()),
             signal: signal.cloned(),
             mixed,
@@ -570,6 +579,7 @@ impl ReportColumn for ChannelColumn {
             C::Drawn => "Drawn",
             C::ChannelType => "Channel type",
             C::NotUsed => "Marked not used",
+            C::TestPulse => "Test pulse",
             C::TerminalsFrom => "Terminals",
         }
     }
@@ -633,6 +643,7 @@ fn cell_of(c: ChannelColumn, r: &Row, lang: Language) -> Cell {
         C::Drawn => yes(r.drawn),
         C::ChannelType => Cell::ok(r.signal.as_ref().map(|s| crate::plc::signals::kind_code(s.kind())).unwrap_or_default()),
         C::NotUsed => yes(r.not_used),
+        C::TestPulse => r.test_pulse.as_ref().map(|p| Cell::said(p.said())).unwrap_or_default(),
         C::TerminalsFrom => Cell::word(r.terminals_from.label()),
         C::Node | C::Location | C::Network | C::NetworkAddress | C::Slot | C::SlotTag | C::PlcType | C::Manufacturer | C::ManufacturerPartNo => {
             Cell::default()
@@ -734,7 +745,7 @@ impl ListRows for ChannelColumn {
             }
             by => by.into_iter().collect(),
         };
-        [heading, vec![C::State, C::Typed, C::Drawn, C::ChannelType, C::NotUsed, C::TerminalsFrom]]
+        [heading, vec![C::State, C::Typed, C::Drawn, C::ChannelType, C::NotUsed, C::TestPulse, C::TerminalsFrom]]
     }
 
     fn goes(self, r: &ChannelRow) -> Option<Goes> {
@@ -764,7 +775,7 @@ impl ListRows for ChannelColumn {
             C::Page => 22.0,
             C::Slot => 14.0,
             C::Typed | C::Drawn | C::NotUsed | C::ChannelType | C::PlcType => 18.0,
-            C::Node | C::SlotTag | C::Location | C::State | C::TerminalsFrom => 26.0,
+            C::Node | C::SlotTag | C::Location | C::State | C::TestPulse | C::TerminalsFrom => 26.0,
             C::Network | C::NetworkAddress | C::Manufacturer => 36.0,
             C::ManufacturerPartNo => 50.0,
         })

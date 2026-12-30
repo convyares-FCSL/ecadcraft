@@ -144,6 +144,8 @@ Release ▸ **Checks** is one too.
 The ribbon's groups stand in one order on every list: **Rows**, **Go to**, the list's own groups, **Show** (**Group**,
 **Columns**), **Data** (**Import**, **Export**) and **Report** (**Add to project** or **Update page**, **Labels**). A list has only the
 buttons that do something on it. A group whose name has a small arrow has more in its panel: click the name.
+Terminals ▸ Strips has two lists, so in place of **Rows** and **Go to** it has a group for each thing you work on: **Strip**,
+**Terminal** and **Accessory** ([Terminal strips](terminal-strips.md)).
 
 **Rows** and **Go to** act on what is picked. **Duplicate** and **Delete** take every row picked, in one undo step; the
 others take one row:
@@ -174,7 +176,7 @@ tints the changed cells for a moment.
 A cell that reads `- - -` does not apply to its row: the rating of a terminal strip, the range of a digital input, the cable of a wire that is in none. A
 **blank** cell is still to be filled, or nothing is known for it.
 
-- The page of a list, its print, **Export**, **Copy as CSV** and **Save as Excel…** have `- - -` as the list shows it. A report's `.csv` has a `'` before it, as before any text a spreadsheet could take for a formula. Reading such a file back in takes it as nothing.
+- The page of a list, its print, and **Export** have `- - -` as the list shows it. A report's `.csv` has a `'` before it, as before any text a spreadsheet could take for a formula. Reading such a file back in takes it as nothing.
 - `- - -` is not a value: a search does not find it, and it sorts, groups and filters as a blank does.
 - Where a value can be typed all the same, type it in Properties, and the cell shows it: a push button with a current typed has a rating.
 
@@ -214,7 +216,7 @@ A list wider than its place scrolls sideways: with the bar under its rows, a sid
 the row stays at the left edge. ← and → take the keyboard from cell to cell along a row (in a tree they fold it), Tab goes to the next cell you can
 set, and the list scrolls to the cell.
 
-**Copy as CSV**, **Save as Excel…** and Ctrl+C have the columns shown, in your order. A report page keeps the order of its own.
+**Export** and Ctrl+C have the columns shown, in your order. A report page keeps the order of its own.
 
 What each tab holds: [Devices](devices.md), [Terminal strips](terminal-strips.md), [PLC](plc.md),
 [Wires](wires.md), [Cables](cables.md#the-cable-manager), [Power](power.md), [Reports](reports.md). The project's

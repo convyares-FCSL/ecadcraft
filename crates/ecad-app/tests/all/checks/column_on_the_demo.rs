@@ -90,6 +90,7 @@ fn all_right(h: &mut H) -> Vec<(&'static str, usize)> {
     }
     list!("Devices", L::Devices, |a| &a.panel.devices.source);
     list!("Parts list", L::Reports, |a| &r(a).list.parts.source);
+    list!("Purchase list", L::PurchaseList, |a| &r(a).list.parts.source);
     list!("Wires", L::Wires, |a| &r(a).wires.source);
     list!("Cables", L::Cables, |a| &r(a).cables.source);
     out.push(("Cores", right(h, "Cores", |a| &r(a).cables.cores)));

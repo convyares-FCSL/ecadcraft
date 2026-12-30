@@ -109,6 +109,10 @@ pub trait PlainRows: ListColumn + ReportColumn {
     fn words() -> Words;
     /// What each row of the list worked out is.
     fn at(of: &RowsOf) -> Vec<RowAt>;
+    /// The columns it opens with besides those of the ready-made report, by what the list has.
+    fn also_opens(_: &RowsOf) -> &'static [Self] {
+        &[]
+    }
     /// How wide the column is at first.
     fn wide(self) -> f32;
     /// What the column holds, by which it stands. A list that reads across, clamp to clamp or socket to plug, keeps its
@@ -141,6 +145,7 @@ pub struct PlainList<C: PlainRows> {
     pub at: Vec<RowAt>,
     /// The columns it opens with, and what it is grouped by then: the ready-made report's.
     opens: Vec<C>,
+    also_opens: &'static [C],
     opens_by: Option<C>,
     seen: Option<(u64, u64)>,
     /// It is shown: kept in step only then.
@@ -162,6 +167,7 @@ impl<C: PlainRows> Default for PlainList<C> {
             at: Vec::new(),
             opens_by: ready_made.as_ref().and_then(|c| c.group.as_ref()).map(|g| g.field),
             opens: ready_made.into_iter().flat_map(|c| c.columns).map(|c| c.field).collect(),
+            also_opens: &[],
             seen: None,
             shown: false,
             wanted: None,
@@ -194,6 +200,7 @@ impl<C: PlainRows> PlainList<C> {
         let names = o.field_names();
         let named = |c: &C| c.field().is_none_or(|f| f.user_no().is_none() || names.contains_key(&f));
         self.source.fields = C::ALL.iter().copied().filter(named).collect();
+        self.also_opens = C::also_opens(&of);
         let last = self.source.fields.iter().rev().copied().find(|c| self.opens.contains(c));
         self.source.cols = self
             .source
@@ -204,7 +211,7 @@ impl<C: PlainRows> PlainList<C> {
                 let wide = if Some(*c) == last { Width::Remainder } else { Width::Initial(c.wide()) };
                 let column = Column::read(Self::id(*c)?.0, title, wide).groupable().holds(c.holds());
                 let column = if C::NAMES.contains(c) { column.stays() } else { column };
-                Some(if self.opens.contains(c) { column } else { column.off_until_ticked() })
+                Some(if self.opens_with(*c) { column } else { column.off_until_ticked() })
             })
             .collect();
         // Before its page, the last of what is its own.
@@ -225,6 +232,10 @@ impl<C: PlainRows> PlainList<C> {
         }
     }
 
+    fn opens_with(&self, c: C) -> bool {
+        self.opens.contains(&c) || self.also_opens.contains(&c)
+    }
+
     /// What it is grouped by.
     pub fn grouped(&self) -> Option<C> {
         self.table.view.group_by().and_then(PlainSource::<C>::field)
@@ -241,7 +252,7 @@ impl<C: PlainRows> PlainList<C> {
         let sort = sort.and_then(|(col, dir)| Some(SortLine { field: PlainSource::<C>::field(col)?, descending: dir == Dir::Desc }));
         // The columns it opens with are no choice: the page then has the ready-made list's own.
         let shown: Vec<C> = self.table.columns_shown(&self.source).into_iter().filter_map(PlainSource::<C>::field).collect();
-        let own = self.source.fields.iter().copied().filter(|c| self.opens.contains(c));
+        let own = self.source.fields.iter().copied().filter(|c| self.opens_with(*c));
         let as_it_opens = shown.iter().copied().eq(own);
         OnScreen {
             search: self.table.query.trim().to_string(),

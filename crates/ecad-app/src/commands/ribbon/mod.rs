@@ -29,18 +29,18 @@ mod view;
 mod wiring;
 
 pub use calculations::CalcRun;
-pub use devices::{DEVICES_ON_PAGE, PARTS_LIST_ON_PAGE, PartsRun, StructureRun};
+pub use devices::{DEVICES_ON_PAGE, PARTS_LIST_ON_PAGE, PURCHASE_LIST_ON_PAGE, PartsRun, StructureRun};
 pub use draw::ReportPageRun;
 pub use library::{ImagesRun, LibraryRun, TITLE_BLOCK_BUILT_IN};
-pub use lists::{RowRun, TableExport};
+pub use lists::{PLAIN_ON_PAGE, RowRun, TableExport};
 pub use panels::{LabelRun, PanelsRun};
 pub use plc::{IO_LIST_ON_PAGE, PlcRun};
 pub use release::{PublishRun, RevisionRun};
-pub use terminals::{PLAIN_ON_PAGE, TerminalsRun};
+pub use terminals::{TerminalsPart, TerminalsRun};
 pub(crate) use view::SIDE_PANELS;
 pub use wiring::{CABLES_ON_PAGE, CableRun, WIRES_ON_PAGE};
 
-use devices::{PARTS_CSV, PARTS_EXCEL};
+use devices::PARTS_CSV_FILE;
 use draw::{MIRRORS, REPORT_CSV, REPORT_EXCEL, WIRE_NUMBERS};
 use lists::{ADD_PAGE, TABLE_CSV, TABLE_EXCEL};
 use panels::{AUTO_PLACE, BOM_REF_LOOKS, TAG_LOOKS};
@@ -158,7 +158,7 @@ pub enum ShellRun {
     Library(LibraryRun),
     /// One of Publish \u{25b8} Revisions' own actions.
     Revision(RevisionRun),
-    /// One of Devices \u{25b8} Parts list's own actions.
+    /// One of Devices \u{25b8} Parts list's and Purchase list's own actions.
     Parts(PartsRun),
     /// One of Devices \u{25b8} Structure's own actions.
     Structure(StructureRun),
@@ -172,7 +172,7 @@ pub enum Menu {
     AutoPlace,
     /// The shown table's rows, as CSV or Excel.
     Export,
-    /// The Parts list as a file, CSV or Excel.
+    /// The same of a list of parts, and the list as a CSV file.
     ExportParts,
     /// The rows of the report page shown, as CSV or Excel.
     ExportReport,
@@ -198,8 +198,8 @@ impl Menu {
                 TableExport::Excel => g("Export", 0, &[TABLE_EXCEL, TABLE_CSV], &[]),
             },
             Menu::ExportParts => match last {
-                TableExport::Copy => g("Export", 0, &[PARTS_CSV, PARTS_EXCEL], &[]),
-                TableExport::Excel => g("Export", 0, &[PARTS_EXCEL, PARTS_CSV], &[]),
+                TableExport::Copy => g("Export", 0, &[TABLE_CSV, TABLE_EXCEL, PARTS_CSV_FILE], &[]),
+                TableExport::Excel => g("Export", 0, &[TABLE_EXCEL, TABLE_CSV, PARTS_CSV_FILE], &[]),
             },
             Menu::ExportReport => match last {
                 TableExport::Copy => g("Export", 0, &[REPORT_CSV, REPORT_EXCEL], &[]),

@@ -339,6 +339,10 @@ between the ports are what the [network page](plc.md#the-network-page) is drawn 
 cable. Two cables at one port is [a row in Checks](checks/devices.md#network-port-with-two-cables), and so is a cable at [a port that is
 gone](checks/devices.md#cable-at-a-network-port-that-is-gone).
 
+A CPU, a bus coupler and a communication slot come with one connection when they are added, at the top of their Properties. Its
+network is the one most connections of the project have, IO-Link not counted, and blank when the project has none yet. Change it,
+add to it or take it away like any other.
+
 **Add a connection** adds one and **Remove** takes it away. Every field may stay blank. Checks says when an address is
 [given twice on one network](checks/devices.md#network-address-given-twice) or is [one that network does not
 have](checks/devices.md#address-its-network-does-not-have). A copy of a device is on the same networks and has no address there yet.
@@ -404,7 +408,7 @@ Only a click opens an address: no command does, so an agent cannot. It can read 
   terminals, all [spare](terminal-strips.md#terminals--strips); a copied PLC slot goes in the next
   free slot of its node, and a copied node takes its slots with it ([PLC](plc.md)). A busbar, a sub-part and a device with
   no numbered tag are not duplicated.
-- **Devices ▸ Parts list** is the bill of materials as a table (see [Reports](reports.md)).
+- **Devices ▸ Parts list** is the bill of materials as a table, and **Devices ▸ Purchase list** what to order (see [Reports](reports.md)).
 - **Devices ▸ Structure** is the project's locations and functions (see [Locations](locations.md)).
 - The device wheel's **Go to contacts** goes to its symbol on another page; it is greyed when
   there is none.
