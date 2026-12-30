@@ -1,11 +1,13 @@
 //! It sets `ECAD_BUILD`, the commit the app is built at, which the ? menu and About ECAD show beside the version, and
-//! `ECAD_VERSION`, both in one ([`build_commit`]).
+//! `ECAD_VERSION`, both in one ([`build_commit`]). `ECAD_BUILT` is when, in seconds since 1970: `SOURCE_DATE_EPOCH` when the
+//! build sets it, so that a build can be made again the same, else now.
 //!
-//! It also joins the release's What's new files (`docs/user/whats-new/*.md`, in name order, without the
-//! README) into `whats_new.md` in `OUT_DIR`, which Home shows, and lists the guides' pictures
+//! It also joins each release's What's new files (`docs/user/whats-new`, without the README) in `whats_new.rs` in
+//! `OUT_DIR`, which Home shows, and lists the guides' pictures
 //! (`docs/images/guides/*.png`) in `guide_pictures.rs`, which Help shows.
 
-use std::path::Path;
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 
 mod build_commit;
 
@@ -14,43 +16,73 @@ fn main() {
     guide_pictures();
     println!("cargo:rerun-if-changed=build_commit.rs");
     build_commit::tell();
+    built();
     // `tr!` reads the catalogs while this crate compiles.
     println!("cargo:rerun-if-changed=locales");
 }
 
-/// Join `docs/user/whats-new/*.md` (not the README), in name order, into `OUT_DIR/whats_new.md`.
+/// `ECAD_BUILT`: when this is built, anew when the checkout's head moves.
+fn built() {
+    println!("cargo:rerun-if-env-changed=SOURCE_DATE_EPOCH");
+    let now = || std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|t| t.as_secs().to_string()).ok();
+    let built = std::env::var("SOURCE_DATE_EPOCH").ok().filter(|s| !s.trim().is_empty()).or_else(now);
+    println!("cargo:rustc-env=ECAD_BUILT={}", built.unwrap_or_default().trim());
+}
+
+/// List each release's What's new in `OUT_DIR/whats_new.rs`, the newest first: its number and its files joined in name order.
+/// The files in a folder are of the release it is named after; those beside the folders are of the one being built.
 fn whats_new() {
     let dir = Path::new("..").join("..").join("docs").join("user").join("whats-new");
-    println!("cargo:rerun-if-changed={}", dir.display());
-    let mut files: Vec<_> = std::fs::read_dir(&dir)
-        .map(|entries| {
-            entries
-                .flatten()
-                .map(|e| e.path())
-                .filter(|p| p.extension().is_some_and(|x| x == "md") && p.file_name().is_some_and(|n| n != "README.md"))
-                .collect()
-        })
-        .unwrap_or_default();
-    files.sort();
-    let mut text = String::new();
-    for f in files {
-        println!("cargo:rerun-if-changed={}", f.display());
-        match std::fs::read_to_string(&f) {
-            Ok(t) => {
-                text.push_str(&t);
-                text.push('\n');
-            }
-            Err(e) => {
-                println!("cargo:warning={}: {e}", f.display());
-                std::process::exit(1);
+    let own = std::env::var("CARGO_PKG_VERSION").unwrap_or_default();
+    let mut releases: BTreeMap<Vec<u32>, String> = BTreeMap::new();
+    let mut folders = vec![(number(own.split('-').next().unwrap_or_default()), dir.clone())];
+    for path in entries(&dir).into_iter().filter(|p| p.is_dir()) {
+        folders.push((number(&path.file_name().unwrap_or_default().to_string_lossy()), path));
+    }
+    for (release, folder) in folders {
+        println!("cargo:rerun-if-changed={}", folder.display());
+        let Some(release) = release else { fail(&format!("{}: not named after a release", folder.display())) };
+        let text = releases.entry(release).or_default();
+        let news = |p: &PathBuf| p.extension().is_some_and(|x| x == "md") && p.file_name().is_some_and(|n| n != "README.md");
+        for f in entries(&folder).into_iter().filter(news) {
+            println!("cargo:rerun-if-changed={}", f.display());
+            match std::fs::read_to_string(&f) {
+                Ok(t) => {
+                    text.push_str(&t);
+                    text.push('\n');
+                }
+                Err(e) => fail(&format!("{}: {e}", f.display())),
             }
         }
     }
-    let out = std::env::var("OUT_DIR").map(|d| Path::new(&d).join("whats_new.md"));
+    let named = |r: &[u32]| r.iter().map(u32::to_string).collect::<Vec<_>>().join(".");
+    let rows: String = releases.iter().rev().filter(|(_, t)| !t.is_empty()).map(|(r, t)| format!("({:?}, {t:?}),\n", named(r))).collect();
+    write("whats_new.rs", &format!("&[\n{rows}]\n"));
+}
+
+/// What is in `dir`, in name order.
+fn entries(dir: &Path) -> Vec<PathBuf> {
+    let mut all: Vec<PathBuf> = std::fs::read_dir(dir).map(|e| e.flatten().map(|e| e.path()).collect()).unwrap_or_default();
+    all.sort();
+    all
+}
+
+/// `0.3.10` as numbers, so that it comes after `0.3.9`.
+fn number(release: &str) -> Option<Vec<u32>> {
+    release.split('.').map(|n| n.parse().ok()).collect()
+}
+
+/// Write `text` as `name` in `OUT_DIR`.
+fn write(name: &str, text: &str) {
+    let out = std::env::var("OUT_DIR").map(|d| Path::new(&d).join(name));
     if let Err(e) = out.map_err(|e| e.to_string()).and_then(|p| std::fs::write(p, text).map_err(|e| e.to_string())) {
-        println!("cargo:warning=whats_new.md: {e}");
-        std::process::exit(1);
+        fail(&format!("{name}: {e}"));
     }
+}
+
+fn fail(why: &str) -> ! {
+    println!("cargo:warning={why}");
+    std::process::exit(1);
 }
 
 /// List `docs/images/guides/*.png` in `OUT_DIR/guide_pictures.rs`: each picture's name and its bytes, in name order.
@@ -65,9 +97,5 @@ fn guide_pictures() {
         .map(|(name, path)| format!("({name:?}, include_bytes!({:?}).as_slice()),\n", path.to_string_lossy()))
         .collect();
     rows.sort();
-    let out = std::env::var("OUT_DIR").map(|d| Path::new(&d).join("guide_pictures.rs"));
-    if let Err(e) = out.map_err(|e| e.to_string()).and_then(|p| std::fs::write(p, format!("&[\n{}]\n", rows.concat())).map_err(|e| e.to_string())) {
-        println!("cargo:warning=guide_pictures.rs: {e}");
-        std::process::exit(1);
-    }
+    write("guide_pictures.rs", &format!("&[\n{}]\n", rows.concat()));
 }

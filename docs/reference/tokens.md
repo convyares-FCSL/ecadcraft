@@ -104,6 +104,7 @@ face of `Proportional`.
 | `ui_type.body_emphasis` | `13 / 18 px` | `500` | Emphasis in body text |
 | `ui_type.title` | `15 / 20 px` | `600` | Panel and card titles |
 | `ui_type.object` | `20 / 26 px` | `600` | The selected object's name, screen titles |
+| `ui_type.display` | `26 / 32 px` | `600` | The title of a guide in Help, the version in What's new |
 | `ui_type.micro` | `9 / 12 px` | `400` | Point keys and slot labels on symbol drawings in the Library |
 | `ui_type.lead` | `14 / 20 px` | `400` | An empty screen's hint |
 

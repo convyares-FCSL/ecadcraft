@@ -7,15 +7,19 @@
 //! - Side list: **New project**, **Open project…**; the views **Recent**, **Samples**, **What's new** and **Help**; at the
 //!   foot Settings, Report a problem and About ECAD, and the standard a new project starts on.
 //! - Recent ([`list`]): the projects worked on here, with the picked one beside them.
+//! - About ECAD ([`about`]): what is installed, with **Copy details**, links and licences.
+//! - What's new ([`news`]): what changed, release by release.
 //! - Samples ([`samples`]): the projects that came with ECAD, to look round in or to start from.
 //!
 //! New project asks a name and a folder first ([`new_project`]). The list is app state
 //! ([`crate::shell::state::Views::recent`]), never part of a project file; what stands behind it is in
 //! [`crate::shell::recents`].
 
+mod about;
 mod list;
 pub(crate) use list::when_words;
 mod new_project;
+mod news;
 mod rename;
 mod samples;
 
@@ -23,7 +27,7 @@ use std::path::PathBuf;
 
 use ecad_engine::samples::{ListError, Sample};
 use ecad_text_macros::tr;
-use ecad_widgets::control::{self, TextEntry};
+use ecad_widgets::control::TextEntry;
 use ecad_widgets::prim;
 use ecad_widgets::tokens::{Icon, line, radius, size, space, ui_type};
 use eframe::egui::{self, Rect, Sense, Stroke, StrokeKind, pos2, vec2};
@@ -110,14 +114,14 @@ pub struct Home {
     pub guides: String,
     /// The path of the project picked in the list; `None` is the open project, else the newest.
     pub selected: Option<String>,
-    /// The guide Help shows, by its place in [`crate::shell::help::GUIDES`].
-    pub guide: usize,
-    /// The check, or group of checks, picked in Help's list: the guide shown is the one it is in.
-    pub topic: Option<crate::shell::help::Topic>,
     /// ECAD was updated and its What's new has not been read or closed: Home says so.
     pub updated: bool,
-    /// Where the guide is read, and the way back from its links.
+    /// The page of Help that is read, and the way back.
     pub(crate) reading: crate::shell::help::Reading,
+    /// What is open in What's new.
+    news: news::News,
+    /// The licences open in About ECAD.
+    about: about::About,
 }
 
 /// What Home's body shows.
@@ -126,7 +130,7 @@ pub enum View {
     #[default]
     Recent,
     Samples,
-    /// What changed in this release.
+    /// What changed, by release.
     WhatsNew,
     /// Help: the guides, read here.
     Learn,
@@ -226,6 +230,8 @@ enum Do {
     LookRound(Sample),
     UseSample(Sample),
     QuickStart,
+    /// Open what a link in What's new goes to.
+    Follow(String),
 }
 
 impl App {
@@ -358,6 +364,8 @@ impl App {
             }
             Do::UseSample(sample) => self.ask_new(sample.name.clone(), Some(sample)),
             Do::QuickStart => self.open_quick_start(),
+            // Followed where the window's context is at hand.
+            Do::Follow(_) => {}
         }
     }
 
@@ -437,15 +445,18 @@ pub(crate) fn show(t: &mut App, ctx: &egui::Context, under: Rect) {
             view => {
                 egui::ScrollArea::vertical().auto_shrink([false, false]).show(&mut page, |ui| match view {
                     View::Samples => samples::view(t, ui, &mut todo),
-                    View::WhatsNew => whats_new_view(ui),
-                    View::About => about_view(t, ui),
+                    View::WhatsNew => todo.extend(news::view(ui, &mut t.shell.home.news).map(Do::Follow)),
+                    View::About => about::view(t, ui),
                     View::Recent | View::Learn => {}
                 });
             }
         }
     });
     for d in todo {
-        t.home_do(d);
+        match d {
+            Do::Follow(link) => t.follow_help(ctx, crate::shell::whats_new::FROM, &link),
+            d => t.home_do(d),
+        }
     }
 }
 
@@ -561,75 +572,6 @@ fn side_list(t: &mut App, ui: &mut egui::Ui, rect: Rect, todo: &mut Vec<Do>) {
 /// A line of text in the content, read by screen readers.
 fn words(ui: &mut egui::Ui, text: &str, style: ui_type::TypeStyle, ink: ecad_model::palette::Color) {
     ui.label(egui::RichText::new(text).font(bar::font(ui, style)).color(ecad_widgets::color(ink)));
-}
-
-/// One change: a bullet and its sentence, wrapped.
-fn change(ui: &mut egui::Ui, text: &str) {
-    let s = ecad_widgets::SHELL;
-    ui.horizontal_top(|ui| {
-        words(ui, "\u{2022}", ui_type::BODY, s.text_3);
-        ui.add(egui::Label::new(egui::RichText::new(text).font(bar::font(ui, ui_type::BODY)).color(ecad_widgets::color(s.text))).wrap());
-    });
-}
-
-/// The What's new view: this release's changes, area by area.
-fn whats_new_view(ui: &mut egui::Ui) {
-    let s = ecad_widgets::SHELL;
-    ui.spacing_mut().item_spacing.y = space::XS;
-    ui.add_space(space::L);
-    words(ui, &tr!("shell.home.whats_new_in", release = crate::shell::whats_new::release().to_string()), ui_type::CAPTION, s.text_2);
-    let areas = crate::shell::whats_new::areas();
-    if areas.is_empty() {
-        ui.add_space(space::XS);
-        words(ui, tr!("shell.home.nothing_new_yet"), ui_type::BODY, s.text_2);
-    }
-    for a in areas {
-        ui.add_space(space::L);
-        if !a.name.is_empty() {
-            words(ui, &a.name, ui_type::OBJECT, s.text);
-        }
-        for c in &a.changes {
-            change(ui, c);
-        }
-    }
-    ui.add_space(space::XL);
-}
-
-/// The icon behind About: the widest it is, the room at the left it leaves to the words, and how strongly it shows
-/// on a dark ground and on a light one.
-const ABOUT_ICON: f32 = 720.0;
-const ABOUT_WORDS: f32 = 420.0;
-const ABOUT_STRENGTH: [f32; 2] = [0.18, 0.12];
-
-/// The About view: the version, the language shown and where projects are kept.
-fn about_view(t: &mut App, ui: &mut egui::Ui) {
-    let s = ecad_widgets::SHELL;
-    // The icon, large and faint, behind the right of the view.
-    let room = ui.available_rect_before_wrap();
-    let side = (room.width() - ABOUT_WORDS).min(room.height()).clamp(0.0, ABOUT_ICON);
-    crate::shell::brand::large(
-        ui,
-        Rect::from_min_size(pos2(room.right() - side, room.top()), vec2(side, side)),
-        ABOUT_STRENGTH[usize::from(!s.dark)],
-    );
-    ui.add_space(space::L);
-    words(ui, tr!("shell.home.about"), ui_type::CAPTION, s.text_2);
-    ui.add_space(space::XS);
-    words(ui, "ECAD", ui_type::OBJECT, s.text);
-    words(ui, tr!("shell.home.about_what"), ui_type::BODY, s.text_2);
-    ui.add_space(space::L);
-    let language =
-        crate::languages::Language::parse(crate::text::current()).and_then(crate::languages::Language::native_name).unwrap_or(crate::text::current());
-    let folder = t.in_default_folder("");
-    let version = crate::shell::title_bar::build_line();
-    for (name, value) in [
-        (tr!("publish.version"), version.as_str()),
-        (tr!("settings.appearance.language"), language),
-        (tr!("library.browser.standard"), tr!("shell.home.standard_iec")),
-        (tr!("shell.home.projects_folder"), folder.as_str()),
-    ] {
-        control::row(ui, name, |ui| words(ui, value, ui_type::BODY, s.text));
-    }
 }
 
 /// After an update, until it is pressed: the release ECAD is now, the way to its changes and a cross.
