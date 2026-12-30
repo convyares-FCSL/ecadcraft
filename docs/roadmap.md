@@ -206,7 +206,7 @@ as large ones. Each fault gets a failing test before it is mended.
 | UI-73 ✓ | The wheel of an empty place on a page has **Print…** | Built: Print… is at the left and Paste stays at the top left; a test holds that no two entries of a wheel share a place | Building TOOL-30 |
 | UI-62 ✓ | The notice on Home about projects with no file yet names them, opens or lets go of each, and can be closed | Built ([how](user/projects.md#recent)) | Owner |
 | UI-66 ✓ | A panel at the right opens at the first click on its head, and a check picked in a list is shown there | Built ([how](user/checks.md#where-to-see-them)). Heads that do nothing after a start were found beside a list in a narrow window, and mended; on a page it could not be made to happen, so it is looked for again in the next trial | Use |
-| PAN-44 ✓ | **Panels ▸ Panels** shows all its rows, and a narrow side's title never runs over the text beside it | Built ([how](user/panel-layout.md#panels--panels)) | Owner |
+| PAN-44 ✓ | **Panels ▸ Panels** shows all its rows, and a narrow side's title never runs over the text beside it | Built ([how](user/panel-layout.md#panels--manage)) | Owner |
 | DEV-93 ✓ | **Choose part…** says what it does until there is a catalogue (SYM-10): it opens a field to type in | Built ([how](user/reports.md#the-bom)) | Audit |
 | FIL-51 ✓ | A merge that asks about two ratings names what differs and shows both values | Built ([how](user/history.md#choose-for-each-conflict)). The question is one for all of a device's ratings, so each side's change to another rating is not kept by itself | Building REP-33 |
 
@@ -355,7 +355,7 @@ share is changed once, first; then the workspaces one by one.
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
-| PAN-42 | **Panels ▸ Panels** laid out again: the enclosures with room for five rows, their details in the order tag, description, location and function, then the contents with checks, a filter and the item number first, and a ribbon group for each of the three. A click on a location stays where it is. Design first | One row shows and the rest are on pages; a double-click on any cell leaves the workspace | Owner |
+| PAN-42 W | **Panels ▸ Panels**, now **Manage**, laid out again: the enclosures with room for five rows, their details in the order tag, description, location and function, then the contents with their state, a filter and the item first, and a ribbon group for each of the three. A click on a location stays where it is | Built ([how](user/panel-layout.md#panels--manage)). Contents shows its state (`To place`, `Placed, no size`) as before; the Checks column comes with CHK-43 | Owner |
 | PAN-43 | The tabs of Panels: **2D Layout**, **3D**, **Manage**, View. The 3D tab keeps the layout in view, with what it says about the link behind an **i** | 3D is a page of text that takes the layout's place | Owner |
 | PAN-45 W | A device on a panel layout is dragged with the mouse, snapping to its rail, as a symbol is on a page | Built ([how](user/panel-layout.md#drag-it)): rails, trunking, cut-outs and fitted plates too, and several together | Building the 3D link |
 

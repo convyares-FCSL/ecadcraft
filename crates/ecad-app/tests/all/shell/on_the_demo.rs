@@ -424,7 +424,7 @@ fn closing_when_the_file_has_everything_writes_nothing() {
     assert_eq!(saved.1, after.1, "and the time");
 }
 
-/// Panels ▸ Panels in French: the counts line shown is the catalog's message (an id, its English in the
+/// Panels ▸ Manage in French: the counts line shown is the catalog's message (an id, its English in the
 /// pending file until it is translated), and each word he saw in English is a catalog id, not a literal.
 #[test]
 fn the_panels_words_are_catalog_ids() {

@@ -80,7 +80,7 @@ fn lines(goes: &GoesWithEnclosure) -> Vec<String> {
 }
 
 impl App {
-    /// The enclosure a Delete means: the one picked in Panels \u{25b8} Panels, else that of the layout page shown.
+    /// The enclosure a Delete means: the one picked in Panels \u{25b8} Manage, else that of the layout page shown.
     pub(crate) fn enclosure_meant(&mut self) -> Option<EnclosureId> {
         if self.panels_shown() {
             return self.panels_picked().map(|(e, _)| e);

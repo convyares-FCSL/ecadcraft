@@ -266,6 +266,7 @@ pub const fn of_shell(s: ShellRun) -> Reach {
         ShellRun::PanelLabel(l) => l.reach(),
         ShellRun::DeleteEnclosure => Command("deleteenclosure"),
         ShellRun::Panels(p) => p.reach(),
+        ShellRun::Manage(m) => m.reach(),
         ShellRun::Library(l) => l.reach(),
         ShellRun::Revision(r) => r.reach(),
         ShellRun::Parts(p) => p.reach(),

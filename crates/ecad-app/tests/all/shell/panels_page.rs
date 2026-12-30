@@ -140,7 +140,7 @@ fn a_page_picked_in_the_browser_opens_where_the_person_is() {
     assert_eq!(at(&h), (Workspace::Draw, Tab::Page, Some(drawn), false), "Ctrl+1 names Draw: its own page");
 }
 
-/// Panels ▸ Panels and 3D show no page: one picked in the bottom bar or the Browser is shown in Layout.
+/// Panels ▸ Manage and 3D show no page: one picked in the bottom bar or the Browser is shown in Layout.
 #[test]
 fn a_page_picked_on_a_tab_of_panels_that_shows_none_opens_in_layout() {
     let (_dir, mut h, panel) = on_the_panel();

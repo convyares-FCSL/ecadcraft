@@ -56,7 +56,7 @@ fn heat(h: &mut H) -> EnclosureHeat {
     doc(h).enclosures().values().next().and_then(|e| e.heat.clone()).unwrap_or_default()
 }
 
-/// Panels ▸ Panels, with the demo's enclosure picked.
+/// Panels ▸ Manage, with the demo's enclosure picked.
 fn panels(h: &mut H) {
     h.state_mut().set_workspace(Workspace::Panels);
     h.state_mut().shell.state.set_tab(Tab::PanelsManager);

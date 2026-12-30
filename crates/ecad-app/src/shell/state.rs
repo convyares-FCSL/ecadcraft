@@ -194,7 +194,7 @@ pub enum Tab {
     Pages,
     Check,
     View,
-    /// Panels ▸ Panels: the enclosures, rails and trunking of every location.
+    /// Panels ▸ Manage: the enclosure of every location, and what is in the one picked.
     PanelsManager,
     Layout,
     ThreeD,
@@ -248,7 +248,7 @@ impl Tab {
             Tab::Pages => tr!("developer.debugger.pages"),
             Tab::Check => tr!("shell.workspace.check"),
             Tab::View => tr!("developer.debugger.view"),
-            Tab::PanelsManager => tr!("shell.workspace.panels"),
+            Tab::PanelsManager => tr!("shell.workspace.manage"),
             Tab::Layout => tr!("reports.detail.layout"),
             Tab::ThreeD => tr!("shell.workspace.three_d"),
             Tab::Devices => tr!("devices.panel.devices"),

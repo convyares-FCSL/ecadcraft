@@ -156,6 +156,8 @@ pub(crate) struct Section {
     /// It starts folded.
     pub(crate) folded: bool,
     pub(crate) hint: String,
+    /// Values typed here that come before the read ones.
+    pub(crate) first: Vec<FieldEdit>,
     pub(crate) props: Vec<Prop>,
     /// Plain lines (a part set's lines, the report's columns).
     pub(crate) lines: Vec<(String, String)>,
@@ -740,6 +742,38 @@ fn fold_head(ui: &mut egui::Ui, id: egui::Id, title: &str, hint: &str, open: boo
     open
 }
 
+/// One field that is typed or picked in section `section`; what it asks for goes to `out`.
+fn field_row(ui: &mut egui::Ui, f: &FieldEdit, section: &'static str, writable: bool, store: &mut FieldStore, out: &mut Vec<Out>) {
+    if !f.choices.is_empty() {
+        // A selector: the choice is written as soon as it is made.
+        let names: Vec<&str> = f.choices.iter().map(|(_, english)| crate::text::label(english)).collect();
+        let was = f.choices.iter().position(|(value, _)| *value == f.value).unwrap_or(usize::MAX);
+        let mut now = was;
+        crate::inspector::widgets::row(ui, &f.label, |ui| {
+            ui.add_enabled_ui(writable, |ui| ecad_widgets::control::Select::new(&mut now, &names, &f.label).show(ui)).inner
+        });
+        if let Some((value, _)) = f.choices.get(now).filter(|_| now != was) {
+            out.push(Out::Line(f.on.line(f.key, value)));
+        }
+        return;
+    }
+    let e = store.text(f.on.owner(), FIELD_LINE, f.key, &f.value);
+    let r = crate::inspector::widgets::row(ui, &f.label, |ui| {
+        ui.add_enabled_ui(writable, |ui| {
+            ecad_widgets::control::TextEntry::new(&mut e.1, &f.label)
+                .placeholder(&f.placeholder)
+                .author_id(&format!("{DETAIL_FIELD}.{}", f.key))
+                .show(ui)
+        })
+        .inner
+    });
+    let done = r.lost_focus() || (r.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)));
+    if done && e.1.trim() != e.0.trim() {
+        out.push(Out::Line(f.on.line(f.key, &e.1)));
+        store.wrote = Some(section);
+    }
+}
+
 /// One folding section (its head, then its rows); returns what it asked for.
 fn draw_section(ui: &mut egui::Ui, sec: &Section, writable: bool, store: &mut FieldStore) -> Vec<Out> {
     let s = ecad_widgets::SHELL;
@@ -771,38 +805,14 @@ fn draw_section(ui: &mut egui::Ui, sec: &Section, writable: bool, store: &mut Fi
             out.push(Out::Potential(p.row, col, value));
             store.wrote = Some(sec.title);
         }
+        for f in &sec.first {
+            field_row(ui, f, sec.title, writable, store, &mut out);
+        }
         for p in &sec.props {
             prop_row(ui, p);
         }
         for f in &sec.fields {
-            if !f.choices.is_empty() {
-                // A selector: the choice is written as soon as it is made.
-                let names: Vec<&str> = f.choices.iter().map(|(_, english)| crate::text::label(english)).collect();
-                let was = f.choices.iter().position(|(value, _)| *value == f.value).unwrap_or(usize::MAX);
-                let mut now = was;
-                crate::inspector::widgets::row(ui, &f.label, |ui| {
-                    ui.add_enabled_ui(writable, |ui| ecad_widgets::control::Select::new(&mut now, &names, &f.label).show(ui)).inner
-                });
-                if let Some((value, _)) = f.choices.get(now).filter(|_| now != was) {
-                    out.push(Out::Line(f.on.line(f.key, value)));
-                }
-                continue;
-            }
-            let e = store.text(f.on.owner(), FIELD_LINE, f.key, &f.value);
-            let r = crate::inspector::widgets::row(ui, &f.label, |ui| {
-                ui.add_enabled_ui(writable, |ui| {
-                    ecad_widgets::control::TextEntry::new(&mut e.1, &f.label)
-                        .placeholder(&f.placeholder)
-                        .author_id(&format!("{DETAIL_FIELD}.{}", f.key))
-                        .show(ui)
-                })
-                .inner
-            });
-            let done = r.lost_focus() || (r.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)));
-            if done && e.1.trim() != e.0.trim() {
-                out.push(Out::Line(f.on.line(f.key, &e.1)));
-                store.wrote = Some(sec.title);
-            }
+            field_row(ui, f, sec.title, writable, store, &mut out);
         }
         // Heat says its own, between its fields.
         if let Some(e) = store.refused_in(sec.title).filter(|_| sec.heat.is_none() && sec.potential.is_none()) {

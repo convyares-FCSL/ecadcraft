@@ -262,7 +262,12 @@ fn what_stands_on_each_list() {
         (
             Workspace::Panels,
             Tab::PanelsManager,
-            &[("Locations", "Location, Enclosure", "Delete enclosure"), ("Pages", "Panel page, On its page", "Drawing from 3D"), REPORT],
+            &[
+                ("Enclosure", "New location, Enclosure, Panel page, Its page, Delete", "Drawing from 3D"),
+                ("Detail", "Plate, inspector.panel_page.door, Sides, Gland plate", ""),
+                ("Contents", "Place, On panel, Duplicate, Delete, Columns", ""),
+                REPORT,
+            ],
         ),
     ];
     for (w, tab, groups) in want {

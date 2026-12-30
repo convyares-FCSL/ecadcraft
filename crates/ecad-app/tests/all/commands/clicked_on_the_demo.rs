@@ -184,7 +184,6 @@ const ON_ITS_OBJECT: &[&str] = &[
     // Delete, as the Delete key does, named for what it is of.
     "device.delete",
     "footprint.remove",
-    "panelitem.delete",
     "device.unlinksymbols",
     // Of one symbol.
     "symbol.make",

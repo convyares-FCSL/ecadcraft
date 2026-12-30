@@ -263,7 +263,7 @@ fn body_of(t: &mut App, ui: &mut egui::Ui, rect: Rect, card: Card) {
         t.sync_page_place();
     }
     // A panel layout page with nothing selected: the Page card shows the page's own fields, its enclosure as
-    // Panels ▸ Panels shows it, and the page's background drawing under that.
+    // Panels ▸ Manage shows it, and the page's background drawing under that.
     if card == Card::Page && t.sync_panel_page_enclosure() {
         t.sync_form_3d();
         let form = background::foot(t, ui, rect);

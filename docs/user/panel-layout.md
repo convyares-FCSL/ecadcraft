@@ -7,24 +7,39 @@ where it sits. One enclosure belongs to one location (`+CP1`), and holds the dev
 
 Words used here are in the [glossary](../reference/glossary.md).
 
-## Panels ▸ Panels
+## Panels ▸ Manage
 
-The **Panels** workspace's first tab lists every location, in three panels:
+The **Manage** tab lists every location and what is in its enclosure, in three panels:
 
-- **Enclosures:** every location, a row each: its enclosure's size (`no enclosure` without one) and **IP rating**, how many devices are
+- **Enclosures:** a row for each location, with room for five or more: its **Location**, its **Description**, the **Function** of its layout page,
+  its enclosure's size (`no enclosure` without one) and **IP rating**, how many devices are
   placed and still to place, its rails and the fullest one, its trunking, its **Heat load (%)**
-  (its [heat loss](power.md#heat-of-an-enclosure) against its capacity, once its heat transfer is typed), its layout page and the state of its 3D link. Double-click a row, or click its
-  page number, to open the page.
+  (its [heat loss](power.md#heat-of-an-enclosure) against its capacity, once its heat transfer is typed) and its layout page. A click
+  or a double-click picks the location and leaves you here; its page number opens the page.
 - **Detail:** the picked enclosure's plate and door, and each other side with something on it, as they are laid out, with the devices still to place listed
   beside them.
-- **Contents:** its rails, trunking, cut-outs and devices, each with its type or size, face, length, what a
-  rail holds and how full it is, and its state (`Placed`, `To place`, `Placed, no size`).
+- **Contents:** its rails, trunking, fitted plates, cut-outs and devices: **Item**, **Description** (a device's own, or the
+  [note](#labels) of the others), **Kind**, type or size, face, what it is **Mounted on**, length, how full a rail is and what it holds, and its state
+  (`Placed`, `To place`, `Placed, no size`). **Search** finds any text in the rows; the buttons beside it, such as **Rails 2** and
+  **To place 3**, leave only those rows.
 
-**Location** in the ribbon goes to Devices ▸ Structure to type a new location; it is a row here once it is added. The other
-buttons act on the picked row: **Enclosure** gives a location with none an enclosure at the standard's size,
-**Panel page** makes its layout page and **On its page** opens it. **Delete enclosure** is in the panel under **Locations**, and
-**Drawing from 3D**, which goes to the 3D tab, in the one under **Pages**.
-**Properties** shows the enclosure: its sizes, its IP rating, its location's description, its [Heat](power.md#heat-of-an-enclosure) and its part. Rails, trunking and devices are drawn on the layout page.
+The ribbon has a group for each of the three, and a button acts on what is picked in its own list:
+
+| Group | In the row | In its panel |
+| --- | --- | --- |
+| Enclosure | **New location** (typed in Devices ▸ Structure; it is a row here once added), **Enclosure** (gives a location with none an enclosure at the standard's size), **Panel page** (makes its layout page), **Its page** (opens it), [**Delete**](#delete-an-enclosure) | Drawing from 3D |
+| Detail | **Plate**, **Door** and **Sides** (what the picture shows, on or off; the page is not changed), **Gland plate** (draws one on the layout page) | |
+| Contents | **Place** (a device still to place), **On panel** (goes to it), **Duplicate**, **Delete**, **Columns** | |
+
+- **Del** and **Ctrl+D** are for the list you clicked last. An enclosure is not duplicated.
+- **Delete** in Contents removes a rail, a trunking run, a fitted plate or a cut-out, and takes a device off the panel: the device stays in the
+  project and is to place again. Each is one step to undo.
+- **Duplicate**, **Place** and **Gland plate** open the layout page, where a click says where it goes ([Draw by clicks](#draw-by-clicks)). The copy of a device is a new
+  device with a tag of its own.
+- **Right-click** a location or a row of Contents for the same, on that row. A greyed item says why when the pointer rests on it.
+
+**Properties** shows the enclosure: its location's description, its location and function, its sizes, its IP rating, its [Heat](power.md#heat-of-an-enclosure) and its part. The function is
+that of its layout page, changed in **Page properties**. Rails, trunking and devices are drawn on the layout page.
 
 ## What a panel layout page shows
 
@@ -314,7 +329,7 @@ Panels then shows no page: open another in the Page browser, or add one with **+
 It is in five places:
 
 - in the panel under **Panels ▸ Layout ▸ This panel**, for the page shown;
-- in the panel under **Panels ▸ Panels ▸ Locations**, for the location picked in the list;
+- **Panels ▸ Manage ▸ Enclosure ▸ Delete**, the Del key and the menu there, for the location picked in the list;
 - at the foot of **Identity** in the right panel;
 - on the wheel, with a right-click on the outline of any side (the Delete key with the outline selected does the same);
 - in the Page browser: **Delete** on a panel layout page asks this too. Pages of one enclosure can be picked together, not with other
@@ -462,8 +477,8 @@ reaches it. The prompt and Properties say which two devices it finds. Two device
 
 ## The right panel
 
-With nothing selected on a panel layout page **Page properties** shows the enclosure, as the details beside Panels ▸ Panels do
-and in Calculations ▸ Heat: **Identity** (its location, W × H × D, the plate's W × H, **Door** (Has a door or No door) and, with a door, its W × H and [Plate to door](#depth-does-the-door-shut), its **IP rating** and its **Description**), **Views** ([the sides the page shows](#sides)), **Heat** ([what is typed of its heat and the temperature inside](power.md#heat-of-an-enclosure)), **Parts (BOM)** (its one part line, typed there: Manufacturer, Manufacturer Part No, Description, Supplier, Supplier Part No and Pack size) and **Page** (the
+With nothing selected on a panel layout page **Page properties** shows the enclosure, as the details beside Panels ▸ Manage do
+and in Calculations ▸ Heat: **Identity** (its **Description**, its location, the function of its layout page, W × H × D, the plate's W × H, **Door** (Has a door or No door) and, with a door, its W × H and [Plate to door](#depth-does-the-door-shut), its **IP rating**), **Views** ([the sides the page shows](#sides)), **Heat** ([what is typed of its heat and the temperature inside](power.md#heat-of-an-enclosure)), **Parts (BOM)** (its one part line, typed there: Manufacturer, Manufacturer Part No, Description, Supplier, Supplier Part No and Pack size) and **Page** (the
 page's **Scale**).
 
 - **IP rating** is typed from the enclosure's datasheet (`IP65`, `IPX4`). It is printed with the enclosure's size on the BOM

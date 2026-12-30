@@ -315,7 +315,7 @@ pub struct Shell {
     opened_in: Option<(Workspace, PageId)>,
     /// Where the page shown was deleted and nothing was opened since.
     pub(crate) left_empty: Option<LeftEmpty>,
-    /// Panels ▸ Panels' tables and picture.
+    /// Panels ▸ Manage' tables and picture.
     pub panels: crate::panels::PanelsView,
     /// Devices ▸ Structure's two lists.
     pub structure: crate::devices::structure::StructureView,

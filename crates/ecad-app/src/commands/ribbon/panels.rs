@@ -30,7 +30,7 @@ impl LabelRun {
 /// What a Panels ribbon button does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PanelsRun {
-    /// Go to Panels ▸ Panels.
+    /// Go to Panels ▸ Manage.
     Manager,
     /// Type a new location in Devices ▸ Structure.
     Location,
@@ -68,6 +68,51 @@ impl PanelsRun {
             PanelsRun::UpdateFrom3d => Command("panelfrom3d"),
             PanelsRun::Detach => Command("paneldetach"),
             PanelsRun::Follow => Command("panelfollow"),
+        }
+    }
+}
+
+/// The parts of an enclosure that Panels ▸ Manage ▸ Detail draws.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DetailPart {
+    Plate,
+    Door,
+    /// The other sides that have something on them, the inside of the door among them.
+    Sides,
+}
+
+/// What a button of Panels ▸ Manage does to the enclosure picked, or to what is picked in it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ManageRun {
+    /// Draw a part of the picked enclosure in Detail, or leave it out.
+    Show(DetailPart),
+    /// Draw a gland plate on the picked enclosure's layout page.
+    GlandPlate,
+    /// Place the picked device on the layout page.
+    Place,
+    /// Go to what is picked on its layout page.
+    OnPanel,
+    /// Copy what is picked, on its layout page.
+    Duplicate,
+    /// Delete what is picked, or take a device off the panel.
+    Delete,
+    /// The column chooser of Contents.
+    Columns,
+    /// Show the picked enclosure in Properties.
+    Properties,
+}
+
+impl ManageRun {
+    /// What an agent runs to do the same.
+    pub(crate) const fn reach(self) -> Reach {
+        use Reach::{Command, Window};
+        match self {
+            ManageRun::Show(_) | ManageRun::Columns | ManageRun::Properties => Window(reach::VIEW),
+            ManageRun::OnPanel => Window(reach::GO_TO),
+            ManageRun::GlandPlate => Command("fittedplate"),
+            ManageRun::Place => Command("placefootprint"),
+            ManageRun::Duplicate => Command("panelcopy"),
+            ManageRun::Delete => Command("deletepanelitem"),
         }
     }
 }
@@ -188,26 +233,46 @@ pub(crate) const LAYOUT: &[Group] = &[
     ),
 ];
 
-/// Panels ▸ Panels: the picked location's enclosure and its pages. Rails, trunking and devices are drawn on
-/// the layout page.
+/// The button that runs `run`.
+const fn m(label: &'static str, icon: Icon, run: ManageRun) -> Button {
+    b(label, icon, None, Run::Shell(ShellRun::Manage(run)))
+}
+
+/// Panels ▸ Manage: a group for each of its three panels. The keys of Duplicate and Delete are for the list clicked last.
 const PANELS_MANAGER: &[Group] = &[
     g(
-        "Locations",
-        3,
+        "Enclosure",
+        4,
         &[
-            b("Location", Icon::Plus, None, Run::Shell(ShellRun::Panels(PanelsRun::Location))),
+            b("New location", Icon::Plus, None, Run::Shell(ShellRun::Panels(PanelsRun::Location))),
             b("Enclosure", Icon::Rectangle, None, Run::Shell(ShellRun::Panels(PanelsRun::Enclosure))),
-            more("Delete enclosure", Icon::Delete, Run::Shell(ShellRun::DeleteEnclosure)),
+            b("Panel page", Icon::NewPage, None, Run::Shell(ShellRun::Panels(PanelsRun::Page))),
+            b("Its page", Icon::GoTo, None, Run::Shell(ShellRun::Panels(PanelsRun::OnItsPage))),
+            b("Delete", Icon::Delete, Some("action.delete"), Run::Shell(ShellRun::DeleteEnclosure)),
+            more("Drawing from 3D", Icon::Cube, Run::Shell(ShellRun::Panels(PanelsRun::Drawing))),
         ],
         &[],
     ),
     g(
-        "Pages",
+        "Detail",
         2,
         &[
-            b("Panel page", Icon::Plus, None, Run::Shell(ShellRun::Panels(PanelsRun::Page))),
-            b("On its page", Icon::GoTo, None, Run::Shell(ShellRun::Panels(PanelsRun::OnItsPage))),
-            more("Drawing from 3D", Icon::Cube, Run::Shell(ShellRun::Panels(PanelsRun::Drawing))),
+            m("Plate", Icon::Rectangle, ManageRun::Show(DetailPart::Plate)),
+            m("inspector.panel_page.door", Icon::Rectangle, ManageRun::Show(DetailPart::Door)),
+            m("Sides", Icon::Cube, ManageRun::Show(DetailPart::Sides)),
+            m("Gland plate", Icon::Plus, ManageRun::GlandPlate),
+        ],
+        &[],
+    ),
+    g(
+        "Contents",
+        3,
+        &[
+            m("Place", Icon::Pin, ManageRun::Place),
+            m("On panel", Icon::GoTo, ManageRun::OnPanel),
+            Button { key: Some("action.duplicate"), ..m("Duplicate", Icon::Duplicate, ManageRun::Duplicate) },
+            Button { key: Some("action.delete"), ..m("Delete", Icon::Delete, ManageRun::Delete) },
+            m("Columns", Icon::Table, ManageRun::Columns),
         ],
         &[],
     ),
