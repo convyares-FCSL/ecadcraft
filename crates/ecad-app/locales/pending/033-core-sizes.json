@@ -1,0 +1,32 @@
+{
+  "en": {
+    "checks.which.cores_no_list": "\"{typed}\" is not a core list. Write 7, 7G, 5X, 4x2x0.25 (pairs), or BN,BK,GY,BU,GNYE.",
+    "checks.which.cores_do_not_read": "\"{typed}\" does not read. Write each size with its cores: 4G2.5+2x1.5, 2x2x0.5+3x1.5.",
+    "checks.which.cores_too_many": "A cable offers at most {n} cores.",
+    "checks.which.cores_none": "A cable offers at least 1 core. Write 7, 7G or 5X; empty clears it.",
+    "checks.which.cores_empty_part": "Each part has at least 1 core: 4G2.5+2x1.5.",
+    "checks.which.cores_two_earths": "A cable has one green/yellow core: write G for one size only, as in 4G2.5+2x1.5.",
+    "checks.which.cores_named_twice": "The core list names {label} twice. Write each core once.",
+    "checks.which.core_name_too_long": "\"{label}\" is too long: the name of a core has at most {n} characters."
+  },
+  "de": {
+    "checks.which.cores_no_list": "„{typed}“ ist keine Angabe von Adern. Schreiben Sie 7, 7G, 5X, 4x2x0.25 (Paare) oder BN,BK,GY,BU,GNYE.",
+    "checks.which.cores_do_not_read": "„{typed}“ ist nicht lesbar. Schreiben Sie jeden Querschnitt mit seinen Adern: 4G2.5+2x1.5, 2x2x0.5+3x1.5.",
+    "checks.which.cores_too_many": "Ein Kabel hat höchstens {n} Adern.",
+    "checks.which.cores_none": "Ein Kabel hat mindestens 1 Ader. Schreiben Sie 7, 7G oder 5X; ein leeres Feld löscht die Angabe.",
+    "checks.which.cores_empty_part": "Jeder Teil hat mindestens 1 Ader: 4G2.5+2x1.5.",
+    "checks.which.cores_two_earths": "Ein Kabel hat eine grün-gelbe Ader: Schreiben Sie G nur bei einem Querschnitt, wie in 4G2.5+2x1.5.",
+    "checks.which.cores_named_twice": "Die Ader {label} steht zweimal in der Liste. Schreiben Sie jede Ader einmal.",
+    "checks.which.core_name_too_long": "„{label}“ ist zu lang: Der Name einer Ader hat höchstens {n} Zeichen."
+  },
+  "fr": {
+    "checks.which.cores_no_list": "« {typed} » n'est pas une liste de conducteurs. Écrivez 7, 7G, 5X, 4x2x0.25 (paires) ou BN,BK,GY,BU,GNYE.",
+    "checks.which.cores_do_not_read": "« {typed} » n'est pas lisible. Écrivez chaque section avec ses conducteurs : 4G2.5+2x1.5, 2x2x0.5+3x1.5.",
+    "checks.which.cores_too_many": "Un câble a au plus {n} conducteurs.",
+    "checks.which.cores_none": "Un câble a au moins 1 conducteur. Écrivez 7, 7G ou 5X ; un champ vide efface la valeur.",
+    "checks.which.cores_empty_part": "Chaque partie a au moins 1 conducteur : 4G2.5+2x1.5.",
+    "checks.which.cores_two_earths": "Un câble a un seul conducteur vert/jaune : écrivez G pour une seule section, comme dans 4G2.5+2x1.5.",
+    "checks.which.cores_named_twice": "Le conducteur {label} est deux fois dans la liste. Écrivez chaque conducteur une seule fois.",
+    "checks.which.core_name_too_long": "« {label} » est trop long : le nom d'un conducteur a au plus {n} caractères."
+  }
+}

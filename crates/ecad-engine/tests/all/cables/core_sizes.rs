@@ -68,9 +68,11 @@ fn two_cores_of_a_motor_cable_are_thinner_wherever_a_size_is_read() {
     assert_eq!(h.doc().wires()[&second].size, None);
     assert_eq!(lists(&mut h, k).0.as_deref(), Some("4G2.5+1x0.75+1x1.5"));
 
-    // The cable's own cores typed again: a core keeps the size it was given.
+    // One size typed for the cable is every core's; a core given one after that has its own until it is as the cable again.
     h.run("cableedit", json!({"cable": "-W01", "set": {"cores": "6G4"}})).unwrap();
-    assert_eq!(sizes(&mut h, k), ["1 4", "2 4", "3 4", "4 0.75", "5 1.5", "GNYE 4"]);
+    assert_eq!(sizes(&mut h, k), ["1 4", "2 4", "3 4", "4 4", "5 4", "GNYE 4"]);
+    size(&mut h, json!(["4", "5"]), json!("1.5"));
+    assert_eq!(sizes(&mut h, k), ["1 4", "2 4", "3 4", "4 1.5", "5 1.5", "GNYE 4"]);
     size(&mut h, json!(["4", "5"]), Value::Null);
     assert_eq!(sizes(&mut h, k), ["1 4", "2 4", "3 4", "4 4", "5 4", "GNYE 4"]);
     assert_eq!(lists(&mut h, k).0.as_deref(), Some("6G4"));
