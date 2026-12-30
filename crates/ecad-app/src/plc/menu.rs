@@ -188,6 +188,10 @@ impl App {
 
     /// Whether the ribbon's `what` of the node in view (`node`), or of the slots picked, can run now.
     pub(crate) fn plc_ribbon_can(&mut self, node: bool, what: PlcDo) -> Can {
+        // The page of the PLC nodes is of them all: none need be in view.
+        if node && what == PlcDo::AddToProject {
+            return if self.writable() { Ok(()) } else { Err(crate::text::label(crate::commands::actions::READ_ONLY)) };
+        }
         let io = self.dialogs.reports.as_ref().map(|r| &r.io);
         let of = io.and_then(|io| if node { io.node() } else { io.selected_slot() });
         let Some(d) = of else {
@@ -198,7 +202,7 @@ impl App {
         match what {
             PlcDo::GoTo if !page => Err(not_drawn(node)),
             PlcDo::GoTo => Ok(()),
-            PlcDo::AddToProject if self.writable() && !node && !left => Err(tr!("plc.add_slots.nothing_left")),
+            PlcDo::AddToProject if self.writable() && !left => Err(tr!("plc.add_slots.nothing_left")),
             PlcDo::AddToProject if self.writable() => Ok(()),
             _ => self.plc_can(d, what),
         }
@@ -206,6 +210,9 @@ impl App {
 
     /// The ribbon's `what`, of the node in view (`node`) or of the slots picked.
     pub(crate) fn plc_ribbon_do(&mut self, node: bool, what: PlcDo) {
+        if node && what == PlcDo::AddToProject {
+            return self.add_nodes_page();
+        }
         let io = self.dialogs.reports.as_ref().map(|r| &r.io);
         if let Some(d) = io.and_then(|io| if node { io.node() } else { io.selected_slot() }) {
             self.plc_do(d, what);
@@ -231,16 +238,21 @@ impl App {
             },
             PlcDo::AddToProject => {
                 if self.read_doc(|doc| is_node(doc, d)).unwrap_or(false) {
-                    self.open_add_page(ListsView::Plc);
-                    if let Some(asked) = self.dialogs.add_page.as_mut() {
-                        asked.then_go = true;
-                    }
+                    self.add_nodes_page();
                 } else {
                     self.ask_add_slots(d);
                 }
             }
             PlcDo::Duplicate => self.duplicate_rows(&self.plc_rows(d)),
             PlcDo::Delete => self.delete_rows(&self.plc_rows(d)),
+        }
+    }
+
+    /// Ask for a page of the PLC nodes, which is shown once it is made.
+    fn add_nodes_page(&mut self) {
+        self.open_add_page(ListsView::Plc);
+        if let Some(asked) = self.dialogs.add_page.as_mut() {
+            asked.then_go = true;
         }
     }
 
