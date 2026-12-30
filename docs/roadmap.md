@@ -25,8 +25,8 @@ the owner](#waiting-for-the-owner), what was [dropped](#dropped) or [joined](#jo
 
 ## In progress
 
-**0.3.0** is out: tagged `ecad-v0.3.0`, December 2026. The owner has gone through all of it by hand, and it has been set beside other
-programs. What was found is in the releases below, and the work starts with 0.3.1. Four of its rows are still open: DRW-55, CHK-40, TOOL-43 and WIR-112. 0.3.2 has begun beside them. The live list of work is the [open pull requests into
+**0.3.3** is done: every row of 0.3.1, 0.3.2 and 0.3.3 is built, and one tag, `ecad-v0.3.3`, stands for the three. The work goes on with
+0.3.4. The live list of work is the [open pull requests into
 `dev`](https://github.com/convyares-FCSL/ecadcraft/pulls?q=is%3Apr+is%3Aopen+base%3Adev). Releases are tagged on `dev`. To take an item
 on, ask in Discussions › Proposals first.
 
@@ -38,16 +38,17 @@ on, ask in Discussions › Proposals first.
 | **0.3.1** | **Right first:** every fault the first full trial found, in a circuit, on paper or in what the window says |
 | **0.3.2** | **Quicker to draw:** symbols join in line, one small card for every tool, Draw's ribbon and side panels |
 | **0.3.3** | **Lists you can work in:** everything changed where it is listed; wire types and potentials set apart |
-| **0.3.4** | **Settings, Help and first impressions,** the website, and an installer for our own trials |
+| **0.3.4** | **Settings, Help and first impressions** |
 | **0.4.0** | **Libraries:** the `.ecadlib` file and its manager, the ISO library, and every symbol and default gone through |
 | 0.4.1 | Parts and their data: choose a part and the rest fills in |
 | 0.4.2 | **The US way** (symbols, sheets, ladder pages, inches), and the Standard Company library |
 | 0.4.3 | Samples and lessons |
-| **0.5.0** | **Makers' data,** a library for each maker, PLC cards included; then the first public release, the beta, with the project file fixed |
+| **0.5.0** | **Makers' data,** a library for each maker, PLC cards included; the project file is fixed at its end |
 | 0.5.1 | Other systems (TIA Portal, TwinCAT, old drawings), and what was waiting |
 | **0.6.0** | **Simulation:** run a circuit, watch and force, test scripts |
 | **0.7.0** | **Proof for the finished machine:** fault protection and the test sheet |
 | **0.7.1** | **Wires on the panel:** routes, trunking fill, the workshop's cut list |
+| [First public release](#the-first-public-release-when-the-owner-says-so) | The installer, the packages, the website and the videos: not tied to a version, it starts when the owner says so |
 | [Deferred](#deferred) | Agreed ideas for after that: plugins first, most likely 0.8.0 |
 
 **What decides where an item goes:**
@@ -99,7 +100,7 @@ that run together own the same folder. So several releases are worked on at once
 These hold until the owner changes them here. A review, a lane or a new idea does not reopen them; it adds an item below, and agreed work
 keeps its place.
 
-- **The order:** the releases above. Libraries are 0.4, makers' data and the first public release 0.5.0, simulation 0.6.0, fault
+- **The order:** the releases above. Libraries are 0.4, makers' data 0.5.0, simulation 0.6.0, fault
   protection 0.7.0, routing 0.7.1, plugins after that. An item keeps its release until the owner moves it.
 - **The name** is ECADCraft.
 - **An independent, open source app** under MIT or Apache-2.0. It works alongside SolidCraft through the panel exchange file, and does not
@@ -123,8 +124,7 @@ What follows from it:
 - **Right before broad.** A drawing that is wired wrong and looks right is the worst fault the app can have. Circuit
   checks are a main feature.
 - **Real jobs lead.** The owner draws real jobs in it, and what slows them down goes to the top of this list.
-- **The first public release is most likely 0.5.0**, once the libraries hold the common manufacturers' parts and
-  cables. From that release on, every version opens the files of every earlier public one. Before it there is no
+- **The first public release has no version yet,** most likely after 0.6.0: the owner says when, and it goes out with the release that is ready then. From it on, every version opens the files of every earlier public one. Before it there is no
   backward compatibility, so the base stays clean.
 
 ## What we aim for
@@ -375,7 +375,7 @@ share is changed once, first; then the workspaces one by one.
 | --- | --- | --- | --- |
 | FIL-59 ✓ | A new project nobody has changed leaves no file: starting the program and closing it again adds nothing to the projects folder. The first change makes the file | Built ([how](user/saving.md#a-new-project)) | Owner |
 | TOOL-50 ✓ | **A small clean-up, once the simulation is in and before anything is stored for it:** the translation status files hold only what was checked, the tests share one set of helpers, and code that nothing uses goes. What `ecad-electrical` still takes from the app and from `ecad-file` is TOOL-61 | Built | Audit |
-| TOOL-43 | Why the first start of the day is slow: mended, or its reason written down | Half built: the installed fonts are listed once the window is shown. Before, every start opened every font file of the computer beside its other work, which is slow while none of them is in memory yet. An export or an agent without a window no longer lists them. The other causes are read from the code, not measured: the program file is over 100 MB, read from the disk at the first start, and on Windows a virus scanner may read it whole first; the graphics driver is started twice, once to ask how smooth it can draw and once for the window. To do, once the simulation is in: time a first start with `ECAD_STARTUP_TIMING=1`, beside 0.3.2's, then mend what it shows | Audit |
+| TOOL-43 ✓ | Why the first start of the day is slow: mended, or its reason written down | On Linux it is not slow any more. The installed fonts are listed once the window is shown; before, every start opened every font file of the computer. Timed with `ECAD_STARTUP_TIMING=1` on a computer that had just been started: the demo stands after 0.77 s, and 0.64 to 0.76 s with everything in memory. With nothing in memory, 0.86 and 0.88 s, and 0.3.2 takes the same (0.83 and 0.88 s). About 0.3 s goes on asking the graphics driver how smooth it can draw, and as much on the window and the driver's own start. Windows is TOOL-63 | Audit |
 | TOOL-54 ✓ | The test that takes pictures of drawing by mouse (`drawing_by_mouse_screenshots`) passes with pictures asked for as well as without | Built: connection points are hidden until they are switched on, and the test now switches them on before it looks for their rings | Building PAN-45 |
 | TOOL-55 ✓ | The test of a PLC slot's menu in Devices (`the_device_browser_and_devices_have_the_same_menu_on_a_slot`) passes with the lists that scroll sideways | Built: a right-click opens the menu anywhere on a row, in every list | Building TER-48 |
 | TOOL-56 ✓ | The demo project's pages read clearly with the fixed places of a symbol's texts: no text over a symbol, no contact table across a wire, and the texts of two reference arrows apart. It is what a new person opens first | Built: the pages are spread over their sheets with the wiring as it was. The three phases come and go 10 mm apart, a breaker's and an overload's contact table stands at the right of its symbol, each path of the control page has a column of its own, and Checks has nothing to say of texts on the demo. A test holds it so | The simulation |
@@ -442,14 +442,32 @@ What someone meets in the first ten minutes, and the settings everyone gets lost
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
 | TOOL-51 | **`ecad-electrical` untangled,** before the library is built on it. A written plan first: which modules stand on which, what becomes a crate of its own, and a check that keeps it so. Nothing changes for the person using it | 30 of its 33 modules depend on each other in a circle, so a change in one can reach all | Audit |
-| TOOL-33 | **Starts when the owner says so.** Not before the rest of 0.3.1 to 0.3.4 is through. **First a written plan the owner agrees:** what history goes along, what happens to links, tags and open branches, and where the archive of old documents goes (56,000 lines). Then a new repository with ECAD's own history, and the attribution and licences of all that was carried over. Made between two waves, before the website and the installer point anywhere | The folders are in order (TOOL-3); the repository is still the one that began as a fork | Owner |
-| TOOL-7 | **Starts when the owner says so.** An installer built on GitHub and tried on a PC with no developer tools, with nothing of the builder's machine in it, the Microsoft runtime it needs included, every licence listed and in the package (`LICENSE-MIT`, `LICENSE-APACHE`, `NOTICE`, `licenses/`, the fonts' own; SolidCraft's notice in the plugin's package). It is for the owner's own trials first; it goes to people the owner knows when the owner says the app is ready for them, not by a date. It is signed later (TOOL-31) | A release build command | Review |
-| TOOL-39 | **Every licence** of what is in the package, found by a tool, listed in **About** and put in the package, and the build stops on one that is missing | Kept by hand in [ATTRIBUTION.md](../ATTRIBUTION.md) | Review |
-| TOOL-40 | **Starts when the owner says so.** **A package for Linux,** one file that runs on the usual desktops with nothing to build. It adds the launcher entry, without which GNOME shows a plain icon in the taskbar | Built from source only | Reading the roadmap |
-| TOOL-8 | **Starts when the owner says so.** **The website** put on the web: who it is for, what it does not do, how it differs from other free tools, how AI is used and checked, with a film that shows only what the program has | A first draft, five pages, is written and not on the web | Owner |
-| TOOL-37 | **Starts when the owner says so.** **Three short videos:** a first circuit, a cable and a strip, issuing the PDF. Made once the screens of 0.3.4 stand | None | Owner |
+| TOOL-63 | The first start of the day on Windows, timed, and mended if it is slow | Not timed. The program file is large, and a virus scanner may read all of it before the program begins; the start-up marks count from `main`, so the time before it is taken from outside | Building TOOL-43 |
 | TOOL-38 ✓ | **The app's icon:** the letters EC as wires ending in terminal screws, in the window, the taskbar and the title bar, and large and faint in About | Built ([assets/icon](../assets/icon/README.md)). The program file's own icon in Windows goes with the installer (TOOL-7) | Owner |
+
+## The first public release: when the owner says so
+
+Not tied to a version: it goes out with whichever release the owner picks. Nothing here starts, or is prepared, before the owner says so,
+and no numbered release waits for it.
+
+**The program to download**
+
+| # | What you get | Today | From |
+| --- | --- | --- | --- |
+| TOOL-7 | An installer built on GitHub and tried on a PC with no developer tools, with nothing of the builder's machine in it, the Microsoft runtime it needs included, every licence listed and in the package (`LICENSE-MIT`, `LICENSE-APACHE`, `NOTICE`, `licenses/`, the fonts' own; SolidCraft's notice in the plugin's package). It is for the owner's own trials first; it goes to people the owner knows when the owner says the app is ready for them, not by a date. It is signed later (TOOL-31) | A release build command | Review |
+| TOOL-39 | **Every licence** of what is in the package, found by a tool, listed in **About** and put in the package, and the build stops on one that is missing | Kept by hand in [ATTRIBUTION.md](../ATTRIBUTION.md) | Review |
+| TOOL-40 | **A package for Linux,** one file that runs on the usual desktops with nothing to build. It adds the launcher entry, without which GNOME shows a plain icon in the taskbar | Built from source only | Reading the roadmap |
+| TOOL-31 | The installer signed, if a free signing scheme accepts it, and the downloads put on the website | The installer itself is TOOL-7 | Review |
+
+**What people see**
+
+| # | What you get | Today | From |
+| --- | --- | --- | --- |
+| TOOL-33 | **First a written plan the owner agrees:** what history goes along, what happens to links, tags and open branches, and where the archive of old documents goes (56,000 lines). Then a new repository with ECAD's own history, and the attribution and licences of all that was carried over. Made between two waves, before the website and the installer point anywhere | The folders are in order (TOOL-3); the repository is still the one that began as a fork | Owner |
 | TOOL-29 | The GitHub page tidied: its description, a link to the website, and no failed or left-over workflows | Spelling mistakes, no link, red marks from old workflows | Audit |
+| TOOL-8 | **The website** put on the web: who it is for, what it does not do, how it differs from other free tools, how AI is used and checked, with a film that shows only what the program has | A first draft, five pages, is written and not on the web | Owner |
+| TOOL-37 | **Three short videos:** a first circuit, a cable and a strip, issuing the PDF. Made once the screens of 0.3.4 stand | None | Owner |
+| TOOL-17 | Three outside people draw a page before the first public release | Not done | Owner |
 
 ## Release 0.4.0: library files and symbols
 
@@ -575,15 +593,13 @@ Something to open and learn from, made with the libraries and the parts that are
 | SYM-49 | Sample: a safety circuit with two channels | Not built | Owner |
 | UI-36 | **A learning path in levels,** each a control panel. **Basic:** three-phase motor control with contactors and timers: a project set up, its schematics, a terminal strip, wires, a revision, the book published; at the end the panel can be built from it. **Advanced:** the same grown into a small conveyor panel, with cables, locations, checks, the panel in 2D and the simulation on the page. The third level is UI-75 | Not built; Quick start and the guides | Owner |
 
-## Release 0.5.0: makers' data, and the first public release
+## Release 0.5.0: makers' data
 
-The libraries are filled with the parts people really buy, and then the app is given to people we don't know, marked as a preview. From
-here on every version opens the files of every earlier public one, so the file is [fixed](#when-the-format-is-fixed) last of all, when
-nothing planned still moves it.
+The libraries are filled with the parts people really buy. The project file is [fixed](#when-the-format-is-fixed) last of all, when nothing
+planned still moves it.
 
 **In this order:** the review of how the app is built (TOOL-25) while the file may still change; the makers' data (SYM-42 first, then the
-first six makers and SYM-43, from as soon as 0.4.1 is in); the outside trials (TOOL-17), which need the installer (TOOL-7); then what is
-fixed is written down (FIL-19) and the release goes out.
+first six makers and SYM-43, from as soon as 0.4.1 is in); then what is fixed is written down (FIL-19).
 
 **Makers' data**
 
@@ -630,19 +646,17 @@ its symbols, its panel symbol, its kind for simulation, its figures, its termina
 | FIL-8 | A project keeps the look it was made with when the built-in defaults change ([brief](briefs/README.md)) | Not built | Owner |
 | FIL-47 | Saving tried by hand on a real network drive: the cable pulled out while drawing and put back, with `Not in the file yet` shown meanwhile and everything in the file after | Tested by program only, on a folder that goes and comes back, and on a Windows share (FIL-2); there is no network drive to try it on | Owner |
 
-**Ready for strangers**
+**Languages**
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
-| TOOL-31 | The installer signed, if a free signing scheme accepts it, and the downloads put on the website | The installer itself is TOOL-7 | Review |
-| TOOL-17 | Three outside people draw a page before the first public release | Not done | Owner |
 | UI-16 | **French** checked on every screen by someone who speaks it, with no English left | A draft | Owner |
 | UI-69 | **German,** in the same way | A draft | Owner |
 | UI-70 | **The guides** in French and in German | English only | Owner |
 
 ## Release 0.5.1: other systems, and what was waiting
 
-What is wanted and holds up nothing: the first public release does not wait for it, and it may be taken in any order. What outside people
+What is wanted and holds up nothing: it may be taken in any order. What outside people
 ask for first goes on top.
 
 **More makers**
@@ -755,7 +769,7 @@ It needs the panel symbols of 0.4.0, where each terminal has its place.
 
 ## When the format is fixed
 
-From 0.5.0, the first public release, the project file is fixed: a release opens every file an earlier release from 0.5.0 on wrote. Until
+From 0.5.0 the project file is fixed: a release opens every file an earlier release from 0.5.0 on wrote. Until
 then it may change, and older files need not open. After it a row may only **add** to the file, and never changes what is there. These
 will: DRW-24, DRW-16, REP-30 and PLC-15 in 0.5.1, SIM-7 and SIM-11 in 0.6.0, CHK-52 and REP-20 in 0.7.0, PAN-36, PAN-48, PAN-19 and PAN-39
 in 0.7.1. No room is kept for them beforehand (FIL-13 stays dropped). It is fixed when FIL-3, FIL-4, FIL-8, FIL-11, FIL-19 and FIL-52 to
@@ -770,6 +784,7 @@ person has not approved by name for tests, and no address or login goes in the p
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
 | SIM-13 | **The simulation worked from outside:** its PLC outputs set and its PLC inputs read, digital and analogue, by the variable name each channel has. While connected a name is picked from the list the PLC gives, and a pairing is suggested where one matches the drawing; while not connected it is typed, and checked at the next connection. A channel with no name is listed Under **PLC integration** a **Setup** button opens the short how-to, with this computer's own address (its NetId for ADS) to copy and paste into the PLC's route | Not built | Owner |
+| PLC-56 | **The PLC's own names in the PLC workspace:** while connected, the column **PLC variable** offers the names the PLC has, of a fitting type, and marks a name the PLC does not have. **Connect** and **Disconnect** are there too: one link, shared with the simulation. Live values, and switching a channel on or off, stay in the simulation | A name can only be typed, made or imported there | Owner |
 | SIM-15 | **ADS for TwinCAT, built in, first:** the program keeps its inputs and outputs in a global variable list, its cards are switched off, and ECADCraft writes the inputs and reads the outputs by name. Nothing is written to a PLC that was not approved by name. To try first: a real PLC program with such a list. A PLC that runs slower than real time is noticed and said, with what to do: TwinCAT's user-mode runtime slows down while its window is minimised | Not built | Owner |
 | SIM-14 | **OPC UA, built in, after ADS,** for the PLCs of other makers: ECADCraft connects to the PLC's own server. Design first. The libraries found are MPL-2.0, so the owner's yes to the licence comes first | Not built | Owner |
 | SIM-16 | **The drawing's PLC in TwinCAT,** after both: the nodes and slots of the project written out as its I/O, so that a simulated scan finds them and they are linked as real ones are. It needs TwinCAT's real-time runtime, with a network port each for the PLC and the simulated cards, or a second computer. Goes with PLC-16 | Not built | Owner |
