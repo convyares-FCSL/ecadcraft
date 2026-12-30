@@ -39,7 +39,7 @@ fn a_terminals_wires_stop_at_its_circle_and_it_offers_four_sides() {
     let mut circles = Vec::new();
     for (_, r) in doc.representations_of(Subject::Device(x02)) {
         let Some((def, pl)) = ecad_electrical::devices::tags::rep_definition(&doc, r) else { continue };
-        let centre_and_radius = def.graphics.iter().find_map(|g| match g {
+        let centre_and_radius = def.graphics.iter().find_map(|g| match &g.shape {
             ecad_model::Primitive::Circle { center, radius } => Some((pl.apply(*center), *radius)),
             _ => None,
         });
@@ -224,7 +224,7 @@ fn a_jumpered_row_is_one_line_through_its_terminals_without_ticks() {
     let mut circles = Vec::new();
     for (_, r) in doc.representations_of(Subject::Device(x02)) {
         let Some((def, pl)) = ecad_electrical::devices::tags::rep_definition(&doc, r) else { continue };
-        let Some(centre) = def.graphics.iter().find_map(|g| match g {
+        let Some(centre) = def.graphics.iter().find_map(|g| match &g.shape {
             ecad_model::Primitive::Circle { center, .. } => Some(*center),
             _ => None,
         }) else {
@@ -281,7 +281,7 @@ fn a_pe_level_shows_its_earth_mark_only_while_its_label_is_hidden() {
             let (def, _) = ecad_electrical::devices::tags::rep_definition(&doc, r)?;
             let starter = ecad_electrical::devices::tags::rep_starter(&doc, r)?;
             ecad_electrical::terminal_strips::terminal_blocks::of_starter(starter.key)?;
-            Some((rid, def.graphics.iter().filter(|g| matches!(g, ecad_model::Primitive::Line { .. })).count()))
+            Some((rid, def.graphics.iter().filter(|g| matches!(g.shape, ecad_model::Primitive::Line { .. })).count()))
         })
         .expect("the PE level is placed");
     assert_eq!(lines, 0, "the PE level's symbol is its circle alone");
@@ -373,7 +373,7 @@ fn a_jumper_bar_drawn_in_two_places_shows_two_stubs_and_no_line_between() {
         .representations_of(Subject::Device(x09))
         .filter_map(|(_, r)| {
             let (def, pl) = ecad_electrical::devices::tags::rep_definition(&doc, r)?;
-            def.graphics.iter().find_map(|g| match g {
+            def.graphics.iter().find_map(|g| match &g.shape {
                 ecad_model::Primitive::Circle { center, .. } => Some(pl.apply(*center)),
                 _ => None,
             })

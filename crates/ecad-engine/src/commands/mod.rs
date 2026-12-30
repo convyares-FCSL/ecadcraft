@@ -70,6 +70,7 @@ pub fn specs() -> Vec<CommandSpec> {
     v.extend(crate::underlay::specs());
     v.extend(crate::from_3d::specs());
     v.extend(crate::images::specs());
+    v.extend(crate::simulation::in_project::specs());
     for s in &mut v {
         s.params = help_of(s.id);
     }
@@ -264,6 +265,7 @@ const GENERIC: &[Entry] = &[
     Entry::of::<ecad_electrical::circuits::powergroup_command::Powergroup>(),
     Entry::of::<heat::Heat>(),
     Entry::of::<ecad_simulation::command::Simulate>(),
+    Entry::of::<ecad_simulation::give::Givekind>(),
     Entry::of::<net::Fixwirenumbers>(),
     Entry::of::<ecad_electrical::wires::commands::label_form::Wirelabelform>(),
     Entry::of::<net::Renumberwires>().interactive(crate::wires::interact::renumberwires),
@@ -497,6 +499,7 @@ pub fn typed_commands() -> Vec<input::Typed> {
             crate::underlay::TYPED,
             crate::from_3d::TYPED,
             crate::images::TYPED,
+            crate::simulation::in_project::TYPED,
         ]
         .concat(),
     );

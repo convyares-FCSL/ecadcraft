@@ -104,6 +104,7 @@ Stored as `Device`.
 | Symbol | `definition` | set when it is placed | no |
 | Linked symbols: the symbols of it that move together, the leading one first | `symbol_links` | set by **Link symbols** | no |
 | How its texts are shown, and its own values of the project's defaults | `properties` | typed | no |
+| What it does in a circuit, over its part and its symbol | `behaviour` | typed ([behaviour](../design/behaviour.md)) | no |
 | User field 1 to 5 | `user` | user | never |
 
 ### Device main part and accessories
@@ -127,6 +128,7 @@ Stored as `PartLine`.
 | Datasheet, Link (`http://` or `https://`) | `datasheet`, `link` | typed | no |
 | Contacts | `contacts` | typed | no |
 | Wire sizes it takes (`0.14-4, 26-12 AWG`): a terminal's, a ferrule's or a device's own terminals | `wire_sizes` | typed | no |
+| What it does in a circuit, over the device's symbol | `behaviour` | typed ([behaviour](../design/behaviour.md)) | no |
 
 Stored as `Accessory`.
 
@@ -741,6 +743,18 @@ Stored as `PlacedImage`.
 | --- | --- | --- | --- |
 | On a page: page, position, width, height, turn, layer | `image`, `page`, `at`, `size`, `turn`, `layer` | typed | yes |
 
+## Attachment
+
+A file kept in the project that is no picture: a test of the simulation, or the setup its tests share.
+
+Stored as `Attachment`.
+
+| Field | Stored as | Kind | Required |
+| --- | --- | --- | --- |
+| Name | `name` | typed | identity |
+| Kind: test, simulation setup | `kind` | typed | identity |
+| File: its size | `hash`, `bytes` | typed (made from the test) | identity |
+
 ## Background drawing
 
 A DXF shown behind a page.
@@ -798,6 +812,29 @@ Stored as `Definition`.
 | Connection points joined inside it | `bridges` | typed | no |
 | Device type, and which part of its device it is | `device_type`, `part_role` | typed | no |
 | What a device made from it starts with | `defaults` | typed, as below | no |
+| What the device it draws does in a circuit | `behaviour` | typed ([behaviour](../design/behaviour.md)), `Functions` below | no |
+| What it can be drawn as while a circuit is tried | `states` | typed, `SymbolStates` below | no |
+
+Stored as `Functions`.
+
+| Field | Stored as | Kind | Required |
+| --- | --- | --- | --- |
+| What the device is itself; what else is in it (the lamp in a button), by a key | `main`, `further` | typed | no |
+
+Stored as `Function`, and on a part and a device, which say a kind and figures alone, as `SaidFunction`.
+
+| Field | Stored as | Kind | Required |
+| --- | --- | --- | --- |
+| Kind | `kind` | typed (blank: nobody has said it) | no |
+| What its points are for; a safety relay's channels; the points a passthrough joins | `points`, `channels`, `joins` | typed | no |
+| Its contacts and poles | `ways` | typed | no |
+| Its figures, but for those its device type has a field for | `figures` | typed | no |
+
+Stored as `SymbolStates`.
+
+| Field | Stored as | Kind | Required |
+| --- | --- | --- | --- |
+| Its states; what is drawn in some of them alone | `list`, `only_in` | typed | no |
 
 Stored as `SymbolDefaults`.
 
@@ -989,7 +1026,7 @@ Stored as `Document`.
 
 | Field | Stored as | Kind | Required |
 | --- | --- | --- | --- |
-| Every object of a kind above, by its id | `aids`, `cables`, `connection_points`, `definitions`, `device_links`, `devices`, `enclosures`, `folders`, `images`, `items`, `layers`, `loose_parts`, `output_sets`, `pages`, `panel_items`, `placed_images`, `reports`, `representations`, `routes`, `styles`, `underlays`, `wires` | — | — |
+| Every object of a kind above, by its id | `aids`, `attachments`, `cables`, `connection_points`, `definitions`, `device_links`, `devices`, `enclosures`, `folders`, `images`, `items`, `layers`, `loose_parts`, `output_sets`, `pages`, `panel_items`, `placed_images`, `reports`, `representations`, `routes`, `styles`, `underlays`, `wires` | — | — |
 | The order of its pages and of its folders | `page_order`, `folder_order` | typed | — |
 | Its details, settings and standard | `project`, `settings`, `standard` | typed | — |
 | Order qty typed on rows of the BOM | `bom_orders` | typed | no |
@@ -1018,6 +1055,12 @@ What a field above holds, where that is more than one word or number.
 | A device of blocks | `DeviceShape::custom` | `blocks` |
 | A block of a device's shape | `ShapeBlock` | `at` (from the device's bottom-left corner), `size`, `depth` |
 | Where a terminal is on its device's front | `Seat` | `edge` (Top, Bottom, Left or Right), `row` (inwards from the edge), `place` (from the left, or from the top) |
+| One function, as a part or a device says it | `SaidFunction` | `kind`, `figures` |
+| A contact or pole of a function | `FunctionWay` | `pole`, `points`, `power` (a main pole), `moves` (when it moves), `closed_in` (the positions a switch that turns has it closed in) |
+| The figures of a function | `Figures` | `voltage`, `gives`, `amps`, `watts`, `rated_amps`, `dial_amps` (what it is set to), `curve`, `positions`, `timing`, `time_ms`, `resets`, `signal`, `range`, `speed_percent`, `up_ms`, `down_ms` |
+| A state of a symbol | `SymbolState` | `key`, `name`, `when`, `function` (blank: what the device is itself) |
+| A shape of a symbol that some states hide | `Graphic` | `graphic`, `hidden_in` |
+| A shape that is drawn in some states alone | `OnlyIn` | `states`, `graphic` |
 | Where a symbol stands | `Placement` | `origin`, `rotation`, `mirror`, `scale` |
 | A drawn symbol | `SymbolInstance` | `definition`, `placement` |
 | A line | `Primitive::Line` | `a`, `b` |

@@ -36,7 +36,7 @@ fn edge_and_dividers(h: &mut H, c: DeviceId, page: PageId) -> (Vec<(f64, f64)>, 
             continue;
         }
         for g in &s.definition().unwrap().graphics {
-            if let ecad_model::Primitive::Line { a, b } = g {
+            if let ecad_model::Primitive::Line { a, b } = &g.shape {
                 let (a, b) = (pl.apply(*a), pl.apply(*b));
                 if (a.y - top).abs() < 1e-6 && (b.y - top).abs() < 1e-6 {
                     shares.push((a.x.min(b.x), a.x.max(b.x)));

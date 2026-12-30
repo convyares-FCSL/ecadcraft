@@ -213,6 +213,8 @@ crate::word_enum! {
         Signal,
         /// It feeds a safety circuit.
         Safety,
+        /// None of these: its description says what it is. It is read as one with no kind.
+        Custom,
     }
 }
 
@@ -221,6 +223,8 @@ impl PotentialKind {
     pub fn feeds(self) -> bool {
         match self {
             PotentialKind::Phase | PotentialKind::DcPlus | PotentialKind::DcMinus | PotentialKind::Control | PotentialKind::Safety => true,
+            // As far as is known, as with no kind.
+            PotentialKind::Custom => true,
             PotentialKind::Neutral | PotentialKind::Dc0V | PotentialKind::Earth | PotentialKind::Pen | PotentialKind::Signal => false,
         }
     }

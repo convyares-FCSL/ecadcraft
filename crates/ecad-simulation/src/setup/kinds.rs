@@ -7,7 +7,7 @@
 //! - **The points** are called as they are labelled on the drawing. A pair with a plus and a minus has the plus first.
 //! - **A way** ([`GivenWay`]) is one contact or one pole, as a contact list has it ([`PoleKind`]): its two points, or of a change-over the common,
 //!   the closed side and the open side; power or auxiliary; and when it moves.
-//! - What a kind takes, and what it cannot do without, is one table ([`KindName::takes`]). Ways that are left out are the contacts and poles
+//! - What a kind takes, and what it cannot do without, is one table ([`FunctionKind::takes`]). Ways that are left out are the contacts and poles
 //!   the drawing shows with built-in symbols; where it shows none and the kind cannot be without, that is said.
 //! - All that is wrong with a form is told at once ([`GivenKind::wrong`]), and all that does not fit the drawing when it is read
 //!   ([`super::super::read::wrong_kinds`]).
@@ -20,11 +20,14 @@
 
 mod json;
 mod proposals;
+pub(crate) mod stored;
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_model::geometry::units::RatedVoltage;
 use ecad_model::naming::words::Word;
+pub use ecad_model::objects::behaviour::{FunctionKind, PointUse, Resets, WayMoves};
+use ecad_model::objects::behaviour::{MOST_POSITIONS, TimerFunction};
 use ecad_model::objects::devices::{PoleKind, TripCurve};
 use ecad_model::objects::plc::AnalogSignal;
 use ecad_model::objects::signal_range::SignalRange;
@@ -32,10 +35,10 @@ use ecad_model::{DeviceId, Document};
 
 use super::super::held::Held;
 pub use super::super::kinds::symbol_name;
-use super::super::model::{Positions, TimerFunction};
 use super::super::names::{device_called, device_of, held_device};
 use super::super::script::Wrong;
 use super::super::signals::{Carries, carries};
+pub(in super::super) use json::{form_schema, read_form, read_said};
 pub use proposals::{can_be, named, proposal};
 
 pub(super) use json::{read, schema};
@@ -94,85 +97,6 @@ pub fn held_kinds(doc: &Document, kinds: &[GivenKind]) -> Vec<GivenKind> {
 }
 
 ecad_model::word_enum! {
-    /// The kinds that can be given.
-    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-    pub enum KindName {
-        /// It joins its points, always.
-        Passthrough,
-        /// It is opened and closed by hand and never trips.
-        Disconnect,
-        /// It opens by itself on too much current, and is switched on again.
-        Breaker,
-        Fuse,
-        /// Its main poles stay joined: it moves only its trip contacts.
-        OverloadRelay,
-        /// It trips on a click, never by itself.
-        ResidualCurrentDevice,
-        /// It springs back when it is let go.
-        Button,
-        /// It stays until it is worked again: a selector of two positions, an emergency stop.
-        Switch,
-        /// It turns through positions.
-        Selector,
-        /// A sensor with contacts.
-        Sensor,
-        /// A sensor with a supply and a switched output.
-        SwitchedSensor,
-        /// A sensor that gives a value.
-        Transmitter,
-        /// A coil with contacts.
-        Relay,
-        LatchingRelay,
-        /// It changes over each time its coil comes on.
-        PulseRelay,
-        Timer,
-        SafetyRelay,
-        PowerSupply,
-        Lamp,
-        Motor,
-        /// Anything else that draws a current: a valve, a heater, a buzzer.
-        Load,
-        /// A frequency converter; with no speed to set a soft starter.
-        Drive,
-        /// A coil that trips the breaker it is in when it has its voltage.
-        ShuntRelease,
-        /// A coil that trips the breaker it is in when it loses its voltage.
-        UndervoltageRelease,
-    }
-}
-
-ecad_model::word_enum! {
-    /// What some points of a device are for.
-    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-    pub enum Role {
-        /// The coil that moves the contacts.
-        Coil,
-        /// Of two coils, the one that sets.
-        Set,
-        /// Of two coils, the one that resets; of a safety relay, what its reset button joins.
-        Reset,
-        /// Where the electronics are fed.
-        Supply,
-        /// Where a power supply or a drive is fed.
-        Input,
-        /// Where a power supply gives its voltage, a sensor its signal, or a drive its three phases.
-        Output,
-        /// The feedback loop.
-        Feedback,
-        /// What a load lies between, or all the points of a thermometer.
-        Points,
-        /// What enables a drive.
-        Enable,
-        /// The signal a drive has its speed from.
-        SpeedSignal,
-        /// What has a drive turn backward.
-        Direction,
-        /// What a drive has to have to give anything: a pair of points for each channel.
-        SafeStop,
-    }
-}
-
-ecad_model::word_enum! {
     /// What a kind can be told that is no points.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
     pub enum Told {
@@ -195,32 +119,6 @@ ecad_model::word_enum! {
         UpMs,
         DownMs,
         Also,
-    }
-}
-
-ecad_model::word_enum! {
-    /// How a safety relay is reset.
-    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-    pub enum Resets {
-        ByItself,
-        ByHand,
-        /// When the button was pressed and is let go.
-        ByHandLetGo,
-    }
-}
-
-ecad_model::word_enum! {
-    /// When a given way moves.
-    #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-    pub enum WayMoves {
-        #[default]
-        WithDevice,
-        /// Only when its device trips.
-        OnTrip,
-        /// The main poles of an overload relay.
-        Never,
-        /// The delayed contacts of a timer or a safety relay.
-        AfterItsTime,
     }
 }
 
@@ -248,8 +146,8 @@ impl GivenWay {
 #[derive(Debug, Clone, PartialEq)]
 pub struct GivenKind {
     pub of: Of,
-    pub is: KindName,
-    pub points: BTreeMap<Role, Vec<String>>,
+    pub is: FunctionKind,
+    pub points: BTreeMap<PointUse, Vec<String>>,
     /// The channels of a safety relay, one or two.
     pub channels: Vec<Vec<String>>,
     /// The points a passthrough joins, group by group.
@@ -286,7 +184,7 @@ pub struct GivenKind {
 /// One thing a kind takes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Takes {
-    Points(Role),
+    Points(PointUse),
     Told(Told),
 }
 
@@ -303,48 +201,63 @@ const fn table(must: &'static [Takes], may: &'static [Takes], needs_ways: bool) 
     Table { must, may, needs_ways }
 }
 
-impl KindName {
+/// What a kind asks of the form it is given in.
+pub trait Asks: Copy {
     /// What it takes. Every kind takes [`Told::Also`] beside that.
-    pub fn takes(self) -> Table {
+    fn takes(self) -> Table;
+
+    /// Whether it opens a circuit by itself: a release can be in it.
+    fn trips(self) -> bool;
+
+    /// Whether it is nothing without a contact or a pole.
+    fn needs_ways(self) -> bool {
+        self.takes().needs_ways
+    }
+}
+
+impl Asks for FunctionKind {
+    fn takes(self) -> Table {
         use Takes::{Points as P, Told as T};
         const WAYS: Takes = T(Told::Ways);
         const DRAWS: [Takes; 4] = [WAYS, T(Told::Voltage), T(Told::Amps), T(Told::Watts)];
         const LOAD: &[Takes] = &[T(Told::Voltage), T(Told::Amps), T(Told::Watts)];
         match self {
-            KindName::Passthrough => table(&[T(Told::Joins)], &[], false),
-            KindName::Breaker => table(&[], &[WAYS, T(Told::RatedAmps), T(Told::Curve)], true),
-            KindName::Fuse | KindName::OverloadRelay => table(&[], &[WAYS, T(Told::RatedAmps)], true),
-            KindName::Disconnect | KindName::ResidualCurrentDevice | KindName::Button | KindName::Switch | KindName::Sensor => {
+            FunctionKind::Passthrough => table(&[T(Told::Joins)], &[], false),
+            FunctionKind::Breaker => table(&[], &[WAYS, T(Told::RatedAmps), T(Told::Curve)], true),
+            FunctionKind::Fuse | FunctionKind::OverloadRelay => table(&[], &[WAYS, T(Told::RatedAmps)], true),
+            FunctionKind::Disconnect | FunctionKind::ResidualCurrentDevice | FunctionKind::Button | FunctionKind::Switch | FunctionKind::Sensor => {
                 table(&[], &[WAYS], true)
             }
-            KindName::Selector => table(&[WAYS, T(Told::Positions)], &[], true),
-            KindName::SwitchedSensor => table(&[P(Role::Supply)], &DRAWS, true),
-            KindName::Transmitter => table(
+            FunctionKind::Selector => table(&[WAYS, T(Told::Positions)], &[], true),
+            FunctionKind::SwitchedSensor => table(&[P(PointUse::Supply)], &DRAWS, true),
+            FunctionKind::Transmitter => table(
                 &[T(Told::Signal)],
-                &[P(Role::Supply), P(Role::Output), P(Role::Points), T(Told::Range), T(Told::Voltage), T(Told::Amps), T(Told::Watts)],
+                &[P(PointUse::Supply), P(PointUse::Output), P(PointUse::Points), T(Told::Range), T(Told::Voltage), T(Told::Amps), T(Told::Watts)],
                 false,
             ),
-            KindName::Relay | KindName::PulseRelay => table(&[P(Role::Coil)], &DRAWS, false),
-            KindName::LatchingRelay => table(&[P(Role::Set), P(Role::Reset)], &DRAWS, false),
-            KindName::Timer => {
-                table(&[P(Role::Coil), T(Told::Timing)], &[WAYS, T(Told::TimeMs), T(Told::Voltage), T(Told::Amps), T(Told::Watts)], false)
+            FunctionKind::Relay | FunctionKind::PulseRelay => table(&[P(PointUse::Coil)], &DRAWS, false),
+            FunctionKind::LatchingRelay => table(&[P(PointUse::Set), P(PointUse::Reset)], &DRAWS, false),
+            FunctionKind::Timer => {
+                table(&[P(PointUse::Coil), T(Told::Timing)], &[WAYS, T(Told::TimeMs), T(Told::Voltage), T(Told::Amps), T(Told::Watts)], false)
             }
-            KindName::SafetyRelay => table(
-                &[P(Role::Supply), T(Told::Channels)],
-                &[P(Role::Reset), T(Told::Resets), P(Role::Feedback), WAYS, T(Told::TimeMs), T(Told::Voltage), T(Told::Amps), T(Told::Watts)],
+            FunctionKind::SafetyRelay => table(
+                &[P(PointUse::Supply), T(Told::Channels)],
+                &[P(PointUse::Reset), T(Told::Resets), P(PointUse::Feedback), WAYS, T(Told::TimeMs), T(Told::Voltage), T(Told::Amps), T(Told::Watts)],
                 true,
             ),
-            KindName::PowerSupply => table(&[P(Role::Input), P(Role::Output)], &[T(Told::Gives), T(Told::RatedAmps), T(Told::Voltage), WAYS], false),
-            KindName::Lamp | KindName::Motor | KindName::Load => table(&[P(Role::Points)], LOAD, false),
-            KindName::Drive => table(
-                &[P(Role::Input), P(Role::Output)],
+            FunctionKind::PowerSupply => {
+                table(&[P(PointUse::Input), P(PointUse::Output)], &[T(Told::Gives), T(Told::RatedAmps), T(Told::Voltage), WAYS], false)
+            }
+            FunctionKind::Lamp | FunctionKind::Motor | FunctionKind::Load => table(&[P(PointUse::Points)], LOAD, false),
+            FunctionKind::Drive => table(
+                &[P(PointUse::Input), P(PointUse::Output)],
                 &[
-                    P(Role::Enable),
-                    P(Role::SpeedSignal),
+                    P(PointUse::Enable),
+                    P(PointUse::SpeedSignal),
                     T(Told::Signal),
                     T(Told::SpeedPercent),
-                    P(Role::Direction),
-                    P(Role::SafeStop),
+                    P(PointUse::Direction),
+                    P(PointUse::SafeStop),
                     T(Told::UpMs),
                     T(Told::DownMs),
                     WAYS,
@@ -353,18 +266,12 @@ impl KindName {
                 ],
                 false,
             ),
-            KindName::ShuntRelease | KindName::UndervoltageRelease => table(&[P(Role::Coil)], LOAD, false),
+            FunctionKind::ShuntRelease | FunctionKind::UndervoltageRelease => table(&[P(PointUse::Coil)], LOAD, false),
         }
     }
 
-    /// Whether it opens a circuit by itself: a release can be in it.
     fn trips(self) -> bool {
-        matches!(self, KindName::Breaker | KindName::Fuse | KindName::OverloadRelay | KindName::ResidualCurrentDevice)
-    }
-
-    /// Whether it is nothing without a contact or a pole.
-    pub(in super::super) fn needs_ways(self) -> bool {
-        self.takes().needs_ways
+        matches!(self, FunctionKind::Breaker | FunctionKind::Fuse | FunctionKind::OverloadRelay | FunctionKind::ResidualCurrentDevice)
     }
 }
 
@@ -380,18 +287,18 @@ impl Takes {
     /// What it is to be, for whoever left it out.
     pub fn needs(self) -> &'static str {
         match self {
-            Takes::Points(Role::Coil) => "the two points of its coil, the plus first",
-            Takes::Points(Role::Set) => "the two points of the coil that sets it",
-            Takes::Points(Role::Reset) => RESET,
-            Takes::Points(Role::Supply) => "the two points it is fed at, the plus first",
-            Takes::Points(Role::Input) => "the two points it is fed at; of a drive also three phases",
-            Takes::Points(Role::Output) => "the two points of what it gives, the plus first; of a drive its three phases",
-            Takes::Points(Role::Feedback) => "the two points of its feedback loop",
-            Takes::Points(Role::Points) => "the points it lies between",
-            Takes::Points(Role::Enable) => "the two points a contact or a voltage enables it at",
-            Takes::Points(Role::SpeedSignal) => "the two points of the signal of its speed, the plus first",
-            Takes::Points(Role::Direction) => "the two points a contact or a voltage turns it backward at",
-            Takes::Points(Role::SafeStop) => "the two points of its safe stop, or four for two channels",
+            Takes::Points(PointUse::Coil) => "the two points of its coil, the plus first",
+            Takes::Points(PointUse::Set) => "the two points of the coil that sets it",
+            Takes::Points(PointUse::Reset) => RESET,
+            Takes::Points(PointUse::Supply) => "the two points it is fed at, the plus first",
+            Takes::Points(PointUse::Input) => "the two points it is fed at; of a drive also three phases",
+            Takes::Points(PointUse::Output) => "the two points of what it gives, the plus first; of a drive its three phases",
+            Takes::Points(PointUse::Feedback) => "the two points of its feedback loop",
+            Takes::Points(PointUse::Points) => "the points it lies between",
+            Takes::Points(PointUse::Enable) => "the two points a contact or a voltage enables it at",
+            Takes::Points(PointUse::SpeedSignal) => "the two points of the signal of its speed, the plus first",
+            Takes::Points(PointUse::Direction) => "the two points a contact or a voltage turns it backward at",
+            Takes::Points(PointUse::SafeStop) => "the two points of its safe stop, or four for two channels",
             Takes::Told(told) => match told {
                 Told::Ways => WAYS,
                 Told::Joins => "the points it joins, as a list for each group",
@@ -436,7 +343,7 @@ fn shown(points: &[String]) -> String {
 
 impl GivenKind {
     /// A form with nothing filled in.
-    pub fn new(of: Of, is: KindName) -> GivenKind {
+    pub fn new(of: Of, is: FunctionKind) -> GivenKind {
         GivenKind {
             of,
             is,
@@ -474,7 +381,7 @@ impl GivenKind {
     }
 
     /// The points that are for `role`; none when they are not given.
-    pub fn role(&self, role: Role) -> &[String] {
+    pub fn role(&self, role: PointUse) -> &[String] {
         self.points.get(&role).map(Vec::as_slice).unwrap_or_default()
     }
 
@@ -513,12 +420,12 @@ impl GivenKind {
     /// All that is wrong with it by itself, whatever drawing it is for. Empty: it is complete, but for ways the drawing can have.
     pub fn wrong(&self) -> Vec<Wrong> {
         let mut wrong = self.wrong_alone();
-        if matches!(self.is, KindName::ShuntRelease | KindName::UndervoltageRelease) {
+        if matches!(self.is, FunctionKind::ShuntRelease | FunctionKind::UndervoltageRelease) {
             wrong.push(Wrong::NoBreaker(self.is.word()));
         }
         for (place, also) in self.also.iter().enumerate() {
             let mut of = also.wrong_alone();
-            if matches!(also.is, KindName::ShuntRelease | KindName::UndervoltageRelease) && !self.is.trips() {
+            if matches!(also.is, FunctionKind::ShuntRelease | FunctionKind::UndervoltageRelease) && !self.is.trips() {
                 of.push(Wrong::NoBreaker(also.is.word()));
             }
             // It has none of its own, and what the drawing shows is of the device.
@@ -540,7 +447,7 @@ impl GivenKind {
         for what in takes.must.iter().filter(|what| !self.has(**what)) {
             wrong.push(Wrong::Missing { word: what.word(), needs: what.needs() });
         }
-        let all = Role::ALL
+        let all = PointUse::ALL
             .iter()
             .map(|role| Takes::Points(*role))
             .chain(Told::ALL.iter().filter(|told| **told != Told::Also).map(|told| Takes::Told(*told)));
@@ -555,12 +462,14 @@ impl GivenKind {
     fn wrong_points(&self, wrong: &mut Vec<Wrong>) {
         for (role, points) in &self.points {
             let (fits, needs) = match (self.is, role) {
-                (KindName::Motor, Role::Points) => (matches!(points.len(), 2 | 3 | 6), "two points, three phases or both ends of three windings"),
-                (KindName::Load, Role::Points) => (matches!(points.len(), 2 | 3), "two points or three phases"),
-                (KindName::Transmitter, Role::Points) => (points.len() > 1, "two points or more"),
-                (KindName::Drive, Role::Input) => (matches!(points.len(), 2 | 3), "two points or three phases"),
-                (KindName::Drive, Role::Output) => (points.len() == 3, "three phases, in the order in which its motor turns forward"),
-                (KindName::Drive, Role::SafeStop) => (matches!(points.len(), 2 | 4), "two points, or four for two channels"),
+                (FunctionKind::Motor, PointUse::Points) => {
+                    (matches!(points.len(), 2 | 3 | 6), "two points, three phases or both ends of three windings")
+                }
+                (FunctionKind::Load, PointUse::Points) => (matches!(points.len(), 2 | 3), "two points or three phases"),
+                (FunctionKind::Transmitter, PointUse::Points) => (points.len() > 1, "two points or more"),
+                (FunctionKind::Drive, PointUse::Input) => (matches!(points.len(), 2 | 3), "two points or three phases"),
+                (FunctionKind::Drive, PointUse::Output) => (points.len() == 3, "three phases, in the order in which its motor turns forward"),
+                (FunctionKind::Drive, PointUse::SafeStop) => (matches!(points.len(), 2 | 4), "two points, or four for two channels"),
                 _ => (points.len() == 2, "two points"),
             };
             if !fits {
@@ -600,18 +509,18 @@ impl GivenKind {
             }
             let fits = match way.moves {
                 WayMoves::WithDevice => true,
-                WayMoves::OnTrip => self.is.trips() || self.is == KindName::Drive,
+                WayMoves::OnTrip => self.is.trips() || self.is == FunctionKind::Drive,
                 WayMoves::Never => self.is.trips(),
-                WayMoves::AfterItsTime => matches!(self.is, KindName::Timer | KindName::SafetyRelay),
+                WayMoves::AfterItsTime => matches!(self.is, FunctionKind::Timer | FunctionKind::SafetyRelay),
             };
             if !fits {
                 wrong.push(Wrong::MovesNot { way: shown(&way.points), moves: way.moves.word(), is: self.is.word() });
             }
-            if self.is != KindName::Selector && !way.closed_in.is_empty() {
+            if self.is != FunctionKind::Selector && !way.closed_in.is_empty() {
                 wrong.push(Wrong::Stray("closed_in".to_string()));
             }
-            let positions = self.positions.unwrap_or(Positions::MOST);
-            if self.is == KindName::Selector && (way.closed_in.is_empty() || way.closed_in.iter().any(|p| *p >= positions)) {
+            let positions = self.positions.unwrap_or(MOST_POSITIONS);
+            if self.is == FunctionKind::Selector && (way.closed_in.is_empty() || way.closed_in.iter().any(|p| *p >= positions)) {
                 let found = way.closed_in.iter().map(ToString::to_string).collect::<Vec<_>>();
                 wrong.push(unfit("closed_in", "the positions a way is closed in, counted from 0", shown(&found)));
             }
@@ -629,21 +538,21 @@ impl GivenKind {
         if self.amps.is_some() && self.watts.is_some() {
             wrong.push(Wrong::OneOf { one: Told::Amps.word(), other: Told::Watts.word() });
         }
-        if self.positions.is_some_and(|n| !(2..=Positions::MOST).contains(&n)) {
+        if self.positions.is_some_and(|n| !(2..=MOST_POSITIONS).contains(&n)) {
             wrong.push(unfit(Told::Positions.word(), "2 to 64", self.positions.unwrap_or_default()));
         }
         if self.speed_percent.is_some_and(|part| !(part > 0.0 && part <= 100.0)) {
             wrong.push(unfit(Told::SpeedPercent.word(), Takes::Told(Told::SpeedPercent).needs(), self.speed_percent.unwrap_or_default()));
         }
-        if self.is == KindName::Drive {
+        if self.is == FunctionKind::Drive {
             self.wrong_speed(wrong);
         }
-        if self.is == KindName::SafetyRelay {
-            match (self.points.contains_key(&Role::Reset), self.resets()) {
+        if self.is == FunctionKind::SafetyRelay {
+            match (self.points.contains_key(&PointUse::Reset), self.resets()) {
                 (false, Resets::ByHand | Resets::ByHandLetGo) => {
-                    wrong.push(Wrong::Missing { word: Role::Reset.word(), needs: "the two points of its reset, or \"resets\" with by_itself" });
+                    wrong.push(Wrong::Missing { word: PointUse::Reset.word(), needs: "the two points of its reset, or \"resets\" with by_itself" });
                 }
-                (true, Resets::ByItself) => wrong.push(Wrong::OneOf { one: Role::Reset.word(), other: "resets by_itself" }),
+                (true, Resets::ByItself) => wrong.push(Wrong::OneOf { one: PointUse::Reset.word(), other: "resets by_itself" }),
                 (true, Resets::ByHand | Resets::ByHandLetGo) | (false, Resets::ByItself) => {}
             }
         }
@@ -653,38 +562,38 @@ impl GivenKind {
     /// A drive has the points of a signal and which one it is, or a fixed speed, or neither.
     fn wrong_speed(&self, wrong: &mut Vec<Wrong>) {
         let missing = |what: Takes| Wrong::Missing { word: what.word(), needs: what.needs() };
-        match (self.points.contains_key(&Role::SpeedSignal), &self.signal) {
+        match (self.points.contains_key(&PointUse::SpeedSignal), &self.signal) {
             (true, None) => wrong.push(missing(Takes::Told(Told::Signal))),
-            (false, Some(_)) => wrong.push(missing(Takes::Points(Role::SpeedSignal))),
+            (false, Some(_)) => wrong.push(missing(Takes::Points(PointUse::SpeedSignal))),
             (true, Some(signal)) if !matches!(carries(signal), Some(Carries::Current | Carries::Voltage)) => {
                 wrong.push(unfit(Told::Signal.word(), "a current or a voltage", signal.label()));
             }
             (true, Some(_)) | (false, None) => {}
         }
-        if self.points.contains_key(&Role::SpeedSignal) && self.speed_percent.is_some() {
-            wrong.push(Wrong::OneOf { one: Role::SpeedSignal.word(), other: Told::SpeedPercent.word() });
+        if self.points.contains_key(&PointUse::SpeedSignal) && self.speed_percent.is_some() {
+            wrong.push(Wrong::OneOf { one: PointUse::SpeedSignal.word(), other: Told::SpeedPercent.word() });
         }
     }
 
     fn wrong_signal(&self, wrong: &mut Vec<Wrong>) {
-        if self.is == KindName::Transmitter
+        if self.is == FunctionKind::Transmitter
             && let Some(signal) = &self.signal
         {
-            let has = |role: Role| self.points.contains_key(&role);
-            let missing = |role: Role, needs: &'static str| Wrong::Missing { word: role.word(), needs };
+            let has = |role: PointUse| self.points.contains_key(&role);
+            let missing = |role: PointUse, needs: &'static str| Wrong::Missing { word: role.word(), needs };
             match carries(signal) {
                 None => wrong.push(unfit(Told::Signal.word(), SIGNAL, signal.label())),
                 Some(Carries::Temperature) => {
-                    wrong.extend((!has(Role::Points)).then(|| missing(Role::Points, "all points of the thermometer")));
-                    let strays = [Role::Supply, Role::Output].into_iter().filter(|role| has(*role));
+                    wrong.extend((!has(PointUse::Points)).then(|| missing(PointUse::Points, "all points of the thermometer")));
+                    let strays = [PointUse::Supply, PointUse::Output].into_iter().filter(|role| has(*role));
                     wrong.extend(strays.map(|role| Wrong::Stray(role.word().to_string())));
                 }
                 Some(carries) => {
                     let supply = "the two points it is fed at, the plus first; with two points in all, those of its loop";
-                    wrong.extend((!has(Role::Supply)).then(|| missing(Role::Supply, supply)));
-                    let needs_output = carries == Carries::Voltage && !has(Role::Output);
-                    wrong.extend(needs_output.then(|| missing(Role::Output, "the point of its signal and the one it goes back to")));
-                    wrong.extend(has(Role::Points).then(|| Wrong::Stray(Role::Points.word().to_string())));
+                    wrong.extend((!has(PointUse::Supply)).then(|| missing(PointUse::Supply, supply)));
+                    let needs_output = carries == Carries::Voltage && !has(PointUse::Output);
+                    wrong.extend(needs_output.then(|| missing(PointUse::Output, "the point of its signal and the one it goes back to")));
+                    wrong.extend(has(PointUse::Points).then(|| Wrong::Stray(PointUse::Points.word().to_string())));
                 }
             }
         }

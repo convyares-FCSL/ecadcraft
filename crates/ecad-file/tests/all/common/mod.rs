@@ -40,8 +40,9 @@ pub(crate) fn coil(graphics_scale: f64) -> Definition {
                 vertices: vec![Pt::new(-5.0, -10.0), Pt::new(5.0, -10.0), Pt::new(5.0, 10.0), Pt::new(-5.0, 10.0)],
                 closed: true,
                 bulges: ecad_model::Bulges::STRAIGHT,
-            },
-            Primitive::Circle { center: Pt::new(0.0, 0.0), radius: graphics_scale },
+            }
+            .into(),
+            Primitive::Circle { center: Pt::new(0.0, 0.0), radius: graphics_scale }.into(),
         ],
         connection_points: vec![
             ConnectionPointDef {
@@ -353,8 +354,9 @@ pub(crate) fn fixture() -> Fixture {
     f.commit("Panel layout", ops);
     let ops = underlay(&mut f);
     f.commit("Underlay", ops);
-    let ops = images(&mut f);
-    f.commit("Images", ops);
+    let mut ops = images(&mut f);
+    ops.extend(tests(&mut f));
+    f.commit("Images and tests", ops);
     // A terminal's point on one side of its circle.
     let edge: ConnectionPointId = f.ids.fresh();
     f.commit(
@@ -978,8 +980,10 @@ pub(crate) fn fixture() -> Fixture {
         let r = doc.representations_of(Subject::Device(c1)).find(|(_, r)| r.form == Form::Symbol).map(|(_, r)| r.clone()).unwrap();
         let style = doc.items()[&r.items[0]].style.clone();
         let mut twist = Definition::new(DefinitionName::new("Twisted pair").unwrap());
-        twist.graphics =
-            vec![Primitive::Line { a: Pt::new(-2.5, -3.0), b: Pt::new(2.5, 3.0) }, Primitive::Line { a: Pt::new(2.5, -3.0), b: Pt::new(-2.5, 3.0) }];
+        twist.graphics = vec![
+            Primitive::Line { a: Pt::new(-2.5, -3.0), b: Pt::new(2.5, 3.0) }.into(),
+            Primitive::Line { a: Pt::new(2.5, -3.0), b: Pt::new(-2.5, 3.0) }.into(),
+        ];
         let (def, item, rep): (DefinitionId, ItemId, RepresentationId) = (f.ids.fresh(), f.ids.fresh(), f.ids.fresh());
         let placement = Placement { origin: Pt::new(60.0, 40.0), rotation: geometry::units::Radians(0.0), mirror: false, scale: 1.0 };
         f.commit(
@@ -1565,6 +1569,24 @@ fn underlay(f: &mut Fixture) -> Vec<Op> {
         id: f.ids.fresh(),
         underlay: Box::new(Underlay { page: f.page, source, dxf: hash, at: Pt::new(10.0, 10.0), scale: 0.5 }),
     }]
+}
+
+/// What stands for a test's file and for that of the shared setup: the file layer reads none.
+pub(crate) const TEST: &[u8] = br#"{"a test":true}"#;
+pub(crate) const TEST_SETUP: &[u8] = br#"{"a setup":true}"#;
+
+/// A test, and the setup that tests share.
+fn tests(f: &mut Fixture) -> Vec<Op> {
+    use ecad_model::objects::attachment::{AssetHash, AttachmentKind, MEDIA};
+    let kept = [("Pump starts", AttachmentKind::Test, TEST), ("Simulation setup", AttachmentKind::SimulationSetup, TEST_SETUP)];
+    kept.into_iter()
+        .map(|(name, kind, file)| {
+            let hash = AssetHash(ecad_file::schema::asset_hash(file));
+            f.ledger.keep_asset(hash, ecad_model::objects::underlay::Asset { media: MEDIA.into(), bytes: file.into() });
+            let attachment = ecad_model::Attachment { name: name.parse().unwrap(), kind, hash, bytes: file.len() as u64 };
+            Op::CreateAttachment { id: f.ids.fresh(), attachment: Box::new(attachment) }
+        })
+        .collect()
 }
 
 /// What stands for a picture's bytes: the file layer reads none.

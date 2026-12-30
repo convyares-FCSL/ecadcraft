@@ -22,6 +22,7 @@ use super::form::{Form, summary};
 use super::{Reading, plain_table, renew};
 use crate::commands::ribbon::{Run, ShellRun, SimulationRun};
 use crate::shell::app::App;
+use crate::simulation::in_project::Stored;
 use crate::simulation::pickers::Beside;
 use crate::simulation::stands::Stands;
 use crate::workspace::panels::Stack;
@@ -29,9 +30,10 @@ use crate::workspace::panels::Stack;
 const NAME: ColumnId = ColumnId(0);
 const STEPS: ColumnId = ColumnId(1);
 const LAST: ColumnId = ColumnId(2);
+const STORED: ColumnId = ColumnId(3);
 /// The widths of the list and of the blocks, at most and as parts of the room.
-const LIST_W: f32 = 400.0;
-const LIST_PART: f32 = 0.27;
+const LIST_W: f32 = 520.0;
+const LIST_PART: f32 = 0.28;
 const BLOCKS_W: f32 = 372.0;
 const BLOCKS_PART: f32 = 0.25;
 /// The least width of the steps with columns.
@@ -44,7 +46,8 @@ struct Row {
     name: String,
     steps: usize,
     stands: Stands,
-    saved: bool,
+    is_safe: bool,
+    stored: Stored,
     /// Why it cannot run now.
     no_run: Option<&'static str>,
 }
@@ -79,6 +82,8 @@ impl TableSource for List {
             NAME => Cell::Text(named(&at.name).to_string()),
             STEPS => Cell::Number(at.steps as f64, ""),
             LAST => at.stands.cell(),
+            STORED if at.stored == Stored::Not => Cell::Empty,
+            STORED => Cell::Text(at.stored.words().to_string()),
             _ => Cell::Empty,
         }
     }
@@ -87,7 +92,7 @@ impl TableSource for List {
         let at = self.rows.get(key)?;
         match col {
             LAST => at.stands.why(),
-            NAME if at.saved || at.steps == 0 => Some(named(&at.name).to_string()),
+            NAME if at.is_safe || at.steps == 0 => Some(named(&at.name).to_string()),
             NAME => Some(format!("{}\n{}", named(&at.name), tr!("simulation.tests.not_saved"))),
             _ => None,
         }
@@ -128,6 +133,7 @@ impl Default for Tests {
         let cols = vec![
             Column::read(NAME.0, en!("simulation.script.name"), Width::Remainder).unsorted().holds(Holds::Item),
             Column::read(STEPS.0, en!("simulation.script.steps"), Width::Initial(56.0)).unsorted().align(Align::Right),
+            Column::read(STORED.0, en!("simulation.tests.in_project_title"), Width::Initial(100.0)).unsorted(),
             Column::read(LAST.0, en!("simulation.tests.last"), Width::Initial(134.0)).unsorted(),
         ];
         Tests {
@@ -185,7 +191,8 @@ impl App {
             name: t.script.test.clone(),
             steps: t.script.steps.len(),
             stands: self.stands(i),
-            saved: t.kept.saved,
+            is_safe: t.is_safe(),
+            stored: t.stored(),
             no_run: running.or_else(|| self.test_cannot_run(i)),
         };
         let rows: Vec<Row> = editor.tests.iter().enumerate().map(row).collect();

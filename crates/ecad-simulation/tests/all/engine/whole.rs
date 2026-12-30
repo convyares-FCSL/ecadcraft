@@ -1,6 +1,7 @@
 //! Whole circuits: a PLC with a contactor, a sensor on an input, star and delta, an emergency stop with two channels.
 
-use ecad_simulation::model::{Positions, SafetyRelay, SafetyReset, Timer, TimerFunction};
+use ecad_model::objects::behaviour::TimerFunction;
+use ecad_simulation::model::{Positions, SafetyRelay, SafetyReset, Timer};
 use ecad_simulation::run::{Fault, Trip};
 
 use super::*;

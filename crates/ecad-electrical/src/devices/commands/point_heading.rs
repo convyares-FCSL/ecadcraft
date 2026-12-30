@@ -132,7 +132,7 @@ impl Side {
 fn lines_of(doc: &Document, r: &Representation) -> Vec<(Pt, Pt)> {
     if r.form == Form::Symbol {
         let placed = crate::devices::tags::rep_definition(doc, r).filter(|(_, pl)| pl.is_valid());
-        return placed.map(|(def, pl)| drawn_lines(&def.graphics, |p| pl.apply(p))).unwrap_or_default();
+        return placed.map(|(def, pl)| drawn_lines(def.graphics.iter().map(|g| &g.shape), |p| pl.apply(p))).unwrap_or_default();
     }
     let shape = |i| match &doc.items().get(i)?.kind {
         ItemKind::Primitive(p) => Some(p),

@@ -212,17 +212,15 @@ impl App {
                         })
                     })
                     .collect();
-                let graphics = prims.iter().map(|g| ecad_electrical::symbols::commands::shifted(g, o)).collect();
+                let graphics = prims.iter().map(|g| ecad_electrical::symbols::commands::shifted(g, o)).collect::<Vec<_>>();
                 let tag = ecad_electrical::devices::tags::tag_words(doc, c);
                 Some((graphics, points, tag, [o.x, o.y]))
             })?;
             let (graphics, points, tag, at) = found.ok_or(AppError::refused("That device has no drawing to make a symbol of."))?;
-            let content = Content { graphics, points, ..Content::default() };
+            let offers = ecad_electrical::symbols::offers::offers_for(&graphics);
+            let content = Content { graphics: graphics.into_iter().map(Into::into).collect(), points, ..Content::default() };
             let mut draft = Draft::of_content(&content, Source::Promote { component: c.hex(), tag: tag.clone(), at });
-            draft.shape.offers = ecad_electrical::symbols::offers::offers_for(&draft.shape.graphics)
-                .into_iter()
-                .filter(|o| matches!(o, ecad_electrical::symbols::offers::Offer::Slot { .. }))
-                .collect();
+            draft.shape.offers = offers.into_iter().filter(|o| matches!(o, ecad_electrical::symbols::offers::Offer::Slot { .. })).collect();
             draft.mark_start();
             self.library.back_to_page = true;
             self.open_builder(draft);

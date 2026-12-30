@@ -127,6 +127,7 @@ impl Scope {
             | Effect::PanelItem { .. }
             | Effect::Underlay { .. }
             | Effect::Image { .. }
+            | Effect::Attachment { .. }
             | Effect::PlacedImage { .. }
             | Effect::Designation { .. }
             | Effect::Project { .. } => {}
@@ -184,6 +185,7 @@ impl Scope {
             | Effect::PanelItem { .. }
             | Effect::Underlay { .. }
             | Effect::Image { .. }
+            | Effect::Attachment { .. }
             | Effect::PlacedImage { .. }
             | Effect::DeviceLink { .. } => {}
         }

@@ -563,6 +563,12 @@ pub(super) fn merge_objects(ctx: &mut Ctx<'_, '_>, m: &mut Document, objects: &[
                 });
                 set(&mut m.underlays, id, v);
             }
+            Obj::Attachment(id) => {
+                let v = object(ctx, obj, &what, a.attachments.get(&id), t.attachments.get(&id), s.attachments.get(&id), |ctx, _, t, s| {
+                    super::rules::one_of_two(ctx, id, t, s)
+                });
+                set(&mut m.attachments, id, v);
+            }
             Obj::Image(id) => {
                 let v = object(ctx, obj, &what, a.images.get(&id), t.images.get(&id), s.images.get(&id), |ctx, a, t, s| {
                     field(ctx, obj, "image", format!("{what} · changed on both"), a, t, s, &|x| format!("{x:?}"))

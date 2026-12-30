@@ -3,11 +3,11 @@
 
 use ecad_model::Word;
 use ecad_model::geometry::units::{Current, RatedVoltage, Volts};
+use ecad_model::objects::behaviour::TimerFunction;
 use ecad_model::objects::devices::{PoleKind, TripCurve};
 use ecad_model::objects::plc::AnalogSignal;
 use ecad_model::objects::signal_range::SignalRange;
-use ecad_simulation::model::TimerFunction;
-use ecad_simulation::setup::kinds::{GivenWay, KindName, Resets, Role, WayMoves};
+use ecad_simulation::setup::kinds::{FunctionKind, GivenWay, PointUse, Resets, WayMoves};
 use ecad_simulation::signals::{Carries, carries};
 use ecad_text_macros::tr;
 use ecad_widgets::control::{Select, TextEntry, Toggle};
@@ -62,11 +62,21 @@ fn point(ui: &mut egui::Ui, value: &mut String, labels: &[String], name: &str, p
 }
 
 /// What stands in a field for a point of `role` while it is not picked.
-fn placeholders(is: KindName, role: Role) -> [&'static str; 2] {
+fn placeholders(is: FunctionKind, role: PointUse) -> [&'static str; 2] {
     match (is, role) {
-        (KindName::PowerSupply, Role::Output) => ["+", "\u{2212}"],
-        (_, Role::Supply | Role::Coil | Role::Set | Role::SpeedSignal) => ["+", "\u{2212}"],
-        (_, Role::Reset | Role::Input | Role::Output | Role::Feedback | Role::Points | Role::Enable | Role::Direction | Role::SafeStop) => ["", ""],
+        (FunctionKind::PowerSupply, PointUse::Output) => ["+", "\u{2212}"],
+        (_, PointUse::Supply | PointUse::Coil | PointUse::Set | PointUse::SpeedSignal) => ["+", "\u{2212}"],
+        (
+            _,
+            PointUse::Reset
+            | PointUse::Input
+            | PointUse::Output
+            | PointUse::Feedback
+            | PointUse::Points
+            | PointUse::Enable
+            | PointUse::Direction
+            | PointUse::SafeStop,
+        ) => ["", ""],
     }
 }
 
@@ -162,7 +172,7 @@ impl Draft {
         changed
     }
 
-    fn points(&mut self, ui: &mut egui::Ui, role: Role, labels: &[String], is_guess: bool) -> bool {
+    fn points(&mut self, ui: &mut egui::Ui, role: PointUse, labels: &[String], is_guess: bool) -> bool {
         let is = self.form.is;
         let name = words::field(is, Field::Points(role));
         let points = self.form.points.entry(role).or_default();
@@ -350,7 +360,7 @@ impl Draft {
             }
             Field::Signal => {
                 // No thermometer sets a speed.
-                let fits = |s: &AnalogSignal| self.form.is != KindName::Drive || matches!(carries(s), Some(Carries::Current | Carries::Voltage));
+                let fits = |s: &AnalogSignal| self.form.is != FunctionKind::Drive || matches!(carries(s), Some(Carries::Current | Carries::Voltage));
                 let all: Vec<usize> = AnalogSignal::LISTED.iter().enumerate().filter(|(_, s)| fits(s)).map(|(i, _)| i).collect();
                 let now = AnalogSignal::LISTED.iter().position(|s| Some(s) == self.form.signal.as_ref());
                 let label = |i: usize| AnalogSignal::LISTED.get(i).map(|s| s.label().to_string()).unwrap_or_default();
@@ -399,7 +409,7 @@ impl Draft {
         let moves = movements(self.form.is);
         let (mut changed, mut off) = (false, None);
         // The positions of a switch that turns say when a contact is closed, and nothing is so at rest.
-        let is_turned = self.form.is == KindName::Selector;
+        let is_turned = self.form.is == FunctionKind::Selector;
         let widest = self.form.ways.iter().map(|w| ends(w.pole)).max().unwrap_or(2);
         let points_w = widest as f32 * POINT_W + (widest - 1) as f32 * space::S;
         ui.add_space(space::M);
@@ -450,7 +460,7 @@ impl Draft {
     /// The positions a contact of a switch that turns is closed in.
     fn closed_in(&mut self, ui: &mut egui::Ui, way: usize) -> bool {
         let positions = self.form.positions.unwrap_or_default().min(TICKED);
-        if self.form.is != KindName::Selector || positions == 0 {
+        if self.form.is != FunctionKind::Selector || positions == 0 {
             return false;
         }
         let Some(way) = self.form.ways.get_mut(way) else { return false };

@@ -139,7 +139,7 @@ fn one_screen_goes_round_the_cores_of_a_group_and_no_other() {
         let ItemKind::Symbol(s) = &d.items()[&rep.items[0]].kind else { panic!("a symbol") };
         let def = &d.definitions()[&s.definition];
         assert_eq!(ecad_electrical::symbols::catalogue::kind_of_definition(def), Some(Kind::CableMark));
-        let (lo, hi) = ecad_model::geometry::geom::extents(&def.graphics).unwrap();
+        let (lo, hi) = ecad_model::geometry::geom::extents(def.graphics.iter().map(|g| &g.shape)).unwrap();
         let (a, b) = (s.placement.apply(lo).x, s.placement.apply(hi).x);
         (v["cores"].as_array().unwrap().len(), a.min(b), a.max(b))
     };

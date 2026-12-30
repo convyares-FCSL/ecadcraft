@@ -141,6 +141,8 @@ typed_id!(/// An underlay: a DXF on a page as its background.
     UnderlayId, "ulay");
 typed_id!(/// An image kept in the project.
     ImageId, "img");
+typed_id!(/// A file kept in the project that is no picture: a test of the simulation.
+    AttachmentId, "att");
 typed_id!(/// An image placed on a page.
     PlacedImageId, "pimg");
 typed_id!(/// An output set.

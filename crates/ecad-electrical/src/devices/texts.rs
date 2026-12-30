@@ -200,7 +200,7 @@ pub fn texts_for(
         };
         out.push((TextOf::Tag, t.to_string(), at, sizes.tag, h, v));
     }
-    let drawn = if labels.is_empty() { Vec::new() } else { drawn_lines(&def.graphics, |p| pl.apply(p)) };
+    let drawn = if labels.is_empty() { Vec::new() } else { drawn_lines(def.graphics.iter().map(|g| &g.shape), |p| pl.apply(p)) };
     for (of, label, at) in labels {
         if !at.is_finite() {
             continue;
@@ -273,7 +273,7 @@ pub(crate) fn drawn_lines<'a>(graphics: impl IntoIterator<Item = &'a ecad_model:
 /// Whether page point `p` of a symbol at `pl` lies inside one of its closed polylines (a box body).
 fn inside_body(def: &Definition, pl: &Placement, p: Pt) -> bool {
     let Some(q) = crate::devices::text_place::to_local(pl, p) else { return false };
-    def.graphics.iter().any(|g| match g {
+    def.graphics.iter().any(|g| match &g.shape {
         ecad_model::Primitive::Polyline { vertices, closed: true, .. } if vertices.len() >= 3 => {
             let mut inside = false;
             let mut j = vertices.len() - 1;
@@ -549,7 +549,7 @@ pub fn texts_beside(
                 {
                     use ecad_model::Compass8 as C;
                     let (lo, hi) = label_anchor_box(doc, r, t, *point, symbol_box);
-                    let own = drawn_lines(&def.graphics, |p| pl.apply(p));
+                    let own = drawn_lines(def.graphics.iter().map(|g| &g.shape), |p| pl.apply(p));
                     let corners = [C::Se, C::Ne, C::Sw, C::Nw].map(|c| turned(crate::devices::text_place::beside(lo, hi, c, label_gap(doc, height))));
                     let clear =
                         corners.into_iter().map(|x| (x, box_at(x))).filter(|(_, b)| !on_wire(*b) && !own.iter().any(|(p, q)| too_close(*b, *p, *q)));

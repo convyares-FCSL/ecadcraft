@@ -94,7 +94,7 @@ impl Pair {
     fn of_library() -> Option<Pair> {
         let of = |key: StarterKey| {
             let definition = starter(key).definition().ok()?;
-            let lines: Vec<[Pt; 2]> = definition.graphics.iter().flat_map(straight).collect();
+            let lines: Vec<[Pt; 2]> = definition.graphics.iter().flat_map(|g| straight(&g.shape)).collect();
             let mut points = definition.connection_points.iter().map(|p| p.at);
             let ends = [points.next()?, points.next()?];
             let is_lead = |[a, b]: &[Pt; 2]| ends.iter().any(|end| a.dist(*end) < SAME || b.dist(*end) < SAME);

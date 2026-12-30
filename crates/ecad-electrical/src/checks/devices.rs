@@ -94,6 +94,7 @@ pub(crate) fn component_checks_in(places: &mut Places<'_>, c: DeviceId, m: &dyn 
         let said = Sentence::new("{tag} has no runs drawn").with("tag", Fill::own(crate::devices::tags::tag_words(doc, c)));
         out.push(Check { kind: Kind::BusbarNotDrawn, page: None, at: None, object: Object::Device(c), said, fix: None });
     }
+    out.extend(kinds_differ(places, c));
     // Data stored from the symbol at placement, against the symbol drawn now.
     if let Some((stored, drawn)) = crate::symbols::rules::bank_ways_mismatch(doc, c) {
         let (page, at) = crate::symbols::reps::goto_place_in(places, c).map_or((None, None), |(p, a)| (Some(p), a));
@@ -310,4 +311,22 @@ pub(super) fn supply_mismatch(doc: &Paths<'_>, c: DeviceId) -> (Vec<Check>, BTre
         Check { kind: Kind::SupplyMismatch, page, at, object: Object::Device(c), said, fix: None }
     };
     (said.map(row).into_iter().collect(), nets)
+}
+
+/// The row of a device whose main part says it is of another kind than its symbol says. None once the device says one itself.
+fn kinds_differ(places: &mut Places<'_>, c: DeviceId) -> Option<Check> {
+    let doc = places.doc();
+    let device = doc.devices().get(&c)?;
+    let part = device.main.as_ref()?.behaviour.as_ref()?.main.kind?;
+    if device.behaviour.as_ref().is_some_and(|said| said.main.kind.is_some()) {
+        return None;
+    }
+    let kind = |(_, r)| crate::devices::tags::rep_definition(doc, r)?.0.behaviour.main.kind;
+    let symbol = doc.representations_of(Subject::Device(c)).filter_map(kind).next().filter(|symbol| *symbol != part)?;
+    let said = Sentence::new("{who}: its part says {part}, its symbol {symbol}; the part's holds")
+        .with("who", Fill::own(crate::devices::tags::tag_words(doc, c)))
+        .with("part", Fill::Word(part.name()))
+        .with("symbol", Fill::Word(symbol.name()));
+    let (page, at) = crate::symbols::reps::goto_place_in(places, c).map_or((None, None), |(p, a)| (Some(p), a));
+    Some(Check { kind: Kind::KindsDiffer, page, at, object: Object::Device(c), said, fix: None })
 }

@@ -126,6 +126,9 @@ fn index(doc: &Document) -> Vec<Value> {
     for (id, i) in doc.images() {
         push("image", format!("{:032x}", id.0), id.short(), crate::dev::objects::image_label(i));
     }
+    for (id, x) in doc.attachments() {
+        push("attachment", format!("{:032x}", id.0), id.short(), crate::dev::objects::attachment_label(x));
+    }
     for (id, x) in doc.placed_images() {
         push("placed_image", format!("{:032x}", id.0), id.short(), crate::dev::objects::placed_image_label(doc, x));
     }

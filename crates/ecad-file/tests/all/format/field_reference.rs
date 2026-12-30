@@ -171,6 +171,17 @@ fn not_in_the_fixture(notes: &mut Stored) {
     let id = |n: u128| format!("{n:032x}");
     note::<ecad_model::Folder>(notes, json!({"name": "Control", "parent": null}));
     note::<o::user::DeviceLink>(notes, json!({"kind": "belong_together", "a": id(1), "b": id(2)}));
+    note::<o::behaviour::Behaviour>(
+        notes,
+        json!({"main": {"kind": "relay", "points": {"coil": ["A1", "A2"]}, "ways": [{"pole": "no", "points": ["13", "14"]}], "figures": {"amps": 1.0}}}),
+    );
+    note::<o::behaviour::Said>(notes, json!({"main": {"kind": "timer", "figures": {"time_ms": 5000}}}));
+    let shape = json!({"Line": {"a": {"x": 0.0, "y": 0.0}, "b": {"x": 1.0, "y": 0.0}}});
+    note::<ecad_model::Graphic>(notes, json!({"graphic": shape, "hidden_in": ["on"]}));
+    note::<o::behaviour::SymbolStates>(
+        notes,
+        json!({"list": [{"key": "on", "name": "On", "when": "worked"}], "only_in": [{"states": ["on"], "graphic": shape}]}),
+    );
     note::<ecad_model::SheetSpec>(
         notes,
         json!({"width": 420, "height": 297, "columns": 10, "rows": 6, "column_labels": "Numbers", "row_labels": "Letters"}),

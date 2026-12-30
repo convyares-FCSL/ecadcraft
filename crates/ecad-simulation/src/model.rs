@@ -12,6 +12,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
+use ecad_model::objects::behaviour::TimerFunction;
 use ecad_model::objects::plc::AnalogSignal;
 use ecad_model::{DeviceId, PotentialId, WireId};
 
@@ -155,7 +156,7 @@ pub struct Positions(u64);
 
 impl Positions {
     /// How many positions a switch can have.
-    pub const MOST: u32 = u64::BITS;
+    pub const MOST: u32 = ecad_model::objects::behaviour::MOST_POSITIONS;
 
     /// These positions. One from [`Positions::MOST`] on is left out.
     pub fn of(positions: &[u32]) -> Positions {
@@ -352,21 +353,6 @@ pub struct Timer {
     pub function: TimerFunction,
     /// In milliseconds. `None`: [`Figures::timer_ms`].
     pub time_ms: Option<u32>,
-}
-
-ecad_model::word_enum! {
-    /// When the delayed ways of a timer are moved.
-    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-    pub enum TimerFunction {
-        /// From its time after the coil comes on, until the coil goes off.
-        OnDelay,
-        /// From the coil coming on until its time after the coil goes off.
-        OffDelay,
-        /// From the coil coming on, for its time. They go back early when the coil goes off.
-        Pulse,
-        /// While the coil is on: half the time moved, half not, beginning moved.
-        Flashing,
-    }
 }
 
 /// A safety relay. A pair of points of it is **made** while wires, joins and closed ways alone join the two. Its ways move at once
@@ -571,6 +557,8 @@ pub enum Unknown {
     Points,
     /// Whether a coil in a breaker trips it with its voltage or without: it does nothing.
     Release,
+    /// The kind that it, its part and its symbol say together lacks points or figures it cannot do without: it is grey.
+    Misfit,
     /// Where a drive is enabled: it runs as soon as it is fed.
     Enable,
     /// Nothing is missing: IO-Link, a position and a measurement are not tried.
@@ -592,6 +580,7 @@ impl Unknown {
             Unknown::Signal => Sentence::new("It is not known what its signal carries, so no value is given or read there. Choose one of the listed signals in its Properties, as 4..20 mA, 0..10 V or Pt100"),
             Unknown::Points => Sentence::new("It is not known which of its points are its supply and which its signal, so it gives nothing. Mark the two points of its supply + and - on its symbol. A signal with two points of its own needs those marked too, and set to be outputs. A sensor with two points in all gives a current"),
             Unknown::Release => Sentence::new("It is not known whether this coil trips its breaker when its voltage comes or when it goes, so it does nothing. For a trial it can be given as a shunt release or an undervoltage release of the breaker"),
+            Unknown::Misfit => Sentence::new("The kind it was given does not fit its symbol: something that kind cannot do without is not said there. So it lets nothing through. Give its symbol the points and contacts of that kind, or give it another one"),
             Unknown::Enable => Sentence::new("It is not known where it is enabled, so it runs as soon as it is fed. Give the points of its enable"),
             Unknown::NotTried => Sentence::new("IO-Link, position and measurement signals are not part of a simulation, so nothing is given or read there. The drawing needs no change"),
         }

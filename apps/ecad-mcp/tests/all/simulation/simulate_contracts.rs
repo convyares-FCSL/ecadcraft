@@ -51,6 +51,60 @@ fn device<'r>(r: &'r SimulateReply, name: &str) -> &'r DeviceRow {
     r.devices.iter().find(|d| d.device == name).unwrap_or_else(|| panic!("no {name}: {:?}", r.devices))
 }
 
+/// "Trying the circuit" in `docs/agents/commands.md`: kept, read whole, changed, called otherwise and taken out.
+#[test]
+fn a_test_is_kept_in_the_project_and_given_back_whole() {
+    assert_described(&["tests", "addtest", "removetest"]);
+    let (_folder, mut c) = on_the_demo();
+    let set: Value = serde_json::from_str(PUMP_TESTS).unwrap();
+    let count = set["tests"].as_array().unwrap().len();
+    let added = c.exec("addtest", json!({"test": set}));
+    let is = |r: &Value, what: &str| r["tests"].as_array().unwrap().iter().all(|t| t["is"] == json!(what) && t.get("wrong").is_none());
+    assert!(is(&added, "added") && added["tests"].as_array().unwrap().len() == count, "{added}");
+    let log = c.log();
+    assert!(is(&c.exec("addtest", json!({"test": set})), "as_it_was"));
+    assert_eq!(c.log(), log, "nothing to store");
+    let listed = c.exec("tests", json!({}));
+    assert_eq!(listed["tests"].as_array().unwrap().len(), count);
+
+    let name = added["tests"][0]["name"].clone();
+    let read = c.exec("tests", json!({"read": name}))["content"].clone();
+    assert_eq!((&read["format"], &read["tests"][0]["test"]), (&json!("ecad-tests/1"), &name));
+    let ran = c.exec("simulate", json!({"test": read}));
+    assert_eq!(ran["tests"]["passed"], json!(1), "{ran}");
+
+    // One changed and called otherwise in one step, with a thing that is not there told.
+    let mut other = read["tests"][0].clone();
+    (other["format"], other["test"]) = (json!("ecad-test/1"), json!("Another name"));
+    other["steps"].as_array_mut().unwrap().push(json!({"check": "-H99", "is": "on"}));
+    let changed = c.exec("addtest", json!({"test": other, "replace": name}));
+    let row = &changed["tests"][0];
+    assert_eq!((&row["test"], &row["is"], &row["name"]), (&added["tests"][0]["test"], &json!("changed"), &json!("Another name")));
+    assert!(row["wrong"].to_string().contains("-H99"), "{changed}");
+    c.exec("undo", json!({}));
+    assert_eq!(c.exec("tests", json!({})), listed);
+
+    let before = c.log();
+    let mut unknown = test(json!([{"wait_ms": 100}]));
+    unknown["ran"] = json!(true);
+    let mut unnamed = test(json!([{"wait_ms": 100}]));
+    unnamed["test"] = json!(" ");
+    for (command, params, why) in [
+        ("addtest", json!({"test": unknown}), "ran"),
+        ("addtest", json!({"test": unnamed}), "name"),
+        ("addtest", json!({"test": test(json!([{"wait_ms": 100}])), "replace": "No such"}), "No test in the project"),
+        ("tests", json!({"read": "No such"}), "No test in the project"),
+        ("removetest", json!({"test": "No such"}), "No test in the project"),
+    ] {
+        let r = c.call("execute", json!({"command": command, "params": params}));
+        let said = r["content"][0]["text"].as_str().unwrap();
+        assert!(r["isError"] == json!(true) && said.contains(why), "{command} {params}: {said}");
+    }
+    assert_eq!(c.log(), before);
+    c.exec("removetest", json!({"test": name}));
+    assert_eq!(c.exec("tests", json!({}))["tests"].as_array().unwrap().len(), count - 1);
+}
+
 #[test]
 fn it_runs_with_writes_off_and_says_what_it_takes() {
     assert_described(&["simulate"]);
@@ -515,4 +569,58 @@ fn what_nothing_is_known_of_is_asked_and_can_be_given() {
     assert_eq!(kind, json!("needs_value"));
     assert!(said.contains("kinds 1: \"coil\" is missing") && said.contains("kinds 2: nothing in the circuit is drawn with"), "{said}");
     assert_eq!(c.log(), before, "nothing is stored");
+
+    // Stored with the symbol, a trial needs none in its setup.
+    let mut form = proposal.as_object().unwrap().clone();
+    form.remove("symbol");
+    let stored = c.exec("givekind", json!({"symbol": "kbox", "kind": form}));
+    assert_eq!((&stored["of"], &stored["is"], &stored["updated"]), (&json!("kbox"), &json!("relay"), &json!(2)));
+    let at_work = |c: &mut Client| {
+        let r = simulate(c, json!({"setup": {"supply": "24 V DC"}}));
+        (device(&r, "-H01").state.clone(), device(&r, "-K01").state.clone(), r.kinds.len())
+    };
+    assert_eq!(at_work(&mut c), ("lit".into(), "pulled in".into(), 0));
+    c.exec("undo", json!({}));
+    assert_eq!(at_work(&mut c).2, 1, "one step");
+    c.exec("redo", json!({}));
+
+    // One device, its part, and a kind that the symbol has no points for.
+    let timed = c.exec("givekind", json!({"device": "-K01", "kind": {"is": "timer", "timing": "on_delay", "time_ms": 5000}}));
+    assert_eq!((&timed["is"], timed.get("wrong")), (&json!("timer"), None));
+    let off = simulate(&mut c, json!({"setup": {"supply": "24 V DC"}, "run_ms": 1000}));
+    assert_eq!(device(&off, "-H01").state, "off", "its time is not over");
+    c.exec("givekind", json!({"device": "-K01"}));
+    assert_eq!(at_work(&mut c).0, "lit");
+    let lacks = c.exec("givekind", json!({"device": "-K02", "kind": {"is": "safety_relay"}}));
+    assert!(!lacks["wrong"].as_array().unwrap().is_empty(), "{lacks}");
+    c.exec("undo", json!({}));
+    c.exec("partset", json!({"device": "-K02", "manufacturer_part_no": "T-1"}));
+    c.exec("givekind", json!({"device": "-K02", "part": true, "kind": {"is": "timer", "timing": "on_delay", "time_ms": 5000}}));
+    let told = c.exec("checks", json!({"kinds": ["kinds-differ"]}));
+    let [row] = told["checks"].as_array().unwrap().as_slice() else { panic!("{told}") };
+    assert_eq!(row["which"], "-K02: its part says Timer, its symbol Coil with contacts; the part's holds");
+
+    // What cannot be stored is refused and changes nothing.
+    let before = c.log();
+    for (params, why) in [
+        (json!({"symbol": "coil", "kind": {"is": "relay", "coil": ["A1", "A2"]}}), "No symbol of the project"),
+        (json!({"symbol": "kbox", "kind": {"is": "relay", "coil": ["A1", "A9"]}}), "A9"),
+        (json!({"symbol": "kbox", "kind": {"is": "relay"}}), "coil"),
+        (json!({"device": "-K01", "kind": {"is": "relay", "coil": ["A1", "A2"]}}), "points and contacts are its symbol's"),
+        (json!({"symbol": "kbox", "device": "-K01"}), "one of the two"),
+        (json!({"device": "-K99"}), "-K99"),
+    ] {
+        let r = c.call("execute", json!({"command": "givekind", "params": params}));
+        let said = r["content"][0]["text"].as_str().unwrap();
+        assert!(r["isError"] == json!(true) && said.contains(why), "{params}: {said}");
+    }
+    assert_eq!(c.log(), before);
+}
+
+#[test]
+fn a_kind_is_an_edit_that_a_server_with_writes_off_refuses() {
+    assert_described(&["givekind"]);
+    let mut c = reader();
+    let r = c.call("execute", json!({"command": "givekind", "params": {"device": "-K1"}}));
+    assert_eq!(r["isError"], json!(true), "{r}");
 }

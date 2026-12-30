@@ -270,6 +270,7 @@ impl RefIndex {
             | Effect::PanelItem { .. }
             | Effect::Underlay { .. }
             | Effect::Image { .. }
+            | Effect::Attachment { .. }
             | Effect::PlacedImage { .. } => {}
         }
         // The name groups the effect names, as `doc` keys them.

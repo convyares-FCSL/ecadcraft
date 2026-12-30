@@ -32,7 +32,7 @@ use std::collections::BTreeSet;
 use super::paths::Paths;
 use ecad_model::Word as _;
 use ecad_model::connectivity::supply::Supply;
-use ecad_model::connectivity::wiring::{PotentialDef, net_potential};
+use ecad_model::connectivity::wiring::{PotentialDef, PotentialKind, net_potential};
 use ecad_model::geometry::units::Volts;
 use ecad_model::objects::styles::cable::CableVoltage;
 use ecad_model::objects::wire::{CableInputs, SupplySystem};
@@ -179,7 +179,7 @@ fn potentials_give(doc: &Paths<'_>, s: RatedSubject, cores: &Cores, loads: &NetL
         // A return with no name of its own is known by what it lands on.
         let back = nets.iter().any(|n| is_return(doc, *n));
         let rows: Vec<_> = nets.iter().filter(|n| row_of(doc, **n).is_some() || !is_return(doc, **n)).map(|n| row_of(doc, *n)).collect();
-        let named = rows.iter().any(|r| r.is_some_and(|p| p.is_none_or(|p| p.kind.is_none())));
+        let named = rows.iter().any(|r| r.is_some_and(|p| p.is_none_or(|p| matches!(p.kind, None | Some(PotentialKind::Custom)))));
         return Err(if named {
             NoDrop::Supply
         } else if rows.is_empty() && !back || rows.iter().any(Option::is_none) {

@@ -6,7 +6,7 @@ use ecad_app::shell::{Tab, Workspace};
 use ecad_model::PageId;
 use ecad_simulation::run::State;
 use ecad_simulation::setup::Breakers;
-use ecad_simulation::setup::kinds::KindName;
+use ecad_simulation::setup::kinds::FunctionKind;
 use ecad_widgets::Theme;
 use eframe::egui::{Event, Key, PointerButton, Role};
 use egui_kittest::kittest::Queryable;
@@ -177,9 +177,10 @@ fn a_push_button_with_a_lamp_is_two_things_once_the_form_says_so() {
     assert!(s.says_so("What else is it?") && s.says_so("Nothing of it moves."));
     s.h.get_by_role_and_label(Role::Button, "Use").click();
     s.wait(1);
-    let mut kinds = Vec::new();
-    s.keep(|v| kinds = v.setup.kinds.iter().map(|k| (k.is, k.also.iter().map(|a| a.is).collect::<Vec<_>>())).collect());
-    assert_eq!(kinds, [(KindName::Button, vec![KindName::Lamp])]);
+    let d = doc(&mut s.h);
+    let says = &d.definitions().values().find(|d| d.name.as_str() == "Push button with a lamp").unwrap().behaviour;
+    let further: Vec<_> = says.further.values().map(|f| f.kind).collect();
+    assert_eq!((says.main.kind, further), (Some(FunctionKind::Button), vec![Some(FunctionKind::Lamp)]));
 
     let at = |s: &mut Stage| [s.state("-S98"), s.state("-S98:X1/X2"), s.state("-K98")];
     assert_eq!(at(&mut s), [Some(State::Off); 3]);

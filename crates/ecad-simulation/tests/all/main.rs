@@ -19,5 +19,6 @@ mod script;
 mod sentences;
 mod set;
 mod setup;
+mod stored;
 mod supplies;
 mod ways_back;

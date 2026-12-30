@@ -703,7 +703,7 @@ const ARC_PIECES: usize = 24;
 
 /// The straight segments a base symbol's graphics draw: lines and polylines as they are, arcs and circles in short
 /// pieces; texts and points draw nothing in a table.
-fn segments(graphics: &[ecad_model::Primitive]) -> Vec<(Pt, Pt)> {
+fn segments(graphics: &[ecad_model::Graphic]) -> Vec<(Pt, Pt)> {
     use ecad_model::Primitive as P;
     let arc = |c: Pt, r: f64, a0: f64, a1: f64, out: &mut Vec<(Pt, Pt)>| {
         let sweep = if a1 > a0 { a1 - a0 } else { a1 - a0 + std::f64::consts::TAU };
@@ -715,7 +715,7 @@ fn segments(graphics: &[ecad_model::Primitive]) -> Vec<(Pt, Pt)> {
     };
     let mut out = Vec::new();
     for g in graphics {
-        match g {
+        match &g.shape {
             P::Line { a, b } => out.push((*a, *b)),
             P::Polyline { vertices, closed, .. } => {
                 out.extend(vertices.windows(2).filter_map(|w| Some((*w.first()?, *w.get(1)?))));
