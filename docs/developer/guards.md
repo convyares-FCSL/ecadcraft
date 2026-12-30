@@ -206,6 +206,15 @@ make a definition or a device (`SEED_FILES`, each with its reason): the kind is 
 stored from then on. Looking a symbol up for a drawing question is not checked. What a built-in symbol says where the
 stored drawing leaves it open (how a push button works) another crate gets as plain data from `symbols::built_in`.
 
+## Every default has a reader
+
+`defaults_guards.rs`. A default shows in Settings, so one that nothing reads is a setting that does nothing, and the compiler cannot
+tell: the registry lists every default, and the functions that hand one out are `pub`. The guard names each default (its key) that
+no code reads. It follows a default through the functions and tables of `src/defaults/` that name it, those a macro writes included,
+until code outside uses one; the registry's lists, `use` lines, `NAME.key` and the pages that only show it (`ONLY_SHOWS`) are no
+readers. A key of `defaults/*.toml` declared in a way the guard does not know fails too, so a new way of declaring cannot pass
+unseen: teach the guard that way. To put a failure right, read the default where it applies, or take it out.
+
 ## No unsafe code
 
 `unsafe_guards.rs`, over every Rust file the repository tracks, the plugins' included. It fails on

@@ -1,6 +1,6 @@
 # Plugins: what building one for SolidCraft taught us
 
-Status: Notes for the design of ECADCraft's own plugins (TOOL-20, 0.5.0). Not a design, and nothing here is approved.
+Status: Notes for the design of ECADCraft's own plugins (TOOL-20, 0.7.0). Not a design, and nothing here is approved.
 
 From [our plugin for SolidCraft](../../plugins/solidcraft/README.md), against SolidCraft 0.72.1. That page has the details; a later SolidCraft may differ.
 

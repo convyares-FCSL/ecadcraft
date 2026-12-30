@@ -233,7 +233,8 @@ the revisions are in **Release ▸ Revisions** and in History.
   with its value, where it comes from (built-in, standard, project) and **Reset**. A default applies on its own, as in
   Standards; a choice is picked and a switch flipped, any other value is typed and set with **Apply** or Enter (a long
   list of fields is typed in Standards). **Where it comes from** opens Standards at that default's chain: Standards
-  keeps every default in one place.
+  keeps every default in one place. A default that one of the project's own rows sets is not among the topic's **Defaults** as
+  well; to go back to the standard's value for it, use **Reset** in Standards.
   - **Sheet and frame:** the sheet size and grid (see [Pages](pages.md)), the cover and how pages print;
   - **Page types** and **Text styles** ([Styles](styles.md));
   - **Tags and numbering:** digits, upper case or as typed, the leading `-`, each symbol's prefix

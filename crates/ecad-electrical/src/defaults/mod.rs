@@ -160,8 +160,6 @@ mod kind_tests {
             ("plc.address.style", &["byte.bit", "iec", "percent", "slot", "none"]),
             ("plc.text.channel.rotation", &["90", "0"]),
             ("plc.safe.dq", &["off", "on", "hold"]),
-            ("print.continuation_numbers", &["sequence"]),
-            ("print.missing_mark", &["boxed"]),
             ("print.contact_table_descriptions", &["shown", "hidden"]),
             ("print.contact_table_rows", &["used", "all"]),
             (crate::releases::revisions::PENDING_KEY, &["star", "draft", "off"]),

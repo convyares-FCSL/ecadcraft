@@ -52,6 +52,7 @@ use ui_style::*;
 
 mod bench_gate;
 mod clean;
+mod defaults_guards;
 mod drawn_text;
 mod ending_guards;
 mod engine_guards;
@@ -232,6 +233,7 @@ fn layers() -> Result<(), String> {
     v.extend(views_guards::violations(&meta)?);
     v.extend(engine_guards::violations(&meta)?);
     v.extend(starter_guards::violations(&meta)?);
+    v.extend(defaults_guards::violations(&meta)?);
     v.extend(history_guards::violations(&meta)?);
     v.extend(test_paths::violations(&meta)?);
     v.extend(unsafe_guards::violations(&ecad_root()?)?);

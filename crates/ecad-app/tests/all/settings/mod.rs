@@ -17,6 +17,7 @@ pub(crate) mod rev_scheme;
 pub(crate) mod sentences;
 pub(crate) mod sheets;
 pub(crate) mod standards;
+mod stands_once;
 pub(crate) mod styles;
 pub(crate) mod text;
 pub(crate) mod topics;
