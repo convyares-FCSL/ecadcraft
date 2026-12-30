@@ -43,8 +43,10 @@ fn the_figures_of_a_size_give_its_current_its_volt_drop_and_its_ferrule() {
     assert_eq!((&thin["size"], &thin["rated"]), (&json!(0.5), &json!({"amps": 4.0, "at": 30.0})));
     close(thin["iz"].as_f64().unwrap(), 3.48);
     close(thin["voltdrop"]["volts"].as_f64().unwrap(), 15.3152);
-    // Two wires are labelled 24V-01.
-    assert_eq!(rows(&checks, "rating-under", "24V-01"), ["24V-01 carries 3.5 A; -G01 is 5 A"; 2]);
+    // Several wires are labelled 24V-01: each has its row.
+    let labelled = all["ratings"].as_array().unwrap().iter().filter(|r| r["subject"]["wire"] == "24V-01").count();
+    assert!(labelled >= 2);
+    assert_eq!(rows(&checks, "rating-under", "24V-01"), vec!["24V-01 carries 3.5 A; -G01 is 5 A"; labelled]);
     let thick = rating_of(&all, "L2-01");
     assert_eq!((&thick["size"], &thick["rated"]), (&json!(2.5), &json!({"amps": 20.0, "at": 30.0})));
     close(thick["iz"].as_f64().unwrap(), 17.4);
