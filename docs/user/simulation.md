@@ -77,7 +77,7 @@ The same can be written down once and tried again after every change: [A test, s
 | **PLC live** | The drawing and the program drive each other, until you press it again: [Go live](#go-live). With no trial it begins one. Grey until connected |
 | **Match PLC speed** | While live: the circuit goes as fast as the PLC really does, and **Speed** shows how fast that is. Press it again for the speed you set |
 
-While a circuit is tried the drawing can't be changed, by you or by an agent. Only [the PLC variables](#names-and-switches) of its channels can. Leaving the workspace ends the trial.
+While a circuit is tried the drawing can't be changed, by you or by an agent. Only [the PLC variables](#names-and-switches) of its channels can, while **PLC live** is off. Leaving the workspace ends the trial.
 
 ## What the page shows
 
@@ -90,7 +90,7 @@ While a circuit is tried the drawing can't be changed, by you or by an agent. On
 | A contact in magenta | It has moved out of its default state: a contactor that is in, a button that is pressed, a breaker that is off or tripped. In ink: it is in its default state. A breaker that is on is as thick as a live line |
 | A yellow lamp, a green coil, a green ring that turns | Lit, in, turning the way the motor goes |
 | A dot at a PLC channel | Green: 1. White: 0. A blue ring round it: you forced it |
-| A slider at the terminal of an analogue output, or beside a sensor with a value | Drag it to set the value: [Values](#values). Red with `!`: it is under or over its range |
+| A slider at the terminal of an analogue output, or beside a sensor with a value | Drag it to set the value: [Values](#values). Red with `!`: it is under or over its range. An output that [your own PLC](#your-own-plc-program) works has only its value |
 | A small box beside a sensor or a PLC channel | The value it gives or reads, with its unit. **no value**: it has no supply, or its loop is open. A blue ring: you forced it |
 | A cross in a red ring | The wire is cut there. Where its number is in the way the cross stands beside the wire, with a stroke through it |
 | A red box that flashes | It tripped or broke. The line over the page says why, with **Go to** when it is on another page |
@@ -516,21 +516,33 @@ connects again by itself. When the program is changed the names are read again.
 
 1. Press **Go live** in Setup, or **PLC live** in the ribbon. It begins the simulation if none runs. Without the tick it leads you there first.
 2. The line over the page says **LIVE**, how many channels are joined, and how long a round takes. It is green when every channel that is on is joined. If
-   not, it names those that are missing, and **Match names** leads to them.
-3. Work the drawing as always. What the PLC works you can't: a click on such an output says so.
+   not, it names those that are missing. Turn **PLC live** off to [match them](#names-and-switches); the circuit goes on.
+3. Work the drawing as always. What the PLC works you can't: such an output has no slider, a click on it only says so, and in **Operate** it is grey with
+   **PLC** beside it. A sensor stays yours.
+4. To work one output by hand, right-click it and take the tick off **PLC control**. It is the same switch as in [Manage](#names-and-switches), for an input too,
+   and works whether it is live or not.
 
 Each joined channel has a mark on its card with the last part of its variable's name. When you are too far away for the words only the sign is there. Point at
 it for the whole name. An orange ring is an input the program does not get, and **Check** has it too.
 
 ### Names and switches
 
-**Manage ▸ PLC** has each PLC channel of the drawing with its variable, how it stands, and what it has in the PLC now. All of it can be changed at any time,
-also while it is live: the next rounds have it, and the circuit goes on.
+**Manage ▸ PLC** has each PLC channel of the drawing with its variable, how it stands, and what it has in the PLC now.
 
-- **Another name:** pick it from the list of the PLC, or type it. It is the PLC variable of the channel, the same as in the PLC workspace. The variable that the
-  channel had goes back to 0.
+**A name is changed while PLC live is off.** While it is live the names are plain text, and an undo or an agent can't change them either. The circuit can run
+meanwhile.
+
+1. While you are connected and a channel is not joined, the line over the page says which, with **Match names**. It leads here and opens the list of the first one.
+   A right-click on such a channel on the page has **Match…**, for that one.
+2. Click the field of a channel, or the arrow beside it. The list has the free variables that fit the channel first, the likeliest on top, then the other free
+   ones. Those that another channel has are grey, with that channel. Type to find one.
+3. Click a variable. The next channel that is not joined comes into sight.
+
+- **A name that is not in the list:** type the whole name, and Enter. Constants and the variables of TwinCAT's own libraries are not listed. Without a connection
+  the list has the names that were read last.
+- It is the PLC variable of the channel, the same as in the PLC workspace. The variable that the channel had goes back to 0.
 - **Suggestions:** **Use** is there where a likely name was not taken, after an undo for example.
-- **On:** switch a channel off that you don't want, or all of them with **All channels off**. An output that is off you work by hand.
+- **On:** switch a channel off that you don't want, or all of them with **All channels off**, live or not. An output that is off you work by hand.
 - **Analogue values:** a whole number is the raw value, 0 to 32767 over the range of the signal, or -32767 to 32767 for -10 to 10 V. A `REAL` is the
   value itself in mA, V or °C. When your program has other figures press **Scale…** and type two values in the PLC and what each is of the signal.
 - **A safety channel is not joined** and has no switch: its program is one of its own. Two inputs can't have the same variable.
@@ -556,7 +568,7 @@ done. A window that closes waits for it, a few seconds at most. A normally close
 - It can't start, stop or load a program. That stays in TwinCAT.
 - It is no fast link: a round takes some milliseconds to a few hundred. A pulse shorter than a round can be missed on either side.
 - It reaches TwinCAT 3 only, and from Windows only.
-- An agent can match names, and can't connect to the PLC or allow writing to it.
+- An agent can match names while it is not live, and can't connect to the PLC or allow writing to it.
 
 ## What is kept, and where
 

@@ -18,9 +18,10 @@
 //! - **The end** is [`Project::disconnect_plc`], and just so the end of the project. The outputs that the PLC worked are off in the circuit, and every
 //!   input that was written since the first joining is 0 or FALSE in the PLC, in a last round beside the window that has [`LAST_ROUND`].
 //!   [`Project::plc_ending`] tells how it went. A program that closes waits for it ([`Ending::wait`]), as its threads end with it.
-//! - **What a person says of the channels** can change on the way ([`Project::follow_plc`]): their variables, their scales, and which are switched off.
-//!   The PLC has it from the next round on. A variable that is written no more goes back to 0 or FALSE once, also while nothing else goes over. An
-//!   output that is switched off or has another variable is off in the circuit, and the person's until the PLC works it again.
+//! - **What a person says of the channels** can change on the way ([`Project::follow_plc`]): their scales, and which are switched off. The PLC has it
+//!   from the next round on. A variable that is written no more goes back to 0 or FALSE once, also while nothing else goes over. An output that is
+//!   switched off is off in the circuit, and the person's until the PLC works it again.
+//! - **The variables stay as they are while values go over** ([`NAMES_REFUSAL`]). They can change while nothing does, whether a trial runs or not.
 //! - **How fast the PLC goes** is measured where it tells its cycles. A trial that matches it ([`Trial::match_plc_speed`]) goes as fast as it was
 //!   measured, within [`SPEEDS`], and stands while the program does, as at a breakpoint. While no speed is known, also of a PLC that stopped
 //!   or is lost, it goes at its own.
@@ -57,6 +58,9 @@ use scale::Scale;
 
 /// How long the last round may take before it is given up.
 pub const LAST_ROUND: Duration = Duration::from_secs(5);
+
+/// Why no channel can be given another variable while values go over.
+pub const NAMES_REFUSAL: &str = "Turn PLC live off to change names.";
 
 /// How far beyond its range a thermometer reads that is broken or shorted, as a part of the range.
 const PROBE_FAILED: f64 = 0.1;
@@ -267,22 +271,22 @@ impl Bound {
         Ok((bound, plan))
     }
 
-    /// Whether `other` writes and reads the same for the same channels.
+    /// Whether `other` has the same channels, to the same scales.
     fn is_as(&self, other: &Bound) -> bool {
-        self.inputs.iter().map(|i| (&i.id, &i.name, i.scale)).eq(other.inputs.iter().map(|i| (&i.id, &i.name, i.scale)))
-            && self.outputs.iter().map(|o| (&o.id, &o.name, o.scale)).eq(other.outputs.iter().map(|o| (&o.id, &o.name, o.scale)))
+        self.inputs.iter().map(|i| (&i.id, i.scale)).eq(other.inputs.iter().map(|i| (&i.id, i.scale)))
+            && self.outputs.iter().map(|o| (&o.id, o.scale)).eq(other.outputs.iter().map(|o| (&o.id, o.scale)))
     }
 
-    /// Goes on with what `was` knows of the channels that have the same variable still. Gives those that have not and that the PLC worked.
+    /// Goes on with what `was` knows of the channels that are on still. Gives those that are not and that the PLC worked.
     fn follow(&mut self, was: Bound) -> Vec<Output> {
         for input in &mut self.inputs {
-            let of_name = was.inputs.iter().find(|old| key(&old.name) == key(&input.name));
-            input.kind = of_name.and_then(|old| old.kind);
-            input.given = of_name.filter(|old| old.id == input.id && old.scale == input.scale).and_then(|old| old.given);
+            let Some(old) = was.inputs.iter().find(|old| old.id == input.id) else { continue };
+            input.kind = old.kind;
+            input.given = old.given.filter(|_| old.scale == input.scale);
         }
         let mut left = Vec::new();
         for old in was.outputs.into_iter().filter(|old| old.gives != Gives::Nothing) {
-            match self.outputs.iter_mut().find(|new| new.id == old.id && key(&new.name) == key(&old.name)) {
+            match self.outputs.iter_mut().find(|new| new.id == old.id) {
                 Some(new) => new.gives = old.gives,
                 None => left.push(old),
             }
@@ -489,6 +493,11 @@ impl Trial {
         if let Some(link) = &mut self.plc {
             link.is_matching = on;
         }
+    }
+
+    /// Whether it is joined to a PLC, so that values go over.
+    pub fn is_plc_live(&self) -> bool {
+        self.plc.is_some()
     }
 
     /// Whether `thing` is an output that the PLC works, so that a person can't.

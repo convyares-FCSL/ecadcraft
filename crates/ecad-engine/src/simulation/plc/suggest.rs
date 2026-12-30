@@ -46,6 +46,22 @@ pub(super) struct Vocabulary {
     with: HashMap<String, Vec<usize>>,
 }
 
+/// What the beginning of a name says of the way its value goes, beside that of a channel.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(super) enum Goes {
+    Alike,
+    Against,
+    #[default]
+    NotSaid,
+}
+
+/// How like a channel a variable is.
+#[derive(Debug, Clone, Copy, Default)]
+pub(super) struct Likeness {
+    pub(super) goes: Goes,
+    pub(super) score: f64,
+}
+
 #[derive(Debug)]
 struct Entry {
     /// Its place in the list of the PLC.
@@ -74,6 +90,16 @@ impl Vocabulary {
             out.names.push(Entry { variable, words, says });
         }
         out
+    }
+
+    /// How like `channel` each variable is, by its place in the list of the PLC.
+    pub(super) fn likeness(&self, channel: &PlcChannel) -> HashMap<usize, Likeness> {
+        let said = channel.text.as_deref().map(words).unwrap_or_default();
+        let of = |entry: &Entry| {
+            let goes = entry.says.map_or(Goes::NotSaid, |says| if says == channel.direction { Goes::Alike } else { Goes::Against });
+            (entry.variable, Likeness { goes, score: score(&said, &entry.words) })
+        };
+        self.names.iter().map(of).collect()
     }
 
     /// The variable `channel` is likely to be, by its place in `list`, which this was made of.

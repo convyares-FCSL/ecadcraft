@@ -21,7 +21,7 @@ use ecad_plc_link::watch::Watch;
 use ecad_simulation::model::{Part, Thing};
 use ecad_simulation::run::Act;
 use ecad_widgets::Theme;
-use eframe::egui::{PointerButton, Role};
+use eframe::egui::{self, PointerButton, Role};
 use egui_kittest::kittest::{NodeT, Queryable};
 use serde_json::json;
 
@@ -161,9 +161,13 @@ impl Rig {
 
     /// The same with the other two matched by hand.
     fn whole(theme: Theme) -> Rig {
-        let mut rig = Rig::live(theme);
+        let mut rig = Rig::new(theme);
+        rig.set_up();
+        rig.allow();
         rig.name("IW4", "GVL_IO.aiSpeedFeedback");
         rig.name("Q0.1", "GVL_IO.doAlarmLamp");
+        rig.id(GO_LIVE).click();
+        rig.s.wait(1);
         rig.turns(3);
         rig
     }
@@ -201,14 +205,50 @@ impl Rig {
         self.act(Act::Force { device, channel, value });
     }
 
-    /// The switch in the row of a channel.
-    fn switch(&mut self, channel: &str) {
+    /// Manage ▸ PLC.
+    fn names_page(&mut self) {
         self.s.tab(Tab::Manage);
         if !self.says("PLC inputs") {
             self.s.h.get_by_label("PLC").click();
             self.s.wait(2);
         }
-        let row = self.s.h.query_all_by(|n| n.role() == Role::Row && n.label().is_some_and(|l| l.contains(channel))).next().unwrap().rect();
+    }
+
+    fn row(&self, channel: &str) -> egui::Rect {
+        let is_it = |n: &egui_kittest::Node<'_>| n.accesskit_node().label().is_some_and(|l| l.split(", ").any(|part| part == channel));
+        self.s.h.query_all_by_role(Role::Row).find(is_it).unwrap_or_else(|| panic!("no row {channel}")).rect()
+    }
+
+    /// The middle of the field for the variable of a channel.
+    fn field(&self, channel: &str) -> egui::Pos2 {
+        let heading = self.s.h.get_by_label("Variable in the PLC").rect();
+        egui::pos2(heading.center().x, self.row(channel).center().y)
+    }
+
+    /// A click of the mouse, and the frames until the next can come.
+    fn click_at(&mut self, at: egui::Pos2) {
+        self.s.hover(at);
+        self.s.button(at, PointerButton::Primary, true);
+        self.s.button(at, PointerButton::Primary, false);
+    }
+
+    /// What the open list offers, from the top. Empty: none is open.
+    fn list(&self) -> Vec<String> {
+        self.s.h.query_all_by_role(Role::ListBoxOption).filter_map(|n| n.accesskit_node().label()).collect()
+    }
+
+    /// Clicks what the open list offers.
+    fn pick(&mut self, what: &str) {
+        let at = self.s.h.query_all_by_role(Role::ListBoxOption).find(|n| n.accesskit_node().label().is_some_and(|l| l.starts_with(what)));
+        let at = at.unwrap_or_else(|| panic!("no {what}")).rect().center();
+        self.click_at(at);
+        self.s.wait(5);
+    }
+
+    /// The switch in the row of a channel.
+    fn switch(&mut self, channel: &str) {
+        self.names_page();
+        let row = self.row(channel);
         let toggles: Vec<_> = self.s.h.query_all_by_role(Role::CheckBox).collect();
         toggles.iter().find(|n| (n.rect().center().y - row.center().y).abs() < 6.0).unwrap_or_else(|| panic!("a switch for {channel}")).click();
         drop(toggles);
@@ -301,18 +341,25 @@ fn a_person_sets_up_connects_ticks_and_goes_live_and_the_program_works() {
     // Two have no variable that is clearly theirs, and that is said, with what to do.
     assert!(rig.says("7 of 9 channels") && rig.says("Not joined: ") && rig.says("IW4") && rig.says("Q0.1"));
     assert!(rig.says("7 names matched to the program"));
-    rig.press("Match names");
-    assert!(rig.says("PLC inputs") && rig.says("7 of 9 matched"));
+    assert!(rig.says("Turn PLC live off to match them.") && rig.s.h.query_by_role_and_label(Role::Button, "Match names").is_none());
+    rig.names_page();
+    assert!(rig.says("7 of 9 matched") && rig.s.h.query_by_role_and_label(Role::Button, "Undo").is_none());
 
-    // While it is live a name can be given, and all of them taken back at once.
+    // With live off all of them can be taken back at once, and what was joined to them is 0 again. The circuit goes on.
+    rig.run(PlcLinkRun::Live);
+    let _ = rig.time.let_go();
     rig.press("Undo");
     assert_eq!(rig.variables(), was);
+    rig.settles("GVL_IO.diMotorBreakerOn", Value::Bool(false));
+    assert!(rig.s.h.state().is_simulating() && !rig.says("7 names matched"));
+    rig.run(PlcLinkRun::Live);
     rig.turns(3);
-    assert!(rig.says("nothing is joined") && !rig.output("Q0.0").0 && rig.s.h.state().is_simulating());
-    assert_eq!(rig.plc.value("GVL_IO.diMotorBreakerOn"), Some(Value::Bool(false)));
-    assert!(!rig.says("7 names matched"));
+    assert!(rig.says("nothing is joined") && rig.says("Turn PLC live off to match them."));
+    assert!(rig.s.h.query_by_label_contains("Use the 7").is_none());
+    rig.run(PlcLinkRun::Live);
     rig.s.h.get_by_label_contains("Use the 7").click();
     rig.s.wait(1);
+    rig.run(PlcLinkRun::Live);
     rig.turns(4);
     assert!(rig.says("7 of 9 channels") && rig.output("Q0.0").0);
 }
@@ -427,7 +474,7 @@ fn a_program_with_no_way_to_a_plc_says_what_is_missing() {
 }
 
 #[test]
-fn a_name_and_a_switch_are_changed_while_it_is_live() {
+fn a_channel_is_switched_while_it_is_live_and_its_name_stays() {
     let mut rig = Rig::whole(Theme::DARK);
     rig.plc.add("GVL_IO.doPumpOn", Value::Bool(true));
     rig.force("I0.0", Some(true));
@@ -435,12 +482,19 @@ fn a_name_and_a_switch_are_changed_while_it_is_live() {
     assert!(rig.says("LIVE") && rig.says("9 of 9 channels") && !rig.says("Not joined"));
     assert!(rig.output("Q0.0").0 && rig.plc.value("GVL_IO.diPumpRuns") == Some(Value::Bool(true)));
 
-    // Another variable: the one before is 0 again, and nothing else is disturbed.
-    rig.plc.add("GVL_IO.diSpare", Value::Bool(false));
-    rig.name("I0.0", "GVL_IO.diSpare");
-    rig.turns(5);
-    assert_eq!([rig.plc.value("GVL_IO.diPumpRuns"), rig.plc.value("GVL_IO.diSpare")], [Some(Value::Bool(false)), Some(Value::Bool(true))]);
-    assert!(rig.output("Q0.0").0 && rig.s.h.state().is_simulating() && rig.plc.connected_to().len() == 1);
+    // Its field is plain text, and neither a command nor an undo gets past that.
+    rig.names_page();
+    let (at, was) = (rig.field("I0.0"), rig.variables());
+    rig.click_at(at);
+    rig.s.wait(8);
+    assert!(rig.list().is_empty() && rig.says("Turn PLC live off to change names") && !rig.says("Turn PLC live off to match them."));
+    assert!(rig.s.h.query_by_role_and_label(Role::Button, "\u{25be}").is_none());
+    let (Kept::Input { device, channel } | Kept::Output { device, channel }) = rig.channel("I0.0") else { panic!("a channel") };
+    for (command, params) in [("plcchannel", json!({"slot": device.hex(), "index": channel, "plc_variable": "GVL_IO.diSpare"})), ("u", json!({}))] {
+        let refused = rig.s.h.state_mut().cad.run(command, params).unwrap_err().to_string();
+        assert!(refused.contains("Turn PLC live off to change names"), "{command}: {refused}");
+    }
+    assert_eq!(rig.variables(), was);
 
     // Off: 0 in the PLC and left alone; an output is off and the person's.
     let before = head(&mut rig.s.h);
@@ -461,7 +515,7 @@ fn a_name_and_a_switch_are_changed_while_it_is_live() {
     rig.press("All channels off");
     rig.turns(3);
     assert!(rig.says("nothing is joined"));
-    assert!(["diSpare", "diMotorBreakerOn", "diAutoSelected"].iter().all(|n| rig.plc.value(&format!("GVL_IO.{n}")) == Some(Value::Bool(false))));
+    assert!(["diPumpRuns", "diMotorBreakerOn", "diAutoSelected"].iter().all(|n| rig.plc.value(&format!("GVL_IO.{n}")) == Some(Value::Bool(false))));
     rig.press("All channels on");
     rig.turns(3);
     assert!(rig.says("9 of 9 channels"));
@@ -573,6 +627,7 @@ fn the_program_works_the_drawing_and_the_line_says_how_the_link_stands() {
         assert_eq!(rig.plc.value(name), Some(Value::Bool(false)), "{name}");
     }
     // It is the person's again.
+    rig.s.hover(egui::pos2(1.0, 1.0));
     rig.act(Act::Output { device, channel, on: true });
     assert!(rig.output("Q0.0").0);
 }
@@ -582,8 +637,18 @@ impl Rig {
     fn dot(&mut self, thing: Thing) -> [f64; 2] {
         let project = self.s.h.state().project().unwrap().clone();
         let session = &mut self.s.h.state_mut().cad.session;
-        let place = project.read(session, |p, _| p.trial_place(p.trial().unwrap(), thing, p.active_page())).unwrap();
-        place.map(|(_, at)| [at.x, at.y]).unwrap()
+        let of = |p: &mut ecad_engine::project::Project| {
+            let page = p.active_page().unwrap();
+            let picture = p.trial_picture(page).unwrap();
+            let channels = picture.symbols.iter().flat_map(|s| s.channels.iter().map(move |c| (s.part, c)));
+            let is_it = |part: Part, c: &ecad_simulation::page::Channel| match thing {
+                Thing::Output(of, n) => c.output && (of, n) == (part, c.number),
+                Thing::Input(of, n) => !c.output && (of, n) == (part, c.number),
+                _ => false,
+            };
+            channels.filter(|(part, c)| is_it(*part, c)).map(|(_, c)| [c.at.x, c.at.y]).next()
+        };
+        project.configure(session, of).unwrap().unwrap_or_else(|| panic!("{thing:?} is not drawn here"))
     }
 
     /// Frames until this is said: the last round is beside the window.
@@ -721,7 +786,6 @@ fn child_takes_the_pictures_of_the_plc_link() {
         rig.run(PlcLinkRun::Live);
         rig.turns(3);
         take(&mut rig, "4-live-partly");
-        rig.press("Match names");
         rig.switch("I0.3");
         rig.turns(3);
         take(&mut rig, "5-names-live-partly-one-off");
@@ -732,9 +796,18 @@ fn child_takes_the_pictures_of_the_plc_link() {
         take(&mut rig, "4-live-nothing-joined");
         rig.s.tab(Tab::Manage);
         rig.press("All channels on");
-        rig.name("IW4", "GVL_IO.aiSpeedFeedback");
-        rig.name("Q0.1", "GVL_IO.doAlarmLamp");
+        rig.run(PlcLinkRun::Live);
         rig.s.tab(Tab::Live);
+        rig.press("Match names");
+        take(&mut rig, "3-names-list-input");
+        rig.pick("GVL_IO.aiSpeedFeedback");
+        take(&mut rig, "3-names-next");
+        let at = rig.field("Q0.1");
+        rig.click_at(at);
+        take(&mut rig, "3-names-list-output");
+        rig.pick("GVL_IO.doAlarmLamp");
+        rig.s.tab(Tab::Live);
+        rig.run(PlcLinkRun::Live);
         rig.turns(3);
         take(&mut rig, "4-live-whole");
         rig.plc.add("GVL_IO.doPumpOn", Value::Bool(true));
@@ -743,6 +816,12 @@ fn child_takes_the_pictures_of_the_plc_link() {
         take(&mut rig, "6-live-slow");
         let (_, device, channel) = rig.output("Q0.0");
         let at = rig.dot(Thing::Output(device, channel));
+        rig.s.click(at);
+        take(&mut rig, "6-live-slow-refused");
+        rig.s.h.get_by_label("Dismiss").click();
+        rig.s.click_with(at, PointerButton::Secondary);
+        take(&mut rig, "9-menu-worked");
+        rig.s.h.key_press(egui::Key::Escape);
         rig.s.near([at[0] - 60.0, at[1] - 60.0], [at[0] + 90.0, at[1] + 60.0]);
         let at = rig.s.screen(at);
         rig.s.hover(at);
@@ -752,6 +831,26 @@ fn child_takes_the_pictures_of_the_plc_link() {
         rig.s.page("PLC analogue");
         rig.cycles(2, 0.1);
         take(&mut rig, "6-live-matched-analogue");
+        for name in ["Q0.0", "QW2"] {
+            if name == "Q0.0" {
+                rig.s.page("PLC digital");
+            } else {
+                rig.s.page("PLC analogue");
+            }
+            let thing = rig.thing(name);
+            let at = rig.dot(thing);
+            rig.s.click_with(at, PointerButton::Secondary);
+            rig.s.wait(1);
+            rig.s.tick("Operate");
+            rig.s.tick("Watch");
+        }
+        take(&mut rig, "9-menu-worked-analogue");
+        rig.tick("PLC control: QW2");
+        rig.turns(1);
+        take(&mut rig, "9-menu-analogue-off");
+        rig.tick("PLC control: QW2");
+        rig.turns(2);
+        rig.s.h.key_press(egui::Key::Escape);
         rig.s.tab(Tab::Manage);
         take(&mut rig, "5-names-live-whole");
         rig.s.tab(Tab::Live);
@@ -797,4 +896,189 @@ fn pointing_at_a_selector_says_its_position_and_what_a_click_does() {
     }
     s.wait(8);
     assert!(s.h.query_by_label("At Auto").is_some() && s.h.query_by_label("Click: turn to Hand").is_some());
+}
+
+impl Rig {
+    /// The thing called `name`, of a trial.
+    fn thing(&mut self, name: &str) -> Thing {
+        let project = self.s.h.state().project().unwrap().clone();
+        let session = &mut self.s.h.state_mut().cad.session;
+        let of = |t: &Trial| t.things().into_iter().find(|thing| t.name(*thing) == name).unwrap_or_else(|| panic!("no {name}"));
+        project.read(session, |p, _| of(p.trial().unwrap())).unwrap()
+    }
+
+    /// The tick of that name in the open right-click.
+    fn tick(&mut self, name: &str) {
+        self.s.h.get_by_role_and_label(Role::CheckBox, name).click();
+        self.s.wait(1);
+    }
+
+    /// Whether the open right-click has it, and whether it can be done.
+    fn offers(&self, what: &str) -> Option<bool> {
+        self.s.h.query_all_by_label(what).next().map(|n| !n.accesskit_node().is_disabled())
+    }
+}
+
+/// "Names and switches" of the guide, by the mouse alone.
+#[test]
+fn a_person_matches_the_names_that_are_left_by_the_mouse() {
+    let mut rig = Rig::new(Theme::DARK);
+    rig.plc.add("Global_Version.nBuild", Value::Int(1));
+    rig.plc.add("MAIN.nCount", Value::Int(0));
+    rig.plc.add("MAIN.bStep", Value::Bool(false));
+    rig.plc.add_constant("GVL_IO.cLimit", Value::Int(5));
+    rig.set_up();
+    rig.close();
+    assert!(rig.says("7 of 9 matched") && rig.says("Not joined: "));
+    // The line leads there and opens the first list.
+    rig.press("Match names");
+    rig.s.wait(4);
+    assert!(rig.says("PLC inputs") && rig.s.h.query_by_role_and_label(Role::Button, "Match names").is_none());
+    let list = rig.list();
+    assert_eq!(list[0], "GVL_IO.aiSpeedFeedback", "{list:?}");
+    let at = |what: &str| list.iter().position(|l| l.starts_with(what)).unwrap_or_else(|| panic!("no {what} in {list:?}"));
+    assert!(at("MAIN.nCount") < at("GVL_IO.aiPressure") && list[at("GVL_IO.aiPressure")].ends_with("IW2"));
+    assert!(!list.iter().any(|l| l.contains("nBuild") || l.contains("cLimit") || l.contains("\u{2026}\u{2026}")), "{list:?}");
+    // What another channel has can't be picked.
+    let before = head(&mut rig.s.h);
+    rig.pick("GVL_IO.aiPressure");
+    assert_eq!((head(&mut rig.s.h), rig.list().len()), (before, list.len()));
+    rig.pick("GVL_IO.aiSpeedFeedback");
+    assert_eq!(head(&mut rig.s.h), before + 1);
+    assert!(rig.says("8 of 9 matched") && rig.list().is_empty(), "the next is shown, and its list is not open");
+
+    // A click, a double-click and the arrow each open the list, and it stays open.
+    let field = rig.field("Q0.1");
+    let arrow = {
+        let y = field.y;
+        let arrows: Vec<_> = rig.s.h.query_all_by_role_and_label(Role::Button, "\u{25be}").map(|n| n.rect().center()).collect();
+        assert!(arrows.len() > 5, "each field has its arrow");
+        *arrows.iter().find(|at| (at.y - y).abs() < 6.0).unwrap()
+    };
+    for (at, clicks) in [(field, 1), (field, 2), (arrow, 1), (arrow, 2)] {
+        for _ in 0..clicks {
+            rig.click_at(at);
+        }
+        rig.s.wait(8);
+        assert_eq!(rig.list().first().map(String::as_str), Some("GVL_IO.doAlarmLamp"), "{clicks} clicks at {at:?}: {:?}", rig.list());
+        rig.s.h.key_press(egui::Key::Escape);
+        rig.s.wait(8);
+        assert!(rig.list().is_empty());
+    }
+    // A name that is not in the list is typed.
+    rig.click_at(field);
+    rig.s.wait(2);
+    rig.s.h.event(egui::Event::Text("GVL_IO.doNew".into()));
+    rig.s.wait(1);
+    rig.s.h.key_press(egui::Key::Enter);
+    rig.s.wait(8);
+    assert!(rig.variables().iter().any(|v| v == "GVL_IO.doNew") && rig.says("8 of 9 matched"));
+    rig.click_at(field);
+    rig.s.wait(8);
+    rig.pick("GVL_IO.doAlarmLamp");
+    assert!(rig.says("9 of 9 matched") && !rig.says("Not joined"));
+
+    // Those read last can be picked from with no PLC there.
+    rig.run(PlcLinkRun::Disconnect);
+    rig.click_at(field);
+    rig.s.wait(8);
+    assert!(rig.list().iter().any(|l| l == "GVL_IO.doAlarmLamp"));
+}
+
+#[test]
+fn names_are_changed_beside_a_trial_that_runs_while_it_is_not_live() {
+    let mut rig = Rig::live(Theme::DARK);
+    rig.run(PlcLinkRun::Live);
+    rig.press("Match names");
+    rig.s.wait(4);
+    rig.pick("GVL_IO.aiSpeedFeedback");
+    assert!(rig.s.h.state().is_simulating() && rig.says("8 of 9 matched"));
+    // The title bar takes it back.
+    let before = rig.variables();
+    rig.s.h.query_all_by_role(Role::Button).find(|n| n.accesskit_node().label().is_some_and(|l| l.starts_with("Undo ("))).expect("Undo").click();
+    rig.s.wait(3);
+    assert_ne!(rig.variables(), before);
+    assert!(rig.says("7 of 9 matched") && rig.s.h.state().is_simulating());
+}
+
+#[test]
+fn what_the_plc_works_is_only_looked_at_until_it_is_switched_off() {
+    let mut rig = Rig::whole(Theme::DARK);
+    rig.plc.add("GVL_IO.doPumpOn", Value::Bool(true));
+    rig.plc.add("GVL_IO.aoSpeedSetpoint", Value::Int(16384));
+    rig.turns(4);
+    // A digital one: nothing says that it can be clicked.
+    let (_, device, channel) = rig.output("Q0.0");
+    let pump = rig.dot(Thing::Output(device, channel));
+    let at = rig.s.screen(pump);
+    rig.s.hover(at);
+    rig.s.wait(8);
+    assert!(rig.says("turn PLC live off, or PLC control off") && !rig.says("Click: "));
+
+    rig.s.page("PLC analogue");
+    rig.turns(2);
+    let sliders = |rig: &Rig| -> Vec<String> {
+        let all = rig.s.h.query_all_by(|n| n.author_id() == Some("ecad.simulation.slider"));
+        all.filter_map(|n| n.accesskit_node().label()).collect()
+    };
+    let of = |rig: &Rig, name: &str| sliders(rig).iter().any(|l| l.starts_with(name));
+    assert!(of(&rig, "-B11") && !of(&rig, "QW2"), "{:?}", sliders(&rig));
+    let thing = rig.thing("QW2");
+    let setpoint = rig.dot(thing);
+    rig.s.click_with(setpoint, PointerButton::Secondary);
+    rig.s.wait(1);
+    assert_eq!([rig.offers("Set to 0 V"), rig.offers("Over range"), rig.offers("Match\u{2026}")], [Some(false), Some(false), None]);
+    // On Operate it can't be worked either.
+    rig.s.tick("Operate");
+    let fields =
+        |rig: &Rig| rig.s.h.query_all_by_role(Role::TextInput).filter(|n| n.accesskit_node().label().is_some_and(|l| l.contains("QW2"))).count();
+    assert_eq!(fields(&rig), 0);
+    let before = head(&mut rig.s.h);
+    rig.tick("PLC control: QW2");
+    rig.turns(2);
+    assert_eq!(fields(&rig), 1);
+    assert!(rig.offers("Set to 10 V") == Some(true) && of(&rig, "QW2"), "it is the person's");
+    rig.s.keep(|view| assert_eq!(view.plc.off.len(), 1));
+    rig.tick("PLC control: QW2");
+    rig.turns(3);
+    assert!(rig.offers("Set to 10 V") == Some(false) && !of(&rig, "QW2"));
+    assert_eq!(head(&mut rig.s.h), before);
+
+    // Not live they are the person's, and one that has no name is matched from here.
+    rig.run(PlcLinkRun::Live);
+    rig.s.wait(2);
+    assert!(of(&rig, "QW2"));
+    rig.name("QW2", "");
+    rig.s.click_with([setpoint[0] - 60.0, setpoint[1]], PointerButton::Primary);
+    rig.s.click_with(setpoint, PointerButton::Secondary);
+    rig.s.wait(1);
+    assert_eq!(rig.offers("PLC control: QW2"), Some(true));
+    rig.s.h.get_by_label("Match\u{2026}").click();
+    rig.s.wait(5);
+    assert_eq!(rig.list().first().map(String::as_str), Some("GVL_IO.aoSpeedSetpoint"));
+}
+
+#[test]
+fn a_refusal_and_the_word_of_a_slow_plc_stand_apart() {
+    let mut rig = Rig::whole(Theme::DARK);
+    rig.cycles(60, 0.1);
+    let (_, device, channel) = rig.output("Q0.0");
+    let at = rig.dot(Thing::Output(device, channel));
+    rig.s.click(at);
+    rig.s.wait(3);
+    let refused = rig.s.h.get_by_label("Dismiss").rect();
+    let slow = rig.s.h.query_all_by_label_contains("The PLC runs at 10 %").next().unwrap().rect();
+    assert!(refused.bottom() < slow.top() || slow.bottom() < refused.top(), "{refused:?} on {slow:?}");
+}
+
+#[test]
+fn simulation_opens_on_its_page_each_time_and_manage_where_it_was() {
+    let mut rig = Rig::new(Theme::DARK);
+    rig.names_page();
+    rig.s.h.state_mut().choose_workspace(ecad_app::shell::Workspace::Draw);
+    rig.s.wait(1);
+    rig.s.enter();
+    assert_eq!(rig.s.h.state().shell.state.tab(), Tab::Live);
+    rig.s.tab(Tab::Manage);
+    assert!(rig.says("PLC inputs"));
 }

@@ -29,7 +29,7 @@ use ecad_simulation::signals::Span;
 
 use super::super::Trial;
 use super::super::drawn::Drawn;
-use super::suggest::{Suggestion, Vocabulary};
+use super::suggest::{Goes, Likeness, Suggestion, Vocabulary};
 use crate::project::Project;
 
 /// Which way the value of a channel goes.
@@ -128,6 +128,17 @@ pub struct Row {
     pub suggestion: Option<Suggestion>,
 }
 
+/// Which part of the variables a channel is offered one is in, the best first.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Offer {
+    /// It is free, and goes the way of the channel: its name says so, or is like the text of the channel.
+    Fitting,
+    /// It is free.
+    Other,
+    /// Another channel has it.
+    Taken(Kept),
+}
+
 /// The names of a PLC, ready to look up. Making it goes through all of them once: keep it as long as the list stays the same.
 #[derive(Debug, Default)]
 pub struct PlcNames {
@@ -151,6 +162,47 @@ impl PlcNames {
     pub fn find(&self, name: &str) -> Option<&Variable> {
         self.list.get(*self.by_key.get(&key(name))?)
     }
+
+    /// The variables whose type `channel` can take, the likeliest first in each part. `all`: every channel of the drawing. Constants, which can't
+    /// be joined, and what TwinCAT and its libraries bring are left out.
+    pub fn offers(&self, channel: &PlcChannel, all: &[PlcChannel]) -> Vec<(Offer, String)> {
+        let holders: BTreeMap<String, &Kept> =
+            all.iter().filter(|other| other.id != channel.id).filter_map(|other| Some((key(other.variable.as_deref()?), &other.id))).collect();
+        let part = |offer: &Offer| match offer {
+            Offer::Fitting => 0,
+            Offer::Other => 1,
+            Offer::Taken(_) => 2,
+        };
+        let likeness = self.vocabulary.likeness(channel);
+        let fits = self.list.iter().enumerate().filter(|(_, v)| {
+            !v.constant && !is_of_system(&v.name) && matches!(v.kind, VariableKind::Usable(kind) if channel.kinds().contains(&kind))
+        });
+        let mut offers: Vec<(Offer, Likeness, &str)> = fits
+            .map(|(place, variable)| {
+                let like = likeness.get(&place).copied().unwrap_or_default();
+                let offer = if let Some(holder) = holders.get(&key(&variable.name)) {
+                    Offer::Taken((*holder).clone())
+                } else if like.goes == Goes::Alike || (like.goes == Goes::NotSaid && like.score > 0.0) {
+                    Offer::Fitting
+                } else {
+                    Offer::Other
+                };
+                (offer, like, variable.name.as_str())
+            })
+            .collect();
+        // Those that go the other way come last in their part.
+        offers.sort_by(|(a, x, m), (b, y, n)| {
+            let turned = |like: &Likeness| like.goes == Goes::Against;
+            part(a).cmp(&part(b)).then(turned(x).cmp(&turned(y))).then(y.score.total_cmp(&x.score)).then(m.cmp(n))
+        });
+        offers.into_iter().map(|(offer, _, name)| (offer, name.to_owned())).collect()
+    }
+}
+
+/// Whether a variable is one of the lists that TwinCAT and its libraries bring. A PLC does not tell, but these lists have the same names everywhere.
+fn is_of_system(name: &str) -> bool {
+    let list = key(name.split('.').next().unwrap_or(name));
+    matches!(list.as_str(), "constants" | "global_version") || ["twincat_", "tc2_", "tc3_"].iter().any(|begins| list.starts_with(begins))
 }
 
 /// Two names with the same key are the same in a PLC.

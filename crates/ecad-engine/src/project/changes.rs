@@ -453,12 +453,18 @@ impl Project {
     /// ([`crate::pages::commands::sheets::RevisionView::refusal`]), a circuit is being tried ([`crate::simulation`]), or a sample is open
     /// ([`crate::samples`]); `None` otherwise.
     pub fn view_refusal(&self) -> Option<String> {
-        let tried = || self.display.trial.is_some().then(|| crate::simulation::REFUSAL.to_string());
-        self.names_refusal().or_else(tried)
+        self.past_refusal().or_else(|| self.display.trial.is_some().then(|| crate::simulation::REFUSAL.to_string()))
     }
 
-    /// Why the variables of the PLC channels may not be changed now: as [`Self::view_refusal`], but that a circuit being tried takes that change.
+    /// Why the variables of the PLC channels may not be changed now: as [`Self::view_refusal`], but that a circuit being tried
+    /// takes that change while it is not joined to a PLC.
     pub fn names_refusal(&self) -> Option<String> {
+        let is_live = self.display.trial.as_ref().is_some_and(|trial| trial.is_plc_live());
+        self.past_refusal().or_else(|| is_live.then(|| crate::simulation::plc::NAMES_REFUSAL.to_string()))
+    }
+
+    /// The refusal of a past state and of a sample.
+    fn past_refusal(&self) -> Option<String> {
         let past = self.display.revision_view.as_ref().map(crate::pages::commands::sheets::RevisionView::refusal);
         past.or_else(|| self.display.sample.then(|| crate::samples::REFUSAL.to_string()))
     }

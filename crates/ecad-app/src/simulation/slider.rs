@@ -8,6 +8,7 @@
 //! - Where the page is so far out that it could not be taken hold of, it is not there, and the dot is ([`fits`]).
 //! - **A drag** sets round steps, and only where the value is another: it moves no page, picks nothing and works no device. A click beside the knob
 //!   brings that there. After it the slider is picked, and the arrow keys move it a step.
+//! - An output that the PLC works has none: only its value is there.
 //! - While a test runs it shows the value, and a drag is refused as every other act is.
 
 use ecad_canvas::geom::Vec2;
@@ -75,6 +76,9 @@ pub(crate) struct Slider {
 pub(super) fn handles(t: &Trial, symbols: &[Symbol]) -> Vec<Handle> {
     let mut out: Vec<Handle> = Vec::new();
     let mut add = |thing: Thing, place: Place| {
+        if t.is_worked_by_plc(thing) {
+            return;
+        }
         if let Some(Control::Value { at, takes }) = t.control(thing).filter(|_| out.iter().all(|h| h.thing != thing)) {
             let beyond = t.run().failed_beyond(thing);
             out.push(Handle { thing, name: t.name(thing), place, value: at, takes, beyond });

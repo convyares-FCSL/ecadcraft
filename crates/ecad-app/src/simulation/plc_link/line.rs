@@ -35,28 +35,13 @@ pub(super) struct Stand {
     pub(super) tone: Tone,
     /// The values go both ways now.
     is_live: bool,
-    pub(super) offers: Option<Offers>,
-}
-
-/// What a person can do about it at once.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Offers {
-    GoLive,
-    MatchNames,
-}
-
-impl Offers {
-    pub(super) fn words(self) -> &'static str {
-        match self {
-            Offers::GoLive => tr!("simulation.plc.go_live"),
-            Offers::MatchNames => tr!("simulation.plc.match_names"),
-        }
-    }
+    /// There are channels to be matched, and they can be now.
+    can_match: bool,
 }
 
 impl Stand {
     fn new(head: impl Into<String>, tone: Tone) -> Stand {
-        Stand { head: head.into(), more: String::new(), tone, is_live: false, offers: None }
+        Stand { head: head.into(), more: String::new(), tone, is_live: false, can_match: false }
     }
 
     /// All it says, in one line.
@@ -78,7 +63,9 @@ impl PlcLink {
             let Tally { matched, of } = self.tally;
             let more = tr!("simulation.plc.line.names", address = address, names = names.to_string(), n = matched.to_string(), of = of.to_string());
             let more = if self.is_held { format!("{more}  {}", tr!("simulation.plc.line.values_stay")) } else { more };
-            return Some(Stand { more, offers: Some(Offers::GoLive), ..Stand::new(tr!("simulation.plc.line.connected"), Tone::Neutral) });
+            let can_match = !self.missing.is_empty();
+            let more = if can_match { format!("{more}  {}", missing(&self.missing)) } else { more };
+            return Some(Stand { more, can_match, ..Stand::new(tr!("simulation.plc.line.connected"), Tone::Neutral) });
         }
         if let Some(seen) = &self.seen {
             return Some(match &seen.standing {
@@ -107,7 +94,9 @@ fn live(status: &PlcStatus, not_joined: &[String], is_going: bool, is_elsewhere:
         }
         LinkState::Working if !is_going => Stand::new(tr!("simulation.plc.line.paused"), Tone::Neutral),
         LinkState::Working if status.joined == 0 => {
-            Stand { is_live: true, offers: Some(Offers::MatchNames), ..Stand::new(tr!("simulation.plc.line.nothing_joined"), Tone::Warning) }
+            // With every channel switched off there is nothing to match.
+            let more = if not_joined.is_empty() { String::new() } else { tr!("simulation.plc.line.live_off_to_match").to_owned() };
+            Stand { more, is_live: true, ..Stand::new(tr!("simulation.plc.line.nothing_joined"), Tone::Warning) }
         }
         LinkState::Working => {
             let of = status.joined + not_joined.len();
@@ -117,12 +106,8 @@ fn live(status: &PlcStatus, not_joined: &[String], is_going: bool, is_elsewhere:
                 let ms = status.took.unwrap_or_default().as_millis();
                 return Stand { more: format!("{channels}  {ms} ms"), is_live: true, ..Stand::new(head, Tone::Ok) };
             }
-            let missing = if not_joined.len() <= NAMED {
-                tr!("simulation.plc.line.missing", names = not_joined.join(", "))
-            } else {
-                tr!("simulation.plc.line.missing_n", n = not_joined.len())
-            };
-            Stand { more: format!("{channels}  {missing}"), is_live: true, offers: Some(Offers::MatchNames), ..Stand::new(head, Tone::Warning) }
+            let more = format!("{channels}  {}  {}", missing(not_joined), tr!("simulation.plc.line.live_off_to_match"));
+            Stand { more, is_live: true, ..Stand::new(head, Tone::Warning) }
         }
         LinkState::Stopped(state) => Stand::new(tr!("simulation.plc.line.stopped", why = words::state_words(*state)), Tone::Warning),
         LinkState::Lost { trouble, since } => lost(trouble, *since, is_elsewhere),
@@ -130,6 +115,15 @@ fn live(status: &PlcStatus, not_joined: &[String], is_going: bool, is_elsewhere:
             let (says, tone) = ended(end.as_ref(), is_elsewhere);
             Stand::new(says, tone)
         }
+    }
+}
+
+/// Which channels are not joined, or how many.
+fn missing(names: &[String]) -> String {
+    if names.len() <= NAMED {
+        tr!("simulation.plc.line.missing", names = names.join(", "))
+    } else {
+        tr!("simulation.plc.line.missing_n", n = names.len())
     }
 }
 
@@ -217,7 +211,7 @@ impl App {
         let Some(stand) = plc.stand(self.is_trial_going()) else { return false };
         let has_failed = !plc.is_held && matches!(plc.ending.as_ref().and_then(Ending::how), Some(End::NotPutBack(_)));
         let whole = stand.whole();
-        let most = if stand.offers.is_some() { (most - BUTTON_W).max(0.0) } else { most };
+        let most = if stand.can_match { (most - BUTTON_W).max(0.0) } else { most };
         let shown = ui.scope(|ui| {
             ui.set_max_width(most);
             let shown = head(ui, &stand);
@@ -236,10 +230,8 @@ impl App {
             shown.ctx.data_mut(|d| d.insert_temp(egui::Id::unique(SAID), news));
             ecad_widgets::live::announce(&shown.ctx, &whole);
         }
-        if let Some(offers) = stand.offers
-            && ui.add(Button::new(offers.words()).small()).clicked()
-        {
-            self.take_offer(offers);
+        if stand.can_match && ui.add(Button::new(tr!("simulation.plc.match_names")).small()).clicked() {
+            self.match_names_by_hand(None);
         }
         if has_failed && ui.add(IconButton::new(Icon::Close, tr!("simulation.line.dead_read"))).clicked() {
             self.simulation.plc.ending = None;
@@ -247,22 +239,24 @@ impl App {
         true
     }
 
-    pub(super) fn take_offer(&mut self, offers: Offers) {
-        match offers {
-            Offers::GoLive => self.run_of_plc(PlcLinkRun::Live),
-            Offers::MatchNames => self.show_plc_names(),
-        }
-    }
-
     /// Under the line over the page at `line`: what **Connect** matched, and that the PLC runs far too slowly, each until the person has read it.
     pub(in crate::simulation) fn plc_strips(&mut self, ctx: &egui::Context, line: Rect) {
         let mut place = line.translate(vec2(0.0, line.height() + space::XS));
+        // What was refused stands there first.
+        let refused = ctx.memory(|m| m.area_rect(egui::Id::unique("ecad.shell.intent")));
+        if let Some(refused) = refused.filter(|refused| self.shell.tools.intent.refusal.is_some() && refused.top() < place.bottom() + place.height())
+        {
+            place = place.translate(vec2(0.0, refused.bottom() + space::S - place.top()));
+        }
         if let Some(count) = self.simulation.plc.notice.as_ref().map(|notice| notice.count) {
             let says = tr!("simulation.plc.matched_now", n = count);
-            let buttons = [tr!("simulation.plc.undo"), tr!("simulation.plc.show")];
+            // While it is live the names stay as they are.
+            let undo = (!self.simulation.plc.is_joined()).then(|| tr!("simulation.plc.undo"));
+            let buttons: Vec<&str> = undo.into_iter().chain([tr!("simulation.plc.show")]).collect();
+            let show = buttons.len() - 1;
             match strip(ctx, MATCHED, place, Tone::Neutral, [&says, ""], &buttons) {
-                Some(0) => self.undo_matching(),
-                Some(1) => {
+                Some(at) if at < show => self.undo_matching(),
+                Some(at) if at == show => {
                     self.simulation.plc.notice = None;
                     self.show_plc_names();
                 }

@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use ecad_engine::simulation::drawn::Drawn;
-use ecad_engine::simulation::plc::channels::{Direction, PlcChannel, PlcNames, Row, Stands, rows};
+use ecad_engine::simulation::plc::channels::{Direction, Offer, PlcChannel, PlcNames, Row, Stands, rows};
 use ecad_engine::simulation::plc::scale::{NoScale, Scale};
 use ecad_engine::simulation::plc::{Join, LinkState, NotJoined, Own};
 use ecad_engine::simulation::{NotDone, Trial};
@@ -605,30 +605,34 @@ fn joining_again_goes_on_with_the_connection_and_what_the_circuit_has_now() {
 }
 
 #[test]
-fn a_name_changed_and_a_channel_switched_off_on_the_way_are_so_from_the_next_round_on() {
+fn a_name_changes_only_while_nothing_goes_over_and_a_channel_is_switched_at_any_time() {
     let mut rig = running(0x86);
     let (inputs, outputs, values_in) = (rig.inputs, rig.outputs, rig.values_in);
-    rig.plc.add("G.diOther", on(false));
-    rig.turns(2);
-    let before = rig.trial(|t| t.run().now_ms());
     let follow = |rig: &mut Rig, own: &Own| {
         let channels = rig.h.p(|p| p.trial().unwrap().plc_channels(p));
         rig.h.cfg(|p| p.follow_plc(&channels, own));
     };
-    // The variable of a channel is the one thing of the drawing that can be changed.
-    channel(&mut rig.h, inputs, 0, json!({"plc_variable": "G.diOther"}));
-    let refused = rig.h.run("plcchannel", json!({"slot": inputs.hex(), "channel": 0, "plc_variable": "G.x", "text": "Other"}));
-    assert!(refused.unwrap_err().to_string().contains("can't be changed while the simulation runs"));
-    follow(&mut rig, &Own::default());
-    rig.turns(3);
-    assert_eq!((rig.has("G.diPumpRuns"), rig.has("G.diOther")), (on(false), on(true)));
-    assert!(rig.is_pump_on() && rig.trial(|t| t.run().now_ms()) > before && rig.plc.connected_to().len() == 1);
-    assert!(rig.trial(|t| t.plc_status().unwrap().not_joined) == [Kept::Input { device: inputs, channel: 1 }]);
-    // Undoing it is such a change too, and undoing what came before is none.
+    let name = |variable: &str| json!({"slot": inputs.hex(), "channel": 0, "plc_variable": variable});
+    let other = json!({"slot": inputs.hex(), "channel": 0, "plc_variable": "G.x", "text": "Other"});
+    let is_refused = |rig: &mut Rig, command: &str, params: &serde_json::Value, why: &str| {
+        let refused = rig.h.run(command, params.clone()).unwrap_err().to_string();
+        assert!(refused.contains(why), "{command} {params}: {refused}");
+    };
+    let (is_live, is_tried) = ("Turn PLC live off to change names", "can't be changed while the simulation runs");
+    is_refused(&mut rig, "plcchannel", &name("G.diOther"), is_live);
+    is_refused(&mut rig, "plcchannel", &other, is_tried);
+
+    // The trial goes on, and with nothing going over the variable is the one thing of the drawing that can be changed.
+    rig.trial(Trial::leave_plc);
+    rig.h.run("plcchannel", name("G.diOther")).unwrap();
+    is_refused(&mut rig, "plcchannel", &other, is_tried);
+    rig.join(|_| {}).unwrap();
+    is_refused(&mut rig, "u", &json!({}), is_live);
+    rig.trial(Trial::leave_plc);
+    // Undoing it is such a change too.
     rig.h.run("u", json!({})).unwrap();
-    follow(&mut rig, &Own::default());
-    rig.turns(3);
-    assert_eq!((rig.has("G.diPumpRuns"), rig.has("G.diOther")), (on(true), on(false)));
+    rig.join(|_| {}).unwrap();
+    works(&mut rig);
 
     // Switched off: 0 on the side it goes to, once, and then left alone.
     let mut own = Own::default();
@@ -760,4 +764,25 @@ fn a_trial_that_matches_the_plc_goes_as_fast_and_stands_with_it() {
     cycles(&mut rig, 25, 5);
     rig.trial(|t| t.match_plc_speed(false));
     assert_eq!(rig.trial(|t| t.goes_at()), 2.0);
+}
+
+#[test]
+fn a_channel_is_offered_the_free_variables_that_fit_it_first() {
+    let mut rig = Rig::named(0x91);
+    for name in ["G.diLevelHigh", "G.doSpare", "MAIN.bLevel", "MAIN.bStep", "Global_Version.bNew", "TwinCAT_SystemInfoVarList.bBusy"] {
+        rig.plc.add(name, on(false));
+    }
+    rig.plc.add_constant("G.cHigh", on(true));
+    let (names, all) = (PlcNames::of(rig.names()), rig.channels());
+    let level = all.iter().find(|c| c.address.as_deref() == Some("I0.1")).unwrap();
+    let offers = names.offers(level, &all);
+    let named = |is: fn(&Offer) -> bool| offers.iter().filter(|(of, _)| is(of)).map(|(_, name)| name.as_str()).collect::<Vec<_>>();
+    assert_eq!(named(|of| *of == Offer::Fitting), ["G.diLevelHigh", "MAIN.bLevel"]);
+    assert_eq!(named(|of| *of == Offer::Other), ["MAIN.bStep", "G.doSpare"], "what goes the other way is last");
+    let holder = Kept::Input { device: rig.inputs, channel: 0 };
+    assert!(offers.contains(&(Offer::Taken(holder), "G.diPumpRuns".into())), "{offers:?}");
+    assert!(offers.iter().all(|(_, name)| !["Global_", "TwinCAT_", "G.c", "G.ai"].iter().any(|begins| name.starts_with(begins))), "{offers:?}");
+    // The one it has itself is free for it.
+    let pump = all.iter().find(|c| c.address.as_deref() == Some("I0.0")).unwrap();
+    assert_eq!(names.offers(pump, &all)[0], (Offer::Fitting, "G.diPumpRuns".into()));
 }

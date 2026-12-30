@@ -7,8 +7,7 @@
     "simulation.plc.match_speed": "Match PLC speed",
     "commands.actions.plc_link_setup": "Set up the PLC link",
     "commands.actions.plc_link_connect": "Connect to the PLC",
-    "simulation.plc.another_name": "Another name…",
-    "simulation.plc.by_plc": "by the PLC",
+    "simulation.plc.another_name": "Another name",
     "simulation.plc.channel": "I/O channel",
     "simulation.plc.closing.how": "The window closes as soon as the inputs of the PLC are 0 again.",
     "simulation.plc.closing.title": "Putting the PLC's inputs back to 0",
@@ -29,7 +28,7 @@
     "simulation.plc.manage_how": "Which variable of the program each channel of the drawing is.",
     "simulation.plc.mark.not_matched": "not matched",
     "simulation.plc.matched_of": "{n} of {of} matched",
-    "simulation.plc.names_how": "The names are the PLC variables of the channels, as in the PLC workspace. A channel that is off is at 0 and is neither written nor read. The switches are kept on this computer.",
+    "simulation.plc.names_how": "Names can be changed while PLC live is off. A channel that is off is at 0 and is neither written nor read. The switches are kept on this computer.",
     "simulation.plc.no_address": "Say in Setup which PLC it is.",
     "simulation.plc.no_channels": "The drawing has no PLC channel with a text or a variable.",
     "simulation.plc.no_thread": "The link could not be started. Close other programs and try again.",
@@ -164,7 +163,17 @@
     "simulation.plc.line.missing_n": {
       "one": "{n} is not joined",
       "other": "{n} are not joined"
-    }
+    },
+    "simulation.plc.line.live_off_to_match": "Turn PLC live off to match them.",
+    "simulation.plc.live_off_to_change": "Turn PLC live off to change names",
+    "simulation.plc.pick": "Pick a variable",
+    "simulation.plc.control": "PLC control",
+    "simulation.plc.match": "Match…",
+    "simulation.plc.offer.fitting": "Free, and likely",
+    "simulation.plc.offer.other": "Free",
+    "simulation.plc.offer.taken": "Another channel has it",
+    "simulation.plc.offer.has_it": "{name} has this variable.",
+    "simulation.plc.offer.none": "Or"
   },
   "fr": {
     "simulation.nothing_forced": "Aucune entrée d'automate n'est forcée.",
@@ -174,8 +183,7 @@
     "simulation.plc.match_speed": "Suivre l'automate",
     "commands.actions.plc_link_setup": "Configurer la liaison avec l'automate",
     "commands.actions.plc_link_connect": "Connecter l'automate",
-    "simulation.plc.another_name": "Un autre nom…",
-    "simulation.plc.by_plc": "par l'automate",
+    "simulation.plc.another_name": "Un autre nom",
     "simulation.plc.channel": "Voie E/S",
     "simulation.plc.closing.how": "La fenêtre se ferme dès que les entrées de l'automate sont revenues à 0.",
     "simulation.plc.closing.title": "Remise à 0 des entrées de l'automate",
@@ -196,7 +204,7 @@
     "simulation.plc.manage_how": "Quelle variable du programme correspond à chaque voie du schéma.",
     "simulation.plc.mark.not_matched": "non associée",
     "simulation.plc.matched_of": "{n} sur {of} associées",
-    "simulation.plc.names_how": "Les noms sont les variables d'automate des voies, comme dans l'espace Automate. Une voie désactivée est à 0 et n'est ni écrite ni lue. Les commutateurs sont gardés sur cet ordinateur.",
+    "simulation.plc.names_how": "Les noms peuvent être changés tant que l'automate n'est pas en direct. Une voie désactivée est à 0 et n'est ni écrite ni lue. Les commutateurs sont gardés sur cet ordinateur.",
     "simulation.plc.no_address": "Indiquez l'automate dans Configurer.",
     "simulation.plc.no_channels": "Le schéma n'a aucune voie d'automate avec un texte ou une variable.",
     "simulation.plc.no_thread": "La liaison n'a pas pu démarrer. Fermez d'autres programmes et réessayez.",
@@ -293,7 +301,7 @@
       "other": "Utiliser les {n} propositions"
     },
     "simulation.plc.variable": "Variable dans l'automate",
-    "simulation.plc.live": "Automate en direct",
+    "simulation.plc.live": "En direct",
     "simulation.plc.go_live": "Passer en direct",
     "simulation.plc.match_names": "Associer les noms",
     "simulation.plc.show": "Afficher",
@@ -331,7 +339,17 @@
     "simulation.plc.line.missing_n": {
       "one": "{n} n'est pas reliée",
       "other": "{n} ne sont pas reliées"
-    }
+    },
+    "simulation.plc.line.live_off_to_match": "Désactivez « En direct » pour les associer.",
+    "simulation.plc.live_off_to_change": "Désactivez « En direct » pour changer les noms",
+    "simulation.plc.pick": "Choisir une variable",
+    "simulation.plc.control": "Commande par l'automate",
+    "simulation.plc.match": "Associer…",
+    "simulation.plc.offer.fitting": "Libres et probables",
+    "simulation.plc.offer.other": "Libres",
+    "simulation.plc.offer.taken": "Déjà à une autre voie",
+    "simulation.plc.offer.has_it": "{name} a cette variable.",
+    "simulation.plc.offer.none": "Ou"
   },
   "de": {
     "simulation.nothing_forced": "Kein SPS-Eingang ist erzwungen.",
@@ -341,8 +359,7 @@
     "simulation.plc.match_speed": "SPS-Tempo folgen",
     "commands.actions.plc_link_setup": "SPS-Verbindung einrichten",
     "commands.actions.plc_link_connect": "Mit der SPS verbinden",
-    "simulation.plc.another_name": "Anderer Name…",
-    "simulation.plc.by_plc": "durch die SPS",
+    "simulation.plc.another_name": "Anderer Name",
     "simulation.plc.channel": "E/A-Kanal",
     "simulation.plc.closing.how": "Das Fenster schließt sich, sobald die Eingänge der SPS wieder 0 sind.",
     "simulation.plc.closing.title": "Eingänge der SPS werden auf 0 zurückgesetzt",
@@ -363,7 +380,7 @@
     "simulation.plc.manage_how": "Welche Variable des Programms jeder Kanal der Zeichnung ist.",
     "simulation.plc.mark.not_matched": "nicht zugeordnet",
     "simulation.plc.matched_of": "{n} von {of} zugeordnet",
-    "simulation.plc.names_how": "Die Namen sind die SPS-Variablen der Kanäle, wie im Arbeitsbereich SPS. Ein Kanal, der aus ist, steht auf 0 und wird weder geschrieben noch gelesen. Die Schalter bleiben auf diesem Computer.",
+    "simulation.plc.names_how": "Namen lassen sich ändern, solange die SPS nicht live ist. Ein Kanal, der aus ist, steht auf 0 und wird weder geschrieben noch gelesen. Die Schalter bleiben auf diesem Computer.",
     "simulation.plc.no_address": "Geben Sie unter Einrichten an, welche SPS es ist.",
     "simulation.plc.no_channels": "Die Zeichnung hat keinen SPS-Kanal mit Text oder Variable.",
     "simulation.plc.no_thread": "Die Verbindung konnte nicht gestartet werden. Schließen Sie andere Programme und versuchen Sie es erneut.",
@@ -498,6 +515,16 @@
     "simulation.plc.line.missing_n": {
       "one": "{n} ist nicht verbunden",
       "other": "{n} sind nicht verbunden"
-    }
+    },
+    "simulation.plc.line.live_off_to_match": "Schalten Sie SPS live aus, um sie zuzuordnen.",
+    "simulation.plc.live_off_to_change": "Schalten Sie SPS live aus, um Namen zu ändern",
+    "simulation.plc.pick": "Variable wählen",
+    "simulation.plc.control": "Steuerung durch die SPS",
+    "simulation.plc.match": "Zuordnen…",
+    "simulation.plc.offer.fitting": "Frei und passend",
+    "simulation.plc.offer.other": "Frei",
+    "simulation.plc.offer.taken": "Schon bei einem anderen Kanal",
+    "simulation.plc.offer.has_it": "{name} hat diese Variable.",
+    "simulation.plc.offer.none": "Oder"
   }
 }

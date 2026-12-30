@@ -11,7 +11,9 @@
 //!   the drawing off, and so does closing the project or the window. A channel that is switched off is at 0 by itself.
 //! - **Setup** ([`setup`]) says where the program runs, connects to it, and takes the person's yes to write to it, without which nothing goes live.
 //! - A trial that begins anew while it is live goes on live.
-//! - **Manage ▸ PLC** says which variable each channel is, also while the trial runs: that is the one thing of the drawing that can be changed then.
+//! - **Manage ▸ PLC** says which variable each channel is. That is the one thing of the drawing that can be changed while a trial runs, and not while
+//!   it is live. A channel is switched on and off at any time, there and from its right-click.
+//! - No button here does what one of the ribbon does, which stands above both tabs: the line and the page only say what to press.
 //! - The page has a mark at each channel ([`marks`]), the line over the page says how the link stands ([`line`]), and **Check** has the inputs that
 //!   the program does not get.
 //! - **A window that closes** waits until the inputs of the PLC are 0 again, as long as the last round may take, and says so.
@@ -33,7 +35,9 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use ecad_engine::simulation::plc::channels::{Stands, rows};
 use ecad_engine::simulation::plc::{LAST_ROUND, Now, PlcStatus};
+use ecad_engine::simulation::things::Kept as Id;
 use ecad_plc_link::session::{End, Ending, Standing};
 use ecad_plc_link::watch::Seen;
 use ecad_simulation::model::Thing;
@@ -66,6 +70,15 @@ const TOLD_S: f64 = 10.0;
 pub(super) struct Unmatched {
     pub(super) thing: Thing,
     pub(super) says: String,
+}
+
+/// A channel that a PLC can work or read, for its right-click.
+#[derive(Debug, Clone, PartialEq)]
+pub(super) struct Controlled {
+    id: Id,
+    pub(super) is_on: bool,
+    /// It has no variable that the PLC knows, and can be given one now.
+    pub(super) can_match: bool,
 }
 
 /// How the channels of the drawing stand with the names of the PLC.
@@ -102,6 +115,8 @@ pub(crate) struct PlcLink {
     /// Something was written since it was connected, so that values of the drawing are in the PLC still.
     is_held: bool,
     tally: Tally,
+    /// What the channels are called that can have a variable and have none that the PLC knows.
+    missing: Vec<String>,
     /// What the page has at each channel, and the inputs that the program does not get, by the names of the last connection.
     marks: BTreeMap<Thing, Mark>,
     pub(super) unmatched: Vec<Unmatched>,
@@ -138,11 +153,6 @@ impl PlcLink {
     /// Closes Setup and the scale: what is typed there is of the project that was shown.
     pub(super) fn close_windows(&mut self) {
         (self.setup, self.scaling) = (None, None);
-    }
-
-    /// Whether `thing` is a channel that has its variable in the PLC.
-    pub(super) fn is_joined_at(&self, thing: Thing) -> bool {
-        matches!(self.marks.get(&thing), Some(Mark::Joined(_)))
     }
 
     /// The marks that belong on a page with these symbols.
@@ -388,6 +398,50 @@ impl App {
         self.choose_workspace(Workspace::Simulation);
         self.shell.state.set_tab(Tab::Manage);
         self.simulation.manage.part = Part::Plc;
+    }
+
+    /// Goes there and opens the list of a channel: of `channel`, else of the first that is not joined.
+    fn match_names_by_hand(&mut self, channel: Option<&Id>) {
+        self.show_plc_names();
+        self.simulation.plc.names.open_list(channel);
+    }
+
+    /// Whether a PLC is set up, so that its channels can be switched.
+    pub(super) fn has_plc_set_up(&self) -> bool {
+        self.simulation.plc.kept.address().is_some()
+    }
+
+    /// How the channel `thing` stands with the PLC. `None`: no PLC is set up, or it is nothing that can be joined.
+    pub(super) fn plc_control_of(&mut self, thing: Thing) -> Option<Controlled> {
+        let (Thing::Input(..) | Thing::Output(..), true) = (thing, self.has_plc_set_up()) else { return None };
+        let (names, off, is_live) = (self.plc_names(), self.simulation.plc.kept.own().off, self.simulation.plc.is_joined());
+        self.circuit(|p, t| {
+            let id = t.kept(thing)?;
+            let row = rows(&t.plc_channels(p), names.as_deref(), &off).into_iter().find(|row| row.channel.id == id)?;
+            let is_on = match row.stands {
+                Stands::Safety | Stands::NotTried => return None,
+                Stands::Off => false,
+                Stands::NoName
+                | Stands::SameName(_)
+                | Stands::NotChecked
+                | Stands::Missing
+                | Stands::DoesNotFit { .. }
+                | Stands::Constant
+                | Stands::Matched(_) => true,
+            };
+            let can_match = !is_live && is_on && !matches!(row.stands, Stands::Matched(_) | Stands::NotChecked);
+            Some(Controlled { id, is_on, can_match })
+        })?
+    }
+
+    /// Switches **PLC control** of a channel, from its right-click.
+    pub(super) fn control_by_plc(&mut self, of: &Controlled, is_on: bool) {
+        self.switch_channels(std::slice::from_ref(&of.id), is_on);
+    }
+
+    /// **Match…** in the right-click of a channel.
+    pub(super) fn match_controlled(&mut self, of: &Controlled) {
+        self.match_names_by_hand(Some(&of.id));
     }
 
     /// Whether a window that is to close has to wait for the last round to the PLC. It is disconnected here.

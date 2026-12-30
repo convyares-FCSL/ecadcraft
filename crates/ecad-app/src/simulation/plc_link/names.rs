@@ -3,7 +3,10 @@
 //! # Semantics
 //! - A name that is picked or typed is stored with the command `plcchannel`, one step to undo. What **Connect** matches, and **Use the n
 //!   suggestions**, go in as a list does (`importlist`), in one step too, but for the channels of a slot that is in no node, which take a step each.
-//! - All of it goes while the trial runs too, and what is live has it from the next round on ([`App::follow_names`]).
+//! - One click on the field, or on the arrow beside it, opens the list of the variables the channel can be: those that fit it, the likeliest first,
+//!   the other free ones, and grey those that other channels have. A name that is not there can be typed. After a pick the next row that is not joined
+//!   is shown.
+//! - **While it is live no variable can be changed**, and the names are plain text. A trial that runs beside is no hindrance.
 //! - A channel has a switch, which is no part of the project. One that is off is at 0, is neither written nor read, and is left as it is by **Connect**.
 //!   A safety channel has none.
 //! - The value of a channel is there once it was live. It is grey while it is not: that is the last value.
@@ -17,12 +20,10 @@ use ecad_electrical::lists::commands::{Importlist, ImportlistParams};
 use ecad_electrical::plc::commands::channel::{Plcchannel, PlcchannelParams};
 use ecad_electrical::plc::{channels, node};
 use ecad_engine::simulation::plc::Now;
-use ecad_engine::simulation::plc::channels::{Direction, PlcChannel, PlcNames, Row, Stands, rows};
+use ecad_engine::simulation::plc::channels::{Direction, Offer, PlcChannel, PlcNames, Row, Stands, rows};
 use ecad_engine::simulation::plc::scale::Scale;
 use ecad_engine::simulation::things::Kept as Id;
 use ecad_model::{DeviceId, Document};
-use ecad_plc_link::plc::VariableKind;
-use ecad_plc_link::value::ValueType;
 use ecad_text_macros::{en, tr};
 use ecad_widgets::pick::{Own, PickItem, PickList};
 use ecad_widgets::prim::{self, Button, Tone};
@@ -33,7 +34,6 @@ use eframe::egui;
 use super::line;
 use super::marks::Mark;
 use super::{Tally, Unmatched, words};
-use crate::commands::ribbon::PlcLinkRun;
 use crate::shell::app::App;
 use crate::simulation::manage::{Reading, framed, plain_table, renew};
 use crate::simulation::words::number;
@@ -51,6 +51,9 @@ const DO: ColumnId = ColumnId(6);
 const STANDS: ColumnId = ColumnId(7);
 /// What the rows are grouped by, which is no column of its own: what the drawing sends comes first.
 const SIDE: ColumnId = ColumnId(8);
+/// The arrow that opens the list, beside the field.
+const LIST: ColumnId = ColumnId(10);
+const ARROW: &str = "\u{25be}";
 const INPUTS: &str = "1";
 const OUTPUTS: &str = "2";
 const TO_PLC: &str = "\u{2192}";
@@ -100,14 +103,34 @@ struct Rows {
     now: HashMap<Chan, (Now, Option<String>)>,
     /// The values go both ways now.
     is_live: bool,
-    /// The variables that a digital channel and an analogue one can be.
-    lists: [PickList; 2],
+    /// The row whose list is open, and what that offers.
+    list: Option<(Chan, PickList)>,
+}
+
+/// Whether a channel has no variable that the PLC knows.
+fn is_missing(stands: &Stands) -> bool {
+    match stands {
+        Stands::NoName | Stands::SameName(_) | Stands::Missing | Stands::DoesNotFit { .. } | Stands::Constant => true,
+        Stands::Safety | Stands::NotTried | Stands::Off | Stands::NotChecked | Stands::Matched(_) => false,
+    }
 }
 
 impl Rows {
-    fn does(row: &Row) -> Vec<Does> {
+    fn does(&self, row: &Row) -> Vec<Does> {
         let scale = row.channel.span.is_some() && !row.channel.is_safety;
-        row.suggestion.is_some().then_some(Does::Use).into_iter().chain(scale.then_some(Does::Scale)).collect()
+        (row.suggestion.is_some() && !self.is_live).then_some(Does::Use).into_iter().chain(scale.then_some(Does::Scale)).collect()
+    }
+
+    /// Whether the variable of a row can be changed now.
+    fn is_open(&self, row: &Row) -> bool {
+        !self.is_live && !row.channel.is_safety
+    }
+
+    /// The first row that is not joined, after `last` and then from the top. `last` itself is none.
+    fn first_missing(&self, last: Option<Chan>) -> Option<Chan> {
+        let from = last.and_then(|last| self.keys.iter().position(|key| *key == last)).map_or(0, |at| at + 1);
+        let mut round = self.keys.iter().skip(from).chain(self.keys.iter().take(from)).filter(|key| Some(**key) != last);
+        round.find(|key| self.rows.get(key).is_some_and(|row| is_missing(&row.stands))).copied()
     }
 
     fn name_of(&self, id: &Id) -> Option<String> {
@@ -173,8 +196,10 @@ impl TableSource for Rows {
             TEXT => Cell::read(channel.text.clone().unwrap_or_default()),
             SIDE => Cell::read(if key.is_output { OUTPUTS } else { INPUTS }),
             WAY => Cell::read(if key.is_output { FROM_PLC } else { TO_PLC }),
-            VARIABLE if channel.is_safety => Cell::read(channel.variable.clone().unwrap_or_default()),
-            VARIABLE => Cell::Input(channel.variable.clone().unwrap_or_default()),
+            VARIABLE if !self.is_open(row) => Cell::read(channel.variable.clone().unwrap_or_default()),
+            VARIABLE => Cell::Input(channel.variable.clone().unwrap_or_else(|| tr!("simulation.plc.pick").to_string())),
+            // The open list has an arrow of its own.
+            LIST if self.is_open(row) && self.list.as_ref().is_none_or(|(open, _)| *open != key) => Cell::Buttons(vec![ARROW.to_owned()]),
             TYPE => match &row.stands {
                 Stands::Matched(kind) => Cell::read(kind.to_string()),
                 Stands::DoesNotFit { found } => Cell::Badge(found.clone(), Tone::Error),
@@ -199,7 +224,7 @@ impl TableSource for Rows {
                     Does::Use => tr!("simulation.line.use").to_string(),
                     Does::Scale => tr!("simulation.plc.scale").to_string(),
                 };
-                let all: Vec<String> = Rows::does(row).into_iter().map(word).collect();
+                let all: Vec<String> = self.does(row).into_iter().map(word).collect();
                 if all.is_empty() { Cell::Empty } else { Cell::Buttons(all) }
             }
             STANDS => {
@@ -214,6 +239,7 @@ impl TableSource for Rows {
         let row = self.rows.get(&key)?;
         match col {
             STANDS => Some(self.stands(key, row).0),
+            VARIABLE if self.is_live && !row.channel.is_safety => Some(tr!("simulation.plc.live_off_to_change").to_string()),
             VARIABLE => row.channel.variable.clone(),
             IS_ON if row.channel.is_safety => Some(self.stands(key, row).0),
             NOW if !self.is_live && self.now.contains_key(&key) => Some(tr!("simulation.plc.last_value").to_string()),
@@ -223,18 +249,7 @@ impl TableSource for Rows {
     }
 
     fn picks(&self, key: Chan, _: ColumnId) -> PickList {
-        let Some(row) = self.rows.get(&key) else { return PickList::default() };
-        let [digital, analogue] = &self.lists;
-        let mut list = if row.channel.is_analogue() { analogue } else { digital }.clone();
-        let ask = tr!("simulation.plc.pick_or_type").to_string();
-        if list.items.is_empty() {
-            // Nothing to pick from: the field takes the name itself.
-            list.typed = Some(row.channel.variable.clone().unwrap_or_default());
-        } else if row.channel.variable.is_some() {
-            let none = PickItem { text: tr!("simulation.plc.no_variable").to_string(), ..PickItem::default() };
-            list.items.insert(0, none);
-        }
-        PickList { own: Some(Own { label: tr!("simulation.plc.another_name").to_string(), ask: ask.clone() }), find: ask, ..list }
+        self.list.as_ref().filter(|(open, _)| *open == key).map(|(_, list)| list.clone()).unwrap_or_default()
     }
 
     fn group_head(&self, group: &str, _: usize) -> Option<GroupHead> {
@@ -249,6 +264,13 @@ impl TableSource for Rows {
 
 /// What the rows were read of: the drawing, the names of the PLC, and what is switched off.
 type Of = (Arc<Reading>, Option<Arc<PlcNames>>, BTreeSet<Id>);
+
+/// Whose list is to be opened as soon as the table is there.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ToOpen {
+    FirstMissing,
+    Of(Chan),
+}
 
 /// What the channels were last read of: the trial, the changes of the project, the names of the PLC, and what a person says of the channels.
 #[derive(PartialEq)]
@@ -274,6 +296,7 @@ pub(crate) struct Names {
     rows: Rows,
     table: Table<Chan>,
     of: Option<Of>,
+    to_open: Option<ToOpen>,
 }
 
 impl Default for Names {
@@ -283,7 +306,8 @@ impl Default for Names {
             Column::read(CHANNEL.0, en!("simulation.plc.channel"), Width::Initial(90.0)).unsorted(),
             Column::read(TEXT.0, en!("simulation.plc.in_the_drawing"), Width::Initial(230.0)).unsorted(),
             Column::read(WAY.0, "", Width::Fixed(34.0)).unsorted(),
-            Column::pick(VARIABLE.0, en!("simulation.plc.variable"), Width::Initial(340.0)).unsorted(),
+            Column::pick(VARIABLE.0, en!("simulation.plc.variable"), Width::Initial(320.0)).unsorted(),
+            Column::read(LIST.0, "", Width::Fixed(42.0)).unsorted(),
             Column::read(TYPE.0, en!("cables.editor.type"), Width::Initial(90.0)).unsorted(),
             Column::read(NOW.0, en!("shell.compare.now"), Width::Initial(90.0)).unsorted(),
             Column::read(DO.0, "", Width::Initial(170.0)).unsorted(),
@@ -293,11 +317,44 @@ impl Default for Names {
             rows: Rows { cols, ..Rows::default() },
             table: plain_table("ecad.simulation.plc.names", "names", en!("simulation.plc.no_channels")),
             of: None,
+            to_open: None,
         }
     }
 }
 
 impl Names {
+    /// Has the list of `channel` open, else that of the first that is not joined.
+    pub(super) fn open_list(&mut self, channel: Option<&Id>) {
+        self.to_open = channel.map_or(Some(ToOpen::FirstMissing), |id| Chan::of(id).map(ToOpen::Of));
+    }
+
+    /// Opens the list of `key`, in sight.
+    fn open_now(&mut self, key: Chan) {
+        self.table.go_to(&self.rows, &[key]);
+        self.table.start_edit(&self.rows, key, VARIABLE);
+    }
+
+    /// Makes what the open list offers, of `names`.
+    fn offer(&mut self, reading: &Reading, names: Option<&PlcNames>) {
+        let open = self.table.edit.as_mut().filter(|edit| edit.col == VARIABLE);
+        let Some((edit, row)) = open.and_then(|edit| Some((self.rows.rows.get(&edit.key)?, edit))).map(|(row, edit)| (edit, row)) else {
+            self.rows.list = None;
+            return;
+        };
+        if self.rows.list.as_ref().is_some_and(|(of, _)| *of == edit.key) {
+            return;
+        }
+        // The words in an empty field are no name.
+        if row.channel.variable.is_none() {
+            edit.original.clear();
+            if !edit.typed {
+                edit.text.clear();
+            }
+        }
+        let list = offered(&row.channel, &reading.drawn.plc_channels(), names, |id| self.rows.name_of(id));
+        self.rows.list = Some((edit.key, list));
+    }
+
     /// How many names are suggested.
     pub(super) fn suggested(&self) -> usize {
         self.rows.rows.values().filter(|row| row.suggestion.is_some()).count()
@@ -321,28 +378,41 @@ impl Names {
         self.rows.keys = keyed.iter().map(|(key, _)| *key).collect();
         self.rows.called = keyed.iter().map(|(key, row)| (*key, called(&row.channel))).collect();
         self.rows.rows = keyed.into_iter().collect();
-        self.rows.lists = [false, true].map(|is_analogue| names.map(|names| offered(names, is_analogue)).unwrap_or_default());
+        self.rows.list = None;
         renew(&mut self.table, &self.rows);
         self.table.view.set_group(&self.rows, Some(SIDE));
         self.of = Some((reading.clone(), names.cloned(), self.rows.off.clone()));
     }
 }
 
-/// The variables of a PLC that a channel can be, by the list each is in.
-fn offered(names: &PlcNames, is_analogue: bool) -> PickList {
-    let is_digital = |kind: ValueType| matches!(kind, ValueType::Bool | ValueType::Bit);
-    let fits = names.list().iter().filter(|variable| {
-        let fits = matches!(variable.kind, VariableKind::Usable(kind) if is_digital(kind) != is_analogue);
-        fits && !variable.constant
-    });
-    let mut items: Vec<PickItem> = fits
-        .map(|variable| {
-            let group = variable.name.rsplit_once('.').map(|(group, _)| group.to_owned()).unwrap_or_default();
-            PickItem { group, text: variable.name.clone(), value: variable.name.clone(), swatch: None, off: None }
-        })
-        .collect();
-    items.sort_by(|a, b| (&a.group, &a.text).cmp(&(&b.group, &b.text)));
-    PickList { items, ..PickList::default() }
+/// What the list of `channel` offers. `called`: what another channel is.
+fn offered(channel: &PlcChannel, all: &[PlcChannel], names: Option<&PlcNames>, called: impl Fn(&Id) -> Option<String>) -> PickList {
+    let ask = tr!("simulation.plc.pick_or_type").to_string();
+    let own = Some(Own { label: tr!("simulation.plc.another_name").to_string(), ask: ask.clone() });
+    let item = |(offer, name): (Offer, String)| {
+        let (group, holder) = match offer {
+            Offer::Fitting => (tr!("simulation.plc.offer.fitting"), None),
+            Offer::Other => (tr!("simulation.plc.offer.other"), None),
+            Offer::Taken(holder) => (tr!("simulation.plc.offer.taken"), Some(called(&holder).unwrap_or_default())),
+        };
+        PickItem {
+            group: group.to_string(),
+            text: holder.as_ref().map_or_else(|| name.clone(), |holder| format!("{name}   {holder}")),
+            value: name,
+            swatch: None,
+            off: holder.map(|holder| tr!("simulation.plc.offer.has_it", name = holder)),
+        }
+    };
+    let mut items: Vec<PickItem> = names.map(|names| names.offers(channel, all).into_iter().map(item).collect()).unwrap_or_default();
+    if items.is_empty() {
+        // Nothing to pick from: the field takes the name itself.
+        return PickList { own, find: ask, typed: Some(channel.variable.clone().unwrap_or_default()), ..PickList::default() };
+    }
+    if channel.variable.is_some() {
+        let group = tr!("simulation.plc.offer.none").to_string();
+        items.push(PickItem { group, text: tr!("simulation.plc.no_variable").to_string(), ..PickItem::default() });
+    }
+    PickList { items, own, find: ask, ..PickList::default() }
 }
 
 /// The names `given` to channels as an I/O list. `None`: a slot of one is in no node, where a list can't say which it is.
@@ -378,6 +448,18 @@ impl App {
         (table.rows.scales, table.rows.off, table.rows.is_live) = (scales, off, is_live);
         table.rows.now = now.collect();
         table.set(reading, names.as_ref());
+        let to_open = table.to_open.take().and_then(|to_open| match to_open {
+            ToOpen::FirstMissing => table.rows.first_missing(None),
+            ToOpen::Of(key) => Some(key),
+        });
+        if let Some(key) = to_open {
+            table.open_now(key);
+        }
+        if is_live {
+            table.table.edit = None;
+        }
+        let to_pick = self.plc_names_to_pick();
+        self.simulation.plc.names.offer(reading, to_pick.as_deref());
         let room = ui.available_rect_before_wrap();
         framed(ui, room, "ecad.simulation.plc.names", |ui| self.names_table(ui));
     }
@@ -392,13 +474,25 @@ impl App {
         let mut child =
             ui.new_child(egui::UiBuilder::new().max_rect(ui.available_rect_before_wrap().with_max_y(ui.max_rect().bottom() - size::CONTROL)));
         let table = &mut self.simulation.plc.names;
-        for event in table.table.show(&mut child, &table.rows) {
+        let was_open = table.table.edit.as_ref().map(|edit| edit.key);
+        let (is_click, is_second) = ui.input(|i| (i.pointer.primary_clicked(), i.pointer.button_double_clicked(egui::PointerButton::Primary)));
+        let events = table.table.show(&mut child, &table.rows);
+        let is_picked = events.iter().any(|event| matches!(event, TableEvent::Commit { .. }));
+        // The second of two quick clicks does not close what the first opened.
+        let mut open = was_open.filter(|_| is_second && !is_picked && table.table.edit.is_none());
+        for event in events {
             match event {
+                TableEvent::Selected(keys) if is_click && table.table.cursor_col == Some(VARIABLE) => {
+                    if let ([key], None) = (keys.as_slice(), &table.table.edit) {
+                        open = Some(*key);
+                    }
+                }
+                TableEvent::Button { key, col: LIST, .. } => open = Some(key),
                 TableEvent::Commit { key, value, .. } => did = Some((key, value)),
                 TableEvent::Button { key, col: IS_ON, .. } => switched = Some(key.id()),
                 TableEvent::Button { key, index, .. } => {
                     let Some(row) = table.rows.rows.get(&key) else { continue };
-                    match (Rows::does(row).get(index), &row.suggestion) {
+                    match (table.rows.does(row).get(index), &row.suggestion) {
                         (Some(Does::Use), Some(suggestion)) => did = Some((key, suggestion.variable.clone())),
                         (Some(Does::Scale), _) => {
                             let kind = if let Stands::Matched(kind) = row.stands { Some(kind) } else { None };
@@ -414,9 +508,18 @@ impl App {
                 TableEvent::Selected(_) | TableEvent::GoTo { .. } | TableEvent::Open(_) => {}
             }
         }
+        if let Some(key) = open {
+            table.table.start_edit(&table.rows, key, VARIABLE);
+        }
         ecad_widgets::table::lock_all(ui.ctx(), was.as_deref());
-        if let Some((key, value)) = did {
-            self.name_channel(key, &value);
+        if let Some((key, value)) = did
+            && self.name_channel(key, &value)
+        {
+            // The next one to be matched is in sight.
+            let table = &mut self.simulation.plc.names;
+            if let Some(next) = table.rows.first_missing(Some(key)) {
+                table.table.go_to(&table.rows, &[next]);
+            }
         }
         if let Some(id) = switched {
             let is_off = self.simulation.plc.kept.off.contains(&id);
@@ -428,28 +531,18 @@ impl App {
         });
     }
 
-    /// How the PLC stands, with the way to go on, and all the switches at once.
+    /// How the PLC stands, and all the switches at once.
     fn plc_head(&mut self, ui: &mut egui::Ui) {
-        let (mut take, mut run, mut offer) = (false, None, None);
+        let mut take = false;
         let plc = &self.simulation.plc;
         let stand = plc.stand(self.is_trial_going());
         let Tally { matched, of } = plc.tally;
         let (suggested, is_live) = (plc.names.suggested(), plc.is_joined());
-        let can_connect = !self.is_plc_connected() && self.plc_run_enabled(PlcLinkRun::Connect).is_ok();
         ui.horizontal(|ui| {
             ui.set_min_height(size::CONTROL);
             ui.spacing_mut().item_spacing.x = space::M;
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if can_connect && ui.add(Button::new(tr!("commands.actions.connect")).kind(prim::Kind::Primary)).clicked() {
-                    run = Some(PlcLinkRun::Connect);
-                }
-                // The names are matched here.
-                if let Some(offers) = stand.as_ref().and_then(|stand| stand.offers).filter(|offers| *offers == line::Offers::GoLive)
-                    && ui.add(Button::new(offers.words()).kind(prim::Kind::Primary)).clicked()
-                {
-                    offer = Some(offers);
-                }
-                if suggested > 0 {
+                if suggested > 0 && !is_live {
                     take = ui.add(Button::new(&tr!("simulation.plc.use_all", n = suggested))).clicked();
                 }
                 // Connected alone, the words beside it say so.
@@ -488,7 +581,7 @@ impl App {
             }
             if let Some(count) = self.simulation.plc.notice.as_ref().map(|notice| notice.count) {
                 prim::note(ui, &tr!("simulation.plc.matched_now", n = count), Tone::Neutral);
-                if ui.add(Button::new(tr!("simulation.plc.undo")).small()).clicked() {
+                if !is_live && ui.add(Button::new(tr!("simulation.plc.undo")).small()).clicked() {
                     self.undo_matching();
                 }
             }
@@ -500,16 +593,10 @@ impl App {
         if take {
             self.use_suggestions();
         }
-        if let Some(run) = run {
-            self.run_of_plc(run);
-        }
-        if let Some(offers) = offer {
-            self.take_offer(offers);
-        }
     }
 
     /// Switches channels on or off, on this computer.
-    fn switch_channels(&mut self, ids: &[Id], is_on: bool) {
+    pub(super) fn switch_channels(&mut self, ids: &[Id], is_on: bool) {
         self.keep_plc(|kept| kept.switch(ids, is_on));
         self.follow_names();
     }
@@ -564,6 +651,7 @@ impl App {
         if !self.is_plc_connected() {
             let plc = &mut self.simulation.plc;
             (plc.followed, plc.tally) = (None, Tally::default());
+            plc.missing.clear();
             return;
         }
         let Some(project) = self.project.clone() else { return };
@@ -582,13 +670,16 @@ impl App {
         }
         let read = self.circuit(|p, t| {
             let channels = t.plc_channels(p);
-            let (mut marks, mut unmatched, mut tally) = (BTreeMap::new(), Vec::new(), Tally::default());
+            let (mut marks, mut unmatched, mut missing, mut tally) = (BTreeMap::new(), Vec::new(), Vec::new(), Tally::default());
             for row in rows(&channels, names.as_deref(), &now.own.off) {
                 if matches!(row.stands, Stands::Safety | Stands::NotTried | Stands::Off) {
                     continue;
                 }
                 tally.of += 1;
                 let thing = t.thing_of(&row.channel.id);
+                if is_missing(&row.stands) {
+                    missing.extend(thing.map(|thing| t.name(thing)));
+                }
                 if let (Stands::Matched(_), Some(variable)) = (&row.stands, row.channel.variable) {
                     tally.matched += 1;
                     marks.extend(thing.map(|thing| (thing, Mark::Joined(variable))));
@@ -598,28 +689,30 @@ impl App {
                     unmatched.push(Unmatched { thing, says });
                 }
             }
-            (channels, marks, unmatched, tally)
+            (channels, marks, unmatched, missing, tally)
         });
-        let Some((channels, marks, unmatched, tally)) = read else { return };
+        let Some((channels, marks, unmatched, missing, tally)) = read else { return };
         if self.simulation.plc.is_held {
             self.trial_mut(|p| p.follow_plc(&channels, &now.own));
         }
         let plc = &mut self.simulation.plc;
         // On the page only what goes over is marked.
         (plc.marks, plc.unmatched) = if now.is_live { (marks, unmatched) } else { Default::default() };
-        plc.tally = tally;
+        (plc.tally, plc.missing) = (tally, missing);
         plc.followed = Some(now);
         plc.changes += 1;
     }
 
-    /// Stores the variable of a channel. A blank one takes it away.
-    fn name_channel(&mut self, key: Chan, variable: &str) {
+    /// Stores the variable of a channel. A blank one takes it away. Whether it was taken.
+    fn name_channel(&mut self, key: Chan, variable: &str) -> bool {
         let given = Some(variable.trim().to_owned()).filter(|name| !name.is_empty());
         let index = Some(TextOrNumber::Number(key.channel.into()));
         let params = PlcchannelParams { slot: key.device.hex(), index, plc_variable: Some(given), ..PlcchannelParams::default() };
-        if let Err(why) = self.call::<Plcchannel>(params) {
+        let done = self.call::<Plcchannel>(params);
+        if let Err(why) = &done {
             self.simulation.plc.names.table.refuse(key, VARIABLE, why.to_string());
         }
+        done.is_ok()
     }
 
     /// Takes every name that is suggested.

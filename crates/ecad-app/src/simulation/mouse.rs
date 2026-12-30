@@ -32,6 +32,7 @@ use super::blocks::Offered;
 use super::lists::{List, things_of};
 use super::paint::own_channels;
 use super::panel::{read_number, set};
+use super::plc_link::Controlled;
 use super::slider::Hands;
 use super::words;
 use crate::shell::app::App;
@@ -98,6 +99,8 @@ struct Menu {
     names: String,
     /// What can be done now, each with the things it is done to.
     offers: Vec<Vec<(Thing, Offer)>>,
+    /// Whether the PLC works or reads it, where one is set up.
+    plc: Option<Controlled>,
     /// Those of the things that a person can work, and whether all of them are on Operate.
     operate: (Vec<Thing>, bool),
     /// Whether all of them are on Watch.
@@ -202,6 +205,10 @@ enum Chosen {
     Blocks,
     GoTo(Option<(PageId, Pt)>),
     Give(DeviceId),
+    /// **PLC control** of the channel, on or off.
+    Control(bool),
+    /// The variable of the channel.
+    Match,
 }
 
 impl App {
@@ -351,6 +358,8 @@ impl App {
         self.circuit(|p, t| {
             let offers = t.offers(works.unwrap_or(thing));
             let click = if is_cutting { offers.first() } else { offers.first().filter(|o| o.on_click) };
+            // What the PLC works has nothing to be clicked.
+            let click = click.filter(|_| !t.is_worked_by_plc(thing));
             let (click, waits) = if is_on { (click, false) } else { (None, click.is_some()) };
             let unknown = if let Thing::Part(part) = thing {
                 let of = t.run().circuit().devices.get(part.0);
@@ -477,7 +486,9 @@ impl App {
         let give = of.map(|device| (device, is_given(device))).filter(|(_, is_given)| under.is_grey || *is_given);
         let (operate, watch, graph) = ((Vec::new(), false), false, Vec::new());
         let no_step = self.cannot_add();
+        let plc = if is_one { self.plc_control_of(thing) } else { None };
         let menu = Menu {
+            plc,
             at,
             under,
             things,
@@ -614,6 +625,8 @@ impl App {
     /// The list of a right-click, or why something is off.
     fn show_offers(&mut self, ctx: &egui::Context) {
         let Some(mut menu) = self.simulation.mouse.menu.clone() else { return };
+        // It can begin and end while the list is open.
+        menu.under.plc_works = self.trial(|_, t| t.is_worked_by_plc(menu.under.thing)).unwrap_or(false);
         let mut chosen = None;
         // Over the page alone, and beside a card where its row was clicked.
         let room = self.shell.slots.map_or(ctx.content_rect(), |slots| slots.clear()).union(Rect::from_center_size(menu.at, vec2(ASIDE, ASIDE)));
@@ -734,6 +747,21 @@ impl App {
                 self.simulation.mouse.menu = None;
                 self.open_kind(device);
             }
+            // The list stays, with what can be done to it now.
+            Some(Chosen::Control(is_on)) => {
+                if let Some(of) = &menu.plc {
+                    self.control_by_plc(of, is_on);
+                    if let Some(under) = self.under(thing, menu.under.at, None) {
+                        self.open_list(under, vec![thing], Vec::new(), menu.at);
+                    }
+                }
+            }
+            Some(Chosen::Match) => {
+                self.simulation.mouse.menu = None;
+                if let Some(of) = &menu.plc {
+                    self.match_controlled(of);
+                }
+            }
             None => {}
         }
     }
@@ -773,6 +801,8 @@ fn by_its_point(picture: &Picture, thing: Thing, at: Pt) -> Thing {
 /// The lists it can be on, then what can be done to it, what works it first and the faults after a rule.
 fn rows(ui: &mut egui::Ui, menu: &mut Menu) -> Option<Chosen> {
     let mut chosen = lists(ui, menu);
+    chosen = plc_rows(ui, menu).or(chosen);
+    let is_plcs = menu.under.plc_works;
     let is_fault = |of: &Vec<(Thing, Offer)>| of.iter().any(|(_, o)| matches!(o.act, Act::Fail { .. } | Act::Cut(_) | Act::Lose(_)));
     let (faults, works): (Vec<_>, Vec<_>) = menu.offers.iter().cloned().partition(is_fault);
     let rule = |ui: &mut egui::Ui, wanted: bool| {
@@ -813,11 +843,16 @@ fn rows(ui: &mut egui::Ui, menu: &mut Menu) -> Option<Chosen> {
         }
         for offers in group {
             let words = offers.first().map(|(_, o)| words::offer(o, takes.as_ref())).unwrap_or_default();
+            // What was broken by hand is mended by hand.
+            if is_plcs && !offers.iter().all(|(_, o)| matches!(o.act, Act::Mend(_))) {
+                ui.add_enabled_ui(false, |ui| prim::ListRow::new(&words).show(ui)).inner.on_disabled_hover_text(tr!("simulation.plc_works"));
+                continue;
+            }
             if row(ui, &words) {
                 chosen = Some(Chosen::Offer(offers));
             }
         }
-        if let Some(takes) = field {
+        if let Some(takes) = field.filter(|_| !is_plcs) {
             chosen = value_field(ui, menu, takes).map(Chosen::Value).or(chosen);
         }
     }
@@ -825,6 +860,25 @@ fn rows(ui: &mut egui::Ui, menu: &mut Menu) -> Option<Chosen> {
     rule(ui, change.is_some());
     if let Some((device, _)) = change.filter(|_| row(ui, tr!("simulation.kind.change"))) {
         chosen = Some(Chosen::Give(device));
+    }
+    chosen
+}
+
+/// **PLC control** with its tick, why that keeps the rest from being done, and **Match…**.
+fn plc_rows(ui: &mut egui::Ui, menu: &Menu) -> Option<Chosen> {
+    let of = menu.plc.as_ref()?;
+    let mut chosen = None;
+    ui.separator();
+    let words = tr!("simulation.plc.control");
+    let mut is_on = of.is_on;
+    if Checkbox::new(&mut is_on, words).name(&format!("{words}: {}", menu.under.name)).show(ui).changed() {
+        chosen = Some(Chosen::Control(is_on));
+    }
+    if menu.under.plc_works {
+        ui.add(egui::Label::new(RichText::new(tr!("simulation.plc_works")).color(ecad_widgets::color(ecad_widgets::SHELL.text_2))).wrap());
+    }
+    if of.can_match && row(ui, tr!("simulation.plc.match")) {
+        chosen = Some(Chosen::Match);
     }
     chosen
 }

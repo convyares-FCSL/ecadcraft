@@ -2,13 +2,15 @@
 //!
 //! # Semantics
 //! - The window never waits for an answer: it is taken in a later frame.
-//! - The names are those of one address, and are known as long as the PLC is connected.
+//! - The names are those of one address, and are known as long as the PLC is connected. After that they can still be picked from, while that is the
+//!   address that is set.
 
 use std::sync::Arc;
 use std::time::Duration;
 
 use ecad_engine::background::{At, Jobs};
 use ecad_engine::simulation::plc::channels::PlcNames;
+use ecad_plc_link::address::Address;
 use ecad_plc_link::plc::Variable;
 
 use super::way::ThisComputer;
@@ -29,6 +31,8 @@ pub(super) struct Looking {
     asked_here: bool,
     pub(super) here: Option<ThisComputer>,
     pub(super) names: Option<Arc<PlcNames>>,
+    /// Those read last, with the address they are of.
+    last: Option<(Address, Arc<PlcNames>)>,
     /// The list that is made ready, or was last.
     indexed: Option<Arc<[Variable]>>,
 }
@@ -74,18 +78,29 @@ impl App {
 
     /// Takes what came since the last frame.
     pub(super) fn take_answers(&mut self, ctx: &eframe::egui::Context) {
+        let at = self.simulation.plc.kept.address();
         let looking = &mut self.simulation.plc.looking;
         for (_, came) in looking.jobs.take_any() {
             match came {
                 Ok(Came::Here(here)) => looking.here = Some(here),
                 // One that was made for a list that is not wanted any more is dropped.
-                Ok(Came::Indexed(names)) if looking.indexed.as_ref().is_some_and(|of| Arc::ptr_eq(of, names.list())) => looking.names = Some(names),
+                Ok(Came::Indexed(names)) if looking.indexed.as_ref().is_some_and(|of| Arc::ptr_eq(of, names.list())) => {
+                    looking.last = at.map(|at| (at, names.clone()));
+                    looking.names = Some(names);
+                }
                 Ok(Came::Indexed(_)) | Err(_) => {}
             }
         }
         if looking.jobs.running() > 0 {
             ctx.request_repaint_after(AGAIN);
         }
+    }
+
+    /// The names that can be picked from: those read last of the PLC that is set, connected or not.
+    pub(super) fn plc_names_to_pick(&self) -> Option<Arc<PlcNames>> {
+        let plc = &self.simulation.plc;
+        let last = plc.looking.last.as_ref().filter(|(at, _)| Some(*at) == plc.kept.address());
+        plc.looking.names.clone().or_else(|| last.map(|(_, names)| names.clone()))
     }
 
     /// The names of the PLC that is connected. `None`: they were not read yet.

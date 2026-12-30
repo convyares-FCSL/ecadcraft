@@ -187,14 +187,6 @@ impl App {
         }
     }
 
-    /// `row`, that says so where the PLC works it.
-    fn with_plc(&self, row: Row) -> Row {
-        if self.simulation.plc.is_joined_at(row.thing) {
-            return Row { words: format!("{}   {}", row.words, tr!("simulation.plc.by_plc")).trim_start().to_owned(), ..row };
-        }
-        row
-    }
-
     /// The rows of a list. `title` tells them from those of the other one.
     fn list_rows(&mut self, ui: &mut egui::Ui, list: List, title: &str) -> Option<Did> {
         let mut did = None;
@@ -209,15 +201,14 @@ impl App {
             prim::body(ui, tr!("simulation.line.not_running"), true);
         }
         let mut drawn: Vec<Rect> = Vec::new();
-        let rows: Vec<Row> = rows.into_iter().map(|row| self.with_plc(row)).collect();
         let mut dragged = self.simulation.panel.dragged;
-        let now = self.trial(|_, t| rows.iter().map(|r| (t.control(r.thing), t.reading(r.thing))).collect::<Vec<_>>());
+        let now = self.trial(|_, t| rows.iter().map(|r| (t.control(r.thing), t.reading(r.thing), t.is_worked_by_plc(r.thing))).collect::<Vec<_>>());
         // While nothing runs a row is its name alone.
-        let now = now.unwrap_or_else(|| vec![(None, None); rows.len()]);
-        for (i, (row, (control, reading))) in rows.iter().zip(now).enumerate() {
+        let now = now.unwrap_or_else(|| vec![(None, None, false); rows.len()]);
+        for (i, (row, (control, reading, is_plcs))) in rows.iter().zip(now).enumerate() {
             let held = self.is_held(row.thing);
             let top = ui.cursor().min;
-            if let (List::Operate, Some(Control::Value { at, takes })) = (list, &control) {
+            if let (List::Operate, Some(Control::Value { at, takes }), false) = (list, &control, is_plcs) {
                 did = match value_of(ui, title, row, (*at, takes), &mut self.simulation.panel.typing) {
                     Some(One::Dragged) => {
                         dragged = Some((list, i));
@@ -231,6 +222,12 @@ impl App {
                 continue;
             }
             let one = line_of(ui, title, row, 0.0, |ui| match (list, control) {
+                _ if is_plcs => {
+                    prim::note(ui, tr!("shell.workspace.plc_tab"), prim::Tone::Neutral).on_hover_text(tr!("simulation.plc_works"));
+                    // On Operate it is grey, as it can't be worked.
+                    ui.add_enabled_ui(list == List::Watch, |ui| reading.as_ref().map(|reading| shows(ui, reading)));
+                    None
+                }
                 (List::Operate, Some(control)) => works(ui, row, control, held),
                 (List::Operate, None) => None,
                 (List::Watch, _) => {
