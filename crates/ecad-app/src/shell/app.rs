@@ -339,6 +339,9 @@ pub(crate) struct NewProject {
     pub(crate) standard: Option<String>,
     /// The sample it starts from.
     pub(crate) sample: Option<PathBuf>,
+    /// What its title block says of it, and the language its drawings print in when it is not the standard's or the sample's.
+    pub(crate) facts: crate::shell::home::NewFacts,
+    pub(crate) language: Option<ecad_model::Language>,
 }
 
 /// What follows the close that New or Open started.

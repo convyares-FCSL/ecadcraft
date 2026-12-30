@@ -433,7 +433,7 @@ fn child_tidy() {
     press(&mut h, sure::YES);
     settled(&mut h);
     let left: Vec<PathBuf> = h.state().shell.views.recent.iter().map(|r| r.path.clone().into()).collect();
-    assert_eq!(left, [b.clone()]);
+    assert!(left.len() == 1 && left[0] == b, "{left:?}");
     assert!(b.is_file() && pictures(&dir).len() == 1);
 }
 
@@ -588,6 +588,11 @@ fn take(h: &mut H, deltas: &Deltas, name: &str) {
 fn empty_home() {
     let (mut h, deltas) = window(1920.0, 1080.0);
     take(&mut h, &deltas, "first-start");
+    h.state_mut().ask_new_project();
+    take(&mut h, &deltas, "new-project");
+    press(&mut h, home::NEW_MORE);
+    take(&mut h, &deltas, "new-project-more");
+    h.state_mut().shell.home.new = None;
     h.state_mut().shell.home.view = View::Samples;
     take(&mut h, &deltas, "samples-none");
     h.state_mut().shell.home.view = View::WhatsNew;

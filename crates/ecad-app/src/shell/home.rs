@@ -54,6 +54,11 @@ pub const NEW_FOLDER: &str = "ecad.home.new.folder";
 /// New project's standard choice, and the project whose standard it copies.
 pub const NEW_STANDARD: &str = "ecad.home.new.standard";
 pub const NEW_STANDARD_FROM: &str = "ecad.home.new.standard_from";
+/// New project's language of the drawings, and **More**.
+pub const NEW_LANGUAGE: &str = "ecad.home.new.language";
+pub const NEW_MORE: &str = "ecad.home.new.more";
+/// Before the word of one of [`NewFacts`]' fields: its box in New project.
+pub const NEW_FACT: &str = "ecad.home.new.fact.";
 /// What is done with a project on the list, and before a path the row it is in and its star.
 pub const OPEN_PROJECT: &str = "ecad.home.open";
 pub const AT_CHECKS: &str = "ecad.home.checks";
@@ -143,7 +148,32 @@ pub struct NewDraft {
     pub standard_from: String,
     /// The sample it starts from, which has its standard with it.
     pub sample: Option<Sample>,
+    /// What its title block says of it.
+    pub facts: NewFacts,
+    /// The language its drawings print in; `None` is the one of the standard or the sample it starts from.
+    pub language: Option<ecad_model::Language>,
+    /// **More** is open.
+    pub more: bool,
     focused: bool,
+}
+
+/// What New project may be told of the project for its title block. A blank one is left as it is.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct NewFacts {
+    pub project_number: String,
+    pub customer: String,
+    pub site: String,
+    pub company: String,
+    pub drawing_number: String,
+    /// Who draws its first revision.
+    pub drawn: String,
+}
+
+impl NewFacts {
+    /// Whether none is given.
+    pub(crate) fn is_blank(&self) -> bool {
+        [&self.project_number, &self.customer, &self.site, &self.company, &self.drawing_number, &self.drawn].iter().all(|t| t.trim().is_empty())
+    }
 }
 
 /// The standard a new project starts on.
@@ -163,7 +193,7 @@ enum Do {
     /// The banner after an update was read or closed.
     NewsSeen,
     /// Create the project New project asked for.
-    Create(NewDraft),
+    Create(Box<NewDraft>),
     CancelNew,
     Open,
     OpenFile(String),
@@ -218,7 +248,7 @@ impl App {
     /// New project's **Create**: the project the dialog asks for is made (the open one closed first).
     pub fn create_new_project(&mut self) {
         if let Some(d) = self.shell.home.new.clone() {
-            self.home_do(Do::Create(d));
+            self.home_do(Do::Create(Box::new(d)));
         }
     }
 
@@ -237,6 +267,9 @@ impl App {
             standard: StartStandard::Iec,
             standard_from: String::new(),
             sample,
+            facts: NewFacts::default(),
+            language: None,
+            more: false,
             focused: false,
         });
     }
@@ -263,6 +296,8 @@ impl App {
                     folder: d.folder.trim().to_string(),
                     standard: standard.filter(|_| d.sample.is_none()),
                     sample: d.sample.map(|s| s.path),
+                    facts: d.facts,
+                    language: d.language,
                 });
                 self.close_then(AfterClose::New);
             }

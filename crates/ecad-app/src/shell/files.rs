@@ -82,9 +82,9 @@ impl App {
         Ok(NewFile { path, own_folder })
     }
 
-    /// Whether New project's dialog was answered as it stood: nobody gave a name, a folder, a standard or a sample.
+    /// Whether New project's dialog was answered as it stood: nobody gave or chose anything.
     fn as_offered(&self, asked: &NewProject) -> bool {
-        let own = asked.standard.is_none() && asked.sample.is_none();
+        let own = asked.standard.is_none() && asked.sample.is_none() && asked.facts.is_blank() && asked.language.is_none();
         own && asked.name == crate::text::label(PROJECT_NAME) && asked.folder == self.in_default_folder("").trim()
     }
 
@@ -112,12 +112,15 @@ impl App {
         }
         let as_offered = asked.as_ref().is_some_and(|a| self.as_offered(a));
         // New project's dialog chose another project's standard: it is copied first (one transaction).
-        let (folder, from) = asked.map(|a| (Some(a.folder), a.standard)).unwrap_or_default();
+        let (folder, from, facts, language) = asked.map(|a| (Some(a.folder), a.standard, a.facts, a.language)).unwrap_or_default();
         if let Some(from) = from {
             let params = ecad_electrical::styles::commands::styles::StandardParams { from: Some(from), ..Default::default() };
             if let Some(e) = self.run_typed::<ecad_electrical::styles::commands::styles::Standard>(&params) {
                 self.show_error(e);
             }
+        }
+        if let Some(e) = self.set_new_facts(facts, language) {
+            self.show_error(e);
         }
         // Its file is made at once, or by its first change, so nothing is ever left to save.
         let made = match folder {
@@ -131,6 +134,36 @@ impl App {
             self.show_error(e.to_string());
         }
         Ok(())
+    }
+
+    /// Give the project just made what New project's dialog was told: its details, the language of its drawings and who draws its
+    /// first revision, each a step of its own. Why one was refused; the others are set all the same.
+    fn set_new_facts(&mut self, facts: crate::shell::home::NewFacts, language: Option<ecad_model::Language>) -> Option<String> {
+        use ecad_electrical::commands::input::TextOrNumber;
+        use ecad_electrical::language::{LANGUAGE, Prints as _};
+        use ecad_electrical::pages::commands::props::{Projectprops, ProjectpropsParams, Revision, RevisionParams};
+        use ecad_electrical::styles::commands::defaults::{Setdefault, SetdefaultParams};
+        let given = |t: String| Some(t.trim().to_string()).filter(|t| !t.is_empty()).map(Some);
+        let details = ProjectpropsParams {
+            project_number: given(facts.project_number),
+            customer: given(facts.customer),
+            site: given(facts.site),
+            company: given(facts.company),
+            drawing_number: given(facts.drawing_number),
+            ..Default::default()
+        };
+        let mut refused = Vec::new();
+        if !details.is_empty() {
+            refused.extend(self.run_typed::<Projectprops>(&details));
+        }
+        if let Some(l) = language.filter(|l| self.read_doc(ecad_model::Language::of) != Some(*l)) {
+            let value = Some(TextOrNumber::Text(ecad_model::Word::word(l).to_string()));
+            refused.extend(self.run_typed::<Setdefault>(&SetdefaultParams { key: LANGUAGE.key.to_string(), value, ..Default::default() }));
+        }
+        if let Some(drawn) = given(facts.drawn) {
+            refused.extend(self.run_typed::<Revision>(&RevisionParams { drawn: Some(drawn), ..Default::default() }));
+        }
+        (!refused.is_empty()).then(|| refused.join(" "))
     }
 
     /// Open the project file at `path` (only when no project is open). Returns what opening

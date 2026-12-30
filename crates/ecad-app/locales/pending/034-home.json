@@ -16,7 +16,13 @@
     "sure.tidy_list": {
       "one": "{n} project goes off the list, since its file is not there: {names}.",
       "other": "{n} projects go off the list, since their files are not there: {names}."
-    }
+    },
+    "shell.home.drawings_in": "Drawings in",
+    "shell.home.drawings_in_how": "The language printed on the pages, whatever language ECAD is shown in.",
+    "shell.home.language_of_standard": "As that project's standard",
+    "shell.home.language_of_sample": "As the sample",
+    "shell.home.more_what": "customer, site, drawn by",
+    "shell.home.drawn_by": "Drawn by"
   },
   "fr": {
     "shell.home.properties": "Propriétés du projet",
@@ -35,7 +41,13 @@
     "sure.tidy_list": {
       "one": "{n} projet est retiré de la liste, car son fichier est introuvable : {names}.",
       "other": "{n} projets sont retirés de la liste, car leurs fichiers sont introuvables : {names}."
-    }
+    },
+    "shell.home.drawings_in": "Dessins en",
+    "shell.home.drawings_in_how": "La langue imprimée sur les pages, quelle que soit la langue d'affichage d'ECAD.",
+    "shell.home.language_of_standard": "Comme le standard de ce projet",
+    "shell.home.language_of_sample": "Comme l'exemple",
+    "shell.home.more_what": "client, site, dessiné par",
+    "shell.home.drawn_by": "Dessiné par"
   },
   "de": {
     "shell.home.properties": "Projekteigenschaften",
@@ -54,6 +66,12 @@
     "sure.tidy_list": {
       "one": "{n} Projekt wird von der Liste genommen, da seine Datei nicht vorhanden ist: {names}.",
       "other": "{n} Projekte werden von der Liste genommen, da ihre Dateien nicht vorhanden sind: {names}."
-    }
+    },
+    "shell.home.drawings_in": "Zeichnungen in",
+    "shell.home.drawings_in_how": "Die Sprache auf den Seiten, unabhängig von der Sprache, in der ECAD angezeigt wird.",
+    "shell.home.language_of_standard": "Wie im Standard dieses Projekts",
+    "shell.home.language_of_sample": "Wie im Beispiel",
+    "shell.home.more_what": "Kunde, Standort, gezeichnet von",
+    "shell.home.drawn_by": "Gezeichnet von"
   }
 }

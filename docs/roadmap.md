@@ -411,7 +411,7 @@ What someone meets in the first ten minutes, and the settings everyone gets lost
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
 | UI-42 W | A project on Home shows its latest revision, its project number and customer, and its menu has **Rename** and **Project properties**; more room between the buttons. **Tidy the list** takes off projects whose file is gone. **Samples** opens the demo project until there are more (SYM-19) | Built. The menu is the right-click on a row; the picked project has the same as buttons | Owner |
-| UI-47 | **New project** asks for the project number, with customer, drawn by and the rest under **More**, and sets the language of the drawings, from those there are. Design first | It asks a name, a folder and a standard. Its Language is greyed and shows the program's own language, which the new project does not take | Owner |
+| UI-47 W | **New project** asks for the project number, with customer, drawn by and the rest under **More**, and sets the language of the drawings, from those there are. Design first | Built. A blank detail is left blank. Who draws goes into the first revision | Owner |
 | FIL-49 | **New project from an existing one**: its pages, standard and devices in a project of its own, with no history or revisions of the old one. What is emptied (job number, customer, dates) is agreed first | New project copies another's standard only; a file saved under another name stays the same project to ECAD | Owner |
 
 **Help, What's new and the rest**
@@ -443,6 +443,7 @@ What someone meets in the first ten minutes, and the settings everyone gets lost
 | --- | --- | --- | --- |
 | TOOL-51 | **`ecad-electrical` untangled,** before the library is built on it. A written plan first: which modules stand on which, what becomes a crate of its own, and a check that keeps it so. Nothing changes for the person using it | 30 of its 33 modules depend on each other in a circle, so a change in one can reach all | Audit |
 | TOOL-63 | The first start of the day on Windows, timed, and mended if it is slow | Not timed. The program file is large, and a virus scanner may read all of it before the program begins; the start-up marks count from `main`, so the time before it is taken from outside | Building TOOL-43 |
+| TOOL-65 | The test of the projects with no file on Home holds whatever the load on the computer | It failed once in five runs, beside other tests: the project opened by itself at the start was not the one drawn last. Which is newest goes by the time of the journal's file; the cause is not proved | Building UI-42 |
 | TOOL-38 ✓ | **The app's icon:** the letters EC as wires ending in terminal screws, in the window, the taskbar and the title bar, and large and faint in About | Built ([assets/icon](../assets/icon/README.md)). The program file's own icon in Windows goes with the installer (TOOL-7) | Owner |
 
 ## The first public release: when the owner says so
