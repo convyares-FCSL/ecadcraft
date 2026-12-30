@@ -5822,7 +5822,7 @@
   "shell.report.text_version": "Version : {version}",
   "shell.report.this_goes": "Voici le texte complet du rapport. Il est public dès que vous l'envoyez sur GitHub.",
   "shell.report.title": "Signaler un problème",
-  "shell.report.too_long": "Le récit est trop long pour l'adresse du navigateur : Ouvrir sur GitHub copie tout le texte, à coller dans What happened.",
+  "shell.report.too_long": "Le texte est trop long pour l'adresse du navigateur : Ouvrir sur GitHub le copie en entier, à coller dans {field}.",
   "shell.report.what_happened": "Que s'est-il passé ? Ce que vous avez fait, ce que vous attendiez et ce que vous avez vu.",
   "shell.reports": "Rapports",
   "shell.ribbon.a_typed_cable_keeps_its_cores": "Ce câble a un type de câble, qui garde ses conducteurs : Marquer en réserve met le conducteur choisi de côté.",

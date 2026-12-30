@@ -5857,7 +5857,7 @@
   "shell.report.text_version": "Version: {version}",
   "shell.report.this_goes": "This is the whole text of the report. It is public once you submit it on GitHub.",
   "shell.report.title": "Report a problem",
-  "shell.report.too_long": "What happened is too long for the browser's address: Open on GitHub copies the whole text, to paste into What happened there.",
+  "shell.report.too_long": "The text is too long for the browser's address: Open on GitHub copies all of it, to paste into {field} there.",
   "shell.report.what_happened": "What happened? What you did, what you expected and what you saw.",
   "shell.reports": "Reports",
   "shell.ribbon.a_typed_cable_keeps_its_cores": "This cable has a cable type, which keeps its cores: Mark spare sets the picked core aside.",
