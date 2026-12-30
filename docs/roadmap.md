@@ -444,7 +444,7 @@ What someone meets in the first ten minutes, and the settings everyone gets lost
 | TOOL-40 | **Starts when the owner says so.** **A package for Linux,** one file that runs on the usual desktops with nothing to build | Built from source only | Reading the roadmap |
 | TOOL-8 | **Starts when the owner says so.** **The website** put on the web: who it is for, what it does not do, how it differs from other free tools, how AI is used and checked, with a film that shows only what the program has | A first draft, five pages, is written and not on the web | Owner |
 | TOOL-37 | **Starts when the owner says so.** **Three short videos:** a first circuit, a cable and a strip, issuing the PDF. Made once the screens of 0.3.4 stand | None | Owner |
-| TOOL-38 | **Starts when the owner says so.** **The app's icon** | None; the letter E stands in | Owner |
+| TOOL-38 W | **The app's icon:** the letters EC as wires ending in terminal screws, in the window, the taskbar and the title bar, and large and faint in About | Built ([assets/icon](../assets/icon/README.md)). The program file's own icon in Windows goes with the installer (TOOL-7) | Owner |
 | TOOL-29 | The GitHub page tidied: its description, a link to the website, and no failed or left-over workflows | Spelling mistakes, no link, red marks from old workflows | Audit |
 
 ## Release 0.4.0: library files and symbols

@@ -523,9 +523,23 @@ fn whats_new_view(ui: &mut egui::Ui) {
     ui.add_space(space::XL);
 }
 
+/// The icon behind About: the widest it is, the room at the left it leaves to the words, and how strongly it shows
+/// on a dark ground and on a light one.
+const ABOUT_ICON: f32 = 720.0;
+const ABOUT_WORDS: f32 = 420.0;
+const ABOUT_STRENGTH: [f32; 2] = [0.18, 0.12];
+
 /// The About view: the version, the language shown and where projects are kept.
 fn about_view(t: &mut App, ui: &mut egui::Ui) {
     let s = ecad_widgets::SHELL;
+    // The icon, large and faint, behind the right of the view.
+    let room = ui.available_rect_before_wrap();
+    let side = (room.width() - ABOUT_WORDS).min(room.height()).clamp(0.0, ABOUT_ICON);
+    crate::shell::brand::large(
+        ui,
+        Rect::from_min_size(pos2(room.right() - side, room.top()), vec2(side, side)),
+        ABOUT_STRENGTH[usize::from(!s.dark)],
+    );
     ui.add_space(space::L);
     words(ui, tr!("shell.home.about"), ui_type::CAPTION, s.text_2);
     ui.add_space(space::XS);
