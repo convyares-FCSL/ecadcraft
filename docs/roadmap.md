@@ -360,6 +360,12 @@ share is changed once, first; then the workspaces one by one.
 | PAN-43 W | The tabs of Panels: **2D Layout**, **3D**, **Manage**, View. The 3D tab keeps the layout in view, with what it says about the link behind an **i** | Built ([how](user/panel-3d.md#export-for-3d)) | Owner |
 | PAN-45 W | A device on a panel layout is dragged with the mouse, snapping to its rail, as a symbol is on a page | Built ([how](user/panel-layout.md#drag-it)): rails, trunking, cut-outs and fitted plates too, and several together | Building the 3D link |
 
+**Drawing**
+
+| # | What you get | Today | From |
+| --- | --- | --- | --- |
+| DRW-61 | A symbol on a schematic page is dragged with the mouse, one or several picked, and its wires follow as they do with Grab. A click still only picks it, and **Esc** puts it back | Only by Move or Grab; the mouse drags on panel layouts (PAN-45) | Owner |
+
 **The program**
 
 | # | What you get | Today | From |
