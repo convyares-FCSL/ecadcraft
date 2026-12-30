@@ -6,7 +6,8 @@
 
 use std::collections::BTreeSet;
 
-use ecad_electrical::checks::marks::{Mark, Marks, RowMarks};
+use ecad_electrical::checks::marks::{Mark, Marks, Row, RowMarks};
+use ecad_electrical::checks::shown::Place;
 use ecad_electrical::checks::{About, Severity};
 use ecad_model::Document;
 use ecad_text_macros::{en, tr};
@@ -23,7 +24,7 @@ pub(crate) fn column() -> Column {
 }
 
 /// A row whose checks were asked for: what it is, and its name.
-pub type Asked = (Vec<About>, String);
+pub type Asked = (Row, String);
 
 /// The marks of a list's rows.
 #[derive(Debug, Default)]
@@ -46,7 +47,7 @@ impl RowChecks {
 
     /// The mark of the row that is `of`; blank while the checks are being read, a tick where they were read and found nothing, and
     /// `- - -` for a row no check looks at.
-    pub(crate) fn cell(&self, of: &[About]) -> Cell {
+    pub(crate) fn cell(&self, of: &[Place]) -> Cell {
         if of.is_empty() {
             return Cell::NotApplicable;
         }
@@ -66,7 +67,7 @@ impl RowChecks {
     }
 
     /// The mark of the row that is `of`.
-    pub fn mark(&self, of: &[About]) -> Option<Mark> {
+    pub fn mark(&self, of: &[Place]) -> Option<Mark> {
         self.marks.of(of)
     }
 
@@ -109,8 +110,14 @@ pub(crate) use kept;
 
 /// A list with the column.
 pub trait Checked: TableSource {
-    /// What row `key` is, as its checks are looked for; none for a row no check can name.
-    fn about(&self, key: Self::Key) -> Vec<About>;
+    /// The objects row `key` stands for; none for a row no check can name, and in a list that says its rows itself ([`Self::row_of`]).
+    fn about(&self, _key: Self::Key) -> Vec<About> {
+        Vec::new()
+    }
+    /// What row `key` is, as its checks are looked for: its objects, or a PLC channel.
+    fn row_of(&self, key: Self::Key) -> Row {
+        self.about(key).into_iter().map(Place::from).collect()
+    }
     fn checks(&self) -> &RowChecks;
     fn checks_mut(&mut self) -> &mut RowChecks;
 
@@ -120,13 +127,13 @@ pub trait Checked: TableSource {
     }
 
     fn checks_cell(&self, key: Self::Key) -> Cell {
-        self.checks().cell(&self.about(key))
+        self.checks().cell(&self.row_of(key))
     }
 
     /// Whether `e` is a click on a row's mark: its checks are then listed ([`App::follow_marks`]).
     fn asks_checks(&mut self, e: &TableEvent<Self::Key>) -> bool {
         let TableEvent::GoTo { key, col: CHECKS } = e else { return false };
-        self.checks_mut().asked = Some((self.about(*key), self.called(*key)));
+        self.checks_mut().asked = Some((self.row_of(*key), self.called(*key)));
         true
     }
 }
@@ -145,9 +152,9 @@ pub(crate) fn follow<S: Checked>(table: &mut Table<S::Key>, src: &mut S, doc: &D
     };
     let now = Some(marks.revision());
     if src.checks().seen != now {
-        let rows: Vec<(S::Key, Vec<About>)> = src.keys().iter().map(|k| (*k, src.about(*k))).filter(|(_, of)| !of.is_empty()).collect();
+        let rows: Vec<(S::Key, Row)> = src.keys().iter().map(|k| (*k, src.row_of(*k))).filter(|(_, of)| !of.is_empty()).collect();
         let first = !std::mem::replace(&mut src.checks_mut().known, true);
-        let other: BTreeSet<Vec<About>> = src.checks_mut().marks.follow(doc, marks, rows.iter().map(|(_, of)| of.clone()));
+        let other: BTreeSet<Row> = src.checks_mut().marks.follow(doc, marks, rows.iter().map(|(_, of)| of.clone()));
         src.checks_mut().seen = now;
         let on: Vec<Severity> = rows.iter().filter_map(|(_, of)| src.checks().mark(of)).map(|m| m.worst).collect();
         src.checks_mut().with = (on.len(), on.into_iter().min());

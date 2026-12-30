@@ -15,13 +15,19 @@ use ecad_model::{ConnectionPointId, DeviceId, Document, NetKey, Subject};
 use super::{About, Check, Fix, Kind, Object};
 use crate::plc::PlcFix;
 
-/// What a check can be about: an object of the project, or a net, which has no stored id.
+/// What a check can be about: an object of the project, or a net or a PLC channel, which have no stored id.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub(crate) enum Place {
+pub enum Place {
     About(About),
     Net(NetKey),
     /// A channel of a PLC slot, which has no stored id.
     Channel(DeviceId, u32),
+}
+
+impl From<About> for Place {
+    fn from(of: About) -> Self {
+        Place::About(of)
+    }
 }
 
 /// Whether the rows of `kind` are about a whole net.
@@ -76,9 +82,10 @@ fn point(doc: &Document, t: ConnectionPointId) -> impl Iterator<Item = Place> {
 }
 
 /// What one object of a panel brings with it.
-pub(super) fn parts(doc: &Document, of: About) -> Vec<Place> {
+pub(super) fn parts(doc: &Document, of: Place) -> Vec<Place> {
     let conn = doc.connectivity();
-    let mut out = vec![Place::About(of)];
+    let mut out = vec![of];
+    let Place::About(of) = of else { return out };
     match of {
         About::Device(d) => {
             out.extend(doc.connection_points_of(d).flat_map(|(t, _)| point(doc, t)));
@@ -122,8 +129,8 @@ pub struct Shown(BTreeSet<Place>);
 
 impl Shown {
     /// The objects `of`, with what belongs to each.
-    pub fn new(doc: &Document, of: impl IntoIterator<Item = About>) -> Self {
-        Shown(of.into_iter().flat_map(|a| parts(doc, a)).collect())
+    pub fn new(doc: &Document, of: impl IntoIterator<Item = impl Into<Place>>) -> Self {
+        Shown(of.into_iter().flat_map(|a| parts(doc, a.into())).collect())
     }
 
     /// Whether `check` is about it.

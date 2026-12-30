@@ -29,7 +29,7 @@ impl PlainRows for ConnectorColumn {
     fn at(of: &RowsOf) -> Vec<RowAt> {
         let RowsOf::ConnectorPins(_, pins) = of else { return Vec::new() };
         let part = |r: &ConnectorPin| r.pin.strip_prefix(&r.connector).unwrap_or(&r.pin).to_string();
-        pins.iter().map(|r| RowAt { device: r.device, part: part(r), points: r.points.concat(), go: r.go }).collect()
+        pins.iter().map(|r| RowAt::drawn(r.device, part(r), r.points.concat(), r.go)).collect()
     }
 
     fn wide(self) -> f32 {

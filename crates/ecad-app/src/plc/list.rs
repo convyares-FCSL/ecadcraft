@@ -355,8 +355,8 @@ pub struct IoSource {
 
 impl crate::checks::column::Checked for IoSource {
     crate::checks::column::kept!();
-    fn about(&self, key: IoKey) -> Vec<About> {
-        self.rows.get(&key).into_iter().flat_map(|r| &r.points).map(|t| About::ConnectionPoint(*t)).collect()
+    fn row_of(&self, key: IoKey) -> marks::Row {
+        self.rows.get(&key).map(Row::of).unwrap_or_default()
     }
     fn called(&self, key: IoKey) -> String {
         self.rows.get(&key).map(|r| format!("{} {}", r.slot_tag, r.channel)).unwrap_or_default()
@@ -1638,8 +1638,8 @@ impl IoView {
         let slots: Vec<DeviceId> = self.tiles.iter().filter_map(Tile::slot).collect();
         let now: BTreeMap<DeviceId, TileChecks> = match marks {
             Some(marks) => {
-                self.tile_marks.follow(doc, marks, slots.iter().map(|c| vec![About::Device(*c)]));
-                let of = |c: DeviceId| TileChecks { mark: self.tile_marks.of(&[About::Device(c)]), channels: marks.channels(c) };
+                self.tile_marks.follow(doc, marks, slots.iter().map(|c| vec![About::Device(*c).into()]));
+                let of = |c: DeviceId| TileChecks { mark: self.tile_marks.of(&[About::Device(c).into()]), channels: marks.channels(c) };
                 slots.into_iter().map(|c| (c, of(c))).collect()
             }
             None => {

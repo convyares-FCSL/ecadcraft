@@ -53,7 +53,7 @@ fn a_wire_with_no_colour_and_no_size_has_no_tick() {
     assert!(!reads(&h, &format!("{marked} with a check")).is_empty(), "{marked}: {:?}", reads(&h, "with a check"));
     assert!(!reads(&h, "wires have no Size").is_empty(), "its panel says the row Checks has");
     // With its size typed, the row that counts the wires with none still counts the others, and is not on it.
-    let of = |h: &H| wires(h.state()).source.checks().mark(&[About::Wire(w)]).map_or(0, |m| m.errors + m.warnings + m.notes);
+    let of = |h: &H| wires(h.state()).source.checks().mark(&[About::Wire(w).into()]).map_or(0, |m| m.errors + m.warnings + m.notes);
     let before = of(&h);
     let read = |h: &H| wires(h.state()).source.checks().read();
     let (rows, was) = (wires(h.state()).source.keys().len() as u64, read(&h));
@@ -71,7 +71,7 @@ fn same<S: Checked>(h: &mut H, name: &str, source: impl Fn(&App) -> &S, pick: im
     let mut marked = 0;
     for key in keys {
         let src = source(h.state());
-        let (of, cell) = (src.about(key), src.cell(key, CHECKS));
+        let (of, cell) = (src.row_of(key), src.cell(key, CHECKS));
         let count = src.checks().mark(&of).map_or(0, |m| m.errors + m.warnings + m.notes);
         marked += usize::from(count > 0);
         assert_eq!(matches!(cell, Cell::Mark { .. }), count > 0, "{name} {key:?}: {cell:?}");
@@ -149,7 +149,7 @@ fn an_enclosure_and_a_potential_say_the_same_as_their_rows() {
         h.run_steps(2);
         let src = &h.state().settings.potentials.source;
         let of = src.about(k);
-        assert_eq!(src.checks().mark(&of).map_or(0, |m| m.errors + m.warnings + m.notes), on(of[0]));
+        assert_eq!(src.checks().mark(&src.row_of(k)).map_or(0, |m| m.errors + m.warnings + m.notes), on(of[0]));
         assert_eq!(checks_listed(h.state_mut()).map_or(0, |l| l.len()), on(of[0]), "potential {k}");
     }
 }

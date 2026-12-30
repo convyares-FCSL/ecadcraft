@@ -26,9 +26,7 @@ impl PlainRows for TerminalColumn {
     /// A level of a terminal of a strip.
     fn at(of: &RowsOf) -> Vec<RowAt> {
         let RowsOf::Terminals(_, rows) = of else { return Vec::new() };
-        rows.iter()
-            .map(|r| RowAt { device: r.strip, part: r.block.shown.clone(), points: r.block.connection_point.into_iter().collect(), go: r.block.go })
-            .collect()
+        rows.iter().map(|r| RowAt::drawn(r.strip, r.block.shown.clone(), r.block.connection_point.into_iter().collect(), r.block.go)).collect()
     }
 
     fn wide(self) -> f32 {

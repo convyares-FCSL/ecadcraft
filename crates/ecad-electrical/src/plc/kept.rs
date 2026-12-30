@@ -908,7 +908,7 @@ impl Plc {
             manufacturer_part_no: slot.manufacturer_part_no.clone(),
             manufacturer: slot.manufacturer.clone(),
             pages: tile.pages.iter().map(|p| crate::references::cables::page_number(doc, *p)).collect(),
-            checks: marks.of(doc, &[About::Device(c)]).map_or(0, |m| m.count()),
+            checks: marks.of(doc, &[About::Device(c).into()]).map_or(0, |m| m.count()),
             range: AddressRange { inputs, outputs },
         })
     }

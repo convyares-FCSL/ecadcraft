@@ -753,7 +753,7 @@ impl App {
                     .project
                     .clone()
                     .and_then(|p| p.read(&mut self.cad.session, |p, _| ecad_electrical::devices::tags::tag_words(p.ledger.document(), c)).ok());
-                self.show_checks_of(vec![ecad_electrical::checks::About::Device(c)], tag.unwrap_or_default());
+                self.show_checks_of(vec![ecad_electrical::checks::About::Device(c).into()], tag.unwrap_or_default());
             }
             _ => {}
         }

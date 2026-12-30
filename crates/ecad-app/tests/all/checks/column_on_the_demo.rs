@@ -4,7 +4,7 @@
 use ecad_app::checks::column::{CHECKS, Checked};
 use ecad_app::shell::app::App;
 use ecad_app::shell::{ListsView, Tab, Workspace};
-use ecad_electrical::checks::shown::Shown;
+use ecad_electrical::checks::shown::{Place, Shown};
 use ecad_electrical::checks::{Check, Severity};
 use ecad_model::{DeviceId, Document};
 use ecad_widgets::table::{Cell, Dir, TableSource};
@@ -34,13 +34,15 @@ pub(super) fn demo(tag: &str) -> (tempfile::TempDir, H, Deltas) {
     (tmp, h, deltas)
 }
 
-/// A node with one input slot, drawn on its page, its first two channels with one address typed on both.
-fn addressed_twice(h: &mut H) -> DeviceId {
+/// A node with one input slot, on its page when `drawn`, its first two channels with one address typed on both.
+fn addressed_twice(h: &mut H, drawn: bool) -> DeviceId {
     let run = |h: &mut H, c: &str, p: serde_json::Value| h.state_mut().cad.run(c, p).unwrap_or_else(|e| panic!("{c}: {e}"));
     let node = run(h, "plcadd", json!({"plc_type": "CPU"}))["node"].clone();
     let slot = run(h, "plcadd", json!({"symbol": "plcdi", "node": node, "channels": 8}))["device"].clone();
     let slot = DeviceId::parse(slot.as_str().unwrap()).unwrap();
-    run(h, "plcpage", json!({"slot": slot.hex()}));
+    if drawn {
+        run(h, "plcpage", json!({"slot": slot.hex()}));
+    }
     for channel in [0, 1] {
         run(h, "plcchannel", json!({"slot": slot.hex(), "channel": channel, "address": "I6.0"}));
     }
@@ -65,7 +67,7 @@ fn right<S: Checked>(h: &mut H, name: &str, source: impl Fn(&App) -> &S) -> usiz
     let src = source(h.state());
     let mut marked = 0;
     for key in src.keys() {
-        let of = src.about(*key);
+        let of = src.row_of(*key);
         let shown = Shown::new(&d, of.iter().copied());
         let on: Vec<Severity> = open.iter().filter(|c| shown.has(&d, c)).map(Check::severity).collect();
         let mark = src.checks().mark(&of);
@@ -131,21 +133,64 @@ fn every_list_marks_its_rows_as_checks_has_them_and_after_each_edit() {
 #[test]
 fn a_check_on_a_channel_is_on_its_row() {
     let (_tmp, mut h, _) = demo("channel");
-    let slot = addressed_twice(&mut h);
+    let slot = addressed_twice(&mut h, true);
     show(&mut h, ListsView::IoList);
-    let twice = |h: &mut H, of: &[ecad_electrical::checks::About]| {
+    let twice = |h: &mut H, of: &[Place]| {
         let (d, open) = open(h);
         let shown = Shown::new(&d, of.iter().copied());
         open.iter().any(|c| c.kind == ecad_electrical::checks::Kind::AddressTwice && shown.has(&d, c))
     };
     let rows: Vec<_> = {
         let list = &h.state().dialogs.reports.as_ref().unwrap().io_list;
-        list.at.iter().enumerate().map(|(k, r)| (r.part.clone(), list.source.about(k), list.source.cell(k, CHECKS))).collect()
+        list.at.iter().enumerate().map(|(k, r)| (r.part.clone(), list.source.row_of(k), list.source.cell(k, CHECKS))).collect()
     };
     let on: Vec<_> = rows.iter().filter(|(_, of, _)| twice(&mut h, of)).collect();
     assert_eq!(on.iter().map(|(part, ..)| part.as_str()).collect::<Vec<_>>(), ["0"]);
     assert!(matches!(on[0].2, Cell::Mark { .. }), "{:?}", on[0].2);
-    assert!(twice(&mut h, &[ecad_electrical::checks::About::Device(slot)]));
+    assert!(twice(&mut h, &[ecad_electrical::checks::About::Device(slot).into()]));
+}
+
+/// A channel has its checks before it is drawn, in PLC and in the I/O list: an address given twice, and no more than its own.
+/// Drawn, it has the same.
+#[test]
+fn a_channel_not_drawn_yet_has_its_checks_on_its_row() {
+    let (_tmp, mut h, deltas) = demo("undrawn");
+    let slot = addressed_twice(&mut h, false);
+    let read = |h: &H| h.state().dialogs.reports.as_ref().unwrap().io.source.checks().read();
+    let marked = |h: &H, k| {
+        let s = &h.state().dialogs.reports.as_ref().unwrap().io.source;
+        let of = s.checks().mark(&s.row_of((slot, k))).map(|m| m.count());
+        assert_eq!(matches!(s.cell((slot, k), CHECKS), Cell::Mark { .. }), of.is_some(), "{k}: {:?}", s.cell((slot, k), CHECKS));
+        of
+    };
+    show(&mut h, ListsView::Plc);
+    right(&mut h, "PLC", |a| &a.dialogs.reports.as_ref().unwrap().io.source);
+    let d = doc(&mut h);
+    let node = d.devices().keys().copied().find(|n| d.plc_slots(*n).any(|c| c == slot)).expect("its node");
+    crate::plc::counts_on_the_demo::pick(&mut h, node);
+    let io = &mut h.state_mut().dialogs.reports.as_mut().unwrap().io;
+    let tile = io.tiles.iter().position(|t| t.slot() == Some(slot)).expect("its tile");
+    io.select(tile);
+    h.run_steps(6);
+    assert_eq!([0, 1, 2].map(|k| marked(&h, k)), [Some(1), None, None], "the row with the address typed again");
+    let clean = h.state().dialogs.reports.as_ref().unwrap().io.source.cell((slot, 2), CHECKS);
+    assert!(matches!(clean, Cell::Badge(..)), "read, and nothing found: {clean:?}");
+    take(&h, &deltas, "channel-not-drawn.png");
+    // Its mark lists that check alone.
+    let s = &mut h.state_mut().dialogs.reports.as_mut().unwrap().io.source;
+    assert!(s.asks_checks(&ecad_widgets::table::TableEvent::GoTo { key: (slot, 0), col: CHECKS }));
+    h.run_steps(8);
+    let checks = &h.state().panel.checks;
+    assert_eq!((h.state().shell.lists, checks.source.keys().len()), (ListsView::Checks, 1));
+    show(&mut h, ListsView::IoList);
+    assert!(right(&mut h, "I/O list", |a| &a.dialogs.reports.as_ref().unwrap().io_list.source) > 0);
+    // Another address for it takes the mark off, and reads no row of another slot.
+    show(&mut h, ListsView::Plc);
+    let was = read(&h);
+    h.state_mut().cad.run("plcchannel", json!({"slot": slot.hex(), "channel": 0, "address": "I6.5"})).unwrap();
+    h.run_steps(6);
+    assert_eq!(marked(&h, 0), None);
+    assert!(read(&h) - was <= 8, "{} rows read", read(&h) - was);
 }
 
 /// An edit renews the marks of the rows it reaches, and showing the list again works out nothing.
@@ -203,7 +248,7 @@ fn a_click_on_a_mark_lists_that_rows_checks() {
     });
     let key = marked.expect("a cable with a check");
     let s = &h.state().dialogs.reports.as_ref().unwrap().cables.source;
-    let of = s.about(key);
+    let of = s.row_of(key);
     let count = s.checks().mark(&of).map(|m| m.errors + m.warnings + m.notes).unwrap();
     let name = s.called(key);
     let row = h
@@ -232,7 +277,7 @@ fn a_click_on_a_mark_lists_that_rows_checks() {
 #[test]
 fn the_lists_with_an_error_on_a_row() {
     let (_tmp, mut h, deltas) = demo("pictures");
-    addressed_twice(&mut h);
+    addressed_twice(&mut h, true);
     h.state_mut().cad.run("enclosure", json!({"location": "+CP1", "ambient": 45, "inside_limit": 40})).unwrap();
     h.run_steps(4);
     for (name, list) in [

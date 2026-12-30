@@ -12,7 +12,9 @@ use ecad_text_macros::tr;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use ecad_electrical::checks::{About, marks::Marks, shown::Shown};
+use ecad_electrical::checks::About;
+use ecad_electrical::checks::marks::{self, Marks};
+use ecad_electrical::checks::shown::{Place, Shown};
 use eframe::egui::{self, RichText};
 use {ecad_electrical::checks::Check, ecad_electrical::checks::Fix, ecad_electrical::checks::Kind, ecad_electrical::checks::Severity};
 
@@ -226,7 +228,7 @@ pub struct ChecksPanel {
     /// The one page whose checks are listed, and its name.
     page: Option<(PageId, String)>,
     /// What a list's row is, whose checks alone are listed, and its name.
-    about: Option<(Vec<About>, String)>,
+    about: Option<(marks::Row, String)>,
     /// What of the project and of the rows those listed for `about` are of.
     about_read: Option<(u64, u64)>,
     /// Which checks each object has, for the lists' marks, and the project it is of.
@@ -311,7 +313,7 @@ impl ChecksPanel {
             self.found = (key, BTreeMap::new());
         }
         let doc = p.ledger.document();
-        let off = self.marks.1.off(doc, of);
+        let off = self.marks.1.off(doc, &of.iter().map(|a| Place::from(*a)).collect::<Vec<_>>());
         if let Some(rows) = self.found.1.get(of) {
             return crate::checks::Found { rows: rows.clone(), off, ..Default::default() };
         }
@@ -339,14 +341,14 @@ impl ChecksPanel {
     }
 
     /// List the checks about what a list's row is, `about`, called `name`.
-    pub(crate) fn list_about(&mut self, about: Vec<About>, name: String) {
+    pub(crate) fn list_about(&mut self, about: marks::Row, name: String) {
         self.page = None;
         self.about = Some((about, name));
         self.about_read = None;
     }
 
     /// What the checks listed are about, when they are those of a list's row.
-    pub fn about(&self) -> Option<&[About]> {
+    pub fn about(&self) -> Option<&[Place]> {
         self.about.as_ref().map(|(a, _)| a.as_slice())
     }
 

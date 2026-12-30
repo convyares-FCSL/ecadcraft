@@ -155,7 +155,7 @@ impl Marks {
     }
 
     /// Whether all that `row` is of is on pages with checks and references off, so nothing found on it is not a pass.
-    pub fn off(&self, doc: &Document, row: &[About]) -> bool {
+    pub fn off(&self, doc: &Document, row: &[Place]) -> bool {
         let off = |s: Subject| {
             let mut on = doc.representations_of(s).map(|(_, r)| r.page).peekable();
             on.peek().is_some() && on.all(|p| self.off.contains(&p))
@@ -163,12 +163,12 @@ impl Marks {
         !self.off.is_empty()
             && !row.is_empty()
             && row.iter().all(|a| match a {
-                About::Wire(w) => {
+                Place::About(About::Wire(w)) => {
                     let pages = crate::wires::routes::wire_pages(doc, *w);
                     !pages.is_empty() && pages.iter().all(|p| self.off.contains(p))
                 }
-                About::Route(r) => off(Subject::Route(*r)),
-                About::ConnectionPoint(t) => doc.connection_points().get(t).and_then(|t| t.device()).is_some_and(|d| {
+                Place::About(About::Route(r)) => off(Subject::Route(*r)),
+                Place::About(About::ConnectionPoint(t)) => doc.connection_points().get(t).and_then(|t| t.device()).is_some_and(|d| {
                     let mut on = doc.representations_of(Subject::Device(d)).filter(|(_, r)| r.connection_points.contains_key(t)).peekable();
                     on.peek().is_some() && on.all(|(_, r)| self.off.contains(&r.page))
                 }),
@@ -188,7 +188,7 @@ impl Marks {
     }
 
     /// The mark of `row`, read now; `None` when it has no check. A list keeps the marks of its rows in [`RowMarks`].
-    pub fn of(&self, doc: &Document, row: &[About]) -> Option<Mark> {
+    pub fn of(&self, doc: &Document, row: &[Place]) -> Option<Mark> {
         self.mark(&row.iter().flat_map(|a| parts(doc, *a)).collect())
     }
 
@@ -207,8 +207,8 @@ impl Marks {
     }
 }
 
-/// What a row is, as its checks are looked for: the objects it stands for.
-pub type Row = Vec<About>;
+/// What a row is, as its checks are looked for: the objects it stands for, or the PLC channel.
+pub type Row = Vec<Place>;
 
 /// The marks of the rows of one list.
 #[derive(Debug, Default)]
@@ -237,7 +237,7 @@ impl RowMarks {
                     again.extend(c.parts.iter().filter_map(|p| self.with.get(p)).flatten().cloned());
                     count.extend(c.checks.iter().filter_map(|p| self.with.get(p)).flatten().cloned());
                     if c.panel {
-                        again.extend(rows.iter().filter(|r| r.iter().any(|a| matches!(a, About::Enclosure(_)))).cloned());
+                        again.extend(rows.iter().filter(|r| r.iter().any(|a| matches!(a, Place::About(About::Enclosure(_))))).cloned());
                     }
                 }
                 again.extend(rows.into_iter().filter(|r| !self.rows.contains_key(r)));
@@ -283,12 +283,12 @@ impl RowMarks {
     }
 
     /// The mark of `row`; `None` when it has no check.
-    pub fn of(&self, row: &[About]) -> Option<Mark> {
+    pub fn of(&self, row: &[Place]) -> Option<Mark> {
         self.rows.get(row).and_then(|(_, m)| *m)
     }
 
     /// Whether the checks look at `row`: not when all it is of is on pages with checks and references off.
-    pub fn looked_at(&self, row: &[About]) -> bool {
+    pub fn looked_at(&self, row: &[Place]) -> bool {
         !self.off.contains(row)
     }
 

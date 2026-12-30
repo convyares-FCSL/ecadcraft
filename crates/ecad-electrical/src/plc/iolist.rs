@@ -23,7 +23,8 @@ use ecad_model::{DeviceId, Document, PageId, Pt};
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 
-use crate::checks::{Fill, Sentence};
+use crate::checks::shown::Place;
+use crate::checks::{About, Fill, Sentence, marks};
 use crate::language::{Language, Prints};
 use crate::pages::generated::Goes;
 use crate::plc::node::NodeRef;
@@ -297,6 +298,14 @@ impl Row {
     /// Whether it is stated to be a safety channel, itself or by its slot.
     pub fn is_safety(&self) -> bool {
         self.safety == Some(ChannelSafety::Safety)
+    }
+
+    /// What it is, as its checks are looked for: its points, or the channel itself while it is not drawn.
+    pub fn of(&self) -> marks::Row {
+        if self.points.is_empty() {
+            return vec![Place::Channel(self.slot, self.index)];
+        }
+        self.points.iter().map(|t| About::ConnectionPoint(*t).into()).collect()
     }
 
     /// A spare channel.

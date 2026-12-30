@@ -192,7 +192,7 @@ Every list has a **Checks** column, but for lists of what no check names (the pa
 - It shows the worst mark of the row: `Error`, `Warning` or `Note`. Point at it for how many there are: `2 errors, 1 warning`.
 - **Click** it to open the [Checks screen](checks.md#where-to-see-them) with that row's checks alone. **Whole project** there lists them all again.
 - A tick means that the checks looked at the row and found nothing. The cell is blank while the checks are being read, just after a project opens, and
-  `- - -` on a row that no check looks at: a location with no enclosure, a PLC channel that is not drawn, or a wire or terminal that is only on pages
+  `- - -` on a row that no check looks at: a location with no enclosure, or a wire or terminal that is only on pages
   whose type has checks off.
 - It sorts with the worst first, and can be hidden like any other column.
 

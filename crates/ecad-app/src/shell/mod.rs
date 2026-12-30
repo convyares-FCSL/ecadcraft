@@ -950,7 +950,7 @@ impl App {
     }
 
     /// Open the Checks screen on the checks about what a list's row is, called `name`.
-    pub(crate) fn show_checks_of(&mut self, about: Vec<ecad_electrical::checks::About>, name: String) {
+    pub(crate) fn show_checks_of(&mut self, about: ecad_electrical::checks::marks::Row, name: String) {
         self.panel.checks.list_about(about, name);
         self.show_project_tab(ListsView::Checks);
     }

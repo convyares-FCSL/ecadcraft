@@ -8,7 +8,8 @@
 //! when the project changed. Any other frame reads nothing.
 
 use crate::checks::column::Checked as _;
-use ecad_electrical::checks::{About, marks::Marks};
+use ecad_electrical::checks::About;
+use ecad_electrical::checks::marks::{Marks, Row};
 use std::collections::BTreeMap;
 
 use ecad_electrical::reports::ReportColumn;
@@ -33,14 +34,14 @@ pub struct PlainSource<C> {
     fields: Vec<C>,
     rows: ReportRows,
     /// What each row is.
-    about: Vec<Vec<About>>,
+    are: Vec<Row>,
     checks: crate::checks::column::RowChecks,
 }
 
 impl<C: ListColumn + ReportColumn> crate::checks::column::Checked for PlainSource<C> {
     crate::checks::column::kept!();
-    fn about(&self, key: usize) -> Vec<About> {
-        self.about.get(key).cloned().unwrap_or_default()
+    fn row_of(&self, key: usize) -> Row {
+        self.are.get(key).cloned().unwrap_or_default()
     }
 }
 
@@ -128,10 +129,19 @@ pub struct RowAt {
     /// The device it is of, and which part of it (a pin's name).
     pub device: DeviceId,
     pub part: String,
+    /// What it is, as its checks are looked for.
+    pub is: Row,
     /// Its points, where it is drawn.
     pub points: Vec<ConnectionPointId>,
     /// Where it is drawn.
     pub go: Option<(PageId, Pt)>,
+}
+
+impl RowAt {
+    /// A row that is its `points`.
+    pub(crate) fn drawn(device: DeviceId, part: String, points: Vec<ConnectionPointId>, go: Option<(PageId, Pt)>) -> Self {
+        RowAt { device, part, is: points.iter().map(|t| About::ConnectionPoint(*t).into()).collect(), points, go }
+    }
 }
 
 /// The list whose columns are `C`.
@@ -161,7 +171,7 @@ impl<C: PlainRows> Default for PlainList<C> {
         table.empty = C::words().empty;
         let ready_made = report::ready_made(C::READY_MADE).and_then(|r| C::choices(&r.lists).cloned());
         Self {
-            source: PlainSource { cols: Vec::new(), fields: Vec::new(), rows: ReportRows::default(), about: Vec::new(), checks: Default::default() },
+            source: PlainSource { cols: Vec::new(), fields: Vec::new(), rows: ReportRows::default(), are: Vec::new(), checks: Default::default() },
             table,
             pages: Pages::default(),
             at: Vec::new(),
@@ -219,7 +229,7 @@ impl<C: PlainRows> PlainList<C> {
         self.source.cols.insert(at, crate::checks::column::column());
         self.source.rows.take(table);
         let was = std::mem::replace(&mut self.at, C::at(&of));
-        self.source.about = self.at.iter().map(|r| r.points.iter().map(|t| About::ConnectionPoint(*t)).collect()).collect();
+        self.source.are = self.at.iter().map(|r| r.is.clone()).collect();
         self.source.checks.copied();
         if !self.table.selection.is_empty() {
             let now: BTreeMap<_, _> = self.at.iter().enumerate().map(|(k, r)| ((r.device, r.part.as_str()), k)).collect();

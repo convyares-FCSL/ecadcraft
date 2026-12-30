@@ -589,7 +589,7 @@ not have · PLC slots in no node · Channel drawn twice · Channel beyond the sl
 another kind of channel · PLC common with no wire · Address blocks overlap · Address given twice · Address block past byte 65535 · Used
 channels with no address · Wire runs through a PLC slot · PLC texts too large for their cells · No room for a wire's
 number at a PLC slot · PLC variable given twice in one PLC · PLC variable an export leaves out. In the lists of channels, a check on one
-channel is in its row's [Checks](workspace.md#the-checks-column) once the channel is drawn, and an address given twice on the row of the typed one; what is
+channel is in its row's [Checks](workspace.md#the-checks-column), drawn or not, and an address given twice on the row of the typed one; what is
 said of the slot is on the slot. Most offer a fix (**Move to slot n**, **Raise to
 n channels**, **Clear the typed address**, …).
 
