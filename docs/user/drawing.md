@@ -134,7 +134,8 @@ edit its lines and texts, or erase it and draw it again. A table pasted or impor
 
 ![The wheel of a coil](../images/guides/drawing-wheel.png)
 
-With no tool running, right-click an object on the page. Click a slot, or press, move and release over one. Esc, or a click or release
+With no tool running, right-click an object on the page. Click a slot, or press, move and release over one. A right-click that does not
+move only opens the wheel, also near an edge of the window, where the wheel is moved in to be seen whole. Esc, or a click or release
 outside, closes the wheel. A greyed slot's tooltip says why and may offer the next step.
 
 A slot means the same on every wheel:

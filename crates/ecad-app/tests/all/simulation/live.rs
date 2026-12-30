@@ -3,15 +3,16 @@
 
 use ecad_app::commands::ribbon::SimulationRun;
 use ecad_app::shell::Workspace;
+use ecad_canvas::geom::{Bounds2, Vec2};
 use ecad_engine::simulation::REFUSAL;
 use ecad_model::PageId;
 use ecad_simulation::run::{Act, State};
 use ecad_widgets::Theme;
-use eframe::egui::{Key, Modifiers, PointerButton, pos2};
+use eframe::egui::{Key, Modifiers, PointerButton, Rect, pos2, vec2};
 use egui_kittest::kittest::Queryable;
 use serde_json::json;
 
-use super::stage::{BREAKER, START, STOP, Stage, WIRE};
+use super::stage::{BREAKER, Place, START, STOP, Stage, WIRE};
 use crate::pages::project_panel::{active, doc, head};
 
 #[test]
@@ -114,4 +115,26 @@ fn the_project_cannot_change_while_it_runs_and_leaving_ends_the_trial() {
     s.page("Control");
     s.click(BREAKER);
     assert!(!s.h.state().cad.session.selection().is_empty(), "a click picks again");
+}
+
+/// The list of a right-click is moved in at the edges of the page, as the wheel of the drawing is: letting the button go chooses nothing.
+#[test]
+fn a_right_click_near_an_edge_opens_the_list_and_does_nothing() {
+    let mut s = Stage::new(Theme::DARK);
+    s.page("Control");
+    s.enter();
+    s.run_fed();
+    let clear = s.h.state().shell.slots.expect("laid out").clear().shrink(40.0);
+    let [x, y] = START.at(&mut s);
+    let part = Bounds2 { min: Vec2::new(x - 10.0, y - 10.0), max: Vec2::new(x + 10.0, y + 10.0) };
+    for spot in [clear.center_top(), clear.center_bottom(), clear.left_center(), clear.right_center(), clear.right_bottom()] {
+        assert!(s.h.state_mut().fit_bounds(part, Rect::from_center_size(spot, vec2(60.0, 60.0))));
+        s.h.run_steps(3);
+        s.click_with(START, PointerButton::Secondary);
+        s.wait(2);
+        assert!(s.h.query_all_by_label_contains("Graph: on or off").next().is_some(), "{spot:?}: the list is open");
+        assert_eq!((s.state("-S02"), s.state("-K01")), (Some(State::Off), Some(State::Off)), "{spot:?}: nothing was done");
+        s.h.key_press(Key::Escape);
+        s.wait(1);
+    }
 }

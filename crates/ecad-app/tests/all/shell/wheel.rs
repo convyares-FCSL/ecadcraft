@@ -7,7 +7,7 @@ use ecad_app::shell::{Workspace, intent};
 use ecad_canvas::geom::Vec2;
 use ecad_electrical::devices::kinds::ObjectKind;
 use ecad_model::{DeviceId, PageId, WireId};
-use eframe::egui::{Event, Key, Modifiers, PointerButton, Pos2, vec2};
+use eframe::egui::{Event, Key, Modifiers, PointerButton, Pos2, Rect, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use serde_json::json;
@@ -853,5 +853,68 @@ fn screenshots_of_the_modify_tab() {
         h.set_size(eframe::egui::vec2(w, height));
         h.run_steps(6);
         let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join(format!("modify-{w}.png")));
+    }
+}
+
+/// A right-click at each side of the window and in its corners, where the wheel is moved in to be seen whole, opens it and no
+/// more; a press, a move and a release there still choose in one stroke, and so does a click once it is open.
+#[test]
+fn a_right_click_near_an_edge_opens_the_wheel_and_chooses_nothing() {
+    use ecad_app::shell::cards::Column;
+    let (_tmp, mut h, _) = crate::shell::on_the_demo::demo("wheel-edges");
+    // With no cards the page reaches both sides.
+    h.state_mut().toggle_side(Column::Left);
+    h.state_mut().toggle_side(Column::Right);
+    let d = doc(&mut h);
+    let enclosure = *d.enclosures().keys().next().unwrap();
+    let layout = ecad_electrical::panel::page_of(&d, enclosure).unwrap();
+    for page in [d.page_order()[0], layout] {
+        h.state_mut().show_page(page).unwrap();
+        h.run_steps(4);
+        let before = head(&mut h);
+        let slots = h.state().shell.slots.unwrap();
+        let open = Rect::from_min_max(pos2(slots.ribbon.left(), slots.ribbon.bottom()), pos2(slots.ribbon.right(), slots.status.top()));
+        let near = open.shrink(12.0);
+        for at in [near.center_top(), near.center_bottom(), near.left_center(), near.right_center(), near.left_bottom(), near.right_bottom()] {
+            pointer(&mut h, at, PointerButton::Secondary, true);
+            let center = h.state().shell.tools.wheel.as_ref().unwrap_or_else(|| panic!("{at:?}: no wheel")).widget.center;
+            assert!((center - at).length() > ecad_widgets::tokens::wheel::INNER_RADIUS, "{at:?}: the wheel was moved in");
+            // A hand is never quite still.
+            pointer(&mut h, at + vec2(2.0, 1.0), PointerButton::Secondary, false);
+            assert!(h.state().wheel_target().is_some(), "{at:?}: let go, the wheel is still open");
+            assert!(h.state().dialogs.name_box.is_none() && running(&h).is_none(), "{at:?}: nothing started");
+            keys(&mut h, Modifiers::NONE, Key::Escape);
+            assert!(h.state().wheel_target().is_none());
+        }
+        assert_eq!(head(&mut h), before, "nothing was written");
+    }
+
+    // On a coil brought to the right edge: one stroke deletes it, and so does a click on the wheel that stayed open.
+    crate::common::run_undrawn(&mut h, "newpage", json!({"title": "Spare"}));
+    let page = *doc(&mut h).page_order().last().unwrap();
+    h.state_mut().show_page(page).unwrap();
+    let placed = crate::common::run_undrawn(&mut h, "place", json!({"symbol": "coil", "at": [100, 100], "tag": "K90"}));
+    let coil = DeviceId(u128::from_str_radix(placed["device"].as_str().unwrap(), 16).unwrap());
+    h.run_steps(3);
+    let edge = h.state().shell.slots.unwrap().ribbon.right();
+    let part = ecad_canvas::geom::Bounds2 { min: Vec2::new(90.0, 90.0), max: Vec2::new(110.0, 110.0) };
+    assert!(h.state_mut().fit_bounds(part, Rect::from_center_size(pos2(edge - 60.0, 600.0), vec2(100.0, 100.0))));
+    h.run_steps(3);
+    let at = to_screen(&h, Vec2::new(100.0, 100.0));
+    for in_one_stroke in [true, false] {
+        pointer(&mut h, at, PointerButton::Secondary, true);
+        assert_eq!(h.state().wheel_target().map(|t| t.name.as_str()), Some("-K90"));
+        let delete = wheel_slot(&h, "Delete device").rect().center();
+        if in_one_stroke {
+            pointer(&mut h, delete, PointerButton::Secondary, false);
+        } else {
+            pointer(&mut h, at, PointerButton::Secondary, false);
+            assert!(exists(&mut h, coil));
+            pointer(&mut h, delete, PointerButton::Primary, true);
+            pointer(&mut h, delete, PointerButton::Primary, false);
+        }
+        assert!(!exists(&mut h, coil), "in one stroke: {in_one_stroke}");
+        keys(&mut h, Modifiers::COMMAND, Key::Z);
+        assert!(exists(&mut h, coil));
     }
 }

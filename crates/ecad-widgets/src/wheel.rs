@@ -6,8 +6,9 @@
 //! and an optional short list; the widget reports what was chosen.
 //!
 //! # Semantics
-//! - **Press, move, release**: opened on a right press, the release over a slot runs it; released
-//!   in the centre, the wheel stays open for a click; released outside, it cancels.
+//! - **Press, move, release**: opened on a right press, the release over a slot runs it; released outside, it cancels.
+//!   Released in the centre, or less than the centre's radius from the press, the wheel stays open for a click: a wheel
+//!   moved in from an edge has a slot, or nothing, under a pointer that never moved.
 //! - **Click, click**: with the button up, a click on a slot runs it; a click outside, or Esc,
 //!   cancels; a click in the centre does nothing.
 //! - A greyed slot never runs and stays in place. Hovered, its tooltip says why; clicked, the
@@ -90,8 +91,8 @@ pub enum Event {
 pub struct Wheel {
     /// Its centre on screen.
     pub center: Pos2,
-    /// The right button that opened it is still held (press, move, release).
-    pub held: bool,
+    /// Where the right button that opened it went down, while it is still held (press, move, release).
+    pub held: Option<Pos2>,
     /// The slot whose list is open.
     pub list: Option<usize>,
     /// The row of that list whose own rows are open, and where it is drawn.
@@ -105,8 +106,8 @@ pub struct Wheel {
 }
 
 impl Wheel {
-    /// A wheel opened at `center`; `held` when a right press opened it.
-    pub fn new(center: Pos2, held: bool) -> Self {
+    /// A wheel opened at `center`; `held` is where the right press that opened it was, if one did.
+    pub fn new(center: Pos2, held: Option<Pos2>) -> Self {
         Wheel { center, held, list: None, more: None, reason: None, back: false, shown: false }
     }
 }
@@ -360,16 +361,15 @@ pub fn show(ctx: &Context, w: &mut Wheel, chip: &str, slots: &[Option<SlotSpec>;
             Some(_) => Event::Run(i),
         }
     };
-    if w.held {
+    if let Some(from) = w.held {
         if released_secondary {
-            w.held = false;
+            w.held = None;
             let Some(p) = pos else { return Event::Cancel };
-            let r = (p - w.center).length();
             // Released over an open list: it stays, for a click on a row.
             if in_extra(p) {
                 return Event::None;
             }
-            if r < wheel::INNER_RADIUS {
+            if (p - w.center).length().min((p - from).length()) < wheel::INNER_RADIUS {
                 return Event::None;
             }
             return match hovered {
