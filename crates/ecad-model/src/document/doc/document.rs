@@ -1159,17 +1159,6 @@ impl Document {
         self.index.style_users.iter().flat_map(|((v, k), objs)| objs.keys().map(move |o| (v.as_str(), k.as_str(), *o)))
     }
 
-    /// Every (stored style ID, choice key) with at least one explicit user, and its users, from
-    /// `value` on, through the index.
-    pub fn style_users_of(&self, value: &str) -> impl Iterator<Item = (&str, crate::document::op::ObjectRef)> + '_ {
-        let v = value.trim().to_string();
-        self.index
-            .style_users
-            .range((v.clone(), String::new())..)
-            .take_while(move |((sv, _), _)| *sv == v)
-            .flat_map(|((_, k), objs)| objs.keys().map(move |o| (k.as_str(), *o)))
-    }
-
     /// Cables `conductor` is a member of, in ID order.
     pub fn cables_of(&self, conductor: WireId) -> Vec<CableId> {
         referrers(&self.index.conductor_cables, &conductor).collect()

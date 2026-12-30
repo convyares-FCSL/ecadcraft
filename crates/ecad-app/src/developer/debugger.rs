@@ -248,11 +248,6 @@ impl Debugger {
         &self.focus
     }
 
-    /// The transaction the trail shows.
-    pub fn selected_tx(&self) -> Option<u64> {
-        self.tx
-    }
-
     /// The record bytes read for the trail's transaction.
     pub fn record(&self) -> Option<&Result<RecordBytes, AppError>> {
         self.record.as_ref()
