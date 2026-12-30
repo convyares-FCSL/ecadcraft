@@ -512,6 +512,7 @@ person has not approved by name for tests, and no address or login goes in the p
 | SIM-13 | **The simulation worked from outside:** its PLC outputs set and its PLC inputs read, digital and analogue, by the variable name each channel has. While connected a name is picked from the list the PLC gives, and a pairing is suggested where one matches the drawing; while not connected it is typed, and checked at the next connection. A channel with no name is listed Under **PLC integration** a **Setup** button opens the short how-to, with this computer's own address (its NetId for ADS) to copy and paste into the PLC's route | Not built | Owner |
 | SIM-15 | **ADS for TwinCAT, built in, first:** the program keeps its inputs and outputs in a global variable list, its cards are switched off, and ECADCraft writes the inputs and reads the outputs by name. Nothing is written to a PLC that was not approved by name. To try first: a real PLC program with such a list. A PLC that runs slower than real time is noticed and said, with what to do: TwinCAT's user-mode runtime slows down while its window is minimised | Not built | Owner |
 | PLC-56 | **The PLC's own names in the PLC workspace:** while connected, the column **PLC variable** offers the names the PLC has, of a fitting type, and marks a name the PLC does not have. **Connect** and **Disconnect** are there too: one link, shared with the simulation. Live values, and switching a channel on or off, stay in the simulation | A name can only be typed, made or imported there | Owner |
+| TOOL-64 | **The demo with a start and a stop into its PLC,** so that the pump can be started by hand in Auto; its texts, its tests and the guide follow | In Auto only the level switch starts the pump | Owner |
 | SIM-14 | **OPC UA, built in, after ADS,** for the PLCs of other makers: ECADCraft connects to the PLC's own server. A trial against a real PLC first, then the design. With [`async-opcua`](https://crates.io/crates/async-opcua) (MPL-2.0) from crates.io, used unchanged; the owner has agreed to its licence | Not built | Owner |
 
 **The 3D link,** beside the rest, where SolidCraft is installed
@@ -638,7 +639,6 @@ Something to open and learn from, made with the libraries and the parts that are
 | SYM-48 | Sample: a PLC with its inputs and outputs | Not built | Owner |
 | SYM-49 | Sample: a safety circuit with two channels | Not built | Owner |
 | UI-36 | **A learning path in levels,** each a control panel. **Basic:** three-phase motor control with contactors and timers: a project set up, its schematics, a terminal strip, wires, a revision, the book published; at the end the panel can be built from it. **Advanced:** the same grown into a small conveyor panel, with cables, locations, checks, the panel in 2D and the simulation on the page. The third level is UI-75 | Not built; Quick start and the guides | Owner |
-| TOOL-64 | **The demo with a start and a stop into its PLC,** so that the pump can be started by hand in Auto; its texts, its tests and the guide follow | In Auto only the level switch starts the pump | Owner |
 | UI-75 | **The third level of the learning path, Expert** (UI-36): the conveyor with a PLC, its network, tests in the simulation's Manage, the link to the PLC and to 3D, up to a full drawing pack and a PLC set up and tested | Not built | Owner |
 
 ## Release 0.6.0: makers' data
@@ -1528,6 +1528,11 @@ A real job from the first page to an issued book and a tested panel, with no hal
 | SYM-26 ✓ | The number of a normally closed contact's upper connection point prints clear of the contact | Built | Use |
 
 ## Released
+
+### v0.3.3, December 2026
+
+Tagged `ecad-v0.3.3` on `dev`; the build reports `0.3.3`. It holds 0.3.1, 0.3.2 and 0.3.3, all that has a `✓` under those three headings.
+Record version 18. The slow tests, the full set on Windows and a trial by hand were not done before the tag.
 
 ### v0.3.0, December 2026
 
