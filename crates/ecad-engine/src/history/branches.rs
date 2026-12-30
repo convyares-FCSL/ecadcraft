@@ -49,7 +49,8 @@ pub(crate) const NEEDS_FILE: &str = "Branches live in the project's file, and it
 const NO_FILE: &str = "no file";
 
 /// Why branch actions cannot run: no project file yet, or read-only.
-pub(crate) fn branch_file(p: &Project) -> Result<(), ProjectError> {
+pub(crate) fn branch_file(p: &mut Project, pg: &mut Pages<'_>) -> Result<(), ProjectError> {
+    p.first_file_now(pg)?;
     match p.storage.file.project() {
         None => Err(ProjectError::refused(NEEDS_FILE)),
         Some(v) => match v.read_only() {
@@ -113,7 +114,7 @@ impl Command for Branch {
         let from = params.from;
         let name = params.name;
         in_any_page(s, |p, pg| {
-            branch_file(p).map_err(CmdError::from)?;
+            branch_file(p, pg).map_err(CmdError::from)?;
             let from = fork_of(p, from.as_ref())?;
             if from.branch == main_of(p) && from.seq == 0 {
                 return Err(CmdError::refused(from.before_creation()));
@@ -180,7 +181,7 @@ impl Request for Renamebranch {
 impl Command for Renamebranch {
     fn run(params: RenamebranchParams, s: &mut Session) -> Result<BranchChanged, CmdError> {
         in_any_page(s, |p, pg| {
-            branch_file(p).map_err(CmdError::from)?;
+            branch_file(p, pg).map_err(CmdError::from)?;
             let (id, old) = find_branch(p, &params.branch).map_err(CmdError::from)?;
             let v = p.file_mut(pg).ok_or(CmdError::refused(NO_FILE))?;
             let rec = v.rename_branch(id, &params.name).map_err(|e| CmdError::refused(e.to_string()))?;
@@ -282,7 +283,7 @@ impl Command for Archivebranch {
 
 /// `archivebranch`'s work.
 fn archive_branch(p: &mut Project, pg: &mut Pages<'_>, which: &str) -> Result<BranchChanged, CmdError> {
-    branch_file(p).map_err(CmdError::from)?;
+    branch_file(p, pg).map_err(CmdError::from)?;
     let (id, rec) = find_branch(p, which).map_err(CmdError::from)?;
     if id == main_of(p) {
         return Err(CmdError::refused("main is the release line and cannot be archived."));
@@ -354,7 +355,7 @@ impl Command for Reopenbranch {
 
 /// `reopenbranch`'s work.
 fn reopen_branch(p: &mut Project, pg: &mut Pages<'_>, which: &str, name: Option<&str>) -> Result<BranchChanged, CmdError> {
-    branch_file(p).map_err(CmdError::from)?;
+    branch_file(p, pg).map_err(CmdError::from)?;
     let (id, rec) = find_branch(p, which).map_err(CmdError::from)?;
     if rec.status == BranchStatus::Open {
         let line = format!("Branch \"{}\" is already open.", rec.name);

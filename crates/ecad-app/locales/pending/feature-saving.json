@@ -1,7 +1,6 @@
 {
   "en": {
     "shell.files.line_its_file_is_path": "{line} Its file is {path}.",
-    "shell.files.every_name_is_taken": "{folder}: every name like \"{name}\" is taken. Use Save As with another name.",
     "shell.files.not_in_the_file_yet_message": "Not in the file yet: {message}. Your changes are kept, and ECAD tries again.",
     "shell.files.closed_without_the_changes": "The project was closed without the changes.",
     "shell.app.project_name_pages_file": "Project \"{name}\": {pages}, {file}.",
@@ -18,6 +17,7 @@
     "shell.status_bar.all_changes_are_saved": "All changes are saved.",
     "shell.status_bar.read_only_why": "The project is read-only ({why}). Save As makes a copy you can change.",
     "shell.status_bar.no_file_yet_kept": "The project has no file yet. Your changes are kept; Save As gives it a file.",
+    "shell.status_bar.no_file_until_changed": "Nothing has been changed yet. The project's file is made at the first change.",
     "shell.status_bar.not_in_the_file_yet_why": "Your changes are kept, but not in the file yet; ECAD tries again. Why: {why}.",
     "settings.later.how_your_work_is_kept": "How your work is saved",
     "history.panel.back_to_the_start_of_this_session": "Back to the start of this session",
@@ -43,7 +43,6 @@
   },
   "fr": {
     "shell.files.line_its_file_is_path": "{line} Son fichier est {path}.",
-    "shell.files.every_name_is_taken": "{folder} : tous les noms du type « {name} » sont pris. Utilisez Enregistrer sous avec un autre nom.",
     "shell.files.not_in_the_file_yet_message": "Pas encore dans le fichier : {message}. Vos modifications sont conservées et ECAD réessaie.",
     "shell.files.closed_without_the_changes": "Le projet a été fermé sans les modifications.",
     "shell.app.project_name_pages_file": "Projet « {name} » : {pages}, {file}.",
@@ -60,6 +59,7 @@
     "shell.status_bar.all_changes_are_saved": "Toutes les modifications sont enregistrées.",
     "shell.status_bar.read_only_why": "Le projet est en lecture seule ({why}). Enregistrer sous crée une copie modifiable.",
     "shell.status_bar.no_file_yet_kept": "Le projet n'a pas encore de fichier. Vos modifications sont conservées ; Enregistrer sous lui en donne un.",
+    "shell.status_bar.no_file_until_changed": "Rien n'a encore été modifié. Le fichier du projet est créé à la première modification.",
     "shell.status_bar.not_in_the_file_yet_why": "Vos modifications sont conservées, mais pas encore dans le fichier ; ECAD réessaie. Cause : {why}.",
     "settings.later.how_your_work_is_kept": "État de l'enregistrement",
     "history.panel.back_to_the_start_of_this_session": "Revenir au début de cette session",
@@ -85,7 +85,6 @@
   },
   "de": {
     "shell.files.line_its_file_is_path": "{line} Seine Datei ist {path}.",
-    "shell.files.every_name_is_taken": "{folder}: Alle Namen wie „{name}“ sind vergeben. Verwenden Sie Speichern unter mit einem anderen Namen.",
     "shell.files.not_in_the_file_yet_message": "Noch nicht in der Datei: {message}. Ihre Änderungen sind gesichert, ECAD versucht es erneut.",
     "shell.files.closed_without_the_changes": "Das Projekt wurde ohne die Änderungen geschlossen.",
     "shell.app.project_name_pages_file": "Projekt „{name}“: {pages}, {file}.",
@@ -102,6 +101,7 @@
     "shell.status_bar.all_changes_are_saved": "Alle Änderungen sind gespeichert.",
     "shell.status_bar.read_only_why": "Das Projekt ist schreibgeschützt ({why}). Speichern unter erstellt eine Kopie, die Sie ändern können.",
     "shell.status_bar.no_file_yet_kept": "Das Projekt hat noch keine Datei. Ihre Änderungen sind gesichert; Speichern unter gibt ihm eine Datei.",
+    "shell.status_bar.no_file_until_changed": "Es wurde noch nichts geändert. Die Datei des Projekts entsteht bei der ersten Änderung.",
     "shell.status_bar.not_in_the_file_yet_why": "Ihre Änderungen sind gesichert, aber noch nicht in der Datei; ECAD versucht es erneut. Grund: {why}.",
     "settings.later.how_your_work_is_kept": "Speicherstand anzeigen",
     "history.panel.back_to_the_start_of_this_session": "Zurück zum Beginn dieser Sitzung",

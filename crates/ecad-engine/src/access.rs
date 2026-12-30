@@ -128,6 +128,14 @@ impl ProjectHandle {
         self.lock(s)?.start_save_as(&mut Pages(s), path).map_err(|e| ProjectError::refused(e.to_string()))
     }
 
+    /// Make a new project's file now, and wait for it ([`Project::make_file`]).
+    ///
+    /// # Errors
+    /// [`ProjectError::Busy`] or [`ProjectError::NotAttached`], as for [`ProjectHandle::read`]; or the file could not be made.
+    pub fn make_file(&self, s: &mut Session, file: &crate::project::save_as::NewFile) -> Result<(), ProjectError> {
+        self.lock(s)?.make_file(&mut Pages(s), file).map_err(|e| ProjectError::refused(e.to_string()))
+    }
+
     /// Whether a Save As is still under way, after at most `wait`.
     pub fn still_copying(&self, s: &mut Session, wait: std::time::Duration) -> bool {
         match self.lock(s) {

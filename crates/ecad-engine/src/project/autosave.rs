@@ -63,6 +63,8 @@ pub enum Saving {
     ReadOnly,
     /// The project has no file.
     NoFile,
+    /// Nobody has changed the new project; its file is made at the first change.
+    Unchanged,
 }
 
 /// The writes of one open project.
@@ -171,6 +173,7 @@ impl Project {
         self.take_history_check(pg);
         self.take_daily_copy(pg);
         self.notice_damage(pg);
+        let first = self.tend_first_file(pg, now);
         if self.copying_to().is_some() {
             self.tend_save_as(pg);
             self.journal_tend();
@@ -178,7 +181,7 @@ impl Project {
         }
         let checking = (self.storage.history_check.running() || self.storage.daily_copy.running()).then_some(LOOK_AGAIN);
         if !self.writes_itself() {
-            return checking;
+            return first.or(checking);
         }
         self.journal_tend();
         self.say_journal_left(pg);
@@ -385,11 +388,14 @@ impl Project {
 
     /// How the project's work is kept now.
     pub fn saving(&self) -> Saving {
+        if self.storage.save_as.first_under_way() {
+            return Saving::Writing;
+        }
         if let Some(path) = self.copying_to() {
             return Saving::Copying(path.to_string());
         }
         if self.storage.persistence == Persistence::File && !self.storage.file.bound() {
-            return Saving::NoFile;
+            return if self.storage.save_as.waits_for_change() && !self.unsaved() { Saving::Unchanged } else { Saving::NoFile };
         }
         if self.storage.file.bound() && !self.storage.file.writable() {
             return Saving::ReadOnly;
@@ -411,17 +417,20 @@ impl Project {
                 let why = self.storage.file.status().read_only.unwrap_or_default();
                 format!("This project is read-only ({why}). Save As saves a copy.")
             }
+            Saving::Unchanged => "This project has not been changed yet. Its file is made at the first change.".into(),
             Saving::NoFile => "This project has no file yet. Save As gives it one.".into(),
         };
         Err(EngineError::Other(why))
     }
 
-    /// Put everything in the file now, as closing does. Without a file or with nothing to write it does nothing.
+    /// Put everything in the file now, as closing does. With nothing to write it does nothing, and so without a file, unless the
+    /// project gets one at its first change.
     ///
     /// # Errors
     /// The file could not be written; the changes stay in the journal.
     pub(crate) fn write_rest(&mut self, pg: &mut Pages<'_>) -> Result<(), ProjectError> {
         self.settle_write(pg);
+        self.first_file_now(pg)?;
         if self.writes_itself() && self.waits_for_file() {
             self.save_to_file(pg, None, false).map_err(|e| ProjectError::refused(e.to_string()))?;
         }
@@ -432,6 +441,7 @@ impl Project {
     /// it. A file that could not be written is tried once more.
     pub(crate) fn start_rest(&mut self, pg: &mut Pages<'_>) {
         self.make_way_for_write();
+        self.tend_first_file(pg, Instant::now());
         self.start_write(pg, Instant::now());
     }
 
@@ -463,6 +473,9 @@ impl Project {
     /// The file could not be written, now or a moment ago; the changes stay in the journal.
     pub(crate) fn write_last(&mut self, pg: &mut Pages<'_>) -> Result<(), ProjectError> {
         self.settle_write(pg);
+        if let Some((why, _)) = self.first_trouble().filter(|(_, again)| Instant::now() < *again) {
+            return Err(ProjectError::refused(why.clone()));
+        }
         match &self.storage.autosave.trouble {
             Some(t) if !t.opened && Instant::now() < t.retry => Err(ProjectError::refused(t.why.clone())),
             _ => self.write_rest(pg),

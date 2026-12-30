@@ -288,6 +288,8 @@ pub enum SaveState {
     Sample,
     /// The project has no file yet.
     NoFile,
+    /// Nobody has changed the new project; its file is made at the first change.
+    Unchanged,
     /// Changes are on their way to the file.
     Saving,
     /// A Save As is making the file of this name.
@@ -312,7 +314,7 @@ impl SaveState {
             SaveState::NoProject => tr!("shell.status_bar.no_project"),
             SaveState::ReadOnly(_) => tr!("settings.sheets.read_only"),
             SaveState::Sample => tr!("shell.app.sample"),
-            SaveState::NoFile => tr!("shell.home.no_file_yet"),
+            SaveState::NoFile | SaveState::Unchanged => tr!("shell.home.no_file_yet"),
             SaveState::Saving => tr!("shell.status_bar.saving"),
             SaveState::Copying(name) => return tr!("shell.status_bar.copying_to_name", name = name.clone()),
             SaveState::NotWritten(_) => tr!("shell.status_bar.not_in_the_file_yet"),
@@ -329,6 +331,7 @@ impl SaveState {
             SaveState::ReadOnly(why) => tr!("shell.status_bar.read_only_why", why = why.clone()),
             SaveState::Sample => tr!("shell.app.sample_open_to_look").into(),
             SaveState::NoFile => tr!("shell.status_bar.no_file_yet_kept").into(),
+            SaveState::Unchanged => tr!("shell.status_bar.no_file_until_changed").into(),
             SaveState::Copying(name) => tr!("shell.status_bar.copying_to_name_go_on", name = name.clone()),
             SaveState::NotWritten(why) => tr!("shell.status_bar.not_in_the_file_yet_why", why = why.clone()),
         }
@@ -336,7 +339,7 @@ impl SaveState {
 
     /// Whether Save As is the way on (of a sample, a project made from it): a click on the pill asks for a file.
     pub fn offers_save_as(&self) -> bool {
-        matches!(self, SaveState::ReadOnly(_) | SaveState::Sample | SaveState::NoFile | SaveState::NotWritten(_))
+        matches!(self, SaveState::ReadOnly(_) | SaveState::Sample | SaveState::NoFile | SaveState::Unchanged | SaveState::NotWritten(_))
     }
 }
 
@@ -473,7 +476,7 @@ fn show_in(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
     // Saving is the ordinary state of a moment ago: same dot, same width, so nothing moves while a person works.
     let dot = match save {
         SaveState::Saved | SaveState::Saving | SaveState::Copying(_) => Some(s.ok),
-        SaveState::NoProject => None,
+        SaveState::NoProject | SaveState::Unchanged => None,
         SaveState::ReadOnly(_) => Some(s.error),
         SaveState::NotWritten(_) | SaveState::NoFile | SaveState::Sample => Some(s.warning),
     };
@@ -1144,6 +1147,7 @@ impl App {
                 S::NotWritten(why) => SaveState::NotWritten(why),
                 S::ReadOnly => SaveState::ReadOnly(st.file.read_only.unwrap_or_default()),
                 S::NoFile => SaveState::NoFile,
+                S::Unchanged => SaveState::Unchanged,
             },
         };
         // The time it became saved (this session; local time from the host), and how: a project

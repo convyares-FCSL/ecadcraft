@@ -186,6 +186,9 @@ pub struct Prompt {
     /// not pull it. The grid still does while snap is on.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub held: bool,
+    /// Shapes hang on the pointer with the button down: beside it stand only how far and at what angle, clear of the shapes.
+    #[serde(skip)]
+    pub dragged: bool,
     /// A distance from the base is asked for (a radius); a point answers with how far it is.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub distance: bool,
@@ -247,6 +250,12 @@ impl Prompt {
     #[must_use]
     pub fn held(mut self, held: bool) -> Self {
         self.held = held;
+        self
+    }
+    /// Shapes hang on the pointer with the button down (`dragged`).
+    #[must_use]
+    pub fn dragged(mut self, dragged: bool) -> Self {
+        self.dragged = dragged;
         self
     }
     /// Keeps the point on the grid (`on_grid`).

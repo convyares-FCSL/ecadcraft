@@ -338,6 +338,12 @@ impl App {
         if self.cad.session.running.is_none() && self.cad.session.state().is_ok_and(|st| st.uid == carry.uid) {
             let there = |h: &Handle| self.cad.session.doc().is_ok_and(|d| d.entity(*h).is_some());
             let things: Vec<Handle> = carry.things.iter().copied().filter(there).collect();
+            let on = self
+                .cad
+                .session
+                .doc()
+                .map(|d| things.iter().filter_map(|h| d.entity(*h)).map(|e| ecad_canvas::doc::entity_bounds(d, e, 0)).collect());
+            self.hover.put_down = on.ok().map(|on| crate::shell::app::PutDown { on, still: now });
             self.cad.session.set_selection(things);
         }
     }

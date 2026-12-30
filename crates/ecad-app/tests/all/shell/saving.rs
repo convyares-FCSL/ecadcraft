@@ -111,7 +111,7 @@ fn the_bar_shows_how_the_work_is_kept_and_ctrl_s_says_it() {
     assert_eq!(frames_until(&mut h, |s| *s == SaveState::Saved), SaveState::Saved);
 }
 
-/// A new project has its file from the start; a name that is taken gets a number, and no file is replaced.
+/// A new project that is given a name has its file from the start; a name that is taken gets a number, and no file is replaced.
 #[test]
 fn a_new_project_gets_a_file_and_never_replaces_one() {
     let tmp = tempfile::Builder::new().prefix("ecad-saving-new-").tempdir().unwrap();
@@ -147,6 +147,9 @@ fn a_new_project_goes_in_the_folder_set_in_settings_and_asks_when_it_is_gone() {
     h.run_steps(3);
     h.get_by_id("Create").click();
     h.run_steps(6);
+    // As the dialog stood: the first change makes the file.
+    wire(&mut h, 200.0);
+    assert_eq!(frames_until(&mut h, |s| *s == SaveState::Saved), SaveState::Saved);
     let file = h.state_mut().status().unwrap().file.path.unwrap();
     assert_eq!(Path::new(&file).parent().unwrap(), chosen);
     h.state_mut().close_project();

@@ -415,7 +415,7 @@ Press on a device, a rail, a trunking run, a cut-out or a fitted plate, drag, an
 is Move with the mouse button held, and one step in History. It goes on the grid while **Snap** is on. Object snaps and polar do not pull it, as you hold it
 anywhere; use **M** to line up two points.
 
-- **While you hold it** you see the outline of where it will land, and the rail it will be on. The panel itself changes when you let go.
+- **While you hold it** you see the outline of where it will land, and the rail it will be on. The box by the pointer has the distance and the angle, clear of the outline. The panel itself changes when you let go.
 - **On its rail** a device slides along, also when your hand drifts a little. Its middle more than half the rail's width away, it leaves the rail.
 - **Over another rail** a device that mounts on a rail takes that one, on its centre line. The devices already there stay where they are; **Close up**
   closes the gaps.
