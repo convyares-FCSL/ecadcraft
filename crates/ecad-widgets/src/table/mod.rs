@@ -171,6 +171,8 @@ pub struct Table<K: Ord> {
     /// How far the columns are scrolled sideways, and by how much a drag at the edge moves them next.
     scrolled: f32,
     nudge: f32,
+    /// The width the columns had to show in, as last drawn.
+    across: f32,
     /// A column to bring into view.
     col_to: Option<ColumnId>,
     /// The keyboard went to the cell it is on: the cell is ringed.
@@ -243,6 +245,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
             kept: columns::Kept::default(),
             moving: None,
             scrolled: 0.0,
+            across: 0.0,
             nudge: 0.0,
             col_to: None,
             by_keys: false,
