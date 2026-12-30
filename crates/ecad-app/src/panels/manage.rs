@@ -195,7 +195,7 @@ impl App {
         Ok(())
     }
 
-    /// Open layout page `page` in Panels ▸ Layout.
+    /// Open layout page `page` in Panels ▸ 2D Layout.
     pub(super) fn show_in_layout(&mut self, page: Option<PageId>) -> Result<(), AppError> {
         let page = page.ok_or_else(|| AppError::refused(tr!("panels.three_d.pick_an_enclosure_with_a_layout")))?;
         self.shell.state.set_tab(Tab::Layout);

@@ -14,7 +14,9 @@
     "panels.manage.on_the_panel_already": "It is on the panel already.",
     "panels.manage.pick_in_contents_first": "Pick a row in Contents first.",
     "panels.manage.an_enclosure_is_not_duplicated": "An enclosure is not duplicated: it is the one of its location.",
-    "shell.workspace.manage": "Manage"
+    "shell.workspace.manage": "Manage",
+    "shell.workspace.layout_2d": "2D Layout",
+    "panels.three_d.about": "About the link"
   },
   "fr": {
     "shell.ribbon.new_location": "Nouvel emplacement",
@@ -31,7 +33,9 @@
     "panels.manage.on_the_panel_already": "Il est déjà dans l'armoire.",
     "panels.manage.pick_in_contents_first": "Choisissez d'abord une ligne dans Contenu.",
     "panels.manage.an_enclosure_is_not_duplicated": "Une armoire n'est pas dupliquée : c'est celle de son emplacement.",
-    "shell.workspace.manage": "Gérer"
+    "shell.workspace.manage": "Gérer",
+    "shell.workspace.layout_2d": "Implantation 2D",
+    "panels.three_d.about": "À propos du lien"
   },
   "de": {
     "shell.ribbon.new_location": "Neuer Einbauort",
@@ -48,6 +52,8 @@
     "panels.manage.on_the_panel_already": "Es ist bereits im Schaltschrank.",
     "panels.manage.pick_in_contents_first": "Wählen Sie zuerst eine Zeile unter Inhalt.",
     "panels.manage.an_enclosure_is_not_duplicated": "Ein Gehäuse wird nicht dupliziert: Es gehört zu seinem Einbauort.",
-    "shell.workspace.manage": "Verwalten"
+    "shell.workspace.manage": "Verwalten",
+    "shell.workspace.layout_2d": "2D-Aufbau",
+    "panels.three_d.about": "Über die Verbindung"
   }
 }

@@ -83,7 +83,7 @@ dimensions and notes go on any of them. The size of a wall follows from the encl
 ![Views: a tick for each side the page shows](../images/guides/panel-layout-views.png)
 
 **Choose what a page shows** in **Page properties ▸ Views**: a tick per side, in the groups **Inside** and **Outside**, with what stands on
-each (`4 devices`). **Views** on the **Layout** tab opens the list. A side with something on it that no page shows says so in the warning
+each (`4 devices`). **Views** on the **2D Layout** or the **3D** tab opens the list. A side with something on it that no page shows says so in the warning
 colour (`1 item · on no page`), and so does [Checks](checks/panel.md#side-on-no-page). Clearing a tick takes the view off the page; what is on
 it stays on the enclosure. The last tick cannot be cleared.
 
@@ -218,7 +218,7 @@ a wall and the [drilling drawing](#drilling-drawing) show no fills.
 
 ## Labels
 
-The **Layout** tab's **Labels** group says how things on the page are labelled. Each label looks one of three ways:
+The **2D Layout** tab's **Labels** group says how things on the page are labelled. Each label looks one of three ways:
 **Inline** (in the device), **Leader** (beside it, with a line) or **Balloon** (in a circle, with a line). It prints and
 exports as it shows.
 
@@ -271,7 +271,7 @@ keeps its rectangle.
   middle of its symbol goes on top, one below at the bottom, and nothing is stored. To have them as they are printed on the
   device, [type them](#terminals-as-printed). A terminal strip's front numbers its positions in strip order
   (1, 2, 3 …) along both edges, however the schematics draw them, while its screws keep apart at the page's scale.
-- **Notes.** A rail, trunking run, cut-out or comb busbar can have a note (one line, up to 80 characters): **Note** in the list under Layout ▸ **Annotate**, click the thing and type (**Clear** takes the note away). Every view that shows any of the item prints its note. A cut-out's short note stands by the
+- **Notes.** A rail, trunking run, cut-out or comb busbar can have a note (one line, up to 80 characters): **Note** in the list under 2D Layout ▸ **Annotate**, click the thing and type (**Clear** takes the note away). Every view that shows any of the item prints its note. A cut-out's short note stands by the
   cut-out where nothing is in its way (`M5` beside its hole). Any other stands beside the view, level with the item where it
   can be and wrapped to fit, with a leader line to the item's nearer end: on a page of one side, in the margin nearer the
   item; on a page of several, beside the item's own view, the plate's at its left where there is room. A leader never crosses
@@ -328,7 +328,7 @@ Panels then shows no page: open another in the Page browser, or add one with **+
 
 It is in five places:
 
-- in the panel under **Panels ▸ Layout ▸ This panel**, for the page shown;
+- in the panel under **Panels ▸ 2D Layout ▸ This panel**, for the page shown;
 - **Panels ▸ Manage ▸ Enclosure ▸ Delete**, the Del key and the menu there, for the location picked in the list;
 - at the foot of **Identity** in the right panel;
 - on the wheel, with a right-click on the outline of any side (the Delete key with the outline selected does the same);
@@ -337,7 +337,7 @@ It is in five places:
 
 ## Draw by clicks
 
-**Panels ▸ Layout** has:
+**Panels ▸ 2D Layout** has:
 
 | Group | In the row | In its panel |
 | --- | --- | --- |
@@ -361,7 +361,7 @@ wheel has:
 | A cut-out or dimension | Edit size (a cut-out) | Rotate | – | – | Properties | Delete | Move | Copy (a cut-out) |
 
 **Edit length** and **Edit size** ask in a small box, in millimetres. **Close up** slides the devices on that device's rail together
-from the rail's start, with no gaps; it is also in the panel of the Layout ribbon's **Modify**. Not on the wheel yet: showing the
+from the rail's start, with no gaps; it is also in the panel of 2D Layout's **Modify**. Not on the wheel yet: showing the
 wires in a trunking.
 
 A click is read on the face under
@@ -399,11 +399,11 @@ On another page the forms refuse to start: `Panel items go on a panel layout pag
   snapped. A device moved along its rail stays on it. A rail carries its devices. A move of nothing says `-K01 is already
   there.` and asks again.
   With several selected, all go as far, in one step ([Drag it](#drag-it)).
-- **Copy** (Layout ▸ Modify): as Move, but the first one stays. A rail, trunking run or cut-out is copied with its sizes, its part, its
+- **Copy** (2D Layout ▸ Modify): as Move, but the first one stays. A rail, trunking run or cut-out is copied with its sizes, its part, its
   note and its fill, and is one more on the BOM; a rail's copy has no devices on it, a fitted plate's has its cut-outs. A **device** on the panel is the real one, so its copy is a new
   device: the prompt asks first, by name (`Make -K05, a copy of -K04? [Yes/No] <Yes>`). It has the same type and part and the next free tag, and is on
   no schematic page yet, like a device added in the Devices list. A dimension or a comb busbar is not copied: draw another.
-- **Array on panel** (Layout ▸ Modify; the **Array** lower in that list is for drawn lines and text): pick a rail, trunking run or cut-out, then type how many columns and how many rows, the first one among them,
+- **Array on panel** (2D Layout ▸ Modify; the **Array** lower in that list is for drawn lines and text): pick a rail, trunking run or cut-out, then type how many columns and how many rows, the first one among them,
   and how far it is from one to the next, across and up (minus goes left or down). All of it is one undo step.
 - **Rotate**, **Remove from panel** and **Delete:** pick what they act on.
 
@@ -454,7 +454,7 @@ door after the door is taken away is listed too (`-S01 is on the door (outside),
 ## Comb busbars
 
 A comb busbar feeds a row of breakers. It clips into the breakers and is not fixed to the rail. It is the same device in the circuit, where it is a
-[busbar](wires.md#busbars), and on the panel: one tag, one size, one part, one row on the BOM. **Comb busbar**, in the list under Layout ▸ **Mount**, lays it across devices on a rail:
+[busbar](wires.md#busbars), and on the panel: one tag, one size, one part, one row on the BOM. **Comb busbar**, in the list under 2D Layout ▸ **Mount**, lays it across devices on a rail:
 
 1. Pick the comb busbar: those of this enclosure not in the panel yet, and those with no location, are offered. **New** makes the next one (`-WB02`); with
    none to offer it starts with that.

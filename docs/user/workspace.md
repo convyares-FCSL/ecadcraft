@@ -32,7 +32,7 @@ order: **Draw**, **Devices**, **Terminals**, **PLC**, **Wiring**, **Panels**, **
 | --- | --- |
 | **Draw** | The page and the panels |
 | **Devices**, **Terminals**, **PLC**, **Wiring**, **Calculations** | Lists of the whole project, one tab each ([below](#the-lists)) |
-| **Panels** | Panel layout pages and the enclosure in 3D ([Panel layout](panel-layout.md)) |
+| **Panels** | Panel layout pages, their way to 3D, and the list of enclosures with what is in them ([Panel layout](panel-layout.md)) |
 | **Library** | The symbol library and the symbol builder ([Library](library.md)) |
 | **Release** | **Publish** (output sets, the pages to print, PDF and DXF: [Publish](publish.md)), **Revisions** ([Releases](releases.md)) and **Checks** ([Checks](checks.md)) |
 

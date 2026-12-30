@@ -2,6 +2,7 @@
 //! on the demo.
 
 use crate::canvas::mouse::{Deltas, shot};
+use crate::common::ById;
 use crate::pages::project_panel::{doc, head};
 use crate::shell::on_the_demo::{H, demo, greyed_in, press_in};
 use ecad_app::shell::{Tab, Workspace};
@@ -291,6 +292,14 @@ fn look_check_manage() {
             h.state_mut().shell.state.set_tab(tab);
             h.run_steps(20);
             let _ = shot(&h, &deltas, &out.join(format!("{name}-{w}.png")));
+            if tab == Tab::ThreeD {
+                h.get_by_id(ecad_app::panels::three_d::ABOUT).click();
+                h.run_steps(10);
+                let _ = shot(&h, &deltas, &out.join(format!("{name}-about-{w}.png")));
+                h.state_mut().shell.state.language = ecad_app::languages::Language::German;
+                h.run_steps(10);
+                let _ = shot(&h, &deltas, &out.join(format!("{name}-about-de-{w}.png")));
+            }
         }
     }
 }

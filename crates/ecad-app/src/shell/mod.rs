@@ -11,7 +11,7 @@
 //! - main view: the page (drawn by the page view)
 //!   in Draw and in Panels' layout, or a table workspace, Library and Publish hosting today's
 //!   tables, symbol search and Release / Print Book; it splits for a companion view ([`mod@layout`]).
-//!   The page decides the workspace: a panel layout page shows in Panels ▸ Layout, any other page in
+//!   The page decides the workspace: a panel layout page shows in Panels ▸ 2D Layout, any other page in
 //!   Draw;
 //! - the eight floating cards ([`cards`]): Browser, Devices, Symbol library and History, and the four about what is
 //!   selected ([`crate::inspector`]), with the Text panel over Device (Ctrl+/; [`text_panel`]); the Agent panel ([`crate::agent::panel`])
@@ -500,7 +500,7 @@ impl App {
     }
 
     /// Go to workspace `w` for a button that leads there, remembering the visit for Back. The page shown stays: from
-    /// elsewhere, one that leads to Draw's pages goes to Panels ▸ Layout while a panel layout page is shown. The person's own choice of a
+    /// elsewhere, one that leads to Draw's pages goes to Panels ▸ 2D Layout while a panel layout page is shown. The person's own choice of a
     /// workspace is [`App::choose_workspace`].
     pub fn set_workspace(&mut self, w: Workspace) {
         if w == Workspace::Draw && self.shell.state.workspace != Workspace::Draw && self.panel_page_shown() {
@@ -601,7 +601,7 @@ impl App {
     }
 
     /// Open `page` where the person is, for a page picked among the pages (the Browser, the bottom bar): the workspace stays.
-    /// Panels shows it in Layout, as its other tabs show no page.
+    /// Panels shows it in 2D Layout from Manage, which shows no page.
     ///
     /// # Errors
     /// As [`App::open_page_here`].
@@ -610,7 +610,7 @@ impl App {
         self.open_page_here(page)
     }
 
-    /// Panels ▸ Layout, from Panels' tabs that show no page.
+    /// Panels ▸ 2D Layout, from Panels ▸ Manage, which shows no page.
     pub(crate) fn show_a_page_tab(&mut self) {
         if self.shell.state.workspace == Workspace::Panels && !self.main_is_page() {
             self.shell.state.set_tab(Tab::Layout);
@@ -619,8 +619,7 @@ impl App {
 
     /// Whether the tab shown has the page as its main view, or the empty screen in its place.
     fn main_is_page(&self) -> bool {
-        let (w, tab) = (self.shell.state.workspace, self.shell.state.tab());
-        w.shows_page(tab) && !(w == Workspace::Panels && tab == Tab::ThreeD)
+        self.shell.state.workspace.shows_page(self.shell.state.tab())
     }
 
     /// Whether the main view shows the page now.
@@ -644,7 +643,7 @@ impl App {
         self.project.clone()?.read(&mut self.cad.session, |p, _| p.active_page()).ok()?
     }
 
-    /// Go to the workspace of the page just shown, for a button that leads to it: Panels ▸ Layout for a panel layout page,
+    /// Go to the workspace of the page just shown, for a button that leads to it: Panels ▸ 2D Layout for a panel layout page,
     /// Draw for any other. A list with the page beside it stays.
     pub(crate) fn follow_page(&mut self) {
         if self.page_open().is_none() {
@@ -707,7 +706,7 @@ impl App {
                 self.shell.left_empty = None;
             }
         }
-        // Layout goes to the layout page of the enclosure meant, unless a page of another kind was opened there.
+        // 2D Layout and 3D go to the layout page of the enclosure meant, unless a page of another kind was opened there.
         if shown_is_panel || !self.opened_here() {
             self.three_d_sync();
         }
@@ -908,7 +907,7 @@ impl App {
             Workspace::Wiring if tab == Tab::Potentials && self.project_open() => self.potentials_view(ui, slots.main),
             Workspace::Panels if tab == Tab::PanelsManager && self.project_open() => self.panels_view(ui, slots.main),
             Workspace::Devices if tab == Tab::Structure && self.project_open() => self.structure_view(ui, slots.main),
-            Workspace::Panels if tab == Tab::ThreeD && self.project_open() => self.three_d_card(ui, slots.main),
+            Workspace::Panels if tab == Tab::ThreeD && self.project_open() => self.three_d_card(ui, slots),
             Workspace::Draw | Workspace::Panels if self.shell.no_page => self.empty_screen(ui, slots.main),
             _ => {}
         }

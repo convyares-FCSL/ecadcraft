@@ -140,18 +140,37 @@ fn a_page_picked_in_the_browser_opens_where_the_person_is() {
     assert_eq!(at(&h), (Workspace::Draw, Tab::Page, Some(drawn), false), "Ctrl+1 names Draw: its own page");
 }
 
-/// Panels ▸ Manage and 3D show no page: one picked in the bottom bar or the Browser is shown in Layout.
+/// Panels ▸ Manage shows no page: one picked in the bottom bar or the Browser is shown in 2D Layout. 3D shows it itself.
 #[test]
 fn a_page_picked_on_a_tab_of_panels_that_shows_none_opens_in_layout() {
     let (_dir, mut h, panel) = on_the_panel();
     let drawn = *doc(&mut h).page_order().iter().rfind(|p| **p != panel).unwrap();
-    for tab in [Tab::PanelsManager, Tab::ThreeD] {
+    for (tab, shown) in [(Tab::PanelsManager, Tab::Layout), (Tab::ThreeD, Tab::ThreeD)] {
         for page in [drawn, panel] {
             h.state_mut().shell.state.set_tab(tab);
             h.run_steps(3);
             pick(&mut h, page);
-            assert_eq!(at(&h), (Workspace::Panels, Tab::Layout, Some(page), false), "from {tab:?}");
+            assert_eq!(at(&h), (Workspace::Panels, shown, Some(page), false), "from {tab:?}");
         }
+    }
+}
+
+/// Panels opens on 2D Layout, and a window stored on any of its tabs, by the name it was stored under, opens on the tab
+/// that has its place.
+#[test]
+fn a_window_left_on_a_tab_of_panels_opens_on_the_one_in_its_place() {
+    use ecad_app::shell::state::ShellState;
+    let names: Vec<&str> = Workspace::Panels.tabs().iter().map(|t| t.label()).collect();
+    assert_eq!(names, ["2D Layout", "3D", "Manage", "View"]);
+    let mut kept = ShellState { workspace: Workspace::Panels, ..ShellState::default() };
+    assert_eq!(kept.tab(), Tab::Layout);
+    kept.set_tab(Tab::View);
+    let stored = kept.to_stored();
+    for (old, label) in [("PanelsManager", "Manage"), ("Layout", "2D Layout"), ("ThreeD", "3D")] {
+        let mut v: serde_json::Value = serde_json::from_str(&stored).unwrap();
+        v["tabs"]["Panels"] = json!(old);
+        let state = ShellState::from_stored(Some(&v.to_string())).0;
+        assert_eq!((state.workspace, state.tab().label()), (Workspace::Panels, label), "{old}");
     }
 }
 

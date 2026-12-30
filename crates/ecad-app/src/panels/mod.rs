@@ -983,7 +983,7 @@ impl App {
         }
     }
 
-    /// Whether Properties shows the enclosure of the layout page shown, in Draw, or in Panels ▸ Layout or 3D, with nothing
+    /// Whether Properties shows the enclosure of the layout page shown, in Draw, or in Panels ▸ 2D Layout or 3D, with nothing
     /// selected on the page. Reads the page's copy.
     pub(crate) fn sync_panel_page_enclosure(&mut self) -> bool {
         let here = (self.shell.state.workspace, self.shell.state.tab());

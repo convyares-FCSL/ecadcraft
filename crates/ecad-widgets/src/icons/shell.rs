@@ -124,6 +124,13 @@ pub(crate) fn help(p: &mut Pen) {
     p.dot(8.0, 11.5, 0.9);
 }
 
+/// About something: an i in a circle.
+pub(crate) fn info(p: &mut Pen) {
+    p.circle(8.0, 8.0, 6.5);
+    p.dot(8.0, 4.75, 0.9);
+    p.line((8.0, 7.25), (8.0, 11.75));
+}
+
 /// Page group: a folder with a tab.
 pub(crate) fn folder(p: &mut Pen) {
     p.poly(&[(1.5, 13.0), (1.5, 3.0), (6.0, 3.0), (7.5, 4.75), (14.5, 4.75), (14.5, 13.0)], true);

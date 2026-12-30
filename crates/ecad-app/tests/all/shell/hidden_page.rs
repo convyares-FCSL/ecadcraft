@@ -28,13 +28,13 @@ fn start(h: &mut H, id: &str) {
     assert_eq!(running(h).as_deref(), Some(id));
 }
 
-/// Ctrl+C, Ctrl+V and Ctrl+D with a symbol selected on the page start nothing in Library, Release or Panels ▸ 3D, and an
+/// Ctrl+C, Ctrl+V and Ctrl+D with a symbol selected on the page start nothing in Library, Release or Panels ▸ Manage, and an
 /// edit there is taken at once.
 #[test]
 fn the_page_takes_no_keys_while_it_is_hidden() {
     let (_tmp, mut h, _) = demo("hidden-keys");
     pick_a_coil(&mut h);
-    let places = [(Workspace::Library, Tab::Symbols), (Workspace::Release, Tab::Publish), (Workspace::Panels, Tab::ThreeD)];
+    let places = [(Workspace::Library, Tab::Symbols), (Workspace::Release, Tab::Publish), (Workspace::Panels, Tab::PanelsManager)];
     for (w, tab) in places {
         pick_a_coil(&mut h);
         go(&mut h, w, tab);
@@ -74,14 +74,13 @@ fn leaving_the_page_ends_the_command_that_runs() {
     h.run_steps(3);
     assert_eq!((h.state().shell_state().workspace, running(&h)), (Workspace::Devices, None), "back");
     go(&mut h, Workspace::Panels, Tab::Layout);
-    for tab in [Tab::PanelsManager, Tab::ThreeD] {
-        h.state_mut().shell.state.set_tab(Tab::Layout);
-        h.run_steps(3);
-        start(&mut h, "line");
-        h.state_mut().shell.state.set_tab(tab);
-        h.run_steps(3);
-        assert_eq!(running(&h), None, "{tab:?}");
-    }
+    start(&mut h, "line");
+    h.state_mut().shell.state.set_tab(Tab::ThreeD);
+    h.run_steps(3);
+    assert_eq!(running(&h).as_deref(), Some("line"), "Panels ▸ 3D has the page still");
+    h.state_mut().shell.state.set_tab(Tab::PanelsManager);
+    h.run_steps(3);
+    assert_eq!(running(&h), None, "Panels ▸ Manage has not");
 }
 
 /// An edit refused because a command runs says which one.

@@ -7,7 +7,7 @@ use crate::commands::reach::{self, Reach};
 use ecad_electrical::panel::commands::{LabelSet, LookOrNone};
 use ecad_model::objects::panel_labels::LabelShows;
 
-/// What a row of the Layout tab's label lists does.
+/// What a row of the 2D Layout tab's label lists does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LabelRun {
     /// The labels that say this look like this: those of what is picked, or with nothing picked the whole page's.
@@ -128,7 +128,7 @@ pub(super) fn groups(tab: Tab) -> &'static [Group] {
 }
 
 /// Every tab's groups.
-pub(crate) const TABS: &[&[Group]] = &[PANELS_MANAGER, LAYOUT, THREE_D];
+pub(crate) const TABS: &[&[Group]] = &[LAYOUT, THREE_D, PANELS_MANAGER];
 
 const fn label(name: &'static str, what: LabelShows, look: LookOrNone) -> Button {
     b(name, Icon::TextSlot, None, Run::Shell(ShellRun::PanelLabel(LabelRun::Look(what, look))))
@@ -155,7 +155,7 @@ pub(crate) const BOM_REF_LOOKS: &[Button] = &[
 pub(crate) const AUTO_PLACE: &[Button] =
     &[auto("Tags", LabelSet::Tags), auto("BOM refs", LabelSet::BomRefs), auto("Tags and BOM refs", LabelSet::Both)];
 
-/// Panels ▸ Layout (and a panel layout page's tools): mount, place, annotate, modify.
+/// Panels ▸ 2D Layout (and a panel layout page's tools): mount, place, annotate, modify.
 pub(crate) const LAYOUT: &[Group] = &[
     g("Views", 1, &[b("Views", Icon::Table, None, Run::Shell(ShellRun::Views))], &[]),
     g(
@@ -308,4 +308,6 @@ const THREE_D: &[Group] = &[
         ],
         &[],
     ),
+    g("Views", 1, &[b("Views", Icon::Table, None, Run::Shell(ShellRun::Views))], &[]),
+    g("Help", 1, &[b("panels.three_d.about", Icon::Info, None, Run::Shell(ShellRun::AboutLink))], &[]),
 ];

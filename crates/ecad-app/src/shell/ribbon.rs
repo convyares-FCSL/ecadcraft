@@ -675,6 +675,7 @@ fn lit(t: &mut App, b: &Button) -> bool {
         Run::Shell(ShellRun::TableGroup) => t.list_is_grouped(),
         Run::Shell(ShellRun::Library(r)) => t.library_run_lit(r),
         Run::Shell(ShellRun::Manage(ribbon::ManageRun::Show(part))) => t.shell.panels.shown.has(part),
+        Run::Shell(ShellRun::AboutLink) => t.shell.panels.three_d.about,
         Run::Shell(ShellRun::Calc(c)) => t.dialogs.reports.as_ref().is_some_and(|r| match c {
             crate::commands::ribbon::CalcRun::Inrush => r.power.inrush,
             crate::commands::ribbon::CalcRun::Diversity => r.power.diversity,
@@ -1073,6 +1074,7 @@ impl App {
             ShellRun::Calc(_) => need(open),
             ShellRun::Panels(r) => self.panels_run_enabled(r),
             ShellRun::Manage(r) => self.manage_enabled(r),
+            ShellRun::AboutLink => need(open),
             ShellRun::DeleteEnclosure => need(open).and_then(|()| self.can_delete_enclosure()),
             ShellRun::PanelLabel(r) => self.panel_label_enabled(r),
             ShellRun::Library(r) => self.library_run_enabled(r),
@@ -1299,6 +1301,7 @@ impl App {
                 }
                 ShellRun::Panels(r) => self.panels_run(r),
                 ShellRun::Manage(r) => self.manage_run(r),
+                ShellRun::AboutLink => self.shell.panels.three_d.about ^= true,
                 ShellRun::DeleteEnclosure => {
                     if let Some(e) = self.enclosure_meant() {
                         self.ask_delete_enclosure(e);
