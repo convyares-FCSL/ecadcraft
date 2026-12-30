@@ -1,0 +1,23 @@
+{
+  "en": {
+    "lists.import.a_wire_size": "A wire size",
+    "lists.import.hint_wire_types": "A manufacturer's table as .csv or .xlsx with one size a row, or one size and colour. A Type column says which wire type each is of.",
+    "lists.import.as_the_rows_say": "As the rows say",
+    "lists.field.outside_diameter": "Outside diameter",
+    "lists.field.copper": "Copper"
+  },
+  "de": {
+    "lists.import.a_wire_size": "Ein Querschnitt",
+    "lists.import.hint_wire_types": "Eine Herstellertabelle als .csv oder .xlsx mit einem Querschnitt je Zeile oder einem Querschnitt in einer Farbe. Eine Spalte Typ sagt, zu welchem Adertyp jeder gehört.",
+    "lists.import.as_the_rows_say": "Wie in den Zeilen",
+    "lists.field.outside_diameter": "Außendurchmesser",
+    "lists.field.copper": "Kupfer"
+  },
+  "fr": {
+    "lists.import.a_wire_size": "Une section",
+    "lists.import.hint_wire_types": "Un tableau de fabricant en .csv ou .xlsx avec une section par ligne, ou une section dans une couleur. Une colonne Type dit de quel type de fil elle est.",
+    "lists.import.as_the_rows_say": "Selon les lignes",
+    "lists.field.outside_diameter": "Diamètre extérieur",
+    "lists.field.copper": "Cuivre"
+  }
+}

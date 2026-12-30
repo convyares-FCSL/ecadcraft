@@ -715,6 +715,23 @@ What a list can have: Wire number, From, To, Type, Size, Colour and Length.
 - **A number** beside a From and To is given to that wire's net, fixed as if typed. A number another net has is said and left.
 - **Type** is a wire type of the project by its name. A blank cell changes nothing.
 
+## Bring in a manufacturer's table
+
+The sizes of a [wire type](styles.md#wire-types) come in from a table as CSV or Excel: **File ▸ Import a list…** with **One row is ▸ A
+wire size**. **Wire type** says which type the table is of; a table with a **Type** column says it row by row, and a type the project has
+not is made. It is looked at first and imported in one step to undo, as a [device list](devices.md#import-a-device-list) is.
+
+What a table can have: Type, Size, Colour, Manufacturer Part No, Supplier Part No, Outside diameter, Weight, Copper, Amps, Resistance and
+Datasheet.
+
+- **One row a size,** or one row for each colour of a size with its part number. Several colours in one cell stand with a comma
+  between them; a part number then needs a row for each colour.
+- **Units** are read from the heading, `Weight (lb/1000 ft)` or `Weight kg/km`, else from the cell. With neither, a diameter is in mm, a
+  weight in kg/km and a resistance in Ω/km. A unit ECAD does not know is said, and its figure left out.
+- **A size** is in mm² or a gauge: `18 AWG`, or a bare `18` under a heading of AWG.
+- Two rows that give one size two figures: the first stands, and the second says so. A blank cell changes nothing.
+- What the amps are for (the temperature and the way it is installed) is the wire type's, and is typed there.
+
 ## Checks about wires
 
 Among the rows Checks lists ([Checks](checks.md)): **Open end**, **Loose wire**, **Looks connected**
@@ -862,4 +879,5 @@ For a script or an agent, or typed in the [command window](drawing.md#the-comman
   `setdefault {"key":"wiring.number_auto","value":"yes"}`, `wiring.number_cores` (`yes`, `no`) and `wiring.number_order`
   (`columns`, `rows`).
 
+- **Bring in a table of wire:** `importlist {"path": "C:/lists/sizes.csv", "kind": "wire_types", "wire_type": "Panel A", "dry_run": true}`.
 - **Import a wire list:** `importlist {"path": "C:/lists/wires.csv", "kind": "wires", "dry_run": true}`.
