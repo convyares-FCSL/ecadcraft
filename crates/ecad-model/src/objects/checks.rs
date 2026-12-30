@@ -214,6 +214,10 @@ check_kinds! {
     PulsesJoined = "pulses-joined", Faults, Error, "Two test pulses joined";
     /// A safety input that another test pulse comes to than the one it expects.
     PulseUnexpected = "pulse-unexpected", Faults, Error, "Test pulse at the wrong input";
+    /// An input that expects a test pulse, with a way to a supply and no pulse on it.
+    PulseMissing = "pulse-missing", Faults, Error, "Safety input fed with no test pulse";
+    /// A test pulse at a PLC input that is stated to be a standard one.
+    PulseAtStandardInput = "pulse-at-standard-input", Faults, Warning, "Test pulse at a standard input";
     /// Terminals of one strip and one potential on separate nets, one fed, the other coming only to loads.
     StripNotJoined = "strip-not-joined", Faults, Warning, "Terminals of one potential not joined";
     /// A supply's two outputs on one net.

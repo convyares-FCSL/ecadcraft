@@ -147,6 +147,9 @@ pub struct IoRow {
     pub safe_fixed: bool,
     /// Whether it is a safety channel, its own or its slot's: `safety` or `standard` (none: nobody says).
     pub safety: Option<String>,
+    /// The test pulse it gives or expects, in words (`expects T1 of -K3`; none: nothing is said).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub test_pulse: Option<String>,
     /// What it drives: its targets, leaving out terminals and connector halves it passes through.
     pub drives: Vec<TargetRow>,
     /// Its test result (none: not tested yet).
@@ -263,6 +266,7 @@ pub fn io_row(r: &Row) -> IoRow {
         safe_default: r.safe_shown().is_some_and(|(_, d)| d),
         safe_fixed: r.safe_fixed.is_some(),
         safety: r.safety.map(|s| ecad_model::Word::word(s).to_string()),
+        test_pulse: r.test_pulse.as_ref().map(|p| p.said().english()),
         drives: crate::plc::signals::drives(&r.targets).0.into_iter().map(target).collect(),
         test,
         editable: EDITABLE.iter().map(|(f, c)| EditableField { field: (*f).to_string(), command: (*c).to_string() }).collect(),

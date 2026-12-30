@@ -134,7 +134,7 @@ pub(crate) const TOOLS: &[Action] = &[
 
 /// Its commands that no action shows, each with the reason.
 pub(crate) const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
-    ("testpulse", "test pulses are set by command so far; no panel shows them yet"),
+    ("testpulse", "PLC \u{25b8} Channels and a slot's Test pulses; the device inspector's Connection points, a point's Test pulse"),
     ("poles", "the Checks screen: the buttons on a protective device with no poles marked"),
     ("subpart", "the device inspector's Part of and Name there fields set the same relation"),
     ("partset", "the device inspector's part fields run it with the manufacturer and part number together"),

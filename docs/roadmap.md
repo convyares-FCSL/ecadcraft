@@ -302,8 +302,8 @@ share is changed once, first; then the workspaces one by one.
 | UI-55 W | Filter chips joined by **and** or by **or**, with a switch that reads **All of these** or **Any of these**. The box over a list says **Search**, and shows the rows that match | Built ([how](user/workspace.md#the-lists)) | Owner |
 | UI-56 W | `- - -` in a cell that does not apply, blank only in one that is still to be filled, in every list and on its report page | Built ([how](user/workspace.md#blank-cells)) | Owner |
 | CHK-43 | A **Checks** column in every list, with the worst mark of the row and a click to its checks | Only some lists have marks. Two shorted terminals are an error in Checks, while the strip's list has no column for it | Owner |
-| CHK-62 W | **Test pulses that meet or come back wrong:** two different pulses of a safety relay or safety card joined anywhere, and a pulse back at an input that expects another, such as two channels crossed in a remote emergency stop. It names both ends and the contact block between them | Built ([joined](user/checks/wiring.md#two-test-pulses-joined), [wrong input](user/checks/wiring.md#test-pulse-at-the-wrong-input)). The pulse of a point or a channel is said with `testpulse` only; no panel shows it | Owner |
-| CHK-63 | A safety input that expects a test pulse and is fed from plain 24 V, and a test pulse that ends at an input that is no safety input, are rows in Checks. With PLC-55 | CHK-62 looks only at pulses that meet and at the wrong pulse | Building CHK-62 |
+| CHK-62 W | **Test pulses that meet or come back wrong:** two different pulses of a safety relay or safety card joined anywhere, and a pulse back at an input that expects another, such as two channels crossed in a remote emergency stop. It names both ends and the contact block between them | Built ([joined](user/checks/wiring.md#two-test-pulses-joined), [wrong input](user/checks/wiring.md#test-pulse-at-the-wrong-input)) | Owner |
+| CHK-63 W | A safety input that expects a test pulse and is fed from plain 24 V, and a test pulse that ends at an input that is no safety input, are rows in Checks. With PLC-55 | Built ([fed with none](user/checks/wiring.md#safety-input-fed-with-no-test-pulse), [standard input](user/checks/wiring.md#test-pulse-at-a-standard-input)). The second is said of a PLC channel stated to be a standard one only | Building CHK-62 |
 | UI-57 | The columns of each list start in one order: tag or item, description, manufacturer, part number, location, function, quantity, then what is special to the list, then its checks and the page with its go-to. Terminals keeps an order of its own (TER-46) | Each list has an order of its own | Owner |
 
 **Devices and parts**
@@ -347,9 +347,9 @@ share is changed once, first; then the workspaces one by one.
 | --- | --- | --- | --- |
 | PLC-45 W | A right-click on a node or a slot: delete, duplicate, properties, go to, add to project. **Add to project** and **Go to** stand in the node's group on the ribbon too | Built ([The PLC workspace](user/plc.md#the-plc-workspace)) | Owner |
 | PLC-46 W | For a slot too the button is **Add to project** and no longer **Make its page**, and it asks which slots: this one, the picked, the missing or all. The app then goes to the page it made | Built ([Add slots to the project](user/plc.md#add-slots-to-the-project)) | Owner |
-| PLC-47 | A CPU, a coupler and a communication card come with their network connections, shown at the top of their panel | Added one by one with **Add a connection** | Owner |
+| PLC-47 W | A CPU, a coupler and a communication card come with their network connections, shown at the top of their panel | Built ([Network connections](user/devices.md#network-connections)): one connection each, of the network most of the project is on. No PLC type says how many it has or of what kind | Owner |
 | PLC-48 W | One **Import** and one **Export** in each group, told apart by the group and the icon | Built ([The PLC workspace](user/plc.md#the-plc-workspace)) | Owner |
-| PLC-55 | The test pulse a point or a PLC channel gives or expects is seen and set in its panel and its list, so that CHK-62 has something to go by without a typed command. A blank one is no question | Only with the command `testpulse`; a safety potential has it in **Wiring ▸ Potentials** | Building CHK-62 |
+| PLC-55 W | The test pulse a point or a PLC channel gives or expects is seen and set in its panel and its list, so that CHK-62 has something to go by without a typed command. A blank one is no question | Built ([Test pulses](user/wires.md#test-pulses)): in the channels' table, a slot's Properties and a point's own settings; the I/O list has it as a column | Building CHK-62 |
 
 **Panels**
 
@@ -368,6 +368,7 @@ share is changed once, first; then the workspaces one by one.
 | TOOL-54 W | The test that takes pictures of drawing by mouse (`drawing_by_mouse_screenshots`) passes with pictures asked for as well as without | Built: connection points are hidden until they are switched on, and the test now switches them on before it looks for their rings | Building PAN-45 |
 | TOOL-55 | The test of a PLC slot's menu in Devices (`the_device_browser_and_devices_have_the_same_menu_on_a_slot`) passes with the lists that scroll sideways | It fails: after the right-click on the slot's row in Devices no menu is open. Whether the list or the test is at fault is not looked into yet | Building TER-48 |
 | TOOL-56 | The demo project's pages read clearly with the fixed places of a symbol's texts: no text over a symbol, no contact table across a wire, and the texts of two reference arrows apart. It is what a new person opens first | On page 3 the description of a contact of -K01 prints over -S02; on page 2 two contact tables stand across the motor's wires; on pages 1 and 2 the texts of arrows 5 mm apart touch | The simulation |
+| TOOL-57 | The test that takes pictures of the cards (`look_check_cards`) passes with pictures asked for | It fails with `ECAD_TESTER_SHOTS` set: it looks for **Page card menu**, and the card is called **Page properties** | Building PLC-47 |
 
 ## Release 0.3.4: settings, Help and first impressions
 

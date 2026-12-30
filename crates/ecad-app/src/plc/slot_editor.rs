@@ -35,6 +35,7 @@ use serde_json::json;
 use ecad_widgets::control::{Decor, Select, TextEntry, ValueBox, read_text};
 use ecad_widgets::prim::Checkbox;
 
+use crate::devices::test_pulse;
 use crate::inspector::widgets as w;
 use crate::plc::{addresses, offers};
 use crate::shell::app::App;
@@ -95,6 +96,9 @@ pub struct Info {
     pub manufacturer: String,
     pub manufacturer_part_no: String,
     pub parts: Vec<ecad_electrical::reports::bom::PartSetRow>,
+    /// Its channels to say a test pulse of: the number shown, the address and what it says. Those of a safety channel, and any
+    /// other that says something.
+    pub pulses: Vec<(u32, String, Option<ecad_electrical::wires::pulses::Shown>)>,
     /// Its terminals as `plcterminals` takes them, empty when they are counted, and where they come from.
     pub terminals: String,
     pub terminals_from: ecad_electrical::plc::terminals::Source,
@@ -139,6 +143,7 @@ pub fn info(t: &mut App, i: usize) -> Option<Info> {
     let r = t.dialogs.reports.as_ref()?;
     let tile = r.io.tiles.get(i)?;
     let c = tile.slot()?;
+    let pulses = r.io.source.pulses_of(c);
     let pending_style = r.io.slot_editor.pending_style;
     let p = t.project()?.clone();
     p.read(&mut t.cad.session, |p, _| {
@@ -237,6 +242,7 @@ pub fn info(t: &mut App, i: usize) -> Option<Info> {
             manufacturer: own("manufacturer").unwrap_or_default(),
             manufacturer_part_no: own("manufacturer_part_no").unwrap_or_default(),
             parts,
+            pulses,
             terminals: slot.terminals.as_ref().map(|t| ecad_electrical::plc::terminals::rows_text(t, slot.first)).unwrap_or_default(),
             terminals_from: slot.terminals_from,
             terminals_left: ecad_electrical::plc::terminals::not_drawn(doc, c).iter().map(|(x, _)| x.name.to_string()).collect(),
@@ -612,6 +618,26 @@ fn terminals(ui: &mut egui::Ui, info: &Info, st: &mut State, writable: bool, lin
         st.fields.remove(TERMINALS);
     }
     error_line(ui, st, TERMINALS);
+}
+
+/// The field of what a channel does with a test pulse.
+const TEST_PULSE: &str = "test_pulse";
+
+/// What each of the slot's channels does with a test pulse.
+pub(crate) fn test_pulses(
+    ui: &mut egui::Ui, info: &Info, offers: &test_pulse::Offers, st: &State, writable: bool, lines: &mut Vec<(&'static str, String)>,
+) {
+    let Some(c) = info.slot else { return };
+    for (channel, address, now) in &info.pulses {
+        let row = tr!("devices.test_pulse.channel", channel = channel.to_string());
+        let row = if address.is_empty() { row } else { format!("{row} \u{b7} {address}") };
+        let label = tr!("devices.test_pulse.of_channel", channel = channel.to_string());
+        let id = format!("{PANEL}.{TEST_PULSE}.{channel}");
+        let picked = w::row(ui, &row, |ui| test_pulse::show(ui, offers, c, now.as_ref(), (&label, &id), writable));
+        let line = picked.and_then(|v| test_pulse::set_line(c, &test_pulse::On::Channels(&[*channel]), now.as_ref(), &v).ok());
+        lines.extend(line.map(|l| (TEST_PULSE, l)));
+    }
+    error_line(ui, st, TEST_PULSE);
 }
 
 /// Slot `c`'s own address style at place `i` of its choices, as the command takes it.

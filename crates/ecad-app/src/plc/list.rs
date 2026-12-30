@@ -30,6 +30,7 @@ use ecad_electrical::plc::commands::variables::{Plcmakevariables, Plcmakevariabl
 const ADD_ROW: &str = "ecad.plc.add";
 /// The button that adds another CPU to a node that has one.
 const SECOND_CPU: &str = "ecad.plc.add.second_cpu";
+use crate::devices::test_pulse::{self, On};
 use crate::plc::colours::Colours;
 use crate::plc::menu::{self, Offered, PlcDo};
 use crate::plc::offers;
@@ -56,6 +57,8 @@ pub(crate) const TYPE: ColumnId = ColumnId(3);
 const TYPE_W: f32 = 60.0;
 /// The channel type column: its colour and the longest of its words (`Measurement`).
 const KIND_W: f32 = 104.0;
+/// The test pulse column: `expects T1 of -K12`.
+const PULSE_W: f32 = 170.0;
 pub const CHANNEL: ColumnId = ColumnId(4);
 pub const ADDRESS: ColumnId = ColumnId(5);
 pub const PINS: ColumnId = ColumnId(6);
@@ -78,6 +81,8 @@ pub const SCALE_MAX: ColumnId = ColumnId(22);
 pub const SCALE_UNIT: ColumnId = ColumnId(23);
 /// Whether the channel is a safety channel: its own word, else its slot's, blank when nobody says.
 pub const SAFETY: ColumnId = ColumnId(19);
+/// The test pulse the channel gives or expects.
+pub const TEST_PULSE: ColumnId = ColumnId(25);
 /// The slot's terminals that serve the channel, as the I/O list prints them.
 pub const TERMINALS: ColumnId = ColumnId(24);
 /// Whether the channel is stated not to be used: ticked here.
@@ -254,7 +259,8 @@ pub const WRITES_OFF: &str = "Writes are off.";
 /// The columns (without the PLC column):
 /// one slot's signal columns `Ch, Address, Tag, Description, Type, Safe, Drives, Page, Test`;
 /// every slot (`all`) keeps the same columns plus Tag and Safe. Address, Tag, Description, Safe and
-/// Pins are set here.
+/// Pins are set here. The test pulse is hidden until it is ticked, but for a slot with a safety channel
+/// ([`IoSource::set_scope`]).
 pub fn columns(all: bool) -> Vec<Column> {
     if all {
         return vec![
@@ -269,6 +275,7 @@ pub fn columns(all: bool) -> Vec<Column> {
             Column::set(PINS.0, en!("commands.run.pins"), Width::Initial(64.0)),
             Column::read(STATE.0, en!("plc.list.state"), Width::Initial(80.0)).groupable(),
             Column::set(SAFE.0, en!("plc.detail.safe"), Width::Initial(84.0)),
+            Column::pick(TEST_PULSE.0, en!("settings.potential_wire.test_pulse"), Width::Initial(PULSE_W)).off_until_ticked(),
             Column::read(TARGETS.0, en!("plc.list.wired_to"), Width::Initial(120.0)),
             Column::read(WIRE.0, en!("cables.list.wire"), Width::Initial(64.0)),
             Column::read(PLACE.0, en!("library.browser.place"), Width::Remainder),
@@ -286,6 +293,7 @@ pub fn columns(all: bool) -> Vec<Column> {
         Column::pick(SCALE_UNIT.0, en!("reports.headers.unit"), Width::Initial(64.0)),
         Column::set(SAFE.0, en!("plc.list.safe_state"), Width::Initial(84.0)),
         Column::pick(SAFETY.0, en!("plc.list.safety"), Width::Initial(80.0)),
+        Column::pick(TEST_PULSE.0, en!("settings.potential_wire.test_pulse"), Width::Initial(PULSE_W)).off_until_ticked(),
         Column::read(NOT_USED.0, en!("cables.list.not_used"), Width::Initial(72.0)),
         Column::read(TERMINALS.0, en!("reports.panel.terminals"), Width::Initial(168.0)),
         Column::read(DRIVES.0, en!("plc.detail.drives"), Width::Initial(120.0)),
@@ -305,6 +313,8 @@ pub struct IoSource {
     cols: Vec<Column>,
     /// The colour of each PLC type, as the project sets it.
     pub(crate) colours: Colours,
+    /// The test pulses of the project, to pick one of.
+    pub(crate) pulses: std::rc::Rc<test_pulse::Offers>,
     /// The fields the project renamed: the channel columns are headed by those names.
     names: crate::reports::report::Names,
     keys: Vec<IoKey>,
@@ -330,6 +340,7 @@ impl Default for IoSource {
         Self {
             cols: columns(true),
             colours: Colours::default(),
+            pulses: Default::default(),
             names: Default::default(),
             keys: Vec::new(),
             rows: HashMap::new(),
@@ -415,11 +426,27 @@ impl IoSource {
     fn set_scope(&mut self, only: Option<DeviceId>) {
         self.only = only;
         self.cols = crate::reports::report::named_columns(columns(only.is_none()), &FIELDS, &self.names);
+        self.offer_pulses();
+    }
+
+    /// The test pulse column is there from the start where the slot shown has a safety channel.
+    fn offer_pulses(&mut self) {
+        let has_safety = self.only.and_then(|c| self.by_slot.get(&c)).into_iter().flatten().any(|k| self.rows.get(k).is_some_and(Row::is_safety));
+        for c in self.cols.iter_mut().filter(|c| c.id == TEST_PULSE) {
+            c.off = !has_safety;
+        }
     }
 
     /// Row `k`.
     pub fn row(&self, k: IoKey) -> Option<&Row> {
         self.rows.get(&k)
+    }
+
+    /// The channels of slot `c` to say a test pulse of, by the number shown: its safety channels, and any other that says one.
+    pub(crate) fn pulses_of(&self, c: DeviceId) -> Vec<(u32, String, Option<ecad_electrical::wires::pulses::Shown>)> {
+        let rows = self.by_slot.get(&c).into_iter().flatten().filter_map(|k| self.rows.get(k));
+        let rows = rows.filter(|r| r.is_safety() || r.test_pulse.is_some());
+        rows.map(|r| (r.channel, r.address.clone().unwrap_or_default(), r.test_pulse.clone())).collect()
     }
 
     /// The slot `This slot` shows.
@@ -450,7 +477,20 @@ impl TableSource for IoSource {
         // Description (typing it reserves the channel), its range, its safe state, its safety and its tick.
         let always = matches!(
             col,
-            CHANNEL | ADDRESS | PLC_VARIABLE | TEXT | TYPE | NOT_USED | SAFETY | SIGNAL | SAFE | SCALE_MIN | SCALE_MAX | SCALE_UNIT | TERMINALS
+            CHANNEL
+                | ADDRESS
+                | PLC_VARIABLE
+                | TEXT
+                | TYPE
+                | NOT_USED
+                | SAFETY
+                | TEST_PULSE
+                | SIGNAL
+                | SAFE
+                | SCALE_MIN
+                | SCALE_MAX
+                | SCALE_UNIT
+                | TERMINALS
         );
         if self.only.is_some() && self.is_free(key) && !always {
             return Cell::Empty;
@@ -487,6 +527,7 @@ impl TableSource for IoSource {
             NOT_USED => Cell::Check(r.not_used),
             // Its own, else its slot's; blank when nobody says, which is not "no".
             SAFETY => input(r.safety.map(|s| offers::safety_words(s).to_string()).unwrap_or_default()),
+            TEST_PULSE => input(r.test_pulse.as_ref().map(test_pulse::words).unwrap_or_default()),
             SIGNAL => input(r.signal.as_ref().map(|s| s.label().to_string()).unwrap_or_default()),
             // Only a channel of a value stands for one.
             SCALE_MIN | SCALE_MAX | SCALE_UNIT if r.lacks_range() => Cell::NotApplicable,
@@ -517,12 +558,17 @@ impl TableSource for IoSource {
             (SIGNAL, Some(kind)) => offers::signals(kind),
             (SCALE_UNIT, Some(kind)) if kind.has_range() => offers::units(),
             (SAFETY, _) => offers::safety(),
+            (TEST_PULSE, _) => self.pulses.list(key.0),
             _ => ecad_widgets::pick::PickList::default(),
         }
     }
 
     fn own_value(&self, col: ColumnId, typed: &str) -> String {
-        if col == SCALE_UNIT { offers::own_unit(typed) } else { offers::own_signal(typed) }
+        match col {
+            SCALE_UNIT => offers::own_unit(typed),
+            TEST_PULSE => typed.to_string(),
+            _ => offers::own_signal(typed),
+        }
     }
 
     fn row_label(&self, key: IoKey, _: &ecad_widgets::table::Words) -> String {
@@ -532,9 +578,12 @@ impl TableSource for IoSource {
     }
 }
 
-/// The `plcchannel` line an edit of `col` in row `r` writes, or `None` when the
+/// The `plcchannel` or `testpulse` line an edit of `col` in row `r` writes, or `None` when the
 /// column is not set here or nothing would change.
 pub fn edit_line(r: &Row, col: ColumnId, value: &str) -> Option<String> {
+    if col == TEST_PULSE {
+        return test_pulse::set_line(r.slot, &On::Channels(&[r.channel]), r.test_pulse.as_ref(), value).ok();
+    }
     let field = match col {
         TEXT => Field::Text,
         PLC_VARIABLE => Field::Variable,
@@ -565,6 +614,10 @@ fn edit_lines(rows: &[&Row], of: &Row, col: ColumnId, value: &str) -> Option<Str
     let rows: Vec<&&Row> = rows.iter().filter(|r| r.slot == of.slot && (!is_signal || kind(r) == kind(of)) && (!is_range || r.has_range())).collect();
     if rows.len() < 2 {
         return None;
+    }
+    if col == TEST_PULSE {
+        let channels: Vec<u32> = rows.iter().map(|r| r.channel).collect();
+        return test_pulse::set_line(of.slot, &On::Channels(&channels), of.test_pulse.as_ref(), value).ok();
     }
     let channels = Some(rows.iter().map(|r| TextOrNumber::Number(r.channel.into())).collect());
     let mut p = PlcchannelParams { slot: of.slot.hex(), channels, ..PlcchannelParams::default() };
@@ -1261,11 +1314,15 @@ impl IoView {
             self.source.colours = colours;
             self.built = None;
         }
+        if moved {
+            self.source.pulses = std::rc::Rc::new(test_pulse::Offers::read(doc));
+        }
         if self.built != Some(serial) {
             let only = self.source.only();
             self.source = IoSource {
                 writable,
                 colours: self.source.colours.clone(),
+                pulses: std::mem::take(&mut self.source.pulses),
                 names,
                 per_page: self.source.per_page,
                 page: self.source.page,
@@ -1308,6 +1365,7 @@ impl IoView {
         }
         self.build_strip(doc, plc);
         if !touched.is_empty() {
+            self.source.offer_pulses();
             self.source.order(&slots);
             self.table.update(&self.source, Changed::Keys(touched));
         }

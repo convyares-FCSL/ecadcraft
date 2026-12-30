@@ -111,6 +111,9 @@ pub(crate) fn slot(t: &App, i: usize) -> Option<Detail> {
         let ask = crate::pages::project_panel::Action::Plc(c, crate::plc::menu::PlcDo::AddToProject);
         symbol.asks.push((tr!("pages.add_page.add_to_project"), ask));
     }
+    // What a CPU, a coupler or a communication slot is for is its networks.
+    let above = info.ty.as_ref().is_some_and(ecad_electrical::devices::network::is_on_networks);
+    let networks = Section { above, ..network_section(t, c) };
     Some(Detail {
         title: info.tag.clone(),
         subtitle: kind_line(tr!("inspector.layout_tab.slot"), &[&info.subtitle]),
@@ -119,7 +122,7 @@ pub(crate) fn slot(t: &App, i: usize) -> Option<Detail> {
             .then(|| (info.page.as_ref().map_or_else(|| tr!("cables.detail.page").to_string(), |(_, n, _)| n.clone()), Go::Symbols(head_reps))),
         slot: true,
         about: vec![About::Device(c)],
-        sections: vec![parts_section(Parts { owner: PartsOwner::Device(c), lines }), network_section(t, c), symbol],
+        sections: vec![parts_section(Parts { owner: PartsOwner::Device(c), lines }), networks, symbol],
         ..Detail::default()
     })
 }

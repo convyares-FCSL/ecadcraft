@@ -166,7 +166,7 @@ impl Points {
 }
 
 /// Which way the signal at point `role` of channel `i` of slot `c` runs: true for an output, none for no signal of a supply.
-fn is_output(doc: &Document, c: DeviceId, i: u32, role: ChannelRole) -> Option<bool> {
+pub(super) fn is_output(doc: &Document, c: DeviceId, i: u32, role: ChannelRole) -> Option<bool> {
     use ChannelRole as R;
     if u16::try_from(i).is_ok_and(|i| crate::plc::terminals::is_relay(doc, c, i)) {
         return None;
