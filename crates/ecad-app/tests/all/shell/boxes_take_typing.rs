@@ -40,7 +40,7 @@ fn a_box_beside_terminals_wires_and_potentials_takes_typing() {
     for (workspace, tab, read, set) in [
         (Workspace::Terminals, Tab::Strips, &["Level"][..], &["Position", "Terminal type"][..]),
         (Workspace::Wiring, Tab::Wires, &["From", "To", "Cable"], &["Number", "Potential", "Wire type", "Colour", "Size"]),
-        (Workspace::Wiring, Tab::Potentials, &["Name", "Kind", "Supply", "Prefix"], &[]),
+        (Workspace::Wiring, Tab::Potentials, &["Wires", "Current drawn"], &["Name", "Description", "Kind", "Supply", "Prefix"]),
     ] {
         h.state_mut().choose_workspace(workspace);
         h.state_mut().shell.state.set_tab(tab);

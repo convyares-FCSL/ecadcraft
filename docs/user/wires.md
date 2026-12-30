@@ -328,7 +328,7 @@ nets are numbered, and, when typed:
 
 - **Supply**: what feeds it, as people write it (`400/230 V 3~ 50 Hz`, `230 V 1~`, `24 V DC`, or `120/240 V 1~` for split phase). A
   negative line has its minus: `-15 V DC`. Typing `0 V DC` makes the row a DC 0 V. A volt drop uses the supply of the potentials of the wire or the cable's cores ([Circuits](circuits.md), "Volt drop").
-- **Kind**: what it is in a circuit. **Add potential** asks for it.
+- **Kind**: what it is in a circuit. It is filled in from the name where that says it, and you pick it where not.
 
   | Kind | What it is |
   | --- | --- |
@@ -342,6 +342,7 @@ nets are numbered, and, when typed:
   | **Control** | Feeds a control circuit |
   | **Signal** | Carries a signal: in no load list and no volt drop, and never a source |
   | **Safety** | Feeds a safety circuit. It can say its [test pulse](#test-pulses) |
+  | **Custom** | None of these: say what it is under **Description**. It counts as one that feeds loads, as with no kind |
 
   Whether a control or a safety potential is AC or DC is its **Supply**'s to say. Left blank, a potential counts as one that
   feeds loads. [Power](power.md) walks only the kinds that feed (phase, DC +, DC −, control and safety) and potentials with
@@ -485,13 +486,15 @@ unless you clear it, and the table shows which are cleared. A row about two pote
 others joined through it are still reported. Its volt drops are still worked out and shown. A release names the potentials
 left out, beside the checks that are off ([Checks](checks.md)).
 
+**Properties** has the same values for the row picked, and you can type and pick them there too.
+
 **Wiring ▸ Potentials** shows the table as **Potentials**: Potential (its name), Description, Prefix, Numbered (a toggle), Supply, Supply from (`none`, `Incoming supply` or `Own`), Protected at, Check (a tick), Current drawn, Wire type, Colour, Smallest size, Line pattern, Name at open ends (a toggle), Kind (picked from the list above or
 `none`, which is not known: Up and Down step through them, Enter sets one) and Fed by (a tag). Each cell writes at once, one undo step each: select
 a cell and type (or Enter, F2 or a double-click first), then Enter. A refusal shows under the cell. Editing a name renames the
 potential (below); a name already in the table asks `24V is a potential already. Merge 24VDC into it?` with
-**Merge** and **Cancel**, and says that arrows of the two names become one net. The ribbon's **Add potential** opens a name field: Enter then
-asks what it is in a circuit (one of the kinds above, or left blank; Enter again takes the one its name suggests) and adds the row (numbered, no prefix), Esc
-or a click elsewhere while naming it adds nothing. **Remove** drops the selected row and leaves nothing selected. When the
+**Merge** and **Cancel**, and says that arrows of the two names become one net. The ribbon's **Add potential** adds a row
+at once, its name ready to type. Enter names it and fills in what the name says: the kind, the supply and the prefix (`48V-`). A line over the
+table tells you what was filled in; change what does not fit. A name that says nothing leaves the kind blank. Esc leaves the row as `New`. **Remove** drops the selected row and leaves nothing selected. When the
 project cannot be changed here (a release, or writes off), the table is read only and the ribbon's Add
 potential and Remove say why. A Checks row about a potential's supply offers **Open
 potentials**, which opens this table.
@@ -868,7 +871,7 @@ For a script or an agent, or typed in the [command window](drawing.md#the-comman
   `{"name", "prefix", "numbered"?, "supply"?, "follows_incoming"?, "checked"?, "name_at_ends"?, "kind"?, "fed_by"?, "protected_at"?, "wire_type"?, "colour"?, "smallest_size"?, "look"?, "test_pulse"?, "description"?}`
   (`fed_by` is a tag such as `-G01`). `"follows_incoming": true` takes the incoming supply, with `supply` left out;
   `"checked": false` leaves the potential out of the checks. `kind` is `phase`, `neutral`, `dc_plus`, `dc_minus`, `dc_0v`, `earth`, `pen`,
-  `control`, `signal` or `safety`. `look` is `{"line_colour"?, "line_type"?, "line_weight"?, "label_rule"?, "label_form"?}`, and
+  `control`, `signal`, `safety` or `custom`. `look` is `{"line_colour"?, "line_type"?, "line_weight"?, "label_rule"?, "label_form"?}`, and
   `test_pulse` is `{"name": "T1", "from"?: "-K3"}`, on a safety potential only.
 - **Test pulses:** `testpulse {"device":"-K3","point":"S11","use":"gives","name":"T1"}`,
   `testpulse {"device":"-N01S02","channel":3,"use":"expects","name":"T1","from":"-K3"}` (`"channels":[3,4]` for several); without `use` it takes what was said off.

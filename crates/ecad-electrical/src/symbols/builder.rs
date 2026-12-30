@@ -30,6 +30,8 @@ pub type Points = Bounded<PointParam, 0, MAX_POINTS>;
 pub type Slots = Bounded<SlotParam, 0, MAX_SLOTS>;
 /// The bridges of a symbol: lists of point keys.
 pub type Bridges = Bounded<Bounded<String, 0, MAX_POINTS>, 0, MAX_POINTS>;
+/// The states of a symbol: a file record, read when the content is checked.
+pub type States = Map<String, Value>;
 /// Representation IDs of placed copies.
 pub type Copies = Bounded<RepresentationId, 0, MAX_COPIES>;
 
@@ -114,6 +116,7 @@ pub struct ContentFields {
     pub slots: Option<Slots>,
     pub defaults: Option<BTreeMap<String, String>>,
     pub bridges: Option<Bridges>,
+    pub states: Option<States>,
 }
 
 impl ContentFields {
@@ -124,9 +127,15 @@ impl ContentFields {
     pub fn content(self) -> Result<Content, CmdError> {
         let mut graphics = Vec::new();
         for m in self.graphics.map(|b| b.0).unwrap_or_default() {
-            let rec: ecad_file::records::Primitive =
-                serde_json::from_value(Value::Object(m)).map_err(|e| CmdError::input(format!("A shape could not be read: {e}")))?;
-            graphics.push(ecad_model::Primitive::from(rec));
+            // Read as the one it is, so that what is wrong with it is named.
+            let in_states = m.contains_key("hidden_in");
+            let value = Value::Object(m);
+            let rec = if in_states {
+                serde_json::from_value(value).map(ecad_file::records::Graphic::Hidden)
+            } else {
+                serde_json::from_value(value).map(ecad_file::records::Graphic::Shape)
+            };
+            graphics.push(rec.map_err(|e| CmdError::input(format!("A shape could not be read: {e}")))?.into());
         }
         let points = self.points.map(|b| b.0).unwrap_or_default().into_iter().map(|p| PointInput {
             key: p.key.map(|k| match k {
@@ -155,7 +164,9 @@ impl ContentFields {
             },
             rotation: s.rotation.map(Radians::from).unwrap_or_default(),
         });
-        rules::content(ContentInput {
+        let states = self.states.map(|m| serde_json::from_value::<ecad_file::records::SymbolStates>(Value::Object(m)));
+        let states = states.transpose().map_err(|e| CmdError::input(format!("The states could not be read: {e}")))?;
+        let content = rules::content(ContentInput {
             name: self.name,
             key: self.key,
             graphics,
@@ -163,7 +174,8 @@ impl ContentFields {
             slots: slots.collect(),
             defaults: self.defaults.unwrap_or_default(),
             bridges: self.bridges.map(|b| b.0.into_iter().map(|g| g.0).collect()),
-        })
+        })?;
+        Ok(Content { states: states.map(Into::into), ..content })
     }
 }
 
@@ -192,6 +204,12 @@ pub struct NewParams {
     /// Groups of point keys joined inside the device (absent: as the symbol it is made from joins them).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bridges: Option<Bridges>,
+    /// What it can be drawn as while a circuit is tried: `{"list": [{"key": "on", "name": "On", "when": "worked"}], "only_in": [{"states": ["on"],
+    /// "graphic": <shape>}]}`. `when` is `worked`, `tripped` or `{"position": 1}`, and `function` names a further function of it. A shape of
+    /// `graphics` that a state hides is `{"graphic": <shape>, "hidden_in": ["on"]}`. No two states of one function can hold at once. Left out:
+    /// as they were.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub states: Option<States>,
     /// What its tag prefix stands for in the project's words, for every symbol with that letter (`Contactors and relays`;
     /// blank: nothing).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -229,6 +247,12 @@ pub struct ImpactParams {
     /// Groups of point keys joined inside the device (absent: as the symbol it is made from joins them).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bridges: Option<Bridges>,
+    /// What it can be drawn as while a circuit is tried: `{"list": [{"key": "on", "name": "On", "when": "worked"}], "only_in": [{"states": ["on"],
+    /// "graphic": <shape>}]}`. `when` is `worked`, `tripped` or `{"position": 1}`, and `function` names a further function of it. A shape of
+    /// `graphics` that a state hides is `{"graphic": <shape>, "hidden_in": ["on"]}`. No two states of one function can hold at once. Left out:
+    /// as they were.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub states: Option<States>,
     /// Also the copies of an edited built-in.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub builtins: Option<bool>,
@@ -262,6 +286,12 @@ pub struct EditParams {
     /// Groups of point keys joined inside the device (absent: as the symbol it is made from joins them).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bridges: Option<Bridges>,
+    /// What it can be drawn as while a circuit is tried: `{"list": [{"key": "on", "name": "On", "when": "worked"}], "only_in": [{"states": ["on"],
+    /// "graphic": <shape>}]}`. `when` is `worked`, `tripped` or `{"position": 1}`, and `function` names a further function of it. A shape of
+    /// `graphics` that a state hides is `{"graphic": <shape>, "hidden_in": ["on"]}`. No two states of one function can hold at once. Left out:
+    /// as they were.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub states: Option<States>,
     /// What its tag prefix stands for in the project's words, for every symbol with that letter (`Contactors and relays`;
     /// blank: nothing).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -423,6 +453,7 @@ impl Generic for Symbolnew {
             slots: p.slots,
             defaults: p.defaults,
             bridges: p.bridges,
+            states: p.states,
         };
         let content = fields.content()?;
         let plan = rules::plan_new(cx.doc, cx.ids, &content, p.from)?;
@@ -445,6 +476,7 @@ impl Generic for Symbolimpact {
             slots: p.slots,
             defaults: p.defaults,
             bridges: p.bridges,
+            states: p.states,
         };
         let content = fields.content()?;
         let builtins = p.builtins.unwrap_or(false);
@@ -480,6 +512,7 @@ impl Generic for Symboledit {
             slots: p.slots,
             defaults: p.defaults,
             bridges: p.bridges,
+            states: p.states,
         };
         let content = fields.content()?;
         let update = Update::or_all(p.update.map(|u| u.0));

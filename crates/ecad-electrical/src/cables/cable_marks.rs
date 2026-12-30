@@ -165,7 +165,7 @@ fn wide_screen(span: f64) -> Result<Definition, CmdError> {
     let bad = |e: String| CmdError::refused(format!("The screen could not be prepared ({e})."));
     let half = span / 2.0 + WIDE_PAST;
     let dashes = crate::cables::marks::oval_dashes(half, WIDE_HALF);
-    let graphics = dashes.into_iter().map(|vertices| Primitive::Polyline { vertices, closed: false, bulges: Default::default() }).collect();
+    let graphics = dashes.into_iter().map(|vertices| Primitive::Polyline { vertices, closed: false, bulges: Default::default() }.into()).collect();
     let name = ecad_model::DefinitionName::new("Cable screen, several cores").map_err(|e| bad(e.to_string()))?;
     let mut d = Definition { graphics, ..Definition::new(name) };
     let content_hash = ecad_file::definition_hash(&d).map_err(|e| bad(e.to_string()))?;
@@ -430,8 +430,8 @@ fn earthed_marks(doc: &Document, idx: &PageIndex<'_>, cable: CableId, marks: &[P
 }
 
 /// The bounding box of a symbol's drawing in its own frame.
-fn extent(graphics: &[Primitive]) -> Option<(Pt, Pt)> {
-    ecad_model::geometry::geom::extents(graphics)
+fn extent(graphics: &[ecad_model::Graphic]) -> Option<(Pt, Pt)> {
+    ecad_model::geometry::geom::extents(graphics.iter().map(|g| &g.shape))
 }
 
 /// A point of the page in the frame of placement `pl`.

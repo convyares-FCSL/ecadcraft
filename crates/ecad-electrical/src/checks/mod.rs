@@ -785,6 +785,7 @@ fn pages_drawn_on(doc: &Document, effect: &Effect<'_>) -> Vec<PageId> {
         | Effect::PanelItem { .. }
         | Effect::Underlay { .. }
         | Effect::Image { .. }
+        | Effect::Attachment { .. }
         | Effect::PlacedImage { .. } => Vec::new(),
     }
 }
@@ -1337,6 +1338,8 @@ impl Scope {
             Effect::PanelItem { .. } | Effect::Underlay { .. } => {}
             // The rows of lost pictures say what the images are called and where they are.
             Effect::Image { .. } | Effect::PlacedImage { .. } => self.images = true,
+            // No check reads a test.
+            Effect::Attachment { .. } => {}
             // The project's default context for every device (rare).
             Effect::Project { before, after } => {
                 use crate::locations::designations::{Aspect, default_key};

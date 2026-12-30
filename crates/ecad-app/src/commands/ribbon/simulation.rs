@@ -48,8 +48,10 @@ pub enum SimulationRun {
     SaveTest,
     /// Every test in one file.
     SaveAll,
-    /// Keep the test in the project. Not built: the button is grey and says so.
+    /// Keep the test in the project, or save a changed one there. On Settings: those.
     AddToProject,
+    /// Take it out of the project again. It stays on this computer.
+    TakeOut,
     /// Write the PDF of what Results shows; from anywhere else, go there.
     ExportTests,
     /// What Results shows, as a file.
@@ -87,7 +89,8 @@ impl SimulationRun {
             | SimulationRun::SaveAll
             | SimulationRun::ExportTests
             | SimulationRun::SaveResult => Window("the person's own tests, kept by the window; an agent gives its tests to simulate"),
-            SimulationRun::AddToProject => Window("not built: the button is grey and says why"),
+            SimulationRun::TakeOut => Reach::Command("removetest"),
+            SimulationRun::AddToProject => Reach::Command("addtest"),
         }
     }
 }
@@ -165,14 +168,12 @@ const TRY: Group = g(
 );
 const LOAD: Button = run("simulation.script.load", Icon::Folder, SimulationRun::LoadTests);
 const SAVE: Button = run("simulation.script.save", Icon::Save, SimulationRun::SaveTest);
+const ADD_TO_PROJECT: Button = run("pages.add_page.add_to_project", Icon::NewPage, SimulationRun::AddToProject);
+const TAKE_OUT: Button = run("simulation.tests.take_out", Icon::Minus, SimulationRun::TakeOut);
 const SAVE_ALL: Button = run("simulation.ribbon.save_all", Icon::Share, SimulationRun::SaveAll);
 
 /// Simulation ▸ Manage, on Tests.
-const MANAGE: &[Group] = &[
-    THIS_TEST,
-    TRY,
-    g("developer.debugger.file", 1, &[LOAD, SAVE, SAVE_ALL, run("pages.add_page.add_to_project", Icon::NewPage, SimulationRun::AddToProject)], &[]),
-];
+const MANAGE: &[Group] = &[THIS_TEST, TRY, g("developer.debugger.file", 1, &[LOAD, SAVE, SAVE_ALL, ADD_TO_PROJECT, TAKE_OUT], &[])];
 
 /// The same on Results.
 pub const MANAGE_RESULTS: &[Group] = &[
@@ -189,4 +190,4 @@ pub const MANAGE_RESULTS: &[Group] = &[
 ];
 
 /// The same on Settings.
-pub const MANAGE_SETTINGS: &[Group] = &[THIS_TEST, TRY, g("developer.debugger.file", 1, &[LOAD, SAVE, SAVE_ALL], &[])];
+pub const MANAGE_SETTINGS: &[Group] = &[THIS_TEST, TRY, g("developer.debugger.file", 1, &[LOAD, SAVE, SAVE_ALL, ADD_TO_PROJECT, TAKE_OUT], &[])];

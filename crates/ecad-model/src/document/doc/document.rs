@@ -58,6 +58,9 @@ pub struct Document {
     /// The images kept in the project; their bytes are assets.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub(crate) images: BTreeMap<crate::naming::id::ImageId, crate::objects::image::Image>,
+    /// The attachments kept in the project; their bytes are assets.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub(crate) attachments: BTreeMap<crate::naming::id::AttachmentId, crate::objects::attachment::Attachment>,
     /// The images placed on pages.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub(crate) placed_images: BTreeMap<crate::naming::id::PlacedImageId, crate::objects::image::PlacedImage>,
@@ -144,6 +147,8 @@ pub(super) struct DocumentData {
     #[serde(default)]
     images: BTreeMap<crate::naming::id::ImageId, crate::objects::image::Image>,
     #[serde(default)]
+    attachments: BTreeMap<crate::naming::id::AttachmentId, crate::objects::attachment::Attachment>,
+    #[serde(default)]
     placed_images: BTreeMap<crate::naming::id::PlacedImageId, crate::objects::image::PlacedImage>,
     #[serde(default)]
     device_links: BTreeMap<crate::naming::id::LinkId, crate::objects::user::DeviceLink>,
@@ -196,6 +201,7 @@ impl From<DocumentData> for Document {
             panel_items,
             underlays,
             images,
+            attachments,
             placed_images,
             device_links,
             ignored,
@@ -231,6 +237,7 @@ impl From<DocumentData> for Document {
             panel_items,
             underlays,
             images,
+            attachments,
             placed_images,
             device_links,
             ignored,
@@ -277,6 +284,7 @@ impl PartialEq for Document {
             panel_items,
             underlays,
             images,
+            attachments,
             placed_images,
             device_links,
             ignored,
@@ -314,6 +322,7 @@ impl PartialEq for Document {
             && *panel_items == other.panel_items
             && *underlays == other.underlays
             && *images == other.images
+            && *attachments == other.attachments
             && *placed_images == other.placed_images
             && *device_links == other.device_links
             && *ignored == other.ignored
@@ -361,6 +370,8 @@ pub struct DocumentParts {
     pub underlays: BTreeMap<crate::naming::id::UnderlayId, crate::objects::underlay::Underlay>,
     /// The images kept in the project.
     pub images: BTreeMap<crate::naming::id::ImageId, crate::objects::image::Image>,
+    /// The attachments kept in the project.
+    pub attachments: BTreeMap<crate::naming::id::AttachmentId, crate::objects::attachment::Attachment>,
     /// The images placed on pages.
     pub placed_images: BTreeMap<crate::naming::id::PlacedImageId, crate::objects::image::PlacedImage>,
     /// The typed links between devices.
@@ -440,6 +451,7 @@ impl Document {
             panel_items,
             underlays,
             images,
+            attachments,
             placed_images,
             device_links,
             ignored,
@@ -475,6 +487,7 @@ impl Document {
             panel_items,
             underlays,
             images,
+            attachments,
             placed_images,
             device_links,
             ignored,
@@ -518,6 +531,7 @@ impl Document {
             panel_items,
             underlays,
             images,
+            attachments,
             placed_images,
             device_links,
             ignored,
@@ -556,6 +570,7 @@ impl Document {
             panel_items,
             underlays,
             images,
+            attachments,
             placed_images,
             device_links,
             ignored,
@@ -683,11 +698,23 @@ impl Document {
         &self.images
     }
 
+    /// The attachments kept in the project; their bytes are assets.
+    pub fn attachments(&self) -> &BTreeMap<crate::naming::id::AttachmentId, crate::objects::attachment::Attachment> {
+        &self.attachments
+    }
+
+    /// The setup that the tests of the simulation share, where one is kept.
+    pub fn simulation_setup(&self) -> Option<(crate::naming::id::AttachmentId, &crate::objects::attachment::Attachment)> {
+        let kind = crate::objects::attachment::AttachmentKind::SimulationSetup;
+        self.attachments.iter().find(|(_, x)| x.kind == kind).map(|(id, x)| (*id, x))
+    }
+
     /// The pictures its objects name in the file's `assets` table: the images' bytes and the part views of panels from 3D.
     /// One that is lost there leaves the project as it is.
     pub fn pictures(&self) -> std::collections::BTreeSet<crate::objects::underlay::AssetHash> {
         let mut out = self.part_views();
         out.extend(self.images.values().map(|i| i.hash));
+        out.extend(self.attachments.values().map(|x| x.hash));
         out
     }
 

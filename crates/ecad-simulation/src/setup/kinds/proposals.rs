@@ -18,9 +18,9 @@ use ecad_model::naming::words::is_digits;
 use ecad_model::objects::devices::PoleKind;
 use ecad_model::{ConnectionPointId, DeviceId, DeviceType, Document, Polarity, Subject};
 
-use super::super::super::kinds::{built_in_of, symbol_name};
+use super::super::super::kinds::{Says, symbol_name};
 use super::super::super::names::{device_called, held_device};
-use super::{GivenKind, GivenWay, KindName, Of, Role, WayMoves};
+use super::{FunctionKind, GivenKind, GivenWay, Of, PointUse, WayMoves};
 use ecad_electrical::circuits::trace::contact_points;
 
 /// The marks of a device's points, but for its earth.
@@ -133,32 +133,32 @@ impl Marks {
         self.contacts().get(&TRIP).is_some_and(|units| units.contains(&5) || units.contains(&7))
     }
 
-    fn ways(&self, is: KindName) -> Vec<GivenWay> {
+    fn ways(&self, is: FunctionKind) -> Vec<GivenWay> {
         let pole = |points: Vec<String>, kind: PoleKind, moves: WayMoves| GivenWay { pole: kind, points, power: true, moves, closed_in: Vec::new() };
         let mut out: Vec<GivenWay> = match is {
-            KindName::OverloadRelay => self.power().into_iter().map(|p| pole(p, PoleKind::Nc, WayMoves::Never)).collect(),
-            KindName::Disconnect
-            | KindName::Breaker
-            | KindName::Fuse
-            | KindName::ResidualCurrentDevice
-            | KindName::Switch
-            | KindName::Relay
-            | KindName::LatchingRelay
-            | KindName::PulseRelay => self.power().into_iter().map(|p| pole(p, PoleKind::No, WayMoves::WithDevice)).collect(),
-            KindName::Button | KindName::Selector | KindName::Sensor | KindName::Timer | KindName::SafetyRelay => Vec::new(),
-            KindName::Passthrough
-            | KindName::SwitchedSensor
-            | KindName::Transmitter
-            | KindName::PowerSupply
-            | KindName::Lamp
-            | KindName::Motor
-            | KindName::Load
-            | KindName::Drive
-            | KindName::ShuntRelease
-            | KindName::UndervoltageRelease => return Vec::new(),
+            FunctionKind::OverloadRelay => self.power().into_iter().map(|p| pole(p, PoleKind::Nc, WayMoves::Never)).collect(),
+            FunctionKind::Disconnect
+            | FunctionKind::Breaker
+            | FunctionKind::Fuse
+            | FunctionKind::ResidualCurrentDevice
+            | FunctionKind::Switch
+            | FunctionKind::Relay
+            | FunctionKind::LatchingRelay
+            | FunctionKind::PulseRelay => self.power().into_iter().map(|p| pole(p, PoleKind::No, WayMoves::WithDevice)).collect(),
+            FunctionKind::Button | FunctionKind::Selector | FunctionKind::Sensor | FunctionKind::Timer | FunctionKind::SafetyRelay => Vec::new(),
+            FunctionKind::Passthrough
+            | FunctionKind::SwitchedSensor
+            | FunctionKind::Transmitter
+            | FunctionKind::PowerSupply
+            | FunctionKind::Lamp
+            | FunctionKind::Motor
+            | FunctionKind::Load
+            | FunctionKind::Drive
+            | FunctionKind::ShuntRelease
+            | FunctionKind::UndervoltageRelease => return Vec::new(),
         };
-        let trips = matches!(is, KindName::Breaker | KindName::Fuse | KindName::OverloadRelay | KindName::ResidualCurrentDevice);
-        let delays = matches!(is, KindName::Timer | KindName::SafetyRelay);
+        let trips = matches!(is, FunctionKind::Breaker | FunctionKind::Fuse | FunctionKind::OverloadRelay | FunctionKind::ResidualCurrentDevice);
+        let delays = matches!(is, FunctionKind::Timer | FunctionKind::SafetyRelay);
         for (mut way, later) in self.contact_ways() {
             let of_trip = later && way.points.first().is_some_and(|p| p.starts_with('9') && p.len() == 2);
             way.moves = match (of_trip, later) {
@@ -174,40 +174,40 @@ impl Marks {
     }
 
     /// The points marked for `role` of a device that is `is`.
-    fn role(&self, is: KindName, role: Role) -> Option<Vec<String>> {
+    fn role(&self, is: FunctionKind, role: PointUse) -> Option<Vec<String>> {
         match role {
-            Role::Coil | Role::Set => self.coil(),
-            Role::Reset if is == KindName::SafetyRelay => self.reset(),
-            Role::Reset => None,
-            Role::Supply if is == KindName::SafetyRelay => self.coil().or_else(|| self.plus_minus()),
-            Role::Supply => self.plus_minus(),
-            Role::Input if is == KindName::Drive => self.all(&["L1", "L2", "L3"]).or_else(|| self.lines()),
-            Role::Input => self.lines(),
-            Role::Output if is == KindName::PowerSupply => self.plus_minus(),
-            Role::Output if is == KindName::Drive => self.first(&[&["U", "V", "W"], &["U1", "V1", "W1"]]),
+            PointUse::Coil | PointUse::Set => self.coil(),
+            PointUse::Reset if is == FunctionKind::SafetyRelay => self.reset(),
+            PointUse::Reset => None,
+            PointUse::Supply if is == FunctionKind::SafetyRelay => self.coil().or_else(|| self.plus_minus()),
+            PointUse::Supply => self.plus_minus(),
+            PointUse::Input if is == FunctionKind::Drive => self.all(&["L1", "L2", "L3"]).or_else(|| self.lines()),
+            PointUse::Input => self.lines(),
+            PointUse::Output if is == FunctionKind::PowerSupply => self.plus_minus(),
+            PointUse::Output if is == FunctionKind::Drive => self.first(&[&["U", "V", "W"], &["U1", "V1", "W1"]]),
             // Which of its inputs does what no mark says alike.
-            Role::Enable | Role::SpeedSignal | Role::Direction | Role::SafeStop => None,
-            Role::Output => None,
-            Role::Feedback => self.feedback(),
-            Role::Points => match is {
-                KindName::Motor => self.phases().or_else(|| self.coil()),
-                KindName::Lamp => self.all(&["X1", "X2"]).or_else(|| self.plus_minus()),
-                KindName::Load => self.coil().or_else(|| self.all(&["X1", "X2"])).or_else(|| self.plus_minus()),
+            PointUse::Enable | PointUse::SpeedSignal | PointUse::Direction | PointUse::SafeStop => None,
+            PointUse::Output => None,
+            PointUse::Feedback => self.feedback(),
+            PointUse::Points => match is {
+                FunctionKind::Motor => self.phases().or_else(|| self.coil()),
+                FunctionKind::Lamp => self.all(&["X1", "X2"]).or_else(|| self.plus_minus()),
+                FunctionKind::Load => self.coil().or_else(|| self.all(&["X1", "X2"])).or_else(|| self.plus_minus()),
                 _ => None,
             },
         }
     }
 
     /// What a device that is `is` has in it beside that.
-    fn also(&self, of: &Of, is: KindName) -> Vec<GivenKind> {
-        let trips = matches!(is, KindName::Breaker | KindName::ResidualCurrentDevice);
-        let by_hand = matches!(is, KindName::Button | KindName::Switch | KindName::Selector);
+    fn also(&self, of: &Of, is: FunctionKind) -> Vec<GivenKind> {
+        let trips = matches!(is, FunctionKind::Breaker | FunctionKind::ResidualCurrentDevice);
+        let by_hand = matches!(is, FunctionKind::Button | FunctionKind::Switch | FunctionKind::Selector);
         let known = [
-            (by_hand, KindName::Lamp, Role::Points, ["X1", "X2"]),
-            (trips, KindName::ShuntRelease, Role::Coil, ["C1", "C2"]),
-            (trips, KindName::UndervoltageRelease, Role::Coil, ["D1", "D2"]),
+            (by_hand, FunctionKind::Lamp, PointUse::Points, ["X1", "X2"]),
+            (trips, FunctionKind::ShuntRelease, PointUse::Coil, ["C1", "C2"]),
+            (trips, FunctionKind::UndervoltageRelease, PointUse::Coil, ["D1", "D2"]),
         ];
-        let made = |(_, is, role, marks): (bool, KindName, Role, [&str; 2])| {
+        let made = |(_, is, role, marks): (bool, FunctionKind, PointUse, [&str; 2])| {
             let points = self.all(&marks)?;
             let mut form = GivenKind::new(of.clone(), is);
             form.points.insert(role, points);
@@ -217,17 +217,17 @@ impl Marks {
     }
 
     /// How well the marks fit a kind; 0: it cannot be that.
-    fn fits(&self, is: KindName) -> u32 {
+    fn fits(&self, is: FunctionKind) -> u32 {
         let (coil, channels, power) = (self.coil().is_some(), !self.channels().is_empty(), self.power().len());
         let contacts = self.contact_ways();
         let (has_contacts, later) = (!contacts.is_empty(), contacts.iter().any(|(_, later)| *later));
         let (fed, lines) = (self.plus_minus().is_some(), self.lines().is_some());
         let least = match is {
-            KindName::SafetyRelay => 6,
-            KindName::Drive => 5,
+            FunctionKind::SafetyRelay => 6,
+            FunctionKind::Drive => 5,
             // They are in a breaker, and no device.
-            KindName::ShuntRelease | KindName::UndervoltageRelease => return 0,
-            KindName::PowerSupply | KindName::LatchingRelay | KindName::SwitchedSensor => 3,
+            FunctionKind::ShuntRelease | FunctionKind::UndervoltageRelease => return 0,
+            FunctionKind::PowerSupply | FunctionKind::LatchingRelay | FunctionKind::SwitchedSensor => 3,
             _ => 2,
         };
         if self.count < least {
@@ -236,33 +236,33 @@ impl Marks {
         let (alone, two) = (has_contacts && !coil && !channels && power == 0, self.count == 2);
         let poles = power > 0 && !coil;
         let when = |is_so: bool, fit: u32| if is_so { fit } else { 1 };
-        let drives = lines && self.role(KindName::Drive, Role::Output).is_some();
+        let drives = lines && self.role(FunctionKind::Drive, PointUse::Output).is_some();
         match is {
-            KindName::SafetyRelay => when(channels, 9),
-            KindName::Drive => when(drives, 9),
-            KindName::ShuntRelease | KindName::UndervoltageRelease => 0,
-            KindName::Motor => when(self.phases().is_some(), if drives { 2 } else { 9 }),
-            KindName::PowerSupply => when(fed && lines, 9),
-            KindName::OverloadRelay => when(poles && self.trips(), 8),
-            KindName::Timer => when(coil, if later { 8 } else { 5 }),
-            KindName::Relay => when(coil, 7),
-            KindName::LatchingRelay => when(coil, 4),
-            KindName::PulseRelay => when(coil, 3),
-            KindName::Breaker => when(poles, if self.trips() { 7 } else { 5 }),
-            KindName::Disconnect => when(poles, 6),
-            KindName::Fuse => when(poles && power == 1, 4),
-            KindName::ResidualCurrentDevice => when(poles, 3),
+            FunctionKind::SafetyRelay => when(channels, 9),
+            FunctionKind::Drive => when(drives, 9),
+            FunctionKind::ShuntRelease | FunctionKind::UndervoltageRelease => 0,
+            FunctionKind::Motor => when(self.phases().is_some(), if drives { 2 } else { 9 }),
+            FunctionKind::PowerSupply => when(fed && lines, 9),
+            FunctionKind::OverloadRelay => when(poles && self.trips(), 8),
+            FunctionKind::Timer => when(coil, if later { 8 } else { 5 }),
+            FunctionKind::Relay => when(coil, 7),
+            FunctionKind::LatchingRelay => when(coil, 4),
+            FunctionKind::PulseRelay => when(coil, 3),
+            FunctionKind::Breaker => when(poles, if self.trips() { 7 } else { 5 }),
+            FunctionKind::Disconnect => when(poles, 6),
+            FunctionKind::Fuse => when(poles && power == 1, 4),
+            FunctionKind::ResidualCurrentDevice => when(poles, 3),
             // Several contacts that all open are an emergency stop more often than anything else.
-            KindName::Switch => when(alone, if contacts.len() > 1 && contacts.iter().all(|(w, _)| w.pole == PoleKind::Nc) { 8 } else { 5 }),
-            KindName::Button => when(alone, 7),
-            KindName::Sensor => when(alone, 6),
-            KindName::Selector => when(alone, 4),
-            KindName::SwitchedSensor => when(fed && !lines && !coil, 8),
-            KindName::Transmitter => when(fed && !lines && !coil, 6),
-            KindName::Lamp => when(two, if self.has("X1") && self.has("X2") { 8 } else { 3 }),
+            FunctionKind::Switch => when(alone, if contacts.len() > 1 && contacts.iter().all(|(w, _)| w.pole == PoleKind::Nc) { 8 } else { 5 }),
+            FunctionKind::Button => when(alone, 7),
+            FunctionKind::Sensor => when(alone, 6),
+            FunctionKind::Selector => when(alone, 4),
+            FunctionKind::SwitchedSensor => when(fed && !lines && !coil, 8),
+            FunctionKind::Transmitter => when(fed && !lines && !coil, 6),
+            FunctionKind::Lamp => when(two, if self.has("X1") && self.has("X2") { 8 } else { 3 }),
             // A coil that moves no contact of its own is a valve more often than a relay.
-            KindName::Load => when(two, if coil { 8 } else { 4 }),
-            KindName::Passthrough => 2,
+            FunctionKind::Load => when(two, if coil { 8 } else { 4 }),
+            FunctionKind::Passthrough => 2,
         }
     }
 }
@@ -272,37 +272,37 @@ const TRIP: u32 = 9;
 
 /// The kinds device `c` can be, the likeliest first: the list a person picks from. None for a slot of a PLC, and for a device with less
 /// than two points.
-pub fn can_be(doc: &Document, c: DeviceId) -> Vec<KindName> {
+pub fn can_be(doc: &Document, c: DeviceId) -> Vec<FunctionKind> {
     use ecad_model::Word;
     if matches!(doc.devices().get(&c).map(|d| &d.device_type), None | Some(DeviceType::PlcSlot(_) | DeviceType::PlcNode(_))) {
         return Vec::new();
     }
     let marks = Marks::of(doc, c);
-    let mut fit: Vec<(u32, KindName)> = KindName::ALL.iter().map(|is| (marks.fits(*is), *is)).filter(|(fit, _)| *fit > 0).collect();
+    let mut fit: Vec<(u32, FunctionKind)> = FunctionKind::ALL.iter().map(|is| (marks.fits(*is), *is)).filter(|(fit, _)| *fit > 0).collect();
     fit.sort_by_key(|(fit, is)| (std::cmp::Reverse(*fit), *is));
     fit.into_iter().map(|(_, is)| is).collect()
 }
 
 /// The form for device `c` as a device of kind `is`, filled in as far as its marks say. `None`: they say nothing for that kind.
-pub fn proposal(doc: &Document, c: DeviceId, is: KindName) -> Option<GivenKind> {
-    use super::{Takes, Told};
+pub fn proposal(doc: &Document, c: DeviceId, is: FunctionKind) -> Option<GivenKind> {
+    use super::{Asks, Takes, Told};
     use ecad_model::Word;
     let marks = Marks::of(doc, c);
     let mut form = GivenKind::new(named(doc, c)?, is);
     let takes = is.takes();
     let has = |what: Takes| takes.must.contains(&what) || takes.may.contains(&what);
-    for role in Role::ALL.iter().filter(|role| has(Takes::Points(**role))) {
+    for role in PointUse::ALL.iter().filter(|role| has(Takes::Points(**role))) {
         form.points.extend(marks.role(is, *role).map(|points| (*role, points)));
     }
     if has(Takes::Told(Told::Channels)) {
         form.channels = marks.channels();
     }
-    if is == KindName::SafetyRelay
-        && let Some([end]) = form.points.get(&Role::Reset).map(Vec::as_slice)
+    if is == FunctionKind::SafetyRelay
+        && let Some([end]) = form.points.get(&PointUse::Reset).map(Vec::as_slice)
         && let Some(other) = loop_back(doc, c, end)
     {
         let both = vec![other, end.clone()];
-        form.points.insert(Role::Reset, both);
+        form.points.insert(PointUse::Reset, both);
     }
     form.ways = marks.ways(is);
     form.also = marks.also(&form.of, is);
@@ -338,7 +338,7 @@ fn loop_back(doc: &Document, c: DeviceId, end: &str) -> Option<String> {
 /// What a kind of device `c` is given for.
 pub fn named(doc: &Document, c: DeviceId) -> Option<Of> {
     let shown = doc.representations_of(Subject::Device(c)).map(|(_, r)| r);
-    let own = shown.filter(|r| built_in_of(doc, r).is_none()).find_map(|r| Some((symbol_name(doc, r)?, r)));
+    let own = shown.filter(|r| Says::of(doc, r).is_none_or(|says| !says.is_built_in)).find_map(|r| Some((symbol_name(doc, r)?, r)));
     let points = |of: &mut dyn Iterator<Item = ecad_model::ConnectionPointId>| of.collect::<BTreeSet<_>>();
     let all = points(&mut doc.connection_points_of(c).map(|(t, _)| t));
     match own {

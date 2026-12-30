@@ -72,7 +72,7 @@ impl App {
 /// What `d` draws, turned a quarter: an arrow's own symbol points down.
 fn pointing_right(d: &Definition) -> Definition {
     let turned = Placement { origin: Pt::new(0.0, 0.0), rotation: Radians::from(Degrees(90.0)), mirror: false, scale: 1.0 };
-    let graphics = d.graphics.iter().filter_map(|g| ecad_model::geometry::geom::placed(g, &turned)).collect();
+    let graphics = d.graphics.iter().filter_map(|g| ecad_model::geometry::geom::placed(&g.shape, &turned)).map(Into::into).collect();
     Definition { graphics, ..Definition::new(d.name.clone()) }
 }
 

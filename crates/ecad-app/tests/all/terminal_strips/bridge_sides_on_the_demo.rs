@@ -46,7 +46,7 @@ fn bodies(d: &Document, page: PageId, s: DeviceId) -> Vec<Box2> {
         let (def, pl) = ecad_electrical::devices::tags::rep_definition(d, r).unwrap();
         let mut ps: Vec<Pt> = Vec::new();
         for g in &def.graphics {
-            match g {
+            match &g.shape {
                 Primitive::Line { a, b } => ps.extend([pl.apply(*a), pl.apply(*b)]),
                 Primitive::Polyline { vertices, .. } => ps.extend(vertices.iter().map(|v| pl.apply(*v))),
                 _ => {}

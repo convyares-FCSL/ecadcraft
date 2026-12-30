@@ -418,6 +418,8 @@ pub(crate) enum FieldOn {
     /// Terminals of a strip, by the row picked and their position labels, on one level: `terminalblocklabel`, `stripposition`
     /// and `setprop`.
     Terminals { row: crate::terminal_strips::plan::BlockKey, at: Vec<String>, level: u32 },
+    /// The value `col` of a potential, by its row in the project's table: written as the table writes it.
+    Potential { row: usize, col: ecad_widgets::table::ColumnId, id: Option<ecad_model::PotentialId> },
 }
 
 /// Whose fields the store holds.
@@ -430,6 +432,7 @@ pub(crate) enum FieldOwner {
     Terminal(crate::terminal_strips::plan::BlockKey),
     Designation(Aspect, u128),
     Wire(ecad_model::WireId),
+    Potential(usize, Option<ecad_model::PotentialId>),
 }
 
 impl FieldOn {
@@ -441,10 +444,19 @@ impl FieldOn {
             FieldOn::Cable(c) => FieldOwner::Cable(*c),
             FieldOn::Item(i) => FieldOwner::Item(*i),
             FieldOn::Terminals { row, .. } => FieldOwner::Terminal(*row),
+            FieldOn::Potential { row, id, .. } => FieldOwner::Potential(*row, *id),
         }
     }
 
-    /// The command line that sets `key` to `value` (an empty value clears it).
+    /// What sets `key` to `value` (an empty value clears it).
+    fn write(&self, key: &str, value: &str) -> Out {
+        match self {
+            FieldOn::Potential { row, col, .. } => Out::Potential(*row, *col, value.trim().to_string()),
+            _ => Out::Line(self.line(key, value)),
+        }
+    }
+
+    /// The command line that sets `key` to `value` (an empty value clears it); none for a potential, whose table has it.
     pub(crate) fn line(&self, key: &str, value: &str) -> String {
         let v = value.trim();
         let or_none = || if v.is_empty() { serde_json::Value::Null } else { serde_json::json!(v) };
@@ -475,6 +487,7 @@ impl FieldOn {
                 format!("enclosure {}", serde_json::Value::Object(params))
             }
             FieldOn::Terminals { row, at, level } => crate::terminal_strips::detail::line(row.0, at, *level, key, v),
+            FieldOn::Potential { .. } => String::new(),
             FieldOn::PanelPage(_, page) => format!("pageprops {}", serde_json::json!({"page": page.hex(), key: v})),
             FieldOn::Door(_, location, front) => {
                 let door = if v == "none" { "none" } else { front.as_str() };
@@ -701,7 +714,12 @@ fn with_user_fields(t: &mut App, mut d: Detail, device: Option<DeviceId>) -> Det
             FieldOn::Cable(c) => (Object::Cable, doc.cables().get(c).map(|x| &x.user)),
             FieldOn::Item(i) => (Object::Item, doc.loose_parts().get(i).map(|x| &x.user)),
             FieldOn::Enclosure(e, _) => (Object::PanelPart, doc.enclosures().get(e).map(|x| &x.user)),
-            FieldOn::PanelPage(..) | FieldOn::Door(..) | FieldOn::LocationOf(..) | FieldOn::Description(..) | FieldOn::Terminals { .. } => {
+            FieldOn::PanelPage(..)
+            | FieldOn::Door(..)
+            | FieldOn::LocationOf(..)
+            | FieldOn::Description(..)
+            | FieldOn::Terminals { .. }
+            | FieldOn::Potential { .. } => {
                 return Vec::new();
             }
         };
@@ -760,7 +778,7 @@ fn field_row(ui: &mut egui::Ui, f: &FieldEdit, section: &'static str, writable: 
             ui.add_enabled_ui(writable, |ui| ecad_widgets::control::Select::new(&mut now, &names, &f.label).show(ui)).inner
         });
         if let Some((value, _)) = f.choices.get(now).filter(|_| now != was) {
-            out.push(Out::Line(f.on.line(f.key, value)));
+            out.push(f.on.write(f.key, value));
             store.wrote = Some(section);
         }
         return;
@@ -777,7 +795,7 @@ fn field_row(ui: &mut egui::Ui, f: &FieldEdit, section: &'static str, writable: 
     });
     let done = r.lost_focus() || (r.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)));
     if done && e.1.trim() != e.0.trim() {
-        out.push(Out::Line(f.on.line(f.key, &e.1)));
+        out.push(f.on.write(f.key, &e.1));
         store.wrote = Some(section);
     }
 }

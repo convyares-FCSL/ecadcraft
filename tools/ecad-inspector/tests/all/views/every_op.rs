@@ -80,7 +80,7 @@ fn every_op_ledger() -> Ledger {
     let def: ecad_model::DefinitionId = ids.fresh();
     let def_v = Definition {
         name: "K".parse().unwrap(),
-        graphics: vec![Primitive::Circle { center: Pt::new(0.0, 0.0), radius: 2.0 }],
+        graphics: vec![Primitive::Circle { center: Pt::new(0.0, 0.0), radius: 2.0 }.into()],
         connection_points: vec![ConnectionPointDef {
             key: "1".parse().unwrap(),
             label: None,
@@ -342,6 +342,23 @@ EOF
             vec![Op::CreateImage { id: image_id, image: image("Logo") }, Op::CreatePlacedImage { id: placed_id, placed: on_page(30.0) }],
         )
         .unwrap();
+    // Two tests, their files kept too.
+    let kept_test = |name: &str| {
+        let text = format!(r#"{{"format":"ecad-tests/1","tests":[{{"test":"{name}","steps":[{{"wait_ms":100}}]}}]}}"#);
+        let hash = ecad_model::objects::attachment::AssetHash(ecad_file::schema::asset_hash(text.as_bytes()));
+        let bytes = text.len() as u64;
+        let asset = Asset { media: ecad_model::objects::attachment::MEDIA.into(), bytes: text.into_bytes().into() };
+        let kind = ecad_model::objects::attachment::AttachmentKind::Test;
+        (Box::new(ecad_model::Attachment { name: name.parse().unwrap(), kind, hash, bytes }), hash, asset)
+    };
+    let [pump, pump_later, fan, lamp] = ["Pump", "Pump, twice", "Fan", "Lamp"].map(|name| {
+        let (kept, hash, asset) = kept_test(name);
+        ledger.keep_asset(hash, asset);
+        kept
+    });
+    let (pump_id, fan_id): (ecad_model::AttachmentId, ecad_model::AttachmentId) = (ids.fresh(), ids.fresh());
+    let both = vec![Op::CreateAttachment { id: pump_id, attachment: pump.clone() }, Op::CreateAttachment { id: fan_id, attachment: fan.clone() }];
+    ledger.commit(Author::User, "tests", both).unwrap();
     let spare_image: ecad_model::ImageId = ids.fresh();
     ledger.commit(Author::User, "spare image", vec![Op::CreateImage { id: spare_image, image: image("Spare") }]).unwrap();
     let moved = line(page, layer, 7.0);
@@ -540,6 +557,9 @@ EOF
         Op::CreateImage { id: ids.fresh(), image: image("Photo") },
         Op::ModifyImage { id: image_id, before: image("Logo"), after: image("Mark") },
         Op::DeleteImage { id: spare_image, image: image("Spare") },
+        Op::CreateAttachment { id: ids.fresh(), attachment: lamp },
+        Op::ModifyAttachment { id: pump_id, before: pump, after: pump_later },
+        Op::DeleteAttachment { id: fan_id, attachment: fan },
         Op::CreatePlacedImage { id: ids.fresh(), placed: on_page(20.0) },
         Op::ModifyPlacedImage { id: placed_id, before: on_page(30.0), after: on_page(60.0) },
         Op::DeletePlacedImage { id: placed_id, placed: on_page(30.0) },

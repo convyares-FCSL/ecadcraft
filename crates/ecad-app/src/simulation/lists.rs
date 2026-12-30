@@ -4,8 +4,8 @@
 //! - A list holds only what a person put there, in their order, before the circuit runs or while it does. It is the same on every page.
 //! - It is kept for the project as the window's own state, by the ids of the project, so that it finds its things again after a rename. A
 //!   thing the drawing has no more is left out, and kept.
-//! - How a trial is set up, the rows of the graph, the speed, the step and what the page shows are kept the same way. Nothing of this is ever
-//!   in the project's file.
+//! - How a trial is set up, the rows of the graph, the speed, the step and what the page shows are kept the same way. Of this only the setup can
+//!   be in the project's file, where a person adds it ([`super::in_project`]).
 
 use std::collections::BTreeSet;
 use std::sync::Arc;

@@ -75,6 +75,7 @@ impl<'i> DerivedView<Inputs<'i>> for TreeFeed {
             | Effect::PanelItem { .. }
             | Effect::Underlay { .. }
             | Effect::Image { .. }
+            | Effect::Attachment { .. }
             | Effect::PlacedImage { .. }
             | Effect::Designation { .. }
             | Effect::Project { .. } => false,

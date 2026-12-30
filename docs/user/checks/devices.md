@@ -262,6 +262,23 @@ on page 101 is tagged -K06: `-K05 has contacts but no coil: nothing drawn works 
 
 **Settings.** None of its own.
 
+## Part and symbol say different kinds
+
+**What it means.** The part of a device says it is one kind of thing, a timer, and its symbol says another, a relay. The
+[simulation](../simulation.md) takes the part's, so the page can show something else than what is tried.
+
+**The rule.** A device is a row when its main part says a kind, a symbol of it says another, and the device itself says none.
+
+**What it leaves out.** A part or a symbol that says no kind, and figures that differ: a part of 8 s on a symbol of 5 s is 8 s.
+
+**Fine.** -K3 with a timer's part on a timer's symbol. **Not fine.** The same part on a relay's symbol: `-K3: its part says Timer, its symbol
+Coil with contacts; the part's holds`.
+
+**To put it right.** Draw it with a symbol of its kind, or choose another part. If one of the two is right for this device, say its kind on
+the device: that comes before both.
+
+**Settings.** None of its own.
+
 ## Outline of a device that is gone
 
 **What it means.** A frame on a page was drawn round one device, and that device is no longer in the project. Its label

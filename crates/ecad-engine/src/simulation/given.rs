@@ -11,14 +11,15 @@
 
 use ecad_electrical::devices::tags;
 use ecad_electrical::references::devices::classify::connection_point_points;
+use ecad_model::objects::behaviour::TimerFunction;
 use ecad_model::objects::devices::PoleKind;
 use ecad_model::{Definition, DeviceId, Representation, Subject};
 use ecad_simulation::held::Held;
-use ecad_simulation::model::{Names, Thing, TimerFunction};
+use ecad_simulation::model::{Names, Thing};
 use ecad_simulation::names::device_of;
 use ecad_simulation::read::wrong_kinds;
 use ecad_simulation::script::Wrong;
-use ecad_simulation::setup::kinds::{GivenKind, GivenWay, KindName, Of, WayMoves, can_be, named, proposal, symbol_name};
+use ecad_simulation::setup::kinds::{FunctionKind, GivenKind, GivenWay, Of, WayMoves, can_be, named, proposal, symbol_name};
 
 use super::drawn::Drawn;
 
@@ -37,7 +38,7 @@ pub struct Asked {
     /// What it is drawn with.
     pub drawn: Option<Definition>,
     /// What it can be, the likeliest first.
-    pub can_be: Vec<KindName>,
+    pub can_be: Vec<FunctionKind>,
 }
 
 /// How a device stands while its contacts are tried in the form.
@@ -122,7 +123,7 @@ impl Drawn {
     }
 
     /// The form for a device as one of kind `is`, filled in from the marks of its points, or empty where these say nothing.
-    pub fn first_form(&self, asked: &Asked, is: KindName) -> GivenKind {
+    pub fn first_form(&self, asked: &Asked, is: FunctionKind) -> GivenKind {
         let of = asked.symbol.as_ref().map_or_else(|| Of::Device(asked.held()), |(name, _)| Of::Symbol(name.clone()));
         proposal(self.doc(), asked.device, is).unwrap_or_else(|| GivenKind::new(of, is))
     }
@@ -157,6 +158,12 @@ impl Drawn {
 }
 
 impl Asked {
+    /// What its symbol says it is, as the project stores it.
+    pub fn stored(&self) -> Option<GivenKind> {
+        let (name, _) = self.symbol.as_ref()?;
+        GivenKind::of_symbol(&Of::Symbol(name.clone()), self.drawn.as_ref()?)
+    }
+
     /// The device as a kind is given for it.
     pub fn held(&self) -> Held<DeviceId> {
         Held { name: self.name.clone(), id: Some(self.device) }
@@ -167,25 +174,29 @@ impl Asked {
 pub fn stands_of(form: &GivenKind) -> Vec<Stands> {
     let has_later = form.ways.iter().any(|w| w.moves == WayMoves::AfterItsTime);
     match form.is {
-        KindName::Passthrough => vec![Stands::Always],
-        KindName::Disconnect | KindName::Sensor | KindName::SwitchedSensor => vec![Stands::Off, Stands::On],
+        FunctionKind::Passthrough => vec![Stands::Always],
+        FunctionKind::Disconnect | FunctionKind::Sensor | FunctionKind::SwitchedSensor => vec![Stands::Off, Stands::On],
         // A drive that is on is ready: its ready contacts have moved.
-        KindName::Breaker | KindName::Fuse | KindName::ResidualCurrentDevice | KindName::Drive => vec![Stands::Off, Stands::On, Stands::Tripped],
-        KindName::OverloadRelay => vec![Stands::Rest, Stands::Tripped],
-        KindName::Button | KindName::Switch => vec![Stands::Rest, Stands::Pressed],
-        KindName::Selector => (0..form.positions.unwrap_or_default().min(MOST_TRIED)).map(Stands::Position).collect(),
-        KindName::Timer | KindName::SafetyRelay if has_later => {
-            let is_off_delay = form.is == KindName::SafetyRelay || form.timing == Some(TimerFunction::OffDelay);
+        FunctionKind::Breaker | FunctionKind::Fuse | FunctionKind::ResidualCurrentDevice | FunctionKind::Drive => {
+            vec![Stands::Off, Stands::On, Stands::Tripped]
+        }
+        FunctionKind::OverloadRelay => vec![Stands::Rest, Stands::Tripped],
+        FunctionKind::Button | FunctionKind::Switch => vec![Stands::Rest, Stands::Pressed],
+        FunctionKind::Selector => (0..form.positions.unwrap_or_default().min(MOST_TRIED)).map(Stands::Position).collect(),
+        FunctionKind::Timer | FunctionKind::SafetyRelay if has_later => {
+            let is_off_delay = form.is == FunctionKind::SafetyRelay || form.timing == Some(TimerFunction::OffDelay);
             vec![Stands::Rest, Stands::In, if is_off_delay { Stands::LetGo } else { Stands::InLater }]
         }
-        KindName::Relay | KindName::LatchingRelay | KindName::PulseRelay | KindName::Timer | KindName::SafetyRelay => vec![Stands::Rest, Stands::In],
-        KindName::Transmitter
-        | KindName::PowerSupply
-        | KindName::Lamp
-        | KindName::Motor
-        | KindName::Load
-        | KindName::ShuntRelease
-        | KindName::UndervoltageRelease => Vec::new(),
+        FunctionKind::Relay | FunctionKind::LatchingRelay | FunctionKind::PulseRelay | FunctionKind::Timer | FunctionKind::SafetyRelay => {
+            vec![Stands::Rest, Stands::In]
+        }
+        FunctionKind::Transmitter
+        | FunctionKind::PowerSupply
+        | FunctionKind::Lamp
+        | FunctionKind::Motor
+        | FunctionKind::Load
+        | FunctionKind::ShuntRelease
+        | FunctionKind::UndervoltageRelease => Vec::new(),
     }
 }
 
@@ -194,7 +205,7 @@ const MOST_TRIED: u32 = 12;
 
 /// Whether the ways of `form` that move after its time have moved while it stands so.
 fn is_later_moved(form: &GivenKind, stands: Stands) -> bool {
-    let waits = form.is == KindName::Timer && matches!(form.timing, None | Some(TimerFunction::OnDelay));
+    let waits = form.is == FunctionKind::Timer && matches!(form.timing, None | Some(TimerFunction::OnDelay));
     match stands {
         Stands::In => !waits,
         Stands::InLater => waits,

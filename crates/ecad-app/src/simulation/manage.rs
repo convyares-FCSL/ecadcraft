@@ -8,7 +8,7 @@
 //!   Simulation ends them.
 //! - Each of the three has buttons of its own in the ribbon, and none of them changes what another shows. **Export PDF** found by its name leads
 //!   to Results from anywhere.
-//! - Nothing of it is in the project: it is the window's own state on this computer.
+//! - It is the window's own state on this computer, and what a person adds to the project is there too ([`super::in_project`]).
 
 pub(crate) mod export;
 mod form;
@@ -85,6 +85,8 @@ pub(crate) struct Manage {
     pub(crate) settings: settings::Settings,
     pub(super) tests: tests_part::Tests,
     pub(crate) results: results::Results,
+    /// The settings that the project keeps.
+    pub(super) shared: Option<super::in_project::Shared>,
     /// The tests that run now, and what they run on.
     pub(super) batch: Option<(Batch, RanOn)>,
     /// What Results shows of them, and what goes into the PDF.
@@ -271,7 +273,8 @@ impl App {
             SimulationRun::LoadTests => testing.or(no_dialog),
             SimulationRun::SaveTest => no_steps.or(no_dialog),
             SimulationRun::SaveAll => none.or(no_dialog),
-            SimulationRun::AddToProject => Some(tr!("simulation.tests.not_in_project")),
+            SimulationRun::AddToProject => testing.or_else(|| self.cannot_add_to_project()),
+            SimulationRun::TakeOut => testing.or_else(|| self.cannot_take_out()),
             SimulationRun::ExportTests => self.export_off(),
             SimulationRun::SaveResult => (!self.has_result()).then(|| tr!("simulation.results.none")).or(no_dialog),
             SimulationRun::Run
@@ -321,7 +324,8 @@ impl App {
             SimulationRun::LoadTests => self.choose_file(PickFor::Test),
             SimulationRun::SaveTest => self.choose_file(PickFor::SaveTest(Kept::Test)),
             SimulationRun::SaveAll => self.choose_file(PickFor::SaveTest(Kept::All)),
-            SimulationRun::AddToProject => {}
+            SimulationRun::AddToProject => return self.add_to_project(),
+            SimulationRun::TakeOut => return self.take_out_of_project(),
             SimulationRun::ExportTests if self.results_shown() => self.export_now(),
             SimulationRun::ExportTests => self.show_results(),
             SimulationRun::SaveResult => self.choose_file(PickFor::SaveTest(Kept::Ran)),
@@ -350,6 +354,11 @@ impl App {
     /// Whether Results is what is seen.
     pub(super) fn results_shown(&self) -> bool {
         self.manage_shown() && self.simulation.manage.part == Part::Results
+    }
+
+    /// Whether Settings is what is seen.
+    pub(super) fn settings_shown(&self) -> bool {
+        self.manage_shown() && self.simulation.manage.part == Part::Settings
     }
 
     /// Goes to Results, from anywhere.

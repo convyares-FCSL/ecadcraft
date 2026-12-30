@@ -186,7 +186,7 @@ fn manage_opens_on_tests_with_results_and_settings_after_it_and_buttons_of_their
     let grey = s.h.get_by_role_and_label(Role::Button, "Add to project").rect().center();
     s.hover(grey);
     s.wait(10);
-    assert!(s.reads("The project file has no place for tests yet. A test is kept on this computer, or in a file with Save."));
+    assert!(s.reads("The test has no steps yet."));
 
     // With no test there is a line and no paper.
     s.part("Results");
@@ -194,7 +194,7 @@ fn manage_opens_on_tests_with_results_and_settings_after_it_and_buttons_of_their
     assert_eq!((s.in_ribbon("New"), s.in_ribbon("Add to project")), (None, None));
     assert!(["Run test", "Run all", "Export PDF", "Save result\u{2026}"].iter().all(|name| s.in_ribbon(name) == Some(false)));
     s.press_id("ecad.simulation.manage.part.settings");
-    assert_eq!((s.in_ribbon("New"), s.in_ribbon("Export PDF"), s.in_ribbon("Add to project")), (Some(true), None, None));
+    assert_eq!((s.in_ribbon("New"), s.in_ribbon("Export PDF"), s.in_ribbon("Add to project")), (Some(true), None, Some(false)));
 }
 
 #[test]

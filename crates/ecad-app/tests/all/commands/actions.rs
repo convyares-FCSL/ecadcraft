@@ -298,6 +298,10 @@ const ECAD_COMMANDS: &[&str] = &[
     "paneldetach",
     "panelfollow",
     "simulate",
+    "tests",
+    "addtest",
+    "removetest",
+    "givekind",
 ];
 
 fn ecad_ids() -> BTreeSet<String> {

@@ -94,7 +94,7 @@ fn symbol(d: &mut Draw, doc: &Document, def: DefinitionId, cell: R) {
             hi = (hi.0.max(p.x + r), hi.1.max(p.y + r));
         }
     };
-    let graphics: Vec<&Primitive> = def.graphics.iter().take(500).collect();
+    let graphics: Vec<&Primitive> = def.graphics.iter().map(|g| &g.shape).take(500).collect();
     for g in &graphics {
         match g {
             Primitive::Line { a, b } => {

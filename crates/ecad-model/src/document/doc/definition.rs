@@ -8,6 +8,7 @@ use crate::geometry::units::Radians;
 use crate::naming::text::Text;
 
 use super::{device::*, drawing::*, settings::*};
+use crate::objects::behaviour::{Behaviour, Graphic, SymbolStates};
 use crate::objects::devices::DeviceType;
 use crate::objects::role::PartRole;
 
@@ -377,7 +378,7 @@ pub type DefinitionName = Text<MAX_DEFINITION_NAME>;
 pub struct Definition {
     pub name: DefinitionName,
     pub origin: Option<Origin>,
-    pub graphics: Vec<Primitive>,
+    pub graphics: Vec<Graphic>,
     pub connection_points: Vec<ConnectionPointDef>,
     /// Groups of terminal keys joined inside the device: every terminal of one
     /// group is on one net. Empty for almost every definition, and then left out of the file so
@@ -406,6 +407,21 @@ pub struct Definition {
     /// [`PartRole::Other`].
     #[serde(default, skip_serializing_if = "PartRole::is_other")]
     pub part_role: PartRole,
+    /// What the device it draws does in a circuit: its kind, what its points are for, its contacts. Left out of the file while
+    /// it says nothing.
+    #[serde(default, skip_serializing_if = "says_nothing")]
+    pub behaviour: Box<Behaviour>,
+    /// The states it can be drawn in. Left out of the file while it has none.
+    #[serde(default, skip_serializing_if = "has_none")]
+    pub states: Box<SymbolStates>,
+}
+
+fn says_nothing(b: &Behaviour) -> bool {
+    b.is_empty()
+}
+
+fn has_none(s: &SymbolStates) -> bool {
+    s.is_empty()
 }
 
 impl Definition {
@@ -429,6 +445,8 @@ impl Definition {
             derived_from: None,
             device_type: DeviceType::default(),
             part_role: PartRole::default(),
+            behaviour: Box::default(),
+            states: Box::default(),
         }
     }
 

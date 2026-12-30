@@ -20,7 +20,7 @@ use ecad_electrical::symbols::commands::{self as symbol_rules, Content};
 use ecad_electrical::symbols::graphics::POINT_GRID_MM;
 use ecad_electrical::symbols::offers::{Offer, offers_for, on_point_grid, same};
 use ecad_engine::sketch::{From, Made, Piece};
-use ecad_model::{ConnectionPointDef, DefinitionId, Document, PointKey, Primitive, Pt, TextHAlign, TextSlot, TextVAlign};
+use ecad_model::{ConnectionPointDef, DefinitionId, Document, Graphic, PointKey, Primitive, Pt, TextHAlign, TextSlot, TextVAlign};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -75,7 +75,7 @@ pub enum Source {
 /// The part of a draft its undo steps over.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct Shape {
-    pub graphics: Vec<Primitive>,
+    pub graphics: Vec<Graphic>,
     pub points: Vec<ConnectionPointDef>,
     pub slots: Vec<TextSlot>,
     pub offers: Vec<Offer>,
@@ -210,7 +210,7 @@ impl Drawn for Draft {
                 width: None,
             }
         });
-        sh.graphics.iter().cloned().chain(points).chain(slots).map(Piece::shape).collect()
+        sh.graphics.iter().map(|g| g.shape.clone()).chain(points).chain(slots).map(Piece::shape).collect()
     }
 
     fn put(&mut self, made: Vec<Made>) -> Result<Vec<usize>, AppError> {
@@ -244,7 +244,8 @@ impl Drawn for Draft {
                         kept.insert(i, now.graphics.len());
                     }
                     places.push(Picked::Graphic(now.graphics.len()));
-                    now.graphics.push(shape);
+                    let hidden_in = of.and_then(|i| was.graphics.get(i)).map(|g| g.hidden_in.clone()).unwrap_or_default();
+                    now.graphics.push(Graphic { shape, hidden_in });
                 }
             }
         }
@@ -273,14 +274,14 @@ impl Drawn for Draft {
 
     /// A symbol's shapes have no colour or thickness of their own: only a text's height is given.
     fn give_look(&mut self, from: usize, to: usize) -> Result<(), AppError> {
-        let height = |i: usize| match self.shape.graphics.get(i) {
+        let height = |i: usize| match self.shape.graphics.get(i).map(|g| &g.shape) {
             Some(Primitive::Text { height, .. }) => Ok(*height),
             _ => Err(AppError::refused(tr!("library.edit_tools.only_a_text_has_properties"))),
         };
         let (given, had) = (height(from)?, height(to)?);
         if given != had {
             self.step();
-            if let Some(Primitive::Text { height, .. }) = self.shape.graphics.get_mut(to) {
+            if let Some(Primitive::Text { height, .. }) = self.shape.graphics.get_mut(to).map(|g| &mut g.shape) {
                 *height = given;
             }
         }
@@ -334,6 +335,7 @@ impl Draft {
         let o = symbol_rules::grid_origin(prims);
         let graphics: Vec<Primitive> = prims.iter().map(|g| symbol_rules::shifted(g, o)).collect();
         let offers = offers_for(&graphics);
+        let graphics = graphics.into_iter().map(Into::into).collect();
         let mut d = Draft {
             source: Source::Make { page, page_number, handles, at: [o.x, o.y], replace: true },
             shape: Shape { graphics, offers, ..Shape::default() },
@@ -406,7 +408,7 @@ impl Draft {
     /// Add a shape.
     pub fn add_graphic(&mut self, g: Primitive) {
         self.step();
-        self.shape.graphics.push(g);
+        self.shape.graphics.push(g.into());
     }
 
     /// The key the next point gets: the lowest number not used yet.
@@ -591,7 +593,7 @@ impl Draft {
         self.step();
         let d = Pt::new(-at.x, -at.y);
         let sh = &mut self.shape;
-        sh.graphics = sh.graphics.iter().map(|g| moved(g, d)).collect();
+        sh.graphics = sh.graphics.iter().map(|g| Graphic { shape: moved(&g.shape, d), hidden_in: g.hidden_in.clone() }).collect();
         for p in &mut sh.points {
             p.at = Pt::new(p.at.x + d.x, p.at.y + d.y);
         }
@@ -688,7 +690,7 @@ impl Draft {
                 self.add_slot("tag", at)?;
                 // The text is the slot now: it goes from the drawing.
                 if let (Some(Primitive::Text { halign, valign, .. }), Some(s)) =
-                    (self.shape.graphics.get(graphic).cloned(), self.shape.slots.last_mut())
+                    (self.shape.graphics.get(graphic).map(|g| g.shape.clone()), self.shape.slots.last_mut())
                 {
                     s.h = halign;
                     s.v = valign;
@@ -769,6 +771,8 @@ impl Draft {
             defaults: self.typed_defaults(),
             bridges: None,
             device_type: ecad_model::DeviceType::General,
+            behaviour: None,
+            states: None,
         }
     }
 
@@ -807,7 +811,7 @@ impl Draft {
 
     /// The JSON form's content fields (`name`, `key`, `graphics`, `points`, `slots`, `defaults`).
     pub fn params(&self) -> Value {
-        let graphics: Vec<ecad_file::records::Primitive> = self.shape.graphics.iter().map(ecad_file::records::Primitive::from).collect();
+        let graphics: Vec<ecad_file::records::Graphic> = self.shape.graphics.iter().map(ecad_file::records::Graphic::from).collect();
         let points: Vec<Value> = self
             .shape
             .points
@@ -963,10 +967,10 @@ mod tests {
         assert!(!points.contains(&Pt::new(5.0, 15.0)), "an end on the circle is not free");
         assert!(o.iter().any(|x| matches!(x, Offer::Slot { text, .. } if text == "-LS1")));
         let mut d = Draft::new();
-        d.shape = Shape { graphics: g, offers: o, ..Shape::default() };
+        d.shape = Shape { graphics: g.into_iter().map(Into::into).collect(), offers: o, ..Shape::default() };
         d.accept_all().unwrap();
         assert!(d.shape.offers.is_empty());
         assert!(d.shape.slots.iter().any(|s| s.text == ecad_model::SlotText::Tag));
-        assert!(!d.shape.graphics.iter().any(|g| matches!(g, Primitive::Text { .. })), "the tag text became the slot");
+        assert!(!d.shape.graphics.iter().any(|g| matches!(g.shape, Primitive::Text { .. })), "the tag text became the slot");
     }
 }

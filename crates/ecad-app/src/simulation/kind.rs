@@ -8,8 +8,9 @@
 //! - It is held against the drawing after every change. What is wrong is said at its field, and **Use** waits until nothing is.
 //! - It holds for every device drawn with the symbol, or for one, which comes before the symbol's.
 //! - Its contacts are tried beside it ([`shown`]), without the circuit.
-//! - **Use** puts it with the settings of the project ([`super::lists::View`]), the window's own state, and begins the trial again where
-//!   there is one. One that a test brings is shown as the test's until it is taken over into the settings.
+//! - **Use** stores it with the symbol in the project, in one step, when it is for every device with it. For one device alone it goes with the
+//!   settings of the trials ([`super::lists::View`]), the window's own state, and the form says which. The trial begins again where there is one.
+//! - One that a test brings is shown as the test's until it is taken over.
 
 mod draft;
 mod form;
@@ -18,12 +19,14 @@ pub(crate) mod words;
 
 use std::collections::BTreeMap;
 
+use ecad_electrical::commands::run::Generic;
 use ecad_engine::simulation::drawn::Drawn;
 use ecad_engine::simulation::given::Asked;
 use ecad_model::{DeviceId, Word};
+use ecad_simulation::give::{Givekind, GivekindParams, GivenForm};
 use ecad_simulation::script::Wrong;
 use ecad_simulation::setup::Setup;
-use ecad_simulation::setup::kinds::{GivenKind, KindName, Of};
+use ecad_simulation::setup::kinds::{FunctionKind, GivenKind, Of};
 use ecad_text_macros::tr;
 use ecad_widgets::dialog::{Dialog, action};
 use ecad_widgets::paging;
@@ -57,8 +60,8 @@ const DOES_Y: f32 = 23.0;
 
 /// One function of the device: what it is, and what was filled in for each kind that was looked at.
 struct Function {
-    is: KindName,
-    drafts: BTreeMap<KindName, Draft>,
+    is: FunctionKind,
+    drafts: BTreeMap<FunctionKind, Draft>,
     /// It is there because the marks of the points say it, and no person changed it yet.
     is_proposed: bool,
 }
@@ -110,7 +113,7 @@ impl Giving {
 
     /// Has the function that is shown be of kind `is`, with its fields as they were left or filled in from the marks. What else the device is
     /// goes with what it is itself, as long as a person has not changed it.
-    fn pick(&mut self, drawn: &Drawn, is: KindName) {
+    fn pick(&mut self, drawn: &Drawn, is: FunctionKind) {
         self.stands = 0;
         let mut form = drawn.first_form(&self.asked, is);
         let also = std::mem::take(&mut form.also);
@@ -142,7 +145,7 @@ impl Giving {
     /// Adds a function, the likeliest that the device is not yet, and shows it.
     fn add(&mut self, drawn: &Drawn) {
         let kinds = self.kinds_beside();
-        let is_new = |is: &&KindName| !self.functions.iter().any(|f| f.is == **is);
+        let is_new = |is: &&FunctionKind| !self.functions.iter().any(|f| f.is == **is);
         let Some(is) = kinds.iter().find(is_new).or(kinds.first()).copied() else { return };
         self.open = self.functions.len();
         self.functions.push(Function { is, drafts: BTreeMap::new(), is_proposed: false });
@@ -160,7 +163,7 @@ impl Giving {
     }
 
     /// What the device can be beside what it is.
-    fn kinds_beside(&self) -> Vec<KindName> {
+    fn kinds_beside(&self) -> Vec<FunctionKind> {
         self.functions.first().map(|f| further(f.is)).unwrap_or_default()
     }
 
@@ -186,7 +189,14 @@ impl Giving {
             }
         }
         let of = self.of();
-        let wrong = self.whole().map(|form| drawn.wrong_in(&form)).unwrap_or_default();
+        let wrong = |form: GivenKind| {
+            let mut wrong = drawn.wrong_in(&form);
+            // The device can have a label of its own for a point.
+            let labels = self.asked.drawn.as_ref().filter(|_| self.for_all).and_then(|d| form.to_stored(d).err()).unwrap_or_default();
+            wrong.extend(labels.into_iter().filter(|why| wrong.is_empty() && matches!(why, Wrong::NotOnSymbol { .. })).collect::<Vec<_>>());
+            wrong
+        };
+        let wrong = self.whole().map(wrong).unwrap_or_default();
         let whose: Vec<usize> = wrong.iter().map(|why| self.whose(why)).collect();
         for (i, function) in self.functions.iter_mut().enumerate() {
             let own = wrong.iter().zip(&whose).filter(|(_, of)| **of == i).map(|(why, _)| why.clone());
@@ -203,7 +213,7 @@ impl Giving {
         match why {
             Wrong::InAlso { place, .. } => place + 1,
             Wrong::OfDevice { why, .. } => self.whose(why),
-            Wrong::NoPoint { point, .. } => first(&|f| f.draft().is_some_and(|d| d.has_point(point))),
+            Wrong::NoPoint { point, .. } | Wrong::NotOnSymbol { point, .. } => first(&|f| f.draft().is_some_and(|d| d.has_point(point))),
             Wrong::NotMade(is) => first(&|f| f.is.word() == *is),
             _ => 0,
         }
@@ -217,24 +227,24 @@ impl Giving {
 }
 
 /// What is in another device most often: that comes first.
-const OFTEN: [KindName; 6] =
-    [KindName::ShuntRelease, KindName::UndervoltageRelease, KindName::Lamp, KindName::Timer, KindName::Relay, KindName::Load];
+const OFTEN: [FunctionKind; 6] =
+    [FunctionKind::ShuntRelease, FunctionKind::UndervoltageRelease, FunctionKind::Lamp, FunctionKind::Timer, FunctionKind::Relay, FunctionKind::Load];
 
 /// What a device that is `main` can be beside that, the likeliest first, with the points and the contacts of that alone. A release only where there is a breaker to trip.
-fn further(main: KindName) -> Vec<KindName> {
-    let is_refused = |also: &KindName| {
+fn further(main: FunctionKind) -> Vec<FunctionKind> {
+    let is_refused = |also: &FunctionKind| {
         let of = || Of::Device("".into());
         let form = GivenKind { also: vec![GivenKind::new(of(), *also)], ..GivenKind::new(of(), main) };
         form.wrong().iter().any(|w| matches!(w, Wrong::InAlso { why, .. } if matches!(**why, Wrong::NoBreaker(_))))
     };
-    let rest = KindName::ALL.iter().filter(|is| !OFTEN.contains(is));
+    let rest = FunctionKind::ALL.iter().filter(|is| !OFTEN.contains(is));
     OFTEN.iter().chain(rest).copied().filter(|also| !is_refused(also)).collect()
 }
 
 /// What a person did in the form.
 #[derive(Default)]
 struct Did {
-    pick: Option<KindName>,
+    pick: Option<FunctionKind>,
     changed: bool,
     /// Another function is wanted.
     add: bool,
@@ -257,6 +267,7 @@ impl App {
         let all = kinds_over(&own, &script.setup.kinds);
         let given = reading.drawn.given_to(device, &all).cloned();
         let of_test = given.as_ref().filter(|g| !own.contains(g)).map(|_| script.test.clone());
+        let given = given.or_else(|| asked.stored());
         self.simulation.giving = Giving::new(&reading.drawn, asked, given, of_test).map(Box::new);
     }
 
@@ -304,14 +315,27 @@ impl App {
         self.simulation.giving = Some(giving);
     }
 
-    /// Keeps `made` with the settings, in place of what was said there for the same, and begins the trial again.
+    /// Stores `made` with its symbol, or keeps it with the settings when it is for one device, in place of what was said there for the same.
+    /// The trial begins again.
     fn use_kind(&mut self, made: GivenKind, asked: &Asked) {
         let mut setup = self.simulation_view().setup;
         let own = Of::Device(asked.held());
         // What this one device was given would be heard before what its symbol is given now.
         setup.kinds.retain(|k| !k.of.is(&made.of) && !(matches!(made.of, Of::Symbol(_)) && k.of.is(&own)));
-        setup.kinds.push(made);
-        self.use_settings(setup);
+        let Of::Symbol(name) = &made.of else {
+            setup.kinds.push(made);
+            self.use_settings(setup);
+            return;
+        };
+        let is_new = asked.stored().as_ref() != Some(&made);
+        let params = GivekindParams { symbol: Some(name.clone()), kind: Some(GivenForm::of(&made)), ..GivekindParams::default() };
+        self.edit_beside_trial(|app| {
+            let refused = if is_new { app.run_typed::<Givekind>(&params) } else { None };
+            match refused {
+                Some(why) => app.refuse(crate::text::label(Givekind::TITLE), why, None),
+                None => app.set_settings(setup),
+            }
+        });
     }
 
     /// Changes the settings, and begins the trial again where there is one.
@@ -350,7 +374,7 @@ impl Giving {
         did
     }
 
-    fn kinds(&self, ui: &mut egui::Ui) -> Option<KindName> {
+    fn kinds(&self, ui: &mut egui::Ui) -> Option<FunctionKind> {
         let mut picked = None;
         let is_now = self.functions.get(self.open)?.is;
         let kinds = if self.open == 0 { self.asked.can_be.clone() } else { self.kinds_beside() };
@@ -420,6 +444,11 @@ impl Giving {
             did.changed |= self.for_all != (at == 0);
             self.for_all = at == 0;
         });
+        prim::body(
+            ui,
+            if self.for_all && for_all.is_some() { tr!("simulation.kind.kept_in_symbol") } else { tr!("simulation.kind.kept_here") },
+            true,
+        );
         self.tabs(ui, did);
         let is_further = self.open > 0;
         let Some(function) = self.functions.get_mut(self.open) else { return };

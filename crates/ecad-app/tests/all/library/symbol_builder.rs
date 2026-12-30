@@ -203,11 +203,11 @@ fn the_edit_tools_trim_round_line_up_and_copy_what_is_drawn() {
         click_mm(&mut h, x, y);
     }
     key(&mut h, Key::Escape);
-    assert_eq!(draft(&h).shape.graphics.last(), Some(&line((-15.0, 0.0), (15.0, 0.0))));
+    assert_eq!(draft(&h).shape.graphics.last(), Some(&line((-15.0, 0.0), (15.0, 0.0)).into()));
     // Trim takes off what is right of the box.
     tool(&mut h, Tool::Trim);
     click_mm(&mut h, 12.0, 0.0);
-    assert_eq!(draft(&h).shape.graphics.last(), Some(&line((-15.0, 0.0), (5.0, 0.0))));
+    assert_eq!(draft(&h).shape.graphics.last(), Some(&line((-15.0, 0.0), (5.0, 0.0)).into()));
     // A second line down from its left end, and the corner rounded.
     tool(&mut h, Tool::Line);
     for (x, y) in [(-15.0, 0.0), (-15.0, -10.0)] {
@@ -223,7 +223,7 @@ fn the_edit_tools_trim_round_line_up_and_copy_what_is_drawn() {
         key(&mut h, Key::Enter);
         let now = &draft(&h).shape.graphics;
         assert_eq!(now.len(), before.graphics.len() + 1, "{t:?}");
-        assert_eq!(matches!(now.last(), Some(ecad_model::Primitive::Arc { .. })), arc, "{t:?}");
+        assert_eq!(matches!(now.last().map(|g| &g.shape), Some(ecad_model::Primitive::Arc { .. })), arc, "{t:?}");
         undo(&mut h);
         assert_eq!(draft(&h).shape, before, "one step");
     }
@@ -232,13 +232,13 @@ fn the_edit_tools_trim_round_line_up_and_copy_what_is_drawn() {
     tool(&mut h, Tool::Move);
     click_mm(&mut h, -15.0, -5.0);
     click_mm(&mut h, -20.0, -5.0);
-    assert_eq!(last(&h), Some(line((-20.0, 0.0), (-20.0, -10.0))));
+    assert_eq!(last(&h), Some(line((-20.0, 0.0), (-20.0, -10.0)).into()));
     tool(&mut h, Tool::Rotate);
     click_mm(&mut h, -20.0, -7.0);
-    assert_eq!(last(&h), Some(line((-25.0, -5.0), (-15.0, -5.0))));
+    assert_eq!(last(&h), Some(line((-25.0, -5.0), (-15.0, -5.0)).into()));
     tool(&mut h, Tool::MirrorX);
     click_mm(&mut h, -17.0, -5.0);
-    assert_eq!(last(&h), Some(line((-15.0, -5.0), (-25.0, -5.0))));
+    assert_eq!(last(&h), Some(line((-15.0, -5.0), (-25.0, -5.0)).into()));
     // Point 2 again to the right: a row of points numbers itself on.
     tool(&mut h, Tool::Array);
     click_mm(&mut h, 0.0, -15.0);
@@ -265,12 +265,12 @@ fn the_edit_tools_trim_round_line_up_and_copy_what_is_drawn() {
         valign: Default::default(),
         width: None,
     };
-    h.state_mut().library.builder.as_mut().unwrap().draft.shape.graphics.extend([text("Aa", 0.0, 2.5), text("Bb", 10.0, 5.0)]);
+    h.state_mut().library.builder.as_mut().unwrap().draft.shape.graphics.extend([text("Aa", 0.0, 2.5).into(), text("Bb", 10.0, 5.0).into()]);
     h.run_steps(2);
     tool(&mut h, Tool::Match);
     click_mm(&mut h, 21.0, 1.0);
     click_mm(&mut h, 21.0, 11.0);
-    assert_eq!(draft(&h).shape.graphics.last(), Some(&text("Bb", 10.0, 2.5)));
+    assert_eq!(draft(&h).shape.graphics.last(), Some(&text("Bb", 10.0, 2.5).into()));
 }
 
 /// The builder with its Modify list open, for a person to look at (written only when `ECAD_TESTER_SHOTS` names a folder).
@@ -560,7 +560,7 @@ fn the_builder_line_takes_two_clicks_per_line() {
     click_mm(&mut h, 10.0, 5.0);
     let b = h.state().library.builder.as_ref().unwrap();
     assert_eq!(b.draft.shape.graphics.len(), 2, "the next two clicks: a second line");
-    let starts_new = b.draft.shape.graphics.iter().any(|g| matches!(g, ecad_model::Primitive::Line { a, .. } if (a.y - 5.0).abs() < 1e-6));
+    let starts_new = b.draft.shape.graphics.iter().any(|g| matches!(&g.shape, ecad_model::Primitive::Line { a, .. } if (a.y - 5.0).abs() < 1e-6));
     assert!(starts_new, "the second line starts at the third click, not at the first line's end");
 }
 

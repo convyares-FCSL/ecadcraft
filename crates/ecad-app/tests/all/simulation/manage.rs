@@ -10,6 +10,7 @@ use ecad_simulation::setup::Setup;
 use ecad_widgets::Theme;
 use eframe::egui::PointerButton;
 use egui_kittest::kittest::Queryable;
+use serde_json::json;
 
 use super::export::{APART, LONG};
 use super::script::PUMP;
@@ -164,7 +165,7 @@ fn a_test_no_file_has_is_asked_about_before_it_is_lost_and_all_is_there_after_a_
     // On Live: it is asked, and the one that is there stays.
     s.h.state_mut().load_test(PUMP);
     s.wait(1);
-    s.h.get_by_label("No file has it as it is now.");
+    s.h.get_by_label("Neither a file nor the project has it as it is now.");
     let name = "The pump starts, holds and stops";
     assert_eq!(s.tests(), [(name.to_string(), false)]);
     s.h.get_by_label("Load").click();
@@ -186,6 +187,98 @@ fn a_test_no_file_has_is_asked_about_before_it_is_lost_and_all_is_there_after_a_
     assert!(s.h.query_all_by_label_contains("-S02, on or off, ").next().is_some());
     assert_eq!(s.state("-Q11"), Some(State::Off));
     s.h.get_by_label("\u{d7}0.5");
+}
+
+/// "The tests of a project" in `docs/user/simulation.md`: **Add to project**, **In project**, Undo, **Take out** and **Delete**.
+#[test]
+fn a_test_is_added_to_the_project_follows_it_and_is_taken_out() {
+    let mut s = Stage::with_tests(Theme::DARK);
+    let kept = |s: &mut Stage| doc(&mut s.h).attachments().values().map(|x| x.name.to_string()).collect::<Vec<_>>();
+    let note = |s: &mut Stage, note: &str| {
+        let text = s.h.state().shell.views.projects.values().flat_map(|v| v.simulated_tests.tests.clone()).map(|t| t.text);
+        let mut test: serde_json::Value = text.map(|t| serde_json::from_str(&t).unwrap()).find(|t: &serde_json::Value| t["test"] == LONG).unwrap();
+        test["notes"] = note.into();
+        assert!(s.h.state_mut().take_test(&test.to_string()));
+        s.wait(1);
+    };
+    let has_note =
+        |s: &Stage, note: &str| s.h.state().shell.views.projects.values().flat_map(|v| v.simulated_tests.tests.iter()).any(|t| t.text.contains(note));
+    let undo = |s: &mut Stage| {
+        s.run("undo", json!({}));
+        s.wait(2);
+    };
+    s.pick_test(LONG, PointerButton::Primary);
+    assert!(!s.row_says(LONG).contains("in the project"));
+    let before = head(&mut s.h);
+    s.press_ribbon(SimulationRun::AddToProject);
+    s.wait(1);
+    assert_eq!((kept(&mut s), head(&mut s.h)), (vec![LONG.to_string()], before + 1), "one step");
+    assert!(s.row_says(LONG).contains("in the project"), "{}", s.row_says(LONG));
+    s.press_ribbon(SimulationRun::AddToProject);
+    assert_eq!(head(&mut s.h), before + 1, "it is there as it is");
+
+    note(&mut s, "after the repair");
+    assert!(s.row_says(LONG).contains("changed here"), "{}", s.row_says(LONG));
+    s.press_ribbon(SimulationRun::AddToProject);
+    s.wait(1);
+    assert!(s.row_says(LONG).contains("in the project"));
+    undo(&mut s);
+    assert!(!has_note(&s, "after the repair") && s.row_says(LONG).contains("in the project"), "the list follows the project");
+
+    // One that was changed here too stays, and says so.
+    note(&mut s, "of this computer");
+    s.run("redo", json!({}));
+    s.wait(2);
+    assert!(has_note(&s, "of this computer") && s.row_says(LONG).contains("changed here"), "{}", s.row_says(LONG));
+    s.press_ribbon(SimulationRun::AddToProject);
+    s.wait(1);
+
+    // It is there again after a restart, on a computer that knows nothing of it as well.
+    s.restart();
+    s.h.state_mut().shell.views.projects.values_mut().for_each(|v| v.simulated_tests = Default::default());
+    s.enter();
+    s.wait(1);
+    assert!(has_note(&s, "of this computer"));
+
+    s.tab(Tab::Manage);
+    s.wait(1);
+    s.press_ribbon(SimulationRun::TakeOut);
+    s.wait(1);
+    assert!(kept(&mut s).is_empty() && s.tests().iter().any(|(name, _)| name == LONG), "it stays on this computer");
+    undo(&mut s);
+    assert_eq!(kept(&mut s), [LONG]);
+    s.press_ribbon(SimulationRun::DeleteTest);
+    s.wait(1);
+    assert!(kept(&mut s).is_empty() && !s.tests().iter().any(|(name, _)| name == LONG), "{:?}", s.tests());
+    undo(&mut s);
+    assert!(s.tests().iter().any(|(name, _)| name == LONG), "one undo has it back in both");
+}
+
+/// "Settings" in `docs/user/simulation.md`: the settings of the project are taken by whoever has none, and else a person chooses.
+#[test]
+fn the_settings_are_shared_by_the_project() {
+    let mut s = Stage::new(Theme::LIGHT);
+    s.page("Control");
+    s.enter();
+    let supply = |s: &Stage| s.h.state().shell.views.projects.values().any(|v| v.simulation.setup.supply.is_some());
+    s.setup(r#"{ "supply": "400/230 V 3~ 50 Hz" }"#);
+    s.tab(Tab::Manage);
+    s.part("Settings");
+    s.press_ribbon(SimulationRun::AddToProject);
+    s.wait(1);
+    assert_eq!(doc(&mut s.h).attachments().len(), 1);
+    assert!(s.h.query_by_label("Use the project's").is_none());
+    s.setup(r#"{ "figures": { "coil_pulls_in_ms": 400 } }"#);
+    s.wait(1);
+    s.h.get_by_label("Use the project's").click();
+    s.wait(1);
+    assert!(supply(&s));
+    assert!(s.h.query_by_label("Use the project's").is_none());
+    s.setup("{}");
+    s.restart();
+    s.enter();
+    s.wait(1);
+    assert!(supply(&s), "whoever has none has the project's");
 }
 
 /// "The tests of a project" in `docs/user/simulation.md`: the menu of a test is about that one, not the one that is open.

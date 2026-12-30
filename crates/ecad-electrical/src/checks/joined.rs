@@ -271,7 +271,7 @@ fn joins_as(p: &PotentialDef) -> Option<Joins> {
         Some(PotentialKind::Phase | PotentialKind::DcPlus | PotentialKind::DcMinus | PotentialKind::Control | PotentialKind::Safety) => {
             Some(Joins::Line)
         }
-        None => p.supply.is_some().then_some(Joins::Line),
+        Some(PotentialKind::Custom) | None => p.supply.is_some().then_some(Joins::Line),
     }
 }
 

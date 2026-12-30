@@ -291,7 +291,7 @@ fn editing_a_built_in_makes_a_project_copy() {
         "defaults": {"prefix": "K"}, "slots": [{"text": "tag", "at": [-10, 0]}]});
     let pts: Vec<Value> = coil_def.connection_points.iter().map(|t| json!({"key": t.key, "label": t.label, "at": [t.at.x, t.at.y]})).collect();
     p["points"] = json!(pts);
-    let gr: Vec<Value> = coil_def.graphics.iter().map(|g| serde_json::to_value(ecad_file::records::Primitive::from(g)).unwrap()).collect();
+    let gr: Vec<Value> = coil_def.graphics.iter().map(|g| serde_json::to_value(ecad_file::records::Primitive::from(&g.shape)).unwrap()).collect();
     p["graphics"] = json!(gr);
     let v = h.run("symboledit", p.clone()).unwrap();
     assert_eq!(v["updated"], 0, "placed built-ins are left unless asked");
@@ -524,4 +524,39 @@ fn impact_rows_name_each_copys_page_and_zone() {
     assert_eq!(places.len(), 2);
     assert!(places.iter().all(|p| !p.contains('?') && p.len() > 1), "{places:?}");
     assert_ne!(places[0], places[1], "two zones of one page: {places:?}");
+}
+
+/// The states of a symbol are stored with it, stay when it is edited, and are refused where two of one function could hold at once.
+#[test]
+fn a_symbol_is_stored_with_its_states() {
+    use ecad_model::objects::behaviour::StateWhen;
+    let mut h = H::new(4804);
+    let hidden = json!({"graphic": rect(), "hidden_in": ["on"]});
+    let lit = json!({"kind": "circle", "center": [0, 0], "radius": 2});
+    let states = |when: Value| {
+        json!({
+            "list": [{"key": "on", "name": "On", "when": "worked"}, {"key": "off", "name": "Tripped", "when": when}],
+            "only_in": [{"states": ["on"], "graphic": lit}],
+        })
+    };
+    let of = |when: &str| float(json!({"graphics": [rect(), hidden], "states": states(json!(when))}));
+    let clash = h.run("symbolnew", of("worked")).unwrap_err().to_string();
+    assert!(clash.contains("On") && clash.contains("Tripped"), "{clash}");
+    let nowhere = float(json!({"graphics": [rect(), hidden]}));
+    assert!(h.run("symbolnew", nowhere).is_err(), "it has no state that hides it");
+
+    let before = h.head();
+    h.run("symbolnew", of("tripped")).unwrap();
+    assert_eq!(h.head(), before + 1);
+    let stored = |h: &mut H| {
+        let doc = h.doc();
+        symbols::project::project_by_key(&doc, "float1").unwrap().def.clone()
+    };
+    let d = stored(&mut h);
+    assert_eq!(d.states.list.iter().map(|s| s.when).collect::<Vec<_>>(), [StateWhen::Worked, StateWhen::Tripped]);
+    assert_eq!((d.graphics[0].hidden_in.len(), d.graphics[1].hidden_in.len(), d.states.only_in.len()), (0, 1, 1));
+    let id = symbols::project::project_by_key(&h.doc(), "float1").unwrap().id;
+    let longer = float(json!({"definition": id, "name": "Float switch, long", "graphics": [rect(), hidden]}));
+    h.run("symboledit", longer).unwrap();
+    assert_eq!(stored(&mut h).states, d.states, "what an edit does not say stays");
 }

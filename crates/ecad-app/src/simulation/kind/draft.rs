@@ -2,7 +2,7 @@
 //!
 //! # Semantics
 //! - It is of one function of the device. What else the device is has a draft of its own ([`super::Giving`]).
-//! - The fields are those the kind takes ([`KindName::takes`]), in the order a person thinks of them. A drive is asked first what gives it its
+//! - The fields are those the kind takes ([`FunctionKind::takes`]), in the order a person thinks of them. A drive is asked first what gives it its
 //!   speed ([`SpeedBy`]), and then only for that.
 //! - A point that is not picked yet is blank, and left out of the form that is held against the drawing ([`Draft::clean`]).
 //! - A field is a guess while it is as the marks of the points have it, and a person's own from the first change on.
@@ -13,7 +13,7 @@ use ecad_model::Word;
 use ecad_model::geometry::units::Current;
 use ecad_model::objects::devices::PoleKind;
 use ecad_simulation::script::Wrong;
-use ecad_simulation::setup::kinds::{GivenKind, GivenWay, KindName, Of, Resets, Role, Takes, Told, WayMoves};
+use ecad_simulation::setup::kinds::{Asks, FunctionKind, GivenKind, GivenWay, Of, PointUse, Resets, Takes, Told, WayMoves};
 use ecad_text_macros::tr;
 
 use crate::text::said;
@@ -21,7 +21,7 @@ use crate::text::said;
 /// One thing the form asks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum Field {
-    Points(Role),
+    Points(PointUse),
     Channels,
     Joins,
     Ways,
@@ -57,7 +57,7 @@ impl SpeedBy {
     pub(super) const ALL: [SpeedBy; 3] = [SpeedBy::Full, SpeedBy::Signal, SpeedBy::Fixed];
 
     fn of(form: &GivenKind) -> SpeedBy {
-        if form.signal.is_some() || form.points.contains_key(&Role::SpeedSignal) {
+        if form.signal.is_some() || form.points.contains_key(&PointUse::SpeedSignal) {
             SpeedBy::Signal
         } else if form.speed_percent.is_some() {
             SpeedBy::Fixed
@@ -69,13 +69,13 @@ impl SpeedBy {
 
 /// The fields of a drive, from the top of the form down.
 const OF_DRIVE: [Field; 14] = [
-    Field::Points(Role::Input),
-    Field::Points(Role::Output),
-    Field::Points(Role::Enable),
-    Field::Points(Role::Direction),
-    Field::Points(Role::SafeStop),
+    Field::Points(PointUse::Input),
+    Field::Points(PointUse::Output),
+    Field::Points(PointUse::Enable),
+    Field::Points(PointUse::Direction),
+    Field::Points(PointUse::SafeStop),
     Field::Speed,
-    Field::Points(Role::SpeedSignal),
+    Field::Points(PointUse::SpeedSignal),
     Field::Signal,
     Field::SpeedPercent,
     Field::Up,
@@ -89,16 +89,16 @@ const OF_DRIVE: [Field; 14] = [
 const ORDER: [Field; 22] = [
     Field::Signal,
     Field::Range,
-    Field::Points(Role::Supply),
-    Field::Points(Role::Coil),
-    Field::Points(Role::Set),
-    Field::Points(Role::Input),
-    Field::Points(Role::Output),
+    Field::Points(PointUse::Supply),
+    Field::Points(PointUse::Coil),
+    Field::Points(PointUse::Set),
+    Field::Points(PointUse::Input),
+    Field::Points(PointUse::Output),
     Field::Channels,
     Field::Resets,
-    Field::Points(Role::Reset),
-    Field::Points(Role::Feedback),
-    Field::Points(Role::Points),
+    Field::Points(PointUse::Reset),
+    Field::Points(PointUse::Feedback),
+    Field::Points(PointUse::Points),
     Field::Joins,
     Field::Positions,
     Field::Timing,
@@ -111,8 +111,8 @@ const ORDER: [Field; 22] = [
     Field::Curve,
 ];
 
-fn order(is: KindName) -> &'static [Field] {
-    if is == KindName::Drive { &OF_DRIVE } else { &ORDER }
+fn order(is: FunctionKind) -> &'static [Field] {
+    if is == FunctionKind::Drive { &OF_DRIVE } else { &ORDER }
 }
 
 impl Field {
@@ -169,14 +169,14 @@ pub(super) struct Draft {
 }
 
 /// How many points `role` can have.
-pub(super) fn counts(is: KindName, role: Role) -> &'static [usize] {
+pub(super) fn counts(is: FunctionKind, role: PointUse) -> &'static [usize] {
     match (is, role) {
-        (KindName::Motor, Role::Points) => &[2, 3, 6],
-        (KindName::Load, Role::Points) => &[2, 3],
-        (KindName::Transmitter, Role::Points) => &[2, 3, 4],
-        (KindName::Drive, Role::Input) => &[2, 3],
-        (KindName::Drive, Role::Output) => &[3],
-        (KindName::Drive, Role::SafeStop) => &[2, 4],
+        (FunctionKind::Motor, PointUse::Points) => &[2, 3, 6],
+        (FunctionKind::Load, PointUse::Points) => &[2, 3],
+        (FunctionKind::Transmitter, PointUse::Points) => &[2, 3, 4],
+        (FunctionKind::Drive, PointUse::Input) => &[2, 3],
+        (FunctionKind::Drive, PointUse::Output) => &[3],
+        (FunctionKind::Drive, PointUse::SafeStop) => &[2, 4],
         _ => &[2],
     }
 }
@@ -190,9 +190,9 @@ pub(super) fn ends(pole: PoleKind) -> usize {
 }
 
 /// How many points `role` has places for while `picked` are there.
-fn places(is: KindName, role: Role, picked: usize) -> usize {
+fn places(is: FunctionKind, role: PointUse, picked: usize) -> usize {
     // A drive is fed with three phases more often than with one.
-    if (is, role, picked) == (KindName::Drive, Role::Input, 0) {
+    if (is, role, picked) == (FunctionKind::Drive, PointUse::Input, 0) {
         return 3;
     }
     let counts = counts(is, role);
@@ -210,7 +210,7 @@ fn picked(points: &[String]) -> Vec<String> {
 }
 
 /// The movements that a way of kind `is` can have.
-pub(super) fn movements(is: KindName) -> Vec<WayMoves> {
+pub(super) fn movements(is: FunctionKind) -> Vec<WayMoves> {
     let fits = |moves: &WayMoves| {
         let way = GivenWay { moves: *moves, ..GivenWay::contact(PoleKind::No, &["1", "2"]) };
         let probe = GivenKind { ways: vec![way], ..GivenKind::new(Of::Device("".into()), is) };
@@ -241,7 +241,7 @@ impl Draft {
         }
         let is_dc = [(Field::Voltage, form.voltage), (Field::Gives, form.gives)];
         // Not said yet: a drive is fed from the mains.
-        let is_usual_dc = form.is != KindName::Drive;
+        let is_usual_dc = form.is != FunctionKind::Drive;
         let mut draft = Draft {
             guessed,
             guessed_ways: vec![is_guess; form.ways.len()],
@@ -263,11 +263,11 @@ impl Draft {
         let has_later = self.form.ways.iter().any(|w| w.moves == WayMoves::AfterItsTime);
         let is_asked = |field: &Field| match (self.form.is, *field) {
             // Its signal says what else it has.
-            (KindName::Transmitter, field) if self.form.signal.is_none() => field == Field::Signal,
-            (KindName::SafetyRelay, Field::Points(Role::Reset)) => self.form.resets != Some(Resets::ByItself),
-            (KindName::SafetyRelay, Field::Time) => has_later || self.form.time_ms.is_some(),
-            (KindName::Drive, Field::Points(Role::SpeedSignal) | Field::Signal) => self.speed == SpeedBy::Signal,
-            (KindName::Drive, Field::SpeedPercent) => self.speed == SpeedBy::Fixed,
+            (FunctionKind::Transmitter, field) if self.form.signal.is_none() => field == Field::Signal,
+            (FunctionKind::SafetyRelay, Field::Points(PointUse::Reset)) => self.form.resets != Some(Resets::ByItself),
+            (FunctionKind::SafetyRelay, Field::Time) => has_later || self.form.time_ms.is_some(),
+            (FunctionKind::Drive, Field::Points(PointUse::SpeedSignal) | Field::Signal) => self.speed == SpeedBy::Signal,
+            (FunctionKind::Drive, Field::SpeedPercent) => self.speed == SpeedBy::Fixed,
             (_, _) => true,
         };
         let is = self.form.is;
@@ -376,11 +376,11 @@ impl Draft {
     fn speed_missing(&self, form: &GivenKind) -> Vec<(Field, &'static str)> {
         let is_missing = |field: Field, is_there: bool| self.fields.contains(&field) && !is_there;
         let all = [
-            (Field::Points(Role::SpeedSignal), !form.role(Role::SpeedSignal).is_empty(), tr!("simulation.kind.pick_both")),
+            (Field::Points(PointUse::SpeedSignal), !form.role(PointUse::SpeedSignal).is_empty(), tr!("simulation.kind.pick_both")),
             (Field::Signal, form.signal.is_some(), tr!("simulation.kind.pick_one")),
             (Field::SpeedPercent, form.speed_percent.is_some(), tr!("simulation.kind.percent_reads")),
         ];
-        let of_drive = all.into_iter().filter(|_| form.is == KindName::Drive);
+        let of_drive = all.into_iter().filter(|_| form.is == FunctionKind::Drive);
         of_drive.filter(|(field, is_there, _)| is_missing(*field, *is_there)).map(|(field, _, why)| (field, why)).collect()
     }
 
@@ -427,7 +427,7 @@ impl Draft {
                 let is_twice = |g: &Vec<String>| g.iter().filter(|p| *p == what).count() > 1 || format!("[{}]", g.join(", ")) == *what;
                 last(&is_twice).or_else(|| self.fields.contains(&Field::Joins).then_some(Field::Joins))
             }
-            Wrong::NoPoint { point, .. } => last(&|g| g.contains(point)),
+            Wrong::NoPoint { point, .. } | Wrong::NotOnSymbol { point, .. } => last(&|g| g.contains(point)),
             Wrong::OfDevice { why, .. } | Wrong::InAlso { why, .. } => self.place(why),
             Wrong::NoObject(_)
             | Wrong::NoStep
@@ -519,7 +519,7 @@ mod tests {
 
     #[test]
     fn a_form_asks_for_all_that_its_kind_takes() {
-        for is in KindName::ALL {
+        for is in FunctionKind::ALL {
             let table = is.takes();
             for takes in table.must.iter().chain(table.may) {
                 let is_asked =

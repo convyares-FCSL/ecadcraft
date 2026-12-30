@@ -88,6 +88,8 @@ pub(crate) const READ_COMMANDS: &[&str] = &[
     "panelexport",
     // What a page's background drawing is: reads the project and records nothing.
     "underlayinfo",
+    // The tests kept in the project, and one of them whole.
+    "tests",
     // What an update of a panel from 3D would do. It reads the drawing from this machine's exchange folder, which no parameter names.
     "panelfrom3dinfo",
 ];

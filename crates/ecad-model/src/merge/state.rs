@@ -36,6 +36,7 @@ pub enum Obj {
     Underlay(crate::naming::id::UnderlayId),
     /// An image kept in the project.
     Image(crate::naming::id::ImageId),
+    Attachment(crate::naming::id::AttachmentId),
     /// An image placed on a page.
     PlacedImage(crate::naming::id::PlacedImageId),
     Project,
@@ -62,6 +63,7 @@ impl Obj {
             Obj::PanelItem(i) => i.hex(),
             Obj::Underlay(i) => i.hex(),
             Obj::Image(i) => i.hex(),
+            Obj::Attachment(i) => i.hex(),
             Obj::PlacedImage(i) => i.hex(),
             Obj::Project => "project".into(),
         }
@@ -87,6 +89,7 @@ impl Obj {
             Obj::PanelItem(_) => "panel item",
             Obj::Underlay(_) => "background drawing",
             Obj::Image(_) => "image",
+            Obj::Attachment(_) => "attachment",
             Obj::PlacedImage(_) => "placed image",
             Obj::Project => "project",
         }
@@ -155,6 +158,7 @@ impl Scope {
             + t.panel_items.len()
             + t.underlays.len()
             + t.images.len()
+            + t.attachments.len()
             + t.placed_images.len()
             + t.definitions.len()
             + t.folders.len()
@@ -213,6 +217,8 @@ pub enum ConflictKind {
     PageNumber,
     /// Two sibling folders now share a name.
     FolderName,
+    /// Two tests now share a name.
+    TestName,
     /// The page or folder order changed differently on both sides.
     Order,
 }
@@ -509,6 +515,10 @@ pub fn name_of(docs: &[&Document], obj: Obj) -> String {
             Some(crate::objects::panel::PanelItemKind::Dimension { .. }) | None => format!("Dimension {}", x.short()),
         },
         Obj::Underlay(x) => format!("Background drawing {}", x.short()),
+        Obj::Attachment(x) => docs
+            .iter()
+            .find_map(|d| d.attachments.get(&x))
+            .map_or_else(|| format!("Attachment {}", x.short()), |a| format!("{} \"{}\"", a.kind.name(), a.name)),
         Obj::Image(x) => {
             docs.iter().find_map(|d| d.images.get(&x)).map_or_else(|| format!("Image {}", x.short()), |i| format!("Image \"{}\"", i.name))
         }
@@ -593,6 +603,7 @@ pub(super) fn scope_objects(scope: &Scope) -> Vec<Obj> {
     out.extend(t.panel_items.iter().map(|x| Obj::PanelItem(*x)));
     out.extend(t.underlays.iter().map(|x| Obj::Underlay(*x)));
     out.extend(t.images.iter().map(|x| Obj::Image(*x)));
+    out.extend(t.attachments.iter().map(|x| Obj::Attachment(*x)));
     out.extend(t.placed_images.iter().map(|x| Obj::PlacedImage(*x)));
     if scope.project {
         out.push(Obj::Project);
@@ -620,6 +631,7 @@ pub(super) fn differs(a: &Document, b: &Document, obj: Obj) -> bool {
         Obj::PanelItem(i) => a.panel_items.get(&i) != b.panel_items.get(&i),
         Obj::Underlay(i) => a.underlays.get(&i) != b.underlays.get(&i),
         Obj::Image(i) => a.images.get(&i) != b.images.get(&i),
+        Obj::Attachment(i) => a.attachments.get(&i) != b.attachments.get(&i),
         Obj::PlacedImage(i) => a.placed_images.get(&i) != b.placed_images.get(&i),
         Obj::Project => {
             a.display != b.display || a.project != b.project || a.settings != b.settings || a.standard != b.standard || a.styles != b.styles
@@ -647,6 +659,7 @@ pub fn holds(doc: &Document, obj: Obj) -> bool {
         Obj::PanelItem(i) => doc.panel_items.contains_key(&i),
         Obj::Underlay(i) => doc.underlays.contains_key(&i),
         Obj::Image(i) => doc.images.contains_key(&i),
+        Obj::Attachment(i) => doc.attachments.contains_key(&i),
         Obj::PlacedImage(i) => doc.placed_images.contains_key(&i),
         Obj::Project => true,
     }
@@ -681,6 +694,7 @@ pub(super) fn copy(to: &mut Document, from: &Document, obj: Obj) {
         Obj::PanelItem(i) => put(&mut to.panel_items, &from.panel_items, i),
         Obj::Underlay(i) => put(&mut to.underlays, &from.underlays, i),
         Obj::Image(i) => put(&mut to.images, &from.images, i),
+        Obj::Attachment(i) => put(&mut to.attachments, &from.attachments, i),
         Obj::PlacedImage(i) => put(&mut to.placed_images, &from.placed_images, i),
         Obj::Project => {}
     }

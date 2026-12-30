@@ -2,7 +2,7 @@
 //!
 //! # Semantics
 //! - `symbol` or `device` says what it is for, `is` the kind. What the kind is told stands beside these, each under its word
-//!   ([`KindName::takes`]). What is left out is not there.
+//!   ([`FunctionKind::takes`]). What is left out is not there.
 //! - Points are texts; a number is taken as one. A voltage is `24 V DC` or `230 V AC`.
 //! - Reading one says all that is wrong with it, not the first thing alone.
 
@@ -12,12 +12,13 @@ use ecad_model::objects::devices::reading::decimal;
 use ecad_model::objects::devices::{PoleKind, TripCurve};
 use ecad_model::objects::plc::AnalogSignal;
 use ecad_model::objects::signal_range::SignalRange;
+use schemars::Schema;
 use serde_json::{Map, Value, json};
 
 use super::super::super::held::{Held, Kept};
-use super::super::super::model::TimerFunction;
 use super::super::super::script::{ID, Words, Wrong, plain, schema as steps};
-use super::{GivenKind, GivenWay, KindName, Of, Resets, Role, SIGNAL, Takes, Told, VOLTAGE, WayMoves, unfit};
+use super::{Asks, FunctionKind, GivenKind, GivenWay, Of, PointUse, Resets, SIGNAL, Takes, Told, VOLTAGE, WayMoves, unfit};
+use ecad_model::objects::behaviour::TimerFunction;
 
 /// The form that `value` is.
 ///
@@ -55,12 +56,75 @@ pub(in super::super) fn read(value: &Value) -> Result<GivenKind, Vec<Wrong>> {
     }
 }
 
+/// The form `words` for `of`, which it does not name itself.
+///
+/// # Errors
+/// All that is wrong with it by itself.
+pub(in super::super::super) fn read_form(of: &Of, words: Map<String, Value>) -> Result<GivenKind, Vec<Wrong>> {
+    read(&for_what(of, words)?)
+}
+
+/// The same of a device, which says a kind and figures alone: nothing is missing in it. One with no kind is read as one of kind `now`.
+///
+/// # Errors
+/// All in it that does not read.
+pub(in super::super::super) fn read_said(of: &Of, mut words: Map<String, Value>, now: FunctionKind) -> Result<GivenKind, Vec<Wrong>> {
+    words.entry("is").or_insert_with(|| now.word().into());
+    let mut words = Words::of(&for_what(of, words)?).map_err(|why| vec![why])?;
+    let mut wrong: Vec<Wrong> = Vec::new();
+    // What it is for was put there just now.
+    _ = self::of(&mut words);
+    let mut also: Vec<GivenKind> = Vec::new();
+    match words.take(Told::Also.word()) {
+        None => {}
+        Some(Value::Array(all)) => {
+            for (place, value) in all.iter().enumerate() {
+                let (read, of_it) = Words::of(value).map_or_else(|why| (None, vec![why]), |words| function(words, of.clone()));
+                also.extend(read);
+                wrong.extend(of_it.into_iter().map(|why| Wrong::InAlso { place, why: Box::new(why) }));
+            }
+        }
+        Some(other) => wrong.push(unfit(Told::Also.word(), Takes::Told(Told::Also).needs(), other)),
+    }
+    let (read, of_it) = function(words, of.clone());
+    wrong.extend(of_it);
+    match read {
+        Some(read) if wrong.is_empty() => Ok(GivenKind { also, ..read }),
+        Some(_) | None => Err(wrong),
+    }
+}
+
+/// `words` with what they are for.
+fn for_what(of: &Of, mut words: Map<String, Value>) -> Result<Value, Vec<Wrong>> {
+    if let Some(word) = ["symbol", "device", "id"].into_iter().find(|word| words.contains_key(*word)) {
+        return Err(vec![Wrong::Stray(word.to_string())]);
+    }
+    let (word, name) = match of {
+        Of::Symbol(name) => ("symbol", name),
+        Of::Device(held) => ("device", &held.name),
+    };
+    words.insert(word.into(), name.as_str().into());
+    Ok(Value::Object(words))
+}
+
+/// What a kind looks like where what it is for is said beside it.
+pub(in super::super::super) fn form_schema() -> Schema {
+    let mut schema = schema();
+    if let Some(properties) = schema.get_mut("properties").and_then(Value::as_object_mut) {
+        ["symbol", "device", "id"].iter().for_each(|word| _ = properties.remove(*word));
+    }
+    if let Some(form) = schema.as_object_mut() {
+        form.remove("required");
+    }
+    schema.try_into().unwrap_or_default()
+}
+
 /// One function for `of`, as far as it reads, and what in it does not.
 fn function(mut words: Words, of: Of) -> (Option<GivenKind>, Vec<Wrong>) {
     let mut wrong: Vec<Wrong> = Vec::new();
-    let is = keep(words.one::<KindName>("is", "kind"), &mut wrong);
-    let mut read = GivenKind::new(of, is.unwrap_or(KindName::Passthrough));
-    for role in Role::ALL {
+    let is = keep(words.one::<FunctionKind>("is", "kind"), &mut wrong);
+    let mut read = GivenKind::new(of, is.unwrap_or(FunctionKind::Passthrough));
+    for role in PointUse::ALL {
         if let Some(value) = words.take(role.word()) {
             read.points.extend(keep(points(role.word(), &value), &mut wrong).map(|points| (*role, points)));
         }
@@ -260,35 +324,35 @@ impl GivenKind {
 }
 
 /// What a kind is, for whoever picks one.
-fn means(is: KindName) -> &'static str {
+fn means(is: FunctionKind) -> &'static str {
     match is {
-        KindName::Passthrough => "joins its points, always",
-        KindName::Disconnect => "opened and closed by hand, never trips: a main switch",
-        KindName::Breaker => "opens its own ways on too much current",
-        KindName::Fuse => "as a breaker, without a curve",
-        KindName::OverloadRelay => "its main poles never open (`moves` never), its trip contacts move `on_trip`",
-        KindName::ResidualCurrentDevice => "trips when told, never by itself",
-        KindName::Button => "springs back when let go",
-        KindName::Switch => "stays until worked again: a selector of two positions, an emergency stop",
-        KindName::Selector => "turns through `positions`; each way says what it is `closed_in`",
-        KindName::Sensor => "contacts that a test switches",
-        KindName::SwitchedSensor => "has a supply; its ways go from its plus (PNP) or its minus (NPN) to its output",
-        KindName::Transmitter => "gives a value as a `signal`",
-        KindName::Relay => "a coil with contacts",
-        KindName::LatchingRelay => "two coils: one sets, one resets",
-        KindName::PulseRelay => "changes over each time its coil comes on",
-        KindName::Timer => "a coil with contacts that move after its time",
-        KindName::SafetyRelay => "its outputs close when its channels and its feedback loop are made and its reset came",
-        KindName::PowerSupply => "gives a voltage while it is fed",
-        KindName::Lamp => "a load that lights",
-        KindName::Motor => "a load that turns",
-        KindName::Load => "a load that works: a valve, a heater",
-        KindName::Drive => {
+        FunctionKind::Passthrough => "joins its points, always",
+        FunctionKind::Disconnect => "opened and closed by hand, never trips: a main switch",
+        FunctionKind::Breaker => "opens its own ways on too much current",
+        FunctionKind::Fuse => "as a breaker, without a curve",
+        FunctionKind::OverloadRelay => "its main poles never open (`moves` never), its trip contacts move `on_trip`",
+        FunctionKind::ResidualCurrentDevice => "trips when told, never by itself",
+        FunctionKind::Button => "springs back when let go",
+        FunctionKind::Switch => "stays until worked again: a selector of two positions, an emergency stop",
+        FunctionKind::Selector => "turns through `positions`; each way says what it is `closed_in`",
+        FunctionKind::Sensor => "contacts that a test switches",
+        FunctionKind::SwitchedSensor => "has a supply; its ways go from its plus (PNP) or its minus (NPN) to its output",
+        FunctionKind::Transmitter => "gives a value as a `signal`",
+        FunctionKind::Relay => "a coil with contacts",
+        FunctionKind::LatchingRelay => "two coils: one sets, one resets",
+        FunctionKind::PulseRelay => "changes over each time its coil comes on",
+        FunctionKind::Timer => "a coil with contacts that move after its time",
+        FunctionKind::SafetyRelay => "its outputs close when its channels and its feedback loop are made and its reset came",
+        FunctionKind::PowerSupply => "gives a voltage while it is fed",
+        FunctionKind::Lamp => "a load that lights",
+        FunctionKind::Motor => "a load that turns",
+        FunctionKind::Load => "a load that works: a valve, a heater",
+        FunctionKind::Drive => {
             "runs its motor while it is fed, enabled and its safe stop is closed; with no speed a soft starter. Its ways are its ready contacts, or \
              `on_trip` its fault contacts"
         }
-        KindName::ShuntRelease => "only in `also` of a breaker: trips it when it has its voltage",
-        KindName::UndervoltageRelease => "only in `also` of a breaker: trips it when it has no voltage",
+        FunctionKind::ShuntRelease => "only in `also` of a breaker: trips it when it has its voltage",
+        FunctionKind::UndervoltageRelease => "only in `also` of a breaker: trips it when it has no voltage",
     }
 }
 
@@ -303,7 +367,7 @@ pub(in super::super) fn schema() -> Value {
         json!({"type": "string", "description": "For one device, by its name `-K3`; it comes before its symbol. One of the two is given."}),
     );
     put("id", steps::id());
-    let kinds: Vec<Value> = KindName::ALL
+    let kinds: Vec<Value> = FunctionKind::ALL
         .iter()
         .map(|is| {
             let takes = is.takes();
@@ -314,7 +378,7 @@ pub(in super::super) fn schema() -> Value {
         })
         .collect();
     put("is", json!({"type": "string", "oneOf": kinds}));
-    for role in Role::ALL {
+    for role in PointUse::ALL {
         put(role.word(), points(&format!("By their labels: {}.", Takes::Points(*role).needs())));
     }
     let above = |says: &str| json!({"type": "number", "exclusiveMinimum": 0, "description": says});
@@ -359,7 +423,7 @@ pub(in super::super) fn schema() -> Value {
                 "type": "array",
                 "description": "The further functions of the same device: the lamp in a button, the release in a breaker, the lock of a guard \
                     switch. Each is a kind as this one, with its own points and ways, without `symbol`, `device` and `also`.",
-                "items": {"type": "object", "properties": {"is": {"enum": KindName::WORDS}}, "required": ["is"]},
+                "items": {"type": "object", "properties": {"is": {"enum": FunctionKind::WORDS}}, "required": ["is"]},
             }),
         };
         put(told.word(), value);

@@ -494,7 +494,7 @@ pub fn verify_page_pending(
             continue;
         };
         let graphics: Vec<EntityKind> = b.entities.iter().filter(|e| marker_position(e).is_none()).map(|e| e.kind.clone()).collect();
-        let want: Vec<EntityKind> = ecad_electrical::symbols::catalogue::on_page(def).iter().map(kind_for_primitive).collect();
+        let want: Vec<EntityKind> = ecad_electrical::symbols::catalogue::on_page(def).iter().map(|g| kind_for_primitive(&g.shape)).collect();
         if graphics != want {
             problems.push(format!("block {name} does not show its definition's graphics"));
         }

@@ -25,7 +25,7 @@ pub(crate) fn close(mut h: H) {
 }
 
 /// The hashes and stored sizes of the file's `assets` table, read past the program.
-fn assets(path: &str) -> Vec<(AssetHash, usize)> {
+pub(crate) fn assets(path: &str) -> Vec<(AssetHash, usize)> {
     let mut out = Vec::new();
     let store = ecad_file::Store::open(std::path::Path::new(path), false).unwrap();
     store

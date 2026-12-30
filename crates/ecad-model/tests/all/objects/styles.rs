@@ -263,7 +263,7 @@ fn the_standard_header_merges_as_one_unit() {
     assert!(plan.conflicts.iter().any(|c| c.id == "project/standard"), "{:?}", plan.conflicts);
 }
 
-fn merged(base: &Ledger, t_ops: Vec<Op>, s_ops: Vec<Op>, choices: &BTreeMap<String, Choice>) -> (Plan, Option<Document>) {
+pub(crate) fn merged(base: &Ledger, t_ops: Vec<Op>, s_ops: Vec<Op>, choices: &BTreeMap<String, Choice>) -> (Plan, Option<Document>) {
     let a = base.document().clone();
     let (mut t, mut s) = (base.clone(), base.clone());
     t.commit(Author::User, "t", t_ops.clone()).unwrap();

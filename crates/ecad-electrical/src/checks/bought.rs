@@ -645,6 +645,7 @@ impl Scope {
             | Effect::Report
             | Effect::Underlay { .. }
             | Effect::Image { .. }
+            | Effect::Attachment { .. }
             | Effect::PlacedImage { .. }
             | Effect::DeviceLink { .. } => {}
         }

@@ -25,7 +25,7 @@ fn symbols(d: &Document, page: PageId, of: impl Fn(StarterKey) -> bool) -> (Vec<
             continue;
         }
         for g in &def.graphics {
-            match g {
+            match &g.shape {
                 Primitive::Line { a, b } => lines.push((pl.apply(*a), pl.apply(*b))),
                 Primitive::Circle { center, radius } => circles.push((pl.apply(*center), *radius)),
                 Primitive::Polyline { vertices, .. } => {
