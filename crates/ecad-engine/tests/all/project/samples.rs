@@ -58,6 +58,23 @@ fn the_list_names_the_samples_whose_files_are_in_its_folder() {
     assert_eq!(samples::list(&dir), Ok(vec![]), "no list is no samples");
 }
 
+/// The samples given with ECAD. One that no longer opens is written again: the demo with
+/// `cargo xtask demo samples/demo.ecadproj --force`.
+#[test]
+fn every_sample_given_with_ecad_opens_whole() {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../samples");
+    let named = serde_json::from_slice::<serde_json::Value>(&std::fs::read(folder.join(LIST)).unwrap()).unwrap();
+    let all = samples::list(&folder).unwrap();
+    assert!(!all.is_empty() && all.len() == named["samples"].as_array().unwrap().len(), "every file listed is there");
+    for sample in all {
+        let mut s = Session::empty();
+        let (project, said) = samples::open(&sample.path.display().to_string(), 93).unwrap().attach(&mut s).unwrap();
+        let mut h = held(s, project);
+        assert!(h.p(|p| p.storage.open_plain), "{}: {said}", sample.name);
+        close_all(&mut h.s);
+    }
+}
+
 #[test]
 fn a_sample_looked_round_in_is_the_same_file_and_takes_no_change() {
     let (dir, path, doc) = folder("sample open", 612);

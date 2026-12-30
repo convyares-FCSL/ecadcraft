@@ -414,18 +414,18 @@ What someone meets in the first ten minutes, and the settings everyone gets lost
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
-| UI-42 | A project on Home shows its latest revision, its project number and customer, and its menu has **Rename** and **Project properties**; more room between the buttons. **Tidy the list** takes off projects whose file is gone. **Samples** opens the demo project until there are more (SYM-19) | None of these; Samples is empty | Owner |
-| UI-47 | **New project** asks for the project number, with customer, drawn by and the rest under **More**, and sets the language of the drawings, from those there are. Design first | It asks a name, a folder and a standard. Its Language is greyed and shows the program's own language, which the new project does not take | Owner |
-| FIL-49 | **New project from an existing one**: its pages, standard and devices in a project of its own, with no history or revisions of the old one. What is emptied (job number, customer, dates) is agreed first | New project copies another's standard only; a file saved under another name stays the same project to ECAD | Owner |
+| UI-42 W | A project on Home shows its latest revision, its project number and customer, and its menu has **Rename** and **Project properties**; more room between the buttons. **Tidy the list** takes off projects whose file is gone. **Samples** opens the demo project until there are more (SYM-19) | Built. The menu is the right-click on a row; the picked project has the same as buttons | Owner |
+| UI-47 W | **New project** asks for the project number, with customer, drawn by and the rest under **More**, and sets the language of the drawings, from those there are. Design first | Built. A blank detail is left blank. Who draws goes into the first revision | Owner |
+| FIL-49 | **Use as template**: a new project started from one you have, never called a copy. It keeps the pages, title blocks, panel layout, devices with their tags, parts, wires, cables, strips and PLC, the settings, standard, logo, company, locations, cover notes and simulation tests. It starts without the history, revisions, title, project and drawing number, customer, site, status, order quantities, ignored checks, test results, the link to a 3D model, what was typed in a page's title block, and the values of your own fields, whose names stay. The dialog says so before it is made | New project takes another's standard only; a file saved under another name stays the same project to ECAD | Owner |
 
 **Help, What's new and the rest**
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
-| UI-44 | Help you can find something in: a start page with a few large topics, a contents list on each guide, headings that stand out, tables drawn as tables, search that jumps to the word, and Back and Forward. **Checks** is one page: a folded table for each group, each row to its own page. Design first | 45 pages, some near 10,000 words, with no contents and headings that hardly show; a table is lines of text; Back only after a link | Owner |
+| UI-44 W | Help you can find something in: a start page with a few large topics, a contents list on each guide, headings that stand out, tables drawn as tables, search that jumps to the word, and Back and Forward. **Checks** is one page: a folded table for each group, each row to its own page. Design first | 45 pages, some near 10,000 words, with no contents and headings that hardly show; a table is lines of text; Back only after a link | Owner |
 | UI-45 | The guides without the words for programmers: typed commands, JSON and names in code go to a guide for scripts, and the glossary keeps only words a person sees | Commands stand in most guides, and the glossary has an "In code" column | Owner |
-| UI-43 | **What's new** by version, the newest open and the others folded, each area once, with pictures for the large things, a clear version number and a link to this roadmap | One long page of this version only; Reports is there seven times | Owner |
-| UI-46 | **About** with the version and when it was built, **Copy details** for a report, and links: the website, GitHub, this roadmap; then the attributions, fonts and licences, folded | No links | Owner |
+| UI-43 W | **What's new** by version, the newest open and the others folded, each area once, with pictures for the large things, a clear version number and a link to this roadmap | One long page of this version only; Reports is there seven times | Owner |
+| UI-46 W | **About** with the version and when it was built, **Copy details** for a report, and links: the website, GitHub, this roadmap; then the attributions, fonts and licences, folded | In part: all but the link to the website, which waits until there is one | Owner |
 | TOOL-46 | `ecad-mcp --version` says which build it is, as **About** does for the app | The version alone | Building 0.3.0 |
 | TOOL-47 | An agent that connects in the first moment after a window opens is let in, and what a window that was killed left behind is cleared away: the next window of that port, and any start of the app, removes the token files no running window owns | The window writes its token a moment after it opens, so a client on a port used before can read the old one and is refused once. The files of killed windows stay for good. A test of `ecad-mcp`'s window bridge fails now and then for it | Building 0.3.2 |
 | UI-48 | **Report a problem** with a type (bug, idea, question), a title and what happened, the only two that must be filled in. All else is off until you tick it: a picture of the window, shown small and taken again if it is wrong; pictures of your own; the project file, with its size and who will see it. The text that is sent is still shown whole. Design first | One box and the text | Owner |
@@ -447,6 +447,7 @@ What someone meets in the first ten minutes, and the settings everyone gets lost
 | --- | --- | --- | --- |
 | TOOL-51 | **`ecad-electrical` untangled,** before the library is built on it. A written plan first: which modules stand on which, what becomes a crate of its own, and a check that keeps it so. Nothing changes for the person using it | 30 of its 33 modules depend on each other in a circle, so a change in one can reach all | Audit |
 | TOOL-63 | The first start of the day on Windows, timed, and mended if it is slow | Not timed. The program file is large, and a virus scanner may read all of it before the program begins; the start-up marks count from `main`, so the time before it is taken from outside | Building TOOL-43 |
+| TOOL-65 | The test of the projects with no file on Home holds whatever the load on the computer | It failed once in five runs, beside other tests: the project opened by itself at the start was not the one drawn last. Which is newest goes by the time of the journal's file; the cause is not proved | Building UI-42 |
 | TOOL-38 ✓ | **The app's icon:** the letters EC as wires ending in terminal screws, in the window, the taskbar and the title bar, and large and faint in About | Built ([assets/icon](../assets/icon/README.md)). The program file's own icon in Windows goes with the installer (TOOL-7) | Owner |
 
 ## The first public release: when the owner says so
@@ -633,7 +634,7 @@ Something to open and learn from, made with the libraries and the parts that are
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
-| SYM-19 | **Samples** on Home filled, with a house border: a sample is a file and its entry in `samples/`, no code. The five samples are the rows below | None yet | Owner |
+| SYM-19 | **Samples** on Home filled, with a house border: a sample is a file and its entry in `samples/`, no code. The five samples are the rows below | The demo alone | Owner |
 | SYM-45 | Sample: a motor with its safety circuit | Not built | Owner |
 | SYM-46 | Sample: power with drives | Not built | Owner |
 | SYM-47 | Sample: 24 V with a UPS | Not built | Owner |

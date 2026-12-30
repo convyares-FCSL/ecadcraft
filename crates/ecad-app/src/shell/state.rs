@@ -741,6 +741,11 @@ pub struct Recent {
     pub checks: Option<(usize, usize)>,
     /// The number and title of the page it was left on.
     pub page: String,
+    /// Its project number and customer.
+    pub number: String,
+    pub customer: String,
+    /// The last revision issued, empty when none was; `None` until the project was open here.
+    pub revision: Option<String>,
     /// It stays at the top of the list.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub star: bool,

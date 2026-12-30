@@ -47,6 +47,8 @@ pub(crate) enum Act {
         journal: PathBuf,
         name: String,
     },
+    /// Take the projects in these files off Home's list: their files are not there.
+    TidyList(Vec<String>),
 }
 
 /// The question asked.
@@ -88,8 +90,13 @@ impl App {
                 tr!("sure.page_type", page = crate::checks::panel::page_name(doc, *page), page_type = crate::text::label(&to).to_string())
             }),
             Act::LetGo { name, .. } => Some(tr!("sure.let_go", name = name.clone())),
+            Act::TidyList(files) => Some(tidy_words(files)),
         };
-        let after = if matches!(act, Act::LetGo { .. }) { tr!("sure.work_stays") } else { tr!("panels.delete.undo") };
+        let after = match act {
+            Act::LetGo { .. } => tr!("sure.work_stays"),
+            Act::TidyList(_) => tr!("sure.tidy_after"),
+            _ => tr!("panels.delete.undo"),
+        };
         let Some(what) = what else { return };
         self.dialogs.sure = Some(Question { lines: vec![what, after.to_string()], act, shown: false });
     }
@@ -164,6 +171,7 @@ impl App {
                 return;
             }
             Act::LetGo { journal, .. } => return self.let_go_unfiled(&journal),
+            Act::TidyList(files) => return files.iter().for_each(|f| self.take_off_list(f)),
             Act::DeletePages(pages) => {
                 self.panel.picked.clear();
                 self.run_typed::<Deletepage>(&DeletepageParams { page: None, pages: Some(Bounded(pages)) })
@@ -181,6 +189,14 @@ fn delete_words(n: usize, names: &[String]) -> String {
     let named = names.join(", ");
     let pages = if more == 0 { named } else { tr!("sure.and_more", names = named, n = more as u64) };
     tr!("sure.delete_pages", n = n as u64, pages = pages)
+}
+
+/// The projects whose files are not there, the first of them named.
+fn tidy_words(files: &[String]) -> String {
+    let named = files.iter().take(NAMED).map(|f| crate::shell::status_bar::name_of(f)).collect::<Vec<_>>().join(", ");
+    let more = files.len().saturating_sub(NAMED);
+    let names = if more == 0 { named } else { tr!("sure.and_more", names = named, n = more as u64) };
+    tr!("sure.tidy_list", n = files.len() as u64, names = names)
 }
 
 /// What another wire for a potential does: `24V: 40 wires on 6 pages change from 0.5 to 0.75 mm². 3 set by hand stay.`
