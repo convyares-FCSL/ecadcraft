@@ -60,13 +60,13 @@ impl Panel {
         self.at(p.face, p.at.x.0 + by[0], p.at.y.0 + by[1])
     }
 
-    /// The devices on the demo's rail from left to right, and the rail.
+    /// The devices on the demo's upper rail from left to right, and that rail: well clear of the empty one.
     fn on_the_rail(&mut self) -> (Vec<DeviceId>, PanelItemId) {
         let d = doc(&mut self.h);
         let mut all = footprints(&d, *d.enclosures().keys().next().unwrap());
         all.retain(|f| f.place.rail.is_some());
         all.sort_by(|a, b| a.place.at.x.0.total_cmp(&b.place.at.x.0));
-        let rail = all[0].place.rail.unwrap();
+        let rail = all.iter().max_by(|a, b| a.place.at.y.0.total_cmp(&b.place.at.y.0)).unwrap().place.rail.unwrap();
         all.retain(|f| f.place.rail == Some(rail));
         assert!(all.len() >= 2, "the demo's rail holds devices");
         (all.into_iter().map(|f| f.device).collect(), rail)
