@@ -1,7 +1,7 @@
 //! **Scale…**: two values in the PLC, and what each is of the signal, for an analogue channel whose program has figures of its own.
 //!
 //! # Semantics
-//! - It holds from the next connection on: a trial that is joined goes on with the one it has.
+//! - It holds from the next round on, also while the trial is joined.
 //! - It is kept on this computer, with the address of the PLC.
 
 use ecad_engine::simulation::plc::scale::Scale;
@@ -50,7 +50,6 @@ impl Scaling {
 impl App {
     pub(super) fn scale_dialog(&mut self, ctx: &egui::Context) {
         let Some(mut scaling) = self.simulation.plc.scaling.take() else { return };
-        let is_joined = self.simulation.plc.is_joined();
         let read = scaling.read();
         let title = tr!("simulation.plc.scale.title", name = scaling.name.clone());
         let shown = Dialog::new(egui::Id::unique(DIALOG), &title, DIALOG).small().show(
@@ -73,8 +72,6 @@ impl App {
                 }
                 if read.is_none() {
                     prim::note(ui, tr!("simulation.plc.scale.wrong"), Tone::Error);
-                } else if is_joined {
-                    prim::note(ui, tr!("simulation.plc.scale.next_time"), Tone::Neutral);
                 }
             },
             |ui| {

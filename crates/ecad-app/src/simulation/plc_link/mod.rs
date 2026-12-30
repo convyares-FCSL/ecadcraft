@@ -2,16 +2,23 @@
 //! ([`ecad_engine::simulation::plc`]); here is how a person sets it up and what they see of it.
 //!
 //! # Semantics
-//! - **Setup** ([`setup`]) says where the program runs, tests that it answers and takes the person's yes to write to it. **Test** only reads.
-//! - **Connect** joins the trial, and begins one where none runs. A trial that begins anew while it is joined is joined again.
-//! - **Manage ▸ PLC** ([`names`]) says which variable each channel is. Names can be read without a trial, so they are matched before one runs:
-//!   the drawing can't be changed while it does.
+//! - **There are two things, and a button for each.** **Connect** ([`connect`]) is whether the PLC is there: that its program runs, and the names of its variables. It
+//!   neither reads nor writes a value, needs nobody's yes, and stays until **Disconnect**, whether a trial runs or not. **PLC live** is that the
+//!   values go both ways: it joins the trial, and begins one where none runs.
+//! - **Connect matches the names** ([`names`]): a channel with no variable, or with one that the PLC does not have, gets the one that is suggested. That
+//!   is stored in one step to undo, before a trial begins.
+//! - **What stays:** with live off, or the trial over, every value stays as it was last. **Disconnect** puts the PLC's inputs back to 0 and the outputs in
+//!   the drawing off, and so does closing the project or the window. A channel that is switched off is at 0 by itself.
+//! - **Setup** ([`setup`]) says where the program runs, connects to it, and takes the person's yes to write to it, without which nothing goes live.
+//! - A trial that begins anew while it is live goes on live.
+//! - **Manage ▸ PLC** says which variable each channel is, also while the trial runs: that is the one thing of the drawing that can be changed then.
 //! - The page has a mark at each channel ([`marks`]), the line over the page says how the link stands ([`line`]), and **Check** has the inputs that
 //!   the program does not get.
 //! - **A window that closes** waits until the inputs of the PLC are 0 again, as long as the last round may take, and says so.
-//! - The address, the yes to it and the scales are the window's own state on this computer ([`kept`]), never the project's.
-//! - The program brings the way to a PLC ([`way`]). Nothing here asks a PLC on the window's thread ([`looking`]).
+//! - The address, the yes to it, the scales and which channels are off are the window's own state on this computer ([`kept`]), never the project's.
+//! - The program brings the way to a PLC ([`way`]). Nothing here asks a PLC on the window's thread.
 
+mod connect;
 pub mod kept;
 mod line;
 mod looking;
@@ -26,9 +33,9 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use ecad_engine::simulation::plc::channels::{Direction, Stands, rows};
 use ecad_engine::simulation::plc::{LAST_ROUND, Now, PlcStatus};
-use ecad_plc_link::session::{End, Ending};
+use ecad_plc_link::session::{End, Ending, Standing};
+use ecad_plc_link::watch::Seen;
 use ecad_simulation::model::Thing;
 use ecad_text_macros::tr;
 use eframe::egui;
@@ -61,6 +68,15 @@ pub(super) struct Unmatched {
     pub(super) says: String,
 }
 
+/// How the channels of the drawing stand with the names of the PLC.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(super) struct Tally {
+    /// Those that have their variable.
+    pub(super) matched: usize,
+    /// Those that can have one and are not switched off.
+    pub(super) of: usize,
+}
+
 /// The PLC link between frames.
 #[derive(Default)]
 pub(crate) struct PlcLink {
@@ -71,16 +87,28 @@ pub(crate) struct PlcLink {
     looking: looking::Looking,
     pub(super) names: names::Names,
     scaling: Option<scale::Scaling>,
-    /// The person asked for a link and did not end it.
-    is_wanted: bool,
-    /// How the link stood in the last frame. `None`: there is none.
+    /// The PLC that is connected.
+    connection: Option<connect::Connection>,
+    /// How that stood in this frame.
+    pub(super) seen: Option<Seen>,
+    /// The person asked for live and did not end it.
+    wants_live: bool,
+    /// How the trial is joined, as of the last frame. `None`: it is not live.
     pub(super) status: Option<PlcStatus>,
+    /// What the channels that are joined and should not be missing are called.
+    not_joined: Vec<String>,
+    /// What each channel had in the PLC, as of the last frame that was live.
     now: Vec<Now>,
+    /// Something was written since it was connected, so that values of the drawing are in the PLC still.
+    is_held: bool,
+    tally: Tally,
     /// What the page has at each channel, and the inputs that the program does not get, by the names of the last connection.
     marks: BTreeMap<Thing, Mark>,
     pub(super) unmatched: Vec<Unmatched>,
-    /// The trial and the names these were read for.
-    marked: Option<(u64, Arc<ecad_engine::simulation::plc::channels::PlcNames>)>,
+    /// What the channels were read of.
+    followed: Option<names::Followed>,
+    /// What **Connect** matched, until a person has read it.
+    notice: Option<names::Notice>,
     /// Counts how often they changed.
     pub(super) changes: u64,
     /// The end of the last link, and since when it is told, in seconds of the window.
@@ -97,10 +125,10 @@ impl PlcLink {
     pub(super) fn without_trial(self) -> PlcLink {
         PlcLink {
             status: None,
-            now: Vec::new(),
+            not_joined: Vec::new(),
             marks: BTreeMap::new(),
             unmatched: Vec::new(),
-            marked: None,
+            followed: None,
             read_slow: false,
             changes: self.changes + 1,
             ..self
@@ -122,6 +150,11 @@ impl PlcLink {
         marks::wanted(&self.marks, symbols, painter, scale)
     }
 
+    /// Whether the PLC is connected and its program runs.
+    pub(super) fn is_there(&self) -> bool {
+        self.seen.as_ref().is_some_and(|seen| seen.standing == Standing::Working)
+    }
+
     pub(super) fn is_joined(&self) -> bool {
         self.status.is_some()
     }
@@ -134,7 +167,7 @@ impl PlcLink {
 
     /// Whether the last link still puts the inputs of the PLC back to 0.
     fn is_ending(&self) -> bool {
-        !self.is_joined() && self.ending.as_ref().is_some_and(|ending| ending.how().is_none())
+        !self.is_held && self.ending.as_ref().is_some_and(|ending| ending.how().is_none())
     }
 }
 
@@ -144,8 +177,13 @@ impl App {
         self.simulation.plc.way = Some(way);
     }
 
-    /// Whether the trial is joined to a PLC.
-    pub fn is_plc_joined(&self) -> bool {
+    /// Whether a PLC is connected, live or not.
+    pub fn is_plc_connected(&self) -> bool {
+        self.simulation.plc.connection.is_some()
+    }
+
+    /// Whether the trial is joined to a PLC, so that values go both ways.
+    pub fn is_plc_live(&self) -> bool {
         self.simulation.plc.is_joined()
     }
 
@@ -162,13 +200,17 @@ impl App {
     /// The link's part of a frame in which Simulation is shown, before anything is drawn.
     pub(super) fn plc_goes_on(&mut self, ctx: &egui::Context) {
         self.simulation.plc.kept = self.plc_kept();
+        self.connection_goes_on(ctx);
         self.take_answers(ctx);
+        self.match_names();
+        self.follow_names();
+        self.go_on_live();
         self.plc_setup(ctx);
         self.scale_dialog(ctx);
         let plc = &mut self.simulation.plc;
         if plc.is_ending() {
             ctx.request_repaint_after(LOOKS);
-        } else if !plc.is_joined() && plc.ending.is_some() {
+        } else if !plc.is_held && plc.ending.is_some() {
             let now = ctx.input(|i| i.time);
             let since = *plc.told.get_or_insert(now);
             let went_well = matches!(plc.ending.as_ref().and_then(Ending::how), Some(End::PutBack | End::LeftAsItWas));
@@ -182,8 +224,14 @@ impl App {
 
     /// Reads how the link of the trial stands.
     pub(super) fn read_plc(&mut self) {
-        let read = self.trial(|_, t| t.plc_status().map(|status| (status, t.plc_names(), t.plc_now()))).flatten();
-        let Some((status, list, now)) = read else {
+        let read = self.trial(|_, t| {
+            t.plc_status().map(|status| {
+                let name = |id: &ecad_engine::simulation::things::Kept| t.thing_of(id).map(|thing| t.name(thing));
+                let not_joined: Vec<String> = status.not_joined.iter().filter_map(name).collect();
+                (status, not_joined, t.plc_names(), t.plc_now())
+            })
+        });
+        let Some((status, not_joined, list, now)) = read.flatten() else {
             if self.simulation.plc.is_joined() {
                 let plc = std::mem::take(&mut *self.simulation.plc);
                 *self.simulation.plc = plc.without_trial();
@@ -193,41 +241,11 @@ impl App {
         let plc = &mut self.simulation.plc;
         // Told again when it is slow again.
         plc.read_slow &= status.pace.is_some_and(|pace| pace.is_slow);
-        (plc.status, plc.now) = (Some(status), now);
-        let of = self.plc_kept().address();
-        if let (Some(of), Some(list)) = (of, list.filter(|list| !list.is_empty())) {
-            self.index_names(of, list);
+        (plc.status, plc.not_joined, plc.now) = (Some(status), not_joined, now);
+        if let Some(list) = list.filter(|list| !list.is_empty()) {
+            self.index_names(list);
         }
-        self.mark_channels();
-    }
-
-    /// Reads what each channel is in the PLC, where its names are others.
-    fn mark_channels(&mut self) {
-        let Some(names) = self.plc_names() else { return };
-        let serial = self.simulation.serial;
-        if self.simulation.plc.marked.as_ref().is_some_and(|(of, was)| *of == serial && Arc::ptr_eq(was, &names)) {
-            return;
-        }
-        let read = self.trial(|p, t| {
-            let (mut marks, mut unmatched) = (BTreeMap::new(), Vec::new());
-            for row in rows(&t.plc_channels(p), Some(&names)) {
-                let Some(thing) = t.thing_of(&row.channel.id) else { continue };
-                if let (Stands::Matched(_), Some(variable)) = (&row.stands, row.channel.variable) {
-                    marks.insert(thing, Mark::Joined(variable));
-                } else if row.channel.direction == Direction::ToPlc && !matches!(row.stands, Stands::Safety | Stands::NotTried) {
-                    let says = words::not_got(&row.stands, |id| t.thing_of(id).map(|thing| t.name(thing)));
-                    marks.insert(thing, Mark::NotMatched(says.clone()));
-                    unmatched.push(Unmatched { thing, says });
-                }
-            }
-            (marks, unmatched)
-        });
-        if let Some((marks, unmatched)) = read {
-            let plc = &mut self.simulation.plc;
-            (plc.marks, plc.unmatched) = (marks, unmatched);
-            plc.marked = Some((serial, names));
-            plc.changes += 1;
-        }
+        self.follow_names();
     }
 
     /// What the words under the pointer say of the channel `thing`.
@@ -239,57 +257,71 @@ impl App {
         })
     }
 
-    /// Joins the trial to the approved PLC, and begins one where there is none. With no approved address it leads to Setup.
-    fn connect_plc(&mut self) {
-        if self.simulation.plc.way.is_none() || self.plc_kept().approved().is_none() {
-            self.open_plc_setup();
+    /// Has the values go both ways: joins the trial, and begins one where there is none. Without the person's yes to write it leads to Setup, and goes on
+    /// from there.
+    fn go_live(&mut self) {
+        if !self.simulation.plc.is_there() || self.simulation.plc.is_joined() {
             return;
         }
-        self.simulation.plc.is_wanted = true;
+        if self.plc_kept().approved().is_none() {
+            self.open_plc_setup(true);
+        } else {
+            self.simulation.plc.wants_live = true;
+            self.go_on_live();
+        }
+    }
+
+    /// Goes live once the names are matched, where a person asked for it.
+    fn go_on_live(&mut self) {
+        let plc = &self.simulation.plc;
+        if !plc.wants_live || plc.is_joined() || plc.is_matching() {
+            return;
+        }
         if self.simulation.is_on {
             self.join_plc();
         } else {
             // It is joined as it begins.
             self.start_simulation(true);
         }
+        self.simulation.plc.wants_live = self.simulation.plc.is_joined();
     }
 
-    /// Joins the trial that has begun, where the person wants a link.
+    /// Joins the trial that has begun, where the person wants it live.
     pub(super) fn join_plc(&mut self) {
-        if !self.simulation.plc.is_wanted {
+        if !self.simulation.plc.wants_live {
             return;
         }
         let kept = self.plc_kept();
         let (true, Some(way), Some(to)) = (self.simulation.is_on, self.simulation.plc.way.clone(), kept.approved()) else {
-            self.simulation.plc.is_wanted = false;
+            self.simulation.plc.wants_live = false;
             return;
         };
         let mut join = way.join(to);
-        join.scales = kept.scales.into_iter().collect();
+        join.own = kept.own();
         match self.trial_mut(|p| p.join_plc(join).map(|()| p.plc_ending().cloned())) {
             Some(Ok(ending)) => {
                 let plc = &mut self.simulation.plc;
-                (plc.ending, plc.told, plc.read_slow, plc.marked) = (ending, None, false, None);
+                (plc.ending, plc.told, plc.read_slow, plc.is_held) = (ending, None, false, true);
                 self.read_plc();
             }
             Some(Err(why)) => {
-                self.simulation.plc.is_wanted = false;
+                self.simulation.plc.wants_live = false;
                 self.refuse(tr!("simulation.plc.link"), words::not_joined(&why), None);
             }
-            None => self.simulation.plc.is_wanted = false,
+            None => self.simulation.plc.wants_live = false,
         }
     }
 
-    /// Ends the link. The trial goes on.
-    fn disconnect_plc(&mut self) {
-        self.simulation.plc.is_wanted = false;
+    /// Has nothing go over any more. Every value stays, the PLC stays connected, and the trial goes on.
+    fn end_live(&mut self) {
+        self.simulation.plc.wants_live = false;
         self.trial_mut(|p| p.trial_mut().map(ecad_engine::simulation::Trial::leave_plc));
         self.read_plc();
     }
 
-    /// The person ended the trial, and the link with it.
+    /// The person ended the trial, and live with it.
     pub(super) fn want_no_plc(&mut self) {
-        self.simulation.plc.is_wanted = false;
+        self.simulation.plc.wants_live = false;
     }
 
     fn match_plc_speed(&mut self, is_on: bool) {
@@ -301,24 +333,17 @@ impl App {
     pub(super) fn plc_run_enabled(&self, run: PlcLinkRun) -> Result<(), Greyed> {
         let plc = &self.simulation.plc;
         let no_way = plc.way.is_none().then(|| tr!("simulation.plc.no_way"));
+        let ending = plc.is_ending().then(|| tr!("simulation.plc.end.pending"));
         let why = match run {
             PlcLinkRun::Setup | PlcLinkRun::Disconnect => None,
-            PlcLinkRun::Connect => {
-                let not_approved = plc.kept.approved().is_none().then(|| tr!("simulation.plc.not_approved"));
+            PlcLinkRun::Connect => no_way.or(plc.kept.address().is_none().then(|| tr!("simulation.plc.no_address"))).or(ending),
+            PlcLinkRun::Live if plc.is_joined() => None,
+            PlcLinkRun::Live => {
+                let not_there = (!plc.is_there()).then(|| tr!("simulation.plc.connect_first"));
                 let testing = self.simulation.now.is_testing.then(|| tr!("simulation.script.is_running"));
-                no_way.or(not_approved).or(testing).or(plc.is_ending().then(|| tr!("simulation.plc.end.pending")))
+                no_way.or(not_there).or(testing)
             }
-            PlcLinkRun::MatchSpeed => (!plc.is_joined()).then(|| tr!("simulation.plc.connect_first")),
-            PlcLinkRun::ReadNames => {
-                let no_address = plc.kept.address().is_none().then(|| tr!("simulation.plc.no_address"));
-                let joined = plc.is_joined().then(|| tr!("simulation.plc.names_are_read"));
-                no_way.or(no_address).or(joined).or(plc.looking.is_looking().then(|| tr!("simulation.plc.testing")))
-            }
-            PlcLinkRun::UseNames => {
-                let running = self.simulation.is_on.then(|| tr!("simulation.plc.stop_first"));
-                let none = (plc.names.suggested() == 0).then(|| tr!("simulation.plc.no_suggestions"));
-                running.or(none)
-            }
+            PlcLinkRun::MatchSpeed => (!plc.is_joined()).then(|| tr!("simulation.plc.live_first")),
         };
         why.map_or(Ok(()), |why| Err(Greyed::from(why)))
     }
@@ -327,10 +352,10 @@ impl App {
     pub(super) fn plc_run_lit(&self, run: PlcLinkRun) -> bool {
         let plc = &self.simulation.plc;
         match run {
-            PlcLinkRun::Disconnect => true,
             PlcLinkRun::MatchSpeed => plc.status.as_ref().is_some_and(|status| status.is_matching_speed),
-            PlcLinkRun::ReadNames => plc.looking.is_looking(),
-            PlcLinkRun::Setup | PlcLinkRun::Connect | PlcLinkRun::UseNames => false,
+            PlcLinkRun::Live => plc.is_joined(),
+            // Only what is live is lit.
+            PlcLinkRun::Setup | PlcLinkRun::Connect | PlcLinkRun::Disconnect => false,
         }
     }
 
@@ -340,21 +365,21 @@ impl App {
             self.choose_workspace(Workspace::Simulation);
         }
         match run {
-            PlcLinkRun::Setup => self.open_plc_setup(),
+            PlcLinkRun::Setup => self.open_plc_setup(false),
             PlcLinkRun::Connect => self.connect_plc(),
             PlcLinkRun::Disconnect => self.disconnect_plc(),
             PlcLinkRun::MatchSpeed => self.match_plc_speed(!self.plc_run_lit(run)),
-            PlcLinkRun::ReadNames => self.look_at_plc(),
-            PlcLinkRun::UseNames => self.use_suggestions(),
+            PlcLinkRun::Live if self.simulation.plc.is_joined() => self.end_live(),
+            PlcLinkRun::Live => self.go_live(),
         }
     }
 
-    /// A click on **Connect** while it is grey for want of an approved address leads to Setup. `at`: where the button is.
+    /// A click on **Connect** while it is grey for want of an address leads to Setup. `at`: where the button is.
     pub(super) fn connect_leads_to_setup(&mut self, ui: &egui::Ui, at: egui::Rect) {
         let clicked = ui.input(|i| i.pointer.primary_clicked().then(|| i.pointer.interact_pos()).flatten());
         let is_on_it = clicked.is_some_and(|pos| at.contains(pos) && ui.ctx().layer_id_at(pos) == Some(ui.layer_id()));
-        if is_on_it && (self.simulation.plc.way.is_none() || self.simulation.plc.kept.approved().is_none()) {
-            self.open_plc_setup();
+        if is_on_it && (self.simulation.plc.way.is_none() || self.simulation.plc.kept.address().is_none()) {
+            self.open_plc_setup(false);
         }
     }
 
@@ -363,15 +388,12 @@ impl App {
         self.choose_workspace(Workspace::Simulation);
         self.shell.state.set_tab(Tab::Manage);
         self.simulation.manage.part = Part::Plc;
-        if self.plc_names().is_none() && self.plc_run_enabled(PlcLinkRun::ReadNames).is_ok() {
-            self.look_at_plc();
-        }
     }
 
-    /// Whether a window that is to close has to wait for the last round to the PLC. The trial ends here.
+    /// Whether a window that is to close has to wait for the last round to the PLC. It is disconnected here.
     pub fn plc_holds_the_close(&mut self) -> bool {
-        if self.simulation.is_on && self.simulation.plc.is_joined() {
-            self.stop_simulation();
+        if self.simulation.plc.is_held {
+            self.disconnect_plc();
         }
         let plc = &mut self.simulation.plc;
         let Some(ending) = &plc.ending else { return false };
@@ -383,8 +405,10 @@ impl App {
         !is_over
     }
 
-    /// Goes on with a window that waits to close, once the last round is over or its time is up.
+    /// In every frame, also with no project: lets go of the PLC of a project that is closed, and goes on with a window that waits to close, once the last
+    /// round is over or its time is up.
     pub(crate) fn plc_goes_on_closing(&mut self, ctx: &egui::Context) {
+        self.keep_plc_to_its_project();
         let plc = &mut self.simulation.plc;
         let Some(since) = plc.closing else { return };
         ctx.request_repaint_after(LOOKS);
@@ -407,7 +431,10 @@ impl App {
     }
 
     /// Waits for the last round as the program ends, for a window that closed without asking.
-    pub(crate) fn wait_for_plc(&self) {
+    pub(crate) fn wait_for_plc(&mut self) {
+        if self.simulation.plc.is_held {
+            self.disconnect_plc();
+        }
         if let Some(ending) = &self.simulation.plc.ending {
             ending.wait(CLOSES_WITHIN);
         }

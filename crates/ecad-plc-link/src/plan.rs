@@ -1,7 +1,8 @@
 //! What a session writes and reads, how often, and what of it the PLC has.
 //!
 //! # Semantics
-//! - A [`Plan`] names every variable the session may write and every one it reads. There is no adding to it: another plan is another session.
+//! - A [`Plan`] names every variable the session may write and every one it reads. There is no adding to it: a session takes another in its
+//!   place ([`crate::session::Session::replan`]).
 //! - A name can be given several types it may have ([`Plan::of_any_type`]). At each connection it takes the one it has in the PLC then.
 //! - Capitals make no difference in a name, as in a PLC program.
 //! - At each connection the plan is compared with what the PLC has. A name that is missing, of another type, not usable or a constant is

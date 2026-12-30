@@ -4,6 +4,7 @@
 //! - A trial belongs to what the session shows ([`crate::project::Project`]'s display): it is never in the ledger or the file, takes no
 //!   undo step and never prints. It begins as the project is drawn at that moment.
 //! - **The project does not change while it runs.** Every edit, undo and redo, of the person or an agent, is refused with [`REFUSAL`]
+//!   but one that only says which variables of a PLC the channels are, as that is no part of the circuit. They are refused
 //!   where a past state shown read-only refuses it too ([`Project::view_refusal`]).
 //! - Closing the project, opening a revision or a point of the history, a merge and another branch end it.
 //! - **A test** ([`tests`]) drives the trial while it runs: the circuit shown is the test's, and what a person does is refused
@@ -158,6 +159,8 @@ pub struct Trial {
     test: Option<Box<tests::Test>>,
     /// The PLC it is joined to.
     plc: Option<Box<plc::Link>>,
+    /// The outputs that a PLC worked last and no person since.
+    worked: BTreeSet<Thing>,
     /// What is kept beside the outcome of the last test.
     beside: Option<Beside>,
     /// What came of the test that runs, or that was the last thing done.
@@ -205,6 +208,7 @@ impl Trial {
             rows: Vec::new(),
             test: None,
             plc: None,
+            worked: BTreeSet::new(),
             beside: None,
             outcome: None,
             read,
@@ -367,6 +371,9 @@ impl Trial {
             return Err(NotDone::PlcWorks);
         }
         self.done(act, page)?;
+        if let Act::Output { device: part, channel, .. } | Act::Set { thing: Thing::Output(part, channel), .. } = act {
+            self.worked.remove(&Thing::Output(part, channel));
+        }
         self.outcome = None;
         Ok(())
     }

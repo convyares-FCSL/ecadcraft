@@ -363,6 +363,9 @@ impl App {
                 matches!(t.run().circuit().devices.get(part.0).and_then(|d| d.kind.as_ref()), Some(Kind::Passthrough))
             };
             let of = if let Thing::Part(part) = thing { t.run().circuit().devices.get(part.0) } else { None };
+            let positions = p.trial_positions(t, works.unwrap_or(thing));
+            let turned = |o: &Offer| positions.as_ref().and_then(|positions| words::turned_by(o, positions));
+            let stands = positions.as_ref().filter(|_| is_on && works.is_none()).map(words::at_position);
             let is_grey = of.is_some_and(|d| d.kind.is_none());
             Under {
                 thing,
@@ -371,10 +374,10 @@ impl App {
                 is_grey,
                 name: t.name(thing),
                 words: p.trial_words(t, thing),
-                reading: t.reading(thing).filter(|_| is_on && !joins(thing)).map(|r| words::reading(&r)),
+                reading: stands.or_else(|| t.reading(thing).filter(|_| is_on && !joins(thing)).map(|r| words::reading(&r))),
                 click: click.map(|o| match works {
-                    Some(works) => format!("{}  {}", t.name(works), words::offer(o, None)),
-                    None => words::offer(o, t.takes(thing).as_ref()),
+                    Some(works) => format!("{}  {}", t.name(works), turned(o).unwrap_or_else(|| words::offer(o, None))),
+                    None => turned(o).unwrap_or_else(|| words::offer(o, t.takes(thing).as_ref())),
                 }),
                 works,
                 waits,

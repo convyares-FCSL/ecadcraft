@@ -5,6 +5,8 @@ mod ending;
 mod faults;
 mod pace;
 mod plan;
+mod replan;
 mod session;
 mod values;
+mod watch;
 mod worked;

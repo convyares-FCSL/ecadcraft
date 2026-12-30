@@ -2,11 +2,14 @@
 //!
 //! # Semantics
 //! - The steps are those for where the program runs. On this computer there is no route to make; the window of the runtime has to stay in sight.
-//! - **Test connection** needs no yes and writes nothing ([`super::looking`]).
-//! - **The tick is the only way to approve an address,** and only a person can set it: no command does. It stands beside what was tested, and any
-//!   change of the address takes it away. While the trial is joined the address stays as it is, and taking the tick off ends the link.
+//! - **Connect** needs no yes, and neither reads nor writes a value ([`super::connect`]). What it found stands beside it. Another address ends it.
+//! - **The tick is the only way to approve an address,** and only a person can set it: no command does. It stands beside what was found, and any
+//!   change of the address takes it away. While it is live the address stays as it is, and taking the tick off disconnects.
+//! - **Go live** is the last step. Where a person pressed **PLC live** before the tick was there, setting it goes on with that.
 
-use ecad_plc_link::plc::{PlcState, Trouble};
+use ecad_plc_link::plc::Trouble;
+use ecad_plc_link::session::Standing;
+use ecad_plc_link::watch::Seen;
 use ecad_text_macros::tr;
 use ecad_widgets::control::TextEntry;
 use ecad_widgets::dialog::{Dialog, action};
@@ -15,9 +18,9 @@ use ecad_widgets::tokens::{line, radius, size, space, ui_type};
 use eframe::egui::{self, Rect, RichText, vec2};
 
 use super::kept::Kept;
-use super::looking::{Found, Looked};
 use super::way::ThisComputer;
 use super::words;
+use crate::commands::ribbon::PlcLinkRun;
 use crate::shell::app::App;
 use crate::workspace::panels::Stack;
 
@@ -36,6 +39,8 @@ const LABEL_W: f32 = 104.0;
 pub(super) struct Setup {
     net_id: String,
     port: String,
+    /// Live was pressed, and goes on once the tick is set.
+    is_for_live: bool,
 }
 
 /// What a person asked for in it.
@@ -45,7 +50,8 @@ enum Asked {
     Address,
     /// A runtime on this computer was picked.
     Runtime([u8; 6]),
-    Test,
+    Connect,
+    Disconnect,
     Allow(bool),
 }
 
@@ -191,27 +197,28 @@ fn runtimes(ui: &mut egui::Ui, here: Option<&ThisComputer>, net_id: &str, is_joi
     asked
 }
 
-/// What the test found.
-fn result(ui: &mut egui::Ui, looked: Option<&Looked>, is_looking: bool, is_elsewhere: bool) {
+/// What connecting found. `None`: it is not connected.
+/// `is_untouched`: no value went over since.
+fn result(ui: &mut egui::Ui, seen: Option<&Seen>, is_untouched: bool, is_elsewhere: bool) {
     let s = ecad_widgets::SHELL;
-    let Some(looked) = looked else {
+    let waits = |ui: &mut egui::Ui, words: &str| {
         framed(ui, Tone::Neutral, |ui| {
-            let words = if is_looking { tr!("simulation.plc.testing") } else { tr!("simulation.plc.setup.not_tested") };
             ui.set_min_height(ANSWER_H);
             prim::body(ui, words, true);
         });
-        return;
     };
+    let Some(seen) = seen else { return waits(ui, tr!("simulation.plc.setup.not_connected_yet")) };
     let nothing = tr!("simulation.plc.setup.nothing_written");
-    let (tone, title, says) = match &looked.found {
-        Ok(Found { state: PlcState::Running, names, took }) => {
-            let count = names.as_ref().map_or(0, |names| names.list().len());
+    let (tone, title, says) = match &seen.standing {
+        Standing::Connecting | Standing::Ended => return waits(ui, tr!("simulation.plc.testing")),
+        Standing::Working => {
+            let count = seen.names.as_ref().map_or(0, |names| names.len());
             let mut says = vec![tr!("simulation.plc.setup.runs", n = count)];
-            says.extend(took.map(|took| tr!("simulation.plc.setup.answers_in", ms = took.as_millis().max(1).to_string())));
+            says.extend(seen.took.map(|took| tr!("simulation.plc.setup.answers_in", ms = took.as_millis().max(1).to_string())));
             (Tone::Ok, tr!("simulation.plc.setup.connected"), says)
         }
-        Ok(Found { state, .. }) => (Tone::Warning, tr!("simulation.plc.setup.answers"), vec![words::state_words(*state)]),
-        Err(why) => {
+        Standing::Broken(Trouble::NotRunning(state)) => (Tone::Warning, tr!("simulation.plc.setup.answers"), vec![words::state_words(*state)]),
+        Standing::Broken(why) => {
             let mut says = vec![words::trouble(why, is_elsewhere)];
             if let Trouble::NotInstalled { looked_for } = why {
                 says.push(tr!("simulation.plc.setup.looked_for", what = looked_for.clone()));
@@ -225,16 +232,18 @@ fn result(ui: &mut egui::Ui, looked: Option<&Looked>, is_looking: bool, is_elsew
         for line in &says {
             text(ui, line, ui_type::BODY, s.text);
         }
-        text(ui, nothing, ui_type::BODY, s.text_2);
+        if is_untouched {
+            text(ui, nothing, ui_type::BODY, s.text_2);
+        }
         ecad_widgets::live::announce_new(&shown.ctx, "ecad.simulation.plc.setup.result", &format!("{title}. {}", says.join(" ")));
     });
 }
 
 impl App {
-    /// Opens Setup.
-    pub(super) fn open_plc_setup(&mut self) {
+    /// Opens Setup. `is_for_live`: to set the tick, and then go live.
+    pub(super) fn open_plc_setup(&mut self, is_for_live: bool) {
         let Kept { net_id, port, .. } = self.plc_kept();
-        self.simulation.plc.setup = Some(Setup { net_id, port });
+        self.simulation.plc.setup = Some(Setup { net_id, port, is_for_live });
     }
 
     /// Setup, while it is open.
@@ -243,10 +252,10 @@ impl App {
         self.ask_this_computer();
         let plc = &self.simulation.plc;
         let kept = plc.kept.clone();
-        let (has_way, is_joined, is_looking) = (plc.way.is_some(), plc.is_joined(), plc.looking.is_looking());
+        let (has_way, is_joined, is_connected) = (plc.way.is_some(), plc.is_joined(), plc.connection.is_some());
         let here = plc.looking.here.as_ref();
-        // What another address answered says nothing of this one.
-        let looked = plc.looking.looked.as_ref().filter(|looked| kept.address() == Some(looked.at));
+        let (seen, is_untouched) = (plc.seen.clone(), !plc.is_held);
+        let live = self.plc_run_enabled(PlcLinkRun::Live).err().map(|why| why.0);
         let mut asked = None;
         let screen = ctx.content_rect().size();
         let width = WIDTH.min(screen.x - 4.0 * space::XXL);
@@ -286,7 +295,7 @@ impl App {
                             text(ui, important, ui_type::BODY_EMPHASIS, s.warning);
                         }
                         if step.how.is_empty() {
-                            asked = which(ui, &mut setup, &kept, (has_way, is_joined, is_looking)).or(asked.take());
+                            asked = which(ui, &mut setup, &kept, (has_way, is_joined, is_connected)).or(asked.take());
                         } else {
                             text(ui, step.how, ui_type::BODY, s.text_2);
                         }
@@ -301,9 +310,11 @@ impl App {
                             asked = runtimes(ui, here, &setup.net_id, is_joined).or(asked.take());
                         }
                     });
-                    result(&mut second, looked, is_looking, kept.is_elsewhere);
+                    result(&mut second, seen.as_ref(), is_untouched, kept.is_elsewhere);
                 }
-                framed(&mut second, Tone::Neutral, |ui| {
+                // Live waits for it.
+                let is_asked = setup.is_for_live && kept.approved().is_none();
+                framed(&mut second, if is_asked { Tone::Warning } else { Tone::Neutral }, |ui| {
                     let mut allows = kept.approved().is_some();
                     ui.add_enabled_ui(kept.address().is_some(), |ui| {
                         let r = prim::Checkbox::new(&mut allows, tr!("simulation.plc.setup.allow")).show(ui);
@@ -313,34 +324,45 @@ impl App {
                         }
                     });
                     prim::body(ui, tr!("simulation.plc.setup.allow_how"), true);
+                    if is_asked {
+                        prim::note(ui, tr!("simulation.plc.setup.tick_to_go_live"), Tone::Warning);
+                    }
                 });
                 let bottom = first.min_rect().bottom().max(second.min_rect().bottom());
                 ui.allocate_rect(Rect::from_min_max(top, egui::pos2(top.x + width, bottom)), egui::Sense::hover());
             },
             |ui| {
-                let names = action(ui, tr!("simulation.plc.setup.match_names"), Kind::Primary, "ecad.simulation.plc.setup.names", None).clicked();
+                let not_allowed = kept.approved().is_none().then(|| tr!("simulation.plc.setup.allow_first"));
+                let why = live.as_deref().or(not_allowed).filter(|_| !is_joined);
+                let live = action(ui, tr!("simulation.plc.go_live"), Kind::Primary, "ecad.simulation.plc.setup.live", why).clicked() && why.is_none();
                 let close = action(ui, tr!("developer.debugger.close"), Kind::Secondary, "ecad.simulation.plc.setup.close", None).clicked();
-                (names, close)
+                (live, close)
             },
         );
         match asked {
             Some(Asked::Elsewhere(is_elsewhere)) => self.keep_plc(|kept| kept.is_elsewhere = is_elsewhere),
-            Some(Asked::Address) => self.keep_plc(|kept| kept.set_address(&setup.net_id, &setup.port)),
+            Some(Asked::Address) => self.set_plc_address(&setup.net_id, &setup.port),
             Some(Asked::Runtime(id)) => {
                 setup.net_id = words::dotted(id);
-                self.keep_plc(|kept| kept.set_address(&setup.net_id, &setup.port));
+                self.set_plc_address(&setup.net_id, &setup.port);
             }
-            Some(Asked::Test) => self.look_at_plc(),
+            Some(Asked::Connect) => self.run_of_plc(PlcLinkRun::Connect),
+            Some(Asked::Disconnect) => self.run_of_plc(PlcLinkRun::Disconnect),
             Some(Asked::Allow(is_allowed)) => {
                 self.keep_plc(|kept| kept.approve(is_allowed));
-                if !is_allowed && self.simulation.plc.is_joined() {
+                if !is_allowed && self.simulation.plc.is_held {
                     self.disconnect_plc();
+                }
+                if is_allowed && setup.is_for_live {
+                    self.go_live();
+                    return;
                 }
             }
             None => {}
         }
         match shown.footer {
-            (true, _) => self.show_plc_names(),
+            (true, _) if is_joined => {}
+            (true, _) => self.run_of_plc(PlcLinkRun::Live),
             (false, true) => {}
             (false, false) if shown.closed => {}
             (false, false) => self.simulation.plc.setup = Some(setup),
@@ -348,8 +370,19 @@ impl App {
     }
 }
 
-/// The address, with the button that tests it.
-fn which(ui: &mut egui::Ui, setup: &mut Setup, kept: &Kept, (has_way, is_joined, is_looking): (bool, bool, bool)) -> Option<Asked> {
+impl App {
+    /// Sets the address as it is typed. Whatever is connected at another is let go.
+    fn set_plc_address(&mut self, net_id: &str, port: &str) {
+        let was = self.plc_kept().address();
+        self.keep_plc(|kept| kept.set_address(net_id, port));
+        if self.simulation.plc.kept.address() != was && self.is_plc_connected() {
+            self.disconnect_plc();
+        }
+    }
+}
+
+/// The address, with the button that connects to it.
+fn which(ui: &mut egui::Ui, setup: &mut Setup, kept: &Kept, (has_way, is_joined, is_connected): (bool, bool, bool)) -> Option<Asked> {
     let mut asked = None;
     let is_whole = kept.address().is_some();
     ui.horizontal(|ui| {
@@ -365,18 +398,26 @@ fn which(ui: &mut egui::Ui, setup: &mut Setup, kept: &Kept, (has_way, is_joined,
             asked = Some(Asked::Address);
         }
         ui.add_space(space::M);
-        let button = Button::new(tr!("simulation.plc.setup.test")).kind(Kind::Primary);
+        if is_connected {
+            let r = ui.add(Button::new(tr!("agent.banner.disconnect")));
+            prim::author_id(&r, "ecad.simulation.plc.setup.disconnect");
+            if r.clicked() {
+                asked = Some(Asked::Disconnect);
+            }
+            return;
+        }
+        let button = Button::new(tr!("commands.actions.connect")).kind(Kind::Primary);
         let button = if !has_way {
             button.disabled(tr!("simulation.plc.no_way"))
         } else if !is_whole {
             button.disabled(tr!("simulation.plc.no_address"))
-        } else if is_looking {
-            button.disabled(tr!("simulation.plc.testing"))
         } else {
             button
         };
-        if ui.add(button).clicked() && has_way && is_whole && !is_looking {
-            asked = Some(Asked::Test);
+        let r = ui.add(button);
+        prim::author_id(&r, "ecad.simulation.plc.setup.connect");
+        if r.clicked() && has_way && is_whole {
+            asked = Some(Asked::Connect);
         }
     });
     if is_joined {

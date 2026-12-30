@@ -8,6 +8,7 @@
 //!   and nothing really waits.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -127,6 +128,8 @@ struct World {
     /// Whether a call waits for the hold to end.
     waiting: bool,
     written: Vec<Assignment>,
+    /// How many values were read.
+    read: usize,
     connected_to: Vec<Address>,
     looked_at: Vec<Address>,
 }
@@ -156,6 +159,7 @@ impl FakePlc {
             held: false,
             waiting: false,
             written: Vec::new(),
+            read: 0,
             connected_to: Vec::new(),
             looked_at: Vec::new(),
         };
@@ -197,6 +201,11 @@ impl FakePlc {
     /// Every value written to it so far, in order.
     pub fn written(&self) -> Vec<Assignment> {
         self.world().written.clone()
+    }
+
+    /// How many values were read from it so far.
+    pub fn read_count(&self) -> usize {
+        self.world().read
     }
 
     /// The addresses it was connected to, in order.
@@ -357,12 +366,22 @@ impl PlcReader for FakeConnection {
         Ok(list)
     }
 
+    fn program(&mut self) -> Result<u64, Trouble> {
+        let world = self.call()?;
+        let mut hasher = DefaultHasher::new();
+        for variable in world.variables.values().map(FakeVariable::listed) {
+            (variable.name, variable.size, variable.constant, format!("{:?}", variable.kind)).hash(&mut hasher);
+        }
+        Ok(hasher.finish())
+    }
+
     fn read(&mut self, wanted: &[Channel]) -> Result<Vec<Value>, Trouble> {
         let mut world = self.call()?;
         let mut values = Vec::with_capacity(wanted.len());
         for channel in wanted {
             values.push(*world.held_by(&self.listed, channel)?);
         }
+        world.read += values.len();
         Ok(values)
     }
 

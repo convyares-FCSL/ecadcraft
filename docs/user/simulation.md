@@ -8,7 +8,7 @@ It is not an exact picture of the electricity. [What it does not do](#what-it-do
 Choose **Simulation** in the workspace switcher (Ctrl+8). It shows the same pages as Draw, with the Page browser and the bottom bar as they are.
 
 **Live** is the page with the circuit working on it. **Manage** has [every test](#the-tests-of-a-project), [what came of them](#results),
-[the names of your PLC](#match-the-names) and [the settings](#settings).
+[the names of your PLC](#names-and-switches) and [the settings](#settings).
 
 The drawing can also play the machine for a real PLC program: [Your own PLC program](#your-own-plc-program).
 
@@ -72,11 +72,12 @@ The same can be written down once and tried again after every change: [A test, s
 | **Release all** | Lets go of every PLC input that you forced: each reads its signal again |
 | **Flow**, **Potentials**, **Volts and amps** | What the page shows |
 | **Graph** | What things did over time, at the foot of the page: [The graph](#the-graph) |
-| **Setup** | Where your own PLC program runs, a test of the connection, and your yes to write to it: [Set it up](#set-it-up) |
-| **Connect**, **Disconnect** | Join the trial to that PLC, or let it go. With no trial **Connect** begins one. While no PLC is allowed it leads to **Setup** |
-| **Match PLC speed** | The circuit goes as fast as the PLC really does, and **Speed** shows how fast that is. Press it again for the speed you set |
+| **Setup** | Where your own PLC program runs, and your yes to write to it: [Connect](#connect) |
+| **Connect**, **Disconnect** | Reach that PLC and match its names, or let it go. No value goes over. While no PLC is set it leads to **Setup** |
+| **PLC live** | The drawing and the program drive each other, until you press it again: [Go live](#go-live). With no trial it begins one. Grey until connected |
+| **Match PLC speed** | While live: the circuit goes as fast as the PLC really does, and **Speed** shows how fast that is. Press it again for the speed you set |
 
-While a circuit is tried the drawing can't be changed, by you or by an agent. Leaving the workspace ends the trial.
+While a circuit is tried the drawing can't be changed, by you or by an agent. Only [the PLC variables](#names-and-switches) of its channels can. Leaving the workspace ends the trial.
 
 ## What the page shows
 
@@ -486,7 +487,12 @@ It needs Windows, TwinCAT 3 on the same computer, and a program that runs: on th
 > **The program really runs.** Switch its real I/O off first. A slot that is still on switches real things, and its inputs overwrite those of
 > the drawing.
 
-### Set it up
+There are two steps, and a button for each:
+
+- **Connect:** is the PLC there, does its program run, and which variables does it have? No value is read or written.
+- **PLC live:** the values go both ways.
+
+### Connect
 
 1. In your program keep the inputs and outputs in a global variable list, such as `GVL_IO.diPumpRuns`. Digital ones are `BOOL` or `BIT`, analogue
    ones a whole number, `REAL` or `LREAL`.
@@ -495,43 +501,55 @@ It needs Windows, TwinCAT 3 on the same computer, and a program that runs: on th
      slowly. The runtimes that are set up on this computer are listed: pick yours. No route is needed.
    - **On another PLC or computer:** it needs a route to this computer. Its name, IP address and AMS NetId are there, each with **Copy**.
      This computer needs a route to the PLC too. Both are made in TwinCAT.
-3. Type the AMS NetId and the port, 851 for the first program, and press **Test connection**. It only reads. It says how many variables the
-   program has, or what to do when nothing answers.
+3. Type the AMS NetId and the port, 851 for the first program, and press **Connect**. It says how many variables the program has, or what to do when
+   nothing answers.
 4. Tick **I allow ECADCraft to write to this PLC**. That holds for this one address, on this computer and for this project, and ends when you change the
-   address. Only you can do it: an agent can't.
+   address. Only you can do it: an agent can't. To connect alone the tick is not needed.
 
-### Match the names
+**Connect** matches the names too. A channel whose variable the program has keeps it. One with no variable, or one the program does not have, gets the
+variable whose name is clearly like its text: "Pump runs" gets `diPumpRuns`. A line says how many, with **Undo** for all of them and **Show**.
 
-Press **Match the names…**, or open **Manage ▸ PLC**. Each PLC channel of the drawing is there with its variable and how it stands.
+It stays connected until you press **Disconnect** or close the project, whether a circuit is tried or not. When the PLC goes away the line says so, and it
+connects again by itself. When the program is changed the names are read again.
 
-- **A name is suggested** where the text of a channel and the name of a variable are clearly alike: "Pump runs" and `diPumpRuns`. Press **Use**, or
-  **Use the suggestions** for all of them, which one undo takes back.
-- **Pick a name** from the list of the PLC, or type it. It is the PLC variable of the channel, the same as in the PLC workspace.
-- **While the simulation runs the drawing can't be changed**, and so the names can't. **Read names** needs no simulation, so match them before you press Run.
-  **Stop to change names** ends a trial; the names of the PLC stay in the list.
-- **Analogue values:** a whole number is the raw value, 0 to 32767 over the range of the signal, or -32767 to 32767 for -10 to 10 V. A `REAL` is the
-  value itself in mA, V or °C. When your program has other figures press **Scale…** and type two values in the PLC and what each is of the signal. It holds from
-  the next connection on.
-- **A safety channel is not joined:** its program is one of its own. An output with no variable is worked by hand. Two inputs can't have the same variable.
+### Go live
 
-### Run it
-
-1. Press **Connect**. The line over the page says **PLC connected**, the port, how many channels are joined, and how long a round takes.
-2. Each joined channel has a mark on its card with the last part of its variable's name. When you are too far away for the words only the sign is there. Point at
-   it for the whole name. An orange ring is an input the program does not get, and **Check** has it too.
+1. Press **Go live** in Setup, or **PLC live** in the ribbon. It begins the simulation if none runs. Without the tick it leads you there first.
+2. The line over the page says **LIVE**, how many channels are joined, and how long a round takes. It is green when every channel that is on is joined. If
+   not, it names those that are missing, and **Match names** leads to them.
 3. Work the drawing as always. What the PLC works you can't: a click on such an output says so.
 
-### What happens when
+Each joined channel has a mark on its card with the last part of its variable's name. When you are too far away for the words only the sign is there. Point at
+it for the whole name. An orange ring is an input the program does not get, and **Check** has it too.
 
-| When | Then |
-| --- | --- |
-| You press **Pause**, or a test drives the circuit | Nothing goes over, and everything stays as it was on both sides |
-| The program stops | Its outputs are off in the drawing, and the circuit goes on. When the program runs again it works them again |
-| The connection is lost | Everything stays as it was on both sides. The line says since when, and it connects again by itself |
-| You press **Disconnect** or **Stop**, leave Simulation, or close the project or the window | Every input that was written goes back to 0 in the PLC. The line says so, also when it could not be done. A window that closes waits for it, a few seconds at most |
-| The PLC runs far too slowly | A line says at how many percent of real time. Keep the runtime's window in sight, or press **Match PLC speed** |
+### Names and switches
 
-A normally closed contact reads 0 too after the end, as if its wire was broken.
+**Manage ▸ PLC** has each PLC channel of the drawing with its variable, how it stands, and what it has in the PLC now. All of it can be changed at any time,
+also while it is live: the next rounds have it, and the circuit goes on.
+
+- **Another name:** pick it from the list of the PLC, or type it. It is the PLC variable of the channel, the same as in the PLC workspace. The variable that the
+  channel had goes back to 0.
+- **Suggestions:** **Use** is there where a likely name was not taken, after an undo for example.
+- **On:** switch a channel off that you don't want, or all of them with **All channels off**. An output that is off you work by hand.
+- **Analogue values:** a whole number is the raw value, 0 to 32767 over the range of the signal, or -32767 to 32767 for -10 to 10 V. A `REAL` is the
+  value itself in mA, V or °C. When your program has other figures press **Scale…** and type two values in the PLC and what each is of the signal.
+- **A safety channel is not joined** and has no switch: its program is one of its own. Two inputs can't have the same variable.
+
+### What stays, and what goes back to 0
+
+| When | The inputs in the PLC | The outputs in the drawing |
+| --- | --- | --- |
+| **PLC live** off, or **Stop** | keep the last value | keep the last value until you click them |
+| **Pause**, or a test drives the circuit | keep the last value | keep the last value |
+| The connection is lost | keep the last value | keep the last value. It connects again by itself |
+| The program stops | keep the last value | off. When it runs again it works them again |
+| A channel is switched off | 0, once, and then left alone | off, and yours |
+| **Disconnect**, or closing the project or the window | 0 | off |
+
+**Disconnect** takes back all that was written since you connected, also when it is not live any more. The line says when it is done, and when it could not be
+done. A window that closes waits for it, a few seconds at most. A normally closed contact reads 0 too then, as if its wire was broken.
+
+**When the PLC runs far too slowly** a line says at how many percent of real time. Keep the runtime's window in sight, or press **Match PLC speed**.
 
 ### What the link can't do
 
@@ -544,7 +562,7 @@ A normally closed contact reads 0 too after the end, as if its wire was broken.
 
 Nothing of the simulation is in the project. Operate and Watch, the rows of the graph, the settings with the supply and the given kinds, your tests and
 their results with their graphs are kept for you on this computer, for each project, and are there next time. So are the address of your PLC, your yes to
-it and the scales. The names of the variables are in the project, as they belong to its PLC channels. To give a test to someone else, save it to a file.
+it, the scales and which channels are off. The names of the variables are in the project, as they belong to its PLC channels. To give a test to someone else, save it to a file.
 
 ## What it does not do
 

@@ -8,6 +8,7 @@ use ecad_electrical::devices::tags;
 use ecad_electrical::plc::{channels, edit};
 use ecad_electrical::references::devices::classify::connection_point_points;
 use ecad_electrical::styles::wire::WireDraws;
+use ecad_electrical::symbols::built_in::{Worked, built_in};
 use ecad_electrical::symbols::reps;
 use ecad_model::connectivity::derive::connection_point_position;
 use ecad_model::connectivity::wiring::{PotentialDef, PotentialKind};
@@ -39,6 +40,15 @@ pub enum Control {
     Turn { at: u32, positions: u32 },
     /// It is set to a value: a sensor that gives one, an analogue output.
     Value { at: f64, takes: Span },
+}
+
+/// The positions of a selector.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Positions {
+    /// The one it stands in, counted from 0.
+    pub at: u32,
+    /// What the drawing calls them. Empty: it does not say.
+    pub names: Vec<String>,
 }
 
 /// What a thing shows.
@@ -349,6 +359,33 @@ impl Project {
             }),
         };
         words.unwrap_or_default()
+    }
+
+    /// The positions of a selector, as the trial works it. `None`: it is none.
+    ///
+    /// # Semantics
+    /// One that is drawn as a selector has two. Their names are the drawing's where its description has as many of them, with a stroke between:
+    /// `Hand / Auto`, the one it begins in first.
+    pub fn trial_positions(&self, trial: &Trial, thing: Thing) -> Option<Positions> {
+        use ecad_simulation::model::Hand;
+        let Thing::Part(part) = thing else { return None };
+        let doc = self.ledger.document();
+        let device = trial.run().circuit().devices.get(part.0)?;
+        let (count, at) = match (device.kind.as_ref()?, trial.run().state(part)?) {
+            (Kind::Hand(Hand::Turns { positions }), State::At { position }) => (*positions, position),
+            (Kind::Hand(Hand::Stays), state) => (2, u32::from(state == State::On)),
+            _ => return None,
+        };
+        let said = tags::description(doc, device.id);
+        let names: Vec<String> = said.split('/').map(|name| name.trim().to_owned()).filter(|name| !name.is_empty()).collect();
+        let has_names = u32::try_from(names.len()) == Ok(count);
+        // An emergency stop stays too, and has no positions to speak of. One of more positions counts them as a test does, from 0.
+        let is_selector = || {
+            let lead = reps::lead(doc, device.id).and_then(|rep| doc.representations().get(&rep));
+            let built_in = lead.and_then(|rep| built_in(tags::rep_definition(doc, rep)?.0));
+            count == 2 && built_in.is_some_and(|built_in| built_in.worked == Some(Worked::Stays))
+        };
+        (has_names || is_selector()).then(|| Positions { at, names: if has_names { names } else { Vec::new() } })
     }
 
     /// Where `thing` of the circuit `trial` is drawn: its main symbol, on `near` when that is not told or drawn there.

@@ -53,6 +53,12 @@ pub trait PlcReader {
     /// The [`Trouble`] that kept it from answering.
     fn names(&mut self) -> Result<Vec<Variable>, Trouble>;
 
+    /// A number for the program that is loaded: another one when its names or types can be others.
+    ///
+    /// # Errors
+    /// The [`Trouble`] that kept it from answering.
+    fn program(&mut self) -> Result<u64, Trouble>;
+
     /// The values of these names, in the same order. Each name is spelled as [`names`](Self::names) last listed it.
     ///
     /// # Errors

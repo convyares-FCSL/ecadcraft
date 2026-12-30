@@ -24,6 +24,7 @@ mod group {
     pub(super) const VALUE_BY_HANDLE: u32 = 0xF005;
     pub(super) const RELEASE_HANDLE: u32 = 0xF006;
     pub(super) const PLACE_BY_NAME: u32 = 0xF007;
+    pub(super) const VERSION: u32 = 0xF008;
     pub(super) const SYMBOLS: u32 = 0xF00B;
     pub(super) const TYPES: u32 = 0xF00E;
     pub(super) const LIST_SIZES: u32 = 0xF00F;
@@ -200,6 +201,21 @@ impl Connection {
         let types = self.whole(group::TYPES, types)?;
         let symbols = self.whole(group::SYMBOLS, symbols)?;
         variables::variables(&symbols, &types).ok_or(Fault::NotUnderstood("the list of names"))
+    }
+
+    /// What tells one list of names from another: the version of the list, where the PLC counts it, and the sizes of the list. It costs two short
+    /// requests, whatever the size of the program.
+    ///
+    /// # Errors
+    /// The [`Fault`] that kept the PLC from answering.
+    pub fn version(&mut self) -> Result<(u8, Vec<u8>), Fault> {
+        let version = match self.wire.read(self.port, group::VERSION, 0, 1) {
+            Ok(answer) => answer.first().copied().unwrap_or_default(),
+            // A plain task has none.
+            Err(Fault::Number { .. }) => 0,
+            Err(fault) => return Err(fault),
+        };
+        Ok((version, self.wire.read(self.port, group::LIST_SIZES, 0, 64)?))
     }
 
     /// A list that has exactly this length.

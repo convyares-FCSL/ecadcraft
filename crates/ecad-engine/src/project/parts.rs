@@ -96,8 +96,8 @@ pub struct Display {
     pub shown: Option<crate::pointer::shown::Shown>,
     /// The circuit being tried ([`crate::simulation`]), until it is stopped. While there is one nothing of the project changes.
     pub(crate) trial: Option<Box<crate::simulation::Trial>>,
-    /// The end of the last link of a trial to a PLC, which outlives the trial.
-    pub(crate) plc_ending: Option<ecad_plc_link::session::Ending>,
+    /// What the trials work a PLC through, which outlives each of them.
+    pub(crate) plc: crate::simulation::plc::Line,
     /// The revision opened read-only. [`super::Project::show_past`] opens one.
     pub revision_view: Option<crate::pages::commands::sheets::RevisionView>,
     /// It is a sample, open to look at only ([`crate::samples`]).

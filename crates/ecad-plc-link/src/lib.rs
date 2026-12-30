@@ -5,6 +5,7 @@
 //!   the PLC, lists its names, reads many and writes many. This crate holds no such way for a real PLC, only what one must offer.
 //! - **A session** ([`session::Session`]) works a connection on a thread of its own: it writes the values it was last given, reads the names
 //!   it was asked to read, and starts over when anything goes wrong. The caller hands in values and takes the latest answer, and never waits.
+//! - **A watch** ([`watch::Watch`]) keeps a connection that only looks: whether the program runs, and the names it has now. It reads no value.
 //! - **Nothing is written to a PLC that a person did not approve.** A connection is made only to an [`address::Approved`] address, and
 //!   writing takes no address at all, so there is no way to say another one. Whoever only looks ([`plc::PlcDriver::look`]) needs no approval
 //!   and gets a [`plc::PlcReader`], which can't write.
@@ -55,3 +56,4 @@ pub mod plc;
 pub mod session;
 pub mod time;
 pub mod value;
+pub mod watch;

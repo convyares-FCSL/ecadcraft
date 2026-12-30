@@ -7,6 +7,7 @@
 
 use std::fmt::Display;
 
+use ecad_engine::simulation::plc::Own;
 use ecad_engine::simulation::plc::scale::Scale;
 use ecad_engine::simulation::things::Kept as Id;
 use ecad_plc_link::address::{Address, Approved};
@@ -15,7 +16,7 @@ use serde::{Deserialize, Serialize};
 /// The port of the first PLC program in a TwinCAT.
 const FIRST_PORT: &str = "851";
 
-/// The address, the person's yes to it, and the scales of a person's own.
+/// The address, the person's yes to it, the scales of a person's own, and the channels that are off.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Kept {
@@ -30,11 +31,14 @@ pub struct Kept {
     approved: Option<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub scales: Vec<(Id, Scale)>,
+    /// The channels that a person switched off.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub off: Vec<Id>,
 }
 
 impl Default for Kept {
     fn default() -> Kept {
-        Kept { is_elsewhere: false, net_id: String::new(), port: FIRST_PORT.to_owned(), approved: None, scales: Vec::new() }
+        Kept { is_elsewhere: false, net_id: String::new(), port: FIRST_PORT.to_owned(), approved: None, scales: Vec::new(), off: Vec::new() }
     }
 }
 
@@ -61,6 +65,19 @@ impl Kept {
     /// The address, where the person said yes to it.
     pub fn approved(&self) -> Option<Approved> {
         Approved::by_person(self.address()?, self.approved.as_deref()?).ok()
+    }
+
+    /// Switches channels on or off.
+    pub(super) fn switch(&mut self, ids: &[Id], is_on: bool) {
+        self.off.retain(|off| !ids.contains(off));
+        if !is_on {
+            self.off.extend_from_slice(ids);
+        }
+    }
+
+    /// What a trial is joined with.
+    pub(super) fn own(&self) -> Own {
+        Own { off: self.off.iter().cloned().collect(), scales: self.scales.iter().cloned().collect() }
     }
 
     /// Gives a channel a scale of its own. `None`: the usual one.

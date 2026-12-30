@@ -1,12 +1,13 @@
 //! A trial joined to a PLC in memory: which channel is which variable, what goes over, and what happens when either side stops.
 
+use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::time::Duration;
 
 use ecad_engine::simulation::drawn::Drawn;
 use ecad_engine::simulation::plc::channels::{Direction, PlcChannel, PlcNames, Row, Stands, rows};
 use ecad_engine::simulation::plc::scale::{NoScale, Scale};
-use ecad_engine::simulation::plc::{Join, LinkState, NotJoined};
+use ecad_engine::simulation::plc::{Join, LinkState, NotJoined, Own};
 use ecad_engine::simulation::{NotDone, Trial};
 use ecad_model::DeviceId;
 use ecad_plc_link::address::Approved;
@@ -213,7 +214,7 @@ impl Rig {
 
     fn rows(&mut self) -> Vec<Row> {
         let names = PlcNames::of(self.names());
-        rows(&self.channels(), Some(&names))
+        rows(&self.channels(), Some(&names), &BTreeSet::new())
     }
 
     fn channels(&mut self) -> Vec<PlcChannel> {
@@ -264,7 +265,7 @@ fn the_channels_are_listed_with_what_the_drawing_says_of_them() {
 #[test]
 fn each_channel_says_how_it_stands_with_the_names_of_the_plc() {
     let mut rig = Rig::named(0x72);
-    let offline = rows(&rig.channels(), None);
+    let offline = rows(&rig.channels(), None, &BTreeSet::new());
     assert!(offline.iter().all(|row| row.stands == if row.channel.variable.is_some() { Stands::NotChecked } else { Stands::NoName }));
 
     rig.plc.add("G.aiPressure", Value::Bool(false));
@@ -295,7 +296,7 @@ fn two_inputs_with_one_variable_are_not_joined_and_two_outputs_are() {
     }
     let input = |channel| Kept::Input { device: inputs, channel };
     for names in [None, Some(PlcNames::of(rig.names()))] {
-        let all = rows(&rig.channels(), names.as_ref());
+        let all = rows(&rig.channels(), names.as_ref(), &BTreeSet::new());
         assert_eq!((&all[2].stands, &all[3].stands), (&Stands::SameName(vec![input(1)]), &Stands::SameName(vec![input(0)])));
         assert!(matches!(all[1].stands, Stands::NotChecked | Stands::Matched(_)), "{:?}", all[1].stands);
     }
@@ -413,7 +414,7 @@ fn a_scale_of_ones_own_goes_both_ways_and_a_value_beyond_the_range_is_told() {
     rig.plc.add("G.aoSetpoint", Value::Real(50.0));
     let scales =
         [(setpoint.clone(), Scale::new([0.0, 100.0], [0.0, 10.0]).unwrap()), (pressure, Scale::new([5530.0, 27648.0], [4.0, 20.0]).unwrap())];
-    rig.join(|join| join.scales.extend(scales)).unwrap();
+    rig.join(|join| join.own.scales.extend(scales)).unwrap();
     rig.turns(3);
     assert_eq!((rig.setpoint_volts(), rig.has("G.aiPressure")), (5.0, Value::Int(5530)));
     let beyond = |rig: &mut Rig| rig.trial(|t| t.plc_now()).into_iter().find(|now| now.id == setpoint).unwrap().beyond;
@@ -558,37 +559,116 @@ fn a_reset_and_a_test_leave_the_link_working() {
 }
 
 #[test]
-fn leaving_puts_both_sides_back() {
+fn leaving_keeps_the_last_values_and_disconnecting_puts_both_sides_back() {
     let mut rig = running(0x7f);
     rig.trial(Trial::leave_plc);
-    assert!(!rig.is_pump_on() && rig.setpoint_volts() == 0.0);
+    let Thing::Output(device, channel) = rig.pump() else { panic!("an output") };
+    let settled = || std::thread::sleep(Duration::from_millis(20));
+    let _ = rig.time.let_go();
+    rig.plc.add("G.doPumpOn", on(false));
+    rig.frame();
+    settled();
+    assert!(rig.is_pump_on() && rig.setpoint_volts() == 10.0 && rig.trial(|t| t.plc_status()).is_none());
+    // It is the person's, and the program hears nothing of it.
+    rig.act(Act::Output { device, channel, on: false }).unwrap();
+    rig.frame();
+    settled();
+    assert_eq!((rig.has("G.diPumpRuns"), rig.has("G.rSetpointBack")), (on(true), Value::Real(10.0)));
+    rig.act(Act::Output { device, channel, on: true }).unwrap();
+
+    rig.h.cfg(|p| p.disconnect_plc());
     assert_eq!(rig.end(), Some(End::PutBack));
     assert_eq!((rig.has("G.diPumpRuns"), rig.has("G.rSetpointBack")), (on(false), Value::Real(0.0)));
-    assert_eq!((rig.has("G.doPumpOn"), rig.has("G.aoSetpoint")), (on(true), Value::Int(32767)), "its outputs are the program's");
-    assert!(rig.trial(|t| t.plc_status()).is_none());
-    let Thing::Output(device, channel) = rig.pump() else { panic!("an output") };
-    assert_eq!(rig.act(Act::Output { device, channel, on: true }), Ok(()));
+    assert_eq!(rig.has("G.aoSetpoint"), Value::Int(32767), "its outputs are the program's");
+    assert_eq!((rig.is_pump_on(), rig.setpoint_volts()), (true, 0.0), "a person switched the pump since");
 }
 
 #[test]
-fn the_end_of_a_trial_puts_the_plc_back_however_it_comes() {
-    let ends: [(&str, fn(&mut Rig)); 3] = [
-        ("stop", |rig| rig.h.cfg(|p| p.stop_trial())),
-        ("another trial", |rig| rig.h.cfg(|p| p.start_trial().map(|_| ())).unwrap()),
-        ("closed", |rig| rig.h.close_all()),
-    ];
-    let mut rig = Rig::named(0x80);
-    for (name, end) in ends {
-        rig.time = FakeTime::new();
-        rig.h.cfg(|p| p.start_trial().map(|_| ())).unwrap();
+fn joining_again_goes_on_with_the_connection_and_what_the_circuit_has_now() {
+    let mut rig = running(0x85);
+    for is_other_trial in [false, true] {
+        if is_other_trial {
+            rig.h.cfg(|p| p.stop_trial());
+            rig.h.cfg(|p| p.start_trial().map(|_| ())).unwrap();
+        } else {
+            rig.trial(Trial::leave_plc);
+        }
+        let _ = rig.time.let_go();
+        rig.plc.add("G.doPumpOn", on(is_other_trial));
+        assert_eq!(rig.has("G.diPumpRuns"), on(!is_other_trial), "as it was");
         rig.join(|_| {}).unwrap();
-        works(&mut rig);
-        let ending = rig.h.p(|p| p.plc_ending().cloned()).unwrap();
-        assert_eq!(ending.how(), None);
-        end(&mut rig);
-        assert_eq!(ending.wait(Duration::from_secs(20)), Some(End::PutBack), "{name}");
-        assert_eq!(rig.has("G.diPumpRuns"), on(false), "{name}");
+        assert_eq!(rig.state(), LinkState::Connecting { trouble: None });
+        rig.turns(3);
+        assert_eq!((rig.state(), rig.is_pump_on(), rig.has("G.diPumpRuns")), (LinkState::Working, is_other_trial, on(is_other_trial)));
     }
+    assert_eq!(rig.plc.connected_to().len(), 1);
+}
+
+#[test]
+fn a_name_changed_and_a_channel_switched_off_on_the_way_are_so_from_the_next_round_on() {
+    let mut rig = running(0x86);
+    let (inputs, outputs, values_in) = (rig.inputs, rig.outputs, rig.values_in);
+    rig.plc.add("G.diOther", on(false));
+    rig.turns(2);
+    let before = rig.trial(|t| t.run().now_ms());
+    let follow = |rig: &mut Rig, own: &Own| {
+        let channels = rig.h.p(|p| p.trial().unwrap().plc_channels(p));
+        rig.h.cfg(|p| p.follow_plc(&channels, own));
+    };
+    // The variable of a channel is the one thing of the drawing that can be changed.
+    channel(&mut rig.h, inputs, 0, json!({"plc_variable": "G.diOther"}));
+    let refused = rig.h.run("plcchannel", json!({"slot": inputs.hex(), "channel": 0, "plc_variable": "G.x", "text": "Other"}));
+    assert!(refused.unwrap_err().to_string().contains("can't be changed while the simulation runs"));
+    follow(&mut rig, &Own::default());
+    rig.turns(3);
+    assert_eq!((rig.has("G.diPumpRuns"), rig.has("G.diOther")), (on(false), on(true)));
+    assert!(rig.is_pump_on() && rig.trial(|t| t.run().now_ms()) > before && rig.plc.connected_to().len() == 1);
+    assert!(rig.trial(|t| t.plc_status().unwrap().not_joined) == [Kept::Input { device: inputs, channel: 1 }]);
+    // Undoing it is such a change too, and undoing what came before is none.
+    rig.h.run("u", json!({})).unwrap();
+    follow(&mut rig, &Own::default());
+    rig.turns(3);
+    assert_eq!((rig.has("G.diPumpRuns"), rig.has("G.diOther")), (on(true), on(false)));
+
+    // Switched off: 0 on the side it goes to, once, and then left alone.
+    let mut own = Own::default();
+    own.off.extend([Kept::Output { device: outputs, channel: 0 }, Kept::Input { device: values_in, channel: 1 }]);
+    follow(&mut rig, &own);
+    assert!(!rig.is_pump_on() && rig.setpoint_volts() == 10.0);
+    rig.turns(3);
+    assert_eq!((rig.has("G.rSetpointBack"), rig.is_pump_on()), (Value::Real(0.0), false));
+    rig.plc.add("G.rSetpointBack", Value::Real(3.0));
+    let Thing::Output(device, channel) = rig.pump() else { panic!("an output") };
+    rig.act(Act::Output { device, channel, on: true }).unwrap();
+    rig.turns(3);
+    assert_eq!((rig.has("G.rSetpointBack"), rig.is_pump_on()), (Value::Real(3.0), true));
+    let status = rig.trial(|t| t.plc_status().unwrap());
+    assert_eq!((status.joined, status.not_joined.len()), (4, 1));
+
+    // Also while nothing goes over.
+    rig.trial(Trial::leave_plc);
+    let _ = rig.time.let_go();
+    own.off.insert(Kept::Input { device: inputs, channel: 0 });
+    follow(&mut rig, &own);
+    for _ in 0..2000 {
+        if rig.has("G.diPumpRuns") == on(false) {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    panic!("it is 0 at once");
+}
+
+#[test]
+fn the_end_of_a_trial_leaves_the_plc_as_it_is_and_the_end_of_the_project_puts_it_back() {
+    let mut rig = running(0x80);
+    let ending = rig.h.p(|p| p.plc_ending().cloned()).unwrap();
+    rig.h.cfg(|p| p.stop_trial());
+    assert!(ending.how().is_none() && rig.h.p(|p| p.is_plc_held()));
+    assert_eq!(rig.has("G.diPumpRuns"), on(true));
+    rig.h.close_all();
+    assert_eq!(ending.wait(Duration::from_secs(20)), Some(End::PutBack));
+    assert_eq!(rig.has("G.diPumpRuns"), on(false));
 }
 
 #[test]
@@ -597,7 +677,7 @@ fn a_plc_that_is_gone_at_the_end_is_told_and_holds_nothing_up() {
     rig.plc.hold();
     assert!(rig.time.let_go() && rig.plc.is_holding());
     // The call to the PLC does not come back here until it is released.
-    rig.h.cfg(|p| p.stop_trial());
+    rig.h.cfg(|p| p.disconnect_plc());
     assert_eq!(rig.h.p(|p| p.plc_ending().unwrap().how()), None);
     rig.plc.go_away_after(0);
     rig.plc.release();
@@ -608,6 +688,7 @@ fn a_plc_that_is_gone_at_the_end_is_told_and_holds_nothing_up() {
 fn another_link_begins_after_the_last_round_of_the_one_before() {
     let mut rig = running(0x82);
     rig.time = FakeTime::new();
+    rig.h.cfg(|p| p.disconnect_plc());
     rig.join(|_| {}).unwrap();
     assert!(!rig.is_pump_on(), "until the new link has heard it");
     rig.turns(3);

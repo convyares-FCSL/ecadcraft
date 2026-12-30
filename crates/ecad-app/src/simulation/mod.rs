@@ -316,7 +316,7 @@ impl App {
             }
             return;
         }
-        let there = self.trial(|_, _| ()).is_some();
+        let is_over = self.simulation.is_on && self.trial(|_, _| ()).is_none();
         self.read_kept();
         self.hold_tests();
         self.read_today();
@@ -324,7 +324,7 @@ impl App {
         self.ask_about_tests(ctx);
         self.give_a_kind(ctx);
         self.plc_goes_on(ctx);
-        if self.simulation.is_on && !there {
+        if is_over {
             // The project ended it: another state of it is shown, or another project.
             self.want_no_plc();
             self.forget_simulation();
@@ -533,7 +533,7 @@ impl App {
         if self.manage_shown() {
             // The trial goes on, or stands as it was.
             self.release_held(ui.ctx());
-            if self.simulation.is_on && (self.simulation.now.is_running || self.is_plc_joined()) {
+            if self.simulation.is_on && (self.simulation.now.is_running || self.is_plc_live()) {
                 ui.ctx().request_repaint_after(TICKING);
             }
             return;
@@ -557,7 +557,7 @@ impl App {
             ui.ctx().request_repaint_after(if is_quick { MOVING } else { TICKING });
         } else if is_wrong {
             ui.ctx().request_repaint_after(FLASHING);
-        } else if self.is_plc_joined() {
+        } else if self.is_plc_live() {
             // How the link stands goes on.
             ui.ctx().request_repaint_after(TICKING);
         }

@@ -11,6 +11,7 @@
 mod here;
 
 use std::collections::HashMap;
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -90,6 +91,13 @@ impl PlcReader for Connection {
         let list: Vec<Variable> = self.ads.variables().map_err(|fault| trouble(fault, self.address))?.into_iter().map(variable).collect();
         self.listed = list.iter().map(|variable| (variable.name.clone(), variable.kind.clone())).collect();
         Ok(list)
+    }
+
+    fn program(&mut self) -> Result<u64, Trouble> {
+        let version = self.ads.version().map_err(|fault| trouble(fault, self.address))?;
+        let mut hasher = DefaultHasher::new();
+        version.hash(&mut hasher);
+        Ok(hasher.finish())
     }
 
     fn read(&mut self, wanted: &[Channel]) -> Result<Vec<Value>, Trouble> {

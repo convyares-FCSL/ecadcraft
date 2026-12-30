@@ -54,6 +54,7 @@ pub(super) fn not_got(stands: &Stands, name: impl Fn(&Kept) -> Option<String>) -
         Stands::NoName => tr!("simulation.plc.not_got.no_name").into(),
         Stands::Safety
         | Stands::NotTried
+        | Stands::Off
         | Stands::SameName(_)
         | Stands::NotChecked
         | Stands::Missing
@@ -70,6 +71,8 @@ pub(super) fn stands(stands: &Stands, is_input: bool, name: impl Fn(&Kept) -> Op
     match stands {
         Stands::Safety => tr!("simulation.plc.stands.safety").into(),
         Stands::NotTried => tr!("simulation.plc.stands.not_tried").into(),
+        Stands::Off if is_input => tr!("simulation.plc.stands.off_in").into(),
+        Stands::Off => tr!("simulation.plc.stands.off_out").into(),
         Stands::NoName if is_input => tr!("simulation.plc.stands.no_name_in").into(),
         Stands::NoName => tr!("simulation.plc.stands.no_name_out").into(),
         Stands::SameName(others) => {

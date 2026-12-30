@@ -9,6 +9,8 @@
 //! - **A safety channel is not joined.** Its program is one of its own, which a variable of the ordinary program does not work, so it stays as
 //!   it is without a PLC.
 //! - Two inputs with one variable are not joined, neither of them: each would write it. An output can share its variable.
+//! - **A channel that a person switched off** is neither written nor read, and keeps nothing from the others: its variable can be that of another
+//!   input.
 //! - While no names of a PLC are known a channel with a variable is [`Stands::NotChecked`].
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -87,7 +89,7 @@ impl PlcChannel {
     }
 
     /// Whether the circuit has it and it is no safety channel.
-    fn can_be_joined(&self) -> bool {
+    pub(super) fn can_be_joined(&self) -> bool {
         !self.is_safety && self.thing.is_some() && (self.span.is_some() || !self.is_analogue())
     }
 }
@@ -99,6 +101,8 @@ pub enum Stands {
     Safety,
     /// The circuit does not have it, so there is nothing to write or to work.
     NotTried,
+    /// A person switched it off.
+    Off,
     /// It has no variable.
     NoName,
     /// Other inputs have the same variable.
@@ -154,10 +158,10 @@ pub(super) fn key(name: &str) -> String {
     name.trim().to_ascii_lowercase()
 }
 
-/// How each of `channels` stands with the PLC that has `names`. `None`: its names are not known.
-pub fn rows(channels: &[PlcChannel], names: Option<&PlcNames>) -> Vec<Row> {
+/// How each of `channels` stands with the PLC that has `names`, those of `off` switched off. `None`: its names are not known.
+pub fn rows(channels: &[PlcChannel], names: Option<&PlcNames>, off: &BTreeSet<Kept>) -> Vec<Row> {
     let mut writers: BTreeMap<String, Vec<&PlcChannel>> = BTreeMap::new();
-    for channel in channels.iter().filter(|c| c.direction == Direction::ToPlc && c.can_be_joined()) {
+    for channel in channels.iter().filter(|c| c.direction == Direction::ToPlc && c.can_be_joined() && !off.contains(&c.id)) {
         if let Some(name) = &channel.variable {
             writers.entry(key(name)).or_default().push(channel);
         }
@@ -168,6 +172,9 @@ pub fn rows(channels: &[PlcChannel], names: Option<&PlcNames>) -> Vec<Row> {
         }
         if !channel.can_be_joined() {
             return Stands::NotTried;
+        }
+        if off.contains(&channel.id) {
+            return Stands::Off;
         }
         let Some(name) = &channel.variable else { return Stands::NoName };
         if channel.direction == Direction::ToPlc {

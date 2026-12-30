@@ -1,8 +1,11 @@
 //! What the program brings for the link to a PLC: a way to one, and what is known of this computer. The app knows no PLC of its own.
 
 use ecad_engine::simulation::plc::Join;
-use ecad_plc_link::address::Approved;
+use ecad_plc_link::address::{Address, Approved};
+use ecad_plc_link::plan::Timing;
 use ecad_plc_link::plc::{PlcDriver, Trouble};
+use ecad_plc_link::session::NoThread;
+use ecad_plc_link::watch::Watch;
 
 /// A way to a PLC, handed in by the program as it starts ([`crate::shell::app::App::set_plc_way`]). Without one Setup says what is missing.
 pub trait PlcWay: Send + Sync {
@@ -11,6 +14,14 @@ pub trait PlcWay: Send + Sync {
 
     /// What is known of this computer. It reads, and may take a while: it is never asked on the window's thread.
     fn here(&self) -> ThisComputer;
+
+    /// Begins to look at the PLC at `at`.
+    ///
+    /// # Errors
+    /// The computer gives no thread.
+    fn watch(&self, at: Address) -> Result<Watch, NoThread> {
+        Watch::start(self.driver(), at, Timing::default(), ecad_engine::simulation::plc::clock())
+    }
 
     /// What a trial is joined to `to` with: the usual timing and the clock of the computer.
     fn join(&self, to: Approved) -> Join {

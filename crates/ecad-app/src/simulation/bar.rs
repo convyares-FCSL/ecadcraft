@@ -250,7 +250,7 @@ impl App {
             ui.spacing_mut().item_spacing.x = space::M;
             asked = self.line_words(&mut ui, wrong.as_ref(), assumed.as_deref(), &mut typed);
         });
-        self.plc_slow_strip(ui, place);
+        self.plc_strips(ui.ctx(), place);
         self.simulation.bar.supply = Some(typed);
         match asked {
             Some(Asked::Run) => self.simulation_run(SimulationRun::Run),

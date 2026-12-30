@@ -212,3 +212,16 @@ fn the_state_of_a_program_or_of_the_system_when_there_is_none() {
         assert_eq!(plc.connect().state(), Ok(expected), "{states:?}");
     }
 }
+
+#[test]
+fn another_list_of_names_has_another_version() {
+    let plc = Plc::with(&[]);
+    let mut connection = plc.connect();
+    let first = connection.version().unwrap();
+    assert_eq!(connection.version().unwrap(), first);
+    // The PLC counts its lists, and one that does not has another size.
+    for group in [group::VERSION, group::LIST_SIZES] {
+        plc.0.borrow_mut().spoil = Some((group, |answer| answer[0] = 9));
+        assert_ne!(connection.version().unwrap(), first);
+    }
+}
