@@ -15,6 +15,14 @@ use crate::pages::project_panel::{doc, head, new_app, ok};
 
 pub(crate) type H = Harness<'static, App>;
 
+/// Where the first symbol of the device tagged `tag` stands on the page called `title`.
+pub(crate) fn symbol_at(d: &ecad_model::Document, title: &str, tag: &str) -> ecad_model::Pt {
+    let device = d.components_tagged(tag).into_iter().next().unwrap_or_else(|| panic!("no {tag}"));
+    let mut drawn = d.representations_of(ecad_model::Subject::Device(device)).filter(|(_, r)| d.pages()[&r.page].title == *title);
+    let (_, symbol) = drawn.next().unwrap_or_else(|| panic!("{tag} is not on {title}"));
+    ecad_electrical::devices::tags::rep_definition(d, symbol).expect("it is a symbol").1.origin
+}
+
 /// The demo, saved to a folder of its own (removed when it is dropped) and opened as the hand test opens it: the
 /// folder, the harness and the path.
 pub(crate) fn demo(tag: &str) -> (tempfile::TempDir, H, String) {

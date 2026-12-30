@@ -20,13 +20,52 @@ use serde_json::{Value, json};
 use crate::canvas::mouse::{Collect, Deltas};
 use crate::checks::ui::demo_file;
 use crate::pages::project_panel::{doc, rev3_app};
+use crate::shell::on_the_demo::symbol_at;
 
-/// Where things of the demo are drawn, in millimetres of their page: on "Control" the breaker, the stop and the start button, and the
-/// contactor's coil.
-pub(super) const BREAKER: [f64; 2] = [45.0, 250.0];
-pub(super) const START: [f64; 2] = [45.0, 205.0];
-/// On the line from the overload relay's contact to the coil.
-pub(super) const WIRE: [f64; 2] = [45.0, 167.5];
+/// What stands on the demo's page "Control", found by its tag wherever the page draws it.
+#[derive(Clone, Copy)]
+pub(super) enum OnControl {
+    /// The symbol of a device that has one there.
+    Symbol(&'static str),
+    /// Halfway between two connection points, each a tag and a label.
+    Between([(&'static str, &'static str); 2]),
+}
+
+pub(super) const BREAKER: OnControl = OnControl::Symbol("-Q03");
+pub(super) const START: OnControl = OnControl::Symbol("-S02");
+pub(super) const STOP: OnControl = OnControl::Symbol("-S01");
+/// The contactor's coil.
+pub(super) const COIL: OnControl = OnControl::Between([("K01", "A1"), ("K01", "A2")]);
+/// The wire from the overload relay's contact to the coil.
+pub(super) const WIRE: OnControl = OnControl::Between([("F11", "12"), ("K01", "A1")]);
+
+/// A place to click: a point of the page that is shown, in millimetres, or what stands there.
+pub(super) trait Place {
+    fn at(self, s: &mut Stage) -> [f64; 2];
+}
+
+impl Place for [f64; 2] {
+    fn at(self, _: &mut Stage) -> [f64; 2] {
+        self
+    }
+}
+
+impl Place for OnControl {
+    fn at(self, s: &mut Stage) -> [f64; 2] {
+        let d = doc(&mut s.h);
+        let page = *d.page_order().iter().find(|p| d.pages()[*p].title == "Control").expect("the page Control");
+        match self {
+            OnControl::Symbol(tag) => {
+                let at = symbol_at(&d, "Control", tag);
+                [at.x, at.y]
+            }
+            OnControl::Between(ends) => {
+                let [a, b] = ends.map(|(tag, label)| s.pin(page, tag, label));
+                [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0]
+            }
+        }
+    }
+}
 
 fn part(trial: &Trial, tag: &str) -> Part {
     let mut parts = (0..trial.run().circuit().devices.len()).map(Part);
@@ -159,7 +198,8 @@ impl Stage {
         self.h.run_steps(4);
     }
 
-    pub(super) fn screen(&self, at: [f64; 2]) -> Pos2 {
+    pub(super) fn screen(&mut self, at: impl Place) -> Pos2 {
+        let at = at.at(self);
         self.h.state().cad.canvas.xf.expect("a page is shown").to_screen(Vec2::new(at[0], at[1]))
     }
 
@@ -173,11 +213,11 @@ impl Stage {
         self.h.run_steps(1);
     }
 
-    pub(super) fn click(&mut self, at: [f64; 2]) {
+    pub(super) fn click(&mut self, at: impl Place) {
         self.click_with(at, PointerButton::Primary);
     }
 
-    pub(super) fn click_with(&mut self, at: [f64; 2], button: PointerButton) {
+    pub(super) fn click_with(&mut self, at: impl Place, button: PointerButton) {
         let at = self.screen(at);
         self.hover(at);
         self.button(at, button, true);

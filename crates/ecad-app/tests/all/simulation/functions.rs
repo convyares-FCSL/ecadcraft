@@ -12,9 +12,8 @@ use eframe::egui::{Event, Key, PointerButton, Role};
 use egui_kittest::kittest::Queryable;
 use serde_json::{Value, json};
 
-use super::graph::COIL;
 use super::kind::{line, outline};
-use super::stage::Stage;
+use super::stage::{COIL, Stage};
 use crate::pages::project_panel::doc;
 
 /// On the page "Functions", the contact and the lamp of the push button, the switch that feeds the lamp, and the change-over switch.
@@ -351,7 +350,7 @@ fn a_frame_puts_the_wires_that_lie_in_it_on_watch() {
     let mut s = Stage::new(Theme::DARK);
     s.page("Control");
     s.enter();
-    s.frame([32.0, 262.0], [58.0, 194.0]);
+    s.frame_the_buttons();
     s.tick("Watch");
     s.tick("Operate");
     let mut kept = (0, 0);
