@@ -78,7 +78,7 @@ fn a_report_page_opens_the_list_it_is_made_from() {
     // A report page opens the list nearest to what it lists.
     for (name, home) in [
         ("Parts list", (Workspace::Devices, Tab::PartsList)),
-        ("Purchase list", (Workspace::Devices, Tab::PartsList)),
+        ("Purchase list", (Workspace::Devices, Tab::PurchaseList)),
         ("Wire list", (Workspace::Wiring, Tab::Wires)),
         ("Cable schedule", (Workspace::Wiring, Tab::Cables)),
         ("Cable types", (Workspace::Wiring, Tab::Cables)),

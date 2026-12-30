@@ -2230,10 +2230,6 @@
   "workspace.frame.blocks_on_strips": "{blocks} sur {strips}",
   "workspace.frame.close_the_page_beside": "Fermer la page d'à côté",
   "workspace.frame.comes_from_the_part_set_the": "vient du jeu d'articles, du symbole ou de la page",
-  "workspace.frame.copied_n_row_as_csv": {
-    "one": "{n} ligne copiée en CSV.",
-    "other": "{n} lignes copiées en CSV."
-  },
   "workspace.frame.details": "Détails",
   "workspace.frame.filter": "Filtrer",
   "workspace.frame.flagged_with_a_check": "{flagged} avec une vérification",

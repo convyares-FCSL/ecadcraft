@@ -1,4 +1,4 @@
-//! Devices ▸ Parts list: the project's parts with how many of each (the BOM), or the purchase list, one row per part. Each is
+//! Devices ▸ Parts list and Devices ▸ Purchase list: the project's parts with how many of each (the BOM), or the purchase list, one row per part. Each is
 //! its ready-made report shown over the whole project, under one line (which list, how it is grouped, its columns, its page).
 //!
 //! Each other report is its workspace's own table (Terminals, PLC, Wiring), put in the book with
@@ -18,7 +18,7 @@ use ecad_widgets::prim::Tone;
 use ecad_widgets::table::{Cell, Changed, Column, ColumnId, Table, TableSource, Width};
 use eframe::egui;
 
-use crate::reports::panel::{GROUP, Tab, WHICH};
+use crate::reports::panel::{GROUP, Tab};
 use crate::reports::to_page::{Aspect, ColumnNames, ListPage, OnScreen, Pages, Whose};
 use crate::shell::ribbon::Greyed;
 
@@ -98,7 +98,7 @@ pub struct ReportsList {
     /// The report picked last frame: a new pick sets Reports' tab; otherwise the list follows
     /// the tab (Show plan, a report opened from elsewhere).
     last: Option<usize>,
-    /// Devices ▸ Parts list's own table.
+    /// The table of Devices ▸ Parts list and Devices ▸ Purchase list.
     pub parts: PartsTable,
 }
 
@@ -191,6 +191,8 @@ pub struct PartsSource {
     writable: bool,
     cols: Vec<Column>,
     rows: Vec<Vec<ecad_electrical::reports::Cell>>,
+    /// The unit of each column's numbers.
+    units: Vec<Option<&'static str>>,
     keys: Vec<usize>,
 }
 
@@ -275,6 +277,10 @@ impl TableSource for PartsSource {
             (_, false) => tr!("reports.list.order_worked_out").to_string(),
         })
     }
+    fn number(&self, key: usize, col: ColumnId) -> Option<(f64, &'static str)> {
+        let at = usize::from(col.0);
+        ecad_electrical::reports::number_in(self.units.get(at).copied().flatten(), &self.rows.get(key)?.get(at)?.text)
+    }
     fn has_row_menu(&self) -> bool {
         true
     }
@@ -303,7 +309,7 @@ pub(crate) const GROUPS: [Option<PartColumn>; 6] = [
     Some(PartColumn::DeviceType),
 ];
 
-/// Devices ▸ Parts list's table.
+/// The table of Devices ▸ Parts list and Devices ▸ Purchase list.
 #[derive(Debug)]
 pub struct PartsTable {
     /// The purchase list is shown, not the parts list.
@@ -331,6 +337,7 @@ impl Default for PartsTable {
     fn default() -> Self {
         let mut table = Table::new("ecad.lists.parts_list", "parts");
         table.empty = tr!("reports.list.no_parts_yet_a_device_with");
+        table.export_buttons = false;
         Self {
             purchase: false,
             groups: [None; 2],
@@ -353,6 +360,26 @@ impl PartsTable {
         if self.purchase { report::PURCHASE_LIST } else { report::PARTS_LIST }
     }
 
+    /// Show the purchase list, or the parts list. Their columns differ, so neither the sort nor what was found carries over.
+    pub(crate) fn show_list(&mut self, purchase: bool) {
+        if self.purchase != purchase {
+            self.purchase = purchase;
+            self.table.reset();
+        }
+    }
+
+    /// The rows shown, for a workbook.
+    pub(crate) fn grid(&self) -> ecad_widgets::table::export::Grid {
+        let mut grid = self.table.grid(&self.source);
+        grid.name = self.name().to_string();
+        grid
+    }
+
+    /// The name of the list shown.
+    pub(crate) fn name(&self) -> &'static str {
+        if self.purchase { tr!("reports.list.purchase_list") } else { tr!("reports.list.parts_list") }
+    }
+
     /// What a person picked to group it by.
     pub(crate) fn group(&self) -> Option<Option<PartColumn>> {
         self.groups[usize::from(self.purchase)]
@@ -368,6 +395,11 @@ impl PartsTable {
         self.group().unwrap_or_else(|| self.pages().usual.as_ref().and_then(|[usual, _]| usual.group.as_ref()).map(|g| g.field))
     }
 
+    /// Whether it is grouped by supplier.
+    fn by_supplier(&self) -> bool {
+        self.grouped() == Some(PartColumn::Supplier)
+    }
+
     /// What it is grouped by, and what its rows are sorted by under that, in words.
     pub(crate) fn order_words(&self, names: &crate::reports::report::Names) -> [String; 2] {
         let names = ColumnNames::of::<PartColumn>(names);
@@ -381,16 +413,20 @@ impl PartsTable {
 
     /// The pages that show the list.
     pub(crate) fn pages(&self) -> &Pages<PartColumn> {
-        &self.pages[usize::from(self.purchase)]
+        self.pages_of(self.purchase)
+    }
+
+    /// The pages that show the purchase list, or the parts list.
+    pub(crate) fn pages_of(&self, purchase: bool) -> &Pages<PartColumn> {
+        &self.pages[usize::from(purchase)]
     }
 
     /// Read the pages that show each list, when the project changed since. A page whose list names devices is the parts
     /// list's.
     pub(crate) fn sync_pages(&mut self, at: (u64, u64), doc: &Document) {
-        let tags = |c: &Choices<PartColumn>| c.columns.iter().any(|c| matches!(c.field, PartColumn::Tags | PartColumn::TagRuns));
         let [parts, purchase] = &mut self.pages;
-        parts.sync_of(at, doc, report::PARTS_LIST, tags);
-        purchase.sync_of(at, doc, report::PURCHASE_LIST, |c| !tags(c));
+        parts.sync_of(at, doc, report::PARTS_LIST, names_devices);
+        purchase.sync_of(at, doc, report::PURCHASE_LIST, |c| !names_devices(c));
     }
 
     /// Work the list out from `o`.
@@ -466,13 +502,18 @@ impl PartsTable {
     }
 }
 
-/// The Parts list tab: the project's parts as a table of the workspace's own. Group, Item and Export are the
-/// ribbon's; the filter, the `?` chip and Columns are in the table's own head row.
+/// Whether the report `c` is of names devices: it is then a parts list, else a purchase list.
+pub(crate) fn names_devices(c: &Choices<PartColumn>) -> bool {
+    c.columns.iter().any(|c| matches!(c.field, PartColumn::Tags | PartColumn::TagRuns))
+}
+
+/// The Parts list or the Purchase list tab: the project's parts as a table of the workspace's own. By part, Add item and
+/// Export are the ribbon's; the filter, the `?` chip and Columns are in the table's own head row.
 pub(crate) fn show(t: &mut crate::shell::app::App, ui: &mut egui::Ui) {
     use ecad_widgets::tokens::space;
     let head = t.page_head(Whose::Parts);
     let Some(r) = t.dialogs.reports.as_mut() else { return };
-    // The parts list is the one report shown here; the others are their workspaces' own tables.
+    // The lists of parts are shown here; the other reports are their workspaces' own tables.
     if r.tab != Tab::Bom {
         r.tab = Tab::Bom;
         r.strip = None;
@@ -550,6 +591,7 @@ pub(crate) fn show(t: &mut crate::shell::app::App, ui: &mut egui::Ui) {
             .collect();
         p.source.keys = (0..table.rows.len()).collect();
         p.source.rows = table.rows;
+        p.source.units = table.units;
         p.table.update(&p.source, Changed::All);
         if let Some(at) = p.picked.and_then(|i| r.items.iter().position(|x| *x == Some(i))) {
             p.table.selection.set([at]);
@@ -569,18 +611,9 @@ pub(crate) fn show(t: &mut crate::shell::app::App, ui: &mut egui::Ui) {
         let found: Vec<usize> = p.rows().iter().enumerate().filter(|(_, r)| r.counts_same(&row)).map(|(k, _)| k).collect();
         p.table.go_to(&p.source, &found);
     }
-    // Which list, how it is grouped, its columns and its page sit over the table; the ribbon has the rest.
+    // How it is grouped, its columns and its page sit over the table; the ribbon has the rest.
     let mut click = None;
     ui.horizontal(|ui| {
-        ui.add_space(space::S);
-        let mut which = usize::from(r.list.parts.purchase);
-        let lists = [tr!("reports.list.parts_list"), tr!("reports.list.purchase_list")];
-        ecad_widgets::prim::Segmented::new(&mut which, &lists).name(WHICH).show(ui);
-        if (which == 1) != r.list.parts.purchase {
-            r.list.parts.purchase = which == 1;
-            // The columns are others, so neither the sort nor what was found is of them.
-            r.list.parts.table.reset();
-        }
         ui.add_space(space::S);
         ecad_widgets::prim::body(ui, tr!("reports.panel.group"), true);
         r.list.parts.group_picker(ui, &r.names);
@@ -591,7 +624,7 @@ pub(crate) fn show(t: &mut crate::shell::app::App, ui: &mut egui::Ui) {
             ecad_widgets::prim::note(ui, &n, Tone::Neutral);
         }
     });
-    // Export: the ribbon asks; the path is typed here.
+    // Export ▸ CSV file: the ribbon asks; the path is typed here.
     if let Some(path) = r.export.as_mut() {
         let (mut go, mut cancel) = (false, false);
         ui.horizontal(|ui| {
@@ -709,9 +742,14 @@ impl crate::shell::app::App {
         }
     }
 
-    /// Whether the list has a part on one row (the ribbon's By part shows as on).
-    pub(crate) fn parts_by_part(&self) -> bool {
-        self.dialogs.reports.as_ref().is_some_and(|r| r.list.parts.grouped().is_none())
+    /// Whether the list is grouped as `run` groups it (its ribbon button shows as on).
+    pub(crate) fn parts_run_lit(&self, run: crate::commands::ribbon::PartsRun) -> bool {
+        use crate::commands::ribbon::PartsRun;
+        self.dialogs.reports.as_ref().is_some_and(|r| match run {
+            PartsRun::Group => r.list.parts.grouped().is_none(),
+            PartsRun::Supplier => r.list.parts.by_supplier(),
+            PartsRun::Item | PartsRun::CsvFile => false,
+        })
     }
 
     /// Run a Parts list ribbon button.
@@ -724,10 +762,16 @@ impl crate::shell::app::App {
                     r.list.parts.set_group(by);
                 }
             }
-            PartsRun::Export(to) => {
+            PartsRun::Supplier => {
                 if let Some(r) = self.dialogs.reports.as_mut() {
-                    let kind = if to == crate::commands::ribbon::TableExport::Excel { "xlsx" } else { "csv" };
-                    r.export = Some(format!("{}-{}.{kind}", r.stem, r.tab.file()));
+                    let by = (!r.list.parts.by_supplier()).then_some(PartColumn::Supplier);
+                    r.list.parts.set_group(by);
+                }
+            }
+            PartsRun::CsvFile => {
+                if let Some(r) = self.dialogs.reports.as_mut() {
+                    let list = if r.list.parts.purchase { "purchase" } else { r.tab.file() };
+                    r.export = Some(format!("{}-{list}.csv", r.stem));
                 }
             }
             // A line over the list takes the new item's description (Enter or Add adds it).

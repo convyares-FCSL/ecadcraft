@@ -2231,10 +2231,6 @@
   "workspace.frame.blocks_on_strips": "{blocks} on {strips}",
   "workspace.frame.close_the_page_beside": "Close the page beside",
   "workspace.frame.comes_from_the_part_set_the": "comes from the part set, the symbol or the page",
-  "workspace.frame.copied_n_row_as_csv": {
-    "one": "Copied {n} row as CSV.",
-    "other": "Copied {n} rows as CSV."
-  },
   "workspace.frame.details": "Details",
   "workspace.frame.filter": "Filter",
   "workspace.frame.flagged_with_a_check": "{flagged} with a check",

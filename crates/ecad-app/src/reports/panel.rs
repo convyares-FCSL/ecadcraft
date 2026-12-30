@@ -208,8 +208,6 @@ pub struct Reports {
 }
 
 /// The BOM's controls' stable ids (author ids).
-/// The switch between the parts list and the purchase list.
-pub const WHICH: &str = "ecad.reports.which";
 /// The picker of what the list is grouped by.
 pub const GROUP: &str = "ecad.reports.group";
 pub const COLUMNS: &str = "ecad.reports.columns";

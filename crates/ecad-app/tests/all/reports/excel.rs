@@ -12,7 +12,7 @@ use crate::common::{get_by_key, has_key};
 use crate::shell::on_the_demo::{H, button};
 
 /// The first sheet of the workbook at `path`: its name, and its rows with the headings first.
-fn read(path: &std::path::Path) -> (String, Vec<Vec<Data>>) {
+pub(super) fn read(path: &std::path::Path) -> (String, Vec<Vec<Data>>) {
     let mut book: calamine::Xlsx<_> = calamine::open_workbook(path).unwrap();
     let name = book.sheet_names()[0].clone();
     assert!(book.worksheet_formula(&name).unwrap().is_empty(), "nothing is a formula");
@@ -21,7 +21,7 @@ fn read(path: &std::path::Path) -> (String, Vec<Vec<Data>>) {
 }
 
 /// The column headed `heading`, without the heading.
-fn column(rows: &[Vec<Data>], heading: &str) -> Vec<Data> {
+pub(super) fn column(rows: &[Vec<Data>], heading: &str) -> Vec<Data> {
     let at = rows[0].iter().position(|h| h == heading).unwrap_or_else(|| panic!("{heading}: {:?}", rows[0]));
     rows[1..].iter().map(|r| r.get(at).cloned().unwrap_or_default()).collect()
 }

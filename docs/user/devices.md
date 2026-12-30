@@ -401,7 +401,7 @@ Only a click opens an address: no command does, so an agent cannot. It can read 
   terminals, all [spare](terminal-strips.md#terminals--strips); a copied PLC slot goes in the next
   free slot of its node, and a copied node takes its slots with it ([PLC](plc.md)). A busbar, a sub-part and a device with
   no numbered tag are not duplicated.
-- **Devices ▸ Parts list** is the bill of materials as a table (see [Reports](reports.md)).
+- **Devices ▸ Parts list** is the bill of materials as a table, and **Devices ▸ Purchase list** what to order (see [Reports](reports.md)).
 - **Devices ▸ Structure** is the project's locations and functions (see [Locations](locations.md)).
 - The device wheel's **Go to contacts** goes to its symbol on another page; it is greyed when
   there is none.

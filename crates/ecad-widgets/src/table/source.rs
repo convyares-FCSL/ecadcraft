@@ -427,6 +427,11 @@ pub trait TableSource {
         None
     }
 
+    /// The number and its unit (none is empty) a workbook has for this cell, where it is drawn as text; `None`: what is drawn.
+    fn number(&self, _key: Self::Key, _col: ColumnId) -> Option<(f64, &'static str)> {
+        None
+    }
+
     /// What a copy of the row for a spreadsheet has in this cell, where its text does not say all that is drawn; `None`: its
     /// text.
     fn copied(&self, _key: Self::Key, _col: ColumnId) -> Option<String> {

@@ -153,7 +153,7 @@ impl Workspace {
                 &[Tab::Page, Tab::Place, Tab::Wire, Tab::Cable, Tab::Number, Tab::Modify, Tab::Annotate, Tab::Pages, Tab::Check, Tab::View]
             }
             Workspace::Panels => &[Tab::PanelsManager, Tab::Layout, Tab::ThreeD, Tab::View],
-            Workspace::Devices => &[Tab::Devices, Tab::PartsList, Tab::Structure, Tab::View],
+            Workspace::Devices => &[Tab::Devices, Tab::PartsList, Tab::PurchaseList, Tab::Structure, Tab::View],
             Workspace::Terminals => &[Tab::Strips, Tab::TerminalList, Tab::View],
             Workspace::Plc => &[Tab::Cards, Tab::IoList, Tab::Network, Tab::View],
             Workspace::Wiring => &[Tab::Wires, Tab::Cables, Tab::Connectors, Tab::Potentials, Tab::View],
@@ -217,8 +217,10 @@ pub enum Tab {
     Publish,
     /// Release ▸ Checks: every check in the project.
     Checks,
-    /// Devices' parts list: one row per part with its quantity (the BOM).
+    /// Devices ▸ Parts list: one row per part with its quantity (the BOM).
     PartsList,
+    /// Devices ▸ Purchase list: what to order, one row per part for the whole project.
+    PurchaseList,
     Revisions,
     Symbols,
     Parts,
@@ -265,6 +267,7 @@ impl Tab {
             Tab::Publish => tr!("shell.state.publish"),
             Tab::Checks => tr!("cables.list.checks"),
             Tab::PartsList => tr!("reports.list.parts_list"),
+            Tab::PurchaseList => tr!("reports.list.purchase_list"),
             Tab::Revisions => tr!("inspector.page.revisions"),
             Tab::Symbols => tr!("library.browser.symbols"),
             Tab::Parts => tr!("devices.detail.parts"),

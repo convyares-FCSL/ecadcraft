@@ -764,6 +764,7 @@ impl ProjectPanel {
                 return out;
             }
             Tab::Checks => {
+                self.checks.table.export_buttons = true;
                 out.extend(self.checks.show(ui, writable));
                 self.rows_drawn = 0;
                 return out;

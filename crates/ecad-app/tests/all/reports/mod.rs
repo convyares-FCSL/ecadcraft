@@ -8,6 +8,7 @@ pub(crate) mod consumables;
 mod excel;
 pub(crate) mod field_names;
 mod labels;
+mod list_tabs;
 pub(crate) mod lists;
 pub(crate) mod orders;
 mod output_sets;

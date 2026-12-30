@@ -17,8 +17,8 @@ on the drawing, never a block on your work. Every check is worked out from the p
   table; **Whole project** there, or **Draw ▸ Check ▸ Project**, lists them all again.
 - **Notes of one kind are one row** on the Checks screen, as soon as there are two of them: **No part chosen**, `14 notes`. Click it to
   list them, and again to close it. It stays as you left it while the project is open. Errors and warnings always have a row each. The
-  search lists the notes it finds without opening them first; grouping or sorting by a column lists every note under it; and **Copy as CSV** and **Save as
-  Excel** have them all, open or closed. The notes come in the order of [the list of checks](#every-check).
+  search lists the notes it finds without opening them first; grouping or sorting by a column lists every note under it; and **Export** on the
+  ribbon has them all, open or closed. The notes come in the order of [the list of checks](#every-check).
 - **Help on this check**, the **?** at the end of a row or a right-click on it, opens Help at what that check means. In Help the
   checks are listed by their groups, and the search finds one by its words or its name (`voltdrop-over`).
 - The **Check** panel shows what Checks has on what you look at, each row once. With nothing selected on a page it lists

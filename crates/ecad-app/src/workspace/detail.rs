@@ -89,7 +89,7 @@ pub(crate) fn selected_key(t: &App) -> Option<Selected> {
         }),
         ListsView::Wires => r.and_then(|r| r.wires.selected()).map(Selected::Wire),
         ListsView::Cables => r.and_then(|r| r.cables.selected()).map(Selected::Cable),
-        ListsView::Reports => r.and_then(|r| first(&r.list.table)).map(Selected::Report),
+        ListsView::Reports | ListsView::PurchaseList => r.and_then(|r| first(&r.list.table)).map(Selected::Report),
         ListsView::Power => r.and_then(|r| {
             let p = &r.power;
             match p.mode {
