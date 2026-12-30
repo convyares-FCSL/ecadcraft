@@ -58,11 +58,6 @@ fn texts(d: &Document, page: PageId) -> Vec<Printed> {
     printed_texts::on_page(d, page, &ecad_engine::styles::draw::LOOK)
 }
 
-fn frame_right(d: &Document, page: PageId) -> f64 {
-    let sheet = ecad_model::document::sheet::Grid::of(d, page);
-    sheet.frame_left() + sheet.area_width()
-}
-
 /// Page `n` of the demo, shown.
 fn show(h: &mut H, n: usize) -> PageId {
     let page = doc(h).page_order()[n - 1];
@@ -188,10 +183,15 @@ fn a_change_reads_the_pages_it_reaches_again_and_the_rows_stay_right() {
 
 /// The pages the program makes for PLC slots, with long descriptions and wires on their channels, print well too.
 #[test]
-fn the_pages_made_for_plc_slots_have_no_row_but_of_a_slot_past_the_frame() {
+fn the_pages_made_for_plc_slots_have_no_row() {
     let (_tmp, mut h) = crate::plc::counts_on_the_demo::demo(Default::default());
     crate::plc::iolist_on_the_demo::nodes(&mut h);
+    // The analogue channels, drawn there by hand in one row past the frame, come off: their page is made as the others' are.
+    run(&mut h, "u", json!({}));
     let d = doc(&mut h);
+    let analogue = |c: &ecad_model::DeviceId| ecad_electrical::plc::draw::type_text(&d, *c) == "AI 4";
+    let ai = d.devices().keys().copied().find(analogue).unwrap();
+    assert!(ecad_electrical::plc::channels::points(&d, ai).is_empty(), "no channel of it is drawn");
     let slots: Vec<_> = d.devices().keys().copied().filter(|c| ecad_electrical::plc::slot_kind_of(&d, *c).is_some()).collect();
     for s in slots {
         run(&mut h, "plcpage", json!({"slot": s.hex()}));
@@ -200,10 +200,8 @@ fn the_pages_made_for_plc_slots_have_no_row_but_of_a_slot_past_the_frame() {
         run(&mut h, "setdefault", json!({"key": "wiring.label_form", "value": form}));
         let d = doc(&mut h);
         assert!(d.page_order().iter().skip(9).map(|p| texts(&d, *p).len()).sum::<usize>() > 200, "the slots' texts");
-        let mut found = new_rows(&mut h);
-        // An analogue slot reaches past the frame itself, with all its texts: each says so, and nothing else is wrong with one.
-        let out = |r: &Check| r.at.is_some_and(|at| at.x > frame_right(&d, r.page.unwrap()) - 10.0) && r.which().ends_with("the edge of the frame");
-        found.retain(|r| !out(r));
+        assert_eq!(ecad_electrical::plc::channels::points(&d, ai).len(), 4, "every analogue channel is drawn");
+        let found = new_rows(&mut h);
         assert!(found.is_empty(), "{form}: {:?}", found.iter().map(|r| (r.page, r.at, r.which())).collect::<Vec<_>>());
     }
 }

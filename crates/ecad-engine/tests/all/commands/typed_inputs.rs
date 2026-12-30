@@ -203,7 +203,7 @@ fn the_wire_commands_keep_their_rule_words() {
         (
             "wire",
             json!({"points": [[0, 0], [9, 0]], "join": true, "junction": false}),
-            "`junction` is not a parameter of this command; it takes `join`, `points`, `potential`, `wire_type`",
+            "`junction` is not a parameter of this command; it takes `colour`, `join`, `points`, `potential`, `size`, `wire_type`",
         ),
         ("nets", json!({"after": "zz"}), "`after` must be a cursor from `next`"),
         ("net", json!({}), "one of `wire`, `connection_point` or `number` is required"),
@@ -228,8 +228,8 @@ fn the_wire_commands_keep_their_rule_words() {
 #[test]
 fn an_unknown_parameter_is_refused() {
     let mut h = H::new(7002);
-    let e = h.run("wire", json!({"points": [[0, 0], [9, 0]], "colour": "RD"})).err().unwrap_or_default();
-    assert_eq!(e, "`colour` is not a parameter of this command; it takes `join`, `points`, `potential`, `wire_type`");
+    let e = h.run("wire", json!({"points": [[0, 0], [9, 0]], "shade": "RD"})).err().unwrap_or_default();
+    assert_eq!(e, "`shade` is not a parameter of this command; it takes `colour`, `join`, `points`, `potential`, `size`, `wire_type`");
     assert!(h.doc().wires().is_empty(), "nothing was drawn");
 }
 
@@ -418,7 +418,7 @@ fn the_text_commands_refuse_input_uniformly() {
         (
             "showtext",
             json!({"show": "on"}),
-            r#"`kind` (one of "tag", "description", "reference", "manufacturer", "manufacturer_part_no", "device_location", "function", "point_label", "continuation_name", "location", "wire_label", "table_header", "channel_number", "cable_length") is required"#,
+            r#"`kind` (one of "tag", "description", "reference", "manufacturer", "manufacturer_part_no", "device_location", "function", "point_label", "continuation_name", "location", "wire_label", "table_header", "channel_number", "cable_length", "user_1", "user_2", "user_3", "user_4", "user_5") is required"#,
         ),
         ("showtext", json!({"kind": "tag"}), r#"`show` (one of "yes", "no", "first", "differs", or null) is required"#),
         ("textplace", json!({"at": [1, 2]}), "`representation` (hex id) is required"),

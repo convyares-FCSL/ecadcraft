@@ -263,6 +263,10 @@ placed at the end of the cells it closes the box.
   both ways out: the cell's width between wires, or N wires 20 mm apart per cell. The same tool draws a slot's remaining channels as spares, each with the cell of its signal,
   continuing the line of its cells on the page, turned as they are, inside the same box, spaced as its last two cells
   are, or at the `pitch` given (`plcchannels {"slot": "-N01S01", "rest": true, "pitch": 50}`; at least a cell's width).
+- **Draw the missing channels** in the slot's Properties does the same on the open page. Channels go down as far as the right side
+  of the frame, and the rest stay: `Drew -N01S03 channels 1–3 (3 spare). Still to place: channels 4–7.`, and `4-7 to place` in Properties. Open
+  another page and press it again: they go where a page made for the slot has them. When not one channel fits, or something is
+  drawn in that place, nothing is drawn and it says why. **PLC** in Draw puts them where you click. One Undo takes back one press.
 - Cells are turned 180° (the box above them) where their wires run down, so an output slot's texts stay clear
   of its wires. A cell placed into a slot without a rotation takes the rotation and line of that slot's cells
   near it, so it joins their box.
@@ -371,7 +375,7 @@ panels) and **…** at its right (**Move up**, **Move down**, **Fold**); the arr
   and no symbol: they are its slots'.
 - A **slot** shows the same layout as any device: **Identity** (**Tag**, **Description**, **PLC type**, **Channels**, **Channel addresses** for a slot of several kinds, **Safety**,
   **Node**, **Slot**, **First input byte** and **First output byte** (those the slot has), each typed as `%Q4.0` or `4`, empty for automatic, **Address style**, and **Backplane current drawn** or, on a CPU or a coupler, **Backplane capacity**), **Parts (BOM)**, **[Network connections](devices.md#network-connections)** and **Symbol** (how
-  many of its channels are drawn, a go-to, and **Draw the missing channel**). Tick **Safety-rated** for a safety-rated
+  many of its channels are drawn, a go-to, those still to place, and [**Draw the missing channels**](#channels)). Tick **Safety-rated** for a safety-rated
   slot; unticked is "not stated", not "no". When its part (the library symbol it is made from) states it, the row
   reads **Safety-rated**, `from the part`, and cannot be taken off here.
 - A **channel** has no panel of its own: it is a row of its slot, set in the Channels table, and Properties

@@ -188,7 +188,10 @@ fn a_slot_grown_to_eight_channels_is_numbered_as_one_made_with_eight() {
     for cell in ["chtc", "chrtd", "chai"] {
         let r = run(&mut h, "place", json!({"symbol": cell, "at": [30, y], "channels": 8}));
         let made = r["device"].as_str().unwrap().to_string();
-        run(&mut h, "plcchannels", json!({"slot": made, "rest": true}));
+        // Those that do not fit beside the first go on on the next page.
+        while run(&mut h, "plcchannels", json!({"slot": made, "rest": true}))["left"].is_array() {
+            new_page(&mut h);
+        }
         let want = pins_of(&mut h, &made);
         assert_eq!(want.len(), 8);
         for order in [[0, 1, 2, 3, 4, 5, 6, 7], [7, 0, 1, 2, 3, 4, 5, 6], [4, 2, 6, 0, 7, 1, 5, 3]] {

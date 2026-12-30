@@ -80,6 +80,15 @@ fn channel_and_address_writes_by_the_agent_and_refused_with_writes_off() {
     by_agent(&mut c, "plcaddress", json!({"node": "-N01", "style": "iec"}));
     by_agent(&mut c, "plcchannels", json!({"slot": slot, "rest": true}));
 
+    // The answer names the channels the frame has no room for, and they go on another page.
+    let wide = by_agent(&mut c, "plcadd", json!({"plc_type": "AI", "channels": 8}))["device"].clone();
+    by_agent(&mut c, "newpage", json!({"title": "Levels"}));
+    let v = by_agent(&mut c, "plcchannels", json!({"slot": wide, "rest": true, "at": [70, 200]}));
+    assert_eq!((v["channels"].clone(), v["left"].clone()), (json!([0, 1, 2, 3]), json!([4, 5, 6, 7])), "{v}");
+    by_agent(&mut c, "newpage", json!({"title": "More levels"}));
+    let v = by_agent(&mut c, "plcchannels", json!({"slot": wide, "rest": true}));
+    assert_eq!((v["channels"].clone(), v["left"].is_null()), (json!([4, 5, 6, 7]), true), "{v}");
+
     refused_with_writes_off("plcchannels", json!({"plc_type": "DI", "from": [0, 0], "to": [10, 0]}));
     refused_with_writes_off("plcchannel", json!({"slot": "-N01S01", "channel": 0, "text": "x"}));
     refused_with_writes_off("plcaddress", json!({"node": "-N01", "fix": true}));

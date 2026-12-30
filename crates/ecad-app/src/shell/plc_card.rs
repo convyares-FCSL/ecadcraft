@@ -144,7 +144,7 @@ fn description_of(doc: &ecad_model::Document, n: DeviceId) -> String {
 }
 
 /// The channels `indexes`, by the numbers shown, those in a row as one: `1-4, 9`.
-fn runs(first: u32, indexes: &[u32]) -> String {
+pub(crate) fn runs(first: u32, indexes: &[u32]) -> String {
     let mut out: Vec<(u32, u32)> = Vec::new();
     for i in indexes {
         match out.last_mut() {
