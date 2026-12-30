@@ -16,18 +16,31 @@ its cross, Esc or the house button again goes back.
   projects folder).
 - **After an update**, the first start of another release than the one last started on this computer, a banner at the top of
   Home says which release ECADCraft is now, with a button **What's new** and a cross. Either takes it away for good.
-- **Help** has the user guides: the list of guides in groups at the left, the picked guide at the right. Home's search box then
-  finds guides by title, then by text, then the checks. The guides are in English and are those of this build. A link in one opens
-  there, and **Back** over the text returns to where you were; a link to anything else opens in the browser.
+- **Help** has the user guides ([Reading Help](#reading-help)).
 
 Opening or creating a project always leaves Home; the house button brings it back.
 
 **Keys:** **F12** shows Home over the project and goes back; **F10** opens and closes the Agent panel; **F6** takes back control from an agent, or lets it go on;
 **F1** is Help, opened at the guide of the workspace you are in (Cables in Wiring ▸ Cables, Panel layout
-in Panels, Quick start with no project open). **Ctrl+1** to **Ctrl+9** and **Ctrl+0** go to the workspaces
+in Panels, the page of the checks at Release ▸ Checks, Quick start with no project open). **Ctrl+1** to **Ctrl+9** and **Ctrl+0** go to the workspaces
 in the selector's order; **Ctrl+N**, **Ctrl+O** and **Ctrl+,** are New project, Open project and
 **Settings**; **Ctrl+Space** searches commands. In ECAD the three function keys no longer do what the
 drawing engine uses them for (command list, polar tracking, dynamic input).
+
+### Reading Help
+
+Help starts with nine topics. A topic opens at its first guide, and its other guides stand at the left.
+
+- **On this page**, under the guides, lists the headings of the guide you read. Click one to go there; the one you are at is marked.
+- **Back** and **Forward** go between the pages you had open, each at the place you left it. **All topics** goes to the start.
+- **Search**: type in Home's search box while Help is shown. The column at the left lists the guides with the words in their title, then
+  those with them in their text, then the checks. Click one: it opens at the first place that has the words, and all of them are marked. The
+  arrows at the top right go to the next place and the one before.
+- **Checks** is one page. Open a group for the table of its checks, what each means in one sentence and how serious it is. Click a row for the
+  check's own page; **Back** returns to the table.
+- A link to another guide opens it in Help. A link to anything else opens in your browser.
+
+The guides are in English and are those of this build.
 
 ### Recent
 

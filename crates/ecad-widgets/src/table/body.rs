@@ -339,7 +339,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
                 let at = Rect::from_center_size(pos2(x + gx.x + size::ICON / 2.0 + space::XXS, rect.center().y), vec2(size::ICON, size::ICON));
                 icons::paint(&painter, at, icon, color(s.text_2));
             }
-            painter.hline(seen.x_range(), rect.bottom() - 0.5, Stroke::new(line::HAIRLINE_PX, color(s.line_strong)));
+            super::read::head_line(&painter, seen.x_range(), rect.bottom());
             if r.clicked() {
                 hits.sort = Some(c.id);
             }
@@ -475,7 +475,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
                 let a = (f32::from(s.accent_soft.a) * tint).round().clamp(0.0, 255.0) as u8;
                 painter.rect_filled(rect, 0.0, color(ecad_model::palette::Color { a, ..s.accent_soft }));
             }
-            painter.hline(rect.x_range(), rect.bottom() - 0.5, Stroke::new(line::HAIRLINE_PX, color(s.line)));
+            super::read::row_line(painter, rect.x_range(), rect.bottom());
             let editing = self.edit.as_ref().is_some_and(|e| e.key == k && e.col == c.id);
             if editing {
                 let pass = ui.ctx().cumulative_pass_nr();

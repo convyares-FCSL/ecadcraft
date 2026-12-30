@@ -91,13 +91,9 @@ pub struct Home {
     pub guides: String,
     /// The path of the project picked in the list; `None` is the open project, else the newest.
     pub selected: Option<String>,
-    /// The guide Help shows, by its place in [`crate::shell::help::GUIDES`].
-    pub guide: usize,
-    /// The check, or group of checks, picked in Help's list: the guide shown is the one it is in.
-    pub topic: Option<crate::shell::help::Topic>,
     /// ECAD was updated and its What's new has not been read or closed: Home says so.
     pub updated: bool,
-    /// Where the guide is read, and the way back from its links.
+    /// The page of Help that is read, and the way back.
     pub(crate) reading: crate::shell::help::Reading,
 }
 

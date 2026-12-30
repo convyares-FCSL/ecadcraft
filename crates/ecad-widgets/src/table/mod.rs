@@ -5,6 +5,7 @@
 //! - [`view_model`]: the visible order (filter → group → sort), patched in place.
 //! - [`selection`], [`tint`], [`edit`]: multi-select, the change tint, inline edit.
 //! - [`cells`]: drawing a cell; [`export`]: CSV.
+//! - [`read`]: the same look for a table in a page of text.
 //!
 //! The table draws and reports [`TableEvent`]s; it never runs a command. Its owner turns a commit
 //! into the same command the page runs (`ecad-app`'s `lists`), and reports changes back through
@@ -22,6 +23,7 @@ mod columns;
 pub(crate) mod edit;
 pub mod export;
 mod layout;
+pub mod read;
 pub(crate) mod selection;
 pub(crate) mod source;
 pub mod strip;

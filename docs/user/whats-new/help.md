@@ -1,0 +1,8 @@
+## Help
+
+- **Help starts with nine topics**, and beside each guide stand its headings: click one to go there.
+- Headings stand out, and tables are drawn as tables.
+- **Search goes to the word**: what is found opens at the first place that has it, every place is marked, and two arrows go from one to the next.
+- **Back** and **Forward** go between the pages you had open, each at the place you left it.
+- **Checks is one page** with a table for each group. Each row opens the check's own page. See [Reading Help](../projects.md#reading-help).
+- F1 at Release ▸ Checks opens that page.

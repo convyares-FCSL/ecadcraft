@@ -22,7 +22,7 @@ pub fn fitted(ui: &Ui, text: &str, style: crate::tokens::ui_type::TypeStyle, ink
 }
 
 /// Where a galley of `size` sits in `rect` (padded) for `align`, centred vertically.
-fn place(rect: Rect, size: egui::Vec2, align: Align) -> egui::Pos2 {
+pub(crate) fn place(rect: Rect, size: egui::Vec2, align: Align) -> egui::Pos2 {
     let y = rect.center().y - size.y / 2.0;
     match align {
         Align::Left => pos2(rect.left() + space::M, y),

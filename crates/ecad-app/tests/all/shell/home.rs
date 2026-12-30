@@ -78,7 +78,8 @@ fn the_first_start_offers_what_to_start_with() {
     assert!(h.query_by_label("No project yet").is_some());
     h.get_by_id("ecad.home.first.guide").click();
     h.run_steps(3);
-    assert_eq!((h.state().shell.home.view, h.state().shell.home.guide), (ecad_app::shell::home::View::Learn, 0), "Help, at the quick start");
+    assert_eq!(h.state().shell.home.view, ecad_app::shell::home::View::Learn);
+    assert!(h.query_all_by_label("Quick start").any(|n| n.rect().left() > 600.0), "Help, at the quick start: its title over the text");
 }
 
 /// What is typed in Help's search stays Help's: back on the projects, their search is as it was (empty), so no
