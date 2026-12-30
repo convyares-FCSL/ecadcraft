@@ -62,17 +62,11 @@ pub(crate) fn net_checks(doc: &Document, id: NetKey, net: &NetData) -> (Vec<Chec
     }
     out.extend(strips.rows);
     out.extend(super::cable_lines::rows(doc, net));
-    if net.fixed.len() > 1 {
-        out.push(Check {
-            kind: Kind::TwoFixed,
-            page,
-            at,
-            object,
-            said: Sentence::subject(net.fixed.keys().cloned().collect::<Vec<_>>().join(", ")),
-            fix: None,
-        });
+    let fixed = if net.fixed.len() > 1 { wiring::fixed_seen(doc, net) } else { Vec::new() };
+    if fixed.len() > 1 {
+        out.push(Check { kind: Kind::TwoFixed, page, at, object, said: Sentence::subject(fixed.join(", ")), fix: None });
     }
-    if let Some(number) = wiring::net_number(doc, net)
+    if let Some(number) = wiring::number_seen(doc, net)
         && wiring::sharing(doc, &number).contains(&id)
     {
         out.push(Check { kind: Kind::SharedNumber, page, at, object, said: Sentence::subject(number), fix: None });

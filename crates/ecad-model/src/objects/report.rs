@@ -695,6 +695,8 @@ crate::word_enum! {
         /// Outputs only.
         SafeState,
         Safety,
+        /// The test pulse it gives or expects.
+        TestPulse,
         /// The printed terminals of the channel on its slot.
         Terminal,
         /// The number of the wire on the terminal.

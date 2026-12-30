@@ -25,6 +25,8 @@ pub struct Core {
     pub label: String,
     /// Its colour code, when known.
     pub colour: Option<String>,
+    /// Its size, where the cores are not all of one.
+    pub size: Option<String>,
     /// The wire number it carries.
     pub wire: String,
     /// Its connection point at each end (`-X01:1`), empty when open.
@@ -228,10 +230,8 @@ pub(crate) fn show(ui: &mut egui::Ui, d: &Drawing) {
                 pos2(r_bar.left(), y),
             ];
             p.add(egui::Shape::line(pts.to_vec(), Stroke::new(ecad_widgets::tokens::line::ICON_STROKE_PX, ecad_widgets::color(s.text_3))));
-            let name = match &c.colour {
-                Some(code) if !code.eq_ignore_ascii_case(&c.label) => format!("{} \u{b7} {code}", c.label),
-                _ => c.label.clone(),
-            };
+            let code = c.colour.as_ref().filter(|code| !code.eq_ignore_ascii_case(&c.label));
+            let name = [Some(&c.label), code, c.size.as_ref()].into_iter().flatten().map(String::as_str).collect::<Vec<_>>().join(" \u{b7} ");
             p.text(
                 pos2(left.left() + space::L, y),
                 egui::Align2::LEFT_CENTER,
@@ -308,9 +308,10 @@ pub(crate) fn show(ui: &mut egui::Ui, d: &Drawing) {
         for at in [pts.first().filter(|_| l_open), pts.last().filter(|_| r_open)].into_iter().flatten() {
             p.circle_filled(*at, 4.0, red);
         }
-        // The colour's name where the core leaves the body.
-        if let Some(code) = &c.colour {
-            p.text(pos2(r_bar.left() - space::M, y - 4.0), egui::Align2::RIGHT_BOTTOM, code, small.clone(), ecad_widgets::color(s.text_3));
+        // The colour's name, and the size where they differ, where the core leaves the body.
+        let said = [c.colour.as_deref(), c.size.as_deref()].into_iter().flatten().collect::<Vec<_>>().join(" \u{b7} ");
+        if !said.is_empty() {
+            p.text(pos2(r_bar.left() - space::M, y - 4.0), egui::Align2::RIGHT_BOTTOM, said, small.clone(), ecad_widgets::color(s.text_3));
         }
     }
 }

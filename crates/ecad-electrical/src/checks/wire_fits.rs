@@ -6,7 +6,8 @@
 //!   the project's. The ferrule's are those of the ferrule its wire type gives that size.
 //! - A size in mm² is held against a range in mm² and one in AWG against a range in AWG
 //!   ([`ecad_model::objects::wire_range::WireRange::takes`]). With no such range, no size or no part there is no row.
-//! - A cable's core and a busbar's run are not looked at.
+//! - A cable's core has the size its cable gives it, or its own ([`crate::styles::cable::core_size`]); it has no ferrule of a wire type.
+//! - A busbar's run is not looked at.
 //!
 //! This module reads the document; it changes nothing.
 
@@ -19,12 +20,11 @@ use ecad_model::{Device, StyleRef};
 
 /// The rows of wire `w`: one for each end on a terminal that does not take it, and one for its ferrule.
 pub(crate) fn rows(doc: &Document, draws: &WireDraws, names: &NetNames, w: WireId) -> Vec<Check> {
-    if !crate::reports::wire_types::is_cut(doc, w) {
-        return Vec::new();
-    }
-    let Some(wire) = doc.wires().get(&w) else { return Vec::new() };
+    let Some(wire) = doc.wires().get(&w).filter(|x| x.busbar.is_none()) else { return Vec::new() };
+    let is_core = ecad_model::connectivity::wiring::is_core(doc, w);
     let draw = draws.draw(doc, w);
-    let Some((size, _)) = draw.cross_section else { return Vec::new() };
+    let of_cable = || crate::styles::cable::size_of_core_on(doc, w);
+    let Some(size) = draw.cross_section.map(|(s, _)| s).or_else(of_cable) else { return Vec::new() };
     let refused = |r: &WireRange| r.takes(size) == Some(false);
     let row = |said: Sentence, end| {
         let (page, at) = conductor_place(doc, w, end);
@@ -38,7 +38,7 @@ pub(crate) fn rows(doc: &Document, draws: &WireDraws, names: &NetNames, w: WireI
             out.push(row(said.with("terminal", Fill::own(wires::words::point_words(doc, t))).with("range", r.to_string()), Some(end)));
         }
     }
-    let line = draw.wire_type.and_then(|id| crate::styles::wire::size_line(doc, &id, size));
+    let line = draw.wire_type.filter(|_| !is_core).and_then(|id| crate::styles::wire::size_line(doc, &id, size));
     if let Some(r) = line.and_then(|l| l.ferrule?.wire_sizes).filter(refused) {
         out.push(row(Sentence::new("{wire} is {size}; its ferrule takes {range}").with("range", r.to_string()), None));
     }
@@ -65,6 +65,12 @@ pub(super) fn terminals_differ(before: &Device, after: &Device) -> bool {
 pub(super) fn on_strips(doc: &Document) -> impl Iterator<Item = WireId> + '_ {
     let strips = doc.devices().iter().filter(|(_, d)| d.device_type.as_strip().is_some());
     strips.flat_map(|(c, _)| super::between_enclosures::wires_at(doc, *c))
+}
+
+/// The cores of the cables of cable type `id`.
+pub(super) fn of_cable_type(doc: &Document, id: &StyleRef) -> Vec<WireId> {
+    let cables = crate::styles::cable::users(doc, id);
+    cables.iter().filter_map(|k| doc.cables().get(k)).flat_map(|c| c.cores.iter().filter_map(|m| m.wire())).collect()
 }
 
 /// The wires of wire type `id`.

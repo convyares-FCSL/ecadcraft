@@ -71,10 +71,16 @@ fn component(h: &mut H, page: PageId, line: &str, x: f64) {
     }
 }
 
+/// A core shows the number of its wire, past its label.
+fn number_cores(h: &mut H) {
+    h.run("setdefault", json!({"key": "wiring.number_cores", "value": "yes"})).unwrap();
+}
+
 /// Fixture H, or H1 (`right` false: no right-hand component, the wires end loose at x = 120).
 fn fixture(right: bool) -> Fx {
     let mut h = H::new(SEED);
     h.s.viewport_px = (1280.0, 800.0);
+    number_cores(&mut h);
     let page = h.first_page();
     component(&mut h, page, "line -10,-5 0,-5 0,20 -10,20 c", 0.0);
     if right {
@@ -651,6 +657,7 @@ fn edits_of_computed_parts_are_refused() {
 #[test]
 fn hostile_geometry_never_panics() {
     let mut h = H::new(SEED + 1);
+    number_cores(&mut h);
     let page = h.first_page();
     let mut wires = Vec::new();
     for i in 0..20 {
@@ -949,6 +956,7 @@ fn fixture_on(h: H, left: bool, right: bool) -> FxCores {
 /// [`fixture_on`] with wires `long` mm long.
 fn fixture_of(mut h: H, left: bool, right: bool, long: f64) -> FxCores {
     h.s.viewport_px = (1280.0, 800.0);
+    number_cores(&mut h);
     let page = h.first_page();
     if left {
         component_cores(&mut h, page, "line -10,-5 0,-5 0,20 -10,20 c", 0.0);
@@ -1723,6 +1731,7 @@ fn nan_infinite_and_overflowing_geometry_never_panics() {
 fn twenty_core_cable_at_a_tight_pitch() {
     for vertical in [false, true] {
         let mut h = H::new(SEED_CORES + 4);
+        number_cores(&mut h);
         let page = h.first_page();
         let p = |a: f64, b: f64| if vertical { [b, a] } else { [a, b] };
         let mut ws = Vec::new();

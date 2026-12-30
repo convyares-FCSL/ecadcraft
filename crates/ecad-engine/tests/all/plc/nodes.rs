@@ -190,7 +190,7 @@ fn a_communication_slot_shows_in_the_overview() {
     placed(&mut h, "plccpu", [40.0, 40.0]);
     let cm = placed(&mut h, "plccm", [140.0, 40.0]);
     let ports = ["X1", "X2"];
-    h.run("networkconnection", json!({"device": cm.hex(), "network": "modbus_tcp", "address": "10.0.0.7", "ports": ports})).unwrap();
+    h.run("networkconnection", json!({"device": cm.hex(), "connection": 1, "network": "modbus_tcp", "address": "10.0.0.7", "ports": ports})).unwrap();
     let v = h.run("plcnodes", json!({})).unwrap();
     assert!(v.to_string().contains("Modbus TCP, 2 ports"), "{v}");
 }

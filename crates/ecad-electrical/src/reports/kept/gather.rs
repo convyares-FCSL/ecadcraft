@@ -288,6 +288,7 @@ impl ReportModels {
             count,
             members: heads.iter().filter_map(|m| m.wire()).collect(),
             member_cores: heads.iter().map(|m| m.label_str().map(str::to_string)).collect(),
+            core_sizes: crate::styles::cable::core_sizes(doc, cab),
             tails: heads.iter().filter_map(|m| m.wire()).collect(),
             reversed,
             from_devices,

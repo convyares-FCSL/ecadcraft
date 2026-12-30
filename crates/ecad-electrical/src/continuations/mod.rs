@@ -123,11 +123,10 @@ pub fn display_name(doc: &Document, a: AidId) -> String {
 pub fn carried(doc: &Document, a: AidId) -> Option<String> {
     use ecad_model::connectivity::wiring;
     let lines = || doc.connection_points_of(a).flat_map(|(t, _)| doc.routes_at(t));
-    let of_wire =
-        lines().filter_map(|r| crate::wires::routes::wire_of_route(doc, r)).find_map(|w| doc.wires().get(&w)?.number_text().map(str::to_string));
+    let of_wire = lines().filter_map(|r| crate::wires::routes::wire_of_route(doc, r)).find_map(|w| wiring::own_number(doc, w)).map(str::to_string);
     let conn = doc.connectivity();
     let net = || doc.connection_points_of(a).find_map(|(t, _)| conn.net(conn.net_of_connection_point(t)?));
-    of_wire.or_else(|| wiring::net_number(doc, net()?)).or_else(|| potential_of(doc, a))
+    of_wire.or_else(|| wiring::number_seen(doc, net()?)).or_else(|| potential_of(doc, a))
 }
 
 /// The potential arrow `a` carries: that of the line on it, else its net's.

@@ -242,6 +242,7 @@ fn what_stands_on_each_list() {
             Tab::Cables,
             &[
                 ("Cable", "Add cable, Assign, Add core, Remove", "Duplicate, Mark spare, Swap ends"),
+                ("Cores", "Pair, Group, Ungroup", ""),
                 ("Go to", "Its page", ""),
                 COLUMNS,
                 ("Data", "Import, Export", ""),

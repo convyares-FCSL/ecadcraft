@@ -593,7 +593,8 @@ impl WireDraws {
         // A core takes the look of its potential's lines, and nothing else of it.
         let wired = row.zip(given).filter(|_| !core);
         let own_colours = wire.and_then(|w| w.colours.clone()).map(|c| (c, WireFrom::Hand));
-        let own_size = wire.and_then(|w| w.size).map(|s| (s, WireFrom::Hand));
+        let of_core = || crate::styles::cable::own_core_size(doc, c);
+        let own_size = wire.and_then(|w| w.size).or_else(of_core).map(|s| (s, WireFrom::Hand));
         let colour = own_colours.or_else(|| wired.and_then(|(p, g)| Some((p.colours.clone()?, g))));
         let cross_section = own_size.or_else(|| wired.and_then(|(p, g)| Some((p.smallest_size?, g))));
         let none = LineLook::default();

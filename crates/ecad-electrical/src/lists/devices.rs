@@ -135,7 +135,15 @@ impl<'a> Devices<'a> {
         let definition = self.starter(s)?;
         let device_type = crate::devices::placing::declared(&self.work, s);
         let id: DeviceId = self.ids.fresh();
-        let device = crate::devices::with_given(Device { definition: Some(definition), device_type, ..Device::default() }, given)?;
+        let device = crate::devices::with_given(
+            Device {
+                definition: Some(definition),
+                network_connections: crate::devices::network::starting(&self.work, &device_type),
+                device_type,
+                ..Device::default()
+            },
+            given,
+        )?;
         let mut ops = [Op::CreateDevice { id, device }];
         if let Some(slot) = slot {
             crate::plc::types::shape_new_slot(&self.work, &mut ops, id, slot)?;

@@ -1,4 +1,5 @@
-//! Test pulses that meet, and a test pulse at an input that expects another.
+//! Test pulses that meet, a test pulse at an input that expects another or at one that is no safety input, and an input that
+//! expects one and is fed from a plain supply.
 //!
 //! # Semantics
 //! - A pulse comes from a connection point or a PLC channel that says it **gives** one, or from a safety potential that names
@@ -13,6 +14,10 @@
 //! - Two other pulses in one region, or with only contacts between them, are one row, at the point that gives the first of them.
 //!   What lies past the place they meet has no row of its own.
 //! - An input that one pulse comes to, another than it expects, is a row; one that nothing comes to is not.
+//! - An input that expects a pulse and has a way to a supply (a line, or either side of a DC one that is no 0 V) with no pulse
+//!   on that way is a row, whatever else comes to it.
+//! - A pulse that comes to the input of a PLC channel stated to be a standard one, which expects no pulse, is a row at that
+//!   input, unless it meets another pulse. Of a channel that states nothing, and of any other device's point, nobody knows.
 //! - A pulse is not followed through a contact onto a supply, a return or an earth, nor onto a net with a potential left out of
 //!   the checks.
 //!
@@ -22,11 +27,12 @@ use std::collections::VecDeque;
 
 use ecad_model::connectivity::wiring::PotentialKind;
 use ecad_model::objects::devices::PoleKind;
+use ecad_model::objects::plc::ChannelSafety;
 use ecad_model::objects::test_pulse::{PulseUse, TestPulse};
 use ecad_model::{DeviceType, PotentialId, connectivity};
 
 use super::places::connection_point_place;
-use super::signals::{carried, kind_of};
+use super::signals::{carried, is_output, kind_of};
 use super::*;
 use crate::circuits::paths::Paths;
 use crate::circuits::trace::{Step, step};
@@ -78,6 +84,8 @@ struct Region {
     reached: BTreeMap<ConnectionPointId, (ConnectionPointId, By)>,
     /// The pulses on it.
     pulses: Vec<(TestPulse, Source)>,
+    /// The supply that feeds it, where no pulse is on it. Nothing is followed past one.
+    fed_from: Option<PotentialId>,
 }
 
 /// A pulse with its device left out when that is no longer in the project.
@@ -98,8 +106,14 @@ pub(super) fn of_device(doc: &Paths<'_>, c: DeviceId) -> (Vec<Check>, BTreeSet<N
         let pulse = known(doc, pulse);
         let walk = Walk::from(doc, at, (pulse_use == PulseUse::Gives).then_some(&pulse));
         match pulse_use {
-            PulseUse::Gives => rows.extend(walk.met(at, &pulse)),
-            PulseUse::Expects => rows.extend(walk.wrong_at(at, &pulse)),
+            PulseUse::Gives => {
+                rows.extend(walk.met(at, &pulse));
+                rows.extend(walk.at_standard_inputs(at, &pulse));
+            }
+            PulseUse::Expects => {
+                rows.extend(walk.wrong_at(at, &pulse));
+                rows.extend(walk.fed_with_none(at, &pulse));
+            }
         }
         nets.extend(walk.nets);
     }
@@ -138,13 +152,20 @@ impl<'a, 'd> Walk<'a, 'd> {
             let left_out = nets.iter().filter_map(|n| conn.net(*n)).any(|n| choice::carries_left_out(doc, n));
             let supply = nets.iter().any(|n| carries_supply(doc, *n));
             let first = via.is_none();
-            if left_out || supply && !first {
+            if left_out {
                 continue;
             }
             let pulses = walk.pulses_on(&reached, &nets);
+            let fed_from = if pulses.is_empty() { nets.iter().find_map(|n| fed_from(doc, *n)) } else { None };
+            if supply && !first {
+                if fed_from.is_some() {
+                    walk.regions.push(Region { entry, via, reached: BTreeMap::new(), pulses: Vec::new(), fed_from });
+                }
+                continue;
+            }
             // An output joined straight to the input may be the wrong one: what comes by its contacts tells.
             let on = pulses.is_empty() || first && gives.is_none_or(|own| pulses.iter().all(|(p, _)| !differ(p, own)));
-            walk.regions.push(Region { entry, via, reached, pulses });
+            walk.regions.push(Region { entry, via, reached, pulses, fed_from });
             if on && !supply {
                 next.extend(walk.ways_out(walk.regions.len() - 1));
             }
@@ -408,6 +429,71 @@ impl<'a, 'd> Walk<'a, 'd> {
         let (page, place) = connection_point_place(self.doc, at);
         Some(Check { kind: Kind::PulseUnexpected, page, at: place, object: Object::ConnectionPoint(at), said, fix: None })
     }
+
+    /// The row of the input at `at` that expects `expected`, when a supply comes to it with no pulse on the way.
+    fn fed_with_none(&self, at: ConnectionPointId, expected: &TestPulse) -> Option<Check> {
+        let (i, supply) = self.regions.iter().enumerate().find_map(|(i, r)| Some((i, r.fed_from?)))?;
+        let mut between = self.contacts_to(i);
+        between.reverse();
+        let said = if between.is_empty() {
+            Sentence::new("{input} expects {expected} and is fed from {potential} with no test pulse")
+        } else {
+            Sentence::new("{input} expects {expected} and is fed from {potential} with no test pulse, through {contacts}")
+                .with("contacts", self.contact_words(&between))
+        };
+        let name = self.doc.settings().wiring.by_id(supply).map(|p| p.name.to_string()).unwrap_or_default();
+        let said = said
+            .with("input", Fill::own(wires::words::point_words(self.doc, at)))
+            .with("expected", pulse_words(self.doc, expected))
+            .with("potential", Fill::name(About::Potential(supply), name));
+        let (page, place) = connection_point_place(self.doc, at);
+        Some(Check { kind: Kind::PulseMissing, page, at: place, object: Object::ConnectionPoint(at), said, fix: None })
+    }
+
+    /// The rows of the standard inputs that the pulse `own`, given at `at`, comes to. Of two outputs with one pulse in the
+    /// region the first has them; where it meets another pulse, that row says it.
+    fn at_standard_inputs(&self, at: ConnectionPointId, own: &TestPulse) -> Vec<Check> {
+        let Some(first) = self.regions.first() else { return Vec::new() };
+        if first.pulses.iter().any(|(_, s)| matches!(s, Source::Point(t) if *t < at))
+            || self.regions.iter().flat_map(|r| &r.pulses).any(|(p, _)| differ(p, own))
+        {
+            return Vec::new();
+        }
+        let mut told = BTreeSet::new();
+        let mut out = Vec::new();
+        for (i, region) in self.regions.iter().enumerate() {
+            for t in region.reached.keys() {
+                if standard_input(self.doc, *t).is_some_and(|channel| told.insert(channel)) {
+                    out.push(self.standard_row(*t, (own, Source::Point(at)), i));
+                }
+            }
+        }
+        out
+    }
+
+    fn standard_row(&self, input: ConnectionPointId, (own, source): (&TestPulse, Source), i: usize) -> Check {
+        let between = self.contacts_to(i);
+        let said = if between.is_empty() {
+            Sentence::new("{input} is a standard input and gets {got}")
+        } else {
+            Sentence::new("{input} is a standard input and gets {got}, through {contacts}").with("contacts", self.contact_words(&between))
+        };
+        let said = said.with("input", Fill::own(wires::words::point_words(self.doc, input))).with("got", from_words(self.doc, own, source));
+        let (page, place) = connection_point_place(self.doc, input);
+        Check { kind: Kind::PulseAtStandardInput, page, at: place, object: Object::ConnectionPoint(input), said, fix: None }
+    }
+}
+
+/// The slot and channel point `t` is the input of, when that channel is stated to be a standard one and says nothing of a pulse.
+fn standard_input(doc: &Document, t: ConnectionPointId) -> Option<(DeviceId, u32)> {
+    let x = doc.connection_points().get(&t)?;
+    let c = x.device()?;
+    let slot = crate::plc::edit::slot_of(doc, c)?;
+    let (i, role) = crate::plc::channels::point_of(doc, t)?;
+    let says = x.test_pulse.is_some() || slot.channel(i).is_some_and(|ch| ch.test_pulse.is_some());
+    let rated = crate::plc::signals::safety_of(doc, c).is_rated();
+    let is_one = !says && slot.safety_of(i, rated) == Some(ChannelSafety::Standard) && is_output(doc, c, i, role) == Some(false);
+    is_one.then_some((c, i))
 }
 
 /// Whether contacts of kinds `a` and `b` of one device are never closed together.
@@ -420,6 +506,16 @@ fn carries_supply(doc: &Document, n: NetKey) -> bool {
     use PotentialKind as K;
     let kinds = carried(doc, n).into_iter().filter_map(|id| kind_of(doc, id));
     kinds.into_iter().any(|k| !matches!(k, K::Control | K::Signal | K::Safety))
+}
+
+/// The supply that feeds net `n`: a line, or either side of a DC supply that is no 0 V. None where a return or an earth is on it too.
+fn fed_from(doc: &Document, n: NetKey) -> Option<PotentialId> {
+    use PotentialKind as K;
+    let on: Vec<(PotentialId, K)> = carried(doc, n).into_iter().filter_map(|id| Some((id, kind_of(doc, id)?))).collect();
+    if on.iter().any(|(_, k)| k.goes_back() || k.is_earth()) {
+        return None;
+    }
+    on.into_iter().find(|(_, k)| matches!(k, K::Phase | K::DcPlus | K::DcMinus)).map(|(id, _)| id)
 }
 
 /// A pulse and the device it is of: `T1 of -K3`.

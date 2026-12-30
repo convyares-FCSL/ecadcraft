@@ -27,7 +27,11 @@ fn a_ring_is_joined_in_properties_and_drawn_on_the_network_page() {
     }
     for (i, d) in all.iter().enumerate() {
         let address = format!("192.168.0.{}", 10 * (i + 1));
-        let p = json!({"device": d.hex(), "network": "profinet", "name": "Line 1", "address": address, "ports": ["X1 P1", "X1 P2"]});
+        let mut p = json!({"device": d.hex(), "network": "profinet", "name": "Line 1", "address": address, "ports": ["X1 P1", "X1 P2"]});
+        // The CPU and the coupler came with theirs.
+        if i < 2 {
+            p["connection"] = json!(1);
+        }
         run(&mut h, "networkconnection", p).unwrap();
     }
     let end = |d: DeviceId, port: &str| json!({"device": d.hex(), "port": port});

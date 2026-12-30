@@ -157,8 +157,7 @@ impl Offers {
 
     /// The sizes wire type `of` is made in, after `first`, and any typed; `now` is the one held.
     fn sizes(&self, of: Option<&str>, now: String, first: PickItem) -> PickList {
-        let sizes = self.with_id(of).into_iter().flat_map(|t| t.sizes.iter()).map(|(s, _)| item(s.shown(), s.shown()));
-        typed(std::iter::once(first).chain(sizes).collect(), tr!("settings.potential_wire.type_a_size"), now)
+        sizes_of(first, self.with_id(of).into_iter().flat_map(|t| t.sizes.iter()).map(|(s, _)| *s), now)
     }
 
     /// What a wire of type `of` and size `size` can be in part `col` ([`WIRE_TYPE`], [`COLOUR`] or [`SMALLEST_SIZE`]), its
@@ -204,6 +203,18 @@ impl Offers {
             LineColour::Colour(c) => c.shown(self.words).to_string(),
         }
     }
+}
+
+/// The picker of a size: `first`, then each of `sizes` once, and any typed; `now` is the one held.
+pub(crate) fn sizes_of(first: PickItem, sizes: impl Iterator<Item = WireSize>, now: String) -> PickList {
+    let mut all: Vec<WireSize> = Vec::new();
+    for s in sizes {
+        if !all.contains(&s) {
+            all.push(s);
+        }
+    }
+    let all = all.into_iter().map(|s| item(s.shown(), s.shown()));
+    typed(std::iter::once(first).chain(all).collect(), tr!("settings.potential_wire.type_a_size"), now)
 }
 
 /// A list whose field takes a value: `now` is the one held.

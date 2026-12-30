@@ -1,3 +1,5 @@
+mod core_numbers;
+mod core_sizes;
 pub(crate) mod cores;
 pub(crate) mod draw;
 mod drawn;

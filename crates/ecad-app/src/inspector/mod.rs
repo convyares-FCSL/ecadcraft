@@ -858,6 +858,9 @@ pub struct Inspector {
     pub panel_labels: Option<crate::panels::labels::LabelsView>,
     /// What the Device and Symbol levels show about one selected device.
     pub device: Option<DeviceDetails>,
+    /// The test pulses of the project, as of this change count, read again while a point's own settings are open.
+    pub(crate) pulses: (Option<(u64, u64)>, crate::devices::test_pulse::Offers),
+    pub(crate) pulses_wanted: bool,
     /// The symbols an arrow can be drawn with.
     pub(crate) arrows: std::rc::Rc<Vec<crate::shell::arrow_tiles::ArrowSymbol>>,
     /// The order the selected wire's net is wired in.
@@ -1251,6 +1254,11 @@ fn sync(t: &mut App) {
         (count, Some((page, what, what.map(|w| rows_for(doc, w)), words, table)))
     });
     let Ok((count, fresh)) = built else { return };
+    let now = Some((serial, count));
+    if std::mem::take(&mut t.settings.inspector.pulses_wanted) && t.settings.inspector.pulses.0 != now {
+        let read = p.read(&mut t.cad.session, |p, _| crate::devices::test_pulse::Offers::read(p.ledger.document()));
+        t.settings.inspector.pulses = (now, read.unwrap_or_default());
+    }
     t.settings.inspector.arrows = t.arrow_symbols();
     let i = &mut t.settings.inspector;
     match fresh {

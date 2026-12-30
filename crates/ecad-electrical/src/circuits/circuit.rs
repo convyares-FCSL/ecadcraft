@@ -702,6 +702,30 @@ pub(super) fn panel_temperature_at(doc: &Document, ctx: &mut Context, c: WireId)
     }
 }
 
+/// The size in mm² cable `k` is rated by, where the cable gives its cores `given`: that of its thinnest core that comes from
+/// `device`; with none, of those that carry the most; with no current known, of all of them.
+fn rated_core(doc: &Paths<'_>, ctx: &mut Context, k: CableId, device: Option<&super::protection::Device>, given: Option<f64>) -> Option<f64> {
+    let Some(cab) = doc.cables().get(&k).filter(|cab| cable::has_own_sizes(doc, cab)) else { return given };
+    let size_of = |m: &ecad_model::Core, w: WireId| match doc.wires().get(&w).and_then(|w| w.size).or(m.size) {
+        Some(own) => wire::area(own),
+        None => given,
+    };
+    let cores: Vec<(WireId, Option<f64>)> = cab.cores.iter().filter(|m| !m.is_drain()).filter_map(|m| m.wire().map(|w| (w, size_of(m, w)))).collect();
+    let from_device = |(w, _): &&(WireId, Option<f64>)| {
+        let net = doc.connectivity().net_of_conductor(*w);
+        device.zip(net).is_some_and(|(d, n)| ctx.traces.comes_from(doc, n, d))
+    };
+    let mut rated: Vec<Option<f64>> = cores.iter().filter(from_device).map(|(_, size)| *size).collect();
+    if rated.is_empty() {
+        let amps = |w: WireId| ctx.loads.power.0.wire(doc, w).map_or(0.0, |l| l.amps);
+        let most = cores.iter().map(|(w, _)| amps(*w)).fold(0.0, f64::max);
+        rated = cores.iter().filter(|(w, _)| amps(*w) >= most).map(|(_, size)| *size).collect();
+    }
+    // A size that is not known leaves the thinnest unknown.
+    let known: Option<Vec<f64>> = rated.into_iter().collect();
+    known?.into_iter().reduce(f64::min).or(given)
+}
+
 /// Evaluate subject `s` with its trace result `found`.
 pub(crate) fn evaluate(doc: &Paths<'_>, ctx: &mut Context, s: RatedSubject, found: &Found) -> Rating {
     let circuit = s.circuit(doc);
@@ -752,6 +776,10 @@ pub(crate) fn evaluate(doc: &Paths<'_>, ctx: &mut Context, s: RatedSubject, foun
     .is_some();
     // Device and In.
     let device = device_of(doc, s, found, &ctx.loads.power.0, &mut issues);
+    let size = match s {
+        RatedSubject::Wire(_) => size,
+        RatedSubject::Cable(k) => rated_core(doc, ctx, k, device.as_ref(), size),
+    };
     let mut limit = device.as_ref().and_then(|d| super::upstream::limit(doc, ctx, s, d));
     // A return is sized for the circuits that come back by it; a cable for the most in any of its cores.
     if device.as_ref().is_none_or(|d| d.how != How::Named)
@@ -1255,7 +1283,7 @@ fn volt_drop_of(
 fn net_words(doc: &Document, n: ecad_model::NetKey) -> Option<String> {
     use ecad_model::connectivity::wiring;
     let net = doc.connectivity().net(n)?;
-    Some(wiring::net_number(doc, net).or_else(|| wiring::net_potential(doc, net).name).or_else(|| net.names.first().cloned()).unwrap_or_default())
+    Some(wiring::number_seen(doc, net).or_else(|| wiring::net_potential(doc, net).name).or_else(|| net.names.first().cloned()).unwrap_or_default())
 }
 
 /// Every rated subject of `doc`.
