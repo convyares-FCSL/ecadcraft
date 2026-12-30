@@ -52,6 +52,18 @@ to a device, one look has to do for both:
 | Earth | Is earth: it carries no load current, and follows no supply |
 | PEN | Is earth and carries the current back, as a neutral does |
 | Signal | In no load list and no volt drop, never a source |
+| Custom | None of these; its description says what it is. Read as one with no kind: it counts as one that feeds, and no check says more of it |
+
+These are what the checks and the simulation tell apart. Within a row the difference is what goes with it:
+
+- A **phase** and a **neutral** are a mains' two sides; **DC +**, **DC −** and **DC 0 V** are those of a DC supply, with the sign of the volts.
+- **Control** and **safety** are fed from what is drawn, so the simulation never takes one for a line that comes in from outside. Only a safety
+  potential has a test pulse.
+- A **PEN** follows the incoming supply; an **earth** never does.
+- A line behind a contact, and the functional earth, are no kinds of their own: nothing reads them another way.
+
+- The kind is filled in from the name only when a potential is made, and it is told where that is done. A name that says nothing leaves
+  the kind blank; it is never taken for a phase.
 
 - The volts of a DC − are signed, against the return.
 - A PEN is said by the person. A potential made with the name `PEN` starts as one; nothing else makes one of an earth.

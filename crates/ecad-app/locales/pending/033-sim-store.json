@@ -7,7 +7,11 @@
     "simulation.said.the_symbol_symbol_has_no_point_called": "the symbol {symbol} has no point called {point}",
     "simulation.kind.kept_in_symbol": "Stored with the symbol, in the project",
     "simulation.kind.kept_here": "Kept on this computer with the settings of the simulation, not in the project",
-    "cmd.givekind": "Give a Kind"
+    "cmd.givekind": "Give a Kind",
+    "settings.potentials.custom": "Custom",
+    "settings.potentials.new_name": "New",
+    "settings.potentials.filled_in": "Filled in from the name {name}: {what}. Change what does not fit.",
+    "settings.potentials.name_says_nothing": "The name {name} does not say what it is: pick its Kind. Left blank, it counts as a line."
   },
   "fr": {
     "checks.kind.kinds_differ": "L'article et le symbole disent des types différents",
@@ -17,7 +21,11 @@
     "simulation.said.the_symbol_symbol_has_no_point_called": "le symbole {symbol} n'a pas de borne appelée {point}",
     "simulation.kind.kept_in_symbol": "Enregistré avec le symbole, dans le projet",
     "simulation.kind.kept_here": "Gardé sur cet ordinateur avec les réglages de la simulation, pas dans le projet",
-    "cmd.givekind": "Donner un type"
+    "cmd.givekind": "Donner un type",
+    "settings.potentials.custom": "Personnalisé",
+    "settings.potentials.new_name": "Nouveau",
+    "settings.potentials.filled_in": "Rempli d’après le nom {name} : {what}. Modifiez ce qui ne convient pas.",
+    "settings.potentials.name_says_nothing": "Le nom {name} ne dit pas ce que c’est : choisissez son type. Laissé vide, il compte comme une ligne."
   },
   "de": {
     "checks.kind.kinds_differ": "Artikel und Symbol nennen verschiedene Arten",
@@ -27,6 +35,10 @@
     "simulation.said.the_symbol_symbol_has_no_point_called": "das Symbol {symbol} hat keinen Anschluss namens {point}",
     "simulation.kind.kept_in_symbol": "Mit dem Symbol im Projekt gespeichert",
     "simulation.kind.kept_here": "Auf diesem Computer bei den Einstellungen der Simulation, nicht im Projekt",
-    "cmd.givekind": "Art angeben"
+    "cmd.givekind": "Art angeben",
+    "settings.potentials.custom": "Benutzerdefiniert",
+    "settings.potentials.new_name": "Neu",
+    "settings.potentials.filled_in": "Aus dem Namen {name} übernommen: {what}. Ändern Sie, was nicht passt.",
+    "settings.potentials.name_says_nothing": "Der Name {name} sagt nicht, was es ist: Wählen Sie die Art. Leer zählt es als Außenleiter."
   }
 }
