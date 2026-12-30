@@ -38,7 +38,8 @@ as_written!(
     Mm,
     Celsius,
     crate::connectivity::supply::Supply,
-    crate::objects::loose_part::Qty
+    crate::objects::loose_part::Qty,
+    crate::objects::wire_range::WireRange
 );
 
 impl<const N: usize> Shown for Text<N> {
@@ -66,8 +67,32 @@ by_word!(
     crate::connectivity::wiring::PotentialKind,
     crate::objects::loose_part::ItemUnit,
     crate::objects::parts::Half,
-    crate::objects::parts::OnBom
+    crate::objects::parts::OnBom,
+    crate::objects::styles::wire::LineType,
+    crate::objects::styles::wire::RouteLabels,
+    crate::objects::styles::wire::RouteLabelForm
 );
+
+impl Shown for crate::objects::styles::wire::LineColour {
+    fn shown(&self, _: &[&Document]) -> String {
+        self.word().to_string()
+    }
+}
+
+impl Shown for crate::objects::test_pulse::TestPulse {
+    /// The pulse with the device that sends it: `T1 from -K3`.
+    fn shown(&self, docs: &[&Document]) -> String {
+        self.from.map_or_else(|| self.name.to_string(), |d| format!("{} from {}", self.name, name_of(docs, Obj::Device(d))))
+    }
+}
+
+impl Shown for crate::objects::test_pulse::PointPulse {
+    /// What the point does with the pulse: `gives T1`.
+    fn shown(&self, docs: &[&Document]) -> String {
+        let pulse = crate::objects::test_pulse::TestPulse { name: self.name.clone(), from: self.from };
+        format!("{} {}", self.pulse_use.word(), pulse.shown(docs))
+    }
+}
 
 impl Shown for bool {
     fn shown(&self, _: &[&Document]) -> String {

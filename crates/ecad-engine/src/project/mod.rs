@@ -173,14 +173,16 @@ fn cables_layer() -> CLayer {
 
 /// One computed part of a cable's drawing as an entity on the reserved layer:
 /// a line for two points, else a polyline; an arc; a text. Trunk and spine carry the cable
-/// lineweight, bends, tails and frames the wire lineweight, text the layer's. A text takes its
-/// height and style from `draw`: a reference end's text is a reference, every other
-/// one cable text.
+/// lineweight, the trunk and what a slash is drawn on by the cable's line type; bends, tails and
+/// frames the wire lineweight, text the layer's. A text takes its height and style from `draw`: a
+/// reference end's text is a reference and its description a reference caption, every other one
+/// cable text.
 pub(crate) fn part_entity(draw: &crate::styles::draw::DrawStyles, part: &ecad_electrical::cables::layout::Part, handle: Handle) -> Entity {
     use ecad_electrical::cables::layout::{Role, Shape, Weight};
     use ecad_model::look::TextKind;
     let text_kind = match part.role {
         Role::ReferenceText => TextKind::Reference,
+        Role::ReferenceDescription => TextKind::ContinuationCaption,
         Role::LengthBeside => TextKind::CableLength,
         _ => TextKind::CableText,
     };
@@ -213,6 +215,9 @@ pub(crate) fn part_entity(draw: &crate::styles::draw::DrawStyles, part: &ecad_el
     };
     let color = part.color.map_or(ecad_canvas::doc::color::Color::ByLayer, ecad_canvas::doc::color::Color::Index);
     let mut e = Entity { handle, common: Common { layer: crate::cables::views::LAYER.into(), lineweight, color, ..Common::default() }, kind };
+    if matches!(part.role, Role::Trunk | Role::SlashReach) {
+        e.common.linetype = draw.cable_linetype.into();
+    }
     if matches!(part.shape, Shape::Text { .. }) {
         draw.apply(&mut e, text_kind);
     }
@@ -256,6 +261,9 @@ pub(crate) fn device_reference_entity(
     }
     if let Some(aci) = part.aci {
         e.common.color = ecad_canvas::doc::color::Color::Index(aci);
+    } else if part.place && !matches!(e.common.color, ecad_canvas::doc::color::Color::True(_)) {
+        // A colour of the text's own style, set above, comes first.
+        e.common.color = ecad_canvas::doc::color::Color::True(crate::cables::draw::rgb(draw.sheet.color(ecad_model::palette::Meaning::Place)));
     }
     e
 }
@@ -300,15 +308,11 @@ pub(crate) fn base_drawing() -> Drawing {
         l.color = ecad_canvas::doc::color::Color::Index(8);
         d.layers.push(l);
     }
-    // The starter symbols' terminals lie on a 5 mm grid (`ecad.symbol-grid`): snap
-    // and grid spacing of an ECAD page follow it.
-    let grid = ecad_canvas::doc::HVal::Point(ecad_canvas::geom::Vec3::new(
-        ecad_electrical::symbols::SYMBOL_GRID_MM,
-        ecad_electrical::symbols::SYMBOL_GRID_MM,
-        0.0,
-    ));
-    d.header.set("SNAPUNIT", grid.clone());
-    d.header.set("GRIDUNIT", grid);
+    // The starter symbols' terminals lie on a 5 mm grid (`ecad.symbol-grid`): snap follows it, and the page's grid, with no
+    // spacing of its own, follows the snap.
+    let step = ecad_electrical::symbols::SYMBOL_GRID_MM;
+    d.header.set("SNAPUNIT", ecad_canvas::doc::HVal::Point(ecad_canvas::geom::Vec3::new(step, step, 0.0)));
+    d.header.set("GRIDUNIT", ecad_canvas::doc::HVal::Point(ecad_canvas::geom::Vec3::ZERO));
     // An ECAD page has no user coordinate system to show: no UCS icon (UCSICON off).
     d.header.set("UCSICON", ecad_canvas::doc::HVal::Int(0));
     d
@@ -316,6 +320,8 @@ pub(crate) fn base_drawing() -> Drawing {
 
 /// What the name of a contact table's group starts with, after [`ECAD_PREFIX`]; the head's representation follows.
 pub(crate) const TABLE_GROUP: &str = "table";
+/// The same of a PLC node's overview; its representation follows.
+pub(crate) const OVERVIEW_GROUP: &str = "overview";
 
 /// The most pages whose texts the Checks list looks at in one frame of the window.
 const TEXT_PAGES_AT_ONCE: usize = 4;
@@ -414,6 +420,8 @@ pub fn project_page_pending(
 
 /// The part of a T that is its dot.
 const TEE_DOT: u8 = 0;
+/// The part of a line's end that is the dot where it parts from a line it runs along.
+const PARTED_DOT: u8 = 1;
 /// The first part number of a T's strokes, after its dot.
 const TEE_STROKE: u8 = 8;
 /// The part of a T that covers the last piece of a line that turns there.
@@ -551,10 +559,12 @@ pub(crate) fn project_page_kept(
     }
     // The project's wire types, read once for every wire of the page.
     let draws = ecad_electrical::styles::wire::WireDraws::new(doc);
+    // Wire routes in their wire type's line type and weight, before the dashes of a second colour, which take the weight.
+    crate::wires::draw::style_routes(doc, &lines, page, &draws, &mut ents, |i| map.item(i));
     // Wires and cores in their colours, two-colour ones with dashes (wires.rs).
     crate::wires::draw::colour_routes(doc, &lines, page, &mut d, &mut ents, &mut map, prev, colours, &draws);
-    // Wire routes in their wire type's line type and weight.
-    crate::wires::draw::style_routes(doc, &lines, page, &draws, &mut ents, |i| map.item(i));
+    // Cable slashes in the project's line for a cable.
+    crate::cables::draw::style_slashes(doc, page, &mut ents, |i| map.item(i));
     // Location box outlines in their location style.
     crate::locations::draw::style_boxes(doc, page, &mut ents, |i| map.item(i), colours);
     // A core line under a twist mark is drawn broken across the mark, which draws the crossing: the line keeps its
@@ -647,10 +657,7 @@ pub(crate) fn project_page_kept(
     let mut tables: BTreeMap<RepresentationId, Vec<Handle>> = BTreeMap::new();
     for part in &references {
         let h = prev.reference(part.rep, part.index).unwrap_or_else(|| d.new_handle());
-        let mut e = device_reference_entity(&draw, part, h);
-        // A continuation's other-end text in the sheet's Ink 2.
-        crate::continuations::draw::colour(doc, part, &mut e, colours);
-        ents.push(e);
+        ents.push(device_reference_entity(&draw, part, h));
         map.insert_device_reference(part.rep, part.index, h);
         if ecad_electrical::references::devices::classify::shows_contact_table(doc, part.rep) {
             tables.entry(part.rep).or_default().push(h);
@@ -664,6 +671,18 @@ pub(crate) fn project_page_kept(
         let h = prev.reference(part.rep, part.index).unwrap_or_else(|| d.new_handle());
         ents.push(device_reference_entity(&draw, &part, h));
         map.insert_device_reference(part.rep, part.index, h);
+    }
+    // The overviews of PLC nodes: derived the same way, each one object with its point, so a click picks the whole of it
+    // and a drag moves it.
+    for o in ecad_electrical::plc::drawn_overview::on_page(doc, page) {
+        let mut members: Vec<Handle> = map.item(o.item).into_iter().collect();
+        for (i, part) in (0u32..).zip(crate::plc::draw::sheets::node_overview(doc, &draw, page, o.node, o.at)) {
+            let h = prev.reference(o.rep, i).unwrap_or_else(|| d.new_handle());
+            ents.push(crate::pages::frame::entity(&part, h));
+            map.insert_device_reference(o.rep, i, h);
+            members.push(h);
+        }
+        groups.push(Group { name: format!("{ECAD_PREFIX}{OVERVIEW_GROUP}{:032x}", o.rep.0), description: String::new(), selectable: true, members });
     }
     // Level ticks of terminal block levels whose label is hidden: derived the same way.
     for part in ecad_electrical::terminal_strips::terminal_blocks::level_ticks(doc, page, &labelled) {
@@ -775,6 +794,18 @@ pub(crate) fn project_page_kept(
             ents.push(Entity { handle: h, common: common.clone(), kind });
             map.insert_tee(r, end, part, h);
         }
+    }
+    // Lines that run together have a dot where they part, on the colour, layer and weight of the line that leaves.
+    let shown = |r| ecad_electrical::wires::routes::route_item(doc, r).is_some_and(|(_, i, _)| !hidden.contains(&i));
+    for (r, end, at) in ecad_electrical::wires::parted::parted_on_page(doc, page, shown) {
+        let handle = ecad_electrical::wires::routes::route_item(doc, r).and_then(|(_, i, _)| map.item(i));
+        let common = handle
+            .and_then(|h| ents.iter().find(|e| e.handle == h))
+            .map(|e| Common { linetype: "Continuous".into(), ..e.common.clone() })
+            .unwrap_or_default();
+        let h = prev.tee(r, end, PARTED_DOT).unwrap_or_else(|| d.new_handle());
+        ents.push(Entity { handle: h, common, kind: dot_kind(at, dot) });
+        map.insert_tee(r, end, PARTED_DOT, h);
     }
     // Location box labels: derived on every draw, never stored.
     for l in ecad_electrical::locations::labels_on_page(doc, page) {
@@ -1396,10 +1427,10 @@ impl Project {
         f(doc, self.derived.power(doc))
     }
 
-    /// The current each net carries and each device draws as last caught up with ([`Project::catch_up`]), if the load tree
-    /// is kept (it is built with the Checks list).
-    pub fn kept_loads(&self) -> Option<&std::sync::Arc<ecad_electrical::circuits::load::NetLoads>> {
-        self.derived.last_loads()
+    /// The load tree, with the current each net carries and each device draws, as last caught up with
+    /// ([`Project::catch_up`]), if kept (it is built with the Checks list).
+    pub fn kept_power(&self) -> Option<&ecad_electrical::circuits::power_view::PowerView> {
+        self.derived.last_power()
     }
 
     /// The Checks list as last caught up with ([`Project::catch_up`]), if built.

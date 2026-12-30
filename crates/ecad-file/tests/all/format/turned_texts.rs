@@ -5,7 +5,7 @@ use ecad_model::*;
 
 #[test]
 fn a_text_turn_is_0_or_90_on_read() {
-    let label = BoxLabel { anchor: Compass8::E, rotation: TextTurn::Quarter };
+    let label = BoxLabel { anchor: Compass8::E, rotation: TextTurn::Quarter, outside: false };
     let tx = Transaction {
         id: TxId(1),
         seq: 1,

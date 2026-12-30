@@ -108,7 +108,7 @@ pub fn paint(t: &mut App, ui: &mut egui::Ui, page_rect: Option<Rect>) {
     let painter = ui.painter_at(rect.intersect(page_rect));
     let grid = t.shell.state.grid.then(|| {
         let d = t.cad.session.drafting_settings();
-        let pitch = if d.gridunit.x > 0.0 { d.gridunit.x } else { sheet::GRID_MM };
+        let pitch = crate::shell::toggles::grid_spacing(&d);
         sheet::Grid { pitch, lines: t.shell.state.grid_lines, major: d.gridmajor }
     });
     sheet::paint(&painter, &xf, sheet, &st.page.frames, rect, grid, t.cad.canvas.ground);
@@ -131,6 +131,7 @@ fn colours() -> ecad_canvas::view::theme::Colours {
         held: c(page.error),
         near: c(page.warning),
         attached: c(page.wire_end_attached),
+        measure: c(page.placement_preview),
         ground: c(s.panel),
         edge: c(s.line_strong),
         field: c(s.raised),
@@ -162,11 +163,25 @@ fn apply_preferences(t: &mut App) {
         let _ = p.configure(&mut t.cad.session, |p| p.display.sheet = tokens);
     }
     // The connection points' rings follow View ▸ Points (the overlay is drawn each frame).
-    let points = t.shell.state.points;
+    let points = t.shell.state.points_shown;
     if let Some(p) = t.project.clone()
         && p.read(&mut t.cad.session, |p, _| p.display.show_points != points).unwrap_or(false)
     {
         let _ = p.configure(&mut t.cad.session, |p| p.display.show_points = points);
+    }
+    // How far a symbol placed looks for points to be joined to is this person's own setting.
+    let join = t.shell.state.join_in_line.then_some(t.shell.state.join_in_line_mm);
+    if let Some(p) = t.project.clone()
+        && p.read(&mut t.cad.session, |p, _| p.display.join_in_line != join).unwrap_or(false)
+    {
+        let _ = p.configure(&mut t.cad.session, |p| p.display.join_in_line = join);
+    }
+    // Whether a cable drawn is asked about is this person's own setting.
+    let ask = t.shell.state.ask_cable;
+    if let Some(p) = t.project.clone()
+        && p.read(&mut t.cad.session, |p, _| p.defaults.cable.ask != ask).unwrap_or(false)
+    {
+        let _ = p.configure(&mut t.cad.session, |p| p.defaults.cable.ask = ask);
     }
     // Wire order and hidden text are the project's own view, and how its T's are drawn its own setting: a command changes them, whoever runs
     // it.

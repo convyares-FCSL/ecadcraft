@@ -26,6 +26,7 @@ pub mod checkpoints;
 pub mod clouds;
 pub mod compare;
 pub mod event_log;
+pub mod lines;
 pub mod merging;
 pub mod points;
 pub mod replies;
@@ -55,7 +56,7 @@ use ecad_electrical::releases::revisions;
 use ecad_model::{PointName, Rev, VersionName};
 
 use ecad_file::history::{
-    BranchRow, Graph, MAX_VERSION_NAME, Named, Node, NodeKind, PAGE, Point, RestorePlan, STEPS_PAGE, SessionGroup, Show, author_text, full_time_in,
+    BranchRow, Graph, MAX_VERSION_NAME, Named, Node, NodeKind, PAGE, Point, RestorePlan, STEPS_PAGE, Show, author_text, full_time_in,
     merge_by_time_paged, short_time_in, status_word,
 };
 
@@ -234,7 +235,7 @@ pub(crate) fn whole_steps(
 
 /// The local zone's offset from UTC at `ms`, in seconds (the graph and the
 /// details show local time; the file keeps UTC). `None` when the time is out of range.
-pub(crate) fn local_offset(ms: u64) -> Option<i64> {
+pub fn local_offset(ms: u64) -> Option<i64> {
     use chrono::{Offset, TimeZone};
     let utc = chrono::DateTime::from_timestamp(i64::try_from(ms / 1000).ok()?, 0)?.naive_utc();
     Some(i64::from(chrono::Local.offset_from_utc_datetime(&utc).fix().local_minus_utc()))
@@ -249,12 +250,6 @@ pub fn short_time(ms: Option<u64>, now_ms: Option<u64>) -> String {
 /// `YYYY-MM-DD HH:MM` in local time; ` UTC` follows when the local zone cannot be read.
 pub fn full_time(ms: Option<u64>) -> String {
     full_time_in(ms, ms.and_then(local_offset))
-}
-
-/// The time `g` spans (`20:31–20:44`), in local time ([`group_text`] without its count and its
-/// words, which the language shown puts around them).
-pub fn group_span(g: &SessionGroup) -> String {
-    g.span_in(g.from_ms.and_then(local_offset)).1
 }
 
 /// The graph of the project: one row per node, newest first.
@@ -545,6 +540,25 @@ pub fn steps(p: &Project, branch: BranchId, before: Option<u64>, limit: u64) -> 
     let mut v = txs(p, branch, from, to)?;
     v.reverse();
     Ok(v)
+}
+
+/// When each step `from..=to` of `branch` was made, by its number, oldest first. Nothing else of a step is read; one that is missing or damaged is left out.
+///
+/// # Errors
+/// The history could not be read.
+pub fn times(p: &Project, branch: BranchId, from: u64, to: u64) -> Result<Vec<(u64, Option<u64>)>, ProjectError> {
+    // The ones after the branch shown's base are in memory; the ones before are the file's.
+    let base = if branch == current(p) { p.ledger.base() } else { to };
+    let mut out = Vec::new();
+    if from <= to.min(base) {
+        match (p.storage.file.project(), p.ledger.history()) {
+            (Some(file), _) => out.extend(file.step_times(branch, from, to.min(base))?),
+            (None, Some(h)) => out.extend(h.transactions(from, to.min(base))?.iter().map(|t| (t.seq, t.time_ms))),
+            (None, None) => {}
+        }
+    }
+    out.extend((from.max(base.saturating_add(1))..=to).filter_map(|s| p.ledger.transaction(s)).map(|t| (t.seq, t.time_ms)));
+    Ok(out)
 }
 
 /// The steps of a branch, newest first. Read only.

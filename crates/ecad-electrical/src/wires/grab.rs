@@ -7,9 +7,8 @@
 //!   the run a new wire would ([`super::router`]), with as few crossings as there is a choice of.
 //! - A line that other lines land on is drawn again only as far as the first T, so the lines beyond it stay. A T goes with
 //!   the moved symbol when everything behind it moved too, and slides along its line when that keeps its branch straight, or
-//!   to a corner of it when that saves the branch a bend; a middle leg of the line goes in line with a branch the same way. The T's of a line keep their order, and after a small move each is
-//!   still nearer to the end of the line it was nearer to, so the wires between the connection points stay the ones they
-//!   were ([`ecad_model::connectivity`]).
+//!   to a corner of it when that saves the branch a bend; a middle leg of the line goes in line with a branch the same way. The T's of a line keep their order, so the wires between
+//!   the connection points stay the ones they were ([`ecad_model::connectivity::wire_shape`]).
 //! - Every line keeps its ends: a grab joins and parts nothing. A label or a cable length moved by hand stays on its leg.
 //!
 //! # Cost
@@ -34,8 +33,6 @@ pub(super) const CROSSING_MM: f64 = 15.0;
 const AS_BEFORE_MM: f64 = 2.0 * router::CORNER_MM;
 /// Moving T's that could stay where they are counts as this much run, in millimetres.
 const MOVED_TEES_MM: f64 = 30.0;
-/// Up to this far, across and up, a move is small: the T's of the lines it draws again stay nearer to the same end.
-const SMALL_MOVE_MM: f64 = 10.0;
 /// A run through a symbol or along a wire is taken only when there is no other.
 const NOT_CLEAR_MM: f64 = 1e6;
 /// A line with more T's than this is not tried with its middle legs in line with their branches.
@@ -530,11 +527,9 @@ impl<'a> Planner<'a> {
             let mut now = route.clone();
             now.points.clone_from(&path);
             self.field.file_route(r, &now);
-            let small = by.iter().all(|d| d.x.abs().max(d.y.abs()) <= SMALL_MOVE_MM + EPS);
-            let sides = |path: &[Pt], at: Vec<f64>| if small { keep_sides(route, &old, path, &tees, at) } else { at };
             at = on_their_corners(&old, &path, &tees, at);
-            self.to_corners(&sides, &old, &path, &tees, &mut at);
-            self.lined_up(r, route, &old, by, &tees, &sides, &mut path, &mut at);
+            self.to_corners(&old, &path, &tees, &mut at);
+            self.lined_up(r, route, &old, by, &tees, &mut path, &mut at);
         }
         // Its two points at one place: a line of no length.
         if let [p] = path[..] {
@@ -577,10 +572,7 @@ impl<'a> Planner<'a> {
     /// Slides a middle leg of `path` in line with the last leg of a branch that needs more bends than it had, where that
     /// makes the branches shorter or straighter and the leg stays clear.
     #[allow(clippy::too_many_arguments)]
-    fn lined_up(
-        &mut self, r: RouteId, route: &Route, old: &[Pt], by: [Pt; 2], tees: &[Tee], sides: &dyn Fn(&[Pt], Vec<f64>) -> Vec<f64>, path: &mut Vec<Pt>,
-        at: &mut Vec<f64>,
-    ) {
+    fn lined_up(&mut self, r: RouteId, route: &Route, old: &[Pt], by: [Pt; 2], tees: &[Tee], path: &mut Vec<Pt>, at: &mut Vec<f64>) {
         if path.len() < 4 || tees.len() > MOST_LINED_UP {
             return;
         }
@@ -626,9 +618,8 @@ impl<'a> Planner<'a> {
                 filed.points.clone_from(&slid);
                 self.field.file_route(r, &filed);
                 self.settle(old, &slid, tees, &mut trial, true);
-                self.to_corners(sides, old, &slid, tees, &mut trial);
+                self.to_corners(old, &slid, tees, &mut trial);
                 if in_order(tees, &trial, length(old), length(&slid))
-                    && sides(&slid, trial.clone()) == trial
                     && let Some(cost) = total(self, &slid, &trial).filter(|c| *c < best - EPS)
                 {
                     best = cost;
@@ -764,10 +755,9 @@ impl<'a> Planner<'a> {
         Some(cost + length(&path))
     }
 
-    /// Puts the T's by `sides`, then moves those that lost their place on `path` to a corner of it, or to where the last leg
-    /// of their branch would meet it, where that saves the branch a bend or some length.
-    fn to_corners(&self, sides: &dyn Fn(&[Pt], Vec<f64>) -> Vec<f64>, old: &[Pt], path: &[Pt], tees: &[Tee], at: &mut Vec<f64>) {
-        *at = sides(path, std::mem::take(at));
+    /// Moves the T's that lost their place on `path` to a corner of it, or to where the last leg of their branch would meet
+    /// it, where that saves the branch a bend or some length.
+    fn to_corners(&self, old: &[Pt], path: &[Pt], tees: &[Tee], at: &mut Vec<f64>) {
         // Each piece of the path, and how far along it starts.
         let mut pieces = Vec::new();
         let mut walked = 0.0;
@@ -804,7 +794,7 @@ impl<'a> Planner<'a> {
                 }
                 // Those that landed at one place go together.
                 let trial: Vec<f64> = tees.iter().zip(at.iter()).map(|(x, k)| if (x.s - t.s).abs() < EPS { *s } else { *k }).collect();
-                if !in_order(tees, &trial, length(old), length(path)) || sides(path, trial.clone()) != trial {
+                if !in_order(tees, &trial, length(old), length(path)) {
                     continue;
                 }
                 if let Some(cost) = self.branch_cost(t, *to).filter(|c| *c < best - EPS) {
@@ -882,49 +872,6 @@ fn corner_of(old: &[Pt], path: &[Pt], t: &Tee) -> Option<Pt> {
 fn on_their_corners(old: &[Pt], path: &[Pt], tees: &[Tee], at: Vec<f64>) -> Vec<f64> {
     let there = tees.iter().zip(&at).map(|(t, s)| corner_of(old, path, t).map_or(*s, |p| along(path, p))).collect::<Vec<_>>();
     if in_order(tees, &there, length(old), length(path)) { there } else { at }
-}
-
-/// Whether the last end of `path` is read before its first: it is higher, or level and further left.
-fn last_reads_first(path: &[Pt]) -> bool {
-    path.first().zip(path.last()).is_some_and(|(a, b)| b.y > a.y + EPS || (level(*a, *b) && b.x < a.x))
-}
-
-/// Whether the place `s` along `path` is nearer to its first end. Halfway counts to the end that is read first.
-pub(super) fn to_first(path: &[Pt], s: f64) -> bool {
-    let len = length(path);
-    if last_reads_first(path) { s < len - s - EPS } else { s <= len - s + EPS }
-}
-
-/// `at` with the T's of a line between two points nearer to the end they were nearer to, where there is room. One on a
-/// corner the line still has stays there: the lines leave it the way they did.
-fn keep_sides(route: &Route, old: &[Pt], path: &[Pt], tees: &[Tee], mut at: Vec<f64>) -> Vec<f64> {
-    if route.ends.iter().any(|e| e.point().is_none()) {
-        return at;
-    }
-    let len = length(path);
-    // The places next to the middle, whole steps from the first end where there is room.
-    let steps = len / 2.0 / TEE_SPACE;
-    let (before, after) = if last_reads_first(path) {
-        (((steps - EPS).ceil() - 1.0) * TEE_SPACE, (steps - EPS).ceil() * TEE_SPACE)
-    } else {
-        ((steps + EPS).floor() * TEE_SPACE, ((steps + EPS).floor() + 1.0) * TEE_SPACE)
-    };
-    let (before, after) = (if before > EPS { before } else { len / 4.0 }, if after < len - EPS { after } else { len * 0.75 });
-    let kept = at.clone();
-    let on_corner = |t: &Tee, s: f64| corner_of(old, path, t).zip(place(path, s)).is_some_and(|(p, now)| same(p, now));
-    let mut limit = (f64::INFINITY, f64::INFINITY);
-    for (t, s) in tees.iter().zip(at.iter_mut()).rev().filter(|(t, s)| to_first(old, t.s) && !on_corner(t, **s)) {
-        let most = if t.s < limit.0 - EPS { limit.1 - TEE_SPACE } else { limit.1 };
-        *s = s.min(if to_first(path, *s) { most } else { most.min(before) });
-        limit = (t.s, *s);
-    }
-    let mut limit = (f64::NEG_INFINITY, f64::NEG_INFINITY);
-    for (t, s) in tees.iter().zip(at.iter_mut()).filter(|(t, s)| !to_first(old, t.s) && !on_corner(t, **s)) {
-        let least = if t.s > limit.0 + EPS { limit.1 + TEE_SPACE } else { limit.1 };
-        *s = s.max(if to_first(path, *s) { least.max(after) } else { least });
-        limit = (t.s, *s);
-    }
-    if in_order(tees, &at, length(old), len) { at } else { kept }
 }
 
 /// Where the T's go along `path`, a line drawn again from end to end: the nearest place to where each was, in the order

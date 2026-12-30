@@ -1,5 +1,6 @@
 pub(crate) mod adding_on_the_demo;
 pub(crate) mod addresses_on_the_demo;
+pub(crate) mod card_on_the_demo;
 pub(crate) mod changed_by_command_on_the_demo;
 pub(crate) mod channel_number_on_the_demo;
 pub(crate) mod colours_on_the_demo;
@@ -9,6 +10,7 @@ pub(crate) mod from_table;
 pub(crate) mod iolist;
 pub(crate) mod iolist_on_the_demo;
 pub(crate) mod lists_on_the_demo;
+pub(crate) mod missing_channels_on_the_demo;
 pub(crate) mod mixed_slot_on_the_demo;
 pub(crate) mod own_symbol_on_the_demo;
 pub(crate) mod project_symbol_on_slot;

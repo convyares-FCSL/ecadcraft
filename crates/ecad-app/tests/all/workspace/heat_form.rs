@@ -77,9 +77,7 @@ fn heat_typed_on_the_enclosure_says_what_its_wires_are_rated_at() {
     let deltas = Deltas::default();
     let (_tmp, mut h) = project(deltas.clone());
     let w = wire(&mut h, "Q03:2", "S01:11");
-    let fields = json!({"size": 2.5, "rated_current": 20, "rated_at": 30, "max_temperature": 70});
-    let made = run(&mut h, "setstyle", json!({"catalogue": "wire", "new": true, "name": "Made up", "fields": fields}));
-    run(&mut h, "wiretype", json!({"wire": w.hex(), "value": made["id"]}));
+    crate::wires::volt_drop::made_up_wire(&mut h, w);
     panels(&mut h);
 
     // The project's values are faint, not typed; with no heat transfer nothing is worked out and nothing is asked for.
@@ -214,10 +212,12 @@ fn a_heater_and_a_diversity_group_are_set_in_the_app() {
     // On the device: its group, how many of it are on at once, and what it is of a heater and a fan.
     let rep = ecad_electrical::symbols::reps::head(&doc(&mut h), k).unwrap();
     h.state_mut().goto_symbols(&[rep]).unwrap();
-    h.state_mut().open_inspector(ecad_app::shell::state::RightTab::Device);
+    h.state_mut().open_inspector();
     crate::inspector::tabs::only(&mut h, ecad_app::shell::cards::Card::Device);
-    let sheet = ecad_app::inspector::section_name("datasheet");
+    let sheet = ecad_app::inspector::section_name("panel");
     press(&mut h, &sheet);
+    h.state_mut().settings.inspector.folded.set_folded("rating", false, false);
+    h.run_steps(4);
     assert!(painted(&h, "On at once") && painted(&h, "Solenoids"), "its group and how many of it are on");
     type_into(&mut h, "ecad.props.device.climate", "heater");
     type_into(&mut h, "ecad.props.device.heater_power", "150");
@@ -232,16 +232,18 @@ fn a_heater_and_a_diversity_group_are_set_in_the_app() {
     assert_eq!(climate(&mut h), None);
 }
 
-/// Show device `c` in the right panel, its datasheet values open.
+/// Show device `c` in the right panel, what it is on the panel open.
 fn on_device(h: &mut H, c: ecad_model::DeviceId) {
     let rep = ecad_electrical::symbols::reps::head(&doc(h), c).unwrap();
     h.state_mut().goto_symbols(&[rep]).unwrap();
-    h.state_mut().open_inspector(ecad_app::shell::state::RightTab::Device);
+    h.state_mut().open_inspector();
     crate::inspector::tabs::only(h, ecad_app::shell::cards::Card::Device);
     h.run_steps(4);
     if !has_key(h, "ecad.props.device.climate") {
-        press(h, &ecad_app::inspector::section_name("datasheet"));
+        press(h, &ecad_app::inspector::section_name("panel"));
     }
+    h.state_mut().settings.inspector.folded.set_folded("rating", false, false);
+    h.run_steps(4);
 }
 
 /// Coolers are devices: what each is and its figures are typed on it, and the enclosure's Heat names what it counted, with

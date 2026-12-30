@@ -9,31 +9,42 @@ Words used here are in the [glossary](../reference/glossary.md).
 
 ## Place terminal blocks
 
-**Terminal** is on the ribbon (Draw ▸ Schematic ▸ **Place**, or **N**); the rest are in the panel under **Place**:
+**Terminal** is in Draw ▸ Home and on **N**. It is in Draw ▸ Place too, with the rest:
 
 | Tool | Does |
 | --- | --- |
-| **Terminal** / **Terminals across wires** | Place Terminals: a line across one or more wires, drawn with two clicks, puts one terminal block on each wire it crosses |
-| **Draw a jumper bar** | Jumper bar: click the positions of one strip; Enter makes the jumper bar (see [Jumper bars](#jumper-bars)) |
-| **Renumber…** | Renumber the positions in drawing order |
+| **Terminal** | One terminal block at each click, or a line across wires that puts one on each wire it crosses |
+| **Across wires** | The same tool, started with the line |
+| **Jumper bar** | Click the positions of one strip; Enter makes the jumper bar (see [Jumper bars](#jumper-bars)) |
+| **Renumber** | Renumber the positions in drawing order |
 | **Terminal manager** | Opens Terminals ▸ Strips |
 
-Place Terminals asks, in order: the strip (Enter for the last strip, or a new one; `PE` there is a PE block, with no question
-of its type), the **Type**, the **Level** of a multi-level type, and the **Position** (Enter for the next free one; not asked for
-a feed-through or PE block, which takes the next free one, nor with level **All**). Then click on one side of the wires and again on the other side: the
-line between the two clicks says how many wires it crosses, with a ring and the position it gives on each. For one wire, click on
-each side of it; one click alone places nothing. A terminal block placed on a wire splits it; both halves land on the block and keep one wire
-number.
+Its [card](drawing.md#the-tool-card) has everything it needs, and the page is ready for a click at once:
+
+- **Strip**: the strip last used. Pick another from the list at its right, or type a tag. A tag that no strip has makes a new
+  strip, and the card says so: **New strip -X3: made with its first terminal**. One undo takes both back.
+- **The type**: feed-through, disconnect, fuse and PE are pictures; **All types** lists every type by its full name. A type of several
+  levels has a **Level** line, with **Whole terminal** as its last choice.
+- **Place**: **One** puts a terminal block at each click, on a wire or beside it, until Esc. **A line across wires** takes a click on one
+  side of the wires and another on the other side: the line between them says how many wires it crosses, with a ring and the
+  number it gives on each, and the tool ends when it is drawn. **Space** changes between the two.
+- **Next number**: the number the next terminal block gets. Type another and the ones after it count on from there. A number the
+  strip already has is refused.
+
+The strip and the type are remembered for the next time, in the next session too. The keyboard stays with the page: a strip's tag, a
+type, a level or a number can be typed there, in that order, with Enter after each; Enter alone takes what the card shows.
+
+A terminal block placed on a wire splits it; both halves land on the block and keep one wire number.
 
 On a wire that runs across the page the block lies along the wire, clamp 1 on the left and clamp 2 on the right, and its
 number is below the wire. This holds for every type, for one block or many, and with **Place Symbol** too, unless you
-turn the symbol yourself first. A whole multi-level block (level **All**) has its clamps left and right, so it is turned on
+turn the symbol yourself first. A **whole terminal** of several levels has its clamps left and right, so it is turned on
 a wire that runs down the page instead: clamp 1 at the top, its levels side by side from left to right. Blocks
 already placed stay as they are; to turn one, select it and use **Rotate** by 90° about its middle: its wires follow.
 
 The strip's tag prints once per row or column of its blocks on a page, to the left of the first one (the leftmost of
-a row, the top one of a column), clear of wires, jumper lines and other text: at mid-height, else a little above or
-below, and reading upwards where a neighbouring wire or the page's edge leaves no room. A fuse strip's tag sits above
+a row, the top one of a column), or above it where its wires run level. It keeps that place whatever is near it:
+Checks lists one that prints over a neighbour's wire or past the frame. A fuse strip's tag sits above
 the first fuse's rating. One wire that passes the strip in two places shows the tag at both. A tag moved by hand
 stays where it was put. Each block prints its position number once (a fuse, disconnect or multi-level block beside
 clamp 2, at its lower right).
@@ -91,7 +102,7 @@ Hovering a terminal block shows its label, its type and level, and what each cla
   leaves each clamp away from the fuse: above for clamp 1 and below for clamp 2 on wires down the page, left and right on
   wires across it. From clamp 1 of one to clamp 2 of the next it steps across between the two.
 
-## The strip in the Device panel
+## The strip in Device properties
 
 Select a terminal block or its strip:
 
@@ -115,8 +126,8 @@ Select a terminal block or its strip:
 A terminal block's wheel (right-click) has **Edit label**, which asks in a small box, **Jumper bar** with **Accessory** beside it,
 **Go to strip plan**, and **Show row**, which picks its row there. At the top left stands **New number after** on a terminal that
 one wire number goes through, and **One number through** on one that gives the wires after it a new number: one click turns it
-over, for this terminal alone (the strip's own setting is in its Properties). The panel under **Place** has **Swap top and bottom**, for the terminal selected on the page, and
-**Reorder the strip…**, which opens the Terminals table to drag its rows.
+over, for this terminal alone (the strip's own setting is in its Properties). Draw ▸ Place has **Swap top and bottom**, for the terminal selected on the page, and
+**Reorder strip**, which opens the Terminals table to drag its rows.
 
 ## Terminals ▸ Strips
 
@@ -255,17 +266,17 @@ any other part on the rail, under a name you type (**Custom**).
 ECAD adds none until you ask: place each by hand, or [by rule](#place-by-rule). They appear in the terminal plan where they are on the rail, and on the BOM. One keeps its
 place when a terminal beside it is erased: a partition after 4 is after 3 once 4 is gone. A marker goes with its terminal.
 
-- **Strip accessory** (search with Ctrl+Space, or **Accessory** beside **Jumper bar** on a terminal block's wheel): pick a
+- **Accessory** (Draw ▸ Place, or **Accessory** beside **Jumper bar** on a terminal block's wheel): pick a
   position and choose what goes after it, for example a partition. **cUstom** asks for the name.
 - The Terminals tab's **Accessory ▾** menu places items at the strip's start or end (**At start: end
   stop**, **At start: strip label**, …) and **Marker on every position**. The ribbon's **Accessory** menu has a field at its foot for a part of
   your own: type its name and press Enter, and it goes after the picked terminal, or at the strip's end when none is picked.
 - All of one name on a strip are bought as one part, once each. The strip page draws a test plug, a shield clamp and a part of your own as a
   narrow box with its name in it; the printed table names it in its row, between the terminals.
-- Parts: what each accessory and each terminal type is bought as, on the strip in the Device panel (**Parts (BOM)**: a line for each,
+- Parts: what each accessory and each terminal type is bought as, on the strip in Device properties (**Parts (BOM)**: a line for each,
   with the fields every part has, the ticks **Include in BOM** and **Consumable** included), or for every
   strip of the project in **Settings ▸ Terminals and connectors** (`strippart {"project": true, "item": "end_stop",
-  "manufacturer_part_no": "ES-1"}`). A field the strip leaves blank takes the project's, one field at a time, and the Device panel shows it greyed in the empty field, Qty and Pack size too. The
+  "manufacturer_part_no": "ES-1"}`). A field the strip leaves blank takes the project's, one field at a time, and Device properties shows it greyed in the empty field, Qty and Pack size too. The
   project's supplier, supplier part number, description, Qty and Pack size come with its manufacturer part number only: a strip with a part number of
   its own takes none of them. **Qty** is how many each terminal, accessory, marker card or jumper bar takes (one
   when blank: two screws to an end stop is `2`), and the BOM counts them for the strip; **Pack size** is how it is sold. Jumper bars of one
@@ -295,12 +306,12 @@ there is no such row, and it can be turned off or ignored like any other.
 
 ### Parts of one terminal
 
-- **One terminal that is another part**: pick it in Terminals ▸ Strips and type its part in Properties ▸ **Parts (BOM)**, such as
+- **One terminal that is another part**: pick it in Terminals ▸ Strips and type its part in Device properties ▸ **Parts (BOM)**, such as
   a larger terminal for the incoming supply. The fields show its type's part until you type there, and again when you clear them.
   A part number of its own takes no supplier part number from the type. The BOM counts it as its own part and one fewer of
   the type's, and the printed terminal plan names it in the strip's heading (`terminal 5 (part: WDU 4)`). The part stays with the terminal
   when its number changes, and goes when you change its type. On the page, select the terminal: its part number and
-  manufacturer are in the Device panel.
+  manufacturer are in Device properties.
 
 ## Jumper bars
 
@@ -330,10 +341,10 @@ Jumper bar tool does it before you finish. A hidden jumper bar still joins its p
 parts list. The terminal plan and the strip page still show it, so the strip is built with it; in the Terminals table it says
 **1-4 hidden**, and **Show jumper bar 1-4 on the pages** in the same menu draws it again. Typed: `jumperbar {"jumper_bar": {...}, "shown": false}`. Erasing a drawn jumper bar line deletes the jumper bar.
 
-1. Choose **Draw a jumper bar** (the panel under Draw ▸ Schematic ▸ **Place**, or search), or **Jumper bar** on a terminal block's wheel,
+1. Choose **Jumper bar** in Draw ▸ Place, or on a terminal block's wheel,
    and click the positions; Enter ends. Consecutive picks take the positions between them.
 2. Hovering the line shows its positions and the bars needed. Selecting it shows its **Positions** in the
-   Device panel; type `1-5` to extend it. Erase the line to delete the jumper bar.
+   Device properties; type `1-5` to extend it. Erase the line to delete the jumper bar.
 
 On a multi-level strip a jumper bar joins one level across positions (the `+` levels of a sensor strip,
 for example) or the levels of one position. On a fuse or disconnect level a jumper bar is on clamp 1 unless its
@@ -366,11 +377,11 @@ where the two may be one supply: see [Net joins two potentials](checks/nets.md#n
 
 ## Strip pages
 
-Add a generated page from **New page ▾** in the Browser: its **Strip** picks every strip or one (see
+Add a generated page with **New page**, type `Report: Terminal plan` or `Report: Terminal strips`: its **Strip** picks every strip or one (see
 [Pages](pages.md#generated-pages)). A book may hold both kinds, for
 the same strips. Typed: `newpage {"generated": "terminal_blocks", "style": "table", "strip": "<id>"}` (`"style": "graphic"`
-for the drawn strip; no `strip` for all of them). A page of one strip is titled by it, `Terminal plan -X01` or
-`Terminal strip -X01`, unless you give it a title, and the title
+for the drawn strip; no `strip` for all of them). A page of one strip is described by it, `Terminal plan -X01` or
+`Terminal strip -X01`, unless you give it a description, and that
 follows when the strip's tag changes. A page you rename keeps your name.
 
 - **Terminal plan**: the plan as a table, every strip or one. Each side of the terminal has its own cables: a cable's

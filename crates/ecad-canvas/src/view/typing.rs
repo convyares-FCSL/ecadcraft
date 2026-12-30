@@ -30,6 +30,11 @@ pub struct Typing {
 }
 
 impl Typing {
+    /// Nothing is typed, and no list of options is open.
+    pub fn at_rest(&self) -> bool {
+        self.buffer.is_empty() && self.unfinished.is_empty() && self.options.is_none()
+    }
+
     /// Tab locked the second value.
     pub(super) fn second_locked(&self) -> bool {
         self.second_locked.as_deref() == Some(self.buffer.as_str())
@@ -259,10 +264,7 @@ fn take(app: &mut CadApp, event: Event) {
         }
         Event::Key { key, pressed: true, modifiers, .. } => match key {
             Key::Enter => submit(app),
-            Key::Escape => {
-                app.cmd.clear();
-                app.session.cancel();
-            }
+            Key::Escape => app.escape(),
             Key::Backspace => app.cmd.backspace(),
             Key::ArrowDown if !modifiers.any() => step_options(app, 1),
             Key::Tab => tab(app),

@@ -583,6 +583,51 @@ pub fn issue_in(ops: &[Op]) -> Option<(Rev, u32)> {
     issued_in(ops).or_else(|| reissued_in(ops))
 }
 
+/// The history's words for a change of the pending revision: its number and its description, or the one other field typed
+/// (`Rev B: For approval`, `Rev B, checked: JS`). `typed` are the fields given, `ops` the change made of them.
+pub(crate) fn step_words(doc: &Document, typed: &[(&'static str, Option<String>)], ops: &[Op]) -> String {
+    let after = ops.iter().rev().find_map(|op| match op {
+        Op::ModifyProject { after, .. } => Some(after),
+        _ => None,
+    });
+    let project = after.unwrap_or_else(|| doc.project());
+    let row = rows(project).pop().unwrap_or_default();
+    let rev = if row.rev().is_empty() { pending_rev(doc) } else { row.rev().to_string() };
+    match typed {
+        [(field, value)] if !matches!(*field, "rev" | "description") => {
+            let field = field.replace('_', " ");
+            match value.as_deref().map(str::trim).filter(|v| !v.is_empty()) {
+                Some(v) => cut(format!("Rev {rev}, {field}: {v}")),
+                None => format!("Rev {rev}, {field} cleared"),
+            }
+        }
+        _ if row.get("description").is_empty() => format!("Rev {rev} edited"),
+        _ => cut(format!("Rev {rev}: {}", row.get("description"))),
+    }
+}
+
+/// The history's words for the issue of `rev` that `ops` record: its number and its description.
+pub fn issue_words(rev: &str, ops: &[Op]) -> String {
+    let description = issue_in(ops).and_then(|(_, n)| {
+        ops.iter().rev().find_map(|op| match op {
+            Op::ModifyProject { after, .. } => rows(after).into_iter().find(|r| r.n == n).map(|r| r.get("description").to_string()),
+            _ => None,
+        })
+    });
+    match description.filter(|d| !d.is_empty()) {
+        Some(d) => cut(format!("Issue Rev {rev}: {d}")),
+        None => format!("Issue Rev {rev}"),
+    }
+}
+
+/// `label` as long as a step's label may be.
+fn cut(label: String) -> String {
+    if label.chars().count() <= ecad_model::MAX_TX_LABEL {
+        return label;
+    }
+    label.chars().take(ecad_model::MAX_TX_LABEL - 1).chain(['\u{2026}']).collect()
+}
+
 /// The rev a re-issue in `ops` names again, with the row it dates (0 when it dates none).
 fn reissued_in(ops: &[Op]) -> Option<(Rev, u32)> {
     let again = |r: Rev| ops.iter().any(|op| matches!(op, Op::UnnameVersion { name: PointName::Revision(x), .. } if *x == r));

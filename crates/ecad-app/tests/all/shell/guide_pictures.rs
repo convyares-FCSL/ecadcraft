@@ -9,13 +9,11 @@
 use std::path::{Path, PathBuf};
 
 use ecad_app::commands::actions;
-use ecad_app::library::search::Pick;
 use ecad_app::shell::app::App;
 use ecad_app::shell::cards::Card;
 use ecad_app::shell::theme::Choice;
 use ecad_canvas::Input;
 use ecad_canvas::geom::{Bounds2, Vec2};
-use ecad_electrical::symbols::StarterKey;
 use ecad_widgets::Theme;
 use eframe::egui::{self, Event, Modifiers, PointerButton, Pos2, Rect, vec2};
 use egui_kittest::Harness;
@@ -73,20 +71,19 @@ const fn window(name: &'static str, project: Project, set: fn(&mut Stage) -> Rec
 
 /// Every picture of the guides.
 const PICTURES: &[Picture] = &[
-    window("quick-start-picker", Project::New, |s| {
-        s.h.state_mut().start_pick(Pick::Symbol(StarterKey::Coil)).unwrap();
+    window("quick-start-symbol-library", Project::New, |s| {
+        s.h.state_mut().start_tool(actions::find("place.symbol").unwrap());
         s.h.run_steps(3);
-        s.h.state_mut().open_picker();
-        s.h.state_mut().shell.tools.placing.query = "coil".into();
+        s.h.state_mut().shell.tools.symbol_library.query = "coil".into();
         s.h.run_steps(4);
-        s.area("ecad.shell.placing.picker")
+        s.area(("ecad.shell.card", Card::SymbolLibrary.index()))
     }),
     page("quick-start-circuit", Project::New, |s| {
         s.run("place", json!({"symbol": "pbno", "at": [60, 200], "tag": "S01"}));
         s.run("place", json!({"symbol": "coil", "at": [60, 170], "tag": "K01"}));
         s.run("place", json!({"symbol": "no", "at": [90, 170], "tag": "K01"}));
         s.run("wire", json!({"points": [[60, 195], [60, 175]]}));
-        s.crop([35.0, 150.0], [105.0, 212.0])
+        s.crop([35.0, 142.0], [105.0, 212.0])
     }),
     window("drawing-wheel", Project::Demo, |s| {
         s.page("Control");
@@ -99,11 +96,11 @@ const PICTURES: &[Picture] = &[
         s.new_page();
         s.run("place", json!({"symbol": "pbno", "at": [60, 200], "tag": "S91"}));
         s.run("place", json!({"symbol": "coil", "at": [100, 180], "tag": "K91"}));
-        let r = s.crop_in([40.0, 168.0], [150.0, 208.0], Pos2::new(930.0, 390.0));
+        let r = s.crop_in([40.0, 168.0], [150.0, 208.0], Pos2::new(800.0, 390.0));
         s.tool("wire");
         s.point([60.0, 195.0]);
         s.hover([100.0, 185.0]);
-        r.union(s.area("ecad.shell.intent"))
+        r.union(s.area("ecad.shell.intent")).union(s.area("ecad.shell.tool_card"))
     }),
     page("wires-order", Project::Demo, |s| {
         s.new_page();
@@ -134,13 +131,15 @@ const PICTURES: &[Picture] = &[
     page("wires-multi", Project::Demo, |s| {
         s.new_page();
         s.run("place", json!({"symbol": "mcb3", "at": [100, 170], "tag": "Q91"}));
-        s.run("multiwire", json!({"points": [[40, 215], [150, 215]], "kind": "3P+N+PE", "spacing": 5}));
-        s.run("multiwire", json!({"points": [[95, 215], [95, 180]], "kind": "3P", "spacing": 5}));
+        s.run("multiwire", json!({"points": [[40, 215], [150, 215]], "potentials": ["L1", "L2", "L3", "N", "PE"], "spacing": 5}));
+        s.run("multiwire", json!({"points": [[95, 215], [95, 180]], "potentials": ["L1", "L2", "L3"], "spacing": 5}));
         s.crop([50.0, 157.0], [140.0, 222.0])
     }),
     page("references-contact-table", Project::Demo, |s| {
         s.page("Control");
-        s.crop([27.0, 100.0], [104.0, 160.8])
+        // The 0 V wire runs under the coil: the table stands clear of it.
+        s.run("setdefault", json!({"key": "print.contact_table_gap", "value": "18"}));
+        s.crop([14.0, 96.0], [104.0, 160.8])
     }),
     page("references-arrows", Project::Demo, |s| {
         s.new_page();
@@ -173,7 +172,7 @@ const PICTURES: &[Picture] = &[
             s.h.get_by_label(&name).type_text(text);
             s.h.run_steps(2);
         }
-        s.area("ecad.shell.connector.builder")
+        s.area("ecad.shell.tool_card")
     }),
     page("connectors-across-wires", Project::Demo, |s| {
         s.new_page();
@@ -227,7 +226,7 @@ impl Stage {
         let mut app = rev3_app();
         app.shell.state.theme = Choice::One(theme);
         // Neither is printed.
-        (app.shell.state.grid, app.shell.state.points) = (false, false);
+        (app.shell.state.grid, app.shell.state.points_shown) = (false, false);
         let mut h = Harness::builder()
             .with_context_setup(ecad_app::shell::runtime::install_headless)
             .with_size(vec2(1920.0, 1080.0))

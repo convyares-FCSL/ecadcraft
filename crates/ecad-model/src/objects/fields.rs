@@ -212,7 +212,7 @@ field_ids! {
     PlcVariable, Plc, "plc.plc_variable", "PLC variable", false;
     ChannelSafeState, Plc, "plc.channel_safe_state", "Safe state", false;
 
-    PageTitle, Page, "page.title", "Title", true;
+    PageTitle, Page, "page.title", "Description", true;
     PageFolder, Page, "page.folder", "Folder", false;
     PageType, Page, "page.page_type", "Page type", false;
     PageLocation, Page, "page.location", "Location", false;

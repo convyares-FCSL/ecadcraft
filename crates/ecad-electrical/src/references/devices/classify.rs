@@ -40,7 +40,7 @@ pub enum Class {
 /// The class of a component representation by its symbol alone (a second head is made `Other`
 /// by [`device`]): a head by its type ([`crate::symbols::reps::rep_type`]), a child when its symbol carries
 /// poles.
-pub(super) fn raw_class(doc: &Document, r: &Representation) -> Class {
+pub(crate) fn raw_class(doc: &Document, r: &Representation) -> Class {
     if crate::symbols::reps::rep_type(doc, r) == ecad_model::PartRole::Head {
         return Class::Head;
     }
@@ -65,7 +65,7 @@ pub struct DrawnPole {
     pub page: PageId,
     /// Its symbol's anchor, when it can be located.
     pub at: Option<Pt>,
-    /// Its symbol's description (what that contact switches), printed beside its rows.
+    /// Its device's description, printed beside its rows where the table shows descriptions.
     pub description: Option<String>,
 }
 
@@ -153,14 +153,19 @@ pub fn connection_point_points(doc: &Document, c: DeviceId, r: &Representation) 
     }
 }
 
+/// Device `c`'s head: the first on a page with checks and references on.
+pub(crate) fn head_of(doc: &Document, c: DeviceId) -> Option<RepresentationId> {
+    crate::symbols::reps::heads(doc, c)
+        .into_iter()
+        .find(|h| doc.representations().get(h).is_some_and(|r| ecad_model::document::sheet::page_checks(doc, r.page)))
+}
+
 /// Device `c` as the reference rule sees it: O(its representations).
 pub fn device(doc: &Document, c: DeviceId) -> Device {
-    // The first head on a page with checks and references on.
-    let head = crate::symbols::reps::heads(doc, c)
-        .into_iter()
-        .find(|h| doc.representations().get(h).is_some_and(|r| ecad_model::document::sheet::page_checks(doc, r.page)));
+    let head = head_of(doc, c);
     let mut children = Vec::new();
     let mut poles = Vec::new();
+    let description = doc.devices().get(&c).and_then(|d| d.description.as_ref()).map(ToString::to_string);
     for (rid, r) in doc.representations_of(Subject::Device(c)) {
         // A symbol on a Plain page has no references.
         if !ecad_model::document::sheet::page_checks(doc, r.page) {
@@ -173,12 +178,20 @@ pub fn device(doc: &Document, c: DeviceId) -> Device {
         let Some(s) = crate::devices::tags::rep_starter(doc, r) else { continue };
         let pts = crate::devices::merge::shown_connection_points(doc, c, r);
         let at = anchor(doc, r);
-        let description = r.description.as_ref().map(ToString::to_string);
         if s.key == StarterKey::Ecpchannel {
             let fed = doc.connection_points_of(c).find(|(_, p)| p.polarity == Some(ecad_model::Polarity::Plus));
             let labels = [fed.map(|(t, _)| t), pts.first().map(|(t, _)| *t)];
             let labels = labels.map(|t| t.map_or_else(|| "?".to_string(), |t| crate::devices::merge::label_of(doc, t))).to_vec();
-            poles.push(DrawnPole { rep: rid, labels, kind: PoleKind::No, power: true, channel: true, page: r.page, at, description });
+            poles.push(DrawnPole {
+                rep: rid,
+                labels,
+                kind: PoleKind::No,
+                power: true,
+                channel: true,
+                page: r.page,
+                at,
+                description: description.clone(),
+            });
             continue;
         }
         // Each pole takes its points in order: two, or three for a change-over (common, NC side, NO side).

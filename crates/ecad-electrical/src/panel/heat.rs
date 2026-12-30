@@ -408,20 +408,38 @@ pub(crate) fn inside_by_location(doc: &Document, b: &Budget) -> BTreeMap<Locatio
 /// would not be to the last digit what a sum from scratch gives.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(crate) struct Temperatures {
-    /// The enclosures by their locations; none are kept while no enclosure has a temperature of its own.
+    /// The enclosures by their locations.
     at: BTreeMap<LocationId, BTreeSet<EnclosureId>>,
     /// The devices in each.
     devices: BTreeMap<EnclosureId, BTreeSet<DeviceId>>,
     enclosure_of: BTreeMap<DeviceId, EnclosureId>,
-    /// The temperature inside each enclosure whose own is known, by its location, to 0.1 °C.
+    /// The temperature typed for each location, the highest of its location boxes.
+    typed: BTreeMap<String, f64>,
+    /// The temperature worked out for each enclosure with a UA.
+    worked_out: BTreeMap<EnclosureId, budget::Inside>,
+    /// That of the enclosure at each location, to 0.1 °C.
     pub(crate) inside: BTreeMap<LocationId, f64>,
+}
+
+/// The enclosures a change reached.
+#[derive(Debug, Default)]
+pub(crate) struct Followed {
+    /// Those with heat conditions whose heat was added up again.
+    pub(crate) read: BTreeSet<EnclosureId>,
+    /// Of these, those with another temperature inside.
+    pub(crate) other: BTreeSet<EnclosureId>,
 }
 
 impl Temperatures {
     /// Those of `doc`, with the sums `b` before derating.
     pub(crate) fn of(doc: &Document, b: &Budget) -> Temperatures {
         let mut out = Temperatures::default();
-        if !doc.enclosures().values().any(has_temperature) {
+        for x in crate::circuits::circuit::box_temps(doc).into_values() {
+            if let crate::circuits::circuit::Temp::Read(t) = x.temp {
+                out.typed.entry(x.location).and_modify(|most| *most = most.max(t)).or_insert(t);
+            }
+        }
+        if doc.enclosures().is_empty() {
             return out;
         }
         for (id, e) in doc.enclosures() {
@@ -433,16 +451,17 @@ impl Temperatures {
             out.place(doc, *c);
         }
         for l in out.at.keys().copied().collect::<Vec<_>>() {
-            out.read(doc, b, l);
+            out.read(doc, b, l, &mut Followed::default());
         }
         out
     }
 
     /// Follow the devices `at`, which came, went or may be somewhere else, and `loaded`, which may have another load or other
-    /// values. Whether a temperature may be another.
-    pub(crate) fn follow(&mut self, doc: &Document, b: &Budget, at: &BTreeSet<DeviceId>, loaded: &BTreeSet<DeviceId>) -> bool {
+    /// values.
+    pub(crate) fn follow(&mut self, doc: &Document, b: &Budget, at: &BTreeSet<DeviceId>, loaded: &BTreeSet<DeviceId>) -> Followed {
+        let mut out = Followed::default();
         if self.at.is_empty() {
-            return false;
+            return out;
         }
         let mut again: BTreeSet<EnclosureId> = BTreeSet::new();
         for c in at {
@@ -458,8 +477,22 @@ impl Temperatures {
         }
         again.extend(at.iter().chain(loaded).filter_map(|c| self.enclosure_of.get(c)));
         let locations: BTreeSet<LocationId> = again.iter().filter_map(|e| Some(doc.enclosures().get(e)?.location)).collect();
-        locations.iter().for_each(|l| self.read(doc, b, *l));
-        !locations.is_empty()
+        locations.iter().for_each(|l| self.read(doc, b, *l, &mut out));
+        out
+    }
+
+    /// The locations from `l` up to the one whose enclosure holds what is there, as [`super::way_to_enclosure`] has them.
+    fn way(&self, doc: &Document, l: LocationId) -> Vec<LocationId> {
+        let mut way = Vec::new();
+        let mut at = Some(l);
+        while let Some(x) = at.filter(|_| way.len() < ecad_model::document::project::MAX_LEVELS) {
+            way.push(x);
+            if self.at.contains_key(&x) {
+                return way;
+            }
+            at = doc.project().location(x).and_then(|e| e.parent);
+        }
+        Vec::new()
     }
 
     /// Put device `c` in the enclosure it is in: its location's, else the nearest one's above ([`super::enclosure_of`]).
@@ -467,38 +500,64 @@ impl Temperatures {
         if doc.devices().get(&c).is_none_or(|d| d.device_type.is_collection()) {
             return;
         }
-        let mut at = crate::locations::location_id(doc, c);
-        for _ in 0..ecad_model::document::project::MAX_LEVELS {
-            let Some(l) = at else { return };
-            if let Some(e) = self.at.get(&l).and_then(|all| all.first()) {
-                self.devices.entry(*e).or_default().insert(c);
-                self.enclosure_of.insert(c, *e);
-                return;
-            }
-            at = doc.project().location(l).and_then(|e| e.parent);
+        let way = crate::locations::location_id(doc, c).map(|l| self.way(doc, l)).unwrap_or_default();
+        if let Some(e) = way.last().and_then(|l| self.at.get(l)?.first()).copied() {
+            self.devices.entry(e).or_default().insert(c);
+            self.enclosure_of.insert(c, e);
         }
+    }
+
+    /// The heat budget of enclosure `e`, with the loads of `b`; none when it has no heat conditions of its own.
+    pub(crate) fn budget(&self, doc: &Document, b: &Budget, e: EnclosureId) -> Option<EnclosureBudget> {
+        doc.enclosures().get(&e)?.heat.as_ref()?;
+        let none = BTreeSet::new();
+        let devices = self.devices.get(&e).unwrap_or(&none);
+        #[cfg(feature = "test-counts")]
+        devices.iter().for_each(|_| crate::dev::count(crate::dev::Counted::Enclosed));
+        enclosure_budget_of(doc, e, devices, b)
     }
 
     /// The temperature inside the enclosure at `l` again.
-    fn read(&mut self, doc: &Document, b: &Budget, l: LocationId) {
-        let none = BTreeSet::new();
-        let inside = |e: &EnclosureId| {
-            let devices = self.devices.get(e).unwrap_or(&none);
-            #[cfg(feature = "test-counts")]
-            devices.iter().for_each(|_| crate::dev::count(crate::dev::Counted::Enclosed));
-            doc.enclosures().get(e).filter(|x| has_temperature(x))?;
-            enclosure_budget_of(doc, *e, devices, b)?.inside().map(shown)
-        };
-        match self.at.get(&l).into_iter().flatten().filter_map(inside).next_back() {
-            Some(t) => drop(self.inside.insert(l, t)),
+    fn read(&mut self, doc: &Document, b: &Budget, l: LocationId, out: &mut Followed) {
+        let mut inside = None;
+        for e in self.at.get(&l).cloned().unwrap_or_default() {
+            let Some(heat) = self.budget(doc, b, e) else { continue };
+            out.read.insert(e);
+            let now = heat.inside().map(|celsius| budget::Inside { celsius, at_least: heat.at_least() });
+            inside = now.or(inside);
+            let was = match now {
+                Some(now) => self.worked_out.insert(e, now),
+                None => self.worked_out.remove(&e),
+            };
+            if was != now {
+                out.other.insert(e);
+            }
+        }
+        match inside {
+            Some(t) => drop(self.inside.insert(l, shown(t.celsius))),
             None => drop(self.inside.remove(&l)),
         }
     }
+
+    /// The temperature around device `c`, when its datasheet has a derating to take at it: the one typed for its location,
+    /// else for the nearest location above it in the same enclosure, else the one worked out for that enclosure.
+    pub(crate) fn around(&self, doc: &Document, c: DeviceId) -> Option<budget::Inside> {
+        has_derating(doc, c).then_some(())?;
+        let l = crate::locations::location_id(doc, c)?;
+        let way = self.way(doc, l);
+        let typed = std::iter::once(&l).chain(&way).find_map(|l| self.typed.get(&l.hex()));
+        let worked_out = || self.at.get(way.last()?)?.iter().rev().find_map(|e| self.worked_out.get(e)).copied();
+        typed.map(|t| budget::Inside { celsius: *t, at_least: false }).or_else(worked_out)
+    }
+
+    /// The devices in enclosure `e` whose datasheet has a derating.
+    pub(crate) fn derated_in<'a>(&'a self, doc: &'a Document, e: EnclosureId) -> impl Iterator<Item = DeviceId> + 'a {
+        self.devices.get(&e).into_iter().flatten().copied().filter(|c| has_derating(doc, *c))
+    }
 }
 
-/// Whether what enclosure `e` loses is typed or chosen, so that the temperature inside it is known.
-fn has_temperature(e: &Enclosure) -> bool {
-    e.heat.as_ref().is_some_and(|h| h.transfer.is_some())
+fn has_derating(doc: &Document, c: DeviceId) -> bool {
+    doc.devices().get(&c).is_some_and(|d| d.datasheet.power.usable().derating.is_some())
 }
 
 /// A temperature to 0.1 °C, as it is shown.

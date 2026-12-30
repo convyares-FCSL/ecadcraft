@@ -425,7 +425,7 @@ pub fn layout(plc: &Plc, node: &NodeData) -> Vec<(String, Option<u32>, Option<De
 }
 
 /// How many tiles node `node` shows, without making them.
-pub(crate) fn tile_count(plc: &Plc, node: &NodeData) -> usize {
+pub fn tile_count(plc: &Plc, node: &NodeData) -> usize {
     layout(plc, node).len()
 }
 

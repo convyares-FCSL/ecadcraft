@@ -1,4 +1,4 @@
-//! Text that prints over other text, a wire or an arrow, on a drawn page.
+//! Text that prints over something else of a drawn page, or past its frame.
 //!
 //! # Semantics
 //! - The texts and their boxes are the page's own ([`printed_texts`]), so a row is about what is seen, printed and in the PDF.
@@ -8,6 +8,8 @@
 //!   other are one row.
 //! - What is drawn as one block (a contact table, a PLC slot's frame, one cable's marks) is not held against itself, and a label
 //!   on its own wire is not over it.
+//! - A symbol is the box its lines fill. A device's texts are not over its own symbols, and what a person typed is not held against
+//!   symbols or the frame: they put it there.
 //! - The boxes are filed by cells, so each is held against what is near it and not against the whole page.
 //!
 //! This module reads the document; it changes nothing.
@@ -32,6 +34,8 @@ enum Under {
     /// A line that is no wire yet: it joins nothing.
     Route(RouteId),
     Arrow(ecad_model::AidId),
+    Symbol(ecad_model::RepresentationId),
+    Frame,
 }
 
 /// A line drawn on the page: of a wire's route, or of an arrow.
@@ -54,7 +58,8 @@ pub(crate) fn on_page(doc: &Document, page: PageId, m: &dyn Look) -> Vec<Check> 
     }
     let texts = printed_texts::on_page(doc, page, m);
     let mm = ecad_model::document::sheet::Grid::of(doc, page).k;
-    let pairs = pairs(&texts, &lines_on(doc, page), TOUCH_MM * mm);
+    let mut pairs = pairs(&texts, &lines_on(doc, page), TOUCH_MM * mm);
+    pairs.extend(on_symbols_or_past_the_frame(doc, page, &texts, TOUCH_MM * mm));
     let names = NetNames::default();
     rows_of(texts.len(), pairs).into_iter().filter_map(|(i, under)| row(doc, page, &names, &texts, i, &under)).collect()
 }
@@ -116,6 +121,45 @@ fn pairs(texts: &[Printed], lines: &[Line], touch: f64) -> Vec<(usize, Under, Pt
             if !own && crate::devices::text_place::runs_through(inner, l.ends.0, l.ends.1) && over.insert(l.of) {
                 out.push((i, l.of, Pt::new((t.bx.0.x + t.bx.1.x) / 2.0, (t.bx.0.y + t.bx.1.y) / 2.0)));
             }
+        }
+    }
+    out
+}
+
+/// The texts over a symbol that is not their own device's, and those past the frame.
+fn on_symbols_or_past_the_frame(doc: &Document, page: PageId, texts: &[Printed], touch: f64) -> Vec<(usize, Under, Pt)> {
+    let device = |rep: ecad_model::RepresentationId| match doc.representations().get(&rep).map(|r| r.subject) {
+        Some(Subject::Device(c)) => Some(c),
+        _ => None,
+    };
+    let mut symbols: Grid<(ecad_model::RepresentationId, Bbox)> = Grid::default();
+    for (rep, r) in doc.representations_on(page).filter(|(_, r)| r.form == ecad_model::Form::Symbol) {
+        if let Some(b) = crate::wires::placing::drawn_box(doc, r).filter(|b| b.0.is_finite() && b.1.is_finite()) {
+            symbols.insert(b, (rep, b));
+        }
+    }
+    let sheet = ecad_model::document::sheet::Grid::of(doc, page);
+    let (left, bottom) = (sheet.frame_left(), sheet.frame_bottom());
+    let frame = (Pt::new(left, bottom), Pt::new(left + sheet.area_width(), sheet.frame_top()));
+    let mut out = Vec::new();
+    for (i, t) in texts.iter().enumerate() {
+        let of = match t.of {
+            Of::Drafted(..) => continue,
+            Of::BoxLabel(rep) | Of::Symbol(rep, _) | Of::Part(rep, _) | Of::Wire(rep, ..) => Some(rep),
+            Of::Cable(..) => None,
+        };
+        if out.len() >= MOST_MEETINGS {
+            break;
+        }
+        for (rep, b) in symbols.near(&t.bx) {
+            let own = of.is_some_and(|o| o == *rep || (device(o).is_some() && device(o) == device(*rep)));
+            if let Some(at) = shared(&t.bx, b, touch).filter(|_| !own) {
+                out.push((i, Under::Symbol(*rep), at));
+            }
+        }
+        let inner = grown(&t.bx, -touch);
+        if inner.0.x < frame.0.x || inner.0.y < frame.0.y || inner.1.x > frame.1.x || inner.1.y > frame.1.y {
+            out.push((i, Under::Frame, Pt::new((t.bx.0.x + t.bx.1.x) / 2.0, (t.bx.0.y + t.bx.1.y) / 2.0)));
         }
     }
     out
@@ -191,9 +235,20 @@ fn row(doc: &Document, page: PageId, names: &NetNames, texts: &[Printed], i: usi
         }
         Under::Route(_) => Some(Sentence::new("a wire")),
         Under::Arrow(a) => {
-            let arrow = crate::continuations::continuation(doc, *a).and_then(|(name, _)| name).unwrap_or_default();
+            let arrow = crate::continuations::display_name(doc, *a);
             Some(Sentence::new("the arrow {name}").with("name", Fill::name(About::Aid(*a), arrow)))
         }
+        Under::Symbol(rep) => match doc.representations().get(rep)?.subject {
+            Subject::Device(c) => {
+                Some(Sentence::new("the symbol {tag}").with("tag", Fill::name(About::Device(c), crate::devices::tags::tag_words(doc, c))))
+            }
+            Subject::Aid(a) => {
+                let arrow = crate::continuations::display_name(doc, a);
+                Some(Sentence::new("the arrow {name}").with("name", Fill::name(About::Aid(a), arrow)))
+            }
+            _ => Some(Sentence::new("a symbol")),
+        },
+        Under::Frame => Some(Sentence::new("the edge of the frame")),
     };
     // Two wires of one net read alike: said once.
     let mut read = BTreeSet::new();

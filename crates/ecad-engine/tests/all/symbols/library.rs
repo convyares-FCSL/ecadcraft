@@ -59,11 +59,11 @@ fn embeds(ops: &[Op]) -> usize {
     ops.iter().filter(|o| matches!(o, Op::EmbedDefinition { .. })).count()
 }
 
-/// The symbols beyond the basic starters, with the tag their first placement in a fresh project gets.
+/// The symbols beyond the catalogue's first block and the level terminal blocks (0x500), with the tag their first placement in a fresh project gets.
 fn new_keys() -> Vec<&'static symbols::Starter> {
     // PLC channel cells and a slot's terminals join slots (`plc_contracts`).
     let alone = |s: &&symbols::Starter| ecad_electrical::plc::channels::cell_type(s).is_none() && s.kind != symbols::Kind::SlotTerminal;
-    STARTERS.iter().filter(|s| s.family != SymbolFamily::Basic).filter(alone).collect()
+    STARTERS.iter().filter(|s| !matches!((s.id.0 >> 8) & 0xff, 0 | 5)).filter(alone).collect()
 }
 
 #[test]
@@ -621,7 +621,7 @@ pub(crate) fn catalogue() -> Vec<Sym> {
 pub(crate) const PLC_SLOT_STARTERS: &[&str] = &["plcim", "plcpm", "plccm", "chdi", "chdq", "chai", "chao", "chrtd", "chtc", "chiol", "chterm"];
 
 /// The basic starters with their definition IDs and prefixes.
-const OLD: [(&str, u128, &str); 22] = [
+const OLD: [(&str, u128, &str); 23] = [
     ("coil", 1, "K"),
     ("no", 2, "K"),
     ("nc", 3, "K"),
@@ -643,6 +643,7 @@ const OLD: [(&str, u128, &str); 22] = [
     ("do", 18, "A"),
     ("continuation", 20, ""),
     ("continuation_filled", 22, ""),
+    ("continuation_hexagon", 24, ""),
     ("terminal_block_pe", 21, "X"),
 ];
 
@@ -1458,8 +1459,9 @@ fn old_starters_keep_their_content_hash() {
         ("terminal_block_pe", "e7f61dddc0138b367ab1f4b614403994c9cb5e770a8cf21e2d364d181c27ac05"),
         ("di", "182d8b933e07e2e673e1e537cd76e15b601cfc6154f2d2a2d1510363b4590539"),
         ("do", "91a035785d36de6713a2f83ed3ea3b8b74451df61c5bd56d53d3a31d92cd08fb"),
-        ("continuation", "6fa72311c7b910c04fc8118464a34d0645c749ec7527de7d82ccbd2112cd7153"),
-        ("continuation_filled", "2f950b2e929fc32ccae5198e2036b4d65d1294efceb0b05664c0b028536eee50"),
+        ("continuation", "12effdd99dc4889b8f1d65a14743fd75e6ca80a5269e586297df9c647c723be5"),
+        ("continuation_filled", "9ed210d4b6b489989b28b09a9276b0109f1645c4e6c3d273c719be288a15ffa4"),
+        ("continuation_hexagon", "483ee3d97420ea170be75d8ca50c5c1414b4342158f7fce34a2e604f347303e4"),
     ];
     assert_eq!(PINNED.len(), OLD.len(), "pin every old starter");
     for (key, want) in PINNED {
@@ -1491,7 +1493,7 @@ fn a_symbols_type_is_a_known_word_and_a_copy_takes_its_starters() {
     for f in SymbolFamily::ALL {
         assert!(refused.contains(f.word()), "the refusal lists {}: {refused}", f.word());
     }
-    let no = STARTERS.iter().find(|s| s.family == SymbolFamily::Contacts).expect("a contact starter");
+    let no = STARTERS.iter().find(|s| s.group == SymbolFamily::Contacts).expect("a contact starter");
     let mut copy = content("My contact", "mycontact", None);
     copy["from"] = json!(no.id.hex());
     h.run("symbolnew", copy).unwrap();
@@ -1533,4 +1535,31 @@ fn buy_all(h: &mut H) {
             }
         }
     }
+}
+
+/// A symbol's own type is where it is listed, whatever built-in it was copied from; every type of the list can be said, and
+/// one that says none is with its built-in.
+#[test]
+fn a_symbol_is_listed_under_the_type_it_says() {
+    use crate::symbols::builder::float;
+    let mut h = new_h();
+    let kind = |h: &mut H, key: &str| {
+        let d = h.doc();
+        ecad_electrical::symbols::groups::family_of(ecad_electrical::symbols::project::project_by_key(&d, key).unwrap().def)
+    };
+    let coil = symbols::catalogue::by_key("coil").unwrap().id.hex();
+    h.run("symbolnew", float(json!({"from": coil, "key": "plain"}))).unwrap();
+    assert_eq!(kind(&mut h, "plain"), SymbolFamily::Actuators, "the built-in's");
+    // A reference arrow has its two points, its tail at the origin.
+    let points = |word: &str| {
+        let up = if word == "references" { 0 } else { 5 };
+        json!([{"key": "1", "label": "BN", "at": [0, up]}, {"key": "2", "label": "BU", "at": [0, -5]}])
+    };
+    for word in <SymbolFamily as Word>::WORDS {
+        let key = format!("as_{word}");
+        h.run("symbolnew", float(json!({"from": coil, "key": key, "defaults": {"prefix": "K", "family": word}, "points": points(word)}))).unwrap();
+        assert_eq!(kind(&mut h, &key).word(), *word);
+    }
+    let e = h.run("symbolnew", float(json!({"from": coil, "key": "old", "defaults": {"prefix": "K", "family": "basic"}}))).unwrap_err();
+    assert!(e.contains("supplies") && e.contains("references"), "it names them: {e}");
 }

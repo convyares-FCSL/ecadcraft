@@ -135,12 +135,12 @@ fn levels(s: &mut Session, pages: &[PageId]) -> Result<(), CorpusError> {
     Ok(())
 }
 
-/// Ratings: every power wire type rated, protective devices with ratings, wires and cables
+/// Ratings: the mains wire rated, protective devices with ratings, wires and cables
 /// with their own.
 fn ratings(project: &ProjectHandle, s: &mut Session, pages: &[PageId]) -> Result<(), CorpusError> {
-    for cat in ["l", "l1", "l2", "l3", "n"] {
-        run(s, "setstyle", json!({"catalogue": "wire", "id": cat, "fields": {"rated_current": "27"}}))?;
-    }
+    let fields = json!({"amps_are": "continuous", "rated_at": "30", "max_temperature": "70"});
+    run(s, "setstyle", json!({"catalogue": "wire", "id": "panel", "fields": fields}))?;
+    run(s, "wiresize", json!({"wire_type": "Panel wire", "size": "2.5", "amps": 27}))?;
     run(s, "setdefault", json!({"key": "rating.bundling", "level": "project", "value": "0.8"}))?;
     for (i, page) in pages.iter().take(PROTECTIVE).enumerate() {
         run(s, "openpage", json!({"page": page.hex()}))?;

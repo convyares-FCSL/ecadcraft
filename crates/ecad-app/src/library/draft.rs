@@ -90,6 +90,9 @@ pub struct Draft {
     pub name: String,
     pub key: String,
     pub prefix: String,
+    /// What its type letter stands for, once typed here; `None` leaves the project's words.
+    #[serde(default)]
+    pub letter_words: Option<String>,
     pub description: String,
     pub rating: String,
     /// `join: part` (a part of a named device) instead of a device of its own.
@@ -97,8 +100,12 @@ pub struct Draft {
     /// A device of it works one way round only: Checks reports one whose + and - are swapped.
     #[serde(default)]
     pub has_polarity: bool,
-    /// A new symbol drawn from a built-in (hex definition ID): `symbolnew {from}`, so the copy
-    /// records `derived_from`.
+    /// The type and the search words of the symbol it was opened from, saved as they were.
+    #[serde(default)]
+    pub family: String,
+    #[serde(default)]
+    pub aliases: String,
+    /// A new symbol drawn from another (hex definition ID): `symbolnew {from}`, so the copy is the same kind of thing.
     #[serde(default)]
     pub from: Option<String>,
     pub shape: Shape,
@@ -148,18 +155,23 @@ pub(crate) const SLOT_TEXTS: [(&str, &str, &str); 8] = [
     ("location", "Location", "+L1"),
 ];
 
+/// The texts of a reference arrow, which has these and no device's, the same way (the first two labels are messages' ids).
+const ARROW_TEXTS: [(&str, &str, &str); 3] =
+    [("wire_number", "wires.detail.number", "24V-03"), ("reference_place", "printed.place", "102/C2"), ("description", "Description", "TO PSU")];
+
 /// The chip label of slot text `text`.
 pub(crate) fn slot_label(text: &str) -> String {
-    SLOT_TEXTS.iter().find(|(t, _, _)| *t == text).map_or_else(|| text.to_string(), |(_, l, _)| l.to_string())
+    SLOT_TEXTS.iter().chain(&ARROW_TEXTS).find(|(t, _, _)| *t == text).map_or_else(|| text.to_string(), |(_, l, _)| crate::text::label(l).to_string())
 }
 
 /// The sample slot text `text` draws in the builder.
-pub(crate) fn slot_sample(text: &str, prefix: &str) -> String {
+pub(crate) fn slot_sample(text: &str, prefix: &str, arrow: bool) -> String {
     if text == "tag" {
         let p = if prefix.trim().is_empty() { "K" } else { prefix.trim() };
         return format!("-{p}01");
     }
-    SLOT_TEXTS.iter().find(|(t, _, _)| *t == text).map_or_else(|| text.to_string(), |(_, _, s)| s.to_string())
+    let mut texts = (if arrow { &ARROW_TEXTS[..] } else { &[] }).iter().chain(&SLOT_TEXTS);
+    texts.find(|(t, _, _)| *t == text).map_or_else(|| text.to_string(), |(_, _, s)| s.to_string())
 }
 
 /// `g` moved by `d`.
@@ -192,7 +204,7 @@ impl Drawn for Draft {
                 at: s.at,
                 height: slot_height(&word),
                 rotation: s.rotation,
-                value: slot_sample(&word, &self.prefix),
+                value: slot_sample(&word, &self.prefix, self.is_arrow()),
                 halign: s.h,
                 valign: s.v,
                 width: None,
@@ -302,10 +314,13 @@ impl Draft {
             name: c.name.clone(),
             key: get(ecad_model::SymbolDefault::Key),
             prefix: get(ecad_model::SymbolDefault::Prefix),
+            letter_words: None,
             description: get(ecad_model::SymbolDefault::Description),
             rating: get(ecad_model::SymbolDefault::Rating),
             part: c.defaults.join == Some(ecad_model::Join::Part),
             has_polarity: c.defaults.has_polarity,
+            family: get(ecad_model::SymbolDefault::Family),
+            aliases: get(ecad_model::SymbolDefault::Aliases),
             shape: Shape { graphics: c.graphics.clone(), points: c.points.clone(), slots: c.slots.clone(), offers: Vec::new() },
             ..Draft::default()
         };
@@ -344,6 +359,7 @@ impl Draft {
     pub fn changed(&self) -> bool {
         self.shape != self.start
             || self.details() != self.start_details
+            || self.letter_words.is_some()
             || self.part != self.start_part
             || self.has_polarity != self.start_has_polarity
     }
@@ -488,6 +504,16 @@ impl Draft {
                 p.role = Some(ecad_model::PointRole::Output);
             }
         }
+    }
+
+    /// Whether it draws a reference arrow: its type says so. One is a drawing aid, so it has no tag, prefix or device texts.
+    pub fn is_arrow(&self) -> bool {
+        self.family == ecad_model::Word::word(ecad_model::SymbolFamily::References)
+    }
+
+    /// The texts it may have a slot for, in chip order, each with its label and its sample.
+    pub(crate) fn slot_choices(&self) -> &'static [(&'static str, &'static str, &'static str)] {
+        if self.is_arrow() { &ARROW_TEXTS } else { &SLOT_TEXTS }
     }
 
     /// The slot texts already used (greyed in the chips).
@@ -702,7 +728,14 @@ impl Draft {
     /// The defaults it saves.
     fn defaults(&self) -> BTreeMap<String, String> {
         let mut d = BTreeMap::new();
-        for (k, v) in [("key", &self.key), ("prefix", &self.prefix), ("description", &self.description), ("rating", &self.rating)] {
+        for (k, v) in [
+            ("key", &self.key),
+            ("prefix", &self.prefix),
+            ("description", &self.description),
+            ("rating", &self.rating),
+            ("family", &self.family),
+            ("aliases", &self.aliases),
+        ] {
             if !v.trim().is_empty() {
                 d.insert(k.to_string(), v.trim().to_string());
             }
@@ -762,6 +795,14 @@ impl Draft {
             .into_iter()
             .map(|p| Missing { item: p.item, text: p.text })
             .collect()
+    }
+
+    /// `params` with what its type letter stands for, when that was typed here and the symbol has a letter.
+    pub(crate) fn with_letter_words(&self, mut params: Value) -> Value {
+        if let Some(w) = self.letter_words.as_ref().filter(|_| !self.part && !self.prefix.trim().is_empty()) {
+            params["letter_words"] = json!(w.trim());
+        }
+        params
     }
 
     /// The JSON form's content fields (`name`, `key`, `graphics`, `points`, `slots`, `defaults`).

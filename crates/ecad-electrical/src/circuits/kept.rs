@@ -1,7 +1,9 @@
 //! The kept results and their update map: what an op reaches ([`Touch`]), and the results and indexes [`Kept`]
 //! re-evaluates.
 
+use super::load::Changed;
 use super::paths::Paths;
+use super::power_view::PowerView;
 use super::*;
 
 /// The count kinds' tallies, kept by [`Kept`] without a rescan.
@@ -10,6 +12,8 @@ pub struct Tally {
     pub bundling_unset: usize,
     pub no_device: usize,
     pub no_data: usize,
+    /// Wires with no rated current though their type gives amps, by what the type leaves unsaid.
+    pub unsaid: BTreeMap<(circuit::Unsaid, StyleRef, String), usize>,
     pub assumed: usize,
     pub no_current: usize,
     /// Panel wires with no volt drop, by each thing missing.
@@ -52,6 +56,10 @@ pub struct Touch {
     pub all_traces: bool,
     /// The rating table's own rows (bad rows, odd pairs) again.
     pub table: bool,
+    /// Potentials of which only the wire changed: its type, colour, size or look.
+    pub potentials: BTreeSet<ecad_model::PotentialId>,
+    /// Wires that take their type or size from another potential, or from one of those (`wires::given`).
+    pub rewired: BTreeSet<WireId>,
 }
 
 impl Touch {
@@ -69,6 +77,8 @@ impl Touch {
         self.all_results |= other.all_results;
         self.all_traces |= other.all_traces;
         self.table |= other.table;
+        self.potentials.extend(other.potentials);
+        self.rewired.extend(other.rewired);
     }
 
     /// Add what `ops` reach in `doc`: [`Touch::note`] for each of their effects.
@@ -132,10 +142,6 @@ impl Touch {
                 let protected_at = key.raw == defaults::wires::INCOMING_PROTECTED_AT.key;
                 self.all_results |= protected_at;
                 self.all_traces |= protected_at;
-                // A wire's size may be a minimum, of a potential its trace is then read to.
-                let minimums = key.raw == defaults::wires::MINIMUM_SIZES.key;
-                self.all_results |= minimums;
-                self.all_traces |= minimums;
             }
             // A page's properties are read by no rating row; a cable is written whole.
             Effect::Prop { object: ObjectRef::Page(_) | ObjectRef::Cable(_), .. } => {}
@@ -151,7 +157,7 @@ impl Touch {
                     self.table = true;
                 } else if *catalogue == wire::CATALOGUE.catalogue || *catalogue == ecad_model::StyleCatalogue::Cable {
                     self.styles.insert((*catalogue, (*id).clone()));
-                    // A wire type naming a potential reaches every wire of it.
+                    // A wire type reaches every wire of the potentials that name it.
                     if *catalogue == wire::CATALOGUE.catalogue {
                         self.all_results = true;
                     }
@@ -164,12 +170,27 @@ impl Touch {
                 self.table = true;
             }
             Effect::Settings { before, after } => {
-                if before.wiring.potentials != after.wiring.potentials {
+                if let Some(rewired) = before.rewired(after) {
+                    self.potentials.extend(rewired);
+                } else if before.wiring.potentials != after.wiring.potentials {
                     self.all_results = true;
                     self.all_traces = true;
                 }
             }
-            Effect::ConnectionPoint { id, .. } => net_of_connection_point(*id, self),
+            Effect::ConnectionPoint { id, before, after } => {
+                net_of_connection_point(*id, self);
+                // Its role and its label also tell how the other points of its device are crossed.
+                if let (Some(before), Some(after)) = (before, after)
+                    && (before.role, &before.label) != (after.role, &after.label)
+                    && let Some(c) = after
+                        .device()
+                        .filter(|c| !matches!(doc.devices().get(c).map(|d| &d.device_type), Some(ecad_model::DeviceType::TerminalStrip(_))))
+                {
+                    for (t, _) in doc.connection_points_of(c) {
+                        net_of_connection_point(t, self);
+                    }
+                }
+            }
             // A location box made or deleted.
             Effect::Aid { id, before: None, after: Some(aid) } | Effect::Aid { id, before: Some(aid), after: None } => {
                 if let Some(b) = aid.as_box() {
@@ -347,6 +368,11 @@ impl Kept {
                 Issue::BundlingUnset => t.bundling_unset = t.bundling_unset.saturating_sub(1),
                 Issue::NoDevice(false) => t.no_device = t.no_device.saturating_sub(1),
                 Issue::NoData => t.no_data = t.no_data.saturating_sub(1),
+                Issue::Unsaid(what, id, size) => {
+                    if let Some(n) = t.unsaid.get_mut(&(*what, id.clone(), size.clone())) {
+                        *n = n.saturating_sub(1);
+                    }
+                }
                 Issue::Assumed => t.assumed = t.assumed.saturating_sub(1),
                 Issue::NoCurrent => t.no_current = t.no_current.saturating_sub(1),
                 Issue::LoadUnchecked => {
@@ -377,6 +403,7 @@ impl Kept {
                 Issue::BundlingUnset => t.bundling_unset += 1,
                 Issue::NoDevice(false) => t.no_device += 1,
                 Issue::NoData => t.no_data += 1,
+                Issue::Unsaid(what, id, size) => *t.unsaid.entry((*what, id.clone(), size.clone())).or_default() += 1,
                 Issue::Assumed => t.assumed += 1,
                 Issue::NoCurrent => t.no_current += 1,
                 Issue::LoadUnchecked => {
@@ -498,10 +525,14 @@ impl Kept {
         self.unrated.len()
     }
 
-    /// Re-check what `touch` reaches on `doc` (the state after the ops), and with `power` (the
-    /// current from Power after them, when the load tree is kept) the wires of every net whose
-    /// current changed and their cables. Returns the subjects whose rows may have changed.
-    pub fn update(&mut self, doc: &Document, touch: &Touch, power: Option<std::sync::Arc<NetLoads>>) -> BTreeSet<RatedSubject> {
+    /// Let go of the currents from Power, for them to be updated in place: [`Kept::update`] takes them again.
+    pub(super) fn let_go_of_currents(&mut self) {
+        self.power = std::sync::Arc::default();
+    }
+
+    /// Re-check what `touch` reaches on `doc` (the state after the ops), and with `power` the wires, with their cables, of
+    /// every net whose current its last update changed. Returns the subjects whose rows may have changed.
+    pub fn update(&mut self, doc: &Document, touch: &Touch, power: Option<&PowerView>) -> BTreeSet<RatedSubject> {
         let doc = &Paths::new(doc);
         self.evaluated = 0;
         // The rating table is parsed again only when an op reaches it.
@@ -514,24 +545,15 @@ impl Kept {
             };
         }
         let mut loaded: BTreeSet<RatedSubject> = BTreeSet::new();
-        // Heat gives an enclosure another temperature.
-        let mut warmer = false;
-        if let Some(power) = power
-            && *power != *self.power
-        {
-            let conn = doc.connectivity();
-            for w in power.returns().changed(self.power.returns()) {
-                loaded.insert(RatedSubject::Wire(w));
-                loaded.extend(doc.cables_of(w).into_iter().map(RatedSubject::Cable));
-            }
-            for n in power.changed(doc, &self.power) {
-                for c in conn.net(n).into_iter().flat_map(|net| net.wires.iter()) {
-                    loaded.insert(RatedSubject::Wire(*c));
-                    loaded.extend(doc.cables_of(*c).into_iter().map(RatedSubject::Cable));
-                }
-            }
-            warmer = power.inside() != self.power.inside();
-            self.power = power;
+        let same = Changed::default();
+        let changed = power.map_or(&same, PowerView::changed);
+        if let Some(power) = power {
+            self.power = power.loads().clone();
+        }
+        let on_nets = changed.nets.iter().filter_map(|n| doc.connectivity().net(*n)).flat_map(|net| &net.wires);
+        for w in changed.back.iter().chain(on_nets) {
+            loaded.insert(RatedSubject::Wire(*w));
+            loaded.extend(doc.cables_of(*w).into_iter().map(RatedSubject::Cable));
         }
         let mut ctx = Context::with_boxes(doc, &self.boxes);
         ctx.set_power(self.power.clone());
@@ -556,7 +578,7 @@ impl Kept {
         let conn = doc.connectivity();
         let rated = !self.results.is_empty();
         for n in &touch.nets {
-            if let Some(net) = conn.net(*n).filter(|net| rated || net_rates_wires(doc, &ctx, net)) {
+            if let Some(net) = conn.net(*n).filter(|_| rated || net_rates_wires(doc, &ctx, *n)) {
                 for c in &net.wires {
                     retrace.insert(RatedSubject::Wire(*c));
                     for k in doc.cables_of(*c) {
@@ -572,7 +594,8 @@ impl Kept {
                 results.extend(set.iter().copied());
             }
         }
-        if warmer {
+        // Heat gives an enclosure another temperature.
+        if changed.inside {
             for (s, r) in self.results.range(RatedSubject::Wire(WireId(0))..=RatedSubject::Wire(WireId(u128::MAX))) {
                 if let RatedSubject::Wire(w) = s
                     && !r.locations.is_empty()
@@ -619,7 +642,9 @@ impl Kept {
         // Conductors in parallel share by the size and length of every one of them.
         let of_type = touch.styles.iter().filter(|(cat, _)| *cat == ecad_model::StyleCatalogue::Cable);
         let of_type = of_type.flat_map(|(_, id)| cable::users(doc, id)).map(RatedSubject::Cable);
-        for s in touch.retrace.iter().copied().chain(of_type) {
+        let rewired: Vec<RatedSubject> = touch.rewired.iter().copied().map(RatedSubject::Wire).collect();
+        results.extend(rewired.iter().copied());
+        for s in touch.retrace.iter().copied().chain(of_type).chain(rewired) {
             let wires = match s {
                 RatedSubject::Wire(w) => vec![w],
                 RatedSubject::Cable(k) => doc.cables().get(&k).into_iter().flat_map(|c| c.cores.iter().filter_map(|m| m.wire())).collect(),

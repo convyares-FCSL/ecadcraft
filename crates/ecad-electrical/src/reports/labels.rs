@@ -319,7 +319,7 @@ impl ReportModels {
             LabelKind::CableCores => self.core_labels(doc, scope),
             LabelKind::Cables => self.cable_labels(doc, scope),
             LabelKind::Terminals => self.terminal_labels(scope),
-            LabelKind::TerminalStrips => self.strip_labels(doc, scope),
+            LabelKind::TerminalStrips => self.strip_labels(scope),
             LabelKind::Devices => self.device_labels(doc, scope),
         }
     }
@@ -438,11 +438,11 @@ impl ReportModels {
         out
     }
 
-    fn strip_labels(&self, doc: &Document, scope: &Scope) -> Labels {
+    fn strip_labels(&self, scope: &Scope) -> Labels {
         let mut out = Labels::default();
         for s in self.strips.sorted().into_iter().filter(|s| scope.has(s.location.as_deref())) {
             match self.device(s.component).filter(|_| s.tagged) {
-                Some(d) => out.rows.push(tag_label(doc, d)),
+                Some(d) => out.rows.push(tag_label(d)),
                 None => out.unnamed += 1,
             }
         }
@@ -459,7 +459,7 @@ impl ReportModels {
                 unnamed += usize::from(drawn && scope.has(crate::locations::resolve(doc, *id).value.as_deref()));
             } else if let Some(r) = self.device(*id).filter(|r| scope.has(r.location.value.as_deref())) {
                 let place = r.location.value.as_deref();
-                keyed.push(((place.is_none(), place.map(designations::tree_key), natural_key(&r.tag), *id), tag_label(doc, r)));
+                keyed.push(((place.is_none(), place.map(designations::tree_key), natural_key(&r.tag), *id), tag_label(r)));
             }
         }
         keyed.sort_by(|a, b| a.0.cmp(&b.0));
@@ -467,9 +467,9 @@ impl ReportModels {
     }
 }
 
-/// The label of strip or device `d`: its tag, with its function and location as the project shows them on its tags.
-fn tag_label(doc: &Document, d: &super::DeviceRow) -> LabelRow {
-    let label = crate::locations::tag_alone(doc, &d.function, &d.location, &d.tag);
+/// The label of strip or device `d`: its tag after its function and location.
+fn tag_label(d: &super::DeviceRow) -> LabelRow {
+    let label = crate::locations::tag_alone(&d.function, &d.location, &d.tag);
     LabelRow {
         description: d.description.clone().unwrap_or_default(),
         ..LabelRow::new(LabelOf::Device { device: d.component }, label, d.location.value.as_deref())

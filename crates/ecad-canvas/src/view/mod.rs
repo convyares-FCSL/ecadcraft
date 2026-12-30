@@ -28,6 +28,7 @@ mod grips;
 pub mod i18n;
 mod list;
 pub mod measured;
+pub mod navigate;
 mod outline;
 mod paint;
 mod pictures;
@@ -232,6 +233,23 @@ impl CadApp {
         let e = self.session.cmdline(text).err()?.to_string();
         self.session.echo(e.as_str());
         Some(e)
+    }
+
+    /// Enter, as pressed on the page: the present prompt gets what was typed, or Enter itself.
+    pub fn enter(&mut self) {
+        typing::submit(self);
+    }
+
+    /// Ends the command, whatever it has taken so far; what was typed goes too.
+    pub fn end_command(&mut self) {
+        self.cmd.clear();
+        self.session.cancel();
+    }
+
+    /// Escape, as pressed on the page: what was typed goes, and the command takes back its last step or ends.
+    pub fn escape(&mut self) {
+        self.cmd.clear();
+        self.session.escape();
     }
 
     /// Answers the present prompt.

@@ -349,6 +349,7 @@ pub(crate) fn plan(
             not_used: false,
             heading: None,
             seat: None,
+            test_pulse: None,
             role: None,
         },
     });

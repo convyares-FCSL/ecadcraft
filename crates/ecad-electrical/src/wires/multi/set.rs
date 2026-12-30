@@ -197,7 +197,7 @@ pub struct Draft<'a> {
     doc: &'a Document,
     page: PageId,
     look: Look<'a>,
-    obstacles: Obstacles,
+    obstacles: &'a Obstacles,
 }
 
 /// A set worked out.
@@ -216,8 +216,9 @@ pub struct Drawn {
 }
 
 impl<'a> Draft<'a> {
-    pub fn new(doc: &'a Document, page: PageId, look: Look<'a>) -> Self {
-        Draft { doc, page, look, obstacles: Obstacles::of_page(doc, page) }
+    /// A set drawn on `page`, clear of its `obstacles`.
+    pub fn new(doc: &'a Document, page: PageId, look: Look<'a>, obstacles: &'a Obstacles) -> Self {
+        Draft { doc, page, look, obstacles }
     }
 
     /// What an end at `at` is on, the set being on the side of `toward`.
@@ -238,7 +239,7 @@ impl<'a> Draft<'a> {
         let far = to.map(|(p, _)| p).or(path.last().copied()).unwrap_or(first);
         let before = if to.is_some() { path.last() } else { path.len().checked_sub(2).and_then(|i| path.get(i)) }.copied();
         let end = if landing { self.hold(far, before) } else { Hold::default() };
-        let set = Set { wires: self.look.wires, spacing: self.look.spacing, step: step(self.doc), start: &start, end: &end, page: &self.obstacles };
+        let set = Set { wires: self.look.wires, spacing: self.look.spacing, step: step(self.doc), start: &start, end: &end, page: self.obstacles };
         let goal = onto(&end).unwrap_or(far);
         match to {
             Some((_, mouse)) => {

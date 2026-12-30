@@ -1,23 +1,24 @@
 //! Wire types: the `wire` catalogue's typed record.
 //!
-//! A wire type is a library entry a wire refers to: the potential it is the default for, its size,
-//! colours and insulation, its BOM part, its ferrule, its allowance, its datasheet rating and its drawn line.
-//! Every field is optional: an absent field inherits from the next layer (the standard, the
-//! built-in type, the catalogue's defaults).
+//! A wire type is the wire on the reel: its insulation, who makes it, its allowance, its temperatures, its drawn line, and
+//! the sizes it is made in, each with its colours, part numbers, figures and ferrule. It names no potential: a potential
+//! names its wire type. Every field is optional: an absent field inherits from the next layer (the standard, the built-in
+//! type, the catalogue's defaults).
 //!
 //! What the fields mean (how a wire's look and rating are worked out) is `ecad-electrical`'s
 //! (`styles::wire`, `rating`). Excluded: a wire's own overrides (`Wire`).
 
 #![deny(clippy::wildcard_enum_match_arm)]
 
+use ecad_merge_derive::Merge3;
 use serde::{Deserialize, Serialize};
 
 use crate::geometry::colour::ConductorColour;
-use crate::geometry::units::{Amps, Celsius, Metres, Mm};
+use crate::geometry::units::{Celsius, Metres, Mm};
 use crate::naming::text::Text;
 use crate::naming::web::WebAddress;
-use crate::objects::parts::PartLine;
-use crate::objects::wire::{Colours, WireSize};
+use crate::objects::styles::cable::CableVoltage;
+use crate::objects::styles::wire_sizes::WireSizes;
 
 crate::word_enum! {
     /// How a wire type's line (and a location box's outline) is drawn.
@@ -146,6 +147,20 @@ impl Serialize for LineColour {
     }
 }
 
+impl schemars::JsonSchema for LineColour {
+    fn inline_schema() -> bool {
+        true
+    }
+
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        "LineColour".into()
+    }
+
+    fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        schemars::json_schema!({"type": "string", "description": "wire (the insulation's colour), ink, or a 2-letter colour code", "maxLength": 8})
+    }
+}
+
 impl<'de> Deserialize<'de> for LineColour {
     fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         let text = String::deserialize(d)?;
@@ -156,18 +171,68 @@ impl<'de> Deserialize<'de> for LineColour {
     }
 }
 
+/// How a wire is drawn: its line, and its labels. Each part is its own to say; one left out is the next layer's.
+///
+/// A wire type has one, and a potential may say any part over its wire type's.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, schemars::JsonSchema, Merge3)]
+#[serde(deny_unknown_fields)]
+pub struct LineLook {
+    /// What the line is drawn in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line_colour: Option<LineColour>,
+    /// Continuous, dashed or dash-dot.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line_type: Option<LineType>,
+    /// Its thickness, 0.13 to 2.11 mm.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line_weight: Option<Mm>,
+    /// Which lines are labelled.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label_rule: Option<RouteLabels>,
+    /// How a label is drawn.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label_form: Option<RouteLabelForm>,
+}
+
+impl LineLook {
+    /// Whether it says nothing.
+    pub fn is_empty(&self) -> bool {
+        *self == LineLook::default()
+    }
+
+    /// The parts it says, as `(key, stored text)`.
+    pub fn entries(&self) -> Vec<(&'static str, String)> {
+        use crate::naming::words::Word;
+        let said = [
+            ("line_colour", self.line_colour.map(|v| v.word().to_string())),
+            ("line_type", self.line_type.map(|v| v.word().to_string())),
+            ("line_weight", self.line_weight.map(|v| v.0.to_string())),
+            ("label_rule", self.label_rule.map(|v| v.word().to_string())),
+            ("label_form", self.label_form.map(|v| v.word().to_string())),
+        ];
+        said.into_iter().filter_map(|(k, v)| Some((k, v?))).collect()
+    }
+}
+
+crate::word_enum! {
+    /// What a wire type's amps are for.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum AmpsAre {
+        /// Carried all day: what a check reads.
+        Continuous,
+        /// Carried for a short time only: shown, and read by no check.
+        Peak,
+    }
+}
+
 /// The longest part number, manufacturer or description.
 pub(crate) const MAX_PART_TEXT: usize = 64;
 
-/// A conductor's datasheet rating: shared by wire types and cable
-/// types.
+/// What a conductor stands, and what it is made of: shared by wire types and cable types.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ConductorRating {
-    /// The rated current at `rated_at`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub rated_current: Option<Amps>,
-    /// The ambient temperature the rated current is given at.
+    /// The ambient temperature the current it carries is given at.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rated_at: Option<Celsius>,
     /// The conductor's highest operating temperature.
@@ -186,53 +251,16 @@ impl ConductorRating {
     }
 }
 
-/// A field of a wire type's ferrule: its key on the type, and the key of the part field it is.
-macro_rules! ferrule {
-    ($key:literal) => {
-        (concat!("ferrule_", $key), $key)
-    };
-}
-
-/// The fields of a wire type's ferrule, in order: each one's key on the type (`ferrule_manufacturer_part_no`), and the key of its
-/// [`PartLine`] field.
-pub const FERRULE: [(&str, &str); 8] = [
-    ferrule!("manufacturer"),
-    ferrule!("manufacturer_part_no"),
-    ferrule!("supplier"),
-    ferrule!("supplier_part_no"),
-    ferrule!("description"),
-    ferrule!("datasheet"),
-    ferrule!("link"),
-    ferrule!("pack_size"),
-];
-
 /// A wire type: what a standard, a project or the built-in data says about one
 /// wire type. `None` inherits.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct WireType {
-    /// The potential this type is the default for (a row of the potentials table; one type per potential).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub potential: Option<crate::naming::id::PotentialId>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub size: Option<WireSize>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub colours: Option<Colours>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub insulation: Option<Insulation>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub line_colour: Option<LineColour>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub line_type: Option<LineType>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub line_weight: Option<Mm>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub label_rule: Option<RouteLabels>,
-    /// How its labels are drawn; left out when not set (the defaults say `project`).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub label_form: Option<RouteLabelForm>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub manufacturer_part_no: Option<Text<MAX_PART_TEXT>>,
+    /// How its wires are drawn.
+    #[serde(default, skip_serializing_if = "LineLook::is_empty")]
+    pub look: LineLook,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub manufacturer: Option<Text<MAX_PART_TEXT>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -252,11 +280,17 @@ pub struct WireType {
     /// Whether the BOM lists its wires; blank: as the BOM's setup says.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub on_bom: Option<bool>,
-    /// The ferrule its wires are ended with, one at each end that lands on a point: a consumable. Left out: none is bought.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub ferrule: Option<PartLine>,
     #[serde(default, skip_serializing_if = "ConductorRating::is_empty")]
     pub rating: ConductorRating,
+    /// Its rated voltage.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rated_voltage: Option<CableVoltage>,
+    /// What the amps of its sizes are for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub amps_are: Option<AmpsAre>,
+    /// The sizes it is made in.
+    #[serde(default, skip_serializing_if = "WireSizes::is_empty")]
+    pub sizes: WireSizes,
 }
 
 impl WireType {
@@ -270,15 +304,10 @@ impl WireType {
                 out.push((k, v));
             }
         };
-        put("potential", self.potential.as_ref().map(ToString::to_string));
-        put("size", self.size.map(|v| v.to_string()));
-        put("colours", self.colours.as_ref().map(ToString::to_string));
         put("insulation", self.insulation.map(|v| crate::naming::words::Word::word(v).to_string()));
-        put("line_colour", self.line_colour.map(|v| v.word().to_string()));
-        put("line_type", self.line_type.map(|v| crate::naming::words::Word::word(v).to_string()));
-        put("line_weight", self.line_weight.map(|v| v.0.to_string()));
-        put("label_rule", self.label_rule.map(|v| crate::naming::words::Word::word(v).to_string()));
-        put("manufacturer_part_no", self.manufacturer_part_no.as_ref().map(ToString::to_string));
+        for (key, v) in self.look.entries() {
+            put(key, Some(v));
+        }
         put("manufacturer", self.manufacturer.as_ref().map(ToString::to_string));
         put("datasheet", self.datasheet.as_ref().map(ToString::to_string));
         put("link", self.link.as_ref().map(ToString::to_string));
@@ -286,14 +315,15 @@ impl WireType {
         put("allowance", self.allowance.map(|v| v.0.to_string()));
         put("pack_size", (!self.pack_size.is_empty()).then(|| self.pack_size.to_string()));
         put("on_bom", self.on_bom.map(|v| crate::naming::words::flag_word(v).to_string()));
-        for (key, part) in FERRULE {
-            put(key, self.ferrule.as_ref().and_then(|f| f.text(part)));
-        }
-        put("rated_current", r.rated_current.map(|v| v.0.to_string()));
         put("rated_at", r.rated_at.map(|v| v.0.to_string()));
         put("max_temperature", r.max_temperature.map(|v| v.0.to_string()));
         put("material", r.material.map(|v| crate::naming::words::Word::word(v).to_string()));
         put("conductor_class", r.conductor_class.map(|v| crate::naming::words::Word::word(v).to_string()));
+        put("rated_voltage", self.rated_voltage.map(|v| v.to_string()));
+        put("amps_are", self.amps_are.map(|v| crate::naming::words::Word::word(v).to_string()));
+        for l in self.sizes.lines() {
+            put("sizes", Some(l.to_string()));
+        }
         out
     }
 }

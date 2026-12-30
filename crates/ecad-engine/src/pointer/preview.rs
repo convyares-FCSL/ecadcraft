@@ -7,6 +7,8 @@ use ecad_canvas::doc::color::Color as CColor;
 use ecad_canvas::doc::{Circle, Entity, EntityKind, Handle, Line, Text};
 use ecad_canvas::geom::{Vec2, Vec3};
 use ecad_model::Pt;
+use ecad_model::objects::wire::Colours;
+use ecad_model::palette::{Sheet, wire};
 
 use super::pick::{Capture, capture_at, pixel};
 
@@ -43,6 +45,23 @@ pub(crate) fn line_kind(a: Pt, b: Pt) -> EntityKind {
     EntityKind::Line(Line { a: v3(a), b: v3(b) })
 }
 
+/// A wire along `path` as a click would draw it, in `colours` on `sheet`: the first colour, and the second dashed over it.
+/// Colours that draw as no line of their own (three of them) give nothing.
+pub(crate) fn coloured_wire(s: &Session, path: &[Pt], colours: &Colours, sheet: &Sheet) -> Option<Vec<Entity>> {
+    let of = ecad_electrical::cables::words::wire_colours(colours, sheet)?;
+    let line = |a: Pt, b: Pt, c| {
+        let mut e = preview_entity(s, line_kind(a, b), CONNECTION_POINT_ACI);
+        e.common.color = CColor::True(crate::cables::draw::rgb(c));
+        e
+    };
+    let mut out: Vec<Entity> = path.windows(2).filter_map(|w| if let [a, b] = w { Some(line(*a, *b, of.solid)) } else { None }).collect();
+    if let Some(second) = of.dashes {
+        let (on, off) = (f64::from(wire::DASH_ON_MM), f64::from(wire::DASH_OFF_MM));
+        out.extend(ecad_electrical::cables::words::dash_segments(path, on, off).into_iter().map(|(a, b)| line(a, b, second)));
+    }
+    Some(out)
+}
+
 /// The "will attach" preview of a capture: a bold ring around the connection point. Its name is what the tool
 /// [`capture_says`].
 pub(crate) fn capture_preview(s: &Session, c: &Capture, aci: u8) -> Vec<Entity> {
@@ -57,10 +76,15 @@ pub(crate) fn capture_says(s: &Session, cursor: Vec2) -> Option<Says> {
 
 /// A preview text line (`ecad.preview-text`: 12 px high) at `at`, in ACI colour `aci`.
 pub(crate) fn preview_text(s: &Session, at: Pt, px: f64, value: String, aci: u8) -> Entity {
-    let text = Text {
+    preview_entity(s, preview_text_kind(at, PREVIEW_TEXT_PX * px, value), aci)
+}
+
+/// A line of text `height` high with its lower left at `at`.
+pub(crate) fn preview_text_kind(at: Pt, height: f64, value: String) -> EntityKind {
+    EntityKind::Text(Text {
         insert: v3(at),
         align_pt: None,
-        height: PREVIEW_TEXT_PX * px,
+        height,
         value,
         rotation: 0.0,
         width_factor: 1.0,
@@ -70,6 +94,5 @@ pub(crate) fn preview_text(s: &Session, at: Pt, px: f64, value: String, aci: u8)
         valign: Default::default(),
         backwards: false,
         upside_down: false,
-    };
-    preview_entity(s, EntityKind::Text(text), aci)
+    })
 }

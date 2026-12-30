@@ -48,11 +48,6 @@ pub(crate) fn rich(ui: &egui::Ui, s: impl Into<String>, style: ui_type::TypeStyl
     RichText::new(s).font(font(ui, style)).color(colour)
 }
 
-/// A hairline across the panel (between sections), from edge to edge of `full`.
-pub(crate) fn rule(ui: &mut egui::Ui, full: egui::Rangef) {
-    ecad_widgets::panel::hairline(ui, full);
-}
-
 /// The stable id (author id) of a section's header; its accessible name is its title.
 pub fn section_name(id: &str) -> String {
     format!("ecad.inspector.section.{id}")

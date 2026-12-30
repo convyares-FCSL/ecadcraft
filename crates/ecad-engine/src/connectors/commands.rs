@@ -364,6 +364,7 @@ pub(crate) fn place_half(
             ops.extend(l.ops.clone());
         }
         let label = if new { format!("Place connector {tag_text}") } else { format!("Add symbol to {tag_text}") };
+        let across = crate::wires::in_line::join_across(p, page, params.join_in_line, &mut ops)?;
         // The place proposes; a half's conflict may answer Half.
         let proposed = crate::symbols::draw::plan_place(p, &ops, modes, c, page, origin, starter.side()).map_err(CmdError::from)?;
         ops.extend(proposed.ops.iter().cloned());
@@ -402,6 +403,7 @@ pub(crate) fn place_half(
             connection_points,
             split,
             message,
+            joined_in_line: ecad_electrical::wires::cut_words::in_line(p.ledger.document(), &across),
             proposed,
         })
     })?;

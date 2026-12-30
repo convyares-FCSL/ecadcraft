@@ -175,9 +175,11 @@ pub fn classify(p: &Project, uid: u64, cursor: Vec2, aperture: f64, picked: Opti
         return connection_point(p, page, t, strip, Some(cap.connection_point));
     }
     let Some(h) = picked else { return t };
-    // A slot frame's part stands for the slot, through its symbol.
+    // A slot frame's part stands for the slot, through its symbol; a node overview's for the overview, through its point.
     let h = match map.get(h) {
-        Some(Mapped::DeviceReference(r)) if ecad_electrical::plc::draw::is_frame_rep(doc, r) => {
+        Some(Mapped::DeviceReference(r))
+            if ecad_electrical::plc::draw::is_frame_rep(doc, r) || ecad_electrical::plc::drawn_overview::is_overview(doc, r) =>
+        {
             doc.representations().get(&r).and_then(|x| x.items.first()).and_then(|i| map.item(*i)).unwrap_or(h)
         }
         // A T's dot, and the name at an open end, stand for the line that ends there.
@@ -326,6 +328,9 @@ pub fn classify(p: &Project, uid: u64, cursor: Vec2, aperture: f64, picked: Opti
                         Some(b) => format!("location box {}", ecad_electrical::locations::label_of(&b).0),
                         None if let Some(o) = ecad_electrical::locations::outlines::outline_values(doc, a) => {
                             format!("outline of {}", ecad_electrical::locations::outlines::device_words(doc, o.device))
+                        }
+                        None if let Some(node) = ecad_electrical::plc::drawn_overview::node_shown(doc, a) => {
+                            format!("overview of {}", ecad_electrical::locations::outlines::device_words(doc, node))
                         }
                         None => format!("reference {}", ecad_electrical::continuations::display_name(doc, a)),
                     };

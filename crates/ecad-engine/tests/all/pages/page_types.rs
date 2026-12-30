@@ -176,6 +176,78 @@ fn zones_off_draws_no_ticks_or_labels() {
     assert!(ecad_model::connectivity::wiring::place(&d, p1, ecad_model::Pt::new(100.0, 100.0)).is_some(), "references keep their zones");
 }
 
+/// A folder with no start number goes on from the page before it, whichever folder that page is in, by the step of Settings;
+/// alone too, when the page before keeps a number of its own.
+#[test]
+fn a_folder_with_no_start_number_is_numbered_on_from_the_page_before() {
+    let mut h = H::new(5408);
+    let mut pages = vec![h.first_page()];
+    for i in 2..=9 {
+        pages.push(page(&mut h, json!({"title": format!("p{i}")})));
+    }
+    let folder = |h: &mut H, name: &str, parent: Option<FolderId>| -> FolderId {
+        id(&h.run("newfolder", json!({"name": name, "parent": parent.map(|p| p.hex())})).unwrap(), "folder")
+    };
+    let first = folder(&mut h, "Front", None);
+    let panels = folder(&mut h, "Panels", None);
+    let doors = folder(&mut h, "Doors", Some(panels));
+    let lists = folder(&mut h, "Lists", None);
+    h.run("folderprops", json!({"folder": panels.hex(), "start": "200"})).unwrap();
+    // Two pages in no folder, one in Front, two in Panels, two in Doors inside it, two in Lists.
+    for (f, those) in [(first, 2..3), (panels, 3..5), (doors, 5..7), (lists, 7..9)] {
+        let those: Vec<String> = pages[those].iter().map(|p| p.hex()).collect();
+        one_tx(&mut h, "movepage", json!({"pages": those, "folder": f.hex()}));
+    }
+    let numbers = |h: &mut H| pages.iter().map(|p| number(h, *p)).collect::<Vec<_>>();
+    h.run("renumberpages", json!({})).unwrap();
+    assert_eq!(numbers(&mut h), ["1", "2", "3", "200", "201", "202", "203", "204", "205"]);
+    h.run("projectprops", json!({"page_number_step": 5})).unwrap();
+    h.run("renumberpages", json!({})).unwrap();
+    assert_eq!(numbers(&mut h), ["1", "6", "11", "200", "205", "210", "215", "220", "225"]);
+    h.run("pageprops", json!({"page": pages[6].hex(), "number": "300"})).unwrap();
+    h.run("renumberpages", json!({"folder": lists.hex()})).unwrap();
+    assert_eq!(numbers(&mut h)[6..], ["300", "305", "310"], "that folder alone");
+    // The folder before it has no page: the page before is the one that counts.
+    h.run("folderprops", json!({"folder": lists.hex(), "start": "400"})).unwrap();
+    let empty = folder(&mut h, "Spare", None);
+    h.run("folderprops", json!({"folder": empty.hex(), "start": "500"})).unwrap();
+    let last = folder(&mut h, "Notes", None);
+    h.run("movepage", json!({"page": pages[8].hex(), "folder": last.hex()})).unwrap();
+    h.run("renumberpages", json!({})).unwrap();
+    assert_eq!(numbers(&mut h)[7..], ["400", "405"]);
+    h.check();
+}
+
+/// Several pages move in the order given, one after another, and one undo takes them all back.
+#[test]
+fn several_pages_move_into_a_folder_in_one_step() {
+    let mut h = H::new(5409);
+    let mut pages = vec![h.first_page()];
+    for i in 2..=6 {
+        pages.push(page(&mut h, json!({"title": format!("p{i}")})));
+    }
+    let f: FolderId = id(&h.run("newfolder", json!({"name": "Power"})).unwrap(), "folder");
+    h.run("movepage", json!({"pages": [pages[0].hex(), pages[5].hex()], "folder": f.hex()})).unwrap();
+    let order = |h: &mut H| {
+        let d = h.doc();
+        d.page_order().iter().map(|p| (pages.iter().position(|x| x == p).unwrap(), d.pages()[p].folder == Some(f))).collect::<Vec<_>>()
+    };
+    let was = order(&mut h);
+    one_tx(&mut h, "movepage", json!({"pages": [pages[4].hex(), pages[1].hex(), pages[4].hex()], "folder": f.hex(), "index": 2}));
+    let inside: Vec<usize> = order(&mut h).into_iter().filter(|(_, x)| *x).map(|(i, _)| i).collect();
+    assert_eq!(inside, [0, 4, 1, 5]);
+    h.run("u", Value::Null).unwrap();
+    assert_eq!(order(&mut h), was);
+    // Where they already are, nothing is recorded; without a folder, or with none named, they are refused.
+    let head = h.head();
+    assert_eq!(h.run("movepage", json!({"pages": [pages[0].hex(), pages[5].hex()], "folder": f.hex()})).unwrap()["changed"], false);
+    refused(&mut h, "movepage", json!({"pages": [pages[0].hex(), pages[5].hex()], "index": 1}));
+    refused(&mut h, "movepage", json!({"pages": [], "folder": f.hex()}));
+    refused(&mut h, "movepage", json!({"folder": f.hex()}));
+    assert_eq!(h.head(), head);
+    h.check();
+}
+
 #[test]
 fn renumber_pages_numbers_each_folder_from_its_start() {
     let mut h = H::new(5407);
@@ -834,14 +906,14 @@ fn num_renumber_one_folder_and_runs_without_a_start() {
     assert_eq!(number_json(&mut h, p[2]), "100");
     assert_eq!(number_json(&mut h, p[3]), "101");
     assert_eq!(number_json(&mut h, p[4]), "5", "folder B untouched");
-    // All: the sub-folder (no start) runs on in A's run; B (no start, no folder containing it with
-    // one) in the book's run from 1.
+    // All: the sub-folder (no start) runs on in A's run; B (no start) goes on
+    // from the page before it, the last of A's.
     h.run("renumberpages", json!({})).unwrap();
     let n: Vec<String> = p.iter().map(|x| number_json(&mut h, *x)).collect();
     assert_eq!(&n[..2], ["1", "2"], "loose pages: the book's run from 1: {n:?}");
     assert_eq!(&n[2..4], ["100", "101"], "{n:?}");
     assert_eq!(&n[6..8], ["102", "103"], "the sub-folder counts in A's run: {n:?}");
-    assert!(n[4..6].iter().all(|x| x.parse::<u32>().is_ok_and(|v| v < 100)), "B in the book's run: {n:?}");
+    assert_eq!(&n[4..6], ["104", "105"], "B on from the page before: {n:?}");
 }
 
 /// Schematic holding more pages than fit before Terminal's start skips Terminal's
@@ -1107,8 +1179,7 @@ fn wire_colours_show_only_wire_types_in_use() {
         t.iter().filter(|x| x.contains(" · ")).filter(|x| x.contains("mm²") || x.contains("blue") || x.contains("black")).collect();
     assert_eq!(lines.len(), 1, "one wire type in use: {t:?}");
     assert!(lines[0].contains("24"), "{lines:?}");
-    let rows = styles(&mut h, "wire");
-    assert!(rows.len() > 2, "more wire types exist than are listed");
+    assert!(h.doc().settings().wiring.potentials.len() > 2, "more potentials have a wire than are listed");
     // Remove the wire (undo its transaction): the legend empties.
     h.activate(sch);
     let _ = w;
@@ -1394,11 +1465,14 @@ fn hundreds_of_wire_types_in_use_are_bounded() {
                 .collect();
             h.points_at(&ends);
         }
-        let style = h.s.execute("setstyle", &json!({"catalogue": "wire", "new": true, "name": format!("C{i}"), "copy_of": "dc24", "fields": {"colours": "BU", "size": format!("{}.5", i)}})).unwrap();
+        let style = h.s.execute("setstyle", &json!({"catalogue": "wire", "new": true, "name": format!("C{i}"), "copy_of": "panel"})).unwrap();
         let (x, y) = at(i);
         let w = h.s.execute("wire", &json!({"points": [[x, y], [x + 10.0, y]]})).unwrap();
         let set = h.s.execute("wiretype", &json!({"wire": s(&w["wire"]), "value": s(&style["id"])})).unwrap();
         assert_eq!(set["changed"], true, "wire {i} takes its wire type: {set}");
+        for (key, value) in [("colours", "BU".to_string()), ("size", format!("{}.5", i % 240))] {
+            h.s.execute("setprop", &json!({"wire": s(&w["wire"]), "key": key, "value": value})).unwrap();
+        }
         if i % 50 == 49 {
             h.check();
         }
@@ -1406,7 +1480,7 @@ fn hundreds_of_wire_types_in_use_are_bounded() {
     ecad_model::document::ledger::set_verify_every(1);
     h.check();
     let lines = ecad_electrical::pages::front::wire_lines(&h.doc()).len();
-    // One line per wire type in use, up to the legend's bound of 24 lines.
+    // One line per size and colour in use, up to the legend's bound of 24 lines.
     assert_eq!(lines, 24, "the wire-colour legend stops at its bound");
     let t = gen_texts(&mut h, cover);
     assert!(t.len() < 2_000, "the cover is bounded: {}", t.len());

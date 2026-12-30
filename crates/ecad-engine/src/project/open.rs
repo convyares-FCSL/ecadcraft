@@ -101,6 +101,7 @@ impl Project {
                 sheet: &ecad_model::palette::sheet::PAPER,
                 extras: Default::default(),
                 show_points: true,
+                join_in_line: None,
                 view_settings: crate::cables::views::Settings::none(),
                 said_not_remembered: false,
                 keep_open: false,
@@ -128,6 +129,8 @@ impl Project {
             indexes: super::parts::Indexes {
                 tag_high: ecad_electrical::devices::tags::TagHigh::default(),
                 designation_uses: ecad_electrical::locations::designations::Uses::default(),
+                facing: Default::default(),
+                obstacles: Default::default(),
             },
             defaults: super::parts::Defaults::default(),
             asks: super::parts::AppAsks {
@@ -146,6 +149,7 @@ impl Project {
                 author: Author::User,
                 tx_budget: None,
                 dry_run: false,
+                reply_only: false,
                 control: crate::agent::control::Control::default(),
             },
         }));
@@ -222,6 +226,7 @@ impl Project {
                 sheet: &ecad_model::palette::sheet::PAPER,
                 extras: Default::default(),
                 show_points: true,
+                join_in_line: None,
                 view_settings: crate::cables::views::Settings::none(),
                 said_not_remembered: false,
                 keep_open: false,
@@ -249,6 +254,8 @@ impl Project {
             indexes: super::parts::Indexes {
                 tag_high: ecad_electrical::devices::tags::TagHigh::starting_at(tag_high),
                 designation_uses: ecad_electrical::locations::designations::Uses::default(),
+                facing: Default::default(),
+                obstacles: Default::default(),
             },
             defaults: super::parts::Defaults::default(),
             asks: super::parts::AppAsks {
@@ -267,6 +274,7 @@ impl Project {
                 author: Author::User,
                 tx_budget: None,
                 dry_run: false,
+                reply_only: false,
                 control: crate::agent::control::Control::default(),
             },
         }));
@@ -420,6 +428,7 @@ impl Project {
                 sheet: &ecad_model::palette::sheet::PAPER,
                 extras: Default::default(),
                 show_points: true,
+                join_in_line: None,
                 view_settings: crate::cables::views::Settings::none(),
                 said_not_remembered: false,
                 keep_open: false,
@@ -447,6 +456,8 @@ impl Project {
             indexes: super::parts::Indexes {
                 tag_high: ecad_electrical::devices::tags::TagHigh::starting_at(std::mem::take(&mut o.tag_high)),
                 designation_uses: ecad_electrical::locations::designations::Uses::default(),
+                facing: Default::default(),
+                obstacles: Default::default(),
             },
             defaults: super::parts::Defaults::default(),
             asks: super::parts::AppAsks {
@@ -465,6 +476,7 @@ impl Project {
                 author: Author::User,
                 tx_budget: None,
                 dry_run: false,
+                reply_only: false,
                 control: crate::agent::control::Control::default(),
             },
         }));

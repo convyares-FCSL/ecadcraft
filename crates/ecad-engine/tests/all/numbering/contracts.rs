@@ -713,7 +713,7 @@ fn issue_with_finalise_writes_nothing_when_the_issue_is_refused_and_undoes_in_on
     let head = h.head();
     h.s.execute("issuerevision", &json!({"provisional": "finalise"})).unwrap();
     assert_eq!(h.head(), head + 1, "Finalise and the issue are one transaction");
-    assert_eq!(h.p(|p| p.ledger.log().last().map(|t| t.label.clone())).as_deref(), Some("Issue Rev 1"), "one history entry");
+    assert_eq!(h.p(|p| p.ledger.log().last().map(|t| t.label.clone())).as_deref(), Some("Issue Rev 1: First"), "one history entry");
     let ops = h.p(|p| p.ledger.log().last().map(|t| t.ops.clone()).unwrap_or_default());
     assert!(
         ops.iter().any(|o| matches!(o, ecad_model::Op::NameVersion { name, at, .. }

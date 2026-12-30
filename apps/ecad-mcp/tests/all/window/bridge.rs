@@ -683,7 +683,7 @@ fn an_agent_restore_over_the_persons_steps_is_refused_and_over_its_own_works() {
     a.exec(&mut h, "wire", wire(10.0));
     let before = log_len(&mut h);
     let e = a.exec_refused(&mut h, "restore", json!({"seq": start}));
-    assert_eq!(e, ecad_engine::agent::gate::not_own_step(start + 2, "Wire"), "the person's #{} is in the way", start + 2);
+    assert_eq!(e, ecad_engine::agent::gate::not_own_step(start + 2, "Wire on page 1"), "the person's #{} is in the way", start + 2);
     assert_eq!(log_len(&mut h), before, "nothing recorded");
     assert_eq!(conductors(&mut h), 3);
     // Back to just before the agent's own last wire: only its own step is taken back.
@@ -1447,9 +1447,11 @@ fn an_agent_write_waits_five_seconds_then_is_refused_while_the_person_draws_a_wi
     assert!(m.contains("Refused: the designer is in the middle of WIRE; nothing was changed. Try again when they finish."), "{m}");
     assert_eq!(live.log(), before, "history unchanged");
     assert!(live.h.state().cad.session.running.as_ref().is_some_and(|r| r.id.eq_ignore_ascii_case("wire")), "the person's WIRE was not interrupted");
-    // The person finishes; the agent's next write runs.
-    live.h.key_press(eframe::egui::Key::Escape);
-    live.h.run_steps(3);
+    // The person takes back the point given and leaves the tool; the agent's next write runs.
+    for _ in 0..2 {
+        live.h.key_press(eframe::egui::Key::Escape);
+        live.h.run_steps(3);
+    }
     assert!(live.h.state().cad.session.running.is_none());
     a.wire(&mut live, 5.0);
     assert_eq!(live.log().last().unwrap().author, agent_author());

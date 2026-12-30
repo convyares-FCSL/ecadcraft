@@ -150,7 +150,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, v: &Picked, writable: bool) {
 /// What the device's Images section shows.
 pub struct DeviceImages {
     device: DeviceId,
-    images: Vec<ImagePreview>,
+    pub(crate) images: Vec<ImagePreview>,
     /// The project's other images, by name.
     others: Vec<(ImageId, String)>,
 }
@@ -180,7 +180,7 @@ pub(crate) fn device_section(ui: &mut egui::Ui, folded: &mut w::Folds, full: egu
     let mut act = None;
     let own = || v.images.iter().map(|i| i.image);
     let count = if v.images.is_empty() { String::new() } else { v.images.len().to_string() };
-    w::section(ui, folded, full, SECTION, tr!("library.images.tab"), &count, v.images.is_empty(), |ui| {
+    w::section(ui, folded, full, SECTION, tr!("library.images.tab"), &count, false, |ui| {
         for (n, i) in v.images.iter().enumerate() {
             if let Some(p) = &i.picture {
                 large_picture(ui, p, &i.name, PICTURE_H);

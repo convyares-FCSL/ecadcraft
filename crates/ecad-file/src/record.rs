@@ -22,7 +22,7 @@ use crate::records;
 /// format goes by unseen.
 ///
 /// What the records hold, field by field, is in `docs/reference/file-format.md`.
-pub const SCHEMA_VERSION: u64 = 16;
+pub const SCHEMA_VERSION: u64 = 17;
 
 /// Longest string in a record (1 MiB).
 pub const MAX_STRING: usize = 1 << 20;
@@ -161,6 +161,18 @@ pub fn bytes(tx: &m::Transaction, names: &mut Names) -> Result<Vec<u8>, FileErro
 /// The bytes are not a value, or use a name that is not known.
 pub fn value(bytes: &[u8], names: &Names) -> Result<Value, FileError> {
     compact::read(bytes, names).map_err(|e| FileError::NotARecord(e.to_string()))
+}
+
+/// When the step in `bytes` was made; the rest of the record is passed over.
+///
+/// # Errors
+/// The bytes are not a value, or use a name that is not known.
+pub(crate) fn time_ms(bytes: &[u8], names: &Names) -> Result<Option<u64>, FileError> {
+    #[derive(Deserialize)]
+    struct Time {
+        time_ms: Option<u64>,
+    }
+    compact::read::<Time>(bytes, names).map(|t| t.time_ms).map_err(|e| FileError::NotARecord(e.to_string()))
 }
 
 /// `tx` as the file records it: what [`decode_tx`] gives for its record.

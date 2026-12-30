@@ -18,7 +18,7 @@ use serde::{Deserialize, Serialize};
 use crate::commands::input::{Command, Typed};
 use crate::commands::{in_any_page, in_project};
 use ecad_electrical::commands::input::{Said, nullable};
-use ecad_model::look::{Shown, TextKind};
+use ecad_model::look::{ShowAs, ShownText};
 
 /// The commands of this module with a typed input.
 pub(crate) const TYPED: &[Typed] = &[Typed::of::<Showtext>(), Typed::of::<Hiddentext>(), Typed::of::<Showwireorder>()];
@@ -36,17 +36,19 @@ pub(crate) fn specs() -> Vec<CommandSpec> {
 
 // ---------------------------------------------------------------- showtext
 
-/// Whether a kind of text is shown, at one level: a symbol, a device, a wire, a cable or a page (at most one of them; none
-/// is the project). Null inherits.
+/// Whether a text is shown, at one level: a symbol, a device, a wire, a cable or a page (at most one of them; none
+/// is the project). Null inherits. Whether the tag is printed alone or with its function and location is the default
+/// `text.tag.form`, set at a symbol, a page or the project with `setdefault`.
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ShowtextParams {
-    /// The kind.
-    pub kind: TextKind,
-    /// Shown (yes), hidden (no) or once per run (first, tag only), or null to inherit.
+    /// The text.
+    pub kind: ShownText,
+    /// Shown (yes), hidden (no), once per run (first, tag only) or where the page or the box says another (differs, location
+    /// and function only), or null to inherit.
     #[serde(deserialize_with = "nullable")]
-    #[schemars(required, with = "ecad_electrical::commands::input::OrNull<Said<Shown>>")]
-    pub show: Option<Option<Said<Shown>>>,
+    #[schemars(required, with = "ecad_electrical::commands::input::OrNull<Said<ShowAs>>")]
+    pub show: Option<Option<Said<ShowAs>>>,
     /// A symbol of a device.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub representation: Option<RepresentationId>,
@@ -65,8 +67,8 @@ pub struct ShowtextParams {
 }
 
 impl ShowtextParams {
-    /// A `showtext` call for `kind` with `show` (null inherits), at the project level until a target is set.
-    pub fn new(kind: TextKind, show: Option<Shown>) -> ShowtextParams {
+    /// A `showtext` call for text `kind` with `show` (null inherits), at the project level until a target is set.
+    pub fn new(kind: ShownText, show: Option<ShowAs>) -> ShowtextParams {
         ShowtextParams { kind, show: Some(show.map(Said)), representation: None, device: None, wire: None, cable: None, page: None }
     }
 }
@@ -96,8 +98,8 @@ pub struct ShowtextReply {
     pub level: ShowLevelWord,
     /// The level's object: the symbol, device, wire or page (null: the project).
     pub target: Option<String>,
-    /// The kind.
-    pub kind: TextKind,
+    /// The text.
+    pub kind: ShownText,
     /// The visibility set (null: inherits).
     pub show: Option<String>,
     /// Whether anything changed.
@@ -117,7 +119,7 @@ impl Request for Showtext {
 impl Command for Showtext {
     fn run(params: ShowtextParams, s: &mut Session) -> Result<ShowtextReply, CmdError> {
         let kind = params.kind;
-        let show = params.show.flatten().map(|s| s.0.word().to_string());
+        let show = params.show.flatten().map(|s| s.0);
         let target = ShowTarget {
             representation: params.representation,
             component: params.device,
@@ -128,8 +130,8 @@ impl Command for Showtext {
         in_project(s, |p, pg, _| {
             let doc = p.ledger.document();
             let level = rules::show_level(doc, &target)?;
-            let ops = rules::show_ops(doc, level, kind, show.as_deref())?;
-            let label = rules::show_label(doc, level, kind, show.as_deref());
+            let ops = rules::show_ops(doc, level, kind, show)?;
+            let label = rules::show_label(doc, level, kind, show);
             let changed = !ops.is_empty();
             if changed {
                 p.apply_edit(pg, Showtext::ID, &label, ops)?;
@@ -142,7 +144,7 @@ impl Command for Showtext {
                 ShowLevel::Page(pg) => (ShowLevelWord::Page, Some(pg.hex())),
                 ShowLevel::Project => (ShowLevelWord::Project, None),
             };
-            Ok(ShowtextReply { level, target, kind, show, changed })
+            Ok(ShowtextReply { level, target, kind, show: show.map(|s| s.word().to_string()), changed })
         })
     }
 }

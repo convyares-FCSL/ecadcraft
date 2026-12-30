@@ -21,7 +21,7 @@ drawn so far.
 whose points are `A` and `B`: `-F01 has no poles marked: ECAD can't tell what it protects. Is it fed at A, with B to the load?`
 
 **To put it right.** Press **Yes, mark them** when the row has it right, or **Other way round**. The row offers the usual pairs: `13` with
-`14`, `IN1` with `OUT1`, else the points two by two in order. For anything else set **Side** for each point in **Properties ▸ Symbol ▸
+`14`, `IN1` with `OUT1`, else the points two by two in order. For anything else set **Side** for each point in **Symbol properties ▸
 Connection points**. Points with no such pair of numbers go together in order, the first that is fed with the first to the load. To
 have it right for every copy, edit the symbol: the builder asks for its poles.
 
@@ -78,7 +78,7 @@ A motor has a row when:
 - *A device on a drive, a soft starter or an inverter.* What comes out of it is not the supply before it, so the way back ends there
   and nothing is compared, also when a bypass contactor leads round it to the lines. Any device that ECAD does not know the
   inside of counts as one when it is on the way, on a net that has no potential. Where such a device only takes its
-  supply, set the point's **Side** to the supply side in **Properties ▸ Symbol ▸ Connection points**, and it no longer does.
+  supply, set the point's **Side** to the supply side in **Symbol properties ▸ Connection points**, and it no longer does.
 - *The star of a star-delta starter.* The motor is compared with the lines before the contactors, at the voltage between them,
   never with what a winding sees while it starts in star.
 - *What a transformer or a power supply gives,* unless the wires after it name a potential with a supply of its own.
@@ -124,7 +124,7 @@ wires are not judged.
 
 - *An auxiliary contact.* Only what is on a breaker's or fuse's own poles is behind it. A wire on its auxiliary contact (`13`–`14`,
   `21`–`22`, `95`–`96`) is sized for the device that feeds the contact, however large the breaker the contact is part of. Which points
-  are the poles' is each point's **Side** in **Properties ▸ Symbol ▸ Connection points**, set when the symbol is placed, not its number.
+  are the poles' is each point's **Side** in **Symbol properties ▸ Connection points**, set when the symbol is placed, not its number.
 - *A DC power supply that feeds breakers only.* It limits its own current, so a wire from it may be sized for the breakers it
   feeds: their In added up, never more than the output current. All of these must hold, else the output current counts:
   - all that the wire feeds, through terminals and branches, is breakers, fuses, fuse banks or electronic circuit protectors, each with its rating typed. A
@@ -139,7 +139,9 @@ wires are not judged.
   [Fed by two protective devices](#fed-by-two-protective-devices).
 - *Wires in parallel.* Wires between the same two places share the current: by their size and length when those are known
   for every one, else equally, and the row then says so. The same two places are the same two points, the clamps of one
-  terminal, or the + outputs of one supply. Terminals joined by a jumper bar are different places.
+  terminal, or the + outputs of one supply. Terminals joined by a jumper bar are different places. Where two of them run between the
+  same two points, as with [cables side by side](../cables.md#cables-side-by-side), and a size or length is missing, no share is
+  known, and each is sized for the whole current.
 
 - *The way back, 0V or N.* It is sized for the circuits whose return it is, all those with a load past it seen from the supply:
   - of one circuit, the In of its breaker or fuse. A load with none before it counts what the supply gives;
@@ -444,12 +446,19 @@ that gives it a current to be sized for: a protective device, a DC power supply,
 **What it leaves out.** A project that rates no wire or cable has no row. Nor is a wire counted that comes from none of these, a
 custom wire, or a cable with no rating.
 
-**Fine.** A wire from the 10 A transformer `-T01` of a type with **Rated current** 16 A: it is compared, 16 A with 10 A. **Not
-fine.** The same wire of a type with no rated current, in a project that rates its other wires: `1 wire or cable has no rating
+**Fine.** A wire from the 10 A transformer `-T01` of a size with 16 A in its wire type: it is compared, 16 A with 10 A. **Not
+fine.** The same wire of a type with no sizes, in a project that rates its other wires: `1 wire or cable has no rating
 data`.
 
-**To put it right.** Type the **Rated current** of the wire type, choose a rating table that has the size, or rate the wire by
-hand.
+A wire whose type lacks what its amps rest on is in a row of its own, one for each wire type and size, that names the blank:
+
+- no amps for the size: `Panel wire gives no amps for 2.5 mm²: wires with no rated current 4`;
+- peak amps only, or whether they are continuous not said. A motor lead's 20 A peak says nothing of the 9 A it carries all day;
+- the temperature the amps are for, or the highest the conductor may reach. Both are in the factor for the panel's temperature: 27 A
+  at 30 °C in a 70 °C wire is 27 × √((70 − 40) / (70 − 30)) = 27 × 0.87 = 23.5 A in a panel at 40 °C, and with either blank no figure can be had.
+
+**To put it right.** Give the size its amps and the wire type what they are for ([Wire types](../styles.md#wire-types)), choose a rating
+table that has the size, or rate the wire by hand.
 
 **Settings.** The wire types and the rating table, in **Settings ▸ Standards**.
 
@@ -545,7 +554,8 @@ too.
 **What it means.** The volt drop of these is not known, so a run that is too long stays unseen.
 
 **The rule.** One row for each thing that is missing, with the number of wires, and another with the number of cables: the length,
-the load's current, the size, a rating table or its resistance, a potential or its supply. Sizes above 16 mm² are counted here,
+the load's current, the size, a cable's rating table or its resistance, a wire's resistance or highest temperature in its wire type, a potential or its
+supply. Sizes above 16 mm² are counted here,
 as they are not worked out. The whole list, with what to do, is under [Volt drop](../circuits.md#volt-drop).
 
 **What it leaves out.** Wires and cables with no rating data and no length. Returns and earths, which are counted with their line. A
@@ -554,7 +564,7 @@ cable that has a row of its own for what it lacks.
 **Fine.** -W01 with a length, a size the table has a resistance for, a load and a supply. **Not fine.** Three with no length: `Cables
 with no volt drop, no length: 3`.
 
-**To put it right.** Fill in what the row names. If you do not check the volt drop of panel wires, ignore the row.
+**To put it right.** Fill in what the row names; a wire's resistance is in the size of its [wire type](../styles.md#wire-types). If you do not check the volt drop of panel wires, ignore the row.
 
 **Settings.** **Rating table** in **Defaults ▸ Rating**.
 

@@ -226,7 +226,7 @@ fn a_stock_length_is_for_what_is_counted_in_metres() {
     }
 }
 
-/// Two wires of a type that names a ferrule take four, a third of another type that names the same one two more: one row
+/// Two wires of a size with a ferrule take four, a third of another type whose size has the same one two more: one row
 /// among the Consumables. A cable's core adds none, nor does a line with a free end, and nothing is asked for.
 #[test]
 fn a_wire_types_ferrule_is_a_consumable_one_to_each_end_on_a_point() {
@@ -240,22 +240,27 @@ fn a_wire_types_ferrule_is_a_consumable_one_to_each_end_on_a_point() {
     wire(&mut h, 60.0, "0V");
     let checks = |h: &mut H| h.run("checks", json!({})).unwrap()["checks"].clone();
     let asked = checks(&mut h);
-    let ferrule = |h: &mut H, of: &str, pn: Value| {
+    for name in ["Plus wire", "Minus wire"] {
+        h.run("setstyle", json!({"catalogue": "wire", "new": true, "name": name})).unwrap();
+    }
+    h.change_potential("24V", &json!({"wire_type": "Plus wire"})).unwrap();
+    h.change_potential("0V", &json!({"wire_type": "Minus wire"})).unwrap();
+    let ferrule = |h: &mut H, of: &str| {
         // The whole part in one call.
-        let fields = json!({
-            "ferrule_manufacturer": "Generic", "ferrule_manufacturer_part_no": pn, "ferrule_supplier": "Example Supplies", "ferrule_supplier_part_no": "EX-1005",
-            "ferrule_description": "Ferrule 0.5 mm², white, with an insulating collar", "ferrule_pack_size": 100,
+        let part = json!({
+            "manufacturer": "Generic", "manufacturer_part_no": "FE-1", "supplier": "Example Supplies", "supplier_part_no": "EX-1005",
+            "description": "Ferrule 0.5 mm², white, with an insulating collar", "pack_size": 100,
         });
-        h.run("setstyle", json!({"catalogue": "wire", "id": of, "fields": fields})).unwrap();
+        h.run("wiresize", json!({"wire_type": of, "size": "0.5", "ferrule": part})).unwrap();
     };
     let row = |h: &mut H| {
         let rows: Vec<BomRow> = bom(h, Group::Location).into_iter().filter(|r| r.manufacturer_part_no.as_deref() == Some("FE-1")).collect();
         assert_eq!(rows.len(), 1, "{rows:?}");
         (rows[0].qty_text(), rows[0].order_printed().english(), rows[0].consumable())
     };
-    ferrule(&mut h, "dc24", json!("FE-1"));
+    ferrule(&mut h, "Plus wire");
     assert_eq!(row(&mut h), ("4".into(), "1 pack of 100".into(), true));
-    ferrule(&mut h, "dc0", json!("FE-1"));
+    ferrule(&mut h, "Minus wire");
     assert_eq!(row(&mut h).0, "6");
     let cells = h.cfg(|p| p.reports().bom_table_with(Group::Location, BomView::default(), true));
     assert!(cells.rows.iter().flatten().all(|c| !c.flag.as_ref().is_some_and(|f| f.contains("location"))), "no location is missing");
@@ -265,12 +270,8 @@ fn a_wire_types_ferrule_is_a_consumable_one_to_each_end_on_a_point() {
     assert_eq!(row(&mut h).0, "6", "a line with a free end is no wire yet");
     h.run("cableadd", json!({"wires": [first]})).unwrap();
     assert_eq!(row(&mut h).0, "4", "a core is no wire to end with one");
-    for of in ["dc24", "dc0"] {
-        let clear = json!({
-            "ferrule_manufacturer": null, "ferrule_manufacturer_part_no": null, "ferrule_supplier": null, "ferrule_supplier_part_no": null,
-            "ferrule_description": null, "ferrule_pack_size": null,
-        });
-        h.run("setstyle", json!({"catalogue": "wire", "id": of, "fields": clear})).unwrap();
+    for of in ["Plus wire", "Minus wire"] {
+        h.run("wiresize", json!({"wire_type": of, "size": "0.5", "ferrule": null})).unwrap();
     }
     assert_eq!(bom(&mut h, Group::Part).iter().filter(|r| r.consumable()).count(), 0);
 }

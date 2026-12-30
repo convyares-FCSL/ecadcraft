@@ -107,8 +107,8 @@ impl DocumentOwner for Project {
             self.events.record(EventKind::NoChange, Some(c.command), head, Some(page), "");
             return Verdict::Accept;
         }
-        // The step's label: the edit's own, else the command's name (a grip edit by what it did: MOVE, STRETCH).
-        let label = t.label.map_or_else(|| c.command.trim_start_matches("grip.").to_ascii_uppercase(), str::to_string);
+        // The step's label: the edit's own, else the command's words (a grip edit by what it did: Move, Stretch).
+        let label = t.label.map_or_else(|| ecad_electrical::commands::step_words::drawing(c.command), str::to_string);
         // No drawing while an agent has control, or a past state or a sample is shown read-only: the drawing goes back as it was.
         if let Some((kind, m)) = self.write_refusal() {
             self.restore(pg, c.uid, page);
@@ -130,12 +130,13 @@ impl DocumentOwner for Project {
             rep: *rep,
             before: [None, None],
         }));
+        let recorded = ecad_electrical::commands::step_words::with_what(self.ledger.document(), &label, &t.ops);
         let pending = self.note_views(&t.ops);
         let numbers = ecad_electrical::wires::kept_number::NumbersBefore::of(self.ledger.document(), &t.ops);
         // The passes extend the same transaction.
         let last = self.extending(true);
         if let Err(e) =
-            self.ledger.commit_extended(self.caller.author.clone(), &label, t.ops, now_ms(), ecad_electrical::commands::run::passes(&last))
+            self.ledger.commit_extended(self.caller.author.clone(), &recorded, t.ops, now_ms(), ecad_electrical::commands::run::passes(&last))
         {
             self.restore(pg, c.uid, page);
             let m = format!("not recorded: {e}");
@@ -384,8 +385,8 @@ impl DocumentOwner for Project {
     }
 
     /// Connection point rings and wire-end marks over an open page.
-    fn overlay(&self, _s: &Session, uid: u64) -> Vec<ecad_canvas::ext::Mark> {
-        crate::pointer::marks::overlay_marks(self, uid)
+    fn overlay(&self, s: &Session, uid: u64) -> Vec<ecad_canvas::ext::Mark> {
+        crate::pointer::marks::overlay_shown(self, s, uid)
     }
 
     /// A panel page reads in true size, whatever its scale.
@@ -394,6 +395,11 @@ impl DocumentOwner for Project {
         let kind = self.page_of(uid).and_then(|page| doc.pages().get(&page)).map(|p| &p.kind);
         let scale = if let Some(ecad_model::PageKind::PanelLayout { scale, .. }) = kind { scale.n() } else { 1.0 };
         ecad_canvas::ReadIn { unit: doc.settings().length_unit.sign(), scale }
+    }
+
+    /// A new text is as high as the project's Free text style.
+    fn text_height(&self, _uid: u64) -> Option<f64> {
+        Some(ecad_drawing_style::text::text_style(self.ledger.document(), ecad_model::look::TextKind::Free).height)
     }
 
     /// The panel tools take a typed point as millimetres on the view under the pointer, else on the plate or the first view shown.

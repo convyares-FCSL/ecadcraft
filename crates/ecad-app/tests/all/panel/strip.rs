@@ -58,7 +58,7 @@ fn a_panel_layout_page_is_shown_in_panels_with_its_tools_and_a_listed_item_start
     for g in ["Rail (I)", "Trunking (U)", "Cut-out (O)", "Dimension (J)", "From list", "By tag", "Text (T)"] {
         assert!(h.query_by_label(g).is_some(), "{g} on a panel layout page");
     }
-    for g in ["Wire (W)", "Cable (C)", "Terminal (N)", "PLC slot", "Location (L)"] {
+    for g in ["Wire (W)", "Cable (C)", "Terminal (N)", "PLC", "Location (L)"] {
         assert!(h.query_by_label(g).is_none(), "{g} is not");
     }
     let mount = ecad_app::commands::ribbon::groups(ecad_app::shell::Workspace::Panels, ecad_app::shell::Tab::Layout, Default::default())

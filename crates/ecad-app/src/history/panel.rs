@@ -1,6 +1,6 @@
-//! The **History** tab of the Project panel: the graph of the
-//! main line, its checkpoints and issued revisions, and the branches drawn from where they fork;
-//! the details of a selected point with Show, Branch from here and Restore; the Steps list; and
+//! The **History** tab of the Project panel: the branches; the changes of all of them, with a line for each branch from
+//! where it left to where it came back ([`crate::history::lines`]); checkpoints and issued revisions; the actions of a
+//! selected point, Show, Branch from here and Restore; and
 //! the branch actions with their dialogs. Every write runs its history command with typed parameters, so a click
 //! records exactly what the command does.
 //!
@@ -12,19 +12,25 @@
 //! - Save: the Now row's label; a branch action or switch: the graph is read again;
 //! - the details box: computed when a row is selected, kept until another is (history is
 //!   immutable), except Now's, refreshed with the Now row;
+//! - the lines, the days and the rows of Changes: worked out again after any of these and when a new day starts; the
+//!   rows alone when a day, a month, a merged branch or a session is opened or closed. Only steps not read before are
+//!   read, and of a step under a folded heading only the time;
 //! - every other change: nothing.
 //!
 //! - Merge into the parent and Update from the parent open the merge dialog
-//!   ([`crate::history::merge_dialog`]); merges are rows of the graph with a join from the source's line.
+//!   ([`crate::history::merge_dialog`]). A merged branch is one row of Changes until it is opened.
+//! - The steps of Changes stand under a heading for each day and each month past ([`crate::history::days`]). The day of
+//!   the step the person is on opens by itself, and so does that of a step selected from elsewhere. What is open is kept
+//!   while the window is, not in the project.
 //! - The graph reads one page of rows; scrolling to its end reads the next page.
 //! - F2 (or double-click on the Branch list's name) renames the branch shown; a Now row's
 //!   right-click offers switch, merge, update, rename and archive.
 //! - Authors: every row carries its author, "You" for the person or the
-//!   agent's name in the `agent` colour. In the Steps list, consecutive transactions by one agent
+//!   agent's name in the `agent` colour. In Changes, consecutive transactions by one agent
 //!   form a **session group** ([`ecad_file::history::sessions`]) that collapses to one row; while that
 //!   agent's bridge session is live the group offers Undo session (Undo session's plan and
 //!   confirmation); after it ended its steps undo one by one as any others. The
-//!   groups are made when the Steps list is read (its update map above), never per frame.
+//!   groups are made with the rows (the update map above), never per frame.
 
 use crate::AppError;
 use ecad_engine::history;
@@ -34,11 +40,13 @@ use ecad_engine::history::points::{PointQuery, RestoreParams};
 use ecad_engine::history::replies::PointinfoReply;
 use ecad_file::history::{BranchRow, Graph, Node, NodeKind, PAGE, STEPS_PAGE, SessionGroup, Show, author_text, sessions_split};
 use ecad_file::schema::{BranchId, BranchStatus};
-use ecad_model::Op;
+use ecad_model::{Op, RecordedTx, TxKind};
 use ecad_text_macros::tr;
 use eframe::egui::{self, RichText, Sense, Stroke, pos2, vec2};
 
 use crate::agent::last_write::LiveSession;
+use crate::history::days::{Clock, day_words, month_words};
+use crate::history::lines::{Day, Days, MAX_COLUMNS, Open, Piece, Plan, Row, What};
 use crate::history::merge_dialog::MergeTarget;
 use crate::pages::project_panel::{Action, ROW_H};
 
@@ -50,6 +58,15 @@ const STEP_INDENT: f32 = 28.0;
 const BRANCH_ROW_H: f32 = 29.0;
 /// A history entry's height: two lines.
 const ENTRY_ROW_H: f32 = 46.0;
+/// The middle of the first line's column, from the panel's edge, and how far apart the columns are.
+const LINES_X: f32 = 10.0;
+const COLUMN_W: f32 = 12.0;
+/// The height the panel keeps for what is over and under Changes, when it has room for more than [`FIRST_CHANGES`].
+const AROUND_CHANGES: f32 = 420.0;
+/// The most changes to a page.
+const MOST_CHANGES: usize = 24;
+/// The list of changes, as its page is kept.
+const CHANGES: &str = "ecad.history.changes";
 /// A chip's size (an author's initials, a badge's height).
 const CHIP: f32 = 22.0;
 /// The current branch's tick.
@@ -62,9 +79,6 @@ pub const UNDO_SESSION: &str = "history.undo_session";
 pub const AUTHOR: &str = "history.author";
 /// The person's author chip.
 pub const YOU: &str = "You";
-
-/// Accessible label of the tab.
-pub const HISTORY_TAB: &str = "History";
 
 /// What the History tab asks the app to do.
 #[derive(Debug, Clone, PartialEq)]
@@ -116,15 +130,13 @@ impl Write {
 
 pub(crate) const NEW_BRANCH: &str = "New branch";
 pub const NAME_THIS: &str = "Mark a checkpoint";
-pub const EARLIER: &str = "Show earlier changes";
 pub const OLDER: &str = "Show older checkpoints";
-/// How many changes the panel shows before "Show n earlier changes" (about 8, so
-/// Versions stays in view).
+/// The fewest changes to a page (about 8, so the checkpoints stay in view).
 pub const FIRST_CHANGES: usize = 8;
 /// Why a checkpoint's Compare is off.
 pub(crate) const COMPARE_ISSUED: &str = "Only an issued revision can be compared";
 
-/// A selected row: a node of the graph, or a step of the Steps list.
+/// A selected row: a node of the graph, or a step of Changes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Sel {
     pub branch: BranchId,
@@ -183,17 +195,6 @@ pub enum Dialog {
     },
 }
 
-/// One step row of the Steps list.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct StepRow {
-    pub seq: u64,
-    pub label: String,
-    pub author: String,
-    pub time: String,
-    /// The agent's name when an agent recorded it.
-    pub agent: Option<String>,
-}
-
 /// The author chip's text: "You" for the person, the agent's name otherwise (no name
 /// is stored for a person).
 pub(crate) fn author_chip(agent: Option<&str>) -> &str {
@@ -213,23 +214,41 @@ pub struct HistoryPanel {
     dirty: bool,
     pub selected: Option<Sel>,
     details: Option<(Sel, Result<PointinfoReply, AppError>)>,
-    pub steps_open: bool,
-    steps: Vec<StepRow>,
-    /// The Steps list's rows grouped by session, made with the rows and again when the
-    /// live session changes (its steps are a group of their own).
-    groups: Vec<SessionGroup>,
-    /// The Steps list's transactions without their ops, to regroup without reading the project.
-    step_txs: Vec<ecad_model::RecordedTx>,
-    /// Session groups shown expanded, by their newest step.
-    pub expanded: std::collections::BTreeSet<u64>,
+    /// The order and the columns of the lines, and the rows they stand beside.
+    plan: Plan,
+    rows: Vec<Row>,
+    /// The columns the rows use.
+    columns: usize,
+    /// Work the rows out again on the next sync.
+    rows_stale: bool,
+    /// Steps read, without their ops, by branch and number: a step never changes.
+    steps: std::collections::BTreeMap<(BranchId, u64), RecordedTx>,
+    /// The day each step was made, by branch: read once, as a step never changes.
+    days: Days,
+    /// The project the steps are of.
+    steps_of: Option<u64>,
+    /// The person's clock and time zone.
+    clock: Clock,
+    /// The day the plan was made on.
+    today: Day,
+    /// The agents' sessions among the rows, by branch and newest step.
+    sessions: std::collections::BTreeMap<(usize, u64), SessionGroup>,
+    /// Sessions shown expanded, by branch and newest step.
+    pub expanded: std::collections::BTreeSet<(BranchId, u64)>,
+    /// The days, months and merged branches shown opened.
+    pub open: Open,
+    /// Where the person was when a day was last opened for it: the branch shown, the day of its newest step, and that
+    /// step when it is a restore.
+    here: Option<(BranchId, Day, Option<u64>)>,
+    /// The step last selected whose day was opened for it.
+    revealed: Option<Sel>,
+    /// The row of the step selected, and the selection it was looked up for; `picked_stale` when the rows changed since.
+    picked: Option<(Sel, Option<usize>)>,
+    picked_stale: bool,
     /// The live agent session, kept from the Agent panel's record ([`crate::shell::app::App::history_agent_sync`]).
     pub live: Option<LiveSession>,
     /// Undo session was clicked on a group (run on the next frame).
     pub undo_session: bool,
-    steps_for: Option<(Sel, u64)>,
-    steps_more: u64,
-    /// Changes shown past the first [`FIRST_CHANGES`] (Show n earlier changes).
-    pub changes_more: usize,
     pub dialog: Option<Dialog>,
     /// A refusal or note under the header.
     pub note: Option<String>,
@@ -240,6 +259,12 @@ pub struct HistoryPanel {
     changed_since_open: bool,
     /// How many times the graph was read (tests: only when the update map says so).
     pub builds: u64,
+    /// How many times the lines were worked out, and how many steps were read for them.
+    pub lines_built: u64,
+    pub steps_read: u64,
+    /// How many steps only the time was read of.
+    pub times_read: u64,
+    /// Rows drawn in the last frame.
     pub rows_drawn: usize,
 }
 
@@ -249,7 +274,18 @@ impl HistoryPanel {
         self.seen = None;
         self.dirty = true;
         self.details = None;
-        self.steps_for = None;
+    }
+
+    /// Go by `clock` from now on: the days are worked out again.
+    pub fn set_clock(&mut self, clock: Clock) {
+        self.clock = clock;
+        self.steps_of = None;
+        self.invalidate();
+    }
+
+    /// The rows of Changes, with the lines beside them (tests).
+    pub fn lines(&self) -> (&Plan, &[Row]) {
+        (&self.plan, &self.rows)
     }
 
     /// The graph copy (tests).
@@ -257,8 +293,28 @@ impl HistoryPanel {
         &self.graph
     }
 
+    /// The agents' sessions among the rows, the newest first (tests).
+    pub fn sessions(&self) -> Vec<&SessionGroup> {
+        self.rows.iter().filter_map(|r| if let What::Session { last, .. } = r.what { self.sessions.get(&(r.branch, last)) } else { None }).collect()
+    }
+
     /// Bring the copy up to date (the update map above). Reads only.
     pub fn sync(&mut self, serial: u64, p: &ecad_engine::Project) {
+        if self.steps_of != Some(serial) {
+            self.steps.clear();
+            self.days.clear();
+            self.open = Open { page: STEPS_PAGE, ..Open::default() };
+            self.here = None;
+            self.revealed = None;
+            self.steps_of = Some(serial);
+            self.rows_stale = true;
+        }
+        let today = Some(self.clock.today());
+        if self.today != today {
+            self.today = today;
+            let lines = std::mem::take(&mut self.plan).branches;
+            self.replan(p, lines);
+        }
         let key = (serial, p.change_count(), p.unsaved_transactions(), p.ledger.head());
         let Some(seen) = self.seen else {
             self.rebuild(p, key);
@@ -282,7 +338,15 @@ impl HistoryPanel {
         }
         self.changed_since_open = self.graph.current.and_then(|b| p.session_start(b)).is_some_and(|at| p.ledger.head() > at);
         self.sync_details(p);
-        self.sync_steps(p);
+        if self.revealed != self.selected {
+            self.revealed.clone_from(&self.selected);
+            if let Some(s) = self.selected.as_ref().filter(|s| s.kind == NodeKind::Fork) {
+                self.rows_stale |= self.plan.reveal(s.branch, s.seq, &mut self.open);
+            }
+        }
+        if std::mem::take(&mut self.rows_stale) {
+            self.sync_rows(p);
+        }
     }
 
     fn rebuild(&mut self, p: &ecad_engine::Project, key: (u64, u64, u64, u64)) {
@@ -291,7 +355,11 @@ impl HistoryPanel {
                 self.graph = g;
                 self.note = None;
             }
-            Err(e) => self.note = Some(format!("The history could not be read: {e}")),
+            Err(e) => self.unread(&e.to_string()),
+        }
+        match history::lines::lines(p, self.show.archived) {
+            Ok(lines) => self.replan(p, lines),
+            Err(e) => self.unread(&e.to_string()),
         }
         self.builds += 1;
         self.dirty = false;
@@ -314,6 +382,11 @@ impl HistoryPanel {
         }
     }
 
+    /// Say that the history, or a part of it, could not be read.
+    fn unread(&mut self, why: &str) {
+        self.note = Some(tr!("history.panel.could_not_be_read", why = why.to_string()));
+    }
+
     /// Only the branch shown's Now row and the defaults change (one integer, a label).
     fn refresh_now(&mut self, p: &ecad_engine::Project, key: (u64, u64, u64, u64)) {
         let cur = self.graph.current;
@@ -331,6 +404,14 @@ impl HistoryPanel {
             b.head = head;
             b.unsaved = p.unsaved_transactions();
         }
+        // A save moves no line.
+        if self.plan.branches.iter().any(|b| b.current && b.head != head) {
+            let mut lines = std::mem::take(&mut self.plan).branches;
+            if let Some(b) = lines.iter_mut().find(|b| b.current) {
+                b.head = head;
+            }
+            self.replan(p, lines);
+        }
         self.seen = Some(key);
         if self.details.as_ref().is_some_and(|(s, _)| s.kind == NodeKind::Now) {
             self.details = None;
@@ -340,6 +421,46 @@ impl HistoryPanel {
             && Some(s.branch) == cur
         {
             s.seq = head;
+        }
+    }
+
+    /// Work out the order, the days and the columns of `lines`, and open the day of the step the person is on when they
+    /// came to it.
+    fn replan(&mut self, p: &ecad_engine::Project, lines: Vec<history::lines::BranchLine>) {
+        for b in &lines {
+            let known = self.days.entry(b.id).or_default();
+            let from = known.len() as u64 + 1;
+            if from > b.head {
+                continue;
+            }
+            match history::times(p, b.id, from, b.head) {
+                Ok(times) => {
+                    self.times_read += times.len() as u64;
+                    for (seq, ms) in times {
+                        let at = usize::try_from(seq).unwrap_or(usize::MAX).saturating_sub(1);
+                        // A step that is missing has no day of its own.
+                        known.resize(at.max(known.len()), None);
+                        known.push(ms.map(|ms| self.clock.day(ms)));
+                    }
+                }
+                Err(e) => self.note = Some(tr!("history.panel.could_not_be_read", why = e.to_string())),
+            }
+        }
+        self.plan = Plan::of(lines, &self.days, self.today);
+        self.rows_stale = true;
+        let Some(branch) = self.plan.branches.iter().find(|b| b.current).map(|b| b.id) else { return };
+        let restored = p.ledger.transaction(p.ledger.head()).filter(|t| matches!(t.kind, TxKind::Restore)).map(|t| t.seq);
+        let day = self.plan.day_of(branch).flatten();
+        // The last day with steps is open from the start.
+        let newest = self.here.is_none().then(|| self.plan.newest_day()).flatten();
+        let came = self.here.is_none_or(|(b, d, r)| (b, d) != (branch, day) || (restored.is_some() && r != restored));
+        self.here = Some((branch, day, restored));
+        for day in newest.into_iter().chain(came.then_some(day)) {
+            self.open.days.insert(day);
+            self.open.months.extend(self.plan.month(day));
+        }
+        if came {
+            self.plan.reveal(branch, p.ledger.head(), &mut self.open);
         }
     }
 
@@ -361,37 +482,56 @@ impl HistoryPanel {
         self.details = Some((sel, v));
     }
 
-    fn sync_steps(&mut self, p: &ecad_engine::Project) {
-        // The Changes list always shows the branch shown's steps back from Now.
-        let Some(sel) = self.anchor() else { return };
-        let want = (sel.clone(), self.steps_more);
-        if self.steps_for.as_ref() == Some(&want) {
-            return;
+    /// Work out the rows of Changes, reading the steps they show that were not read before.
+    fn sync_rows(&mut self, p: &ecad_engine::Project) {
+        let plan = std::mem::take(&mut self.plan);
+        let id = |b: usize| plan.branches.get(b).map(|x| x.id);
+        let mut sessions = std::collections::BTreeMap::new();
+        let open = std::mem::take(&mut self.open);
+        let rows = plan.rows(&open, |b, hi, lo| {
+            let Some(branch) = id(b) else { return Vec::new() };
+            self.read_steps(p, branch, hi, lo);
+            let log: Vec<RecordedTx> = (lo..=hi).rev().filter_map(|s| self.steps.get(&(branch, s)).cloned()).collect();
+            let owned = self.live.as_ref().map(|l| &l.owned);
+            let mut parts = Vec::new();
+            for g in sessions_split(&log, |id| owned.is_some_and(|o| o.contains(id))) {
+                let (Some(first), Some(last)) = (g.seqs.last().copied(), g.seqs.first().copied()) else { continue };
+                let open = g.is_session().then(|| self.expanded.contains(&(branch, last)));
+                if open.is_some() {
+                    sessions.insert((b, last), g);
+                }
+                parts.push((last, first, open));
+            }
+            parts
+        });
+        // A merge's own step says who merged and when.
+        for r in &rows {
+            if let (Some(branch), What::Merge { seq, .. } | What::Step { seq }) = (id(r.branch), &r.what) {
+                self.read_steps(p, branch, *seq, *seq);
+            }
         }
-        let limit = STEPS_PAGE * (self.steps_more + 1);
-        let rows = history::steps(p, sel.branch, Some(sel.seq + 1), limit).unwrap_or_default();
-        let today = Some((crate::shell::host::host().now_ms)());
-        self.steps = rows
-            .iter()
-            .map(|t| StepRow {
-                seq: t.seq,
-                // An undo or redo says so: its step keeps the label of the change it takes back or makes again.
-                label: match t.kind {
-                    ecad_model::TxKind::Undo { .. } => tr!("history.panel.undo_label", label = crate::text::label(&t.label).to_string()).to_string(),
-                    ecad_model::TxKind::Redo { .. } => tr!("history.panel.redo_label", label = crate::text::label(&t.label).to_string()).to_string(),
-                    _ => crate::text::label(&t.label).to_string(),
-                },
-                author: author_text(&t.author),
-                time: history::short_time(t.time_ms, today),
-                agent: match &t.author {
-                    ecad_model::Author::Agent(n) => Some(n.clone()),
-                    ecad_model::Author::User => None,
-                },
-            })
-            .collect();
-        self.step_txs = rows.into_iter().map(|t| ecad_model::RecordedTx { ops: Vec::new(), ..t }).collect();
-        self.regroup();
-        self.steps_for = Some(want);
+        let columns = |r: &Row| r.pieces.iter().map(Piece::column).chain(r.column).chain(r.dots.iter().map(|d| d.0)).max();
+        self.columns = rows.iter().filter_map(columns).max().map_or(1, |c| c + 1);
+        self.open = open;
+        self.sessions = sessions;
+        self.plan = plan;
+        self.rows = rows;
+        self.picked_stale = true;
+        self.lines_built += 1;
+    }
+
+    /// Read the steps `hi..=lo` of `branch` that were not read before.
+    fn read_steps(&mut self, p: &ecad_engine::Project, branch: BranchId, hi: u64, lo: u64) {
+        let mut missing = (lo..=hi).filter(|s| !self.steps.contains_key(&(branch, *s)));
+        let Some(first) = missing.next() else { return };
+        let last = missing.next_back().unwrap_or(first);
+        match history::steps(p, branch, Some(last + 1), last + 1 - first) {
+            Ok(read) => {
+                self.steps_read += read.len() as u64;
+                self.steps.extend(read.into_iter().map(|t| ((branch, t.seq), RecordedTx { ops: Vec::new(), ..t })));
+            }
+            Err(e) => self.unread(&e.to_string()),
+        }
     }
 
     /// The panel's contents, top to bottom: the pending revision, the agent
@@ -430,7 +570,7 @@ impl HistoryPanel {
             ui.spacing_mut().item_spacing.y = 0.0;
             self.revision_card(ui, header, &mut out);
             drawn += self.branches(ui, writable, has_file, &cur_name, &next_branch, &mut out);
-            drawn += self.changes(ui, writable, &cur_name, &mut out);
+            drawn += self.changes(ui, writable, body_h, &mut out);
             drawn += self.checkpoints(ui, writable, &mut out);
         });
         self.rows_drawn = drawn;
@@ -461,7 +601,6 @@ impl HistoryPanel {
         let s = ecad_widgets::SHELL;
         let c = ecad_widgets::color;
         let last = self.graph.nodes.iter().find(|n| n.kind == NodeKind::Revision).cloned();
-        let today = now_ms();
         egui::Frame::NONE.inner_margin(egui::Margin { left: 4, right: 4, top: 6, bottom: 10 }).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 4.0;
             let Some((rev, checks)) = &header.release else {
@@ -484,11 +623,8 @@ impl HistoryPanel {
                 });
             });
             if let Some(l) = &last {
-                let after = tr!(
-                    "history.panel.after_label_today",
-                    label = crate::text::label(&l.label).to_string(),
-                    today = (history::short_time(l.time_ms, today)).to_string()
-                );
+                let after =
+                    tr!("history.panel.after_label_today", label = crate::text::label(&l.label).to_string(), today = self.clock.short(l.time_ms));
                 ui.label(RichText::new(after).small().color(c(s.text_3)));
             }
             let verdict = match checks {
@@ -562,13 +698,8 @@ impl HistoryPanel {
             } else if resp.hovered() {
                 p.rect_filled(rect, 0.0, c(s.hover));
             }
-            let lane = if b.fork.is_none() {
-                c(s.accent)
-            } else if live {
-                c(s.agent)
-            } else {
-                c(s.text_3)
-            };
+            // The colour of its line in Changes.
+            let lane = self.plan.branches.iter().position(|x| x.id == b.id).map_or(c(s.text_3), |i| self.colour(i));
             p.line_segment(
                 [pos2(rect.left() + 10.0, y - 7.0), pos2(rect.left() + 10.0, y + 7.0)],
                 Stroke::new(ecad_widgets::tokens::line::EMPHASIS_PX, lane),
@@ -581,7 +712,7 @@ impl HistoryPanel {
             let sub = if b.current {
                 tr!("history.panel.you_are_here").to_string()
             } else if !live {
-                format!("{} {}", if b.status == BranchStatus::Merged { "merged" } else { "archived" }, history::short_time(b.created_ms, now_ms()))
+                format!("{} {}", if b.status == BranchStatus::Merged { "merged" } else { "archived" }, self.clock.short(b.created_ms))
             } else {
                 // A branch numbers its own steps from 1, so its head is how many it has made.
                 let ahead = if b.fork.is_some() { b.head } else { 0 };
@@ -625,10 +756,11 @@ impl HistoryPanel {
         rows.len()
     }
 
-    /// Changes: the branch shown's steps, newest first, with their branch line down the left; an
-    /// agent's session folds to one row. Selecting a change marks it on the page and
-    /// offers Show, Branch from here and Restore. Returns the rows drawn.
-    fn changes(&mut self, ui: &mut egui::Ui, writable: bool, cur_name: &str, out: &mut Vec<Action>) -> usize {
+    /// Changes: the steps of every branch under their days, newest first, a page at a time, with the branches' lines down the left. A
+    /// merged branch is one row until it is opened, and so is an agent's session. Selecting a change marks it on the page
+    /// and offers Show, Branch from here and Restore. Returns the rows drawn.
+    fn changes(&mut self, ui: &mut egui::Ui, writable: bool, body_h: f32, out: &mut Vec<Action>) -> usize {
+        use ecad_widgets::paging::{self, LongLists, Pager};
         let (open, _) = self.section(ui, "changes", tr!("history.panel.changes"), None);
         if !open {
             separator(ui);
@@ -644,97 +776,47 @@ impl HistoryPanel {
             });
             ui.add_space(ecad_widgets::tokens::space::XS);
         }
-        let Some(sel) = self.anchor() else {
-            separator(ui);
-            return 0;
-        };
-        let groups = self.groups.clone();
-        let mut i = 0;
+        let count = self.rows.len();
+        let per = (((body_h - AROUND_CHANGES) / ENTRY_ROW_H).floor().max(0.0) as usize).clamp(FIRST_CHANGES, MOST_CHANGES);
+        let id = egui::Id::unique(CHANGES);
+        // A step selected elsewhere turns to its page.
+        let jump = self.look_up_picked();
+        let picked = self.picked.as_ref().and_then(|(_, row)| *row);
         let mut drawn = 0;
-        // A few changes first, so Versions stays in view; a session group is one
-        // row however many steps it folds (its expanded steps don't count).
-        let cap = FIRST_CHANGES + self.changes_more;
-        let mut shown = 0;
-        let mut hidden = 0;
-        let top = ui.cursor().top();
-        for g in &groups {
-            let rows: Vec<StepRow> = self.steps.get(i..i + g.seqs.len()).map(<[StepRow]>::to_vec).unwrap_or_default();
-            i += g.seqs.len();
-            let key = g.seqs.first().copied().unwrap_or(0);
-            if shown >= cap {
-                hidden += if g.is_session() { 1 } else { rows.len() };
-                continue;
-            }
-            if g.is_session() {
-                shown += 1;
-                let open = self.expanded.contains(&key);
-                let live = self.group_is_live(g);
-                ui.horizontal(|ui| {
-                    ui.add_space(INDENT);
-                    let (toggle, undo) = group_row(ui, g, open, live);
-                    if toggle && !self.expanded.remove(&key) {
-                        self.expanded.insert(key);
-                    }
-                    if undo {
-                        self.undo_session = true;
-                    }
+        if LongLists::shown(ui.ctx()) == LongLists::Scroll && count > per {
+            let size = vec2(ui.available_width(), per as f32 * ENTRY_ROW_H);
+            ui.allocate_ui(size, |ui| {
+                ui.set_max_height(size.y);
+                paging::list(ui, id, count, ENTRY_ROW_H, jump, |ui, i| {
+                    drawn += 1;
+                    self.change_row(ui, i, writable, out);
                 });
-                drawn += 1;
-                if !open {
-                    continue;
-                }
-            }
-            for r in rows {
-                if !g.is_session() {
-                    if shown >= cap {
-                        hidden += 1;
-                        continue;
-                    }
-                    shown += 1;
-                }
-                drawn += 1;
-                if self.step_row(ui, &sel, &r, cur_name) {
-                    let s = Sel { branch: sel.branch, seq: r.seq, kind: NodeKind::Fork, name: None };
-                    self.selected = if self.selected.as_ref() == Some(&s) { None } else { Some(s) };
-                    self.details = None;
-                }
-                if self.selected.as_ref().is_some_and(|s| s.kind == NodeKind::Fork && s.seq == r.seq) {
-                    self.point_actions(ui, writable, out);
-                }
-            }
-        }
-        // The branch line down the left edge.
-        let bottom = ui.cursor().top();
-        if bottom > top {
-            let x = ui.max_rect().left() + 10.0;
-            ui.painter().line_segment(
-                [pos2(x, top), pos2(x, bottom)],
-                Stroke::new(
-                    ecad_widgets::tokens::line::EMPHASIS_PX,
-                    ecad_widgets::color(ecad_widgets::SHELL.accent).gamma_multiply(ecad_widgets::tokens::fade::QUIET),
-                ),
-            );
-        }
-        // Show the rows already read first; past them, read the next page.
-        let more_to_read = self.steps.len() as u64 >= STEPS_PAGE * (self.steps_more + 1);
-        if hidden > 0 || more_to_read {
-            let text =
-                if hidden > 0 { tr!("history.panel.show_n_earlier_change", n = hidden as u64) } else { crate::text::label(EARLIER).to_string() };
-            ui.horizontal(|ui| {
-                ui.add_space(INDENT);
-                let b =
-                    ui.add(egui::Label::new(RichText::new(text).color(ecad_widgets::color(ecad_widgets::SHELL.accent_text))).sense(Sense::click()));
-                b.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, crate::text::label(EARLIER)));
-                if b.clicked() {
-                    if hidden > 0 {
-                        self.changes_more += STEPS_PAGE as usize;
-                    } else {
-                        self.steps_more += 1;
-                    }
-                }
             });
+            if picked.is_some() {
+                self.point_actions(ui, self.words_x(), writable, out);
+            }
+        } else {
+            let mut pager = Pager::new(count, per, paging::page(ui.ctx(), id));
+            if let Some(row) = jump {
+                pager.page = pager.page_of(row);
+            }
+            let over = egui::Rect::from_min_size(ui.cursor().min, vec2(ui.available_width(), per as f32 * ENTRY_ROW_H));
+            pager.page = pager.page.saturating_add_signed(paging::page_keys(ui, over, false)).min(pager.pages - 1);
+            paging::set_page(ui.ctx(), id, pager.page);
+            for i in pager.rows(count) {
+                drawn += 1;
+                self.change_row(ui, i, writable, out);
+                if picked == Some(i) {
+                    let top = ui.cursor().top();
+                    self.point_actions(ui, self.words_x(), writable, out);
+                    self.paint_past(ui, i, top..=ui.cursor().top());
+                }
+            }
+            if pager.pages > 1 {
+                paging::bar(ui, id, pager);
+            }
         }
-        if self.steps.is_empty() {
+        if count == 0 {
             ui.horizontal(|ui| {
                 ui.add_space(INDENT);
                 ui.label(RichText::new(tr!("history.panel.no_changes_yet")).small().color(ecad_widgets::color(ecad_widgets::SHELL.text_3)));
@@ -744,56 +826,294 @@ impl HistoryPanel {
         drawn
     }
 
-    /// One change: the line's dot, the author's chip, what it did, and when on which branch.
-    /// Returns whether it was clicked.
-    fn step_row(&self, ui: &mut egui::Ui, sel: &Sel, r: &StepRow, branch: &str) -> bool {
+    /// Find the row of the step selected, when the selection or the rows changed. Returns it when the selection is new.
+    fn look_up_picked(&mut self) -> Option<usize> {
+        let Some(sel) = self.selected.as_ref().filter(|s| s.kind == NodeKind::Fork) else {
+            self.picked = None;
+            return None;
+        };
+        let same = self.picked.as_ref().is_some_and(|(s, _)| s == sel);
+        if same && !self.picked_stale {
+            return None;
+        }
+        let row = self.rows.iter().position(|r| match r.what {
+            What::Step { seq } | What::Merge { seq, .. } => seq == sel.seq && self.plan.branches.get(r.branch).is_some_and(|b| b.id == sel.branch),
+            _ => false,
+        });
+        self.picked = Some((sel.clone(), row));
+        self.picked_stale = false;
+        // The rows moving under a selection leaves the page the person is on.
+        row.filter(|_| !same)
+    }
+
+    /// The colour of branch `i`'s line: main's is the accent, the others go by their column, so two side by side differ.
+    fn colour(&self, i: usize) -> egui::Color32 {
+        let s = ecad_widgets::SHELL;
+        let others = [s.warning, s.cable, s.connect, s.provisional, s.ok];
+        let column = self.plan.columns.get(i).copied().unwrap_or(0);
+        ecad_widgets::color(column.checked_sub(1).and_then(|c| others.get(c % others.len())).copied().unwrap_or(s.accent))
+    }
+
+    /// The lines of a row, then its dot, or the dots of what is folded into it: filled and ringed where the person is.
+    fn paint_lines(&self, ui: &egui::Ui, rect: egui::Rect, row: &Row) {
+        let p = &ui.painter_at(rect);
+        let x = |column: usize| rect.left() + LINES_X + column as f32 * COLUMN_W;
+        let (top, mid, foot) = (rect.top(), rect.center().y, rect.bottom());
+        let dot = row.column.map(|c| pos2(x(c), mid));
+        let bend = |from: egui::Pos2, to: egui::Pos2, branch: usize| {
+            let h = (to.y - from.y) * 0.6;
+            let points = [from, pos2(from.x, from.y + h), pos2(to.x, to.y - h), to];
+            p.add(egui::epaint::CubicBezierShape::from_points_stroke(points, false, egui::Color32::TRANSPARENT, self.line_stroke(branch)));
+        };
+        for piece in &row.pieces {
+            match *piece {
+                Piece::Down { column, branch, upper, lower } => {
+                    let (a, b) = (if upper { top } else { mid }, if lower { foot } else { mid });
+                    p.line_segment([pos2(x(column), a), pos2(x(column), b)], self.line_stroke(branch));
+                }
+                Piece::Joins { column, branch, into } => {
+                    if into < MAX_COLUMNS {
+                        bend(pos2(x(into), mid), pos2(x(column), foot), branch);
+                    }
+                }
+                Piece::Leaves { column, branch, to } => {
+                    if to < MAX_COLUMNS {
+                        bend(pos2(x(column), top), pos2(x(to), mid), branch);
+                    }
+                }
+                Piece::Tip { column, branch, from } => {
+                    if from < MAX_COLUMNS {
+                        let end = pos2(x(column), top + (mid - top) * 0.4);
+                        bend(end, pos2(x(from), mid), branch);
+                        crate::shell::glyphs::lane_dot(p, end, self.colour(branch), ecad_widgets::color(ecad_widgets::SHELL.panel));
+                    }
+                }
+                Piece::Loop { column, branch, from } => {
+                    if from < MAX_COLUMNS {
+                        let (from, out, half) = (x(from), pos2(x(column), mid), (mid - top) * 0.7);
+                        bend(pos2(from, mid - half), out, branch);
+                        bend(out, pos2(from, mid + half), branch);
+                    }
+                }
+            }
+        }
+        let mark = |d: egui::Pos2, branch: usize, here: bool| {
+            let panel = ecad_widgets::color(ecad_widgets::SHELL.panel);
+            if here {
+                p.circle_filled(d, 6.0, panel);
+                p.circle_filled(d, 5.0, self.colour(branch));
+            } else {
+                crate::shell::glyphs::lane_dot(p, d, self.colour(branch), panel);
+            }
+        };
+        if matches!(row.what, What::Month { .. } | What::Day { .. } | What::Earlier { .. }) {
+            for (column, branch) in &row.dots {
+                let current = self.plan.branches.get(*branch).is_some_and(|b| b.current);
+                mark(pos2(x(*column), mid), *branch, row.here && current);
+            }
+            return;
+        }
+        let Some(d) = dot else {
+            // Past the last column drawn: its branch has no line.
+            let font = crate::shell::bar::font(ui, ecad_widgets::tokens::ui_type::SMALL);
+            p.text(pos2(x(MAX_COLUMNS), mid), egui::Align2::CENTER_CENTER, "\u{bb}", font, self.colour(row.branch));
+            return;
+        };
+        mark(d, row.branch, row.here);
+    }
+
+    /// The heading of a day or a month, or the rest of a long day: a click opens or folds it, or shows more of the day.
+    fn heading_row(&mut self, ui: &mut egui::Ui, row: &Row) {
+        let (title, steps, open) = match row.what {
+            What::Month { month, steps, open } => (month_words(month), steps, Some(open)),
+            What::Day { day, steps, open } => (day_words(day, self.clock.today()), steps, Some(open)),
+            What::Earlier { steps, .. } => (tr!("history.panel.show_earlier_changes").to_string(), steps, None),
+            _ => return,
+        };
         let s = ecad_widgets::SHELL;
         let c = ecad_widgets::color;
-        let picked = self.selected.as_ref().is_some_and(|x| x.branch == sel.branch && x.seq == r.seq && x.kind == NodeKind::Fork);
+        let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), ENTRY_ROW_H), Sense::click());
+        let p = ui.painter_at(rect);
+        if resp.hovered() || resp.has_focus() {
+            p.rect_filled(rect, 0.0, c(s.hover));
+        }
+        self.paint_lines(ui, rect, row);
+        let left = rect.left() + self.words_x() + CHIP / 2.0;
+        if let Some(open) = open {
+            let icon = if open { ecad_widgets::Icon::ChevronDown } else { ecad_widgets::Icon::ChevronRight };
+            let at = egui::Rect::from_center_size(pos2(left, rect.center().y), egui::Vec2::splat(ecad_widgets::tokens::size::ICON));
+            ecad_widgets::icons::paint(&p, at, icon, c(s.text_2));
+        }
+        let count = crate::text::plural_id("history.row.steps", steps, &[("n", steps.to_string())]);
+        let label = format!("{title}, {count}");
+        resp.widget_info(|| egui::WidgetInfo {
+            current_text_value: open.map(|o| if o { tr!("history.row.opened") } else { tr!("history.row.folded") }.to_string()),
+            ..egui::WidgetInfo::labeled(egui::Role::Button, true, &label)
+        });
+        let x = left + CHIP / 2.0 + 8.0;
+        let font = crate::shell::bar::font(ui, ecad_widgets::tokens::ui_type::BODY);
+        let small = crate::shell::bar::font(ui, ecad_widgets::tokens::ui_type::SMALL);
+        let title = crate::pages::project_panel::cut_text(ui, &title, &font, (rect.right() - x - 4.0).max(0.0));
+        p.text(pos2(x, rect.top() + 14.0), egui::Align2::LEFT_CENTER, title, font, if open.is_some() { c(s.text) } else { c(s.accent_text) });
+        let mut under = x;
+        if row.here {
+            let here = tr!("history.panel.you_are_here");
+            under = p.text(pos2(x, rect.top() + 32.0), egui::Align2::LEFT_CENTER, here, small.clone(), c(s.accent_text)).right() + 6.0;
+        }
+        p.text(pos2(under, rect.top() + 32.0), egui::Align2::LEFT_CENTER, count, small, c(s.text_3));
+        if !resp.clicked() {
+            return;
+        }
+        match row.what {
+            What::Month { month, .. } => {
+                if !self.open.months.remove(&month) {
+                    self.open.months.insert(month);
+                }
+            }
+            What::Day { day, .. } => {
+                if !self.open.days.remove(&day) {
+                    self.open.days.insert(day);
+                }
+            }
+            What::Earlier { day, .. } => {
+                self.open.shown.insert(day, self.open.limit(day) + STEPS_PAGE);
+            }
+            _ => {}
+        }
+        self.rows_stale = true;
+    }
+
+    /// The words of a step: its label, as an undo or a redo where it is one (its step keeps the label of the change it
+    /// takes back or makes again).
+    fn step_words(t: &RecordedTx) -> String {
+        let label = crate::history::words::step(&t.label);
+        match t.kind {
+            TxKind::Undo { .. } => tr!("history.panel.undo_label", label = label),
+            TxKind::Redo { .. } => tr!("history.panel.redo_label", label = label),
+            _ => label,
+        }
+    }
+
+    /// Row `i` of Changes. A click selects its step; on a merged branch it opens or closes it as well. A branch's own row
+    /// has the branch's menu, and a double-click switches to it.
+    fn change_row(&mut self, ui: &mut egui::Ui, i: usize, writable: bool, out: &mut Vec<Action>) {
+        let Some(row) = self.rows.get(i).cloned() else { return };
+        if matches!(row.what, What::Month { .. } | What::Day { .. } | What::Earlier { .. }) {
+            self.heading_row(ui, &row);
+            return;
+        }
+        let Some((branch, name)) = self.plan.branches.get(row.branch).map(|b| (b.id, b.name.clone())) else { return };
+        let s = ecad_widgets::SHELL;
+        let c = ecad_widgets::color;
+        if let What::Session { last, open, .. } = row.what {
+            let Some(g) = self.sessions.get(&(row.branch, last)).cloned() else { return };
+            let live = self.group_is_live(&g);
+            let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), ENTRY_ROW_H), Sense::hover());
+            self.paint_lines(ui, rect, &row);
+            let inner = rect.with_min_x(rect.left() + self.words_x());
+            let mut child = ui.new_child(egui::UiBuilder::new().max_rect(inner).layout(egui::Layout::left_to_right(egui::Align::Center)));
+            let (toggle, undo) = group_row(&mut child, &g, open, live, &self.span_words(&g, row.day));
+            if toggle {
+                if !self.expanded.remove(&(branch, last)) {
+                    self.expanded.insert((branch, last));
+                }
+                self.rows_stale = true;
+            }
+            self.undo_session |= undo;
+            return;
+        }
+        let picked = self.picked.as_ref().is_some_and(|(_, r)| *r == Some(i));
         let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), ENTRY_ROW_H), Sense::click());
         let p = ui.painter_at(rect);
         if picked {
             ecad_widgets::prim::picked(&p, rect, 0.0);
-        } else if resp.hovered() {
+        } else if resp.hovered() || resp.has_focus() {
             p.rect_filled(rect, 0.0, c(s.hover));
         }
-        let lane = if r.agent.is_some() { c(s.agent) } else { c(s.accent) };
-        crate::shell::glyphs::lane_dot(&p, pos2(rect.left() + 10.0, rect.center().y), lane, c(s.panel));
-        resp.widget_info(|| {
-            egui::WidgetInfo::selected(
-                egui::Role::Button,
-                true,
-                picked,
-                tr!("history.panel.step_seq_label", seq = r.seq.to_string(), label = r.label.to_string()),
-            )
-        });
-        // The chip: AI for an agent; a neutral person for a person, since a person's change
-        // records no name (the login's initials would mislabel someone else's changes).
-        let chip_r = egui::Rect::from_center_size(pos2(rect.left() + 34.0, rect.center().y), egui::Vec2::splat(CHIP));
-        match &r.agent {
-            Some(_) => {
-                p.rect_filled(chip_r, 5.0, c(s.agent));
-                let font = crate::shell::bar::font(ui, ecad_widgets::tokens::ui_type::SMALL);
-                p.text(chip_r.center(), egui::Align2::CENTER_CENTER, "AI", font, c(s.ai_ink));
-            }
-            None => {
-                p.rect_filled(chip_r, 5.0, c(s.active));
-                crate::shell::glyphs::person(&p, chip_r.shrink(5.0), c(s.text_2));
-            }
-        }
-        let name = author_chip(r.agent.as_deref()).to_string();
-        let chip = ui.interact(chip_r, ui.scope_id().with(("ecad.history.author", r.seq)), Sense::hover());
-        chip.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &name));
-        ecad_widgets::prim::author_id(&chip, &format!("{AUTHOR}: {name}"));
-        let x = chip_r.right() + 8.0;
+        self.paint_lines(ui, rect, &row);
+        let left = rect.left() + self.words_x() + CHIP / 2.0;
         let font = crate::shell::bar::font(ui, ecad_widgets::tokens::ui_type::BODY);
         let small = crate::shell::bar::font(ui, ecad_widgets::tokens::ui_type::SMALL);
-        let room = (rect.right() - x - 4.0).max(0.0);
-        let label = crate::pages::project_panel::cut_text(ui, &r.label, &font, room);
-        p.text(pos2(x, rect.top() + 14.0), egui::Align2::LEFT_CENTER, label, font, c(s.text));
-        let when = format!("{} \u{b7} {branch}", r.time);
-        p.text(pos2(x, rect.top() + 32.0), egui::Align2::LEFT_CENTER, when, small, c(s.text_3));
-        resp.clicked()
+        let (title, under, ink, label, x) = match &row.what {
+            What::Fork { child } => {
+                let Some(b) = self.plan.branches.get(*child).cloned() else { return };
+                let title = tr!("history.row.branch_starts_here", name = b.name.clone());
+                let under = tr!("history.row.from_branch", name = name.clone());
+                resp.context_menu(|ui| {
+                    let at = self.graph.branches.iter().find(|x| x.id == b.id).cloned();
+                    out.extend(self.now_menu(ui, at.as_ref(), writable));
+                });
+                if resp.double_clicked() && !b.current && b.status == BranchStatus::Open {
+                    out.push(Action::History(Do::Run(Write::switch(b.id.hex()))));
+                }
+                (title.clone(), under, self.colour(*child), title, left - CHIP / 2.0)
+            }
+            What::Step { seq } | What::Merge { seq, .. } => {
+                let t = self.steps.get(&(branch, *seq));
+                let agent = t.and_then(|t| match &t.author {
+                    ecad_model::Author::Agent(n) => Some(n.as_str()),
+                    ecad_model::Author::User => None,
+                });
+                let chip = egui::Rect::from_center_size(pos2(left, rect.center().y), egui::Vec2::splat(CHIP));
+                author_mark(ui, &p, chip, agent, (branch, *seq));
+                let time = self.clock.under(t.and_then(|t| t.time_ms), row.day);
+                let words = t.map(Self::step_words).unwrap_or_default();
+                let (title, under) = match &row.what {
+                    What::Merge { source, steps, open, .. } => {
+                        let source = self.plan.branches.get(*source).map(|b| b.name.clone()).unwrap_or_default();
+                        let icon = if *open { ecad_widgets::Icon::ChevronDown } else { ecad_widgets::Icon::ChevronRight };
+                        let size = ecad_widgets::tokens::size::ICON;
+                        let at = egui::Rect::from_center_size(pos2(rect.right() - size, rect.center().y), egui::Vec2::splat(size));
+                        ecad_widgets::icons::paint(&p, at, icon, c(s.text_2));
+                        let count = crate::text::plural_id("history.row.steps", *steps, &[("n", steps.to_string())]);
+                        (tr!("history.row.merged_branch", name = source), format!("{count} \u{b7} {time}"))
+                    }
+                    _ => (words, format!("{time} \u{b7} {name}")),
+                };
+                let label = tr!("history.panel.step_seq_label", seq = seq.to_string(), label = title.clone());
+                (title, under, c(s.text), label, chip.right() + 8.0)
+            }
+            _ => return,
+        };
+        let opened = match &row.what {
+            What::Merge { open, .. } => Some(*open),
+            _ => None,
+        };
+        resp.widget_info(|| {
+            let info = egui::WidgetInfo::selected(egui::Role::Button, true, picked, &label);
+            egui::WidgetInfo {
+                current_text_value: opened.map(|o| if o { tr!("history.row.opened") } else { tr!("history.row.folded") }.to_string()),
+                ..info
+            }
+        });
+        let resp = resp.on_hover_text(&title);
+        let right = if opened.is_some() { ecad_widgets::tokens::size::ICON * 2.0 } else { 4.0 };
+        let room = (rect.right() - x - right).max(0.0);
+        let title = crate::pages::project_panel::cut_text(ui, &title, &font, room);
+        p.text(pos2(x, rect.top() + 14.0), egui::Align2::LEFT_CENTER, title, font, ink);
+        let mut under_x = x;
+        if row.here {
+            let here =
+                p.text(pos2(x, rect.top() + 32.0), egui::Align2::LEFT_CENTER, tr!("history.panel.you_are_here"), small.clone(), c(s.accent_text));
+            under_x = here.right() + 6.0;
+        }
+        let under = crate::pages::project_panel::cut_text(ui, &under, &small, (rect.right() - under_x - right).max(0.0));
+        p.text(pos2(under_x, rect.top() + 32.0), egui::Align2::LEFT_CENTER, under, small, c(s.text_3));
+        if !resp.clicked() {
+            return;
+        }
+        let (What::Step { seq } | What::Merge { seq, .. }) = row.what else { return };
+        let sel = Sel { branch, seq, kind: NodeKind::Fork, name: None };
+        if opened.is_some() {
+            if !self.open.merges.remove(&(branch, seq)) {
+                self.open.merges.insert((branch, seq));
+            }
+            self.rows_stale = true;
+            self.selected = Some(sel);
+        } else {
+            self.selected = if self.selected.as_ref() == Some(&sel) { None } else { Some(sel) };
+        }
+        self.details = None;
     }
 
     /// Revisions and checkpoints: named checkpoints and issued revisions, newest first, each with Compare (an
@@ -807,7 +1127,6 @@ impl HistoryPanel {
         let s = ecad_widgets::SHELL;
         let c = ecad_widgets::color;
         let nodes: Vec<Node> = self.graph.nodes.iter().filter(|n| matches!(n.kind, NodeKind::Version | NodeKind::Revision)).cloned().collect();
-        let today = now_ms();
         let mut drawn = 0;
         for n in &nodes {
             drawn += 1;
@@ -831,13 +1150,13 @@ impl HistoryPanel {
             let room = (cmp.left() - rect.left() - 28.0).max(0.0);
             let title = crate::pages::project_panel::cut_text(ui, &title, &font, room);
             p.text(pos2(rect.left() + 22.0, rect.top() + 15.0), egui::Align2::LEFT_CENTER, title, font.clone(), c(s.text));
-            let mut when = history::short_time(n.time_ms, today);
+            let mut when = self.clock.short(n.time_ms);
             if n.kind == NodeKind::Revision {
                 when.push_str(" \u{b7} locked");
             }
             p.text(pos2(rect.left() + 22.0, rect.top() + 33.0), egui::Align2::LEFT_CENTER, when, small, c(s.text_3));
             let label = self.version_label(n);
-            let resp = resp.on_hover_text(history::full_time(n.time_ms));
+            let resp = resp.on_hover_text(self.clock.full(n.time_ms));
             resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, picked, &label));
             let issued = n.kind == NodeKind::Revision;
             let mut compare = crate::shell::bar::hit(ui, cmp, &tr!("history.panel.compare_label", label = n.label.to_string()), false, issued, false);
@@ -859,13 +1178,10 @@ impl HistoryPanel {
                 out.push(Action::History(Do::ShowPoint(sel.params())));
             }
             if resp.clicked() {
-                if self.selected.as_ref() != Some(&sel) {
-                    self.steps_more = 0;
-                }
                 self.selected = Some(sel.clone());
             }
             if picked {
-                self.point_actions(ui, writable, out);
+                self.point_actions(ui, STEP_INDENT, writable, out);
             }
         }
         // The graph is read a page at a time: the next page on request.
@@ -894,18 +1210,37 @@ impl HistoryPanel {
     fn version_label(&self, n: &Node) -> String {
         let b = self.graph.branches.iter().find(|b| b.id == n.branch).map_or("main", |b| b.name.as_str());
         match n.kind {
-            NodeKind::Revision => tr!(
-                "history.panel.label_on_b_time_ms",
-                label = n.label.to_string(),
-                b = b.to_string(),
-                time_ms = (history::full_time(n.time_ms)).to_string()
-            ),
+            NodeKind::Revision => {
+                tr!("history.panel.label_on_b_time_ms", label = n.label.to_string(), b = b.to_string(), time_ms = self.clock.full(n.time_ms))
+            }
             _ => tr!("history.panel.checkpoint_label_on_b", label = n.label.to_string(), b = b.to_string()),
         }
     }
 
-    /// The selected point's actions, under its row: Show, Branch from here, Restore, Reopen.
-    fn point_actions(&mut self, ui: &mut egui::Ui, writable: bool, out: &mut Vec<Action>) {
+    /// How far from the panel's edge the words of a change without a chip start: past the lines.
+    fn words_x(&self) -> f32 {
+        LINES_X + self.columns.saturating_sub(1) as f32 * COLUMN_W + 24.0 - CHIP / 2.0
+    }
+
+    /// Carry the lines that leave the foot of row `i` on over the actions under it.
+    fn paint_past(&self, ui: &egui::Ui, i: usize, y: std::ops::RangeInclusive<f32>) {
+        for piece in self.rows.get(i).into_iter().flat_map(|r| &r.pieces) {
+            if let Piece::Down { column, branch, lower: true, .. } | Piece::Joins { column, branch, .. } = *piece {
+                let x = ui.max_rect().left() + LINES_X + column as f32 * COLUMN_W;
+                ui.painter().line_segment([pos2(x, *y.start()), pos2(x, *y.end())], self.line_stroke(branch));
+            }
+        }
+    }
+
+    /// A branch's line: thicker for the branch shown.
+    fn line_stroke(&self, branch: usize) -> Stroke {
+        use ecad_widgets::tokens::line::{CURRENT_BAR_PX, EMPHASIS_PX};
+        let current = self.plan.branches.get(branch).is_some_and(|b| b.current);
+        Stroke::new(if current { CURRENT_BAR_PX } else { EMPHASIS_PX }, self.colour(branch))
+    }
+
+    /// The selected point's actions, under its row and `indent` in: Show, Branch from here, Restore, Reopen.
+    fn point_actions(&mut self, ui: &mut egui::Ui, indent: f32, writable: bool, out: &mut Vec<Action>) {
         let Some((sel, v)) = self.details.clone() else { return };
         let info = match v {
             Ok(info) => info,
@@ -918,49 +1253,46 @@ impl HistoryPanel {
         let restore_here = info.restore;
         let branch_row = self.graph.branches.iter().find(|b| b.id == sel.branch).cloned();
         let closed = branch_row.as_ref().is_some_and(|b| b.status != BranchStatus::Open);
-        ui.horizontal_wrapped(|ui| {
-            ui.add_space(STEP_INDENT);
-            ui.spacing_mut().item_spacing = egui::Vec2::splat(ecad_widgets::tokens::space::XS);
-            let show = ui.add(ecad_widgets::prim::Button::new(tr!("checks.panel.show_2")).small());
-            ecad_widgets::prim::author_id(&show, "ecad.history.show");
-            if show.clicked() {
-                out.push(Action::History(Do::ShowPoint(sel.params())));
-            }
-            if writable
-                && self.defaults.3
-                && with_id(ui.add(ecad_widgets::prim::Button::new(tr!("history.panel.branch_from_here")).small()), "ecad.history.branchfrom")
-                    .clicked()
-            {
-                let from_text = format!("{} · {}", branch_row.as_ref().map_or("main", |b| b.name.as_str()), title);
-                self.dialog =
-                    Some(Dialog::NewBranch { name: self.defaults.1.clone(), from: Some(sel.params()), from_text, switch: true, error: None });
-            }
-            if writable
-                && restore_here
-                && sel.kind != NodeKind::Now
-                && with_id(ui.add(ecad_widgets::prim::Button::new(tr!("history.panel.restore")).small()), "ecad.history.restore").clicked()
-            {
-                out.push(Action::History(Do::AskRestore(sel.params())));
-            }
-            if closed
-                && writable
-                && with_id(ui.add(ecad_widgets::prim::Button::new(tr!("history.panel.reopen_branch")).small()), "ecad.history.reopen").clicked()
-            {
-                let name = branch_row.as_ref().map(|b| b.name.clone()).unwrap_or_default();
-                match self.free_name(sel.branch, &name) {
-                    // Another open branch has its name: offer the next free one (never a dead end).
-                    Some(free) => self.dialog = Some(Dialog::Reopen { branch: sel.branch.hex(), old: name, name: free, error: None }),
-                    None => out.push(Action::History(Do::Run(Write::reopen(sel.branch.hex(), None)))),
+        // Every line of buttons starts past the lines, also when they wrap.
+        let room = egui::Rect::from_min_max(pos2(ui.max_rect().left() + indent, ui.cursor().top()), ui.max_rect().right_bottom());
+        ui.scope_builder(egui::UiBuilder::new().max_rect(room), |ui| {
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing = egui::Vec2::splat(ecad_widgets::tokens::space::XS);
+                let show = ui.add(ecad_widgets::prim::Button::new(tr!("checks.panel.show_2")).small());
+                ecad_widgets::prim::author_id(&show, "ecad.history.show");
+                if show.clicked() {
+                    out.push(Action::History(Do::ShowPoint(sel.params())));
                 }
-            }
+                if writable
+                    && self.defaults.3
+                    && with_id(ui.add(ecad_widgets::prim::Button::new(tr!("history.panel.branch_from_here")).small()), "ecad.history.branchfrom")
+                        .clicked()
+                {
+                    let from_text = format!("{} · {}", branch_row.as_ref().map_or("main", |b| b.name.as_str()), title);
+                    self.dialog =
+                        Some(Dialog::NewBranch { name: self.defaults.1.clone(), from: Some(sel.params()), from_text, switch: true, error: None });
+                }
+                if writable
+                    && restore_here
+                    && sel.kind != NodeKind::Now
+                    && with_id(ui.add(ecad_widgets::prim::Button::new(tr!("history.panel.restore")).small()), "ecad.history.restore").clicked()
+                {
+                    out.push(Action::History(Do::AskRestore(sel.params())));
+                }
+                if closed
+                    && writable
+                    && with_id(ui.add(ecad_widgets::prim::Button::new(tr!("history.panel.reopen_branch")).small()), "ecad.history.reopen").clicked()
+                {
+                    let name = branch_row.as_ref().map(|b| b.name.clone()).unwrap_or_default();
+                    match self.free_name(sel.branch, &name) {
+                        // Another open branch has its name: offer the next free one (never a dead end).
+                        Some(free) => self.dialog = Some(Dialog::Reopen { branch: sel.branch.hex(), old: name, name: free, error: None }),
+                        None => out.push(Action::History(Do::Run(Write::reopen(sel.branch.hex(), None)))),
+                    }
+                }
+            });
         });
         ui.add_space(ecad_widgets::tokens::space::XS);
-    }
-
-    /// The point the Changes list counts back from: the branch shown's Now.
-    fn anchor(&self) -> Option<Sel> {
-        let n = self.graph.nodes.iter().find(|n| n.kind == NodeKind::Now && Some(n.branch) == self.graph.current)?;
-        Some(Sel { branch: n.branch, seq: n.seq, kind: n.kind, name: None })
     }
 
     /// `None` when no other open branch has `name`; else the next free `name (n)`.
@@ -1016,6 +1348,15 @@ impl HistoryPanel {
         b.fork.and_then(|(p, _)| self.graph.branches.iter().find(|x| x.id == p)).map_or_else(|| "main".into(), |x| x.name.clone())
     }
 
+    /// The time `g` spans, with its date when it is not of `day`, the heading it stands under.
+    fn span_words(&self, g: &SessionGroup, day: Day) -> String {
+        let span = g.span_in(g.from_ms.and_then(|ms| (self.clock.offset)(ms))).1;
+        match g.from_ms.filter(|ms| Some(self.clock.day(*ms)) != day) {
+            Some(ms) => format!("{} {span}", self.clock.short(Some(ms)).split(' ').next().unwrap_or_default()),
+            None => span,
+        }
+    }
+
     /// Whether `g` belongs to the live agent session (Undo session is offered on it).
     pub fn group_is_live(&self, g: &SessionGroup) -> bool {
         self.live
@@ -1023,21 +1364,15 @@ impl HistoryPanel {
             .is_some_and(|l| matches!(&g.author, ecad_model::Author::Agent(n) if *n == l.agent) && g.ids.iter().any(|id| l.owned.contains(id)))
     }
 
-    /// Group the Steps list's rows by session, keeping the live session's steps apart from other
-    /// sessions of the same agent (the ledger names the agent, not the session).
+    /// Work out the rows again: the live session's steps are a session of their own, apart from other sessions of the same
+    /// agent (the ledger names the agent, not the session).
     pub fn regroup(&mut self) {
-        let owned = self.live.as_ref().map(|l| &l.owned);
-        self.groups = sessions_split(&self.step_txs, |id| owned.is_some_and(|o| o.contains(id)));
+        self.rows_stale = true;
     }
 
-    /// The Steps list's rows as read, grouped (tests).
-    pub fn groups(&self) -> &[SessionGroup] {
-        &self.groups
-    }
-
-    /// The step selected in the Steps list, if one is (its change is marked on the page).
+    /// The step of the branch shown selected in Changes, if one is (its change is marked on the page).
     pub fn selected_step(&self) -> Option<u64> {
-        self.selected.as_ref().filter(|s| s.kind == NodeKind::Fork).map(|s| s.seq)
+        self.selected.as_ref().filter(|s| s.kind == NodeKind::Fork && Some(s.branch) == self.graph.current).map(|s| s.seq)
     }
 
     fn dialogs(&mut self, ui: &mut egui::Ui, cur_name: &str, out: &mut Vec<Action>) {
@@ -1188,16 +1523,38 @@ fn author_pill(ui: &mut egui::Ui, agent: Option<&str>) {
     ecad_widgets::prim::author_id(&r, &format!("{AUTHOR}: {name}"));
 }
 
-/// A session group's row: chevron, the agent's chip, `14 changes · 20:31–20:44`, and Undo session
+/// Who made a step, in `r`: AI for an agent; a neutral person for a person, since a person's change
+/// records no name (the login's initials would mislabel someone else's changes).
+fn author_mark(ui: &egui::Ui, p: &egui::Painter, r: egui::Rect, agent: Option<&str>, step: (BranchId, u64)) {
+    let s = ecad_widgets::SHELL;
+    let c = ecad_widgets::color;
+    match agent {
+        Some(_) => {
+            p.rect_filled(r, 5.0, c(s.agent));
+            let font = crate::shell::bar::font(ui, ecad_widgets::tokens::ui_type::SMALL);
+            p.text(r.center(), egui::Align2::CENTER_CENTER, "AI", font, c(s.ai_ink));
+        }
+        None => {
+            p.rect_filled(r, 5.0, c(s.active));
+            crate::shell::glyphs::person(p, r.shrink(5.0), c(s.text_2));
+        }
+    }
+    let name = author_chip(agent).to_string();
+    let chip = ui.interact(r, ui.scope_id().with(("ecad.history.author", step)), Sense::hover());
+    chip.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &name));
+    ecad_widgets::prim::author_id(&chip, &format!("{AUTHOR}: {name}"));
+}
+
+/// A session group's row: chevron, the agent's chip, `14 changes · 20:31–20:44` with the time in `span`, and Undo session
 /// while `live`. Returns (expand or collapse clicked, Undo session clicked).
-fn group_row(ui: &mut egui::Ui, g: &SessionGroup, open: bool, live: bool) -> (bool, bool) {
+fn group_row(ui: &mut egui::Ui, g: &SessionGroup, open: bool, live: bool, span: &str) -> (bool, bool) {
     let shell = ecad_widgets::SHELL;
     let agent = match &g.author {
         ecad_model::Author::Agent(n) => n.clone(),
         ecad_model::Author::User => String::new(),
     };
     // The count in the language shown, then the time it spans.
-    let (n, span) = (g.seqs.len(), history::group_span(g));
+    let n = g.seqs.len();
     let changes = crate::text::plural_id("history.group.changes", crate::text::count_of(&n), &[("n", n.to_string())]);
     let rest = if span.is_empty() { changes } else { format!("{changes} \u{b7} {span}") };
     let label = format!("{} \u{b7} {rest}", author_chip(if agent.is_empty() { None } else { Some(agent.as_str()) }));
@@ -1249,9 +1606,4 @@ fn separator(ui: &mut egui::Ui) {
     let y = ui.cursor().top() + 0.5;
     ui.painter().hline(r.x_range(), y, Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ecad_widgets::color(ecad_widgets::SHELL.line)));
     ui.add_space(ecad_widgets::tokens::line::HAIRLINE_PX);
-}
-
-/// Now, in milliseconds since 1970 (for the short times).
-fn now_ms() -> Option<u64> {
-    Some((crate::shell::host::host().now_ms)())
 }

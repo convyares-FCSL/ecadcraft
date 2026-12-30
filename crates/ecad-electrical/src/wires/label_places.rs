@@ -8,6 +8,8 @@
 //!   labels placed before it and off the other wires. With no clear place anywhere it takes the one that covers the least: of texts first, then of symbols.
 //! - The free lengths of a straight are found in one look at what lies along it, so the work grows with what is near each wire and
 //!   not with the page.
+//! - A reference arrow's texts stand in the same line as the number of its wire, so a number keeps further from their ends than from
+//!   another text.
 
 use std::collections::BTreeMap;
 
@@ -20,11 +22,15 @@ use super::labels::{Inline, LabelShape, reading_angle, text_box};
 use super::routes::LineWires;
 use crate::cables::layout::CableDrawing;
 use crate::devices::texts::PageText;
+use crate::pages::printed_texts::Of;
 use crate::references::devices::table::{self, Part};
 
 /// How far, in millimetres, a wire label keeps from another text of the page (a measured text box is a little narrower than its
 /// printed letters).
 const TEXT_ROOM: f64 = 0.5;
+/// How far, in millimetres, a wire label starts from the end of a reference arrow's text: the two stand in one line, and nearer they
+/// would read as one text.
+const ARROW_TEXT_ROOM: f64 = 2.5;
 /// How far, in millimetres, a wire label keeps from the outline of a location box.
 const OUTLINE_ROOM: f64 = 0.5;
 /// How far, in millimetres, a wire label keeps from the box round a symbol or a continuation arrow.
@@ -189,21 +195,20 @@ impl Size {
     }
 
     /// The places of a destination on `straight`, whose first point is the wire's end: beside the line at that end, then further
-    /// in along it.
+    /// in along it, then the same a text height further out.
     pub(super) fn at_end(&self, straight: Straight) -> Vec<Spot> {
         let (a, b) = straight;
         let len = a.dist(b);
         let d = Pt::new((b.x - a.x) / len, (b.y - a.y) / len);
-        let mut out = Vec::new();
-        for step in 0..6 {
-            let s = END_ROOM + self.w / 2.0 + f64::from(step) * (self.h + LABEL_CLEARANCE);
-            // Past the segment it would read as the next one's.
-            if step > 0 && s + self.w / 2.0 > len {
-                break;
-            }
-            out.extend([Side::Above, Side::Below].map(|side| self.spot_at(straight, Pt::new(a.x + d.x * s, a.y + d.y * s), side)));
-        }
-        out
+        // Past the segment it would read as the next one's.
+        let most = ((len - END_ROOM - self.w) / STEP_MM).floor().clamp(0.0, 2.0 * STEPS as f64) as usize;
+        let row = |sides: [Side; 2]| {
+            (0..=most).flat_map(move |step| {
+                let s = END_ROOM + self.w / 2.0 + step as f64 * STEP_MM;
+                sides.map(|side| self.spot_at(straight, Pt::new(a.x + d.x * s, a.y + d.y * s), side))
+            })
+        };
+        row([Side::Above, Side::Below]).chain(row([Side::FarAbove, Side::FarBelow])).collect()
     }
 
     /// Whether the label has room in the row of the slot its wire leaves at `end` towards `inner`.
@@ -276,6 +281,18 @@ fn part_near(strip: &Bbox, p: Pt, q: Pt, clearance: f64) -> Option<Bbox> {
     Some(grown(&box_of(on(from), on(to)), clearance))
 }
 
+/// Whether a printed text is one of a reference arrow's.
+fn is_of_arrow(doc: &Document, of: Of) -> bool {
+    let (Of::Symbol(rep, _) | Of::Part(rep, _)) = of else { return false };
+    doc.representations().get(&rep).is_some_and(|r| matches!(r.subject, Subject::Aid(_)))
+}
+
+/// Box `b` of a text, `by` longer at each end the way it reads.
+fn lengthened((lo, hi): &Bbox, by: f64) -> Bbox {
+    let (x, y) = if hi.x - lo.x > hi.y - lo.y { (by, 0.0) } else { (0.0, by) };
+    (Pt::new(lo.x - x, lo.y - y), Pt::new(hi.x + x, hi.y + y))
+}
+
 /// What a page's wire labels keep clear of besides each other.
 pub(super) struct Near<'a> {
     routes: &'a [(RepresentationId, WireId, Vec<Pt>)],
@@ -333,7 +350,8 @@ impl<'a> Near<'a> {
         }
         // The page's other texts, all placed without looking at wire labels, so this never goes round in a circle.
         let texts = crate::pages::printed_texts::but_wire_labels(doc, lines, page, drawn, m);
-        for bx in texts.into_iter().map(|t| t.bx).filter(|b| b.0.is_finite() && b.1.is_finite()) {
+        for t in texts.into_iter().filter(|t| t.bx.0.is_finite() && t.bx.1.is_finite()) {
+            let bx = if is_of_arrow(doc, t.of) { lengthened(&t.bx, ARROW_TEXT_ROOM - TEXT_ROOM) } else { t.bx };
             near.texts.insert(bx, bx);
         }
         for (_, r) in doc.representations_on(page) {

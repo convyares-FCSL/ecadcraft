@@ -74,8 +74,7 @@ fn the_list_turns_each_panel_off_and_on_as_it_was_and_stays_open() {
     open_only(&mut h, &[Card::Browser, Card::Device]);
     move_to(&mut h, Card::History, Drop::Column(Column::Right, 0));
     open_list(&mut h);
-    let order = [Card::Browser, Card::Devices, Card::SymbolLibrary, Card::History, Card::Page, Card::Device, Card::Symbol, Card::Checks];
-    assert_eq!(rows(&h), order.map(|c| (c.name().to_string(), true)), "all on, left ones first, as they stand");
+    assert_eq!(rows(&h), Card::ALL.map(|c| (c.name().to_string(), true)), "all on, in the one order, wherever they stand");
     let places = h.state().shell_state().cards.clone();
     let devices_top = |h: &H| h.state().shell.slots.unwrap().card_heads[Card::Devices.index()].top();
     let was = devices_top(&h);
@@ -149,7 +148,7 @@ fn only_what_asks_for_a_panel_by_name_turns_it_on() {
     h.state_mut().set_card_on(Card::Device, false);
     h.state_mut().set_workspace(Workspace::Draw);
     h.run_steps(4);
-    crate::shell::on_the_demo::from_panel(&mut h, "Modify", "Edit");
+    crate::shell::on_the_demo::on_tab(&mut h, ecad_app::shell::Tab::Modify, "Edit");
     assert!(open(&h).contains(&Card::Device), "the ribbon's Edit");
     h.state_mut().set_left_tab(LeftTab::History);
     h.run_steps(4);

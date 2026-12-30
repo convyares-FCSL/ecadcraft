@@ -11,12 +11,17 @@ Three things are kept apart:
 - A **route** is drawing: a line a person draws on one page. Each of its two ends lands on a connection point,
   on another route (a T), or on nothing (an open end).
 - A **wire** (in code `Wire`) is a physical conductor between two connection points. Wires come from the
-  routes: after each edit, the nets whose connection points or lines changed get their wires worked out again in the
+  routes: after each edit, the nets whose lines meet something else than before get their wires worked out again in the
   same step. A wire whose two points are still wired together keeps its number, its length and everything typed on it.
 - A **net** is everything electrically joined. It is derived, never stored.
 
-The order a net is wired in follows from its lines alone, so the same lines give the same wires whatever order they were
-drawn in. The net is walked along its lines from the device that feeds it: an output of a power supply or a transformer, or the
+The order a net is wired in is worked out from its lines alone, so the same lines give the same wires whatever order they were
+drawn in. It is worked out when what the lines meet changes, and kept otherwise: while a net has the same lines, and they meet the
+same connection points, lines and arrows in the same order, its wires stay, wherever its symbols, arrows and pages go. So the
+order can be another than the same lines would give drawn anew, and **Automatic** gives that one. The other way, a rule for ties that
+no move can turn, has nothing to go by: with two ends alike, only their place on the page tells them apart.
+
+The net is walked along its lines from the device that feeds it: an output of a power supply or a transformer, or the
 load side of a protective device. With none on the net, or several, it is walked from an end of its longest way, counted in
 T's and points passed. Each point is wired to the one met before it. A contact, a terminal or a connector is no start: which side of
 it is fed is on another net, and an edit there would then rewire this one. At a T the way to fewer points comes first (on a tie: left, up, down, right, and in a run from its source the way straight on last). A line
@@ -25,7 +30,21 @@ only where neither end has room does the wire go by way of them. An earth point 
 others wired to it one by one when it has room for all, so that taking one device out does not break the earth of the
 next. A point with no room for a second wire is linked to the nearest one in the walk that has room, so a point is over
 what it takes only where the lines leave no other way. Lines in a loop are walked round once.
-Lengths play no other part, so that moving a symbol a little does not rewire the panel.
+Lengths play no other part.
+
+A net has one wire fewer than its points, and one more for each cable's core whose own line closes a loop. A core keeps the line it
+runs along (`Core::line`), set wherever a core is put on a drawn line, so two cables between the same two points are told apart by
+what was drawn and not by a guess. The rules:
+
+- The extra wire comes after the others in the net's order. It has its own ends, core, length and id, and the net's number.
+- A core named onto a wire without a line has none, and closes no loop. Lines without a core close none either.
+- A line that is moved, joined or gets another id hands its core on with its wire. Parted by a device or a T, the core's line is the
+  piece its slash crosses.
+- A core whose line is erased comes off its wire and stays in its cable, not placed. No other core moves onto or off a wire for it.
+- One line carries one cable. A second cable needs a second line.
+- Two branches that each put a core on a line of the same pair are both right: the merge gives the second its extra wire.
+
+Why the line is stored: a second conductor between two points is real, and nothing but the line drawn for it says which cable it is.
 
 A person can choose another order. Each wire of the net then keeps the end it is wired from, and the net keeps those wires
 through every edit until the choice is cleared: a point that leaves is cut out and its neighbours joined, a point that joins is

@@ -335,7 +335,37 @@ impl Session {
         }
     }
 
-    /// Esc: ends the command that is asking; with none, gives up the selection window and the selection.
+    /// Esc: the command that is asking takes back its last step, or ends when it has none to take back. One that runs inside
+    /// another ends, and the other goes on.
+    pub fn escape(&mut self) {
+        if self.suspended.is_some() {
+            // It is gone after this, whatever it says.
+            let _ = self.feed(Some(Input::Cancel));
+            return;
+        }
+        if self.escape_takes_back()
+            && let Some(mut run) = self.running.take()
+        {
+            let step = run.act(|m| {
+                m.back(self);
+                Ok(Step::Continue)
+            });
+            self.running = Some(run);
+            if step.is_ok() {
+                self.point_words.clear();
+                self.inputs = self.inputs.wrapping_add(1);
+                return;
+            }
+        }
+        self.cancel();
+    }
+
+    /// Whether the next Esc takes back a step of the command that is asking and leaves it running ([`Session::escape`]).
+    pub fn escape_takes_back(&self) -> bool {
+        self.suspended.is_none() && self.running.as_ref().and_then(|r| r.look(|m| m.takes_back(self))).unwrap_or(false)
+    }
+
+    /// Ends the command that is asking; with none, gives up the selection window and the selection.
     pub fn cancel(&mut self) {
         if self.running.is_some() {
             self.cancel_running();
@@ -407,6 +437,11 @@ impl Session {
         let m = self.running.as_ref()?.look(|m| m.measured(self, cursor))??;
         let r = self.read_in();
         Some((m.read_in(r), r.unit))
+    }
+
+    /// The points the running command's measured line goes through with the cursor there.
+    pub fn measured_line(&self, cursor: Vec2) -> Vec<Vec2> {
+        self.running.as_ref().and_then(|r| r.look(|m| m.measured_line(self, cursor))).unwrap_or_default()
     }
 
     /// Shapes that are only shown, in the look of a new one.

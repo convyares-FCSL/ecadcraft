@@ -1,7 +1,7 @@
 pub(crate) mod additional_symbols;
 pub(crate) mod busbar;
 pub(crate) mod connection_point_names;
-pub(crate) mod contact_description;
+pub(crate) mod contact_table;
 pub(crate) mod contracts;
 pub(crate) mod device_tab;
 pub(crate) mod fuse_bank;
@@ -17,4 +17,5 @@ pub(crate) mod rating_fields;
 pub(crate) mod rating_line;
 pub(crate) mod sub_parts;
 pub(crate) mod supply;
+pub(crate) mod test_pulse;
 pub(crate) mod types;

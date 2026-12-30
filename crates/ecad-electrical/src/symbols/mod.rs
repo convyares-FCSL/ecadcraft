@@ -11,8 +11,8 @@
 //!   grid. Poles stand 5 mm apart, at the same x in every symbol with as many poles: two at 0 and 5, three at -5, 0 and 5,
 //!   four at -5, 0, 5 and 10. The shapes follow IEC 60617 forms but are drawn new for ECAD.
 //!
-//! Grows the catalogue by family (contacts, protection, sensors, actuators, connectors,
-//! PLC slot bodies) and adds text anchors for the text placement ([`anchors`]), the rating rule
+//! The catalogue is in groups of a kind ([`groups`]: contacts, protection, sensors, connectors,
+//! PLC slot bodies…), with text anchors for the text placement ([`anchors`]), the rating rule
 //! ([`setprop_rule`]) and quiet points ([`is_quiet`]).
 //!
 //! The catalogue reads no project; [`setprop_rule`] reads one to find a fuse bank's fuses, and the
@@ -22,12 +22,15 @@
 #![deny(clippy::wildcard_enum_match_arm)]
 
 pub mod anchors;
+mod arrows;
+pub(crate) use arrows::arrow_texts;
 pub mod builder;
 pub mod builtin;
 pub mod catalogue;
 pub(crate) mod cells;
 pub mod commands;
 pub mod graphics;
+pub mod groups;
 pub mod lock;
 pub mod offers;
 pub mod poles;
@@ -46,7 +49,7 @@ use std::sync::OnceLock;
 use crate::CmdError;
 use ecad_model::{
     ConnectionPointDef, Definition, DefinitionId, DeviceGroup, DeviceType, Document, LibraryId, ObjectRef, Op, Origin, PartRole, PointKey, Primitive,
-    Pt, Subject, Word,
+    Pt, Subject, SymbolFamily, Word,
 };
 
 /// The library ID of the starter symbols.
@@ -182,6 +185,7 @@ ecad_model::word_enum! {
         Do,
         Continuation,
         ContinuationFilled,
+        ContinuationHexagon,
         Co,
         Swco,
         Power1,
@@ -345,7 +349,7 @@ use StarterKey as K;
 impl StarterKey {
     /// Whether it is a continuation arrow (any head).
     pub const fn is_continuation(self) -> bool {
-        matches!(self, K::Continuation | K::ContinuationFilled)
+        matches!(self, K::Continuation | K::ContinuationFilled | K::ContinuationHexagon)
     }
 
     /// The group a device this starter begins belongs to: what the starter
@@ -497,7 +501,7 @@ impl StarterKey {
             | K::Chtc
             | K::Chiol
             | K::Chterm => DeviceGroup::PlcSlot,
-            K::Continuation | K::ContinuationFilled => DeviceGroup::General,
+            K::Continuation | K::ContinuationFilled | K::ContinuationHexagon => DeviceGroup::General,
         }
     }
 
@@ -541,6 +545,7 @@ impl StarterKey {
             | K::Do
             | K::Continuation
             | K::ContinuationFilled
+            | K::ContinuationHexagon
             | K::Co
             | K::Swco
             | K::Power1
@@ -738,8 +743,8 @@ pub struct Starter {
     pub kind: Kind,
     /// Its fixed definition ID inside [`STARTER_LIBRARY`].
     pub id: DefinitionId,
-    /// The family Find Symbol groups it in and also matches by its word.
-    pub family: ecad_model::SymbolFamily,
+    /// The group of its kind the symbol lists show it in; a search also finds it by the group's word.
+    pub group: SymbolFamily,
     /// Its connection points that may stay unwired without an `Unconnected` check:
     /// spare connector pins, spare fuse outputs, a slot's supply points.
     pub quiet: Quiet,
@@ -802,7 +807,12 @@ impl Starter {
             connection_points,
             device_type: self.device_type(),
             part_role: self.part_role(),
-            defaults: ecad_model::SymbolDefaults { has_polarity, ..Default::default() },
+            defaults: ecad_model::SymbolDefaults {
+                has_polarity,
+                // What makes a copy of it a reference arrow too.
+                family: self.key.is_continuation().then_some(SymbolFamily::References),
+                ..Default::default()
+            },
             ..Definition::new(name)
         };
         let content_hash =

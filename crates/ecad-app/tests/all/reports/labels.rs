@@ -134,12 +134,9 @@ fn terminals_and_tags_read_as_the_project_shows_them() {
 
     let full = devices.iter().find(|r| !text(r, "location").is_empty()).unwrap().clone();
     assert!(text(&full, "label").contains(text(&full, "location")), "{full}");
-    for key in ["tags.location", "tags.function"] {
-        run(&mut h, "setdefault", json!({"level": "project", "key": key, "value": "none"}));
-    }
-    let bare = labels(&mut h, "devices").into_iter().find(|r| r["device"] == full["device"]).unwrap();
-    assert!(!text(&bare, "label").contains(text(&full, "location")), "{bare}");
-    assert!(text(&full, "label").ends_with(text(&bare, "label")), "{full} {bare}");
+    // The label goes on the device, where no page says its place: what the drawing's tags print does not change it.
+    run(&mut h, "setdefault", json!({"level": "project", "key": "text.tag.form", "value": "full"}));
+    assert_eq!(labels(&mut h, "devices"), devices);
 }
 
 /// The dialog writes a file for each kind ticked with a line for each label, and changes nothing in the project.

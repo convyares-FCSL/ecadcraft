@@ -5,7 +5,6 @@
 //! `ecad-model`'s numbering and merge read without the registry; these entries name them.
 
 use crate::CmdError;
-use crate::locations::designations::Aspect;
 use ecad_model::registry::data::Slot;
 use ecad_model::registry::{Entry, Kind, Level, ProjectSource};
 
@@ -21,13 +20,6 @@ ecad_model::word_enum! {
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
     pub enum MissingMark {
         Boxed,
-    }
-}
-ecad_model::word_enum! {
-    /// Where a contact table goes when the title block is in the way.
-    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-    pub enum ContactTableFallback {
-        RightThenLift,
     }
 }
 ecad_model::word_enum! {
@@ -62,16 +54,10 @@ pub static MISSING_MARK: Entry = entry("print.missing_mark", "Missing value mark
 /// `ecad.missing-box`: how far the box round a missing value is inset into its cell.
 pub static MISSING_BOX_INSET: Entry = entry("print.missing_box_inset", "Missing value box inset", Kind::Length { min: 0.0, max: 2.0 });
 
-/// Where an automatic contact table goes when it would meet the title block:
-/// right of its head, else lifted.
-pub static CONTACT_TABLE_FALLBACK: Entry =
-    entry("print.contact_table_fallback", "Contact table clear of the title block", Kind::Choice(<ContactTableFallback as ecad_model::Word>::WORDS));
+/// How far under its coil's lower connection point (or another head's) a contact table's heading starts.
+pub static CONTACT_TABLE_GAP: Entry = entry("print.contact_table_gap", "Contact table below its coil", Kind::Length { min: 0.0, max: 100.0 });
 
-/// The room kept between an automatic contact table and the title block's top line.
-pub static CONTACT_TABLE_CLEARANCE: Entry =
-    entry("print.contact_table_clearance", "Contact table gap above the title block", Kind::Length { min: 0.0, max: 20.0 });
-
-/// Whether contact tables print their contacts' descriptions (a switching device may say otherwise).
+/// Whether contact tables print their device's description beside each contact (a switching device may say otherwise).
 pub static CONTACT_TABLE_DESCRIPTIONS: Entry = entry(
     "print.contact_table_descriptions",
     "Contact table descriptions",
@@ -178,48 +164,32 @@ pub static SUB_SEPARATOR: Entry = Entry {
 };
 
 ecad_model::word_enum! {
-    /// How a symbol's tag shows its location or its function where the symbol's box or page says otherwise: the whole
-    /// designation (`+SITE+ROOM+CP1-K01`), the last level alone (`+CP1-K01`), or not at all (`-K01`).
+    /// What a symbol prints of its device's designation.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-    pub enum OnTag {
+    pub enum TagForm {
+        /// The tag alone, with the function and the location as texts of their own.
         #[default]
+        Tag,
+        /// The function, the location and the tag in one (`=TRF+CP1-K11`).
         Full,
-        Local,
-        None,
     }
 }
 
-/// How a symbol's tag shows its location ([`OnTag`]).
-pub static TAG_LOCATION: Entry = Entry {
-    key: "tags.location",
-    label: "Location on the drawing's tags",
+/// What a symbol prints of its device's designation ([`TagForm`]).
+pub static TAG_FORM: Entry = Entry {
+    key: "text.tag.form",
+    label: "Tag at a symbol",
     group: "Tags",
 
-    kind: Kind::Choice(<OnTag as ecad_model::Word>::WORDS),
+    kind: Kind::Choice(<TagForm as ecad_model::Word>::WORDS),
     slot: Slot::new(&crate::defaults::data::DATA),
-    levels: SP,
+    levels: &[Level::Standard, Level::Project, Level::Page, Level::Object],
     project: ProjectSource::Property,
 };
 
-/// How a symbol's tag shows its function ([`OnTag`]).
-pub static TAG_FUNCTION: Entry = Entry {
-    key: "tags.function",
-    label: "Function on the drawing's tags",
-    group: "Tags",
-
-    kind: Kind::Choice(<OnTag as ecad_model::Word>::WORDS),
-    slot: Slot::new(&crate::defaults::data::DATA),
-    levels: SP,
-    project: ProjectSource::Property,
-};
-
-/// How the tags of `doc` show aspect `a`.
-pub(crate) fn on_tag(doc: &ecad_model::Document, a: Aspect) -> OnTag {
-    let entry = match a {
-        Aspect::Location => &TAG_LOCATION,
-        Aspect::Function => &TAG_FUNCTION,
-    };
-    ecad_model::registry::resolve(doc, entry, ecad_model::registry::Scope::project()).choice().unwrap_or_default()
+/// What the symbol `at` prints of its device's designation: its own choice, its device's, its page's, else the project's.
+pub(crate) fn tag_form(doc: &ecad_model::Document, at: ecad_model::registry::Scope) -> TagForm {
+    ecad_model::registry::resolve(doc, &TAG_FORM, at).choice().unwrap_or_default()
 }
 
 /// What the labels of the location boxes show ([`ecad_model::objects::aid::BoxShows`]), where a box does not say its own.
@@ -442,9 +412,8 @@ pub static ENTRIES: &[&Entry] = &[
     &TAG_DASH,
     &TAG_CASE,
     &SUB_SEPARATOR,
-    &TAG_LOCATION,
-    &TAG_FUNCTION,
     &BOX_SHOWS,
+    &TAG_FORM,
     &REVISION_COLUMNS,
     &REVISION_PAGE_COLUMNS,
     &REVISION_CUSTOM_WIDTH,
@@ -455,8 +424,7 @@ pub static ENTRIES: &[&Entry] = &[
     &CONTINUATION_NUMBERS,
     &MISSING_MARK,
     &MISSING_BOX_INSET,
-    &CONTACT_TABLE_FALLBACK,
-    &CONTACT_TABLE_CLEARANCE,
+    &CONTACT_TABLE_GAP,
     &CONTACT_TABLE_DESCRIPTIONS,
     &CONTACT_TABLE_ROWS,
     &COLOUR,

@@ -1,4 +1,4 @@
-//! While Cable slash runs, the right panel offers the **Cable** to
+//! While Cable slash runs, the tool card offers the **Cable** to
 //! slash into: `New cable` (the default), then the cables not drawn (those whose planned end
 //! is this page's location first, marked `matches`), then drawn cables not slashed on this page.
 //! Picking one types the same `Cable` keyword the command line takes, so the prompt machine
@@ -56,7 +56,7 @@ impl App {
     }
 
     /// Read the picker's list when the tool has just started, or the page or project changed.
-    pub fn sync_slash_picker(&mut self) {
+    fn sync_slash_picker(&mut self) {
         if !self.slash_running() {
             self.shell.slash_picker = Picker::default();
             return;
@@ -79,6 +79,14 @@ impl App {
         self.shell.slash_picker = Picker { seen: key, items, picked: at, labels, want: None };
     }
 
+    /// The cable, in the tool card.
+    pub(crate) fn cable_line(&mut self, ui: &mut egui::Ui) {
+        self.sync_slash_picker();
+        if let Some(i) = show(ui, &self.shell.slash_picker) {
+            self.slash_pick(i);
+        }
+    }
+
     /// Pick item `i` (0: New cable): the `Cable` keyword, then the tag or `New`.
     pub fn slash_pick(&mut self, i: usize) {
         use ecad_canvas::Input;
@@ -95,11 +103,10 @@ impl App {
     }
 }
 
-/// The picker's body in the right panel. Returns the item picked this frame.
-pub fn show(ui: &mut egui::Ui, p: &Picker) -> Option<usize> {
+/// The line of the cable, and what the choice means under it. Returns the item picked this frame.
+fn show(ui: &mut egui::Ui, p: &Picker) -> Option<usize> {
     let opts: Vec<&str> = p.labels.iter().map(String::as_str).collect();
     let mut at = p.picked;
-    ecad_widgets::panel::section_header(ui, true, tr!("commands.actions.cable_slash"), tr!("inspector.slash_picker.one_transaction"));
     let label = tr!("cables.list.cable");
     control::row(ui, label, |ui| Select::new(&mut at, &opts, label).author_id(NAME).show(ui));
     let words = match at {

@@ -101,6 +101,7 @@ impl P {
                     not_used: false,
                     heading: None,
                     seat: None,
+                    test_pulse: None,
                     role: None,
                 },
             });
@@ -114,7 +115,7 @@ impl P {
     fn continuation(&mut self, name: &str) -> (AidId, ConnectionPointId) {
         let a: AidId = self.ids.fresh();
         let t: ConnectionPointId = self.ids.fresh();
-        let aid = Aid::Continuation { name: Some(ContinuationName::new(name).unwrap()), caption: None, direction: None };
+        let aid = Aid::Continuation { name: Some(ContinuationName::new(name).unwrap()), caption: None, direction: None, link: None };
         let connection_point = ConnectionPoint {
             owner: a.into(),
             label: None,
@@ -125,6 +126,7 @@ impl P {
             not_used: false,
             heading: None,
             seat: None,
+            test_pulse: None,
             role: None,
         };
         self.commit(vec![Op::CreateAid { id: a, aid }, Op::AddConnectionPoint { id: t, connection_point }]);
@@ -713,8 +715,12 @@ fn random_ops(seed: u64, steps: usize) {
                 // Rename a continuation.
                 let a = aids[next(aids.len())];
                 let before = p.doc().aids().get(&a).unwrap().clone();
-                let after =
-                    Aid::Continuation { name: Some(ContinuationName::new(names[next(names.len())]).unwrap()), caption: None, direction: None };
+                let after = Aid::Continuation {
+                    name: Some(ContinuationName::new(names[next(names.len())]).unwrap()),
+                    caption: None,
+                    direction: None,
+                    link: None,
+                };
                 if before != after {
                     p.commit(vec![Op::ModifyAid { id: a, before, after }]);
                 }

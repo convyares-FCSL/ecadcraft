@@ -561,7 +561,7 @@ fn table_static(doc: &Document, kind: GenKind, reports: Option<&ReportModels>) -
                     })
                 })
                 .collect();
-            (plain(&[("Page", 25.0), ("Rev", 15.0), ("Date", 30.0), ("Title", 190.0), ("Folder", 130.0)]), rows)
+            (plain(&[("Page", 25.0), ("Rev", 15.0), ("Date", 30.0), ("Description", 190.0), ("Folder", 130.0)]), rows)
         }
         GenKind::Revisions => {
             let issued = crate::releases::revisions::issued(doc);

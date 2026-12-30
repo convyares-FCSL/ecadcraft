@@ -8,10 +8,11 @@ use std::collections::BTreeSet;
 use ecad_model::connectivity::number_pattern::NUMBER_PATTERN_KEY;
 use ecad_model::connectivity::wiring;
 use ecad_model::geometry::colour::ColourWords;
+use ecad_model::objects::styles::wire::LineLook;
+use ecad_model::objects::test_pulse::TestPulse;
 use ecad_model::{AidId, ConnectionPointId, ObjectRef, Op, PageId, WireId};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 
 use super::order::WireRun;
 use super::wires::{self as rules, Conflict, NetChoice, Numbered, PotentialRow, WireSettingsChange, Wires};
@@ -20,6 +21,7 @@ use crate::commands::input::MAX_HANDLES;
 use crate::commands::input::{Bounded, TextOrNumber, nullable};
 use crate::commands::run::{Access, Cx, Generic, Outcome, Pages, Reply, Request};
 use crate::error::CmdError;
+use crate::wires::followed::PotentialRewired;
 
 // ---------------------------------------------------------------- nets and net
 
@@ -300,8 +302,6 @@ pub struct WiretypeReply {
     pub wires: usize,
     /// The wire type set, its ID (none: cleared).
     pub wire_type: Option<String>,
-    /// What to tell the person, when a net keeps its own potential.
-    pub message: Option<String>,
 }
 impl Reply for WiretypeReply {}
 
@@ -341,12 +341,12 @@ pub struct PotentialRowParam {
     /// What feeds it, as typed (`"400/230 V 3~ 50 Hz"`, `"230 V 1~"`, `"120/240 V 1~ 60 Hz"`, `"24 V DC"`) or as fields
     /// (`{system: "ac3", line_to_line: 400, line_to_neutral?: 230, frequency?: 50}`,
     /// `{system: "ac1", line_to_neutral: 120, line_to_line?: 240, frequency?: 60}`, `{system: "dc", nominal: 24}`).
-    /// A DC line below 0 V has its minus (`"-10 V DC"`); `"0 V DC"` makes it a return.
+    /// One below 0 V has its minus (`"-10 V DC"`); `"0 V DC"` makes it a DC 0 V.
     /// Absent: not known. It is the potential's own, also when it is the same as the project's incoming supply.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub supply: Option<SupplyInput>,
-    /// true: its supply is the project's incoming one and changes with it; leave `supply` out. An earth other than PEN
-    /// never follows it. Absent: its supply is its own.
+    /// true: its supply is the project's incoming one and changes with it; leave `supply` out. An earth
+    /// (`kind` `earth`) never follows it; a PEN (`pen`) may. Absent: its supply is its own.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub follows_incoming: Option<bool>,
     /// false: left out of the checks on supplies and joins (short circuits, voltage, volt drop). Absent: checked.
@@ -355,7 +355,7 @@ pub struct PotentialRowParam {
     /// true: its name is drawn past each open end of its lines. Absent: not drawn.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name_at_ends: Option<bool>,
-    /// What it is in a circuit. Absent: not known, and Power walks it like a line.
+    /// What it is in a circuit. Absent: not known, and Power walks it as one that feeds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<wiring::PotentialKind>,
     /// The device that feeds it (a tag such as `-G01`, or a device ID), for nets of it that reach no
@@ -366,19 +366,35 @@ pub struct PotentialRowParam {
     /// is sized for that. Only with a `supply` of its own. Absent: not known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub protected_at: Option<TextOrNumber>,
-    /// The smallest size of its panel wires, in mm² (`0.75`): one whose size comes from its wire type is no smaller, and a
-    /// smaller size typed on one has a row in Checks. Absent: what the default `wiring.minimum_sizes` gives its name, else none.
+    /// The wire type its wires take, by name or ID. Absent: none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub minimum_size: Option<TextOrNumber>,
+    pub wire_type: Option<String>,
+    /// The colour its wires take (`BU`, `GN/YE`, `Dark blue`). Absent: none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub colour: Option<String>,
+    /// The size its wires take, and the smallest they should have: mm² or AWG (`0.75`, `18 AWG`). Absent: none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub smallest_size: Option<TextOrNumber>,
+    /// How its lines are drawn, each part over its wire type's. Absent: as the wire type says.
+    #[serde(default, skip_serializing_if = "LineLook::is_empty")]
+    pub look: LineLook,
+    /// The test pulse its nets carry where the output that gives it is not drawn. Only on a safety potential. Absent: none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub test_pulse: Option<PulseParam>,
     /// What you say of it (`55-0-55, centre tapped`), one line; nothing reads it. Absent: none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
-    /// Refused: colours belong to wire types now.
+}
+
+/// A test pulse, as a potential names it.
+#[derive(Serialize, Deserialize, JsonSchema, Clone, Debug, Default, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct PulseParam {
+    /// Its name (`T1`).
+    pub name: String,
+    /// The device that sends it, by tag or ID (absent: not said).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub colour: Option<Value>,
-    /// Refused: cross-sections belong to wire types now.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub cross_section: Option<Value>,
+    pub from: Option<String>,
 }
 
 /// The project's wire numbering and label settings. No parameters reads them. Colours are IEC 60757 codes by
@@ -395,7 +411,7 @@ pub struct WiresettingsParams {
     /// The prefix of wires of no potential.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unclassified_prefix: Option<String>,
-    /// The whole potentials table (colours and cross-sections are wire types').
+    /// The whole potentials table, in the order of the phases: a potential left out goes, and so does a field left out of its row.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub potentials: Option<Vec<PotentialRowParam>>,
     /// How colours are written: code2 (BN, BU, GN/YE), code3 (BRN, BLU, GRN/YEL) or name (Brown,
@@ -475,16 +491,28 @@ pub struct PotentialSetting {
     /// Whether its name is drawn past each open end of its lines.
     #[serde(default)]
     pub name_at_ends: bool,
-    /// What it is in a circuit (none: not known, and Power walks it like a line).
+    /// What it is in a circuit (none: not known, and Power walks it as one that feeds).
     pub kind: Option<wiring::PotentialKind>,
     /// The tag of the device typed as feeding it (none: not typed, or that device is gone).
     pub fed_by: Option<String>,
     /// What its own supply is protected at, in amperes (none: not typed, or it follows the incoming supply).
     #[serde(default)]
     pub protected_at: Option<ecad_model::geometry::units::Amps>,
-    /// The smallest size of its panel wires, in mm² (none: not typed).
-    #[serde(default)]
-    pub minimum_size: Option<ecad_model::geometry::units::Mm2>,
+    /// The ID of the wire type its wires take (none: not chosen).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wire_type: Option<String>,
+    /// The colour its wires take (none: not chosen).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub colour: Option<ecad_model::objects::wire::Colours>,
+    /// The size its wires take, and the smallest they should have (none: not typed).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub smallest_size: Option<ecad_model::objects::wire::WireSize>,
+    /// What it says of its lines over its wire type.
+    #[serde(default, skip_serializing_if = "LineLook::is_empty")]
+    pub look: LineLook,
+    /// The test pulse its nets carry (none: not typed).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub test_pulse: Option<PulseParam>,
     /// What a person says of it (none: nothing typed).
     #[serde(default)]
     pub description: Option<wiring::PotentialText>,
@@ -517,16 +545,15 @@ pub struct WiresettingsReply {
     /// The prefix of wires of no potential (none: no prefix).
     #[serde(default)]
     pub unclassified_prefix: Option<wiring::NumberPrefix>,
-    /// The minimum size in mm² of each potential that has none typed in its row, by name; `setdefault` with the key
-    /// `wiring.minimum_sizes` sets them (`"24V = 0.75, L1 = 1.5"`).
-    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
-    pub minimum_sizes_by_default: std::collections::BTreeMap<String, ecad_model::geometry::units::Mm2>,
     /// What feeds the mains potentials; `setdefault` with the key `wiring.incoming_supply` sets it, and the rows that
     /// follow it change with it.
     #[serde(default)]
     pub incoming: crate::wires::incoming::IncomingSetting,
     /// The potentials table.
     pub potentials: Vec<PotentialSetting>,
+    /// What the change of a potential's wire does to the wires that take it, for each potential (empty: no wire changes).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub rewired: Vec<PotentialRewired>,
 }
 impl Reply for WiresettingsReply {}
 
@@ -817,8 +844,7 @@ impl Generic for Wiretype {
             _ => return Err(CmdError::input("Give one of `wire`, `net` or `wires`.")),
         };
         let done = rules::wire_type(cx.doc, cx.ids, which, value.as_deref())?;
-        let reply =
-            WiretypeReply { changed: !done.ops.is_empty(), wires: done.wires, wire_type: done.wire_type.map(|i| i.text()), message: done.message };
+        let reply = WiretypeReply { changed: !done.ops.is_empty(), wires: done.wires, wire_type: done.wire_type.map(|i| i.text()) };
         Ok(Outcome::edit_if_any(done.label, done.ops, reply))
     }
 }
@@ -837,7 +863,7 @@ impl Generic for Wiresettings {
                             None => None,
                             Some(SupplyInput::Fields(s)) => Some(s),
                             Some(SupplyInput::Text(t)) if crate::devices::supply::is_zero(&t) => {
-                                kind = Some(wiring::PotentialKind::Return);
+                                kind = Some(wiring::PotentialKind::Dc0V);
                                 None
                             }
                             Some(SupplyInput::Text(t)) => Some(
@@ -855,15 +881,27 @@ impl Generic for Wiresettings {
                             }
                             _ => None,
                         };
-                        let minimum_size = match r.minimum_size.as_ref().map(TextOrNumber::text) {
-                            Some(t) if !t.trim().is_empty() => {
-                                crate::wires::minimum::read(&t).map_err(|e| CmdError::refused(format!("{}: {e}", r.name.trim())))?
-                            }
-                            _ => None,
+                        let row = |e: CmdError| CmdError::refused(format!("{}: {e}", r.name.trim()));
+                        let typed = |t: &Option<String>| t.as_deref().map(str::trim).filter(|t| !t.is_empty()).map(str::to_string);
+                        let wire_type =
+                            typed(&r.wire_type).map(|t| crate::styles::find(cx.doc, &crate::styles::wire::CATALOGUE, &t)).transpose().map_err(row)?;
+                        let colours = typed(&r.colour).map(|t| crate::wires::minimum::read_colour(&t)).transpose().map_err(row)?;
+                        let size = r.smallest_size.as_ref().map(TextOrNumber::text).filter(|t| !t.trim().is_empty());
+                        let smallest_size = size.map(|t| crate::wires::minimum::read(&t)).transpose().map_err(row)?;
+                        let test_pulse = match &r.test_pulse {
+                            None => None,
+                            Some(p) => Some(TestPulse {
+                                name: crate::devices::commands::test_pulse::pulse_name(&p.name)?,
+                                from: typed(&p.from).map(|t| crate::devices::tags::device_named(cx.doc, &t)).transpose()?,
+                            }),
                         };
                         Ok(PotentialRow {
                             protected_at,
-                            minimum_size,
+                            wire_type,
+                            colours,
+                            smallest_size,
+                            look: r.look,
+                            test_pulse,
                             name: r.name,
                             prefix: r.prefix,
                             numbered: r.numbered,
@@ -874,7 +912,6 @@ impl Generic for Wiresettings {
                             kind,
                             fed_by,
                             description: r.description.unwrap_or_default(),
-                            colours: r.colour.is_some() || r.cross_section.is_some(),
                         })
                     })
                     .collect::<Result<Vec<_>, CmdError>>()
@@ -903,14 +940,16 @@ impl Generic for Wiresettings {
         let pattern = cx.doc.display().get(NUMBER_PATTERN_KEY).filter(|_| change.scheme.is_some()).cloned();
         let before = cx.doc.settings().clone();
         let after = rules::wire_settings(&before, crate::wires::incoming::chosen(cx.doc).0, &change)?;
-        // A row left out: refused while wires carry it; the wire type naming it is cleared with it.
-        let (cleared, _) = super::potentials::removed_rows(cx.doc, &after)?;
+        super::potentials::removed_rows(cx.doc, &after)?;
+        let rewiring = cx.derived.before_rewiring(cx.doc, &after);
         let mut ops = if after != before { vec![Op::SetProjectSettings { before, after }] } else { Vec::new() };
-        ops.extend(cleared);
         // A scheme chosen is the one used: the project's own pattern goes.
         ops.extend(pattern.map(|p| Op::SetProperty { object: ObjectRef::Project, key: NUMBER_PATTERN_KEY.into(), before: Some(p), after: None }));
         let registry = cx.registry;
-        Ok(Outcome::edit_then("Wire settings", ops, move |doc| rules::settings(doc, registry)))
+        Ok(Outcome::edit_then("Wire settings", ops, move |doc| WiresettingsReply {
+            rewired: rewiring.map(|r| r.rewired(doc)).unwrap_or_default(),
+            ..rules::settings(doc, registry)
+        }))
     }
 }
 

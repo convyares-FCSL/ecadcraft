@@ -132,9 +132,10 @@ fn the_screens_shown_in_french_and_german_leave_no_english_message_untranslated(
         h.get_by_label(&shown(ecad_app::shell::title_bar::FILE_MENU)).click();
         h.run_steps(3);
         seen.push(("project menu", english_left(&mut h, language)));
-        h.state_mut().open_new_page_picker(None, false, None, None);
+        h.state_mut().open_new_page(ecad_app::pages::new_page::At::Folder(None));
         h.run_steps(3);
-        seen.push(("+ page", english_left(&mut h, language)));
+        seen.push(("New page", english_left(&mut h, language)));
+        h.state_mut().dialogs.new_page = None;
         // The picture of the title block in Project info reads as the pages print: in the drawing's language.
         run(
             &mut h,
@@ -367,7 +368,7 @@ fn demo_surfaces(language: &str) -> Vec<(&'static str, std::collections::BTreeSe
             .unwrap()
         };
         h.state_mut().cad.session.set_selection(handle.into_iter().collect());
-        h.state_mut().open_inspector(ecad_app::shell::RightTab::Device);
+        h.state_mut().open_inspector();
         h.run_steps(4);
         out.push(("wire", all_words(&mut h)));
     }
@@ -380,10 +381,10 @@ fn demo_surfaces(language: &str) -> Vec<(&'static str, std::collections::BTreeSe
         .map(|(r, _)| r)
         .expect("-K01's coil");
     h.state_mut().goto_symbols(&[rep]).unwrap();
-    h.state_mut().open_inspector(ecad_app::shell::RightTab::Device);
+    h.state_mut().open_inspector();
     h.run_steps(4);
     out.push(("device", all_words(&mut h)));
-    h.state_mut().open_inspector(ecad_app::shell::RightTab::Device);
+    h.state_mut().open_inspector();
     h.run_steps(4);
     out.push(("layout", all_words(&mut h)));
     // The page's own Layout tab, nothing selected.
@@ -405,6 +406,7 @@ const SAME_IN: [(&str, &[&str]); 2] = [
         &[
             "Auto",
             "Detail",
+            "Phase",
             "Status",
             "Potential",
             "Revision",
@@ -416,12 +418,13 @@ const SAME_IN: [(&str, &[&str]); 2] = [
             "Code",
             "SolidCraft",
             "Excel",
-            "Browser",
+            "Agent",
             "Ortho",
             "Text",
             "Text (T)",
             "Layout",
             "Symbol",
+            "Signal",
             "Position",
             "Ctrl K",
             "Ctrl",
@@ -432,6 +435,9 @@ const SAME_IN: [(&str, &[&str]); 2] = [
     (
         "fr",
         &[
+            "Agent",
+            "Phase",
+            "Signal",
             "Excel",
             "Images",
             "Horizontal",
@@ -525,10 +531,10 @@ fn demo_data() -> Vec<String> {
     let wire_types: Vec<String> =
         ecad_model::registry::styles::rows(&d, &ecad_electrical::styles::wire::CATALOGUE).into_iter().map(|r| r.name).collect();
     // The title block editor's field texts are the block's own words: what a dropped row writes on the block.
-    let fields: Vec<String> = ecad_app::title_blocks::list::PALETTE
+    let fields: Vec<String> = ecad_app::title_blocks::fields::PALETTE
         .iter()
         .filter_map(|r| match r.drops {
-            ecad_app::title_blocks::list::Drops::Fields(f) => Some(f.iter().map(|(_, text)| text.to_string()).collect::<Vec<_>>()),
+            ecad_app::title_blocks::fields::Drops::Fields(f) => Some(f.iter().map(|(_, text)| text.to_string()).collect::<Vec<_>>()),
             _ => None,
         })
         .flatten()
@@ -654,7 +660,7 @@ fn workspace_surfaces(language: &str) -> Surfaces {
         if h.state_mut().goto_symbols(&[rep]).is_err() {
             continue;
         }
-        h.state_mut().open_inspector(ecad_app::shell::RightTab::Device);
+        h.state_mut().open_inspector();
         h.run_steps(4);
         out.push((format!("right panel {tag}"), all_words(&mut h)));
         card_words(&mut h, &format!("right panel {tag}"), &mut out);
@@ -746,7 +752,7 @@ fn the_layout_tab_fits_its_longer_german_and_french_words() {
         let k01 = d.components_tagged("-K01")[0];
         let rep = d.representations_of(ecad_model::Subject::Device(k01)).map(|(r, _)| r).next().unwrap();
         h.state_mut().goto_symbols(&[rep]).unwrap();
-        h.state_mut().open_inspector(ecad_app::shell::RightTab::Device);
+        h.state_mut().open_inspector();
         h.run_steps(5);
         let panel = h.state().shell.slots.unwrap().right;
         let slots: Vec<&str> = ["inspector.layout_tab.pin_labels", "cables.editor.tag"]
@@ -796,24 +802,38 @@ fn unfitted(h: &egui_kittest::Harness<'_, ecad_app::shell::app::App>, panel: egu
             // Hidden when a later opaque fill covers more than a third of it (what sits under a panel or a card).
             && !painted[i + 1..].iter().any(|y| matches!(y, Painted::Fill(f) if f.intersect(r.intersect(*clip)).area() > r.intersect(*clip).area() / 3.0))
         {
-            all.push((t.clone(), *r, *clip));
+            // What a fill hides of its start or end is not there to be overlapped.
+            let mut seen = *clip;
+            for y in &painted[i + 1..] {
+                let Painted::Fill(f) = y else { continue };
+                let word = r.intersect(seen);
+                if f.top() <= word.top() && f.bottom() >= word.bottom() {
+                    if f.left() <= word.left() {
+                        seen.min.x = seen.min.x.max(f.right());
+                    } else if f.right() >= word.right() {
+                        seen.max.x = seen.max.x.min(f.left());
+                    }
+                }
+            }
+            all.push((t.clone(), *r, *clip, seen));
         }
     }
-    let inside: Vec<_> = all.into_iter().filter(|(t, r, _)| !t.trim().is_empty() && panel.contains(r.center())).collect();
+    let inside: Vec<_> = all.into_iter().filter(|(t, r, ..)| !t.trim().is_empty() && panel.contains(r.center())).collect();
     // A text field shows what is typed in it as far as it reaches, and scrolls the rest: its text is not cut by the layout.
-    let fields: Vec<egui::Rect> = h.query_all_by_role(egui::accesskit::Role::TextInput).map(|n| n.rect()).collect();
+    // Its text is clipped to it; a word of a panel over the field is not, and counts.
+    let fields: Vec<egui::Rect> = h.query_all_by_role(egui::accesskit::Role::TextInput).map(|n| n.rect().expand(4.0)).collect();
     let mut bad = Vec::new();
-    for (t, r, clip) in &inside {
+    for (t, r, clip, _) in &inside {
         // Sideways only: what is below the panel's foot is scrolled away, not cut.
         let sideways = r.left() < clip.left() - 0.5 || r.right() > clip.right() + 0.5;
-        if sideways && !fields.iter().any(|f| f.contains(r.center())) {
+        if sideways && !fields.iter().any(|f| f.contains_rect(*clip)) {
             bad.push(format!("{t:?} is cut ({r:?} in {clip:?})"));
         } else if r.right() > panel.right() + 0.5 || r.left() < panel.left() - 0.5 {
             bad.push(format!("{t:?} runs past the panel ({r:?} in {panel:?})"));
         }
     }
-    for (i, (a, ra, ca)) in inside.iter().enumerate() {
-        for (b, rb, cb) in &inside[i + 1..] {
+    for (i, (a, ra, _, ca)) in inside.iter().enumerate() {
+        for (b, rb, _, cb) in &inside[i + 1..] {
             // What a scroll area or a clip leaves out is not on screen to overlap. The glyphs' own box (not the line's height), so
             // lines one under the other do not count.
             let (ia, ib) = (ra.intersect(*ca).shrink2(egui::vec2(0.0, 2.0)), rb.intersect(*cb).shrink2(egui::vec2(0.0, 2.0)));
@@ -875,8 +895,9 @@ fn a_parts_field_names_read_at_one_size_in_every_language() {
         for c in [Card::Page, Card::Symbol, Card::Checks] {
             h.state_mut().shell.state.card_open.close(c);
         }
-        h.state_mut().settings.inspector.folded.set_folded("identity", false, true);
+        h.state_mut().settings.inspector.folded.set_folded("rating", false, true);
         h.run_steps(6);
+        crate::reports::part_lines::more(&mut h, 0);
         let size = |id: &str| {
             let name = ecad_app::text::scope(language, || ecad_app::text::by_id(id));
             let mut out = Vec::new();
@@ -921,7 +942,7 @@ fn the_right_hand_panels_fit_their_longer_german_and_french_words() {
             if h.state_mut().goto_symbols(&[rep]).is_err() {
                 continue;
             }
-            h.state_mut().open_inspector(ecad_app::shell::RightTab::Device);
+            h.state_mut().open_inspector();
             h.run_steps(5);
             let panel = h.state().shell.slots.unwrap().right;
             problems.extend(card_problems(&mut h, panel, &prefix));
@@ -1130,12 +1151,7 @@ fn the_settings_pages_fit_their_words_in_every_language() {
                 h.state_mut().open_settings(section);
                 h.run_steps(6);
                 let window = h.ctx.content_rect();
-                problems.extend(
-                    unfitted(&h, window)
-                        .into_iter()
-                        .filter(|p| !p.contains(&format!("{:?}", ecad_app::text::scope(language, || ecad_app::text::label("Find a page")))))
-                        .map(|p| format!("{} px, {section:?}: {p}", size.x)),
-                );
+                problems.extend(unfitted(&h, window).into_iter().map(|p| format!("{} px, {section:?}: {p}", size.x)));
             }
         }
         if language == "en" {

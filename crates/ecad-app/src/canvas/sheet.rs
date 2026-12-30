@@ -7,8 +7,7 @@ use ecad_canvas::geom::Vec2;
 use ecad_canvas::view::canvas::Xf;
 use eframe::egui::{self, Rect, pos2};
 
-/// The grid's pitch when none is set, and its dot size, on paper, mm.
-pub(crate) const GRID_MM: f64 = 5.0;
+/// The size of the grid's dots on paper, mm.
 pub(crate) const DOT_MM: f64 = 0.25;
 /// Dots closer than this on screen are not drawn (the grid would be a tint), px.
 pub(crate) const MIN_PITCH_PX: f64 = 10.0;

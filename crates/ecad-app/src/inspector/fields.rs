@@ -111,7 +111,7 @@ pub(crate) fn typed(ui: &mut egui::Ui, row: &Row, label: &str, hint: &str, name:
         let id = ui.make_persistent_id((name, owner));
         let menu = !row.choices.is_empty();
         // One of a list shows its words in the language shown, and writes the list's own word back.
-        let word = |v: &str| if menu { read_value(row, v) } else { shown_value(v) };
+        let word = |v: &str| row_value(row, v);
         let shown = if row.varies || row.inherited { String::new() } else { word(&row.value) };
         // The text in it, with the value it was typed over: one nothing was typed in follows its value.
         let kept = ui.data_mut(|d| d.get_temp::<(String, String)>(id)).filter(|(over, text)| text != over || *over == shown);
@@ -167,7 +167,8 @@ pub(crate) fn typed(ui: &mut egui::Ui, row: &Row, label: &str, hint: &str, name:
 }
 
 /// A value Core words in English, in the language shown: the project's sheet (`Project (A3, 8×6)`) and a value
-/// the page takes from the project (`+CP1 (project)`), a motor's figure worked out from the others. Any other value is shown as it is.
+/// the page takes from the project (`+CP1 (project)`), a motor's figure worked out from the others, a
+/// speed's unit. Any other value is shown as it is.
 pub(crate) fn shown_value(v: &str) -> String {
     if let Some(sheet) = v.strip_prefix("Project (").and_then(|r| r.strip_suffix(')')) {
         return tr!("inspector.fields.project_sheet", sheet = sheet.to_string());
@@ -178,10 +179,18 @@ pub(crate) fn shown_value(v: &str) -> String {
     if let Some(figure) = v.strip_suffix(ecad_electrical::properties::WORKED_OUT) {
         return tr!("inspector.fields.worked_out", value = figure.to_string());
     }
+    if let Some(speed) = v.strip_suffix(" rpm") {
+        return tr!("inspector.fields.speed", value = speed.to_string());
+    }
     match v.strip_suffix(ecad_electrical::properties::SUPPLIED) {
         Some(volts) => tr!("inspector.fields.its_supply", value = volts.to_string()),
         None => v.to_string(),
     }
+}
+
+/// The value `v` of `row` as its field shows it, in the language shown: a word of a list as its message says it.
+pub(crate) fn row_value(row: &Row, v: &str) -> String {
+    if row.choices.is_empty() { shown_value(v) } else { read_value(row, v) }
 }
 
 /// A value or choice of `row` only read or chosen from a list (never typed over), in the language shown: the
@@ -252,7 +261,29 @@ pub(crate) fn buttons(ui: &mut egui::Ui, sh: &mut PropsShared, list: &[Button]) 
 /// whose full designation is `current` ticked. `none`: a first row that picks nothing (an empty value). `add`: a designation
 /// typed whole that is not there is offered too, for a value that adds its levels. The value picked this frame, if any.
 pub(crate) fn tree_pick(ui: &mut egui::Ui, a: Aspect, entries: &[Entry], current: &str, name: &str, none: Option<&str>, add: bool) -> Option<String> {
-    let items: Vec<ecad_widgets::control::TreeItem> = entries
+    let items = tree_items(entries);
+    let find = match a {
+        Aspect::Location => tr!("devices.structure.find_a_location"),
+        Aspect::Function => tr!("devices.structure.find_a_function"),
+    };
+    let pick = ecad_widgets::control::TreePick::new(&items, current, name).placeholder(find).none(none);
+    if add { pick.add(a.sign(), tr!("plc.slot_editor.add")) } else { pick }.show(ui)
+}
+
+/// [`tree_pick`]'s list standing in a card, where a designation that is not there yet can be typed.
+pub(crate) fn tree_within(ui: &mut egui::Ui, a: Aspect, entries: &[Entry], current: &str, name: &str) -> Option<String> {
+    let find = match a {
+        Aspect::Location => tr!("shell.box_card.find_or_type_a_location"),
+        Aspect::Function => tr!("shell.box_card.find_or_type_a_function"),
+    };
+    let items = tree_items(entries);
+    let pick = ecad_widgets::control::TreePick::new(&items, current, name).placeholder(find).add(a.sign(), tr!("plc.slot_editor.add"));
+    // The list lays its rows out by its own spacing, not that of the lines under it.
+    ui.scope(|ui| pick.within().show(ui)).inner
+}
+
+fn tree_items(entries: &[Entry]) -> Vec<ecad_widgets::control::TreeItem> {
+    entries
         .iter()
         .map(|e| ecad_widgets::control::TreeItem {
             depth: u16::try_from(e.depth).unwrap_or(u16::MAX),
@@ -260,13 +291,7 @@ pub(crate) fn tree_pick(ui: &mut egui::Ui, a: Aspect, entries: &[Entry], current
             tag: e.tag.clone(),
             note: e.description.clone().unwrap_or_default(),
         })
-        .collect();
-    let find = match a {
-        Aspect::Location => tr!("devices.structure.find_a_location"),
-        Aspect::Function => tr!("devices.structure.find_a_function"),
-    };
-    let pick = ecad_widgets::control::TreePick::new(&items, current, name).placeholder(find).none(none);
-    if add { pick.add(a.sign(), tr!("plc.slot_editor.add")) } else { pick }.show(ui)
+        .collect()
 }
 
 /// What [`tree_select`] did this frame.

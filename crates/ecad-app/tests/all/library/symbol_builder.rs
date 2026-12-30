@@ -171,6 +171,8 @@ fn a_drawn_symbol_saves_as_version_1_and_the_browser_selects_it() {
     fill(&mut h, details::KEY, "float1");
     fill(&mut h, details::PREFIX, "B");
     h.run_steps(2);
+    fill(&mut h, details::LETTER_WORDS, "Sensors");
+    h.run_steps(2);
     let before = head(&mut h);
     press_save(&mut h);
     h.run_steps(4);
@@ -178,6 +180,7 @@ fn a_drawn_symbol_saves_as_version_1_and_the_browser_selects_it() {
     let d = doc(&mut h);
     let v = symbols::project::project_by_key(&d, "float1").expect("saved");
     assert_eq!(v.seq, 1);
+    assert_eq!(ecad_electrical::devices::type_letters::words(&d, "B"), Some("Sensors"), "what its letter stands for");
     assert!(h.state().library.builder.is_none(), "back to the browser");
     assert_eq!(h.state().library.browser.selected, Some(browser::Tile::Project(v.lineage)));
     assert!(h.query_by_id(&browser::Tile::Project(v.lineage).name()).is_some(), "its tile");
@@ -506,6 +509,41 @@ fn editing_a_built_in_from_the_browser_saves_a_copy_that_remembers_it() {
     let v = symbols::project::project_by_key(&d, "coil2").expect("saved");
     let from = v.def.derived_from.clone().expect("derived_from");
     assert_eq!(from.definition, symbols::catalogue::by_key("coil").unwrap().id);
+}
+
+/// docs/user/references.md, "The arrow's symbol": a copy of a built-in arrow has slots for an arrow's three texts and asks for
+/// nothing of a device's; saved, an arrow is drawn with it.
+#[test]
+fn a_built_in_arrow_is_edited_as_a_copy_with_its_three_texts() {
+    use ecad_electrical::symbols::StarterKey;
+    use ecad_model::SlotText;
+    let mut h = shell(None);
+    h.state_mut().edit_starter(StarterKey::ContinuationHexagon).unwrap();
+    h.run_steps(3);
+    let main = h.state().shell.slots.unwrap().main;
+    h.event(Event::PointerMoved(main.center()));
+    let texts = |h: &H| draft(h).shape.slots.iter().map(|s| s.text.clone()).collect::<Vec<_>>();
+    assert_eq!(texts(&h), SlotText::ARROW);
+    tool(&mut h, Tool::Slot);
+    assert!(h.query_by_id("library.builder.slot.wire_number").is_some(), "an arrow's texts are offered");
+    assert!(h.query_by_id("library.builder.slot.tag").is_none(), "and no device's");
+    assert!(h.query_by_id(details::PREFIX).is_none(), "it takes no tag");
+    // The description stands further out in this one.
+    let b = h.state_mut().library.builder.as_mut().unwrap();
+    let slot = b.draft.shape.slots.iter_mut().find(|s| s.text == SlotText::Description).unwrap();
+    slot.at = Pt::new(slot.at.x, slot.at.y - 5.0);
+    let moved = slot.at;
+    fill(&mut h, details::KEY, "flag2");
+    h.run_steps(2);
+    assert!(!h.get_by_id(details::SAVE).accesskit_node().is_disabled(), "nothing is missing");
+    press_save(&mut h);
+    h.run_steps(4);
+    let v = run(&mut h, "addreference", json!({"direction": "to", "at": [100, 100], "description": "TO PSU"}));
+    run(&mut h, "setprop", json!({"aids": [v["arrow"]], "key": "symbol", "value": "flag2"}));
+    let d = doc(&mut h);
+    let saved = symbols::project::project_by_key(&d, "flag2").expect("saved");
+    assert_eq!(saved.def.texts.iter().find(|s| s.text == SlotText::Description).unwrap().at, moved);
+    assert!(d.items().values().any(|i| matches!(&i.kind, ecad_model::ItemKind::Symbol(s) if s.definition == saved.id)), "the arrow is drawn with it");
 }
 
 /// The builder's Line takes two clicks for one line, as Title blocks' Line does: the second click ends it,

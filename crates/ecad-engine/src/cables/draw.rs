@@ -158,6 +158,22 @@ pub fn coloured_routes(
     out
 }
 
+/// Draw the slashes of `page` in the project's line for a cable instead of the stored item style. `item_handle` finds a
+/// slash item's entity among `ents`.
+pub(crate) fn style_slashes(
+    doc: &Document, page: PageId, ents: &mut [ecad_canvas::doc::Entity], item_handle: impl Fn(ecad_model::ItemId) -> Option<ecad_canvas::doc::Handle>,
+) {
+    let slashes = doc.representations_on(page).filter(|(_, r)| r.form.slash().is_some());
+    let handles: std::collections::BTreeSet<_> = slashes.flat_map(|(_, r)| r.items.iter().filter_map(|i| item_handle(*i))).collect();
+    if handles.is_empty() {
+        return;
+    }
+    let linetype = ecad_electrical::defaults::wires::cable_linetype(doc);
+    for e in ents.iter_mut().filter(|e| handles.contains(&e.handle)) {
+        e.common.linetype = linetype.into();
+    }
+}
+
 /// A marker ECAD paints over the page in a shape the canvas's marks lack:
 /// display only, never an entity, so it never reaches a plot.
 #[derive(Debug, Clone, Copy, PartialEq)]

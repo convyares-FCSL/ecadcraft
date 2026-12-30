@@ -215,14 +215,18 @@ fn wired(h: &mut H) -> (Vec<CableId>, Vec<WireId>) {
     h.run("setstyle", json!({"catalogue": "cable", "new": true, "name": "LIYY", "fields": fields})).unwrap();
     let cables = [("-W01", json!(12)), ("-W02", Value::Null)]
         .map(|(tag, length)| id(&h.run("cablenew", json!({"tag": tag, "cable_type": "LIYY", "length": length})).unwrap(), "cable"));
-    h.run("setstyle", json!({"catalogue": "wire", "new": true, "name": "Panel wire", "fields": {"manufacturer_part_no": "H05-1", "allowance": 1.5}}))
-        .unwrap();
+    h.run("setstyle", json!({"catalogue": "wire", "new": true, "name": "Shop wire", "fields": {"allowance": 1.5}})).unwrap();
+    let colours = json!([{"colour": "BU", "manufacturer_part_no": "H05-1"}]);
+    h.run("wiresize", json!({"wire_type": "Shop wire", "size": "1", "colours": colours})).unwrap();
     let wires: Vec<WireId> = (0..3)
         .map(|i| {
             let y = 20.0 + 10.0 * f64::from(i);
             h.points_at(&[(20.0, y), (80.0, y)]);
             let w: WireId = id(&h.run("wire", json!({"points": [[20.0, y], [80.0, y]]})).unwrap(), "wire");
-            h.run("wiretype", json!({"wire": w, "value": "Panel wire"})).unwrap();
+            h.run("wiretype", json!({"wire": w, "value": "Shop wire"})).unwrap();
+            for (key, value) in [("size", "1"), ("colours", "BU")] {
+                h.run("setprop", json!({"wire": w, "key": key, "value": value})).unwrap();
+            }
             w
         })
         .collect();
@@ -275,7 +279,7 @@ fn wire_is_listed_by_its_typed_lengths_and_says_what_is_estimated() {
     let (_, qty, said) = supply(&mut h).remove(0);
     assert_eq!((qty.as_str(), said.contains("estimate")), ("6.6 m", false), "every length is known: {said}");
     // With no length known there is no figure, and an order can be typed all the same.
-    set_type(&mut h, "wire", "Panel wire", json!({"allowance": null}));
+    set_type(&mut h, "wire", "Shop wire", json!({"allowance": null}));
     for w in &wires {
         h.run("setprop", json!({"wire": w, "key": "length", "value": ""})).unwrap();
     }
@@ -286,7 +290,7 @@ fn wire_is_listed_by_its_typed_lengths_and_says_what_is_estimated() {
     // The type's own tick is over the setup, and the setup leaving wire out is no change of the design.
     h.run("bomsetup", json!({"wires": "out"})).unwrap();
     assert!(supply(&mut h).is_empty() && changed(&mut h).is_empty());
-    set_type(&mut h, "wire", "Panel wire", json!({"on_bom": "yes"}));
+    set_type(&mut h, "wire", "Shop wire", json!({"on_bom": "yes"}));
     assert_eq!(supply(&mut h).len(), 1);
 }
 

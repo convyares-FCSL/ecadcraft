@@ -1,6 +1,8 @@
 pub(crate) mod clouds;
 mod compare;
-pub(crate) mod merge;
+mod days;
+pub(crate) mod lines;
+mod merge;
 mod merge_parts;
 pub(crate) mod on_the_demo;
 pub(crate) mod release;

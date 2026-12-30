@@ -392,14 +392,13 @@ check_kinds! {
     ValueUnread = "value-unread", Pages, Warning, "Stored value ECAD cannot use";
     /// Style records past the bounds, ignored.
     StyleLimits = "style-limits", Pages, Note, "Style records past the limits are ignored";
-    /// A wire's own wire type names no wire type (drawn without one).
+    /// A wire's own wire type, or a potential's, names no wire type (drawn without one).
     WireTypeUnknown = "wire-type-unknown", Wires, Note, "Wire type not found; drawn without one";
-    /// Two wire types name one potential (the first by ID is used).
-    WireTypePotentialTwice = "wire-type-potential-twice", Wires, Warning, "Two wire types are the default for one potential";
-    /// A wire type with a part number has no allowance: its BOM row
-    /// has no length.
-    /// A size typed on a panel wire is below the minimum size of the potential that feeds it: one row per wire.
+    /// A size typed on a panel wire is below the smallest size of its potential, or of the one that feeds it: one row per wire.
     WireUnderMinimum = "wire-under-minimum", Wires, Warning, "Wire smaller than the minimum size of its potential";
+    /// A terminal a wire lands on, or the ferrule for it, does not take its size: one row for each.
+    WireSizeNotTaken = "wire-size-not-taken", Wires, Warning, "Wire of a size its terminal or ferrule does not take";
+    /// A wire type with a part number has no allowance: its BOM row has no length.
     WireAllowance = "wire-allowance", Wires, Note, "Wire length not set (set an allowance in Standards)";
     /// A page's `page.type` names no page type.
     PageTypeUnknown = "page-type-unknown", Pages, Warning, "Page type not found; drawn as its usual type";
@@ -449,7 +448,7 @@ check_kinds! {
     /// A bound value is cut in the title block on at least one page.
     TitleValueCut = "title-value-cut", Pages, Note, "A value is cut in the title block";
     /// A text over another text, a wire or an arrow of its page.
-    TextOver = "text-over", Pages, Warning, "Text prints over other text, a wire or an arrow";
+    TextOver = "text-over", Pages, Warning, "Text prints over something else, or past the frame";
     /// A frame has fields this build cannot fill, or items past the bounds.
     TitleBindingUnknown = "title-binding-unknown", Pages, Note, "Title block fields this build cannot fill";
     /// A page's own sheet differs from its frame's; the frame wins.
@@ -465,7 +464,7 @@ check_kinds! {
     CoreOneEnd = "core-one-end", Cables, Warning, "Core landed at one end only";
     /// A slash names a core whose line it does not meet, even drawn on to it: the wire was moved clear of it, or it was
     /// moved clear of the wire.
-    SlashMissesCore = "slash-misses-core", Cables, Warning, "Cable slash does not meet a core it shows";
+    SlashMissesCore = "slash-misses-core", Cables, Warning, "Cable line does not meet a core it shows";
     /// A core's stored place is not where the drawing puts it (a file made elsewhere): reading never
     /// works it out, so it is reported.
     CorePlaceStale = "core-place-stale", Cables, Error, "Core's stored place disagrees with the drawing";

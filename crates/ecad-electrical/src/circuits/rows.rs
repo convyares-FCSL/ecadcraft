@@ -144,7 +144,7 @@ pub fn rows(doc: &Document, r: &Rating) -> Vec<Check> {
                 };
                 let fix = match (larger, s) {
                     (Some(sz), RatedSubject::Wire(c)) => Some(Fix::UseSize(c, *sz)),
-                    (Some(sz), RatedSubject::Cable(k)) => Some(Fix::PickCableType(k, *sz)),
+                    (Some(sz), RatedSubject::Cable(k)) => sz.mm2().map(|mm2| Fix::PickCableType(k, mm2)),
                     _ => show,
                 };
                 row(
@@ -348,8 +348,8 @@ pub fn rows(doc: &Document, r: &Rating) -> Vec<Check> {
 /// Whether a subject's wire type or cable type has a rated current (the **Use Datasheet** fix).
 pub(super) fn has_datasheet(doc: &Document, s: RatedSubject) -> bool {
     match s {
-        RatedSubject::Wire(c) => sheet(doc, &crate::styles::wire::CATALOGUE, wire::WireDraws::new(doc).wire_type(doc, c).0.as_ref()).rated.is_some(),
-        RatedSubject::Cable(k) => sheet(doc, &crate::styles::cable::CATALOGUE, cable::of(doc, k).as_ref()).rated.is_some(),
+        RatedSubject::Wire(c) => super::circuit::wire_sheet(doc, &wire::wire_draw(doc, c)).0.rated.is_some(),
+        RatedSubject::Cable(k) => super::circuit::cable_sheet(doc, cable::of(doc, k).as_ref()).rated.is_some(),
     }
 }
 
@@ -361,10 +361,13 @@ fn no_drop_said(why: super::circuit::NoDrop) -> Option<(Sentence, Fix)> {
         NoDrop::Length => (Sentence::new("Wires with no volt drop, no length: {n}"), Fix::ShowRatedWires),
         NoDrop::Current => (Sentence::new("Wires with no volt drop, current drawn not known: {n}"), Fix::ShowRatedWires),
         NoDrop::Size => (Sentence::new("Wires with no volt drop, no wire size: {n}"), Fix::ShowRatedWires),
-        NoDrop::Table => (Sentence::new("Wires with no volt drop, no rating table chosen: {n}"), Fix::ChooseRatingTable),
         NoDrop::Resistance => (
-            Sentence::new("Wires with no volt drop, the rating table has no resistance for the size: {n}"),
-            Fix::OpenStandards(ecad_model::StyleCatalogue::RatingTable),
+            Sentence::new("Wires with no volt drop, their wire type gives no resistance for the size: {n}"),
+            Fix::OpenStandards(ecad_model::StyleCatalogue::Wire),
+        ),
+        NoDrop::Temperature => (
+            Sentence::new("Wires with no volt drop, their wire type does not say its highest conductor temperature: {n}"),
+            Fix::OpenStandards(ecad_model::StyleCatalogue::Wire),
         ),
         NoDrop::Reactance => (Sentence::new("Wires with no volt drop, above 16 mm\u{b2}: {n}"), Fix::ShowRatedWires),
         NoDrop::Potential => (Sentence::new("Wires with no volt drop, no potential: {n}"), Fix::ShowRatedWires),
@@ -373,7 +376,7 @@ fn no_drop_said(why: super::circuit::NoDrop) -> Option<(Sentence, Fix)> {
         NoDrop::LineVoltage => (Sentence::new("Wires with no volt drop, no voltage between two lines typed: {n}"), Fix::OpenPotentials),
         NoDrop::Phases => (Sentence::new("Wires with no volt drop, single- or three-phase not known: {n}"), Fix::ShowRatedWires),
         // Of cables only.
-        NoDrop::Voltage | NoDrop::Mixed | NoDrop::Return | NoDrop::Earth => return None,
+        NoDrop::Table | NoDrop::Voltage | NoDrop::Mixed | NoDrop::Return | NoDrop::Earth => return None,
     })
 }
 
@@ -396,7 +399,7 @@ fn cables_no_drop_said(why: super::circuit::NoDrop) -> Option<(Sentence, Fix)> {
         NoDrop::LineVoltage => (Sentence::new("Cables with no volt drop, no voltage between two lines typed: {n}"), Fix::OpenPotentials),
         NoDrop::Phases => (Sentence::new("Cables with no volt drop, single- or three-phase not known: {n}"), Fix::ShowCables),
         NoDrop::Voltage => (Sentence::new("Cables with no volt drop, no supply voltage: {n}"), Fix::ShowCables),
-        NoDrop::Mixed | NoDrop::Return | NoDrop::Earth => return None,
+        NoDrop::Temperature | NoDrop::Mixed | NoDrop::Return | NoDrop::Earth => return None,
     })
 }
 
@@ -430,6 +433,22 @@ pub(crate) fn summary_rows(doc: &Document, k: &Kept) -> Vec<Check> {
         } else {
             Sentence::new("{n} wires and cables have no rating data").with("n", no_data)
         };
+        row(CheckKind::RatingNoData, said, Some(Fix::OpenStandards(ecad_model::StyleCatalogue::Wire)));
+    }
+    for ((what, id, size), n) in t.unsaid.iter().filter(|(_, n)| **n > 0) {
+        use super::circuit::Unsaid;
+        let said = match what {
+            Unsaid::Amps => Sentence::new("{type} gives no amps for {size}: wires with no rated current {n}"),
+            Unsaid::Continuous => Sentence::new("{type} gives peak amps for {size}, no continuous amps: wires with no rated current {n}"),
+            Unsaid::AmpsAre => Sentence::new("{type} does not say whether its amps are continuous: wires of {size} with no rated current {n}"),
+            Unsaid::RatedAt => Sentence::new("{type} does not say the temperature its amps are for: wires of {size} with no rated current {n}"),
+            Unsaid::MaxTemperature => {
+                Sentence::new("{type} does not say its highest conductor temperature: wires of {size} with no rated current {n}")
+            }
+        };
+        let shown = ecad_model::objects::wire::WireSize::parse(size).map_or_else(|| size.clone(), |s| s.shown());
+        let name = ecad_model::registry::styles::name(doc, &crate::styles::wire::CATALOGUE, id);
+        let said = said.with("type", Fill::own(name)).with("size", shown).with("n", *n).also(id.text());
         row(CheckKind::RatingNoData, said, Some(Fix::OpenStandards(ecad_model::StyleCatalogue::Wire)));
     }
     if t.assumed > 0 {

@@ -35,18 +35,18 @@ fn a_potentials_kind_and_fed_by_are_written_by_wiresettings() {
     let g = c.exec("place", json!({"symbol": "coil", "at": [30, 65]}))["device"].as_str().unwrap().to_string();
     let tag = c.exec("deviceprops", json!({"device": g}))["tag"]["tag"].as_str().unwrap().to_string();
     let rows = table_with(&mut c, "24V", |r| {
-        r["kind"] = json!("line");
+        r["kind"] = json!("dc_plus");
         r["fed_by"] = json!(tag);
     });
     let before = c.log().len();
     let r = c.exec("wiresettings", json!({"potentials": rows}));
     let row = r["potentials"].as_array().unwrap().iter().find(|p| p["name"] == "24V").cloned().unwrap();
-    assert_eq!(row["kind"], json!("line"), "{row}");
+    assert_eq!(row["kind"], json!("dc_plus"), "{row}");
     assert_eq!(row["fed_by"], json!(tag), "{row}");
     assert_one_by_agent(&mut c, before, "wiresettings");
     let doc = c.doc();
     let def = doc.settings().wiring.potentials.iter().find(|p| p.name.as_str() == "24V").unwrap();
-    assert_eq!(def.kind, Some(PotentialKind::Line));
+    assert_eq!(def.kind, Some(PotentialKind::DcPlus));
     assert_eq!(def.fed_by.map(|d| d.hex()), Some(g));
     // A fed by naming no device is refused in words.
     let rows = table_with(&mut c, "24V", |r| r["fed_by"] = json!("-G99"));
@@ -155,4 +155,13 @@ fn a_potential_follows_is_left_out_and_is_split_phase_by_wiresettings() {
         assert!(m.contains(word), "{m}");
         assert_eq!(c.log().len(), before, "nothing changed");
     }
+    // A PEN is a kind of its own: it follows, and carries the neutral's current back.
+    let rows = table_with(&mut c, "PE", |r| {
+        r["kind"] = json!("pen");
+        r["follows_incoming"] = json!(true);
+    });
+    let v = c.exec("wiresettings", json!({"potentials": rows}));
+    assert_eq!((&row(&v, "PE")["kind"], &row(&v, "PE")["supply"]["line_to_neutral"]), (&json!("pen"), &json!(230.0)));
+    let kind = c.doc().settings().wiring.potential("PE").and_then(|p| p.kind).unwrap();
+    assert!(kind == PotentialKind::Pen && kind.goes_back() && kind.is_earth() && !kind.feeds());
 }

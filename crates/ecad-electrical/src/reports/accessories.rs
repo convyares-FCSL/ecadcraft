@@ -49,6 +49,7 @@ pub fn as_keys(accessories: &[Accessory]) -> Properties {
         put(Field::OnBom, l.on_bom.map(|t| ecad_model::Word::word(t).to_string()));
         put(Field::StockLength, l.stock_length.map(|q| q.to_string()));
         put(Field::Contacts, (!l.contacts.is_empty()).then(|| l.contacts.to_string()));
+        put(Field::WireSizes, l.text("wire_sizes"));
         put(Field::Kit, a.kit.as_ref().map(ToString::to_string));
         // The sub-items in their short form (`1, 5-6`).
         let subs: Vec<String> = a.applies_to.iter().map(ToString::to_string).collect();
@@ -88,6 +89,7 @@ pub(crate) fn from_keys(props: &Properties) -> Result<Vec<Accessory>, CmdError> 
                 on_bom: l.on_bom,
                 stock_length: l.stock_length.map(|q| ecad_model::objects::loose_part::Qty(q.0)),
                 contacts: l.contacts,
+                wire_sizes: l.wire_sizes,
             };
             let applies_to = l
                 .subs

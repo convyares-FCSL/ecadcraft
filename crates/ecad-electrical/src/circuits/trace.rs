@@ -336,22 +336,14 @@ pub(crate) fn trace_nets(doc: &Paths<'_>, start: impl IntoIterator<Item = NetKey
 
 /// The traces of one document state, each net's worked out once: a trace goes through every point of its net, and the
 /// wires of a net all have the same one.
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub(crate) struct Traces {
     nets: BTreeMap<NetKey, Found>,
     /// The nets each net's supply is read through.
     passed: BTreeMap<NetKey, BTreeSet<NetKey>>,
-    /// The nets the potentials that feed each net are read through: none is asked for while no potential has a minimum size.
-    feeding: BTreeMap<NetKey, BTreeSet<NetKey>>,
-    minimums: bool,
 }
 
 impl Traces {
-    pub(crate) fn new(doc: &Document) -> Traces {
-        let minimums = crate::wires::minimum::Minimums::new(doc).any();
-        Traces { nets: BTreeMap::new(), passed: BTreeMap::new(), feeding: BTreeMap::new(), minimums }
-    }
-
     /// Trace a subject: a wire from its net; a cable from each core's net, the union of what each
     /// core finds.
     pub(crate) fn of(&mut self, doc: &Paths<'_>, s: RatedSubject) -> Found {
@@ -359,12 +351,7 @@ impl Traces {
         match s {
             RatedSubject::Wire(c) => {
                 let Some(n) = conn.net_of_conductor(c) else { return Found::default() };
-                let mut found = self.net(doc, n).clone();
-                // Its size may be the minimum of the potential that feeds it, beyond its protective device.
-                if self.minimums {
-                    found.path.extend(self.feeding.entry(n).or_insert_with(|| super::supply::feeding(doc, n).1).iter());
-                }
-                found
+                self.net(doc, n).clone()
             }
             RatedSubject::Cable(k) => {
                 let mut all = Found::default();

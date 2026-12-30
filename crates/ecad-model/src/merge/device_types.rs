@@ -138,7 +138,6 @@ fn of_protection(p: &Protection) -> [Value; 4] {
 
 fn of_switching(s: &Switching) -> [Value; 4] {
     let table = s.contact_table.map(|t| match t {
-        ContactTable::Auto => "Auto".to_string(),
         ContactTable::Below => "Below".to_string(),
         ContactTable::Right => "Right".to_string(),
         ContactTable::Off => "Off".to_string(),

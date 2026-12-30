@@ -96,6 +96,7 @@ fn together(lines: &[&PartLine]) -> Result<PartLine, Differ> {
         kept.datasheet = kept.datasheet.or_else(|| l.datasheet.clone());
         kept.link = kept.link.or_else(|| l.link.clone());
         kept.on_bom = kept.on_bom.or(l.on_bom);
+        kept.wire_sizes = kept.wire_sizes.or(l.wire_sizes);
         if kept.contacts.is_empty() {
             kept.contacts.clone_from(&l.contacts);
         }

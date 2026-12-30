@@ -612,7 +612,7 @@ fn the_selection_and_clicks_switch_cables() {
     // Clicks that name no cable.
     g.h.s.start("cableview").unwrap();
     click(&mut g.h, 40.0, -20.0);
-    assert_eq!(last_echo(&g.h), "Nothing there. Click a cable slash, a fan or a wire in a cable.");
+    assert_eq!(last_echo(&g.h), "Nothing there. Click a cable line, a fan or a wire in a cable.");
     assert_eq!(prompt(&g.h), "Select a cable to switch its view:");
     g.h.s.input(Input::Enter).unwrap();
     assert!(g.h.s.running.is_none());

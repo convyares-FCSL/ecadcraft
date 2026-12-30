@@ -9,7 +9,7 @@ Words used here are in the [glossary](../reference/glossary.md).
 
 ## Place a connector
 
-1. Press **Connector** on the ribbon (Draw ▸ Schematic ▸ Place). The connector builder opens beside the drawing.
+1. Press **Connector** on the ribbon (Draw ▸ Home). The connector builder opens in the tool's [card](drawing.md#the-tool-card).
 2. Answer its questions, or press Enter for the offered answer:
    - **Connector**: Enter for a new one, or type an existing connector's tag to add a half to it.
    - **Halves**: socket only, plug only, or plug and socket.
@@ -53,7 +53,7 @@ of one then mates with pin 3 of the other. The half keeps its wires, its own par
 on the whole connector becomes an accessory of the half ([devices](devices.md#tags)). When both draw
 the same pin of the same half, it is refused with that pin named.
 
-Single pins and pin pairs can also be placed from the symbol picker (`socket4`, `plug4`, `pinpair`,
+Single pins and pin pairs can also be placed from the Symbol library (`socket4`, `plug4`, `pinpair`,
 `pins`, `pinp`, and others); give **Device** to join an existing connector.
 
 ## Types
@@ -113,17 +113,17 @@ then followed by its description, along its wire.
 - Each half shows where the other half is drawn, as a reference in the project's style (see
   [References](references.md)): under it, or right of it when its pins and wires leave it downwards. Two halves drawn
   together show none.
-- The Device panel shows the pin count and, for each half, its
+- Device properties shows the pin count and, for each half, its
   own location: **Location (socket)** and **Location (plug)**. An unset half shows the device's location
   faint.
 - From the datasheet, a connector takes **Rated current per contact**, **Rated voltage**, **IP rating
-  (mated)** and **Largest cross-section**, one field at a time. They show in the Device panel
+  (mated)** and **Largest cross-section**, one field at a time. They show in Device properties
   and in a BOM rating column; a connector draws no rating line.
 - **Rename pin** (on the pin's wheel beside **Edit symbol**: it asks for the name in a box) renames a pin on both halves, or moves one drawn
   pin to its half's next free pin.
 - The BOM has one row per half, each at its own location, with its own description (`D-sub socket,
   9-way`, `D-sub plug, 9-way`). A connector bought as one part, both halves under one number, takes that part itself
-  (**Parts (BOM)** in the Device panel): it is one row under the connector's own tag, and its halves then need
+  (**Parts (BOM)** in Device properties): it is one row under the connector's own tag, and its halves then need
   no part of their own. Each half is a line of its own under **Parts (BOM)**, named by its tag (`-X10.S`, `-X10.P`), with the fields
   every part has: supplier, Qty, pack sizes and the two ticks included. A half left out of the BOM is not asked for a part. A half that has one keeps its row too:
   everything typed is listed, and Checks says so (**Part on a whole connector and on its halves**), since the connector may

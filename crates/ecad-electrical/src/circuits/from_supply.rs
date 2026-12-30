@@ -12,6 +12,7 @@
 //!   ([`Place`]); where neither says so, each cable counts in full.
 //! - Above the first protective device the way is followed back to where the drawing ends. Where it can end at several places
 //!   by different cables, the least is taken.
+//! - Where the drawing ends at a device that something leads to ([`LoadTree::leads_to`]), no supply comes in: the way goes on.
 //! - **At least**, with what is missing ([`Missing`]), whenever something on the way has no figure or rests on the known loads
 //!   only, or the way itself is not known.
 //! - A return or an earth has no figure: its drop is in its line's. For a load, the way back is counted as drawn where all of it
@@ -386,6 +387,7 @@ impl FromSupply {
         let known = Known { wires: BTreeMap::new(), cables: BTreeMap::new(), own };
         let mut s = Summing {
             doc,
+            tree,
             directions: Directions::new(doc, tree, links),
             known,
             out: FromSupply { at: BTreeMap::new(), steps: 0 },
@@ -412,11 +414,11 @@ impl FromSupply {
         self.worst(wires.iter().filter_map(|w| doc.wires().get(w)).flat_map(|w| w.ends))
     }
 
-    /// To load `d`, at the worst of its points on the nets `on`.
+    /// To load `d`, at the worst of its points on the nets `on`; a relay's contacts are none of them.
     pub fn of_load(&self, doc: &Document, d: DeviceId, on: &BTreeSet<NetKey>) -> Option<Dropped> {
         let conn = doc.connectivity();
         let here = |t: &ConnectionPointId| conn.net_of(&On::ConnectionPoint(*t)).is_some_and(|n| on.contains(&n));
-        self.worst(doc.connection_points_of(d).map(|(t, _)| t).filter(here))
+        self.worst(doc.connection_points_of(d).map(|(t, _)| t).filter(|t| here(t) && !super::load_tree::is_contact(doc, *t)))
     }
 
     fn worst(&self, points: impl IntoIterator<Item = ConnectionPointId>) -> Option<Dropped> {
@@ -511,6 +513,7 @@ type Entries = BTreeMap<ConnectionPointId, Way>;
 
 struct Summing<'a, 'o> {
     doc: &'a Paths<'a>,
+    tree: &'a LoadTree,
     directions: Directions<'a>,
     known: Known<'o>,
     out: FromSupply,
@@ -747,11 +750,14 @@ impl Summing<'_, '_> {
         let mut left: Vec<NetKey> = nets.iter().copied().collect();
         let mut ends: Vec<ConnectionPointId> = Vec::new();
         let mut whole = true;
+        // Where something drawn leads no supply comes in: what feeds that is further up, and not known.
+        let mut led_to = false;
         while let Some(n) = left.pop() {
             for (a, to) in self.joins(n, &[]) {
                 joins.entry(a).or_default().extend(to);
             }
             for x in conn.net(n).into_iter().flat_map(|net| net.connection_points.iter().copied()).filter(|x| *x != t) {
+                led_to |= self.tree.leads_to(self.doc, x);
                 let cross = super::incoming::crossed_from(self.doc, x);
                 let on = |x: ConnectionPointId| {
                     let wires = joins.get(&Node::Point(x)).into_iter().flatten().filter(|(_, w)| w.is_some());
@@ -793,7 +799,7 @@ impl Summing<'_, '_> {
                 w
             }
         };
-        way.sum.missing.way |= !whole;
+        way.sum.missing.way |= !whole || led_to;
         // It was followed back from `t`: the current comes the other way.
         let way = way.turned();
         self.above.insert(t, way.clone());

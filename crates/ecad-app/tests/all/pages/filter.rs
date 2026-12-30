@@ -63,6 +63,42 @@ fn window(h: &mut H, from: (f64, f64), to: (f64, f64)) {
     h.run_steps(3);
 }
 
+/// A symbol's own body is its own: a click there takes the symbol also where another symbol's text prints over it. Beside the
+/// body the click takes the text.
+#[test]
+fn a_click_on_a_body_takes_the_symbol_under_another_ones_text() {
+    let (_tmp, mut h, page) = demo(Deltas::default(), 2);
+    let d = doc(&mut h);
+    let app = h.state_mut();
+    let p = app.project().cloned().unwrap();
+    let symbols = d.items_on(page).filter(|(_, i)| matches!(i.kind, ItemKind::Symbol(_))).map(|(id, _)| id);
+    let handles: Vec<_> = p.read(&mut app.cad.session, |p, _| symbols.filter_map(|i| p.pages[&page].map.item(i)).collect()).unwrap();
+    let bounds = |h: &H, x: Handle| {
+        let d = h.state().cad.session.doc().unwrap();
+        ecad_canvas::doc::entity_bounds(d, d.entity(x).unwrap(), 0)
+    };
+    // A symbol with the text of another across its middle, and that text.
+    let (symbol, middle, text) = handles
+        .iter()
+        .find_map(|x| {
+            let b = bounds(&h, *x);
+            let middle = Vec2::new((b.min.x + b.max.x) / 2.0, (b.min.y + b.max.y) / 2.0);
+            let first = *h.state().cad.session.pick_candidates(middle).first()?;
+            let session = &h.state().cad.session;
+            session.doc().unwrap().entity(first)?.kind.text().is_some().then_some((*x, middle, first))
+        })
+        .expect("the demo's page 2 has one");
+    let on = at(&h, middle.x, middle.y);
+    click(&mut h, on);
+    assert_eq!(selection(&h), [symbol]);
+    key(&mut h, Key::Escape, Modifiers::NONE);
+    let (body, words) = (bounds(&h, symbol), bounds(&h, text));
+    let beside = if words.max.x > body.max.x { (body.max.x + words.max.x) / 2.0 } else { (words.min.x + body.min.x) / 2.0 };
+    let on = at(&h, beside, (words.min.y + words.max.y) / 2.0);
+    click(&mut h, on);
+    assert_eq!(selection(&h), [text]);
+}
+
 #[test]
 fn only_the_kinds_ticked_are_taken() {
     let deltas: Deltas = std::sync::Arc::default();

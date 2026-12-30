@@ -49,13 +49,14 @@ fn a_parts_addresses_are_typed_and_opened_by_a_click() {
     };
     let k = doc(&mut h).components_tagged("-K01")[0];
     in_devices(&mut h, k);
-    let field = |key: &str| format!("ecad.project.detail.part.0.{key}");
+    super::part_lines::more(&mut h, 0);
+    let field = |key: &str| format!("ecad.inspector.part.0.{key}");
     assert!(!has_key(&h, &format!("{}.open", field("datasheet"))), "nothing to open yet");
     assert_eq!(offers(&mut h, "-K01"), [false, false]);
     type_into(&mut h, &field("datasheet"), SHEET);
     // Refused in the panel's own words, and nothing is stored.
     type_into(&mut h, &field("link"), "ftp://company.example/ct-9a");
-    assert!(h.state().panel.devices.store.refusal().is_some_and(|w| w.contains("http:// or https://")));
+    assert!(h.state().settings.inspector.part_store.refusal().is_some_and(|w| w.contains("http:// or https://")));
     assert!(!has_key(&h, &format!("{}.open", field("link"))));
     assert_eq!(offers(&mut h, "-K01"), [true, false], "an address it does not have is not offered");
     h.key_press(egui::Key::Escape);

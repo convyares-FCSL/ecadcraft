@@ -25,7 +25,7 @@ pub(crate) fn wire_from(doc: &Document, w: WireId, t: ConnectionPointId) -> Stri
 
 /// The number a person knows wire `w` by: its net's, else its own (a cable's core, when cores are not numbered); `None`
 /// when it has neither.
-pub(crate) fn number_known(doc: &Document, w: WireId) -> Option<String> {
+pub fn number_known(doc: &Document, w: WireId) -> Option<String> {
     ecad_model::connectivity::wiring::wire_number(doc, w).or_else(|| doc.wires().get(&w)?.number_text().map(str::to_string))
 }
 
@@ -178,25 +178,15 @@ pub fn hover_lines(doc: &Document, w: WireId) -> Vec<crate::hover::HoverLine> {
         let from = if pot.from_continuation { " (reference)" } else { "" };
         lines.push(format!("Potential {p}{from}"));
     }
-    // The wire's own values, else its wire type's (named).
+    // The wire's own values, else its potential's.
     let draw = crate::styles::wire::wire_draw(doc, w);
-    let w = &doc.settings().wiring;
-    let type_name = draw.wire_type.as_ref().map(|id| ecad_model::registry::styles::name(doc, &crate::styles::wire::CATALOGUE, id));
-    let shown = |key: &str, v: &Option<(String, ecad_model::registry::Source)>| {
-        let text = |v: &str| if key == ecad_model::connectivity::wiring::COLOUR { w.colour(v) } else { v.to_string() };
-        match (v, &type_name) {
-            (Some((v, ecad_model::registry::Source::Object)), _) => Some(text(v)),
-            (Some((v, _)), Some(n)) => Some(format!("{} ({n})", text(v))),
-            (Some((v, _)), None) => Some(text(v)),
-            (None, _) => None,
-        }
-    };
     let mut values = Vec::new();
-    if let Some(v) = shown(ecad_model::connectivity::wiring::CROSS_SECTION, &draw.cross_section) {
-        values.push(format!("{} {v}", ecad_model::objects::fields::FieldId::WireSize.label()));
+    if let Some((size, from)) = draw.cross_section {
+        values.push(format!("{} {}", ecad_model::objects::fields::FieldId::WireSize.label(), from.said(doc, size.to_string()).english()));
     }
-    if let Some(v) = shown(ecad_model::connectivity::wiring::COLOUR, &draw.colour_text()) {
-        values.push(format!("Colour {v}"));
+    if let Some((colours, from)) = &draw.colour {
+        let shown = colours.shown(doc.settings().wiring.colour_style());
+        values.push(format!("Colour {}", from.said(doc, shown).english()));
     }
     if !values.is_empty() {
         lines.push(values.join(" \u{b7} "));

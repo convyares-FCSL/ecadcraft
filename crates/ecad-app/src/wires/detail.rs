@@ -5,6 +5,7 @@ use ecad_text_macros::tr;
 use ecad_widgets::prim::Tone;
 
 use crate::shell::app::App;
+use crate::wires::list::{COLOUR, SIZE, WIRE_TYPE};
 use crate::workspace::detail::*;
 
 pub(crate) fn wire(t: &App, k: usize) -> Option<Detail> {
@@ -17,20 +18,14 @@ pub(crate) fn wire(t: &App, k: usize) -> Option<Detail> {
     let (cable, core) = (rows.text(k, WireColumn::Cable.header()), rows.text(k, WireColumn::Core.header()));
     let cable = if core.is_empty() { cable } else { format!("{cable} core {core}") };
     // The hints: a number is given by the numbering ("auto") unless it is provisional; a
-    // colour or size is the wire type's ("from wire type") unless the wire sets its own ("set
-    // here"), as the wire report records it.
+    // type, colour and size say in their value where they come from.
     let number_hint = match (v.source.provisional(k), number.trim().is_empty()) {
         (true, _) => "provisional",
         (false, false) => "auto",
         (false, true) => "",
     };
-    let has_wire_type = !rows.text(k, WireColumn::WireType.header()).trim().is_empty();
-    let (colour_own, size_own) = v.own.get(k).copied().unwrap_or_default();
-    let source = |own: bool, value: &str| match (own, has_wire_type && !value.trim().is_empty()) {
-        (true, _) => tr!("cables.editor.set_here"),
-        (false, true) => tr!("wires.detail.from_wire_type"),
-        (false, false) => "",
-    };
+    let (colour, size) = (rows.text(k, WireColumn::Colour.header()), v.source.size(k));
+    let wire_type = rows.text(k, WireColumn::WireType.header());
     Some(Detail {
         group: false,
         title: number.clone(),
@@ -43,6 +38,7 @@ pub(crate) fn wire(t: &App, k: usize) -> Option<Detail> {
         slot: false,
         cable_editor: None,
         core_fixes: Vec::new(),
+        page_first: false,
         sections: vec![
             Section {
                 title: tr!("cables.editor.identity"),
@@ -57,15 +53,10 @@ pub(crate) fn wire(t: &App, k: usize) -> Option<Detail> {
             },
             Section {
                 title: tr!("wires.detail.made_as"),
-                hint: tr!("wires.detail.from_the_wire_type").into(),
                 props: vec![
-                    read(tr!("settings.potentials.wire_type"), nonempty(&rows.text(k, WireColumn::WireType.header()))),
-                    read(tr!("cables.list.colour"), nonempty(&rows.text(k, WireColumn::Colour.header())))
-                        .hint_text(source(colour_own, &rows.text(k, WireColumn::Colour.header())))
-                        .swatch(&rows.text(k, WireColumn::Colour.header())),
-                    read(tr!("checks.which.field_size"), nonempty(&rows.text(k, WireColumn::CrossSection.header())))
-                        .hint_text(source(size_own, &rows.text(k, WireColumn::CrossSection.header())))
-                        .unit(MM2),
+                    read(tr!("settings.potentials.wire_type"), nonempty(&v.source.said(k, WIRE_TYPE, crate::text::label(&wire_type)))),
+                    read(tr!("cables.list.colour"), nonempty(&v.source.said(k, COLOUR, &colour))).swatch(&colour),
+                    read(tr!("checks.which.field_size"), nonempty(&v.source.said(k, SIZE, &size))),
                     read(tr!("cables.list.cable"), nonempty(&cable)),
                 ],
                 ..Section::default()

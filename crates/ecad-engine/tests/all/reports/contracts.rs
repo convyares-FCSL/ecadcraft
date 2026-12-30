@@ -213,10 +213,10 @@ fn a_box_needs_room_and_a_closed_polyline() {
     assert!(e.contains("Pick a closed polyline"), "{e}");
 }
 
-/// A symbol drawn away from its device's location shows the prefix; the device keeps its
+/// A symbol drawn away from its device's location shows it; the device keeps its
 /// stored location.
 #[test]
-fn a_contact_away_from_its_coil_shows_the_location_prefix() {
+fn a_contact_away_from_its_coil_shows_the_location() {
     let mut h = H::new(0x24_04);
     h.run("projectprops", json!({"location": "+CP1"})).unwrap();
     let p1 = h.first_page();
@@ -230,9 +230,9 @@ fn a_contact_away_from_its_coil_shows_the_location_prefix() {
     assert_eq!(loc(&doc, k), (s("+CP1"), "device"), "the stored value, wherever its symbols are");
     let tag = ecad_electrical::devices::tags::tag_of(&doc, k).unwrap().to_string();
     let texts2: Vec<String> = ecad_engine::devices::draw::texts_on_page(&doc, p2).into_iter().map(|t| t.value).collect();
-    assert!(texts2.contains(&format!("+CP1{tag}")), "{texts2:?}");
+    assert!(texts2.contains(&tag) && texts2.contains(&"+CP1".to_string()), "{texts2:?}");
     let texts1: Vec<String> = ecad_engine::devices::draw::texts_on_page(&doc, p1).into_iter().map(|t| t.value).collect();
-    assert!(texts1.contains(&tag), "{texts1:?}");
+    assert!(texts1.contains(&tag) && !texts1.contains(&"+CP1".to_string()), "{texts1:?}");
     assert!(ecad_engine::checks::all(&doc, 1e-6).iter().all(|c| c.kind != Kind::LocationUnused));
 }
 
@@ -435,8 +435,8 @@ fn settings_changes_reach_the_wire_list() {
         h.run("wire", json!({"points": pts(&[(0.0, y), (60.0, y)]), "potential": potential})).unwrap();
     }
     same_as_built(&mut h);
-    // The 24V wires' colour default changes.
-    h.run("setstyle", json!({"catalogue": "wire", "id": "dc24", "fields": {"colours": "RD"}})).unwrap();
+    // The colour 24V gives its wires changes.
+    h.change_potential("24V", &json!({"colour": "RD"})).unwrap();
     same_as_built(&mut h);
     let read = |h: &mut H| h.cfg(|p| p.reports().wire_table_of(&[WireColumn::Colour, WireColumn::Page]));
     let table = read(&mut h);

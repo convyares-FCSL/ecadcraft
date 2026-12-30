@@ -293,7 +293,9 @@ fn no_drop_words(why: NoDrop, cable: bool) -> &'static str {
         NoDrop::Current => tr!("wires.rating.no_drop.current"),
         NoDrop::Size => tr!("wires.rating.no_drop.size"),
         NoDrop::Table => tr!("wires.rating.no_drop.table"),
-        NoDrop::Resistance => tr!("wires.rating.no_drop.resistance"),
+        NoDrop::Resistance if cable => tr!("wires.rating.no_drop.resistance"),
+        NoDrop::Resistance => tr!("wires.rating.no_drop.wire_resistance"),
+        NoDrop::Temperature => tr!("wires.rating.no_drop.temperature"),
         NoDrop::Reactance => tr!("wires.rating.no_drop.reactance"),
         NoDrop::Potential => tr!("wires.rating.no_drop.potential"),
         NoDrop::Supply => tr!("wires.rating.no_drop.supply"),
@@ -578,7 +580,7 @@ impl crate::shell::app::App {
                 let _ = self.call::<ecad_electrical::properties::commands::Setprop>(ecad_electrical::properties::commands::SetpropParams::wire(
                     c,
                     "size",
-                    Some(dataset::fmt_num(size)),
+                    Some(size.to_string()),
                 ));
             }
             Fix::PickCableType(..) => self.open_standards_at(ecad_model::StyleCatalogue::Cable),

@@ -1,60 +1,67 @@
-# The Properties panel
+# Properties
 
-The **Properties** card shows what is selected and lets you change it. It starts in the right column of the
-Draw workspace; drag it elsewhere as any panel ([The panels](panels.md)). Grey text is read from the drawing;
+Three panels show what is selected and let you change it: **Page properties**, **Device properties** and **Symbol properties**. They
+start in the right column of the Draw workspace; drag them elsewhere as any panel ([The panels](panels.md)). Grey text is read from the drawing;
 an input box is something you set here. Every edit is one undoable step and goes through the same commands an
 agent or a script uses (`setprop`, `pageprops`, `projectprops`).
 
 ## Opening it
 
-Click the card's header; the same closes it. If the panel is turned off, tick it in **View ▸ Panels**. The card holds three
-levels, top to bottom: **Page**, **Device** and **Symbol**. Each level's band names what it is about
-(`03 · Control`, `-K01 · Pump contactor`, `coil A1–A2 · 3/C1`) and folds with a click; its pin keeps it open.
-A level with nothing selected says so in one line, such as `No device selected`.
+Click a panel's header; the same closes it. If the panel is turned off, tick it in **View ▸ Panels**. Each header names what the
+panel is about (`03 · Control`, `-K01 · Pump contactor`, `coil A1–A2 · 3/C1`); its pin keeps the panel open.
+A panel with nothing selected says so in one line, such as `No device selected`.
 
 Every titled section folds to a one-line summary; click its title. With **Auto-collapse** on, opening a
-section folds the other sections of the card; pin a section (the pin at the right of its title) to keep it
+section folds the other sections of the panel; pin a section (the pin at the right of its title) to keep it
 open.
 
 ## A device
 
-Select a symbol of a device. **Page** folds to one line, and **Device** shows what is true of every symbol of
-the device:
+Select a symbol of a device, or pick the device in **Devices ▸ Devices**: **Device** shows what is true of every symbol of
+it, with the same sections in both places.
 
-- **Identity**: Tag, Function, Location, Description, the symbol type and its tag prefix;
-- **Parts**: Manufacturer, Manufacturer Part No, **Qty** (how many of its main part the device takes: `2`, or `2.5 m` for a
-  length), Supplier, Supplier Part No, Pack size, Stock length (for a length), [Datasheet and Link](devices.md#datasheet-and-link) and the ticks **Include in BOM** and **Consumable** (see
-  [Consumables](reports.md#consumables)). **+ Accessory** adds a part line; with accessories, a click on a
-  line's card shows its fields to type in, and **Remove** takes it off (see [reports.md](reports.md#part-lines));
-- **Rating and datasheet** (folded): size, [shape](panel-layout.md#shape), the [terminals along each edge](panel-layout.md#terminals-as-printed), mounting, cut-out, a strip's pitch and the power values;
-- **User fields**: the [fields of your own](#user-fields) that have a name (none has one: no section);
-- **Notes and attributes** (folded): the device's other values;
-- **Connections**: how many of its connection points are wired, and **On the symbol**, which goes to the
-  Symbol level's list;
-- **Symbols**: every symbol of the device and its place (`2-A-5`); click a row to go there. Under it, the
-  contacts it offers and, folded, which texts every symbol shows;
-- the checks about the device, each once, under **Checks on -K01** (or `No checks on -K01`),
-- and a **Row** button that opens the device's row in **Devices ▸ Devices**.
+- At the top, always in view: Tag, with a **Fixed** tick that keeps it through a renumbering, Description, Location and
+  Function.
+- **Parts**: Manufacturer, Manufacturer Part No, the part's own Description and Supplier. **More** has the rest: Supplier Part
+  No, [Datasheet and Link](devices.md#datasheet-and-link), Stock length (for a length) and the ticks **Include in BOM** and
+  **Consumable** (see [Consumables](reports.md#consumables)). **+ Accessory** adds a part line; with accessories, a click on a
+  line's card shows its fields to type in, and **Remove** takes it off (see [reports.md](reports.md#part-lines)). How many are
+  bought is not here: it is typed beside the [Parts list](reports.md#how-many-a-device-takes).
+- **Rating**: what the device is rated for and what it takes: voltage, current, power and the rest
+  ([power.md](power.md)).
+- **On the panel** (folded): size, [shape](panel-layout.md#shape), the [terminals along each edge](panel-layout.md#terminals-as-printed),
+  mounting, cut-out, a strip's pitch, and its heat.
+- **Symbols**: every symbol of the device, each once, and its place (`2-A-5`); click a row to go there. Under them, the contacts
+  it offers and the symbol type.
+- **Texts shown** (folded): which texts every symbol of it shows.
+- **User fields**: the [fields of your own](#user-fields) that have a name (none has one: no section).
+- **Notes and attributes** (folded): the device's other values, where it has any.
+- **Network connections**, **Images** and **Linked devices**: only for a device that has them. **Add**, under the sections, opens one
+  to give the device its first. What it is a part of is under **Linked devices**.
+- The checks about the device, each once: in the Check panel in Draw, at the foot of the panel in Devices.
 
 **Symbol** shows this one drawing of it. Its header names the symbol and its points: `coil A1–A2`, `contact 13–14`,
 or for anything else the symbol's name (`Power supply L, N, PE, +, -`):
 
 - the symbol and its library update;
 - **Placement**: position, rotation and mirror, read from the drawing;
-- **Texts**: for each text (the tag, the pin labels, the description, the Manufacturer Part No) its **On** box, its
-  **Position** and its size as a text style ([styles.md](styles.md)). The position is one box that names
-  where the text is now: `Auto` (the symbol's place), one of the eight places around it (`Above right`), or
-  `Moved by hand` after you drag it away from them. Click it to pick another place. Under the pin labels,
-  each labelled point has its own On box and Position. **Reset to standard** clears what is set here;
-- **Connections**: each connection point of this symbol, its wire and what else is on that wire;
-- **Connection points** (folded): how many wires each point **Takes** ([wires.md](wires.md)) and, on a power supply or a
-  transformer, its **Side**: Supply side, Output or Not set ([power.md](power.md)).
-  Its **Headings** put words over a group of points, such as **Encoder** over 1 to 5: type the words, choose the first and
-  the last point, then **Add**. They are drawn inside the box beside those points, with a line across the group, and
-  move with it. Change the words in the heading's row; empty them to take it off;
+- **Tag and labels**: a tick for each text beside the symbol: the tag, the description, the place of its coil (at a contact), the
+  manufacturer, the Manufacturer Part No, the location, the function, the pin labels, and each [user field](#user-fields) your
+  project has named. The tick says whether it is drawn here; beside it stands where that comes from, and **Reset** when it is set
+  here ([show and hide text](styles.md#show-and-hide-text)). Under the tag are **Tag** or **Full tag**, its **Position** and its
+  size as a text style ([styles.md](styles.md)). The position is one box that names where the text is now: `Auto` (the symbol's
+  place), one of the eight places around it (`Above right`), or `Moved by hand` after you drag it away from them. Click it to pick
+  another place. **Offset from the symbol** is how far the whole block stands off
+  ([the texts beside a symbol](styles.md#the-texts-beside-a-symbol)). **Reset to standard** clears what is set here;
 - the **Contact table** of a coil, or of another device with contacts drawn or offered (Below, Right, Hidden;
   [references.md](references.md));
-- **Line and colour** (folded), from the symbol;
+- **Connection points**: one row for each point of this symbol, with its label's tick and position, its wire, and what the point
+  goes to. A point with several devices on it names them all; click one to go to it. The arrow at the start of a row opens what is
+  set on the point: how many wires it **Takes** and whether it is **Not used** ([wires.md](wires.md)) and, on a power supply or a
+  transformer, its **Side**: Supply side, Output or Not set ([power.md](power.md)).
+  The **Headings** under the rows put words over a group of points, such as **Encoder** over 1 to 5: type the words, choose the
+  first and the last point, then **Add**. They are drawn inside the box beside those points, with a line across the group, and
+  move with it. Change the words in the heading's row; empty them to take it off;
 - the checks about this symbol's connection points.
 
 A tag that another device already has is not simply refused: the field offers **Swap**, **Make it
@@ -65,14 +72,28 @@ the click will change.
 
 ## A page
 
-Click empty paper (nothing selected). **Page** opens with the page's properties: **Number**, **Title**,
-**Folder** (read only), **Function**, **Location** and **Sheet**. A page with no function, location or sheet of
-its own shows the project's value, marked `(project)`. A page number that another page already has is refused
-under the field. **Defaults on this page** (folded) lists the defaults that apply to it, then come the checks
-about the page.
+Click empty paper (nothing selected). **Page** opens with **This page**, the same on every page, all of it changed there:
 
-On a generated page the Page level shows the page's blocks with **Edit…** (on a cover), the generated pages with
-their toggles, and the **Sheet** read from the page's type. See [pages.md](pages.md).
+- **Number** and **Description**. A number that another page already has is refused under the field.
+- **Location**, **Function** and **Sheet**. A page with none of its own shows the project's value, marked `(project)`.
+- **Type**: the [page types](pages.md#page-types) this page can be. A page you draw can be any type to draw on; a generated page any type
+  for what it shows; a panel layout page **Panel layout** or a type the project added. With only one to choose it is read, not a
+  list. A type with **Checks and references** off, such as **Plain**, leaves the devices and wires on the page out of the checks,
+  the cross-references and the numbering, so ECAD says so and asks **Are you sure?** first.
+- **Folder**: the page goes last in the folder you pick and keeps its number, as when you drag it there in the Page browser.
+
+Each change is one step of undo. Then come groups that start folded, on the pages they apply to:
+
+- **Texts shown**: a tick for each text beside the page's symbols, and Tag or Full tag, on a page you draw. Beside each stands where it comes
+  from, and **Reset** when the page sets it.
+- **Wires and references** and **Contact tables and PLC**: which of their texts it shows, on a page you draw.
+- **Terminal plan**: how a terminal plan is drawn and what it shows, on a terminal plan.
+- **Frame**: the frame style, on every page; on a generated page also its title block, with **Edit…** to its page type.
+
+Each default says where its value comes from; **Reset** takes the page's own off again.
+
+A generated page has its own part between these: a cover's blocks with **Edit…** and the generated pages with their switches, or what a
+report shows. A panel layout page has its enclosure under them. See [pages.md](pages.md).
 
 ## Wires, cables and other objects
 
@@ -90,7 +111,7 @@ symbol. A cable shows the same editor as Wiring ▸ Cables.
 
 Project values are not in the panel: they are in **Settings** (**File ▸ Settings**, or the gear in the title bar):
 
-- **Project info** (Settings ▸ **Project info**): Name, Project title, Project number, Drawing number, Customer, Site, Company, Status, the
+- **Project info** (Draw ▸ Pages ▸ **Project info**, or Settings ▸ **Project info**): Name, Project title, Project number, Drawing number, Customer, Site, Company, Status, the
   functions and locations list, the defaults for new pages, and **Other properties** (free name and
   value pairs), with a picture of the title block. **Save** writes, **Cancel** writes nothing.
 - **Topic pages** (Settings ▸ **Sheet and frame**, **Tags and numbering**, **References and contacts**, **Wires and
@@ -126,7 +147,7 @@ name: `setprop {"device":"<id>","key":"user.Panel row","value":"3"}` (or `"cable
 ## Device links
 
 Two devices that belong together can be **linked**: a breaker and the motor it protects, a drive and its brake resistor.
-Both show it in the Device panel under **Linked devices**, and a click on the other device goes to it. Type a tag in **Link
+Both show it in Device properties under **Linked devices**, and a click on the other device goes to it. Type a tag in **Link
 to** to make a link; the cross on a row takes it off, on both devices. A link is a note for whoever reads the drawing: no
 check or report reads it. Deleting a device removes its links in the same step, and undo brings them back. Linking a device
 to itself, or the same link twice, is refused.
@@ -143,7 +164,7 @@ reversing pair) or `auxiliary_block`. `unlinkdevices {"link":"<id>"}` removes it
   rectangle), `behind` (`48`, mm: how far a device in a door or a wall reaches behind it) and, on a terminal strip only, `pitch` (`5.2`). An empty value clears it.
   `shape` (`box`, `round`, `stepped` or `custom`), `nose`, `shoulder` and `blocks` are its [shape](panel-layout.md#shape), and
   `terminals_top`, `terminals_bottom`, `terminals_left` and `terminals_right` are the [terminals as printed](panel-layout.md#terminals-as-printed). The
-  [panel layout](panel-layout.md) draws a device's footprint from them. The Device tab's **Datasheet values**
+  [panel layout](panel-layout.md) draws a device's footprint from them. Device properties' **Datasheet values**
   fold edits them.
 - Its [power](power.md) values are keys of the same kind: `heat_loss` (`12`, W), `current_drawn`,
   `inrush` and `boost` (`1.1`, A), `derating` (`40C 2.5%/K`), `climate` (what it is of a
@@ -160,5 +181,4 @@ at most 255.
 
 ## Limits
 
-- **Variant** under Placement is read only.
 - A contact not drawn yet shows as "not used yet", with no button to place it.

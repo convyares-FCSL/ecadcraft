@@ -286,6 +286,10 @@ pub(crate) fn rewrite_users(doc: &Document, cat: &Catalogue, id: &StyleRef, to: 
     if cat.catalogue == ecad_model::StyleCatalogue::PartType {
         out.extend(styles::parttype::move_users(doc, id, to));
     }
+    // A page type's frame and title block are its fields, and so is a page's own title block.
+    if cat.catalogue == ecad_model::StyleCatalogue::Frame {
+        out.extend(styles::page::move_frame(doc, id, to));
+    }
     // A location box's own style is its field.
     for a in styles::box_users(doc, cat.catalogue, id) {
         out.extend(crate::continuations::commands::box_op(doc, a, |b| b.style = Some(to.clone())));
@@ -329,6 +333,18 @@ fn cables_using(doc: &Document, users: &[(&'static str, ObjectRef)], name: &str)
         crate::cables::clip(name),
         if verb == "uses" { "it" } else { "them" }
     )
+}
+
+/// "X is used by 3 pages and the page type Power; give replace_with.": what uses frame style `id`, called `name`, for a refusal.
+fn frame_users(doc: &Document, id: &StyleRef, name: &str) -> String {
+    use ecad_model::document::sheet::{frame_style, title_block_style};
+    let pages = doc.page_order().iter().filter(|p| frame_style(doc, **p) == *id || title_block_style(doc, **p) == *id).count();
+    let types: Vec<String> = styles::page::types_with_frame(doc, id).into_iter().map(|r| r.name).collect();
+    let pages = (pages > 0).then(|| format!("{pages} {}", if pages == 1 { "page" } else { "pages" }));
+    let types = (!types.is_empty()).then(|| format!("the page type{} {}", if types.len() == 1 { "" } else { "s" }, types.join(", ")));
+    let who: Vec<String> = pages.into_iter().chain(types).collect();
+    let who = if who.is_empty() { "The project".to_string() } else { who.join(" and ") };
+    format!("{name} is used by {who}; give replace_with.")
 }
 
 /// Most cables a refusal names by tag.
@@ -551,7 +567,7 @@ pub(crate) fn plan_style(doc: &Document, ids: &mut IdAllocator, cat: &Catalogue,
     let trim = |t: &Option<String>| t.as_deref().map(str::trim).map(str::to_string);
     let (name, rename, copy_of) = (trim(&edit.name), trim(&edit.rename), trim(&edit.copy_of));
     let layer = layer(doc, edit.layer)?;
-    let (fields, row) = potential_ids(doc, cat, fields(doc, cat, edit.fields)?)?;
+    let fields = fields(doc, cat, edit.fields)?;
     if edit.new {
         let name = name.filter(|n| is_name(n)).ok_or(CmdError::refused(STYLE_NEEDS_NAME))?;
         if styles::custom::offered(cat) && styles::custom::is_word(&name) {
@@ -570,10 +586,6 @@ pub(crate) fn plan_style(doc: &Document, ids: &mut IdAllocator, cat: &Catalogue,
         let mut copied: Vec<(String, Option<String>)> = Vec::new();
         for f in cat.fields {
             let Some(from) = &from else { break };
-            // A copy is no potential's default (one type per potential).
-            if cat.catalogue == ecad_model::StyleCatalogue::Wire && f.key == "potential" {
-                continue;
-            }
             let v = ecad_model::registry::styles::field(doc, cat, from, f, None).text();
             if !v.is_empty() {
                 copied.push((f.key.to_string(), Some(v)));
@@ -588,7 +600,6 @@ pub(crate) fn plan_style(doc: &Document, ids: &mut IdAllocator, cat: &Catalogue,
         {
             copied.push((cores.to_string(), Some(crate::cables::cores::offer_record(&offer))));
         }
-        let (copied, copied_row) = potential_ids(doc, cat, copied)?;
         // A saved connector type has no fields of its own to copy: the whole of it is taken.
         let whole = from
             .as_ref()
@@ -596,11 +607,17 @@ pub(crate) fn plan_style(doc: &Document, ids: &mut IdAllocator, cat: &Catalogue,
             .filter(|_| cat.catalogue == ecad_model::StyleCatalogue::Connector);
         let whole = whole
             .map(|c| ecad_model::objects::styles::StyleRecord::new(&name, ecad_model::objects::styles::StyleBody::Connector(Box::new(c.clone()))));
+        // Nor are a wire type's sizes a field.
+        let sizes = from.as_ref().filter(|_| cat.catalogue == ecad_model::StyleCatalogue::Wire).map(|from| styles::wire::size_lines(doc, from));
+        let sizes = sizes.and_then(|l| ecad_model::objects::styles::wire_sizes::WireSizes::try_from(l).ok()).map(|sizes| {
+            let body = ecad_model::objects::styles::WireType { sizes, ..Default::default() };
+            ecad_model::objects::styles::StyleRecord::new(&name, ecad_model::objects::styles::StyleBody::Wire(body))
+        });
+        let whole = whole.or(sizes);
         let rec = styles::with_fields(cat, whole.as_ref(), Some(&name), &copied)?;
         styles::check_record(doc, cat, &id, layer, &rec)?;
         let op = Op::SetStyle { layer, catalogue: cat.catalogue, id: id.clone(), before: None, after: Some(rec) };
-        let ops = row.or(copied_row).into_iter().chain(std::iter::once(op)).collect();
-        return Ok(StylePlan { ops, id, label: format!("New {} {name}", cat.one.to_lowercase()) });
+        return Ok(StylePlan { ops: vec![op], id, label: format!("New {} {name}", cat.one.to_lowercase()) });
     }
     let id = target(doc, cat, edit.id.as_deref(), name.as_deref())?;
     let rename = rename.as_deref();
@@ -627,7 +644,7 @@ pub(crate) fn plan_style(doc: &Document, ids: &mut IdAllocator, cat: &Catalogue,
     } else {
         StyleLayer::Project
     };
-    let mut ops: Vec<Op> = row.into_iter().collect();
+    let mut ops: Vec<Op> = Vec::new();
     for l in [StyleLayer::Standard, StyleLayer::Project] {
         let f: Vec<(String, Option<String>)> = if l == layer { fields.clone() } else { Vec::new() };
         let n = rename.filter(|_| l == name_layer);
@@ -678,6 +695,17 @@ pub(crate) struct DeletePlan {
     pub moved: usize,
 }
 
+/// The project's settings with each potential that takes wire type `from` taking `to`, and the potentials' names.
+fn potentials_given(doc: &Document, from: &StyleRef, to: Option<&StyleRef>) -> (ecad_model::ProjectSettings, Vec<String>) {
+    let mut after = doc.settings().clone();
+    let mut names = Vec::new();
+    for p in after.wiring.potentials.iter_mut().filter(|p| p.wire_type.as_ref() == Some(from)) {
+        p.wire_type = to.cloned();
+        names.push(p.name.to_string());
+    }
+    (after, names)
+}
+
 /// Delete own style `id`; its users move to `replace_with`. The accessories of a part type may be left without: they keep
 /// its name ([`styles::parttype::follow`]).
 ///
@@ -690,13 +718,25 @@ pub(crate) fn plan_delete(doc: &Document, cat: &Catalogue, id: StyleRef, replace
     let name = ecad_model::registry::styles::name(doc, cat, &id);
     let users = styles::explicit_users(doc, cat, &id);
     let boxes = styles::box_users(doc, cat.catalogue, &id).len();
+    // A potential takes a wire type for the wires on it.
+    let potentials = if cat.catalogue == ecad_model::StyleCatalogue::Wire { potentials_given(doc, &id, None).1 } else { Vec::new() };
     let mut ops = Vec::new();
     let keeps_name = cat.catalogue == ecad_model::StyleCatalogue::PartType && replace_with.is_none();
-    if !keeps_name && (!users.is_empty() || boxes > 0 || chosen_by_levels(doc, cat, &id)) {
+    let framed = if cat.catalogue == ecad_model::StyleCatalogue::Frame { styles::page::move_frame(doc, &id, &id).len() } else { 0 };
+    let used = users.len() + boxes + framed + potentials.len();
+    if !keeps_name && (used > 0 || chosen_by_levels(doc, cat, &id)) {
         let Some(w) = replace_with.map(str::trim) else {
             // A cable type in use names its cables.
             if cat.catalogue == ecad_model::StyleCatalogue::Cable {
                 return Err(CmdError::refused(cables_using(doc, &users, &name)));
+            }
+            if cat.catalogue == ecad_model::StyleCatalogue::Frame {
+                return Err(CmdError::refused(frame_users(doc, &id, &name)));
+            }
+            if users.is_empty() && !potentials.is_empty() {
+                let who = if potentials.len() == 1 { "Potential" } else { "Potentials" };
+                let takes = if potentials.len() == 1 { "takes" } else { "take" };
+                return Err(CmdError::refused(format!("{who} {} {takes} {name}; give replace_with.", potentials.join(", "))));
             }
             let (who, verb) = who_uses(&users, boxes);
             return Err(CmdError::refused(format!("{who} {verb} {name}; give replace_with.")));
@@ -706,13 +746,16 @@ pub(crate) fn plan_delete(doc: &Document, cat: &Catalogue, id: StyleRef, replace
             return Err(CmdError::refused("replace_with must be another style."));
         }
         ops.extend(rewrite_users(doc, cat, &id, &to));
+        if !potentials.is_empty() {
+            ops.push(Op::SetProjectSettings { before: doc.settings().clone(), after: potentials_given(doc, &id, Some(&to)).0 });
+        }
     }
     for l in [StyleLayer::Project, StyleLayer::Standard] {
         if let Some(r) = ecad_model::objects::styles::record(doc, l, cat.catalogue, &id) {
             ops.push(Op::SetStyle { layer: l, catalogue: cat.catalogue, id: id.clone(), before: Some(r.clone()), after: None });
         }
     }
-    Ok(DeletePlan { ops, id, name, moved: if keeps_name { 0 } else { users.len() + boxes } })
+    Ok(DeletePlan { ops, id, name, moved: if keeps_name { 0 } else { used } })
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -863,6 +906,9 @@ pub struct StyleRow {
     pub layer: String,
     /// Each field's value, by key.
     pub fields: BTreeMap<String, StyleFieldValue>,
+    /// A wire type's sizes, thinnest first: each with its colours, their part numbers and its figures (`wiresize` sets one).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sizes: Vec<serde_json::Value>,
     /// Whether the project overrides a standard style of this id.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub overridden: bool,
@@ -895,6 +941,11 @@ pub fn style_row(doc: &Document, cat: &Catalogue, row: &ecad_model::registry::st
         name: row.name.to_string(),
         layer: row.layer.word().to_string(),
         fields,
+        sizes: if cat.catalogue == ecad_model::StyleCatalogue::Wire {
+            styles::wire::size_lines(doc, &row.id).iter().filter_map(|l| serde_json::to_value(l).ok()).collect()
+        } else {
+            Vec::new()
+        },
         overridden: row.overridden,
         users,
         changed: None,
@@ -1199,6 +1250,9 @@ pub struct DeletestyleReply {
     pub moved: usize,
     /// What was done, in words.
     pub message: String,
+    /// What a wire type replaced at a potential does to the wires that take it, for each potential.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub rewired: Vec<crate::wires::followed::PotentialRewired>,
 }
 
 impl Reply for DeletestyleReply {}
@@ -1224,8 +1278,15 @@ impl Generic for Deletestyle {
         let id = target(doc, cat, p.id.as_deref(), p.name.as_deref())?;
         let plan = plan_delete(doc, cat, id, p.replace_with.as_deref())?;
         let label = format!("Delete {} {}", cat.one.to_lowercase(), plan.name);
-        let answer = DeletestyleReply { changed: true, deleted: plan.id.text(), moved: plan.moved, message: format!("Deleted {}.", plan.name) };
-        Ok(Outcome::edit(label, plan.ops, answer))
+        let rewiring = plan.ops.iter().find_map(|op| match op {
+            Op::SetProjectSettings { after, .. } => cx.derived.before_rewiring(doc, after),
+            _ => None,
+        });
+        let (deleted, moved, message) = (plan.id.text(), plan.moved, format!("Deleted {}.", plan.name));
+        Ok(Outcome::edit_then(label, plan.ops, move |doc| {
+            let rewired = rewiring.map(|r| r.rewired(doc)).unwrap_or_default();
+            DeletestyleReply { changed: true, deleted, moved, message, rewired }
+        }))
     }
 }
 
@@ -1301,34 +1362,6 @@ impl Generic for Promote {
         let answer = PromoteReply::Style { changed: true, id: id.text(), message: format!("{name} is in the standard now.") };
         Ok(Outcome::edit(format!("Promote {name}"), ops, answer))
     }
-}
-
-/// `fields` with a wire type's `potential` given as a name turned into its row's id, and the op adding that row when the
-/// table has none yet (a wire type names its potential by the row's id).
-///
-/// # Errors
-/// A name that does not read as a potential.
-fn potential_ids(
-    doc: &Document, cat: &Catalogue, fields: Vec<(String, Option<String>)>,
-) -> Result<(Vec<(String, Option<String>)>, Option<Op>), CmdError> {
-    if cat.catalogue != ecad_model::StyleCatalogue::Wire {
-        return Ok((fields, None));
-    }
-    let mut row = None;
-    let mut out = Vec::with_capacity(fields.len());
-    for (k, v) in fields {
-        match (k.as_str(), v.as_deref().map(str::trim).filter(|v| !v.is_empty())) {
-            // An id already (fields passed through once).
-            ("potential", Some(t)) if ecad_model::naming::id::hex_id(t).is_some() => out.push((k, v)),
-            ("potential", Some(name)) => {
-                let (id, op) = crate::wires::commands::potentials::potential_ref(doc, name)?;
-                row = row.or(op);
-                out.push((k, Some(id.hex())));
-            }
-            _ => out.push((k, v)),
-        }
-    }
-    Ok((out, row))
 }
 
 #[cfg(test)]

@@ -129,8 +129,8 @@ fn the_narrowest_level_wins() {
     assert_eq!(shown_tags(&mut h, page, c), vec![reps[0]], "shown on one symbol");
     // Refusals.
     for (p, words) in [
-        (json!({"kind": "reference", "show": "off", "device": c.hex()}), "At device level the kinds are"),
-        (json!({"kind": "description", "show": "first"}), "Shown is yes, no or first"),
+        (json!({"kind": "wire_label", "show": "off", "device": c.hex()}), "At device level the kinds are"),
+        (json!({"kind": "description", "show": "first"}), "Shown is yes or no; for the tag also first"),
         (json!({"kind": "tag", "show": "off", "page": page.hex(), "device": c.hex()}), "at most one"),
         (json!({"kind": "tag", "show": "off", "representation": "00000000000000000000000000000001"}), "No representation"),
     ] {
@@ -178,7 +178,7 @@ fn hidden_texts_are_still_data_and_show_hidden_text_draws_them_dimmed() {
 }
 
 #[test]
-fn description_and_part_number_lines_are_hidden_until_asked_for() {
+fn description_and_part_number_lines_are_shown_until_turned_off() {
     let mut h = H::new(SEED);
     let page = h.first_page();
     let k = place(&mut h, "coil", [100.0, 150.0], None);
@@ -193,8 +193,9 @@ fn description_and_part_number_lines_are_hidden_until_asked_for() {
             .map(|t| (t.text.of, t.shown))
             .collect()
     };
-    assert_eq!(lines(&mut h), vec![(TextOf::Description, false), (TextOf::ManufacturerPartNo, false)]);
-    h.run("showtext", json!({"kind": "description", "show": "on", "device": c.hex()})).unwrap();
+    assert_eq!(lines(&mut h), vec![(TextOf::Description, true), (TextOf::ManufacturerPartNo, true)]);
+    h.run("showtext", json!({"kind": "manufacturer_part_no", "show": "off", "device": c.hex()})).unwrap();
+    h.run("setdefault", json!({"key": "text.manufacturer.show", "value": "no"})).unwrap();
     assert_eq!(lines(&mut h), vec![(TextOf::Description, true), (TextOf::ManufacturerPartNo, false)]);
     h.check();
 }
@@ -331,6 +332,20 @@ fn text_views_are_worked_out_again_only_where_a_change_shows() {
     assert!(d[0] >= 1 && d[1] == 0 && d[2] == 0, "{d:?}");
     let named = named.expect("pages known");
     assert!(named.contains(&p1) && named.contains(&p2) && !named.contains(&p3), "{named:?}");
+    // One symbol's own offset and tick: its page alone, though its device is drawn on page 2 too.
+    let coil: RepresentationId = id(&k, "representation");
+    for (cmd, params) in [
+        ("setdefault", json!({"key": "text.offset", "level": "object", "representation": coil.hex(), "value": "4"})),
+        ("showtext", json!({"kind": "user_1", "show": "yes", "representation": coil.hex()})),
+    ] {
+        let (d, named) = counted(&mut h, cmd, params);
+        assert!(d[0] >= 1 && d[1] == 0 && d[2] == 0, "{cmd}: {d:?}");
+        assert_eq!(named.expect("pages known").into_iter().collect::<Vec<_>>(), vec![p1], "{cmd}");
+    }
+    // The project's offset: the page on screen now, every page named.
+    let (d, named) = counted(&mut h, "setdefault", json!({"key": "text.offset", "level": "project", "value": "2"}));
+    assert!(d[0] >= 1 && d[1] == 0 && d[2] == 0, "{d:?}");
+    assert!(named.is_none_or(|s| [p1, p2, p3].iter().all(|p| s.contains(p))));
     // A key of page 3, page 1 on screen: page 3 not worked out now; only page 3 named.
     let (d, named) = counted(&mut h, "showtext", json!({"kind": "tag", "show": "off", "page": p3.hex()}));
     assert_eq!([d[1], d[2]], [0, 0], "{d:?}");

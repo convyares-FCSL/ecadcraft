@@ -217,6 +217,7 @@ pub(crate) fn base() -> Base {
         not_used: false,
         heading: None,
         seat: None,
+        test_pulse: None,
         role: None,
     };
     // More connection points of the device, for the wires' other ends.
@@ -231,6 +232,7 @@ pub(crate) fn base() -> Base {
         not_used: false,
         heading: None,
         seat: None,
+        test_pulse: None,
         role: None,
     };
     let sym = ids.fresh();
@@ -469,6 +471,7 @@ pub(crate) fn applicable(b: &mut Base) -> Vec<Op> {
                 not_used: false,
                 heading: None,
                 seat: None,
+                test_pulse: None,
                 role: None,
             },
         },
@@ -562,7 +565,7 @@ pub(crate) fn applicable(b: &mut Base) -> Vec<Op> {
         },
         Op::AddDeviceLink { id: b.ids.fresh(), link: ecad_model::DeviceLink { kind: ecad_model::LinkKind::AuxiliaryBlock, ..b.link_v } },
         Op::RemoveDeviceLink { id: b.link, link: b.link_v },
-        Op::CreateAid { id: b.ids.fresh(), aid: ecad_model::Aid::Continuation { name: None, caption: None, direction: None } },
+        Op::CreateAid { id: b.ids.fresh(), aid: ecad_model::Aid::Continuation { name: None, caption: None, direction: None, link: None } },
         Op::ModifyAid {
             id: b.aid,
             before: b.aid_v.clone(),
@@ -770,7 +773,11 @@ fn failing(b: &mut Base) -> Vec<Op> {
                 ..Default::default()
             }),
         },
-        Op::ModifyAid { id: b.aid, before: ecad_model::Aid::Continuation { name: None, caption: None, direction: None }, after: b.aid_v.clone() },
+        Op::ModifyAid {
+            id: b.aid,
+            before: ecad_model::Aid::Continuation { name: None, caption: None, direction: None, link: None },
+            after: b.aid_v.clone(),
+        },
         Op::DeleteAid { id: b.ids.fresh(), aid: b.aid_v.clone() },
         // A loose part twice; a quantity of 0; a `before` not as stored; one that is not there.
         Op::CreateLoosePart { id: b.loose, part: b.loose_v.clone() },
@@ -905,6 +912,7 @@ fn a_later_op_sees_what_an_earlier_op_created() {
                 not_used: false,
                 heading: None,
                 seat: None,
+                test_pulse: None,
                 role: None,
             },
         },
@@ -1317,6 +1325,7 @@ impl Gen {
                         not_used: false,
                         heading: None,
                         seat: None,
+                        test_pulse: None,
                         role: None,
                     },
                 }
@@ -1334,6 +1343,7 @@ impl Gen {
                         not_used: false,
                         heading: None,
                         seat: None,
+                        test_pulse: None,
                         role: None,
                     }),
                 },
@@ -1349,6 +1359,7 @@ impl Gen {
                         not_used: false,
                         heading: None,
                         seat: None,
+                        test_pulse: None,
                         role: None,
                     },
                 },

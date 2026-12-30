@@ -37,7 +37,7 @@ pub(crate) const TERMINAL_RADIUS: f64 = 1.0;
 
 /// The fit of a kind not drawn anew.
 fn fit(s: &Starter) -> Fit {
-    if matches!(s.family, ecad_model::SymbolFamily::Connectors | ecad_model::SymbolFamily::Plc) || crate::plc::channels::cell_type(s).is_some() {
+    if matches!(s.group, SymbolFamily::Connectors | SymbolFamily::Plc) {
         return AS_DRAWN;
     }
     let k = s.key;
@@ -108,7 +108,11 @@ pub(super) fn printed(s: &Starter) -> (Vec<Primitive>, Vec<ConnectionPointDef>) 
 
 /// The texts a starter places itself: beside each channel of an electronic circuit protector, right of its contact, the
 /// current it is set to.
+/// A reference arrow's number, place and description.
 pub(super) fn texts(key: StarterKey, c: &[ConnectionPointDef]) -> Vec<ecad_model::TextSlot> {
+    if key.is_continuation() {
+        return super::arrows::drawn(key.word()).texts;
+    }
     if key.protector_channels().is_none() {
         return Vec::new();
     }
@@ -231,12 +235,9 @@ fn drawn_anew(key: StarterKey, c: &[ConnectionPointDef]) -> Option<(Vec<Primitiv
             vec![circle(0.0, 0.0, TERMINAL_RADIUS), line((1.8, -0.9), (1.8, 0.9)), line((2.4, -0.6), (2.4, 0.6)), line((3.0, -0.3), (3.0, 0.3))],
             edges(c),
         )
-    } else if key == K::ContinuationFilled {
-        // The same arrow with a solid head.
-        (super::graphics::filled_arrow(5.0, 1.25, 2.5), c.to_vec())
-    } else if key == K::Continuation {
-        // An arrow 2.5 mm wide on a 5 mm stem (its tip is on the grid: the second place to land the point).
-        (vec![line((0.0, 0.0), (0.0, -5.0)), poly(&[(-1.25, -2.5), (0.0, -5.0), (1.25, -2.5)], false)], c.to_vec())
+    } else if key.is_continuation() {
+        // The data file has it at its printed size.
+        (graphics(key), c.to_vec())
     } else {
         return None;
     };

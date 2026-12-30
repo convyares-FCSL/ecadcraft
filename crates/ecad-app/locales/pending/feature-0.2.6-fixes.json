@@ -25,7 +25,6 @@
     "properties.part.plc_channel": "PLC channel",
     "properties.part.connector_half": "Connector half",
     "properties.part.connector_pin": "Connector pin",
-    "pages.project_panel.panel_layout_more": "Panel layout…",
     "settings.appearance.settings_title": "Opening Settings",
     "settings.appearance.settings_opens": "Settings opens",
     "settings.appearance.opens_last_used": "At the section used last",

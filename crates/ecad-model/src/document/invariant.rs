@@ -27,7 +27,7 @@
 //! | I11 | A representation's page exists | representation → page | touched representations; representations on a touched page |
 //! | I12 | A representation's items exist and lie on its page | representation → items | touched representations; representations listing a touched item |
 //! | I13 | An item is listed once, by at most one representation | representation ↔ representation, through an item | touched representations (all listings of each of their items are counted); representations listing a touched item |
-//! | I14 | A symbol representation holds exactly one symbol instance and depicts a device, a continuation or (role `cable-mark`) a cable, a cable mark showing an embedded definition with no connection points; without connection points it shows that device's own definition (with them, any embedded definition); only a device's symbol has a description | representation → item, representation → device → definition | touched representations; representations listing a touched item; representations of a touched device |
+//! | I14 | A symbol representation holds exactly one symbol instance and depicts a device, a continuation or (role `cable-mark`) a cable, a cable mark showing an embedded definition with no connection points; without connection points it shows that device's own definition (with them, any embedded definition); only a reference arrow and a cable's reference end have a description | representation → item, representation → device → definition | touched representations; representations listing a touched item; representations of a touched device |
 //! | I15 | A drawn representation holds no symbol instance | representation → items | touched representations; representations listing a touched item |
 //! | I16 | Connection points belong to a device representation, name that device's connection points and are finite | representation → connection points → device | touched representations; representations placing a touched connection point; representations of a touched device |
 //! | I17 | Wire ends attach to existing connection points | conductor → connection point | touched conductors; conductors attached to a touched connection point |
@@ -682,6 +682,7 @@ impl Document {
         }
         for r in &touched.routes {
             cables.extend(referrers(&ix.route_cables, r));
+            cables.extend(referrers(&ix.line_cables, r));
         }
         for id in &cables {
             if let Some(c) = self.cables.get(id) {
@@ -1020,12 +1021,25 @@ impl Document {
             return bad(format!("representation {id} is a cable's reference end by its role or by its form, not by both"));
         }
         self.check_slash(id, r)?;
-        // A description says what a drawn device symbol is for (a contact: what it switches).
-        if r.description.is_some() && !(r.form == Form::Symbol && matches!(r.subject, Subject::Device(_))) {
-            return bad(format!("representation {id} has a description but is not a device's symbol"));
+        // A description says where a reference leads; a device's symbol says its device's.
+        let describes = match r.subject {
+            Subject::Aid(a) => self.aids.get(&a).is_some_and(|a| a.kind() == crate::AidKind::Continuation),
+            Subject::Cable(_) => matches!(r.form, Form::CableEnd { .. }),
+            Subject::Device(_) | Subject::Wire(_) | Subject::Route(_) => false,
+        };
+        if r.description.is_some() && !describes {
+            return bad(format!("representation {id} has a description but is not a reference"));
         }
         if r.role == crate::Role::CableMark && !(r.form == Form::Symbol && matches!(r.subject, Subject::Cable(_))) {
             return bad(format!("representation {id} has the cable-mark role but is not a symbol of a cable"));
+        }
+        let overview = matches!(r.subject, Subject::Aid(a) if self.aids.get(&a).is_some_and(|a| a.as_overview().is_some()));
+        if overview != (r.role == crate::Role::NodeOverview) {
+            return bad(format!("representation {id} is a node's overview by its role or by its subject, not by both"));
+        }
+        let is_point = |i: &ItemId| matches!(self.items.get(i).map(|i| &i.kind), Some(ItemKind::Primitive(crate::Primitive::Point { .. })));
+        if overview && !(r.form == Form::Drawn && r.connection_points.is_empty() && matches!(r.items.as_slice(), [only] if is_point(only))) {
+            return bad(format!("representation {id} of a node's overview is not one point"));
         }
         if r.role == crate::Role::Footprint && !matches!(r.form, Form::Footprint(_)) {
             return bad(format!("representation {id} has the footprint role but is not a footprint"));
@@ -1113,6 +1127,14 @@ impl Document {
                     self.representations_showing(*t).filter(|(_, r)| r.subject == Subject::Cable(id) && r.role == crate::Role::Reference).count();
                 if placed != 1 {
                     return bad(format!("cable {id}'s point {t} is placed by {placed} references, not one"));
+                }
+            }
+            if let Some(line) = m.line {
+                if m.wire().is_none() {
+                    return bad(format!("cable {id} has a core along line {line} with no wire"));
+                }
+                if !self.routes.contains_key(&line) {
+                    return bad(format!("cable {id} has a core along missing line {line}"));
                 }
             }
             match m.position {

@@ -5,6 +5,7 @@
 use crate::common::ById;
 use ecad_app::shell::ListsView;
 use ecad_model::WireId;
+use eframe::egui::Key;
 use serde_json::json;
 
 use crate::canvas::mouse::{button, prompt, screen, type_enter};
@@ -18,6 +19,8 @@ fn coils_on_page_one(h: &mut H) {
     ok(h, r#"place {"symbol":"coil","at":[150,140],"tag":"K09"}"#);
     ok(h, r#"place {"symbol":"coil","at":[180,140],"tag":"K10"}"#);
     h.state_mut().cad.run("zoom", json!({"mode": "window", "p1": [100, 110], "p2": [200, 190]})).unwrap();
+    // The tool card stands clear of where the wires are drawn.
+    h.state_mut().shell.state.tool_card.spot = ecad_app::shell::tool_card::Spot::TopRight;
     h.run_steps(3);
 }
 
@@ -98,7 +101,7 @@ fn a_potential_chosen_for_a_free_line_reaches_the_wire_it_becomes() {
 
 /// Wire tool: -K09:A2 to -K10:A2 (the next wire starts at -K10:A2; a double-click there drops that start), then
 /// -K09:A1 to -K10:A1 in the same run (the tool stays on after each wire), then a double-click on a free point ends a
-/// line there with an open end, and Esc with a line begun says it was dropped.
+/// line there with an open end, and leaving the tool with a line begun says it was dropped.
 #[test]
 fn the_wire_tool_stays_on_until_esc_and_a_double_click_ends_a_free_line() {
     let (_tmp, mut h, _) = demo("b1");
@@ -116,47 +119,38 @@ fn the_wire_tool_stays_on_until_esc_and_a_double_click_ends_a_free_line() {
     clicks(&mut h, &[(105.0, 155.0), (105.0, 125.0), (105.0, 125.0)]);
     assert!(prompt(&h).starts_with("Specify first point of wire"), "the double-click ended the line: {}", prompt(&h));
     assert_eq!(doc(&mut h).routes().len(), routes + 3, "the free line is kept");
-    // Esc with a line begun: dropped, and said so.
+    // Another tool with a line begun: the line is dropped, and that is said.
     clicks(&mut h, &[(110.0, 120.0), (130.0, 120.0)]);
     h.state_mut().cad.session.cancel();
     h.run_steps(2);
-    assert!(h.state().cad.session.running.is_none(), "Esc ends the tool");
+    assert!(h.state().cad.session.running.is_none(), "the tool is left");
     let said = h.state().cad.session.log.iter().rev().take(3).cloned().collect::<Vec<_>>();
     assert!(said.iter().any(|l| l.starts_with("The line not finished was dropped")), "{said:?}");
     assert_eq!(doc(&mut h).routes().len(), routes + 3, "nothing drawn for the dropped line");
 }
 
-/// While a line is being drawn, Potential offers the project's potentials as chips in the intent line; a click on
-/// the `24V` chip gives the wire being drawn 24V.
+/// While a line is being drawn, the tool card's Potential offers the project's potentials; picking
+/// `24V` there gives the wire being drawn 24V.
 #[test]
-fn a_potential_is_picked_from_its_chip_while_drawing() {
-    use egui_kittest::kittest::{NodeT, Queryable};
+fn a_potential_is_picked_from_the_list_while_drawing() {
+    use egui_kittest::kittest::Queryable;
     let (_tmp, mut h, _) = demo("b2chips");
     coils_on_page_one(&mut h);
     let before = doc(&mut h).wires().keys().copied().collect();
     button(&mut h, "Wire (W)");
     clicks(&mut h, &[(150.0, 135.0)]);
-    // The Potential chip stays where it was when the pointer moves onto it from the page.
-    let potential_chip =
-        |h: &H| h.query_all_by_label("Potential").rfind(|n| n.accesskit_node().role() == eframe::egui::accesskit::Role::Button).unwrap().rect();
-    let still = potential_chip(&h);
+    // The line stays where it was when the pointer moves onto it from the page.
+    let line = |h: &H| h.get_by_id("ecad.wire.card.potential").rect();
+    let still = line(&h);
     crate::common::pointer_to(&mut h, still.center());
-    assert_eq!(potential_chip(&h), still, "the chip stays under the mouse");
-    // The intent line's chips: its keywords, shown in its text, and the last buttons of their name (the ribbon,
-    // above it, may have a button of the same name).
-    let chip = |h: &H, label: &str| h.state().intent_text().split_whitespace().any(|w| w == label);
-    let click_chip = |h: &mut H, label: &str| {
-        let at = h.query_all_by_label(label).rfind(|n| n.accesskit_node().role() == eframe::egui::accesskit::Role::Button).unwrap().rect();
-        crate::common::click(h, at.center());
-    };
-    assert!(chip(&h, "Potential"), "Potential is offered while drawing: {}", h.state().intent_text());
-    click_chip(&mut h, "Potential");
-    assert!(prompt(&h).starts_with("Potential for new wires"), "{}", prompt(&h));
-    for p in ["auto", "24V", "0V", "L1"] {
-        assert!(chip(&h, p), "{p} is a chip: {}", h.state().intent_text());
+    assert_eq!(line(&h), still, "the line stays under the mouse");
+    crate::common::click(&mut h, still.center());
+    h.run_steps(4);
+    for p in ["Auto", "24V", "0V", "L1"] {
+        assert!(h.query_all_by_label(p).next().is_some(), "{p} is offered");
     }
-    click_chip(&mut h, "24V");
-    h.run_steps(3);
+    h.get_by_label("24V").click();
+    h.run_steps(4);
     clicks(&mut h, &[(180.0, 135.0)]);
     let new = new_wires(&mut h, &before);
     assert_eq!(new.len(), 1);
@@ -573,6 +567,11 @@ fn dragging_a_wire_label_moves_it_along_its_wire() {
     assert!(s.is_some_and(|s| (s - to_s).abs() < 4.0), "the label was dropped near {to_s:.1} mm along its wire: {s:?}");
 }
 
+/// How far beside a wire on x = 170 or 200 text `at` stands.
+fn beside_the_wire(at: ecad_model::Pt) -> f64 {
+    (at.x - 170.0).abs().min((at.x - 200.0).abs())
+}
+
 /// The page-2 coil with an arrow named `name` above it, the wire running down from the arrow's tip to the coil;
 /// returns the route's id.
 fn wire_from_an_arrows_tip(h: &mut H, page: ecad_model::PageId, tag: &str, name: &str) -> ecad_model::RouteId {
@@ -607,7 +606,7 @@ fn a_wire_landed_on_an_arrows_tip_is_one_net_with_its_partner() {
     let item = d.representations()[&rid].items[0];
     let ecad_model::ItemKind::Symbol(inst) = &d.items()[&item].kind else { panic!("a symbol") };
     assert_eq!(inst.placement.rotation.0, 0.0, "the arrow was not turned");
-    // Its other end's text goes past the free end, the tail, so it never lies on the wire below the tip.
+    // Its other end's text stands behind the arrow: it ends where the wire meets the arrow, beside the wire and not on it.
     let a = ecad_electrical::continuations::arrow(&d, rid).unwrap();
     assert_eq!(a.direction, ecad_electrical::continuations::Direction::Up);
     let mut places = ecad_electrical::references::devices::places::Places::new(&d);
@@ -616,12 +615,15 @@ fn a_wire_landed_on_an_arrows_tip_is_one_net_with_its_partner() {
         .iter()
         .filter(|p| p.rep == rid)
         .find_map(|p| match &p.shape {
-            ecad_electrical::references::devices::table::Shape::Text { at, .. } => Some(*at),
+            ecad_electrical::references::devices::table::Shape::Text { at, halign, .. } => Some((*at, *halign)),
             _ => None,
         })
         .expect("the arrow's reference text");
+    let (text, side) = text;
     let wire_top = r.points.iter().map(|p| p.y).fold(f64::NEG_INFINITY, f64::max);
-    assert!(text.y > wire_top, "the text starts past the arrow's tail, off the wire: {text:?} vs the wire's top {wire_top}");
+    assert!((text.y - wire_top).abs() < 1e-6, "the text ends where the wire meets the arrow: {text:?} vs the wire's top {wire_top}");
+    assert_eq!(side, ecad_electrical::references::devices::table::HAlign::Right, "it reads up to the arrow, not over it");
+    assert!(beside_the_wire(text) > 0.5, "beside the wire: {text:?}");
     assert!(ecad_model::connectivity::wire_order::wire_of_route(&d, route).is_some(), "the wire runs through the arrow to its partner's coil");
     let _ = other;
 }
@@ -736,9 +738,9 @@ fn a_wire_label_is_placed_by_the_wires_or_the_lines_id() {
 }
 
 /// An arrow placed on the free end of a wire that runs on the way the arrow points lies along its wire: its other end's
-/// text and its group's caption go past the tail (the free end), never onto the wire.
+/// text stands behind the arrow beside the wire, and its group's caption goes past the tail (the free end).
 #[test]
-fn an_arrow_lying_along_its_wire_puts_its_texts_past_the_free_end() {
+fn an_arrow_lying_along_its_wire_puts_its_caption_past_the_free_end() {
     let (_tmp, mut h, _) = demo("arrow-along");
     let page2 = doc(&mut h).page_order()[1];
     h.state_mut().show_page(page2).unwrap();
@@ -756,15 +758,18 @@ fn an_arrow_lying_along_its_wire_puts_its_texts_past_the_free_end() {
     let d = doc(&mut h);
     let mut places = ecad_electrical::references::devices::places::Places::new(&d);
     let parts = ecad_electrical::continuations::parts_on_page_measured(&d, &mut places, page2, &ecad_engine::styles::draw::LOOK);
-    let texts: Vec<f64> = parts
-        .iter()
-        .filter_map(|p| match &p.shape {
-            ecad_electrical::references::devices::table::Shape::Text { at, .. } if (at.x - 170.0).abs() < 40.0 && at.y > 100.0 => Some(at.y),
+    let texts = |place: bool| -> Vec<ecad_model::Pt> {
+        let of = parts.iter().filter(|p| (p.index == ecad_electrical::continuations::REF_INDEX) == place);
+        of.filter_map(|p| match &p.shape {
+            ecad_electrical::references::devices::table::Shape::Text { at, .. } if (at.x - 170.0).abs() < 40.0 && at.y > 100.0 => Some(*at),
             _ => None,
         })
-        .collect();
-    assert!(texts.len() >= 3, "two references and a caption: {texts:?}");
-    assert!(texts.iter().all(|y| *y >= 130.0), "every text is past the arrows' tails (above the wires' free ends): {texts:?}");
+        .collect()
+    };
+    let (places, captions) = (texts(true), texts(false));
+    assert_eq!(places.len(), 2, "each arrow has its place: {places:?}");
+    assert!(places.iter().all(|p| (p.y - 125.0).abs() < 1e-6 && beside_the_wire(*p) > 0.5), "behind the arrow, beside its wire: {places:?}");
+    assert!(!captions.is_empty() && captions.iter().all(|p| p.y >= 130.0), "past the wires' free ends: {captions:?}");
 }
 
 /// An arrow's reference text is placed like a device's tag: `textplace` kind tag with an anchor puts it beside the
@@ -801,10 +806,10 @@ fn an_arrows_reference_text_is_placed_like_a_tag() {
             })
     };
     let auto = text(&mut h).expect("the automatic reference text");
-    assert!(auto.y >= 130.0, "automatic: past the tail, off the wire: {auto:?}");
+    assert!((auto.y - 125.0).abs() < 1e-6 && beside_the_wire(auto) > 0.5, "automatic: behind the arrow, beside the wire: {auto:?}");
     run(&mut h, "textplace", json!({"representation": rep, "kind": "tag", "anchor": "e"})).unwrap();
     let beside = text(&mut h).expect("placed");
-    assert!(beside.x > 170.0 && beside.y < auto.y, "an east anchor puts it beside the arrow: {beside:?}");
+    assert!(beside.x > 170.0 && beside.y > 125.0 && beside.y < 130.0, "an east anchor puts it beside the arrow itself: {beside:?}");
     run(&mut h, "textplace", json!({"representation": rep, "kind": "tag", "shown": false})).unwrap();
     assert!(text(&mut h).is_none(), "hidden");
     run(&mut h, "textplace", json!({"representation": rep, "kind": "tag", "reset": true})).unwrap();
@@ -886,7 +891,7 @@ fn the_project_chooses_the_arrow_symbol_and_a_place_can_override_it() {
         json!({
             "name": "My arrow", "key": "myarrow",
             "graphics": [{"kind": "line", "a": [0, 0], "b": [0, -5]}, {"kind": "polyline", "vertices": [[-2, -2], [0, -5], [2, -2]], "closed": false}],
-            "points": [{"key": "1", "label": "1", "at": [0, 0]}, {"key": "2", "label": "2", "at": [0, -5]}], "slots": [{"text": "tag", "at": [3, -2]}], "defaults": {"prefix": "X"},
+            "points": [{"key": "1", "label": "1", "at": [0, 0]}, {"key": "2", "label": "2", "at": [0, -5]}], "slots": [], "defaults": {"family": "references"},
         }),
     )
     .unwrap();
@@ -902,7 +907,7 @@ fn the_project_chooses_the_arrow_symbol_and_a_place_can_override_it() {
     run(&mut h, "setprop", json!({"aids": [aid], "key": "symbol", "value": "myarrow"})).unwrap();
     assert_eq!(arrow_definition(&mut h, &open), mine_def, "switched to the project's symbol");
     let e = run(&mut h, "setprop", json!({"aids": [aid], "key": "symbol", "value": "notarrow"})).expect_err("refused").to_string();
-    assert!(e.contains("no reference arrow's symbol") || e.contains("two connection points"), "{e}");
+    assert!(e.contains("no reference arrow's symbol"), "{e}");
 }
 
 /// A group caption with a line break (`\n`, typed or real) prints as separate lines, one under the other.
@@ -979,7 +984,7 @@ fn an_arrows_tip_is_where_its_symbols_second_pin_is() {
             "name": "Long arrow", "key": "longarrow",
             "graphics": [{"kind": "line", "a": [0, 0], "b": [0, -10]}],
             "points": [{"key": "1", "label": "1", "at": [0, 0]}, {"key": "2", "label": "2", "at": [0, -10]}],
-            "slots": [{"text": "tag", "at": [3, -2]}], "defaults": {"prefix": "X"},
+            "slots": [], "defaults": {"family": "references"},
         }),
     );
     let short = run(&mut h, "place", json!({"symbol": "continuation", "at": [100, 100], "name": "T1"}));
@@ -1301,4 +1306,77 @@ fn a_wires_number_is_shown_at_another_place_by_a_click() {
         h.run_steps(3);
         let _ = crate::canvas::mouse::shot(&h, &deltas, &dir.join("wires-number-again.png"));
     }
+}
+
+fn esc(h: &mut H) {
+    h.key_press(Key::Escape);
+    h.run_steps(3);
+}
+
+/// A click on another wire finishes the wire there, and the second click of a double-click starts nothing. Esc takes back one
+/// corner at a time, then the start, then leaves the tool ("Draw a wire" in docs/user/wires.md).
+#[test]
+fn a_wire_is_finished_where_it_meets_another_and_esc_takes_back_one_corner() {
+    let (_tmp, mut h, _) = demo("wire-ends");
+    coils_on_page_one(&mut h);
+    ok(&mut h, r#"wire {"points":[[105,120],[145,120]]}"#);
+    let routes = |h: &mut H| doc(h).routes().len();
+    let before = routes(&mut h);
+    button(&mut h, "Wire (W)");
+    clicks(&mut h, &[(115.0, 170.0), (115.0, 120.0)]);
+    assert_eq!(routes(&mut h), before + 1, "finished on the wire: {}", prompt(&h));
+    assert!(prompt(&h).starts_with("Specify first point of wire"), "{}", prompt(&h));
+    clicks(&mut h, &[(115.0, 120.0)]);
+    assert!(prompt(&h).starts_with("Specify first point of wire"), "the second click of a double-click: {}", prompt(&h));
+
+    clicks(&mut h, &[(130.0, 170.0), (130.0, 150.0), (120.0, 150.0)]);
+    esc(&mut h);
+    assert!(prompt(&h).starts_with("Specify next point"), "the wire goes on: {}", prompt(&h));
+    let known: Vec<_> = doc(&mut h).routes().keys().copied().collect();
+    type_enter(&mut h, "");
+    let d = doc(&mut h);
+    let drawn = d.routes().iter().find(|(r, _)| !known.contains(r)).expect("the rest is kept").1;
+    let ends: Vec<(f64, f64)> = drawn.points.iter().map(|p| (p.x, p.y)).collect();
+    assert_eq!(ends, [(130.0, 170.0), (130.0, 150.0)], "only the last corner went");
+
+    let last = routes(&mut h);
+    clicks(&mut h, &[(165.0, 170.0), (165.0, 160.0)]);
+    esc(&mut h);
+    assert!(prompt(&h).starts_with("Specify next point"), "{}", prompt(&h));
+    esc(&mut h);
+    assert!(prompt(&h).starts_with("Specify first point of wire"), "the wire is left: {}", prompt(&h));
+    esc(&mut h);
+    assert!(h.state().cad.session.running.is_none(), "the tool is left");
+    assert_eq!(routes(&mut h), last, "nothing drawn");
+}
+
+/// Draw > Check > Show > Potential says what it does, and is greyed with why until a wire of a potential is picked.
+#[test]
+fn show_potential_says_what_it_does_and_waits_for_a_wire() {
+    use eframe::egui::accesskit::Role;
+    use egui_kittest::kittest::{NodeT, Queryable};
+    let (_tmp, mut h, _) = demo("show-potential");
+    coils_on_page_one(&mut h);
+    ok(&mut h, r#"wire {"points":[[150,135],[180,135]],"potential":"L1"}"#);
+    ok(&mut h, r#"wire {"points":[[105,120],[145,120]]}"#);
+    h.state_mut().shell.state.set_tab(ecad_app::shell::Tab::Check);
+    h.run_steps(4);
+    // Whether it can be pressed, and whether its tip says each of `words`.
+    let look = |h: &mut H, words: &[&str]| {
+        let tool = |h: &H| h.query_all_by_label("Potential").find(|n| n.accesskit_node().role() == Role::Button).expect("in the ribbon").rect();
+        let at = tool(h).center();
+        crate::common::pointer_to(h, at);
+        h.run_steps(40);
+        let node = h.query_all_by_label("Potential").find(|n| n.accesskit_node().role() == Role::Button).unwrap();
+        let can = !node.accesskit_node().is_disabled();
+        let said: Vec<bool> = words.iter().map(|w| h.query_all_by_label_contains(w).next().is_some()).collect();
+        (can, said)
+    };
+    let what = "Lights every line of the picked wire's potential";
+    let (none, blank) = ("Pick a wire first", "carries no potential");
+    assert_eq!(look(&mut h, &[what, none, blank]), (false, vec![true, true, false]), "nothing picked");
+    clicks(&mut h, &[(125.0, 120.0)]);
+    assert_eq!(look(&mut h, &[what, none, blank]), (false, vec![true, false, true]), "a line of no potential");
+    clicks(&mut h, &[(165.0, 135.0)]);
+    assert_eq!(look(&mut h, &[what, none, blank]), (true, vec![true, false, false]), "a wire of L1");
 }

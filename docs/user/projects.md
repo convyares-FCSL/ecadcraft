@@ -255,6 +255,9 @@ the revisions are in **Release ▸ Revisions** and in History.
   are not affected.
 - **Settings ▸ Standards**: pick a default and the right side shows it as Properties does: its name, what it
   is, and where its value comes from, level by level.
+- **Settings ▸ Appearance ▸ Placing symbols** has **Join in line** and **Longest wire joined in line**: how far a symbol you place looks
+  for free connection points to be wired to ([Wires](wires.md)). **Ask about a cable as it is drawn** there turns the questions of
+  the tool card on a new cable on and off ([Cables](cables.md#make-a-cable-with-a-slash)).
 - **Settings ▸ Appearance ▸ Interface language** picks the language of the whole interface: Auto (this
   computer's language when ECAD has it, else English), English, Français or Deutsch. It changes at once, with
   no restart, and the project is not touched: what it prints follows its own

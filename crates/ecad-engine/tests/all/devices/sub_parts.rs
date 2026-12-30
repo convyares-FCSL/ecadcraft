@@ -32,7 +32,7 @@ fn plug_elsewhere(h: &mut H) -> PageId {
     page
 }
 
-/// The plug's printed name follows its device's place on the page it is drawn on, with that page never touched: a new
+/// The location printed at the plug follows its device's place on the page it is drawn on, with that page never touched: a new
 /// location, and the location's own rename.
 #[test]
 fn a_sub_part_drawn_elsewhere_shows_its_devices_new_location_at_once() {
@@ -41,11 +41,11 @@ fn a_sub_part_drawn_elsewhere_shows_its_devices_new_location_at_once() {
     let shows = |h: &mut H, t: &str| drawn(h, page).iter().any(|x| x == t);
     assert!(shows(&mut h, "-B01 X01"), "{:?}", drawn(&mut h, page));
     h.run("setlocation", json!({"device": "-B01", "value": "+SUMP"})).unwrap();
-    assert!(shows(&mut h, "+SUMP-B01 X01"), "{:?}", drawn(&mut h, page));
+    assert!(shows(&mut h, "+SUMP"), "{:?}", drawn(&mut h, page));
     h.run("setlocation", json!({"device": "-B01", "value": "+PUMP"})).unwrap();
-    assert!(shows(&mut h, "+PUMP-B01 X01"), "{:?}", drawn(&mut h, page));
+    assert!(shows(&mut h, "+PUMP"), "{:?}", drawn(&mut h, page));
     h.run("u", json!({})).unwrap();
-    assert!(shows(&mut h, "+SUMP-B01 X01"), "{:?}", drawn(&mut h, page));
+    assert!(shows(&mut h, "+SUMP"), "{:?}", drawn(&mut h, page));
 }
 
 /// A device with no symbol, a sub-part of `of` named `name`, made by a raw op.
@@ -107,7 +107,7 @@ fn sub_parts_nest_and_take_their_devices_function_and_location() {
     h.run("setlocation", json!({"device": "-B01", "value": "+SUMP"})).unwrap();
     h.run("setfunction", json!({"device": "-B01", "value": "=F1"})).unwrap();
     assert_eq!(place(&mut h), (Some("=F1".into()), Some("+SUMP".into())));
-    assert!(drawn(&mut h, page).iter().any(|t| t == "=F1+SUMP-B01 X01 A1"), "{:?}", drawn(&mut h, page));
+    assert!(drawn(&mut h, page).iter().filter(|t| *t == "+SUMP =F1").count() == 2, "{:?}", drawn(&mut h, page));
     // Typed on the plug, it is the plug's and the slot's, and not the sensor's.
     h.run("setfunction", json!({"device": "-B01 X01", "value": "=F2"})).unwrap();
     assert_eq!(place(&mut h).0, Some("=F2".into()));

@@ -220,7 +220,7 @@ pub fn headings_on_page(doc: &Document, page: PageId, texts: &[PageText], m: &dy
                     rotation: if upward { std::f64::consts::FRAC_PI_2 } else { 0.0 },
                 };
                 for shape in [Shape::Line(side.place(into, from), side.place(into, to)), text] {
-                    out.push(Part { rep, index, shape, aci: None, row: None, bar: false });
+                    out.push(Part { rep, index, shape, aci: None, row: None, bar: false, place: false });
                     index += 1;
                 }
             }

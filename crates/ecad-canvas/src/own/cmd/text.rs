@@ -7,14 +7,16 @@ use super::params::{bad, f64_opt, made, point_req, say, str_param, targets};
 use super::select::is_locked;
 use crate::own::doc::{EntityKind, HAlign, Handle, Text, VAlign};
 use crate::own::geom::Vec2;
-use crate::own::session::{Accept, CommandSpec, Input, Interactive, Prompt, Result, Session, Step, from_degrees, parse_angle, parse_distance};
+use crate::own::session::{Accept, CommandSpec, Input, Interactive, Prompt, Result, Session, Step, from_degrees};
 
 pub(super) fn specs() -> Vec<CommandSpec> {
     vec![
         CommandSpec::new("text", "Text", run)
             .menu(&["Draw", "Text"])
             .alias(&["dt", "dtext"])
-            .params("{at, text (\\n starts a new line), height?, rotation? (degrees), justify?: L|C|R|M|TL|TC|TR|ML|MC|MR|BL|BC|BR}")
+            .params(
+                "{at, text (\\n starts a new line), height? (as new texts are), rotation? (degrees), justify?: L|C|R|M|TL|TC|TR|ML|MC|MR|BL|BC|BR}",
+            )
             .interactive(|_| Ok(Box::new(TextM { justify: LEFT, asks_justify: false, step: At::Start, made: None }))),
         CommandSpec::new("textedit", "Edit Text...", run_edit)
             .menu(&["Modify", "Edit Text..."])
@@ -78,15 +80,10 @@ fn text(s: &Session, at: Vec2, value: &str, height: f64, rotation: f64, (halign,
     }))
 }
 
-/// The height of the last text.
-fn last_height(s: &Session) -> Result<f64> {
-    Ok(s.doc()?.header.f64("TEXTSIZE", 0.2))
-}
-
 fn run(s: &mut Session, p: &Value) -> Result<Value> {
     let at = point_req("text", p, "at")?;
     let value = str_param(p, "text").ok_or_else(|| bad("text", "`text` is required"))?;
-    let height = f64_opt(p, "height").map_or_else(|| last_height(s), Ok)?;
+    let height = f64_opt(p, "height").map_or_else(|| s.text_height(), Ok)?;
     if height <= 0.0 {
         return Err(bad("text", "height must be positive"));
     }
@@ -99,9 +96,7 @@ fn run(s: &mut Session, p: &Value) -> Result<Value> {
 #[derive(Clone, Copy)]
 enum At {
     Start,
-    Height(Vec2),
-    Rotation(Vec2, f64),
-    Words { at: Vec2, height: f64, rotation: f64 },
+    Words(Vec2),
 }
 
 struct TextM {
@@ -112,35 +107,31 @@ struct TextM {
     made: Option<Handle>,
 }
 
+impl TextM {
+    /// A text that says `value`, level and as high as new texts are.
+    fn text(&self, s: &Session, at: Vec2, value: &str) -> Result<EntityKind> {
+        text(s, at, value, s.text_height()?, 0.0, self.justify)
+    }
+}
+
 impl Interactive for TextM {
     fn name(&self) -> &'static str {
         "TEXT"
     }
     fn writing(&self, s: &Session) -> Option<EntityKind> {
         match (self.step, self.made) {
-            (At::Words { at, height, rotation }, None) if !self.asks_justify => text(s, at, "", height, rotation, self.justify).ok(),
+            (At::Words(at), None) if !self.asks_justify => self.text(s, at, "").ok(),
             _ => None,
         }
     }
-    fn begin(&mut self, s: &mut Session) -> Result<Step> {
-        let style = s.doc()?.current_text_style();
-        let height = last_height(s)?;
-        s.echo(format!("Current text style:  \"{style}\"  Text height:  {height:.4}  Justify:  Left"));
-        Ok(Step::Continue)
-    }
-    fn prompt(&self, s: &Session) -> Prompt {
+    fn prompt(&self, _s: &Session) -> Prompt {
         if self.asks_justify {
             return Prompt::new("Enter an option", Accept::TEXT).kw(&JUSTIFY);
         }
         match self.step {
             At::Start => Prompt::new("Specify start point of text", Accept::POINT).kw(&["Justify"]),
-            At::Height(at) => {
-                let height = last_height(s).unwrap_or(0.2);
-                Prompt::new("Specify height", Accept::POINT_OR_NUMBER).default(format!("{height:.4}")).base(at)
-            }
-            At::Rotation(at, _) => Prompt::new("Specify rotation angle of text", Accept::POINT_OR_NUMBER).default("0").base(at),
-            At::Words { .. } if self.made.is_some() => Prompt::new("Enter the next line", Accept::TEXT),
-            At::Words { .. } => Prompt::new("Enter text", Accept::TEXT),
+            At::Words(_) if self.made.is_some() => Prompt::new("Enter the next line", Accept::TEXT),
+            At::Words(_) => Prompt::new("Enter text", Accept::TEXT),
         }
     }
     fn input(&mut self, s: &mut Session, i: Input) -> Result<Step> {
@@ -156,30 +147,18 @@ impl Interactive for TextM {
                 self.asks_justify = true;
                 At::Start
             }
-            (At::Start, Input::Point(at)) => At::Height(at),
-            (At::Height(at), Input::Enter) => At::Rotation(at, last_height(s)?),
-            (At::Height(at), Input::Point(p)) => At::Rotation(at, at.dist(p).max(1e-9)),
-            (At::Height(at), Input::Text(t)) => {
-                let height = parse_distance(&t).filter(|h| *h > 0.0).ok_or_else(|| say("Requires a positive height."))?;
-                s.doc_mut()?.header.set_f64("TEXTSIZE", height);
-                At::Rotation(at, height)
-            }
-            (At::Rotation(at, height), Input::Enter) => At::Words { at, height, rotation: 0.0 },
-            (At::Rotation(at, height), Input::Point(p)) => At::Words { at, height, rotation: at.angle_to(p) },
-            (At::Rotation(at, height), Input::Text(t)) => {
-                At::Words { at, height, rotation: parse_angle(&t).ok_or_else(|| say("Requires an angle."))? }
-            }
-            (At::Words { .. }, Input::Text(t)) if let Some(made) = self.made => {
+            (At::Start, Input::Point(at)) => At::Words(at),
+            (At::Words(_), Input::Text(t)) if let Some(made) = self.made => {
                 let words = format!("{}\n{t}", says(s, made)?);
                 reword(s, made, &words)?;
                 self.step
             }
-            (At::Words { at, height, rotation }, Input::Text(t)) => {
-                let words = text(s, at, &t, height, rotation, self.justify)?;
+            (At::Words(at), Input::Text(t)) => {
+                let words = self.text(s, at, &t)?;
                 self.made = Some(s.add_entity(words)?);
                 self.step
             }
-            (At::Words { .. }, Input::Enter) => return Ok(Step::Done),
+            (At::Words(_), Input::Enter) => return Ok(Step::Done),
             (step, _) => step,
         };
         Ok(Step::Continue)

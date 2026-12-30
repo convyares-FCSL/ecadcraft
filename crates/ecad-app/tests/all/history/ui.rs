@@ -68,7 +68,7 @@ fn the_history_tab_makes_a_version_shows_it_and_branches_from_it() {
     assert!(!title.contains("main"), "{title}");
 
     // A: the History tab, New version through its dialog.
-    click(&mut h, panel::HISTORY_TAB);
+    crate::pages::project_panel::open_panel(&mut h, ecad_app::shell::LeftTab::History);
     assert_eq!(h.state().panel.tab, project_panel::Tab::History);
     let kinds: Vec<_> = h.state().panel.history.graph().nodes.iter().map(|n| n.kind).collect();
     assert!(kinds.contains(&ecad_file::history::NodeKind::Now) && kinds.contains(&ecad_file::history::NodeKind::Root), "{kinds:?}");

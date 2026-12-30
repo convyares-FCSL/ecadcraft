@@ -10,7 +10,7 @@ Words used here are in the [glossary](../reference/glossary.md).
 
 ## Nodes and slots
 
-1. Place a CPU from the symbol picker (search `rack`, or `plccpu`). It starts a node (`-N01`) and is its slot 0
+1. Place a CPU from the Symbol library (search `rack`, or `plccpu`). It starts a node (`-N01`) and is its slot 0
    (`-N01S00`). A bus coupler (`plcim`) starts a remote I/O node of its own in the same way. A tag typed while placing
    either names the node. While the project has one CPU, a new coupler
    belongs to it: see [The CPU of a node](#the-cpu-of-a-node). No page is added by itself:
@@ -27,6 +27,45 @@ Words used here are in the [glossary](../reference/glossary.md).
    (`-N01` for `-N01S00`), untick Settings ▸ Standards ▸ PLC ▸ **Show the first slot's number on the drawing**
    (`setdefault {"key": "plc.slot.first.show", "value": "no"}`). It changes the pages only: lists, files and commands always
    have the full tag.
+
+### Place a slot
+
+**PLC** in Draw ▸ Home (or Draw ▸ Place) puts a slot on the open page with its channels, each terminal one step of the grid from
+the next. Its card has:
+
+| Line | What it does |
+|---|---|
+| **Place** | **Slot**, or **Node** for the node's overview ([A node on a drawn page](#a-node-on-a-drawn-page)) |
+| **Node** | The node whose slots are listed. **No node** lists the slots in none |
+| **New node** | **CPU** or **Bus coupler**: makes the node with its first slot |
+| The slots | Each with what it is, and at the right the pages it is drawn on, `Not drawn`, or the channels still to place. Click the one to put down |
+| **New slot** | The list of types the PLC workspace has, and beside it the new slot's **Channels**: type how many (`32`), or how many of each kind (`4 DI, 2 DQ`), before you pick the type. Empty, it has the usual number for its type. The new slot is the one on the pointer |
+| **Points** | The first and the last channel that go down. At first, those one sheet takes. The line under it says which stay to be placed |
+| **Terminals** | **At the top** or **At the bottom**: turns the slot over before it is placed |
+
+The slot follows the pointer as it will stand; the click is where its first terminal goes. While channels are left, they are on the
+pointer next: click again, or press Esc and place them later, on this page or another. Each click is one step to undo, and a new
+node or slot is a step of its own.
+
+A terminal that comes down on the end of a wire takes it, and one that comes down on a wire cuts it, as a symbol does: draw the wires
+first, 20 mm apart, and put the slot on their ends. A wire that ends beside a terminal is not joined and stays an open end.
+
+At the prompt: `N` for the node, `S` for the slot by its tag, `P` for the points (`4-11`, or `All`), `F` to flip, `A` for a new slot,
+`NewNode` for a new node, and `Overview` for the node itself.
+
+**Channels** in Properties changes how many channels a slot has later. A type without channels, such as a power supply, is not made while
+a number is typed.
+
+### A node on a drawn page
+
+With **Node** chosen at **Place**, **PLC** puts a node down as its overview: its slots side by side, each with its number, its type,
+its tag and the page it is drawn on, as the **PLC nodes** page draws them. The card lists the nodes, each with the page its overview
+is on or `Overview not drawn`. Click one, and then the page, where the top left corner of the first slot goes; the node's heading stands above it. As many slots stand in a row
+as the page is wide.
+
+The overview follows its node: a slot added, moved, renamed, wired or drawn elsewhere shows at once. It is not a symbol of the node
+and joins no wire. A click takes the whole of it, to move or erase, and shows the node in Properties; its tiles are changed in the
+node, not one by one. Erasing it leaves the node as it is, and deleting the node takes it away. Copying a page leaves it out.
 
 The tag is the same everywhere: on the drawing, in every list and in what a command answers, and a command takes it too.
 It is the node's tag and then the **Slot name in its node** (`plc.slot.name`, `S{slot_number:02}`), so it follows when the
@@ -215,7 +254,7 @@ them. A relay output is a make contact between its terminal and its common; outp
 it. A cell outside any box (turned 90°, or with the frame hidden) draws its own share. A slot body is one power cell with `L+` and `M`;
 placed at the end of the cells it closes the box.
 
-- **Channel…** (in the panel under Draw ▸ Schematic ▸ **Place**) places channels as a fence: a line across wires puts the
+- **Channel…** (Draw ▸ Place) places channels as a fence: a line across wires puts the
   slot's next channels on them, those wired like the first of them. A cell with N points takes N consecutive wires crossed, one per point, when
   they are 20 mm apart; otherwise each wire gets a cell of its own, landed on its signal
   point (its first: `C` for IO-Link), or on the point named with `point`. A new slot takes the `signal` its
@@ -224,6 +263,10 @@ placed at the end of the cells it closes the box.
   both ways out: the cell's width between wires, or N wires 20 mm apart per cell. The same tool draws a slot's remaining channels as spares, each with the cell of its signal,
   continuing the line of its cells on the page, turned as they are, inside the same box, spaced as its last two cells
   are, or at the `pitch` given (`plcchannels {"slot": "-N01S01", "rest": true, "pitch": 50}`; at least a cell's width).
+- **Draw the missing channels** in the slot's Properties does the same on the open page. Channels go down as far as the right side
+  of the frame, and the rest stay: `Drew -N01S03 channels 1–3 (3 spare). Still to place: channels 4–7.`, and `4-7 to place` in Properties. Open
+  another page and press it again: they go where a page made for the slot has them. When not one channel fits, or something is
+  drawn in that place, nothing is drawn and it says why. **PLC** in Draw puts them where you click. One Undo takes back one press.
 - Cells are turned 180° (the box above them) where their wires run down, so an output slot's texts stay clear
   of its wires. A cell placed into a slot without a rotation takes the rotation and line of that slot's cells
   near it, so it joins their box.
@@ -332,7 +375,7 @@ panels) and **…** at its right (**Move up**, **Move down**, **Fold**); the arr
   and no symbol: they are its slots'.
 - A **slot** shows the same layout as any device: **Identity** (**Tag**, **Description**, **PLC type**, **Channels**, **Channel addresses** for a slot of several kinds, **Safety**,
   **Node**, **Slot**, **First input byte** and **First output byte** (those the slot has), each typed as `%Q4.0` or `4`, empty for automatic, **Address style**, and **Backplane current drawn** or, on a CPU or a coupler, **Backplane capacity**), **Parts (BOM)**, **[Network connections](devices.md#network-connections)** and **Symbol** (how
-  many of its channels are drawn, a go-to, and **Draw the missing channel**). Tick **Safety-rated** for a safety-rated
+  many of its channels are drawn, a go-to, those still to place, and [**Draw the missing channels**](#channels)). Tick **Safety-rated** for a safety-rated
   slot; unticked is "not stated", not "no". When its part (the library symbol it is made from) states it, the row
   reads **Safety-rated**, `from the part`, and cannot be taken off here.
 - A **channel** has no panel of its own: it is a row of its slot, set in the Channels table, and Properties
@@ -417,7 +460,7 @@ This is a one-way exchange: nothing of an imported table is kept, and nothing is
 
 ## PLC pages and lists
 
-- **Make its page** (on a tile, or **Detail page…** in the panel under Draw ▸ Schematic ▸ **Place**): a new page after the node's last
+- **Make its page** (on a tile, or **Detail page** in Draw ▸ Place): a new page after the node's last
   slot page, titled `-N01S02 DQ 16`, with every channel not yet drawn and the slot body. See
   [How a slot stands on its page](#how-a-slot-stands-on-its-page). A CPU or bus coupler is drawn the same way; a node has no page of
   its own, being only its slots.
@@ -485,7 +528,7 @@ one row, at one distance from it: see [Wire labels at a PLC slot](wires.md#wire-
 ## Datasheet fields
 
 A CPU or a coupler takes **Supply**, **Backplane capacity** and **Power**; any slot takes **Backplane current drawn**.
-They show in the Device panel and a BOM rating column; there is no rating line.
+They show in Device properties and a BOM rating column; there is no rating line.
 
 A node's slots are checked against what it can hold and what its CPU or coupler supplies, wherever the values are typed. A slot numbered
 past the **Slot limit** is `Slot number its node does not have`. What the slots draw is summed under
@@ -554,6 +597,9 @@ plcchannel {"slot": "-N01S01", "channels": [4, 5], "not_used": true}
 plcmakevariables {"slot": "<id>"}
 plcexport {"cpu": "-N01", "path": "C:/tmp/tags.csv"}
 plcimport {"path": "C:/tmp/tags.csv", "dry_run": true}
+plcplace {"slot": "-N01S01", "at": [40, 200]}
+plcplace {"slot": "-N01S01", "at": [40, 200], "from": 0, "to": 15, "terminals": "bottom"}
+plcoverview {"node": "-N01", "at": [30, 260]}
 plcpage {"slot": "<id>"}
 plcpage {"slot": "-N01"}
 plcflip {"slot": "-N01S01"}

@@ -92,8 +92,8 @@ fn item_handle(h: &mut H, page: PageId, a: AidId) -> String {
     h.handle_of(page, item).hex()
 }
 
-/// Each arrow shows the other two places in book order, past its tip, rotated along a
-/// vertical wire and ending at the tip side; the index has one group with implicit edges.
+/// Each arrow shows the other two places in book order, behind it and beside its wire, rotated along a
+/// vertical one; the index has one group with implicit edges.
 #[test]
 fn three_arrows_show_each_other_in_book_order() {
     let mut f = fixture(0x49_01);
@@ -103,11 +103,11 @@ fn three_arrows_show_each_other_in_book_order() {
     assert_eq!(text_of(&mut f.h, f.pages[0], a), Some(format!("{pb}, {pc}")));
     assert_eq!(text_of(&mut f.h, f.pages[1], b), Some(format!("{pa}, {pc}")));
     assert_eq!(text_of(&mut f.h, f.pages[2], c), Some(format!("{pa}, {pb}")));
-    // A down arrow: rotated 90°, right-aligned, its end just past the tip (300, 145).
+    // A down arrow: rotated 90°, right of the wire and reading back along it from the tail (300, 150).
     let (_, _, shape) = parts(&mut f.h, f.pages[0]).into_iter().find(|(x, i, _)| *x == a && *i == 0).unwrap();
     let Shape::Text { at, rotation, halign, .. } = shape else { panic!("a text") };
-    assert!((rotation - std::f64::consts::FRAC_PI_2).abs() < 1e-12 && halign == HAlign::Right, "{rotation} {halign:?}");
-    assert!(at.near(Pt::new(300.0, 144.0), 1e-9), "{at:?}");
+    assert!((rotation - std::f64::consts::FRAC_PI_2).abs() < 1e-12 && halign == HAlign::Left, "{rotation} {halign:?}");
+    assert!(at.near(Pt::new(300.75, 150.0), 1e-9), "{at:?}");
     // On the index: one continuation group, keyed by the lowest arrow; each shows the others.
     let (g, targets) = f.h.p(|p| (p.reference().member(a), p.reference().targets(a).collect::<BTreeSet<_>>()));
     assert!(matches!(g, Some((Group::Continuation(_), ecad_electrical::references::devices::classify::Class::Arrow))), "{g:?}");
@@ -149,7 +149,7 @@ fn the_reference_style_and_an_unlocated_end() {
     assert!(t.starts_with("/102.") && t.contains(" /103."), "{t}");
     // An end that cannot be located sorts last as `?`.
     let doc = f.h.doc();
-    let ends = ecad_electrical::continuations::ends_named(&doc, &mut Places::new(&doc), "24V");
+    let ends = ecad_electrical::continuations::ends_joined(&doc, &mut Places::new(&doc), &ecad_electrical::continuations::Joined::Name("24V".into()));
     assert_eq!(ends.len(), 3);
     assert!(ends.iter().all(|e| e.key.is_some()));
 }
@@ -225,7 +225,7 @@ fn renaming_creating_and_deleting_an_arrow_are_scoped() {
     let hd = item_handle(&mut f.h, f.pages[0], f.arrows[0].0);
     f.h.run("erase", json!({"handles": [hd]})).unwrap();
     index_matches(&mut f.h);
-    assert_eq!(text_of(&mut f.h, f.pages[1], f.arrows[1].1), None, "a lonely arrow shows nothing");
+    assert_eq!(text_of(&mut f.h, f.pages[1], f.arrows[1].1), Some("?".into()), "a lonely arrow says that it waits");
 }
 
 /// One caption over three adjacent arrows is one bracket; moved 40 mm away, two
@@ -514,9 +514,10 @@ fn references_on_a_name_of(m: usize) {
     assert!(t.elapsed().as_secs_f64() < 2.0, "{:?}", t.elapsed());
 }
 
-/// An arrow's other-end text is drawn in Ink 2 of the sheet, not in a cable colour; its caption and bracket in ink (ByLayer).
+/// The place of an arrow's other end is drawn in the sheet's colour of a place, as beside a contact; its caption and bracket in ink
+/// (ByLayer).
 #[test]
-fn the_reference_text_is_ink_2_and_the_caption_ink() {
+fn the_place_is_in_the_colour_of_places_and_the_caption_in_ink() {
     use ecad_canvas::doc::color::Color;
     let mut f = fixture(0x4916);
     let (a_c, a) = f.arrows[0];
@@ -529,13 +530,13 @@ fn the_reference_text_is_ink_2_and_the_caption_ink() {
             d.model.iter().find(|e| e.handle == hd).map(|e| e.common.color).unwrap()
         })
     };
-    let ink2 = ecad_model::palette::sheet::PAPER.color(ecad_model::palette::Meaning::Ink2);
-    assert_eq!(colour_of(&mut f.h, 0), Color::True(ecad_canvas::doc::color::Rgb(ink2.r, ink2.g, ink2.b)));
+    let place = ecad_model::palette::sheet::PAPER.color(ecad_model::palette::Meaning::Place);
+    assert_eq!(colour_of(&mut f.h, 0), Color::True(ecad_canvas::doc::color::Rgb(place.r, place.g, place.b)));
     assert_eq!(colour_of(&mut f.h, 1), Color::ByLayer, "the bracket");
     assert_eq!(colour_of(&mut f.h, 4), Color::ByLayer, "the caption");
 }
 
-/// A page with arrows, captions and their Ink 2 texts reads back as the
+/// A page with arrows, captions and their coloured places reads back as the
 /// document in the recovery check (`verify_page`), so a rebuilt page stays available.
 #[test]
 fn a_page_with_arrows_verifies() {

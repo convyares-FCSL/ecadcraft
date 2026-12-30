@@ -109,7 +109,7 @@ fn a_report_page_gives_its_rows_as_csv_and_excel() {
     let csv = copied(&mut h);
     let d = doc(&mut h);
     let title = d.pages()[&d.page_order()[2]].title.to_string();
-    assert!(csv.trim_start_matches('\u{feff}').starts_with("Page,Rev,Date,Title,Folder") && csv.contains(&title), "{csv}");
+    assert!(csv.trim_start_matches('\u{feff}').starts_with("Page,Rev,Date,Description,Folder") && csv.contains(&title), "{csv}");
     ok(&mut h, r#"newpage {"report":"Cable schedule"}"#);
     let page = doc(&mut h).page_order().last().copied().unwrap();
     show(&mut h, page);

@@ -12,21 +12,61 @@ placed, so a project never depends on a library file.
   [Pages](pages.md), images in [Images](images.md).
 - **The ribbon** holds the commands: **Symbol** (a new one), **Edit** and **Place** for the picked symbol,
   **Symbol from drawing** (drawn lines on a page become a device with that drawing), **Find symbol**.
-- **Search**, at the left of the filter row: "Find a symbol by name, tag letter or pin". A family word finds a family:
-  `protection`, `sensors`, `connectors`, `plc`.
+- **Search**, at the left of the filter row: "Find a symbol by name, tag letter or pin". A group's word finds the group:
+  `protection`, `sensors`, `connectors`, `plc`. The project's own symbols are found by the same things.
 - **Source**, beside the search, shows All, the Built-in symbols or the Project's own.
 - **The category tree** at the left, with the sources and their counts at its foot (**IEC
-  built-in**, read-only, and **This project**). Tiles are grouped under their category; hover a
-  tile for its connection points and text slots.
+  built-in**, read-only, and **This project**). A category counts and shows the project's symbols of that kind with the built-in
+  ones, the project's first; **This project** shows all the project's own. Hover a tile for its connection points and text slots.
+- **Groups:** the tiles stand under a heading for each category. A click on a heading folds or opens it, and what you fold stays
+  folded the next time, in every project. What a search finds, and the one category picked at the left, are always open.
+- **Right-click** a symbol for the same menu as in [the Symbol library panel](#the-symbol-library-panel), and a heading for
+  **New symbol** in that group, **Fold all** and **Open all**.
 - **Properties** on the right opens on the picked symbol and shows it: its picture, its name, what it is and where it comes
   from, then **Symbol** (category, tag letter, key, where it connects, its text slots) and **Used in this
-  project**. A draft shows **Resume** and **Discard** there. The Place panel's **Browse the library** opens
-  the Library on its symbols.
+  project**: the pages of a reference arrow or a cable's mark, and for any other where to find its devices. The picture names each text
+  slot where there is room for the name. A draft shows **Resume** and **Discard** there. **Show in Library**, on a right-click in the Symbol library
+  panel, opens Library on that symbol.
 
 **Parts** lists the parts this project uses, read from its devices and enclosures: manufacturer, part
 number, description, how many use it, its size and which tags use it. It is not a
 catalogue: a part is typed on its device, in Properties under Parts (BOM), and nothing is made or changed here.
 A device with no manufacturer part number is not listed; the panel's head counts them.
+
+## The Symbol library panel
+
+The **Symbol library** panel, on the left of a page, is the quick way to a symbol. **Device** opens it to choose from ([Devices](devices.md#place-a-device)); the symbol being placed is outlined in it.
+
+- **Groups:** Contacts, Coils and actuators, Protection, Power supplies, Sensors, Signals and lamps, Terminals, Connectors,
+  References, PLC and Other. A click on a heading unfolds or folds it, and any number can be open. The number at the right is how
+  many symbols the group has, the same as in Library. The project's own symbols come first in their group: the one you gave the
+  symbol, or that of the built-in symbol it was copied from; without either it is under Other.
+- **Find a symbol** searches by name, key, search word, group or tag letter. What it finds stands under **This project** first,
+  then **Built-in**. Enter starts placing the first symbol shown.
+- **The two icons** beside the search show or hide the built-in symbols (the book) and this project's (the folder).
+- **Connector**, first among the connectors, starts the [connector builder](connectors.md): a connector of any type, with its halves and
+  pins. It is no symbol, so it is not counted.
+- **A tile** shows the symbol and its name on up to two lines; rest the pointer on it for the whole name and where it comes from. A click, or Enter on
+  the tile with the keyboard, starts placing it. The tiles keep their size: make the panel wider for more in a row.
+- **Tab** reaches the search, the icons, the headings and the tiles; the arrows move between them.
+
+**Right-click** a symbol for:
+
+| Item | What it does |
+| --- | --- |
+| **Place** | Starts placing it, as a click does |
+| **Add to Favourites**, **Remove from Favourites** | Favourites stand at the top of the list. They are yours, on this computer, in every project; one of a project's own symbols shows where the project has it |
+| **Edit in the symbol builder** | Opens it to edit. A built-in symbol is the same in every project, so this is greyed on one: copy it and edit the copy |
+| **New symbol from this…** | Opens the symbol builder on a new symbol that starts as this one. Give it a key and save |
+| **Copy to this project** | Makes a built-in symbol one of the project's own at once, named "… (copy)", with a free key such as `coil-2` |
+| **Show in Library** | Opens Library on it, in its group. In Library itself it is not listed |
+| **Delete** | Deletes one of the project's own symbols, with its earlier versions. One that is used stays, and ECAD names the devices and arrows that use it, with their pages. **Undo** brings a deleted symbol back |
+
+**Right-click** a heading for **New symbol**, which opens the symbol builder on an empty symbol of that group, **Fold all** and
+**Open all**.
+
+Some built-in symbols cannot be copied: most terminals, whose connection points are off the grid a project's symbol keeps to, a
+channel's terminal, the reference arrows and a cable's marks. ECAD says why and changes nothing.
 
 ## Built-in symbols
 
@@ -59,7 +99,7 @@ its current setting range (`2.5–4 A, 50 kA`), and takes a rated current, trip 
 
 ## Place a symbol
 
-- From the page: **Device ▸ Symbol** and its picker ([Devices](devices.md#place-a-device)).
+- From the page: **Device** and the Symbol library panel ([Devices](devices.md#place-a-device)).
 - From the Library: select a tile and click **Place** in the ribbon; then click on the page.
 - From search: Ctrl+Space and a symbol's name.
 - Typed: `place {"symbol":"<key>","at":[x,y]}`. A project symbol's key places its newest version.
@@ -81,10 +121,12 @@ its current setting range (`2.5–4 A, 50 kA`), and takes a rated current, trip 
    offers the usual pairs as two buttons, one each way round. Switch **Has polarity** on when a device of the symbol works one way round
    only ([Which points are + and -](wires.md#which-points-are--and--)).
 4. **Text slot** (S): where a device text goes on each placed copy (tag, description, rating,
-   manufacturer part number, manufacturer, function, location…). With a slot selected, **R** turns it 90° and **H**
+   manufacturer part number, manufacturer, function, location…). A [reference arrow's symbol](references.md#the-arrows-symbol)
+   has its own three: number, place and description. With a slot selected, **R** turns it 90° and **H**
    and **V** step its alignment.
 5. **Origin** (O): the point the cursor holds when placing.
-6. In Details, give a name, a key (`psu1`) and a tag prefix (`G`). When every row is done,
+6. In Details, give a name, a key (`psu1`) and a tag prefix (`G`). Under the prefix, say what its letter
+   stands for (`Power supplies`): the words are the project's, for every device with that letter, and are saved with the symbol. When every row is done,
    **Save to project** writes it. The tile shows under **This project**, and **Place** places it.
 
 The builder's strip has **Select** (V) and the tools above, with Snap, Grid and Ortho at its foot;
@@ -136,7 +178,7 @@ placed copy, by page and then by tag, and what changes there. A copy where the c
 removed) is a **clash**: its row is red, names the wire, and is unticked. Choose which copies to
 update and **Save**: the new version and the updates are one undo step.
 
-A copy left on the older version shows **update available** in the Symbol panel, with **Update** and
+A copy left on the older version shows **update available** in Symbol properties, with **Update** and
 **Compare**. An update keeps every device, connection point and wire ID; a wire end on a moved
 point follows it. A connection point label or a number of wires that was the old default takes the new one; one set
 by hand on the device stays. Which points are + and - is always the symbol's.
@@ -152,7 +194,7 @@ library**).
 The update moves every copy of those symbols to the library's version in one step; undo puts the older drawing back.
 Each copy keeps its place, its texts and its connection points, matched by key, so wires stay on. A symbol whose new
 version no longer has a point a copy uses is refused, naming the copy, as editing a project symbol is. Project symbols,
-and built-ins you edited into project symbols, are not touched: update those with **Update** in the Symbol panel.
+and built-ins you edited into project symbols, are not touched: update those with **Update** in Symbol properties.
 
 ## Typed forms
 
@@ -162,6 +204,7 @@ and built-ins you edited into project symbols, are not touched: update those wit
 | `symboledit {definition, …, update: all \| selected \| none \| new, copies?}` | A new version, and the chosen placed copies updated |
 | `symbolimpact {definition, …}` | Read only: every placed copy, what changes and whether it clashes |
 | `symbolupdate {copies \| lineage, to?}` | Brings copies to the newest (or `to`) version; refused while one clashes |
+| `symboldelete {lineage}` | Deletes a project symbol with all its versions; refused, naming what uses it, while it is used |
 | `starterupdate {preview?, keys?}` | Lists the built-in symbols older than the library's (key, both content hashes, copies) and, without `preview`, updates them in one step; `keys` limits it to those built-ins |
 | `makesymbol {handles? \| component, name, key, …, replace?}` | A symbol from plain lines, arcs and texts, or from a drawn device |
 
@@ -169,9 +212,9 @@ Each of `points` is `{key, label?, at, wires?, polarity?, role?}`; `wires` is ho
 `polarity` is `plus` or `minus` on a DC device's point, and `role` is `supply` or `output`, the side of its device it is on.
 
 A symbol's `defaults` are `prefix`, `description`, `rating`, `join` (`device` or `part`), `aliases`, `has_polarity` (`yes` or `no`) and `family`: its type,
-one of `basic`, `contacts`, `protection`, `sensors`, `actuators`, `connectors`, `plc` or `other`; another word is
+one of `contacts`, `actuators`, `protection`, `supplies`, `sensors`, `signals`, `terminals`, `connectors`, `references`, `plc` or `other`; another word is
 refused and the reply lists these. A copy of a built-in (`symbolnew` with `from`) takes the built-in's type unless it is
-given one; a symbol with no type is listed under Other in the Symbol library.
+given one. A symbol is listed under its own type. One with no type is listed with the built-in it was copied from, else under Other.
 
 ## Limits
 

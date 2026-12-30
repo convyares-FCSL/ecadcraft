@@ -24,7 +24,7 @@
 //! placeholder for a tool that has no command yet).
 //!
 //! [`ToolStrip`] also keeps other state between frames: the open wheel and the intent
-//! line's cache and refusal; and the picker and connector builder.
+//! line's cache and refusal; and what placing and the connector builder hold.
 
 use crate::commands::actions::{self, Action, ToolGroup};
 use ecad_text_macros::tr;
@@ -114,10 +114,6 @@ pub const GROUPS: [Group; 14] = [
     group(ToolGroup::Dimension, None, "Dimension group"),
 ];
 
-/// The panels the strip opens, in order, with their icons.
-pub const PANELS: [(LeftTab, Icon); 4] =
-    [(LeftTab::Pages, Icon::Book), (LeftTab::Devices, Icon::DeviceGrid), (LeftTab::SymbolLibrary, Icon::Place), (LeftTab::History, Icon::History)];
-
 /// The toggles at the foot: label, icon, the page view's command.
 pub const TOGGLES: [(&str, Icon, &str); 3] = [("Snap", Icon::Snap, "snap"), ("Grid", Icon::Grid, "grid"), ("Ortho", Icon::Ortho, "ortho")];
 
@@ -137,12 +133,8 @@ pub(crate) fn bar_width(ui: &egui::Ui) -> f32 {
         tr!("inspector.device.jumper_bar"),
         tr!("inspector.objects"),
     ];
-    let words = GROUPS
-        .iter()
-        .map(|g| crate::text::label(g.group.name()))
-        .chain(PANELS.iter().map(|(tab, _)| crate::text::label(tab.label())))
-        .chain(TOGGLES.iter().map(|(label, _, _)| crate::text::label(label)))
-        .chain(rail);
+    let words =
+        GROUPS.iter().map(|g| crate::text::label(g.group.name())).chain(TOGGLES.iter().map(|(label, _, _)| crate::text::label(label))).chain(rail);
     let widest = words.map(|w| bar::text_width(ui, w, LABEL)).fold(0.0, f32::max);
     (widest + 2.0 * (MARK_ROOM + GAP)).max(size::TOOL_STRIP).ceil()
 }
@@ -155,11 +147,6 @@ pub(crate) fn button_width(bar: f32) -> f32 {
 /// The flyout's accessible label for group `g`.
 pub fn flyout_label(g: &Group) -> String {
     tr!("shell.tool_strip.label_tools", label = g.shown_label())
-}
-
-/// The panel button's accessible label for `tab`.
-pub fn panel_label(tab: LeftTab) -> String {
-    tr!("shell.tool_strip.tab_panel", tab = crate::text::label(tab.label()).to_string())
 }
 
 /// The 10 px label under a button's icon.
@@ -188,19 +175,35 @@ pub struct ToolStrip {
     pub was_running: bool,
     /// The intent line's state, and its text last frame (tests read it).
     pub intent: crate::shell::intent::Intent,
-    /// Multi-wire's boxes on the intent line.
+    /// Multi-wire's boxes in the tool card.
     pub(crate) wire_set: crate::shell::wire_set::Boxes,
+    /// What Wire's lines in the tool card were last read from, and whether the name of a new potential is being typed there.
+    pub(crate) wire_read: Option<crate::shell::wire_card::Read>,
+    pub(crate) wire_adding: bool,
+    /// The colour and the size typed for new wires.
+    pub(crate) wire_typed: crate::shell::wire_given::Typed,
+    /// Terminal's boxes in the tool card.
+    pub(crate) terminal: crate::shell::terminal_card::Boxes,
+    /// The Location Box tool that runs draws for a function; and what its lines in the tool card were last read from.
+    pub(crate) box_function: bool,
+    pub(crate) box_read: Option<crate::shell::box_card::Read>,
+    /// What Cable Slash's lines in the tool card were last read from.
+    pub(crate) cable_read: Option<crate::shell::cable_card::Read>,
+    /// Add Reference's boxes in the tool card.
+    pub(crate) reference: crate::shell::reference_card::Boxes,
+    pub(crate) arrows: crate::shell::arrow_tiles::Arrows,
     pub intent_text: String,
-    /// The symbol picker while placing, and the folded chip's text last frame (tests).
+    /// What is kept of placing a symbol between frames.
     pub placing: crate::shell::placing::State,
-    /// The Symbol library card's search, source chips, open family and focused tile.
-    pub symbol_library: crate::shell::symbol_library::SymbolLibrary,
-    pub chip_text: String,
+    /// What is typed and unfolded in the Symbol library card, and the project's symbols it lists.
+    pub symbol_library: crate::shell::symbol_library::SymbolList,
+    pub symbols: crate::shell::symbol_library::ProjectSymbols,
     /// The connector builder's answers while Device ▸ Connector runs.
     pub builder: crate::shell::connector::State,
-    /// The right edge of the picker, its chip or the builder this frame: the intent line starts
-    /// clear of it.
-    pub panel_right: Option<f32>,
+    /// What the PLC tool's lines keep between frames.
+    pub(crate) plc: crate::shell::plc_card::Boxes,
+    /// The tool card this frame ([`crate::shell::tool_card`]).
+    pub card: crate::shell::tool_card::Now,
     /// How far the strip is scrolled (a window too short for it), and its content's height last
     /// frame.
     pub scroll: f32,
@@ -353,14 +356,6 @@ fn corner_mark(ui: &egui::Ui, r: Rect, look: Look) {
     ui.painter().add(egui::Shape::convex_polygon(vec![pos2(x, y - 4.0), pos2(x, y), pos2(x - 4.0, y)], c, egui::Stroke::NONE));
 }
 
-/// A panel button's › (or ‹ while open) at its right edge, centred on the icon.
-fn panel_mark(ui: &egui::Ui, r: Rect, open: bool) {
-    let c = ecad_widgets::color(ecad_widgets::SHELL.text_3);
-    let at = pos2(r.right() - 4.0, r.top() + 6.0 + size::TOOL_ICON / 2.0);
-    let icon = if open { Icon::ChevronLeft } else { Icon::ChevronRight };
-    ecad_widgets::icons::paint(ui.painter(), Rect::from_center_size(at, egui::Vec2::splat(ecad_widgets::tokens::space::M)), icon, c);
-}
-
 /// A divider across the strip at `y` (two hairlines for a double one).
 fn divider(ui: &egui::Ui, rect: Rect, y: f32, double: bool) {
     let stroke = egui::Stroke::new(line::HAIRLINE_PX, ecad_widgets::color(ecad_widgets::SHELL.line_strong));
@@ -393,22 +388,6 @@ fn buttons(t: &mut App, ui: &mut egui::Ui, rect: Rect, top: f32) -> f32 {
     let x = rect.center().x - bw / 2.0;
     let at = |y: f32| Rect::from_min_size(pos2(x, y), vec2(bw, size::TOOL_BUTTON));
     let mut y = top + space::S;
-
-    // The panels.
-    let mut panel = None;
-    for (tab, icon) in PANELS {
-        let r = at(y);
-        y += size::TOOL_BUTTON + GAP;
-        let open = t.card_is_open(crate::shell::cards::Card::of_left(tab));
-        let look = if open { Look::On } else { Look::Plain };
-        if button(ui, r, icon, crate::text::label(tab.label()), &panel_label(tab), look, true).clicked() {
-            panel = Some(tab);
-        }
-        panel_mark(ui, r, open);
-    }
-    y += space::S;
-    divider(ui, rect, y, true);
-    y += space::M + 2.0;
 
     // The tool groups.
     let mut start = None;
@@ -497,7 +476,7 @@ fn buttons(t: &mut App, ui: &mut egui::Ui, rect: Rect, top: f32) -> f32 {
             t.shell.tools.popout = Some(ti);
         }
         if t.shell.tools.popout == Some(ti) {
-            let (cmds, over) = crate::shell::toggles::popout(ui, command, &settings, view, r);
+            let (cmds, over) = crate::shell::toggles::popout(ui, command, &settings, view, t.length_unit(), r);
             popout_cmds = cmds;
             over_popout |= over;
         }
@@ -506,9 +485,6 @@ fn buttons(t: &mut App, ui: &mut egui::Ui, rect: Rect, top: f32) -> f32 {
         t.shell.tools.popout = None;
     }
 
-    if let Some(tab) = panel {
-        t.toggle_panel(tab);
-    }
     if let Some(c) = toggle {
         let changes = crate::shell::toggles::click(&settings, view, c);
         t.apply_toggles(changes);

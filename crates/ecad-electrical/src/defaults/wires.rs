@@ -376,6 +376,32 @@ pub static CABLE_FORM: Entry = Entry {
 /// `wiring.cable_weight`: the line of a whole cable, against its cores' (a cable's bar on a terminal strip page too).
 pub static CABLE_WEIGHT: Entry = look("wiring.cable_weight", "Cable line weight", super::LINE_WEIGHT);
 
+ecad_model::word_enum! {
+    /// The line of a cable.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+    pub enum CableLine {
+        #[default]
+        Dashed,
+        Continuous,
+    }
+}
+
+/// `wiring.cable_line`: the line of a cable, at its slash and along its trunk; its cores keep their own ([`CableLine`]).
+pub static CABLE_LINE: Entry = Entry {
+    key: "wiring.cable_line",
+    label: "Cable line",
+    group: "Wires",
+    kind: Kind::Choice(<CableLine as ecad_model::Word>::WORDS),
+    slot: Slot::new(&crate::defaults::data::DATA),
+    levels: SP,
+    project: ProjectSource::Property,
+};
+
+/// The canvas linetype of a cable's line ([`CABLE_LINE`]).
+pub fn cable_linetype(doc: &ecad_model::Document) -> &'static str {
+    crate::styles::wire::linetype(ecad_model::registry::resolve(doc, &CABLE_LINE, ecad_model::registry::Scope::project()).word())
+}
+
 /// `wiring.busbar_weight`: a busbar's line.
 pub static BUSBAR_WEIGHT: Entry = look("wiring.busbar_weight", "Busbar line weight", super::LINE_WEIGHT);
 
@@ -420,18 +446,6 @@ pub static INCOMING_PROTECTED_AT: Entry = Entry {
     label: "Incoming supply protected at",
     group: "Wires",
     kind: Kind::Parsed { max_chars: 16, parse: |s| crate::wires::incoming::read_amps(s).is_ok() },
-    slot: Slot::new(&crate::defaults::data::DATA),
-    levels: SP,
-    project: ProjectSource::Property,
-};
-
-/// `wiring.minimum_sizes`: the smallest size of the panel wires of each potential named (`24V = 0.75, L1 = 1.5`), or `none`
-/// ([`crate::wires::minimum`]); a minimum in the potentials table comes before it.
-pub static MINIMUM_SIZES: Entry = Entry {
-    key: "wiring.minimum_sizes",
-    label: "Minimum wire sizes",
-    group: "Wires",
-    kind: Kind::Parsed { max_chars: 512, parse: |s| crate::wires::minimum::read_list(s).is_ok() },
     slot: Slot::new(&crate::defaults::data::DATA),
     levels: SP,
     project: ProjectSource::Property,
@@ -518,7 +532,6 @@ pub static ENTRIES: &[&Entry] = &[
     &WIRE_SET_SPACING,
     &INCOMING_SUPPLY,
     &INCOMING_PROTECTED_AT,
-    &MINIMUM_SIZES,
     &WIRING_LABEL_RULE,
     &WIRING_LABEL_MIN_LENGTH,
     &WIRING_LABEL_FORM,
@@ -540,6 +553,7 @@ pub static ENTRIES: &[&Entry] = &[
     &CABLE_CORE_SIZE,
     &CABLE_TEXT_LEG_MIN,
     &CABLE_WEIGHT,
+    &CABLE_LINE,
     &BUSBAR_WEIGHT,
     &JUNCTION_DOT,
 ];

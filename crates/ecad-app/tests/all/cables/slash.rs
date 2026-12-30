@@ -80,14 +80,14 @@ fn a_cable_is_made_by_two_clicks_from_the_ecad_tab() {
     let mut h = harness();
     fixture(&mut h);
     let before = head(&mut h);
-    common::press(&mut h, "Cable Slash");
+    common::press(&mut h, "Cable");
     h.run_steps(3);
-    assert_eq!(prompt(&h), "Specify first point of cable slash or [Cable]:");
+    assert_eq!(prompt(&h), "Specify first point of cable line or [Cable]:");
     assert!(h.state().command.text.is_empty(), "the Command field stays empty");
     // First point by a click in empty space below the wires, second typed exactly.
     let below = screen(&h, 28.0, -3.0);
     click(&mut h, below);
-    assert_eq!(prompt(&h), "Specify second point of cable slash or [Undo/Cable]:");
+    assert_eq!(prompt(&h), "Specify second point of cable line or [Undo/Cable]:");
     let above = screen(&h, 32.0, 18.0);
     pointer_to(&mut h, above);
     let cursor = h.state().cad.canvas.cursor.unwrap();
@@ -95,6 +95,8 @@ fn a_cable_is_made_by_two_clicks_from_the_ecad_tab() {
     assert!(says.is_some_and(|w| w.text.starts_with("-> 3 wires") && !w.refused), "the count shows before the second click");
     assert_eq!(head(&mut h), before, "the preview writes nothing");
     type_enter(&mut h, "32,18");
+    assert_eq!(head(&mut h), before, "the card asks about it first");
+    type_enter(&mut h, "");
     assert!(h.state().cad.session.running.is_none(), "an accepted slash ends the command");
     assert_eq!(head(&mut h), before + 1, "one transaction");
     let d = doc(&mut h);
@@ -122,12 +124,12 @@ fn a_refused_slash_keeps_the_first_point_and_esc_writes_nothing() {
     fixture(&mut h);
     assert!(h.state_mut().submit_command(r#"cableslash {"from":[28,-3],"to":[32,18]}"#).is_none());
     let before = head(&mut h);
-    common::press(&mut h, "Cable Slash");
+    common::press(&mut h, "Cable");
     h.run_steps(3);
     type_enter(&mut h, "40,3");
     type_enter(&mut h, "40,7");
     assert!(h.state().cad.session.running.is_some(), "refused: the command goes on");
-    assert_eq!(prompt(&h), "Specify second point of cable slash or [Undo/Cable]:");
+    assert_eq!(prompt(&h), "Specify second point of cable line or [Undo/Cable]:");
     h.key_press(Key::Escape);
     h.run_steps(2);
     assert!(h.state().cad.session.running.is_none());
@@ -343,15 +345,15 @@ fn cable_slash_by_label_with_shots(out: Option<std::path::PathBuf>) {
     let before = head(&mut h);
     // Leave text in the Command field to check the click clears it.
     h.state_mut().command.text = "stale text".into();
-    common::press(&mut h, "Cable Slash");
-    assert_eq!(prompt(&h), "Specify first point of cable slash or [Cable]:");
+    common::press(&mut h, "Cable");
+    assert_eq!(prompt(&h), "Specify first point of cable line or [Cable]:");
     assert!(h.state().command.text.is_empty(), "the Command field is left empty");
     assert!(h.state().command_hint().is_none(), "no template note");
     assert_eq!(head(&mut h), before, "starting writes nothing");
     // First click, then the cursor at the second point: the preview (green rings, count).
     let a = screen(&h, 28.0, -3.0);
     click(&mut h, a);
-    assert_eq!(prompt(&h), "Specify second point of cable slash or [Undo/Cable]:");
+    assert_eq!(prompt(&h), "Specify second point of cable line or [Undo/Cable]:");
     let b = screen(&h, 32.0, 18.0);
     pointer_to(&mut h, b);
     h.run_steps(3);
@@ -360,8 +362,9 @@ fn cable_slash_by_label_with_shots(out: Option<std::path::PathBuf>) {
         std::fs::create_dir_all(dir).unwrap();
         shot(&h, &deltas, &dir.join("004-slash-preview.png"))
     });
-    // Commit.
+    // Commit, with the answers the card has.
     click(&mut h, b);
+    type_enter(&mut h, "");
     assert_eq!(head(&mut h), before + 1, "one transaction");
     assert!(h.state().cad.session.running.is_none(), "the command ends");
     let d = doc(&mut h);
@@ -411,7 +414,7 @@ fn cable_slash_by_label_with_shots(out: Option<std::path::PathBuf>) {
     }
     let done_img = out.as_ref().and_then(|dir| shot(&h, &deltas, &dir.join("004-slash.png")));
     // A second slash across W5 only: refused, the first point kept.
-    common::press(&mut h, "Cable Slash");
+    common::press(&mut h, "Cable");
     let (p, q) = (screen(&h, 40.0, 3.0), screen(&h, 40.0, 7.0));
     click(&mut h, p);
     pointer_to(&mut h, q);
@@ -420,13 +423,13 @@ fn cable_slash_by_label_with_shots(out: Option<std::path::PathBuf>) {
     let head1 = head(&mut h);
     click(&mut h, q);
     assert_eq!(head(&mut h), head1, "refused: nothing written");
-    assert_eq!(prompt(&h), "Specify second point of cable slash or [Undo/Cable]:", "the first point is kept");
+    assert_eq!(prompt(&h), "Specify second point of cable line or [Undo/Cable]:", "the first point is kept");
     h.key_press(Key::Escape);
     h.run_steps(2);
     assert!(h.state().cad.session.running.is_none());
     assert_eq!(head(&mut h), head1);
     // A slash across no wires previews `-> no wires` in the error colour, rendered as the no-wires screenshot.
-    common::press(&mut h, "Cable Slash");
+    common::press(&mut h, "Cable");
     // On the sheet: what lies outside it is covered by the backdrop.
     let (p, q) = (screen(&h, 10.0, 1.0), screen(&h, 14.0, 4.0));
     click(&mut h, p);

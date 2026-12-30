@@ -14,7 +14,7 @@ level) in **Show**, and **Columns** and
 ## What Power reads
 
 - **Potentials** ([Wires](wires.md), "The potentials table"): each potential's supply (`24 V DC`), its
-  kind (line, neutral, return or earth) and, where a potential has more than one supply, the device that feeds
+  kind ([one of nine](wires.md#the-potentials-table)) and, where a potential has more than one supply, the device that feeds
   it.
 - **A device's power values**, part of its datasheet values: heat loss (W, at rated load), current drawn (A, for
   a device that draws from a supply and has no current in its rating: a PLC slot, a general device; a
@@ -23,7 +23,7 @@ level) in **Show**, and **Columns** and
   ([Coolers and heaters](#coolers-and-heaters)), and its diversity group. Each is left empty until typed. Allowed: heat loss
   0–10 000 W; currents 0.001–6 300 A; derating from −40–90 °C at 0–20 %/K;
   airflow 0.1–10 000 m³/h; heater and cooling power 0.1–10 000 W; cooling per kelvin 0.1–10 000 W/K; the temperatures a cooling
-  power is stated at −60–120 °C. Select one device: the Device tab's **Datasheet values**
+  power is stated at −60–120 °C. Select one device: Device properties' **Datasheet values**
   fold shows the rows that apply to its group (current drawn only where it has no current in its rating,
   inrush on loads, motors and power supplies, boost and derating on sources, the diversity
   group on loads) and its summary adds the heat loss (`45 × 90 × 75 · 12 W`). Each row is typed as
@@ -63,7 +63,7 @@ terminal strip, a power supply, a transformer, a PLC node's backplane) is traced
   side; a breaker's or fuse's `1`, `3`, `5`, `7`, `L1`–`L3` and `N1` are its supply side, its `2`, `4`, `6`, `8`, `T1`–`T3` and
   `N2` its outputs, as are the numbers of a fuse bank and an electronic circuit protector. An auxiliary contact has none, whatever
   its number. A symbol of your own can say it for each point in the symbol builder ([Draw a new symbol](library.md#draw-a-new-symbol)),
-  and then every copy starts with it. Change one in **Properties ▸ Symbol ▸ Connection points**, under **Side**, or with
+  and then every copy starts with it. Change one in **Symbol properties ▸ Connection points**, at **Side** in the point's opened row, or with
   `pointrole {"device": "-G01", "point": "L1", "role": "supply"}` (`output`, or leave `role` out to clear it). Power reads the roles of these devices only; on another
   device a point set to the supply side says that it takes its supply there and gives none to a motor
   ([Checks](checks/ratings.md#rating-differs-from-its-supply)). A connector pin or a point added later has none. A breaker or a fuse with no role on
@@ -81,7 +81,7 @@ terminal strip, a power supply, a transformer, a PLC node's backplane) is traced
   name for it, once that common is drawn, and never by `L+`. An NPN sensor sinks its load's current, which counts where the load is fed.
 - The poles of a breaker wired in series (2 to 3, 4 to 5) lead on from one to the next. A load past them counts once in
   the breaker, and in every source above it.
-- Return and earth potentials (`0V`, `N`, `PE`) are never walked.
+- Neutral, DC 0 V, earth and signal potentials (`N`, `0V`, `PE`) are never walked.
 - A load reached on more than one net (on `L` and on an `N` that is not a return, or on `L1`–`L3` of a
   three-pole breaker) loads each of them.
 - A potential drawn on another page with no reference arrow to its supply is fed by the potential's
@@ -138,7 +138,10 @@ one note for the source.
 `power {}` under `unreached`, and in Checks, one row for each (`-H91 is reached by no source: its current counts in no supply
 or breaker`). It is a load with a wire on it: one just placed is not named, nor a contact that draws nothing. A load past a
 device that is not followed, or on a potential no one supply gives, is in the list with that as its `why`; Checks names that
-device or potential instead.
+device or potential instead. So is a breaker behind such a device: 24 V behind a safety relay that is drawn as a plain box is no
+supply, whatever volts its potential has, until you set its **Fed by**. A potential behind a contact that is drawn, such as a control
+potential that a relay switches, is on the supply that leads to the contact, and needs no **Fed by**. Nothing drawn leads to a potential that comes in from outside: a
+breaker on that is not named.
 
 **Sources that feed each other in a loop** leave one draw out, as `power-loop` in Checks says. So each of them, every
 source above and the wires between and above read `at least` too. The wire that brings the draw left
@@ -225,7 +228,7 @@ layout is drawn.
 
 A fan, a filter fan, a heater, an air conditioner or a heat exchanger is a device like any other: place its symbol (a motor for a
 fan, the heater, or [one you make](devices.md) for the rest), give it its tag, its part and the enclosure's location, and put it on the
-panel. Then say what it is in its Properties, under **Rating and datasheet ▸ Cooling or heating**, and type its figures from the datasheet:
+panel. Then say what it is in its Properties, under **On the panel ▸ Cooling or heating**, and type its figures from the datasheet:
 
 | Cooling or heating | Figures | What counts |
 | --- | --- | --- |

@@ -1,10 +1,10 @@
-//! The left cards on a page: Browser, Devices, Symbol library and History, opened and closed from their header or the
+//! The left cards on a page (the page browser, the device browser, the symbol library and History), opened and closed from their header or the
 //! card's "…" menu, and turned off and on from View ▸ Panels. They host the Project panel's tabs
 //! ([`crate::pages::project_panel`]) and float over the drawing, which never moves for them; a card stays
 //! open while drawing until it is closed.
 
-use ecad_widgets::prim::Checkbox;
-use ecad_widgets::tokens::{Icon, size, space};
+use ecad_widgets::prim::{Checkbox, Segmented};
+use ecad_widgets::tokens::{Icon, space, ui_type};
 use eframe::egui::{self, Color32, Rect, pos2, vec2};
 
 use crate::pages::project_panel::Tab;
@@ -68,7 +68,7 @@ impl App {
 
     /// Change which cards are on and open. Devices and History shown again are rebuilt once, then kept up to date while
     /// open.
-    fn change_cards(&mut self, change: impl FnOnce(&mut Cards, &CardPlaces)) {
+    pub(crate) fn change_cards(&mut self, change: impl FnOnce(&mut Cards, &CardPlaces)) {
         let s = &mut self.shell.state;
         let was = s.card_open;
         change(&mut s.card_open, &s.cards);
@@ -110,33 +110,61 @@ impl App {
         self.change_cards(|c, places| c.toggle_side(col, places));
     }
 
-    /// View ▸ Panels' list, under the button at `under` while it is open: every card in the order it stands, ticked
-    /// when it is on. It stays open while cards are ticked.
+    /// Put `card` in the column at `side`, where its place in the order of the panels is.
+    pub fn put_card(&mut self, card: Card, side: Column) {
+        let cards = &mut self.shell.state.cards;
+        *cards = cards.normalized();
+        cards.put(card, side);
+    }
+
+    /// View ▸ Panels' list, under the button at `under` while it is open: every card in the order of
+    /// [`crate::shell::cards::PANELS`], ticked when it is on, with the side it stands at (neither for a free card). It
+    /// stays open while cards are ticked and moved.
     pub(crate) fn panels_popup(&mut self, ui: &egui::Ui, under: Rect) {
         if !self.ribbon.panels {
             return;
         }
-        let places = self.shell.state.cards.in_order();
+        let places = self.shell.state.cards.normalized();
         let now = self.shell.state.card_open;
         let mut set = Vec::new();
+        let mut put = None;
         let mut reset = false;
         egui::Popup::new(egui::Id::unique("ecad.ribbon.panels"), ui.ctx().clone(), under, ui.layer_id())
             .kind(egui::PopupKind::Menu)
             .open_bool(&mut self.ribbon.panels)
             .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
             .show(|ui| {
-                for card in &places {
-                    let mut on = now.is_on(*card);
-                    if Checkbox::new(&mut on, card.name()).show(ui).changed() {
-                        set.push((*card, on));
+                let sides = [tr!("inspector.texts.left"), tr!("inspector.texts.right")];
+                let widest = Card::ALL.map(|c| crate::shell::bar::text_width(ui, c.name(), ui_type::BODY)).into_iter().fold(0.0, f32::max);
+                let names = widest.ceil() + NAME_ROOM;
+                for (i, card) in Card::ALL.into_iter().enumerate() {
+                    if i > 0 && card.home() != Card::ALL[i - 1].home() {
+                        ui.separator();
                     }
+                    ui.horizontal(|ui| {
+                        let from = ui.cursor().left();
+                        let mut on = now.is_on(card);
+                        if Checkbox::new(&mut on, card.name()).show(ui).changed() {
+                            set.push((card, on));
+                        }
+                        ui.add_space((from + names - ui.cursor().left()).max(0.0));
+                        let mut side = places.column_of(card).map_or(usize::MAX, |c| c as usize);
+                        let name = format!("ecad.panels.{}", card.word());
+                        match Segmented::new(&mut side, &sides).name(&name).show(ui).clicked {
+                            Some(0) => put = Some((card, Column::Left)),
+                            Some(_) => put = Some((card, Column::Right)),
+                            None => {}
+                        }
+                    });
                 }
                 ui.separator();
-                let any_off = places.iter().any(|c| !now.is_on(*c));
-                if ui.add_enabled(any_off, egui::Button::new(tr!("history.merge_dialog.show_all"))).clicked() {
-                    set.extend(places.iter().map(|c| (*c, true)));
-                }
-                reset = ui.button(crate::text::label(RESET_LAYOUT)).on_hover_text(tr!("shell.cards.reset_layout_how")).clicked();
+                let any_off = Card::ALL.iter().any(|c| !now.is_on(*c));
+                ui.horizontal(|ui| {
+                    if ui.add_enabled(any_off, egui::Button::new(tr!("history.merge_dialog.show_all"))).clicked() {
+                        set.extend(Card::ALL.map(|c| (c, true)));
+                    }
+                    reset = ui.button(crate::text::label(RESET_LAYOUT)).on_hover_text(tr!("shell.cards.reset_layout_how")).clicked();
+                });
             });
         if reset {
             self.shell.state.reset_layout();
@@ -146,6 +174,9 @@ impl App {
         }
         for (card, on) in set {
             self.set_card_on(card, on);
+        }
+        if let Some((card, side)) = put {
+            self.put_card(card, side);
         }
     }
 
@@ -164,6 +195,8 @@ impl App {
     }
 }
 
+/// Beside a panel's name in View ▸ Panels: its box, and the space before Left and Right.
+const NAME_ROOM: f32 = 48.0;
 /// View ▸ Panels' **Reset layout**.
 pub const RESET_LAYOUT: &str = "Reset layout";
 /// The area `card` is drawn in.
@@ -233,14 +266,6 @@ pub(crate) fn side_edges(t: &mut App, ui: &egui::Ui, slots: &Slots) {
     }
 }
 
-/// The Book header's Renumber pages: its stable id (its author id).
-pub(crate) const RENUMBER: &str = "ecad.book.renumber";
-/// Book's view switch.
-pub const BOOK_LIST: &str = "Show the pages as a list";
-pub(crate) const BOOK_THUMBS: &str = "Show the pages with thumbnails";
-/// A header button's side.
-const HEAD_BTN: f32 = 26.0;
-
 /// Draw the navigation cards: each header, and each open card's body under it.
 pub fn show(t: &mut App, ui: &mut egui::Ui, slots: &Slots) {
     let mut toggle = None;
@@ -259,7 +284,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, slots: &Slots) {
         } else {
             Vec::new()
         };
-        if card_layer(t, ui, slots, SlotHead { card, name: tab.label(), summary: &summary, label: None, items }, body, |t, ui, b| {
+        if card_layer(t, ui, slots, SlotHead { card, name: card.name(), summary: &summary, label: None, items }, body, |t, ui, b| {
             panel(t, ui, b, card)
         }) {
             toggle = Some(tab);
@@ -327,7 +352,7 @@ pub(crate) fn card_layer(
             let cards = &mut t.shell.state.cards;
             *cards = cards.normalized();
             match p {
-                MenuPick::To(col) => cards.place(card, Drop::Column(col, usize::MAX), slots.title_bar.min),
+                MenuPick::To(col) => cards.put(card, col),
                 // Free: over the middle of the page, clear of the columns.
                 MenuPick::Free => {
                     let at = slots.clear().center() - vec2(head.width() / 2.0, 0.0);
@@ -468,8 +493,8 @@ pub fn summary(t: &App, tab: LeftTab) -> String {
             .unwrap_or_default(),
         // The project's devices, counted while the card is closed too.
         LeftTab::Devices => t.shell.well.devices.map(|n| n.to_string()).unwrap_or_default(),
-        // How many symbols there are to place.
-        LeftTab::SymbolLibrary => ecad_electrical::symbols::catalogue::STARTERS.len().to_string(),
+        // How many symbols there are to place: the built-in ones and the project's own.
+        LeftTab::SymbolLibrary => (ecad_electrical::symbols::catalogue::STARTERS.len() + t.shell.well.symbols).to_string(),
         // The revision, as the bottom bar's revision pill writes it.
         LeftTab::History => t
             .shell
@@ -700,8 +725,7 @@ fn more_menu(ui: &mut egui::Ui, card: Card, rect: Rect, now: (&str, bool, CardNo
     pick
 }
 
-/// The panel at `rect`: Browser's tools row (its view switch and Renumber) over its body; Devices and
-/// History start at the top. The card's header names it, and its chevron and "…" menu close it.
+/// The panel at `rect`. The card's header names it, and its chevron and "…" menu close it.
 fn panel(t: &mut App, ui: &mut egui::Ui, rect: Rect, card: Card) {
     let Some(tab) = card.left_tab() else { return };
     // One project panel draws every navigation card but the Symbol library: each card draws it on its own tab.
@@ -711,33 +735,8 @@ fn panel(t: &mut App, ui: &mut egui::Ui, rect: Rect, card: Card) {
         LeftTab::History => Tab::History,
         LeftTab::SymbolLibrary => return crate::shell::symbol_library::show(t, ui, rect),
     };
-    let mut top = rect.top();
-    if tab == LeftTab::Pages {
-        let header = Rect::from_min_size(rect.min, vec2(rect.width(), size::PANEL_HEADER));
-        top = header.bottom();
-        let y = header.center().y;
-        let at = |x: f32| Rect::from_center_size(pos2(x + HEAD_BTN / 2.0, y), vec2(HEAD_BTN, HEAD_BTN));
-        // Renumber pages, each folder from its start number.
-        let mut x = header.right() - space::S - HEAD_BTN;
-        let can = t.project_open() && !t.header().read_only;
-        let renumber = crate::text::label(crate::pages::project_panel::RENUMBER_PAGES);
-        let r = crate::shell::bar::icon_button(ui, at(x), Icon::Number, renumber, 14.0, can);
-        ecad_widgets::prim::author_id(&r, RENUMBER);
-        if r.on_hover_text(renumber).clicked() {
-            t.panel_action(crate::pages::project_panel::Action::RenumberPages(None));
-        }
-        let view = t.shell.state.left.book_view;
-        x -= HEAD_BTN + space::XS;
-        if glyph_button(ui, at(x), crate::text::label(BOOK_THUMBS), view == BookView::Thumbnails, false, crate::shell::glyphs::thumbs).clicked() {
-            t.shell.state.left.book_view = BookView::Thumbnails;
-        }
-        x -= HEAD_BTN;
-        if glyph_button(ui, at(x), crate::text::label(BOOK_LIST), view == BookView::List, false, crate::shell::glyphs::list).clicked() {
-            t.shell.state.left.book_view = BookView::List;
-        }
-    }
     t.panel.thumbnails = t.shell.state.left.book_view == BookView::Thumbnails;
-    let body = Rect::from_min_max(pos2(rect.left() + space::S, top + space::S), pos2(rect.right() - space::S, rect.bottom() - space::M));
+    let body = Rect::from_min_max(pos2(rect.left() + space::S, rect.top() + space::S), pos2(rect.right() - space::S, rect.bottom() - space::M));
     let head = t.header();
     if t.panel.tab == Tab::Devices && t.lists_shows_devices() {
         crate::shell::in_rect(ui, body, "ecad.shell.left.body", |ui| {
@@ -746,6 +745,7 @@ fn panel(t: &mut App, ui: &mut egui::Ui, rect: Rect, card: Card) {
         return;
     }
     let actions = crate::shell::in_rect(ui, body, "ecad.shell.left.body", |ui| t.panel.show(ui, &head));
+    t.shell.state.left.book_view = if t.panel.thumbnails { BookView::Thumbnails } else { BookView::List };
     for a in actions {
         t.panel_action(a);
     }
@@ -753,9 +753,12 @@ fn panel(t: &mut App, ui: &mut egui::Ui, rect: Rect, card: Card) {
     t.shell.state.card_want[card.index()] = 0.0;
 }
 
-/// A header button at `rect` drawing a [`crate::shell::glyphs`] glyph; `on` shows it set (in the accent
-/// when `accent`, as the pin, else the active ground, as Book's view switch).
-fn glyph_button(ui: &mut egui::Ui, rect: Rect, label: &str, on: bool, accent: bool, glyph: fn(&egui::Painter, Rect, Color32)) -> egui::Response {
+/// What draws a glyph of [`crate::shell::glyphs`] in a rectangle.
+pub(crate) type Glyph = fn(&egui::Painter, Rect, Color32);
+
+/// A button at `rect` drawing a [`crate::shell::glyphs`] glyph; `on` shows it set (in the accent
+/// when `accent`, as the pin, else the active ground, as the Browser's view switch).
+pub(crate) fn glyph_button(ui: &mut egui::Ui, rect: Rect, label: &str, on: bool, accent: bool, glyph: Glyph) -> egui::Response {
     let r = crate::shell::bar::hit(ui, rect, label, on, accent, true);
     let c = if r.hovered() && !on { ecad_widgets::color(ecad_widgets::SHELL.text) } else { crate::shell::bar::ink(on, accent, true) };
     glyph(ui.painter(), Rect::from_center_size(rect.center(), egui::Vec2::splat(GLYPH)), c);

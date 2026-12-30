@@ -30,6 +30,20 @@ pub fn joins_as_additional(doc: &Document, c: DeviceId, s: &Starter) -> bool {
     matches!(s.kind, Kind::Fixed { exclusive: true }) && crate::symbols::reps::head(doc, c).is_some()
 }
 
+/// Whether symbol `s` is one device `c` can have, so it is offered to join it: a contact or a pole on a device that carries
+/// contacts, a device's own symbol on one tagged as the symbol's devices are or whose type has that symbol. Any other device
+/// takes it by its tag alone.
+pub fn belongs(doc: &Document, c: DeviceId, s: &Starter) -> bool {
+    let of_its_letter = || ecad_model::naming::tag::parse(&tag_words(doc, c)).is_some_and(|(px, _)| px == super::prefix_for(doc, s));
+    let of_its_type = || super::next_symbol::next(doc, c).symbols().iter().any(|n| n.what == super::next_symbol::What::Starter(s.key));
+    match s.kind {
+        Kind::Contact { .. } | Kind::ChangeOver => takes_contacts(doc, c),
+        Kind::Fixed { exclusive } => of_its_letter() || of_its_type() || (!exclusive && !s.poles.is_empty() && takes_contacts(doc, c)),
+        // Their own rules say which device they join.
+        Kind::TerminalBlock | Kind::Channel(_) | Kind::SlotTerminal | Kind::Tagless | Kind::ConnectorHalf { .. } | Kind::CableMark => true,
+    }
+}
+
 /// The main contact points a contactor numbers from 1: four poles. Its auxiliary contacts' numbers start at 11.
 const MAIN_POINTS: usize = 8;
 
@@ -315,6 +329,7 @@ pub fn plan_place(
                         not_used: false,
                         heading: None,
                         seat: None,
+                        test_pulse: None,
                         role: crate::symbols::starts_on(device_type, def, td, label),
                     },
                 });
@@ -465,6 +480,7 @@ fn new_device_ops(
                 not_used: false,
                 heading: None,
                 seat: None,
+                test_pulse: None,
                 role: crate::symbols::starts_on(
                     Some(&device_type),
                     def,

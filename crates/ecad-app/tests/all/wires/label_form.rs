@@ -132,7 +132,7 @@ fn pictures_of_inline_numbers_with_and_without_a_box() {
 }
 
 #[test]
-fn tags_that_show_neither_leave_the_function_and_location_to_the_boxes() {
+fn a_tag_is_drawn_alone_until_the_project_asks_for_the_full_tag() {
     let (_tmp, mut h, _) = demo("tags-bare");
     let tags = |h: &mut H| -> Vec<String> {
         let d = doc(h);
@@ -143,20 +143,24 @@ fn tags_that_show_neither_leave_the_function_and_location_to_the_boxes() {
             .map(|t| t.value)
             .collect()
     };
-    let before = tags(&mut h);
-    assert!(before.iter().any(|t| t.starts_with('=') || t.starts_with('+')), "shown by default: {before:?}");
-    run(&mut h, "setdefault", json!({"key": "tags.location", "value": "none"}));
-    run(&mut h, "setdefault", json!({"key": "tags.function", "value": "none"}));
-    let after = tags(&mut h);
-    assert!(after.iter().all(|t| !t.starts_with('=') && !t.starts_with('+')), "{after:?}");
-    assert!(after.iter().any(|t| t == "-K01"), "{after:?}");
+    let bare = tags(&mut h);
+    assert!(bare.iter().all(|t| !t.starts_with('=') && !t.starts_with('+')), "the tag alone from the start: {bare:?}");
+    assert!(bare.iter().any(|t| t == "-K01"), "{bare:?}");
+    run(&mut h, "setdefault", json!({"key": "text.tag.form", "value": "full"}));
+    let full = tags(&mut h);
+    assert!(full.iter().any(|t| t.starts_with('=') || t.starts_with('+')), "{full:?}");
 }
 
 #[test]
 fn a_wire_type_draws_its_labels_its_own_way() {
     let (_tmp, mut h, _) = demo("label-type");
-    // The L1 wire type draws inline; the project keeps above.
-    run(&mut h, "setstyle", json!({"catalogue": "wire", "id": "l1", "fields": {"label_form": "inline"}}));
+    // L1's wire type draws inline; the project keeps above.
+    let made = |h: &mut H, form: &str| {
+        let fields = json!({"label_form": form});
+        run(h, "setstyle", json!({"catalogue": "wire", "new": true, "name": form, "fields": fields}));
+        super::protected_incoming::potential(h, "L1", &json!({"wire_type": form})).unwrap();
+    };
+    made(&mut h, "inline");
     let d = doc(&mut h);
     let ls = labels(&d, page(&d, 2));
     let inline = |l: &WireLabel| matches!(l.shape, LabelShape::Inline(_));
@@ -164,10 +168,14 @@ fn a_wire_type_draws_its_labels_its_own_way() {
     assert!(ls.iter().filter(|l| l.text.starts_with("L2-")).all(|l| !inline(l)), "L2's stay above");
     assert!(ls.iter().any(|l| l.text.starts_with("L1-")) && ls.iter().any(|l| l.text.starts_with("L2-")));
     // The type wins over the project's form.
-    run(&mut h, "setstyle", json!({"catalogue": "wire", "id": "l1", "fields": {"label_form": "above"}}));
+    made(&mut h, "above");
     run(&mut h, "setdefault", json!({"key": "wiring.label_form", "value": "inline"}));
     let d = doc(&mut h);
     let ls = labels(&d, page(&d, 2));
     assert!(ls.iter().filter(|l| l.text.starts_with("L1-")).all(|l| !inline(l)), "the type's above wins");
     assert!(ls.iter().filter(|l| l.text.starts_with("L2-")).all(inline), "the others follow the project");
+    // And the potential's own over its type's.
+    super::protected_incoming::potential(&mut h, "L1", &json!({"look": {"label_form": "inline"}})).unwrap();
+    let d = doc(&mut h);
+    assert!(labels(&d, page(&d, 2)).iter().filter(|l| l.text.starts_with("L1-")).all(inline), "the potential's inline wins");
 }

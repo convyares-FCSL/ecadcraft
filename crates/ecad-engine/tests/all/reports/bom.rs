@@ -472,7 +472,7 @@ fn kits_and_the_nested_layout() {
     assert_eq!(f.h.head(), head + 1);
     assert_eq!(v["lines"], json!([1, 2]));
     let label = f.h.p(|p| p.ledger.log().last().map(|t| t.label.clone())).unwrap();
-    assert_eq!(label, "Add kit Starter set");
+    assert_eq!(label, "Add kit Starter set: -K03");
     let props = ecad_electrical::reports::accessories::as_keys(&f.h.doc().devices()[&f.k[0]].accessories);
     assert_eq!(props.get("part.2.kit").map(String::as_str), Some("Starter set"));
     // The other contactors take the same suppressor line, so flat merges it.

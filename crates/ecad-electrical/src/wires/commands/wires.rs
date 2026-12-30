@@ -8,11 +8,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use ecad_model::connectivity::wiring::{self, Scheme};
 use ecad_model::geometry::colour::ColourWords;
 use ecad_model::{
-    ConnectionPointId, Document, End, IdAllocator, Ledger, NetData, NetKey, Noun, ObjectRef, Op, PageId, Placement, ProjectSettings, Pt, RouteEnd,
-    RouteId, Style, StyleRef, Wire, WireId,
+    ConnectionPointId, Document, End, IdAllocator, NetData, NetKey, Noun, ObjectRef, Op, PageId, Placement, ProjectSettings, Pt, RouteEnd, RouteId,
+    Style, StyleRef, Wire, WireId,
 };
 
-use super::nets::{NetPage, NetPoint, NetReply, PotentialSetting, WireTypeName, WiresettingsReply};
+use super::nets::{self, NetPage, NetPoint, NetReply, PotentialSetting, WireTypeName, WiresettingsReply};
 use super::order::WireRun;
 use crate::error::{CmdError, msg};
 use crate::wires;
@@ -66,7 +66,7 @@ pub(crate) fn net_view(doc: &Document, net: &NetData) -> NetReply {
         .iter()
         .filter_map(|t| doc.connection_points().get(t))
         .filter_map(|x| x.owner.aid())
-        .filter_map(|a| crate::continuations::continuation(doc, a).map(|(n, _)| n.unwrap_or_default().to_string()))
+        .filter_map(|a| crate::continuations::continuation(doc, a).map(|_| crate::continuations::display_name(doc, a)))
         .collect();
     let draws = crate::styles::wire::WireDraws::new(doc);
     let found: BTreeSet<StyleRef> = net.wires.iter().filter_map(|c| draws.wire_type(doc, *c).0).collect();
@@ -490,36 +490,19 @@ pub fn number_of(doc: &Document, c: WireId) -> Option<String> {
     wiring::wire_number(doc, c)
 }
 
-/// The ops giving `conductors` wire type `value` (`None`: clear their own), with the potential
-/// rule: a conductor on a net with no potential also gets the wire type's
-/// potential; a net that has another potential keeps it. Returns the ops and what to say.
+/// The ops giving `conductors` wire type `value` (`None`: clear their own).
 ///
 /// # Errors
 /// No such wire.
-pub(crate) fn wire_type_ops(doc: &Document, conductors: &[WireId], value: Option<&StyleRef>) -> Result<(Vec<Op>, Option<String>), CmdError> {
-    let pot = value
-        .and_then(|id| ecad_model::registry::styles::field_of(doc, &crate::styles::wire::CATALOGUE, id, "potential", None))
-        .and_then(|r| crate::styles::wire::filled(&r));
-    let conn = doc.connectivity();
+pub(crate) fn wire_type_ops(doc: &Document, conductors: &[WireId], value: Option<&StyleRef>) -> Result<Vec<Op>, CmdError> {
     let mut ops = Vec::new();
-    let mut kept: Option<String> = None;
-    for c in conductors {
-        let cond = doc.wires().get(c).ok_or(CmdError::NotFound(Noun::Wire))?;
-        let mut after = cond.clone();
-        after.wire_type = value.cloned();
-        if let Some(p) = &pot {
-            let net_pot = conn.net_of_conductor(*c).and_then(|id| conn.net(id)).and_then(|n| wiring::net_potential(doc, n).name);
-            match net_pot {
-                None => after.potential = doc.settings().wiring.potential(p).map(|r| r.id),
-                Some(n) if !n.eq_ignore_ascii_case(p) => kept = Some(n),
-                Some(_) => {}
-            }
-        }
-        if after != *cond {
-            ops.push(Op::ModifyWire { id: *c, before: cond.clone(), after });
+    for id in conductors {
+        let before = doc.wires().get(id).ok_or(CmdError::NotFound(Noun::Wire))?;
+        if before.wire_type.as_ref() != value {
+            ops.push(Op::ModifyWire { id: *id, before: before.clone(), after: Wire { wire_type: value.cloned(), ..before.clone() } });
         }
     }
-    Ok((ops, kept.map(|n| format!("Wire type set; the net keeps potential {n}."))))
+    Ok(ops)
 }
 
 /// The wires `wiretype` acts on.
@@ -542,8 +525,6 @@ pub(crate) struct TypedWires {
     pub wires: usize,
     /// The wire type set (`None`: cleared).
     pub wire_type: Option<StyleRef>,
-    /// What to tell the person, when a net keeps its own potential.
-    pub message: Option<String>,
 }
 
 /// `wiretype`: the wires' own wire type `value` (an ID or a name, or `custom` for values of each wire's own;
@@ -567,12 +548,12 @@ pub(crate) fn wire_type(doc: &Document, ids: &mut ecad_model::IdAllocator, wires
         Some(v) => Some(crate::styles::find(doc, &crate::styles::wire::CATALOGUE, v)?),
         None => None,
     };
-    let (ops, message) = wire_type_ops(doc, &conductors, id.as_ref())?;
+    let ops = wire_type_ops(doc, &conductors, id.as_ref())?;
     let label = match &id {
         Some(i) => format!("Wire type {}", ecad_model::registry::styles::name(doc, &crate::styles::wire::CATALOGUE, i)),
         None => "Clear wire type".into(),
     };
-    Ok(TypedWires { ops, label, wires: conductors.len(), wire_type: id, message })
+    Ok(TypedWires { ops, label, wires: conductors.len(), wire_type: id })
 }
 
 /// [`wire_type`] with `custom`: each wire that has no values of its own yet gets an empty record for them.
@@ -589,7 +570,7 @@ fn custom(doc: &Document, ids: &mut ecad_model::IdAllocator, wires: &[WireId]) -
         });
         last = Some(id);
     }
-    Ok(TypedWires { ops, label: format!("Wire type {}", ecad_model::registry::styles::CUSTOM), wires: wires.len(), wire_type: last, message: None })
+    Ok(TypedWires { ops, label: format!("Wire type {}", ecad_model::registry::styles::CUSTOM), wires: wires.len(), wire_type: last })
 }
 
 /// One row of the potentials table as given: words not given are empty.
@@ -613,12 +594,16 @@ pub(crate) struct PotentialRow {
     pub fed_by: Option<ecad_model::DeviceId>,
     /// What its own supply is protected at.
     pub protected_at: Option<ecad_model::geometry::units::Amps>,
-    /// The smallest size of its panel wires.
-    pub minimum_size: Option<ecad_model::geometry::units::Mm2>,
+    /// The wire type, colour and size its wires take.
+    pub wire_type: Option<ecad_model::StyleRef>,
+    pub colours: Option<ecad_model::objects::wire::Colours>,
+    pub smallest_size: Option<ecad_model::objects::wire::WireSize>,
+    /// What it says of its lines over its wire type.
+    pub look: ecad_model::objects::styles::wire::LineLook,
+    /// The test pulse its nets carry.
+    pub test_pulse: Option<ecad_model::objects::test_pulse::TestPulse>,
     /// What a person says of it; empty: nothing.
     pub description: String,
-    /// A colour or cross-section was given (they belong to wire types now).
-    pub colours: bool,
 }
 
 /// A change to the wiring settings: what is `None` stays.
@@ -686,10 +671,6 @@ pub(crate) fn wire_settings(
         let mut rows = Vec::new();
         let mut names = BTreeSet::new();
         for r in table {
-            // Colours and cross-sections are wire types' now.
-            if r.colours {
-                return Err(CmdError::refused(msg::WIRE_TYPE_COLOURS));
-            }
             let name = wiring::valid_value("potential", Some(r.name.trim()))
                 .map_err(|e| CmdError::refused(e.to_string()))?
                 .ok_or(CmdError::input("every potential needs a `name`"))?;
@@ -707,6 +688,12 @@ pub(crate) fn wire_settings(
                     format!("{name} has no supply of its own: type it first, then what it is protected at.")
                 }));
             }
+            if r.test_pulse.is_some() && r.kind != Some(wiring::PotentialKind::Safety) {
+                return Err(CmdError::refused(format!("{name} is no safety potential: only one of those has a test pulse.")));
+            }
+            if r.look.line_weight.is_some_and(|w| !crate::styles::wire::LINE_WEIGHTS.contains(&w.0)) {
+                return Err(CmdError::refused(format!("{name}: a line weight is 0.13 to 2.11 mm.")));
+            }
             // A row kept by name keeps its id; a new one takes one made from its name.
             let mut table = w.clone();
             table.potentials.extend(rows.iter().cloned());
@@ -720,7 +707,11 @@ pub(crate) fn wire_settings(
                 kind: r.kind,
                 fed_by: r.fed_by,
                 protected_at: r.protected_at,
-                minimum_size: r.minimum_size,
+                wire_type: r.wire_type.clone(),
+                colours: r.colours.clone(),
+                smallest_size: r.smallest_size,
+                look: r.look.clone(),
+                test_pulse: r.test_pulse.clone(),
                 description: Some(r.description.trim())
                     .filter(|d| !d.is_empty())
                     .map(wiring::PotentialText::new)
@@ -865,35 +856,6 @@ pub fn join_wires(doc: &Document, page: PageId, at: Pt, quiet: &[Pt], max_points
     Ok(Joined::Tee { ops: edits.ops(), route, landed: landing.len(), at: place })
 }
 
-/// `wire`: the plan for drawing `input`, with `wire_type` (an ID or a name), when
-/// given, on the wires the drawn route carries.
-///
-/// # Semantics
-/// With a wire type, the commit's wire rewrite (`ecad_model::connectivity::wire_order::rewrite`) is run here on
-/// the document as the drawn route leaves it and its ops are part of the plan, so the wire type can be set on
-/// the wires it makes; the commit's own rewrite then finds nothing left to do. The wires are read once with
-/// [`Ledger::with_applied_and_rewrite`], on the live document, which is left as it was: nothing is copied.
-///
-/// # Errors
-/// The route does not work (too many points…); no such wire type; the model refused the ops.
-pub fn wire(
-    ledger: &mut Ledger, ids: &mut IdAllocator, input: wires::joining::WireInput<'_>, wire_type: Option<&str>,
-) -> Result<wires::joining::WirePlan, CmdError> {
-    let doc = ledger.document();
-    let mut plan = wires::joining::plan_wire(doc, ids, input)?;
-    if let Some(c) = wire_type {
-        let id = crate::styles::find(doc, &crate::styles::wire::CATALOGUE, c)?;
-        let route = plan.route;
-        let (rewritten, more) = ledger.with_applied_and_rewrite(&plan.ops, |after, rewritten| {
-            let carried = wires::routes::wires_of_route(after, route);
-            wire_type_ops(after, &carried, Some(&id)).map(|(more, _)| (rewritten.to_vec(), more))
-        })??;
-        plan.ops.extend(rewritten);
-        plan.ops.extend(more);
-    }
-    Ok(plan)
-}
-
 /// The `setprop` rules for a conductor or a continuation: `Ok(Some(value))` to write
 /// (checked), `Err` to refuse; `Ok(None)` when the key is not one of those.
 ///
@@ -942,13 +904,20 @@ pub(crate) fn settings(doc: &Document, registry: &ecad_model::registry::data::Re
                 name_at_ends: p.name_at_ends,
                 kind: p.kind,
                 protected_at: p.protected_at,
-                minimum_size: p.minimum_size,
+                wire_type: p.wire_type.as_ref().map(ecad_model::StyleRef::text),
+                colour: p.colours.clone(),
+                smallest_size: p.smallest_size,
+                look: p.look.clone(),
+                test_pulse: p.test_pulse.as_ref().map(|t| nets::PulseParam {
+                    name: t.name.to_string(),
+                    from: t.from.filter(|d| doc.devices().contains_key(d)).map(|d| crate::devices::tags::tag_words(doc, d)),
+                }),
                 description: p.description.clone(),
                 fed_by: p.fed_by.filter(|d| doc.devices().contains_key(d)).map(|d| crate::devices::tags::tag_words(doc, d)),
             })
             .collect(),
-        minimum_sizes_by_default: wires::minimum::from_default(doc).into_iter().map(|(id, size)| (w.potential_name(id), size)).collect(),
         incoming: wires::incoming::setting(doc),
+        rewired: Vec::new(),
     }
 }
 

@@ -184,52 +184,52 @@ fn a_device_shows_its_datasheet_values_as_setprop_takes_them() {
     let id = ecad_model::DeviceId::parse(k["device"].as_str().unwrap()).unwrap();
     let devices = std::collections::BTreeSet::from([id]);
     let s = ecad_electrical::properties::device_section(&d, &ecad_drawing_style::REGISTRY, None, &devices, None);
-    let sheet: Vec<(&str, &str)> = s
-        .rows
-        .iter()
-        .filter(|r| r.place == ecad_electrical::properties::DevicePlace::Datasheet)
-        .map(|r| (r.key.as_str(), r.value.as_str()))
-        .collect();
+    let sheet: Vec<(&str, &str)> =
+        s.rows.iter().filter(|r| r.place == ecad_electrical::properties::DevicePlace::Panel).map(|r| (r.key.as_str(), r.value.as_str())).collect();
     // A coil: its own current is its control power, so no current drawn; a load, so a diversity group.
     let terminals = [("terminals_top", "A1"), ("terminals_bottom", "A2"), ("terminals_left", ""), ("terminals_right", "")];
     let (lines, sheet): (Vec<_>, Vec<_>) = sheet.into_iter().partition(|(k, _)| k.starts_with("terminals_"));
     assert_eq!(lines, terminals, "what Auto chose");
-    assert_eq!(
-        sheet,
-        [
-            ("size", "45x90x75"),
-            ("shape", "Plain box"),
-            ("mounting", "rail"),
-            ("cut_out", ""),
-            ("heat_loss", ""),
-            ("climate", ""),
-            ("diversity_group", "")
-        ]
-    );
+    assert_eq!(sheet, [("size", "45x90x75"), ("shape", "Plain box"), ("mounting", "rail"), ("cut_out", ""), ("heat_loss", ""), ("climate", "")]);
+    let load: Vec<_> = rated(&s).into_iter().filter(|(k, _)| !k.starts_with("rating.")).collect();
+    assert_eq!(load, [("diversity_group".to_string(), String::new())]);
 }
 
-/// A power supply's fold shows the power rows that apply to a source (follows "Current" in
+/// The rows under **Rating**, by their key and value.
+fn rated(s: &ecad_electrical::properties::Section) -> Vec<(String, String)> {
+    let own = s.rows.iter().filter(|r| r.place == ecad_electrical::properties::DevicePlace::Rating);
+    own.map(|r| (r.key.clone(), r.value.clone())).collect()
+}
+
+/// A power supply shows the power rows that apply to a source under **Rating**, its heat under **On the panel** (follows "Current" in
 /// `docs/user/power.md`), each as `setprop` takes it.
 #[test]
-fn a_power_supply_shows_its_power_values_in_the_datasheet_fold() {
+fn a_power_supply_shows_its_power_values_under_rating_and_its_heat_on_the_panel() {
     let mut h = shell();
     let g = run(&mut h, "place", json!({"symbol": "psu", "at": [100, 100]}));
     for (k, v) in [("boost", "15 A"), ("derating", "40C 2.5%/K"), ("climate", "fan"), ("airflow", "100")] {
         run(&mut h, "setprop", json!({"device": g["device"], "key": k, "value": v}));
     }
     let id = ecad_model::DeviceId::parse(g["device"].as_str().unwrap()).unwrap();
-    let rows = |h: &mut H| -> Vec<(String, String)> {
+    let section = |h: &mut H| {
         let d = doc(h);
-        let s = ecad_electrical::properties::device_section(&d, &ecad_drawing_style::REGISTRY, None, &std::collections::BTreeSet::from([id]), None);
-        s.rows
+        ecad_electrical::properties::device_section(&d, &ecad_drawing_style::REGISTRY, None, &std::collections::BTreeSet::from([id]), None)
+    };
+    let rows = |h: &mut H| -> Vec<(String, String)> {
+        section(h)
+            .rows
             .iter()
-            .filter(|r| r.place == ecad_electrical::properties::DevicePlace::Datasheet)
+            .filter(|r| r.place == ecad_electrical::properties::DevicePlace::Panel)
             .skip_while(|r| r.key != "heat_loss")
             .map(|r| (r.key.clone(), r.value.clone()))
             .collect()
     };
-    let want = [("heat_loss", ""), ("inrush", ""), ("boost", "15"), ("derating", "40C 2.5%/K"), ("climate", "Fan (no filter)"), ("airflow", "100")];
-    assert_eq!(rows(&mut h), want.map(|(k, v)| (k.to_string(), v.to_string())));
+    let text = |rows: &[(&str, &str)]| rows.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect::<Vec<_>>();
+    assert_eq!(rows(&mut h), text(&[("heat_loss", ""), ("climate", "Fan (no filter)"), ("airflow", "100")]));
+    let rating = rated(&section(&mut h));
+    for row in text(&[("inrush", ""), ("boost", "15"), ("derating", "40C 2.5%/K")]) {
+        assert!(rating.contains(&row), "{row:?} in {rating:?}");
+    }
     run(&mut h, "setprop", json!({"device": g["device"], "key": "heat_loss", "value": "12 W"}));
     assert_eq!(rows(&mut h)[0], ("heat_loss".to_string(), "12".to_string()));
 }
@@ -329,13 +329,11 @@ fn the_enclosure_size_boxes_show_their_whole_values() {
 #[test]
 fn the_enclosure_has_one_form_whichever_card_is_open() {
     let (mut h, _) = panel_page();
-    for tab in [ecad_app::shell::RightTab::Device, ecad_app::shell::RightTab::Device] {
-        h.state_mut().open_inspector(tab);
-        h.run_steps(4);
-        assert!(h.query_by_label(SIZE).is_some(), "{tab:?}: the standard form");
-        assert!(h.query_by_id("ecad.panel.enclosure.size.0").is_none(), "{tab:?}: no old form");
-        assert!(h.query_by_id("ecad.panel.export3d.go").is_none(), "{tab:?}: export is Panels ▸ 3D's");
-    }
+    h.state_mut().open_inspector();
+    h.run_steps(4);
+    assert!(h.query_by_label(SIZE).is_some(), "the standard form");
+    assert!(h.query_by_id("ecad.panel.enclosure.size.0").is_none(), "no old form");
+    assert!(h.query_by_id("ecad.panel.export3d.go").is_none(), "export is Panels ▸ 3D's");
 }
 
 /// A size that no longer fits the layout page at its scale steps the page down to the first scale at which it

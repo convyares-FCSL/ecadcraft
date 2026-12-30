@@ -976,6 +976,7 @@ impl App {
             (self.dialogs.release.is_some(), Dialog::Release),
             (self.dialogs.project_props.is_some(), Dialog::ProjectProperties),
             (self.dialogs.name_box.is_some(), Dialog::PageName),
+            (self.dialogs.new_page.is_some(), Dialog::NewPage),
             (self.dialogs.issue_prompt.is_some(), Dialog::IssueRevision),
             (self.agent.undo_confirm.is_some(), Dialog::UndoAgentSession),
             (self.shell.panels.from_3d.questions.is_some(), Dialog::UpdateFrom3d),

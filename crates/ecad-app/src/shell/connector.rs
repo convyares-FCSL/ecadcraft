@@ -1,7 +1,7 @@
-//! The connector builder: the picker's Connector side,
-//! while Device ▸ Connector runs. It lays the connector questions out as sections that fold to a
-//! one-line summary; the section the tool is asking opens, and its chips answer the prompt (the
-//! same keywords the intent line offers). Every answer goes to the running `connector` form.
+//! The connector builder: the tool card's lines while Connector runs (the ribbon's button, or the connector builder's tile
+//! in the Symbol library). It lays the connector questions out as sections that fold to a
+//! one-line summary; the section the tool is asking opens, and its chips answer the prompt (its
+//! keywords). Every answer goes to the running `connector` form.
 //!
 //! What the form does not ask is set here beside it, once the pins have their names: what each pin carries, and the pieces to
 //! buy with each half ([`ecad_engine::project::ConnectorChoice`]). The form's first placement takes them.
@@ -25,6 +25,7 @@ use ecad_model::objects::devices::ConnectorFamily;
 use ecad_model::objects::parts::Half;
 
 use crate::shell::app::App;
+use crate::shell::tool_card::{Answer, pick};
 
 /// A family's label in the variants list, and a read-only row's label.
 const FAMILY_LABEL: egui::Vec2 = egui::vec2(72.0, 20.0);
@@ -130,16 +131,16 @@ impl App {
             && self.cad.session.running.as_ref().is_some_and(|r| r.id.eq_ignore_ascii_case("connector"))
     }
 
-    /// Draw the builder at the canvas's top left while Device ▸ Connector runs.
-    pub(crate) fn builder_frame(&mut self, ui: &mut egui::Ui) {
-        if !self.builder_shown() {
-            if self.cad.session.running.is_none() {
-                self.shell.tools.builder = State::default();
-                self.connector_choice(|c| *c = ConnectorChoice::default());
-            }
-            return;
+    /// Forgets the answers of a builder that is done.
+    pub(crate) fn builder_state(&mut self) {
+        if !self.builder_shown() && self.cad.session.running.is_none() {
+            self.shell.tools.builder = State::default();
+            self.connector_choice(|c| *c = ConnectorChoice::default());
         }
-        let Some(canvas) = self.shell.page_rect else { return };
+    }
+
+    /// The builder's lines in the tool card. Whether one of them has the options of what the form asks now.
+    pub(crate) fn builder(&mut self, ui: &mut egui::Ui) -> bool {
         let prompt = self.cad.session.current_prompt();
         let label = prompt.as_ref().map(|p| p.message.trim().to_string()).unwrap_or_default();
         let default = prompt.as_ref().and_then(|p| p.default.clone());
@@ -180,118 +181,97 @@ impl App {
         let tag =
             answers.get("Connector").filter(|a| !a.eq_ignore_ascii_case("new")).cloned().or_else(|| default.clone().filter(|_| label == "Connector"));
         let mut send: Option<String> = None;
-        let mut symbol = false;
-        let mut close = false;
-        let at = canvas.min + vec2(space::M, space::M);
-        let max_h = (canvas.height() - 2.0 * space::M).max(240.0);
-        let area =
-            egui::Area::new(egui::Id::unique("ecad.shell.connector.builder")).order(egui::Order::Foreground).fixed_pos(at).show(ui.ctx(), |ui| {
-                crate::shell::placing::popover_frame().show(ui, |ui| {
-                    ui.set_width(crate::shell::placing::WIDTH - 2.0 * space::L);
-                    ui.set_max_width(crate::shell::placing::WIDTH - 2.0 * space::L);
-                    ui.set_max_height(max_h);
-                    let r = ui.label("");
-                    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Window, true, crate::text::label(BUILDER)));
-                    (symbol, close) = crate::shell::placing::tabs(ui, false);
-                    ui.add_space(space::S);
-                    for (i, (title, prompts)) in SECTIONS.iter().enumerate() {
-                        let set = !pins.is_empty() && matches!(i, PINS | PIECES);
-                        let shown = open == Some(i) || set;
-                        let summary = match (i, &choice.from) {
-                            (PIECES, _) => pieces_words(&choice),
-                            // As they are saved: a type's name may be a word of the form's.
-                            (TYPE, Some(from)) => from.name.clone(),
-                            (PINS, Some(from)) => tr!("connectors.builder.n_pins", n = from.pins.len()).to_string(),
-                            _ => summary(prompts, &answers, open == Some(i)),
-                        };
-                        header(ui, title, &summary, shown);
-                        if !shown {
-                            continue;
+        for (i, (title, prompts)) in SECTIONS.iter().enumerate() {
+            let set = !pins.is_empty() && matches!(i, PINS | PIECES);
+            let shown = open == Some(i) || set;
+            let summary = match (i, &choice.from) {
+                (PIECES, _) => pieces_words(&choice),
+                // As they are saved: a type's name may be a word of the form's.
+                (TYPE, Some(from)) => from.name.clone(),
+                (PINS, Some(from)) => tr!("connectors.builder.n_pins", n = from.pins.len()).to_string(),
+                _ => summary(prompts, &answers, open == Some(i)),
+            };
+            header(ui, title, &summary, shown);
+            if !shown {
+                continue;
+            }
+            ui.indent(("ecad.connector.section", i), |ui| match i {
+                0 => {
+                    ui.horizontal_wrapped(|ui| {
+                        for (text, k) in HALVES {
+                            let on = default.as_deref().is_some_and(|d| d.eq_ignore_ascii_case(k));
+                            if prim::Chip::new(crate::text::label(text)).selected(on).show(ui).response.clicked() {
+                                send = Some(k.to_string());
+                            }
                         }
-                        ui.indent(("ecad.connector.section", i), |ui| match i {
-                            0 => {
-                                ui.horizontal_wrapped(|ui| {
-                                    for (text, k) in HALVES {
-                                        let on = default.as_deref().is_some_and(|d| d.eq_ignore_ascii_case(k));
-                                        if prim::Chip::new(crate::text::label(text)).selected(on).show(ui).response.clicked() {
-                                            send = Some(k.to_string());
-                                        }
-                                    }
-                                });
-                            }
-                            TYPE if label == TYPE_NAME => type_answer(ui, tr!("connectors.builder.type_name"), &mut entry, &mut send),
-                            TYPE => types(ui, &own, default.as_deref(), &mut send),
-                            PINS if set => describe(ui, &pins, &mut choice),
-                            PINS => {
-                                ui.horizontal_wrapped(|ui| {
-                                    for k in &keywords {
-                                        let usual = (k == "Usual").then(|| {
-                                            let n = answers.get("Pins").and_then(|n| n.parse().ok()).unwrap_or(0);
-                                            family.usual_names(n).unwrap_or_default().join(", ")
-                                        });
-                                        let words = usual.unwrap_or_else(|| crate::text::label(k).to_string());
-                                        if prim::Chip::new(&words).selected(default.as_deref() == Some(k.as_str())).show(ui).response.clicked() {
-                                            send = Some(k.clone());
-                                        }
-                                    }
-                                });
-                                if label == "Pins" {
-                                    type_answer(ui, tr!("connectors.builder.another_count"), &mut entry, &mut send);
-                                } else if label == NAME_LIST {
-                                    type_answer(ui, tr!("shell.connector.pin_names_comma_separated"), &mut entry, &mut send);
-                                }
-                            }
-                            PIECES => pieces(ui, answers.get("Halves").map(String::as_str), &mut choice),
-                            _ => {
-                                ui.horizontal_wrapped(|ui| {
-                                    for k in &keywords {
-                                        let words = if k == "Row" {
-                                            tr!("shell.connector.all_pins_in_a_row")
-                                        } else if k == "Pins" {
-                                            tr!("shell.connector.pin_by_pin_across_wires")
-                                        } else {
-                                            k.as_str()
-                                        };
-                                        if prim::Chip::new(words).selected(default.as_deref() == Some(k.as_str())).show(ui).response.clicked() {
-                                            send = Some(k.clone());
-                                        }
-                                    }
-                                })
-                                .inner
-                            }
-                        });
+                    });
+                }
+                TYPE if label == TYPE_NAME => type_answer(ui, tr!("connectors.builder.type_name"), &mut entry, &mut send),
+                TYPE => types(ui, &own, default.as_deref(), &mut send),
+                PINS if set => describe(ui, &pins, &mut choice),
+                PINS => {
+                    let usual = || {
+                        let n = answers.get("Pins").and_then(|n| n.parse().ok()).unwrap_or(0);
+                        family.usual_names(n).unwrap_or_default().join(", ")
+                    };
+                    let words = keywords.iter().map(|k| if k == "Usual" { usual() } else { crate::text::label(k).to_string() });
+                    let rows: Vec<(String, &str)> = words.zip(keywords.iter().map(String::as_str)).collect();
+                    pick_word(ui, "ecad.connector.pins.pick", &rows, default.as_deref(), &mut send);
+                    if label == "Pins" {
+                        type_answer(ui, tr!("connectors.builder.another_count"), &mut entry, &mut send);
+                    } else if label == NAME_LIST {
+                        type_answer(ui, tr!("shell.connector.pin_names_comma_separated"), &mut entry, &mut send);
                     }
-                    if !pins.is_empty() {
-                        ui.add_space(space::S);
-                        save_as = crate::settings::connector_types::save_as(ui, "ecad.connector", &mut save, &own);
-                    }
-                    ui.separator();
-                    // Tag, description and the two halves (one device, two halves).
-                    let t = tag.clone().unwrap_or_else(|| "-X?".into());
-                    row(ui, tr!("cables.editor.tag"), &t);
-                    // The form's first question: a new connector (its next free tag) or one to add to.
-                    if label == "Connector" {
-                        ui.horizontal(|ui| {
-                            for k in &keywords {
-                                if prim::Chip::new(&format!("{k} ({t})")).selected(true).show(ui).response.clicked() {
-                                    send = Some(k.clone());
-                                }
+                }
+                PIECES => pieces(ui, answers.get("Halves").map(String::as_str), &mut choice),
+                _ => {
+                    ui.horizontal_wrapped(|ui| {
+                        for k in &keywords {
+                            let words = if k == "Row" {
+                                tr!("shell.connector.all_pins_in_a_row")
+                            } else if k == "Pins" {
+                                tr!("shell.connector.pin_by_pin_across_wires")
+                            } else {
+                                k.as_str()
+                            };
+                            if prim::Chip::new(words).selected(default.as_deref() == Some(k.as_str())).show(ui).response.clicked() {
+                                send = Some(k.clone());
                             }
-                            prim::read_value(ui, tr!("shell.connector.or_type_a_connector_s_tag"));
-                        });
-                    }
-                    row(ui, tr!("cables.editor.description"), tr!("shell.connector.set_it_in_the_inspector_after"));
-                    row(ui, tr!("shell.connector.halves"), &halves_words(&t, answers.get("Halves").map(String::as_str)));
-                    ui.add(
-                        egui::Label::new(
-                            egui::RichText::new(tr!("shell.connector.one_device_with_two_halves_each"))
-                                .font(ecad_widgets::fonts::font(ui.ctx(), ui_type::SMALL))
-                                .color(ecad_widgets::color(ecad_widgets::SHELL.text_2)),
-                        )
-                        .wrap(),
-                    );
-                });
+                        }
+                    })
+                    .inner
+                }
             });
+        }
+        if !pins.is_empty() {
+            ui.add_space(space::S);
+            save_as = crate::settings::connector_types::save_as(ui, "ecad.connector", &mut save, &own);
+        }
+        ui.separator();
+        // Tag, description and the two halves (one device, two halves).
+        let t = tag.clone().unwrap_or_else(|| "-X?".into());
+        row(ui, tr!("cables.editor.tag"), &t);
+        // The form's first question: a new connector (its next free tag) or one to add to.
+        if label == "Connector" {
+            ui.horizontal(|ui| {
+                for k in &keywords {
+                    if prim::Chip::new(&format!("{k} ({t})")).selected(true).show(ui).response.clicked() {
+                        send = Some(k.clone());
+                    }
+                }
+                prim::read_value(ui, tr!("shell.connector.or_type_a_connector_s_tag"));
+            });
+        }
+        row(ui, tr!("cables.editor.description"), tr!("shell.connector.set_it_in_the_inspector_after"));
+        row(ui, tr!("shell.connector.halves"), &halves_words(&t, answers.get("Halves").map(String::as_str)));
+        ui.add(
+            egui::Label::new(
+                egui::RichText::new(tr!("shell.connector.one_device_with_two_halves_each"))
+                    .font(ecad_widgets::fonts::font(ui.ctx(), ui_type::SMALL))
+                    .color(ecad_widgets::color(ecad_widgets::SHELL.text_2)),
+            )
+            .wrap(),
+        );
         self.shell.tools.builder.entry = entry;
         if let Some((name, replace)) = save_as {
             // The form saves it, as it places it: nothing else may change the project while it runs.
@@ -304,23 +284,14 @@ impl App {
         if choice != was {
             self.connector_choice(|c| *c = choice);
         }
-        self.shell.tools.panel_right = Some(area.response.rect.right());
-        // The × ends the builder, as Esc does.
-        if close {
-            self.cad.session.cancel();
-            return;
-        }
-        if symbol && let Some(a) = crate::commands::actions::find("place.symbol") {
-            self.start_tool(a);
-            return;
-        }
         if let Some(k) = send {
-            self.shell.tools.builder.sent = Some((label, k.clone()));
+            self.shell.tools.builder.sent = Some((label.clone(), k.clone()));
             if let Err(e) = self.cad.session.input(Input::Keyword(k)) {
                 self.cad.session.echo(e.to_string());
             }
             self.after_logic();
         }
+        open.is_some() || label == "Connector"
     }
 }
 
@@ -344,35 +315,31 @@ fn type_answer(ui: &mut egui::Ui, name: &str, text: &mut String, send: &mut Opti
     });
 }
 
-/// The types saved in the project, then every listed type, a row for each group, and one of one's own.
+/// One of `rows`, each its words and the answer it gives the form: buttons, or a list where there are many.
+fn pick_word(ui: &mut egui::Ui, id: &str, rows: &[(String, &str)], default: Option<&str>, send: &mut Option<String>) {
+    let answers: Vec<_> = rows.iter().map(|(words, k)| Answer { words, default: default == Some(*k) }).collect();
+    if let Some((_, k)) = pick(ui, id, &answers).and_then(|i| rows.get(i)) {
+        *send = Some((*k).to_string());
+    }
+}
+
+/// The types saved in the project, then every listed type by its full name, a row for each group, and one of one's own.
 fn types(ui: &mut egui::Ui, own: &[String], default: Option<&str>, send: &mut Option<String>) {
     egui::ScrollArea::vertical().id_salt("ecad.connector.types").max_height(TYPES_HEIGHT).show(ui, |ui| {
         if !own.is_empty() {
             ui.horizontal_top(|ui| {
                 row_label(ui, tr!("connectors.builder.this_project"));
-                ui.horizontal_wrapped(|ui| {
-                    ui.spacing_mut().item_spacing = vec2(space::XS, space::XS);
-                    for name in own {
-                        if prim::Chip::new(name).selected(default == Some(name.as_str())).show(ui).response.clicked() {
-                            *send = Some(name.clone());
-                        }
-                    }
-                });
+                let rows: Vec<(String, &str)> = own.iter().map(|n| (n.clone(), n.as_str())).collect();
+                pick_word(ui, "ecad.connector.types.own", &rows, default, send);
             });
         }
         for group in families::families().chunk_by(|a, b| a.group == b.group) {
             let Some(first) = group.first() else { continue };
             ui.horizontal_top(|ui| {
                 row_label(ui, crate::text::label(&first.group));
-                ui.horizontal_wrapped(|ui| {
-                    ui.spacing_mut().item_spacing = vec2(space::XS, space::XS);
-                    for f in group {
-                        let chip = prim::Chip::new(crate::text::label(f.button())).selected(default == Some(f.name.as_str()));
-                        if chip.show(ui).response.on_hover_text(crate::text::label(&f.name)).clicked() {
-                            *send = Some(f.word.clone());
-                        }
-                    }
-                });
+                let rows: Vec<(String, &str)> = group.iter().map(|f| (crate::text::label(&f.name).to_string(), f.word.as_str())).collect();
+                let on = group.iter().find(|f| default == Some(f.name.as_str())).map(|f| f.word.as_str());
+                pick_word(ui, &format!("ecad.connector.types.{}", first.word), &rows, on, send);
             });
         }
     });

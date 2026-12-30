@@ -35,6 +35,8 @@ thread_local! {
 pub enum Counted {
     /// All that a page shows, for the frames of the PLC slots on it.
     PageForSlots,
+    /// What is drawn on a page, for the way of a new wire.
+    PageForRuns,
     /// A device, for the index of the connectors.
     DeviceForConnectors,
     /// How a cable is drawn.
@@ -50,6 +52,8 @@ pub enum Counted {
     Return,
     /// A device of an enclosure, for the temperature inside.
     Enclosed,
+    /// A device or an enclosure whose Power and Heat rows are made.
+    PowerRows,
 }
 
 /// One more reading of `what` on this thread.

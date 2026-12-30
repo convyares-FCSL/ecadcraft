@@ -191,7 +191,7 @@ fn the_demo_labels_and_the_checks_tab_go_to_a_row() {
         // The lamp's line ends on the coil's (a T, no junction device).
         "End B: connection point X2 of -H01",
         "Potential 0V (reference)",
-        "Size 0.5 (0 V DC) \u{b7} Colour BU (0 V DC)",
+        "Size 0.5 (from 0V) \u{b7} Colour BU (from 0V)",
         // Continuations are named points, so four points take three wires, page to page.
         "Net 0V-01 \u{b7} 3 wires \u{b7} -G01:-, -H01:X2, -H02:X2, -K01:A2",
     ] {
@@ -254,7 +254,8 @@ fn the_demo_labels_and_the_checks_tab_go_to_a_row() {
     // buys parts for its supply, motor and
     // starter only, so -B01 and its plug, -F11, -H01, -H02, -Q03, -S01 and -S02 have none (and no BOM row), nor do
     // +CP1's enclosure, rail and trunking. -W01's ends list no gland: a standard size has no diameters to choose it by.
-    assert_eq!(rows.len(), 41, "{rows:?}");
+    // Two descriptions are too long for their fixed places.
+    assert_eq!(rows.len(), 43, "{rows:?}");
     assert_eq!(rows.iter().filter(|r| r.check.kind.name().starts_with("power-")).count(), 5, "{rows:?}");
     // Their fixes: Show in Power on the source, Open potentials on the potential.
     assert!(

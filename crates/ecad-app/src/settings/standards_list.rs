@@ -55,7 +55,11 @@ fn in_millimetres(e: &Entry) -> bool {
 
 /// The length `mm` of `e` with the project's unit: `12.5 mm`, `0.4921 in`.
 fn length_text(e: &Entry, mm: f64, unit: LengthUnit) -> String {
-    let unit = if in_millimetres(e) { LengthUnit::Millimetre } else { unit };
+    millimetres_text(mm, if in_millimetres(e) { LengthUnit::Millimetre } else { unit })
+}
+
+/// The length `mm` in `unit`, with its sign: `80 mm`, `3.1496 in`.
+pub(crate) fn millimetres_text(mm: f64, unit: LengthUnit) -> String {
     let places = match unit {
         LengthUnit::Millimetre => 3,
         LengthUnit::Inch => 4,
@@ -70,23 +74,31 @@ fn length_text(e: &Entry, mm: f64, unit: LengthUnit) -> String {
 /// A length outside the range `e` may have, which is said in the project's unit.
 pub(crate) fn typed_value(e: &Entry, typed: &str, unit: LengthUnit) -> Result<String, CmdError> {
     let Kind::Length { min, max } = e.kind else { return Ok(typed.to_string()) };
-    let t = typed.trim().replace(',', ".");
-    let lower = t.to_lowercase();
-    let (number, unit) = [LengthUnit::Millimetre, LengthUnit::Inch]
-        .into_iter()
-        .find_map(|u| lower.strip_suffix(u.sign()).map(|n| (n.trim(), u)))
-        .unwrap_or((lower.as_str(), if in_millimetres(e) { LengthUnit::Millimetre } else { unit }));
-    // A few digits of an inch are not a whole number of tenths of a millimetre: rounded to the micrometre.
-    let mm = ecad_canvas::session::parse_distance(number).map(|v| (v / unit_scale(unit) * 1000.0).round() / 1000.0);
-    // The ends of the range as they are said in inches count as in it.
-    const NEAR: f64 = 0.005;
-    match mm.filter(|x| (min - NEAR..=max + NEAR).contains(x)) {
-        Some(x) => Ok(x.clamp(min, max).to_string()),
+    let (mm, unit) = typed_millimetres(typed, if in_millimetres(e) { LengthUnit::Millimetre } else { unit });
+    match mm.and_then(|x| in_range(x, &(min..=max))) {
+        Some(x) => Ok(x.to_string()),
         None => Err(CmdError::refused(crate::text::format_id(
             "settings.standards_list.length_range",
             &[("setting", crate::text::label(e.label).to_string()), ("from", length_text(e, min, unit)), ("to", length_text(e, max, unit))],
         ))),
     }
+}
+
+/// The length typed, in millimetres, and the unit it was typed in: the one it names, else `unit`. No length when it is none.
+pub(crate) fn typed_millimetres(typed: &str, unit: LengthUnit) -> (Option<f64>, LengthUnit) {
+    let lower = typed.trim().replace(',', ".").to_lowercase();
+    let (number, unit) = [LengthUnit::Millimetre, LengthUnit::Inch]
+        .into_iter()
+        .find_map(|u| lower.strip_suffix(u.sign()).map(|n| (n.trim(), u)))
+        .unwrap_or((lower.as_str(), unit));
+    // A few digits of an inch are not a whole number of tenths of a millimetre: rounded to the micrometre.
+    (ecad_canvas::session::parse_distance(number).map(|v| (v / unit_scale(unit) * 1000.0).round() / 1000.0), unit)
+}
+
+/// `mm` when it is in `range`. The ends of the range as they are said in inches count as in it.
+pub(crate) fn in_range(mm: f64, range: &std::ops::RangeInclusive<f64>) -> Option<f64> {
+    const NEAR: f64 = 0.005;
+    (range.start() - NEAR..=range.end() + NEAR).contains(&mm).then(|| mm.clamp(*range.start(), *range.end()))
 }
 
 /// A value as shown: a length with its unit, the project's (`unit`).
@@ -99,11 +111,37 @@ pub(crate) fn value_text(e: &Entry, r: &ecad_model::registry::Resolved<'_>, unit
     }
 }
 
+/// The word of a choice or a switch as a person reads it, in the language shown: `Shown` for a text's `yes`.
+pub(crate) fn choice_shown(e: &Entry, word: &str) -> &'static str {
+    use ecad_model::Word as _;
+    use ecad_model::look::{PlaceSide, ShowAs};
+    let known = if e.key.starts_with("text.") && e.key.contains(".show") {
+        ShowAs::parse(word).map(|s| crate::text::label(s.label()))
+    } else if e.key == ecad_electrical::defaults::print::TAG_FORM.key {
+        ecad_electrical::defaults::print::TagForm::parse(word).map(|f| match f {
+            ecad_electrical::defaults::print::TagForm::Tag => tr!("cables.editor.tag"),
+            ecad_electrical::defaults::print::TagForm::Full => tr!("inspector.texts.full_tag"),
+        })
+    } else if e.key == ecad_drawing_style::defaults::text::PLACE_SIDE.key {
+        PlaceSide::parse(word).map(|p| match p {
+            PlaceSide::Under => tr!("settings.choice.under_the_description"),
+            PlaceSide::Across => tr!("settings.choice.opposite_the_tag"),
+        })
+    } else {
+        None
+    };
+    let word = || match e.kind {
+        ecad_model::registry::Kind::Choice(words) => words.iter().copied().find(|w| *w == word),
+        _ => ecad_model::naming::words::flag(word).map(ecad_model::naming::words::flag_word),
+    };
+    known.or_else(|| word().map(crate::text::label)).unwrap_or_default()
+}
+
 /// A value as the person reads it: [`value_text`], with a choice's or a switch's word (stored as
 /// written, `yes`, `left`) in the language shown. Not for an edit box, which takes the stored words.
 pub(crate) fn value_shown(e: &Entry, value: &str) -> String {
     match e.kind {
-        ecad_model::registry::Kind::Choice(_) | ecad_model::registry::Kind::Flag => crate::text::label(value).to_string(),
+        ecad_model::registry::Kind::Choice(_) | ecad_model::registry::Kind::Flag => choice_shown(e, value).to_string(),
         _ if is_connector_type(e) => crate::text::label(value).to_string(),
         // An empty list's word.
         ecad_model::registry::Kind::Parsed { .. } if value == "none" => crate::text::label(value).to_string(),
@@ -135,8 +173,9 @@ impl PartialEq for Row {
 
 /// The defaults Settings shows: the registry's, but for what is set in Publish.
 pub(crate) fn entries() -> impl Iterator<Item = &'static Entry> {
-    let in_publish = |e: &Entry| ecad_electrical::defaults::print::IN_PUBLISH.iter().any(|p| p.key == e.key);
-    ecad_drawing_style::REGISTRY.entries().filter(move |e| !in_publish(e))
+    use ecad_electrical::defaults::print::IN_PUBLISH;
+    let elsewhere = |e: &Entry| IN_PUBLISH.iter().any(|p| p.key == e.key);
+    ecad_drawing_style::REGISTRY.entries().filter(move |e| !elsewhere(e))
 }
 
 fn row(doc: &Document, entry: &'static Entry) -> Row {
@@ -176,6 +215,8 @@ pub struct DefaultsSource {
     pub(crate) unit: LengthUnit,
     /// The project's saved connector types.
     pub(crate) connector_types: Vec<crate::settings::connector_types::OwnType>,
+    /// The names the project gave a device's user fields.
+    pub(crate) user_fields: Vec<(ecad_model::UserFieldNo, String)>,
 }
 
 impl Default for DefaultsSource {
@@ -203,6 +244,7 @@ impl Default for DefaultsSource {
             rows: Vec::new(),
             unit: LengthUnit::default(),
             connector_types: Vec::new(),
+            user_fields: Vec::new(),
         }
     }
 }
@@ -212,6 +254,7 @@ impl DefaultsSource {
     pub fn build(&mut self, doc: &Document) {
         self.unit = doc.settings().length_unit;
         self.connector_types = crate::settings::connector_types::read(doc);
+        self.user_fields = ecad_electrical::user_fields::named(doc, ecad_model::objects::fields::Object::Device);
         self.rows = entries().map(|e| row(doc, e)).collect();
         self.keys = (0..self.rows.len()).filter_map(|i| u16::try_from(i).ok()).collect();
     }
@@ -220,6 +263,7 @@ impl DefaultsSource {
     pub fn patch(&mut self, doc: &Document) -> Changed<u16> {
         self.unit = doc.settings().length_unit;
         self.connector_types = crate::settings::connector_types::read(doc);
+        self.user_fields = ecad_electrical::user_fields::named(doc, ecad_model::objects::fields::Object::Device);
         let mut touched = Vec::new();
         for (i, e) in entries().enumerate() {
             let fresh = row(doc, e);

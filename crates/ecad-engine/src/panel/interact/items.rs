@@ -258,14 +258,16 @@ impl Interactive for RunForm {
     }
     fn prompt(&self, s: &Session) -> Prompt {
         match (self.asking, self.first, &self.run) {
-            (Some(Asking::Profile), ..) => Prompt::new("Profile [TS35x7.5/TS35x15/TS15]", Accept::TEXT),
+            (Some(Asking::Profile), ..) => Prompt::new("Profile", Accept::TEXT).offer(["TS35x7.5", "TS35x15", "TS15"].map(String::from).to_vec()),
             (Some(Asking::Size), ..) => Prompt::new("Size, width x depth in mm (60x80)", Accept::TEXT),
-            (Some(Asking::Type), ..) => Prompt::new("Type [Slotted/Closed/Tray/CUstom]", Accept::TEXT).kw(&["Slotted", "Closed", "Tray", "CUstom"]),
+            (Some(Asking::Type), ..) => Prompt::new("Type [Slotted/Closed/Tray/CUstom]", Accept::TEXT)
+                .kw(&["Slotted", "Closed", "Tray", "CUstom"])
+                .named(&[("CUstom", "Custom")]),
             (Some(Asking::TypeName), ..) => Prompt::new("Name of the trunking type", Accept::TEXT),
             (None, None, Run::Rail(_)) => {
                 let on = self.page.on_words_here(s);
                 let words = format!("{}{on}: first end (on any view) or [PRofile/Door/Plate] <{}>", self.run.words(), self.typed.name());
-                Prompt::new(words, Accept::POINT).kw(&["PRofile", "Door", "Plate"])
+                Prompt::new(words, Accept::POINT).kw(&["PRofile", "Door", "Plate"]).named(&[("PRofile", "Profile")])
             }
             (None, None, Run::Trunking { .. }) => {
                 let on = self.page.on_words_here(s);
@@ -393,7 +395,7 @@ impl Interactive for CutOutForm {
             on => (on, "/Wall"),
         };
         let words = format!("Cut-out {shape}{on}: centre or [Rectangle/Round/Size{wall}/Door/Plate] <{}>", self.typed.name());
-        Prompt::new(words, Accept::POINT).kw(&["Rectangle", "ROund", "Size", "Wall", "Door", "Plate"])
+        Prompt::new(words, Accept::POINT).kw(&["Rectangle", "ROund", "Size", "Wall", "Door", "Plate"]).named(&[("ROund", "Round")])
     }
     fn input(&mut self, s: &mut Session, i: Input) -> R<Step> {
         safely(s, "cutout", |s| self.step(s, i))

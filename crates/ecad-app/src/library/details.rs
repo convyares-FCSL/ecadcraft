@@ -35,6 +35,7 @@ pub const DETAILS: &str = "library.details";
 pub const NAME: &str = "library.details.name";
 pub const KEY: &str = "library.details.key";
 pub const PREFIX: &str = "library.details.prefix";
+pub const LETTER_WORDS: &str = "library.details.letter_words";
 pub const DESCRIPTION: &str = "library.details.description";
 pub const RATING: &str = "library.details.rating";
 pub const JOIN: &str = "library.details.join";
@@ -66,6 +67,8 @@ pub struct Info {
     /// Per default (`prefix`, `description`, `rating`): the project's own value that overrides
     /// the symbol's for its placements.
     pub overrides: Vec<(&'static str, String)>,
+    /// What the type letter typed stands for in the project, if anything.
+    pub letter_words: Option<String>,
     /// `v3 (12 placed) · v2 (1 placed) · v1 (removed)`.
     pub versions: Option<String>,
     /// `Project · from Coil (built-in v1)`.
@@ -149,6 +152,49 @@ fn need(ui: &mut egui::Ui, done: bool, text: &str, pill: &str, item: &str, butto
     clicked
 }
 
+/// What a device placed of the symbol starts with, and whether the symbol is one of its own or part of one.
+fn device_defaults(ui: &mut egui::Ui, b: &mut Builder, info: &Info, acts: &mut Vec<Act>) {
+    let s = ecad_widgets::SHELL;
+    section(ui, tr!("library.details.defaults"));
+    let mut join = usize::from(b.draft.part);
+    let r = ui
+        .horizontal(|ui| {
+            ecad_widgets::prim::segmented(ui, &mut join, &[tr!("library.details.a_device_of_its_own"), tr!("library.details.part_of_a_device")])
+        })
+        .inner;
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::RadioGroup, true, tr!("library.details.defaults")));
+    ecad_widgets::prim::author_id(&r, JOIN);
+    b.draft.part = join == 1;
+    for (label, name, which, hint, key) in [
+        (tr!("library.details.tag_prefix"), PREFIX, 2, tr!("library.details.for_example_b"), "prefix"),
+        (tr!("cables.editor.description"), DESCRIPTION, 3, tr!("library.details.float_switch"), "description"),
+        (tr!("devices.rating"), RATING, 4, "10 A", "rating"),
+    ] {
+        field(ui, b, label, name, which, hint, false);
+        // What the letter stands for is the project's, for every symbol with it: saved with this one.
+        if which == 2
+            && !b.draft.part
+            && let Some(letter) = ecad_model::naming::prefix::TagPrefix::typed(&b.draft.prefix)
+        {
+            let label = tr!("settings.sheets.letter_stands_for", letter = letter.to_string());
+            ui.label(RichText::new(&label).small().color(c32(s.text_2)));
+            let mut words = b.draft.letter_words.clone().or_else(|| info.letter_words.clone()).unwrap_or_default();
+            let r = TextEntry::new(&mut words, &label).author_id(LETTER_WORDS).placeholder(tr!("library.details.contactors_and_relays")).show(ui);
+            if r.changed() {
+                b.draft.letter_words = Some(words);
+            }
+        }
+        if let Some((_, v)) = info.overrides.iter().find(|(k, _)| *k == key) {
+            ui.horizontal(|ui| {
+                ecad_widgets::prim::badge(ui, tr!("library.details.project_overrides_this_v", v = v.to_string()), ecad_widgets::prim::Tone::Neutral);
+                if ui.small_button(tr!("checks.panel.go_to_standards")).clicked() {
+                    acts.push(Act::Standards(key.to_string()));
+                }
+            });
+        }
+    }
+}
+
 /// Draw Details for the builder `b`.
 pub fn show(ui: &mut egui::Ui, b: &mut Builder, info: &Info) -> Vec<Act> {
     let s = ecad_widgets::SHELL;
@@ -179,39 +225,20 @@ pub fn show(ui: &mut egui::Ui, b: &mut Builder, info: &Info) -> Vec<Act> {
         ui.label(RichText::new(&m.text).small().color(c32(s.error)));
     }
 
-    section(ui, tr!("library.details.defaults"));
-    let mut join = usize::from(b.draft.part);
-    let r = ui
-        .horizontal(|ui| {
-            ecad_widgets::prim::segmented(ui, &mut join, &[tr!("library.details.a_device_of_its_own"), tr!("library.details.part_of_a_device")])
-        })
-        .inner;
-    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::RadioGroup, true, tr!("library.details.defaults")));
-    ecad_widgets::prim::author_id(&r, JOIN);
-    b.draft.part = join == 1;
-    for (label, name, which, hint, key) in [
-        (tr!("library.details.tag_prefix"), PREFIX, 2, tr!("library.details.for_example_b"), "prefix"),
-        (tr!("cables.editor.description"), DESCRIPTION, 3, tr!("library.details.float_switch"), "description"),
-        (tr!("devices.rating"), RATING, 4, "10 A", "rating"),
-    ] {
-        field(ui, b, label, name, which, hint, false);
-        if let Some((_, v)) = info.overrides.iter().find(|(k, _)| *k == key) {
-            ui.horizontal(|ui| {
-                ecad_widgets::prim::badge(ui, tr!("library.details.project_overrides_this_v", v = v.to_string()), ecad_widgets::prim::Tone::Neutral);
-                if ui.small_button(tr!("checks.panel.go_to_standards")).clicked() {
-                    acts.push(Act::Standards(key.to_string()));
-                }
-            });
-        }
+    // A reference arrow is no device's: it has none of a device's values.
+    if !b.draft.is_arrow() {
+        device_defaults(ui, b, info, &mut acts);
     }
 
     section(ui, tr!("library.details.connection_points"));
     if b.draft.shape.points.is_empty() {
         ui.label(RichText::new(tr!("library.details.none_yet_connection_point_c_adds")).small().color(c32(s.text_3)));
     }
-    let r = ecad_widgets::control::switch_row(ui, &mut b.draft.has_polarity, tr!("inspector.points.has_polarity"), true)
-        .on_hover_text(tr!("library.details.works_one_way_round"));
-    ecad_widgets::prim::author_id(&r, HAS_POLARITY);
+    if !b.draft.is_arrow() {
+        let r = ecad_widgets::control::switch_row(ui, &mut b.draft.has_polarity, tr!("inspector.points.has_polarity"), true)
+            .on_hover_text(tr!("library.details.works_one_way_round"));
+        ecad_widgets::prim::author_id(&r, HAS_POLARITY);
+    }
     let mut delete = None;
     for i in 0..b.draft.shape.points.len() {
         let Some(p) = b.draft.shape.points.get(i).cloned() else { continue };
@@ -396,7 +423,8 @@ pub fn show(ui: &mut egui::Ui, b: &mut Builder, info: &Info) -> Vec<Act> {
     ) {
         go = Some("point");
     }
-    if !b.draft.part
+    let tagged = !b.draft.part && !b.draft.is_arrow();
+    if tagged
         && need(
             ui,
             !has(ProblemItem::Prefix),
@@ -408,7 +436,7 @@ pub fn show(ui: &mut egui::Ui, b: &mut Builder, info: &Info) -> Vec<Act> {
     {
         go = Some("prefix");
     }
-    if !b.draft.part
+    if tagged
         && need(
             ui,
             !has(ProblemItem::Slot),

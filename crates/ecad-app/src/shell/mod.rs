@@ -26,11 +26,14 @@
 //! and the per-project page views persist in eframe's storage ([`state`]).
 
 pub mod app;
+pub(crate) mod arrow_tiles;
 pub(crate) mod bar;
+pub mod box_card;
+pub mod cable_card;
 pub mod cards;
 pub(crate) mod clicks;
 pub mod compare;
-pub(crate) mod conflicts;
+pub mod conflicts;
 pub mod connector;
 pub mod copies;
 pub(crate) mod dialogs;
@@ -49,28 +52,34 @@ pub(crate) mod keys;
 pub mod layout;
 pub mod left;
 pub(crate) mod name_box;
-pub mod new_page;
 pub mod pick;
 pub mod placing;
+pub mod plc_card;
 pub mod recents;
+pub mod reference_card;
 pub mod report_problem;
 pub mod ribbon;
 pub mod runtime;
+pub(crate) mod spacing;
 pub mod state;
 pub mod status_bar;
 pub mod sure;
 pub mod symbol_library;
 pub mod table_editor;
+pub mod terminal_card;
 pub(crate) mod text_panel;
 pub mod theme;
 pub mod title_bar;
 pub mod toggles;
+pub mod tool_card;
 pub mod tool_strip;
 pub mod web;
 pub mod whats_new;
 pub(crate) mod wheel;
 pub mod window_edges;
-pub(crate) mod wire_set;
+pub mod wire_card;
+pub mod wire_given;
+pub mod wire_set;
 
 use ecad_text_macros::tr;
 use std::collections::BTreeSet;
@@ -81,7 +90,7 @@ use eframe::egui::{self, Rect};
 use crate::shell::app::App;
 pub use files::OpenProjectError;
 pub use layout::{Slots, layout};
-pub use state::{LeftTab, RightTab, ShellState, Tab, Views, Workspace, WorkspaceGroup};
+pub use state::{LeftTab, ShellState, Tab, Views, Workspace, WorkspaceGroup};
 
 /// The margin round the sheet when it fits the canvas, px.
 pub const FIT_MARGIN: f32 = 24.0;
@@ -276,9 +285,7 @@ pub struct Shell {
     /// a save or the open; the save state last frame and the project it was for.
     pub saved_at: Option<(String, status_bar::Since)>,
     pub saved_was: Option<(status_bar::SaveState, u64)>,
-    /// The + Page picker while it is open.
-    pub new_page: Option<new_page::Picker>,
-    /// The page in front when the picker last added one after it that waits in the other workspace, and that page.
+    /// The page in front when the page well's + last added one after it that waits in the other workspace, and that page.
     pub(crate) waits_behind: Option<(PageId, PageId)>,
     /// ECAD draws the window's frame: the title bar has the window's buttons and moves the window.
     pub window_buttons: bool,
@@ -356,7 +363,6 @@ impl Shell {
             well: status_bar::Well::default(),
             saved_at: None,
             saved_was: None,
-            new_page: None,
             waits_behind: None,
             window_buttons: false,
             decided_for: None,
@@ -387,14 +393,12 @@ impl Shell {
     /// Take the stored shell state and views (eframe storage); an unreadable value starts with
     /// the default and leaves one line for the command history. The project always opens on
     /// Draw, whichever workspace was shown when the app last closed. The right panel starts closed but for its
-    /// pinned cards ([`crate::shell::cards::Cards::start`]), without the Text panel over it, and the Agent panel is
-    /// never open at the start (it never opens by itself): a stored Agent tab starts on Device.
+    /// pinned cards ([`crate::shell::cards::Cards::start`]), without the Text panel over it.
     pub fn load(&mut self, shell: Option<&str>, views: Option<&str>) {
         let (state, a) = ShellState::from_stored(shell);
         let (views, b) = Views::from_stored(views);
         self.state = state;
         self.state.workspace = Workspace::Draw;
-        self.state.right_tab = RightTab::Device;
         self.state.card_open.start();
         self.state.text_panel = false;
         // Settings stored by another release: ECAD was updated since. With none stored it is new here.
@@ -498,6 +502,7 @@ impl App {
         if self.shell.state.workspace == w {
             return;
         }
+        self.put_cards_back();
         self.shell.state.set_workspace(w);
         self.shell.opened_in = None;
         // Beside a list the page is still shown.
@@ -505,6 +510,10 @@ impl App {
             self.end_command();
         }
         self.enter_workspace();
+        // Add Reference left for its arrow in the Library goes on, back on a page.
+        if w != Workspace::Library && self.leave_arrow_symbol() && own_kind(w).is_some() {
+            self.resume_reference(true);
+        }
     }
 
     /// End the running command, as Esc ends it. It runs on the page the person has left: waiting there unseen it would refuse
@@ -743,8 +752,6 @@ impl App {
         }
         // Settings, over everything; it takes Esc before the shell's keys.
         crate::settings::show(self, ui);
-        // The + Page picker takes its keys before the shell's.
-        self.new_page_frame(ui.ctx());
         self.follow_recents(ui.ctx());
         home::new_dialog(self, ui.ctx());
         keys::function_keys(self, ui.ctx());
@@ -855,7 +862,7 @@ impl App {
             if page_rect.is_none() {
                 ui.set_invisible();
             }
-            self.take_typed_offer(&ctx);
+            self.take_typed_placing(&ctx);
             self.cad.hidden = page_rect.is_none() || self.shell.home.open || self.shell.settings_open;
             self.cad.ui_embedded(ui);
         });

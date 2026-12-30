@@ -388,7 +388,7 @@ impl App {
         self.set_workspace(crate::shell::Workspace::Library);
         self.shell.state.set_tab(crate::shell::Tab::Images);
         self.shell.lib_images.table.selection.set([image]);
-        self.open_inspector(crate::shell::RightTab::Device);
+        self.open_inspector();
     }
 
     /// The pictures of images `of`, each with its image, name and, when it is lost, why; read when they are first shown.
@@ -455,7 +455,7 @@ impl App {
                 TableEvent::Commit { key, col: NAME, value } => self.image_rename(key, value),
                 TableEvent::GoTo { key, .. } | TableEvent::Open(key) => self.image_go(key, 0),
                 TableEvent::Export(what) => crate::workspace::export(ui, what),
-                TableEvent::Selected(_) if self.device_card_on() => self.open_inspector(crate::shell::RightTab::Device),
+                TableEvent::Selected(_) if self.device_card_on() => self.open_inspector(),
                 TableEvent::Selected(_) | TableEvent::Commit { .. } | TableEvent::Button { .. } => {}
             }
         }

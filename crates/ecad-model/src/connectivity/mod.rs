@@ -5,6 +5,7 @@
 //! 1. a conductor end attached to a terminal;
 //! 2. a continuation (a component with `kind = continuation` and a `name`) joins its terminals to
 //!    every other continuation with the same name key ([`name_key`]): the name group is a node;
+//!    Two continuations linked with each other join their terminals too ([`Document::linked_arrow`]);
 //! 3. a definition's bridges ([`crate::Definition::bridges`]) join a component's terminals whose
 //!    keys are in one group;
 //! 4. a terminal strip's jumper bars ([`crate::connectivity::jumper_bars`]) join its terminals
@@ -48,6 +49,7 @@ pub mod source;
 pub mod supply;
 pub mod wire_order;
 pub mod wire_run;
+mod wire_shape;
 mod wire_walk;
 pub mod wiring;
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
@@ -73,6 +75,11 @@ pub fn name_key(name: &str) -> String {
 pub fn continuation_key(aid: &crate::objects::aid::Aid) -> Option<String> {
     let k = name_key(aid.continuation_name()?.as_str());
     (!k.is_empty()).then_some(k)
+}
+
+/// Whether an edit of a continuation from `before` to `after` changes what it joins: its name key or its link.
+pub(crate) fn joins_differ(before: &crate::objects::aid::Aid, after: &crate::objects::aid::Aid) -> bool {
+    continuation_key(before) != continuation_key(after) || before.continuation_link() != after.continuation_link()
 }
 
 /// A wire number split into its prefix and trailing sequence number (`24V-07` → `("24V-", 7)`,
@@ -349,6 +356,8 @@ fn neighbors_base(doc: &Document, node: &Node) -> Vec<Node> {
             if let Some(k) = name_of_connection_point(doc, *t) {
                 out.push(Node::Name(k));
             }
+            let linked = doc.connection_points.get(t).and_then(|p| p.owner.aid()).and_then(|a| doc.linked_arrow(a));
+            out.extend(linked.into_iter().flat_map(|a| doc.connection_points_of(a)).map(|(t, _)| Node::ConnectionPoint(t)));
             out.extend(crate::document::index::referrers(&doc.index.connection_point_routes, t).map(Node::Route));
             out.extend(bridged(doc, *t).into_iter().map(Node::ConnectionPoint));
         }
@@ -872,7 +881,7 @@ impl Connectivity {
     /// | `ModifyRoute` | its ends changed: the route and its old neighbours cut (net suspect), then joined to the new |
     /// | `AddConnectionPoint` / `RemoveConnectionPoint` | node added and joined (ends, name group, bridges) / removed |
     /// | `CreateAid` / `DeleteAid` of a continuation | its name group added / its points cut from it |
-    /// | `ModifyAid` changing a continuation's name key | cut from the old name group, joined to the new |
+    /// | `ModifyAid` changing a continuation's name key or link | cut from the old name group and other end, joined to the new |
     /// | `SetProperty` conductor `wire_number`, `wire_number_fixed`, `potential` | the net's counts and the number index |
     /// | `EmbedDefinition` / `RemoveDefinition` with bridges | the terminals of the components using it, and the level terminals its placed symbols show, joined / cut |
     /// | `CreateDevice` / `DeleteDevice`, `SetDeviceDefinition`, `ModifyDevice` changing the definition | its terminals cut, then joined under the new definition |
@@ -903,7 +912,7 @@ impl Connectivity {
                     self.cut_around(doc, &t);
                 }
             }
-            Op::ModifyAid { id, before, after } if continuation_key(before) != continuation_key(after) => {
+            Op::ModifyAid { id, before, after } if joins_differ(before, after) => {
                 for t in Self::connection_points_of(doc, *id) {
                     self.cut_around(doc, &t);
                 }
@@ -953,7 +962,7 @@ impl Connectivity {
                     }
                 }
             }
-            Op::ModifyAid { id, before, after } if continuation_key(before) != continuation_key(after) => {
+            Op::ModifyAid { id, before, after } if joins_differ(before, after) => {
                 // The old group may be gone, the new one may be new.
                 self.name_groups(doc, continuation_key(before));
                 self.name_groups(doc, continuation_key(after));

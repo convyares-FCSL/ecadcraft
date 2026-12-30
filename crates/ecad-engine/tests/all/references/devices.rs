@@ -126,13 +126,6 @@ fn a_contacts_show_the_coil_and_the_coil_shows_its_contacts() {
     assert_eq!(labels, ["1/2", "3/4", "5/6", "13/14", "21/22"]);
     assert!(r[..3].iter().all(|r| r.3 == "100/C3" && r.2 == "drawn"), "{r:?}");
     assert!(r[3].3.starts_with("105/") && r[4].3.starts_with("105/"), "{r:?}");
-    // Under the rail the coil's A2 wire meets: T at y = 150 - 4.
-    let top = x.h.p(|p| {
-        let doc = p.ledger.document();
-        ecad_electrical::references::devices::table::table_top(doc, x.k1, x.coil, ecad_electrical::references::devices::parse::Placement::Auto)
-            .unwrap()
-    });
-    assert!((top.x - 75.0).abs() < 1e-9 && (top.y - 146.0).abs() < 1e-9, "{top:?}");
     let v = x.h.run("references", json!({"device": x.k1.hex()})).unwrap();
     let references = v["references"].as_array().unwrap();
     assert_eq!(references.len(), 10, "five poles to the coil and back: {v}");
@@ -252,7 +245,7 @@ fn moving_hiding_and_following_the_table() {
     assert_eq!(top(&mut x.h), None);
     assert!(contact_text(&mut x.h, x.p105, x.no).is_some());
     // Project default: cleared.
-    x.h.run("setprop", json!({"device": x.k1.hex(), "key": "mirror", "value": "Project default (auto)"})).unwrap();
+    x.h.run("setprop", json!({"device": x.k1.hex(), "key": "mirror", "value": "Project default (below)"})).unwrap();
     assert!(!ecad_electrical::references::devices::parse::placement_of(&x.h.doc(), x.k1).1);
     assert!(top(&mut x.h).is_some());
     // A bad value is refused with a way forward.
@@ -279,7 +272,9 @@ fn a_table_shows_its_device_tag_above_it_until_it_hides_it() {
     };
     let title = |t: &ecad_electrical::references::devices::table::Table, value: &str| {
         t.parts.iter().find_map(|p| match &p.shape {
-            ecad_electrical::references::devices::table::Shape::Text { kind: ecad_model::look::TextKind::Tag, at, value: v, .. } if v == value => {
+            ecad_electrical::references::devices::table::Shape::Text { kind: ecad_model::look::TextKind::TableHeader, at, value: v, .. }
+                if v == value =>
+            {
                 Some(*at)
             }
             _ => None,
@@ -298,7 +293,7 @@ fn a_table_shows_its_device_tag_above_it_until_it_hides_it() {
     x.h.run("showtext", json!({"representation": x.coil.hex(), "kind": "table_header", "show": "no"})).unwrap();
     let after = table(&mut x.h, x.k1);
     assert!(title(&after, &k1).is_none(), "the table hides its title");
-    assert!(box_of(&mut x.h, &after).1.y < shown_box.1.y, "a hidden title takes no room");
+    assert!(after.top.y > before.top.y && (box_of(&mut x.h, &after).1.y - shown_box.1.y).abs() < 1e-9, "a hidden title takes no room");
     assert!(title(&table(&mut x.h, x.q1), &q1).is_some(), "the other table keeps its title");
 }
 
@@ -390,14 +385,14 @@ fn drawn_references_cannot_be_erased_alone() {
 }
 
 /// Save and reopen keep the offer and the placement; the project default is written
-/// only when it is not `auto`.
+/// only when it is not `below`.
 #[test]
 fn save_and_reopen_keep_contacts_and_mirror() {
     let mut x = fixture();
     x.h.run("setprop", json!({"device": x.k1.hex(), "key": "contacts", "value": "3P+1NO+1NC"})).unwrap();
     x.h.run("setprop", json!({"device": x.k1.hex(), "key": "mirror", "value": "right"})).unwrap();
     let v = x.h.run("projectprops", json!({})).unwrap();
-    assert_eq!(v["contact_mirror"], "auto");
+    assert_eq!(v["contact_mirror"], "below");
     x.h.run("projectprops", json!({"contact_mirror": "off"})).unwrap();
     assert_eq!(x.h.doc().settings().contact_mirror, ecad_model::ContactMirror::Off);
     let e = x.h.run("projectprops", json!({"contact_mirror": "sideways"})).unwrap_err();
@@ -600,7 +595,7 @@ fn bad(e: &str) -> bool {
 }
 
 const OFFERS: &[&str] = &["3P+1NO+1NC", "3P+2NO+1NC", "1NO", "2NC+2NO", "13/14 NO, 21/22 NC", "3P", "", "3X", "1P+1PNC+1NO"];
-const MIRRORS: &[&str] = &["auto", "below", "right", "off", "at 10,-40", "at -30,5", "", "sideways"];
+const MIRRORS: &[&str] = &["below", "right", "off", "at 10,-40", "at -30,5", "", "sideways"];
 
 /// One random edit; returns its name (`None` when it did not apply).
 fn step(x: &mut XProbe, rng: &mut Rng, n: usize) -> Option<&'static str> {
@@ -700,7 +695,7 @@ fn step(x: &mut XProbe, rng: &mut Rng, n: usize) -> Option<&'static str> {
         }
         14 => {
             if rng.below(2) == 0 {
-                let m = *rng.pick(&["auto", "below", "right", "off"])?;
+                let m = *rng.pick(&["below", "right", "off"])?;
                 r(&mut x.h, "projectprops", json!({"contact_mirror": m}));
             } else {
                 let s = *rng.pick(&["page_column_row", "page_column"])?;
@@ -897,7 +892,7 @@ fn save_reopen_keeps_index_and_texts() {
         h2.check();
     }
     // Nothing of the device references is written on its own: no offer, no placement, and the
-    // project default (`auto`) is left out of the settings. (A write always gives a new session
+    // project default (`below`) is left out of the settings. (A write always gives a new session
     // record, so the file bytes are not compared.)
     let doc = h2.doc();
     assert!(doc.devices().keys().all(|c| ecad_electrical::references::devices::parse::offer_of(&doc, *c).is_none()
@@ -908,7 +903,7 @@ fn save_reopen_keeps_index_and_texts() {
     h2.cfg(|p| p.storage.persistence = Persistence::File);
     h2.run("setprop", json!({"device": x.k1.hex(), "key": "contacts", "value": "3P+3NO+1NC"})).unwrap();
     h2.run("mirrormove", json!({"device": x.k1.hex(), "at": [60, 120]})).unwrap();
-    h2.run("projectprops", json!({"contact_mirror": "below"})).unwrap();
+    h2.run("projectprops", json!({"contact_mirror": "right"})).unwrap();
     h2.write().unwrap();
     let parts2 = parts(&mut h2);
     let idx2 = h2.p(|p| p.reference().clone());
@@ -1037,7 +1032,7 @@ fn counts_orphans_and_duplicate_tags() {
 // ------------------------------------------------------------------ translate.rs
 
 /// Texts and tables are refused alone (rotate, mirror, erase, copy, a table part moved on its own); a whole table
-/// moves as one object (`contact_description`); they follow
+/// moves as one object (`contact_table`); they follow
 /// a rotated or mirrored coil; a copy of a coil with its table copies no derived parts.
 #[test]
 fn parts_follow_their_owner_and_are_refused_alone() {

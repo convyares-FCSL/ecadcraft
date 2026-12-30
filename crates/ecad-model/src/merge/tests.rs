@@ -252,6 +252,7 @@ fn device(d: &mut Document, c: u128, tag_text: &str, connection_points: &[u128])
                 not_used: false,
                 heading: None,
                 seat: None,
+                test_pulse: None,
                 role: None,
             },
         );

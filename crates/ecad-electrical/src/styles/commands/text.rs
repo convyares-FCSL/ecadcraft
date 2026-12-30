@@ -18,7 +18,7 @@ use crate::commands::run::{Access, Cx, Generic, Outcome, Pages};
 use crate::defaults::{self};
 use crate::devices::texts::TextOf;
 use crate::error::CmdError;
-use ecad_model::look::{Look, TextKind};
+use ecad_model::look::Look;
 use ecad_model::registry::Scope;
 
 /// Refusals.
@@ -27,6 +27,14 @@ pub const BAD_JUSTIFY: &str = "Justify is two letters: L, C or R, then T, M or B
 pub const NOT_A_SYMBOL: &str = "That representation is not a symbol.";
 
 /// Whether a text is shown, as a call says it: its word, a yes/no word, or its panel label.
+impl crate::commands::input::Words for ecad_model::look::ShowAs {
+    const WORDS: &'static [&'static str] = <ecad_model::look::ShowAs as ecad_model::Word>::WORDS;
+
+    fn read(text: &str) -> Option<Self> {
+        ecad_model::look::ShowAs::from_input(text)
+    }
+}
+
 impl crate::commands::input::Words for ecad_model::look::Shown {
     const WORDS: &'static [&'static str] = <ecad_model::look::Shown as ecad_model::Word>::WORDS;
 
@@ -261,20 +269,25 @@ impl Generic for Pagetexts {
 
 /// The rows of `pagetexts` for `page`, measured with `metrics`.
 pub(crate) fn pagetexts_reply(doc: &Document, page: PageId, look: &dyn Look) -> PagetextsReply {
-    use crate::devices::text_place::turned_box;
-    use ecad_model::look::TextStyle;
     use ecad_model::objects::styles::text::Weight;
     let all = crate::devices::texts::all_texts_measured(doc, page, None, look);
     let more = all.len().saturating_sub(MAX_TEXT_ROWS);
+    let boxes: Vec<_> = all.iter().map(|t| crate::devices::text_place::drawn_box(doc, &t.text, look)).collect();
+    let mut shown: crate::wires::label_grid::Grid<usize> = Default::default();
+    all.iter().zip(&boxes).enumerate().filter(|(_, (t, _))| t.shown).for_each(|(i, (_, b))| shown.insert(*b, i));
+    let over = |i: usize, b: &crate::devices::text_place::TextBox| {
+        shown.near(b).into_iter().filter(|j| **j != i).filter_map(|j| boxes.get(*j)).any(|o| crate::devices::text_place::overlap_area(b, o) > 0.0)
+    };
     let texts: Vec<PageTextRow> = all
         .iter()
+        .zip(&boxes)
+        .enumerate()
         .take(MAX_TEXT_ROWS)
-        .map(|t| {
+        .map(|(i, (t, b))| {
             let d = &t.text;
             let kind = d.kind;
             let style = look.text_style(doc, kind);
-            let w = look.width(doc, kind, TextStyle { height: d.height, ..style }, &d.value);
-            let (lo, hi) = turned_box(w, d.height, d.at, d.halign, d.valign, d.rotation);
+            let (lo, hi) = *b;
             let component = doc.representations().get(&d.rep).and_then(|r| match r.subject {
                 Subject::Device(c) => Some(c),
                 _ => None,
@@ -294,7 +307,7 @@ pub(crate) fn pagetexts_reply(doc: &Document, page: PageId, look: &dyn Look) -> 
                 weight: weight.to_string(),
                 shown: t.shown,
                 moved: t.moved,
-                overlaps: t.overlaps,
+                overlaps: t.shown && over(i, b),
                 bounds: [Point(lo), Point(hi)],
                 rotation: d.rotation,
                 connection_point: match d.of {
@@ -324,7 +337,9 @@ pub enum ShownAt {
 
 /// What `showtext` says after a change at `at` (`changed`: whether it did): `Tag -X01 hidden on this
 /// symbol.`…
-pub fn showtext_echo(doc: &Document, at: ShownAt, changed: bool, kind: TextKind, show: &str, component: Option<DeviceId>) -> String {
+pub fn showtext_echo(
+    doc: &Document, at: ShownAt, changed: bool, kind: ecad_model::look::ShownText, show: ecad_model::look::ShowAs, component: Option<DeviceId>,
+) -> String {
     let what = kind.words();
     let mut what = what.to_string();
     if let Some(first) = what.get(..1) {
@@ -332,14 +347,10 @@ pub fn showtext_echo(doc: &Document, at: ShownAt, changed: bool, kind: TextKind,
     }
     let tag = component.map(|c| crate::devices::tags::tag_words(doc, c));
     let subject = match (&tag, kind) {
-        (Some(t), TextKind::Tag) => format!("{what} {t}"),
+        (Some(t), ecad_model::look::ShownText::Tag) => format!("{what} {t}"),
         _ => what,
     };
-    let done = if <ecad_model::look::Shown as ecad_model::Word>::parse(show).unwrap_or_default() == ecad_model::look::Shown::Off {
-        "hidden"
-    } else {
-        "shown"
-    };
+    let done = if show == ecad_model::look::ShowAs::No { "hidden" } else { "shown" };
     let place = match at {
         ShownAt::Symbol => "on this symbol".to_string(),
         ShownAt::Device => format!("for {}", tag.clone().unwrap_or_default()),
@@ -351,7 +362,7 @@ pub fn showtext_echo(doc: &Document, at: ShownAt, changed: bool, kind: TextKind,
     };
     let mut line = format!("{subject} {done} {place}.");
     let strip = component.is_some_and(|c| crate::terminal_strips::strip_of(doc, c).is_some());
-    if at == ShownAt::Device && kind == TextKind::Tag && strip {
+    if at == ShownAt::Device && kind == ecad_model::look::ShownText::Tag && strip {
         line.push_str(" Strip tags show once per run unless you set a symbol.");
     }
     if !changed {

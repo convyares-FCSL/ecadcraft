@@ -1,5 +1,5 @@
 //! The rules of the symbol builder's commands: `symbolnew`,
-//! `symboledit`, `symbolimpact`, `symbolupdate` and `makesymbol`, and placing a project symbol.
+//! `symboledit`, `symbolimpact`, `symbolupdate`, `symboldelete` and `makesymbol`, and placing a project symbol.
 //! Each function reads the document and returns the ops to commit and what to report; the engine
 //! crate's shims read the parameters, find the selection on the page, commit and answer in JSON.
 //!
@@ -264,7 +264,12 @@ pub fn problems(c: &Content, rules: &Rules<'_>) -> Vec<Problem> {
     }
     // A contact table's base symbol (`contact_no`…) is no device's: it needs no prefix.
     let table = c.key().is_some_and(symbols::table_rows::is_table_key);
-    let part = table || c.defaults.join == Some(ecad_model::Join::Part);
+    // A reference arrow is a drawing aid: it has no tag either, and its points are always the same two.
+    let arrow = c.defaults.family == Some(ecad_model::SymbolFamily::References);
+    let part = table || arrow || c.defaults.join == Some(ecad_model::Join::Part);
+    if arrow && let Err(e) = crate::continuations::check_arrow_points(&c.points) {
+        push(ProblemItem::Other, e.to_string());
+    }
     match c.defaults.prefix.as_ref().map(|p| p.as_str()) {
         Some(px) if crate::devices::valid_prefix(px).is_none() => {
             push(ProblemItem::Prefix, format!("{px} is not a tag prefix (letters only, for example B)."))
@@ -434,8 +439,8 @@ pub(crate) fn version_definition(c: &Content, lineage: DefinitionId, seq: u64, c
         d.bridges = joined_inside(&c.points, &comes.bridges, derived_from.as_ref().and_then(crate::symbols::project::starter_of_origin));
     }
     if seq == 1 && d.defaults.family.is_none() {
-        // A copy of a built-in takes its starter's type when it is made.
-        d.defaults.family = derived_from.as_ref().and_then(crate::symbols::project::starter_of_origin).map(|s| s.family);
+        // A copy of a built-in takes the type of its starter's group when it is made.
+        d.defaults.family = derived_from.as_ref().and_then(crate::symbols::project::starter_of_origin).map(|s| s.group);
     }
     d.derived_from = derived_from;
     d.part_role = crate::symbols::project::project_part_role(&d);
@@ -452,7 +457,9 @@ pub struct Row {
     pub rep: RepresentationId,
     pub item: ItemId,
     pub page: PageId,
-    pub component: DeviceId,
+    /// The device it is of; `None` for a reference arrow.
+    pub component: Option<DeviceId>,
+    /// The device's tag, or the arrow's name.
     pub tag: String,
     /// The version it shows now.
     pub from: DefinitionId,
@@ -470,7 +477,7 @@ fn copies_of(doc: &Document, defs: &[DefinitionId]) -> Vec<(ItemId, Representati
     for d in defs {
         for item in doc.items_using(*d) {
             let Some((rid, r)) = doc.representation_of_item(item) else { continue };
-            if r.form == Form::Symbol && matches!(r.subject, Subject::Device(_)) {
+            if r.form == Form::Symbol && matches!(r.subject, Subject::Device(_) | Subject::Aid(_)) {
                 out.push((item, rid, r.page));
             }
         }
@@ -507,7 +514,11 @@ fn wire_words(doc: &Document, t: ConnectionPointId) -> String {
 /// The row of one copy (`item` in `rid`) moving from `old` to `new`.
 fn row(doc: &Document, item: ItemId, rid: RepresentationId, old_id: DefinitionId, old: &Definition, new: &Definition) -> Option<Row> {
     let r = doc.representations().get(&rid)?;
-    let Subject::Device(c) = r.subject else { return None };
+    let c = match r.subject {
+        Subject::Device(c) => c,
+        Subject::Aid(a) => return Some(arrow_row(doc, item, rid, r.page, a, old_id, old, new)),
+        Subject::Wire(_) | Subject::Cable(_) | Subject::Route(_) => return None,
+    };
     let placement = match &doc.items().get(&item)?.kind {
         ItemKind::Symbol(s) => s.placement,
         ItemKind::Primitive(_) => return None,
@@ -617,7 +628,34 @@ fn row(doc: &Document, item: ItemId, rid: RepresentationId, old_id: DefinitionId
         (true, true) | (false, false) => {}
     }
     let builtin = !symbols::project::is_project_symbol(old);
-    Some(Row { rep: rid, item, page: r.page, component: c, tag: crate::devices::tags::tag_words(doc, c), from: old_id, changes, clash, builtin })
+    Some(Row {
+        rep: rid,
+        item,
+        page: r.page,
+        component: Some(c),
+        tag: crate::devices::tags::tag_words(doc, c),
+        from: old_id,
+        changes,
+        clash,
+        builtin,
+    })
+}
+
+/// The row of reference arrow `a`: its points are always the same two, so only its look changes.
+#[allow(clippy::too_many_arguments)]
+fn arrow_row(
+    doc: &Document, item: ItemId, rep: RepresentationId, page: PageId, a: ecad_model::AidId, from: DefinitionId, old: &Definition, new: &Definition,
+) -> Row {
+    let mut changes = Vec::new();
+    if old.graphics != new.graphics {
+        changes.push("graphics change".into());
+    }
+    if old.texts != new.texts {
+        changes.push("text slots move".into());
+    }
+    let clash = crate::continuations::check_arrow_definition(new).err().map(|e| e.to_string());
+    let tag = crate::continuations::display_name(doc, a);
+    Row { rep, item, page, component: None, tag, from, changes, clash, builtin: !symbols::project::is_project_symbol(old) }
 }
 
 /// Every placed copy of `defs` and what moving it to `new` would do.
@@ -653,7 +691,12 @@ pub(crate) fn update_ops(doc: &Document, ids: &mut IdAllocator, rows: &[&Row], n
         let ItemKind::Symbol(inst) = &item.kind else { continue };
         let old = doc.definitions().get(&inst.definition).ok_or(CmdError::refused("A copy's symbol is gone."))?;
         let r = doc.representations().get(&row.rep).ok_or(CmdError::refused(GONE))?;
-        let c = row.component;
+        let Some(c) = row.component else {
+            if let Subject::Aid(a) = r.subject {
+                ops.extend(crate::continuations::redrawn(doc, a, row.rep, row.item, new_id, new));
+            }
+            continue;
+        };
         let comp = doc.devices().get(&c).ok_or(CmdError::refused("A copy's device is gone."))?;
         let mut after = item.clone();
         after.kind = ItemKind::Symbol(SymbolInstance { definition: new_id, placement: inst.placement });
@@ -728,6 +771,7 @@ pub(crate) fn update_ops(doc: &Document, ids: &mut IdAllocator, rows: &[&Row], n
                     not_used: false,
                     heading: None,
                     seat: None,
+                    test_pulse: None,
                     role: crate::symbols::starts_on(
                         doc.devices().get(&c).map(|d| &d.device_type),
                         new,
@@ -810,8 +854,8 @@ pub struct SymbolPlan {
     pub left: usize,
 }
 
-/// `symbolnew`: version 1 of a new project symbol, copied from definition `from` (a built-in the
-/// project need not have placed) when given, so the copy remembers where it came from.
+/// `symbolnew`: version 1 of a new project symbol, copied from definition `from` (a symbol of
+/// the project, or a built-in it need not have placed) when given, so the copy is the same kind of thing.
 ///
 /// # Errors
 /// The first rule the content breaks, or a `from` that names no definition.
@@ -820,7 +864,9 @@ pub(crate) fn plan_new(doc: &Document, ids: &mut IdAllocator, content: &Content,
     let comes = match from {
         None => Comes::default(),
         Some(f) => match doc.definitions().get(&f) {
-            Some(d) => Comes::of(d, d.origin.clone().filter(|o| o.library != PROJECT_SYMBOLS)),
+            // A project's symbol passes on the built-in it was drawn from.
+            Some(d) if symbols::project::is_project_symbol(d) => Comes::of(d, d.derived_from.clone()),
+            Some(d) => Comes::of(d, d.origin.clone()),
             None => {
                 let s = symbols::catalogue::STARTERS
                     .iter()
@@ -1068,6 +1114,51 @@ pub(crate) fn plan_update(
     Ok(SymbolPlan { ops, label: format!("Update symbol {}", target.def.name), id: target.id, updated: chosen.len(), left: 0 })
 }
 
+/// How many of a symbol's users a refused delete names.
+const USERS_NAMED: usize = 5;
+
+/// What uses the versions `versions` of a symbol, each with its page: the devices and arrows drawn with it, then the
+/// devices that have it and are drawn nowhere.
+fn users(doc: &Document, versions: &[Version<'_>]) -> Vec<String> {
+    let defs: Vec<DefinitionId> = versions.iter().map(|v| v.id).collect();
+    let mut drawn: BTreeSet<DeviceId> = BTreeSet::new();
+    let mut out = Vec::new();
+    for (_, rep, page) in copies_of(doc, &defs) {
+        let name = match doc.representations().get(&rep).map(|r| r.subject) {
+            Some(Subject::Device(c)) => {
+                drawn.insert(c);
+                crate::devices::tags::tag_words(doc, c)
+            }
+            Some(Subject::Aid(a)) => crate::continuations::display_name(doc, a),
+            _ => continue,
+        };
+        out.push(format!("{name} ({})", crate::references::cables::page_number_words(doc, page)));
+    }
+    let undrawn: BTreeSet<DeviceId> = defs.iter().flat_map(|d| doc.components_using(*d)).filter(|c| !drawn.contains(c)).collect();
+    out.extend(undrawn.into_iter().map(|c| crate::devices::tags::tag_words(doc, c)));
+    out
+}
+
+/// `symboldelete`: the project symbol `lineage` with all its versions, and the project's own values for it.
+///
+/// # Errors
+/// No such symbol of the project, or one that is used, naming what uses it.
+pub(crate) fn plan_delete(doc: &Document, lineage: DefinitionId) -> Result<SymbolPlan, CmdError> {
+    let versions = symbols::project::versions_of(doc, lineage);
+    let newest = versions.last().ok_or(CmdError::NotFound(Noun::Symbol))?;
+    let name = &newest.def.name;
+    let users = users(doc, &versions);
+    if !users.is_empty() {
+        let more = users.len().saturating_sub(USERS_NAMED);
+        let named = users.iter().take(USERS_NAMED).map(String::as_str).collect::<Vec<_>>().join(", ");
+        let more = if more > 0 { format!(" and {more} more") } else { String::new() };
+        return Err(CmdError::refused(format!("{name} is used by {named}{more}. Delete a symbol when nothing uses it.")));
+    }
+    let mut ops: Vec<Op> = versions.iter().map(|v| Op::RemoveDefinition { id: v.id, definition: v.def.clone() }).collect();
+    ops.extend(symbols::project::overrides_follow(doc, &ops));
+    Ok(SymbolPlan { ops, label: format!("Delete symbol {name}"), id: newest.id, updated: 0, left: 0 })
+}
+
 // ---------------------------------------------------------------- make symbol
 
 /// The point of the page a made symbol's (0, 0) goes to: the bounding-box centre of `prims` on
@@ -1126,6 +1217,7 @@ pub fn not_plain(doc: &Document, i: ItemId) -> String {
             Some(ecad_model::AidKind::Box) => "A location box".to_string(),
             Some(ecad_model::AidKind::Outline) => "A device's outline".to_string(),
             Some(ecad_model::AidKind::Cloud) => "A revision cloud".to_string(),
+            Some(ecad_model::AidKind::Overview) => "A node's overview".to_string(),
             Some(ecad_model::AidKind::Continuation) | None => "A reference arrow".to_string(),
         },
         None => "Part of the selection".to_string(),
@@ -1391,6 +1483,7 @@ pub fn plan_place(
                         not_used: false,
                         heading: None,
                         seat: None,
+                        test_pulse: None,
                         role: crate::symbols::starts_on(device_type, def, td, &label),
                     },
                 });
@@ -1464,6 +1557,7 @@ pub fn plan_place(
                         not_used: false,
                         heading: None,
                         seat: None,
+                        test_pulse: None,
                         role: crate::symbols::starts_on(
                             Some(&device_type),
                             def,
@@ -1517,9 +1611,9 @@ pub struct ImpactRow {
     pub page_number: String,
     /// Its place (page and zone), `?` when it cannot be located.
     pub place: String,
-    /// Its device.
-    pub device: DeviceId,
-    /// The device's tag.
+    /// Its device (null: a reference arrow).
+    pub device: Option<DeviceId>,
+    /// The device's tag, or the arrow's name.
     pub tag: String,
     /// The version it shows now.
     pub from: DefinitionId,

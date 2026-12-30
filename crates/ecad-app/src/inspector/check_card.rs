@@ -213,6 +213,23 @@ pub(crate) fn selection(ui: &mut egui::Ui, cx: &mut crate::inspector::Cx<'_>, on
     list(ui, cx, on.project, LEVEL_SYMBOL, &on.symbol, title, none);
 }
 
+/// The checks about the device picked in a list, a section at the foot of its panel.
+pub(crate) fn device_section(ui: &mut egui::Ui, cx: &mut crate::inspector::Cx<'_>, on: &OnSelection) {
+    let Some((tag, rows)) = &on.device else { return };
+    let mut folded = std::mem::take(&mut cx.insp.folded);
+    let count = if on.reading { String::new() } else { rows.len().to_string() };
+    w::section(ui, &mut folded, cx.full, "checks", tr!("cables.list.checks"), &count, false, |ui| {
+        if on.reading {
+            ui.label(w::rich(ui, tr!("plc.detail.checks_being_read"), ui_type::SMALL, w::text_3()));
+            return;
+        }
+        let title = tr!("inspector.device.checks_on_tag", tag = tag.clone());
+        let none = tr!("inspector.device.no_checks_on_tag", tag = tag.clone());
+        list(ui, cx, on.project, crate::inspector::LEVEL_DEVICE, rows, &title, &none);
+    });
+    cx.insp.folded = folded;
+}
+
 /// A group's checks: a card each, or a row that opens for the notes of one kind, under `title` (its stable id `ecad.inspector.checks.<level>`), or one grey line `none` when
 /// there are none.
 fn list(ui: &mut egui::Ui, cx: &mut crate::inspector::Cx<'_>, project: u64, level: &str, rows: &[Row], title: &str, none: &str) {

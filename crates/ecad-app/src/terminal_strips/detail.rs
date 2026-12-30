@@ -31,6 +31,7 @@ pub(crate) fn connection_point(t: &App, k: crate::terminal_strips::plan::BlockKe
         slot: false,
         cable_editor: None,
         core_fixes: Vec::new(),
+        page_first: false,
         sections: vec![
             // What a terminal is: where it sits on its strip, which deck of it this is, and what kind of
             // terminal it is, with a line saying what each means. Its state, link and ends are read from

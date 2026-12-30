@@ -287,7 +287,7 @@ fn a_symbol_on_a_picture_is_picked_before_it() {
     draw(&mut h, page);
     run(&mut h, "place", json!({"symbol": "coil", "at": at}));
     run(&mut h, "placeimage", json!({"image": "Nameplate", "page": page.hex(), "at": at, "width": 90.0}));
-    h.state_mut().open_inspector(ecad_app::shell::RightTab::Device);
+    h.state_mut().open_inspector();
     h.state_mut().cad.session.cancel();
     h.run_steps(3);
     // Inside the coil, off its lines.
@@ -306,7 +306,7 @@ fn the_panel_shows_the_picked_picture_and_its_size_is_typed_there() {
     let (page, at) = free_place(&mut h);
     draw(&mut h, page);
     run(&mut h, "placeimage", json!({"image": "Nameplate", "at": at, "width": 80.0}));
-    h.state_mut().open_inspector(ecad_app::shell::RightTab::Device);
+    h.state_mut().open_inspector();
     let put = only_placed(&mut h);
     click_at(&mut h, [at[0] + 20.0, at[1] + 10.0]);
     let typed = |h: &mut H, id: &str, text: &str| {
@@ -342,7 +342,7 @@ fn a_device_gets_a_picture_in_its_panel_and_loses_it_again() {
     let plate = *d.images().iter().find(|(_, i)| i.name == "Nameplate").unwrap().0;
     h.state_mut().choose_workspace(Workspace::Draw);
     h.state_mut().goto_symbol(symbol).unwrap();
-    h.state_mut().open_inspector(ecad_app::shell::RightTab::Device);
+    h.state_mut().open_inspector();
     h.run_steps(5);
     let press = |h: &mut H, id: &str| {
         h.get_by_id(id).scroll_to_me();
@@ -350,7 +350,7 @@ fn a_device_gets_a_picture_in_its_panel_and_loses_it_again() {
         h.get_by_id(id).click();
         h.run_steps(4);
     };
-    press(&mut h, &ecad_app::inspector::section_name(images::SECTION));
+    crate::inspector::device_sections_on_the_demo::add(&mut h, images::SECTION);
     press(&mut h, images::ADD);
     crate::common::get_by_key(&h, "Nameplate").click();
     h.run_steps(4);
@@ -448,7 +448,7 @@ fn a_picture_becomes_the_projects_logo_and_a_title_blocks_own() {
     write(&customer, Format::Png, 200, 200, |x, _| if x < 100 { [180, 40, 40, 255] } else { [40, 40, 40, 255] });
     h.state_mut().open_title_blocks(None);
     h.run_steps(4);
-    click(&mut h, &format!("{}.a3", inspector::DUPLICATE));
+    click(&mut h, title_blocks::head::COPY);
     let is_logo = |i: &BlockItem| matches!(i, BlockItem::Logo { .. });
     let draft = |h: &H| h.state().library.tb.draft.as_ref().unwrap().now.layout.items.clone();
     let at = draft(&h).iter().position(is_logo).unwrap();
@@ -505,7 +505,7 @@ fn look_check_images_on_a_page() {
     let d = doc(&mut h);
     let device = *d.devices().keys().find(|c| ecad_electrical::symbols::reps::goto_place(&d, **c).is_some_and(|(on, _)| on == page)).unwrap();
     run(&mut h, "deviceimages", json!({"device": device.hex(), "images": ["Nameplate"]}));
-    h.state_mut().open_inspector(ecad_app::shell::RightTab::Device);
+    h.state_mut().open_inspector();
     let wait = |h: &mut H| {
         for _ in 0..60 {
             h.run_steps(1);

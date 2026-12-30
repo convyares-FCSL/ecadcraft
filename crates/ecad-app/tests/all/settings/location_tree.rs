@@ -342,7 +342,7 @@ fn a_device_picks_its_location_from_the_same_tree() {
 fn open_location_list(h: &mut H, device: ecad_model::DeviceId) {
     let rep = doc(h).representations().iter().find(|(_, r)| r.subject == ecad_model::Subject::Device(device)).map(|(id, _)| *id);
     h.state_mut().goto_symbols(&[rep.expect("its symbol")]).unwrap();
-    h.state_mut().open_inspector(ecad_app::shell::RightTab::Device);
+    h.state_mut().open_inspector();
     h.run_steps(6);
     let field = h.get_by_id("ecad.props.device.location").rect();
     let off = |n: &egui_kittest::Node<'_>| (n.rect().center().y - field.center().y).abs();

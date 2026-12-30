@@ -43,6 +43,10 @@ pub enum SlotText {
     ContactLabel(u8),
     /// A contact table row's place: where that contact is drawn.
     ContactPlace,
+    /// The number of a reference arrow's wire.
+    WireNumber,
+    /// Where a reference arrow's other end is.
+    ReferencePlace,
 }
 
 impl SlotText {
@@ -57,6 +61,9 @@ impl SlotText {
         SlotText::Function,
         SlotText::Location,
     ];
+
+    /// A reference arrow's texts, in the order its symbol lists them.
+    pub const ARROW: [SlotText; 3] = [SlotText::WireNumber, SlotText::ReferencePlace, SlotText::Description];
 
     /// Most characters of a point label in [`SlotText::PointRating`].
     pub(crate) const MAX_LABEL: usize = 64;
@@ -76,6 +83,8 @@ impl SlotText {
             SlotText::PointRating(l) => return Cow::Owned(format!("rating.{l}")),
             SlotText::ContactLabel(n) => return Cow::Owned(format!("contact_label.{n}")),
             SlotText::ContactPlace => "contact_place",
+            SlotText::WireNumber => "wire_number",
+            SlotText::ReferencePlace => "reference_place",
         })
     }
 
@@ -88,10 +97,7 @@ impl SlotText {
         if let Some(n) = word.strip_prefix("contact_label.") {
             return n.parse::<u8>().ok().filter(|n| (1..=3).contains(n)).map(SlotText::ContactLabel);
         }
-        if word == "contact_place" {
-            return Some(SlotText::ContactPlace);
-        }
-        SlotText::OWN.into_iter().find(|t| t.word() == word)
+        SlotText::OWN.into_iter().chain([SlotText::ContactPlace, SlotText::WireNumber, SlotText::ReferencePlace]).find(|t| t.word() == word)
     }
 }
 
@@ -179,16 +185,23 @@ pub enum SymbolDefaultError {
 }
 
 crate::word_enum! {
-    /// What kind of symbol it is: the type the Symbol library groups it under and Find symbol matches by its word.
-    /// Every built-in symbol has one of the first seven; `Other` is for a person's symbol that fits none of them.
+    /// What kind of symbol a symbol is, in the order the symbol lists show the kinds: the lists group by it. `Other` is for
+    /// one that fits none of the others.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
     pub enum SymbolFamily {
-        Basic,
         Contacts,
-        Protection,
-        Sensors,
+        /// Coils and what a circuit drives: motors, valves, heaters.
         Actuators,
+        Protection,
+        /// Power supplies and transformers.
+        Supplies,
+        Sensors,
+        /// Signals and lamps.
+        Signals,
+        Terminals,
         Connectors,
+        /// Reference arrows.
+        References,
         Plc,
         Other,
     }
@@ -241,7 +254,8 @@ impl SymbolDefault {
 }
 
 /// A symbol's own default values: typed fields, each left out of
-/// the file when not set. A starter has none but `has_polarity`.
+/// the file when not set. A starter has none but `has_polarity`, and
+/// a reference arrow its `family`.
 ///
 /// # Semantics
 /// - `key` names a project symbol; `prefix` is a new device's tag prefix; `description` and

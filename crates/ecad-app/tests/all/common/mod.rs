@@ -267,6 +267,7 @@ pub(crate) fn points_at(t: &mut App, at: &[(f64, f64)]) -> Vec<ecad_model::Conne
                     not_used: false,
                     heading: None,
                     seat: None,
+                    test_pulse: None,
                     role: None,
                 },
             });
@@ -337,12 +338,19 @@ fn first_reference(doc: &ecad_model::Document, cable: ecad_model::CableId) -> ec
     ends.find(|(_, r)| r.role == ecad_model::Role::Reference).map(|(id, _)| id).expect("the cable has a reference to pair with")
 }
 
-/// `p`, or the first point right of it that no card (header or open body) covers: the cards float over the
+/// `p`, or the first point right of it that no card (header or open body, or the running tool's) covers: the cards float over the
 /// page, and a click meant for the page must land on it.
 pub(crate) fn off_cards(h: &Harness<'static, App>, p: Pos2) -> Pos2 {
     let Some(s) = h.state().shell.slots else { return p };
-    let covers: Vec<egui::Rect> =
-        s.card_heads.iter().copied().chain(s.bodies.iter().flatten().copied()).chain([s.right]).filter(|r| r.width() > 0.0).collect();
+    let covers: Vec<egui::Rect> = s
+        .card_heads
+        .iter()
+        .copied()
+        .chain(s.bodies.iter().flatten().copied())
+        .chain([s.right])
+        .chain(h.state().shell.tools.card.rect)
+        .filter(|r| r.width() > 0.0)
+        .collect();
     let mut p = p;
     while let Some(r) = covers.iter().find(|r| r.contains(p)) {
         p.x = r.right() + 20.0;

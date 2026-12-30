@@ -103,6 +103,9 @@ pub(crate) fn slot(t: &App, i: usize) -> Option<Detail> {
         None => Vec::new(),
     };
     let mut symbol = symbol_section(rows);
+    if info.page.is_some() && info.to_place.1 > 0 {
+        symbol.texts.push(tr!("shell.plc.points_to_place", points = info.to_place.0.clone()).to_string());
+    }
     symbol.actions = crate::plc::slot_editor::page_actions(info);
     Some(Detail {
         title: info.tag.clone(),

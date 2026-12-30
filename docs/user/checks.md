@@ -8,7 +8,7 @@ on the drawing, never a block on your work. Every check is worked out from the p
 ## Where to see them
 
 - **The bottom bar's checks counter** shows the number of errors (red) and warnings (yellow), or
-  `No problems`. Click it to open the Checks screen from anywhere. The count follows a moment after each edit.
+  `No problems`. Click it, or press F8, to open the Checks screen from anywhere. The count follows a moment after each edit.
 - **The Checks screen** (Release ▸ **Checks**, beside Publish and Revisions): every check in the project as a
   table, with what was found, on what, where (a click goes there) and its fix buttons. Group the rows by
   severity, message, object or page; show only **Errors**, **Warnings** or **Notes** with the chips, or the **Ignored** rows; filter
@@ -21,7 +21,7 @@ on the drawing, never a block on your work. Every check is worked out from the p
   Excel** have them all, open or closed. The notes come in the order of [the list of checks](#every-check).
 - **Help on this check**, the **?** at the end of a row or a right-click on it, opens Help at what that check means. In Help the
   checks are listed by their groups, and the search finds one by its words or its name (`voltdrop-over`).
-- **Properties ▸ Checks** shows what Checks has on what you look at, each row once. With nothing selected on a page it lists
+- The **Check** panel shows what Checks has on what you look at, each row once. With nothing selected on a page it lists
   every check on that page, those on its wires, points and devices too. With something selected it lists the checks on that:
   a device and the symbol picked, a wire, a line, a cable, an arrow, or several of them together; the checks on the page
   itself stay above, with how many more there are on other things on the page. Here and in every other panel too, two or more notes of one
@@ -57,7 +57,8 @@ The Release dialog shows the same checks grouped for a release; see [releases.md
 **Draw ▸ Check ▸ Show** picks something out over the drawing until you press the button again. It follows your edits and the page
 you turn to, records nothing and never prints. The bottom bar says how many there are and on which pages.
 
-- **Potential**: select a wire first; every line of its potential has a band along it.
+- **Potential**: select a wire first; every line of its potential has a band along it, on every page. The button is greyed until a
+  wire that carries a potential is selected, and its tip says why.
 - **Open ends**: a ring at every free line end and at every connection point nothing is on. A point
   [marked not used](wires.md#draw-a-wire) and a supply's feed have none, as in the list.
 - **Representations**: select a symbol first; every symbol of its device has a dashed outline.
@@ -152,7 +153,7 @@ channels, and locations and functions. Some objects are counted in a particular 
   not blank; one is when the address style is `none` and none is typed. A **PLC slot**'s address counts when it has
   channels and neither a start of its own nor one from its node.
 
-A device's rating has its own row per device (**Device with no rating**). A page's title, a connector's family
+A device's rating has its own row per device (**Device with no rating**). A page's description, a connector's family
 (plain unless another is chosen), a PLC slot's PLC type and a channel's safe state (an output has the project's when it
 has none of its own, an input has none) always hold a value, so requiring them lists
 nothing; the screen says so.
@@ -219,8 +220,8 @@ right**: each topic says what it does not see.
 | [Wire colour of more than two colours (drawn in ink)](checks/nets.md#wire-colour-of-more-than-two-colours-drawn-in-ink) | `unknown-colour` | Note |
 | [Two-colour wires drawn in one colour (too many dashes on the page)](checks/nets.md#two-colour-wires-drawn-in-one-colour-too-many-dashes-on-the-page) | `dashes-left-out` | Warning |
 | [Wire type not found; drawn without one](checks/nets.md#wire-type-not-found-drawn-without-one) | `wire-type-unknown` | Note |
-| [Two wire types are the default for one potential](checks/nets.md#two-wire-types-are-the-default-for-one-potential) | `wire-type-potential-twice` | Warning |
 | [Wire smaller than the minimum size of its potential](checks/nets.md#wire-smaller-than-the-minimum-size-of-its-potential) | `wire-under-minimum` | Warning |
+| [Wire of a size its terminal or ferrule does not take](checks/nets.md#wire-of-a-size-its-terminal-or-ferrule-does-not-take) | `wire-size-not-taken` | Warning |
 | [Wire length not set (set an allowance in Standards)](checks/nets.md#wire-length-not-set-set-an-allowance-in-standards) | `wire-allowance` | Note |
 
 ### Devices, tags, locations and functions
@@ -330,7 +331,7 @@ calculate is in [circuits.md](circuits.md).
 | [Cable core not assigned (slash or add a wire, or mark it spare)](checks/cables.md#cable-core-not-assigned-slash-or-add-a-wire-or-mark-it-spare) | `core-open` | Warning (a spare core is normal; it does not stop a release) |
 | [Core landed at one end only](checks/cables.md#core-landed-at-one-end-only) | `core-one-end` | Warning |
 | [Core's stored place disagrees with the drawing](checks/cables.md#cores-stored-place-disagrees-with-the-drawing) | `core-place-stale` | Error |
-| [Cable slash does not meet a core it shows](checks/cables.md#cable-slash-does-not-meet-a-core-it-shows) | `slash-misses-core` | Warning |
+| [Cable line does not meet a core it shows](checks/cables.md#cable-line-does-not-meet-a-core-it-shows) | `slash-misses-core` | Warning |
 | [Cable not in the drawing yet](checks/cables.md#cable-not-in-the-drawing-yet) | `cable-not-drawn` | Note (a warning in the release check) |
 | [Cable with no length](checks/cables.md#cable-with-no-length) | `cable-no-length` | Note (its cable type's used length leaves it out; one row per cable, while the project requires `cable.length`) |
 | [Cable end drawn away from its plan](checks/cables.md#cable-end-drawn-away-from-its-plan) | `cable-end-off-plan` | Warning |
@@ -389,7 +390,7 @@ calculate is in [circuits.md](circuits.md).
 | [The cover's symbol legend does not show every symbol](checks/pages.md#the-covers-symbol-legend-does-not-show-every-symbol) | `cover-legend-cut` | Note |
 | [The cover's notes are past 40 notes of 400 characters; the rest are not shown](checks/pages.md#the-covers-notes-are-past-40-notes-of-400-characters-the-rest-are-not-shown) | `cover-notes-cut` | Warning |
 | [A value is cut in the title block](checks/pages.md#a-value-is-cut-in-the-title-block) | `title-value-cut` | Note |
-| [Text prints over other text, a wire or an arrow](checks/pages.md#text-prints-over-other-text-a-wire-or-an-arrow) | `text-over` | Warning |
+| [Text prints over something else, or past the frame](checks/pages.md#text-prints-over-something-else-or-past-the-frame) | `text-over` | Warning |
 | [Title block fields this build cannot fill](checks/pages.md#title-block-fields-this-build-cannot-fill) | `title-binding-unknown` | Note |
 | [Page sheet differs from its frame's; the frame wins](checks/pages.md#page-sheet-differs-from-its-frames-the-frame-wins) | `frame-sheet-differs` | Warning |
 | [Style not found; drawn without it](checks/pages.md#style-not-found-drawn-without-it) | `style-unknown` | Note |

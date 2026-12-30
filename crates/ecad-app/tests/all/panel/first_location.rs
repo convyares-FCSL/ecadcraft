@@ -1,10 +1,12 @@
-//! From a project with no locations to a panel layout page by clicks only: + Page ▸ Panel layout says there are
+//! From a project with no locations to a panel layout page by clicks only: New page's Panel layout says there are
 //! no locations yet and offers to add one, which opens Devices ▸ Structure with the entry line ready to type in;
-//! Enter adds it (as the ribbon's Add ▸ Location does), and + Page ▸ Panel layout ▸ `+CP1` adds its page. A
+//! Enter adds it (as the ribbon's Add ▸ Location does), and New page, Panel layout, `+CP1` adds its page. A
 //! location box is drawn by two clicks in a project with no locations.
 
 use crate::common::ById;
+use crate::pages::new_page_on_the_demo::{create, pick};
 use crate::pages::project_panel::{click, doc, head, new_app};
+use ecad_app::pages::new_page;
 use ecad_app::shell::app::App;
 use ecad_electrical::locations::designations::{Aspect, entries};
 use eframe::egui::{Key, vec2};
@@ -37,13 +39,13 @@ fn a_project_with_no_locations_reaches_a_panel_layout_page_by_clicks() {
     assert!(doc(&mut h).project().locations.is_empty(), "a fresh project has no locations");
 
     click(&mut h, ecad_app::shell::status_bar::ADD_PAGE);
-    click(&mut h, "ecad.newpage.type.panel");
-    assert!(has(&h, "ecad.newpage.location.new"), "the one row");
-    let pk = h.state().shell.new_page.clone().expect("the picker");
-    let panel = pk.rows.iter().find(|r| r.id.text() == "panel").expect("Panel layout");
-    assert_eq!(panel.kinds.len(), 1);
-    assert!(panel.kinds[0].label.starts_with("No locations yet"), "says why the list is empty: {}", panel.kinds[0].label);
-    click(&mut h, "ecad.newpage.location.new");
+    pick(&mut h, new_page::TYPE, "Panel layout");
+    assert!(!has(&h, new_page::LOCATION) && h.query_by_label_contains("No locations yet").is_some(), "says why there is no list");
+    let head0 = head(&mut h);
+    h.key_press(Key::Enter);
+    h.run_steps(3);
+    assert!(h.state().dialogs.new_page.is_some() && head(&mut h) == head0, "no page without a location");
+    click(&mut h, new_page::NEW_LOCATION);
     h.run_steps(4);
 
     // **New location…** opens Devices ▸ Structure with the entry line ready to type in.
@@ -68,8 +70,9 @@ fn a_project_with_no_locations_reaches_a_panel_layout_page_by_clicks() {
     h.state_mut().set_workspace(ecad_app::shell::Workspace::Draw);
     h.run_steps(4);
     click(&mut h, ecad_app::shell::status_bar::ADD_PAGE);
-    click(&mut h, "ecad.newpage.type.panel");
-    click(&mut h, "ecad.newpage.location.+CP1");
+    pick(&mut h, new_page::TYPE, "Panel layout");
+    assert_eq!(h.state().dialogs.new_page.as_ref().map(|b| b.locations[b.location].tag.as_str()), Some("+CP1"));
+    create(&mut h);
     let d = doc(&mut h);
     assert!(d.pages().values().any(|p| matches!(p.kind, ecad_model::PageKind::PanelLayout { .. })), "a panel layout page");
 }
@@ -126,8 +129,8 @@ fn new_location_scrolls_the_new_row_into_view() {
         );
     h.run_steps(5);
     click(&mut h, ecad_app::shell::status_bar::ADD_PAGE);
-    click(&mut h, "ecad.newpage.type.panel");
-    click(&mut h, "ecad.newpage.location.new");
+    pick(&mut h, new_page::TYPE, "Panel layout");
+    click(&mut h, new_page::NEW_LOCATION);
     h.run_steps(6);
     let entry = h.get_by_id(ENTRY);
     let row = entry.rect();

@@ -39,7 +39,7 @@ pub(crate) fn specs() -> Vec<CommandSpec> {
 
 // ---------------------------------------------------------------- content
 
-use ecad_electrical::symbols::builder::{Bridges, ContentFields, Points, Shapes, Slots};
+use ecad_electrical::symbols::builder::{Bridges, ContentFields, Points, Shapes, Slots, with_letter_words};
 
 // ---------------------------------------------------------------- make symbol
 
@@ -76,6 +76,10 @@ pub struct MakeParams {
     /// Groups of point keys bridged inside the device.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bridges: Option<Bridges>,
+    /// What its tag prefix stands for in the project's words, for every symbol with that letter (`Contactors and relays`;
+    /// blank: nothing).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub letter_words: Option<String>,
     /// Replace the drawing with the new symbol (default true).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub replace: Option<bool>,
@@ -141,11 +145,14 @@ impl Command for Makesymbol {
         let replace = p.replace.unwrap_or(true);
         let at = p.at.map(|a| a.0);
         let component = p.device;
+        let words = p.letter_words;
+        let lettered = content.clone();
         in_project(s, |p, pg, page| {
             if let Some(c) = component {
                 let style = plain_style(p);
                 let made = rules::plan_promote(p.ledger.document(), &mut p.ids, c, content, style)?;
-                p.apply_edit(pg, Makesymbol::ID, &made.plan.label, made.plan.ops)?;
+                let ops = with_letter_words(p.ledger.document(), made.plan.ops, &lettered, words.as_deref())?;
+                p.apply_edit(pg, Makesymbol::ID, &made.plan.label, ops)?;
                 let version = rules::result(p.ledger.document(), made.plan.id);
                 return Ok(MakesymbolReply { version, device: Some(MadeDevice { device: c, representation: made.representation, tag: None }) });
             }
@@ -162,7 +169,8 @@ impl Command for Makesymbol {
             }
             let style = plain_style(p);
             let made = rules::plan_make(&p.ledger, &mut p.ids, &mut p.indexes.tag_high, &items, content, MakeAt { page, style, at, replace })?;
-            p.apply_edit(pg, Makesymbol::ID, &made.plan.label, made.plan.ops)?;
+            let ops = with_letter_words(p.ledger.document(), made.plan.ops, &lettered, words.as_deref())?;
+            p.apply_edit(pg, Makesymbol::ID, &made.plan.label, ops)?;
             let version = rules::result(p.ledger.document(), made.plan.id);
             let device = made.placed.map(|(component, representation, tag)| MadeDevice { device: component, representation, tag: Some(tag) });
             Ok(MakesymbolReply { version, device })
@@ -204,6 +212,7 @@ pub(crate) fn place_project_key(
         let cut = ecad_electrical::wires::cut_words::cut_wires(p.ledger.document(), &on_wires);
         let on_wires_said = ecad_electrical::wires::cut_words::said(p.ledger.document(), &on_wires);
         ecad_electrical::pages::erase::merge_route_edits(&mut plan.ops);
+        let across = crate::wires::in_line::join_across(p, page, params.join_in_line, &mut plan.ops)?;
         let label = if plan.additional.is_some() {
             format!("Add main symbol to {}", plan.tag)
         } else if device.is_some() {
@@ -242,6 +251,7 @@ pub(crate) fn place_project_key(
             connection_points,
             cut,
             not_cut: ecad_electrical::wires::cut_words::not_cut(&on_wires),
+            joined_in_line: ecad_electrical::wires::cut_words::in_line(p.ledger.document(), &across),
             proposed,
         }))
     })

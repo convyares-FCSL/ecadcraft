@@ -105,12 +105,14 @@ fn pole_of(doc: &Document, t: ConnectionPointId, nets: &mut BTreeSet<NetKey>) ->
             return None;
         }
         let level = match row.kind? {
-            PotentialKind::Line => match row.supply {
-                Some(Supply::Dc { nominal }) => Level::Dc(nominal.0),
-                Some(Supply::Ac1 { .. } | Supply::Ac3 { .. }) | None => Level::Unknown,
-            },
-            PotentialKind::Neutral | PotentialKind::Return => Level::Return,
-            PotentialKind::Earth => return None,
+            PotentialKind::Phase | PotentialKind::DcPlus | PotentialKind::DcMinus | PotentialKind::Control | PotentialKind::Safety => {
+                match row.supply {
+                    Some(Supply::Dc { nominal }) => Level::Dc(nominal.0),
+                    Some(Supply::Ac1 { .. } | Supply::Ac3 { .. }) | None => Level::Unknown,
+                }
+            }
+            PotentialKind::Neutral | PotentialKind::Dc0V => Level::Return,
+            PotentialKind::Earth | PotentialKind::Pen | PotentialKind::Signal => return None,
         };
         if found.as_ref().is_some_and(|f| f.1 != level) {
             return None;

@@ -105,6 +105,7 @@ fn every_op_ledger() -> Ledger {
         not_used: false,
         heading: None,
         seat: None,
+        test_pulse: None,
         role: None,
     };
     // More connection points of the device, for the wires' other ends.
@@ -120,6 +121,7 @@ fn every_op_ledger() -> Ledger {
         not_used: false,
         heading: None,
         seat: None,
+        test_pulse: None,
         role: None,
     };
     let sym: ecad_model::ItemId = ids.fresh();
@@ -385,6 +387,7 @@ EOF
                 not_used: false,
                 heading: None,
                 seat: None,
+                test_pulse: None,
                 role: None,
             },
         },
@@ -482,7 +485,7 @@ EOF
         Op::AddDeviceLink { id: ids.fresh(), link: ecad_model::DeviceLink { kind: ecad_model::LinkKind::AuxiliaryBlock, ..link_v } },
         Op::RemoveDeviceLink { id: link, link: link_v },
         // A drawing aid made, changed and removed.
-        Op::CreateAid { id: ids.fresh(), aid: ecad_model::Aid::Continuation { name: None, caption: None, direction: None } },
+        Op::CreateAid { id: ids.fresh(), aid: ecad_model::Aid::Continuation { name: None, caption: None, direction: None, link: None } },
         Op::ModifyAid {
             id: aid,
             before: ecad_model::Aid::Box(ecad_model::LocationBox::default()),

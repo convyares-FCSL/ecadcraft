@@ -27,6 +27,8 @@
 //! - **Through a potential:** nets of a potential that no walk reached are attached to its typed `fed
 //!   by` device's source, else to the one topmost source whose walk reached that potential, else they
 //!   are unfed ([`LoadTree::unfed`]).
+//! - A potential with volts and no `fed by` is no source where something drawn leads to it, such as 24 V behind a safety relay
+//!   that is not followed ([`LoadTree::leads_to`]): what is there is not fed ([`LoadTree::not_given`]).
 //! - A load with a wire on it that no walk reached is named, with what is known of why ([`LoadTree::unreached`]).
 //!
 //! This module finds the tree; it computes no current ([`super::budget`] does).
@@ -34,7 +36,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::paths::Paths;
-use ecad_model::connectivity::wiring::{self, PotentialKind};
+use ecad_model::connectivity::wiring;
 use ecad_model::objects::devices::{Operator, Protection, ProtectionKind};
 use ecad_model::{ConnectionPointId, DeviceId, DeviceType, Document, NetKey, Node, PointRole};
 
@@ -144,6 +146,9 @@ pub struct Walk {
     pub fed_on: BTreeMap<NetKey, NetKey>,
     /// Its outputs, and the points it would have crossed to, on a return or an earth: it goes on there once the net is neither.
     pub shut: BTreeSet<ConnectionPointId>,
+    /// Of what the incoming supply feeds, the points of the net it would come in at that something drawn leads to
+    /// ([`LoadTree::leads_to`]): what is there is no supply.
+    pub led_to: BTreeSet<ConnectionPointId>,
     /// The nets it came to and left out again: past a net an output is fed on, or by an output that is fed by another. What
     /// changes there may change the walk.
     pub looked_at: BTreeSet<NetKey>,
@@ -227,9 +232,12 @@ pub struct LoadTree {
     /// What the incoming supply feeds above the sources no other one feeds ([`super::incoming`]).
     /// Each by the first net of what is joined there and the net it is walked from.
     pub incoming: BTreeMap<super::incoming::Entry, Walk>,
+    /// Of those, the ones that are no supply, as something drawn leads there ([`Walk::led_to`]), with what is said of the
+    /// breakers and supplies there that nothing feeds.
+    pub not_given: BTreeMap<super::incoming::Entry, Unreached>,
 }
 
-/// Why no source reaches a load.
+/// Why no source reaches a load, or a breaker or supply.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Unreached {
     /// Nothing drawn leads to it from a source.
@@ -241,6 +249,17 @@ pub enum Unreached {
 }
 
 impl LoadTree {
+    /// Whether the drawing leads to point `t` from a source, through a device that is not followed: 24 V behind a safety relay.
+    /// No supply comes in there, whatever volts its potential has.
+    pub(super) fn leads_to(&self, doc: &Document, t: ConnectionPointId) -> bool {
+        doc.connection_points().get(&t).and_then(|x| x.device()).is_some_and(|c| self.not_followed.contains(&c))
+    }
+
+    /// The breakers and supplies on a potential, or past a device, that gives no supply, each with why.
+    pub fn sources_not_fed(&self) -> impl Iterator<Item = (&SourceKey, &Unreached)> {
+        self.not_given.iter().filter_map(|(e, why)| Some((self.incoming.get(e)?, why))).flat_map(|(w, why)| w.branches.iter().map(move |k| (k, why)))
+    }
+
     /// Every source: for what goes by all of them.
     pub(crate) fn every_source(&self) -> impl Iterator<Item = (&SourceKey, &(SourceType, Walk))> {
         self.sources.iter().inspect(|_| {
@@ -252,15 +271,6 @@ impl LoadTree {
     /// Every source that has `key` as a branch.
     pub fn parents(&self, key: &SourceKey) -> Vec<&SourceKey> {
         self.sources.iter().filter(|(_, (_, w))| w.branches.contains(key)).map(|(k, _)| k).collect()
-    }
-
-    /// The sources each load is a load of.
-    pub fn sources_of_each(&self) -> BTreeMap<DeviceId, Vec<&SourceKey>> {
-        let mut out: BTreeMap<DeviceId, Vec<&SourceKey>> = BTreeMap::new();
-        for (k, (_, w)) in &self.sources {
-            w.loads.keys().for_each(|d| out.entry(*d).or_default().push(k));
-        }
-        out
     }
 }
 
@@ -442,6 +452,18 @@ pub(crate) fn lines(doc: &Paths<'_>, key: &SourceKey, ty: SourceType, walk: &Wal
     }
     let all: BTreeSet<NetKey> = outs.iter().copied().collect();
     outs.into_iter().map(|n| (Some(n), with_loose(doc, walk, &all, BTreeSet::from([n])))).collect()
+}
+
+/// Whether point `t` is of a contact that is followed. A relay draws its current at its coil, none at its contacts.
+pub(super) fn is_contact(doc: &Document, t: ConnectionPointId) -> bool {
+    let device = doc.connection_points().get(&t).and_then(|x| x.device());
+    device.is_some_and(|c| crossed(doc, c)) && !contact_points(doc, t).is_empty()
+}
+
+/// Whether a load draws its current at point `t`.
+pub(super) fn draws_at(doc: &Document, t: ConnectionPointId) -> bool {
+    let device = doc.connection_points().get(&t).and_then(|x| x.device());
+    device.is_some_and(|c| is_load(doc, c)) && !is_contact(doc, t)
 }
 
 /// Whether device `c` draws current when reached: a load, motor, indicator, sensor, a coil or SSR
@@ -641,8 +663,7 @@ pub(super) fn not_walked(doc: &Document, n: NetKey) -> bool {
     if name.is_none() {
         return super::supply::is_return(doc, n);
     }
-    let kind = name.as_deref().and_then(|p| doc.settings().wiring.potential(p)).and_then(|p| p.kind);
-    matches!(kind, Some(PotentialKind::Neutral | PotentialKind::Return | PotentialKind::Earth))
+    name.as_deref().and_then(|p| doc.settings().wiring.potential(p)).is_some_and(|p| !p.may_feed())
 }
 
 /// The poles of source `key` whose outputs are `outs`: the supply point and the output of each.

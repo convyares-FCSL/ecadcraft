@@ -150,13 +150,7 @@ impl App {
         if let Some(id) = embedded {
             return self.edit_symbol(id, None);
         }
-        let def = s.definition()?;
-        let mut draft = Draft::of_content(&Content::of(def), Source::New);
-        draft.key.clear();
-        draft.name = s.name.to_string();
-        draft.prefix = s.prefix().to_string();
-        draft.from = Some(s.id.hex());
-        draft.mark_start();
+        let draft = self.draft_from(browser::Tile::Builtin(key))?;
         self.library.back_to_page = false;
         self.open_builder(draft);
         Ok(())
@@ -306,7 +300,7 @@ impl App {
     pub fn builder_save(&mut self, as_new: bool) {
         let Some(b) = self.library.builder.as_ref() else { return };
         let d = b.draft.clone();
-        let mut params = d.params();
+        let mut params = d.with_letter_words(d.params());
         let r = match &d.source {
             Source::New => {
                 if let Some(f) = &d.from {
@@ -320,7 +314,9 @@ impl App {
                     params["update"] = json!("new");
                     self.cad.run("symboledit", params).map_err(AppError::from)
                 } else {
-                    match impact((self.cad.run(Symbolimpact::ID, params.clone())).map_err(AppError::from)) {
+                    let mut asked = d.params();
+                    asked["definition"] = params["definition"].clone();
+                    match impact((self.cad.run(Symbolimpact::ID, asked)).map_err(AppError::from)) {
                         Ok(v) => {
                             let mut review = Review::of(&v, params, *builtin, d.shown_name());
                             if let Some(p) = self.project.clone() {
@@ -391,7 +387,7 @@ impl App {
         if r.choice == review::Choice::New
             && let Some(b) = self.library.builder.as_ref()
         {
-            let mut fresh = b.draft.params();
+            let mut fresh = b.draft.with_letter_words(b.draft.params());
             fresh["definition"] = params["definition"].clone();
             fresh["update"] = json!("new");
             params = fresh;
@@ -473,17 +469,8 @@ impl App {
 
     pub fn place_project_symbol(&mut self, key: &str) {
         self.go_to_a_drawing_page();
-        if self.cad.session.running.is_some() {
-            self.cad.session.cancel();
-        }
-        self.command.focus_drawing = true;
-        if let Err(e) = self.cad.session.start("place") {
-            self.cad.session.echo(e.to_string());
-            return;
-        }
-        if let Err(e) = self.cad.session.input(ecad_canvas::Input::Text(key.to_string())) {
-            self.cad.session.echo(e.to_string());
-        }
+        // What the tool refuses it says itself.
+        let _ = self.start_pick(search::Pick::Project(key.to_string()));
     }
 }
 

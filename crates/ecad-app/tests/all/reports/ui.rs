@@ -124,9 +124,10 @@ fn the_demo_locations_reports_generated_pages_and_print_book() {
         })
         .collect();
     // -K01's stored function =PUMP differs from the page's (none),
-    // so it shows before the location; -M01 keeps its stored +FIELD inside the new +JB2 box.
-    assert!(texts.contains(&"=PUMP+CP1-K01".to_string()), "{texts:?}");
-    assert!(texts.contains(&"+FIELD-M01".to_string()), "{texts:?}");
+    // so it shows after the location, under the bare tag; -M01 keeps its stored +FIELD inside the new +JB2 box: once more than in
+    // the title block.
+    assert!(texts.contains(&"-K01".to_string()) && texts.contains(&"+CP1 =PUMP".to_string()), "{texts:?}");
+    assert!(texts.contains(&"-M01".to_string()) && texts.iter().filter(|t| *t == "+FIELD").count() == 2, "{texts:?}");
     assert!(texts.contains(&"+JB1".to_string()) && texts.contains(&"+JB2".to_string()), "box labels");
     view(&mut h, 20.0, 150.0, 170.0, 280.0);
     save(&h, &deltas, "024-location-box.png");
@@ -200,9 +201,8 @@ fn the_demo_locations_reports_generated_pages_and_print_book() {
     h.state_mut().dialogs.reports = None;
 
     // 5. Generated pages: a cover and contents, the BOM page.
-    for k in [ecad_model::GenKind::Cover, ecad_model::GenKind::Contents] {
-        h.state_mut().panel_action(project_panel::Action::NewGenerated(k));
-        h.run_steps(3);
+    for page in ["Cover sheet: Cover", "Cover sheet: Contents"] {
+        crate::pages::new_page_on_the_demo::make(&mut h, page);
     }
     let n = doc(&mut h).page_order().len();
     let cover = page(&mut h, n - 2);

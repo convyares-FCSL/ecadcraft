@@ -106,12 +106,8 @@ pub fn rows(doc: Option<&Document>, query: &str) -> (Vec<Row>, usize, Option<Str
     }
     // The project's own symbols, before the built-ins.
     if let Some(doc) = doc {
-        let ql = q.to_lowercase();
         for v in symbols::project::project_symbols(doc) {
-            let Some(key) = v.key() else { continue };
-            if !ql.is_empty() && !v.def.name.to_lowercase().contains(&ql) && !key.to_lowercase().contains(&ql) {
-                continue;
-            }
+            let Some(key) = v.key().filter(|_| symbols::project::search_finds(v.def, &q)) else { continue };
             out.push(Row {
                 text: tr!(
                     "library.search.key_name_project_v_seq_symbol",
@@ -167,11 +163,8 @@ pub fn choices(p: &ecad_engine::Project, pick: &Pick) -> Vec<Choice> {
             let prefix = ecad_electrical::devices::prefix_for(doc, s);
             let mut found: Vec<(u8, u8, DeviceId, String)> = ecad_electrical::devices::json::devices(doc, None)
                 .into_iter()
-                // A contact is offered to devices that carry contacts, never to a motor or a lamp.
-                .filter(|c| {
-                    !matches!(s.kind, symbols::Kind::Contact { .. } | symbols::Kind::ChangeOver)
-                        || ecad_electrical::devices::placing::takes_contacts(doc, *c)
-                })
+                // Only a device that can have the symbol; any other is reached by its tag.
+                .filter(|c| ecad_electrical::devices::placing::belongs(doc, *c, s))
                 // A head is drawn again on a device by its tag (an additional main symbol), not offered here.
                 .filter(|c| !ecad_electrical::devices::placing::joins_as_additional(doc, *c, s))
                 .filter_map(|c| {

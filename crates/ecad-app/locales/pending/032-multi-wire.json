@@ -1,0 +1,44 @@
+{
+  "en": {
+    "shell.wire_set.three_phase": "3 phase",
+    "shell.wire_set.one_phase": "1 phase",
+    "shell.wire_set.two_at_least": "At least two wires are drawn",
+    "shell.wire_card.that_of_what_they_meet": "That of what they meet",
+    "shell.wire_card.add_a_new_one": "Add a new one…",
+    "shell.wire_card.name_of_the_new_one": "Name of the new potential",
+    "shell.wire_card.pick_one_n_fit": "Pick one: {n} fit",
+    "shell.wire_card.none_in_the_project": "None in project",
+    "shell.wire_card.drawn_without_until_picked": "With none picked, a wire is drawn without one.",
+    "shell.wire_card.from_the_potential": "From the potential",
+    "shell.wire_card.type_from_the_potential": "{name}, from the potential",
+    "shell.wire_card.potentials": "Potential's"
+  },
+  "fr": {
+    "shell.wire_set.three_phase": "Triphasé",
+    "shell.wire_set.one_phase": "Monophasé",
+    "shell.wire_set.two_at_least": "Au moins deux fils sont tracés",
+    "shell.wire_card.that_of_what_they_meet": "Celui de ce qu’ils rencontrent",
+    "shell.wire_card.add_a_new_one": "En ajouter un…",
+    "shell.wire_card.name_of_the_new_one": "Nom du nouveau potentiel",
+    "shell.wire_card.pick_one_n_fit": "À choisir : {n} conviennent",
+    "shell.wire_card.none_in_the_project": "Aucun au projet",
+    "shell.wire_card.drawn_without_until_picked": "Sans choix, le fil est tracé sans potentiel.",
+    "shell.wire_card.from_the_potential": "Selon le potentiel",
+    "shell.wire_card.type_from_the_potential": "{name}, selon le potentiel",
+    "shell.wire_card.potentials": "Du potentiel"
+  },
+  "de": {
+    "shell.wire_set.three_phase": "3-phasig",
+    "shell.wire_set.one_phase": "1-phasig",
+    "shell.wire_set.two_at_least": "Mindestens zwei Drähte werden gezeichnet",
+    "shell.wire_card.that_of_what_they_meet": "Das dessen, worauf sie treffen",
+    "shell.wire_card.add_a_new_one": "Neues hinzufügen…",
+    "shell.wire_card.name_of_the_new_one": "Name des neuen Potentials",
+    "shell.wire_card.pick_one_n_fit": "Wählen: {n} passen",
+    "shell.wire_card.none_in_the_project": "Keines vorhanden",
+    "shell.wire_card.drawn_without_until_picked": "Ohne Auswahl wird der Draht ohne Potential gezeichnet.",
+    "shell.wire_card.from_the_potential": "Vom Potential",
+    "shell.wire_card.type_from_the_potential": "{name}, vom Potential",
+    "shell.wire_card.potentials": "Vom Potential"
+  }
+}

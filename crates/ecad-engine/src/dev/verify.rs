@@ -164,9 +164,7 @@ pub fn verify_page_pending(
     // Device cross-references, derived the same way.
     let mut table_parts: BTreeMap<ecad_model::RepresentationId, Vec<_>> = BTreeMap::new();
     for part in crate::references::draw::devices::parts_on_page(doc, page) {
-        let mut e = crate::project::device_reference_entity(&draw, &part, Handle(0));
-        // A continuation's other-end text in Ink 2, as the page draws it.
-        crate::continuations::draw::colour(doc, &part, &mut e, colours);
+        let e = crate::project::device_reference_entity(&draw, &part, Handle(0));
         *fan_expected.entry(computed_key(&e)).or_default() += 1;
         if ecad_electrical::references::devices::classify::shows_contact_table(doc, part.rep) {
             table_parts.entry(part.rep).or_default().push(part.index);
@@ -175,6 +173,15 @@ pub fn verify_page_pending(
     // PLC slot frames, derived the same way.
     for part in crate::plc::draw::slot::parts_on_page(doc, page) {
         *fan_expected.entry(computed_key(&crate::project::device_reference_entity(&draw, &part, Handle(0)))).or_default() += 1;
+    }
+    // The overviews of PLC nodes, derived the same way: how many parts each has.
+    let mut overview_parts: Vec<(ecad_electrical::plc::drawn_overview::DrawnOverview, usize)> = Vec::new();
+    for o in ecad_electrical::plc::drawn_overview::on_page(doc, page) {
+        let parts = crate::plc::draw::sheets::node_overview(doc, &draw, page, o.node, o.at);
+        overview_parts.push((o, parts.len()));
+        for part in parts {
+            *fan_expected.entry(computed_key(&crate::pages::frame::entity(&part, Handle(0)))).or_default() += 1;
+        }
     }
     // Level ticks, derived the same way.
     for part in ecad_electrical::terminal_strips::terminal_blocks::level_ticks(doc, page, &labelled) {
@@ -284,11 +291,11 @@ pub fn verify_page_pending(
         {
             e.common.color = own.common.color;
         }
-        // A location box outline drawn in its location style reads back as its item;
+        // A location box outline drawn in its location style reads back as its item, and a slash in the cable line;
         // A wire route drawn in its wire type's line type and weight likewise.
         if let Some(Mapped::Item(id)) = map.get(e.handle)
             && doc.representation_of_item(id).is_some_and(|(_, r)| {
-                matches!(r.role, ecad_model::Role::LocationBox | ecad_model::Role::DeviceOutline)
+                matches!(r.role, ecad_model::Role::LocationBox | ecad_model::Role::DeviceOutline | ecad_model::Role::Slash)
                     || matches!(r.subject, ecad_model::Subject::Route(_))
             })
             && let Some(own) = doc.items().get(&id).and_then(|item| crate::convert::entity_for(doc, item, e.handle))
@@ -404,7 +411,10 @@ pub fn verify_page_pending(
         .filter(|(r, _, _)| ecad_electrical::wires::routes::route_item(doc, *r).is_some_and(|(_, i, _)| !hidden.contains(&i)))
         .partition(|(r, end, _)| strokes.iter().any(|s| (s.route, s.end) == (*r, *end)));
     let radius = ecad_electrical::defaults::wires::dot_radius(doc);
-    let dots: Vec<_> = dots.iter().map(|(r, _, at)| (*r, crate::project::dot_kind(*at, radius))).collect();
+    // And one where a line parts from a line it runs along.
+    let shown_line = |r| ecad_electrical::wires::routes::route_item(doc, r).is_some_and(|(_, i, _)| !hidden.contains(&i));
+    let parted = ecad_electrical::wires::parted::parted_on_page(doc, page, shown_line);
+    let dots: Vec<_> = dots.iter().chain(&parted).map(|(r, _, at)| (*r, crate::project::dot_kind(*at, radius))).collect();
     if dots_shown.len() != dots.len() || !dots_shown.iter().all(|d| dots.contains(d)) {
         problems.push("the T dots drawn differ from the T's of the document".into());
     }
@@ -526,6 +536,15 @@ pub fn verify_page_pending(
         let name = format!("{ECAD_PREFIX}{}{:032x}", crate::project::TABLE_GROUP, rep.0);
         if members.len() != parts.len() || groups.get(name.as_str()).is_none_or(|g| *g != members) {
             problems.push(format!("the contact table of representation {rep} is not grouped with exactly its parts"));
+        }
+    }
+    for (o, parts) in overview_parts {
+        wanted_groups += 1;
+        let drawn = (0u32..).take(parts).filter_map(|i| map.reference(o.rep, i));
+        let members: BTreeSet<Handle> = map.item(o.item).into_iter().chain(drawn).collect();
+        let name = format!("{ECAD_PREFIX}{}{:032x}", crate::project::OVERVIEW_GROUP, o.rep.0);
+        if members.len() != parts + 1 || groups.get(name.as_str()).is_none_or(|g| *g != members) {
+            problems.push(format!("the node's overview of representation {} is not grouped with exactly its parts", o.rep));
         }
     }
     let labels = panel_seen.iter().filter(|(of, parts)| matches!(of, crate::panel::draw::PanelObject::Label(_)) && **parts > 1);

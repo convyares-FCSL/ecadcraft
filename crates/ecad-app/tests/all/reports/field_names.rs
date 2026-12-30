@@ -58,7 +58,7 @@ fn printed(h: &mut H, form: &str) -> (Vec<String>, String, Vec<String>) {
 #[test]
 fn a_parts_fields_have_the_same_names_wherever_they_show() {
     let (_tmp, mut h, _) = demo("field-names");
-    let part = ["Description", "Manufacturer", "Manufacturer Part No", "Supplier", "Supplier Part No", "Qty", "Pack size"];
+    let part = ["Description", "Manufacturer", "Manufacturer Part No", "Supplier", "Supplier Part No"];
     run(&mut h, "report", crate::common::parts_list_with(&["supplier", "supplier_part_no"]));
 
     // Project ▸ Devices: the list's columns, and the picked device's part.
@@ -66,7 +66,14 @@ fn a_parts_fields_have_the_same_names_wherever_they_show() {
     h.state_mut().show_project_tab(ListsView::Devices);
     h.run_steps(4);
     h.state_mut().show_device_row(k);
+    h.set_size(eframe::egui::vec2(1920.0, 1600.0));
+    h.run_steps(6);
+    super::part_lines::more(&mut h, 0);
     has(&words(&mut h, "Devices"), "Devices", &[&["Tag"][..], &part[..]].concat());
+
+    // The Parts list, with how many the device takes beside it.
+    super::part_lines::in_parts_list(&mut h, "CT-9A-24VDC");
+    has(&words(&mut h, "Parts list"), "Parts list", &["Qty", "Unit", "Pack size"]);
 
     // A cable's own part.
     h.state_mut().show_project_tab(ListsView::Cables);

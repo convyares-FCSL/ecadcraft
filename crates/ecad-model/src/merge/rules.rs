@@ -69,6 +69,7 @@ pub(super) fn references(m: &Document, obj: Obj) -> Vec<(Obj, Use)> {
         }
         Obj::Cable(c) => {
             if let Some(c) = m.cables.get(&c) {
+                out.extend(c.cores.iter().filter_map(|x| Some((Obj::Route(x.line?), Use::Member))));
                 out.extend(c.cores.iter().filter_map(|x| match x.position {
                     CorePosition::Wire(w) => Some((Obj::Wire(w), Use::Member)),
                     CorePosition::Route { route, .. } => Some((Obj::Route(route), Use::Member)),
@@ -214,7 +215,7 @@ pub(super) fn drop_use(m: &mut Document, x: Obj, y: Obj, how: Use, check: &mut B
         }
         (Obj::Cable(c), Use::Member) => match (m.cables.get_mut(&c), y) {
             (Some(c), Obj::Wire(w)) => off_line(&mut c.cores, |mm| mm.wire() == Some(w)),
-            (Some(c), Obj::Route(r)) => off_line(&mut c.cores, |mm| mm.route() == Some(r)),
+            (Some(c), Obj::Route(r)) => off_line(&mut c.cores, |mm| mm.drawn_on() == Some(r)),
             _ => {}
         },
         (Obj::Page(p), Use::PageFolder) => {

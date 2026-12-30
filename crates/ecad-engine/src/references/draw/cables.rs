@@ -22,22 +22,25 @@ pub(crate) fn run_slash_continue(
     found: &ecad_electrical::cables::slash::Crossings,
 ) -> Result<crate::cables::commands::CableslashReply, ecad_electrical::CmdError> {
     let doc = p.ledger.document();
-    let crossed: Vec<ecad_model::CorePosition> = found.members.iter().map(|m| m.position).collect();
-    let plan = ecad_electrical::references::cables::plan_slash_continue(doc, cable, &crossed)?;
+    let plan = ecad_electrical::references::cables::plan_slash_continue(doc, cable, &found.members)?;
     let mut ops = plan.ops;
     let (shows, plan) = (plan.shows, plan.crossed);
     let style = crate::commands::plain_style(p);
     let (item, rep, drawn) = ecad_electrical::cables::commands::draw::draw_slash(&mut p.ids, page, style, cable, from, to, shows);
     ops.extend(drawn);
-    p.apply_edit(pg, "cableslash", "Cable slash", ops)?;
+    p.apply_edit(pg, "cableslash", "Cable", ops)?;
+    let members = ecad_electrical::cables::slash::placed(p.ledger.document(), &found.members);
+    let wire = |i: usize| members.get(i).map(|m| m.position);
     Ok(crate::cables::commands::CableslashReply::Continued {
         cable,
         item,
         representation: rep,
-        wires: plan.iter().filter_map(|w| w.position.wire()).collect(),
+        wires: members.iter().filter_map(|m| m.position.wire()).collect(),
         cores: plan
             .iter()
-            .map(|w| crate::cables::commands::CrossedCore { wire: w.position.wire(), route: w.position.route(), core: w.core.clone() })
+            .enumerate()
+            .map(|(i, w)| (wire(i).unwrap_or(w.position), w))
+            .map(|(at, w)| crate::cables::commands::CrossedCore { wire: at.wire(), route: at.route(), core: w.core.clone() })
             .collect(),
         ignored: found.ignored.iter().map(|(i, _)| *i).collect(),
         touched: found.touched.clone(),

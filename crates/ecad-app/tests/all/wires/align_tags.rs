@@ -16,14 +16,17 @@ fn labels(h: &mut H, page: PageId) -> Vec<WireLabel> {
     ecad_engine::wires::draw::labels_on_page(&doc(h), page)
 }
 
-/// The numbers of the three supply lines above the breaker, on page 2; the first moved down its wire.
+/// The numbers of the three supply lines above the breaker, on page 2; the first moved down its wire, below the middle and whole
+/// beside it, where the others have room too.
 fn three(h: &mut H) -> (PageId, [WireLabel; 3]) {
     let page = doc(h).page_order()[1];
     h.state_mut().show_page(page).unwrap();
     h.run_steps(5);
     let find = |h: &mut H| ["L1-02", "L2-02", "L3-02"].map(|n| labels(h, page).into_iter().find(|l| l.text.starts_with(n)).unwrap());
     let l = find(h);
-    run(h, "textplace", json!({"kind": "wire_label", "representation": l[0].rep, "at": [l[0].at.x, l[0].at.y - 4.0]}));
+    let points = l[0].route(&doc(h)).unwrap().points.clone();
+    let down = points.iter().map(|p| p.y).sum::<f64>() / points.len() as f64 - 4.0;
+    run(h, "textplace", json!({"kind": "wire_label", "representation": l[0].rep, "at": [l[0].at.x, down]}));
     let l = find(h);
     run(h, "zoom", json!({"mode": "window", "p1": [l[1].at.x - 80.0, l[1].at.y - 45.0], "p2": [l[1].at.x + 80.0, l[1].at.y + 45.0]}));
     (page, l)

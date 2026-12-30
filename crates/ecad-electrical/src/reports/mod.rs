@@ -424,19 +424,15 @@ pub struct WireRow {
     /// The colour as stored (IEC code or free text); the table writes it in the colour style.
     pub colour: Option<String>,
     pub potential: Option<String>,
-    /// Its wire type (ID and name), and whether its colour and cross-section are
-    /// its own (overriding the wire type's).
+    /// Its wire type (ID and name).
     pub wire_type: Option<(ecad_model::StyleRef, String)>,
-    pub colour_own: bool,
-    pub cross_section_own: bool,
-    /// What it buys, when its wire type has a part number; none for a cable's core.
+    /// Where its type, its colour and its cross-section come from; none for one it does not have, and for a cable's core.
+    pub taken: [Option<crate::styles::wire::WireFrom>; 3],
+    /// What it buys, when its wire type has part numbers; none for a cable's core.
     pub part: Option<supply::WirePart>,
-    /// The wire type whose part is of its size and colour ([`crate::styles::wire::WireDraws::bought_as`]); none for a cable's
-    /// core.
-    pub bought_as: Option<ecad_model::StyleRef>,
     /// Its run length as typed.
     pub length: Option<Qty>,
-    /// The ferrule of its size that a wire type names, by its part number, else what else is known of it; none for a cable's core.
+    /// The ferrule its wire type gives its size, by its part number, else what else is known of it; none for a cable's core.
     pub ferrule: Option<String>,
     /// The cable it is a core of, the terminal strip it is a wire bridge of or the busbar it is a run of.
     pub cable: String,
@@ -471,9 +467,10 @@ pub struct CableRow {
     /// Its type is values typed for it alone (**Custom**): nothing asks for the ones left blank.
     pub custom: bool,
     pub cores: usize,
+    /// Each end's locations; none while a device there has none.
     pub from_location: Option<String>,
     pub to_location: Option<String>,
-    /// Why From/To is `?`, if it is.
+    /// Why one of them is `?`, if it is.
     pub location_reason: Option<String>,
     pub manufacturer: Option<String>,
     /// Its own description, else its part line's (its own or its cable type's).
@@ -497,7 +494,7 @@ pub struct CableRow {
     pub tails: Vec<WireId>,
     /// Per member, whether its wire runs From-last (its end B is the cable's From end).
     pub reversed: Vec<bool>,
-    /// The devices and strips at its cores' ends in its From and To locations.
+    /// The devices and strips at its cores' From and To ends, with or without a location.
     pub from_devices: Vec<String>,
     pub to_devices: Vec<String>,
     /// Whether it is drawn (it has members or a representation); a cable built in

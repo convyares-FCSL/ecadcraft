@@ -21,10 +21,11 @@ motor control panel ([how to write it](#install-and-run)), with **Open project�
   actions, and at the right agent access, the light and dark switch, **Settings** and **?** (help).
 - **Ribbon:** at its left the **Workspace** tile: click it to change between **Draw**, **Devices**, **Terminals**, **PLC**,
   **Wiring**, **Panels**, **Calculations**, **Library** and **Release** (Ctrl+1 to Ctrl+9). Beside it are the workspace's
-  tabs, in Draw **Schematic**, **Pages**, **Check** and **View**, and the buttons of the open tab in named groups. A group
-  name with a small arrow opens a panel with the rest of the group.
-- **Left of the page:** the **Browser** (the pages), **Devices**, **Symbol library** and **History** panels.
-- **Right of the page:** the **Page**, **Device**, **Symbol** and **Checks** panels, about what is selected. A click on a
+  tabs, and the buttons of the open tab in named groups. In Draw **Home** has what you use all day, and **Place**, **Wire**,
+  **Cable**, **Number**, **Modify** and **Annotate** have everything of their kind; then **Pages**, **Check** and **View**.
+  A group name with a small arrow opens a panel with the rest of the group.
+- **Left of the page:** the **Page browser**, **Device browser**, **Symbol library** and **History** panels.
+- **Right of the page:** **Page properties**, **Device properties**, **Symbol properties** and **Check**, about what is selected, and **Agent**. A click on a
   panel's header opens or closes it. `]` folds the panels on the right, `[` those on the left.
 - **Bottom bar:** the save state, the revision and the checks, the pages (‹ ›, **+**), the **Filters**, **Grid**, **Snap**,
   **Ortho** and **Points** switches, and the sheet view (standard, sheet size, theme, Fit and zoom).
@@ -33,22 +34,23 @@ motor control panel ([how to write it](#install-and-run)), with **Open project�
 
 ## First drawing
 
-![The symbol picker with coil typed in it](../images/guides/quick-start-picker.png)
+![The Symbol library with coil typed in its search](../images/guides/quick-start-symbol-library.png)
 
-1. **Place a coil.** Press **Device** on the ribbon (Draw ▸ Schematic ▸ Place), or **A**. The picker opens at the top left.
-   Type `coil` and click the **Contactor / relay coil** tile. The picker folds to a small box that says `as -K01`. Click on
+1. **Place a coil.** Press **Device** on the ribbon (Draw ▸ Home), or **A**. The **Symbol library** opens at the left.
+   Type `coil` and click the **Contactor / relay coil** tile. **Device properties** at the right says what it will be: `-K01`. Click on
    the page to place it; press Esc when done, or each further click places another.
 2. **Place a contact of the same device.** Press **Device** again, type `no` and click the **NO contact** tile: it would be
-   a new device, `as -K02`. Press **P** to open the picker again. It now lists the devices the contact can join: click
+   a new device, `-K02`. Under **Place as**, Device properties lists the devices the contact can join: click
    `-K01`, then click beside the coil. Both symbols show `-K01`, and a small table under the coil says where the contact is.
 3. **Place a second device**: press **Device**, type `push`, click **Push button, NO** and click above the coil. It is `-S01`.
 4. **Wire them.** Press **W**. Move onto the lower connection point of the push button: a ring and its
    name show before you click. Click, click where the wire should bend, then click the upper connection
-   point of the coil. The wire is finished, and the next wire starts at that point; Esc ends the tool. The wire has no
+   point of the coil. The wire is finished, and the next wire starts at that point; Esc drops that start, and
+   Esc again ends the tool. The wire has no
    number yet: **Number wires** gives it one ([Wire numbers](wires.md#wire-numbers)).
 5. **Look.** With no tool running, rest the pointer on the wire or a connection point: a tooltip
    names it and what it is connected to. Hovering changes nothing.
-6. **Turn.** While a symbol is on the pointer, **Rotate** in the line over the page turns it by 90°. One that is placed: click
+6. **Turn.** While a symbol is on the pointer, **Rotate** in Device properties turns it by 90°. One that is placed: click
    it, press **R**, click the point to turn it about, type `90` and press Enter.
 7. **Move and undo.** Click the coil, press **M**, click a point on it and then where that point goes: the wire
    end follows. [Move, turn, copy, delete](drawing.md#move-turn-copy-delete) has the other ways. Ctrl+Z undoes, Ctrl+Y redoes.

@@ -96,6 +96,7 @@ impl Fixture {
                     not_used: false,
                     heading: None,
                     seat: None,
+                    test_pulse: None,
                     role: None,
                 },
             },
@@ -111,6 +112,7 @@ impl Fixture {
                     not_used: false,
                     heading: None,
                     seat: None,
+                    test_pulse: None,
                     role: None,
                 },
             },
@@ -281,7 +283,7 @@ pub(crate) fn fixture() -> Fixture {
     let screened: CableId = f.ids.fresh();
     let drain = Core { purpose: ecad_model::Purpose::Drain, ..Core::unplaced(ecad_model::CoreLabel::new("SLD").ok()) };
     // A slash across the wire, with the core it shows.
-    let core = Core::on_wire(w, ecad_model::CoreLabel::new("1").ok());
+    let core = Core { line: Some(route), ..Core::on_wire(w, ecad_model::CoreLabel::new("1").ok()) };
     let shows = Form::Slash { cores: [core.id].into() };
     let (slash, slash_rep): (ItemId, RepresentationId) = (f.ids.fresh(), f.ids.fresh());
     f.commit(
@@ -369,6 +371,7 @@ pub(crate) fn fixture() -> Fixture {
                 not_used: false,
                 heading: None,
                 seat: None,
+                test_pulse: None,
                 role: None,
             },
         }],
@@ -393,14 +396,78 @@ pub(crate) fn fixture() -> Fixture {
     f.commit("Text places", vec![Op::ModifyRepresentation { id: rid, before, after }]);
     // A location box whose label runs up its right edge.
     let boxed: ecad_model::AidId = f.ids.fresh();
-    let label = ecad_model::BoxLabel { anchor: Compass8::E, rotation: ecad_model::TextTurn::Quarter };
+    let label = ecad_model::BoxLabel { anchor: Compass8::E, rotation: ecad_model::TextTurn::Quarter, outside: false };
     let values =
         ecad_model::LocationBox { label: Some(label), shows: Some(ecad_model::objects::aid::BoxShows::Tag), ..ecad_model::LocationBox::default() };
     f.commit("Location box label", vec![Op::CreateAid { id: boxed, aid: ecad_model::Aid::Box(values) }]);
-    // The outline of a device.
+    // The outline of a device, and in the same step:
     let outline = ecad_model::objects::aid::DeviceOutline { device: c1, label: Some(label) };
     let outlined: ecad_model::AidId = f.ids.fresh();
-    f.commit("Device outline", vec![Op::CreateAid { id: outlined, aid: ecad_model::Aid::Outline(outline) }]);
+    // A PLC node's overview, one point on the page.
+    let (shown, overview, corner): (ecad_model::AidId, ecad_model::RepresentationId, ecad_model::ItemId) =
+        (f.ids.fresh(), f.ids.fresh(), f.ids.fresh());
+    let of_symbol = f.ledger.document().representations().get(&rid).and_then(|r| f.ledger.document().items().get(r.items.first()?)).unwrap();
+    let point = ecad_model::ItemKind::Primitive(ecad_model::Primitive::Point { at: Pt::new(30.0, 250.0) });
+    let point = ecad_model::Item::new(of_symbol.page, of_symbol.style.clone(), point);
+    let leads_point = point.clone();
+    let drawn = ecad_model::Representation {
+        texts: Default::default(),
+        description: None,
+        subject: Subject::Aid(shown),
+        page: point.page,
+        form: Form::Drawn,
+        role: ecad_model::Role::NodeOverview,
+        items: vec![corner],
+        connection_points: Default::default(),
+        locked: false,
+    };
+    // A cable's reference end, with where it leads.
+    let (leads, leads_at): (ecad_model::RepresentationId, ecad_model::ItemId) = (f.ids.fresh(), f.ids.fresh());
+    let of = *f.ledger.document().cables().keys().next().expect("a cable");
+    let end = ecad_model::Representation {
+        description: Some("TO PSU".parse().unwrap()),
+        subject: Subject::Cable(of),
+        form: Form::CableEnd { direction: ecad_model::objects::aid::ReferenceDirection::To, link: None },
+        role: ecad_model::Role::Reference,
+        items: vec![leads_at],
+        ..drawn.clone()
+    };
+    // Two reference arrows joined with each other.
+    let ends: [ecad_model::AidId; 2] = [f.ids.fresh(), f.ids.fresh()];
+    let arrow = |direction, link| ecad_model::Aid::Continuation { name: None, caption: None, direction: Some(direction), link: Some(link) };
+    use ecad_model::objects::aid::ReferenceDirection::{From, To};
+    let text = |object, key, value: &str| Op::SetProperty { object, key, before: None, after: Some(value.into()) };
+    // The symbol of one, with a slot for each of its three texts.
+    let head: DefinitionId = f.ids.fresh();
+    let slots = ecad_model::SlotText::ARROW.map(|text| ecad_model::TextSlot {
+        text,
+        at: Pt::new(-0.75, 0.0),
+        h: Default::default(),
+        v: Default::default(),
+        rotation: Default::default(),
+    });
+    let symbol = ecad_model::Definition {
+        texts: slots.to_vec(),
+        defaults: ecad_model::SymbolDefaults { family: Some(ecad_model::SymbolFamily::References), ..Default::default() },
+        ..ecad_model::Definition::new("Our arrow".parse().unwrap())
+    };
+    f.commit(
+        "Device outline, node overview and linked references",
+        vec![
+            Op::CreateAid { id: outlined, aid: ecad_model::Aid::Outline(outline) },
+            Op::CreateAid { id: shown, aid: ecad_model::Aid::Overview(ecad_model::NodeOverview { node: c1 }) },
+            Op::AddItem { id: corner, item: point },
+            Op::LinkRepresentation { id: overview, rep: drawn },
+            Op::AddItem { id: leads_at, item: leads_point },
+            Op::LinkRepresentation { id: leads, rep: end },
+            // How far the texts of one symbol stand off, and a user field shown there.
+            text(ObjectRef::Device(c1), ecad_model::registry::symbol_key("text.offset", rid), "4"),
+            text(ObjectRef::Device(c1), ecad_model::registry::symbol_key("text.user_1.show", rid), "yes"),
+            Op::CreateAid { id: ends[0], aid: arrow(To, ends[1]) },
+            Op::CreateAid { id: ends[1], aid: arrow(From, ends[0]) },
+            Op::EmbedDefinition { id: head, definition: symbol },
+        ],
+    );
     // A sub-part: a device named by its parent, with no tag of its own.
     let sub: DeviceId = f.ids.fresh();
     let part_of = ecad_model::objects::sub_part::PartOf { device: c1, name: ecad_model::objects::sub_part::sub_name("X01").unwrap() };
@@ -471,16 +538,17 @@ pub(crate) fn fixture() -> Fixture {
     let inline = ecad_model::objects::styles::StyleRecord::new(
         "Inline labels",
         ecad_model::objects::styles::StyleBody::Wire(ecad_model::objects::styles::wire::WireType {
-            label_form: Some(ecad_model::objects::styles::wire::RouteLabelForm::Inline),
+            look: ecad_model::objects::styles::wire::LineLook {
+                label_form: Some(ecad_model::objects::styles::wire::RouteLabelForm::Inline),
+                ..Default::default()
+            },
+            // Two sizes, one of them AWG: every figure of a size, and its ferrule.
+            rated_voltage: ecad_model::objects::styles::cable::CableVoltage::parse("300/500 V"),
+            amps_are: Some(ecad_model::objects::styles::wire::AmpsAre::Continuous),
+            sizes: wire_sizes(),
             // On the BOM, and sold in reels.
             pack_size: ecad_model::objects::bom::PackSizes::parse("25, 100").unwrap(),
             on_bom: Some(true),
-            ferrule: Some(ecad_model::objects::parts::PartLine {
-                manufacturer: Some("Crimp Works".parse().unwrap()),
-                manufacturer_part_no: Some("FE-05".parse().unwrap()),
-                pack_size: ecad_model::objects::bom::PackSizes::parse("100").unwrap(),
-                ..Default::default()
-            }),
             ..Default::default()
         }),
     );
@@ -612,7 +680,7 @@ pub(crate) fn fixture() -> Fixture {
             },
         ],
     );
-    // An additional main symbol of c1: its symbol drawn again, showing its point A1 there, with a description.
+    // An additional main symbol of c1: its symbol drawn again, showing its point A1 there.
     let (extra_rep, extra_item): (ecad_model::RepresentationId, ecad_model::ItemId) = (f.ids.fresh(), f.ids.fresh());
     let (instance, main) = {
         let doc = f.ledger.document();
@@ -634,7 +702,7 @@ pub(crate) fn fixture() -> Fixture {
                     items: vec![extra_item],
                     connection_points: [(t1[0], Pt::new(0.0, 0.0))].into_iter().collect(),
                     texts: Default::default(),
-                    description: Some("Kills supply 1".parse().unwrap()),
+                    description: None,
                     ..main
                 },
             },
@@ -692,6 +760,7 @@ pub(crate) fn fixture() -> Fixture {
                 not_used: false,
                 heading: None,
                 seat: None,
+                test_pulse: None,
                 role: None,
             },
         });
@@ -949,6 +1018,7 @@ pub(crate) fn fixture() -> Fixture {
                     not_used: false,
                     heading: None,
                     seat: None,
+                    test_pulse: None,
                     role: None,
                 },
             });
@@ -1167,6 +1237,11 @@ fn device_types(f: &mut Fixture) -> Vec<Op> {
                 c.signal = Some(Signal::AnalogIn(AnalogSignal::ThermocoupleK));
                 c.range = SignalRange::parse("-50..1200 °C").ok();
                 c.safety = Some(ChannelSafety::Standard);
+                c.test_pulse = Some(ecad_model::objects::test_pulse::PointPulse {
+                    pulse_use: ecad_model::objects::test_pulse::PulseUse::Gives,
+                    name: "T1".parse().unwrap(),
+                    from: None,
+                });
             });
             m.edit_channel(2, |c| c.not_used = true);
             DeviceType::PlcSlot(m)
@@ -1602,6 +1677,11 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
         polarity: Some(Polarity::Plus),
         not_used: true,
         seat: Seat::new(DeviceEdge::Bottom, 2, 3),
+        test_pulse: Some(ecad_model::objects::test_pulse::PointPulse {
+            pulse_use: ecad_model::objects::test_pulse::PulseUse::Expects,
+            name: "T1".parse().unwrap(),
+            from: Some(placed),
+        }),
         ..point_before.clone()
     };
     let settings_before = doc.settings().clone();
@@ -1613,8 +1693,14 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
     if let Some(p) = settings.wiring.potentials.iter_mut().find(|p| p.name.as_str() == "24V") {
         p.fed_by = Some(placed);
         p.description = ecad_model::connectivity::wiring::PotentialText::new("Valves, after the relay").ok();
+        p.wire_type = Some(ecad_model::StyleRef::Own(0x1abe1));
+        p.colours = ecad_model::objects::wire::Colours::parse("BU");
+        p.smallest_size = ecad_model::objects::wire::WireSize::parse("0.5");
+        p.look.line_type = Some(ecad_model::objects::styles::wire::LineType::Dashed);
+        p.test_pulse = Some(ecad_model::objects::test_pulse::TestPulse { name: "T2".parse().unwrap(), from: Some(placed) });
     }
     settings.busbar_prefix = ecad_model::naming::prefix::TagPrefix::stored("WS");
+    settings.letter_words.extend(ecad_model::naming::prefix::TagPrefix::stored("K").map(|k| (k, "Contactors and relays".parse().unwrap())));
     let sized = Device {
         datasheet: Box::new(Datasheet {
             size: Some(ecad_model::objects::panel::DeviceSize::new(45.0, 90.0, None)),
@@ -2064,4 +2150,32 @@ pub(crate) fn chunk_json(body: &[u8]) -> String {
 pub(crate) fn chunk_of_json(text: &str) -> Vec<u8> {
     let value: serde_json::Value = serde_json::from_str(text).unwrap();
     ecad_file::compact::write(&value, &mut ecad_file::compact::Names::default(), 0).unwrap()
+}
+
+/// Two sizes of a wire type, with every figure a size can have.
+fn wire_sizes() -> ecad_model::objects::styles::wire_sizes::WireSizes {
+    use ecad_model::geometry::units::{Amps, KgPerKm, Mm, OhmsPerKm};
+    use ecad_model::objects::styles::wire_sizes::{SizeColour, SizeLine, WireSizes};
+    use ecad_model::objects::wire::{Colours, WireSize};
+    let colour = |c: &str, no: &str| SizeColour { colours: Colours::parse(c).unwrap(), manufacturer_part_no: Some(no.parse().unwrap()) };
+    let mut all = WireSizes::default();
+    all.put(SizeLine {
+        colours: vec![colour("BU", "W-05-BU"), colour("BK", "W-05-BK")],
+        amps: Some(Amps(5.0)),
+        resistance: Some(OhmsPerKm(39.0)),
+        outside_diameter: Some(Mm(2.1)),
+        weight: Some(KgPerKm(9.0)),
+        copper: Some(KgPerKm(4.8)),
+        ferrule: Some(ecad_model::objects::parts::PartLine {
+            manufacturer: Some("Crimp Works".parse().unwrap()),
+            manufacturer_part_no: Some("FE-05".parse().unwrap()),
+            wire_sizes: ecad_model::objects::wire_range::WireRange::parse("0.5-1, 20-18 AWG"),
+            pack_size: ecad_model::objects::bom::PackSizes::parse("100").unwrap(),
+            ..Default::default()
+        }),
+        ..SizeLine::new(WireSize::parse("0.5").unwrap())
+    })
+    .unwrap();
+    all.put(SizeLine::new(WireSize::parse("14 AWG").unwrap())).unwrap();
+    all
 }

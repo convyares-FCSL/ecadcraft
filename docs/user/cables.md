@@ -8,13 +8,29 @@ are in [Terminal strips](terminal-strips.md) and [Reports](reports.md).
 
 ## Make a cable with a slash
 
-1. Press **C** (or **Cable** under Draw ▸ Schematic ▸ **Cable**). The prompt says
-   `Specify first point of cable slash or [Cable]:`.
+1. Press **C** (or **Cable** in Draw ▸ Home). The prompt says
+   `Specify first point of cable line`. The tool's [card](drawing.md#the-tool-card) offers the cable: **New cable**, or one that is there already.
 2. Click on one side of the wires and move across them. Before the second click a ring marks each
    wire the slash takes and the intent line counts them (`-> 3 wires, 1 other object ignored`).
    Nothing is written yet.
-3. Click. The cable is made with those wires as its cores; the slash stays, in the wire colour,
-   with a small dot on each wire it holds.
+3. Click. The cable is on the page as it will be drawn, and the card asks what it is:
+   - **Name**: the next free tag stands there. Type another in the card, or straight over the page.
+   - **Cable type**: one of the project's, or **New type…** and its name, such as `H07RN-F 4G1.5`, whose cores are read from it.
+   - **Length**, in metres.
+   - The cores, each with its colour and its wire. They take the wires in the order the slash crosses them. Pick another
+     wire for a core and the two cores change places. A core over is **Spare**.
+4. Press **Enter**. The cable is made with those wires as its cores; the slash stays, with a small dot on each wire it
+   holds. **Cancel** or Esc takes it away again and nothing is written.
+
+What cannot be so is said under its box, and the card stays open: a name another cable or device has, a cable type with fewer
+cores than wires crossed.
+
+**Don't ask again** in the card draws every cable from then on with the next tag, with no question. It is kept for you, not
+in the project: **Settings ▸ Appearance ▸ Placing symbols ▸ Ask about a cable as it is drawn** turns the question on again.
+
+**The line of a cable is dashed**: its slash, and the trunk of a cable drawn as a fan, on screen, in print, in the PDF and in
+a DXF. Its cores stay solid. Settings ▸ Wires and cables ▸ **Cable line** (`wiring.cable_line`, `dashed` or
+`continuous`) makes it solid for the project. The bar of a cable on a terminal strip's page is always solid.
 
 New cables are tagged `-W01`, `-W02`… (devices and cables share one set of tags). Undo removes the
 slash, its dots and the cable in one step.
@@ -27,10 +43,11 @@ them, from its first point; the order means nothing else. A line with no wire ye
 too: its core moves onto the wire when the line is finished.
 
 **One cable per wire.** A slash across a wire already in a cable is refused: `Wire … is already in
-cable …; a wire can be in only one cable.` The prompt stays, so you can try another point.
+cable …; a wire can be in only one cable. For another cable, draw a second line beside it.` The prompt stays, so you can try
+another point. The second line, straight between the same two points, takes the other cable: [Cables side by side](#cables-side-by-side).
 
 **An existing cable.** Type `C` (Cable) at the prompt, then a cable's tag, or Enter for **New**:
-the slash then assigns that cable. While the tool runs, the Device panel lists **New cable**, the
+the slash then assigns that cable. While the tool runs, Device properties lists **New cable**, the
 cables not drawn yet, and the drawn cables. A slash with a drawn cable's tag shows that cable again, on
 any page and as often as you need it on one page: the wires it crosses that are already the cable's
 cores are shown again, and wires in no cable become new cores of it (the next spare cores of its offer,
@@ -40,7 +57,8 @@ signal cores on another. Each slash keeps its own list of the cores it shows
 spare cores, is refused and nothing is changed.
 
 Typed: `cableslash {"from":[28,-3],"to":[32,18]}`, with `"tag":"-W1"` to name it or
-`"cable":"-W01"` to assign an existing cable.
+`"cable":"-W01"` to assign an existing cable. A new cable takes `"cable_type":"H07RN-F 4G1.5"`, `"length":12.5` and
+`"cores":["1","2","GNYE"]`, the core of each wire in the order the slash crosses them, in the same call. Typed, nothing is asked.
 
 ## Work with a cable
 
@@ -63,7 +81,7 @@ Right-click the slash for the cable's wheel:
   that core. By keyboard, Tab and the arrows walk the list: Right goes into a cable's cores, Left comes back and Enter
   picks. A core marked **Spare** is left open on purpose: it is never
   offered and no wire takes it. A cable with no core to take is listed but can't be picked. A
-  click on the slot itself makes a new cable with the wire. With several wires picked, **Add to cable** in the panel of the ribbon's **Cable** asks for the
+  click on the slot itself makes a new cable with the wire. With several wires picked, **Add to cable** in Draw ▸ Cable asks for the
   tag: that of a cable there is, or a new one. Typed: `cableadd {"wires":["<id>"]}`, with `"cable":"<id>"` for a cable that exists and
   `"cores":["3"]` for the core each wire takes.
 - **Take a wire off:** **Take off cable** on its wheel, where **Add to cable** stands for a wire in no cable; also in Ctrl+Space. The wire,
@@ -106,11 +124,27 @@ whose core runs there, also beyond an arrow. A line drawn past the joint in one 
 moves along its own part. The short piece from the joint down to the pin belongs to both cables, and has no label of its own when it is part of
 a longer line; drawn as a line by itself, it names one of the two. A slash takes the core that runs where it crosses the line.
 
-**What it cannot list:** a net has one wire fewer than its points. Where two cables' cores both run between the same two of its
-points, or cables join its points in a ring, one of the cores is listed to another point of the net, or its cable is refused there. Checks says which: [Line missing from the wire list](checks/cables.md#line-missing-from-the-wire-list).
-
 Moving the end of a core's line onto another connection point keeps the core on that line, also where a drain lands on
 it.
+
+## Cables side by side
+
+Two cables can run between the same two points, such as two screens from shell -X01:2 to shell -X02:2, and cables can join their
+points in a ring. Draw a line for each core and slash each line with its own cable. Each core then has a line of its own in the wire
+list, the cable schedule and the connector and terminal reports, with its own two ends, cable, core and length. The wires share
+their net, so they have the same number, unless the project numbers each wire by itself. A terminal or pin counts them all: two
+screens on one shell are two wires on it.
+
+- **One line, one cable.** A second cable's slash on a line that has one is refused. Draw a second line beside it.
+- **Two lines with no cable on them** are one wire, however often they are drawn. A wire of its own comes with a cable's core.
+- **Erase a core's line** and that core comes off its wire. It stays in its cable, not placed, and the other cable's core stays as it
+  was. Undo gives both back.
+- **Move, bend or join the line**, and the core stays on it. A terminal put on the line parts it: the core stays on the piece its slash
+  crosses, and the other piece is a wire of its own.
+- **A core put on a wire by name**, typed or from a list, has no line of its own. Two of those between the same points cannot be told
+  apart by the drawing; slash their lines.
+
+What still has no line in the list is named by Checks: [Line missing from the wire list](checks/cables.md#line-missing-from-the-wire-list).
 
 ## Screen, pairs and length
 
@@ -145,7 +179,7 @@ no slash, or in traditional view. Each is a library symbol (**Twisted pair** and
 the Symbol library), drawn on the cable and never a device: it has no connection points, so the cores, their nets and
 the wire list stay exactly as they were, and the cores still list under the cable.
 
-- **Draw one:** pick **Twist or screen mark** in the panel under the ribbon's **Cable** (or **Twisted pair** or **Cable screen** in the Symbol
+- **Draw one:** pick **Twist or screen** in Draw ▸ Cable (or **Twisted pair** or **Cable screen** in the Symbol
   library, or Ctrl+Space ▸ **Cable mark**), then click
   between the two cores. **Twist**, **Screen** and **All cores** at the prompt switch between them; the tool stays on
   until Enter.
@@ -398,7 +432,7 @@ with one core. A device with no location is not judged.
 
 Among the rows ([Checks](checks.md)): **Two cables share a tag**, **More cores used than the cable
 offers**, **Core used by two wires**, **Cables without a core count**, **Cable reference with no
-other end**, **Drain core on a cable with no shield**, **Cable slash does not meet a core it shows**, **Cable cores do not run between the same two places**, a cable not in the drawing yet (Note), a core not assigned, a core landed at one end
+other end**, **Drain core on a cable with no shield**, **Cable line does not meet a core it shows**, **Cable cores do not run between the same two places**, a cable not in the drawing yet (Note), a core not assigned, a core landed at one end
 only, a drawn end no gland type suits and a gland that does not suit its cable (with **Set gland**), and **Style not found** for a cable whose
 type is not in the project.
 

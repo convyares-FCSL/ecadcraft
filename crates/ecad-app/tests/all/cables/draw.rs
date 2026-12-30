@@ -441,6 +441,8 @@ fn moved_join_reference_screenshot() {
     assert_eq!(r["at"], json!([22.5, 15.0]), "clamped to the top core");
     let r = h.state_mut().cad.run("cablefan", json!({"cable": cable, "end": "B", "at": [97.5, -100]})).unwrap();
     assert_eq!(r["at"], json!([97.5, 0.0]), "clamped to the bottom core");
+    // Solid: the places looked at are where the trunk joins, never a gap between two dashes.
+    h.state_mut().cad.run("setdefault", json!({"key": "wiring.cable_line", "value": "continuous"})).unwrap();
     assert!(h.state_mut().zoom_to_drawing(), "zoom to the drawing");
     let away = screen(&h, 60.0, 45.0);
     pointer_to(&mut h, away);

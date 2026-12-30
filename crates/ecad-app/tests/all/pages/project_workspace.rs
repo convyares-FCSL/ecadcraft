@@ -6,7 +6,6 @@
 
 use crate::common::ById;
 use ecad_app::shell::app::App;
-use ecad_app::shell::state::RightTab;
 use ecad_app::shell::{ListsView, Slots};
 use ecad_app::workspace::frame;
 use ecad_widgets::table::TableSource;
@@ -128,7 +127,6 @@ fn a_selected_row_opens_the_right_panel_on_it() {
     h.state_mut().dialogs.reports.as_mut().unwrap().wires.table.selection.set([k]);
     h.run_steps(4);
     assert!(h.state().card_is_open(ecad_app::shell::cards::Card::Device), "the panel opened");
-    assert_eq!(h.state().shell.state.right_tab, RightTab::Device);
     assert!(h.query_by_label_contains(&format!("Number: {number}")).is_some(), "the wire's number in the panel");
     let ferrules = format!("Ferrules: {}", ecad_app::reports::report::DASH);
     assert!(h.query_by_label(&ferrules).is_some(), "its type names none");
@@ -164,10 +162,10 @@ fn a_wires_length_is_typed_in_the_wires_table() {
     assert_eq!(kept(&mut h), None);
 }
 
-/// The ferrule a wire's type names shows in the table and in Properties; a core of a cable has none, nor has a wire whose
-/// type names none.
+/// The ferrule a wire's size has in its type shows in the table and in Properties; a core of a cable has none, nor has a wire whose
+/// size has none.
 #[test]
-fn a_wire_shows_the_ferrule_its_type_names() {
+fn a_wire_shows_the_ferrule_of_its_size() {
     use ecad_app::wires::list::{FERRULES, WIRE};
     use ecad_widgets::table::{Cell, TableSource};
     let tmp = tempfile::Builder::new().prefix("ecad-ferrule-").tempdir().unwrap();
@@ -175,18 +173,21 @@ fn a_wire_shows_the_ferrule_its_type_names() {
     project(&mut h, tmp.path());
     show(&mut h, ListsView::Wires);
     let d = crate::canvas::mouse::doc(&mut h);
-    let type_of = |w: ecad_model::WireId| ecad_electrical::styles::wire::wire_draw(&d, w).wire_type;
+    let of_type = |w: ecad_model::WireId| {
+        let draw = ecad_electrical::styles::wire::wire_draw(&d, w);
+        Some((draw.wire_type?, draw.cross_section?.0))
+    };
     let loose = |w: ecad_model::WireId| d.wires()[&w].busbar.is_none() && d.cables_of(w).is_empty();
     let ids = h.state().dialogs.reports.as_ref().unwrap().wires.source.ids.clone();
-    let k = ids.iter().position(|w| loose(*w) && type_of(*w).is_some()).expect("a wire with a type");
-    let of = type_of(ids[k]).unwrap();
-    let fields = serde_json::json!({"ferrule_manufacturer_part_no": "FE-1"});
-    h.state_mut().cad.run("setstyle", serde_json::json!({"catalogue": "wire", "id": of.text(), "fields": fields})).unwrap();
+    let k = ids.iter().position(|w| loose(*w) && of_type(*w).is_some()).expect("a wire with a type and a size");
+    let of = of_type(ids[k]).unwrap();
+    let line = serde_json::json!({"wire_type": of.0.text(), "size": of.1.to_string(), "ferrule": {"manufacturer_part_no": "FE-1"}});
+    h.state_mut().cad.run("wiresize", line).unwrap();
     h.run_steps(8);
     let source = &h.state().dialogs.reports.as_ref().unwrap().wires.source;
     for (k, w) in ids.iter().enumerate() {
         let shown = source.cell(k, FERRULES);
-        let named = loose(*w) && type_of(*w).as_ref() == Some(&of);
+        let named = loose(*w) && of_type(*w).as_ref() == Some(&of);
         assert_eq!(matches!(&shown, Cell::Text(t) if t == "FE-1"), named, "{:?}: {shown:?}", source.cell(k, WIRE));
     }
     h.state_mut().dialogs.reports.as_mut().unwrap().wires.table.selection.set([k]);
@@ -302,10 +303,12 @@ fn the_device_editor_is_read_only_while_a_revision_is_open() {
     h.state_mut().panel.devices.selected = Some(c);
     h.state_mut().panel.devices.table.selection.set([c]);
     h.run_steps(6);
-    assert!(!h.get_by_label("Tag field").accesskit_node().is_disabled(), "the live project: editable");
+    // A value that is only read is words, not a field.
+    let typed = |h: &H| h.get_by_id("ecad.props.device.tag").accesskit_node().role() == egui::accesskit::Role::TextInput;
+    assert!(typed(&h), "the live project: editable");
     h.state_mut().panel.revision = Some("Rev A".into());
     h.run_steps(6);
-    assert!(h.get_by_label("Tag field").accesskit_node().is_disabled(), "a revision is open: read only");
+    assert!(!typed(&h), "a revision is open: read only");
 }
 
 /// A field the project renames (Settings ▸ Checks) labels the device editor's box and heads the Wires tab's
@@ -329,19 +332,20 @@ fn a_renamed_field_labels_the_device_editor_and_heads_the_wires_column() {
         h.run_steps(6);
     };
     editor(&mut h);
-    assert!(h.query_by_label("Description field").is_some(), "its own word first");
+    let named = |h: &H| h.get_by_id("ecad.props.device.description").accesskit_node().label().unwrap_or_default();
+    assert_eq!(named(&h), "Description", "its own word first");
     assert!(titles(&mut h).iter().any(|t| t == "Wire number"));
 
     ok(&mut h, r#"fieldrule {"field": "device.description", "name": "Benennung"}"#);
     ok(&mut h, r#"fieldrule {"field": "wire.number", "name": "Ader-Nr"}"#);
     editor(&mut h);
-    assert!(h.query_by_label("Benennung field").is_some() && h.query_by_label("Description field").is_none(), "the project's name");
+    assert_eq!(named(&h), "Benennung", "the project's name");
     let t = titles(&mut h);
     assert!(t.iter().any(|t| t == "Ader-Nr") && !t.iter().any(|t| t == "Wire number"), "{t:?}");
 
     ok(&mut h, r#"fieldrule {"field": "device.description", "reset": true}"#);
     ok(&mut h, r#"fieldrule {"field": "wire.number", "reset": true}"#);
     editor(&mut h);
-    assert!(h.query_by_label("Description field").is_some(), "reset: its own word again");
+    assert_eq!(named(&h), "Description", "reset: its own word again");
     assert!(titles(&mut h).iter().any(|t| t == "Wire number"));
 }

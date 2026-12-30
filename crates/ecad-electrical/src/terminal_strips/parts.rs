@@ -362,6 +362,7 @@ pub fn edit_line(c: DeviceId, key: &str, value: Option<&str>) -> Option<String> 
         PartField::Link => p.link = Some(v),
         PartField::PackSize => p.pack_size = Some(v),
         PartField::OnBom => p.on_bom = Some(v.as_deref().and_then(ecad_model::naming::words::Word::parse)),
+        PartField::WireSizes => p.wire_sizes = Some(v),
         PartField::Qty => p.qty = Some(v.map(crate::commands::input::TextOrNumber::Text)),
         PartField::Unit | PartField::StockLength => return None,
     }

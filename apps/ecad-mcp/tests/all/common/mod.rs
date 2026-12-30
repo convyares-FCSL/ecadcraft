@@ -25,10 +25,10 @@ pub(crate) fn assert_one_by_agent(c: &mut Client, before: usize, what: &str) -> 
     last
 }
 
-/// [`assert_one_by_agent`], and its label is `label`.
+/// [`assert_one_by_agent`], and the command's words in its label are `label`; what it touched may follow them.
 pub(crate) fn assert_one_labelled(c: &mut Client, before: usize, label: &str) {
     let t = assert_one_by_agent(c, before, label);
-    assert_eq!(t.label, label);
+    assert_eq!(ecad_electrical::commands::step_words::words_of(&t.label), label);
 }
 
 /// A loopback port nothing listens on now, for a test's window or server to bind.

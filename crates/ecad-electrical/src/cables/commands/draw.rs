@@ -12,6 +12,8 @@ use ecad_model::{
     RepresentationId, RouteId, Style, Subject, WireId,
 };
 
+use crate::cables::asked::{self, Said};
+use crate::cables::commands::cables::{CableInput, NewCable, plan_new};
 use crate::cables::slash::{self, Crossings, MAX_CABLE_MEMBERS};
 use crate::devices::tags::TagHigh;
 use crate::error::CmdError;
@@ -104,28 +106,45 @@ pub fn draw_slash(
     (item, rep, ops)
 }
 
-/// The ops of a new cable whose members are the wires `found` crosses, in crossing order, with the
-/// slash `from → to` on `page` as its drawn representation. Its tag is `tag`, or the next free one.
+/// Whether the wires `found` crosses can go into a new cable.
 ///
 /// # Errors
-/// A crossed wire already in a cable; a tag that does not read or is taken.
+/// One is in a cable already.
+pub fn none_in_a_cable(doc: &Document, found: &Crossings) -> Result<(), CmdError> {
+    let blocked: Vec<(CorePosition, CableId)> = slash::blocked(doc, &found.members).into_iter().map(|(m, k)| (m.position, k)).collect();
+    if blocked.is_empty() { Ok(()) } else { Err(CmdError::refused(slash::already_in_cable(doc, &blocked, "Nothing was created."))) }
+}
+
+/// The ops of a new cable whose members are the wires `found` crosses, in crossing order, with the
+/// slash `from → to` on `page` as its drawn representation. Its tag, cable type, length and cores are as `said`.
+///
+/// # Errors
+/// A crossed wire already in a cable; a tag that does not read or is taken; a length that is no length; a cable type with
+/// fewer cores than wires crossed, or cores it does not have.
 #[allow(clippy::too_many_arguments)]
 pub fn slash_new(
-    ledger: &Ledger, ids: &mut IdAllocator, high: &mut TagHigh, page: PageId, style: Style, from: Pt, to: Pt, found: &Crossings, tag: Option<&str>,
+    ledger: &Ledger, ids: &mut IdAllocator, high: &mut TagHigh, page: PageId, style: Style, from: Pt, to: Pt, found: &Crossings, said: &Said,
 ) -> Result<Slashed, CmdError> {
     let doc = ledger.document();
-    let blocked: Vec<(CorePosition, CableId)> = slash::blocked(doc, &found.members).into_iter().map(|(m, k)| (m.position, k)).collect();
-    if !blocked.is_empty() {
-        return Err(CmdError::refused(slash::already_in_cable(doc, &blocked, "Nothing was created.")));
+    none_in_a_cable(doc, found)?;
+    // The tag is settled first, with the next free one named when it is taken.
+    if let Some(tag) = &said.tag {
+        crate::devices::tags::new_cable_tag(ledger, &mut high.clone(), Some(tag))?;
     }
-    let cable: CableId = ids.fresh();
-    let mut c = ecad_model::Cable::default();
-    // Every new cable gets a tag (`-W01`, or `-W?1` with provisional tags).
-    let t = crate::devices::tags::new_cable_tag(ledger, high, tag)?;
-    c.tag = ecad_model::naming::tag::TagSlot::of_text(Some(&t.text), t.state);
-    let shows = found.members.iter().map(|m| c.add_core(Core::at(m.position, None))).collect();
+    let fields = CableInput {
+        tag: said.tag.clone().map(Some),
+        cable_type: said.cable_type.clone().map(Some),
+        length: said.length.clone().map(Some),
+        ..CableInput::default()
+    };
+    let NewCable { id: cable, mut ops, .. } = plan_new(ledger, ids, high, &fields)?;
+    let mut shows = BTreeSet::new();
+    for op in &mut ops {
+        if let Op::CreateCable { cable, .. } = op {
+            shows = asked::place(doc, cable, found, said)?;
+        }
+    }
     let (item, rep, drawn) = draw_slash(ids, page, style, cable, from, to, shows);
-    let mut ops = vec![Op::CreateCable { id: cable, cable: c }];
     ops.extend(drawn);
     Ok(Slashed { cable, item, rep, ops })
 }
@@ -177,7 +196,7 @@ pub fn plan_slash_assign(
         let mut after = before.clone();
         for (m, core) in found.members.iter().zip(cores.iter()) {
             let label = core.as_deref().and_then(|c| ecad_model::CoreLabel::new(c).ok());
-            shows.insert(crate::styles::cable::place_core(&mut after, label, m.position));
+            shows.insert(crate::styles::cable::place_core(&mut after, label, m.position, Some(m.route)));
         }
         ops.extend(Op::modify_cable(k, before, after));
     }
@@ -252,7 +271,7 @@ pub fn add_to_cable(
     // Each wire takes the next free core, the stored unplaced one of that label.
     for w in conductors {
         let label = free.pop_front().and_then(|l| ecad_model::CoreLabel::new(&l).ok());
-        added.insert(CorePosition::Wire(*w), crate::styles::cable::place_core(&mut after, label, CorePosition::Wire(*w)));
+        added.insert(CorePosition::Wire(*w), crate::styles::cable::place_core(&mut after, label, CorePosition::Wire(*w), None));
     }
     match before {
         Some(b) => {

@@ -1,13 +1,12 @@
-//! The wire type choice: a registry entry whose value is a wire type's ID (S P O; the
-//! built-in `none` is no wire type). What the style says is [`ecad_model::registry::styles::field`].
+//! The wire type choice: a registry entry whose value is a wire type's ID (a wire's own;
+//! the built-in `none` is its potential's). What the style says is [`ecad_model::registry::styles::field`].
 
 use ecad_model::registry::data::Slot;
 use ecad_model::registry::{Entry, Kind, Level, ProjectSource};
 
 const GROUP: &str = "Styles";
-const SPO: &[Level] = &[Level::Standard, Level::Project, Level::Object];
 
-/// A conductor's wire type: S P O; the built-in `none` is no wire type.
+/// A conductor's wire type: its own; the built-in `none` is its potential's.
 pub(crate) static WIRE_TYPE: Entry = Entry {
     key: "wire.type",
     label: "Wire type",
@@ -15,7 +14,7 @@ pub(crate) static WIRE_TYPE: Entry = Entry {
 
     kind: Kind::Style(&crate::styles::wire::CATALOGUE),
     slot: Slot::new(&crate::defaults::data::DATA),
-    levels: SPO,
+    levels: &[Level::Object],
     project: ProjectSource::Property,
 };
 

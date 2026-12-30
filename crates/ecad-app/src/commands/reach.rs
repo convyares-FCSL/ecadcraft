@@ -91,11 +91,23 @@ pub const CONFIGURE: &[(&str, &str)] = &[
     ("settings/designations.rs", KEPT),
     ("settings/sheets_window.rs", "clears the window's undo-issue question"),
     ("shell/app.rs", KEPT),
+    ("shell/box_card.rs", "what a box drawn says and where its name goes, each a parameter of its command"),
+    ("shell/cable_card.rs", "what is said of a cable drawn before it is made: name, type, length and cores, each a parameter of its command"),
     ("shell/connector.rs", "what the Connector builder is given, each a parameter of its command: what the pins carry and the pieces to buy"),
     ("shell/dialogs.rs", "drops a cancelled merge's kept plan and clears the window's merge question"),
     ("shell/files.rs", "the view settings of a new project and whether the window stays open: the view; this machine's folder for the 3D link"),
     ("shell/intent.rs", "takes the message about a core moved off its cable, to show it at the top of the drawing"),
-    ("shell/wire_set.rs", "the choices Multi-wire draws with, each a parameter of its command: which wires, spacing and turn"),
+    ("shell/plc_card.rs", "the choices PLC places with, each a parameter of its command: which slot, its channels and the edge"),
+    (
+        "shell/reference_card.rs",
+        "one end or two, the description and the direction of the next reference, each a parameter of its command; reads the ends that wait",
+    ),
+    ("shell/terminal_card.rs", "the choices Terminal places with, each a parameter of its command; a new strip's tag an agent sets by a rename"),
+    ("shell/wire_card.rs", "the choices Wire draws with, each a parameter of its command: potential, type, colour and size"),
+    (
+        "shell/wire_set.rs",
+        "the choices Multi-wire draws with, each a parameter of its command: which wires, spacing, turn, potentials, type, colour and size",
+    ),
 ];
 
 /// Why a view needs no command: what it shows comes from read commands an agent runs itself.
@@ -183,7 +195,6 @@ pub const fn of_app(app: App) -> Reach {
         App::Structure(r) => of_shell(ShellRun::Structure(r)),
         App::Panels(r) => of_shell(ShellRun::Panels(r)),
         App::DeleteEnclosure => Command("deleteenclosure"),
-        App::PlcSlot => Command("place"),
         App::AgentPanel => Window("the person's view of agent sessions; an agent reads its own with agentsession"),
     }
 }
@@ -229,7 +240,7 @@ pub const fn of_shell(s: ShellRun) -> Reach {
         ShellRun::DeletePage => Command("deletepage"),
         ShellRun::MovePage(_) => Command("movepage"),
         ShellRun::RenumberPages => Command("renumberpages"),
-        ShellRun::SheetSettings => Command("projectprops"),
+        ShellRun::SheetSettings | ShellRun::ProjectInfo => Command("projectprops"),
         ShellRun::TitleBlocks => Command("titleblocks"),
         ShellRun::Calculations(tab) => match tab {
             Tab::Heat => Command("heat"),

@@ -53,6 +53,7 @@ use crate::document::op::Op;
 use crate::geometry::colour::ColourWords;
 use crate::naming::id::{PageId, WireId};
 use crate::naming::text::Text;
+use crate::objects::styles::wire::LineLook;
 use crate::objects::wire::{Colours, NumberKind, WireNumber};
 
 pub use crate::connectivity::{POTENTIAL as POTENTIAL_KEY, WIRE_NUMBER as WIRE_NUMBER_KEY};
@@ -138,8 +139,8 @@ pub struct PotentialDef {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[merge(label = "name at open ends")]
     pub name_at_ends: bool,
-    /// What it is in a circuit, when typed: the load tree walks only `line` potentials and those with
-    /// no kind.
+    /// What it is in a circuit, when typed: a load list is walked only from one that feeds ([`PotentialKind::feeds`]) and
+    /// from one with no kind.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<PotentialKind>,
     /// The device that feeds it, when typed: nets of this potential that reach no source on their own
@@ -152,10 +153,23 @@ pub struct PotentialDef {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[merge(label = "protected at")]
     pub protected_at: Option<crate::geometry::units::Amps>,
-    /// The smallest size of its panel wires, when typed.
+    /// The wire type its wires take, when chosen. A wire's own comes first.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[merge(label = "minimum size")]
-    pub minimum_size: Option<crate::geometry::units::Mm2>,
+    pub wire_type: Option<crate::StyleRef>,
+    /// The colour its wires take, when chosen. A wire's own comes first.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[merge(label = "colour")]
+    pub colours: Option<Colours>,
+    /// The size its wires take, and the smallest they should have, when typed. A wire's own comes first.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub smallest_size: Option<crate::objects::wire::WireSize>,
+    /// How its wires are drawn, each part it says over its wire type's.
+    #[serde(default, skip_serializing_if = "LineLook::is_empty")]
+    #[merge(nested)]
+    pub look: LineLook,
+    /// The test pulse a safety potential carries, where the output that gives it is not drawn.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub test_pulse: Option<crate::objects::test_pulse::TestPulse>,
     /// What a person says of it (`55-0-55, centre tapped`): shown in the table, read for nothing else.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<PotentialText>,
@@ -164,25 +178,63 @@ pub struct PotentialDef {
 /// What a person says of a potential, one line.
 pub type PotentialText = crate::naming::text::Text<255>;
 
+impl PotentialDef {
+    /// Whether it carries current back to its supply, by its kind.
+    pub fn goes_back(&self) -> bool {
+        self.kind.is_some_and(PotentialKind::goes_back)
+    }
+
+    /// Whether it feeds, as far as is known: its kind does, or it has none.
+    pub fn may_feed(&self) -> bool {
+        self.kind.is_none_or(PotentialKind::feeds)
+    }
+}
+
 crate::word_enum! {
-    /// What a potential is in a circuit.
+    /// What a potential is in a circuit. Whether a phase, a control or a safety potential is AC or DC is its supply's to say.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
     pub enum PotentialKind {
-        /// It carries current out to loads (`L1`, `24V`).
-        Line,
-        /// It carries an AC supply's current back (`N`): never walked from a source.
+        /// It carries an AC supply out to loads (`L1`).
+        Phase,
+        /// It carries an AC supply's current back (`N`).
         Neutral,
-        /// It carries a DC supply's current back (`0V`): never walked from a source.
-        Return,
-        /// Protective earth (`PE`): never walked from a source.
+        /// The positive side of a DC supply (`24V`).
+        DcPlus,
+        /// The negative side of a DC supply (`-10V`). Its volts are signed, against the supply's return.
+        DcMinus,
+        /// It carries a DC supply's current back (`0V`).
+        #[strum(serialize = "dc_0v")]
+        Dc0V,
+        /// Protective or functional earth (`PE`): it carries no load current.
         Earth,
+        /// Protective earth and neutral in one conductor (`PEN`, IEC 60445): earth, and it carries an AC supply's current back.
+        Pen,
+        /// It feeds a control circuit.
+        Control,
+        /// It carries a signal: in no load list and no volt drop, and never a source.
+        Signal,
+        /// It feeds a safety circuit.
+        Safety,
     }
 }
 
 impl PotentialKind {
-    /// Whether it carries current back to its supply: a neutral or a return.
+    /// Whether it carries current out to loads.
+    pub fn feeds(self) -> bool {
+        match self {
+            PotentialKind::Phase | PotentialKind::DcPlus | PotentialKind::DcMinus | PotentialKind::Control | PotentialKind::Safety => true,
+            PotentialKind::Neutral | PotentialKind::Dc0V | PotentialKind::Earth | PotentialKind::Pen | PotentialKind::Signal => false,
+        }
+    }
+
+    /// Whether it carries current back to its supply: a neutral, a DC 0 V or a PEN.
     pub fn goes_back(self) -> bool {
-        matches!(self, PotentialKind::Neutral | PotentialKind::Return)
+        matches!(self, PotentialKind::Neutral | PotentialKind::Dc0V | PotentialKind::Pen)
+    }
+
+    /// Whether it is earth: a protective or functional one, or a PEN.
+    pub fn is_earth(self) -> bool {
+        matches!(self, PotentialKind::Earth | PotentialKind::Pen)
     }
 }
 
@@ -233,6 +285,7 @@ pub struct WiringSettings {
     /// The prefix of a net with no potential; `None` numbers it with no prefix (`07`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub unclassified_prefix: Option<NumberPrefix>,
+    /// The potentials. Their order here is the order of the phases (`L1`, `L2`, `L3`): a list shown sorted never changes it.
     pub potentials: Vec<PotentialDef>,
     /// How label colours are written, when the project chose (`None` follows the
     /// built-in, [`WiringSettings::colour_style`]).
@@ -361,29 +414,52 @@ fn row(name: PotentialName, prefix: NumberPrefix, numbered: bool) -> PotentialDe
         prefix: Some(prefix),
         numbered,
         supply: said.supply,
-        follows_incoming: false,
+        follows_incoming: said.kind == Some(PotentialKind::Pen),
         checked: true,
         name_at_ends: false,
         kind: said.kind,
         fed_by: None,
         protected_at: None,
-        minimum_size: None,
+        wire_type: None,
+        colours: None,
+        smallest_size: None,
+        look: LineLook::default(),
+        test_pulse: None,
         description: None,
     }
 }
 
-/// The default potentials table (IEC 60445 and 60204-1 practice), each with the kind and the voltage its name says. Their colours and cross-sections are the
-/// built-in wire types'.
+/// The wire type the potentials of a new project name: the built-in one, with no figures.
+pub const PANEL_WIRE: &str = "panel";
+
+/// The default potentials table (IEC 60445 and 60204-1 practice), each with the kind and the voltage its name says, and the
+/// wire its nets take: the panel wire ([`PANEL_WIRE`]) in the usual colour and size, a mains line drawn thicker and in ink.
 pub fn default_potentials() -> Vec<PotentialDef> {
+    use crate::geometry::colour::ConductorColour::{Black, Blue, Brown, Green, Grey, Yellow};
+    use crate::geometry::units::{Mm, Mm2};
+    use crate::objects::styles::wire::LineColour;
+    use crate::objects::wire::WireSize;
+    let wired = |row: PotentialDef, colours: Vec<_>, mm2: f64, look: LineLook| PotentialDef {
+        wire_type: Some(crate::StyleRef::Builtin(PANEL_WIRE.into())),
+        colours: Colours::new(colours),
+        smallest_size: Some(WireSize::Mm2(Mm2(mm2))),
+        look,
+        ..row
+    };
+    let mains = |row, colour| {
+        let look = LineLook { line_colour: Some(LineColour::Ink), line_weight: Some(Mm(0.35)), ..LineLook::default() };
+        wired(row, vec![colour], 2.5, look)
+    };
+    let fine = |row| wired(row, vec![Blue], 0.5, LineLook::default());
     vec![
-        row(crate::text!(PotentialName, "L"), crate::text!(NumberPrefix, "L-"), true),
-        row(crate::text!(PotentialName, "L1"), crate::text!(NumberPrefix, "L1-"), true),
-        row(crate::text!(PotentialName, "L2"), crate::text!(NumberPrefix, "L2-"), true),
-        row(crate::text!(PotentialName, "L3"), crate::text!(NumberPrefix, "L3-"), true),
-        row(crate::text!(PotentialName, "N"), crate::text!(NumberPrefix, "N-"), true),
-        row(crate::text!(PotentialName, "PE"), crate::text!(NumberPrefix, "PE"), false),
-        row(crate::text!(PotentialName, "24V"), crate::text!(NumberPrefix, "24V-"), true),
-        row(crate::text!(PotentialName, "0V"), crate::text!(NumberPrefix, "0V-"), true),
+        mains(row(crate::text!(PotentialName, "L"), crate::text!(NumberPrefix, "L-"), true), Brown),
+        mains(row(crate::text!(PotentialName, "L1"), crate::text!(NumberPrefix, "L1-"), true), Brown),
+        mains(row(crate::text!(PotentialName, "L2"), crate::text!(NumberPrefix, "L2-"), true), Black),
+        mains(row(crate::text!(PotentialName, "L3"), crate::text!(NumberPrefix, "L3-"), true), Grey),
+        mains(row(crate::text!(PotentialName, "N"), crate::text!(NumberPrefix, "N-"), true), Blue),
+        wired(row(crate::text!(PotentialName, "PE"), crate::text!(NumberPrefix, "PE"), false), vec![Green, Yellow], 2.5, LineLook::default()),
+        fine(row(crate::text!(PotentialName, "24V"), crate::text!(NumberPrefix, "24V-"), true)),
+        fine(row(crate::text!(PotentialName, "0V"), crate::text!(NumberPrefix, "0V-"), true)),
     ]
 }
 
@@ -969,8 +1045,8 @@ pub(crate) fn nets_touched(doc: &Document, ops: &[Op]) -> (BTreeSet<NetKey>, BTr
                     add(Node::ConnectionPoint(t), &mut nets);
                 }
             }
-            // A continuation added, removed or renamed: its points and its name
-            // groups carry its potential.
+            // A continuation added, removed, renamed or linked: its points, its name
+            // groups and the end it is linked with carry its potential.
             Op::CreateAid { id, aid } | Op::DeleteAid { id, aid } => {
                 for (t, _) in doc.connection_points_of(*id) {
                     add(Node::ConnectionPoint(t), &mut nets);
@@ -980,8 +1056,12 @@ pub(crate) fn nets_touched(doc: &Document, ops: &[Op]) -> (BTreeSet<NetKey>, BTr
                     add(Node::Name(k.clone()), &mut nets);
                     add(Node::Name(k), &mut potential);
                 }
+                for (t, _) in aid.continuation_link().into_iter().flat_map(|a| doc.connection_points_of(a)) {
+                    add(Node::ConnectionPoint(t), &mut nets);
+                    add(Node::ConnectionPoint(t), &mut potential);
+                }
             }
-            Op::ModifyAid { id, before, after } if connectivity::continuation_key(before) != connectivity::continuation_key(after) => {
+            Op::ModifyAid { id, before, after } if connectivity::joins_differ(before, after) => {
                 for (t, _) in doc.connection_points_of(*id) {
                     add(Node::ConnectionPoint(t), &mut nets);
                     add(Node::ConnectionPoint(t), &mut potential);
@@ -989,6 +1069,10 @@ pub(crate) fn nets_touched(doc: &Document, ops: &[Op]) -> (BTreeSet<NetKey>, BTr
                 for k in [before, after].into_iter().filter_map(connectivity::continuation_key) {
                     add(Node::Name(k.clone()), &mut nets);
                     add(Node::Name(k), &mut potential);
+                }
+                for (t, _) in [before, after].into_iter().filter_map(|a| a.continuation_link()).flat_map(|a| doc.connection_points_of(a)) {
+                    add(Node::ConnectionPoint(t), &mut nets);
+                    add(Node::ConnectionPoint(t), &mut potential);
                 }
             }
             // Switching what a number counts renumbers every net in the same edit.

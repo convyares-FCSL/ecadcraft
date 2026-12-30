@@ -48,18 +48,18 @@ its own.
 **Fine.** A page of the page type Schematic. **Not fine.** Its type was deleted on another branch: `Page 105: page type "loop" not found; drawn as
 Schematic`.
 
-**To put it right.** **Use its usual type** clears it. Or pick another **Page type** in the page's Properties, or make the type again in
+**To put it right.** **Use its usual type** clears it. Or pick another **Type** in the page's Properties, or make the type again in
 **Settings ▸ Page types**.
 
 **Settings.** None of its own.
 
 ## Folder start number not read
 
-**What it means.** The folder's start number cannot be counted from, so its pages are numbered as if it had none.
+**What it means.** The folder's start number cannot be counted from, so its pages are numbered on from the page before, as if it had none.
 
 **The rule.** A folder's start number is not 1 to 6 digits.
 
-**What it leaves out.** A folder with none: its pages are numbered with those of the folder above it. ECAD refuses anything else when you type it, so
+**What it leaves out.** A folder with none: its pages are numbered on from the page before. ECAD refuses anything else when you type it, so
 this comes from a merge or another program.
 
 **Fine.** `100`, `0400`. **Not fine.** `A10`: `Folder Terminals's start number is not 1 to 6 digits`.
@@ -73,14 +73,15 @@ this comes from a merge or another program.
 **What it means.** The folder has more pages than there are numbers before the next folder starts. When you renumber, the two mix.
 
 **The rule.** ECAD counts the numbers each folder with a start number needs: from its start, by the page number step, one for each sheet.
-When two folders need the same number it is a row. The pages in no started folder are counted from 1 as one more folder.
+When two folders need the same number it is a row. A folder with no start number is counted with the one before it, whose numbers it goes on
+from. The pages before any folder with a start number are counted from 1 as one more folder.
 
 **What it leaves out.** The numbers the pages have now: this is about the ones **Renumber pages** would give.
 
 **Fine.** Schematics from 100 with 40 pages, and Terminals from 200. **Not fine.** Schematics from 100 with 120 pages, by steps of 1, need 100 to
 219: `Folder Schematics's numbers run into Terminals's (200).`
 
-**To put it right.** Give the later folder a higher **Start number…**, or move pages to a folder of their own.
+**To put it right.** Give the later folder a higher **Start number…**, or move pages to a folder with a start number of its own.
 
 **Settings.** The page number step, in **Settings ▸ Tags and numbering**.
 
@@ -129,18 +130,21 @@ field, with the number of pages.
 
 **Settings.** None of its own.
 
-## Text prints over other text, a wire or an arrow
+## Text prints over something else, or past the frame
 
-**What it means.** Two texts are printed on top of each other, or a text is printed on a wire or on a reference arrow. The person at the
-cabinet cannot read one of them, or reads it wrong.
+**What it means.** Two texts are printed on top of each other, a text is printed on a wire, on a reference arrow or on another
+device's symbol, or it runs past the frame. The person at the cabinet cannot read one of them, or reads it wrong. The texts beside a symbol
+and a contact table keep their places whatever is drawn near them, so this is where you see that one needs more room.
 
 **The rule.** Every text of a drawn page is measured as it prints and as it is in the PDF: tags, connection point labels, values,
 references, contact tables, cable marks, wire numbers, the labels of location boxes, and the text you typed on the page. One that reaches
-more than 0.3 mm into another, or more than 0.3 mm over the line of a wire or an arrow, is a row for the text that has to move. The
+more than 0.3 mm into another or into another device's symbol, over the line of a wire or an arrow, or past the frame, is a row for the
+text that has to move. The
 row names up to three things it is over and counts the rest, and takes you to the place.
 
 **What it leaves out.** Letters that only touch. A number on its own wire, as **Inline** puts it. The lines of one contact table, of one
-cable's marks or of one text, which are laid out together. Text over a symbol, a location box's outline or a line you drew. Report pages and
+cable's marks or of one text, which are laid out together. A text on its own device's symbols. Text you typed
+over a symbol or past the frame. Text over a location box's outline or a line you drew. Report pages and
 panel layouts. A cable is read as it is drawn with slashes, whichever way you show it on your screen.
 
 **Fine.** The note `Spare` 2.5 mm under a wire. **Not fine.** The same note typed across it: `Spare prints over the wire 24V-12`.

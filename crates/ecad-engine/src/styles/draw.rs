@@ -246,6 +246,8 @@ pub struct DrawStyles {
     pub number_copy: Option<ecad_canvas::doc::color::Rgb>,
     /// The weight of a whole cable's line, hundredths of a millimetre.
     pub cable_weight: u16,
+    /// The canvas linetype of a cable's line.
+    pub cable_linetype: &'static str,
 }
 
 impl std::ops::Deref for DrawStyles {
@@ -261,7 +263,8 @@ impl DrawStyles {
     pub fn new(doc: &Document, sheet: &'static ecad_model::palette::Sheet) -> DrawStyles {
         let number_copy = crate::cables::draw::colour_rgb(&ecad_electrical::defaults::wires::label_copy_colour(doc), sheet);
         let cable_weight = ecad_electrical::defaults::line_weight(doc, &ecad_electrical::defaults::wires::CABLE_WEIGHT);
-        DrawStyles { rules: fonts::DrawStyles::with(doc, &EngineMetrics), sheet, number_copy, cable_weight }
+        let cable_linetype = ecad_electrical::defaults::wires::cable_linetype(doc);
+        DrawStyles { rules: fonts::DrawStyles::with(doc, &EngineMetrics), sheet, number_copy, cable_weight, cable_linetype }
     }
 }
 

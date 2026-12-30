@@ -28,7 +28,7 @@ use ecad_model::look::FrameText;
 pub const BUILTIN_READ_ONLY: &str = "Built-in. Duplicate it to make your own (`titleblock {new: {from: \"sheet\", sheet}}`).";
 pub const NOT_A_FRAME: &str = "Name a frame: `id` or `name` (`titleblocks` lists them).";
 /// A blank block's size (mm).
-pub(crate) const BLANK_SIZE: (f64, f64) = (180.0, 40.0);
+pub const BLANK_SIZE: (f64, f64) = (180.0, 40.0);
 
 /// The frame catalogue.
 fn catalogue() -> &'static ecad_model::registry::styles::Catalogue {

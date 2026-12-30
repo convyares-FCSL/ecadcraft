@@ -138,7 +138,7 @@ fn record_and_definition_hashes_are_pinned() {
         // point on one side of its circle; a revision scheme of two stages (P01 …, then letters with a dash first and
         // letters skipped) with a revision issued in the second; a symbol's text places (an anchored tag, a hidden label at
         // a point); a sub-part named by its parent; a wire type drawing its labels inline; a supplier on a device and on an item bought in packs; a screened cable's drain core; a rail's detail page (a view
-        // of the plate cropped round it) and a note on a panel item; an additional main symbol with a description; a change-over in a contact offer; a contact table hiding its descriptions; a cable-type and a fuse list
+        // of the plate cropped round it) and a note on a panel item; an additional main symbol; a change-over in a contact offer; a contact table hiding its descriptions; a cable-type and a fuse list
         // page, what a fuse bank's output and a fuse terminal supply, a revision's checked and approved dates and a cable type's supplier and armour. A gland type with every field. A tag high-water mark, a part location, a cable's designation, gland, end without a gland and shield connected inside, and potentials by id.
         // Every part in one shape: a device's main part and accessories, a loose item's, a cable's and a cable type's,
         // an enclosure's and a rail's.
@@ -158,7 +158,12 @@ fn record_and_definition_hashes_are_pinned() {
         // What 3D last said of a panel: the enclosure (detached, two things left out), a rail, a trunking run, a
         // cut-out and a fitted plate that differ from ECAD's, a footprint moved since, a page with device detail off, and a page of two
         // walls with a hole in one.
-        ("head", "6bf29d82f1f6f37a0e3a9e6a5375dd54eb8104fa337f59eabc37e62ef88bc840"),
+        // A wire type with two sizes and every figure of one; a potential's wire type, colour, smallest size, look and test
+        // pulse; the pulse a connection point expects and the one a channel gives. A PLC node's overview. The words of a type letter.
+        // Two reference arrows with no name, linked with each other, and a cable's reference end with where it leads. An arrow's
+        // symbol with a slot for each of its texts. How far the texts stand off, and a user field shown at one symbol.
+        // The line a cable's core on a wire runs along.
+        ("head", "cc95a4b0da98c376fb82dca7dd5ce154e989c0310f37e7cd2a1e70ab34dde12d"),
     ];
     for ((name, h), (wname, w)) in got.iter().chain(std::iter::once(&head)).zip(want) {
         assert_eq!((*name, h.as_str()), (wname, w), "a pinned hash changed");
@@ -172,9 +177,9 @@ fn record_and_definition_hashes_are_pinned() {
 /// release bumps it, and this pin takes the new number and hashes; a later one in the same release renews the hashes at
 /// that number. A changed hash under the number the last release wrote is the forgotten bump.
 const PIN: Pin = Pin {
-    version: 16,
-    records: "6bf29d82f1f6f37a0e3a9e6a5375dd54eb8104fa337f59eabc37e62ef88bc840",
-    snapshot: "11d7bba84b06de8bd652183b6ec59df80dba447c86a19c33ae52403d9cd99f6c",
+    version: 17,
+    records: "cc95a4b0da98c376fb82dca7dd5ce154e989c0310f37e7cd2a1e70ab34dde12d",
+    snapshot: "dda734d8bb384a201b36aac4785bffefc6bad59a4fe4bf7dc3d38196837a0149",
 };
 
 /// See [`PIN`].

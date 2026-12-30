@@ -99,9 +99,10 @@ fn no_accessible_name_on_the_demo_looks_like_an_id() {
     h.state_mut().goto_symbol(coil).unwrap();
     h.run_steps(4);
     seen.push(("a device's properties", ids_on_screen(&h)));
-    h.state_mut().open_new_page_picker(None, false, None, None);
+    h.state_mut().open_new_page(ecad_app::pages::new_page::At::Folder(None));
     h.run_steps(3);
-    seen.push(("+ page", ids_on_screen(&h)));
+    seen.push(("New page", ids_on_screen(&h)));
+    h.state_mut().dialogs.new_page = None;
     for section in Section::ALL.into_iter().chain([Section::Everyday, Section::Developer]) {
         h.state_mut().open_settings(section);
         h.run_steps(4);

@@ -1,5 +1,5 @@
 //! The symbol builder's commands: `symbolnew`, `symboledit`,
-//! `symbolimpact` (read only) and `symbolupdate`: params in, ops and the version written (or the
+//! `symbolimpact` (read only), `symbolupdate` and `symboldelete`: params in, ops and the version written (or the
 //! impact) out, with the content fields the builder's `makesymbol` shares. Generic ([`crate::commands::run`]); the rules
 //! are in [`super::commands`].
 //!
@@ -192,7 +192,11 @@ pub struct NewParams {
     /// Groups of point keys joined inside the device (absent: as the symbol it is made from joins them).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bridges: Option<Bridges>,
-    /// The definition it is copied from (a built-in).
+    /// What its tag prefix stands for in the project's words, for every symbol with that letter (`Contactors and relays`;
+    /// blank: nothing).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub letter_words: Option<String>,
+    /// The definition it is copied from (a built-in, or a symbol of the project).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub from: Option<DefinitionId>,
 }
@@ -258,6 +262,10 @@ pub struct EditParams {
     /// Groups of point keys joined inside the device (absent: as the symbol it is made from joins them).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bridges: Option<Bridges>,
+    /// What its tag prefix stands for in the project's words, for every symbol with that letter (`Contactors and relays`;
+    /// blank: nothing).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub letter_words: Option<String>,
     /// Which placed copies to update: all (default), selected, none, or new (a new symbol).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub update: Option<crate::commands::input::Said<Update>>,
@@ -285,6 +293,15 @@ pub struct UpdateParams {
     pub to: Option<DefinitionId>,
 }
 
+/// Deletes a symbol of the project's own, with all its versions. One that a device or an arrow uses is refused, naming what
+/// uses it and where. A built-in symbol cannot be deleted.
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct DeleteParams {
+    /// The symbol (its lineage ID).
+    pub lineage: DefinitionId,
+}
+
 /// What `symboledit` answers: the version written, and the copies updated and left.
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Eq)]
 pub struct SymbolEdited {
@@ -308,6 +325,15 @@ pub struct SymbolUpdated {
     pub updated: usize,
 }
 impl Reply for SymbolUpdated {}
+
+/// What `symboldelete` answers: the symbol that is gone, as its newest version was.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Eq)]
+pub struct SymbolDeleted {
+    /// Its newest version.
+    #[serde(flatten)]
+    pub version: rules::SymbolVersion,
+}
+impl Reply for SymbolDeleted {}
 
 /// What `symbolimpact` answers: every placed copy and what an update does there.
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Eq)]
@@ -364,6 +390,27 @@ impl Request for Symbolupdate {
     type Reply = SymbolUpdated;
 }
 
+/// `symboldelete`.
+pub enum Symboldelete {}
+impl Request for Symboldelete {
+    const ID: &'static str = "symboldelete";
+    type Params = DeleteParams;
+    type Reply = SymbolDeleted;
+}
+
+/// `ops` with what the type letter of `content` stands for, when `words` are given with it.
+///
+/// # Errors
+/// The symbol has no tag prefix, or [`crate::devices::type_letters::with_words`] refuses the words.
+pub fn with_letter_words(
+    doc: &ecad_model::Document, ops: Vec<ecad_model::Op>, content: &Content, words: Option<&str>,
+) -> Result<Vec<ecad_model::Op>, CmdError> {
+    let Some(words) = words else { return Ok(ops) };
+    let prefix =
+        content.defaults.prefix.as_ref().ok_or_else(|| CmdError::refused("Give the symbol a tag prefix, then what its letter stands for."))?;
+    crate::devices::type_letters::with_words(doc, ops, prefix.as_str(), words)
+}
+
 impl Generic for Symbolnew {
     const TITLE: &'static str = "New Symbol";
 
@@ -380,7 +427,8 @@ impl Generic for Symbolnew {
         let content = fields.content()?;
         let plan = rules::plan_new(cx.doc, cx.ids, &content, p.from)?;
         let id = plan.id;
-        Ok(Outcome::edit_then(plan.label, plan.ops, move |doc| rules::result(doc, id)))
+        let ops = with_letter_words(cx.doc, plan.ops, &content, p.letter_words.as_deref())?;
+        Ok(Outcome::edit_then(plan.label, ops, move |doc| rules::result(doc, id)))
     }
 }
 
@@ -439,7 +487,8 @@ impl Generic for Symboledit {
         let builtins = p.builtins.unwrap_or(false);
         let plan = rules::plan_edit(cx.doc, cx.ids, p.definition, &content, update, copies, builtins)?;
         let (id, updated, left) = (plan.id, plan.updated, plan.left);
-        Ok(Outcome::edit_then(plan.label, plan.ops, move |doc| SymbolEdited { version: rules::result(doc, id), updated, left }))
+        let ops = with_letter_words(cx.doc, plan.ops, &content, p.letter_words.as_deref())?;
+        Ok(Outcome::edit_then(plan.label, ops, move |doc| SymbolEdited { version: rules::result(doc, id), updated, left }))
     }
 }
 
@@ -451,5 +500,16 @@ impl Generic for Symbolupdate {
         let plan = rules::plan_update(cx.doc, cx.ids, copies, p.lineage, p.to)?;
         let (id, updated) = (plan.id, plan.updated);
         Ok(Outcome::edit_then(plan.label, plan.ops, move |doc| SymbolUpdated { version: rules::result(doc, id), updated }))
+    }
+}
+
+impl Generic for Symboldelete {
+    const TITLE: &'static str = "Delete Symbol";
+
+    fn run(p: DeleteParams, cx: &mut Cx<'_>) -> Result<Outcome<SymbolDeleted>, CmdError> {
+        let plan = rules::plan_delete(cx.doc, p.lineage)?;
+        // Read before it goes.
+        let version = rules::result(cx.doc, plan.id);
+        Ok(Outcome::edit_then(plan.label, plan.ops, move |_| SymbolDeleted { version }))
     }
 }

@@ -69,7 +69,7 @@ fn cablenew_makes_a_cable_that_is_not_drawn_in_one_transaction() {
     let k: CableId = id(&r, "cable");
     assert_eq!(r["tag"], json!("-W01"), "{r}");
     let (label, ops) = last_tx(&mut h);
-    assert_eq!(label, "Create cable");
+    assert_eq!(label, "Create cable: -W01");
     // The offered cores are stored, on no line yet.
     assert!(
         matches!(ops.as_slice(), [Op::CreateCable { cable, .. }]
@@ -115,7 +115,7 @@ fn cableedit_sets_fields_in_one_transaction_and_refuses_bad_values() {
     let k = new_cable(&mut h, json!({}));
     h.run("cableedit", json!({"cable": k.hex(), "set": {"length": 12, "to": {"gland": "M20", "location": "+FIELD"}, "shield": "overall"}})).unwrap();
     let (label, ops) = last_tx(&mut h);
-    assert_eq!(label, "Edit cable");
+    assert_eq!(label, "Edit cable: -W01");
     // One ModifyCable for every field, never a SetProperty on the cable.
     let on_cable = ops.iter().filter(|o| matches!(o, Op::ModifyCable { .. })).count();
     assert_eq!(on_cable, 1, "{ops:?}");
@@ -182,7 +182,7 @@ fn cableremove_deletes_a_cable_not_drawn_and_refuses_a_drawn_one() {
     let k = new_cable(&mut h, json!({}));
     h.run("cableremove", json!({"cable": "-W01"})).unwrap();
     let (label, ops) = last_tx(&mut h);
-    assert_eq!(label, "Remove cable");
+    assert_eq!(label, "Remove cable: -W01");
     assert!(matches!(ops.as_slice(), [Op::DeleteCable { .. }]));
     h.run("u", json!({})).unwrap();
     assert!(h.doc().cables().contains_key(&k), "undo restores it");
@@ -210,7 +210,7 @@ fn slashing_onto_a_cable_not_drawn_assigns_its_cores_in_order() {
     let r = slash(&mut h, Some(k)).unwrap();
     assert_eq!(r["how"], json!("assigned"), "{r}");
     let (label, _) = last_tx(&mut h);
-    assert_eq!(label, "Cable slash");
+    assert_eq!(label, "Cable: -W01");
     let doc = h.doc();
     let members: Vec<(WireId, Option<String>)> =
         doc.cables()[&k].cores.iter().filter_map(|m| Some((m.wire()?, m.label_str().map(str::to_string)))).collect();
@@ -682,7 +682,7 @@ fn type_cores_length_maker_and_part_come_from_the_type_and_are_overridden_per_ca
     )
     .unwrap();
     let (label, _) = last_tx(&mut h);
-    assert_eq!(label, "Edit cable");
+    assert_eq!(label, "Edit cable: -W01");
     let doc = h.doc();
     assert_eq!(cables::cores_shown(&doc, k).map(|c| (c.0, c.1)), Some(("7G".to_string(), Source::Here)));
     assert_eq!(cables::part_value(&doc, k, CableField::Manufacturer), Some(("Othermaker".into(), Source::Here)));
@@ -748,7 +748,7 @@ fn removing_a_drawn_cable_is_refused_with_its_pages_and_an_undrawn_one_is_remove
     let kept = before.cables()[&k].clone();
     h.run("cableremove", json!({"cable": k.hex()})).unwrap();
     let (label, ops) = last_tx(&mut h);
-    assert_eq!(label, "Remove cable");
+    assert_eq!(label, "Remove cable: -W02");
     match ops.as_slice() {
         [Op::DeleteCable { id, cable }] => {
             assert_eq!(*id, k);
@@ -1445,7 +1445,7 @@ fn the_slash_tool_assigns_a_picked_cable_not_drawn_in_crossing_order() {
     assert!(h.s.running.is_none(), "the slash finished");
     assert_eq!(h.head(), head + 1, "one transaction");
     let (label, ops) = last_tx(&mut h);
-    assert_eq!(label, "Cable slash");
+    assert_eq!(label, "Cable: -W05");
     // One ModifyCable for the cable, placing three more cores on wires.
     let placed = |c: &ecad_model::Cable| c.cores.iter().filter(|m| m.wire().is_some()).count() as isize;
     let added: Vec<isize> = ops
@@ -1539,7 +1539,7 @@ fn a_gland_picked_on_an_end_stays_and_the_other_follows_the_cable_type() {
     }
     h.run("cableedit", json!({"cable": k.hex(), "set": {"to": {"gland": "M25"}}})).unwrap();
     let (label, ops) = last_tx(&mut h);
-    assert_eq!(label, "Edit cable");
+    assert_eq!(label, "Edit cable: -W01");
     assert_eq!(ops.len(), 1, "one op: {ops:?}");
     let row = |h: &mut H| h.cfg(|p| p.reports().cable_row(k).map(|r| r.glands.clone())).unwrap();
     assert_eq!(cables::gland(&h.doc(), k, Side::To), Some(("M25".into(), Source::Here)));

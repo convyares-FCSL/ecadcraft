@@ -23,7 +23,7 @@ fn one_undoable(c: &mut Client, command: &str, params: serde_json::Value, label:
     assert_eq!(log.len(), n + 1, "{command}: one transaction");
     let t = log.last().unwrap();
     assert_eq!(t.author, Author::Agent(AGENT.into()), "{command}");
-    assert_eq!(t.label, label, "{command}");
+    assert!(t.label == label || ecad_electrical::commands::step_words::words_of(&t.label) == label, "{command}: {}", t.label);
     let after = c.doc();
     c.exec("undo", json!({}));
     assert_eq!(c.doc(), before, "{command}: one undo restores the document");
@@ -86,16 +86,17 @@ fn the_reads_answer_with_writes_off() {
 fn wire_type_and_wire_with_a_wire_type_by_the_agent() {
     let mut c = writer(WRITER_SEED);
     let w = c.wire_pp(json!({"points": [[10, 150], [60, 150]], "potential": "24V"}))["wire"].as_str().unwrap().to_string();
+    c.exec("setstyle", json!({"catalogue": "wire", "new": true, "name": "Signal"}));
     one_undoable(&mut c, "wiretype", json!({"wire": w, "value": "signal"}), "Wire type Signal");
     c.points_at(&[(10.0, 170.0), (60.0, 170.0)]);
     let n = c.log().len();
-    let v = c.exec("wire", json!({"points": [[10, 170], [60, 170]], "wire_type": "24 V DC"}));
+    let v = c.exec("wire", json!({"points": [[10, 170], [60, 170]], "wire_type": "Panel wire"}));
     assert_eq!(c.log().len(), n + 1, "one transaction");
     assert_eq!(c.log().last().unwrap().author, Author::Agent(AGENT.into()));
     let id = v["wire"].as_str().unwrap();
     let d = c.doc();
     let cond = d.wires().iter().find(|(k, _)| k.hex() == id).unwrap().1;
-    assert_eq!(cond.wire_type.as_ref().map(ecad_model::StyleRef::text).as_deref(), Some("dc24"));
+    assert_eq!(cond.wire_type.as_ref().map(ecad_model::StyleRef::text).as_deref(), Some("panel"));
 }
 
 #[test]

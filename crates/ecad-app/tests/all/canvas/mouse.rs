@@ -123,7 +123,9 @@ fn the_quick_start_example_is_built_by_clicks_and_keys() {
         assert!(v.near(Pt::new(x, y), tol), "{v:?} is {x},{y}");
     }
     assert!(ecad_model::connectivity::derive::mismatches(&d, 1e-9).is_empty());
-    // The overlay: three terminal rings, two attached-end dots, no loose ends.
+    // The overlay with Points on: three terminal rings, two attached-end dots, no loose ends.
+    h.state_mut().shell.state.points_shown = true;
+    h.run_steps(2);
     let marks = h.state().cad.session.owner_overlay();
     let count = |s| marks.iter().filter(|m| m.shape == s).count();
     use ecad_canvas::ext::MarkShape;
@@ -131,7 +133,7 @@ fn the_quick_start_example_is_built_by_clicks_and_keys() {
 }
 
 #[test]
-fn esc_drops_a_wire_being_drawn_and_u_undoes_the_last_connection_point() {
+fn esc_takes_back_a_wire_being_drawn_and_u_undoes_the_last_connection_point() {
     let mut h = harness();
     component_and_coil(&mut h);
     let before = (head(&mut h), doc(&mut h));
@@ -140,9 +142,12 @@ fn esc_drops_a_wire_being_drawn_and_u_undoes_the_last_connection_point() {
         let p = screen(&h, x, y);
         click(&mut h, p);
     }
-    h.key_press(Key::Escape);
-    h.run_steps(2);
-    assert!(h.state().cad.session.running.is_none());
+    // The two clicks, then the tool.
+    for running in [true, true, false] {
+        h.key_press(Key::Escape);
+        h.run_steps(2);
+        assert_eq!(h.state().cad.session.running.is_some(), running);
+    }
     assert_eq!((head(&mut h), doc(&mut h)), before, "Esc wrote nothing");
     // One undo takes back the last object only: the coil.
     ok(&mut h, "u");
@@ -628,6 +633,7 @@ fn overlay_shapes(h: &Harness<'static, App>) -> Vec<(Pos2, f32, egui::Color32, b
 #[test]
 fn glyphs_keep_their_token_sizes_at_every_zoom() {
     let mut h = harness_with_panels();
+    h.state_mut().shell.state.points_shown = true;
     ok(&mut h, "line 0,0 40,0 40,20 0,20 c");
     let lines: Vec<String> = h
         .state()

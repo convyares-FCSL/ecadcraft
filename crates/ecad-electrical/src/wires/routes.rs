@@ -4,7 +4,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use ecad_model::connectivity::line_runs::{LineRun, Through, runs_of_net};
-use ecad_model::connectivity::wire_order::{Screens, is_drain};
+use ecad_model::connectivity::wire_order::{Screens, is_drain, own_of};
 
 use super::*;
 
@@ -18,10 +18,11 @@ pub fn wire_ending_at(doc: &Document, page: PageId, at: Pt, aperture: f64) -> Op
     route_ends(doc, page).into_iter().filter(|(_, a, b)| a.dist(at) <= aperture || b.dist(at) <= aperture).find_map(|(r, _, _)| wire_of_route(doc, r))
 }
 
-/// The wire a clicked route stands for when picking cable members: the first wire it carries
+/// The wire a clicked route stands for when picking cable members: that of the core that runs along it, else the first wire it carries
 /// that is in a cable, else the wire it stands for ([`wire_of_route`]).
 pub fn cabled_wire(doc: &Document, r: RouteId) -> Option<WireId> {
-    wires_of_route(doc, r).into_iter().find(|w| !doc.cables_of(*w).is_empty()).or_else(|| wire_of_route(doc, r))
+    let own = doc.cores_along(r).next().map(|(_, _, w)| w);
+    own.or_else(|| wires_of_route(doc, r).into_iter().find(|w| !doc.cables_of(*w).is_empty())).or_else(|| wire_of_route(doc, r))
 }
 
 /// A route's drawing: its representation, its item's ID and the item.
@@ -306,8 +307,8 @@ struct PointWires {
     net: Option<NetId>,
     /// The first in net order.
     first: Option<WireId>,
-    /// The wire to each point at the far end of one.
-    to: BTreeMap<ConnectionPointId, WireId>,
+    /// The wires to each point at the far end of one.
+    to: BTreeMap<ConnectionPointId, Vec<WireId>>,
 }
 
 impl<'a> LineWires<'a> {
@@ -332,6 +333,10 @@ impl<'a> LineWires<'a> {
         }
         if let Some(x) = self.stretches(r).into_iter().max_by(|a, b| (a.to - a.from).total_cmp(&(b.to - b.from)).then(b.from.total_cmp(&a.from))) {
             return Some(x.wire);
+        }
+        let mut own = self.doc.cores_along(r).map(|(_, _, w)| w);
+        if let (Some(w), None) = (own.next(), own.next()) {
+            return Some(w);
         }
         let t = point_of_route(self.doc, r)?;
         if let Some(w) = self.net_at(t).and_then(|n| n.screens.of(r)) {
@@ -423,7 +428,12 @@ impl<'a> LineWires<'a> {
                 let Some(net) = self.net_of(r) else { return Vec::new() };
                 let own: BTreeSet<WireId> = self.stretches(r).into_iter().map(|x| x.wire).collect();
                 let of = |w: &WireId| own.contains(w) || net.shared.contains(w);
-                if own.is_empty() { net.cores.clone() } else { net.cores.iter().copied().filter(of).collect() }
+                if !own.is_empty() {
+                    return net.cores.iter().copied().filter(of).collect();
+                }
+                // The lines of a loop do not say which way a core goes; its own line does.
+                let along: Vec<WireId> = self.doc.cores_along(r).map(|(_, _, w)| w).collect();
+                if along.is_empty() { net.cores.clone() } else { along }
             }
         }
     }
@@ -431,7 +441,7 @@ impl<'a> LineWires<'a> {
     /// The wire between the two connection points of route `r`, when it runs from one to the other.
     fn straight(&self, r: RouteId) -> Option<WireId> {
         match self.doc.routes().get(&r)?.ends {
-            [RouteEnd::Point(a), RouteEnd::Point(b)] => self.at(a).to.get(&b).copied(),
+            [RouteEnd::Point(a), RouteEnd::Point(b)] => own_of(self.doc, r, self.at(a).to.get(&b)?.iter().copied()),
             _ => None,
         }
     }
@@ -470,10 +480,10 @@ impl<'a> LineWires<'a> {
         }
         let doc = self.doc;
         let wires: Vec<(WireId, &ecad_model::Wire)> = doc.ends_at(t).into_iter().filter_map(|(w, _)| Some((w, doc.wires().get(&w)?))).collect();
-        let mut to = BTreeMap::new();
+        let mut to: BTreeMap<ConnectionPointId, Vec<WireId>> = BTreeMap::new();
         for (w, x) in &wires {
             let far = if x.ends[0] == t { x.ends[1] } else { x.ends[0] };
-            to.entry(far).or_insert(*w);
+            to.entry(far).or_default().push(*w);
         }
         let read = Rc::new(PointWires {
             net: wires.first().map(|(_, x)| x.net),
@@ -512,8 +522,8 @@ fn point_of_route(doc: &Document, r: RouteId) -> Option<ConnectionPointId> {
 }
 
 /// The wire route `r` stands for when a person clicks it: the wire between its two connection
-/// points when it runs from one to the other, else, on a net with a cable's core, the one with the longest run of the
-/// line to itself, else the cable screen it is part of
+/// points when it runs from one to the other (of several, the core of its own), else, on a net with a cable's core, the one with the
+/// longest run of the line to itself, else the one core that runs along it, else the cable screen it is part of
 /// ([`ecad_model::connectivity::wire_order::Screens`]), else the first (in net order) of the wires at the
 /// nearest connection point it reaches, the later of the two for a line between two points that others land on. `None` for a route on no net with wires. A pass over many lines asks one
 /// [`LineWires`] instead, which reads each net once.
@@ -541,13 +551,14 @@ pub fn routes_of_wire(doc: &Document, w: WireId) -> Vec<RouteId> {
     v
 }
 
-/// The route drawing wire `w` on `page`: the one running straight between its two points when
+/// The route drawing wire `w` on `page`: the line its core runs along, else the one running straight between its two points when
 /// there is one, else the first of [`routes_of_wire`] there.
 pub fn route_of_wire_on(doc: &Document, w: WireId, page: PageId) -> Option<RouteId> {
     let ends = doc.wires().get(&w)?.ends;
     let here: Vec<RouteId> = routes_of_wire(doc, w).into_iter().filter(|r| doc.routes().get(r).is_some_and(|x| x.page == page)).collect();
+    let own = here.iter().copied().find(|r| doc.cores_along(*r).any(|(_, _, o)| o == w));
     let direct = here.iter().copied().find(|r| doc.routes().get(r).is_some_and(|x| ends.iter().all(|t| x.ends.contains(&RouteEnd::Point(*t)))));
-    direct.or_else(|| here.first().copied())
+    own.or(direct).or_else(|| here.first().copied())
 }
 
 /// Where connection point `t` is drawn as a route end: (page, point) of every route end landing

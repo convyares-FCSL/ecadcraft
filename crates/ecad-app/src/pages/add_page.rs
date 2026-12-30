@@ -269,7 +269,7 @@ fn of_parts(doc: &ecad_model::Document) -> Vec<ReportId> {
 }
 
 /// The terminal strips of `doc`, by tag in natural order.
-fn strips_of(doc: &ecad_model::Document) -> Vec<(DeviceId, String)> {
+pub(super) fn strips_of(doc: &ecad_model::Document) -> Vec<(DeviceId, String)> {
     let mut strips: Vec<(DeviceId, String)> = doc
         .devices()
         .keys()
@@ -325,17 +325,8 @@ impl crate::shell::app::App {
         let start = d.folder_start.trim().to_string();
         let number = match place {
             Place::NewFolder => Ok(start),
-            Place::NoFolder | Place::Folder(_) => p.read(&mut self.cad.session, |p, _| {
-                let doc = p.ledger.document();
-                let book = ecad_model::document::book::Book::of(doc);
-                let folder = match place {
-                    Place::Folder(f) => Some(f),
-                    _ => None,
-                };
-                ecad_electrical::pages::commands::sheets::new_page_at(doc, book, folder, None)
-                    .map(|(f, _, at)| ecad_electrical::pages::commands::sheets::next_number(doc, book, f, at, p.derived().page_reports(doc)))
-                    .unwrap_or_default()
-            }),
+            Place::NoFolder => p.read(&mut self.cad.session, |p, _| super::new_page::next_number(p, None, None)),
+            Place::Folder(f) => p.read(&mut self.cad.session, |p, _| super::new_page::next_number(p, Some(f), None)),
         };
         if let (Ok(n), Some(d)) = (number, self.dialogs.add_page.as_mut()) {
             d.suggest(n);

@@ -2,12 +2,12 @@
 //! thumbnails, ticks and footer, Devices' grouping with "Not on a page yet" first, History's
 //! sections, the page well's hover preview, and the screenshots.
 
-use crate::common::{self, Opts};
+use crate::common::{self, ById, Opts};
 use crate::pages::project_panel::{doc, rev3_app as new_app};
 use ecad_app::pages::project_panel;
 use ecad_app::shell::app::App;
+use ecad_app::shell::layout;
 use ecad_app::shell::state::{LeftTab, ShellState};
-use ecad_app::shell::{layout, left};
 use eframe::egui::{self, Rect, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
@@ -103,25 +103,32 @@ fn book(h: &mut Harness<'static, App>) -> Vec<ecad_model::PageId> {
 }
 
 #[test]
-fn book_ticks_pages_apart_from_the_open_one_and_moves_them_to_a_group() {
+fn pages_picked_apart_from_the_open_one_move_to_a_folder() {
     let mut h = harness();
     let order = book(&mut h);
     h.state_mut().show_page(order[1]).unwrap();
     h.state_mut().toggle_panel(LeftTab::Pages);
     h.run_steps(4);
     assert!(h.state().panel.thumbnails, "thumbnails by default");
-    assert!(h.query_by_label(&project_panel::add_in_label("PLC")).is_some(), "each group has its +");
-    // Ticking two pages leaves the open page as it was and shows the footer.
-    h.get_by_label(&project_panel::pick_label("4")).click();
-    h.run_steps(2);
-    h.get_by_label(&project_panel::pick_label("5")).click();
+    assert!(h.query_by_label(&project_panel::add_in_label("PLC")).is_some(), "each folder has its +");
+    // Picking two pages with Ctrl leaves the open page as it was, and the footer counts them.
+    let row = |h: &Harness<'static, App>, p| {
+        let rows = h.state().panel.rows();
+        rows.iter().find(|r| r.id == p).map(|r| project_panel::row_label(&r.number, &r.title)).unwrap()
+    };
+    for p in [order[3], order[4]] {
+        let label = row(&h, p);
+        h.get_by_label(&label).click_modifiers(eframe::egui::Modifiers::COMMAND);
+        h.run_steps(3);
+    }
+    assert_eq!(h.state().panel.picked.keys().len(), 2);
+    assert_eq!(h.state().panel.active, Some(order[1]), "picking with Ctrl does not open a page");
+    assert!(h.query_by_label_contains("2 pages selected").is_some());
+    // Move to folder ▸ Reports, in the menu of either, moves both.
+    let label = row(&h, order[4]);
+    h.get_by_label(&label).click_secondary();
     h.run_steps(3);
-    assert_eq!(h.state().panel.picked.len(), 2);
-    assert_eq!(h.state().panel.active, Some(order[1]), "ticking does not open a page");
-    assert!(h.query_by_label_contains("2 pages selected").is_some() || h.query_by_label(project_panel::MOVE_TO_GROUP).is_some());
-    assert!(h.query_by_label(project_panel::MOVE_TO_GROUP).is_some());
-    // Move to group ▸ Reports moves both.
-    h.get_by_label(project_panel::MOVE_TO_GROUP).click();
+    h.get_by_label_contains(project_panel::MOVE_TO_FOLDER).click();
     h.run_steps(3);
     h.get_by_label("Reports").click();
     h.run_steps(4);
@@ -132,12 +139,12 @@ fn book_ticks_pages_apart_from_the_open_one_and_moves_them_to_a_group() {
     for p in [order[3], order[4]] {
         assert_eq!(folder_of(p), reports, "moved into Reports");
     }
-    // Clear empties the ticks; the list view switch works.
-    let n = h.query_all_by_label(project_panel::CLEAR_PICKED).count();
-    h.get_by_label(project_panel::CLEAR_PICKED).click();
-    h.run_steps(2);
-    assert!(h.state().panel.picked.is_empty(), "{n} {:?}", h.get_by_label(project_panel::CLEAR_PICKED).rect());
-    h.get_by_label(left::BOOK_LIST).click();
+    // A click picks that page alone; the list view switch works.
+    let label = row(&h, order[1]);
+    h.get_by_label(&label).click();
+    h.run_steps(3);
+    assert_eq!(h.state().panel.picked.keys().iter().copied().collect::<Vec<_>>(), [order[1]]);
+    h.get_by_label(project_panel::VIEW_LIST).click();
     h.run_steps(2);
     assert!(!h.state().panel.thumbnails);
 }
@@ -149,14 +156,14 @@ fn devices_groups_by_location_with_not_on_a_page_yet_first() {
     h.state_mut().toggle_panel(LeftTab::Devices);
     h.run_steps(4);
     for g in ecad_app::devices::panel::Grouping::ALL {
-        assert!(h.query_by_label(&format!("Group by {}", g.label())).is_some(), "{g:?}");
+        assert!(h.query_by_label(g.label()).is_some(), "{g:?}");
     }
     assert_eq!(h.state().panel.devices.grouping, ecad_app::devices::panel::Grouping::Location);
     assert!(h.query_all_by_label_contains("Device -K").count() > 0, "the device is listed");
-    h.get_by_label("Group by Type").click();
+    h.get_by_label("By type").click();
     h.run_steps(3);
     assert_eq!(h.state().panel.devices.grouping, ecad_app::devices::panel::Grouping::Type);
-    assert!(h.query_by_label_contains("Group -K").is_some(), "grouped by its tag's letter");
+    assert!(h.query_by_label_contains("Group K").is_some(), "grouped by its tag's letter");
 }
 
 /// Location groups by the location stored on the device. A
@@ -201,10 +208,13 @@ fn a_renamed_location_keeps_its_group_and_fold() {
     assert_eq!(h.query_all_by_label_contains("Device -K01").count(), 0, "and stays folded");
 }
 
-/// Changes shows the first few, then "Show n earlier changes", so Versions stays
-/// in view.
+/// Changes shows a page of the newest, so the checkpoints stay in view, and the older ones on the next page.
 #[test]
-fn history_shows_a_few_changes_then_the_rest_on_request() {
+fn history_shows_a_page_of_changes_then_the_rest_on_the_next() {
+    use egui_kittest::kittest::NodeT;
+    let steps = |h: &Harness<'static, ecad_app::shell::app::App>| -> Vec<String> {
+        h.query_all_by_label_contains("Step ").filter_map(|n| n.accesskit_node().label()).collect()
+    };
     let mut h = harness();
     for i in 0..12 {
         let y = 150 + 10 * i;
@@ -212,10 +222,16 @@ fn history_shows_a_few_changes_then_the_rest_on_request() {
     }
     h.state_mut().toggle_panel(LeftTab::History);
     h.run_steps(4);
-    assert_eq!(h.query_all_by_label_contains("Step ").count(), ecad_app::history::panel::FIRST_CHANGES);
-    h.get_by_label(ecad_app::history::panel::EARLIER).click();
+    // The heading of today is the first row of the page.
+    assert_eq!(h.query_all_by_label_contains("Today, ").count(), 1);
+    assert_eq!(h.query_all_by_label_contains("Step ").count() + 1, ecad_app::history::panel::FIRST_CHANGES);
+    let first: Vec<String> = steps(&h);
+    // The page window has a Next page too: the panel's is the leftmost.
+    let next = h.query_all_by_label("Next page").min_by(|a, b| a.rect().left().total_cmp(&b.rect().left()));
+    next.expect("the list has pages").click();
     h.run_steps(3);
-    assert!(h.query_all_by_label_contains("Step ").count() > ecad_app::history::panel::FIRST_CHANGES);
+    let next = steps(&h);
+    assert!(!next.is_empty() && next.iter().all(|s| !first.contains(s)), "{first:?} then {next:?}");
 }
 
 #[test]
@@ -293,9 +309,9 @@ fn screenshots_of_the_left_cards_and_the_well_preview() {
         h.run_steps(4);
         let _ = crate::canvas::mouse::shot(h, &deltas, &out.join(name));
     };
-    // Book, two pages ticked.
+    // The Browser, two pages picked.
     h.state_mut().set_left_tab(LeftTab::Pages);
-    h.state_mut().panel.picked.extend([order[3], order[4]]);
+    h.state_mut().panel.picked.set([order[3], order[4]]);
     h.run_steps(3);
     shot(&mut h, "uiv3-A-1.02-ours.png");
     h.state_mut().panel.picked.clear();
@@ -337,7 +353,7 @@ fn opening_a_card_folds_its_unpinned_neighbours_in_the_column_it_is_in() {
     // Browser pinned by its header's pin: opening History leaves it open and folds Devices.
     h.state_mut().open_card(Card::Browser);
     h.run_steps(3);
-    h.get_by_label("Pin Browser").click();
+    h.get_by_label("Pin Page browser").click();
     h.run_steps(2);
     h.state_mut().open_card(Card::History);
     h.run_steps(3);
@@ -358,7 +374,7 @@ fn opening_a_card_folds_its_unpinned_neighbours_in_the_column_it_is_in() {
     h.state_mut().open_card(Card::History);
     assert!(h.state().card_is_open(Card::Device), "a free card has no neighbours");
     // Typed: `ui.pin` pins a card, `ui.autocollapse off` stops the folding; a word that is neither is refused.
-    h.state_mut().pin_command("ui.pin devices on");
+    h.state_mut().pin_command("ui.pin device_browser on");
     assert!(h.state().shell_state().card_open.is_pinned(Card::Devices));
     h.state_mut().auto_collapse_command("ui.autocollapse maybe");
     assert!(h.state().shell_state().card_open.auto_collapse, "refused: unchanged");
@@ -366,4 +382,85 @@ fn opening_a_card_folds_its_unpinned_neighbours_in_the_column_it_is_in() {
     h.state_mut().open_card(Card::Devices);
     h.state_mut().open_card(Card::Browser);
     assert!(h.state().card_is_open(Card::Device) && h.state().card_is_open(Card::Devices), "nothing folds by itself");
+}
+
+/// View ▸ Panels lists every panel in one order, with the side it stands at; Left and Right move it to its place there.
+#[test]
+fn view_panels_puts_each_panel_left_or_right_in_one_order() {
+    use ecad_app::shell::cards::{Card, Column};
+    let mut h = harness();
+    for button in ["View", "Panels"] {
+        h.get_by_label(button).click();
+        h.run_steps(4);
+    }
+    let listed: Vec<(String, f32)> =
+        Card::ALL.iter().map(|c| (c.name().to_string(), h.get_by_id(&format!("ecad.panels.{}.left", c.word())).rect().center().y)).collect();
+    let names: Vec<&str> = listed.iter().map(|(n, _)| n.as_str()).collect();
+    assert_eq!(
+        names,
+        [
+            "Page browser",
+            "Device browser",
+            "Symbol library",
+            "History",
+            "Page properties",
+            "Device properties",
+            "Symbol properties",
+            "Check",
+            "Agent"
+        ]
+    );
+    assert!(listed.windows(2).all(|w| w[0].1 < w[1].1), "{listed:?}");
+    h.get_by_id("ecad.panels.device_browser.right").click();
+    h.run_steps(4);
+    let places = h.state().shell_state().cards.normalized();
+    assert_eq!(places.column_of(Card::Devices), Some(Column::Right));
+    assert_eq!(places.right[..2], [Card::Devices, Card::Page], "before the panels that come after it");
+    h.get_by_id("ecad.panels.device_browser.left").click();
+    h.run_steps(4);
+    assert_eq!(h.state().shell_state().cards.normalized().left, [Card::Browser, Card::Devices, Card::SymbolLibrary, Card::History]);
+    assert!(h.state().ribbon.panels, "the list stays open");
+}
+
+/// Agent is a panel of its own: it opens under the device's properties, beside a table too, and closing it leaves them.
+#[test]
+fn the_agent_panel_never_takes_the_place_of_the_device_s_properties() {
+    use ecad_app::shell::cards::Card;
+    use ecad_app::shell::state::Workspace;
+    let mut h = harness();
+    h.state_mut().pin_card(Card::Device, true);
+    for w in [Workspace::Draw, Workspace::Devices] {
+        h.state_mut().set_workspace(w);
+        h.state_mut().open_card(Card::Device);
+        h.state_mut().set_agent_panel(true);
+        h.run_steps(4);
+        let body = |h: &Harness<'static, App>, c: Card| h.state().shell.slots.and_then(|s| s.bodies[c.index()]);
+        let (device, agent) = (body(&h, Card::Device).expect("Device is open"), body(&h, Card::Agent).expect("Agent is open"));
+        assert!(agent.top() > device.bottom() && agent.is_positive(), "{w:?}: {device:?} {agent:?}");
+        h.state_mut().set_agent_panel(false);
+        h.run_steps(4);
+        assert!(body(&h, Card::Device).is_some() && body(&h, Card::Agent).is_none(), "{w:?}");
+    }
+}
+
+/// View > Panels open on the demo, dark, as pictures.
+#[test]
+fn look_check_view_panels() {
+    let Some(out) = crate::pages::project_panel::shots() else { return };
+    ecad_app::canvas::register_sheet_faces();
+    for (w, high) in [(1920.0, 1080.0), (1366.0, 768.0)] {
+        let tmp = tempfile::Builder::new().prefix("ecad-look-panels-").tempdir().unwrap();
+        let path = crate::checks::ui::demo_file(tmp.path());
+        let deltas = crate::canvas::mouse::Deltas::default();
+        let mut h = super::look::window(w, high, deltas.clone());
+        h.state_mut().close_project();
+        h.run_steps(2);
+        h.state_mut().open_project(&path).unwrap();
+        h.run_steps(8);
+        for button in ["View", "Panels"] {
+            h.get_by_label(button).click();
+            h.run_steps(8);
+        }
+        drop(crate::canvas::mouse::shot(&h, &deltas, &out.join(format!("view-panels-{high}.png"))));
+    }
 }
