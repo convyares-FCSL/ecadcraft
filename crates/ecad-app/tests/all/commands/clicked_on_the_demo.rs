@@ -374,7 +374,7 @@ fn a_fuse_terminal_of_its_own_joins_the_strip_picked() {
     h.state_mut().show_project_tab(ecad_app::shell::ListsView::TerminalBlocks);
     h.run_steps(8);
     // In its group's list at this width.
-    h.state_mut().ribbon.open = Some("Rows");
+    h.state_mut().ribbon.open = Some("Terminal");
     h.run_steps(3);
     press_ribbon(&mut h, "Make strip position");
     let tag = ecad_electrical::devices::tags::tag_words(&doc(&mut h), fuse);

@@ -848,7 +848,7 @@ pub struct PickItem {
     pub kind: Option<String>,
     /// How many cores are spare; `None` for a cable that does not say its cores (it takes any number of wires).
     pub spare: Option<usize>,
-    /// The cores a wire can take: spare, and not marked Spare. Each with its colour where the cable type gives one.
+    /// The cores a wire can take: spare, and not marked Spare. Each with its colour where it or the cable type has one.
     pub cores: Vec<(String, Option<String>)>,
     pub drawn: bool,
     /// A cable not drawn whose planned end location is this page's (or one of its location boxes').
@@ -863,7 +863,8 @@ fn free_cores(doc: &Document, k: CableId, count: &crate::cables::cores::CoreCoun
     let free = cab.cores.iter().filter(|c| c.position == ecad_model::CorePosition::Unplaced && !c.is_spare());
     free.filter_map(|c| {
         let l = c.label_str()?;
-        Some((l.to_string(), place.get(l).and_then(|i| crate::cables::words::core_colour(l, *i, &colours))))
+        let given = || place.get(l).and_then(|i| crate::cables::words::core_colour(l, *i, &colours));
+        Some((l.to_string(), c.colours.as_ref().map(ToString::to_string).or_else(given)))
     })
     .collect()
 }

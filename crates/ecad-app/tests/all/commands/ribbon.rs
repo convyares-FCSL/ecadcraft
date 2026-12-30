@@ -199,10 +199,13 @@ fn what_stands_on_each_list() {
             Workspace::Terminals,
             Tab::Strips,
             &[
-                ("Rows", "Insert, Duplicate, Delete, Move up, Move down", "Paste, Swap top and bottom, Promote, Demote, Make strip position"),
-                BOTH,
-                ("Strip", "New strip, Renumber", ""),
-                ("Connect", "Jumper bar, Accessory", "Remove jumper bar, Place by rule"),
+                ("Strip", "New strip, Renumber, Its plan, On panel, Duplicate, Delete", "Its page, Place by rule"),
+                (
+                    "Terminal",
+                    "Add, Duplicate, Delete, Move up, Move down, Jumper bar, Its page",
+                    "Paste, Remove jumper bar, Swap top and bottom, Promote, Demote, Make strip position",
+                ),
+                ("Accessory", "Add, Delete", ""),
                 ("Show", "Group, Columns", ""),
                 ("Data", "Export", ""),
                 ("Report", "Labels", ""),

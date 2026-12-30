@@ -112,8 +112,7 @@ const PERSISTED_KINDS: &[(&str, &str, Severity)] = &[
     ("terminal-type-unknown", "Strip names a terminal type no library has", Severity::Warning),
     ("fuse-device", "Fuse terminals that are devices of their own", Severity::Note),
     ("no-fuse-rating", "Fuse positions without a rating", Severity::Note),
-    ("unknown-colour", "Wire colour of more than two colours (drawn in ink)", Severity::Note),
-    ("dashes-left-out", "Two-colour wires drawn in one colour (too many dashes on the page)", Severity::Warning),
+    ("dashes-left-out", "Wires of several colours drawn in one (too many dashes on the page)", Severity::Warning),
     ("slot-twice", "Slot number given twice in one node", Severity::Error),
     ("node-missing", "Slot names a node that is not in the project", Severity::Warning),
     ("slot-range", "Slot number its node does not have", Severity::Warning),
@@ -196,7 +195,7 @@ fn every_check_kind_is_in_the_table_once_and_keeps_its_words() {
         assert_eq!((k.words(), k.severity()), (*words, *severity), "{name}");
     }
     // The table's length, so a row removed by mistake fails here.
-    assert_eq!(PERSISTED_KINDS.len(), 107);
+    assert_eq!(PERSISTED_KINDS.len(), 106);
 }
 
 /// Each whole-project check source keeps its rows under a key of its own.

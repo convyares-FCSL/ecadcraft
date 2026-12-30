@@ -210,12 +210,27 @@ impl CableSlash {
             })
         })
         .map_err(other)?;
-        let params =
-            CableslashParams { from: Point(line.from), to: Point(line.to), tag: None, cable: None, cable_type: None, length: None, cores: None };
+        let params = CableslashParams {
+            from: Point(line.from),
+            to: Point(line.to),
+            tag: None,
+            cable: None,
+            cable_type: None,
+            length: None,
+            cores: None,
+            core_colours: None,
+        };
         let made = said.map_err(other).and_then(|said| {
             let text = |v: Option<String>| v.map(TextOrNumber::Text);
-            let params =
-                CableslashParams { tag: said.tag, cable_type: text(said.cable_type), length: text(said.length), cores: said.cores, ..params };
+            let colours: std::collections::BTreeMap<_, _> = said.colours.iter().map(|(core, c)| (core.clone(), c.to_string())).collect();
+            let params = CableslashParams {
+                tag: said.tag,
+                cable_type: text(said.cable_type),
+                length: text(said.length),
+                cores: said.cores,
+                core_colours: (!colours.is_empty()).then_some(colours),
+                ..params
+            };
             commit_of::<Cableslash>(s, &params)
         });
         match made {

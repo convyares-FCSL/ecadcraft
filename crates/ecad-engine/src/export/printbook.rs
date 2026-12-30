@@ -412,7 +412,7 @@ pub fn build_pending(
 }
 
 /// [`build_pending`] for a print in `colour` (`print.colour`): wires print in
-/// their colours (the paper sheet's), a two-colour wire with the second colour's dashes over the
+/// their colours (the paper sheet's), one of several colours with the others' dashes over the
 /// first, and everything else in ink, as the "Prints" column of the print table says (cable, provisional
 /// text and jumper bars in ink). Without `colour` (mono) the wires are ink and their dashes
 /// are left out; the colour code is in the wire label.
@@ -538,8 +538,8 @@ impl<'a> Press<'a> {
 
 /// `page` projected on its own drawing as it prints, with what each of its objects is, with the sheet frame's `parts`: wire colours
 /// for the paper sheet, then the print's colour rule on every entity. In `colour`, wire colours
-/// and style colours stay and everything else is ink; in mono everything is ink and a two-colour
-/// wire's dashes are left out. A PE position's green and yellow stripes print like wire colours (mono: the green as an ink hatch, the yellow left out). A missing value of a generated table prints as a black `?` without its box either way.
+/// and style colours stay and everything else is ink; in mono everything is ink and the dashes
+/// of a wire of several colours are left out. A PE position's green and yellow stripes print like wire colours (mono: the green as an ink hatch, the yellow left out). A missing value of a generated table prints as a black `?` without its box either way.
 /// `wire_order` prints the wire order numbers with it; `without`: the layers left out. Print Book and the DXF export write each on its own.
 ///
 /// # Errors
@@ -556,7 +556,7 @@ pub(crate) fn printed_page(
     let watermarks = crate::pages::frame::watermarks(parts, &map);
     let mut store = EntityStore::new();
     for e in d.model.iter() {
-        // Mono leaves a two-colour wire's dashes and a PE position's yellow stripes out (ink on ink).
+        // Mono leaves the dashes of a wire of several colours and a PE position's yellow stripes out (ink on ink).
         let second = e.common.layer == ecad_electrical::wires::DASH_LAYER || e.common.layer == PE_SECOND_LAYER;
         if !colour && second || ecad_electrical::releases::output_sets::leaves_out(without, &e.common.layer) {
             continue;

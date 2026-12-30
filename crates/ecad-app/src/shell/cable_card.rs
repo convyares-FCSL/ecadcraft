@@ -12,18 +12,20 @@ use ecad_model::StyleRef;
 use ecad_text_macros::tr;
 use ecad_widgets::control::{Decor, Select, TextEntry, read_text, row, switch_row};
 use ecad_widgets::paging;
+use ecad_widgets::pick::{PickItem, PickSelect};
 use ecad_widgets::prim::{self, Tone};
 use ecad_widgets::tokens::{size, space};
 use eframe::egui::{self, vec2};
 
 use crate::shell::app::App;
 
-/// The stable ids of the lines; a core's wire ends in the core's place in the table.
+/// The stable ids of the lines; a core's wire and colour end in the core's place in the table.
 pub const TAG: &str = "ecad.cable.card.tag";
 pub const TYPE: &str = "ecad.cable.card.type";
 pub const NEW_TYPE: &str = "ecad.cable.card.newtype";
 pub const LENGTH: &str = "ecad.cable.card.length";
 pub const WIRE: &str = "ecad.cable.card.wire";
+pub const COLOUR: &str = "ecad.cable.card.colour";
 pub const DONT_ASK: &str = "ecad.cable.card.dontask";
 /// Where what cannot be so is said, beside each box; and why the cable was not made.
 pub const WRONG: &str = "ecad.cable.card.wrong";
@@ -31,7 +33,7 @@ pub const WRONG: &str = "ecad.cable.card.wrong";
 const ROWS: usize = 6;
 /// The columns of the core and of its colour, and the box of the length.
 const CORE_W: f32 = 64.0;
-const COLOUR_W: f32 = 88.0;
+const COLOUR_W: f32 = 116.0;
 const LENGTH_W: f32 = 120.0;
 
 /// What the lines say of the project, and what it was read from.
@@ -102,7 +104,9 @@ impl App {
         self.shell.state.ask_cable = !quiet;
         beside(ui, choice.refused.as_deref());
         if choice != *was {
-            choice.refused = None;
+            if choice.refused == was.refused {
+                choice.refused = None;
+            }
             self.cable_choice(|p| p.defaults.cable = choice);
             ui.ctx().request_repaint();
         }
@@ -168,6 +172,7 @@ fn cores(ui: &mut egui::Ui, read: &Read, choice: &mut Choice) {
             });
         }
     });
+    let mut refused = None;
     let wires: Vec<&str> = read.at.1.wires.iter().map(String::as_str).collect();
     // The list keeps the height of its page bar, also with one page.
     let bar = if paging::LongLists::shown(ui.ctx()) == paging::LongLists::Pages { size::ROW_TABLE + 1.0 } else { 0.0 };
@@ -185,10 +190,28 @@ fn cores(ui: &mut egui::Ui, read: &Read, choice: &mut Choice) {
                     prim::body(ui, core, false);
                 });
                 cell(ui, COLOUR_W, &mut |ui| {
-                    let decor = Decor { swatch: colour.and_then(crate::workspace::detail::swatch), ..Decor::default() };
-                    let words = colour.unwrap_or(dash);
                     ui.set_max_width(COLOUR_W - space::M);
-                    read_text(ui, words, decor, words);
+                    // A line past the type's cores has no core to give a colour.
+                    if r.core.is_none() {
+                        read_text(ui, dash, Decor::default(), dash);
+                        return;
+                    }
+                    let (now, label) = (colour.unwrap_or_default(), tr!("wires.colour.core_n", n = core.to_string()));
+                    let given = PickItem { text: tr!("wires.colour.as_the_type").into(), ..PickItem::default() };
+                    let held = if choice.has_colour(i) { now } else { "" };
+                    let offers = crate::wires::colour::list(Some(given), None, held.to_string());
+                    let pick = PickSelect::new(&offers, held, if now.is_empty() { dash } else { now }, &label);
+                    let id = format!("{COLOUR}.{i}");
+                    let pick = pick.author_id(&id).swatch(crate::wires::colour::swatch(now)).width(COLOUR_W - space::M);
+                    if let Some(to) = pick.show(ui).picked.map(crate::wires::colour::code) {
+                        match to.as_str() {
+                            "" => choice.colour(i, None),
+                            to => match ecad_electrical::wires::by_hand::colours(to) {
+                                Ok(c) => choice.colour(i, Some(c)),
+                                Err(e) => refused = Some(e.to_string()),
+                            },
+                        }
+                    }
                 });
                 let id = format!("{WIRE}.{i}");
                 match (&r.core, r.wire.and_then(|w| wires.get(w))) {
@@ -210,4 +233,8 @@ fn cores(ui: &mut egui::Ui, read: &Read, choice: &mut Choice) {
             });
         });
     });
+    // What cannot be a colour is said where a refused cable is.
+    if refused.is_some() {
+        choice.refused = refused;
+    }
 }

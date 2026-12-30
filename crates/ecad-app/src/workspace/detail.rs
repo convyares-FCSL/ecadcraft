@@ -117,7 +117,7 @@ pub(crate) struct Prop {
     pub(crate) hint: String,
     /// Whether it is the key identity value (bold) and its colour swatch.
     pub(crate) bold: bool,
-    pub(crate) swatch: Option<(ecad_model::palette::Color, Option<ecad_model::palette::Color>)>,
+    pub(crate) swatch: Option<ecad_model::palette::wire::WireColors>,
 }
 
 impl Prop {
@@ -130,16 +130,9 @@ impl Prop {
         self
     }
     pub(crate) fn swatch(mut self, code: &str) -> Self {
-        self.swatch = swatch(code);
+        self.swatch = crate::wires::colour::swatch(code);
         self
     }
-}
-
-/// A wire colour code's swatch in its insulation colours (the paper sheet's, on either shell:
-/// black insulation stays black); none for a code that is not a colour.
-pub(crate) fn swatch(code: &str) -> Option<(ecad_model::palette::Color, Option<ecad_model::palette::Color>)> {
-    let sheet = &ecad_model::palette::sheet::PAPER;
-    ecad_model::objects::wire::Colours::parse(code).and_then(|c| ecad_electrical::cables::words::wire_colours(&c, sheet)).map(|c| (c.solid, c.dashes))
 }
 
 pub(crate) fn read(label: impl Into<std::borrow::Cow<'static, str>>, value: impl Into<String>) -> Prop {

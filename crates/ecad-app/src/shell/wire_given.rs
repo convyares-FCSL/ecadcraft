@@ -12,6 +12,7 @@ use ecad_model::connectivity::wiring::PotentialKind;
 use ecad_model::{Document, PotentialId, StyleRef, Word};
 use ecad_text_macros::tr;
 use ecad_widgets::control::{Decor, Select, TextEntry, read_text, row};
+use ecad_widgets::pick::{PickItem, PickList};
 use ecad_widgets::prim::{self, Tone};
 use ecad_widgets::tokens::{size, space};
 use eframe::egui::{self, vec2};
@@ -143,7 +144,7 @@ impl App {
             Select::new(&mut at, &words, &name).author_id(&id(POTENTIAL)).placeholder(blank).width(width).show(ui);
             let brings: Vec<&str> = [&wire.colour, &wire.size].into_iter().flatten().map(String::as_str).collect();
             if !brings.is_empty() {
-                let decor = Decor { swatch: wire.colour.as_deref().and_then(crate::workspace::detail::swatch), ..Decor::default() };
+                let decor = Decor { swatch: wire.colour.as_deref().and_then(crate::wires::colour::swatch), ..Decor::default() };
                 let words = brings.join(" ");
                 prim::author_id(&read_text(ui, &words, decor, &words), &id(BRINGS));
             }
@@ -213,14 +214,15 @@ impl App {
             // The two boxes share what the word between them leaves.
             let width = ((ui.available_width() - SIZE_W) / 2.0 - ui.spacing().item_spacing.x).max(SIZE_W);
             let own = by_hand.colours.is_some();
-            self.typed_box(ui, colour, COLOUR, &mut typed.colour, own, width);
+            let offers = crate::wires::colour::list(Some(PickItem { text: from.into(), ..PickItem::default() }), None, typed.colour.clone());
+            self.typed_box(ui, colour, COLOUR, &mut typed.colour, own, width, Some(&offers));
             wrong[0] = given(&typed.colour, by_hand::colours, &mut by_hand.colours);
             ui.allocate_ui_with_layout(vec2(SIZE_W, size::CONTROL), egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.set_min_width(SIZE_W);
                 prim::body(ui, size_word, true);
             });
             let own = by_hand.size.is_some();
-            self.typed_box(ui, size_word, SIZE, &mut typed.size, own, width);
+            self.typed_box(ui, size_word, SIZE, &mut typed.size, own, width, None);
             wrong[1] = given(&typed.size, by_hand::size, &mut by_hand.size);
         });
         for why in wrong.iter().flatten() {
@@ -230,14 +232,24 @@ impl App {
         *by_hand != was
     }
 
-    /// A box for a value by hand; blank, it says where the value comes from. `own`: its text reads.
-    fn typed_box(&mut self, ui: &mut egui::Ui, label: &str, id: &str, text: &mut String, own: bool, width: f32) {
+    /// A box for a value by hand; blank, it says where the value comes from. `own`: its text reads. `offers`: the colours
+    /// its chevron opens.
+    #[allow(clippy::too_many_arguments)]
+    fn typed_box(&mut self, ui: &mut egui::Ui, label: &str, id: &str, text: &mut String, own: bool, width: f32, offers: Option<&PickList>) {
         let blank = text.trim().is_empty();
         let hint = if own && !blank { tr!("wires.taken.by_hand") } else { "" };
+        let now = text.clone();
         let entry = TextEntry::new(text, label).author_id(id).placeholder(tr!("shell.wire_card.potentials")).hint(hint);
         let entry = entry.invalid((!blank && !own).then_some("")).width(width);
-        let r = in_width(ui, width, |ui| entry.show(ui));
+        let entry = entry.swatch(crate::wires::colour::swatch(&now).filter(|_| offers.is_some()));
+        let (r, picked) = in_width(ui, width, |ui| match offers {
+            Some(offers) => crate::wires::colour::entry(ui, entry, offers, &now, id),
+            None => (entry.show(ui), None),
+        });
         self.gives_the_keyboard_back(ui, &r);
+        if let Some(picked) = picked {
+            *text = picked;
+        }
     }
 }
 

@@ -453,7 +453,7 @@ fn busbar_first_runs(doc: &Document, routes: &[(RepresentationId, WireId, Vec<Pt
 /// - A line that goes on past a joint, with a stretch that is one cable's core and another that is another wire's, has a
 ///   label for each stretch.
 ///
-/// Labels are placed in route order, texts beside their wires before inline numbers. Where each may stand is told in
+/// Labels are placed in the order of their lines on the page, from the left and then from the top, texts beside their wires before inline numbers. Where each may stand is told in
 /// [`super::label_places`].
 pub fn labels_measured(
     doc: &Document, lines: &LineWires<'_>, page: PageId, hidden: &std::collections::BTreeSet<ItemId>, m: &dyn Look,
@@ -583,7 +583,11 @@ fn chosen_on(
     let mut stretches: Vec<Option<Stretch>> = Vec::new();
     let mut drawn: Vec<ecad_model::RouteId> = Vec::new();
     let mut landings: Vec<Option<(Pt, Pt)>> = Vec::new();
-    for r in doc.routes_on(page) {
+    // By where they are: the labels make way for each other in this order.
+    let mut on_page: Vec<(Place, ecad_model::RouteId)> =
+        doc.routes_on(page).filter_map(|r| Some((place_of(&doc.routes().get(&r)?.points), r))).collect();
+    on_page.sort_by(|a, b| first_on_page(a.0, b.0).then(a.1.cmp(&b.1)));
+    for (_, r) in on_page {
         let (Some(route), Some((rid, item, _))) = (doc.routes().get(&r), route_item(doc, r)) else { continue };
         if hidden.contains(&item) {
             continue;
@@ -634,13 +638,22 @@ fn chosen_on(
     };
     for (i, (rid, c, v)) in routes.iter().enumerate() {
         let Some((a, b)) = longest_segment(v) else { continue };
+        let place = place_of(v);
         match shows(doc, lines, page, *c, m, draws) {
             Err(_) => {}
             Ok(Shows::Busbar(bar)) => {
                 if busbar_tags.get(&bar) == Some(&i) {
                     let tag = crate::devices::tags::tag_words(doc, bar);
                     always_chosen.push(routes_in.len());
-                    routes_in.push(LabelCandidate { rep: *rid, conductor: *c, net: None, text: tag.clone(), longest: a.dist(b), in_row: false });
+                    routes_in.push(LabelCandidate {
+                        rep: *rid,
+                        conductor: *c,
+                        net: None,
+                        text: tag.clone(),
+                        longest: a.dist(b),
+                        place,
+                        in_row: false,
+                    });
                     texts.push((i, plain(&tag), Which::Only));
                     rules.push(ALWAYS_RULE.to_string());
                     forms.push(ecad_model::connectivity::wiring::LabelForm::Above);
@@ -652,7 +665,15 @@ fn chosen_on(
                 let per_leg: Vec<Which> = if long.is_empty() { vec![Which::Only] } else { long.into_iter().map(Which::Leg).collect() };
                 for which in per_leg {
                     always_chosen.push(routes_in.len());
-                    routes_in.push(LabelCandidate { rep: *rid, conductor: *c, net: None, text: line.clone(), longest: a.dist(b), in_row: false });
+                    routes_in.push(LabelCandidate {
+                        rep: *rid,
+                        conductor: *c,
+                        net: None,
+                        text: line.clone(),
+                        longest: a.dist(b),
+                        place,
+                        in_row: false,
+                    });
                     texts.push((i, plain(&line), which));
                     rules.push(ALWAYS_RULE.to_string());
                     forms.push(ecad_model::connectivity::wiring::LabelForm::Above);
@@ -671,7 +692,7 @@ fn chosen_on(
                     let (_, _, w, shape) = sizes.of(doc, m, *c, form, &label);
                     ROW_FROM + shape.along(w) <= end.dist(inner)
                 });
-                routes_in.push(LabelCandidate { rep: *rid, conductor: *c, net, text: label.text.clone(), longest: a.dist(b), in_row });
+                routes_in.push(LabelCandidate { rep: *rid, conductor: *c, net, text: label.text.clone(), longest: a.dist(b), place, in_row });
                 texts.push((i, label, Which::Only));
                 rules.push(rule);
                 forms.push(form);

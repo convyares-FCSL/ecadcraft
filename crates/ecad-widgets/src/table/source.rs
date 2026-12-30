@@ -220,7 +220,7 @@ pub enum Cell {
     /// index 0 (a channel's Not used). It sorts and reads like [`Cell::Toggle`].
     Check(bool),
     /// A colour code with its bar (a core's colour: a short bar, then `BN`); a
-    /// two-colour code has two bars.
+    /// code of two or three colours has as many bars.
     Colour(Vec<Color>, String),
     /// A small label in a tone.
     Badge(String, Tone),

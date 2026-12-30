@@ -28,7 +28,7 @@
 use egui::{CursorIcon, Rect, Response, RichText, Role, Sense, Stroke, StrokeKind, TextEdit, Ui, WidgetInfo, pos2, vec2};
 use {
     crate::tokens::Icon, crate::tokens::line, crate::tokens::radius, crate::tokens::size, crate::tokens::space, crate::tokens::ui_type,
-    ecad_model::palette::Color,
+    ecad_model::palette::Color, ecad_model::palette::wire::WireColors,
 };
 
 use crate::prim::{Look, accessible, author_id};
@@ -44,8 +44,8 @@ pub struct Decor<'a> {
     pub unit: &'a str,
     /// The object's key identity value (a wire's number): bold.
     pub bold: bool,
-    /// A colour swatch before the value: one colour, or two for a two-colour code (GNYE).
-    pub swatch: Option<(Color, Option<Color>)>,
+    /// A colour swatch before the value: a wire's colours, in order.
+    pub swatch: Option<WireColors>,
 }
 
 /// The state a box is drawn in.
@@ -116,7 +116,7 @@ fn paint_trailing(ui: &Ui, room: Rect, hint: &str, chevron: bool, disabled: bool
 }
 
 /// The width a swatch takes before the value, with its gap.
-fn swatch_width(swatch: Option<(Color, Option<Color>)>) -> f32 {
+fn swatch_width(swatch: Option<WireColors>) -> f32 {
     if swatch.is_some() { size::ICON * 0.75 + space::S } else { 0.0 }
 }
 
@@ -129,18 +129,18 @@ fn value_width(ui: &Ui, text: &str, d: &Decor<'_>) -> f32 {
 }
 
 /// Paint a swatch at the left of `room`; returns the room left.
-fn paint_swatch(ui: &Ui, room: Rect, swatch: Option<(Color, Option<Color>)>) -> Rect {
-    let Some((a, b)) = swatch else { return room };
+fn paint_swatch(ui: &Ui, room: Rect, swatch: Option<WireColors>) -> Rect {
+    let Some(of) = swatch else { return room };
     let s = crate::SHELL;
     let w = size::ICON * 0.75;
     let r =
         Rect::from_min_size(pos2(room.left(), room.center().y - space::XS / 2.0 - line::HAIRLINE_PX), vec2(w, space::XS + 2.0 * line::HAIRLINE_PX));
     let p = ui.painter();
-    p.rect_filled(r, corner(0.0), color(a));
-    if let Some(b) = b {
-        // The second colour as the stripe's middle third, as a two-colour core is marked.
-        let third = r.width() / 3.0;
-        p.rect_filled(Rect::from_min_max(pos2(r.left() + third, r.top()), pos2(r.right() - third, r.bottom())), corner(0.0), color(b));
+    p.rect_filled(r, corner(0.0), color(of.solid));
+    // The second colour is the middle third, between the first, and a third colour takes the last.
+    let part = r.width() / 3.0;
+    for (i, c) in of.list().enumerate().skip(1) {
+        p.rect_filled(Rect::from_min_size(pos2(r.left() + part * i as f32, r.top()), vec2(part, r.height())), corner(0.0), color(c));
     }
     p.rect_stroke(r, corner(0.0), Stroke::new(line::HAIRLINE_PX, color(s.line_strong)), StrokeKind::Outside);
     Rect::from_min_max(pos2(r.right() + space::S, room.top()), room.max)
@@ -340,7 +340,7 @@ impl<'a> TextEntry<'a> {
         self.decor.bold = bold;
         self
     }
-    pub fn swatch(mut self, swatch: Option<(Color, Option<Color>)>) -> Self {
+    pub fn swatch(mut self, swatch: Option<WireColors>) -> Self {
         self.decor.swatch = swatch;
         self
     }
@@ -690,7 +690,7 @@ impl<'a> Select<'a> {
         self.decor.hint = hint;
         self
     }
-    pub fn swatch(mut self, swatch: Option<(Color, Option<Color>)>) -> Self {
+    pub fn swatch(mut self, swatch: Option<WireColors>) -> Self {
         self.decor.swatch = swatch;
         self
     }

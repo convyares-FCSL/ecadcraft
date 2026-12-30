@@ -20,7 +20,7 @@ use ecad_widgets::tokens::{Icon, line, radius, size, space, ui_type};
 use eframe::egui::{self, Rect, pos2, vec2};
 
 use crate::commands::actions::{self, Enabled};
-use crate::commands::ribbon::{self, Button, Group, Menu, PageType, Run, STAYS, ShellRun, Stand};
+use crate::commands::ribbon::{self, Button, Group, Menu, PageType, RowRun, Run, STAYS, ShellRun, Stand, TerminalsPart, TerminalsRun};
 use crate::shell::app::App;
 use crate::shell::{ListsView, Tab, Workspace, bar};
 
@@ -48,8 +48,8 @@ const FOLDED_PAD: f32 = 10.0;
 const LIST_W: f32 = 14.0;
 
 /// Terminals' button that opens a menu.
-const ACCESSORY: Run = Run::Shell(ShellRun::Terminals(crate::commands::ribbon::TerminalsRun::Accessory));
-const TO_POSITION: Run = Run::Shell(ShellRun::Terminals(crate::commands::ribbon::TerminalsRun::ToPosition));
+const ACCESSORY: Run = Run::Shell(ShellRun::Terminals(TerminalsRun::Accessory));
+const TO_POSITION: Run = Run::Shell(ShellRun::Terminals(TerminalsRun::ToPosition));
 const SIDE_PANELS: Run = Run::Shell(ShellRun::SidePanels);
 
 /// What a click in the ribbon asks for, done after the frame's drawing.
@@ -72,6 +72,8 @@ pub struct RibbonState {
     pub popout: Option<&'static str>,
     /// Terminals' Accessory menu is open.
     pub accessories: bool,
+    /// Where it opens when a row's menu asked for it; else under its button.
+    pub accessories_at: Option<egui::Pos2>,
     /// Terminals' list of fuse terminals to make strip positions of is open.
     pub fuses: bool,
     /// View ▸ Panels' list is open.
@@ -1102,7 +1104,7 @@ impl App {
                     _ => Ok(()),
                 }
             }),
-            ShellRun::Row(r) => self.row_run_enabled(r),
+            ShellRun::Row(r) => self.row_run_enabled(r, None),
             ShellRun::Publish(crate::commands::ribbon::PublishRun::NewSet | crate::commands::ribbon::PublishRun::DuplicateSet) => {
                 need(open).and_then(|()| self.publish_can_edit_set(false))
             }
@@ -1273,7 +1275,7 @@ impl App {
                 ShellRun::Publish(crate::commands::ribbon::PublishRun::ExportPdf) => self.publish_export(false),
                 ShellRun::Publish(crate::commands::ribbon::PublishRun::ExportDxf) => self.publish_export(true),
                 ShellRun::Publish(crate::commands::ribbon::PublishRun::Print) => self.open_print(crate::publish::to_printer::What::Ticked),
-                ShellRun::Row(r) => self.row_run(r),
+                ShellRun::Row(r) => self.row_run(r, None),
                 ShellRun::Cable(c) => {
                     use crate::commands::ribbon::CableRun;
                     let picked = self.dialogs.reports.as_ref().and_then(|r| {
@@ -1405,10 +1407,15 @@ fn groups_now(t: &mut App) -> &'static [Group] {
 /// can do nothing says why in the bottom bar.
 pub(crate) fn run_row_keys(t: &mut App, ctx: &egui::Context) {
     let groups = groups_now(t);
+    // Terminals has a Delete and a Duplicate for each of its lists: the key is for the list clicked last.
+    let part = t.terminals_part();
     // In PLC a key goes to what was picked last: the node, or a slot.
     let node = t.dialogs.reports.as_ref().is_some_and(|r| r.io.focus == crate::plc::list::Focus::Node);
     let on_a_row = |b: &&Button| match b.run {
         Run::Shell(ShellRun::Row(_) | ShellRun::Structure(_)) => true,
+        // An accessory has no Duplicate: the terminals' one says why.
+        Run::Shell(ShellRun::Terminals(TerminalsRun::Row(TerminalsPart::Terminal, RowRun::Duplicate))) => part != TerminalsPart::Strip,
+        Run::Shell(ShellRun::Terminals(TerminalsRun::Row(of, _))) => of == part,
         Run::Shell(ShellRun::Plc(crate::commands::ribbon::PlcRun::Node(_))) => node,
         Run::Shell(ShellRun::Plc(crate::commands::ribbon::PlcRun::Slot(_))) => !node,
         _ => false,
