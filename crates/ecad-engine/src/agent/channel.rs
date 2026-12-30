@@ -4,23 +4,26 @@
 //! The transport is craft-libs' `craft-control`: one JSON object per line, on `127.0.0.1` only. A connection's first
 //! request carries the token, which is made anew for every window and kept in a file only its user can read.
 //!
+//! - A token file belongs to the window that listens on its port. What a killed window left is deleted by the next window of that
+//!   port as soon as it has the port ([`listen`]), and by any start of the app ([`clear_left`]).
 //! - A request waits at most [`REPLY_WAIT`] for the window to begin it. After that it never runs, whether or not its
 //!   client is still there.
 //! - At most [`QUEUE`] requests wait for the window; more are refused unrun.
 //!
 //! Excluded: what the requests mean (the window's agent code), and the client's end (`ecad-mcp`).
 
-use std::io;
-use std::net::TcpListener;
-use std::path::PathBuf;
+use std::io::{self, BufRead, BufReader, Read, Write};
+use std::net::{SocketAddr, TcpListener, TcpStream};
+use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, SyncSender, TrySendError, channel, sync_channel};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
-use craft_control::auth::{App, remove_token_file};
+use craft_control::auth::{App, pid_path, remove_token_file};
 use craft_control::server::{Hub, Protocol, Summary, new_token};
 use craft_control::{ControlRequest, Effect};
 use ecad_electrical::ErrorKind;
+use ecad_store::disk;
 use serde_json::{Value, json};
 
 use super::{MAX_REQUEST_BYTES, Refused, access};
@@ -50,6 +53,63 @@ fn data_dir() -> Option<PathBuf> {
 /// The token of the window listening on `port`, from its file.
 pub fn token(port: u16) -> Option<String> {
     app().client_token(port, None).map(|t| t.token)
+}
+
+/// How long a port may take to refuse or take a connection, and what listens there to answer.
+const ASK_WAIT: Duration = Duration::from_secs(5);
+
+/// Delete the token files of `app` that no running window owns, which killed windows left. A window owns a file while it listens
+/// on the file's port and takes the token in it; the process that wrote the file is not asked about, as its number may
+/// be another program's by now. A file nobody can be asked about for certain stays. It can take seconds.
+pub fn clear_left(app: &App) {
+    let Some(folder) = app.token_path(0).and_then(|p| p.parent().map(Path::to_path_buf)) else { return };
+    for file in disk::files_newest_first(&folder, ".token").unwrap_or_default() {
+        let Some(port) = file.file_stem().and_then(|s| s.to_str()).and_then(|s| s.parse::<u16>().ok()) else { continue };
+        // Read before its window is asked: one that takes the port meanwhile writes another token.
+        let Some(token) = token_in(&file) else { continue };
+        if left(port, &token) {
+            clear(&file, &token);
+        }
+    }
+}
+
+fn token_in(file: &Path) -> Option<String> {
+    let text = String::from_utf8(disk::read_up_to(file, 4096).ok()?).ok()?;
+    Some(text.trim().to_string()).filter(|t| !t.is_empty())
+}
+
+/// Whether surely no window on `port` takes `token`: nothing listens there, or what does refuses it.
+fn left(port: u16, token: &str) -> bool {
+    let window = match TcpStream::connect_timeout(&SocketAddr::from(([127, 0, 0, 1], port)), ASK_WAIT) {
+        Ok(w) => w,
+        Err(e) => return e.kind() == io::ErrorKind::ConnectionRefused,
+    };
+    // The window's end of the channel answers this itself.
+    let ask = json!({"id": 0, "method": "control.running", "token": token});
+    let answer = || -> io::Result<String> {
+        window.set_read_timeout(Some(ASK_WAIT))?;
+        (&window).write_all(format!("{ask}\n").as_bytes())?;
+        let mut line = String::new();
+        BufReader::new(&window).take(4096).read_line(&mut line)?;
+        Ok(line)
+    };
+    let said = answer().ok().and_then(|line| serde_json::from_str::<Value>(&line).ok());
+    said.is_some_and(|v| v["error"].as_str().is_some_and(|e| e.starts_with("unauthorized")))
+}
+
+/// Delete `file` if it still holds `token`. It is renamed first, and back when it holds another: the file a window writes
+/// between the look and the deletion is never lost.
+fn clear(file: &Path, token: &str) {
+    let aside = file.with_extension("left");
+    if disk::rename(file, &aside).is_err() {
+        return;
+    }
+    if token_in(&aside).as_deref() == Some(token) {
+        let _ = disk::remove_file(&aside);
+        let _ = disk::remove_file(&pid_path(file));
+    } else {
+        let _ = disk::put_new(&aside, file);
+    }
 }
 
 /// The answer to a request that failed.
@@ -137,12 +197,17 @@ impl Listener {
 
 /// Listen on `127.0.0.1:port`; `wake` makes the window look at its requests. The port is taken before this returns.
 /// The token file is written on a thread of its own, as Windows takes a moment over a file only its user can read; a
-/// client that connects meanwhile waits.
+/// client that connects meanwhile waits. The file a killed window left on the port is deleted before this returns, so no
+/// client goes by its token.
 pub fn listen(port: u16, wake: impl Fn() + Send + 'static) -> Listener {
     let (tx, requests) = sync_channel(QUEUE);
     let token = Arc::new(OnceLock::new());
     let held: Wake = Arc::new(Mutex::new(Some(Box::new(wake))));
     if let Ok(listener) = TcpListener::bind(("127.0.0.1", port)) {
+        if let Some(left) = app().token_path(port) {
+            let _ = disk::remove_file(&left);
+            let _ = disk::remove_file(&pid_path(&left));
+        }
         let issued = Arc::clone(&token);
         let held = Arc::clone(&held);
         let wake = move || {
@@ -223,6 +288,76 @@ mod tests {
         let (late, reply) = request(long_ago);
         assert!(!late.begin());
         assert_eq!(reply.try_recv().map(|v| v["state"].clone()), Ok(json!("not-run")));
+    }
+
+    /// Whoever looks for the token once a window has the port never finds the one a killed window left there.
+    #[test]
+    fn a_window_takes_away_what_a_killed_one_left_on_its_port() {
+        let port = TcpListener::bind(("127.0.0.1", 0)).unwrap().local_addr().unwrap().port();
+        let left = "0".repeat(64);
+        let file = app().token_path(port).unwrap();
+        app().write_token_file(&file, &left).unwrap();
+        let window = listen(port, || {});
+        assert_ne!(token(port), Some(left));
+        let end = Instant::now() + Duration::from_secs(240);
+        while window.token.get().is_none() || token(port) != window.token.get().cloned() {
+            assert!(Instant::now() < end, "the window writes its own");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        window.revoke();
+        assert!(!file.exists());
+    }
+
+    /// A start of the app deletes the files no window owns, also when the process number in one is a running program's, and
+    /// leaves those of a window that runs, also when the number is of a program that ended.
+    #[test]
+    fn a_start_deletes_the_files_no_running_window_owns() {
+        static FOLDER: OnceLock<PathBuf> = OnceLock::new();
+        let tmp = tempfile::tempdir().unwrap();
+        FOLDER.set(tmp.path().to_path_buf()).unwrap();
+        let here = App { data_dir: || FOLDER.get().cloned(), ..app() };
+        let free = || TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let file = |port: u16| here.token_path(port).unwrap();
+        let write = |port: u16, token: &str| here.write_token_file(&file(port), token).unwrap();
+
+        let port = free().local_addr().unwrap().port();
+        let window = listen(port, || {});
+        let end = Instant::now() + Duration::from_secs(240);
+        while window.token.get().is_none() {
+            assert!(Instant::now() < end, "the window writes its own");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        write(window.port, window.token.get().unwrap());
+        std::fs::write(pid_path(&file(window.port)), "4294967295 1\n").unwrap();
+        // Nothing listens here; the file names this process, which runs.
+        let gone = free().local_addr().unwrap().port();
+        write(gone, &"1".repeat(64));
+        // Another program that says nothing of the token.
+        let other = free();
+        let quiet = other.local_addr().unwrap().port();
+        write(quiet, &"2".repeat(64));
+        let hangs_up = std::thread::spawn(move || drop(other.accept()));
+        clear_left(&here);
+        hangs_up.join().unwrap();
+        assert!(file(window.port).exists() && pid_path(&file(window.port)).exists(), "its window runs");
+        assert!(!file(gone).exists() && !pid_path(&file(gone)).exists(), "nobody owns it");
+        assert!(file(quiet).exists(), "not known for certain");
+
+        // A port whose window has another token: the one here is of a window before it.
+        write(window.port, &"3".repeat(64));
+        clear_left(&here);
+        assert!(!file(window.port).exists());
+
+        // Written by a window between the look and the deletion.
+        write(gone, &"4".repeat(64));
+        clear(&file(gone), &"1".repeat(64));
+        assert_eq!(token_in(&file(gone)), Some("4".repeat(64)));
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(std::fs::metadata(file(gone)).unwrap().permissions().mode() & 0o777, 0o600, "its user's only");
+        }
+        window.revoke();
     }
 
     /// The window learns that its port is taken, instead of waiting for agents that never come.
