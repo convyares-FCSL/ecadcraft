@@ -526,6 +526,103 @@ fn child_samples() {
     assert!(std::fs::read(&path).unwrap() == before, "byte for byte");
 }
 
+/// The steps of `docs/user/projects.md`, "Use as template": from Home, from the File menu, and what New project says and asks.
+#[test]
+fn a_project_is_used_as_template_from_home_and_from_the_file_menu() {
+    in_child("child_use_as_template");
+}
+
+#[test]
+#[ignore = "run by a_project_is_used_as_template_from_home_and_from_the_file_menu in a child process"]
+fn child_use_as_template() {
+    let Some((dir, mut h)) = start("ecad-home-template") else { return };
+    let path = project(&dir, "Old job");
+    open(&mut h, &path);
+    let details = json!({"title": "Old title", "project_number": "P-1", "customer": "Old customer", "company": "Our company"});
+    h.state_mut().cad.run("projectprops", details).unwrap();
+    let (old, old_id) = (doc(&mut h), id(&mut h));
+    close(&mut h);
+    settled(&mut h);
+    let before = std::fs::read(&path).unwrap();
+
+    // On its card, and in the menu of its row: New project asks, with nothing of the old job in it.
+    let nothing = home::NewFacts::default();
+    press(&mut h, home::TEMPLATE);
+    let draft = h.state().shell.home.new.clone().unwrap();
+    assert_eq!((draft.name.as_str(), &draft.start, &draft.facts), ("", &home::StartFrom::Template(path.display().to_string()), &nothing));
+    h.state_mut().shell.home.new = None;
+    h.run_steps(2);
+    choose(&mut h, &path, home::TEMPLATE);
+    assert!(h.query_by_label_contains("Kept: pages").is_some() && h.query_by_label_contains("Starts empty: title").is_some());
+    assert!(h.query_by_id(home::NEW_STANDARD).is_none(), "the template has its standard with it");
+    press(&mut h, "Create");
+    assert!(h.state().shell.home.new.is_some() && !h.state().project_open(), "it has no name yet");
+    let d = h.state_mut().shell.home.new.as_mut().unwrap();
+    d.name = "New job".into();
+    d.facts.customer = "New customer".into();
+    h.run_steps(3);
+    press(&mut h, "Create");
+    h.run_steps(4);
+    assert!(h.state().notice().is_none(), "{:?}", h.state().notice());
+    let made = doc(&mut h);
+    let info = &made.project().info;
+    assert_eq!((info.title.is_none(), info.project_number.is_none()), (true, true));
+    assert_eq!((info.customer.as_deref(), info.company.as_deref()), (Some("New customer"), Some("Our company")));
+    assert_eq!((made.devices(), made.wires(), made.page_order()), (old.devices(), old.wires(), old.page_order()));
+    assert_ne!(id(&mut h), old_id);
+    assert!(std::fs::read(&path).unwrap() == before, "the old project is only read");
+
+    // From the project open, whose last change is not in its file yet.
+    wire(&mut h, 200.0).unwrap();
+    let last = doc(&mut h);
+    press(&mut h, ecad_app::shell::title_bar::FILE_MENU);
+    press(&mut h, "Use as template");
+    let mine = dir.path().join("mine");
+    assert_eq!(h.state().shell.home.new.as_ref().unwrap().start, home::StartFrom::Template(mine.join("New job.ecadproj").display().to_string()));
+    h.state_mut().shell.home.new.as_mut().unwrap().name = "Third job".into();
+    h.state_mut().create_new_project();
+    h.run_steps(4);
+    assert!(h.state().notice().is_none(), "{:?}", h.state().notice());
+    assert_eq!(doc(&mut h).wires(), last.wires());
+    assert!(doc(&mut h).project().info.customer.is_none());
+    close(&mut h);
+    assert_eq!(names(&mine), ["New job.ecadproj", "Old job.ecadproj", "Third job.ecadproj"]);
+}
+
+/// New project offers an empty project, each sample and a project of one's own; Create waits until that one is chosen.
+#[test]
+fn new_project_offers_what_to_start_from() {
+    in_child("child_what_to_start_from");
+}
+
+#[test]
+#[ignore = "run by new_project_offers_what_to_start_from in a child process"]
+fn child_what_to_start_from() {
+    let Some((dir, mut h)) = start("ecad-home-start") else { return };
+    let path = project(&dir, "Old job");
+    h.state_mut().files.samples = Some(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../samples"));
+    // The list is read when Home is shown again.
+    h.state_mut().new_project().unwrap();
+    h.run_steps(3);
+    close(&mut h);
+    h.state_mut().ask_new_project();
+    h.run_steps(3);
+    assert!(h.query_by_label_contains("Kept: pages").is_none(), "an empty project has nothing to keep");
+    press(&mut h, home::NEW_START);
+    assert!(h.query_by_label("Sample: Demo panel").is_some());
+    press(&mut h, "A project of yours, as template");
+    assert_eq!(h.state().shell.home.new.as_ref().unwrap().start, home::StartFrom::Template(String::new()));
+    press(&mut h, "Create");
+    assert!(!h.state().project_open(), "no project is chosen yet");
+    h.state_mut().shell.home.new.as_mut().unwrap().start = home::StartFrom::Template(path.display().to_string());
+    h.run_steps(3);
+    press(&mut h, "Create");
+    h.run_steps(4);
+    assert!(h.state().notice().is_none(), "{:?}", h.state().notice());
+    assert!(doc(&mut h).devices().len() > 3);
+    close(&mut h);
+}
+
 fn id(h: &mut H) -> String {
     let p = h.state().project().unwrap().clone();
     p.read(&mut h.state_mut().cad.session, |p, _| p.id.hex()).unwrap()
@@ -658,11 +755,23 @@ fn ten_projects(dir: &tempfile::TempDir) -> String {
     take(&mut h, &deltas, "rename");
     press(&mut h, "ecad.home.rename.cancel");
     pick(&mut h, &at(dir, 9));
+    press(&mut h, home::TEMPLATE);
+    take(&mut h, &deltas, "template");
+    h.state_mut().shell.home.new = None;
+    h.run_steps(2);
 
     std::fs::rename(at(dir, 2), dir.path().join("away.ecadproj")).unwrap();
     open(&mut h, &at(dir, 9));
     h.state_mut().set_home(true);
     take(&mut h, &deltas, "over-the-open-project");
+    h.state_mut().set_home(false);
+    h.run_steps(3);
+    press(&mut h, ecad_app::shell::title_bar::FILE_MENU);
+    take(&mut h, &deltas, "file-menu");
+    press(&mut h, "Use as template");
+    take(&mut h, &deltas, "template-of-the-open-project");
+    h.state_mut().shell.home.new = None;
+    h.run_steps(2);
     close(&mut h);
     pick(&mut h, &at(dir, 2));
     take(&mut h, &deltas, "file-gone");
@@ -685,6 +794,9 @@ fn small_window(views: &str) {
     let (mut h, deltas) = window(1366.0, 768.0);
     h.state_mut().shell.load(None, Some(views));
     take(&mut h, &deltas, "small-1366x768");
+    press(&mut h, home::TEMPLATE);
+    press(&mut h, home::NEW_MORE);
+    take(&mut h, &deltas, "template-small-1366x768");
 }
 
 fn a_sample() {

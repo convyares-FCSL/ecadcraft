@@ -130,6 +130,9 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
         };
         item(ui, crate::text::label(OPEN), true, Action::OpenProject);
         item(ui, crate::text::label(SAVE_AS), open, Action::SaveAs);
+        // A project with no file yet has nothing to start another one from.
+        let has_file = open && t.status().is_some_and(|s| s.file.path.is_some());
+        item(ui, tr!("shell.home.use_as_template"), has_file, Action::UseAsTemplate);
         item(ui, crate::text::label(CLOSE), open, Action::CloseProject);
         ui.separator();
         if ui.add_enabled(open, egui::Button::new(tr!("publish.print"))).clicked() {

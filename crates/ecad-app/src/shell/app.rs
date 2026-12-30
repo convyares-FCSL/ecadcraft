@@ -339,9 +339,9 @@ pub(crate) struct NewProject {
     pub(crate) folder: String,
     /// The project file whose standard is copied.
     pub(crate) standard: Option<String>,
-    /// The sample it starts from.
-    pub(crate) sample: Option<PathBuf>,
-    /// What its title block says of it, and the language its drawings print in when it is not the standard's or the sample's.
+    /// The file of the project it starts from, a sample or one used as template.
+    pub(crate) template: Option<String>,
+    /// What its title block says of it, and the language its drawings print in when it is not that of the standard or project it starts from.
     pub(crate) facts: crate::shell::home::NewFacts,
     pub(crate) language: Option<ecad_model::Language>,
 }

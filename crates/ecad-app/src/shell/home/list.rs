@@ -20,7 +20,7 @@ use eframe::egui::{self, Color32, Rect, Sense, Stroke, StrokeKind, pos2, vec2};
 
 use super::{
     AT_CHECKS, DAILY_COPY, Do, FIND_FILE, MENU, OPEN_PROJECT, PROPERTIES, PUT_BACK, PUT_BACK_OPEN, RENAME, ROW, SHOW_FOLDER, STAR, STEP_H, Step,
-    TAKE_OFF, TIDY, UNFILED, UNFILED_CLOSE, UNFILED_LET_GO, UNFILED_OPEN, checks_words, folder_of, next_step, updated_banner, words,
+    TAKE_OFF, TEMPLATE, TIDY, UNFILED, UNFILED_CLOSE, UNFILED_LET_GO, UNFILED_OPEN, checks_words, folder_of, next_step, updated_banner, words,
 };
 use crate::pages::preview::Preview;
 use crate::shell::app::App;
@@ -138,6 +138,7 @@ fn menu(ui: &mut egui::Ui, r: &Recent, is_open: bool, gone: bool, todo: &mut Vec
         ui.separator();
         item(ui, RENAME, tr!("devices.panel.rename"), None, &Do::AskRename);
         item(ui, PROPERTIES, tr!("shell.home.properties"), None, &|p| properties(is_open, p));
+        item(ui, TEMPLATE, tr!("shell.home.use_as_template"), None, &Do::UseAsTemplate);
         item(ui, SHOW_FOLDER, tr!("shell.home.show_in_folder"), None, &Do::ShowFolder);
     }
     ui.separator();
@@ -500,7 +501,7 @@ fn card_of(t: &mut App, ui: &mut egui::Ui, card: Rect, p: &Picked, todo: &mut Ve
     ui.painter().rect(card, ecad_widgets::style::corner(radius::TILE), ecad_widgets::color(s.bg), hair(s.line), StrokeKind::Inside);
     let inner = card.shrink(space::XL);
     let gap = space::L;
-    let buttons = if p.found.gone { 2.0 } else { 4.0 };
+    let buttons = if p.found.gone { 2.0 } else { 5.0 };
     let foot = inner.bottom() - buttons * STEP_H - (buttons - 1.0) * gap;
     // The words between the picture and the buttons.
     let facts = [
@@ -586,6 +587,10 @@ fn card_of(t: &mut App, ui: &mut egui::Ui, card: Rect, p: &Picked, todo: &mut Ve
         // The open project with no file of its own on the list has neither a folder nor a row.
         if r.path.is_empty() {
             return;
+        }
+        let how = tr!("shell.home.use_as_template_how");
+        if next_step(ui, full(), &Step::new(TEMPLATE, Icon::NewPage, tr!("shell.home.use_as_template")).fact(how)) {
+            todo.push(Do::UseAsTemplate(path()));
         }
         let [left, right] = halves(full());
         if next_step(ui, left, &Step::new(RENAME, Icon::Edit, tr!("devices.panel.rename"))) {

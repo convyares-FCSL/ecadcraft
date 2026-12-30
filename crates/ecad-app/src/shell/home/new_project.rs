@@ -1,6 +1,7 @@
 //! New project: the name, the project number, the folder, what it starts from and the language of its drawings, asked before
-//! it is made. **More** has the other details its title block prints. Only the name and the folder are needed.
+//! it is made. What it takes from a sample or a template, and what starts empty, is said beside the choice. **More** has the other details its title block prints. Only the name and the folder are needed.
 
+use ecad_engine::samples::Sample;
 use ecad_model::{Language, Word as _};
 use ecad_text_macros::tr;
 use ecad_widgets::control::{self, Select, TextEntry};
@@ -8,16 +9,25 @@ use ecad_widgets::dialog::{Dialog, action};
 use ecad_widgets::prim::{self, Kind, Tone};
 use eframe::egui;
 
-use super::{Do, NEW_FACT, NEW_FOLDER, NEW_LANGUAGE, NEW_MORE, NEW_NAME, NEW_STANDARD, NEW_STANDARD_FROM, NewDraft, StartStandard};
+use super::{
+    Do, NEW_FACT, NEW_FOLDER, NEW_LANGUAGE, NEW_MORE, NEW_NAME, NEW_STANDARD, NEW_STANDARD_FROM, NEW_START, NEW_TEMPLATE, NewDraft, StartFrom,
+    StartStandard,
+};
 use crate::settings::project::detail_label;
 use crate::shell::app::App;
 use crate::shell::title_bar;
 
 /// The New project dialog.
 pub(crate) fn new_dialog(t: &mut App, ctx: &egui::Context) {
+    if t.shell.home.new.is_none() {
+        return;
+    }
+    // A list that cannot be read is said in the Samples view.
+    let samples = t.samples().unwrap_or_default();
     let Some(d) = &mut t.shell.home.new else { return };
     let no_folder = d.folder.trim().is_empty().then_some(tr!("shell.home.choose_a_folder"));
-    let not_yet = d.name.trim().is_empty().then_some(tr!("history.panel.name")).or(no_folder);
+    let no_template = matches!(&d.start, StartFrom::Template(p) if p.trim().is_empty()).then_some(tr!("shell.home.choose_template"));
+    let not_yet = d.name.trim().is_empty().then_some(tr!("history.panel.name")).or(no_folder).or(no_template);
     let title = crate::text::label(title_bar::NEW);
     let mut enter = false;
     let shown = Dialog::new(egui::Id::unique("ecad.home.new"), title, "ecad.home.new").medium().show(
@@ -47,13 +57,9 @@ pub(crate) fn new_dialog(t: &mut App, ctx: &egui::Context) {
                 Some(folder) if d.folder.trim().is_empty() => prim::note(ui, &tr!("shell.home.folder_gone", folder = folder), Tone::Warning),
                 _ => prim::note(ui, tr!("shell.home.folder_hint"), Tone::Neutral),
             };
-            match &d.sample {
-                Some(sample) => {
-                    control::row(ui, tr!("shell.home.starts_from"), |ui| {
-                        control::read_text(ui, &sample.name, Default::default(), tr!("shell.home.starts_from"))
-                    });
-                }
-                None => standard(ui, d),
+            start(ui, d, samples);
+            if d.start == StartFrom::Nothing {
+                standard(ui, d);
             }
             language(ui, d);
             more(ui, d);
@@ -68,6 +74,41 @@ pub(crate) fn new_dialog(t: &mut App, ctx: &egui::Context) {
         if shown.footer.0 || enter { Some(Do::Create(Box::new(d.clone()))) } else { (shown.footer.1 || shown.closed).then_some(Do::CancelNew) };
     if let Some(step) = step {
         t.home_do(step);
+    }
+}
+
+/// What the project starts from: nothing, one of the `samples`, or a project of the person's own; and what it has of it.
+fn start(ui: &mut egui::Ui, d: &mut NewDraft, samples: Vec<Sample>) {
+    let mut all: Vec<StartFrom> = std::iter::once(StartFrom::Nothing).chain(samples.into_iter().map(StartFrom::Sample)).collect();
+    all.push(if let StartFrom::Template(_) = &d.start { d.start.clone() } else { StartFrom::Template(String::new()) });
+    if !all.contains(&d.start) {
+        // A sample opened from elsewhere is not on the list.
+        all.insert(1, d.start.clone());
+    }
+    let names: Vec<String> = all
+        .iter()
+        .map(|s| match s {
+            StartFrom::Nothing => tr!("shell.home.start_empty").to_string(),
+            StartFrom::Sample(s) => tr!("shell.home.start_sample", name = s.name.clone()),
+            StartFrom::Template(_) => tr!("shell.home.start_template").to_string(),
+        })
+        .collect();
+    let was = all.iter().position(|s| *s == d.start).unwrap_or(0);
+    let mut at = was;
+    let label = tr!("shell.home.starts_from");
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    control::row(ui, label, |ui| Select::new(&mut at, &names, label).author_id(NEW_START).show(ui));
+    if at != was {
+        d.start = all.swap_remove(at);
+    }
+    if let StartFrom::Template(path) = &mut d.start {
+        control::row(ui, tr!("shell.home.template"), |ui| {
+            crate::shell::pick::path_field(ui, path, NEW_TEMPLATE, crate::shell::pick::ECAD_FILE, None)
+        });
+    }
+    if d.start != StartFrom::Nothing {
+        prim::note(ui, tr!("shell.home.template_keeps"), Tone::Neutral);
+        prim::note(ui, tr!("shell.home.template_empties"), Tone::Neutral);
     }
 }
 
@@ -87,13 +128,14 @@ fn standard(ui: &mut egui::Ui, d: &mut NewDraft) {
     }
 }
 
-/// The language the drawings print in: one of those there are, or the one of the standard or sample it starts from.
+/// The language the drawings print in: one of those there are, or the one of the standard, sample or template it starts from.
 fn language(ui: &mut egui::Ui, d: &mut NewDraft) {
-    let own = match (&d.sample, d.standard) {
-        (Some(_), _) => tr!("shell.home.language_of_sample"),
-        (None, StartStandard::FromProject) => tr!("shell.home.language_of_standard"),
+    let own = match (&d.start, d.standard) {
+        (StartFrom::Sample(_), _) => tr!("shell.home.language_of_sample"),
+        (StartFrom::Template(_), _) => tr!("shell.home.language_of_template"),
+        (StartFrom::Nothing, StartStandard::FromProject) => tr!("shell.home.language_of_standard"),
         // The built-in standard is in English.
-        (None, StartStandard::Iec) => "",
+        (StartFrom::Nothing, StartStandard::Iec) => "",
     };
     let all: Vec<Option<Language>> = (!own.is_empty()).then_some(None).into_iter().chain(Language::ALL.iter().copied().map(Some)).collect();
     let names: Vec<&str> = all.iter().map(|l| l.map_or(own, |l| crate::languages::Language::of_drawing(l).name())).collect();
