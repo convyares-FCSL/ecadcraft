@@ -696,6 +696,8 @@ fn tool_button(t: &mut App, ui: &mut egui::Ui, r: Rect, b: &Button, one_row: boo
     let key = key_text(b);
     let w = widget(b, key.as_deref(), one_row).enabled(can.is_ok()).on(on);
     let mut name = w.name();
+    let label = t.simulation_label(b.run);
+    let w = label.as_deref().map_or(w, |label| ecad_widgets::ribbon::RibbonButton::new(b.icon, label).one_row(one_row).on(on));
     let resp = w.show_at(ui, r, egui::Id::unique(("ecad.ribbon.button", b.label, b.run_key())));
     if let Some(does) = does(b.run) {
         name = format!("{name}\n{does}");
@@ -1392,9 +1394,12 @@ fn groups_now(t: &mut App) -> &'static [Group] {
     let (workspace, tab) = (t.shell.state.workspace, t.shell.state.tab());
     let reports = t.dialogs.reports.as_ref();
     match (workspace, tab) {
+        (Workspace::Simulation, Tab::Live) if t.is_plc_joined() => ribbon::LIVE_JOINED,
         (Workspace::Simulation, Tab::Manage) => match t.simulation.manage.part {
             Part::Tests => ribbon::groups(workspace, tab, PageType::default()),
             Part::Results => ribbon::MANAGE_RESULTS,
+            Part::Plc if t.is_plc_joined() => ribbon::MANAGE_PLC_JOINED,
+            Part::Plc => ribbon::MANAGE_PLC,
             Part::Settings => ribbon::MANAGE_SETTINGS,
         },
         (Workspace::Wiring, Tab::Wires) if reports.is_some_and(|r| r.wires.pages.any()) => ribbon::WIRES_ON_PAGE,
@@ -1483,7 +1488,13 @@ mod tests {
                 tabs.push((format!("{name} on a page"), groups));
             }
             tabs.push(("A built-in title block".to_string(), ribbon::TITLE_BLOCK_BUILT_IN));
-            for (name, groups) in [("Results", ribbon::MANAGE_RESULTS), ("Settings", ribbon::MANAGE_SETTINGS)] {
+            for (name, groups) in [
+                ("Live, joined", ribbon::LIVE_JOINED),
+                ("Results", ribbon::MANAGE_RESULTS),
+                ("PLC", ribbon::MANAGE_PLC),
+                ("PLC, joined", ribbon::MANAGE_PLC_JOINED),
+                ("Settings", ribbon::MANAGE_SETTINGS),
+            ] {
                 tabs.push((format!("Simulation {name}"), groups));
             }
             let sizes = [(Language::English, 1600.0), (Language::English, 1920.0), (Language::French, 1920.0), (Language::German, 1920.0)];

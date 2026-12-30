@@ -27,6 +27,10 @@ pub enum SimulationRun {
     /// Open the list of what feeds the circuit, to take one away.
     SupplyLost,
     MendAll,
+    /// Let go of every input of a PLC that is forced.
+    ReleaseAll,
+    /// Something of the link to a person's own PLC.
+    Plc(PlcLinkRun),
     /// The way the current goes.
     Flow,
     /// The colour of each potential.
@@ -56,6 +60,36 @@ pub enum SimulationRun {
     SaveResult,
 }
 
+/// What a button of the PLC link does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PlcLinkRun {
+    /// Say where the PLC is, test it and allow writing to it.
+    Setup,
+    /// Join the trial to the PLC; with none, begin one.
+    Connect,
+    Disconnect,
+    /// Go as fast as the PLC really does, or at the speed that was set again.
+    MatchSpeed,
+    /// Read the names of the PLC's variables. Nothing is written.
+    ReadNames,
+    /// Take every variable that is suggested for a channel.
+    UseNames,
+}
+
+impl PlcLinkRun {
+    const fn reach(self) -> Reach {
+        use Reach::{Command, Window};
+        match self {
+            PlcLinkRun::Setup => Window("only a person allows writing to a PLC, and only in this window"),
+            PlcLinkRun::Connect | PlcLinkRun::Disconnect | PlcLinkRun::MatchSpeed => {
+                Window("joins the person's own trial on the page to their own PLC; an agent has no trial there, and tries the circuit with simulate")
+            }
+            PlcLinkRun::ReadNames => Window("shows the names of the person's own PLC beside the channels; iolist has the variable of each"),
+            PlcLinkRun::UseNames => Command("plcchannel"),
+        }
+    }
+}
+
 impl SimulationRun {
     /// What an agent runs to do the same.
     pub(crate) const fn reach(self) -> Reach {
@@ -71,7 +105,8 @@ impl SimulationRun {
             | SimulationRun::Speed
             | SimulationRun::Cut
             | SimulationRun::SupplyLost
-            | SimulationRun::MendAll => {
+            | SimulationRun::MendAll
+            | SimulationRun::ReleaseAll => {
                 Window("the person's own trial on the page; an agent tries the circuit with simulate, which has a test to run")
             }
             SimulationRun::Flow | SimulationRun::Potentials | SimulationRun::Figures | SimulationRun::Graph => {
@@ -88,6 +123,7 @@ impl SimulationRun {
             | SimulationRun::ExportTests
             | SimulationRun::SaveResult => Window("the person's own tests, kept by the window; an agent gives its tests to simulate"),
             SimulationRun::AddToProject => Window("not built: the button is grey and says why"),
+            SimulationRun::Plc(run) => run.reach(),
         }
     }
 }
@@ -98,7 +134,7 @@ pub(super) fn groups(tab: Tab) -> &'static [Group] {
 }
 
 /// Every tab's groups.
-pub(crate) const TABS: &[&[Group]] = &[LIVE, MANAGE, MANAGE_RESULTS, MANAGE_SETTINGS];
+pub(crate) const TABS: &[&[Group]] = &[LIVE, LIVE_JOINED, MANAGE, MANAGE_RESULTS, MANAGE_PLC, MANAGE_PLC_JOINED, MANAGE_SETTINGS];
 
 const fn run(name: &'static str, icon: Icon, run: SimulationRun) -> Button {
     b(name, icon, None, Run::Shell(ShellRun::Simulation(run)))
@@ -107,45 +143,57 @@ const fn run(name: &'static str, icon: Icon, run: SimulationRun) -> Button {
 /// By its id: in English it is the word of the flow in a pipe too.
 const FLOW: &str = "simulation.ribbon.flow";
 
+const WORK: Group = g(
+    "Run",
+    4,
+    &[
+        run("Run", Icon::Play, SimulationRun::Run),
+        run("Pause", Icon::Pause, SimulationRun::Pause),
+        run("Step", Icon::Step, SimulationRun::Step),
+        run("Reset", Icon::Undo, SimulationRun::Reset),
+        run("Stop", Icon::Stop, SimulationRun::Stop),
+        run("Speed", Icon::ChevronsRight, SimulationRun::Speed),
+        run("simulation.ribbon.all_on", Icon::Connect, SimulationRun::AllOn),
+        run("simulation.ribbon.all_off", Icon::Power, SimulationRun::AllOff),
+    ],
+    &[],
+);
+const FAULTS: Group = g(
+    "Try a fault",
+    3,
+    &[
+        run("Cut wire", Icon::Disconnect, SimulationRun::Cut),
+        run("Supply lost", Icon::Connector, SimulationRun::SupplyLost),
+        run("Mend all", Icon::Redo, SimulationRun::MendAll),
+        run("simulation.ribbon.release_all", Icon::Select, SimulationRun::ReleaseAll),
+    ],
+    &[],
+);
+const SHOW: Group = g(
+    "Show",
+    2,
+    &[
+        run(FLOW, Icon::Flow, SimulationRun::Flow),
+        run("Potentials", Icon::Line, SimulationRun::Potentials),
+        run("Volts and amps", Icon::Number, SimulationRun::Figures),
+        run("simulation.graph.title", Icon::Polyline, SimulationRun::Graph),
+    ],
+    &[],
+);
+
+const SETUP: Button = run("simulation.plc.setup", Icon::Gear, SimulationRun::Plc(PlcLinkRun::Setup));
+const CONNECT: Button = run("commands.actions.connect", Icon::Connect, SimulationRun::Plc(PlcLinkRun::Connect));
+const DISCONNECT: Button = run("agent.banner.disconnect", Icon::Disconnect, SimulationRun::Plc(PlcLinkRun::Disconnect));
+const MATCH_SPEED: Button = run("simulation.plc.match_speed", Icon::Flow, SimulationRun::Plc(PlcLinkRun::MatchSpeed));
+const READ_NAMES: Button = run("simulation.plc.read_names", Icon::Search, SimulationRun::Plc(PlcLinkRun::ReadNames));
+const USE_NAMES: Button = run("simulation.plc.match_by_name", Icon::Checks, SimulationRun::Plc(PlcLinkRun::UseNames));
+/// The caption of the group of the PLC link.
+const LINK: &str = "simulation.plc.link";
+
 /// Simulation ▸ Live.
-const LIVE: &[Group] = &[
-    g(
-        "Run",
-        4,
-        &[
-            run("Run", Icon::Play, SimulationRun::Run),
-            run("Pause", Icon::Pause, SimulationRun::Pause),
-            run("Step", Icon::Step, SimulationRun::Step),
-            run("Reset", Icon::Undo, SimulationRun::Reset),
-            run("Stop", Icon::Stop, SimulationRun::Stop),
-            run("Speed", Icon::ChevronsRight, SimulationRun::Speed),
-            run("simulation.ribbon.all_on", Icon::Connect, SimulationRun::AllOn),
-            run("simulation.ribbon.all_off", Icon::Power, SimulationRun::AllOff),
-        ],
-        &[],
-    ),
-    g(
-        "Try a fault",
-        3,
-        &[
-            run("Cut wire", Icon::Disconnect, SimulationRun::Cut),
-            run("Supply lost", Icon::Connector, SimulationRun::SupplyLost),
-            run("Mend all", Icon::Redo, SimulationRun::MendAll),
-        ],
-        &[],
-    ),
-    g(
-        "Show",
-        2,
-        &[
-            run(FLOW, Icon::Flow, SimulationRun::Flow),
-            run("Potentials", Icon::Line, SimulationRun::Potentials),
-            run("Volts and amps", Icon::Number, SimulationRun::Figures),
-            run("simulation.graph.title", Icon::Polyline, SimulationRun::Graph),
-        ],
-        &[],
-    ),
-];
+const LIVE: &[Group] = &[WORK, FAULTS, SHOW, g(LINK, 1, &[SETUP, CONNECT, MATCH_SPEED], &[])];
+/// The same while the trial is joined to a PLC.
+pub const LIVE_JOINED: &[Group] = &[WORK, FAULTS, SHOW, g(LINK, 1, &[SETUP, DISCONNECT, MATCH_SPEED], &[])];
 
 const THIS_TEST: Group = g(
     "simulation.ribbon.test",
@@ -187,6 +235,11 @@ pub const MANAGE_RESULTS: &[Group] = &[
         &[],
     ),
 ];
+
+/// The same on PLC.
+pub const MANAGE_PLC: &[Group] = &[g(LINK, 1, &[SETUP, CONNECT, READ_NAMES, USE_NAMES], &[])];
+/// The same on PLC while the trial is joined.
+pub const MANAGE_PLC_JOINED: &[Group] = &[g(LINK, 1, &[SETUP, DISCONNECT, READ_NAMES, USE_NAMES], &[])];
 
 /// The same on Settings.
 pub const MANAGE_SETTINGS: &[Group] = &[THIS_TEST, TRY, g("developer.debugger.file", 1, &[LOAD, SAVE, SAVE_ALL], &[])];

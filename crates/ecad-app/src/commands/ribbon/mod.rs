@@ -38,7 +38,7 @@ pub use lists::{RowRun, TableExport};
 pub use panels::{LabelRun, PanelsRun};
 pub use plc::{IO_LIST_ON_PAGE, PlcRun};
 pub use release::{PublishRun, RevisionRun};
-pub use simulation::{MANAGE_RESULTS, MANAGE_SETTINGS, SimulationRun};
+pub use simulation::{LIVE_JOINED, MANAGE_PLC, MANAGE_PLC_JOINED, MANAGE_RESULTS, MANAGE_SETTINGS, PlcLinkRun, SimulationRun};
 pub use terminals::{PLAIN_ON_PAGE, TerminalsRun};
 pub(crate) use view::SIDE_PANELS;
 pub use wiring::{CABLES_ON_PAGE, CableRun, WIRES_ON_PAGE};
