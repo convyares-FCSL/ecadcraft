@@ -187,7 +187,7 @@ Or type them all in the cable's **Cores**, in its Properties: `4G2.5+2x1.5`.
 - **The Cores box** says what the cable is, `4G2.5+2x1.5`, and takes the same form: each size with its cores, joined by `+`, with
   `G` for the size the green/yellow core has, and pairs or triples as `2x2x0.5+3x1.5`. Cores more than there were are added. A core that has one
   of the sizes keeps it, up to the count typed; the others take theirs in core order. As for any cores typed, never fewer than those in use. A part
-  that does not read is refused, and nothing is changed.
+  that does not read is refused, and nothing is changed: why, and what can be typed, stands under the box.
 - One size typed there, `6G4`, is the size of the whole cable: every core gets it, those with a size of their own too. A cable type picked for a
   cable leaves a core its own size.
 - **Remove** on a core of a cable with no cable type changes nothing on the others: `4G1.5` without its core 2 has the cores `1, 3, GNYE`, each

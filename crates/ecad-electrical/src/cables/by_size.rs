@@ -15,7 +15,7 @@ use ecad_model::objects::wire::{Colours, Wire, WireSize};
 use ecad_model::{Cable, Core, CoreLabel, Document, Op};
 
 use crate::cables::cores::{MAX_CORES, OfferSource, too_many};
-use crate::error::CmdError;
+use crate::checks::Sentence;
 use crate::styles::cable::{core_size, has_own_sizes, offer_value};
 
 /// So many cores, pairs or triples of one size.
@@ -96,16 +96,16 @@ impl BySize {
     ///
     /// # Errors
     /// A part of no cores, more than [`MAX_CORES`] in all, or two green/yellow cores.
-    pub(crate) fn check(&self) -> Result<(), CmdError> {
+    pub(crate) fn check(&self) -> Result<(), Sentence> {
         let cores: usize = self.0.iter().map(|p| usize::from(p.n) * usize::from(p.per)).sum();
         if self.0.iter().any(|p| p.n == 0) {
-            return Err(CmdError::refused("Each part has at least 1 core: 4G2.5+2x1.5."));
+            return Err(Sentence::new("Each part has at least 1 core: 4G2.5+2x1.5."));
         }
         if cores > MAX_CORES {
             return Err(too_many());
         }
         if self.0.iter().filter(|p| p.earth == Earth::With).count() > 1 {
-            return Err(CmdError::refused("A cable has one green/yellow core: write G for one size only, as in 4G2.5+2x1.5."));
+            return Err(Sentence::new("A cable has one green/yellow core: write G for one size only, as in 4G2.5+2x1.5."));
         }
         Ok(())
     }
