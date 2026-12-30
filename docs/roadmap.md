@@ -124,7 +124,7 @@ What follows from it:
 - **Right before broad.** A drawing that is wired wrong and looks right is the worst fault the app can have. Circuit
   checks are a main feature.
 - **Real jobs lead.** The owner draws real jobs in it, and what slows them down goes to the top of this list.
-- **The first public release has no version yet:** the owner says when, and it goes out with the release that is ready then. From it on, every version opens the files of every earlier public one. Before it there is no
+- **The first public release has no version yet,** most likely after 0.6.0: the owner says when, and it goes out with the release that is ready then. From it on, every version opens the files of every earlier public one. Before it there is no
   backward compatibility, so the base stays clean.
 
 ## What we aim for
