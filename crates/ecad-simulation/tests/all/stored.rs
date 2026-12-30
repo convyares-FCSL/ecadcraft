@@ -22,7 +22,7 @@ fn store(doc: &mut Document, setup: &str) {
         let (id, stored) = (*id, form.to_stored(d).unwrap());
         let again = GivenKind::of_symbol(&form.of, &ecad_model::Definition { behaviour: Box::new(stored.clone()), ..d.clone() });
         assert_eq!(again.as_ref(), Some(&form), "the form reads back as it was given");
-        doc.edit_parts(|p| p.definitions.get_mut(&id).unwrap().behaviour = Box::new(stored));
+        doc.edit_parts(|p| *p.definitions.get_mut(&id).unwrap().behaviour = stored);
     }
 }
 

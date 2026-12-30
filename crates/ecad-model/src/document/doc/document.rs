@@ -703,6 +703,12 @@ impl Document {
         &self.attachments
     }
 
+    /// The setup that the tests of the simulation share, where one is kept.
+    pub fn simulation_setup(&self) -> Option<(crate::naming::id::AttachmentId, &crate::objects::attachment::Attachment)> {
+        let kind = crate::objects::attachment::AttachmentKind::SimulationSetup;
+        self.attachments.iter().find(|(_, x)| x.kind == kind).map(|(id, x)| (*id, x))
+    }
+
     /// The pictures its objects name in the file's `assets` table: the images' bytes and the part views of panels from 3D.
     /// One that is lost there leaves the project as it is.
     pub fn pictures(&self) -> std::collections::BTreeSet<crate::objects::underlay::AssetHash> {

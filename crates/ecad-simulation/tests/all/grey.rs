@@ -221,7 +221,7 @@ fn a_contact_that_is_not_known_feeds_nothing_by_a_name() {
     b.edit(|p| {
         let contact = p.definitions.values_mut().find(|d| d.origin.as_ref().unwrap().definition == starter(K::No).id).unwrap();
         contact.origin.as_mut().unwrap().library = ecad_electrical::symbols::project::PROJECT_SYMBOLS;
-        contact.behaviour = Default::default();
+        *contact.behaviour = Default::default();
     });
     let t = Tried::of(&b.finish(), "{}");
     assert_eq!((t.state(relay), t.state(lamp)), (State::PulledIn, State::Off));
@@ -403,7 +403,7 @@ fn a_main_switch_is_one_by_its_built_in_symbol() {
     assert_eq!(of(None, &edited), is_switch);
     let blank = |d: &mut ecad_model::Definition| {
         edited(d);
-        d.behaviour = Default::default();
+        *d.behaviour = Default::default();
     };
     assert_eq!(of(None, &blank).0, None, "one that says nothing");
     let labelled = |d: &mut ecad_model::Definition| {

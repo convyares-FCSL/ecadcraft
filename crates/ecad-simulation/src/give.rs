@@ -156,7 +156,7 @@ fn of_symbol(cx: &mut Cx<'_>, name: &str, kind: Option<GivenForm>) -> Result<Out
     };
     let is = behaviour.main.kind.map(|is| is.word().to_string());
     let plan = plan_says(cx.doc, cx.ids, edited, |d| {
-        d.behaviour = Box::new(behaviour);
+        *d.behaviour = behaviour;
         let figures = std::mem::take(&mut d.behaviour.main.figures);
         d.behaviour.main.figures = put(figures, &mut d.device_type);
     })?;

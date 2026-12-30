@@ -15,7 +15,7 @@ use ecad_electrical::commands::request::{Reply, Request};
 use ecad_file::schema::asset_hash;
 use ecad_model::objects::attachment::{AssetHash, Attachment, AttachmentKind, AttachmentName, MEDIA};
 use ecad_model::objects::underlay::Asset;
-use ecad_model::{AttachmentId, Document, Op};
+use ecad_model::{AttachmentId, Op};
 use ecad_simulation::script::{Given, Refusal, Script, TestSet};
 use ecad_simulation::setup::Setup;
 use schemars::JsonSchema;
@@ -33,7 +33,7 @@ pub(crate) const TYPED: &[Typed] = &[Typed::of::<Tests>(), Typed::of::<Addtest>(
 /// The commands this module adds.
 pub(crate) fn specs() -> Vec<CommandSpec> {
     vec![
-        CommandSpec::new(Tests::ID, "Tests", typed::<Tests>).noundo(),
+        CommandSpec::new(Tests::ID, "List Tests", typed::<Tests>).noundo(),
         CommandSpec::new(Addtest::ID, "Add Test", typed::<Addtest>),
         CommandSpec::new(Removetest::ID, "Take Test Out", typed::<Removetest>),
     ]
@@ -47,14 +47,9 @@ fn refused(why: &Refusal) -> CmdError {
     CmdError::input(format!("Nothing was stored: {all}"))
 }
 
-/// The file of one test, or of the setup they share.
-fn file_of(set: &TestSet) -> Result<Vec<u8>, CmdError> {
-    set.to_json().map(String::into_bytes).map_err(|e| CmdError::refused(format!("The test cannot be written: {e}.")))
-}
-
-/// A test as its file has it: with no name, as the item in the project has that.
-fn one(test: &Script) -> TestSet {
-    TestSet { setup: Setup::default(), tests: vec![Script { test: String::new(), ..test.clone() }] }
+/// Why a test has no file.
+fn unwritten(e: &serde_json::Error) -> CmdError {
+    CmdError::refused(format!("The test cannot be written: {e}."))
 }
 
 impl Project {
@@ -68,7 +63,7 @@ impl Project {
 
     /// The item that is the setup the tests share.
     pub fn kept_setup(&self) -> Option<(AttachmentId, Attachment)> {
-        shared_setup(self.ledger.document()).map(|(id, x)| (id, x.clone()))
+        self.ledger.document().simulation_setup().map(|(id, x)| (id, x.clone()))
     }
 
     /// The test that `kept` is, under the name it has in the project.
@@ -86,7 +81,7 @@ impl Project {
     /// # Errors
     /// As [`Project::read_test`].
     pub fn read_shared_setup(&self) -> Option<Result<(AttachmentId, Setup), CmdError>> {
-        let (id, kept) = shared_setup(self.ledger.document())?;
+        let (id, kept) = self.ledger.document().simulation_setup()?;
         Some(self.read_kept(kept).map(|set| (id, set.setup)))
     }
 
@@ -99,10 +94,6 @@ impl Project {
             CmdError::refused(format!("The file of {} cannot be read: {all}", kept.name))
         })
     }
-}
-
-fn shared_setup(doc: &Document) -> Option<(AttachmentId, &Attachment)> {
-    doc.attachments().iter().find(|(_, x)| x.kind == AttachmentKind::SimulationSetup).map(|(id, x)| (*id, x))
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -160,11 +151,11 @@ impl Command for Tests {
                 let kept = doc.attachments().get(&id).ok_or_else(not_there)?;
                 let setup = p.read_shared_setup().transpose()?.map(|(_, setup)| setup).unwrap_or_default();
                 let tests = if kept.kind == AttachmentKind::Test { vec![p.read_test(kept)?] } else { Vec::new() };
-                let text = file_of(&TestSet { setup, tests })?;
-                serde_json::from_slice(&text).map_err(|e| CmdError::refused(e.to_string()))
+                let text = TestSet { setup, tests }.to_json().map_err(|e| unwritten(&e))?;
+                serde_json::from_str(&text).map_err(|e| CmdError::refused(e.to_string()))
             });
             let tests = p.kept_tests().iter().map(|(id, x)| row(*id, x)).collect();
-            Ok(TestsReply { tests, setup: shared_setup(doc).map(|(id, x)| row(id, x)), content: content.transpose()? })
+            Ok(TestsReply { tests, setup: doc.simulation_setup().map(|(id, x)| row(id, x)), content: content.transpose()? })
         })
     }
 }
@@ -316,7 +307,7 @@ impl Command for Addtest {
                     name: name_of(&test.test)?,
                     kind: AttachmentKind::Test,
                     replace: params.replace,
-                    bytes: file_of(&one(&test))?,
+                    bytes: TestSet::to_keep(&test).map_err(|e| unwritten(&e))?.into_bytes(),
                     wrong: wrong.unwrap_or_default(),
                 };
                 tests.push(step.put(p, coming));
@@ -324,7 +315,7 @@ impl Command for Addtest {
             let setup = if setup.is_usual() {
                 None
             } else {
-                let bytes = file_of(&TestSet { setup, tests: Vec::new() })?;
+                let bytes = TestSet { setup, tests: Vec::new() }.to_json().map_err(|e| unwritten(&e))?.into_bytes();
                 Some(step.put(p, Coming { name: name_of(SETUP)?, kind: AttachmentKind::SimulationSetup, replace: None, bytes, wrong: Vec::new() }))
             };
             // What the project should have already, and its file has not or has damaged.

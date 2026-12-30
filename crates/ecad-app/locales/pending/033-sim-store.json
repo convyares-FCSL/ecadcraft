@@ -21,7 +21,7 @@
     "simulation.tests.take_out": "Take out",
     "simulation.tests.use_those": "Use the project's",
     "simulation.tests.project_has_others": "The project has other settings than these. Yours hold until you take those, or add yours to the project.",
-    "cmd.tests": "Tests",
+    "cmd.tests": "List Tests",
     "cmd.addtest": "Add Test",
     "cmd.removetest": "Take Test Out"
   },
@@ -47,7 +47,7 @@
     "simulation.tests.take_out": "Retirer",
     "simulation.tests.use_those": "Utiliser ceux du projet",
     "simulation.tests.project_has_others": "Le projet a d'autres réglages que ceux-ci. Les vôtres valent jusqu'à ce que vous preniez les siens, ou ajoutiez les vôtres au projet.",
-    "cmd.tests": "Tests",
+    "cmd.tests": "Lister les tests",
     "cmd.addtest": "Ajouter un test",
     "cmd.removetest": "Retirer un test"
   },
@@ -73,7 +73,7 @@
     "simulation.tests.take_out": "Herausnehmen",
     "simulation.tests.use_those": "Die des Projekts verwenden",
     "simulation.tests.project_has_others": "Das Projekt hat andere Einstellungen als diese. Ihre gelten, bis Sie die des Projekts übernehmen oder Ihre zum Projekt hinzufügen.",
-    "cmd.tests": "Tests",
+    "cmd.tests": "Tests auflisten",
     "cmd.addtest": "Test hinzufügen",
     "cmd.removetest": "Test herausnehmen"
   }

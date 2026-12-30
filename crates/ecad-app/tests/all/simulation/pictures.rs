@@ -1050,7 +1050,9 @@ fn child_takes_the_pictures_of_tests_in_the_project() {
             s.press_ribbon(SimulationRun::AddToProject);
             s.wait(1);
         }
-        s.h.get_by_label("Note").type_text("After the repair");
+        s.h.get_by_role_and_label(Role::TextInput, "Note").click();
+        s.wait(1);
+        s.h.get_by_role_and_label(Role::TextInput, "Note").type_text("After the repair");
         s.wait(2);
         s.aside();
         s.take(&to, &format!("sim9-tests-in-project-{name}"));

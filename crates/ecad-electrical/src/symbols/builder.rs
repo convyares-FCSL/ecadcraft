@@ -128,9 +128,9 @@ impl ContentFields {
         let mut graphics = Vec::new();
         for m in self.graphics.map(|b| b.0).unwrap_or_default() {
             // Read as the one it is, so that what is wrong with it is named.
-            let is_hidden = m.contains_key("hidden_in");
+            let in_states = m.contains_key("hidden_in");
             let value = Value::Object(m);
-            let rec = if is_hidden {
+            let rec = if in_states {
                 serde_json::from_value(value).map(ecad_file::records::Graphic::Hidden)
             } else {
                 serde_json::from_value(value).map(ecad_file::records::Graphic::Shape)

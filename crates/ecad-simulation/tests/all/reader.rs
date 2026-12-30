@@ -764,7 +764,7 @@ fn what_is_not_known_is_said() {
             let o = d.origin.as_mut().unwrap();
             if [K::No, K::Pbno].iter().any(|k| starter(*k).id == o.definition) {
                 o.library = PROJECT_SYMBOLS;
-                d.behaviour = Default::default();
+                *d.behaviour = Default::default();
             }
         }
         let device = ecad_model::Device { device_type: DeviceType::General, ..Default::default() };

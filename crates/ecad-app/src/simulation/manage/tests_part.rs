@@ -32,8 +32,8 @@ const STEPS: ColumnId = ColumnId(1);
 const LAST: ColumnId = ColumnId(2);
 const STORED: ColumnId = ColumnId(3);
 /// The widths of the list and of the blocks, at most and as parts of the room.
-const LIST_W: f32 = 400.0;
-const LIST_PART: f32 = 0.27;
+const LIST_W: f32 = 520.0;
+const LIST_PART: f32 = 0.28;
 const BLOCKS_W: f32 = 372.0;
 const BLOCKS_PART: f32 = 0.25;
 /// The least width of the steps with columns.
@@ -133,8 +133,8 @@ impl Default for Tests {
         let cols = vec![
             Column::read(NAME.0, en!("simulation.script.name"), Width::Remainder).unsorted().holds(Holds::Item),
             Column::read(STEPS.0, en!("simulation.script.steps"), Width::Initial(56.0)).unsorted().align(Align::Right),
-            Column::read(LAST.0, en!("simulation.tests.last"), Width::Initial(134.0)).unsorted(),
             Column::read(STORED.0, en!("simulation.tests.in_project_title"), Width::Initial(100.0)).unsorted(),
+            Column::read(LAST.0, en!("simulation.tests.last"), Width::Initial(134.0)).unsorted(),
         ];
         Tests {
             list: List { cols, ..List::default() },

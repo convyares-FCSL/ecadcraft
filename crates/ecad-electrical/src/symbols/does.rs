@@ -22,41 +22,36 @@ pub(super) fn of(s: &Starter, points: &[ConnectionPointDef]) -> Behaviour {
         let pole = |points| FunctionWay { pole: PoleKind::No, points, power: true, moves, closed_in: Vec::new() };
         pairs().map(pole).collect::<Vec<_>>()
     };
-    let kind = match s.key {
-        K::Pbno | K::Pbnc => Some(FunctionKind::Button),
-        K::Sel | K::Swco => Some(FunctionKind::Switch),
-        K::Isolator3 => Some(FunctionKind::Disconnect),
-        _ => None,
+    let kind = if matches!(s.key, K::Pbno | K::Pbnc) {
+        Some(FunctionKind::Button)
+    } else if matches!(s.key, K::Sel | K::Swco) {
+        Some(FunctionKind::Switch)
+    } else {
+        (s.key == K::Isolator3).then_some(FunctionKind::Disconnect)
     };
-    let ways = match s.key {
-        K::Isolator3 | K::Rcd2 | K::Rcd4 => main_poles(WayMoves::WithDevice),
+    let ways = if matches!(s.key, K::Isolator3 | K::Rcd2 | K::Rcd4) {
+        main_poles(WayMoves::WithDevice)
+    } else if s.key == K::Overload3 {
         // They stay joined: only its trip contacts move.
-        K::Overload3 => main_poles(WayMoves::Never),
-        _ => {
-            let mut left = keys.iter().cloned();
-            let mut drawn = |(pole, power): &(PoleKind, bool)| {
-                let count = if *pole == PoleKind::Co { 3 } else { 2 };
-                FunctionWay {
-                    pole: *pole,
-                    points: left.by_ref().take(count).collect(),
-                    power: *power,
-                    moves: WayMoves::WithDevice,
-                    closed_in: Vec::new(),
-                }
-            };
-            s.poles.iter().map(&mut drawn).collect()
-        }
+        main_poles(WayMoves::Never)
+    } else {
+        let mut left = keys.iter().cloned();
+        let drawn = |(pole, power): &(PoleKind, bool)| {
+            let count = if *pole == PoleKind::Co { 3 } else { 2 };
+            let points = left.by_ref().take(count).collect();
+            FunctionWay { pole: *pole, points, power: *power, moves: WayMoves::WithDevice, closed_in: Vec::new() }
+        };
+        s.poles.iter().map(drawn).collect()
     };
     let mut out = Behaviour { main: Function { kind, ways, ..Function::default() }, ..Behaviour::default() };
-    match s.key {
-        K::Coil | K::Ssrin => _ = out.main.points.insert(PointUse::Coil, keys.clone()),
+    if matches!(s.key, K::Coil | K::Ssrin) {
+        out.main.points.insert(PointUse::Coil, keys.clone());
+    }
+    if s.key == K::Valve2 {
         // Two coils, each a load by itself.
-        K::Valve2 => {
-            let names = [text!(FunctionKey, "coil_1"), text!(FunctionKey, "coil_2")];
-            let coil = |points| Function { kind: Some(FunctionKind::Load), points: [(PointUse::Points, points)].into(), ..Function::default() };
-            out.further = names.into_iter().zip(pairs().map(coil)).collect();
-        }
-        _ => {}
+        let names = [text!(FunctionKey, "coil_1"), text!(FunctionKey, "coil_2")];
+        let coil = |points| Function { kind: Some(FunctionKind::Load), points: [(PointUse::Points, points)].into(), ..Function::default() };
+        out.further = names.into_iter().zip(pairs().map(coil)).collect();
     }
     out
 }
