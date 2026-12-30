@@ -362,10 +362,6 @@ impl HandleMap {
     pub fn device_reference_handles(&self) -> impl Iterator<Item = Handle> + '_ {
         self.references.values().copied()
     }
-    /// Every handle of the sheet frame.
-    pub fn frame_handles(&self) -> impl Iterator<Item = Handle> + '_ {
-        self.frame.values().copied()
-    }
     /// Every handle of a reference text.
     pub fn ref_text_handles(&self) -> impl Iterator<Item = Handle> + '_ {
         self.reference_texts.values().copied()

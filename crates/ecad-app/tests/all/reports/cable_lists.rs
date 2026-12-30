@@ -2,6 +2,7 @@
 //! columns and order the project chooses, a location named by its tag and description, spare cores counted, long
 //! text wrapped in its column, and a used length that sums what is known and says what is not.
 
+use crate::common::run;
 use ecad_electrical::checks::{Kind, Object};
 use ecad_electrical::pages::generated::{Laid, TRow};
 use ecad_model::{GenKind, PageId};
@@ -9,12 +10,6 @@ use serde_json::{Value, json};
 
 use crate::pages::project_panel::doc;
 use crate::shell::on_the_demo::{H, demo};
-
-fn run(h: &mut H, id: &str, params: Value) -> Value {
-    let r = h.state_mut().cad.run(id, params).unwrap_or_else(|e| panic!("{id}: {e}"));
-    h.run_steps(2);
-    r
-}
 
 /// A new page of the ready-made list of the cable types.
 fn types_page(h: &mut H) -> PageId {

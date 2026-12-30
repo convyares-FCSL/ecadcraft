@@ -7,7 +7,7 @@
 //! nothing; Panel layout asks the location and adds a location's page once; Settings ▸ Pages and sheets writes one `setstyle` per control,
 //! and read-only disables every control; the Book's Renumber pages and a folder's Start number are named.
 
-use crate::common::ById;
+use crate::common::{self, ById, key, run};
 use crate::pages::new_page_on_the_demo::{create, pick};
 use crate::pages::project_panel::{active, build, click, doc, head, new_app, ok};
 use ecad_app::pages::new_page;
@@ -17,10 +17,9 @@ use ecad_app::shell::app::App;
 use ecad_electrical::styles::page as ptype;
 use ecad_model::StyleRef;
 use eframe::egui::Key;
-use eframe::egui::vec2;
 use egui_kittest::Harness;
 use egui_kittest::kittest::NodeT;
-use serde_json::{Value, json};
+use serde_json::json;
 
 #[test]
 fn pages_and_sheets_lists_the_types_and_each_control_writes_one_setstyle() {
@@ -212,25 +211,7 @@ fn the_cover_and_its_page_tab_with_screenshots() {
 type H = Harness<'static, App>;
 
 fn shell() -> H {
-    let mut h = Harness::builder()
-        .with_context_setup(ecad_app::shell::runtime::install_headless)
-        .with_size(vec2(1920.0, 1080.0))
-        .with_step_dt(1.0 / 60.0)
-        .build_ui_state(
-            |ui, t: &mut App| {
-                t.logic(&ui.ctx().clone());
-                t.ui(ui);
-            },
-            new_app(),
-        );
-    h.run_steps(5);
-    h
-}
-
-fn run(h: &mut H, cmd: &str, params: Value) -> Value {
-    let v = h.state_mut().cad.run(cmd, params).unwrap_or_else(|e| panic!("{cmd}: {e}"));
-    h.run_steps(2);
-    v
+    common::harness(common::Opts::new().size(1920.0, 1080.0).sixty().app(new_app()))
 }
 
 fn has(h: &H, name: &str) -> bool {
@@ -239,11 +220,6 @@ fn has(h: &H, name: &str) -> bool {
 
 fn disabled(h: &H, name: &str) -> bool {
     crate::common::get_by_key(h, name).accesskit_node().is_disabled()
-}
-
-fn key(h: &mut H, k: Key) {
-    h.key_press(k);
-    h.run_steps(2);
 }
 
 fn number_of(h: &mut H, page: ecad_model::PageId) -> String {

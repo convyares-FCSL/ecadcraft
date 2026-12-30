@@ -4,7 +4,7 @@
 //! off main. Screenshots are written when `ECAD_TESTER_SHOTS` names a folder and a
 //! wgpu adapter exists; they are never committed.
 
-use std::path::PathBuf;
+use crate::common::{last_label, save_shot as save};
 use std::sync::Arc;
 
 use ecad_app::history::panel::{self, Dialog, Do};
@@ -12,24 +12,10 @@ use ecad_app::pages::project_panel;
 use eframe::egui::{self, Key};
 use egui_kittest::Harness;
 
-use crate::canvas::mouse::{Deltas, doc, harness_with, ok, shot};
+use crate::canvas::mouse::{Deltas, doc, harness_with, ok};
 use crate::checks::ui::demo_file;
 
 type H = Harness<'static, ecad_app::shell::app::App>;
-
-fn out() -> Option<PathBuf> {
-    let dir = std::env::var_os("ECAD_TESTER_SHOTS").map(PathBuf::from)?;
-    std::fs::create_dir_all(&dir).ok()?;
-    Some(dir)
-}
-
-fn save(h: &H, deltas: &Deltas, name: &str) {
-    if let Some(dir) = out()
-        && shot(h, deltas, &dir.join(name)).is_none()
-    {
-        eprintln!("no wgpu adapter: {name} skipped");
-    }
-}
 
 fn click(h: &mut H, label: &str) {
     // The panels' tabs are reached through the strip and the inspector.
@@ -43,12 +29,6 @@ fn type_into(h: &mut H, label: &str, text: &str) {
     h.key_press_modifiers(egui::Modifiers::COMMAND, Key::A);
     crate::common::get_by_key(h, label).type_text(text);
     h.run_steps(2);
-}
-
-fn last_label(h: &mut H) -> String {
-    let t = h.state_mut();
-    let p = t.project().unwrap().clone();
-    p.read(&mut t.cad.session, |p, _| p.ledger.log().last().map(|t| t.label.to_string()).unwrap_or_default()).unwrap()
 }
 
 #[test]

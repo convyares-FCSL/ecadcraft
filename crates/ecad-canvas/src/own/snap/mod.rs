@@ -569,17 +569,6 @@ pub fn ortho(base: Vec2, p: Vec2) -> Vec2 {
     if d.x.abs() >= d.y.abs() { Vec2::new(p.x, base.y) } else { Vec2::new(base.x, p.y) }
 }
 
-/// [`ortho`] along axes turned by `angle` radians.
-pub fn ortho_at(base: Vec2, p: Vec2, angle: f64) -> Vec2 {
-    if !angle.is_finite() || angle == 0.0 {
-        return ortho(base, p);
-    }
-    let d = (p - base).rotate(-angle);
-    let along = if d.x.abs() >= d.y.abs() { Vec2::new(d.x, 0.0) } else { Vec2::new(0.0, d.y) };
-    let r = base + along.rotate(angle);
-    if r.is_finite() { r } else { p }
-}
-
 /// Polar tracking: if the direction base→p is within `tol` radians of a multiple of `inc`,
 /// return the point projected onto that ray and the angle.
 pub fn polar(base: Vec2, p: Vec2, inc: f64, tol: f64) -> Option<(Vec2, f64)> {

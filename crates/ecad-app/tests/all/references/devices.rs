@@ -4,49 +4,15 @@
 //! Screenshots are written when `ECAD_TESTER_SHOTS` names a folder and a wgpu adapter exists;
 //! they are never committed.
 
-use std::path::PathBuf;
+use crate::common::{run, save_shot as save, view};
 use std::sync::Arc;
 
 use ecad_app::checks::panel;
 use ecad_model::PageId;
-use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use serde_json::{Value, json};
 
-use crate::canvas::mouse::{Deltas, harness_with, shot};
-
-type H = Harness<'static, ecad_app::shell::app::App>;
-
-fn out() -> Option<PathBuf> {
-    let dir = std::env::var_os("ECAD_TESTER_SHOTS").map(PathBuf::from)?;
-    std::fs::create_dir_all(&dir).ok()?;
-    Some(dir)
-}
-
-fn save(h: &H, deltas: &Deltas, name: &str) {
-    if let Some(dir) = out()
-        && shot(h, deltas, &dir.join(name)).is_none()
-    {
-        eprintln!("no wgpu adapter: {name} skipped");
-    }
-}
-
-fn run(h: &mut H, cmd: &str, params: Value) -> Value {
-    let v = h.state_mut().cad.run(cmd, params.clone()).unwrap_or_else(|e| panic!("{cmd} {params}: {e}"));
-    h.run_steps(2);
-    v
-}
-
-/// Show the box (x0, y0)-(x1, y1) in the part of the window the panels leave visible.
-fn view(h: &mut H, x0: f64, y0: f64, x1: f64, y1: f64) {
-    let height = (y1 - y0).max((x1 - x0) * 800.0 / 520.0);
-    let per_px = height / 800.0;
-    if let Ok(st) = h.state_mut().cad.session.state_mut() {
-        let centre = ecad_canvas::geom::Vec2::new((x0 + x1) / 2.0 - 70.0 * per_px, (y0 + y1) / 2.0);
-        let _ = st.set_view(ecad_canvas::View { center: centre, height });
-    }
-    h.run_steps(3);
-}
+use crate::canvas::mouse::{Deltas, harness_with};
 
 fn hex(v: &Value, k: &str) -> String {
     v[k].as_str().unwrap().to_string()

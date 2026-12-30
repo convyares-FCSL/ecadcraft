@@ -21,25 +21,13 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use serde_json::json;
 
-use crate::common::ById;
+use crate::common::{self, ById, keys, nothing_focused, running};
 use crate::pages::project_panel::{doc, head, new_app};
 
 type H = Harness<'static, App>;
 
 fn shell() -> H {
-    let mut h = Harness::builder()
-        .with_context_setup(ecad_app::shell::runtime::install_headless)
-        .with_size(vec2(1920.0, 1080.0))
-        .with_step_dt(1.0 / 60.0)
-        .build_ui_state(
-            |ui, t: &mut App| {
-                t.logic(&ui.ctx().clone());
-                t.ui(ui);
-            },
-            new_app(),
-        );
-    h.run_steps(5);
-    h
+    common::harness(common::Opts::new().size(1920.0, 1080.0).sixty().app(new_app()))
 }
 
 /// A folder of its own for one test, removed when it is dropped.
@@ -81,15 +69,6 @@ fn fit(h: &mut H) {
     h.run_steps(3);
 }
 
-fn running(h: &H) -> Option<String> {
-    h.state().cad.session.running.as_ref().map(|r| r.id.clone())
-}
-
-fn keys(h: &mut H, m: Modifiers, k: Key) {
-    h.key_press_modifiers(m, k);
-    h.run_steps(3);
-}
-
 fn to_screen(h: &H, p: Vec2) -> Pos2 {
     h.state().cad.canvas.xf.expect("the page is drawn").to_screen(p)
 }
@@ -106,16 +85,6 @@ fn click_at(h: &mut H, at: Pos2, button: PointerButton) {
 fn blank(h: &H) -> Pos2 {
     let m = h.state().shell.slots.expect("laid out").main;
     egui::pos2(m.left() + m.width() * 0.3, m.top() + m.height() * 0.35)
-}
-
-/// Drops the keyboard focus, wherever it is, so the next key reaches no widget (as after a click on a blank part
-/// of a dialog).
-fn nothing_focused(h: &mut H) {
-    h.ctx.memory_mut(|m| {
-        if let Some(id) = m.focused() {
-            m.surrender_focus(id);
-        }
-    });
 }
 
 /// How many commands started since `mark` (each start writes `Command: NAME` to the command history).

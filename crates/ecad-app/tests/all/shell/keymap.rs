@@ -2,27 +2,15 @@
 //! in `keys.json`, a conflicting or unreadable binding is refused with words, and every listed key has its words in
 //! French and German.
 
+use crate::common::{self, keys as press, running};
 use crate::pages::project_panel::new_app;
 use ecad_app::shell::app::App;
 use ecad_app::shell::keymap::{self, Chord, Keymap};
-use eframe::egui::{Key, Modifiers, vec2};
+use eframe::egui::{Key, Modifiers};
 use egui_kittest::Harness;
 
 fn shell_harness() -> Harness<'static, App> {
-    let mut h = Harness::builder().with_context_setup(ecad_app::shell::runtime::install_headless).with_size(vec2(1920.0, 1080.0)).build_ui_state(
-        |ui, t: &mut App| {
-            t.logic(&ui.ctx().clone());
-            t.ui(ui);
-        },
-        new_app(),
-    );
-    h.run_steps(5);
-    h
-}
-
-fn press(h: &mut Harness<'static, App>, m: Modifiers, k: Key) {
-    h.key_press_modifiers(m, k);
-    h.run_steps(3);
+    common::harness(common::Opts::new().size(1920.0, 1080.0).app(new_app()))
 }
 
 fn chord(w: &str) -> Chord {
@@ -84,10 +72,6 @@ fn every_listed_key_has_words_in_french_and_german() {
             }
         }
     }
-}
-
-fn running(h: &Harness<'static, App>) -> Option<String> {
-    h.state().cad.session.running.as_ref().map(|r| r.id.clone())
 }
 
 /// A key cap on the ribbon is a key that does what the button does: over the page, each hinted key starts its button's

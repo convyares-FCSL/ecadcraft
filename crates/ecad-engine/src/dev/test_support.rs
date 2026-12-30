@@ -112,12 +112,6 @@ impl ProjectBuilder {
         self.place("coil", tag, at)
     }
 
-    /// Place a symbol and let the project number it.
-    pub fn place_untagged(mut self, symbol: &str, at: (f64, f64)) -> Self {
-        self.steps.push(Step::Place { symbol: symbol.into(), tag: None, at });
-        self
-    }
-
     /// Draw a wire between two ends: points on the page, or the first connection point of a tagged
     /// device. Both ends are attached when they meet a connection point; a line with an end that
     /// meets none carries no wire and adds nothing to [`Built::wires`].

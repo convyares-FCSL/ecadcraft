@@ -379,23 +379,7 @@ impl CableReference {
     }
 }
 
-/// The end points of each conductor's route per page (its first route item, as
-/// [`route_on_page`]), built in one pass so that many lookups stay cheap.
-pub fn route_ends_by_page(doc: &Document) -> BTreeMap<(WireId, PageId), (Pt, Pt)> {
-    let mut out = BTreeMap::new();
-    for (w, wire) in &doc.wires {
-        let pages: BTreeSet<PageId> = wire.ends.iter().flat_map(|t| doc.routes_at(*t)).filter_map(|r| doc.routes.get(&r).map(|x| x.page)).collect();
-        for page in pages {
-            if let Some(e) = route_on_page(doc, *w, page).and_then(|(_, p)| p.path_ends()) {
-                out.insert((*w, page), e);
-            }
-        }
-    }
-    out
-}
-
-/// The end points of `conductor`'s route on `page` (as [`route_on_page`] and
-/// [`route_ends_by_page`] pick it), found through the wire's points.
+/// The end points of `conductor`'s route on `page` (as [`route_on_page`] picks it), found through the wire's points.
 pub(crate) fn route_ends_on(doc: &Document, conductor: WireId, page: PageId) -> Option<(Pt, Pt)> {
     route_on_page(doc, conductor, page).and_then(|(_, p)| p.path_ends())
 }

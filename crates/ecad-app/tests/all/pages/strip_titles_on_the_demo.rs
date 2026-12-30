@@ -1,14 +1,11 @@
 //! A page of one terminal strip is titled by its strip, and the title follows the strip's tag until somebody renames the
 //! page (docs/user/terminal-strips.md, "Strip pages").
 
+use crate::common::run_undrawn as run;
 use crate::pages::project_panel::doc;
 use crate::shell::on_the_demo::{H, demo};
 use ecad_model::PageId;
 use serde_json::{Value, json};
-
-fn run(h: &mut H, cmd: &str, p: Value) -> Value {
-    h.state_mut().cad.run(cmd, p.clone()).unwrap_or_else(|e| panic!("{cmd} {p}: {e}"))
-}
 
 #[test]
 fn a_page_of_one_strip_follows_its_tag_until_it_is_renamed() {

@@ -96,7 +96,7 @@ fn a_broken_placeholder_or_plural_is_refused() {
 }
 
 #[test]
-fn each_status_entry_names_a_message_of_its_language_and_says_draft_or_checked() {
+fn each_status_entry_names_a_message_of_its_language_and_says_what_a_person_said_of_it() {
     let mut problems = Vec::new();
     for lang in ["fr", "de"] {
         let ids: BTreeSet<_> = text::messages(lang).into_iter().map(|(id, _)| id).collect();
@@ -105,8 +105,10 @@ fn each_status_entry_names_a_message_of_its_language_and_says_draft_or_checked()
             if !ids.contains(id.as_str()) {
                 problems.push(format!("{lang}.status.json: {id} has no {lang} message"));
             }
-            if !matches!(entry["status"].as_str(), Some("draft" | "checked")) {
-                problems.push(format!("{lang}.status.json: {id}: status is {}", entry["status"]));
+            // A draft nobody commented on has no entry.
+            let noted = entry["note"].as_str().is_some_and(|n| !n.is_empty());
+            if !matches!((entry["status"].as_str(), noted), (Some("checked"), _) | (Some("draft"), true)) {
+                problems.push(format!("{lang}.status.json: {id}: neither checked nor a draft with a note: {entry}"));
             }
         }
     }

@@ -5,11 +5,6 @@ use crate::checks::{Fill, Sentence};
 use ecad_model::objects::fields::FieldId;
 
 impl ReportModels {
-    /// How many devices, panel objects and glands have nothing bought ([`ReportModels::unbought`]).
-    pub fn unbought_count(&self) -> usize {
-        self.no_part.len() + self.panel_no_part.len() + self.gland_no_part.len()
-    }
-
     /// What has nothing bought, so has no BOM row, as its tag and what it is: the devices by tag, then the enclosures and
     /// runs of the panel layouts, then the glands by their cable's tag. The same objects as the Checks rows **No part chosen**.
     pub fn unbought(&self, doc: &Document) -> Vec<(String, Sentence)> {
@@ -389,12 +384,6 @@ impl ReportModels {
     /// One BOM entry.
     pub fn entry(&self, c: Owner, line: u8) -> Option<&Entry> {
         self.entries.get(&(c, line))
-    }
-
-    /// The entries of device `c` (main part first, then its part lines).
-    pub fn entries_of(&self, c: DeviceId) -> impl Iterator<Item = &Entry> {
-        let o = Owner::Device(c);
-        self.entries.range((o, 0)..=(o, u8::MAX)).map(|(_, e)| e)
     }
 
     /// The supplier part numbers of part key of entry `(c, line)`, most common first.

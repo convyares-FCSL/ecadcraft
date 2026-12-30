@@ -1,5 +1,6 @@
 //! The slots of the wheel, object by object, on the demo project: what each runs, by its name.
 
+use crate::common::run_undrawn as run;
 use ecad_app::commands::actions::{self, Action};
 use ecad_app::shell::ListsView;
 use ecad_app::shell::cards::Card;
@@ -12,10 +13,6 @@ use serde_json::{Value, json};
 
 use crate::pages::project_panel::doc;
 use crate::shell::on_the_demo::{H, demo};
-
-fn run(h: &mut H, cmd: &str, p: Value) -> Value {
-    h.state_mut().cad.run(cmd, p.clone()).unwrap_or_else(|e| panic!("{cmd} {p}: {e}"))
-}
 
 /// A page of its own at the end of the demo, shown whole.
 fn new_page(h: &mut H) {

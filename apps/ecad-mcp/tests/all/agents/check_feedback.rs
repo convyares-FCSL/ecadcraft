@@ -2,7 +2,7 @@
 //! given a tag of its own makes a strip of one terminal, and the `place` reply names that new Checks warning in
 //! `new_checks`; a second terminal with the same tag is that strip's next position, and its reply names nothing.
 
-use ecad_mcp::{EcadMcp, Options, demo};
+use ecad_mcp::{EcadMcp, Options};
 use serde_json::{Value, json};
 
 fn execute(mcp: &mut EcadMcp, command: &str, params: Value) -> Value {
@@ -19,8 +19,8 @@ fn new_checks(reply: &Value) -> Vec<String> {
 
 #[test]
 fn a_reply_names_the_checks_warning_it_leaves_and_a_second_terminal_joins_the_strip() {
-    let mut mcp = in_memory("demo", 0xDE31, Options { write: true, agent: None });
-    demo::run(&mut mcp, demo::COMMANDS).unwrap_or_else(|e| panic!("{e}"));
+    let (_folder, mut mcp) = crate::common::on_the_demo();
+    warmed(&mut mcp);
     execute(&mut mcp, "newpage", json!({"title": "Spare terminals"}));
     let r = execute(&mut mcp, "place", json!({"symbol": "terminal_block", "at": [300, 100], "tag": "X9"}));
     let left = new_checks(&r);
@@ -38,8 +38,13 @@ fn counts<R>(mcp: &mut EcadMcp, read: impl FnOnce(&mut ecad_engine::Project) -> 
 /// A session whose Checks list is built: the first replies of any other say that it is not there yet.
 fn in_memory(name: &str, seed: u64, options: Options) -> EcadMcp {
     let mut mcp = EcadMcp::in_memory(name, seed, options).unwrap();
-    assert!(counts(&mut mcp, |p| p.warm.wait(std::time::Duration::from_secs(60)) && p.pump_checks()));
+    warmed(&mut mcp);
     mcp
+}
+
+/// Wait until the Checks list is built, so that a reply can name what it leaves.
+fn warmed(mcp: &mut EcadMcp) {
+    assert!(counts(mcp, |p| p.warm.wait(std::time::Duration::from_secs(60)) && p.pump_checks()));
 }
 
 /// A line that ends nowhere, which Checks lists.

@@ -9,19 +9,11 @@ use ecad_electrical::devices::next_symbol::Next;
 use ecad_electrical::lists::commands::RowState;
 use egui_kittest::kittest::{NodeT, Queryable};
 
-use crate::canvas::mouse::{Deltas, doc, harness_with, shot};
+use crate::canvas::mouse::{Deltas, doc, harness_with};
 use crate::checks::ui::demo_file;
-use crate::common::ById;
+use crate::common::{ById, save_shot as picture};
 use crate::pages::project_panel::{head, ok};
 use crate::shell::on_the_demo::{H, ribbon};
-
-/// The picture of what is shown, when `ECAD_TESTER_SHOTS` names a folder.
-fn picture(h: &H, deltas: &Deltas, name: &str) {
-    if let Some(dir) = std::env::var_os("ECAD_TESTER_SHOTS").map(std::path::PathBuf::from) {
-        let _ = std::fs::create_dir_all(&dir);
-        let _ = shot(h, deltas, &dir.join(name));
-    }
-}
 
 /// The dialog's preview.
 fn preview(h: &H) -> &ecad_electrical::lists::commands::ImportlistReply {

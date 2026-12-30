@@ -3,17 +3,12 @@
 //! when it is the type's. The cable's panel and the command answers say which fields are inherited; the stored
 //! record keeps only the cable's own.
 
+use crate::common::run;
 use ecad_electrical::cables::{self, CableField, Source};
 use serde_json::{Value, json};
 
 use crate::pages::project_panel::doc;
-use crate::shell::on_the_demo::{H, demo};
-
-fn run(h: &mut H, id: &str, p: Value) -> Value {
-    let r = h.state_mut().cad.run(id, p).unwrap_or_else(|e| panic!("{id}: {e}"));
-    h.run_steps(2);
-    r
-}
+use crate::shell::on_the_demo::demo;
 
 fn words(r: &Value) -> Vec<&str> {
     r["inherited"].as_array().map(|a| a.iter().filter_map(Value::as_str).collect()).unwrap_or_default()

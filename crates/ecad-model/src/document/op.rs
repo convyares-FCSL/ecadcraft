@@ -484,9 +484,6 @@ fn holds<K: Ord + Copy + std::fmt::Display, V: PartialEq>(map: &BTreeMap<K, V>, 
     }
 }
 
-/// A cable's offer key (`4G`, `BN,BK,GY`): written only with the cores it offers, by ModifyCable.
-pub const CABLE_CORES_KEY: &str = "cores";
-
 impl Op {
     /// The `ModifyCable` that makes cable `id` from `before` into `after`; `None` when they are
     /// the same.

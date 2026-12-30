@@ -6,6 +6,7 @@ use super::iolist_on_the_demo::{page_of, printed};
 use super::set_in_properties_on_the_demo::{reads, show_slot, type_over};
 use crate::canvas::mouse::{Deltas, doc};
 use crate::common::ById;
+pub(crate) use crate::common::press_id_filled as click;
 use crate::pages::project_panel::take;
 use ecad_app::workspace::ListAction;
 use ecad_electrical::plc::node::{SlotKind, slot_types};
@@ -29,11 +30,6 @@ pub(super) fn open_list(h: &mut H, c: DeviceId, channels: &[u32], title: &str) {
     io.table.selection.set(channels.iter().map(|i| (c, *i)));
     assert!(io.table.start_edit(&io.source, (c, channels[0]), col));
     h.run_steps(6);
-}
-
-pub(super) fn click(h: &mut H, id: &str) {
-    h.get_by_id(id).click();
-    h.run_steps(8);
 }
 
 pub(super) fn column_of(h: &mut H, c: DeviceId, k: &str) -> Vec<String> {

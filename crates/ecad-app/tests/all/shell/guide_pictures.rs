@@ -6,6 +6,7 @@
 //! (`<name>-dark.png`), and Help shows the one of its own theme. A picture of the page alone is the same in both, so it
 //! is taken once.
 
+use crate::common::{self};
 use std::path::{Path, PathBuf};
 
 use ecad_app::commands::actions;
@@ -20,7 +21,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use serde_json::{Value, json};
 
-use crate::canvas::mouse::{Collect, Deltas, shot};
+use crate::canvas::mouse::{Deltas, shot};
 use crate::pages::project_panel::{doc, rev3_app};
 
 /// The folder the pictures are written to, set by `cargo xtask guide-pictures`.
@@ -227,17 +228,7 @@ impl Stage {
         app.shell.state.theme = Choice::One(theme);
         // Neither is printed.
         (app.shell.state.grid, app.shell.state.points_shown) = (false, false);
-        let mut h = Harness::builder()
-            .with_context_setup(ecad_app::shell::runtime::install_headless)
-            .with_size(vec2(1920.0, 1080.0))
-            .renderer(Collect(deltas.clone()))
-            .build_ui_state(
-                |ui, t: &mut App| {
-                    t.logic(&ui.ctx().clone());
-                    t.ui(ui);
-                },
-                app,
-            );
+        let mut h = common::built(common::Opts::new().size(1920.0, 1080.0).deltas(Some(deltas.clone())).app(app));
         h.run_steps(5);
         if matches!(project, Project::Demo) {
             h.state_mut().close_project();

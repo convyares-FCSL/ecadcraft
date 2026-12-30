@@ -2,37 +2,20 @@
 //! selected and the ring at the cable (an open core has no wire of its own), and **Mark spare** is
 //! one transaction that one undo takes back.
 
+use crate::common::{self};
 use ecad_app::pages::project_panel::Action;
 use ecad_app::shell::app::App;
-use eframe::egui::{self, vec2};
 use egui_kittest::Harness;
 use {ecad_electrical::checks::Fix, ecad_electrical::checks::Kind, ecad_electrical::checks::Object};
 
-use crate::canvas::mouse::{Collect, Deltas};
+use crate::canvas::mouse::Deltas;
 use crate::pages::project_panel::{doc, head, ok, rev3_app as new_app};
 
 type H = Harness<'static, App>;
 
 fn harness() -> H {
     let deltas: Deltas = std::sync::Arc::default();
-    let mut h = Harness::builder()
-        .with_context_setup(ecad_app::shell::runtime::install_headless)
-        .with_size(vec2(1920.0, 1080.0))
-        .with_step_dt(1.0 / 60.0)
-        .renderer(Collect(deltas))
-        .build_ui_state(
-            |ui, t: &mut App| {
-                let r = ui.ctx().content_rect();
-                ui.scope_builder(egui::UiBuilder::new().max_rect(r), |ui| {
-                    ui.set_clip_rect(r);
-                    t.logic(&ui.ctx().clone());
-                    t.ui(ui);
-                });
-            },
-            new_app(),
-        );
-    h.run_steps(5);
-    h
+    common::harness(common::Opts::new().size(1920.0, 1080.0).sixty().clipped().deltas(Some(deltas)).app(new_app()))
 }
 
 fn core_rows(h: &mut H) -> Vec<ecad_electrical::checks::Check> {

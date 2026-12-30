@@ -3,8 +3,7 @@
 //! 0, 90, 45 and 135°. Screenshots are written when `ECAD_TESTER_SHOTS` names a folder and a wgpu
 //! adapter exists; they are never committed.
 
-use crate::common::ById;
-use std::path::PathBuf;
+use crate::common::{ById, save_shot as save, view};
 use std::sync::Arc;
 
 use ecad_app::checks::panel;
@@ -13,24 +12,10 @@ use ecad_model::PageId;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 
-use crate::canvas::mouse::{Deltas, doc, harness_with, ok, screen, shot};
+use crate::canvas::mouse::{Deltas, doc, harness_with, ok, screen};
 use crate::common::pointer_to;
 
 type H = Harness<'static, ecad_app::shell::app::App>;
-
-fn out() -> Option<PathBuf> {
-    let dir = std::env::var_os("ECAD_TESTER_SHOTS").map(PathBuf::from)?;
-    std::fs::create_dir_all(&dir).ok()?;
-    Some(dir)
-}
-
-fn save(h: &H, deltas: &Deltas, name: &str) {
-    if let Some(dir) = out()
-        && shot(h, deltas, &dir.join(name)).is_none()
-    {
-        eprintln!("no wgpu adapter: {name} skipped");
-    }
-}
 
 /// The demo project (`cargo xtask demo`), written to `dir`: a copy of the one [`built_demo`] makes.
 pub(crate) fn demo_file(dir: &std::path::Path) -> String {
@@ -152,18 +137,6 @@ fn show(h: &mut H, p: PageId) {
     h.state_mut().show_page(p).unwrap();
     h.run_steps(2);
     ok(h, "zoom e");
-    h.run_steps(3);
-}
-
-/// Show the box (x0, y0)-(x1, y1) in the part of the window the panels leave visible (about
-/// 520 px wide, its centre 70 px right of the window's).
-fn view(h: &mut H, x0: f64, y0: f64, x1: f64, y1: f64) {
-    let height = (y1 - y0).max((x1 - x0) * 800.0 / 520.0);
-    let per_px = height / 800.0;
-    if let Ok(st) = h.state_mut().cad.session.state_mut() {
-        let centre = ecad_canvas::geom::Vec2::new((x0 + x1) / 2.0 - 70.0 * per_px, (y0 + y1) / 2.0);
-        let _ = st.set_view(ecad_canvas::View { center: centre, height });
-    }
     h.run_steps(3);
 }
 

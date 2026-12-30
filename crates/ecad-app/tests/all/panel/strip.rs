@@ -2,41 +2,19 @@
 //! Dimension; a flyout item starts its tool with its choice typed. A footprint's and a panel item's wheels
 //! hold Move, Rotate and Remove or Delete.
 
+use crate::common::{self, run_laid_out as run, running};
 use crate::pages::project_panel::{doc, new_app};
 use ecad_app::commands::actions::{self, Slot};
 use ecad_app::shell::app::App;
 use ecad_electrical::devices::kinds::ObjectKind;
-use eframe::egui::vec2;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
-use serde_json::{Value, json};
+use serde_json::json;
 
 type H = Harness<'static, App>;
 
 fn shell() -> H {
-    let mut h = Harness::builder()
-        .with_context_setup(ecad_app::shell::runtime::install_headless)
-        .with_size(vec2(1920.0, 1080.0))
-        .with_step_dt(1.0 / 60.0)
-        .build_ui_state(
-            |ui, t: &mut App| {
-                t.logic(&ui.ctx().clone());
-                t.ui(ui);
-            },
-            new_app(),
-        );
-    h.run_steps(5);
-    h
-}
-
-fn run(h: &mut H, cmd: &str, params: Value) -> Value {
-    let v = h.state_mut().cad.run(cmd, params).unwrap_or_else(|e| panic!("{cmd}: {e}"));
-    h.run_steps(3);
-    v
-}
-
-fn running(h: &H) -> Option<String> {
-    h.state().cad.session.running.as_ref().map(|r| r.id.to_lowercase())
+    common::harness(common::Opts::new().size(1920.0, 1080.0).sixty().app(new_app()))
 }
 
 #[test]

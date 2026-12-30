@@ -101,14 +101,6 @@ impl Header {
         let height = self.get("VIEWSIZE").and_then(HVal::as_f64)?;
         (center.is_finite() && height.is_finite() && height > 1e-9).then_some((center, height))
     }
-    /// Record the view the drawing is saved at (see [`Header::saved_view`]). A view that cannot
-    /// be shown is not recorded, so a usable stored view is never replaced by an unusable one.
-    pub fn set_saved_view(&mut self, center: Vec2, height: f64) {
-        if center.is_finite() && height.is_finite() && height > 1e-9 {
-            self.set("VIEWCTR", HVal::Point(center.to3(0.0)));
-            self.set_f64("VIEWSIZE", height);
-        }
-    }
     pub fn set_f64(&mut self, name: &str, v: f64) {
         self.set(name, HVal::Real(v));
     }

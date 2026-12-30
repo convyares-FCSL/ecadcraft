@@ -57,15 +57,6 @@ impl Color {
     pub const LIGHT_GREY: Color = Color::True(Rgb(217, 217, 217));
     /// What a fill of lines or dots is when nobody says: a text between them stays readable.
     pub const GREY: Color = Color::True(Rgb(140, 140, 140));
-    /// DXF group 62 value: 0 = `ByBlock`, 256 = `ByLayer`.
-    pub fn to_aci(self) -> i16 {
-        match self {
-            Color::ByLayer => 256,
-            Color::ByBlock => 0,
-            Color::Index(i) => i16::from(i),
-            Color::True(rgb) => i16::from(nearest_aci(rgb)),
-        }
-    }
     pub fn from_aci(v: i16) -> Color {
         match v {
             0 => Color::ByBlock,
@@ -331,7 +322,7 @@ mod tests {
     fn aci_roundtrip_and_parse() {
         assert_eq!(Color::from_aci(256), Color::ByLayer);
         assert_eq!(Color::from_aci(0), Color::ByBlock);
-        assert_eq!(Color::Index(5).to_aci(), 5);
+        assert_eq!(Color::from_aci(5), Color::Index(5));
         assert_eq!(Color::parse("Red"), Some(Color::Index(1)));
         assert_eq!(Color::parse("bylayer"), Some(Color::ByLayer));
         assert_eq!(Color::parse("255,128,0"), Some(Color::True(Rgb(255, 128, 0))));

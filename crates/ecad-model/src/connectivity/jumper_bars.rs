@@ -489,11 +489,6 @@ impl Positions {
         out
     }
 
-    /// Whether the jumper bar joins levels of one position (`1.1-1.3`).
-    pub fn crosses_levels(&self) -> bool {
-        self.spans().iter().any(|s| matches!(s, Span::Levels { .. }))
-    }
-
     /// Every label the jumper bar names out of `order` (labels in plan order), in that order.
     pub fn select<'a>(&self, order: &'a [String]) -> Vec<&'a String> {
         let keys: Vec<Vec<(u8, u128, String)>> = order.iter().map(|l| natural_key(l)).collect();
@@ -654,15 +649,6 @@ fn joins(d: &crate::Device) -> std::collections::BTreeMap<u32, Joins> {
     s.jumper_bars.iter().map(|(n, j)| (*n, of_bar(j))).collect()
 }
 
-/// Labels in plan order: natural order ([`natural_key`]), each once. The one ordering of a strip's
-/// positions, used by ECAD's strips, accessories and jumper bars.
-pub fn plan_order(labels: impl IntoIterator<Item = String>) -> Vec<String> {
-    let mut v: Vec<(NaturalKey, String)> = labels.into_iter().map(|l| (natural_key(&l), l)).collect();
-    v.sort();
-    v.dedup_by(|a, b| a.1 == b.1);
-    v.into_iter().map(|(_, l)| l).collect()
-}
-
 /// Jumper bars of one strip as they join: two bars on one end join through it whether or not a page draws that end (a
 /// strip's plan may link levels no page shows), so each entry is what the bars joined that way join together.
 fn grouped(bars: impl IntoIterator<Item = Joins>) -> Vec<Joins> {
@@ -720,11 +706,6 @@ pub(crate) fn connection_points_named(doc: &Document, component: DeviceId, bars:
 pub(crate) fn changed(a: &crate::Device, b: &crate::Device) -> Vec<Joins> {
     let theirs = joins(b);
     joins(a).into_iter().filter(|(n, j)| theirs.get(n) != Some(j)).map(|(_, j)| j).collect()
-}
-
-/// Whether a `ModifyDevice` from `a` to `b` joins or cuts by jumper bar: some bar joins other ends.
-pub fn positions_differ(a: &crate::Device, b: &crate::Device) -> bool {
-    joins(a) != joins(b)
 }
 
 #[cfg(test)]

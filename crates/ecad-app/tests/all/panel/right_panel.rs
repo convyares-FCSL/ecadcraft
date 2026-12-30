@@ -1,38 +1,20 @@
 //! The right panel on a panel layout page: the Enclosure section with nothing selected, a rail's and a trunking
 //! run's sections when one is selected, each edit one transaction; and a device's Datasheet values fold.
 
-use crate::common::ById;
+use crate::common::{self, ById, run_laid_out as run};
 use crate::pages::project_panel::{doc, head, new_app};
 use ecad_app::inspector::panel_page::{ON, RAIL, TRUNKING};
 use ecad_app::inspector::section_name;
 use ecad_app::shell::app::App;
-use eframe::egui::{self, Key, vec2};
+use eframe::egui::{self, Key};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
-use serde_json::{Value, json};
+use serde_json::json;
 
 type H = Harness<'static, App>;
 
 fn shell() -> H {
-    let mut h = Harness::builder()
-        .with_context_setup(ecad_app::shell::runtime::install_headless)
-        .with_size(vec2(1920.0, 1080.0))
-        .with_step_dt(1.0 / 60.0)
-        .build_ui_state(
-            |ui, t: &mut App| {
-                t.logic(&ui.ctx().clone());
-                t.ui(ui);
-            },
-            new_app(),
-        );
-    h.run_steps(5);
-    h
-}
-
-fn run(h: &mut H, cmd: &str, params: Value) -> Value {
-    let v = h.state_mut().cad.run(cmd, params).unwrap_or_else(|e| panic!("{cmd}: {e}"));
-    h.run_steps(3);
-    v
+    common::harness(common::Opts::new().size(1920.0, 1080.0).sixty().app(new_app()))
 }
 
 /// Type into the field named `label` (replacing its text) and press Enter.

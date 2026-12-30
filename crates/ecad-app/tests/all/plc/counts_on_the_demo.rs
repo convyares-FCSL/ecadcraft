@@ -3,6 +3,7 @@
 
 use crate::canvas::mouse::{Deltas, doc, harness_with};
 use crate::checks::ui::demo_file;
+pub(crate) use crate::common::try_run as run;
 use ecad_app::plc::list::IoView;
 use ecad_electrical::plc::{ChannelState, overview};
 use ecad_model::DeviceId;
@@ -21,12 +22,6 @@ pub(crate) fn demo(deltas: Deltas) -> (tempfile::TempDir, H) {
     h.state_mut().open_project(&demo_file(tmp.path())).unwrap();
     h.run_steps(3);
     (tmp, h)
-}
-
-pub(crate) fn run(h: &mut H, cmd: &str, p: Value) -> Result<Value, String> {
-    let r = h.state_mut().cad.run(cmd, p).map_err(|e| e.to_string());
-    h.run_steps(2);
-    r
 }
 
 fn device(v: &Value) -> DeviceId {

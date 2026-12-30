@@ -12,7 +12,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use serde_json::json;
 
-use crate::common::ById;
+use crate::common::{ById, keys, nothing_focused, pointer_button as pointer, running};
 use crate::pages::project_panel::{doc, head, new_app};
 
 type H = Harness<'static, App>;
@@ -46,28 +46,13 @@ fn shell_with(deltas: Option<crate::canvas::mouse::Deltas>) -> H {
     h
 }
 
-fn running(h: &H) -> Option<String> {
-    h.state().cad.session.running.as_ref().map(|r| r.id.clone())
-}
-
 fn cancel(h: &mut H) {
     h.state_mut().cad.session.cancel();
     h.run_steps(2);
 }
 
-fn keys(h: &mut H, m: Modifiers, k: Key) {
-    h.key_press_modifiers(m, k);
-    h.run_steps(3);
-}
-
 fn to_screen(h: &H, p: Vec2) -> Pos2 {
     h.state().cad.canvas.xf.expect("the page is drawn").to_screen(p)
-}
-
-fn pointer(h: &mut H, at: Pos2, button: PointerButton, pressed: bool) {
-    h.event(Event::PointerMoved(at));
-    h.event(Event::PointerButton { pos: at, button, pressed, modifiers: Modifiers::NONE });
-    h.run_steps(2);
 }
 
 struct F {
@@ -642,16 +627,6 @@ fn ctrl_z_undoes_and_ctrl_shift_z_and_ctrl_y_redo() {
     keys(&mut h, shift, Key::C);
     assert_ne!(running(&h).as_deref(), Some("copyclip"), "Ctrl+Shift+C is not Ctrl+C");
     cancel(&mut h);
-}
-
-/// Drops the keyboard focus, wherever it is, so the next key reaches no widget (as after a click on a
-/// blank part of a panel or a dialog's body).
-fn nothing_focused(h: &mut H) {
-    h.ctx.memory_mut(|m| {
-        if let Some(id) = m.focused() {
-            m.surrender_focus(id);
-        }
-    });
 }
 
 #[test]

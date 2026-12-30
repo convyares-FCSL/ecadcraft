@@ -2,8 +2,8 @@
 //! hiding a jumper bar, and a part of its own.
 
 use super::strip_tags_on_the_demo::{demo_page, demo_page_with, terminals, wires};
-use crate::canvas::mouse::{Deltas, doc, shot};
-use crate::common::ById;
+use crate::canvas::mouse::{Deltas, doc};
+use crate::common::{ById, save_shot as picture};
 use ecad_app::shell::ListsView;
 use ecad_app::shell::app::App;
 use ecad_app::terminal_strips::plan::PlanRow;
@@ -283,13 +283,6 @@ fn pasted_cells_become_terminals_of_the_strip_shown() {
 fn clipboard(h: &H) -> Option<String> {
     let commands = &h.output().platform_output.commands;
     commands.iter().find_map(|c| if let egui::OutputCommand::CopyText(t) = c { Some(t.clone()) } else { None })
-}
-
-/// A picture of the window, when `ECAD_TESTER_SHOTS` names a folder.
-fn picture(h: &H, deltas: &Deltas, name: &str) {
-    if let Some(dir) = std::env::var_os("ECAD_TESTER_SHOTS") {
-        shot(h, deltas, &std::path::Path::new(&dir).join(name));
-    }
 }
 
 /// Ctrl+C with rows picked puts them on the clipboard as cells, not what is selected on the page, and Ctrl+V on another

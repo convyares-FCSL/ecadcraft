@@ -16,7 +16,8 @@
 //! - reference screenshots, written when `ECAD_TESTER_SHOTS` names a folder
 //!   and a wgpu adapter exists; they are never committed.
 
-use crate::common::{self, Opts, click, pointer_to};
+use crate::common::{self, Opts, click, overlay_shapes, pixel, pointer_to};
+pub(crate) use crate::common::{Collect, Deltas, doc, head, ok, prompt, screen, shot, type_enter};
 use ecad_app::shell::app::App;
 use ecad_app::shell::app::HOVER_ID;
 use ecad_canvas::geom::Vec2;
@@ -26,7 +27,7 @@ use eframe::egui::{self, Event, Key, Modifiers, Pos2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use serde_json::json;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 fn harness() -> Harness<'static, App> {
     common::harness(Opts::new())
@@ -199,40 +200,12 @@ fn hovering_names_the_object_and_its_connections_and_writes_nothing() {
     assert_eq!(h.state().cad.session.selection(), sel0);
 }
 
-/// Texture updates in order: `Some(image)` sets, `None` frees.
-pub(crate) type Deltas = Arc<Mutex<Vec<(egui::TextureId, Option<egui::epaint::ImageDelta>)>>>;
-
-/// Keeps every texture delta so a frame can be rendered later (see `shot`).
-pub(crate) struct Collect(pub(crate) Deltas);
-
-impl egui_kittest::TestRenderer for Collect {
-    fn handle_delta(&mut self, delta: &mut egui::TexturesDelta) {
-        let mut out = self.0.lock().unwrap();
-        for (id, imgs) in delta.set.drain() {
-            out.extend(imgs.into_iter().map(|i| (id, Some(i))));
-        }
-        out.extend(delta.free.drain().map(|id| (id, None)));
-    }
-}
-
 pub(crate) fn harness_with(deltas: Option<Deltas>) -> Harness<'static, App> {
     common::harness(Opts::new().panels().deltas(deltas))
 }
 
 fn harness_with_panels() -> Harness<'static, App> {
     harness_with(None)
-}
-
-pub(crate) fn doc(h: &mut Harness<'static, App>) -> Document {
-    let t = h.state_mut();
-    let p = t.project().unwrap().clone();
-    p.read(&mut t.cad.session, |p, _| p.ledger.document().clone()).unwrap()
-}
-
-pub(crate) fn head(h: &mut Harness<'static, App>) -> u64 {
-    let t = h.state_mut();
-    let p = t.project().unwrap().clone();
-    p.read(&mut t.cad.session, |p, _| p.ledger.head()).unwrap()
 }
 
 fn unsaved(h: &mut Harness<'static, App>) -> (bool, Vec<bool>) {
@@ -243,32 +216,9 @@ fn unsaved(h: &mut Harness<'static, App>) -> (bool, Vec<bool>) {
     (project, tabs)
 }
 
-pub(crate) fn screen(h: &Harness<'static, App>, x: f64, y: f64) -> Pos2 {
-    h.state().cad.canvas.xf.expect("canvas laid out").to_screen(Vec2::new(x, y))
-}
-
-pub(crate) fn type_enter(h: &mut Harness<'static, App>, text: &str) {
-    if !text.is_empty() {
-        h.event(Event::Text(text.into()));
-        h.run_steps(1);
-    }
-    h.key_press(Key::Enter);
-    h.run_steps(2);
-}
-
 pub(crate) fn button(h: &mut Harness<'static, App>, label: &str) {
     h.get_by_label(label).click();
     h.run_steps(3);
-}
-
-pub(crate) fn prompt(h: &Harness<'static, App>) -> String {
-    h.state().cad.session.current_prompt().map(|p| p.display()).unwrap_or_default()
-}
-
-pub(crate) fn ok(h: &mut Harness<'static, App>, line: &str) {
-    let e = h.state_mut().submit_command(line);
-    assert!(e.is_none(), "{line}: {e:?}");
-    h.run_steps(2);
 }
 
 fn view(h: &mut Harness<'static, App>) {
@@ -608,26 +558,6 @@ fn hovering_a_connection_point_names_it_and_writes_nothing() {
     assert!(wrong.is_empty(), "terminal hovers (wanted, shown): {wrong:?}");
 }
 
-/// The overlay shapes the canvas painted this frame: (centre, size, colour) of circles and rects.
-fn overlay_shapes(h: &Harness<'static, App>) -> Vec<(Pos2, f32, egui::Color32, bool)> {
-    fn walk(s: &egui::Shape, out: &mut Vec<(Pos2, f32, egui::Color32, bool)>) {
-        match s {
-            egui::Shape::Vec(v) => v.iter().for_each(|s| walk(s, out)),
-            egui::Shape::Circle(c) => {
-                let filled = c.fill != egui::Color32::TRANSPARENT;
-                out.push((c.center, c.radius * 2.0, if filled { c.fill } else { c.stroke.color }, filled));
-            }
-            egui::Shape::Rect(r) => out.push((r.rect.center(), r.rect.width(), r.stroke.color, false)),
-            _ => {}
-        }
-    }
-    let mut out = Vec::new();
-    for c in &h.output().shapes {
-        walk(&c.shape, &mut out);
-    }
-    out
-}
-
 /// Design check H: the terminal ring (8 px, cyan), attached dot (4 px, green) and loose square
 /// (6 px, neutral) are painted at those sizes at zoom extents, ×0.01 and ×100.
 #[test]
@@ -678,122 +608,6 @@ fn glyphs_keep_their_token_sizes_at_every_zoom() {
 }
 
 // ------------------------------------------------------------------ reference screenshots
-
-fn block_on<F: std::future::Future>(f: F) -> F::Output {
-    use std::task::{Context, Poll, Wake, Waker};
-    struct T(std::thread::Thread);
-    impl Wake for T {
-        fn wake(self: Arc<Self>) {
-            self.0.unpark();
-        }
-    }
-    let waker = Waker::from(Arc::new(T(std::thread::current())));
-    let mut cx = Context::from_waker(&waker);
-    let mut f = std::pin::pin!(f);
-    loop {
-        if let Poll::Ready(v) = f.as_mut().poll(&mut cx) {
-            return v;
-        }
-        std::thread::park_timeout(std::time::Duration::from_millis(5));
-    }
-}
-
-/// Render the harness's last frame with egui-wgpu (the canvas uses its CPU path in tests, so the
-/// frame is plain egui shapes) and save it as PNG. `None` when no adapter is available.
-pub(crate) fn shot<S>(h: &Harness<'static, S>, deltas: &Deltas, path: &std::path::Path) -> Option<egui::ColorImage> {
-    use eframe::egui_wgpu::{self, wgpu};
-    let _alone = crate::common::graphics();
-    let setup = egui_wgpu::WgpuSetup::without_display_handle();
-    let instance = block_on(setup.new_instance());
-    let config = egui_wgpu::WgpuConfiguration { wgpu_setup: setup, ..Default::default() };
-    let rs = block_on(egui_wgpu::RenderState::create(&config, &instance, None, egui_wgpu::RendererOptions::PREDICTABLE)).ok()?;
-    let ctx = &h.ctx;
-    let ppp = ctx.pixels_per_point();
-    {
-        let mut r = rs.renderer.write();
-        for (id, img) in deltas.lock().unwrap().iter() {
-            match img {
-                Some(img) => r.update_texture(&rs.device, &rs.queue, *id, img),
-                None => r.free_texture(id),
-            }
-        }
-    }
-    let size = ctx.content_rect().size() * ppp;
-    let screen = egui_wgpu::ScreenDescriptor { pixels_per_point: ppp, size_in_pixels: [size.x.round() as u32, size.y.round() as u32] };
-    let tess = ctx.tessellate(h.output().shapes.clone(), ppp);
-    let mut encoder = rs.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: None });
-    let texture = rs.device.create_texture(&wgpu::TextureDescriptor {
-        label: None,
-        size: wgpu::Extent3d { width: screen.size_in_pixels[0], height: screen.size_in_pixels[1], depth_or_array_layers: 1 },
-        mip_level_count: 1,
-        sample_count: 1,
-        dimension: wgpu::TextureDimension::D2,
-        format: rs.target_format,
-        usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
-        view_formats: &[],
-    });
-    let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
-    {
-        let mut r = rs.renderer.write();
-        let user = r.update_buffers(&rs.device, &rs.queue, &mut encoder, &tess, &screen);
-        {
-            let mut pass = encoder
-                .begin_render_pass(&wgpu::RenderPassDescriptor {
-                    label: None,
-                    color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                        view: &view,
-                        resolve_target: None,
-                        ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::BLACK), store: wgpu::StoreOp::Store },
-                        depth_slice: None,
-                    })],
-                    ..Default::default()
-                })
-                .forget_lifetime();
-            r.render(&mut pass, &tess, &screen);
-        }
-        rs.queue.submit(user.into_iter().chain(std::iter::once(encoder.finish())));
-    }
-    let (w, hgt) = (texture.width() as usize, texture.height() as usize);
-    let align = wgpu::COPY_BYTES_PER_ROW_ALIGNMENT as usize;
-    let padded = (w * 4).div_ceil(align) * align;
-    let buffer = rs.device.create_buffer(&wgpu::BufferDescriptor {
-        label: None,
-        size: (padded * hgt) as u64,
-        usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
-        mapped_at_creation: false,
-    });
-    let mut enc = rs.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: None });
-    enc.copy_texture_to_buffer(
-        texture.as_image_copy(),
-        wgpu::TexelCopyBufferInfo {
-            buffer: &buffer,
-            layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(padded as u32), rows_per_image: None },
-        },
-        wgpu::Extent3d { width: w as u32, height: hgt as u32, depth_or_array_layers: 1 },
-    );
-    let idx = rs.queue.submit(std::iter::once(enc.finish()));
-    let (tx, rx) = std::sync::mpsc::channel();
-    buffer.slice(..).map_async(wgpu::MapMode::Read, move |v| drop(tx.send(v)));
-    rs.device.poll(wgpu::PollType::Wait { submission_index: Some(idx), timeout: Some(std::time::Duration::from_secs(20)) }).ok()?;
-    rx.recv().ok()?.ok()?;
-    let data = buffer.slice(..).get_mapped_range().ok()?.to_vec();
-    let bgra = matches!(rs.target_format, wgpu::TextureFormat::Bgra8Unorm | wgpu::TextureFormat::Bgra8UnormSrgb);
-    let mut pixels = Vec::with_capacity(w * hgt);
-    for row in data.chunks_exact(padded) {
-        for &[c0, c1, c2, _] in row[..w * 4].as_chunks::<4>().0 {
-            let (r, g, b) = if bgra { (c2, c1, c0) } else { (c0, c1, c2) };
-            pixels.push(egui::Color32::from_rgb(r, g, b));
-        }
-    }
-    let image = egui::ColorImage { size: [w, hgt], pixels, source_size: egui::vec2(w as f32, hgt as f32) };
-    ecad_canvas::view::control::save_picture(&image, path).unwrap();
-    Some(image)
-}
-
-fn pixel(img: &egui::ColorImage, at: Pos2) -> egui::Color32 {
-    let (x, y) = (at.x.round() as usize, at.y.round() as usize);
-    img.pixels.get(y * img.size[0] + x).copied().unwrap_or_default()
-}
 
 /// Whether a colour near `want` is painted within `r` pixels of `at`.
 fn painted_near(img: &egui::ColorImage, at: Pos2, r: f32, want: egui::Color32) -> bool {

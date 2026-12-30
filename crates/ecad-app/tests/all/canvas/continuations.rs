@@ -3,23 +3,17 @@
 //! when `ECAD_TESTER_SHOTS` names a folder and a wgpu adapter exists; they are for review, never
 //! committed.
 
+use crate::common::{self, execute as exec};
 use std::sync::Arc;
 
 use ecad_app::shell::app::App;
 use ecad_model::PageId;
-use eframe::egui::vec2;
 use egui_kittest::Harness;
 use serde_json::{Value, json};
 
 use crate::pages::project_panel::{doc, new_app, shots};
 
 type H = Harness<'static, App>;
-
-fn exec(h: &mut H, cmd: &str, params: Value) -> Value {
-    let v = h.state_mut().cad.session.execute(cmd, &params).unwrap_or_else(|e| panic!("{cmd} {params}: {e}"));
-    h.run_steps(2);
-    v
-}
 
 /// Look at model x0..x1 by y0..y1 (millimetres).
 fn view(h: &mut H, x0: f64, y0: f64, x1: f64, y1: f64) {
@@ -41,17 +35,7 @@ fn page_of(v: &Value) -> PageId {
 #[ignore = "slow: a 1920×1080 app with three pages, about 4 s; run by name for the screenshots"]
 fn continuation_arrows_draw_their_other_ends_and_captions() {
     let deltas: crate::canvas::mouse::Deltas = Arc::default();
-    let mut h = Harness::builder()
-        .with_context_setup(ecad_app::shell::runtime::install_headless)
-        .with_size(vec2(1920.0, 1080.0))
-        .renderer(crate::canvas::mouse::Collect(deltas.clone()))
-        .build_ui_state(
-            |ui, t: &mut App| {
-                t.logic(&ui.ctx().clone());
-                t.ui(ui);
-            },
-            new_app(),
-        );
+    let mut h = common::built(common::Opts::new().size(1920.0, 1080.0).deltas(Some(deltas.clone())).app(new_app()));
     h.run_steps(3);
     let first = doc(&mut h).page_order()[0];
     // Two more pages with the other ends of three supply arrows.

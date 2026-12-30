@@ -12,15 +12,9 @@ use egui_kittest::kittest::Queryable;
 use serde_json::{Value, json};
 
 use crate::canvas::mouse::Deltas;
-use crate::common::ById;
+use crate::common::{ById, run};
 use crate::pages::project_panel::doc;
 use crate::shell::on_the_demo::{H, demo};
-
-fn run(h: &mut H, id: &str, p: Value) -> Value {
-    let r = h.state_mut().cad.run(id, p.clone()).unwrap_or_else(|e| panic!("{id} {p}: {e}"));
-    h.run_steps(2);
-    r
-}
 
 fn refused(h: &mut H, id: &str, p: Value) -> String {
     h.state_mut().cad.run(id, p.clone()).expect_err(&format!("{id} {p}")).to_string()
@@ -368,7 +362,6 @@ fn glands_are_one_row_per_part_and_those_without_one_are_named_at_the_end() {
         let p = t.project().unwrap().clone();
         p.configure(&mut t.cad.session, |p| {
             let o = p.reports();
-            assert_eq!(o.unbought(&d).len(), o.unbought_count(), "the count is what is named");
             let named = o.unbought(&d).into_iter().filter(|(_, what)| what.english().contains("gland")).count();
             let rows: Vec<_> =
                 o.bom(ecad_electrical::reports::Group::Part).into_iter().filter(|r| r.manufacturer_part_no.as_deref() == Some("GW-20")).collect();

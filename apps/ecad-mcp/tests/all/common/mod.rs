@@ -5,7 +5,7 @@
 
 #![allow(dead_code)]
 
-use ecad_mcp::{EcadMcp, Options};
+use ecad_mcp::{EcadMcp, Options, demo};
 use ecad_model::{Author, Transaction};
 
 pub(crate) use crate::mcp_contracts::{AGENT, Client};
@@ -13,6 +13,47 @@ pub(crate) use crate::mcp_contracts::{AGENT, Client};
 /// A client on a fresh in-memory project made with `seed`, writes on.
 pub(crate) fn writer(seed: u64) -> Client {
     Client::new(EcadMcp::in_memory("mcp", seed, Options { write: true, agent: None }).unwrap())
+}
+
+/// The demo project, open with writes on from a file of its own, and the folder that holds it: keep both, the folder first,
+/// so that the project is closed before its folder goes.
+pub(crate) fn on_the_demo() -> (tempfile::TempDir, EcadMcp) {
+    let folder = tempfile::Builder::new().prefix("ecad-mcp-demo-").tempdir().unwrap();
+    let path = folder.path().join("demo.ecadproj");
+    std::fs::write(&path, demo_bytes()).unwrap();
+    let (mcp, _) = EcadMcp::open(&path.to_string_lossy(), Options { write: true, agent: None }).unwrap();
+    (folder, mcp)
+}
+
+/// The demo's file, built once: building it is most of what a test on it costs. The tests of one process share it in
+/// memory; those that run in a process each (nextest) share it on disk, under the name of this very test program, so
+/// that a program built anew never reads an old one. The first to come builds it while the others wait.
+fn demo_bytes() -> &'static [u8] {
+    static DEMO: std::sync::OnceLock<Vec<u8>> = std::sync::OnceLock::new();
+    DEMO.get_or_init(|| {
+        let program = std::env::current_exe().and_then(|p| p.metadata()).unwrap();
+        let built = program.modified().unwrap().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
+        let kept = std::path::Path::new(env!("CARGO_TARGET_TMPDIR"));
+        let shared = kept.join(format!("mcp-demo-{built}-{}.ecadproj", program.len()));
+        // Let go when it is dropped, also by a process that ends early.
+        let one = std::fs::File::create(kept.join("mcp-demo.lock")).unwrap();
+        one.lock().unwrap();
+        if let Ok(bytes) = std::fs::read(&shared) {
+            return bytes;
+        }
+        let tmp = tempfile::Builder::new().prefix("mcp-demo-built-").tempdir_in(kept).unwrap();
+        let path = tmp.path().join("demo.ecadproj");
+        // The same ids each time it is built: rows that tie are listed by id.
+        let mut mcp = EcadMcp::in_memory("demo", 0xDE30, Options { write: true, agent: None }).unwrap();
+        demo::run(&mut mcp, demo::COMMANDS).unwrap_or_else(|e| panic!("{e}"));
+        let save_as = serde_json::json!({"path": path.to_string_lossy()});
+        mcp.with_session(|s, _| s.execute("saveas", &save_as).map(drop)).unwrap().unwrap();
+        drop(mcp);
+        let bytes = std::fs::read(&path).unwrap();
+        // Moved into place whole: a build that is stopped leaves nothing half written under that name.
+        std::fs::rename(&path, &shared).unwrap();
+        bytes
+    })
 }
 
 /// Exactly one transaction since the log had `before` entries, and it is by the agent. `what` names

@@ -7,12 +7,12 @@ use ecad_app::shell::cards::{Card, Column, Drop};
 use ecad_app::shell::placing::Step;
 use ecad_app::shell::symbol_library::{CONNECTOR, SEARCH, TILE};
 use ecad_app::shell::tool_card;
-use eframe::egui::{self, Event, Key, Modifiers, Rect, pos2, vec2};
+use eframe::egui::{self, Event, Key, Modifiers, Rect, pos2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 
-use crate::canvas::mouse::{Collect, Deltas, doc, ok, screen, shot};
-use crate::common::{ById, click, pointer_to};
+use crate::canvas::mouse::{Deltas, doc, ok, screen, shot};
+use crate::common::{self, ById, click, pointer_to, running};
 use crate::pages::project_panel::new_app;
 
 type H = Harness<'static, App>;
@@ -22,19 +22,7 @@ const SIZES: [(f32, f32); 2] = [(1920.0, 1080.0), (1366.0, 768.0)];
 fn window((w, h): (f32, f32), deltas: Deltas) -> (tempfile::TempDir, H) {
     let tmp = tempfile::tempdir().unwrap();
     let path = crate::checks::ui::demo_file(tmp.path());
-    let mut h = Harness::builder()
-        .with_context_setup(ecad_app::shell::runtime::install_headless)
-        .with_size(vec2(w, h))
-        .with_step_dt(1.0 / 60.0)
-        .renderer(Collect(deltas))
-        .build_ui_state(
-            |ui, t: &mut App| {
-                t.logic(&ui.ctx().clone());
-                t.ui(ui);
-            },
-            new_app(),
-        );
-    h.run_steps(5);
+    let mut h = common::harness(common::Opts::new().size(w, h).sixty().deltas(Some(deltas)).app(new_app()));
     h.state_mut().close_project();
     h.run_steps(2);
     h.state_mut().open_project(&path).unwrap();
@@ -100,10 +88,6 @@ fn type_in(h: &mut H, id: &str, text: &str) {
 
 fn query(h: &H) -> String {
     h.state().shell.tools.symbol_library.query.clone()
-}
-
-fn running(h: &H) -> Option<String> {
-    h.state().cad.session.running.as_ref().map(|r| r.id.to_lowercase())
 }
 
 fn body(h: &H, card: Card) -> Option<Rect> {

@@ -13,7 +13,7 @@ The catalogs live in `crates/ecad-app/locales/`:
 | --- | --- |
 | `en.json` | The source: id → English. Every id is here. |
 | `fr.json`, `de.json` | id → translation. A missing one shows in English. |
-| `fr.status.json`, `de.status.json` | Per id: `status` (`draft` or `checked`), the checker's `note`, and `en`, the English the translation was made or checked against. A translation whose English has changed since shows as stale. |
+| `fr.status.json`, `de.status.json` | Only what a person has said of a translation, per id: `status` (`checked`, or `draft` with a note), their `note`, and `en`, the English they read. A translation with no entry is a draft. A checked one whose English has changed since shows as stale. |
 | `pending/*.json` | New messages from one pull request, `{locale: {id: text}}`. |
 | `rekey-map.json` | The English each id was made from by the re-key tool, so a re-run gives the same text the same id, and English-keyed reads know which id to take when two share a text. |
 
@@ -61,7 +61,7 @@ good call compiling and a bad id or placeholder failing to compile.
 1. **New message:** add it to a pending file of your own, named after your branch:
    `locales/pending/<branch>.json`, `{"en": {"area.name": "English"}}`. Add French and German only if you
    have them; they arrive as drafts. Parallel pull requests never edit the same file, so they never conflict.
-2. **Changed English:** edit `en.json` directly. The translations become stale and show in the report.
+2. **Changed English:** edit `en.json` directly. The translations a person has checked become stale and show in the report.
 3. On `dev`, someone runs `cargo xtask i18n fold-pending` by hand. It moves pending messages into the
    catalogs (translations as drafts) and deletes the files. Never in a pull request, and CI never runs it.
 
@@ -213,8 +213,8 @@ lists what is still English.
 | `cargo xtask i18n import --lang fr PATH [--dry-run]` | The checked sheet back in, matched on id. A row that loses a placeholder, a device tag (`-K1`), a shortcut (`Ctrl+Space`), the closing `…` or an edge space is refused and listed. |
 | `cargo xtask i18n fold-pending [--dry-run]` | Folds the pending files into the catalogs (see above). |
 
-A checker sets a row's status to `checked` when they agree with it. Every first-pass translation is a draft
-until then. The words translators use are in `docs/reference/translation-glossary.md`.
+A checker sets a row's status to `checked` when they agree with it, or leaves a comment. Every first-pass translation is a
+draft until then, and the status files hold nothing of it. The words translators use are in `docs/reference/translation-glossary.md`.
 
 ## Rules for translations
 

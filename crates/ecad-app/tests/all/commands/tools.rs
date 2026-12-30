@@ -3,7 +3,7 @@
 //! interactive tools start their prompts, Convert uses the selection or asks for one,
 //! and templates fill the Command field without running their placeholders.
 
-use crate::common::{self, Opts};
+use crate::common::{self, Opts, doc_of as doc};
 use ecad_app::commands::tools::{self, Kind, TOOLS};
 use ecad_app::shell::app::App;
 use ecad_canvas::doc::{EntityKind, Handle};
@@ -19,11 +19,6 @@ fn new_app() -> App {
 
 fn harness(t: App) -> Harness<'static, App> {
     common::harness(Opts::new().app(t))
-}
-
-fn doc(t: &mut App) -> ecad_model::Document {
-    let p = t.project().unwrap().clone();
-    p.read(&mut t.cad.session, |p, _| p.ledger.document().clone()).unwrap()
 }
 
 fn head(t: &mut App) -> u64 {

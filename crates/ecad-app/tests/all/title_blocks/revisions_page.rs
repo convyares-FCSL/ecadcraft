@@ -1,15 +1,10 @@
 //! The revisions page's own columns, on the demo (docs/user/releases.md, "Revisions page"): by default it uses
 //! the title block's; given its own list it shows those, and the title block keeps its own.
 
-use serde_json::{Value, json};
+use crate::common::run;
+use serde_json::json;
 
 use crate::shell::on_the_demo::{H, demo};
-
-fn run(h: &mut H, id: &str, params: Value) -> Value {
-    let r = h.state_mut().cad.run(id, params).unwrap_or_else(|e| panic!("{id}: {e}"));
-    h.run_steps(2);
-    r
-}
 
 /// The texts of the DXF files whose names contain `name`, exported into `dir`.
 fn dxf_of(h: &mut H, dir: &std::path::Path, name: &str) -> String {

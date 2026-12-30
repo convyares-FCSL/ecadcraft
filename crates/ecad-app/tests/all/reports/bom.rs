@@ -4,8 +4,7 @@
 //! deletes it; the inspector lists a device's part set read only. Screenshots are written when
 //! `ECAD_TESTER_SHOTS` names a folder and a wgpu adapter exists (never committed).
 
-use crate::common::ById;
-use std::path::PathBuf;
+use crate::common::{ById, click_key as click, save_shot as save};
 use std::sync::Arc;
 
 use ecad_app::pages::project_panel;
@@ -13,21 +12,9 @@ use ecad_app::reports::panel;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 
-use crate::canvas::mouse::{Deltas, doc, harness_with, head, ok, shot};
+use crate::canvas::mouse::{Deltas, doc, harness_with, head, ok};
 
 type H = Harness<'static, ecad_app::shell::app::App>;
-
-fn save(h: &H, deltas: &Deltas, name: &str) {
-    let Some(dir) = std::env::var_os("ECAD_TESTER_SHOTS").map(PathBuf::from) else { return };
-    if std::fs::create_dir_all(&dir).is_ok() && shot(h, deltas, &dir.join(name)).is_none() {
-        eprintln!("no wgpu adapter: {name} skipped");
-    }
-}
-
-fn click(h: &mut H, label: &str) {
-    crate::common::get_by_key(h, label).click();
-    h.run_steps(3);
-}
 
 /// Three contactors with an aux block line each, Reports open on the BOM.
 fn fixture(deltas: Option<Deltas>) -> H {

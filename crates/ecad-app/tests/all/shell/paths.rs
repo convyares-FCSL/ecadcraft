@@ -3,29 +3,13 @@
 //! `Path::join`, a reserved device name is refused, a case-variant spelling of the project's own
 //! file is that file, and no folder literally named `~` is ever made.
 
+use crate::common::Tmp;
 use std::path::{Path, PathBuf};
 
 use ecad_app::shell::app::{App, DialogKind, status_line};
 use ecad_file::binding::HOME_UNKNOWN;
 use ecad_file::binding::normalize_with;
 use serde_json::json;
-
-/// A fresh folder under the system temp folder, removed when dropped.
-struct TempDir(PathBuf);
-
-impl TempDir {
-    fn new(name: &str) -> Self {
-        let p = std::env::temp_dir().join(format!("ecad-paths-{name}-{}", ecad_store::disk::unique()));
-        std::fs::create_dir_all(&p).unwrap();
-        TempDir(p)
-    }
-}
-
-impl Drop for TempDir {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
-}
 
 /// What normalising a typed path gives: the full path, or an error containing the text.
 enum Expect {
@@ -171,7 +155,7 @@ fn child_prints_its_projects_folder() {
 #[test]
 #[cfg(target_os = "linux")]
 fn new_projects_go_in_the_documents_folder_the_system_names() {
-    let home = TempDir::new("documents");
+    let home = Tmp::new("documents");
     let config = home.0.join("config");
     std::fs::create_dir_all(&config).unwrap();
     let folder = || {
@@ -212,7 +196,7 @@ fn save_as(t: &mut App, typed: &str) -> Option<String> {
 
 #[test]
 fn files_save_and_reopen_under_awkward_folder_names() {
-    let d = TempDir::new("awkward");
+    let d = Tmp::new("awkward");
     let rows = ["My Projects", "Schaltpläne Ä ü", "ünïcödé — 電気"];
     for name in rows {
         let folder = d.0.join(name);
@@ -231,7 +215,7 @@ fn files_save_and_reopen_under_awkward_folder_names() {
 
 #[test]
 fn tilde_paths_save_under_the_home_folder_with_either_separator() {
-    let home = TempDir::new("home");
+    let home = Tmp::new("home");
     for (typed, file) in [("~/first", "first.ecadproj"), (r"~\second", "second.ecadproj")] {
         let mut t = app_with_home(Some(&home.0));
         assert_eq!(save_as(&mut t, typed), None, "{typed}");
@@ -262,7 +246,7 @@ fn no_folder_named_tilde_is_ever_made() {
 #[cfg(not(windows))]
 #[test]
 fn the_default_folder_is_created_under_the_home_folder() {
-    let home = TempDir::new("default");
+    let home = Tmp::new("default");
     let mut t = app_with_home(Some(&home.0));
     t.request_save_as();
     assert_eq!(t.dialog().map(|d| d.1.to_string()).as_deref(), Some("~/Documents/ECADCraft/untitled.ecadproj"));
@@ -292,7 +276,7 @@ fn the_dialog_suggests_the_platform_default_folder() {
 
 #[test]
 fn a_case_variant_spelling_of_the_own_file_is_the_same_file() {
-    let d = TempDir::new("case");
+    let d = Tmp::new("case");
     let mut t = app_with_home(None);
     let own = d.0.join("Demo.ecadproj").display().to_string();
     assert_eq!(save_as(&mut t, &own), None);
@@ -319,7 +303,7 @@ fn a_case_variant_spelling_of_the_own_file_is_the_same_file() {
 
 #[test]
 fn a_reserved_device_name_is_refused_with_a_message() {
-    let d = TempDir::new("reserved");
+    let d = Tmp::new("reserved");
     let mut t = app_with_home(None);
     for name in ["CON.ecadproj", "con", "Nul.ecadproj", "LPT1"] {
         let typed = d.0.join(name).display().to_string();
@@ -332,7 +316,7 @@ fn a_reserved_device_name_is_refused_with_a_message() {
 
 #[test]
 fn the_banner_names_the_file_as_saved() {
-    let home = TempDir::new("banner");
+    let home = Tmp::new("banner");
     let mut t = app_with_home(Some(&home.0));
     assert!(status_line(&t.status().unwrap()).contains("no file yet"));
     assert_eq!(save_as(&mut t, "~/demo"), None);
@@ -342,7 +326,7 @@ fn the_banner_names_the_file_as_saved() {
 
 #[test]
 fn a_tilde_snapshots_folder_is_under_the_home_folder() {
-    let home = TempDir::new("snaps-home");
+    let home = Tmp::new("snaps-home");
     for typed in ["~/snaps", r"~\snaps"] {
         ecad_engine::install();
         let mut t = App::new(Some(PathBuf::from(typed))).unwrap();

@@ -5,18 +5,13 @@
 
 use crate::canvas::mouse::{doc, harness_with};
 use crate::checks::ui::demo_file;
+use crate::common::run_laid_out as run;
 use ecad_canvas::doc::EntityKind;
 use ecad_engine::panel::draw::{PanelObject, PanelPart};
 use ecad_model::{PageId, PanelItemId};
 use serde_json::{Value, json};
 
 type H = egui_kittest::Harness<'static, ecad_app::shell::app::App>;
-
-fn run(h: &mut H, cmd: &str, params: Value) -> Value {
-    let v = h.state_mut().cad.run(cmd, params).unwrap_or_else(|e| panic!("{cmd}: {e}"));
-    h.run_steps(3);
-    v
-}
 
 /// The demo opened, +CP1's overview page and the rail -K01 sits on.
 fn demo(tag: &str) -> (tempfile::TempDir, H, PageId, PanelItemId) {
