@@ -155,6 +155,8 @@ ECADCraft is open source under the MIT License or the Apache License 2.0, at you
 
 ECADCraft is Copyright (c) 2026 Carl von Ayres and the ECADCraft contributors. It began on [CADCraft](https://github.com/storytold/cadcraft), and its drawing canvas holds code adapted from it, so CADCraft's copyright notice ("ArtCraft Team and the CADCraft contributors") stays with us, as its licence requires: in [`licenses/cadcraft/`](licenses/cadcraft/LICENSE-MIT), in `NOTICE` and at the top of each adapted file.
 
+The interface was inspired by [SolidCraft](https://github.com/tangency-labs/solidcraft). ECADCraft is an independent project, not affiliated with SolidCraft or ArtCraft.
+
 Contributions are accepted under the same dual licence. Third-party notices are in `NOTICE` and `ATTRIBUTION.md`. `cargo xtask licences` checks the licence of every package the programs are built from.
 
 ECADCraft is open source and developed with the backing of Fuel Cell Systems Ltd. The aim is a good electrical CAD that anyone can use and improve.
