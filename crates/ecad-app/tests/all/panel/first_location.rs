@@ -192,7 +192,7 @@ fn a_layout_page_shows_its_own_location_and_panels_names_it_at_once() {
     run(&mut h, "projectprops", serde_json::json!({"location": "+CP1"}));
     let k = run(&mut h, "place", serde_json::json!({"symbol": "coil", "at": [100, 100]}));
     run(&mut h, "setprop", serde_json::json!({"device": k["device"], "key": "location", "value": "+FIELD"}));
-    // Panels ▸ Panels open first, so its copy is there before the page is made.
+    // Panels ▸ Manage open first, so its copy is there before the page is made.
     h.state_mut().set_workspace(ecad_app::shell::Workspace::Panels);
     h.state_mut().shell.state.set_tab(ecad_app::shell::Tab::PanelsManager);
     h.run_steps(4);

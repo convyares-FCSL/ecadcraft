@@ -9,8 +9,8 @@ Words used here are in the [glossary](../reference/glossary.md). The file's cont
 
 ## Export for 3D
 
-**Panels ▸ 3D** is where a panel goes to 3D and comes back. Its card shows the three steps, the state of the link and the **folder for the
-3D link**. There is nothing to fill in: **Export for 3D**, in the ribbon, writes the panel to that folder, and
+**Panels ▸ 3D** is where a panel goes to 3D and comes back. The layout page stays in view there, as in **2D Layout**, and a card over its top right corner
+shows the state of the link. The card's **i**, or **About the link** in the ribbon, adds the three steps and the **folder for the 3D link**. There is nothing to fill in: **Export for 3D**, in the ribbon, writes the panel to that folder, and
 [**Update from 3D**](#update-from-3d) reads what the 3D program wrote there.
 
 ### The folder for the 3D link
@@ -18,7 +18,7 @@ Words used here are in the [glossary](../reference/glossary.md). The file's cont
 There is one, for all your projects: `ECADCraft\3D link` in your home folder (`C:\Users\<you>\ECADCraft\3D link` on Windows).
 ECAD makes it when you first open **Panels ▸ 3D** and never deletes it.
 
-- **Approve it once in SolidCraft**, when you install the plugin. **Copy** on the card puts its path on the clipboard. A new
+- **Approve it once in SolidCraft**, when you install the plugin. **Copy**, behind the card's **i**, puts its path on the clipboard. A new
   project needs no new approval. To approve another folder, [install the plugin afresh](#install-the-plugin).
 - Each project has a subfolder of its own, named for its title and part of its id (`Pump station 0a1b2c3d4e5f`). Two projects of the same
   title never share one, and a renamed project keeps the one it has, under the old title. A copy of a project made with **Save As** is
@@ -104,7 +104,7 @@ data: tag, description, part number, size, location and place. Nothing is drawn,
 
 - **One panel waiting** is imported at once. Of several, **Devices** shows panel, project and number of devices, newest first: click one, then press the button again.
   Once a panel is imported the list holds its cabinet and devices, and the button takes that panel again.
-- **`No panel is waiting in C:/…`** names the folder that was looked in. It must be the one ECAD's card shows. If it is, press **Export for 3D** in
+- **`No panel is waiting in C:/…`** names the folder that was looked in. It must be the one ECAD's card shows behind its **i**. If it is, press **Export for 3D** in
   ECAD. If it is not, [install the plugin afresh](#install-the-plugin) and approve that one.
 - **Import a panel from ECAD**, in the Plugins menu, does the same with a field for the file (`Pump station 0a1b2c3d4e5f/+CP1.panel.json`). Left empty,
   it takes the panel exported last.

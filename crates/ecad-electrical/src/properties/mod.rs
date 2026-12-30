@@ -200,7 +200,7 @@ pub enum DevicePlace {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RowKind {
     Value,
-    /// The visibility of one kind of text (the Texts group) at one level, shown on the Layout tab.
+    /// The visibility of one kind of text (the Texts group) at one level, shown on the 2D Layout tab.
     Text(ecad_model::look::ShownText, TextLevel),
 }
 

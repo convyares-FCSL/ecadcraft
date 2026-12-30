@@ -172,7 +172,7 @@ fn undo_brings_back_what_came_from_3d() {
     assert!(doc(&mut p.h) == before);
 }
 
-/// The right panel in Panels \u{25b8} Panels, the ribbon there, the wheel and the Delete key on the outline, and Delete on the page in the
+/// The right panel in Panels \u{25b8} Manage, the ribbon there, the wheel and the Delete key on the outline, and Delete on the page in the
 /// Browser all ask the same question.
 #[test]
 fn every_way_in_asks_the_same_question() {
@@ -203,7 +203,7 @@ fn every_way_in_asks_the_same_question() {
     h.state_mut().choose_workspace(Workspace::Panels);
     h.state_mut().shell.state.set_tab(Tab::PanelsManager);
     h.run_steps(5);
-    press_ribbon(&mut h, "Locations");
+    crate::shell::on_the_demo::press_in(&mut h, "Enclosure", "Delete");
     asked(&mut h, "the ribbon");
     let right = named(&h);
     assert_eq!(right.len(), 1, "the ribbon's panel is closed: {right:?}");

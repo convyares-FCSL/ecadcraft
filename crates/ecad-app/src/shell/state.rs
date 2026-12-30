@@ -152,7 +152,7 @@ impl Workspace {
             Workspace::Draw => {
                 &[Tab::Page, Tab::Place, Tab::Wire, Tab::Cable, Tab::Number, Tab::Modify, Tab::Annotate, Tab::Pages, Tab::Check, Tab::View]
             }
-            Workspace::Panels => &[Tab::PanelsManager, Tab::Layout, Tab::ThreeD, Tab::View],
+            Workspace::Panels => &[Tab::Layout, Tab::ThreeD, Tab::PanelsManager, Tab::View],
             Workspace::Devices => &[Tab::Devices, Tab::PartsList, Tab::PurchaseList, Tab::Structure, Tab::View],
             Workspace::Terminals => &[Tab::Strips, Tab::TerminalList, Tab::View],
             Workspace::Plc => &[Tab::Cards, Tab::IoList, Tab::Network, Tab::View],
@@ -168,7 +168,7 @@ impl Workspace {
         self.tabs().first().copied().unwrap_or(Tab::View)
     }
 
-    /// Whether its main view is about the page (Draw, and Panels' layout editor and 3D card): another kind of page opened
+    /// Whether its main view is about the page (Draw, and Panels' 2D Layout and 3D): another kind of page opened
     /// there is shown in Draw.
     pub fn shows_page(self, tab: Tab) -> bool {
         match self {
@@ -194,9 +194,11 @@ pub enum Tab {
     Pages,
     Check,
     View,
-    /// Panels ▸ Panels: the enclosures, rails and trunking of every location.
+    /// Panels ▸ Manage: the enclosure of every location, and what is in the one picked.
     PanelsManager,
+    /// Panels ▸ 2D Layout: the layout page.
     Layout,
+    /// Panels ▸ 3D: the layout page with the link to 3D beside it.
     ThreeD,
     Devices,
     Structure,
@@ -248,8 +250,8 @@ impl Tab {
             Tab::Pages => tr!("developer.debugger.pages"),
             Tab::Check => tr!("shell.workspace.check"),
             Tab::View => tr!("developer.debugger.view"),
-            Tab::PanelsManager => tr!("shell.workspace.panels"),
-            Tab::Layout => tr!("reports.detail.layout"),
+            Tab::PanelsManager => tr!("shell.workspace.manage"),
+            Tab::Layout => tr!("shell.workspace.layout_2d"),
             Tab::ThreeD => tr!("shell.workspace.three_d"),
             Tab::Devices => tr!("devices.panel.devices"),
             Tab::Structure => tr!("shell.workspace.structure"),

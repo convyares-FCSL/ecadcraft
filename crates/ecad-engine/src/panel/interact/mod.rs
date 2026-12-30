@@ -23,6 +23,7 @@ pub(crate) use busbar::{panelbusbar, panelnote};
 pub use footprints::HELD;
 pub(crate) use footprints::{deletepanelitem, panelcopy, panelmove, panelrotate, placefootprint, removefootprint};
 pub(crate) use items::{cutout, dimension, rail, trunking};
+pub use plates::GLAND;
 pub(crate) use plates::fittedplate;
 
 use ecad_canvas::Session;

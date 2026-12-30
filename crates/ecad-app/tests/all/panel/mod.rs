@@ -16,6 +16,7 @@ mod from_3d;
 pub(crate) mod items_on_the_demo;
 mod labels_on_the_demo;
 mod link_card;
+mod manage_on_the_demo;
 mod move_by_hand;
 mod no_part_numbers_on_the_demo;
 mod notes_beside_items_on_the_demo;

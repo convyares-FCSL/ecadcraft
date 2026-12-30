@@ -1,4 +1,4 @@
-//! The labels of a panel layout page: the Layout tab's **Tag**, **BOM ref** and **Auto place**, and the Device card's
+//! The labels of a panel layout page: the 2D Layout tab's **Tag**, **BOM ref** and **Auto place**, and the Device card's
 //! **Labels on this page**. Each runs `panellabel` or `panelautoplace`; nothing is kept here.
 //!
 //! With devices or panel items picked, Tag and BOM ref change their labels; with nothing picked, the whole page's.

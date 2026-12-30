@@ -1,10 +1,11 @@
 //! Panels ▸ 3D: an enclosure's way to its 3D design and back. **Export for 3D** writes it for the 3D program, and **Update from 3D**
-//! lays it out on its layout page as it is there ([`super::update_from_3d`]). The card here says the steps, the state of the link and the
-//! exchange folder they go through ([`ecad_engine::underlay::exchange_folder`]).
+//! lays it out on its layout page as it is there ([`super::update_from_3d`]). The layout page stays in view, and the card over its corner says
+//! the state of the link; behind its **i** are the steps and the exchange folder they go through
+//! ([`ecad_engine::underlay::exchange_folder`]).
 //!
 //! # Semantics
-//! - The enclosure meant is the one of the layout page shown; with another page, the one picked in Panels ▸ Panels, else the first.
-//! - Panels ▸ 3D shows its card whatever page is open; choosing Layout opens the enclosure's layout page.
+//! - The enclosure meant is the one of the layout page shown; with another page, the one picked in Panels ▸ Manage, else the first.
+//! - Panels ▸ 3D shows its card whatever page is open; choosing 2D Layout or 3D opens the enclosure's layout page.
 //! - Nobody names a file: the export goes to the project's subfolder of the exchange folder, and the drawing is taken from
 //!   there.
 //! - The exchange folder is made when the card comes into view and on export. The program says where it is
@@ -14,7 +15,8 @@ use ecad_engine::underlay::exchange_folder::Folder;
 use ecad_model::objects::panel::in_3d::{LeftOut, LinkTo3d};
 use ecad_model::{EnclosureId, PageId, ProjectId};
 use ecad_text_macros::tr;
-use ecad_widgets::tokens::{space, ui_type};
+use ecad_widgets::Icon;
+use ecad_widgets::tokens::{size, space, ui_type};
 use eframe::egui::{self, Rect};
 use serde_json::{Value, json};
 
@@ -23,7 +25,9 @@ use super::update_from_3d::State;
 use crate::commands::ribbon::PanelsRun;
 use crate::error::AppError;
 use crate::shell::app::App;
+use crate::shell::layout::Slots;
 use crate::shell::ribbon::Greyed;
+use crate::shell::tool_card::{self, Spot};
 use crate::shell::{Tab, Workspace};
 use crate::workspace::detail::Said;
 
@@ -36,9 +40,11 @@ pub const FOLLOW: &str = "ecad.panels.3d.follow";
 /// The most names of what was left out that the card and the form list; the rest are counted.
 const LEFT_OUT_NAMED: usize = 5;
 const CARD: &str = "ecad.panels.3d.card";
-const CARD_W: f32 = 640.0;
+/// The card's button that shows and hides what it says about the link.
+pub const ABOUT: &str = "ecad.panels.3d.about";
+const CARD_W: f32 = 400.0;
 /// The card's height until it was drawn once.
-const CARD_H: f32 = 520.0;
+const CARD_H: f32 = 120.0;
 /// The room the Copy button takes beside the folder's path.
 const COPY_W: f32 = 90.0;
 
@@ -107,6 +113,8 @@ pub struct LinkSaid {
 /// Panels ▸ 3D's state.
 #[derive(Debug, Default)]
 pub(crate) struct ThreeD {
+    /// Whether the card says what the link is, its steps and its folder.
+    pub(crate) about: bool,
     /// The card's height when it was last drawn.
     height: Option<f32>,
     /// The link as the enclosure's form shows it, on its layout page.
@@ -160,7 +168,7 @@ impl App {
         s.seen = Some(key);
     }
 
-    /// Each frame in Panels: Layout opens the layout page of the enclosure meant, and 3D makes the exchange folder when its card
+    /// Each frame in Panels: 2D Layout and 3D open the layout page of the enclosure meant, and 3D makes the exchange folder when its card
     /// comes into view.
     pub(crate) fn three_d_sync(&mut self) {
         if self.shell.state.workspace != Workspace::Panels || !self.project_open() {
@@ -170,7 +178,7 @@ impl App {
         self.three_d_read();
         let cur = &self.shell.panels.three_d.current;
         let (tab, on_layout, layout) = (self.shell.state.tab(), cur.on_layout, cur.layout);
-        if tab == Tab::Layout
+        if matches!(tab, Tab::Layout | Tab::ThreeD)
             && !on_layout
             && self.shell.left_empty.is_none()
             && let Some(page) = layout
@@ -368,10 +376,17 @@ impl App {
         self.shell.panels.three_d.on_form = Some(OnForm { state, link: cur.link, left_out: left_out_named(&cur.left_out), said });
     }
 
-    /// Panels ▸ 3D: what the tab is for, the steps, the state of the link and the folder they go through.
-    pub(crate) fn three_d_card(&mut self, ui: &mut egui::Ui, main: Rect) {
+    /// Panels ▸ 3D: the card over the layout page's top right corner, with the state of the link; behind its **i**, what the tab is
+    /// for, the steps and the folder they go through.
+    pub(crate) fn three_d_card(&mut self, ui: &mut egui::Ui, slots: &Slots) {
         let s = ecad_widgets::SHELL;
-        crate::shell::fill(ui, main, s.backdrop);
+        if self.shell.no_page {
+            crate::shell::fill(ui, slots.main, s.backdrop);
+        }
+        // Home and Settings cover the page and what stands over it.
+        if self.shell.home.open || self.shell.settings_open {
+            return;
+        }
         let cur = self.shell.panels.three_d.current.clone();
         let result = self.settings.link_3d.result.clone().map(|(_, r)| r);
         let error = self.settings.link_3d.error.clone();
@@ -379,14 +394,17 @@ impl App {
         let writable = self.writable();
         let link = cur.enclosure.filter(|_| folder.is_some()).map(|e| self.state_from_3d(e, &cur.code));
         let looking = self.shell.panels.from_3d.is_looking();
-        let w = CARD_W.min(main.width() - 2.0 * space::XL).max(0.0);
+        let room = tool_card::room(slots, slots.main, Spot::TopRight);
+        let w = CARD_W.min(room.width());
         let state = &mut self.shell.panels.three_d;
         let height = state.height.unwrap_or(CARD_H);
-        let card = Rect::from_center_size(main.center(), egui::vec2(w, height));
+        let at = tool_card::place(room, Spot::TopRight, room.min, egui::vec2(w, height));
         let mut ask = None;
-        crate::shell::in_rect(ui, card, CARD, |ui| {
-            let shown = crate::workspace::panels::Stack::frame().show(ui, |ui| {
+        let area = egui::Area::new(egui::Id::unique(CARD)).order(egui::Order::Middle).fixed_pos(at).constrain(false).movable(false);
+        area.show(&ui.ctx().clone(), |ui| {
+            let shown = crate::shell::placing::popover_frame().show(ui, |ui| {
                 ui.set_width(w - 2.0 * space::L);
+                ui.set_clip_rect(Rect::from_min_size(at, egui::vec2(w, height)));
                 let text = |ui: &mut egui::Ui, words: &str, style, ink| {
                     ui.add(
                         egui::Label::new(egui::RichText::new(words).font(crate::shell::bar::font(ui, style)).color(ecad_widgets::color(ink))).wrap(),
@@ -397,19 +415,24 @@ impl App {
                 } else {
                     format!("{} \u{b7} {}", tr!("panels.three_d.title"), cur.code)
                 };
-                text(ui, &title, ui_type::TITLE, s.text);
+                let title = egui::RichText::new(title).font(crate::shell::bar::font(ui, ui_type::TITLE)).color(ecad_widgets::color(s.text));
+                ui.horizontal(|ui| {
+                    let room = egui::vec2(ui.available_width() - size::ICON_BUTTON - space::S, size::ICON_BUTTON);
+                    ui.allocate_ui_with_layout(room, egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                        ui.set_min_width(room.x);
+                        ui.add(egui::Label::new(title).truncate());
+                    });
+                    let i = ui.add(ecad_widgets::prim::IconButton::new(Icon::Info, tr!("panels.three_d.about")).selected(state.about).soft());
+                    ecad_widgets::prim::author_id(&i, ABOUT);
+                    if i.clicked() {
+                        state.about = !state.about;
+                    }
+                });
                 ui.add_space(space::S);
                 if cur.enclosure.is_none() {
                     text(ui, tr!("panels.three_d.no_enclosure_yet_give_a_location"), ui_type::BODY, s.text_2);
                     return;
                 }
-                text(ui, tr!("panels.update_3d.a_panel_is_laid_out"), ui_type::BODY, s.text_2);
-                ui.add_space(space::M);
-                for step in [tr!("panels.three_d.step_export"), tr!("panels.three_d.step_solidcraft"), tr!("panels.update_3d.step_update")] {
-                    text(ui, step, ui_type::BODY_EMPHASIS, s.text);
-                    ui.add_space(space::XS);
-                }
-                ui.add_space(space::S);
                 if let Some(link) = &link {
                     let (tone, words) = link.words();
                     ui.horizontal(|ui| {
@@ -440,25 +463,9 @@ impl App {
                             text(ui, &l, ui_type::SMALL, s.text);
                         }
                     }
-                    ui.add_space(space::M);
                 }
-                match &folder {
-                    Some(path) => {
-                        text(ui, tr!("panels.three_d.folder"), ui_type::SMALL, s.text_2);
-                        ui.add_space(space::XS);
-                        ui.horizontal(|ui| {
-                            let room = w - 2.0 * space::L - COPY_W;
-                            let mut shown = path.clone();
-                            let label = tr!("panels.three_d.folder");
-                            ecad_widgets::control::TextEntry::new(&mut shown, label).author_id(FOLDER_PATH).read_only(true).width(room).show(ui);
-                            if ui.add(ecad_widgets::prim::Button::new(tr!("commands.actions.copy")).small()).clicked() {
-                                ui.ctx().copy_text(path.clone());
-                            }
-                        });
-                        ui.add_space(space::XS);
-                        text(ui, tr!("panels.three_d.approve_once"), ui_type::SMALL, s.text_2);
-                    }
-                    None => text(ui, tr!("panels.three_d.no_home_folder"), ui_type::SMALL, s.error),
+                if folder.is_none() {
+                    text(ui, tr!("panels.three_d.no_home_folder"), ui_type::SMALL, s.error);
                 }
                 if let Some(r) = result.as_ref().filter(|_| error.is_none()) {
                     ecad_widgets::live::announce_new(ui.ctx(), "ecad.panels.3d", r);
@@ -469,6 +476,33 @@ impl App {
                     ecad_widgets::live::announce_new(ui.ctx(), "ecad.panels.3d", e);
                     ui.add_space(space::S);
                     text(ui, e, ui_type::SMALL, s.error);
+                }
+                if !state.about {
+                    return;
+                }
+                ui.add_space(space::S);
+                ui.separator();
+                text(ui, tr!("panels.update_3d.a_panel_is_laid_out"), ui_type::BODY, s.text_2);
+                ui.add_space(space::M);
+                for step in [tr!("panels.three_d.step_export"), tr!("panels.three_d.step_solidcraft"), tr!("panels.update_3d.step_update")] {
+                    text(ui, step, ui_type::BODY_EMPHASIS, s.text);
+                    ui.add_space(space::XS);
+                }
+                ui.add_space(space::S);
+                if let Some(path) = &folder {
+                    text(ui, tr!("panels.three_d.folder"), ui_type::SMALL, s.text_2);
+                    ui.add_space(space::XS);
+                    ui.horizontal(|ui| {
+                        let room = w - 2.0 * space::L - COPY_W;
+                        let mut shown = path.clone();
+                        let label = tr!("panels.three_d.folder");
+                        ecad_widgets::control::TextEntry::new(&mut shown, label).author_id(FOLDER_PATH).read_only(true).width(room).show(ui);
+                        if ui.add(ecad_widgets::prim::Button::new(tr!("commands.actions.copy")).small()).clicked() {
+                            ui.ctx().copy_text(path.clone());
+                        }
+                    });
+                    ui.add_space(space::XS);
+                    text(ui, tr!("panels.three_d.approve_once"), ui_type::SMALL, s.text_2);
                 }
             });
             // The card is as high as what it says; a line that comes or goes moves its edges on the next frame.

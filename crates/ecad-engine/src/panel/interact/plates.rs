@@ -31,6 +31,9 @@ pub(crate) fn fittedplate(s: &Session) -> R<Box<dyn Interactive>> {
     Ok(Box::new(Safe(PlateForm { page, usage, size, typed, asking: false })))
 }
 
+/// The option of `fittedplate` for a gland plate, given to the tool by a button that draws one.
+pub const GLAND: &str = "gland";
+
 struct PlateForm {
     page: PanelPage,
     usage: PlateUse,
@@ -53,7 +56,7 @@ impl PlateForm {
         }
         match k.trim().to_ascii_lowercase().as_str() {
             "size" | "s" => self.asking = true,
-            "gland" | "g" => self.usage = PlateUse::Gland,
+            GLAND | "g" => self.usage = PlateUse::Gland,
             "connector" | "c" => self.usage = PlateUse::Connector,
             "mounting" | "m" => self.usage = PlateUse::Mounting,
             word => return Err(other(format!("\"{word}\" is not an option here."))),
