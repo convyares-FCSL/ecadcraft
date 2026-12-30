@@ -159,7 +159,7 @@ go through `ecad-mcp` ([`../agents/mcp.md`](../agents/mcp.md)).
 `cargo xtask readme-shots` retakes the main README's pictures from the demo: it writes the demo to a scratch
 folder, opens it in a release `ecad-desktop` with agent access on a local port, and takes the control page as it
 prints (`ui.render` on paper), the window on that page, the panel layout and the parts list (`ui.screenshot`)
-into `docs/images`. Run it after a change to the demo or to how pages look.
+into `docs/images`. The picture of Simulation is taken without a window, by a test of `ecad-app`. Run it after a change to the demo or to how pages look.
 
 `cargo xtask guide-pictures` retakes the pictures of the user guides into `docs/images/guides`, without a window
 ([`../images/README.md`](../images/README.md)).

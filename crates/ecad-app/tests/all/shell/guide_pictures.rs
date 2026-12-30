@@ -88,9 +88,9 @@ const PICTURES: &[Picture] = &[
     }),
     window("drawing-wheel", Project::Demo, |s| {
         s.page("Control");
-        let r = s.crop([10.0, 139.5], [73.0, 175.5]);
+        let r = s.crop([45.0, 104.5], [108.0, 140.5]);
         // On the outline of -K01's coil.
-        s.press([42.5, 155.0], PointerButton::Secondary);
+        s.press([77.5, 120.0], PointerButton::Secondary);
         r.shrink2(vec2(120.0, 0.0))
     }),
     window("drawing-prompt", Project::Demo, |s| {
@@ -140,7 +140,7 @@ const PICTURES: &[Picture] = &[
         s.page("Control");
         // The 0 V wire runs under the coil: the table stands clear of it.
         s.run("setdefault", json!({"key": "print.contact_table_gap", "value": "18"}));
-        s.crop([14.0, 96.0], [104.0, 160.8])
+        s.crop([49.0, 61.0], [139.0, 125.8])
     }),
     page("references-arrows", Project::Demo, |s| {
         s.new_page();
@@ -153,7 +153,7 @@ const PICTURES: &[Picture] = &[
     }),
     page("references-cable", Project::Demo, |s| {
         s.page("Field");
-        s.crop([25.0, 238.0], [95.0, 272.0])
+        s.crop([50.0, 238.0], [120.0, 272.0])
     }),
     window("connectors-builder", Project::Demo, |s| {
         s.new_page();

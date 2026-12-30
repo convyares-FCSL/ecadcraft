@@ -116,7 +116,7 @@ impl Stage {
     }
 
     /// Opens the form for what is drawn at `at`, by the first line of its right-click list.
-    pub(super) fn open_form(&mut self, at: [f64; 2]) {
+    pub(super) fn open_form(&mut self, at: impl super::stage::Place) {
         self.click_with(at, PointerButton::Secondary);
         self.wait(1);
         self.h.get_by_role_and_label(Role::Row, "Give it a kind\u{2026}").click();
@@ -346,7 +346,7 @@ fn the_graph_stays_after_stop_until_the_next_run_with_its_columns_as_shown() {
     s.enter();
     s.run_fed();
     s.add_to_graph(super::stage::START, "Graph: on or off");
-    s.add_to_graph(super::graph::COIL, "Graph: on or off");
+    s.add_to_graph(super::stage::COIL, "Graph: on or off");
     s.click(super::stage::START);
     s.wait(5);
     let csv = |s: &mut Stage| {

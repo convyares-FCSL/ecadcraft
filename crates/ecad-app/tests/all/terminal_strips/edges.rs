@@ -153,8 +153,6 @@ const CHECKS: &[&str] = &[
     "required-blank 4 locations and functions have no Description",
     "required-blank 4 wires have no Colours",
     "required-blank 4 wires have no Size",
-    "text-over Incoming supply 400 V 3~ N PE prints over the edge of the frame",
-    "text-over Pump contactor prints over the symbol -S02",
     "voltdrop-missing Cables with no volt drop, no length: 1",
 ];
 

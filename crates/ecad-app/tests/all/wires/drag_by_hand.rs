@@ -319,7 +319,7 @@ fn after_a_drag_no_tip_comes_while_the_pointer_moves_on_the_symbol() {
     let mut p = control_page(Default::default());
     p.h.state_mut().hover.delay = 0.5;
     let rep = p.symbol(START);
-    let (from, to) = (p.on(rep, [0.0, 0.0]), p.on(rep, [60.0, 0.0]));
+    let (from, to) = (p.on(rep, [0.0, 0.0]), p.on(rep, [30.0, 0.0]));
     p.drag(from, to, Modifiers::NONE);
     let to = p.on_a_line(rep);
     let now = |p: &Page| p.h.ctx.input(|i| i.time);

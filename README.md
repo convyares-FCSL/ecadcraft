@@ -50,6 +50,8 @@ and how: [What ECAD is for](docs/design/product.md).
 
 **Checks and output**
 - [Checks](docs/user/checks.md) of the wiring, tags, parts, ratings and panel. They point things out and never stop you, and each can be turned off.
+- [Simulation](docs/user/simulation.md): run a circuit on its own pages, press its buttons, trip a breaker or cut a wire, see what is live and why
+  something is off, and keep what you tried as tests.
 - [Wire and cable sizing](docs/user/circuits.md), and [power budgets and enclosure heat](docs/user/power.md).
 - [Reports](docs/user/reports.md) that follow the drawing: the BOM, a purchase list, wire, cable, terminal and connector lists, on a page or as CSV and
   Excel. [Label files](docs/user/labels.md) for ferrules and devices.
@@ -90,6 +92,12 @@ What is planned, and for when: the [roadmap](docs/roadmap.md).
   <tr>
     <td align="center"><b>Reports</b>: the parts list and other lists, worked out from the drawing</td>
     <td align="center"><b>Print-ready pages</b>: frames, references and title blocks</td>
+  </tr>
+  <tr>
+    <td colspan="2"><img src="docs/images/simulation.png" alt="The Simulation workspace: the pump's control page with the contactor pulled in, its live wires in colour, and the motor turning on the Watch card"></td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center"><b>Simulation</b>: a circuit tried on its own pages before it is built</td>
   </tr>
 </table>
 

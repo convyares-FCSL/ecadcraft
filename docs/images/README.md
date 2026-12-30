@@ -7,7 +7,7 @@
 
 ## What is in it
 
-- `main-window.png`, `panel-layout.png`, `reports.png`, `schematic-page.png`: taken by `cargo xtask readme-shots`.
+- `main-window.png`, `panel-layout.png`, `reports.png`, `schematic-page.png`, `simulation.png`: taken by `cargo xtask readme-shots`.
 - `panel-3d.jpg`: shown nowhere now. It is an earlier window, and a way of placing a drawing from 3D that is gone. A new one is taken by hand.
 - `panel-side-views.png` and `panel-items.svg`: drawings of a design, not of the app, shown in [side views of a cabinet](../design/panel-side-views.md)
   and [items on a panel](../design/panel-items.md).

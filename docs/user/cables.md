@@ -355,7 +355,7 @@ are on the ribbon.
    offer's earth, or a core coloured green/yellow) stays (an `X` cable has none). A cable keeps at least one core.
    What cannot go is said in words over the cores. A cable picked in
    **Cables** is removed when it is not drawn; a drawn cable is refused with the pages it is drawn on
-   (`-W01 is drawn on 2/D1. Delete it on its page.`).
+   (`-W01 is drawn on 2/D5. Delete it on its page.`).
 
 **Glands.** Each end has one of three: a gland **chosen by rule**, a gland you picked, or **No gland at this end**
 (it goes into a connector or a trunking entry). The end's **Gland** box in Properties holds the three, and the list's
@@ -528,7 +528,7 @@ drawn yet, in the drawing), **Add core** and **Remove**. In its panel, under the
 ([From a list to its page](reports.md#from-a-list-to-its-page)). **Properties** shows the picked cable, laid out as every bought thing is: **Identity** (tag, cable type, cores,
 length, shield), **Parts (BOM)** (its manufacturer, manufacturer part number, description, pack size, **Supplied** premade or from a reel, and
 **Include in BOM**; see [How it is bought](reports.md#how-it-is-bought)), **Rating**, **Ends** and
-where it is drawn, each slash with its cores (`2/D1: 1, 2`). **Rating** shows the cable's volt drop, or a dash and what is missing for one
+where it is drawn, each slash with its cores (`2/D5: 1, 2`). **Rating** shows the cable's volt drop, or a dash and what is missing for one
 ([Circuits](circuits.md), "Volt drop"). Its cores are its own, else its cable type's; **Add core** and **Remove** are in the ribbon. A slash
 clicked in Draw shows the same panel. The
 head has one check line; when there are more, **Checks** at the foot lists them with their go-tos.

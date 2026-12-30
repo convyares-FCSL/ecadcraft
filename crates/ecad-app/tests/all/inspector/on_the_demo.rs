@@ -9,7 +9,19 @@ use serde_json::json;
 use crate::canvas::mouse::screen;
 use crate::common::click;
 use crate::pages::project_panel::doc;
-use crate::shell::on_the_demo::demo;
+use crate::shell::on_the_demo::{H, demo, symbol_at};
+
+/// Brings the power supply -G01 and its breaker -Q02 near, on the first page.
+fn near_the_supply(h: &mut H) {
+    let g01 = symbol_at(&doc(h), "Power distribution", "-G01");
+    h.state_mut().cad.run("zoom", json!({"mode": "window", "p1": [g01.x - 70.0, g01.y - 40.0], "p2": [g01.x + 70.0, g01.y + 60.0]})).unwrap();
+}
+
+/// A point on the lines of `tag`'s symbol there, clear of its middle.
+fn on_symbol(h: &mut H, tag: &str) -> egui::Pos2 {
+    let at = symbol_at(&doc(h), "Power distribution", tag);
+    screen(h, at.x, at.y + if tag == "-Q02" { 3.0 } else { 2.5 })
+}
 
 /// The description of the device tagged `tag`.
 fn description(d: &ecad_model::Document, tag: &str) -> Option<String> {
@@ -22,10 +34,10 @@ fn description(d: &ecad_model::Document, tag: &str) -> Option<String> {
 #[test]
 fn a_typed_over_field_is_kept_when_another_object_is_clicked() {
     let (_tmp, mut h, _) = demo("m4");
-    h.state_mut().cad.run("zoom", json!({"mode": "window", "p1": [180, 100], "p2": [320, 200]})).unwrap();
+    near_the_supply(&mut h);
     h.run_steps(3);
     let g01_before = description(&doc(&mut h), "-G01");
-    let q02 = screen(&h, 245.0, 173.0);
+    let q02 = on_symbol(&mut h, "-Q02");
     click(&mut h, q02);
     h.run_steps(3);
     let shown = h.state().props.lock().unwrap().view.sections.first().map(|s| s.title.clone()).unwrap_or_default();
@@ -43,7 +55,7 @@ fn a_typed_over_field_is_kept_when_another_object_is_clicked() {
     h.run_steps(2);
     let typed = h.get_by_id("ecad.props.device.description").accesskit_node().value().unwrap_or_default();
     assert_eq!(typed, "Isolator", "the typing replaced the whole text in the field");
-    let g01 = screen(&h, 250.0, 142.5);
+    let g01 = on_symbol(&mut h, "-G01");
     click(&mut h, g01);
     h.run_steps(4);
     let d = doc(&mut h);
@@ -57,12 +69,12 @@ fn a_typed_over_field_is_kept_when_another_object_is_clicked() {
 fn a_tag_is_validated_and_the_digit_rule_is_said() {
     use eframe::egui::Key;
     let (_tmp, mut h, _) = demo("m5");
-    h.state_mut().cad.run("zoom", json!({"mode": "window", "p1": [180, 100], "p2": [320, 200]})).unwrap();
+    near_the_supply(&mut h);
     h.run_steps(3);
-    let q02 = screen(&h, 245.0, 173.0);
+    let q02 = on_symbol(&mut h, "-Q02");
     click(&mut h, q02);
     h.run_steps(3);
-    let type_tag = |h: &mut crate::shell::on_the_demo::H, text: &str| {
+    let type_tag = |h: &mut H, text: &str| {
         h.get_by_id("ecad.props.device.tag").focus();
         h.run_steps(1);
         h.key_press_modifiers(egui::Modifiers::COMMAND, Key::A);
@@ -88,10 +100,10 @@ fn a_tag_is_validated_and_the_digit_rule_is_said() {
 #[test]
 fn device_ratings_say_their_units_and_no_current_drawn_on_breakers_or_power_supplies() {
     let (_tmp, mut h, _) = demo("b6");
-    h.state_mut().cad.run("zoom", json!({"mode": "window", "p1": [180, 100], "p2": [320, 200]})).unwrap();
+    near_the_supply(&mut h);
     h.run_steps(3);
-    for (at, tag, want) in [((245.0, 173.0), "-Q02", "Rated current (A)"), ((250.0, 142.5), "-G01", "Output current (A)")] {
-        let p = screen(&h, at.0, at.1);
+    for (tag, want) in [("-Q02", "Rated current (A)"), ("-G01", "Output current (A)")] {
+        let p = on_symbol(&mut h, tag);
         click(&mut h, p);
         h.run_steps(3);
         let view = h.state().props.lock().unwrap().view.clone();
@@ -110,9 +122,9 @@ fn device_ratings_say_their_units_and_no_current_drawn_on_breakers_or_power_supp
 #[test]
 fn the_symbol_card_names_a_power_supply_and_offers_it_no_contact_table() {
     let (_tmp, mut h, _) = demo("dev33");
-    h.state_mut().cad.run("zoom", json!({"mode": "window", "p1": [180, 100], "p2": [320, 200]})).unwrap();
+    near_the_supply(&mut h);
     h.run_steps(3);
-    let p = screen(&h, 250.0, 142.5);
+    let p = on_symbol(&mut h, "-G01");
     click(&mut h, p);
     h.run_steps(3);
     let words = h.state().settings.inspector.device.as_ref().map(|d| d.symbol_words.clone()).unwrap_or_default();
@@ -158,18 +170,17 @@ fn the_device_panel_keeps_its_fields_in_place_whatever_its_checks() {
     }
     h.state_mut().cad.run("zoom", json!({"mode": "window", "p1": [100, 100], "p2": [300, 200]})).unwrap();
     h.run_steps(3);
-    let tag_top = |h: &mut crate::shell::on_the_demo::H, at: (f64, f64)| {
-        let p = screen(h, at.0, at.1);
+    let tag_top = |h: &mut H, p: egui::Pos2| {
         click(h, p);
         h.run_steps(4);
         h.get_by_id("ecad.props.device.tag").rect().top()
     };
-    let without = tag_top(&mut h, (250.0, 142.5));
-    let lists = |h: &crate::shell::on_the_demo::H| {
-        [h.query_by_id("ecad.inspector.checks.device").is_some(), h.query_by_id("ecad.inspector.checks.symbol").is_some()]
-    };
+    let g01 = on_symbol(&mut h, "-G01");
+    let without = tag_top(&mut h, g01);
+    let lists = |h: &H| [h.query_by_id("ecad.inspector.checks.device").is_some(), h.query_by_id("ecad.inspector.checks.symbol").is_some()];
     assert_eq!(lists(&h), [false, false], "no checks on -G01");
-    let with = tag_top(&mut h, (150.0, 120.0));
+    let k09 = screen(&h, 150.0, 120.0);
+    let with = tag_top(&mut h, k09);
     assert_eq!(without, with, "the field does not move with the checks");
     assert!(h.query_by_id("ecad.inspector.checks.symbol").is_some(), "-K09's symbol checks, in the Checks card");
 }
@@ -215,7 +226,7 @@ fn a_connectors_pin_descriptions_are_typed_and_hovered_and_it_is_saved_as_a_type
     assert_eq!(h.get_by_id(row).accesskit_node().value().unwrap_or_default(), "Level signal", "the row shows it");
 
     // Its hover, at the pin itself.
-    let at = |h: &crate::shell::on_the_demo::H, pin: &str| {
+    let at = |h: &H, pin: &str| {
         let of = ecad_model::connectivity::derive::connection_point_positions(&d, page);
         let (_, _, p) = of
             .into_iter()

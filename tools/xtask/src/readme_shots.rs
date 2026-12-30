@@ -1,7 +1,8 @@
 //! `cargo xtask readme-shots [--out <folder>]`: retake the main README's pictures from the demo project. It writes
 //! the demo to a scratch folder (`ecad-demo`), opens it in `ecad-desktop` with agent access on a local port, and
 //! takes each picture over the control channel: the control page as it prints (`ui.render` on paper) first,
-//! then the main window on that page, the panel layout page and the Reports window (`ui.screenshot`). The pictures
+//! then the main window on that page, the panel layout page and the Reports window (`ui.screenshot`). An agent cannot
+//! run a circuit in the window, so the picture of Simulation is taken without one, by a test of `ecad-app`. The pictures
 //! of the 3D panel come from SolidCraft and are not retaken.
 //!
 //! Developer tool only: it builds release binaries, opens a window and changes nothing in the project it writes.
@@ -23,6 +24,8 @@ const SESSION: &str = "0000000000005eed";
 /// The demo's pages the pictures show, by title.
 const CONTROL: &str = "Control";
 const PANEL: &str = "Panel layout +CP1";
+/// The test that takes `simulation.png`.
+const SIMULATION: &str = "child_takes_the_readmes_picture_of_simulation";
 
 /// Run the subcommand with `args` (`--out <folder>`, default `docs/images`).
 pub(crate) fn readme_shots(args: &[String]) -> Result<(), String> {
@@ -33,6 +36,8 @@ pub(crate) fn readme_shots(args: &[String]) -> Result<(), String> {
         _ => return Err("usage: cargo xtask readme-shots [--out <folder>]".into()),
     };
     std::fs::create_dir_all(&out).map_err(|e| format!("{}: {e}", out.display()))?;
+    // The test runs in its package's folder.
+    let out = std::fs::canonicalize(&out).map_err(|e| format!("{}: {e}", out.display()))?;
     run(Command::new(env!("CARGO"))
         .args(["build", "--release", "--package", "ecad-desktop", "--package", "ecad-mcp", "--bin", "ecad-desktop", "--bin", "ecad-demo"])
         .current_dir(&root))?;
@@ -52,7 +57,13 @@ pub(crate) fn readme_shots(args: &[String]) -> Result<(), String> {
     let _ = window.kill();
     let _ = window.wait();
     let _ = std::fs::remove_dir_all(&scratch);
-    for f in taken? {
+    let mut taken = taken?;
+    run(Command::new(env!("CARGO"))
+        .args(["test", "--package", "ecad-app", "--test", "all", SIMULATION, "--", "--ignored", "--nocapture"])
+        .env("ECAD_README_PICTURES", &out)
+        .current_dir(&root))?;
+    taken.push(out.join("simulation.png"));
+    for f in taken {
         println!("readme-shots: wrote {}", f.display());
     }
     Ok(())

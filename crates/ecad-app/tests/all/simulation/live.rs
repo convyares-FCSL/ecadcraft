@@ -11,11 +11,8 @@ use eframe::egui::{Key, Modifiers, PointerButton, pos2};
 use egui_kittest::kittest::Queryable;
 use serde_json::json;
 
-use super::stage::{BREAKER, START, Stage, WIRE};
+use super::stage::{BREAKER, START, STOP, Stage, WIRE};
 use crate::pages::project_panel::{active, doc, head};
-
-/// The middle of the overload relay's contact and of the stop button.
-const STOP: [f64; 2] = [45.0, 225.0];
 
 #[test]
 fn the_pump_of_the_demo_starts_holds_and_stops_by_clicks_on_the_page() {

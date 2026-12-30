@@ -266,12 +266,19 @@ fn the_contacts_reference_to_its_coil_is_clear_of_the_connection_points() {
     let points: Vec<(f64, f64)> =
         ecad_model::connectivity::derive::connection_point_positions(&document, page).into_iter().map(|(_, _, p)| (p.x, p.y)).collect();
     assert!(!points.is_empty(), "the connection points are on the page");
+    // The place of the coil, as it prints beside a contact.
+    let places: std::collections::BTreeSet<String> =
+        ecad_electrical::pages::printed_texts::on_page(&document, page, &ecad_engine::styles::draw::LOOK)
+            .into_iter()
+            .filter(|t| matches!(t.of, ecad_electrical::pages::printed_texts::Of::Part(r, _) if r == rep) && t.text.contains('/'))
+            .map(|t| t.text)
+            .collect();
     let d = h.state().cad.session.doc().unwrap();
     let refs: Vec<(String, ecad_canvas::doc::Entity)> = d
         .model
         .iter()
         .filter_map(|e| match &e.kind {
-            ecad_canvas::doc::EntityKind::Text(t) if t.value.contains('/') && t.value.ends_with("C1") => Some((t.value.clone(), (**e).clone())),
+            ecad_canvas::doc::EntityKind::Text(t) if places.contains(&t.value) => Some((t.value.clone(), (**e).clone())),
             _ => None,
         })
         .collect();

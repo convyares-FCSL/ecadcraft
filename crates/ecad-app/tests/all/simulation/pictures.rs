@@ -50,12 +50,12 @@ impl Stage {
 
     fn control(&mut self) {
         self.page("Control");
-        self.near([20.0, 130.0], [150.0, 285.0]);
+        self.near([20.0, 90.0], [345.0, 288.0]);
     }
 
     fn power(&mut self) {
         self.page("Motor starter");
-        self.near([20.0, 95.0], [150.0, 285.0]);
+        self.near([195.0, 80.0], [295.0, 285.0]);
     }
 }
 
@@ -82,13 +82,13 @@ fn child_takes_the_pictures_of_a_trial() {
     s.power();
     s.take(&to, "06-running-power");
     s.page("Field");
-    s.near([20.0, 150.0], [160.0, 285.0]);
+    s.near([30.0, 150.0], [170.0, 285.0]);
     s.take(&to, "07-running-motor");
     s.control();
-    s.click_with([45.0, 155.0], PointerButton::Secondary);
+    s.click_with(super::stage::COIL, PointerButton::Secondary);
     s.wait(2);
     s.take(&to, "08-right-click");
-    s.click_with([140.0, 140.0], PointerButton::Primary);
+    s.click_with(super::blocks::NOTHING, PointerButton::Primary);
     s.press_ribbon(SimulationRun::Cut);
     let at = s.screen(WIRE);
     s.hover(at);
@@ -99,7 +99,7 @@ fn child_takes_the_pictures_of_a_trial() {
     s.aside();
     s.wait(5);
     s.take(&to, "10-wire-cut");
-    s.click_with([45.0, 155.0], PointerButton::Secondary);
+    s.click_with(super::stage::COIL, PointerButton::Secondary);
     s.wait(2);
     let why = s.h.get_by_label("Why is it off?").rect().center();
     s.hover(why);
@@ -107,7 +107,7 @@ fn child_takes_the_pictures_of_a_trial() {
     s.button(why, PointerButton::Primary, false);
     s.wait(2);
     s.take(&to, "11-why-is-it-off");
-    s.click_with([140.0, 140.0], PointerButton::Primary);
+    s.click_with(super::blocks::NOTHING, PointerButton::Primary);
     s.press_ribbon(SimulationRun::MendAll);
     s.wait(3);
     let at = s.screen(BREAKER);
@@ -118,6 +118,34 @@ fn child_takes_the_pictures_of_a_trial() {
     s.aside();
     s.wait(5);
     s.take(&to, "13-supply-lost");
+}
+
+/// The picture of the main README: the pump running, on the page that starts it.
+#[test]
+#[ignore = "run by `cargo xtask readme-shots`, which sets ECAD_README_PICTURES to a folder"]
+fn child_takes_the_readmes_picture_of_simulation() {
+    let Some(to) = std::env::var_os("ECAD_README_PICTURES").map(std::path::PathBuf::from) else { return };
+    ecad_app::canvas::register_sheet_faces();
+    let mut s = Stage::new(Theme::DARK);
+    // The stage leaves an edge round the window, which is cut off.
+    let edge = 8.0;
+    let window = eframe::egui::Rect::from_min_size(eframe::egui::pos2(edge, edge), eframe::egui::vec2(1975.0, 1039.0));
+    s.h.set_size(window.max.to_vec2() + eframe::egui::Vec2::splat(edge));
+    s.page("Control");
+    s.enter();
+    // The demo says what supply comes in.
+    s.press_ribbon(SimulationRun::Run);
+    s.press_ribbon(SimulationRun::AllOn);
+    let motor = s.pin_of("Field", "M01");
+    s.click_with([motor[0], motor[1] - 10.0], PointerButton::Secondary);
+    s.wait(1);
+    s.tick("Watch");
+    s.h.key_press(eframe::egui::Key::Escape);
+    s.start_pump();
+    s.wait(10);
+    let to = to.join("simulation.png");
+    let whole = shot(&s.h, &s.deltas, &to).expect("a graphics adapter, also one in software");
+    ecad_canvas::view::control::save_picture(&whole.region(&window, None), &to).unwrap();
 }
 
 /// With the ratings typed that the demo leaves out, the motor's too high for its breaker.
@@ -285,7 +313,7 @@ fn child_takes_the_pictures_of_the_graph() {
         s.take(&to, &format!("60-graph-empty-{name}"));
         s.run_fed();
         s.add_to_graph(START, "Graph: on or off");
-        s.click_with(super::graph::COIL, PointerButton::Secondary);
+        s.click_with(super::stage::COIL, PointerButton::Secondary);
         s.wait(2);
         s.take(&to, &format!("61-add-to-graph-{name}"));
         s.tick("Graph: on or off");
@@ -386,7 +414,8 @@ impl Stage {
     fn pin_of(&mut self, page: &str, tag: &str) -> [f64; 2] {
         let page = self.page(page);
         let d = crate::pages::project_panel::doc(&mut self.h);
-        let device = *d.devices().keys().find(|c| ecad_electrical::devices::tags::tag_shown_of(&d, **c).is_some_and(|t| t.ends_with(tag))).unwrap();
+        // The whole tag: the slot -N11S01 ends as the button -S01 does.
+        let device = d.components_tagged(&format!("-{tag}"))[0];
         let points = d.connection_points_of(device);
         let at: Vec<_> = points.filter_map(|(t, _)| ecad_model::connectivity::derive::connection_point_position(&d, page, t)).collect();
         let n = at.len() as f64;
@@ -477,7 +506,7 @@ fn child_takes_the_pictures_of_the_graph_after_stop() {
         s.enter();
         s.run_fed();
         s.add_to_graph(START, "Graph: on or off");
-        s.add_to_graph(super::graph::COIL, "Graph: on or off");
+        s.add_to_graph(super::stage::COIL, "Graph: on or off");
         s.wait(10);
         s.click(START);
         s.wait(35);
@@ -523,11 +552,11 @@ fn child_takes_the_pictures_of_the_cards() {
         s.take(&to, &format!("90-right-after-run-{name}"));
         s.press_ribbon(SimulationRun::Stop);
         s.page("Control");
-        s.click_with(super::graph::COIL, PointerButton::Secondary);
+        s.click_with(super::stage::COIL, PointerButton::Secondary);
         s.wait(2);
         s.tick("Watch");
         s.take(&to, &format!("91-right-click-before-run-{name}"));
-        s.frame([32.0, 262.0], [58.0, 194.0]);
+        s.frame_the_buttons();
         s.tick("Operate");
         s.take(&to, &format!("92-several-before-run-{name}"));
         s.h.key_press(eframe::egui::Key::Escape);
@@ -552,7 +581,7 @@ fn child_takes_the_pictures_of_the_cards() {
         s.take(&to, &format!("95-motor-watched-from-control-{name}"));
         s.control();
         s.take(&to, &format!("96-control-started-near-{name}"));
-        let stop = s.screen([45.0, 225.0]);
+        let stop = s.screen(super::stage::STOP);
         s.hover(stop);
         s.button(stop, PointerButton::Primary, true);
         s.wait(3);
@@ -713,7 +742,7 @@ fn child_takes_the_pictures_of_two_supplies_and_breakers_off() {
         s.wait(3);
         s.take(&to, &format!("128-two-supplies-everything-off-{name}"));
         s.page("Control");
-        s.click_with(super::graph::COIL, PointerButton::Secondary);
+        s.click_with(super::stage::COIL, PointerButton::Secondary);
         s.wait(1);
         s.h.get_by_label("Why is it off?").click();
         s.wait(1);
@@ -762,7 +791,8 @@ fn child_takes_the_pictures_in_german() {
 
 /// The Script card as it is built up, run and followed.
 fn pictures_of_the_blocks(to: &Path, theme: Theme, word: &str) {
-    use super::blocks::{COIL, NOTHING, eight};
+    use super::blocks::{NOTHING, eight};
+    use super::stage::COIL;
     let name = |of: &str| format!("{of}-{word}");
     let mut s = Stage::with_steps(theme, &json!([]));
     s.control();
