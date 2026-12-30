@@ -18,6 +18,11 @@ shows the state of the link. The card's **i**, or **About the link** in the ribb
 There is one, for all your projects: `ECADCraft\3D link` in your home folder (`C:\Users\<you>\ECADCraft\3D link` on Windows).
 ECAD makes it when you first open **Panels ▸ 3D** and never deletes it.
 
+**Another folder,** on another drive for example: **Settings ▸ Projects and copies ▸ 3D link**. It is used at once, for all your projects, and
+kept for this computer; **Use ECAD's folder** goes back to the one in your home folder. SolidCraft has to approve the new one:
+remove the ECAD plugin there, install it again and restart SolidCraft. What is in the folder before stays there, so export each panel
+again.
+
 - **Approve it once in SolidCraft**, when you install the plugin. **Copy**, behind the card's **i**, puts its path on the clipboard. A new
   project needs no new approval. To approve another folder, [install the plugin afresh](#install-the-plugin).
 - Each project has a subfolder of its own, named for its title and part of its id (`Pump station 0a1b2c3d4e5f`). Two projects of the same

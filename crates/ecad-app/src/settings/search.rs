@@ -75,6 +75,7 @@ fn own_rows() -> Vec<(&'static str, Section)> {
         (tr!("shell.home.new_projects"), Section::Projects),
         (tr!("settings.projects.daily_copies"), Section::Projects),
         (tr!("settings.projects.days_kept"), Section::Projects),
+        (tr!("panels.update_3d.link"), Section::Projects),
     ]);
     // Each theme is found by its name.
     rows.extend(ecad_widgets::Theme::all().map(|theme| (crate::shell::theme::name(theme), Section::Display)));

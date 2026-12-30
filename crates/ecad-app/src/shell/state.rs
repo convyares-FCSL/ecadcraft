@@ -490,6 +490,8 @@ pub struct ShellState {
     pub copies_kept: u16,
     /// The folder of the daily copies; empty for ECAD's own.
     pub copies_folder: String,
+    /// The folder for the 3D link (Settings ▸ Projects and copies), per computer; empty for the one in the home folder.
+    pub link_folder: String,
     /// The supply last given for a trial of a circuit, offered for the next project.
     pub simulated_supply: String,
     /// The Library shows the symbol builder (its tool strip, and the 380 px right
@@ -561,6 +563,7 @@ impl Default for ShellState {
             projects_folder: String::new(),
             copies_kept: ecad_engine::copies::DAYS,
             copies_folder: String::new(),
+            link_folder: String::new(),
             simulated_supply: crate::simulation::FIRST_SUPPLY.to_string(),
             builder: false,
             review: false,
