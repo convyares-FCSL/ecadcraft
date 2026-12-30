@@ -341,6 +341,9 @@ pub(crate) struct NewProject {
     pub(crate) standard: Option<String>,
     /// The sample it starts from.
     pub(crate) sample: Option<PathBuf>,
+    /// What its title block says of it, and the language its drawings print in when it is not the standard's or the sample's.
+    pub(crate) facts: crate::shell::home::NewFacts,
+    pub(crate) language: Option<ecad_model::Language>,
 }
 
 /// What follows the close that New or Open started.
@@ -354,6 +357,8 @@ pub enum AfterClose {
     Sample,
     /// Open the kept work of a project that never had a file: its journal in the settings folder.
     Unfiled(PathBuf),
+    /// Call the project in the file `path` `name`, and open it again.
+    Rename { path: String, name: String },
 }
 
 /// The ECAD command field.

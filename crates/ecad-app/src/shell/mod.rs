@@ -770,6 +770,7 @@ impl App {
         crate::settings::show(self, ui);
         self.follow_recents(ui.ctx());
         home::new_dialog(self, ui.ctx());
+        home::rename_dialog(self, ui.ctx());
         keys::function_keys(self, ui.ctx());
         // With no project open only the title bar and Home show.
         if !self.project_open() {
@@ -780,7 +781,7 @@ impl App {
         // Home over the project: the workspace is drawn under it and takes no keys.
         let home = self.shell.home.open;
         if home {
-            let asking = self.shell.home.new.is_some() || self.shell.settings_open || self.files.dialog.is_some();
+            let asking = self.shell.home.new.is_some() || self.shell.home.rename.is_some() || self.shell.settings_open || self.files.dialog.is_some();
             if !asking && crate::shell::keys::take_escape(ui.ctx()) {
                 self.shell.home.open = false;
             }

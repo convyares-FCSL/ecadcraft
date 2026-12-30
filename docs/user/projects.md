@@ -9,7 +9,7 @@ history. ECAD has one project open at a time.
 file starts here). With a project open, the house button in the title bar shows it over the workspace, and
 its cross, Esc or the house button again goes back.
 
-- **Search projects** (top right) narrows the list by name or folder.
+- **Search projects** (top right) narrows the list by name, folder, project number or customer.
 - **Side list**: **New project** and **Open project…**; then **Recent**, **Samples**, **What's new** (this release's changes,
   area by area) and **Help**; at the foot **Settings**, **Report a problem…**
   ([Quick start](quick-start.md#reporting-a-problem)) and **About ECAD** (the version, the language shown, the standard and the
@@ -32,19 +32,28 @@ drawing engine uses them for (command list, polar tracking, dynamic input).
 ### Recent
 
 The projects you made, opened or saved on this computer, the one last worked on first. Each row has a small picture, the name,
-the folder, and when you last worked on it, in your own time (`Today 08:10`, `30-Nov-2026 14:20`). Opening a project to look at
+the folder, the project number and customer, the latest revision issued (**no revision** when none was), and when you last worked on it, in your own time (`Today 08:10`, `30-Nov-2026 14:20`). Opening a project to look at
 it does not change that time; changing something in it does.
 
 - **A click** picks a project, and its card at the right shows a large picture of **the page it was left on**, how many pages it
   has, and its checks as they were then. **A double click** opens it. It opens at that page.
 - **Carry on drawing** opens the project, or goes back to it when it is open. **Open at its checks** opens it at
   Release ▸ Checks.
+- **Rename…** gives the project another name. A project is called what its file is, so the file gets the name too, in the folder it
+  is in. The star and the picture stay. An open project is closed for it and opens again. ECAD refuses a name that is taken, a project
+  that is open in another window, and one with work that is not in its file yet: open that one first. The
+  [daily copies](recovery.md#daily-copies) made under the old name are not offered for the new one.
+- **Project properties** opens the project at **Settings ▸ Project info**: its title, number, customer and the rest.
+- **A right-click** on a row has these too.
 - **The star** keeps a project at the top. Fifty projects are listed; when there are more, the oldest without a star goes.
 - **Show in its folder** opens the folder of the file. **Take off this list** takes the project and its picture off Home. The
   project itself is not touched.
 - **File not found:** the file was moved or renamed, or its drive is away. **Find the file…** lets you show ECAD where it is now;
   ECAD looks whether it holds the same project, and the star and the picture stay with it. A file that holds another project is
   refused. When ECAD has [daily copies](recovery.md#daily-copies) of it, **Open a daily copy…** shows them.
+- **Tidy the list…**, under the list, looks for the file of every project on it. It names those whose file is not there and, after
+  **Are you sure?**, takes them off the list with their pictures. A project on a drive that is not connected counts too, so connect
+  the drive first to keep it. A project whose drive does not answer stays, and no project file is touched.
 - **Work to put back:** ECAD stopped, for example in a power cut, before all your work on a project was in its file. A line above
   the list names it, and **Open it** puts back what was kept ([Recovery](recovery.md)). When some of it cannot be read, the line
   says so, and opening the project says what was put back.
@@ -54,12 +63,12 @@ it does not change that time; changing something in it does.
   **Are you sure?**: it is not offered again. The cross at the end closes the line until ECAD next starts.
 
 The list and the pictures are kept with ECAD's own settings on this computer, never in a project file: the pictures are in
-`pictures` in the settings folder, which only you can read. Home opens no project to draw them, so a picture is of the last time
-the project was open here.
+`pictures` in the settings folder, which only you can read. Home opens no project to draw them, so a picture, a project number, a
+customer and a revision are as they were the last time the project was open here. A project not opened since ECAD notes them shows none.
 
 ### Samples
 
-Example projects that come with ECAD. When there are none on this computer, the view says so.
+Example projects that come with ECAD: for now the demo, a small control panel. When there are none on this computer, the view says so.
 
 - **Open** shows the sample to look round in. It is read-only: nothing in it changes, and the window says it is a sample.
 - **Use** makes a project of your own from it. It asks a name and a folder, as New project does, and opens the new project. That
@@ -75,7 +84,7 @@ and **Settings**.
 
 | Item | Does |
 | --- | --- |
-| **New project** | Asks a **Name** and a **Folder**, then makes the project and its file there, *name*`.ecadproj`, on **Create** or Enter in the name. Left as the dialog offers it, the project gets its file at the first change ([Saving](saving.md#a-new-project)). A name that is taken gets a number (`Panel 2.ecadproj`); the folder offered is the one in **Settings ▸ Projects and copies**. **Standard**: the built-in IEC, or a copy of another project's standard (pick its `.ecadproj` file; the copy is the new project's first change, and brings the company's incoming supply with it: [Wires](wires.md), "The potentials table"). An open project is closed first, as **Close project** does. **Language** and templates cannot be chosen here yet |
+| **New project** | Asks a **Name** and a **Folder**, then makes the project and its file there, *name*`.ecadproj`, on **Create** or Enter in the name. Left as the dialog offers it, the project gets its file at the first change ([Saving](saving.md#a-new-project)). A name that is taken gets a number (`Panel 2.ecadproj`); the folder offered is the one in **Settings ▸ Projects and copies**. **Standard**: the built-in IEC, or a copy of another project's standard (pick its `.ecadproj` file; the copy is the new project's first change, and brings the company's incoming supply with it: [Wires](wires.md), "The potentials table"). **Drawings in** is the language printed on the pages ([Drawing language](pages.md#drawing-language)): English, German or French, or the one that comes with the other project's standard or the sample. It has nothing to do with the language ECAD is shown in. **Project number**, and under **More** the customer, site, company, drawing number and **Drawn by**, go into the title block; each can be left blank and typed later in **Settings ▸ Project info**, and **Drawn by** is of the first revision, in Release ▸ Revisions. An open project is closed first, as **Close project** does |
 | **Open project…** | Shows the system's Open dialog; the open project stays open until you choose a file, and is then closed first. **Cancel** keeps it. The file is read in the background: Home says **Opening** and its name until it is open, and the window stays responsive |
 | **Save As…** | Shows the system's Save dialog (it can make a new folder and asks before replacing a file) and makes the new file while you go on drawing. The bottom bar says **Copying to** and the name, then **Saved as** and the name; from then on you are in the new file. What you draw while it copies goes into the new file; the old one stays as it was when you chose Save As. See [Saving](saving.md), "A copy" |
 | **Close project** | Writes what is left into the file and closes, with nothing to answer. Home shows again |

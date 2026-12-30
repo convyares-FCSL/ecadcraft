@@ -67,7 +67,7 @@ pub fn look(a: &Ask) -> Found {
 }
 
 /// The work in the journal at `path`; `None` when there is none, or it has only its first line.
-fn work_in(path: &Path) -> Option<Work> {
+pub(super) fn work_in(path: &Path) -> Option<Work> {
     let len = disk::len(path).ok()?;
     let head = disk::read_up_to(path, len.min(4096)).ok()?;
     if head.iter().all(|b| *b == 0) {

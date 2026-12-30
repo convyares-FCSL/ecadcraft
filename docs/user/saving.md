@@ -16,10 +16,10 @@ save, also when you close. This guide says how your work is kept and how to get 
 
 ### A new project
 
-- **New project left as its dialog offers it** (name, folder and standard) has no file until you change something. The first
+- **New project left as its dialog offers it** (nothing typed or chosen) has no file until you change something. The first
   change makes `Untitled.ecadproj` in the folder for new projects, and the bottom bar says its name. Close it unchanged and it
   leaves nothing.
-- **One you give a name, another folder or another project's standard**, and one made from a sample, has its file at once.
+- **One you give anything in the dialog**, such as a name, a project number or a language, and one made from a sample, has its file at once.
 - A name that is taken gets a number, `Untitled 2.ecadproj`. No file is ever replaced.
 
 ## The save state
