@@ -23,9 +23,10 @@ pub(crate) fn wire_from(doc: &Document, w: WireId, t: ConnectionPointId) -> Stri
     ecad_model::connectivity::wiring::own_number(doc, w).map_or_else(|| format!("wire to {}", point_words(doc, far)), |n| format!("wire {n}"))
 }
 
-/// The number a person knows wire `w` by: its net's, else its own; `None` when it has neither.
+/// The number a sentence names wire `w` by: its net's, else its own (a cable's core, when cores are not numbered); `None`
+/// when it has neither. What a page or a list shows of a core is [`ecad_model::connectivity::wiring::own_number`].
 pub fn number_known(doc: &Document, w: WireId) -> Option<String> {
-    ecad_model::connectivity::wiring::wire_number(doc, w).or_else(|| ecad_model::connectivity::wiring::own_number(doc, w).map(str::to_string))
+    ecad_model::connectivity::wiring::wire_number(doc, w).or_else(|| doc.wires().get(&w)?.number_text().map(str::to_string))
 }
 
 /// The wire `text` names: an ID, or the number the app prints for it, through the index of numbers.

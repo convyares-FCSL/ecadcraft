@@ -5,8 +5,8 @@ use serde_json::{Value, json};
 
 use crate::common::{H, id};
 
-/// Every place a number of core `w` is shown: the label on its line, the wire list, the cable's cores, Properties' name for it,
-/// what hovering it says and a rating's row. Kept and built afresh alike.
+/// Every place a number of core `w` is shown: the label on its line, the wire list, the cable's cores, its own as Properties
+/// has it, what hovering it says and a rating's row. Kept and built afresh alike.
 fn shown(h: &mut H, w: WireId, page: ecad_model::PageId) -> [Option<String>; 6] {
     let core = |v: &Value| v["cores"][0]["wire_number"].as_str().map(str::to_string);
     let cable = h.doc().cables_of(w)[0].hex();
@@ -22,7 +22,7 @@ fn shown(h: &mut H, w: WireId, page: ecad_model::PageId) -> [Option<String>; 6] 
             ecad_model::connectivity::wiring::wire_number(&doc, w),
             list,
             core(&cores),
-            ecad_electrical::wires::words::number_known(&doc, w),
+            ecad_model::connectivity::wiring::own_number(&doc, w).map(str::to_string),
             hover.contains("HAND").then(|| "HAND".to_string()),
             rated.contains("HAND").then(|| "HAND".to_string()),
         ]

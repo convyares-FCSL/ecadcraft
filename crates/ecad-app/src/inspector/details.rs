@@ -231,7 +231,7 @@ fn goes(doc: &Document, points: &[ConnectionPointId], deps: &mut BTreeSet<Object
     let (mut numbers, mut far): (Vec<String>, Vec<ConnectionPointId>) = (Vec::new(), Vec::new());
     for w in points.iter().flat_map(|t| doc.ends_at(*t)).map(|(w, _)| w) {
         deps.insert(ObjectRef::Wire(w));
-        numbers.extend(ecad_electrical::wires::words::number_known(doc, w));
+        numbers.extend(ecad_model::connectivity::wiring::wire_number(doc, w));
         far.extend(doc.wires().get(&w).into_iter().flat_map(|x| x.ends));
     }
     let tagged = |t: &ConnectionPointId| {
