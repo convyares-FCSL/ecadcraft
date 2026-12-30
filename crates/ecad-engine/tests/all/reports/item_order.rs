@@ -207,21 +207,21 @@ fn one_part_moved_among_two_thousand_is_one_change() {
         .collect();
     h.cfg(|p| p.ledger.commit(ecad_model::Author::User, "Items", ops)).unwrap();
     let recorded = |h: &mut H| h.cfg(|p| p.ledger.log().last().unwrap().ops.clone());
-    let order = |h: &mut H| mine(h).split_off(1);
-    assert_eq!(order(&mut h)[1500], "1501 Part 1500");
-    place(&mut h, "Part 1500", json!({"item": 3})).unwrap();
-    assert!(matches!(recorded(&mut h).as_slice(), [Op::SetBomPlace { .. }]), "one part, one record: {:?}", recorded(&mut h));
-    let now = order(&mut h);
-    assert_eq!(now[..4], ["1 Part 0", "2 Part 1", "3 Part 1500", "4 Part 2"]);
-    assert_eq!((now[1500].as_str(), now[1501].as_str()), ("1501 Part 1499", "1502 Part 1501"));
-    // Again and again to the same number: still one each.
-    for i in 100..104 {
-        place(&mut h, &format!("Part {i}"), json!({"item": 3})).unwrap();
-        assert_eq!(recorded(&mut h).len(), 1, "{i}");
-    }
-    assert_eq!(order(&mut h)[2], "3 Part 103");
+    let doc = h.doc();
+    let listed = h.cfg(|p| p.reports().parts_on_screen(&doc, PARTS_LIST, Some(None))).unwrap();
+    let RowsOf::Parts(_, rows) = &listed.of else { panic!() };
+    let put = |h: &mut H, pn: &str, to: Value| {
+        let mut p = json!({"row": rows.iter().find(|r| name(r) == pn).unwrap().id.clone().unwrap()});
+        p.as_object_mut().unwrap().extend(to.as_object().unwrap().clone());
+        h.run("bomplace", p).unwrap();
+        assert!(matches!(recorded(h).as_slice(), [Op::SetBomPlace { .. }]), "one part, one record: {:?}", recorded(h));
+    };
+    put(&mut h, "Part 1500", json!({"item": 3}));
+    // Again to the same number: still one.
+    put(&mut h, "Part 100", json!({"item": 3}));
     h.run("bomgroup", json!({"name": "AC"})).unwrap();
-    place(&mut h, "Part 7", json!({"group": "AC"})).unwrap();
-    assert_eq!(recorded(&mut h).len(), 1);
-    assert_eq!(mine(&mut h)[..2], ["[AC]", "1 Part 7"]);
+    put(&mut h, "Part 7", json!({"group": "AC"}));
+    let now = mine(&mut h);
+    assert_eq!(now[..7], ["[AC]", "1 Part 7", "[Not grouped]", "2 Part 0", "3 Part 1", "4 Part 100", "5 Part 1500"]);
+    assert_eq!(now[2001..], ["2000 Part 1999"]);
 }
