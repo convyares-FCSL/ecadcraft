@@ -614,9 +614,9 @@ pub fn components(ui: &mut Ui, state: &mut Showcase) {
             Pick { name: "pick.2".into(), title: "-A20".into(), kind: "IM".into(), line: "+FIELD".into() },
         ];
         let add = Pick { name: "pick.add".into(), title: crate::i18n::t(ui.ctx(), "Add").to_string(), ..Pick::default() };
-        let _ = strip::picker(ui, egui::Id::unique("ecad.showcase.picker"), &picks, Some(0), &add, true, arrows);
+        let _ = strip::picker(ui, egui::Id::unique("ecad.showcase.picker"), &picks, Some(0), &add, true, arrows, &mut |_, _| {});
         ui.add_space(space::S);
-        let (go_to, make) = (crate::i18n::t(ui.ctx(), "Go to its page").to_string(), crate::i18n::t(ui.ctx(), "Make its page").to_string());
+        let (go_to, make) = (crate::i18n::t(ui.ctx(), "Go to its page").to_string(), crate::i18n::t(ui.ctx(), "Add to project").to_string());
         let tile = |name: &str, head: &str, title: &str, line: &str, kind: &str, marks: Vec<Mark>, go: Option<GoKind>| Tile {
             go_tip: match go {
                 Some(GoKind::GoTo) => go_to.clone(),
@@ -659,7 +659,7 @@ pub fn components(ui: &mut Ui, state: &mut Showcase) {
             ),
             tile("tile.3", crate::i18n::t(ui.ctx(), "Slot 3"), "", "", "", Vec::new(), None),
         ];
-        let _ = strip::show(ui, egui::Id::unique("ecad.showcase.strip"), &tiles, Some(0), 1, arrows);
+        let _ = strip::show(ui, egui::Id::unique("ecad.showcase.strip"), &tiles, Some(0), 1, arrows, &mut |_, _| {});
     }
     ui.add_space(space::M);
     // The pager of a list too long for its room, and the work-in-progress watermark over what has no data yet.

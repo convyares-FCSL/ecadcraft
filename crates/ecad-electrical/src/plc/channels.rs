@@ -594,7 +594,7 @@ pub(crate) fn landing_role(s: &Starter) -> Option<ChannelRole> {
 
 /// Whether the wire crossed at `m` runs mostly down from the crossing (pack re-run, bug 8): its
 /// route reaches further below than above. A cell on such a wire is turned over, its frame and
-/// texts above its points and clear of the wire, as Make Slot Page draws outputs.
+/// texts above its points and clear of the wire, as a page of the slot draws outputs.
 fn runs_down(doc: &Document, m: &crate::cables::slash::Crossing) -> bool {
     let Some(v) = doc.routes().get(&m.route).map(|r| &r.points) else { return false };
     let up = v.iter().map(|p| p.y - m.at.y).fold(0.0, f64::max);

@@ -114,6 +114,8 @@ pub struct AddPage {
     pub suggested: String,
     pub error: Option<String>,
     pub read_only: bool,
+    /// The page is shown once it is made.
+    pub then_go: bool,
 }
 
 /// What the dialog asks the app to do.
@@ -145,6 +147,7 @@ impl AddPage {
             suggested: String::new(),
             error: None,
             read_only,
+            then_go: false,
         }
     }
 
@@ -340,10 +343,13 @@ impl crate::shell::app::App {
             Some(Out::Renumber) => self.add_page_number(),
             Some(Out::Cancel) => self.dialogs.add_page = None,
             Some(Out::Add) => match self.add_page_run() {
-                Ok(line) => {
-                    self.dialogs.add_page = None;
+                Ok((line, made)) => {
+                    let then_go = self.dialogs.add_page.take().is_some_and(|d| d.then_go);
                     self.cad.session.echo(line);
                     self.refresh_panel();
+                    if let Some(page) = made.filter(|_| then_go) {
+                        self.go_to_plc(page, None);
+                    }
                 }
                 Err(e) => {
                     if let Some(d) = self.dialogs.add_page.as_mut() {
@@ -356,9 +362,9 @@ impl crate::shell::app::App {
     }
 
     /// Run the dialog's commands: a new folder and its start when asked for, then the page.
-    /// Returns the line that says what was added.
-    fn add_page_run(&mut self) -> Result<String, crate::AppError> {
-        let Some(d) = self.dialogs.add_page.clone() else { return Ok(String::new()) };
+    /// Returns the line that says what was added, and the page.
+    fn add_page_run(&mut self) -> Result<(String, Option<ecad_model::PageId>), crate::AppError> {
+        let Some(d) = self.dialogs.add_page.clone() else { return Ok((String::new(), None)) };
         let offer = d.chosen();
         // How the BOM is made is the project's: its own step, before the page.
         if d.lists_parts()
@@ -395,7 +401,9 @@ impl crate::shell::app::App {
             v["number"] = serde_json::json!(number);
         }
         let res = self.run_value("newpage", v)?;
-        let shown = ecad_engine::commands::reply::new_page(&res).map(|r| r.number).unwrap_or_default();
-        Ok(tr!("shell.new_page.added_page_number_name", number = shown, name = offer.label().to_string()))
+        let made = ecad_engine::commands::reply::new_page(&res);
+        let page = made.as_ref().map(|r| r.page);
+        let shown = made.map(|r| r.number).unwrap_or_default();
+        Ok((tr!("shell.new_page.added_page_number_name", number = shown, name = offer.label().to_string()), page))
     }
 }

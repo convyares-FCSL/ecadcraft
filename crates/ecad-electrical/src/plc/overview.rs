@@ -321,6 +321,19 @@ pub(crate) fn what_words(slot: &SlotData) -> String {
     }
 }
 
+/// Whether a page shows slot `slot`: one of its channels, or for a slot without any, its symbol.
+pub fn is_drawn(doc: &Document, slot: &SlotData) -> bool {
+    if slot.has_channels { slot.chans.values().any(|c| !c.cells.is_empty()) } else { !pages_of(doc, slot.id).is_empty() }
+}
+
+/// The slots of a chip, in the order of its tiles.
+pub fn chip_slots(plc: &Plc, chip: &Chip) -> Vec<DeviceId> {
+    match chip {
+        Chip::Node(r, _) => plc.slots_of(*r).into_iter().map(|s| s.id).collect(),
+        Chip::NoNode(_) => plc.no_node_by_tag(),
+    }
+}
+
 /// The tile of slot `slot` at its number.
 pub fn slot_tile(doc: &Document, plc: &Plc, slot: &SlotData, head: String) -> Tile {
     let (checks, checked) = checks_of(plc, slot.id);
@@ -340,7 +353,7 @@ pub fn slot_tile(doc: &Document, plc: &Plc, slot: &SlotData, head: String) -> Ti
         checks,
         place,
         go,
-        drawn: if slot.has_channels { slot.chans.values().any(|c| !c.cells.is_empty()) } else { !pages_of(doc, slot.id).is_empty() },
+        drawn: is_drawn(doc, slot),
         kind_words: slot.kind.english(),
         kind_said: slot.kind.clone(),
         title: slot.description.clone().unwrap_or_else(|| match slot.ty {

@@ -123,7 +123,7 @@ fn an_io_list_is_imported_from_the_plc_list_with_the_slot_it_describes() {
     h.state_mut().show_project_tab(ListsView::Plc);
     h.run_steps(6);
     let (before, at) = (doc(&mut h), head(&mut h));
-    ribbon(&mut h, "Import I/O list");
+    crate::shell::on_the_demo::in_plc(&mut h, "Slot", "Import");
     let rows = "Slot;Channel;Type;Address;Tag;Description;PLC variable;Wire colour\n\
                 5;0;DI;;B51;Tank full;Tank_Full;BU\n5;1;DI;;B52;Tank empty;Tank_Empty;BU\n5;2;DI;;;Door shut;Door_Shut;BU\n\
                 5;40;DI;;B53;;;BU\n9;0;;;B54;No type given;;\n;;;%I900.0;B55;Not in this PLC;;\n";

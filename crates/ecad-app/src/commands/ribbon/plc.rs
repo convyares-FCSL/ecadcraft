@@ -1,8 +1,9 @@
 //! PLC's tabs: Slots, I/O list and Network.
 
-use super::lists::{DATA, DUPLICATE_ROW, EXPORT, GO_TO, ON_PANEL, REPORT_GROUP, REPORT_UPDATE, SHOW_COLUMNS};
+use super::lists::{DATA, EXPORT, GO_TO, LABELS, ON_PANEL, REPORT_GROUP, REPORT_UPDATE, SHOW_COLUMNS};
 use super::*;
 use crate::commands::reach::{self, Reach};
+use crate::plc::menu::PlcDo;
 use ecad_electrical::lists::columns::ListKind;
 
 /// What a PLC ribbon button does.
@@ -14,11 +15,12 @@ pub enum PlcRun {
     Addresses,
     /// Add a slot in the node's first free place, from the catalogue.
     AddSlot,
-    /// Draw the picked slot on a page of its own, and go to the page it is drawn on.
-    MakePage,
-    GoPage,
-    /// Fill tags and descriptions from an I/O list file.
-    ImportIo,
+    /// What its right-click menu does too, to the node in view.
+    Node(PlcDo),
+    /// The same, to the slots picked.
+    Slot(PlcDo),
+    /// Fill PLC variables and descriptions from a tag table of the PLC project.
+    ImportVariables,
     /// Write the tag table for the PLC project.
     ExportVariables,
     /// Make PLC variables for the picked slot's channels.
@@ -41,9 +43,13 @@ impl PlcRun {
             PlcRun::AddNode => Command("plcadd"),
             PlcRun::Addresses => Command("plcaddress"),
             PlcRun::AddSlot => Command("plcadd"),
-            PlcRun::MakePage => Command("plcpage"),
-            PlcRun::GoPage => Window(reach::GO_TO),
-            PlcRun::ImportIo => Command("plcimport"),
+            PlcRun::Node(PlcDo::AddToProject) => Command("newpage"),
+            PlcRun::Slot(PlcDo::AddToProject) => Command("plcpage"),
+            PlcRun::Node(PlcDo::GoTo) | PlcRun::Slot(PlcDo::GoTo) => Window(reach::GO_TO),
+            PlcRun::Node(PlcDo::Properties) | PlcRun::Slot(PlcDo::Properties) => Command("setprop"),
+            PlcRun::Node(PlcDo::Duplicate) | PlcRun::Slot(PlcDo::Duplicate) => Command("ecadduplicate"),
+            PlcRun::Node(PlcDo::Delete) | PlcRun::Slot(PlcDo::Delete) => Command("ecaddelete"),
+            PlcRun::ImportVariables => Command("plcimport"),
             PlcRun::ExportVariables => Command("plcexport"),
             PlcRun::MakeVariables => Command("plcmakevariables"),
             PlcRun::NotUsed => Command("plcchannel"),
@@ -65,8 +71,11 @@ pub(super) fn groups(tab: Tab) -> &'static [Group] {
 /// Every tab's groups.
 pub(crate) const TABS: &[&[Group]] = &[PLC, IO_LIST, NETWORK];
 
+/// An I/O list from a file.
+const IMPORT_IO: Button = b("Import", Icon::Folder, None, Run::Shell(ShellRun::ImportList(ListKind::Io)));
+
 /// An I/O list comes in here as well as going out.
-const IO_DATA: Group = g("Data", 2, &[b("Import I/O list", Icon::Folder, None, Run::Shell(ShellRun::ImportList(ListKind::Io))), EXPORT], &[]);
+const IO_DATA: Group = g("Data", 2, &[IMPORT_IO, EXPORT], &[]);
 
 /// PLC ▸ I/O list: [`PLAIN`], and an I/O list comes in here too.
 const IO_LIST: &[Group] = &[GO_TO, SHOW_COLUMNS, IO_DATA, REPORT_GROUP];
@@ -74,27 +83,36 @@ const IO_LIST: &[Group] = &[GO_TO, SHOW_COLUMNS, IO_DATA, REPORT_GROUP];
 /// [`IO_LIST`] once a page shows the list.
 pub const IO_LIST_ON_PAGE: &[Group] = &[GO_TO, SHOW_COLUMNS, IO_DATA, REPORT_UPDATE];
 
-/// PLC: the node, its slots, their channels, the PLC project's tags, then the tables' own.
+/// PLC: the node, with the PLC variables of its CPU; its slots, with the I/O list; their channels; then the tables' own.
 const PLC: &[Group] = &[
     g(
         "Node",
         6,
         &[
             b("Add node", Icon::Plus, None, Run::Shell(ShellRun::Plc(PlcRun::AddNode))),
-            b("Addresses", Icon::Number, None, Run::Shell(ShellRun::Plc(PlcRun::Addresses))),
+            b("Duplicate", Icon::Duplicate, Some("action.duplicate"), Run::Shell(ShellRun::Plc(PlcRun::Node(PlcDo::Duplicate)))),
+            b("Delete", Icon::Delete, None, Run::Shell(ShellRun::Plc(PlcRun::Node(PlcDo::Delete)))),
+            b("Add to project", Icon::NewPage, None, Run::Shell(ShellRun::Plc(PlcRun::Node(PlcDo::AddToProject)))),
+            b("Go to", Icon::GoTo, None, Run::Shell(ShellRun::Plc(PlcRun::Node(PlcDo::GoTo)))),
+            b("Import", Icon::Folder, None, Run::Shell(ShellRun::Plc(PlcRun::ImportVariables))),
+            b("Export", Icon::Share, None, Run::Shell(ShellRun::Plc(PlcRun::ExportVariables))),
+            // Properties of the node has them too.
+            more("Addresses", Icon::Number, Run::Shell(ShellRun::Plc(PlcRun::Addresses))),
         ],
         &[],
     ),
     g(
-        "Slots",
+        "Slot",
         5,
         &[
             b("Add slot", Icon::Plus, None, Run::Shell(ShellRun::Plc(PlcRun::AddSlot))),
-            b("Make its page", Icon::NewPage, None, Run::Shell(ShellRun::Plc(PlcRun::MakePage))),
-            b("Go to its page", Icon::GoTo, None, Run::Shell(ShellRun::Plc(PlcRun::GoPage))),
-            // The node or the slot picked. Del is left out: with a channel picked it would take the whole slot.
-            in_panel(DUPLICATE_ROW),
-            more("Delete", Icon::Delete, Run::Shell(ShellRun::Row(RowRun::Delete))),
+            b("Duplicate", Icon::Duplicate, Some("action.duplicate"), Run::Shell(ShellRun::Plc(PlcRun::Slot(PlcDo::Duplicate)))),
+            // Del is left out: with a channel picked it would take the whole slot.
+            b("Delete", Icon::Delete, None, Run::Shell(ShellRun::Plc(PlcRun::Slot(PlcDo::Delete)))),
+            b("Add to project", Icon::NewPage, None, Run::Shell(ShellRun::Plc(PlcRun::Slot(PlcDo::AddToProject)))),
+            b("Go to", Icon::GoTo, None, Run::Shell(ShellRun::Plc(PlcRun::Slot(PlcDo::GoTo)))),
+            IMPORT_IO,
+            EXPORT,
             in_panel(ON_PANEL),
         ],
         &[],
@@ -108,18 +126,9 @@ const PLC: &[Group] = &[
         ],
         &[],
     ),
-    g(
-        "PLC project",
-        3,
-        &[
-            b("Import PLC variables", Icon::Folder, None, Run::Shell(ShellRun::Plc(PlcRun::ImportIo))),
-            b("Export PLC variables", Icon::Share, None, Run::Shell(ShellRun::Plc(PlcRun::ExportVariables))),
-        ],
-        &[],
-    ),
     SHOW_COLUMNS,
-    IO_DATA,
-    REPORT_GROUP,
+    // The page of the nodes is added in Node.
+    g("Report", 1, &[LABELS], &[]),
 ];
 
 /// PLC ▸ Network: the node, the networks and their connections, then the tables' own.

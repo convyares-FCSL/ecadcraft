@@ -250,6 +250,56 @@ fn make_its_page_refuses_in_words() {
     assert_eq!(h.head(), head + 1, "only the delete was recorded");
 }
 
+/// Several slots go on pages of their own in one step, in the order given, and none is drawn twice.
+#[test]
+fn several_slots_are_added_in_one_step() {
+    let mut h = H::new(5111);
+    let node = placed_node(&mut h, "plccpu", 50.0, 400.0);
+    let slots: Vec<DeviceId> =
+        ["PS", "DI", "PS"].map(|ty| id(&h.run("plcadd", json!({"plc_type": ty, "node": node.hex()})).unwrap(), "device")).into();
+    let [ps, di, other] = slots[..] else { panic!("three slots") };
+    let (pages, head) = (h.doc().page_order().len(), h.head());
+    // One named twice is added once.
+    let v = h.run("plcpage", json!({"slot": ps.hex(), "with": [di.hex(), other.hex(), ps.hex()]})).unwrap();
+    assert_eq!(h.head(), head + 1, "one transaction");
+    let of = |v: &serde_json::Value| -> Vec<PageId> { v["pages"].as_array().unwrap().iter().map(|p| id(p, "page")).collect() };
+    let made: Vec<PageId> = std::iter::once(id(&v, "page")).chain(v["with"].as_array().unwrap().iter().flat_map(of)).collect();
+    assert_eq!(made.len(), 3, "{v}");
+    let d = h.doc();
+    assert_eq!(d.page_order()[d.page_order().len() - 3..], made, "one after another");
+    let on = |p: PageId| -> std::collections::BTreeSet<_> { d.representations_on(p).map(|(_, r)| r.subject).collect() };
+    for (p, c) in made.iter().zip([ps, di, other]) {
+        assert_eq!(on(*p), [ecad_model::Subject::Device(c)].into(), "each slot on its own page");
+    }
+    let numbers: std::collections::BTreeSet<String> = made.iter().map(|p| ecad_model::document::book::page_number(&d, *p)).collect();
+    assert_eq!(numbers.len(), 3, "{numbers:?}");
+    // Two bodies of one kind share its definition.
+    let bodies =
+        d.definitions().values().filter(|x| ecad_electrical::symbols::catalogue::of_definition(x).is_some_and(|s| s.key.to_string() == "plcps"));
+    assert_eq!(bodies.count(), 1);
+    // One drawn already takes the whole edit with it.
+    let head = h.head();
+    let ai = id::<DeviceId>(&h.run("plcadd", json!({"plc_type": "AI", "node": node.hex()})).unwrap(), "device");
+    assert!(h.run("plcpage", json!({"slot": ai.hex(), "with": [di.hex()]})).unwrap_err().contains("are drawn"));
+    assert_eq!(h.head(), head + 1, "only the slot added");
+    h.cmdline("u");
+    h.cmdline("u");
+    assert_eq!(h.doc().page_order().len(), pages, "one undo takes the lot");
+}
+
+/// The pages go last in the folder said, numbered from its start.
+#[test]
+fn a_slots_page_goes_in_the_folder_said() {
+    let F { mut h, ai, .. } = fixture(5112);
+    let folder: ecad_model::FolderId = id(&h.run("newfolder", json!({"name": "PLC"})).unwrap(), "folder");
+    h.run("folderprops", json!({"folder": folder.hex(), "start": "300"})).unwrap();
+    let e = h.run("plcpage", json!({"slot": ai.hex(), "folder": folder.hex(), "after": "1"})).unwrap_err();
+    assert!(e.contains("not both"), "{e}");
+    let v = h.run("plcpage", json!({"slot": ai.hex(), "folder": folder.hex()})).unwrap();
+    assert_eq!(v["number"], "300");
+    assert_eq!(h.doc().pages()[&id::<PageId>(&v, "page")].folder, Some(folder));
+}
+
 #[test]
 fn the_page_title_pattern_is_bounded() {
     let F { mut h, ai, .. } = fixture(5109);

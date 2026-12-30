@@ -11,7 +11,6 @@ use ecad_app::workspace::frame;
 use ecad_model::GenKind;
 use eframe::egui::vec2;
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable;
 
 use crate::pages::project_panel::{doc, ok, rev3_app as new_app};
 
@@ -43,8 +42,7 @@ fn kinds(h: &mut H, kind: GenKind) -> Vec<(String, Option<ecad_model::FolderId>)
 fn open_plc(h: &mut H) {
     h.state_mut().show_list(ListsView::Plc);
     h.run_steps(4);
-    h.get_by_label(frame::ADD_TO_PROJECT).click();
-    h.run_steps(3);
+    crate::shell::on_the_demo::in_plc(h, "Node", frame::ADD_TO_PROJECT);
 }
 
 #[test]

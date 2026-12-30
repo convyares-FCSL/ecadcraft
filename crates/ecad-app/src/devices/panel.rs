@@ -92,10 +92,20 @@ fn after_tag(x: f32, tag: Rect) -> f32 {
     (x + TAG_W).max(tag.right() + TAG_GAP)
 }
 
-/// The right-click menu of a device's row. `ready` is whether it has a symbol to place on the page shown, or why not.
-fn device_menu(resp: &egui::Response, e: &DeviceEntry, writable: bool, on_panel: bool, ready: Result<(), &str>, out: &mut Vec<Action>) {
+/// The right-click menu of a device's row. `ready` is whether it has a symbol to place on the page shown, or why not; `plc` what
+/// can be done to a PLC node or slot.
+fn device_menu(
+    resp: &egui::Response, e: &DeviceEntry, writable: bool, on_panel: bool, ready: Result<(), &str>, plc: &crate::plc::menu::Offered,
+    out: &mut Vec<Action>,
+) {
+    use crate::plc::menu::{self, PlcDo};
+    let plc = e.is_plc().then_some(plc);
+    let of_plc = |ui: &mut egui::Ui, all: &[PlcDo], out: &mut Vec<Action>| {
+        let Some(plc) = plc else { return };
+        out.extend(all.iter().filter(|what| menu::item(ui, **what, plc.can(e.id, **what))).map(|what| Action::Plc(e.id, *what)));
+    };
     crate::pages::project_panel::menu_of(resp, |ui| {
-        let mut item = |ui: &mut egui::Ui, words: &str, can: Result<(), &str>, act: Action| {
+        let item = |ui: &mut egui::Ui, words: &str, can: Result<(), &str>, act: Action, out: &mut Vec<Action>| {
             let r = ui.add_enabled(can.is_ok(), egui::Button::new(words));
             let r = match can {
                 Ok(()) => r,
@@ -108,18 +118,28 @@ fn device_menu(resp: &egui::Response, e: &DeviceEntry, writable: bool, on_panel:
         };
         let edit = if writable { Ok(()) } else { Err(crate::text::label(crate::commands::actions::READ_ONLY)) };
         let drawn = if e.symbols.is_empty() { Err(crate::text::label(NOT_PLACED)) } else { Ok(()) };
-        item(ui, tr!("cables.manager.go_to"), drawn, Action::GotoSymbols(e.symbols.iter().map(|x| x.rep).collect()));
-        item(ui, tr!("commands.actions.properties"), Ok(()), Action::DeviceMenu(e.id, DeviceDo::Properties));
+        if plc.is_some() {
+            of_plc(ui, &[PlcDo::GoTo, PlcDo::Properties], out);
+        } else {
+            item(ui, tr!("cables.manager.go_to"), drawn, Action::GotoSymbols(e.symbols.iter().map(|x| x.rep).collect()), out);
+            item(ui, tr!("commands.actions.properties"), Ok(()), Action::DeviceMenu(e.id, DeviceDo::Properties), out);
+        }
         let own_tag = if e.named_in.is_some() { Err(tr!("devices.panel.named_by_another")) } else { edit };
-        item(ui, tr!("devices.panel.rename"), own_tag, Action::DeviceMenu(e.id, DeviceDo::Rename));
+        item(ui, tr!("devices.panel.rename"), own_tag, Action::DeviceMenu(e.id, DeviceDo::Rename), out);
         ui.separator();
-        item(ui, tr!("devices.panel.place_its_next_symbol"), ready, Action::PlaceDevice { device: e.id, dragged: false });
-        item(ui, tr!("devices.panel.go_to_in_devices"), Ok(()), Action::DeviceMenu(e.id, DeviceDo::InDevices));
+        item(ui, tr!("devices.panel.place_its_next_symbol"), ready, Action::PlaceDevice { device: e.id, dragged: false }, out);
+        item(ui, tr!("devices.panel.go_to_in_devices"), Ok(()), Action::DeviceMenu(e.id, DeviceDo::InDevices), out);
         let placed = if on_panel { Ok(()) } else { Err(tr!("devices.panel.on_no_panel")) };
-        item(ui, tr!("devices.panel.go_to_on_the_panel"), placed, Action::DeviceMenu(e.id, DeviceDo::OnPanel));
+        item(ui, tr!("devices.panel.go_to_on_the_panel"), placed, Action::DeviceMenu(e.id, DeviceDo::OnPanel), out);
         ui.separator();
-        item(ui, tr!("commands.actions.duplicate"), edit, Action::DeviceMenu(e.id, DeviceDo::Duplicate));
-        item(ui, tr!("commands.actions.delete"), edit, Action::DeviceMenu(e.id, DeviceDo::Delete));
+        if plc.is_some() {
+            of_plc(ui, &[PlcDo::AddToProject], out);
+            ui.separator();
+            of_plc(ui, &[PlcDo::Duplicate, PlcDo::Delete], out);
+        } else {
+            item(ui, tr!("commands.actions.duplicate"), edit, Action::DeviceMenu(e.id, DeviceDo::Duplicate), out);
+            item(ui, tr!("commands.actions.delete"), edit, Action::DeviceMenu(e.id, DeviceDo::Delete), out);
+        }
     });
 }
 
@@ -760,7 +780,7 @@ impl DevicesPanel {
                             let resp = if undrawn && ready.is_ok() { resp.on_hover_text(&name) } else { resp };
                             resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, picked, &label));
                             let on_panel = self.source.row(e.id).is_some_and(|r| r.panel == dl::InPanel::Placed);
-                            device_menu(&resp, e, writable, on_panel, ready, &mut out);
+                            device_menu(&resp, e, writable, on_panel, ready, &self.source.offered, &mut out);
                             // A drag of the row, or of its button, takes the symbol to the page.
                             if ready.is_ok() && (resp.drag_started() || button.drag_started()) {
                                 ui.ctx().stop_dragging();
@@ -1098,7 +1118,12 @@ impl DevicesPanel {
         self.table.row_drag = writable;
         let events = self.table.show(ui, &self.source);
         if let Some((d, item)) = self.table.take_menu() {
-            crate::shell::web::open_item(ui.ctx(), self.source.row(d).map(|r| &r.web), item);
+            // A PLC node's or slot's own come first, then the web addresses.
+            let own = self.source.plc_items(d).len();
+            match crate::plc::menu::PlcDo::ALL.get(item) {
+                Some(what) if item < own => out.push(Action::Plc(d, *what)),
+                _ => crate::shell::web::open_item(ui.ctx(), self.source.row(d).map(|r| &r.web), item - own),
+            }
         }
         // A row with something to draw is dragged onto the page open beside the table.
         if let Some(d) = self.table.take_dragged()

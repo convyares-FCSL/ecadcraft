@@ -344,10 +344,10 @@ share is changed once, first; then the workspaces one by one.
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
-| PLC-45 | A right-click on a node or a slot: delete, duplicate, properties, go to, add to project. **Add to project** and **Go to** stand in the node's group on the ribbon too | No menu on either; Delete is in a panel under the group's name | Owner |
-| PLC-46 | For a slot too the button is **Add to project** and no longer **Make its page**, and it asks which slots: this one, the picked, the missing or all. The app then goes to the page it made | Two names for the same thing; it makes the page and stays | Owner |
+| PLC-45 W | A right-click on a node or a slot: delete, duplicate, properties, go to, add to project. **Add to project** and **Go to** stand in the node's group on the ribbon too | Built ([The PLC workspace](user/plc.md#the-plc-workspace)) | Owner |
+| PLC-46 W | For a slot too the button is **Add to project** and no longer **Make its page**, and it asks which slots: this one, the picked, the missing or all. The app then goes to the page it made | Built ([Add slots to the project](user/plc.md#add-slots-to-the-project)) | Owner |
 | PLC-47 | A CPU, a coupler and a communication card come with their network connections, shown at the top of their panel | Added one by one with **Add a connection** | Owner |
-| PLC-48 | One **Import** and one **Export** in each group, told apart by the group and the icon | Two of each on one ribbon | Owner |
+| PLC-48 W | One **Import** and one **Export** in each group, told apart by the group and the icon | Built ([The PLC workspace](user/plc.md#the-plc-workspace)) | Owner |
 | PLC-55 | The test pulse a point or a PLC channel gives or expects is seen and set in its panel and its list, so that CHK-62 has something to go by without a typed command. A blank one is no question | Only with the command `testpulse`; a safety potential has it in **Wiring ▸ Potentials** | Building CHK-62 |
 
 **Panels**
