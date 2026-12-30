@@ -737,7 +737,7 @@ The figures an inspector asks for, and the sheet filled in at the test. It needs
 Every wire takes its way through the trunking, so its length, the fill of each run and the workshop's cut list are known and not guessed.
 It needs the panel symbols of 0.4.0, where each terminal has its place.
 
-**In this order:** PAN-36, then PAN-4 and PAN-48 from its routes, then PAN-19.
+**In this order:** PAN-36, then PAN-4 and PAN-48 from its routes, then PAN-19 and PAN-50.
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
@@ -745,6 +745,7 @@ It needs the panel symbols of 0.4.0, where each terminal has its place.
 | PAN-4 | Trunking fill, and the wires inside each run, from the routes of PAN-36 or PAN-19 and never estimated | Taken out: it was guessed from the devices beside a run, since ECAD does not route wires | Owner |
 | PAN-48 | A cut list for the workshop: each wire with its length from its route, its size, colour, number, ferrule and strip length at both ends, sorted as a person wires, each ticked off once it is in, and as a file for a cutting machine. Stores | Wiring ▸ Wires has a length you type and the wire type's ferrule; no strip length, and nothing from a route | Audit |
 | PAN-19 | **3D route**: wires routed in the 3D model, their routes and lengths brought back to ECAD. Stores | Not built | Owner |
+| PAN-50 | **Wiring harness**, shared with the 3D program: ECAD says what connects to what (each wire's pins, connectors, colour, size and cable), the 3D program where it runs, with its branches; the lengths come back, and ECAD draws the harness with its wire list, connector tables and cut lengths. Design first, with the people of the 3D program. Stores | Not built; connectors with mating halves, cables and their lists are there, with a length you type | Owner |
 | PAN-39 | Heat position by position along a terminal strip, to show a hot spot, from the figures of each terminal type. Stores | The project holds one heat loss for a whole strip. It needs, for each terminal type, the heat loss at its rated current and that current, and the current through every position, now known for fused ones only | Owner, from PAN-16 |
 
 ## When the format is fixed
