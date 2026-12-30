@@ -14,7 +14,7 @@
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::Arc;
 
-use ecad_model::{Document, PageId, Subject};
+use ecad_model::{DeviceId, Document, PageId, Subject};
 
 use super::counted::Counted;
 use super::kept::{Checks, Reached};
@@ -31,6 +31,13 @@ pub struct Mark {
     pub errors: usize,
     pub warnings: usize,
     pub notes: usize,
+}
+
+impl Mark {
+    /// How many checks.
+    pub fn count(&self) -> usize {
+        self.errors + self.warnings + self.notes
+    }
 }
 
 /// Which of a subject's rows a check is.
@@ -178,6 +185,17 @@ impl Marks {
     fn since(&self, seen: u64) -> Option<impl Iterator<Item = &Changed>> {
         let known = seen == self.revision || self.changes.front().is_some_and(|(n, _)| *n <= seen + 1);
         known.then(|| self.changes.iter().filter(move |(n, _)| *n > seen).map(|(_, c)| c))
+    }
+
+    /// The mark of `row`, read now; `None` when it has no check. A list keeps the marks of its rows in [`RowMarks`].
+    pub fn of(&self, doc: &Document, row: &[About]) -> Option<Mark> {
+        self.mark(&row.iter().flat_map(|a| parts(doc, *a)).collect())
+    }
+
+    /// The channels of PLC slot `slot` that a check is of.
+    pub fn channels(&self, slot: DeviceId) -> BTreeSet<u32> {
+        let of = self.at.range(Place::Channel(slot, 0)..=Place::Channel(slot, u32::MAX));
+        of.filter_map(|(p, _)| if let Place::Channel(_, i) = p { Some(*i) } else { None }).collect()
     }
 
     /// The mark of the row that brings `places`.

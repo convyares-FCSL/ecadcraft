@@ -188,11 +188,11 @@ fn same_everywhere(h: &mut H, n: DeviceId, c: DeviceId, [used, reserved, spare, 
     let words = if not_used > 0 { format!("{words}, {not_used} not used") } else { words };
     assert!(view(h).totals.ends_with(&words), "the node's total: {}", view(h).totals);
     let squares = &view(h).tiles.iter().find(|t| t.slot() == Some(c)).unwrap().squares;
-    let state = |s: ChannelState| squares.iter().filter(|q| q.state == s).count() as u64;
+    let state = |s: ChannelState| squares.iter().filter(|q| **q == s).count() as u64;
     assert_eq!(
         [ChannelState::Used, ChannelState::Reserved, ChannelState::Spare, ChannelState::NotUsed].map(state),
         [used, reserved, spare, not_used],
-        "the squares, a check on one or not"
+        "the squares"
     );
     let of = |v: &Value| ["used", "reserved", "spare", "not_used"].map(|k| v[k].as_u64().unwrap());
     let list = run(h, "iolist", json!({"slot": c.hex()})).unwrap();
@@ -251,4 +251,59 @@ fn the_printed_node_has_each_slots_tag_under_it() {
         let own = boxes.iter().filter(|b| within(b, hx, hy)).min_by(|a, b| size(a).total_cmp(&size(b))).unwrap();
         assert!(own[0] < tx && tx < own[1] && ty < own[2], "{tag} is under {head}: {ty} and {own:?}");
     }
+}
+
+/// A channel is red, and its slot counts a check, while Checks has an open row of it: not once the row is ignored, nor while the
+/// check is off.
+#[test]
+fn a_channel_is_red_while_checks_has_an_open_row_of_it() {
+    let deltas: Deltas = std::sync::Arc::default();
+    let (_tmp, mut h) = demo(deltas.clone());
+    let n = node(&mut h, "plccpu", 4);
+    let di = slot(&mut h, &n, "plcdi", 8);
+    run(&mut h, "plcchannel", json!({"slot": di.hex(), "channel": 3, "address": "I0.0"})).unwrap();
+    run(&mut h, "plcchannel", json!({"slot": di.hex(), "channel": 5, "plc_variable": "Pump_Run"})).unwrap();
+    pick(&mut h, n);
+    // The channels in red, and the checks of the slot in `plcnodes`; Checks holds the rows.
+    let seen = |h: &mut H| {
+        h.run_steps(6);
+        let v = view(h);
+        let at = v.tiles.iter().position(|t| t.slot() == Some(di)).unwrap();
+        let marks = v.strip[at].marks.iter().enumerate();
+        let red: Vec<usize> = marks.filter(|(_, m)| **m == ecad_widgets::table::strip::Mark::Alert).map(|(i, _)| i).collect();
+        let nodes = run(h, "plcnodes", json!({"node": n.hex()})).unwrap();
+        let plan = nodes["nodes"][0]["slots"].as_array().unwrap().iter().find(|x| x["slot"] == di.hex().as_str()).unwrap().clone();
+        let d = doc(h);
+        let shown = ecad_electrical::checks::shown::Shown::new(&d, [ecad_electrical::checks::About::Device(di)]);
+        let t = h.state_mut();
+        let p = t.project().unwrap().clone();
+        let of = p.configure(&mut t.cad.session, |p| p.checks().rows().filter(|c| shown.has(&d, c)).count() as u64).unwrap();
+        assert_eq!(plan["checks"], json!(of), "plcnodes counts what Checks has");
+        let link = &view(h).strip[at].links[0][0].text;
+        assert!(link.contains(&format!(" {of} check")), "and so does its tile: {link}");
+        let rows = run(h, "checks", json!({"kinds": ["address-twice"]})).unwrap()["checks"].as_array().unwrap().clone();
+        (red, of, rows.into_iter().next())
+    };
+    assert_eq!(seen(&mut h).0, [3, 5], "5 has a variable and no channel text, a row of Checks too");
+    run(&mut h, "plcchannel", json!({"slot": di.hex(), "channel": 5, "text": "Pump runs"})).unwrap();
+    let (red, all, twice) = seen(&mut h);
+    assert_eq!(red, [3]);
+    take(&h, &deltas, "channel-red.png");
+    let finding = twice.expect("the address is there twice")["finding"].clone();
+    run(&mut h, "ignorecheck", json!({"finding": finding, "reason": "Read twice on purpose"})).unwrap();
+    let (red, left, _) = seen(&mut h);
+    assert!(red.is_empty(), "ignored: {red:?}");
+    assert_eq!(left, all - 1);
+    run(&mut h, "ignorecheck", json!({"finding": finding, "back": true})).unwrap();
+    assert_eq!(seen(&mut h).0, [3], "put back");
+    run(&mut h, "checkrule", json!({"check": "address-twice", "on": "no"})).unwrap();
+    let (red, off, _) = seen(&mut h);
+    assert!(red.is_empty(), "off: {red:?}");
+    assert_eq!(off, all - 1);
+    // Put right, it is not red; a range that spans nothing is a check of its channel too.
+    run(&mut h, "checkrule", json!({"check": "address-twice", "on": "inherit"})).unwrap();
+    run(&mut h, "plcchannel", json!({"slot": di.hex(), "channel": 3, "address": null})).unwrap();
+    assert!(seen(&mut h).0.is_empty(), "mended");
+    run(&mut h, "plcchannel", json!({"slot": di.hex(), "channel": 6, "kind": "AI", "range": "5..5 bar"})).unwrap();
+    assert_eq!(seen(&mut h).0, [6]);
 }
