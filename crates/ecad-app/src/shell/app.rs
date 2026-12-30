@@ -371,6 +371,15 @@ pub struct Hover {
     pub delay: f64,
     /// The other page of the reference under the pointer, pictured under its description.
     pub(crate) other: Option<crate::pages::preview::Preview>,
+    /// What a drag has just put down under the pointer.
+    pub(crate) put_down: Option<PutDown>,
+}
+
+/// Where the things of a drag stand since it ended. Their description would cover their wires.
+pub(crate) struct PutDown {
+    pub(crate) on: Vec<ecad_canvas::geom::Bounds2>,
+    /// Since when the pointer has been at rest there (egui time, seconds).
+    pub(crate) still: f64,
 }
 
 /// The branch facts and the revision shown.
@@ -620,7 +629,7 @@ impl App {
             },
             recents: Default::default(),
             command: CommandField { text: String::new(), hint: None, focus: false, focus_drawing: false },
-            hover: Hover { under: None, lines: None, delay: HOVER_DELAY, other: None },
+            hover: Hover { under: None, lines: None, delay: HOVER_DELAY, other: None, put_down: None },
             page_lines: Default::default(),
             branch: BranchView { info: None, seen: None, rev: 0, panel_revision: None, revisions_seen: 0 },
             seen: Seen {

@@ -132,9 +132,11 @@ impl App {
 
     /// With no command running, the ECAD object the page view highlights under the pointer gets a
     /// tooltip after the hover delay ([`App::hover`]): its name or ID and its connections. It goes when the
-    /// pointer leaves the object, a button is pressed or a command starts. Only reads.
+    /// pointer leaves the object, a button is pressed or a command starts. On what a drag has just put down it waits until the
+    /// pointer has been at rest that long. Only reads.
     pub(crate) fn hover_tooltip(&mut self, ctx: &egui::Context) {
-        let (now, pointer, pressed) = ctx.input(|i| (i.time, i.pointer.hover_pos(), i.pointer.any_down()));
+        let (now, pointer, pressed, moves) =
+            ctx.input(|i| (i.time, i.pointer.hover_pos(), i.pointer.any_down(), i.pointer.delta() != egui::Vec2::ZERO));
         // Only over the page shown, not over a hosted view laid over the hidden page.
         let pointer = pointer.filter(|at| self.over_shown_page(ctx, *at));
         let idle = self.cad.session.running.is_none() && !pressed;
@@ -166,6 +168,22 @@ impl App {
                 self.hover.other = None;
                 now
             }
+        };
+        let world = self.cad.canvas.xf.map(|xf| xf.to_world(pointer));
+        // Its lines are pointed at from a little beside them too.
+        let reach = self.cad.session.pixel_size() * self.cad.session.settings.aperture.max(1.0);
+        let on = |b: &ecad_canvas::geom::Bounds2| world.is_some_and(|at| b.expand(reach).contains(at));
+        self.hover.put_down = self.hover.put_down.take().filter(|p| p.on.iter().any(on));
+        let since = match &mut self.hover.put_down {
+            Some(p) => {
+                if moves {
+                    p.still = now;
+                    self.hover.lines = None;
+                    self.hover.other = None;
+                }
+                since.max(p.still)
+            }
+            None => since,
         };
         self.hover.under = Some((h, since));
         if now - since < self.hover.delay {

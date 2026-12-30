@@ -183,7 +183,7 @@ symbols on the same page.
 
 Rest the pointer on an object with no tool running: a tooltip names it (a device's tag and
 type, a connection point and its wire, a wire's number, net and ends, a cable's view and cores).
-Hovering never changes anything.
+Hovering never changes anything. On what you have just dragged it waits until the pointer is at rest, so that the wires stay in sight.
 
 ## Select
 

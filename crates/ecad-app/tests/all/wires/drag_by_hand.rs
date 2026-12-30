@@ -80,6 +80,18 @@ impl Page {
         screen(&self.h, at.x + by[0], at.y + by[1])
     }
 
+    /// A place on the screen on a line of symbol `rep`.
+    fn on_a_line(&mut self, rep: RepresentationId) -> Pos2 {
+        let h = self.handle(rep);
+        let session = &self.h.state().cad.session;
+        let d = session.doc().unwrap();
+        let b = ecad_canvas::doc::entity_bounds(d, d.entity(h).unwrap(), 0);
+        let spots = (0..=40).flat_map(|i| (0..=40).map(move |j| (f64::from(i) / 40.0, f64::from(j) / 40.0)));
+        let mut spots = spots.map(|(i, j)| Vec2::new(b.min.x + b.width() * i, b.min.y + b.height() * j));
+        let at = spots.find(|p| session.pick_candidates(*p).first() == Some(&h)).expect("a line of it is free");
+        screen(&self.h, at.x, at.y)
+    }
+
     /// The button goes down at `from` and the pointer goes to `to` with it held.
     fn hold(&mut self, from: Pos2, to: Pos2) {
         self.h.event(Event::PointerMoved(from));
@@ -236,6 +248,42 @@ fn esc_the_right_button_and_letting_go_off_the_page_put_it_back() {
     // Over the ribbon.
     p.drag(from, Pos2::new(from.x, 20.0), Modifiers::NONE);
     assert_eq!((head(&mut p.h), p.running()), (n, None));
+}
+
+/// The tip would cover the wires of what was just let go, so it waits until the hand is still, or goes elsewhere.
+#[test]
+fn after_a_drag_no_tip_comes_while_the_pointer_moves_on_the_symbol() {
+    let mut p = control_page(Default::default());
+    p.h.state_mut().hover.delay = 0.5;
+    let rep = p.symbol(START);
+    let (from, to) = (p.on(rep, [0.0, 0.0]), p.on(rep, [60.0, 0.0]));
+    p.drag(from, to, Modifiers::NONE);
+    let to = p.on_a_line(rep);
+    let now = |p: &Page| p.h.ctx.input(|i| i.time);
+    let began = now(&p);
+    let mut k = 0;
+    while now(&p) < began + 2.0 {
+        k += 1;
+        p.h.event(Event::PointerMoved(to + vec2(if k % 2 == 0 { 1.0 } else { 0.0 }, 0.0)));
+        p.h.run_steps(1);
+        assert!(p.h.state().hover_lines().is_none(), "{} s after it was let go", now(&p) - began);
+    }
+    let rested = now(&p);
+    while now(&p) < rested + 1.0 {
+        p.h.run_steps(1);
+    }
+    assert!(p.h.state().hover_lines().is_some(), "at rest it comes as after any press");
+    // Another symbol names itself after its usual wait, also under a hand that moves.
+    p.drag(to, to + vec2(60.0, 0.0), Modifiers::NONE);
+    let other = p.symbol(OTHER);
+    let at = p.on_a_line(other);
+    let began = now(&p);
+    while now(&p) < began + 1.5 {
+        k += 1;
+        p.h.event(Event::PointerMoved(at + vec2(if k % 2 == 0 { 1.0 } else { 0.0 }, 0.0)));
+        p.h.run_steps(1);
+    }
+    assert!(p.h.state().hover_lines().is_some());
 }
 
 /// Enter while it is held is no place to put it: where it is held is not how far it goes.
