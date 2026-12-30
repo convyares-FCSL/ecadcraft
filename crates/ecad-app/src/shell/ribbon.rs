@@ -671,7 +671,7 @@ fn lit(t: &mut App, b: &Button) -> bool {
         Run::Shell(ShellRun::Checks) => t.checks_shown() && t.panel.checks.page().is_none(),
         Run::Shell(ShellRun::PageChecks) => t.checks_shown() && t.panel.checks.page().is_some(),
         Run::Shell(ShellRun::Show(w)) => t.shown_now().is_some_and(|x| x.what() == w),
-        Run::Shell(ShellRun::Parts(crate::commands::ribbon::PartsRun::Group)) => t.parts_by_part(),
+        Run::Shell(ShellRun::Parts(r)) => t.parts_run_lit(r),
         Run::Shell(ShellRun::TableGroup) => t.list_is_grouped(),
         Run::Shell(ShellRun::Library(r)) => t.library_run_lit(r),
         Run::Shell(ShellRun::Calc(c)) => t.dialogs.reports.as_ref().is_some_and(|r| match c {
@@ -1178,7 +1178,7 @@ impl App {
     /// Run a ribbon button.
     pub fn ribbon_run(&mut self, run: Run) {
         use crate::pages::project_panel::Action as P;
-        if let Run::Shell(ShellRun::TableExport(to) | ShellRun::Parts(crate::commands::ribbon::PartsRun::Export(to))) = run {
+        if let Run::Shell(ShellRun::TableExport(to)) = run {
             self.shell.state.last_export = to;
         }
         match run {
@@ -1390,7 +1390,8 @@ fn groups_now(t: &mut App) -> &'static [Group] {
         (Workspace::Wiring, Tab::Wires) if reports.is_some_and(|r| r.wires.pages.any()) => ribbon::WIRES_ON_PAGE,
         (Workspace::Wiring, Tab::Cables) if reports.is_some_and(|r| r.cables.pages.any()) => ribbon::CABLES_ON_PAGE,
         (Workspace::Devices, Tab::Devices) if t.panel.devices.pages.any() => ribbon::DEVICES_ON_PAGE,
-        (Workspace::Devices, Tab::PartsList) if reports.is_some_and(|r| r.list.parts.pages().any()) => ribbon::PARTS_LIST_ON_PAGE,
+        (Workspace::Devices, Tab::PartsList) if reports.is_some_and(|r| r.list.parts.pages_of(false).any()) => ribbon::PARTS_LIST_ON_PAGE,
+        (Workspace::Devices, Tab::PurchaseList) if reports.is_some_and(|r| r.list.parts.pages_of(true).any()) => ribbon::PURCHASE_LIST_ON_PAGE,
         (Workspace::Library, Tab::TitleBlocks) if t.library.tb.draft.as_ref().is_some_and(|d| d.builtin) => ribbon::TITLE_BLOCK_BUILT_IN,
         _ if ListsView::of(workspace, tab).is_some_and(|v| reports.and_then(|r| r.plain(v)).is_some_and(|l| l.has_page())) => {
             if tab == Tab::IoList {

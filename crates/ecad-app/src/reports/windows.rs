@@ -14,6 +14,9 @@ impl App {
     pub fn reports_view(&mut self) {
         self.open_reports();
         self.shell.lists = shell::ListsView::Reports;
+        if let Some(r) = &mut self.dialogs.reports {
+            r.list.parts.show_list(false);
+        }
         if !(self.shell.state.workspace == shell::Workspace::Draw && self.shell.state.companion.is_some()) {
             self.show_list(shell::ListsView::Reports);
         }
@@ -283,11 +286,11 @@ impl App {
     /// The Parts list, or the Purchase list, read again.
     pub(crate) fn show_parts(&mut self, purchase: bool) -> Option<&mut crate::reports::list::PartsTable> {
         self.open_reports();
-        self.show_list(shell::ListsView::Reports);
+        self.show_list(if purchase { shell::ListsView::PurchaseList } else { shell::ListsView::Reports });
         let r = self.dialogs.reports.as_mut()?;
         r.tab = crate::reports::panel::Tab::Bom;
         r.cores_of = None;
-        r.list.parts.purchase = purchase;
+        r.list.parts.show_list(purchase);
         r.invalidate();
         Some(&mut r.list.parts)
     }

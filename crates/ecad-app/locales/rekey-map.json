@@ -54,7 +54,6 @@
   "@plural\t+{n} agent|+{n} agents": "agent.panel.n_agent",
   "@plural\tA project that had no file yet has {n} unsaved change from a session that ended without saving.|A project that had no file yet has {n} unsaved changes from a session that ended without saving.": "shell.dialogs.a_project_that_had_no_file",
   "@plural\tClosing the project. It has {n} unsaved change.|Closing the project. It has {n} unsaved changes.": "shell.dialogs.closing_the_project_it_has_n",
-  "@plural\tCopied {n} row as CSV.|Copied {n} rows as CSV.": "workspace.frame.copied_n_row_as_csv",
   "@plural\tShow {n} earlier change|Show {n} earlier changes": "history.panel.show_n_earlier_change",
   "@plural\tThis project has {n} unsaved change from a session that ended without saving.|This project has {n} unsaved changes from a session that ended without saving.": "shell.dialogs.this_project_has_n_unsaved_change",
   "@plural\tUsed {n} time in this project|Used {n} times in this project": "library.browser.used_n_time_in_this_project",

@@ -25,17 +25,18 @@ pub const HEAD: f32 = 48.0;
 pub(crate) const FOOT: f32 = 0.0;
 
 /// The tabs, in the tool strip's order; a divider after PLC and after Power.
-pub const TABS: [ListsView; 10] = [
+pub const TABS: [ListsView; 11] = [
     ListsView::Devices,
     ListsView::TerminalBlocks,
     ListsView::TerminalList,
-    ListsView::Connectors,
     ListsView::Plc,
     ListsView::IoList,
     ListsView::Wires,
     ListsView::Cables,
+    ListsView::Connectors,
     ListsView::Power,
     ListsView::Reports,
+    ListsView::PurchaseList,
 ];
 
 /// The head's buttons.
@@ -137,13 +138,14 @@ impl App {
             (ListsView::Devices, devices),
             (ListsView::TerminalBlocks, t.map(|c| c[0])),
             plain(ListsView::TerminalList),
-            plain(ListsView::Connectors),
             (ListsView::Plc, t.map(|c| c[1])),
             plain(ListsView::IoList),
             (ListsView::Wires, t.map(|c| c[2])),
             (ListsView::Cables, t.map(|c| c[3])),
+            plain(ListsView::Connectors),
             (ListsView::Power, self.dialogs.reports.as_ref().filter(|r| r.power_shown).map(|r| r.power.current.lines.len())),
-            (ListsView::Reports, Some(crate::reports::list::REPORTS.len())),
+            (ListsView::Reports, None),
+            (ListsView::PurchaseList, None),
         ]
     }
 
@@ -190,6 +192,9 @@ impl App {
             r.cables_shown = tab == ListsView::Cables;
             r.power_shown = tab == ListsView::Power;
             r.show_plain(tab);
+            if tab.lists_parts() {
+                r.list.parts.show_list(tab == ListsView::PurchaseList);
+            }
             if r.power_shown {
                 // A go-to that asked for Current or Heat shows that tab; then the tab chooses.
                 if let Some(m) = r.power.go_mode.take() {
@@ -263,6 +268,7 @@ impl App {
                 }
             }
             ListsView::Checks => {
+                self.panel.checks.table.export_buttons = false;
                 let acts = in_rect(ui, body_in, "ecad.project.checks", |ui| self.panel.checks.show(ui, writable));
                 for a in acts {
                     self.panel_action(a);
@@ -353,7 +359,7 @@ impl App {
                 let Some(r) = self.dialogs.reports.as_mut() else { return };
                 in_rect(ui, body_in, "ecad.project.power", |ui| r.power.show(ui));
             }
-            ListsView::Reports => {
+            ListsView::Reports | ListsView::PurchaseList => {
                 in_rect(ui, body_in, "ecad.project.reports", |ui| crate::reports::list::show(self, ui));
             }
         }
@@ -528,7 +534,7 @@ impl App {
     /// The head's actions at the right (laid out right to left).
     fn head_actions(&mut self, ui: &mut egui::Ui, tab: ListsView) -> Vec<HeadAction> {
         let mut out = Vec::new();
-        if tab == ListsView::Reports {
+        if tab.lists_parts() {
             return out;
         }
         if tab == ListsView::Cables && button(ui, crate::text::label(DETAILS)) {
@@ -637,8 +643,7 @@ impl App {
             }
             HeadAction::Export(TableExport::Copy) => {
                 if let Some((csv, n)) = self.project_csv() {
-                    ctx.copy_text(csv);
-                    self.cad.session.echo(tr!("workspace.frame.copied_n_row_as_csv", n = n as u64));
+                    crate::workspace::copy_csv(ctx, csv, n);
                 }
             }
         }
@@ -653,7 +658,7 @@ impl App {
                 let d = &self.panel.devices;
                 d.table.csv(&d.source)
             }
-            ListsView::Checks => return None,
+            ListsView::Checks => self.panel.checks.table.csv(&self.panel.checks.source),
             ListsView::TerminalBlocks => r.map(|r| r.connection_points.table.csv(&r.connection_points.source))?,
             ListsView::Plc if self.shell.state.tab() == crate::shell::Tab::Network => r.map(|r| r.io.net_table.csv(&r.io.net))?,
             ListsView::Plc => r.map(|r| r.io.table.csv(&r.io.source))?,
@@ -661,7 +666,7 @@ impl App {
             ListsView::Wires => r.map(|r| r.wires.table.csv(&r.wires.source))?,
             ListsView::Cables => r.map(|r| r.cables.csv())?,
             ListsView::Power => r.map(|r| r.power.csv())?,
-            ListsView::Reports => return None,
+            ListsView::Reports | ListsView::PurchaseList => r.map(|r| r.list.parts.table.csv(&r.list.parts.source))?,
         };
         let k = n(&csv);
         Some((csv, k))
@@ -672,7 +677,7 @@ impl App {
         let r = self.dialogs.reports.as_ref();
         match self.shell.lists {
             ListsView::Devices => Some(self.panel.devices.table.grid(&self.panel.devices.source)),
-            ListsView::Checks | ListsView::Reports => None,
+            ListsView::Checks => Some(self.panel.checks.table.grid(&self.panel.checks.source)),
             ListsView::TerminalBlocks => r.map(|r| r.connection_points.table.grid(&r.connection_points.source)),
             ListsView::Plc if self.shell.state.tab() == crate::shell::Tab::Network => r.map(|r| r.io.net_table.grid(&r.io.net)),
             ListsView::Plc => r.map(|r| r.io.table.grid(&r.io.source)),
@@ -680,6 +685,7 @@ impl App {
             ListsView::Wires => r.map(|r| r.wires.table.grid(&r.wires.source)),
             ListsView::Cables => r.map(|r| r.cables.grid()),
             ListsView::Power => r.map(|r| r.power.grid()),
+            ListsView::Reports | ListsView::PurchaseList => r.map(|r| r.list.parts.grid()),
         }
     }
 
@@ -829,7 +835,7 @@ impl App {
                 (false, crate::text::label(LEGEND_READ), v)
             }
             ListsView::Power => (false, tr!("workspace.frame.worked_out_from_the_drawing_and"), r.map(|r| r.power.counts()).unwrap_or_default()),
-            ListsView::Reports | ListsView::Checks => (false, tr!("devices.detail.read_from_the_drawing"), Vec::new()),
+            ListsView::Reports | ListsView::PurchaseList | ListsView::Checks => (false, tr!("devices.detail.read_from_the_drawing"), Vec::new()),
         }
     }
 }

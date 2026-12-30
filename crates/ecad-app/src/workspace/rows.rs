@@ -181,7 +181,7 @@ impl App {
                 }
             }
             // Their tabs have buttons of their own.
-            ListsView::Power | ListsView::Reports => Err(tr!("workspace.rows.pick_a_device_first")),
+            ListsView::Power | ListsView::Reports | ListsView::PurchaseList => Err(tr!("workspace.rows.pick_a_device_first")),
         }
     }
 

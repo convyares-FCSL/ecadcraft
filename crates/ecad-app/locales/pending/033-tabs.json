@@ -1,0 +1,14 @@
+{
+  "en": {
+    "ribbon.button.by_supplier": "By supplier",
+    "ribbon.button.csv_file": "CSV file"
+  },
+  "fr": {
+    "ribbon.button.by_supplier": "Par fournisseur",
+    "ribbon.button.csv_file": "Fichier CSV"
+  },
+  "de": {
+    "ribbon.button.by_supplier": "Nach Lieferant",
+    "ribbon.button.csv_file": "CSV-Datei"
+  }
+}

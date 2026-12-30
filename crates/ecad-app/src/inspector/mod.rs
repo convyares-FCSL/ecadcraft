@@ -550,7 +550,7 @@ fn list_word(t: &App) -> &'static str {
             (_, Some(Selected::Slot(_))) => tr!("plc.slot"),
             (_, Some(Selected::Source(_))) => tr!("settings.potentials.supply"),
             (_, Some(Selected::Enclosure(_))) => tr!("shell.ribbon.enclosure"),
-            (ListsView::Reports, Some(_)) => tr!("cables.editor.part"),
+            (ListsView::Reports | ListsView::PurchaseList, Some(_)) => tr!("cables.editor.part"),
             _ => "",
         };
     }

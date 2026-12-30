@@ -195,6 +195,7 @@ fn what_stands_on_each_list() {
             &[("Rows", "Add, Place, Duplicate, Delete", ""), BOTH, ("Show", "Group, Columns", ""), ("Data", "Import, Export", ""), REPORT],
         ),
         (Workspace::Devices, Tab::PartsList, &[("Rows", "Add item", ""), ("Show", "By part", ""), ("Data", "Export", ""), REPORT]),
+        (Workspace::Devices, Tab::PurchaseList, &[("Rows", "Add item", ""), ("Show", "By part, By supplier", ""), ("Data", "Export", ""), REPORT]),
         (
             Workspace::Terminals,
             Tab::Strips,
@@ -212,7 +213,6 @@ fn what_stands_on_each_list() {
             ],
         ),
         (Workspace::Terminals, Tab::TerminalList, &[BOTH, COLUMNS, ("Data", "Export", ""), REPORT]),
-        (Workspace::Terminals, Tab::Connectors, &[BOTH, COLUMNS, ("Data", "Export", ""), REPORT]),
         (
             Workspace::Plc,
             Tab::Cards,
@@ -248,6 +248,7 @@ fn what_stands_on_each_list() {
                 REPORT,
             ],
         ),
+        (Workspace::Wiring, Tab::Connectors, &[BOTH, COLUMNS, ("Data", "Export", ""), REPORT]),
         (
             Workspace::Calculations,
             Tab::Power,
@@ -277,9 +278,11 @@ fn a_list_on_a_page_differs_in_update_page_alone() {
     for (w, tab, on_page) in [
         (Workspace::Devices, Tab::Devices, ribbon::DEVICES_ON_PAGE),
         (Workspace::Devices, Tab::PartsList, ribbon::PARTS_LIST_ON_PAGE),
+        (Workspace::Devices, Tab::PurchaseList, ribbon::PURCHASE_LIST_ON_PAGE),
         (Workspace::Wiring, Tab::Wires, ribbon::WIRES_ON_PAGE),
         (Workspace::Wiring, Tab::Cables, ribbon::CABLES_ON_PAGE),
         (Workspace::Terminals, Tab::TerminalList, ribbon::PLAIN_ON_PAGE),
+        (Workspace::Wiring, Tab::Connectors, ribbon::PLAIN_ON_PAGE),
         (Workspace::Plc, Tab::IoList, ribbon::IO_LIST_ON_PAGE),
     ] {
         let mut want = rows(ribbon::groups(w, tab, PageType::Schematic));

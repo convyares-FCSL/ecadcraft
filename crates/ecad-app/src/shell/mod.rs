@@ -115,8 +115,6 @@ pub enum ListsView {
     #[default]
     Devices,
     TerminalBlocks,
-    /// Terminals ▸ Connectors.
-    Connectors,
     /// Terminals ▸ Terminal list.
     TerminalList,
     /// Project ▸ PLC (the nodes, their slots and a slot's channels).
@@ -125,15 +123,20 @@ pub enum ListsView {
     IoList,
     Wires,
     Cables,
+    /// Wiring ▸ Connectors.
+    Connectors,
     /// Project ▸ Power (Current and Heat).
     Power,
     Checks,
+    /// Devices ▸ Parts list.
     Reports,
+    /// Devices ▸ Purchase list.
+    PurchaseList,
 }
 
 impl ListsView {
     /// The tabs of the Project workspace strip (the Checks screen is Release's).
-    pub const ALL: [ListsView; 10] = crate::workspace::frame::TABS;
+    pub const ALL: [ListsView; 11] = crate::workspace::frame::TABS;
 
     /// The workspace and tab that show it.
     pub fn home(self) -> (Workspace, Tab) {
@@ -141,7 +144,7 @@ impl ListsView {
             ListsView::Devices => (Workspace::Devices, Tab::Devices),
             ListsView::Checks => (Workspace::Release, Tab::Checks),
             ListsView::TerminalBlocks => (Workspace::Terminals, Tab::Strips),
-            ListsView::Connectors => (Workspace::Terminals, Tab::Connectors),
+            ListsView::Connectors => (Workspace::Wiring, Tab::Connectors),
             ListsView::TerminalList => (Workspace::Terminals, Tab::TerminalList),
             ListsView::IoList => (Workspace::Plc, Tab::IoList),
             ListsView::Plc => (Workspace::Plc, Tab::Cards),
@@ -149,7 +152,13 @@ impl ListsView {
             ListsView::Cables => (Workspace::Wiring, Tab::Cables),
             ListsView::Power => (Workspace::Calculations, Tab::Power),
             ListsView::Reports => (Workspace::Devices, Tab::PartsList),
+            ListsView::PurchaseList => (Workspace::Devices, Tab::PurchaseList),
         }
+    }
+
+    /// Whether it is one of the two lists of parts.
+    pub(crate) fn lists_parts(self) -> bool {
+        matches!(self, ListsView::Reports | ListsView::PurchaseList)
     }
 
     /// The table a workspace's tab shows, if it shows one of these.
@@ -157,7 +166,7 @@ impl ListsView {
         Some(match (w, tab) {
             (Workspace::Devices, Tab::Devices) => ListsView::Devices,
             (Workspace::Terminals, Tab::Strips) => ListsView::TerminalBlocks,
-            (Workspace::Terminals, Tab::Connectors) => ListsView::Connectors,
+            (Workspace::Wiring, Tab::Connectors) => ListsView::Connectors,
             (Workspace::Terminals, Tab::TerminalList) => ListsView::TerminalList,
             (Workspace::Plc, Tab::IoList) => ListsView::IoList,
             // Network is PLC's second view of the same nodes.
@@ -165,8 +174,9 @@ impl ListsView {
             (Workspace::Wiring, Tab::Wires) => ListsView::Wires,
             (Workspace::Wiring, Tab::Cables) => ListsView::Cables,
             (Workspace::Calculations, Tab::Power | Tab::Heat) => ListsView::Power,
-            // The parts list is Devices' second view: one row per part, with how many.
+            // The two lists of parts: one row per part, with how many.
             (Workspace::Devices, Tab::PartsList) => ListsView::Reports,
+            (Workspace::Devices, Tab::PurchaseList) => ListsView::PurchaseList,
             // The project's checks: a screen of their own beside Output and Revisions.
             (Workspace::Release, Tab::Checks) => ListsView::Checks,
             _ => return None,
@@ -186,7 +196,8 @@ impl ListsView {
             ListsView::Cables => crate::text::label(LISTS_CABLES),
             ListsView::Power => crate::text::label(LISTS_POWER),
             ListsView::Checks => crate::text::label(LISTS_CHECKS),
-            ListsView::Reports => crate::text::label(LISTS_REPORTS),
+            ListsView::Reports => tr!("reports.list.parts_list"),
+            ListsView::PurchaseList => tr!("reports.list.purchase_list"),
         }
     }
 }
@@ -199,7 +210,6 @@ pub(crate) const LISTS_WIRES: &str = "Wires";
 pub(crate) const LISTS_CABLES: &str = "Cables";
 pub(crate) const LISTS_POWER: &str = "Power";
 pub(crate) const LISTS_CHECKS: &str = "Check list";
-pub(crate) const LISTS_REPORTS: &str = "Reports";
 /// Said in the left panel's Devices tab while Lists shows the same view.
 pub(crate) const DEVICES_IN_LISTS: &str = "The devices are shown in Project ▸ Devices.";
 
@@ -1010,10 +1020,9 @@ impl App {
             Workspace::Release if self.project_open() && self.dialogs.print_book.is_none() => self.open_print_book(None),
             _ => {}
         }
-        // Project ▸ Reports hosts the window as its preview.
-        let preview = table && self.shell.lists == ListsView::Reports;
+        let preview = table && self.shell.lists.lists_parts();
         let reports = match w {
-            // The Parts list is drawn as a table of the workspace's own ([`crate::reports::list::show`]).
+            // The two lists of parts are drawn as a table of the workspace's own ([`crate::reports::list::show`]).
             _ if preview => None,
             Workspace::Draw => slots.companion,
             _ => None,

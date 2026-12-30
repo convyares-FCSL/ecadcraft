@@ -13,11 +13,12 @@ Each list lives in the workspace of what it lists, as that workspace's own table
 | Report | Where | Reads | Exports |
 | --- | --- | --- | --- |
 | Parts list (the BOM) | Devices ▸ Parts list | Devices, part sets | CSV, Excel |
+| Purchase list | Devices ▸ Purchase list | Devices, part sets | CSV, Excel |
 | Terminal plans | Terminals | Terminals, cables | CSV, Excel |
 | Terminal list | Terminals ▸ Terminal list | Terminals, what lands on their clamps | CSV, Excel |
-| Connector plan | Terminals ▸ Connectors | Connectors, what is drawn to them | CSV, Excel |
 | Device list | Devices | Devices, their parts | CSV, Excel |
 | Cable list | Wiring ▸ Cables | Cables, cores | CSV, Excel |
+| Connector plan | Wiring ▸ Connectors | Connectors, what is drawn to them | CSV, Excel |
 | PLC node overview | PLC | PLC slots, channels | CSV, Excel |
 | I/O list | PLC ▸ I/O list | PLC channels, where their wires go | CSV, Excel |
 | Wire list, wire types | Wiring ▸ Wires | Wires | CSV, Excel |
@@ -30,7 +31,8 @@ device's Properties, under Rating); **Part type** shows what each part is on its
 column for each name, filled by every device, item, enclosure and cable with a field of that name (values that differ in a row are
 listed, `C100, C200`). A cable's own are columns of the [cable schedule](#change-what-a-report-lists) you can add. The
 ribbon has **Add item** (an item on no page), **By part** (group by part and not by location), **Export**
-(CSV or Excel; it asks where to save the file) and **Add to project** (its page in the book).
+([CSV or Excel](#export-as-csv-or-excel)) and **Add to project** (its page in the book). **Devices ▸ Purchase list** is
+[what to order](#the-purchase-list), with the same buttons and **By supplier**.
 
 ## Missing values
 
@@ -316,21 +318,22 @@ See [styles.md](styles.md) and [Wire list and wire types](#wire-list-and-wire-ty
 
 ## Export as CSV or Excel
 
-**Export CSV…** on a tab writes the rows shown. **Choose…** the file in the system's Save dialog (**Save as**), then **Save**. The
+**Export CSV…** on a tab of the Reports window writes the rows shown. **Choose…** the file in the system's Save dialog (**Save as**), then **Save**. The
 result says `Wrote n rows to … (m cells marked ?).` The file is UTF-8 with commas; a cell that a
 spreadsheet would read as a formula (a tag such as `-K01`) is written with a leading `'`. The BOM's
 CSV has a `Function` column (the functions of the devices and items in the row), an `Order qty` column after `Qty`, a `Unit` column (`each`, `m` or
 `length of 2 m`), a `Pack size` column (the sizes it is sold in; empty when none is known), `Consumable`, `Stock length` and `Cut lengths` columns ([Consumables](#consumables)), a `Line` column when lines are nested, and
 `Supplier Part No` and rating columns when they are on.
 
-**Save as Excel…** writes the same rows and columns as an `.xlsx` workbook. The headings stay in view when you scroll and
+**Excel** writes the rows and columns shown as an `.xlsx` workbook. The headings stay in view when you scroll and
 each has a filter. A number is a number, with its unit in the heading (`Size (mm²)`), so it adds up and sorts; a value with
 another unit (`18 AWG`) stays text. A tag such as `-K01` is text as you typed it, with no leading `'`, and nothing in the file
 is a formula. A cell marked `?` is written `?`.
 
-Every list has both, with the rows and columns it shows (a column you hid is left out): **Copy as CSV** and **Save as Excel…** over a table, or **Export** on the
-ribbon, whose list has **CSV** and **Excel**, the one you used last first. CSV copies the rows shown to the clipboard; Excel asks for the
-file, which starts in the project's `export` folder. A release writes all its lists as one workbook too, a sheet for each
+Every list has both, with the rows and columns it shows (a column you hid is left out): **Export** on the
+ribbon has **CSV** and **Excel**, the one you used last first. CSV copies the rows shown to the clipboard; Excel asks for the
+file, which starts in the project's `export` folder. The parts list and the purchase list have **CSV file** too: type the file over the list,
+then **Save**. A table with no Export on its ribbon has **Copy as CSV** and **Save as Excel…** over it. A release writes all its lists as one workbook too, a sheet for each
 ([Releases](releases.md)).
 
 Typed: `bom {}`, `bom {"group":"part"}`, `bom {"columns":["supplier_part_no","part_type","rating.current"]}`,
@@ -401,7 +404,7 @@ Read a row across to follow a wire through the connector.
 - In a place, it has the connectors with **either** half there.
 - A bulkhead has no halves, so it is not on it.
 
-**Terminals ▸ Connectors** is the same list on screen, with **Add to project** and **Update page**. Double-click a row to go to where
+**Wiring ▸ Connectors** is the same list on screen, with **Add to project** and **Update page**. Double-click a row to go to where
 its pin is drawn; the connector picked is in Properties. Nothing is typed in the list: the drawing says what is on a pin.
 
 ### Device list, terminal list and I/O list
@@ -485,7 +488,7 @@ with **both** ends there.
 
 ### From a list to its page
 
-The lists in **Devices**, **Terminals ▸ Terminal list**, **Terminals ▸ Connectors**, **PLC ▸ I/O list**, **Wiring ▸ Wires** and **Wiring ▸ Cables** are yours to search, sort and hide columns in, and all but the cables to group; the parts list
+The lists in **Devices**, **Terminals ▸ Terminal list**, **PLC ▸ I/O list**, **Wiring ▸ Wires**, **Wiring ▸ Cables** and **Wiring ▸ Connectors** are yours to search, sort and hide columns in, and all but the cables to group; the parts list
 and the purchase list to search, sort and group:
 that changes nothing in the project and no page. When the list is as you want it in the book, put it there:
 
@@ -606,11 +609,12 @@ there (`7, 19`).
 
 ### The purchase list
 
-**Purchase list**, beside **Parts list** at the top of the list, is what to order: one row for each part, with its Qty for the whole project.
+**Devices ▸ Purchase list**, the tab beside **Parts list**, is what to order: one row for each part, with its Qty for the whole project.
 It names no devices unless you tick **Tags** in its **Columns**.
 
 - **Group** by Manufacturer, Supplier, Location or Function. A part bought from two suppliers, or used at two locations, has a row
   under each with the quantity that belongs there. With **None** it has one row with the total.
+- **By supplier** on the ribbon groups it by who it is bought from, and **By part** gives each part one row.
 - When a part has two values, the cell reads `?`, and resting on it says which device has which.
 - **Type a field** on a row, and it is written wherever that part is used, in one step: Manufacturer, Manufacturer Part No, Supplier,
   Supplier Part No, Description, Datasheet, Link or Pack size. Empty clears it. A row with no manufacturer part number, and the wires and

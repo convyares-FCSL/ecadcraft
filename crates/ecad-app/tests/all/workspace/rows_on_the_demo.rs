@@ -224,6 +224,7 @@ fn every_list_s_ribbon_keeps_its_own_buttons_in_view() {
             ListsView::Wires if on_screen(&h, "Update page") => ribbon::WIRES_ON_PAGE,
             ListsView::Cables if on_screen(&h, "Update page") => ribbon::CABLES_ON_PAGE,
             ListsView::Reports if on_screen(&h, "Update page") => ribbon::PARTS_LIST_ON_PAGE,
+            ListsView::PurchaseList if on_screen(&h, "Update page") => ribbon::PURCHASE_LIST_ON_PAGE,
             _ => ribbon::groups(workspace, tab, Default::default()),
         };
         for g in groups {

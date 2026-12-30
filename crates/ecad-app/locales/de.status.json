@@ -8659,10 +8659,6 @@
     "en": "comes from the part set, the symbol or the page",
     "status": "draft"
   },
-  "workspace.frame.copied_n_row_as_csv": {
-    "en": "Copied {n} row as CSV.|Copied {n} rows as CSV.",
-    "status": "draft"
-  },
   "workspace.frame.details": {
     "en": "Details",
     "status": "draft"

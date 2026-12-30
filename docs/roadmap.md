@@ -311,7 +311,7 @@ share is changed once, first; then the workspaces one by one.
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
 | DEV-94 | **Devices** starts with tag, description, manufacturer, part number, location, function, quantity, in the BOM, rating, current and heat; then its symbols and its place on the panel as two columns, each a page to go to; no **To draw**. **Parts list** starts with the item, description, manufacturer, part number, supplier, supplier's number, quantity, unit and quantity to order | Other columns in another order, some of them seldom used | Owner |
-| DEV-89 | **Parts list** and **Purchase list** each a tab of its own on the ribbon, beside Devices: Devices to look after devices, Parts list for the BOM, Purchase list to buy. **Save as Excel** and **Copy as CSV** go from the panel; **Export** on the ribbon does both | One tab for both. The two exports stand in the panel as well, and look like text | Owner |
+| DEV-89 W | **Parts list** and **Purchase list** each a tab of its own on the ribbon, beside Devices: Devices to look after devices, Parts list for the BOM, Purchase list to buy. **Save as Excel** and **Copy as CSV** go from the panel; **Export** on the ribbon does both | Built ([how](user/reports.md#the-purchase-list)); the Checks list's two exports are on its ribbon too | Owner |
 | DEV-90 | An order of your own for the Parts list and the Purchase list: item numbers you type or drag, and groups you name (enclosure, AC, DC, PLC). A new item waits under **Not grouped**, or under **Consumables** if it is one; an item need not be a device, such as a licence. Group by never moves a column. The Item number on the panel's BOM labels follows. Stores | Sorted by a column or one of five fixed groups; grouping moves its column to the front | Owner |
 | DEV-92 | The unit, the pack size and the quantity to order of a device's part changed in the Parts list itself, with one line that says how they work together: bought each, by the metre or by the pack, and a pack size asked for only when it is by the pack. Stores | In the list only for a loose item; for a device's part beside the list, for the row picked there, as each or m | Owner |
 
@@ -339,7 +339,7 @@ share is changed once, first; then the workspaces one by one.
 | WIR-103 | Pick two or more cores and press **Pair** or **Group** | The pair or group number is typed in its column, which is not found | Owner |
 | WIR-104 | Any core with a size or a colour of its own, with a cable type or without one, as in a motor cable with power and control cores | One size for the whole cable; the file could hold more | Owner |
 | WIR-102 | Whether a core of a cable has a wire number is a project setting | Always as the wire's | Owner |
-| WIR-100 | **Connectors** stands under Wiring | Under Terminals | Owner |
+| WIR-100 W | **Connectors** stands under Wiring | Built: Wiring ▸ Connectors, between Cables and Potentials | Owner |
 
 **PLC**
 
