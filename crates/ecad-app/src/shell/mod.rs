@@ -521,6 +521,10 @@ impl App {
         }
         self.put_cards_back();
         self.shell.state.set_workspace(w);
+        if w == Workspace::Simulation {
+            // The page comes first there, whichever tab was shown last.
+            self.shell.state.set_tab(Tab::Live);
+        }
         self.shell.opened_in = None;
         // Beside a list the page is still shown.
         if !(self.shell.state.companion.is_some() && w.group() == crate::shell::WorkspaceGroup::Data) {

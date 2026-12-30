@@ -15,6 +15,8 @@ per line, loopback only.
 - **Token:** a connection's first request carries `token`. It is made anew for every window and kept in a file only
   its user can read: `%LOCALAPPDATA%\ECAD\control\<port>.token` on Windows, else `ecad/control/<port>.token` in
   `$XDG_RUNTIME_DIR` or `~/.cache`. A connection without it is refused and closed.
+  A window deletes the file when it closes. What a killed window left is deleted by the next window of that port, and by any
+  start of ECAD once nothing on the port takes the token.
 - **Bounds:** at most 64 requests wait for the window; more are refused `not-run` (`busy`).
 - **A request waits 60 s.** Then it is answered `running: true`. `control.cancel` takes it back unless the window
   has begun it, and `control.pending` gives its reply once it has one. A request the window has not begun after 60 s

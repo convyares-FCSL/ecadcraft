@@ -262,8 +262,8 @@ pub struct Files {
     pub(crate) keep_open: Option<bool>,
     /// The home folder that `~` in typed paths stands for ([`crate::shell::host::Host::home`] by default).
     pub home: Option<PathBuf>,
-    /// The exchange folder of the link to a 3D program: the program installs the one in the home folder; by default none, and
-    /// Panels ▸ 3D says so.
+    /// The exchange folder of the link to a 3D program: the one chosen in Settings, else the one in the home folder
+    /// ([`App::use_link_folder`]); none until the program asks for it, and Panels ▸ 3D says so.
     pub exchange: Option<ecad_engine::underlay::exchange_folder::Folder>,
     /// The `.ecadproj` files in a folder ([`crate::shell::host::Host::list_projects`] by default).
     pub list_projects: fn(&std::path::Path) -> Vec<String>,
@@ -841,6 +841,7 @@ impl App {
         self.autosave(ctx);
         self.follow_copy();
         self.go_on_leaving(ctx);
+        self.plc_goes_on_closing(ctx);
         if let Some(words) = self.files.say.take() {
             crate::shell::status_bar::say(ctx, &words);
         }
@@ -849,7 +850,8 @@ impl App {
         }
         // The UI runtime keeps the close request out of egui's input and asks here: the app's quit (the project
         // closes with its window) decides whether the window waits.
-        embed::logic(ctx, || if self.leave(Leaving::Window) || self.request_quit() { CloseDecision::Hold } else { CloseDecision::Close });
+        let mut holds = || self.leave(Leaving::Window) || self.request_quit() || self.plc_holds_the_close();
+        embed::logic(ctx, || if holds() { CloseDecision::Hold } else { CloseDecision::Close });
     }
 
     /// Files dropped on the window are taken before the page view's frame, which would open a drawing in place of the
@@ -890,6 +892,7 @@ impl App {
         self.ecad_style(ui.ctx());
         self.sync_branch();
         self.dialogs(ui.ctx());
+        self.plc_closing_dialog(ui.ctx());
         self.wheel_escape(ui.ctx());
         self.take_drops(ui.ctx());
         self.sync_title(&ui.ctx().clone());
@@ -969,6 +972,7 @@ impl App {
         }
         // Lets go of the file as closing the project does. The window has asked already when that would lose work.
         self.close_project();
+        self.wait_for_plc();
         self.settle_pictures();
         self.settle_results();
         self.agent.shut_down();

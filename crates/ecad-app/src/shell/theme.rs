@@ -4,8 +4,8 @@
 //!
 //! - What is in use is a theme by name, or Auto ([`Choice`]). The bottom bar's theme button and Settings ▸ Appearance pick
 //!   it, and the `ui.theme` command.
-//! - A person has a default light theme and a default dark one. The light/dark button at the top right switches between
-//!   the two, and Auto uses the same two. Picking a theme does not change them.
+//! - A person has a light theme and a dark one, each any of the themes. The light/dark button at the top right switches
+//!   between the two, and Auto uses the same two. Picking a theme does not change them.
 //! - The page on screen is part of a theme. A print and a PDF are on white whatever the theme.
 
 use ecad_text_macros::tr;
@@ -15,8 +15,8 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use crate::shell::app::App;
 use crate::shell::state::ShellState;
 
-/// `ui.theme [auto|<theme>]` picks the theme in use; `ui.theme default <theme>` makes it the default of its kind, light or
-/// dark; alone, the reply says what is in use.
+/// `ui.theme [auto|<theme>]` picks the theme in use; `ui.theme default <theme> [light|dark]` makes it the person's light or
+/// dark theme, by its own kind without the last word; alone, the reply says what is in use.
 pub(crate) const COMMAND: &str = "ui.theme";
 
 /// Auto's word in the command and in what is kept.
@@ -86,19 +86,18 @@ impl<'de> Deserialize<'de> for Choice {
     }
 }
 
-/// How a default theme is kept: by its word. One that names no theme of the kind is what ECAD starts with.
+/// How the light and the dark theme are kept: by their words. One that names no theme is what ECAD starts with.
 pub(crate) mod kept {
     use super::{Deserialize, Deserializer, Serializer, Theme};
 
-    fn of_kind<'de, D: Deserializer<'de>>(d: D, first: Theme) -> Result<Theme, D::Error> {
-        let word = String::deserialize(d)?;
-        Ok(Theme::named(&word).filter(|t| t.shell().dark == first.shell().dark).unwrap_or(first))
+    fn or<'de, D: Deserializer<'de>>(d: D, first: Theme) -> Result<Theme, D::Error> {
+        Ok(Theme::named(&String::deserialize(d)?).unwrap_or(first))
     }
     pub(crate) fn light<'de, D: Deserializer<'de>>(d: D) -> Result<Theme, D::Error> {
-        of_kind(d, Theme::LIGHT)
+        or(d, Theme::LIGHT)
     }
     pub(crate) fn dark<'de, D: Deserializer<'de>>(d: D) -> Result<Theme, D::Error> {
-        of_kind(d, Theme::DARK)
+        or(d, Theme::DARK)
     }
     // serde hands the field over by reference.
     #[expect(clippy::trivially_copy_pass_by_ref)]
@@ -108,18 +107,44 @@ pub(crate) mod kept {
 }
 
 impl ShellState {
-    /// The person's default dark theme, or their default light one.
+    /// The person's dark theme, or their light one.
     pub fn default_theme(&self, dark: bool) -> Theme {
         if dark { self.dark_theme } else { self.light_theme }
     }
 
-    /// Make `theme` the default of its kind.
-    pub fn set_default_theme(&mut self, theme: Theme) {
-        if theme.shell().dark {
+    /// Make `theme` the person's dark theme, or their light one.
+    pub fn set_default_theme(&mut self, theme: Theme, dark: bool) {
+        if dark {
             self.dark_theme = theme;
         } else {
             self.light_theme = theme;
         }
+    }
+
+    /// As [`Self::set_default_theme`], and the window stays on the side it is on: with the light theme in use, another light
+    /// theme is in use at once.
+    pub(crate) fn make_default(&mut self, theme: Theme, dark: bool, computer_dark: Option<bool>) {
+        let side = self.side_shown(computer_dark);
+        self.set_default_theme(theme, dark);
+        if self.theme != Choice::Auto && side == Some(dark) {
+            self.theme = Choice::One(theme);
+        }
+    }
+
+    /// Whether the person's dark theme is in use (`true`) or their light one; `None` with a theme that is neither. A theme
+    /// that is both is taken by its own kind.
+    pub fn side_shown(&self, computer_dark: Option<bool>) -> Option<bool> {
+        let shown = self.theme_shown(computer_dark);
+        match (shown == self.light_theme, shown == self.dark_theme) {
+            (true, true) => Some(shown.shell().dark),
+            (light, dark) => (light || dark).then_some(dark),
+        }
+    }
+
+    /// What the light/dark button turns to: the dark theme (`true`) from the light one, and back. From a theme that is
+    /// neither, the side it is not of.
+    pub(crate) fn turns_to_dark(&self, computer_dark: Option<bool>) -> bool {
+        !self.side_shown(computer_dark).unwrap_or_else(|| self.theme_shown(computer_dark).shell().dark)
     }
 
     /// The theme the window is drawn in. `computer_dark`: whether the computer is dark, `None` where it does not say, which
@@ -143,10 +168,21 @@ impl App {
         }
     }
 
-    /// The light/dark button: from a dark theme to the default light one, and back to the default dark one.
+    /// What stands beside **Use now** in Settings: what the computer asks for, the theme that is tried, or what switches
+    /// between the two.
+    pub(crate) fn look_words(&self) -> String {
+        let state = &self.shell.state;
+        match state.theme {
+            Choice::Auto => self.auto_words(),
+            Choice::One(theme) if state.side_shown(self.computer_dark).is_none() => tr!("settings.look.tried", theme = name(theme).to_string()),
+            Choice::One(_) => tr!("settings.look.sun_or_moon").to_string(),
+        }
+    }
+
+    /// The light/dark button: from the light theme to the dark one, and back.
     pub(crate) fn switch_light_dark(&mut self) {
-        let dark = self.shell.state.theme_shown(self.computer_dark).shell().dark;
-        self.shell.state.theme = Choice::One(self.shell.state.default_theme(!dark));
+        let state = &mut self.shell.state;
+        state.theme = Choice::One(state.default_theme(state.turns_to_dark(self.computer_dark)));
     }
 
     /// The [`COMMAND`] command.
@@ -163,7 +199,16 @@ impl App {
                     self.developer.reply = refused(other);
                     return;
                 };
-                self.shell.state.set_default_theme(theme);
+                let dark = match words.next() {
+                    None => theme.shell().dark,
+                    Some(w) if w.eq_ignore_ascii_case("light") => false,
+                    Some(w) if w.eq_ignore_ascii_case("dark") => true,
+                    Some(w) => {
+                        self.developer.reply = vec![tr!("settings.look.side_refused", other = format!("{w:?}"))];
+                        return;
+                    }
+                };
+                self.shell.state.set_default_theme(theme, dark);
             }
             Some(w) => {
                 let Some(choice) = Choice::parse(w) else {

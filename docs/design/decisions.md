@@ -31,8 +31,8 @@ command ids use the same words.
 - `ecad-widgets` is the UI kit (generic controls and screen tokens; tokens are a module).
 - Core is ordered by what a crate knows: `ecad-model` defines what things are (a project, a page, a title block
   and its fields, the text kinds), `ecad-electrical` what they mean electrically (location, function, revisions,
-  what fills a field), `ecad-simulation` what a circuit does when it is tried, and `ecad-drawing-style` how they look (built-in title blocks and frames, text styles, fonts
-  and text fitting). The order is model → store → file → electrical → simulation → drawing-style.
+  what fills a field), `ecad-simulation` what a circuit does when it is tried, `ecad-plc-link` how a PLC is talked to by name, and `ecad-drawing-style` how they look (built-in title blocks and frames, text styles, fonts
+  and text fitting). The order is model → store → file → electrical → simulation → plc-link → drawing-style.
 - Electrical lays out its own content but owns no look: it asks through a `Look` trait that `ecad-model`
   defines and `ecad-drawing-style` implements: a text kind's style, whether a text is shown, a text's width, and a
   page frame's text styles, lines and title block (the built-in one when the frame defines none). The checks that
@@ -56,10 +56,17 @@ command ids use the same words.
   repository of its own. Each is a Cargo workspace of its own outside ECAD's, built on its own,
   with no ECAD crate as a dependency: its contract with ECAD is the published file formats. ECAD's workspace and CI
   never build it. `plugins/solidcraft/` is the first.
-- No ECAD crate allows `unsafe`; the workspace forbids it. The one exception in the repository is the generated
+- No ECAD crate allows `unsafe`; the workspace forbids it. There are two exceptions in the repository. One is the generated
   WebAssembly glue in `plugins/solidcraft/plugin/src/bindings.rs` (wit-bindgen's Component Model bindings,
   no hand-written code), outside the workspace: that module alone allows `unsafe_code`, the plugin's own code
-  denies it, and `cargo xtask layers` refuses `unsafe` or its allowance in any other Rust file.
+  denies it. The other is `crates/twincat-ads/src/dll.rs`, which calls Beckhoff's `TcAdsDll.dll`: a TwinCAT on the same computer
+  is reached through its own library only, as its router refuses loopback TCP, and calling such a library needs `unsafe`. That module
+  alone allows it, its crate denies it elsewhere and wants a reason beside each use, and `cargo xtask layers` refuses `unsafe` or its
+  allowance in any other Rust file, those of the same crate included.
+- `twincat-ads` is the one crate in the **System** layer: the way to a program of another maker on the same computer. It uses no crate of
+  ours and knows nothing of ECADCraft, and only `ecad-desktop` uses it, whose module `twincat` makes it a driver for `ecad-plc-link`. It loads
+  the library when a person connects, by its full path in the folder TwinCAT's registry entry names, so ECADCraft builds, starts and runs
+  without TwinCAT. Nothing of Beckhoff's is in the repository or shipped. It declares no call that starts, stops, resets or loads a PLC.
 - `ecad-text-macros` is the one crate in the **Macro** layer: it holds `tr!`, depends on no workspace crate and on
   nothing beyond `proc-macro2`, `quote`, `syn` and `serde_json`, and only crates that call `tr!` depend on it.
 

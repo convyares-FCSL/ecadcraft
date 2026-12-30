@@ -310,10 +310,11 @@ the revisions are in **Release ▸ Revisions** and in History.
   everyday|last` in the Text panel's Commands tab does the same; kept for this computer). With no project open, Everyday shows this
   computer's settings, and Settings opens there if the page used last is one of the project.
 - **Settings ▸ Shortcuts** lists every key, grouped: name, its key caps, and **Change**, **Add** (a second key) and
-  **Reset**; a key that cannot change says **Fixed**. The changes are kept for this computer in `keys.json` in the settings
+  **Reset**; a key that cannot change says **Fixed**. **Restore this page's defaults**, above the list, gives every key its default again, and
+  **Undo** beside it takes that back until you change a key or close ECAD. The changes are kept for this computer in `keys.json` in the settings
   folder, which you can edit too.
 - **Settings ▸ Projects and copies** has the number of days a project's [daily copies](recovery.md#daily-copies) are kept
-  and their folder, and the folder for new projects, for this computer.
+  and their folder, the folder for new projects and [the folder for the 3D link](panel-3d.md#the-folder-for-the-3d-link), for this computer.
 - **Settings ▸ Appearance ▸ Lists ▸ Long lists** (`ui.longlists pages|scroll`, kept for this computer): **Pages** (the
   default) shows as many rows as fit with a page bar under them (`‹ 1 2 3 ›`, "Page 2 of 5"); PgUp and PgDn turn a
   page while the pointer is over the list, the arrows still move the selection a row at a time, and a selection or search

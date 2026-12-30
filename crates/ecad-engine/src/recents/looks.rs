@@ -94,29 +94,31 @@ pub struct Unfiled {
     pub journal: PathBuf,
     /// The title in its project info; empty when it has none.
     pub title: String,
-    /// When it was last worked on, milliseconds since 1970; 0 when that is not known.
+    /// When it was last changed, milliseconds since 1970; 0 when that is not known.
     pub worked_ms: u64,
 }
 
 /// The projects that never had a file ECAD keeps the work of, in the settings folder `settings`, and no session has open:
-/// the newest first. Each is read through for its title.
+/// the one changed last first. Each is read through for its title.
 #[must_use]
 pub fn without_file(settings: &Path) -> Vec<Unfiled> {
     let all = disk::files_newest_first(&settings.join(journal::RECOVERY_FOLDER), journal::SUFFIX).unwrap_or_default();
-    all.into_iter()
+    let mut found: Vec<Unfiled> = all
+        .into_iter()
         .filter_map(|path| {
             let header = journal::read_header(&path).ok().filter(|h| h.base_seq == 0)?;
             if work_in(&path) != Some(Work::Kept) || open_somewhere(&path) {
                 return None;
             }
-            let since = disk::modified(&path).ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok());
-            let worked_ms = since.and_then(|d| u64::try_from(d.as_millis()).ok()).unwrap_or_default();
             let kept = journal::read_untitled(&path, header.project).ok().flatten()?;
+            let worked_ms = kept.changed_ms(&path);
             let (ledger, _) = ecad_model::Ledger::replay_prefix(kept.txs, 0);
             let title = ecad_electrical::pages::frames::project_text(ledger.document(), "title").unwrap_or_default();
             Some(Unfiled { journal: path, title, worked_ms })
         })
-        .collect()
+        .collect();
+    found.sort_by_key(|u| std::cmp::Reverse(u.worked_ms));
+    found
 }
 
 /// The project in the file at `path`, which is only read.

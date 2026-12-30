@@ -282,7 +282,7 @@ stays exact.
 ## The exchange folder and its list (`ecad.panel-index`, version 1)
 
 In the window, ECAD and the 3D program exchange these files in one folder per person on a computer, `ECADCraft/3D link` in the
-home folder, so that a 3D program that asks which folders it may use is told once:
+home folder unless the person chose another in Settings, so that a 3D program that asks which folders it may use is told once:
 
 ```text
 ECADCraft/3D link/

@@ -31,6 +31,7 @@ pub mod tagtable;
 pub mod terminals;
 pub mod testsheet;
 pub mod types;
+pub mod variables_only;
 
 use crate::CmdError;
 use ecad_model::geometry::units::Degrees;
