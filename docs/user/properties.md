@@ -8,7 +8,7 @@ agent or a script uses (`setprop`, `pageprops`, `projectprops`).
 ## Opening it
 
 Click a panel's header; the same closes it. If the panel is turned off, tick it in **View ▸ Panels**. Each header names what the
-panel is about (`03 · Control`, `-K01 · Pump contactor`, `coil A1–A2 · 3/C1`); its pin keeps the panel open.
+panel is about (`03 · Control`, `-K01 · Pump contactor`, `coil A1–A2 · 3/D2`); its pin keeps the panel open.
 A panel with nothing selected says so in one line, such as `No device selected`.
 
 Every titled section folds to a one-line summary; click its title. With **Auto-collapse** on, opening a

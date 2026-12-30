@@ -211,7 +211,7 @@ fn a_click_shows_the_page_of_a_test_ticks_say_what_goes_in_and_tests_stays_as_it
     assert!(s.row_says(LOST).contains("failed at step 8"));
     s.pick_test(LOST, PointerButton::Primary);
     let page = s.paper();
-    assert!(page.contains("Test 3 of 4") && page.contains("Pump contactor, page 3, column 1, row C"), "{page}");
+    assert!(page.contains("Test 3 of 4") && page.contains("Pump contactor, page 3, column 2, row D"), "{page}");
     // It stays in sight while others are taken out before it.
     s.tick_test(HOLDS);
     assert!(s.paper().contains("Test 2 of 3") && s.paper().contains(LOST));

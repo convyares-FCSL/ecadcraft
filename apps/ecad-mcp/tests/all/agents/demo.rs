@@ -206,11 +206,8 @@ fn the_demo_nets_and_wire_numbers() {
     assert_eq!(
         checks,
         [
-            // Two descriptions at their fixed places, longer than the room there.
-            "TextOver 1/A1 Incoming supply 400 V 3~ N PE prints over the edge of the frame",
-            "TextOver 3/B1 Pump contactor prints over the symbol -S02",
             // -K01's function =PUMP is stored, and no box, page or project says =PUMP.
-            "FunctionUnused 3/C1 -K01 is =PUMP, but none of its symbols is in =PUMP",
+            "FunctionUnused 3/D2 -K01 is =PUMP, but none of its symbols is in =PUMP",
             // Notes stand by their kind. Required fields left blank: one row per field.
             "RequiredBlank  1 device has no Description",
             "RequiredBlank  25 devices have no Function",
@@ -230,26 +227,26 @@ fn the_demo_nets_and_wire_numbers() {
             "RequiredBlank  4 locations and functions have no Description",
             // The demo buys parts for its supply, motor, starter and PLC only; the rest, the panel's enclosure, upper rail and trunking too,
             // have no BOM row.
-            "NoPart 2/C1 -F11",
-            "NoPart 3/A1 -Q03",
-            "NoPart 3/B1 -S01",
-            "NoPart 3/B1 -S02",
-            "NoPart 3/C3 -H01",
-            "NoPart 4/B5 -B01",
-            "NoPart 4/B3 -H02",
-            "NoPart 4/C5 -B01 X01",
+            "NoPart 2/C5 -F11",
+            "NoPart 3/A2 -Q03",
+            "NoPart 3/B2 -S01",
+            "NoPart 3/C2 -S02",
+            "NoPart 3/D7 -H01",
+            "NoPart 4/B6 -B01",
+            "NoPart 4/B4 -H02",
+            "NoPart 4/C6 -B01 X01",
             "NoPart 7 +CP1's enclosure",
-            "NoPart 7 trunking 1 on +CP1",
             "NoPart 7 rail 1 on +CP1",
+            "NoPart 7 trunking 1 on +CP1",
             // Wires and cables with no rating data; a typed cable is rated, and the demo has chosen no rating table.
             "RatingNoData  39 wires and cables have no rating data",
-            "RatingNoTable 2/D1 -W01: No rating table chosen",
+            "RatingNoTable 2/D5 -W01: No rating table chosen",
             // -W01 is rated by its cable type, and its volt drop says what it lacks: the supply is the project's.
             "VoltdropMissing  Cables with no volt drop, no length: 1",
             // -W01 has no length: its own row, at its first drawing in the book.
-            "CableNoLength 2/D1 -W01",
+            "CableNoLength 2/D5 -W01",
             // The control supply breaker feeds the power supply, which has no input current typed.
-            "PowerLoadMissing 1/C5 -Q02 has no load whose current is known; not checked against its capacity of 6 A",
+            "PowerLoadMissing 1/D5 -Q02 has no load whose current is known; not checked against its capacity of 6 A",
             "PowerNoLoadData  1 load under a source has no current and no power",
         ],
         "{checks:#?}"

@@ -202,16 +202,25 @@ fn the_demo_labels_and_the_checks_tab_go_to_a_row() {
         .collect();
     assert!(nets.len() > 1 && labels >= nets.len(), "{labels} labels for {} nets on page 2", nets.len());
     // The circuit, not the whole sheet: labels are small.
-    view(&mut h, 10.0, 90.0, 160.0, 280.0);
+    view(&mut h, 190.0, 70.0, 310.0, 285.0);
     save(&h, &deltas, "022-demo-page2.png");
     show(&mut h, p1);
-    view(&mut h, 20.0, 100.0, 280.0, 270.0);
+    view(&mut h, 20.0, 70.0, 390.0, 275.0);
     save(&h, &deltas, "022-demo-page1.png");
 
     // The hover lens on the wire under the coil (page 3) names its net.
     show(&mut h, p3);
-    view(&mut h, 10.0, 120.0, 160.0, 280.0);
-    let at = screen(&h, 65.0, 135.0);
+    view(&mut h, 10.0, 90.0, 345.0, 288.0);
+    let at = {
+        // On the lamp's line to 0 V, in the middle of its longest run.
+        let d = doc(&mut h);
+        let lamp = d.components_tagged("-H01")[0];
+        let (x2, _) = d.connection_points_of(lamp).find(|(_, p)| p.label.as_deref() == Some("X2")).unwrap();
+        let x2 = ecad_model::connectivity::derive::connection_point_position(&d, p3, x2).unwrap();
+        let line = d.routes().values().find(|r| r.page == p3 && r.points.iter().any(|p| p.dist(x2) < 1e-6)).unwrap();
+        let run = line.points.windows(2).max_by(|a, b| a[0].dist(a[1]).total_cmp(&b[0].dist(b[1]))).unwrap();
+        screen(&h, (run[0].x + run[1].x) / 2.0, (run[0].y + run[1].y) / 2.0)
+    };
     pointer_to(&mut h, at);
     h.run_steps(3);
     let lines = h.state().hover_lines().map(|l| l.iter().map(|x| x.text.clone()).collect::<Vec<String>>()).unwrap_or_default();
@@ -285,8 +294,7 @@ fn the_demo_labels_and_the_checks_tab_go_to_a_row() {
     // buys parts for its supply, motor,
     // starter and PLC only, so -B01 and its plug, -F11, -H01, -H02, -Q03, -S01 and -S02 have none (and no BOM row), nor do
     // +CP1's enclosure, upper rail and trunking. -W01's ends list no gland: a standard size has no diameters to choose it by.
-    // Two descriptions are too long for their fixed places.
-    assert_eq!(rows.len(), 36, "{rows:?}");
+    assert_eq!(rows.len(), 34, "{rows:?}");
     assert_eq!(rows.iter().filter(|r| r.check.kind.name().starts_with("power-")).count(), 2, "{rows:?}");
     // Their fixes: Show in Power on the source, Open potentials on the potential.
     assert!(
@@ -317,7 +325,7 @@ fn the_demo_labels_and_the_checks_tab_go_to_a_row() {
     assert!(rows.iter().all(|r| r.check.kind != Kind::CoreOpen), "{rows:?}");
     assert!(blank("no Manufacturer Part No"), "{rows:?}");
     let pin = rows.iter().find(|r| r.check.kind == Kind::NoPart && r.check.which() == "-B01").unwrap().clone();
-    assert_eq!(pin.locator, "4/B5");
+    assert_eq!(pin.locator, "4/B6");
     // It is one of several notes of its kind: their row is opened first.
     super::notes::open_notes_of(&mut h, &pin);
     click(&mut h, &panel::row_label(&pin));
@@ -383,7 +391,7 @@ fn the_demo_labels_and_the_checks_tab_go_to_a_row() {
     h.state_mut().show_list(ecad_app::shell::ListsView::Checks);
     h.run_steps(3);
     let open = unwired(&h).expect("a row of the pin");
-    assert_eq!((open.check.which().as_str(), open.locator.as_str(), ring_of(&mut h)), ("-B01:1", "4/B5", None));
+    assert_eq!((open.check.which().as_str(), open.locator.as_str(), ring_of(&mut h)), ("-B01:1", "4/B6", None));
     super::notes::open_notes_of(&mut h, &open);
     click(&mut h, &panel::row_label(&open));
     assert_eq!(h.state().panel.active, Some(p4));

@@ -34,15 +34,6 @@ pub(crate) fn said(rows: &[Check]) -> Vec<String> {
     rows.iter().map(Check::which).collect()
 }
 
-/// What is said of the demo as it is drawn: a description longer than the room left of a strip at the frame's edge, and one that
-/// reaches the push button beside its contact. Both keep their fixed places.
-const DEMOS: [&str; 2] = ["Incoming supply 400 V 3~ N PE prints over the edge of the frame", "Pump contactor prints over the symbol -S02"];
-
-/// The rows but the demo's own.
-fn new_rows(h: &mut H) -> Vec<Check> {
-    rows(h).into_iter().filter(|r| !DEMOS.contains(&r.which().as_str())).collect()
-}
-
 /// How many pages' texts were read since the project was opened.
 fn read(h: &mut H) -> u64 {
     let t = h.state_mut();
@@ -69,15 +60,46 @@ fn note(h: &mut H, at: Pt, text: &str) {
     run(h, "text", json!({"at": [at.x, at.y], "text": text, "height": 2.5, "justify": "MC"}));
 }
 
+/// The demo is what a new person opens first: every text on its drawn pages can be read. The check has nothing to say of them,
+/// no two texts even touch, and no wire runs through a contact table.
 #[test]
-fn the_demos_pages_have_a_row_for_each_description_too_long_for_its_place_and_no_other() {
+fn every_text_on_the_demos_pages_stands_clear() {
     let (_tmp, mut h, _) = demo("text-over-none");
+    assert_eq!(said(&rows(&mut h)), Vec::<String>::new());
     let d = doc(&mut h);
-    let pages = d.page_order().iter().filter(|p| texts(&d, **p).len() > 20).count();
-    assert!(pages >= 4, "the drawn pages have texts to read: {pages}");
-    let mut found = said(&rows(&mut h));
-    found.sort();
-    assert_eq!(found, DEMOS);
+    let of_rep = |t: &Printed| match t.of {
+        Of::BoxLabel(rep) | Of::Symbol(rep, _) | Of::Part(rep, _) | Of::Wire(rep, ..) => Some(rep),
+        Of::Drafted(..) | Of::Cable(..) => None,
+    };
+    let (mut pages, mut tables) = (0, 0);
+    for (n, page) in d.page_order().iter().enumerate() {
+        let on = texts(&d, *page);
+        if on.len() <= 20 {
+            continue;
+        }
+        pages += 1;
+        for (i, a) in on.iter().enumerate() {
+            for b in on[i + 1..].iter().filter(|b| of_rep(a).is_none() || of_rep(a) != of_rep(b)) {
+                let apart = a.bx.1.x <= b.bx.0.x || b.bx.1.x <= a.bx.0.x || a.bx.1.y <= b.bx.0.y || b.bx.1.y <= a.bx.0.y;
+                assert!(apart, "page {}: {:?} touches {:?}", n + 1, a.text, b.text);
+            }
+        }
+        for (rep, _) in d.representations_on(*page) {
+            let lines: Vec<&Printed> = on.iter().filter(|t| matches!(t.of, Of::Part(r, _) if r == rep)).collect();
+            if !ecad_electrical::references::devices::classify::shows_contact_table(&d, rep) || lines.is_empty() {
+                continue;
+            }
+            tables += 1;
+            let edge = |f: fn(f64, f64) -> f64, of: fn(&Printed) -> f64| lines.iter().map(|t| of(t)).reduce(f).unwrap();
+            let (x0, y0) = (edge(f64::min, |t| t.bx.0.x), edge(f64::min, |t| t.bx.0.y));
+            let (x1, y1) = (edge(f64::max, |t| t.bx.1.x), edge(f64::max, |t| t.bx.1.y));
+            // The demo's wires run straight up or across.
+            let through = |w: &[Pt]| w[0].x.max(w[1].x) > x0 && w[0].x.min(w[1].x) < x1 && w[0].y.max(w[1].y) > y0 && w[0].y.min(w[1].y) < y1;
+            let crossed = d.routes().values().any(|r| r.page == *page && r.points.windows(2).any(through));
+            assert!(!crossed, "page {}: a wire runs through the contact table of {:?}", n + 1, lines[0].text);
+        }
+    }
+    assert!(pages >= 4 && tables >= 4, "there is something to read: {pages} pages, {tables} contact tables");
 }
 
 /// A note over a contact's reference, over a wire away from its number, and over an arrow: each a row that names both, at the place.
@@ -88,7 +110,7 @@ fn text_over_text_a_wire_and_an_arrow_are_rows_with_a_jump() {
     let place = texts(&doc(&mut h), page).into_iter().find(|t| matches!(t.of, Of::Part(..)) && t.text.contains('/')).unwrap();
     let middle = |t: &Printed| Pt::new((t.bx.0.x + t.bx.1.x) / 2.0, (t.bx.0.y + t.bx.1.y) / 2.0);
     note(&mut h, middle(&place), "XX");
-    let found = new_rows(&mut h);
+    let found = rows(&mut h);
     assert_eq!(found.len(), 1, "two texts over each other are one row: {:?}", said(&found));
     assert!(found[0].which().contains("XX") && found[0].which().contains(&place.text), "{}", found[0].which());
     let at = found[0].at.unwrap();
@@ -100,19 +122,19 @@ fn text_over_text_a_wire_and_an_arrow_are_rows_with_a_jump() {
     let p = t.project().unwrap().clone();
     assert_eq!(p.read(&mut t.cad.session, |p, _| p.active_page()).unwrap(), Some(page));
     run(&mut h, "u", json!({}));
-    assert!(new_rows(&mut h).is_empty(), "undone");
+    assert!(rows(&mut h).is_empty(), "undone");
 
     // A new wire and a new arrow on a page of their own.
     let far = PageId::parse(run(&mut h, "newpage", json!({"title": "Notes"}))["page"].as_str().unwrap()).unwrap();
     h.state_mut().show_page(far).unwrap();
     run(&mut h, "wire", json!({"points": [[100, 150], [200, 150]]}));
     run(&mut h, "place", json!({"symbol": "continuation", "at": [300, 150], "name": "FAR"}));
-    assert!(new_rows(&mut h).is_empty(), "{:?}", said(&new_rows(&mut h)));
+    assert!(rows(&mut h).is_empty(), "{:?}", said(&rows(&mut h)));
     note(&mut h, Pt::new(115.0, 150.0), "ON WIRE");
-    let found = said(&new_rows(&mut h));
+    let found = said(&rows(&mut h));
     assert!(found.len() == 1 && found[0].starts_with("ON WIRE prints over a wire"), "{found:?}");
     note(&mut h, Pt::new(300.0, 150.0), "ON ARROW");
-    let found = said(&new_rows(&mut h));
+    let found = said(&rows(&mut h));
     assert!(found.iter().any(|r| r.contains("ON ARROW") && r.contains("the arrow FAR")), "{found:?}");
     // One that joins two points has a name.
     let on = {
@@ -123,7 +145,7 @@ fn text_over_text_a_wire_and_an_arrow_are_rows_with_a_jump() {
     };
     h.state_mut().show_page(page).unwrap();
     note(&mut h, on, "ON WIRE");
-    let found = said(&new_rows(&mut h));
+    let found = said(&rows(&mut h));
     assert!(found.iter().any(|r| r.contains("ON WIRE") && r.contains("the wire ")), "{found:?}");
     run(&mut h, "u", json!({}));
     // Beside them there is nothing to say.
@@ -131,7 +153,7 @@ fn text_over_text_a_wire_and_an_arrow_are_rows_with_a_jump() {
     run(&mut h, "u", json!({}));
     run(&mut h, "u", json!({}));
     note(&mut h, Pt::new(115.0, 170.0), "CLEAR");
-    assert!(new_rows(&mut h).is_empty(), "{:?}", said(&new_rows(&mut h)));
+    assert!(rows(&mut h).is_empty(), "{:?}", said(&rows(&mut h)));
 }
 
 /// A change reads the texts of the pages it reaches and no other, and what is kept stays what the document says.
@@ -139,7 +161,7 @@ fn text_over_text_a_wire_and_an_arrow_are_rows_with_a_jump() {
 fn a_change_reads_the_pages_it_reaches_again_and_the_rows_stay_right() {
     let (_tmp, mut h, _) = demo("text-over-kept");
     let page = show(&mut h, 2);
-    assert!(new_rows(&mut h).is_empty());
+    assert!(rows(&mut h).is_empty());
     let before = read(&mut h);
     note(&mut h, Pt::new(20.0, 20.0), "N");
     assert_eq!(read(&mut h) - before, 1, "a note is on one page");
@@ -152,7 +174,7 @@ fn a_change_reads_the_pages_it_reaches_again_and_the_rows_stay_right() {
     for t in texts(&doc(&mut h), page).iter().filter(|t| !matches!(t.of, Of::Drafted(..))) {
         note(&mut h, t.bx.0, "o");
     }
-    assert!(new_rows(&mut h).len() > 20);
+    assert!(rows(&mut h).len() > 20);
     let d = doc(&mut h);
     let coil = d.devices().iter().find(|(_, c)| c.tag().is_some_and(|t| t.ends_with("K01"))).map(|(c, _)| *c).unwrap();
     // A wire with no number is called by the point it starts at, which another page may rename.
@@ -162,10 +184,10 @@ fn a_change_reads_the_pages_it_reaches_again_and_the_rows_stay_right() {
     let lamps = [lamp(&mut h, 200), lamp(&mut h, 100)];
     run(&mut h, "wire", json!({"points": [[100, 195], [100, 105]]}));
     note(&mut h, Pt::new(100.0, 115.0), "ON WIRE");
-    assert!(said(&new_rows(&mut h)).iter().any(|r| r.contains("ON WIRE")));
+    assert!(said(&rows(&mut h)).iter().any(|r| r.contains("ON WIRE")));
     for (i, l) in lamps.iter().enumerate() {
         run(&mut h, "setprop", json!({"device": l, "key": "tag", "value": format!("-H9{i}")}));
-        new_rows(&mut h);
+        rows(&mut h);
     }
     let steps: [(&str, Value); 6] = [
         ("setprop", json!({"device": coil.hex(), "key": "tag", "value": "-K77777"})),
@@ -177,7 +199,7 @@ fn a_change_reads_the_pages_it_reaches_again_and_the_rows_stay_right() {
     ];
     for (cmd, p) in steps {
         run(&mut h, cmd, p);
-        new_rows(&mut h);
+        rows(&mut h);
     }
 }
 
@@ -205,7 +227,7 @@ fn the_pages_made_for_plc_slots_have_no_row() {
         let d = doc(&mut h);
         assert!(d.page_order().iter().skip(11).map(|p| texts(&d, *p).len()).sum::<usize>() > 200, "the slots' texts");
         assert_eq!(ecad_electrical::plc::channels::points(&d, ai).len(), 4, "every analogue channel is drawn");
-        let found = new_rows(&mut h);
+        let found = rows(&mut h);
         assert!(found.is_empty(), "{form}: {:?}", found.iter().map(|r| (r.page, r.at, r.which())).collect::<Vec<_>>());
     }
 }
@@ -223,7 +245,7 @@ fn pictures_of_a_row_and_its_topic() {
     let d = doc(&mut h);
     let place = texts(&d, page).into_iter().find(|t| matches!(t.of, Of::Part(..)) && t.text.contains('/')).unwrap();
     note(&mut h, Pt::new((place.bx.0.x + place.bx.1.x) / 2.0, (place.bx.0.y + place.bx.1.y) / 2.0), "Spare");
-    let found = new_rows(&mut h);
+    let found = rows(&mut h);
     h.state_mut().show_checks();
     h.run_steps(6);
     drop(crate::canvas::mouse::shot(&h, &deltas, &out.join("row.png")));
