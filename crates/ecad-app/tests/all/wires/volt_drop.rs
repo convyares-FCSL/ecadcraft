@@ -134,6 +134,11 @@ pub(crate) fn demo(deltas: Deltas) -> (tempfile::TempDir, H) {
     h.run_steps(3);
     unrated(&mut h);
     no_incoming(&mut h);
+    // A cable's resistance is in the rating table, a wire's in the size of its wire type.
+    run(&mut h, "setstyle", json!({"catalogue": "wire", "id": "panel", "fields": {"max_temperature": 70}}));
+    for (size, resistance) in [("0.5", 40), ("1.5", 12), ("2.5", 8)] {
+        run(&mut h, "wiresize", json!({"wire_type": "Panel wire", "size": size, "resistance": resistance}));
+    }
     let t = run(&mut h, "ratingtable", json!({"name": "Made up", "csv": "resistance,5,0.5,40\nresistance,5,1.5,12\nresistance,5,2.5,8\n"}));
     run(&mut h, "setdefault", json!({"key": "rating.table", "level": "project", "value": t["id"]}));
     (tmp, h)
@@ -231,6 +236,22 @@ fn a_mains_wire_is_counted_as_its_loads_are_connected() {
     assert!(missing.contains(&"Wires with no volt drop, single- or three-phase not known: 2".to_string()), "{missing:?}");
 }
 
+/// The panel wire of `size` given `amps`, continuous at 30 °C in a 70 °C wire: made-up figures.
+pub(crate) fn rate_panel_wire(h: &mut H, size: &str, amps: f64) {
+    let fields = json!({"amps_are": "continuous", "rated_at": "30", "max_temperature": "70"});
+    run(h, "setstyle", json!({"catalogue": "wire", "id": "panel", "fields": fields}));
+    run(h, "wiresize", json!({"wire_type": "Panel wire", "size": size, "amps": amps}));
+}
+
+/// Wire `w` given a wire type and a size of its own: 2.5 mm² that carries 20 A at 30 °C and may be 70 °C.
+pub(crate) fn made_up_wire(h: &mut H, w: ecad_model::WireId) {
+    let fields = json!({"amps_are": "continuous", "rated_at": 30, "max_temperature": 70});
+    let made = run(h, "setstyle", json!({"catalogue": "wire", "new": true, "name": "Made up", "fields": fields}));
+    run(h, "wiresize", json!({"wire_type": "Made up", "size": 2.5, "amps": 20}));
+    run(h, "wiretype", json!({"wire": w.hex(), "value": made["id"]}));
+    run(h, "setprop", json!({"wire": w.hex(), "key": "size", "value": "2.5"}));
+}
+
 /// Wiring ▸ Wires, the Rating section: the length is typed there, and the figure or what is missing for it is shown.
 #[test]
 fn the_rating_section_takes_the_length_and_shows_the_figure() {
@@ -239,8 +260,8 @@ fn the_rating_section_takes_the_length_and_shows_the_figure() {
     all_supplies(&mut h);
     draws(&mut h, "K01", Some("0.2"));
     draws(&mut h, "H01", Some("0.3"));
-    // The 24 V wire type given a rated current: its wires show a Rating section.
-    run(&mut h, "setstyle", json!({"catalogue": "wire", "id": "dc24", "fields": {"rated_current": "7"}}));
+    // The size of the 24 V wires given a rated current: they show a Rating section.
+    rate_panel_wire(&mut h, "0.5", 7.0);
     let w = wire(&mut h, "Q03:2", "S01:11");
     show(&mut h, ListsView::Wires);
     let r = h.state_mut().dialogs.reports.as_mut().unwrap();

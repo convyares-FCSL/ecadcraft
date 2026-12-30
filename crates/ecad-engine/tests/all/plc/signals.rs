@@ -229,7 +229,7 @@ fn import_an_io_list_fills_tags_and_descriptions_one_way() {
     assert_eq!(h.head(), head + 1, "one transaction");
     assert_eq!(v["written"], true);
     let label = h.p(|p| p.ledger.log().last().map(|t| t.label.clone()));
-    assert_eq!(label.as_deref(), Some("Import PLC variables"));
+    assert_eq!(label.as_deref(), Some("Import PLC variables: -A03"));
     let p = crate::common::plc_view(&h.doc(), a03);
     assert_eq!(p.get("plc.ch.2.plc_variable").map(String::as_str), Some("Valve_In"));
     assert_eq!(p.get("plc.ch.2.text").map(String::as_str), Some("Inlet valve"));

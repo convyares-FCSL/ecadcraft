@@ -118,7 +118,7 @@ pub struct Renumbered {
     pub overlaps: Vec<String>,
 }
 
-/// `renumberpages {folder?}`: each folder from its start number, the rest from 1; with `scope`,
+/// `renumberpages {folder?}`: each folder from its start number, one with none on from the page before; with `scope`,
 /// that folder and its sub-folders only. `reports` are the generated pages kept.
 pub(crate) fn plan_renumber(doc: &Document, reports: Option<&ReportModels>, scope: Option<FolderId>) -> Renumbered {
     let pages = renumber(doc, reports, scope);
@@ -251,8 +251,8 @@ impl Request for Folderprops {
     type Reply = FolderpropsReply;
 }
 
-/// Renumbers each folder's pages from its start number, the rest from 1; with `folder`, only that folder and its
-/// sub-folders. One transaction.
+/// Renumbers the pages from 1 in book order, each folder with a start number from it and a folder with none on from the
+/// page before; with `folder`, only that folder and its sub-folders. One transaction.
 #[derive(Serialize, Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
 pub struct RenumberpagesParams {

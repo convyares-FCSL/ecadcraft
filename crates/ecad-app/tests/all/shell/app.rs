@@ -717,31 +717,47 @@ fn a_project_always_opens_on_draw() {
     assert_eq!(t.shell_state().workspace, Workspace::Draw);
 }
 
-/// The Agent panel never opens by itself: a stored shell state with the Agent tab open starts as
-/// the closed rail on Device, and a fresh profile starts with it closed.
+/// The Agent panel never opens by itself: left open, it starts closed, and the Device card pinned open starts without it.
 #[test]
 fn the_agent_panel_is_closed_at_the_start() {
-    use ecad_app::shell::cards::Card::Device;
-    use ecad_app::shell::state::{RightTab, ShellState};
+    use ecad_app::shell::cards::Card::{Agent, Device};
+    use ecad_app::shell::state::ShellState;
     let mut t = new_app(None);
     t.shell.load(None, None);
     assert!(!t.agent_panel_open(), "a fresh profile");
-    let mut open = ShellState { right_tab: RightTab::Agent, ..ShellState::default() };
-    open.card_open.open[Device.index()] = true;
-    let stored = open.to_stored();
-    let mut t = new_app(None);
-    t.shell.load(Some(&stored), None);
-    assert!(!t.agent_panel_open(), "a stored open Agent tab");
-    assert_eq!((t.shell_state().right_tab, t.card_is_open(Device)), (RightTab::Device, false));
-    // The Device card pinned open starts open, on what is selected.
-    let mut open = ShellState { right_tab: RightTab::Agent, ..ShellState::default() };
+    let mut open = ShellState::default();
+    open.card_open.open[Agent.index()] = true;
     open.card_open.open[Device.index()] = true;
     open.card_open.set_pinned(Device, true);
     let stored = open.to_stored();
     let mut t = new_app(None);
     t.shell.load(Some(&stored), None);
-    assert!(!t.agent_panel_open(), "a stored open Agent tab, pinned");
-    assert_eq!((t.shell_state().right_tab, t.card_is_open(Device)), (RightTab::Device, true));
+    assert!(!t.agent_panel_open(), "left open");
+    assert!(t.card_is_open(Device), "pinned");
+}
+
+/// What was stored for another number of panels: which were open, off and pinned and their heights start afresh; the
+/// places of the panels and everything else come back, and the new panel stands in its place.
+#[test]
+fn a_profile_stored_with_fewer_panels_keeps_all_but_which_were_open() {
+    use ecad_app::shell::cards::{Card, Cards};
+    use ecad_app::shell::state::ShellState;
+    let mut kept = ShellState { interface_scale: 1.25, ..ShellState::default() };
+    kept.cards.put(Card::History, ecad_app::shell::cards::Column::Right);
+    let mut v: serde_json::Value = serde_json::from_str(&kept.to_stored()).unwrap();
+    v["cards"]["right"].as_array_mut().unwrap().retain(|c| c != "Agent");
+    for list in ["open", "off", "pinned"] {
+        v["card_open"][list] = serde_json::json!([true, false, false, false, false, false, false, false]);
+    }
+    v["card_size"] = serde_json::json!(["Max", "Auto", "Auto", "Auto", "Auto", "Auto", "Auto", "Auto"]);
+    let (state, said) = ShellState::from_stored(Some(&v.to_string()));
+    assert_eq!(said, None);
+    assert_eq!(state.interface_scale, 1.25);
+    assert_eq!(state.card_open, Cards::default());
+    assert_eq!(state.card_size, ShellState::default().card_size);
+    let mut places = state.cards.normalized();
+    places.right.retain(|c| c.is_in(ecad_app::shell::Workspace::Draw));
+    assert_eq!(places.right, [Card::History, Card::Page, Card::Device, Card::Symbol, Card::Checks, Card::Agent]);
 }
 
 /// The interface scale is remembered with the shell: Ctrl+= changes the page view's interface scale and the

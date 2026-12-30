@@ -13,6 +13,7 @@
 - The outline shown during a move stands where the device will land: on its rail. The tip of a device names it, without its internal id.
 - ECAD closed while minimised opens again at the size and place it had, and one closed while maximised on the screen it was on.
 - **Symbol library** (left column): every symbol grouped by type with counts, a search, Built-in and Project chips (the project's own symbols, under their type or Other), and tiles two to a row; a click or Enter starts placing the symbol. The Place picker stays as it was.
+- Nine panels, each with one name everywhere: Page browser, Device browser, Symbol library, History, Page properties, Device properties, Symbol properties, Check and Agent. **View ▸ Panels** ticks each and puts it **Left** or **Right**, and Agent no longer takes the place of the device's properties. **F8** opens the checks from any tab.
 
 ## Drawing as the pack does
 

@@ -17,7 +17,7 @@ use ecad_model::geometry::point::Compass;
 use ecad_model::{ConnectionPointId, Document, End, PageId, Pt, RepresentationId, RouteId};
 
 use super::lay::{across, along, way};
-use crate::wires::joining::{end_point, joinable_ends_at, line_potential};
+use crate::wires::joining::{end_point, joinable_ends_at, line_potential, point_potential};
 use crate::wires::placing::route_at;
 use crate::wires::{ON_WIRE, router};
 
@@ -272,11 +272,7 @@ impl Hold {
         match self.on.get(i)? {
             Met::Free => None,
             Met::Line(r) => line_potential(doc, *r),
-            Met::Point(t) => {
-                let conn = doc.connectivity();
-                let net = conn.net(conn.net_of_connection_point(*t)?)?;
-                ecad_model::connectivity::wiring::net_potential(doc, net).name
-            }
+            Met::Point(t) => point_potential(doc, *t),
         }
     }
 }

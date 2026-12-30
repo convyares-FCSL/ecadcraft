@@ -127,7 +127,7 @@ fn body<'a>(_: &'a ecad_model::Document, b: &'a ecad_model::objects::styles::Sty
 pub(crate) const FRONT: &str = "front";
 /// The built-in Schematic type, a page's type when nothing else says.
 pub const SCHEMATIC: &str = "schematic";
-/// The built-in Panel layout type (+ Page offers it disabled).
+/// The built-in Panel layout type (its pages are made by location).
 pub const PANEL: &str = "panel";
 /// The built-in Report type.
 pub const REPORT: &str = "report";
@@ -227,6 +227,30 @@ pub fn kinds(holds: Holds) -> &'static [GenKind] {
     }
 }
 
+/// The types `page` can be changed to, with their names, in the catalogue's order: a generated page's hold its kind; a panel layout
+/// page's are Panel layout and the project's own drawn types; a drawn page's are every other drawn type.
+pub fn takes(doc: &Document, page: PageId) -> Vec<(StyleRef, String)> {
+    let Some(kind) = doc.pages().get(&page).map(|p| p.kind) else { return Vec::new() };
+    let fits = |id: &StyleRef| match kind.generated_kind() {
+        Some(k) => draw_of(doc, id).holds == holds_of_kind(k),
+        None if kind.enclosure().is_some() => panel_only(id) || (matches!(id, StyleRef::Own(_)) && draw_of(doc, id).holds == Holds::None),
+        None => !panel_only(id) && draw_of(doc, id).holds == Holds::None,
+    };
+    ordered(doc).into_iter().filter(|r| fits(&r.id)).map(|r| (r.id, r.name)).collect()
+}
+
+/// The value `page.type` takes to make `page` one of type `to`: `None` clears it, where `to` is the type its kind gives.
+pub fn stored_as(doc: &Document, page: PageId, to: &StyleRef) -> Option<String> {
+    let kind = doc.pages().get(&page)?.kind;
+    (StyleRef::Builtin(msheet::derived_page_type(kind).to_string()) != *to).then(|| to.text())
+}
+
+/// Whether changing `page` to type `to` takes devices or wires drawn on it out of the checks, cross-references and numbering.
+pub fn leaves_out(doc: &Document, page: PageId, to: &StyleRef) -> bool {
+    let drawn = || doc.representations_on(page).next().is_some() || doc.routes_on(page).next().is_some();
+    msheet::page_checks(doc, page) && !msheet::type_checks(doc, to) && drawn()
+}
+
 /// The scale a new panel layout page of type `id` takes (its `scale` field; the built-in is 1:4).
 pub fn scale_of(doc: &Document, id: &StyleRef) -> ecad_model::objects::panel::Scale {
     field(doc, id, "scale").and_then(|r| Word::parse(r.word())).unwrap_or_default()
@@ -238,7 +262,7 @@ pub(crate) fn panel_only(id: &StyleRef) -> bool {
 }
 
 /// The refusal of `newpage {type: "panel"}` with no location.
-pub(crate) const PANEL_BY_LOCATION: &str = "A panel layout page is made for a location: in the Book choose ▾ ▸ Panel layout…, or + Page ▸ Panel layout, then the location (typed: newpage {\"location\": \"+CP1\"}).";
+pub(crate) const PANEL_BY_LOCATION: &str = "A panel layout page is made for a location: choose New page, the type Panel layout, then the location (typed: newpage {\"location\": \"+CP1\"}).";
 
 /// Whether type `id` holds generated pages only (the built-in Front sheet and Report):
 /// `newpage {type}` with no `generated` is refused for them.
@@ -258,6 +282,47 @@ pub fn counts(doc: &Document) -> std::collections::BTreeMap<StyleRef, usize> {
     let mut out = std::collections::BTreeMap::new();
     for p in doc.pages().values() {
         *out.entry(msheet::page_type_of(doc, p)).or_insert(0) += 1;
+    }
+    out
+}
+
+/// Whether record `r` of a page type names frame style `frame`, for its frame or for its title block.
+fn names_frame(r: &ecad_model::objects::styles::StyleRecord, frame: &StyleRef) -> bool {
+    let ecad_model::objects::styles::StyleBody::Page(t) = &r.body else { return false };
+    matches!(&t.frame, Some(TypeFrame::Style(id)) if id == frame) || matches!(&t.title_block, Some(TypeBlock::Style(id)) if id == frame)
+}
+
+/// The page types that name frame style `frame`, for their frame or for their title block, in the table's order.
+pub fn types_with_frame(doc: &Document, frame: &StyleRef) -> Vec<ecad_model::registry::styles::Row> {
+    let named = |id: &StyleRef| {
+        let of = |layer| ecad_model::registry::styles::record(doc, layer, ecad_model::StyleCatalogue::Page, id);
+        [ecad_model::StyleLayer::Project, ecad_model::StyleLayer::Standard].into_iter().filter_map(of).any(|r| names_frame(r, frame))
+    };
+    ordered(doc).into_iter().filter(|r| named(&r.id)).collect()
+}
+
+/// The ops that move the page types, and the pages with a title block of their own, from frame style `from` to `to`.
+pub(crate) fn move_frame(doc: &Document, from: &StyleRef, to: &StyleRef) -> Vec<ecad_model::Op> {
+    use ecad_model::Op;
+    let catalogue = ecad_model::StyleCatalogue::Page;
+    let mut out = Vec::new();
+    for layer in [ecad_model::StyleLayer::Project, ecad_model::StyleLayer::Standard] {
+        for (id, before) in ecad_model::registry::styles::records(doc, layer, catalogue).filter(|(_, r)| names_frame(r, from)) {
+            let mut after = before.clone();
+            if let ecad_model::objects::styles::StyleBody::Page(t) = &mut after.body {
+                if t.frame == Some(TypeFrame::Style(from.clone())) {
+                    t.frame = Some(TypeFrame::Style(to.clone()));
+                }
+                if t.title_block == Some(TypeBlock::Style(from.clone())) {
+                    t.title_block = Some(TypeBlock::Style(to.clone()));
+                }
+            }
+            out.push(Op::SetStyle { layer, catalogue, id: id.clone(), before: Some(before.clone()), after: Some(after) });
+        }
+    }
+    for (id, before) in doc.pages().iter().filter(|(_, p)| p.title_block.as_ref() == Some(from)) {
+        let after = ecad_model::Page { title_block: Some(to.clone()), ..before.clone() };
+        out.push(Op::ModifyPage { id: *id, before: before.clone(), after });
     }
     out
 }

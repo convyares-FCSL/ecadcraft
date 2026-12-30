@@ -24,6 +24,7 @@ fn a_terminal_side_point_is_shown_raw_and_readable() {
         not_used: false,
         heading: None,
         seat: None,
+        test_pulse: None,
         role: None,
     };
     l.commit(
@@ -65,6 +66,7 @@ fn a_clamp_point_is_shown_raw_and_readable() {
         not_used: true,
         heading: None,
         seat: None,
+        test_pulse: None,
         role: None,
     };
     l.commit(

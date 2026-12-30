@@ -2,8 +2,8 @@
 //! the selected item: its properties and its own checks";–2.06). It reads the
 //! selected row of the tab shown, from the view's own copy (no project read), and lays it out as
 //! follows: the item's name and where it is, a go-to, its checks, then folding sections of
-//! label and value. Grey text is read from the drawing; a boxed value is set here. A Devices row
-//! keeps the shared property editor (the same `setprop` the page runs).
+//! label and value. Grey text is read from the drawing; a boxed value is set here. A device picked in a list has the
+//! sections it has on a page ([`crate::inspector::device`]), not this panel.
 //!
 //! **Update map.** Nothing of its own: it shows what the tab's view holds this frame.
 
@@ -52,8 +52,6 @@ pub const DETAIL_FIELD: &str = "ecad.project.detail.field";
 pub const NOTHING: &str = "Select a row to see it here.";
 /// The Rating section of a cable with nothing to rate yet.
 pub(crate) const RATE_NOTE: &str = "Set a cable type to rate this cable.";
-/// A cross-section's unit.
-pub(crate) const MM2: &str = "mm\u{b2}";
 
 fn first<K: Copy + Ord>(t: &ecad_widgets::table::Table<K>) -> Option<K> {
     t.selection.cursor().or_else(|| t.selection.keys().iter().next().copied())
@@ -117,17 +115,12 @@ pub(crate) struct Prop {
     pub(crate) value: String,
     /// Where it comes from (`from page`, `auto`), at the right.
     pub(crate) hint: String,
-    /// Its unit (`mm²`), whether it is the key identity value (bold) and its colour swatch.
-    pub(crate) unit: &'static str,
+    /// Whether it is the key identity value (bold) and its colour swatch.
     pub(crate) bold: bool,
     pub(crate) swatch: Option<(ecad_model::palette::Color, Option<ecad_model::palette::Color>)>,
 }
 
 impl Prop {
-    pub(crate) fn unit(mut self, unit: &'static str) -> Self {
-        self.unit = unit;
-        self
-    }
     pub(crate) fn bold(mut self) -> Self {
         self.bold = true;
         self
@@ -150,7 +143,7 @@ pub(crate) fn swatch(code: &str) -> Option<(ecad_model::palette::Color, Option<e
 }
 
 pub(crate) fn read(label: impl Into<std::borrow::Cow<'static, str>>, value: impl Into<String>) -> Prop {
-    Prop { label: label.into(), value: value.into(), hint: String::new(), unit: "", bold: false, swatch: None }
+    Prop { label: label.into(), value: value.into(), hint: String::new(), bold: false, swatch: None }
 }
 
 /// What a section's last button did, in words.
@@ -189,12 +182,16 @@ pub(crate) struct Section {
     pub(crate) texts: Vec<String>,
     /// A part list: a line to pick a part from, then the picked part's detail.
     pub(crate) parts: Option<Parts>,
+    /// How much of the Parts list's picked part each device takes.
+    pub(crate) bought: Option<Bought>,
     /// The device's network connections (drawn by [`crate::devices::network`]).
     pub(crate) network: Option<crate::devices::network::Panel>,
     /// The views a panel layout page can show (drawn by [`crate::panels::views`]).
     pub(crate) views: Option<crate::panels::views::Views>,
     /// An enclosure's heat, typed and worked out (drawn by [`crate::power::heat_form`]).
     pub(crate) heat: Option<crate::power::heat_form::HeatForm>,
+    /// The wire of the potential picked (drawn by [`crate::settings::potential_wire`]).
+    pub(crate) potential: Option<crate::settings::potential_wire::Panel>,
     /// Opened now, whatever it was folded to.
     pub(crate) open_now: bool,
     pub(crate) note: Option<&'static str>,
@@ -213,6 +210,8 @@ pub(crate) struct PartLine {
     pub(crate) unset: ecad_model::objects::parts::PartLine,
     pub(crate) pieces: bool,
     pub(crate) qty: String,
+    /// What the line's own quantity and the quantity in all are, where it is counted for each thing it serves.
+    pub(crate) in_all: Option<(String, String)>,
     pub(crate) description: String,
     /// The hint where no description is typed: what the BOM calls it (an enclosure's size), or that it is a new part.
     pub(crate) described: String,
@@ -384,6 +383,19 @@ pub(crate) struct Parts {
     pub(crate) lines: Vec<PartLine>,
 }
 
+/// The part lines counted in the Parts list's picked row, each with its device and the device's tag, and what they were read
+/// for: the project, its change count, the list and the row.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub(crate) struct Bought {
+    seen: (u64, u64, bool, usize),
+    /// The row they are of: its manufacturer, part number and devices.
+    of: (Option<String>, Option<String>, Vec<DeviceId>),
+    /// What the row is of: its part number, else its description.
+    pub(crate) name: String,
+    pub(crate) manufacturer: String,
+    pub(crate) lines: Vec<(DeviceId, String, PartLine)>,
+}
+
 /// What a typed field of Properties belongs to, which says the command that writes it.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum FieldOn {
@@ -508,6 +520,9 @@ pub struct FieldStore {
     pub(crate) part_types: part_type::Types,
     /// The loose item picked in Devices ▸ Parts list, and its part.
     pub(crate) item: Option<(ecad_model::LoosePartId, PartLine)>,
+    /// The part picked in the Parts list, and which of its lines is shown.
+    pub(crate) bought: Option<Bought>,
+    bought_at: usize,
 }
 
 impl FieldStore {
@@ -584,6 +599,8 @@ pub(crate) struct Detail {
     /// The cable editor goes after the head, with the cable's drawn ends.
     pub(crate) cable_editor: Option<(ecad_model::CableId, [String; 2])>,
     pub(crate) sections: Vec<Section>,
+    /// The page shown is this object's layout page: its own fields go first.
+    pub(crate) page_first: bool,
 }
 
 impl Detail {
@@ -641,10 +658,10 @@ fn detail(t: &App, key: Option<Selected>) -> Option<Detail> {
         let mut d =
             crate::panels::enclosure_detail(id, &v.code, (&v.enclosure, &v.described), crate::power::heat_form::section(t, id), Some(on), None);
         d.about = vec![About::Enclosure(id), About::Page(v.page)];
+        d.page_first = true;
         return Some(d);
     }
     match key? {
-        Selected::Device(c) => crate::devices::detail::device(t, c),
         Selected::Strip(c) => crate::terminal_strips::strips::detail(t, c),
         Selected::Node(_) => crate::plc::detail::node(t),
         Selected::ConnectionPoint(k) => crate::terminal_strips::detail::connection_point(t, k),
@@ -654,8 +671,8 @@ fn detail(t: &App, key: Option<Selected>) -> Option<Detail> {
         Selected::Report(k) => crate::reports::detail::report(t, k),
         Selected::Source(k) => crate::power::detail::source(t, k),
         Selected::Enclosure(c) => crate::power::detail::enclosure(t, c),
-        // Shown as its card ([`check_card`]).
-        Selected::Check(_) => None,
+        // A device has its own card's sections, and a check is shown as its card ([`check_card`]).
+        Selected::Device(_) | Selected::Check(_) => None,
     }
 }
 
@@ -702,7 +719,7 @@ fn with_user_fields(t: &mut App, mut d: Detail, device: Option<DeviceId>) -> Det
 
 /// One value row: the label, the value with no box, its hint at the right.
 pub(crate) fn prop_row(ui: &mut egui::Ui, p: &Prop) {
-    let decor = ecad_widgets::control::Decor { hint: &p.hint, unit: p.unit, bold: p.bold, swatch: p.swatch };
+    let decor = ecad_widgets::control::Decor { hint: &p.hint, bold: p.bold, swatch: p.swatch, ..Default::default() };
     panel::value_row(ui, &p.label, &p.value, decor);
 }
 
@@ -717,6 +734,9 @@ fn fold_head(ui: &mut egui::Ui, id: egui::Id, title: &str, hint: &str, open: boo
     let mut open = ui.data(|d| d.get_temp::<bool>(open_id)).unwrap_or(open);
     let resp = panel::section_header(ui, open, title, hint);
     resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, open, title));
+    if id == egui::Id::unique(PART_MORE_ID) {
+        prim::author_id(&resp, PART_MORE_ID);
+    }
     if resp.clicked() {
         open = !open;
         ui.data_mut(|d| d.insert_temp(open_id, open));
@@ -750,6 +770,12 @@ fn draw_section(ui: &mut egui::Ui, sec: &Section, writable: bool, store: &mut Fi
         }
         if let Some(line) = sec.heat.as_ref().and_then(|h| h.show(ui, store, writable)) {
             out.push(line.map_or_else(|e| Out::Refused(ecad_electrical::CmdError::refused(e.to_string())), Out::Line));
+            store.wrote = Some(sec.title);
+        }
+        if let Some(p) = &sec.potential
+            && let Some((col, value)) = p.show(ui, store, sec.title, writable)
+        {
+            out.push(Out::Potential(p.row, col, value));
             store.wrote = Some(sec.title);
         }
         for p in &sec.props {
@@ -786,7 +812,7 @@ fn draw_section(ui: &mut egui::Ui, sec: &Section, writable: bool, store: &mut Fi
             }
         }
         // Heat says its own, between its fields.
-        if let Some(e) = store.refused_in(sec.title).filter(|_| sec.heat.is_none()) {
+        if let Some(e) = store.refused_in(sec.title).filter(|_| sec.heat.is_none() && sec.potential.is_none()) {
             ui.add(egui::Label::new(egui::RichText::new(e).size(ui_type::SMALL.size).color(ecad_widgets::color(s.error))).wrap());
         }
         if sec.addresses
@@ -802,12 +828,16 @@ fn draw_section(ui: &mut egui::Ui, sec: &Section, writable: bool, store: &mut Fi
             }
             out.extend(asks);
         }
+        if let Some(b) = &sec.bought {
+            out.extend(bought_rows(ui, b, store, writable));
+        }
         if !sec.actions.is_empty() {
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing.x = space::XS;
                 for (label, line) in &sec.actions {
                     if ui.add_enabled(writable, prim::Button::new(label).small()).clicked() {
                         out.push(Out::Line(line.clone()));
+                        store.wrote = Some(sec.title);
                     }
                 }
             });
@@ -869,7 +899,7 @@ const MORE_W: f32 = 64.0;
 
 /// The command that sets how many of its main part device `c` takes, as typed: `2`, or `2.5 m` for a length (a bare
 /// number keeps the unit it has). Empty is one; on a `strip`, the project's for its feed-through terminals.
-pub(crate) fn main_qty_line(c: DeviceId, typed: &str, strip: bool) -> Result<String, ecad_electrical::CmdError> {
+fn main_qty_line(c: DeviceId, typed: &str, strip: bool) -> Result<String, ecad_electrical::CmdError> {
     use ecad_electrical::reports::commands::parts::{Partset, PartsetParams};
     let (number, metres) = typed_qty(typed);
     if strip && number.is_empty() && !metres {
@@ -1103,6 +1133,34 @@ pub(crate) fn part_kind(n: u8, of: &PartOf, part_type: Option<&ecad_model::objec
     }
 }
 
+/// The fields of a device's part in view in its panel, after its type; the rest stand under **More**.
+const PART_FIRST: [&str; 4] = ["manufacturer", "manufacturer_part_no", "description", "supplier"];
+/// Those that say how many are bought and how, which the Parts list has ([`bought_rows`]).
+const PART_BOUGHT: [&str; 3] = ["qty", "unit", "pack_size"];
+/// The rest.
+const PART_MORE: [&str; 8] = ["supplier_part_no", "datasheet", "link", "stock_length", "contacts", "kit", "for", "on_bom"];
+/// What a line of a device's is, shown before its fields.
+const PART_TYPE: &str = "type";
+
+/// How many of the part `b` each of its devices takes: the device picked, then that line's quantity, unit and pack size.
+fn bought_rows(ui: &mut egui::Ui, b: &Bought, store: &mut FieldStore, can: bool) -> Vec<Out> {
+    let ids = "ecad.project.detail.bought";
+    ui.set_max_width(ui.available_width() - space::M);
+    store.bought_at = store.bought_at.min(b.lines.len().saturating_sub(1));
+    if b.lines.len() > 1 {
+        let names: Vec<String> = b.lines.iter().map(|(_, tag, l)| format!("{tag} \u{b7} {}", part_kind(l.n, &l.of, l.part_type.as_ref()))).collect();
+        let options: Vec<&str> = names.iter().map(String::as_str).collect();
+        ecad_widgets::control::Select::new(&mut store.bought_at, &options, tr!("commands.actions.device")).author_id(ids).show(ui);
+    }
+    let Some((c, tag, line)) = b.lines.get(store.bought_at) else { return Vec::new() };
+    if b.lines.len() == 1 {
+        panel::value_row(ui, tr!("commands.actions.device"), tag, Default::default());
+    }
+    let parts = Parts { owner: PartsOwner::Device(*c), lines: Vec::new() };
+    let skip: Vec<&str> = PART_FIRST.into_iter().chain(PART_MORE).chain([PART_TYPE]).collect();
+    part_fields(ui, &parts, line, ids, &skip, store, can)
+}
+
 /// The fields of part line `l`, each typed here, but those in `skip`; field `key`'s stable id is `<ids>.<n>.<key>`.
 fn part_fields(ui: &mut egui::Ui, parts: &Parts, l: &PartLine, ids: &str, skip: &[&str], store: &mut FieldStore, can: bool) -> Vec<Out> {
     use crate::inspector::widgets as w;
@@ -1112,7 +1170,7 @@ fn part_fields(ui: &mut egui::Ui, parts: &Parts, l: &PartLine, ids: &str, skip: 
         PartsOwner::Device(c) => Some(*c),
         _ => None,
     };
-    if let Some(c) = device.filter(|_| l.of == PartOf::Line) {
+    if let Some(c) = device.filter(|_| l.of == PartOf::Line && !skip.contains(&PART_TYPE)) {
         let line = part_type::show(ui, &format!("{ids}.{}.type", l.n), (c, l.n), l.part_type.as_ref(), &mut store.part_types, can);
         out.extend(line.map(|l| l.map_or_else(Out::Refused, Out::Line)));
     }
@@ -1259,14 +1317,13 @@ fn part_fields(ui: &mut egui::Ui, parts: &Parts, l: &PartLine, ids: &str, skip: 
             out.extend(half_row(ui, parts, l, ids, can));
         }
         // A line counted per fuse or position: what the BOM buys in all.
-        let stored = store.part_lines.1.iter().find(|r| key == "qty" && device.is_some() && store.part_lines.0 == device && r.n == l.n);
-        if let Some((each, all)) = stored.and_then(|r| Some((r.each.as_ref()?, &r.qty))) {
+        if let Some((each, all)) = l.in_all.as_ref().filter(|_| key == "qty") {
             let words = tr!("workspace.detail.qty_each_in_all", each = each.to_string(), all = all.to_string());
             let r = w::row(ui, "", |ui| ui.label(w::rich(ui, &words, ui_type::SMALL, w::text_2())));
             ecad_widgets::prim::author_id(&r, &format!("{ids}.{}.total", l.n));
         }
         // Under Qty, what it counts: `3 m` typed there makes it a length, and this makes it pieces again.
-        if key == "stock_length" && shown("unit") {
+        if key == (if shown("stock_length") { "stock_length" } else { "qty" }) && shown("unit") {
             out.extend(unit_row(ui, parts, l, ids, &store.names, can));
         }
     }
@@ -1379,7 +1436,7 @@ fn part_buttons(ui: &mut egui::Ui, c: DeviceId, lines: &[PartLine], add: &str, s
         }
         if let Some(l) = lines.get(store.picked).filter(|l| l.can_be_main) {
             let r = ui.add_enabled(can, prim::Button::new(tr!("workspace.detail.make_main_part")).small());
-            prim::author_id(&r, "ecad.project.detail.part.make_main");
+            prim::author_id(&r, "ecad.inspector.part.make_main");
             if r.on_hover_text(tr!("workspace.detail.make_main_part_hint")).clicked() {
                 out.push(run(&bom::PartlineParams { device: Some(c.into()), line: Some(u64::from(l.n)), main: Some(true), ..Default::default() }));
                 store.pick(0);
@@ -1396,16 +1453,23 @@ fn part_buttons(ui: &mut egui::Ui, c: DeviceId, lines: &[PartLine], add: &str, s
     out
 }
 
-/// The picked part line of device `c` in Draw's Device card, the same fields and buttons as Project's right panel:
-/// `lines` as [`part_lines`] gives them, the fields in `skip` left to the card's own rows. Each answer is a command
-/// line to run, or why what was typed is refused.
+/// The picked part line of device `c` in its panel: its type, what it is and who it is bought from, the rest under
+/// **More**, then the buttons. `lines` are as [`part_lines`] gives them; with `main`, the manufacturer and the part number are
+/// left to the panel's own rows. Each answer is a command line to run, or why what was typed is refused.
 pub(crate) fn device_part(
-    ui: &mut egui::Ui, c: DeviceId, lines: Vec<PartLine>, skip: &[&str], store: &mut FieldStore, can: bool,
+    ui: &mut egui::Ui, c: DeviceId, lines: Vec<PartLine>, main: bool, store: &mut FieldStore, can: bool,
 ) -> Vec<Result<String, ecad_electrical::CmdError>> {
     let parts = Parts { owner: PartsOwner::Device(c), lines };
     let mut out = Vec::new();
     if let Some(l) = parts.lines.get(store.picked_of(c, parts.lines.len())) {
-        out.extend(part_fields(ui, &parts, l, crate::inspector::PART, skip, store, can));
+        let ids = crate::inspector::PART;
+        let own: &[&str] = if main { &["manufacturer", "manufacturer_part_no"] } else { &[] };
+        let first: Vec<&str> = PART_BOUGHT.into_iter().chain(PART_MORE).chain(own.iter().copied()).collect();
+        out.extend(part_fields(ui, &parts, l, ids, &first, store, can));
+        if fold_head(ui, egui::Id::unique(PART_MORE_ID), tr!("inspector.device.more"), "", false) {
+            let more: Vec<&str> = PART_BOUGHT.into_iter().chain(PART_FIRST).chain([PART_TYPE]).collect();
+            out.extend(part_fields(ui, &parts, l, ids, &more, store, can));
+        }
     }
     out.extend(part_buttons(ui, c, &parts.lines, tr!("devices.detail.accessory"), store, can));
     if let Some(e) = &store.error {
@@ -1438,6 +1502,9 @@ fn cable_part_ask(key: &str, value: &str) -> Option<crate::cables::editor::Ask> 
     Some(crate::cables::editor::Ask::edit(field, CablenewParams::one(field, value)))
 }
 
+/// The stable id (author id) of the **More** head of a device's part.
+pub const PART_MORE_ID: &str = "ecad.inspector.part.more";
+
 /// What the panel asks the app for.
 #[derive(Debug, Clone, PartialEq)]
 enum Out {
@@ -1446,6 +1513,8 @@ enum Out {
     Library,
     /// A command line to run; its refusal shows in the section it came from.
     Line(String),
+    /// A part of the wire of the potential in this row of its table, and what it was picked as.
+    Potential(usize, ecad_widgets::table::ColumnId, String),
     /// Why what was typed is no command: shown where a refusal is.
     Refused(ecad_electrical::CmdError),
     /// A slot's Identity field, by its key, and the line to run.
@@ -1461,6 +1530,45 @@ enum Out {
 pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
     let key = selected_key(t);
     show_with(t, ui, rect, key);
+}
+
+/// The part lines counted in the Parts list's picked row; none while no such row is picked, or it counts no device's part.
+fn bought(t: &mut App) -> Option<Bought> {
+    let project = t.project.clone()?;
+    let list = &t.dialogs.reports.as_ref().filter(|r| r.preview && r.tab == crate::reports::panel::Tab::Bom)?.list.parts;
+    let at = first(&list.table)?;
+    let row = list.rows().get(at).filter(|r| !r.devices.is_empty())?;
+    let (serial, purchase, kept) = (t.seen.project_serial, list.purchase, t.panel.devices.store.bought.take());
+    let read = project.read(&mut t.cad.session, |p, _| {
+        let seen = (serial, p.change_count(), purchase, at);
+        // The list's rows follow a change a frame later: the same place can hold another row by then.
+        let of = (&row.manufacturer, &row.manufacturer_part_no, &row.devices);
+        if let Some(b) = kept.filter(|b| b.seen == seen && (&b.of.0, &b.of.1, &b.of.2) == of) {
+            return b;
+        }
+        let doc = p.ledger.document();
+        let same = |a: Option<&str>, b: Option<&str>| a.unwrap_or_default().trim().to_lowercase() == b.unwrap_or_default().trim().to_lowercase();
+        let mut lines = Vec::new();
+        for c in &row.devices {
+            let rows = ecad_electrical::reports::bom::part_rows(doc, *c);
+            let own = rows.first().map(|r| (r.manufacturer.clone().unwrap_or_default(), r.manufacturer_part_no.clone().unwrap_or_default()));
+            let (manufacturer, number) = own.unwrap_or_default();
+            // A blank field of a line is read as the project's, as the list counts it.
+            let of_row = |r: &&ecad_electrical::reports::bom::PartSetRow| {
+                let number = r.manufacturer_part_no.as_deref().or(r.unset.manufacturer_part_no());
+                let manufacturer = r.manufacturer.as_deref().or(r.unset.manufacturer());
+                same(number, row.manufacturer_part_no.as_deref()) && same(manufacturer, row.manufacturer.as_deref())
+            };
+            let counted: Vec<u8> = rows.iter().filter(of_row).map(|r| r.n).collect();
+            let tag = ecad_electrical::devices::tags::tag_words(doc, *c);
+            let of = part_lines((&manufacturer, &number, ""), &rows).into_iter().filter(|l| counted.contains(&l.n));
+            lines.extend(of.map(|l| (*c, tag.clone(), l)));
+        }
+        let name = row.manufacturer_part_no.clone().or_else(|| row.description.clone()).unwrap_or_default();
+        let of = (row.manufacturer.clone(), row.manufacturer_part_no.clone(), row.devices.clone());
+        Bought { seen, of, name, manufacturer: row.manufacturer.clone().unwrap_or_default(), lines }
+    });
+    read.ok().filter(|b| !b.lines.is_empty())
 }
 
 /// The check picked in the Checks list, as the Checks card shows it: its words, its fixes and the way to it.
@@ -1494,10 +1602,7 @@ pub fn show_with(t: &mut App, ui: &mut egui::Ui, rect: Rect, key: Option<Selecte
         Some(Selected::Slot(i)) => crate::plc::slot_editor::info(t, i),
         _ => None,
     };
-    let owner = match key {
-        Some(Selected::Device(c)) => Some(c),
-        _ => slot_info.as_ref().and_then(|i| i.slot),
-    };
+    let owner = slot_info.as_ref().and_then(|i| i.slot);
     let part_lines = owner
         .zip(t.project.clone())
         .and_then(|(c, p)| {
@@ -1522,6 +1627,7 @@ pub fn show_with(t: &mut App, ui: &mut egui::Ui, rect: Rect, key: Option<Selecte
         .ok()
         .flatten()
     });
+    t.panel.devices.store.bought = if matches!(key, Some(Selected::Report(_))) && item.is_none() { bought(t) } else { None };
     if let Some(Selected::Node(_)) = key
         && let Some(node) = t.dialogs.reports.as_ref().and_then(|r| r.io.node())
     {
@@ -1554,7 +1660,7 @@ pub fn show_with(t: &mut App, ui: &mut egui::Ui, rect: Rect, key: Option<Selecte
     t.shell.panels.open_views = false;
     // Not while a revision is open: its edits would write to the live project behind it.
     let writable = t.project_writable();
-    let mut out = Vec::new();
+    let (mut out, mut page_acts) = (Vec::new(), Vec::new());
     let mut store = std::mem::take(&mut t.panel.devices.store);
     let devices = &mut t.panel.devices;
     let mut cable_edit = t.dialogs.reports.as_mut().map(|r| &mut r.cables.edit);
@@ -1565,6 +1671,10 @@ pub fn show_with(t: &mut App, ui: &mut egui::Ui, rect: Rect, key: Option<Selecte
             // Rows are as wide as the card, less the scroll bar's room: a long one is cut, it never
             // widens the card.
             ui.set_max_width(ui.available_width() - space::M);
+            if d.page_first {
+                crate::inspector::page_head(ui, &mut t.settings.inspector, &t.props, &mut t.shell.state, writable, &mut page_acts);
+                ui.add_space(space::M);
+            }
             // The head: the name, where it is, the go-to.
             ui.horizontal(|ui| {
                 let title_ink = if d.provisional { s.provisional } else { s.text };
@@ -1685,11 +1795,21 @@ pub fn show_with(t: &mut App, ui: &mut egui::Ui, rect: Rect, key: Option<Selecte
         });
     });
     t.panel.devices.store = store;
+    for a in page_acts {
+        t.inspector_action(a);
+    }
     let mut slot_state = slot_edit.map(|(_, st)| st);
     for o in out {
         match o {
             Out::Line(line) => {
                 let refusal = t.run_line(&line);
+                t.panel.devices.store.ran(refusal);
+            }
+            Out::Potential(row, col, value) => {
+                let refusal = match t.settings.potentials.commit(row, col, value) {
+                    Ok(line) => t.run_line(&line),
+                    Err(e) => Some(e.to_string()),
+                };
                 t.panel.devices.store.ran(refusal);
             }
             Out::Refused(why) => t.panel.devices.store.ran(Some(why.to_string())),
@@ -1742,6 +1862,11 @@ pub(crate) fn typed_qty_of(r: &ecad_electrical::reports::bom::PartSetRow) -> Str
     if r.qty_typed { r.each.clone().unwrap_or_else(|| r.qty.clone()) } else { String::new() }
 }
 
+/// What the quantity of `r` is for each thing it serves, and in all.
+fn in_all_of(r: &ecad_electrical::reports::bom::PartSetRow) -> Option<(String, String)> {
+    Some((r.each.clone()?, r.qty.clone()))
+}
+
 /// The lines of a part list: the main part from the device's own manufacturer and part number, with the device's description as
 /// the hint while the part has no words of its own, then its further part lines as read from the project.
 pub(crate) fn part_lines(main: (&str, &str, &str), rows: &[ecad_electrical::reports::bom::PartSetRow]) -> Vec<PartLine> {
@@ -1751,6 +1876,7 @@ pub(crate) fn part_lines(main: (&str, &str, &str), rows: &[ecad_electrical::repo
     let main = PartLine {
         n: 0,
         qty: stored.map_or_else(|| "1".to_string(), typed_qty_of),
+        in_all: stored.and_then(in_all_of),
         description: stored.map(|r| own(&r.description)).unwrap_or_default(),
         described: stored.and_then(|r| r.described.clone()).unwrap_or_else(|| description.into()),
         manufacturer: manufacturer.into(),
@@ -1776,8 +1902,9 @@ pub(crate) fn part_lines(main: (&str, &str, &str), rows: &[ecad_electrical::repo
             of: r.of.clone(),
             unset: r.unset.clone(),
             pieces: r.pieces,
-            // What is typed is the line's own quantity; `parts_rows` says the total beside it.
+            // What is typed is the line's own quantity; its field says the total under it.
             qty: typed_qty_of(r),
+            in_all: in_all_of(r),
             description: own(&r.description),
             // The hint where none is typed; never stored.
             described: match (&r.described, &r.of) {

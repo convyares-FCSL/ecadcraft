@@ -51,6 +51,15 @@ pub(super) struct Board {
     edits: Vec<Box<dyn FnOnce(&mut ecad_model::DocumentParts)>>,
 }
 
+/// The kind of a line with supply `supply`.
+pub(super) fn line_kind(supply: Supply) -> PotentialKind {
+    match supply {
+        Supply::Ac1 { .. } | Supply::Ac3 { .. } => PotentialKind::Phase,
+        Supply::Dc { nominal } if nominal.0 < 0.0 => PotentialKind::DcMinus,
+        Supply::Dc { .. } => PotentialKind::DcPlus,
+    }
+}
+
 /// A device and the labels of its points.
 pub(super) type At = (DeviceId, &'static str);
 
@@ -160,7 +169,7 @@ impl Board {
     /// The channels of slot `c` that are not drawn yet, on `page`, with the terminals that go with them.
     pub(super) fn channels(&mut self, page: u128, c: DeviceId) {
         let at = RestAt { at: Some(self.placement().origin), pitch: None };
-        let plan = plan_rest(self.ledger.document(), &mut self.ids, PageId(page), Self::style(), c, SlotKind::Di, at).unwrap();
+        let (plan, _) = plan_rest(&self.ledger, &mut self.ids, &mut self.high, PageId(page), Self::style(), c, SlotKind::Di, at).unwrap();
         self.commit(plan.ops);
     }
 
@@ -172,8 +181,8 @@ impl Board {
 
     /// 24 V DC comes in on 24V and 0V.
     pub(super) fn dc_24v(&mut self) {
-        self.potential("24V", |p| (p.kind, p.supply) = (Some(PotentialKind::Line), Some(Supply::Dc { nominal: V(24.0) })));
-        self.potential("0V", |p| (p.kind, p.supply) = (Some(PotentialKind::Return), None));
+        self.potential("24V", |p| (p.kind, p.supply) = (Some(PotentialKind::DcPlus), Some(Supply::Dc { nominal: V(24.0) })));
+        self.potential("0V", |p| (p.kind, p.supply) = (Some(PotentialKind::Dc0V), None));
     }
 
     /// Both halves of a connector of `pins` pins.
@@ -202,7 +211,7 @@ impl Board {
     /// An arrow named `name` on `page`, and the point its line lands on.
     pub(super) fn arrow(&mut self, page: u128, name: &str) -> ConnectionPointId {
         let at = self.placement();
-        let aid = Aid::Continuation { name: Some(name.parse().unwrap()), caption: None, direction: None };
+        let aid = Aid::Continuation { name: Some(name.parse().unwrap()), caption: None, direction: None, link: None };
         let symbol = ArrowSymbol::Starter(starter(K::Continuation));
         let ledger = self.ledger.document();
         let plan = plan_tagless(ledger, &mut self.ids, PageId(page), Self::style(), symbol, at, aid).unwrap();
@@ -553,9 +562,9 @@ fn own_supply(supply: Supply, potentials: &[&'static str]) -> Vec<Vec<(Potential
         b.carries((lamp, "X1"), name);
     }
     for name in lines {
-        b.potential(name, move |p| (p.kind, p.supply, p.follows_incoming) = (Some(PotentialKind::Line), Some(supply), false));
+        b.potential(name, move |p| (p.kind, p.supply, p.follows_incoming) = (Some(line_kind(supply)), Some(supply), false));
     }
-    b.potential(last, |p| (p.kind, p.supply, p.follows_incoming) = (Some(PotentialKind::Return), None, false));
+    b.potential(last, |p| (p.kind, p.supply, p.follows_incoming) = (Some(PotentialKind::Dc0V), None, false));
     let mains = Tested::of(b).read.circuit.mains;
     mains.into_iter().map(|m| m.lines.into_iter().map(|l| (l.potential, l.volts)).collect()).collect()
 }
@@ -697,8 +706,8 @@ fn a_potential_typed_as_fed_by_a_fuse_comes_from_that_fuse() {
     for (at, name) in [((lamp, "X1"), "24VA"), ((again, "X1"), "24VA"), ((apart, "X2"), "24VB")] {
         board.carries(at, name);
     }
-    board.potential("24VA", |p| p.kind = Some(PotentialKind::Line));
-    board.potential("24VB", |p| p.kind = Some(PotentialKind::Line));
+    board.potential("24VA", |p| p.kind = Some(PotentialKind::DcPlus));
+    board.potential("24VB", |p| p.kind = Some(PotentialKind::DcPlus));
     let mut doc = board.finish();
     let named = |doc: &Document| {
         let t = Tested { read: read(doc), doc: doc.clone() };
@@ -917,7 +926,7 @@ fn every_built_in_symbol_has_its_kind() {
         ("breaker", 22),
         ("coil", 10),
         ("disconnect", 2),
-        ("drawing only", 4),
+        ("drawing only", 5),
         ("fed sensor", 2),
         ("load", 9),
         // The parts of a PLC that are not tried or carry nothing, and the sensors with no signal typed yet.
@@ -929,7 +938,7 @@ fn every_built_in_symbol_has_its_kind() {
         ("supply", 3),
     ];
     assert_eq!(counts, want, "{by_kind:#?}");
-    assert_eq!(STARTERS.len(), 151);
+    assert_eq!(STARTERS.len(), 152);
     let of = |kind: &str| by_kind[kind].join(" ");
     assert_eq!(
         of("breaker"),

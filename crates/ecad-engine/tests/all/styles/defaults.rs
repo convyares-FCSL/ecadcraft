@@ -206,7 +206,7 @@ fn setdefault_is_one_undoable_transaction() {
         h.cmdline("u");
         assert_eq!(ecad_model::registry::resolve(&h.doc(), e, scope).from, source, "{key}: undo");
         let last = h.p(|p| p.ledger.log().iter().rev().nth(1).map(|t| t.label.clone()));
-        assert_eq!(last.as_deref(), Some(format!("Default {}", e.label).as_str()));
+        assert_eq!(last.as_deref().map(ecad_electrical::commands::step_words::words_of), Some(format!("Default {}", e.label).as_str()));
     }
     h.check();
 }

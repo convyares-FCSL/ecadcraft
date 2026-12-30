@@ -27,7 +27,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::Arc;
 
 use super::paths::Paths;
-use ecad_model::connectivity::wiring::{self, PotentialKind};
+use ecad_model::connectivity::wiring::{self, PotentialDef};
 use ecad_model::objects::devices::PowerSupply;
 use ecad_model::{ConnectionPointId, DeviceId, DeviceType, Document, NetKey, Node, PointRole, Polarity, WireId};
 
@@ -271,18 +271,17 @@ pub(super) fn under<'a>(tree: &'a LoadTree, from: impl IntoIterator<Item = &'a S
     out
 }
 
-/// The kind and name of the potential of net `n`.
-fn potential(doc: &Document, n: NetKey) -> (Option<PotentialKind>, Option<String>) {
+/// Whether the potential of net `n` carries current back, and its name.
+fn potential(doc: &Document, n: NetKey) -> (bool, Option<String>) {
     let name = doc.connectivity().net(n).and_then(|net| wiring::net_potential(doc, net).name);
-    let kind = name.as_deref().and_then(|name| doc.settings().wiring.potential(name)).and_then(|p| p.kind);
-    (kind, name)
+    let back = name.as_deref().and_then(|name| doc.settings().wiring.potential(name)).is_some_and(PotentialDef::goes_back);
+    (back, name)
 }
 
 /// Whether a region starts at net `n`: it is on a return potential and has a wire.
 pub(super) fn starts(doc: &Document, n: NetKey) -> bool {
     let net = doc.connectivity().net(n);
-    net.is_some_and(|net| !(net.potentials.is_empty() && net.names.is_empty()) && !net.wires.is_empty())
-        && potential(doc, n).0.is_some_and(PotentialKind::goes_back)
+    net.is_some_and(|net| !(net.potentials.is_empty() && net.names.is_empty()) && !net.wires.is_empty()) && potential(doc, n).0
 }
 
 /// The regions of the nets `starts`, each by the first of those in it: the nets of a project come in no order of their own.
@@ -327,7 +326,7 @@ fn region(fed: Fed<'_>, n: NetKey, seen: &mut BTreeSet<NetKey>) -> Region {
             for x in &cross {
                 let Some(m) = conn.net_of(&Node::ConnectionPoint(*x)) else { continue };
                 r.seen.insert(m);
-                if seen.contains(&m) || matches!(potential(doc, m), (kind, Some(_)) if !kind.is_some_and(PotentialKind::goes_back)) {
+                if seen.contains(&m) || matches!(potential(doc, m), (false, Some(_))) {
                     continue;
                 }
                 seen.insert(m);
@@ -553,6 +552,17 @@ fn take_all<'k, K: Ord + 'k>(by: &mut By<K>, keys: impl IntoIterator<Item = &'k 
     keys.into_iter().for_each(|k| take(by, k, &area));
 }
 
+/// The wires that `now` and `was` have as the return of something else, or have another current in.
+fn wires_of_other(now: &[Arc<Area>], was: &[Arc<Area>]) -> BTreeSet<WireId> {
+    let wires = |of: &[Arc<Area>]| -> BTreeMap<WireId, Back> { of.iter().flat_map(|a| a.wires.iter().map(|(w, b)| (*w, b.clone()))).collect() };
+    let running = |of: &[Arc<Area>]| -> BTreeMap<WireId, u64> {
+        of.iter().flat_map(|a| a.steps.iter().filter_map(|s| s.wire)).map(|(w, a)| (w, a.to_bits())).collect()
+    };
+    let mut out = different(&wires(now), &wires(was));
+    out.extend(different(&running(now), &running(was)));
+    out
+}
+
 impl Returns {
     /// The returns of `doc`, whose loads `tree` has and which draw what `drawn` says.
     pub(super) fn of(doc: &Paths<'_>, tree: &LoadTree, links: &Links, drawn: &dyn Fn(DeviceId) -> f64) -> Returns {
@@ -566,12 +576,16 @@ impl Returns {
 
     /// The returns after a change that reaches `touched`, these being those before it: the areas it reaches again, and those
     /// their current goes on to.
-    pub(super) fn follow(mut self, doc: &Paths<'_>, tree: &LoadTree, links: &Links, drawn: &dyn Fn(DeviceId) -> f64, touched: &Touched) -> Returns {
+    pub(super) fn follow(
+        mut self, doc: &Paths<'_>, tree: &LoadTree, links: &Links, drawn: &dyn Fn(DeviceId) -> f64, touched: &Touched,
+    ) -> (Returns, BTreeSet<WireId>) {
         if self.no_circuit == has_circuit(tree) {
-            return Returns::of(doc, tree, links, drawn);
+            let now = Returns::of(doc, tree, links, drawn);
+            let changed = now.changed(&self);
+            return (now, changed);
         }
         if self.no_circuit {
-            return self;
+            return (self, BTreeSet::new());
         }
         let fed = Fed { doc, tree, links };
         let conn = doc.connectivity();
@@ -606,16 +620,15 @@ impl Returns {
             }
             again.extend(more);
         };
-        for a in again {
-            self.forget(a);
-        }
+        let was: Vec<Arc<Area>> = again.into_iter().filter_map(|a| self.forget(a)).collect();
         self.work_out(fed, &found, drawn);
-        self
+        let changed = wires_of_other(&found.keys().filter_map(|a| self.areas.get(a)).cloned().collect::<Vec<_>>(), &was);
+        (self, changed)
     }
 
     /// Take area `a` out.
-    fn forget(&mut self, a: NetKey) {
-        let Some(area) = self.areas.remove(&a) else { return };
+    fn forget(&mut self, a: NetKey) -> Option<Arc<Area>> {
+        let area = self.areas.remove(&a)?;
         take_all(&mut self.at, &area.seen, a);
         take_all(&mut self.points, &area.points, a);
         take_all(&mut self.loads, area.loads.keys(), a);
@@ -626,6 +639,7 @@ impl Returns {
         for w in area.wires.keys() {
             self.wires.remove(w);
         }
+        Some(area)
     }
 
     /// Put in the areas of `regions`.
@@ -663,20 +677,11 @@ impl Returns {
 
     /// The wires `self` and `other` size for something else, or that they have another current in.
     pub(super) fn changed(&self, other: &Returns) -> BTreeSet<WireId> {
-        let differ = |a: &Returns, b: &Returns| -> BTreeMap<NetKey, Arc<Area>> {
+        let differ = |a: &Returns, b: &Returns| -> Vec<Arc<Area>> {
             let same = |n: &NetKey, x: &Arc<Area>| b.areas.get(n).is_some_and(|y| Arc::ptr_eq(x, y) || x == y);
-            a.areas.iter().filter(|(n, x)| !same(n, x)).map(|(n, x)| (*n, x.clone())).collect()
+            a.areas.iter().filter(|(n, x)| !same(n, x)).map(|(_, x)| x.clone()).collect()
         };
-        let (now, was) = (differ(self, other), differ(other, self));
-        let wires = |of: &BTreeMap<NetKey, Arc<Area>>| -> BTreeMap<WireId, Back> {
-            of.values().flat_map(|a| a.wires.iter().map(|(w, b)| (*w, b.clone()))).collect()
-        };
-        let running = |of: &BTreeMap<NetKey, Arc<Area>>| -> BTreeMap<WireId, u64> {
-            of.values().flat_map(|a| a.steps.iter().filter_map(|s| s.wire)).map(|(w, a)| (w, a.to_bits())).collect()
-        };
-        let mut out = different(&wires(&now), &wires(&was));
-        out.extend(different(&running(&now), &running(&was)));
-        out
+        wires_of_other(&differ(self, other), &differ(other, self))
     }
 
     /// The loads whose way back goes by one of `wires`.

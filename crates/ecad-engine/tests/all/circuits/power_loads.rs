@@ -36,8 +36,7 @@ fn a_wires_load_comes_from_the_loads_reached_through_its_net() {
     let h1 = place(&mut h, "lamp", [100.0, 40.0], "-H01");
     let h2 = place(&mut h, "lamp", [150.0, 40.0], "-H02");
     h.run("setprop", json!({"device": q.hex(), "key": "rating", "value": "10A C"})).unwrap();
-    h.run("setstyle", json!({"catalogue": "wire", "id": "l2", "fields": {"rated_current": "27", "rated_at": "30", "max_temperature": "70"}}))
-        .unwrap();
+    h.rate_panel_wire("2.5", 27.0);
     let feed = wire(&mut h, &[(50.0, 95.0), (50.0, 55.0)]);
     let out = wire(&mut h, &[(50.0, 45.0), (100.0, 45.0)]);
     let out2 = wire(&mut h, &[(100.0, 45.0), (150.0, 45.0)]);

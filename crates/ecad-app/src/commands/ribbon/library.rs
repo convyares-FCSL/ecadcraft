@@ -23,6 +23,8 @@ pub enum LibraryRun {
     Frame,
     /// A new title block.
     NewBlock,
+    /// A copy of the open built-in title block, to change.
+    CopyToEdit,
     /// A title block from a DXF.
     ImportDxf,
     /// The project's images.
@@ -38,7 +40,7 @@ impl LibraryRun {
             LibraryRun::Place => Command("place"),
             LibraryRun::FromDrawing => Command("convertcomponent"),
             LibraryRun::Tool(_) | LibraryRun::Sample | LibraryRun::Snap | LibraryRun::Frame => Window(reach::EDITOR),
-            LibraryRun::NewBlock => Command("titleblock"),
+            LibraryRun::NewBlock | LibraryRun::CopyToEdit => Command("titleblock"),
             LibraryRun::ImportDxf => Command("titleblockimport"),
             LibraryRun::Images(i) => i.reach(),
         }
@@ -88,7 +90,7 @@ pub(super) fn groups(tab: Tab) -> &'static [Group] {
 }
 
 /// Every tab's groups.
-pub(crate) const TABS: &[&[Group]] = &[LIBRARY, LIBRARY_PARTS, TITLE_BLOCKS, IMAGES];
+pub(crate) const TABS: &[&[Group]] = &[LIBRARY, LIBRARY_PARTS, TITLE_BLOCKS, TITLE_BLOCK_BUILT_IN, IMAGES];
 
 /// Library \u{25b8} Symbols.
 const LIBRARY: &[Group] = &[
@@ -137,17 +139,27 @@ const IMAGES: &[Group] = &[
     g("File", 1, &[b("Clean up", Icon::Checks, None, images(ImagesRun::CleanUp))], &[]),
 ];
 
+const NEW_BLOCK: Group = g(
+    "New",
+    4,
+    &[
+        b("Title block", Icon::Plus, None, Run::Shell(ShellRun::Library(LibraryRun::NewBlock))),
+        b("Import DXF", Icon::Folder, None, Run::Shell(ShellRun::Library(LibraryRun::ImportDxf))),
+    ],
+    &[],
+);
+const SAMPLE: Button = b("Sample values", Icon::Eye, None, Run::Shell(ShellRun::Library(LibraryRun::Sample)));
+
+/// Library \u{25b8} Title blocks with a built-in one open: it stays as it is, so in place of the tools is a copy to change.
+pub const TITLE_BLOCK_BUILT_IN: &[Group] = &[
+    NEW_BLOCK,
+    g("Edit", 3, &[b("Copy to edit", Icon::Duplicate, None, Run::Shell(ShellRun::Library(LibraryRun::CopyToEdit)))], &[]),
+    g("Show", 2, &[SAMPLE], &[]),
+];
+
 /// Library \u{25b8} Title blocks: the editor's tools.
 const TITLE_BLOCKS: &[Group] = &[
-    g(
-        "New",
-        4,
-        &[
-            b("Title block", Icon::Plus, None, Run::Shell(ShellRun::Library(LibraryRun::NewBlock))),
-            b("Import DXF", Icon::Folder, None, Run::Shell(ShellRun::Library(LibraryRun::ImportDxf))),
-        ],
-        &[],
-    ),
+    NEW_BLOCK,
     g(
         "Draw",
         3,
@@ -185,14 +197,6 @@ const TITLE_BLOCKS: &[Group] = &[
         ],
         &[],
     ),
-    g(
-        "Show",
-        2,
-        &[
-            b("Sample values", Icon::Eye, None, Run::Shell(ShellRun::Library(LibraryRun::Sample))),
-            b("Snap 1 mm", Icon::Snap, None, Run::Shell(ShellRun::Library(LibraryRun::Snap))),
-        ],
-        &[],
-    ),
+    g("Show", 2, &[SAMPLE, b("Snap", Icon::Snap, None, Run::Shell(ShellRun::Library(LibraryRun::Snap)))], &[]),
     g("Sheet", 1, &[b("Frame", Icon::NewPage, None, Run::Shell(ShellRun::Library(LibraryRun::Frame)))], &[]),
 ];

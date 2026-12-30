@@ -40,7 +40,7 @@ fn a_ring_is_joined_in_properties_and_drawn_on_the_network_page() {
     let rep: RepresentationId = doc(&mut h).representations_of(Subject::Device(last)).next().unwrap().0;
     h.state_mut().choose_workspace(ecad_app::shell::Workspace::Draw);
     h.state_mut().goto_symbol(rep).unwrap();
-    h.state_mut().open_inspector(ecad_app::shell::RightTab::Device);
+    h.state_mut().open_inspector();
     h.run_steps(5);
     let at_port = "ecad.inspector.network.1.cable.2".to_string();
     // The section is open already when the device has connections.

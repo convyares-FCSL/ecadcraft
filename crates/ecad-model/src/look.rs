@@ -7,6 +7,7 @@
 //! an implementation of [`Look`] answers from the project's styles and the fonts the drawing
 //! engine has.
 
+use crate::UserFieldNo;
 use std::sync::Arc;
 
 use crate::document::sheet::{Margins, SheetSpec};
@@ -33,7 +34,7 @@ pub enum TextKind {
     PointLabel,
     /// A device's description under its tag.
     Description,
-    /// A device's part number under its tag.
+    /// The small lines under a device's tag: its manufacturer and part number, its location and function.
     ManufacturerPartNo,
     /// A continuation's name.
     ContinuationName,
@@ -80,12 +81,14 @@ pub enum TextKind {
     TerminalText,
     /// A cable's length drawn beside its text cable (`LEN = 5m`).
     CableLength,
+    /// A device's tag on a panel layout and on a PLC sheet, smaller than beside a symbol.
+    PanelTag,
 }
 }
 
 impl TextKind {
     /// Every kind, in the order of the style table.
-    pub const ALL: [TextKind; 26] = [
+    pub const ALL: [TextKind; 27] = [
         TextKind::Tag,
         TextKind::PointLabel,
         TextKind::Description,
@@ -112,6 +115,7 @@ impl TextKind {
         TextKind::ChannelNumber,
         TextKind::TerminalText,
         TextKind::CableLength,
+        TextKind::PanelTag,
     ];
 
     /// The built-in text style of this kind: its key word.
@@ -145,6 +149,7 @@ impl TextKind {
             TextKind::ChannelNumber => "channel numbers",
             TextKind::TerminalText => "terminal text",
             TextKind::CableLength => "cable lengths",
+            TextKind::PanelTag => "tags on panels and PLC sheets",
             TextKind::TableHeader => "table headers",
             k => k.word(),
         }
@@ -207,6 +212,30 @@ pub struct OwnStyle {
 }
 
 crate::word_enum! {
+    /// Whether a symbol says its device's location, or its function.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+    pub enum ShownPlace {
+        /// Where it is another one than the symbol's page or box says.
+        #[default]
+        Differs,
+        Yes,
+        No,
+    }
+}
+
+crate::word_enum! {
+    /// Where the place of a symbol's coil or contacts prints.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+    pub enum PlaceSide {
+        /// Under the description.
+        #[default]
+        Under,
+        /// At the other side of the symbol than its tag.
+        Across,
+    }
+}
+
+crate::word_enum! {
     /// Whether a text is shown.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
     pub enum Shown {
@@ -242,6 +271,185 @@ impl Shown {
     }
 }
 
+crate::word_enum! {
+    /// How [`ShownText`] is said to be shown: yes, no, on the first symbol of each run (a tag), or where it is another one than
+    /// the symbol's page or box says (a location, a function).
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum ShowAs {
+        Yes,
+        No,
+        First,
+        Differs,
+    }
+}
+
+impl ShowAs {
+    /// The value typed in a box, as [`Shown::from_input`] reads it, or `differs`.
+    pub fn from_input(text: &str) -> Option<ShowAs> {
+        <Self as Word>::parse(text.trim()).or_else(|| Shown::from_input(text).map(ShowAs::from))
+    }
+
+    /// Its words in the panels.
+    pub fn label(self) -> &'static str {
+        match self {
+            ShowAs::Yes => Shown::On.label(),
+            ShowAs::No => Shown::Off.label(),
+            ShowAs::First => Shown::First.label(),
+            ShowAs::Differs => "Only where it differs from the page",
+        }
+    }
+}
+
+impl From<Shown> for ShowAs {
+    fn from(s: Shown) -> ShowAs {
+        match s {
+            Shown::On => ShowAs::Yes,
+            Shown::Off => ShowAs::No,
+            Shown::First => ShowAs::First,
+        }
+    }
+}
+
+crate::word_enum! {
+    /// A text that can be turned on and off, at a symbol, a device, a wire, a cable, a page or in the project. Its word is the
+    /// key word in `text.<word>.show` and the commands.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+    pub enum ShownText {
+        /// A device tag beside a symbol.
+        Tag,
+        /// A device's description under its tag.
+        Description,
+        /// Where a contact's coil is, or where a reference goes to.
+        Reference,
+        /// A device's manufacturer.
+        Manufacturer,
+        /// A device's manufacturer part number.
+        ManufacturerPartNo,
+        /// A device's location beside its symbol.
+        DeviceLocation,
+        /// A device's function beside its symbol.
+        Function,
+        /// A connection point label (`A1`, `13`, strip `1`).
+        PointLabel,
+        /// A continuation's name.
+        ContinuationName,
+        /// A location box's `+A1`.
+        #[strum(serialize = "location")]
+        LocationLabel,
+        /// Wire labels.
+        WireLabel,
+        /// A contact table's title.
+        TableHeader,
+        /// A PLC channel's number.
+        ChannelNumber,
+        /// A cable's length beside its text cable.
+        CableLength,
+        /// A device's user field 1 beside its symbol.
+        #[strum(serialize = "user_1")]
+        User1,
+        /// A device's user field 2 beside its symbol.
+        #[strum(serialize = "user_2")]
+        User2,
+        /// A device's user field 3 beside its symbol.
+        #[strum(serialize = "user_3")]
+        User3,
+        /// A device's user field 4 beside its symbol.
+        #[strum(serialize = "user_4")]
+        User4,
+        /// A device's user field 5 beside its symbol.
+        #[strum(serialize = "user_5")]
+        User5,
+    }
+}
+
+impl ShownText {
+    /// The texts at a symbol, in the order they stand beside it, then its pin labels.
+    pub const AT_SYMBOL: [ShownText; 13] = [
+        ShownText::Tag,
+        ShownText::Description,
+        ShownText::Reference,
+        ShownText::Manufacturer,
+        ShownText::ManufacturerPartNo,
+        ShownText::DeviceLocation,
+        ShownText::Function,
+        ShownText::User1,
+        ShownText::User2,
+        ShownText::User3,
+        ShownText::User4,
+        ShownText::User5,
+        ShownText::PointLabel,
+    ];
+
+    /// The text of a device's user field `n`.
+    pub fn of_user_field(n: UserFieldNo) -> ShownText {
+        match n {
+            UserFieldNo::One => ShownText::User1,
+            UserFieldNo::Two => ShownText::User2,
+            UserFieldNo::Three => ShownText::User3,
+            UserFieldNo::Four => ShownText::User4,
+            UserFieldNo::Five => ShownText::User5,
+        }
+    }
+
+    /// The user field it prints, of one that prints a user field.
+    pub fn user_field(self) -> Option<UserFieldNo> {
+        UserFieldNo::ALL.iter().copied().find(|n| ShownText::of_user_field(*n) == self)
+    }
+
+    /// The kind whose text style it is drawn in.
+    pub fn kind(self) -> TextKind {
+        match self {
+            ShownText::Tag => TextKind::Tag,
+            ShownText::Description => TextKind::Description,
+            ShownText::Reference => TextKind::Reference,
+            ShownText::Manufacturer | ShownText::ManufacturerPartNo | ShownText::DeviceLocation | ShownText::Function => TextKind::ManufacturerPartNo,
+            ShownText::User1 | ShownText::User2 | ShownText::User3 | ShownText::User4 | ShownText::User5 => TextKind::ManufacturerPartNo,
+            ShownText::PointLabel => TextKind::PointLabel,
+            ShownText::ContinuationName => TextKind::ContinuationName,
+            ShownText::LocationLabel => TextKind::LocationLabel,
+            ShownText::WireLabel => TextKind::WireLabel,
+            ShownText::TableHeader => TextKind::TableHeader,
+            ShownText::ChannelNumber => TextKind::ChannelNumber,
+            ShownText::CableLength => TextKind::CableLength,
+        }
+    }
+
+    /// The registry key of whether it is shown.
+    pub fn show_key(self) -> String {
+        format!("text.{}.show", self.word())
+    }
+
+    /// Words for it in labels and echoes: `tag`, `connection point labels`…
+    pub fn words(self) -> &'static str {
+        match self {
+            ShownText::Manufacturer => "manufacturer",
+            ShownText::DeviceLocation => "location",
+            ShownText::Function => "function",
+            ShownText::User1 => "user field 1",
+            ShownText::User2 => "user field 2",
+            ShownText::User3 => "user field 3",
+            ShownText::User4 => "user field 4",
+            ShownText::User5 => "user field 5",
+            other => other.kind().words(),
+        }
+    }
+
+    /// Its name in the panels: `Tag`, `Pin labels`…
+    pub fn shown_name(self) -> String {
+        match self {
+            ShownText::Manufacturer => "Manufacturer".to_string(),
+            ShownText::DeviceLocation => "Location".to_string(),
+            ShownText::Function => "Function".to_string(),
+            ShownText::User1 => "User field 1".to_string(),
+            ShownText::User2 => "User field 2".to_string(),
+            ShownText::User3 => "User field 3".to_string(),
+            ShownText::User4 => "User field 4".to_string(),
+            ShownText::User5 => "User field 5".to_string(),
+            other => other.kind().shown_name(),
+        }
+    }
+}
+
 /// The built-in run rule of a symbol: strip terminals and PLC channels show their tag once per
 /// run unless something narrower says otherwise.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -255,6 +463,29 @@ pub enum RunRule {
     Plc,
 }
 
+/// Which texts a symbol starts with beside it, before anybody turns one on or off.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum TextSet {
+    /// Every text.
+    #[default]
+    Full,
+    /// A contact that says where its coil is: the tag, the description and that place. The coil says the rest.
+    Contact,
+    /// A symbol joined to its device's other symbol by the dotted line: none, as the other symbol says them.
+    Linked,
+}
+
+/// Which of the small lines under a symbol's tag and description are shown.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SmallLines {
+    pub manufacturer: bool,
+    pub part_number: bool,
+    pub location: ShownPlace,
+    pub function: ShownPlace,
+    /// The user fields, by number.
+    pub user: [bool; 5],
+}
+
 /// What a text belongs to, for [`Look::shown`]: a symbol (its representation, device and page),
 /// a conductor, a page or the project.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -264,8 +495,10 @@ pub struct TextTarget {
     pub representation: Option<RepresentationId>,
     pub conductor: Option<WireId>,
     pub cable: Option<CableId>,
-    /// The symbol's run rule (only for a tag).
+    /// The symbol's run rule.
     pub run: RunRule,
+    /// The texts the symbol starts with.
+    pub set: TextSet,
 }
 
 impl TextTarget {
@@ -277,7 +510,7 @@ impl TextTarget {
     /// A symbol: `rep`, its device and its page (looked up in `doc`), with its run rule.
     pub fn symbol(doc: &Document, rep: RepresentationId, run: RunRule) -> Self {
         let s = Scope::symbol(doc, rep);
-        TextTarget { page: s.page, component: s.component, representation: Some(rep), conductor: None, cable: None, run }
+        TextTarget { page: s.page, component: s.component, representation: Some(rep), run, ..TextTarget::default() }
     }
 
     /// A conductor drawn on `page` (for wire labels).
@@ -411,8 +644,16 @@ pub trait Look {
     fn own_style_of(&self, doc: &Document, id: &StyleRef) -> OwnStyle;
 
     /// Whether a text of `kind` on `target` is shown: the narrowest level that has a value wins;
-    /// `First` only ever for a tag; kinds with no visibility setting are always `On`.
+    /// `First` for a tag, and for the description of a symbol whose tag starts so; kinds with no visibility setting are
+    /// always `On`.
     fn shown(&self, doc: &Document, target: TextTarget, kind: TextKind) -> Shown;
+
+    /// Which of the small lines of the symbol `target` are shown; `first`: it is the first of its run, whose tag stands for
+    /// the others'.
+    fn small_lines(&self, doc: &Document, target: TextTarget, first: bool) -> SmallLines;
+
+    /// Where the place of a symbol's coil or contacts prints.
+    fn place_side(&self, doc: &Document) -> PlaceSide;
 
     /// The width of `value` drawn in `kind`'s font with `s` (a style derived from `kind`'s).
     fn width(&self, doc: &Document, kind: TextKind, s: TextStyle, value: &str) -> f64;

@@ -105,8 +105,8 @@ impl<'a> Bonds<'a> {
 
 /// Whether `potentials` have a neutral and an earth.
 pub(super) fn neutral_and_earth<'a>(potentials: impl IntoIterator<Item = &'a PotentialDef>) -> bool {
-    let kinds: BTreeSet<PotentialKind> = potentials.into_iter().filter_map(kind).collect();
-    kinds.contains(&PotentialKind::Neutral) && kinds.contains(&PotentialKind::Earth)
+    let kinds: BTreeSet<PotentialKind> = potentials.into_iter().filter_map(|p| p.kind).collect();
+    kinds.contains(&PotentialKind::Neutral) && kinds.iter().any(|k| k.is_earth())
 }
 
 /// A net's connection points in parts, each with the potentials its wires and arrows name.
@@ -139,8 +139,8 @@ impl Parts {
                 }
                 if let Some(key) = doc.connection_points().get(&t).and_then(|x| x.owner.aid()).and_then(|a| crate::continuations::name_of(doc, a)) {
                     named.extend(w.potential(&key).filter(|p| p.checked).map(|p| p.id));
-                    next.extend(doc.continuations_named(&key).into_iter().flat_map(|a| doc.connection_points_of(a).map(|(t, _)| t)));
                 }
+                next.extend(doc.named_points(t).into_iter().flatten());
                 next.extend(connectivity::bridged(doc, t).into_iter().filter(|x| !other_level(doc, t, *x)));
                 next.retain(|x| !parts.of.contains_key(x) && net.connection_points.contains(x));
             }
@@ -234,15 +234,14 @@ fn between(doc: &Document, id: NetKey, net: &NetData, parts: &Parts, (a, b): (us
     // One both have joins nothing new.
     for x in pa.difference(pb).filter_map(|p| w.by_id(*p)) {
         for y in pb.difference(pa).filter_map(|p| w.by_id(*p)) {
-            use PotentialKind::{Earth, Line, Neutral, Return};
-            let v = match (kind(x), kind(y)) {
-                (Some(Line), Some(Line)) => lines(doc, id, net, (x, &parts.points(a)), (y, &parts.points(b)), &mut out.nets),
-                (Some(Line), Some(Neutral | Return | Earth)) | (Some(Neutral | Return | Earth), Some(Line)) => {
+            let v = match (joins_as(x), joins_as(y)) {
+                (Some(Joins::Line), Some(Joins::Line)) => lines(doc, id, net, (x, &parts.points(a)), (y, &parts.points(b)), &mut out.nets),
+                (Some(Joins::Line), Some(_)) | (Some(_), Some(Joins::Line)) => {
                     out.shorts_a_line = true;
                     Verdict::Short
                 }
-                (Some(Neutral), Some(Earth)) | (Some(Earth), Some(Neutral)) => Verdict::Bond,
-                (Some(Neutral | Return | Earth), Some(Neutral | Return | Earth)) => Verdict::Fine,
+                (Some(Joins::Neutral), Some(Joins::Earth)) | (Some(Joins::Earth), Some(Joins::Neutral)) => Verdict::Bond,
+                (Some(_), Some(_)) => Verdict::Fine,
                 (None, _) | (_, None) => Verdict::ToCheck,
             };
             worst = worst.max(v);
@@ -251,9 +250,29 @@ fn between(doc: &Document, id: NetKey, net: &NetData, parts: &Parts, (a, b): (us
     worst
 }
 
-/// What potential `p` is: the kind given to it, or a line when it has none and a supply is typed.
-fn kind(p: &PotentialDef) -> Option<PotentialKind> {
-    p.kind.or_else(|| p.supply.is_some().then_some(PotentialKind::Line))
+/// What a potential is where another joins it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Joins {
+    /// One that feeds.
+    Line,
+    Neutral,
+    Dc0V,
+    Earth,
+}
+
+/// What potential `p` is where another joins it: by its kind, or a line when it has none and a supply is typed. `None` when
+/// that is not known, and for a signal, which may be at any voltage.
+fn joins_as(p: &PotentialDef) -> Option<Joins> {
+    match p.kind {
+        Some(PotentialKind::Neutral) => Some(Joins::Neutral),
+        Some(PotentialKind::Dc0V) => Some(Joins::Dc0V),
+        Some(PotentialKind::Earth | PotentialKind::Pen) => Some(Joins::Earth),
+        Some(PotentialKind::Signal) => None,
+        Some(PotentialKind::Phase | PotentialKind::DcPlus | PotentialKind::DcMinus | PotentialKind::Control | PotentialKind::Safety) => {
+            Some(Joins::Line)
+        }
+        None => p.supply.is_some().then_some(Joins::Line),
+    }
 }
 
 /// What joining two lines of net `id` is, each given with the points of its part.
@@ -297,7 +316,7 @@ pub(super) fn lines_off_strips(
     let arrows: Vec<(ConnectionPointId, PotentialId)> = net.connection_points.iter().filter_map(named).collect();
     let mut on: Vec<(&PotentialDef, Vec<ConnectionPointId>)> = Vec::new();
     for p in potentials {
-        let p = w.by_id(*p).filter(|p| kind(p) == Some(PotentialKind::Line))?;
+        let p = w.by_id(*p).filter(|p| joins_as(p) == Some(Joins::Line))?;
         let wires = net.wires.iter().filter_map(|x| doc.wires().get(x)).filter(|x| x.potential == Some(p.id));
         let arrows = arrows.iter().filter(|(_, x)| *x == p.id).map(|(t, _)| *t);
         on.push((p, wires.flat_map(|x| x.ends).chain(arrows).collect::<BTreeSet<_>>().into_iter().collect()));

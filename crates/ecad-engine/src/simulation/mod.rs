@@ -420,7 +420,8 @@ impl Project {
     }
 
     /// The part, the PLC channel, the wire or the mains a click at `at` on `page` means, with the pick box `tolerance` round it: what
-    /// the page's own pick takes there, else the symbol the point is inside. `None`: nothing of the circuit.
+    /// the page's own pick takes there, else the symbol the point is inside. Inside a symbol it is that one, also where the text of another
+    /// prints over it. `None`: nothing of the circuit.
     pub fn trial_thing_at(&mut self, page: PageId, at: Pt, tolerance: f64) -> Option<Thing> {
         let cursor = v2(at);
         if !in_range(cursor) || !(tolerance.is_finite() && tolerance > 0.0) {
@@ -448,7 +449,7 @@ impl Project {
             return of.run().wire(wire).map(|_| Thing::Wire(wire));
         }
         if let Some(device) = target.component {
-            let drawn = target.representation.and_then(|rep| laid.part_of(rep, at)).or_else(inside);
+            let drawn = target.representation.and_then(|rep| laid.meant_at(rep, at)).or_else(inside);
             // A reference to it, or a text of it, where it has no symbol.
             return drawn.or_else(|| of.read.devices_of(device).first().map(|i| Thing::Part(Part(*i))));
         }

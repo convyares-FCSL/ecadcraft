@@ -70,6 +70,7 @@ impl Net {
                     not_used: false,
                     heading: None,
                     seat: None,
+                    test_pulse: None,
                     role: (i == 0).then_some(ecad_model::PointRole::Output),
                 };
                 p.connection_points.insert(ConnectionPointId(1 + i as u128), point);

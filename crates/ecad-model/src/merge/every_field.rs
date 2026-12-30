@@ -136,7 +136,8 @@ fn part_line() -> Value {
     json!({
         "manufacturer": "Generic", "manufacturer_part_no": "CT-9", "supplier": "Shop", "supplier_part_no": "S-1", "description": "A part",
         "datasheet": "https://example.com/d", "link": "https://example.com/l", "qty": "2", "unit": "m", "pack_size": [5],
-        "on_bom": "consumables", "stock_length": "6", "contacts": [{"poles": {"count": 1}, "kind": "no"}]
+        "on_bom": "consumables", "stock_length": "6", "contacts": [{"poles": {"count": 1}, "kind": "no"}],
+        "wire_sizes": "0.14-4, 26-12 AWG"
     })
 }
 
@@ -238,7 +239,7 @@ fn a_cable_and_a_core() {
         &d.cables[&CableId(ID)]
     }
     let core = json!({
-        "id": id(2), "label": "1", "colours": "BN", "purpose": "spare", "position": {"wire": id(3)}, "through": [id(4)], "size": "1.5", "group": 1
+        "id": id(2), "label": "1", "colours": "BN", "purpose": "spare", "position": {"wire": id(3)}, "line": id(7), "through": [id(4)], "size": "1.5", "group": 1
     });
     Record {
         unset: unset::<Cable>(),
@@ -570,7 +571,9 @@ fn the_project_its_settings_and_its_standard() {
         unset: json!({"id": id(2), "name": "24V", "numbered": true}),
         set: json!({
             "id": id(2), "name": "48V", "prefix": "P", "numbered": false, "supply": {"system": "dc", "nominal": 48.0}, "follows_incoming": true, "checked": false,
-            "name_at_ends": true, "kind": "line", "fed_by": id(3), "protected_at": 10.0, "minimum_size": 1.5, "description": "typed"
+            "name_at_ends": true, "kind": "safety", "fed_by": id(3), "protected_at": 10.0, "wire_type": "panel", "colours": "BU",
+            "smallest_size": "18 AWG", "look": {"line_colour": "ink", "line_type": "dashed", "line_weight": 0.5, "label_rule": "each", "label_form": "inline"},
+            "test_pulse": {"name": "T1", "from": id(4)}, "description": "typed"
         }),
         same: &["id"],
         asks: &[],
@@ -585,7 +588,7 @@ fn the_project_its_settings_and_its_standard() {
         set: json!({
             "length_unit": "Inch", "tag_padding": 3, "tag_prefixes": [{"library": id(2), "definition": id(3), "prefix": "KA"}], "cable_prefix": "C",
             "busbar_prefix": "B", "wiring": {"scheme": "page", "digits": 3, "potentials": [], "number_by": "conductor", "neutral_earth_bond": id(4)}, "sheet": sheet(),
-            "page_number_step": 5, "reference_style": "PageColumn", "contact_mirror": "off", "power": {"groups": [{"name": "Lights", "on": {"count": 1}}]},
+            "page_number_step": 5, "reference_style": "PageColumn", "contact_mirror": "off", "letter_words": {"K": "Relays"}, "power": {"groups": [{"name": "Lights", "on": {"count": 1}}]},
             "strips": {"bar_length": 10}, "fields": {"part.supplier": {"required": true}}, "checks": {"power-no-load-data": false},
             "logo": id(4)
         }),

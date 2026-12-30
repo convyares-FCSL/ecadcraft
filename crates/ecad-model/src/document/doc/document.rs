@@ -825,9 +825,25 @@ impl Document {
         referrers(&self.index.continuations, &key.to_string()).collect()
     }
 
+    /// The reference arrow that `a` is linked with: each names the other.
+    pub fn linked_arrow(&self, a: crate::naming::id::AidId) -> Option<crate::naming::id::AidId> {
+        let other = self.aids.get(&a)?.continuation_link()?;
+        (other != a && self.aids.get(&other)?.continuation_link() == Some(a)).then_some(other)
+    }
+
     /// The outlines (drawing aids) of device `c`, in ID order.
     pub fn outlines_of(&self, c: DeviceId) -> Vec<crate::naming::id::AidId> {
         referrers(&self.index.outlines, &c).collect()
+    }
+
+    /// The overviews (drawing aids) of PLC node `node`, in ID order.
+    pub fn overviews_of(&self, node: DeviceId) -> Vec<crate::naming::id::AidId> {
+        referrers(&self.index.overviews, &node).collect()
+    }
+
+    /// The PLC nodes that have an overview on a page, in ID order. A node may be gone.
+    pub fn nodes_with_overview(&self) -> impl Iterator<Item = DeviceId> + '_ {
+        self.index.overviews.keys().copied()
     }
 
     /// Every continuation name key and its continuations, through the name index.
@@ -1121,6 +1137,12 @@ impl Document {
         referrers(&self.index.route_cables, &r).collect()
     }
 
+    /// The cores on a wire that runs along line `r`: each with its cable and wire.
+    pub fn cores_along(&self, r: RouteId) -> impl Iterator<Item = (CableId, &crate::Core, WireId)> + '_ {
+        let cores = move |k: CableId| self.cables.get(&k).into_iter().flat_map(|c| &c.cores).filter(move |m| m.line == Some(r));
+        referrers(&self.index.line_cables, &r).flat_map(move |k| cores(k).filter_map(move |m| Some((k, m, m.wire()?))))
+    }
+
     /// The cable and core index whose named point `t` is (a point of a cable reference), through the index.
     pub fn cable_point(&self, t: ConnectionPointId) -> Option<(CableId, usize)> {
         referrers(&self.index.cable_points, &t).next()
@@ -1133,8 +1155,8 @@ impl Document {
 
     /// The named points joined to `t` (`t` included), when `t` is one: a
     /// cable reference's point joins the core's points on the cable's other references; a
-    /// continuation's point joins the points of every continuation with the same name (an unnamed
-    /// continuation's, its own). `None` for a device's own point. Named points are aids: a wire
+    /// continuation's point joins the points of every continuation with the same name and of the one linked with it (one with
+    /// neither, its own). `None` for a device's own point. Named points are aids: a wire
     /// runs through them, never to them, so it runs device point to device point across pages.
     pub fn named_points(&self, t: ConnectionPointId) -> Option<Vec<ConnectionPointId>> {
         if let Some((cable, i)) = self.cable_point(t) {
@@ -1144,14 +1166,14 @@ impl Document {
         Some(self.continuation_points(aid, self.aids.get(&aid)?))
     }
 
-    /// The points of continuation `id` (as `aid`, before or after an edit) and of its partners by
-    /// name, in ID order.
+    /// The points of continuation `id` (as `aid`, before or after an edit), of its partners by name and of the one linked
+    /// with it, in ID order.
     pub(crate) fn continuation_points(&self, id: crate::naming::id::AidId, aid: &crate::objects::aid::Aid) -> Vec<ConnectionPointId> {
         let aids = match crate::connectivity::continuation_key(aid) {
             Some(k) => self.continuations_named(&k),
             None => Vec::new(),
         };
-        let aids = aids.into_iter().chain(std::iter::once(id));
+        let aids = aids.into_iter().chain(self.linked_arrow(id)).chain(std::iter::once(id));
         let mut out: Vec<ConnectionPointId> = aids.into_iter().flat_map(|a| self.connection_points_of(a).map(|(t, _)| t)).collect();
         out.sort();
         out.dedup();

@@ -1,7 +1,7 @@
 //! The selection cards: what is selected, and only that (`docs/developer/architecture.md`, Panels). They are four
 //! of the floating cards ([`crate::shell::cards`]), in the right column by default, open, in this order; each
 //! header opens and closes its card:
-//! - **Page** (the open page): its own fields, the defaults that apply to it, a generated page's blocks
+//! - **Page** (the open page): its own fields and the defaults that apply to it ([`page_fields`]), a generated page's blocks
 //!   ([`page`]), a panel layout page's enclosure and items ([`panel_page`]), and on any page its
 //!   background drawing ([`background`]). It folds itself while something is selected, unless pinned.
 //! - **Device** ([`device`]): what is true of every symbol of the selected device and its Row button (its row in
@@ -35,6 +35,7 @@ pub(crate) mod device;
 pub(crate) mod fields;
 pub mod images;
 pub mod page;
+pub mod page_fields;
 pub mod panel_page;
 pub(crate) mod placing_view;
 pub mod points;
@@ -42,14 +43,14 @@ pub mod shapes;
 pub mod slash_picker;
 pub(crate) mod symbol;
 pub mod texts;
+pub(crate) mod ticks;
 pub(crate) mod widgets;
 pub mod wire_order;
 use crate::AppError;
-pub use details::{ConnRow, DeviceDetails, PointRow};
-pub use device::{CONNECTIONS_LINK, DRAWN_ROW, LINK_ROW, LINK_TO};
-use ecad_model::objects::fields::FieldId;
+pub use details::{DeviceDetails, Neighbour, PointRow};
+pub use device::{ADD, DRAWN_ROW, LINK_ROW, LINK_TO, TAG_FIXED, give_back_id};
 use ecad_text_macros::tr;
-pub use placing_view::{CHANGES, CONTACTS};
+pub use placing_view::{CHANGE, CHANGES, CONTACTS, OPTION, PLACE_AS, TAG, TURNED};
 use std::collections::{BTreeMap, BTreeSet};
 pub use symbol::{CONTACT_TABLE, POSITION, ROTATION};
 pub use widgets::section_name;
@@ -73,37 +74,42 @@ use eframe::egui::{self, Rect, RichText, pos2, vec2};
 use crate::shell::Slots;
 use crate::shell::app::App;
 use crate::shell::cards::Card;
-use crate::shell::state::RightTab;
 
 /// The widest a value box in the Properties panel grows.
 const VALUE_WIDTH: f32 = 240.0;
 /// Accessible labels.
 pub const TITLE: &str = "PROPERTIES";
-/// The header's Row button: the device's row in Project ▸ Devices.
-pub const ROW: &str = "Row";
 /// The stable ids (author ids) of the next tag and its words while Place Symbol runs.
 pub const HEAD_TITLE: &str = "ecad.inspector.head.title";
 pub const HEAD_SUB: &str = "ecad.inspector.head.sub";
 
 impl App {
-    /// Open the Device card on `tab` (what is selected, or the Agent panel). Showing what is selected folds no other
-    /// card: only a person opening a card by its header folds its neighbours.
-    pub fn open_inspector(&mut self, tab: RightTab) {
-        self.shell.state.right_tab = tab;
+    /// Open the Device card. Showing what is selected folds no other card: only a person opening a card by its header folds
+    /// its neighbours.
+    pub fn open_inspector(&mut self) {
         self.shell.state.card_open.set_on(Card::Device, true);
         self.shell.state.card_open.open[Card::Device.index()] = true;
     }
 
-    /// Open the Device card on `tab`, or close it when it is already open there.
-    pub fn toggle_inspector(&mut self, tab: RightTab) {
-        if self.card_is_open(Card::Device) && self.shell.state.right_tab == tab {
+    /// Open the Device card, or close it when it is open.
+    pub fn toggle_inspector(&mut self) {
+        if self.card_is_open(Card::Device) {
             self.close_card(Card::Device);
         } else {
-            self.open_inspector(tab);
+            self.open_inspector();
         }
     }
 
-    /// The header's Row button: Project ▸ Devices with the device's row selected.
+    /// The device picked in the list shown (Devices, Connectors, Terminal list, I/O list), which Properties beside it is of.
+    pub(crate) fn listed_device(&self) -> Option<ecad_model::DeviceId> {
+        self.table_shown()?;
+        match crate::workspace::detail::selected_key(self)? {
+            crate::workspace::detail::Selected::Device(c) => Some(c),
+            _ => None,
+        }
+    }
+
+    /// Project ▸ Devices with the device's row selected.
     pub fn show_device_row(&mut self, c: ecad_model::DeviceId) {
         self.panel.devices.selected = Some(c);
         self.show_list(crate::shell::ListsView::Devices);
@@ -134,8 +140,8 @@ fn placing_head(ui: &mut egui::Ui, title: &str, sub: &str) {
     }
 }
 
-/// Draw the four selection cards wherever each sits ([`crate::shell::cards`]): Page, Device, Symbol and Checks, each
-/// with its own header (the page, device and symbol in words) and, while open, its content.
+/// Draw the cards about what is selected, and Agent, wherever each sits ([`crate::shell::cards`]): each with its own header
+/// (the page, device and symbol in words) and, while open, its content.
 pub fn show(t: &mut App, ui: &mut egui::Ui, slots: &Slots) {
     // The inspector follows the page's selection; the Library has no page.
     if t.project_open() && t.shell.state.workspace != crate::shell::Workspace::Library {
@@ -158,13 +164,13 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, slots: &Slots) {
     } else if let Some(v) = shapes::picked(t) {
         device_summary = tr!("inspector.shapes.count", count = v.shapes.len()).to_string();
     }
-    let beside_list = t.shell.state.right_tab != RightTab::Agent && !t.shell.state.workspace.shows_page(t.shell.state.tab());
-    for card in Card::SELECTION {
+    let listed = t.listed_device().is_some();
+    let beside_list = !t.shell.state.workspace.shows_page(t.shell.state.tab());
+    for card in Card::ALL.into_iter().filter(|c| !c.is_navigation() && !Card::SIMULATION.contains(c)) {
         let body = slots.bodies[card.index()];
         let (name, summary) = match card {
             Card::Page => (card.name().to_string(), page_summary.as_str()),
-            Card::Device if t.shell.state.right_tab == RightTab::Agent => (crate::text::label(crate::agent::panel::TITLE).to_string(), ""),
-            Card::Device if beside_list => (shows_word(t).to_string(), ""),
+            Card::Device if beside_list => (shows_word(t).to_string(), if listed { device_summary.as_str() } else { "" }),
             Card::Device => (card.name().to_string(), device_summary.as_str()),
             Card::Symbol => (card.name().to_string(), symbol_summary.as_str()),
             _ => (card.name().to_string(), ""),
@@ -188,16 +194,11 @@ pub(crate) fn in_scroll(ui: &mut egui::Ui, rect: Rect, id: &str, fields: impl Fn
     });
 }
 
-/// The Device card's body when it shows something else: the Text panel, the Agent panel, the Library's details or
+/// The Device card's body when it shows something else: the Text panel, the Library's details or
 /// a table's selected row. Returns whether it drew one.
 fn device_other(t: &mut App, ui: &mut egui::Ui, rect: Rect) -> bool {
     if t.shell.state.text_panel {
         crate::shell::text_panel::show(t, ui, rect);
-        return true;
-    }
-    // The Agent tab: the Agent panel, in every state of agent access.
-    if t.shell.state.right_tab == RightTab::Agent {
-        crate::agent::panel::show(t, ui, rect);
         return true;
     }
     // The Library's right panel holds a symbol's details.
@@ -205,6 +206,10 @@ fn device_other(t: &mut App, ui: &mut egui::Ui, rect: Rect) -> bool {
         let body = Rect::from_min_max(pos2(rect.left() + space::L, rect.top() + space::S), pos2(rect.right() - space::M, rect.bottom()));
         in_scroll(ui, body, crate::library::details::DETAILS, |ui| t.library_right(ui));
         return true;
+    }
+    // A device picked in a list has the sections it has on a page.
+    if t.listed_device().is_some() {
+        return false;
     }
     // Project workspace: the selected row with its own head, its properties and its own checks (`lists::detail`).
     if t.table_shown().is_some() || t.potentials_shown() || t.panels_shown() || t.structure_shown() || t.revisions_shown() {
@@ -240,37 +245,50 @@ fn device_other(t: &mut App, ui: &mut egui::Ui, rect: Rect) -> bool {
     false
 }
 
-/// An open selection card's body.
+/// The Agent card alone, beside the cards of a trial.
+pub(crate) fn agent_card(t: &mut App, ui: &mut egui::Ui, slots: &Slots) {
+    let card = Card::Agent;
+    let head = crate::shell::left::SlotHead { card, name: card.name(), summary: "", label: None, hint: None, items: Vec::new() };
+    if crate::shell::left::card_layer(t, ui, slots, head, slots.bodies[card.index()], |t, ui, rect| body_of(t, ui, rect, card)) {
+        t.toggle_card(card);
+    }
+}
+
+/// The body of an open card that [`show`] draws.
 fn body_of(t: &mut App, ui: &mut egui::Ui, rect: Rect, card: Card) {
     // What the open card's content asks for; views that do not say take the room there is.
     t.shell.state.card_want[card.index()] = 0.0;
     let rect = rect.shrink2(vec2(ecad_widgets::tokens::line::HAIRLINE_PX, 0.0));
-    if card == Card::Device && device_other(t, ui, rect) {
+    if card == Card::Agent {
+        crate::agent::panel::show(t, ui, rect);
         return;
     }
-    // A panel layout page with nothing selected: the Page card shows its enclosure as Panels ▸ Panels shows it, and the
-    // page's background drawing under that.
+    // The device about to be placed: the Device card's, whatever is selected.
+    let placing = if card == Card::Device && !t.shell.state.text_panel { placing_view::of(t) } else { None };
+    if card == Card::Device && placing.is_none() && device_other(t, ui, rect) {
+        return;
+    }
+    if card == Card::Page {
+        t.sync_page_place();
+    }
+    // A panel layout page with nothing selected: the Page card shows the page's own fields, its enclosure as
+    // Panels ▸ Panels shows it, and the page's background drawing under that.
     if card == Card::Page && t.sync_panel_page_enclosure() {
         t.sync_form_3d();
         let form = background::foot(t, ui, rect);
         crate::workspace::detail::show(t, ui, form);
         return;
     }
-    let writable = t.project_open() && !t.header().read_only;
+    // Beside a list there is no Checks card: the device's checks stand at the foot of its own. What an old revision open
+    // there shows is only read.
+    let listed = card == Card::Device && t.listed_device().is_some();
+    let writable = if listed { t.project_writable() } else { t.project_open() && !t.header().read_only };
     // A check's fix writes the live project: never while an old revision is shown read-only
     // (the guard the drawer's Checks list had, as `shell/mod.rs` and the wheel keep it).
     let fixes = {
         let h = t.header();
         h.name.is_some() && !h.read_only && t.panel.revision.is_none()
     };
-    // The device about to be placed, and while Cable slash runs the cable picker: the Device card's.
-    if card == Card::Device {
-        t.sync_slash_picker();
-    }
-    let placing = if card == Card::Device { placing_view::of(t) } else { None };
-    let slash = card == Card::Device && placing.is_none() && t.slash_running();
-    let picker = t.shell.slash_picker.clone();
-    let mut slash_pick = None;
     let standard = match placing {
         Some(_) => {
             let words = t.standard_words();
@@ -282,34 +300,36 @@ fn body_of(t: &mut App, ui: &mut egui::Ui, rect: Rect, card: Card) {
         None => String::new(),
     };
     let nothing = t.settings.inspector.device.is_none();
-    // The Page card: a generated page's blocks and pages, a panel layout page's sections (nothing or one rail, run
-    // or cut-out selected), else the page's own fields; then its background drawing.
+    // The Page card: the page's own fields, then a generated page's blocks and pages; with a rail, run or cut-out of a
+    // panel layout page selected, that item's section alone; then the page's background drawing.
     let generated = if card == Card::Page && nothing { page::current(t) } else { None };
     t.settings.inspector.panel_labels = if card == Card::Device { crate::panels::labels::view(t) } else { None };
     let panel_view = if card == Card::Page && generated.is_none() && nothing { panel_page::current(t) } else { None };
-    let shown_device = t.settings.inspector.device.as_ref().and_then(|d| d.component).filter(|_| card == Card::Device && placing.is_none() && !slash);
+    let shown_device = t.settings.inspector.device.as_ref().and_then(|d| d.component).filter(|_| card == Card::Device && placing.is_none());
     let device_images = shown_device.and_then(|d| images::of_device(t, ui.ctx(), d));
     let network = shown_device.and_then(|d| crate::devices::network::of_device(t, d));
     let mut image_act = None;
     let background_view = if card == Card::Page { background::current(t) } else { None };
-    let on_selection = if card == Card::Checks { check_card::OnSelection::of(t) } else { Default::default() };
+    let on_selection = if card == Card::Checks || listed { check_card::OnSelection::of(t) } else { Default::default() };
     let props = t.props.clone();
     let Ok(mut sh) = props.lock() else { return };
     sh.frames += 1;
+    sh.writable = writable;
     let body = Rect::from_min_max(pos2(rect.left() + space::L, rect.top()), pos2(rect.right() - space::L, rect.bottom()));
     let full = rect.x_range();
     let mut acts = Vec::new();
     let mut panel_acts = Vec::new();
-    let mut row = false;
-    let device = t.settings.inspector.device.as_ref().and_then(|d| d.component);
     // A section opened in this card folds the card's other unpinned sections; the shell keeps the pins.
     t.settings.inspector.folded.begin(t.shell.state.card_open.auto_collapse, &t.shell.state.pinned_sections);
     let salt = format!("ecad.shell.right.scroll.{}", card.word());
-    let content_h = Some(crate::shell::in_rect(ui, body, &format!("ecad.shell.right.body.{}", card.word()), |ui| {
+    // The scroll bar stands in the card's margin, clear of the values.
+    let scrolled = Rect::from_min_max(body.min, pos2(rect.right() - space::XXS, body.bottom()));
+    let content_h = Some(crate::shell::in_rect(ui, scrolled, &format!("ecad.shell.right.body.{}", card.word()), |ui| {
         egui::ScrollArea::vertical()
             .id_salt(salt)
             .auto_shrink([false, false])
             .show(ui, |ui| {
+                ui.set_max_width(body.width());
                 macro_rules! cx {
                     () => {
                         Cx { sh: &mut sh, insp: &mut t.settings.inspector, writable, fixes, full, panel_out: Vec::new() }
@@ -326,34 +346,43 @@ fn body_of(t: &mut App, ui: &mut egui::Ui, rect: Rect, card: Card) {
                             out = cx.panel_out;
                         }
                     }
-                    Card::Device if slash => slash_pick = slash_picker::show(ui, &picker),
                     Card::Page => {
-                        if let Some(v) = &generated {
-                            page::show(t, ui, v, writable, full);
-                        } else if let Some(v) = &panel_view {
+                        if let Some(v) = &panel_view {
                             panel_page::show(t, ui, v, writable, full);
                         } else {
-                            let mut cx = cx!();
-                            device::page_fields(ui, &mut cx, &mut acts);
-                            device::page_defaults(ui, &mut cx, &mut acts);
-                            out = cx.panel_out;
+                            device::page_fields(ui, &mut cx!(), &mut acts);
+                            if let Some(v) = &generated {
+                                page::show(t, ui, v, writable, full);
+                            }
+                            page_fields::groups(ui, &mut cx!(), generated.is_none(), &mut acts);
                         }
                         if let Some(v) = &background_view {
                             background::show(t, ui, v, writable, full);
                         }
                     }
                     Card::Device => {
-                        if device.is_some() {
-                            row = row_button(ui);
+                        // An edit in a cell of the list that was refused, with its ways forward.
+                        if listed {
+                            t.panel.devices.clash_box(ui, &mut panel_acts);
                         }
                         let mut cx = cx!();
                         device::show(ui, &mut cx, &mut acts);
+                        // What only some devices have shows on a device that has it, or once it is asked for under Add.
+                        let mut without = Vec::new();
                         if let Some(p) = &network {
+                            if p.focus.is_some() {
+                                cx.insp.folded.set_folded("network", false, false);
+                            }
+                            if p.list.is_empty() && p.focus.is_none() && !cx.insp.added.contains(device::NETWORK) {
+                                without.push((device::NETWORK, tr!("devices.network.title")));
+                            }
+                        }
+                        if let Some(p) = network.as_ref().filter(|_| !without.iter().any(|(id, _)| *id == device::NETWORK)) {
                             let said = crate::devices::network::summary(&p.list);
                             let title = tr!("devices.network.title");
                             let mut line = None;
                             let refused = cx.insp.errors.get(crate::devices::network::ID).cloned();
-                            widgets::section(ui, &mut cx.insp.folded, full, "network", title, &said, p.list.is_empty(), |ui| {
+                            widgets::section(ui, &mut cx.insp.folded, full, device::NETWORK, title, &said, false, |ui| {
                                 line = crate::devices::network::show(ui, p, writable);
                                 if let Some(e) = &refused {
                                     let ink = ecad_widgets::color(ecad_widgets::SHELL.error);
@@ -363,7 +392,20 @@ fn body_of(t: &mut App, ui: &mut egui::Ui, rect: Rect, card: Card) {
                             acts.extend(line.map(|l| InspectorAction::Run(crate::devices::network::ID, l)));
                         }
                         if let Some(v) = &device_images {
-                            image_act = images::device_section(ui, &mut cx.insp.folded, full, v, writable);
+                            if v.images.is_empty() && !cx.insp.added.contains(images::SECTION) {
+                                without.push((images::SECTION, tr!("library.images.tab")));
+                            } else {
+                                image_act = images::device_section(ui, &mut cx.insp.folded, full, v, writable);
+                            }
+                        }
+                        if !device::linked(ui, &mut cx, &mut acts) && shown_device.is_some() {
+                            without.push((device::LINKS, tr!("inspector.device.linked_devices")));
+                        }
+                        if writable {
+                            device::add(ui, cx.insp, &without);
+                        }
+                        if listed {
+                            check_card::device_section(ui, &mut cx, &on_selection);
                         }
                         out = cx.panel_out;
                     }
@@ -393,14 +435,8 @@ fn body_of(t: &mut App, ui: &mut egui::Ui, rect: Rect, card: Card) {
     if let Some(h) = content_h {
         t.shell.state.card_want[card.index()] = h;
     }
-    if let Some(i) = slash_pick {
-        t.slash_pick(i);
-    }
     if let Some(a) = image_act {
         images::run(t, a);
-    }
-    if row && let Some(c) = device {
-        t.show_device_row(c);
     }
     for a in acts {
         t.inspector_action(a);
@@ -410,22 +446,28 @@ fn body_of(t: &mut App, ui: &mut egui::Ui, rect: Rect, card: Card) {
     }
 }
 
+/// The page's own fields and its frame, at the head of a panel layout page's form ([`crate::workspace::detail`]).
+pub(crate) fn page_head(
+    ui: &mut egui::Ui, insp: &mut Inspector, props: &crate::settings::sheets::Shared, state: &mut crate::shell::state::ShellState, writable: bool,
+    out: &mut Vec<InspectorAction>,
+) {
+    let Ok(mut sh) = props.lock() else { return };
+    insp.folded.begin(state.card_open.auto_collapse, &state.pinned_sections);
+    let full = ui.max_rect().x_range();
+    let mut cx = Cx { sh: &mut sh, insp, writable, fixes: false, full, panel_out: Vec::new() };
+    device::page_fields(ui, &mut cx, out);
+    page_fields::groups(ui, &mut cx, false, out);
+    insp.folded.end();
+    if state.pinned_sections != insp.folded.pinned {
+        state.pinned_sections.clone_from(&insp.folded.pinned);
+    }
+}
+
 /// The levels' stable ids: the Checks card's groups are `ecad.inspector.checks.<level>`.
 pub const LEVEL_PAGE: &str = "page";
 pub const LEVEL_DEVICE: &str = "device";
 pub const LEVEL_SYMBOL: &str = "symbol";
 pub const LEVEL_OBJECTS: &str = "objects";
-
-/// The Device level's Row button, at its right: the device's row in Project ▸ Devices. Returns whether it was pressed.
-fn row_button(ui: &mut egui::Ui) -> bool {
-    ui.add_space(space::S);
-    ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
-        ui.add(ecad_widgets::prim::Button::new(crate::text::label(ROW)).small())
-            .on_hover_text(tr!("inspector.open_its_row_in_project_devices"))
-            .clicked()
-    })
-    .inner
-}
 
 /// What each level's band says: the page (`03 · Control`), the device (`-K01 · Pump contactor`, or the object
 /// selected) and the symbol (`coil A1–A2 · 3/C1`); empty where nothing is selected at that level.
@@ -495,7 +537,7 @@ pub fn shows_word(t: &mut App) -> &'static str {
         Some(SectionKind::Box | SectionKind::Outline) => tr!("inspector.box"),
         Some(SectionKind::JumperBar) => tr!("inspector.device.jumper_bar"),
         Some(SectionKind::Objects) => tr!("inspector.objects"),
-        Some(_) => RightTab::Device.label(),
+        Some(_) => tr!("commands.actions.device"),
     }
 }
 
@@ -547,7 +589,8 @@ pub const PARTS: &str = "ecad.inspector.parts";
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum What {
     Page(PageId),
-    Symbol(ecad_model::DeviceId, RepresentationId),
+    /// A device, with the symbol of it that is selected; none for one picked in a list.
+    Device(ecad_model::DeviceId, Option<RepresentationId>),
     Wire(ecad_model::WireId),
 }
 
@@ -557,6 +600,12 @@ pub struct Row {
     pub key: &'static str,
     pub label: String,
     pub value: String,
+    /// Its stored word, of a choice or a switch.
+    pub word: String,
+    /// Of a text that is shown or not: whether it is, on what is selected.
+    pub on: bool,
+    /// It is shown only where it is not the page's or the box's.
+    pub differs: bool,
     pub from: Source,
     /// The level and object this row sets, when the value is set here.
     pub here: Option<(Level, Target)>,
@@ -634,8 +683,8 @@ impl ConnectorSet {
     }
 }
 
-/// The connector rows for symbol `rep` of `c`: Pins, each drawn half's Location (its part is in Parts), and for a pin symbol its Pin and Mate.
-fn connector_rows(doc: &ecad_model::Document, c: ecad_model::DeviceId, rep: RepresentationId) -> Vec<ConnectorRow> {
+/// The connector rows for `c`, with symbol `rep` of it selected, if one is: Pins, each drawn half's Location (its part is in Parts), and for a pin symbol its Pin and Mate.
+fn connector_rows(doc: &ecad_model::Document, c: ecad_model::DeviceId, rep: Option<RepresentationId>) -> Vec<ConnectorRow> {
     use ecad_electrical::connectors as cn;
     use ecad_electrical::symbols::Side;
     if !cn::connector_of(doc, c).is_some_and(|x| x.mating) {
@@ -671,8 +720,8 @@ fn connector_rows(doc: &ecad_model::Document, c: ecad_model::DeviceId, rep: Repr
         });
     }
     // A pin symbol: its pin, and where its mate is.
-    let Some(r) = doc.representations().get(&rep) else { return out };
-    if ecad_electrical::symbols::reps::rep_type(doc, r) == ecad_model::PartRole::Pin {
+    let pin = rep.and_then(|r| doc.representations().get(&r));
+    if let Some(r) = pin.filter(|r| ecad_electrical::symbols::reps::rep_type(doc, r) == ecad_model::PartRole::Pin) {
         let t = r.connection_points.keys().next().copied();
         let name = t.and_then(|t| doc.connection_points().get(&t)).and_then(|x| x.label.as_ref().map(ToString::to_string)).unwrap_or_default();
         out.push(ConnectorRow {
@@ -743,12 +792,18 @@ pub enum InspectorAction {
     Run(&'static str, Result<String, AppError>),
     /// Select every placement of the device.
     Placements(Vec<RepresentationId>),
-    /// The contacts typed for the device being placed.
-    PlacingContacts(String),
+    /// What was typed for the device being placed.
+    Placing(crate::shell::placing::Field, String),
     /// Change a label of the device picked on a panel layout page.
     PanelLabel(ecad_electrical::panel::commands::PanellabelParams),
-    /// Contacts being typed for it, not confirmed yet: a click on the page takes them.
-    PlacingTyped(Option<String>),
+    /// What is being typed for it and not confirmed yet: a click on the page takes it.
+    PlacingTyped(crate::shell::placing::Field, Option<String>),
+    /// Turn the symbol being placed, or ask what the Device card has no field for: one of the tool's options.
+    PlacingOption(&'static str),
+    /// Place the symbol as this says: a new device, or one more symbol of one there is.
+    PlaceAs(crate::library::search::Choice),
+    /// Choose another symbol to place.
+    ChangeSymbol,
     /// Place this contact of the device's list; `dragged` off its row.
     PlaceContact { contact: crate::references::drawn::PlaceContact, dragged: bool },
     /// Run this command line (a connector row's edit), or say why it could not be written.
@@ -757,6 +812,14 @@ pub enum InspectorAction {
     SaveConnector { device: ecad_model::DeviceId, name: String, replace: bool },
     /// Run this command line of a part line, or say why what was typed is refused (under the line's fields).
     Part(Result<String, AppError>),
+    /// Change this page's type.
+    PageType(PageId, ecad_model::StyleRef),
+    /// Move this page last into this folder; `None`: into none.
+    PageFolder(PageId, Option<ecad_model::FolderId>),
+    /// Open Settings ▸ Page types at this type.
+    PageTypes(ecad_model::StyleRef),
+    /// Show this symbol of a reference arrow in the Library.
+    ArrowSymbol(crate::library::browser::Tile),
     /// Bring this copy to its symbol's newest version (the review shows when it clashes).
     UpdateSymbol(RepresentationId),
     /// The drawer row of this copy against the newest version, no save.
@@ -772,6 +835,10 @@ pub struct Inspector {
     /// (project serial, change count, page, selection, the language shown): the rows are built in words of that
     /// language, so a new one rebuilds them.
     seen: Option<(u64, u64, Option<PageId>, Vec<ecad_canvas::doc::Handle>, &'static str)>,
+    /// The device picked in a list the rows are of, instead of the selection.
+    listed: Option<ecad_model::DeviceId>,
+    /// The sections asked for under **Add** that the device shown has nothing in yet.
+    pub(crate) added: BTreeSet<&'static str>,
     /// The device's placements (its symbols), for "Select all placements".
     placements: Vec<RepresentationId>,
     /// A connector's Halves group and the selected pin's rows.
@@ -790,9 +857,6 @@ pub struct Inspector {
     pub rebuilds: u64,
     /// The selected device's part set, as its cards; empty when it has no part lines.
     pub parts: Vec<ecad_electrical::reports::bom::PartSetRow>,
-    /// How many of its main part the selected device takes, in words (`2`, `2.5 m`); `None` for no device and for a
-    /// terminal strip, which is bought by its terminals.
-    main_qty: Option<MainQty>,
     /// The selected device's part lines (the main part always among them), the one picked and what is being typed.
     pub part_store: crate::workspace::detail::FieldStore,
     /// "update available" for the selected symbol.
@@ -803,14 +867,16 @@ pub struct Inspector {
     pub panel_labels: Option<crate::panels::labels::LabelsView>,
     /// What the Device and Symbol levels show about one selected device.
     pub device: Option<DeviceDetails>,
+    /// The symbols an arrow can be drawn with.
+    pub(crate) arrows: std::rc::Rc<Vec<crate::shell::arrow_tiles::ArrowSymbol>>,
     /// The order the selected wire's net is wired in.
     pub wire_order: Option<wire_order::WireOrder>,
     /// With nothing selected, the page's number and title (the header).
     pub page_words: Option<(String, String)>,
+    /// The type and folder of the page shown, for the Page card.
+    pub page_place: Option<page_fields::PagePlace>,
     /// Which sections and levels are folded and pinned, and Auto-collapse.
     pub folded: widgets::Folds,
-    /// A click on Device's Connections link: open the Symbol level's list and scroll to it, next frame.
-    pub scroll_to_connections: bool,
     /// The selection is a contact table: the Symbol level shows the table's own settings.
     pub table: bool,
     /// The selection the Page level last folded or opened for (it folds while something is selected).
@@ -822,11 +888,46 @@ pub struct Inspector {
 /// The kinds of a symbol's own texts.
 const SYMBOL_KINDS: [TextKind; 4] = [TextKind::Tag, TextKind::PointLabel, TextKind::Description, TextKind::ManufacturerPartNo];
 
+/// Where a row's value comes from (a click opens Settings there), and Reset where it is set here.
+fn origin(ui: &mut egui::Ui, row: &Row, writable: bool, out: &mut Vec<InspectorAction>) {
+    // A wire's type says in its value where it is from; one of its own is given back to the potential.
+    if let Some((_, Target::Wire(c))) = row.here
+        && row.key == ecad_model::connectivity::wiring::WIRE_TYPE
+    {
+        if row.overridden_here() && writable && device::give_back(ui, row.key) {
+            let line = crate::wires::taken::type_line(c, None);
+            out.push(InspectorAction::Run(row.key, line));
+        }
+        return;
+    }
+    if writable
+        && row.overridden_here()
+        && let Some((level, target)) = row.here
+    {
+        let r = ui.small_button(tr!("inspector.reset"));
+        ecad_widgets::prim::author_id(&r, &format!("ecad.inspector.reset.{}", row.key));
+        if r.clicked() {
+            out.push(InspectorAction::Run(row.key, setdefault_line(row.key, level, target, None)));
+        }
+    }
+    let source = crate::settings::standards_list::source_word(row.from);
+    let badge = ecad_widgets::prim::badge(ui, source, crate::settings::standards_list::source_tone(row.from));
+    let b = ui.interact(badge.rect, egui::Id::unique(("ecad.origin", row.key)), egui::Sense::click());
+    b.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, source));
+    ecad_widgets::prim::author_id(&b, &format!("ecad.origin.{}", row.key));
+    if b.on_hover_text(tr!("inspector.where_this_value_comes_from_open")).clicked() {
+        out.push(InspectorAction::Standards(row.key));
+    }
+}
+
 /// A value as the inspector shows it: a show word in words, else as the Standards table.
 fn shown(doc: &ecad_model::Document, e: &Entry, r: &ecad_model::registry::Resolved<'_>) -> String {
     if e.key.ends_with(".show") {
         use ecad_model::look::Shown;
         return match <Shown as ecad_model::Word>::parse(r.word()).unwrap_or_default() {
+            _ if r.word() == ecad_model::Word::word(ecad_model::look::ShowAs::Differs) => {
+                crate::text::label(ecad_model::look::ShowAs::Differs.label()).into()
+            }
             Shown::Off => tr!("inspector.layout_tab.hidden").into(),
             Shown::First => tr!("inspector.shown_on_the_first_of_each").into(),
             Shown::On => tr!("inspector.shown_on_the_page").into(),
@@ -850,14 +951,9 @@ fn style_row(
         let (id, from) = draws.wire_type(doc, c);
         let list = rows(doc, cat).into_iter().map(|r| (r.id.text(), r.name)).chain([crate::settings::custom_type::item()]).collect();
         let name = id.as_ref().map(|i| name(doc, cat, i));
-        let value = match (name, from) {
-            (Some(n), styles::wire::WireTypeFrom::Potential(p)) => {
-                tr!("inspector.n_from_potential_p", n = n.to_string(), p = p.to_string())
-            }
-            (Some(n), styles::wire::WireTypeFrom::Project) => tr!("inspector.n_project_default", n = n.to_string()),
-            (Some(n), styles::wire::WireTypeFrom::Standard) => tr!("inspector.n_standard_default", n = n.to_string()),
-            (Some(n), _) => n,
-            (None, _) => tr!("cables.editor.none").into(),
+        let value = match name {
+            Some(n) => crate::wires::taken::said(&n, from.or(Some(styles::wire::WireFrom::Hand)), |p| doc.settings().wiring.potential_name(p)),
+            None => tr!("cables.editor.none").into(),
         };
         let own = doc.wires().get(&c).and_then(|x| x.wire_type.as_ref());
         let dangling = own.filter(|t| !exists(doc, cat, t)).map(|_| tr!("inspector.not_found_drawn_without_a_wire_type").to_string());
@@ -884,7 +980,6 @@ struct Built {
     connector: Vec<ConnectorRow>,
     connector_type: Option<(ecad_model::DeviceId, Vec<String>)>,
     parts: Vec<ecad_electrical::reports::bom::PartSetRow>,
-    main_qty: Option<MainQty>,
     lines: (Option<ecad_model::DeviceId>, Vec<ecad_electrical::reports::bom::PartSetRow>),
     /// The project's own part types, for a line's list.
     part_types: Vec<String>,
@@ -912,7 +1007,7 @@ pub(crate) const SYMBOL_UPDATE: &str = "ecad.props.symbol.update";
 /// One of the selected symbol's own texts in its Texts section: its tag, or the label of one of its points.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TextRow {
-    /// "Tag", "Label A1".
+    /// "Tag", "A1".
     pub name: String,
     /// The point whose label it is; `None` for the tag.
     pub connection_point: Option<ecad_model::ConnectionPointId>,
@@ -931,7 +1026,7 @@ pub struct SymbolTexts {
 }
 
 /// The Texts section of symbol `rep` of device `c`; `None` when it is not a drawable symbol.
-fn symbol_texts(doc: &ecad_model::Document, c: ecad_model::DeviceId, rep: RepresentationId) -> Option<SymbolTexts> {
+fn symbol_texts(doc: &ecad_model::Document, rep: RepresentationId) -> Option<SymbolTexts> {
     let r = doc.representations().get(&rep)?;
     let (def, _) = ecad_electrical::devices::tags::rep_definition(doc, r)?;
     let row = |name: String, connection_point, stored: Option<&ecad_model::TextPlace>| TextRow {
@@ -946,13 +1041,19 @@ fn symbol_texts(doc: &ecad_model::Document, c: ecad_model::DeviceId, rep: Repres
     };
     let mut rows = vec![row(tr!("inspector.texts.tag").to_string(), None, r.texts.tag.as_ref())];
     let mut seen = BTreeSet::new();
-    for d in &def.connection_points {
-        let Some((t, x)) = doc.connection_points_of(c).find(|(_, x)| x.key.as_ref() == Some(&d.key)) else { continue };
-        let Some(label) = x.label.as_ref().map(ToString::to_string) else { continue };
-        if !seen.insert(label.clone()) {
-            continue;
+    // The points this symbol shows: a contact's are its own, whichever of the device's contacts it is.
+    let mut points: Vec<_> = ecad_model::connectivity::derive::shown_by(doc, r)
+        .into_iter()
+        .filter_map(|(t, _)| doc.connection_points().get(&t).and_then(|x| Some((t, x.key.as_ref()?, x.label.as_ref()?))))
+        .collect();
+    points.sort_by_cached_key(|(_, key, label)| {
+        let place = def.connection_points.iter().position(|d| d.key == **key);
+        (place.is_none(), place, ecad_electrical::references::devices::table::natural_key(label))
+    });
+    for (t, key, label) in points {
+        if seen.insert(label.to_string()) {
+            rows.push(row(label.to_string(), Some(t), r.texts.label(key)));
         }
-        rows.push(row(tr!("inspector.texts.label", label = label), Some(t), r.texts.label(&d.key)));
     }
     Some(SymbolTexts { rep, rows })
 }
@@ -968,13 +1069,14 @@ fn rows_for(doc: &ecad_model::Document, what: What) -> Built {
                 Some((Level::Page, Target::Page(pg))),
             )
         }
-        What::Symbol(c, rep) => {
+        What::Device(c, rep) => {
             deps.insert(ObjectRef::Device(c));
             let mut es: Vec<&'static Entry> = Vec::new();
             // A Style row per text kind, chosen for the device.
-            for k in SYMBOL_KINDS {
-                es.push(ecad_drawing_style::text::style_entry(k));
-                es.extend(ecad_drawing_style::text::show_entry(k));
+            if let Some(rep) = rep {
+                es.extend(SYMBOL_KINDS.map(ecad_drawing_style::text::style_entry));
+                es.extend(ticks::entries());
+                deps.extend(doc.representations().get(&rep).map(|r| ObjectRef::Page(r.page)));
             }
             let starter = doc
                 .devices()
@@ -983,7 +1085,10 @@ fn rows_for(doc: &ecad_model::Document, what: What) -> Built {
                 .and_then(|d| doc.definitions().get(&d))
                 .and_then(ecad_electrical::symbols::catalogue::of_definition);
             es.extend(starter.and_then(|s| defaults::symbols::prefix_entry(s.key)));
-            (Scope::symbol(doc, rep), es, Some((Level::Object, Target::Symbol(rep))))
+            // With no symbol selected, what it takes is read at the one that stands for the device.
+            let first = || doc.representations_of(Subject::Device(c)).next().map(|(r, _)| r);
+            let at = rep.or_else(|| ecad_electrical::symbols::reps::head(doc, c)).or_else(first);
+            (at.map_or_else(Scope::project, |r| Scope::symbol(doc, r)), es, at.map(|r| (Level::Object, Target::Symbol(r))))
         }
         What::Wire(w) => {
             deps.insert(ObjectRef::Wire(w));
@@ -998,14 +1103,26 @@ fn rows_for(doc: &ecad_model::Document, what: What) -> Built {
             (Scope { conductor: Some(w), ..Scope::project() }, es, Some((Level::Object, Target::Wire(w))))
         }
     };
+    // What a symbol's texts come to: a contact, a symbol on the dotted line and a place that is the page's own show fewer.
+    let ticks: Option<BTreeMap<String, bool>> = match what {
+        What::Device(_, Some(rep)) => {
+            let on = ecad_electrical::devices::beside::shown_at(doc, rep, &ecad_engine::styles::draw::LOOK);
+            Some(on.into_iter().map(|(t, on)| (t.show_key(), on)).collect())
+        }
+        _ => None,
+    };
+    let at_symbol = |e: &Entry| ecad_model::look::ShownText::AT_SYMBOL.iter().any(|t| ecad_drawing_style::text::shown_entry(*t).key == e.key);
+    let named = ecad_electrical::user_fields::named(doc, ecad_model::objects::fields::Object::Device);
     let rows = entries
         .into_iter()
+        // A text the symbol cannot have (the place of its coil, at a coil) has no row.
+        .filter(|e| ticks.as_ref().is_none_or(|t| t.contains_key(e.key) || !at_symbol(e)))
         .map(|e| {
             let r = ecad_model::registry::resolve(doc, e, scope);
             // A style choice is set on the device (its component), not on one symbol.
             let target = match (e.kind, here) {
                 (Kind::Style(_), Some((Level::Object, Target::Symbol(_)))) => match what {
-                    What::Symbol(c, _) => Some((Level::Object, Target::Device(c))),
+                    What::Device(c, _) => Some((Level::Object, Target::Device(c))),
                     _ => here,
                 },
                 _ => here,
@@ -1016,8 +1133,11 @@ fn rows_for(doc: &ecad_model::Document, what: What) -> Built {
             };
             Row {
                 key: e.key,
-                label: e.label.to_string(),
+                label: ticks::user_field(e.key).map_or_else(|| e.label.to_string(), |n| ticks::user_name(&named, n)),
+                differs: r.word() == ecad_model::Word::word(ecad_model::look::ShowAs::Differs),
+                on: ticks.as_ref().and_then(|t| t.get(e.key).copied()).unwrap_or_else(|| ecad_model::naming::words::flag(r.word()) != Some(false)),
                 value,
+                word: r.word().to_string(),
                 from: r.from,
                 here: target.filter(|(l, _)| e.allows(*l)),
                 choices: match e.kind {
@@ -1033,43 +1153,39 @@ fn rows_for(doc: &ecad_model::Document, what: What) -> Built {
                     .and_then(|w| crate::settings::custom_type::read(doc, ecad_electrical::styles::custom::On::Wire(w))),
             }
         })
+        // A user field nobody named has no row where it is off.
+        .filter(|r: &Row| r.on || ticks::user_field(r.key).is_none_or(|n| named.iter().any(|(x, _)| *x == n)))
         .collect();
     let placements = match what {
-        What::Symbol(c, _) => doc.representations_of(Subject::Device(c)).map(|(id, _)| id).collect(),
+        What::Device(c, _) => doc.representations_of(Subject::Device(c)).map(|(id, _)| id).collect(),
         _ => Vec::new(),
     };
     let connector = match what {
-        What::Symbol(c, rep) => connector_rows(doc, c, rep),
+        What::Device(c, rep) => connector_rows(doc, c, rep),
         _ => Vec::new(),
     };
     // From any symbol of it, one pin included: many are drawn as pins alone, and what is saved is the connector.
     let connector_type = match what {
-        What::Symbol(c, _) if !connector.is_empty() => {
+        What::Device(c, _) if !connector.is_empty() => {
             Some((c, ecad_electrical::connectors::saved::list(doc).into_iter().map(|(_, name)| name).collect()))
         }
         _ => None,
     };
     // The part set reads the device's own properties (already a dependency).
     let lines = match what {
-        What::Symbol(c, _) => (Some(c), ecad_electrical::reports::bom::part_rows(doc, c)),
+        What::Device(c, _) => (Some(c), ecad_electrical::reports::bom::part_rows(doc, c)),
         _ => (None, Vec::new()),
     };
     let parts = if lines.1.len() > 1 { lines.1.clone() } else { Vec::new() };
-    let main_qty = match what {
-        What::Symbol(..) => {
-            lines.1.first().map(|r| MainQty { typed: crate::workspace::detail::typed_qty_of(r), unset: r.unset.count().to_string(), strip: r.pieces })
-        }
-        _ => None,
-    };
     let update = match what {
-        What::Symbol(_, rep) => {
+        What::Device(_, Some(rep)) => {
             ecad_electrical::symbols::graphics::update_available(doc, rep).map(|(_, shown, newest)| SymbolUpdate { rep, shown, newest })
         }
         _ => None,
     };
     // The Device and Symbol levels' copy of one device.
     let device = match what {
-        What::Symbol(c, rep) => Some(details::build(doc, c, rep, &SYMBOL_KINDS, &mut deps)),
+        What::Device(c, rep) => Some(details::build(doc, c, rep, &SYMBOL_KINDS, &mut deps)),
         _ => None,
     };
     let page_words = match what {
@@ -1081,7 +1197,7 @@ fn rows_for(doc: &ecad_model::Document, what: What) -> Built {
         _ => None,
     };
     let texts = match what {
-        What::Symbol(c, rep) => symbol_texts(doc, c, rep),
+        What::Device(_, Some(rep)) => symbol_texts(doc, rep),
         _ => None,
     };
     Built {
@@ -1091,7 +1207,6 @@ fn rows_for(doc: &ecad_model::Document, what: What) -> Built {
         connector,
         connector_type,
         parts,
-        main_qty,
         lines,
         part_types: ecad_electrical::styles::parttype::names(doc),
         names: ecad_electrical::required_fields::renamed(doc),
@@ -1114,14 +1229,17 @@ fn sync(t: &mut App) {
     let owned = t.cad.session.state().is_ok_and(|st| t.cad.session.ext.owner_of(st.uid).is_some());
     let selection = if owned { t.cad.session.selection() } else { Vec::new() };
     let serial = t.seen.project_serial;
+    let listed = t.listed_device();
     let language = crate::text::current();
     let i = &mut t.settings.inspector;
     let seen = i.seen.clone();
     let deps = i.deps.clone();
+    let same_device = i.listed == listed;
     let built = p.read(&mut t.cad.session, |p, _| {
         let page = p.active_page();
         let count = p.change_count();
-        let same = seen.as_ref().is_some_and(|(s, _, pg, sel, lang)| *s == serial && *pg == page && *sel == selection && *lang == language);
+        let same =
+            same_device && seen.as_ref().is_some_and(|(s, _, pg, sel, lang)| *s == serial && *pg == page && *sel == selection && *lang == language);
         let stale = !same
             || match seen.as_ref().map(|s| s.1) {
                 Some(n) if n == count => false,
@@ -1132,13 +1250,18 @@ fn sync(t: &mut App) {
             return (count, None);
         }
         let doc = p.ledger.document();
-        let what = page.and_then(|pg| what_of(p, pg, &selection));
-        let table = page.is_some_and(|pg| table_selected(p, pg, &selection));
+        let what = match listed {
+            Some(c) => doc.devices().contains_key(&c).then_some(What::Device(c, None)),
+            None => page.and_then(|pg| what_of(p, pg, &selection)),
+        };
+        let table = listed.is_none() && page.is_some_and(|pg| table_selected(p, pg, &selection));
         // The open page's words, for the Page level whatever is selected.
         let words = page.map(|pg| details::page_words(doc, pg));
         (count, Some((page, what, what.map(|w| rows_for(doc, w)), words, table)))
     });
     let Ok((count, fresh)) = built else { return };
+    t.settings.inspector.arrows = t.arrow_symbols();
+    let i = &mut t.settings.inspector;
     match fresh {
         None => {
             if let Some(s) = &mut i.seen {
@@ -1152,11 +1275,12 @@ fn sync(t: &mut App) {
                 i.custom = Default::default();
                 i.save_type = Default::default();
                 i.errors.clear();
+                i.added.clear();
             }
-            i.what = what;
+            (i.what, i.listed) = (what, listed);
             let b = rows.unwrap_or_default();
             (i.rows, i.deps, i.placements, i.connector, i.parts, i.symbol_update) = (b.rows, b.deps, b.placements, b.connector, b.parts, b.update);
-            (i.texts, i.main_qty, i.part_store.part_lines) = (b.texts, b.main_qty, b.lines);
+            (i.texts, i.part_store.part_lines) = (b.texts, b.lines);
             (i.part_store.names, i.part_store.part_types.own) = (b.names, b.part_types);
             i.wire_order = b.wire_order;
             i.connector_type = b.connector_type;
@@ -1194,7 +1318,7 @@ fn what_of(p: &ecad_engine::Project, page: PageId, selection: &[ecad_canvas::doc
         let w = match map.get(*h)? {
             Mapped::Item(item) => match doc.representation_of_item(item) {
                 Some((rid, r)) => match r.subject {
-                    Subject::Device(c) => What::Symbol(c, rid),
+                    Subject::Device(c) => What::Device(c, Some(rid)),
                     Subject::Wire(w) => What::Wire(w),
                     // A drawn line shows the wire it carries; a loose line carries none.
                     Subject::Route(x) => What::Wire(ecad_electrical::wires::routes::wire_of_route(doc, x)?),
@@ -1203,7 +1327,7 @@ fn what_of(p: &ecad_engine::Project, page: PageId, selection: &[ecad_canvas::doc
                 None => return None,
             },
             Mapped::Tag(r) | Mapped::Marker(r, _) | Mapped::DeviceReference(r) => match doc.representations().get(&r).map(|x| x.subject) {
-                Some(Subject::Device(c)) => What::Symbol(c, r),
+                Some(Subject::Device(c)) => What::Device(c, Some(r)),
                 _ => return None,
             },
             Mapped::Label(w) => What::Wire(w),
@@ -1233,24 +1357,7 @@ impl Inspector {
             ui.horizontal(|ui| {
                 ui.label(RichText::new(default_label(&row.label)).small().color(weak));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if writable
-                        && row.overridden_here()
-                        && let Some((level, target)) = row.here
-                    {
-                        let r = ui.small_button(tr!("inspector.reset"));
-                        ecad_widgets::prim::author_id(&r, &format!("ecad.inspector.reset.{}", row.key));
-                        if r.clicked() {
-                            out.push(InspectorAction::Run(row.key, setdefault_line(row.key, level, target, None)));
-                        }
-                    }
-                    let source = crate::settings::standards_list::source_word(row.from);
-                    let badge = ecad_widgets::prim::badge(ui, source, crate::settings::standards_list::source_tone(row.from));
-                    let b = ui.interact(badge.rect, egui::Id::unique(("ecad.origin", row.key)), egui::Sense::click());
-                    b.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, source));
-                    ecad_widgets::prim::author_id(&b, &format!("ecad.origin.{}", row.key));
-                    if b.on_hover_text(tr!("inspector.where_this_value_comes_from_open")).clicked() {
-                        out.push(InspectorAction::Standards(row.key));
-                    }
+                    origin(ui, row, writable, out);
                 });
             });
             // Line two: the value, set here (a field or a list) or read (grey, goes to Standards).
@@ -1273,15 +1380,10 @@ impl Inspector {
                         .show(ui);
                     let pick = r.changed().then(|| row.styles.get(at).map(|(id, _)| id.clone())).flatten();
                     if let Some(id) = pick {
-                        // A wire's type runs `wiretype` (it may set the potential).
+                        // A wire's type runs `wiretype`.
                         let line = match target {
                             Target::Wire(c) if row.key == ecad_model::connectivity::wiring::WIRE_TYPE => {
-                                let p = ecad_electrical::wires::commands::nets::WiretypeParams {
-                                    wire: Some(c),
-                                    value: Some(Some(id.clone())),
-                                    ..Default::default()
-                                };
-                                ecad_engine::commands::line::<ecad_electrical::wires::commands::nets::Wiretype>(&p).map_err(AppError::from)
+                                crate::wires::taken::type_line(c, Some(id.clone()))
                             }
                             _ => setdefault_line(row.key, level, target, Some(&id)),
                         };
@@ -1348,44 +1450,8 @@ impl Inspector {
     }
 }
 
-/// How many of its main part the device takes: as typed, what a blank is, and whether it is a strip's.
-#[derive(Debug, Clone, PartialEq)]
-struct MainQty {
-    typed: String,
-    unset: String,
-    strip: bool,
-}
-
-/// The stable id (author id) of the main part's quantity field, and its key in the edits and refusals.
-pub const MAIN_QTY: &str = "ecad.inspector.parts.qty";
 /// The stable id (author id) of the picked part line's fields: `<id>.<n>.<key>` (0 the main part).
 pub const PART: &str = "ecad.inspector.part";
-
-impl Inspector {
-    /// How many of its main part device `c` takes, typed here.
-    pub(super) fn show_main_qty(&mut self, ui: &mut egui::Ui, c: ecad_model::DeviceId, writable: bool, out: &mut Vec<InspectorAction>) {
-        let Some(MainQty { typed: stored, unset, strip }) = self.main_qty.clone() else { return };
-        let label = &crate::reports::report::field_name(&self.part_store.names, FieldId::PartQuantity);
-        if !writable {
-            widgets::read(ui, label, if stored.is_empty() { &unset } else { &stored }, MAIN_QTY);
-            return;
-        }
-        let invalid = self.errors.contains_key(MAIN_QTY);
-        let buf = self.edits.entry(MAIN_QTY).or_insert_with(|| stored.clone());
-        let id = ui.make_persistent_id((MAIN_QTY, c));
-        let r = widgets::row(ui, label, |ui| widgets::input(ui, buf, (unset.as_str(), "", label, MAIN_QTY), id, invalid));
-        let typed = buf.trim().to_string();
-        if r.lost_focus() && !crate::shell::keys::take_escape(ui.ctx()) && typed != stored {
-            out.push(InspectorAction::Run(MAIN_QTY, crate::workspace::detail::main_qty_line(c, &typed, strip).map_err(AppError::from)));
-        } else if !r.has_focus() {
-            // Not being typed in: it follows the stored value.
-            self.edits.remove(MAIN_QTY);
-        }
-        if let Some(e) = self.errors.get(MAIN_QTY) {
-            ui.label(widgets::rich(ui, e, ecad_widgets::tokens::ui_type::SMALL, ecad_widgets::color(ecad_widgets::SHELL.error)));
-        }
-    }
-}
 
 impl Inspector {
     /// The Halves group, and Pin and Mate for a pin symbol.
@@ -1485,6 +1551,13 @@ impl App {
                     }
                 }
             }
+            InspectorAction::ArrowSymbol(tile) => self.go_to_arrow_symbol(tile),
+            InspectorAction::PageType(page, to) => self.ask_page_type(page, to),
+            InspectorAction::PageFolder(page, folder) => self.set_page_folder(page, folder),
+            InspectorAction::PageTypes(id) => {
+                self.open_settings(crate::settings::Section::PageTypes);
+                self.settings.pages.selected = Some(id);
+            }
             InspectorAction::RunLine(line) => {
                 if let Some(e) = line.map_or_else(|e| Some(e.to_string()), |line| self.run_line(&line)) {
                     self.cad.session.echo(e.to_string());
@@ -1507,8 +1580,21 @@ impl App {
             }
             InspectorAction::Compare(rep) => self.compare_symbol(rep),
             InspectorAction::PanelLabel(change) => self.set_panel_label(&change),
-            InspectorAction::PlacingContacts(text) => self.set_offer(&text),
-            InspectorAction::PlacingTyped(text) => self.shell.tools.placing.offer_typed = text,
+            InspectorAction::Placing(field, text) => self.give_placing(field, &text),
+            InspectorAction::PlacingTyped(field, text) => {
+                let typing = &mut self.shell.tools.placing.typing;
+                match text {
+                    Some(text) => *typing = Some((field, text)),
+                    None if typing.as_ref().is_some_and(|(f, _)| *f == field) => *typing = None,
+                    None => {}
+                }
+            }
+            InspectorAction::PlacingOption(word) => {
+                self.command.focus_drawing = true;
+                self.take_option(ecad_canvas::Input::Keyword(word.into()));
+            }
+            InspectorAction::PlaceAs(choice) => self.take_choice(&choice),
+            InspectorAction::ChangeSymbol => self.change_symbol(),
             InspectorAction::PlaceContact { contact: c, dragged } => self.place_contact(c.device, &c.contact, c.symbol, dragged),
             InspectorAction::Placements(reps) => {
                 if let Err(e) = self.goto_symbols(&reps) {

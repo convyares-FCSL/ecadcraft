@@ -744,7 +744,7 @@ fn stdio_the_binary_on_a_path_with_spaces_with_and_without_write() {
     assert_eq!(code, Some(0), "{err}");
     let h: Value = serde_json::from_str(r[0]["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
     let last = h["transactions"].as_array().unwrap().last().unwrap().clone();
-    assert!(last["label"].as_str().is_some_and(|l| l.eq_ignore_ascii_case("wire")), "{h}");
+    assert!(last["label"].as_str().is_some_and(|l| l == "Wire on page 1"), "{h}");
     assert_eq!(last["author"], json!("agent win-agent"), "{h}");
 }
 

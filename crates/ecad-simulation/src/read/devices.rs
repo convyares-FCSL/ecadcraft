@@ -42,7 +42,7 @@ use super::super::gaps::points_of;
 use super::super::kinds;
 use super::super::model::{Breaker, Coil, Device, Feed, Hand, Kind, Load, Moves, Part, Point, Rated, Shows, Supply, Unknown, Way, Wired};
 use super::super::setup::kinds::GivenKind;
-use super::potentials::{is_said_line, is_said_return};
+use super::potentials::{is_said_line, is_said_minus};
 use super::{Is, Joins, Source};
 use ecad_electrical::circuits::{budget, trace};
 use ecad_electrical::symbols::built_in::{BuiltIn, Worked};
@@ -254,6 +254,15 @@ impl<'s, 'd> Drawn<'s, 'd> {
     /// The two of `points` something is connected between: they are two, or one of them is marked + and one -.
     fn two_of(&self, points: &[ConnectionPointId]) -> Option<[ConnectionPointId; 2]> {
         if let [a, b] = points { Some(self.plus_first([*a, *b])) } else { self.marked(points) }
+    }
+
+    /// How high the potential at point `t` lies beside others of its supply: the negative side of a DC one, a return, anything else.
+    fn height(&self, t: ConnectionPointId) -> u8 {
+        match self.potential(t) {
+            Some(p) if is_said_minus(p) => 0,
+            Some(p) if p.goes_back() => 1,
+            _ => 2,
+        }
     }
 
     /// The two points with the one that is marked + first, or the other one marked -.
@@ -570,8 +579,7 @@ impl<'s, 'd> Drawn<'s, 'd> {
         let mut unknown = Vec::new();
         if let [a, b] = outputs.as_slice()
             && !is_marked([self.polarity(*a), self.polarity(*b)])
-            && self.potential(*a).is_some_and(is_said_return)
-            && !self.potential(*b).is_some_and(is_said_return)
+            && self.height(*a) < self.height(*b)
         {
             outputs.reverse();
         }
@@ -583,7 +591,7 @@ impl<'s, 'd> Drawn<'s, 'd> {
         let Some(output_ends) = self.source.both([*a, *b]) else { return self.moving(None, unknown, Moves::WithDevice) };
         // What it gives, else what the potential it feeds is typed as.
         let fed = || {
-            let to_return = [a, b].iter().any(|t| self.potential(**t).is_some_and(is_said_return));
+            let to_return = [a, b].iter().any(|t| self.potential(**t).is_some_and(PotentialDef::goes_back));
             Some(match [a, b].iter().find_map(|t| self.potential(**t)?.supply)? {
                 Fed::Dc { nominal } => (nominal.0.abs(), true),
                 Fed::Ac1 { line_to_neutral, line_to_line, .. } if !to_return => (line_to_line.unwrap_or(line_to_neutral).0, false),

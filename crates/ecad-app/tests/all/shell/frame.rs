@@ -7,7 +7,7 @@ use crate::pages::project_panel::{doc, rev3_app as new_app};
 use ecad_app::commands::actions::ToolGroup;
 use ecad_app::shell::app::App;
 use ecad_app::shell::cards::Card;
-use ecad_app::shell::state::{LeftTab, RightTab, ShellState, Workspace};
+use ecad_app::shell::state::{LeftTab, ShellState, Workspace};
 use ecad_app::shell::{layout, ribbon, status_bar, title_bar, tool_strip};
 use eframe::egui::{Key, Rect, pos2, vec2};
 use egui_kittest::Harness;
@@ -87,7 +87,6 @@ fn every_card_starts_closed_and_the_ten_workspaces_are_named() {
     assert!(!Card::ALL.iter().any(|c| !is_simulation(c) && s.card_open.is_open(*c)), "closed at both sides");
     assert!(Card::ALL.iter().filter(|c| is_simulation(c)).all(|c| s.card_open.is_open(*c)), "but for what a trial needs");
     assert!(s.card_open.auto_collapse, "Auto-collapse on");
-    assert_eq!(s.right_tab, RightTab::Device);
     let labels: Vec<&str> = Workspace::ALL.iter().map(|w| w.label()).collect();
     assert_eq!(labels, ["Draw", "Devices", "Terminals", "PLC", "Wiring", "Panels", "Calculations", "Simulation", "Library", "Release"]);
     // A window too narrow for the canvas folds the inspector and closes the left card (both float over
@@ -109,8 +108,6 @@ fn the_strip_is_in_the_specs_order_with_five_keys() {
     assert_eq!(dividers, ["Text", "PLC", "Cable", "Trunking"]);
     let keys: String = tool_strip::GROUPS.iter().filter(|g| g.group.on_strip(false)).filter_map(|g| g.letter()).collect();
     assert_eq!(keys, "VDTWC", "P and B are dropped");
-    let panels: Vec<&str> = tool_strip::PANELS.iter().map(|(t, _)| t.label()).collect();
-    assert_eq!(panels, ["Browser", "Devices", "Symbol library", "History"]);
     let toggles: Vec<&str> = tool_strip::TOGGLES.iter().map(|t| t.0).collect();
     assert_eq!(toggles, ["Snap", "Grid", "Ortho"]);
     assert_eq!((ecad_widgets::tokens::size::TOOL_BUTTON_W, ecad_widgets::tokens::size::TOOL_BUTTON), (54.0, 44.0));
@@ -148,7 +145,7 @@ fn the_frame_shows_its_buttons_and_they_open_what_they_name() {
     // The Device card starts closed; its header opens it, pressed again it closes.
     let head =
         |h: &Harness<'static, App>| h.state().shell.slots.map(|s| s.card_heads[Card::Device.index()].center()).expect("the Device card's header");
-    assert!(!h.state().card_is_open(Card::Device) && h.state().shell_state().right_tab == RightTab::Device);
+    assert!(!h.state().card_is_open(Card::Device));
     let at = head(&h);
     crate::common::click(&mut h, at);
     h.run_steps(3);
@@ -322,7 +319,7 @@ fn screenshots_of_the_window_on_start_and_with_the_inspector() {
     h.run_steps(4);
     let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join("uiv3-1.01-ours.png"));
     // The inspector open beside its rail, on Device.
-    h.state_mut().open_inspector(RightTab::Device);
+    h.state_mut().open_inspector();
     h.run_steps(4);
     h.state_mut().fit_sheet();
     h.run_steps(4);

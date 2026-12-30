@@ -84,7 +84,8 @@ fn a_merged_potential_takes_its_wire_type_and_its_free_lines_along() {
     h.wire_pp(&[(0.0, 50.0), (60.0, 50.0)]).unwrap();
     let wire = *h.doc().wires().keys().next().unwrap();
     h.run("potential", json!({"wire": wire.hex(), "value": "Aux"})).unwrap();
-    h.run("setstyle", json!({"catalogue": "wire", "name": "Auxiliary", "new": true, "fields": {"potential": "Aux"}})).unwrap();
+    let auxiliary = h.run("setstyle", json!({"catalogue": "wire", "name": "Auxiliary", "new": true})).unwrap()["id"].clone();
+    h.change_potential("Aux", &json!({"wire_type": "Auxiliary", "colour": "OG"})).unwrap();
     let rows = h.run("wiresettings", json!({})).unwrap()["potentials"].clone();
     let without: Vec<_> = rows.as_array().unwrap().iter().filter(|r| r["name"] != "Aux").cloned().collect();
     // With no wire on it the line alone holds the row in the table.
@@ -94,7 +95,10 @@ fn a_merged_potential_takes_its_wire_type_and_its_free_lines_along() {
     h.run("potential", json!({"wire": wire.hex(), "value": "Aux"})).unwrap();
 
     let r = h.run("renamepotential", json!({"from": "Aux", "to": "spare", "merge": true})).unwrap();
-    assert_eq!(r["wire_type"], json!("Auxiliary"), "{r}");
+    assert_eq!(r["merged"], json!(true), "{r}");
+    let rows = h.run("wiresettings", json!({})).unwrap()["potentials"].clone();
+    let spare = rows.as_array().unwrap().iter().find(|r| r["name"] == "Spare").unwrap();
+    assert_eq!((&spare["wire_type"], &spare["colour"]), (&auxiliary, &json!("OG")), "{spare}");
     assert_eq!(kept(&mut h, free), Some("Spare".into()));
     assert_eq!(wire_potentials(&mut h), [Some("Spare".to_string())]);
 }
@@ -213,8 +217,8 @@ fn a_potential_made_by_a_wire_is_what_its_name_says() {
         let p = doc.settings().wiring.potential(name).unwrap();
         (p.kind, p.supply.map(|s| s.to_string()))
     };
-    assert_eq!(row("-10V"), (Some(PotentialKind::Line), Some("-10 V DC".into())));
-    assert_eq!(row("0V-2"), (Some(PotentialKind::Return), None));
+    assert_eq!(row("-10V"), (Some(PotentialKind::DcMinus), Some("-10 V DC".into())));
+    assert_eq!(row("0V-2"), (Some(PotentialKind::Dc0V), None));
     assert_eq!(row("Aux"), (None, None));
     let mut table = h.run("wiresettings", json!({})).unwrap()["potentials"].clone();
     for r in table.as_array_mut().unwrap().iter_mut().filter(|r| r["name"] == json!("Aux")) {
@@ -223,5 +227,5 @@ fn a_potential_made_by_a_wire_is_what_its_name_says() {
     h.run("wiresettings", json!({"potentials": table})).unwrap();
     let doc = h.doc();
     let aux = doc.settings().wiring.potential("Aux").unwrap();
-    assert_eq!((aux.kind, aux.supply), (Some(PotentialKind::Return), None));
+    assert_eq!((aux.kind, aux.supply), (Some(PotentialKind::Dc0V), None));
 }

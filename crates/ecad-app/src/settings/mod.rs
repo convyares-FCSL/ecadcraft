@@ -26,6 +26,7 @@ pub(crate) mod display;
 pub mod everyday;
 pub(crate) mod later;
 pub mod pages;
+pub mod potential_wire;
 pub mod potentials;
 pub mod power_groups;
 pub(crate) mod project;
@@ -331,9 +332,6 @@ pub struct Settings {
     /// A text box had the keyboard when the last frame ended: this frame's Esc is the box's (egui has already taken
     /// its focus when Settings reads the key).
     pub(crate) typing: bool,
-    /// A list of Project info's Functions and locations to open its new row on, once: + Page ▸ Panel layout ▸
-    /// **New location…** opens Settings with the location row ready to type in.
-    pub adding: Option<ecad_electrical::locations::designations::Aspect>,
     /// Wiring ▸ Potentials' table.
     pub potentials: potentials::Potentials,
     /// Project info's picture of the title block.

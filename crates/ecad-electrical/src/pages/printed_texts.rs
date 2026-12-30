@@ -137,7 +137,11 @@ pub(crate) fn but_wire_labels(doc: &Document, lines: &LineWires<'_>, page: PageI
     for (k, c) in cables.iter() {
         for (i, part) in c.parts.iter().enumerate() {
             let layout::Shape::Text { at, rotation, value } = &part.shape else { continue };
-            let kind = if part.role == layout::Role::ReferenceText { TextKind::Reference } else { TextKind::CableText };
+            let kind = match part.role {
+                layout::Role::ReferenceText => TextKind::Reference,
+                layout::Role::ReferenceDescription => TextKind::ContinuationCaption,
+                _ => TextKind::CableText,
+            };
             let h = m.text_style(doc, kind).height;
             out.push(Printed { text: value.clone(), bx: turned(*at, *rotation, (0.0, 0.0), measure(value) * h, h), of: Of::Cable(*k, i) });
         }

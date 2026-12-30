@@ -1,0 +1,83 @@
+{
+  "en": {
+    "sure.n_pages": {
+      "one": "{n} page",
+      "other": "{n} pages"
+    },
+    "sure.wires_change_from_to": {
+      "one": "{potential}: {n} wire on {pages} changes from {from} to {to}.",
+      "other": "{potential}: {n} wires on {pages} change from {from} to {to}."
+    },
+    "sure.wires_change": {
+      "one": "{potential}: {n} wire on {pages} changes: {parts}.",
+      "other": "{potential}: {n} wires on {pages} change: {parts}."
+    },
+    "sure.by_hand_stay": {
+      "one": "{n} set by hand stays.",
+      "other": "{n} set by hand stay."
+    },
+    "sure.by_hand_keep": {
+      "one": "{n} keeps what is set by hand.",
+      "other": "{n} keep what is set by hand."
+    },
+    "sure.part_type": "wire type from {from} to {to}",
+    "sure.part_colour": "colour from {from} to {to}",
+    "sure.part_size": "size from {from} to {to}",
+    "sure.part_look": "how the line is drawn",
+    "sure.project_changed": "The project changed while the question was open, so nothing was done. Make the change again."
+  },
+  "de": {
+    "sure.n_pages": {
+      "one": "{n} Seite",
+      "other": "{n} Seiten"
+    },
+    "sure.wires_change_from_to": {
+      "one": "{potential}: {n} Draht auf {pages} ändert sich von {from} auf {to}.",
+      "other": "{potential}: {n} Drähte auf {pages} ändern sich von {from} auf {to}."
+    },
+    "sure.wires_change": {
+      "one": "{potential}: {n} Draht auf {pages} ändert sich: {parts}.",
+      "other": "{potential}: {n} Drähte auf {pages} ändern sich: {parts}."
+    },
+    "sure.by_hand_stay": {
+      "one": "{n} von Hand gesetzter bleibt.",
+      "other": "{n} von Hand gesetzte bleiben."
+    },
+    "sure.by_hand_keep": {
+      "one": "{n} behält, was von Hand gesetzt ist.",
+      "other": "{n} behalten, was von Hand gesetzt ist."
+    },
+    "sure.part_type": "Drahttyp von {from} auf {to}",
+    "sure.part_colour": "Farbe von {from} auf {to}",
+    "sure.part_size": "Querschnitt von {from} auf {to}",
+    "sure.part_look": "wie die Linie gezeichnet wird",
+    "sure.project_changed": "Das Projekt hat sich geändert, während die Frage offen war. Es wurde nichts getan. Machen Sie die Änderung noch einmal."
+  },
+  "fr": {
+    "sure.n_pages": {
+      "one": "{n} page",
+      "other": "{n} pages"
+    },
+    "sure.wires_change_from_to": {
+      "one": "{potential} : {n} fil sur {pages} passe de {from} à {to}.",
+      "other": "{potential} : {n} fils sur {pages} passent de {from} à {to}."
+    },
+    "sure.wires_change": {
+      "one": "{potential} : {n} fil sur {pages} change : {parts}.",
+      "other": "{potential} : {n} fils sur {pages} changent : {parts}."
+    },
+    "sure.by_hand_stay": {
+      "one": "{n} défini à la main reste.",
+      "other": "{n} définis à la main restent."
+    },
+    "sure.by_hand_keep": {
+      "one": "{n} garde ce qui est défini à la main.",
+      "other": "{n} gardent ce qui est défini à la main."
+    },
+    "sure.part_type": "type de fil de {from} à {to}",
+    "sure.part_colour": "couleur de {from} à {to}",
+    "sure.part_size": "section de {from} à {to}",
+    "sure.part_look": "le tracé de la ligne",
+    "sure.project_changed": "Le projet a changé pendant que la question était ouverte : rien n'a été fait. Refaites la modification."
+  }
+}

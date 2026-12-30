@@ -158,6 +158,7 @@ pub fn plan_merge(doc: &Document, ids: &mut IdAllocator, from: DeviceId, into: D
                 heading: doc.connection_points().get(&old).and_then(|p| p.heading.clone()),
                 // Where it is printed on the front of the device it leaves says nothing of this one's.
                 seat: None,
+                test_pulse: doc.connection_points().get(&old).and_then(|p| p.test_pulse.clone()),
                 role: doc.connection_points().get(&old).and_then(|p| p.role),
             },
         });
@@ -322,6 +323,7 @@ pub fn plan_merge(doc: &Document, ids: &mut IdAllocator, from: DeviceId, into: D
     }
     // Its outlines go round the device it becomes.
     ops.extend(doc.outlines_of(from).into_iter().filter_map(|a| crate::locations::outlines::device_op(doc, a, into)));
+    ops.extend(crate::plc::drawn_overview::repoint_ops(doc, from, into));
     // A busbar's place on a panel becomes that of the busbar it is now, unless that one lies somewhere already.
     if let Some((id, item)) = crate::panel::busbar_place(doc, from) {
         let mut after = item.clone();
@@ -389,7 +391,7 @@ pub fn label_of(doc: &Document, t: ConnectionPointId) -> String {
 /// representations of starter-symbol devices the edit unlinks, read on the document before it.
 /// A device keeps its other symbols and loses the terminals only the erased ones showed (their
 /// wire ends are disconnected); a device whose last symbol goes is deleted. Representations of
-/// other components keep today's behaviour (the component stays).
+/// cables and wires leave them as they are. A reference arrow is deleted with its symbol, as a box is with its frame.
 pub fn erase_followups(doc: &Document, erased: &[(RepresentationId, Representation)]) -> (Vec<Op>, Vec<String>) {
     let mut by_component: BTreeMap<DeviceId, Vec<&(RepresentationId, Representation)>> = BTreeMap::new();
     for e in erased {
@@ -401,11 +403,15 @@ pub fn erase_followups(doc: &Document, erased: &[(RepresentationId, Representati
     }
     let gone: BTreeSet<RepresentationId> = erased.iter().map(|(id, _)| *id).collect();
     let (mut ops, mut notes) = (Vec::new(), Vec::new());
-    // A location box, a device's outline and a revision cloud go with their frame.
+    // A location box, a device's outline, a revision cloud and a node's overview go with what draws them.
     let outlined: BTreeSet<ecad_model::AidId> = erased
         .iter()
         .filter_map(|(_, r)| if let Subject::Aid(a) = r.subject { Some(a) } else { None })
-        .filter(|a| doc.aids().get(a).is_some_and(|a| matches!(a, ecad_model::Aid::Box(_) | ecad_model::Aid::Outline(_) | ecad_model::Aid::Cloud(_))))
+        .filter(|a| {
+            doc.aids().get(a).is_some_and(|a| {
+                matches!(a, ecad_model::Aid::Box(_) | ecad_model::Aid::Outline(_) | ecad_model::Aid::Cloud(_) | ecad_model::Aid::Overview(_))
+            })
+        })
         .collect();
     for a in outlined {
         if doc.representations_of(Subject::Aid(a)).all(|(id, _)| gone.contains(&id))
@@ -414,6 +420,14 @@ pub fn erase_followups(doc: &Document, erased: &[(RepresentationId, Representati
             ops.push(Op::DeleteAid { id: a, aid: aid.clone() });
         }
     }
+    // A reference arrow goes with its symbol: left behind it would join its other end with a line nobody sees leave.
+    let arrows: BTreeSet<ecad_model::AidId> = erased
+        .iter()
+        .filter_map(|(_, r)| if let Subject::Aid(a) = r.subject { Some(a) } else { None })
+        .filter(|a| doc.aids().get(a).is_some_and(|a| a.kind() == ecad_model::AidKind::Continuation))
+        .filter(|a| doc.representations_of(Subject::Aid(*a)).all(|(id, _)| gone.contains(&id)))
+        .collect();
+    ops.extend(delete_arrows(doc, &arrows));
     // Devices this edit erases themselves: a parent's cascade leaves them to their own turn.
     let erasing: BTreeSet<DeviceId> = by_component.keys().copied().collect();
     for (c, reps) in by_component {
@@ -491,6 +505,15 @@ pub fn erase_followups(doc: &Document, erased: &[(RepresentationId, Representati
         }
     }
     (ops, notes)
+}
+
+/// The ops that delete reference arrows `arrows`: the lines on them end free, and each one's other end waits.
+pub(crate) fn delete_arrows(doc: &Document, arrows: &BTreeSet<ecad_model::AidId>) -> Vec<Op> {
+    let points: Vec<_> = arrows.iter().flat_map(|a| doc.connection_points_of(*a)).map(|(t, p)| (t, p.clone())).collect();
+    let mut ops = crate::wires::routes::free_points_ops(doc, points.iter().map(|(t, _)| *t));
+    ops.extend(points.into_iter().map(|(id, connection_point)| Op::RemoveConnectionPoint { id, connection_point }));
+    ops.extend(arrows.iter().filter_map(|a| Some(Op::DeleteAid { id: *a, aid: doc.aids().get(a)?.clone() })));
+    ops
 }
 
 fn shown_pages_words(doc: &Document, reps: &[&Representation]) -> String {

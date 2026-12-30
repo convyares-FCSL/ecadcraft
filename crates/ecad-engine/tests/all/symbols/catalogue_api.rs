@@ -1,6 +1,7 @@
 //! The catalogue API: `Starter::quiet` is a `Quiet` enum read through `is_quiet`, `changeover_labels`
 //! takes a set, and the prefix is `Starter::prefix()`, read from the defaults registry.
 
+use ecad_electrical::symbols::groups::family_of;
 use ecad_electrical::symbols::{self, Kind};
 use ecad_model::SymbolFamily;
 
@@ -25,38 +26,31 @@ fn one<'a>(v: &'a [Anchor], f: impl Fn(&TextRole) -> bool, what: &str, key: &str
     m[0]
 }
 
-/// Every entry has a family; the 22 starters are `Basic`; the other keys are in their families.
+/// Every entry is in the group of its kind.
 #[test]
-fn families() {
-    let old = [
-        "coil",
-        "no",
-        "nc",
-        "power3",
-        "mcb1",
-        "mcb2",
-        "fuse",
-        "psu",
-        "pbno",
-        "pbnc",
-        "sel",
-        "lamp",
-        "motor3",
-        "motor1",
-        "motordc",
-        "trafo",
-        "terminal_block",
-        "di",
-        "do",
-        "continuation",
-        "continuation_filled",
-        "terminal_block_pe",
+fn groups() {
+    let first = [
+        (SymbolFamily::Contacts, vec!["no", "nc", "power3", "pbno", "pbnc", "sel"]),
+        (SymbolFamily::Actuators, vec!["coil", "motor3", "motor1", "motordc"]),
+        (SymbolFamily::Protection, vec!["mcb1", "mcb2", "fuse"]),
+        (SymbolFamily::Supplies, vec!["psu", "trafo"]),
+        (SymbolFamily::Signals, vec!["lamp"]),
+        (SymbolFamily::Terminals, vec!["terminal_block", "terminal_block_pe"]),
+        (SymbolFamily::References, vec!["continuation", "continuation_filled", "continuation_hexagon"]),
+        (SymbolFamily::Plc, vec!["di", "do"]),
     ];
-    for k in old {
-        assert!(matches!(s(k).family, SymbolFamily::Basic), "{k}");
+    assert_eq!(first.iter().map(|(_, keys)| keys.len()).sum::<usize>(), 23);
+    for (group, keys) in first {
+        for k in keys {
+            assert_eq!(s(k).group, group, "{k}");
+        }
+    }
+    for e in symbols::catalogue::STARTERS {
+        assert_ne!(e.group, SymbolFamily::Other, "{} says what it is", e.key);
+        assert_eq!(family_of(e.definition().unwrap()), e.group, "{}: a placed copy is in the same group", e.key);
     }
     for k in ["co", "swco", "power1", "power2", "power4", "ssrin", "ssrout"] {
-        assert!(matches!(s(k).family, SymbolFamily::Contacts), "{k}");
+        assert!(matches!(s(k).group, SymbolFamily::Contacts), "{k}");
     }
     for k in [
         "rcbo2",
@@ -79,7 +73,7 @@ fn families() {
         "ecpchannel",
         "ecpreset",
     ] {
-        assert!(matches!(s(k).family, SymbolFamily::Protection), "{k}");
+        assert!(matches!(s(k).group, SymbolFamily::Protection), "{k}");
     }
     for k in [
         "prox3",
@@ -101,16 +95,16 @@ fn families() {
         "gastx",
         "rtd3",
     ] {
-        assert!(matches!(s(k).family, SymbolFamily::Sensors), "{k}");
+        assert!(matches!(s(k).group, SymbolFamily::Sensors), "{k}");
     }
     for k in ["valve", "valve2", "heater"] {
-        assert!(matches!(s(k).family, SymbolFamily::Actuators | SymbolFamily::Sensors), "{k}");
+        assert!(matches!(s(k).group, SymbolFamily::Actuators | SymbolFamily::Sensors), "{k}");
     }
     for e in catalogue().iter().filter(|e| e.block == 0x300) {
-        assert!(matches!(s(&e.key).family, SymbolFamily::Connectors), "{}", e.key);
+        assert!(matches!(s(&e.key).group, SymbolFamily::Connectors), "{}", e.key);
     }
     for e in catalogue().iter().filter(|e| e.block == 0x400) {
-        assert!(matches!(s(&e.key).family, SymbolFamily::Plc), "{}", e.key);
+        assert!(matches!(s(&e.key).group, SymbolFamily::Plc), "{}", e.key);
     }
 }
 
@@ -244,10 +238,10 @@ fn anchors() {
         let mid = (lo.y + hi.y) / 2.0;
         let tag = one(&v, |r| matches!(r, TextRole::Tag), "Tag", st.key.word());
         let desc = one(&v, |r| matches!(r, TextRole::Description), "Description", st.key.word());
-        let fam = st.family;
+        let fam = st.group;
         let key = st.key.word();
         let breaker = matches!(key, "rcbo2" | "rcd2" | "rcd4");
-        let slot = matches!(fam, SymbolFamily::Plc);
+        let slot = matches!(fam, SymbolFamily::Plc) && (st.id.0 >> 8) & 0xff == 4;
         let connector = matches!(fam, SymbolFamily::Connectors);
         if slot {
             assert!(close(tag.at.x, lo.x) && close(tag.at.y, hi.y + 2.0), "{key} tag {:?}", tag.at);

@@ -34,8 +34,13 @@ fn touches_own(effect: &Effect<'_>) -> bool {
     match effect {
         Effect::Style { .. } | Effect::Standard { .. } => true,
         Effect::FieldRule { .. } | Effect::CheckChoice | Effect::BomOrder | Effect::OutputSet | Effect::Report => false,
-        // A potential's name is shown in the wire-type-potential-twice row.
-        Effect::Settings { before, after } => before.wiring.potentials != after.wiring.potentials,
+        // The wire types the potentials name.
+        Effect::Settings { before, after } => {
+            let named = |s: &ecad_model::ProjectSettings| -> Vec<_> {
+                s.wiring.potentials.iter().map(|p| (p.id, p.name.clone(), p.wire_type.clone())).collect()
+            };
+            named(before) != named(after)
+        }
         // The BOM's setup says which wire types it buys.
         Effect::Prop { key, .. } => is_choice_key(key.raw) || key.raw == crate::defaults::bom::WIRES.key,
         // A deleted object takes its choices with it.
@@ -162,20 +167,20 @@ pub(crate) fn rows(doc: &Document, registry: &Registry) -> Vec<Check> {
             fix: None,
         });
     }
-    // Two wire types default for one potential.
-    for (pot, ids) in &crate::styles::wire::WireDraws::new(doc).twice {
-        let names: Vec<String> = ids.iter().map(|id| ecad_model::registry::styles::name(doc, &crate::styles::wire::CATALOGUE, id)).collect();
-        let shown = doc.settings().wiring.potential(pot).map_or_else(|| pot.clone(), |p| p.name.to_string());
+    // A potential whose wire type is gone.
+    for p in &doc.settings().wiring.potentials {
+        let Some(id) = p.wire_type.as_ref().filter(|id| !ecad_model::registry::styles::exists(doc, &crate::styles::wire::CATALOGUE, id)) else {
+            continue;
+        };
         out.push(Check {
-            kind: Kind::WireTypePotentialTwice,
+            kind: Kind::WireTypeUnknown,
             page: None,
             at: None,
             object: Object::None,
-            said: Sentence::new("Two wire types are the default for {potential} ({names}); the first is used")
-                .with("potential", Fill::names(doc.settings().wiring.potential(pot).map(|p| About::Potential(p.id)), shown))
-                .with("names", Fill::own(names.join(", ")))
-                .also(ids.iter().map(StyleRef::text).collect::<Vec<_>>().join(", ")),
-            fix: Some(Fix::OpenStandards(ecad_model::StyleCatalogue::Wire)),
+            said: Sentence::new("The wire type of {potential} is not found")
+                .with("potential", Fill::names([About::Potential(p.id)], p.name.to_string()))
+                .also(id.text()),
+            fix: Some(Fix::OpenPotentials),
         });
     }
     // A wire type on the BOM (a part number, and listed) with no allowance.

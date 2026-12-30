@@ -113,7 +113,7 @@ fn the_inspector_chooses_a_text_style_for_the_device() {
     assert!(style.styles.iter().any(|(_, n)| n == "Tag large"), "{:?}", style.styles);
     assert_eq!(style.value, "Tag");
     // The size list is on the Layout tab, under Text on the sheet.
-    h.state_mut().open_inspector(ecad_app::shell::RightTab::Device);
+    h.state_mut().open_inspector();
     h.run_steps(3);
     assert!(h.query_by_id("ecad.inspector.style.text.tag.style").is_some());
     let large = style.styles.iter().find(|(_, n)| n == "Tag large").unwrap().0.clone();
@@ -158,7 +158,7 @@ fn look_check_screenshots() {
         }
     };
 
-    // Settings ▸ Standards: the text styles with Tag's detail, then the wire types with 24 V DC's.
+    // Settings ▸ Standards: the text styles with Tag's detail, then the wire types with the panel wire's.
     h.state_mut().open_standards(None);
     h.run_steps(3);
     click(&mut h, standards::CATALOGUE_STYLES);
@@ -169,15 +169,15 @@ fn look_check_screenshots() {
     click(&mut h, "ecad.standards.catalogue.wire");
     let v = &h.state().settings.standards;
     let wire = standards::CATALOGUES.iter().position(|c| c.0 == ecad_model::StyleCatalogue::Wire).unwrap();
-    let dc24 = v.cats[wire].0.key_of(&StyleRef::Builtin("dc24".into())).unwrap();
-    h.state_mut().settings.standards.style_focus = Some(dc24);
+    let panel = v.cats[wire].0.key_of(&StyleRef::Builtin("panel".into())).unwrap();
+    h.state_mut().settings.standards.style_focus = Some(panel);
     h.run_steps(4);
     save(&h, "050-standards-wire.png");
     h.state_mut().close_settings();
     h.run_steps(3);
 
     // The 24 V wire selected: the inspector's Wire type row says where its wire type comes from.
-    assert_wire_type_from_potential(&mut h, "24V", "24 V DC");
+    assert_wire_type_from_potential(&mut h, "24V", "Panel wire");
     save(&h, "050-inspector-wire-type.png");
 
     // One page printed mono and in colour.
@@ -241,7 +241,7 @@ fn assert_wire_type_from_potential(h: &mut H, pot: &str, wire_type: &str) {
         .iter()
         .find(|r| r.key == "wire.type")
         .unwrap_or_else(|| panic!("a Wire type row in {:?}", rows.iter().map(|r| &r.key).collect::<Vec<_>>()));
-    assert!(cat.value.contains(wire_type) && cat.value.contains("from potential"), "{}", cat.value);
+    assert!(cat.value.contains(wire_type) && cat.value.contains("(from "), "{}", cat.value);
 }
 
 /// A selected line shows the wire it carries in the inspector (its wire type, and where that
@@ -250,7 +250,7 @@ fn assert_wire_type_from_potential(h: &mut H, pot: &str, wire_type: &str) {
 fn a_selected_line_shows_its_wire_in_the_inspector() {
     let mut h = harness_with(None);
     landed_wire(&mut h, 120.0, "24V");
-    assert_wire_type_from_potential(&mut h, "24V", "24 V DC");
+    assert_wire_type_from_potential(&mut h, "24V", "Panel wire");
 }
 
 fn counters(h: &H) -> (u64, u64) {
@@ -298,10 +298,12 @@ fn style_changes_patch_the_standards_tables_and_rebuild_none() {
 fn a_wire_type_change_patches_and_rebuilds_none() {
     let mut h = shown_standards();
     let (rebuilds, patches) = counters(&h);
-    ok(&mut h, r#"setstyle {"catalogue":"wire","id":"dc24","fields":{"colours":"RD"}}"#);
+    ok(&mut h, r#"setstyle {"catalogue":"wire","id":"panel","fields":{"line_colour":"RD"}}"#);
     h.run_steps(2);
     assert_eq!(counters(&h), (rebuilds, patches + 1));
     let c = crate::canvas::mouse::doc(&mut h).wires().keys().next().copied().unwrap();
+    ok(&mut h, r#"setstyle {"catalogue":"wire","new":true,"name":"signal"}"#);
+    let rebuilds = counters(&h).0;
     ok(&mut h, &format!(r#"wiretype {{"wire":"{}","value":"signal"}}"#, c.hex()));
     h.run_steps(2);
     assert_eq!(counters(&h).0, rebuilds);

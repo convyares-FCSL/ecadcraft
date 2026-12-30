@@ -258,9 +258,9 @@ fn leaving_the_page_ends_the_running_command() {
     h.state_mut().open_title_blocks(None);
     h.run_steps(4);
     assert!(!h.state().slash_running() && h.state().cad.session.running.is_none(), "no command waits unseen");
-    h.get_by_id(&format!("{}.a3", ecad_app::title_blocks::inspector::DUPLICATE)).click();
+    h.get_by_id(ecad_app::title_blocks::head::COPY).click();
     h.run_steps(4);
-    assert!(h.state().library.tb.draft.is_some(), "Duplicate works at once");
+    assert!(h.state().library.tb.draft.is_some(), "Copy works at once");
 }
 
 /// A cable with a type keeps its type and its cores: the ribbon's Mark spare (Remove is greyed, saying so) sets the
@@ -336,7 +336,7 @@ fn one_exact(h: &mut H, label: &str, act: impl FnOnce(&mut H)) -> Document {
     act(h);
     h.run_steps(6);
     assert_eq!(head(h), n + 1, "{label}: one transaction");
-    assert_eq!(last_label(h), label);
+    assert_eq!(ecad_electrical::commands::step_words::words_of(&last_label(h)), label);
     let after = doc(h);
     ok(h, "u");
     h.run_steps(4);

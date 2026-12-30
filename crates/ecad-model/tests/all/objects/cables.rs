@@ -31,6 +31,7 @@ fn cable_on_a_wire() -> (Ledger, CableId, WireId, WireId) {
                 not_used: false,
                 heading: None,
                 seat: None,
+                test_pulse: None,
                 role: None,
             },
         });

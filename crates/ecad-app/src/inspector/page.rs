@@ -2,7 +2,7 @@
 //! cover, a row per block with its summary, **Edit…** (the shared table editor,
 //! [`crate::shell::table_editor`]) and its toggle; on a cover, revision history or contents page,
 //! the generated pages with their toggles; on a report page, the choices of its report
-//! ([`crate::reports::report_choices`]); on any generated page, the sheet read from its type.
+//! ([`crate::reports::report_choices`]). The page's own fields stand above it, its frame under it ([`super::page_fields`]).
 //!
 //! Each toggle is one `setdefault {key, level: "project", value}`; the editor's Save is one
 //! `projectprops {props: {…}}` (the notes, or the wire colours' or legend's rows); a generated
@@ -39,7 +39,6 @@ pub const NOTES: &str = "ecad.page.notes";
 pub(crate) fn edit_name(b: Block) -> String {
     format!("ecad.page.edit.{}", b.entry().key.trim_start_matches("front.cover."))
 }
-pub(crate) const GOTO_TYPE: &str = "ecad.page.sheet.goto";
 
 /// One front kind's row.
 #[derive(Debug, Clone, PartialEq)]
@@ -56,9 +55,6 @@ pub struct PageView {
     pub kind: GenKind,
     pub title: String,
     pub number: String,
-    pub type_id: ecad_model::StyleRef,
-    pub type_name: String,
-    pub title_block: String,
     pub blocks: Vec<(Block, bool)>,
     pub notes: String,
     /// The wire colours' and the legend's rows with the person's overrides.
@@ -95,8 +91,6 @@ fn read(t: &mut App, page: PageId) -> Option<PageView> {
         let doc = p.ledger.document();
         let kind = ecad_electrical::pages::generated::kind_of(doc, page)?;
         let book = ecad_model::document::book::Book::of(doc);
-        let ty = ecad_electrical::styles::page::type_of(doc, page);
-        let sheet = ecad_model::document::sheet::sheet_of(doc, page);
         let front = [GenKind::Cover, GenKind::Revisions, GenKind::Contents]
             .into_iter()
             .map(|k| FrontRow {
@@ -124,9 +118,6 @@ fn read(t: &mut App, page: PageId) -> Option<PageView> {
             kind,
             title: doc.pages().get(&page).map(|x| x.title.to_string()).unwrap_or_default(),
             number: book.number(doc, page),
-            type_name: ecad_model::registry::styles::name(doc, &ecad_electrical::styles::page::CATALOGUE, &ty),
-            type_id: ty.clone(),
-            title_block: crate::settings::pages::title_block_words(&sheet),
             blocks: Block::ALL.iter().map(|b| (*b, b.on(doc))).collect(),
             notes: ecad_electrical::pages::frames::project_text(doc, ecad_electrical::pages::front::NOTES_KEY).unwrap_or_default(),
             wire_rows: if kind == GenKind::Cover {
@@ -200,7 +191,6 @@ enum Do {
     Report(Box<ReportParams>),
     ReportColumns,
     Front(GenKind, bool),
-    Settings(ecad_model::StyleRef),
 }
 
 /// The tab's body.
@@ -282,26 +272,6 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, v: &PageView, writable: bool, full: 
             todo.extend(edit.then_some(Do::ReportColumns));
         });
     }
-    widgets::section(ui, &mut folded, full, "page.sheet", tr!("inspector.page.sheet"), tr!("inspector.page.from_page_type"), false, |ui| {
-        widgets::read(ui, tr!("page_types.page_kind"), crate::text::label(v.kind.title()), "ecad.page.sheet.kind");
-        // The type with a small Edit… like the block rows: Settings ▸ Page types at it.
-        widgets::row(ui, tr!("page_types.page_type"), |ui| {
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let b = ui
-                    .add(ecad_widgets::prim::Button::new(tr!("inspector.page.edit")).small())
-                    .on_hover_text(tr!("commands.actions.settings_page_types"));
-                ecad_widgets::prim::author_id(&b, GOTO_TYPE);
-                if b.clicked() {
-                    todo.push(Do::Settings(v.type_id.clone()));
-                }
-                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                    let l = ui.add(egui::Label::new(widgets::rich(ui, &v.type_name, ui_type::BODY, widgets::text_2())).truncate());
-                    ecad_widgets::prim::author_id(&l, "ecad.page.sheet.type");
-                });
-            });
-        });
-        widgets::read(ui, tr!("inspector.page.title_block"), &v.title_block, "ecad.page.sheet.titleblock");
-    });
     t.settings.inspector.folded = folded;
     // The shared table editor.
     if let Some(mut ed) = t.settings.page_tab.editor.take() {
@@ -474,11 +444,6 @@ fn act(t: &mut App, v: &PageView, d: Do) {
             t.call::<Deletepage>(DeletepageParams { page: None, pages: Some(ecad_electrical::commands::input::Bounded(pages)) })
                 .map(|_| ())
                 .map_err(|e| e.to_string())
-        }
-        Do::Settings(id) => {
-            t.open_settings(crate::settings::Section::PageTypes);
-            t.settings.pages.selected = Some(id);
-            Ok(())
         }
     };
     match r {

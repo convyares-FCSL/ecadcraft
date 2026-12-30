@@ -67,7 +67,7 @@ fn release_records_the_issue_as_the_agent_and_prerelease_reads() {
     let log = c.log();
     assert_eq!(log.len(), before + 1, "{r}");
     let t = log.last().unwrap();
-    assert_eq!(t.label, "Issue Rev B");
+    assert_eq!(t.label, "Issue Rev B: Terminals added");
     assert_eq!(t.author, Author::Agent(AGENT.into()));
     assert!(
         t.ops.iter().any(|o| matches!(o, Op::ModifyProject { after, .. }

@@ -1,4 +1,4 @@
-# Where a symbol's texts go: tag runs, the tag gap, line pitch, clearance from wires.
+# Where a symbol's texts go: tag runs, how far they stand off, the gap of a label, line pitch, clearance from wires.
 # Built-in defaults. Values only: each key's kind, range, levels and
 # label stay in the registry (`src/defaults/`), so this file cannot widen what is allowed.
 # Keys under [values] are registry keys; lengths are millimetres. [fields.<catalogue>] are a style
@@ -7,6 +7,7 @@
 [values]
 "text.run.align" = 1.0
 "text.run.gap" = 15.0
-"text.tag.gap" = 0.6
-"text.line_pitch" = 1.25
+"text.offset" = 1.5
+"text.label.gap" = 0.6
+"text.line_pitch" = 1.4
 "text.wire_clearance" = 0.3

@@ -40,7 +40,7 @@ work put off, each with a number. Its page lists them all with their status. Whe
 - [Power](user/power.md): load budgets, diversity, peak, enclosure heat and the values they read.
 - [Locations and functions](user/locations.md): locations, functions and their boxes.
 - [Styles](user/styles.md): text styles, wire types, catalogues and project defaults.
-- [Properties](user/properties.md): the Properties panel.
+- [Properties](user/properties.md): what the page, device and symbol properties hold.
 - [Panel layout](user/panel-layout.md): enclosures, rails, trunking, cut-outs, dimensions and footprints.
 - [Panel layout in 3D](user/panel-3d.md): the panel exchange file for a 3D program, the SolidCraft plugin, and its drawing back.
 - [Checks](user/checks.md): the Checks tab and the list of every check. What each check of a group means has a page of its own:
@@ -101,4 +101,5 @@ work put off, each with a number. Its page lists them all with their status. Whe
   [a panel from 3D](design/panel-from-3d.md), [side views of a cabinet](design/panel-side-views.md),
   [comb busbars, shapes and types on a panel](design/panel-items.md), [PLC](design/plc.md),
   [references](design/references.md), [saving](design/saving.md), [styles](design/styles.md),
-  [terminal strips](design/terminal-strips.md), [UI](design/ui.md), [views](design/views.md).
+  [terminal strips](design/terminal-strips.md), [UI](design/ui.md), [views](design/views.md),
+  [wires and potentials](design/wires.md).

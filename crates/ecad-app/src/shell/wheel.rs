@@ -35,9 +35,6 @@ use crate::shell::{LeftTab, ListsView, Workspace};
 /// What the wheel of a wire in a cable has where one in none has **Add to cable**.
 const TAKE_OFF: &str = "wire.takeoffcable";
 
-/// What the symbol picker is searched for to place a PLC slot.
-const PLC_WORD: &str = "plc";
-
 /// The open wheel: its widget state, the object and its eight slots.
 #[derive(Debug, Clone)]
 pub struct Open {
@@ -52,10 +49,6 @@ pub struct Open {
     /// How many times the project was read to open it (once; the update map).
     pub reads: u64,
 }
-
-/// The two built-in heads of a continuation arrow.
-const OPEN_HEAD: &str = "Open head";
-const SOLID_HEAD: &str = "Solid head";
 
 /// A slot's short list: its rows and what they pass.
 #[derive(Debug, Clone, Default)]
@@ -114,7 +107,7 @@ impl crate::shell::app::App {
     }
 
     /// The wheel's and intent line's part of the main view, each frame after the page: open the wheel on a right
-    /// press over the page while no tool runs, draw it and act on it; then the intent line.
+    /// press over the page while no tool runs, draw it and act on it; then the tool card and the intent line.
     pub(crate) fn wheel_frame(&mut self, ui: &mut egui::Ui) {
         // The page view reports an idle right-click too; the press below is what opens the wheel.
         let _ = self.cad.take_secondary_click();
@@ -136,10 +129,8 @@ impl crate::shell::app::App {
             }
         }
         self.show_wheel(&ctx);
-        self.placing_frame(ui);
-        self.builder_frame(ui);
+        self.tool_card_frame(ui);
         self.intent_frame(ui);
-        self.conflicts_frame(ui);
         self.shell.tools.was_running = self.cad.session.running.is_some();
     }
 
@@ -371,7 +362,19 @@ impl crate::shell::app::App {
         target.kind == ObjectKind::Text && target.handles.first().and_then(|h| layer(*h)) == Some(ecad_engine::styles::draw::HIDDEN_LAYER)
     }
 
-    /// The page row's wheel (the Pages tab's right-click).
+    /// Show `page` (else the page open) with nothing selected, and its properties.
+    pub(crate) fn show_page_properties(&mut self, page: Option<PageId>) -> Result<(), AppError> {
+        if let Some(pg) = page
+            && (self.panel.active != Some(pg) || self.shell.no_page)
+        {
+            self.pick_page(pg)?;
+        }
+        self.cad.session.set_selection(Vec::new());
+        self.open_properties();
+        Ok(())
+    }
+
+    /// The wheel of a page's button in the bottom bar.
     pub fn open_page_wheel(&mut self, page: PageId, at: egui::Pos2) {
         let name = self
             .panel
@@ -456,15 +459,10 @@ impl crate::shell::app::App {
             }
             Choices::ArrowHeads => {
                 let p = self.project.clone();
-                let own = p.and_then(|p| {
-                    p.read(&mut self.cad.session, |p, _| ecad_electrical::continuations::project_arrow_symbols(p.ledger.document())).ok()
-                });
-                let built_in = [
-                    (crate::text::label(OPEN_HEAD).to_string(), "continuation_open".to_string()),
-                    (crate::text::label(SOLID_HEAD).to_string(), "continuation_filled".to_string()),
-                ];
-                let all = built_in.into_iter().chain(own.unwrap_or_default()).take(ecad_widgets::wheel::MAX_LIST);
-                all.map(|(name, key)| (name, Value::String(key))).unzip()
+                let all =
+                    p.and_then(|p| p.read(&mut self.cad.session, |p, _| ecad_electrical::continuations::arrow_symbols(p.ledger.document())).ok());
+                let all = all.unwrap_or_default().into_iter().take(ecad_widgets::wheel::MAX_LIST);
+                all.map(|(name, key)| (crate::text::label(&name).to_string(), Value::String(key))).unzip()
             }
             Choices::CableViews => {
                 let views = [ViewParam::Traditional, ViewParam::Fan, ViewParam::Text];
@@ -640,7 +638,10 @@ impl crate::shell::app::App {
             }
         }
         let r = match a.params {
-            Params::Start => self.start_command(a.command),
+            Params::Start => self.start_command(a.command).inspect(|()| {
+                self.terminal_started(a.id);
+                self.box_started(a.id);
+            }),
             Params::StartWith(answers) => {
                 self.start_command(a.command)?;
                 answers.iter().try_for_each(|x| self.cad.session.cmdline(x).map_err(|e| AppError::refused(e.to_string())))?;
@@ -904,10 +905,6 @@ impl crate::shell::app::App {
                 }
             }
             App::PlcNodes => self.show_list(ListsView::Plc),
-            App::PlcSlot => {
-                self.start_command(a.command)?;
-                self.shell.tools.placing.query = PLC_WORD.to_string();
-            }
             App::SwapTerminal => {
                 let found = target
                     .zip(self.project.clone())
@@ -988,15 +985,7 @@ impl crate::shell::app::App {
                     self.give_object(t).ok_or(AppError::refused("no text"))??;
                 }
             }
-            App::PageProperties => {
-                if let Some(pg) = page
-                    && (self.panel.active != Some(pg) || self.shell.no_page)
-                {
-                    self.pick_page(pg)?;
-                }
-                self.cad.session.set_selection(Vec::new());
-                self.open_properties();
-            }
+            App::PageProperties => self.show_page_properties(page)?,
             App::PageRow => {
                 self.set_left_tab(LeftTab::Pages);
                 if let Some(pg) = page {
@@ -1010,15 +999,11 @@ impl crate::shell::app::App {
                 self.pick_page(page.ok_or(AppError::refused("no page"))?)?;
             }
             App::NewPage => {
-                // From a page row in a folder: a new page in that folder (as the row's menu did).
-                let folder = target
-                    .filter(|t| t.kind == ObjectKind::PageRow)
-                    .and_then(|t| t.page)
-                    .and_then(|pg| self.panel.rows().iter().find(|r| r.id == pg).and_then(|r| r.folder));
-                self.panel_action(match folder {
-                    Some(f) => crate::pages::project_panel::Action::NewPageIn(Some(f)),
-                    None => crate::pages::project_panel::Action::New,
-                });
+                // From a page row: a new page in that page's folder.
+                let row = target.filter(|t| t.kind == ObjectKind::PageRow).and_then(|t| t.page);
+                let row = row.and_then(|pg| self.panel.rows().iter().find(|r| r.id == pg));
+                let folder = row.map_or_else(|| self.panel.target_folder(), |r| r.folder);
+                self.panel_action(crate::pages::project_panel::Action::NewPage(folder));
             }
             App::DuplicatePage => {
                 self.panel_action(crate::pages::project_panel::Action::DuplicatePage(page.ok_or(AppError::refused("no page"))?));
@@ -1084,11 +1069,9 @@ impl crate::shell::app::App {
         Ok(())
     }
 
-    /// Open the Device card on the section of what is picked: turned on when it is off, unfolded, and in front of its other
-    /// tabs.
+    /// Open the Device card on what is picked, turned on when it is off.
     fn open_properties(&mut self) {
         self.open_card(crate::shell::cards::Card::Device);
-        self.open_inspector(crate::shell::RightTab::Device);
     }
 
     /// Pick what `target`'s Properties are of: a tag's symbol, a wire number's wire, else the object itself.

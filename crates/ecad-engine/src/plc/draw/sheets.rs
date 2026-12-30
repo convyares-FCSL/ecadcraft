@@ -1,22 +1,25 @@
 //! Drawing the PLC sheets: the I/O test sheet and the node overview as the
 //! generated page's parts ([`crate::pages::generated::Draw`]), in paper millimetres. Packing and the
-//! sheet counts are [`ecad_electrical::plc::sheets`].
+//! sheet counts are [`ecad_electrical::plc::sheets`]. A node's overview on a drawn page ([`node_overview`]) is the same drawing.
 
 use ecad_canvas::doc::HAlign;
+use ecad_model::document::sheet::unit_scale;
 use ecad_model::look::TextDraw;
-use ecad_model::{Document, LengthUnit, PageId};
+use ecad_model::{DeviceId, Document, LengthUnit, PageId, Pt};
 
 use ecad_electrical::checks::Sentence;
 use ecad_electrical::language::{Language, Prints};
 use ecad_electrical::pages::frames::LABEL_ACI;
 use ecad_electrical::pages::generated::{Goes, LineOf};
-use ecad_electrical::plc::ChannelState;
+use ecad_electrical::plc::drawn_overview;
 use ecad_electrical::plc::iolist;
 use ecad_electrical::plc::kept::Plc;
 use ecad_electrical::plc::overview::{self, Tile, TileKind};
 use ecad_electrical::plc::sheets::*;
 use ecad_electrical::plc::testsheet::{self, TestColumn};
+use ecad_electrical::plc::{ChannelState, NodeData};
 use {
+    crate::pages::frame::Part,
     crate::pages::generated::Draw,
     ecad_electrical::pages::generated::{narrow, row_mm},
 };
@@ -197,11 +200,11 @@ fn tile(doc: &Document, d: &mut Draw, draws: &DrawStyles, unit: LengthUnit, t: &
     if t.kind == TileKind::Free {
         dashed_rect(d, (x, foot_y), (x + TILE_W, y));
         d.text(at(4.0), draw(TextKind::TableHeader), &t.head, HAlign::Left, Some(LABEL_ACI), room);
-        d.text(at(10.0), draw(TextKind::Tag), &t.tag, HAlign::Left, None, room);
+        d.text(at(10.0), draw(TextKind::PanelTag), &t.tag, HAlign::Left, None, room);
         return;
     }
     d.rect((x, foot_y), (x + TILE_W, y), d.rule_weight, None);
-    d.text((x + TILE_W / 2.0, foot_y - TILE_TAG / 2.0), draw(TextKind::Tag), &t.tag, HAlign::Center, None, Some(TILE_W));
+    d.text((x + TILE_W / 2.0, foot_y - TILE_TAG / 2.0), draw(TextKind::PanelTag), &t.tag, HAlign::Center, None, Some(TILE_W));
     // `Slot 2` and the kind words, the description (else the
     // type name), the squares, the range, then `9 of 16 used` and the place of the first run.
     let half = Some(TILE_W / 2.0 - 2.0);
@@ -237,6 +240,74 @@ fn tile(doc: &Document, d: &mut Draw, draws: &DrawStyles, unit: LengthUnit, t: &
     d.go(from, t.go.map(Goes::spot).as_ref());
 }
 
+/// A node's tiles, or some rows of them.
+struct NodeRows<'a> {
+    /// `None`: the slots in no node.
+    node: Option<&'a NodeData>,
+    rows: std::ops::Range<usize>,
+    /// Its rows before these are on the sheet before.
+    continued: bool,
+    /// How many tiles stand side by side.
+    across: usize,
+}
+
+/// Draws `r` under the node's heading, `width` wide with its top left corner at (`l`, `y`), and gives its foot. The PLC nodes
+/// page and a node's overview on a drawn page are both drawn by it.
+#[allow(clippy::too_many_arguments)]
+fn node_rows(
+    doc: &Document, plc: &Plc, d: &mut Draw, draws: &DrawStyles, unit: LengthUnit, r: &NodeRows<'_>, (l, mut y): (f64, f64), width: f64,
+) -> f64 {
+    let draw = |k| ecad_drawing_style::text::fonts::text_draw_of(draws, k, unit);
+    let lang = Language::of(doc);
+    let (words, tiles) = match r.node {
+        Some(node) => (node_sheet_heading(lang, plc, node), overview::node_tiles(doc, plc, node)),
+        None => (lang.say("No node").to_string(), overview::no_node_tiles(doc, plc)),
+    };
+    let words = if r.continued { lang.said(&carried_on(words)) } else { words };
+    d.text((l, y - NODE_HEAD / 2.0), draw(TextKind::TableHeading), &words, HAlign::Left, None, Some(width));
+    y -= NODE_HEAD;
+    for s in r.node.map(|r| r.supplies.as_slice()).unwrap_or_default() {
+        d.text((l, y - SUPPLY_LINE / 2.0), draw(TextKind::Table), &s.words(lang), HAlign::Left, None, Some(width));
+        y -= SUPPLY_LINE;
+    }
+    for row in r.rows.clone() {
+        for (c, t) in tiles.iter().skip(row * r.across).take(r.across).enumerate() {
+            let x = l + c as f64 * (TILE_W + TILE_GAP);
+            if let TileKind::Slot(slot) = t.kind {
+                d.line_of(Some(LineOf::Slot(slot)), (x, y - TILE_H), (x + TILE_W, y));
+            }
+            tile(doc, d, draws, unit, &t.clone().printed(plc, lang), (x, y));
+        }
+        y -= TILE_H + TILE_ROW_GAP;
+    }
+    y + TILE_ROW_GAP
+}
+
+/// Node `node`'s overview on `page` with the top left corner of its first slot at `at` and its heading above; `?` for a node that is gone.
+pub(crate) fn node_overview(doc: &Document, draws: &DrawStyles, page: PageId, node: DeviceId, at: Pt) -> Vec<Part> {
+    let unit = doc.settings().length_unit;
+    let k = unit_scale(unit);
+    let mut d = Draw::new(doc, k, 0.0);
+    let (l, t) = (at.x / k, at.y / k);
+    let across = drawn_overview::tiles_across(doc, page);
+    let width = across as f64 * (TILE_W + TILE_GAP) - TILE_GAP;
+    let plc = Plc::of_node(doc, node);
+    match plc.nodes.get(&node) {
+        Some(n) => {
+            let rows = NodeRows { node: Some(n), rows: 0..overview::tile_count(&plc, n).div_ceil(across), continued: false, across };
+            let head = NODE_HEAD + n.supplies.len() as f64 * SUPPLY_LINE;
+            node_rows(doc, &plc, &mut d, draws, unit, &rows, (l, t + head), width);
+        }
+        None => {
+            let heading = ecad_drawing_style::text::fonts::text_draw_of(draws, TextKind::TableHeading, unit);
+            d.text((l, t + NODE_HEAD / 2.0), heading, ecad_electrical::locations::UNSAID, HAlign::Left, None, Some(width));
+        }
+    }
+    // As the frame round a slot: what the page's own layer of a report has is locked.
+    d.out.iter_mut().for_each(|p| p.layer = ecad_electrical::devices::TAG_LAYER);
+    d.out
+}
+
 /// Sheet `i` of the `plcnodes` page.
 pub(crate) fn node_sheet(doc: &Document, plc: Option<&Plc>, d: &mut Draw, draws: &DrawStyles, unit: LengthUnit, a: Area, i: usize) {
     let draw = |k| ecad_drawing_style::text::fonts::text_draw_of(draws, k, unit);
@@ -253,28 +324,7 @@ pub(crate) fn node_sheet(doc: &Document, plc: Option<&Plc>, d: &mut Draw, draws:
         if k > 0 {
             y -= TILE_ROW_GAP;
         }
-        let node = node.and_then(|r| plc.nodes.get(&r));
-        let (words, tiles) = match node {
-            Some(r) => (node_sheet_heading(lang, plc, r), overview::node_tiles(doc, plc, r)),
-            None => (lang.say("No node").to_string(), overview::no_node_tiles(doc, plc)),
-        };
-        let words = if seg.continued { lang.said(&carried_on(words)) } else { words };
-        d.text((a.l, y - NODE_HEAD / 2.0), draw(TextKind::TableHeading), &words, HAlign::Left, None, Some(a.r - a.l));
-        y -= NODE_HEAD;
-        for s in node.map(|r| r.supplies.as_slice()).unwrap_or_default() {
-            d.text((a.l, y - SUPPLY_LINE / 2.0), draw(TextKind::Table), &s.words(lang), HAlign::Left, None, Some(a.r - a.l));
-            y -= SUPPLY_LINE;
-        }
-        for row in seg.start..seg.end {
-            for (c, t) in tiles.iter().skip(row * per).take(per).enumerate() {
-                let x = a.l + c as f64 * (TILE_W + TILE_GAP);
-                if let TileKind::Slot(slot) = t.kind {
-                    d.line_of(Some(LineOf::Slot(slot)), (x, y - TILE_H), (x + TILE_W, y));
-                }
-                tile(doc, d, draws, unit, &t.clone().printed(plc, lang), (x, y));
-            }
-            y -= TILE_H + TILE_ROW_GAP;
-        }
-        y += TILE_ROW_GAP;
+        let rows = NodeRows { node: node.and_then(|r| plc.nodes.get(&r)), rows: seg.start..seg.end, continued: seg.continued, across: per };
+        y = node_rows(doc, plc, d, draws, unit, &rows, (a.l, y), a.r - a.l);
     }
 }

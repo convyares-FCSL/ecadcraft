@@ -3,7 +3,7 @@
 //! screenshots of the themes.
 
 use ecad_app::shell::app::App;
-use ecad_app::shell::state::{RightTab, ShellState};
+use ecad_app::shell::state::ShellState;
 use ecad_app::shell::status_bar;
 use ecad_app::shell::theme::Choice;
 use ecad_widgets::Theme;
@@ -232,7 +232,7 @@ fn screenshots_of_both_themes_the_parts_list_and_compare() {
     }
     h.state_mut().shell.state.theme = Choice::One(Theme::LIGHT);
     h.state_mut().open_card(ecad_app::shell::cards::Card::Browser);
-    h.state_mut().open_inspector(RightTab::Device);
+    h.state_mut().open_inspector();
     fit(&mut h);
     let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join("uiv3-D-1.17-ours.png"));
     // 1.18: full dark with its dark page, the theme list open.

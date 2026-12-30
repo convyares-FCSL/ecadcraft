@@ -76,6 +76,9 @@ pub struct Display {
     /// The connection points' rings over the page (View ▸ Points). Display only, never printed. On when a
     /// project is opened.
     pub show_points: bool,
+    /// How far, in millimetres, a symbol placed by hand looks for points to be wired to in line; `None` when it joins
+    /// nothing. The user's own setting, which the window hands over; `None` when a project is opened.
+    pub join_in_line: Option<f64>,
     /// Where this user's cable views are remembered ([`crate::cables::views::Settings`]).
     pub view_settings: crate::cables::views::Settings,
     /// Whether [`crate::cables::views::NOT_REMEMBERED`] was said in this session.
@@ -163,6 +166,10 @@ pub(crate) struct Indexes {
     pub(crate) tag_high: ecad_electrical::devices::tags::TagHigh,
     /// The use index of the project's list of functions and locations.
     pub(crate) designation_uses: ecad_electrical::locations::designations::Uses,
+    /// The page a symbol is being placed on, filed by where its things are.
+    pub(crate) facing: crate::wires::in_line::KeptPage<ecad_electrical::wires::facing::Around>,
+    /// The page a wire is being drawn on: what it keeps clear of.
+    pub(crate) obstacles: crate::wires::in_line::KeptPage<ecad_electrical::wires::router::Obstacles>,
 }
 
 /// What a connector being built is given besides the answers to the prompts.
@@ -216,16 +223,29 @@ pub struct Defaults {
     pub(crate) last_continuation: Option<String>,
     /// The last caption given, Caption Continuations' default.
     pub(crate) last_caption: Option<String>,
-    /// The Wire tool's potential for new wires; `None` is `auto`.
+    /// The Wire tool's potential for new wires; `None` is `auto`. A name the project has no potential of is added with the
+    /// wire.
     pub wire_potential: Option<String>,
+    /// The type, colour and size the Wire tool gives new wires by hand.
+    pub wire_by_hand: ecad_electrical::wires::by_hand::ByHand,
     /// What Multi-wire draws next.
     pub multi: crate::wires::multi::Choice,
-    /// The potential chosen for a part of a set, where the project has several.
-    pub multi_chosen: ecad_electrical::wires::multi::Chosen,
+    /// The potentials picked for its wires, and what they are given by hand.
+    pub multi_given: crate::wires::multi::Given,
     /// The spacing the set begun takes from what it starts on.
     pub multi_taken: Option<f64>,
     /// What the connector builder's table and ticks say of the connector being placed; taken by the first placement.
     pub connector: ConnectorChoice,
+    /// What the PLC tool puts down next.
+    pub plc: crate::plc::next::Choice,
+    /// What Terminal places next.
+    pub terminals: crate::terminal_strips::next::Choice,
+    /// What Add Reference makes next, and its first end while the other is chosen.
+    pub reference: crate::references::next::Choice,
+    /// What the Location Box tool asks of the box drawn.
+    pub location_box: crate::locations::next::Choice,
+    /// What Cable Slash asks of the cable drawn.
+    pub cable: crate::cables::next::Choice,
     /// The Location Box tool draws a closed polyline (`true`) or a rectangle
     /// (`false`, the default): the drawing mode last chosen.
     pub(crate) box_polyline: bool,
@@ -270,6 +290,8 @@ pub struct Caller {
     /// Whether the generic command now running is a dry run: it answers what it would record and
     /// records nothing (an agent's `execute` with `dry_run`). Off by default.
     pub dry_run: bool,
+    /// With `dry_run`: only the command's reply is wanted, not the ops nor what they change ([`crate::commands::would_answer`]).
+    pub reply_only: bool,
     /// Who may change the project now, the person or an agent; whoever hosts the agents shares it.
     pub control: crate::agent::control::Control,
 }

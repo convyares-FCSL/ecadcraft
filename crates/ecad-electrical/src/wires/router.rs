@@ -53,6 +53,8 @@ pub struct Obstacles {
 impl Obstacles {
     /// The symbols and wires drawn on `page`. O(symbols and routes on the page).
     pub fn of_page(doc: &Document, page: PageId) -> Obstacles {
+        #[cfg(feature = "test-counts")]
+        crate::dev::count(crate::dev::Counted::PageForRuns);
         let mut o = Obstacles::default();
         for (_, r) in doc.representations_on(page) {
             if let Some((def, placement)) = crate::devices::tags::rep_definition(doc, r)

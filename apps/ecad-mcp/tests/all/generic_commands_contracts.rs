@@ -197,6 +197,7 @@ const WIRES_AND_CABLES: &[(&str, Params)] = &[
         json!({"cable": f.cable, "direction": "from", "link": "auto", "at": [130, 150], "toward": [130, 130]})
     }),
     ("addreference", |_, _| json!({"name": "24V", "direction": "to", "at": [330, 65]})),
+    ("addreference", |_, _| json!({"direction": "to", "at": [330, 65], "description": "TO PSU", "other": {"at": [350, 65]}})),
     ("cableedit", |_, f| json!({"cable": f.cable, "set": {"length": "3.5", "description": "Pump feed"}})),
     ("cablemark", |_, f| json!({"cable": f.cable, "symbol": "twist", "at": [325, 95]})),
     ("cablenew", |_, _| json!({"tag": "-W09", "cores": "3G"})),
@@ -207,7 +208,7 @@ const WIRES_AND_CABLES: &[(&str, Params)] = &[
         json!({"wires": [f.conductor]})
     }),
     ("customtype", |_, f| json!({"cable": f.cable, "fields": {"size": "1.5"}})),
-    ("wiretype", |_, f| json!({"wire": f.conductor, "value": "signal"})),
+    ("wiretype", |_, f| json!({"wire": f.conductor, "value": "Panel wire"})),
     ("connect", |_, f| json!({"route": f.route, "connection_point": f.coil_points[0], "end": "B"})),
     ("connectpoints", |_, f| json!({"from": f.coil_points[1], "to": f.strip_points[0]})),
     ("contcaption", |_, f| json!({"continuations": [f.continuation], "caption": "TO PSU"})),
@@ -273,10 +274,6 @@ const DEVICES: &[(&str, Params)] = &[
         let other = s(&c.exec("place", json!({"symbol": "coil", "at": [60, 250]})), "device");
         json!({"kind": "mechanical_interlock", "devices": [f.coil, other]})
     }),
-    ("contactdescription", |c, f| {
-        let no = c.exec("place", json!({"symbol": "no", "at": [200, 250], "device": f.coil}));
-        json!({"representation": no["representation"], "text": "Stops the pump"})
-    }),
     ("linksymbols", |c, f| {
         let again = c.exec("place", json!({"symbol": "no", "at": [200, 250], "device": f.coil}));
         json!({"symbols": [f.coil_rep, again["representation"]]})
@@ -300,6 +297,8 @@ const DEVICES: &[(&str, Params)] = &[
     }),
     ("pointrole", |_, f| json!({"device": f.coil, "point": "A1", "role": "supply"})),
     ("pointheading", |_, f| json!({"device": f.coil, "points": ["A1", "A2"], "heading": "Supply"})),
+    ("wiresize", |_, _| json!({"wire_type": "panel", "size": "2.5", "amps": 24, "colours": [{"colour": "BK", "manufacturer_part_no": "W-25"}]})),
+    ("testpulse", |_, f| json!({"device": f.coil, "point": "A1", "use": "gives", "name": "T1"})),
     ("pointnotused", |_, f| json!({"device": f.coil, "point": "A1"})),
     // Fed from below: the other way round from how the breaker is made.
     ("poles", |c, _| {
@@ -316,6 +315,10 @@ const DEVICES: &[(&str, Params)] = &[
     ("setlocation", |_, f| json!({"device": f.coil, "value": "+CP1"})),
     ("setprop", |_, f| json!({"device": f.coil, "key": "description", "value": "Pump contactor"})),
     ("setprop", |_, f| json!({"device": f.coil, "key": "size", "value": "45x90x75"})),
+    ("symboldelete", |c, _| {
+        let v = c.exec("symbolnew", float_switch(json!({})));
+        json!({"lineage": v["lineage"]})
+    }),
     ("symboledit", |c, _| {
         let (def, rep) = float_switch_placed(c);
         let moved = json!([{"key": "1", "label": "BN", "at": [0, 10]}, {"key": "2", "label": "BU", "at": [0, -5]}]);
@@ -367,6 +370,7 @@ const PLC_AND_STRIPS: &[(&str, Params)] = &[
     }),
     ("plcslot", |_, f| json!({"slot": f.slot, "slot_number": 5})),
     ("plcflip", |_, f| json!({"slot": f.slot})),
+    ("plcoverview", |_, f| json!({"node": f.node, "at": [30, 250]})),
     ("plcterminals", |_, f| json!({"slot": f.slot, "rows": "X1.1"})),
     ("stripnew", |_, _| json!({"offer": "4"})),
     ("stripposition", |_, f| json!({"strip": f.strip, "edit": "insert", "at": "1"})),
@@ -427,7 +431,10 @@ const PAGES_AND_STYLES: &[(&str, Params)] = &[
         c.exec("place", json!({"symbol": "coil", "at": [75, 95], "tag": "-K77"}));
         json!({"tag": "-K77", "corners": [[10, 10], [80, 60]]})
     }),
-    ("locationbox", |_, _| json!({"location": "+CP1", "corners": [[10, 10], [80, 60]]})),
+    ("locationbox", |_, _| {
+        let label = json!({"anchor": "ne", "outside": true, "rotation": 90});
+        json!({"location": "+CP1", "description": "Control panel", "label": label, "corners": [[10, 10], [80, 60]]})
+    }),
     ("movefolder", |c, f| {
         let parent = s(&c.exec("newfolder", json!({"name": "Power"})), "folder");
         json!({"folder": f.folder, "parent": parent})

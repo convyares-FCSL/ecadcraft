@@ -4,7 +4,7 @@
 //! An entry writes when it is left with its text changed (Enter, Tab or a click elsewhere): one `powergroup`, one step to
 //! undo, so an agent sets the same through the same command. Nothing is kept here but the text being typed.
 //!
-//! Not here: which group a load is in (its own Properties, under Rating and datasheet).
+//! Not here: which group a load is in (its own Properties, under Rating).
 
 use std::collections::BTreeMap;
 

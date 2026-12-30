@@ -22,6 +22,8 @@ const HEIGHT: Kind = Kind::Length { min: 0.5, max: 10.0 };
 const SHOW: Kind = Kind::Flag;
 const SHOW_RUN: Kind = Kind::Choice(<ecad_model::look::Shown as ecad_model::Word>::WORDS);
 
+const SHOW_PLACE: Kind = Kind::Choice(<ecad_model::look::ShownPlace as ecad_model::Word>::WORDS);
+
 const fn entry(key: &'static str, label: &'static str, kind: Kind, levels: &'static [Level]) -> Entry {
     Entry { key, label, group: GROUP, kind, slot: Slot::new(&crate::defaults::data::DATA), levels, project: ProjectSource::Property }
 }
@@ -70,8 +72,24 @@ pub(crate) static TAG_SHOW_PLC: Entry = entry("text.tag.show.plc", "PLC channel 
 pub(crate) static POINT_LABEL_SHOW: Entry = entry("text.point_label.show", "Connection point labels shown", SHOW, SPGO);
 pub(crate) static DESCRIPTION_SHOW: Entry = entry("text.description.show", "Description shown", SHOW, SPGO);
 pub(crate) static PART_NUMBER_SHOW: Entry = entry("text.manufacturer_part_no.show", "Manufacturer Part No shown", SHOW, SPGO);
+/// Read for (symbol, device, page, project): the manufacturer, before the part number on the small lines.
+pub(crate) static MANUFACTURER_SHOW: Entry = entry("text.manufacturer.show", "Manufacturer shown", SHOW, SPGO);
+/// Read for (symbol, device, page, project): the device's location on the small lines. `text.location.show` is the label of
+/// a location box.
+pub(crate) static DEVICE_LOCATION_SHOW: Entry = entry("text.device_location.show", "Location shown at a symbol", SHOW_PLACE, SPGO);
+/// Read for (symbol, device, page, project): the device's function on the small lines.
+pub(crate) static FUNCTION_SHOW: Entry = entry("text.function.show", "Function shown at a symbol", SHOW_PLACE, SPGO);
+/// Read for (symbol, device, page, project): the user fields of a device, the last of the small lines.
+pub(crate) static USER_1_SHOW: Entry = entry("text.user_1.show", "User field 1 shown at a symbol", SHOW, SPGO);
+pub(crate) static USER_2_SHOW: Entry = entry("text.user_2.show", "User field 2 shown at a symbol", SHOW, SPGO);
+pub(crate) static USER_3_SHOW: Entry = entry("text.user_3.show", "User field 3 shown at a symbol", SHOW, SPGO);
+pub(crate) static USER_4_SHOW: Entry = entry("text.user_4.show", "User field 4 shown at a symbol", SHOW, SPGO);
+pub(crate) static USER_5_SHOW: Entry = entry("text.user_5.show", "User field 5 shown at a symbol", SHOW, SPGO);
+/// Where the place of a symbol's coil or contacts prints.
+pub static PLACE_SIDE: Entry =
+    entry("text.place.side", "Place of the coil or contacts", Kind::Choice(<ecad_model::look::PlaceSide as ecad_model::Word>::WORDS), SP);
 pub(crate) static CONTINUATION_NAME_SHOW: Entry = entry("text.continuation_name.show", "Reference name shown", SHOW, SPGO);
-pub(crate) static REFERENCE_SHOW: Entry = entry("text.reference.show", "References shown", SHOW, SPG);
+pub(crate) static REFERENCE_SHOW: Entry = entry("text.reference.show", "References shown", SHOW, SPGO);
 pub(crate) static CONTINUATION_CAPTION_SHOW: Entry = entry("text.continuation_caption.show", "Reference captions shown", SHOW, SPG);
 pub(crate) static LOCATION_SHOW: Entry = entry("text.location.show", "Location labels shown", SHOW, SPG);
 /// Read for (conductor, page, project).
@@ -97,6 +115,15 @@ pub static ENTRIES: &[&Entry] = &[
     &POINT_LABEL_SHOW,
     &DESCRIPTION_SHOW,
     &PART_NUMBER_SHOW,
+    &MANUFACTURER_SHOW,
+    &DEVICE_LOCATION_SHOW,
+    &FUNCTION_SHOW,
+    &USER_1_SHOW,
+    &USER_2_SHOW,
+    &USER_3_SHOW,
+    &USER_4_SHOW,
+    &USER_5_SHOW,
+    &PLACE_SIDE,
     &CONTINUATION_NAME_SHOW,
     &REFERENCE_SHOW,
     &CONTINUATION_CAPTION_SHOW,

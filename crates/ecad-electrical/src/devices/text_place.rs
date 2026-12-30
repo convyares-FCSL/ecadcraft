@@ -1,5 +1,5 @@
 //! Where a symbol's texts go: text boxes, a symbol's own registry keys
-//! (`text.<rep>.*`), the anchors a tag or label is placed at, the placement of tag blocks beside their symbols,
+//! (`text.<rep>.*`), the anchors a tag or label is placed at,
 //! the anchors a text could move to without touching a wire or another text, and the runs whose first symbol
 //! alone shows its tag. The texts' styles and sizes come from the look
 //! ([`ecad_model::look::Look`]).
@@ -88,6 +88,11 @@ pub(crate) fn symbol_text_keys(props: &ecad_model::Properties, rep: Representati
     props.range(prefix.clone()..).take_while(|(k, _)| k.starts_with(&prefix)).map(|(k, v)| (k.clone(), v.clone())).collect()
 }
 
+/// The symbol whose own text key `key` is, of one that is (`text.<rep>.…`).
+pub(crate) fn symbol_of_key(key: &str) -> Option<RepresentationId> {
+    RepresentationId::parse(key.strip_prefix("text.")?.split_once('.')?.0)
+}
+
 /// Whether `key` is a symbol's own text key (`text.<32 hex digits>.…`).
 pub(crate) fn is_symbol_key(key: &str) -> bool {
     key.strip_prefix("text.").and_then(|r| r.split_once('.')).is_some_and(|(id, _)| id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit()))
@@ -114,10 +119,7 @@ pub(crate) fn rename_symbol_key(key: &str, old: RepresentationId, new: Represent
 
 // ---------------------------------------------------------------- Placement
 
-/// Most tag blocks on a page that search for a free place; beyond it a block takes its first
-/// candidate (a guard on hostile pages).
-const MAX_PLACED_BLOCKS: usize = 5_000;
-/// Most obstacles on a page that are looked at; beyond it blocks take their first candidate.
+/// Most obstacles on a page that are looked at; beyond it the rest are left out.
 const MAX_OBSTACLES: usize = 50_000;
 /// The side of a cell of the obstacle grid, millimetres (a performance guard, not a preference).
 const CELL: f64 = 20.0;
@@ -192,29 +194,39 @@ impl Obstacles {
     }
 }
 
-/// Where a symbol's tag block goes: its box and its horizontal justification (the lines are
-/// stacked down from the box's top).
+/// Where a block of lines goes: its box, its horizontal justification and its turn (the lines are stacked down from the
+/// box's top, or, turned, from its left).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct BlockPlace {
     pub rect: TextBox,
     pub halign: TextHAlign,
     /// How its lines are turned on the page.
     pub turn: ecad_model::TextTurn,
-    /// Its place is stored on the symbol (`textplace`).
-    pub moved: bool,
-    /// No candidate was free: the block overlaps something.
-    pub overlaps: bool,
+    /// Turned, it stands below its symbol: its lines end at the top of its box, not start at the bottom.
+    pub below: bool,
 }
 
 impl BlockPlace {
-    /// The alignment point of a line whose top is at `top`: left, centre or right of the box.
-    pub(crate) fn line_at(&self, top: f64) -> ecad_model::Pt {
+    /// The alignment point of a line whose top is `down` from the first line's.
+    pub(crate) fn line_at(&self, down: f64) -> ecad_model::Pt {
+        if !self.turn.is_upright() {
+            return ecad_model::Pt::new(self.rect.0.x + down, if self.below { self.rect.1.y } else { self.rect.0.y });
+        }
         let x = match self.halign {
             TextHAlign::Right => self.rect.1.x,
             TextHAlign::Center => (self.rect.0.x + self.rect.1.x) / 2.0,
             _ => self.rect.0.x,
         };
-        ecad_model::Pt::new(x, top)
+        ecad_model::Pt::new(x, self.rect.1.y - down)
+    }
+
+    /// How a line is justified along itself.
+    pub(crate) fn line_halign(&self) -> TextHAlign {
+        match (self.turn.is_upright(), self.below) {
+            (true, _) => self.halign,
+            (false, true) => TextHAlign::Right,
+            (false, false) => TextHAlign::Left,
+        }
     }
 }
 
@@ -231,67 +243,6 @@ pub(crate) fn block_rect(at: ecad_model::Pt, w: f64, h: f64, halign: TextHAlign,
         TextVAlign::Bottom | TextVAlign::Baseline => at.y + h,
     };
     (ecad_model::Pt::new(x0, y1 - h), ecad_model::Pt::new(x0 + w, y1))
-}
-
-/// The candidates for a block `w` × `h` beside a symbol box `(lo, hi)`, in
-/// order: (box, halign).
-pub fn candidates(lo: ecad_model::Pt, hi: ecad_model::Pt, vertical: bool, w: f64, h: f64, gap: f64) -> [(TextBox, TextHAlign); 5] {
-    use ecad_model::Pt;
-    let cx = (lo.x + hi.x) / 2.0;
-    let cy = (lo.y + hi.y) / 2.0;
-    let r = |x0: f64, y0: f64| (Pt::new(x0, y0), Pt::new(x0 + w, y0 + h));
-    let left_top = (r(lo.x - gap - w, hi.y - h), TextHAlign::Right);
-    let left_mid = (r(lo.x - gap - w, cy - h / 2.0), TextHAlign::Right);
-    let right_top = (r(hi.x + gap, hi.y - h), TextHAlign::Left);
-    let right_mid = (r(hi.x + gap, cy - h / 2.0), TextHAlign::Left);
-    let above = (r(cx - w / 2.0, hi.y + gap), TextHAlign::Center);
-    let above_left = (r(lo.x, hi.y + gap), TextHAlign::Left);
-    let below = (r(cx - w / 2.0, lo.y - gap - h), TextHAlign::Center);
-    if vertical { [left_top, left_mid, right_top, above, below] } else { [above, above_left, below, left_mid, right_mid] }
-}
-
-/// The places of a reference arrow's name, in order: in line with the places its other ends are at, past them, so that the
-/// names of arrows side by side stand in a row; those of a tag, beside the arrow; then along its wire, where the arrow
-/// starts. An upright arrow's name reads upwards in line with its places and along its wire.
-fn arrow_candidates(b: &Block, gap: f64) -> Vec<(TextBox, TextHAlign, ecad_model::TextTurn)> {
-    use ecad_model::{Pt, TextTurn};
-    let o = b.placement.origin;
-    // Along the arrow, and across it.
-    let split = |p: Pt| if b.vertical { (p.y, p.x) } else { (p.x, p.y) };
-    let join = |along: f64, across: f64| if b.vertical { Pt::new(across, along) } else { Pt::new(along, across) };
-    let ((start, wire), (middle, _)) = (split(o), split(Pt::new((b.lo.x + b.hi.x) / 2.0, (b.lo.y + b.hi.y) / 2.0)));
-    let forward = middle >= start;
-    let turn = if b.vertical { TextTurn::Quarter } else { b.turn };
-    let at = |along: f64, across: f64| ((join(along, across), join(along + b.w, across + b.h)), TextHAlign::Left, turn);
-    let past = b.places.and_then(|(lo, hi)| {
-        let ((from, low), (to, high)) = (split(lo), split(hi));
-        // Not where the places stand beside the arrow.
-        let in_line = low <= wire && wire <= high && if forward { from >= middle } else { to <= middle };
-        in_line.then(|| at(if forward { to + b.h } else { from - b.h - b.w }, (low + high - b.h) / 2.0))
-    });
-    let behind = if forward { start - b.w } else { start };
-    let beside = candidates(b.lo, b.hi, b.vertical, b.w, b.h, gap).into_iter().map(|(r, h)| (r, h, b.turn));
-    // Over a level wire and left of an upright one first, as its number stands.
-    let sides = if b.vertical { [wire - gap - b.h, wire + gap] } else { [wire + gap, wire - gap - b.h] };
-    past.into_iter().chain(beside).chain(sides.map(|across| at(behind, across))).collect()
-}
-
-/// The places of a strip's tag block beside the box `(lo, hi)` of the first terminal of its run, in order: the starter's
-/// default side `first`, then left at mid-height, left above and left below, all on the page however the terminal is
-/// turned; then the same three with the block reading upwards, which fits between the page's edge or a neighbouring
-/// circuit and the terminal. A block whose turn is stored (`turn_kept`) keeps it.
-fn strip_candidates(b: &Block, first: Compass8, gap: f64) -> Vec<(TextBox, TextHAlign, ecad_model::TextTurn)> {
-    use ecad_model::TextTurn;
-    let left = [Compass8::W, Compass8::Nw, Compass8::Sw];
-    let beside = |c: Compass8, w: f64, h: f64, turn: TextTurn| {
-        let (at, ha, va) = beside(b.lo, b.hi, c, gap);
-        (block_rect(at, w, h, ha, va), ha, turn)
-    };
-    let mut out: Vec<_> = std::iter::once(first).chain(left.into_iter().filter(|c| *c != first)).map(|c| beside(c, b.w, b.h, b.turn)).collect();
-    if !b.turn_kept {
-        out.extend(left.into_iter().map(|c| beside(c, b.h, b.w, TextTurn::Quarter)));
-    }
-    out
 }
 
 // ---------------------------------------------------------------- Anchors
@@ -352,33 +303,7 @@ pub(crate) fn to_local(pl: &ecad_model::Placement, p: ecad_model::Pt) -> Option<
     q.is_finite().then_some(q)
 }
 
-/// One tag block, or one reference arrow's name, to place: its symbol, the symbol's box, orientation and placement, and
-/// the block's size.
-#[derive(Debug, Clone)]
-pub struct Block {
-    pub rep: RepresentationId,
-    /// The device it names; none for an arrow's name.
-    pub component: Option<DeviceId>,
-    pub lo: ecad_model::Pt,
-    pub hi: ecad_model::Pt,
-    pub vertical: bool,
-    pub placement: ecad_model::Placement,
-    pub w: f64,
-    pub h: f64,
-    /// Its place: stored on the symbol, else its starter's default anchor; `None` for the automatic placement.
-    pub place: Option<Place>,
-    /// Whether the place is stored on the symbol.
-    pub stored: bool,
-    /// How its lines are turned: a turned block's `w` and `h` are its box on the page (its lines stacked left to
-    /// right, each reading upwards).
-    pub turn: ecad_model::TextTurn,
-    /// Whether the turn is stored on the symbol.
-    pub turn_kept: bool,
-    /// Where an arrow says its other ends are.
-    pub places: Option<TextBox>,
-}
-
-/// What lies on a page before its tag blocks are placed.
+/// What lies on a page where the label of a connection point is to stand.
 pub(crate) struct Ground {
     texts: Obstacles,
     symbols: Obstacles,
@@ -391,7 +316,7 @@ const TEXT_WORSE: f64 = 4.0;
 const SYMBOL_WORSE: f64 = 4.0;
 
 impl Ground {
-    /// The symbols and wires of `page`, the wires grown by `text.wire_clearance`. The frame's inside edge is checked separately ([`place_blocks`]).
+    /// The symbols and wires of `page`, the wires grown by `text.wire_clearance`.
     pub(crate) fn of(doc: &Document, page: PageId) -> Ground {
         let mut g = Ground { texts: Obstacles::default(), symbols: Obstacles::default(), lines: Obstacles::default() };
         let clear = ecad_model::registry::resolve(doc, &d::WIRE_CLEARANCE, Scope::project()).length(doc);
@@ -410,134 +335,15 @@ impl Ground {
         boxes.iter().for_each(|b| self.texts.add(*b));
     }
 
-    pub(crate) fn add_lines(&mut self, boxes: &[TextBox]) {
-        boxes.iter().for_each(|b| self.lines.add(*b));
-    }
-
     /// How bad it is to stand at `b`: 0 where it covers nothing.
     pub(crate) fn covered(&self, b: &TextBox) -> f64 {
         TEXT_WORSE * self.texts.overlap(b) + SYMBOL_WORSE * self.symbols.overlap(b) + self.lines.overlap(b)
-    }
-
-    fn is_full(&self) -> bool {
-        [&self.texts, &self.symbols, &self.lines].iter().any(|o| o.boxes.len() >= MAX_OBSTACLES)
     }
 }
 
 /// The box round the line `a`-`b`, grown by `clear`.
 pub(crate) fn around_line(a: ecad_model::Pt, b: ecad_model::Pt, clear: f64) -> TextBox {
     (ecad_model::Pt::new(a.x.min(b.x) - clear, a.y.min(b.y) - clear), ecad_model::Pt::new(a.x.max(b.x) + clear, a.y.max(b.y) + clear))
-}
-
-/// From one place tried along a side of a symbol to the next, mm, and the most tried along one side.
-const SLIDE_MM: f64 = 1.25;
-const MOST_SLIDES: u32 = 80;
-
-/// The places along all four sides of the symbol, for a block with none of its usual places clear: the least slid from the
-/// middle of a side first. `k`: a millimetre in drawing units.
-fn along_the_sides(b: &Block, gap: f64, k: f64, turns: &[(f64, f64, ecad_model::TextTurn)]) -> Vec<(TextBox, TextHAlign, ecad_model::TextTurn)> {
-    use ecad_model::Pt;
-    let mut out: Vec<(f64, u8, (TextBox, TextHAlign, ecad_model::TextTurn))> = Vec::new();
-    for (w, h, turn) in turns {
-        // The places from just past one end of a side to just past the other, by how far each is from the middle.
-        let slides = |lo: f64, hi: f64, size: f64| {
-            let most = (hi - lo + size) / 2.0;
-            let n = ((most / (SLIDE_MM * k)).floor() as u32).min(MOST_SLIDES);
-            let mid = (lo + hi - size) / 2.0;
-            (0..=n).flat_map(|i| [1.0, -1.0].map(|way| way * f64::from(i) * SLIDE_MM * k)).map(move |by| (by.abs(), mid + by))
-        };
-        let at = |x: f64, y: f64| (Pt::new(x, y), Pt::new(x + w, y + h));
-        // Level symbols are named above first, upright ones beside.
-        let (beside, over) = if b.vertical { (0, 2) } else { (2, 0) };
-        for (far, y) in slides(b.lo.y, b.hi.y, *h) {
-            out.push((far, beside, (at(b.lo.x - gap - w, y), TextHAlign::Right, *turn)));
-            out.push((far, beside + 1, (at(b.hi.x + gap, y), TextHAlign::Left, *turn)));
-        }
-        for (far, x) in slides(b.lo.x, b.hi.x, *w) {
-            out.push((far, over, (at(x, b.hi.y + gap), TextHAlign::Center, *turn)));
-            out.push((far, over + 1, (at(x, b.lo.y - gap - h), TextHAlign::Center, *turn)));
-        }
-    }
-    out.sort_by(|x, y| x.0.total_cmp(&y.0).then(x.1.cmp(&y.1)));
-    out.into_iter().map(|(_, _, place)| place).collect()
-}
-
-/// Place every tag block of `page`: blocks with a stored place there, then the strips' tags (a default anchor of their
-/// starter) left of the first terminal of their run, then the other tags, then the arrows' names, each in reading order at
-/// the first of its usual places that is clear of `ground`, else at the first clear one along the sides of its symbol, else where it covers the
-/// least, a text and a symbol counting for more than a line. It never crosses the frame's inside edge when a place inside it
-/// exists. Each placed block becomes an obstacle. Deterministic: the result does not depend on op order.
-pub(crate) fn place_blocks(
-    doc: &Document, page: PageId, blocks: &[Block], mut ground: Ground, look: &dyn Look,
-) -> std::collections::BTreeMap<RepresentationId, BlockPlace> {
-    let mut out = std::collections::BTreeMap::new();
-    let grid = ecad_model::document::sheet::Grid::of(doc, page);
-    let frame =
-        (ecad_model::Pt::new(grid.frame_left(), grid.frame_bottom()), ecad_model::Pt::new(grid.frame_left() + grid.area_width(), grid.frame_top()));
-    let inside = |b: &TextBox| !finite_box(&frame) || (b.0.x >= frame.0.x && b.0.y >= frame.0.y && b.1.x <= frame.1.x && b.1.y <= frame.1.y);
-    let gap = ecad_model::registry::resolve(doc, &d::TAG_GAP, Scope::project()).number() * look.text_style(doc, TextKind::Tag).height;
-    let mut free: Vec<(&Block, Option<Compass8>)> = Vec::new();
-    for b in blocks {
-        let stored = b
-            .place
-            .filter(|_| b.stored)
-            .and_then(|place| placed(place, &b.placement, b.lo, b.hi, gap))
-            .map(|(at, h, v)| (block_rect(at, b.w, b.h, h, v), h))
-            .filter(|(r, _)| finite_box(r));
-        match (stored, b.place) {
-            (Some((rect, halign)), _) => {
-                ground.add_texts(&[rect]);
-                out.insert(b.rep, BlockPlace { rect, halign, turn: b.turn, moved: true, overlaps: false });
-            }
-            (None, Some(Place::Anchor(c))) if !b.stored => free.push((b, Some(c))),
-            _ => free.push((b, None)),
-        }
-    }
-    // The strips' tags, then the other tags, then the arrows' names; each in reading order: box top (highest first), then
-    // box left, then representation ID.
-    free.sort_by(|(a, i), (b, j)| {
-        (j.is_some().cmp(&i.is_some()))
-            .then(a.component.is_none().cmp(&b.component.is_none()))
-            .then(b.hi.y.total_cmp(&a.hi.y))
-            .then(a.lo.x.total_cmp(&b.lo.x))
-            .then(a.rep.cmp(&b.rep))
-    });
-    for (i, (b, strip)) in free.into_iter().enumerate() {
-        let usual = match strip {
-            Some(first) => strip_candidates(b, first, gap),
-            None if b.component.is_none() => arrow_candidates(b, gap),
-            None => candidates(b.lo, b.hi, b.vertical, b.w, b.h, gap).into_iter().map(|(r, h)| (r, h, b.turn)).collect(),
-        };
-        let mut best = usual.first().copied().filter(|x| finite_box(&x.0));
-        let mut covers = false;
-        if i < MAX_PLACED_BLOCKS && !ground.is_full() {
-            let mut least: Option<f64> = None;
-            // The first clear place of `places`, keeping the one that covers the least so far.
-            let mut look_at = |places: Vec<(TextBox, TextHAlign, ecad_model::TextTurn)>| {
-                // An arrow's name, at the end of a run, keeps a little off the frame's line too.
-                let room = if b.component.is_none() { gap } else { 0.0 };
-                for x in places.into_iter().filter(|x| finite_box(&x.0) && inside(&crate::wires::label_grid::grown(&x.0, room))) {
-                    let c = ground.covered(&x.0);
-                    if least.is_none_or(|l| c < l) {
-                        (least, best) = (Some(c), Some(x));
-                    }
-                    if c == 0.0 {
-                        return true;
-                    }
-                }
-                false
-            };
-            covers = !look_at(usual) && {
-                let turned = (strip.is_some() && !b.turn_kept).then_some((b.h, b.w, ecad_model::TextTurn::Quarter));
-                let turns: Vec<_> = std::iter::once((b.w, b.h, b.turn)).chain(turned).collect();
-                !look_at(along_the_sides(b, gap, grid.k, &turns))
-            };
-        }
-        let Some((rect, halign, turn)) = best else { continue };
-        ground.add_texts(&[rect]);
-        out.insert(b.rep, BlockPlace { rect, halign, turn, moved: false, overlaps: covers });
-    }
-    out
 }
 
 // ---------------------------------------------------------------- Free anchors
@@ -610,7 +416,7 @@ fn moving_text(doc: &Document, rep: RepresentationId, kind: TextKind, key: Optio
         t.text.rep == rep
             && match (kind, t.text.of) {
                 (TextKind::Tag, TextOf::Tag) => true,
-                (TextKind::Tag, TextOf::Description | TextOf::ManufacturerPartNo) => !def.places_own_texts(),
+                (TextKind::Tag, of) => of.in_tag_block() && !def.places_own_texts(),
                 (TextKind::Description, TextOf::Rating) => true,
                 (TextKind::PointLabel, TextOf::ConnectionPoint(p)) => point(&p).as_ref() == key,
                 _ => false,
@@ -633,7 +439,12 @@ fn moving_text(doc: &Document, rep: RepresentationId, kind: TextKind, key: Optio
                 .map_or(first.text.at, |(_, _, p)| p);
             (crate::devices::texts::label_anchor_box(doc, r, t, at, Some((lo, hi))), crate::devices::texts::label_gap(doc, first.text.height))
         }
-        _ => ((lo, hi), crate::devices::texts::TagSizes::of(doc, m).gap),
+        // A rating keeps its own gap; the block stands off as its symbol says.
+        TextOf::Rating => ((lo, hi), crate::devices::texts::TagSizes::of(doc, m).gap),
+        _ => {
+            let c = if let ecad_model::Subject::Device(c) = r.subject { Some(c) } else { None };
+            ((lo, hi), crate::devices::beside::offset(doc, c, Some(rep)))
+        }
     };
     let mut others: Vec<TextBox> = all.iter().filter(|t| t.shown && !moving(t)).map(measure).collect();
     let draws = crate::styles::wire::WireDraws::new(doc);

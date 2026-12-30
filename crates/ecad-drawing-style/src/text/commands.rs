@@ -5,7 +5,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use ecad_model::look::{Shown, TextKind};
+use ecad_model::look::{ShowAs, Shown, ShownText, TextKind};
 use ecad_model::registry::{Entry, Resolved, Scope, Source};
 use ecad_model::{CableId, DeviceId, Document, Form, Noun, ObjectRef, Op, PageId, RepresentationId, StyleLayer, StyleRef, Subject, WireId, Word};
 use schemars::JsonSchema;
@@ -24,6 +24,7 @@ use crate::text::fonts::Fonts;
 
 /// Refusals.
 pub(crate) const BAD_SHOW: &str = "Shown is yes, no or first (first: tag only).";
+const BAD_SHOWN_TEXT: &str = "Shown is yes or no; for the tag also first, once per run; for the location and the function also differs, where the page or the box says another.";
 pub const BAD_FONT: &str = "A font name is 1 to 64 characters with no control characters.";
 pub const NEEDS_KIND: &str = "height, weight and show need a kind.";
 
@@ -265,22 +266,45 @@ pub struct ShowTarget {
     pub page: Option<PageId>,
 }
 
-/// The kinds `showtext` sets at a level.
-fn kinds_at(level: ShowLevel) -> &'static [TextKind] {
-    use TextKind::*;
+/// The texts `showtext` sets at a level.
+fn texts_at(level: ShowLevel) -> &'static [ShownText] {
+    use ShownText::*;
     match level {
-        ShowLevel::Symbol(..) | ShowLevel::Device(_) => {
-            &[Tag, PointLabel, Description, ManufacturerPartNo, ContinuationName, TableHeader, ChannelNumber]
-        }
+        ShowLevel::Symbol(..) | ShowLevel::Device(_) => &[
+            Tag,
+            Description,
+            Reference,
+            Manufacturer,
+            ManufacturerPartNo,
+            DeviceLocation,
+            Function,
+            User1,
+            User2,
+            User3,
+            User4,
+            User5,
+            PointLabel,
+            ContinuationName,
+            TableHeader,
+            ChannelNumber,
+        ],
         ShowLevel::Wire(_) => &[WireLabel],
         ShowLevel::Cable(_) => &[CableLength],
         ShowLevel::Page(_) | ShowLevel::Project => &[
             Tag,
-            PointLabel,
             Description,
-            ManufacturerPartNo,
-            ContinuationName,
             Reference,
+            Manufacturer,
+            ManufacturerPartNo,
+            DeviceLocation,
+            Function,
+            User1,
+            User2,
+            User3,
+            User4,
+            User5,
+            PointLabel,
+            ContinuationName,
             LocationLabel,
             WireLabel,
             TableHeader,
@@ -291,16 +315,16 @@ fn kinds_at(level: ShowLevel) -> &'static [TextKind] {
 }
 
 /// The object and key a visibility at `level` is stored under.
-pub(crate) fn show_key(level: ShowLevel, kind: TextKind) -> Option<(ObjectRef, String)> {
-    let entry = crate::text::show_entry(kind)?;
-    Some(match level {
+pub(crate) fn show_key(level: ShowLevel, text: ShownText) -> (ObjectRef, String) {
+    let entry = crate::text::shown_entry(text);
+    match level {
         ShowLevel::Symbol(rep, c) => (ObjectRef::Device(c), ecad_model::registry::symbol_key(entry.key, rep)),
         ShowLevel::Device(c) => (ObjectRef::Device(c), entry.key.to_string()),
         ShowLevel::Wire(c) => (ObjectRef::Wire(c), entry.key.to_string()),
         ShowLevel::Cable(c) => (ObjectRef::Cable(c), entry.key.to_string()),
         ShowLevel::Page(p) => (ObjectRef::Page(p), entry.key.to_string()),
         ShowLevel::Project => (ObjectRef::Project, entry.key.to_string()),
-    })
+    }
 }
 
 /// The level a `showtext` call names, checked against `doc`.
@@ -338,17 +362,18 @@ pub fn show_level(doc: &Document, t: &ShowTarget) -> Result<ShowLevel, CmdError>
 /// The ops of one `showtext` change: `[]` when it is already so.
 ///
 /// # Errors
-/// A kind not set at that level, `first` for a kind other than the tag, or a target gone.
-pub fn show_ops(doc: &Document, level: ShowLevel, kind: TextKind, show: Option<&str>) -> Result<Vec<Op>, CmdError> {
-    let allowed = kinds_at(level);
+/// A text not set at that level, `first` for one other than the tag, `differs` for one other than the location and the
+/// function, or a target gone.
+pub fn show_ops(doc: &Document, level: ShowLevel, kind: ShownText, show: Option<ShowAs>) -> Result<Vec<Op>, CmdError> {
+    let allowed = texts_at(level);
     if !allowed.contains(&kind) {
         let words: Vec<&str> = allowed.iter().map(|k| k.word()).collect();
         return Err(CmdError::refused(format!("At {} level the kinds are {}.", level.word(), words.join(", "))));
     }
-    if show.and_then(Shown::from_input) == Some(Shown::First) && kind != TextKind::Tag {
-        return Err(CmdError::refused(BAD_SHOW));
+    if show.is_some_and(|s| crate::text::shown_entry(kind).parse(s.word()).is_none()) {
+        return Err(CmdError::refused(BAD_SHOWN_TEXT));
     }
-    let (object, key) = show_key(level, kind).ok_or(CmdError::refused(BAD_SHOW))?;
+    let (object, key) = show_key(level, kind);
     let props = match object {
         ObjectRef::Device(c) => doc.devices().get(&c).map(|x| &x.properties),
         ObjectRef::Wire(c) => doc.wires().get(&c).map(|x| &x.display),
@@ -359,7 +384,7 @@ pub fn show_ops(doc: &Document, level: ShowLevel, kind: TextKind, show: Option<&
     }
     .ok_or(CmdError::NotFound(Noun::Object))?;
     let before = props.get(&key).cloned();
-    let after = show.map(str::to_string);
+    let after = show.map(|s| s.word().to_string());
     if before == after {
         return Ok(Vec::new());
     }
@@ -373,9 +398,9 @@ pub fn show_ops(doc: &Document, level: ShowLevel, kind: TextKind, show: Option<&
 }
 
 /// The transaction label of a `showtext` change (`Hide tag -X01`, `Show tag`, `Reset tag`).
-pub fn show_label(doc: &Document, level: ShowLevel, kind: TextKind, show: Option<&str>) -> String {
-    let verb = match show.map(Shown::from_input) {
-        Some(Some(Shown::Off)) => "Hide",
+pub fn show_label(doc: &Document, level: ShowLevel, kind: ShownText, show: Option<ShowAs>) -> String {
+    let verb = match show {
+        Some(ShowAs::No) => "Hide",
         Some(_) => "Show",
         None => "Reset",
     };

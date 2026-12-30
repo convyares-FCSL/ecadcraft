@@ -230,18 +230,7 @@ fn tab_title(h: &Harness<'static, App>) -> String {
 }
 
 pub(crate) fn click(h: &mut Harness<'static, App>, label: &str) {
-    // The panels' tabs (View ▸ Panels on the ribbon) and the inspector's Checks tab.
-    let tab = match label {
-        project_panel::PAGES_TAB => Some(LeftTab::Pages),
-        project_panel::DEVICES_TAB => Some(LeftTab::Devices),
-        ecad_app::history::panel::HISTORY_TAB => Some(LeftTab::History),
-        _ => None,
-    };
-    if let Some(tab) = tab {
-        if !h.state().card_is_open(ecad_app::shell::cards::Card::of_left(tab)) {
-            h.state_mut().set_left_tab(tab);
-        }
-    } else if label == ecad_app::checks::panel::CHECKS_TAB {
+    if label == ecad_app::checks::panel::CHECKS_TAB {
         // The bottom bar's Checks counter opens the Checks screen.
         if !h.state().checks_shown() {
             h.get_by_label_contains(ecad_app::shell::title_bar::CHECKS_PILL).click();
@@ -252,10 +241,18 @@ pub(crate) fn click(h: &mut Harness<'static, App>, label: &str) {
     h.run_steps(3);
 }
 
+/// Open the panel of `tab`, if it is not open.
+pub(crate) fn open_panel(h: &mut Harness<'static, App>, tab: LeftTab) {
+    if !h.state().card_is_open(ecad_app::shell::cards::Card::of_left(tab)) {
+        h.state_mut().set_left_tab(tab);
+    }
+    h.run_steps(3);
+}
+
 /// Close the first open navigation card from its "…" menu.
 pub(crate) fn close_left_card(h: &mut Harness<'static, App>) {
     let Some(tab) = LeftTab::ALL.into_iter().find(|t| h.state().card_is_open(ecad_app::shell::cards::Card::of_left(*t))) else { return };
-    let name = tab.label();
+    let name = ecad_app::shell::cards::Card::of_left(tab).name();
     click(h, &format!("{name} card menu"));
     click(h, "Close");
 }
@@ -412,42 +409,33 @@ fn the_project_panel_lists_switches_edits_and_follows_the_project() {
     key(&mut h, Key::ArrowDown, Modifiers::NONE);
     let panel = take(&h, &deltas, "016-panel.png");
 
-    // B: New page (the panel's +, as the New Page tool) opens the name box prefilled with the
-    // next number; Cancel writes nothing; Enter records exactly `newpage`'s transaction and shows
-    // the page at once.
+    // B: New page opens its box with the next number; Cancel writes nothing; Enter records exactly
+    // `newpage`'s transaction and shows the page at once.
     let before = head(&mut h);
     click(&mut h, project_panel::NEW_PAGE);
-    assert_eq!(h.state().dialogs.name_box.as_ref().map(|b| b.text.as_str()), Some("4"), "prefilled");
+    assert_eq!(h.state().dialogs.new_page.as_ref().map(|b| b.number.as_str()), Some("4"), "prefilled");
     click(&mut h, "Cancel");
-    assert!(h.state().dialogs.name_box.is_none() && head(&mut h) == before, "Cancel does nothing");
+    assert!(h.state().dialogs.new_page.is_none() && head(&mut h) == before, "Cancel does nothing");
     h.get_by_label("Page 1: Supply").click_secondary();
     h.run_steps(3);
-    {
-        // The slot inside the wheel (the Pages tab has a New page button too).
-        let c = h.state().shell.tools.wheel.as_ref().map(|w| w.widget.center).expect("the row's wheel");
-        h.get_all_by_label("New page")
-            .find(|n| (n.rect().center() - c).length() <= ecad_widgets::tokens::wheel::OUTER_RADIUS)
-            .expect("its slot")
-            .click();
-    }
-    h.run_steps(3);
-    assert_eq!(h.state().dialogs.name_box.as_ref().map(|b| b.text.as_str()), Some("4"), "the row wheel's New page too");
+    click(&mut h, "New page here");
+    assert_eq!(h.state().dialogs.new_page.as_ref().map(|b| b.number.as_str()), Some("4"), "the row menu's New page here too");
     key(&mut h, Key::Enter, Modifiers::NONE);
-    assert!(h.state().dialogs.name_box.is_none());
+    assert!(h.state().dialogs.new_page.is_none());
     assert_eq!(head(&mut h), before + 1, "one transaction");
     let (label, ops) = last_ops(&mut h);
-    assert_eq!(label, "New page");
-    assert!(matches!(ops.as_slice(), [Op::AddPage { page, index: 3, .. }] if page.title == "4"), "{ops:?}");
+    assert_eq!(label, "New page: 4");
+    assert!(matches!(ops.as_slice(), [Op::AddPage { page, index: 3, .. }] if page.title == "Schematic"), "{ops:?}");
     let new = active(&mut h).unwrap();
     assert_eq!(new, doc(&mut h).page_order()[3], "the new page is shown at once");
     assert!(h.state().cad.cmd.buffer.is_empty() && h.state().cad.session.running.is_none(), "Enter stayed in the box");
     // `u` removes it (the panel follows), redo brings it back.
     ok(&mut h, "u");
     h.run_steps(2);
-    assert!(h.query_by_label("Page 4: 4").is_none(), "the panel follows undo");
+    assert!(h.query_by_label("Page 4: Schematic").is_none(), "the panel follows undo");
     ok(&mut h, "redo");
     h.run_steps(2);
-    assert!(h.query_by_label("Page 4: 4").is_some(), "and redo");
+    assert!(h.query_by_label("Page 4: Schematic").is_some(), "and redo");
     assert_eq!(active(&mut h), Some(new));
 
     // B: rename by double-click, type, Enter: exactly `renamepage`'s ops.
@@ -467,7 +455,7 @@ fn the_project_panel_lists_switches_edits_and_follows_the_project() {
     key(&mut h, Key::Enter, Modifiers::NONE);
     assert_eq!(head(&mut h), before + 1, "one transaction");
     let (label, ops) = last_ops(&mut h);
-    assert_eq!(label, "Rename page");
+    assert_eq!(label, "Rename page: 3");
     assert!(matches!(ops.as_slice(), [Op::ModifyPage { id, after, .. }] if *id == spare && after.title == "Spare 2"), "{ops:?}");
     assert!(h.query_by_label("Page 3: Spare 2").is_some());
     ok(&mut h, "u");
@@ -510,9 +498,9 @@ fn the_project_panel_lists_switches_edits_and_follows_the_project() {
     h.run_steps(3);
     assert_eq!(head(&mut h), before + 1, "one transaction");
     let (label, ops) = last_ops(&mut h);
-    assert_eq!(label, "Move page");
+    assert_eq!(label, "Move page: 3");
     assert!(matches!(ops.as_slice(), [Op::RemovePage { id, index: 2, .. }, Op::AddPage { index: 0, .. }] if *id == spare), "{ops:?}");
-    assert_eq!(titles(&mut h), ["Spare", "Supply", "Field", "4"]);
+    assert_eq!(titles(&mut h), ["Spare", "Supply", "Field", "Schematic"]);
     // Page numbers are stored: the move changes no reference text.
     let texts: Vec<String> = ecad_electrical::references::cables::markers_on_page(&doc(&mut h), supply, &ecad_engine::styles::draw::LOOK)
         .into_iter()
@@ -524,9 +512,9 @@ fn the_project_panel_lists_switches_edits_and_follows_the_project() {
     let before = head(&mut h);
     key(&mut h, Key::ArrowDown, Modifiers::ALT);
     assert_eq!(head(&mut h), before + 1);
-    assert_eq!(titles(&mut h), ["Supply", "Spare", "Field", "4"]);
+    assert_eq!(titles(&mut h), ["Supply", "Spare", "Field", "Schematic"]);
     key(&mut h, Key::ArrowDown, Modifiers::ALT);
-    assert_eq!(titles(&mut h), ["Supply", "Field", "Spare", "4"], "Alt+Down again: the cursor follows the row");
+    assert_eq!(titles(&mut h), ["Supply", "Field", "Spare", "Schematic"], "Alt+Down again: the cursor follows the row");
 
     // C: a page change typed in the command window shows in the panel the next frame.
     ok(&mut h, &format!(r#"renamepage {{"page":"{}","title":"Field (typed)"}}"#, field.hex()));
@@ -548,7 +536,7 @@ fn the_project_panel_lists_switches_edits_and_follows_the_project() {
     ok(&mut h, "redo");
     assert_eq!(active(&mut h), Some(field), "redo: Field stays");
     // Undo of `newpage` while its page is active: the page before it becomes active.
-    click(&mut h, "Page 4: 4");
+    click(&mut h, "Page 4: Schematic");
     let four = active(&mut h);
     ok(&mut h, r#"newpage {"title":"5"}"#);
     ok(&mut h, "u");
@@ -880,7 +868,7 @@ fn devices_tab_edits_a_property_in_one_transaction() {
     let (coil, ..) = devices_fixture(&mut h);
     click(&mut h, "Device -K01: Contactor / relay coil");
     let before = head(&mut h);
-    h.get_by_label("Description field").click();
+    crate::common::get_by_key(&h, "ecad.props.device.description").click();
     h.run_steps(2);
     h.event(Event::Key { key: Key::A, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::COMMAND });
     h.event(Event::Text("Main contactor".into()));
@@ -889,7 +877,7 @@ fn devices_tab_edits_a_property_in_one_transaction() {
     h.run_steps(2);
     assert_eq!(head(&mut h), before + 1, "one transaction");
     let (label, ops) = last_ops(&mut h);
-    assert_eq!(label, "Set property");
+    assert_eq!(label, "Set property: -K01");
     assert!(matches!(ops.as_slice(), [Op::ModifyDevice { after, .. }] if after.get("description") == Some("Main contactor")), "{ops:?}");
     assert!(h.query_by_label("Device -K01: Main contactor").is_some(), "the list follows");
     assert!(h.state().cad.cmd.buffer.is_empty() && h.state().cad.session.running.is_none(), "Enter stayed in the field");
@@ -968,8 +956,8 @@ fn devices_tab_refreshes_only_the_devices_a_change_touches() {
     assert_eq!(h.state().panel.devices.list.rebuilds, rebuilds, "never rebuilt whole while shown");
 
     // Hidden, then shown again: rebuilt once.
-    click(&mut h, project_panel::PAGES_TAB);
-    click(&mut h, project_panel::DEVICES_TAB);
+    crate::pages::project_panel::open_panel(&mut h, ecad_app::shell::LeftTab::Pages);
+    crate::pages::project_panel::open_panel(&mut h, ecad_app::shell::LeftTab::Devices);
     assert_eq!(h.state().panel.devices.list.rebuilds, rebuilds + 1);
 }
 
@@ -1020,7 +1008,8 @@ fn the_developer_section_hosts_the_command_the_debugger_and_inspect() {
     let mut h = build(new_app(), Some(deltas.clone()));
     assert!(h.query_by_label("ECAD Dev").is_none(), "no ECAD Dev tab");
     assert!(h.query_by_label(ecad_app::developer::FIELD).is_none(), "folded by default");
-    // The Developer section is the Text panel's Commands tab (Ctrl+/).
+    // The Developer section is the Text panel's Commands tab (Ctrl+/). Agent is off, so it has the column's room.
+    h.state_mut().set_card_on(ecad_app::shell::cards::Card::Agent, false);
     h.state_mut().toggle_text_panel();
     h.run_steps(3);
     assert!(h.state().developer.open);

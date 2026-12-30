@@ -37,13 +37,13 @@ fn terminal_strip_commands_through_execute() {
     let t = c.exec("place", json!({"symbol": "terminal_block", "at": [100, 170]}));
     assert!(t["split"].is_object(), "{t}");
     let (label, ops) = last_by_agent(&mut c);
-    assert_eq!(label, "Place terminal block");
+    assert_eq!(label, "Place terminal block: -X01");
     assert!(ops.iter().any(|o| matches!(o, Op::CreateWire { .. })));
     let strip = hex(&t, "device");
     // Place Terminals on the other two.
     let f = c.exec("terminalblocks", json!({"strip": strip, "from": [110, 170], "to": [150, 170]}));
     assert_eq!(f["message"], "Placed -X01:2\u{2026}3 on 2 wires.", "{f}");
-    assert_eq!(last_by_agent(&mut c).0, "Place terminals");
+    assert_eq!(last_by_agent(&mut c).0, "Place terminals: -X01");
     let terms: Vec<String> = f["connection_points"].as_array().unwrap().iter().map(|x| hex(x, "connection_point")).collect();
     // A bridge.
     let b = c.exec("bridge", json!({"from": terms[0], "to": terms[1]}));
@@ -76,7 +76,7 @@ fn terminal_strip_commands_through_execute() {
     // A terminal plan page.
     let page = c.exec("newpage", json!({"generated": "terminal_blocks", "strip": strip}));
     assert!(page["page"].is_string(), "{page}");
-    assert_eq!(last_by_agent(&mut c).0, "New page");
+    assert_eq!(last_by_agent(&mut c).0, "New page: 2");
     // The reads record nothing.
     let n = c.log().len();
     let plan = c.exec("stripplan", json!({}));

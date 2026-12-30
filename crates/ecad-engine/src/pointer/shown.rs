@@ -29,8 +29,6 @@ pub(crate) fn specs() -> Vec<CommandSpec> {
     vec![CommandSpec::new("showonpage", "Show on the Page", typed::<Showonpage>).noundo()]
 }
 
-const NO_WIRE: &str = "Select a wire of the potential first.";
-const NO_POTENTIAL: &str = "This wire carries no potential.";
 const NO_DEVICE: &str = "Select a symbol of the device first.";
 
 /// What is picked out over the pages.
@@ -50,6 +48,30 @@ impl Shown {
             Shown::Symbols(_) => What::Symbols,
         }
     }
+}
+
+/// Why no potential is picked.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum NoPotential {
+    #[error("Select a wire of the potential first.")]
+    NoWire,
+    #[error("This wire carries no potential.")]
+    NotSet,
+}
+
+/// The potential of the first line or wire of `selection` on `page`: what [`What::Potential`] picks out.
+///
+/// # Errors
+/// No line or wire is selected, or it carries no potential.
+pub fn potential_picked(p: &Project, page: Option<PageId>, selection: &[Handle]) -> Result<String, NoPotential> {
+    let doc = p.ledger.document();
+    let line = |h: &Handle| match subject_of(p, page?, *h)? {
+        Subject::Route(r) => Some(r),
+        Subject::Wire(w) => routes_of_wire(doc, w).first().copied(),
+        _ => None,
+    };
+    let route = selection.iter().take(crate::commands::MAX_HANDLES).find_map(line).ok_or(NoPotential::NoWire)?;
+    line_potential(doc, route).ok_or(NoPotential::NotSet)
 }
 
 /// Which kind of thing to pick out.
@@ -122,14 +144,7 @@ impl Command for Showonpage {
                 What::OpenEnds => Some(Shown::OpenEnds),
                 What::Potential => Some(Shown::Potential(match &params.potential {
                     Some(n) => n.trim().to_owned(),
-                    None => {
-                        let route = match subject() {
-                            Some(Subject::Route(r)) => r,
-                            Some(Subject::Wire(w)) => routes_of_wire(doc, w).first().copied().ok_or_else(|| CmdError::refused(NO_WIRE))?,
-                            _ => return Err(CmdError::refused(NO_WIRE)),
-                        };
-                        line_potential(doc, route).ok_or_else(|| CmdError::refused(NO_POTENTIAL))?
-                    }
+                    None => potential_picked(p, here, &selection).map_err(|why| CmdError::refused(why.to_string()))?,
                 })),
                 What::Symbols => Some(Shown::Symbols(match (params.device, subject()) {
                     (Some(d), _) if doc.devices().contains_key(&d) => d,

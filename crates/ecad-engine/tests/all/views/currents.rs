@@ -4,21 +4,24 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
+use ecad_electrical::circuits::kept::Kept;
 use ecad_electrical::circuits::load::NetLoads;
-use ecad_electrical::circuits::{load_tree, power_checks};
+use ecad_electrical::circuits::{RatedSubject, load_tree, power_checks};
 use ecad_electrical::dev::{Counted, counted, worked_out};
 use ecad_electrical::views::{EngineInputs, Pending, Views};
 use ecad_model::connectivity::supply::Supply;
-use ecad_model::connectivity::wiring::default_potential_id;
+use ecad_model::connectivity::wiring::{PotentialDef, PotentialKind, default_potential_id};
 use ecad_model::document::book::Place;
 use ecad_model::document::project::DesignationEntry;
 use ecad_model::geometry::units::{Amps, Celsius, MilliAmps, Percent, Volts, Watts};
+use ecad_model::naming::tag::TagState;
 use ecad_model::objects::devices::{
     Breaker, Control, Load, Motor, MotorKind, Operator, OperatorKind, Output, PowerSupply, Protection, Psu, Sensing, Sensor, Switching,
 };
+use ecad_model::objects::loose_part::Qty;
 use ecad_model::objects::panel::{Size2, Size3};
 use ecad_model::objects::plc::{PlcNode, PlcSlot, PlcType};
-use ecad_model::objects::power::{EnclosureHeat, HeatTransfer};
+use ecad_model::objects::power::{Derating, EnclosureHeat, HeatTransfer};
 use ecad_model::*;
 use serde_json::json;
 
@@ -32,6 +35,8 @@ struct P {
     ledger: Ledger,
     views: Views,
     last: u128,
+    /// The length each wire is drawn with: one that has it is rated, with its volt drop.
+    length: Option<Qty>,
 }
 
 type Points = Vec<ConnectionPointId>;
@@ -65,7 +70,7 @@ impl P {
         ecad_model::document::ledger::set_verify_every(1_000_000);
         let look = Arc::new(ecad_drawing_style::text::fonts::FontLook(ecad_model::look::FixedWidth));
         let views = Views::new(EngineInputs { lost_images: Arc::default(), look, registry: &ecad_drawing_style::REGISTRY });
-        let mut p = P { ledger: Ledger::new(7), views, last: 0 };
+        let mut p = P { ledger: Ledger::new(7), views, last: 0, length: None };
         let before = p.doc().settings().clone();
         let mut after = before.clone();
         for row in &mut after.wiring.potentials {
@@ -130,8 +135,19 @@ impl P {
 
     fn made(&mut self, device_type: DeviceType, points: &[(&str, Option<PointRole>)]) -> (DeviceId, Points, Vec<Op>) {
         let id = DeviceId(self.id());
-        let mut ops = vec![Op::CreateDevice { id, device: Device { device_type, ..Device::default() } }];
-        let mut on = Vec::new();
+        let (on, points) = self.points(id, points);
+        (id, on, [vec![Op::CreateDevice { id, device: Device { device_type, ..Device::default() } }], points].concat())
+    }
+
+    /// The coil's points put on relay `id`.
+    fn with_coil(&mut self, id: DeviceId) -> Points {
+        let (on, ops) = self.points(id, &[("A1", None), ("A2", None)]);
+        self.edit(ops);
+        on
+    }
+
+    fn points(&mut self, id: DeviceId, points: &[(&str, Option<PointRole>)]) -> (Points, Vec<Op>) {
+        let (mut on, mut ops) = (Vec::new(), Vec::new());
         for (label, role) in points {
             on.push(ConnectionPointId(self.id()));
             let point = ConnectionPoint {
@@ -145,10 +161,11 @@ impl P {
                 role: *role,
                 heading: None,
                 seat: None,
+                test_pulse: None,
             };
             ops.push(Op::AddConnectionPoint { id: *on.last().unwrap(), connection_point: point });
         }
-        (id, on, ops)
+        (on, ops)
     }
 
     fn device(&mut self, device_type: DeviceType, points: &[(&str, Option<PointRole>)]) -> (DeviceId, Points) {
@@ -175,7 +192,13 @@ impl P {
 
     fn drawn(&mut self, a: ConnectionPointId, b: ConnectionPointId, on: Option<&str>) -> (WireId, Op) {
         let (id, conductor) = (WireId(self.id()), ConductorId(self.id()));
-        (id, Op::CreateWire { id, wire: Wire { potential: on.map(default_potential_id), ..Wire::new(NetId(1), conductor, a, b) } })
+        (
+            id,
+            Op::CreateWire {
+                id,
+                wire: Wire { potential: on.map(default_potential_id), length: self.length, ..Wire::new(NetId(1), conductor, a, b) },
+            },
+        )
     }
 
     fn deleted(&self, id: WireId) -> Op {
@@ -259,6 +282,12 @@ impl P {
         let kinds: Vec<_> = rows.iter().map(|c| c.kind).collect();
         let kept = self.views.kept_checks().unwrap().rows().filter(|c| kinds.contains(&c.kind)).cloned().collect();
         assert_eq!(said(kept), said(rows), "{what}: the rows of Power and Heat");
+        let fresh = Kept::build(self.ledger.document()).results;
+        let kept = &self.views.rating(self.ledger.document()).results;
+        assert_eq!(kept.len(), fresh.len(), "{what}: the wires rated");
+        for (s, r) in &fresh {
+            assert_eq!(kept.get(s), Some(r), "{what}: the rating of {s:?}");
+        }
     }
 }
 
@@ -342,8 +371,34 @@ fn an_edit_of_a_device_or_a_wire_works_out_the_circuits_it_reaches_alone() {
     }
 }
 
+/// The wire of a potential changed reads and rates its own wires again and those it feeds past a breaker, however many
+/// others there are; no net is looked through for what feeds it.
+#[test]
+fn the_wire_of_a_potential_changed_reaches_its_own_wires_alone() {
+    let of = |n: usize| {
+        let mut p = P::empty();
+        p.length = Some(Qty(3000));
+        p.supply(n);
+        p.views.checks(p.ledger.document(), 1e-6);
+        let before = p.doc().settings().clone();
+        let mut after = before.clone();
+        for row in after.wiring.potentials.iter_mut().filter(|row| row.name.as_str() == "L1") {
+            row.smallest_size = ecad_model::objects::wire::WireSize::parse("4");
+            row.look.line_weight = Some(ecad_model::geometry::units::Mm(0.5));
+        }
+        let was = p.views.work();
+        p.edit(vec![Op::SetProjectSettings { before, after }]);
+        let work = p.views.work() - was;
+        p.check("L1 has another wire");
+        work
+    };
+    let (few, many) = (of(4), of(40));
+    assert_eq!(few, many, "as much among 11 devices as among 83");
+    assert_eq!((few.rated, few.fed), (2, 0), "the wire on L1 and the one past its breaker: {few:?}");
+}
+
 /// What is read for the power and the currents, and by what name it is said.
-const READ: [(Counted, &str); 7] = [
+const READ: [(Counted, &str); 8] = [
     (Counted::Source, "sources"),
     (Counted::Net, "nets"),
     (Counted::Device, "devices"),
@@ -351,10 +406,11 @@ const READ: [(Counted, &str); 7] = [
     (Counted::Point, "points"),
     (Counted::Return, "nets on the way back"),
     (Counted::Enclosed, "devices of an enclosure"),
+    (Counted::PowerRows, "devices and enclosures for their rows"),
 ];
 
 /// What each edit of a device or a wire reads, by name, in a project of `devices`.
-fn read_by_each(devices: usize) -> Vec<(&'static str, [u64; 7])> {
+fn read_by_each(devices: usize) -> Vec<(&'static str, [u64; READ.len()])> {
     let mut p = P::areas(devices / 11);
     for (what, name) in READ {
         assert!(counted(what) > 0, "the whole project worked out reads {name}");
@@ -536,9 +592,8 @@ fn any_edit(p: &mut P, rng: &mut Rng) -> Option<Vec<Op>> {
         }
         4 | 5 => {
             let (a, b) = (points[rng.below(points.len())], points[rng.below(points.len())]);
-            let on = [None, None, Some("24V"), Some("0V"), Some("L1")][rng.below(5)].map(default_potential_id);
-            let (id, conductor) = (WireId(p.id()), ConductorId(p.id()));
-            (a != b).then(|| vec![Op::CreateWire { id, wire: Wire { potential: on, ..Wire::new(NetId(1), conductor, a, b) } }])
+            let on = [None, None, Some("24V"), Some("0V"), Some("L1")][rng.below(5)];
+            (a != b).then(|| vec![p.drawn(a, b, on).1])
         }
         6 => {
             let id = wires[rng.below(wires.len())];
@@ -556,11 +611,15 @@ fn any_edit(p: &mut P, rng: &mut Rng) -> Option<Vec<Op>> {
         }
         _ => {
             let id = devices[rng.below(devices.len())];
-            let (what, a, b, i) = (rng.below(5), amps(rng), amps(rng), rng.below(9));
+            let (what, a, b, i) = (rng.below(8), amps(rng), amps(rng), rng.below(9));
+            let places: Vec<LocationId> = doc.enclosures().values().map(|e| e.location).collect();
             Some(vec![p.change(id, |d| match (what, &mut d.device_type) {
                 (0, _) => d.description = Some(format!("Text {i}").parse().unwrap()),
                 (1, _) => d.datasheet.power.current_drawn = a,
                 (2, _) => (d.datasheet.power.inrush, d.datasheet.power.boost) = (a, b),
+                (5, _) => d.datasheet.power.derating = a.map(|_| Derating { from: Celsius(20.0 + i as f64), slope: Percent(2.5) }),
+                (6, _) => d.location = Place::manual(places.get(i).copied()),
+                (7, _) => *d = d.with_tag(Some(&format!("-T{i}")), TagState::Fixed),
                 (_, DeviceType::Load(l)) => *l = drawing(i),
                 (_, DeviceType::Protection(Protection::Mcb(m))) => m.rated_current = a,
                 (_, DeviceType::PowerSupply(PowerSupply::Psu(s))) => (s.output_current, s.input_current) = (a, b),
@@ -582,6 +641,14 @@ fn many_edits(seed: u64, edits: usize) {
     } else {
         p.enclose(p.doc().devices().keys().copied().collect());
     }
+    if seed.is_multiple_of(3) {
+        let (object, key) = (ObjectRef::Project, "power.starts".to_string());
+        p.edit(vec![Op::SetProperty { object, key, before: None, after: Some("all".to_string()) }]);
+    }
+    p.length = Some(Qty(3_000));
+    let long = p.doc().wires().iter().map(|(id, w)| Op::ModifyWire { id: *id, before: w.clone(), after: Wire { length: p.length, ..w.clone() } });
+    let long = long.collect();
+    p.edit(long);
     p.check("as built");
     let mut undone = 0;
     for i in 0..edits {
@@ -606,12 +673,146 @@ fn what_is_kept_is_what_the_whole_project_gives_after_any_edit_and_undo() {
     }
 }
 
+/// A lamp behind a breaker of its own on `on`, with the wire to the lamp and the breaker's points.
+fn behind_a_breaker(p: &mut P, on: &str) -> (DeviceId, Points, Points, WireId) {
+    let from = p.device(DeviceType::General, &[("1", None)]).1[0];
+    let ((breaker, q), (_, x)) = (p.breaker(2.0), p.load(0));
+    p.wire(from, q[0], Some(on));
+    let past = p.wire(q[1], x[0], None);
+    (breaker, q, x, past)
+}
+
+/// A wire past a breaker reads its supply through it, where its own trace does not go: a second potential joined to the
+/// first there, and the breaker's sides told otherwise, reach it.
+#[test]
+fn a_wire_past_a_breaker_follows_what_its_supply_is_read_through() {
+    let mut p = P::new(1);
+    p.length = Some(Qty(3_000));
+    let (breaker, q, _, _) = behind_a_breaker(&mut p, "24V");
+    p.check("as drawn");
+    let other = p.device(DeviceType::General, &[("1", None)]).1[0];
+    p.wire(other, q[0], Some("L1"));
+    p.check("24V joined to L1 before the breaker");
+    p.undo();
+    p.check("undone");
+    let (line, load) = (p.point(breaker, "1"), p.point(breaker, "2"));
+    let ops = vec![p.with_role(line, None)];
+    p.edit(ops);
+    p.check("the line side told no more");
+    let ops = vec![p.with_role(load, None)];
+    p.edit(ops);
+    p.check("nor the load side");
+    p.undo();
+    p.undo();
+    p.check("both undone");
+}
+
+/// A wire fed by two potentials takes its wire from neither, whichever they are; its supply still changes with them.
+#[test]
+fn a_wire_fed_by_two_potentials_follows_either() {
+    let mut p = P::new(1);
+    p.length = Some(Qty(3_000));
+    let (_, near, x, past) = behind_a_breaker(&mut p, "24V");
+    let (_, _, y, _) = behind_a_breaker(&mut p, "L1");
+    p.wire(x[0], y[0], None);
+    p.check("fed by both");
+    let drop = |p: &mut P| p.views.rating(p.ledger.document()).results[&RatedSubject::Wire(past)].voltdrop.clone();
+    let was = drop(&mut p);
+    let wire = p.wires_at(near[0])[0];
+    let before = p.doc().wires()[&wire].clone();
+    let after = Wire { potential: Some(default_potential_id("0V")), ..before.clone() };
+    p.edit(vec![Op::ModifyWire { id: wire, before, after }]);
+    p.check("one of them another potential");
+    assert_ne!(drop(&mut p), was, "its supply is another");
+    p.undo();
+    p.check("undone");
+}
+
 #[test]
 #[ignore = "slow: 60 seeds of 120 edits, each held against the project worked out whole, about 2 minutes"]
 fn what_is_kept_is_what_the_whole_project_gives_over_many_seeds() {
     for seed in 1..=60 {
         many_edits(seed * 0x9e37_79b9, 120);
     }
+}
+
+/// The Power rows, as they read.
+fn power_rows(p: &P, kind: ecad_electrical::checks::Kind) -> Vec<String> {
+    p.views.kept_checks().unwrap().rows().filter(|c| c.kind == kind).map(|c| c.what()).collect()
+}
+
+#[test]
+fn a_source_follows_what_warms_the_place_it_is_in() {
+    use ecad_electrical::checks::Kind::PowerOver;
+    let mut p = P::areas(2);
+    let is_supply = |d: &Device| matches!(d.device_type, DeviceType::PowerSupply(_));
+    let supply = p.doc().devices().iter().find(|(_, d)| is_supply(d)).map(|(c, _)| *c).unwrap();
+    let derating = Some(Derating { from: Celsius(40.0), slope: Percent(5.0) });
+    let op = p.change(supply, |d| d.datasheet.power.derating = derating);
+    p.edit(vec![op]);
+    p.check("a supply that is derated above 40 °C");
+    assert_eq!(power_rows(&p, PowerOver), Vec::<String>::new());
+    let at = p.doc().devices()[&supply].location;
+    let (heater, _, mut ops) = p.made(DeviceType::General, &[]);
+    if let Some(Op::CreateDevice { device, .. }) = ops.first_mut() {
+        device.location = at;
+        device.datasheet.power.heat_loss = Some(Watts(100.0));
+    }
+    p.edit(ops);
+    p.check("a device of 100 W put in with it");
+    assert_eq!(power_rows(&p, PowerOver).len(), 1, "it gives nothing in {:?}", at);
+    let op = p.change(heater, |d| d.location = Place::manual(None));
+    p.edit(vec![op]);
+    p.check("the device taken out of the enclosure");
+    assert_eq!(power_rows(&p, PowerOver), Vec::<String>::new());
+    let aid = Aid::Box(LocationBox { location: at.id(), panel_temperature: Some(Celsius(70.0)), ..LocationBox::default() });
+    let id = AidId(p.id());
+    p.edit(vec![Op::CreateAid { id, aid }]);
+    p.check("a location box of 70 °C");
+    assert_eq!(power_rows(&p, PowerOver).len(), 1);
+    p.undo();
+    p.check("the box undone");
+    assert_eq!(power_rows(&p, PowerOver), Vec::<String>::new());
+}
+
+#[test]
+fn a_load_names_the_sources_that_feed_it_as_they_are_called_now() {
+    use ecad_electrical::checks::Kind::PowerTwoSources;
+    let mut p = P::new(2);
+    let of = |p: &P, is: fn(&DeviceType) -> bool| -> Vec<DeviceId> {
+        p.doc().devices().iter().filter(|(_, d)| is(&d.device_type)).map(|(c, _)| *c).collect()
+    };
+    let breakers = of(&p, |t| matches!(t, DeviceType::Protection(_)));
+    let load = of(&p, |t| matches!(t, DeviceType::Load(_)))[0];
+    let (from, to) = (p.point(breakers[2], "2"), p.point(load, "X1"));
+    p.wire(from, to, None);
+    for name in ["-Q7", "-Q8"] {
+        let op = p.change(breakers[2], |d| *d = d.with_tag(Some(name), TagState::Fixed));
+        p.edit(vec![op]);
+        p.check(name);
+        let rows = power_rows(&p, PowerTwoSources);
+        assert!(!rows.is_empty() && rows.iter().all(|r| r.contains(name)), "{name}: {rows:?}");
+    }
+}
+
+#[test]
+fn a_list_is_told_the_devices_that_draw_another_current_since_it_was_read() {
+    let mut p = P::new(4);
+    let load = p.doc().devices().iter().find(|(_, d)| matches!(d.device_type, DeviceType::Load(_))).map(|(c, _)| *c).unwrap();
+    let first = p.views.kept_power().unwrap().drawn_now();
+    assert_eq!(p.views.kept_power().unwrap().redrawn_since(first), Some(BTreeSet::new()));
+    let op = p.change(load, |d| d.description = Some("Pump".parse().unwrap()));
+    p.edit(vec![op]);
+    assert_eq!(p.views.kept_power().unwrap().drawn_now(), first, "a text draws nothing");
+    for i in 0..40 {
+        let op = p.change(load, |d| d.device_type = DeviceType::Load(Load { rated_current: Some(Amps(1.0 + i as f64)), ..Load::default() }));
+        p.edit(vec![op]);
+        if i == 1 {
+            let told = p.views.kept_power().unwrap().redrawn_since(first).expect("two edits ago");
+            assert!(told.contains(&load) && told.len() < p.doc().devices().len(), "{told:?}");
+        }
+    }
+    assert_eq!(p.views.kept_power().unwrap().redrawn_since(first), None, "too many edits ago: the list is read whole");
 }
 
 #[test]
@@ -689,4 +890,200 @@ fn drawing_and_wiring_a_device_by_command_works_out_its_own_circuit_alone() {
     println!("{few:?}\n{many:?}");
     assert_eq!(few, many, "as much beside 12 circuits as beside 3");
     assert!(few.iter().all(|(_, n)| *n > 0), "{few:?}");
+}
+
+/// A size or colour set on one wire, and given back, works out no device's current again, and the checks are as built new.
+#[test]
+fn a_wires_value_set_by_hand_and_given_back_works_out_no_current_again() {
+    // The debug build's own check of the kept views works everything out: not while counting.
+    ecad_model::document::ledger::set_verify_every(1_000_000);
+    let mut h = H::new(0x0255_0910);
+    for x in [20.0, 40.0, 60.0] {
+        h.run("place", json!({"symbol": "mcb1", "at": [x, 100.0]})).unwrap();
+        let lamp = h.run("place", json!({"symbol": "lamp", "at": [x, 40.0]})).unwrap()["device"].clone();
+        h.run("setprop", json!({"device": lamp, "key": "rating.current", "value": "2 A"})).unwrap();
+        h.wire_pp(&[(x, 95.0), (x, 45.0)]).unwrap();
+    }
+    h.run("checks", json!({})).unwrap();
+    let wire = h.doc().wires().keys().next().unwrap().hex();
+    for (key, value) in [("size", "6"), ("colours", "BK")] {
+        for value in [json!(value), json!(null)] {
+            let before = worked_out();
+            h.run("setprop", json!({"wire": wire, "key": key, "value": value})).unwrap();
+            h.cfg(|p| p.catch_up());
+            assert_eq!(worked_out() - before, 0, "{key} {value}");
+            h.checks_as_built(&format!("{key} {value}"));
+        }
+    }
+}
+
+/// A supply of 24 V, and past the device -K10 the potential 24V-S, with volts and no Fed by, on the breaker -Q05 and a load.
+struct Behind {
+    p: P,
+    /// 24V-S.
+    potential: PotentialId,
+    supply: DeviceId,
+    /// Where 24V comes to -K10.
+    lead_to: ConnectionPointId,
+    /// The wire on 24V-S, and the one past -Q05.
+    on: WireId,
+    past: WireId,
+}
+
+fn behind(relay: DeviceType, kind: PotentialKind) -> Behind {
+    let mut h = H::new(1);
+    h.rate_panel_wire("0.5", 6.0);
+    h.run("wiresize", json!({"wire_type": "Panel wire", "size": "0.5", "resistance": 20})).unwrap();
+    let (wire, panel) = (StyleCatalogue::Wire, StyleRef::Builtin("panel".into()));
+    let figures = ecad_model::registry::styles::record(&h.doc(), StyleLayer::Project, wire, &panel).unwrap().clone();
+    let mut p = P::empty();
+    p.length = Some(Qty(500_000));
+    p.edit(vec![Op::SetStyle { layer: StyleLayer::Project, catalogue: wire, id: panel, before: None, after: Some(figures) }]);
+    p.supply(2);
+    let behind = PotentialId(p.id());
+    let before = p.doc().settings().clone();
+    let mut after = before.clone();
+    let mut row = after.wiring.potential("24V").unwrap().clone();
+    (row.id, row.name, row.kind) = (behind, "24V-S".parse().unwrap(), Some(kind));
+    after.wiring.potentials.push(row);
+    p.edit(vec![Op::SetProjectSettings { before, after }]);
+    let supply = *p.doc().devices().iter().find(|(_, d)| matches!(d.device_type, DeviceType::PowerSupply(_))).unwrap().0;
+    let (k, on_relay) = p.device(relay, &[("13", None), ("14", None)]);
+    let ((breaker, q), (_, x)) = (p.breaker(2.0), p.load(0));
+    for (c, tag) in [(k, "-K10"), (breaker, "-Q05")] {
+        let op = p.change(c, |d| *d = d.with_tag(Some(tag), TagState::Fixed));
+        p.edit(vec![op]);
+    }
+    let (fed, Op::CreateWire { wire, .. }) = p.drawn(on_relay[1], q[0], None) else { unreachable!() };
+    p.edit(vec![Op::CreateWire { id: fed, wire: Wire { potential: Some(behind), ..wire } }]);
+    let past = p.wire(q[1], x[0], None);
+    let back = p.point(supply, "-");
+    p.wire(back, x[1], Some("0V"));
+    p.views.checks(p.ledger.document(), 1e-6);
+    Behind { p, potential: behind, supply, lead_to: on_relay[0], on: fed, past }
+}
+
+impl Behind {
+    /// Potential `name`, as `like` is.
+    fn potential_like(&mut self, like: &str, name: &str) -> PotentialId {
+        let id = PotentialId(self.p.id());
+        let before = self.p.doc().settings().clone();
+        let mut after = before.clone();
+        let row = after.wiring.potential(like).unwrap().clone();
+        after.wiring.potentials.push(PotentialDef { id, name: name.parse().unwrap(), ..row });
+        self.p.edit(vec![Op::SetProjectSettings { before, after }]);
+        id
+    }
+
+    /// The contact 13/14 of -K10 is drawn on a page, and its coil is on 24V.
+    fn contact_drawn(&mut self) {
+        let k = self.p.doc().connection_points()[&self.lead_to].device().unwrap();
+        let (page, rep) = (PageId(self.p.id()), RepresentationId(self.p.id()));
+        let at = ["13", "14"].map(|l| self.p.point(k, l)).into_iter().zip([Pt::new(0.0, 10.0), Pt::new(0.0, 0.0)]).collect();
+        let contact = Representation {
+            subject: Subject::Device(k),
+            page,
+            form: Form::Drawn,
+            role: Role::Part(PartRole::Contact),
+            items: Vec::new(),
+            connection_points: at,
+            texts: Default::default(),
+            description: None,
+            locked: false,
+        };
+        let coil = self.p.with_coil(k);
+        self.p.edit(vec![
+            Op::AddPage { id: page, page: Page::titled("Contacts").unwrap(), index: 0 },
+            Op::LinkRepresentation { id: rep, rep: contact },
+        ]);
+        let (rail, back) = (self.p.point(self.supply, "+"), self.p.point(self.supply, "-"));
+        self.p.wire(rail, coil[0], Some("24V"));
+        self.p.wire(back, coil[1], Some("0V"));
+    }
+
+    /// What Checks and the load list say, whether the way to the supply is not known, and the kept rows of the volt drop. The
+    /// wires take what 24V-S says, however it is fed.
+    fn says(&mut self, what: &str) -> (Vec<String>, Vec<String>, bool) {
+        use ecad_electrical::checks::{Check, Kind};
+        use ecad_electrical::styles::wire::{WireDraws, WireFrom};
+        let Behind { p, potential, on, past, .. } = self;
+        let draws = WireDraws::new(p.doc());
+        let from = [*on, *past].map(|w| draws.given(p.doc(), w));
+        assert_eq!(from, [Some(WireFrom::Potential(*potential)), Some(WireFrom::FedBy(*potential))], "{what}");
+        p.check(what);
+        let tree = load_tree::tree(p.doc());
+        let list = ecad_electrical::circuits::power_command::unreached_rows(p.doc(), &tree);
+        let list: Vec<String> = list.into_iter().map(|r| format!("{} {}", r.device, r.why.unwrap_or_default())).collect();
+        let drop = p.views.from_supply(p.ledger.document(), ecad_electrical::circuits::RatedSubject::Wire(*past)).unwrap();
+        let look = Arc::new(ecad_drawing_style::text::fonts::FontLook(ecad_model::look::FixedWidth));
+        let mut fresh = Views::new(EngineInputs { lost_images: Arc::default(), look, registry: &ecad_drawing_style::REGISTRY });
+        fresh.checks(p.ledger.document(), 1e-6);
+        let drops = |v: &Views| -> Vec<String> {
+            let of = |c: &&Check| c.kind == Kind::VoltdropLoad;
+            v.kept_checks().unwrap().rows().filter(of).map(|c| c.said.english()).collect()
+        };
+        assert_eq!(drops(&p.views), drops(&fresh), "{what}: the rows of the volt drop");
+        assert!(drops(&fresh).len() == 3, "{what}: {:?}", drops(&fresh));
+        (power_rows(p, Kind::PowerPotentialUnfed), list, drop.missing.way)
+    }
+}
+
+/// With nothing drawn to the safety relay a supply comes in there; once 24V is, 24V-S is no source: the load list and Checks
+/// both say that the breaker behind it is on no supply, and the volt drop there is at least what is known. With its Fed by set
+/// it is on that supply.
+#[test]
+fn a_potential_something_drawn_leads_to_is_no_source() {
+    let mut b = behind(DeviceType::General, PotentialKind::Safety);
+    assert_eq!(b.says("nothing drawn to it"), (vec![], vec![], false), "the supply comes in there");
+    let rail = b.p.point(b.supply, "+");
+    let lead = b.p.wire(rail, b.lead_to, Some("24V"));
+    let not_fed =
+        (vec!["24V-S: 1 net reaches no supply; set Fed by".to_string()], vec!["-Q05 on 24V-S, which no one supply gives".to_string()], true);
+    assert_eq!(b.says("24V drawn to it"), not_fed);
+    let before = b.p.doc().settings().clone();
+    let mut after = before.clone();
+    after.wiring.potentials.iter_mut().filter(|r| r.id == b.potential).for_each(|r| r.fed_by = Some(b.supply));
+    b.p.edit(vec![Op::SetProjectSettings { before, after }]);
+    assert_eq!(b.says("its Fed by set"), (vec![], vec![], true), "on that supply, by a way that is not drawn");
+    b.p.undo();
+    assert_eq!(b.says("undone"), not_fed);
+    let op = b.p.deleted(lead);
+    b.p.edit(vec![op]);
+    assert_eq!(b.says("24V drawn to it no more"), (vec![], vec![], false));
+}
+
+/// A contact is followed, a switch's and a relay's, so 24V-S behind it is on the supply of 24V: no row, the whole way known,
+/// its load is one of the supply's, and the relay is no load there. Its wires still take what 24V-S says. Behind a contact that
+/// a safety relay leads to it is on no supply, as what the safety relay gives is not known.
+#[test]
+fn a_control_potential_behind_a_contact_is_on_the_supply_that_leads_there() {
+    let below = |b: &Behind| {
+        let tree = load_tree::tree(b.p.doc());
+        let of = tree.sources.iter().filter(|(k, _)| k.device == b.supply).map(|(_, (_, walk))| walk.branches.len());
+        of.sum::<usize>()
+    };
+    let known = (vec![], vec![], false);
+    for operator in [OperatorKind::Manual, OperatorKind::Coil] {
+        let mut b = behind(DeviceType::Switching(operator.empty()), PotentialKind::Control);
+        if operator == OperatorKind::Coil {
+            b.contact_drawn();
+        }
+        assert_eq!((b.says("nothing drawn to it"), below(&b)), (known.clone(), 2), "{operator:?}: the supply comes in there");
+        let rail = b.p.point(b.supply, "+");
+        let lead = b.p.wire(rail, b.lead_to, Some("24V"));
+        assert_eq!((b.says("24V drawn to it"), below(&b)), (known.clone(), 3), "{operator:?}: -Q05 is a branch of the supply");
+        let op = b.p.deleted(lead);
+        b.p.edit(vec![op]);
+        assert_eq!((b.says("24V drawn to it no more"), below(&b)), (known.clone(), 2), "{operator:?}");
+
+        let (_, safety) = b.p.device(DeviceType::General, &[("S1", None), ("S2", None)]);
+        let from_safety = b.potential_like("24V-S", "24V-R");
+        let (id, Op::CreateWire { wire, .. }) = b.p.drawn(safety[1], b.lead_to, None) else { unreachable!() };
+        b.p.edit(vec![Op::CreateWire { id, wire: Wire { potential: Some(from_safety), ..wire } }]);
+        assert_eq!(b.says("a safety relay before it"), known, "{operator:?}: the supply comes in there");
+        b.p.wire(rail, safety[0], Some("24V"));
+        let not_fed =
+            (vec!["24V-R: 1 net reaches no supply; set Fed by".to_string()], vec!["-Q05 on 24V-R, which no one supply gives".to_string()], true);
+        assert_eq!((b.says("24V drawn to the safety relay"), below(&b)), (not_fed, 2), "{operator:?}");
+    }
 }

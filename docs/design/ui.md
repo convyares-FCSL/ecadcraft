@@ -94,9 +94,12 @@ it. It has no menus of its own, and letters typed while no command runs start no
 
 ## Tools start new things; the wheel acts on existing things
 
-The ribbon's tabs hold the tools in captioned groups (`ecad-app` `commands/ribbon/`, a file for each workspace). In Draw the first tab
-is named after the open page's type (Schematic, Single-line, Report) and holds its tools; Pages, Check and View
-follow. A button shows its icon, its label and its key; a button bound to a tool group starts that group's
+The ribbon's tabs hold the tools in captioned groups (`ecad-app` `commands/ribbon/`, a file for each workspace). In Draw the first
+tab, Home, holds what is used all day. Place, Wire, Cable, Number, Modify and Annotate each hold every command of their kind as
+a button; Pages, Check and View follow. So no command of Draw is in a list alone, and a group's caption opens nothing until the
+window is too narrow for its row. A command on two tabs is one button in the table: the same name, icon and key. A key
+works on every drawing tab, whichever has its button. A report page, where nothing is drawn, has one tab, Report, in place of the seven.
+A button shows its icon, its label and its key; in Panels a button bound to a tool group starts that group's
 last-used tool, and the group's caption opens the rest of it. On every list the groups stand in one order: Rows, Go to, the list's own, Show,
 Data, Report; a button that could never do anything on a list is not on its ribbon. Snap, Grid
 and Ortho are on View, with their popouts on hover. When the groups do not fit they fold into their caption
@@ -111,6 +114,24 @@ right-click is Enter.
 
 Why: a small number of groups that only start things, and one wheel per kind of thing, replace forty buttons.
 Fixed positions let the hand learn the wheel.
+
+### The tool card
+
+A tool that asks something besides a click asks it in **one card** (`ecad-app` `shell/tool_card.rs`), never in a box of its own.
+
+- `tool_card_frame` picks the running tool's lines. A tool with none of its own gets them from its prompt: the question, the options
+  and a field. A new tool that is content with those writes no window code.
+- A tool with settings gives a function that draws its lines, one `control::row` for each setting, from the shared controls. It
+  draws no frame, head, close cross or Enter, and never asks where the card stands.
+- `asked` adds what the prompt still asks under them; the tool names the options its own lines already have.
+- Two to four choices are buttons side by side, more are a list, by full names (`tool_card::pick`). A prompt's option that is a short
+  form gets its name with `Prompt::named`.
+- Enter and Cancel come by themselves where a prompt takes no click. Enter is the page's Enter; Cancel and the cross end the tool, where Escape first takes back a step.
+- The card never takes the keyboard: lines never call `request_focus`. What is typed over the page goes to the prompt.
+- Place and size are the card's, kept for each person (`ShellState::tool_card`). Lines ask how much room they have (`Lines`).
+- The line at the top of the page says what the next click does, what it made and what was refused; the card holds what can be set.
+
+Why: a person looks in one place, and a tool added later cannot put its questions somewhere else.
 
 ## One command registry, many ways in
 
@@ -157,7 +178,7 @@ is never anything to wonder about. When a view keeps an update map at all is dec
 ## Refusals and checks
 
 - A refusal is never a modal dialog. It appears where the attempt was made: in the intent line at the top of
-  the canvas while a tool runs, or beside the field or row that was edited.
+  the canvas (at its foot where the tool's card or the pointer is in the way) while a tool runs, or beside the field or row that was edited.
 - A refusal says what was refused, why in the designer's terms, and offers a way forward where one exists.
 - A refusal stays until it is dismissed, the next line replaces it or another tool starts. A result line (what
   a tool made: "Placed -K01", or a note such as Show net's count) is gone after 8 seconds, sooner when the next

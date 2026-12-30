@@ -18,7 +18,7 @@ A file records four numbers. Each is independent of the others and of the produc
 | --- | --- | --- | --- |
 | Container version | `meta.container_version` | `2` (`ecad_file::schema::CONTAINER_VERSION`) | refused: the file does not open |
 | Codec | `meta.codec` | `"bin/1"` (`ecad_file::schema::CODEC`) | refused |
-| Record version | `meta.schema_version` | `16` (`ecad_file::SCHEMA_VERSION`, in `ecad-file/src/record.rs`) | refused, in one sentence: "it was saved by an older ECAD in file version 15, and this ECAD opens only file version 16" (or "a newer ECAD") |
+| Record version | `meta.schema_version` | `17` (`ecad_file::SCHEMA_VERSION`, in `ecad-file/src/record.rs`) | refused, in one sentence: "it was saved by an older ECAD in file version 16, and this ECAD opens only file version 17" (or "a newer ECAD") |
 | Op version | `v` in every op | `1` (`ecad_file::records::OP_VERSION`) | the record is refused (`OpVersion`) |
 
 The **record version** says what record contents mean. It moves once per release: the first change to the format after
@@ -590,12 +590,15 @@ breaks a rule here is a read error, naming the field.
   the entry's id as `of` (`{"location": <id>}`) and its `changes`. `ModifyProject` is refused when it changes one of the
   trees.
 - `tag_prefixes`: a list of `{library, definition, prefix}`, each symbol once. `busbar_prefix` is left out for the
-  built-in `WB`. The project's own description or rating of a symbol is the project property
+  built-in `WB`. `letter_words` is what a type letter stands for, by the letter (`{"K": "Contactors and relays"}`, 1 to 60
+  characters on one line each), left out while empty. The project's own description or rating of a symbol is the project property
   `symbol.<library>/<definition>.description` (or `.rating`).
-- A **potential** (a row of `wiring.potentials`) has an `id`, which a wire, a route and a wire type name in their
+- A **potential** (a row of `wiring.potentials`) has an `id`, which a wire and a route name in their
   `potential`. `prefix` (24 characters) is left out when its numbers have none, as is `unclassified_prefix`. Left out
-  when not typed: `supply`, `kind` (`line`, `neutral`, `return`, `earth`), `fed_by` (a device ID), `protected_at` (what its own supply is protected at, in amperes), `minimum_size` (of its panel wires, in mm²) and `description`, what a person
-  says of it (1 to 255 characters on one line). `follows_incoming` is `true`
+  when not typed: `supply`, `kind` (`phase`, `neutral`, `dc_plus`, `dc_minus`, `dc_0v`, `earth`, `pen`, `control`, `signal`, `safety`), `fed_by` (a device ID), `protected_at` (what its own supply is protected at, in amperes), `wire_type` (a wire type's ID), `colours`, `smallest_size` (of its wires, `0.5` in mm² or `20 AWG`), `look`, `test_pulse` (`{"name": "T1", "from": "<device id>"}`, a safety
+  potential's, `from` left out when not said) and `description`, what a person says of it (1 to 255 characters on one line).
+  `look` is the parts of a wire type's `look` it has of its own. The rows are in phase order, `L1` before `L2`: a list
+  sorted on screen never changes it. `follows_incoming` is `true`
   when its supply is the project's incoming one, else left out; `checked` is `false` when the checks on supplies and
   joins leave it out, else left out; `name_at_ends` is `true` when its name is drawn past each open end of its lines, else
   left out. A single-phase supply (`ac1`) may have `line_to_line`, the voltage between its two
@@ -603,6 +606,9 @@ breaks a rule here is a read error, naming the field.
 - `neutral_earth_bond` in `wiring` is the ID of the one connection point where the project joins neutral to earth on
   purpose; left out when none is marked.
 - `label_rule` is `net` or `each`.
+- A **test pulse** of a connection point or a PLC channel (`test_pulse`, left out when nothing is said) is
+  `{"use": "expects", "name": "T1", "from": "<device id>"}`: `use` is `gives` or `expects`, `name` has 1 to 24 characters, and
+  `from` is left out for the point's or channel's own device.
 - The language a project's pages and reports print in is the project property `print.language` (`english`, `german` or
   `french`), or the standard's value of that name; left out, it is English. It is a stored word, English whatever the
   language is.
@@ -622,12 +628,13 @@ breaks a rule here is a read error, naming the field.
 ### Parts and what the BOM buys
 
 - A **part line** is one thing to buy: a device's `main` part and its `accessories`, a connector half's, a loose item's, a cable's, a cable
-  type's, a gland type's, a wire type's ferrule, an enclosure's, a panel item's and a strip's parts. Every field is left out while blank:
+  type's, a gland type's, the ferrule of a wire type's size, an enclosure's, a panel item's and a strip's parts. Every field is left out while blank:
   `manufacturer`, `manufacturer_part_no`, `supplier`, `supplier_part_no`, `description`, `qty`, `unit`, `pack_size` (the sizes
   it is sold in, ascending, `[1, 5, 10]`; 1 is sold singly), `on_bom` (`listed`, `consumables` or `left_out`; left out
   when nobody has said), `datasheet` and `link` (web addresses, up to 2000 characters, starting with `http://` or `https://`: a file with
   anything else there is refused as any bad value is), `stock_length` (metres) and `contacts` (the contacts one piece of it has, a list of the entries under
-  [Devices](#devices)). `contacts` is a device's `main` part's and its `accessories`' only: on a loose item, a connector half or a strip's part it is
+  [Devices](#devices)). `wire_sizes` is the wire sizes its own
+  terminals take, or a ferrule takes, as text: `0.14-4, 26-12 AWG`. `contacts` is a device's `main` part's and its `accessories`' only: on a loose item, a connector half or a strip's part it is
   refused, as is more than 32 contacts from a device's parts together. A device's own list, on its type, wins over them.
 - A loose item is its `part`, a part line whose `description` says what the item is, with its `location`, its `function` and, when it has one, its
   `tag`: plain text (`"-WD1"`), with no state, as nothing numbers it.
@@ -640,7 +647,7 @@ breaks a rule here is a read error, naming the field.
 - A connector's `socket` and `plug` are each a part line, counted in pieces, as are a strip's parts and its device's `main`: `m`
   or a `stock_length` there is refused. The `qty` of a strip's part is what each terminal, accessory, card or bar takes.
 - A cable and a cable type have `supplied` (`reel` or `premade`). A wire type has `pack_size` and `on_bom` (`true` or
-  `false`), and `ferrule`, a part line (its `made_by`, `bought_from`, `description` and `pack_size`), left out when it names none.
+  `false`).
 
 ### Devices
 
@@ -778,12 +785,20 @@ Each field is left out while empty.
   `inline`, left out where it follows its wire type and the project. Its `length_at` (left out for the automatic place) is where the
   length of its cable, drawn as text, sits, measured the same way.
 - The project's `display` holds `wiring.label_box`: `yes` for a box round every inline number, left out when off.
-- A wire type's `label_form` is `project`, `above` or `inline`, left out when not set.
+- A wire type's `look` (left out while blank) has `line_colour`, `line_type`, `line_weight`, `label_rule` and `label_form`
+  (`project`, `above` or `inline`), each left out when not set. `rated_voltage` is as a cable type's, and `amps_are` is
+  `continuous` or `peak`.
+- A wire type's `sizes` (left out while empty) are its sizes, each once and thinnest first: `{"size", "colours", "amps",
+  "resistance", "outside_diameter", "weight", "copper", "ferrule"}`, in amperes, Ω/km at 20 °C, mm and kg/km, each but the size left out
+  when not given. `colours` is a list of `{"colours", "manufacturer_part_no"}`. `14 AWG` and `2.5` are two sizes. A size
+  twice, or out of order, is a read error.
 - A **core offer** (a cable's `offer`, a cable type's `cores`) is `{"counted": {n, earth, size}}` (`earth`
   is `with` or `without`, left out when unsaid; `size` left out when none), `{"grouped": {groups, per_group, size}}` or
   `{"listed": [labels]}`. A core has an `id` of its own in the cable (two cores of one cable with one id is a read error). It has its own `size` and its `group` (from 1), each left out when none, and a `purpose`
-  (`in_use`, `spare` or `drain`).
-- A device's or cable's `properties` hold only how its texts are shown (`text.…`) and a device's own values of the
+  (`in_use`, `spare` or `drain`). A core on a wire has the `line` it runs along, a route's id, left out when it has none; the route
+  has to be there, and a core that is on no wire has no `line` (a read error).
+- A device's or cable's `properties` hold only how its texts are shown (`text.…`), such as how far they stand off one of its symbols
+  (`text.<symbol id>.offset`, millimetres), and a device's own values of the
   defaults registry. A key that nothing reads opens the project read only, naming the key and what holds it.
 - A cable's `from_end` (left out when none) is the device at its From end; every other core's end is placed by what it
   lands on. `ends` is `{"from"|"to": {"gland", "shield_inside", "shield_earthed", "location", "function", "port"}}`, each left out while empty: a
@@ -793,7 +808,10 @@ Each field is left out while empty.
 - A cable slash's representation has the `form` `{"slash": {"cores": ["<core id>"]}}`, the cores it shows; one that is not a
   core of its cable is a read error.
 - A cable reference's representation has the `form` `{"cable_end": {"direction": "to"}}` (`to` or `from`), with `link`, the ID of the
-  representation it is linked to, left out while there is none. A `continuation` aid has the same `direction`, left out where nobody chose one.
+  representation it is linked to, left out while there is none. A `continuation` aid has the same `direction`, left out where nobody chose one,
+  and a `link`: the ID of the aid it is joined with. Two are joined while each names the other; one whose other end is gone waits. A linked aid is not joined by its `name`.
+- What a reference is for (`TO PSU`) is the `description` of its representation (one line, 1 to 40 characters, left out when none), of an arrow and
+  of a cable's end alike. No other representation has one: a device's symbol says its device's.
 - A cable's `form` (`slash` or `text`, left out when it follows the
   project's) is how it is drawn.
 - A style record has `kind`, `custom` for the values typed for one cable, wire or cable end (left out for a type on the
@@ -817,21 +835,25 @@ Each field is left out while empty.
 - A representation's `role` may be `additional`: the device's main symbol drawn again elsewhere. Its `connection_points`
   name the device's points it shows; a label the device has is the same point. `cable-mark` is a mark drawn on a cable's
   cores (a twist, a screen): a symbol of the cable whose definition has no connection points, so it never touches a net.
-- A device symbol's `description` (one line, 1 to 40 characters, left out when none) is what that drawn contact switches,
-  printed beside its rows in the contact table. No other representation has one.
 - A representation's `locked` is `true` for a symbol locked in place, and left out otherwise. Moving, aligning and copying in rows
   leave such a symbol where it is; it is wired and edited as any other.
 - A revision cloud is the aid `{"cloud": n}`, `n` the row of the revision table it marks, counted from 1 (the next row while
   that revision is not in the table yet). Its representation has the role `cloud` and one closed outline.
 - A location box's `label` (left out for the default, inside the top-left corner and upright) is
-  `{"anchor": "e", "rotation": 90}`: the side or corner of the box the label sits inside, and its turn.
+  `{"anchor": "e", "outside": true, "rotation": 90}`: the side or corner of the box the label sits at, `outside` where it stands
+  outside the box there (left out: inside it), and its turn (left out: upright).
 - A location box's `shows` is what its label shows of its location and its function: `tag`, `description` or `both`. Left
   out, it is as the project's `tags.box_shows` says. A box with neither `location` nor `function` says neither yet.
 - A device's outline is the aid `{"outline": {"device": id}}`, with a `label` as a location box's. Its representation has the
   role `outline`, the aid as its subject, and one closed outline. The device may be gone.
+- A PLC node's overview on a drawn page is the aid `{"overview": {"node": id}}`. Its representation has the role `overview`,
+  the aid as its subject, and one point: the top left corner of its first slot. The slots shown are read from the node, and none is stored with
+  it. It has no connection points. The node may be gone.
 - A definition's text slot `text` may be `contact_label.1`, `.2` or `.3` (a contact table row's labels: a change-over's
-  common, NC side and NO side) or `contact_place` (where that contact is drawn). Its `defaults.family` (left out when none)
-  is `basic`, `contacts`, `protection`, `sensors`, `actuators`, `connectors`, `plc` or `other`.
+  common, NC side and NO side) or `contact_place` (where that contact is drawn). A reference arrow's symbol has `wire_number`
+  (its wire's number), `reference_place` (where its other end is) and `description`. Its `defaults.family` (left out when none)
+  is `contacts`, `actuators`, `protection`, `supplies`, `sensors`, `signals`, `terminals`, `connectors`, `references`, `plc`
+  or `other`.
 - A polyline's `bulges` (left out while every segment is straight) are `{"<n>": <bulge>}`: the arc of the segment starting at
   vertex n (the closing segment of a closed polyline starts at the last vertex). A bulge is the tangent of a quarter of
   the arc's sweep, positive anticlockwise, finite and not 0. A revision cloud is a closed polyline whose every segment

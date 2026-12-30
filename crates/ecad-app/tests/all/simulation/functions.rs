@@ -118,7 +118,7 @@ impl Stage {
     /// A page where 24V_B comes in with a supply of its own, and a switch could lead 24V to it as well.
     pub(super) fn two_supplies_page(&mut self) -> PageId {
         let mut table = self.run("wiresettings", json!({}))["potentials"].as_array().unwrap().clone();
-        table.push(json!({"name": "24V_B", "kind": "line", "supply": "24 V DC"}));
+        table.push(json!({"name": "24V_B", "kind": "dc_plus", "supply": "24 V DC"}));
         let rows: Vec<Value> = table.iter().map(row_of).collect();
         self.run("wiresettings", json!({"potentials": rows}));
         let page = self.new_page("Two supplies");

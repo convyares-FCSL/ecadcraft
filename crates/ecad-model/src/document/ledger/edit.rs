@@ -186,7 +186,7 @@ impl Ledger {
     ///
     /// # Semantics
     /// `passes` extend it as they do an edit ([`Ledger::commit_extended`]); the wire rewrite does not run, a merge
-    /// brings both sides' wires as they are.
+    /// brings both sides' wires as they are. Two cables they put on lines beside each other get a wire each.
     ///
     /// The nets are compared with a fresh build afterwards, in every build of the program, and built again if the
     /// kept ones are wrong ([`Ledger::nets_renewed`]): a merge joins in one step what was drawn apart.
@@ -245,7 +245,7 @@ impl Ledger {
             self.verify,
             Some(committed),
             &mut self.health,
-            (Rules::AsGiven, passes),
+            (if matches!(kind, TxKind::Merge { .. }) { Rules::Merge } else { Rules::AsGiven }, passes),
             admit,
             Finish::Keep,
         )?;

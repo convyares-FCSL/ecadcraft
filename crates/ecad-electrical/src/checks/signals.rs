@@ -52,7 +52,7 @@ impl Signal {
 
 /// Whether the project has two returns that signals could run between.
 fn several_returns(doc: &Document) -> bool {
-    doc.settings().wiring.potentials.iter().filter(|p| p.checked && p.kind == Some(PotentialKind::Return)).nth(1).is_some()
+    doc.settings().wiring.potentials.iter().filter(|p| p.checked && p.kind == Some(PotentialKind::Dc0V)).nth(1).is_some()
 }
 
 /// The nets on the other side of what always conducts at net `n`: its terminals, plugs, fuses and breakers.
@@ -110,7 +110,7 @@ fn zero(doc: &Paths<'_>, points: &[ConnectionPointId], nets: &mut BTreeSet<NetKe
             }
             continue;
         }
-        let returns: Vec<PotentialId> = on.into_iter().filter(|id| kind_of(doc, *id) == Some(PotentialKind::Return)).collect();
+        let returns: Vec<PotentialId> = on.into_iter().filter(|id| kind_of(doc, *id) == Some(PotentialKind::Dc0V)).collect();
         if returns.is_empty() {
             return BTreeSet::new();
         }
@@ -314,7 +314,7 @@ impl<'a, 'd> Zeros<'a, 'd> {
             return *f;
         }
         let doc = self.doc;
-        let joins = |id: &PotentialId| matches!(kind_of(doc, *id), Some(PotentialKind::Return | PotentialKind::Earth));
+        let joins = |id: &PotentialId| matches!(kind_of(doc, *id), Some(PotentialKind::Dc0V | PotentialKind::Earth | PotentialKind::Pen));
         let mut met = BTreeSet::from([p]);
         let mut next: Vec<NetKey> = self.on.get(&p).cloned().unwrap_or_default();
         let mut seen: BTreeSet<NetKey> = next.iter().copied().collect();

@@ -131,7 +131,7 @@ fn a_wire_bridge_and_a_link_between_levels_are_errors_too() {
 #[test]
 fn one_potential_or_two_returns_joined_are_no_fault() {
     let mut d = Drawn::new("joined-quiet");
-    potentials(&mut d, json!([{"name": "0V-B", "prefix": "0VB-", "kind": "return"}]));
+    potentials(&mut d, json!([{"name": "0V-B", "prefix": "0VB-", "kind": "dc_0v"}]));
     let x = strip(&mut d, &[Some("24V"), Some("24V"), Some("0V"), Some("0V-B"), Some("PE")]);
     let before = said(&mut d);
     d.run("jumperbar", json!({"strip": x, "positions": "1-2"}));
@@ -154,7 +154,7 @@ fn two_lines_that_may_be_one_supply_are_a_warning() {
         let dc = |v: f64| json!({"system": "dc", "nominal": v});
         potentials(
             &mut d,
-            json!([{"name": "P1", "prefix": "P1-", "kind": "line", "supply": dc(24.0)}, {"name": "P2", "prefix": "P2-", "kind": "line", "supply": dc(volts)}]),
+            json!([{"name": "P1", "prefix": "P1-", "kind": "dc_plus", "supply": dc(24.0)}, {"name": "P2", "prefix": "P2-", "kind": "dc_plus", "supply": dc(volts)}]),
         );
         let x = strip(&mut d, &[Some("P1"), Some("P2")]);
         let before = said(&mut d);
@@ -174,7 +174,7 @@ fn two_dc_lines_are_judged_alike_however_they_are_joined() {
             let dc = |v: f64| json!({"system": "dc", "nominal": v});
             potentials(
                 &mut d,
-                json!([{"name": "P1", "prefix": "P1-", "kind": "line", "supply": dc(24.0)}, {"name": "P2", "prefix": "P2-", "kind": "line", "supply": dc(volts)}]),
+                json!([{"name": "P1", "prefix": "P1-", "kind": "dc_plus", "supply": dc(24.0)}, {"name": "P2", "prefix": "P2-", "kind": "dc_plus", "supply": dc(volts)}]),
             );
             let x = strip(&mut d, &[Some("P1"), Some("P2")]);
             let before = said(&mut d);
@@ -198,7 +198,7 @@ fn two_dc_lines_are_judged_alike_however_they_are_joined() {
 #[test]
 fn two_branches_of_one_line_are_a_warning_and_of_two_phases_an_error() {
     let mut d = Drawn::new("joined-branches");
-    potentials(&mut d, json!([{"name": "24V.1", "prefix": "241-", "kind": "line"}, {"name": "24V.2", "prefix": "242-", "kind": "line"}]));
+    potentials(&mut d, json!([{"name": "24V.1", "prefix": "241-", "kind": "dc_plus"}, {"name": "24V.2", "prefix": "242-", "kind": "dc_plus"}]));
     let x = strip(&mut d, &[Some("24V.1"), Some("24V.2")]);
     for (i, x) in [100.0, 130.0].into_iter().enumerate() {
         d.place("mcb1", &format!("Q8{i}"), [x + 10.0, 250.0]);
@@ -268,7 +268,7 @@ fn two_lines_joined_by_a_wire_alone_are_judged_as_at_a_bar() {
 #[test]
 fn lines_from_two_fuse_banks_are_one_supply_by_their_feeds_only() {
     let mut d = Drawn::new("joined-banks");
-    potentials(&mut d, json!([{"name": "24V.1", "prefix": "241-", "kind": "line"}, {"name": "24V.2", "prefix": "242-", "kind": "line"}]));
+    potentials(&mut d, json!([{"name": "24V.1", "prefix": "241-", "kind": "dc_plus"}, {"name": "24V.2", "prefix": "242-", "kind": "dc_plus"}]));
     let x = strip(&mut d, &[Some("24V.1"), Some("24V.2")]);
     let page = doc(&mut d.h).page_order().last().copied().unwrap();
     let mut banks = Vec::new();

@@ -30,7 +30,7 @@ use eframe::egui;
 
 use crate::settings::Section;
 use crate::settings::sheets::{Part, Popout};
-use crate::settings::standards_list::{is_connector_type, source_tone, source_word, typed_value};
+use crate::settings::standards_list::{choice_shown, is_connector_type, source_tone, source_word, typed_value};
 use crate::shell::app::App;
 
 /// Each topic page's registry groups: the defaults it shows. A group named by no topic stays in Standards alone.
@@ -49,7 +49,12 @@ pub const TOPICS: &[(Section, &[&str])] = &[
 
 /// Defaults that sit on another topic than their group's: the printed date format is read with the revisions, which
 /// contacts the contact tables list with where those tables go.
-const MOVED: &[(&str, Section)] = &[("print.date_format", Section::Revisions), ("print.contact_table_rows", Section::References)];
+const MOVED: &[(&str, Section)] = &[
+    ("print.date_format", Section::Revisions),
+    ("text.tag.form", Section::TextStyles),
+    ("print.contact_table_gap", Section::References),
+    ("print.contact_table_rows", Section::References),
+];
 
 /// Defaults a topic's own rows already set (the project settings copy): left out of its Defaults, so nothing is set
 /// in two places on one page.
@@ -68,7 +73,7 @@ pub const RESET: &str = "ecad.topic.reset";
 pub const CHAIN: &str = "ecad.topic.chain";
 
 /// The value entry's width.
-const VALUE_W: f32 = 180.0;
+const VALUE_W: f32 = 240.0;
 /// The setting's name column.
 const NAME_W: f32 = 260.0;
 /// A value longer than this many characters is read on one line this wide, and typed in Standards.
@@ -154,6 +159,8 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui, sec: Section) {
         egui::ScrollArea::vertical().id_salt(("ecad.topic.scroll", sec.name())).auto_shrink([false, false]).show(ui, |ui| {
             ui.set_max_width(ui.available_width().min(MAX_W));
             if sec == Section::TextStyles {
+                default_rows(t, ui, "beside", tr!("settings.topic.beside_a_symbol"), |e| crate::inspector::ticks::rank(e.key));
+                ui.add_space(space::XL);
                 ecad_widgets::prim::read_value(ui, tr!("settings.project.each_kind_of_text_its_height"));
                 ui.add_space(space::S);
             }
@@ -203,37 +210,43 @@ enum Do {
 /// The topic's defaults as a card: one row each, its value (typed; Enter or Apply sets the project's), the level it
 /// comes from, Reset when the project sets it, and the link to its chain in Standards.
 pub(crate) fn defaults(t: &mut App, ui: &mut egui::Ui, sec: Section) {
-    default_rows(t, ui, sec.name(), |e| topic_of(e) == Some(sec));
+    // The texts beside a symbol have a card of their own, above.
+    let above = |e: &Entry| sec == Section::TextStyles && crate::inspector::ticks::rank(e.key).is_some();
+    default_rows(t, ui, sec.name(), tr!("library.details.defaults"), |e| (topic_of(e) == Some(sec) && !above(e)).then_some(0));
 }
 
-/// The defaults `of` picks as such a card; `id` keeps its grid apart.
-pub(crate) fn default_rows(t: &mut App, ui: &mut egui::Ui, id: &str, of: impl Fn(&Entry) -> bool) {
+/// The defaults `rank` gives a place as such a card, in that order; `id` keeps its grid apart.
+pub(crate) fn default_rows(t: &mut App, ui: &mut egui::Ui, id: &str, title: &str, rank: impl Fn(&Entry) -> Option<usize>) {
     crate::settings::standards::sync(t);
     let writable = t.project_open() && !t.header().read_only;
-    let rows: Vec<(&'static Entry, String, Source)> = crate::settings::standards_list::entries()
-        .filter(|e| of(e))
+    let mut rows: Vec<(&'static Entry, String, Source)> = crate::settings::standards_list::entries()
+        .filter(|e| rank(e).is_some())
         .filter_map(|e| {
             let src = &t.settings.standards.defaults;
             let k = src.key_of(e.key)?;
             Some((e, src.value(k)?.to_string(), src.from(k)?))
         })
         .collect();
+    rows.sort_by_key(|(e, _, _)| rank(e));
     if rows.is_empty() {
         return;
     }
     let mut todo = None;
     let own = t.settings.standards.defaults.connector_types.clone();
+    let fields = t.settings.standards.defaults.user_fields.clone();
     let view = &mut t.settings.topic;
     crate::settings::card(
         ui,
-        tr!("library.details.defaults"),
+        title,
         |ui| {
             ui.label(egui::RichText::new(tr!("settings.topic.defaults_note")).small().color(ecad_widgets::color(ecad_widgets::SHELL.text_3)));
         },
         |ui| {
             egui::Grid::new(("ecad.topic.defaults", id)).num_columns(4).spacing([space::M, space::S]).show(ui, |ui| {
                 for (e, current, from) in &rows {
-                    let label = crate::text::label(e.label);
+                    // A user field goes by the name the project gave it.
+                    let field = crate::inspector::ticks::user_field(e.key).map(|n| crate::inspector::ticks::user_name(&fields, n));
+                    let label = field.as_deref().unwrap_or_else(|| crate::text::label(e.label));
                     let (r, at) = ui.allocate_exact_size(egui::vec2(NAME_W, ecad_widgets::tokens::size::CONTROL), egui::Sense::hover());
                     let go = view.go == Some(e.key);
                     if go {
@@ -255,7 +268,7 @@ pub(crate) fn default_rows(t: &mut App, ui: &mut egui::Ui, id: &str, of: impl Fn
                     let mut typed: Option<String> = None;
                     match e.kind {
                         Kind::Choice(words) => {
-                            let shown: Vec<&str> = words.iter().map(|w| crate::text::label(w)).collect();
+                            let shown: Vec<&str> = words.iter().map(|w| choice_shown(e, w)).collect();
                             let mut k = words.iter().position(|w| w.eq_ignore_ascii_case(current)).unwrap_or(usize::MAX);
                             let colour = TypeColour::parse(current)
                                 .filter(|_| words == TypeColour::WORDS)

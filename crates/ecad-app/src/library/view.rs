@@ -16,6 +16,7 @@ use crate::library::draft::Source;
 use crate::library::review;
 use crate::shell::Workspace;
 use crate::shell::app::App;
+use crate::shell::symbol_library::Offers;
 use crate::sketch::Tool;
 
 impl App {
@@ -70,11 +71,17 @@ impl App {
             None => Listing::read(None, &drafts),
         };
         let was = self.library.browser.selected;
-        let acts = crate::shell::in_rect(ui, main, browser::BROWSER, |ui| browser::show(ui, main, &mut self.library.browser, &listing, sheet));
+        self.library.browser.waits = self.reference_away().then(|| tr!("commands.actions.add_reference").to_string());
+        let state = &mut self.shell.state;
+        let offers = Offers { favourites: &state.favourites, writable, in_library: true };
+        let folded = &mut state.library_folded;
+        let acts = crate::shell::in_rect(ui, main, browser::BROWSER, |ui| {
+            browser::show(ui, main, &mut self.library.browser, &listing, sheet, &offers, folded)
+        });
         self.library.listing = listing;
         // A symbol picked opens Properties on it.
         if self.library.browser.selected.is_some() && self.library.browser.selected != was && self.device_card_on() {
-            self.open_inspector(crate::shell::RightTab::Device);
+            self.open_inspector();
         }
         self.browser_acts(acts);
     }
@@ -94,8 +101,12 @@ impl App {
     pub(crate) fn browser_acts(&mut self, acts: Vec<browser::Act>) {
         for a in acts {
             let r = match a {
-                browser::Act::New => {
-                    self.new_symbol();
+                browser::Act::New(group) => {
+                    self.new_symbol_in(group);
+                    Ok(())
+                }
+                browser::Act::Asked(ask, tile) => {
+                    self.symbol_menu_act(ask, tile);
                     Ok(())
                 }
                 browser::Act::Place(Tile::Project(l)) => {
@@ -122,6 +133,10 @@ impl App {
                 browser::Act::Resume(n) | browser::Act::Place(Tile::Draft(n)) | browser::Act::Edit(Tile::Draft(n)) => {
                     self.library.back_to_page = false;
                     self.resume_draft(n);
+                    Ok(())
+                }
+                browser::Act::Return => {
+                    self.set_workspace(crate::shell::Workspace::Draw);
                     Ok(())
                 }
                 browser::Act::Forget(n) => {
@@ -171,7 +186,9 @@ impl App {
             return;
         }
         if self.library.builder.is_none() {
-            let acts = browser::details(ui, &self.library.browser, &self.library.listing);
+            let picked = self.library.browser.selected;
+            let pages = picked.and_then(|t| self.read_doc(|doc| browser::pages_without_devices(doc, t))).flatten();
+            let acts = browser::details(ui, &self.library.browser, &self.library.listing, pages.as_deref());
             self.browser_acts(acts);
             return;
         }
@@ -254,7 +271,8 @@ impl App {
                 }
                 _ => tr!("library.view.project_new").to_string(),
             };
-            Info { missing, missing_after_offers, poles, overrides, versions, source, writable }
+            let letter_words = ecad_electrical::devices::type_letters::words(doc, &draft.prefix).map(str::to_string);
+            Info { missing, missing_after_offers, poles, overrides, letter_words, versions, source, writable }
         })
         .unwrap_or_default()
     }
@@ -300,7 +318,7 @@ impl App {
     pub fn drawer_review_tab(&self) -> Option<&'static str> {
         let in_builder = self.shell.state.workspace == Workspace::Library;
         if in_builder && self.library.builder.as_ref().is_some_and(|b| b.review.is_some()) {
-            Some(review::TAB)
+            Some(crate::text::label(review::TAB))
         } else if self.library.compare.is_some() {
             Some(crate::text::label(review::COMPARE_TAB))
         } else {
@@ -330,10 +348,11 @@ impl App {
             LibraryRun::Tool(_) | LibraryRun::Frame if ed.draft.is_none() => {
                 Err(Greyed::from(tr!("library.view.pick_a_title_block_first").to_string()))
             }
-            LibraryRun::Tool(_) if builtin => Err(Greyed::from(tr!("title_blocks.built_in_duplicate_it_to_make").to_string())),
+            LibraryRun::Tool(_) if builtin => Err(Greyed::from(crate::text::label(crate::title_blocks::BUILTIN_NOTE).to_string())),
             LibraryRun::Tool(_) | LibraryRun::Frame => Ok(()),
-            LibraryRun::NewBlock | LibraryRun::ImportDxf if !writable => read_only(),
-            LibraryRun::NewBlock | LibraryRun::ImportDxf => Ok(()),
+            LibraryRun::NewBlock | LibraryRun::CopyToEdit | LibraryRun::ImportDxf if !writable => read_only(),
+            LibraryRun::CopyToEdit if !builtin => Err(Greyed::from(tr!("title_blocks.not_a_built_in_one").to_string())),
+            LibraryRun::NewBlock | LibraryRun::CopyToEdit | LibraryRun::ImportDxf => Ok(()),
             LibraryRun::Images(r) => self.images_run_enabled(r),
         }
     }
@@ -347,9 +366,9 @@ impl App {
             LibraryRun::Sample => ed.sample,
             LibraryRun::Snap => ed.snap,
             LibraryRun::Frame => ed.frame.is_some(),
-            LibraryRun::NewBlock => ed.new_menu,
+            LibraryRun::NewBlock => ed.new_block.is_some(),
             LibraryRun::ImportDxf => ed.dxf.as_ref().is_some_and(|a| a.logo_at.is_none()),
-            LibraryRun::Edit | LibraryRun::Place | LibraryRun::FromDrawing | LibraryRun::Images(_) => false,
+            LibraryRun::Edit | LibraryRun::Place | LibraryRun::FromDrawing | LibraryRun::CopyToEdit | LibraryRun::Images(_) => false,
         }
     }
 
@@ -384,7 +403,12 @@ impl App {
                     None => ed.draft.as_ref().map(|d| crate::title_blocks::frame_popover::FrameEdit::of(&d.now.fields)),
                 };
             }
-            LibraryRun::NewBlock => ed.new_menu = !ed.new_menu,
+            LibraryRun::NewBlock => ed.new_block = Some(crate::title_blocks::new::NewBlock::from_open(ed)),
+            LibraryRun::CopyToEdit => {
+                if let Some(id) = ed.open.clone() {
+                    self.tb_copy(&id);
+                }
+            }
             LibraryRun::Images(r) => self.images_run(r),
             LibraryRun::ImportDxf => {
                 ed.dxf = match ed.dxf {

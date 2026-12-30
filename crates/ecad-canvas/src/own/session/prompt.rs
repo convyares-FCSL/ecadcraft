@@ -121,6 +121,33 @@ impl Measured {
     }
 }
 
+/// The canvas's own options that are written as a short form, and what each is called. The capitals are what is typed.
+const SHORT_FORMS: &[(&str, &str)] = &[
+    ("eXit", "Exit"),
+    ("mOde", "Mode"),
+    ("eRase", "Erase"),
+    ("cuTting edges", "Cutting edges"),
+    ("cLose", "Close"),
+    ("CLose", "Close"),
+    ("CEnter", "Centre"),
+    ("mEthod", "Method"),
+    ("DElta", "Delta"),
+    ("DYnamic", "Dynamic"),
+    ("3P", "Three points"),
+    ("2P", "Two points"),
+    ("Ttr (tan tan radius)", "Two tangents and radius"),
+    ("Center", "Centre"),
+    ("TL", "Top left"),
+    ("TC", "Top centre"),
+    ("TR", "Top right"),
+    ("ML", "Middle left"),
+    ("MC", "Middle centre"),
+    ("MR", "Middle right"),
+    ("BL", "Bottom left"),
+    ("BC", "Bottom centre"),
+    ("BR", "Bottom right"),
+];
+
 /// A question of the running command.
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -128,12 +155,12 @@ pub struct Prompt {
     pub message: String,
     /// The options, their short forms in capitals ("Undo", "eXit").
     pub keywords: Vec<String>,
+    /// What an option is called where it is shown to a person, for those that are a short form (`R`: "Rotate").
+    #[serde(skip)]
+    pub names: Vec<(String, String)>,
     /// Answers to pick from beside the options, each the whole text it answers with (a name, a place): never short for one.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub choices: Vec<String>,
-    /// The options that can't be taken now, each with why: shown, but greyed.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub off: Vec<(String, String)>,
     pub default: Option<String>,
     pub accept: Accept,
     /// Where the rubber band starts: a typed distance, ortho and polar go from here.
@@ -174,14 +201,20 @@ impl Prompt {
         self.keywords = keywords.iter().map(ToString::to_string).collect();
         self
     }
+    /// What the options that are short forms are called (`names`).
+    #[must_use]
+    pub fn named(mut self, names: &[(&str, &str)]) -> Self {
+        self.names = names.iter().map(|(option, name)| (option.to_string(), name.to_string())).collect();
+        self
+    }
+    /// What `option` is called where it is shown to a person; the option itself where it has no other name.
+    pub fn name_of<'a>(&'a self, option: &'a str) -> &'a str {
+        let own = self.names.iter().map(|(o, name)| (o.as_str(), name.as_str()));
+        own.chain(SHORT_FORMS.iter().copied()).find(|(o, _)| *o == option).map_or(option, |(_, name)| name)
+    }
     /// Answers to pick from (`choices`).
     pub fn offer(mut self, choices: Vec<String>) -> Self {
         self.choices = choices;
-        self
-    }
-    /// Options that can't be taken now, with why (`off`).
-    pub fn off(mut self, off: Vec<(String, String)>) -> Self {
-        self.off = off;
         self
     }
     pub fn base(mut self, p: Vec2) -> Self {
@@ -252,8 +285,7 @@ impl Prompt {
     /// As the command line shows it: "Specify next point or [Undo/Close] <default>:".
     pub fn display(&self) -> String {
         let mut out = self.message.clone();
-        let options: Vec<&str> =
-            self.choices.iter().chain(&self.keywords).map(String::as_str).filter(|k| !self.off.iter().any(|(o, _)| o == k)).collect();
+        let options: Vec<&str> = self.choices.iter().chain(&self.keywords).map(String::as_str).collect();
         if !options.is_empty() {
             out.push_str(self.keyword_lead());
             out.push_str(&options.join("/"));
@@ -332,6 +364,12 @@ pub trait Interactive: Send {
     fn begin(&mut self, _s: &mut Session) -> Result<Step> {
         Ok(Step::Continue)
     }
+    /// Whether Esc takes back a step now ([`Interactive::back`]); otherwise it ends the command.
+    fn takes_back(&self, _s: &Session) -> bool {
+        false
+    }
+    /// Esc: takes back the last step, as its Undo does. Called only while [`Interactive::takes_back`] says there is one.
+    fn back(&mut self, _s: &mut Session) {}
     /// Called when the command is given up (Esc, or another command starts).
     fn cancelled(&mut self, _s: &mut Session) {}
     /// The rubber band for the cursor's place, drawn as a new shape would be.
@@ -349,6 +387,11 @@ pub trait Interactive: Send {
     /// What a measuring command reads with the cursor there, in the drawing's own unit.
     fn measured(&self, _s: &Session, _cursor: Vec2) -> Option<Measured> {
         None
+    }
+    /// The points a measuring command shows its line through with the cursor there: from two of them the line has its level
+    /// and its upright part beside it, each with its length on it.
+    fn measured_line(&self, _s: &Session, _cursor: Vec2) -> Vec<Vec2> {
+        Vec::new()
     }
     /// The value the cursor would give, as the prompt asks for it.
     fn live_value(&self, _s: &Session, _cursor: Vec2) -> Option<String> {

@@ -124,7 +124,7 @@ pub fn crosses_on_page(doc: &Document, page: PageId) -> Vec<Part> {
         for (index, up) in [(first, HALF), (first + 1, -HALF)] {
             let (a, b) = (Pt { x: at.x - HALF, y: at.y - up }, Pt { x: at.x + HALF, y: at.y + up });
             if a.is_finite() && b.is_finite() {
-                out.push(Part { rep, index, shape: Shape::Line(a, b), aci: None, row: None, bar: false });
+                out.push(Part { rep, index, shape: Shape::Line(a, b), aci: None, row: None, bar: false, place: false });
             }
         }
     }

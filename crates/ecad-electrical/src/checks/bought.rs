@@ -602,9 +602,9 @@ impl Scope {
                 }
             }
             Effect::Prop { object: ObjectRef::Project | ObjectRef::Standard, key, .. } => {
-                use ecad_model::connectivity::wiring::{NUMBER_CORES_KEY, WIRE_TYPE};
+                use ecad_model::connectivity::wiring::NUMBER_CORES_KEY;
                 use ecad_model::naming::keys::Area;
-                self.all_wires |= [WIRE_TYPE, NUMBER_CORES_KEY].contains(&key.raw);
+                self.all_wires |= key.raw == NUMBER_CORES_KEY;
                 self.all_strips |= key.area == Area::TerminalBlock;
                 // How a connector's halves, a sub-part and a slot in a node are named.
                 self.all_devices |= key.area == Area::Connector || crate::devices::tags::names_by_device(key.raw);
@@ -624,7 +624,7 @@ impl Scope {
             Effect::Settings { before, after } => {
                 self.rules |= before.fields != after.fields;
                 self.all_strips |= before.strips != after.strips;
-                self.all_wires |= before.wiring != after.wiring;
+                self.all_wires |= before.wiring != after.wiring && before.rewired(after).is_none();
             }
             Effect::Definition { id, .. } => {
                 self.definitions = true;

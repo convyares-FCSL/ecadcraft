@@ -45,7 +45,7 @@ fn strip_writes_by_the_agent_then_refused_with_writes_off_on_the_saved_project()
         }
         let cable = hex(&c.exec("cableslash", json!({"from": [90, 120], "to": [170, 120], "tag": "-W01"})), "cable");
         let f = c.exec("terminalblocks", json!({"from": [90, 170], "to": [170, 170]}));
-        assert_eq!(by_agent(&mut c).0, "Place terminals");
+        assert_eq!(by_agent(&mut c).0, "Place terminals: -X01");
         let strip = hex(&f, "strip");
         let terms: Vec<String> = f["connection_points"].as_array().unwrap().iter().map(|x| hex(x, "connection_point")).collect();
         assert_eq!(terms.len(), 4, "{f}");
@@ -66,7 +66,7 @@ fn strip_writes_by_the_agent_then_refused_with_writes_off_on_the_saved_project()
         let ck = c.exec("checks", json!({"kinds": ["too-many-cores"]}));
         assert_eq!(ck["checks"].as_array().map(Vec::len), Some(1), "{ck}");
         c.exec("newpage", json!({"report": "Cable schedule"}));
-        assert_eq!(by_agent(&mut c).0, "New page");
+        assert_eq!(by_agent(&mut c).0, "New page: 2");
         // `u` through MCP takes back the agent's page; redo puts it back.
         let n = c.log().len();
         c.exec("u", Value::Null);

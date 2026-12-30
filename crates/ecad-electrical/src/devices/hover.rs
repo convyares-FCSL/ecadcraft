@@ -125,9 +125,29 @@ pub fn hover_lines_measured(doc: &Document, c: DeviceId, here: RepresentationId,
     lines
 }
 
-/// The kind a derived text is; a box label (not a symbol's text) is a location label.
-pub fn derived_text_kind(of: TextOf, symbol: bool) -> ecad_model::look::TextKind {
-    if symbol { kind_of(of) } else { ecad_model::look::TextKind::LocationLabel }
+/// The texts on the line `of` names, which are shown and hidden together: a line beside a symbol may hold two. A box's label (not
+/// a symbol's text) is a location label.
+pub fn texts_of(of: TextOf, symbol: bool) -> &'static [ecad_model::look::ShownText] {
+    use ecad_model::look::ShownText as S;
+    match of {
+        _ if !symbol => &[S::LocationLabel],
+        TextOf::Tag => &[S::Tag],
+        TextOf::ConnectionPoint(_) => &[S::PointLabel],
+        TextOf::Name => &[S::ContinuationName],
+        TextOf::Places | TextOf::Reference => &[S::Reference],
+        TextOf::ManufacturerPartNo => &[S::Manufacturer, S::ManufacturerPartNo],
+        TextOf::LocationAndFunction => &[S::DeviceLocation, S::Function],
+        TextOf::User(n) => match n {
+            ecad_model::UserFieldNo::One => &[S::User1],
+            ecad_model::UserFieldNo::Two => &[S::User2],
+            ecad_model::UserFieldNo::Three => &[S::User3],
+            ecad_model::UserFieldNo::Four => &[S::User4],
+            ecad_model::UserFieldNo::Five => &[S::User5],
+        },
+        TextOf::ChannelNo => &[S::ChannelNumber],
+        TextOf::Caption => &[S::ManufacturerPartNo],
+        TextOf::Description | TextOf::Slot(_) | TextOf::Rating | TextOf::Address | TextOf::ChannelText => &[S::Description],
+    }
 }
 
 /// A device without a tag, or one on a panel layout page: its tag line, and each connection point with its wire end count.

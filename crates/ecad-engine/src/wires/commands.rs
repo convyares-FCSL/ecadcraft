@@ -10,14 +10,16 @@
 use ecad_canvas::Session;
 use ecad_electrical::CmdError;
 use ecad_electrical::commands::run::{Reply, Request};
+use ecad_electrical::wires::by_hand::ByHand;
 use ecad_electrical::wires::commands::connect::EndParam;
 use ecad_electrical::wires::commands::through::Through;
 use ecad_electrical::wires::commands::wires::{self as rules};
+use ecad_electrical::wires::dropped::Joined;
 use ecad_electrical::wires::joining::JoinHow;
 use ecad_electrical::wires::kept_number::{KeptNumber, NumbersBefore};
 use ecad_model::connectivity::wiring;
 use ecad_model::geometry::units::{Degrees, Radians};
-use ecad_model::{ConnectionPointId, ItemId, PageId, Placement, Pt, RouteId, WireId};
+use ecad_model::{ConnectionPointId, ItemId, Op, PageId, Placement, Pt, RouteId, WireId};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -122,9 +124,34 @@ pub struct WireParams {
     /// Join ends that meet other wires (default: the project's `wire.join`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub join: Option<bool>,
-    /// The new wire's type, its ID or name ("auto" or none: the net's).
+    /// The new wire's type, its ID or name ("auto" or none: the net's). Like `colour` and `size` it is by hand on the wire, and
+    /// kept only where the line joins two connection points.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wire_type: Option<String>,
+    /// The new wire's colour (`BU`, `GN/YE`; none: the potential's).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub colour: Option<String>,
+    /// The new wire's size (`2.5`, `18 AWG`; none: the potential's).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size: Option<String>,
+}
+
+/// Wires `ops`, which draw the lines `drawn` on `page`, into the symbols they run through and gives their wires what is
+/// `by_hand`; the ops for both are added to `ops`.
+///
+/// # Errors
+/// As a commit of `ops`, or a line that cannot be cut.
+pub(crate) fn wired(
+    p: &mut Project, page: PageId, ops: &mut Vec<Op>, drawn: impl IntoIterator<Item = RouteId>, by_hand: &ByHand,
+) -> Result<Joined, CmdError> {
+    let through = ecad_electrical::wires::dropped::through(&mut p.ledger, &mut p.ids, page, ops)?;
+    // The pieces of a line cut at a symbol are new lines.
+    let pieces = through.ops.iter().filter_map(|op| if let Op::AddRoute { id, .. } = op { Some(*id) } else { None });
+    let lines: Vec<RouteId> = drawn.into_iter().chain(pieces).collect();
+    ops.extend(through.ops.iter().cloned());
+    let more = by_hand.given(&mut p.ledger, ops, &lines)?;
+    ops.extend(more);
+    Ok(through)
 }
 
 /// An end of the new line on a connection point.
@@ -208,6 +235,7 @@ impl Command for Wire {
         let join = params.join;
         let points: Vec<Pt> = params.points.0.into_iter().map(|p| p.0).collect();
         let wire_type = not_auto(params.wire_type);
+        let (colour, size) = (params.colour, params.size);
         in_project(s, |p, pg, page| {
             let style = plain_style(p);
             let quiet = quiet_ends(p, page);
@@ -222,9 +250,10 @@ impl Command for Wire {
                 quiet: &quiet,
                 max_points: MAX_WIRE_POINTS,
             };
-            let mut plan = rules::wire(&mut p.ledger, &mut p.ids, input, wire_type.as_deref())?;
-            let through = ecad_electrical::wires::dropped::through(&mut p.ledger, &mut p.ids, page, &plan.ops)?;
-            plan.ops.extend(through.ops.iter().cloned());
+            let doc = p.ledger.document();
+            let by_hand = ByHand::read(doc, wire_type.as_deref(), colour.as_deref(), size.as_deref())?;
+            let mut plan = ecad_electrical::wires::joining::plan_wire(doc, &mut p.ids, input)?;
+            let through = wired(p, page, &mut plan.ops, [plan.route], &by_hand)?;
             let numbers = NumbersBefore::of(p.ledger.document(), &plan.ops);
             p.apply_edit(pg, "wire", "Wire", std::mem::take(&mut plan.ops))?;
             let doc = p.ledger.document();
@@ -277,7 +306,7 @@ impl Command for Potentialline {
             return Err(CmdError::refused("Name the potential to draw (24V)."));
         }
         let points = Bounded(vec![params.from, Point(ecad_electrical::wires::router::squared(params.from.0, params.to.0))]);
-        Wire::run(WireParams { points, potential: Some(name), join: None, wire_type: None }, s)
+        Wire::run(WireParams { points, potential: Some(name), join: None, wire_type: None, colour: None, size: None }, s)
     }
 }
 

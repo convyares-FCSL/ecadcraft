@@ -41,8 +41,6 @@ pub struct Family {
     pub name: String,
     pub group: String,
     #[serde(default)]
-    pub variant: Option<String>,
-    #[serde(default)]
     pub pins: Vec<usize>,
     #[serde(default)]
     names: Vec<Vec<String>>,
@@ -85,11 +83,6 @@ impl Family {
     /// The family as a project stores it.
     pub fn stored(&self) -> ConnectorFamily {
         ConnectorFamily::listed(&self.word)
-    }
-
-    /// What its button says in its row of the builder.
-    pub fn button(&self) -> &str {
-        self.variant.as_deref().unwrap_or(&self.name)
     }
 
     /// Its usual names of `n` pins, where they are not just numbers.
@@ -212,7 +205,7 @@ pub(crate) fn picture(f: &ConnectorFamily) -> Picture {
 /// The family of a connector starter (`None` for a pin, which has none, and for other symbols).
 pub fn family_of(s: &Starter) -> Option<ConnectorFamily> {
     let k = s.key;
-    if PIN_KEYS.contains(&k) || s.family != ecad_model::SymbolFamily::Connectors {
+    if PIN_KEYS.contains(&k) || s.group != ecad_model::SymbolFamily::Connectors {
         return None;
     }
     use StarterKey as K;

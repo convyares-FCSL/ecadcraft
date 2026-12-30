@@ -103,7 +103,7 @@ fn a_guide_shows_its_pictures() {
         h.state_mut().shell.state.theme = Choice::One(theme);
         for (file, title, words) in [
             ("drawing", "Drawing", "The wheel of a coil"),
-            ("quick-start", "Quick start", "The symbol picker with coil typed in it"),
+            ("quick-start", "Quick start", "The Symbol library with coil typed in its search"),
             ("wires", "Wires", "The same wire label above the wire, and inline"),
             ("references", "References", "A coil with its contact table under it: each contact's numbers and the place it is drawn at"),
             (

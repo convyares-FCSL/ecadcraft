@@ -380,6 +380,9 @@ pub struct ConnectionPoint {
     /// Where it is printed on its device's front; left out when nobody said.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seat: Option<m::Seat>,
+    /// The test pulse it gives or expects; left out when nobody said.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub test_pulse: Option<m::objects::test_pulse::PointPulse>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -456,7 +459,7 @@ pub struct Representation {
     pub texts: m::TextPlaces,
     /// A device symbol's description (a contact's: what it switches); left out when none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub description: Option<m::SymbolDescription>,
+    pub description: Option<m::ReferenceDescription>,
     /// A symbol locked in place; left out when it is not.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub locked: bool,
@@ -510,6 +513,9 @@ pub struct Core {
     pub colours: Option<m::objects::wire::Colours>,
     pub purpose: Purpose,
     pub position: CorePosition,
+    /// The line the core's wire runs along; left out while the core is on no wire, or none was named.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line: Option<RouteId>,
     /// The core's named points on the cable's references.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub through: Vec<m::ConnectionPointId>,
@@ -731,6 +737,9 @@ pub struct ProjectSettings {
     /// The busbar tag prefix, written only when the project chose one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub busbar_prefix: Option<m::naming::prefix::TagPrefix>,
+    /// What each type letter stands for, by the letter; left out while empty.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub letter_words: m::naming::prefix::LetterWords,
     /// Wire numbering and potential defaults: left out at its default.
     #[serde(default, skip_serializing_if = "is_default_wiring")]
     pub wiring: WiringSettings,
@@ -744,8 +753,8 @@ pub struct ProjectSettings {
     /// `page_zone` included; absent follows the built-in.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reference_style: Option<ReferenceStyle>,
-    /// Left out at the default `auto`.
-    #[serde(default, skip_serializing_if = "ContactMirror::is_auto")]
+    /// Left out at the default `below`.
+    #[serde(default, skip_serializing_if = "ContactMirror::is_below")]
     pub contact_mirror: ContactMirror,
     /// The diversity groups, the model's strict record; left out while empty.
     #[serde(default, skip_serializing_if = "m::objects::power::PowerSettings::is_empty")]
@@ -770,15 +779,14 @@ pub struct ProjectSettings {
 #[serde(rename_all = "snake_case")]
 pub enum ContactMirror {
     #[default]
-    Auto,
     Below,
     Right,
     Off,
 }
 
 impl ContactMirror {
-    fn is_auto(&self) -> bool {
-        *self == ContactMirror::Auto
+    fn is_below(&self) -> bool {
+        *self == ContactMirror::Below
     }
 }
 
@@ -832,9 +840,21 @@ pub struct PotentialDef {
     /// In amperes; left out when not typed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub protected_at: Option<m::geometry::units::Amps>,
-    /// In mm²; left out when not typed.
+    /// The wire type its wires take; left out when none is chosen.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub minimum_size: Option<m::geometry::units::Mm2>,
+    pub wire_type: Option<m::StyleRef>,
+    /// The colour its wires take; left out when none is chosen.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub colours: Option<m::objects::wire::Colours>,
+    /// The size its wires take, `0.75` or `18 AWG`; left out when not typed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub smallest_size: Option<m::objects::wire::WireSize>,
+    /// What it says of its lines over its wire type; left out when nothing.
+    #[serde(default, skip_serializing_if = "m::objects::styles::wire::LineLook::is_empty")]
+    pub look: m::objects::styles::wire::LineLook,
+    /// The test pulse a safety potential carries; left out when not typed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub test_pulse: Option<m::objects::test_pulse::TestPulse>,
     /// Left out when not typed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<m::connectivity::wiring::PotentialText>,
@@ -904,7 +924,11 @@ impl From<&m::connectivity::wiring::WiringSettings> for WiringSettings {
                     kind: p.kind,
                     fed_by: p.fed_by,
                     protected_at: p.protected_at,
-                    minimum_size: p.minimum_size,
+                    wire_type: p.wire_type.clone(),
+                    colours: p.colours.clone(),
+                    smallest_size: p.smallest_size,
+                    look: p.look.clone(),
+                    test_pulse: p.test_pulse.clone(),
                     description: p.description.clone(),
                 })
                 .collect(),
@@ -970,7 +994,11 @@ impl From<WiringSettings> for m::connectivity::wiring::WiringSettings {
                     kind: p.kind,
                     fed_by: p.fed_by,
                     protected_at: p.protected_at,
-                    minimum_size: p.minimum_size,
+                    wire_type: p.wire_type,
+                    colours: p.colours,
+                    smallest_size: p.smallest_size,
+                    look: p.look,
+                    test_pulse: p.test_pulse,
                     description: p.description,
                 })
                 .collect(),
@@ -1580,6 +1608,7 @@ impl From<&m::ConnectionPoint> for ConnectionPoint {
             not_used: t.not_used,
             heading: t.heading.clone(),
             seat: t.seat,
+            test_pulse: t.test_pulse.clone(),
             role: t.role,
         }
     }
@@ -1682,6 +1711,7 @@ impl From<&m::Core> for Core {
             colours: c.colours.clone(),
             purpose: c.purpose.into(),
             position: c.position.into(),
+            line: c.line,
             through: c.through.clone(),
             size: c.size,
             group: c.group,
@@ -1804,6 +1834,7 @@ impl From<&m::ProjectSettings> for ProjectSettings {
             tag_prefixes: s.tag_prefixes.clone(),
             cable_prefix: s.cable_prefix.clone(),
             busbar_prefix: s.busbar_prefix.clone(),
+            letter_words: s.letter_words.clone(),
             wiring: WiringSettings::from(&s.wiring),
             sheet: s.sheet.as_ref().map(SheetSpec::from),
             page_number_step: s.page_number_step,
@@ -1813,7 +1844,6 @@ impl From<&m::ProjectSettings> for ProjectSettings {
                 m::ReferenceStyle::PageZone => ReferenceStyle::PageZone,
             }),
             contact_mirror: match s.contact_mirror {
-                m::ContactMirror::Auto => ContactMirror::Auto,
                 m::ContactMirror::Below => ContactMirror::Below,
                 m::ContactMirror::Right => ContactMirror::Right,
                 m::ContactMirror::Off => ContactMirror::Off,
@@ -2063,6 +2093,7 @@ impl From<ConnectionPoint> for m::ConnectionPoint {
             not_used: t.not_used,
             heading: t.heading,
             seat: t.seat,
+            test_pulse: t.test_pulse.clone(),
             role: t.role,
         }
     }
@@ -2127,6 +2158,7 @@ impl From<Core> for m::Core {
             colours: c.colours,
             purpose: c.purpose.into(),
             position: c.position.into(),
+            line: c.line,
             through: c.through,
             size: c.size,
             group: c.group,
@@ -2190,6 +2222,7 @@ impl From<ProjectSettings> for m::ProjectSettings {
             tag_prefixes: s.tag_prefixes,
             cable_prefix: s.cable_prefix,
             busbar_prefix: s.busbar_prefix,
+            letter_words: s.letter_words,
             wiring: s.wiring.into(),
             sheet: s.sheet.map(Into::into),
             page_number_step: s.page_number_step,
@@ -2199,7 +2232,6 @@ impl From<ProjectSettings> for m::ProjectSettings {
                 ReferenceStyle::PageZone => m::ReferenceStyle::PageZone,
             }),
             contact_mirror: match s.contact_mirror {
-                ContactMirror::Auto => m::ContactMirror::Auto,
                 ContactMirror::Below => m::ContactMirror::Below,
                 ContactMirror::Right => m::ContactMirror::Right,
                 ContactMirror::Off => m::ContactMirror::Off,

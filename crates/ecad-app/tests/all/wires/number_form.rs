@@ -146,14 +146,14 @@ fn a_wire_without_the_number_turns_the_one_of_its_net() {
 }
 
 /// One number of three wires 5 mm apart turned inline stands on the free straight between the arrow and the terminal, its size
-/// and colour with it, and the number beside it makes way.
+/// and colour with it; only a number in its way moves, and no other.
 #[test]
 fn a_number_turned_inline_stands_clear() {
     let (_t, mut h, _) = demo("number-form-clear");
     let page = doc(&mut h).page_order()[1];
     let before = labels(&mut h, page);
     let meets = |a: (Pt, Pt), b: (Pt, Pt)| a.0.x < b.1.x && b.0.x < a.1.x && a.0.y < b.1.y && b.0.y < a.1.y;
-    for (number, make_way) in [("L1-02", 1), ("L2-02", 1), ("L3-02", 0)] {
+    for number in ["L1-02", "L2-02", "L3-02"] {
         let l = named(&before, number);
         run(&mut h, "wirelabelform", json!({"wires": [l.conductor], "form": "inline", "page": page}));
         let d = doc(&mut h);
@@ -169,8 +169,11 @@ fn a_number_turned_inline_stands_clear() {
         for x in now.iter().filter(|x| ["L1-02", "L2-02", "L3-02"].iter().any(|n| x.text.starts_with(n))) {
             assert!(label_box(x).0.y > lo, "{number}: {} is not beside the breaker", x.text);
         }
-        let moved = now.iter().filter(|x| !is_inline(x) && !before.iter().any(|p| p.at.dist(x.at) < 1e-6)).count();
-        assert_eq!(moved, make_way, "{number}: the numbers that made way");
+        for (x, was) in now.iter().filter(|x| !is_inline(x)).filter_map(|x| Some((x, before.iter().find(|p| p.rep == x.rep && p.which == x.which)?)))
+        {
+            let in_the_way = meets(label_box(it), label_box(was));
+            assert_eq!(x.at.dist(was.at) > 1e-6, in_the_way, "{number}: {} moves when it is in the way, and only then", x.text);
+        }
         run(&mut h, "wirelabelform", json!({"wires": [l.conductor], "form": "setting", "page": page}));
     }
 }

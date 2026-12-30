@@ -6,14 +6,14 @@ use ecad_model::connectivity::supply::Supply;
 use ecad_model::connectivity::wiring::{PotentialKind, default_potential_id};
 use ecad_model::geometry::units::Volts;
 use ecad_model::objects::devices::Operator;
-use ecad_model::{DeviceId, DeviceType, Document};
+use ecad_model::{DeviceId, DeviceType, Document, PotentialId};
 use ecad_simulation::model::{Figures, Hand, Kind, Names, Part, Point, Thing, Unknown};
 use ecad_simulation::names::Named;
 use ecad_simulation::read::{Assumed, Read, read_given};
 use ecad_simulation::run::{Act, Open, Run, State, Why};
 use ecad_simulation::setup::Setup;
 
-use super::reader::{At, Board, plc::card};
+use super::reader::{At, Board, line_kind, plc::card};
 
 const DC: Supply = Supply::Dc { nominal: Volts(24.0) };
 
@@ -77,13 +77,17 @@ impl Tried {
         Named::of(&self.doc, &self.read).name(Thing::Part(self.part(c)))
     }
 
-    fn unfed(&self) -> Vec<String> {
-        self.read.unfed.iter().map(|p| self.doc.settings().wiring.potential_name(*p)).collect()
+    pub(super) fn potential_name(&self, p: PotentialId) -> String {
+        self.doc.settings().wiring.potential_name(p)
+    }
+
+    pub(super) fn unfed(&self) -> Vec<String> {
+        self.read.unfed.iter().map(|p| self.potential_name(*p)).collect()
     }
 }
 
 pub(super) fn line(b: &mut Board, name: &'static str, supply: Option<Supply>) {
-    b.potential(name, move |p| (p.kind, p.supply, p.follows_incoming) = (Some(PotentialKind::Line), supply, false));
+    b.potential(name, move |p| (p.kind, p.supply, p.follows_incoming) = (Some(supply.map_or(PotentialKind::DcPlus, line_kind)), supply, false));
 }
 
 /// The starter of a real drawing: a safety relay with a symbol of its own between the supply and two contactors in line. Every wire of the
@@ -110,7 +114,7 @@ fn starter_behind(first: &'static str) -> Starter {
     b.incoming();
     line(&mut b, "24V", Some(DC));
     line(&mut b, first, Some(DC));
-    b.potential("0V", |p| p.kind = Some(PotentialKind::Return));
+    b.potential("0V", |p| p.kind = Some(PotentialKind::Dc0V));
     let psu = b.place(1, K::Psu);
     b.arrow_to(1, "L1", (psu, "L"));
     b.arrow_to(1, "N", (psu, "N"));
@@ -243,7 +247,7 @@ fn a_supply_that_is_not_known_gives_nothing_by_a_name() {
     let mut b = Board::new();
     b.incoming();
     line(&mut b, "24V", Some(DC));
-    b.potential("0V", |p| p.kind = Some(PotentialKind::Return));
+    b.potential("0V", |p| p.kind = Some(PotentialKind::Dc0V));
     let psu = b.own(1, "psu_own", &["L", "N", "+", "-"]);
     let (lamp, again) = (b.place(1, K::Lamp), b.place(2, K::Lamp));
     b.arrow_to(1, "L1", (psu, "L"));
@@ -314,7 +318,7 @@ fn a_line_behind_a_breaker_is_no_mains_of_its_own() {
     let supply = Some(Supply::Ac1 { line_to_neutral: Volts(230.0), line_to_line: None, frequency: None });
     for name in ["L1", "1L1", "N"] {
         b.potential(name, move |p| {
-            p.kind = Some(if name == "N" { PotentialKind::Return } else { PotentialKind::Line });
+            p.kind = Some(if name == "N" { PotentialKind::Neutral } else { PotentialKind::Phase });
             (p.supply, p.follows_incoming) = (supply, false);
         });
     }
@@ -337,7 +341,7 @@ fn the_phases_of_a_reversing_starter_all_come_in() {
     b.incoming();
     let supply = Supply::Ac3 { line_to_line: Volts(400.0), line_to_neutral: Some(Volts(230.0)), frequency: None };
     for name in ["L1", "L2", "L3"] {
-        b.potential(name, move |p| (p.kind, p.supply, p.follows_incoming) = (Some(PotentialKind::Line), Some(supply), false));
+        b.potential(name, move |p| (p.kind, p.supply, p.follows_incoming) = (Some(PotentialKind::Phase), Some(supply), false));
     }
     let [forward, reverse] = [K::Coil; 2].map(|k| b.place(3, k));
     let poles = [forward, reverse].map(|k| b.add(1, K::Power3, k));

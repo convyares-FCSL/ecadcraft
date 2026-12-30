@@ -178,10 +178,6 @@ impl App {
         if let Some(to) = self.shell.state.table_export.take() {
             self.head_action(ui.ctx(), HeadAction::Export(to));
         }
-        // Properties is the only card beside a table: Layout and Checks open it instead.
-        if self.shell.state.right_tab != crate::shell::RightTab::Agent {
-            self.shell.state.right_tab = crate::shell::RightTab::Device;
-        }
         let open = self.project_open();
         if open {
             // The views below read Reports' kept models.
@@ -337,12 +333,13 @@ impl App {
             ListsView::Wires => {
                 let Some(r) = self.dialogs.reports.as_mut() else { return };
                 let (go, typed) = in_rect(ui, body_in, "ecad.project.wires", |ui| r.wires.show(ui));
-                if let Some(crate::wires::list::TypedLength { row, wire, value }) = typed {
-                    use ecad_electrical::properties::commands::{Setprop, SetpropParams};
-                    let value = Some(value.trim().to_string()).filter(|v| !v.is_empty());
-                    let refused = self.call::<Setprop>(SetpropParams::wire(wire, "length", value)).err();
+                if let Some(set) = typed {
+                    let refused = match set.line() {
+                        Ok(line) => self.run_line(&line),
+                        Err(e) => Some(e.to_string()),
+                    };
                     if let (Some(e), Some(r)) = (refused, self.dialogs.reports.as_mut()) {
-                        r.wires.table.refuse(row, crate::wires::list::LENGTH, e.to_string());
+                        r.wires.table.refuse(set.row, set.col, e);
                     }
                 }
                 if let Some((pg, at)) = go {
@@ -367,9 +364,6 @@ impl App {
 
     /// Cables in `main`: its three panels (the cable, the cable drawn, its cores), straight on the backdrop.
     fn cables_view(&mut self, ui: &mut egui::Ui, main: Rect) {
-        if self.shell.state.right_tab != crate::shell::RightTab::Agent {
-            self.shell.state.right_tab = crate::shell::RightTab::Device;
-        }
         if !self.project_open() {
             return;
         }
@@ -408,9 +402,6 @@ impl App {
 
     /// PLC in `main`: its three panels, straight on the backdrop.
     fn plc_view(&mut self, ui: &mut egui::Ui, main: Rect) {
-        if self.shell.state.right_tab != crate::shell::RightTab::Agent {
-            self.shell.state.right_tab = crate::shell::RightTab::Device;
-        }
         if !self.project_open() {
             return;
         }

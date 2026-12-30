@@ -41,10 +41,14 @@ impl Builder {
                 checked: true,
                 name_at_ends: false,
                 supply: None,
-                kind: Some(PotentialKind::Return),
+                kind: Some(PotentialKind::Dc0V),
                 fed_by: None,
                 protected_at: None,
-                minimum_size: None,
+                wire_type: None,
+                colours: None,
+                smallest_size: None,
+                look: Default::default(),
+                test_pulse: None,
                 description: None,
             });
         }
@@ -75,6 +79,7 @@ impl Builder {
                     role: *role,
                     heading: None,
                     seat: None,
+                    test_pulse: None,
                 };
                 p.connection_points.insert(*id, point);
             }

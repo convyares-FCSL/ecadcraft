@@ -278,6 +278,7 @@ Tool icons echo the schematic.
 | `icon.sun` | Light theme | A ring with eight rays (the light/dark switch) |
 | `icon.help` | Help | A question mark in a ring (the top bar) |
 | `icon.folder` | Page group | A folder with a tab (a page group in the well) |
+| `icon.star` | Favourites | A five-pointed star |
 | `icon.chevrons_left` | Previous group | Two chevrons (the page well) |
 | `icon.chevrons_right` | Next group | Two chevrons (the page well) |
 | `icon.fit` | Fit | Four corner marks (the view group) |
@@ -290,7 +291,7 @@ Tool icons echo the schematic.
 | `icon.wire_set` | Several wires | Three lanes round one bend (Multi-wire) |
 | `icon.cable_bundle` | Cable tools | Three leads tied by two strokes (the Cable group) |
 | `icon.location_box` | Location tools | A dashed box with a marked corner (the Location group) |
-| `icon.device_grid` | Devices panel | Three squares and a plus (the Devices panel) |
+| `icon.device_grid` | Device browser | Three squares and a plus |
 | `icon.share` | Share | An arrow rising out of a tray (the top bar) |
 | `icon.home` | Home | A house (the title bar's home page) |
 | `icon.save` | Save | A disk with its label |
@@ -336,6 +337,7 @@ the same meanings in a second set. Which one a page is shown on is part of the t
 | `sheet.missing_data` | `#A86400` | `#F2B84B` | yes | triangle |
 | `sheet.provisional` | `#CF1F7A` | `#FF7AB8` | yes | dotted underline |
 | `sheet.jumper_bar` | `#0A8F94` | `#45CFD3` | yes | dashed bar |
+| `sheet.place` | `#C81010` | `#FF6B6B` | yes | none |
 | `sheet.selection` | `#1F6FEB` | `#5B9BFF` | no | outline |
 | `sheet.placement_preview` | `#1F6FEB` | `#5B9BFF` | no | outline |
 | `sheet.agent_write` | `#5F8F00` | `#B9E34A` | no | dashed outline |
@@ -351,7 +353,7 @@ sheet, in `sheet.ink_2`.
 
 ## Wire colours
 
-Default wire type colours (`ecad_model::palette::wire`), changeable in Standards. A
+Colours of the wires of the potentials a project starts with (`ecad_model::palette::wire`), changeable in the potentials table. A
 two-colour wire or core is drawn in both colours: the first solid, the second laid over it as dashes.
 
 | Token | Paper | Dark |
@@ -407,11 +409,11 @@ a white one; the others are the same on both.
 | `ecad.cable` | 6 (magenta) | `#FF00FF` | Cables: crossing dots where a slash crosses its members, the reserved layer `ECAD-CABLES` and everything computed on it: label box, trunk, spine, bends, tails, core labels, wire numbers and reference flags |
 | `ecad.refuse-preview` | 1 (red) | `#FF0000` | "Will be refused" ring and text while a command runs (a slash across a wire already in a cable) |
 | `ecad.reference` | 6 (magenta) | `#FF00FF` | A linked cable reference: its ring and its derived text; the colour of `ECAD-CABLES`, so the text is ByLayer |
-| `ecad.orphan` | 1 (red) | `#FF0000` | A cable reference with no other end (ring and `?` text), contact mirror rows beyond the offer, a net in a wire-number error |
+| `ecad.orphan` | 1 (red) | `#FF0000` | A cable reference with no other end (ring and `?` text), the `?` of a reference arrow that waits, contact mirror rows beyond the offer, a net in a wire-number error |
 | `ecad.wire-label` | 7 (white), ByLayer on the wire label layer | `#FFFFFF` | Wire labels: wire number, cross-section, colour |
 | `ecad.check-warning` | 2 (yellow) | `#FFFF00` | Checks warning ring; the ring on a symbol inside a location box that holds another value |
 | `ecad.provisional` | 30 (orange) | `#FF7F00` | Provisional tags on the sheet, provisional wire labels (`24V-?`), provisional text in lists, fields and the Renumber preview |
-| `ecad.references` | 7, ByLayer on `ECAD-TAGS` | `#FFFFFF` | Device references: contact texts, contact mirror table labels and places. Its text is reference text (the `Reference` text style), never a size of its own |
+| `ecad.references` | 7, ByLayer on `ECAD-TAGS` | `#FFFFFF` | Device references: contact mirror table labels, a connector's other half. The place of a coil or a contact, and the place beside a reference arrow, is in `sheet.place`. Its text is reference text (the `Reference` text style), never a size of its own |
 | `ecad.xref-spare` | 8 | `#414141` | Spare rows of a contact mirror table |
 | `ecad.title-red` | 1 (red) | `#FF0000` | A title block field set to Red (house style: the status) |
 
@@ -540,7 +542,7 @@ Text sizes and weights come from the project's text styles.
 | TQ | `#14948F` | `#54D3CC` |
 | SR | `#98A0A8` | `#C9CED4` |
 
-GN, YE and BU equal the PE and 24 V wire type colours.
+GN, YE and BU equal the wire colours of PE and 24V.
 
 ## Terminal strip pages
 

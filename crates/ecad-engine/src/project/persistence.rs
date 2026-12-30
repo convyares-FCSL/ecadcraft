@@ -220,6 +220,8 @@ impl Project {
         self.display.comparison = None;
         self.clips.clear();
         self.defaults.last_placed = None;
+        self.defaults.terminals = Default::default();
+        self.defaults.plc = Default::default();
         // Every change-driven copy (pages, devices, properties, checks) rebuilds once.
         self.counts.changes.clear();
         self.counts.change_count += 2;

@@ -50,11 +50,13 @@ impl Bench {
         self.server.with_session(|s, p| p.configure(s, f).unwrap()).unwrap()
     }
 
-    fn call(&mut self, command: &str, params: Value, works: bool) {
+    fn call(&mut self, command: &str, params: Value, works: bool) -> Value {
         let line = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "execute", "arguments": {"command": command, "params": params}}});
         let answer: Value = serde_json::from_str(&self.server.handle_line(&line.to_string()).unwrap()).unwrap();
         let failed = answer.get("error").is_some() || answer.pointer("/result/isError") == Some(&json!(true));
         assert_eq!(failed, !works, "{command}: {answer}");
+        let said = answer.pointer("/result/content/0/text").and_then(Value::as_str);
+        said.and_then(|t| serde_json::from_str(t).ok()).unwrap_or_default()
     }
 
     /// Everything counted so far.
@@ -81,10 +83,14 @@ impl Bench {
     }
 }
 
-/// A minimum size on the potentials a generated project has, larger than its wires.
+/// Another smallest size on each potential a generated project has, larger than its wires.
 fn minimums(b: &mut Bench) {
-    let names: Vec<String> = b.read(|p| p.ledger.document().settings().wiring.potentials.iter().map(|p| format!("{} = 6", p.name)).collect());
-    b.call("setdefault", json!({"key": "wiring.minimum_sizes", "level": "project", "value": names.join(", ")}), true);
+    let mut rows = b.call("wiresettings", json!({}), true)["potentials"].take();
+    for row in rows.as_array_mut().unwrap() {
+        row.as_object_mut().unwrap().retain(|_, v| !v.is_null());
+        row["smallest_size"] = json!(6);
+    }
+    b.call("wiresettings", json!({"potentials": rows}), true);
     b.read(|p| p.catch_up());
 }
 

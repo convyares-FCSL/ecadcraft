@@ -455,7 +455,7 @@ impl Project {
         if let Some(trial) = self.trial() {
             used.extend(trial.run().circuit().mains.iter().flat_map(|m| &m.lines).map(|l| l.potential));
         }
-        let goes_out = |p: &&PotentialDef| !matches!(p.kind, Some(PotentialKind::Return | PotentialKind::Earth));
+        let goes_out = |p: &&PotentialDef| p.may_feed() || p.kind == Some(PotentialKind::Neutral);
         doc.settings().wiring.potentials.iter().filter(goes_out).map(|p| p.id).filter(|p| used.contains(p)).collect()
     }
 }

@@ -16,7 +16,6 @@ use ecad_model::Document;
 use crate::checks::Scope;
 use crate::checks::kept::Checks;
 use crate::circuits::kept::Kept;
-use crate::circuits::load_tree::LoadTree;
 use crate::circuits::power_view::PowerView;
 use crate::circuits::view::RatingView;
 use crate::plc::kept::Plc;
@@ -34,7 +33,7 @@ impl ChecksView {
     /// The whole list, from scratch (first show), with tolerance `tol`, text measured in `m` and the
     /// rating rows from the kept results `rating` and the Power and Heat rows from the load tree `power`.
     pub fn build(
-        doc: &Document, tol: f64, m: &dyn Look, registry: &ecad_model::registry::data::Registry, rating: &Kept, power: &LoadTree, plc: &Plc,
+        doc: &Document, tol: f64, m: &dyn Look, registry: &ecad_model::registry::data::Registry, rating: &Kept, power: &PowerView, plc: &Plc,
     ) -> Self {
         ChecksView { model: Checks::build_with(doc, tol, m, registry, rating, power, plc), tol }
     }

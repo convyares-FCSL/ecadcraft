@@ -116,7 +116,7 @@ pub(crate) const FROM_3D: &[Action] = &[
 
 /// Its commands that no action shows, each with the reason.
 pub(crate) const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
-    ("enclosure", "+ Page \u{25b8} Panel layout makes one; its Properties change it, its Heat section what is typed of its heat"),
+    ("enclosure", "New page \u{25b8} Panel layout makes one; its Properties change it, its Heat section what is typed of its heat"),
     ("panelautoplace", "Layout \u{25b8} Auto place"),
     ("panelfrom3dinfo", "a read, for commands and agents"),
 ];

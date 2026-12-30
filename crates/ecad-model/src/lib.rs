@@ -49,7 +49,7 @@ pub use crate::document::doc::device::{
 pub use crate::document::doc::document::{Document, DocumentParts};
 pub use crate::document::doc::drawing::{
     Bulge, Bulges, Color, FillPattern, Folder, FolderName, Form, Item, ItemKind, Layer, LayerName, LinetypeName, MAX_DESCRIPTION, MAX_FOLDER_NAME,
-    MAX_LAYER_NAME, Page, Primitive, Representation, ShapeFill, Style, Subject, SymbolDescription, SymbolInstance, TextHAlign, TextVAlign,
+    MAX_LAYER_NAME, Page, Primitive, ReferenceDescription, Representation, ShapeFill, Style, Subject, SymbolInstance, TextHAlign, TextVAlign,
 };
 pub use crate::document::doc::settings::{ContactMirror, ContentHash, LengthUnit, Origin, ProjectSettings, ReferenceStyle};
 pub use crate::document::doc::text_places::{Compass8, Justify, Place, TextPlace, TextPlaces, TextTurn};
@@ -76,7 +76,7 @@ pub use crate::naming::id::{
     RepresentationId, RouteId, StandardId, StripItemId, TxId, UnderlayId, WireId, hex_id,
 };
 pub use crate::naming::words::{Side, Word};
-pub use crate::objects::aid::{Aid, AidKind, BoxLabel, LocationBox, RevisionRow};
+pub use crate::objects::aid::{Aid, AidKind, BoxLabel, LocationBox, NodeOverview, RevisionRow};
 pub use crate::objects::device_front::{DeviceEdge, DeviceShape, Seat, ShapeBlock, ShapeKind};
 pub use crate::objects::devices::{DeviceGroup, DeviceType, TextField};
 pub use crate::objects::image::{Image, PlacedImage};

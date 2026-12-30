@@ -294,6 +294,7 @@ fn a_type_of_ones_own_a_shape_and_the_printed_terminals_are_written() {
                 accepts: Default::default(),
                 protective_earth: false,
                 role: None,
+                test_pulse: None,
                 polarity: None,
                 not_used: false,
                 heading: None,

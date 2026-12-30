@@ -126,6 +126,7 @@ const GENERIC: &[Entry] = &[
     Entry::of::<style::Standard>(),
     Entry::of::<style::Setstyle>(),
     Entry::of::<ecad_electrical::styles::commands::custom::Customtype>().undoable(),
+    Entry::of::<ecad_electrical::styles::commands::wire_size::Wiresize>().undoable(),
     Entry::of::<style::Deletestyle>(),
     Entry::of::<style::Promote>(),
     Entry::of::<ecad_drawing_style::title_blocks::commands::Titleblocks>(),
@@ -180,6 +181,7 @@ const GENERIC: &[Entry] = &[
     Entry::of::<ecad_electrical::plc::commands::address::Plcaddress>(),
     Entry::of::<ecad_electrical::plc::commands::terminals::Plcterminals>(),
     Entry::of::<ecad_electrical::plc::commands::flip::Plcflip>(),
+    Entry::of::<ecad_electrical::plc::commands::overview::Plcoverview>(),
     Entry::of::<ecad_electrical::plc::commands::variables::Plcmakevariables>(),
     Entry::of::<ecad_electrical::plc::commands::exchange::Plcexport>(),
     Entry::of::<ecad_electrical::plc::commands::exchange::Plcimport>(),
@@ -222,9 +224,9 @@ const GENERIC: &[Entry] = &[
     Entry::of::<ecad_electrical::devices::commands::point_wires::Pointwires>(),
     Entry::of::<ecad_electrical::devices::commands::point_not_used::Pointnotused>().interactive(crate::devices::point_interact::pointnotused),
     Entry::of::<ecad_electrical::devices::commands::point_heading::Pointheading>(),
+    Entry::of::<ecad_electrical::devices::commands::test_pulse::Testpulse>(),
     Entry::of::<ecad_electrical::devices::commands::main_symbol::Mainsymbol>(),
     Entry::of::<ecad_electrical::devices::commands::busbar::Busbar>(),
-    Entry::of::<ecad_electrical::devices::commands::contact_description::Contactdescription>(),
     Entry::of::<ecad_electrical::devices::commands::sub_part::Subpart>(),
     Entry::of::<device::Deviceprops>().interactive(crate::devices::interact::deviceprops),
     Entry::of::<device::Devicedelete>().interactive(crate::devices::interact::devicedelete),
@@ -265,6 +267,7 @@ const GENERIC: &[Entry] = &[
     Entry::of::<ecad_electrical::symbols::builder::Symboledit>(),
     Entry::of::<ecad_electrical::symbols::builder::Symbolimpact>(),
     Entry::of::<ecad_electrical::symbols::builder::Symbolupdate>(),
+    Entry::of::<ecad_electrical::symbols::builder::Symboldelete>(),
     Entry::of::<ecad_electrical::symbols::starter_update::Starterupdate>(),
     Entry::of::<ecad_electrical::cables::cable_marks::Cablemark>().interactive(crate::cables::interact::mark::cablemark),
 ];
@@ -286,7 +289,7 @@ fn base_specs() -> Vec<CommandSpec> {
         CommandSpec::new("potentialline", "Draw a Potential", crate::commands::input::typed::<crate::wires::commands::Potentialline>)
             .interactive(crate::wires::interact::potentialline)
             .noundo(),
-        CommandSpec::new("cableslash", "Cable Slash", crate::commands::input::typed::<crate::cables::commands::Cableslash>)
+        CommandSpec::new("cableslash", "Cable", crate::commands::input::typed::<crate::cables::commands::Cableslash>)
             .interactive(crate::cables::interact::slash::cableslash)
             .noundo(),
         CommandSpec::new("cableview", "Cable View", crate::commands::input::typed::<crate::cables::commands::Cableview>)
@@ -392,6 +395,8 @@ pub fn call<C: Request>(s: &mut Session, params: C::Params) -> Result<C::Reply, 
     let reply = s.execute(C::ID, &params_json::<C>(&params)?).map_err(|e| take_refusal(s).unwrap_or_else(|| CmdError::refused(e.to_string())))?;
     reply_of::<C>(reply)
 }
+
+pub use crate::generic::would_answer;
 
 /// `params` as the JSON command `C` reads (for a caller that runs it through its own path, such as
 /// the app's command line).

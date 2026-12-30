@@ -60,7 +60,7 @@ fn the_right_panel_starts_closed_and_a_click_on_a_header_opens_it() {
     crate::common::to_panels(&mut h);
     assert_eq!((h.state().shell_state().workspace, h.state().shell_state().tab()), (Workspace::Panels, Tab::Layout));
     assert_eq!(open(&h), [], "a panel layout page in Panels");
-    h.get_by_label("Symbol").click();
+    h.get_by_label("Symbol properties").click();
     h.run_steps(4);
     assert_eq!(open(&h), [Card::Symbol]);
 }
@@ -121,36 +121,36 @@ fn a_panel_left_open_without_a_pin_starts_closed() {
 #[test]
 fn a_pinned_section_is_pinned_and_open_after_a_restart() {
     let (_tmp, path) = demo_path();
-    let show_symbol = |h: &mut H| {
+    let show_device = |h: &mut H| {
         // Tall enough for every section.
         h.set_size(vec2(1600.0, 2400.0));
         let rep = crate::inspector::tabs::coil(h);
         h.state_mut().goto_symbols(&[rep]).unwrap();
-        h.state_mut().open_card(Card::Symbol);
+        h.state_mut().open_card(Card::Device);
         h.run_steps(6);
     };
-    let pinned = |h: &H| h.state().settings.inspector.folded.is_pinned("line");
+    let pinned = |h: &H| h.state().settings.inspector.folded.is_pinned("notes");
     let is_open = |h: &H, id: &str| !h.state().settings.inspector.folded.is_folded(id, true);
     let mut h = start(&path, None);
     h.state_mut().shell.state.card_open.auto_collapse = false;
-    show_symbol(&mut h);
-    for id in ["points", "line"] {
+    show_device(&mut h);
+    for id in ["panel", "notes"] {
         h.get_by_id(&section_name(id)).click();
         h.run_steps(3);
     }
-    h.get_by_id(&format!("{}.pin", section_name("line"))).click();
+    h.get_by_id(&format!("{}.pin", section_name("notes"))).click();
     h.run_steps(3);
-    assert!(pinned(&h) && is_open(&h, "line") && is_open(&h, "points"));
+    assert!(pinned(&h) && is_open(&h, "notes") && is_open(&h, "panel"));
     let mut h = restart(h, &path);
-    show_symbol(&mut h);
-    assert!(pinned(&h) && is_open(&h, "line"), "pinned: open");
-    assert!(!is_open(&h, "points"), "not pinned: folded");
+    show_device(&mut h);
+    assert!(pinned(&h) && is_open(&h, "notes"), "pinned: open");
+    assert!(!is_open(&h, "panel"), "not pinned: folded");
     // Unpinned, it is not pinned at the next start.
-    h.get_by_id(&format!("{}.pin", section_name("line"))).click();
+    h.get_by_id(&format!("{}.pin", section_name("notes"))).click();
     h.run_steps(3);
     let mut h = restart(h, &path);
-    show_symbol(&mut h);
-    assert!(!pinned(&h) && !is_open(&h, "line"));
+    show_device(&mut h);
+    assert!(!pinned(&h) && !is_open(&h, "notes"));
 }
 
 /// A row picked in a list opens Device beside the list. Back in Draw every panel is as it was there, open or closed.

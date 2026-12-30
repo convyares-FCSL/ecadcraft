@@ -1,51 +1,76 @@
-//! Multi-wire's choices on the intent line, while the tool runs: which wires, how far apart, and how they turn a corner.
+//! Multi-wire's choices in the tool card, while the tool runs: which wires, how far apart, how they turn a corner, the potential
+//! of each, and their type, colour and size ([`super::wire_given`]).
 //!
-//! The choices are the tool's ([`ecad_engine::wires::multi::Choice`], a session default of the project), so the drawing
-//! under the pointer follows them at once; the window keeps the last ones for next time.
+//! The choices are the tool's ([`ecad_engine::wires::multi::Choice`] and [`ecad_engine::wires::multi::Given`], session defaults
+//! of the project), so the drawing under the pointer follows them at once; the window keeps the last wires, spacing and turn for
+//! the next session.
+//!
+//! Update map: what the lines say is read from the project when its change count or a choice moved.
 
 use ecad_canvas::Input;
-use ecad_canvas::session::parse_distance;
-use ecad_electrical::wires::multi::{MAX_WIRES, STEP_MM, Turn, Wires};
-use ecad_engine::wires::multi::Choice;
+use ecad_electrical::wires::multi::takes::Takes;
+use ecad_electrical::wires::multi::{Conductor, MAX_WIRES, STEP_MM, Turn, Wires};
+use ecad_engine::wires::multi::{Choice, Given};
+use ecad_model::LengthUnit;
 use ecad_model::document::sheet::unit_scale;
-use ecad_model::geometry::units::decimal_text;
 use ecad_model::naming::words::Word;
 use ecad_text_macros::tr;
-use ecad_widgets::control::TextEntry;
+use ecad_widgets::control::{Decor, TextEntry, read_text};
 use ecad_widgets::prim::{self, Segmented};
-use ecad_widgets::tokens::{Icon, size, space};
+use ecad_widgets::tokens::{size, space};
 use eframe::egui;
 
 use crate::shell::app::App;
+use crate::shell::spacing::{self, Offered, Spacing};
+use crate::shell::wire_given::{Table, Wire, in_width, name_wrong};
 
 /// The command whose choices these are.
 pub(crate) const TOOL: &str = "multiwire";
-/// The spacings beside the box, in millimetres.
-const SPACINGS_MM: [f64; 3] = [5.0, 10.0, 20.0];
-/// The width of the number box and of the spacing box.
-const NUMBER_W: f32 = 44.0;
-const SPACING_W: f32 = 76.0;
+/// The stable ids of the lines; a tick's ends in its wire's word.
+pub const KIND: &str = "ecad.wireset.wires";
+pub const TICK: &str = "ecad.wireset.tick";
+pub const COUNT: &str = "ecad.wireset.count";
+/// The slider's steps beside the box.
+const SPACINGS: Offered = Offered { step: STEP_MM, most: 30.0, picks: &[] };
+/// The width of the number box.
+const NUMBER_W: f32 = 56.0;
 
-/// The boxes' text, and whether the tool ran last frame.
+/// The box's text, whether the tool ran last frame, and what the lines were last read from.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Boxes {
     running: bool,
     count: String,
-    spacing: String,
+    read: Option<Read>,
 }
 
-/// What the choices are shown with.
+/// What the lines say of the project, and what it was read from.
 #[derive(Debug, Clone)]
-struct Shown {
-    choice: Choice,
+struct Read {
+    at: (u64, Choice, Given, Option<f64>),
     /// The spacing in the project's length unit: what the set begun starts on, or the one chosen.
     spacing: f64,
-    /// What it starts on says how far apart the wires are.
-    taken: bool,
-    /// Millimetres in the project's length unit.
-    unit: f64,
-    /// The potentials picked where the project has several.
-    picked: Vec<String>,
+    unit: LengthUnit,
+    table: Table,
+    wires: Vec<(Conductor, Wire)>,
+    /// What cannot be so of the names typed, by wire.
+    wrong: Vec<Option<String>>,
+}
+
+impl Read {
+    fn of(p: &ecad_engine::Project, at: (u64, Choice, Given, Option<f64>)) -> Read {
+        let doc = p.ledger.document();
+        let (_, choice, given, taken) = &at;
+        let wire = |(c, takes): (Conductor, Takes)| (c, Wire::of_set(doc, c, takes, &given.by_hand));
+        let wires: Vec<_> = given.takes(doc, choice).into_iter().map(wire).collect();
+        Read {
+            spacing: taken.unwrap_or_else(|| choice.spacing(doc)),
+            unit: doc.settings().length_unit,
+            table: Table::of(doc),
+            wrong: wires.iter().map(|(c, _)| name_wrong(doc, given.picks.get(c))).collect(),
+            wires,
+            at,
+        }
+    }
 }
 
 impl App {
@@ -60,137 +85,132 @@ impl App {
         self.after_logic();
     }
 
-    /// Gives the tool the last choices as it starts, and keeps those it has.
+    /// Gives the tool the window's last choices as it first starts in this session of the project, and keeps those it has.
     pub(crate) fn follow_wire_set(&mut self) {
         let running = self.wire_set_running();
         let was = std::mem::replace(&mut self.shell.tools.wire_set.running, running);
         let Some(project) = self.project.clone().filter(|_| running) else { return };
-        let last = self.shell.state.wire_set;
+        let last = &self.shell.state.wire_set;
         let now = project.configure(&mut self.cad.session, |p| {
-            if !was {
-                p.defaults.multi = last;
+            if !was && !p.defaults.multi.begun {
+                p.defaults.multi = Choice { begun: true, ..last.clone() };
             }
-            p.defaults.multi
+            (p.defaults.multi != *last).then(|| p.defaults.multi.clone())
         });
-        if let Ok(now) = now {
+        if let Ok(Some(now)) = now {
             self.shell.state.wire_set = now;
         }
     }
 
-    /// The choices, on the intent line's second row.
-    pub(crate) fn wire_set_row(&mut self, ui: &mut egui::Ui) {
+    /// The choices, a line for each.
+    pub(crate) fn wire_set_lines(&mut self, ui: &mut egui::Ui) {
         let Some(project) = self.project.clone() else { return };
-        let shown = project.configure(&mut self.cad.session, |p| {
-            let doc = p.ledger.document();
-            let (choice, taken) = (p.defaults.multi, p.defaults.multi_taken);
-            Shown {
-                choice,
-                spacing: taken.unwrap_or_else(|| choice.spacing(doc)),
-                taken: taken.is_some(),
-                unit: unit_scale(doc.settings().length_unit),
-                picked: choice.wires.picked(doc, &p.defaults.multi_chosen),
-            }
+        let kept = self.shell.tools.wire_set.read.take();
+        let read = project.configure(&mut self.cad.session, |p| {
+            let at = (p.change_count(), p.defaults.multi.clone(), p.defaults.multi_given.clone(), p.defaults.multi_taken);
+            kept.filter(|k| k.at == at).unwrap_or_else(|| Read::of(p, at))
         });
-        let Ok(shown) = shown else { return };
-        let mut choice = shown.choice;
-        let unit = self.cad.session.read_in().unit;
-        let boxes = &mut self.shell.tools.wire_set;
-        let mut again = false;
-        // The words level with the controls.
-        ui.spacing_mut().interact_size.y = size::CONTROL;
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = space::M;
-            wires(ui, &mut choice, &mut boxes.count);
-            if !shown.picked.is_empty() {
-                let chip = prim::Chip::new(&shown.picked.join(", ")).selected(true).show(ui).response;
-                again = chip.on_hover_text(tr!("shell.wire_set.pick_again")).clicked();
-            }
-            ui.separator();
-            spacing(ui, &mut choice, &shown, unit, &mut boxes.spacing);
-            ui.separator();
-            turn(ui, &mut choice);
-        });
-        if again {
-            let _ = project.configure(&mut self.cad.session, |p| p.defaults.multi_chosen.retain(|part, _| !choice.wires.parts().contains(part)));
+        let Ok(read) = read else { return };
+        let (_, was, was_given, taken) = &read.at;
+        let (mut choice, mut given) = (was.clone(), was_given.clone());
+        line(ui, tr!("shell.wire_set.wires"), |ui| kind(ui, &mut choice));
+        line(ui, "", |ui| wires(ui, &mut choice, &mut self.shell.tools.wire_set.count));
+        line(ui, tr!("shell.wire_set.spacing"), |ui| spacing(ui, &mut choice, &read, taken.is_some()));
+        line(ui, tr!("shell.wire_set.turn"), |ui| turn(ui, &mut choice));
+        ui.add_space(space::S);
+        let label = tr!("wires.detail.potential");
+        if read.wires.is_empty() {
+            let words = tr!("shell.wire_card.that_of_what_they_meet");
+            ecad_widgets::control::row(ui, label, |ui| read_text(ui, words, Decor::default(), words));
         }
-        if choice != shown.choice {
-            let _ = project.configure(&mut self.cad.session, |p| p.defaults.multi = choice);
-            self.shell.state.wire_set = choice;
+        let mut open = false;
+        for (i, (c, wire)) in read.wires.iter().enumerate() {
+            let label = if i == 0 { label } else { "" };
+            let (pick, wrong) = (was_given.picks.get(c), read.wrong.get(i).and_then(Option::as_deref));
+            if let Some(to) = self.potential_line(ui, label, tr!("cables.editor.none"), &read.table, wire, pick, wrong) {
+                given.picks.insert(*c, to);
+            }
+            open |= match &wire.takes {
+                Takes::Several | Takes::Missing => true,
+                Takes::New(name) => name.is_empty(),
+                Takes::Is(_) | Takes::Without => false,
+            };
+        }
+        if open {
+            ecad_widgets::control::row(ui, "", |ui| prim::body(ui, tr!("shell.wire_card.drawn_without_until_picked"), true));
+        }
+        ui.add_space(space::S);
+        let all: Vec<Wire> = read.wires.iter().map(|(_, w)| w.clone()).collect();
+        self.by_hand_lines(ui, &read.table, &all, &mut given.by_hand);
+        if choice != *was || given != *was_given {
+            let _ = project.configure(&mut self.cad.session, |p| (p.defaults.multi, p.defaults.multi_given) = (choice, given));
             ui.ctx().request_repaint();
         }
+        self.shell.tools.wire_set.read = Some(read);
     }
 }
 
+/// A line: its words in the label column, then its controls.
+fn line(ui: &mut egui::Ui, words: &str, controls: impl FnOnce(&mut egui::Ui)) {
+    ecad_widgets::control::row(ui, words, |ui| {
+        ui.spacing_mut().interact_size.y = size::CONTROL;
+        controls(ui);
+    });
+}
+
+fn kind(ui: &mut egui::Ui, choice: &mut Choice) {
+    let words = Wires::ALL.iter().map(|w| match w {
+        Wires::ThreePhase => tr!("shell.wire_set.three_phase"),
+        Wires::OnePhase => tr!("shell.wire_set.one_phase"),
+        Wires::Dc => tr!("wires.rating.system_dc"),
+        Wires::Control => tr!("inspector.rating.control"),
+    });
+    let words: Vec<&str> = words.collect();
+    let mut at = Wires::ALL.iter().position(|w| *w == choice.kind).unwrap_or(0);
+    Segmented::new(&mut at, &words).name(KIND).show(ui);
+    choice.kind = Wires::ALL.get(at).copied().unwrap_or_default();
+}
+
+/// A tick for each wire of the kind, or how many.
 fn wires(ui: &mut egui::Ui, choice: &mut Choice, count: &mut String) {
-    let title = tr!("shell.wire_set.wires");
-    prim::body(ui, title, true);
-    let words: Vec<&str> = Wires::ALL.iter().map(|w| if *w == Wires::Other { tr!("shell.wire_set.other") } else { w.word() }).collect();
-    let mut at = Wires::ALL.iter().position(|w| *w == choice.wires).unwrap_or(0);
-    Segmented::new(&mut at, &words).name("ecad.wireset.wires").show(ui);
-    choice.wires = Wires::ALL.get(at).copied().unwrap_or_default();
-    if choice.wires != Wires::Other {
+    if choice.kind != Wires::Control {
+        let ticked = choice.conductors();
+        ui.spacing_mut().item_spacing.x = space::L;
+        for c in choice.kind.conductors() {
+            let mut on = ticked.contains(c);
+            let r = prim::Checkbox::new(&mut on, c.word()).show(ui);
+            if r.changed() {
+                choice.tick(*c, on);
+            }
+            prim::author_id(&r.on_hover_text(tr!("shell.wire_set.two_at_least")), &format!("{TICK}.{}", c.word()));
+        }
         return;
     }
-    let id = ui.scope_id().with("ecad.wireset.count");
+    let id = egui::Id::unique(COUNT);
     if !ui.memory(|m| m.has_focus(id)) {
-        *count = choice.other.to_string();
+        *count = choice.control.to_string();
     }
     let read = |t: &str| t.trim().parse::<usize>().ok().filter(|n| (2..=MAX_WIRES).contains(n));
     let wrong = read(count).is_none().then(|| tr!("shell.wire_set.two_to_64"));
-    let entry = TextEntry::new(count, tr!("shell.wire_set.how_many")).id(id).author_id("ecad.wireset.count").char_limit(2);
-    boxed(ui, |ui| entry.invalid(wrong).width(NUMBER_W).show(ui));
-    choice.other = read(count).unwrap_or(choice.other);
+    let entry = TextEntry::new(count, tr!("shell.wire_set.how_many")).id(id).author_id(COUNT).char_limit(2);
+    in_width(ui, NUMBER_W, |ui| entry.invalid(wrong).width(NUMBER_W).show(ui));
+    prim::body(ui, tr!("shell.wire_set.two_to_64"), true);
+    choice.control = read(count).unwrap_or(choice.control);
 }
 
-/// A box that what follows it starts after, its unit included.
-fn boxed(ui: &mut egui::Ui, show: impl FnOnce(&mut egui::Ui) -> egui::Response) -> egui::Response {
-    ui.scope(show).inner
-}
-
-fn spacing(ui: &mut egui::Ui, choice: &mut Choice, shown: &Shown, unit: &str, text: &mut String) {
-    let title = tr!("shell.wire_set.spacing");
-    prim::body(ui, title, true);
-    // Four decimals: 2.5 mm is 0.0984 in.
-    let words = |v: f64| decimal_text(v, if shown.unit < 1.0 { 4 } else { 3 });
-    if shown.taken {
-        prim::body(ui, &format!("{} {unit}", words(shown.spacing)), false);
+fn spacing(ui: &mut egui::Ui, choice: &mut Choice, read: &Read, taken: bool) {
+    if taken {
+        prim::body(ui, &format!("{} {}", spacing::words(read.spacing, read.unit), read.unit.sign()), false);
         prim::read_value(ui, tr!("shell.wire_set.as_they_start"));
         return;
     }
-    let mut to: Option<f64> = None;
-    let id = ui.scope_id().with("ecad.wireset.spacing");
-    if !ui.memory(|m| m.has_focus(id)) {
-        *text = words(shown.spacing);
-    }
-    let read = |t: &str| parse_distance(&t.replace(',', ".")).filter(|v| *v > 0.0);
-    let wrong = read(text).is_none().then(|| tr!("shell.wire_set.a_distance"));
-    let entry = TextEntry::new(text, title).id(id).author_id("ecad.wireset.spacing").hint(unit);
-    let r = boxed(ui, |ui| entry.invalid(wrong).width(SPACING_W).show(ui));
-    if r.changed() {
-        to = read(text);
-    }
-    let step = STEP_MM * shown.unit;
-    let down = ui.add(prim::IconButton::new(Icon::ChevronDown, tr!("shell.wire_set.closer"))).clicked();
-    let up = ui.add(prim::IconButton::new(Icon::ChevronUp, tr!("shell.wire_set.further"))).clicked();
-    if down || up {
-        // To the next step, from a number between two as well.
-        let steps = shown.spacing / step;
-        let next = if up { (steps + 1e-6).floor() + 1.0 } else { (steps - 1e-6).ceil() - 1.0 };
-        to = Some(next.max(1.0) * step);
-    }
-    for mm in SPACINGS_MM {
-        let v = mm * shown.unit;
-        if prim::Chip::new(&words(v)).selected((v - shown.spacing).abs() < 1e-6).show(ui).response.clicked() {
-            to = Some(v);
-        }
-    }
-    if let Some(v) = to {
-        choice.spacing_mm = Some(v / shown.unit);
+    let asked = Spacing { id: "ecad.wireset.spacing", now: read.spacing, unit: read.unit, offered: SPACINGS };
+    if let Some(v) = asked.show(ui).to {
+        choice.spacing_mm = Some(v / unit_scale(read.unit));
     }
 }
 
 fn turn(ui: &mut egui::Ui, choice: &mut Choice) {
-    prim::body(ui, tr!("shell.wire_set.turn"), true);
     let words = [tr!("shell.wire_set.lanes"), tr!("shell.wire_set.first_stays")];
     let mut at = usize::from(choice.turn == Turn::FirstStays);
     let hovers = [tr!("shell.wire_set.lanes_hover"), tr!("shell.wire_set.first_stays_hover")];

@@ -327,9 +327,9 @@ fn reach(doc: &Document, start: NetKey) -> Reach {
         r.nets.insert(n);
         let Some(net) = conn.net(n) else { continue };
         r.free_end |= net.routes.iter().filter_map(|x| doc.routes().get(x)).any(|x| x.ends.contains(&RouteEnd::Free));
-        r.unknown |= net.names.iter().any(|k| doc.continuations_named(k).len() < 2);
         for t in &net.connection_points {
             let Some(x) = doc.connection_points().get(t) else { continue };
+            r.unknown |= x.owner.aid().is_some_and(|a| crate::continuations::waits(doc, a));
             let Some(d) = x.device().and_then(|c| doc.devices().get(&c)) else { continue };
             match step(doc, *t) {
                 Step::Found(..) => r.fed = true,
@@ -395,11 +395,7 @@ pub(super) fn dead_ends(doc: &Document, c: DeviceId) -> (Vec<Check>, BTreeSet<Ne
         let Some((id, net)) = net_of(doc, *near).filter(|(_, net)| !choice::carries_left_out(doc, net)) else { continue };
         let r = reach(doc, id);
         nets.extend(r.nets.iter().copied());
-        if (r.load && !main)
-            || r.unknown
-            || r.free_end
-            || !(r.fed || matches!(potential(doc, net).1, Some(PotentialKind::Line | PotentialKind::Neutral | PotentialKind::Return)))
-        {
+        if (r.load && !main) || r.unknown || r.free_end || !(r.fed || potential(doc, net).1.is_some_and(|k| k.feeds() || k.goes_back())) {
             continue;
         }
         let name = |t: &ConnectionPointId| wires::words::point_words(doc, *t);
@@ -426,7 +422,7 @@ fn potential(doc: &Document, net: &NetData) -> (Option<String>, Option<Potential
 
 /// The strips with a point on net `net`; none for an earth, which is never judged.
 pub(super) fn strips_on(doc: &Document, net: &NetData) -> BTreeSet<DeviceId> {
-    if potential(doc, net).1 == Some(PotentialKind::Earth) {
+    if potential(doc, net).1.is_some_and(PotentialKind::is_earth) {
         return BTreeSet::new();
     }
     net.connection_points.iter().filter_map(|t| crate::terminal_strips::strip_of_connection_point(doc, *t)).collect()
@@ -458,7 +454,7 @@ pub(super) fn strip_links(doc: &Document, c: DeviceId) -> (Vec<Check>, BTreeSet<
     for (id, (net, _)) in &nets {
         if net.potentials.len() < 2
             && let (Some(name), kind) = potential(doc, net)
-            && kind != Some(PotentialKind::Earth)
+            && !kind.is_some_and(PotentialKind::is_earth)
             && !choice::carries_left_out(doc, net)
         {
             by_potential.entry(name).or_default().push(*id);

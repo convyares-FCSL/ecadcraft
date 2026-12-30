@@ -98,10 +98,10 @@ const CLICKED_ELSEWHERE: &[(&str, Place)] = &[
     ("terminal_block.onenumber", Else("a terminal's wheel, where another has New number after")),
     ("text.show", Else("a hidden text's wheel, where another has Hide")),
     ("text.hidden", Ribbon("Display", "Show hidden text")),
-    ("wire.order", Ribbon("Wire", "Wire order")),
+    ("wire.order", Ribbon("Order", "Wire order")),
     ("device.propertiestool", Wheel(Kind::Device, "Properties")),
     ("device.deletetool", Wheel(Kind::Device, "Delete device")),
-    ("numbering.renumber", Ribbon("Number", "Renumber devices")),
+    ("numbering.renumber", Ribbon("Devices", "Renumber devices")),
     ("numbering.finalise", Else("the Renumber box, and Release")),
     ("plc.flip", Else("a PLC slot's wheel, where another device has Rotate")),
     ("plc.channel", Else("the row of a channel in the PLC list")),
@@ -418,7 +418,7 @@ fn an_additional_symbol_is_made_the_main_one() {
     h.run_steps(3);
 
     h.state_mut().goto_symbols(&[first]).unwrap();
-    h.state_mut().open_inspector(ecad_app::shell::RightTab::Device);
+    h.state_mut().open_inspector();
     h.run_steps(5);
     h.get(crate::common::by_id("ecad.inspector.symbol.main")).click();
     h.run_steps(4);
@@ -465,11 +465,11 @@ fn drawn_lines_are_made_a_symbol_from_the_library_ribbon() {
     assert_eq!(offered(&h, "Make symbol"), ["Add connection point"]);
 }
 
-/// The buttons used now and then are in the panels at any width, and never take the place of a daily one. Those at the right
+/// The buttons used now and then are on Draw's other tabs and not on Home, whatever the width. On Home those at the right
 /// give way first; Wire and Move never do; and from a full screen up the whole row stands.
 #[test]
 fn a_button_used_now_and_then_never_folds_a_daily_one() {
-    use ecad_app::commands::ribbon::{PageType, Stand};
+    use ecad_app::commands::ribbon::PageType;
     let (_tmp, mut h, _) = demo("ribbon-widths");
     h.state_mut().set_workspace(Workspace::Draw);
     let shown = |h: &H, label: &str| {
@@ -478,12 +478,14 @@ fn a_button_used_now_and_then_never_folds_a_daily_one() {
     };
     let groups = ribbon::groups(Workspace::Draw, Tab::Page, PageType::Schematic);
     let buttons = || groups.iter().flat_map(|g| g.buttons.iter());
-    let row: Vec<&str> = buttons().filter(|b| b.stand != Stand::Panel).map(|b| b.label).collect();
+    let row: Vec<&str> = buttons().map(|b| b.label).collect();
+    let others = Workspace::Draw.tabs().iter().filter(|t| t.draws()).flat_map(|t| ribbon::groups(Workspace::Draw, *t, PageType::Schematic));
+    let others: Vec<&str> = others.flat_map(|g| g.buttons).map(|b| b.label).filter(|l| !row.contains(l)).collect();
     for w in (1100..=2700).step_by(100) {
         h.set_size(vec2(w as f32, 1080.0));
         h.run_steps(3);
-        for b in buttons().filter(|b| b.stand == Stand::Panel && !row.contains(&b.label)) {
-            assert!(!shown(&h, b.label), "{w}: {} is in its panel", b.label);
+        for b in &others {
+            assert!(!shown(&h, b), "{w}: {b} is on a tab of its own");
         }
         assert!(shown(&h, "Wire") && shown(&h, "Move"), "{w}");
         if shown(&h, "Location") {

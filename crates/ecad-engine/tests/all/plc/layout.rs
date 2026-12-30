@@ -484,3 +484,233 @@ fn the_rest_of_a_slot_follows_the_grid_beside_what_is_drawn() {
     assert_eq!(at.len(), 16);
     assert!(at.windows(2).all(|w| (w[1].x - w[0].x - 20.0).abs() < 1e-6), "{at:?}");
 }
+
+/// A slot put down where it is asked for (`docs/user/plc.md`, "Place a slot").
+#[test]
+fn some_channels_go_down_and_the_rest_later_on_the_same_grid() {
+    let mut h = new(940);
+    let c = slot(&mut h, "plcdi", 32, "");
+    let page = id(&h.run("newpage", json!({"title": "Inputs"})).unwrap(), "page");
+    let v = h.run("plcplace", json!({"slot": c.hex(), "at": [40, 200], "from": 0, "to": 15})).unwrap();
+    assert_eq!(v["left"], json!((16..32).collect::<Vec<u32>>()), "{v}");
+    let first = points(&h.doc(), page, c);
+    assert!(first.iter().all(|p| p.y == 200.0), "one row: {first:?}");
+    assert_eq!(first[0].x, 40.0);
+    // What is drawn already, or is not there, is refused and changes nothing.
+    let before = h.doc();
+    for p in [json!({"from": 3, "to": 9}), json!({"from": 16, "to": 32}), json!({"from": 20, "to": 17})] {
+        let mut p = p;
+        p["slot"] = json!(c.hex());
+        p["at"] = json!([40, 100]);
+        assert!(h.run("plcplace", p.clone()).is_err(), "{p}");
+    }
+    assert_eq!(before.connection_points().len(), h.doc().connection_points().len());
+    // The rest, on another page.
+    let next = id(&h.run("newpage", json!({"title": "More inputs"})).unwrap(), "page");
+    let v = h.run("plcplace", json!({"slot": c.hex(), "at": [40, 200]})).unwrap();
+    assert_eq!((v["channels"].clone(), v["left"].clone()), (json!((16..32).collect::<Vec<u32>>()), json!([])));
+    let second = points(&h.doc(), next, c);
+    let step = |v: &[Pt]| v.windows(2).map(|w| w[1].x - w[0].x).collect::<Vec<_>>();
+    assert_eq!(step(&first)[..15], step(&second)[..15], "the same grid");
+    assert!(h.run("plcplace", json!({"slot": c.hex(), "at": [40, 100]})).is_err(), "nothing is left");
+}
+
+#[test]
+fn a_slot_is_placed_with_its_terminals_on_either_edge_laid_out_as_on_its_own_page() {
+    let mut h = new(941);
+    for (edge, up) in [("top", true), ("bottom", false)] {
+        let c = slot(&mut h, "plcdi", 16, &inputs_with_supplies());
+        let page = id(&h.run("newpage", json!({"title": edge})).unwrap(), "page");
+        h.run("plcplace", json!({"slot": c.hex(), "at": [30, 150], "terminals": edge})).unwrap();
+        let d = h.doc();
+        let run = ecad_electrical::plc::draw::runs_on_page(&d, page).into_iter().find(|r| r.slot == c).unwrap();
+        assert_eq!(run.dir < 0.0, up, "{edge}");
+        let placed = points(&d, page, c);
+        assert!(placed.iter().all(|p| p.y == 150.0), "{edge}: {placed:?}");
+        let other = slot(&mut h, "plcdi", 16, &inputs_with_supplies());
+        let own = made(&mut h, other)[0];
+        let own = points(&h.doc(), own, other);
+        let from_first = |v: &[Pt]| v.iter().map(|p| p.x - v[0].x).collect::<Vec<_>>();
+        assert_eq!(from_first(&placed), from_first(&own), "{edge}");
+    }
+}
+
+/// How many wires each point of slot `c` has on `page`, left to right.
+fn wires_at(d: &Document, page: PageId, c: DeviceId) -> Vec<usize> {
+    let of = |t: &ecad_model::ConnectionPointId| d.connection_points().get(t).and_then(|x| x.device()) == Some(c);
+    let mut own: Vec<_> = ecad_model::connectivity::derive::connection_point_positions(d, page).into_iter().filter(|(t, ..)| of(t)).collect();
+    own.sort_by(|a, b| a.2.x.total_cmp(&b.2.x));
+    own.into_iter().map(|(t, ..)| d.routes_at(t).count()).collect()
+}
+
+/// Sixteen wires drawn first, a slot put down on their ends (`docs/user/plc.md`, "Place a slot").
+#[test]
+fn a_slot_put_on_wire_ends_joins_them_and_leaves_an_end_beside_a_point_alone() {
+    let mut h = new(942);
+    for (edge, up) in [("top", 1.0), ("bottom", -1.0)] {
+        let c = slot(&mut h, "plcdi", 16, "");
+        let page = id(&h.run("newpage", json!({"title": edge})).unwrap(), "page");
+        for i in 0..16 {
+            let x = 40.0 + 20.0 * f64::from(i);
+            h.run("wire", json!({"points": pts(&[(x, 150.0 + up * 30.0), (x, 150.0)])})).unwrap();
+        }
+        // One that stops half a step beside the fourth point, from a lamp.
+        h.run("place", json!({"symbol": "lamp", "at": [107.5, 150.0 + up * 72.5]})).unwrap();
+        let ends = ecad_model::connectivity::derive::connection_point_positions(&h.doc(), page).into_iter().map(|x| x.2.y);
+        let near = ends.min_by(|a, b| (a - 150.0).abs().total_cmp(&(b - 150.0).abs())).unwrap();
+        let beside = id(&h.run("wire", json!({"points": pts(&[(107.5, near), (107.5, 150.0)])})).unwrap(), "route");
+        let v = h.run("plcplace", json!({"slot": c.hex(), "at": [40, 150], "terminals": edge})).unwrap();
+        assert!(v["message"].as_str().unwrap().contains("16 wires"), "{v}");
+        let d = h.doc();
+        // Its channels, and then its supply and its common, which had no wire under them.
+        assert_eq!(wires_at(&d, page, c), [vec![1; 16], vec![0; 2]].concat(), "{edge}");
+        let left: &ecad_model::Route = &d.routes()[&beside];
+        assert!(left.ends.contains(&ecad_model::objects::route::RouteEnd::Free), "{edge}: {left:?}");
+        let open = ecad_electrical::checks::open_ends::on_page(&d, page);
+        assert!(open.contains(&Pt::new(107.5, 150.0)), "{edge}: {open:?}");
+        assert!(open.iter().all(|p| p.x == 107.5 || p.x > 340.0 || p.y != 150.0), "{edge}: no channel is open: {open:?}");
+        // One step takes the slot off again, and the wires stay as drawn.
+        h.run("u", json!({})).unwrap();
+        let d = h.doc();
+        assert!(points(&d, page, c).is_empty());
+        assert_eq!(ecad_electrical::checks::open_ends::on_page(&d, page).iter().filter(|p| p.y == 150.0).count(), 17, "{edge}");
+        h.run("redo", json!({})).unwrap();
+    }
+}
+
+/// As a symbol of one point does: a wire that runs on under a terminal is cut there.
+#[test]
+fn a_slot_put_across_a_wire_cuts_it_at_each_terminal() {
+    let mut h = new(943);
+    let c = slot(&mut h, "plcdi", 4, "");
+    let page = id(&h.run("newpage", json!({"title": "Across"})).unwrap(), "page");
+    h.run("wire", json!({"points": pts(&[(20.0, 150.0), (120.0, 150.0)])})).unwrap();
+    h.run("plcplace", json!({"slot": c.hex(), "at": [40, 150]})).unwrap();
+    // Four channels, the supply on the wire's end, and the common beside it.
+    assert_eq!(wires_at(&h.doc(), page, c), [2, 2, 2, 2, 1, 0]);
+}
+
+/// Slots of every way a channel is wired, of several kinds together, and with no channels, on pages made for them on sheet `size`:
+/// each drawn line and text, long ones included, stays in the frame.
+fn inside_the_frame(seed: u64, size: &str) {
+    let mut h = new(seed);
+    h.run("projectprops", json!({ "sheet": size })).unwrap();
+    for (kind, signal, channels) in [
+        ("DI", "", "16"),
+        ("DQ", "relay", "8"),
+        ("AI", "", "8"),
+        ("AI", "pt100", "4"),
+        ("AI", "thermocouple_k", "4"),
+        ("AO", "", "4"),
+        ("IOL", "", "4"),
+        ("MIXED", "", "4 DI, 2 DQ, 2 AI, 1 AO"),
+        ("SERVO DRIVE", "", ""),
+        ("CPU", "", ""),
+    ] {
+        let mut ask = json!({ "plc_type": kind });
+        for (key, value) in [("signal", signal), ("channels", channels)].into_iter().filter(|(_, v)| !v.is_empty()) {
+            ask[key] = json!(value);
+        }
+        let c: DeviceId = id(&h.run("plcadd", ask).unwrap(), "device");
+        for (key, value) in [
+            ("description", "Hydraulic power unit, pressure and tank level, hall 2 east side"),
+            ("manufacturer", "Example Automation Components"),
+            ("manufacturer_part_no", "EX-134-6GD01-0BA1"),
+        ] {
+            h.run("setprop", json!({"device": c.hex(), "key": key, "value": value})).unwrap();
+        }
+        let pages = made(&mut h, c);
+        let d = h.doc();
+        for page in pages {
+            let (left, right, low, high) = frame(&d, page);
+            let inside = |p: &Pt| (left..=right).contains(&p.x) && (low..=high).contains(&p.y);
+            let (lines, _) = drawn(&d, page);
+            assert!(!lines.is_empty(), "{size}: {kind} {signal} is drawn");
+            let past: Vec<_> = lines.iter().filter(|(a, b)| !inside(a) || !inside(b)).collect();
+            assert!(past.is_empty(), "{size}: {kind} {signal}: {past:?}");
+            for t in ecad_electrical::pages::printed_texts::on_page(&d, page, &ecad_engine::styles::draw::LOOK) {
+                assert!(inside(&t.bx.0) && inside(&t.bx.1), "{size}: {kind} {signal}: {} at {:?}", t.text, t.bx);
+            }
+        }
+    }
+}
+
+#[test]
+fn a_page_made_for_a_slot_keeps_it_inside_the_frame_on_a3() {
+    inside_the_frame(7720, "A3");
+}
+
+#[test]
+fn a_page_made_for_a_slot_keeps_it_inside_the_frame_on_letter() {
+    inside_the_frame(7721, "Letter");
+}
+
+#[test]
+fn a_page_made_for_a_slot_keeps_it_inside_the_frame_on_a4_portrait() {
+    inside_the_frame(7722, "A4 portrait");
+}
+
+/// Draws the missing channels of `c` on `page`; the answer.
+fn rest(h: &mut H, page: PageId, c: DeviceId, more: Value) -> Value {
+    h.activate(page);
+    let mut ask = json!({"slot": c.hex(), "rest": true});
+    ask.as_object_mut().unwrap().extend(more.as_object().cloned().unwrap_or_default());
+    step(h, "plcchannels", ask)
+}
+
+/// Each run of slot `c` on `page` lies inside the frame's sides.
+fn runs_inside(h: &mut H, page: PageId, c: DeviceId) {
+    let d = h.doc();
+    let (left, right, ..) = frame(&d, page);
+    let runs: Vec<_> = ecad_electrical::plc::draw::runs_on_page(&d, page).into_iter().filter(|r| r.slot == c).collect();
+    assert!(!runs.is_empty());
+    assert!(
+        runs.iter().all(|r| r.left >= left - 1e-6 && r.right <= right + 1e-6),
+        "{:?}",
+        runs.iter().map(|r| (r.left, r.right)).collect::<Vec<_>>()
+    );
+}
+
+/// The missing channels, with their terminals, stop at the frame, at any spacing (`docs/user/plc.md`, "Channels").
+#[test]
+fn the_missing_channels_stop_at_the_frame_and_go_on_on_another_page() {
+    let mut h = new(7731);
+    for (symbol, n, rows, x, more) in [
+        ("plcdi", 16, inputs_with_supplies(), 70.0, json!({})),
+        ("plcdi", 16, inputs_with_supplies(), 80.0, json!({})),
+        ("plcdq", 8, relays_in_fours(), 250.0, json!({})),
+        ("plcdq", 8, relays_in_pairs(), 250.0, json!({})),
+        ("plcdi", 16, String::new(), 40.0, json!({"pitch": 50})),
+        ("plcai", 8, String::new(), 50.0, json!({"pitch": 90})),
+    ] {
+        let c = slot(&mut h, symbol, n, &rows);
+        let first = id(&h.run("newpage", json!({"title": "First"})).unwrap(), "page");
+        let v = rest(&mut h, first, c, {
+            let mut at = more.clone();
+            at["at"] = json!([x, 200]);
+            at
+        });
+        runs_inside(&mut h, first, c);
+        let numbers = |v: &Value, key: &str| -> Vec<u32> { v[key].as_array().into_iter().flatten().map(|i| i.as_u64().unwrap() as u32).collect() };
+        let (mut all, mut left) = (numbers(&v, "channels"), numbers(&v, "left"));
+        assert!(!all.is_empty(), "{symbol} {v}");
+        assert_eq!(!left.is_empty(), v["message"].as_str().unwrap().contains(" Still to place: channel"), "{v}");
+        while !left.is_empty() {
+            let page = id(&h.run("newpage", json!({"title": "Next"})).unwrap(), "page");
+            let v = rest(&mut h, page, c, json!({}));
+            runs_inside(&mut h, page, c);
+            all.extend(numbers(&v, "channels"));
+            left = numbers(&v, "left");
+        }
+        assert_eq!(all, (0..n).collect::<Vec<_>>(), "{symbol}: each once");
+    }
+    // At 50 mm apart from 40 on, eight of 20 mm end at 400; a ninth would pass the frame.
+    let c = slot(&mut h, "plcdi", 16, "");
+    let page = id(&h.run("newpage", json!({"title": "Apart"})).unwrap(), "page");
+    let v = rest(&mut h, page, c, json!({"at": [40, 200], "pitch": 50}));
+    assert_eq!(v["channels"], json!([0, 1, 2, 3, 4, 5, 6, 7]), "{v}");
+    let before = h.head();
+    let e = h.run("plcchannels", json!({"slot": c.hex(), "rest": true})).unwrap_err();
+    assert!(e.contains("No more channels of") && e.contains("Still to place: channels 8\u{2013}15."), "{e}");
+    assert_eq!(h.head(), before, "a refusal records nothing");
+}

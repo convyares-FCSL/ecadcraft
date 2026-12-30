@@ -17,6 +17,7 @@
 //!
 //! This module builds ops and words; it commits nothing and holds no UI.
 
+pub mod beside;
 pub mod commands;
 pub mod device_list;
 pub mod hover;
@@ -34,6 +35,7 @@ pub mod tags;
 pub mod text_place;
 pub mod texts;
 pub mod traits;
+pub mod type_letters;
 pub(crate) mod view;
 use self::{merge::*, placing::*, tags::*, texts::*};
 use ecad_model::objects::fields::FieldId;

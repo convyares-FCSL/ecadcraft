@@ -1,6 +1,6 @@
 //! The shell's own icons: search, checks, agent, history, pages, devices, collapse, close and chevrons; the
 //! frame's Book panel and PLC group, the Snap, Grid and Ortho toggles, the light/dark switch, help, the bottom
-//! bar's page well and view group, the Devices panel and Share.
+//! bar's page well and view group, the device browser and Share.
 
 use crate::icons::Pen;
 
@@ -130,6 +130,16 @@ pub(crate) fn folder(p: &mut Pen) {
     p.line((1.5, 6.75), (14.5, 6.75));
 }
 
+/// Favourites: a five-pointed star.
+pub(crate) fn star(p: &mut Pen) {
+    let at = |i: usize| {
+        let (r, a) = (if i.is_multiple_of(2) { 7.0 } else { 3.0 }, (i as f32 * 36.0 - 90.0).to_radians());
+        (8.0 + r * a.cos(), 8.5 + r * a.sin())
+    };
+    let points: [(f32, f32); 10] = std::array::from_fn(at);
+    p.poly(&points, true);
+}
+
 /// Previous group: two chevrons pointing left.
 pub(crate) fn chevrons_left(p: &mut Pen) {
     p.poly(&[(8.0, 3.0), (3.0, 8.0), (8.0, 13.0)], false);
@@ -161,7 +171,7 @@ pub(crate) fn plus(p: &mut Pen) {
     p.line((8.0, 3.0), (8.0, 13.0));
 }
 
-/// Devices panel: three squares and a plus.
+/// Device browser: three squares and a plus.
 pub(crate) fn device_grid(p: &mut Pen) {
     p.rect(2.0, 2.0, 7.0, 7.0);
     p.rect(9.0, 2.0, 14.0, 7.0);

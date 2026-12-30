@@ -54,8 +54,9 @@ contacts (`3P+1NO+1NC`). Rows the part offers that nobody drew are **spare**; po
 **over**, and the Checks tab reports them (*More contacts than the part offers*): a warning, never a refusal.
 Fewer drawn than offered is normal.
 
-Where the table goes is set on the device (`mirrormove`, or its Properties), else by the project's default,
-else automatically below the head. It can be switched off while the texts under contacts stay.
+Under its head, the table's title starts `print.contact_table_gap` below the lowest connection point, and nothing on the page moves it.
+Where the table goes is set on the device (`mirrormove`, or its Properties), else by the project's default.
+It can be switched off while the texts under contacts stay.
 
 **Which contacts it lists** is a choice, read by the engineer who is finding a fault: which contact, where it is, and
 which are free.

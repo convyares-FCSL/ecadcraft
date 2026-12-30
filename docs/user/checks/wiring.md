@@ -161,7 +161,7 @@ its outputs + and - are joined`.
 
 **To put it right.** Take the wire off one of them.
 
-**Settings.** **Side** of each point, in **Properties ▸ Symbol ▸ Connection points**.
+**Settings.** **Side** of each point, in **Symbol properties ▸ Connection points**.
 
 ## DC device connected the wrong way round
 
@@ -193,7 +193,7 @@ device with its + on 24V and its - on 48V is reversed too, and so is one with it
 
 **To put it right.** Swap the two wires, or correct the potential's **Kind** or **Supply**.
 
-**Settings.** **Has polarity** for a device, in **Properties ▸ Symbol ▸ Connection points**; the signs are the symbol's.
+**Settings.** **Has polarity** for a device, in **Symbol properties ▸ Connection points**; the signs are the symbol's.
 **Kind** and **Supply** are in **Wiring ▸ Potentials**.
 
 ## Signal between supplies with no common 0 V

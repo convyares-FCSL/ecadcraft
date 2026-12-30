@@ -481,8 +481,8 @@ impl App {
 
     /// Drops what was kept of a trial that is no more.
     fn forget_simulation(&mut self) {
-        let was = std::mem::take(&mut self.simulation);
-        self.simulation = Simulation {
+        let was = *std::mem::take(&mut self.simulation);
+        *self.simulation = Simulation {
             serial: was.serial,
             shows: was.shows,
             speed: was.speed,
@@ -651,9 +651,8 @@ fn suits(p: &Project, t: &Trial, unfed: &[PotentialId], supply: Supply) -> bool 
     let mut fed = t.run().circuit().mains.iter().filter(|m| m.lines.iter().any(|l| unfed.contains(&l.potential))).peekable();
     fed.peek().is_some()
         && fed.all(|m| {
-            let is_dc = m.lines.iter().any(|l| kind(l.potential) == Some(PotentialKind::Return));
-            let lines =
-                m.lines.iter().filter(|l| !matches!(kind(l.potential), Some(PotentialKind::Neutral | PotentialKind::Return | PotentialKind::Earth)));
+            let is_dc = m.lines.iter().any(|l| kind(l.potential) == Some(PotentialKind::Dc0V));
+            let lines = m.lines.iter().filter(|l| kind(l.potential).is_none_or(PotentialKind::feeds));
             match supply {
                 Supply::Ac3 { .. } => !is_dc && lines.count() > 1,
                 Supply::Ac1 { .. } => !is_dc && lines.count() == 1,

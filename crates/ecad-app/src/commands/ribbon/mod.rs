@@ -10,6 +10,7 @@
 //!
 //! A group has a fixed row of buttons on the ribbon and a panel under its caption with the rest of it: the buttons that
 //! are never in the row ([`Stand::Panel`]), those a narrow window sent there, and the tools of the tool groups it lists.
+//! Draw's tabs have every command in a row, so their captions open nothing on a full screen.
 //! What stands in the row of every tab fits at 1920 x 1080. When the ribbon is too narrow, buttons go into
 //! their groups' panels in the order of their [`Stand::Until`], then groups fold into their caption button in the order of
 //! their `fold` (lowest first), and nothing is cut. A group that [`STAYS`] keeps the rest of its row at any width.
@@ -31,7 +32,7 @@ mod wiring;
 pub use calculations::CalcRun;
 pub use devices::{DEVICES_ON_PAGE, PARTS_LIST_ON_PAGE, PartsRun, StructureRun};
 pub use draw::ReportPageRun;
-pub use library::{ImagesRun, LibraryRun};
+pub use library::{ImagesRun, LibraryRun, TITLE_BLOCK_BUILT_IN};
 pub use lists::{RowRun, TableExport};
 pub use panels::{LabelRun, PanelsRun};
 pub use plc::{IO_LIST_ON_PAGE, PlcRun};
@@ -109,6 +110,8 @@ pub enum ShellRun {
     RenumberPages,
     /// Settings ▸ Sheet and frame.
     SheetSettings,
+    /// Settings ▸ Project info.
+    ProjectInfo,
     /// Library ▸ Title blocks.
     TitleBlocks,
     /// Calculations ▸ Power or Heat.
@@ -258,6 +261,9 @@ pub struct Group {
     pub buttons: &'static [Button],
     /// Tool groups whose tools the caption's list adds.
     pub tools: &'static [ToolGroup],
+    /// Whether the caption's list also has what a right-click on a button offers ([`Run::more`]): not where that has buttons
+    /// of its own on a tab.
+    pub adds_more: bool,
     /// Folding order when the ribbon is too narrow: lowest folds first, and [`STAYS`] never.
     pub fold: u8,
 }
@@ -265,28 +271,16 @@ pub struct Group {
 /// The `fold` of a group that never becomes one button.
 pub const STAYS: u8 = u8::MAX;
 
-/// The type of the page shown, which names Draw's first tab and picks its groups.
+/// The type of the page shown, which says whether Draw has its drawing tabs.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum PageType {
+    /// A page that is drawn: a schematic, or a single-line diagram.
     #[default]
     Schematic,
-    SingleLine,
     /// A generated page (a parts list, a terminal plan): nothing draws.
     Report,
     /// A panel layout page (shown in Panels ▸ Layout).
     Panel,
-}
-
-impl PageType {
-    /// Draw's first tab's name on this page type, in the language shown.
-    pub fn tab_label(self) -> &'static str {
-        match self {
-            PageType::Schematic => ecad_text_macros::tr!("terminal_strips.detail.schematic"),
-            PageType::SingleLine => ecad_text_macros::tr!("page_types.single_line"),
-            PageType::Report => ecad_text_macros::tr!("reports.list.report"),
-            PageType::Panel => ecad_text_macros::tr!("commands.ribbon.layout_tab"),
-        }
-    }
 }
 
 const fn b(label: &'static str, icon: Icon, key: Option<&'static str>, run: Run) -> Button {
@@ -319,10 +313,16 @@ const fn more(label: &'static str, icon: Icon, run: Run) -> Button {
 }
 
 const fn g(caption: &'static str, fold: u8, buttons: &'static [Button], tools: &'static [ToolGroup]) -> Group {
-    Group { caption, buttons, tools, fold }
+    Group { caption, buttons, tools, adds_more: true, fold }
 }
 
-/// The groups of `tab` in `workspace`, on a page of `page` type (Draw's first tab).
+/// A group of one of Draw's tabs: all of it is in its row, so its caption opens nothing until a narrow window takes a button
+/// out of the row.
+const fn tab(caption: &'static str, fold: u8, buttons: &'static [Button]) -> Group {
+    Group { caption, buttons, tools: &[], adds_more: false, fold }
+}
+
+/// The groups of `tab` in `workspace`, on a page of `page` type (Draw's drawing tabs).
 pub fn groups(workspace: Workspace, tab: Tab, page: PageType) -> &'static [Group] {
     if tab == Tab::View {
         return VIEW;
@@ -339,6 +339,11 @@ pub fn groups(workspace: Workspace, tab: Tab, page: PageType) -> &'static [Group
         Workspace::Library => library::groups(tab),
         Workspace::Simulation => simulation::groups(tab),
     }
+}
+
+/// The groups whose buttons' keys work while `tab` is shown: its own, and on one of Draw's drawing tabs those of them all.
+pub(crate) fn keyed(workspace: Workspace, tab: Tab, page: PageType) -> Option<&'static [&'static [Group]]> {
+    (workspace == Workspace::Draw && tab.draws() && page != PageType::Report).then_some(draw::DRAWING)
 }
 
 /// Every group of every tab, for the tests.

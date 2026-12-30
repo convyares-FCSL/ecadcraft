@@ -3,11 +3,11 @@
 use ecad_app::inspector;
 use ecad_app::inspector::{LINK_ROW, LINK_TO};
 use ecad_app::shell::cards::Card;
-use ecad_app::shell::state::RightTab;
 use eframe::egui::{Key, vec2};
 use egui_kittest::kittest::NodeT;
 use serde_json::json;
 
+use super::device_sections_on_the_demo::add;
 use crate::common::ById;
 use crate::pages::project_panel::doc;
 use crate::shell::on_the_demo::{H, demo};
@@ -21,16 +21,20 @@ fn select(h: &mut H, tag: &str) {
 }
 
 fn show(h: &mut H) {
-    h.state_mut().open_inspector(RightTab::Device);
+    h.state_mut().open_inspector();
     for x in Card::SELECTION {
         h.state_mut().shell.state.card_open.open[x.index()] = x == Card::Device;
     }
     h.run_steps(5);
     if h.query_by_id(LINK_TO).is_none() {
-        h.get_by_id(&inspector::section_name("links")).scroll_to_me();
-        h.run_steps(3);
-        h.get_by_id(&inspector::section_name("links")).click();
-        h.run_steps(3);
+        if h.query_by_id(&inspector::section_name("links")).is_some() {
+            h.get_by_id(&inspector::section_name("links")).scroll_to_me();
+            h.run_steps(3);
+            h.get_by_id(&inspector::section_name("links")).click();
+            h.run_steps(3);
+        } else {
+            add(h, "links");
+        }
     }
 }
 
@@ -64,6 +68,8 @@ fn a_link_is_made_shown_on_both_devices_followed_and_taken_off() {
     h.run_steps(4);
     assert!(row(&h).is_some_and(|r| r.contains("-G77")), "{:?}", row(&h));
     // A click goes to the other device, which shows the first.
+    h.get_by_id(&format!("{LINK_ROW}.0")).scroll_to_me();
+    h.run_steps(5);
     h.get_by_id(&format!("{LINK_ROW}.0")).click();
     h.run_steps(5);
     show(&mut h);

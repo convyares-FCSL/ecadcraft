@@ -1,4 +1,4 @@
-//! In the app at 1920 × 1080: the wheel on the page and on a page row, the
+//! In the app at 1920 × 1080: the wheel on the page, the
 //! intent line in place of the command line, every key, the tool groups and
 //! Ctrl+Space over pages, tags, symbols and actions.
 
@@ -17,7 +17,7 @@ use crate::pages::project_panel::{doc, head, new_app};
 
 type H = Harness<'static, App>;
 
-/// The wheel's slot labelled `label` (a page row's wheel shares labels with the Pages buttons:
+/// The wheel's slot labelled `label` (a wheel shares labels with the ribbon's buttons:
 /// the slot is the one inside the wheel's ring).
 fn wheel_slot<'a>(h: &'a H, label: &'a str) -> egui_kittest::Node<'a> {
     let c = h.state().shell.tools.wheel.as_ref().map(|w| w.widget.center).expect("a wheel is open");
@@ -380,12 +380,8 @@ fn a_tool_key_starts_its_tool_and_types_nothing() {
 #[test]
 fn the_draw_tools_list_only_tools_that_exist_and_step_with_their_key() {
     let mut h = shell();
-    // Draw's tools are listed under Annotate on the ribbon.
-    let annotate = ecad_app::commands::ribbon::groups(ecad_app::shell::Workspace::Draw, ecad_app::shell::Tab::Page, Default::default())
-        .iter()
-        .find(|g| g.caption == "Annotate")
-        .unwrap();
-    h.get_by_label(&ecad_app::shell::ribbon::group_name(annotate)).click();
+    // Draw's tools are on the Annotate tab of the ribbon.
+    h.state_mut().shell.state.set_tab(ecad_app::shell::Tab::Annotate);
     h.run_steps(3);
     for name in ["Line", "Polyline", "Rectangle", "Circle", "Arc"] {
         assert!(h.query_all_by_label(name).count() >= 1, "Draw lists {name}");
@@ -447,14 +443,19 @@ fn ctrl_k_finds_a_page_a_tag_a_symbol_and_an_action_and_runs_the_action() {
     assert!(!prompt.to_lowercase().contains("click a wire"), "the wire was given: {prompt}");
 }
 
+/// The item `label` of the page row's menu, which stands above New page here.
+fn menu_item<'a>(h: &'a H, label: &'a str) -> egui_kittest::Node<'a> {
+    let menu = h.get_by_label("New page here").rect();
+    h.get_all_by_label(label).find(|n| n.rect().left() == menu.left()).expect("in the menu")
+}
+
 #[test]
-fn a_page_row_opens_its_wheel() {
+fn a_page_row_opens_its_menu() {
     let F { mut h, .. } = fixture();
     h.get_by_label_contains("Page 1:").click_secondary();
     h.run_steps(3);
-    let t = h.state().wheel_target().cloned().expect("the page row's wheel");
-    assert_eq!(t.kind, ObjectKind::PageRow);
-    wheel_slot(&h, "Rename").click();
+    assert!(h.state().wheel_target().is_none(), "a menu, not a wheel");
+    menu_item(&h, "Rename").click();
     h.run_steps(3);
     assert!(h.state().dialogs.name_box.is_some(), "Rename opens the name box");
 }
@@ -474,7 +475,7 @@ fn mirror_y_mirrors_the_selection_in_one_click() {
     let _ = crate::pages::project_panel::take(&h, &deltas, "mirror-y-before.png");
     h.state_mut().submit_command("selectall");
     h.run_steps(2);
-    h.get_by_label("Modify group").click();
+    h.state_mut().shell.state.set_tab(ecad_app::shell::Tab::Modify);
     h.run_steps(3);
     h.get_by_label("Mirror Y").click();
     h.run_steps(4);
@@ -508,7 +509,7 @@ fn mirror_x_mirrors_at_once_and_its_button_lists_the_other_way() {
             h.run_steps(2);
             keys(&mut h, Modifiers::NONE, Key::X);
         } else {
-            h.get_by_label("Modify group").click();
+            h.state_mut().shell.state.set_tab(ecad_app::shell::Tab::Modify);
             h.run_steps(3);
             h.get_by_label("Mirror X (X)").click();
             h.run_steps(4);
@@ -522,7 +523,7 @@ fn mirror_x_mirrors_at_once_and_its_button_lists_the_other_way() {
     }
     h.state_mut().submit_command("selectall");
     h.run_steps(2);
-    h.get_by_label("Modify group").click();
+    h.get_by_label("Mirror X (X)").click_secondary();
     h.run_steps(3);
     h.get_by_label("Mirror in a line").click();
     h.run_steps(4);
@@ -537,7 +538,7 @@ fn a_page_is_duplicated_from_its_row_and_from_the_ribbon() {
     let n = pages(&mut h);
     h.get_by_label_contains("Page 1:").click_secondary();
     h.run_steps(3);
-    wheel_slot(&h, "Duplicate").click();
+    menu_item(&h, "Duplicate").click();
     h.run_steps(4);
     assert_eq!(pages(&mut h), n + 1, "{:?}", h.state().cad.session.log.last());
     let tab = h.get_all_by_label("Pages").min_by(|a, b| a.rect().top().total_cmp(&b.rect().top())).expect("the ribbon's tab");
@@ -593,13 +594,10 @@ fn screenshots_for_the_owner() {
     h.run_steps(3);
     shot(&h, "041-intent-wire.png");
     cancel(&mut h);
-    // The drawing tools, listed under their ribbon group's caption.
-    let groups = ecad_app::commands::ribbon::groups(Workspace::Draw, ecad_app::shell::Tab::Page, Default::default());
-    let draw = groups.iter().find(|g| g.tools.contains(&ecad_app::commands::actions::ToolGroup::Draw)).expect("the drawing tools");
-    h.get_by_label(&ecad_app::shell::ribbon::group_name(draw)).click();
+    // The drawing tools, on their tab.
+    h.state_mut().shell.state.set_tab(ecad_app::shell::Tab::Annotate);
     h.run_steps(3);
-    shot(&h, "041-flyout.png");
-    keys(&mut h, Modifiers::NONE, Key::Escape);
+    shot(&h, "041-annotate.png");
     // Ctrl+Space over actions.
     h.event(Event::PointerMoved(h.state().shell.slots.unwrap().main.center()));
     h.run_steps(2);
@@ -669,13 +667,13 @@ fn esc_with_nothing_focused_closes_the_wheel_and_the_name_box_and_the_command_li
     assert!(h.state().wheel_target().is_none(), "Esc closes the wheel on the page");
     h.get_by_label_contains("Page 1:").click_secondary();
     h.run_steps(3);
-    assert!(h.state().wheel_target().is_some(), "the page row's wheel");
+    assert!(h.query_by_label("New page here").is_some(), "the page row's menu");
     nothing_focused(&mut h);
     keys(&mut h, Modifiers::NONE, Key::Escape);
-    assert!(h.state().wheel_target().is_none(), "Esc closes the page row's wheel");
+    assert!(h.query_by_label("New page here").is_none(), "Esc closes the page row's menu");
     h.get_by_label_contains("Page 1:").click_secondary();
     h.run_steps(3);
-    wheel_slot(&h, "Rename").click();
+    menu_item(&h, "Rename").click();
     h.run_steps(3);
     assert!(h.state().dialogs.name_box.is_some(), "Rename opens the name box");
     nothing_focused(&mut h);
@@ -835,7 +833,7 @@ fn a_symbol_is_locked_in_place_from_its_wheel_and_its_card() {
     // Its card unlocks it.
     let rep = doc(&mut h).representations_of(ecad_model::Subject::Device(k1)).next().unwrap().0;
     h.state_mut().goto_symbols(&[rep]).unwrap();
-    h.state_mut().open_inspector(ecad_app::shell::RightTab::Device);
+    h.state_mut().open_inspector();
     crate::inspector::tabs::only(&mut h, ecad_app::shell::cards::Card::Symbol);
     h.run_steps(6);
     h.get_by_id("ecad.inspector.layout.lock").click();
@@ -846,20 +844,20 @@ fn a_symbol_is_locked_in_place_from_its_wheel_and_its_card() {
     assert!(!locked(&mut h));
 }
 
-/// The ribbon's Modify group lists the edit tools; each starts its command on what is selected.
+/// The ribbon's Modify tab has the edit tools; each starts its command on what is selected.
 #[test]
-fn the_modify_list_starts_the_edit_tools() {
+fn the_modify_tab_starts_the_edit_tools() {
     let F { mut h, .. } = fixture();
     for (label, id, command) in [
         ("Trim", "edit.trim", "trim"),
         ("Extend", "edit.extend", "extend"),
         ("Array", "edit.array", "array"),
-        ("Match properties", "edit.match", "matchproperties"),
+        ("Match", "edit.match", "matchproperties"),
     ] {
         assert!(ecad_app::commands::actions::find(id).is_some());
         h.state_mut().submit_command("selectall");
         h.run_steps(2);
-        h.get_by_label("Modify group").click();
+        h.state_mut().shell.state.set_tab(ecad_app::shell::Tab::Modify);
         h.run_steps(3);
         h.get_by_label(label).click();
         h.run_steps(3);
@@ -868,23 +866,17 @@ fn the_modify_list_starts_the_edit_tools() {
     }
 }
 
-/// The ribbon's Modify group and its list at 1920 and 1366 wide, for a person to look at (written only when
+/// The ribbon's Modify tab at 1920 and 1366 wide, for a person to look at (written only when
 /// `ECAD_TESTER_SHOTS` names a folder and a wgpu adapter exists; nothing is asserted about the pictures).
 #[test]
-fn screenshots_of_the_modify_group() {
+fn screenshots_of_the_modify_tab() {
     let Some(out) = crate::pages::project_panel::shots() else { return };
     let deltas: crate::canvas::mouse::Deltas = std::sync::Arc::default();
     let F { mut h, .. } = fixture_with(Some(deltas.clone()));
-    let groups = ecad_app::commands::ribbon::groups(Workspace::Draw, ecad_app::shell::Tab::Page, Default::default());
-    let modify = groups.iter().find(|g| g.tools.contains(&ecad_app::commands::actions::ToolGroup::Modify)).expect("the edit tools");
+    h.state_mut().shell.state.set_tab(ecad_app::shell::Tab::Modify);
     for (w, height) in [(1920.0, 1080.0), (1366.0, 768.0)] {
         h.set_size(eframe::egui::vec2(w, height));
         h.run_steps(6);
         let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join(format!("modify-{w}.png")));
-        h.get_by_label(&ecad_app::shell::ribbon::group_name(modify)).click();
-        h.run_steps(40);
-        let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join(format!("modify-{w}-list.png")));
-        keys(&mut h, Modifiers::NONE, Key::Escape);
-        h.run_steps(40);
     }
 }

@@ -13,6 +13,8 @@
 
 // What comes in at -X01, so that a circuit tried in Simulation, the volt drops and the currents need not ask.
 {"command":"setdefault","params":{"key":"wiring.incoming_supply","value":"400/230 V 3~ 50 Hz"}}
+// The coils stand 15 mm over the 0 V line they share: their contact tables stand under it, and that of -Q11 over the contactor below it.
+{"command":"setdefault","params":{"key":"print.contact_table_gap","value":"22.5"}}
 
 // ---------------------------------------------------------------- page 1: Power distribution
 // Incoming supply on -X01, the main isolator, the L1-L3, N and PE buses across the sheet, and the 24 V supply.
@@ -72,14 +74,14 @@
 {"command":"wire","params":{"points":[[45,270],[45,250]],"potential":"L1"}}
 {"command":"wire","params":{"points":[[50,270],[50,250]],"potential":"L2"}}
 {"command":"wire","params":{"points":[[55,270],[55,250]],"potential":"L3"}}
-{"command":"place","params":{"symbol":"power3","at":[50,205],"tag":"K01"},"as":"k1"}
-{"command":"wire","params":{"points":[[45,235],[45,210]],"potential":"L1"}}
-{"command":"wire","params":{"points":[[50,235],[50,210]],"potential":"L2"}}
-{"command":"wire","params":{"points":[[55,235],[55,210]],"potential":"L3"}}
+{"command":"place","params":{"symbol":"power3","at":[50,200],"tag":"K01"},"as":"k1"}
+{"command":"wire","params":{"points":[[45,235],[45,205]],"potential":"L1"}}
+{"command":"wire","params":{"points":[[50,235],[50,205]],"potential":"L2"}}
+{"command":"wire","params":{"points":[[55,235],[55,205]],"potential":"L3"}}
 {"command":"place","params":{"symbol":"overload3","at":[50,170],"tag":"F11"},"as":"f11"}
-{"command":"wire","params":{"points":[[45,200],[45,175]],"potential":"L1"}}
-{"command":"wire","params":{"points":[[50,200],[50,175]],"potential":"L2"}}
-{"command":"wire","params":{"points":[[55,200],[55,175]],"potential":"L3"}}
+{"command":"wire","params":{"points":[[45,195],[45,175]],"potential":"L1"}}
+{"command":"wire","params":{"points":[[50,195],[50,175]],"potential":"L2"}}
+{"command":"wire","params":{"points":[[55,195],[55,175]],"potential":"L3"}}
 {"command":"wire","params":{"points":[[45,165],[45,105]],"potential":"L1"}}
 {"command":"wire","params":{"points":[[50,165],[50,105]],"potential":"L2"}}
 {"command":"wire","params":{"points":[[55,165],[55,105]],"potential":"L3"}}
@@ -101,7 +103,7 @@
 // The selector -S11 leads the line from the stop button one of two ways: by hand to the start button and the seal-in, in Auto to
 // the contact of the PLC's relay -K11. Neither way does anything while the selector stands on the other.
 {"command":"newpage","params":{"title":"Control"}}
-{"command":"place","params":{"symbol":"continuation","at":[45,270],"rotation":180,"name":"24V"}}
+{"command":"place","params":{"symbol":"continuation","at":[45,280],"rotation":180,"name":"24V"}}
 {"command":"place","params":{"symbol":"mcb1","at":[45,250],"tag":"Q03"},"as":"q3"}
 {"command":"place","params":{"symbol":"pbnc","at":[45,225],"tag":"S01"},"as":"s1"}
 {"command":"place","params":{"symbol":"pbno","at":[45,205],"tag":"S02"},"as":"s2"}
@@ -109,19 +111,19 @@
 {"command":"place","params":{"symbol":"nc","at":[45,180],"tag":"F11"}}
 {"command":"place","params":{"symbol":"coil","at":[45,155],"tag":"K01"}}
 {"command":"place","params":{"symbol":"sel","at":[125,215],"tag":"S11"},"as":"s3"}
-{"command":"place","params":{"symbol":"nc","at":[95,215],"tag":"S11"},"as":"s3h"}
+{"command":"place","params":{"symbol":"nc","at":[90,215],"tag":"S11"},"as":"s3h"}
 {"command":"place","params":{"symbol":"no","at":[155,180],"tag":"K01"}}
 {"command":"place","params":{"symbol":"lamp","at":[155,155],"tag":"H01"},"as":"h1"}
-{"command":"wire","params":{"points":[[45,270],[45,260]],"potential":"24V"}}
+{"command":"wire","params":{"points":[[45,280],[45,260]],"potential":"24V"}}
 {"command":"wire","params":{"points":[[45,245],[45,230]],"potential":"24V"}}
 {"command":"wire","params":{"points":[[45,235],[155,235],[155,185]],"potential":"24V"}}
-{"command":"wire","params":{"points":[[45,220],[95,220]],"potential":"24V"}}
-{"command":"wire","params":{"points":[[95,220],[125,220]],"potential":"24V"}}
-{"command":"wire","params":{"points":[[95,210],[65,210]],"potential":"24V"}}
+{"command":"wire","params":{"points":[[45,220],[90,220]],"potential":"24V"}}
+{"command":"wire","params":{"points":[[90,220],[125,220]],"potential":"24V"}}
+{"command":"wire","params":{"points":[[90,210],[65,210]],"potential":"24V"}}
 {"command":"wire","params":{"points":[[65,210],[45,210]],"potential":"24V"}}
 {"command":"place","params":{"symbol":"no","at":[125,190],"tag":"K11"},"as":"k2"}
 {"command":"wire","params":{"points":[[125,210],[125,195]],"potential":"24V"}}
-{"command":"text","params":{"at":[99,214],"text":"Hand","height":2}}
+{"command":"text","params":{"at":[94,216],"text":"Hand","height":2}}
 {"command":"text","params":{"at":[131,214],"text":"Auto","height":2}}
 {"command":"wire","params":{"points":[[45,200],[45,185]],"potential":"24V"}}
 {"command":"wire","params":{"points":[[65,200],[65,195],[45,195]],"potential":"24V"}}
@@ -217,14 +219,14 @@
 {"command":"place","params":{"symbol":"plcdq","at":[165,230],"rotation":180,"node":"-N11","slot_number":1},"as":"dq"}
 {"command":"setprop","params":{"device":"-N11S01","key":"plc.channels","value":"4"}}
 {"command":"plcterminals","params":{"slot":"-N11S01","rows":"1;signal;0\n2;signal;1\n3;signal;2\n4;signal;3\nM;common;0-3\nL+;supply in;0-3;24V"}}
-{"command":"place","params":{"symbol":"coil","at":[110,170],"tag":"K11"}}
+{"command":"place","params":{"symbol":"coil","at":[110,175],"tag":"K11"}}
 {"command":"place","params":{"symbol":"lamp","at":[135,170],"tag":"H11"},"as":"h3"}
 {"command":"place","params":{"symbol":"chdq","at":[110,210],"device":"-N11S01","channel":0,"rotation":180,"mirror":true}}
 {"command":"place","params":{"symbol":"chdq","at":[135,210],"device":"-N11S01","channel":1,"rotation":180,"mirror":true}}
-{"command":"wire","params":{"points":[[110,205],[110,175]],"potential":"24V"}}
+{"command":"wire","params":{"points":[[110,205],[110,180]],"potential":"24V"}}
 {"command":"wire","params":{"points":[[135,205],[135,175]],"potential":"24V"}}
-{"command":"place","params":{"symbol":"continuation","at":[90,150],"rotation":270,"name":"0V"}}
-{"command":"wire","params":{"points":[[110,165],[110,150],[90,150]]}}
+{"command":"place","params":{"symbol":"continuation","at":[80,150],"rotation":270,"name":"0V"}}
+{"command":"wire","params":{"points":[[110,170],[110,150],[80,150]]}}
 {"command":"wire","params":{"points":[[135,165],[135,150],[110,150]]}}
 {"command":"place","params":{"symbol":"continuation","at":[175,185],"name":"24V"}}
 {"command":"place","params":{"symbol":"continuation","at":[155,185],"name":"0V"}}
@@ -235,8 +237,12 @@
 {"command":"setprop","params":{"device":"-N11S02","key":"plc.channels","value":"4"}}
 {"command":"plcterminals","params":{"slot":"-N11S02","rows":"1;signal;0\n2;signal;1\n3;signal;2\n4;signal;3\nM;common;0-3\nL+;supply in;0-3;24V"}}
 {"command":"place","params":{"symbol":"no","at":[235,205],"tag":"K01"}}
-{"command":"place","params":{"symbol":"no","at":[260,205],"tag":"Q11"}}
-{"command":"place","params":{"symbol":"no","at":[285,205],"tag":"S11"}}
+{"command":"place","params":{"symbol":"no","at":[260,205],"tag":"Q11"},"as":"q11aux"}
+{"command":"place","params":{"symbol":"no","at":[285,205],"tag":"S11"},"as":"s3aux"}
+// They stand as close as the channels: what is said where the breaker and the selector themselves are drawn is not said again.
+{"command":"showtext","params":{"representation":"$q11aux.representation","kind":"description","show":"no"}}
+{"command":"showtext","params":{"representation":"$s3aux.representation","kind":"manufacturer","show":"no"}}
+{"command":"showtext","params":{"representation":"$s3aux.representation","kind":"manufacturer_part_no","show":"no"}}
 {"command":"place","params":{"symbol":"continuation","at":[235,255],"rotation":180,"name":"24V"}}
 {"command":"wire","params":{"points":[[235,255],[235,210]]}}
 {"command":"wire","params":{"points":[[235,225],[260,225],[260,210]]}}
@@ -293,12 +299,12 @@
 {"command":"plcterminals","params":{"slot":"-N11S04","rows":"M;common;0-1\nL+;supply in;0-1;24V"}}
 {"command":"plcchannel","params":{"slot":"-N11S04","channel":0,"signal":"0..10 V","text":"Speed setpoint","plc_variable":"GVL_IO.rSpeedSetpoint"}}
 {"command":"place","params":{"symbol":"chao","at":[210,220],"device":"-N11S04","channel":0,"rotation":180,"mirror":true}}
-{"command":"wire","params":{"points":[[200,215],[200,150]]},"as":"sp"}
-{"command":"wire","params":{"points":[[220,215],[220,150]]},"as":"sm"}
+{"command":"wire","params":{"points":[[200,215],[200,150]],"wire_type":"panel","size":"0.5","colour":"BK"},"as":"sp"}
+{"command":"wire","params":{"points":[[220,215],[220,150]],"wire_type":"panel","size":"0.5","colour":"BK"},"as":"sm"}
 {"command":"place","params":{"symbol":"pressuretx","at":[165,210],"tag":"B11"},"as":"b2"}
 {"command":"place","params":{"symbol":"continuation","at":[160,245],"rotation":180,"name":"24V"}}
 {"command":"wire","params":{"points":[[160,245],[160,215]]}}
-{"command":"wire","params":{"points":[[160,205],[160,150]]},"as":"loop"}
+{"command":"wire","params":{"points":[[160,205],[160,150]],"wire_type":"panel","size":"0.5","colour":"BK"},"as":"loop"}
 {"command":"place","params":{"symbol":"continuation","at":[240,195],"name":"0V"}}
 {"command":"place","params":{"symbol":"continuation","at":[260,195],"name":"24V"}}
 {"command":"wire","params":{"points":[[240,215],[240,195]]}}
@@ -314,12 +320,6 @@
 {"command":"setprop","params":{"device":"$b2.device","key":"rating.supply","value":"24 V DC"}}
 {"command":"setprop","params":{"device":"$b2.device","key":"current_drawn","value":"0.02"}}
 {"command":"locationbox","params":{"location":"+FIELD","corners":[[125,195],[185,225]],"proposal":"move"}}
-{"command":"setprop","params":{"wire":"$loop.wire","key":"size","value":"0.5"}}
-{"command":"setprop","params":{"wire":"$loop.wire","key":"colours","value":"BK"}}
-{"command":"setprop","params":{"wire":"$sp.wire","key":"size","value":"0.5"}}
-{"command":"setprop","params":{"wire":"$sp.wire","key":"colours","value":"BK"}}
-{"command":"setprop","params":{"wire":"$sm.wire","key":"size","value":"0.5"}}
-{"command":"setprop","params":{"wire":"$sm.wire","key":"colours","value":"BK"}}
 {"command":"setprop","params":{"device":"-N11S03","key":"description","value":"Analogue inputs"}}
 {"command":"partset","params":{"device":"-N11S03","manufacturer":"Generic","manufacturer_part_no":"PLC-AI2"}}
 {"command":"setprop","params":{"device":"-N11S04","key":"description","value":"Analogue outputs"}}
@@ -340,14 +340,6 @@
 {"command":"setprop","params":{"device":"-N11S04","key":"rating.supply","value":"24 V DC"}}
 {"command":"setprop","params":{"device":"-N11S04","key":"current_drawn","value":"0.05"}}
 {"command":"setprop","params":{"device":"-N11S04","key":"rating.backplane_current_drawn","value":"20 mA"}}
-// The order these wires are run in, chosen by hand: 24 V and 0 V through the PLC from card to card, and the line of the selector
-// from the button to it and from it to the start button.
-{"command":"wireorder","params":{"connection_point":"-N11S01:L+","after":"-N11S00:L+"}}
-{"command":"wireorder","params":{"connection_point":"-N11S02:L+","after":"-N11S01:L+"}}
-{"command":"wireorder","params":{"connection_point":"-N11S04:M","after":"-N11S02:M"}}
-{"command":"wireorder","params":{"connection_point":"-N11S03:M","after":"-N11S02:M"}}
-{"command":"wireorder","params":{"connection_point":"-S11:13","after":"-S01:12"}}
-{"command":"wireorder","params":{"connection_point":"-S11:22","after":null}}
 
 // ---------------------------------------------------------------- page 7: Panel layout of +CP1
 // Device sizes (width x height x depth, mm) from their datasheets: the protective devices, contactor and supply on

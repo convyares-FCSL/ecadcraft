@@ -607,16 +607,17 @@ pub struct Representation {
     /// out of records) while every text takes its default.
     #[serde(default, skip_serializing_if = "TextPlaces::is_empty")]
     pub texts: TextPlaces,
-    /// A device symbol's description: what this drawn contact switches (`Kills supply 1`), printed beside its rows
-    /// in the contact table. One line, at most [`MAX_DESCRIPTION`] characters; only on a device's symbol (I14).
+    /// A reference arrow's or a cable's reference end's description: where it leads (`TO PSU`), printed in front of it. A
+    /// device's symbol says its device's.
+    /// One line, at most [`MAX_DESCRIPTION`] characters; on nothing else (I14).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub description: Option<SymbolDescription>,
+    pub description: Option<ReferenceDescription>,
     /// A symbol locked in place: moving, turning and lining up leave it where it is; left out of records when it is not.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub locked: bool,
 }
 
-/// Most characters of a symbol's description.
+/// Most characters of a reference's description.
 pub const MAX_DESCRIPTION: usize = 40;
-/// A symbol's description: one line of text.
-pub type SymbolDescription = crate::naming::text::Text<MAX_DESCRIPTION>;
+/// A reference's description: one line of text.
+pub type ReferenceDescription = crate::naming::text::Text<MAX_DESCRIPTION>;

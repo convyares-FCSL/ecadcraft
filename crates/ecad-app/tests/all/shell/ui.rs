@@ -12,7 +12,7 @@ use ecad_app::shell::state::{Companion, PageView, ShellState, Views, Workspace};
 use ecad_app::shell::{layout, layout::Slots, ribbon, title_bar, tool_strip};
 use eframe::egui::{Event, Key, Modifiers, Rect, pos2, vec2};
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT, Queryable};
 use {ecad_app::commands::tools, ecad_app::developer, ecad_app::pages::project_panel, ecad_app::shell::app::App};
 
 fn window(w: f32, h: f32) -> Rect {
@@ -157,11 +157,11 @@ fn workspaces_left_tabs_and_the_text_panel() {
 
     // Each left tab shows today's content.
     assert!(h.query_by_label("Page 1: 1").is_some(), "Pages");
-    click(&mut h, project_panel::DEVICES_TAB);
+    crate::pages::project_panel::open_panel(&mut h, ecad_app::shell::LeftTab::Devices);
     assert!(h.query_by_label(ecad_app::devices::panel::FILTER).is_some(), "Devices");
-    click(&mut h, ecad_app::history::panel::HISTORY_TAB);
+    crate::pages::project_panel::open_panel(&mut h, ecad_app::shell::LeftTab::History);
     assert!(h.state().card_is_open(ecad_app::shell::cards::Card::History));
-    click(&mut h, project_panel::PAGES_TAB);
+    crate::pages::project_panel::open_panel(&mut h, ecad_app::shell::LeftTab::Pages);
 
     // Ctrl+/ opens the Commands tab; a command typed there runs.
     assert!(h.query_by_label(developer::FIELD).is_none(), "closed by default");
@@ -264,14 +264,21 @@ fn nothing_from_the_old_panels_is_lost() {
     // The page tools, the panels and the inspector's tabs (the strip opens the panels; Checks is
     // the inspector's tab).
     // Reports and Print Book are the Project and Release workspaces.
-    for label in [project_panel::NEW_PAGE, project_panel::NEW_FOLDER, "ecad.project.newpage.kind"] {
+    for label in [project_panel::NEW_PAGE, project_panel::NEW_FOLDER] {
         assert!(crate::common::has_key(&h, label), "Pages: {label}");
     }
-    // The panels: View ▸ Panels.
-    let checks = h.query_all_by_label("Checks (F8)").count();
+    // The project's checks: F8, and Check ▸ Project. (Check is also a side panel's name.)
+    h.key_press(Key::F8);
+    h.run_steps(4);
+    assert!(h.state().checks_shown(), "F8");
+    h.state_mut().set_workspace(ecad_app::shell::Workspace::Draw);
+    h.run_steps(4);
+    let tab = h.query_all_by_role(egui::accesskit::Role::Tab).find(|n| n.accesskit_node().label().as_deref() == Some("Check"));
+    tab.expect("Draw's Check tab").click();
+    h.run_steps(4);
+    assert!(h.query_by_label("Project (F8)").is_some(), "Check ▸ Project (F8)");
+    // The panels: View ▸ Panels has every side panel of the workspace.
     click(&mut h, "View");
-    assert!(h.query_all_by_label("Checks (F8)").count() > checks, "View ▸ Panels: Checks (F8)");
-    // Its list has every side panel.
     let all: Vec<Card> = Card::ALL.into_iter().filter(|c| c.is_in(Workspace::Draw)).collect();
     let before: Vec<usize> = all.iter().map(|c| h.query_all_by_label(c.name()).count()).collect();
     click(&mut h, "Panels");
@@ -279,7 +286,8 @@ fn nothing_from_the_old_panels_is_lost() {
         assert!(h.query_all_by_label(card.name()).count() > n, "View ▸ Panels ▸ Panels: {card:?}");
     }
     click(&mut h, "Panels");
-    click(&mut h, "Schematic");
+    h.state_mut().shell.state.set_tab(ecad_app::shell::Tab::Page);
+    h.run_steps(3);
     assert!(h.query_by_label_contains(title_bar::CHECKS_PILL).is_some() && h.query_by_label_contains("Agent access").is_some());
     // The Developer fold: the Text panel's Commands tab.
     keys(&mut h, Modifiers::COMMAND, Key::Slash);
@@ -292,17 +300,19 @@ fn nothing_from_the_old_panels_is_lost() {
     // The Properties section: drawn in the right panel.
     let frames = h.state().props.lock().map(|p| p.frames).unwrap_or(0);
     assert!(frames > 0, "the ECAD properties are drawn");
-    // Every tool of the old flyouts is listed under a ribbon group's caption.
-    let groups = ecad_app::commands::ribbon::groups(Workspace::Draw, ecad_app::shell::Tab::Page, Default::default());
+    // Every tool of the strip's groups is a button on one of Draw's tabs.
     for g in tool_strip::GROUPS.iter().filter(|g| g.group.on_strip(false) && g.group != ecad_app::commands::actions::ToolGroup::Select) {
-        let rg = groups.iter().find(|r| r.tools.contains(&g.group)).unwrap_or_else(|| panic!("{} is on the ribbon", g.label));
-        h.get_by_label(&ecad_app::shell::ribbon::group_name(rg)).click();
-        h.run_steps(3);
-        for a in g.tools().into_iter().filter(|a| !rg.buttons.iter().any(|b| b.run == ecad_app::commands::ribbon::Run::Action(a.id))) {
-            assert!(h.query_all_by_label_contains(a.label).count() >= 1, "{} lists {}", rg.caption, a.label);
+        for a in g.tools() {
+            let run = ecad_app::commands::ribbon::Run::Action(a.id);
+            let on = |t: &ecad_app::shell::Tab| {
+                let groups = ecad_app::commands::ribbon::groups(Workspace::Draw, *t, Default::default());
+                groups.iter().flat_map(|g| g.buttons).find(|b| b.run == run).map(|b| (*t, b.label))
+            };
+            let (tab, label) = Workspace::Draw.tabs().iter().find_map(on).unwrap_or_else(|| panic!("{} is on the ribbon", a.id));
+            h.state_mut().shell.state.set_tab(tab);
+            h.run_steps(3);
+            assert!(h.query_all_by_label_contains(label).count() >= 1, "{tab:?} shows {label}");
         }
-        h.key_press(Key::Escape);
-        h.run_steps(2);
     }
 }
 
@@ -394,17 +404,11 @@ fn screenshots_of_the_four_workspaces() {
         h.run_steps(6);
         let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join(format!("038-{name}.png")));
     }
-    // The flyout, the Text panel.
+    // Draw's Place tab, the Text panel.
     h.state_mut().set_workspace(Workspace::Draw);
+    h.state_mut().shell.state.set_tab(ecad_app::shell::Tab::Place);
     h.run_steps(3);
-    let place = ecad_app::commands::ribbon::groups(Workspace::Draw, ecad_app::shell::Tab::Page, Default::default())
-        .first()
-        .map(ecad_app::shell::ribbon::group_name)
-        .unwrap_or_default();
-    h.get_by_label(&place).click();
-    h.run_steps(3);
-    let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join("038-flyout.png"));
-    h.key_press(Key::Escape);
+    let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join("038-place.png"));
     let centre = h.state().shell.slots.map(|s| s.main.center()).unwrap_or_default();
     h.event(Event::PointerMoved(centre));
     h.run_steps(3);
@@ -511,7 +515,7 @@ fn hover_tooltips_stay_off_hosted_views() {
 #[test]
 fn lists_shows_the_device_list_at_the_main_views_width() {
     let mut h = shell_harness();
-    click(&mut h, project_panel::DEVICES_TAB);
+    crate::pages::project_panel::open_panel(&mut h, ecad_app::shell::LeftTab::Devices);
     ctrl_workspace(&mut h, Workspace::Devices);
     assert_eq!(h.state().shell.lists, ecad_app::shell::ListsView::Devices);
     let main = h.state().shell.slots.unwrap().main;

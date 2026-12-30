@@ -110,9 +110,7 @@ pub fn measure_with(path: Option<&Path>, counts: &[usize], scratch: &Path, journ
         let a = id_of(&run(&mut s, "place", &json!({"symbol": "coil", "at": [x, y]}))?, "device")?;
         let b = id_of(&run(&mut s, "place", &json!({"symbol": "coil", "at": [x + 20.0, y]}))?, "device")?;
         let (pa, pb) = (point(&project, &mut s, page, &a, "A1")?, point(&project, &mut s, page, &b, "A1")?);
-        let fields = json!({"colours": "BU", "size": format!("{}.5", i + 1)});
-        let (t, style) =
-            timed(&mut s, "setstyle", &json!({"catalogue": "wire", "new": true, "name": format!("P{i}"), "copy_of": "dc24", "fields": fields}))?;
+        let (t, style) = timed(&mut s, "setstyle", &json!({"catalogue": "wire", "new": true, "name": format!("P{i}"), "copy_of": "panel"}))?;
         styles.push(t);
         let (t, w) = timed(&mut s, "wire", &json!({"points": [[pa.x, pa.y], [pb.x, pb.y]]}))?;
         wires.push(t);

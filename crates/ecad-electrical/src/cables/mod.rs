@@ -4,6 +4,7 @@
 //! them are `ecad_engine::commands::cable`.
 
 pub mod apart;
+pub mod asked;
 pub mod cable_marks;
 pub mod commands;
 pub mod cores;
@@ -26,6 +27,7 @@ use crate::checks::{Check, Fill, Fix, Kind, Object, Sentence};
 use crate::locations::designations::{self, Aspect};
 use crate::styles::cable;
 use ecad_model::objects::parts::{PartField, PartLine};
+use ecad_model::objects::styles::cable::CoreOffer;
 
 /// The pages a cable core is drawn on: its wire's pages, or its line's page while it has no wire.
 pub(crate) fn member_pages(doc: &Document, m: &ecad_model::Core) -> BTreeSet<PageId> {
@@ -776,14 +778,18 @@ pub(crate) fn value_checks(places: &mut ecad_model::naming::numbering::Places<'_
 /// carries a core notation (`H07RN-F 4G1.5`), else its core offer with the cross-section (`4G1.5`), else the type's
 /// name; `None` for a cable that has none of them.
 pub fn kind_words(doc: &Document, k: CableId) -> Option<String> {
+    kind_of(doc, type_of(doc, k), doc.cables().get(&k).and_then(|c| cable::offer_value(doc, c)))
+}
+
+/// What a cable of type `ty` with the cores `offer` is, as [`kind_words`] says it.
+pub(crate) fn kind_of(doc: &Document, ty: Option<StyleRef>, offer: Option<(CoreOffer, crate::cables::cores::OfferSource)>) -> Option<String> {
     let cat = &crate::styles::cable::CATALOGUE;
-    let ty = type_of(doc, k);
     let name = ty.as_ref().filter(|id| !ecad_model::registry::styles::is_custom(doc, cat, id));
     let name = name.map(|id| ecad_model::registry::styles::name(doc, cat, id));
     if name.as_deref().is_some_and(|n| crate::cables::cores::type_offer(n).is_some()) {
         return name;
     }
-    let Some((cores, from)) = doc.cables().get(&k).and_then(|c| cable::offer_value(doc, c)) else { return name };
+    let Some((cores, from)) = offer else { return name };
     let size = ty.filter(|_| from == crate::cables::cores::OfferSource::Type && cores.size().is_none());
     let size = size.and_then(|id| cable::type_text(doc, &id, "size")).unwrap_or_default();
     Some(format!("{cores}{size}"))

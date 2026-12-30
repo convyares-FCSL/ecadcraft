@@ -1,403 +1,205 @@
-//! The editor's toolbar and left column: the Library tabs and the
-//! tools; the frames with their thumbnails; **+ Title block** and **Import DXF**; the field
-//! palette, whose rows are dragged onto the block.
+//! The list at the left of the title block editor: every title block with its picture, the project's own apart from the
+//! built-in ones, a search over them, and the form for one from a DXF.
 
-use ecad_model::objects::title_block::{Align, Binding, BlockItem, IfEmpty, Ink, Newest, Rect as BRect, TextDraw, TitleBlockLayout};
+use ecad_model::objects::title_block::TitleBlockLayout;
 use ecad_model::registry::styles::Layer;
 use ecad_text_macros::tr;
-use ecad_widgets::tokens::{space, ui_type};
-use eframe::egui::{self, Align2, Color32, Rect, Sense, Stroke, pos2, vec2};
+use ecad_widgets::prim::{Button, Field, FieldKind};
+use ecad_widgets::tokens::{line, radius, size, space, ui_type};
+use eframe::egui::{self, Color32, Rect, Sense, Stroke, pos2, vec2};
 
 use crate::settings::sheets::size_buttons;
 use crate::shell::bar;
-use crate::title_blocks::{Act, Editor, TbWrite};
-
-/// A title block's thumbnail, and the strokes of its frame and lines, px.
-const THUMB: egui::Vec2 = egui::vec2(56.0, 40.0);
-const THUMB_FRAME_PX: f32 = 0.8;
-const THUMB_LINE_PX: f32 = 0.6;
-/// A row's chip.
-const CHIP_H: f32 = 18.0;
+use crate::title_blocks::new::NewBlock;
+use crate::title_blocks::{Act, Editor, Row, TbWrite, picture};
 
 /// Stable ids (author ids) that tests and the control channel find controls by.
 pub const NEW: &str = "library.tb.list.new";
-pub const IMPORT: &str = "library.tb.list.import";
+pub const SEARCH: &str = "library.tb.list.search";
 pub(crate) const IMPORT_PATH: &str = "library.tb.list.import.path";
-/// The size buttons: a new block from the built-in one, a blank one, an import's sheet, a duplicate from a row's menu.
-const NEW_FROM: &str = "library.tb.list.new.sheet";
-const NEW_BLANK: &str = "library.tb.list.new.blank";
+/// The size buttons of an import's sheet.
 const IMPORT_SHEET: &str = "library.tb.list.import.sheet";
-const ROW_DUPLICATE: &str = "library.tb.list.duplicate";
 pub(crate) const IMPORT_GO: &str = "library.tb.list.import.go";
+/// What a right click on a card offers.
+pub const MENU_RENAME: &str = "library.tb.menu.rename";
+pub const MENU_COPY: &str = "library.tb.menu.copy";
+pub const MENU_DELETE: &str = "library.tb.menu.delete";
 /// The left column's width.
-pub(crate) const LIST_W: f32 = 300.0;
-/// A row's height.
-pub const ROW_H: f32 = 56.0;
-/// Default sizes of dropped items (mm).
-pub(crate) const FIELD_SIZE: (f64, f64) = (40.0, 8.0);
-pub(crate) const NOTICE_SIZE: (f64, f64) = (80.0, 7.5);
-pub(crate) const TABLE_SIZE: (f64, f64) = (120.0, 25.0);
+pub(crate) const LIST_W: f32 = 280.0;
+/// A picture is as high as its block, between these.
+const PICTURE_H: std::ops::RangeInclusive<f32> = 24.0..=90.0;
+/// A line of words under a picture.
+const LINE_H: f32 = 18.0;
+
+/// The id of the card of title block `id`.
+pub fn card_id(id: &str) -> String {
+    format!("library.tb.list.row.{id}")
+}
 
 fn c32(c: ecad_model::palette::Color) -> Color32 {
     ecad_widgets::color(c)
 }
 
-/// What a palette row drops.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Drops {
-    /// Fields side by side: (binding, label, red bold).
-    Fields(&'static [(&'static str, &'static str)]),
-    Table,
-    /// A text that says the same on every page, to be typed over.
-    Notice,
-    /// Asks for a key.
-    ProjectField,
-    /// Starts the Logo tool.
-    Logo,
-}
-
-/// One palette row.
-#[derive(Debug, Clone, Copy)]
-pub struct PaletteRow {
-    pub label: &'static str,
-    pub drops: Drops,
-    pub chip: &'static str,
-}
-
-/// The palette.
-pub const PALETTE: [PaletteRow; 20] = [
-    PaletteRow { label: "Project title", drops: Drops::Fields(&[("project:title", "Project title")]), chip: "project" },
-    PaletteRow { label: "Drawing number", drops: Drops::Fields(&[("project:drawing_number", "Drawing no.")]), chip: "project" },
-    PaletteRow { label: "Project number", drops: Drops::Fields(&[("project:project_number", "Project number")]), chip: "project" },
-    PaletteRow { label: "Customer", drops: Drops::Fields(&[("project:customer", "Customer")]), chip: "project" },
-    PaletteRow { label: "Site", drops: Drops::Fields(&[("project:site", "Site")]), chip: "project" },
-    PaletteRow { label: "Company", drops: Drops::Fields(&[("project:company", "Company")]), chip: "project" },
-    PaletteRow { label: "Status", drops: Drops::Fields(&[("project:status", "Status")]), chip: "project" },
-    PaletteRow { label: "Page title", drops: Drops::Fields(&[("page:title", "Page title")]), chip: "page" },
-    PaletteRow { label: "Page number, of total", drops: Drops::Fields(&[("page:number", "Page"), ("page:total", "of")]), chip: "page" },
-    PaletteRow { label: "Next page", drops: Drops::Fields(&[("page:next", "Next")]), chip: "page" },
-    PaletteRow { label: "Function, location", drops: Drops::Fields(&[("page:function", "Function"), ("page:location", "Location")]), chip: "page" },
-    PaletteRow { label: "Revision and date", drops: Drops::Fields(&[("revision:rev", "Revision"), ("revision:date", "Date")]), chip: "revision" },
-    PaletteRow { label: "ECR", drops: Drops::Fields(&[("revision:ecr", "ECR")]), chip: "revision" },
-    PaletteRow {
-        label: "Drawn, checked, approved",
-        drops: Drops::Fields(&[("revision:drawn", "Drawn"), ("revision:checked", "Checked"), ("revision:approved", "Approved")]),
-        chip: "people",
-    },
-    PaletteRow {
-        label: "Drawn, checked, approved dates",
-        drops: Drops::Fields(&[
-            ("revision:drawn_date", "Drawn date"),
-            ("revision:checked_date", "Checked date"),
-            ("revision:approved_date", "Approved date"),
-        ]),
-        chip: "people",
-    },
-    PaletteRow { label: "Revision table, 4 rows", drops: Drops::Table, chip: "revision" },
-    PaletteRow { label: "Sheet size", drops: Drops::Fields(&[("print:sheet", "Size")]), chip: "print" },
-    PaletteRow { label: "Project field…", drops: Drops::ProjectField, chip: "project" },
-    PaletteRow { label: "Notice", drops: Drops::Notice, chip: "text" },
-    PaletteRow { label: "Logo", drops: Drops::Logo, chip: "image" },
-];
-
-impl PaletteRow {
-    /// Its stable id (its author id): `library.tb.palette.project_drawing_number`.
-    pub fn name(&self) -> String {
-        let key = match self.drops {
-            Drops::Fields(f) => f.first().map_or("", |x| x.0).replace(':', "_"),
-            Drops::Table => "revision_table".into(),
-            Drops::Notice => "notice".into(),
-            Drops::ProjectField => "project_field".into(),
-            Drops::Logo => "logo".into(),
-        };
-        format!("library.tb.palette.{key}")
-    }
-
-    /// The items this row drops with their top-left corner at `at` (block mm).
-    pub fn items(&self, at: (f64, f64)) -> Vec<BlockItem> {
-        match self.drops {
-            Drops::Fields(f) => f
-                .iter()
-                .enumerate()
-                .filter_map(|(i, (b, label))| {
-                    let x = at.0 + (FIELD_SIZE.0 + 2.0) * i as f64;
-                    let bind = Binding::parse(b).ok()?;
-                    let red = matches!(&bind, Binding::Project(k) if k.as_str() == "status");
-                    let draw = TextDraw { size: 2.5, bold: red, align: Align::Left, colour: if red { Ink::Red } else { Ink::Ink } };
-                    Some(BlockItem::Field {
-                        at: BRect::new(x, at.1 - FIELD_SIZE.1, FIELD_SIZE.0, FIELD_SIZE.1),
-                        bind,
-                        label: Some((*label).to_string()),
-                        draw,
-                        if_empty: IfEmpty::Blank,
-                    })
-                })
-                .collect(),
-            Drops::Table => vec![BlockItem::RevTable {
-                at: BRect::new(at.0, at.1 - TABLE_SIZE.1, TABLE_SIZE.0, TABLE_SIZE.1),
-                rows: 4,
-                header: true,
-                newest: Newest::Top,
-            }],
-            Drops::Notice => vec![BlockItem::Text {
-                at: BRect::new(at.0, at.1 - NOTICE_SIZE.1, NOTICE_SIZE.0, NOTICE_SIZE.1),
-                text: tr!("title_blocks.list.do_not_scale").into(),
-                draw: TextDraw::default(),
-            }],
-            Drops::ProjectField | Drops::Logo => Vec::new(),
-        }
-    }
-
-    /// Its size when dropped (mm).
-    pub fn size(&self) -> (f64, f64) {
-        match self.drops {
-            Drops::Fields(f) => ((FIELD_SIZE.0 + 2.0) * f.len() as f64 - 2.0, FIELD_SIZE.1),
-            Drops::Table => TABLE_SIZE,
-            Drops::Notice => NOTICE_SIZE,
-            _ => FIELD_SIZE,
-        }
-    }
-}
-
-/// The height of the editor's own head row: none, its tools are the ribbon's.
-pub(crate) const HEAD_H: f32 = 0.0;
-
-/// The editor's ground. Its tools, Sample, Snap and Frame are in the ribbon.
-pub fn head(ui: &mut egui::Ui, main: Rect) {
-    ui.painter().rect_filled(main, 0.0, c32(ecad_widgets::SHELL.bg));
-}
-
-/// The left column: the frames, + Title block and Import DXF, and the palette.
-pub fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, drafts_key: &str, writable: bool) -> Vec<Act> {
+/// Draw the list in the column `col`.
+pub(crate) fn show(ui: &mut egui::Ui, col: Rect, ed: &mut Editor, drafts_key: &str, writable: bool) -> Vec<Act> {
     let s = ecad_widgets::SHELL;
     let mut acts = Vec::new();
-    let col = Rect::from_min_max(pos2(main.left(), main.top() + HEAD_H), pos2(main.left() + LIST_W, main.bottom()));
     ui.painter().rect_filled(col, 0.0, c32(s.backdrop));
-    let mut stack = ed.stack.clone();
-    ui.scope_builder(egui::UiBuilder::new().max_rect(col), |ui| {
-        use crate::workspace::panels::Stack;
-        let inside = Stack::inside(ui);
-        // ---- The title blocks.
-        let blocks = ed.rows.len().to_string();
-        Stack::frame().show(ui, |ui| {
-            ui.set_width(inside);
-            ui.spacing_mut().item_spacing.y = space::XS;
-            if !stack.head(ui, 0, tr!("library.browser.title_blocks"), "", &blocks) {
-                return;
+    ui.painter().vline(col.right() - 0.5, col.y_range(), Stroke::new(line::HAIRLINE_PX, c32(s.line)));
+    ui.scope_builder(egui::UiBuilder::new().max_rect(col.shrink(space::S)), |ui| {
+        ui.spacing_mut().item_spacing.y = space::S;
+        let head = vec2(ui.available_width(), size::SEARCH_FIELD);
+        ui.allocate_ui_with_layout(head, egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            let new = ui.add(gate(Button::new(tr!("title_blocks.list.new")).small(), writable));
+            ecad_widgets::prim::author_id(&new, NEW);
+            if new.clicked() && writable {
+                ed.new_block = Some(NewBlock::from_open(ed));
             }
-            let list = ui.scope(|ui| {
-                for r in ed.rows.clone() {
-                    let on = ed.open.as_deref() == Some(r.id.as_str());
-                    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), ROW_H), Sense::click());
-                    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, &r.name));
-                    ecad_widgets::prim::author_id(&resp, &format!("library.tb.list.row.{}", r.id));
-                    if on {
-                        ecad_widgets::prim::picked(ui.painter(), rect, ecad_widgets::tokens::radius::ROW);
-                    } else if resp.hovered() {
-                        ui.painter().rect_filled(rect, 4.0, c32(s.hover));
-                    }
-                    let thumb = Rect::from_min_size(rect.min + vec2(space::S, space::M), THUMB);
-                    paint_thumb(ui, thumb, &r.layout);
-                    let x = thumb.right() + space::M;
-                    let dot = !drafts_key.is_empty() && ed.drafts.has(drafts_key, &r.id) && !on;
-                    let name = if dot { format!("{} •", r.name) } else { r.name.clone() };
-                    bar::text_at(ui, x, rect.top() + 18.0, &name, ui_type::BODY_EMPHASIS, c32(s.text));
-                    let galley_font = bar::font(ui, ui_type::SMALL);
-                    ui.painter().text(pos2(x, rect.top() + 34.0), Align2::LEFT_TOP, &r.line, galley_font, c32(s.text_3));
-                    if resp.clicked() {
-                        acts.push(Act::Open(r.id.clone()));
-                    }
-                    resp.context_menu(|ui| row_menu(ui, &r, writable, &mut acts));
-                }
-            });
-            list.response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::List, true, tr!("library.browser.title_blocks")));
-            ecad_widgets::prim::author_id(&list.response, crate::title_blocks::LIST);
-            ui.add_space(space::S);
-            if ed.new_menu {
-                egui::Frame::new().fill(c32(s.raised)).inner_margin(space::S).corner_radius(4.0).show(ui, |ui| {
-                    ui.label(egui::RichText::new(tr!("title_blocks.list.from_the_built_in_for")).small().color(c32(s.text_2)));
-                    if let Some(size) = size_buttons(ui, true, NEW_FROM, None) {
-                        acts.push(Act::Run(TbWrite::New { from: "sheet".into(), sheet: Some(size.into()) }));
-                        ed.new_menu = false;
-                    }
-                    if ui.small_button(tr!("title_blocks.list.this_project_s_sheet")).clicked() {
-                        acts.push(Act::Run(TbWrite::New { from: "sheet".into(), sheet: None }));
-                        ed.new_menu = false;
-                    }
-                    ui.label(egui::RichText::new(tr!("title_blocks.list.blank_for")).small().color(c32(s.text_2)));
-                    if let Some(size) = size_buttons(ui, true, NEW_BLANK, None) {
-                        acts.push(Act::Run(TbWrite::New { from: "blank".into(), sheet: Some(size.into()) }));
-                        ed.new_menu = false;
-                    }
-                });
-            }
-            if let Some(ask) = ed.dxf.as_mut().filter(|a| a.logo_at.is_none()) {
-                let mut go = false;
-                let mut cancel = false;
-                egui::Frame::new().fill(c32(s.raised)).inner_margin(space::S).corner_radius(4.0).show(ui, |ui| {
-                    ui.label(egui::RichText::new(tr!("title_blocks.list.import_a_title_block_from_a")).small().color(c32(s.text_2)));
-                    crate::shell::pick::path_field(ui, &mut ask.path, IMPORT_PATH, crate::shell::pick::DXF_FILE, None);
-                    if let Some(size) = size_buttons(ui, true, IMPORT_SHEET, Some(&ask.sheet)) {
-                        ask.sheet = size.into();
-                    }
-                    if let Some(e) = &ask.error {
-                        ui.label(egui::RichText::new(e).small().color(c32(s.error)));
-                    }
-                    ui.horizontal(|ui| {
-                        let b = ui.add(ecad_widgets::prim::Button::new(tr!("plc.list.import")).small().kind(ecad_widgets::prim::Kind::Primary));
-                        ecad_widgets::prim::author_id(&b, IMPORT_GO);
-                        go = b.clicked();
-                        cancel = ui.small_button(tr!("agent.undo_session.cancel")).clicked();
-                    });
-                });
-                if go {
-                    acts.push(Act::Run(TbWrite::Import { path: ask.path.trim().to_string(), sheet: ask.sheet.clone() }));
-                }
-                if cancel || go {
-                    ed.dxf = None;
-                }
-            }
+            let words = tr!("title_blocks.list.search");
+            let search = Field::new(&mut ed.query, FieldKind::Search, words).placeholder(words).width(ui.available_width()).show(ui);
+            ecad_widgets::prim::author_id(&search, SEARCH);
         });
-        ui.add_space(space::M);
-        // ---- The fields to drag onto the block.
-        Stack::frame().show(ui, |ui| {
-            ui.set_width(inside);
-            ui.spacing_mut().item_spacing.y = space::XS;
-            if !stack.head(ui, 1, tr!("title_blocks.list.fields"), "", tr!("title_blocks.list.drag_onto_the_block")) {
-                return;
-            }
-            let read_only = ed.draft.as_ref().is_none_or(|d| d.builtin);
-            for (i, row) in PALETTE.iter().enumerate() {
-                let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), ecad_widgets::tokens::size::ROW_TABLE), Sense::click_and_drag());
-                resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, !read_only, crate::text::label(row.label)));
-                ecad_widgets::prim::author_id(&resp, &row.name());
-                if resp.hovered() && !read_only {
-                    ui.painter().rect_filled(rect, 4.0, c32(s.hover));
-                }
-                bar::text_at(
-                    ui,
-                    rect.left() + space::S,
-                    rect.center().y,
-                    crate::text::label(row.label),
-                    ui_type::BODY,
-                    c32(if read_only { s.text_3 } else { s.text }),
-                );
-                let chip_w = bar::text_width(ui, crate::text::label(row.chip), ui_type::SMALL) + 12.0;
-                let chip = Rect::from_center_size(pos2(rect.right() - space::S - chip_w / 2.0, rect.center().y), vec2(chip_w, CHIP_H));
-                ui.painter().rect(
-                    chip,
-                    4.0,
-                    c32(s.raised),
-                    Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, c32(s.line)),
-                    egui::StrokeKind::Inside,
-                );
-                ui.painter().text(chip.center(), Align2::CENTER_CENTER, crate::text::label(row.chip), bar::font(ui, ui_type::SMALL), c32(s.text_3));
-                if read_only {
+        import_form(ui, ed, &mut acts);
+        let list = egui::ScrollArea::vertical().id_salt(crate::title_blocks::LIST).auto_shrink([false, false]).show(ui, |ui| {
+            let query = ed.query.trim().to_lowercase();
+            let groups = [
+                (tr!("library.browser.this_project"), Layer::Project),
+                (tr!("title_blocks.list.the_standard"), Layer::Standard),
+                (tr!("settings.standards_list.built_in"), Layer::Builtin),
+            ];
+            for (heading, layer) in groups {
+                let of_layer = |r: &&Row| r.layer == layer;
+                let all = ed.rows.iter().filter(of_layer).count();
+                if all == 0 && layer == Layer::Standard {
                     continue;
                 }
-                if resp.drag_started() {
-                    ed.canvas.palette = Some(i);
+                ui.label(egui::RichText::new(heading).font(bar::font(ui, ui_type::SMALL)).color(c32(s.text_2)));
+                let found = |r: &&Row| query.is_empty() || crate::text::label(&r.name).to_lowercase().contains(&query);
+                let mut any = false;
+                for r in ed.rows.iter().filter(of_layer).filter(found) {
+                    any = true;
+                    card(ui, ed, r, drafts_key, writable, &mut acts);
                 }
-                if resp.double_clicked() || (resp.clicked() && matches!(row.drops, Drops::ProjectField | Drops::Logo)) {
-                    ed.canvas.drop_free = Some(i);
+                if !any {
+                    let words = if all == 0 { tr!("title_blocks.list.none_yet") } else { tr!("title_blocks.list.none_found") };
+                    ui.label(egui::RichText::new(words).font(bar::font(ui, ui_type::SMALL)).color(c32(s.text_3)));
                 }
-            }
-            if let Some(key) = ed.project_key.as_mut() {
-                let mut ok = false;
-                let mut cancel = false;
-                ui.horizontal(|ui| {
-                    let f = ecad_widgets::control::TextEntry::new(key, tr!("title_blocks.inspector.project_field"))
-                        .author_id("library.tb.palette.project_field.key")
-                        .placeholder("job_no")
-                        .width(140.0)
-                        .show(ui);
-                    ok = ui.small_button(tr!("plc.slot_editor.add")).clicked() || (f.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)));
-                    cancel = ui.small_button(tr!("agent.undo_session.cancel")).clicked();
-                });
-                let valid = ecad_electrical::title_blocks::bind::is_project_key(key.trim());
-                if !valid && !key.is_empty() {
-                    ui.label(egui::RichText::new(tr!("title_blocks.list.a_z_0_9_and_1")).small().color(c32(s.warning)));
-                }
-                if ok && valid {
-                    let k = key.trim().to_string();
-                    if let (Some(d), Some(pk)) = (ed.draft.as_mut(), ecad_model::objects::title_block::ProjectKey::new(&k)) {
-                        let at = crate::title_blocks::canvas::free_place(&d.now.layout, FIELD_SIZE);
-                        d.add(BlockItem::Field {
-                            at: BRect::new(at.0, at.1 - FIELD_SIZE.1, FIELD_SIZE.0, FIELD_SIZE.1),
-                            bind: Binding::Project(pk),
-                            label: Some(k.replace('_', " ")),
-                            draw: TextDraw::default(),
-                            if_empty: IfEmpty::Blank,
-                        });
-                        acts.push(Act::Resample);
-                    }
-                    ed.project_key = None;
-                }
-                if cancel {
-                    ed.project_key = None;
-                }
-            }
-            if let Some(n) = &ed.notice {
                 ui.add_space(space::S);
-                ui.label(egui::RichText::new(n).small().color(c32(s.warning)));
             }
         });
+        let of = list.inner_rect;
+        let list = ui.interact(of, egui::Id::unique(crate::title_blocks::LIST), Sense::hover());
+        list.widget_info(|| egui::WidgetInfo::labeled(egui::Role::List, true, tr!("library.browser.title_blocks")));
+        ecad_widgets::prim::author_id(&list, crate::title_blocks::LIST);
     });
-    ed.stack = stack;
     acts
 }
 
-fn row_menu(ui: &mut egui::Ui, r: &crate::title_blocks::Row, writable: bool, acts: &mut Vec<Act>) {
-    let own = r.layer != Layer::Builtin;
-    ui.menu_button(tr!("title_blocks.list.duplicate_for"), |ui| {
-        if let Some(size) = size_buttons(ui, writable, ROW_DUPLICATE, None) {
-            acts.push(Act::Run(TbWrite::New { from: r.id.clone(), sheet: Some(size.into()) }));
-            ui.close();
-        }
-    });
-    if ui.add_enabled(writable && own && r.layer == Layer::Project, egui::Button::new(tr!("settings.style_catalogues.promote_to_standard"))).clicked()
-    {
-        acts.push(Act::Run(TbWrite::Promote(r.id.clone())));
-        ui.close();
+/// One title block: its picture, its name, and its paper and who uses it. A right click offers what the buttons over the
+/// block do.
+fn card(ui: &mut egui::Ui, ed: &Editor, r: &Row, drafts_key: &str, writable: bool, acts: &mut Vec<Act>) {
+    let on = ed.open.as_deref() == Some(r.id.as_str());
+    let width = ui.available_width();
+    let picture_h = picture::height(&r.layout, width - 2.0 * space::S).clamp(*PICTURE_H.start(), *PICTURE_H.end());
+    let name = crate::text::label(&r.name);
+    // A dot: it has changes that are not saved.
+    let dot = !drafts_key.is_empty() && ed.drafts.has(drafts_key, &r.id) && !on;
+    let shown = if dot { format!("{name} \u{2022}") } else { name.to_string() };
+    let resp = tile(ui, vec2(width, picture_h), ed, &r.layout, (&shown, Some(&r.line)), on, &card_id(&r.id));
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, name));
+    if resp.clicked() {
+        acts.push(Act::Open(r.id.clone()));
     }
-    if ui.add_enabled(writable, egui::Button::new(tr!("title_blocks.list.use_for_this_project"))).clicked() {
-        acts.push(Act::Run(TbWrite::Use(r.id.clone())));
-        ui.close();
-    }
-    if ui.add_enabled(writable && own, egui::Button::new(tr!("title_blocks.list.delete_pages_go_back_to_the"))).clicked() {
-        acts.push(Act::Run(TbWrite::Delete(r.id.clone())));
-        ui.close();
-    }
+    resp.context_menu(|ui| menu(ui, r, writable, acts));
 }
 
-/// A thumbnail of `l`: the block's lines and boxes, fitted.
-pub(crate) fn paint_thumb(ui: &egui::Ui, rect: Rect, l: &TitleBlockLayout) {
+/// The picture of `layout` in a tile as wide as `size` with the picture as high as it, over `words`: a name, and a line in
+/// grey. `on`: it is the one picked. Its author id is `id`.
+pub(crate) fn tile(
+    ui: &mut egui::Ui, size: egui::Vec2, ed: &Editor, layout: &TitleBlockLayout, words: (&str, Option<&str>), on: bool, id: &str,
+) -> egui::Response {
     let s = ecad_widgets::SHELL;
-    let p = ui.painter();
-    p.rect(
-        rect,
-        2.0,
-        ecad_widgets::color(ecad_model::palette::sheet::PAPER.sheet),
-        Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, c32(s.line)),
-        egui::StrokeKind::Inside,
-    );
-    let (w, h) = l.size;
-    if !(w.is_finite() && h.is_finite() && w > 0.0 && h > 0.0) {
-        return;
+    let (name, line_2) = words;
+    let words_h = if line_2.is_some() { 2.0 * LINE_H } else { LINE_H };
+    let (rect, resp) = ui.allocate_exact_size(vec2(size.x, size.y + words_h + 2.0 * space::S + space::XS), Sense::click());
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, name));
+    ecad_widgets::prim::author_id(&resp, id);
+    if !ui.is_rect_visible(rect) {
+        return resp;
     }
-    // The block sits at the bottom-right of a sheet-shaped thumbnail.
-    let inner = rect.shrink(3.0);
-    let k = (f64::from(inner.width()) / w).min(f64::from(inner.height()) * 0.45 / h);
-    let bw = (w * k) as f32;
-    let bh = (h * k) as f32;
-    let o = pos2(inner.right() - bw, inner.bottom());
-    let ink = ecad_widgets::color(ecad_model::palette::sheet::PAPER.ink);
-    p.rect_stroke(Rect::from_min_max(inner.min, inner.max), 0.0, Stroke::new(THUMB_FRAME_PX, ink), egui::StrokeKind::Inside);
-    p.rect_stroke(Rect::from_min_max(pos2(o.x, o.y - bh), pos2(o.x + bw, o.y)), 0.0, Stroke::new(THUMB_FRAME_PX, ink), egui::StrokeKind::Inside);
-    for item in l.items.iter().take(200) {
-        if let BlockItem::Line { a, b, .. } = item {
-            let q = |x: f64, y: f64| pos2(o.x + (x * k) as f32, o.y - (y * k) as f32);
-            p.line_segment([q(a.0, a.1), q(b.0, b.1)], Stroke::new(THUMB_LINE_PX, ink));
+    let edge = Stroke::new(line::HAIRLINE_PX, c32(if on { s.accent } else { s.line }));
+    let ground = if on {
+        s.accent_soft
+    } else if resp.hovered() {
+        s.hover
+    } else {
+        s.raised
+    };
+    ui.painter().rect(rect, radius::ROW, c32(ground), edge, egui::StrokeKind::Inside);
+    let at = Rect::from_min_size(rect.min + egui::Vec2::splat(space::S), vec2(size.x - 2.0 * space::S, size.y));
+    picture::paint(ui, at, layout, &ed.logos, ed.sample_data.as_ref());
+    let lines = [(Some(name), ui_type::BODY_EMPHASIS, s.text), (line_2, ui_type::SMALL, s.text_2)];
+    for (i, (words, style, ink)) in lines.into_iter().enumerate() {
+        let Some(words) = words else { continue };
+        let words = ecad_widgets::table::cells::fitted(ui, words, style, c32(ink), at.width());
+        ui.painter().galley(pos2(at.left(), at.bottom() + space::XS + i as f32 * LINE_H), words, c32(ink));
+    }
+    resp
+}
+
+/// What a right click on a title block offers.
+fn menu(ui: &mut egui::Ui, r: &Row, writable: bool, acts: &mut Vec<Act>) {
+    let own = r.layer != Layer::Builtin;
+    let mut offer = |id: &str, words: &str, on: bool, act: Act| {
+        if !on {
+            return;
+        }
+        let r = ui.add_enabled(writable, egui::Button::new(words));
+        ecad_widgets::prim::author_id(&r, id);
+        if r.clicked() {
+            acts.push(act);
+            ui.close();
+        }
+    };
+    offer(MENU_RENAME, tr!("commands.actions.rename"), own, Act::Rename(r.id.clone()));
+    offer(MENU_COPY, tr!("commands.actions.copy"), true, Act::Copy(r.id.clone()));
+    offer("library.tb.menu.use", tr!("title_blocks.list.use_for_this_project"), true, Act::Run(TbWrite::Use(r.id.clone())));
+    offer(
+        "library.tb.menu.promote",
+        tr!("settings.style_catalogues.promote_to_standard"),
+        r.layer == Layer::Project,
+        Act::Run(TbWrite::Promote(r.id.clone())),
+    );
+    offer(MENU_DELETE, tr!("commands.actions.delete"), own, Act::Delete(r.id.clone()));
+}
+
+/// The form for a title block from a DXF.
+fn import_form(ui: &mut egui::Ui, ed: &mut Editor, acts: &mut Vec<Act>) {
+    let s = ecad_widgets::SHELL;
+    if let Some(ask) = ed.dxf.as_mut().filter(|a| a.logo_at.is_none()) {
+        let mut go = false;
+        let mut cancel = false;
+        egui::Frame::new().fill(c32(s.raised)).inner_margin(space::S).corner_radius(4.0).show(ui, |ui| {
+            ui.label(egui::RichText::new(tr!("title_blocks.list.import_a_title_block_from_a")).small().color(c32(s.text_2)));
+            crate::shell::pick::path_field(ui, &mut ask.path, IMPORT_PATH, crate::shell::pick::DXF_FILE, None);
+            if let Some(size) = size_buttons(ui, true, IMPORT_SHEET, Some(&ask.sheet)) {
+                ask.sheet = size.into();
+            }
+            if let Some(e) = &ask.error {
+                ui.label(egui::RichText::new(e).small().color(c32(s.error)));
+            }
+            ui.horizontal(|ui| {
+                let b = ui.add(ecad_widgets::prim::Button::new(tr!("plc.list.import")).small().kind(ecad_widgets::prim::Kind::Primary));
+                ecad_widgets::prim::author_id(&b, IMPORT_GO);
+                go = b.clicked();
+                cancel = ui.small_button(tr!("agent.undo_session.cancel")).clicked();
+            });
+        });
+        if go {
+            acts.push(Act::Run(TbWrite::Import { path: ask.path.trim().to_string(), sheet: ask.sheet.clone() }));
+        }
+        if cancel || go {
+            ed.dxf = None;
         }
     }
 }

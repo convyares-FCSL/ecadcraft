@@ -234,7 +234,7 @@ fn a_device_on_split_phase_sees_the_voltage_it_is_connected_to() {
     let supply = |h: &mut H, typed: &str, checked: bool| {
         let table: Vec<Value> = ["L1", "L2", "N"]
             .iter()
-            .map(|n| json!({"name": n, "prefix": "", "supply": typed, "checked": checked || *n != "L1", "kind": if *n == "N" { "neutral" } else { "line" }}))
+            .map(|n| json!({"name": n, "prefix": "", "supply": typed, "checked": checked || *n != "L1", "kind": if *n == "N" { "neutral" } else { "phase" }}))
             .collect();
         h.run("wiresettings", json!({"potentials": table})).unwrap();
     };

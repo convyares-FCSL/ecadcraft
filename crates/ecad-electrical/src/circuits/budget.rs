@@ -24,7 +24,7 @@
 //! - **Capacity**: the rated current (a protective device's or fuse position's, a power supply's output
 //!   current, a transformer's rated secondary current as typed or worked out for its phases, a node's backplane capacity),
 //!   derated by its datasheet derating where the inside temperature at its location is above the start;
-//!   the factor rounded to 2 dp. The inside temperature ([`inside_temperatures`]) is the location box's
+//!   the factor rounded to 2 dp. The inside temperature ([`crate::panel::heat::Temperatures::around`]) is the location box's
 //!   typed panel temperature, else the computed inside temperature of the location's enclosure (from the
 //!   sums before derating), else none (no derating).
 //!
@@ -54,6 +54,13 @@ pub struct Options {
 impl Default for Options {
     fn default() -> Options {
         Options { diversity: true, all_start: false }
+    }
+}
+
+impl Options {
+    /// Those `doc` is summed up with: diversity, and its own starts.
+    pub fn of(doc: &Document) -> Options {
+        Options { all_start: crate::defaults::power::all_start(doc), ..Options::default() }
     }
 }
 
@@ -196,13 +203,12 @@ impl SourceBudget {
 
     /// Its load: the current drawn over the capacity, as a share.
     pub fn load(&self) -> Option<f64> {
-        self.capacity.filter(|c| *c > 0.0).map(|c| self.current_drawn / c)
+        share(self.current_drawn, self.capacity)
     }
 }
 
 /// The line potentials on the output nets of source `key`, in the potentials table's order, then by name.
 fn output_potentials(doc: &Paths<'_>, key: &SourceKey, ty: SourceType) -> Vec<String> {
-    use ecad_model::connectivity::wiring::PotentialKind;
     let conn = doc.connectivity();
     let table = &doc.settings().wiring.potentials;
     let mut found: BTreeSet<(usize, String)> = BTreeSet::new();
@@ -210,7 +216,7 @@ fn output_potentials(doc: &Paths<'_>, key: &SourceKey, ty: SourceType) -> Vec<St
         let Some(name) = supply_on(doc, Some(n)).0 else { continue };
         let row = table.iter().enumerate().find(|(_, p)| p.name.as_str().eq_ignore_ascii_case(name.trim()));
         match row {
-            Some((_, p)) if matches!(p.kind, Some(PotentialKind::Neutral | PotentialKind::Return | PotentialKind::Earth)) => {}
+            Some((_, p)) if !p.may_feed() => {}
             Some((i, p)) => {
                 found.insert((i, p.name.to_string()));
             }
@@ -472,53 +478,49 @@ pub struct Inside {
     pub at_least: bool,
 }
 
-/// The inside temperature at each source's location, for its derating: the location's typed panel
-/// temperature (the highest of its location boxes), else that of the nearest location above it in the same enclosure,
-/// else the computed inside temperature of that enclosure in `heat` (worked out from the sums before derating), else none.
-pub fn inside_temperatures(doc: &Document, tree: &LoadTree, heat: &[crate::panel::heat::EnclosureBudget]) -> BTreeMap<DeviceId, Inside> {
-    let mut typed: BTreeMap<String, f64> = BTreeMap::new();
-    for b in crate::circuits::circuit::box_temps(doc).into_values() {
-        if let crate::circuits::circuit::Temp::Read(t) = b.temp {
-            let e = typed.entry(b.location).or_insert(t);
-            if t > *e {
-                *e = t;
-            }
-        }
-    }
-    let computed: BTreeMap<String, Inside> = heat
-        .iter()
-        .filter_map(|e| Some((doc.enclosures().get(&e.enclosure)?.location.hex(), Inside { celsius: e.inside()?, at_least: e.at_least() })))
-        .collect();
-    tree.sources
-        .keys()
-        .filter(|k| doc.devices().get(&k.device).is_some_and(|d| d.datasheet.power.usable().derating.is_some()))
-        .filter_map(|k| {
-            let l = crate::locations::location_id(doc, k.device)?;
-            let way = crate::panel::way_to_enclosure(doc, l);
-            let typed = std::iter::once(&l).chain(&way).find_map(|l| typed.get(&l.hex()));
-            let typed = typed.map(|t| Inside { celsius: *t, at_least: false });
-            typed.or_else(|| computed.get(&way.last()?.hex()).copied()).map(|t| (k.device, t))
-        })
-        .collect()
+/// `drawn` over `capacity`, as a share.
+fn share(drawn: f64, capacity: Option<f64>) -> Option<f64> {
+    capacity.filter(|c| *c > 0.0).map(|c| drawn / c)
 }
 
-/// Every source's sums derated at its [`inside_temperatures`], and the enclosures' heat budgets worked
+/// What a source may deliver at the temperature around it.
+pub(crate) struct Capacity {
+    /// Its derating factor and the temperature it was taken at.
+    pub(crate) derate: Option<(f64, f64)>,
+    pub(crate) amps: Option<f64>,
+    /// See [`SourceBudget::at_most`].
+    pub(crate) at_most: bool,
+}
+
+impl Capacity {
+    /// That of source device `c`, of `rated` current, with `inside` around it.
+    pub(crate) fn of(doc: &Document, c: DeviceId, rated: Option<f64>, inside: Option<Inside>) -> Capacity {
+        let derate = inside.and_then(|t| derate_at(doc, c, t.celsius).map(|f| (f, t.celsius)));
+        let amps = rated.map(|r| r * derate.map_or(1.0, |(f, _)| f));
+        // Also below the start of its derating: it may be warmer than that.
+        Capacity { derate, amps, at_most: amps.is_some_and(|c| c > 0.0) && inside.is_some_and(|t| t.at_least) }
+    }
+
+    /// `drawn` over it, as a share.
+    pub(crate) fn load(&self, drawn: f64) -> Option<f64> {
+        share(drawn, self.amps)
+    }
+}
+
+/// Every source's sums derated at the temperature inside at its location, and the enclosures' heat budgets worked
 /// out from the sums before derating (which Heat shows).
 pub fn derated(doc: &Document, tree: &LoadTree, opts: Options) -> (Budget, Vec<crate::panel::heat::EnclosureBudget>) {
-    derated_from(doc, tree, budget(doc, tree, opts, &|_| None))
+    derated_from(doc, budget(doc, tree, opts, &|_| None))
 }
 
 /// [`derated`], from `sums`, those before derating.
-pub(crate) fn derated_from(doc: &Document, tree: &LoadTree, mut sums: Budget) -> (Budget, Vec<crate::panel::heat::EnclosureBudget>) {
+pub(crate) fn derated_from(doc: &Document, mut sums: Budget) -> (Budget, Vec<crate::panel::heat::EnclosureBudget>) {
     let heat = crate::panel::heat::budgets_with(doc, &sums);
-    let temps = inside_temperatures(doc, tree, &heat);
+    let inside = crate::panel::heat::Temperatures::of(doc, &sums);
     // What a source may deliver changes nothing of what its loads draw.
     for (k, s) in &mut sums.sources {
-        let Some(t) = temps.get(&k.device) else { continue };
-        s.derate = derate_at(doc, k.device, t.celsius).map(|f| (f, t.celsius));
-        s.capacity = s.rated.map(|r| r * s.derate.map_or(1.0, |(f, _)| f));
-        // Also below the start of its derating: it may be warmer than that.
-        s.at_most = s.capacity.is_some_and(|c| c > 0.0) && t.at_least;
+        let c = Capacity::of(doc, k.device, s.rated, inside.around(doc, k.device));
+        (s.derate, s.capacity, s.at_most) = (c.derate, c.amps, c.at_most);
     }
     (sums, heat)
 }
@@ -538,7 +540,12 @@ pub struct Budget {
 impl Budget {
     /// The sums of each source device `c` is.
     pub(crate) fn of_device(&self, c: DeviceId) -> impl Iterator<Item = &SourceBudget> {
-        self.sources.range(SourceKey { device: c, output: None }..).take_while(move |(k, _)| k.device == c).map(|(_, s)| s)
+        self.sources_of(c).map(|(_, s)| s)
+    }
+
+    /// The sources device `c` is, with their sums.
+    pub(crate) fn sources_of(&self, c: DeviceId) -> impl Iterator<Item = (&SourceKey, &SourceBudget)> {
+        self.sources.range(SourceKey { device: c, output: None }..).take_while(move |(k, _)| k.device == c)
     }
 
     /// Whether source `key` feeds itself past others: what comes round to its loads is not all counted.

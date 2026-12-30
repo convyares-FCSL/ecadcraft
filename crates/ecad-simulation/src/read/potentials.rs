@@ -8,7 +8,7 @@
 //! - The voltages of a three-phase supply are worked out from the one typed between its lines, so that they agree: 400 V
 //!   between two of them, and 231 V to the neutral.
 //! - **The return** of a line with its own supply is, the first that there is: one with the same supply typed, one typed as AC
-//!   or DC alike, one with no supply typed: a neutral for AC and a DC return for DC before any
+//!   or DC alike, one with no supply typed: a neutral or a PEN for AC and a DC 0 V for DC before any
 //!   other. The table does not say which belongs to which, so it can be several, all at 0 V.
 //! - **A potential drawn again** on a net of its own is fed from where it is made, as the load tree has it
 //!   ([`ecad_electrical::circuits::load_tree`], "Through a potential"): from the mains; else from the device the potential is typed as fed
@@ -19,7 +19,12 @@
 //!   net behind it is not fed by the name of the one before it. Only an arrow with the name of the potential draws that again there.
 //! - **A net with a voltage of its own on it,** as the channels of a safety relay and the signal of a sensor have, is never fed by a name,
 //!   nor is what a contact leads to from there.
-//! - The nets of a return, or of an earth, are one conductor whoever feeds them.
+//! - The nets of a return, or of an earth, are one conductor whoever feeds them. A neutral, a DC 0 V and a PEN bring the current back;
+//!   an earth never does.
+//! - **DC −** is a line like the others, with its voltage below that of the return. A contact leads from no positive line to a negative one.
+//! - **A control or a safety potential** is a line that is fed from where it comes: from a supply, or through what leads to it. It is never a
+//!   mains, whatever supply is typed for it and wherever it ends, and never gets the one assumed for a trial. With nothing that feeds it, it is told.
+//! - **A signal** feeds nothing: its nets are read as nets with no potential, and none is joined to another by its name.
 //! - **A line with a supply typed is no mains when something drawn leads to it** ([`Potentials::led_to`]): a contact, a breaker, an output
 //!   of a PLC or a device nothing is known of, from a line that a supply makes, from the incoming supply, or from another line of its own. It
 //!   then has what comes through that, as `24V_SAFE` behind a safety relay has. A contact does not say which of its sides is fed; what is taken
@@ -90,13 +95,13 @@ pub(super) fn read(
 
 struct Potentials<'s, 'd> {
     source: &'s Source<'d>,
-    /// The nets of each potential, by their first connection point.
+    /// The nets of each potential but the signals, by their first connection point.
     nets: BTreeMap<PotentialId, Vec<NetKey>>,
     /// The nets with an output of a power supply or a transformer on them.
     made: BTreeSet<NetKey>,
     /// The outputs of what makes a voltage, whatever the drawing stores it as.
     outputs: BTreeSet<ConnectionPointId>,
-    /// The potential of each net.
+    /// The potential of each net; none for a signal.
     potential_on: BTreeMap<NetKey, PotentialId>,
     /// Where what opens leads to from each net; of a breaker's pole from its supply side only.
     leads: Leads,
@@ -121,27 +126,38 @@ struct Potentials<'s, 'd> {
     assumed_for: BTreeSet<PotentialId>,
 }
 
-/// Whether potential `p` brings the current back. A PEN is an earth and the neutral too, and follows the incoming supply.
-fn is_return(p: &PotentialDef) -> bool {
+/// Whether potential `p` is a line, by its kind or because nothing is said of it.
+fn is_line(p: &PotentialDef) -> bool {
+    p.may_feed()
+}
+
+/// Whether potential `p` is a line that can come in from outside: a control and a safety potential are fed from where they come.
+fn can_come_in(p: &PotentialDef) -> bool {
     match p.kind {
-        Some(PotentialKind::Neutral | PotentialKind::Return) => true,
-        Some(PotentialKind::Earth) => p.follows_incoming,
-        Some(PotentialKind::Line) | None => false,
+        Some(PotentialKind::Phase | PotentialKind::DcPlus | PotentialKind::DcMinus) | None => true,
+        Some(PotentialKind::Control | PotentialKind::Safety) => false,
+        Some(PotentialKind::Neutral | PotentialKind::Dc0V | PotentialKind::Earth | PotentialKind::Pen | PotentialKind::Signal) => false,
     }
 }
 
-fn is_line(p: &PotentialDef) -> bool {
-    matches!(p.kind, Some(PotentialKind::Line) | None)
+/// Whether potential `p` is a positive DC line or a negative one; none where that is not said.
+fn is_plus(p: &PotentialDef) -> Option<bool> {
+    match (p.kind, p.supply) {
+        (Some(PotentialKind::DcPlus), _) => Some(true),
+        (Some(PotentialKind::DcMinus), _) => Some(false),
+        (_, Some(Supply::Dc { nominal })) => Some(nominal.0 > 0.0),
+        (_, Some(Supply::Ac1 { .. } | Supply::Ac3 { .. }) | None) => None,
+    }
 }
 
 /// Whether potential `p` is said to be a line, and not one that nothing is said of.
 pub(super) fn is_said_line(p: &PotentialDef) -> bool {
-    p.kind == Some(PotentialKind::Line)
+    p.kind.is_some_and(PotentialKind::feeds)
 }
 
-/// Whether potential `p` is said to bring the current back, and is no earth.
-pub(super) fn is_said_return(p: &PotentialDef) -> bool {
-    p.kind.is_some_and(PotentialKind::goes_back)
+/// Whether potential `p` is said to be the negative side of a DC supply.
+pub(super) fn is_said_minus(p: &PotentialDef) -> bool {
+    p.kind == Some(PotentialKind::DcMinus)
 }
 
 fn is_dc(s: Supply) -> bool {
@@ -171,7 +187,8 @@ impl<'s, 'd> Potentials<'s, 'd> {
         let mut nets: BTreeMap<PotentialId, Vec<NetKey>> = BTreeMap::new();
         let mut potential_on: BTreeMap<NetKey, PotentialId> = BTreeMap::new();
         for (_, n, net) in &all {
-            if let Some(id) = net_potential(doc, net).id {
+            let is_signal = |id| doc.settings().wiring.by_id(id).is_some_and(|p| p.kind == Some(PotentialKind::Signal));
+            if let Some(id) = net_potential(doc, net).id.filter(|id| !is_signal(*id)) {
                 nets.entry(id).or_default().push(*n);
                 potential_on.insert(*n, id);
             }
@@ -268,7 +285,9 @@ impl<'s, 'd> Potentials<'s, 'd> {
             assumed_for: BTreeSet::new(),
         };
         out.lead_through(&points);
-        let ways_in = all.iter().map(|(_, n, _)| *n).filter(|n| out.made.contains(n) || out.comes_in_at(*n).is_some()).collect();
+        // What is only fed from where it comes has no way in where it ends.
+        let ends = |n: NetKey| out.on(n).is_some_and(|p| is_line(p) && !can_come_in(p)) && !out.is_drawn_again(n);
+        let ways_in = all.iter().map(|(_, n, _)| *n).filter(|n| out.made.contains(n) || out.comes_in_at(*n).is_some() && !ends(*n)).collect();
         out.leads.done(ways_in);
         out.keep_apart(own, gives);
         LedTo { lines: out.led, at: out.led_at, unsure: out.unsure } = out.led_to(&makes_dc);
@@ -308,14 +327,9 @@ impl<'s, 'd> Potentials<'s, 'd> {
         for (a, b, part) in pairs {
             self.leads.add_one(Some(a), Some(b), part, false);
         }
-        for nets in &mut self.unknown {
-            let wiring = &self.source.doc;
-            nets.retain(|n| {
-                let net = wiring.connectivity().net(*n);
-                let id = net.and_then(|net| net_potential(wiring, net).id);
-                id.and_then(|id| wiring.settings().wiring.by_id(id)).is_none_or(is_line)
-            });
-        }
+        let mut unknown = std::mem::take(&mut self.unknown);
+        unknown.iter_mut().for_each(|nets| nets.retain(|n| self.on(*n).is_none_or(is_line)));
+        self.unknown = unknown;
     }
 
     /// Whether point `t` of net `n` is of a device nothing is known of that has another net of the same potential, or of none: it can lead
@@ -368,9 +382,11 @@ impl<'s, 'd> Potentials<'s, 'd> {
 
     /// Take `supply` for the incoming one, for this reading only.
     fn assume(&mut self, supply: Option<Supply>) {
-        if supply.is_some() && !self.table().iter().any(|p| is_line(p) && p.follows_incoming && !self.nets_of(p).is_empty()) {
+        if supply.is_some() && !self.table().iter().any(|p| can_come_in(p) && p.follows_incoming && !self.nets_of(p).is_empty()) {
             let mains = self.mains().into_iter().flatten().map(|(potential, _)| (potential, 0)).collect();
-            self.assumed_for = self.join(&mains, &mut Joins::default()).into_iter().collect();
+            let mut unfed = self.join(&mains, &mut Joins::default());
+            unfed.retain(|id| self.table().iter().any(|p| p.id == *id && can_come_in(p)));
+            self.assumed_for = unfed.into_iter().collect();
         }
         self.assumed = supply;
     }
@@ -405,17 +421,17 @@ impl<'s, 'd> Potentials<'s, 'd> {
             Some(_) => self.comes_in_by(p) && !is_made(),
             None => p.follows_incoming || !is_made(),
         };
-        self.supply_of(p).is_some() && (self.assumed_for.contains(&p.id) || own())
+        can_come_in(p) && self.supply_of(p).is_some() && (self.assumed_for.contains(&p.id) || own())
     }
 
     /// The conductors of each mains.
     fn mains(&self) -> Vec<Vec<(PotentialId, Volts)>> {
         let drawn = |p: &&PotentialDef| !self.nets_of(p).is_empty();
         let mut out: Vec<(Supply, Vec<PotentialId>, Vec<&PotentialDef>)> = Vec::new();
-        let lines = || self.table().iter().filter(|p| is_line(p) && self.comes_in(p));
+        let lines = || self.table().iter().filter(|p| self.comes_in(p));
         if let Some(supply) = lines().find(|p| self.follows(p)).and_then(|p| self.supply_of(p)) {
             let mut returns: Vec<PotentialId> =
-                self.table().iter().filter(|p| p.follows_incoming && is_return(p)).filter(drawn).map(|p| p.id).collect();
+                self.table().iter().filter(|p| p.follows_incoming && p.goes_back()).filter(drawn).map(|p| p.id).collect();
             if returns.is_empty() && !self.assumed_for.is_empty() {
                 returns = self.returns_of(supply, |p| !self.nets_of(p).iter().any(|n| self.made.contains(n)));
             }
@@ -443,13 +459,13 @@ impl<'s, 'd> Potentials<'s, 'd> {
 
     /// The returns of a line with the supply `s` of its own, of those that `may` be.
     fn returns_of(&self, s: Supply, may: impl Fn(&PotentialDef) -> bool) -> Vec<PotentialId> {
-        let returns = || self.table().iter().filter(|p| is_return(p) && !self.nets_of(p).is_empty() && may(p));
-        let own = if is_dc(s) { PotentialKind::Return } else { PotentialKind::Neutral };
+        let returns = || self.table().iter().filter(|p| p.goes_back() && !self.nets_of(p).is_empty() && may(p));
+        let is_own = |p: &&PotentialDef| (p.kind == Some(PotentialKind::Dc0V)) == is_dc(s);
         let first_of = |tiers: [Vec<PotentialId>; 4]| tiers.into_iter().find(|t| !t.is_empty()).unwrap_or_default();
         first_of([
             returns().filter(|p| p.supply == Some(s)).map(|p| p.id).collect(),
             returns().filter(|p| p.supply.is_some_and(|x| is_dc(x) == is_dc(s))).map(|p| p.id).collect(),
-            returns().filter(|p| p.supply.is_none() && p.kind == Some(own)).map(|p| p.id).collect(),
+            returns().filter(|p| p.supply.is_none()).filter(is_own).map(|p| p.id).collect(),
             returns().filter(|p| p.supply.is_none()).map(|p| p.id).collect(),
         ])
     }
@@ -536,7 +552,8 @@ impl<'s, 'd> Potentials<'s, 'd> {
     fn join(&self, mains: &BTreeMap<PotentialId, Point>, joins: &mut Joins) -> Vec<PotentialId> {
         let entry = |n: NetKey| self.source.at(self.entry(n)?);
         // What something feeds: the mains, a supply, or what these lead to.
-        let mut fed = self.past(self.made.iter().copied());
+        let only_led = |n: &NetKey| self.on(*n).is_some_and(|p| !can_come_in(p));
+        let mut fed = self.past(self.made.iter().chain(self.led_at.iter().filter(|n| only_led(n))).copied());
         let mut loose: Vec<(&PotentialDef, Vec<NetKey>)> = Vec::new();
         for p in self.table() {
             let heads = self.heads(&self.can_be_fed(self.nets_of(p)));
@@ -570,20 +587,31 @@ impl<'s, 'd> Potentials<'s, 'd> {
             }
         }
         // A potential fed by name can feed what makes the next one.
+        let mut draw = |from: NetKey, heads: &[NetKey], fed: &BTreeSet<NetKey>| {
+            // Where its name is drawn again it is this one, whatever else a contact could bring there.
+            let to: Vec<NetKey> = heads.iter().copied().filter(|n| *n != from && (!fed.contains(n) || self.is_drawn_again(*n))).collect();
+            if let Some(a) = entry(from) {
+                to.iter().filter_map(|n| entry(*n)).for_each(|b| joins.join(a, b));
+            }
+            to
+        };
         loop {
             let before = loose.len();
             loose.retain(|(p, heads)| {
-                let Some(from) = self.maker(p, heads, &fed) else { return true };
-                // Where its name is drawn again it is this one, whatever else a contact could bring there.
-                let to: Vec<NetKey> = heads.iter().copied().filter(|n| *n != from && (!fed.contains(n) || self.is_drawn_again(*n))).collect();
-                if let Some(a) = entry(from) {
-                    to.iter().filter_map(|n| entry(*n)).for_each(|b| joins.join(a, b));
-                }
+                // A control or a safety potential waits for what feeds it.
+                let Some(from) = self.maker(p, heads, &fed).filter(|n| can_come_in(p) || fed.contains(n)) else { return true };
+                let to = draw(from, heads, &fed);
                 fed.extend(self.past(to));
                 false
             });
             if loose.len() == before {
                 break;
+            }
+        }
+        // Those that nothing feeds are one conductor all the same.
+        for (p, heads) in &loose {
+            if let Some(from) = self.maker(p, heads, &fed) {
+                draw(from, heads, &fed);
             }
         }
         let is_unfed = |p: &&PotentialDef| {

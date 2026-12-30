@@ -57,7 +57,7 @@ pub(crate) struct References<'a> {
     places: Places<'a>,
     /// The other ends each cable reference names.
     cables: Option<BTreeMap<RepresentationId, Vec<RepresentationId>>>,
-    arrows: BTreeMap<String, Ends>,
+    arrows: BTreeMap<continuations::Joined, Ends>,
     devices: BTreeMap<DeviceId, Shown>,
 }
 
@@ -173,13 +173,13 @@ impl<'a> References<'a> {
         })
     }
 
-    /// The ends of the name arrow `a` has.
+    /// The ends arrow `a` is joined with, and itself.
     fn ends(&mut self, a: &continuations::Arrow) -> Option<&Ends> {
         let (doc, places) = (self.doc, &mut self.places);
-        let key = continuations::name_of(doc, a.aid)?;
+        let key = continuations::joined(doc, a.aid)?;
         Some(self.arrows.entry(key).or_insert_with_key(|key| {
             let mut ends = Ends::default();
-            for end in continuations::ends_named(doc, places, key) {
+            for end in continuations::ends_joined(doc, places, key) {
                 for list in [&mut ends.first, ends.at.entry(end.text).or_default()] {
                     if list.len() < 2 {
                         list.push(end.rep);

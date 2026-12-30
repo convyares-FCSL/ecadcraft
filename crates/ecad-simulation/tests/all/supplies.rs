@@ -51,7 +51,7 @@ fn two(from: From, over: bool, b_first: bool, out_has_supply: bool) -> Two {
     line(&mut b, "24V", Some(DC));
     line(&mut b, "24V_B", Some(DC));
     line(&mut b, "24V_OUT", out_has_supply.then_some(DC));
-    b.potential("0V", |p| p.kind = Some(PotentialKind::Return));
+    b.potential("0V", |p| p.kind = Some(PotentialKind::Dc0V));
     let mut names = ["24V", "24V_B"];
     if b_first {
         names.reverse();
@@ -205,7 +205,7 @@ fn safe(arrow: bool, upside_down: bool, made: bool, fed_by: Option<fn(DeviceId, 
     b.incoming();
     line(&mut b, "24V", Some(DC));
     line(&mut b, "24V_SAFE", Some(DC));
-    b.potential("0V", |p| p.kind = Some(PotentialKind::Return));
+    b.potential("0V", |p| p.kind = Some(PotentialKind::Dc0V));
     if made {
         let psu = b.place(3, K::Psu);
         b.arrow_to(3, "L1", (psu, "L"));
@@ -349,7 +349,7 @@ fn two_supplies_on_a_device_nothing_is_known_of_are_both_there() {
         for name in names {
             line(&mut b, name, Some(DC));
         }
-        b.potential("0V", |p| p.kind = Some(PotentialKind::Return));
+        b.potential("0V", |p| p.kind = Some(PotentialKind::Dc0V));
         let lamps = [1, 2, 3].map(|_| b.place(1, K::Lamp));
         let boxes = [1, 2].map(|_| b.own(1, "diode_own", &["A", "K"]));
         for i in 0..2 {

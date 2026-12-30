@@ -4,7 +4,7 @@
 //! merges; Open potentials (a Checks fix) goes there, out of Settings.
 
 use crate::common::ById;
-use ecad_app::settings::potentials::{Ask, DESCRIPTION, KIND, KIND_BLANK, MERGE, MINIMUM_SIZE, NAME, NEW_KIND, NEW_NAME, Potentials, SUPPLY};
+use ecad_app::settings::potentials::{Ask, DESCRIPTION, KIND, KIND_BLANK, MERGE, NAME, NEW_KIND, NEW_NAME, Potentials, SMALLEST_SIZE, SUPPLY};
 
 /// The ribbon's button.
 const ADD: &str = "Add potential";
@@ -53,9 +53,9 @@ fn potentials_are_edited_in_their_table_one_transaction_a_cell() {
     h.state_mut().open_potentials();
     h.run_steps(6);
     let row_of = |rows: &[PotentialSetting], name: &str| rows.iter().position(|r| r.name.as_str() == name).unwrap();
-    // A new project's table: 24V is a line potential.
+    // A new project's table: 24V is DC +.
     let rows = h.state().settings.potentials.source.rows.clone();
-    assert_eq!(rows[row_of(&rows, "24V")].kind, Some(ecad_model::connectivity::wiring::PotentialKind::Line));
+    assert_eq!(rows[row_of(&rows, "24V")].kind, Some(ecad_model::connectivity::wiring::PotentialKind::DcPlus));
     // Add potential: a name, Enter, one transaction.
     let before = head(&mut h);
     h.get_by_label(ADD).click();
@@ -64,12 +64,12 @@ fn potentials_are_edited_in_their_table_one_transaction_a_cell() {
     h.run_steps(1);
     h.key_press(Key::Enter);
     h.run_steps(6);
-    // What it is in a circuit is asked before it is made; left blank it counts as a line, and its row says so.
+    // What it is in a circuit is asked before it is made; left blank its row says so.
     assert_eq!(head(&mut h), before, "nothing until it is answered");
     h.get_by_id(&format!("{NEW_KIND}.blank")).click();
     h.run_steps(6);
     assert_eq!(head(&mut h), before + 1, "one transaction");
-    assert!(h.query_all_by_label_contains(KIND_BLANK).next().is_some(), "a blank kind says what it counts as");
+    assert!(h.query_all_by_label_contains(KIND_BLANK).next().is_some(), "a blank kind says that it is");
     assert!(doc(&mut h).settings().wiring.potential("48V").is_some(), "the row is in the project");
 
     // The cells, on the table alone.
@@ -96,7 +96,7 @@ fn potentials_are_edited_in_their_table_one_transaction_a_cell() {
     assert!(h.query_by_label_contains("55-0-55, centre tapped").is_some(), "the table shows it");
     let mut t = bare(h.state().settings.potentials.source.rows.clone());
     // Another cell written keeps it; its own, blank, clears it.
-    let asks = edit(&mut t, k, KIND, "line");
+    let asks = edit(&mut t, k, KIND, "DC +");
     let [Ask::Cell(_, KIND, line)] = asks.as_slice() else { panic!("{asks:?}") };
     ok(&mut h, line);
     assert_eq!(said(&mut h).as_deref(), Some("55-0-55, centre tapped"));
@@ -105,22 +105,22 @@ fn potentials_are_edited_in_their_table_one_transaction_a_cell() {
     ok(&mut h, line);
     assert_eq!(said(&mut h), None);
     // The smallest size of its wires, as people write it; blank clears it.
-    let asks = edit(&mut t, k, MINIMUM_SIZE, "0.75 mm\u{b2}");
-    let [Ask::Cell(_, MINIMUM_SIZE, line)] = asks.as_slice() else { panic!("{asks:?}") };
+    let asks = edit(&mut t, k, SMALLEST_SIZE, "0.75 mm\u{b2}");
+    let [Ask::Cell(_, SMALLEST_SIZE, line)] = asks.as_slice() else { panic!("{asks:?}") };
     ok(&mut h, line);
-    let least = |h: &mut _| doc(h).settings().wiring.potential("48V").and_then(|p| p.minimum_size).map(|x| x.0);
+    let least = |h: &mut _| doc(h).settings().wiring.potential("48V").and_then(|p| p.smallest_size).and_then(|x| x.mm2());
     assert_eq!(least(&mut h), Some(0.75));
     let mut t = bare(h.state().settings.potentials.source.rows.clone());
-    let asks = edit(&mut t, k, KIND, "line");
+    let asks = edit(&mut t, k, KIND, "DC +");
     let [Ask::Cell(_, KIND, line)] = asks.as_slice() else { panic!("{asks:?}") };
     ok(&mut h, line);
     assert_eq!(least(&mut h), Some(0.75), "another cell written keeps it");
-    let asks = edit(&mut t, k, MINIMUM_SIZE, "");
-    let [Ask::Cell(_, MINIMUM_SIZE, line)] = asks.as_slice() else { panic!("{asks:?}") };
+    let asks = edit(&mut t, k, SMALLEST_SIZE, "");
+    let [Ask::Cell(_, SMALLEST_SIZE, line)] = asks.as_slice() else { panic!("{asks:?}") };
     ok(&mut h, line);
     assert_eq!(least(&mut h), None);
-    // A kind that is not line, neutral, return or earth is refused under the cell; nothing is asked.
-    let asks = edit(&mut t, k, KIND, "phase");
+    // A kind that is none of the nine is refused under the cell; nothing is asked.
+    let asks = edit(&mut t, k, KIND, "line");
     assert!(asks.is_empty(), "{asks:?}");
     assert!(t.state().p.table.refusal.is_some(), "the refusal is under the cell");
     // Renaming onto an existing name asks first.
@@ -159,8 +159,8 @@ fn a_new_potential_is_what_its_name_says() {
         let p = doc.settings().wiring.potential(name).unwrap();
         (p.kind, p.supply.map(|s| s.to_string()))
     };
-    assert_eq!(add("-10V", "line"), (Some(PotentialKind::Line), Some("-10 V DC".into())));
-    assert_eq!(add("0V-2", "return"), (Some(PotentialKind::Return), None));
+    assert_eq!(add("-10V", "dc_minus"), (Some(PotentialKind::DcMinus), Some("-10 V DC".into())));
+    assert_eq!(add("0V-2", "dc_0v"), (Some(PotentialKind::Dc0V), None));
     assert_eq!(add("12V", "blank"), (None, None), "left blank it says nothing");
 }
 
@@ -186,11 +186,11 @@ fn potentials_have_their_own_tab_and_open_potentials_shows_it() {
     h.run_steps(1);
     h.key_press(Key::Enter);
     h.run_steps(6);
-    // Enter again takes what its name suggests: a line.
+    // Enter again takes what its name suggests: a phase.
     h.key_press(Key::Enter);
     h.run_steps(6);
     let made = doc(&mut h).settings().wiring.potential("TRY24").cloned().expect("the row is in the project");
-    assert_eq!(made.kind, Some(ecad_model::connectivity::wiring::PotentialKind::Line));
+    assert_eq!(made.kind, Some(ecad_model::connectivity::wiring::PotentialKind::Phase));
     // For the picture: a transformer's secondary, said in words.
     let mut rows = h.state().settings.potentials.source.rows.clone();
     let k = rows.iter().position(|r| r.name.as_str() == "TRY24").unwrap();

@@ -141,7 +141,7 @@ fn page_properties_are_one_transaction_each_and_the_title_block_follows() {
     s.h.run("pageprops", json!({"number": "100"})).unwrap();
     assert_eq!(s.h.head(), head + 1);
     let (label, ops) = last_ops(&mut s.h);
-    assert_eq!(label, "Page properties");
+    assert_eq!(label, "Page properties: 100");
     assert!(matches!(ops.as_slice(), [Op::ModifyPage { id, before, after }] if *id == s.supply && before.change(after).number));
     assert!(frame_texts(&mut s.h, s.supply).iter().any(|t| t == "100"));
     assert_eq!(text_on(&mut s.h, s.field), "100/F3", "the other end names the new number");
@@ -296,7 +296,7 @@ fn issuing_a_revision_names_the_log_point_and_reopens_as_it_was() {
     assert_eq!(v["rev"], "A");
     assert_eq!(s.h.head(), at + 1);
     let (label, ops) = last_ops(&mut s.h);
-    assert_eq!(label, "Issue Rev A");
+    assert_eq!(label, "Issue Rev A: First issue");
     assert!(
         ops.iter().any(
             |o| matches!(o, Op::NameVersion { name, at: a, .. } if *name == ecad_model::PointName::Revision(ecad_model::Rev { stage: 0, n: 1 }) && *a == at)
@@ -433,22 +433,23 @@ fn row(v: &ecad_electrical::properties::PropsView, key: &str) -> String {
     v.sections.iter().flat_map(|s| s.rows.iter()).find(|r| r.key == key).map(|r| r.value.clone()).unwrap_or_default()
 }
 
-/// A page's properties show its page kind and its page type by those names, whatever the two are.
+/// A page's properties say its type once, whatever its kind is, between what stands on the page and its folder.
 #[test]
-fn a_pages_properties_show_its_page_kind_and_its_page_type() {
+fn a_pages_properties_say_its_type_once() {
     let mut h = H::new(0x01AB);
     let page = h.first_page();
     let shown = |h: &mut H, page: PageId| {
         let v = props_of(h, page, &[]);
-        let rows = v.sections.iter().flat_map(|s| &s.rows);
-        rows.filter(|r| r.key.starts_with("page_")).map(|r| (r.label.clone(), r.value.clone())).collect::<Vec<_>>()
+        let rows: Vec<_> = v.sections.iter().flat_map(|s| &s.rows).filter(|r| !r.key.starts_with("text.")).collect();
+        let labels: Vec<&str> = rows.iter().map(|r| r.label.as_str()).collect();
+        assert_eq!(labels, ["Number", "Description", "Location", "Function", "Sheet", "Type", "Folder"]);
+        rows.iter().find(|r| r.label == "Type").map(|r| r.value.clone()).unwrap()
     };
-    let two = |kind: &str, ty: &str| vec![("Page kind".to_string(), kind.to_string()), ("Page type".to_string(), ty.to_string())];
-    assert_eq!(shown(&mut h, page), two("Drawn", "Schematic"));
+    assert_eq!(shown(&mut h, page), "Schematic");
     let plain = h.run("newpage", json!({"type": "plain"})).unwrap()["page"].as_str().and_then(PageId::parse).unwrap();
-    assert_eq!(shown(&mut h, plain), two("Drawn", "Plain"));
+    assert_eq!(shown(&mut h, plain), "Plain");
     let terminals = h.run("newpage", json!({"generated": "terminal_blocks"})).unwrap()["page"].as_str().and_then(PageId::parse).unwrap();
-    assert_eq!(shown(&mut h, terminals), two("Terminal plan", "Report"));
+    assert_eq!(shown(&mut h, terminals), "Report");
     let kinds: Vec<_> = h.run("project", json!({})).unwrap()["pages"].as_array().unwrap().iter().map(|p| p["kind"].clone()).collect();
     assert_eq!(kinds.iter().filter(|k| **k == "drawn").count(), 2, "{kinds:?}");
 }

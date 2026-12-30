@@ -117,6 +117,12 @@ pub struct PlaceParams {
     /// exists.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub channels: Option<u32>,
+    /// Wire each free connection point of the symbol to the free one straight across from it, level or upright, up to
+    /// this many millimetres away (5 to 500; the app starts at 80). Left out, nothing is joined. A symbol or a wire in
+    /// between stops it, and it never joins two terminals, PE to anything else, two potentials, two supplies, or the far
+    /// side of a load to a contact or another load. `joined_in_line` in the answer lists the wires.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub join_in_line: Option<f64>,
 }
 
 impl PlaceParams {
@@ -142,6 +148,7 @@ impl PlaceParams {
             location: None,
             contacts: None,
             channels: None,
+            join_in_line: None,
         }
     }
 
@@ -172,6 +179,9 @@ impl Request for Place {
 
 impl Command for Place {
     fn run(params: PlaceParams, s: &mut Session) -> Result<PlaceReply, CmdError> {
+        if params.join_in_line.is_some_and(|mm| !ecad_electrical::wires::facing::RANGE_MM.contains(&mm)) {
+            return Err(CmdError::refused("`join_in_line` is a distance from 5 to 500 mm."));
+        }
         // A starter symbol, as a new device or another symbol of one.
         if params.symbol.is_some() || params.device.is_some() || params.tag.is_some() {
             return place_symbol(s, params);
@@ -328,7 +338,7 @@ fn place_symbol(s: &mut Session, mut params: PlaceParams) -> Result<PlaceReply, 
         if let ecad_electrical::devices::placing::Target::Join(c) = &target
             && (ecad_electrical::plc::node::SlotKind::of_symbol(starter).is_some() || starter.kind == ecad_electrical::symbols::Kind::SlotTerminal)
         {
-            crate::plc::commands::channels::snap_to_slot_line(doc, *c, page, starter, &mut placement, turn);
+            ecad_electrical::plc::channels::snap_to_slot_line(doc, *c, page, starter, &mut placement, turn);
         }
         let style = style(p);
         // A new CPU or coupler with no node named starts one, which takes the tag typed: the slot is named by its place there.
@@ -378,6 +388,7 @@ fn place_symbol(s: &mut Session, mut params: PlaceParams) -> Result<PlaceReply, 
                 None
             }
         };
+        let across = crate::wires::in_line::join_across(p, page, params.join_in_line, &mut plan.ops)?;
         // A new slot goes in a node when the project has a node.
         let in_node = match new_type {
             Some(_) if node_tag.is_some() => None,
@@ -448,6 +459,7 @@ fn place_symbol(s: &mut Session, mut params: PlaceParams) -> Result<PlaceReply, 
             cut,
             not_cut: ecad_electrical::wires::cut_words::not_cut(&on_wires),
             message: None,
+            joined_in_line: ecad_electrical::wires::cut_words::in_line(doc, &across),
             proposed,
         };
         if let Some(shared) = &plan.additional {
@@ -522,6 +534,7 @@ fn place_definition(s: &mut Session, params: PlaceParams) -> Result<PlaceReply, 
                     not_used: false,
                     heading: None,
                     seat: None,
+                    test_pulse: None,
                     role: None,
                 },
             });
@@ -546,12 +559,22 @@ fn place_definition(s: &mut Session, params: PlaceParams) -> Result<PlaceReply, 
         let mut on_wires = ecad_electrical::wires::dropped::join(&mut p.ledger, &mut p.ids, page, &ops)?;
         ops.append(&mut on_wires.ops);
         ecad_electrical::pages::erase::merge_route_edits(&mut ops);
+        let across = crate::wires::in_line::join_across(p, page, params.join_in_line, &mut ops)?;
         let cut = ecad_electrical::wires::cut_words::cut_wires(p.ledger.document(), &on_wires);
         let on_wires_said = ecad_electrical::wires::cut_words::said(p.ledger.document(), &on_wires);
         p.apply_edit(pg, "place", "Place symbol", ops)?;
         on_wires_said.into_iter().for_each(|m| pg.echo(m));
         let not_cut = ecad_electrical::wires::cut_words::not_cut(&on_wires);
-        Ok(PlaceReply::Definition(Box::new(PlacedDefinition { device: c, item, definition: def_id, connection_points, cut, not_cut })))
+        let joined_in_line = ecad_electrical::wires::cut_words::in_line(p.ledger.document(), &across);
+        Ok(PlaceReply::Definition(Box::new(PlacedDefinition {
+            device: c,
+            item,
+            definition: def_id,
+            connection_points,
+            cut,
+            not_cut,
+            joined_in_line,
+        })))
     })
 }
 

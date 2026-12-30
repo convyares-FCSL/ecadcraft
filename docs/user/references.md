@@ -59,7 +59,7 @@ normally-open power pole (`1/2`). Place the output with the input's device and i
 shows where its input is, while the input's table lists the output. A part whose output points are named otherwise
 offers them as one power pole, `L/T P`: the output then takes points `L` and `T`, joined or placed first with the offer.
 
-- **Contacts offered** (the Device panel) is what the part has: `3P+1NO+1NC`, or contacts with
+- **Contacts offered** (Device properties) is what the part has: `3P+1NO+1NC`, or contacts with
   their own labels, `13/14 NO, 21/22 NC`. A change-over contact is `CO` (`1CO`, or `11/12/14 CO`: common, NC side, NO side):
   it is one row in the table, with its three labels. Poles the part offers that nobody has drawn yet show as grey
   rows with `—`. A contact drawn beyond the offer shows as a red row, and Checks lists **More contacts
@@ -68,21 +68,24 @@ offers them as one power pole, `L/T P`: the output then takes points `L` and `T`
   A contact joining the device takes the next offered contact of its kind with its numbers as offered: blocks
   marked alike keep them, so an emergency stop offered `1/2 NC, 1/2 NC` is drawn 1-2 and 1-2. A contact past the
   offer takes the next free numbers. The offer can come with the device's first symbol, which then takes its numbers from it: at
-  Place Symbol's insertion point type the offer in the Device panel, or choose **Contacts**, before clicking
-  ([Set the contacts while placing](devices.md#set-the-contacts-while-placing)). Device Properties has **Contacts** too, for a device that exists, as the Device panel's **Contacts offered**.
+  Place Symbol's insertion point type the offer in Device properties, or choose **Contacts**, before clicking
+  ([Set the contacts while placing](devices.md#set-the-contacts-while-placing)). The **Device Properties** command has **Contacts** too, for a device that exists, as Device properties' **Contacts offered**.
 - **Contacts from the part.** Each part under **Parts (BOM)** has **Contacts** too: what one of it has, written the same way. The
   device then has those of its main part and of every accessory together, so adding an auxiliary contact block adds its contacts; a
   Qty of 2 adds them twice, and an accessory of part type Spare adds none. **Contacts offered** shows them added up (`3P+2NO+1NC`
   for a part of `3P+1NO` with a block of `1NO+1NC`) and faint, marked **the part's**, until you type one there: a list typed on the device wins, and clearing it brings the parts' back.
-- **Contact table** (the Symbol panel) places the table: Project default, Auto, Below, Right or Off. Off hides
+- **Contact table** (Symbol properties) places the table: Project default, Below, Right or Off. Off hides
   the table; the places under the contacts stay. The project default is **Settings ▸ References and contacts ▸
-  Contact tables**. An **Auto** table keeps off the drawing: where it would lie over a symbol, a wire, a location
-  box's edge or the text of a reference arrow it goes down from its coil, in line under it, until it is clear (else beside); Below, Right and a table you
-  placed are never moved for the drawing.
+  Contact tables**.
+- **Below** always puts it in the same spot: its title starts 10 mm under the coil's lower connection point (under a
+  breaker's or a switch's lowest one), so a 0 V wire run from coil to coil has room above it. Set the distance for the whole
+  project in **Settings ▸ References and contacts ▸ Contact table below its coil**, in the project's length unit. ECAD moves
+  no table to find room: where one lies on something, drag it. A table you placed stays where you put it.
+  A table over the title block is a [check](checks/devices.md#contact-table-over-the-title-block).
 - The table is **one object**: a click selects all of it, and dragging it (or MOVE) keeps it where it is dropped,
   as **Move contact table** does (search with Ctrl+Space, pick the head, then click the new place). One of its lines or
   texts on its own cannot be moved. The table moves with its head after that.
-- Selecting the head lists its **Contacts** in the Device panel, each with a **Go to** button; selecting a
+- Selecting the head lists its **Contacts** in Device properties, each with a **Go to** button; selecting a
   contact shows its **Coil** with **Go to coil**.
 - A switch worked by hand (a push button, an emergency stop, a selector) has no head: its contact blocks are the
   device. Its first block in book order **leads**, and each block on another page prints the lead's place under it
@@ -103,7 +106,7 @@ the look of every table in the project. They need no tag prefix and no connectio
 
 ### Used contacts only, or all
 
-**Rows** in the coil's Symbol card (Contact table) says which contacts its table lists:
+**Rows** in the coil's Symbol properties (Contact table) says which contacts its table lists:
 
 - **All contacts** (new projects): every contact the device has. One that is not drawn is a grey row with its numbers, its
   symbol and `—` for its place: it is free. A device whose contacts nobody has typed lists the drawn ones.
@@ -117,16 +120,12 @@ A **change-over contact** is one row with its three numbers, however you draw it
 circuit uses as an NC 11/12 or an NO 11/14, it is the device's `11/12/14 CO`: the row shows 11, 12 and 14 and where it is,
 and Checks does not count it as a contact too many.
 
-### Contact descriptions
+### Descriptions in the table
 
-A drawn contact can say what it switches (`Kills supply 1`, `Stops the pump`): select the contact and type
-it in the Symbol card's **Description** (one line, at most 40 characters; clear it to remove it). The
-contact table prints it once to the right of the places, level with that contact's row (a three-pole
-contact: its middle row). It belongs to that drawn contact: it moves and copies with it, and goes when
-the contact is deleted. Spare rows have none. Hovering the row shows it.
-
-A table can hide its descriptions; the project default is **Contact table descriptions** in Settings
-(`print.contact_table_descriptions`).
+A description belongs to the device: type it in **Device properties**, and every symbol of the device prints the same words. A
+contact has none of its own. The contact table leaves the description out, as the coil above it prints it. Choose **Shown** under
+**Descriptions** in the coil's Symbol properties (Contact table) to print it once beside each drawn contact, to the right of the
+places; the project's choice is **Contact table descriptions** in Settings (`print.contact_table_descriptions`).
 
 Neither the places nor the table can be edited or erased on their own: ECAD answers
 `The contact table is derived; move it with Move Mirror Table, or set it in Properties.`
@@ -134,31 +133,60 @@ Neither the places nor the table can be edited or erased on their own: ECAD answ
 ## Add a reference
 
 A wire or a cable that goes on elsewhere, on another page or further along the same one, says so with a **reference** at each end.
-**Add reference** places one. It is the same tool for a wire and for a cable: in the ribbon's **Wire** group, in the panel of
+**Add reference** makes both and joins them. It is the same tool for a wire and for a cable: in the ribbon's **Wire** group, in the panel of
 its **Cable** group, on the wheel of a cable and of a wire's free end, and in the search (also under
-cross-reference, continue and off-page). The line at the top of the page asks, in this order:
+cross-reference, continue and off-page).
 
-1. **What.** Click a wire, a cable or a free place. Or type a cable's tag or a reference's name; `L` lists them. A wire or
-   cable you selected first is taken without asking, several wires one after the other. Enter takes the cable that waits.
-2. **To or From.** **To**: it leaves here. **From**: it arrives here. ECAD never chooses for you. One that is not
-   possible is greyed and says why.
-3. **The link.** For a cable: the ends still waiting, each with its page and place, or **None yet**. For a wire: the reference
-   it belongs with, those that wait for an end first, or a new name you type. The name of the wire's potential is offered.
-4. **The place.** Click where it goes. A reference on a wire goes on the wire's end and is not asked for. A cable that arrives and
-   is linked also asks which way its wires run.
+The [card](drawing.md#the-tool-card) starts on **One end** and keeps your last choice while you work.
 
-A cable that leaves where no end of it waits has nothing to be linked to, so step 3 is not asked. `U` goes back a step and Esc
-ends.
+**One end.** One click places it, and it waits for its other end with a red `?` for its place.
+
+1. In the card choose **To**, it leaves here, or **From**, it arrives here.
+2. Click a wire near its loose end, a cable or a free place. The arrow goes on the wire's end; a cable's end goes just past the loose
+   ends of its wires, on the side you clicked. Where a cable has no loose end on the page, click where it goes as well.
+
+Wires or a cable you selected first get their ends when you press Enter, so that you can choose in the card before that.
+
+To finish one that waits, start **Add reference** and:
+
+- click the end that waits, then where the other one goes; or
+- pick it in the card's list, then click the other place. Type part of its number, name, description, place or page to find it.
+
+**Join two ends.** Click one end, then the other, on any page. While the tool runs you can open another page: the first end is kept.
+
+1. Click a wire near its loose end, a cable or a free place. On a wire the arrow goes on its end. For a cable, click where its reference goes as well.
+2. Click the other end the same way. Nothing is made until then, and both ends are one step to undo.
+
+The first end leaves its page (**To**) and the other arrives (**From**).
+
+**Description.** What the end is for, such as `TO PSU`: type it in the card before you click that end. It stands in front of the arrow, or past
+the flag of a cable. Each end has its own.
+
+**Symbol.** The pictures in the card are the arrows you can use: open, filled, hexagon and the project's own. The card starts on the
+project's arrow; the one you click is used for every end you place from then on. The button after them opens the one chosen in the
+Library, to look at it or [change it](#the-arrows-symbol). **Back to Add reference** there, or any way back to a page, goes on with the tool
+as you left it. A cable's end is a flag and has no arrow.
+
+**Two potentials.** Where the two wires carry different potentials, ECAD says which before it joins them, and joins them if you say **Yes**:
+they are one net then.
+
+Esc goes back to the first end, and again ends the tool. Joining two ends, a wire or cable you selected first is the first end, several wires one after the other.
+
+**Join by name.** Type a name, such as `24V`, instead of clicking the first end: the arrow then belongs with every arrow of that name, two or more. Type a
+cable's tag to take the cable.
+
+**A cable that arrives with its wires.** Take the end that waits (Enter takes the latest), click where the cable arrives, then point the way its wires run.
 
 **Go to reference** is the way across: click a reference, of a wire or of a cable, and its other end is shown. Where there are
 several, it lists them. It stands in the panels of **Wire** and **Cable** and on a reference's wheel.
 
-**In Properties** a reference shows its **Direction**, To or From, and what it is **Linked to**. Both can be changed there:
+**In Properties** a reference shows its **Direction**, To or From, its **Description** and what it is **Linked to**, and a wire's also its
+**Symbol**. All can be changed there:
 
 - Turning a wire's reference turns its arrow, and the wire stays where it is. Turning a cable's end turns the end it is linked to
   as well, as one of the two leaves and the other arrives.
-- **Linked to** takes another waiting end of the cable, or **none**. The wires that ran on through the old link then stop at each end,
-  and Undo joins them again. A wire's reference takes the name of another.
+- **Linked to** takes another waiting end, or **none**; a cable's takes one of the same cable. The wires of a cable that ran on through the old link then stop at each end,
+  and Undo joins them again.
 
 ## Cables across pages
 
@@ -166,15 +194,15 @@ A **cable reference** (more about [cables](cables.md)) marks where a cable's wir
 other wires of another page (its signal cores on one page, its power cores on another), you need no
 reference: slash those wires with the cable's tag ([Cables](cables.md#make-a-cable-with-a-slash)).
 
-1. On the first page choose **Add reference**, click the cable, then **To**, then where it leaves. Until it is linked it shows `?`.
-2. On the other page choose **Add reference** and press Enter to take the cable that waits. Choose **From**, pick the end it comes from, click
+1. On the first page choose **Add reference**, **One end** and **To**, and click the cable. Until it is linked it shows `?`.
+2. On the other page choose **Add reference** and press Enter to take the cable that waits. Click
    where the cable arrives, then point the way the wires should run. ECAD draws short wires that are the same wires as on the
    first page, and a slash across them.
 3. Attach each short wire to its connection point with **Connect**. There is no automatic routing.
 
 ![A cable that arrives from another page: its flag names the place it comes from, and its wires run on](../images/guides/references-cable.png)
 
-With **None yet** at the link, a From reference stands by itself and draws no wires. Link the two in Properties later, or delete it and
+A From reference with **None yet** at its link, or both ends clicked one after the other, draws no wires. Link the two in Properties later, or delete it and
 add it again with the link to have the wires drawn.
 
 A cable that runs on over a third page, or leaves one page for two others, takes one reference for each place it leaves.
@@ -188,32 +216,51 @@ end**; undo brings it back.
 
 ## Reference arrows
 
-A reference arrow joins its net to every arrow with the same name, on any page (see
-[Wires](wires.md)). Each arrow shows where its other ends are, past its tip and reading along the wire:
-`102/C2, 103/B5` (in the project's reference style), in book order. At most three places are shown, then `+n`.
-An arrow too near the sheet's frame for that shows them beside itself and its wire.
-Its **name** (`24V`, `0V`) follows them in line, on screen, in the PDF and in print: `102/C2, 103/B5  24V`. Where that is
-not free, or too near the frame, the name stands beside the arrow. It keeps clear of the wire's number and the other texts. To hide it, see [Show and hide text](styles.md#show-and-hide-text).
+A reference arrow joins its net to the arrow it is linked with, or else to every arrow with the same name, on any page (see
+[Wires](wires.md)). Three texts stand on it, where [its symbol](#the-arrows-symbol) puts them, on screen, in the PDF and in print:
+
+- **Behind the arrow, above the line**, the wire's number; a wire with no number shows its potential.
+- **Behind the arrow, below the line**, where its other end is, in the project's reference style: `102/C2`. Arrows joined by name show up to three places in
+  book order (`102/C2, 103/B5`), then `+n`. It is red, as the place beside a contact is, and black when printed in Black. One that waits shows `?`.
+- **In front of the arrow**, its description: `TO PSU`.
+
+On an upright wire they read up the page, the number to its left. The texts never move or drop by themselves to find room: where one runs into something, move
+the arrow or the thing it meets. To hide the number, see [Show and hide text](styles.md#show-and-hide-text).
 
 ![Two reference arrows, each with the places its other ends are at](../images/guides/references-arrows.png)
 
 - Place one with [**Add reference**](#add-a-reference). To points away from the wire, From points into it.
 - An arrow is a drawing aid, not a device: it has no tag and is not in the device list, the BOM or
   numbering.
-- Selecting an arrow shows the **Reference** section in Properties: **Name**, **Direction**, **Caption** and
+- Selecting an arrow shows the **Reference** section in Properties: **Name**, **Direction**, **Caption**, **Symbol**, **Description**, **Linked to** and
   **Other ends**, each other end with a **Go to** button.
 - **Go to the other end** on the reference's wheel opens the first other end; again, the next. **Edit name** at the
   top of the wheel asks for its name in a small box, **Preview** shows the other end's page read-only, **Show row** opens Wiring ▸
-  Potentials with its potential picked, and **Arrow head** changes how the arrow is drawn.
-- A **caption** (`TO CONTROL SUPPLY`) says where the arrows go. Arrows on one page with the same caption
+  Potentials with its potential picked, and **Arrow head** changes the [symbol](#the-arrows-symbol) it is drawn with.
+- A **caption** (`TO CONTROL SUPPLY`) says where a group of arrows goes; for one arrow use its description. Arrows on one page with the same caption
   and direction, close together, share one bracket with the caption under it. The caption joins
-  nothing. Set it in the Symbol panel or with **Caption References** (`contcaption`): select the arrows,
+  nothing. Set it in Symbol properties or with **Caption References** (`contcaption`): select the arrows,
   press Enter, type the caption (Enter keeps the last one, `R` removes it).
 - The reference text goes with its arrow, so deleting it is refused: hide it or move it ([below](#move-a-reference)).
 
 Settings ▸ Standards ▸ **Reference arrows** holds how many places show before `+n` (3), the gaps, and the
 most space between arrows under one caption (20 mm). The caption's text style is **reference
 caption**.
+
+### The arrow's symbol
+
+An arrow is drawn with a symbol of the library. Three are built in: **open**, **filled** and **hexagon**, a flag with the description
+inside it. The project's setting says which one new arrows take (Settings ▸ **References and contacts**).
+
+To make your own, open **Library ▸ Symbols**, find the one nearest to it under **References** and edit it: a built-in one
+is saved to the project as a copy. In the [symbol builder](library.md#draw-a-new-symbol) it has:
+
+- two connection points: `1`, where the wire lands on an arrow that leaves (**To**), and `2`, the tip, where it lands on one that arrives (**From**);
+- a text slot for each of its three texts, **Number**, **Place** and **Description**. Drag one to where the text should stand. A text without a slot
+  stands where the open arrow has it.
+
+It has no tag, prefix or other values of a device. When you save a change to a symbol of the project, the arrows drawn with it follow, in one
+step to undo. An arrow drawn with another symbol keeps its place on the wire.
 
 ## Limits
 
@@ -242,25 +289,25 @@ For a script or an agent, or typed in the [command window](drawing.md#the-comman
 - `partset {"device": "-K01", "contacts": "3P+1NO"}` and
   `partline {"device": "-K01", "add": {"manufacturer_part_no": "AB-11", "contacts": "1NO+1NC"}}` say what a part has.
 - `showtext {"representation": "<head>", "kind": "table_header", "show": "no"}` hides a table's title, and
-  `setprop {"device": "-K01", "key": "contact_descriptions", "value": "hidden"}` its descriptions (`shown`, or null for the
+  `setprop {"device": "-K01", "key": "contact_descriptions", "value": "shown"}` prints the device's description beside each contact (`hidden`, or null for the
   project's).
 
-**Contact descriptions**
+**Contact tables**
 
 ```
 setprop {"device": "<device id>", "key": "contacts", "value": "3P+1NO+1NC"}
 setprop {"device": "<device id>", "key": "mirror", "value": "below"}
 setprop {"device": "<device id>", "key": "contact_rows", "value": "used"}
 setdefault {"key": "print.contact_table_rows", "value": "used"}
+setdefault {"key": "print.contact_table_gap", "value": "15"}
 mirrormove {"device": "<device id>", "at": [x, y]}
-contactdescription {"representation": "<contact symbol id>", "text": "Stops the pump"}
 contacts {"device": "<device id>"}
 references {"device": "<device id>"}
 projectprops {"contact_mirror": "off"}
 ```
 
 `contact_rows` takes `used`, `all`, or `null` for the project's; `contacts` answers the choice in `contact_rows`, whose it
-is in `contact_rows_from`, and every contact in `rows` whatever is printed. `mirror` takes `auto`, `below`, `right`, `off` or `at dx,dy` (millimetres from the head; `null` follows
+is in `contact_rows_from`, and every contact in `rows` whatever is printed. `mirror` takes `below`, `right`, `off` or `at dx,dy` (millimetres from the head; `null` follows
 the project). `contacts` and `references` only read. What each answers is its reply in `describe_command`:
 a `references` row says what it is in `kind` (`cable`, `contact`, `mirror`, `half`, `pin` or
 `continuation`); `contacts` says whose placement the table follows in `placement_from` (`device` or
@@ -271,13 +318,21 @@ a `references` row says what it is in `kind` (`cable`, `contact`, `mirror`, `hal
 ```
 addreference {"cable": "<id>", "direction": "to", "at": [x, y]}
 addreference {"cable": "<id>", "direction": "from", "link": "<reference id>", "at": [x, y], "toward": [x, y]}
+addreference {"direction": "to", "at": [x, y], "description": "TO PSU"}
+addreference {"direction": "from", "at": [x, y], "link": "<reference id>"}
+addreference {"direction": "to", "at": [x, y], "other": {"page": "<page id>", "at": [x, y], "description": "FROM PLC"}}
 addreference {"name": "24V", "direction": "to", "at": [x, y]}
+addreference {"direction": "to", "at": [x, y], "symbol": "continuation_hexagon"}
 setprop {"reference": "<id>", "key": "direction", "value": "from"}
 setprop {"reference": "<id>", "key": "link", "value": "none"}
 setprop {"aids": ["<aid>"], "key": "direction", "value": "from"}
+setprop {"aids": ["<aid>"], "key": "link", "value": "<reference id>"}
+setprop {"aids": ["<aid>"], "key": "description", "value": "TO PSU"}
 ```
 
-`link` can be `auto`, the end that waits. It is refused when none does.
+With no `cable` it is a wire's. `symbol` is `continuation_open`, `continuation_filled`, `continuation_hexagon` or a project symbol's key, and the
+project's arrow when left out. `other` makes both ends in one step and links them; `page` is the active page when left out. Of a cable, `link` can be
+`auto`, the end that waits; it is refused when none does. Joining two potentials is said in `messages`, not refused.
 
 **Cables across pages**
 

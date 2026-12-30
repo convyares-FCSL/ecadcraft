@@ -69,8 +69,8 @@ Enclosures, rails and trunking with no manufacturer part number yet add up by ma
   "CT-9A", "supplier": "…", "supplier_part_no": "…"}` (only the fields given change; `"remove": true`
   clears the part), or one field at a time: `setprop {"device": "-K01", "key": "manufacturer", "value": "Generic"}` (also
   `manufacturer_part_no`, `supplier`, `supplier_part_no`). `"qty": "2"` and `"unit": "m"` say how many of it
-  the device takes, as on a part line; with none given, one. The quantity is also the **Qty** field under Parts in the
-  device's panel, in Draw and in Devices ▸ Devices (`2`, or `2.5 m` for a length). A device has one main part, so a second `partset` edits the same
+  the device takes, as on a part line; with none given, one. The quantity is typed beside the Parts list
+  ([How many a device takes](#how-many-a-device-takes)). A device has one main part, so a second `partset` edits the same
   line; its answer counts the device's accessories and names `partline`, which adds another line
   ([Part lines](#part-lines)).
 - **Group** chooses **By location** (one block per location, the default) or **By part** (the
@@ -153,15 +153,20 @@ standard's, and the parts list's report its level. A row's Order qty keeps the p
 A row is known by its part and location, not by its place in the list, so nothing moves when rows are added. How many
 packs that makes is never stored.
 
+### How many a device takes
+
+Click a row of the Parts list. Properties shows, for each device that uses the part, **Qty** (`2`, or `2.5 m` for a length),
+**Unit** and **Pack size**; with more than one device, choose which at the top. What is typed is the device's own, one undo step
+each, and the list counts it at once. A device's own properties do not have them.
+
 ### Part lines
 
 A device or terminal strip can carry more parts than its own: an auxiliary contact block, a
 memory card, fuse inserts. Each is an **accessory** (a part line) with a manufacturer part number, manufacturer, description, supplier,
 supplier part number, pack sizes, quantity, unit, stock length, the ticks **Include in BOM** and **Consumable**, kit and, for a fuse bank or a strip, `for` (the fuses or positions it
 serves, such as `1-2`: its quantity is per fuse). An accessory may come from another manufacturer than the device's main
-part. Line `n` is the device's `n`th accessory: removing one closes the gap. They are added, edited and removed in both of the device's panels: Draw's
-Device card (**+ Accessory** under Parts; a click on a line's card shows its fields) and Devices ▸ Devices' right panel
-(**+ Blank**; the list at the top of Parts picks the line). **Make main part**, under a picked accessory, makes it the device's main part and puts the main part in its place, in one step; what is
+part. Line `n` is the device's `n`th accessory: removing one closes the gap. They are added, edited and removed in the device's
+properties, in Draw and in Devices alike: **+ Accessory** under Parts, and a click on a line's card shows its fields. **Make main part**, under a picked accessory, makes it the device's main part and puts the main part in its place, in one step; what is
 bought stays the same (a main part has no part type, kit, `for` or half, so those go). A terminal strip has none: its terminals are its main part. The main part's **Description** is its own, and shows the
 device's while it is blank. **Qty** is the line's own quantity (per fuse for a `for`
 line; `2.5 m` counts metres, and a bare number keeps the unit), **Unit** makes a length pieces again (`each`) or pieces a length (`m`), and the total the BOM buys is shown under it when the
@@ -220,12 +225,11 @@ stand together (`Consumables, +CP1` on the page).
 
 - **DIN rail, trunking and busbar** are there by what they are. The tick **Consumable** under their part is on; clear it, and
   that run is listed with the devices.
-- **Ferrules** are there when a wire type names one (Settings ▸ Standards ▸ Wire types, the fields that start with **Ferrule**):
-  one for each end of every wire of the type and its size, so two for each wire, in the packs it is sold in. Types that name the same part add up in one row, which is the
+- **Ferrules** are there when the wire's size has one in its [wire type](styles.md#wire-types): one for each end of every wire of
+  that size, so two for each wire, in the packs it is sold in. Sizes and types that name the same part add up in one row, which is the
   whole project's, at no location. They are listed whether or not the wire itself is on the BOM. A cable's core and a
   busbar's run are not counted, nor is a line with a free end, which is no wire yet. A ferrule goes by the wire's size,
-  whatever its colour. A wire of another size than its type's takes the ferrule of the wire type [it is bought by](#wires-and-cables-on-the-bom);
-  when no such type names one, its ferrules are counted in a row of their size with no part number (`Ferrule 0.75`).
+  whatever its colour.
 - **Anything else** is there when somebody ticks **Consumable**: on a device's part or part line, an item (labels, cable
   ties, ferrules you count yourself), an enclosure, a strip's accessories and terminal types (on the strip, or for every strip in Settings ▸ Terminals and
   connectors) or a gland type (Settings ▸ Standards). It is off until then.
@@ -286,16 +290,13 @@ Typed: `setprop {"device":"<id>","key":"supplier","value":"Example Supplies"}`,
 What [BOM setup](#how-it-is-bought) and the ticks list is a group of its own, **Wires and cables**, after the parts. It is the
 whole project's, however the BOM is grouped.
 
-- **Wire** is one row in metres per part number, manufacturer, colour and size, for each wire type with a part number. A wire with a
+- **Wire** is one row in metres per part number, manufacturer, colour and size, for each wire type with a part number in any size. A wire with a
   length typed counts that length; one with none counts its type's **allowance**. The row says how many: `12 wires, 3
   estimated`. With an estimate in it the Qty is rounded up to 0.5 m; without one it is the typed lengths as they are. A wire with neither is
   said (`2 without length`), and when no length is known at all the Qty is empty: an Order qty can still be typed there. A
   cable's core adds none: it is bought with its cable.
-- **A wire of another size or colour than its type's**, typed on it or raised to its potential's
-  [minimum](wires.md#the-smallest-size-of-a-potentials-wires), is not bought by its type's part, which is another wire. It
-  takes the part of the wire type, in the project or its standard, that has the wire's size and colour and the same insulation.
-  Several such types that name the same manufacturer and part number count as one. When there is no such type, or they name
-  different parts, the row stands by size and colour with its length and no part number: `Wire 0.5 RD (1 wire)`. The wire
+- **The part number** is the one the wire type has for the wire's size and colour. Where it has none for them, the row stands by
+  size and colour with its length and no part number, so a thinner wire or one of another colour is never bought in its place. The wire
   types list and the CSV files go by the same rule.
 - **Cables** of one part are one row with their tags. **Supplied**, on the cable or its type, says how: **Premade** is counted in
   pieces, **From a reel** (what a cable is until somebody says) in metres of the typed lengths. The row says how many have none.
@@ -305,7 +306,7 @@ See [styles.md](styles.md) and [Wire list and wire types](#wire-list-and-wire-ty
 ## Wires and cables
 
 - **Wires** lists each wire with both ends (`-Q02:2`), their devices and locations, size, colour, potential,
-  wire type, length, ferrule, page, cable and core. Size and colour are the resolved ones (the wire's own, else its type's). A wire with no number yet
+  wire type, length, ferrule, page, cable and core. Type, size and colour are the wire's own, else [its potential's](wires.md#the-wire-a-potential-takes). A wire with no number yet
   shows `?`; a cable core leaves the number empty, as cores carry none, unless the project numbers them (**Number cable
   cores**). In the Reports window **Group** ▸ **By wire type** shows the wire types instead of each wire.
 - **Cables** lists each cable with its cable type, description, manufacturer and part number (its own, else its cable type's) and ends; a cable not drawn shows the ends it was planned with. **Include not-drawn cables** adds cables
@@ -338,7 +339,7 @@ the window.
 
 ## Report pages
 
-A report can be a page of the book, drawn by ECAD and kept up to date: in the Browser, **New
+A report can be a page of the book, drawn by ECAD and kept up to date: in the Page browser, **New
 page ▾** lists the page kinds. Report pages are **Parts list** (the BOM), **Purchase list**, **Device list**, **Terminal plan**, **Terminal list**, **Connector plan**, **Cable
 schedule**, **Cable types**, **Wire list**, **Wires between cabinets**, **Wire types**, **Fuses**, **PLC nodes**, **I/O list**, **I/O test sheet** and **Network**; front pages are **Cover**, **Contents** and **Revision
 history** (see [pages.md](pages.md)).
@@ -358,11 +359,11 @@ history** (see [pages.md](pages.md)).
 - **Groups stay together** on the BOM page: a group (a location, a function, …) that fits on one sheet starts on the next
   rather than breaking off. One longer than a sheet runs on, its heading repeated as `+CP1 (cont.)`.
 - The cable list is a ruled table, its header row on every sheet.
-- **Each sheet is a page of the book.** The Browser lists every sheet of a report as a page row of its own, by its own
-  number and the report's title (`401  Terminal plan`); click one to show it. The report's own row (its first
+- **Each sheet is a page of the book.** The Page browser lists every sheet of a report as a page row of its own, by its own
+  number and the report page's description (`401  Terminal plan`); click one to show it. The report's own row (its first
   sheet) carries its tick and menu for the whole report; each later sheet shows the report's tick. The page bar at the
   bottom shows the page's number and its place among the book's pages (`402 · 8 of 14`), with a button for each other
-  sheet; the Page card, the title bar and Home's page count count each sheet as a page too. The page remembers its sheet while the project is open. PgUp and PgDn step through the sheets, then to the page before or after. Going to a row from Reports, a
+  sheet; Page properties, the title bar and Home's page count count each sheet as a page too. The page remembers its sheet while the project is open. PgUp and PgDn step through the sheets, then to the page before or after. Going to a row from Reports, a
   list or Checks shows the right sheet.
 - Printing prints every sheet of every page, in order. Each sheet is a page of the book: its number in the Pages
   field prints that sheet (`401`), and a range runs over sheets (`400-402`).
@@ -376,7 +377,7 @@ the reply adds `sheet` and `sheets`; it records nothing).
 description, manufacturer and manufacturer part number, its cores, how many are used and how many are spare, where it runs
 from and to, and its length in metres. It is a ruled table.
 
-- **From** and **To** are each end's location and the devices there. A cable no core of which ends at a device shows the ends
+- **From** and **To** are each end's location and the devices there: `+CP1 -X01`, or `-X01` alone while it has no location. A cable no core of which ends at a device shows the ends
   you planned. **From location** and **To location**, which you can add, are the location's tag, then ` - ` and its
   description when the location list has one (`+CP1 - Control panel`).
 - **Spare** is the cable's cores less the ones it uses; it stays blank when its core count is unknown (set its cores or
@@ -472,7 +473,7 @@ wire.
 
 **Wire types** (`newpage {"report": "Wire types"}`, or as rows `wiretypes {}`) says what wire to buy: a row per wire
 type, size and colour, with its description, manufacturer, manufacturer part number, how many wires, and two lengths. The part
-is the one [the BOM lists](#wires-and-cables-on-the-bom), blank when no wire type is of that size. In a place, it counts the wires
+is the one [the BOM lists](#wires-and-cables-on-the-bom), blank when the wire type has none for that size and colour. In a place, it counts the wires
 with **both** ends there.
 
 - **Run length (m)** sums the lengths typed on its wires and says how many have none (`12.5 + 3 without length`).
@@ -493,7 +494,7 @@ that changes nothing in the project and no page. When the list is as you want it
   **Where** is the whole project, one location, or, for wires, between cabinets. With nothing chosen there is no box, and the page is
   added at once.
 - **Update page** takes its place once a page shows the list; Add to project stays under its arrow, for another page. The box
-  says what would change on the page. With several pages it asks which, by number and title. The page keeps its place, its own
+  says what would change on the page. With several pages it asks which, by number and description. The page keeps its place, its own
   headings and whether a group starts a sheet. One undo takes it back.
 - A note beside the list, `Page 12 shows a different sort`, says when no page shows the list as you have it, and names the
   nearest. Click it to open the page. It is only a note, and goes once they agree. The grouping the list opens with does not
@@ -506,7 +507,7 @@ search finds wires by one, the box says so and leaves it out. The cable schedule
 On **Devices**, the chips, **Current drawn**, **Panel** and **To draw** are on the screen alone, and the box says so of any in use. The search there finds `-K01` by `k1`; a page has only the rows that contain
 the words as typed, and the box says that too.
 
-**On the page itself**, **Properties ▸ What it shows** has the choices in words: where, filter, sort, group and columns, each
+**On the page itself**, **Page properties ▸ What it shows** has the choices in words: where, filter, sort, group and columns, each
 changed there. The ribbon's **Columns**, **Group** and **Filter** go to their line. The list on screen stays as it is, and the
 other pages too: a page that shows a list as shipped, or one another page shows as well, gets its own. The [parts list](#the-parts-list-as-a-report)'s page
 is the project's BOM: its columns, grouping, form and roll-up are the list's, the files' and the BOM refs' too, while it lists the whole
@@ -623,7 +624,7 @@ It has a page, files, **Add to project** and **Update page** as the parts list h
 With a report page shown, Draw's first ribbon tab is about that page:
 
 - **Open its list** opens the list the page is made from: the parts list for a BOM, the strip for a terminal plan, Cables,
-  Wires, PLC or its **Network** tab, Devices for the fuses, Release ▸ Revisions, and the Browser for the contents.
+  Wires, PLC or its **Network** tab, Devices for the fuses, Release ▸ Revisions, and the Page browser for the contents.
 - **Row of this line** opens that list at one line of the page. Point at a line and it lights; click it and it is picked. Then
   **Row of this line**, on the ribbon or on the right-click wheel, opens the list with that row picked and in view. A
   double-click on the line does the same. A line that counts several things, as a wire type or a cable type does, picks all of

@@ -9,7 +9,7 @@
 //!   left of it, the pages after it, the groups after (folded to a folder, a count and a ›) and +
 //!   right of it, so the two sides follow as you move through the book. A page button's
 //!   right-click opens the page wheel, as a page row in Book does.
-//! - The quick toggles: Grid, Snap, Ortho and Points, lit while on (as View ▸ Display).
+//! - The quick toggles: Grid, Snap, Ortho and Points, lit while on (as View ▸ Display), and Join in line.
 //! - The view: standard (its name; opens Settings ▸ Standards) · sheet size · sheet
 //!   colour, then Fit, zoom out, zoom % (a click types over it; Enter zooms there), zoom in. − and + go
 //!   to the next of the zoom steps (`ZOOM_STEPS`) from wherever the zoom is.
@@ -28,6 +28,7 @@ use ecad_model::{FolderId, PageId};
 use ecad_widgets::tokens::{Icon, size, space, ui_type};
 use eframe::egui::{self, Rect, pos2, vec2};
 
+use crate::pages::new_page::At;
 use crate::shell::app::App;
 use crate::shell::theme::Choice;
 use crate::shell::{Workspace, bar};
@@ -96,8 +97,13 @@ const BTN: f32 = 22.0;
 const PAGE_BTN: f32 = 32.0;
 /// Zoom steps.
 /// The bottom bar's quick toggles: label, icon and toggle command.
-const QUICK_TOGGLES: [(&str, Icon, &str); 4] =
-    [("Grid", Icon::Grid, "grid"), ("Snap", Icon::Snap, "snap"), ("Ortho", Icon::Ortho, "ortho"), ("Points", Icon::ConnectionPoint, "points")];
+const QUICK_TOGGLES: [(&str, Icon, &str); 5] = [
+    ("Grid", Icon::Grid, "grid"),
+    ("Snap", Icon::Snap, "snap"),
+    ("Ortho", Icon::Ortho, "ortho"),
+    ("Points", Icon::ConnectionPoint, "points"),
+    ("Join in line", Icon::Connect, "joininline"),
+];
 
 /// The zoom steps of the bottom bar's − and +, in %: from any zoom, the next one out or in.
 pub const ZOOM_STEPS: [f64; 16] = [10.0, 25.0, 33.0, 50.0, 67.0, 75.0, 100.0, 125.0, 150.0, 200.0, 300.0, 400.0, 600.0, 800.0, 1200.0, 1600.0];
@@ -134,6 +140,8 @@ pub struct Well {
     pub rev: Option<(String, String, bool)>,
     /// The project's devices (the Devices card's summary).
     pub devices: Option<usize>,
+    /// The project's own symbols (counted in the Symbol library card's summary).
+    pub symbols: usize,
     pub sheet: String,
     /// How many times the groups were rebuilt (tests).
     pub rebuilds: u64,
@@ -175,6 +183,7 @@ impl App {
         let Some(p) = self.project.clone().filter(|p| p.is_attached(&self.cad.session)) else {
             self.shell.well.facts_at = None;
             self.shell.well.rev = None;
+            self.shell.well.symbols = 0;
             return;
         };
         let page = self.panel.active;
@@ -191,11 +200,12 @@ impl App {
             let dirty = ecad_electrical::releases::revisions::is_pending(&p.ledger);
             let sheet = page.map(|pg| ecad_model::document::sheet::sheet_of(doc, pg)).unwrap_or_else(|| doc.settings().sheet());
             let sheet = sheet.preset_name().map_or_else(|| sheet.size_name(), crate::settings::sheets::size_words);
-            ((last, pending, dirty), sheet, doc.devices().len())
+            ((last, pending, dirty), sheet, doc.devices().len(), ecad_electrical::symbols::project::project_symbols(doc).len())
         });
-        if let Ok((rev, sheet, devices)) = facts {
+        if let Ok((rev, sheet, devices, symbols)) = facts {
             self.shell.well.rev = Some(rev);
             self.shell.well.devices = Some(devices);
+            self.shell.well.symbols = symbols;
             self.shell.well.sheet = sheet;
             self.shell.well.facts_at = Some((serial, now, page));
         }
@@ -241,7 +251,7 @@ impl App {
 
     /// The zoom of the page shown, % (100 % is the paper's size on screen); `None` before it is drawn.
     pub fn zoom_percent(&self) -> Option<f64> {
-        self.cad.canvas.xf.map(|xf| xf.scale * 25.4 / 96.0 * 100.0).filter(|z| z.is_finite() && *z > 0.0)
+        self.cad.canvas.xf.map(|xf| percent_of(xf.scale)).filter(|z| z.is_finite() && *z > 0.0)
     }
 
     /// Zoom the page shown to `percent` about its centre.
@@ -613,51 +623,7 @@ fn show_in(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
     }
 
     // ---- The view, from the right edge.
-    let zoom = t.zoom_percent();
-    let zoom_text = zoom.map_or_else(|| "–".to_string(), |z| format!("{z:.0} %"));
-    let fit_w = size::ICON + space::XS + bar::text_width(ui, tr!("shell.status_bar.fit"), ui_type::SMALL) + 2.0 * space::S;
-    let zoom_w = bar::text_width(ui, "100 %", ui_type::SMALL) + space::S;
-    let zp = pill_at(rect.right() - space::M - (fit_w + 2.0 * BTN + zoom_w + 2.0 * space::XS), fit_w + 2.0 * BTN + zoom_w + 2.0 * space::XS);
-    bar::pill(ui, zp);
-    let mut x = zp.left() + space::XS;
-    let fit_r = Rect::from_min_size(pos2(x, y - BTN / 2.0), vec2(fit_w, BTN));
-    let fit = bar::hit(ui, fit_r, crate::text::label(FIT), false, false, true).clicked();
-    let icon = Rect::from_center_size(pos2(fit_r.left() + space::S + GLYPH / 2.0, y), egui::Vec2::splat(GLYPH));
-    ecad_widgets::icons::paint(ui.painter(), icon, Icon::Fit, ecad_widgets::color(s.text_2));
-    bar::text_at(ui, icon.right() + space::XS + 2.0, y, tr!("shell.status_bar.fit"), ui_type::SMALL, ecad_widgets::color(s.text_2));
-    x = fit_r.right();
-    let out =
-        bar::icon_button(ui, Rect::from_min_size(pos2(x, y - BTN / 2.0), vec2(BTN, BTN)), Icon::Minus, crate::text::label(ZOOM_OUT), 12.0, true)
-            .clicked();
-    x += BTN;
-    let zr = Rect::from_min_size(pos2(x, y - BTN / 2.0), vec2(zoom_w, BTN));
-    // The % is typed over: a click opens the box with the number selected; Enter zooms to it, Esc or a click
-    // elsewhere leaves it.
-    let zoom_id = egui::Id::unique("ecad.status.zoom_typed");
-    let mut typed = None;
-    if let Some(mut text) = t.shell.zoom_edit.take() {
-        let chars = text.chars().count();
-        let r = ecad_widgets::control::InPlace::new(&mut text, zoom_id, crate::text::label(ZOOM)).select(chars).show(ui, zr.shrink(1.0));
-        if r.lost_focus() {
-            if ui.input(|i| i.key_pressed(egui::Key::Enter)) {
-                typed = text.trim().trim_end_matches('%').trim().replace(',', ".").parse::<f64>().ok();
-            }
-            ecad_widgets::control::InPlace::close(ui.ctx(), zoom_id);
-        } else {
-            t.shell.zoom_edit = Some(text);
-        }
-    } else {
-        let zl = bar::hit_with(ui, zr, egui::Id::unique(ZOOM), &format!("{}: {zoom_text}", crate::text::label(ZOOM)), false, false, zoom.is_some());
-        ui.painter().text(zr.center(), egui::Align2::CENTER_CENTER, &zoom_text, bar::font(ui, ui_type::SMALL), ecad_widgets::color(s.text_2));
-        if zl.clicked()
-            && let Some(z) = zoom
-        {
-            t.shell.zoom_edit = Some(format!("{z:.0}"));
-        }
-    }
-    x += zoom_w;
-    let zin = bar::icon_button(ui, Rect::from_min_size(pos2(x, y - BTN / 2.0), vec2(BTN, BTN)), Icon::Plus, crate::text::label(ZOOM_IN), 12.0, true)
-        .clicked();
+    let (zp, zoom_ask) = zoom_pill(ui, rect.right() - space::M, y, t.zoom_percent(), crate::text::label(FIT), &mut t.shell.zoom_edit);
 
     let in_use = t.shell.state.theme;
     let theme_word = in_use.name();
@@ -714,7 +680,7 @@ fn show_in(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
         }
     });
 
-    // ---- The quick toggles, left of the view: Grid, Snap, Ortho and Points.
+    // ---- The quick toggles, left of the view: Grid, Snap, Ortho, Points and Join in line.
     let settings = t.cad.session.drafting_settings();
     let view = t.toggle_view();
     let tw = QUICK_TOGGLES.len() as f32 * BTN + 2.0 * space::XS;
@@ -750,19 +716,89 @@ fn show_in(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
     if let Some(choice) = pick {
         t.shell.state.theme = choice;
     }
-    if fit {
-        t.fit_sheet();
-    }
     if let Some(c) = toggled {
         let changes = crate::shell::toggles::click(&settings, view, c);
         t.apply_toggles(changes);
     }
-    if let Some(z) = typed {
-        t.zoom_to(z);
+    match zoom_ask {
+        Some(ZoomAsk::Fit) => {
+            t.fit_sheet();
+        }
+        Some(ZoomAsk::To(z)) => t.zoom_to(z),
+        None => {}
     }
-    if let Some(now) = zoom.filter(|_| out || zin) {
-        t.zoom_to(zoom_step(now, zin));
+}
+
+/// What was asked in a zoom pill.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum ZoomAsk {
+    Fit,
+    /// This zoom, %.
+    To(f64),
+}
+
+/// The zoom of a view that shows a millimetre `scale` points long, % (100 % is the paper's size on screen).
+pub(crate) fn percent_of(scale: f64) -> f64 {
+    scale * 25.4 / 96.0 * 100.0
+}
+
+/// The zoom of a view, in a pill that ends at `right`: Fit, −, the % that is typed over, and +. `fit_name`: what Fit is
+/// called; `typing`: the % being typed. Returns the pill and what was asked.
+pub(crate) fn zoom_pill(
+    ui: &mut egui::Ui, right: f32, y: f32, zoom: Option<f64>, fit_name: &str, typing: &mut Option<String>,
+) -> (Rect, Option<ZoomAsk>) {
+    let s = ecad_widgets::SHELL;
+    let zoom_text = zoom.map_or_else(|| "–".to_string(), |z| format!("{z:.0} %"));
+    let fit_w = size::ICON + space::XS + bar::text_width(ui, tr!("shell.status_bar.fit"), ui_type::SMALL) + 2.0 * space::S;
+    let zoom_w = bar::text_width(ui, "100 %", ui_type::SMALL) + space::S;
+    let w = fit_w + 2.0 * BTN + zoom_w + 2.0 * space::XS;
+    let zp = Rect::from_min_size(pos2(right - w, y - PILL_H / 2.0), vec2(w, PILL_H));
+    bar::pill(ui, zp);
+    let mut x = zp.left() + space::XS;
+    let fit_r = Rect::from_min_size(pos2(x, y - BTN / 2.0), vec2(fit_w, BTN));
+    let fit = bar::hit(ui, fit_r, fit_name, false, false, true).clicked();
+    let icon = Rect::from_center_size(pos2(fit_r.left() + space::S + GLYPH / 2.0, y), egui::Vec2::splat(GLYPH));
+    ecad_widgets::icons::paint(ui.painter(), icon, Icon::Fit, ecad_widgets::color(s.text_2));
+    bar::text_at(ui, icon.right() + space::XS + 2.0, y, tr!("shell.status_bar.fit"), ui_type::SMALL, ecad_widgets::color(s.text_2));
+    x = fit_r.right();
+    let out =
+        bar::icon_button(ui, Rect::from_min_size(pos2(x, y - BTN / 2.0), vec2(BTN, BTN)), Icon::Minus, crate::text::label(ZOOM_OUT), 12.0, true)
+            .clicked();
+    x += BTN;
+    let zr = Rect::from_min_size(pos2(x, y - BTN / 2.0), vec2(zoom_w, BTN));
+    // The % is typed over: a click opens the box with the number selected; Enter zooms to it, Esc or a click
+    // elsewhere leaves it.
+    let zoom_id = egui::Id::unique("ecad.status.zoom_typed");
+    let mut typed = None;
+    if let Some(mut text) = typing.take() {
+        let chars = text.chars().count();
+        let r = ecad_widgets::control::InPlace::new(&mut text, zoom_id, crate::text::label(ZOOM)).select(chars).show(ui, zr.shrink(1.0));
+        if r.lost_focus() {
+            if ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                typed = text.trim().trim_end_matches('%').trim().replace(',', ".").parse::<f64>().ok();
+            }
+            ecad_widgets::control::InPlace::close(ui.ctx(), zoom_id);
+        } else {
+            *typing = Some(text);
+        }
+    } else {
+        let zl = bar::hit_with(ui, zr, egui::Id::unique(ZOOM), &format!("{}: {zoom_text}", crate::text::label(ZOOM)), false, false, zoom.is_some());
+        ui.painter().text(zr.center(), egui::Align2::CENTER_CENTER, &zoom_text, bar::font(ui, ui_type::SMALL), ecad_widgets::color(s.text_2));
+        if zl.clicked()
+            && let Some(z) = zoom
+        {
+            *typing = Some(format!("{z:.0}"));
+        }
     }
+    x += zoom_w;
+    let zin = bar::icon_button(ui, Rect::from_min_size(pos2(x, y - BTN / 2.0), vec2(BTN, BTN)), Icon::Plus, crate::text::label(ZOOM_IN), 12.0, true)
+        .clicked();
+    let asked = match typed {
+        Some(z) => Some(ZoomAsk::To(z)),
+        None if fit => Some(ZoomAsk::Fit),
+        None => zoom.filter(|_| out || zin).map(|now| ZoomAsk::To(zoom_step(now, zin))),
+    };
+    (zp, asked)
 }
 
 /// One item of the well's page strip.
@@ -805,7 +841,7 @@ fn page_well(t: &mut App, ui: &mut egui::Ui, well: Rect) {
     // (group, next)
     let mut step: Option<(bool, bool)> = None;
     let mut open_group = None;
-    let mut add: Option<Rect> = None;
+    let mut add = false;
 
     // The centre: « ‹ [page shown] › », the page text centred on the well.
     let text = Rect::from_center_size(well.center(), vec2(CENTRE_TEXT.min(well.width() / 3.0), BTN));
@@ -876,8 +912,7 @@ fn page_well(t: &mut App, ui: &mut egui::Ui, well: Rect) {
         x += item_w(i);
     }
     if plus && bar::icon_button(ui, btn(x + space::XS), Icon::Plus, crate::text::label(ADD_PAGE), 12.0, true).clicked() {
-        // The + Page picker, above the +, adding after the open page.
-        add = Some(btn(x + space::XS));
+        add = true;
     }
 
     if let Some((p, k)) = go {
@@ -898,11 +933,9 @@ fn page_well(t: &mut App, ui: &mut egui::Ui, well: Rect) {
         let folder = g.folder;
         t.shell.well.opened.insert(folder);
     }
-    if let Some(r) = add {
-        let (at, above) = crate::shell::new_page::anchor_of(ui.ctx(), r);
-        let at = Some(at);
-        let after = t.new_page_goes_after();
-        t.open_new_page_picker(at, above, after, None);
+    if add {
+        let folder = t.panel.target_folder();
+        t.open_new_page(t.new_page_goes_after().map_or(At::Folder(folder), At::After));
     }
 }
 

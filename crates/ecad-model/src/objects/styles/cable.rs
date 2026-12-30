@@ -245,7 +245,7 @@ pub struct CableVoltage {
 
 /// A stored rated voltage that breaks [`CableVoltage`]'s rule.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("a cable's rated voltage is more than 0 V, to earth not above between conductors")]
+#[error("a rated voltage is more than 0 V, to earth not above between conductors")]
 pub struct NotACableVoltage;
 
 /// A stored [`CableVoltage`], before its rule is checked.
@@ -322,6 +322,9 @@ pub struct CableType {
     /// The cores' size.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub size: Option<WireSize>,
+    /// The current its cores carry at the temperature it is given at.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rated_current: Option<crate::geometry::units::Amps>,
     #[serde(default, skip_serializing_if = "ConductorRating::is_empty")]
     pub rating: ConductorRating,
     /// The cores' colours, in core order; when set, the scheme is not used.
@@ -372,7 +375,7 @@ impl CableType {
         put("material", r.material.map(|v| word(&|| crate::naming::words::Word::word(v))));
         put("max_temperature", r.max_temperature.map(|v| v.0.to_string()));
         put("conductor_class", r.conductor_class.map(|v| word(&|| crate::naming::words::Word::word(v))));
-        put("rated_current", r.rated_current.map(|v| v.0.to_string()));
+        put("rated_current", self.rated_current.map(|v| v.0.to_string()));
         put("rated_at", r.rated_at.map(|v| v.0.to_string()));
         put("core_colours", self.core_colours.as_ref().map(ToString::to_string));
         put("core_scheme", self.core_scheme.map(|v| word(&|| crate::naming::words::Word::word(v))));

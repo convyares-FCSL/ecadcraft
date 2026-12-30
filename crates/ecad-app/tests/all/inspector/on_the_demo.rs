@@ -189,7 +189,7 @@ fn a_connectors_pin_descriptions_are_typed_and_hovered_and_it_is_saved_as_a_type
     let reps: Vec<_> = d.representations_of(ecad_model::Subject::Device(device)).map(|(id, _)| id).collect();
     h.set_size(egui::vec2(1920.0, 1400.0));
     h.state_mut().goto_symbols(&reps[..1]).unwrap();
-    h.state_mut().open_inspector(ecad_app::shell::RightTab::Device);
+    h.state_mut().open_inspector();
     h.run_steps(5);
     crate::inspector::tabs::only(&mut h, ecad_app::shell::cards::Card::Device);
     let row = "ecad.props.connector.pin.4.description";

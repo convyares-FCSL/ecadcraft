@@ -202,7 +202,7 @@ pub const TOOLS: &[Tool] = &[
     Tool {
         id: "ecad.cableslash",
         group: "Wiring",
-        label: "Cable Slash",
+        label: "Cable",
         tooltip: "Draw a short line across wires to make them one cable",
         kind: Kind::Start("cableslash"),
     },

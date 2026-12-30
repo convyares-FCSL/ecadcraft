@@ -126,6 +126,7 @@ Stored as `PartLine`.
 | Stock length (for a part in metres) | `stock_length` | typed | no |
 | Datasheet, Link (`http://` or `https://`) | `datasheet`, `link` | typed | no |
 | Contacts | `contacts` | typed | no |
+| Wire sizes it takes (`0.14-4, 26-12 AWG`): a terminal's, a ferrule's or a device's own terminals | `wire_sizes` | typed | no |
 
 Stored as `Accessory`.
 
@@ -242,6 +243,7 @@ Stored as `ConnectionPoint`.
 | Not used | `not_used` | typed | no |
 | Heading over its group of points | `heading` | typed | no |
 | Seat: its place on the device's front, as `edge`, `row` and `place` | `seat` | typed as the edge's line of labels (blank: Auto, by its symbol) | no |
+| Test pulse: gives or expects, its name, the device it comes from | `test_pulse` | typed (blank: nothing said) | no |
 
 ## Link between devices
 
@@ -406,6 +408,7 @@ Stored as `Core`.
 | Size, when it is not the cable's | `size` | typed | no |
 | Its pair or group | `group` | typed | no |
 | In use, spare or drain | `purpose` | typed | no |
+| The line its wire runs along | `line` | drawn | no |
 | The connection points it runs through on other pages | `through` | drawn | no |
 
 ## Cable type
@@ -420,7 +423,7 @@ Stored as `CableType`.
 | Shield, armoured, outer diameter | `shield`, `armoured`, `outer_diameter` | typed | no |
 | Rated voltage (`300/500 V`), sheath, approval | `rated_voltage`, `sheath`, `approval` | typed | no |
 | Supplied | `supplied` | typed | no |
-| Rating (material, temperature, conductor class, current, rated at) | `rating` | typed | no |
+| Rated current, and what it is rated for (material, temperature, conductor class, rated at) | `rated_current`, `rating` | typed | no |
 
 ## Wire type
 
@@ -429,12 +432,13 @@ Stored as `WireType`.
 | Field | Stored as | Kind | Required |
 | --- | --- | --- | --- |
 | Name | — | identity | identity |
-| Potential, size, colours, insulation | `potential`, `size`, `colours`, `insulation` | typed | no |
-| Part (manufacturer, manufacturer part number, description, pack size, include in BOM, datasheet, link), allowance | `manufacturer`, `manufacturer_part_no`, `description`, `pack_size`, `on_bom`, `datasheet`, `link`, `allowance` | typed | no |
-| Ferrule (manufacturer, manufacturer part number, supplier, supplier part number, description, pack size) | `ferrule` | typed | no; blank, no ferrule is bought |
-| How its line is drawn: colour, line type, weight | `line_colour`, `line_type`, `line_weight` | typed | no |
-| Which of its lines have a wire label, and its form | `label_rule`, `label_form` | typed (blank: the project's) | no |
-| Rating (material, temperature, conductor class, current, rated at) | `rating` | typed | no |
+| Insulation | `insulation` | typed | no |
+| Part (manufacturer, description, pack size, include in BOM, datasheet, link), allowance | `manufacturer`, `description`, `pack_size`, `on_bom`, `datasheet`, `link`, `allowance` | typed | no |
+| Rated voltage (`300/500 V`) | `rated_voltage` | typed | no |
+| Amps are: continuous or peak | `amps_are` | typed (blank: not known; peak amps are shown and never used) | no |
+| Sizes: each with its colours and their part numbers, its figures and its ferrule | `sizes` | typed | no |
+| How its line is drawn and labelled | `look` | typed (blank: the project's) | no |
+| What its amps are for (material, temperature, conductor class, rated at) | `rating` | typed | no |
 
 ## Gland type
 
@@ -534,6 +538,7 @@ Stored as `Channel`.
 | Channel: text | `text` | typed | yes |
 | Channel: address, PLC variable, safe state, not used | `address`, `plc_variable`, `safe`, `not_used` | typed | no |
 | Channel: range of its signal, safety | `range`, `safety` | typed | no |
+| Channel: test pulse: gives or expects, its name, the device it comes from | `test_pulse` | typed (blank: nothing said) | no |
 
 ## PLC part
 
@@ -585,6 +590,7 @@ Stored as `ProjectSettings`.
 | --- | --- | --- | --- |
 | Length unit | `length_unit` | typed | no |
 | Tags: digits, prefix per symbol, cable prefix, busbar prefix | `tag_padding`, `tag_prefixes`, `cable_prefix`, `busbar_prefix` | typed | no |
+| What a type letter stands for (`K`: Contactors and relays) | `letter_words` | typed | no |
 | Wires: numbering, wire labels, potentials | `wiring` | typed, as below | no |
 | Sheet size and grid | `sheet` | typed | no |
 | Step from one page number to the next | `page_number_step` | typed | no |
@@ -617,10 +623,12 @@ Stored as `PotentialDef`.
 | Description | `description` | typed | no |
 | Number prefix, and whether its wires are counted | `prefix`, `numbered` | typed | no |
 | Supply, or that it follows the incoming one | `supply`, `follows_incoming` | typed | no |
-| Kind: line, neutral, return or earth | `kind` | typed | no |
+| Kind: phase, neutral, DC +, DC −, DC 0 V, earth, control, signal or safety | `kind` | typed | no |
 | The device that feeds it | `fed_by` | typed | no |
 | What its own supply is protected at | `protected_at` | typed | no |
-| Smallest size of its panel wires | `minimum_size` | typed | no |
+| Wire type, colour and smallest size of its wires | `wire_type`, `colours`, `smallest_size` | typed | no |
+| How its lines are drawn and labelled, where that is not as their wire type says | `look` | typed | no |
+| Test pulse of a safety potential, for a net whose output is not drawn | `test_pulse` | typed | no |
 | Whether it is checked | `checked` | typed | no |
 | Whether its name is drawn at the ends of its lines | `name_at_ends` | typed | no |
 
@@ -631,7 +639,7 @@ Stored as `Page`.
 | Field | Stored as | Kind | Required |
 | --- | --- | --- | --- |
 | Number | `number` | typed (identity in the book) | identity |
-| Title | `title` | typed | yes |
+| Description: what the page is called, in the Page browser, lists and Contents (a title block prints it under its own words) | `title` | typed | yes |
 | Page kind: where its content comes from (Drawn, Panel layout, or what is generated) | `kind` | set when the page is made | identity |
 | Page type: its sheet, frame, title block, zones and rules (Schematic, Single-line, Plain…) | `page_type` | typed | no |
 | Folder, sheet, title block | `folder`, `sheet`, `title_block` | typed | no |
@@ -764,14 +772,15 @@ Stored as `LocationBox`.
 | Location, function | `location`, `function` | typed | no |
 | Temperature inside the panel it marks | `panel_temperature` | typed | no |
 | Its look: a location style | `style` | typed (blank: the project's) | no |
-| Label: where it sits, and whether it shows the tag, the description or both | `label`, `shows` | typed | no |
+| Label: its corner or side, inside or outside, its turn, and whether it shows the tag, the description or both | `label`, `shows` | typed | no |
 
-## Continuation arrow, device outline and revision cloud
+## Continuation arrow, device outline, node overview and revision cloud
 
 | Object | Stored as | Its fields |
 | --- | --- | --- |
-| Continuation arrow | `Aid::continuation` | `name`, `caption`, `direction` |
+| Continuation arrow | `Aid::continuation` | `name`, `caption`, `direction`, `link` |
 | Device outline | `DeviceOutline` | `device`, `label` |
+| PLC node's overview | `NodeOverview` | `node` |
 
 A revision cloud has one field, the row of the revision table it marks.
 
@@ -960,7 +969,7 @@ object's and its number, `device.user_1`, and it is never required.
 | `plc.channel_address` | Channel address | no |
 | `plc.plc_variable` | PLC variable | no |
 | `plc.channel_safe_state` | Safe state | no |
-| `page.title` | Title | yes |
+| `page.title` | Description | yes |
 | `page.folder` | Folder | no |
 | `page.page_type` | Page type | no |
 | `page.location` | Location | no |
@@ -1024,7 +1033,7 @@ What a field above holds, where that is more than one word or number.
 | Where one text goes | `TextPlace` | `place`, `rotation`, `shown` |
 | A text's place that is a point | `Place::at` | `at`, `justify` |
 | A text a symbol prints | `TextSlot` | `text`, `at`, `h`, `v`, `rotation` |
-| Where a box's label sits | `BoxLabel` | `anchor`, `rotation` |
+| Where a box's label sits | `BoxLabel` | `anchor`, `rotation`, `outside` |
 | A cable's slash | `Form::Slash` | `cores` |
 | A cable's reference | `Form::CableEnd` | `direction`, `link` |
 | A sheet | `SheetSpec` | `width`, `height`, `columns`, `rows`, `column_labels`, `row_labels` |
@@ -1051,7 +1060,12 @@ What a field above holds, where that is more than one word or number.
 | Cores offered by number | `CoreOffer::counted` | `n`, `earth`, `size` |
 | Cores offered in pairs or groups | `CoreOffer::grouped` | `groups`, `per_group`, `size` |
 | A cable's rated voltage | `CableVoltage` | `to_earth`, `between` |
-| The rating of a cable type or a wire type | `ConductorRating` | `material`, `max_temperature`, `conductor_class`, `rated_current`, `rated_at` |
+| The rating of a cable type or a wire type | `ConductorRating` | `material`, `max_temperature`, `conductor_class`, `rated_at` |
+| A size of a wire type | `SizeLine` | `size`, `colours`, `amps`, `resistance`, `outside_diameter`, `weight`, `copper`, `ferrule` |
+| A colour a size is sold in | `SizeColour` | `colours`, `manufacturer_part_no` |
+| How a line is drawn and labelled | `LineLook` | `line_colour`, `line_type`, `line_weight`, `label_rule`, `label_form` |
+| A test pulse, as a potential names it | `TestPulse` | `name`, `from` |
+| A test pulse at a connection point or a channel | `PointPulse` | `use` (gives or expects), `name`, `from` |
 | Something on a terminal strip | `StripItem` | `id`, `kind` |
 | An accessory on a terminal strip | `Accessory` | `item`, `closes`, `by_rule` |
 | A jumper bar | `JumperBar` | `ends`, `part`, `shown` |

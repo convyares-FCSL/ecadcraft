@@ -64,8 +64,6 @@ newpage, openpage, ecadinspect. Drawing commands work as usual.",
 /// What the name box does on OK.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NameBoxKind {
-    /// `newpage` with the typed title; the new page is shown.
-    New,
     /// `renamepage` of this page with the typed title.
     Rename(PageId),
     /// `pinlabel` of this connector pin with the typed name.
@@ -86,8 +84,7 @@ pub enum NameBoxKind {
     ReferenceName(ecad_model::AidId),
 }
 
-/// The small name box opened by the New Page tool, Rename Page, the Project
-/// panel's **+** and the wheel's edits of one text: prefilled, OK or Enter runs one command (one transaction,
+/// The small name box opened by Rename Page and the wheel's edits of one text: prefilled, OK or Enter runs one command (one transaction,
 /// one `u`), Cancel or Esc does nothing.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NameBox {
@@ -104,7 +101,7 @@ pub(crate) const GOTO_MIN_HEIGHT: f64 = 60.0;
 pub(crate) const GOTO_MAX_HEIGHT: f64 = 600.0;
 
 /// Accessible label of the name box's field.
-pub(crate) const NAME_BOX_FIELD: &str = "Page title";
+pub(crate) const NAME_BOX_FIELD: &str = "Page description";
 
 /// The user's answer to the dialog of a close that would lose work.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -224,8 +221,8 @@ pub struct App {
     pub settings: settings::Settings,
     /// Live agent access (preference, listener, bridge sessions, the session shown).
     pub agent: agent::Agent,
-    /// The circuit being tried in Simulation, as the window shows it.
-    pub simulation: crate::simulation::Simulation,
+    /// The circuit being tried in Simulation, as the window shows it. Boxed as the dialogs are.
+    pub simulation: Box<crate::simulation::Simulation>,
     /// The shell around the drawing (workspaces, panels, the developer switch).
     pub shell: shell::Shell,
     /// The project's files: snapshots, the file dialog, Save As and closing.
@@ -408,6 +405,8 @@ pub struct Seen {
     pub(crate) interface_scale: Option<f32>,
     /// What the section's copy was built for: project serial, change count, page, selection.
     pub(crate) props_seen: Option<(u64, u64, Option<PageId>, Vec<Handle>)>,
+    /// The device picked in a list that copy was built for, instead of the selection.
+    pub(crate) props_device: Option<ecad_model::DeviceId>,
     /// How many times the section's copy was built (tests: only when it can differ).
     pub props_rebuilds: u64,
     /// The selection last checked for frame objects.
@@ -444,10 +443,10 @@ pub struct Dialogs {
     pub report: Option<crate::shell::report_problem::ReportProblem>,
     /// The question before a command that changes a lot at once, while it is open.
     pub(crate) sure: Option<crate::shell::sure::Question>,
-    /// The page name box (New Page and Rename Page), when open.
+    /// The page name box (Rename Page), when open.
     pub name_box: Option<NameBox>,
-    /// The folder the page name box's new page goes in.
-    pub(crate) new_page_folder: Option<ecad_model::FolderId>,
+    /// The New page box, when open.
+    pub new_page: Option<crate::pages::new_page::NewPage>,
     /// The read-only preview of another page, when open.
     pub preview: Option<Preview>,
     /// The Reports window and the Print Book dialog, while open.
@@ -639,6 +638,7 @@ impl App {
                 tee_angle: false,
                 bom_number_shown: false,
                 props_seen: None,
+                props_device: None,
                 props_rebuilds: 0,
                 frame_checked: Vec::new(),
             },
@@ -667,7 +667,7 @@ impl App {
                 to_page: None,
                 issue_prompt: None,
                 issue_after_finalise: None,
-                new_page_folder: None,
+                new_page: None,
             }),
         }
     }
@@ -959,7 +959,6 @@ impl App {
         let Some(p) = self.project.clone() else { return };
         let Ok(branch) = p.read(&mut self.cad.session, |p, _| ecad_engine::history::current(p)) else { return };
         self.open_card(crate::shell::cards::Card::History);
-        self.panel.history.steps_open = true;
         self.panel.history.selected = Some(crate::history::panel::Sel { branch, seq, kind: ecad_file::history::NodeKind::Fork, name: None });
     }
 

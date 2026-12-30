@@ -4,15 +4,18 @@
 //! - The person says To or From, and which end it is linked to; neither is worked out here.
 //! - A cable's end stores both ([`Form::CableEnd`]). Asked for the wires too (`toward`), the end is where the cable's next
 //!   drawing starts: each loose line goes on through a named point on both ends to a new line here.
-//! - A wire's end is an arrow with a name ([`Aid::Continuation`]), and the arrows of one name belong together.
+//! - A wire's end is an arrow ([`ecad_model::Aid::Continuation`]). It is joined with the one it is linked with (each names
+//!   the other), else with the others of its name.
+//! - Both ends can be made in one step (`other`): the second goes the other way, on any page, linked with the first.
+//! - Ends that carry different potentials are joined all the same, and the answer says so.
 
 use std::collections::BTreeMap;
 
 use ecad_model::geometry::units::{Degrees, Radians};
 use ecad_model::objects::aid::ReferenceDirection;
 use ecad_model::{
-    AidId, CableId, ConnectionPointId, Document, End, Form, IdAllocator, Item, ItemId, ItemKind, Op, PageId, Placement, Primitive, Pt,
-    Representation, RepresentationId, RouteEnd, RouteId, Style, Subject, WireId,
+    Aid, AidId, CableId, ConnectionPointId, Document, End, Form, IdAllocator, Item, ItemId, ItemKind, Op, PageId, Placement, Primitive, Pt,
+    ReferenceDescription, Representation, RepresentationId, RouteEnd, RouteId, Style, Subject, WireId,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -21,6 +24,7 @@ use crate::commands::input::{MAX_COORD, Point};
 use crate::commands::run::{Cx, Generic, Outcome, Reply, Request, Slot, State};
 use crate::error::CmdError;
 use crate::references::cables::{self, Plan};
+use crate::references::commands::change;
 use crate::wires::kept_number::NumbersBefore;
 
 /// The end a reference is linked to.
@@ -80,7 +84,7 @@ fn reference_ops(
 /// No such cable; the cable has the most references it can, or leaves a page it has no wire on; no such reference of it.
 fn cable_end(
     doc: &Document, ids: &mut IdAllocator, page: PageId, style: Style, cable: CableId, at: Pt, direction: ReferenceDirection,
-    link: Option<ReferenceLink>,
+    link: Option<ReferenceLink>, description: Option<&ReferenceDescription>,
 ) -> Result<Referenced, CmdError> {
     cables::check_reference(doc, page, cable, direction)?;
     let link = match link {
@@ -89,7 +93,27 @@ fn cable_end(
         Some(ReferenceLink::Reference(r)) => Some(cables::waiting(doc, page, cable, direction, Some(r))?),
     };
     let link = link.and_then(|l| l.into_iter().next()).map(|r| r.reference);
-    Ok(reference_ops(ids, page, style, cable, at, direction, link))
+    let mut done = reference_ops(ids, page, style, cable, at, direction, link);
+    describe(&mut done.ops, description);
+    Ok(done)
+}
+
+/// Gives the representation `ops` make the description `text`.
+fn describe(ops: &mut [Op], text: Option<&ReferenceDescription>) {
+    for op in ops {
+        if let Op::LinkRepresentation { rep, .. } = op {
+            rep.description = text.cloned();
+        }
+    }
+}
+
+/// Links the arrow `ops` create with arrow `to`.
+fn link_new(ops: &mut [Op], to: AidId) {
+    for op in ops {
+        if let Op::CreateAid { aid: Aid::Continuation { link, .. }, .. } = op {
+            *link = Some(to);
+        }
+    }
 }
 
 /// One continued core's stub: a route from the core's named point on the new reference to a free
@@ -225,8 +249,23 @@ pub struct SkippedCore {
     pub reason: String,
 }
 
-/// Adds one end of a reference on the active page, in one transaction: of a cable (`cable`) or of a wire (`name`, an arrow
-/// that belongs with the others of its name). A cable's end is linked to `link`; with `toward`, a From end also draws the
+/// The other end of a reference, made in the same step.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct OtherEnd {
+    /// Its page (left out: the active one).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub page: Option<PageId>,
+    /// Where it goes, as the first one's.
+    pub at: Point,
+    /// What it is for, in front of it (`FROM PLC`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+}
+
+/// Adds a reference, in one transaction: of a cable (`cable`) or of a wire (an arrow). One end that
+/// waits for its other, or, with `other`, both ends joined, on any two places of the project. A wire's arrow is joined
+/// with the one it is linked with (`link`, `other`), or with the others of its `name`. A cable's end is linked to `link`; with `toward`, a From end also draws the
 /// wires that arrive: for each continued core a named point on each end, the source line landed on the one there and a
 /// line from the one here to a free end, then a slash across them. Once such a line lands on a device point, one wire runs
 /// from device point to device point across the pages.
@@ -236,16 +275,27 @@ pub struct AddReferenceParams {
     /// The cable, for a cable's reference.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cable: Option<CableId>,
-    /// The name it shares with the arrows it belongs with, for a wire's reference (the potential or signal, such as 24V).
+    /// For a wire's reference joined by name: the name it shares with the arrows it belongs with (the potential or signal,
+    /// such as 24V). Left out: it is joined by its link alone.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
     /// `to`: it leaves the page here. `from`: it arrives here.
     pub direction: ReferenceDirection,
     /// Where it goes: a cable's reference point, or the wire end an arrow stands at.
     pub at: Point,
-    /// Of a cable: the end it is linked to, or `auto` for the first one waiting (left out: none yet).
+    /// Its page (left out: the active one).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub page: Option<PageId>,
+    /// The end that waits and that it is linked to: a cable's, or a wire's arrow. Of a cable, `auto` for the first one
+    /// waiting. Left out: none yet.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub link: Option<ReferenceLink>,
+    /// The other end, made in the same step and linked with this one; it goes the other way.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub other: Option<OtherEnd>,
+    /// What it is for, in front of it (`TO PSU`): one line, at most 40 characters.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
     /// Of a cable's From end with a `link`: draws the arriving wires, from `at` to here.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub toward: Option<Point>,
@@ -259,6 +309,31 @@ pub struct AddReferenceParams {
     /// Of a wire: the arrow's rotation in degrees (default: along the loose wire that ends at `at`, else down).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rotation: Option<Degrees>,
+    /// Of a wire: the symbol its arrow is drawn with, and its other end's too: `continuation_open`, `continuation_filled`,
+    /// `continuation_hexagon` or the key of a project symbol of the type References (default: the project's choice).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub symbol: Option<String>,
+}
+
+impl AddReferenceParams {
+    /// A new end of `cable`, or of a wire, with nothing more said of it.
+    pub fn new(cable: Option<CableId>, direction: ReferenceDirection, at: Pt) -> Self {
+        Self {
+            cable,
+            name: None,
+            direction,
+            at: Point(at),
+            page: None,
+            link: None,
+            other: None,
+            description: None,
+            toward: None,
+            members: None,
+            caption: None,
+            rotation: None,
+            symbol: None,
+        }
+    }
 }
 
 /// `addreference`'s answer: the new end and what it shows.
@@ -312,15 +387,17 @@ impl Generic for Addreference {
         if let Some(t) = &p.toward {
             t.within(MAX_COORD, "toward")?;
         }
-        let of_a_cable = p.link.is_some() || p.toward.is_some() || p.members.is_some();
-        let of_a_wire = p.caption.is_some() || p.rotation.is_some();
-        match (p.cable.is_some(), p.name.is_some()) {
-            (true, true) | (false, false) => {
-                return Err(CmdError::input("give `cable` for a cable's reference, or `name` for a wire's, one of them"));
-            }
-            (true, false) if of_a_wire => return Err(CmdError::input("`caption` and `rotation` are of a wire's reference")),
-            (false, true) if of_a_cable => return Err(CmdError::input("`link`, `toward` and `members` are of a cable's reference")),
-            _ => {}
+        if let Some(o) = &p.other {
+            o.at.within(MAX_COORD, "other.at")?;
+        }
+        if p.cable.is_some() && (p.name.is_some() || p.caption.is_some() || p.rotation.is_some() || p.symbol.is_some()) {
+            return Err(CmdError::input("`name`, `caption`, `rotation` and `symbol` are of a wire's reference, not a cable's"));
+        }
+        if p.cable.is_none() && (p.toward.is_some() || p.members.is_some() || matches!(p.link, Some(ReferenceLink::Auto(_)))) {
+            return Err(CmdError::input("`toward`, `members` and the link `auto` are of a cable's reference"));
+        }
+        if p.other.is_some() && (p.link.is_some() || p.toward.is_some()) {
+            return Err(CmdError::input("`other` makes the end it is joined with: leave out `link` and `toward`"));
         }
         if p.toward.is_some() && (p.direction == ReferenceDirection::To || p.link.is_none()) {
             return Err(CmdError::input("`toward` draws the wires that arrive: it needs `direction` `from` and a `link`"));
@@ -333,12 +410,24 @@ impl Generic for Addreference {
 
     fn run(p: AddReferenceParams, cx: &mut Cx<'_>) -> Result<Outcome<AddReferenceReply>, CmdError> {
         let at = p.at.within(MAX_COORD, "at")?;
-        let page = cx.page.ok_or(CmdError::refused("page view not found"))?;
-        match (p.cable, p.name.as_deref()) {
-            (Some(cable), _) => match p.toward {
-                Some(t) => arriving(cx, page, cable, &p, at, t.within(MAX_COORD, "toward")?),
+        let page = p.page.or(cx.page).ok_or(CmdError::refused("page view not found"))?;
+        page_of(cx.doc, page)?;
+        let description = change::description_typed(p.description.as_deref())?;
+        match p.cable {
+            Some(cable) => match p.toward {
+                Some(t) => arriving(cx, page, cable, &p, at, t.within(MAX_COORD, "toward")?, description.as_ref()),
                 None => {
-                    let done = cable_end(cx.doc, cx.ids, page, cx.plain.clone(), cable, at, p.direction, p.link)?;
+                    let mut done = cable_end(cx.doc, cx.ids, page, cx.plain.clone(), cable, at, p.direction, p.link, description.as_ref())?;
+                    if let Some(o) = &p.other {
+                        let (there, words) = (o.page.unwrap_or(page), change::description_typed(o.description.as_deref())?);
+                        page_of(cx.doc, there)?;
+                        let to = o.at.within(MAX_COORD, "other.at")?;
+                        let mut second = cable_end(cx.doc, cx.ids, there, cx.plain.clone(), cable, to, p.direction.other(), None, words.as_ref())?;
+                        if let Some(Op::LinkRepresentation { rep, .. }) = second.ops.get_mut(1) {
+                            rep.form = Form::CableEnd { direction: p.direction.other(), link: Some(done.rep) };
+                        }
+                        done.ops.extend(second.ops);
+                    }
                     let (rep, item, direction) = (done.rep, done.item, p.direction);
                     Ok(Outcome::edit_then("Add reference", done.ops, move |doc| {
                         let mut out = answer(doc, rep, item, page);
@@ -347,10 +436,14 @@ impl Generic for Addreference {
                     }))
                 }
             },
-            (None, Some(name)) => arrow(cx, page, name, &p, at),
-            (None, None) => Err(CmdError::input("`cable` or `name` is required")),
+            None => arrow(cx, page, &p, at, description),
         }
     }
+}
+
+/// Refuses a page the project does not have.
+fn page_of(doc: &Document, page: PageId) -> Result<(), CmdError> {
+    doc.pages().get(&page).map(|_| ()).ok_or(CmdError::refused("page view not found"))
 }
 
 /// What new reference end `rep` of a cable shows in `doc`.
@@ -377,13 +470,20 @@ fn answer(doc: &Document, rep: RepresentationId, item: ItemId, page: PageId) -> 
 
 /// A cable's From end with the wires that arrive.
 fn arriving(
-    cx: &mut Cx<'_>, page: PageId, cable: CableId, p: &AddReferenceParams, at: Pt, toward: Pt,
+    cx: &mut Cx<'_>, page: PageId, cable: CableId, p: &AddReferenceParams, at: Pt, toward: Pt, description: Option<&ReferenceDescription>,
 ) -> Result<Outcome<AddReferenceReply>, CmdError> {
     let from = match p.link {
         Some(ReferenceLink::Reference(r)) => Some(r),
         Some(ReferenceLink::Auto(_)) | None => None,
     };
-    let done = continue_cable(cx.doc, cx.ids, page, cx.plain.clone(), cable, from, p.members.as_deref(), at, toward, cx.tolerance, cx.look)?;
+    let mut done = continue_cable(cx.doc, cx.ids, page, cx.plain.clone(), cable, from, p.members.as_deref(), at, toward, cx.tolerance, cx.look)?;
+    for op in &mut done.ops {
+        if let Op::LinkRepresentation { id, rep } = op
+            && *id == done.reference.rep
+        {
+            rep.description = description.cloned();
+        }
+    }
     Ok(Outcome::edit_then("Add reference", done.ops, move |doc| {
         let routes = done.routes.iter().map(|r| StubRow {
             core: r.core + 1,
@@ -426,29 +526,81 @@ pub fn arrow_place(
     Ok(Placement { origin, rotation, mirror: false, scale: 1.0 })
 }
 
-/// A wire's reference: an arrow named `name`.
-fn arrow(cx: &mut Cx<'_>, page: PageId, name: &str, p: &AddReferenceParams, at: Pt) -> Result<Outcome<AddReferenceReply>, CmdError> {
-    let mut aid = crate::wires::continuation_aid(name, p.caption.as_deref())?;
-    if let ecad_model::Aid::Continuation { direction, .. } = &mut aid {
+/// Two ends on one line would join it with itself.
+const SAME_LINE: &str = "Both ends are on the same line: click the end of another one.";
+
+/// A wire's reference: an arrow, alone, linked with one that waits, or with its other end made too.
+fn arrow(
+    cx: &mut Cx<'_>, page: PageId, p: &AddReferenceParams, at: Pt, description: Option<ReferenceDescription>,
+) -> Result<Outcome<AddReferenceReply>, CmdError> {
+    use crate::references::waiting;
+    let mut aid = match p.name.as_deref() {
+        Some(name) => crate::wires::continuation_aid(name, p.caption.as_deref())?,
+        None => crate::wires::unnamed_continuation(p.caption.as_deref())?,
+    };
+    let named = |aid: &Aid| aid.continuation_name().map(ToString::to_string);
+    let name = named(&aid);
+    if let Aid::Continuation { direction, .. } = &mut aid {
         *direction = Some(p.direction);
     }
-    let symbol = crate::continuations::arrow_symbol(cx.doc, crate::continuations::PROJECT_CHOICE)?;
+    let symbol = crate::continuations::arrow_symbol(cx.doc, p.symbol.as_deref().unwrap_or(crate::continuations::PROJECT_CHOICE))?;
     let placement = arrow_place(cx.doc, page, symbol, p.direction, at, p.rotation)?;
-    let t = crate::wires::placing::plan_tagless(cx.doc, cx.ids, page, cx.plain.clone(), symbol, placement, aid)?;
+    let mut t = crate::wires::placing::plan_tagless(cx.doc, cx.ids, page, cx.plain.clone(), symbol, placement, aid)?;
+    describe(&mut t.ops, description.as_ref());
+    let here = waiting::potential_at(cx.doc, page, at);
+    let mut there = None;
+    if let Some(ReferenceLink::Reference(r)) = p.link {
+        let to = change::waiting_arrow(cx.doc, r)?;
+        there = waiting::potential_of(cx.doc, r);
+        link_new(&mut t.ops, to);
+        t.ops.extend(change::link_op(cx.doc, to, Some(t.aid)));
+    }
+    if let Some(o) = &p.other {
+        let (on, words) = (o.page.unwrap_or(page), change::description_typed(o.description.as_deref())?);
+        page_of(cx.doc, on)?;
+        let to = o.at.within(MAX_COORD, "other.at")?;
+        let direction = p.direction.other();
+        let mut aid = crate::wires::unnamed_continuation(None)?;
+        if let Aid::Continuation { direction: d, .. } = &mut aid {
+            *d = Some(direction);
+        }
+        let placement = arrow_place(cx.doc, on, symbol, direction, to, None)?;
+        let mut second = crate::wires::placing::plan_tagless(cx.doc, cx.ids, on, cx.plain.clone(), symbol, placement, aid)?;
+        if second.attached.iter().any(|(r, _)| t.attached.iter().any(|(x, _)| x == r)) {
+            return Err(CmdError::refused(SAME_LINE));
+        }
+        there = waiting::potential_at(cx.doc, on, to);
+        describe(&mut second.ops, words.as_ref());
+        link_new(&mut second.ops, t.aid);
+        link_new(&mut t.ops, second.aid);
+        // A symbol both need is embedded once: the second is drawn with the first one's.
+        let twice = second.ops.iter().any(|op| matches!(op, Op::EmbedDefinition { .. }));
+        if twice {
+            second.ops.retain(|op| !matches!(op, Op::EmbedDefinition { .. }));
+            for op in &mut second.ops {
+                if let Op::AddItem { item: Item { kind: ItemKind::Symbol(s), .. }, .. } = op {
+                    s.definition = t.definition;
+                }
+            }
+        }
+        t.ops.extend(second.ops);
+    }
     let numbers = NumbersBefore::of(cx.doc, &t.ops);
-    let name = name.trim().to_string();
-    if let Slot::LastReference(last) = &mut cx.state {
+    if let (Slot::LastReference(last), Some(name)) = (&mut cx.state, &name) {
         **last = Some(name.clone());
     }
+    let differ = waiting::differ(here.as_deref(), there.as_deref());
     let (rep, item, aid, wired, direction) = (t.representation, t.item, t.aid, !t.attached.is_empty(), p.direction);
     Ok(Outcome::edit_then("Add reference", t.ops, move |doc| {
         let ends = crate::continuations::other_ends(doc, rep);
         let word = crate::continuations::direction_word(direction);
+        let called = name.map_or_else(|| "Reference".to_string(), |n| format!("Reference {n}"));
         let mut messages = vec![match ends.as_slice() {
-            [] => format!("Reference {name} ({word}) placed. It has no other end yet: add the other one with the same name."),
-            [one] => format!("Reference {name} ({word}) placed; its other end is at {}.", one.text),
-            many => format!("Reference {name} ({word}) placed; it has {} other ends.", many.len()),
+            [] => format!("{called} ({word}) placed. It has no other end yet: Add Reference lists it under the ends that wait."),
+            [one] => format!("{called} ({word}) placed; its other end is at {}.", one.text),
+            many => format!("{called} ({word}) placed; it has {} other ends.", many.len()),
         }];
+        messages.extend(differ);
         if !wired {
             messages.push("No wire ends there yet: draw one to it with Wire.".into());
         }

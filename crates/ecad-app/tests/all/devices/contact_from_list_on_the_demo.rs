@@ -13,7 +13,7 @@ pub(crate) fn shown(h: &mut H, tag: &str) {
     for c in [Card::Page, Card::Symbol, Card::Checks] {
         h.state_mut().shell.state.card_open.close(c);
     }
-    for s in ["identity", "parts"] {
+    for s in ["rating", "parts"] {
         h.state_mut().settings.inspector.folded.set_folded(s, false, true);
     }
     let d = doc(h);

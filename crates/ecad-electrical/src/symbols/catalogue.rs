@@ -2,14 +2,14 @@
 
 use super::*;
 use crate::plc::points::Wiring;
+use ecad_model::Join;
 use ecad_model::objects::devices::PoleKind;
-use ecad_model::{Join, SymbolFamily};
 
 const fn def_id(n: u128) -> DefinitionId {
     DefinitionId(0x0000_ecad_0018_5ea1_0000_0000_0001_0000 + n)
 }
 
-/// A catalogue entry of the [`SymbolFamily::Basic`] family with no quiet points; [`Starter::of`],
+/// A catalogue entry in the group its kind has, with no quiet points; [`Starter::of`],
 /// [`Starter::quiet_at`], [`Starter::with_poles`] and [`Starter::either_way`] set the rest. A contact draws one pole, normally
 /// open when it makes; a change-over draws one change-over pole.
 pub(super) const fn st(key: StarterKey, name: &'static str, aliases: &'static [&'static str], kind: Kind, id: DefinitionId) -> Starter {
@@ -25,7 +25,15 @@ pub(super) const fn st(key: StarterKey, name: &'static str, aliases: &'static [&
         | Kind::ConnectorHalf { .. }
         | Kind::CableMark => &[],
     };
-    Starter { key, name, aliases, kind, id, family: SymbolFamily::Basic, quiet: Quiet::None, poles, either_way: false }
+    let group = match kind {
+        Kind::Contact { .. } | Kind::ChangeOver => SymbolFamily::Contacts,
+        Kind::TerminalBlock => SymbolFamily::Terminals,
+        Kind::Channel(_) | Kind::SlotTerminal => SymbolFamily::Plc,
+        Kind::ConnectorHalf { .. } | Kind::CableMark => SymbolFamily::Connectors,
+        Kind::Tagless => SymbolFamily::References,
+        Kind::Fixed { .. } => SymbolFamily::Other,
+    };
+    Starter { key, name, aliases, kind, id, group, quiet: Quiet::None, poles, either_way: false }
 }
 
 /// One normally-open power pole.
@@ -44,8 +52,8 @@ impl Starter {
         Starter { poles, ..self }
     }
 
-    pub(super) const fn of(self, family: SymbolFamily) -> Starter {
-        Starter { family, ..self }
+    pub(super) const fn of(self, group: SymbolFamily) -> Starter {
+        Starter { group, ..self }
     }
 
     pub(super) const fn quiet_at(self, quiet: Quiet) -> Starter {
@@ -140,22 +148,22 @@ const fn slot(key: StarterKey, name: &'static str, aliases: &'static [&'static s
 /// The catalogue, in table order. A definition ID is never
 /// reused or changed once it has been on `dev`.
 pub const STARTERS: &[Starter] = &[
-    st(K::Coil, "Contactor / relay coil", &["coil", "relay", "contactor"], HEAD, def_id(1)).either_way(),
+    st(K::Coil, "Contactor / relay coil", &["coil", "relay", "contactor"], HEAD, def_id(1)).of(SymbolFamily::Actuators).either_way(),
     st(K::No, "NO contact", &["make", "normally open", "contact"], Kind::Contact { make: true }, def_id(2)),
     st(K::Nc, "NC contact", &["break", "normally closed", "contact"], Kind::Contact { make: false }, def_id(3)),
-    st(K::Power3, "Power contacts, 3-pole", &["main contacts", "contactor"], PART, def_id(4)).with_poles(POWER3),
-    st(K::Mcb1, "MCB 1-pole", &["breaker", "circuit breaker"], HEAD, def_id(5)),
-    st(K::Mcb2, "MCB 2-pole", &["breaker", "circuit breaker"], HEAD, def_id(6)),
-    st(K::Fuse, "Fuse", &["fuse"], HEAD, def_id(7)),
-    st(K::Psu, "Power supply", &["psu", "ac/dc"], HEAD, def_id(8)),
+    st(K::Power3, "Power contacts, 3-pole", &["main contacts", "contactor"], PART, def_id(4)).of(SymbolFamily::Contacts).with_poles(POWER3),
+    st(K::Mcb1, "MCB 1-pole", &["breaker", "circuit breaker"], HEAD, def_id(5)).of(SymbolFamily::Protection),
+    st(K::Mcb2, "MCB 2-pole", &["breaker", "circuit breaker"], HEAD, def_id(6)).of(SymbolFamily::Protection),
+    st(K::Fuse, "Fuse", &["fuse"], HEAD, def_id(7)).of(SymbolFamily::Protection),
+    st(K::Psu, "Power supply", &["psu", "ac/dc"], HEAD, def_id(8)).of(SymbolFamily::Supplies),
     st(K::Pbno, "Push button, NO", &["push", "button", "start"], Kind::Contact { make: true }, def_id(9)),
     st(K::Pbnc, "Push button, NC", &["push", "button", "stop"], Kind::Contact { make: false }, def_id(10)),
     st(K::Sel, "Selector switch, 2-position", &["selector", "switch"], Kind::Contact { make: true }, def_id(11)),
-    st(K::Lamp, "Indicator lamp", &["lamp", "light", "pilot"], HEAD, def_id(12)).either_way(),
-    st(K::Motor3, "Motor, 3-phase", &["motor"], HEAD, def_id(13)),
-    st(K::Motor1, "Motor, single-phase", &["motor"], HEAD, def_id(14)),
-    st(K::Motordc, "Motor, DC", &["motor", "dc motor"], HEAD, def_id(23)),
-    st(K::Trafo, "Transformer", &["control transformer"], HEAD, def_id(15)),
+    st(K::Lamp, "Indicator lamp", &["lamp", "light", "pilot"], HEAD, def_id(12)).of(SymbolFamily::Signals).either_way(),
+    st(K::Motor3, "Motor, 3-phase", &["motor"], HEAD, def_id(13)).of(SymbolFamily::Actuators),
+    st(K::Motor1, "Motor, single-phase", &["motor"], HEAD, def_id(14)).of(SymbolFamily::Actuators),
+    st(K::Motordc, "Motor, DC", &["motor", "dc motor"], HEAD, def_id(23)).of(SymbolFamily::Actuators),
+    st(K::Trafo, "Transformer", &["control transformer"], HEAD, def_id(15)).of(SymbolFamily::Supplies),
     st(K::TerminalBlock, "Terminal", &["terminal", "clamp"], Kind::TerminalBlock, def_id(16)),
     // A protective-earth terminal; it joins a strip like `connection_point`.
     st(K::TerminalBlockPe, "PE terminal", &["pe terminal", "earth terminal"], Kind::TerminalBlock, def_id(21)),
@@ -163,6 +171,7 @@ pub const STARTERS: &[Starter] = &[
     st(K::Do, "PLC digital output", &["plc", "output", "do"], Kind::Channel(Wiring::Dq), def_id(18)),
     st(K::Continuation, "Reference arrow", &["continuation", "arrow", "potential", "link"], Kind::Tagless, def_id(20)),
     st(K::ContinuationFilled, "Reference arrow, filled head", &["continuation", "arrow", "filled", "link"], Kind::Tagless, def_id(22)),
+    st(K::ContinuationHexagon, "Reference arrow, hexagon", &["continuation", "arrow", "hexagon", "flag", "link"], Kind::Tagless, def_id(24)),
     // ---- Contacts and protection.
     st(K::Co, "Change-over contact", &["change-over", "changeover", "c/o", "spdt", "contact", "relay"], Kind::ChangeOver, cp(1))
         .of(SymbolFamily::Contacts),

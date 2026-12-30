@@ -112,7 +112,7 @@ fn the_component_gallery_shows_every_component_in_every_theme() {
                 ecad_widgets::showcase::Showcase::default(),
             );
         h.run_steps(4);
-        for label in ["Text entry", "Number with unit", "Selector", "Colour", "Value with hint", "Read value", "Toggle", "\u{2192} 2/C1"] {
+        for label in ["Text entry", "Number with unit", "Selector", "Colour", "Value with hint", "Read value", "Toggle", "Slider", "\u{2192} 2/C1"] {
             assert!(h.query_all_by_label(label).next().is_some(), "{label} in the gallery");
         }
         // Editable: an input; read-only: plain text, never an input.

@@ -2,9 +2,8 @@
 //! its size or `size?`; a click on a row starts placing that device, and a placed device leaves the group.
 
 use crate::common::ById;
-use crate::pages::project_panel::{click, new_app};
+use crate::pages::project_panel::new_app;
 use ecad_app::devices::panel::{NO_LOCATION_GROUP, NOT_IN_PANEL_GROUP};
-use ecad_app::pages::project_panel;
 use ecad_app::shell::app::App;
 use eframe::egui::vec2;
 use egui_kittest::Harness;
@@ -56,7 +55,7 @@ fn a_panel_layout_page_lists_what_is_still_to_place_and_a_row_starts_placing_it(
     device(&mut h, 180.0, None, Some("22x45x60"));
     let page = run(&mut h, "newpage", json!({"location": "+CP1"}))["page"].as_str().unwrap().to_string();
     crate::common::to_panels(&mut h);
-    click(&mut h, project_panel::DEVICES_TAB);
+    crate::pages::project_panel::open_panel(&mut h, ecad_app::shell::LeftTab::Devices);
     h.run_steps(3);
     let g = h.state().panel.devices.panel.clone().expect("the panel layout page's groups");
     assert_eq!(g.code, "+CP1");

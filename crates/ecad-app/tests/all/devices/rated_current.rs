@@ -151,7 +151,7 @@ fn the_current_drawn_follows_the_supply_the_device_is_on() {
     h.state_mut().show_page(page).unwrap();
     h.run_steps(2);
     let mut rows = run(&mut h, "wiresettings", json!({}))["potentials"].clone();
-    let row = |supply: &str| json!({"name": "S50", "prefix": "", "kind": "line", "supply": supply});
+    let row = |supply: &str| json!({"name": "S50", "prefix": "", "kind": "dc_plus", "supply": supply});
     let rest = rows.as_array_mut().unwrap();
     rest.iter_mut().for_each(|r| r.as_object_mut().unwrap().retain(|_, v| !v.is_null()));
     rest.iter_mut().for_each(|r| {
@@ -218,7 +218,7 @@ fn a_motors_current_is_worked_out_at_the_voltage_that_feeds_it() {
         r.entry("prefix").or_insert(json!(""));
     }
     for (name, supply) in [("S50", "690/400 V 3~"), ("S51", "500 V 3~")] {
-        rest.push(json!({"name": name, "prefix": "", "kind": "line", "supply": supply}));
+        rest.push(json!({"name": name, "prefix": "", "kind": "dc_plus", "supply": supply}));
     }
     run(&mut h, "wiresettings", json!({"potentials": rest}));
     run(&mut h, "wire", json!({"points": [[motor.x, motor.y], [load.x, load.y]]}));

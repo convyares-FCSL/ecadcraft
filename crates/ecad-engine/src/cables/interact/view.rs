@@ -22,7 +22,7 @@ pub(crate) fn cableview(s: &Session) -> R<Box<dyn Interactive>> {
 
 struct CableView;
 
-pub(crate) const NOTHING_THERE: &str = "Nothing there. Click a cable slash, a fan or a wire in a cable.";
+pub(crate) const NOTHING_THERE: &str = "Nothing there. Click a cable line, a fan or a wire in a cable.";
 pub(crate) const WIRE_NOT_IN_CABLE: &str = "That wire is not in a cable.";
 pub(crate) const NOT_A_CABLE: &str = "That is not a cable or a wire in a cable.";
 

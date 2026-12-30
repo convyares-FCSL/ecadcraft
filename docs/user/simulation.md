@@ -5,7 +5,7 @@ a supply away, and see what is live and what stops. It finds mistakes in the log
 
 It is not an exact picture of the electricity. [What it does not do](#what-it-does-not-do) says where it stops.
 
-Choose **Simulation** in the workspace switcher (Ctrl+8). It shows the same pages as Draw, with the Browser and the bottom bar as they are.
+Choose **Simulation** in the workspace switcher (Ctrl+8). It shows the same pages as Draw, with the Page browser and the bottom bar as they are.
 
 **Live** is the page with the circuit working on it. **Manage** has [the settings](#settings), [every test](#the-tests-of-a-project) and
 [what came of them](#results).
@@ -179,7 +179,7 @@ A row says its page (`p3`) where that is not the one shown. A click on its name 
 Drag a name to move its row, and take it off with ✕. **Add what is on this page** and **Clear** are in the card's "…" menu.
 
 The four cards, **Operate**, **Watch**, **Script** and **Check**, fold, are pinned and moved, and are turned off and on under **View ▸ Panels**, as
-[the other panels](panels.md) are.
+[the other panels](panels.md) are. **Agent** stands under them.
 
 ## Check
 
@@ -400,6 +400,9 @@ Everything is black. The paper is A4 upright, or Letter for a project on US pape
 language are those of its report pages; a title block of your own that is too wide for that paper gives way to the built-in one. The page numbers are the PDF's own. It is made by hand: it is no page of the project, and in no output set and no release.
 
 ## The supply
+
+What comes in is a phase, a DC + or a DC − ([kind](wires.md) of the potential). A **control** or a **safety** potential is never a supply: it has what
+comes to it through a contact, a breaker or a power supply, and is said to have none when nothing does. A **signal** feeds nothing.
 
 Where the project says what comes in, nothing is asked. Type it in Wiring ▸ Potentials, or set the incoming supply in Settings, and it is
 known to the drawing too. Otherwise **Run** takes the supply you used last, or 400/230 V 3~ 50 Hz, or for one phase or DC a usual one that suits the

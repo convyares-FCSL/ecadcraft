@@ -173,6 +173,19 @@ impl Plc {
         p
     }
 
+    /// Node `node` with its slots, their channels and addresses, read from `doc` alone: no other node's slots, and no checks.
+    pub fn of_node(doc: &Document, node: DeviceId) -> Plc {
+        let mut p = Plc::default();
+        let mut groups = BTreeSet::new();
+        for c in std::iter::once(node).chain(doc.plc_slots(node)) {
+            p.set(doc, c, &mut groups);
+        }
+        if p.nodes.contains_key(&node) {
+            p.blocks = address::blocks(doc, node::cpu_of(doc, node));
+        }
+        p
+    }
+
     /// Add device `c` (a node, a slot, or neither) and note the check groups it touches.
     fn set(&mut self, doc: &Document, c: DeviceId, groups: &mut BTreeSet<Group>) {
         if !doc.devices().get(&c).is_some_and(is_plc) {

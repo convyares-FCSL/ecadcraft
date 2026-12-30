@@ -156,22 +156,35 @@ fn a_voltage_typed_by_hand_is_the_rows_own_even_when_it_is_the_same() {
     assert_eq!(row(&mut h, "L2").0, None);
     pick(&mut h, EUROPE);
     assert_eq!(row(&mut h, "L2"), on(EUROPE));
-    // A PEN that follows and becomes a plain earth stops following.
-    run(&mut h, "renamepotential", json!({"from": "L2", "to": "PEN"}));
+    // A PEN follows whatever its name is; made a plain earth, it no longer does.
+    run(&mut h, "renamepotential", json!({"from": "L2", "to": "PE2"}));
     let mut rows = run(&mut h, "wiresettings", json!({}))["potentials"].clone();
     for r in rows.as_array_mut().unwrap() {
         let r = r.as_object_mut().unwrap();
         r.retain(|_, v| !v.is_null());
         r.entry("prefix").or_insert(json!(""));
-        if r["name"] == "PEN" {
-            r.insert("kind".into(), json!("earth"));
+        if r["name"] == "PE2" {
+            r.insert("kind".into(), json!("pen"));
         }
     }
     run(&mut h, "wiresettings", json!({"potentials": rows}));
-    assert_eq!(row(&mut h, "PEN"), on(EUROPE));
-    run(&mut h, "renamepotential", json!({"from": "PEN", "to": "PE2"}));
+    assert_eq!(row(&mut h, "PE2"), on(EUROPE));
     pick(&mut h, US);
-    assert_eq!(row(&mut h, "PE2"), (Some(EUROPE.into()), false));
+    assert_eq!(row(&mut h, "PE2"), on(US));
+    let mut rows = run(&mut h, "wiresettings", json!({}))["potentials"].clone();
+    for r in rows.as_array_mut().unwrap() {
+        let r = r.as_object_mut().unwrap();
+        r.retain(|_, v| !v.is_null());
+        r.entry("prefix").or_insert(json!(""));
+        if r["name"] == "PE2" {
+            r.insert("kind".into(), json!("earth"));
+            r.remove("follows_incoming");
+            r.remove("supply");
+        }
+    }
+    run(&mut h, "wiresettings", json!({"potentials": rows}));
+    pick(&mut h, EUROPE);
+    assert_eq!(row(&mut h, "PE2"), (None, false), "an earth is given no supply");
 }
 
 /// Nothing on the tab but typing in its own row takes a typed voltage away: not the incoming supply chosen, changed or
@@ -249,7 +262,7 @@ fn an_earth_has_no_voltage_unless_one_is_typed() {
         r.retain(|_, v| !v.is_null());
         r.entry("prefix").or_insert(json!(""));
     }
-    rows.as_array_mut().unwrap().push(json!({"name": "PEN", "prefix": "", "kind": "earth"}));
+    rows.as_array_mut().unwrap().push(json!({"name": "PEN", "prefix": "", "kind": "pen"}));
     run(&mut h, "wiresettings", json!({"potentials": rows}));
     let t = run(&mut h, "ratingtable", json!({"name": "Loaded", "csv": "capacity,B1,pvc,2,2.5,24\ncapacity,B1,pvc,3,2.5,21\n"}));
     run(&mut h, "setdefault", json!({"key": "rating.table", "value": t["id"]}));
@@ -341,4 +354,36 @@ fn a_new_project_starts_with_its_standards_supply() {
     // The project's own wins.
     pick(&mut h, EUROPE);
     assert_eq!(row(&mut h, "L1"), on(EUROPE));
+}
+
+/// A cell typed in one row keeps what the table does not show of the rows: a potential's wire, its look and its test pulse.
+#[test]
+fn an_edit_in_the_table_keeps_what_it_does_not_show() {
+    use ecad_app::settings::potentials::SUPPLY;
+    let deltas = Deltas::default();
+    let (_tmp, mut h) = demo(deltas.clone());
+    let mut rows = run(&mut h, "wiresettings", json!({}))["potentials"].clone();
+    for r in rows.as_array_mut().unwrap() {
+        let r = r.as_object_mut().unwrap();
+        r.retain(|_, v| !v.is_null());
+        r.entry("prefix").or_insert(json!(""));
+        if r["name"] == "24V" {
+            let more = json!({"kind": "safety", "wire_type": "panel", "colour": "OG", "smallest_size": "18 AWG",
+                "look": {"line_type": "dashed"}, "test_pulse": {"name": "T1", "from": "-K01"}});
+            r.extend(more.as_object().unwrap().clone());
+        }
+    }
+    run(&mut h, "wiresettings", json!({"potentials": rows}));
+    let def = |h: &mut H| doc(h).settings().wiring.potential("24V").cloned().unwrap();
+    let before = def(&mut h);
+    assert!(before.wire_type.is_some() && before.test_pulse.as_ref().is_some_and(|t| t.from.is_some()));
+    h.state_mut().open_potentials();
+    h.run_steps(6);
+    open_cell(&mut h, "L1", SUPPLY);
+    h.get_by_label("Edit Supply").type_text(EUROPE);
+    h.run_steps(2);
+    h.key_press(Key::Enter);
+    h.run_steps(6);
+    assert_eq!(row(&mut h, "L1").0.as_deref(), Some(EUROPE), "the edit was made");
+    assert_eq!(def(&mut h), before);
 }

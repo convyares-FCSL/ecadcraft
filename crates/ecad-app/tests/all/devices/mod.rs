@@ -1,5 +1,6 @@
 pub(crate) mod additional_on_the_demo;
 pub(crate) mod branches;
+pub(crate) mod browser_on_the_demo;
 pub(crate) mod connector_pins_on_the_demo;
 pub(crate) mod contact_from_list_on_the_demo;
 pub(crate) mod contact_rows_on_the_demo;

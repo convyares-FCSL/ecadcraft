@@ -230,7 +230,7 @@ pub fn with_contacts(d: &StoredDevice, who: &str, text: Option<&str>) -> Result<
 /// Where a device's table goes.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Placement {
-    Auto,
+    /// Under the head, at the project's distance.
     Below,
     Right,
     Off,
@@ -239,10 +239,9 @@ pub enum Placement {
 }
 
 impl Placement {
-    /// Its stored word: `auto`, `below`, `right`, `off`, `at 12,-30`.
+    /// Its stored word: `below`, `right`, `off`, `at 12,-30`.
     pub fn word(self) -> String {
         match self {
-            Placement::Auto => "auto".into(),
             Placement::Below => "below".into(),
             Placement::Right => "right".into(),
             Placement::Off => "off".into(),
@@ -253,7 +252,6 @@ impl Placement {
     /// The placement a stored [`ContactTable`] says.
     pub(crate) fn of_table(t: ContactTable) -> Placement {
         match t {
-            ContactTable::Auto => Placement::Auto,
             ContactTable::Below => Placement::Below,
             ContactTable::Right => Placement::Right,
             ContactTable::Off => Placement::Off,
@@ -264,7 +262,6 @@ impl Placement {
     /// Its stored form.
     pub fn table(self) -> ContactTable {
         match self {
-            Placement::Auto => ContactTable::Auto,
             Placement::Below => ContactTable::Below,
             Placement::Right => ContactTable::Right,
             Placement::Off => ContactTable::Off,
@@ -274,7 +271,6 @@ impl Placement {
 
     fn of_default(m: ContactMirror) -> Placement {
         match m {
-            ContactMirror::Auto => Placement::Auto,
             ContactMirror::Below => Placement::Below,
             ContactMirror::Right => Placement::Right,
             ContactMirror::Off => Placement::Off,
@@ -292,7 +288,7 @@ fn trim_num(v: f64) -> String {
 /// The refusal of an unreadable `mirror` value.
 pub(crate) fn not_a_placement(text: &str) -> String {
     let shown: String = text.trim().chars().take(40).collect();
-    format!("\"{shown}\" is not a table placement. Use auto, below, right, off, or at dx,dy in millimetres.")
+    format!("\"{shown}\" is not a table placement. Use below, right, off, or at dx,dy in millimetres.")
 }
 
 /// Read a `mirror` value.
@@ -353,7 +349,7 @@ pub fn placement_of(doc: &Document, c: DeviceId) -> (Placement, bool) {
     }
 }
 
-/// The property key of whether a switching device's contact table prints its contacts' descriptions
+/// The property key of whether a switching device's contact table prints its device's description beside each contact
 /// (`shown`, `hidden`, or null for the project's default).
 pub const DESCRIPTIONS_KEY: &str = "contact_descriptions";
 
@@ -379,7 +375,7 @@ pub(crate) fn with_descriptions(d: &StoredDevice, who: &str, value: Option<&str>
     Ok(out)
 }
 
-/// Whether device `c`'s contact table prints its contacts' descriptions: its own setting, else the project's.
+/// Whether device `c`'s contact table prints its device's description beside each contact: its own setting, else the project's.
 pub fn descriptions_shown(doc: &Document, c: DeviceId) -> bool {
     use ecad_model::objects::devices::TableDescriptions;
     let own = match doc.devices().get(&c).map(|d| &d.device_type) {

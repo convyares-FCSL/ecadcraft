@@ -26,8 +26,9 @@ fn a_lamp_selected(h: &mut H) {
 
 /// What the Device card's header says beside its name.
 fn card_head(h: &H) -> String {
-    let head =
-        h.query_all_by_role(Role::Button).find(|n| n.accesskit_node().label().is_some_and(|l| l == "Device") && n.accesskit_node().value().is_some());
+    let head = h
+        .query_all_by_role(Role::Button)
+        .find(|n| n.accesskit_node().label().is_some_and(|l| l == "Device properties") && n.accesskit_node().value().is_some());
     head.and_then(|n| n.accesskit_node().value()).unwrap_or_default()
 }
 

@@ -446,6 +446,7 @@ pub fn plan_cell(
                 not_used: false,
                 heading: None,
                 seat: None,
+                test_pulse: None,
                 role: None,
             },
         });
@@ -519,6 +520,44 @@ pub const SNAP_TO_LINE: f64 = 2.0 * crate::symbols::cells::CELL_TOP;
 pub fn first_point(s: &Starter, pl: &Placement) -> Option<Pt> {
     let def = s.definition().ok()?;
     def.connection_points.first().map(|td| pl.apply(td.at))
+}
+
+/// Where a cell put at `pl` goes: near the line of the cells of `slot`, the slot it joins, onto that line
+/// ([`snap_to_slot_line`]); with its first point on a wire, shifted onto the wire, which is given too.
+pub fn cell_placement(
+    doc: &Document, page: PageId, slot: Option<DeviceId>, starter: &Starter, mut pl: Placement, turn: bool,
+) -> (Placement, Option<crate::wires::placing::OnRoute>) {
+    if let Some(slot) = slot {
+        snap_to_slot_line(doc, slot, page, starter, &mut pl, turn);
+    }
+    let landing = first_point(starter, &pl).and_then(|q| crate::wires::placing::landing_point(doc, page, q).map(|on| (q, on)));
+    if let Some((q, on)) = &landing {
+        pl.origin = Pt::new(pl.origin.x + on.at.x - q.x, pl.origin.y + on.at.y - q.y);
+    }
+    (pl, landing.map(|(_, on)| on))
+}
+
+/// A cell or slot body placed near the line of its slot's cells on `page` goes onto that line, so the slot keeps one
+/// frame; with no rotation given (`turn`) it also stands as that line's pieces do.
+pub fn snap_to_slot_line(doc: &Document, slot: DeviceId, page: PageId, starter: &Starter, pl: &mut Placement, turn: bool) {
+    let runs = crate::plc::draw::runs_of_slot(doc, slot, page);
+    let tries: Vec<Stand> = if turn { vec![Stand::of(pl), Stand::BOTTOM] } else { vec![Stand::of(pl)] };
+    let mut best: Option<(f64, Stand, f64, Pt)> = None;
+    for stand in tries {
+        let trial = Placement { rotation: stand.rotation, mirror: stand.mirror, ..*pl };
+        let Some(q) = first_point(starter, &trial) else { continue };
+        let dir = if (ecad_model::geometry::units::Degrees::from(stand.rotation).0.rem_euclid(360.0) - 180.0).abs() < 0.5 { 1.0 } else { -1.0 };
+        for r in runs.iter().filter(|r| r.dir == dir && r.top.is_finite() && (r.top - q.y).abs() <= SNAP_TO_LINE) {
+            let d = (r.top - q.y).abs();
+            if best.is_none_or(|b| d < b.0) {
+                best = Some((d, stand, r.top, q));
+            }
+        }
+    }
+    if let Some((_, stand, y, q)) = best {
+        (pl.rotation, pl.mirror) = (stand.rotation, stand.mirror);
+        pl.origin.y += y - q.y;
+    }
 }
 
 /// One cell the fence lands: how it stands and which of its points lands on which crossed

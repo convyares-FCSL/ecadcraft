@@ -238,9 +238,10 @@ pub fn layout_with(window: Rect, state: &ShellState, bar_w: f32) -> Slots {
     // A table workspace: the table is a card, the Device card beside it (at the left when swapped).
     let table = !draw && !own_right;
     let swapped = table && state.table_swapped;
-    // Beside a table the Device card is always open (it says to select a row when none is).
-    // Turned off, it leaves its column to the table.
-    let beside = table && state.card_open.is_on(Card::Device);
+    // Beside a table the Device card is always open (it says to select a row when none is), and Agent stands under it while
+    // it is open. With neither, the table has their column too.
+    let agent = state.card_open.is_open(Card::Agent);
+    let beside = table && (state.card_open.is_on(Card::Device) || agent);
     // The window is too narrow for the cards about what is selected: on a page they fold to their headers. Beside a table
     // the Device card keeps its column, so it stays open there.
     let mut narrow = false;
@@ -303,21 +304,12 @@ pub fn layout_with(window: Rect, state: &ShellState, bar_w: f32) -> Slots {
         let left = if swapped { window.left() + inset } else { (window.right() - inset - right_w).max(window.left()) };
         Rect::from_min_max(pos2(left, top0), pos2(left + right_w.min(window.width() - 2.0 * inset), (top0 + size::PANEL_HEADER).min(bottom)))
     };
-    // Over Simulation's page the Agent panel stands as the cards do.
-    let floats = own_right && draw;
     let over_page = if state.workspace == Workspace::Simulation && draw { crate::simulation::bar::HEIGHT } else { 0.0 };
     // Library and Publish draw their own right column.
-    let own_column = if floats {
-        let left = (window.right() - inset - right_w).max(window.left());
-        Rect::from_min_max(pos2(left, top0), pos2(window.right() - inset, bottom.max(top0)))
-    } else {
-        Rect::from_min_max(pos2((window.right() - right_w).max(window.left()), own_top), pos2(window.right(), bottom.max(own_top)))
-    };
+    let own_column = Rect::from_min_max(pos2((window.right() - right_w).max(window.left()), own_top), pos2(window.right(), bottom.max(own_top)));
     // A table sits as a card in from the edges; Properties beside it, at the right, or at the left
     // when the table was dragged to the right.
-    let view_right = if floats {
-        window.right()
-    } else if own_right {
+    let view_right = if own_right {
         own_column.left()
     } else if table && (swapped || !beside) {
         window.right() - inset
@@ -334,8 +326,7 @@ pub fn layout_with(window: Rect, state: &ShellState, bar_w: f32) -> Slots {
     } else {
         x
     };
-    // The cards: Browser, Devices, Symbol library and History on a page only, the selection cards wherever the
-    // inspector shows. On a page each sits where it was dropped (a column or free); elsewhere at home.
+    // The cards: those that find things on a page only, the selection cards wherever the inspector shows. On a page each sits where it was dropped (a column or free); elsewhere at home.
     let left_col = draw.then(|| {
         let x0 = window.left() + inset;
         Rect::from_min_max(pos2(x0, top0), pos2((x0 + left_w).min(view_right).max(x0), bottom))
@@ -352,7 +343,7 @@ pub fn layout_with(window: Rect, state: &ShellState, bar_w: f32) -> Slots {
             false
         } else if table {
             // Beside a table the Device card (the selected row) is always open.
-            c == Card::Device
+            c == Card::Device || c == Card::Agent && agent
         } else {
             // The Text panel opens over the Device card.
             state.card_open.is_open(c) || (state.text_panel && c == Card::Device)
@@ -371,9 +362,13 @@ pub fn layout_with(window: Rect, state: &ShellState, bar_w: f32) -> Slots {
             if asked > 0.0 { asked.max(least) } else { f32::INFINITY }
         }
     };
-    // A table shows only the Device card (its selected row) beside it, as tall as there is room.
+    // A table shows only the Device card (its selected row) and an open Agent beside it, as tall as there is room.
     let has = |c: Card| c.is_in(state.workspace) || (state.text_panel && c == Card::Device);
-    let shown = |c: Card| state.card_open.is_on(c) && has(c) && if c.is_navigation() { draw } else { !own_right && (!table || c == Card::Device) };
+    let shown = |c: Card| {
+        state.card_open.is_on(c)
+            && has(c)
+            && if c.is_navigation() { draw } else { !own_right && (!table || c == Card::Device || c == Card::Agent && agent) }
+    };
     let mut places = if draw { state.cards.normalized() } else { CardPlaces::default() };
     let drag = state.card_drag.filter(|d| draw && shown(d.card));
     if let Some(d) = drag {
@@ -423,9 +418,6 @@ pub fn layout_with(window: Rect, state: &ShellState, bar_w: f32) -> Slots {
         let all = cards.filter(|r| r.is_positive()).reduce(|a, b| a.union(b));
         let at_left = col == Column::Left || swapped;
         edges[col as usize] = all.filter(|_| drag.is_none()).map(|all| Edge::of(all, if at_left { all.left() } else { all.right() }));
-    }
-    if floats {
-        right_cover = Some(own_column.left());
     }
     if own_right && !state.no_right() {
         edges[Column::Right as usize] = Some(Edge::of(own_column, own_column.right()));

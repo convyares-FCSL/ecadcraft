@@ -290,6 +290,7 @@ impl Circuit {
                     not_used: false,
                     heading: None,
                     seat: None,
+                    test_pulse: None,
                     role,
                 };
                 d.connection_points.insert(point(t), p);
@@ -354,7 +355,7 @@ impl Circuit {
             }
             for (k, net) in self.arrows.iter().enumerate() {
                 let id = AidId(1 + k as u128);
-                d.aids.insert(id, Aid::Continuation { name: Some(format!("N{net}").parse().unwrap()), caption: None, direction: None });
+                d.aids.insert(id, Aid::Continuation { name: Some(format!("N{net}").parse().unwrap()), caption: None, direction: None, link: None });
                 let p = ConnectionPoint {
                     owner: id.into(),
                     label: None,
@@ -365,6 +366,7 @@ impl Circuit {
                     not_used: false,
                     heading: None,
                     seat: None,
+                    test_pulse: None,
                     role: None,
                 };
                 d.connection_points.insert(point(self.points.len() + k), p);

@@ -221,7 +221,7 @@ impl Drawn<'_, '_> {
     fn slot_feed(&self, m: &PlcSlot, edge: &Edge<'_, '_>, unknown: &mut Vec<Unknown>) -> Option<Feed> {
         let one_group = edge.groups.iter().any(|(_, at)| edge.supplies.iter().all(|t| at.contains(t)));
         let plus = edge.one(&edge.supplies).or_else(|| edge.supplies.first().copied().filter(|_| one_group))?;
-        let reversed = self.potential(plus).is_some_and(is_said_return);
+        let reversed = self.potential(plus).is_some_and(PotentialDef::goes_back);
         let minus = edge.one(&edge.returns()).filter(|t| reversed || self.polarity(*t) == Some(Polarity::Minus) || !self.is_positive(*t))?;
         let ends = self.source.both([plus, minus])?;
         let volts = Volts::rated(m.supply);
@@ -237,7 +237,7 @@ impl Drawn<'_, '_> {
     /// Whether point `t` is on a line, and not one with a negative voltage.
     fn is_positive(&self, t: ConnectionPointId) -> bool {
         let line = self.potential(t).filter(|p| is_said_line(p));
-        line.is_some_and(|p| !matches!(p.supply, Some(Fed::Dc { nominal }) if nominal.0 < 0.0))
+        line.is_some_and(|p| !is_said_minus(p) && !matches!(p.supply, Some(Fed::Dc { nominal }) if nominal.0 < 0.0))
     }
 
     fn card(

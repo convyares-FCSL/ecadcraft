@@ -206,6 +206,9 @@ fn the_demo_nets_and_wire_numbers() {
     assert_eq!(
         checks,
         [
+            // Two descriptions at their fixed places, longer than the room there.
+            "TextOver 1/A1 Incoming supply 400 V 3~ N PE prints over the edge of the frame",
+            "TextOver 3/B1 Pump contactor prints over the symbol -S02",
             // -K01's function =PUMP is stored, and no box, page or project says =PUMP.
             "FunctionUnused 3/C1 -K01 is =PUMP, but none of its symbols is in =PUMP",
             // Notes stand by their kind. Required fields left blank: one row per field.
@@ -236,8 +239,8 @@ fn the_demo_nets_and_wire_numbers() {
             "NoPart 4/B3 -H02",
             "NoPart 4/C5 -B01 X01",
             "NoPart 7 +CP1's enclosure",
-            "NoPart 7 rail 1 on +CP1",
             "NoPart 7 trunking 1 on +CP1",
+            "NoPart 7 rail 1 on +CP1",
             // Wires and cables with no rating data; a typed cable is rated, and the demo has chosen no rating table.
             "RatingNoData  39 wires and cables have no rating data",
             "RatingNoTable 2/D1 -W01: No rating table chosen",
@@ -291,12 +294,13 @@ fn the_demo_locations_reports_and_generated_pages() {
             .unwrap_or_else(|e| panic!("{e}"));
     }
     let doc = read(&mut mcp);
-    // -K01 (=PUMP, +CP1): its NC contact on page 4 (+FIELD) reads =PUMP+CP1-K01; its coil on page
-    // 3 =PUMP-K01 (no page or project function).
+    // -K01 (=PUMP, +CP1): its NC contact on page 4 (+FIELD) says +CP1 =PUMP under its tag; its
+    // coil on page 3 =PUMP (no page or project function).
     let texts =
         |i: usize| -> Vec<String> { ecad_engine::devices::draw::texts_on_page(&doc, doc.page_order()[i]).into_iter().map(|t| t.value).collect() };
-    assert!(texts(3).contains(&"=PUMP+CP1-K01".to_string()), "{:?}", texts(3));
-    assert!(texts(2).contains(&"=PUMP-K01".to_string()), "{:?}", texts(2));
+    let says = |i: usize, line: &str| texts(i).iter().any(|t| t == "-K01") && texts(i).iter().any(|t| t == line);
+    assert!(says(3, "+CP1 =PUMP"), "{:?}", texts(3));
+    assert!(says(2, "=PUMP"), "{:?}", texts(2));
     // Reports: no wire on the BOM; the cable row.
     let o = ecad_electrical::reports::kept::ReportModels::build_with(&doc, &ecad_engine::styles::draw::LOOK);
     let bom = o.bom(ecad_electrical::reports::Group::Location);

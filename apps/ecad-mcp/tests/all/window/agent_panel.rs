@@ -237,9 +237,8 @@ fn history_groups_an_agent_session_and_names_every_author() {
     };
     h.state_mut().open_history_at(head);
     h.run_steps(4);
-    let groups = h.state().panel.history.groups().to_vec();
-    let sessions: Vec<_> = groups.iter().filter(|g| g.is_session()).collect();
-    assert_eq!(sessions.len(), 1, "{groups:?}");
+    let sessions: Vec<_> = h.state().panel.history.sessions().into_iter().cloned().collect();
+    assert_eq!(sessions.len(), 1, "{sessions:?}");
     assert_eq!(sessions[0].seqs.len(), 14);
     assert!(
         {
@@ -255,7 +254,23 @@ fn history_groups_an_agent_session_and_names_every_author() {
     assert!(present(&h, hp::UNDO_SESSION), "live: Undo session offered");
     h.get(egui_kittest::kittest::By::new().predicate(|n| n.author_id().is_some_and(|a| a.starts_with(hp::SESSION_GROUP)))).click();
     h.run_steps(2);
-    assert_eq!(h.query_all(crate::common::by_id(&agent)).count(), 15, "expanded: 14 rows and the group's chip");
+    // The list shows a page at a time: every step has its row, over the pages.
+    let on_page = |h: &H| {
+        let steps: Vec<String> = h.query_all_by_label_contains("Step ").filter_map(|n| n.accesskit_node().label()).collect();
+        (h.query_all(crate::common::by_id(&agent)).count(), steps)
+    };
+    let mut pages = vec![on_page(&h)];
+    for page in 2..=5 {
+        // The page window has pages too: the panel's are on the left.
+        let name = format!("Page {page}");
+        let Some(next) = h.query_all_by_label(&name).find(|n| n.rect().left() < 280.0) else { break };
+        next.scroll_to_me();
+        h.run_steps(3);
+        h.query_all_by_label(&name).find(|n| n.rect().left() < 280.0).expect("the same button").click();
+        h.run_steps(3);
+        pages.push(on_page(&h));
+    }
+    assert_eq!(pages.iter().map(|(chips, _)| chips).sum::<usize>(), 15, "expanded: 14 rows and the group's chip: {pages:?}");
     a.bye(&mut h);
     h.run_steps(3);
     assert!(!present(&h, hp::UNDO_SESSION), "the session ended: its steps undo one by one");
@@ -372,8 +387,8 @@ fn back_to_back_sessions_of_one_agent_are_two_groups() {
     h.state_mut().open_history_at(head);
     h.run_steps(4);
     let panel = &h.state().panel.history;
-    let sessions: Vec<(usize, bool)> = panel.groups().iter().filter(|g| g.is_session()).map(|g| (g.seqs.len(), panel.group_is_live(g))).collect();
-    assert_eq!(sessions, [(3, true), (2, false)], "{:?}", panel.groups());
+    let sessions: Vec<(usize, bool)> = panel.sessions().into_iter().map(|g| (g.seqs.len(), panel.group_is_live(g))).collect();
+    assert_eq!(sessions, [(3, true), (2, false)], "{:?}", panel.sessions());
     assert_eq!(h.query_all(crate::common::by_id(hp::UNDO_SESSION)).count(), 1, "Undo session on the live session only");
 }
 

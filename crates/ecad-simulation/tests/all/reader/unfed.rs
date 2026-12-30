@@ -103,7 +103,7 @@ fn a_line_past_a_breaker_of_an_unfed_one_is_not_told_beside_it() {
     let (breaker, lamp) = (b.place(2, K::Mcb1), b.place(2, K::Lamp));
     b.arrow_to(2, "L1", (breaker, "1"));
     b.wire(2, &[(breaker, "2"), (lamp, "X1")]);
-    b.potential("1L1", |p| p.kind = Some(PotentialKind::Line));
+    b.potential("1L1", |p| p.kind = Some(PotentialKind::Phase));
     b.carries((lamp, "X1"), "1L1");
     let doc = b.finish();
     assert_eq!(unfed(&doc, &read(&doc)), ["L1", "L2", "L3"]);

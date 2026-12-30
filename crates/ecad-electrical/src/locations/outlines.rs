@@ -72,7 +72,7 @@ pub fn device_words(doc: &Document, c: DeviceId) -> String {
 pub fn drawn_label(doc: &Document, o: &Outline) -> BoxLabelText {
     let tag = crate::devices::tags::tag_shown_of(doc, o.device).filter(|_| doc.devices().contains_key(&o.device));
     let text = match (tag, doc.representations().get(&o.rep)) {
-        (Some(tag), Some(r)) => super::shown_tag(doc, o.device, r, &tag, &mut BoxCache::default()),
+        (Some(tag), Some(r)) => super::full_tag(doc, o.device, r, &tag, Default::default(), &mut BoxCache::default()),
         (Some(tag), None) => tag,
         (None, _) => UNSAID.into(),
     };

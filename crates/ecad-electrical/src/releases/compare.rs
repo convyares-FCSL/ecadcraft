@@ -243,6 +243,7 @@ impl<'a> Compare<'a> {
                 Aid::Cloud(_) => return None,
                 Aid::Continuation { .. } => Sentence::new("Reference {name}").with("name", crate::continuations::display_name(d, x)),
                 Aid::Outline(o) => Sentence::new("Outline of {device}").with("device", crate::locations::outlines::device_words(d, o.device)),
+                Aid::Overview(o) => Sentence::new("Overview of {device}").with("device", crate::locations::outlines::device_words(d, o.node)),
                 Aid::Box(b) => {
                     let of = |a, k: Option<String>| designations::shown(d, a, k.as_deref());
                     let name = [
@@ -344,13 +345,7 @@ impl<'a> Compare<'a> {
             let (was, now) = if was == now { (None, None) } else { (was, now) };
             self.push(row(Kind::Changed, thing.clone(), "symbol", was.unwrap_or_default(), now.unwrap_or_default(), marks.clone()));
         }
-        self.differ(
-            &thing,
-            "symbol description",
-            a.description.as_ref().map(ToString::to_string),
-            b.description.as_ref().map(ToString::to_string),
-            &marks,
-        );
+        self.differ(&thing, "description", a.description.as_ref().map(ToString::to_string), b.description.as_ref().map(ToString::to_string), &marks);
         if a.texts != b.texts {
             self.push(row(Kind::Moved, thing, "texts", String::new(), String::new(), marks));
         }
@@ -648,10 +643,20 @@ impl<'a> Compare<'a> {
             let Some(thing) = self.subject(self.to, Subject::Aid(id)) else { continue };
             let marks = self.subject_marks(Subject::Aid(id));
             match (a, b) {
-                (Aid::Continuation { name: a, caption: x, direction: from }, Aid::Continuation { name: b, caption: y, direction: to }) => {
+                (
+                    Aid::Continuation { name: a, caption: x, direction: from, link: l },
+                    Aid::Continuation { name: b, caption: y, direction: to, link: m },
+                ) => {
                     let said = |d: &Option<_>| d.map(|d| crate::continuations::direction_word(d).to_string());
                     self.differ(&thing, "direction", said(from), said(to), &marks);
                     self.differ(&thing, "name", a.as_ref().map(ToString::to_string), b.as_ref().map(ToString::to_string), &marks);
+                    if l != m {
+                        let place = |d: &Document| {
+                            let rep = d.linked_arrow(id).and_then(|_| d.representations_of(Subject::Aid(id)).next())?.0;
+                            crate::continuations::other_ends(d, rep).first().map(|e| e.text.clone())
+                        };
+                        self.differ(&thing, "other end", place(self.from), place(self.to), &marks);
+                    }
                     self.differ(&thing, "caption", x.as_ref().map(ToString::to_string), y.as_ref().map(ToString::to_string), &marks);
                 }
                 (Aid::Outline(a), Aid::Outline(b)) => {

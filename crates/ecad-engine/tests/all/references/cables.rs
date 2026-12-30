@@ -546,34 +546,25 @@ fn interactive_forms_record_the_json_forms_transactions() {
         r.h.run("addreference", json!({"cable": r.c1.hex(), "direction": "to", "at": [65, 5]})).unwrap();
         shape(&last_ops(&mut r.h))
     };
-    // By hand: click the slash, To, click 65,5.
+    // One end by hand: one click on the slash. Its place is past the wires' loose ends.
     let mut r = before_reference();
     r.h.s.start("addreference").unwrap();
-    assert_eq!(prompt(&r.h), "Click a wire, a cable or a free place, or type a cable or a name or [List]:");
-    click(&mut r.h, 30.0, 7.5);
-    assert_eq!(prompt(&r.h), "Does it leave here (To) or arrive here (From)? [To/From/Undo]:");
-    r.h.s.cmdline("to").unwrap();
-    assert_eq!(prompt(&r.h), "Specify reference point or [Undo]:", "no end waits, so no link is asked for");
-    click(&mut r.h, 65.0, 5.0);
+    assert_eq!(prompt(&r.h), "Click a wire, a cable or a free place, or type a cable or a name or [TwoEnds/From/List]:");
+    click(&mut r.h, 31.0, 7.5);
     assert!(r.h.s.running.is_none(), "the command ends");
     assert_eq!(shape(&last_ops(&mut r.h)), json_ref);
-    // On Field: Enter takes C1, From, Enter takes the end waiting, click 20,5, click 40,5.
+    // On Field: Enter takes the end of C1 that waits, click 20,5, click 40,5.
     r.h.activate(r.field);
     let _ = r.h.s.zoom_extents();
     r.h.s.start("addreference").unwrap();
-    assert_eq!(prompt(&r.h), "Click a wire, a cable or a free place, or type a cable or a name or [-C01/List] <-C01>:");
-    r.h.s.input(Input::Enter).unwrap();
-    assert_eq!(prompt(&r.h), "Does it leave here (To) or arrive here (From)? [From/Undo]:", "To is off: the cable is not on this page");
-    let off = r.h.s.current_prompt().unwrap().off;
-    assert!(matches!(off.as_slice(), [(word, why)] if word == "To" && why.contains("has no wires drawn on this page")), "{off:?}");
-    let n = r.h.s.log.len();
-    let _ = r.h.s.input(Input::Keyword("To".into()));
-    assert!(log_since(&r.h, n).contains("has no wires drawn on this page"), "asked for all the same, it is refused with the same words");
-    assert!(prompt(&r.h).starts_with("Does it leave here"), "{}", prompt(&r.h));
-    r.h.s.cmdline("f").unwrap();
+    assert_eq!(prompt(&r.h), "Click a wire, a cable or a free place, or type a cable or a name or [-C01/TwoEnds/From/List] <-C01>:");
+    // The cable by its tag: it can only arrive on a page it is not drawn on, so it does whatever the choice says, and its ends that wait are offered.
+    r.h.s.cmdline("-C01").unwrap();
     let asked = r.h.s.current_prompt().unwrap();
     assert_eq!(asked.message, "Which end is it linked to?");
     assert_eq!(asked.choices, ["2/F1  page 1 \"Supply\"".replace("2/F1", "1/F2"), "None yet".into()]);
+    r.h.s.cancel();
+    r.h.s.start("addreference").unwrap();
     r.h.s.input(Input::Enter).unwrap();
     assert_eq!(prompt(&r.h), "Specify reference point or [Undo]:");
     click(&mut r.h, 20.0, 5.0);
@@ -787,9 +778,17 @@ fn hostile_input_is_refused_in_words() {
     let w0 = r.w[0].hex();
     let many: Vec<String> = (0..10_001).map(|i| format!("{i:032x}")).collect();
     let rows: Vec<(&str, Value, &str)> = vec![
-        ("addreference", json!({"direction": "to", "at": [0, 0]}), "give `cable` for a cable's reference, or `name` for a wire's, one of them"),
+        ("addreference", json!({"direction": "from", "at": [0, 0], "toward": [1, 0]}), "are of a cable's reference"),
+        ("addreference", json!({"direction": "to", "at": [0, 0], "description": "two\nlines"}), "A description is one line"),
+        ("addreference", json!({"direction": "to", "at": [0, 0], "link": "00000000000000000000000000000001"}), "No such reference"),
+        (
+            "addreference",
+            json!({"direction": "to", "at": [0, 0], "other": {"at": [5, 0]}, "link": "00000000000000000000000000000001"}),
+            "leave out `link`",
+        ),
+        ("addreference", json!({"direction": "to", "at": [0, 0], "page": "00000000000000000000000000000001"}), "page view not found"),
         ("addreference", json!({"cable": c1, "at": [0, 0]}), "`direction` (one of \"to\", \"from\") is required"),
-        ("addreference", json!({"cable": c1, "name": "24V", "direction": "to", "at": [0, 0]}), "one of them"),
+        ("addreference", json!({"cable": c1, "name": "24V", "direction": "to", "at": [0, 0]}), "are of a wire's reference"),
         ("addreference", json!({"name": "24V", "link": "auto", "direction": "to", "at": [0, 0]}), "are of a cable's reference"),
         ("addreference", json!({"cable": "zz", "direction": "to", "at": [0, 0]}), "No cable \"zz\""),
         ("addreference", json!({"cable": "00000000000000000000000000000001", "direction": "to", "at": [0, 0]}), "No such cable."),
@@ -819,10 +818,10 @@ fn hostile_input_is_refused_in_words() {
         ("cablegoto", json!({"reference": w0}), "No such reference."),
         ("cablereferences", json!({"cable": "nope"}), "No cable \"nope\""),
         ("cablereferences", json!({"cable": "00000000000000000000000000000001"}), "No such cable."),
-        ("renamepage", json!({"page": page, "title": ""}), "`title` must be a non-empty string of at most 200 characters"),
-        ("renamepage", json!({"page": page, "title": "   "}), "`title` must be a non-empty string"),
-        ("renamepage", json!({"page": page, "title": "x".repeat(10_000)}), "`title` must be a non-empty string"),
-        ("renamepage", json!({"page": page, "title": "a\u{7}b"}), "`title` must be a non-empty string"),
+        ("renamepage", json!({"page": page, "title": ""}), "A page's description (`title`) is 1 to 200 characters on one line"),
+        ("renamepage", json!({"page": page, "title": "   "}), "A page's description (`title`) is 1 to 200 characters on one line"),
+        ("renamepage", json!({"page": page, "title": "x".repeat(10_000)}), "A page's description (`title`) is 1 to 200 characters on one line"),
+        ("renamepage", json!({"page": page, "title": "a\u{7}b"}), "A page's description (`title`) is 1 to 200 characters on one line"),
         ("renamepage", json!({"page": page, "title": 5}), "`title` must be text"),
         ("renamepage", json!({"page": "00000000000000000000000000000001", "title": "x"}), "No such page."),
         ("renamepage", json!({"title": "x"}), "`page` (hex id) is required"),
@@ -2224,8 +2223,6 @@ fn escape_and_undo_steps_of_the_interactive_forms_write_nothing() {
     for end in [Input::Cancel, Input::Enter] {
         r.h.s.start("addreference").unwrap();
         r.h.s.input(Input::Enter).unwrap();
-        r.h.s.cmdline("From").unwrap();
-        r.h.s.input(Input::Enter).unwrap();
         assert_eq!(prompt(&r.h), "Specify reference point or [Undo]:");
         click(&mut r.h, 20.0, 5.0);
         assert!(prompt(&r.h).starts_with("Specify direction and length"), "{}", prompt(&r.h));
@@ -2243,6 +2240,7 @@ fn escape_and_undo_steps_of_the_interactive_forms_write_nothing() {
     }
     r.h.activate(r.supply);
     r.h.s.start("addreference").unwrap();
+    r.h.s.cmdline("TwoEnds").unwrap();
     click(&mut r.h, 30.0, 7.5);
     let _ = r.h.s.input(Input::Cancel);
     assert!(r.h.s.running.is_none());

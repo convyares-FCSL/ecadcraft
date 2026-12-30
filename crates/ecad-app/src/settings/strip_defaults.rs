@@ -37,7 +37,7 @@ pub const PART: &str = "ecad.strip_defaults.part";
 /// The jumper bar length's entry and the markers per card's: followed by `.bar_length` or `.marker_card`.
 pub const SIZE: &str = "ecad.strip_defaults.size";
 
-/// The part fields shown, each with its entry's least width.
+/// The part fields shown, each with its entry's width where there is room for all.
 const FIELDS: [(PartField, f32); 7] = [
     (PartField::Manufacturer, 90.0),
     (PartField::ManufacturerPartNo, 100.0),
@@ -157,6 +157,7 @@ fn field_name(names: &Names, f: PartField) -> String {
         PartField::Link => return crate::text::label(ecad_model::objects::parts::LINK).to_string(),
         PartField::OnBom => return tr!("workspace.detail.include_in_bom").to_string(),
         PartField::StockLength => return tr!("workspace.detail.stock_length").to_string(),
+        PartField::WireSizes => return crate::text::label(ecad_model::objects::parts::WIRE_SIZES).to_string(),
     };
     crate::reports::report::field_name(names, field)
 }
@@ -171,6 +172,7 @@ fn field_of(line: &PartLine, f: PartField) -> String {
         PartField::Link => line.link(),
         PartField::Description => line.description.as_ref().map(|d| d.as_str()),
         PartField::PackSize => return line.pack_size.to_string(),
+        PartField::WireSizes => return line.wire_sizes.map(|r| r.to_string()).unwrap_or_default(),
         PartField::Qty => return line.qty.map(|q| q.to_string()).unwrap_or_default(),
         PartField::Unit | PartField::OnBom | PartField::StockLength => None,
     };
@@ -201,6 +203,7 @@ fn part_params(owner: Owner, slot: Slot, key: &str, v: &str) -> StrippartParams 
         "link" => p.link = value,
         "qty" => p.qty = Some(value.flatten().map(TextOrNumber::Text)),
         "pack_size" => p.pack_size = value,
+        "wire_sizes" => p.wire_sizes = value,
         "on_bom" => p.on_bom = Some(Word::parse(v)),
         _ => p.description = value,
     }
@@ -252,19 +255,26 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
         |ui| note(ui, tr!("settings.strip_defaults.strip_parts_note")),
         |ui| {
             let consumable = tr!("workspace.detail.consumable");
-            // Each column is as wide as its heading or its entry; the text entries share what room is left.
+            // Each column is as wide as its heading or its entry. The text entries share what room is left, and where there
+            // is too little they give up what they have over their headings.
             let heading = |ui: &egui::Ui, text: &str| {
                 let font = egui::TextStyle::Small.resolve(ui.style());
                 ui.painter().layout_no_wrap(text.to_string(), font, egui::Color32::PLACEHOLDER).size().x
             };
             let mut fields = FIELDS.map(|(f, w)| (f, w, field_name(&snap.names, f)));
             let mut room = ui.available_width() - ITEM_W - heading(ui, consumable) - space::M * (FIELDS.len() + 1) as f32;
-            for (_, w, name) in &mut fields {
-                *w = w.max(heading(ui, name));
+            let mut spare = 0.0;
+            let is_text = |f: PartField| !matches!(f, PartField::Qty | PartField::PackSize);
+            for (f, w, name) in &mut fields {
+                let least = heading(ui, name);
+                *w = w.max(least);
                 room -= *w;
+                spare += if is_text(*f) { *w - least } else { 0.0 };
             }
-            let grown = fields.iter_mut().filter(|(f, ..)| !matches!(f, PartField::Qty | PartField::PackSize));
-            grown.for_each(|(_, w, _)| *w += (room / 5.0).clamp(0.0, GROWS));
+            let given_up = if spare > 0.0 { (-room / spare).clamp(0.0, 1.0) } else { 0.0 };
+            for (_, w, name) in fields.iter_mut().filter(|(f, ..)| is_text(*f)) {
+                *w += (room / 5.0).clamp(0.0, GROWS) - (*w - heading(ui, name)) * given_up;
+            }
             egui::Grid::new("ecad.strip_defaults.parts").num_columns(2 + FIELDS.len()).spacing([space::M, space::S]).show(ui, |ui| {
                 ui.allocate_exact_size(egui::vec2(ITEM_W, 0.0), egui::Sense::hover());
                 let small = |text: String| egui::RichText::new(text).small().color(ecad_widgets::color(s.text_2));

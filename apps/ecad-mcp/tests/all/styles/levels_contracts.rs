@@ -50,11 +50,11 @@ fn multi_level_terminal_block_commands_through_execute() {
     }
     // Levels by fence: L across the first three wires, N across the next three.
     let l = c.exec("terminalblocks", json!({"type": "LNPE", "level": "L", "from": [0, 20], "to": [40, 20]}));
-    assert_eq!(last_by_agent(&mut c).0, "Place terminal level");
+    assert_eq!(last_by_agent(&mut c).0, "Place terminal level: -X01");
     let strip = hex(&l, "strip");
     c.exec("terminalblocks", json!({"strip": strip, "type": "LNPE", "level": "N", "from": [0, 120], "to": [40, 120]}));
     let (label, ops) = last_by_agent(&mut c);
-    assert_eq!(label, "Place terminal level");
+    assert_eq!(label, "Place terminal level: -X01");
     assert!(
         ops.iter()
             .any(|o| matches!(o, Op::AddConnectionPoint { connection_point, .. } if connection_point.key.as_ref().map(ToString::to_string).as_deref() == Some(".2.1"))),
@@ -63,7 +63,7 @@ fn multi_level_terminal_block_commands_through_execute() {
     // A level starter placed on its own joins the strip at the next free position.
     let p = c.exec("place", json!({"symbol": "terminal_block_lnpe.3", "at": [200, 200], "device": strip}));
     assert_eq!(p["position"], "1", "{p}");
-    assert_eq!(last_by_agent(&mut c).0, "Place terminal level");
+    assert_eq!(last_by_agent(&mut c).0, "Place terminal level: -X01");
     // Labels.
     let t = hex(&l["connection_points"][0], "connection_point");
     let r: TerminalblocklabelReply = as_reply(c.exec("terminalblocklabel", json!({"connection_point": t, "text": "1L"})));

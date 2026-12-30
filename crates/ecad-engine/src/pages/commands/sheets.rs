@@ -248,8 +248,8 @@ impl Command for Issuerevision {
             // recorded as ONE transaction: one history entry, one undo, nothing to take back.
             let (finalise, note) = crate::releases::release::numbering_seam::plan_before_issue_of(p, params.provisional.map(ecad_model::Word::word))?;
             let IssuePlan { ops, rev, date, head, .. } = plan_issue_of(p, &finalise, &f)?;
-            let label = format!("Issue Rev {rev}");
             let all: Vec<Op> = finalise.into_iter().chain(ops).collect();
+            let label = revisions::issue_words(&rev, &all);
             p.apply_edit(pg, Issuerevision::ID, &label, all)?;
             let transaction = p.ledger.head();
             let message = match &note {

@@ -24,7 +24,7 @@ pub(super) fn pick(h: &mut H, id: &str, name: &str) {
 }
 
 #[test]
-fn an_accessorys_type_is_chosen_in_both_panels_and_a_name_of_ones_own_is_saved() {
+fn an_accessorys_type_is_chosen_in_draw_and_in_devices_and_a_name_of_ones_own_is_saved() {
     let (_tmp, mut h, _) = demo("part-types");
     let k = k01_in_draw(&mut h);
     run(&mut h, "partline", json!({"device": k.hex(), "add": [{"manufacturer_part_no": "AB-1NO"}, {"manufacturer_part_no": "BR-24"}]}));
@@ -47,21 +47,17 @@ fn an_accessorys_type_is_chosen_in_both_panels_and_a_name_of_ones_own_is_saved()
     h.run_steps(5);
     assert!(!has_key(&h, "ecad.inspector.part.2.type.name"), "it is on the list now");
 
-    // The other panel shows the same, and offers the saved name.
+    // Devices shows the same, and offers the saved name.
     in_devices(&mut h, k);
-    assert!(h.query_by_id("ecad.project.detail.part.0.type").is_some());
-    h.get_by_id("ecad.project.detail.part").click();
-    h.run_steps(4);
-    h.get_by_label("Contact block \u{b7} AB-1NO").click();
-    h.run_steps(4);
-    pick(&mut h, "ecad.project.detail.part.1.type", "Brake");
+    super::part_lines::part(&mut h, 1);
+    pick(&mut h, "ecad.inspector.part.1.type", "Brake");
     assert_eq!(stored(&mut h, 1).as_deref(), Some("custom:Brake"));
     // Renamed on the list, it reads so on the panel that is open.
     run(&mut h, "setstyle", json!({"catalogue": "parttype", "name": "Brake", "rename": "Holding brake"}));
     h.run_steps(4);
-    let shown = h.get_by_id("ecad.project.detail.part.1.type").accesskit_node().value();
+    let shown = h.get_by_id("ecad.inspector.part.1.type").accesskit_node().value();
     assert_eq!(shown.as_deref(), Some("Holding brake"));
-    pick(&mut h, "ecad.project.detail.part.1.type", "Accessory");
+    pick(&mut h, "ecad.inspector.part.1.type", "Accessory");
     assert_eq!(stored(&mut h, 1), None);
 }
 

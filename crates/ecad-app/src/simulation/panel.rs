@@ -62,7 +62,7 @@ enum Did {
 }
 
 impl App {
-    /// Draws the four cards where each sits.
+    /// Draws the four cards, and the agent's, where each sits.
     pub(crate) fn simulation_cards(&mut self, ui: &mut egui::Ui, slots: &Slots) {
         for card in Card::SIMULATION {
             let summary = self.card_says(card);
@@ -75,6 +75,8 @@ impl App {
         // The Text panel stands over what is selected.
         if self.shell.state.text_panel {
             crate::inspector::show(self, ui, slots);
+        } else {
+            crate::inspector::agent_card(self, ui, slots);
         }
     }
 
@@ -272,7 +274,8 @@ fn list_of(card: Card) -> Option<List> {
         | Card::Device
         | Card::Symbol
         | Card::Checks
-        | Card::SymbolLibrary => None,
+        | Card::SymbolLibrary
+        | Card::Agent => None,
     }
 }
 

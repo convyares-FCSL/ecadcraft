@@ -1,7 +1,6 @@
 {
   "en": {
     "cmd.mainsymbol": "Main Symbol",
-    "cmd.contactdescription": "Contact Description",
     "commands.actions.make_main_symbol": "Make main symbol",
     "checks.kind.additional_alone": "Additional main symbol without a main symbol",
     "properties.part.additional_main_symbol": "Additional main symbol",
@@ -27,7 +26,6 @@
   },
   "fr": {
     "cmd.mainsymbol": "Symbole principal",
-    "cmd.contactdescription": "Description du contact",
     "commands.actions.make_main_symbol": "Définir comme symbole principal",
     "checks.kind.additional_alone": "Symbole principal supplémentaire sans symbole principal",
     "properties.part.additional_main_symbol": "Symbole principal supplémentaire",
@@ -53,7 +51,6 @@
   },
   "de": {
     "cmd.mainsymbol": "Hauptsymbol",
-    "cmd.contactdescription": "Kontaktbeschreibung",
     "commands.actions.make_main_symbol": "Zum Hauptsymbol machen",
     "checks.kind.additional_alone": "Zusätzliches Hauptsymbol ohne Hauptsymbol",
     "properties.part.additional_main_symbol": "Zusätzliches Hauptsymbol",

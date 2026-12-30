@@ -51,7 +51,8 @@ fn the_data_holds_the_values_the_code_held() {
     use defaults::{connectors, plc, strip_pages, symbols, text, wires};
     let cases: &[(&ecad_model::registry::Entry, Value<'static>)] = &[
         (&ecad_drawing_style::defaults::text::FONT, Value::Text(ecad_drawing_style::defaults::text::SHEET_FONT)),
-        (&text::TAG_GAP, Value::Number(0.6)),
+        (&text::OFFSET, Value::Length(1.5)),
+        (&text::LABEL_GAP, Value::Number(0.6)),
         (&text::RUN_GAP, Value::Length(15.0)),
         (&wires::WIRING_LABEL_RULE, Value::Choice("net")),
         (&wires::WIRING_LABEL_MIN_LENGTH, Value::Length(0.0)),
@@ -65,7 +66,7 @@ fn the_data_holds_the_values_the_code_held() {
     }
     let text = &ecad_drawing_style::catalogues::text::CATALOGUE;
     let tag = text.builtins.iter().find(|b| b.id == "tag").map(|b| (b.value("height"), b.value("weight")));
-    assert_eq!(tag, Some((Some(Value::Length(2.0)), Some(Value::Choice("bold")))));
+    assert_eq!(tag, Some((Some(Value::Length(2.5)), Some(Value::Choice("bold")))));
     // The wire label style's height is the entry, one value in one place.
     let wl = text.builtins.iter().find(|b| b.id == "wire_label").and_then(|b| b.value("height"));
     assert_eq!(wl, Some(ecad_drawing_style::defaults::text::WIRE_LABEL_HEIGHT.builtin()));

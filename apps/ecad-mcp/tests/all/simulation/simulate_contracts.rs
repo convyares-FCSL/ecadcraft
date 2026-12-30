@@ -365,7 +365,7 @@ fn a_line_that_could_be_fed_in_two_ways_is_told() {
             r.as_object_mut().unwrap().retain(|_, v| !v.is_null());
             r["prefix"] = r.get("prefix").cloned().unwrap_or_else(|| json!(""));
             if r["name"] == json!("24V") || r["name"] == json!("24V_B") {
-                (r["supply"], r["kind"], r["follows_incoming"]) = (json!("24 V DC"), json!("line"), json!(false));
+                (r["supply"], r["kind"], r["follows_incoming"]) = (json!("24 V DC"), json!("dc_plus"), json!(false));
             }
             if let Some(tag) = fed_by.filter(|_| r["name"] == json!("24V_B")) {
                 r["fed_by"] = json!(tag);

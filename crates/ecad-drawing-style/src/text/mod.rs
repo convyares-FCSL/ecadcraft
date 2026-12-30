@@ -11,7 +11,7 @@
 use ecad_model::{Document, StyleRef};
 
 use crate::defaults::text as d;
-use ecad_model::look::{OwnStyle, RunRule, Shown, TextColour, TextKind, TextStyle, TextTarget};
+use ecad_model::look::{OwnStyle, RunRule, Shown, ShownPlace, SmallLines, TextColour, TextKind, TextSet, TextStyle, TextTarget};
 use ecad_model::objects::styles::text::Weight;
 use ecad_model::registry::{Entry, Scope};
 
@@ -80,6 +80,32 @@ pub fn show_entry(kind: TextKind) -> Option<&'static Entry> {
     }
 }
 
+/// The registry entry of whether `text` is shown.
+pub fn shown_entry(text: ecad_model::look::ShownText) -> &'static Entry {
+    use ecad_model::look::ShownText as S;
+    match text {
+        S::Tag => &d::TAG_SHOW,
+        S::Description => &d::DESCRIPTION_SHOW,
+        S::Reference => &d::REFERENCE_SHOW,
+        S::Manufacturer => &d::MANUFACTURER_SHOW,
+        S::ManufacturerPartNo => &d::PART_NUMBER_SHOW,
+        S::DeviceLocation => &d::DEVICE_LOCATION_SHOW,
+        S::Function => &d::FUNCTION_SHOW,
+        S::User1 => &d::USER_1_SHOW,
+        S::User2 => &d::USER_2_SHOW,
+        S::User3 => &d::USER_3_SHOW,
+        S::User4 => &d::USER_4_SHOW,
+        S::User5 => &d::USER_5_SHOW,
+        S::PointLabel => &d::POINT_LABEL_SHOW,
+        S::ContinuationName => &d::CONTINUATION_NAME_SHOW,
+        S::LocationLabel => &d::LOCATION_SHOW,
+        S::WireLabel => &d::WIRE_LABEL_SHOW,
+        S::TableHeader => &d::TABLE_HEADER_SHOW,
+        S::ChannelNumber => &d::CHANNEL_NUMBER_SHOW,
+        S::CableLength => &d::CABLE_LENGTH_SHOW,
+    }
+}
+
 /// The style of `kind` in this project: its text style (the project's `text.<kind>.style`, else
 /// the standard's, else the kind's built-in style) and that style's fields. The
 /// wire label's height is `settings.wiring.label_height`. Never fails; a hostile stored
@@ -93,7 +119,7 @@ pub fn show_entry(kind: TextKind) -> Option<&'static Entry> {
 /// use ecad_model::objects::styles::text::Weight;
 /// let doc = ecad_model::Document::default();
 /// let tag = text_style(&doc, TextKind::Tag);
-/// assert_eq!((tag.height, tag.weight, tag.style_name), (2.0, Weight::Bold, "ECAD-BOLD"));
+/// assert_eq!((tag.height, tag.weight, tag.style_name), (2.5, Weight::Bold, "ECAD-BOLD"));
 /// ```
 pub fn text_style(doc: &Document, kind: TextKind) -> TextStyle {
     text_style_at(doc, kind, Scope::project())
@@ -212,6 +238,7 @@ const KIND_STYLES: [(&str, &str); TextKind::ALL.len()] = [
     ("ECAD-CHANNEL-NUMBER", "ECAD-CHANNEL-NUMBER-BOLD"),
     ("ECAD-TERMINAL-TEXT", "ECAD-TERMINAL-TEXT-BOLD"),
     ("ECAD-CABLE-LENGTH", "ECAD-CABLE-LENGTH-BOLD"),
+    ("ECAD-PANEL-TAG", "ECAD-PANEL-TAG-BOLD"),
 ];
 
 /// The style a kind with its own font names, for `weight`.
@@ -241,14 +268,30 @@ pub(crate) fn kind_font(doc: &Document, kind: TextKind) -> Option<&str> {
     (!f.eq_ignore_ascii_case(project)).then_some(f)
 }
 
+/// Whether what `r` was read from is `target`'s own: the symbol, or its device. A symbol on the dotted line shows no text for
+/// what its page or the project says, as its other symbol says it already.
+fn holds(target: TextTarget, r: &ecad_model::registry::Resolved<'_>) -> bool {
+    use ecad_model::registry::Source;
+    target.set != TextSet::Linked || matches!(r.from, Source::Symbol | Source::Object)
+}
+
 /// Whether a text of `kind` on `target` is shown: the narrowest level that has a
-/// value wins (symbol, device or conductor, page, project); then, for a tag with a run rule, the
-/// project's `text.tag.show.strip` / `.plc`; then the built-in. `First` is only ever returned for
-/// a tag. Kinds with no visibility entry are always `On`. Never fails.
+/// value wins (symbol, device or conductor, page, project; for a symbol on the dotted line the first two); then what its
+/// symbol starts with ([`TextSet`]); then, for a
+/// tag with a run rule, the project's `text.tag.show.strip` / `.plc`, and for a description with one once per run; then
+/// the built-in. Kinds with no visibility entry are always `On`. Never fails.
 pub(crate) fn text_shown(doc: &Document, target: TextTarget, kind: TextKind) -> Shown {
     let Some(entry) = crate::text::show_entry(kind) else { return Shown::On };
     let r = ecad_model::registry::resolve(doc, entry, target.scope());
-    if r.from == ecad_model::registry::Source::Builtin && kind == TextKind::Tag {
+    let unsaid = r.from == ecad_model::registry::Source::Builtin;
+    if !holds(target, &r) && matches!(kind, TextKind::Tag | TextKind::Description | TextKind::Reference) {
+        return Shown::Off;
+    }
+    let shown = <Shown as ecad_model::Word>::parse(r.word()).unwrap_or_default();
+    if unsaid && kind == TextKind::Description && target.run != RunRule::None && shown == Shown::On {
+        return Shown::First;
+    }
+    if unsaid && kind == TextKind::Tag {
         let rule = match target.run {
             RunRule::None => None,
             RunRule::Strip => Some(&d::TAG_SHOW_STRIP),
@@ -258,7 +301,34 @@ pub(crate) fn text_shown(doc: &Document, target: TextTarget, kind: TextKind) -> 
             return <Shown as ecad_model::Word>::parse(ecad_model::registry::resolve(doc, rule, Scope::project()).word()).unwrap_or_default();
         }
     }
-    <Shown as ecad_model::Word>::parse(r.word()).unwrap_or_default()
+    shown
+}
+
+/// Which small lines the symbol `target` shows: for each, the narrowest level that has a value wins (symbol, device, page,
+/// project; for a symbol on the dotted line the first two); with none, a contact with a coil to point to, a symbol on the dotted line and one that is not the `first` of
+/// its run show none, and any other symbol the built-in.
+pub(crate) fn small_lines(doc: &Document, target: TextTarget, first: bool) -> SmallLines {
+    let starts_with_none = target.set != TextSet::Full || (target.run != RunRule::None && !first);
+    let said = |entry: &'static Entry| {
+        let r = ecad_model::registry::resolve(doc, entry, target.scope());
+        (!starts_with_none || (r.from != ecad_model::registry::Source::Builtin && holds(target, &r))).then_some(r)
+    };
+    let flag = |entry| said(entry).is_some_and(|r| r.flag());
+    SmallLines {
+        manufacturer: flag(&d::MANUFACTURER_SHOW),
+        part_number: flag(&d::PART_NUMBER_SHOW),
+        location: place_shown(doc, target, first, &d::DEVICE_LOCATION_SHOW),
+        function: place_shown(doc, target, first, &d::FUNCTION_SHOW),
+        user: [&d::USER_1_SHOW, &d::USER_2_SHOW, &d::USER_3_SHOW, &d::USER_4_SHOW, &d::USER_5_SHOW].map(flag),
+    }
+}
+
+/// Whether the symbol `target` shows its device's location, or its function (`entry`). A contact follows the same rule as
+/// its coil: a place that differs from its page's is said on both.
+fn place_shown(doc: &Document, target: TextTarget, first: bool, entry: &'static Entry) -> ShownPlace {
+    let r = ecad_model::registry::resolve(doc, entry, target.scope());
+    let none = !holds(target, &r) || (target.run != RunRule::None && !first && r.from == ecad_model::registry::Source::Builtin);
+    if none { ShownPlace::No } else { r.choice().unwrap_or_default() }
 }
 
 // ---------------------------------------------------------------- Fonts
@@ -280,8 +350,8 @@ mod tests {
     use ecad_model::{Device, DeviceId, LengthUnit, Page, PageId, Representation, RepresentationId};
 
     /// The built-in table, written out here so a reader and its entry cannot drift.
-    const TABLE: [(TextKind, f64, Weight); 26] = [
-        (TextKind::Tag, 2.0, Weight::Bold),
+    const TABLE: [(TextKind, f64, Weight); 27] = [
+        (TextKind::Tag, 2.5, Weight::Bold),
         (TextKind::PointLabel, 1.8, Weight::Regular),
         (TextKind::Description, 2.0, Weight::Regular),
         (TextKind::ManufacturerPartNo, 1.5, Weight::Regular),
@@ -307,6 +377,7 @@ mod tests {
         (TextKind::ChannelNumber, 1.8, Weight::Regular),
         (TextKind::TerminalText, 1.2, Weight::Regular),
         (TextKind::CableLength, 1.5, Weight::Regular),
+        (TextKind::PanelTag, 2.0, Weight::Bold),
     ];
 
     #[test]
@@ -333,7 +404,7 @@ mod tests {
             doc.edit_parts(|parts| {
                 parts.styles.entry(ecad_model::StyleCatalogue::Text).or_default().insert(TextKind::Tag.builtin_style(), rec);
             });
-            let want = TextStyle { height: 2.0, weight: Weight::Bold, style_name: STYLE_BOLD, colour: None };
+            let want = TextStyle { height: 2.5, weight: Weight::Bold, style_name: STYLE_BOLD, colour: None };
             assert_eq!(text_style(&doc, TextKind::Tag), want, "{bad:?}");
         }
     }
@@ -348,7 +419,7 @@ mod tests {
         doc.edit_parts(|parts| {
             parts.display.insert("text.tag.weight".into(), "regular".into());
         });
-        assert_eq!(text_style(&doc, TextKind::Tag), TextStyle { height: 2.0, weight: Weight::Bold, style_name: STYLE_BOLD, colour: None });
+        assert_eq!(text_style(&doc, TextKind::Tag), TextStyle { height: 2.5, weight: Weight::Bold, style_name: STYLE_BOLD, colour: None });
     }
 
     #[test]
@@ -408,7 +479,7 @@ mod tests {
         assert_eq!(plain.page, Some(page));
         assert_eq!(text_shown(&doc, plain, TextKind::Tag), Shown::On);
         assert_eq!(text_shown(&doc, strip, TextKind::Tag), Shown::First);
-        assert_eq!(text_shown(&doc, plain, TextKind::Description), Shown::Off);
+        assert_eq!(text_shown(&doc, plain, TextKind::Description), Shown::On);
         assert_eq!(text_shown(&doc, plain, TextKind::ContinuationName), Shown::On);
         assert_eq!(text_shown(&doc, plain, TextKind::Grid), Shown::On);
         // A project-wide tag rule overrides the run rule; `first` is refused for other kinds.
@@ -419,7 +490,7 @@ mod tests {
             parts.display.insert("text.description.show".into(), "first".into());
         });
         assert_eq!(text_shown(&doc, strip, TextKind::Tag), Shown::Off);
-        assert_eq!(text_shown(&doc, plain, TextKind::Description), Shown::Off);
+        assert_eq!(text_shown(&doc, plain, TextKind::Description), Shown::On);
         doc.edit_parts(|parts| {
             parts.pages.get_mut(&page).map(|p| p.display.insert("text.tag.show".into(), "yes".into()));
         });

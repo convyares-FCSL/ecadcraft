@@ -5,6 +5,8 @@
 //! - Of the lines left, one is a supply of its own when no other leads to it more surely than it leads to that: to a net where nothing else
 //!   comes in before one where something does, and the way round a contact is drawn before the other. Only of those that are alike is
 //!   the one drawn first taken. What it leads to is led to, and so on.
+//! - A control or a safety potential is never a supply of its own. When all others are told apart, one that a contact could lead to and was
+//!   not taken to is led to by that contact. One that nothing at all leads to is left, and leads to nothing.
 //! - What leads on from a line that is led to begins at every other place its name is drawn again.
 //!
 //! [`Leads`]: super::super::leads::Leads
@@ -26,6 +28,9 @@ struct Reach {
     refused: BTreeMap<NetKey, Part>,
 }
 
+/// Of each line, the nets a contact could lead to and was not taken to.
+type Refused = Vec<(Option<PotentialId>, BTreeMap<NetKey, Part>)>;
+
 /// Which of several lines are a supply of their own before others.
 #[derive(Default)]
 struct InOrder {
@@ -38,8 +43,10 @@ struct InOrder {
 impl InOrder {
     /// The place of the first of those that are `left`.
     fn next(&self, left: &[OwnLine<'_>]) -> Option<usize> {
-        let is_led = |own: &OwnLine<'_>| self.led_by.get(&own.line.id).is_some_and(|by| left.iter().any(|other| by.contains(&other.line.id)));
-        let first = left.iter().enumerate().min_by_key(|(_, own)| (is_led(own), self.rank.get(&own.line.id)))?;
+        let leads = |other: &OwnLine<'_>, by: &BTreeSet<PotentialId>| can_come_in(other.line) && by.contains(&other.line.id);
+        let is_led = |own: &OwnLine<'_>| self.led_by.get(&own.line.id).is_some_and(|by| left.iter().any(|other| leads(other, by)));
+        let first =
+            left.iter().enumerate().filter(|(_, own)| can_come_in(own.line)).min_by_key(|(_, own)| (is_led(own), self.rank.get(&own.line.id)))?;
         Some(first.0)
     }
 }
@@ -56,9 +63,8 @@ impl Potentials<'_, '_> {
     pub(super) fn led_to(&self, makes_dc: &BTreeMap<NetKey, bool>) -> LedTo {
         let mut out = LedTo::default();
         let mut reached: BTreeMap<NetKey, Arrival> = BTreeMap::new();
-        // Of each line, what a contact could lead to and was not taken to.
-        let mut refused: Vec<(Option<PotentialId>, BTreeMap<NetKey, Part>)> = Vec::new();
-        let mut go = |of: Option<PotentialId>, reach: Reach, reached: &mut BTreeMap<NetKey, Arrival>| {
+        let mut refused: Refused = Vec::new();
+        let go = |of: Option<PotentialId>, reach: Reach, reached: &mut BTreeMap<NetKey, Arrival>, refused: &mut Refused| {
             for (n, how) in reach.to {
                 let was = reached.entry(n).or_insert(how);
                 if how.known && !was.known {
@@ -68,13 +74,13 @@ impl Potentials<'_, '_> {
             refused.push((of, reach.refused));
         };
         for n in self.made.iter().filter(|n| self.on(**n).is_none()) {
-            go(None, self.reach(&[*n], makes_dc.get(n).copied(), false), &mut reached);
+            go(None, self.reach(&[*n], makes_dc.get(n).copied(), false), &mut reached, &mut refused);
         }
         let is_made = |p: &PotentialDef| self.nets_of(p).iter().any(|n| self.made.contains(n));
-        let is_sure = |p: &PotentialDef| is_made(p) || p.follows_incoming || self.comes_in_by(p);
+        let is_sure = |p: &PotentialDef| is_made(p) || can_come_in(p) && (p.follows_incoming || self.comes_in_by(p));
         for p in self.table().iter().filter(|p| is_line(p) && is_sure(p)) {
             let dc = self.nets_of(p).iter().find_map(|n| makes_dc.get(n).copied());
-            go(Some(p.id), self.reach(self.nets_of(p), dc.or(p.supply.map(is_dc)), false), &mut reached);
+            go(Some(p.id), self.reach(self.nets_of(p), dc.or(p.supply.map(is_dc)), false), &mut reached, &mut refused);
         }
         let mut left: Vec<OwnLine<'_>> = Vec::new();
         for line in self.table().iter().filter(|p| is_line(p) && !is_sure(p) && self.fed_by(p).is_none() && !self.nets_of(p).is_empty()) {
@@ -94,19 +100,31 @@ impl Potentials<'_, '_> {
                 let at: Vec<(NetKey, Arrival)> = heads.iter().filter_map(|n| Some((*n, *reached.get(n)?))).collect();
                 let comes_in_elsewhere = heads.iter().any(|n| !reached.contains_key(n) && self.leads.has_way_in(*n));
                 let unsure = at.iter().find(|(n, how)| !how.known && (self.leads.has_way_in(*n) || !how.along && comes_in_elsewhere));
-                if let Some((n, by)) = unsure.and_then(|(n, how)| Some((*n, how.by?))) {
+                if let Some((n, by)) = unsure.filter(|_| can_come_in(line)).and_then(|(n, how)| Some((*n, how.by?))) {
                     out.unsure.insert(line.id, Supposed { line: line.id, taken: TakenFor::LedTo, by, at: self.entry(n) });
                 }
                 out.lines.insert(line.id);
                 out.at.extend(at.iter().map(|(n, _)| *n));
                 // From where it was led to the way on is gone already.
                 let others: Vec<NetKey> = self.nets_of(line).iter().copied().filter(|n| !reached.contains_key(n)).collect();
-                go(Some(line.id), self.reach(&others, line.supply.map(is_dc), false), &mut reached);
+                go(Some(line.id), self.reach(&others, line.supply.map(is_dc), false), &mut reached, &mut refused);
                 continue;
             }
-            let Some(i) = first.next(&left) else { break };
+            let Some(i) = first.next(&left) else {
+                let could = |n: &NetKey| refused.iter().any(|(_, refused)| refused.contains_key(n));
+                let Some(i) = left.iter().position(|own| own.heads.iter().any(could)) else { break };
+                let OwnLine { line, heads } = left.remove(i);
+                out.lines.insert(line.id);
+                out.at.extend(heads.iter().copied().filter(could));
+                // The supplies are known by now: it has what comes from them, and is none for them.
+                let is_source = |n: &NetKey| self.on(*n).is_some_and(|p| sources.iter().any(|own| own.line.id == p.id));
+                let mut reach = self.reach(self.nets_of(line), line.supply.map(is_dc), false);
+                reach.refused.retain(|n, _| !is_source(n));
+                go(Some(line.id), reach, &mut reached, &mut refused);
+                continue;
+            };
             let own = left.remove(i);
-            go(Some(own.line.id), self.reach(self.nets_of(own.line), own.line.supply.map(is_dc), false), &mut reached);
+            go(Some(own.line.id), self.reach(self.nets_of(own.line), own.line.supply.map(is_dc), false), &mut reached, &mut refused);
             sources.push(own);
         }
         for OwnLine { line, heads } in &sources {
@@ -152,10 +170,12 @@ impl Potentials<'_, '_> {
     /// round it is drawn.
     fn reach(&self, from: &[NetKey], dc: Option<bool>, strict: bool) -> Reach {
         let mut refused: BTreeMap<NetKey, Part> = BTreeMap::new();
+        let plus = from.iter().find_map(|n| self.on(*n).and_then(is_plus));
         let may = |lead: &Lead| {
             let on = self.on(lead.to);
+            let other_side = on.and_then(is_plus).zip(plus).is_some_and(|(to, from)| to != from);
             let other_sort = on.and_then(|p| p.supply).zip(dc).is_some_and(|(s, dc)| is_dc(s) != dc);
-            if on.is_some_and(|p| !is_line(p)) || other_sort {
+            if on.is_some_and(|p| !is_line(p)) || other_sort || other_side {
                 return false;
             }
             let goes_on = if strict { lead.along } else { self.leads.goes_on(lead) };

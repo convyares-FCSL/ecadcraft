@@ -47,7 +47,7 @@ impl Stage {
         let deltas = Deltas::default();
         let mut app = rev3_app();
         app.shell.state.theme = Choice::One(theme);
-        app.shell.state.points = false;
+        app.shell.state.points_shown = false;
         let mut h = Harness::builder()
             .with_context_setup(crate::common::context)
             .with_size(vec2(1920.0, 1080.0))
@@ -80,7 +80,7 @@ impl Stage {
         let (shell, views) = (self.h.state().shell.state.to_stored(), self.h.state().shell.views.to_stored());
         self.h.state_mut().close_project();
         self.h.run_steps(2);
-        self.h.state_mut().simulation = Default::default();
+        *self.h.state_mut().simulation = Default::default();
         self.h.state_mut().shell.views = Default::default();
         self.h.state_mut().shell.load(Some(&shell), Some(&views));
         let demo = self.demo.clone();

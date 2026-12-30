@@ -77,6 +77,8 @@ pub type CoreLabel = crate::naming::text::Text<MAX_CORE_LABEL>;
 /// `colours`, when set, are the core's own; `None` takes them from the cable type by core order.
 /// `size`, when set, is the core's own cross-section, over the cable's offer and its cable type.
 /// `group` is the pair or triple the core belongs to in a grouped offer.
+/// `line` is the drawn line a core on a wire runs along: lines alike between two points each carry the core of their own, and a core
+/// goes with its line. `None` for a core put on its wire with no line named, and while `position` is the line itself.
 /// `purpose` and `position` are independent: a spare core may sit on a line, an in-use core may be
 /// unplaced.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -86,6 +88,9 @@ pub struct Core {
     pub colours: Option<crate::objects::wire::Colours>,
     pub purpose: Purpose,
     pub position: CorePosition,
+    /// The line it runs along, once it is on a wire.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line: Option<RouteId>,
     /// The core's named points on the cable's references: one connection
     /// point per reference end, positioned by that reference's representation. Every point listed
     /// here joins the others, so a line landing on one page's point and a line landing on the other
@@ -129,6 +134,7 @@ impl Core {
             colours: None,
             purpose: Purpose::InUse,
             position,
+            line: None,
             through: Vec::new(),
             size: None,
             group: None,
@@ -159,12 +165,23 @@ impl Core {
             return None;
         }
         let taken = self.label.is_some() && others.iter().any(|o| o.position == CorePosition::Unplaced && o.label == self.label);
-        (!taken).then(|| Core { position: CorePosition::Unplaced, ..self.clone() })
+        (!taken).then(|| Core { position: CorePosition::Unplaced, line: None, ..self.clone() })
     }
 
     /// The wire this core is, when it is one.
     pub fn wire(&self) -> Option<WireId> {
         self.position.wire()
+    }
+
+    /// The core at `position`, reached along line `along`.
+    #[must_use]
+    pub fn placed(self, position: CorePosition, along: Option<RouteId>) -> Core {
+        Core { position, line: along.filter(|_| position.wire().is_some()), ..self }
+    }
+
+    /// The line the core is drawn on: the one its wire runs along, or its own while it has no wire.
+    pub fn drawn_on(&self) -> Option<RouteId> {
+        self.line.or(self.route())
     }
 
     /// The route this core is on, when it has no wire yet.

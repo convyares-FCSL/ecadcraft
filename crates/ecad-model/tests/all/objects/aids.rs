@@ -7,7 +7,7 @@ use ecad_model::objects::aid::{Aid, Caption, ContinuationName, LocationBox};
 use ecad_model::{AidId, Author, Form, IdAllocator, Ledger, Op, Page, PageId, Representation, RepresentationId, Role, Subject};
 
 fn arrow(name: &str) -> Aid {
-    Aid::Continuation { name: Some(ContinuationName::new(name).unwrap()), caption: None, direction: None }
+    Aid::Continuation { name: Some(ContinuationName::new(name).unwrap()), caption: None, direction: None, link: None }
 }
 
 #[test]
@@ -41,8 +41,12 @@ fn aids_are_added_modified_removed_and_undone() {
     assert_eq!(l.document().aids().len(), 2);
     assert_eq!(l.document().representations_of(Subject::Aid(a)).count(), 1);
 
-    let captioned =
-        Aid::Continuation { name: Some(ContinuationName::new("24V").unwrap()), caption: Some(Caption::new("To the PSU").unwrap()), direction: None };
+    let captioned = Aid::Continuation {
+        name: Some(ContinuationName::new("24V").unwrap()),
+        caption: Some(Caption::new("To the PSU").unwrap()),
+        direction: None,
+        link: None,
+    };
     l.commit(Author::User, "caption", vec![Op::ModifyAid { id: a, before: arrow("24V"), after: captioned.clone() }]).unwrap();
     assert_eq!(l.document().aids().get(&a), Some(&captioned));
     // A stale `before` is refused.
@@ -70,11 +74,12 @@ fn an_aid_is_well_formed_and_read_strictly() {
     assert!(l.commit(Author::User, "bad", vec![Op::CreateAid { id: a, aid: Aid::Cloud(ecad_model::RevisionRow(0)) }]).is_err(), "rows count from 1");
 
     let cases: &[(&str, Aid)] = &[
-        (r#"{"continuation":{}}"#, Aid::Continuation { name: None, caption: None, direction: None }),
+        (r#"{"continuation":{}}"#, Aid::Continuation { name: None, caption: None, direction: None, link: None }),
         (r#"{"continuation":{"name":"24V"}}"#, arrow("24V")),
         (r#"{"box":{}}"#, Aid::Box(LocationBox::default())),
         (r#"{"box":{"panel_temperature":40.0}}"#, Aid::Box(LocationBox { panel_temperature: Some(Celsius(40.0)), ..LocationBox::default() })),
         (r#"{"cloud":3}"#, Aid::Cloud(ecad_model::RevisionRow(3))),
+        (r#"{"overview":{"node":"0000000000000000000000000000002a"}}"#, Aid::Overview(ecad_model::NodeOverview { node: ecad_model::DeviceId(0x2a) })),
     ];
     for (text, aid) in cases {
         assert_eq!(&serde_json::from_str::<Aid>(text).unwrap(), aid, "{text}");

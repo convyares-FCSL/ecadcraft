@@ -81,7 +81,7 @@ mod worst_line;
 
 use circuit::{
     BoxTemp, Context, Rating, Temp, box_temp, box_temps, cable_is_rated, evaluate, fmt_amps, fmt_percent, is_panel_wire, location_tag,
-    net_rates_wires, sheet, subjects, wire_is_rated,
+    net_rates_wires, subjects, wire_is_rated,
 };
 use protection::{Device, device_of};
 use std::collections::{BTreeMap, BTreeSet};
@@ -304,7 +304,7 @@ pub const VD_LIMIT: &str = "rating.vd_limit";
 pub enum Issue {
     /// Iz is below the current it is sized for.
     Under {
-        larger: Option<f64>,
+        larger: Option<ecad_model::objects::wire::WireSize>,
     },
     /// The panel or ambient is at or above θmax.
     TooHot {
@@ -329,6 +329,9 @@ pub enum Issue {
     NamedDevice(DeviceId, String),
     /// A subject with no rated current (counted project-wide; its row is the count's).
     NoData,
+    /// A wire with no rated current though its type gives amps: what the type leaves unsaid, the type and the wire's size
+    /// (counted project-wide, a row for each).
+    Unsaid(circuit::Unsaid, StyleRef, String),
     /// The basis is a rating table and none is chosen.
     NoTableChosen,
     /// The rating table says why it cannot give a value; the sentence starts with `{who}`.

@@ -404,7 +404,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
         }
         let picks = src.columns().iter().any(|c| c.id == col && c.kind == ColumnKind::Set(Editor::Pick));
         match src.cell(key, col) {
-            Cell::Colour(_, v) if picks => {
+            Cell::Colour(_, v) if picks && src.is_picked_here(key, col) => {
                 self.edit = Some(CellEdit::new(key, col, v));
                 self.refusal = None;
                 self.cursor_col = Some(col);
@@ -867,21 +867,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
                 egui::StrokeKind::Inside,
             );
         }
-        if words.is_empty() {
-            return;
-        }
-        let ink = color(if ok { s.text } else { s.warning });
-        egui::Area::new(self.id.with("drop")).order(egui::Order::Tooltip).interactable(false).fixed_pos(p + vec2(space::L, space::L)).show(
-            ui.ctx(),
-            |ui| {
-                let edge = Stroke::new(line::HAIRLINE_PX, color(s.line_strong));
-                egui::Frame::NONE.fill(color(s.raised)).stroke(edge).inner_margin(space::S).show(ui, |ui| {
-                    let g = cells::fitted(ui, &words, ui_type::SMALL, ink, 420.0);
-                    let (r, _) = ui.allocate_exact_size(g.size(), Sense::hover());
-                    ui.painter().galley(r.min, g, ink);
-                });
-            },
-        );
+        drop_words(ui, self.id, p, &words, ok);
     }
 
     fn body<S: TableSource<Key = K>>(&mut self, ui: &mut Ui, src: &S, focused: bool, now: f64, out: &mut Vec<TableEvent<K>>) {
@@ -1194,7 +1180,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
                                     }
                                     let at_cursor = focused && selected && self.selection.cursor() == Some(k) && self.cursor_col == Some(c.id);
                                     let id = self.id.with(("cell", k, c.id));
-                                    if c.kind == ColumnKind::Set(Editor::Pick) && matches!(cell, Cell::Colour(..)) {
+                                    if c.kind == ColumnKind::Set(Editor::Pick) && matches!(cell, Cell::Colour(..)) && src.is_picked_here(k, c.id) {
                                         cells::input_frame(ui, rect, at_cursor);
                                     }
                                     match cells::draw_with_id(ui, rect, &cell, c.align, at_cursor, id) {
@@ -1326,18 +1312,35 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
                     && let Some(c) = col.filter(|c| picks(*c))
                 {
                     self.start_edit(src, k, c);
-                } else if m.shift {
-                    self.selection.extend_to(k, &shown);
-                } else if m.command {
-                    self.selection.toggle(k);
                 } else {
-                    self.selection.click(k);
+                    self.selection.press(k, m, &shown);
                 }
                 self.cursor_col = col.or(self.cursor_col);
                 out.push(TableEvent::Selected(self.selection.in_order(&shown)));
             }
         }
     }
+}
+
+/// What letting go of a dragged row does, beside the pointer at `at`; when it does nothing (`ok` false), why. No words, nothing
+/// is shown. `list`: the list's id.
+pub fn drop_words(ui: &Ui, list: Id, at: egui::Pos2, words: &str, ok: bool) {
+    if words.is_empty() {
+        return;
+    }
+    let s = crate::SHELL;
+    let ink = color(if ok { s.text } else { s.warning });
+    egui::Area::new(list.with("drop")).order(egui::Order::Tooltip).interactable(false).fixed_pos(at + vec2(space::L, space::L)).show(
+        ui.ctx(),
+        |ui| {
+            let edge = Stroke::new(line::HAIRLINE_PX, color(s.line_strong));
+            egui::Frame::NONE.fill(color(s.raised)).stroke(edge).inner_margin(space::S).show(ui, |ui| {
+                let g = cells::fitted(ui, words, ui_type::SMALL, ink, 420.0);
+                let (r, _) = ui.allocate_exact_size(g.size(), Sense::hover());
+                ui.painter().galley(r.min, g, ink);
+            });
+        },
+    );
 }
 
 /// A group's heading in view: one line across the whole table.

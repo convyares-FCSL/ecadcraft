@@ -225,7 +225,9 @@ const LIST_GAP: f32 = 2.0;
 /// The words of the options listed, and how high a row is.
 fn option_words(app: &CadApp, p: &egui::Painter) -> Option<(Vec<Arc<Galley>>, f32)> {
     let ink = Colours::get().text;
-    let words: Vec<_> = app.cmd.options.as_ref()?.keywords.iter().map(|k| p.layout_no_wrap(k.clone(), theme::small(), ink)).collect();
+    let prompt = app.session.current_prompt()?;
+    let options = &app.cmd.options.as_ref()?.keywords;
+    let words: Vec<_> = options.iter().map(|k| p.layout_no_wrap(prompt.name_of(k).to_string(), theme::small(), ink)).collect();
     let row = words.iter().map(|g| g.size().y).fold(12.0, f32::max) + 6.0;
     Some((words, row))
 }

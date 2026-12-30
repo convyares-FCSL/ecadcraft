@@ -48,10 +48,10 @@ impl RefIndex {
                 idx.insert_connector(doc, *c);
             }
         }
-        // One group per continuation name, one pass over the name index.
-        let names: BTreeSet<&str> = doc.continuation_names().map(|(k, _)| k).collect();
-        for k in names {
-            if let Some((g, list)) = crate::continuations::group_named(doc, k) {
+        // One group per continuation name, and one per arrow or linked pair of them.
+        let joined: BTreeSet<_> = doc.aids().keys().filter_map(|a| crate::continuations::joined(doc, *a)).collect();
+        for by in &joined {
+            if let Some((g, list)) = crate::continuations::group_joined(doc, by) {
                 idx.insert_group(doc, g, list.into_iter().map(|r| (r, Class::Arrow)).collect());
             }
         }
@@ -104,11 +104,11 @@ impl RefIndex {
     /// Put group `g` back from `doc` (after [`RefIndex::remove`]): its members, classes and edges.
     /// O(group).
     fn make(&mut self, doc: &Document, g: Group) {
-        // A continuation group is made from its name; its key may have changed (the
+        // A continuation group is made from what joins it; its key may have changed (the
         // lowest arrow deleted or renamed), so it goes in under the key `doc` gives it.
         if let Group::Continuation(c) = g {
-            let Some(name) = crate::continuations::name_of(doc, c) else { return };
-            if let Some((key, list)) = crate::continuations::group_named(doc, &name) {
+            let Some(by) = crate::continuations::joined(doc, c) else { return };
+            if let Some((key, list)) = crate::continuations::group_joined(doc, &by) {
                 self.remove(key);
                 self.insert_group(doc, key, list.into_iter().map(|r| (r, Class::Arrow)).collect());
             }
@@ -221,11 +221,8 @@ impl RefIndex {
             Subject::Device(c) => {
                 out.insert(Group::Device(c));
             }
-            // A continuation's name group.
-            Subject::Aid(a) => {
-                let key = doc.aids().get(&a).and_then(ecad_model::Aid::continuation_name).map(|n| ecad_model::connectivity::name_key(n.as_str()));
-                out.extend(key.filter(|k| !k.is_empty()).and_then(|k| crate::continuations::group_key(doc, &k)));
-            }
+            // A continuation's group.
+            Subject::Aid(a) => out.extend(crate::continuations::joined(doc, a).and_then(|by| crate::continuations::group_key(doc, &by))),
             Subject::Wire(_) | Subject::Route(_) => {}
         };
         match effect {

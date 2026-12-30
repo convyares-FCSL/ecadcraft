@@ -172,7 +172,7 @@ fn a_short_is_still_to_be_read_once_it_is_over() {
     s.h.get_by_label("Nothing is wrong, on any page.");
 }
 
-/// Simulation has its own four cards in place of those about what is selected, and folding them leaves those as they were.
+/// Simulation has its own four cards in place of those about what is selected, over the agent's, and folding them leaves those as they were.
 #[test]
 fn the_cards_of_a_trial_are_the_shells_own() {
     let mut s = Stage::new(Theme::DARK);
@@ -183,13 +183,14 @@ fn the_cards_of_a_trial_are_the_shells_own() {
         let slots = s.h.state().shell.slots.expect("a frame was drawn");
         Card::ALL.into_iter().filter(|c| !c.is_navigation() && slots.card_heads[c.index()].is_positive()).collect::<Vec<Card>>()
     };
-    assert_eq!(heads(&s), Card::SIMULATION);
+    let own = |c: &[Card]| [c, &[Card::Agent]].concat();
+    assert_eq!(heads(&s), own(&Card::SIMULATION));
     s.act_none(Column::Right);
     assert!(Card::SIMULATION.into_iter().all(|c| !s.h.state().card_is_open(c)));
     assert!(s.h.state().card_is_open(Card::Page), "open in Draw still");
     s.h.state_mut().set_card_on(Card::Script, false);
     s.wait(1);
-    assert_eq!(heads(&s), [Card::Operate, Card::Watch, Card::Check]);
+    assert_eq!(heads(&s), own(&[Card::Operate, Card::Watch, Card::Check]));
 }
 
 impl Stage {

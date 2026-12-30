@@ -3,9 +3,10 @@
 
 use egui::{Pos2, Rect, Sense};
 
+use super::navigate::Ask;
 use super::press::{Opened, Press, Step, steps};
 use super::theme::Colours;
-use super::{CadApp, animation, cursor, framework, grips, paint, typing, value_entry, words_box};
+use super::{CadApp, cursor, framework, grips, paint, typing, value_entry, words_box};
 use crate::own::geom::Vec2;
 use crate::own::pick::pick;
 use crate::own::session::{Input, Prompt, View};
@@ -84,64 +85,28 @@ fn place(app: &mut CadApp, rect: Rect) -> Option<Xf> {
     Some(xf)
 }
 
-/// The wheel zooms at the pointer, a trackpad moves the page and pinches, and the middle button drags the page; pressed
-/// twice it shows all of it.
+/// Moves and zooms the page as the mouse asks ([`Mouse`](super::navigate::Mouse)).
 fn navigate(app: &mut CadApp, ui: &egui::Ui, xf: &Xf, pointer: &Pointer) {
     if (pointer.mods.shift, pointer.mods.ctrl) != (app.session.shift_down, app.session.ctrl_down) {
         ui.ctx().request_repaint();
     }
     app.session.shift_down = pointer.mods.shift;
     app.session.ctrl_down = pointer.mods.ctrl;
-    let opts = ui.ctx().options(|o| o.input_options);
     let animate = app.shows_animations();
-    let (wheel, scroll, pinch, focused, middle_pressed, middle_twice) = ui.input(|i| {
-        for event in &i.raw.events {
-            if let egui::Event::MouseWheel { unit, .. } = event {
-                app.canvas.scroll_pans = cfg!(target_os = "macos") && *unit == egui::MouseWheelUnit::Point;
+    for ask in app.canvas.mouse.asks(ui.ctx(), xf.rect.height(), pointer.inside, animate) {
+        let shown = match ask {
+            Ask::Pan(by) => {
+                pan(app, xf, by);
+                continue;
             }
-        }
-        (
-            animation::wheel_zoom(&i.raw.events, &opts, xf.rect.height()),
-            i.smooth_scroll_delta,
-            animation::zoom_delta(i, &opts, animate),
-            i.focused,
-            i.pointer.button_pressed(egui::PointerButton::Middle),
-            i.pointer.button_double_clicked(egui::PointerButton::Middle),
-        )
-    });
-    if let Some(at) = pointer.at.filter(|_| pointer.inside) {
-        if app.canvas.scroll_pans {
-            pan(app, xf, scroll);
-        } else if wheel != 0.0 {
-            let zoomed = app.session.zoom_about(wheel_factor(f64::from(wheel)), xf.to_world(at));
-            app.told(zoomed);
-        }
-        if (pinch - 1.0).abs() > 1e-4 {
-            let zoomed = app.session.zoom_about(f64::from(pinch), xf.to_world(at));
-            app.told(zoomed);
-        }
-    }
-    let drags = pointer.middle_down && focused && (app.canvas.pan_last.is_some() || (middle_pressed && pointer.inside));
-    let last = std::mem::replace(&mut app.canvas.pan_last, pointer.at.filter(|_| drags));
-    if let (Some(last), Some(at)) = (last, app.canvas.pan_last) {
-        pan(app, xf, at - last);
-    }
-    if middle_twice && pointer.inside {
-        let shown = app.session.zoom_extents();
+            Ask::Zoom { by, at } => app.session.zoom_about(by, xf.to_world(at)),
+            Ask::All => app.session.zoom_extents(),
+        };
         app.told(shown);
     }
 }
 
-/// How much nearer the page comes for `points` of the wheel.
-fn wheel_factor(points: f64) -> f64 {
-    let factor = (points / 300.0).clamp(-40.0, 40.0).exp();
-    if factor.is_finite() { factor } else { 1.0 }
-}
-
 fn pan(app: &mut CadApp, xf: &Xf, by: egui::Vec2) {
-    if by == egui::Vec2::ZERO {
-        return;
-    }
     if let Ok(st) = app.session.state_mut() {
         let view = st.view();
         st.set_view_quiet(View { center: view.center - xf.screen_delta_to_world(by), height: view.height });

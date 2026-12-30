@@ -179,12 +179,16 @@ gives no current`.
 
 **The rule.** One row for each potential, with how many of its nets are not joined to a source. They are taken as fed by the
 potential's **Fed by** device, or by the one source that gives this potential elsewhere. The row comes when there is neither, or when
-**Fed by** names a device that gives no supply.
+**Fed by** names a device that gives no supply. A net with only a breaker on it counts when a device that ECAD does not follow leads
+to it from a source, such as a safety relay drawn as a plain box: volts typed on the potential do not make it a source there. **Power**
+names the breaker under **no source reaches**, and the volt drop past it says **at least**.
 
-**What it leaves out.** Potentials left out of the checks.
+**What it leaves out.** Potentials left out of the checks. A breaker on a potential that nothing drawn leads to: the incoming supply is
+taken to come in there.
 
 **Fine.** `24V` on two pages with an arrow between them, or with one supply that gives it. **Not fine.** `24V` from -G01 and -G02, and
-a third page with no arrow: `24V: 1 net reaches no supply; set Fed by`.
+a third page with no arrow: `24V: 1 net reaches no supply; set Fed by`. The same for `24V-S`, 24 V DC with a blank **Fed by**, from
+-K10:14 to the breaker -Q05, with 24V drawn to -K10:13.
 
 **To put it right.** Draw the reference arrow, or set **Fed by**.
 
@@ -248,7 +252,7 @@ set them all.
 
 **Fine.** -G01 with L and N as supply side, + and - as outputs. **Not fine.** -G01 with a symbol of your own whose points have none.
 
-**To put it right.** Set **Side** in **Properties ▸ Symbol ▸ Connection points**, or in the symbol itself, so that every copy starts
+**To put it right.** Set **Side** in **Symbol properties ▸ Connection points**, or in the symbol itself, so that every copy starts
 with it ([Draw a new symbol](../library.md#draw-a-new-symbol)).
 
 **Settings.** None.

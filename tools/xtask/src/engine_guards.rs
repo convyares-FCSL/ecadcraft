@@ -82,7 +82,6 @@ const EXEMPT: &[(&str, &str)] = &[
 const ADAPTERS: &[(&str, &str, &str)] = &[
     ("crates/ecad-engine/src/styles/draw.rs", "text_width", "measures text with the canvas's fonts (EngineMetrics)"),
     ("crates/ecad-engine/src/references/draw/devices.rs", "table", "lays the contact table out with the canvas's fonts (EngineMetrics)"),
-    ("crates/ecad-engine/src/history/mod.rs", "group_span", "reads the local time zone"),
     ("crates/ecad-engine/src/project/mod.rs", "views_for", "builds the engine's own views"),
     ("crates/ecad-engine/src/title_blocks/dxf.rs", "block", "reads the DXF"),
     ("crates/ecad-engine/src/translate/mod.rs", "preview", "applies ops to the live ledger and rolls them back"),

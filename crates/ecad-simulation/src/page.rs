@@ -327,6 +327,9 @@ struct Stood {
     is_known: bool,
 }
 
+/// How far from its box a symbol is still pointed at where another's text lies over it: the line of a contact is the edge of its box.
+const EDGE_MM: f64 = 0.5;
+
 /// A page as it is drawn, ready to show a run.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Laid {
@@ -408,11 +411,24 @@ impl Laid {
         Some(of.map(|s| (s.far(at), s)).min_by(|a, b| a.0.total_cmp(&b.0))?.1.thing(at))
     }
 
+    /// What a click at `at` that takes something of symbol `rep` means: what that symbol draws nearest. Where only a text of it reaches into
+    /// another symbol, that other one; the texts of what stands inside a box are not the box's.
+    pub fn meant_at(&self, rep: RepresentationId, at: Pt) -> Option<Thing> {
+        let own = self.symbols.iter().find(|s| s.rep == rep)?.at;
+        let is_inside = |b: &Box2| b.holds(own.lo, 0.0) && b.holds(own.hi, 0.0);
+        let other = if own.holds(at, EDGE_MM) { None } else { self.smallest_at(at, EDGE_MM) };
+        let meant = other.filter(|s| !is_inside(&s.at)).map_or(rep, |s| s.rep);
+        self.part_of(meant, at)
+    }
+
+    fn smallest_at(&self, at: Pt, by: f64) -> Option<&Stood> {
+        let holds = self.symbols.iter().filter(|s| s.at.holds(at, by));
+        holds.min_by(|a, b| a.at.area().total_cmp(&b.at.area()))
+    }
+
     /// What the smallest symbol whose box holds `at` draws there.
     pub fn part_at(&self, at: Pt) -> Option<Thing> {
-        let holds = self.symbols.iter().filter(|s| s.at.holds(at, 0.0));
-        let smallest = holds.min_by(|a, b| a.at.area().total_cmp(&b.at.area()))?;
-        self.part_of(smallest.rep, at)
+        self.part_of(self.smallest_at(at, 0.0)?.rep, at)
     }
 
     /// The wire along line `route` at the place nearest to `at`: `usual` where that is one of several, and else the first of them.

@@ -4,9 +4,10 @@
 use crate::common::{op_record, read_op};
 use ecad_model::connectivity::supply::Supply;
 use ecad_model::document::project::ChecksLeftOut;
-use ecad_model::geometry::units::{Amps, Mm2, Volts};
+use ecad_model::geometry::units::{Amps, Volts};
 use ecad_model::objects::checks::{About, CheckKind, Finding, Ignore};
 use ecad_model::objects::fields::RuleLevel;
+use ecad_model::objects::wire::WireSize;
 use ecad_model::*;
 use serde_json::{Value, json};
 
@@ -66,16 +67,17 @@ fn what_a_release_left_out_is_on_its_revision() {
 fn a_potentials_choices_come_back_and_are_left_out_while_unset() {
     let before = ecad_model::ProjectSettings::default();
     let mut after = before.clone();
+    after.wiring.potentials.iter_mut().for_each(|p| p.smallest_size = None);
     let split = Supply::Ac1 { line_to_neutral: Volts(120.0), line_to_line: Some(Volts(240.0)), frequency: None };
     let p = after.wiring.potentials.iter_mut().find(|p| p.name.as_str() == "L1").unwrap();
     (p.supply, p.follows_incoming, p.checked) = (Some(split), true, false);
     let p = after.wiring.potentials.iter_mut().find(|p| p.name.as_str() == "L2").unwrap();
-    (p.supply, p.protected_at, p.minimum_size) = (Some(split), Some(Amps(32.0)), Some(Mm2(0.75)));
+    (p.supply, p.protected_at, p.smallest_size) = (Some(split), Some(Amps(32.0)), WireSize::parse("18 AWG"));
     let op = Op::SetProjectSettings { before, after };
     let v = op_record(&op);
     assert_eq!(decodes(&v), Some(op));
     let text = v.to_string();
-    for (word, times) in [("follows_incoming", 1), ("checked", 1), ("line_to_line", 2), ("protected_at", 1), ("minimum_size", 1)] {
+    for (word, times) in [("follows_incoming", 1), ("checked", 1), ("line_to_line", 2), ("protected_at", 1), ("smallest_size", 1)] {
         assert_eq!(text.matches(word).count(), times, "{word}: {text}");
     }
 }

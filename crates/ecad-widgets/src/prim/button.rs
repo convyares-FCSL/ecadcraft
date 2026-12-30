@@ -125,18 +125,30 @@ pub struct IconButton<'a> {
     icon: Icon,
     label: &'a str,
     selected: bool,
+    soft: bool,
     tool: bool,
+    framed: bool,
     disabled: Option<&'a str>,
     look: Look,
 }
 
 impl<'a> IconButton<'a> {
     pub fn new(icon: Icon, label: &'a str) -> Self {
-        Self { icon, label, selected: false, tool: false, disabled: None, look: Look::Auto }
+        Self { icon, label, selected: false, soft: false, tool: false, framed: false, disabled: None, look: Look::Auto }
     }
     /// Drawn selected (the active tool or mode): accent ground, white icon.
     pub fn selected(mut self, selected: bool) -> Self {
         self.selected = selected;
+        self
+    }
+    /// Selected, it is lit softly: one of a few beside each other of which several are on at a time.
+    pub fn soft(mut self) -> Self {
+        self.soft = true;
+        self
+    }
+    /// With a ground and an edge at rest, as a text button has: for one that stands alone or beside a field.
+    pub fn framed(mut self) -> Self {
+        self.framed = true;
         self
     }
     /// The tool strip's size: a 36 px square with a 20 px icon (else 28 px with 16 px).
@@ -170,6 +182,8 @@ impl Widget for IconButton<'_> {
                 (enabled && self.look.hovered(&response), enabled && self.look.pressed(&response), self.look.focused(&response));
             let (fill, ink) = if !enabled {
                 (None, s.text_3)
+            } else if self.selected && self.soft {
+                (Some(s.accent_soft), s.accent_text)
             } else if self.selected {
                 (Some(s.accent), s.on_accent)
             } else if pressed {
@@ -177,11 +191,21 @@ impl Widget for IconButton<'_> {
             } else if hovered {
                 (Some(s.hover), s.text)
             } else {
-                (None, s.text_2)
+                (self.framed.then_some(s.raised), s.text_2)
             };
             let p = ui.painter();
             if let Some(fill) = fill {
                 p.rect_filled(rect, corner(r), color(fill));
+            }
+            if self.framed {
+                let edge = if self.selected && enabled {
+                    s.accent
+                } else if hovered || pressed {
+                    s.line_strong
+                } else {
+                    s.line
+                };
+                p.rect_stroke(rect, corner(r), Stroke::new(line::HAIRLINE_PX, color(edge)), StrokeKind::Inside);
             }
             if focused {
                 p.rect_stroke(rect, corner(r), Stroke::new(line::FOCUS_RING_PX, color(s.accent_text)), StrokeKind::Outside);

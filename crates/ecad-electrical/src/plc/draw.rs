@@ -461,7 +461,7 @@ fn name_block(doc: &Document, c: DeviceId, look: &dyn Look) -> Vec<(String, Text
     let mut out = Vec::new();
     let at = ecad_model::look::TextTarget { component: Some(c), ..ecad_model::look::TextTarget::default() };
     if look.shown(doc, at, TextKind::Tag) != ecad_model::look::Shown::Off {
-        out.push((crate::devices::tags::tag_printed_of(doc, c).unwrap_or_else(|| "(no tag)".into()), TextKind::Tag));
+        out.push((crate::devices::tags::tag_printed_of(doc, c).unwrap_or_else(|| "(no tag)".into()), TextKind::PanelTag));
     }
     // A slot named by its slot number already says it (`-N01S02`): no caption repeats it.
     if crate::plc::slot_tag(doc, c).is_none()
@@ -508,7 +508,7 @@ pub fn parts_on_page_measured(doc: &Document, page: PageId, m: &dyn Look) -> Vec
             Shape::Line(Pt::new(*x, run.top), Pt::new(*x, run.top + run.dir * depth))
         }));
         shapes.extend(marks::of_run(doc, &run));
-        let part = |(k, shape)| Part { rep: run.first_rep, index: INDEX_BASE + k, shape, aci: None, row: None, bar: false };
+        let part = |(k, shape)| Part { rep: run.first_rep, index: INDEX_BASE + k, shape, aci: None, row: None, bar: false, place: false };
         out.extend((0u32..).zip(shapes).map(part));
     }
     for (rid, r) in doc.representations_on(page) {
@@ -555,7 +555,7 @@ fn terminal_parts(doc: &Document, rid: RepresentationId, r: &ecad_model::Represe
         let halign = if dir < 0.0 { HAlign::Right } else { HAlign::Left };
         let rotation = std::f64::consts::FRAC_PI_2;
         let shape = Shape::Text { kind: TextKind::PointLabel, at, value, height: BESIDE_H, halign, valign: VAlign::Bottom, rotation };
-        out.push(Part { rep: rid, index: BESIDE_BASE.saturating_add(k), shape, aci: None, row: None, bar: false });
+        out.push(Part { rep: rid, index: BESIDE_BASE.saturating_add(k), shape, aci: None, row: None, bar: false, place: false });
     }
 }
 
@@ -609,7 +609,7 @@ fn elsewhere_parts(doc: &Document, page: PageId, out: &mut Vec<Part>) {
                 let valign = if *dir < 0.0 { VAlign::Bottom } else { VAlign::Top };
                 let shape = Shape::Text { kind: TextKind::PointLabel, at, value, height: BESIDE_H, halign: HAlign::Left, valign, rotation: 0.0 };
                 let index = BESIDE_BASE.saturating_add(u32::try_from(k).unwrap_or(u32::MAX));
-                out.push(Part { rep: p.rep, index, shape, aci: None, row: None, bar: false });
+                out.push(Part { rep: p.rep, index, shape, aci: None, row: None, bar: false, place: false });
             }
         }
     }
@@ -639,7 +639,7 @@ fn lone_cell_parts(doc: &Document, rid: RepresentationId, r: &ecad_model::Repres
         rotation: pl.rotation.0,
     }));
     for (k, shape) in (0u32..).zip(shapes) {
-        out.push(Part { rep: rid, index: INDEX_BASE + k, shape, aci: None, row: None, bar: false });
+        out.push(Part { rep: rid, index: INDEX_BASE + k, shape, aci: None, row: None, bar: false, place: false });
     }
 }
 
@@ -865,9 +865,14 @@ pub(crate) fn crosses(points: &[Pt], frames: &[FrameRect]) -> bool {
     })
 }
 
+/// How deep the frame of slot `c` is, from its terminals' edge.
+pub fn frame_depth(doc: &Document, c: DeviceId, m: &dyn Look) -> f64 {
+    band_depth(doc, &name_block(doc, c, m), 1 + crate::plc::rail::feeds(doc, c).len(), m)
+}
+
 /// The frame's rectangle of `run`, at the project's text styles.
 fn frame_rect(doc: &Document, run: &Run, m: &dyn Look) -> FrameRect {
-    let depth = band_depth(doc, &name_block(doc, run.slot, m), 1 + crate::plc::rail::feeds(doc, run.slot).len(), m);
+    let depth = frame_depth(doc, run.slot, m);
     let bottom = run.top + run.dir * depth;
     (run.left, run.right, run.top.min(bottom), run.top.max(bottom))
 }

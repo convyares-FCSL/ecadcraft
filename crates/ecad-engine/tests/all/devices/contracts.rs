@@ -112,14 +112,14 @@ fn a_every_starter_symbol_gets_its_prefix_and_the_next_number() {
         ("di", "-A01"),
         ("do", "-A02"),
     ];
-    // Every basic starter but the tagless continuation; the other families are covered by
+    // Every starter of the catalogue's first block but the tagless continuation; the other blocks are covered by
     // `library_contracts`.
     assert_eq!(
         want.len(),
         STARTERS
             .iter()
             .filter(|s| s.kind != ecad_electrical::symbols::Kind::Tagless
-                && s.family == ecad_model::SymbolFamily::Basic
+                && (s.id.0 >> 8) & 0xff == 0
                 // Level starters join strips as positions (`levels_contracts`).
                 && !ecad_electrical::terminal_strips::terminal_blocks::is_level_starter(s.key))
             .count()
@@ -150,7 +150,7 @@ fn a_every_starter_symbol_gets_its_prefix_and_the_next_number() {
         .iter()
         .filter(|s| {
             s.kind != symbols::Kind::Tagless
-                && s.family == ecad_model::SymbolFamily::Basic
+                && (s.id.0 >> 8) & 0xff == 0
                 && !ecad_electrical::terminal_strips::terminal_blocks::is_level_starter(s.key)
         })
         .collect();
@@ -198,7 +198,7 @@ fn renaming_the_tag_updates_every_symbol_in_one_undoable_transaction() {
         matches!(ops.as_slice(), [Op::ModifyDevice { before, after, .. }] if before.tag() == Some("-K01") && after.tag() == Some("-K05") && after.is_fixed()),
         "{ops:?}"
     );
-    assert_eq!(f.h.p(|p| p.ledger.log().last().unwrap().label.clone()), "Set tag");
+    assert_eq!(f.h.p(|p| p.ledger.log().last().unwrap().label.clone()), "Set tag: -K05");
     assert_eq!(tag_texts(&mut f.h, f.p2), ["-K05", "-K05"]);
     f.h.activate(f.p1);
     assert_eq!(tag_texts(&mut f.h, f.p1), ["-K05"]);
@@ -478,6 +478,11 @@ fn a_typed_tag_that_exists_offers_to_add_the_symbol_to_that_device() {
     assert_eq!(prompt(&h), "-K01 exists: -K01 (Contactor / relay coil, page 1 \"1\"). Add this NC contact to it? [Yes/Choose another] <Yes>:");
     typed(&mut h, "C");
     assert_eq!(prompt(&h), "Enter tag for the new device <-K02>:", "Choose another goes back to the tag");
+    typed(&mut h, "K9");
+    typed(&mut h, "T");
+    h.s.input(Input::Text(String::new())).unwrap();
+    assert!(prompt(&h).contains("new device -K02"), "emptied, it is the next free tag again: {}", prompt(&h));
+    typed(&mut h, "T");
     typed(&mut h, "k1");
     typed(&mut h, "Y");
     typed(&mut h, "60,0");
@@ -697,6 +702,28 @@ fn tag_settings_change_padding_and_prefixes_and_survive_reopening() {
     h.run("u", Value::Null).unwrap();
     h.run("u", Value::Null).unwrap();
     assert_eq!(h.doc().settings().prefix_of(ecad_electrical::symbols::catalogue::by_key("coil").unwrap().symbol()).map(|p| p.as_str()), Some("KA"));
+    h.check();
+}
+
+/// What a type letter stands for is set by letter, given back with every letter of the project, and taken away by null.
+#[test]
+fn tag_settings_say_what_a_type_letter_stands_for() {
+    let mut h = new_h();
+    place(&mut h, "coil", [0.0, 0.0]);
+    let head = h.head();
+    let r = h.run("tagsettings", json!({"letter_words": {"-k": " Contactors and relays ", "SR": "Safety relays"}})).unwrap();
+    assert_eq!((h.head(), &r["letter_words"]["K"], &r["letter_words"]["SR"]), (head + 1, &json!("Contactors and relays"), &json!("Safety relays")));
+    assert_eq!(r["letter_words"]["Q"], json!(null), "a letter of the symbols with nothing typed is listed: {r}");
+    let r = h.run("tagsettings", json!({"letter_words": {"K": null, "SR": ""}})).unwrap();
+    assert_eq!((&r["letter_words"]["K"], r["letter_words"].get("SR")), (&json!(null), None), "{r}");
+    assert!(h.doc().settings().letter_words.is_empty());
+    for (params, want) in [
+        (json!({"letter_words": {"K1": "Relays"}}), "A type letter is 1 to 10 letters"),
+        (json!({"letter_words": {"K": "x".repeat(61)}}), "What K stands for"),
+    ] {
+        let e = h.run("tagsettings", params.clone()).unwrap_err();
+        assert!(e.contains(want), "{params}: {e}");
+    }
     h.check();
 }
 

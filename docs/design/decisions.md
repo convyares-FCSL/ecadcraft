@@ -201,14 +201,15 @@ As in [`layout.md`](layout.md), and:
   electrically sensible.
 - A join that would short two potentials, or bring two different fixed wire numbers together, is refused with a
   way out.
-- A wire type names the potential it is the default for; two wire types naming one potential is refused.
+- A potential names its wire: type, colour, smallest size and look. A wire type names no potential, and a wire stores only what
+  was set by hand ([Wires](wires.md)).
 - Wire colours are IEC 60757 codes by default, with a three-letter style and free text allowed.
 
 ## 13. Pages, sheets and references
 
 - Generated pages (PLC nodes, I/O list, terminal plans, cable schedule, BOM, cover, contents, revision history)
-  are never added by themselves. The person adds them from the Project tab's **Add to project** or the Book's
-  **New page ▾**, choosing the folder (or a new one with its start number) and seeing the number first.
+  are never added by themselves. The person adds them from the Project tab's **Add to project** or **New page**,
+  choosing the folder and seeing the number first.
 - A page's number is stored when the page is made; moving a page or putting it in a folder never renumbers it.
 - The model origin is the page's bottom-left corner, the paper edge. The grid's zones span the whole frame, title
   block included. A new project's sheet is A3 landscape with columns 1–8 and rows A–F.

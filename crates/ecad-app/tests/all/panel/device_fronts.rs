@@ -2,7 +2,6 @@
 
 use ecad_app::inspector;
 use ecad_app::shell::cards::Card;
-use ecad_app::shell::state::RightTab;
 use ecad_canvas::geom::{Bounds2, Vec2};
 use ecad_electrical::panel::terminals::lines;
 use ecad_model::objects::panel::{DepthFrom, Face, FacePt, View};
@@ -34,20 +33,20 @@ fn breakers(h: &mut H, code: &str, at: &[i32]) -> Vec<DeviceId> {
     at.iter().map(one).collect()
 }
 
-/// `devices` selected by their symbols, with what their Device card says of their datasheet open.
+/// `devices` selected by their symbols, with **On the panel** open.
 fn select(h: &mut H, devices: &[DeviceId]) {
     let d = doc(h);
     let reps: Vec<RepresentationId> = devices.iter().filter_map(|c| Some(d.representations_of(Subject::Device(*c)).next()?.0)).collect();
     h.state_mut().goto_symbols(&reps).unwrap();
-    h.state_mut().open_inspector(RightTab::Device);
+    h.state_mut().open_inspector();
     for x in Card::SELECTION {
         h.state_mut().shell.state.card_open.open[x.index()] = x == Card::Device;
     }
     h.run_steps(5);
     if h.query_by_id(TOP).is_none() {
-        h.get_by_id(&inspector::section_name("datasheet")).scroll_to_me();
+        h.get_by_id(&inspector::section_name("panel")).scroll_to_me();
         h.run_steps(3);
-        h.get_by_id(&inspector::section_name("datasheet")).click();
+        h.get_by_id(&inspector::section_name("panel")).click();
         h.run_steps(8);
     }
 }
@@ -146,15 +145,15 @@ fn select_fronts(h: &mut H, devices: &[DeviceId]) {
     let d = doc(h);
     let reps: Vec<RepresentationId> = devices.iter().map(|c| ecad_electrical::panel::footprint_of(&d, *c).unwrap().rep).collect();
     h.state_mut().goto_symbols(&reps).unwrap();
-    h.state_mut().open_inspector(RightTab::Device);
+    h.state_mut().open_inspector();
     for x in Card::SELECTION {
         h.state_mut().shell.state.card_open.open[x.index()] = x == Card::Device;
     }
     h.run_steps(8);
     if h.query_by_id(TOP).is_none() {
-        h.get_by_id(&inspector::section_name("datasheet")).scroll_to_me();
+        h.get_by_id(&inspector::section_name("panel")).scroll_to_me();
         h.run_steps(3);
-        h.get_by_id(&inspector::section_name("datasheet")).click();
+        h.get_by_id(&inspector::section_name("panel")).click();
         h.run_steps(8);
     }
 }

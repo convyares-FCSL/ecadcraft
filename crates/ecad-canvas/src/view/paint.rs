@@ -47,12 +47,16 @@ pub(super) fn page(app: &mut CadApp, ui: &egui::Ui, xf: &Xf, at: &At) {
     p.extend(marks(&app.session.owner_overlay(), xf));
     grips::draw(app, p, xf, xf.rect, at.pointer);
     commands_drawing(app, p, xf, bg);
+    super::measured::draw(app, p, xf);
     selection_band(app, p, xf, at.raw, &t);
 
     let mut notes = Vec::new();
     if let Some(c) = app.canvas.cursor {
         notes.extend(app.session.says(c).map(|s| Note { text: s.text, refused: s.refused }));
-        notes.extend(super::measured::words(app).map(Note::new));
+        // A distance is read off its line.
+        if app.session.measured_line(c).len() != 2 {
+            notes.extend(super::measured::words(app).map(Note::new));
+        }
         if let Some(hit) = app.canvas.snap {
             draw_snap_mark(p, xf.to_screen(hit.point), &hit);
             notes.push(Note::new(i18n::t(hit.name)));
@@ -113,7 +117,12 @@ fn highlights(app: &mut CadApp, p: &egui::Painter, xf: &Xf, t: &Colours) {
 
 /// What the running command is about to draw, or what it drags.
 fn commands_drawing(app: &mut CadApp, p: &egui::Painter, xf: &Xf, bg: Rgb) {
-    let Some(c) = app.canvas.cursor.filter(|_| app.session.prompting()) else { return };
+    if !app.session.prompting() {
+        return;
+    }
+    // Where no click answers, what is about to be drawn stays in view while the pointer is off the page.
+    let waits = || app.session.current_prompt().is_some_and(|p| !p.accept.point);
+    let Some(c) = app.canvas.cursor.or_else(|| waits().then_some(app.session.cursor)) else { return };
     let Ok(st) = app.session.state() else { return };
     let shapes = match app.canvas.gpu.and_then(|_| app.session.drag(c)) {
         Some((drag, others)) => {

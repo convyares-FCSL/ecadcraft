@@ -24,7 +24,7 @@ const AGENT: &str = "cable-agent";
 const SEED: u64 = 0x0E_CAD0_0910;
 
 /// The cable core, fan, reference and continuation commands, and the page commands they use.
-const COMMANDS: &[&str] = &["cablecore", "cablefan", "addreference", "cablegoto", "cablereferences", "renamepage", "movepage"];
+const COMMANDS: &[&str] = &["cablecore", "cablefan", "addreference", "cablegoto", "cablereferences", "renamepage", "movepage", "cableslash"];
 
 struct Client {
     s: EcadMcp,
@@ -191,6 +191,15 @@ fn rows() -> Vec<(&'static str, Value, &'static str, usize)> {
         ("movepage", json!({"page": "<field>", "index": 1}), r#""index":1"#, 1),
         ("cablereferences", json!({"cable": "<c1>"}), r#""text":"2/F1""#, 0),
         ("cablegoto", json!({"reference": "<ref field>"}), r#"Page 1 \"Source\", at the other end of cable -C01"#, 0),
+        // A cable with its type, length and cores in one call.
+        ("wire", json!({"points": [[0, 40], [60, 40]]}), "wire", 1),
+        ("wire", json!({"points": [[0, 45], [60, 45]]}), "wire", 1),
+        (
+            "cableslash",
+            json!({"from": [28, 37], "to": [30, 48], "tag": "C9", "cable_type": "H07RN-F 3G1.5", "length": 4, "cores": ["2", "1"]}),
+            "cable",
+            1,
+        ),
     ]
 }
 
@@ -263,7 +272,7 @@ fn each_change_through_mcp_records_the_json_forms_transaction_as_the_agent_and_u
         }
     }
     // Every changing cable and page command took part in the comparison.
-    let labels: Vec<&str> = agent.iter().map(|t| t.label.as_str()).collect();
+    let labels: Vec<&str> = agent.iter().map(|t| ecad_electrical::commands::step_words::words_of(&t.label)).collect();
     // (A single core by its wire, "Core label", needs a wire: the lines here stay loose.)
     for label in ["Core labels", "Cable join", "Add reference", "Rename page", "Move page"] {
         assert!(labels.contains(&label), "{label} missing from {labels:?}");
@@ -318,11 +327,16 @@ fn refusals_through_mcp_say_why_and_change_nothing() {
             json!({"cable": "<c1>", "direction": "from", "link": "auto", "at": [80, 5], "toward": [90, 5]}),
             "Cable -C01 already goes on to another page from each of its references",
         ),
+        (
+            "cableslash",
+            json!({"from": [28, -3], "to": [32, 18], "cable": "<c1>", "length": 4}),
+            "`cable_type`, `length` and `cores` are for a new cable",
+        ),
         ("cablegoto", json!({}), "`reference` (hex id) is required"),
         ("cablegoto", json!({"reference": "<w0>"}), "No such reference."),
         ("cablereferences", json!({"cable": "nope"}), "No cable \"nope\""),
-        ("renamepage", json!({"page": "<supply>", "title": "   "}), "`title` must be a non-empty string"),
-        ("renamepage", json!({"page": "<supply>", "title": "x".repeat(10_000)}), "`title` must be a non-empty string"),
+        ("renamepage", json!({"page": "<supply>", "title": "   "}), "A page's description (`title`) is 1 to 200 characters on one line"),
+        ("renamepage", json!({"page": "<supply>", "title": "x".repeat(10_000)}), "A page's description (`title`) is 1 to 200 characters on one line"),
         ("movepage", json!({"page": "<supply>", "index": 0}), "`index` must be a whole number from 1 to 2"),
         ("movepage", json!({"page": "<supply>", "index": 1e20}), "`index` must be a whole number"),
     ];
@@ -360,6 +374,7 @@ fn with_writes_off_the_changes_are_refused_and_cablereferences_and_cablegoto_onl
         ("addreference", json!({"cable": "<c1>", "direction": "to", "at": [70, 0]})),
         ("addreference", json!({"cable": "<c1>", "direction": "from", "link": "auto", "at": [0, 30], "toward": [10, 30]})),
         ("renamepage", json!({"page": "<supply>", "title": "Other"})),
+        ("cableslash", json!({"from": [28, 37], "to": [30, 48], "cable_type": "H07RN-F 3G1.5"})),
         ("movepage", json!({"page": "<field>", "index": 1})),
     ] {
         let params = fill(&doc, &params);
