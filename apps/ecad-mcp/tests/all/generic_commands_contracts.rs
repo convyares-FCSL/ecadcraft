@@ -207,6 +207,10 @@ const WIRES_AND_CABLES: &[(&str, Params)] = &[
         c.exec("cableadd", json!({"wires": [f.conductor]}));
         json!({"wires": [f.conductor]})
     }),
+    ("coreedit", |c, _| {
+        c.exec("cablenew", json!({"tag": "-W09", "cores": "BN, WH, GN"}));
+        json!({"cable": "-W09", "cores": ["BN", "WH"], "group": "pair"})
+    }),
     ("customtype", |_, f| json!({"cable": f.cable, "fields": {"size": "1.5"}})),
     ("wiretype", |_, f| json!({"wire": f.conductor, "value": "Panel wire"})),
     ("connect", |_, f| json!({"route": f.route, "connection_point": f.coil_points[0], "end": "B"})),

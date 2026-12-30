@@ -12,8 +12,9 @@ use ecad_text_macros::tr;
 use std::collections::BTreeMap;
 
 use ecad_electrical::cables::commands::cables::{Cableedit, CableeditParams, Cablenew, CablenewParams, Cableremove, CableremoveParams};
+use ecad_electrical::cables::commands::core_edit::{Coreedit, CoreeditParams, Grouping};
 use ecad_electrical::cables::{self, CableField, Side, Source};
-use ecad_electrical::commands::input::TextOrNumber;
+use ecad_electrical::commands::input::{Bounded, TextOrNumber};
 use ecad_electrical::locations::designations::{self, Aspect};
 use ecad_electrical::styles::commands::custom::Customtype;
 use ecad_electrical::styles::custom::On;
@@ -674,6 +675,18 @@ impl crate::shell::app::App {
     /// shows under the cores.
     pub fn cable_swap_ends(&mut self, k: CableId) {
         let refusal = self.call::<Cableedit>(CableeditParams { cable: k.hex(), set: None, swap_ends: true }).err().map(|e| e.to_string());
+        if let Some(r) = self.dialogs.reports.as_mut() {
+            r.cables.core_refusal = refusal;
+            r.invalidate();
+        }
+    }
+
+    /// The cores picked in Cores of cable `k`, put in a pair or a group together or taken out of theirs: one step. A refusal
+    /// shows over the cores.
+    pub(crate) fn cable_cores_together(&mut self, k: CableId, how: Grouping) {
+        let Some(cores) = self.dialogs.reports.as_ref().map(|r| r.cables.picked_cores()) else { return };
+        let asked = CoreeditParams { cable: k.hex(), cores: Bounded(cores), group: how };
+        let refusal = self.call::<Coreedit>(asked).err().map(|e| e.to_string());
         if let Some(r) = self.dialogs.reports.as_mut() {
             r.cables.core_refusal = refusal;
             r.invalidate();

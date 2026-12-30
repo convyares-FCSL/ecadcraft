@@ -1094,11 +1094,15 @@ impl App {
                 let read_only = || Err(Greyed::from(crate::text::label(actions::READ_ONLY).to_string()));
                 // A core picked of a cable with a type: it is marked spare, never removed (the type keeps its cores).
                 let typed_core = cables.is_some_and(|v| v.selected_typed && v.picked_core().is_some());
+                let not_together = if let CableRun::Together(how) = c { cables.and_then(|v| v.greyed_together(how)) } else { None };
                 match (c, picked) {
                     (_, None) => Err(Greyed::from(tr!("shell.ribbon.pick_a_cable_first").to_string())),
                     (CableRun::Assign, Some(true)) => Err(Greyed::from(tr!("shell.ribbon.cable_is_drawn").to_string())),
-                    (CableRun::Assign | CableRun::AddCore | CableRun::Swap | CableRun::Spare, _) if !self.writable() => read_only(),
+                    (CableRun::Assign | CableRun::AddCore | CableRun::Swap | CableRun::Spare | CableRun::Together(_), _) if !self.writable() => {
+                        read_only()
+                    }
                     (CableRun::Spare, _) if !typed_core => Err(Greyed::from(tr!("shell.ribbon.pick_a_core_of_a_typed_cable").to_string())),
+                    (CableRun::Together(_), _) => not_together.map_or(Ok(()), |why| Err(Greyed::from(why))),
                     _ => Ok(()),
                 }
             }),
@@ -1290,6 +1294,7 @@ impl App {
                         }
                         (CableRun::Spare, Some(cable)) => self.cable_mark_spare(cable),
                         (CableRun::Swap, Some(cable)) => self.cable_swap_ends(cable),
+                        (CableRun::Together(how), Some(cable)) => self.cable_cores_together(cable, how),
                         _ => {}
                     }
                 }

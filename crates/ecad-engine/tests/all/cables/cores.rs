@@ -263,3 +263,40 @@ fn a_core_stays_on_its_line_when_its_end_moves_and_a_drain_lands_on_it() {
         h.check();
     }
 }
+
+fn groups(h: &mut H, k: CableId) -> Vec<Option<u16>> {
+    h.doc().cables()[&k].cores.iter().map(|c| c.group).collect()
+}
+
+/// `coreedit` gives the cores the next free number in one step, a pair is two cores, and a core taken out of the pair its
+/// cable type gives it stays out when something else of the cable is typed.
+#[test]
+fn cores_are_paired_grouped_and_taken_out_in_one_step() {
+    let mut h = H::new(0x72_e0);
+    let k: CableId = id(&h.run("cablenew", json!({"tag": "-W09", "cores": "2x2x0.5"})).unwrap(), "cable");
+    let labels: Vec<String> = h.doc().cables()[&k].cores.iter().map(|c| c.label_str().unwrap().to_string()).collect();
+    let set = |h: &mut H, of: &[usize], group: &str| {
+        let cores: Vec<&str> = of.iter().map(|i| labels[*i].as_str()).collect();
+        h.run("coreedit", json!({"cable": "-W09", "cores": cores, "group": group}))
+    };
+    assert_eq!(groups(&mut h, k), [Some(1), Some(1), Some(2), Some(2)]);
+    let head = h.head();
+    assert_eq!(set(&mut h, &[0, 2], "pair").unwrap()["group"], json!(3), "1 and 2 are taken");
+    assert_eq!(h.head(), head + 1, "one step");
+    assert_eq!(groups(&mut h, k), [Some(3), Some(1), Some(3), Some(2)]);
+    set(&mut h, &[0, 1, 2], "group").unwrap();
+    assert_eq!(groups(&mut h, k), [Some(1), Some(1), Some(1), Some(2)], "the lowest number that is free");
+
+    set(&mut h, &[0, 1], "none").unwrap();
+    assert_eq!(groups(&mut h, k), [None, None, Some(1), Some(2)]);
+    h.run("cableedit", json!({"cable": "-W09", "set": {"length": 12}})).unwrap();
+    assert_eq!(groups(&mut h, k), [None, None, Some(1), Some(2)], "they stay out");
+    h.run("cableedit", json!({"cable": "-W09", "set": {"cores": "4x0.5"}})).unwrap();
+    assert_eq!(groups(&mut h, k), [None; 4], "other cores say something else");
+
+    let head = h.head();
+    for (cores, group) in [(json!(["1"]), "pair"), (json!(["1", "2", "3"]), "pair"), (json!(["1", "1"]), "group"), (json!(["9", "1"]), "pair")] {
+        assert!(h.run("coreedit", json!({"cable": "-W09", "cores": cores, "group": group})).is_err(), "{cores} {group}");
+    }
+    assert_eq!(h.head(), head, "nothing written");
+}

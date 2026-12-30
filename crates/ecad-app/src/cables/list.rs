@@ -12,6 +12,7 @@
 
 use crate::reports::report::{user_columns, user_field};
 use ecad_electrical::cables::CableField;
+use ecad_electrical::cables::commands::core_edit::Grouping;
 use ecad_electrical::cables::cores::CoreState;
 use ecad_electrical::reports::kept::{CableColumn, CoreColumn, ReportModels};
 use ecad_model::objects::fields::Object;
@@ -320,9 +321,29 @@ pub struct CoresSource {
     pub page: usize,
     pub per_page: usize,
     shown: Vec<usize>,
+    /// The rows picked, and whether the project can be written: what a row's menu goes by.
+    picked: std::collections::BTreeSet<usize>,
+    writable: bool,
 }
 
+/// What a row of Cores offers on a right-click, for the cores picked.
+const TOGETHER: [Grouping; 3] = [Grouping::Pair, Grouping::Group, Grouping::None];
+
 impl CoresSource {
+    /// The rows a right-click on row `k` is about: those picked when it is one of them, else that row.
+    fn meant(&self, k: usize) -> std::collections::BTreeSet<usize> {
+        if self.picked.contains(&k) { self.picked.clone() } else { [k].into() }
+    }
+
+    /// Why the cores of `rows` cannot be put together `how`, in words; `None` when they can.
+    fn greyed(&self, rows: &std::collections::BTreeSet<usize>, how: Grouping) -> Option<String> {
+        let greyed = match how {
+            Grouping::Pair => (rows.len() != 2).then(|| tr!("cables.cores.pick_two")),
+            Grouping::Group => (rows.len() < 2).then(|| tr!("cables.cores.pick_more")),
+            Grouping::None => rows.iter().all(|k| self.core(*k).is_none_or(|c| c.group.is_none())).then(|| tr!("cables.cores.pick_grouped")),
+        };
+        greyed.map(|why| why.to_string())
+    }
     /// Row `k`'s wire at the From end and at the To end: the wire beyond the core there, else the core's own number
     /// at an end with none (both ends with none: the own number at From).
     pub fn end_wires(&self, k: usize) -> (String, String) {
@@ -410,6 +431,8 @@ impl Default for CoresSource {
             page: 0,
             per_page: 10,
             shown: Vec::new(),
+            picked: Default::default(),
+            writable: false,
         }
     }
 }
@@ -482,6 +505,21 @@ impl TableSource for CoresSource {
     fn picks(&self, k: usize, _: ColumnId) -> ecad_widgets::pick::PickList {
         let given = ecad_widgets::pick::PickItem { text: tr!("wires.colour.as_the_type").into(), ..Default::default() };
         crate::wires::colour::list(Some(given), None, self.core(k).and_then(|c| c.colour.clone()).unwrap_or_default())
+    }
+    fn has_row_menu(&self) -> bool {
+        self.writable
+    }
+    fn row_menu(&self, key: usize) -> Vec<ecad_widgets::table::MenuItem> {
+        let rows = self.meant(key);
+        let item = |how: Grouping| {
+            let label = match how {
+                Grouping::Pair => tr!("cables.cores.pair"),
+                Grouping::Group => tr!("cables.cores.group"),
+                Grouping::None => tr!("cables.cores.ungroup"),
+            };
+            ecad_widgets::table::MenuItem { label: label.into(), greyed: self.greyed(&rows, how), key: None }
+        };
+        TOGETHER.map(item).into()
     }
     fn cell(&self, key: usize, col: ColumnId) -> Cell {
         crate::reports::report::cell(self, key, col)
@@ -675,6 +713,9 @@ impl CablesView {
             }
             // Another cable, or its cores read again: the page it was on, from its first row when it is new.
             self.cores.set_page(if selected == self.cores_shown_for { self.cores.page } else { 0 });
+            if selected != self.cores_shown_for {
+                self.core_table.selection.set([]);
+            }
             self.cores_shown_for = selected;
             self.core_table.update(&self.cores, Changed::All);
         }
@@ -853,11 +894,38 @@ impl CablesView {
         self.cores_focus.then(|| self.cores.rows.text(k, CoreColumn::Core.header()))
     }
 
+    /// Every core picked in Cores, by its label, while the person last clicked there.
+    pub fn picked_cores(&self) -> Vec<String> {
+        self.picked_rows().into_iter().map(|k| self.cores.rows.text(k, CoreColumn::Core.header())).collect()
+    }
+
+    /// The rows of the cores picked, while the person last clicked in Cores.
+    fn picked_rows(&self) -> std::collections::BTreeSet<usize> {
+        let there = |k: &usize| self.cores_focus && self.cores.contains(*k);
+        self.core_table.selection.keys().iter().copied().filter(there).collect()
+    }
+
+    /// Why the cores picked cannot be put together `how`, in words; `None` when they can.
+    pub(crate) fn greyed_together(&self, how: Grouping) -> Option<String> {
+        self.cores.greyed(&self.picked_rows(), how)
+    }
+
+    /// What was picked in the menu of a core's row; the cores it is about are picked with it.
+    fn take_together(&mut self) -> Option<Grouping> {
+        let (k, item) = self.core_table.take_menu()?;
+        if !self.core_table.selection.contains(k) {
+            self.core_table.selection.click(k);
+        }
+        self.cores_focus = true;
+        TOGETHER.get(item).copied()
+    }
+
     /// The selected cable's core table. Returns what was set on a core, as `setprop` takes it: its key (its colour,
     /// Spare, Drain or its pair or group) and the value, none to clear it.
     pub fn show_cores(&mut self, ui: &mut eframe::egui::Ui) -> Option<(String, Option<String>)> {
         use ecad_electrical::styles::cable::{colour_key, drain_key, group_key, unused_key};
         let mut set = None;
+        self.cores.picked = self.core_table.selection.keys().clone();
         let yes = |on: bool| on.then(|| ecad_model::naming::words::flag_word(true).to_string());
         for e in self.core_table.show(ui, &self.cores) {
             match e {
@@ -911,14 +979,17 @@ pub(crate) fn show_panels(t: &mut crate::shell::app::App, ui: &mut eframe::egui:
     let s = ecad_widgets::SHELL;
     let mut go = None;
     let to_page = t.page_head(crate::reports::to_page::Whose::Cables);
+    let writable = t.writable();
     let mut clicked = None;
     let Some(r) = t.dialogs.reports.as_mut() else { return go };
     let v = &mut r.cables;
     let inside = Stack::inside(ui);
     let text = |v: &CablesView, k: usize, c: CableColumn| v.source.rows.text(k, c.header());
+    v.cores.writable = writable;
     let picked = v.selected();
     let cable = picked.and_then(|k| v.ids.get(k).copied());
     let mut tick = None;
+    let mut together = None;
     let mut typed: Option<(CableId, CableField, String)> = None;
     // A user field typed in the table.
     let mut own: Option<(CableId, ecad_model::UserFieldNo, String)> = None;
@@ -1060,6 +1131,7 @@ pub(crate) fn show_panels(t: &mut crate::shell::app::App, ui: &mut eframe::egui:
                     ui.allocate_ui(egui::vec2(inside, h), |ui| {
                         ui.set_min_height(h);
                         tick = v.show_cores(ui);
+                        together = v.take_together();
                     });
                     if pages > 1 {
                         let mut page = v.cores.page;
@@ -1087,6 +1159,9 @@ pub(crate) fn show_panels(t: &mut crate::shell::app::App, ui: &mut eframe::egui:
     // A core is open unless marked Spare; each tick, and a core's group, is one `setprop`.
     if let (Some((key, value)), Some(cable)) = (tick, cable) {
         let _ = t.run_value("setprop", serde_json::json!({"cable": cable.hex(), "key": key, "value": value}));
+    }
+    if let (Some(how), Some(cable)) = (together, cable) {
+        t.cable_cores_together(cable, how);
     }
     // A cell typed in the table: one `cableedit`, as Properties sets that field.
     if let Some((k, n, value)) = own {

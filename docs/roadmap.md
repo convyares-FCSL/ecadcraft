@@ -335,7 +335,7 @@ share is changed once, first; then the workspaces one by one.
 | WIR-111 W | One way to pick a colour, the same for a wire, a wire type and a cable core: the usual colours ready to click, green/yellow among them, and **Other** for a mix of up to three, in order. A line of three colours is drawn in all three | Colours are typed as codes, in several places. The file holds up to three, but a line of three is drawn black | Owner |
 | WIR-114 W | A wire's number stands in the same place every time the same thing is drawn | With a connector across a wire, the number is on one half or on the other, by chance; the picture in the connectors guide shows it | Checks |
 | WIR-97 | **New potential** adds its row at once, with the name ready to type and the rest filled in from it; its panel can be typed in; more kinds than line, return and earth. Stores | A question comes first, about its kind; the panel's boxes take nothing | Owner |
-| WIR-103 | Pick two or more cores and press **Pair** or **Group** | The pair or group number is typed in its column, which is not found | Owner |
+| WIR-103 W | Pick two or more cores and press **Pair** or **Group** | The pair or group number is typed in its column, which is not found | Owner |
 | WIR-104 | Any core with a size or a colour of its own, with a cable type or without one, as in a motor cable with power and control cores | One size for the whole cable; the file could hold more | Owner |
 | WIR-102 | Whether a core of a cable has a wire number is a project setting | Always as the wire's | Owner |
 | WIR-100 | **Connectors** stands under Wiring | Under Terminals | Owner |
