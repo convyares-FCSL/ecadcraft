@@ -44,7 +44,7 @@ guard.
 
 | Layer | What it is | Crates |
 | --- | --- | --- |
-| **Core** | What a project is and means, with no screen and no drawing engine | `ecad-model`, `ecad-store`, `ecad-file`, `ecad-electrical`, `ecad-simulation`, `ecad-drawing-style` |
+| **Core** | What a project is and means, with no screen and no drawing engine | `ecad-model`, `ecad-store`, `ecad-file`, `ecad-electrical`, `ecad-simulation`, `ecad-plc-link`, `ecad-drawing-style` |
 | **Canvas** | The drawing: its shapes, text, commands, snaps and pictures, with the page view behind its `view` feature | `ecad-canvas` |
 | **Engine** | The link between the project and its drawing: draws pages from the model, turns edits into transactions, runs commands | `ecad-engine` |
 | **UI kit** | ECAD's widgets and screen tokens; knows nothing about projects | `ecad-widgets` |
@@ -61,7 +61,7 @@ App         ecad-app
 Engine  ecad-engine   UI kit: ecad-widgets          Engine and UI kit are siblings: neither uses the other
              \      /
         ecad-canvas                                 (for Engine, App, Programs and Dev; uses no ECAD crate)
-Core    model -> store -> file -> electrical -> simulation -> drawing-style
+Core    model -> store -> file -> electrical -> simulation -> plc-link -> drawing-style
 Macro   ecad-text-macros                            (used by the crates that call tr!; uses no workspace crate)
         ecad-merge-derive                           (used by ecad-model, whose stored structs derive Merge3)
 Dev     ecad-bench, ecad-inspector, xtask           (may use anything; no product crate uses them)
@@ -70,7 +70,7 @@ Dev     ecad-bench, ecad-inspector, xtask           (may use anything; no produc
 ### The order inside Core
 
 Core crates are ordered by what they know: `ecad-model`, `ecad-store`, `ecad-file`, `ecad-electrical`,
-`ecad-simulation`, `ecad-drawing-style`. A Core crate depends only on Core crates before it in that list, so a cycle (such as
+`ecad-simulation`, `ecad-plc-link`, `ecad-drawing-style`. A Core crate depends only on Core crates before it in that list, so a cycle (such as
 `ecad-file` → `ecad-electrical`) cannot be written.
 
 - `ecad-model` defines what things are: the project, pages, devices, wires, cables, title blocks and their
@@ -82,6 +82,8 @@ Core crates are ordered by what they know: `ecad-model`, `ecad-store`, `ecad-fil
   checks, reports, locations, revisions. It reads a `Document` and returns plain data or ops.
 - `ecad-simulation` tries a circuit before anyone builds it: it reads the drawing into a circuit with the rules of
   `ecad-electrical`, works its devices step by step and runs tests on it. `ecad-electrical` knows nothing of it.
+- `ecad-plc-link` talks to a PLC by the names of its variables: it says what a way to a PLC must offer and works one on a thread of its
+  own. It uses no other crate of ours and reaches no network: the way to a real PLC, and the time, are handed in.
 - `ecad-drawing-style` decides how things look: built-in title blocks and frames, text styles, fonts and text
   fitting. It is last in Core.
 
@@ -158,6 +160,7 @@ together. Layers are a recorded decision, so the owner agrees first.
 | `ecad-file` | Core | The `.ecadproj` format: records, canonical JSON, the history chain, snapshots, branches, Verify, Save and Save As |
 | `ecad-electrical` | Core | The electrical rules, one folder per feature, and the generic command declarations |
 | `ecad-simulation` | Core | Trying a circuit: the drawing read into a circuit, what moves and what is live, tests of it, and the `simulate` command |
+| `ecad-plc-link` | Core | Talking to a PLC by name: what a way to a PLC must offer, approved addresses, typed values, and the session that writes and reads |
 | `ecad-drawing-style` | Core | The look of a page: built-in title blocks and frames, text styles, fonts and text widths (`FontLook`), `REGISTRY` |
 | `ecad-canvas` | Canvas | The drawing: shapes, text, commands, snaps, pictures and the page view; no ECAD knowledge |
 | `ecad-engine` | Engine | The session over the drawing: drawing, interaction, the generic command runner, session commands, undo, save, export |

@@ -47,6 +47,7 @@ is in [`../developer/commands.md`](../developer/commands.md).
 | ecad-file | Core | the `.ecadproj` format: records, chunks, history, verify |
 | ecad-electrical | Core | the electrical rules, one folder per feature |
 | ecad-simulation | Core | trying a circuit before it is built, on the electrical rules |
+| ecad-plc-link | Core | talking to a PLC by the names of its variables: what a way to a PLC must offer, and a session that works one; it holds no way to a real PLC |
 | ecad-drawing-style | Core | the look of a page: built-in title blocks and frames, text styles, fonts and text widths; last in Core |
 | ecad-engine | Engine | the adapter over the canvas: session, drawing, interaction, the generic command runner, export |
 | ecad-widgets | UI kit | generic controls and screen tokens (tokens are a module), no ECAD knowledge |

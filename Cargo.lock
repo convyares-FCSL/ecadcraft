@@ -2069,6 +2069,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "ecad-plc-link"
+version = "0.3.0"
+dependencies = [
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "ecad-simulation"
 version = "0.3.0"
 dependencies = [

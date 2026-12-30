@@ -292,7 +292,7 @@ cargo clippy --workspace --all-targets --all-features -- -D warnings   # before 
   and file checks only on request, on copies. Keep it that way.
 - **Layers (`docs/developer/architecture.md`; the table is `tools/xtask/src/layers.rs`).** **Core** (what a project is and
   means), in this order: `ecad-model` (definitions), `ecad-store`, `ecad-file`, `ecad-electrical`
-  (what things mean electrically), `ecad-simulation` (what a circuit does when it is tried), `ecad-drawing-style` (how they look). **Canvas** (the drawing canvas, with no knowledge of projects): `ecad-canvas`. **Engine** (the link between project and drawing): `ecad-engine`. **UI kit**: `ecad-widgets`
+  (what things mean electrically), `ecad-simulation` (what a circuit does when it is tried), `ecad-plc-link` (how a PLC is talked to by name), `ecad-drawing-style` (how they look). **Canvas** (the drawing canvas, with no knowledge of projects): `ecad-canvas`. **Engine** (the link between project and drawing): `ecad-engine`. **UI kit**: `ecad-widgets`
   (with its `tokens` module). **App**: `ecad-app`. **Programs** (one `main` each): `ecad-desktop` and
   `ecad-mcp` (headless use goes through `ecad-mcp`). **Dev** (never shipped): `ecad-bench`, `ecad-inspector` and `xtask` under `tools/`.
   A crate uses only layers above it; `cargo xtask layers` enforces the table.

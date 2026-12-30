@@ -56,6 +56,8 @@ pub(crate) const TABLE: &[(&str, Class)] = &[
     ("ecad-electrical", Class::Core),
     // Trying a circuit before it is built, on the electrical rules.
     ("ecad-simulation", Class::Core),
+    // Talking to a PLC by name; the way to a real PLC is handed in.
+    ("ecad-plc-link", Class::Core),
     // The look of a page, on top of the definitions and the electrical rules.
     ("ecad-drawing-style", Class::Core),
     // The screen tokens; the canvas palette is `ecad_model::palette`.
@@ -91,7 +93,8 @@ pub(crate) fn layer_name(class: Class) -> &'static str {
 
 /// The order inside Core: a Core crate depends only on Core
 /// crates before it, so no cycle (such as `ecad-file` → `ecad-electrical`) can be written.
-pub(crate) const CORE_ORDER: &[&str] = &["ecad-model", "ecad-store", "ecad-file", "ecad-electrical", "ecad-simulation", "ecad-drawing-style"];
+pub(crate) const CORE_ORDER: &[&str] =
+    &["ecad-model", "ecad-store", "ecad-file", "ecad-electrical", "ecad-simulation", "ecad-plc-link", "ecad-drawing-style"];
 
 /// Dependencies that break the layer rules for now, each with the change that removes it. An entry
 /// no longer needed fails `layers`.
