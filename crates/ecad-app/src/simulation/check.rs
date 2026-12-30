@@ -4,7 +4,8 @@
 //! - The newest is first. What is over stays, paler, with from when to when, until **Clear** or the next Run, so that a short that tripped
 //!   its breaker at once can still be read. After Stop it is there still.
 //! - What the drawing does not say is there too: a device nothing is known of with what is dead behind it, a line nothing feeds, and one that
-//!   could be fed in more than one way, with what it was taken for and the way to settle it.
+//!   could be fed in more than one way, with what it was taken for and the way to settle it. So is a line whose way back is not known, and one that meets earth
+//!   with nothing that leads back from there.
 //! - It is about the circuit at work, not the project's own checks ([`crate::checks`]), and nothing of it goes there.
 
 use ecad_electrical::checks::Severity;
@@ -13,6 +14,7 @@ use ecad_engine::simulation::Trial;
 use ecad_engine::simulation::wrongs::{Cause, Wrong};
 use ecad_model::{DeviceId, PageId, Pt};
 use ecad_simulation::model::{Kind, Part, Thing};
+use ecad_simulation::read::{Doubt, Is};
 use ecad_simulation::run::{Act, Fault, Source, State};
 use ecad_text_macros::tr;
 use ecad_widgets::prim::{self, Button};
@@ -167,6 +169,21 @@ fn rows(p: &Project, t: &Trial) -> Vec<Said> {
         let at = s.at.map(|at| p.trial_point_name(at)).unwrap_or_default();
         let says = said(&s.sentence(&line, &t.name(by), &at));
         still(Severity::Note, line.clone(), says, p.trial_place(t, by, None), Some(Help::FedBy(line)))
+    }));
+    let name = |is: Is| match is {
+        Is::Point(at) => p.trial_point_name(at),
+        Is::Potential(line) => wiring.potential_name(line),
+    };
+    out.extend(t.read().doubts.iter().map(|doubt| {
+        let (line, says) = (name(doubt.line()), said(&doubt.sentence(name)));
+        match doubt {
+            Doubt::SeveralReturns { .. } => still(Severity::Note, line.clone(), says, None, Some(Help::FedBy(line))),
+            Doubt::AnothersReturn { .. } => still(Severity::Note, line, says, None, None),
+            Doubt::OnEarth { at, .. } => {
+                let device = p.ledger.document().connection_points().get(at).and_then(|point| point.device());
+                still(Severity::Warning, line, says, device.and_then(|device| p.symbol_place(device, None)), None)
+            }
+        }
     }));
     out
 }

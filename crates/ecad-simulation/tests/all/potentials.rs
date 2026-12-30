@@ -207,3 +207,54 @@ fn plus_and_minus_24v_stand_round_one_0v() {
         assert_eq!([plus, minus].map(|h| t.state(h)), [State::Lit, State::Off], "{turned}");
     }
 }
+
+/// The kind says the sign and the typed voltage the size, whichever sign was typed. A line with no kind goes by the sign typed.
+#[test]
+fn the_kind_of_a_dc_line_says_its_sign() {
+    for (kind, typed, stands) in [
+        (Some(P::DcMinus), 24.0, -24),
+        (Some(P::DcMinus), -24.0, -24),
+        (Some(P::DcPlus), 24.0, 24),
+        (Some(P::DcPlus), -24.0, 24),
+        (None, 24.0, 24),
+        (None, -24.0, -24),
+    ] {
+        let mut b = Board::new();
+        b.potential("A", move |p| (p.kind, p.supply, p.follows_incoming) = (kind, Some(dc(typed)), false));
+        potential(&mut b, "B", P::Dc0V, None);
+        let h = lamp(&mut b, 1, "A", "B");
+        let t = Tried::of(&b.finish(), "{}");
+        assert_eq!((t.come_in(), t.state(h)), (vec![format!("A {stands}, B 0")], State::Lit), "{kind:?} {typed}");
+    }
+}
+
+/// L+ and L- with 24 V DC typed at both: a load between them has 48 V, with a 0 V drawn and without.
+#[test]
+fn a_load_between_plus_and_minus_has_both_voltages() {
+    for (minus, with_0v) in [(24.0, true), (-24.0, true), (24.0, false), (-24.0, false)] {
+        let mut b = Board::new();
+        potential(&mut b, "L+", P::DcPlus, Some(dc(24.0)));
+        potential(&mut b, "L-", P::DcMinus, Some(dc(minus)));
+        if with_0v {
+            potential(&mut b, "M", P::Dc0V, None);
+            lamp(&mut b, 1, "L+", "M");
+        }
+        let h = lamp(&mut b, 1, "L+", "L-");
+        let t = Tried::of(&b.finish(), "{}");
+        assert_eq!(t.state(h), State::Lit, "{minus}, 0 V drawn: {with_0v}");
+        let volts = t.run.between(t.point((h, "X1")), t.point((h, "X2"))).unwrap();
+        assert!((volts.dc - 48.0).abs() < 0.001, "{volts:?}");
+    }
+}
+
+/// The one voltage assumed is above the 0 V on L+ and below it on L-.
+#[test]
+fn a_supply_assumed_for_a_trial_has_the_sign_of_each_line_too() {
+    let mut b = Board::new();
+    for (name, kind) in [("L+", P::DcPlus), ("L-", P::DcMinus), ("M", P::Dc0V)] {
+        b.potential(name, move |p| (p.kind, p.supply, p.follows_incoming) = (Some(kind), None, true));
+    }
+    let lamps = [("L+", "M"), ("L-", "M"), ("L+", "L-")].map(|(from, to)| lamp(&mut b, 1, from, to));
+    let t = Tried::of(&b.finish(), r#"{"supply": "24 V DC"}"#);
+    assert_eq!((t.come_in(), lamps.map(|h| t.state(h))), (vec!["L+ 24, L- -24, M 0".to_string()], [State::Lit; 3]));
+}

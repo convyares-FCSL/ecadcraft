@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 
 use super::model::{Device, Kind, Moves, Names, Part, Thing, Unknown};
 use super::names::{Named, device_names};
-use super::read::{Behind, Read, Supposed, TakenFor};
+use super::read::{Behind, Is, Read, Supposed, TakenFor};
 use super::run::{Open, Run, State};
 use super::script::{Drawing, Given, Measure, Refusal, Script, SetOutcome, Step, StepResult, Told, looks};
 use super::setup::kinds::{self, KindName, Of};
@@ -44,9 +44,9 @@ const LIKELIEST: usize = 5;
 /// nothing. With `test` it runs a test and answers each step, and whether it passed. With no test the circuit runs for `run_ms` with nothing
 /// pressed, and each device is answered with its state, volts and amps. It begins in the default state, as drawn: breakers and disconnects are on. `"breakers":
 /// "off"` in `setup` begins with all of them off, and `all_off` says so when that is why everything is dead. Either way it answers what
-/// nothing feeds (`unfed`), which lines could be fed in more than one way (`supposed`), what the drawing does not say and what follows from
+/// nothing feeds (`unfed`), which lines could be fed in more than one way (`supposed`), which may have no way back (`doubts`), what the drawing does not say and what follows from
 /// that (`unknown`), and what went wrong (`notices`: a breaker that trips, a short circuit, a voltage too low, a phase missing). A good
-/// order: run it with no test, give a `supply` in `setup` when `unfed` names lines, read `supposed`, `unknown` and `behind`, then write a test with the names it answers. What nothing says the
+/// order: run it with no test, give a `supply` in `setup` when `unfed` names lines, read `supposed`, `doubts`, `unknown` and `behind`, then write a test with the names it answers. What nothing says the
 /// function of lets nothing through: `behind` has what is dead because of it, and `kinds` a proposal for each such symbol. Show it to your
 /// person, complete it, and give it back in `kinds` of `setup`.
 ///
@@ -115,6 +115,9 @@ pub struct SimulateReply {
     /// The lines that the drawing lets be fed in more than one way, with what each was taken for. Ask the person when it matters: a wrong
     /// one makes something live that is dead, or dead that is live.
     pub supposed: Vec<SupposedRow>,
+    /// The lines whose current may not come back as it seems: which 0 V belongs to which supply is not said, or a line meets earth and
+    /// nothing leads back to its supply from there, so nothing trips.
+    pub doubts: Vec<DoubtRow>,
     /// What the drawing does not say, by the device it is about.
     pub unknown: Vec<UnknownRow>,
     /// The devices that nothing says what they do, each with what is dead only because of it, from the supply on.
@@ -219,11 +222,21 @@ pub struct SupposedRow {
     /// The potential.
     pub line: String,
     /// `led_to`: it has what comes through a contact, and nothing else. `its_own`: it is a supply of its own. `behind_itself`: its name is
-    /// drawn again behind a contact that it feeds itself.
+    /// drawn again behind a contact that it feeds itself. `fed_here`: it comes in at one side of a breaker or a switch, and could at the
+    /// other. `past_it`: its name is drawn at both sides of one and leads past it.
     pub taken: TakenFor,
-    /// The device whose contact leads to it, or could.
+    /// The device whose contact leads to it, or could; the breaker or the switch it is at both sides of.
     pub by: String,
     /// Why that is not certain, and how to say it: with `fed_by` of the potential in `wiresettings`.
+    pub what: String,
+}
+
+/// What the drawing leaves open of the way back to a supply.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+pub struct DoubtRow {
+    /// The potential, or the point of a line that has none.
+    pub line: String,
+    /// What is open, what follows from it, and how to settle it.
     pub what: String,
 }
 
@@ -278,6 +291,7 @@ pub struct Totals {
     pub devices: usize,
     pub unfed: usize,
     pub supposed: usize,
+    pub doubts: usize,
     pub unknown: usize,
     pub behind: usize,
     pub kinds: usize,
@@ -342,7 +356,7 @@ impl Generic for Simulate {
             }
         };
         (reply.unfed, reply.unknown) = (unfed(cx.doc, on.read()), unknown(on.read(), on.names()));
-        reply.supposed = supposed(cx.doc, on.read());
+        (reply.supposed, reply.doubts) = (supposed(cx.doc, on.read()), doubts(cx.doc, on.read()));
         (reply.behind, reply.kinds) = (behind(on.read(), on.names()), kinds_asked(cx.doc, on.read(), on.names()));
         Ok(Outcome::answer(reply.page(after)))
     }
@@ -375,6 +389,7 @@ impl SimulateReply {
             devices: self.devices.len(),
             unfed: self.unfed.len(),
             supposed: self.supposed.len(),
+            doubts: self.doubts.len(),
             unknown: self.unknown.len(),
             behind: self.behind.len(),
             kinds: self.kinds.len(),
@@ -382,8 +397,8 @@ impl SimulateReply {
         };
         let until = after.saturating_add(PAGE);
         let total = self.total;
-        let Totals { devices, unfed, supposed, unknown, behind, kinds, notices, .. } = total;
-        let longest = [steps, tests, devices, unfed, supposed, unknown, behind, kinds, notices].into_iter().max();
+        let Totals { devices, unfed, supposed, doubts, unknown, behind, kinds, notices, .. } = total;
+        let longest = [steps, tests, devices, unfed, supposed, doubts, unknown, behind, kinds, notices].into_iter().max();
         self.next = longest.is_some_and(|longest| longest > until).then_some(until);
         if let Some(outcome) = &mut self.outcome {
             page(&mut outcome.steps, after);
@@ -394,6 +409,7 @@ impl SimulateReply {
         page(&mut self.devices, after);
         page(&mut self.unfed, after);
         page(&mut self.supposed, after);
+        page(&mut self.doubts, after);
         page(&mut self.unknown, after);
         page(&mut self.behind, after);
         page(&mut self.kinds, after);
@@ -497,6 +513,14 @@ fn supposed(doc: &Document, read: &Read) -> Vec<SupposedRow> {
         SupposedRow { what: s.sentence(&line, &by, &at).english(), taken: s.taken, line, by }
     };
     read.supposed.iter().map(row).collect()
+}
+
+fn doubts(doc: &Document, read: &Read) -> Vec<DoubtRow> {
+    let name = |is: Is| match is {
+        Is::Point(t) => ecad_electrical::wires::words::point_words(doc, t),
+        Is::Potential(p) => doc.settings().wiring.potential_name(p),
+    };
+    read.doubts.iter().map(|doubt| DoubtRow { line: name(doubt.line()), what: doubt.sentence(name).english() }).collect()
 }
 
 fn unknown(read: &Read, names: &Named) -> Vec<UnknownRow> {

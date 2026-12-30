@@ -19,12 +19,16 @@
 //! - **What stands in the way** is told ([`Read::behind`]): each device that nothing is known of, with what is dead only because of it.
 //! - **What nothing feeds** is told ([`Read::unfed`]). A supply can be assumed for a trial ([`read_with`]); it is never assumed by
 //!   itself, and never kept in the project.
+//! - **What brings the current back** to a supply is told where the drawing leaves it open ([`Read::doubts`]): several 0 V that no one says the
+//!   supply of, and a line that meets earth with nothing that leads back from there.
 //! - A device drawn only on pages without checks and references (Plain ones), or with no connection points, is left out.
 //!
 //! Excluded: what the circuit does ([`super::solve`], [`super::run`]).
 
 mod behind;
 mod devices;
+mod doubts;
+mod earthed;
 mod leads;
 mod potentials;
 
@@ -39,6 +43,7 @@ use super::model::{Circuit, Device, Part, Point, Wire};
 use super::script::Wrong;
 use super::setup::kinds::GivenKind;
 pub use behind::Behind;
+pub use doubts::Doubt;
 use ecad_electrical::checks::Sentence;
 use ecad_electrical::circuits::paths::Paths;
 
@@ -64,7 +69,7 @@ pub struct Assumed {
 pub struct Supposed {
     pub line: PotentialId,
     pub taken: TakenFor,
-    /// The device whose contact leads to it, or could.
+    /// The device whose contact leads to it, or could, or the breaker or switch it is at both sides of.
     pub by: Part,
     /// Where on the drawing.
     pub at: Option<ConnectionPointId>,
@@ -83,6 +88,12 @@ impl Supposed {
             TakenFor::BehindItself => Sentence::new(
                 "{line} is drawn again at {at}, behind {by} that it feeds itself, and is taken to have only what comes through that. If it is another line, give it a name of its own",
             ),
+            TakenFor::FedHere => Sentence::new(
+                "{line} is taken to come in at {at} and to go on from there through {by}, though the supply could come to the other side of that as well. If it does, type what {line} is fed by in the potentials table: the terminals or the plug it comes in at. Or give the two sides names of their own, and type {by} as what feeds the one behind it",
+            ),
+            TakenFor::PastIt => Sentence::new(
+                "{line} is drawn by its name at both sides of {by}, also at {at}, so the name leads past {by} and nothing goes dead when that is off. Give the line at one side a name of its own",
+            ),
         };
         sentence.with("line", line).with("by", by).with("at", at)
     }
@@ -98,6 +109,10 @@ ecad_model::word_enum! {
         ItsOwn,
         /// Its name is drawn again behind a contact that it feeds itself: there it has only what comes through that.
         BehindItself,
+        /// It comes in at one side of a breaker, a fuse or a switch and goes on through that, though it could come in at the other.
+        FedHere,
+        /// Its name is drawn at both sides of a breaker, a fuse or a switch, and leads past that.
+        PastIt,
     }
 }
 
@@ -114,6 +129,8 @@ pub struct Read {
     /// The lines that could be fed otherwise than they were taken for, in the order of the potentials table. Typed as fed by a device
     /// one is settled, and not here any more.
     pub supposed: Vec<Supposed>,
+    /// What the drawing leaves open of the ways back to its supplies: first those of the lines that come in, then the lines that meet earth.
+    pub doubts: Vec<Doubt>,
     /// The devices that nothing is known of and that have something dead behind them, from the supply on.
     pub behind: Vec<Behind>,
     /// Which part of its device each of [`Circuit::devices`] is.
@@ -342,10 +359,11 @@ pub fn read_given(doc: &Document, assumed: &Assumed, kinds: &[GivenKind]) -> Rea
         circuit.not_known.extend(devices::not_known(&source, &parts, found.given.contains(id)));
     }
 
-    let potentials::Found { by_potential, unfed, supposed } =
+    let potentials::Found { by_potential, unfed, supposed, mut doubts } =
         potentials::read(&source, &mut circuit, &found.inside, assumed.incoming, &mut points, &mut joins);
     circuit.joins = joins.0.into_iter().collect();
     circuit.points = points.len();
+    doubts.extend(earthed::earthed(&source, &circuit));
     let behind = behind::behind(&circuit);
-    Read { circuit, points, unfed, supposed, behind, parts, by_point: source.points, by_potential, by_wire, by_device }
+    Read { circuit, points, unfed, supposed, doubts, behind, parts, by_point: source.points, by_potential, by_wire, by_device }
 }

@@ -320,6 +320,31 @@ fn a_line_that_two_supplies_come_to_is_told_and_settled_by_what_feeds_it() {
     assert!(!s.says_so("24V_B is taken"), "it is settled");
 }
 
+/// The demo says itself which side of each breaker is fed and what brings each current back, whatever supply it is tried with.
+#[test]
+fn the_demo_leaves_nothing_open_of_its_supplies() {
+    let mut s = Stage::new(Theme::DARK);
+    for setup in [json!({}), json!({"supply": "400/230 V 3~ 50 Hz"})] {
+        let came = s.run("simulate", json!({"setup": setup}));
+        assert_eq!((&came["supposed"], &came["doubts"]), (&json!([]), &json!([])), "{setup}");
+    }
+}
+
+/// As "Lines on earth" in `docs/user/simulation.md` has it: the card Check names the line and where it meets the earth.
+#[test]
+fn a_line_that_meets_earth_with_no_bond_marked_is_told_in_check() {
+    let mut s = Stage::new(Theme::DARK);
+    let page = s.new_page("Earthed");
+    s.run("place", json!({"symbol": "sel", "at": [100.0, 210.0], "tag": "S103"}));
+    s.arrow_over(page, "24V", "S103", "13", 240.0);
+    s.arrow_under(page, "PE", "S103", "14", 180.0);
+    s.enter();
+    s.show(page);
+    s.press_ribbon(SimulationRun::Run);
+    s.wait(1);
+    assert!(s.says_so("24V meets earth at -S103:14"));
+}
+
 /// A frame takes what lies in it, the wires too, and only Watch has a use for those.
 #[test]
 fn a_frame_puts_the_wires_that_lie_in_it_on_watch() {

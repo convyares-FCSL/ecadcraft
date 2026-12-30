@@ -430,6 +430,37 @@ well. **Check** has it as a note, with what the line was taken for. If that is n
 
 Two supplies that each come through a contact of their own both feed the line, and nothing is asked.
 
+### Which side of a breaker is fed
+
+A breaker, a fuse or a switch is fed at the side the supply comes to, from above or from below; the numbers of its terminals do not count. Where the
+same line comes in at both sides, by an arrow at one and a terminal at the other, **Check** has a note with the side it was taken to be fed at. Settle it
+with **Fed by…**, as above: type the terminals or the plug the line comes in at.
+
+Two arrows with the same name are one line. Drawn at both sides of a breaker they lead past it, and nothing goes dead when it is off. **Check** says
+that too: give the line at one side a name of its own.
+
+### Several 0 V
+
+Two supplies are two circuits: a lamp from `24V_A` to `0V_B` stays dark until `0V_A` and `0V_B` are linked in the drawing. Which 0 V belongs to
+which line is known when both come out of a power supply that is drawn, when both have the same **Fed by**, or when each has its own voltage typed in
+the potentials table. Where nothing says it, all of these 0 V are taken for one, and **Check** has a note at each line. Press **Fed by…** there, and
+type what feeds the line and its 0 V.
+
+When a line has no 0 V or neutral of its own on the drawing it is taken to go back by that of another supply. There is a note for that too.
+
+A DC + is always above its 0 V and a DC − below it, whether you type `24 V DC` or `-24 V DC`. A load between the two has both voltages: 48 V.
+
+### Lines on earth
+
+A line that is joined to earth trips its breaker only when the current finds its way back to the supply:
+
+- **AC:** where the drawing joins neutral to earth, or the project has a point marked as its neutral and earth bond (**This is the bond**, in
+  [Checks](checks.md)).
+- **DC:** where the drawing joins the 0 V of that supply to earth. The bond of the AC side says nothing of it.
+
+Otherwise nothing trips, and **Check** has a warning that names the line and the point where it meets the earth, also when only a contact that is open
+stands between them.
+
 ## What is kept, and where
 
 Nothing of the simulation is in the project. Operate and Watch, the rows of the graph, the settings with the supply and the given kinds, your tests and

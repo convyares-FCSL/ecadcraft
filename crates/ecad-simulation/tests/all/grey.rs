@@ -9,7 +9,7 @@ use ecad_model::objects::devices::Operator;
 use ecad_model::{DeviceId, DeviceType, Document, PotentialId};
 use ecad_simulation::model::{Figures, Hand, Kind, Names, Part, Point, Thing, Unknown};
 use ecad_simulation::names::Named;
-use ecad_simulation::read::{Assumed, Read, read_given};
+use ecad_simulation::read::{Assumed, Is, Read, read_given};
 use ecad_simulation::run::{Act, Open, Run, State, Why};
 use ecad_simulation::setup::Setup;
 
@@ -79,6 +79,14 @@ impl Tried {
 
     pub(super) fn potential_name(&self, p: PotentialId) -> String {
         self.doc.settings().wiring.potential_name(p)
+    }
+
+    /// What a point or a potential is called.
+    pub(super) fn called(&self, is: Is) -> String {
+        match is {
+            Is::Point(t) => ecad_electrical::wires::words::point_words(&self.doc, t),
+            Is::Potential(p) => self.potential_name(p),
+        }
     }
 
     pub(super) fn unfed(&self) -> Vec<String> {
