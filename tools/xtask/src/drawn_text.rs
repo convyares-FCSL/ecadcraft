@@ -1,4 +1,4 @@
-//! Drawing code (the Engine and ecad-electrical) takes a drawn text's height and style from the drawing
+//! Drawing code (the Engine, ecad-electrical and ecad-simulation) takes a drawn text's height and style from the drawing
 //! style, never from a literal.
 
 use super::*;
@@ -7,7 +7,7 @@ use super::*;
 /// lay out pages ([`DRAWN_TEXT_CRATES`]) hold no literal text height, style name or text-size
 /// constant outside the places that define styles ([`DRAWN_TEXT_EXEMPT`]): a text's height, weight,
 /// font and colour come from its `TextKind`'s style. A hard zero.
-pub(crate) const DRAWN_TEXT_CRATES: &[&str] = &["ecad-engine", "ecad-electrical"];
+pub(crate) const DRAWN_TEXT_CRATES: &[&str] = &["ecad-engine", "ecad-electrical", "ecad-simulation"];
 
 /// Where literal text styling is allowed, as fragments of a file's path under the workspace:
 /// the styles and their data define the sizes (`/styles/`, `/defaults/`); symbol definitions draw

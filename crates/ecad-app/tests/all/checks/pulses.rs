@@ -300,7 +300,8 @@ fn the_two_ways_out_of_a_change_over_are_not_joined() {
     assert!(joined[0].starts_with("Two test pulses are joined through -K93:11-12: T1 from -K91:S11 and T2 from -K91:S21"), "{joined:?}");
 }
 
-/// The channels of a safety input and a safety output slot say it too.
+/// The channels of a safety input and a safety output slot say it too. The demo's node takes the two in, so they show as
+/// its slots 5 and 6.
 #[test]
 fn a_plc_input_that_expects_another_pulse_and_an_output_that_meets_one() {
     let mut d = Drawn::new("pulses-plc");
@@ -314,7 +315,7 @@ fn a_plc_input_that_expects_another_pulse_and_an_output_that_meets_one() {
     d.wire(&[[60.0, 175.0], [60.0, 165.0], [40.0, 165.0], [40.0, 155.0]]);
     let (joined, wrong) = both(&mut d);
     assert_eq!((joined.len(), wrong.len()), (0, 1), "{joined:?} {wrong:?}");
-    assert!(wrong[0].starts_with("-A91:1 expects T1 of -K91 and gets T2 from -K91:S21, through -S91:"), "{wrong:?}");
+    assert!(wrong[0].starts_with("-N11S05:1 expects T1 of -K91 and gets T2 from -K91:S21, through -S91:"), "{wrong:?}");
     d.run("testpulse", json!({"device": "-A91", "channel": 0, "use": "expects", "name": "T2", "from": "-K91"}));
     assert_eq!(both(&mut d), none());
     d.place("terminal_block", "X91", [80.0, 165.0]);
@@ -325,7 +326,7 @@ fn a_plc_input_that_expects_another_pulse_and_an_output_that_meets_one() {
     d.wire(&[[40.0, 235.0], [20.0, 235.0], [20.0, 165.0], [40.0, 165.0]]);
     let (joined, wrong) = both(&mut d);
     assert_eq!((joined.len(), wrong.len()), (1, 0), "{joined:?} {wrong:?}");
-    assert!(joined[0].contains("T7 from -A92:1") && joined[0].contains("T2 from -K91:S21"), "{joined:?}");
+    assert!(joined[0].contains("T7 from -N11S06:1") && joined[0].contains("T2 from -K91:S21"), "{joined:?}");
 }
 
 /// The two halves of a connector pin carry one pulse, so a wire between the pins past it joins the two outputs.
@@ -483,7 +484,8 @@ fn a_supply_left_out_of_the_checks_feeds_no_input() {
     assert_eq!(missing(&mut d), Vec::<String>::new());
 }
 
-/// Relay -K91 whose S21 gives T2, through a block of -S91 to the first channel of input slot -A91.
+/// Relay -K91 whose S21 gives T2, through a block of -S91 to the first channel of input slot -A91, which the demo's node
+/// takes in and shows as -N11S05.
 fn to_a_slot(d: &mut Drawn) {
     relay(d, "K91", 60.0, &["S21"]);
     pulse(d, "-K91", "S21", "gives", "T2", "-K91");
@@ -505,7 +507,7 @@ fn a_pulse_at_an_input_stated_to_be_a_standard_one_is_a_row() {
     safety(&mut d, "standard");
     let rows = at_standard(&mut d);
     assert_eq!(rows.len(), 1, "{rows:?}");
-    assert!(rows[0].starts_with("-A91:1 is a standard input and gets T2 from -K91:S21, through -S91:"), "{rows:?}");
+    assert!(rows[0].starts_with("-N11S05:1 is a standard input and gets T2 from -K91:S21, through -S91:"), "{rows:?}");
     d.h.state_mut().show_list(ecad_app::shell::ListsView::Checks);
     d.h.run_steps(8);
     crate::pages::project_panel::take(&d.h, &deltas, "check-standard-input.png");

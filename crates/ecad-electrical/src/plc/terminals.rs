@@ -23,6 +23,7 @@ use ecad_model::{
 };
 
 use crate::CmdError;
+use crate::checks::{Fill, Sentence};
 use crate::plc::draw::Stand;
 use crate::plc::points::wiring_of;
 
@@ -111,8 +112,8 @@ pub fn role_words(role: TerminalRole) -> &'static str {
     }
 }
 
-/// `2 supply out, 9 common`: the terminals of [`beside`], in the words `say` gives; those of one role together (`1, 5 supply in`).
-pub(crate) fn beside_words(terminals: &[(TerminalRole, String)], say: impl Fn(&'static str) -> String) -> Vec<String> {
+/// `2 supply out`, `9 common`: the terminals of [`beside`] in words; those of one role together (`1, 5 supply in`).
+pub(crate) fn beside_words(terminals: &[(TerminalRole, String)]) -> Vec<Sentence> {
     let mut by_role: Vec<(TerminalRole, Vec<&str>)> = Vec::new();
     for (role, name) in terminals {
         match by_role.iter_mut().find(|(r, _)| r == role) {
@@ -120,7 +121,10 @@ pub(crate) fn beside_words(terminals: &[(TerminalRole, String)], say: impl Fn(&'
             None => by_role.push((*role, vec![name])),
         }
     }
-    by_role.into_iter().map(|(r, names)| format!("{} {}", names.join(", "), say(role_words(r)))).collect()
+    let words = |(role, names): (TerminalRole, Vec<&str>)| {
+        Sentence::new("{names} {role}").with("names", names.join(", ")).with("role", Fill::Word(role_words(role)))
+    };
+    by_role.into_iter().map(words).collect()
 }
 
 /// The labels of the supply terminals that feed channel `i` of slot `c`; `None` when nobody says which do.
@@ -396,7 +400,7 @@ fn at_point(doc: &Document, c: DeviceId, t: ConnectionPointId) -> Option<(&SlotT
 }
 
 /// The channels the terminal at point `t` of slot `c` serves.
-pub(crate) fn serving(doc: &Document, c: DeviceId, t: ConnectionPointId) -> Option<&[u16]> {
+pub fn serving(doc: &Document, c: DeviceId, t: ConnectionPointId) -> Option<&[u16]> {
     at_point(doc, c, t).map(|(_, served)| served)
 }
 
@@ -418,7 +422,7 @@ pub(crate) fn is_relay(doc: &Document, c: DeviceId, i: u16) -> bool {
 
 /// The points of slot `c` at the other side of the relay contacts point `t` is on: the outputs of a common, or the common of
 /// an output. None where its terminals do not say.
-pub(crate) fn relay_contacts(doc: &Document, c: DeviceId, t: ConnectionPointId) -> Vec<ConnectionPointId> {
+pub fn relay_contacts(doc: &Document, c: DeviceId, t: ConnectionPointId) -> Vec<ConnectionPointId> {
     let output = |x: ConnectionPointId| crate::plc::channels::point_of(doc, x).filter(|(_, role)| *role == ChannelRole::Out);
     let points = || doc.connection_points_of(c);
     if let Some((i, _)) = output(t) {
@@ -450,7 +454,7 @@ pub(crate) fn relay_points(doc: &Document, c: DeviceId) -> BTreeSet<ConnectionPo
 }
 
 /// Whether point `t` is a common that is the return of its channels: any but a relay output's, which feeds them.
-pub(crate) fn return_of(doc: &Document, t: ConnectionPointId) -> bool {
+pub fn return_of(doc: &Document, t: ConnectionPointId) -> bool {
     let Some(x) = doc.connection_points().get(&t) else { return false };
     if x.key.as_ref().and_then(PointKey::slot) != Some(TerminalRole::Common) {
         return false;

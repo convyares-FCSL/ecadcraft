@@ -45,6 +45,7 @@ pub(crate) fn types(colours: &Colours, drawn: bool) -> PickList {
             text: type_words(&t),
             value: word.into(),
             swatch: colours.hue(SlotKind::of_stated(&t)).map(|h| ecad_model::palette::wire::WireColors::one(h.shown())),
+            off: None,
         })
         .collect();
     PickList { items, own: own(), find: tr!("plc.offers.find_a_type").into(), ..PickList::default() }
@@ -88,6 +89,7 @@ pub(crate) fn kinds(colours: &Colours, now: Option<ChannelKind>) -> PickList {
                 text,
                 value: code.into(),
                 swatch: colours.hue(ty).map(|h| ecad_model::palette::wire::WireColors::one(h.shown())),
+                off: None,
             }
         })
         .collect();
@@ -113,7 +115,7 @@ pub(crate) fn signals(kind: ChannelKind) -> PickList {
                 },
                 _ => "",
             };
-            PickItem { group: group.into(), text: crate::text::label(s.label()).to_string(), value: s.text(), swatch: None }
+            PickItem { group: group.into(), text: crate::text::label(s.label()).to_string(), value: s.text(), swatch: None, off: None }
         })
         .collect();
     PickList { items, own: own().filter(|_| kind != ChannelKind::IoLink), find: tr!("plc.offers.find_a_signal").into(), ..PickList::default() }
@@ -135,7 +137,7 @@ pub(crate) fn units() -> PickList {
     };
     let items = EngineeringUnit::LISTED
         .iter()
-        .map(|u| PickItem { group: group(u.quantity()).into(), text: u.label().into(), value: u.text(), swatch: None })
+        .map(|u| PickItem { group: group(u.quantity()).into(), text: u.label().into(), value: u.text(), swatch: None, off: None })
         .collect();
     PickList { items, own: own(), find: tr!("plc.offers.find_a_unit").into(), ..PickList::default() }
 }

@@ -304,7 +304,7 @@ pub(crate) fn is_zero(text: &str) -> bool {
 ///
 /// # Errors
 /// What is missing or does not read, in words.
-pub(crate) fn read(text: &str) -> Result<Supply, CmdError> {
+pub fn read(text: &str) -> Result<Supply, CmdError> {
     let mut volts: Option<(f64, Option<f64>)> = None;
     let mut hertz: Option<f64> = None;
     let (mut three, mut one, mut dc) = (false, false, false);

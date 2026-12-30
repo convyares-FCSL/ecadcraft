@@ -24,8 +24,8 @@ Opening or creating a project always leaves Home; the house button brings it bac
 
 **Keys:** **F12** shows Home over the project and goes back; **F10** opens and closes the Agent panel; **F6** takes back control from an agent, or lets it go on;
 **F1** is Help, opened at the guide of the workspace you are in (Cables in Wiring ▸ Cables, Panel layout
-in Panels, Quick start with no project open). **Ctrl+1** to **Ctrl+9** go to the workspaces in the
-selector's order; **Ctrl+N**, **Ctrl+O** and **Ctrl+,** are New project, Open project and
+in Panels, Quick start with no project open). **Ctrl+1** to **Ctrl+9** and **Ctrl+0** go to the workspaces
+in the selector's order; **Ctrl+N**, **Ctrl+O** and **Ctrl+,** are New project, Open project and
 **Settings**; **Ctrl+Space** searches commands. In ECAD the three function keys no longer do what the
 drawing engine uses them for (command list, polar tracking, dynamic input).
 

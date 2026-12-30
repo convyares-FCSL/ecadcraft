@@ -14,6 +14,7 @@
 //! [`crate::shell::recents`].
 
 mod list;
+pub(crate) use list::when_words;
 mod new_project;
 mod samples;
 

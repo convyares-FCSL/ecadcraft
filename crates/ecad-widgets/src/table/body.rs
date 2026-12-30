@@ -167,6 +167,12 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
             style.dormant_handle_opacity = style.active_handle_opacity;
             style.dormant_background_opacity = style.active_background_opacity;
         }
+        // The room changed under a cell being edited (a panel opened beside the table): its field stays in view, and with it the keyboard.
+        if std::mem::replace(&mut self.across, layout.view) != layout.view
+            && let Some(e) = &self.edit
+        {
+            self.col_to = Some(e.col);
+        }
         let to = self.col_to.take().and_then(|c| cols.iter().position(|x| x.id == c));
         let to = to.map_or(self.scrolled, |i| layout.offset_for(i, self.scrolled)) + std::mem::take(&mut self.nudge);
         let to = to.clamp(0.0, layout.furthest());
@@ -471,8 +477,12 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
                 };
                 if let Some(e) = self.edit.as_mut() {
                     let label = crate::i18n::format(ui.ctx(), "Edit {column}", &[("column", crate::i18n::t(ui.ctx(), &c.title).to_string())]);
+                    // An id of its own: what changes around the table does not take the keyboard from the field.
                     let mut child = ui.new_child(
-                        egui::UiBuilder::new().max_rect(rect.shrink2(vec2(space::XXS, 0.0))).layout(egui::Layout::left_to_right(egui::Align::Center)),
+                        egui::UiBuilder::new()
+                            .scope_id(self.id.with(("edit", k, c.id)))
+                            .max_rect(rect.shrink2(vec2(space::XXS, 0.0)))
+                            .layout(egui::Layout::left_to_right(egui::Align::Center)),
                     );
                     if let ColumnKind::Set(Editor::Choice(words)) = c.kind {
                         hits.edit_end = choice_editor(&mut child, e, words, &label, rect.width() - 2.0 * space::XXS, self.id);

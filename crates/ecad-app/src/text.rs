@@ -176,11 +176,15 @@ impl Tongue for Shown {
 /// filled with its value (a word translated); a sentence with no message of its own reads in English. A row that only
 /// names its subject reads as the name in every language.
 pub fn said(sentence: &Sentence) -> String {
-    let template = match template_id(sentence.template()) {
+    sentence.render(template(sentence), &Shown)
+}
+
+/// The template of `sentence` in the language shown, with its placeholders; in English where that has no message of its own.
+pub(crate) fn template(sentence: &Sentence) -> &'static str {
+    match template_id(sentence.template()) {
         Some(id) if !sentence.is_subject() => by_id(id),
         _ => sentence.template(),
-    };
-    sentence.render(template, &Shown)
+    }
 }
 
 /// What the catalog tests read: every language's messages as (id, text) pairs, a plural as its forms

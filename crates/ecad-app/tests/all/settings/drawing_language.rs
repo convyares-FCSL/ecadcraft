@@ -112,7 +112,19 @@ fn a_german_project_prints_in_german_under_an_app_in_english() {
     assert_eq!(own.get("inspector.pin"), Some(&"Pin"));
     english.remove("Pin");
     // What the demo's engineer typed that ECAD has a word for too.
-    let typed = ["Start", "Stop", "Control", "Field", "Generic"];
+    let typed = [
+        "Start",
+        "Stop",
+        "Control",
+        "Field",
+        "Generic",
+        "PLC",
+        "Pressure",
+        "Digital outputs",
+        "Digital inputs",
+        "Analogue inputs",
+        "Analogue outputs",
+    ];
     let mut left = Vec::new();
     for (p, texts) in &german {
         let title = &d.pages()[p].title;

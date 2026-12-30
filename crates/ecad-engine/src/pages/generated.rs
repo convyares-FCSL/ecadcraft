@@ -88,6 +88,22 @@ impl Draw {
         let kind = kind_for_primitive(&Primitive::Line { a: self.p(a.0, a.1), b: self.p(b.0, b.1) });
         self.out.push(Part::new(kind, Some(weight), None, LAYER));
     }
+    /// A line of weight `weight` through `points`.
+    pub fn path(&mut self, points: &[(f64, f64)], weight: u16) {
+        let vertices = points.iter().map(|(x, y)| self.p(*x, *y)).collect();
+        let kind = kind_for_primitive(&Primitive::Polyline { vertices, closed: false, bulges: ecad_model::Bulges::STRAIGHT });
+        self.out.push(Part::new(kind, Some(weight), None, LAYER));
+    }
+    /// A filled bar from corner `a` to corner `b`, higher than wide.
+    pub fn bar(&mut self, a: (f64, f64), b: (f64, f64)) {
+        let x = f64::midpoint(a.0, b.0);
+        let ends = Primitive::Polyline { vertices: vec![self.p(x, a.1), self.p(x, b.1)], closed: false, bulges: ecad_model::Bulges::STRAIGHT };
+        let mut kind = kind_for_primitive(&ends);
+        if let EntityKind::LwPolyline(line) = &mut kind {
+            line.const_width = (b.0 - a.0).abs() * self.k;
+        }
+        self.out.push(Part::new(kind, Some(self.rule_weight), None, LAYER));
+    }
     /// A filled dot of `radius` millimetres, as at a T.
     pub fn dot(&mut self, at: (f64, f64), radius: f64) {
         let kind = crate::project::dot_kind(self.p(at.0, at.1), radius * self.k);

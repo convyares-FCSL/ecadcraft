@@ -30,6 +30,8 @@ ecad-file = { workspace = true }
 thiserror = { workspace = true }
 # The electrical rules, re-exported under their old module names.
 ecad-electrical = { workspace = true }
+# Trying the circuit: `simulate`, the tests of a project and their report.
+ecad-simulation = { workspace = true }
 ecad-drawing-style = { workspace = true }
 # The canvas, without its page view.
 ecad-canvas = { workspace = true }

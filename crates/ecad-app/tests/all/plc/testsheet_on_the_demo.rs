@@ -14,7 +14,8 @@ fn the_test_sheet_prints_every_slot_and_ends_with_the_signatures() {
     for want in ["EStop_Released", "Guard door closed", "Hydraulic pressure", "Conveyor reverse", "0 %", "100 %", "Accepted by"] {
         assert!(t.iter().any(|x| x == want), "{want}: {t:?}");
     }
-    assert!(t.iter().any(|x| x.starts_with("Node -N01")) && t.iter().any(|x| x.starts_with("Node -N02")), "{t:?}");
+    assert!(t.iter().any(|x| x.starts_with("Node -N11")) && t.iter().any(|x| x.starts_with("Node -N12")), "{t:?}");
+    assert!(t.iter().any(|x| x.starts_with("Node -N13")), "the demo's own node and these two: {t:?}");
     // The long description is on several lines, none cut.
     let words = t.join(" ");
     assert!(words.contains("Coolant pump 1 running") && words.contains("MCC"), "{t:?}");

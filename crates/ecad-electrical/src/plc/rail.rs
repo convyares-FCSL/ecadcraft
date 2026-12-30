@@ -32,7 +32,7 @@ fn in_order(doc: &Document, node: DeviceId) -> Vec<DeviceId> {
 }
 
 /// The supply groups of slot `c` the rail feeds, each with the slot it comes from where there is one.
-pub(crate) fn feeds(doc: &Document, c: DeviceId) -> Vec<(&GroupName, Option<DeviceId>)> {
+pub fn feeds(doc: &Document, c: DeviceId) -> Vec<(&GroupName, Option<DeviceId>)> {
     let fed: Vec<&SupplyGroup> = groups(doc, c).iter().filter(|g| by_rail(g)).collect();
     if fed.is_empty() {
         return Vec::new();

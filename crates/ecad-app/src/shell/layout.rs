@@ -4,7 +4,7 @@
 //! At the top, the title bar (34 px) and under it the ribbon with the workspace tile at its left
 //! (100 px in two rows; 64 px in one row, in a window under [`TWO_ROW_MIN_H`] tall or when Preferences
 //! ▸ Layout asks for one row). The bottom bar is one line (36 px) floating 10 px in from the window's
-//! edges. The selection cards (Page, Device, Symbol, Checks; 320 px) float at the top right under the
+//! edges. The selection cards (Page, Device, Symbol, Checks; in Simulation Operate, Watch, Script and Check; 320 px) float at the top right under the
 //! ribbon.
 //!
 //! On a page (Draw, and Panels' layout) the canvas runs under the ribbon, the bottom bar and the selection
@@ -97,6 +97,8 @@ pub struct Slots {
     /// Compare revisions' header over the canvas and its list of changes
     /// under it, while Compare is open in Draw.
     pub compare: Option<(Rect, Rect)>,
+    /// How high the line is that stands at the top of the page, under the ribbon (Simulation; else 0).
+    pub over_page: f32,
 }
 
 /// The inner edge of a side's cards, which sets their width.
@@ -126,7 +128,7 @@ impl Edge {
 }
 
 impl Slots {
-    /// The part of `rect` (the canvas) that the floating ribbon, bottom bar, and the cards at both sides leave
+    /// The part of `rect` (the canvas) that the floating ribbon, a line that stands over the page, bottom bar, and the cards at both sides leave
     /// clear.
     pub fn clear_of_ribbon(&self, rect: Rect) -> Rect {
         let left = self.left_cover.map_or(rect.left(), |r| rect.left().max(r + size::FLOAT_INSET));
@@ -135,6 +137,7 @@ impl Slots {
         // anywhere else it floats over the page like a card.
         let bottom = if self.bar_place == BarPlace::Bottom { rect.bottom().min(self.status.top() - size::FLOAT_INSET) } else { rect.bottom() };
         let top = if self.bar_place == BarPlace::Top { self.status.bottom() + size::FLOAT_INSET } else { self.ribbon.bottom() };
+        let top = top + self.over_page;
         Rect::from_min_max(pos2(left.min(right), rect.top().max(top)), pos2(right.max(left), bottom.max(rect.top())))
     }
 
@@ -161,12 +164,20 @@ pub const FREE_BODY_H: f32 = 480.0;
 
 /// Stack one header per entry from `top` at `x0..x1`; the open ones (`Some`: the body height each
 /// wants) share what is left down to `bottom` as their bodies, each under its header and no taller
-/// than it wants. Returns each header and body.
-fn stack(opens: &[Option<f32>], x0: f32, x1: f32, top: f32, bottom: f32) -> Vec<(Rect, Option<Rect>)> {
+/// than it wants. With `is_filled` the others have what one leaves of its part. Returns each header and body.
+fn stack(opens: &[Option<f32>], is_filled: bool, [x0, x1]: [f32; 2], [top, bottom]: [f32; 2]) -> Vec<(Rect, Option<Rect>)> {
     let n = opens.len() as f32;
     let heads = n * HEAD_H + (n - 1.0).max(0.0) * HEAD_GAP;
     let k = opens.iter().filter(|o| o.is_some()).count();
-    let share = if k > 0 { ((bottom - top - heads) / k as f32).max(0.0) } else { 0.0 };
+    let mut left = (bottom - top - heads).max(0.0);
+    let mut share = if k > 0 { left / k as f32 } else { 0.0 };
+    let mut wants: Vec<f32> = opens.iter().flatten().copied().filter(|_| is_filled).collect();
+    wants.sort_by(f32::total_cmp);
+    // From the one that wants least up, each has at most an even part of what is left.
+    for (i, want) in wants.iter().enumerate() {
+        share = left / (k - i) as f32;
+        left -= share.min(*want);
+    }
     let mut y = top;
     opens
         .iter()
@@ -182,7 +193,7 @@ fn stack(opens: &[Option<f32>], x0: f32, x1: f32, top: f32, bottom: f32) -> Vec<
 /// The inspector's open width in `workspace` (`builder`: the symbol builder is shown).
 pub(crate) fn right_width(workspace: Workspace, builder: bool) -> f32 {
     match workspace {
-        Workspace::Draw | Workspace::Panels => RIGHT_W,
+        Workspace::Draw | Workspace::Panels | Workspace::Simulation => RIGHT_W,
         Workspace::Library if builder => RIGHT_W_BUILDER,
         Workspace::Release => RIGHT_W_PUBLISH,
         _ => RIGHT_W_WIDE,
@@ -192,6 +203,9 @@ pub(crate) fn right_width(workspace: Workspace, builder: bool) -> f32 {
 /// The width of the cards at `side` in a window `window` wide: the one its edge was dragged to, never less than
 /// [`SIDE_LEAST`] or what the view's content needs, nor more than a third of the window, or the view's own until then.
 pub(crate) fn side_width(state: &ShellState, side: Column, window: f32) -> f32 {
+    if side == Column::Right && state.no_right() {
+        return 0.0;
+    }
     // The symbol builder and Publish have content of a fixed width.
     let (own, content) = match side {
         Column::Left => (LEFT_FLOAT_W, 0.0),
@@ -290,6 +304,7 @@ pub fn layout_with(window: Rect, state: &ShellState, bar_w: f32) -> Slots {
         let left = if swapped { window.left() + inset } else { (window.right() - inset - right_w).max(window.left()) };
         Rect::from_min_max(pos2(left, top0), pos2(left + right_w.min(window.width() - 2.0 * inset), (top0 + size::PANEL_HEADER).min(bottom)))
     };
+    let over_page = if state.workspace == Workspace::Simulation && draw { crate::simulation::bar::HEIGHT } else { 0.0 };
     // Library and Publish draw their own right column.
     let own_column = Rect::from_min_max(pos2((window.right() - right_w).max(window.left()), own_top), pos2(window.right(), bottom.max(own_top)));
     // A table sits as a card in from the edges; Properties beside it, at the right, or at the left
@@ -342,12 +357,17 @@ pub fn layout_with(window: Rect, state: &ShellState, bar_w: f32) -> Slots {
         CardSize::Set(h) if h.is_finite() => h.max(MIN_BODY),
         _ => {
             let asked = state.card_want[c.index()];
-            if asked > 0.0 { asked.max(MIN_BODY) } else { f32::INFINITY }
+            // Those of a trial say one line while they are empty, and leave the room to the others.
+            let least = if Card::SIMULATION.contains(&c) { 0.0 } else { MIN_BODY };
+            if asked > 0.0 { asked.max(least) } else { f32::INFINITY }
         }
     };
     // A table shows only the Device card (its selected row) and an open Agent beside it, as tall as there is room.
+    let has = |c: Card| c.is_in(state.workspace) || (state.text_panel && c == Card::Device);
     let shown = |c: Card| {
-        state.card_open.is_on(c) && if c.is_navigation() { draw } else { !own_right && (!table || c == Card::Device || c == Card::Agent && agent) }
+        state.card_open.is_on(c)
+            && has(c)
+            && if c.is_navigation() { draw } else { !own_right && (!table || c == Card::Device || c == Card::Agent && agent) }
     };
     let mut places = if draw { state.cards.normalized() } else { CardPlaces::default() };
     let drag = state.card_drag.filter(|d| draw && shown(d.card));
@@ -358,7 +378,8 @@ pub fn layout_with(window: Rect, state: &ShellState, bar_w: f32) -> Slots {
     let stack_col = |col: Column, entries: &[Option<Card>]| -> Vec<(Rect, Option<Rect>)> {
         let opens: Vec<Option<f32>> = entries.iter().map(|e| e.filter(|c| is_open(*c)).map(want)).collect();
         match col_rect(col) {
-            Some(r) => stack(&opens, r.left(), r.right(), r.top(), r.bottom()),
+            // The test of a trial takes the height the other cards leave.
+            Some(r) => stack(&opens, state.workspace == Workspace::Simulation, [r.left(), r.right()], [r.top(), r.bottom()]),
             None => vec![(Rect::NOTHING, None); entries.len()],
         }
     };
@@ -398,7 +419,7 @@ pub fn layout_with(window: Rect, state: &ShellState, bar_w: f32) -> Slots {
         let at_left = col == Column::Left || swapped;
         edges[col as usize] = all.filter(|_| drag.is_none()).map(|all| Edge::of(all, if at_left { all.left() } else { all.right() }));
     }
-    if own_right {
+    if own_right && !state.no_right() {
         edges[Column::Right as usize] = Some(Edge::of(own_column, own_column.right()));
     }
     // A free card keeps its spot, kept inside the window; the dragged one follows the pointer.
@@ -510,6 +531,7 @@ pub fn layout_with(window: Rect, state: &ShellState, bar_w: f32) -> Slots {
         bar_snap,
         right_rail,
         compare,
+        over_page,
     }
 }
 

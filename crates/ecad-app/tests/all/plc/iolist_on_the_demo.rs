@@ -163,7 +163,8 @@ fn the_page_and_the_csv_say_what_a_technician_wires_and_tests_from() {
     line(&page, &[&tags[&n.coupler], &place, "PROFINET Line 1", "192.168.0.11", "Slot 1", &tags[&n.remote]]);
     line(&page, &[&tags[&n.di], "3 used, 1 reserved, 4 spare"]);
     // The CSV says the same on every row.
-    assert!(rows.iter().all(|r| !r["Node"].is_empty() && r["Location"] == place && r["Network"] == "PROFINET Line 1"));
+    let listed: Vec<_> = rows.iter().filter(|r| tags.values().any(|t| *t == r["Slot tag"])).collect();
+    assert!(!listed.is_empty() && listed.iter().all(|r| !r["Node"].is_empty() && r["Location"] == place && r["Network"] == "PROFINET Line 1"));
     let r = row(n.remote, 0);
     assert_eq!([&r["Node"], &r["Network address"]], [&tags[&n.coupler], "192.168.0.11"]);
     assert_eq!([&r["Slot"], &r["PLC type"], &r["Manufacturer"], &r["Manufacturer Part No"]], ["1", "DQ", "Acme", "DQ16-R"]);
@@ -191,7 +192,8 @@ fn the_page_and_the_csv_say_what_a_technician_wires_and_tests_from() {
             ["Channel", "Address", "Output address", "PLC variable", "Description", "Signal", "Safe state", "Terminal", "Wire", "Goes to", "Page"]
         {
             assert!(page.iter().any(|t| t == column), "{column} heads a column");
-            assert!(r[column].split(' ').all(|w| all.contains(w)), "{column} {:?} is not on the page", r[column]);
+            // Terminals of several kinds stand under each other on the page, with a comma between them in the CSV.
+            assert!(r[column].split(' ').all(|w| all.contains(w.trim_end_matches(','))), "{column} {:?} is not on the page", r[column]);
         }
     }
 }

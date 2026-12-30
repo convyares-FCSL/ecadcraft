@@ -1,7 +1,8 @@
 //! The ribbon's contents: for each workspace's tab, its captioned groups of buttons. Like the action
 //! table ([`crate::commands::actions`]) this is data and defines no command: a button names an
 //! action, a tool group (its last-used tool, as the tool strip's group button did), a shell command
-//! the window runs ([`ShellRun`]). What is not built has no button.
+//! the window runs ([`ShellRun`]). What is not built has no button, but for **Add to project** of a test: people look for it, and it says in grey
+//! where a test is kept.
 //! A test checks every action named is in the action table.
 //!
 //! Each workspace has a file of its own: its tabs, what only its buttons run and how an agent does the same. What every
@@ -24,6 +25,7 @@ mod lists;
 mod panels;
 mod plc;
 mod release;
+mod simulation;
 mod terminals;
 mod view;
 mod wiring;
@@ -36,6 +38,7 @@ pub use lists::{PLAIN_ON_PAGE, RowRun, TableExport};
 pub use panels::{DetailPart, LabelRun, ManageRun, PanelsRun};
 pub use plc::{IO_LIST_ON_PAGE, PlcRun};
 pub use release::{PublishRun, RevisionRun};
+pub use simulation::{MANAGE_RESULTS, MANAGE_SETTINGS, SimulationRun};
 pub use terminals::{TerminalsPart, TerminalsRun};
 pub(crate) use view::SIDE_PANELS;
 pub use wiring::{CABLES_ON_PAGE, CableRun, WIRES_ON_PAGE};
@@ -166,6 +169,8 @@ pub enum ShellRun {
     Parts(PartsRun),
     /// One of Devices \u{25b8} Structure's own actions.
     Structure(StructureRun),
+    /// One of Simulation's own actions.
+    Simulation(SimulationRun),
 }
 
 /// A ribbon button's own list.
@@ -337,6 +342,7 @@ pub fn groups(workspace: Workspace, tab: Tab, page: PageType) -> &'static [Group
         Workspace::Calculations => calculations::groups(tab),
         Workspace::Release => release::groups(tab),
         Workspace::Library => library::groups(tab),
+        Workspace::Simulation => simulation::groups(tab),
     }
 }
 
@@ -347,9 +353,6 @@ pub(crate) fn keyed(workspace: Workspace, tab: Tab, page: PageType) -> Option<&'
 
 /// Every group of every tab, for the tests.
 pub fn all() -> impl Iterator<Item = &'static Group> {
-    [&[VIEW], draw::TABS, panels::TABS, devices::TABS, terminals::TABS, plc::TABS, wiring::TABS, calculations::TABS, release::TABS, library::TABS]
-        .into_iter()
-        .flatten()
-        .copied()
-        .flatten()
+    let of = [draw::TABS, panels::TABS, devices::TABS, terminals::TABS, plc::TABS, wiring::TABS, calculations::TABS, release::TABS, library::TABS];
+    [&[VIEW][..]].into_iter().chain(of).chain([simulation::TABS]).flatten().copied().flatten()
 }

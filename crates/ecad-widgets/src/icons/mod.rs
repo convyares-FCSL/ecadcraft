@@ -115,6 +115,12 @@ pub fn shapes(rect: Rect, icon: Icon, ink: Color32) -> Vec<Shape> {
         Icon::Image => app::image(&mut pen),
         Icon::Lock => app::lock(&mut pen),
         Icon::Info => shell::info(&mut pen),
+        Icon::WorkspaceSimulation => workspaces::simulation(&mut pen),
+        Icon::Play => app::play(&mut pen),
+        Icon::Pause => app::pause(&mut pen),
+        Icon::Step => app::step(&mut pen),
+        Icon::Stop => app::stop(&mut pen),
+        Icon::Flow => app::flow(&mut pen),
     }
     pen.out
 }

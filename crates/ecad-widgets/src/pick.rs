@@ -38,6 +38,8 @@ pub struct PickItem {
     pub value: String,
     /// The colours it is marked with.
     pub swatch: Option<WireColors>,
+    /// Why it cannot be picked: it is grey then, and says so under the pointer.
+    pub off: Option<String>,
 }
 
 /// The last row of a list: a value of the person's own.
@@ -362,7 +364,7 @@ impl Under<'_> {
                     crate::prim::caption(ui, group);
                 }
                 let ticked = item.value == self.current;
-                let r = self.row(ui, &item.text, item.swatch, row == at, ticked);
+                let r = self.row(ui, (&item.text, item.off.as_deref()), item.swatch, row == at, ticked);
                 author_id(&r, &format!("{author}.{}", item.value));
                 if row == at && moved {
                     r.scroll_to_me(None);
@@ -379,13 +381,14 @@ impl Under<'_> {
             ui.separator();
             let row = kept.len();
             let is_own = self.list.items.iter().all(|i| i.value != self.current) && !self.current.is_empty();
-            let r = self.row(ui, &words, None, row == at, is_own);
+            let r = self.row(ui, (&words, None), None, row == at, is_own);
             author_id(&r, &format!("{author}.own"));
             if r.clicked() {
                 chosen = Some(row);
             }
         }
         let out = match chosen.map(|c| kept.get(c).and_then(|i| self.list.items.get(*i))) {
+            Some(Some(item)) if item.off.is_some() => None,
             Some(Some(item)) => Some(Some(Picked::Item(item.value.clone()))),
             Some(None) if own.is_some() && !st.query.trim().is_empty() => Some(Some(Picked::Own(st.query.trim().to_string()))),
             Some(None) if own.is_some() => {
@@ -403,10 +406,12 @@ impl Under<'_> {
     }
 
     /// One row: its colour, its words and a tick on the current one.
-    fn row(&self, ui: &mut Ui, words: &str, swatch: Option<WireColors>, at: bool, ticked: bool) -> Response {
+    fn row(&self, ui: &mut Ui, (words, off): (&str, Option<&str>), swatch: Option<WireColors>, at: bool, ticked: bool) -> Response {
         let s = crate::SHELL;
         let (rect, r) = ui.allocate_exact_size(vec2(ui.available_width(), size::CONTROL_SMALL + space::XS), Sense::click());
-        accessible(&r, || WidgetInfo::selected(egui::accesskit::Role::ListBoxOption, true, ticked, words), None);
+        accessible(&r, || WidgetInfo::selected(egui::accesskit::Role::ListBoxOption, off.is_none(), ticked, words), None);
+        let r = if let Some(why) = off { r.on_hover_text(why) } else { r };
+        let ink = if off.is_some() { s.text_3 } else { s.text };
         if !ui.is_rect_visible(rect) {
             return r;
         }
@@ -423,8 +428,8 @@ impl Under<'_> {
                 p.rect_filled(Rect::from_min_size(pos2(bar.left(), bar.top() + part * i as f32), vec2(bar.width(), part)), corner(1.0), color(c));
             }
         }
-        let g = p.layout_no_wrap(words.to_string(), fonts::font(ui.ctx(), ui_type::BODY), color(s.text));
-        p.with_clip_rect(rect).galley(pos2(rect.left() + space::XL, rect.center().y - g.size().y / 2.0), g, color(s.text));
+        let g = p.layout_no_wrap(words.to_string(), fonts::font(ui.ctx(), ui_type::BODY), color(ink));
+        p.with_clip_rect(rect).galley(pos2(rect.left() + space::XL, rect.center().y - g.size().y / 2.0), g, color(ink));
         if ticked {
             let c = pos2(rect.right() - space::L, rect.center().y);
             let ink = Stroke::new(line::FOCUS_RING_PX, color(s.accent_text));

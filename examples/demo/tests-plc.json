@@ -1,0 +1,121 @@
+{
+  "format": "ecad-tests/1",
+  "tests": [
+    {
+      "test": "The PLC starts and stops the pump in Auto",
+      "notes": "DQ0 works the relay -K11, and its contact the contactor. The PLC sees that the pump runs. Without DQ0 the pump stops by itself: nothing holds it in Auto.",
+      "steps": [
+        { "check": "I0.1", "is": "on", "within_ms": 100, "note": "The motor breaker is on" },
+        { "do": "on", "what": "-S11", "note": "To Auto" },
+        { "check": "I0.2", "is": "on", "within_ms": 100 },
+        { "do": "on", "what": "Q0.0", "note": "Pump on" },
+        { "check": "-K11", "is": "on", "within_ms": 200 },
+        { "check": "-K01", "is": "on", "within_ms": 200 },
+        { "check": "I0.0", "is": "on", "within_ms": 200, "note": "Pump runs" },
+        { "check": "-M01", "above": 99, "of": "speed", "within_ms": 2000 },
+        { "do": "off", "what": "Q0.0" },
+        { "check": "-K01", "is": "off", "within_ms": 200 },
+        { "check": "I0.0", "is": "off", "within_ms": 200 },
+        { "check": "-M01", "is": "off", "within_ms": 2000, "for_ms": 500 }
+      ]
+    },
+    {
+      "test": "Hand and Auto keep apart",
+      "notes": "By hand DQ0 does nothing, and in Auto the start button does nothing. The pump stops when the selector goes to Auto. Back to Hand it runs on: the selector has no Off between, and the contactor holds itself.",
+      "steps": [
+        { "check": "I0.2", "is": "off", "note": "The selector begins at Hand" },
+        { "do": "on", "what": "Q0.0" },
+        { "check": "-K11", "is": "on", "within_ms": 200 },
+        { "check": "-K01", "is": "off", "for_ms": 500, "note": "By hand the PLC does not start it" },
+        { "do": "off", "what": "Q0.0" },
+        { "do": "press", "what": "-S02" },
+        { "check": "-K01", "is": "on", "within_ms": 200 },
+        { "do": "let_go", "what": "-S02" },
+        { "check": "-K01", "is": "on", "for_ms": 500, "note": "It holds itself" },
+        { "do": "on", "what": "-S11", "note": "To Auto" },
+        { "check": "-K01", "is": "off", "within_ms": 200, "for_ms": 500 },
+        { "do": "press", "what": "-S02" },
+        { "check": "-K01", "is": "off", "for_ms": 500, "note": "In Auto the button does not start it" },
+        { "do": "let_go", "what": "-S02" },
+        { "do": "on", "what": "Q0.0" },
+        { "check": "-K01", "is": "on", "within_ms": 200 },
+        { "do": "off", "what": "-S11", "note": "Back to Hand" },
+        { "do": "off", "what": "Q0.0" },
+        { "check": "-K01", "is": "on", "for_ms": 500, "note": "It runs on, held by its own contact" },
+        { "do": "press", "what": "-S01" },
+        { "check": "-K01", "is": "off", "within_ms": 200 }
+      ]
+    },
+    {
+      "test": "Stop and overload stop it in Auto",
+      "notes": "Both are ahead of the PLC. It starts again when the button is let go, because DQ0 is still on: the program has to see to that.",
+      "steps": [
+        { "do": "on", "what": "-S11" },
+        { "do": "on", "what": "Q0.0" },
+        { "check": "-K01", "is": "on", "within_ms": 300 },
+        { "do": "press", "what": "-S01" },
+        { "check": "-K01", "is": "off", "within_ms": 200 },
+        { "do": "let_go", "what": "-S01" },
+        { "check": "-K01", "is": "on", "within_ms": 200 },
+        { "do": "trip", "what": "-F11" },
+        { "check": "-K01", "is": "off", "within_ms": 200, "for_ms": 500 },
+        { "check": "I0.0", "is": "off" }
+      ]
+    },
+    {
+      "test": "The PLC sees the motor breaker off",
+      "notes": "The contactor pulls in and the lamp says that the pump runs, though it stands. DI1 tells the PLC, and its program can light the lamp Fault with DQ1.",
+      "setup": { "start": [{ "do": "off", "what": "-Q11" }] },
+      "steps": [
+        { "do": "press", "what": "-S02" },
+        { "check": "-H01", "is": "on", "within_ms": 200 },
+        { "do": "let_go", "what": "-S02" },
+        { "check": "-M01", "is": "off", "for_ms": 1000 },
+        { "check": "I0.0", "is": "on", "note": "The contactor's contact does not show it" },
+        { "check": "I0.1", "is": "off", "note": "The breaker's does" },
+        { "do": "on", "what": "Q0.1" },
+        { "check": "-H11", "is": "on", "within_ms": 100 }
+      ]
+    },
+    {
+      "test": "The pressure comes to the PLC",
+      "notes": "The transmitter gives 4 mA at 0 bar and 20 mA at 10 bar. With a wire of its loop cut the input reads 0 mA, which no pressure gives.",
+      "steps": [
+        { "check": "IW2", "above": 3.9, "within_ms": 100 },
+        { "check": "IW2", "below": 4.1 },
+        { "do": "set", "what": "-B11", "to": 5 },
+        { "check": "IW2", "above": 11.9, "within_ms": 100 },
+        { "check": "IW2", "below": 12.1 },
+        { "do": "cut", "what": "-B11:- to -N11S03:7" },
+        { "check": "IW2", "below": 0.1, "within_ms": 100 },
+        { "do": "mend", "what": "-B11:- to -N11S03:7" },
+        { "check": "IW2", "above": 11.9, "within_ms": 100 }
+      ]
+    },
+    {
+      "test": "The speed setpoint comes back",
+      "notes": "What AQ0 gives is read at AI1, over the whole range.",
+      "steps": [
+        { "check": "IW4", "below": 0.1, "within_ms": 100 },
+        { "do": "ramp", "what": "QW2", "to": 5, "over_ms": 1000 },
+        { "check": "IW4", "above": 4.9, "within_ms": 100 },
+        { "check": "IW4", "below": 5.1, "note": "Half way" },
+        { "do": "ramp", "what": "QW2", "to": 10, "over_ms": 1000 },
+        { "check": "IW4", "above": 9.9, "within_ms": 100 },
+        { "do": "set", "what": "QW2", "to": 0 },
+        { "check": "IW4", "below": 0.1, "within_ms": 100 }
+      ]
+    },
+    {
+      "test": "The sump level comes to the PLC",
+      "notes": "The sensor on the page Field switches DI3.",
+      "steps": [
+        { "check": "I0.3", "is": "off" },
+        { "do": "on", "what": "-B01" },
+        { "check": "I0.3", "is": "on", "within_ms": 100 },
+        { "do": "off", "what": "-B01" },
+        { "check": "I0.3", "is": "off", "within_ms": 100 }
+      ]
+    }
+  ]
+}

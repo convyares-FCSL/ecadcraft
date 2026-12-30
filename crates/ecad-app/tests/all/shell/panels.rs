@@ -393,8 +393,9 @@ fn view_panels_puts_each_panel_left_or_right_in_one_order() {
         h.get_by_label(button).click();
         h.run_steps(4);
     }
-    let listed: Vec<(String, f32)> =
-        Card::ALL.iter().map(|c| (c.name().to_string(), h.get_by_id(&format!("ecad.panels.{}.left", c.word())).rect().center().y)).collect();
+    let side = |c: Card| h.get_by_id(&format!("ecad.panels.{}.left", c.word())).rect().center().y;
+    let all = Card::ALL.into_iter().filter(|c| c.is_in(ecad_app::shell::Workspace::Draw));
+    let listed: Vec<(String, f32)> = all.map(|c| (c.name().to_string(), side(c))).collect();
     let names: Vec<&str> = listed.iter().map(|(n, _)| n.as_str()).collect();
     assert_eq!(
         names,

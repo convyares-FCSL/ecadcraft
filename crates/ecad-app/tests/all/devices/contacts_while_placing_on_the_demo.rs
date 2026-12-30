@@ -102,16 +102,16 @@ fn contacts_that_do_not_read_are_refused_and_the_tool_goes_on() {
 #[test]
 fn an_undrawn_devices_contacts_are_set_while_it_is_placed() {
     let (_t, mut h) = with_a_copy("offer-undrawn");
-    let r = row(&h, "-K02");
+    let r = row(&h, "-K12");
     click(&mut h, r);
     type_contacts(&mut h, "2NO+2NC");
     enter(&mut h);
-    assert_eq!(offered(&mut h, "-K02"), "2NO+2NC");
-    assert!(prompt(&h).contains("joins -K02 as A1/A2"), "the tool goes on: {}", prompt(&h));
+    assert_eq!(offered(&mut h, "-K12"), "2NO+2NC");
+    assert!(prompt(&h).contains("joins -K12 as A1/A2"), "the tool goes on: {}", prompt(&h));
     let p = screen(&h, 100.0, 150.0);
     click(&mut h, p);
-    assert_eq!(drawn(&mut h, "-K02").len(), 1);
-    shown(&mut h, "-K02");
+    assert_eq!(drawn(&mut h, "-K12").len(), 1);
+    shown(&mut h, "-K12");
     assert!(h.query_by_label_contains("41\u{2013}42").is_some());
 }
 
@@ -119,16 +119,16 @@ fn an_undrawn_devices_contacts_are_set_while_it_is_placed() {
 #[test]
 fn a_joining_contact_follows_the_contacts_typed_while_it_is_placed() {
     let (_t, mut h) = with_a_copy("offer-join");
-    contacts(&mut h, "-K02", "1NO");
-    h.state_mut().cad.run("place", serde_json::json!({"device": "-K02", "symbol": "coil", "at": [60, 150]})).unwrap();
+    contacts(&mut h, "-K12", "1NO");
+    h.state_mut().cad.run("place", serde_json::json!({"device": "-K12", "symbol": "coil", "at": [60, 150]})).unwrap();
     h.run_steps(4);
-    button(&h, "Place -K02: NO contact 13/14").click();
+    button(&h, "Place -K12: NO contact 13/14").click();
     h.run_steps(4);
     type_contacts(&mut h, "53/54 NO");
     enter(&mut h);
     let p = screen(&h, 100.0, 150.0);
     click(&mut h, p);
-    assert!(drawn(&mut h, "-K02").contains(&("NO contact".into(), vec!["53".into(), "54".into()])), "{:?}", drawn(&mut h, "-K02"));
+    assert!(drawn(&mut h, "-K12").contains(&("NO contact".into(), vec!["53".into(), "54".into()])), "{:?}", drawn(&mut h, "-K12"));
 }
 
 /// A lamp has no contacts to set.

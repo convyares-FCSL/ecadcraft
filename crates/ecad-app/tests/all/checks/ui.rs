@@ -223,8 +223,8 @@ fn the_demo_labels_and_the_checks_tab_go_to_a_row() {
         "End B: connection point X2 of -H01",
         "Potential 0V (reference)",
         "Size 0.5 (from 0V) \u{b7} Colour BU (from 0V)",
-        // Continuations are named points, so four points take three wires, page to page.
-        "Net 0V-01 \u{b7} 3 wires \u{b7} -G01:-, -H01:X2, -H02:X2, -K01:A2",
+        // Continuations are named points, so twelve points take eleven wires, page to page.
+        "Net 0V-01 \u{b7} 11 wires \u{b7} -B01:3, -G01:-, -H01:X2, -H02:X2, -H11:X2, -K01:A2 +6",
     ] {
         assert!(lines.iter().any(|l| l == want), "{want} missing from {lines:?}");
     }
@@ -261,7 +261,7 @@ fn the_demo_labels_and_the_checks_tab_go_to_a_row() {
     h.state_mut().cad.session.set_selection(Vec::new());
     h.run_steps(2);
 
-    // The Checks tab: -B01:1, a click goes to page 4, centres it, selects the sensor, rings the pin.
+    // The Checks tab: -B01 with no part, a click goes to page 4, centres it, selects the sensor, rings it.
     // Tall enough for its row, below the project's others.
     h.set_size(eframe::egui::vec2(1920.0, 1400.0));
     h.run_steps(3);
@@ -271,23 +271,23 @@ fn the_demo_labels_and_the_checks_tab_go_to_a_row() {
     h.state_mut().show_list(ecad_app::shell::ListsView::Checks);
     h.run_steps(3);
     let rows = h.state().panel.checks.rows().to_vec();
-    // The sump sensor -B01's three pins unconnected, the required fields the demo leaves blank (seventeen
+    // The required fields the demo leaves blank (seventeen
     // count rows: parts without a maker, part number, quantity or unit, devices without a function or a description,
     // wires without a size or colours, -W01 without a run length, a maker, a part number or an end location, its
     // cable type without a maker or part number, strips without a terminal maker or part number, locations
     // and functions without a description), -K01's function row (it is
     // =PUMP, which no page or box says),
     // -W01's rating rows (its cable type makes it rated: no rating table chosen, the project rows, and no volt drop for
-    // want of a length and of a supply for its potentials). -W01 continues on page 4: no orphan reference, no loose
-    // lines, no open core, every core landed at both ends. Every device has a rating, so there is no `no-rating` row. Five
+    // want of a length). -W01 continues on page 4: no orphan reference, no loose
+    // lines, no open core, every core landed at both ends. Every device has a rating, so there is no `no-rating` row. Two
     // power rows: the supply's own input has no current typed, so its breaker -Q02 is not checked against its capacity and one load
-    // has no current data, and L1, L2 and L3 have no supply typed (24V has the one its name says). Eleven `no-part` rows: the demo
-    // buys parts for its supply, motor and
-    // starter only, so -B01 and its plug, -F11, -H01, -H02, -Q03, -S01 and -S02 have none (and no BOM row), nor do
-    // +CP1's enclosure, rail and trunking. -W01's ends list no gland: a standard size has no diameters to choose it by.
+    // has no current data. Eleven `no-part` rows: the demo
+    // buys parts for its supply, motor,
+    // starter and PLC only, so -B01 and its plug, -F11, -H01, -H02, -Q03, -S01 and -S02 have none (and no BOM row), nor do
+    // +CP1's enclosure, upper rail and trunking. -W01's ends list no gland: a standard size has no diameters to choose it by.
     // Two descriptions are too long for their fixed places.
-    assert_eq!(rows.len(), 43, "{rows:?}");
-    assert_eq!(rows.iter().filter(|r| r.check.kind.name().starts_with("power-")).count(), 5, "{rows:?}");
+    assert_eq!(rows.len(), 36, "{rows:?}");
+    assert_eq!(rows.iter().filter(|r| r.check.kind.name().starts_with("power-")).count(), 2, "{rows:?}");
     // Their fixes: Show in Power on the source, Open potentials on the potential.
     assert!(
         rows.iter().any(|r| r.check.kind == Kind::PowerLoadMissing
@@ -295,12 +295,17 @@ fn the_demo_labels_and_the_checks_tab_go_to_a_row() {
             && matches!(r.check.fix, Some(ecad_electrical::checks::Fix::ShowPower(_)))),
         "{rows:?}"
     );
-    assert!(
-        rows.iter().any(|r| r.check.kind == Kind::PowerNoSupply
-            && r.check.which().starts_with("L1 ")
-            && r.check.fix == Some(ecad_electrical::checks::Fix::OpenPotentials)),
-        "{rows:?}"
-    );
+    // The project says what comes in, so no line lacks its supply; without that each of the three does.
+    let unfed = |rows: &[panel::Row]| {
+        rows.iter().filter(|r| r.check.kind == Kind::PowerNoSupply && r.check.fix == Some(ecad_electrical::checks::Fix::OpenPotentials)).count()
+    };
+    assert_eq!(unfed(&rows), 0, "{rows:?}");
+    crate::wires::volt_drop::no_incoming(&mut h);
+    h.run_steps(3);
+    assert_eq!(unfed(h.state().panel.checks.rows()), 3);
+    ok(&mut h, "u");
+    ok(&mut h, "u");
+    h.run_steps(3);
     assert_eq!(rows.iter().filter(|r| r.check.kind == Kind::NoRating).count(), 0, "{rows:?}");
     assert_eq!(rows.iter().filter(|r| r.check.kind == Kind::CoreOneEnd).count(), 0, "{rows:?}");
     // No gland is chosen for -W01, and nothing is said of it; it is rated, and no rating table is chosen yet.
@@ -311,7 +316,7 @@ fn the_demo_labels_and_the_checks_tab_go_to_a_row() {
     assert!(blank("no Function"), "{rows:?}");
     assert!(rows.iter().all(|r| r.check.kind != Kind::CoreOpen), "{rows:?}");
     assert!(blank("no Manufacturer Part No"), "{rows:?}");
-    let pin = rows.iter().find(|r| r.check.which() == "-B01:1").unwrap().clone();
+    let pin = rows.iter().find(|r| r.check.kind == Kind::NoPart && r.check.which() == "-B01").unwrap().clone();
     assert_eq!(pin.locator, "4/B5");
     // It is one of several notes of its kind: their row is opened first.
     super::notes::open_notes_of(&mut h, &pin);
@@ -352,6 +357,49 @@ fn the_demo_labels_and_the_checks_tab_go_to_a_row() {
     h.state_mut().show_list(ecad_app::shell::ListsView::Checks);
     h.run_steps(3);
     click(&mut h, &panel::row_label(&pin));
+
+    // -B01:1 without its line: a click on its row goes to page 4, selects the sensor and rings the pin, not the symbol. The demo
+    // wires every pin, so the line is taken away here.
+    let (point, at, line) = {
+        let d = doc(&mut h);
+        let name = |t| ecad_electrical::wires::words::point_words(&d, t);
+        let drawn = ecad_model::connectivity::derive::connection_point_positions(&d, p4);
+        let (point, _, at) = drawn.into_iter().find(|(t, ..)| name(*t) == "-B01:1").expect("the sensor's first pin");
+        let route = d.routes_at(point).next().expect("the demo wires it");
+        let rep = d.representations_of(ecad_model::Subject::Route(route)).map(|(_, r)| r.clone()).find(|r| r.page == p4).unwrap();
+        let t = h.state_mut();
+        let p = t.project().unwrap().clone();
+        let line = p.read(&mut t.cad.session, |p, _| p.pages[&p4].map.item(rep.items[0])).unwrap().unwrap();
+        (point, at, line)
+    };
+    let unwired = |h: &H| {
+        let of_pin = |r: &&panel::Row| r.check.kind == Kind::Unconnected && r.check.object == ecad_electrical::checks::Object::ConnectionPoint(point);
+        h.state().panel.checks.rows().iter().find(of_pin).cloned()
+    };
+    assert_eq!(unwired(&h), None);
+    h.state_mut().cad.run("erase", serde_json::json!({"handles": [line.hex()]})).unwrap();
+    h.state_mut().show_page(p1).unwrap();
+    h.state_mut().cad.session.set_selection(Vec::new());
+    h.state_mut().show_list(ecad_app::shell::ListsView::Checks);
+    h.run_steps(3);
+    let open = unwired(&h).expect("a row of the pin");
+    assert_eq!((open.check.which().as_str(), open.locator.as_str(), ring_of(&mut h)), ("-B01:1", "4/B5", None));
+    super::notes::open_notes_of(&mut h, &open);
+    click(&mut h, &panel::row_label(&open));
+    assert_eq!(h.state().panel.active, Some(p4));
+    let sensor = {
+        let c = doc(&mut h).connection_points()[&point].device().unwrap();
+        let t = h.state_mut();
+        let p = t.project().unwrap().clone();
+        p.read(&mut t.cad.session, |p, _| ecad_engine::checks::handles_of(p, p4, ecad_electrical::checks::Object::Device(c))).unwrap()
+    };
+    assert!(!sensor.is_empty() && h.state().cad.session.selection() == sensor, "the sensor is selected");
+    let ring = ring_of(&mut h).expect("a ring");
+    assert!(ring.0 == p4 && ring.1.near(at, 1e-6) && !ring.1.near(pin.check.at.unwrap(), 1.0), "{ring:?} is not on the pin at {at:?}");
+    save(&h, &deltas, "022-checks-pin.png");
+    ok(&mut h, "u");
+    h.run_steps(3);
+    assert_eq!(unwired(&h), None, "the line is there again");
 
     // A T not joined on a new page: its row, then Join (the line's end lands on the
     // other line, a T; no junction device).

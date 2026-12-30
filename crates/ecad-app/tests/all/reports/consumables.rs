@@ -50,7 +50,7 @@ fn rail(h: &mut H) -> PanelItemId {
         .copied()
         .find(|p| matches!(d.pages()[p].kind, ecad_model::PageKind::PanelLayout { .. }))
         .expect("the panel layout page");
-    let id = d.panel_items().iter().find(|(_, i)| i.is_rail()).map(|(id, _)| *id).expect("the demo's rail");
+    let id = crate::panel::demo_rails(&d)[0];
     h.state_mut().show_page(page).unwrap();
     h.run_steps(4);
     id

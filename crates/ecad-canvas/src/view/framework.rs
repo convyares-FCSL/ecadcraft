@@ -87,13 +87,15 @@ impl CadApp {
         self.fired_edits.len() < before
     }
 
-    /// Ctrl and `+` or `-` make the interface larger or smaller, Ctrl+0 its own size again, also from a text field.
+    /// Ctrl and `+` or `-` make the interface larger or smaller, Ctrl+Shift+0 its own size again, also from a text field.
     pub(super) fn zoom_keys(&mut self, ctx: &egui::Context) {
-        use egui::gui_zoom::kb_shortcuts::{ZOOM_IN, ZOOM_IN_SECONDARY, ZOOM_OUT, ZOOM_RESET};
+        use egui::gui_zoom::kb_shortcuts::{ZOOM_IN, ZOOM_IN_SECONDARY, ZOOM_OUT};
+        // Ctrl+0 is the application's.
+        const OWN_SIZE: egui::KeyboardShortcut = egui::KeyboardShortcut::new(egui::Modifiers::COMMAND.plus(egui::Modifiers::SHIFT), egui::Key::Num0);
         let shown = self.options.interface_scale;
         let step = |by: f32| ((shown + by).clamp(*INTERFACE_SCALES.start(), *INTERFACE_SCALES.end()) * 10.0).round() / 10.0;
         let scale = ctx.input_mut(|input| {
-            if input.consume_shortcut(&ZOOM_RESET) {
+            if input.consume_shortcut(&OWN_SIZE) {
                 1.0
             } else if input.consume_shortcut(&ZOOM_IN) || input.consume_shortcut(&ZOOM_IN_SECONDARY) {
                 step(0.1)

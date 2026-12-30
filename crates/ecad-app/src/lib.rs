@@ -15,6 +15,7 @@
 //! - [`devices`], [`cables`], [`wires`], [`terminal_strips`], [`plc`], [`references`]: the lists and editors
 //!   of each electrical area.
 //! - [`checks`], [`reports`], [`publish`]: the Checks list, the reports, and printing and export.
+//! - [`simulation`]: the circuit working on the pages.
 //! - [`title_blocks`], [`library`]: the title-block editor and the symbol library.
 //! - [`history`]: the History tab, merge and the Release dialog.
 //! - [`settings`]: project and app settings.
@@ -46,6 +47,7 @@ pub(crate) mod references;
 pub mod reports;
 pub mod settings;
 pub mod shell;
+pub mod simulation;
 pub mod sketch;
 pub mod terminal_strips;
 pub mod text;

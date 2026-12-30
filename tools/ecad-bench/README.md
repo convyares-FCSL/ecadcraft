@@ -21,6 +21,10 @@ deriving, the first page and saving one change. It is a developer tool and is ne
   Alone: `--power <file>`. The projects of the tiers have no source, so write one with `supplied` for it, which has a supply,
   its breakers and their loads for each page:
   `cargo run --release -p ecad-bench -- --write medium supplied <file>`, then `-- --power <file>`.
+- `simulation`: a circuit that is tried: its start, a step of 5 ms and a frame of 16 ms at rest, after a button is pressed, and with one
+  and twenty relays that chatter, each as median and worst. `tried` makes its project, which has supplies, breakers, buttons, relays and
+  lamps that work. Run it alone on the machine, on both tiers, so that the growth is seen:
+  `cargo run --release -p ecad-bench -- --write large tried <file>`, then `-- --part simulation <file>`.
 - What a file is made of, by the inspector's `sizes`, with each op and each kind of object: `--part sizes <file>`.
 - `release` also prints one whole book of any size, with the most memory it took: `--part print <file>`.
 - `compare`: an issued revision read and compared with the project 500 steps later. Alone: `--part compare <file>`.

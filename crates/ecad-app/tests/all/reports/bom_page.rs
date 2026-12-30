@@ -64,7 +64,7 @@ fn the_ruled_bom_page_has_the_pack_form() {
     run(&mut h, "partset", json!({"device": b01, "manufacturer": "Generic", "manufacturer_part_no": "PROX-M12"}));
     run(&mut h, "setprop", json!({"device": plug, "key": "half.p.manufacturer_part_no", "value": "M12-PLUG-4"}));
     // And a rail, bought by the metre.
-    let rail = crate::pages::project_panel::doc(&mut h).panel_items().iter().find(|(_, it)| it.is_rail()).map(|(id, _)| id.hex()).unwrap();
+    let rail = crate::panel::demo_rails(&crate::pages::project_panel::doc(&mut h))[0].hex();
     run(&mut h, "rail", json!({"item": rail, "manufacturer_part_no": "TS35-2M", "manufacturer": "Generic"}));
     let (cols, rows) = laid(&mut h);
     for c in ["Item", "Tags", "Description", "Manufacturer", "Manufacturer Part No", "Supplier", "Supplier Part No", "Qty", "Unit"] {

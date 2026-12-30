@@ -1,4 +1,4 @@
-//! The four workspaces.
+//! The workspaces.
 
 use crate::icons::Pen;
 
@@ -34,4 +34,10 @@ pub(crate) fn release(p: &mut Pen) {
     p.rect(1.5, 5.5, 14.5, 11.0);
     p.poly(&[(5.0, 11.0), (5.0, 14.5), (11.0, 14.5), (11.0, 11.0)], false);
     p.line((6.5, 12.75), (9.5, 12.75));
+}
+
+/// Simulation: a triangle in a ring.
+pub(crate) fn simulation(p: &mut Pen) {
+    p.circle(8.0, 8.0, 6.25);
+    p.poly(&[(6.25, 5.0), (11.0, 8.0), (6.25, 11.0)], true);
 }

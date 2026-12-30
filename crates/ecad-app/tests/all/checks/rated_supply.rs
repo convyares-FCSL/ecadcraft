@@ -22,6 +22,10 @@ fn supplies(d: &mut Drawn, typed: Option<&str>) {
     for r in table.as_array_mut().unwrap() {
         let r = r.as_object_mut().unwrap();
         r.retain(|_, v| !v.is_null());
+        // Only what is typed here counts, not the incoming supply of the demo.
+        if r.remove("follows_incoming").is_some_and(|f| f == json!(true)) {
+            r.remove("supply");
+        }
         if r["name"].as_str().is_some_and(|n| n.starts_with('L')) {
             r.remove("supply");
             r.extend(typed.map(|t| ("supply".to_string(), json!(t))));

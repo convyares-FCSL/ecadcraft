@@ -312,7 +312,7 @@ fn a_rail_detail_page_names_only_its_rail() {
     let d = doc(&mut h);
     let others: Vec<PanelItemId> =
         d.panel_items().iter().filter(|(id, it)| **id != rail && it.enclosure == enclosure && it.is_rail()).map(|(id, _)| *id).collect();
-    assert_eq!(others.len(), 2, "+CP1 has three rails");
+    assert_eq!(others.len(), 3, "+CP1 has four rails, the demo's two and these");
     let named = |p: &[PanelPart], id: PanelItemId| p.iter().any(|x| x.of == PanelObject::Item(id) && matches!(x.kind, EntityKind::Text(_)));
     let (all, cut) = (parts(&mut h, overview), parts(&mut h, page));
     assert!(others.iter().all(|id| named(&all, *id)), "the overview names every rail");

@@ -84,7 +84,8 @@ impl App {
     /// Open `card` where it sits, turning it on when it is off; with Auto-collapse on, the other unpinned cards in its
     /// column fold.
     pub fn open_card(&mut self, card: Card) {
-        self.change_cards(|c, places| c.open(card, places));
+        let w = self.shell.state.workspace;
+        self.change_cards(|c, places| c.open_among(card, places, |o| o.is_in(w)));
         self.panel.armed = false;
     }
 
@@ -107,7 +108,8 @@ impl App {
 
     /// `[` and `]`: fold every card that stands on side `col`, or open again those it folded.
     pub fn toggle_side(&mut self, col: Column) {
-        self.change_cards(|c, places| c.toggle_side(col, places));
+        let w = self.shell.state.workspace;
+        self.change_cards(|c, places| c.toggle_side(col, places, |o| o.is_in(w)));
     }
 
     /// Put `card` in the column at `side`, where its place in the order of the panels is.
@@ -117,7 +119,7 @@ impl App {
         cards.put(card, side);
     }
 
-    /// View ▸ Panels' list, under the button at `under` while it is open: every card in the order of
+    /// View ▸ Panels' list, under the button at `under` while it is open: every card the workspace has in the order of
     /// [`crate::shell::cards::PANELS`], ticked when it is on, with the side it stands at (neither for a free card). It
     /// stays open while cards are ticked and moved.
     pub(crate) fn panels_popup(&mut self, ui: &egui::Ui, under: Rect) {
@@ -125,6 +127,7 @@ impl App {
             return;
         }
         let places = self.shell.state.cards.normalized();
+        let has: Vec<Card> = Card::ALL.into_iter().filter(|c| c.is_in(self.shell.state.workspace)).collect();
         let now = self.shell.state.card_open;
         let mut set = Vec::new();
         let mut put = None;
@@ -135,10 +138,11 @@ impl App {
             .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
             .show(|ui| {
                 let sides = [tr!("inspector.texts.left"), tr!("inspector.texts.right")];
-                let widest = Card::ALL.map(|c| crate::shell::bar::text_width(ui, c.name(), ui_type::BODY)).into_iter().fold(0.0, f32::max);
+                let widest = has.iter().map(|c| crate::shell::bar::text_width(ui, c.name(), ui_type::BODY)).fold(0.0, f32::max);
                 let names = widest.ceil() + NAME_ROOM;
-                for (i, card) in Card::ALL.into_iter().enumerate() {
-                    if i > 0 && card.home() != Card::ALL[i - 1].home() {
+                let mut home = None;
+                for card in has.iter().copied() {
+                    if home.replace(card.home()).is_some_and(|h| h != card.home()) {
                         ui.separator();
                     }
                     ui.horizontal(|ui| {
@@ -158,10 +162,10 @@ impl App {
                     });
                 }
                 ui.separator();
-                let any_off = Card::ALL.iter().any(|c| !now.is_on(*c));
+                let any_off = has.iter().any(|c| !now.is_on(*c));
                 ui.horizontal(|ui| {
                     if ui.add_enabled(any_off, egui::Button::new(tr!("history.merge_dialog.show_all"))).clicked() {
-                        set.extend(Card::ALL.map(|c| (c, true)));
+                        set.extend(has.iter().map(|c| (*c, true)));
                     }
                     reset = ui.button(crate::text::label(RESET_LAYOUT)).on_hover_text(tr!("shell.cards.reset_layout_how")).clicked();
                 });
@@ -284,7 +288,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, slots: &Slots) {
         } else {
             Vec::new()
         };
-        if card_layer(t, ui, slots, SlotHead { card, name: card.name(), summary: &summary, label: None, items }, body, |t, ui, b| {
+        if card_layer(t, ui, slots, SlotHead { card, name: card.name(), summary: &summary, label: None, hint: None, items }, body, |t, ui, b| {
             panel(t, ui, b, card)
         }) {
             toggle = Some(tab);
@@ -302,6 +306,8 @@ pub(crate) struct SlotHead<'a> {
     pub name: &'a str,
     pub summary: &'a str,
     pub label: Option<&'a str>,
+    /// Said while the pointer rests on the header.
+    pub hint: Option<&'a str>,
     /// The card's own items at the top of its "…" menu: words, and why it is off (`None`: on).
     pub items: Vec<(String, Option<&'a str>)>,
 }
@@ -370,7 +376,7 @@ pub(crate) fn card_layer(
                     t.set_left_tab(LeftTab::History);
                     t.panel.history.mark_checkpoint();
                 }
-                MenuPick::Own(_) => {}
+                MenuPick::Own(item) => t.simulation_card_item(card, item),
                 MenuPick::Size(s) => t.shell.state.card_size[card.index()] = s,
             }
         }
@@ -542,6 +548,7 @@ pub(crate) fn float_card(
     let move_label = tr!("shell.cards.move", name = name.to_string());
     grip.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &move_label));
     let grip = grip.on_hover_text(tr!("shell.cards.move_how"));
+    let resp = if let Some(hint) = h.hint { resp.on_hover_text(hint) } else { resp };
     if resp.hovered() || grip.hovered() || grip.dragged() {
         ui.painter().rect_filled(head.shrink(1.0), corner, ecad_widgets::color(s.hover));
     }

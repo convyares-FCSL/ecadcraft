@@ -53,18 +53,18 @@ fn place_new(h: &mut H, symbol: &str) {
 fn a_device_that_exists_shows_its_own_function_and_location_and_keeps_them() {
     let (_t, mut h) = with_a_copy("panel-joins");
     a_lamp_selected(&mut h);
-    let k = named(&doc(&mut h), "-K02");
+    let k = named(&doc(&mut h), "-K12");
     let own = stored(&mut h, k);
     assert!(own[0].contains("PUMP") && own[1].contains("CP1"), "the copy is where -K01 is: {own:?}");
-    let r = row(&h, "-K02");
+    let r = row(&h, "-K12");
     click(&mut h, r);
     let p = screen(&h, 100.0, 150.0);
     at(&mut h, p);
     let shown = said(&h);
     assert!(shown[0].contains(&own[0]) && shown[1].contains(&own[1]), "{shown:?} for {own:?}");
-    assert!(card_head(&h).contains("-K02") && !card_head(&h).contains("-H09"), "{}", card_head(&h));
+    assert!(card_head(&h).contains("-K12") && !card_head(&h).contains("-H09"), "{}", card_head(&h));
     click(&mut h, p);
-    assert_eq!(drawn(&mut h, "-K02").len(), 1);
+    assert_eq!(drawn(&mut h, "-K12").len(), 1);
     assert_eq!(stored(&mut h, k), own, "a page only proposes: the device stays where it is");
 }
 
@@ -72,10 +72,10 @@ fn a_device_that_exists_shows_its_own_function_and_location_and_keeps_them() {
 #[test]
 fn a_device_with_no_function_shows_the_one_the_click_gives_it() {
     let (_t, mut h) = with_a_copy("panel-unset");
-    let k = named(&doc(&mut h), "-K02");
-    h.state_mut().cad.run("setprop", serde_json::json!({"device": "-K02", "key": "function", "value": null})).unwrap();
+    let k = named(&doc(&mut h), "-K12");
+    h.state_mut().cad.run("setprop", serde_json::json!({"device": "-K12", "key": "function", "value": null})).unwrap();
     a_lamp_selected(&mut h);
-    let r = row(&h, "-K02");
+    let r = row(&h, "-K12");
     click(&mut h, r);
     let shown = said(&h);
     let p = screen(&h, 100.0, 150.0);
@@ -146,7 +146,7 @@ fn a_closed_card_names_the_device_being_placed() {
     h.state_mut().shell.state.card_open.close(Card::Device);
     h.state_mut().set_left_tab(ecad_app::shell::LeftTab::Devices);
     h.run_steps(4);
-    button(&h, "Place -K02: Contactor / relay coil A1/A2").click();
+    button(&h, "Place -K12: Contactor / relay coil A1/A2").click();
     h.run_steps(4);
-    assert!(card_head(&h).contains("-K02"), "{}", card_head(&h));
+    assert!(card_head(&h).contains("-K12"), "{}", card_head(&h));
 }

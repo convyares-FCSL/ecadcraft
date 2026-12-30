@@ -87,7 +87,7 @@ fn end_of(ui: &egui::Ui, path: &str, style: TypeStyle, room: f32) -> String {
 }
 
 /// When it was last worked on; nothing when that is not known.
-fn when_words(ms: u64) -> String {
+pub(crate) fn when_words(ms: u64) -> String {
     match when(ms, (crate::shell::host::host().now_ms)()) {
         Some(When::Today(time)) => tr!("shell.home.today", time = time),
         Some(When::Yesterday(time)) => tr!("shell.home.yesterday", time = time),
