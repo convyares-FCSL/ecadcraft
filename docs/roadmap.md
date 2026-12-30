@@ -806,7 +806,7 @@ Agreed ideas for after 0.7.1, most likely 0.8.0: the app opened to others. The o
 | TOOL-45 | Plugins: forms and panels of their own, drawn by the app | Not built | Owner |
 | PLC-14 | **A plugin for TIA Portal:** tag tables exchanged in its own format | CSV only | Owner |
 | PLC-51 | **A plugin for TwinCAT:** tag tables exchanged in its own format, and later the nodes and slots read from its hardware configuration | CSV only | Owner |
-| SYM-61 | **Plugins for a manufacturer:** its online catalogue searched from ECADCraft and a part taken over, and its configurators opened. It needs the network, which plugins do not have as first planned: settled in their design | Makers' libraries are files; their data sheets are links | Owner |
+| SYM-62 | **Plugins for a manufacturer:** its online catalogue searched from ECADCraft and a part taken over, and its configurators opened. It needs the network, which plugins do not have as first planned: settled in their design | Makers' libraries are files; their data sheets are links | Owner |
 | UI-25 | A ribbon tab of one's own, with the buttons a person picks; looked into with the plugins (TOOL-20), after the first public release | Not built | Owner |
 | AGT-4 | A chat with an agent inside the app, with forms and choices drawn in it | Not built | Owner |
 
