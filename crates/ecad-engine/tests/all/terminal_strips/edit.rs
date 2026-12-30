@@ -562,7 +562,7 @@ fn rail(h: &mut H, c: DeviceId) -> Vec<String> {
 /// A spare keeps its type between spares of other types, whatever goes in beside it.
 #[test]
 fn a_spare_of_another_type_stands_where_it_is_put() {
-    let mut f = fixture(0x5e_30);
+    let mut f = fixture(0x5e_40);
     let s = f.strip.hex();
     f.h.run("stripposition", json!({"strip": s, "edit": "insert", "at": "7", "type": "FUSE"})).unwrap();
     f.h.run("stripposition", json!({"strip": s, "edit": "insert", "at": "6", "type": "PE"})).unwrap();
@@ -574,7 +574,7 @@ fn a_spare_of_another_type_stands_where_it_is_put() {
 /// undo takes the lot back.
 #[test]
 fn pasted_rows_make_and_change_terminals() {
-    let mut f = fixture(0x5e_31);
+    let mut f = fixture(0x5e_41);
     let s = f.strip.hex();
     let before = f.h.doc();
     let rows = [
@@ -667,7 +667,7 @@ fn rows_with_no_headings_are_numbers_and_types() {
     assert!(h.doc() == doc, "the same again changes nothing");
     refused(&mut h, "strippaste", json!({"strip": c.hex(), "text": "Type\tManufacturer\nPE\tA"}), &["headed Terminal"]);
 
-    let mut f = fixture(0x5e_33);
+    let mut f = fixture(0x5e_43);
     f.h.run("strip", json!({"strip": f.strip.hex(), "offer": null})).unwrap();
     f.h.run("terminalblocklabel", json!({"connection_point": f.terms[5].hex(), "position": "N"})).unwrap();
     let v = paste(&mut f.h, f.strip, "6\n7\tPE");
@@ -776,7 +776,7 @@ fn a_field_of_a_part_leaves_the_strips_part_lines_as_they_are() {
 /// of each is taken off again: one undo each, and the strip is as it was.
 #[test]
 fn several_terminals_become_levels_and_terminals_again_together() {
-    let mut f = dressed(0x5e_30);
+    let mut f = dressed(0x5e_40);
     let s = f.strip.hex();
     f.h.run("terminalblocklabel", json!({"strip": s, "at": "5", "text": "24V"})).unwrap();
     let doc = f.h.doc();
@@ -808,7 +808,7 @@ fn several_terminals_become_levels_and_terminals_again_together() {
 /// Terminals numbered past 9 keep what they hold when one before them is parted.
 #[test]
 fn levels_taken_off_across_ten_keep_what_each_terminal_holds() {
-    let mut f = fixture(0x5e_31);
+    let mut f = fixture(0x5e_41);
     let s = f.strip.hex();
     f.h.run("strip", json!({"strip": s, "offer": null})).unwrap();
     f.h.run("terminalblocklabel", json!({"strip": s, "at": ["1", "2", "3", "4", "5", "6"], "position": "6"})).unwrap();
@@ -826,7 +826,7 @@ fn levels_taken_off_across_ten_keep_what_each_terminal_holds() {
 /// Several terminals are numbered on from one number, in one undo; a number another has is refused.
 #[test]
 fn several_terminals_are_numbered_on() {
-    let mut f = dressed(0x5e_32);
+    let mut f = dressed(0x5e_42);
     let s = f.strip.hex();
     let line = |f: &mut F, at: &[&str], to: &str| f.h.run("terminalblocklabel", json!({"strip": s, "at": at, "position": to}));
     let nets: Vec<_> = (0..6).map(|i| f.net(i)).collect();
@@ -848,7 +848,7 @@ fn several_terminals_are_numbered_on() {
 /// A terminal's type changes where it is, with its wires: one or several, drawn or spare, in one undo.
 #[test]
 fn a_terminals_type_changes_where_it_is() {
-    let mut f = dressed(0x5e_33);
+    let mut f = dressed(0x5e_43);
     let s = f.strip.hex();
     let kind = |f: &mut F, at: Value, ty: &str| f.h.run("stripposition", json!({"strip": s, "edit": "type", "at": at, "type": ty}));
     f.h.run("strippart", json!({"strip": s, "at": "2", "manufacturer_part_no": "TB-2"})).unwrap();

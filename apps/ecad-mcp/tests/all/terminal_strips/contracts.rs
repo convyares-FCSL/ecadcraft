@@ -136,7 +136,7 @@ fn an_agent_changes_several_terminals_in_one_transaction() {
         ("stripposition", json!({"edit": "type", "at": ["2", "3"], "type": "feed-through"}), "Make -X01:2, 3 a feed-through terminal"),
         ("stripposition", json!({"edit": "demote", "at": ["2", "3"]}), "Make -X01:2, 3 levels"),
         ("stripposition", json!({"edit": "promote", "at": ["1"], "level": 3}), "Make level 3 of -X01:1 a terminal"),
-        ("terminalblocklabel", json!({"at": ["1", "2"], "position": "5"}), "Relabel positions"),
+        ("terminalblocklabel", json!({"at": ["1", "2"], "position": "5"}), "Relabel positions: -X01"),
     ] {
         let mut params = params;
         params["strip"] = json!(strip);

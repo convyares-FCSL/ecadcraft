@@ -204,7 +204,7 @@ fn what_stands_on_each_list() {
                 (
                     "Terminal",
                     "Add, Duplicate, Delete, Move up, Move down, Jumper bar, Its page",
-                    "Paste, Remove jumper bar, Swap top and bottom, Promote, Demote, Make strip position",
+                    "Paste, Remove jumper bar, Swap top and bottom, Change number, Change type, Promote, Demote, Make strip position",
                 ),
                 ("Accessory", "Add, Delete", ""),
                 ("Show", "Group, Columns", ""),
