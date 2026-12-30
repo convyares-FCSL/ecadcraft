@@ -264,10 +264,12 @@ pub(crate) fn connections_shown<L: AsRef<[NetworkConnection]>>(list: &L, _: &[&c
 }
 
 impl crate::Document {
-    /// Every network connection of the project, by network and then address: the device and its place in the device's list.
+    /// Every network connection of the project, by network and then address, and last those with no network said yet: the
+    /// device and its place in the device's list.
     /// Read from the index, never a walk of the devices.
     pub fn network_connections(&self) -> impl Iterator<Item = (DeviceId, usize)> + '_ {
-        self.index.network_places.values().flat_map(|at| at.keys().copied())
+        let said = |blank: bool| self.index.network_places.iter().filter(move |(p, _)| (p.network.is_none() && p.name.is_empty()) == blank);
+        said(false).chain(said(true)).flat_map(|(_, at)| at.keys().copied())
     }
 
     /// The cables with an end at port `key` ([`port_key`]) of device `d`, one that has both its ends there twice.

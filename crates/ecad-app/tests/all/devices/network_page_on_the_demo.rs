@@ -59,7 +59,8 @@ fn a_ring_is_joined_in_properties_and_drawn_on_the_network_page() {
     get_by_key(&h, &format!("{first} X1 P1")).click();
     h.run_steps(4);
     let nets = ecad_electrical::devices::network_page::networks(&doc(&mut h));
-    assert_eq!((nets.len(), nets[0].cables.len()), (1, 5));
+    // The demo's own coupler has a connection whose network is not said yet: it comes last.
+    assert_eq!((nets.len(), nets[0].cables.len(), nets[1].cables.len()), (2, 5, 0));
     assert_eq!(nets[0].shapes(), [ecad_electrical::devices::network_page::Shape::Ring]);
     take(&h, &deltas, "cable-at-a-port.png");
 
@@ -67,7 +68,11 @@ fn a_ring_is_joined_in_properties_and_drawn_on_the_network_page() {
     h.state_mut().shell.state.set_tab(ecad_app::shell::Tab::Network);
     h.run_steps(8);
     let cables: Vec<&str> = view(&h).net.rows.iter().map(|r| r.cables.as_str()).collect();
-    assert_eq!(cables, ["-W06, -W02", "-W02, -W03", "-W03, -W04", "-W04, -W05", "-W05, -W06", ""], "the demo's own node, on no network, comes last");
+    assert_eq!(
+        cables,
+        ["-W06, -W02", "-W02, -W03", "-W03, -W04", "-W04, -W05", "-W05, -W06", ""],
+        "the demo's own coupler, with no network said yet, comes last"
+    );
     // The page each is drawn on, as the book numbers it; a slot that is not drawn is on its node's.
     let d = doc(&mut h);
     let place = |c: DeviceId| ecad_electrical::symbols::reps::goto_place(&d, c);
@@ -77,7 +82,7 @@ fn a_ring_is_joined_in_properties_and_drawn_on_the_network_page() {
         on.map(|(page, _)| ecad_electrical::references::cables::page_number(&d, page)).unwrap_or_default()
     };
     let pages: Vec<String> = view(&h).net.rows.iter().map(|r| r.page.clone()).collect();
-    let own = d.components_tagged("-N11")[0];
+    let own = d.plc_slots(d.components_tagged("-N11")[0]).next().unwrap();
     assert_eq!(pages, all.iter().chain([&own]).map(|c| number(*c)).collect::<Vec<_>>());
     assert!(pages[2..all.len()].iter().all(|p| !p.is_empty()), "the drives are drawn: {pages:?}");
     take(&h, &deltas, "network-tab.png");
