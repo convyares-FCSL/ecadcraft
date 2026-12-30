@@ -311,7 +311,7 @@ A slot can have its own style over its node's, so one slot prints its addresses 
 
 A slot's style is also in its Properties, **Address style** (its node's first, then each style by an address it writes).
 
-A whole node is addressed in one go in its Properties, under **Addresses** (the ribbon's **Addresses** goes there):
+A whole node is addressed in one go in its Properties, under **Addresses** (**Node ▸ Addresses** on the ribbon goes there):
 **Address style**, **First input byte** and **First output byte**; where the node sets none, it goes on after the CPU's nodes before it, and
 the first counts from the project's. What would change is listed before it does, slot by slot (`-N01S01: I2.0 – I2.7 → I6.0 – I6.7`); **Change addresses** makes it, in one step, and
 **Cancel** leaves everything as it is. An address typed by hand stays, and the list says how many do; tick **Replace
@@ -348,7 +348,7 @@ panels) and **…** at its right (**Move up**, **Move down**, **Fold**); the arr
 
 - **Node**: one small tile per node (its tag, its CPU or coupler, where it is and its slots' network addresses),
   then **Add a node**, which asks what its first slot is: **CPU** or **Bus coupler**. It is added on no page and listed under
-  **Not on a page yet** until **Make its page** draws it. Pick a node to see its slots. An arrow at each end pages along when there are many.
+  **Not on a page yet** until [**Add to project**](#add-slots-to-the-project) draws it. Pick a node to see its slots. An arrow at each end pages along when there are many.
 - **Slots**: one tile per slot of the picked node, by number, its CPU or coupler included, and the next free slot last.
   **Add a slot** on the free slot (or **Add slot** on the ribbon) opens the list of PLC types and puts a slot
   of the one picked there on no page. Until it is drawn its **PLC type** in Properties can change to any other: it keeps its
@@ -357,7 +357,8 @@ panels) and **…** at its right (**Move up**, **Move down**, **Fold**); the arr
   it is (`16 outputs, relay`) and one square per
   channel, eight a row: filled when used, outlined when spare or not used, tinted when reserved, red when it has a
   check. A slot with more than 16 channels ends in a count of the rest. The mark beside the tag goes to
-  the slot's page, or makes its page when it is not drawn yet. **…** ▸ **Two rows** lays a long node out
+  the slot's page, or asks to add it to the project when it is not drawn yet. Ctrl+click picks more slots, Shift+click all
+  up to the one clicked: **Duplicate**, **Delete** and **Add to project** then take them all. **…** ▸ **Two rows** lays a long node out
   in two rows. The head line says how many slots are used of those the node has beside its
   CPU or coupler: a full node of 32 reads `32 / 32`.
 - **Channels**: every channel of the picked slot, spare ones too. **Address**, **PLC variable**, **Description** and
@@ -381,13 +382,31 @@ panels) and **…** at its right (**Move up**, **Move down**, **Fold**); the arr
 - A **channel** has no panel of its own: it is a row of its slot, set in the Channels table, and Properties
   shows the slot.
 
-The ribbon's **PLC** tab has **Add node** and **Addresses** (of the picked node); **Add slot**; **Make its page** and
-**Go to its page** for the picked slot, or for the node when the node was picked last, with **Duplicate**, **Delete** and **On
-panel** for the same one in the panel under **Slots**; **Not used** and **Make PLC variables**; **Import
-PLC variables** and **Export PLC variables**; **Columns**, **Import I/O list**, **Export**, **Add to project** and **Labels**. The
-**I/O list** tab has **Import I/O list** too.
+The ribbon's **PLC** tab has a group for the node in view, **Node**, and one for the slots picked, **Slot**. Each has **Add**, **Add to
+project**, **Go to**, **Duplicate**, **Delete**, **Import** and **Export**; in the panel under its name Node has **Addresses** too, and Slot **On panel**. The hover of an
+Import or an Export says what it is:
 
-**Duplicate** (Ctrl+D) copies the slot to the next free slot of its node, with the next tag and on no page yet. The copy has
+| | In **Node** | In **Slot** |
+| --- | --- | --- |
+| **Import** | [The PLC variables of its CPU](#plc-variables-in-and-out) | [An I/O list](#import-an-io-list) |
+| **Export** | The same variables, as a tag table | The channels shown, as CSV or Excel |
+
+After them: **Not used** and **Make PLC variables**; **Columns** and **Labels**. The
+**I/O list** tab has the same **Import** and **Export**.
+
+A right-click on a node or a slot has the same: on its tile, in the Device browser and in Devices.
+
+| | On a slot | On a node |
+| --- | --- | --- |
+| **Go to** | The first page it is drawn on | Its overview on a drawn page, else the PLC nodes page, else its first slot that is on a page |
+| **Properties** | Shows its Properties | The same |
+| **Add to project** | [Asks which slots](#add-slots-to-the-project) get their pages | Adds a page of the PLC nodes and shows it |
+| **Duplicate** | A copy with the next tag and addresses of its own | A copy of the node with its slots |
+| **Delete** | Goes at once, and one undo brings it back | The same; its slots stay, on no node |
+
+With several slots picked, the menu of one of them is for all. What does not apply is grey, and its hover says why.
+
+**Duplicate** (Ctrl+D, for what was picked last) copies the slot to the next free slot of its node, with the next tag and on no page yet. The copy has
 the same PLC type, channels, signals and part; its channels' descriptions, addresses, ranges and PLC variables stay with the
 first one. A node's copy takes its slots with it, and has no network address or start bytes of its own yet. **Delete** on a
 node leaves its slots on no node. It has no key here: with a channel picked, Del would take the whole slot.
@@ -420,7 +439,7 @@ is set as any other output.
 
 ## Import an I/O list
 
-An I/O list kept in Excel fills the channels, before or after anything is drawn: **Import I/O list** on the ribbon, or
+An I/O list kept in Excel fills the channels, before or after anything is drawn: **Slot ▸ Import** on the ribbon, or
 **File ▸ Import a list…** with **One row is ▸ A PLC channel**. It is looked at first and imported in one step to undo, as
 a [device list](devices.md#import-a-device-list) is.
 
@@ -444,12 +463,12 @@ out in [Importing a list](../design/lists.md).
 
 ## PLC variables in and out
 
-- **Export PLC variables** writes a CSV tag table (`<project> PLC variables.csv`) of the CPU of the node in view, with all its
+- **Node ▸ Export** writes a CSV tag table (`<project> PLC variables.csv`) of the CPU of the node in view, with all its
   nodes; **Every CPU** for all of them. The
   echo counts channels left out (those without a PLC variable). Values a spreadsheet would run as a formula
   (starting `=`, `+`, `-` or `@`, as device tags do) are written with a leading `'`. Export changes
   nothing.
-- **Import PLC variables** reads a CSV of the PLC project's variables (comma, or `;` with a BOM). Each row's channel,
+- **Node ▸ Import** reads a CSV of the PLC project's variables (comma, or `;` with a BOM). Each row's channel,
   found by address, takes the row's name as its PLC variable and its comment as its description, in one step. It fills
   the CPU of the node in view; **Every CPU** fills all of them, and is refused when an address of the table is on two of
   them. An IO-Link port is at two addresses, its input's and its output's: a row at either fills it. Where the table names the
@@ -458,9 +477,26 @@ out in [Importing a list](../design/lists.md).
 
 This is a one-way exchange: nothing of an imported table is kept, and nothing is compared afterwards.
 
+## Add slots to the project
+
+**Add to project** of a slot (on the ribbon, on its tile or in its Properties) asks which slots get their pages. Each choice
+says how many slots it is, and how many of those have nothing left to draw; one with none left is greyed.
+
+| Choice | Slots |
+| --- | --- |
+| **This slot** | The one it was asked for |
+| **The picked** | Those picked in the strip, or in the Devices list |
+| **Those with no page** | Every slot of the node that no page shows |
+| **All of the node** | Those too that a page shows in part: their missing channels are drawn |
+
+**Folder** is where the pages go last; left as it is, they go after the node's last slot page. All pages are made in one step to
+undo, a slot drawn already is never drawn twice, and you are then on the first page made.
+
+Typed: `plcpage {"slot": "-N01S01", "with": ["-N01S02", "-N01S04"]}`, with `"folder"` for another folder.
+
 ## PLC pages and lists
 
-- **Make its page** (on a tile, or **Detail page** in Draw ▸ Place): a new page after the node's last
+- **A slot's page** ([**Add to project**](#add-slots-to-the-project), or **Detail page** in Draw ▸ Place): a new page after the node's last
   slot page, titled `-N01S02 DQ 16`, with every channel not yet drawn and the slot body. See
   [How a slot stands on its page](#how-a-slot-stands-on-its-page). A CPU or bus coupler is drawn the same way; a node has no page of
   its own, being only its slots.
@@ -500,7 +536,7 @@ This is a one-way exchange: nothing of an imported table is kept, and nothing is
 
 ### How a slot stands on its page
 
-**Make its page** puts the slot in the middle of the sheet, at least 10 mm clear of each side of the frame. How many terminals a
+**Add to project** puts the slot in the middle of the sheet, at least 10 mm clear of each side of the frame. How many terminals a
 sheet takes follows from its size and its margins: 19 across A3, fewer on a smaller sheet. Of those, 16 at most are
 terminals of channels, so a slot of 16 inputs and two supplies is 360 mm wide on one A3 sheet.
 
@@ -602,6 +638,7 @@ plcplace {"slot": "-N01S01", "at": [40, 200], "from": 0, "to": 15, "terminals": 
 plcoverview {"node": "-N01", "at": [30, 260]}
 plcpage {"slot": "<id>"}
 plcpage {"slot": "-N01"}
+plcpage {"slot": "-N01S01", "with": ["-N01S02", "-N01S04"], "folder": "<id>"}
 plcflip {"slot": "-N01S01"}
 iolist {"state": "spare"}
 newpage {"generated": "iolist"}

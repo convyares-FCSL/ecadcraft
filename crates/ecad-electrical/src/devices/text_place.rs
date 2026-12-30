@@ -178,19 +178,19 @@ impl Obstacles {
     fn overlap(&self, b: &TextBox) -> f64 {
         let Some((x0, y0, x1, y1)) = Self::cell_range(b) else { return 0.0 };
         let mut seen = std::collections::BTreeSet::new();
-        let mut area = 0.0;
+        let mut areas = Vec::new();
         for x in x0..=x1 {
             for y in y0..=y1 {
                 for i in self.cells.get(&(x, y)).into_iter().flatten() {
                     if seen.insert(*i)
                         && let Some(o) = self.boxes.get(*i)
                     {
-                        area += overlap_area(b, o);
+                        areas.push(overlap_area(b, o));
                     }
                 }
             }
         }
-        area
+        crate::wires::label_grid::total(areas.into_iter())
     }
 }
 

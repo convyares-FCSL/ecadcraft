@@ -94,7 +94,7 @@ impl Generic for Plcslot {
     }
 }
 
-/// Adds a PLC slot, by its PLC type, on no page: it is listed under "Not on a page yet", and Make its page (`plcpage`)
+/// Adds a PLC slot, by its PLC type, on no page: it is listed under "Not on a page yet", and Add to project (`plcpage`)
 /// draws it. Give `plc_type` or `symbol`. It goes in `node` at `slot_number`; `node: null` puts it in no node. With no
 /// `node`, a CPU or a bus coupler starts a new node, and any other slot goes in the only node. One transaction.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]

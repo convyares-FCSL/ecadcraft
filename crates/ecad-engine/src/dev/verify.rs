@@ -250,7 +250,7 @@ pub fn verify_page_pending(
     }
     let mut problems: Vec<String> = Vec::new();
     let entities: HashMap<Handle, &Entity> = drawing.model.iter().map(|e| (e.handle, e.as_ref())).collect();
-    // A two-colour wire's dashes, derived from its route like the labels.
+    // The dashes of a wire of several colours, derived from its route like the labels.
     let budget = ecad_electrical::cables::words::dash_budget(doc, &lines, page, &draws);
     for r in crate::cables::draw::coloured_routes(doc, &lines, page, Some(map), colours, &draws) {
         if !budget.dashed.contains(&r.rep) {

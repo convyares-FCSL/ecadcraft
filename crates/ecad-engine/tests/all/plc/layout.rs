@@ -40,7 +40,7 @@ fn relays_in_fours() -> String {
     format!("{signals}9;common;0-3\n10;common;4-7")
 }
 
-/// The pages Make its page makes for `c`, in order.
+/// The pages Add to project makes for `c`, in order.
 fn made(h: &mut H, c: DeviceId) -> Vec<PageId> {
     let v = h.run("plcpage", json!({"slot": c.hex()})).unwrap();
     let further = v["further"].as_array().cloned().unwrap_or_default();

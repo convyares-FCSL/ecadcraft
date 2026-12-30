@@ -50,6 +50,11 @@ fn plcpage_and_a_fence_by_the_agent_and_refused_with_writes_off() {
     assert!(ai_row["range"]["inputs"].is_string(), "{ai_row}");
     assert_eq!(ai_row["checks"], 0);
 
+    // Two slots in one transaction.
+    let more = ["DQ", "AO"].map(|ty| by_agent(&mut c, "plcadd", json!({"plc_type": ty}))["device"].as_str().unwrap().to_string());
+    let v = by_agent(&mut c, "plcpage", json!({"slot": more[0], "with": [more[1]]}));
+    assert_eq!(v["with"][0]["slot"], json!(more[1]), "{v}");
+
     refused_with_writes_off("plcpage", json!({"slot": "-N01S02"}));
     refused_with_writes_off("plcchannels", json!({"slot": "-N01S01", "from": [0, 0], "to": [10, 0]}));
 }

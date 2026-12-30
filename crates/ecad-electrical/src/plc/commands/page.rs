@@ -564,7 +564,10 @@ pub fn plan_row(
         let line = def.connection_points.first().map_or(0.0, |td| td.at.y);
         let at = Pt::new((x + s.size().0 / 2.0) * k, y * k);
         let pl = stand.place(Pt::new(0.0, line), at);
-        let plan = crate::devices::placing::plan_place(ledger, ids, high, id, style.clone(), s, pl, crate::devices::placing::Target::Join(slot))?;
+        // One edit may draw the bodies of several slots: they share one definition.
+        let of = crate::terminal_strips::commands::terminal_strips::definition_for(doc, ids, s, ops)?;
+        let target = crate::devices::placing::Target::Join(slot);
+        let plan = crate::devices::placing::plan_place_of(ledger, ids, high, id, style.clone(), s, Some(of), pl, target)?;
         ops.extend(plan.ops);
     }
     Ok(())
@@ -573,6 +576,11 @@ pub fn plan_row(
 /// The title of sheet `k` of a slot's page titled `title`, counted from 0: a further one has its number after it.
 pub fn sheet_title(title: &str, k: usize) -> String {
     if k == 0 { title.to_string() } else { format!("{title} ({})", k.saturating_add(1)) }
+}
+
+/// The message of the pages `numbers` made for several slots, by their tags.
+pub fn pages_message(numbers: &[String], tags: &[&str]) -> String {
+    format!("Made pages {} with {}.", numbers.join(", "), tags.join(", "))
 }
 
 /// The message of a slot's page made as the pages `numbers`.

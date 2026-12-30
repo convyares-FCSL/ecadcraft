@@ -376,8 +376,8 @@ impl ReportColumns for WiresSource {
             // The colour's bar, then its code; a value the report marks stays as the report gives it.
             COLOUR => {
                 let code = self.rows.text(k, WireColumn::Colour.header());
-                match crate::workspace::detail::swatch(&code) {
-                    Some((solid, dashes)) => Cell::Colour(std::iter::once(solid).chain(dashes).collect(), self.said(k, COLOUR, &code)),
+                match super::colour::swatch(&code) {
+                    Some(c) => Cell::Colour(c.list().collect(), self.said(k, COLOUR, &code)),
                     None => self.picked(k, COLOUR, &code),
                 }
             }
@@ -460,7 +460,12 @@ impl TableSource for WiresSource {
             COLOUR => p::COLOUR,
             _ => p::SMALLEST_SIZE,
         };
-        let own = size.filter(|_| t.from[2] == Some(WireFrom::Hand)).map(|s| s.shown());
+        // What it has by hand; one its potential brings is the blank choice.
+        let by_hand = |part: usize| t.from[part] == Some(WireFrom::Hand);
+        let own = match col {
+            p::COLOUR => by_hand(1).then(|| self.rows.text(k, WireColumn::Colour.header())),
+            _ => size.filter(|_| by_hand(2)).map(|s| s.shown()),
+        };
         self.offers.of_wire(col, of.as_deref(), size, own.unwrap_or_default())
     }
     fn own_words(&self) -> bool {

@@ -317,8 +317,8 @@ page or the title bar. **Settings ▸ Shortcuts** lists every key, and **Change*
 - **Markers.** Drawn over the page at a fixed screen size and never printed: a connection point
   is a ring, an attached wire end a green dot, a loose end a grey square, a warning a triangle
   with "!", an error a disc with "!", and a provisional tag a dotted underline.
-- **Wire colours.** A wire with a colour is drawn in it; a two-colour code (`GNYE`) draws the
-  first colour with dashes of the second. See [Wires](wires.md).
+- **Wire colours.** A wire with a colour is drawn in it; one of two or three
+  colours (`GN/YE`) in the first with dashes of the others. See [Wires](wires.md).
 - **Page text** uses Barlow Semi Condensed; heights are cap heights.
 
 ## Themes

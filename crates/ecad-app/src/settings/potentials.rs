@@ -234,8 +234,8 @@ impl TableSource for PotentialsSource {
         let line = || self.lines.get(k).map(|l| self.offers.pattern(r, l)).unwrap_or_default();
         if col == COLOUR && r.colour.is_some() {
             let text = self.offers.colour(r);
-            let bars = crate::workspace::detail::swatch(&text);
-            return Cell::Colour(bars.into_iter().flat_map(|(solid, dashes)| std::iter::once(solid).chain(dashes)).collect(), text);
+            let bars = crate::wires::colour::swatch(&text);
+            return Cell::Colour(bars.into_iter().flat_map(|c| c.list()).collect(), text);
         }
         if !self.writable {
             let text = match col {

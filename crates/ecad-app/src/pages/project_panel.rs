@@ -128,6 +128,8 @@ pub enum Action {
     OpenSymbols(Vec<ecad_model::RepresentationId>),
     /// What a device's right-click menu does to it.
     DeviceMenu(ecad_model::DeviceId, crate::devices::panel::DeviceDo),
+    /// Do this to a PLC node or slot.
+    Plc(ecad_model::DeviceId, crate::plc::menu::PlcDo),
     /// Devices tab: start placing what this device has still to draw; `dragged`, the pointer is down and lets go where
     /// it goes.
     PlaceDevice {

@@ -91,11 +91,18 @@ pub struct DeviceEntry {
     pub next: crate::devices::next_symbol::Next,
     /// It is only the name of other devices together (a PLC node): it has nothing to draw, buy or mount.
     pub is_collection: bool,
+    /// It is a slot of a PLC.
+    pub is_slot: bool,
     /// What its tag is (S6 #3): `F` after a fixed one, provisional in `ecad.provisional`.
     pub tag_state: ecad_model::naming::tag::TagState,
 }
 
 impl DeviceEntry {
+    /// It is a PLC node or slot.
+    pub fn is_plc(&self) -> bool {
+        self.is_collection || self.is_slot
+    }
+
     /// Whether it is still to be drawn on a page.
     pub fn is_unplaced(&self) -> bool {
         self.symbols.is_empty() && !self.is_collection
@@ -281,6 +288,7 @@ fn entry(doc: &Document, c: DeviceId, book: &Book) -> DeviceEntry {
         given_symbol: device.and_then(|d| d.definition).and_then(|d| doc.definitions().get(&d)).map(|d| d.name.to_string()),
         next: crate::devices::next_symbol::next(doc, c),
         is_collection: device.is_some_and(|d| d.device_type.is_collection()),
+        is_slot: device.is_some_and(|d| matches!(d.device_type, ecad_model::DeviceType::PlcSlot(_))),
         tag_state: device.and_then(|d| d.tag.state()).unwrap_or_default(),
     }
 }

@@ -459,6 +459,8 @@ pub struct Dialogs {
     pub merge: Option<crate::history::merge_dialog::MergeDialog>,
     /// Add to project (a generated page), when open.
     pub add_page: Option<crate::pages::add_page::AddPage>,
+    /// Which PLC slots go on pages, while it is asked.
+    pub add_slots: Option<crate::plc::add_slots::AddSlots>,
     /// Add to project or Update page from a list whose choices a report page takes, when open.
     pub to_page: Option<crate::reports::to_page::ToPage>,
     /// The Renumber dialog, also Finalise numbering, when open.
@@ -661,6 +663,7 @@ impl App {
                 excel: None,
                 import_list: None,
                 add_page: None,
+                add_slots: None,
                 to_page: None,
                 issue_prompt: None,
                 issue_after_finalise: None,
@@ -893,6 +896,8 @@ impl App {
         self.print_to_paper_window(ui.ctx());
         self.excel_window(ui.ctx());
         self.add_page_window(ui.ctx());
+        self.add_slots_window(ui.ctx());
+        self.tell_plc_menus();
         self.show_to_page(ui.ctx());
         self.issue_prompt_window(ui.ctx());
         self.preview_window(ui.ctx());

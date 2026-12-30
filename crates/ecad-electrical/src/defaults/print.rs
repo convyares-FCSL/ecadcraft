@@ -291,8 +291,8 @@ pub fn tag_style(doc: &ecad_model::Document) -> ecad_model::naming::tag::Style {
 }
 
 /// Whether prints are `mono` (black, with the colour code in the wire
-/// label; the built-in default) or `colour` (wires in their colours, two-colour wires with the
-/// second colour's dashes, everything else in ink). A print command's own `colour` wins.
+/// label; the built-in default) or `colour` (wires in their colours, those of several colours with their
+/// dashes, everything else in ink). A print command's own `colour` wins.
 pub static COLOUR: Entry = Entry {
     key: "print.colour",
     label: "Print colour",

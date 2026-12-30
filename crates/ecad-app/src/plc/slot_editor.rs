@@ -27,7 +27,6 @@ use ecad_electrical::plc::node::{NodeRef, SlotKind, SlotType};
 use ecad_electrical::plc::overview;
 use ecad_electrical::plc::signals::SafetyRated;
 use ecad_engine::plc::commands::channels::{Plcchannels, PlcchannelsParams};
-use ecad_engine::plc::commands::page::{Plcpage, PlcpageParams};
 use ecad_model::objects::plc::PlcType;
 use ecad_model::{DeviceId, PageId};
 use eframe::egui;
@@ -437,7 +436,7 @@ pub(crate) fn identity(ui: &mut egui::Ui, info: &Info, st: &mut State, writable:
             ecad_widgets::prim::author_id(&r, &id);
             return;
         }
-        let swatch = info.colours.hue(SlotKind::of_stated(shown)).map(|h| (h.shown(), None));
+        let swatch = info.colours.hue(SlotKind::of_stated(shown)).map(|h| ecad_model::palette::wire::WireColors::one(h.shown()));
         let current = offers::value_of(shown);
         let r = ui
             .add_enabled_ui(writable, |ui| ecad_widgets::pick::PickSelect::new(&list, &current, &words, label).author_id(&id).swatch(swatch).show(ui))
@@ -665,7 +664,7 @@ pub(crate) fn ran(st: &mut State, key: &'static str, refusal: Option<String>) {
 }
 
 /// What can be done about where slot `info` is drawn, each as a label and its command line: draw the
-/// channels not drawn yet, or make its page when it is on none.
+/// channels not drawn yet of one that a page shows.
 pub(crate) fn page_actions(info: &Info) -> Vec<(String, String)> {
     let Some(c) = info.slot else { return Vec::new() };
     let left = info.to_place.1;
@@ -676,11 +675,6 @@ pub(crate) fn page_actions(info: &Info) -> Vec<(String, String)> {
             line::<Plcchannels>(&p).ok().map(|l| (words.to_string(), l)).into_iter().collect()
         }
         Some(_) => Vec::new(),
-        None => make_page(c).into_iter().collect(),
+        None => Vec::new(),
     }
-}
-
-/// Make its page for slot `c`: its label and command line.
-pub(crate) fn make_page(c: DeviceId) -> Option<(String, String)> {
-    line::<Plcpage>(&PlcpageParams { slot: c.hex(), after: None }).ok().map(|l| (tr!("plc.slot_editor.make_its_page").to_string(), l))
 }

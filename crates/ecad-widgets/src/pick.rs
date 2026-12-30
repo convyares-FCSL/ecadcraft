@@ -8,11 +8,13 @@
 //! Esc closes it and changes nothing.
 //!
 //! [`PickList`] says what is offered and draws nothing; [`PickSelect`] is the box and its list. A table's cell opens the
-//! same list ([`crate::table::Editor::Pick`]).
+//! same list ([`crate::table::Editor::Pick`]), and an entry that is typed in can have it under its chevron
+//! ([`drop_under`]). A list of colours ([`PickList::mix`]) is drawn as [`crate::colour`] says.
 
-use ecad_model::palette::Color;
+use ecad_model::palette::wire::WireColors;
 use egui::{Id, Key, Modifiers, PopupCloseBehavior, Rect, Response, ScrollArea, Sense, Stroke, Ui, WidgetInfo, pos2, vec2};
 
+use crate::colour::Mix;
 use crate::control::ValueBox;
 use crate::prim::{Field, FieldKind, accessible, author_id};
 use crate::style::corner;
@@ -34,8 +36,8 @@ pub struct PickItem {
     pub text: String,
     /// What it is picked as.
     pub value: String,
-    /// The colour it is marked with, and the second of a two-coloured one.
-    pub swatch: Option<(Color, Option<Color>)>,
+    /// The colours it is marked with.
+    pub swatch: Option<WireColors>,
 }
 
 /// The last row of a list: a value of the person's own.
@@ -58,6 +60,8 @@ pub struct PickList {
     /// The field takes a value rather than a search: typing narrows nothing and Enter takes what is typed as the person's
     /// own. It holds the value the cell has now, which the item of that value is ticked for.
     pub typed: Option<String>,
+    /// It offers the colour of a wire or a core: its items are tiles, and a mix is made of these.
+    pub mix: Option<Mix>,
 }
 
 impl PickList {
@@ -92,6 +96,10 @@ struct Open {
     /// The keys moved: the row is scrolled into view.
     moved: bool,
     started: bool,
+    /// The mix made so far, by the places of its colours in [`Mix::bases`].
+    mix: Vec<usize>,
+    /// The mix was changed, so Enter takes it.
+    mixed: bool,
 }
 
 /// What showing a list did.
@@ -113,7 +121,7 @@ pub struct PickSelect<'a> {
     name: &'a str,
     author: Option<&'a str>,
     hint: &'a str,
-    swatch: Option<(Color, Option<Color>)>,
+    swatch: Option<WireColors>,
     width: Option<f32>,
     open: bool,
     query: String,
@@ -134,7 +142,7 @@ impl<'a> PickSelect<'a> {
         self.hint = hint;
         self
     }
-    pub fn swatch(mut self, swatch: Option<(Color, Option<Color>)>) -> Self {
+    pub fn swatch(mut self, swatch: Option<WireColors>) -> Self {
         self.swatch = swatch;
         self
     }
@@ -165,17 +173,43 @@ impl<'a> PickSelect<'a> {
             b = b.width(w);
         }
         let response = b.show(ui);
-        let id = egui::Popup::default_response_id(&response);
         if self.open {
+            let id = egui::Popup::default_response_id(&response);
             egui::Popup::open_id(ui.ctx(), id);
             ui.data_mut(|d| d.insert_temp(id, Open { query: self.query.clone(), ..Open::default() }));
         }
-        let width = response.rect.width().max(WIDTH);
-        let shown = egui::Popup::menu(&response)
+        let under = Under { list: self.list, current: self.current, author: self.author.unwrap_or(self.name) };
+        let (picked, open) = under.show(ui, &response);
+        PickResponse { response, picked, open }
+    }
+}
+
+/// The list of `list` under `response`, opened and closed by a click on it: the chevron of an entry that is typed in.
+/// `current` is the value held, `author` the stable id its rows' begin with. What was picked.
+pub fn drop_under(ui: &Ui, response: &Response, list: &PickList, current: &str, author: &str) -> Option<Picked> {
+    Under { list, current, author }.show(ui, response).0
+}
+
+/// A list as it opens under a box.
+struct Under<'a> {
+    list: &'a PickList,
+    current: &'a str,
+    author: &'a str,
+}
+
+impl Under<'_> {
+    /// What was picked, and whether the list is open.
+    fn show(&self, ui: &Ui, response: &Response) -> (Option<Picked>, bool) {
+        let id = egui::Popup::default_response_id(response);
+        let width = if self.list.mix.is_some() { crate::colour::WIDTH } else { response.rect.width().max(WIDTH) };
+        let shown = egui::Popup::menu(response)
             .close_behavior(PopupCloseBehavior::CloseOnClickOutside)
             .show(|ui| {
                 ui.set_width(width);
-                self.rows(ui, id)
+                match &self.list.mix {
+                    Some(mix) => self.colours(ui, id, mix),
+                    None => self.rows(ui, id),
+                }
             })
             .and_then(|r| r.inner);
         let closing = shown.is_some();
@@ -186,22 +220,11 @@ impl<'a> PickSelect<'a> {
         if !open {
             ui.data_mut(|d| d.remove::<Open>(id));
         }
-        PickResponse { response, picked: shown.flatten(), open }
+        (shown.flatten(), open)
     }
 
-    /// The search and the rows. `Some`: the list is done with, with what was picked, if anything.
-    fn rows(&self, ui: &mut Ui, id: Id) -> Option<Option<Picked>> {
-        let mut st: Open = ui.data_mut(|d| d.get_temp(id)).unwrap_or_default();
-        let author = self.author.unwrap_or(self.name);
-        // The keys, before the field reads them.
-        if crate::keys::take_escape(ui.ctx()) {
-            return Some(None);
-        }
-        let (up, down, enter) = ui.input_mut(|i| {
-            (i.consume_key(Modifiers::NONE, Key::ArrowUp), i.consume_key(Modifiers::NONE, Key::ArrowDown), i.consume_key(Modifiers::NONE, Key::Enter))
-        });
-        let ask = self.list.own.as_ref().map(|o| o.ask.as_str()).filter(|_| st.naming);
-        let label = ask.unwrap_or(&self.list.find);
+    /// The field at the top, which has the keyboard once the list opens. `label` is what it asks for.
+    fn field(&self, ui: &mut Ui, id: Id, st: &mut Open, label: &str) -> Response {
         let field = Id::unique((id, "find"));
         let r = Field::new(&mut st.query, FieldKind::Search, label)
             .placeholder(label)
@@ -209,7 +232,7 @@ impl<'a> PickSelect<'a> {
             .char_limit(MAX_QUERY)
             .width(ui.available_width())
             .show(ui);
-        author_id(&r, &format!("{author}.find"));
+        author_id(&r, &format!("{}.find", self.author));
         if !st.started {
             st.started = true;
             r.request_focus();
@@ -219,6 +242,86 @@ impl<'a> PickSelect<'a> {
             text.cursor.set_char_range(Some(egui::text::CCursorRange::one(end)));
             text.store(ui.ctx(), field);
         }
+        r
+    }
+
+    /// The colours: the field for a code, the tiles and the mix. `Some`: the picker is done with, with what was picked, if
+    /// anything.
+    fn colours(&self, ui: &mut Ui, id: Id, mix: &Mix) -> Option<Option<Picked>> {
+        let mut st: Open = ui.data_mut(|d| d.get_temp(id)).unwrap_or_default();
+        if crate::keys::take_escape(ui.ctx()) {
+            return Some(None);
+        }
+        let (up, down, enter) = ui.input_mut(|i| {
+            (i.consume_key(Modifiers::NONE, Key::ArrowUp), i.consume_key(Modifiers::NONE, Key::ArrowDown), i.consume_key(Modifiers::NONE, Key::Enter))
+        });
+        let opened = !st.started;
+        // The value held, in the words the tiles have: a cell can say more than its value.
+        let held = self.list.typed.as_deref().unwrap_or(self.current);
+        let held = mix.read(held).map_or_else(|| held.to_string(), |v| mix.value(&v));
+        if opened {
+            st.mix = mix.read(&held).unwrap_or_default();
+        }
+        let r = self.field(ui, id, &mut st, &self.list.find);
+        if r.changed() || (opened && !st.query.is_empty()) {
+            st.at = None;
+            st.mixed = false;
+            // What is typed shows as the mix it makes.
+            if let Some(read) = mix.read(st.query.trim()) {
+                st.mix = read;
+            }
+        }
+        let items: Vec<(usize, &PickItem)> = self.list.items.iter().enumerate().collect();
+        let count = items.len();
+        if (up || down) && count > 0 {
+            let start = items.iter().position(|(_, i)| i.value == held);
+            st.at = Some(match st.at.or(start) {
+                Some(at) if down => (at + 1) % count,
+                Some(at) => (at + count - 1) % count,
+                None => 0,
+            });
+        }
+        ui.add_space(space::XS);
+        let clicked = ScrollArea::vertical().max_height(HEIGHT).show(ui, |ui| crate::colour::tiles(ui, self.author, &items, st.at, &held)).inner;
+        let was = st.mix.clone();
+        let taken = crate::colour::mixer(ui, self.author, mix, &mut st.mix);
+        if st.mix != was {
+            (st.mixed, st.at) = (true, None);
+            st.query.clear();
+        }
+        // A mix that is one of the tiles is that tile.
+        let item = |value: &str| self.list.items.iter().find(|i| i.value == value).map(|i| Picked::Item(i.value.clone()));
+        let of = |v: String| item(&v).unwrap_or(Picked::Own(v));
+        let typed = st.query.trim();
+        let out = if let Some(i) = clicked.or(st.at.filter(|_| enter)) {
+            Some(self.list.items.get(i).map(|i| Picked::Item(i.value.clone())))
+        } else if taken || (enter && st.mixed) {
+            Some(Some(of(mix.value(&st.mix))))
+        } else if enter && !typed.is_empty() {
+            Some(Some(mix.read(typed).map_or_else(|| Picked::Own(typed.to_string()), |v| of(mix.value(&v)))))
+        } else {
+            enter.then_some(None)
+        };
+        if out.is_none() {
+            ui.data_mut(|d| d.insert_temp(id, st));
+        }
+        out
+    }
+
+    /// The search and the rows. `Some`: the list is done with, with what was picked, if anything.
+    fn rows(&self, ui: &mut Ui, id: Id) -> Option<Option<Picked>> {
+        let mut st: Open = ui.data_mut(|d| d.get_temp(id)).unwrap_or_default();
+        let author = self.author;
+        // The keys, before the field reads them.
+        if crate::keys::take_escape(ui.ctx()) {
+            return Some(None);
+        }
+        let (up, down, enter) = ui.input_mut(|i| {
+            (i.consume_key(Modifiers::NONE, Key::ArrowUp), i.consume_key(Modifiers::NONE, Key::ArrowDown), i.consume_key(Modifiers::NONE, Key::Enter))
+        });
+        let ask = self.list.own.as_ref().map(|o| o.ask.as_str()).filter(|_| st.naming);
+        let label = ask.unwrap_or(&self.list.find);
+        let r = self.field(ui, id, &mut st, label);
         if r.changed() {
             st.at = None;
             st.moved = true;
@@ -300,7 +403,7 @@ impl<'a> PickSelect<'a> {
     }
 
     /// One row: its colour, its words and a tick on the current one.
-    fn row(&self, ui: &mut Ui, words: &str, swatch: Option<(Color, Option<Color>)>, at: bool, ticked: bool) -> Response {
+    fn row(&self, ui: &mut Ui, words: &str, swatch: Option<WireColors>, at: bool, ticked: bool) -> Response {
         let s = crate::SHELL;
         let (rect, r) = ui.allocate_exact_size(vec2(ui.available_width(), size::CONTROL_SMALL + space::XS), Sense::click());
         accessible(&r, || WidgetInfo::selected(egui::accesskit::Role::ListBoxOption, true, ticked, words), None);
@@ -313,11 +416,11 @@ impl<'a> PickSelect<'a> {
         } else if r.hovered() {
             p.rect_filled(rect, corner(radius::FIELD), color(s.hover));
         }
-        if let Some((c, second)) = swatch {
+        if let Some(of) = swatch {
             let bar = Rect::from_min_size(pos2(rect.left() + space::S, rect.top() + space::XS), vec2(space::XS, rect.height() - 2.0 * space::XS));
-            p.rect_filled(bar, corner(1.0), color(c));
-            if let Some(second) = second {
-                p.rect_filled(Rect::from_min_max(pos2(bar.left(), bar.center().y), bar.max), corner(1.0), color(second));
+            let part = bar.height() / of.list().count() as f32;
+            for (i, c) in of.list().enumerate() {
+                p.rect_filled(Rect::from_min_size(pos2(bar.left(), bar.top() + part * i as f32), vec2(bar.width(), part)), corner(1.0), color(c));
             }
         }
         let g = p.layout_no_wrap(words.to_string(), fonts::font(ui.ctx(), ui_type::BODY), color(s.text));

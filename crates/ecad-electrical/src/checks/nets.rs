@@ -348,26 +348,13 @@ pub(crate) fn route_checks(doc: &Document, names: &NetNames, r: RouteId, grid: &
     out
 }
 
-/// The checks of conductor `c`: a colour of more than two colours, which no line is drawn in. `draws`: the project's wire
-/// wire types, read once by the caller's loop over conductors.
+/// The checks of conductor `c`. `draws`: the project's wire types, read once by the caller's loop over conductors.
 pub(crate) fn conductor_checks(
     doc: &Document, draws: &crate::styles::wire::WireDraws, enclosures: &super::between_enclosures::Enclosures, names: &NetNames, c: WireId,
 ) -> Vec<Check> {
     let mut out = Vec::new();
     if !doc.wires().contains_key(&c) {
         return out;
-    }
-    // Such a line is drawn in ink and listed as information.
-    if let Some(code) = crate::cables::words::conductor_colour_in(doc, draws, c).filter(|code| code.list().len() > 2) {
-        let (page, at) = conductor_place(doc, c, None);
-        out.push(Check {
-            kind: Kind::UnknownColour,
-            page,
-            at,
-            object: Object::Wire(c),
-            said: Sentence::new("{which} {code}").with("which", conductor_sentence(doc, names, c)).with("code", code.to_string()),
-            fix: None,
-        });
     }
     out.extend(super::between_enclosures::wire_check(doc, enclosures, names, c));
     out.extend(super::wire_fits::rows(doc, draws, names, c));

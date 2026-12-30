@@ -102,6 +102,14 @@ pub(crate) fn from_panel(h: &mut H, group: &'static str, label: &str) {
     h.run_steps(6);
 }
 
+/// A click on `label` of the group `Node`, or of `Slot` after it, on PLC's ribbon: the two have the same buttons.
+pub(crate) fn in_plc(h: &mut H, group: &str, label: &str) {
+    let named = |l: String| l.split(" (").next() == Some(label);
+    let at: Vec<_> = h.query_all_by_role(Role::Button).filter(|n| n.accesskit_node().label().is_some_and(named)).collect();
+    at.get(usize::from(group == "Slot")).unwrap_or_else(|| panic!("{group} ▸ {label}")).click();
+    h.run_steps(6);
+}
+
 /// Whether `label` is greyed in the panel of the ribbon's group `group`.
 pub(crate) fn greyed_in_panel(h: &mut H, group: &'static str, label: &str) -> bool {
     h.state_mut().ribbon.open = Some(group);
