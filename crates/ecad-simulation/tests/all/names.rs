@@ -3,6 +3,8 @@
 use std::collections::BTreeSet;
 
 use ecad_electrical::symbols::StarterKey as K;
+use ecad_electrical::wires::words;
+use ecad_model::connectivity::wiring::NumberBy;
 use ecad_model::objects::plc::{AddressStyle, DigitalSignal, PlcSlot, Signal};
 use ecad_model::objects::wire::{NumberKind, WireNumber};
 use ecad_model::{DeviceType, Document};
@@ -45,6 +47,27 @@ fn named(doc: &Document) -> (Read, Named) {
     (read, names)
 }
 
+/// Every wire of `doc`, once numbered by its net and once by itself, is found by its ends with the number that is asked for it alone.
+pub(super) fn are_numbered(doc: &Document, read: &Read) {
+    for by in [NumberBy::Net, NumberBy::Conductor] {
+        let mut doc = doc.clone();
+        doc.edit_parts(|p| {
+            p.settings.wiring.number_by = by;
+            // One in five has none, and of the others a few have the same.
+            for (i, w) in p.wires.values_mut().enumerate().filter(|(i, _)| i % 5 != 4) {
+                w.number = Some(WireNumber { text: format!("{}", 900 + i / 2).parse().unwrap(), kind: NumberKind::Fixed });
+            }
+        });
+        let names = Named::of(&doc, read);
+        let numbered = |w| words::number_known(&doc, w).map(|n| format!("{} ({n})", words::wire_ends(&doc, w)));
+        let all: Vec<_> = read.circuit.wires.iter().map(|w| (w.id, numbered(w.id))).collect();
+        for (w, name) in all.iter().filter_map(|(w, name)| Some((w, name.as_ref()?))) {
+            let is_only = all.iter().filter(|(_, other)| other.as_ref() == Some(name)).count() == 1;
+            assert_eq!(names.find(name), is_only.then_some(Thing::Wire(*w)), "{by:?}: {name}");
+        }
+    }
+}
+
 #[test]
 fn every_thing_of_the_motor_circuit_has_its_name_there_and_back() {
     let m = motor();
@@ -68,7 +91,7 @@ fn a_wire_is_found_by_its_number_when_no_other_has_it() {
     let mut m = motor();
     let [one, two, three] = m.doc.wires().keys().copied().take(3).collect::<Vec<_>>().try_into().unwrap();
     m.doc.edit_parts(|p| {
-        p.settings.wiring.number_by = ecad_model::connectivity::wiring::NumberBy::Conductor;
+        p.settings.wiring.number_by = NumberBy::Conductor;
         for (w, n) in [(one, "801"), (two, "802"), (three, "802")] {
             p.wires.get_mut(&w).unwrap().number = Some(WireNumber { text: n.parse().unwrap(), kind: NumberKind::Fixed });
         }

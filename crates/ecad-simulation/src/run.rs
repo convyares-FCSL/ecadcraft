@@ -364,6 +364,16 @@ impl Run {
         run
     }
 
+    /// Makes it one that began as `begins` says, with the figures it has, at time 0. One that did stays as it is.
+    pub(super) fn begin_as(&mut self, begins: &Begins) {
+        if self.first == begins.acts && begins.follows.is_empty() && self.follows.is_empty() {
+            return;
+        }
+        self.first.clone_from(&begins.acts);
+        self.follows = begins.follows.iter().cloned().map(Following::new).collect();
+        self.reset();
+    }
+
     /// Everything as it began, at time 0.
     pub fn reset(&mut self) {
         self.now_ms = 0;

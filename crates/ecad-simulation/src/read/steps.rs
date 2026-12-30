@@ -31,6 +31,8 @@ ecad_model::word_enum! {
         Earth,
         /// Finding what is dead behind a device that nothing is known of.
         Behind,
+        /// Finding the number that each wire shows.
+        Numbers,
     }
 }
 
@@ -38,7 +40,7 @@ thread_local! {
     static TAKEN: [Cell<u64>; Step::ALL.len()] = const { [const { Cell::new(0) }; Step::ALL.len()] };
 }
 
-pub(super) fn count(step: Step, steps: usize) {
+pub(crate) fn count(step: Step, steps: usize) {
     TAKEN.with(|taken| {
         if let Some(own) = taken.get(step as usize) {
             own.set(own.get().saturating_add(steps as u64));

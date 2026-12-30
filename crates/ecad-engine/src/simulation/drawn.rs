@@ -65,7 +65,9 @@ impl Drawn {
     pub fn new(doc: Arc<Document>, supply: Option<Supply>, kinds: &[GivenKind]) -> Drawn {
         let read = read_given(&doc, &Assumed { incoming: supply }, kinds);
         let named = Named::of(&doc, &read);
-        Drawn { rest: Trial::standing(&doc, read, named, Figures::default().into()), doc, supply, kinds: kinds.to_vec() }
+        let run = Run::new(read.circuit.clone(), Figures::default());
+        let rest = Trial::standing(&doc, read, named, Figures::default().into(), run);
+        Drawn { rest, doc, supply, kinds: kinds.to_vec() }
     }
 
     pub(super) fn doc(&self) -> &Document {

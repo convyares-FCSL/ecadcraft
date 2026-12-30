@@ -181,18 +181,18 @@ impl Trial {
     fn of(doc: &ecad_model::Document, setup: &Setup) -> Result<Trial, Refusal> {
         let read = read_given(doc, &Assumed { incoming: setup.supply }, &setup.kinds);
         let named = Named::of(doc, &read);
-        let begins = setup.begins(&read.circuit, &named)?;
-        let mut trial = Trial::standing(doc, read, named, begins);
+        let (begins, run) = setup.begun(&read.circuit, &named)?;
+        let mut trial = Trial::standing(doc, read, named, begins, run);
         trial.note_wrongs();
         Ok(trial)
     }
 
-    /// The circuit `read` of `doc` as it `begins`.
-    fn standing(doc: &ecad_model::Document, read: Read, named: Named, begins: Begins) -> Trial {
+    /// The circuit `read` of `doc` as it `begins`, with a `run` of it that has begun so.
+    fn standing(doc: &ecad_model::Document, read: Read, named: Named, begins: Begins, run: Run) -> Trial {
         Trial {
             index: Index::of(doc, &read),
             named,
-            run: Run::new(read.circuit.clone(), begins.clone()),
+            run,
             begins,
             record: Record::new(),
             rows: Vec::new(),

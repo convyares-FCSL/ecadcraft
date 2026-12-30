@@ -266,7 +266,17 @@ impl Setup {
     /// # Errors
     /// [`Refusal::Setup`] with all that names nothing, does not fit what it names, or is outside its range.
     pub fn begins(&self, circuit: &Circuit, names: &dyn Names) -> Result<Begins, Refusal> {
-        self.tried_on(circuit, names).map_err(refused)
+        self.tried_on(circuit, names).map(|(begins, _)| begins).map_err(refused)
+    }
+
+    /// [`Setup::begins`], with a run on `circuit` that has begun so and stands at time 0.
+    ///
+    /// # Errors
+    /// Those of [`Setup::begins`].
+    pub fn begun(&self, circuit: &Circuit, names: &dyn Names) -> Result<(Begins, Run), Refusal> {
+        let (begins, mut run) = self.tried_on(circuit, names).map_err(refused)?;
+        run.begin_as(&begins);
+        Ok((begins, run))
     }
 
     /// All that is wrong with it on this drawing, each with its place: what [`Setup::begins`] refuses it for, and before that its kinds. While a
@@ -280,7 +290,8 @@ impl Setup {
         self.tried_on(circuit, names).err().unwrap_or_default()
     }
 
-    fn tried_on(&self, circuit: &Circuit, names: &dyn Names) -> Result<Begins, Vec<Placed>> {
+    /// What a run begins with, and the one it was tried on.
+    fn tried_on(&self, circuit: &Circuit, names: &dyn Names) -> Result<(Begins, Run), Vec<Placed>> {
         let mut wrong: Vec<Placed> = Vec::new();
         let figures = figures::made(&self.figures, &mut wrong);
         let devices = circuit.devices.iter().enumerate().filter(|(_, d)| d.is_switched_on() && self.breakers == Some(Breakers::Off));
@@ -302,7 +313,7 @@ impl Setup {
                 Err(why) => wrong.push((Place::Start(i), why)),
             }
         }
-        if wrong.is_empty() { Ok(Begins { figures, acts, follows }) } else { Err(wrong) }
+        if wrong.is_empty() { Ok((Begins { figures, acts, follows }, run)) } else { Err(wrong) }
     }
 }
 

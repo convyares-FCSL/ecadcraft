@@ -34,9 +34,22 @@ fn part((_, names): &(Circuit, Called), name: &str) -> Part {
     part
 }
 
-/// The circuit begun as `json` has it.
+/// The circuit begun as `json` has it. The run it was tried on stands and goes on as one made anew.
 fn begun(on: &(Circuit, Called), json: &str) -> Run {
-    Run::new(on.0.clone(), setup(json).begins(&on.0, &on.1).unwrap())
+    let (begins, mut kept) = setup(json).begun(&on.0, &on.1).unwrap();
+    assert_eq!(begins, setup(json).begins(&on.0, &on.1).unwrap());
+    let anew = Run::new(on.0.clone(), begins);
+    let mut other = anew.clone();
+    for ms in [0, 5, 60, 700, 5000] {
+        for run in [&mut kept, &mut other] {
+            run.advance(ms);
+        }
+        assert_eq!((kept.now_ms(), kept.setting(), kept.solve_from(None)), (other.now_ms(), other.setting(), other.solve_from(None)), "{json}");
+        assert_eq!(kept.notices(), other.notices(), "{json}");
+    }
+    kept.reset();
+    assert_eq!((kept.setting(), kept.solve_from(None)), (anew.setting(), anew.solve_from(None)), "{json}, after a reset");
+    anew
 }
 
 fn tried(on: &(Circuit, Called), beside: &str, steps: &str) -> Outcome {
