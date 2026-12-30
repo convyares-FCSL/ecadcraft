@@ -37,7 +37,9 @@ impl App {
             | SimulationRun::LoadTests
             | SimulationRun::SaveTest
             | SimulationRun::SaveAll
-            | SimulationRun::ExportTests => self.test_run_enabled(run),
+            | SimulationRun::AddToProject
+            | SimulationRun::ExportTests
+            | SimulationRun::SaveResult => self.test_run_enabled(run),
             SimulationRun::Pause | SimulationRun::Reset | SimulationRun::Stop => on(),
             SimulationRun::Cut | SimulationRun::SupplyLost | SimulationRun::AllOn | SimulationRun::AllOff => by_hand(),
             SimulationRun::MendAll => {
@@ -60,7 +62,7 @@ impl App {
             SimulationRun::Figures => s.shows.figures,
             SimulationRun::Graph => s.graph.is_on,
             SimulationRun::RunAll => s.manage.batch.is_some(),
-            SimulationRun::ExportTests => s.manage.export.is_some(),
+            SimulationRun::ExportTests => s.manage.export.is_waiting(),
             SimulationRun::Step
             | SimulationRun::Reset
             | SimulationRun::Stop
@@ -73,7 +75,9 @@ impl App {
             | SimulationRun::RunTest
             | SimulationRun::LoadTests
             | SimulationRun::SaveTest
-            | SimulationRun::SaveAll => false,
+            | SimulationRun::SaveAll
+            | SimulationRun::AddToProject
+            | SimulationRun::SaveResult => false,
         }
     }
 
@@ -118,7 +122,9 @@ impl App {
             | SimulationRun::LoadTests
             | SimulationRun::SaveTest
             | SimulationRun::SaveAll
-            | SimulationRun::ExportTests => self.run_of_tests(run),
+            | SimulationRun::AddToProject
+            | SimulationRun::ExportTests
+            | SimulationRun::SaveResult => self.run_of_tests(run),
         }
         self.read_simulation();
     }

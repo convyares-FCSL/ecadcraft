@@ -149,7 +149,9 @@ impl crate::shell::app::App {
         let Some(pick) = self.search.ran.take() else { return };
         // A tool works on the page shown; with none shown, or where nothing is drawn, on the one Draw goes to.
         let is_page = matches!(pick, crate::library::search::Pick::Page(_));
-        if !self.page_in_main() || (self.simulation_shown() && !is_page) {
+        // One of Simulation's own goes there itself.
+        let is_simulation = matches!(pick, crate::library::search::Pick::Action(id) if actions::find(id).is_some_and(|a| matches!(a.params, Params::App(App::Simulation(_)))));
+        if !is_simulation && (!self.page_in_main() || (self.simulation_shown() && !is_page)) {
             self.set_workspace(Workspace::Draw);
         }
         match pick {
@@ -916,6 +918,13 @@ impl crate::shell::app::App {
                 self.swap_terminal(strip, point)?;
             }
             App::AgentPanel => self.set_agent_panel(true),
+            App::Simulation(run) => {
+                if !self.project_open() {
+                    return Err(AppError::refused(tr!("shell.ribbon.open_a_project")));
+                }
+                self.simulation_run_enabled(run).map_err(|why| AppError::refused(why.to_string()))?;
+                self.simulation_run(run);
+            }
             App::MakeBusbar => {
                 // Every selected line's wire, as the wheel classifies each.
                 let sel = self.cad.session.selection();

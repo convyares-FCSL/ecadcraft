@@ -1,9 +1,8 @@
 //! Several tests in one file, run one after the other, and compared with an earlier result.
 
-use ecad_simulation::script::{Fixed, Given, MOST_TESTS, Outcome, Refusal, SetOutcome, TestSet, compare};
+use ecad_simulation::script::{Fixed, Given, MOST_TESTS, Refusal, SetOutcome, TestSet};
 use ecad_simulation::setup::GivenSetup;
 
-use super::script::motor;
 use super::setup::a_pump;
 
 /// Three tests of the pump: one that works, one that has another setup and fails, and one that works after it.
@@ -119,41 +118,4 @@ fn all_that_is_wrong_is_said_by_the_name_of_the_test() {
     }
     let unread = refused(PUMP, r#"{ "supply": "a lot" }"#).to_string();
     assert!(unread.contains("supply") && !unread.contains("test \""), "{unread}");
-}
-
-/// The outcome of one test of the motor.
-fn tried(test: &str, steps: &str) -> Outcome {
-    let (circuit, names) = motor();
-    let json = format!(r#"{{ "format": "ecad-test/1", "test": "{test}", "steps": [{steps}] }}"#);
-    given(&json).begin(&mut Fixed { circuit: &circuit, names: &names }, &GivenSetup::default()).unwrap().run_to_end()
-}
-
-#[test]
-fn a_result_is_compared_with_an_earlier_one_by_the_names_of_the_tests() {
-    let good = r#"{"check":"-Q1","is":"on"}"#;
-    let bad = r#"{"check":"-Q1","is":"off"}"#;
-    let other = r#"{"check":"-K1","is":"on"}"#;
-    let wait = r#"{"wait_ms":5}"#;
-    let before = [
-        tried("as it was", good),
-        tried("mended", bad),
-        tried("broken", good),
-        tried("same step", bad),
-        tried("further on", &format!("{bad}, {other}")),
-        tried("gone", good),
-    ];
-    let now = [
-        tried("new", bad),
-        tried("further on", &format!("{good}, {other}")),
-        tried("same step", &format!("{wait}, {bad}")),
-        tried("broken", bad),
-        tried("mended", good),
-        tried("as it was", good),
-    ];
-    let c = compare(&before, &now);
-    assert_eq!((c.new, c.gone, c.now_pass, c.now_fail), (vec!["new".into()], vec!["gone".into()], vec!["mended".into()], vec!["broken".into()]));
-    let still: Vec<_> = c.still_fail.iter().map(|s| (s.test.as_str(), s.elsewhere, s.now.as_ref().map(|f| f.step))).collect();
-    assert_eq!(still, [("further on", true, Some(2)), ("same step", false, Some(2))], "a step put in before it is no difference");
-    assert_eq!(c.still_fail[0].before.as_ref().unwrap().result.step, "check -Q1 is off");
-    assert_eq!(compare(&now, &now).still_fail.iter().filter(|s| s.elsewhere).count(), 0);
 }

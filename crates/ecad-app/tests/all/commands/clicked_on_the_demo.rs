@@ -110,6 +110,7 @@ const CLICKED_ELSEWHERE: &[(&str, Place)] = &[
     ("panel.update3d", Ribbon("SolidCraft", "Update from 3D")),
     ("panel.detach3d", Ribbon("3D link", "Detach from 3D")),
     ("panel.follow3d", Ribbon("3D link", "Follow 3D again")),
+    ("simulation.export", Ribbon("developer.debugger.file", "simulation.export.title")),
 ];
 
 /// Whether what action `id` does is done from `place` as it is named: the button or the slot is there, and runs the same command.

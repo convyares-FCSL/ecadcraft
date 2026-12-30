@@ -6,7 +6,7 @@ use ecad_simulation::page::Offer;
 use ecad_simulation::record::{Change, Row, Shown};
 use ecad_simulation::run::{Act, State, Timing};
 use ecad_simulation::said::Said;
-use ecad_simulation::script::{Measure, Refusal};
+use ecad_simulation::script::{Measure, NotRun, Refusal};
 use ecad_simulation::signals::{Beyond, Side, Span, Value};
 use ecad_text_macros::tr;
 
@@ -179,6 +179,12 @@ pub(crate) fn change(of: Option<Change>, row: &Row) -> String {
         Shown::Figure(Measure::Volts) => volts(is),
         Shown::Figure(Measure::Speed | Measure::Value) => format!("{} {}", number(is), row.unit).trim_end().to_string(),
     }
+}
+
+/// Why a test did not run with the others.
+pub(crate) fn not_run(of: &NotRun) -> String {
+    let why = |(i, why): (usize, &String)| of.said.get(i).map_or_else(|| why.clone(), |said| told(said, why));
+    of.why.iter().enumerate().map(why).collect::<Vec<_>>().join("; ")
 }
 
 /// `20 ms`, `1.25 s`.

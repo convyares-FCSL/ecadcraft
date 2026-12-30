@@ -44,6 +44,7 @@ mod references;
 mod release;
 mod reports;
 mod settings;
+mod simulation;
 mod terminals;
 mod wires;
 
@@ -436,6 +437,8 @@ pub enum App {
     PlcSlot,
     /// Open the Agent panel (`ui.agentpanel on`).
     AgentPanel,
+    /// A button of Simulation, from any workspace.
+    Simulation(crate::commands::ribbon::SimulationRun),
 }
 
 /// Which wires [`App::NumberWires`] numbers.
@@ -783,6 +786,7 @@ const ACTION_PARTS: &[&[Action]] = &[
     panels::ACTIONS,
     plc::CHANNEL,
     panels::FROM_3D,
+    simulation::ACTIONS,
 ];
 static ACTION_ROWS: [Action; count(ACTION_PARTS)] = join(ACTION_PARTS);
 

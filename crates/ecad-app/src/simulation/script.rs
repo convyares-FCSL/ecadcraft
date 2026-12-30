@@ -39,7 +39,7 @@ pub enum Kept {
     Outcome,
     /// Every test there is, with the settings.
     All,
-    /// What came of the run picked in Results.
+    /// What Results shows: a run, or the last one of each test.
     Ran,
 }
 
@@ -121,6 +121,8 @@ pub(super) struct Entry {
     pub(super) stopped: Option<usize>,
     /// Why it did not run with the others.
     pub(super) not_run: Option<String>,
+    /// A person took its tick off in Results: it does not go into the PDF.
+    pub(super) is_left_out: bool,
 }
 
 impl Entry {
@@ -130,7 +132,7 @@ impl Entry {
     }
 
     fn of(script: Script, kept: KeptTest) -> Entry {
-        Entry { mark: Mark::of_test(&script), script, kept, outcome: None, stopped: None, not_run: None }
+        Entry { mark: Mark::of_test(&script), script, kept, outcome: None, stopped: None, not_run: None, is_left_out: false }
     }
 
     /// Notes how it went, or that it came to nothing.
@@ -394,7 +396,7 @@ impl App {
         let Some(entry) = editor.tests.get_mut(editor.open) else { return };
         if entry.script != script {
             let was = std::mem::replace(entry, Entry::new(script, false));
-            (entry.kept.ran, entry.outcome) = (was.kept.ran, was.outcome);
+            (entry.kept.ran, entry.outcome, entry.is_left_out) = (was.kept.ran, was.outcome, was.is_left_out);
             if was.mark == entry.mark {
                 (entry.stopped, entry.not_run) = (was.stopped, was.not_run);
             }
@@ -420,6 +422,7 @@ impl App {
 
     /// Adds `script` after the others and opens it. Whether there was room for it.
     pub(super) fn add_test(&mut self, script: Script, saved: bool) -> bool {
+        self.simulation.manage.export.show_summary();
         let editor = &mut self.simulation.script;
         // One with nothing in it makes room.
         editor.tests.retain(|t| t.script != editor.none);
@@ -434,6 +437,8 @@ impl App {
 
     /// Drops the test at `place`.
     pub(super) fn drop_test(&mut self, place: usize) {
+        // Those after it have another place then.
+        self.simulation.manage.export.show_summary();
         let editor = &mut self.simulation.script;
         if place < editor.tests.len() {
             editor.tests.remove(place);
@@ -492,6 +497,7 @@ impl App {
         let settings = self.simulation_view().setup;
         // One test goes out with what it needs of the settings, so that it does elsewhere what it does here.
         let reading = if kept == Kept::Test { self.drawn() } else { None };
+        let came = if kept == Kept::Ran { self.came_shown() } else { None };
         let editor = &self.simulation.script;
         let text = match kept {
             Kept::Test => match reading {
@@ -514,8 +520,8 @@ impl App {
                 Some(outcome) => serde_json::to_string_pretty(outcome.as_ref()),
                 None => return,
             },
-            Kept::Ran => match self.simulation.manage.results.picked() {
-                Some(ran) => ran.came.to_json(),
+            Kept::Ran => match came {
+                Some(came) => came.to_json(),
                 None => return,
             },
         };
@@ -577,12 +583,12 @@ impl App {
         self.read_simulation();
     }
 
-    /// Why the test cannot run now.
-    pub(super) fn test_cannot_run(&self) -> Option<&'static str> {
+    /// Why the test at `place` cannot run now.
+    pub(super) fn test_cannot_run(&self, place: usize) -> Option<&'static str> {
         let editor = &self.simulation.script;
-        if editor.script().steps.is_empty() {
+        if editor.tests.get(place).is_none_or(|t| t.script.steps.is_empty()) {
             Some(tr!("simulation.script.no_steps_to_run"))
-        } else if editor.is_changed {
+        } else if editor.is_changed && place == editor.open {
             Some(tr!("simulation.script.text_first"))
         } else {
             None

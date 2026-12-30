@@ -1,4 +1,5 @@
-//! Simulation's tabs: Live, running the circuit, trying a fault and what is shown on the page; Manage, its tests.
+//! Simulation's tabs: Live, running the circuit, trying a fault and what is shown on the page; Manage, its tests, what came of them, and the
+//! settings, each with groups of its own.
 
 use super::*;
 use crate::commands::reach::Reach;
@@ -47,8 +48,12 @@ pub enum SimulationRun {
     SaveTest,
     /// Every test in one file.
     SaveAll,
-    /// The results of the tests as a PDF.
+    /// Keep the test in the project. Not built: the button is grey and says so.
+    AddToProject,
+    /// Write the PDF of what Results shows; from anywhere else, go there.
     ExportTests,
+    /// What Results shows, as a file.
+    SaveResult,
 }
 
 impl SimulationRun {
@@ -80,7 +85,9 @@ impl SimulationRun {
             | SimulationRun::LoadTests
             | SimulationRun::SaveTest
             | SimulationRun::SaveAll
-            | SimulationRun::ExportTests => Window("the person's own tests, kept by the window; an agent gives its tests to simulate"),
+            | SimulationRun::ExportTests
+            | SimulationRun::SaveResult => Window("the person's own tests, kept by the window; an agent gives its tests to simulate"),
+            SimulationRun::AddToProject => Window("not built: the button is grey and says why"),
         }
     }
 }
@@ -91,7 +98,7 @@ pub(super) fn groups(tab: Tab) -> &'static [Group] {
 }
 
 /// Every tab's groups.
-pub(crate) const TABS: &[&[Group]] = &[LIVE, MANAGE];
+pub(crate) const TABS: &[&[Group]] = &[LIVE, MANAGE, MANAGE_RESULTS, MANAGE_SETTINGS];
 
 const fn run(name: &'static str, icon: Icon, run: SimulationRun) -> Button {
     b(name, icon, None, Run::Shell(ShellRun::Simulation(run)))
@@ -140,33 +147,46 @@ const LIVE: &[Group] = &[
     ),
 ];
 
-/// Simulation ▸ Manage.
+const THIS_TEST: Group = g(
+    "simulation.ribbon.test",
+    3,
+    &[
+        run("devices.renumber_dialog.new", Icon::Plus, SimulationRun::NewTest),
+        run("commands.actions.copy", Icon::Duplicate, SimulationRun::CopyTest),
+        run("commands.actions.delete", Icon::Delete, SimulationRun::DeleteTest),
+    ],
+    &[],
+);
+const TRY: Group = g(
+    "simulation.ribbon.try",
+    2,
+    &[run("simulation.script.run", Icon::Play, SimulationRun::RunTest), run("simulation.ribbon.run_all", Icon::Checks, SimulationRun::RunAll)],
+    &[],
+);
+const LOAD: Button = run("simulation.script.load", Icon::Folder, SimulationRun::LoadTests);
+const SAVE: Button = run("simulation.script.save", Icon::Save, SimulationRun::SaveTest);
+const SAVE_ALL: Button = run("simulation.ribbon.save_all", Icon::Share, SimulationRun::SaveAll);
+
+/// Simulation ▸ Manage, on Tests.
 const MANAGE: &[Group] = &[
-    g(
-        "simulation.ribbon.test",
-        3,
-        &[
-            run("devices.renumber_dialog.new", Icon::Plus, SimulationRun::NewTest),
-            run("commands.actions.copy", Icon::Duplicate, SimulationRun::CopyTest),
-            run("commands.actions.delete", Icon::Delete, SimulationRun::DeleteTest),
-        ],
-        &[],
-    ),
-    g(
-        "simulation.ribbon.try",
-        2,
-        &[run("simulation.script.run", Icon::Play, SimulationRun::RunTest), run("simulation.ribbon.run_all", Icon::Checks, SimulationRun::RunAll)],
-        &[],
-    ),
+    THIS_TEST,
+    TRY,
+    g("developer.debugger.file", 1, &[LOAD, SAVE, SAVE_ALL, run("pages.add_page.add_to_project", Icon::NewPage, SimulationRun::AddToProject)], &[]),
+];
+
+/// The same on Results.
+pub const MANAGE_RESULTS: &[Group] = &[
+    TRY,
     g(
         "developer.debugger.file",
         1,
         &[
-            run("simulation.script.load", Icon::Folder, SimulationRun::LoadTests),
-            run("simulation.script.save", Icon::Save, SimulationRun::SaveTest),
-            run("simulation.ribbon.save_all", Icon::Share, SimulationRun::SaveAll),
-            run("publish.export_pdf", Icon::WorkspaceRelease, SimulationRun::ExportTests),
+            run("simulation.export.title", Icon::WorkspaceRelease, SimulationRun::ExportTests),
+            run("simulation.script.save_result", Icon::Save, SimulationRun::SaveResult),
         ],
         &[],
     ),
 ];
+
+/// The same on Settings.
+pub const MANAGE_SETTINGS: &[Group] = &[THIS_TEST, TRY, g("developer.debugger.file", 1, &[LOAD, SAVE, SAVE_ALL], &[])];

@@ -14,6 +14,7 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::Duration;
 
+use ecad_electrical::checks::Sentence;
 use ecad_electrical::releases::revisions;
 use ecad_simulation::script::{NotRun, Outcome, Script, SetOutcome};
 use ecad_simulation::setup::Setup;
@@ -108,6 +109,17 @@ pub enum Since {
     Drawing,
     Test,
     Settings,
+}
+
+impl Since {
+    /// Why a result does not count any more.
+    pub fn sentence(self) -> Sentence {
+        Sentence::new(match self {
+            Since::Drawing => "the drawing was changed after it ran",
+            Since::Test => "the test was changed after it ran",
+            Since::Settings => "the Settings were changed after it ran",
+        })
+    }
 }
 
 /// What a test ran on, or would run on now.

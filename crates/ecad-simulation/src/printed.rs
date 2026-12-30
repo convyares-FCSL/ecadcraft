@@ -47,6 +47,11 @@ pub fn not_kept() -> Sentence {
     Sentence::new("its result is not kept any more")
 }
 
+/// Why a test that nobody ran has none.
+pub fn never_ran() -> Sentence {
+    Sentence::new("there is no result yet")
+}
+
 /// Why a test that a person stopped has none. `step` is counted from 1.
 pub fn stopped(step: usize) -> Sentence {
     Sentence::new("it was stopped by hand at step {n}").with("n", step)

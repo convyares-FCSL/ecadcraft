@@ -246,7 +246,7 @@ impl<'a, 'b> TestPages<'a, 'b> {
                     || lang.say("no revision issued yet").to_string(),
                     |rev| lang.said(&Sentence::new("Revision {rev}").with("rev", rev)),
                 );
-                left.extend([("Ran on", words::day_and_time(self.doc, &super::moment(ran))), ("Drawing", revision)]);
+                left.extend([("Ran on", words::day_and_time(self.doc, &super::moment(ran.when_ms))), ("Drawing", revision)]);
                 if let Some(outcome) = of.outcome() {
                     let all = outcome.steps.len();
                     let done = outcome.steps.iter().filter(|step| step.ok.is_some()).count();
@@ -259,7 +259,7 @@ impl<'a, 'b> TestPages<'a, 'b> {
         }
         right.push(("Began", words::begins_otherwise(lang, &of.setup(), &self.report.settings)));
         if let Standing::Outdated { since, passed } = &of.stands {
-            let day = of.ran().map(|(ran, _)| words::day(self.doc, &super::moment(ran))).unwrap_or_default();
+            let day = of.ran().map(|(ran, _)| words::day(self.doc, &super::moment(ran.when_ms))).unwrap_or_default();
             left.push(("Result then", super::old_result(lang, *since, *passed, &day)));
         }
         if let Standing::NotRun { why } = &of.stands {

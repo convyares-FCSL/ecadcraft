@@ -1,12 +1,13 @@
-//! **Manage**: how the circuit is set up ([`settings`]), its tests ([`tests_part`]) and what came of them ([`results`]), where the page
-//! stands on Live.
+//! **Manage**: the tests ([`tests_part`]), what came of them and the PDF of that ([`export`], of what [`results`] keeps), and how the circuit is
+//! set up ([`settings`]), where the page stands on Live.
 //!
 //! # Semantics
 //! - The trial on Live goes on, or stands as it was.
 //! - What is typed here is held against the drawing as it is now ([`Reading`]), whether a trial runs or not.
 //! - Tests are run here without the page ([`Batch`]), some milliseconds in each frame, so that the window never stands still. Leaving
 //!   Simulation ends them.
-//! - **Export PDF…** ([`export`]) takes the place of the tests while it is open.
+//! - Each of the three has buttons of its own in the ribbon, and none of them changes what another shows. **Export PDF** found by its name leads
+//!   to Results from anywhere.
 //! - Nothing of it is in the project: it is the window's own state on this computer.
 
 pub(crate) mod export;
@@ -42,10 +43,10 @@ use eframe::egui::{self, Rect, vec2};
 use super::script::{Kept, Tab as ScriptTab};
 use super::words;
 use crate::commands::ribbon::SimulationRun;
-use crate::shell::Tab;
 use crate::shell::app::App;
 use crate::shell::pick::PickFor;
 use crate::shell::ribbon::Greyed;
+use crate::shell::{Tab, Workspace};
 
 /// The time tests get in a frame.
 const SLICE: Duration = Duration::from_millis(10);
@@ -56,12 +57,12 @@ const SEEN: usize = 12;
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) enum Part {
     #[default]
-    Settings,
     Tests,
     Results,
+    Settings,
 }
 
-const PARTS: [Part; 3] = [Part::Settings, Part::Tests, Part::Results];
+const PARTS: [Part; 3] = [Part::Tests, Part::Results, Part::Settings];
 
 /// The drawing as it is now, as a circuit with the names of its things.
 pub(crate) struct Reading {
@@ -79,15 +80,15 @@ type Of = (String, u64, Option<Supply>, Vec<GivenKind>);
 /// Manage between frames.
 #[derive(Default)]
 pub(crate) struct Manage {
-    part: Part,
+    pub(crate) part: Part,
     reading: Option<(Of, Arc<Reading>)>,
     pub(super) settings: settings::Settings,
     pub(super) tests: tests_part::Tests,
     pub(crate) results: results::Results,
     /// The tests that run now, and what they run on.
     pub(super) batch: Option<(Batch, RanOn)>,
-    /// The PDF of the results, while it is being chosen what goes in.
-    pub(super) export: Option<Box<export::Export>>,
+    /// What Results shows of them, and what goes into the PDF.
+    pub(super) export: export::Export,
     /// Why tests did not begin.
     pub(super) refused: Option<String>,
     /// The drawing that the tests and the settings were held against last, the trial that ran then, and whether Manage was shown.
@@ -197,6 +198,9 @@ impl App {
     pub(super) fn manage_goes_on(&mut self, ctx: &egui::Context) {
         self.take_results(ctx);
         self.export_goes_on(false);
+        if !self.results_shown() {
+            self.simulation.manage.export.forget_path();
+        }
         let Some((batch, on)) = &mut self.simulation.manage.batch else { return };
         ctx.request_repaint();
         match batch.go_on(SLICE) {
@@ -251,13 +255,15 @@ impl App {
         let why = match run {
             SimulationRun::NewTest => testing,
             SimulationRun::CopyTest | SimulationRun::DeleteTest => testing.or(is_none),
-            SimulationRun::RunTest => running.or(self.test_cannot_run()),
+            SimulationRun::RunTest => running.or(self.test_meant().map_or_else(Some, |place| self.test_cannot_run(place))),
             SimulationRun::RunAll if running.is_some() => None,
             SimulationRun::RunAll => none,
             SimulationRun::LoadTests => testing.or(no_dialog),
             SimulationRun::SaveTest => no_steps.or(no_dialog),
             SimulationRun::SaveAll => none.or(no_dialog),
-            SimulationRun::ExportTests => return self.export_enabled(),
+            SimulationRun::AddToProject => Some(tr!("simulation.tests.not_in_project")),
+            SimulationRun::ExportTests => self.export_off(),
+            SimulationRun::SaveResult => (!self.has_result()).then(|| tr!("simulation.results.none")).or(no_dialog),
             SimulationRun::Run
             | SimulationRun::Pause
             | SimulationRun::Step
@@ -279,7 +285,6 @@ impl App {
 
     /// Runs a button for the tests.
     pub(super) fn run_of_tests(&mut self, run: SimulationRun) {
-        self.closes_export(run);
         match run {
             SimulationRun::NewTest => {
                 let name = self.simulation.script.free_name(tr!("simulation.tests.new_name"));
@@ -292,13 +297,24 @@ impl App {
                 self.add_test(script, false);
             }
             SimulationRun::DeleteTest => self.delete_test(),
-            SimulationRun::RunTest => self.run_apart(false),
+            SimulationRun::RunTest => {
+                if let Ok(place) = self.test_meant() {
+                    self.run_one_apart(place);
+                }
+            }
             SimulationRun::RunAll if self.simulation.manage.batch.is_some() => self.simulation.manage.batch = None,
-            SimulationRun::RunAll => self.run_apart(true),
+            SimulationRun::RunAll => {
+                // The empty one that stands where there is none is no test.
+                let tests: Vec<Script> = self.tests_there().filter_map(|i| self.simulation.script.tests.get(i)).map(|t| t.script.clone()).collect();
+                self.run_tests_apart(&tests);
+            }
             SimulationRun::LoadTests => self.choose_file(PickFor::Test),
             SimulationRun::SaveTest => self.choose_file(PickFor::SaveTest(Kept::Test)),
             SimulationRun::SaveAll => self.choose_file(PickFor::SaveTest(Kept::All)),
-            SimulationRun::ExportTests => self.toggle_export(),
+            SimulationRun::AddToProject => {}
+            SimulationRun::ExportTests if self.results_shown() => self.export_now(),
+            SimulationRun::ExportTests => self.show_results(),
+            SimulationRun::SaveResult => self.choose_file(PickFor::SaveTest(Kept::Ran)),
             SimulationRun::Run
             | SimulationRun::Pause
             | SimulationRun::Step
@@ -315,25 +331,38 @@ impl App {
             | SimulationRun::Figures
             | SimulationRun::Graph => {}
         }
-        self.simulation.manage.part =
-            if run == SimulationRun::RunAll && self.simulation.manage.part == Part::Results { Part::Results } else { Part::Tests };
+        // A test that is run in Results is looked at there. The rest is done to the tests.
+        if self.simulation.manage.part != Part::Results {
+            self.simulation.manage.part = Part::Tests;
+        }
     }
 
-    /// Begins the test that is open, or `all` of them, without the page.
-    fn run_apart(&mut self, all: bool) {
-        let editor = &self.simulation.script;
-        if all {
-            // The empty one that stands where there is none is no test.
-            let tests: Vec<Script> = editor.tests.iter().map(|t| t.script.clone()).filter(|t| *t != editor.none).collect();
-            self.run_tests_apart(&tests);
-            return;
-        }
+    /// Whether Results is what is seen.
+    pub(super) fn results_shown(&self) -> bool {
+        self.manage_shown() && self.simulation.manage.part == Part::Results
+    }
+
+    /// Goes to Results, from anywhere.
+    fn show_results(&mut self) {
+        self.choose_workspace(Workspace::Simulation);
+        self.shell.state.set_tab(Tab::Manage);
+        self.simulation.manage.part = Part::Results;
+    }
+
+    /// The test that **Run test** means: in Results the one whose page is shown, else the one that is open. Why there is none.
+    fn test_meant(&self) -> Result<usize, &'static str> {
+        if self.results_shown() { self.test_picked() } else { Ok(self.simulation.script.open) }
+    }
+
+    /// Begins the test at `place`, without the page.
+    fn run_one_apart(&mut self, place: usize) {
+        let Some(script) = self.simulation.script.tests.get(place).map(|t| t.script.clone()) else { return };
         self.simulation.manage.refused = None;
         let view = self.simulation_view();
         let settings = view.setup;
         let Some(key_head) = self.project.clone().and_then(|p| p.read(&mut self.cad.session, |p, _| p.ledger.shared()).ok()) else { return };
         let drawn = Drawn::new(key_head, settings.supply, &settings.kinds);
-        match Batch::one(drawn, self.simulation.script.script(), &settings, &view.graph) {
+        match Batch::one(drawn, &script, &settings, &view.graph) {
             Ok(batch) => self.simulation.manage.batch = self.tests_on(batch.tests()).map(|on| (batch, on)),
             Err(why) => self.simulation.manage.refused = Some(words::refusal(&why)),
         }
@@ -342,7 +371,7 @@ impl App {
     /// Says at each of these tests why it does not run with the others. What came of it before counts no more.
     fn note_not_run(&mut self, tests: &[NotRun]) {
         for of in tests {
-            let why = of.why.iter().zip(&of.said).map(|(why, said)| words::told(said, why)).collect::<Vec<_>>().join("; ");
+            let why = words::not_run(of);
             for entry in self.simulation.script.tests.iter_mut().filter(|t| t.script.test == of.test) {
                 entry.went(None, None);
                 entry.not_run = Some(why.clone());
@@ -361,12 +390,15 @@ impl App {
             ui.add_space(space::M);
             ui.horizontal(|ui| {
                 ui.set_min_height(size::CONTROL);
-                let words = [tr!("publish.settings"), tr!("simulation.manage.tests"), tr!("simulation.manage.results")];
+                let words = [tr!("simulation.manage.tests"), tr!("simulation.manage.results"), tr!("publish.settings")];
                 let mut at = PARTS.iter().position(|p| *p == self.simulation.manage.part).unwrap_or(0);
                 Segmented::new(&mut at, &words).name("ecad.simulation.manage.part").show(ui);
                 self.simulation.manage.part = PARTS.get(at).copied().unwrap_or_default();
-                let is_export = self.simulation.manage.export.is_some() && self.simulation.manage.part == Part::Tests;
-                prim::note(ui, if is_export { tr!("simulation.export.how") } else { tr!("simulation.manage.where") }, Tone::Neutral);
+                let how = match self.simulation.manage.part {
+                    Part::Results => tr!("simulation.export.how"),
+                    Part::Tests | Part::Settings => tr!("simulation.manage.where"),
+                };
+                prim::note(ui, how, Tone::Neutral);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| self.batch_line(ui));
             });
             ui.add_space(space::XS);
@@ -375,13 +407,9 @@ impl App {
                 return;
             };
             match self.simulation.manage.part {
-                Part::Settings => self.settings_part(ui, &reading),
-                Part::Tests => {
-                    if !self.export_part(ui) {
-                        self.tests_part(ui, &reading);
-                    }
-                }
+                Part::Tests => self.tests_part(ui, &reading),
                 Part::Results => self.results_part(ui),
+                Part::Settings => self.settings_part(ui, &reading),
             }
         });
     }

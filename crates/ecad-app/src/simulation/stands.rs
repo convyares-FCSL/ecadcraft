@@ -5,10 +5,12 @@
 //!   ([`TestAt::changed`]): that is not run, whatever came of it then. The steps show no marks of it either.
 //! - A test that a person stopped came to nothing, and one that could not run with the others says why until something is changed.
 //! - What the last run was of is kept with the test, so that it stands the same after the program was closed.
+//! - A test of an earlier run stands as it went then, and is outdated by the same rule ([`TestsNow`]).
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use ecad_engine::simulation::results::{DrawingAt, Mark, RanOn, Since, TestAt};
+use ecad_engine::simulation::results::{DrawingAt, Mark, Ran, RanOn, Since, TestAt};
 use ecad_simulation::script::Outcome;
 use ecad_simulation::setup::Setup;
 use ecad_text_macros::tr;
@@ -16,6 +18,7 @@ use ecad_widgets::prim::Tone;
 use ecad_widgets::table::Cell;
 
 use super::script::Entry;
+use super::words;
 use crate::shell::app::App;
 
 /// How a test stands.
@@ -105,7 +108,54 @@ impl Today {
     }
 }
 
+/// What each test of the project does now, by its name, and what it would run on: what the runs that are kept are held against.
+pub(super) struct TestsNow<'t> {
+    marks: BTreeMap<&'t str, Vec<Mark>>,
+    today: Option<&'t Today>,
+}
+
+impl TestsNow<'_> {
+    /// What was changed since the test at `place` of `ran` ran. A test that the project has no more was not changed itself.
+    fn changed(&self, ran: &Ran, place: usize) -> Option<Since> {
+        let (on, outcome) = (ran.on.test(place)?, ran.came.tests().get(place)?);
+        let own = self.marks.get(outcome.test.as_str()).filter(|marks| !marks.contains(&on.test)).and_then(|marks| marks.first());
+        on.changed(&self.today?.test(own.copied().unwrap_or(on.test)))
+    }
+
+    /// What was changed since `ran`, the drawing or something of one of its tests.
+    pub(super) fn since(&self, ran: &Ran) -> Option<Since> {
+        let drawing = (ran.on.drawing != self.today?.drawing).then_some(Since::Drawing);
+        drawing.or_else(|| (0..ran.came.tests().len()).find_map(|place| self.changed(ran, place)))
+    }
+
+    /// How the test at `place` of `ran` stands, those that could not run after those that did. `steps`: how many it has.
+    pub(super) fn stood(&self, ran: &Ran, place: usize, steps: usize) -> Stands {
+        let Some(outcome) = ran.came.tests().get(place) else {
+            let not_run = place.checked_sub(ran.came.tests().len()).and_then(|i| ran.came.not_run().get(i));
+            return Stands::NotRun { why: not_run.map(words::not_run) };
+        };
+        if self.today.is_none() {
+            return Stands::NotRun { why: None };
+        }
+        let failed = outcome.steps.iter().position(|s| s.ok == Some(false)).unwrap_or_default();
+        match self.changed(ran, place) {
+            Some(since) => Stands::Outdated { since, passed: outcome.passed },
+            None if outcome.passed => Stands::Passed,
+            None => Stands::Failed { at: failed.checked_rem(steps).unwrap_or(failed) },
+        }
+    }
+}
+
 impl App {
+    /// The tests of the project as they are now.
+    pub(super) fn tests_now(&self) -> TestsNow<'_> {
+        let mut marks: BTreeMap<&str, Vec<Mark>> = BTreeMap::new();
+        for Entry { script, mark, .. } in &self.simulation.script.tests {
+            marks.entry(script.test.as_str()).or_default().push(*mark);
+        }
+        TestsNow { marks, today: self.simulation.today.as_ref() }
+    }
+
     /// Reads how the drawing and the settings are now.
     pub(super) fn read_today(&mut self) {
         let Some(drawing) = self.project.clone().and_then(|p| p.read(&mut self.cad.session, |p, _| p.drawing_at()).ok()) else { return };

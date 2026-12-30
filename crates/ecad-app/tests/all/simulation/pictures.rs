@@ -324,7 +324,7 @@ fn child_takes_the_pictures_of_the_graph() {
     }
 }
 
-/// The three parts of Manage, a set with one test that fails, and two results compared.
+/// The settings and the tests of Manage, and a set with one test that fails.
 #[test]
 #[ignore = "takes pictures to look at: set ECAD_TESTER_SHOTS to a folder"]
 fn child_takes_the_pictures_of_manage() {
@@ -337,6 +337,7 @@ fn child_takes_the_pictures_of_manage() {
         s.enter();
         s.run_fed();
         s.tab(ecad_app::shell::Tab::Manage);
+        s.part("Settings");
         s.aside();
         s.take(&to, &format!("70-settings-{name}"));
         s.setup(
@@ -377,16 +378,6 @@ fn child_takes_the_pictures_of_manage() {
         s.wait(1);
         s.aside();
         s.take(&to, &format!("76-one-fails-{name}"));
-        s.h.get_by_label("Results").click();
-        s.wait(2);
-        s.aside();
-        s.take(&to, &format!("77-results-{name}"));
-        s.h.get_all_by_label("Compare with").next().unwrap().click();
-        s.wait(1);
-        s.h.get_all_by_label_contains("  3 tests").last().unwrap().click();
-        s.wait(2);
-        s.aside();
-        s.take(&to, &format!("78-compared-{name}"));
     }
 }
 
@@ -468,6 +459,7 @@ fn child_takes_the_pictures_of_a_kind_that_is_given() {
         s.h.key_press(eframe::egui::Key::Escape);
         s.wait(1);
         s.tab(ecad_app::shell::Tab::Manage);
+        s.part("Settings");
         s.aside();
         s.take(&to, &format!("90-given-kinds-{name}"));
     }
@@ -709,6 +701,7 @@ fn child_takes_the_pictures_of_two_supplies_and_breakers_off() {
         let page = s.two_supplies_page();
         s.enter();
         s.tab(ecad_app::shell::Tab::Manage);
+        s.part("Settings");
         s.h.get_by_label("Breakers off").click();
         s.aside();
         s.wait(1);
@@ -951,9 +944,6 @@ fn pictures_of_the_steps_in_manage(to: &Path, theme: Theme, word: &str) {
     open(&mut s, "The lamp says that it runs");
     s.aside();
     s.take(to, &name("27-manage-outdated"));
-    s.part("Results");
-    s.aside();
-    s.take(to, &name("28-results-outdated"));
     s.tab(ecad_app::shell::Tab::Live);
     s.wait(1);
     s.take(to, &name("29-card-outdated"));
