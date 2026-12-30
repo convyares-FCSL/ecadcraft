@@ -251,7 +251,7 @@ the revisions are in **Release ▸ Revisions** and in History.
 - **Settings ▸ Appearance ▸ Lists ▸ Long lists** (`ui.longlists pages|scroll`, kept for this computer): **Pages** (the
   default) shows as many rows as fit with a page bar under them (`‹ 1 2 3 ›`, "Page 2 of 5"); PgUp and PgDn turn a
   page while the pointer is over the list, the arrows still move the selection a row at a time, and a selection or search
-  that lands on another page turns to it. **Scroll** shows one scrolling column. It applies to every list; printed pages
+  that lands on another page turns to it. **Scroll** shows one scrolling column. It applies to every list but the two of [Panels ▸ Manage](panel-layout.md#panels--manage), which always scroll; printed pages
   are not affected.
 - **Settings ▸ Standards**: pick a default and the right side shows it as Properties does: its name, what it
   is, and where its value comes from, level by level.

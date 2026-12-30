@@ -194,7 +194,7 @@ fn a_location_is_typed_from_panels() {
     h.state_mut().set_workspace(Workspace::Panels);
     h.state_mut().shell.state.set_tab(Tab::PanelsManager);
     h.run_steps(6);
-    ribbon(&mut h, "Location");
+    ribbon(&mut h, "New location");
     assert_eq!(at(&h), (Workspace::Devices, Tab::Structure));
     for c in "+NEW9".chars() {
         h.event(eframe::egui::Event::Text(c.to_string()));

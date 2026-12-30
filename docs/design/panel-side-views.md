@@ -29,7 +29,7 @@ to 3D and come back ([Panel layout in 3D](../user/panel-3d.md#other-sides)), and
 - **Order**, left to right: depth from the left, left inside, **plate**, right inside, depth from the right, door inside, left outside, **door outside**,
   right outside, back outside. Top and bottom go above and below: the insides at the plate, the outsides at the door. A terminal 1200 mm up is at the same
   height in every view.
-- **Choosing.** Properties ▸ Page ▸ **Views** is a list of ticks, each with what stands there (`4 devices`). **Views** in the Layout ribbon opens the
+- **Choosing.** Properties ▸ Page ▸ **Views** is a list of ticks, each with what stands there (`4 devices`). **Views** in the 2D Layout ribbon opens the
   same list. **New page with these views** makes a second page, such as one for the side walls.
 - **Scale.** When a tick no longer fits, the page steps to the next scale that does and says so, as when an enclosure grows. A 600 × 600 × 210 cabinet
   has a depth view, plate, door and one side on A3 at 1:5, without the column for notes and cable entry; a 2100 high one needs 1:10.

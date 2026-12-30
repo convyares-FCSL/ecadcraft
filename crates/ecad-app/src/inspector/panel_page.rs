@@ -187,7 +187,7 @@ fn read(p: &ecad_engine::Project, page: PageId, at: u64, selection: &[Handle]) -
         id: eid,
         device_detail: (enclosure.in_3d.is_some() || shaped()).then_some(view.device_detail),
         code: panel::checks::code(doc, &enclosure),
-        described: crate::panels::LocationWords::of(doc, &enclosure),
+        described: crate::panels::LocationWords::of(doc, eid, &enclosure),
         enclosure,
         scale,
         item,

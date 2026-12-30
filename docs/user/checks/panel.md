@@ -224,7 +224,7 @@ that rail.
 **Fine.** Comb busbar -WB1 from -Q01 to -Q06, all on rail 2. **Not fine.** -Q06 is moved to rail 3: `-WB1 on +CP1 is not drawn: -Q06 is not on its
 rail`. Its runs are deleted and its ends are Auto: `-WB1 on +CP1 is not drawn: none of its runs is on a device on its rail`.
 
-**To put it right.** Put the device back on the rail, pick other ends in the comb busbar's Properties, or lay it on the other rail (**Layout ▸ Mount ▸
+**To put it right.** Put the device back on the rail, pick other ends in the comb busbar's Properties, or lay it on the other rail (**2D Layout ▸ Mount ▸
 Comb busbar**). **Delete** takes it off the panel; the device stays.
 
 **Settings.** None of its own.

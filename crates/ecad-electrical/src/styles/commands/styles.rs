@@ -149,6 +149,10 @@ fn field_value(doc: &Document, f: &ecad_model::registry::styles::Field, v: Field
     if let Kind::Style(c) = f.kind {
         return styles::find(doc, c, &typed).map(|id| Some(id.text())).map_err(|_| CmdError::refused(format!("{}.", field_rule(f))));
     }
+    // What is wrong with cores is said in their own words.
+    if f.key == crate::styles::cable::TYPE_CORES {
+        crate::cables::cores::parse_core_offer(&typed)?;
+    }
     let parsed = match f.kind {
         Kind::Flag => ecad_model::registry::parse_input(f.kind, &typed),
         _ => ecad_model::registry::parse_value_in(doc, f.kind, &typed),

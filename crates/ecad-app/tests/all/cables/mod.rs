@@ -1,6 +1,7 @@
 pub(crate) mod across_pages;
 pub(crate) mod add_to_cable;
 pub(crate) mod core_rule;
+mod cores_box;
 pub(crate) mod cores_together;
 pub(crate) mod custom;
 pub(crate) mod draw;

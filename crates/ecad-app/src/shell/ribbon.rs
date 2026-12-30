@@ -674,6 +674,8 @@ fn lit(t: &mut App, b: &Button) -> bool {
         Run::Shell(ShellRun::Parts(r)) => t.parts_run_lit(r),
         Run::Shell(ShellRun::TableGroup) => t.list_is_grouped(),
         Run::Shell(ShellRun::Library(r)) => t.library_run_lit(r),
+        Run::Shell(ShellRun::Manage(ribbon::ManageRun::Show(part))) => t.shell.panels.shown.has(part),
+        Run::Shell(ShellRun::AboutLink) => t.shell.panels.three_d.about,
         Run::Shell(ShellRun::Calc(c)) => t.dialogs.reports.as_ref().is_some_and(|r| match c {
             crate::commands::ribbon::CalcRun::Inrush => r.power.inrush,
             crate::commands::ribbon::CalcRun::Diversity => r.power.diversity,
@@ -1071,6 +1073,8 @@ impl App {
             }),
             ShellRun::Calc(_) => need(open),
             ShellRun::Panels(r) => self.panels_run_enabled(r),
+            ShellRun::Manage(r) => self.manage_enabled(r),
+            ShellRun::AboutLink => need(open),
             ShellRun::DeleteEnclosure => need(open).and_then(|()| self.can_delete_enclosure()),
             ShellRun::PanelLabel(r) => self.panel_label_enabled(r),
             ShellRun::Library(r) => self.library_run_enabled(r),
@@ -1301,6 +1305,8 @@ impl App {
                     }
                 }
                 ShellRun::Panels(r) => self.panels_run(r),
+                ShellRun::Manage(r) => self.manage_run(r),
+                ShellRun::AboutLink => self.shell.panels.three_d.about ^= true,
                 ShellRun::DeleteEnclosure => {
                     if let Some(e) = self.enclosure_meant() {
                         self.ask_delete_enclosure(e);
@@ -1417,7 +1423,8 @@ pub(crate) fn run_row_keys(t: &mut App, ctx: &egui::Context) {
     let part = t.terminals_part();
     // In PLC a key goes to what was picked last: the node, or a slot.
     let node = t.dialogs.reports.as_ref().is_some_and(|r| r.io.focus == crate::plc::list::Focus::Node);
-    let on_a_row = |b: &&Button| match b.run {
+    let on_a_row = |t: &App, b: &Button| match b.run {
+        Run::Shell(ShellRun::DeleteEnclosure | ShellRun::Manage(_)) => t.manage_key(b.run).is_some(),
         Run::Shell(ShellRun::Row(_) | ShellRun::Structure(_)) => true,
         // An accessory has no Duplicate: the terminals' one says why.
         Run::Shell(ShellRun::Terminals(TerminalsRun::Row(TerminalsPart::Terminal, RowRun::Duplicate))) => part != TerminalsPart::Strip,
@@ -1426,9 +1433,9 @@ pub(crate) fn run_row_keys(t: &mut App, ctx: &egui::Context) {
         Run::Shell(ShellRun::Plc(crate::commands::ribbon::PlcRun::Slot(_))) => !node,
         _ => false,
     };
-    for b in groups.iter().flat_map(|g| g.buttons.iter()).filter(on_a_row) {
-        if b.key.is_some_and(|id| crate::shell::keymap::take(ctx, id)) {
-            match enabled(t, b) {
+    for b in groups.iter().flat_map(|g| g.buttons.iter()) {
+        if on_a_row(t, b) && b.key.is_some_and(|id| crate::shell::keymap::take(ctx, id)) {
+            match t.manage_key(b.run).unwrap_or(Ok(())).and_then(|()| enabled(t, b)) {
                 Ok(()) => t.ribbon_run(b.run),
                 Err(why) => t.ribbon.said = Some(format!("{}: {why}", crate::text::label(b.label))),
             }

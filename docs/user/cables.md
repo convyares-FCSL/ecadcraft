@@ -182,9 +182,18 @@ In traditional view each slash shows what the cable is, from its own data:
 A core can have a size of its own, with a cable type or without one: a motor cable has four cores of 2.5 mm² and two of
 1.5 mm² for the brake. In **Wiring ▸ Cables**, pick the cores in the **Cores** table and type or pick the size in one
 of their **Size** cells: all the cores picked get it, in one step. **As the cable type** gives them the cable's size back.
+Or type them all in the cable's **Cores**, in its Properties: `4G2.5+2x1.5`.
 
+- **The Cores box** says what the cable is, `4G2.5+2x1.5`, and takes the same form: each size with its cores, joined by `+`, with
+  `G` for the size the green/yellow core has, and pairs or triples as `2x2x0.5+3x1.5`. Cores more than there were are added. A core that has one
+  of the sizes keeps it, up to the count typed; the others take theirs in core order. As for any cores typed, never fewer than those in use. A part
+  that does not read is refused, and nothing is changed.
+- One size typed for the whole cable, `6G4`, leaves the cores with a size of their own as they are: **As the cable type** gives them the cable's.
+- Cores with names of their own (`BN, BK, GY`) stay named in the box; their sizes are in the **Cores** table.
+- A cable type has cores of one size: two sizes are refused there, and typed on the cable. A type made by a name such as
+  `Servo 4G2.5+2x1.5` gets its six cores and no size.
 - **How it reads:** a cable with cores and no cable type is said by size, in the order of its cores: `4G2.5+2x1.5`, with `G` where the
-  green/yellow core is one of them. A cable type keeps its name, with the cores by size after it when the name does not say them:
+  green/yellow core is one of them, and pairs as pairs. A cable type keeps its name, with the cores by size after it when the name does not say them:
   `Motor cable (4G2.5+2x1.5)`. This is so at its slash, in the lists and in the cable schedule. The drain core is not counted.
 - **Where it is used:** the wire list, the core labels, the drawing in **Detail**, the cable schedule's file in a release, volt drop,
   the cable's rating and the check of the size a terminal takes. A cable is rated by the thinnest of the cores that come from its protective
@@ -323,7 +332,8 @@ are on the ribbon.
    is refused, naming them; so is an offer with enough cores that does not name the labels in use (cores `BK1` and
    `BK2` against `2X1.5`, whose cores are `1` and `2`): label the cores as it names them (**Core labels**), or give
    the cores by name. Typed, `cableedit` still sets the cores: a count (`7`, `7G` with a green/yellow earth,
-   `5X` without), with its size (`7G1.5`, `3x2.5`), pairs or triples (`4x2x0.25`), or the cores by name
+   `5X` without), with its size (`7G1.5`, `3x2.5`), pairs or triples (`4x2x0.25`), [more than one size](#cores-of-more-than-one-size)
+   (`4G2.5+2x1.5`), or the cores by name
    (`BN, BK, GY, BU`). A bare number is always a count; one core named `2` is `{"listed": ["2"]}`. Each core
    takes its size from its wire's own, else its own, else the offer's, else the cable type's. What a
    cable is (`YSLY-JZ 7G1.5`) is its cable type: type the name as the **Cable type** and ECAD makes one, with the

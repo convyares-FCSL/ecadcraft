@@ -5,6 +5,7 @@
 
 pub mod apart;
 pub mod asked;
+pub(crate) mod by_size;
 pub mod cable_marks;
 pub mod commands;
 pub mod cores;
@@ -534,9 +535,9 @@ pub fn supplier_of(doc: &Document, k: CableId) -> (String, String) {
     (v(CableField::Supplier), v(CableField::SupplierPartNo))
 }
 
-/// Cable `k`'s core offer as written (`4G`, `BN,BK,GY`) and where it comes from.
+/// Cable `k`'s cores as written (`4G`, `BN,BK,GY`, `4G2.5+2x1.5`) and where they come from: cores with sizes of their own are the cable's.
 pub fn cores_shown(doc: &Document, k: CableId) -> Option<(String, Source)> {
-    let (_, src, text) = cable::offer(doc, k)?;
+    let (text, src) = by_size::shown(doc, doc.cables().get(&k)?)?;
     Some((
         text,
         match src {

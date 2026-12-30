@@ -360,6 +360,7 @@ pub(crate) fn cable_cores(doc: &Document, k: CableId, cab: &ecad_model::Cable) -
     let heads: Vec<ecad_model::Core> = cab.cores.iter().filter_map(head).collect();
     let all: Vec<ecad_model::Core> = heads.iter().chain(cab.cores.iter().filter(|m| m.wire().is_none())).cloned().collect();
     let count = crate::cables::cores::count_cores(crate::styles::cable::offer(doc, k), &all);
+    let count = crate::cables::cores::as_shown(doc, cab, count);
     (heads, count)
 }
 
