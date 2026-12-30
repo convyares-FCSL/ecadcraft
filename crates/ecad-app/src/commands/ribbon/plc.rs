@@ -1,8 +1,9 @@
 //! PLC's tabs: Slots, I/O list and Network.
 
-use super::lists::{DATA, DUPLICATE_ROW, EXPORT, GO_TO, ON_PANEL, REPORT_GROUP, REPORT_UPDATE, SHOW_COLUMNS};
+use super::lists::{DATA, EXPORT, GO_TO, LABELS, ON_PANEL, REPORT_GROUP, REPORT_UPDATE, SHOW_COLUMNS};
 use super::*;
 use crate::commands::reach::{self, Reach};
+use crate::plc::menu::PlcDo;
 use ecad_electrical::lists::columns::ListKind;
 
 /// What a PLC ribbon button does.
@@ -14,10 +15,10 @@ pub enum PlcRun {
     Addresses,
     /// Add a slot in the node's first free place, from the catalogue.
     AddSlot,
-    /// Ask which slots go on pages of their own, draw them there and go to the first.
-    AddToProject,
-    /// Go to the page the picked slot is drawn on.
-    GoPage,
+    /// What its right-click menu does too, to the node in view.
+    Node(PlcDo),
+    /// The same, to the slots picked.
+    Slot(PlcDo),
     /// Fill tags and descriptions from an I/O list file.
     ImportIo,
     /// Write the tag table for the PLC project.
@@ -42,8 +43,12 @@ impl PlcRun {
             PlcRun::AddNode => Command("plcadd"),
             PlcRun::Addresses => Command("plcaddress"),
             PlcRun::AddSlot => Command("plcadd"),
-            PlcRun::AddToProject => Command("plcpage"),
-            PlcRun::GoPage => Window(reach::GO_TO),
+            PlcRun::Node(PlcDo::AddToProject) => Command("newpage"),
+            PlcRun::Slot(PlcDo::AddToProject) => Command("plcpage"),
+            PlcRun::Node(PlcDo::GoTo) | PlcRun::Slot(PlcDo::GoTo) => Window(reach::GO_TO),
+            PlcRun::Node(PlcDo::Properties) | PlcRun::Slot(PlcDo::Properties) => Command("setprop"),
+            PlcRun::Node(PlcDo::Duplicate) | PlcRun::Slot(PlcDo::Duplicate) => Command("ecadduplicate"),
+            PlcRun::Node(PlcDo::Delete) | PlcRun::Slot(PlcDo::Delete) => Command("ecaddelete"),
             PlcRun::ImportIo => Command("plcimport"),
             PlcRun::ExportVariables => Command("plcexport"),
             PlcRun::MakeVariables => Command("plcmakevariables"),
@@ -82,20 +87,24 @@ const PLC: &[Group] = &[
         6,
         &[
             b("Add node", Icon::Plus, None, Run::Shell(ShellRun::Plc(PlcRun::AddNode))),
+            b("Add to project", Icon::NewPage, None, Run::Shell(ShellRun::Plc(PlcRun::Node(PlcDo::AddToProject)))),
+            b("Go to", Icon::GoTo, None, Run::Shell(ShellRun::Plc(PlcRun::Node(PlcDo::GoTo)))),
             b("Addresses", Icon::Number, None, Run::Shell(ShellRun::Plc(PlcRun::Addresses))),
+            in_panel(b("Duplicate", Icon::Duplicate, Some("action.duplicate"), Run::Shell(ShellRun::Plc(PlcRun::Node(PlcDo::Duplicate))))),
+            more("Delete", Icon::Delete, Run::Shell(ShellRun::Plc(PlcRun::Node(PlcDo::Delete)))),
         ],
         &[],
     ),
     g(
-        "Slots",
+        "Slot",
         5,
         &[
             b("Add slot", Icon::Plus, None, Run::Shell(ShellRun::Plc(PlcRun::AddSlot))),
-            b("Add to project", Icon::NewPage, None, Run::Shell(ShellRun::Plc(PlcRun::AddToProject))),
-            b("Go to its page", Icon::GoTo, None, Run::Shell(ShellRun::Plc(PlcRun::GoPage))),
-            // The node or the slot picked. Del is left out: with a channel picked it would take the whole slot.
-            in_panel(DUPLICATE_ROW),
-            more("Delete", Icon::Delete, Run::Shell(ShellRun::Row(RowRun::Delete))),
+            b("Add to project", Icon::NewPage, None, Run::Shell(ShellRun::Plc(PlcRun::Slot(PlcDo::AddToProject)))),
+            b("Go to", Icon::GoTo, None, Run::Shell(ShellRun::Plc(PlcRun::Slot(PlcDo::GoTo)))),
+            in_panel(b("Duplicate", Icon::Duplicate, Some("action.duplicate"), Run::Shell(ShellRun::Plc(PlcRun::Slot(PlcDo::Duplicate))))),
+            // Del is left out: with a channel picked it would take the whole slot.
+            more("Delete", Icon::Delete, Run::Shell(ShellRun::Plc(PlcRun::Slot(PlcDo::Delete)))),
             in_panel(ON_PANEL),
         ],
         &[],
@@ -120,7 +129,8 @@ const PLC: &[Group] = &[
     ),
     SHOW_COLUMNS,
     IO_DATA,
-    REPORT_GROUP,
+    // The page of the nodes is added in Node.
+    g("Report", 1, &[LABELS], &[]),
 ];
 
 /// PLC ▸ Network: the node, the networks and their connections, then the tables' own.

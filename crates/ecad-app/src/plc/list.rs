@@ -31,6 +31,7 @@ const ADD_ROW: &str = "ecad.plc.add";
 /// The button that adds another CPU to a node that has one.
 const SECOND_CPU: &str = "ecad.plc.add.second_cpu";
 use crate::plc::colours::Colours;
+use crate::plc::menu::{self, Offered, PlcDo};
 use crate::plc::offers;
 use ecad_electrical::plc::iolist::{self, Field, Row};
 use ecad_electrical::plc::kept::Plc;
@@ -41,7 +42,6 @@ use ecad_model::{DeviceId, Document, PageId};
 use ecad_widgets::table::strip::{self, Link, Mark, StripEvent, Tone};
 use ecad_widgets::table::{Cell, Changed, Column, ColumnId, Table, TableEvent, TableSource, Width};
 
-use crate::devices::panel::DeviceDo;
 use crate::pages::project_panel::Action;
 use crate::workspace::ListAction;
 
@@ -768,6 +768,12 @@ pub struct IoView {
     pub selected: Option<usize>,
     /// The slots picked with the selected one.
     also: BTreeSet<DeviceId>,
+    /// What the menu of a tile offers.
+    pub(crate) offered: Offered,
+    /// The page **Go to** of the node in view shows.
+    pub(crate) node_page: Option<PageId>,
+    /// A slot of the node in view has something left to draw.
+    pub(crate) any_left: bool,
     /// `All slots` (else `This slot`).
     pub all_slots: bool,
     /// The cell whose edit is running, for its refusal.
@@ -901,6 +907,9 @@ impl Default for IoView {
             totals: String::new(),
             selected: None,
             also: BTreeSet::new(),
+            offered: Offered::default(),
+            node_page: None,
+            any_left: false,
             all_slots: false,
             pending: None,
             pending_reveal: None,
@@ -1042,6 +1051,11 @@ impl IoView {
         }
     }
 
+    /// The first page the selected slot is drawn on.
+    pub(crate) fn slot_page(&self) -> Option<PageId> {
+        self.tiles.get(self.selected?)?.pages.first().copied()
+    }
+
     /// The device Properties shows: the node or the picked slot.
     pub fn picked(&self) -> Option<DeviceId> {
         let node = || self.node().filter(|_| self.focus == Focus::Node);
@@ -1155,6 +1169,7 @@ impl IoView {
         self.strip = made.iter().map(|(t, _)| t.clone()).collect();
         self.links = made.into_iter().map(|(_, l)| l).collect();
         self.symbols = tiles.iter().map(|t| symbols_of(doc, t)).collect();
+        self.any_left = menu::any_left(doc, &tiles.iter().filter_map(Tile::slot).collect::<Vec<_>>());
         self.tiles = tiles;
         // Keep the selected slot when it is still shown, else the first with channels, else the first.
         self.selected = slot
@@ -1467,11 +1482,8 @@ impl IoView {
             })
         };
         // The book's overview page.
-        self.book_page = doc
-            .page_order()
-            .iter()
-            .find(|p| ecad_electrical::pages::generated::kind_of(doc, **p) == Some(ecad_model::GenKind::PlcNodes))
-            .map(|p| (*p, ecad_electrical::references::cables::page_number(doc, *p)));
+        self.book_page = menu::nodes_page(doc).map(|p| (p, ecad_electrical::references::cables::page_number(doc, p)));
+        self.node_page = self.node().and_then(|n| menu::node_page(doc, n));
     }
 
     /// Whose tag table is offered: the CPU's of the node in view, else every one's.
@@ -1947,7 +1959,19 @@ impl IoView {
         }
         let add = strip::Pick { name: ADD_NODE.into(), title: tr!("plc.list.add_a_node").into(), ..strip::Pick::default() };
         let arrows = strip::Arrows { earlier: tr!("plc.list.earlier_nodes"), later: tr!("plc.list.later_nodes") };
-        match strip::picker(ui, eframe::egui::Id::unique(NODES), &self.picks, Some(self.chip), &add, self.source.writable, arrows, &mut |_, _| {}) {
+        let mut asked: Vec<ListAction> = Vec::new();
+        let mut on_tile = |resp: &eframe::egui::Response, i: usize| {
+            let Some(Chip::Node(n, _)) = self.chips.get(i) else { return };
+            // A right-click picks the node first.
+            if resp.secondary_clicked() && (self.chip != i || self.focus != Focus::Node) {
+                asked.push(ListAction::Chip(i));
+            }
+            asked.extend(self.offered.menu(resp, *n).map(|what| ListAction::Panel(Action::Plc(*n, what))));
+        };
+        let nodes = eframe::egui::Id::unique(NODES);
+        let event = strip::picker(ui, nodes, &self.picks, Some(self.chip), &add, self.source.writable, arrows, &mut on_tile);
+        out.extend(asked);
+        match event {
             Some(strip::PickEvent::Select(i)) => out.push(ListAction::Chip(i)),
             Some(strip::PickEvent::Add) => out.push(ListAction::AddNode),
             None => {}
@@ -1971,7 +1995,18 @@ impl IoView {
             return;
         }
         let arrows = strip::Arrows { earlier: tr!("plc.list.earlier_slots"), later: tr!("plc.list.later_slots") };
-        let shown = strip::show(ui, egui::Id::unique(STRIP), &self.strip, self.selected, if self.two_rows { 2 } else { 1 }, arrows, &mut |_, _| {});
+        let mut asked: Vec<ListAction> = Vec::new();
+        let mut on_tile = |resp: &egui::Response, i: usize| {
+            let Some(c) = self.tiles.get(i).and_then(Tile::slot) else { return };
+            // A right-click picks the slot first, and keeps the slots picked when it is one of them.
+            if resp.secondary_clicked() && !(self.focus == Focus::Slot && (self.selected == Some(i) || self.also.contains(&c))) {
+                asked.push(ListAction::Tile(i));
+            }
+            asked.extend(self.offered.menu(resp, c).map(|what| ListAction::Panel(Action::Plc(c, what))));
+        };
+        let rows = if self.two_rows { 2 } else { 1 };
+        let shown = strip::show(ui, egui::Id::unique(STRIP), &self.strip, self.selected, rows, arrows, &mut on_tile);
+        out.extend(asked);
         self.add_row(ui, Adding::Slot(0), out);
         // `Slots 1 to 9 of 64`, when some are out of view.
         if let Some((a, b)) = shown.in_view.filter(|(a, b)| b - a + 1 < self.strip.len()) {
@@ -1986,7 +2021,7 @@ impl IoView {
                 StripEvent::Go(i) => {
                     let Some(t) = self.tiles.get(i) else { continue };
                     match (t.kind, t.pages.first()) {
-                        (TileKind::Slot(c), _) if !t.drawn => out.push(ListAction::Panel(Action::DeviceMenu(c, DeviceDo::AddToProject))),
+                        (TileKind::Slot(c), _) if !t.drawn => out.push(ListAction::Panel(Action::Plc(c, PlcDo::AddToProject))),
                         (_, Some(p)) => out.push(ListAction::GoToSlot(*p, t.slot())),
                         (_, None) => {}
                     }
@@ -2219,12 +2254,6 @@ impl IoView {
                 self.ask_type(Adding::Slot(slot_number));
                 None
             }
-            ListAction::GoSlotPage => {
-                let c = self.selected_slot()?;
-                let t = self.tiles.get(self.tile_of(c)?)?;
-                Some(ListAction::GoToSlot(*t.pages.first()?, Some(c)))
-            }
-            ListAction::AddToProject => Some(ListAction::Panel(Action::DeviceMenu(self.selected_slot()?, DeviceDo::AddToProject))),
             ListAction::PickTile { tile, to } => {
                 self.pick_tile(tile, to);
                 None

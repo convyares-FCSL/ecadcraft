@@ -72,8 +72,6 @@ pub enum ListAction {
     ImportVariables,
     /// Make PLC variables for the picked slot's channels.
     MakeVariables,
-    /// Ask which slots go on pages: the picked slot, or those with it.
-    AddToProject,
     /// Pick this tile too, or no longer; `to`, every tile from the picked one up to it.
     PickTile {
         tile: usize,
@@ -81,9 +79,8 @@ pub enum ListAction {
     },
     /// Show the picked node in Properties, at its addresses.
     NodeAddresses,
-    /// Ask what to add in the node's first free place, and go to the picked slot's or node's page.
+    /// Ask what to add in the node's first free place.
     AddSlot,
-    GoSlotPage,
     ExportVariables,
     PathOk,
     Unfold,

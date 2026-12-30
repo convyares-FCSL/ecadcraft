@@ -108,7 +108,7 @@ pub(crate) fn slot(t: &App, i: usize) -> Option<Detail> {
     }
     symbol.actions = crate::plc::slot_editor::page_actions(info);
     if info.page.is_none() {
-        let ask = crate::pages::project_panel::Action::DeviceMenu(c, crate::devices::panel::DeviceDo::AddToProject);
+        let ask = crate::pages::project_panel::Action::Plc(c, crate::plc::menu::PlcDo::AddToProject);
         symbol.asks.push((tr!("pages.add_page.add_to_project"), ask));
     }
     Some(Detail {

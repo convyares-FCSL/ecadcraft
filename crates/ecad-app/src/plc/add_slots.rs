@@ -17,7 +17,6 @@ use ecad_widgets::dialog::{Dialog, action};
 use ecad_widgets::prim::{self, Kind, Radio, Tone};
 use eframe::egui;
 
-use crate::shell::ListsView;
 use crate::shell::app::App;
 
 /// The question's window id and stable id (its author id).
@@ -155,23 +154,14 @@ impl AddSlots {
 impl App {
     /// Ask which slots go on pages: `slot`, those picked with it, those of its node with no page, or all of the node.
     pub(crate) fn ask_add_slots(&mut self, slot: DeviceId) {
-        let picked: Vec<DeviceId> = match self.table_shown() {
-            Some(ListsView::Plc) => self.dialogs.reports.as_ref().map(|r| r.io.picked_slots()).unwrap_or_default(),
-            Some(ListsView::Devices) => self.panel.devices.table.selection.keys().iter().copied().collect(),
-            _ => Vec::new(),
-        };
-        let picked = if picked.contains(&slot) { picked } else { vec![slot] };
+        let picked = self.picked_with(slot);
         let read_only = !self.project_writable();
         let Some(p) = self.project.clone() else { return };
         let read = p.read(&mut self.cad.session, |p, _| {
             let doc = p.ledger.document();
             let plc = p.derived().plc(doc);
             let of = plc.slots.get(&slot)?;
-            let chip = match of.node {
-                ecad_electrical::plc::node::NodeRef::Node(r) => overview::Chip::Node(r, String::new()),
-                _ => overview::Chip::NoNode(0),
-            };
-            let all = overview::chip_slots(plc, &chip);
+            let all = super::menu::beside(plc, slot);
             let missing: Vec<DeviceId> = all.iter().copied().filter(|c| plc.slots.get(c).is_some_and(|s| !overview::is_drawn(doc, s))).collect();
             // In the node's order, then those of other nodes.
             let mut picks: Vec<DeviceId> = all.iter().copied().filter(|c| picked.contains(c)).collect();
@@ -203,8 +193,7 @@ impl App {
             (Out::Add, Some(params)) => match self.call::<Plcpage>(params) {
                 Ok(made) => {
                     self.dialogs.add_slots = None;
-                    self.plc_action(crate::workspace::ListAction::GoToSlot(made.page, Some(made.slot)));
-                    self.leave_list();
+                    self.go_to_plc(made.page, Some(made.slot));
                 }
                 Err(e) => {
                     if let Some(d) = self.dialogs.add_slots.as_mut() {

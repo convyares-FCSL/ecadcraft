@@ -454,6 +454,8 @@ fn tile(
     // The head line: the place at the left; the title and its mark at the right.
     let mut right = inner.right();
     let mut go_hit = false;
+    // A right-click on a mark is one on its tile.
+    let mut whole = resp.clone();
     if let Some((name, kind)) = &t.go {
         let side = crate::tokens::size::ICON;
         let r = Rect::from_min_size(pos2(right - side, y + (row - side) / 2.0), vec2(side, side));
@@ -474,6 +476,7 @@ fn tile(
         if t.go_enabled && gr.hovered() {
             ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
         }
+        whole = whole.union(gr.clone());
         go_hit = gr.on_hover_text(go_words).clicked() && t.go_enabled;
         right = r.left() - space::S;
     }
@@ -540,8 +543,6 @@ fn tile(
     // Marks at the tile's foot, a row of eight per byte, as wide as the tile. A tile with more marks
     // than fit ends in a count of the rest in place of its last mark.
     let mut mark_hit = None;
-    // A right-click on a mark is one on its tile.
-    let mut whole = resp.clone();
     let room = MARKS_PER_ROW * MARK_ROWS;
     // The count takes the room of the last two marks.
     let drawn = if t.marks.len() > room { room - 2 } else { t.marks.len() };

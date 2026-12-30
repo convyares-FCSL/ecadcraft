@@ -12,7 +12,8 @@ use ecad_model::{CableId, DeviceId, Document, PageId, Pt, RepresentationId, Wire
 use ecad_text_macros::tr;
 
 use crate::commands::actions::{READ_ONLY, ToolGroup};
-use crate::commands::ribbon::{RowRun, Run, ShellRun, TerminalsRun};
+use crate::commands::ribbon::{PlcRun, RowRun, Run, ShellRun, TerminalsRun};
+use crate::plc::menu::PlcDo;
 use crate::shell::app::App;
 use crate::shell::ribbon::Greyed;
 use crate::shell::{ListsView, Workspace};
@@ -274,7 +275,7 @@ impl App {
     }
 
     /// Whether the picked rows can be duplicated or deleted together, and why not.
-    fn rows_edit_allowed(&mut self, run: RowRun, rows: &[Row]) -> Result<(), &'static str> {
+    pub(crate) fn rows_edit_allowed(&mut self, run: RowRun, rows: &[Row]) -> Result<(), &'static str> {
         if run == RowRun::Delete {
             // A core picked of a cable with a type: the type keeps its cores.
             let core = self.dialogs.reports.as_ref().is_some_and(|r| r.cables.picked_core().is_some());
@@ -303,10 +304,13 @@ impl App {
             let d = self.picked_row().ok()?.device()?;
             return self.read_doc(|doc| crate::devices::place::next_words(&ecad_electrical::devices::next_symbol::next(doc, d))).flatten();
         }
-        if run != Run::Shell(ShellRun::Row(RowRun::Delete)) {
-            return None;
-        }
-        let rows = self.picked_rows().ok()?;
+        let io = self.dialogs.reports.as_ref().map(|r| &r.io);
+        let rows = match run {
+            Run::Shell(ShellRun::Row(RowRun::Delete)) => self.picked_rows().ok()?,
+            Run::Shell(ShellRun::Plc(PlcRun::Node(PlcDo::Delete))) => self.plc_rows(io?.node()?),
+            Run::Shell(ShellRun::Plc(PlcRun::Slot(PlcDo::Delete))) => self.plc_rows(io?.selected_slot()?),
+            _ => return None,
+        };
         let words = self.goes_with_words(&rows)?;
         Some(tr!("workspace.rows.also_goes", what = words))
     }

@@ -382,13 +382,24 @@ panels) and **…** at its right (**Move up**, **Move down**, **Fold**); the arr
 - A **channel** has no panel of its own: it is a row of its slot, set in the Channels table, and Properties
   shows the slot.
 
-The ribbon's **PLC** tab has **Add node** and **Addresses** (of the picked node); **Add slot**; **Add to project** and
-**Go to its page** for the picked slot, or for the node when the node was picked last, with **Duplicate**, **Delete** and **On
-panel** for the same one in the panel under **Slots**; **Not used** and **Make PLC variables**; **Import
-PLC variables** and **Export PLC variables**; **Columns**, **Import I/O list**, **Export**, **Add to project** and **Labels**. The
+The ribbon's **PLC** tab has a group for the node in view, **Node**, and one for the slots picked, **Slot**. Each has **Add**, **Add to
+project**, **Go to**, **Duplicate** and **Delete**; Node has **Addresses** too, and Slot **On panel**. After them: **Not used** and **Make PLC variables**; **Import
+PLC variables** and **Export PLC variables**; **Columns**, **Import I/O list**, **Export** and **Labels**. The
 **I/O list** tab has **Import I/O list** too.
 
-**Duplicate** (Ctrl+D) copies the slot to the next free slot of its node, with the next tag and on no page yet. The copy has
+A right-click on a node or a slot has the same: on its tile, in the Device browser and in Devices.
+
+| | On a slot | On a node |
+| --- | --- | --- |
+| **Go to** | The first page it is drawn on | Its overview on a drawn page, else the PLC nodes page, else its first slot that is on a page |
+| **Properties** | Shows its Properties | The same |
+| **Add to project** | [Asks which slots](#add-slots-to-the-project) get their pages | Adds a page of the PLC nodes and shows it |
+| **Duplicate** | A copy with the next tag and addresses of its own | A copy of the node with its slots |
+| **Delete** | Goes at once, and one undo brings it back | The same; its slots stay, on no node |
+
+With several slots picked, the menu of one of them is for all. What does not apply is grey, and its hover says why.
+
+**Duplicate** (Ctrl+D, for what was picked last) copies the slot to the next free slot of its node, with the next tag and on no page yet. The copy has
 the same PLC type, channels, signals and part; its channels' descriptions, addresses, ranges and PLC variables stay with the
 first one. A node's copy takes its slots with it, and has no network address or start bytes of its own yet. **Delete** on a
 node leaves its slots on no node. It has no key here: with a channel picked, Del would take the whole slot.

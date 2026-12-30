@@ -897,6 +897,7 @@ impl App {
         self.excel_window(ui.ctx());
         self.add_page_window(ui.ctx());
         self.add_slots_window(ui.ctx());
+        self.tell_plc_menus();
         self.show_to_page(ui.ctx());
         self.issue_prompt_window(ui.ctx());
         self.preview_window(ui.ctx());

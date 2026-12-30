@@ -1113,8 +1113,8 @@ impl App {
             ShellRun::Publish(crate::commands::ribbon::PublishRun::ExportDxf) => need(open).and_then(|()| self.publish_can_export(true)),
             ShellRun::Plc(p) => need(open).and_then(|()| match p {
                 crate::commands::ribbon::PlcRun::ExportVariables => Ok(()),
-                crate::commands::ribbon::PlcRun::GoPage if self.dialogs.reports.as_ref().is_some_and(|r| r.io.selected_slot().is_some()) => Ok(()),
-                crate::commands::ribbon::PlcRun::GoPage => Err(Greyed::from(tr!("shell.ribbon.pick_a_slot_first").to_string())),
+                crate::commands::ribbon::PlcRun::Node(what) => self.plc_ribbon_can(true, what).map_err(Greyed::from),
+                crate::commands::ribbon::PlcRun::Slot(what) => self.plc_ribbon_can(false, what).map_err(Greyed::from),
                 crate::commands::ribbon::PlcRun::Connect | crate::commands::ribbon::PlcRun::NetworkAddress => {
                     match self.dialogs.reports.as_ref().and_then(|r| r.io.net_picked()).map(|r| r.on) {
                         None => Err(Greyed::from(tr!("plc.addresses.pick_a_node_first"))),
@@ -1133,9 +1133,6 @@ impl App {
                 },
                 crate::commands::ribbon::PlcRun::Addresses if self.dialogs.reports.as_ref().is_none_or(|r| r.io.node().is_none()) => {
                     Err(Greyed::from(tr!("plc.addresses.pick_a_node_first").to_string()))
-                }
-                crate::commands::ribbon::PlcRun::AddToProject if self.dialogs.reports.as_ref().is_none_or(|r| r.io.selected_slot().is_none()) => {
-                    Err(Greyed::from(tr!("shell.ribbon.pick_a_slot_first").to_string()))
                 }
                 crate::commands::ribbon::PlcRun::MakeVariables if self.dialogs.reports.as_ref().is_none_or(|r| r.io.selected_slot().is_none()) => {
                     Err(Greyed::from(tr!("shell.ribbon.pick_a_slot_first").to_string()))
@@ -1347,9 +1344,9 @@ impl App {
                             self.panel.devices.store.addresses.focus = true;
                             ListAction::NodeAddresses
                         }
-                        PlcRun::AddToProject => ListAction::AddToProject,
+                        PlcRun::Node(what) => return self.plc_ribbon_do(true, what),
+                        PlcRun::Slot(what) => return self.plc_ribbon_do(false, what),
                         PlcRun::AddSlot => ListAction::AddSlot,
-                        PlcRun::GoPage => ListAction::GoSlotPage,
                         PlcRun::ImportIo => ListAction::ImportVariables,
                         PlcRun::ExportVariables => ListAction::ExportVariables,
                         PlcRun::MakeVariables => ListAction::MakeVariables,
@@ -1402,7 +1399,14 @@ fn groups_now(t: &mut App) -> &'static [Group] {
 /// can do nothing says why in the bottom bar.
 pub(crate) fn run_row_keys(t: &mut App, ctx: &egui::Context) {
     let groups = groups_now(t);
-    let on_a_row = |b: &&Button| matches!(b.run, Run::Shell(ShellRun::Row(_) | ShellRun::Structure(_)));
+    // In PLC a key goes to what was picked last: the node, or a slot.
+    let node = t.dialogs.reports.as_ref().is_some_and(|r| r.io.focus == crate::plc::list::Focus::Node);
+    let on_a_row = |b: &&Button| match b.run {
+        Run::Shell(ShellRun::Row(_) | ShellRun::Structure(_)) => true,
+        Run::Shell(ShellRun::Plc(crate::commands::ribbon::PlcRun::Node(_))) => node,
+        Run::Shell(ShellRun::Plc(crate::commands::ribbon::PlcRun::Slot(_))) => !node,
+        _ => false,
+    };
     for b in groups.iter().flat_map(|g| g.buttons.iter()).filter(on_a_row) {
         if b.key.is_some_and(|id| crate::shell::keymap::take(ctx, id)) {
             match enabled(t, b) {

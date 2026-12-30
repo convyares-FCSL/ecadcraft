@@ -222,11 +222,13 @@ pub struct DevicesSource {
     rows: HashMap<DeviceId, DeviceRow>,
     /// The search matches as the Devices filter does (`k1` finds `-K01`).
     pub search: bool,
+    /// What the menu of a PLC node or slot offers, here and in the Device browser.
+    pub offered: crate::plc::menu::Offered,
 }
 
 impl Default for DevicesSource {
     fn default() -> Self {
-        Self { cols: columns(&Default::default()), keys: Vec::new(), rows: HashMap::new(), search: true }
+        Self { cols: columns(&Default::default()), keys: Vec::new(), rows: HashMap::new(), search: true, offered: Default::default() }
     }
 }
 
@@ -327,6 +329,11 @@ fn drawn_tip(d: &Drawn) -> Option<String> {
 }
 
 impl DevicesSource {
+    /// What row `d` offers as a PLC node or slot: nothing for any other device.
+    pub(crate) fn plc_items(&self, d: DeviceId) -> &'static [crate::plc::menu::PlcDo] {
+        if self.rows.get(&d).is_some_and(|r| r.entry.is_plc()) { &crate::plc::menu::PlcDo::ALL } else { &[] }
+    }
+
     pub fn row(&self, c: DeviceId) -> Option<&DeviceRow> {
         self.rows.get(&c)
     }
@@ -470,7 +477,12 @@ impl TableSource for DevicesSource {
     }
 
     fn row_menu(&self, key: DeviceId) -> Vec<ecad_widgets::table::MenuItem> {
-        crate::shell::web::menu(self.rows.get(&key).map(|r| &r.web))
+        let own = self.plc_items(key).iter().map(|what| ecad_widgets::table::MenuItem {
+            label: what.label().to_string(),
+            greyed: self.offered.can(key, *what).err().map(str::to_string),
+            key: None,
+        });
+        own.chain(crate::shell::web::menu(self.rows.get(&key).map(|r| &r.web))).collect()
     }
 
     fn tip(&self, key: DeviceId, col: ColumnId) -> Option<String> {
