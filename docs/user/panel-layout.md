@@ -11,7 +11,7 @@ Words used here are in the [glossary](../reference/glossary.md).
 
 The **Manage** tab lists every location and what is in its enclosure, in three panels:
 
-- **Enclosures:** a row for each location, with room for five or more: its **Location**, its **Description**, the **Function** of its layout page,
+- **Enclosures:** a row for each location, five in view and the rest scrolled to: its **Location**, its **Description**, the **Function** of its layout page,
   its enclosure's size (`no enclosure` without one) and **IP rating**, how many devices are
   placed and still to place, its rails and the fullest one, its trunking, its **Heat load (%)**
   (its [heat loss](power.md#heat-of-an-enclosure) against its capacity, once its heat transfer is typed) and its layout page. A click
@@ -21,7 +21,7 @@ The **Manage** tab lists every location and what is in its enclosure, in three p
 - **Contents:** its rails, trunking, fitted plates, cut-outs and devices: **Item**, **Description** (a device's own, or the
   [note](#labels) of the others), **Kind**, type or size, face, what it is **Mounted on**, length, how full a rail is and what it holds, and its state
   (`Placed`, `To place`, `Placed, no size`). **Search** finds any text in the rows; the buttons beside it, such as **Rails 2** and
-  **To place 3**, leave only those rows.
+  **To place 3**, leave only those rows. It has the room the other two leave, and scrolls; fold **Detail** to see more of it.
 
 The ribbon has a group for each of the three, and a button acts on what is picked in its own list:
 

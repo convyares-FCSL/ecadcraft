@@ -355,7 +355,7 @@ share is changed once, first; then the workspaces one by one.
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
-| PAN-42 W | **Panels ▸ Panels**, now **Manage**, laid out again: the enclosures with room for five rows, their details in the order tag, description, location and function, then the contents with their state, a filter and the item first, and a ribbon group for each of the three. A click on a location stays where it is | Built ([how](user/panel-layout.md#panels--manage)). Contents shows its state (`To place`, `Placed, no size`) as before; the Checks column comes with CHK-43 | Owner |
+| PAN-42 W | **Panels ▸ Panels**, now **Manage**, laid out again: the enclosures as tall as their rows need, five at most, their details in the order tag, description, location and function, then the contents with their state, a filter and the item first, and a ribbon group for each of the three. A click on a location stays where it is | Built ([how](user/panel-layout.md#panels--manage)). Contents shows its state (`To place`, `Placed, no size`) as before. The two lists scroll in their cards; the Checks column comes with CHK-43 | Owner |
 | PAN-43 W | The tabs of Panels: **2D Layout**, **3D**, **Manage**, View. The 3D tab keeps the layout in view, with what it says about the link behind an **i** | Built ([how](user/panel-3d.md#export-for-3d)) | Owner |
 | PAN-45 W | A device on a panel layout is dragged with the mouse, snapping to its rail, as a symbol is on a page | Built ([how](user/panel-layout.md#drag-it)): rails, trunking, cut-outs and fitted plates too, and several together | Building the 3D link |
 
