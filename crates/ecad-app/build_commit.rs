@@ -2,7 +2,7 @@
 
 /// `ECAD_BUILD`: the commit this is built at, rebuilt when the checkout's head moves: `ECAD_BUILD_COMMIT` when the build sets
 /// it, else git's short commit of the checkout, else empty. `ECAD_VERSION`: the version, with the commit when it is known.
-pub fn tell() {
+pub(crate) fn tell() {
     println!("cargo:rerun-if-env-changed=ECAD_BUILD_COMMIT");
     let git = |args: &[&str]| {
         std::process::Command::new("git")
