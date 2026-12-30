@@ -39,7 +39,7 @@ fn rank(cell: &Cell, words: &Words) -> Rank {
     match cell {
         Cell::Number(v, _) | Cell::Quantity { value: v, .. } | Cell::Meter { value: v, .. } => Rank::Number(*v),
         Cell::Toggle(on) | Cell::Check(on) => Rank::Number(f64::from(u8::from(*on))),
-        Cell::Empty => Rank::Text(String::new()),
+        Cell::Empty | Cell::NotApplicable => Rank::Text(String::new()),
         c => Rank::Text(c.text(words).into_owned()),
     }
 }
@@ -75,6 +75,8 @@ pub struct ViewModel<K> {
     query: String,
     /// The chips switched on (bit `i`).
     chips_on: u64,
+    /// Two chips or more show the rows that pass any of them, not only those that pass them all.
+    any_of: bool,
     /// The source's [`TableSource::apart`] chip, as last laid out.
     apart: Option<usize>,
     group_by: Option<ColumnId>,
@@ -106,6 +108,7 @@ impl<K> Default for ViewModel<K> {
             rows: Vec::new(),
             query: String::new(),
             chips_on: 0,
+            any_of: false,
             apart: None,
             group_by: None,
             sort: None,
@@ -169,6 +172,24 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> ViewModel<K> {
 
     pub fn chip_on(&self, chip: usize) -> bool {
         chip < 64 && self.chips_on & (1 << chip) != 0
+    }
+
+    /// Whether the chips are joined: more than one is on, so all of them or any of them can be asked for.
+    pub fn joined(&self) -> bool {
+        self.chips_on.count_ones() > 1
+    }
+
+    /// Whether joined chips show the rows that pass any of them.
+    pub fn any_of(&self) -> bool {
+        self.any_of
+    }
+
+    /// Show the rows that pass any of the chips that are on, or only those that pass them all.
+    pub fn set_any_of<S: TableSource<Key = K>>(&mut self, src: &S, any_of: bool) {
+        if any_of != self.any_of {
+            self.any_of = any_of;
+            self.layout(src);
+        }
     }
 
     /// Whether any chip is on.
@@ -259,7 +280,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> ViewModel<K> {
             if !stays {
                 prints.push(cell.fingerprint());
             }
-            let text = cell.text(&self.words);
+            let text = cell.value(&self.words);
             if searched && !text.is_empty() {
                 hay.push_str(&text.to_lowercase());
                 hay.push('\u{1f}');
@@ -279,7 +300,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> ViewModel<K> {
         if let Some(g) = self.group_by
             && !cols.iter().any(|c| c.id == g)
         {
-            groups = src.group_levels(g, &src.cell(key, g).text(&self.words));
+            groups = src.group_levels(g, &src.cell(key, g).value(&self.words));
         }
         let mut chips = 0u64;
         for i in 0..src.chips().len().min(64) {
@@ -328,7 +349,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> ViewModel<K> {
         let (group_by, sort) = (self.group_by, self.sort);
         let words = &self.words;
         for e in self.entries.values_mut() {
-            e.groups = group_by.map(|c| src.group_levels(c, &src.cell(e.key, c).text(words))).unwrap_or_default();
+            e.groups = group_by.map(|c| src.group_levels(c, &src.cell(e.key, c).value(words))).unwrap_or_default();
             e.sort = sort.map(|(c, _)| src.rank(e.key, c).unwrap_or_else(|| rank(&src.cell(e.key, c), words)));
         }
         self.resort();
@@ -492,7 +513,8 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> ViewModel<K> {
     }
 
     fn passes<S: TableSource<Key = K>>(&self, src: &S, e: &Entry<K>) -> bool {
-        if e.chips & self.chips_on != self.chips_on || (self.is_apart(e) && !self.apart.is_some_and(|a| self.chip_on(a))) {
+        let chips = if self.any_of && self.joined() { e.chips & self.chips_on != 0 } else { e.chips & self.chips_on == self.chips_on };
+        if !chips || (self.is_apart(e) && !self.apart.is_some_and(|a| self.chip_on(a))) {
             return false;
         }
         if self.query.is_empty() {

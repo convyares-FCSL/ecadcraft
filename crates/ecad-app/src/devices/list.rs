@@ -23,6 +23,7 @@ use ecad_electrical::circuits::load::NetLoads;
 use ecad_electrical::devices::device_list::DeviceEntry;
 use ecad_electrical::devices::ratings::{RatedAt, rated_at};
 use ecad_electrical::locations::designations::{self, Aspect};
+use ecad_electrical::reports::device_list::applies;
 use ecad_model::objects::panel::Mounting;
 use ecad_model::objects::report::DeviceColumn;
 use ecad_model::{DeviceId, Word};
@@ -73,8 +74,10 @@ pub(crate) const NOT_IN_PANEL: &str = "Not in panel";
 /// Where a device stands in its location's panel.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum InPanel {
-    /// Its location has no enclosure, or it is mounted elsewhere.
+    /// It has no location yet, so no enclosure is known to be its.
     #[default]
+    NotKnown,
+    /// Its location has no enclosure, it is mounted elsewhere, or it is no thing to mount.
     NoPanel,
     Placed,
     ToPlace,
@@ -179,6 +182,8 @@ pub const NOT_YET: &str = "not yet";
 /// One device's row: its list entry and its location as shown.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DeviceRow {
+    /// The columns that do not apply to a device of its type.
+    not_applicable: Vec<DeviceColumn>,
     pub user: ecad_model::UserValues,
     pub entry: DeviceEntry,
     /// What it is (`Switching`); `None` for a device of no type.
@@ -208,6 +213,22 @@ pub struct DeviceRow {
 }
 
 impl DeviceRow {
+    /// Whether nothing is known in column `col`, one of those that some devices do not have.
+    fn is_blank(&self, col: ColumnId) -> bool {
+        let e = &self.entry;
+        let none = |i: usize| e.properties.get(i).cloned().flatten().is_none_or(|p| p.trim().is_empty());
+        match col {
+            MANUFACTURER => none(2),
+            PART => none(3),
+            SYMBOL => e.symbols.is_empty() && e.given_symbol.is_none(),
+            PAGES => e.symbols.is_empty(),
+            RATING => self.rated.is_empty(),
+            HEAT_LOSS => self.heat_loss.is_none(),
+            DATASHEET | LINK => self.web[usize::from(col == LINK)].is_none(),
+            _ => false,
+        }
+    }
+
     /// Whether `tag`, a whole location or function (`+CP1`, `=PUMP`), is the device's or one above it.
     pub(crate) fn is_in(&self, tag: &str) -> bool {
         self.location_path.iter().chain(&self.function_path).any(|(_, c)| c.eq_ignore_ascii_case(tag.trim()))
@@ -253,15 +274,22 @@ fn row(doc: &ecad_model::Document, loads: Option<&NetLoads>, e: &DeviceEntry, ca
     // A part set lists the main part first; a device with only a main part has that one line.
     let set = ecad_electrical::reports::bom::part_set(doc, e.id).len();
     let main = e.properties.get(3).is_some_and(|p| p.as_deref().is_some_and(|p| !p.trim().is_empty()));
+    let device = doc.devices().get(&e.id);
     // Placed when it has a footprint or is a laid busbar; to place when its enclosure is waiting for it.
     let panel = if ecad_electrical::panel::is_placed(doc, e.id) {
         InPanel::Placed
     } else if ecad_electrical::panel::is_to_place(doc, e.id) {
         InPanel::ToPlace
-    } else {
+    } else if device.is_some_and(|d| d.device_type.is_collection() || d.datasheet.mounting == Some(Mounting::Elsewhere))
+        || ecad_electrical::locations::location_id(doc, e.id).is_some()
+    {
         InPanel::NoPanel
+    } else {
+        InPanel::NotKnown
     };
+    let not_applicable = device.map(|d| DeviceColumn::ALL.iter().copied().filter(|c| !applies(*c, &d.device_type)).collect());
     DeviceRow {
+        not_applicable: not_applicable.unwrap_or_default(),
         entry: e.clone(),
         device_type: doc
             .devices()
@@ -295,9 +323,13 @@ fn rated_text(rated: &[RatedAt]) -> String {
     rated.iter().map(|r| r.parts.iter().map(part).collect::<Vec<_>>().join(", ")).collect::<Vec<_>>().join("; ")
 }
 
-/// The cell of a current drawn: one worked out from other values says so.
+/// The cell of a current drawn: one worked out from other values says so, and one not known is blank with a tip that says why.
 fn drawn_cell(d: &Drawn) -> Cell {
-    let Drawn::Current { amps, from } = d else { return Cell::read(crate::reports::report::DASH) };
+    let (amps, from) = match d {
+        Drawn::NoLoad => return Cell::NotApplicable,
+        Drawn::NotKnown(_) => return Cell::Empty,
+        Drawn::Current { amps, from } => (amps, from),
+    };
     if !from.is_worked_out() {
         return Cell::Number(*amps, "A");
     }
@@ -394,6 +426,9 @@ impl TableSource for DevicesSource {
     fn cell(&self, key: DeviceId, col: ColumnId) -> Cell {
         let Some(r) = self.rows.get(&key) else { return Cell::Empty };
         let e = &r.entry;
+        if report_column(col).is_some_and(|c| r.not_applicable.contains(&c)) && r.is_blank(col) {
+            return Cell::NotApplicable;
+        }
         let prop = |i: usize| e.properties.get(i).cloned().flatten().unwrap_or_default();
         match col {
             TAG => match e.shown() {
@@ -423,7 +458,6 @@ impl TableSource for DevicesSource {
                 Cell::read(names.join(", "))
             }
             TO_DRAW => Cell::read(crate::devices::place::row_words(&e.next).unwrap_or_default()),
-            PAGES | PART if e.is_collection => Cell::read(crate::reports::report::DASH),
             PAGES if e.symbols.is_empty() => Cell::read(crate::text::label(NOT_YET)),
             PAGES => Cell::Read { text: e.symbols.iter().map(|s| s.place.as_str()).collect::<Vec<_>>().join(", "), go: true },
             // The main part's manufacturer and supplier part number; a device with no part says so quietly.
@@ -435,10 +469,10 @@ impl TableSource for DevicesSource {
             }
             PARTS => Cell::Number(r.parts as f64, ""),
             DATASHEET | LINK => Cell::read(r.web[usize::from(col == LINK)].as_ref().map(ToString::to_string).unwrap_or_default()),
-            HEAT_LOSS => r.heat_loss.map_or_else(|| Cell::read(crate::reports::report::DASH), |w| Cell::Number(w, "W")),
+            HEAT_LOSS => r.heat_loss.map_or(Cell::Empty, |w| Cell::Number(w, "W")),
             SIZE => Cell::Input(r.size.clone()),
             MOUNTING => Cell::Input(r.mounting.map(|m| m.word().to_string()).unwrap_or_default()),
-            RATING if r.rated.is_empty() => Cell::read(crate::reports::report::DASH),
+            RATING if r.rated.is_empty() => Cell::Empty,
             RATING => match r.rated.iter().filter_map(|x| x.amps).max_by(f64::total_cmp) {
                 Some(value) => Cell::Quantity { value, text: rated_text(&r.rated) },
                 // Rated by its power, curve or class, with no current.
@@ -448,7 +482,8 @@ impl TableSource for DevicesSource {
             PANEL => match r.panel {
                 InPanel::Placed => Cell::read(tr!("power.list.placed")),
                 InPanel::ToPlace => Cell::Badge(tr!("devices.list.to_place").into(), Tone::Warning),
-                InPanel::NoPanel => Cell::read(crate::reports::report::DASH),
+                InPanel::NoPanel => Cell::NotApplicable,
+                InPanel::NotKnown => Cell::Empty,
             },
             STATE => {
                 if e.tag_state.is_provisional() {

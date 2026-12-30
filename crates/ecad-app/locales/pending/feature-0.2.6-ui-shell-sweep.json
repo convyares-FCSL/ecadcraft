@@ -83,7 +83,6 @@
     "cables.editor.core_is_the_only_one": "Core {core} is this cable's only core: a cable keeps at least one.",
     "cables.editor.core_not_offered": "Core {core} is not one of this cable's cores. Set the cable type or the cores first.",
     "cables.editor.make_a_cable_type": "No cable types yet: make one in Settings ▸ Standards ▸ Cable types",
-    "widgets.table.nothing_matches_the_filter": "Nothing matches the filter.",
     "devices.structure.n_location": {"one": "{n} location", "other": "{n} locations"},
     "devices.structure.n_function": {"one": "{n} function", "other": "{n} functions"},
     "workspace.frame.shown_of_all": "{shown} of {all}",

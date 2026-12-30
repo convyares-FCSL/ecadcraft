@@ -31,6 +31,7 @@ use ecad_model::objects::devices::StripPart;
 use ecad_model::objects::fields::FieldId;
 use ecad_model::objects::loose_part::Pack;
 use ecad_model::objects::parts::{ACCESSORY, DATASHEET, LINK, MAIN_PART, OnBom, PartType};
+use ecad_model::objects::report::NOT_APPLICABLE;
 use ecad_model::{CableId, DeviceId, Document, EnclosureId, LoosePartId, PageId, PanelItemId, Pt, RepresentationId, Subject, UserValues, WireId};
 
 use crate::cables::cores::CoreState;
@@ -436,6 +437,8 @@ pub struct WireRow {
     pub ferrule: Option<String>,
     /// The cable it is a core of, the terminal strip it is a wire bridge of or the busbar it is a run of.
     pub cable: String,
+    /// Whether it is a core of a cable, which has its type, its ferrules and its number from no wire type.
+    pub is_core: bool,
     /// What it is as a core of that cable; empty for any other wire.
     pub as_core: CoreCells,
     /// The busbar it is a run of: no wire number, size, colour or cut length is asked of it.
@@ -1113,6 +1116,8 @@ pub struct Cell {
     pub flag: Option<String>,
     /// The words of `text`, when they are ECAD's own: they print in the drawing language ([`crate::language::Language::table`]).
     pub said: Option<Sentence>,
+    /// Its column does not apply to its row: `text` is [`NOT_APPLICABLE`], and it is no value to filter, sort, group or search by.
+    pub not_applicable: bool,
 }
 
 /// What stands for the type of a wire or a cable that has none.
@@ -1120,15 +1125,38 @@ pub(crate) const NO_TYPE: &str = "(no type)";
 
 impl Cell {
     pub(crate) fn ok(t: impl Into<String>) -> Cell {
-        Cell { text: t.into(), flag: None, said: None }
+        Cell { text: t.into(), ..Cell::default() }
     }
     /// `?`, and why.
     pub(crate) fn unknown(why: String) -> Cell {
-        Cell { text: "?".into(), flag: Some(why), said: None }
+        Cell { text: "?".into(), flag: Some(why), ..Cell::default() }
+    }
+    /// Its column does not apply to its row.
+    pub(crate) fn not_applicable() -> Cell {
+        Cell { text: NOT_APPLICABLE.into(), not_applicable: true, ..Cell::default() }
+    }
+    /// This cell, or that its column does not apply when it is blank and `lacks` says so.
+    pub(crate) fn or_not_applicable(self, lacks: bool) -> Cell {
+        if lacks && self.text.is_empty() { Cell::not_applicable() } else { self }
+    }
+    /// Its text as a value: empty where its column does not apply.
+    pub fn value(&self) -> &str {
+        if self.not_applicable { "" } else { &self.text }
+    }
+    /// The cells of several things in one, in order: `—` for one with nothing among others. All alike blank, or none that the
+    /// column applies to, is said once.
+    pub(crate) fn joined(mut cells: Vec<Cell>) -> Cell {
+        match cells.as_slice() {
+            [] => Cell::default(),
+            [_] => cells.remove(0),
+            all if all.iter().all(|c| c.not_applicable) => Cell::not_applicable(),
+            all if all.iter().all(|c| c.value().is_empty()) => Cell::default(),
+            all => Cell::ok(all.iter().map(|c| if c.value().is_empty() { "\u{2014}" } else { c.value() }).collect::<Vec<_>>().join(", ")),
+        }
     }
     /// Words of ECAD's own.
     pub(crate) fn said(s: Sentence) -> Cell {
-        Cell { text: s.english(), flag: None, said: Some(s) }
+        Cell { text: s.english(), said: Some(s), ..Cell::default() }
     }
     /// One word of ECAD's own, or nothing.
     pub(crate) fn word(english: &'static str) -> Cell {
@@ -1139,14 +1167,14 @@ impl Cell {
     fn agreed(v: Option<&Agreed>) -> Cell {
         match v {
             Some(Agreed::All(t)) => Cell::ok(t.clone()),
-            Some(Agreed::Differ(why)) => Cell { text: "?".into(), flag: Some(why.clone()), said: None },
+            Some(Agreed::Differ(why)) => Cell::unknown(why.clone()),
             None => Cell::ok(String::new()),
         }
     }
     fn opt(v: &Option<String>, why: impl FnOnce() -> String) -> Cell {
         match v {
             Some(t) => Cell::ok(t.clone()),
-            None => Cell { text: "?".into(), flag: Some(why()), said: None },
+            None => Cell::unknown(why()),
         }
     }
 }
@@ -1484,6 +1512,7 @@ pub(crate) fn rows<C: ReportColumn, I>(t: &Table, columns: &[C], ids: Vec<I>) ->
             for ((k, number), c) in keys.iter().zip(r) {
                 let v = match (c.flag.is_some(), number) {
                     (true, _) => None,
+                    _ if c.not_applicable => Some(CellValue::Text(String::new())),
                     (false, true) => Some(match c.text.parse::<u64>() {
                         Ok(n) => CellValue::Count(n),
                         // Metres (`5.6`).

@@ -67,7 +67,7 @@ pub fn columns() -> Vec<Column> {
         Column::read(IN_WIRE.0, en!("cables.list.wire"), Width::Initial(80.0)).long(en!("terminal_strips.plan.from_wire")).align(Align::Right),
         // The strip drawn: each terminal with its rings, its levels, PE in green and yellow; its jumper bars;
         // its type and its part number.
-        Column::set(POSITION.0, en!("commands.actions.terminal"), Width::Initial(140.0)).align(Align::Center),
+        Column::set(POSITION.0, en!("commands.actions.terminal"), Width::Initial(140.0)).stays().align(Align::Center),
         Column::read(JUMPER_BARS.0, en!("terminal_strips.plan.jumper_bars_bridges"), Width::Initial(130.0)),
         Column::read(TYPE.0, en!("terminal_strips.detail.terminal_type"), Width::Initial(160.0)).groupable(),
         Column::read(PART.0, ecad_model::objects::fields::FieldId::StripNumber.label(), Width::Initial(130.0)).groupable(),
@@ -384,9 +384,11 @@ impl TableSource for TerminalStripPlanSource {
             POSITION => Cell::Empty,
             LABEL if drawn => Cell::Input(row.shown.clone()),
             LABEL => Cell::read(format!("{} ({})", row.shown, row.state())),
+            LEVEL if !row.ty.multi() => Cell::NotApplicable,
             LEVEL => Cell::read(row.level_name.clone()),
             TYPE => Cell::read(crate::text::label(row.ty.name)),
             RATING if row.breaks() && first => Cell::Input(row.rating.clone().unwrap_or_default()),
+            RATING if !row.breaks() => Cell::NotApplicable,
             RATING => Cell::Empty,
             JUMPER_BARS => Cell::Lanes(lanes.clone()),
             OUT_WIRE => Cell::read(side(row.side(2), number)),
@@ -500,6 +502,10 @@ fn open_on(row: &BlockRow, col: ColumnId) -> Option<OpenLine> {
 
 /// A side's cable, or its core (a colour bar when the core is named by its colour).
 fn side_cable(cells: Vec<&SideCell>, core: bool) -> Cell {
+    // Wires that are no cable's have none to name.
+    if !cells.is_empty() && cells.iter().all(|c| c.cable.is_none()) {
+        return Cell::NotApplicable;
+    }
     let cabled: Vec<&SideCell> = cells.into_iter().filter(|c| c.cable.is_some()).collect();
     if !core {
         return Cell::read(

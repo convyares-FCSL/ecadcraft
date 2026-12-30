@@ -9,7 +9,7 @@ on this page is made up to show the arithmetic. What each word means
 The **Calculations** workspace has two tabs in the ribbon, **Power** and **Heat**: they choose what the
 table shows. Power's ribbon has **Its page** (the page the picked source is drawn on) and **In Panels** (the source on its panel page) in **Go to**, **Inrush** (its column), **Diversity** and **Above warn** (only the sources above the warn
 level) in **Show**, and **Columns** and
-**Export** (the rows shown, as CSV or Excel) in **Data**. The table's head has the filter and the counts.
+**Export** (the rows shown, as CSV or Excel) in **Data**. The table's head has **Search** and the counts.
 
 ## What Power reads
 

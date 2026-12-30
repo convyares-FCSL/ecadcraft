@@ -37,8 +37,8 @@ const STEP: f32 = 12.0;
 /// The footer's text, two lines.
 const FOOTER_TEXT_H: f32 = 30.0;
 
-/// Accessible label of the filter field.
-pub const FILTER: &str = "Filter Devices";
+/// Accessible label of the search field.
+pub const SEARCH: &str = "Search Devices";
 /// The merge offer's button.
 pub const MERGE: &str = "Make it the same device";
 /// The clash box's first button, and the header's Renumber.
@@ -610,7 +610,7 @@ impl DevicesPanel {
         let icons = Grouping::ALL.len() as f32 * (ecad_widgets::tokens::size::ICON_BUTTON + gap);
         let beside = ui.available_width() - icons >= SEARCH_MIN;
         let find = |ui: &mut egui::Ui, filter: &mut String, width: f32| {
-            ecad_widgets::prim::Field::new(filter, ecad_widgets::prim::FieldKind::Search, crate::text::label(FILTER))
+            ecad_widgets::prim::Field::new(filter, ecad_widgets::prim::FieldKind::Search, crate::text::label(SEARCH))
                 .placeholder(crate::text::label(FIND))
                 .width(width)
                 .show(ui);

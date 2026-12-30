@@ -32,7 +32,7 @@ colours, markers, line weights, the sheet font) is `ecad_model::palette`.
   installed.
 
 ## Must not depend on
-UI kit rule: only `egui`, `epaint`, `egui_extras` and `ecad-model` (for the canvas palette and its `Color`). No
+UI kit rule: only `egui`, `epaint` and `ecad-model` (for the canvas palette and its `Color`). No
 canvas, no Engine, no other Core crate. Colours, sizes and fonts come from here and never
 from local values (`cargo xtask layers` checks this, and refuses new raw `egui::TextEdit` or
 `ComboBox`).

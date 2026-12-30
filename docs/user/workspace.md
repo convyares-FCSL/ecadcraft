@@ -129,8 +129,11 @@ The project's checks are on Release ▸ **Checks**; the bottom bar's checks coun
 **Devices**, **Terminals**, **PLC**, **Wiring** and **Calculations** show the whole project as lists, one tab each, and
 Release ▸ **Checks** is one too.
 
-- A list's head has its filter and chips, and its counts; while a filter is on, Devices counts what
-  it shows of all (`4 of 11 devices`). A filter that hides every row says `Nothing matches the filter.`
+- A list's head has its **Search** box and chips, and its counts; while either is in use, Devices counts what
+  it shows of all (`4 of 11 devices`). When no row is left the list says `No rows match.`
+- **Search** shows the rows that have what you type in any cell.
+- **Chips** (**Errors**, **No part**) show the rows of their kind. With two or more on, the switch beside them reads **All of these** (only rows that are
+  of every one) or **Any of these** (rows that are of at least one). The search narrows either further.
 - View is the last tab of every workspace.
 - The panel at the right is headed by what it shows: **Potential**, **Enclosure**, **Revision**, **Symbol**. In a list with several
   kinds of row it is headed by the kind picked, and by nothing until you pick one.
@@ -155,16 +158,45 @@ others take one row:
 - **Its page** opens the page it is drawn on, **On panel** its place on the panel layout page.
 
 A button that does nothing for the row picked is greyed, and its tooltip says why. With a
-picked row hidden by the filter, or a drawn cable among several, nothing is deleted. The keys do not
+picked row hidden by the search, a chip or a folded group, or a drawn cable among several, nothing is deleted. The keys do not
 act on the list while you type in a cell or while the pointer is over the page beside it.
 
-The tables sort (click a header), filter (the search field and chips), group, select several rows
+The tables sort (click a header), filter (the [Search box and chips](#the-lists)), group, select several rows
 (Shift-click, Ctrl-click, Ctrl+A while no cell is being edited, ↑ ↓; in a tree, ← and → fold and unfold a row, or go to
 the row it is under and the first row under it) and edit in place: click a field and
 type (what you type replaces it), or Enter or F2 (or double-click) to change it; Enter writes it as one undo step, Esc puts it back, Tab writes it and moves
 on. A refused edit shows its reason under the cell. A value you set looks like a field; a value
 read from the drawing is grey and, when it has a target, a click goes there. A change made anywhere
 tints the changed cells for a moment.
+
+### Blank cells
+
+A cell that reads `- - -` does not apply to its row: the rating of a terminal strip, the range of a digital input, the cable of a wire that is in none. A
+**blank** cell is still to be filled, or nothing is known for it.
+
+- The page of a list, its print, **Export**, **Copy as CSV** and **Save as Excel…** have `- - -` as the list shows it. A report's `.csv` has a `'` before it, as before any text a spreadsheet could take for a formula. Reading such a file back in takes it as nothing.
+- `- - -` is not a value: a search does not find it, and it sorts, groups and filters as a blank does.
+- Where a value can be typed all the same, type it in Properties, and the cell shows it: a push button with a current typed has a rating.
+
+The columns that say so are, in **Devices**, Rating, Current drawn and Panel, and for a PLC node its part, its heat loss, its symbol and its page; in **PLC**, the range and
+the safe state; in **Wires**, the cable and core of a wire in no cable, and the wire type and ferrule of a cable's core; in a cable's cores, the ends of a core marked spare; in **Terminals**, the rating of a
+terminal with no fuse and the cable and core of a wire in none; in the parts lists, the cut lengths of what is not bought by the metre; and in **Potentials**, where an earth's supply comes from.
+
+### Columns
+
+Every list has its columns as you want them, kept for you on this computer and in no project's history:
+
+- **Move** a column: drag its heading. A line shows where it lands; let go to put it there, or press Esc to leave it. The first column, which names
+  the row (the tag), keeps its place.
+- **Width:** drag the line at a heading's right.
+- **Hide or show:** right-click a heading, or **Columns** in the ribbon or at the right end of the headings, and tick the columns you want.
+- **Reset columns**, on the same menu, gives back the order, the widths and the columns the list came with.
+
+A list wider than its place scrolls sideways: with the bar under its rows, a sideways wheel, or Shift and the wheel. The column that names
+the row stays at the left edge. ← and → take the keyboard from cell to cell along a row (in a tree they fold it), Tab goes to the next cell you can
+set, and the list scrolls to the cell.
+
+**Copy as CSV**, **Save as Excel…** and Ctrl+C have the columns shown, in your order. A report page keeps the order of its own.
 
 What each tab holds: [Devices](devices.md), [Terminal strips](terminal-strips.md), [PLC](plc.md),
 [Wires](wires.md), [Cables](cables.md#the-cable-manager), [Power](power.md), [Reports](reports.md). The project's

@@ -213,8 +213,8 @@ impl std::fmt::Debug for ImagesView {
 
 fn columns() -> Vec<Column> {
     vec![
-        Column::read(PICTURE.0, tr!("library.images.picture"), Width::Initial(70.0)).unsorted(),
-        Column::set(NAME.0, tr!("library.images.name"), Width::Initial(300.0)),
+        Column::read(PICTURE.0, tr!("library.images.picture"), Width::Initial(70.0)).stays().unsorted(),
+        Column::set(NAME.0, tr!("library.images.name"), Width::Initial(300.0)).stays(),
         Column::read(PIXELS.0, tr!("library.images.pixels"), Width::Initial(130.0)),
         Column::read(SIZE.0, tr!("library.images.in_the_file"), Width::Initial(110.0)),
         Column::read(STATE.0, tr!("library.images.state"), Width::Initial(110.0)),

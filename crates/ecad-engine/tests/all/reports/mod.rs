@@ -7,6 +7,7 @@ pub(crate) mod consumables;
 pub(crate) mod contracts;
 mod held_parts;
 mod list_reports;
+mod not_applicable;
 mod orders;
 mod part_types;
 mod parts_lists;

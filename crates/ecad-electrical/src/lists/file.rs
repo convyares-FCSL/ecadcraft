@@ -30,9 +30,10 @@ pub(crate) struct Row {
 }
 
 impl Row {
-    /// Cell `i`, trimmed; empty when there is none.
+    /// Cell `i`, trimmed; empty when there is none, or it says that its column does not apply to the row, as a list
+    /// writes it: with a `'` before it in a `.csv`.
     pub(crate) fn cell(&self, i: usize) -> &str {
-        self.cells.get(i).map_or("", |c| c.trim())
+        self.cells.get(i).map(|c| c.trim()).filter(|c| c.trim_start_matches('\'') != ecad_model::objects::report::NOT_APPLICABLE).unwrap_or_default()
     }
 }
 

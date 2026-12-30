@@ -142,9 +142,9 @@ impl ReportModels {
         let draw = cx.draws.draw(doc, w);
         let cross_section = draw.size_text();
         let colour = draw.colour_text();
-        let own = !ecad_model::connectivity::wiring::is_core(doc, w);
+        let is_core = ecad_model::connectivity::wiring::is_core(doc, w);
         let of_type = draw.wire_type.is_some().then(|| draw.from.unwrap_or(WireFrom::Hand));
-        let taken = [of_type, draw.colour.as_ref().map(|v| v.1), draw.cross_section.map(|v| v.1)].map(|f| f.filter(|_| own));
+        let taken = [of_type, draw.colour.as_ref().map(|v| v.1), draw.cross_section.map(|v| v.1)].map(|f| f.filter(|_| !is_core));
         let wire_type = draw.wire_type.clone().map(|id| {
             let n = ecad_model::registry::styles::name(doc, &crate::styles::wire::CATALOGUE, &id);
             (id, n)
@@ -172,7 +172,7 @@ impl ReportModels {
             ends_swapped,
             conductor: w,
             wire_number,
-            takes_number: ecad_model::connectivity::wiring::Numbering::of(doc).cores || !ecad_model::connectivity::wiring::is_core(doc, w),
+            takes_number: ecad_model::connectivity::wiring::Numbering::of(doc).cores || !is_core,
             from,
             to,
             cross_section,
@@ -184,6 +184,7 @@ impl ReportModels {
             length: cond.length.map(|l| Qty(l.0)),
             ferrule: None,
             cable,
+            is_core,
             as_core,
             busbar,
             page,

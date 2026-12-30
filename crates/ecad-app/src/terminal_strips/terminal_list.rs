@@ -11,11 +11,11 @@ use crate::reports::plain_list::{PlainRows, RowAt, Words};
 
 impl PlainRows for TerminalColumn {
     const TABLE: (&'static str, &'static str) = ("ecad.lists.terminals", "terminals");
+    const NAMES: &'static [Self] = &[TerminalColumn::Strip, TerminalColumn::Terminal];
 
     fn words() -> Words {
         Words {
             empty: tr!("reports.panel.no_terminal_strips_yet"),
-            filter: tr!("workspace.frame.filter_terminals"),
             pick_first: tr!("terminal_strips.list.pick_a_terminal_first"),
             not_drawn: tr!("workspace.rows.terminal_not_drawn"),
             read_only: tr!("terminal_strips.list.changed_on_strips"),

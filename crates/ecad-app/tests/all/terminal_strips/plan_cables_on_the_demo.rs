@@ -187,7 +187,7 @@ fn the_wire_list_marks_a_missing_number_only_where_one_is_due() {
         for (r, cells) in reports.wires().iter().zip(&t.rows).filter(|(r, _)| r.wire_number.is_none() && r.busbar.is_none()) {
             let core = !r.cable.is_empty();
             unnumbered[usize::from(core)] += 1;
-            let shown = if core && cores == "no" { "" } else { "?" };
+            let shown = if core && cores == "no" { ecad_model::objects::report::NOT_APPLICABLE } else { "?" };
             assert_eq!(cells[number].text, shown, "cores numbered {cores}: {r:?}");
             assert_eq!(cells[number].flag.is_some(), shown == "?", "it is counted as a gap only where it is one");
         }
