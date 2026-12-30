@@ -7,7 +7,7 @@ nothing. To issue a revision with its PDF and lists, use a release ([releases.md
 
 ## Release ▸ Publish
 
-Choose **Release** in the workspace switcher (Ctrl+0); it opens on its **Publish** tab. The workspace's other tabs are **Revisions** ([Releases](releases.md)) and **Checks** ([Checks](checks.md)).
+Choose **Release** in the workspace switcher (Ctrl+0), or **File ▸ Print…**. Release opens on its **Publish** tab each time, whichever tab it was left on. The workspace's other tabs are **Revisions** ([Releases](releases.md)), **Labels** ([Labels](labels.md)) and **Checks** ([Checks](checks.md)).
 
 - **The ribbon**: **Tick all** ticks every page again; **Changed only** ticks the pages that are not as they were in the last
   revision issued: those with a change on them, those added since, and each report whose content now differs (every
@@ -17,10 +17,12 @@ Choose **Release** in the workspace switcher (Ctrl+0); it opens on its **Publish
   **Rename** and **Delete** are for [output sets](#output-sets). **Print** opens the [Print window](#print-on-paper) on the ticked pages.
 - **Left: output sets.** **Full booklet** is the whole book as the project prints; under it are the project's own sets,
   each with how many pages it has. Click one to show it.
-- **Centre: every page** of the book, drawn from the project and grouped as in the book, with its number and name
-  under it; each sheet of a report is a page of its own. **Untick a page to leave it out**; a report's first page has
+- **Centre: every page** of the book, drawn from the project, with its number and name
+  under it. **Group** in the header puts the pages under their **Folder**, under their page **Type** or under no heading
+  (**None**), and is remembered on this computer. A heading says how many of its pages are ticked; click it to fold its pages away and again to bring them
+  back. A folded page is printed as it is ticked, and pages print in book order whatever they are grouped by; each sheet of a report is a page of its own. **Untick a page to leave it out**; a report's first page has
   **All n pages** to tick or untick the whole report, and **Pages** in the header (`400-449`, **Tick only these**)
-  ticks exactly the pages a range names. Click a page to preview it on the right. Pages print in book order.
+  ticks exactly the pages a range names. Click a page to preview it on the right.
 - **Right: PDF or DXF** as tabs, and **Print…** beside the export button ([below](#print-on-paper)). For PDF: **Paper** (**Colour**, colour
   or black, **Line weights** and **Text weight**; the paper is each sheet's own size), **On every page** (the pending
   revision, the project's **Only this revision's clouds**, and the **Watermark** with its words and the **Print date**,
@@ -148,8 +150,7 @@ are `setdefault` with `print.draft`, `print.draft_text` and `print.date`, and a 
 
 ## Print on paper
 
-**Print…** in the **File** menu or on the wheel of an empty place on a page, **Ctrl+P** and **Print** in Publish open one
-window:
+**Print** in Publish, **Ctrl+P** and **Print…** on the wheel of an empty place on a page open one window:
 
 - **Pages**: the page in front (a report's sheet by itself), the pages ticked in Publish, the whole book, or an output set.
   From a page it starts with that page, from Publish with the ticked ones.

@@ -3,9 +3,9 @@
 /// Its commands that no action shows, each with the reason.
 pub(crate) const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("bom", "Release and Lists ▸ Reports"),
-    ("labels", "Report ▸ Labels"),
+    ("labels", "Release ▸ Labels"),
     ("reports", "Lists ▸ Reports"),
-    ("importlist", "File ▸ Import a list…, Import on Devices ▸ Devices, Wiring ▸ Wires and Wiring ▸ Cables, and Project ▸ PLC ▸ Slot ▸ Import"),
+    ("importlist", "Import on Devices ▸ Devices, Wiring ▸ Wires and Wiring ▸ Cables, and Project ▸ PLC ▸ Slot ▸ Import"),
     ("bomitem", "Lists ▸ Reports ▸ BOM ▸ + Item"),
     ("bomplace", "Devices ▸ Parts list and Purchase list: a row dragged, its Item typed, or its menu"),
     ("bomgroup", "Devices ▸ Parts list and Purchase list: New group, and the menu of a group's heading"),

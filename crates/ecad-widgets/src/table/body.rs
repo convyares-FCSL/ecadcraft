@@ -240,7 +240,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
         let InView { cols: seen, edge } = layout.in_view(offset);
         let clip = head.intersect(ui.clip_rect());
         let f = Frame { cols: &cols, seen: &seen, left: area.left(), across, clip, now, focused, pointer };
-        self.head(ui, &f, fixed, head, &bands, &mut hits);
+        self.head(ui, src, &f, fixed, head, &bands, &mut hits);
         self.resize(ui, &f, table);
         // Past the columns that stay, the others go under them.
         if edge > 0.0 {
@@ -293,7 +293,10 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
     }
 
     /// The header row: the captions over runs of columns, each column's heading, and the Columns button at the right end.
-    fn head(&mut self, ui: &mut Ui, f: &Frame<'_>, fixed: usize, head: Rect, bands: &[(&'static str, usize, usize)], hits: &mut Hits<K>) {
+    #[allow(clippy::too_many_arguments)]
+    fn head<S: TableSource<Key = K>>(
+        &mut self, ui: &mut Ui, src: &S, f: &Frame<'_>, fixed: usize, head: Rect, bands: &[(&'static str, usize, usize)], hits: &mut Hits<K>,
+    ) {
         let s = crate::SHELL;
         let titles = head.with_min_y(head.bottom() - size::ROW_TABLE);
         for (caption, a, b) in bands {
@@ -314,7 +317,10 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
             let title = crate::i18n::t(ui.ctx(), &c.title);
             let sense = if p.i < fixed { Sense::click() } else { Sense::click_and_drag() };
             let r = ui.interact(seen, self.id.with(("head", c.id)), sense);
-            if r.secondary_clicked() {
+            let menu = src.column_menu(c.id);
+            if let Some(item) = super::title_menu(&r, &menu) {
+                self.column_menu = Some((c.id, item));
+            } else if r.secondary_clicked() && menu.is_empty() {
                 self.columns_open = true;
             }
             if r.drag_started_by(egui::PointerButton::Primary) {
@@ -339,7 +345,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
                 let at = Rect::from_center_size(pos2(x + gx.x + size::ICON / 2.0 + space::XXS, rect.center().y), vec2(size::ICON, size::ICON));
                 icons::paint(&painter, at, icon, color(s.text_2));
             }
-            painter.hline(seen.x_range(), rect.bottom() - 0.5, Stroke::new(line::HAIRLINE_PX, color(s.line_strong)));
+            super::read::head_line(&painter, seen.x_range(), rect.bottom());
             if r.clicked() {
                 hits.sort = Some(c.id);
             }
@@ -475,7 +481,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
                 let a = (f32::from(s.accent_soft.a) * tint).round().clamp(0.0, 255.0) as u8;
                 painter.rect_filled(rect, 0.0, color(ecad_model::palette::Color { a, ..s.accent_soft }));
             }
-            painter.hline(rect.x_range(), rect.bottom() - 0.5, Stroke::new(line::HAIRLINE_PX, color(s.line)));
+            super::read::row_line(painter, rect.x_range(), rect.bottom());
             let editing = self.edit.as_ref().is_some_and(|e| e.key == k && e.col == c.id);
             if editing {
                 let pass = ui.ctx().cumulative_pass_nr();

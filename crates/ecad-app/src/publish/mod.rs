@@ -3,8 +3,8 @@
 //!
 //! - **Left: output sets** ([`sets`]). **Full booklet**, the whole book as the project prints, then the project's own
 //!   sets, each with its pages and settings.
-//! - **Centre: every page** at a readable size, grouped as in the book, each with its place in
-//!   the output. Tick to include: the ticked pages become Print Book's page list (all ticked:
+//! - **Centre: every page** at a readable size, under its folder, its page type or no heading ([`GroupBy`]); a heading folds.
+//!   Folding hides pages from view only. Tick to include: the ticked pages become Print Book's page list (all ticked:
 //!   every page). Pages always print in book order today, so dragging to reorder is not offered;
 //!   its place is said on hover.
 //! - **Right: the output settings.** **PDF** (the file, colour or black, line weights; the paper is
@@ -31,7 +31,7 @@ use ecad_electrical::language::{Language, Prints as _};
 use ecad_electrical::styles::commands::defaults::{self as default_cmds, Target};
 use ecad_engine::pages::preview::{PreviewView, published_drawing, rasterise};
 use ecad_model::objects::output_set::{DxfVersion, PrintLayer};
-use ecad_model::{FolderId, PageId, Word as _};
+use ecad_model::{FolderId, PageId, StyleRef, Word as _};
 use ecad_widgets::tokens::{space, ui_type};
 use eframe::egui::{self, Align2, Rect, Sense, Stroke, pos2, vec2};
 
@@ -54,6 +54,12 @@ pub const SET_FULL: &str = "publish.set.full_booklet";
 const ALL_LINK: egui::Vec2 = egui::vec2(64.0, 16.0);
 /// A page tile's stable id: `publish.page.<hex>`; its tick's `publish.page.<hex>.include`.
 pub const PAGE: &str = "publish.page";
+/// The choice of what the pages are grouped by, its segments ending with their words.
+pub const GROUP: &str = "publish.group";
+/// A group's heading: its key follows ([`GroupKey::id`]).
+pub const GROUP_HEAD: &str = "publish.group_head";
+/// A heading's room above its pages.
+const GROUP_HEAD_H: f32 = 34.0;
 pub const EXPORT: &str = "publish.export";
 /// The height the result line adds to the footer (two lines of small text).
 const RESULT_H: f32 = 32.0;
@@ -112,6 +118,41 @@ impl std::fmt::Debug for Thumb {
 /// A page of the book: a page, and which of its sheets (0-based; a report's sheets are each a page of the book).
 pub type Leaf = (PageId, usize);
 
+/// What Publish groups the pages by. They print in book order all the same.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum GroupBy {
+    None,
+    #[default]
+    Folder,
+    /// The page type (Settings ▸ Sheets ▸ Page types).
+    Type,
+}
+
+impl GroupBy {
+    const ALL: [GroupBy; 3] = [GroupBy::None, GroupBy::Folder, GroupBy::Type];
+}
+
+/// What the pages of a group share.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub enum GroupKey {
+    /// Every page, under no heading.
+    All,
+    /// The folder they are in; `None` for the pages in none.
+    Folder(Option<FolderId>),
+    Type(StyleRef),
+}
+
+impl GroupKey {
+    /// The stable id of its heading.
+    pub fn id(&self) -> String {
+        match self {
+            GroupKey::All => GROUP_HEAD.to_string(),
+            GroupKey::Folder(f) => format!("{GROUP_HEAD}.{}", f.map_or_else(|| "none".to_string(), |f| f.hex())),
+            GroupKey::Type(t) => format!("{GROUP_HEAD}.{}", t.text()),
+        }
+    }
+}
+
 /// Publish's state between frames.
 #[derive(Debug, Default)]
 pub struct Publish {
@@ -131,7 +172,7 @@ pub struct Publish {
     /// Whether the project was as released, and the day, when the thumbnails were drawn: every page shows both.
     thumbs_as_of: ecad_electrical::pages::frames::AsOf,
     /// The scope and change count the sheet count was taken at.
-    counted: Option<(Option<(u64, u64)>, u64, u64)>,
+    counted: Option<((u64, u64), u64, u64)>,
     /// What the last Export said.
     pub note: Option<String>,
     /// DXF is chosen instead of PDF.
@@ -149,6 +190,8 @@ pub struct Publish {
     /// Pages whose thumbnail could not be drawn, kept until a change touches them (so they are
     /// not projected again every frame).
     failed: BTreeSet<Leaf>,
+    /// The groups folded: their pages are out of view, and print as they are ticked.
+    pub folded: BTreeSet<GroupKey>,
     /// Bumped whenever `excluded` changes.
     excluded_rev: u64,
     /// The book as Publish lays it out, kept until the Pages rows or the ticks change.
@@ -163,8 +206,9 @@ pub struct Publish {
 /// worked out from the Pages rows and the ticks only when either changed.
 #[derive(Debug, Default)]
 struct Book {
-    /// (the Pages rows' rebuild count, `excluded_rev`) they were worked out at.
-    at: Option<(u64, u64)>,
+    /// (the Pages rows' rebuild count, `excluded_rev`, what they are grouped by, and by type the project's change count: a type can be given
+    /// another name) they were worked out at.
+    at: Option<(u64, u64, GroupBy, u64)>,
     groups: Vec<Group>,
     order: Vec<Leaf>,
     position: BTreeMap<Leaf, usize>,
@@ -200,9 +244,10 @@ impl Publish {
     }
 }
 
-/// One group of pages, as in the book.
+/// One group of pages, in book order.
 #[derive(Debug)]
 struct Group {
+    key: GroupKey,
     name: String,
     /// Each page of the book in the group: (page and sheet, number, title).
     pages: Vec<(Leaf, String, String)>,
@@ -213,43 +258,62 @@ fn c32(c: ecad_model::palette::Color) -> egui::Color32 {
 }
 
 impl App {
-    /// The book's groups: a top-level run of pages sharing a folder (as the page well).
-    fn publish_groups(&self) -> Vec<Group> {
-        let mut names: BTreeMap<FolderId, String> = BTreeMap::new();
-        for r in self.panel.tree() {
-            if let ecad_engine::TreeRow::Folder { id, name, .. } = r {
-                names.insert(*id, name.clone());
+    /// The pages of the book in order, and their groups in the order of their first page.
+    fn publish_groups(&mut self, by: GroupBy) -> (Vec<(Leaf, String)>, Vec<Group>) {
+        let names: BTreeMap<GroupKey, String> = match by {
+            GroupBy::None => BTreeMap::new(),
+            GroupBy::Folder => {
+                let folders = self.panel.tree().iter().filter_map(|r| match r {
+                    ecad_engine::TreeRow::Folder { id, name, .. } => Some((GroupKey::Folder(Some(*id)), name.clone())),
+                    ecad_engine::TreeRow::Page(_) => None,
+                });
+                folders.collect()
             }
-        }
-        let mut groups: Vec<(Option<FolderId>, Group)> = Vec::new();
+            GroupBy::Type => {
+                let types: BTreeSet<StyleRef> = self.panel.rows().iter().map(|r| r.page_type.clone()).collect();
+                let named = self.read_doc(|doc| {
+                    let name = |t: &StyleRef| ecad_model::registry::styles::name(doc, &ecad_electrical::styles::page::CATALOGUE, t);
+                    types.iter().map(|t| (GroupKey::Type(t.clone()), crate::text::label(&name(t)).to_string())).collect()
+                });
+                named.unwrap_or_default()
+            }
+        };
+        let mut book = Vec::new();
+        let mut groups: Vec<Group> = Vec::new();
+        let mut at: BTreeMap<GroupKey, usize> = BTreeMap::new();
         for r in self.panel.rows() {
             // A report's every sheet is a page of the book, by its own number.
             let leaves: Vec<(Leaf, String, String)> = match self.panel.report_sheets(r.id) {
                 Some(numbers) => numbers.iter().enumerate().map(|(k, n)| ((r.id, k), n.clone(), r.title.clone())).collect(),
                 None => vec![((r.id, 0), r.number.clone(), r.title.clone())],
             };
-            match groups.last_mut() {
-                Some((f, g)) if *f == r.folder => g.pages.extend(leaves),
-                _ => groups.push((
-                    r.folder,
-                    Group {
-                        name: r.folder.and_then(|f| names.get(&f).cloned()).unwrap_or_else(|| tr!("developer.debugger.pages").into()),
-                        pages: leaves,
-                    },
-                )),
+            book.extend(leaves.iter().map(|l| (l.0, l.1.clone())));
+            let key = match by {
+                GroupBy::None => GroupKey::All,
+                GroupBy::Folder => GroupKey::Folder(r.folder),
+                GroupBy::Type => GroupKey::Type(r.page_type.clone()),
+            };
+            let i = *at.entry(key.clone()).or_insert(groups.len());
+            match groups.get_mut(i) {
+                Some(g) => g.pages.extend(leaves),
+                None => {
+                    let name = names.get(&key).cloned().unwrap_or_else(|| tr!("developer.debugger.pages").into());
+                    groups.push(Group { key, name, pages: leaves });
+                }
             }
         }
-        groups.into_iter().map(|(_, g)| g).collect()
+        (book, groups)
     }
 
     /// Keep the book (groups, order, places) and Print Book's scope in step with the Pages rows
     /// and the ticks, and the sheet count with the project: each worked out again only when what
     /// it reads changed.
     fn publish_sync(&mut self) {
-        let at = (self.panel.rebuilds, self.publish.excluded_rev);
-        if self.publish.book.at != Some(at) {
-            let groups = self.publish_groups();
-            let order: Vec<Leaf> = groups.iter().flat_map(|g| g.pages.iter().map(|p| p.0)).collect();
+        let by = self.shell.state.publish_group;
+        let names = if by == GroupBy::Type { self.change_count() } else { 0 };
+        if self.publish.book.at != Some((self.panel.rebuilds, self.publish.excluded_rev, by, names)) {
+            let (book, groups) = self.publish_groups(by);
+            let order: Vec<Leaf> = book.iter().map(|p| p.0).collect();
             let present: BTreeSet<Leaf> = order.iter().copied().collect();
             let before = self.publish.excluded.len();
             self.publish.excluded.retain(|p| present.contains(p));
@@ -262,11 +326,10 @@ impl App {
                 let n = position.len() + 1;
                 position.insert(*p, n);
             }
-            let pages = (!excluded.is_empty()).then(|| {
-                groups.iter().flat_map(|g| g.pages.iter()).filter(|p| !excluded.contains(&p.0)).map(|p| p.1.as_str()).collect::<Vec<_>>().join(", ")
-            });
+            let pages =
+                (!excluded.is_empty()).then(|| book.iter().filter(|p| !excluded.contains(&p.0)).map(|p| p.1.as_str()).collect::<Vec<_>>().join(", "));
             self.publish.books += 1;
-            self.publish.book = Book { at: Some((self.panel.rebuilds, self.publish.excluded_rev)), groups, order, position, pages };
+            self.publish.book = Book { at: Some((self.panel.rebuilds, self.publish.excluded_rev, by, names)), groups, order, position, pages };
         }
         let Some(d) = &mut self.dialogs.print_book else { return };
         d.hidden = true;
@@ -282,7 +345,7 @@ impl App {
         }
         let Some(p) = self.project.clone().filter(|p| p.is_attached(&self.cad.session)) else { return };
         let Ok(count) = p.read(&mut self.cad.session, |p, _| p.change_count()) else { return };
-        let counted = (self.publish.book.at, self.seen.project_serial, count);
+        let counted = ((self.panel.rebuilds, self.publish.excluded_rev), self.seen.project_serial, count);
         if self.publish.counted.as_ref() == Some(&counted) {
             return;
         }
@@ -458,6 +521,7 @@ impl App {
         // Centre: the pages.
         let centre = Rect::from_min_max(pos2(sets.right(), main.top()), main.max);
         let (mut range_tick, mut named) = (false, false);
+        let mut group_by = self.shell.state.publish_group;
         let chead = Rect::from_min_size(centre.min, vec2(centre.width(), HEAD_H));
         ui.painter().rect_filled(chead, 0.0, c32(s.panel));
         ui.painter().hline(chead.x_range(), chead.bottom() - 0.5, line);
@@ -473,6 +537,12 @@ impl App {
                 } else {
                     ui.label(egui::RichText::new(tr!("publish.full_booklet")).strong().color(c32(s.text)));
                 }
+                ui.add_space(space::L);
+                ui.label(egui::RichText::new(tr!("reports.panel.group")).color(c32(s.text_2)));
+                let mut at = GroupBy::ALL.iter().position(|g| *g == group_by).unwrap_or(0);
+                let words = [tr!("cables.editor.none"), tr!("devices.renumber_dialog.folder"), tr!("cables.editor.type")];
+                ecad_widgets::prim::Segmented::new(&mut at, &words).name(GROUP).show(ui);
+                group_by = GroupBy::ALL.get(at).copied().unwrap_or_default();
                 let count = tr!("publish.included_pages_in_book_order_untick", included = included.to_string());
                 // A page range ticks exactly those pages (a 50-sheet BOM at once). The count has the room it leaves.
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -480,6 +550,8 @@ impl App {
                         let tick = ui.add(ecad_widgets::prim::Button::new(tr!("publish.tick_only_these")).small());
                         tick.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tr!("publish.tick_range")));
                         let e = TextEntry::new(&mut self.publish.range, tr!("publish.page_range")).placeholder("400-449").width(140.0).show(ui);
+                        // A field ends at its text, so what stands on its left begins past the field's own padding.
+                        ui.add_space(space::M);
                         ui.label(egui::RichText::new(tr!("developer.debugger.pages")).color(c32(s.text_2)));
                         if tick.clicked() || (e.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))) {
                             range_tick = true;
@@ -491,6 +563,10 @@ impl App {
                 });
             });
         });
+        if self.shell.state.publish_group != group_by {
+            self.shell.state.publish_group = group_by;
+            self.publish_sync();
+        }
         if range_tick {
             self.publish_tick_range();
         }
@@ -525,7 +601,11 @@ impl App {
         let excluded = &self.publish.excluded;
         let tile = vec2(THUMB_W + 8.0, THUMB_H + 34.0);
         let gap = vec2(space::XL, space::L);
-        let group_head = 30.0;
+        let folded = &self.publish.folded;
+        let mut fold = None;
+        let head_h = |g: &Group| if g.key == GroupKey::All { 0.0 } else { GROUP_HEAD_H };
+        // A folded group is its heading alone.
+        let rows_of = |g: &Group, per_row: usize| if folded.contains(&g.key) { 0 } else { g.pages.len().div_ceil(per_row) };
         crate::shell::in_rect(ui, body.shrink2(vec2(space::XL, space::L)), "publish.pages", |ui| {
             let per_row = (((ui.available_width() + gap.x) / (tile.x + gap.x)).floor() as usize).max(1);
             // Each group's top, in the content's own coordinates.
@@ -533,20 +613,33 @@ impl App {
             let mut y = 0.0;
             for g in &book.groups {
                 tops.push(y);
-                let rows = g.pages.len().div_ceil(per_row);
-                y += group_head + rows as f32 * (tile.y + gap.y) + space::M;
+                let rows = rows_of(g, per_row);
+                y += head_h(g) + rows as f32 * (tile.y + gap.y) + space::M;
             }
             let height = y;
             egui::ScrollArea::vertical().id_salt("publish.pages.scroll").auto_shrink([false, false]).show_viewport(ui, |ui, view| {
                 ui.set_height(height);
                 let origin = ui.max_rect().min;
                 for (g, top) in book.groups.iter().zip(&tops) {
-                    let rows = g.pages.len().div_ceil(per_row);
+                    let rows = rows_of(g, per_row);
+                    let group_head = head_h(g);
                     let bottom = top + group_head + rows as f32 * (tile.y + gap.y);
                     if bottom < view.top() || *top > view.bottom() {
                         continue;
                     }
-                    bar::text_at(ui, origin.x, origin.y + top + 10.0, &g.name, ui_type::BODY_EMPHASIS, c32(s.text_2));
+                    if g.key != GroupKey::All {
+                        let at = Rect::from_min_size(origin + vec2(0.0, *top), vec2(ui.available_width(), ecad_widgets::tokens::size::CONTROL));
+                        let open = !folded.contains(&g.key);
+                        let ticked = g.pages.iter().filter(|p| !excluded.contains(&p.0)).count();
+                        let of = tr!("publish.included_of_total_pages", included = ticked.to_string(), total = g.pages.len().to_string());
+                        let build = egui::UiBuilder::new().max_rect(at).id_salt(g.key.id());
+                        let head = ui.scope_builder(build, |ui| ecad_widgets::panel::section_header(ui, open, &g.name, &of)).inner;
+                        head.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, open, &g.name));
+                        ecad_widgets::prim::author_id(&head, &g.key.id());
+                        if head.clicked() {
+                            fold = Some(g.key.clone());
+                        }
+                    }
                     // Only the rows in view are laid out.
                     let first = (((view.top() - top - group_head) / (tile.y + gap.y)).floor().max(0.0)) as usize;
                     let last = (((view.bottom() - top - group_head) / (tile.y + gap.y)).ceil().max(0.0) as usize).min(rows);
@@ -657,6 +750,11 @@ impl App {
                 }
             });
         });
+        if let Some(key) = fold
+            && !self.publish.folded.remove(&key)
+        {
+            self.publish.folded.insert(key);
+        }
         for id in toggles {
             self.publish.toggle(id);
         }

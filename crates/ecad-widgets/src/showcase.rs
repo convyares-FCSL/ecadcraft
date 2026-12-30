@@ -112,6 +112,9 @@ pub fn show(ui: &mut Ui, state: &mut Showcase) {
             ui.horizontal(|ui| {
                 ui.add(Button::new(crate::i18n::t(ui.ctx(), "Small")).small());
                 caption(ui, crate::i18n::t(ui.ctx(), "small: 24 px"));
+                for (on, icon) in [(true, Icon::Sun), (false, Icon::Moon)] {
+                    ui.add(Button::new(icon.name()).icon(icon).selected(on).width(120.0));
+                }
             });
             heading(ui, crate::i18n::t(ui.ctx(), "Icon buttons"));
             ui.horizontal_wrapped(|ui| {
@@ -459,7 +462,7 @@ pub fn components(ui: &mut Ui, state: &mut Showcase) {
                 ui.add_enabled_ui(false, |ui| ui.add(Segmented::new(&mut k, &items)));
             }
             _ => {
-                ui.add(Segmented::new(&mut k, &items));
+                ui.add(Segmented::new(&mut k, &items).icons(&[Some(Icon::Sun), Some(Icon::Moon)]));
             }
         }
     });

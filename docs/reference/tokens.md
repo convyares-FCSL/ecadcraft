@@ -24,7 +24,7 @@ One set of names with one set of values for each theme: Light, Dark and Full dar
 `ecad_widgets::tokens::THEMES`. Each is a table that also says its name, whether it is a light or a dark theme, and
 the page it goes with. Nothing in the code asks for a theme by name, so a further theme is one more table. The person
 picks the theme in the bottom bar or in Settings ▸ Look, or picks Auto, which follows the computer between the
-default light and the default dark. Code reads the one in use through `ecad_widgets::SHELL`.
+person's light theme and their dark one, each any of the themes. Code reads the one in use through `ecad_widgets::SHELL`.
 
 | Token | Light | Dark | Full dark | Use |
 | --- | --- | --- | --- | --- |
@@ -54,7 +54,7 @@ default light and the default dark. Code reads the one in use through `ecad_widg
 | `shell.backdrop_dot` | `#AEB9C9` | `#3F4A60` | `#1E2125` | The backdrop's dot grid |
 | `shell.shadow` | `#000000 at 18 %` | `#000000 at 45 %` | `#000000 at 60 %` | The shadow under a dialog, a popover and the sheet |
 | `shell.word` | `light` | `dark` | `full-dark` | The theme's word in a command and in what is kept |
-| `shell.dark` | `light` | `dark` | `dark` | Which it is: the default it can be, and the value a hue, a wire or a core shows on it |
+| `shell.dark` | `light` | `dark` | `dark` | Which it is: the value a hue, a wire or a core shows on it |
 | `shell.page` | `white` | `white` | `dark` | The page it goes with ("Drawing style" below); on screen only, a print is always white |
 | `shell.pill` | `12 %` | `18 %` | `18 %` | Opacity of a pill's ground in a status tone |
 
@@ -104,6 +104,7 @@ face of `Proportional`.
 | `ui_type.body_emphasis` | `13 / 18 px` | `500` | Emphasis in body text |
 | `ui_type.title` | `15 / 20 px` | `600` | Panel and card titles |
 | `ui_type.object` | `20 / 26 px` | `600` | The selected object's name, screen titles |
+| `ui_type.display` | `26 / 32 px` | `600` | The title of a guide in Help, the version in What's new |
 | `ui_type.micro` | `9 / 12 px` | `400` | Point keys and slot labels on symbol drawings in the Library |
 | `ui_type.lead` | `14 / 20 px` | `400` | An empty screen's hint |
 

@@ -707,8 +707,7 @@ of its wire.
 
 ## Import a wire list
 
-A wire list fills in the wires that are drawn: **Import** on the ribbon of **Wiring ▸ Wires**, or **File ▸ Import a list…**
-with **One row is ▸ A wire**. It is looked at first and imported in one step to undo, as a
+A wire list fills in the wires that are drawn: **Import** on the ribbon of **Wiring ▸ Wires**. It is looked at first and imported in one step to undo, as a
 [device list](devices.md#import-a-device-list) is.
 
 What a list can have: Wire number, From, To, Type, Size, Colour and Length.
@@ -745,7 +744,7 @@ Each cell is one step to undo. **Export** copies the sizes shown, or saves them 
 ## Bring in a manufacturer's table
 
 The sizes of a [wire type](styles.md#wire-types) come in from a table as CSV or Excel: **Import table** on the ribbon of **Wiring ▸ Wire
-types**, or **File ▸ Import a list…** with **One row is ▸ A wire size**. **Wire type** says which type the table is of; a table with a **Type** column says it row by row, and a type the project has
+types**. **Wire type** says which type the table is of; a table with a **Type** column says it row by row, and a type the project has
 not is made. It is looked at first and imported in one step to undo, as a [device list](devices.md#import-a-device-list) is.
 
 What a table can have: Type, Size, Colour, Manufacturer Part No, Supplier Part No, Outside diameter, Weight, Copper, Amps, Resistance and

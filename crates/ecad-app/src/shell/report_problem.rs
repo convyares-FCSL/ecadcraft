@@ -182,7 +182,7 @@ fn written(value: &serde_json::Value, out: &mut Vec<String>) {
 }
 
 /// The screen's size in its own pixels and how large the interface is on it: `1920 x 1080, 125 %`.
-fn screen(ctx: &egui::Context) -> String {
+pub(crate) fn screen(ctx: &egui::Context) -> String {
     let scale = ctx.pixels_per_point();
     let size = ctx.input(|i| i.viewport().monitor_size).unwrap_or_else(|| ctx.content_rect().size()) * scale;
     format!("{:.0} x {:.0}, {:.0} %", size.x, size.y, scale * 100.0)
@@ -234,13 +234,9 @@ impl App {
     /// The report as it would go now.
     pub fn report(&self, ctx: &egui::Context) -> Option<Report> {
         let r = self.dialogs.report.as_ref()?;
-        let build = match env!("ECAD_BUILD") {
-            "" => String::new(),
-            commit => format!(" ({commit})"),
-        };
         Some(Report {
             happened: r.happened.clone(),
-            version: format!("{}{build}", env!("CARGO_PKG_VERSION")),
+            version: crate::shell::title_bar::VERSION.into(),
             system: crate::shell::host::host().system.clone(),
             screen: screen(ctx),
             error: r.error.clone(),

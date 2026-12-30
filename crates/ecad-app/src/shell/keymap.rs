@@ -321,9 +321,17 @@ impl Keymap {
         Ok(())
     }
 
-    /// Back to the defaults.
-    pub fn reset(&mut self, id: &str) {
-        self.changed.remove(id);
+    /// `id` back to its defaults.
+    ///
+    /// # Errors
+    /// The binding is fixed or unknown, or one of its defaults is another binding's by now (named).
+    pub fn reset(&mut self, id: &str) -> Result<(), KeyError> {
+        self.set(id, entry(id).map(defaults).unwrap_or_default())
+    }
+
+    /// Whether any binding has chords of the person's own.
+    pub fn is_any_changed(&self) -> bool {
+        !self.changed.is_empty()
     }
 
     /// The keymap a file's text holds, and what was left out of it, in words.
@@ -337,6 +345,7 @@ impl Keymap {
             return (km, vec![tr!("keys.file.other_format").to_string()]);
         }
         let Some(Value::Object(keys)) = top.get("keys") else { return (km, said) };
+        let mut read = Vec::new();
         for (id, v) in keys {
             let Some(en) = entry(id).filter(|x| x.rebindable) else {
                 said.push(tr!("keys.file.fixed", id = id.clone()));
@@ -356,9 +365,15 @@ impl Keymap {
             if chords.is_empty() && !list.is_empty() {
                 continue;
             }
-            match km.set(en.id, chords) {
-                Ok(()) => {}
-                Err(why) => said.push(format!("keys.json: {id}: {why}")),
+            // Its defaults are free for another key of the file, whichever comes first.
+            km.changed.insert(en.id.to_string(), Vec::new());
+            read.push((en.id, chords));
+        }
+        for (id, chords) in read {
+            if let Err(why) = km.set(id, chords) {
+                said.push(format!("keys.json: {id}: {why}"));
+                // It keeps its defaults; where one of them is another's by now, it has no key.
+                let _ = km.reset(id);
             }
         }
         (km, said)
@@ -413,11 +428,19 @@ pub fn change(settings: &ecad_engine::cables::views::Settings, id: &str, chords:
     let mut km = with(Keymap::clone);
     match chords {
         Some(c) => km.set(id, c)?,
-        None => km.reset(id),
+        None => km.reset(id)?,
     }
-    let text = km.to_text();
+    replace(settings, km)
+}
+
+/// Make `km` the current keymap and write the file; the default one gives every key its defaults again.
+///
+/// # Errors
+/// The file cannot be written (the change holds for this run).
+pub fn replace(settings: &ecad_engine::cables::views::Settings, km: Keymap) -> Result<(), KeyError> {
+    let (text, own) = (km.to_text(), km.is_any_changed());
     install(km);
-    if with(|k| k.changed.is_empty()) && settings.read_text(FILE_NAME, MAX_FILE_BYTES).ok().flatten().is_none() {
+    if !own && settings.read_text(FILE_NAME, MAX_FILE_BYTES).ok().flatten().is_none() {
         return Ok(());
     }
     Ok(settings.write_text(FILE_NAME, &text)?)

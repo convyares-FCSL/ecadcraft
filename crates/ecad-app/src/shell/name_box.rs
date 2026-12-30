@@ -122,6 +122,7 @@ impl App {
             NameBoxKind::ReferenceName(arrow) => {
                 self.run_line(&format!("setprop {}", json!({"aids": [arrow.hex()], "key": "name", "value": b.text})))
             }
+            NameBoxKind::RevisionColumn(column) => self.name_revision_column(column, &b.text),
         };
         match refused {
             None => {
@@ -161,7 +162,9 @@ impl App {
     }
 
     pub(crate) fn name_box_dialog(&mut self, ctx: &egui::Context) {
+        let belongs = self.shell.revisions.belongs();
         let Some(b) = &mut self.dialogs.name_box else { return };
+        let about = matches!(b.kind, NameBoxKind::RevisionColumn(None)).then_some(belongs);
         let (heading, label) = match b.kind {
             NameBoxKind::Rename(_) => (tr!("shell.name_box.rename_page"), crate::text::label(NAME_BOX_FIELD)),
             NameBoxKind::Pin(_) => (tr!("commands.actions.rename_pin"), tr!("shell.name_box.pin_name")),
@@ -173,6 +176,8 @@ impl App {
             NameBoxKind::PanelSize(_, "fittedplate") => (tr!("commands.actions.edit_size"), tr!("shell.name_box.plate_size_mm")),
             NameBoxKind::PanelSize(..) => (tr!("commands.actions.edit_size"), tr!("shell.name_box.cut_out_size_mm")),
             NameBoxKind::ReferenceName(_) => (tr!("commands.actions.edit_name"), tr!("history.panel.name")),
+            NameBoxKind::RevisionColumn(None) => (tr!("publish.revisions.new_column"), tr!("history.panel.name")),
+            NameBoxKind::RevisionColumn(Some(_)) => (tr!("publish.revisions.rename_column"), tr!("history.panel.name")),
         };
         let mut enter = false;
         let shown = ecad_widgets::dialog::Dialog::new(egui::Id::unique("ecad.page_name_box"), heading, "ecad.page_name_box").small().show(
@@ -190,6 +195,9 @@ impl App {
                         state.store(ui.ctx(), id);
                         b.focused = true;
                     }
+                }
+                if let Some(about) = &about {
+                    ecad_widgets::prim::note(ui, about, ecad_widgets::prim::Tone::Neutral);
                 }
                 if let Some(e) = &b.error {
                     ecad_widgets::prim::note(ui, e, ecad_widgets::prim::Tone::Error);

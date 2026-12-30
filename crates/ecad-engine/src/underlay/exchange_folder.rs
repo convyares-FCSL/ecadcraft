@@ -2,8 +2,8 @@
 //! drawings come back, so that a person approves it there once.
 //!
 //! # Semantics
-//! - It is `ECADCraft/3D link` in the home folder ([`Folder::in_home`]); the program that has a home folder gives it to the
-//!   app, and nothing here looks for one. It is made when needed ([`Folder::ensure`]) and never deleted.
+//! - It is `ECADCraft/3D link` in the home folder ([`Folder::in_home`]), or one a person chose ([`Folder::at`]); the
+//!   program gives it to the app, and nothing here looks for one. It is made when needed ([`Folder::ensure`]) and never deleted.
 //! - Each project has one subfolder, `<title> <the first 12 digits of the project's id>`, found again by those digits: two
 //!   projects of one title have two, and a renamed project keeps the one it had. A copy of a project made with Save As is the
 //!   same project here.

@@ -1,4 +1,4 @@
-//! The **Labels** dialog (Report ▸ Labels): what to export labels for, of the whole project or one location, and how many
+//! Release ▸ Labels: what to export labels for, of the whole project or one location, and how many
 //! labels each gives. Export writes one CSV file for each kind ticked, for the label printer's program.
 //!
 //! Update map: the counts are worked out when the report models or the choices change, never on other frames.
@@ -8,6 +8,9 @@ use std::collections::BTreeSet;
 use crate::AppError;
 use crate::shell::app::App;
 use crate::shell::pick::{OUTPUTS, PathSpec, path_field};
+use crate::shell::ribbon::Greyed;
+use crate::shell::{Tab, Workspace};
+use crate::workspace::panels::Stack;
 use ecad_electrical::language::{Language, Prints};
 use ecad_electrical::locations::designations::{Aspect, entries};
 use ecad_electrical::reports::commands::labels::{LabelCount, MAX_QTY};
@@ -15,30 +18,30 @@ use ecad_electrical::reports::labels::{LabelKind, Scope, WireLabel};
 use ecad_model::Word;
 use ecad_text_macros::tr;
 use ecad_widgets::control::{Select, TextEntry};
-use ecad_widgets::dialog::{Dialog, action};
+use ecad_widgets::dialog::action;
 use ecad_widgets::prim::{self, Checkbox, Kind, Tone};
 use ecad_widgets::tokens::space;
 use eframe::egui;
 
-/// The dialog's stable id, and those of its parts (author ids). A kind's tick is [`TICK`] and its word.
-pub const DIALOG: &str = "ecad.labels";
+/// The stable ids of its parts (author ids). A kind's tick is [`TICK`] and its word.
 pub const TICK: &str = "ecad.labels.tick";
 pub const LOCATION: &str = "ecad.labels.location";
 pub const WIRE_LABEL: &str = "ecad.labels.wire_label";
 pub const QTY: &str = "ecad.labels.qty";
 pub const FOLDER: &str = "ecad.labels.folder";
 pub const EXPORT: &str = "ecad.labels.export";
-pub const CLOSE: &str = "ecad.labels.close";
 const FOLDER_SPEC: PathSpec = PathSpec::folder(OUTPUTS);
 
 /// A choice's width, a number's, and the ticks' column.
 const FIELD_W: f32 = 280.0;
 const NUMBER_W: f32 = 72.0;
 const TICK_W: f32 = 180.0;
+/// The widest the choices grow: a folder's path can be read across it.
+const FORM_W: f32 = 720.0;
 
-/// The dialog's state.
+/// Its state, kept while the project is open.
 #[derive(Debug, Clone)]
-pub struct LabelsDialog {
+pub struct LabelsView {
     pub ticked: BTreeSet<LabelKind>,
     /// The designation of the location the labels are of; none for the whole project.
     pub location: Option<String>,
@@ -67,13 +70,6 @@ pub enum Note {
     Failed(String),
 }
 
-/// What the dialog asks for.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Out {
-    Export,
-    Close,
-}
-
 fn kind_words(k: LabelKind) -> &'static str {
     match k {
         LabelKind::Wires => tr!("devices.renumber_dialog.wires"),
@@ -100,9 +96,9 @@ fn count_words(c: &LabelCount, qty: usize) -> String {
     format!("{n}, {none}")
 }
 
-impl LabelsDialog {
-    fn new(folder: String, stem: String) -> LabelsDialog {
-        LabelsDialog {
+impl LabelsView {
+    fn new(folder: String, stem: String) -> LabelsView {
+        LabelsView {
             ticked: LabelKind::ALL.iter().copied().collect(),
             location: None,
             wire_label: WireLabel::default(),
@@ -133,7 +129,7 @@ impl LabelsDialog {
         (!any).then(|| tr!("reports.labels.nothing_ticked"))
     }
 
-    fn body(&mut self, ui: &mut egui::Ui) {
+    fn show(&mut self, ui: &mut egui::Ui) {
         let label = tr!("reports.labels.labels_of");
         prim::property_row(ui, label, |ui| {
             let words: Vec<&str> = std::iter::once(tr!("reports.labels.whole_project")).chain(self.places.iter().map(String::as_str)).collect();
@@ -194,40 +190,18 @@ impl LabelsDialog {
             None => {}
         }
     }
-
-    /// The dialog, each frame.
-    fn show(&mut self, ctx: &egui::Context) -> Option<Out> {
-        let greyed = self.greyed();
-        let shown = Dialog::new(egui::Id::unique(DIALOG), tr!("settings.sheets.labels"), DIALOG).medium().show(
-            ctx,
-            |ui| self.body(ui),
-            |ui| {
-                let export = action(ui, tr!("plc.list.export"), Kind::Primary, EXPORT, greyed).clicked();
-                let close = action(ui, tr!("developer.debugger.close"), Kind::Secondary, CLOSE, None).clicked();
-                (export, close)
-            },
-        );
-        let (export, close) = shown.footer;
-        if export {
-            return Some(Out::Export);
-        }
-        (close || shown.closed).then_some(Out::Close)
-    }
 }
 
 impl App {
-    /// Open the Labels dialog. The files go beside the project's other exports.
-    pub fn open_labels(&mut self) {
-        if self.project.is_none() {
-            return;
-        }
-        let (folder, stem) = self.exports();
-        self.dialogs.labels = Some(LabelsDialog::new(folder.to_string_lossy().into_owned(), stem));
+    /// Go to Release ▸ Labels.
+    pub(crate) fn open_labels(&mut self) {
+        self.set_workspace(Workspace::Release);
+        self.shell.state.set_tab(Tab::Labels);
     }
 
     /// Count the labels again when the report models or the choices changed.
     fn count_labels(&mut self) {
-        let (Some(d), Some(p)) = (&mut self.dialogs.labels, self.project.clone()) else { return };
+        let (Some(d), Some(p)) = (self.shell.labels.as_deref_mut(), self.project.clone()) else { return };
         let inline = self.builds_inline;
         let _ = p.configure(&mut self.cad.session, |p| {
             p.warm.inline = inline;
@@ -256,7 +230,7 @@ impl App {
     ///
     /// # Errors
     /// No project, a folder that cannot be resolved, or a file that cannot be written; those before it are.
-    fn write_labels(&mut self, d: &LabelsDialog) -> Result<Vec<String>, AppError> {
+    fn write_labels(&mut self, d: &LabelsView) -> Result<Vec<String>, AppError> {
         let p = self.project.clone().ok_or_else(|| AppError::refused(tr!("publish.no_project_is_open")))?;
         let folder = std::path::PathBuf::from(self.report_path(&d.folder)?);
         let qty = d.number().ok_or_else(|| AppError::refused(tr!("reports.labels.qty_is")))?;
@@ -283,35 +257,68 @@ impl App {
         Ok(out)
     }
 
-    /// The Labels dialog per frame: its counts, and Export.
-    pub(crate) fn labels_window(&mut self, ctx: &egui::Context) {
-        if self.dialogs.labels.is_none() {
-            return;
+    /// Whether the files can be written now, and why not.
+    pub(crate) fn labels_can_export(&self) -> Result<(), Greyed> {
+        let why = self.shell.labels.as_ref().and_then(|v| v.greyed());
+        why.map_or(Ok(()), |w| Err(Greyed::from(w)))
+    }
+
+    /// Write the files of the kinds ticked, and say which.
+    pub(crate) fn export_labels(&mut self) {
+        let Some(v) = self.shell.labels.clone() else { return };
+        let note = match self.write_labels(&v) {
+            Ok(files) => {
+                let done = match files.as_slice() {
+                    [one] => tr!("reports.labels.wrote_one", path = one.clone()),
+                    all => tr!("reports.labels.wrote_n", n = all.len().to_string(), folder = v.folder.trim().to_string()),
+                };
+                self.cad.session.echo(done.clone());
+                Note::Wrote(done)
+            }
+            Err(e) => Note::Failed(e.to_string()),
+        };
+        if let Some(v) = &mut self.shell.labels {
+            v.note = Some(note);
+        }
+    }
+
+    /// Release ▸ Labels, as one panel on the backdrop. The files go beside the project's other exports until another folder is
+    /// chosen.
+    pub(crate) fn labels_view(&mut self, ui: &mut egui::Ui, main: egui::Rect) {
+        crate::shell::fill(ui, main, ecad_widgets::SHELL.backdrop);
+        if self.shell.labels.is_none() {
+            let (folder, stem) = self.exports();
+            self.shell.labels = Some(Box::new(LabelsView::new(folder.to_string_lossy().into_owned(), stem)));
         }
         self.count_labels();
-        if self.dialogs.labels.as_ref().is_some_and(|d| d.counts.is_empty()) {
-            ctx.request_repaint_after(std::time::Duration::from_millis(100));
-        }
-        match self.dialogs.labels.as_mut().and_then(|d| d.show(ctx)) {
-            Some(Out::Close) => self.dialogs.labels = None,
-            Some(Out::Export) => {
-                let Some(d) = self.dialogs.labels.clone() else { return };
-                let note = match self.write_labels(&d) {
-                    Ok(files) => {
-                        let done = match files.as_slice() {
-                            [one] => tr!("reports.labels.wrote_one", path = one.clone()),
-                            all => tr!("reports.labels.wrote_n", n = all.len().to_string(), folder = d.folder.trim().to_string()),
-                        };
-                        self.cad.session.echo(done.clone());
-                        Note::Wrote(done)
-                    }
-                    Err(e) => Note::Failed(e.to_string()),
-                };
-                if let Some(d) = &mut self.dialogs.labels {
-                    d.note = Some(note);
-                }
+        let mut export = false;
+        // In from the edges and the ribbon, as a table's panel stands; the bottom is clear of the bar already.
+        let inset = ecad_widgets::tokens::size::FLOAT_INSET;
+        let panel = egui::Rect::from_min_max(main.min + egui::vec2(inset, inset), main.max - egui::vec2(inset, 0.0));
+        crate::shell::in_rect(ui, panel, "ecad.labels.view", |ui| {
+            let Some(v) = self.shell.labels.as_deref_mut() else { return };
+            let inside = Stack::inside(ui);
+            let room = (ui.available_height() - 2.0 * (space::M + ecad_widgets::tokens::line::HAIRLINE_PX)).max(0.0);
+            Stack::frame().show(ui, |ui| {
+                ui.set_width(inside);
+                ui.set_min_height(room);
+                let words = [tr!("settings.sheets.labels"), tr!("reports.labels.for_the_printer")];
+                ui.label(egui::RichText::new(words[0]).strong().color(ecad_widgets::color(ecad_widgets::SHELL.text)));
+                prim::note(ui, words[1], Tone::Neutral);
+                ui.add_space(space::S);
+                ui.scope(|ui| {
+                    ui.set_max_width(FORM_W);
+                    v.show(ui);
+                });
+                ui.add_space(space::S);
+                export = action(ui, tr!("plc.list.export"), Kind::Primary, EXPORT, v.greyed()).clicked();
+            });
+            if v.counts.is_empty() {
+                ui.ctx().request_repaint_after(std::time::Duration::from_millis(100));
             }
-            None => {}
+        });
+        if export {
+            self.export_labels();
         }
     }
 }

@@ -5,12 +5,13 @@ use ecad_text_macros::tr;
 use eframe::egui::{self, Rect};
 
 use super::words;
-use crate::commands::ribbon::{Run, ShellRun, SimulationRun};
+use crate::commands::ribbon::{PlcLinkRun, Run, ShellRun, SimulationRun};
 use crate::shell::app::App;
 use crate::shell::ribbon::Greyed;
 
 const SUPPLY_LOST: Run = Run::Shell(ShellRun::Simulation(SimulationRun::SupplyLost));
 const SPEED: Run = Run::Shell(ShellRun::Simulation(SimulationRun::Speed));
+const CONNECT: Run = Run::Shell(ShellRun::Simulation(SimulationRun::Plc(PlcLinkRun::Connect)));
 /// How many times as fast as real time the circuit can go.
 pub(super) const SPEEDS: [f64; 4] = [0.1, 0.5, 1.0, 10.0];
 
@@ -46,6 +47,11 @@ impl App {
             SimulationRun::MendAll => {
                 by_hand().and_then(|()| if self.simulation.now.is_faulty { Ok(()) } else { Err(Greyed::from(tr!("simulation.nothing_to_mend"))) })
             }
+            SimulationRun::ReleaseAll => {
+                let is_forcing = self.simulation.now.is_forcing;
+                by_hand().and_then(|()| if is_forcing { Ok(()) } else { Err(Greyed::from(tr!("simulation.nothing_forced"))) })
+            }
+            SimulationRun::Plc(run) => self.plc_run_enabled(run),
         }
     }
 
@@ -57,19 +63,21 @@ impl App {
             SimulationRun::Pause => s.is_on && !s.now.is_running,
             SimulationRun::Cut => s.is_cutting,
             SimulationRun::SupplyLost => s.sources || s.bar.said.sources.iter().any(|(_, _, there)| !there),
-            SimulationRun::Speed => s.speeds || s.speed != 1.0,
+            SimulationRun::Speed => s.speeds || s.speed != 1.0 || s.plc.matched_speed().is_some(),
             SimulationRun::Flow => s.shows.flow,
             SimulationRun::Potentials => s.shows.potentials,
             SimulationRun::Figures => s.shows.figures,
             SimulationRun::Graph => s.graph.is_on,
             SimulationRun::RunAll => s.manage.batch.is_some(),
             SimulationRun::ExportTests => s.manage.export.is_waiting(),
+            SimulationRun::Plc(run) => self.plc_run_lit(run),
             SimulationRun::Step
             | SimulationRun::Reset
             | SimulationRun::Stop
             | SimulationRun::AllOn
             | SimulationRun::AllOff
             | SimulationRun::MendAll
+            | SimulationRun::ReleaseAll
             | SimulationRun::NewTest
             | SimulationRun::CopyTest
             | SimulationRun::DeleteTest
@@ -112,6 +120,8 @@ impl App {
             SimulationRun::SupplyLost => self.simulation.sources = true,
             SimulationRun::Speed => self.simulation.speeds = true,
             SimulationRun::MendAll => _ = self.trial_mut(|p| p.trial_mut().map(Trial::mend_all)),
+            SimulationRun::ReleaseAll => _ = self.trial_mut(|p| p.trial_mut().map(Trial::release_all)),
+            SimulationRun::Plc(run) => self.run_of_plc(run),
             SimulationRun::Flow => self.show_simulated(|s| s.flow = !s.flow),
             SimulationRun::Potentials => self.show_simulated(|s| s.potentials = !s.potentials),
             SimulationRun::Figures => self.show_simulated(|s| s.figures = !s.figures),
@@ -154,8 +164,15 @@ impl App {
         match run {
             SUPPLY_LOST => self.sources_popup(ui, under),
             SPEED => self.speeds_popup(ui, under),
+            CONNECT => self.connect_leads_to_setup(ui, under),
             _ => {}
         }
+    }
+
+    /// What stands on the button that does `run` in place of its name: on **Speed** how fast the circuit goes with the PLC.
+    pub(crate) fn simulation_label(&self, run: Run) -> Option<String> {
+        let speed = self.simulation.plc.matched_speed().filter(|_| run == SPEED)?;
+        Some(words::speed((speed * 100.0).round() / 100.0))
     }
 
     fn speeds_popup(&mut self, ui: &egui::Ui, under: Rect) {
@@ -170,7 +187,8 @@ impl App {
             .show(|ui| {
                 ecad_widgets::prim::caption(ui, tr!("simulation.speed_how"));
                 for speed in SPEEDS {
-                    if ecad_widgets::prim::Radio::new(self.simulation.speed == speed, &words::speed(speed)).show(ui).clicked() {
+                    let is_set = self.simulation.speed == speed && self.simulation.plc.matched_speed().is_none();
+                    if ecad_widgets::prim::Radio::new(is_set, &words::speed(speed)).show(ui).clicked() {
                         set = Some(speed);
                     }
                 }
@@ -184,9 +202,15 @@ impl App {
     }
 
     /// Has the circuit go this many times as fast as real time.
+    /// It goes with the PLC no more.
     pub fn set_simulation_speed(&mut self, speed: f64) {
         self.simulation.speed = speed;
-        self.trial_mut(|p| p.trial_mut().map(|t| t.set_speed(speed)));
+        self.trial_mut(|p| {
+            p.trial_mut().map(|t| {
+                t.set_speed(speed);
+                t.match_plc_speed(false);
+            })
+        });
         self.keep_simulation_view(|v| v.speed = Some(speed).filter(|s| *s != 1.0));
     }
 

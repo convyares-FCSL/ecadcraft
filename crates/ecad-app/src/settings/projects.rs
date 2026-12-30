@@ -1,4 +1,5 @@
-//! Settings ▸ Folders and copies: where new projects go, where ECAD keeps a project's daily copies and how many. For this computer.
+//! Settings ▸ Folders and copies: where new projects go, where ECAD keeps a project's daily copies and how many, and the folder
+//! for the 3D link. For this computer.
 
 use ecad_text_macros::tr;
 use ecad_widgets::control::Select;
@@ -15,6 +16,9 @@ pub const OWN_PROJECTS_FOLDER: &str = "settings.projects.own_projects_folder";
 pub const COPIES_FOLDER: &str = "settings.projects.copies_folder";
 /// The button that goes back to ECAD's own folder.
 pub const OWN_FOLDER: &str = "settings.projects.own_folder";
+/// The folder for the 3D link, and the button that goes back to the one in the home folder.
+pub const LINK_FOLDER: &str = "settings.projects.link_folder";
+pub const OWN_LINK_FOLDER: &str = "settings.projects.own_link_folder";
 /// The numbers of days offered.
 const DAYS: [u16; 4] = [3, ecad_engine::copies::DAYS, 14, 30];
 
@@ -84,4 +88,41 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
             note(ui, tr!("settings.projects.folder_note"));
         },
     );
+    ui.add_space(ecad_widgets::tokens::space::L);
+    card(ui, tr!("panels.update_3d.link"), |_| {}, |ui| link(t, ui));
+}
+
+/// What was done about another folder for the 3D link since ECAD started.
+#[derive(Clone, Default)]
+struct LinkSaid {
+    changed: bool,
+    to_make: bool,
+    error: Option<String>,
+}
+
+/// The folder for the 3D link. Another one is used at once, and the 3D program has to be told of it.
+fn link(t: &mut App, ui: &mut egui::Ui) {
+    let own = t.own_link_folder().map(|f| f.root().display().to_string()).unwrap_or_default();
+    note(ui, tr!("settings.projects.link_note"));
+    let before = t.shell.state.link_folder.clone();
+    let back = (tr!("settings.projects.use_own_folder"), OWN_LINK_FOLDER);
+    folder(ui, tr!("devices.renumber_dialog.folder"), &mut t.shell.state.link_folder, &own, LINK_FOLDER, back);
+    let id = egui::Id::unique("ecad.settings.link-folder");
+    let mut said: LinkSaid = ui.data(|d| d.get_temp(id)).unwrap_or_default();
+    if t.shell.state.link_folder != before {
+        t.use_link_folder();
+        said = LinkSaid { changed: true, to_make: true, error: None };
+    }
+    // Made once it is chosen, so that it can be approved; not for each letter while a path is typed.
+    if said.to_make && ui.memory(|m| m.focused().is_none()) {
+        said.to_make = false;
+        said.error = t.files.exchange.as_ref().and_then(|f| f.ensure().err()).map(|e| e.to_string());
+    }
+    if let Some(why) = &said.error {
+        ecad_widgets::prim::note(ui, &tr!("panels.three_d.folder_cannot_be_written", why = why.clone()), ecad_widgets::prim::Tone::Error);
+    }
+    if said.changed {
+        ecad_widgets::prim::note(ui, tr!("settings.projects.link_approve"), ecad_widgets::prim::Tone::Warning);
+    }
+    ui.data_mut(|d| d.insert_temp(id, said));
 }

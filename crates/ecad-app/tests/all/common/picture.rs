@@ -154,6 +154,21 @@ pub(crate) fn save_shot(h: &H, deltas: &Deltas, name: &str) {
     }
 }
 
+/// Keep what is shown as `name-dark.png` and `name-light.png`, if this run keeps pictures.
+pub(crate) fn save_both(h: &mut H, deltas: &Deltas, name: &str) {
+    if shots().is_none() {
+        return;
+    }
+    let was = h.state().shell.state.theme;
+    for (theme, end) in [(ecad_widgets::Theme::LIGHT, "light"), (ecad_widgets::Theme::DARK, "dark")] {
+        h.state_mut().shell.state.theme = ecad_app::shell::theme::Choice::One(theme);
+        h.run_steps(3);
+        save_shot(h, deltas, &format!("{name}-{end}.png"));
+    }
+    h.state_mut().shell.state.theme = was;
+    h.run_steps(3);
+}
+
 /// The colour painted at `at`.
 pub(crate) fn pixel(img: &egui::ColorImage, at: Pos2) -> egui::Color32 {
     let (x, y) = (at.x.round() as usize, at.y.round() as usize);

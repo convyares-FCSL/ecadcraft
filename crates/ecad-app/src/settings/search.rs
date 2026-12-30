@@ -52,9 +52,8 @@ fn own_rows() -> Vec<Found> {
             (Section::Project, tr!("settings.project.location")),
             (Section::Project, tr!("settings.project.other_properties")),
             (Section::Look, tr!("settings.appearance.interface_language")),
-            (Section::Look, tr!("settings.display.theme")),
-            (Section::Look, tr!("settings.display.default_light")),
-            (Section::Look, tr!("settings.display.default_dark")),
+            (Section::Look, tr!("settings.look.use_now")),
+            (Section::Look, tr!("settings.look.themes")),
             (Section::Look, tr!("settings.appearance.long_lists")),
             (Section::Look, tr!("settings.appearance.auto_collapse")),
             (Section::Drawing, tr!("settings.line.up_to")),
@@ -62,6 +61,7 @@ fn own_rows() -> Vec<Found> {
             (Section::Folders, tr!("shell.home.new_projects")),
             (Section::Folders, tr!("settings.projects.daily_copies")),
             (Section::Folders, tr!("settings.projects.days_kept")),
+            (Section::Folders, tr!("panels.update_3d.link")),
         ]
         .map(|(section, label)| Found::on(section, label)),
     );

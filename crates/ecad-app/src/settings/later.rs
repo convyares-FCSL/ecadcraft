@@ -1,4 +1,5 @@
-//! Settings ▸ Keys: every key the shell reads, with its chords, and the buttons that change them.
+//! Settings ▸ Keys: every key the shell reads, with its chords, and the buttons that change them
+//! or give all of them their defaults again.
 //!
 //! The list is [`crate::shell::keymap::TABLE`], grouped; a person's change is kept as a program setting for this
 //! computer (`keys.json` in the settings folder, which can also be edited by hand) and takes effect at once. A
@@ -32,6 +33,15 @@ fn capture_id() -> egui::Id {
 fn said_id() -> egui::Id {
     egui::Id::unique("ecad.settings.keys.said")
 }
+
+/// The keys as they were before all were restored, until one is changed again.
+fn before_id() -> egui::Id {
+    egui::Id::unique("ecad.settings.keys.before")
+}
+
+/// The buttons that restore every key and that take it back.
+const RESTORE: &str = "ecad.settings.keys.restore";
+const TAKE_BACK: &str = "ecad.settings.keys.take-back";
 
 /// Whether a key is being waited for (Esc then cancels it, and does not leave Settings).
 pub(crate) fn capturing(ctx: &egui::Context) -> bool {
@@ -131,6 +141,7 @@ pub(crate) fn shortcuts(ui: &mut egui::Ui) {
     let ctx = ui.ctx().clone();
     let mut cap: Option<Capture> = ctx.data(|d| d.get_temp::<Option<Capture>>(capture_id())).flatten();
     let mut said: String = ctx.data(|d| d.get_temp::<String>(said_id())).unwrap_or_default();
+    let mut before: Option<keymap::Keymap> = ctx.data(|d| d.get_temp::<Option<keymap::Keymap>>(before_id())).flatten();
     let settings = crate::shell::host::host().settings.clone();
     if let Some(c) = cap.clone() {
         match pressed(&ctx) {
@@ -142,12 +153,32 @@ pub(crate) fn shortcuts(ui: &mut egui::Ui) {
                     chords.push(chord);
                 }
                 said = told(keymap::change(&settings, c.id, Some(chords)));
+                before = None;
                 cap = None;
             }
         }
     }
     let mut reset: Option<&'static str> = None;
     let mut start: Option<Capture> = None;
+    let mut all = None;
+    ui.horizontal(|ui| {
+        let restore = Button::new(tr!("settings.keys.restore_page")).small();
+        let own = keymap::with(keymap::Keymap::is_any_changed);
+        let r = ui.add(if own { restore } else { restore.disabled(tr!("settings.keys.all_are_defaults")) });
+        ecad_widgets::prim::author_id(&r, RESTORE);
+        if own && r.clicked() {
+            all = Some(keymap::Keymap::default());
+        }
+        if let Some(was) = &before {
+            ui.label(egui::RichText::new(tr!("settings.keys.restored")).small().color(ecad_widgets::color(ecad_widgets::SHELL.text_3)));
+            let r = ui.add(Button::new(tr!("commands.actions.undo")).kind(Kind::Quiet).small());
+            ecad_widgets::prim::author_id(&r, TAKE_BACK);
+            if r.clicked() {
+                all = Some(was.clone());
+            }
+        }
+    });
+    ui.add_space(space::M);
     card(
         ui,
         tr!("settings.later.keys"),
@@ -230,6 +261,12 @@ pub(crate) fn shortcuts(ui: &mut egui::Ui) {
     );
     if let Some(id) = reset {
         said = told(keymap::change(&settings, id, None));
+        before = None;
+    }
+    if let Some(km) = all {
+        before = before.is_none().then(|| keymap::with(keymap::Keymap::clone));
+        said = told(keymap::replace(&settings, km));
+        cap = None;
     }
     if start.is_some() {
         cap = start;
@@ -238,6 +275,7 @@ pub(crate) fn shortcuts(ui: &mut egui::Ui) {
     ctx.data_mut(|d| {
         d.insert_temp(capture_id(), cap);
         d.insert_temp(said_id(), said);
+        d.insert_temp(before_id(), before);
     });
 }
 

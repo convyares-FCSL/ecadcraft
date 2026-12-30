@@ -420,7 +420,7 @@ columns: see [Reports](reports.md#device-list-terminal-list-and-io-list).
 
 An instrument list or a motor list kept in Excel comes in as devices, before anything is drawn.
 
-1. **File ▸ Import a list…**, or **Import** on the ribbon of **Devices ▸ Devices**. **Choose…** the `.csv` or `.xlsx`; a
+1. **Import** on the ribbon of **Devices ▸ Devices**. **Choose…** the `.csv` or `.xlsx`; a
    workbook with several sheets asks which.
 2. **Look at the columns.** Each is matched to a field by its heading, in English, German or French, with its first value
    beside it. Change any of them; a column that is **Not used** goes nowhere.

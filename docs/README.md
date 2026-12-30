@@ -21,7 +21,7 @@ work put off, each with a number. Its page lists them all with their status. Whe
 - [The panels](user/panels.md): what each panel beside the page shows, and how to move, pin and fold them.
 - [Drawing](user/drawing.md): the tool strip, the wheel, picking, the keys, the canvas and the command line.
 - [Projects](user/projects.md): new, open, Save As, locks, read-only files and project settings.
-- [What's new](user/whats-new/README.md): one file per feature of the release being built, shown on Home ▸ What's new.
+- [What's new](user/whats-new/README.md): one file per feature, by release, shown on Home ▸ What's new.
 - [Saving](user/saving.md): how work is kept, and the ways back to an earlier state.
 - [Recovery](user/recovery.md): what the next open puts back after a crash.
 - [Pages](user/pages.md): page types, folders, numbering, front pages, frames and title blocks.
@@ -99,7 +99,7 @@ work put off, each with a number. Its page lists them all with their status. Whe
   [numbering](design/numbering.md),
   [object model](design/object-model.md), [panel labels](design/panel-labels.md),
   [a panel from 3D](design/panel-from-3d.md), [side views of a cabinet](design/panel-side-views.md),
-  [comb busbars, shapes and types on a panel](design/panel-items.md), [PLC](design/plc.md),
+  [comb busbars, shapes and types on a panel](design/panel-items.md), [PLC](design/plc.md), [the link to a PLC](design/plc-link.md),
   [references](design/references.md), [what a device does in a circuit](design/behaviour.md), [tests kept in the project](design/kept-tests.md), [saving](design/saving.md), [styles](design/styles.md),
   [terminal strips](design/terminal-strips.md), [UI](design/ui.md), [views](design/views.md),
   [wires and potentials](design/wires.md).

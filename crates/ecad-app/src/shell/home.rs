@@ -7,31 +7,38 @@
 //! - Side list: **New project**, **Open project…**; the views **Recent**, **Samples**, **What's new** and **Help**; at the
 //!   foot Settings, Report a problem and About ECAD, and the standard a new project starts on.
 //! - Recent ([`list`]): the projects worked on here, with the picked one beside them.
+//! - About ECAD ([`about`]): what is installed, with **Copy details**, links and licences.
+//! - What's new ([`news`]): what changed, release by release.
 //! - Samples ([`samples`]): the projects that came with ECAD, to look round in or to start from.
 //!
 //! New project asks a name and a folder first ([`new_project`]). The list is app state
 //! ([`crate::shell::state::Views::recent`]), never part of a project file; what stands behind it is in
 //! [`crate::shell::recents`].
 
+mod about;
 mod list;
 pub(crate) use list::when_words;
 mod new_project;
+mod news;
+mod rename;
 mod samples;
 
 use std::path::PathBuf;
 
 use ecad_engine::samples::{ListError, Sample};
 use ecad_text_macros::tr;
-use ecad_widgets::control::{self, TextEntry};
+use ecad_widgets::control::TextEntry;
 use ecad_widgets::prim;
 use ecad_widgets::tokens::{Icon, line, radius, size, space, ui_type};
 use eframe::egui::{self, Rect, Sense, Stroke, StrokeKind, pos2, vec2};
 
 pub(crate) use new_project::new_dialog;
+pub(crate) use rename::rename_dialog;
 
 use crate::pages::preview::Preview;
 use crate::pages::project_panel::Action;
 use crate::shell::app::{AfterClose, App, NewProject};
+use crate::shell::recents::OpensAt;
 use crate::shell::{bar, title_bar};
 
 /// The floating panel: the part of the room under the title bar it takes, its largest size, its
@@ -51,11 +58,25 @@ pub const NEW_FOLDER: &str = "ecad.home.new.folder";
 /// New project's standard choice, and the project whose standard it copies.
 pub const NEW_STANDARD: &str = "ecad.home.new.standard";
 pub const NEW_STANDARD_FROM: &str = "ecad.home.new.standard_from";
+/// New project's language of the drawings, and **More**.
+pub const NEW_LANGUAGE: &str = "ecad.home.new.language";
+pub const NEW_MORE: &str = "ecad.home.new.more";
+/// Before the word of one of [`NewFacts`]' fields: its box in New project.
+pub const NEW_FACT: &str = "ecad.home.new.fact.";
 /// What is done with a project on the list, and before a path the row it is in and its star.
 pub const OPEN_PROJECT: &str = "ecad.home.open";
 pub const AT_CHECKS: &str = "ecad.home.checks";
 pub const SHOW_FOLDER: &str = "ecad.home.folder";
 pub const TAKE_OFF: &str = "ecad.home.take_off";
+pub const RENAME: &str = "ecad.home.rename";
+pub const PROPERTIES: &str = "ecad.home.properties";
+/// Take the projects whose files are not there off the list.
+pub const TIDY: &str = "ecad.home.tidy";
+/// Before one of the ids above, the same in the menu of a project's row.
+pub const MENU: &str = "ecad.home.menu.";
+/// Rename's name and its button.
+pub const RENAME_NAME: &str = "ecad.home.rename.name";
+pub const RENAME_DO: &str = "ecad.home.rename.do";
 pub const FIND_FILE: &str = "ecad.home.find";
 pub const DAILY_COPY: &str = "ecad.home.copy";
 pub const ROW: &str = "ecad.home.row.";
@@ -79,6 +100,8 @@ pub struct Home {
     pub open: bool,
     /// The New project dialog, while open.
     pub new: Option<NewDraft>,
+    /// The Rename dialog, while open.
+    pub(crate) rename: Option<rename::Draft>,
     /// The picture of the open project's page.
     picture: Option<(ecad_model::PageId, Preview)>,
     /// The samples there are, looked up once per showing.
@@ -91,14 +114,14 @@ pub struct Home {
     pub guides: String,
     /// The path of the project picked in the list; `None` is the open project, else the newest.
     pub selected: Option<String>,
-    /// The guide Help shows, by its place in [`crate::shell::help::GUIDES`].
-    pub guide: usize,
-    /// The check, or group of checks, picked in Help's list: the guide shown is the one it is in.
-    pub topic: Option<crate::shell::help::Topic>,
     /// ECAD was updated and its What's new has not been read or closed: Home says so.
     pub updated: bool,
-    /// Where the guide is read, and the way back from its links.
+    /// The page of Help that is read, and the way back.
     pub(crate) reading: crate::shell::help::Reading,
+    /// What is open in What's new.
+    news: news::News,
+    /// The licences open in About ECAD.
+    about: about::About,
 }
 
 /// What Home's body shows.
@@ -107,7 +130,7 @@ pub enum View {
     #[default]
     Recent,
     Samples,
-    /// What changed in this release.
+    /// What changed, by release.
     WhatsNew,
     /// Help: the guides, read here.
     Learn,
@@ -129,7 +152,32 @@ pub struct NewDraft {
     pub standard_from: String,
     /// The sample it starts from, which has its standard with it.
     pub sample: Option<Sample>,
+    /// What its title block says of it.
+    pub facts: NewFacts,
+    /// The language its drawings print in; `None` is the one of the standard or the sample it starts from.
+    pub language: Option<ecad_model::Language>,
+    /// **More** is open.
+    pub more: bool,
     focused: bool,
+}
+
+/// What New project may be told of the project for its title block. A blank one is left as it is.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct NewFacts {
+    pub project_number: String,
+    pub customer: String,
+    pub site: String,
+    pub company: String,
+    pub drawing_number: String,
+    /// Who draws its first revision.
+    pub drawn: String,
+}
+
+impl NewFacts {
+    /// Whether none is given.
+    pub(crate) fn is_blank(&self) -> bool {
+        [&self.project_number, &self.customer, &self.site, &self.company, &self.drawing_number, &self.drawn].iter().all(|t| t.trim().is_empty())
+    }
 }
 
 /// The standard a new project starts on.
@@ -149,7 +197,7 @@ enum Do {
     /// The banner after an update was read or closed.
     NewsSeen,
     /// Create the project New project asked for.
-    Create(NewDraft),
+    Create(Box<NewDraft>),
     CancelNew,
     Open,
     OpenFile(String),
@@ -161,7 +209,15 @@ enum Do {
     /// Go back to the open project, to its page or to its checks.
     CarryOn,
     OwnChecks,
-    OpenAtChecks(String),
+    /// Show the open project at its properties, or open the one at the path there.
+    OwnProperties,
+    OpenAt(String, OpensAt),
+    /// Ask for another name of the project at the path, give it, or leave it.
+    AskRename(String),
+    Rename,
+    CancelRename,
+    /// Look for the projects whose files are not there.
+    Tidy(egui::Context),
     ShowFolder(String),
     Star(String, bool),
     TakeOff(String),
@@ -174,6 +230,8 @@ enum Do {
     LookRound(Sample),
     UseSample(Sample),
     QuickStart,
+    /// Open what a link in What's new goes to.
+    Follow(String),
 }
 
 impl App {
@@ -196,7 +254,7 @@ impl App {
     /// New project's **Create**: the project the dialog asks for is made (the open one closed first).
     pub fn create_new_project(&mut self) {
         if let Some(d) = self.shell.home.new.clone() {
-            self.home_do(Do::Create(d));
+            self.home_do(Do::Create(Box::new(d)));
         }
     }
 
@@ -215,6 +273,9 @@ impl App {
             standard: StartStandard::Iec,
             standard_from: String::new(),
             sample,
+            facts: NewFacts::default(),
+            language: None,
+            more: false,
             focused: false,
         });
     }
@@ -241,6 +302,8 @@ impl App {
                     folder: d.folder.trim().to_string(),
                     standard: standard.filter(|_| d.sample.is_none()),
                     sample: d.sample.map(|s| s.path),
+                    facts: d.facts,
+                    language: d.language,
                 });
                 self.close_then(AfterClose::New);
             }
@@ -265,7 +328,21 @@ impl App {
                 self.shell.home.open = false;
                 self.show_checks();
             }
-            Do::OpenAtChecks(path) => self.open_at_checks(path),
+            Do::OwnProperties => {
+                self.shell.home.open = false;
+                self.show_at(OpensAt::Properties);
+            }
+            Do::OpenAt(path, at) => self.open_at(path, at),
+            Do::AskRename(path) => self.shell.home.rename = Some(rename::Draft::of(path)),
+            Do::Rename => {
+                let Some(mut d) = self.shell.home.rename.take() else { return };
+                if let Err(why) = self.rename_project(&d.path, &d.name) {
+                    d.refused = Some(why.to_string());
+                    self.shell.home.rename = Some(d);
+                }
+            }
+            Do::CancelRename => self.shell.home.rename = None,
+            Do::Tidy(ctx) => self.tidy_list(&ctx),
             Do::ShowFolder(path) => {
                 if let Some(folder) = std::path::Path::new(&path).parent()
                     && let Err(e) = crate::history::release_dialog::open_folder(folder)
@@ -287,6 +364,8 @@ impl App {
             }
             Do::UseSample(sample) => self.ask_new(sample.name.clone(), Some(sample)),
             Do::QuickStart => self.open_quick_start(),
+            // Followed where the window's context is at hand.
+            Do::Follow(_) => {}
         }
     }
 
@@ -366,15 +445,18 @@ pub(crate) fn show(t: &mut App, ctx: &egui::Context, under: Rect) {
             view => {
                 egui::ScrollArea::vertical().auto_shrink([false, false]).show(&mut page, |ui| match view {
                     View::Samples => samples::view(t, ui, &mut todo),
-                    View::WhatsNew => whats_new_view(ui),
-                    View::About => about_view(t, ui),
+                    View::WhatsNew => todo.extend(news::view(ui, &mut t.shell.home.news).map(Do::Follow)),
+                    View::About => about::view(t, ui),
                     View::Recent | View::Learn => {}
                 });
             }
         }
     });
     for d in todo {
-        t.home_do(d);
+        match d {
+            Do::Follow(link) => t.follow_help(ctx, crate::shell::whats_new::FROM, &link),
+            d => t.home_do(d),
+        }
     }
 }
 
@@ -490,75 +572,6 @@ fn side_list(t: &mut App, ui: &mut egui::Ui, rect: Rect, todo: &mut Vec<Do>) {
 /// A line of text in the content, read by screen readers.
 fn words(ui: &mut egui::Ui, text: &str, style: ui_type::TypeStyle, ink: ecad_model::palette::Color) {
     ui.label(egui::RichText::new(text).font(bar::font(ui, style)).color(ecad_widgets::color(ink)));
-}
-
-/// One change: a bullet and its sentence, wrapped.
-fn change(ui: &mut egui::Ui, text: &str) {
-    let s = ecad_widgets::SHELL;
-    ui.horizontal_top(|ui| {
-        words(ui, "\u{2022}", ui_type::BODY, s.text_3);
-        ui.add(egui::Label::new(egui::RichText::new(text).font(bar::font(ui, ui_type::BODY)).color(ecad_widgets::color(s.text))).wrap());
-    });
-}
-
-/// The What's new view: this release's changes, area by area.
-fn whats_new_view(ui: &mut egui::Ui) {
-    let s = ecad_widgets::SHELL;
-    ui.spacing_mut().item_spacing.y = space::XS;
-    ui.add_space(space::L);
-    words(ui, &tr!("shell.home.whats_new_in", release = crate::shell::whats_new::release().to_string()), ui_type::CAPTION, s.text_2);
-    let areas = crate::shell::whats_new::areas();
-    if areas.is_empty() {
-        ui.add_space(space::XS);
-        words(ui, tr!("shell.home.nothing_new_yet"), ui_type::BODY, s.text_2);
-    }
-    for a in areas {
-        ui.add_space(space::L);
-        if !a.name.is_empty() {
-            words(ui, &a.name, ui_type::OBJECT, s.text);
-        }
-        for c in &a.changes {
-            change(ui, c);
-        }
-    }
-    ui.add_space(space::XL);
-}
-
-/// The icon behind About: the widest it is, the room at the left it leaves to the words, and how strongly it shows
-/// on a dark ground and on a light one.
-const ABOUT_ICON: f32 = 720.0;
-const ABOUT_WORDS: f32 = 420.0;
-const ABOUT_STRENGTH: [f32; 2] = [0.18, 0.12];
-
-/// The About view: the version, the language shown and where projects are kept.
-fn about_view(t: &mut App, ui: &mut egui::Ui) {
-    let s = ecad_widgets::SHELL;
-    // The icon, large and faint, behind the right of the view.
-    let room = ui.available_rect_before_wrap();
-    let side = (room.width() - ABOUT_WORDS).min(room.height()).clamp(0.0, ABOUT_ICON);
-    crate::shell::brand::large(
-        ui,
-        Rect::from_min_size(pos2(room.right() - side, room.top()), vec2(side, side)),
-        ABOUT_STRENGTH[usize::from(!s.dark)],
-    );
-    ui.add_space(space::L);
-    words(ui, tr!("shell.home.about"), ui_type::CAPTION, s.text_2);
-    ui.add_space(space::XS);
-    words(ui, "ECAD", ui_type::OBJECT, s.text);
-    words(ui, tr!("shell.home.about_what"), ui_type::BODY, s.text_2);
-    ui.add_space(space::L);
-    let language =
-        crate::languages::Language::parse(crate::text::current()).and_then(crate::languages::Language::native_name).unwrap_or(crate::text::current());
-    let folder = t.in_default_folder("");
-    let version = crate::shell::title_bar::build_line();
-    for (name, value) in [
-        (tr!("publish.version"), version.as_str()),
-        (tr!("settings.appearance.language"), language),
-        (tr!("library.browser.standard"), tr!("shell.home.standard_iec")),
-        (tr!("shell.home.projects_folder"), folder.as_str()),
-    ] {
-        control::row(ui, name, |ui| words(ui, value, ui_type::BODY, s.text));
-    }
 }
 
 /// After an update, until it is pressed: the release ECAD is now, the way to its changes and a cross.

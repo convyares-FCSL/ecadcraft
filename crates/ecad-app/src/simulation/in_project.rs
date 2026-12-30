@@ -176,14 +176,18 @@ impl App {
         editor.open = editor.open.min(editor.tests.len().saturating_sub(1));
     }
 
-    /// Does `edit` to the project: while the circuit is tried that begins again after it.
+    /// Does `edit` to the project: while the circuit is tried that begins again after it, live with the PLC where it was.
     pub(super) fn edit_beside_trial<T>(&mut self, edit: impl FnOnce(&mut App) -> T) -> T {
         let (is_on, is_running) = (self.simulation.is_on, self.simulation.now.is_running);
+        let was_live = self.is_plc_live();
         if is_on {
             self.stop_simulation();
         }
         let done = edit(self);
         if is_on {
+            if was_live {
+                self.want_plc();
+            }
             self.start_simulation(is_running);
         }
         done

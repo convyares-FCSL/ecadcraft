@@ -706,6 +706,8 @@ fn tool_button(t: &mut App, ui: &mut egui::Ui, r: Rect, b: &Button, one_row: boo
     let key = key_text(b);
     let w = widget(b, key.as_deref(), one_row).enabled(can.is_ok()).on(on);
     let mut name = w.name();
+    let label = t.simulation_label(b.run);
+    let w = label.as_deref().map_or(w, |label| ecad_widgets::ribbon::RibbonButton::new(b.icon, label).one_row(one_row).on(on));
     let resp = w.show_at(ui, r, egui::Id::unique(("ecad.ribbon.button", b.label, b.run_key())));
     if let Some(does) = does(t, b.run) {
         name = format!("{name}\n{does}");
@@ -1135,6 +1137,7 @@ impl App {
             ShellRun::Publish(crate::commands::ribbon::PublishRun::ChangedOnly) => need(open)
                 .and_then(|()| if self.issued_revisions().is_empty() { Err(Greyed::from(tr!("shell.compare.nothing_issued"))) } else { Ok(()) }),
             ShellRun::Publish(crate::commands::ribbon::PublishRun::Release | crate::commands::ribbon::PublishRun::Print) => need(open),
+            ShellRun::Publish(crate::commands::ribbon::PublishRun::ExportLabels) => need(open).and_then(|()| self.labels_can_export()),
             ShellRun::Publish(crate::commands::ribbon::PublishRun::ExportPdf) => need(open).and_then(|()| self.publish_can_export(false)),
             ShellRun::Publish(crate::commands::ribbon::PublishRun::ExportDxf) => need(open).and_then(|()| self.publish_can_export(true)),
             ShellRun::Plc(p) => need(open).and_then(|()| match p {
@@ -1290,6 +1293,7 @@ impl App {
                 ShellRun::Publish(crate::commands::ribbon::PublishRun::TickAll) => self.publish.select_all(),
                 ShellRun::Publish(crate::commands::ribbon::PublishRun::ChangedOnly) => self.publish_tick_changed(),
                 ShellRun::Publish(crate::commands::ribbon::PublishRun::Release) => self.open_release(None),
+                ShellRun::Publish(crate::commands::ribbon::PublishRun::ExportLabels) => self.export_labels(),
                 ShellRun::Publish(crate::commands::ribbon::PublishRun::ExportPdf) => self.publish_export(false),
                 ShellRun::Publish(crate::commands::ribbon::PublishRun::ExportDxf) => self.publish_export(true),
                 ShellRun::Publish(crate::commands::ribbon::PublishRun::Print) => self.open_print(crate::publish::to_printer::What::Ticked),
@@ -1410,9 +1414,12 @@ fn groups_now(t: &mut App) -> &'static [Group] {
     let (workspace, tab) = (t.shell.state.workspace, t.shell.state.tab());
     let reports = t.dialogs.reports.as_ref();
     match (workspace, tab) {
+        (Workspace::Simulation, Tab::Live) if t.is_plc_connected() => ribbon::LIVE_JOINED,
         (Workspace::Simulation, Tab::Manage) => match t.simulation.manage.part {
             Part::Tests => ribbon::groups(workspace, tab, PageType::default()),
             Part::Results => ribbon::MANAGE_RESULTS,
+            Part::Plc if t.is_plc_connected() => ribbon::MANAGE_PLC_JOINED,
+            Part::Plc => ribbon::MANAGE_PLC,
             Part::Settings => ribbon::MANAGE_SETTINGS,
         },
         (Workspace::Wiring, Tab::Wires) if reports.is_some_and(|r| r.wires.pages.any()) => ribbon::WIRES_ON_PAGE,
@@ -1515,7 +1522,13 @@ mod tests {
                 tabs.push((format!("{name} on a page"), groups));
             }
             tabs.push(("A built-in title block".to_string(), ribbon::TITLE_BLOCK_BUILT_IN));
-            for (name, groups) in [("Results", ribbon::MANAGE_RESULTS), ("Settings", ribbon::MANAGE_SETTINGS)] {
+            for (name, groups) in [
+                ("Live, joined", ribbon::LIVE_JOINED),
+                ("Results", ribbon::MANAGE_RESULTS),
+                ("PLC", ribbon::MANAGE_PLC),
+                ("PLC, joined", ribbon::MANAGE_PLC_JOINED),
+                ("Settings", ribbon::MANAGE_SETTINGS),
+            ] {
                 tabs.push((format!("Simulation {name}"), groups));
             }
             let sizes = [(Language::English, 1600.0), (Language::English, 1920.0), (Language::French, 1920.0), (Language::German, 1920.0)];

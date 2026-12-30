@@ -82,6 +82,8 @@ pub enum NameBoxKind {
     PanelSize(ecad_model::PanelItemId, &'static str),
     /// `setprop` of this reference with the typed name.
     ReferenceName(ecad_model::AidId),
+    /// Release ▸ Revisions: a new column of the typed name, or another name for this one of the table.
+    RevisionColumn(Option<ecad_widgets::table::ColumnId>),
 }
 
 /// The small name box opened by Rename Page and the wheel's edits of one text: prefilled, OK or Enter runs one command (one transaction,
@@ -260,8 +262,8 @@ pub struct Files {
     pub(crate) keep_open: Option<bool>,
     /// The home folder that `~` in typed paths stands for ([`crate::shell::host::Host::home`] by default).
     pub home: Option<PathBuf>,
-    /// The exchange folder of the link to a 3D program: the program installs the one in the home folder; by default none, and
-    /// Panels ▸ 3D says so.
+    /// The exchange folder of the link to a 3D program: the one chosen in Settings, else the one in the home folder
+    /// ([`App::use_link_folder`]); none until the program asks for it, and Panels ▸ 3D says so.
     pub exchange: Option<ecad_engine::underlay::exchange_folder::Folder>,
     /// The `.ecadproj` files in a folder ([`crate::shell::host::Host::list_projects`] by default).
     pub list_projects: fn(&std::path::Path) -> Vec<String>,
@@ -339,6 +341,9 @@ pub(crate) struct NewProject {
     pub(crate) standard: Option<String>,
     /// The sample it starts from.
     pub(crate) sample: Option<PathBuf>,
+    /// What its title block says of it, and the language its drawings print in when it is not the standard's or the sample's.
+    pub(crate) facts: crate::shell::home::NewFacts,
+    pub(crate) language: Option<ecad_model::Language>,
 }
 
 /// What follows the close that New or Open started.
@@ -352,6 +357,8 @@ pub enum AfterClose {
     Sample,
     /// Open the kept work of a project that never had a file: its journal in the settings folder.
     Unfiled(PathBuf),
+    /// Call the project in the file `path` `name`, and open it again.
+    Rename { path: String, name: String },
 }
 
 /// The ECAD command field.
@@ -485,8 +492,6 @@ pub struct Dialogs {
     pub find_text: Option<crate::pages::find_text::FindText>,
     /// The Print window, when open.
     pub print: Option<crate::publish::to_printer::PrintDialog>,
-    /// The Labels dialog, when open.
-    pub labels: Option<crate::reports::labels::LabelsDialog>,
     /// The Save as Excel dialog, when open.
     pub excel: Option<crate::lists::excel_dialog::ExcelDialog>,
     /// The Import a list dialog, when open.
@@ -674,7 +679,6 @@ impl App {
                 take_off: None,
                 find_text: None,
                 print: None,
-                labels: None,
                 excel: None,
                 import_list: None,
                 add_page: None,
@@ -837,6 +841,7 @@ impl App {
         self.autosave(ctx);
         self.follow_copy();
         self.go_on_leaving(ctx);
+        self.plc_goes_on_closing(ctx);
         if let Some(words) = self.files.say.take() {
             crate::shell::status_bar::say(ctx, &words);
         }
@@ -845,7 +850,8 @@ impl App {
         }
         // The UI runtime keeps the close request out of egui's input and asks here: the app's quit (the project
         // closes with its window) decides whether the window waits.
-        embed::logic(ctx, || if self.leave(Leaving::Window) || self.request_quit() { CloseDecision::Hold } else { CloseDecision::Close });
+        let mut holds = || self.leave(Leaving::Window) || self.request_quit() || self.plc_holds_the_close();
+        embed::logic(ctx, || if holds() { CloseDecision::Hold } else { CloseDecision::Close });
     }
 
     /// Files dropped on the window are taken before the page view's frame, which would open a drawing in place of the
@@ -886,6 +892,7 @@ impl App {
         self.ecad_style(ui.ctx());
         self.sync_branch();
         self.dialogs(ui.ctx());
+        self.plc_closing_dialog(ui.ctx());
         self.wheel_escape(ui.ctx());
         self.take_drops(ui.ctx());
         self.sync_title(&ui.ctx().clone());
@@ -907,7 +914,6 @@ impl App {
         self.delete_enclosure_window(ui.ctx());
         self.sure_window(ui.ctx());
         self.import_list_window(ui.ctx());
-        self.labels_window(ui.ctx());
         self.print_to_paper_window(ui.ctx());
         self.excel_window(ui.ctx());
         self.add_page_window(ui.ctx());
@@ -967,6 +973,7 @@ impl App {
         }
         // Lets go of the file as closing the project does. The window has asked already when that would lose work.
         self.close_project();
+        self.wait_for_plc();
         self.settle_pictures();
         self.settle_results();
         self.agent.shut_down();

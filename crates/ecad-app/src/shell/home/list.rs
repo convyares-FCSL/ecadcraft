@@ -5,6 +5,8 @@
 //! - A click picks a row, a double click opens it. Nothing picked is the open project, else the one worked on last.
 //! - Only the rows on screen have their picture read and their file looked at ([`crate::shell::recents`]).
 //! - Work that did not get into its file is said in a strip over the list, with the way to open it.
+//! - A row has its project number, its customer and its latest revision as they were when the project was last open here; a
+//!   right-click on it has what the card has.
 //! - A file that is not there stays on the list: **Find the file**, a daily copy, or off the list.
 
 use ecad_engine::recents::looks::{Found, Work};
@@ -17,13 +19,13 @@ use ecad_widgets::tokens::{Icon, line, radius, size, space, ui_type, ui_type::Ty
 use eframe::egui::{self, Color32, Rect, Sense, Stroke, StrokeKind, pos2, vec2};
 
 use super::{
-    AT_CHECKS, DAILY_COPY, Do, FIND_FILE, OPEN_PROJECT, PUT_BACK, PUT_BACK_OPEN, ROW, SHOW_FOLDER, STAR, STEP_H, Step, TAKE_OFF, UNFILED,
-    UNFILED_CLOSE, UNFILED_LET_GO, UNFILED_OPEN, checks_words, folder_of, next_step, updated_banner, words,
+    AT_CHECKS, DAILY_COPY, Do, FIND_FILE, MENU, OPEN_PROJECT, PROPERTIES, PUT_BACK, PUT_BACK_OPEN, RENAME, ROW, SHOW_FOLDER, STAR, STEP_H, Step,
+    TAKE_OFF, TIDY, UNFILED, UNFILED_CLOSE, UNFILED_LET_GO, UNFILED_OPEN, checks_words, folder_of, next_step, updated_banner, words,
 };
 use crate::pages::preview::Preview;
 use crate::shell::app::App;
 use crate::shell::bar;
-use crate::shell::recents::SMALL_W;
+use crate::shell::recents::{OpensAt, SMALL_W};
 use crate::shell::state::Recent;
 use crate::shell::title_bar;
 
@@ -33,6 +35,12 @@ const HEAD_H: f32 = ui_type::CAPTION.line + space::S;
 const ROW_H: f32 = 60.0;
 const SMALL: egui::Vec2 = vec2(SMALL_W, 48.0);
 const STAR_W: f32 = 44.0;
+/// The room of a row's columns: its project number and customer, its revision, and when it was worked on; and the least its name
+/// keeps beside them.
+const NUMBER_W: f32 = 170.0;
+const REVISION_W: f32 = 90.0;
+const WHEN_W: f32 = 135.0;
+const LEAST_NAME: f32 = 170.0;
 /// The picked project's card: its part of the width and the least and most of it, and its largest height.
 const CARD_PART: f32 = 0.371;
 const CARD_W: [f32; 2] = [340.0, 520.0];
@@ -96,6 +104,51 @@ pub(crate) fn when_words(ms: u64) -> String {
     }
 }
 
+/// `Rev 2`, or that none was issued; nothing when that is not known.
+fn revision_words(r: &Recent) -> String {
+    match r.revision.as_deref() {
+        None => String::new(),
+        Some("") => tr!("shell.home.no_revision").to_string(),
+        Some(rev) => tr!("pages.page_preview.rev_rev", rev = rev.to_string()),
+    }
+}
+
+/// The words that are there, with a dot between them.
+fn dotted(words: &[&str]) -> String {
+    words.iter().filter(|w| !w.is_empty()).copied().collect::<Vec<_>>().join(" \u{b7} ")
+}
+
+/// The right-click menu of the project `r`, open or `gone`.
+fn menu(ui: &mut egui::Ui, r: &Recent, is_open: bool, gone: bool, todo: &mut Vec<Do>) {
+    let mut item = |ui: &mut egui::Ui, id: &str, label: &str, off: Option<&str>, act: &dyn Fn(String) -> Do| {
+        let mut b = ui.add_enabled(off.is_none(), egui::Button::new(label));
+        prim::author_id(&b, &format!("{MENU}{id}"));
+        if let Some(why) = off {
+            b = b.on_disabled_hover_text(why);
+        }
+        if b.clicked() {
+            todo.push(act(r.path.clone()));
+            ui.close();
+        }
+    };
+    if gone {
+        item(ui, FIND_FILE, tr!("shell.home.find_file"), None, &Do::FindFile);
+    } else {
+        item(ui, OPEN_PROJECT, tr!("shell.home.carry_on"), None, &|p| if is_open { Do::CarryOn } else { Do::OpenFile(p) });
+        ui.separator();
+        item(ui, RENAME, tr!("devices.panel.rename"), None, &Do::AskRename);
+        item(ui, PROPERTIES, tr!("shell.home.properties"), None, &|p| properties(is_open, p));
+        item(ui, SHOW_FOLDER, tr!("shell.home.show_in_folder"), None, &Do::ShowFolder);
+    }
+    ui.separator();
+    item(ui, TAKE_OFF, tr!("shell.home.take_off"), is_open.then_some(tr!("shell.home.open_one_stays")), &Do::TakeOff);
+}
+
+/// Go to the properties of the project at `path`.
+fn properties(is_open: bool, path: String) -> Do {
+    if is_open { Do::OwnProperties } else { Do::OpenAt(path, OpensAt::Properties) }
+}
+
 /// What a row says of its file.
 fn state_words(found: &Found) -> Option<(&'static str, Tone)> {
     match (found.gone, found.work) {
@@ -149,7 +202,18 @@ pub(super) fn view(t: &mut App, ui: &mut egui::Ui, todo: &mut Vec<Do>) {
     };
     let card = (w * CARD_PART).clamp(CARD_W[0], CARD_W[1]);
     let list = Rect::from_min_max(body.min, pos2((body.right() - card - space::XXL).max(body.left()), body.bottom()));
+    let foot = Rect::from_min_max(pos2(list.left(), (list.bottom() - size::CONTROL).max(list.top())), list.max);
+    let list = Rect::from_min_max(list.min, pos2(list.right(), foot.top() - space::M));
     crate::shell::in_rect(ui, list, "ecad.home.list", |ui| rows(t, ui, &picked, open_path.as_deref(), todo));
+    if !t.shell.views.recent.is_empty() {
+        crate::shell::in_rect(ui, foot, "ecad.home.foot", |ui| {
+            let tidy = ui.add(prim::Button::new(tr!("shell.home.tidy"))).on_hover_text(tr!("shell.home.tidy_how"));
+            prim::author_id(&tidy, TIDY);
+            if tidy.clicked() {
+                todo.push(Do::Tidy(ui.ctx().clone()));
+            }
+        });
+    }
     let card = Rect::from_min_max(pos2(body.right() - card, body.top()), pos2(body.right(), body.bottom().min(body.top() + CARD_H)));
     crate::shell::in_rect(ui, card, "ecad.home.card", |ui| card_of(t, ui, card, &picked, todo));
 }
@@ -266,7 +330,7 @@ fn unfiled(t: &App, ui: &mut egui::Ui, w: f32, todo: &mut Vec<Do>) {
 fn rows(t: &mut App, ui: &mut egui::Ui, picked: &Picked, open: Option<&str>, todo: &mut Vec<Do>) {
     let s = ecad_widgets::SHELL;
     let find = t.shell.home.search.trim().to_lowercase();
-    let matches = |r: &&Recent| find.is_empty() || r.name.to_lowercase().contains(&find) || r.path.to_lowercase().contains(&find);
+    let matches = |r: &&Recent| find.is_empty() || [&r.name, &r.path, &r.number, &r.customer].iter().any(|w| w.to_lowercase().contains(&find));
     let (kept, others): (Vec<Recent>, Vec<Recent>) = t.shell.views.recent.iter().filter(matches).cloned().partition(|r| r.star);
     if kept.is_empty() && others.is_empty() {
         words(ui, if find.is_empty() { tr!("shell.home.listed_here") } else { tr!("shell.home.no_match") }, ui_type::BODY, s.text_2);
@@ -314,7 +378,12 @@ fn row(t: &mut App, ui: &mut egui::Ui, r: &Recent, on: bool, open: Option<&str>,
     }
     let found = t.found_at(&r.path, open);
     let (folder, when, state) = (folder_of(&r.path), when_words(r.worked_ms), state_words(&found));
-    let said: Vec<&str> = [r.name.as_str(), folder, &when].into_iter().chain(state.map(|(w, _)| w)).filter(|w| !w.is_empty()).collect();
+    let revision = revision_words(r);
+    let said: Vec<&str> = [r.name.as_str(), folder, &r.number, &r.customer, &revision, &when]
+        .into_iter()
+        .chain(state.map(|(w, _)| w))
+        .filter(|w| !w.is_empty())
+        .collect();
     resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, said.join(", ")));
     prim::author_id(&resp, &format!("{ROW}{}", r.path));
     star_resp
@@ -325,6 +394,10 @@ fn row(t: &mut App, ui: &mut egui::Ui, r: &Recent, on: bool, open: Option<&str>,
     } else if resp.double_clicked() && !found.gone {
         todo.push(if is_open { Do::CarryOn } else { Do::OpenFile(r.path.clone()) });
     } else if resp.clicked() {
+        todo.push(Do::Select(r.path.clone()));
+    }
+    crate::pages::project_panel::menu_of(&resp, |ui| menu(ui, r, is_open, found.gone, todo));
+    if resp.secondary_clicked() {
         todo.push(Do::Select(r.path.clone()));
     }
     if !seen {
@@ -350,7 +423,22 @@ fn row(t: &mut App, ui: &mut egui::Ui, r: &Recent, on: bool, open: Option<&str>,
     }
     let beside = bar::text_width(ui, &when, ui_type::BODY).max(state.map_or(0.0, |(w, _)| bar::text_width(ui, w, ui_type::SMALL)));
     let x = place.right() + space::L;
-    let room = (edge - beside - space::L - x).max(0.0);
+    let mut end = edge - beside;
+    // The columns stand under one another whatever the words at the right are, each where the name keeps its room beside it. The
+    // card says what does not fit.
+    let columns = edge - beside.max(WHEN_W);
+    if columns - REVISION_W - x >= LEAST_NAME {
+        end = columns - REVISION_W;
+        line_at(ui, end, rect.center().y, &revision, ui_type::BODY, s.text_2, REVISION_W - space::L);
+        if end - NUMBER_W - x >= LEAST_NAME {
+            end -= NUMBER_W;
+            // One of them alone stands in the middle.
+            let (number, customer) = if r.number.is_empty() { (&r.customer, &r.number) } else { (&r.number, &r.customer) };
+            line_at(ui, end, if customer.is_empty() { rect.center().y } else { high }, number, ui_type::BODY, s.text_2, NUMBER_W - space::L);
+            line_at(ui, end, low, customer, ui_type::SMALL, s.text_2, NUMBER_W - space::L);
+        }
+    }
+    let room = (end - space::L - x).max(0.0);
     line_at(ui, x, high, &r.name, ui_type::BODY_EMPHASIS, ink, room);
     line_at(ui, x, low, &end_of(ui, folder, ui_type::SMALL, room), ui_type::SMALL, s.text_2, room);
     let mark = if r.star || hot(&star_resp) { s.accent_text } else { s.text_3 };
@@ -411,12 +499,23 @@ fn card_of(t: &mut App, ui: &mut egui::Ui, card: Rect, p: &Picked, todo: &mut Ve
     let r = &p.entry;
     ui.painter().rect(card, ecad_widgets::style::corner(radius::TILE), ecad_widgets::color(s.bg), hair(s.line), StrokeKind::Inside);
     let inner = card.shrink(space::XL);
-    let gap = space::S;
-    let buttons = if p.found.gone { 2.0 } else { 3.0 };
+    let gap = space::L;
+    let buttons = if p.found.gone { 2.0 } else { 4.0 };
     let foot = inner.bottom() - buttons * STEP_H - (buttons - 1.0) * gap;
     // The words between the picture and the buttons.
-    let facts =
-        [space::L, ui_type::SMALL.line, space::M, ui_type::OBJECT.line, space::XS, ui_type::SMALL.line, space::S, size::CONTROL_SMALL, space::L];
+    let facts = [
+        space::L,
+        ui_type::SMALL.line,
+        space::M,
+        ui_type::OBJECT.line,
+        space::XS,
+        ui_type::SMALL.line,
+        space::XS,
+        ui_type::SMALL.line,
+        space::S,
+        size::CONTROL_SMALL,
+        space::L,
+    ];
     let high = (foot - inner.top() - facts.iter().sum::<f32>()).min(inner.width() / SHEET);
     let mut y = inner.top();
     if high >= LEAST_PICTURE {
@@ -445,6 +544,7 @@ fn card_of(t: &mut App, ui: &mut egui::Ui, card: Rect, p: &Picked, todo: &mut Ve
         (_, _, true) => end_of(ui, &r.path, ui_type::SMALL, room),
         _ => end_of(ui, folder_of(&r.path), ui_type::SMALL, room),
     };
+    next(ui, &dotted(&[&r.number, &r.customer, &revision_words(r)]), ui_type::SMALL, s.text_2, space::XS);
     let y = next(ui, &place, ui_type::SMALL, s.text_2, space::S);
     let below = Rect::from_min_max(pos2(x, y), pos2(inner.right(), foot));
     if p.found.gone {
@@ -481,11 +581,18 @@ fn card_of(t: &mut App, ui: &mut egui::Ui, card: Rect, p: &Picked, todo: &mut Ve
         }
         let checks = checks_words(r.checks);
         if next_step(ui, full(), &Step::new(AT_CHECKS, Icon::Checks, tr!("shell.home.open_at_checks")).fact(&checks)) {
-            todo.push(if p.open { Do::OwnChecks } else { Do::OpenAtChecks(path()) });
+            todo.push(if p.open { Do::OwnChecks } else { Do::OpenAt(path(), OpensAt::Checks) });
         }
         // The open project with no file of its own on the list has neither a folder nor a row.
         if r.path.is_empty() {
             return;
+        }
+        let [left, right] = halves(full());
+        if next_step(ui, left, &Step::new(RENAME, Icon::Edit, tr!("devices.panel.rename"))) {
+            todo.push(Do::AskRename(path()));
+        }
+        if next_step(ui, right, &Step::new(PROPERTIES, Icon::Properties, tr!("commands.actions.properties"))) {
+            todo.push(properties(p.open, path()));
         }
         Some((Step::new(SHOW_FOLDER, Icon::Folder, tr!("shell.home.show_in_folder")), Do::ShowFolder(path())))
     };

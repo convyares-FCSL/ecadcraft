@@ -140,7 +140,7 @@ fn main() -> eframe::Result {
             return Ok(());
         }
         Ok(Invocation::Version) => {
-            println!("ecad-desktop {}", env!("CARGO_PKG_VERSION"));
+            println!("ecad-desktop {}", ecad_app::shell::title_bar::VERSION);
             return Ok(());
         }
         Err(e) => {
@@ -151,6 +151,8 @@ fn main() -> eframe::Result {
     ecad_app::shell::host::install(ecad_desktop::host::host());
     // Before the engine's command list is first built.
     ecad_engine::install();
+    // Asking ports can take a while, so not on the way to the window.
+    std::thread::spawn(|| ecad_engine::agent::channel::clear_left(&ecad_engine::agent::channel::app()));
     // The sheet font for the page, before any text is drawn.
     ecad_app::canvas::register_sheet_faces();
     if let Some(t) = &mut timing {
@@ -230,6 +232,9 @@ fn main() -> eframe::Result {
             let animations = SystemReader::start(move || wake.request_repaint());
             let wake = cc.egui_ctx.clone();
             ecad_desktop::host::install_exchange_folder(&mut app);
+            if let Some(way) = ecad_desktop::twincat::way() {
+                app.set_plc_way(way);
+            }
             let panels = ecad_desktop::host::install_pickers(&mut app, craft_host::Wake::new(move || wake.request_repaint()));
             Ok(Box::new(Desktop(app, timing, window::FirstFit::new(restoring), animations, panels, window::LastWindow::new(restored))))
         }),

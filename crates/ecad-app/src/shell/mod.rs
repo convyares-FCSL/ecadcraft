@@ -324,6 +324,8 @@ pub struct Shell {
     pub(crate) network_wanted: Option<crate::devices::network::Wanted>,
     /// Release ▸ Revisions' table.
     pub revisions: crate::publish::revisions::RevisionsView,
+    /// Release ▸ Labels, once shown for the project open.
+    pub labels: Option<Box<crate::reports::labels::LabelsView>>,
     /// Compare revisions, while it is open.
     pub compare: compare::CompareView,
     /// Library ▸ Parts' table.
@@ -391,6 +393,7 @@ impl Shell {
             lib_images: crate::library::images::ImagesView::default(),
             network_wanted: None,
             revisions: crate::publish::revisions::RevisionsView::default(),
+            labels: None,
             compare: compare::CompareView::default(),
             structure: crate::devices::structure::StructureView::default(),
         }
@@ -518,6 +521,10 @@ impl App {
         }
         self.put_cards_back();
         self.shell.state.set_workspace(w);
+        if w == Workspace::Simulation {
+            // The page comes first there, whichever tab was shown last.
+            self.shell.state.set_tab(Tab::Live);
+        }
         self.shell.opened_in = None;
         // Beside a list the page is still shown.
         if !(self.shell.state.companion.is_some() && w.group() == crate::shell::WorkspaceGroup::Data) {
@@ -767,6 +774,7 @@ impl App {
         crate::settings::show(self, ui);
         self.follow_recents(ui.ctx());
         home::new_dialog(self, ui.ctx());
+        home::rename_dialog(self, ui.ctx());
         keys::function_keys(self, ui.ctx());
         // With no project open only the title bar and Home show.
         if !self.project_open() {
@@ -777,7 +785,7 @@ impl App {
         // Home over the project: the workspace is drawn under it and takes no keys.
         let home = self.shell.home.open;
         if home {
-            let asking = self.shell.home.new.is_some() || self.shell.settings_open || self.files.dialog.is_some();
+            let asking = self.shell.home.new.is_some() || self.shell.home.rename.is_some() || self.shell.settings_open || self.files.dialog.is_some();
             if !asking && crate::shell::keys::take_escape(ui.ctx()) {
                 self.shell.home.open = false;
             }
@@ -808,8 +816,8 @@ impl App {
                 crate::agent::panel::show(self, ui, slots.right);
             }
             Workspace::Library if own_right && !self.shell.state.text_panel => self.library_panel(ui, slots.right),
+            _ if self.shell.state.no_right() => {}
             Workspace::Release if own_right && !self.shell.state.text_panel => self.publish_right(ui, slots.right),
-            Workspace::Simulation if self.shell.state.no_right() => {}
             Workspace::Simulation => self.simulation_cards(ui, &slots),
             _ => crate::inspector::show(self, ui, &slots),
         }
@@ -908,6 +916,7 @@ impl App {
             _ if self.table_shown().is_some() => self.project_view(ui, slots.main),
             Workspace::Library => self.library_view(ui, slots.main),
             Workspace::Release if tab == Tab::Revisions && self.project_open() => self.revisions_view(ui, slots.main),
+            Workspace::Release if tab == Tab::Labels && self.project_open() => self.labels_view(ui, slots.main),
             Workspace::Release => self.publish_main(ui, slots.main),
             Workspace::Wiring if tab == Tab::Potentials && self.project_open() => self.potentials_view(ui, slots.main),
             Workspace::Wiring if tab == Tab::WireTypes && self.project_open() => self.wire_types_view(ui, slots.main),

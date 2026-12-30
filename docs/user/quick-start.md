@@ -6,7 +6,7 @@ devices, wires, cables, terminal strips and reports in step with what you draw. 
 
 ## Open a project
 
-- ECAD starts on Home. **New project** asks a name and a folder; **Create** opens its first page. The project's
+- ECAD starts on Home. **New project** asks a name, a project number (it can wait) and a folder; **Create** opens its first page. The project's
   file is made there, at the first change if you kept the name and folder offered.
 - **Open project…**, on Home and under **File** in the title bar, shows the system's Open dialog. Once you choose a file, the
   open project closes and the chosen one opens.
@@ -16,7 +16,7 @@ motor control panel ([how to write it](#install-and-run)), with **Open project�
 
 ## The window
 
-- **Title bar:** Home, **File** (New project, Open project…, Save As…, Close project, Import a list…, Print…, Release,
+- **Title bar:** Home, **File** (New project, Open project…, Save As…, Close project, Print…, Release,
   Settings), Undo and Redo, the project and page shown, **Search commands** (Ctrl+Space) for pages, tags, symbols and
   actions, and at the right agent access, the light and dark switch, **Settings** and **?** (help).
 - **Ribbon:** at its left the **Workspace** tile: click it to change between **Draw**, **Devices**, **Terminals**, **PLC**,

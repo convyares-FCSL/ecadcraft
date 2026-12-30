@@ -16,7 +16,7 @@ use eframe::egui::{self, Rect, pos2, vec2};
 
 use crate::pages::project_panel::Action;
 use crate::shell::app::App;
-use crate::shell::{Workspace, bar};
+use crate::shell::{ReleaseTab, Workspace, bar};
 
 /// Accessible labels.
 /// The File menu's accessible name (its button shows "File").
@@ -41,7 +41,6 @@ pub const NEW: &str = "New project";
 pub const OPEN: &str = "Open project…";
 pub const SAVE_AS: &str = "Save As…";
 pub const CLOSE: &str = "Close project";
-pub const IMPORT_LIST: &str = "Import a list…";
 
 /// The ECAD mark's square and the icon buttons.
 const MARK: f32 = 20.0;
@@ -117,7 +116,6 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
     ui.painter().text(file.center(), egui::Align2::CENTER_CENTER, file_text, bar::font(ui, ui_type::BODY), bar::ink(false, false, true));
     let mut ask_new = false;
     let mut release = false;
-    let mut import = false;
     let mut print = false;
     egui::Popup::menu(&menu).show(|ui| {
         if ui.button(crate::text::label(NEW)).clicked() {
@@ -134,12 +132,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
         item(ui, crate::text::label(SAVE_AS), open, Action::SaveAs);
         item(ui, crate::text::label(CLOSE), open, Action::CloseProject);
         ui.separator();
-        if ui.add_enabled(open, egui::Button::new(crate::text::label(IMPORT_LIST))).clicked() {
-            import = true;
-            ui.close();
-        }
-        let keys = crate::shell::keymap::first_words("print").unwrap_or_default();
-        if ui.add_enabled(open, egui::Button::new(tr!("publish.print")).shortcut_text(keys)).clicked() {
+        if ui.add_enabled(open, egui::Button::new(tr!("publish.print"))).clicked() {
             print = true;
             ui.close();
         }
@@ -203,14 +196,14 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
     }
     // The light/dark button: shows what it turns to, the default light theme or the default dark one.
     let theme_rect = square(gear.left() - space::XXS - BUTTON, BUTTON);
-    let dark = ecad_widgets::SHELL.dark;
-    let to = crate::shell::theme::name(t.shell.state.default_theme(!dark)).to_string();
+    let to_dark = t.shell.state.turns_to_dark(t.computer_dark);
+    let to = crate::shell::theme::name(t.shell.state.default_theme(to_dark)).to_string();
     // A click on Auto leaves it, so the tip says so.
     let theme_words = match t.shell.state.theme {
         crate::shell::theme::Choice::Auto => tr!("shell.title_bar.to_theme_from_auto", theme = to),
         crate::shell::theme::Choice::One(_) => tr!("shell.title_bar.to_theme", theme = to),
     };
-    let theme_icon = if dark { Icon::Sun } else { Icon::Moon };
+    let theme_icon = if to_dark { Icon::Moon } else { Icon::Sun };
     if bar::icon_button(ui, theme_rect, theme_icon, &theme_words, size::ICON, true).on_hover_text(&theme_words).clicked() {
         t.switch_light_dark();
     }
@@ -272,15 +265,11 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
         None => {}
     }
     if print {
-        t.open_print_here();
-    }
-    if import {
         t.set_home(false);
-        t.open_import_list(ecad_electrical::lists::columns::ListKind::Devices);
+        t.release_view(ReleaseTab::Publish);
     }
     if release {
-        t.set_home(false);
-        t.set_workspace(Workspace::Release);
+        t.open_revisions_tab();
     }
     if settings {
         t.open_settings_where_left();
@@ -292,6 +281,10 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
         t.panel_action(a);
     }
 }
+
+/// The version and the commit it is built at (`0.2.6 (1a2b3c4d5)`), or the version alone when the build does not know its
+/// commit: what the program answers `--version` with, and a reported problem names.
+pub const VERSION: &str = env!("ECAD_VERSION");
 
 /// The version and the commit it is built at (`v0.2.6 · build 1a2b3c4d5`), or the version alone when the build
 /// does not know its commit.

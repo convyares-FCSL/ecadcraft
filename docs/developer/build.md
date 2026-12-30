@@ -78,6 +78,9 @@ lists them; no code changes. `about` is one sentence on what it holds:
 { "format": "ecad-samples/1", "samples": [{ "file": "motor.ecadproj", "name": "Motor starter", "about": "One motor with its protection." }] }
 ```
 
+A sample is read by this build only, so a change of the file format needs it written again. The demo is
+`cargo xtask demo samples/demo.ecadproj --force`; a test opens every sample listed.
+
 ECAD's crates build unoptimised so a change recompiles quickly. Dependencies are optimised once and cached, which
 keeps egui and wgpu usable in tests and in the dev app. A test that is too slow at this level goes in the slow set
 ([`testing.md`](testing.md#the-fast-set-and-the-slow-set)); it is not optimised.

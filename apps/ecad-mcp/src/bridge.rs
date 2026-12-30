@@ -340,6 +340,21 @@ mod tests {
         assert!(not_offered("ui.click").contains("mouse and keyboard"));
     }
 
+    /// A call in the first moment of a window is let in, on a port where a killed window left its token.
+    #[test]
+    fn a_call_in_the_first_moment_of_a_window_is_let_in() {
+        let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        let app = channel::app();
+        app.write_token_file(&app.token_path(port).unwrap(), &"0".repeat(64)).unwrap();
+        let window = channel::listen(port, || {});
+        let caller = std::thread::spawn(move || call(port, "ecad.hello", &json!({})));
+        let request = window.requests.recv_timeout(Duration::from_secs(240)).unwrap();
+        assert!(request.begin());
+        request.reply(json!({"ok": true, "result": "in"}));
+        assert_eq!(caller.join().unwrap(), Ok(json!("in")));
+        window.revoke();
+    }
+
     /// A window that began a call and went away is said to have closed, not to have taken too long.
     #[test]
     fn a_window_that_closes_during_a_call_is_said_to_have_closed() {

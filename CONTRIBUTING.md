@@ -63,7 +63,7 @@ before a release. The test layout (one integration test executable per crate, un
 The full rules are in [`HOW-WE-WORK.md`](HOW-WE-WORK.md) and [`AGENTS.md`](AGENTS.md). They apply to people and AI agents alike. The ones that matter most:
 
 - **Rust only** for anything a user runs. Developer tools under `tools/` are the one exception.
-- **Never crash.** No `unwrap`, `expect`, `panic!` or `unsafe` outside tests; errors go through the crate's error type.
+- **Never crash.** No `unwrap`, `expect`, `panic!` or `unsafe` outside tests (one file of `twincat-ads` is the exception for `unsafe`); errors go through the crate's error type.
 - **Respect the layers.** A crate uses only the layers above it, and `ecad-canvas`, the drawing canvas, knows nothing about projects
   ([Architecture](docs/developer/architecture.md)). `cargo xtask layers` checks this.
 - **Use the glossary's words** ([`docs/reference/glossary.md`](docs/reference/glossary.md)) in code, commands and

@@ -153,7 +153,7 @@ identity, kept when its wire is rewritten (its `WireId` changes), and `NumberBy:
 | **not in panel yet** | — | A device of an enclosure's location with no footprint, still to place. |
 | **panel standard values** | `panel.*` registry entries | A standard's or project's panel values: a new enclosure's size (`panel.enclosure.size`, `600x800x250`) and plate margin (35 mm), the snap step (5 mm), the placeholder size of a device with no size (`45x90`), and the trunking sizes (width × depth, 25 to 120 mm). |
 | **panel exchange file** | `PanelExchange` | One enclosure written for a 3D program: the enclosure, its faces and runs, and its devices with their ids, tags, parts, sizes and placements. |
-| **exchange folder** | `Folder` | The one folder per person on a computer, `ECADCraft/3D link` in the home folder, through which panels go to the 3D program and their drawings come back; one subfolder per project. |
+| **exchange folder** | `Folder` | The one folder per person on a computer, `ECADCraft/3D link` in the home folder or the one chosen in Settings, through which panels go to the 3D program and their drawings come back; one subfolder per project. |
 | **fingerprint** | `Fingerprint` | The SHA-256 of a panel exchange file's canonical content; a panel drawing file names the one its 3D design was built from. |
 | **underlay** (background drawing) | `Underlay` | A DXF from another program shown on a page under everything else, as a plain background: its bytes kept in the project, where it sits and its scale. It names no device. At most one per page. |
 | **kept copy** | `Asset` | The bytes of a file the project keeps in itself (an underlay's DXF, a part view), by their hash. |

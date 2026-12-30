@@ -1072,7 +1072,7 @@ fn release_settings_lock(lock: Option<WriterLock>) {
     }
 }
 
-/// The journals left by projects with no file yet in the settings folder `settings`, newest first,
+/// The journals left by projects with no file yet in the settings folder `settings`, the one changed last first,
 /// each checked and locked (a journal another running session holds is left out), and the lines to
 /// say about journals that cannot be used (renamed aside) or read now (left for the next start).
 pub fn untitled_journals(settings: &Path) -> (Vec<Untitled>, Vec<String>) {
@@ -1113,6 +1113,7 @@ pub fn untitled_journals(settings: &Path) -> (Vec<Untitled>, Vec<String>) {
             }
         }
     }
+    found.sort_by_cached_key(|u| std::cmp::Reverse(u.found.changed_ms(&u.path)));
     (found, said)
 }
 

@@ -21,6 +21,8 @@ thiserror = { workspace = true }
 ecad-electrical = { workspace = true }
 # The Simulation workspace shows what it works out.
 ecad-simulation = { workspace = true }
+# The PLC a person joins a trial to: its address, what went wrong with it. The program brings the way to one.
+ecad-plc-link = { workspace = true }
 ecad-drawing-style = { workspace = true }
 # The style, fonts and primitives of ECAD's interface.
 ecad-widgets = { path = "../../crates/ecad-widgets" }
