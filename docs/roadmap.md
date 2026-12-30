@@ -790,7 +790,6 @@ person has not approved by name for tests, and no address or login goes in the p
 | PLC-56 | **The PLC's own names in the PLC workspace:** while connected, the column **PLC variable** offers the names the PLC has, of a fitting type, and marks a name the PLC does not have. **Connect** and **Disconnect** are there too: one link, shared with the simulation. Live values, and switching a channel on or off, stay in the simulation | A name can only be typed, made or imported there | Owner |
 | SIM-15 | **ADS for TwinCAT, built in, first:** the program keeps its inputs and outputs in a global variable list, its cards are switched off, and ECADCraft writes the inputs and reads the outputs by name. Nothing is written to a PLC that was not approved by name. To try first: a real PLC program with such a list. A PLC that runs slower than real time is noticed and said, with what to do: TwinCAT's user-mode runtime slows down while its window is minimised | Not built | Owner |
 | SIM-14 | **OPC UA, built in, after ADS,** for the PLCs of other makers: ECADCraft connects to the PLC's own server. Design first. The libraries found are MPL-2.0, so the owner's yes to the licence comes first | Not built | Owner |
-| SIM-16 | **The drawing's PLC in TwinCAT,** after both: the nodes and slots of the project written out as its I/O, so that a simulated scan finds them and they are linked as real ones are. It needs TwinCAT's real-time runtime, with a network port each for the PLC and the simulated cards, or a second computer. Goes with PLC-16 | Not built | Owner |
 | UI-75 | **The third level of the learning path, Expert** (UI-36): the conveyor with a PLC, its network, tests in the simulation's Manage, the link to the PLC and to 3D, up to a full drawing pack and a PLC set up and tested | Not built | Owner |
 | SIM-17 | **The machine itself, from a plant simulation:** it reads the motors and valves and gives the sensors back | Not built | Owner |
 
@@ -853,7 +852,8 @@ first; one's own keys and settings in a file are added (UI-68, SET-18).
 
 ## Dropped
 
-Decided against, so nobody builds them again: terminal sides called inside and outside; a "generated on" date in the title
+Decided against, so nobody builds them again: the drawing's nodes and slots written out as TwinCAT's I/O (SIM-16: more trouble
+than it is worth; reading a PLC's configuration in is PLC-16); terminal sides called inside and outside; a "generated on" date in the title
 block; automatic wire numbers by default; Git merge drivers for project files; symbols matched to the reference pack's look; opening older
 files before the first public release; a terminal strip bought ready made as one part (TER-40: a terminal is bought like any other part, by unit
 and pack); a PLC channel that stores which device it is for (its wires say it); working on
