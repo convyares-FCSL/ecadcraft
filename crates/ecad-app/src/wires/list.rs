@@ -450,7 +450,7 @@ impl TableSource for WiresSource {
         // What it has by hand; one its potential brings is the blank choice.
         let by_hand = |part: usize| t.from[part] == Some(WireFrom::Hand);
         let own = match col {
-            p::COLOUR => Some(self.rows.text(k, WireColumn::Colour.header())).filter(|_| by_hand(1)),
+            p::COLOUR => by_hand(1).then(|| self.rows.text(k, WireColumn::Colour.header())),
             _ => size.filter(|_| by_hand(2)).map(|s| s.shown()),
         };
         self.offers.of_wire(col, of.as_deref(), size, own.unwrap_or_default())
