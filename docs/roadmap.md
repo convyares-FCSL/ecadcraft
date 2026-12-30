@@ -435,7 +435,7 @@ What someone meets in the first ten minutes, and the settings everyone gets lost
 | REP-36 | Labels for the printer are made in one place, **Release ▸ Labels**, from any list | A **Labels** button on ten tabs, and a group called Labels on Panels that is something else | Owner |
 | REP-41 | How the pages of a printed book are numbered, chosen in **Publish**: as in the project, or counted from the first page printed. Design first | Publish says **Numbering: Book** and offers nothing else | Design |
 | REP-42 | Rows of a report that say the same joined into one, by a choice in the report's setup | Not built | Design |
-| UI-49 | The File menu: no **Import a list**, which stands on the lists; **Print** leads to Publish and **Release** to Revisions | All three do something else | Owner |
+| UI-49 W | The File menu: no **Import a list**, which stands on the lists; **Print** leads to Publish and **Release** to Revisions | Built | Owner |
 
 **The project**
 

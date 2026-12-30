@@ -439,8 +439,7 @@ is set as any other output.
 
 ## Import an I/O list
 
-An I/O list kept in Excel fills the channels, before or after anything is drawn: **Slot ▸ Import** on the ribbon, or
-**File ▸ Import a list…** with **One row is ▸ A PLC channel**. It is looked at first and imported in one step to undo, as
+An I/O list kept in Excel fills the channels, before or after anything is drawn: **Slot ▸ Import** on the ribbon. It is looked at first and imported in one step to undo, as
 a [device list](devices.md#import-a-device-list) is.
 
 What a list can have: Node, Slot, PLC type, Channel, Address, PLC variable, Description, Signal, Range and Safe state of
