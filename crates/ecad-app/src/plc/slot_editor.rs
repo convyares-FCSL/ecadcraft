@@ -46,8 +46,6 @@ pub const PANEL: &str = "ecad.plc.slot.editor";
 const MAX_SYMBOLS: usize = 256;
 /// The main part's note in Parts.
 pub(crate) const MAIN_PART: &str = "main part";
-/// The Node choice for a slot in no node.
-pub(crate) const NO_NODE: &str = "None";
 
 /// What the editor shows of one slot, read from the project.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -464,9 +462,9 @@ pub(crate) fn identity(ui: &mut egui::Ui, info: &Info, st: &mut State, writable:
             tag = info.tag.to_string(),
             to = match SlotKind::of_stated(&to) {
                 SlotKind::Drive | SlotKind::Custom => offers::type_words(&to),
-                t => ecad_electrical::plc::node::with_article(t),
+                t => crate::text::said(&ecad_electrical::plc::node::article_said(t)),
             },
-            to2 = ecad_electrical::plc::node::change_words(from, SlotKind::of_stated(&to), info.count)
+            to2 = crate::text::said(&ecad_electrical::plc::node::change_said(from, SlotKind::of_stated(&to), info.count))
         );
         ui.add(egui::Label::new(w::rich(ui, words, ecad_widgets::tokens::ui_type::SMALL, w::text_2())).wrap());
         let (yes, no) = ui
@@ -530,7 +528,7 @@ pub(crate) fn identity(ui: &mut egui::Ui, info: &Info, st: &mut State, writable:
     });
     error_line(ui, st, "safety");
     w::row(ui, tr!("shell.ribbon.node"), |ui| {
-        let options: Vec<&str> = info.nodes.iter().map(String::as_str).chain([crate::text::label(NO_NODE)]).collect();
+        let options: Vec<&str> = info.nodes.iter().map(String::as_str).chain([tr!("cables.editor.none")]).collect();
         // None is the last, known by its place: its word is another one in another language.
         let none = info.nodes.len();
         let at = info.node.as_ref().and_then(|r| info.nodes.iter().position(|o| o == r)).unwrap_or(none);
@@ -548,7 +546,7 @@ pub(crate) fn identity(ui: &mut egui::Ui, info: &Info, st: &mut State, writable:
     let labels = [tr!("plc.addresses.first_input_byte"), tr!("plc.addresses.first_output_byte")];
     for ((key, label), start) in STARTS.into_iter().zip(labels).zip(&info.starts) {
         if let Some((_, pinned)) = start {
-            field(ui, st, lines, c, writable, key, label, "", if *pinned { crate::text::label("pinned") } else { tr!("wires.set.automatic") });
+            field(ui, st, lines, c, writable, key, label, "", if *pinned { tr!("plc.slot_editor.pinned") } else { tr!("plc.words.automatic") });
         }
     }
     address_style(ui, info, st, writable, lines, c);

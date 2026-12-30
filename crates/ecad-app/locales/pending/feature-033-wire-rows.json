@@ -12,7 +12,6 @@
       "other": "{n} cores picked keep their cable's type, colour and size"
     },
     "wires.set.of_its_net": "its whole net",
-    "wires.set.automatic": "automatic",
     "wires.set.provisional": "provisional",
     "wires.set.on_wires": {
       "one": "on {n} wire",
@@ -21,7 +20,28 @@
     "sure.potential_follows": {
       "one": "{n} more wire on {pages} changes potential too, since it is of the same net: {wires}.",
       "other": "{n} more wires on {pages} change potential too, since they are of the same net: {wires}."
-    }
+    },
+    "plc.slot_editor.pinned": "pinned",
+    "checks.which.a_noun": "a {noun}",
+    "checks.which.an_noun": "an {noun}",
+    "checks.which.slot_type_takes_the_projects_count": "It takes the project's channel count for its new type.",
+    "checks.which.slot_type_neither_has_channels": "Neither type has channels.",
+    "checks.which.slot_type_channels_become_1": "Its channels become {to} (they were {from}); PLC variables and descriptions stay. It keeps its 1 channel.",
+    "checks.which.slot_type_channels_become_n": "Its channels become {to} (they were {from}); PLC variables and descriptions stay. It keeps its {n} channels.",
+    "checks.which.slot_type_keeps_1": "It keeps its 1 channel, as it is.",
+    "checks.which.slot_type_keeps_n": "It keeps its {n} channels, each as it is.",
+    "checks.which.slot_type_cannot_keep_1": "It cannot keep its 1 channel: {type} has none.",
+    "checks.which.slot_type_cannot_keep_n": "It cannot keep its {n} channels: {type} has none.",
+    "checks.word.mixed_slot": "mixed slot",
+    "checks.word.position_slot": "position slot",
+    "checks.word.drive_slot": "drive slot",
+    "checks.word.measurement_slot": "measurement slot",
+    "checks.word.safety_logic_slot": "safety logic slot",
+    "checks.word.potential_distribution_slot": "potential distribution slot",
+    "checks.word.fusing_slot": "fusing slot",
+    "checks.word.shield_slot": "shield slot",
+    "checks.word.slot_of_another_type": "slot of another type",
+    "checks.word.slot_channels": "channels"
   },
   "de": {
     "wires.set.core_of": "Ader {core} von {cable}",
@@ -36,7 +56,6 @@
       "other": "{n} gewählte Adern behalten Typ, Farbe und Querschnitt ihres Kabels"
     },
     "wires.set.of_its_net": "ganzes Netz",
-    "wires.set.automatic": "automatisch",
     "wires.set.provisional": "vorläufig",
     "wires.set.on_wires": {
       "one": "an {n} Draht",
@@ -45,7 +64,28 @@
     "sure.potential_follows": {
       "one": "{n} weiterer Draht auf {pages} wechselt das Potenzial mit, weil er zum selben Netz gehört: {wires}.",
       "other": "{n} weitere Drähte auf {pages} wechseln das Potenzial mit, weil sie zum selben Netz gehören: {wires}."
-    }
+    },
+    "plc.slot_editor.pinned": "fest",
+    "checks.which.a_noun": "{noun}",
+    "checks.which.an_noun": "{noun}",
+    "checks.which.slot_type_takes_the_projects_count": "Er übernimmt die Kanalzahl des Projekts für seinen neuen Typ.",
+    "checks.which.slot_type_neither_has_channels": "Keiner der beiden Typen hat Kanäle.",
+    "checks.which.slot_type_channels_become_1": "Seine Kanäle werden {to} (bisher {from}); SPS-Variablen und Beschreibungen bleiben. Er behält seinen 1 Kanal.",
+    "checks.which.slot_type_channels_become_n": "Seine Kanäle werden {to} (bisher {from}); SPS-Variablen und Beschreibungen bleiben. Er behält seine {n} Kanäle.",
+    "checks.which.slot_type_keeps_1": "Er behält seinen 1 Kanal, wie er ist.",
+    "checks.which.slot_type_keeps_n": "Er behält seine {n} Kanäle, jeden wie er ist.",
+    "checks.which.slot_type_cannot_keep_1": "Er kann seinen 1 Kanal nicht behalten: {type} hat keine Kanäle.",
+    "checks.which.slot_type_cannot_keep_n": "Er kann seine {n} Kanäle nicht behalten: {type} hat keine Kanäle.",
+    "checks.word.mixed_slot": "Mischsteckplatz",
+    "checks.word.position_slot": "Positionssteckplatz",
+    "checks.word.drive_slot": "Antriebssteckplatz",
+    "checks.word.measurement_slot": "Messsteckplatz",
+    "checks.word.safety_logic_slot": "Sicherheitslogik-Steckplatz",
+    "checks.word.potential_distribution_slot": "Potenzialverteilungs-Steckplatz",
+    "checks.word.fusing_slot": "Absicherungssteckplatz",
+    "checks.word.shield_slot": "Schirmsteckplatz",
+    "checks.word.slot_of_another_type": "Steckplatz eines anderen Typs",
+    "checks.word.slot_channels": "Kanäle"
   },
   "fr": {
     "wires.set.core_of": "Conducteur {core} de {cable}",
@@ -60,7 +100,6 @@
       "other": "{n} conducteurs choisis gardent le type, la couleur et la section de leur câble"
     },
     "wires.set.of_its_net": "tout son réseau",
-    "wires.set.automatic": "automatique",
     "wires.set.provisional": "provisoire",
     "wires.set.on_wires": {
       "one": "sur {n} fil",
@@ -69,6 +108,27 @@
     "sure.potential_follows": {
       "one": "{n} autre fil sur {pages} change aussi de potentiel, car il est du même réseau : {wires}.",
       "other": "{n} autres fils sur {pages} changent aussi de potentiel, car ils sont du même réseau : {wires}."
-    }
+    },
+    "plc.slot_editor.pinned": "fixe",
+    "checks.which.a_noun": "{noun}",
+    "checks.which.an_noun": "{noun}",
+    "checks.which.slot_type_takes_the_projects_count": "Il prend le nombre de voies du projet pour son nouveau type.",
+    "checks.which.slot_type_neither_has_channels": "Aucun des deux types n'a de voies.",
+    "checks.which.slot_type_channels_become_1": "Ses voies deviennent des {to} (avant : {from}) ; les variables automate et les désignations restent. Il garde sa voie.",
+    "checks.which.slot_type_channels_become_n": "Ses voies deviennent des {to} (avant : {from}) ; les variables automate et les désignations restent. Il garde ses {n} voies.",
+    "checks.which.slot_type_keeps_1": "Il garde sa voie, telle quelle.",
+    "checks.which.slot_type_keeps_n": "Il garde ses {n} voies, chacune telle quelle.",
+    "checks.which.slot_type_cannot_keep_1": "Il ne peut pas garder sa voie : {type}, sans voies.",
+    "checks.which.slot_type_cannot_keep_n": "Il ne peut pas garder ses {n} voies : {type}, sans voies.",
+    "checks.word.mixed_slot": "emplacement mixte",
+    "checks.word.position_slot": "emplacement de position",
+    "checks.word.drive_slot": "emplacement de variateur",
+    "checks.word.measurement_slot": "emplacement de mesure",
+    "checks.word.safety_logic_slot": "emplacement de logique de sécurité",
+    "checks.word.potential_distribution_slot": "emplacement de distribution de potentiel",
+    "checks.word.fusing_slot": "emplacement de protection par fusibles",
+    "checks.word.shield_slot": "emplacement de blindage",
+    "checks.word.slot_of_another_type": "emplacement d'un autre type",
+    "checks.word.slot_channels": "voies"
   }
 }

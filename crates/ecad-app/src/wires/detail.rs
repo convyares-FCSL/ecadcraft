@@ -82,7 +82,7 @@ impl WiresView {
         let how = match (self.source.provisional(k), self.said.fixed) {
             (true, _) => tr!("wires.set.provisional"),
             (false, true) => tr!("cables.editor.set_here"),
-            (false, false) => tr!("wires.set.automatic"),
+            (false, false) => tr!("plc.words.automatic"),
         };
         match self.said.on {
             0 | 1 => how.to_string(),
