@@ -85,9 +85,9 @@ fn twice<T, K: Eq + Hash>(list: &mut Vec<Placed<T>>, findings: &mut Findings, ke
 
 /// What can be said of a library without another one.
 fn alone(c: &mut Contents, findings: &mut Findings) {
-    c.symbols.retain(|s| match points_fit(&s.is) {
-        Ok(()) => true,
-        Err(what) => {
+    c.symbols.retain(|s| match points_fault(&s.is) {
+        None => true,
+        Some(what) => {
             says(findings, Weight::LeftOut, s.at(), what, "Correct it");
             false
         }
@@ -120,18 +120,15 @@ fn alone(c: &mut Contents, findings: &mut Findings) {
     twice(&mut c.others, findings, with_file, |o| format!("the key `{}`", o.key.as_deref().unwrap_or_default()));
 }
 
-/// Whether the points of a symbol have a key each, and those it names are there.
-fn points_fit(s: &Symbol) -> Result<(), String> {
+/// What is wrong with the points of a symbol: two with one key, or one it names that is not there.
+fn points_fault(s: &Symbol) -> Option<String> {
     let mut keys = BTreeSet::new();
-    for p in &s.definition.connection_points {
-        if !keys.insert(p.key.to_string()) {
-            return Err(format!("two terminals have the key `{}`", p.key));
-        }
+    let again = s.definition.connection_points.iter().find(|p| !keys.insert(p.key.to_string()));
+    if let Some(p) = again {
+        return Some(format!("two terminals have the key `{}`", p.key));
     }
-    match s.needs_wire.iter().find(|n| !keys.contains(*n)) {
-        Some(n) => Err(format!("`needs_wire` names `{}`, and it has no such terminal", clip(n))),
-        None => Ok(()),
-    }
+    let gone = s.needs_wire.iter().find(|n| !keys.contains(*n))?;
+    Some(format!("`needs_wire` names `{}`, and it has no such terminal", clip(gone)))
 }
 
 /// The default values, each by its own kind and range.

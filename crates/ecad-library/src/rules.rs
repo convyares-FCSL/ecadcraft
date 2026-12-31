@@ -138,7 +138,7 @@ const SOURCE_WORDS: &[&str] = &["from", "may_be_shared"];
 
 /// Whether `text` is a key: `a-z`, `0-9`, `_` and `.`, up to [`MAX_KEY`].
 pub(crate) fn is_key(text: &str) -> bool {
-    (1..=MAX_KEY).contains(&text.len()) && text.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'_' | b'.'))
+    (1..=MAX_KEY).contains(&text.len()) && text.bytes().all(|b| matches!(b, b'a'..=b'z' | b'0'..=b'9' | b'_' | b'.'))
 }
 
 /// What a key may be, as the end of a sentence.
@@ -152,8 +152,8 @@ pub(crate) fn id(text: &str) -> Option<u128> {
 
 /// The numbers of a version, `1.10` as 1 and 10.
 pub(crate) fn version(text: &str) -> Option<Vec<u32>> {
-    let digits = |p: &str| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit());
-    let parts: Option<Vec<u32>> = text.split('.').map(|p| digits(p).then(|| p.parse().ok()).flatten()).collect();
+    // A number may be parsed with a plus before it, and a version has none.
+    let parts: Option<Vec<u32>> = text.split('.').map(|p| p.parse().ok().filter(|_| !p.starts_with('+'))).collect();
     parts.filter(|p| p.len() <= 4)
 }
 
@@ -222,7 +222,9 @@ pub(crate) struct Head {
     pub(crate) stands_on: Option<u128>,
     pub(crate) licence: Option<String>,
     pub(crate) from: Option<String>,
-    pub(crate) may_be_shared: Option<bool>,
+    /// As written: the build does not need it, and the reader knows the words.
+    #[allow(dead_code)]
+    pub(crate) may_be_shared: Option<(String, Range<usize>)>,
     pub(crate) uses: Vec<(String, u128)>,
 }
 
@@ -277,15 +279,7 @@ pub(crate) fn header(t: &DeTable<'_>, faults: &mut Vec<Fault>) -> Option<Head> {
             let mut s = Reading { table: source, faults: r.faults };
             s.words(SOURCE_WORDS, "[source]");
             from = filled(s.text("from", Weight::LeftOut, "Made up for the tests"));
-            may_be_shared = s.text("may_be_shared", Weight::LeftOut, "yes").and_then(|(text, at)| match text {
-                "yes" => Some(true),
-                "no" => Some(false),
-                "" => None,
-                _ => {
-                    s.say(Weight::LeftOut, at, format!("`may_be_shared`: `{}` is not yes or no", clip(text)), "Write \"yes\", \"no\" or \"\"");
-                    None
-                }
-            });
+            may_be_shared = s.text("may_be_shared", Weight::LeftOut, "yes").map(|(t, at)| (t.to_string(), at)).filter(|(t, _)| !t.is_empty());
         }
         Some((None, at)) => r.say(Weight::LeftOut, at, "`source` is not a table", "Write [source], and `from` under it"),
         None => {}

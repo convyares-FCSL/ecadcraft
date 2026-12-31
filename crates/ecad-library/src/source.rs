@@ -13,7 +13,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 use std::sync::Arc;
 
-use ecad_model::naming::words::Word;
+use ecad_model::naming::words::{Word, flag};
 use ecad_model::objects::devices::PoleKind;
 use ecad_model::registry::data::MAX_BYTES;
 use ecad_model::{Language, LibraryId, SymbolFamily};
@@ -344,6 +344,14 @@ fn header(file: &Arc<str>, text: &str, t: &DeTable<'_>, findings: &mut Findings)
         if read.is_none() {
             let what = format!("`language`: `{}` is not known, and english is taken", clip(&word));
             findings.say(Weight::LeftOut, (file, line(text, &at)), what, format!("Write one of {}", Language::WORDS.join(", ")));
+        }
+        read
+    });
+    let may_be_shared = may_be_shared.and_then(|(word, at)| {
+        let read = flag(&word);
+        if read.is_none() {
+            let what = format!("`may_be_shared`: `{}` is not yes or no", clip(&word));
+            findings.say(Weight::LeftOut, (file, line(text, &at)), what, "Write \"yes\", \"no\" or \"\"");
         }
         read
     });
