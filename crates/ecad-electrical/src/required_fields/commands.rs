@@ -261,7 +261,7 @@ fn device_prints(doc: &ecad_model::Document, at: RuleLevel, field: FieldId, p: &
         (None, true) => None,
         (None, false) => return Ok(Vec::new()),
     };
-    let key = ecad_model::look::ShownText::of_user_field(n).show_key();
+    let key = n.show_key().to_string();
     let (object, before) = match at {
         RuleLevel::Project => (ecad_model::ObjectRef::Project, doc.display().get(&key).cloned()),
         RuleLevel::Standard => (ecad_model::ObjectRef::Standard, doc.standard().and_then(|s| s.values.get(&key).cloned())),

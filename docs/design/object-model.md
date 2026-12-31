@@ -107,6 +107,9 @@ wire, a cable, an enclosure, a loose item, a page and a location.
   none.
 - **PLC's fields are a node's and a slot's**, one set of names for both. A channel has none: it is part of its slot, and what is
   said of it (description, variable, range) has fields of its own.
+- **How many there are, and of which types, is one table** (`ecad-model/src/objects/user_table.rs`): a field more is a number
+  more, a type more a row more. Every word, column, default and text of them is made from it, and `cargo xtask layers` refuses
+  code that writes a numbered one out.
 - **What a field is stands in one rule.** The five of each type are `FieldId`s (`device.user_1`, `wire.user_5`), and their rules
   are with those of every other field (`FieldRules`): the company's in the standard, the project's own over it, each part of a
   rule on its own. A user field's rule holds up to three parts, each left out while it is not said: `name`, `kind` and

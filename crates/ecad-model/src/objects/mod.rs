@@ -32,5 +32,6 @@ pub mod test_pulse;
 pub mod title_block;
 pub mod underlay;
 pub mod user;
+pub mod user_table;
 pub mod wire;
 pub mod wire_range;

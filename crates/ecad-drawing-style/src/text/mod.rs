@@ -91,11 +91,7 @@ pub fn shown_entry(text: ecad_model::look::ShownText) -> &'static Entry {
         S::ManufacturerPartNo => &d::PART_NUMBER_SHOW,
         S::DeviceLocation => &d::DEVICE_LOCATION_SHOW,
         S::Function => &d::FUNCTION_SHOW,
-        S::User1 => &d::USER_1_SHOW,
-        S::User2 => &d::USER_2_SHOW,
-        S::User3 => &d::USER_3_SHOW,
-        S::User4 => &d::USER_4_SHOW,
-        S::User5 => &d::USER_5_SHOW,
+        S::User(n) => &d::USER_SHOW[n.index()],
         S::PointLabel => &d::POINT_LABEL_SHOW,
         S::ContinuationName => &d::CONTINUATION_NAME_SHOW,
         S::LocationLabel => &d::LOCATION_SHOW,
@@ -308,7 +304,7 @@ pub(crate) fn text_shown(doc: &Document, target: TextTarget, kind: TextKind) -> 
 /// project; for a symbol on the dotted line the first two); with none, a contact with a coil to point to, a symbol on the dotted line and one that is not the `first` of
 /// its run show none, and any other symbol the built-in.
 pub(crate) fn small_lines(doc: &Document, target: TextTarget, first: bool) -> SmallLines {
-    use ecad_model::UserFieldNo as No;
+    use ecad_model::{UserFieldNo as No, Word as _};
     let starts_with_none = target.set != TextSet::Full || (target.run != RunRule::None && !first);
     let said = |entry: &'static Entry| {
         let r = ecad_model::registry::resolve(doc, entry, target.scope());
@@ -332,14 +328,7 @@ pub(crate) fn small_lines(doc: &Document, target: TextTarget, first: bool) -> Sm
         part_number: flag(&d::PART_NUMBER_SHOW),
         location: place_shown(doc, target, first, &d::DEVICE_LOCATION_SHOW),
         function: place_shown(doc, target, first, &d::FUNCTION_SHOW),
-        user: [
-            (&d::USER_1_SHOW, No::One),
-            (&d::USER_2_SHOW, No::Two),
-            (&d::USER_3_SHOW, No::Three),
-            (&d::USER_4_SHOW, No::Four),
-            (&d::USER_5_SHOW, No::Five),
-        ]
-        .map(user),
+        user: std::array::from_fn(|i| user((&d::USER_SHOW[i], No::ALL[i]))),
     }
 }
 

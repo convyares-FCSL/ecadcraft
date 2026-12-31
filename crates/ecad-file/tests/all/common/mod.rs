@@ -791,17 +791,32 @@ pub(crate) fn fixture() -> Fixture {
     // A user field of a device named by the project, and a value in one of each type's.
     {
         use ecad_model::UserFieldKind;
-        use ecad_model::objects::fields::{FieldId, FieldName, FieldRule, RuleLevel};
+        use ecad_model::objects::fields::{FieldId, FieldName, FieldRule, Object, RuleLevel};
         let doc = f.ledger.document();
         let user = ecad_model::UserValues::from([(ecad_model::UserFieldNo::One, "3".parse().unwrap())]);
         let name = |name: &str| FieldRule { name: Some(FieldName::new(name).unwrap()), ..FieldRule::default() };
-        let mut ops = vec![Op::SetFieldRule { at: RuleLevel::Project, field: FieldId::DeviceUser1, before: None, after: Some(name("Panel row")) }];
+        let mut ops = vec![Op::SetFieldRule {
+            at: RuleLevel::Project,
+            field: FieldId::User(Object::Device, ecad_model::UserFieldNo::One),
+            before: None,
+            after: Some(name("Panel row")),
+        }];
         // One of each kind: a number that prints in the project, a list in the standard.
         let number = FieldRule { kind: Some(UserFieldKind::Number), prints: Some(true), ..name("Torque, Nm") };
-        ops.push(Op::SetFieldRule { at: RuleLevel::Project, field: FieldId::TerminalBlockUser1, before: None, after: Some(number) });
+        ops.push(Op::SetFieldRule {
+            at: RuleLevel::Project,
+            field: FieldId::User(Object::TerminalBlock, ecad_model::UserFieldNo::One),
+            before: None,
+            after: Some(number),
+        });
         let list = UserFieldKind::List(vec!["Shop".parse().unwrap(), "Site".parse().unwrap()]);
         let list = FieldRule { kind: Some(list), prints: Some(false), ..name("Fitted") };
-        ops.push(Op::SetFieldRule { at: RuleLevel::Standard, field: FieldId::WireUser1, before: None, after: Some(list) });
+        ops.push(Op::SetFieldRule {
+            at: RuleLevel::Standard,
+            field: FieldId::User(Object::Wire, ecad_model::UserFieldNo::One),
+            before: None,
+            after: Some(list),
+        });
         let (id, before) = doc.wires().iter().next().map(|(id, x)| (*id, x.clone())).unwrap();
         ops.push(Op::ModifyWire { id, before: before.clone(), after: ecad_model::Wire { user: user.clone(), ..before } });
         let strip = |d: &ecad_model::Device| matches!(&d.device_type, ecad_model::DeviceType::TerminalStrip(s) if s.blocks().next().is_some());

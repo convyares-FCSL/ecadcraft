@@ -2,7 +2,8 @@
 //! the page it stands on. A default stands in one line, so [`place`] names the one place that sets it; the search and the
 //! full list on Standard read the same table.
 
-use ecad_model::StyleCatalogue;
+use ecad_model::objects::user_table::with_each;
+use ecad_model::{StyleCatalogue, UserFieldNo};
 
 use crate::settings::Section;
 
@@ -226,6 +227,33 @@ const PART_TYPES: &str = "settings.line.part_types";
 const REPORTS: &str = "shell.reports";
 const PRINTING: &str = "settings.line.printing";
 
+/// The defaults of which texts are shown, the user fields after the function.
+const TEXT_KEYS: &[&str] = &with_each::<_, { 18 + UserFieldNo::COUNT }>(
+    &[
+        "text.font",
+        "text.tag.show",
+        "text.point_label.show",
+        "text.description.show",
+        "text.manufacturer_part_no.show",
+        "text.manufacturer.show",
+        "text.device_location.show",
+        "text.function.show",
+    ],
+    &UserFieldNo::SHOW_KEYS,
+    &[
+        "text.tag.show.strip",
+        "text.tag.show.plc",
+        "text.continuation_name.show",
+        "text.reference.show",
+        "text.continuation_caption.show",
+        "text.location.show",
+        "text.wire_label.show",
+        "text.table_header.show",
+        "text.channel_number.show",
+        "text.cable_length.show",
+    ],
+);
+
 /// Every line, page by page.
 #[rustfmt::skip]
 pub const LINES: &[Line] = &[
@@ -248,7 +276,7 @@ pub const LINES: &[Line] = &[
     Line::new(Section::Sheets, "settings.line.cover_shows", "settings.line.cover_shows.what").keys(&["front.cover.notes", "front.cover.wire_colours", "front.cover.symbol_legend", "front.cover.revisions", "front.cover.structure_tags", "front.cover.customer_site"]).tab(COVER),
     Line::new(Section::Sheets, "settings.line.cover_sizes", "settings.line.cover_sizes.what").keys(&["front.cover.line_height", "front.cover.block_gap", "front.cover.symbol_width", "front.cover.symbol_height", "front.cover.logo_width", "front.cover.block_title", "front.cover.body", "front.cover.column_head", "front.cover.customer"]).under(Fold::Sizes).tab(COVER),
     // Text and tags.
-    Line::new(Section::Text, "properties.texts", "settings.line.texts.what").own(Own::TextTable).keys(&["text.font", "text.tag.show", "text.point_label.show", "text.description.show", "text.manufacturer_part_no.show", "text.manufacturer.show", "text.device_location.show", "text.function.show", "text.user_1.show", "text.user_2.show", "text.user_3.show", "text.user_4.show", "text.user_5.show", "text.tag.show.strip", "text.tag.show.plc", "text.continuation_name.show", "text.reference.show", "text.continuation_caption.show", "text.location.show", "text.wire_label.show", "text.table_header.show", "text.channel_number.show", "text.cable_length.show"]).tab(TEXTS),
+    Line::new(Section::Text, "properties.texts", "settings.line.texts.what").own(Own::TextTable).keys(TEXT_KEYS).tab(TEXTS),
     Line::new(Section::Text, "settings.line.tag_letters", "settings.line.letter_words.what").own(Own::LetterWords).tab(LETTERS),
     Line::new(Section::Text, "defaults.text.tag.form", "settings.line.tag_form.what").keys(&["text.tag.form"]).tab(TAGS),
     Line::new(Section::Text, "settings.line.tag_digits", "settings.line.tag_digits.what").own(Own::Digits).keys(&["tags.padding"]).tab(TAGS),

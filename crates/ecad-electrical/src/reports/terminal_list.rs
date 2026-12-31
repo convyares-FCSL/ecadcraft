@@ -114,7 +114,7 @@ impl ReportColumn for TerminalColumn {
             T::SupplierPartNo => FieldId::PartOrderCode.label(),
             T::Page => "Page",
             // Shown only with a name of its own, which heads it.
-            T::User1 | T::User2 | T::User3 | T::User4 | T::User5 => self.user_field().map_or("", FieldId::word),
+            T::User(_) => self.word(),
         }
     }
     fn field(self) -> Option<FieldId> {
@@ -172,7 +172,7 @@ impl ListRows for TerminalColumn {
             T::Supplier => opt(r.part[2].as_ref()),
             T::SupplierPartNo => opt(r.part[3].as_ref()),
             T::Page => Cell::ok(b.place.as_ref().map(|p| p.text(x.doc.settings().reference_style())).unwrap_or_default()),
-            T::User1 | T::User2 | T::User3 | T::User4 | T::User5 => super::kept::user_cell(self.user_field(), &b.user),
+            T::User(n) => super::kept::user_cell(n, &b.user),
             _ => Cell::default(),
         }
     }
@@ -230,7 +230,7 @@ impl ListRows for TerminalColumn {
             T::Strip | T::Location | T::Bridges | T::State | T::Rating => 26.0,
             T::TerminalType | T::Manufacturer | T::Supplier | T::SupplierPartNo => 40.0,
             T::ManufacturerPartNo => 56.0,
-            T::User1 | T::User2 | T::User3 | T::User4 | T::User5 => super::kept::USER_W,
+            T::User(_) => super::kept::USER_W,
         })
     }
 }

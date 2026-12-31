@@ -585,8 +585,7 @@ impl TableSource for IoSource {
             TARGETS => Cell::read(iolist::targets_words(r)),
             WIRE => Cell::read(iolist::wires_words(r)),
             PLACE => Cell::Read { text: r.place.clone().unwrap_or_default(), go: r.page.is_some() },
-            _ if let Some(n) = crate::reports::report::user_field(col) => Cell::read(ecad_electrical::user_fields::text(&r.user, n)),
-            _ => Cell::Empty,
+            _ => crate::reports::report::user_cell(col, false, |n| ecad_electrical::user_fields::text(&r.user, n)).unwrap_or(Cell::Empty),
         }
     }
 

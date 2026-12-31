@@ -11,7 +11,7 @@
 //! cable is selected.
 
 use crate::checks::column::Checked as _;
-use crate::reports::report::{user_columns, user_field};
+use crate::reports::report::{user_cell, user_columns, user_field};
 use ecad_electrical::cables::CableField;
 use ecad_electrical::cables::commands::core_edit::Grouping;
 use ecad_electrical::cables::cores::CoreState;
@@ -73,7 +73,7 @@ fn report_column(id: ColumnId) -> Option<CableColumn> {
         USED => CableColumn::Used,
         _ => {
             let n = user_field(id)?;
-            return CableColumn::ALL.iter().copied().find(|c| c.user_field().and_then(|f| f.user_no()) == Some(n));
+            return Some(CableColumn::User(n));
         }
     })
 }
@@ -215,7 +215,11 @@ impl ReportColumns for CablesSource {
             },
             // The cable type, by name: the one thing the cable's cores, size and colours come from (typed, it picks
             // one of the project's cable types; no free text stands for a type).
-            _ if let Some(n) = user_field(col) => Cell::Input(self.user.get(k).map(|u| ecad_electrical::user_fields::text(u, n)).unwrap_or_default()),
+            _ if let Some(cell) =
+                user_cell(col, true, |n| self.user.get(k).map(|u| ecad_electrical::user_fields::text(u, n)).unwrap_or_default()) =>
+            {
+                cell
+            }
             TYPE => Cell::Input(self.type_names.get(k).cloned().unwrap_or_default()),
             // The tag and length as typed (a value the report marks `?` is none yet).
             CABLE | LENGTH => {
