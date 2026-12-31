@@ -168,6 +168,8 @@ fn pictures_of_the_frames() {
         h.set_size(egui::vec2(width, if width > 1400.0 { 1080.0 } else { 768.0 }));
         h.state_mut().open_settings(Section::Sheets);
         h.run_steps(12);
+        h.get_by_id(&format!("{}.{BUILTIN}", frames::TILE)).scroll_to_me();
+        h.run_steps(6);
         crate::common::save_both(&mut h, &deltas, &format!("sheets-{width}"));
         let tile = own_frames(&doc(&mut h))[0].text();
         click_key(&mut h, &format!("{}.{tile}", frames::TILE));
