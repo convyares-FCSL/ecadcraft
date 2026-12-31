@@ -1,5 +1,5 @@
 //! Going to a cable from Checks or from the Cables list shows its first drawing in the book (docs/user/cables.md, "The
-//! Cables workspace"), on the demo's -W01, which is drawn on two pages.
+//! cable manager"), on the demo's -W01, which is drawn on two pages.
 
 use ecad_app::reports::panel::Tab;
 use ecad_app::shell::ListsView;

@@ -406,7 +406,7 @@ fn frames_lay_out_headless_with_every_dialog() {
     one_frame(&mut t, &ctx);
 }
 
-/// The steps of "Make a device from a drawing" in `docs/user/devices.md`, typed through the command
+/// The steps of "Make a device from a drawing, typed" in `docs/user/scripts.md`, typed through the command
 /// window's field. Mouse steps (window selection, dragging) are replaced by their JSON forms; how they look on
 /// screen is not checked. Keep in step with that section.
 #[test]
@@ -477,7 +477,7 @@ fn the_quick_start_runs_headless() {
     let _ = t.submit_command(r#"undo {"mode":"mark"}"#);
     assert!(t.cad.session.log[n..].iter().any(|l| l.contains("only a number of steps")));
     // 6. Two pages in one page window: switch from the Project panel; a quiet tab close, then a
-    // click shows the page again with its content (user/devices.md, "Make a device from a drawing").
+    // click shows the page again with its content (user/scripts.md, "Make a device from a drawing, typed").
     ok(&mut t, r#"newpage {"title":"2"}"#);
     ok(&mut t, r#"wire {"points":[[0,0],[30,0]]}"#);
     assert_eq!(t.cad.session.docs.len(), 1, "one page window");
