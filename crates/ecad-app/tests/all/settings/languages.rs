@@ -1205,6 +1205,19 @@ fn the_settings_pages_fit_their_words_in_every_language() {
     }
 }
 
+/// A key cap says what the keyboard of the language says: the search box's Ctrl is Strg in German.
+#[test]
+fn the_key_caps_are_in_the_language_shown() {
+    let mut h = harness_with(None);
+    for (language, want, other) in [("en", "Ctrl", "Strg"), ("fr", "Ctrl", "Strg"), ("de", "Strg", "Ctrl")] {
+        h.state_mut().language_command(&format!("ui.language {language}"));
+        h.run_steps(4);
+        let caps = |word: &str| h.output().shapes.iter().filter(|c| matches!(&c.shape, egui::Shape::Text(t) if t.galley.text() == word)).count();
+        assert!(caps(want) > 0 && caps(other) == 0, "{language}: {want} {}, {other} {}", caps(want), caps(other));
+    }
+    h.state_mut().language_command("ui.language en");
+}
+
 /// Draw with a device picked, Settings ▸ Text and tags and the setup of the purchase list, for a person to look for cut or
 /// overlapping words (written only when `ECAD_TESTER_SHOTS` names a folder).
 #[test]

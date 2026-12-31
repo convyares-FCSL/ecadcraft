@@ -48,11 +48,13 @@ pub fn badge(ui: &mut Ui, text: impl ToString, tone: Tone) -> Response {
     response
 }
 
-/// A key or chord in key caps: `"Ctrl+K"` draws two caps. Its accessible label is the text.
+/// A key or chord in key caps: `"Ctrl+K"` draws two caps, in the words of the language shown. Its accessible label is the same
+/// words.
 pub fn keycap(ui: &mut Ui, keys: &str) -> Response {
     let w = keycap_width(ui, keys, KeycapSize::Regular);
     let (rect, response) = ui.allocate_exact_size(vec2(w, small_height()), Sense::hover());
-    accessible(&response, || WidgetInfo::labeled(Role::Label, true, keys), None);
+    let said = keycap_parts(keys).into_iter().map(|k| key_word(ui, k)).collect::<Vec<_>>().join("+");
+    accessible(&response, || WidgetInfo::labeled(Role::Label, true, &said), None);
     if ui.is_rect_visible(rect) {
         paint_keycap(ui, rect.min, keys, KeycapSize::Regular);
     }
@@ -111,10 +113,19 @@ fn keycap_parts(keys: &str) -> Vec<&str> {
     parts
 }
 
+/// The keys whose names a keyboard writes in its own language. Only these are looked up: `Home` is also a tab's name.
+const NAMED_KEYS: [&str; 3] = ["Ctrl", "Del", "Enter"];
+
+/// What the cap of `key` says in the language shown: `Strg` for `Ctrl` in German.
+fn key_word<'a>(ui: &Ui, key: &'a str) -> &'a str {
+    if NAMED_KEYS.contains(&key) { crate::i18n::t(ui.ctx(), key) } else { key }
+}
+
 /// The width of `keys`' caps.
 pub fn keycap_width(ui: &Ui, keys: &str, size: KeycapSize) -> f32 {
     let h = size.height();
-    let widths: Vec<f32> = keycap_parts(keys).iter().map(|k| (galley(ui, k, size.style()).size().x + 2.0 * size.pad()).max(h)).collect();
+    let widths: Vec<f32> =
+        keycap_parts(keys).iter().map(|k| (galley(ui, key_word(ui, k), size.style()).size().x + 2.0 * size.pad()).max(h)).collect();
     widths.iter().sum::<f32>() + size.gap() * (widths.len().saturating_sub(1)) as f32
 }
 
@@ -125,7 +136,7 @@ pub fn paint_keycap(ui: &Ui, at: egui::Pos2, keys: &str, size: KeycapSize) -> Re
     let h = size.height();
     let p = ui.painter();
     let mut x = at.x;
-    for k in keycap_parts(keys) {
+    for k in keycap_parts(keys).into_iter().map(|k| key_word(ui, k)) {
         let g = galley(ui, k, size.style());
         let w = (g.size().x + 2.0 * size.pad()).max(h);
         let cap = Rect::from_min_size(egui::pos2(x, at.y), vec2(w, h));
