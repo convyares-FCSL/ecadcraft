@@ -46,11 +46,11 @@ Each file's name starts with the project and the revision, `<project> Rev B`:
 
 - **The PDF:** the whole book, with `B` in the title blocks; and each [output set](publish.md#output-sets) with **Written by a release** on, as a PDF
   or one DXF a sheet.
-- **The ticked reports** as CSV, with the columns, rows and order their pages show: `BOM`, `wires`, `cables`, `wire types`, `connector plan`,
-  `devices`, `terminals`, `IO list`, and each other by its name. The BOM is in its [CSV form](reports.md): a plain `Qty` with `Unit` and `Pack size`,
-  each part's `Function`, and `Consumable`, `Stock length` and `Cut lengths`.
-- **Always written,** when the project has them: `terminal plan` (a line for each terminal and conductor, with the cable and core on each clamp, and
-  one for each accessory), `cable schedule` with each cable's cores, `PLC nodes` and `IO test sheet`.
+- **The ticked reports** with the columns, rows and order their pages show: `BOM.csv`, `wires.csv`, `cables.csv`, `wire types.csv`,
+  `connector plan.csv`, `devices.csv`, `terminals.csv`, `IO list.csv`, and each other by its name. The BOM is in its [CSV form](reports.md): a plain
+  `Qty` with `Unit` and `Pack size`, each part's `Function`, and `Consumable`, `Stock length` and `Cut lengths`.
+- **Always written,** when the project has them: `terminal plan.csv` (a line for each terminal and conductor, with the cable and core on each clamp,
+  and one for each accessory), `cable schedule.csv` with each cable's cores, `PLC nodes.csv` and `IO test sheet.csv`.
 - **`lists.xlsx`:** those lists again as one Excel workbook, a sheet for each ([Export as CSV or Excel](reports.md#export-as-csv-or-excel)).
 - **`checks.csv`:** every row of the check and whether it was accepted; then the rows ignored, each with its reason, and the checks that are off.
 - **`release.json`:** the revision, its point in the history, the app, and a checksum (SHA-256) of each file, to prove that none was changed.
