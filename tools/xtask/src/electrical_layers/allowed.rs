@@ -19,7 +19,7 @@ pub(super) const ALLOWED: &[(&str, &[&str])] = &[
     ("circuits/heat_command.rs", &["commands/request.rs", "commands/run.rs", "panel/heat.rs"]),
     ("circuits/load.rs", &["checks/miswired.rs", "panel/heat.rs"]),
     ("circuits/load_tree.rs", &["plc/edit.rs", "plc/terminals.rs"]),
-    ("circuits/power_checks.rs", &["checks/mod.rs", "panel/heat.rs", "panel/mod.rs"]),
+    ("circuits/power_checks.rs", &["checks/key.rs", "panel/heat.rs", "panel/mod.rs"]),
     ("circuits/power_command.rs", &["circuits/commands.rs", "commands/request.rs", "commands/run.rs"]),
     ("circuits/power_view.rs", &["checks/cables.rs", "panel/heat.rs"]),
     ("circuits/powergroup_command.rs", &["commands/request.rs", "commands/run.rs"]),

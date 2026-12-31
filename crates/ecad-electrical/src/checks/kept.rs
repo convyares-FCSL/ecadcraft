@@ -30,6 +30,28 @@ use crate::circuits::power_view::PowerView;
 use crate::circuits::view::RatingView;
 use ecad_model::look::Look;
 
+/// Whether the rows of `key` stay on pages whose type has checks and references off: they are about the project's own records, not the
+/// drawing.
+fn stays_on_pages_off(key: Key) -> bool {
+    matches!(
+        key,
+        Key::Images
+            | Key::Stored(_)
+            | Key::ReportPages
+            | Key::Bought(_)
+            | Key::Item(_)
+            | Key::Enclosure(_)
+            | Key::Cores(_)
+            | Key::Strip(_)
+            | Key::Boxes(_)
+            | Key::Article(..)
+            | Key::BoughtCounts
+            | Key::Required
+            | Key::Plc(_)
+            | Key::PlcProject
+    ) || PROJECT_SOURCES.iter().any(|s| s.key() == key && s.kept_on_pages_off())
+}
+
 /// The kept Checks list (see the module docs).
 #[derive(Debug, Clone, Default)]
 pub struct Checks {
@@ -466,7 +488,7 @@ impl Checks {
     pub(super) fn set(&mut self, key: Key, mut v: Vec<Check>) {
         self.read_again += 1;
         // No electrical row on a page with checks and references off.
-        if !self.off.is_empty() && !key.kept_on_pages_off() {
+        if !self.off.is_empty() && !stays_on_pages_off(key) {
             v.retain(|c| c.page.is_none_or(|p| !self.off.contains(&p)));
         }
         let same = match self.by_key.get(&key) {
