@@ -35,6 +35,20 @@ the read-only developer tools.
   alone.
 - A name the project does not have, or one that two points share, is refused and nothing changes.
 
+## Projects and settings
+
+- `ecad-desktop <project.ecadproj>` opens a project as the program starts; `ecad-desktop` alone starts on Home.
+- `saveas {"path": "C:/Projects/Panel B.ecadproj"}` saves only into a folder that is there.
+- `ui.longlists pages|scroll`, `ui.language auto|en|fr|de` and `ui.autocollapse on|off` set these for this computer.
+- `ui.pin device_properties on` (`off`) pins a panel: also `page_browser`, `device_browser`, `symbol_library`, `history`, `page_properties`,
+  `symbol_properties`, `check`, `agent`, and of Simulation `operate`, `watch`, `script` and `simulation_check`.
+- `defaults {}` lists every default, its value and where it comes from; `defaults {"group": "Text"}` one group. `setdefault` changes one
+  ([Settings](#settings)); `{"key": "tags.padding", "reset": true}` takes the project's value off.
+- `restoredefaults {"keys": ["tags.padding"], "settings": ["checks"]}` takes the project's own values off many at once, and answers each value as it was
+  and as it is.
+- `standard {}` reads the project's standard. `standard {"new": "House"}` makes one, `standard {"from": "<other .ecadproj>"}` copies one (not for an
+  agent), and `standard {"remove": true}` goes back to IEC.
+
 ## Drawing and texts
 
 - A table: `drawtable {"at": [20, 200], "columns": [30, 60], "rows": [8, 8], "cells": [["Rev", "Change"], ["A", "First issue"]]}`; `height` sets the
