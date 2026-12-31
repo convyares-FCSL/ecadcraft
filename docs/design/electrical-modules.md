@@ -98,13 +98,13 @@ machine busy with other work). What a border would save on a quiet machine was n
 Each step compiles, passes the tests and can be joined alone. The last column is the check's list: pairs of files where the first uses a layer after its own.
 For a step that is built it is what the check counts; for the others it was worked out part by part, with 256 at the start, and shows how far each step gets.
 
-**Built:** steps 1 and 2.
+**Built:** steps 1 to 3.
 
 | # | Step | Size | Gain | List |
 | --- | --- | --- | --- | --- |
 | 1 | The check, with today's list | A table of files, a reader and its tests in `xtask`; no product code | It gets no worse from here on | 264 |
 | 2 | Words: findings and sentences leave `checks`, reading input leaves the runner | 35 parts, some 1,000 lines, out of 8 files into 6 new ones; `checks/counted.rs` as it stood | A rule can make a finding without the list of checks | 240 |
-| 3 | Library: slot, terminal and connector types, cable cores and sizes go to their own files | 167 parts, 1,873 lines, 41 files | Symbols and catalogues stand on the library alone | 173 |
+| 3 | Library: slot, terminal and connector types, cable cores and sizes go to their own files | 167 parts, 1,873 lines, 41 files | Symbols and catalogues stand on the library alone, but for the wire catalogue (step 4) | 168 |
 | 4 | The four changes above | Four small changes in code that works, each with a test of its own | The only step that can change what the program does | 171 |
 | 5 | Commands: those that stand in rule files go up, helpers that rules use go down | 105 parts, 1,880 lines, 39 files | The rules know no command | 118 |
 | 6 | Between Drawing, Sheets and Checks | 217 parts, 4,385 lines, 53 files; best a feature at a time | The list is empty | 0 |
@@ -114,6 +114,10 @@ Step 2 was counted as 24 parts, as the count had these in Words already: what a 
 (`checks/check.rs`) is in Drawing and not in Words: its fixes name types of locations, cables and circuits. They name types of PLC, panel, pages and
 reports too, five pairs on the list until step 6. Reading a command's parameters (`commands/parameters.rs`) is in Library, as a refusal says what kind of
 name a parameter takes.
+
+Step 3 went both ways: what the library needs came down into it (the kinds of slot and channel, connector pins and families, tag prefixes, the
+columns of a list), and what a drawing does with a type went up out of the catalogues: a cable with its type
+(`cables/type_cores.rs`), a wire with its type (`wires/draws.rs`), who uses a style (`styles/users.rs`).
 
 Steps 2, 3, 5 and 6 only move code. Step 7 needs 2, 3 and the change to the wire catalogue, not 5 and 6. In steps 2 to 6 a name that another crate uses keeps its path through a
 `pub use` inside the crate, so no other crate changes; step 7 changes the paths of what goes to the new crate, all at once.

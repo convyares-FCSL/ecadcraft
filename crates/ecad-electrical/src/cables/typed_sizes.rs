@@ -69,7 +69,7 @@ impl BySize {
     /// The parts `text` joins with `+`; `None` when it has none or one of them does not read.
     ///
     /// # Errors
-    /// What no cable has: a part of no cores, more than [`MAX_CORES`] in all, or two green/yellow cores.
+    /// What no cable has: a part of no cores, more than [`MAX_CORES`](crate::cables::cores::MAX_CORES) in all, or two green/yellow cores.
     pub(crate) fn read(text: &str) -> Option<Result<BySize, Sentence>> {
         let parts: Vec<SizedCores> = text.split('+').map(read_part).collect::<Option<_>>()?;
         (parts.len() > 1).then(|| CoresBySize::try_from(parts).map(BySize).map_err(refused))

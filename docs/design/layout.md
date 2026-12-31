@@ -19,7 +19,10 @@ is in [`../developer/commands.md`](../developer/commands.md).
    - Folders are plural area names from the glossary.
 2. **One folder per feature in ecad-electrical.** It holds everything of that feature: its rules, its
    command declarations (params + rules, run by the engine's generic runner), its kept view if one
-   survives, and its words. `plc/` shows the shape.
+   survives, and its words. `plc/` shows the shape. The one exception is to come with the crate `ecad-library`
+   ([Crates](decisions.md#2-crates)): what a feature draws and starts with goes there, in a folder of the same name, so a feature may
+   have a folder in both crates. Inside `ecad-electrical` each file has a layer too
+   ([how it is divided](electrical-modules.md)).
 3. **The engine mirrors the same feature names, for the session only**: drawing (`draw`),
    interaction (`interact`) and the commands that need the session (drawing, cursor, selection,
    drawing entities). A feature is **a file until it has both draw or interact code and session
