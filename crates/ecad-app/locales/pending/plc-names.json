@@ -10,8 +10,12 @@
       "other": "{n} of {of} channels are not in the PLC."
     },
     "simulation.plc.lists.unfit": {
-      "one": "{n} channel can't take its variable.",
-      "other": "{n} channels can't take their variables."
+      "one": "{n} channel has a variable of the wrong type.",
+      "other": "{n} channels have variables of the wrong type."
+    },
+    "simulation.plc.lists.constant": {
+      "one": "{n} channel has a constant as its variable.",
+      "other": "{n} channels have constants as their variables."
     },
     "simulation.plc.lists.all_there": {
       "one": "The variable of the {n} channel that has one is in the PLC.",
@@ -35,8 +39,12 @@
       "other": "{n} voies sur {of} ne sont pas dans l'automate."
     },
     "simulation.plc.lists.unfit": {
-      "one": "{n} voie ne peut pas prendre sa variable.",
-      "other": "{n} voies ne peuvent pas prendre leur variable."
+      "one": "{n} voie a une variable du mauvais type.",
+      "other": "{n} voies ont une variable du mauvais type."
+    },
+    "simulation.plc.lists.constant": {
+      "one": "{n} voie a une constante pour variable.",
+      "other": "{n} voies ont une constante pour variable."
     },
     "simulation.plc.lists.all_there": {
       "one": "La variable de la voie qui en a une est dans l'automate ({n}).",
@@ -60,8 +68,12 @@
       "other": "{n} von {of} Kanälen sind nicht in der SPS."
     },
     "simulation.plc.lists.unfit": {
-      "one": "{n} Kanal kann seine Variable nicht aufnehmen.",
-      "other": "{n} Kanäle können ihre Variablen nicht aufnehmen."
+      "one": "{n} Kanal hat eine Variable vom falschen Typ.",
+      "other": "{n} Kanäle haben Variablen vom falschen Typ."
+    },
+    "simulation.plc.lists.constant": {
+      "one": "{n} Kanal hat eine Konstante als Variable.",
+      "other": "{n} Kanäle haben Konstanten als Variablen."
     },
     "simulation.plc.lists.all_there": {
       "one": "Die Variable des einen Kanals, der eine hat, ist in der SPS ({n}).",

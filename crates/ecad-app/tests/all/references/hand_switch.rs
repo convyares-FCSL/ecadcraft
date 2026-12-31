@@ -33,8 +33,12 @@ fn hover(d: &mut Drawn, c: DeviceId, r: RepresentationId) -> String {
 fn a_hand_switchs_block_goes_to_its_first_block() {
     let mut d = Drawn::new("hand-switch");
     let s01 = device(&mut d, "-S01");
-    let (lead, home) =
-        doc(&mut d.h).representations_of(Subject::Device(s01)).find(|(_, r)| r.form == ecad_model::Form::Symbol).map(|(i, r)| (i, r.page)).unwrap();
+    // The button itself is on Control; the block that tells the PLC is on a page after it.
+    let (lead, home) = {
+        let m = doc(&mut d.h);
+        let on_control = |r: &ecad_model::Representation| r.form == ecad_model::Form::Symbol && m.pages()[&r.page].title == "Control";
+        m.representations_of(Subject::Device(s01)).find(|(_, r)| on_control(r)).map(|(i, r)| (i, r.page)).unwrap()
+    };
     let block = rep(&d.place("pbno", "S01", [100.0, 200.0]));
     assert_eq!(goto(&mut d, block), (home, lead));
     let said = hover(&mut d, s01, block);

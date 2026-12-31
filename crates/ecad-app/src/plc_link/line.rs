@@ -319,13 +319,16 @@ impl PlcLink {
         let says = tr!("simulation.plc.lists.connected", n = names);
         // The names are made ready to look up in a moment.
         let Some(listed) = &self.listed else { return Some(Said { says, how: String::new(), tone: Tone::Neutral }) };
-        let super::listed::Tally { named, missing, unfit } = listed.tally;
+        let super::listed::Tally { named, missing, unfit, constant } = listed.tally;
         let mut how = Vec::new();
         if missing > 0 {
             how.push(tr!("simulation.plc.lists.missing", n = missing, of = named.to_string()));
         }
         if unfit > 0 {
             how.push(tr!("simulation.plc.lists.unfit", n = unfit));
+        }
+        if constant > 0 {
+            how.push(tr!("simulation.plc.lists.constant", n = constant));
         }
         if named == 0 {
             how.push(tr!("simulation.plc.lists.none_named").to_owned());
@@ -335,7 +338,7 @@ impl PlcLink {
         if self.is_held {
             how.push(tr!("simulation.plc.line.values_stay").to_owned());
         }
-        let tone = if missing + unfit > 0 { Tone::Warning } else { Tone::Neutral };
+        let tone = if missing + unfit + constant > 0 { Tone::Warning } else { Tone::Neutral };
         Some(Said { says, how: how.join("  "), tone })
     }
 }

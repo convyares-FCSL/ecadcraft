@@ -60,8 +60,11 @@ impl PlainRows for ChannelColumn {
         match self {
             C::Channel | C::Slot | C::Wire => 70.0,
             C::PlcVariable | C::Description | C::GoesTo => 180.0,
-            C::Terminal | C::ManufacturerPartNo => 130.0,
+            C::ManufacturerPartNo => 130.0,
             C::TestPulse => 160.0,
+            // Short values: the columns after them, up to Checks, are in view beside the arrow of a connected PLC too.
+            C::Address | C::Signal | C::Safety => 80.0,
+            C::Range | C::SafeState => 90.0,
             _ => 100.0,
         }
     }

@@ -87,9 +87,22 @@ impl Rig {
         self.ribbon("Setup");
         self.type_address();
         self.id(SETUP_CONNECT).click();
-        self.s.wait(5);
-        self.close();
         self.s.wait(1);
+        self.close();
+        self.connected();
+    }
+
+    /// Waits until the names of the PLC are there and looked up. Both are done on threads of their own.
+    fn connected(&mut self) {
+        let is_told = |rig: &Rig| rig.says("Connected: ") && (rig.says("in the PLC.") || rig.says("No channel has a PLC variable yet."));
+        for _ in 0..500 {
+            if is_told(self) {
+                return self.s.wait(4);
+            }
+            std::thread::sleep(std::time::Duration::from_millis(2));
+            self.s.wait(1);
+        }
+        panic!("the names are not told");
     }
 
     fn variable(&mut self, address: &str) -> Option<String> {
@@ -114,7 +127,7 @@ fn one_connection_is_shared_by_the_plc_workspace_and_simulation() {
     assert!(rig.s.h.query_by_id(ALLOW).is_none() && rig.s.h.query_by_id(GO_LIVE).is_none() && !rig.says("Switch the real I/O off"));
     rig.close();
     rig.connect_here();
-    assert!(rig.s.h.state().is_plc_connected() && rig.says("Connected: 11 names"));
+    assert!(rig.s.h.state().is_plc_connected() && rig.says("Connected: 13 names"));
     assert!(rig.ribbon_button("Disconnect").is_some() && rig.ribbon_button("Connect").is_none());
     assert!(rig.plc.written().is_empty() && rig.plc.read_count() == 0, "no value goes over");
 
@@ -129,9 +142,9 @@ fn one_connection_is_shared_by_the_plc_workspace_and_simulation() {
     // And the other way round.
     rig.workspace(Workspace::Simulation);
     rig.run(PlcLinkRun::Connect);
-    rig.s.wait(4);
     rig.workspace(Workspace::Plc);
-    assert!(rig.says("Connected: 11 names"));
+    rig.connected();
+    assert!(rig.says("Connected: 13 names"));
     rig.ribbon("Disconnect");
     rig.workspace(Workspace::Simulation);
     assert!(!rig.s.h.state().is_plc_connected() && rig.says("PLC not connected"));
@@ -167,7 +180,7 @@ fn a_variable_is_picked_from_the_names_of_the_plc_while_it_is_connected() {
     rig.pick("GVL_IO.doAlarmLamp");
     assert_eq!((head(&mut rig.s.h), rig.variable("Q0.1").as_deref()), (before + 1, Some("GVL_IO.doAlarmLamp")));
     // What Connect matched is told no more, and the lists stay where they were.
-    assert!(!rig.says("7 names matched"));
+    assert!(!rig.says("9 names matched"));
     assert_eq!(rig.listed("Q0.1").1, field);
     // Another name can always be typed.
     rig.click_at(field);
@@ -196,14 +209,17 @@ fn a_name_the_plc_does_not_have_is_marked_in_words_and_is_no_check() {
     rig.name("Q0.1", "GVL_IO.doGone");
     rig.name("IW4", "MAIN.bStep");
     rig.plc.add("MAIN.bStep", Value::Bool(false));
+    rig.plc.add_constant("GVL_IO.cOn", Value::Bool(true));
     rig.ribbon("Disconnect");
     let (checks, before) = (rig.checks(), head(&mut rig.s.h));
     assert!(!rig.listed("Q0.1").0.contains("no such variable"), "it is not known now");
     rig.ribbon("Connect");
-    rig.s.wait(5);
+    rig.connected();
     // Q0.1 "Alarm" has no name that is clearly its own, so it stays as it is.
     assert_eq!(head(&mut rig.s.h), before);
-    assert!(rig.says("Connected: 12 names") && rig.says("1 of 9 channels is not in the PLC.") && rig.says("1 channel can't take its variable."));
+    assert!(
+        rig.says("Connected: 15 names") && rig.says("1 of 11 channels is not in the PLC.") && rig.says("1 channel has a variable of the wrong type.")
+    );
     let (says, field) = rig.listed("Q0.1");
     assert!(says.contains("The PLC has no such variable."), "{says}");
     rig.s.hover(field);
@@ -212,6 +228,15 @@ fn a_name_the_plc_does_not_have_is_marked_in_words_and_is_no_check() {
     assert!(rig.listed("IW4").0.contains("It is BOOL in the PLC, which does not fit this channel."));
     assert!(!rig.listed("Q0.0").0.contains("PLC"));
     assert_eq!(rig.checks(), checks);
+
+    // A constant is said as what it is.
+    let was = rig.variable("Q0.0").unwrap();
+    rig.name("Q0.0", "GVL_IO.cOn");
+    rig.s.wait(5);
+    assert!(rig.says("1 channel has a constant as its variable.") && rig.says("1 channel has a variable of the wrong type."));
+    rig.name("Q0.0", &was);
+    rig.s.wait(5);
+    assert!(!rig.says("a constant as its variable"));
 
     // Match names goes from one to the next, with its list open.
     rig.slot_of("I0.0");
@@ -228,7 +253,7 @@ fn a_name_the_plc_does_not_have_is_marked_in_words_and_is_no_check() {
     both.sort();
     assert_eq!(both, ["GVL_IO.aiSpeedFeedback", "GVL_IO.doAlarmLamp"]);
     rig.pick(if rig.list()[0].contains("aiSpeed") { "GVL_IO.aiSpeedFeedback" } else { "GVL_IO.doAlarmLamp" });
-    assert!(rig.says("1 of 9 channels is not in the PLC.") != rig.says("1 channel can't take its variable."));
+    assert!(rig.says("1 of 11 channels is not in the PLC.") != rig.says("1 channel has a variable of the wrong type."));
 }
 
 #[test]
@@ -237,7 +262,7 @@ fn connect_says_what_it_filled_in_and_all_of_it_is_undone_at_once() {
     let (was, before) = (rig.variables(), head(&mut rig.s.h));
     rig.connect_here();
     assert_eq!(head(&mut rig.s.h), before + 1, "one step");
-    assert!(rig.says("7 names matched to the program") && rig.says("Filled in: ") && rig.says("and 4 more"));
+    assert!(rig.says("9 names matched to the program") && rig.says("Filled in: ") && rig.says("and 6 more"));
     // Show goes from one to the next, and Undo stays.
     rig.press("Show");
     let picked = |rig: &Rig| rig.s.h.state().dialogs.reports.as_ref().unwrap().io.table.selection.cursor();
@@ -247,7 +272,7 @@ fn connect_says_what_it_filled_in_and_all_of_it_is_undone_at_once() {
     rig.press("Undo");
     rig.s.wait(1);
     assert_eq!(rig.variables(), was);
-    assert!(!rig.says("7 names matched") && rig.s.h.state().is_plc_connected());
+    assert!(!rig.says("9 names matched") && rig.s.h.state().is_plc_connected());
 }
 
 #[test]
@@ -260,7 +285,7 @@ fn live_ends_with_the_simulation_and_no_name_changes_while_it_lasts() {
     assert_eq!(head(&mut rig.s.h), before);
     rig.workspace(Workspace::Plc);
     assert!(!rig.s.h.state().is_plc_live() && !rig.s.h.state().is_simulating() && rig.s.h.state().is_plc_connected());
-    assert!(rig.says("Connected: 11 names") && rig.says("The last values stay."));
+    assert!(rig.says("Connected: 13 names") && rig.says("The last values stay."));
     let (_, field) = rig.listed("Q0.1");
     rig.click_at(field);
     rig.s.wait(8);
@@ -281,7 +306,7 @@ fn the_io_list_offers_and_marks_the_names_too() {
     rig.name("Q0.1", "GVL_IO.doGone");
     rig.s.tab(Tab::IoList);
     rig.s.wait(4);
-    assert!(rig.says("1 of 9 channels is not in the PLC."));
+    assert!(rig.says("1 of 11 channels is not in the PLC."));
     let field = rig.io_list_field("Q0.1");
     rig.s.hover(field);
     rig.s.wait(10);
@@ -293,7 +318,7 @@ fn the_io_list_offers_and_marks_the_names_too() {
     rig.pick("GVL_IO.doAlarmLamp");
     rig.s.wait(3);
     assert_eq!(rig.variable("Q0.1").as_deref(), Some("GVL_IO.doAlarmLamp"));
-    assert!(rig.says("The variables of all 9 channels that have one are in the PLC."));
+    assert!(rig.says("The variables of all 11 channels that have one are in the PLC."));
     // Two quick clicks on the arrow open the list, and do not go to the page of the channel.
     let arrow = rig.arrow_at(field.y).unwrap();
     rig.click_at(arrow);
@@ -308,6 +333,28 @@ fn the_io_list_offers_and_marks_the_names_too() {
     rig.click_at(field);
     rig.s.wait(5);
     assert!(rig.list().is_empty(), "read only again");
+}
+
+#[test]
+fn the_headings_of_the_io_list_stay_whole_beside_the_arrow() {
+    let mut rig = Rig::in_plc(Theme::DARK);
+    rig.s.tab(Tab::IoList);
+    rig.s.wait(4);
+    let widths = |rig: &Rig| {
+        let of = |title| rig.s.h.get_by_role_and_label(Role::ColumnHeader, title).rect().width();
+        ["Checks", "Page", "Output address", "Terminal"].map(of)
+    };
+    let before = widths(&rig);
+    // Setup is on the first tab.
+    rig.s.tab(Tab::Cards);
+    rig.s.wait(2);
+    rig.connect_here();
+    rig.s.tab(Tab::IoList);
+    rig.s.wait(4);
+    assert!(rig.arrow_at(rig.io_list_field("Q0.0").y).is_some());
+    let now = widths(&rig);
+    assert_eq!(now[0], before[0], "Checks is as wide as without a connection: {before:?}, {now:?}");
+    assert!(now[1] > 60.0 && now[2..] == before[2..], "{before:?}, {now:?}");
 }
 
 #[test]

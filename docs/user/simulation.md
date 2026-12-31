@@ -41,7 +41,9 @@ runs here: you are the program. With a TwinCAT of your own [its program can be](
    `I0.0` "Pump runs" goes to 1, and so did `I0.2` "Auto selected" when you turned the selector.
 3. Open **Field**: the motor turns. The page changed and the circuit went on. Click the sensor `-B01`, go back to **PLC digital**, and `I0.3`
    "Sump level high" is 1.
-4. Click `Q0.0` again: the pump stops. In Auto nothing holds it but the PLC, and the start button does nothing.
+4. Click `Q0.0` again: the pump stops. In Auto nothing holds it but the PLC, and the start button starts nothing by itself: it tells the PLC.
+   Hold `-S02` on **Control** and `I0.4` "Start pressed" is 1, hold `-S01` and `I0.5` "Stop not pressed" goes to 0. What comes of that in Auto is for the
+   program to say.
 5. Open **PLC analogue** and drag the slider beside the transmitter `-B11`: at 5 bar input `IW2` "Pressure" reads 12 mA. Cut the wire under the
    transmitter: it reads 0 mA, which no pressure gives.
 6. Press **Mend all** and drag the slider at the terminal of `QW2` "Speed setpoint". `IW4` "Setpoint read back" follows it.
@@ -52,7 +54,7 @@ of the drawing, left in on purpose. `I0.0` is as wrong as the lamp, but `I0.1` "
 the lamp "Fault" with `Q0.1`.
 
 The selector has two positions, with no Off between them. Turned from Auto to Hand while the pump runs, the pump runs on, because the contactor
-holds itself. `-S01` stops it either way, but in Auto only while it is pressed.
+holds itself. `-S01` stops it either way, but in Auto only while it is pressed, unless the program takes `Q0.0` back when `I0.5` goes to 0.
 
 The same can be written down once and tried again after every change: [A test, step by step](#a-test-step-by-step).
 

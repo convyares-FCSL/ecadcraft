@@ -262,7 +262,7 @@ fn the_example_tests_of_the_demos_plc_pass() {
     let tests: Value = serde_json::from_str(PLC_TESTS).unwrap();
     let r = simulate(&mut c, json!({"test": tests}));
     let came = r.tests.unwrap();
-    assert_eq!((came.passed, came.failed), (7, 0), "{came:?}");
+    assert_eq!((came.passed, came.failed), (8, 0), "{came:?}");
     assert_eq!(c.log(), before);
 }
 
