@@ -362,9 +362,9 @@ of a type name different manufacturers or parts, the cell names them: `differ: C
 **Fuses** has a row for every fuse: a single fuse or fuse terminal (`-F01`), and each output of a fuse bank (`-F11:1`).
 
 - **Description** is what the fuse supplies. Until somebody says, it is what the wiring says, and marked so: `(feeds -K01, -H01)`. The device's own
-  description is not used. No panel has a box for it yet: it is typed as a [command](scripts.md#reports).
+  description is not used. Say it under **Rating** in the fuse's Properties: **Supplies**, for a bank one for each output (`1: Supplies`).
 - **Device type** and the part are those of the fuse insert: for a bank, of the part line whose **For** names the output.
-- **An output with a designation of its own**, typed the same way, has that after the bank's tag: `-FB01 F01`.
+- **An output with a designation of its own**, typed as a [command](scripts.md#reports), has that after the bank's tag: `-FB01 F01`.
 
 ### Connector plan
 

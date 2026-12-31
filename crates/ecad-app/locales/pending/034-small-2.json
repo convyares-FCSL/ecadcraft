@@ -1,14 +1,56 @@
 {
   "en": {
     "reports.headers.from_device": "From device",
-    "reports.headers.to_device": "To device"
+    "reports.headers.to_device": "To device",
+    "inspector.device.linked_as": "Linked as",
+    "inspector.device.belong_together": "Belong together",
+    "inspector.device.its_auxiliary_block": "Auxiliary block",
+    "inspector.device.interlocked": "Mechanical interlock",
+    "settings.wire_types.ferrule_takes": "Ferrule takes",
+    "pages.new_page.shows": "Shows",
+    "pages.new_page.whole_unless": "With no tick: the whole enclosure.",
+    "pages.new_page.rails_hint": "The page has all from the first rail ticked to the last.",
+    "pages.new_page.one_side": "A page shows rails of one side.",
+    "pages.new_page.area": "An area of the plate",
+    "pages.new_page.area_from": "From (across, up)",
+    "pages.new_page.area_to": "To (across, up)",
+    "pages.new_page.area_no_size": "An area has four lengths, such as 120.",
+    "pages.new_page.part_has_its_page": "Page {number} shows it already."
   },
   "fr": {
     "reports.headers.from_device": "Appareil de départ",
-    "reports.headers.to_device": "Appareil d'arrivée"
+    "reports.headers.to_device": "Appareil d'arrivée",
+    "inspector.device.linked_as": "Liés comme",
+    "inspector.device.belong_together": "Vont ensemble",
+    "inspector.device.its_auxiliary_block": "Bloc auxiliaire",
+    "inspector.device.interlocked": "Verrouillage mécanique",
+    "settings.wire_types.ferrule_takes": "L'embout admet",
+    "pages.new_page.shows": "Montre",
+    "pages.new_page.whole_unless": "Sans coche : l'armoire entière.",
+    "pages.new_page.rails_hint": "La page montre tout, du premier rail coché au dernier.",
+    "pages.new_page.one_side": "Une page montre des rails d'un seul côté.",
+    "pages.new_page.area": "Une zone de la platine",
+    "pages.new_page.area_from": "De (horizontal, vertical)",
+    "pages.new_page.area_to": "À (horizontal, vertical)",
+    "pages.new_page.area_no_size": "Une zone a quatre longueurs, par exemple 120.",
+    "pages.new_page.part_has_its_page": "La page {number} le montre déjà."
   },
   "de": {
     "reports.headers.from_device": "Betriebsmittel von",
-    "reports.headers.to_device": "Betriebsmittel nach"
+    "reports.headers.to_device": "Betriebsmittel nach",
+    "inspector.device.linked_as": "Verknüpft als",
+    "inspector.device.belong_together": "Gehören zusammen",
+    "inspector.device.its_auxiliary_block": "Hilfsschalterblock",
+    "inspector.device.interlocked": "Mechanische Verriegelung",
+    "settings.wire_types.ferrule_takes": "Aderendhülse für",
+    "pages.new_page.shows": "Zeigt",
+    "pages.new_page.whole_unless": "Ohne Häkchen: der ganze Schrank.",
+    "pages.new_page.rails_hint": "Die Seite zeigt alles von der ersten angehakten Schiene bis zur letzten.",
+    "pages.new_page.one_side": "Eine Seite zeigt Schienen einer Seite.",
+    "pages.new_page.area": "Ein Bereich der Montageplatte",
+    "pages.new_page.area_from": "Von (waagerecht, senkrecht)",
+    "pages.new_page.area_to": "Bis (waagerecht, senkrecht)",
+    "pages.new_page.area_no_size": "Ein Bereich hat vier Längen, zum Beispiel 120.",
+    "pages.new_page.part_has_its_page": "Seite {number} zeigt es schon."
   }
 }

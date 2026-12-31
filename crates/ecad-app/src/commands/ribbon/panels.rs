@@ -226,6 +226,7 @@ pub(crate) const LAYOUT: &[Group] = &[
         &[
             b("Drawing from 3D", Icon::Cube, None, Run::Shell(ShellRun::Panels(PanelsRun::Drawing))),
             next_early("Other views", Icon::GoTo, Run::Action("footprint.goto")),
+            more("New page", Icon::NewPage, Run::Shell(ShellRun::NewPage)),
             more("In Panels", Icon::Table, Run::Shell(ShellRun::Panels(PanelsRun::Manager))),
             more("Delete enclosure", Icon::Delete, Run::Shell(ShellRun::DeleteEnclosure)),
         ],

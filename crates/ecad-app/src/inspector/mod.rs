@@ -48,7 +48,7 @@ pub(crate) mod widgets;
 pub mod wire_order;
 use crate::AppError;
 pub use details::{DeviceDetails, Neighbour, PointRow};
-pub use device::{ADD, DRAWN_ROW, LINK_ROW, LINK_TO, TAG_FIXED, give_back_id};
+pub use device::{ADD, DRAWN_ROW, LINK_AS, LINK_ROW, LINK_TO, TAG_FIXED, give_back_id};
 use ecad_text_macros::tr;
 pub use placing_view::{CHANGE, CHANGES, CONTACTS, OPTION, PLACE_AS, TAG, TURNED};
 use std::collections::{BTreeMap, BTreeSet};
@@ -845,6 +845,8 @@ pub struct Inspector {
     listed: Option<ecad_model::DeviceId>,
     /// The sections asked for under **Add** that the device shown has nothing in yet.
     pub(crate) added: BTreeSet<&'static str>,
+    /// What the next device typed in **Link to** is linked as.
+    pub(crate) link_as: ecad_electrical::devices::commands::device_links::KindParam,
     /// The device's placements (its symbols), for "Select all placements".
     placements: Vec<RepresentationId>,
     /// A connector's Halves group and the selected pin's rows.

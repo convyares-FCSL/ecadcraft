@@ -77,6 +77,8 @@ pub const RUN_LENGTH: ColumnId = ColumnId(12);
 pub const ESTIMATE: ColumnId = ColumnId(13);
 /// The part number of the ferrule for its ends.
 pub const FERRULE: ColumnId = ColumnId(11);
+/// The sizes of wire that ferrule takes.
+pub const FERRULE_TAKES: ColumnId = ColumnId(14);
 
 pub const COLOUR: ColumnId = ColumnId(0);
 pub const COLOUR_PART_NO: ColumnId = ColumnId(1);
@@ -318,6 +320,7 @@ impl SizesSource {
             set(PART_NO, en!("checks.which.field_manufacturer_part_no"), 170.0).holds(Holds::PartNo),
             set(DATASHEET, en!("wires.rating.datasheet"), 130.0),
             set(FERRULE, en!("printed.ferrule"), 130.0),
+            set(FERRULE_TAKES, en!("settings.wire_types.ferrule_takes"), 130.0),
             Column::read(WIRES.0, en!("devices.renumber_dialog.wires"), Width::Initial(90.0)),
             Column::read(RUN_LENGTH.0, en!("reports.wire_types.run_length"), Width::Initial(190.0)),
             Column::read(ESTIMATE.0, en!("reports.wire_types.estimate"), Width::Initial(110.0)),
@@ -376,6 +379,8 @@ impl TableSource for SizesSource {
             },
             DATASHEET => typed(l.datasheet.as_ref().map(ToString::to_string).unwrap_or_default()),
             FERRULE => typed(l.ferrule.as_ref().and_then(|f| f.manufacturer_part_no()).unwrap_or_default().to_string()),
+            // A range is that of a ferrule there is.
+            FERRULE_TAKES => l.ferrule.as_ref().map_or(Cell::NotApplicable, |f| typed(f.wire_sizes.map(|r| r.to_string()).unwrap_or_default())),
             WIRES => Cell::Number(self.wires.get(k).copied().unwrap_or_default() as f64, ""),
             RUN_LENGTH => self.cut(k).map_or(Cell::Empty, |r| Cell::read(crate::text::said(&r.length_text()))),
             ESTIMATE => self.cut(k).and_then(|r| r.estimate).map_or(Cell::Empty, |q| Cell::read(q.to_string())),
@@ -652,9 +657,9 @@ impl WireTypes {
             AMPS => "amps",
             RESISTANCE => "resistance",
             DATASHEET => "datasheet",
-            FERRULE => {
-                let line = wiresize(id, l.size, &json!({"ferrule": {"manufacturer_part_no": or_null(value)}}));
-                return Ok(Some(line));
+            FERRULE | FERRULE_TAKES => {
+                let key = if col == FERRULE { "manufacturer_part_no" } else { "wire_sizes" };
+                return Ok(Some(wiresize(id, l.size, &json!({"ferrule": { key: or_null(value) }}))));
             }
             OTHER => {
                 let Some(c) = Colours::parse(value).filter(|c| l.colour(c).is_none()) else { return Ok(None) };

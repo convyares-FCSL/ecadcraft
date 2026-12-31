@@ -442,7 +442,7 @@ What someone meets in the first ten minutes, and the settings everyone gets lost
 | REP-35 W | **Release ▸ Revisions** shows your own revision columns and lets you add, name and take them out there; **Add to project** makes the revision page. A column of your own belongs to your standard, so every new project has it | Built | Owner |
 | REP-36 W | Labels for the printer are made in one place, **Release ▸ Labels**, from any list | Built | Owner |
 | REP-42 | Rows of a report that say the same joined into one, by a choice in the report's setup | The choice is stored with the report; nothing sets it yet and no rows are joined | Design |
-| UI-80 | Nothing an engineer needs is reached only by a typed command: what a fuse supplies, the wire sizes a ferrule takes, a device and its auxiliary block, and a page of chosen rails or areas each have their place on screen | The four can only be typed | Writing UI-45 |
+| UI-80 W | Nothing an engineer needs is reached only by a typed command: what a fuse supplies, the wire sizes a ferrule takes, a device and its auxiliary block, and a page of chosen rails or areas each have their place on screen | Built | Writing UI-45 |
 | REP-43 W | The lists have one home, their workspace: the old Reports window goes, and what only it has moves there | Built | Writing UI-45 |
 | UI-49 W | The File menu: no **Import a list**, which stands on the lists; **Print** leads to Publish and **Release** to Revisions | Built | Owner |
 
