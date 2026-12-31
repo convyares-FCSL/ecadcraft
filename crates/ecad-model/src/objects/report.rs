@@ -63,6 +63,16 @@ crate::word_enum! {
         /// The ferrule its wire type names.
         Ferrule,
         Page,
+        #[strum(serialize = "wire.user_1")]
+        User1,
+        #[strum(serialize = "wire.user_2")]
+        User2,
+        #[strum(serialize = "wire.user_3")]
+        User3,
+        #[strum(serialize = "wire.user_4")]
+        User4,
+        #[strum(serialize = "wire.user_5")]
+        User5,
     }
 }
 
@@ -86,7 +96,16 @@ impl WireColumn {
             WireColumn::Core => "Core",
             WireColumn::Ferrule => "Ferrules",
             WireColumn::Page => "Page",
+            // Shown only with a name of its own, which heads it.
+            WireColumn::User1 | WireColumn::User2 | WireColumn::User3 | WireColumn::User4 | WireColumn::User5 => {
+                self.user_field().map_or("", FieldId::word)
+            }
         }
+    }
+
+    /// The user field the column shows, if it is one.
+    pub fn user_field(self) -> Option<FieldId> {
+        FieldId::parse(self.word()).filter(|f| f.user_no().is_some())
     }
 }
 
@@ -549,6 +568,16 @@ crate::word_enum! {
         Potential,
         /// Where the pin is drawn.
         Page,
+        #[strum(serialize = "connector.user_1")]
+        User1,
+        #[strum(serialize = "connector.user_2")]
+        User2,
+        #[strum(serialize = "connector.user_3")]
+        User3,
+        #[strum(serialize = "connector.user_4")]
+        User4,
+        #[strum(serialize = "connector.user_5")]
+        User5,
     }
 }
 
@@ -575,7 +604,16 @@ impl ConnectorColumn {
             ConnectorColumn::PlugLocation => "Plug location",
             ConnectorColumn::Potential => "Potential",
             ConnectorColumn::Page => "Page",
+            // Shown only with a name of its own, which heads it.
+            ConnectorColumn::User1 | ConnectorColumn::User2 | ConnectorColumn::User3 | ConnectorColumn::User4 | ConnectorColumn::User5 => {
+                self.user_field().map_or("", FieldId::word)
+            }
         }
+    }
+
+    /// The user field the column shows, if it is one.
+    pub fn user_field(self) -> Option<FieldId> {
+        FieldId::parse(self.word()).filter(|f| f.user_no().is_some())
     }
 }
 
@@ -666,6 +704,23 @@ crate::word_enum! {
         SupplierPartNo,
         /// Where it is drawn.
         Page,
+        #[strum(serialize = "terminal_block.user_1")]
+        User1,
+        #[strum(serialize = "terminal_block.user_2")]
+        User2,
+        #[strum(serialize = "terminal_block.user_3")]
+        User3,
+        #[strum(serialize = "terminal_block.user_4")]
+        User4,
+        #[strum(serialize = "terminal_block.user_5")]
+        User5,
+    }
+}
+
+impl TerminalColumn {
+    /// The user field the column shows, if it is one.
+    pub fn user_field(self) -> Option<FieldId> {
+        FieldId::parse(self.word()).filter(|f| f.user_no().is_some())
     }
 }
 
@@ -717,6 +772,23 @@ crate::word_enum! {
         NotUsed,
         /// Where its terminals are read from.
         TerminalsFrom,
+        #[strum(serialize = "plc.user_1")]
+        User1,
+        #[strum(serialize = "plc.user_2")]
+        User2,
+        #[strum(serialize = "plc.user_3")]
+        User3,
+        #[strum(serialize = "plc.user_4")]
+        User4,
+        #[strum(serialize = "plc.user_5")]
+        User5,
+    }
+}
+
+impl ChannelColumn {
+    /// The user field the column shows, if it is one.
+    pub fn user_field(self) -> Option<FieldId> {
+        FieldId::parse(self.word()).filter(|f| f.user_no().is_some())
     }
 }
 
@@ -977,6 +1049,10 @@ pub struct Report {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[merge(label = "in a release")]
     pub release: Option<bool>,
+    /// Whether rows that say the same in every column shown are one row; left out while each is its own.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[merge(label = "alike rows joined")]
+    pub join: bool,
 }
 
 impl Report {
@@ -1159,10 +1235,50 @@ pub fn ready_made(id: ReportId) -> Option<Report> {
     };
     // Drawn as a drawing pack has them, each cell boxed.
     let form = if matches!(id, CABLE_LIST | IO_LIST) { Form::Ruled } else { Form::List };
-    Some(Report { name: ReportName::new(shipped_name(id)?).ok()?, lists, place, roll_up: RollUp::All, form, release: None })
+    Some(Report { name: ReportName::new(shipped_name(id)?).ok()?, lists, place, roll_up: RollUp::All, form, release: None, join: false })
 }
 
-/// Report `id` of `doc`: the project's own record, else the ready-made one.
+/// Report `id` of `doc`: the project's own record, else the ready-made one, with a column more for each user field of what
+/// it lists that prints ([`crate::objects::fields::prints`]). A record has the columns a person left in it.
 pub fn report(doc: &Document, id: ReportId) -> Option<Cow<'_, Report>> {
-    doc.reports().get(&id).map(Cow::Borrowed).or_else(|| ready_made(id).map(Cow::Owned))
+    doc.reports().get(&id).map(Cow::Borrowed).or_else(|| as_shipped(doc, id).map(Cow::Owned))
+}
+
+/// The ready-made report `id` as `doc` has it with no record of its own.
+pub fn as_shipped(doc: &Document, id: ReportId) -> Option<Report> {
+    ready_made(id).map(|r| with_printed(doc, id, r))
+}
+
+/// `report`, which is `id` as shipped, with the user fields that print after its own columns.
+fn with_printed(doc: &Document, id: ReportId, mut report: Report) -> Report {
+    fn add<C: Word>(doc: &Document, columns: &mut Vec<ReportColumn<C>>) {
+        let standard = doc.standard().map(|s| &s.fields);
+        let prints = |c: &&C| FieldId::parse(c.word()).is_some_and(|f| crate::objects::fields::prints(standard, &doc.settings().fields, f).0);
+        columns.extend(C::ALL.iter().filter(prints).map(|c| ReportColumn { field: *c, heading: None }));
+    }
+    match &mut report.lists {
+        Lists::Wires(c) => add(doc, &mut c.columns),
+        Lists::Cables(c) => add(doc, &mut c.columns),
+        Lists::Terminals(c) => add(doc, &mut c.columns),
+        // What is bought is on two lists: the fields are on the parts list, and a cable's on the cable list.
+        Lists::Parts(c) if id == PARTS_LIST => {
+            let own = c.columns.len();
+            add(doc, &mut c.columns);
+            let kept = c
+                .columns
+                .split_off(own)
+                .into_iter()
+                .filter(|c| c.field.user_field().is_some_and(|f| f.object() != crate::objects::fields::Object::Cable));
+            c.columns.extend(kept.collect::<Vec<_>>());
+        }
+        // A connector's and a slot's print beside their symbols, as a device's.
+        Lists::Parts(_)
+        | Lists::CableTypes(_)
+        | Lists::WireTypes(_)
+        | Lists::Fuses(_)
+        | Lists::ConnectorPins(_)
+        | Lists::Devices(_)
+        | Lists::PlcChannels(_) => {}
+    }
+    report
 }

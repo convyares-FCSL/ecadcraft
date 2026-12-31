@@ -51,8 +51,8 @@ Each table of styles is on the page of **Settings** its subject has, under its n
 
 | Page | Tables |
 | --- | --- |
-| **Sheets** | **Frame styles**, **Page types** |
-| **Text and tags** | Under **More**: **Text styles**, **Location box styles** |
+| **Sheets** | **Page types**; the frame styles are [pictures](pages.md#frames) |
+| **Text and tags** | **Text styles** under **More** of **Texts**, **Location box styles** under **More** of **How tags are written** |
 | **Wires and cables** | **Cable types**, **Gland types** |
 | **Terminals and connectors** | **Connector types** (saved from the [connector builder](connectors.md#a-type-of-your-own); renamed and deleted here, changed by saving again) |
 | **PLC** | **PLC part types** |
@@ -125,9 +125,11 @@ row for each kind of text:
   the Manufacturer Part No, so they say it and have no box.
 - **As it prints** is the text itself, drawn as a page draws it, on white paper, with words of your project. It changes as you type.
 
+Where the rows do not all fit, the table has pages.
+
 Each change is saved as you leave it, one step to undo; Esc in a box puts the old value
 back. A height outside 0.5–10 mm says `A text height is 0.5 to 10 mm.` and is not written. A font for one kind alone, and its colour,
-are in **Text styles**, under **More** on the same page.
+are in **Text styles**, under **More** on the same tab.
 
 Typed: `textstyle {}` (the font, what draws it, every kind),
 `textstyle {"kind":"tag","height":3,"weight":"regular"}`, `textstyle {"font":"Arial"}`,
@@ -148,8 +150,8 @@ lies on its own wire. One with wires both ways goes by the way it is placed. The
 4. the manufacturer and the Manufacturer Part No, on one line;
 5. the location and the function, on one line, each only where it is not the page's or the box's
    ([locations](locations.md#how-a-tag-shows-it));
-6. the device's [user fields](properties.md#user-fields) you ask for, each on a line of its own in the smallest size. They are off
-   from the start.
+6. its [user fields](properties.md#user-fields) you ask for, each on a line of its own in the smallest size. They are off
+   from the start, and **Prints** in Settings puts one on for the whole project.
 
 A text with nothing to say, such as an empty user field, prints nothing and leaves no gap.
 
@@ -175,7 +177,7 @@ rating stay, and so does a block you put somewhere by hand.
 | `text.device_location.show`, `text.function.show` | `differs`, `yes`, `no` | the location, the function |
 | `text.place.side` | `under`, `across` | the place of the coil: under the description, or on the symbol's other side |
 | `text.tag.form` | `tag`, `full` | the tag alone, or the full tag with the function and location in it |
-| `text.user_1.show` to `text.user_5.show` | `yes`, `no` | the device's user fields |
+| `text.user_1.show` to `text.user_5.show` | `yes`, `no` | the user fields of the device, connector or PLC slot |
 | `text.offset` | a length, 0 to 50 mm | how far the block stands off its symbol, for the project or one symbol |
 | `text.line_pitch` | a number | from one line to the next, in heights of the text |
 

@@ -1,5 +1,6 @@
-//! Settings ▸ Your own fields: a small table per type of object (device, cable, enclosure, loose item, page) with the names
-//! of its five user fields, for this project or for the company's standard.
+//! Settings ▸ Your own fields: a small table per type of object that has them ([`user_fields::OBJECTS`]) with the names of its
+//! five user fields, and under each its kind and whether it prints ([`super::user_field_kinds`]), for this project or for the
+//! company's standard.
 //!
 //! - A name is written when its entry is left with its text changed: one `fieldrule`, one transaction, so an agent names
 //!   a field the same way. A blank entry has no name at that level; in the project it takes the company's, shown faint.
@@ -41,6 +42,7 @@ struct Row {
     standard: String,
     /// How many objects have a value in it.
     values: usize,
+    more: super::user_field_kinds::Of,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -58,6 +60,7 @@ pub struct UserFieldsView {
     snapshot: Option<Snapshot>,
     /// Each name being typed.
     names: BTreeMap<FieldId, String>,
+    typing: super::user_field_kinds::Typing,
     error: Option<String>,
 }
 
@@ -66,10 +69,14 @@ fn read(doc: &ecad_model::Document, head: u64) -> Snapshot {
     let name = |rules: Option<&ecad_model::objects::fields::FieldRules>, f: FieldId| {
         rules.and_then(|r| r.get(&f)).and_then(|r| r.name.as_ref()).map(ToString::to_string).unwrap_or_default()
     };
-    let row = |f: FieldId| Row {
-        project: name(Some(&doc.settings().fields), f),
-        standard: name(doc.standard().map(|s| &s.fields), f),
-        values: held.get(&f).copied().unwrap_or_default(),
+    let row = |f: FieldId| {
+        let held = held.get(&f).copied().unwrap_or_default();
+        Row {
+            project: name(Some(&doc.settings().fields), f),
+            standard: name(doc.standard().map(|s| &s.fields), f),
+            values: held.values,
+            more: super::user_field_kinds::Of::read(doc, f, held.misfits),
+        }
     };
     Snapshot {
         head,
@@ -85,6 +92,11 @@ fn heading(object: Object) -> &'static str {
         Object::PanelPart => tr!("panels.enclosures"),
         Object::Item => tr!("settings.user_fields.loose_items"),
         Object::Page => tr!("developer.debugger.pages"),
+        Object::Connector => tr!("library.browser.connectors"),
+        Object::Plc => tr!("settings.user_fields.plc"),
+        Object::TerminalBlock => tr!("reports.panel.terminals"),
+        Object::Wire => tr!("devices.renumber_dialog.wires"),
+        Object::Designation => tr!("reports.headers.locations"),
         _ => tr!("devices.panel.devices"),
     }
 }
@@ -105,6 +117,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui) {
     if let Ok(Some(s)) = fresh {
         view.snapshot = Some(s);
         view.names.clear();
+        view.typing.clear();
     }
     let writable = t.writable();
     let view = &mut t.settings.user_fields;
@@ -121,13 +134,16 @@ pub fn show(t: &mut App, ui: &mut egui::Ui) {
             if (i == 1) != view.at_standard {
                 view.at_standard = i == 1;
                 view.names.clear();
+                view.typing.clear();
             }
         });
     }
     let at_standard = view.at_standard && snap.standard.is_some();
     ui.label(egui::RichText::new(tr!("settings.user_fields.note")).small().color(ecad_widgets::color(s.text_3)));
+    ui.label(egui::RichText::new(tr!("settings.user_fields.what_kind_and_prints_do")).small().color(ecad_widgets::color(s.text_3)));
     ui.add_space(space::M);
-    let mut named = None;
+    let (mut named, mut ruled) = (None, None);
+    let how = super::user_field_kinds::Shown { at_standard, has_standard: snap.standard.is_some(), writable, width: NAME_W.0 };
     for object in user_fields::OBJECTS {
         crate::settings::card(
             ui,
@@ -162,12 +178,21 @@ pub fn show(t: &mut App, ui: &mut egui::Ui) {
                         }
                     }
                     ui.end_row();
+                    let all: Vec<_> = fields.iter().filter_map(|(_, f)| Some((*f, &snap.rows.get(f)?.more))).collect();
+                    let called = |f: FieldId| {
+                        format!("{}: {}", heading(object), tr!("settings.user_fields.field_n", n = f.user_no().map_or("", |n| n.word())))
+                    };
+                    let how = super::user_field_kinds::Shown { width: w, ..how };
+                    ruled = super::user_field_kinds::rows(ui, &all, &mut view.typing, how, called).or(ruled.take());
                     for (_, f) in &fields {
                         let row = snap.rows.get(f).cloned().unwrap_or_default();
                         let hidden = row.project.is_empty() && row.standard.is_empty();
                         let (words, ink) = match (row.values as u64, hidden) {
                             (0, _) => (String::new(), s.text_3),
                             (n, true) => (tr!("settings.user_fields.hidden", n = n).to_string(), s.warning),
+                            (_, false) if row.more.misfits > 0 => {
+                                (tr!("settings.user_fields.do_not_fit", n = row.more.misfits as u64).to_string(), s.warning)
+                            }
                             (n, false) => (tr!("settings.user_fields.filled", n = n).to_string(), s.text_3),
                         };
                         ui.label(egui::RichText::new(words).small().color(ecad_widgets::color(ink)));
@@ -181,9 +206,10 @@ pub fn show(t: &mut App, ui: &mut egui::Ui) {
     if let Some(e) = &view.error {
         ui.label(egui::RichText::new(e).small().color(ecad_widgets::color(s.error)));
     }
-    if let Some((field, name)) = named {
-        let level = at_standard.then(|| "standard".to_string());
-        let asked = t.call::<Fieldrule>(FieldruleParams { field: field.word().to_string(), name: Some(name), level, ..FieldruleParams::default() });
+    let named = named.map(|(field, name)| FieldruleParams { field: field.word().to_string(), name: Some(name), ..FieldruleParams::default() });
+    // A name left by picking a kind is written first; the kind is there to pick again.
+    if let Some(rule) = named.or(ruled) {
+        let asked = t.call::<Fieldrule>(FieldruleParams { level: at_standard.then(|| "standard".to_string()), ..rule });
         // A refusal keeps what was typed; a name written is read again with the project.
         t.settings.user_fields.error = asked.err().map(|e| e.to_string());
     }

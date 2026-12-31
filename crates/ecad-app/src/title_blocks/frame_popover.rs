@@ -10,12 +10,16 @@ use ecad_model::document::sheet::{Margins, PRESETS, SheetSpec, margins_text, par
 use ecad_widgets::tokens::space;
 use eframe::egui::{self, Color32, Rect, RichText, Stroke, pos2, vec2};
 
+use crate::settings::standards_list::{box_stored, box_text};
 use crate::title_blocks::Editor;
 use crate::title_blocks::inspector::length;
 
 /// The frame preview, and its thin lines, px.
 const PREVIEW_H: f32 = 120.0;
 const PREVIEW_PX: f32 = 0.6;
+
+/// The frame's field of its lines' colour.
+const LINE_COLOUR: &str = "line_colour";
 
 /// Stable ids (author ids) that tests and the control channel find controls by.
 pub(crate) const SHEET: &str = "library.tb.frame.sheet";
@@ -197,11 +201,13 @@ pub(crate) fn show(ctx: &egui::Context, ed: &mut Editor) {
                 });
                 ui.horizontal(|ui| {
                     ui.label(RichText::new(tr!("cables.list.colour")).small().color(c32(s.text_2)));
-                    ecad_widgets::control::TextEntry::new(&mut edit.colour, tr!("cables.list.colour"))
+                    let mut shown = box_text(LINE_COLOUR, &edit.colour);
+                    ecad_widgets::control::TextEntry::new(&mut shown, tr!("cables.list.colour"))
                         .author_id(COLOUR)
-                        .placeholder(tr!("title_blocks.frame_popover.none_rd_333333"))
+                        .placeholder(tr!("publish.black"))
                         .width(90.0)
                         .show(ui);
+                    edit.colour = box_stored(LINE_COLOUR, &shown);
                 });
             });
             // The preview: the whole sheet with the block in place.

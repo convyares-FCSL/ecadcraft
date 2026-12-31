@@ -11,7 +11,7 @@ use egui::{Key, Modifiers};
 use egui_kittest::kittest::{NodeT, Queryable};
 use serde_json::json;
 
-pub(super) fn demo(section: Section) -> (tempfile::TempDir, H) {
+pub(crate) fn demo(section: Section) -> (tempfile::TempDir, H) {
     let tmp = tempfile::Builder::new().prefix("ecad-leaving-").tempdir().unwrap();
     let path = demo_file(tmp.path());
     let mut h = harness(Opts::new().size(1920.0, 1080.0));
@@ -35,7 +35,7 @@ pub(super) fn open_own(h: &mut H, own: Own) {
 }
 
 /// Type `text` over what the box `id` holds, and stay in it.
-pub(super) fn type_over(h: &mut H, id: &str, text: &str) {
+pub(crate) fn type_over(h: &mut H, id: &str, text: &str) {
     h.get_by_id(id).scroll_to_me();
     h.run_steps(3);
     h.get_by_id(id).focus();
@@ -49,7 +49,7 @@ pub(super) fn type_over(h: &mut H, id: &str, text: &str) {
     h.run_steps(2);
 }
 
-fn shown(h: &H, id: &str) -> String {
+pub(crate) fn shown(h: &H, id: &str) -> String {
     h.get_by_id(id).accesskit_node().value().unwrap_or_default()
 }
 
@@ -102,8 +102,8 @@ fn what_is_refused_stays_as_typed_and_the_rest_is_written() {
     let (_tmp, mut h) = demo(Section::Text);
     let digits = "ecad.projectsettings.padding";
     let before = head(&mut h);
-    // A line is drawn where it is in view.
-    open_own(&mut h, Own::Digits);
+    // More is unfolded, so that both are in view.
+    open_own(&mut h, Own::PageStep);
     type_over(&mut h, digits, "99");
     key(&mut h, Key::Enter);
     h.run_steps(3);
@@ -112,9 +112,8 @@ fn what_is_refused_stays_as_typed_and_the_rest_is_written() {
     let said = why(&h);
     assert_eq!(said.len(), 1, "{said:?}");
     assert!(h.query_by_label(&said[0]).is_some(), "it is said beside the box: {said:?}");
-    // What a letter stands for is in the table over it, in view with it.
-    let words = "ecad.projectsettings.letter.X";
-    type_over(&mut h, words, "Terminals and plugs");
+    let step = "ecad.projectprops.step";
+    type_over(&mut h, step, "10");
     key(&mut h, Key::Enter);
     h.run_steps(3);
     assert_eq!(head(&mut h), before + 1);

@@ -6,14 +6,15 @@
 //! each half resolves Project, then Standard, then the built-in ([`FieldId::builtin_required`], the
 //! field's own label). A blank field is always valid to store: Required only lists it in Checks.
 //!
-//! The user fields (`device.user_1` to `_5`, and the same for a cable, enclosure, loose item and page) are fields here
-//! too: a rule gives one its name, and one without a name is not shown.
+//! The user fields (`device.user_1` to `_5`, and the same for a cable, enclosure, loose item, page, wire, terminal block,
+//! connector, PLC node or slot and location) are fields here too: a rule gives one its name, its kind ([`UserFieldKind`]) and
+//! whether it prints, and one without a name is not shown.
 
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::objects::user::UserFieldNo;
+use crate::objects::user::{UserFieldKind, UserFieldNo};
 
 /// A display name: 1 to 40 characters, no control characters.
 pub type FieldName = crate::naming::text::Text<40>;
@@ -30,6 +31,7 @@ crate::word_enum! {
         Cable,
         CableType,
         Strip,
+        TerminalBlock,
         Connector,
         Plc,
         Page,
@@ -50,6 +52,7 @@ impl Object {
             Object::Cable => "Cable",
             Object::CableType => "Cable type",
             Object::Strip => "Terminal strip",
+            Object::TerminalBlock => "Terminal",
             Object::Connector => "Connector",
             Object::Plc => "PLC node, slot, channel",
             Object::Page => "Page",
@@ -163,6 +166,11 @@ field_ids! {
     WireSize, Wire, "wire.size", "Size", true;
     WireColours, Wire, "wire.colours", "Colours", true;
     WirePotential, Wire, "wire.potential", "Potential", false;
+    WireUser1, Wire, "wire.user_1", "User field 1", false;
+    WireUser2, Wire, "wire.user_2", "User field 2", false;
+    WireUser3, Wire, "wire.user_3", "User field 3", false;
+    WireUser4, Wire, "wire.user_4", "User field 4", false;
+    WireUser5, Wire, "wire.user_5", "User field 5", false;
 
     CableDescription, Cable, "cable.description", "Description", false;
     CableType, Cable, "cable.type", "Cable type", true;
@@ -200,9 +208,20 @@ field_ids! {
     StripLevelLabel, Strip, "strip.level_label", "Label per level", false;
     StripAccessoryNumber, Strip, "strip.accessory_manufacturer_part_no", "Manufacturer Part No", true;
 
+    TerminalBlockUser1, TerminalBlock, "terminal_block.user_1", "User field 1", false;
+    TerminalBlockUser2, TerminalBlock, "terminal_block.user_2", "User field 2", false;
+    TerminalBlockUser3, TerminalBlock, "terminal_block.user_3", "User field 3", false;
+    TerminalBlockUser4, TerminalBlock, "terminal_block.user_4", "User field 4", false;
+    TerminalBlockUser5, TerminalBlock, "terminal_block.user_5", "User field 5", false;
+
     ConnectorFamily, Connector, "connector.family", "Family", false;
     ConnectorSize, Connector, "connector.size", "Size", false;
     ConnectorLocation, Connector, "connector.half_location", "Location per half", false;
+    ConnectorUser1, Connector, "connector.user_1", "User field 1", false;
+    ConnectorUser2, Connector, "connector.user_2", "User field 2", false;
+    ConnectorUser3, Connector, "connector.user_3", "User field 3", false;
+    ConnectorUser4, Connector, "connector.user_4", "User field 4", false;
+    ConnectorUser5, Connector, "connector.user_5", "User field 5", false;
 
     SlotNumber, Plc, "plc.slot_number", "Node and slot number", true;
     PlcType, Plc, "plc.plc_type", "PLC type", true;
@@ -211,6 +230,11 @@ field_ids! {
     ChannelAddress, Plc, "plc.channel_address", "Channel address", false;
     PlcVariable, Plc, "plc.plc_variable", "PLC variable", false;
     ChannelSafeState, Plc, "plc.channel_safe_state", "Safe state", false;
+    PlcUser1, Plc, "plc.user_1", "User field 1", false;
+    PlcUser2, Plc, "plc.user_2", "User field 2", false;
+    PlcUser3, Plc, "plc.user_3", "User field 3", false;
+    PlcUser4, Plc, "plc.user_4", "User field 4", false;
+    PlcUser5, Plc, "plc.user_5", "User field 5", false;
 
     PageTitle, Page, "page.title", "Description", true;
     PageFolder, Page, "page.folder", "Folder", false;
@@ -224,6 +248,11 @@ field_ids! {
     PageUser5, Page, "page.user_5", "User field 5", false;
 
     DesignationDescription, Designation, "designation.description", "Description", true;
+    LocationUser1, Designation, "location.user_1", "User field 1", false;
+    LocationUser2, Designation, "location.user_2", "User field 2", false;
+    LocationUser3, Designation, "location.user_3", "User field 3", false;
+    LocationUser4, Designation, "location.user_4", "User field 4", false;
+    LocationUser5, Designation, "location.user_5", "User field 5", false;
 
     ProjectTitle, Project, "project.title", "Project title", false;
     ProjectNumber, Project, "project.project_number", "Project number", false;
@@ -250,7 +279,7 @@ impl FieldId {
         (self.object() == Object::Project).then(|| self.word().strip_prefix("project.").and_then(<crate::InfoField as crate::Word>::parse)).flatten()
     }
 
-    /// Which user field of its object it is, if it is one. Its rule holds a name and never `required`: a user field
+    /// Which user field of its object it is, if it is one. Its rule never holds `required`: a user field
     /// with no name is not shown, and one left blank is never listed.
     pub fn user_no(self) -> Option<UserFieldNo> {
         self.word().rsplit_once(".user_").and_then(|(_, n)| <UserFieldNo as crate::Word>::parse(n))
@@ -280,8 +309,8 @@ impl<'de> Deserialize<'de> for FieldId {
     }
 }
 
-/// What one level sets for a field: either half, or both. A rule with neither is never stored; a user field's holds
-/// a name only ([`rule_problem`]).
+/// What one level sets for a field. A rule that sets nothing is never stored; `kind` and `prints` are a user field's alone,
+/// and `required` any other's ([`rule_problem`]).
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FieldRule {
@@ -289,21 +318,44 @@ pub struct FieldRule {
     pub required: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<FieldName>,
+    /// What a user field's values are; left out where the level says nothing, and at no level it is text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<UserFieldKind>,
+    /// Whether a user field is printed without being picked ([`prints`]). Never a device's or a page's: a device's is the
+    /// default `text.user_1.show`, and a page's prints where a title block has it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prints: Option<bool>,
 }
 
 impl FieldRule {
     /// Whether it sets nothing.
     pub fn is_empty(&self) -> bool {
-        self.required.is_none() && self.name.is_none()
+        self.required.is_none() && self.name.is_none() && self.kind.is_none() && self.prints.is_none()
     }
 }
 
-/// Why `rule` is none that `field` can have, if it is not: it sets nothing, or it says whether a user field is required.
+/// Whether a rule says whether user field `field` prints: not a device's, whose default `text.user_1.show` says it, nor a
+/// page's, which prints where a title block has it.
+pub fn rule_has_prints(field: FieldId) -> bool {
+    field.user_no().is_some() && !matches!(field.object(), Object::Device | Object::Page)
+}
+
+/// Why `rule` is none that `field` can have, if it is not: it sets nothing, it says whether a user field is required, or it
+/// gives a kind or a print choice to a field that has none.
 pub fn rule_problem(field: FieldId, rule: &FieldRule) -> Option<String> {
     if rule.is_empty() {
         return Some(format!("an empty rule for {} is stored as none", field.word()));
     }
-    (field.user_no().is_some() && rule.required.is_some()).then(|| format!("{} is a user field: it has a name and is never required", field.word()))
+    if field.user_no().is_some() && rule.required.is_some() {
+        return Some(format!("{} is a user field: it has a name and is never required", field.word()));
+    }
+    if field.user_no().is_none() && rule.kind.is_some() {
+        return Some(format!("{} is no user field: it has no kind of its own", field.word()));
+    }
+    if rule.prints.is_some() && !rule_has_prints(field) {
+        return Some(format!("{} has no print choice in its rule", field.word()));
+    }
+    rule.kind.as_ref().and_then(UserFieldKind::problem).map(|p| format!("{}: {p}", field.word()))
 }
 
 /// One level's rules, by field.
@@ -342,4 +394,23 @@ pub fn name<'a>(standard: Option<&'a FieldRules>, project: &'a FieldRules, field
         return Some((n, RuleSource::Project));
     }
     standard.and_then(|s| s.get(&field)).and_then(|r| r.name.as_ref()).map(|n| (n, RuleSource::Standard))
+}
+
+/// The kind of user field `field`, and which level said so: `project` over `standard`, else text.
+pub fn kind<'a>(standard: Option<&'a FieldRules>, project: &'a FieldRules, field: FieldId) -> (&'a UserFieldKind, RuleSource) {
+    if let Some(k) = project.get(&field).and_then(|r| r.kind.as_ref()) {
+        return (k, RuleSource::Project);
+    }
+    match standard.and_then(|s| s.get(&field)).and_then(|r| r.kind.as_ref()) {
+        Some(k) => (k, RuleSource::Standard),
+        None => (&UserFieldKind::Text, RuleSource::Builtin),
+    }
+}
+
+/// Whether user field `field` prints as its rules say, and which level said so: `project` over `standard`, else not.
+pub fn prints(standard: Option<&FieldRules>, project: &FieldRules, field: FieldId) -> (bool, RuleSource) {
+    if let Some(p) = project.get(&field).and_then(|r| r.prints) {
+        return (p, RuleSource::Project);
+    }
+    standard.and_then(|s| s.get(&field)).and_then(|r| r.prints).map_or((false, RuleSource::Builtin), |p| (p, RuleSource::Standard))
 }

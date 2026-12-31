@@ -39,8 +39,7 @@ fn before_id() -> egui::Id {
     egui::Id::unique("ecad.settings.keys.before")
 }
 
-/// The buttons that restore every key and that take it back.
-const RESTORE: &str = "ecad.settings.keys.restore";
+/// The button that takes the restoring of every key back.
 const TAKE_BACK: &str = "ecad.settings.keys.take-back";
 
 /// Whether a key is being waited for (Esc then cancels it, and does not leave Settings).
@@ -160,25 +159,18 @@ pub(crate) fn shortcuts(ui: &mut egui::Ui, go: &mut Option<&'static str>) {
     }
     let mut reset: Option<&'static str> = None;
     let mut start: Option<Capture> = None;
-    let mut all = None;
-    ui.horizontal(|ui| {
-        let restore = Button::new(tr!("settings.keys.restore_page")).small();
-        let own = keymap::with(keymap::Keymap::is_any_changed);
-        let r = ui.add(if own { restore } else { restore.disabled(tr!("settings.keys.all_are_defaults")) });
-        ecad_widgets::prim::author_id(&r, RESTORE);
-        if own && r.clicked() {
-            all = Some(keymap::Keymap::default());
-        }
-        if let Some(was) = &before {
+    let mut back = None;
+    if let Some(was) = &before {
+        ui.horizontal(|ui| {
             ui.label(egui::RichText::new(tr!("settings.keys.restored")).small().color(ecad_widgets::color(ecad_widgets::SHELL.text_3)));
             let r = ui.add(Button::new(tr!("commands.actions.undo")).kind(Kind::Quiet).small());
             ecad_widgets::prim::author_id(&r, TAKE_BACK);
             if r.clicked() {
-                all = Some(was.clone());
+                back = Some(was.clone());
             }
-        }
-    });
-    ui.add_space(space::M);
+        });
+        ui.add_space(space::M);
+    }
     card(
         ui,
         tr!("settings.later.keys"),
@@ -273,8 +265,8 @@ pub(crate) fn shortcuts(ui: &mut egui::Ui, go: &mut Option<&'static str>) {
         said = told(keymap::change(&settings, id, None));
         before = None;
     }
-    if let Some(km) = all {
-        before = before.is_none().then(|| keymap::with(keymap::Keymap::clone));
+    if let Some(km) = back {
+        before = None;
         said = told(keymap::replace(&settings, km));
         cap = None;
     }
@@ -286,6 +278,17 @@ pub(crate) fn shortcuts(ui: &mut egui::Ui, go: &mut Option<&'static str>) {
         d.insert_temp(capture_id(), cap);
         d.insert_temp(said_id(), said);
         d.insert_temp(before_id(), before);
+    });
+}
+
+/// Give every key its default, and keep the keys as they were for the page's Undo.
+pub(crate) fn restore_all(ctx: &egui::Context) {
+    let before = keymap::with(keymap::Keymap::clone);
+    let said = told(keymap::replace(&crate::shell::host::host().settings, keymap::Keymap::default()));
+    ctx.data_mut(|d| {
+        d.insert_temp(capture_id(), None::<Capture>);
+        d.insert_temp(said_id(), said);
+        d.insert_temp(before_id(), Some(before));
     });
 }
 

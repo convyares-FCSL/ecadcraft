@@ -192,7 +192,13 @@ fn merge_field_rules(
             opt_text(r, |r| {
                 let req = r.required.map(|b| if b { "required" } else { "not required" });
                 let name = r.name.as_ref().map(|n| format!("shown as {n}"));
-                [req.map(str::to_string), name].into_iter().flatten().collect::<Vec<_>>().join(", ")
+                let kind = r.kind.as_ref().map(|k| match k {
+                    crate::UserFieldKind::Text => "text".to_string(),
+                    crate::UserFieldKind::Number => "a number".to_string(),
+                    crate::UserFieldKind::List(all) => format!("one of {}", all.iter().map(ToString::to_string).collect::<Vec<_>>().join(", ")),
+                });
+                let prints = r.prints.map(|p| if p { "prints" } else { "does not print" }.to_string());
+                [req.map(str::to_string), name, kind, prints].into_iter().flatten().collect::<Vec<_>>().join(", ")
             })
         });
         if let Some(v) = v {
@@ -782,10 +788,11 @@ pub(super) fn merge_list<I: Copy + Ord + std::fmt::Display>(
             (format!("{what}.{id}"), format!("Project · {what} {}", y.as_ref().or(z.as_ref()).or(x.as_ref()).map_or("", |e| e.tag.as_str())));
         // Added on both sides ([`super::one_place`]): the same place, described on each.
         let x = x.or_else(|| {
-            y.clone()
-                .zip(z.as_ref())
-                .filter(|(y, z)| y.tag == z.tag && y.parent == z.parent)
-                .map(|(y, _)| crate::ListEntry { descriptions: crate::Descriptions::new(), ..y })
+            y.clone().zip(z.as_ref()).filter(|(y, z)| y.tag == z.tag && y.parent == z.parent).map(|(y, _)| crate::ListEntry {
+                descriptions: crate::Descriptions::new(),
+                user: UserFields::new(),
+                ..y
+            })
         });
         let (Some(x), Some(y), Some(z)) = (&x, &y, &z) else {
             out.extend(field(ctx, obj, &key, name, &x, &y, &z, &|e| {
@@ -811,7 +818,15 @@ pub(super) fn merge_list<I: Copy + Ord + std::fmt::Display>(
             let v = field(ctx, obj, &format!("{key}.descriptions.{word}"), what, &of(x), &of(y), &of(z), &|d| shown_value(d.as_ref()));
             descriptions.extend(v.map(|d| (*l, d)));
         }
-        out.push(crate::ListEntry { id, parent, tag, descriptions });
+        let mut user = UserFields::new();
+        for n in [x, y, z].iter().flat_map(|e| e.user.keys()).copied().collect::<BTreeSet<_>>() {
+            let word = crate::Word::word(n);
+            let of = |e: &crate::ListEntry<I>| e.user.get(&n).cloned();
+            let what = format!("{name} \u{b7} user field {word}");
+            let v = field(ctx, obj, &format!("{key}.user.{word}"), what, &of(x), &of(y), &of(z), &|v| shown_value(v.as_ref()));
+            user.extend(v.map(|v| (n, v)));
+        }
+        out.push(crate::ListEntry { id, parent, tag, descriptions, user });
     }
     super::one_place::ask_whose_tag(ctx, obj, what, [a, t, s], &mut out);
     out

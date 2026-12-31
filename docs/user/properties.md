@@ -121,27 +121,39 @@ Project values are not in the panel: they are in **Settings** (**File ▸ Settin
 ## User fields
 
 Each type of object has five **user fields** for what your company or project needs to say that ECAD has no field for: a
-panel row, an asset number, who checked it. Devices, cables, enclosures, loose BOM items and pages have them.
+panel row, an asset number, who checked it. Devices, connectors, PLC nodes and slots, terminals, wires, cables,
+enclosures, loose BOM items, pages and locations have them. A connector's and a PLC node's or slot's are fields of their own,
+not a device's; a channel has none.
 
 - **Names** are set in **Settings ▸ Your own fields**: five boxes for each type of object, for this project or, at
   **Change at**, for the company's standard. The project's own name wins; a box left blank in the project takes the
   company's, shown faint. Under each box is how many objects are filled in there.
+- **Kind**, beside the name, says what the field holds: **Text**, **Number**, or **One of a list** with the values you type,
+  a semicolon between them. A number may have a comma or a point. The panel offers a list's values. A value of another kind is
+  **kept and pointed out**, under the field and in Settings (`2 do not fit`), never refused: change it when it suits you.
+- **Prints** puts the field on paper without picking it anywhere: beside the symbol of a device, a connector or a PLC slot; after
+  the name on a location's box; and as a column of the ready-made list of wires, cables, terminals, enclosures and loose items.
+  It is off from the start. A list whose columns you have chosen yourself keeps those. A symbol can say otherwise, as for its other
+  [texts](styles.md). A page has no tick: its field prints where a [title block](pages.md) has it.
 - A field shows once it has a name. It is then in the object's panel, under **User fields**: a device's, cable's,
-  enclosure's and loose item's own panel, and the Page level of Properties for a page.
-- A value is any one line of text. Leave it blank if there is nothing to say: ECAD never asks for it.
+  wire's, terminal's, location's, enclosure's and loose item's own panel, and the Page level of Properties for a page.
+- A value is one line. Leave it blank if there is nothing to say: ECAD never asks for it.
 - **Renaming a field** renames it everywhere and keeps every value. **Clearing its name** hides it and keeps the values:
   name it again and they are back.
-- **In the lists**: Devices, Cables and Panels each have a column for every named field of their type, off until you tick
-  it (**Columns** in the ribbon, or right-click a column title); Devices and Cables take typing in it. **Search** finds a value, ticked or not, and
+- **In the lists**: Devices, Wires, Cables, Terminals, PLC, Structure and Panels each have a column for every named field of their type, off until you tick
+  it (**Columns** in the ribbon, or right-click a column title); Devices, Wires, Cables and Terminals take typing in it. **Search** finds a value, ticked or not, and
   **Export** has the columns ticked. The BOM and the cable report have theirs under **Columns**
   ([Reports](reports.md)); a [title block](pages.md) can show a page's.
-- Two devices made one keep both devices' values; where both have one, the device that stays keeps its own and ECAD says so.
+- Two devices made one keep both devices' values; where both have one, the device that stays keeps its own and ECAD says so. Two
+  locations merged do the same.
 
 Typed: `fieldrule {"field":"device.user_1","name":"Panel row"}` names a device's first field (`"level":"standard"` for the
-company's name, `""` for none), with `cable`, `enclosure`, `item` and `page` for the other types. `fieldrules
+company's name, `""` for none), with `connector`, `plc`, `terminal_block`, `wire`, `cable`, `enclosure`, `item`, `page` and
+`location` for the other types. `"kind":"number"`, `"kind":"list","choices":["Shop","Site"]` and `"prints":"yes"` say the
+rest, and `inherit` gives either back. `fieldrules
 {"object":"device"}` lists them, with how many objects have a value in each. A value is set by the field's number or its
-name: `setprop {"device":"<id>","key":"user.Panel row","value":"3"}` (or `"cable":"<id>"`), and `"user":{"1":"3"}` in
-`pageprops`, `enclosure` and `bomitem`.
+name: `setprop {"device":"<id>","key":"user.Panel row","value":"3"}` (or `"cable":"<id>"`, `"wires":["<id>"]`), and `"user":{"1":"3"}` in
+`pageprops`, `enclosure`, `bomitem`, `designationedit` and `stripposition` with `"edit":"fields"`.
 
 ## Device links
 

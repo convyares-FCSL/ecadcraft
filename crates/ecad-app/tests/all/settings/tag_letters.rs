@@ -79,5 +79,18 @@ fn the_letter_of_a_symbol_is_set_under_more() {
     h.run_steps(4);
     assert_eq!(head(&mut h), before + 1, "one step");
     let table = type_letters::table(&doc(&mut h));
-    assert_eq!(table.get("QQ").map(|l| (l.given, l.symbols.as_slice())), Some((true, ["coil".to_string()].as_slice())));
+    let relay = [type_letters::LetterKind::Relay].into();
+    assert_eq!(table.get("QQ").map(|l| (l.given, &l.kinds)), Some((true, &relay)));
+}
+
+/// A letter without words of the project's own says what its devices are, one no symbol gives too.
+#[test]
+fn a_letter_says_what_its_devices_are() {
+    use type_letters::LetterKind as K;
+    let (_tmp, mut h) = demo(Section::Text);
+    let table = type_letters::table(&doc(&mut h));
+    for (letter, kind) in [("K", K::Relay), ("N", K::PlcNode), ("H", K::Lamp), ("F", K::Protection), ("W", K::Cable), ("X", K::Terminal)] {
+        assert_eq!(table.get(letter).map(|l| l.kinds.iter().copied().collect::<Vec<_>>()), Some(vec![kind]), "{letter}");
+    }
+    assert!(table.values().all(|x| !x.kinds.is_empty() || x.tags == 0), "each letter in use has a word: {table:?}");
 }

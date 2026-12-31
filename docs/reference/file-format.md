@@ -18,7 +18,7 @@ A file records four numbers. Each is independent of the others and of the produc
 | --- | --- | --- | --- |
 | Container version | `meta.container_version` | `2` (`ecad_file::schema::CONTAINER_VERSION`) | refused: the file does not open |
 | Codec | `meta.codec` | `"bin/1"` (`ecad_file::schema::CODEC`) | refused |
-| Record version | `meta.schema_version` | `18` (`ecad_file::SCHEMA_VERSION`, in `ecad-file/src/record.rs`) | refused, in one sentence: "it was saved by an older ECAD in file version 17, and this ECAD opens only file version 18" (or "a newer ECAD") |
+| Record version | `meta.schema_version` | `19` (`ecad_file::SCHEMA_VERSION`, in `ecad-file/src/record.rs`) | refused, in one sentence: "it was saved by an older ECAD in file version 18, and this ECAD opens only file version 19" (or "a newer ECAD") |
 | Op version | `v` in every op | `1` (`ecad_file::records::OP_VERSION`) | the record is refused (`OpVersion`) |
 
 The **record version** says what record contents mean. It moves once per release: the first change to the format after
@@ -582,8 +582,9 @@ breaks a rule here is a read error, naming the field.
 
 ### User fields
 
-- `user` (left out while empty), on a device, cable, enclosure, loose part and page: the object's values of its type's user
-  fields, `{"1": "Row 3"}`. A key is a field's number, `1` to `5`; a value is one line of 1 to 256 characters. A field
+- `user` (left out while empty), on a device, cable, enclosure, loose part, page, wire, terminal block (in its strip's `items`)
+  and location: the object's values of its type's user fields, `{"1": "Row 3"}`. A connector's, a PLC node's and a slot's are
+  their device's `user`, and of the type `connector` or `plc`. A function with one is refused. A key is a field's number, `1` to `5`; a value is one line of 1 to 256 characters. A field
   may have a value and no name. A title block's field shows a page's with the binding `page:user_1` to `page:user_5`.
 
 ### Project and settings
@@ -630,8 +631,10 @@ breaks a rule here is a read error, naming the field.
   `{"part.supplier_part_no": {"required": true, "name": "Article No"}}`: a field by its word, `required` and `name` (1 to 40
   characters) each left out when not set. `SetFieldRule` has `at` (`standard` or `project`), `field` and the
   rule's `changes`; at `standard` the project must have a standard, and an empty rule is never stored. The user
-  fields are fields here too, `device.user_1` to `device.user_5` and the same for `cable`, `enclosure`, `item` and
-  `page`; the rule of one has a `name` and never `required`.
+  fields are fields here too, `device.user_1` to `device.user_5` and the same for `cable`, `enclosure`, `item`, `page`, `wire`,
+  `terminal_block`, `connector`, `plc` and `location`. The rule of one never has `required`. Beside its `name` it has, each left out
+  when not set, `kind` (`"text"`, `"number"` or `{"list": ["CvA", "JS"]}`: 1 to 100 values, none twice) and `prints` (`true` or
+  `false`; never for a `device`, whose is the property `text.user_1.show`, nor a `page`).
 - `checks` (left out while empty), on the settings and the standard: a map from a check's name to `true` or `false`.
 - `numbering_high` (left out while empty, never merged): `{"K": {"mark", "was", "generation"}}`, the tag high-water
   marks a renumber set.

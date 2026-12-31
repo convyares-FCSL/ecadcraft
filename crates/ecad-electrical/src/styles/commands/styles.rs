@@ -346,8 +346,11 @@ fn frame_users(doc: &Document, id: &StyleRef, name: &str) -> String {
     let types: Vec<String> = styles::page::types_with_frame(doc, id).into_iter().map(|r| r.name).collect();
     let pages = (pages > 0).then(|| format!("{pages} {}", if pages == 1 { "page" } else { "pages" }));
     let types = (!types.is_empty()).then(|| format!("the page type{} {}", if types.len() == 1 { "" } else { "s" }, types.join(", ")));
-    let who: Vec<String> = pages.into_iter().chain(types).collect();
-    let who = if who.is_empty() { "The project".to_string() } else { who.join(" and ") };
+    let [project, standard] = styles::page::frame_choosers(doc, id);
+    let project = project.then(|| "the project's own sheet".to_string());
+    let standard = standard.then(|| "the standard".to_string());
+    let who: Vec<String> = pages.into_iter().chain(types).chain(project).chain(standard).collect();
+    let who = if who.is_empty() { "the project".to_string() } else { who.join(" and ") };
     format!("{name} is used by {who}; give replace_with.")
 }
 

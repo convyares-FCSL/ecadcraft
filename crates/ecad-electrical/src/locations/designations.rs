@@ -585,8 +585,20 @@ pub(crate) fn stored(project: &Project, a: Aspect, id: u128) -> Option<Designati
 /// A new entry of aspect `a` under the entry `parent`.
 pub(crate) fn new_entry(a: Aspect, id: u128, parent: Option<u128>, tag: ListTag, descriptions: Descriptions) -> DesignationEntry {
     match a {
-        Aspect::Function => DesignationEntry::Function(ListEntry { id: FunctionId(id), parent: parent.map(FunctionId), tag, descriptions }),
-        Aspect::Location => DesignationEntry::Location(ListEntry { id: LocationId(id), parent: parent.map(LocationId), tag, descriptions }),
+        Aspect::Function => DesignationEntry::Function(ListEntry {
+            id: FunctionId(id),
+            parent: parent.map(FunctionId),
+            tag,
+            descriptions,
+            user: ecad_model::UserValues::new(),
+        }),
+        Aspect::Location => DesignationEntry::Location(ListEntry {
+            id: LocationId(id),
+            parent: parent.map(LocationId),
+            tag,
+            descriptions,
+            user: ecad_model::UserValues::new(),
+        }),
     }
 }
 

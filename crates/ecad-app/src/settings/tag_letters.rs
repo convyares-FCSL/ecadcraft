@@ -7,6 +7,7 @@
 //! - The numbers of a tag run the same way for every letter ([`ecad_electrical::devices::padding`]).
 
 use ecad_electrical::devices::commands::devices::{Tagsettings, TagsettingsParams};
+use ecad_electrical::devices::type_letters::LetterKind;
 use ecad_text_macros::tr;
 use ecad_widgets::control::TextEntry;
 use ecad_widgets::prim::{author_id, icon_button};
@@ -27,15 +28,15 @@ pub const REMOVE: &str = "ecad.settings.letter.remove";
 /// The columns: the letter, what it stands for, how it is numbered, the next tag, how many tags have it, and what takes it off.
 const COLUMNS: [f32; 6] = [90.0, 420.0, 130.0, 130.0, 90.0, 48.0];
 const LETTER_W: f32 = 60.0;
-/// How many of its symbols a letter without words names.
-const NAMED: usize = 3;
+/// The table's pages.
+const PAGES: &str = "ecad.settings.letters";
 
 /// A letter as its row shows it.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Row {
     letter: String,
-    /// Its symbols, named where nothing is typed.
-    symbols: String,
+    /// What its devices are, said where nothing is typed.
+    kinds: String,
     /// One of the project's own, which can be taken off.
     own: bool,
     /// How many tags have it.
@@ -44,24 +45,38 @@ pub(crate) struct Row {
     next: String,
 }
 
+/// What a letter stands for in general, where the project has no words of its own for it.
+fn kind_words(kind: LetterKind) -> &'static str {
+    match kind {
+        LetterKind::PlcNode => tr!("devices.type.plc_node"),
+        LetterKind::PowerSupply => tr!("symbols.name.psu"),
+        LetterKind::Transformer => tr!("symbols.name.trafo"),
+        LetterKind::Relay => tr!("settings.letters.relay"),
+        LetterKind::Switch => tr!("settings.letters.switch"),
+        LetterKind::Protection => tr!("library.browser.protection"),
+        LetterKind::Sensor => tr!("devices.type.sensor"),
+        LetterKind::Motor => tr!("devices.type.motor"),
+        LetterKind::Load => tr!("settings.letters.load"),
+        LetterKind::Lamp => tr!("settings.letters.lamp"),
+        LetterKind::Terminal => tr!("settings.letters.terminal"),
+        LetterKind::Busbar => tr!("cmd.busbar"),
+        LetterKind::Cable => tr!("cables.list.cable"),
+    }
+}
+
 fn read_rows(t: &mut App) -> Vec<Row> {
     let Some(p) = t.project.clone() else { return Vec::new() };
     p.read(&mut t.cad.session, |p, _| {
         let doc = p.ledger.document();
         let digits = usize::from(ecad_electrical::devices::padding(doc));
         let numbers = (1..=3).map(|n| format!("{n:0digits$}")).collect::<Vec<_>>().join(", ");
-        let row = |(letter, l): (String, ecad_electrical::devices::type_letters::TypeLetter)| {
-            let mut names: Vec<String> = l.symbols.iter().map(|k| crate::settings::sheets::prefix_name(k)).collect();
-            names.dedup();
-            names.truncate(NAMED);
-            Row {
-                symbols: names.join(", "),
-                own: !l.given && l.words.is_some(),
-                tags: l.tags,
-                numbers: numbers.clone(),
-                next: ecad_engine::devices::draw::next_tag_of_letter(p, &letter).unwrap_or_default(),
-                letter,
-            }
+        let row = |(letter, l): (String, ecad_electrical::devices::type_letters::TypeLetter)| Row {
+            kinds: l.kinds.iter().map(|k| kind_words(*k)).collect::<Vec<_>>().join(", "),
+            own: !l.given && l.words.is_some(),
+            tags: l.tags,
+            numbers: numbers.clone(),
+            next: ecad_engine::devices::draw::next_tag_of_letter(p, &letter).unwrap_or_default(),
+            letter,
         };
         ecad_electrical::devices::type_letters::table(doc).into_iter().map(row).collect()
     })
@@ -94,20 +109,20 @@ impl PageView {
         ];
         read::head(ui, head, &widths, &titles);
         let mut off = None;
-        for row in &rows {
+        // The row that adds a letter stands under the pages.
+        let room = self.room_for_table(ui, size::ROW_TABLE);
+        ecad_widgets::paging::uneven(ui, egui::Id::unique(PAGES), &vec![size::ROW_TABLE; rows.len()], room, None, |ui, i| {
+            let Some(row) = rows.get(i) else { return };
             let (rect, cell) = row_at(ui);
-            if !ui.is_rect_visible(rect) {
-                continue;
-            }
             read::ground(ui, rect, false);
-            let [letter, stands, numbers, next, tags, remove] = cell.as_slice() else { continue };
+            let [letter, stands, numbers, next, tags, remove] = cell.as_slice() else { return };
             write(ui, *letter, &row.letter, s.text);
             if let Some(d) = t.dialogs.project_props.as_mut() {
                 let name = tr!("settings.sheets.letter_stands_for", letter = row.letter.clone());
                 let id = format!("ecad.projectsettings.letter.{}", row.letter);
                 let words = d.letters.entry(row.letter.clone()).or_default();
                 within(ui, *stands, &id, |ui| {
-                    let entry = TextEntry::new(words, &name).author_id(&id).placeholder(&row.symbols).width(stands.width());
+                    let entry = TextEntry::new(words, &name).author_id(&id).placeholder(&row.kinds).width(stands.width());
                     ui.add_enabled_ui(on, |ui| entry.show(ui))
                 });
             }
@@ -122,7 +137,7 @@ impl PageView {
                     off = Some((row.letter.clone(), row.tags));
                 }
             }
-        }
+        });
         let (rect, cell) = row_at(ui);
         read::ground(ui, rect, false);
         let mut left = false;

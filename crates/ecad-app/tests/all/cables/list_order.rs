@@ -1,5 +1,5 @@
-//! Wiring ▸ Cables sorts every cable, not those of the page shown, and has one page bar (docs/user/cables.md, "Every
-//! cable"). Headless on the demo project; a picture is written when `ECAD_TESTER_SHOTS` names a folder.
+//! Wiring ▸ Cables sorts every cable, not those of the page shown, and has one page bar (docs/user/cables.md, "The
+//! cable manager"). Headless on the demo project; a picture is written when `ECAD_TESTER_SHOTS` names a folder.
 
 use ecad_app::shell::ListsView;
 use ecad_widgets::table::{Dir, TableSource as _};

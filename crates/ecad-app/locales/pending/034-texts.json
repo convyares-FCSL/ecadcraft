@@ -4,7 +4,6 @@
     "settings.line.letter_words.what": "What each letter in front of a tag number stands for, and the next tag it gives.",
     "settings.line.symbol_letters": "The letter of each symbol",
     "settings.part.tags": "How tags are written",
-    "settings.part.tags.what": "The same for the tags of all devices and cables.",
     "settings.texts.pick_font": "Pick a font",
     "settings.texts.height_mm": "Height, mm",
     "settings.texts.as_it_prints": "As it prints",
@@ -18,14 +17,18 @@
       "one": "{letter} is in {n} tag. The tag stays as it is, and the letter loses its description.",
       "other": "{letter} is in {n} tags. The tags stay as they are, and the letter loses its description."
     },
-    "settings.letters.used": "In use"
+    "settings.letters.used": "In use",
+    "settings.letters.relay": "Contactor or relay",
+    "settings.letters.switch": "Push button or switch",
+    "settings.letters.load": "Heater, valve or other load",
+    "settings.letters.lamp": "Signal lamp",
+    "settings.letters.terminal": "Terminal or connector"
   },
   "fr": {
     "settings.line.texts.what": "La police des dessins et, pour chaque sorte de texte, son affichage, sa hauteur, sa graisse et son aspect imprimé.",
     "settings.line.letter_words.what": "Ce que désigne chaque lettre devant un numéro de repère, et le prochain repère qu'elle donne.",
     "settings.line.symbol_letters": "La lettre de chaque symbole",
     "settings.part.tags": "Écriture des repères",
-    "settings.part.tags.what": "La même pour les repères de tous les appareils et câbles.",
     "settings.texts.pick_font": "Choisir une police",
     "settings.texts.height_mm": "Hauteur, mm",
     "settings.texts.as_it_prints": "À l'impression",
@@ -39,14 +42,18 @@
       "one": "{letter} est dans {n} repère. Le repère reste tel quel, et la lettre perd sa description.",
       "other": "{letter} est dans {n} repères. Les repères restent tels quels, et la lettre perd sa description."
     },
-    "settings.letters.used": "Utilisée"
+    "settings.letters.used": "Utilisée",
+    "settings.letters.relay": "Contacteur ou relais",
+    "settings.letters.switch": "Bouton-poussoir ou commutateur",
+    "settings.letters.load": "Résistance chauffante, électrovanne ou autre charge",
+    "settings.letters.lamp": "Voyant",
+    "settings.letters.terminal": "Borne ou connecteur"
   },
   "de": {
     "settings.line.texts.what": "Die Schrift der Zeichnungen und für jede Textart, ob sie gezeigt wird, ihre Höhe und Stärke und wie sie gedruckt aussieht.",
     "settings.line.letter_words.what": "Wofür jeder Buchstabe vor einer Kennzeichennummer steht, und das nächste Kennzeichen, das er gibt.",
     "settings.line.symbol_letters": "Der Buchstabe jedes Symbols",
     "settings.part.tags": "Schreibweise der Kennzeichen",
-    "settings.part.tags.what": "Gleich für die Kennzeichen aller Betriebsmittel und Kabel.",
     "settings.texts.pick_font": "Schrift wählen",
     "settings.texts.height_mm": "Höhe, mm",
     "settings.texts.as_it_prints": "Im Druck",
@@ -60,6 +67,11 @@
       "one": "{letter} steht in {n} Kennzeichen. Das Kennzeichen bleibt, wie es ist, der Buchstabe verliert seine Beschreibung.",
       "other": "{letter} steht in {n} Kennzeichen. Die Kennzeichen bleiben, wie sie sind, der Buchstabe verliert seine Beschreibung."
     },
-    "settings.letters.used": "Verwendet"
+    "settings.letters.used": "Verwendet",
+    "settings.letters.relay": "Schütz oder Relais",
+    "settings.letters.switch": "Taster oder Schalter",
+    "settings.letters.load": "Heizung, Ventil oder anderer Verbraucher",
+    "settings.letters.lamp": "Meldeleuchte",
+    "settings.letters.terminal": "Klemme oder Steckverbinder"
   }
 }

@@ -1,4 +1,4 @@
-//! Wiring ▸ Wire types: a type's sizes, the figures of each and the colours it is sold in (docs/user/wires.md, "Wire types").
+//! Wiring ▸ Wire types: a type's sizes, the figures of each and the colours it is sold in (docs/user/wires.md, "The Wire types table").
 
 use ecad_app::settings::wire_types::{ADD_SIZE, AMPS, COLOUR_PART_NO, OTHER, PART_NO, SERIES, TICKS, WEIGHT, WireTypes};
 use ecad_app::shell::{Tab, Workspace};

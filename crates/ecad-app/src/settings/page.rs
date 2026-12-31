@@ -24,7 +24,7 @@ use eframe::egui::{self, Rect, pos2, vec2};
 
 use crate::settings::lines::{self, Fold, Line, Own};
 use crate::settings::sheets::Popout;
-use crate::settings::standards_list::{choice_shown, is_connector_type, source_word, typed_value, value_text};
+use crate::settings::standards_list::{blank_of, box_text, choice_shown, is_connector_type, source_word, typed_value, value_text};
 use crate::settings::texts::Sample;
 use crate::settings::{Section, connector_types};
 use crate::shell::app::App;
@@ -37,6 +37,8 @@ pub const RESET: &str = "ecad.setting.put_back";
 pub const CHAIN: &str = "ecad.setting.from";
 /// The heading of a line that opens, followed by the word of what it opens.
 pub const OPENS: &str = "ecad.setting.open";
+/// A tab of a page with several subjects, followed by the message id of its name.
+pub const TAB: &str = "ecad.setting.tab";
 
 /// The widest a page's lines grow; the column of names, up to where the values start; a value.
 const MAX_W: f32 = 1120.0;
@@ -47,6 +49,11 @@ const VALUE_W: f32 = 240.0;
 const LINE_H: f32 = 48.0;
 const GROUP_H: f32 = 70.0;
 const ROW_H: f32 = 32.0;
+/// The height of the tabs.
+const TABS_H: f32 = 32.0;
+/// The room under a table for the heading of More, and the least a table with pages is given.
+const MORE_H: f32 = 76.0;
+const TABLE_MIN_H: f32 = 200.0;
 /// The room of a table that opens from its line.
 const TABLE_H: f32 = 460.0;
 
@@ -85,8 +92,9 @@ pub struct PageView {
     pub(super) kept: Kept,
     /// The texts of the table as they print, by their row.
     pub(super) samples: BTreeMap<String, Sample>,
-    /// Where the row of a table that is gone to was drawn.
-    pub(super) go_row: Option<Rect>,
+    /// Where the page's lines start, and the width of the texts' samples as last drawn.
+    top: f32,
+    pub(super) sample_w: f32,
     /// The letter being added, and what it stands for.
     pub(super) new_letter: (String, String),
     /// Registry key → (the value it was typed over, the text). A value changed elsewhere drops the typing.
@@ -94,6 +102,8 @@ pub struct PageView {
     pub(super) error: Option<(&'static str, String)>,
     /// The name being typed for a connector type of one's own.
     naming: Option<String>,
+    /// The tab each page was left at, for as long as the program runs.
+    tabs: BTreeMap<&'static str, &'static str>,
     /// What is unfolded, by its stable id.
     open: BTreeSet<String>,
     /// The height each line had when it was last drawn, by its id, and the line with the keyboard.
@@ -141,17 +151,18 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui, sec: Section) {
         prim::read_value(ui, crate::text::label(crate::settings::project::NO_PROJECT));
         return;
     }
+    let tab = tab(t, ui, sec);
     let copy = lines::of(sec).any(|l| l.own.is_some_and(Own::in_copy));
     if copy {
         t.follow_project_props(Popout::Settings);
     }
-    let body = ui.max_rect();
+    let body = Rect::from_min_max(pos2(ui.max_rect().left(), ui.cursor().top()), ui.max_rect().max);
     let mut todo = None;
     let mut view = std::mem::take(&mut t.settings.page);
     crate::settings::in_rect(ui, body, "ecad.setting.body", |ui| {
-        egui::ScrollArea::vertical().id_salt(("ecad.setting.scroll", sec.name())).auto_shrink([false, false]).show(ui, |ui| {
+        egui::ScrollArea::vertical().id_salt(("ecad.setting.scroll", sec.name(), tab)).auto_shrink([false, false]).show(ui, |ui| {
             ui.set_max_width(ui.available_width().min(MAX_W));
-            view.lines(t, ui, sec, &mut todo);
+            view.lines(t, ui, sec, tab, &mut todo);
             ui.add_space(space::L);
         });
     });
@@ -165,6 +176,34 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui, sec: Section) {
     if copy {
         t.settle_project_props(ui.ctx());
     }
+}
+
+/// The tabs of page `sec` and the one that is shown: the one of the line to go to, the one clicked, or the one the page was left
+/// at. What is typed is written before another is shown.
+fn tab(t: &mut App, ui: &mut egui::Ui, sec: Section) -> Option<&'static str> {
+    let tabs = lines::tabs(sec);
+    let first = *tabs.first()?;
+    let was = t.settings.page.tabs.get(sec.name()).copied().unwrap_or(first);
+    let ids: Vec<String> = tabs.iter().map(|tab| format!("{TAB}.{tab}")).collect();
+    let words = tabs.iter().map(|tab| crate::text::by_id(tab));
+    let named: Vec<prim::Tab<'_>> = ids.iter().map(String::as_str).zip(words).collect();
+    let wanted = t.settings.page.go.filter(|g| g.line.section == sec).and_then(|g| g.line.tab);
+    let shown = wanted.unwrap_or(was);
+    let clicked = prim::tabs(ui, TABS_H, &named, tabs.iter().position(|x| *x == shown).unwrap_or(0));
+    hairline(ui);
+    ui.add_space(space::M);
+    if let Some(i) = clicked {
+        t.settings.page.go = None;
+        t.settings.page.tabs.insert(sec.name(), tabs.get(i).copied().unwrap_or(first));
+        leave(t);
+        // This frame shows the page as it was; the next one shows the tab.
+        ui.ctx().request_repaint();
+        return Some(shown);
+    }
+    if shown != was {
+        t.settings.page.tabs.insert(sec.name(), shown);
+    }
+    Some(shown)
 }
 
 /// The one line `line`, drawn on a page of its own making (Standard).
@@ -230,6 +269,7 @@ pub(crate) fn leave(t: &mut App) {
         }
     }
     t.settings.page.error = None;
+    crate::settings::frames::leave(t);
     t.drop_project_props();
 }
 
@@ -278,11 +318,12 @@ impl PageView {
         Some(shown)
     }
 
-    /// The lines of `sec`, those in view drawn.
-    fn lines(&mut self, t: &mut App, ui: &mut egui::Ui, sec: Section, todo: &mut Option<Do>) {
+    /// The lines of `sec` on its tab `tab`, those in view drawn.
+    fn lines(&mut self, t: &mut App, ui: &mut egui::Ui, sec: Section, tab: Option<&'static str>, todo: &mut Option<Do>) {
         self.sync(t);
+        self.top = ui.cursor().top();
         if let Some(Go { line, .. }) = self.go.filter(|g| g.line.section == sec) {
-            self.open.extend(line.fold.map(|f| fold_id(sec, f)));
+            self.open.extend(line.fold.map(|f| fold_id(sec, line.tab, f)));
             if let Some(own) = line.own.filter(|o| o.opens()) {
                 self.unfold(&opens_id(own));
             }
@@ -290,13 +331,13 @@ impl PageView {
         // A line is scrolled to until it is in view and those around it have the height they are drawn with.
         let (mut shown, mut settled) = (false, true);
         for fold in std::iter::once(None).chain(Fold::ALL.map(Some)) {
-            let mut lines = lines::of(sec).filter(|l| l.fold == fold).peekable();
+            let mut lines = lines::of(sec).filter(|l| l.fold == fold && l.tab == tab).peekable();
             if lines.peek().is_none() {
                 continue;
             }
             if let Some(f) = fold {
                 ui.add_space(space::M);
-                if !self.heading(ui, &fold_id(sec, f), f.name(), fold_words(f)) {
+                if !self.heading(ui, &fold_id(sec, tab, f), f.name(), fold_words(f)) {
                     continue;
                 }
             }
@@ -312,9 +353,8 @@ impl PageView {
                 let was = self.heights.insert(line.id(), r.rect.height());
                 settled &= was.is_some_and(|h| (h - r.rect.height()).abs() < 0.5);
                 if self.go.is_some_and(|g| g.line == line) {
-                    let at = self.go_row.take().unwrap_or(r.rect);
-                    ui.scroll_to_rect_animation(at, Some(egui::Align::Center), egui::style::ScrollAnimation::none());
-                    shown = ui.clip_rect().contains(at.center());
+                    r.scroll_to_me_animation(Some(egui::Align::Center), egui::style::ScrollAnimation::none());
+                    shown = ui.clip_rect().contains(r.rect.center());
                 }
                 let typing = ui.memory(|m| m.focused()).and_then(|id| ui.ctx().read_response(id)).is_some_and(|f| r.rect.contains_rect(f.rect));
                 if typing {
@@ -352,9 +392,6 @@ impl PageView {
 
     /// One line, over a hairline.
     fn line(&mut self, t: &mut App, ui: &mut egui::Ui, line: &'static Line, todo: &mut Option<Do>) {
-        if let Some((name, what)) = line.part() {
-            group_heading(ui, name, what);
-        }
         let group = line.own.map_or(line.keys.len() > 1, Own::group);
         if let Some(own) = line.own.filter(|o| o.opens()) {
             ui.add_space(space::S);
@@ -364,11 +401,16 @@ impl PageView {
             if open {
                 ui.add_space(space::S);
                 let (_, room) = ui.allocate_space(vec2(ui.available_width(), TABLE_H));
-                crate::settings::in_rect(ui, room, &id, |ui| match own {
-                    Own::Catalogue(word) => crate::settings::standards::catalogue(t, ui, word),
-                    _ => crate::settings::pages::show(t, ui),
+                crate::settings::in_rect(ui, room, &id, |ui| {
+                    if let Own::Catalogue(word) = own {
+                        crate::settings::standards::catalogue(t, ui, word);
+                    }
                 });
             }
+        } else if group && line.named_by_tab() {
+            small(ui, line.what());
+            ui.add_space(space::S);
+            self.controls(t, ui, line, todo);
         } else if group {
             group_heading(ui, line.name(), line.what());
             self.controls(t, ui, line, todo);
@@ -390,6 +432,11 @@ impl PageView {
             }
             Some(Own::TextTable) => self.texts(t, ui, todo),
             Some(Own::LetterWords) => self.tag_letters(t, ui),
+            Some(Own::Frames) => crate::settings::frames::show(t, ui),
+            Some(Own::PageTypes) => {
+                let (_, room) = ui.allocate_space(vec2(ui.available_width(), TABLE_H));
+                crate::settings::in_rect(ui, room, "ecad.setting.page_types", |ui| crate::settings::pages::show(t, ui));
+            }
             Some(Own::StripParts) => crate::settings::strip_defaults::parts(t, ui),
             Some(Own::StripSizes) => crate::settings::strip_defaults::sizes(t, ui),
             Some(Own::PowerGroups) => crate::settings::power_groups::show(t, ui),
@@ -433,6 +480,13 @@ impl PageView {
         if let Some((_, why)) = self.error.as_ref().filter(|(k, _)| *k == e.key) {
             prim::note(ui, why, prim::Tone::Error);
         }
+    }
+
+    /// The height a table has from here to the foot of the page, with room for `under` it and for the heading of More: the page
+    /// needs no scrolling while More is closed.
+    pub(super) fn room_for_table(&self, ui: &egui::Ui, under: f32) -> f32 {
+        let above = ui.cursor().top() - self.top;
+        (ui.clip_rect().height() - above - under - MORE_H).max(TABLE_MIN_H)
     }
 
     /// Whether the default `key` is what the page was opened at.
@@ -492,11 +546,13 @@ impl PageView {
                 r
             }
             _ => {
-                let slot = self.edits.entry(e.key).or_insert_with(|| (current.to_string(), current.to_string()));
+                let current = box_text(e.key, current);
+                let slot = self.edits.entry(e.key).or_insert_with(|| (current.clone(), current.clone()));
                 if slot.0 != current {
-                    *slot = (current.to_string(), current.to_string());
+                    *slot = (current.clone(), current.clone());
                 }
-                let r = ui.add_enabled_ui(on, |ui| TextEntry::new(&mut slot.1, label).author_id(&id).width(width).show(ui)).inner;
+                let hint = blank_of(e.key).map_or("", |b| b.words);
+                let r = ui.add_enabled_ui(on, |ui| TextEntry::new(&mut slot.1, label).author_id(&id).placeholder(hint).width(width).show(ui)).inner;
                 if r.lost_focus() {
                     if ecad_widgets::keys::take_escape(ui.ctx()) {
                         slot.1.clone_from(&slot.0);
@@ -521,8 +577,8 @@ fn style_of(e: &Entry) -> Option<&'static ecad_model::registry::styles::Catalogu
     }
 }
 
-fn fold_id(sec: Section, fold: Fold) -> String {
-    format!("{}.{}", fold.name(), sec.name())
+fn fold_id(sec: Section, tab: Option<&str>, fold: Fold) -> String {
+    format!("{}.{}.{}", fold.name(), sec.name(), tab.unwrap_or_default())
 }
 
 fn fold_words(fold: Fold) -> &'static str {
@@ -570,7 +626,7 @@ fn small(ui: &mut egui::Ui, words: &str) {
 }
 
 /// The width of the column of names on a page as wide as `ui`: the values start at its right.
-fn names_width(ui: &egui::Ui) -> f32 {
+pub(crate) fn names_width(ui: &egui::Ui) -> f32 {
     (ui.available_width() * 0.34).clamp(WORDS_MIN_W, WORDS_W)
 }
 
@@ -584,9 +640,14 @@ pub(crate) fn group_heading(ui: &mut egui::Ui, name: &str, what: &str) {
 
 /// A row of a group: its name at the left, and its value where the value of a single setting starts ([`framed`]).
 pub(crate) fn group_row<R>(ui: &mut egui::Ui, name: &str, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
-    let width = names_width(ui);
+    let names = names_width(ui);
+    named_row(ui, name, names, add)
+}
+
+/// [`group_row`] with its name in a column `names` wide ([`names_width`] of the page), for a group narrower than the page.
+pub(crate) fn named_row<R>(ui: &mut egui::Ui, name: &str, names: f32, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
     ui.horizontal(|ui| {
-        words(ui, name, width);
+        words(ui, name, names);
         ui.add_space(space::M);
         add(ui)
     })

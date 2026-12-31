@@ -21,9 +21,9 @@ use ecad_electrical::properties::{PropsView, Target};
 use ecad_electrical::releases::revisions::PendingStyle;
 use ecad_electrical::wires::commands::nets::{Wiresettings, WiresettingsParams, WiresettingsReply};
 use ecad_engine::pages::commands::sheets::{Issuerevision, IssuerevisionParams};
-use ecad_model::SheetSpec;
 use ecad_model::document::sheet::PRESETS;
 use ecad_model::geometry::colour::ColourWords;
+use ecad_model::{LengthUnit, SheetSpec};
 use ecad_widgets::control::{self, Decor, Select, TextEntry};
 use ecad_widgets::dialog::{Dialog, action};
 use ecad_widgets::prim::{self, Button, Checkbox, Kind, Radio, Segmented, Tone};
@@ -31,6 +31,7 @@ use ecad_widgets::tokens::{size, space};
 use eframe::egui;
 
 use crate::settings::lines::Own;
+use crate::settings::sheet_edit::SheetEdit;
 
 pub(crate) const REVISIONS_ID: &str = "ecad.revisions";
 pub const ISSUE_UNDO_ID: &str = "ecad.issueundo";
@@ -77,15 +78,6 @@ pub(crate) fn size_buttons(ui: &mut egui::Ui, enabled: bool, id: &str, chosen: O
     clicked
 }
 
-/// The paper size chosen in the Size combo: a preset by name, or a custom width and height.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SheetSize {
-    /// One of [`PRESETS`], by its name.
-    Preset(&'static str),
-    /// The width and height fields give the size.
-    Custom,
-}
-
 /// Which project settings a [`ProjectProps`] holds: shown in Settings (Project, or Pages and
 /// sheets at the project's own rows), not in Properties.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -130,7 +122,6 @@ impl Part {
     /// Whether it is set on the line `own`.
     fn is_on(&self, own: Own) -> bool {
         match own {
-            Own::Paper => *self == Part::Sheet,
             Own::ReferenceStyle => *self == Part::ReferenceStyle,
             Own::ContactTable => *self == Part::ContactTable,
             Own::TextTable => *self == Part::Text,
@@ -193,13 +184,8 @@ pub struct ProjectProps {
     orig: BTreeMap<String, String>,
     pub fields: BTreeMap<String, String>,
     sheet_orig: SheetSpec,
-    pub size: SheetSize,
-    pub width: String,
-    pub height: String,
-    pub columns: String,
-    pub rows: String,
-    pub column_letters: bool,
-    pub row_letters: bool,
+    /// The project's sheet as typed.
+    pub paper: SheetEdit,
     step_orig: u32,
     pub step: String,
     others_orig: Vec<(String, String)>,
@@ -282,8 +268,8 @@ fn own_property(key: &str) -> bool {
 }
 
 impl ProjectProps {
-    /// The dialog filled from `projectprops {}`'s reply.
-    pub fn from_reply(v: &ProjectReply, read_only: bool, popout: Popout) -> Self {
+    /// The dialog filled from `projectprops {}`'s reply, lengths in `unit`.
+    pub fn from_reply(v: &ProjectReply, unit: LengthUnit, read_only: bool, popout: Popout) -> Self {
         let fields: BTreeMap<String, String> = FIELDS.iter().map(|(k, _)| (k.to_string(), v.field(k).unwrap_or_default().to_string())).collect();
         let sheet = SheetSpec::parse(&v.sheet).unwrap_or_default();
         let others: Vec<(String, String)> = v.props.iter().filter(|(k, _)| own_property(k)).map(|(k, x)| (k.clone(), x.clone())).collect();
@@ -301,7 +287,8 @@ impl ProjectProps {
         // The stored column list, else the columns as the project draws them.
         let rev_columns =
             v.revision_columns_stored.clone().unwrap_or_else(|| v.revision_columns.iter().map(|c| c.field.as_str()).collect::<Vec<_>>().join(", "));
-        let page_columns = v.revision_page_columns_stored.clone().unwrap_or_else(|| ecad_electrical::releases::revisions::SAME.to_string());
+        // Blank stands for the word that takes the title block's.
+        let page_columns = v.revision_page_columns_stored.clone().filter(|t| t != ecad_electrical::releases::revisions::SAME).unwrap_or_default();
         let mirror = v.contact_mirror;
         let padding = v.tag_padding.to_string();
         let tag_case = v.tag_case;
@@ -337,13 +324,7 @@ impl ProjectProps {
             orig: fields.clone(),
             fields,
             sheet_orig: sheet,
-            size: sheet.preset_name().map_or(SheetSize::Custom, SheetSize::Preset),
-            width: sheet.width.to_string(),
-            height: sheet.height.to_string(),
-            columns: sheet.columns.to_string(),
-            rows: sheet.rows.to_string(),
-            column_letters: sheet.column_labels == ecad_model::GridLabels::Letters,
-            row_letters: sheet.row_labels == ecad_model::GridLabels::Letters,
+            paper: SheetEdit::of(&sheet, unit),
             step_orig: step,
             step: step.to_string(),
             others_orig: others.clone(),
@@ -366,22 +347,6 @@ impl ProjectProps {
         self.letters_orig.clone_from(&self.letters);
     }
 
-    /// The sheet the fields describe, or why it cannot be.
-    pub fn sheet(&self) -> Result<SheetSpec, AppError> {
-        let words = |b: bool| if b { "letters" } else { "numbers" };
-        let size = match self.size {
-            SheetSize::Preset(name) => name.to_string(),
-            SheetSize::Custom => format!("{}x{}", self.width.trim(), self.height.trim()),
-        };
-        let grid = format!("{}x{}", self.columns.trim(), self.rows.trim());
-        // The spec is command text, read by `SheetSpec::parse`: never looked up.
-        SheetSpec::parse(&[size.as_str(), grid.as_str(), words(self.column_letters), words(self.row_letters)].join(" ")).map_err(|e| match e {
-            // The fields are a size and grid; text that does not read is a value out of range.
-            ecad_model::ParseError::UnknownSheet(_) => AppError::refused(tr!("settings.sheets.width_and_height_210_to_2400_mm")),
-            e => e.into(),
-        })
-    }
-
     /// Each part that differs from the project, with the command line that writes it.
     pub fn changes(&self) -> Vec<Change> {
         let mut out = Vec::new();
@@ -402,7 +367,7 @@ impl ProjectProps {
         if self.scheme_fixed.is_none() && scheme.as_ref().ok() != Some(&self.scheme_orig) {
             props(Part::Scheme, scheme.map(|s| ProjectpropsParams { rev_scheme: Some(s), ..Default::default() }));
         }
-        let sheet = self.sheet();
+        let sheet = self.paper.sheet();
         if sheet.as_ref().ok() != Some(&self.sheet_orig) {
             props(Part::Sheet, sheet.map(|s| ProjectpropsParams { sheet: Some(Some(s.text())), ..Default::default() }));
         }
@@ -441,7 +406,8 @@ impl ProjectProps {
             props(Part::RevisionColumns, columns.map(|t| ProjectpropsParams { revision_columns: Some(t), ..Default::default() }));
         }
         if self.page_columns.trim() != self.page_columns_orig.trim() {
-            let columns = revision_columns_typed(&self.page_columns);
+            let same = || Some(ecad_electrical::releases::revisions::SAME.to_string());
+            let columns = revision_columns_typed(&self.page_columns).map(|t| t.or_else(same));
             props(Part::PageColumns, columns.map(|t| ProjectpropsParams { revision_page_columns: Some(t), ..Default::default() }));
         }
         let step = ecad_electrical::fields::page_number_step(&self.step).map_err(AppError::from);
@@ -501,12 +467,7 @@ impl ProjectProps {
                     let v = old.fields.get(&k).cloned().unwrap_or_default();
                     self.fields.insert(k, v);
                 }
-                Part::Sheet => {
-                    self.size = old.size;
-                    (self.width, self.height) = (old.width.clone(), old.height.clone());
-                    (self.columns, self.rows) = (old.columns.clone(), old.rows.clone());
-                    (self.column_letters, self.row_letters) = (old.column_letters, old.row_letters);
-                }
+                Part::Sheet => self.paper = old.paper.clone(),
                 Part::PageStep => self.step.clone_from(&old.step),
                 Part::ReferenceStyle => self.style = old.style,
                 Part::ContactTable => self.mirror = old.mirror,
@@ -575,20 +536,6 @@ impl ProjectProps {
 
     fn field(&mut self, ui: &mut egui::Ui, own: Own, name: &str) {
         match own {
-            Own::Paper => {
-                ui.horizontal(|ui| self.size_row(ui));
-                let (width, height) = (self.width.trim(), self.height.trim());
-                let same = width == self.sheet_orig.width.to_string() && height == self.sheet_orig.height.to_string();
-                self.sheet_note(ui, !same);
-            }
-            Own::Columns => {
-                grid_labels(ui, &mut self.columns, &mut self.column_letters, name, "ecad.projectprops.columns");
-                self.sheet_note(ui, self.columns.trim() != self.sheet_orig.columns.to_string());
-            }
-            Own::Rows => {
-                grid_labels(ui, &mut self.rows, &mut self.row_letters, name, "ecad.projectprops.rows");
-                self.sheet_note(ui, self.rows.trim() != self.sheet_orig.rows.to_string());
-            }
             Own::ReferenceStyle => {
                 const STYLES: [ReferenceStyleWord; 3] = [ReferenceStyleWord::Zone, ReferenceStyleWord::ColumnRow, ReferenceStyleWord::Column];
                 segments(ui, &mut self.style, &STYLES, &["105/B3", "105-B-3", "/105.3"], "ecad.projectprops.style");
@@ -650,7 +597,8 @@ impl ProjectProps {
                 }
             }
             // Drawn by the page itself.
-            Own::TextTable
+            Own::Frames
+            | Own::TextTable
             | Own::RevScheme
             | Own::PageTypes
             | Own::StripParts
@@ -661,53 +609,21 @@ impl ProjectProps {
         }
     }
 
-    /// The paper size: a preset, or a width and height.
-    pub(crate) fn size_row(&mut self, ui: &mut egui::Ui) {
-        let names: Vec<String> = PRESETS.iter().map(|p| size_words(p.0)).collect();
-        let labels: Vec<&str> = names.iter().map(String::as_str).chain([tr!("settings.sheets.custom")]).collect();
-        let mut k = match self.size {
-            SheetSize::Preset(name) => PRESETS.iter().position(|p| p.0 == name).unwrap_or(usize::MAX),
-            SheetSize::Custom => PRESETS.len(),
-        };
-        if Select::new(&mut k, &labels, tr!("cables.list.size"))
-            .author_id("ecad.projectprops.size")
-            .width(size::LABEL_COLUMN * 1.5)
-            .show(ui)
-            .changed()
-        {
-            self.size = PRESETS.get(k).map_or(SheetSize::Custom, |p| SheetSize::Preset(p.0));
-            if let Some(p) = PRESETS.get(k).and_then(|p| SheetSpec::preset(p.0)) {
-                self.columns = p.columns.to_string();
-                self.rows = p.rows.to_string();
-                self.width = p.width.to_string();
-                self.height = p.height.to_string();
+    /// The rows that set the project's sheet, their names in a column `names` wide, what is wrong with it, and what changing it does.
+    pub(crate) fn sheet_rows(&mut self, ui: &mut egui::Ui, names: f32) {
+        let ro = self.read_only;
+        ui.add_enabled_ui(!ro, |ui| self.paper.show(ui, names));
+        match self.paper.sheet() {
+            Err(e) => {
+                prim::note(ui, &e.to_string(), Tone::Error);
             }
+            Ok(sheet) if sheet != self.sheet_orig => {
+                prim::note(ui, tr!("settings.sheets.changing_the_grid_changes_reference_texts"), Tone::Warning);
+            }
+            Ok(_) => {}
         }
-        if self.size == SheetSize::Custom {
-            TextEntry::new(&mut self.width, tr!("settings.sheets.width"))
-                .author_id("ecad.projectprops.width")
-                .number("mm")
-                .width(SHORT_W * 1.5)
-                .show(ui);
-            prim::body(ui, "\u{d7}", true);
-            TextEntry::new(&mut self.height, tr!("settings.text_styles.height"))
-                .author_id("ecad.projectprops.height")
-                .number("mm")
-                .width(SHORT_W * 1.5)
-                .show(ui);
-        }
-    }
-
-    /// Where a measure of the sheet is `typed` and not written yet: what is wrong with it, or what changing it does.
-    fn sheet_note(&self, ui: &mut egui::Ui, typed: bool) {
-        if !typed {
-            return;
-        }
-        let sheet = self.sheet();
-        if let Err(e) = &sheet {
-            prim::note(ui, &e.to_string(), Tone::Error);
-        } else if sheet.as_ref().ok() != Some(&self.sheet_orig) {
-            prim::note(ui, tr!("settings.sheets.changing_the_grid_changes_reference_texts"), Tone::Warning);
+        if let Some(why) = self.why(&Part::Sheet) {
+            prim::note(ui, why, Tone::Error);
         }
     }
 
@@ -780,18 +696,20 @@ impl ProjectProps {
                 &mut self.rev_columns,
                 tr!("inspector.page.title_block"),
                 tr!("settings.sheets.field_header_width_e_g_rev"),
+                "",
                 "ecad.project.props.revision_columns",
             ),
             (
                 &mut self.page_columns,
                 tr!("settings.sheets.page_columns"),
-                tr!("settings.sheets.page_columns_hint"),
+                tr!("settings.sheets.revisions_page_columns_hint"),
+                tr!("settings.sheets.as_the_title_block"),
                 "ecad.project.props.revision_page_columns",
             ),
         ];
-        for (text, name, hint, id) in fields {
+        for (text, name, hint, blank, id) in fields {
             prim::body(ui, name, true);
-            TextEntry::new(text, name).author_id(id).width(FIELD_W).show(ui).on_hover_text(hint);
+            TextEntry::new(text, name).author_id(id).placeholder(blank).width(FIELD_W).show(ui).on_hover_text(hint);
             let t = text.trim();
             if !t.is_empty()
                 && t != ecad_electrical::releases::revisions::SAME
@@ -830,15 +748,6 @@ fn revision_columns_typed(text: &str) -> Result<Option<String>, AppError> {
         ecad_electrical::releases::revisions::parse_columns(t)?;
     }
     Ok((!t.is_empty()).then(|| t.to_string()))
-}
-
-/// How many columns or rows a sheet has, and whether they are letters.
-fn grid_labels(ui: &mut egui::Ui, count: &mut String, letters: &mut bool, name: &str, id: &str) {
-    ui.horizontal(|ui| {
-        TextEntry::new(count, name).author_id(id).width(SHORT_W).show(ui);
-        ui.add_space(space::S);
-        Checkbox::new(letters, tr!("settings.sheets.letters")).show(ui);
-    });
 }
 
 /// One of a few words, side by side.

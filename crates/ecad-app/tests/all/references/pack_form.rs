@@ -1,4 +1,4 @@
-//! The grid and reference form as a project setting, on the demo (docs/user/references.md, "Grid and reference form"):
+//! The grid and reference form as a project setting, on the demo (docs/user/references.md, "How a reference reads"):
 //! with lettered columns, numbered rows and `page-column-row`, every reference the book prints and every answer an
 //! agent reads uses `3-B-5`; none keeps today's `3/B5`.
 

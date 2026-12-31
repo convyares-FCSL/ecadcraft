@@ -29,17 +29,23 @@ use crate::settings::text_styles::label_of;
 use crate::shell::app::App;
 
 /// Points a millimetre of paper takes in a sample, and the free room over and under it in its row.
-const PER_MM: f32 = 7.0;
+const PER_MM: f32 = 6.0;
 const SAMPLE_PAD: f32 = 4.0;
 /// From the line between two rows to the paper.
-const PAPER_GAP: f32 = 2.0;
-/// The columns: the name, whether it is shown, the height and bold. The sample takes the rest.
+const PAPER_GAP: f32 = 4.0;
+/// The height of a line of text with what hangs under it, as a share of its capitals.
+const LINE: f32 = 1.6;
+/// The table's pages.
+const PAGES: &str = "ecad.settings.texts";
+/// The columns: the name, whether it is shown, the height and bold. The sample has the rest, its paper as wide as the longest.
 const COLUMNS: [f32; 4] = [220.0, 256.0, 84.0, 60.0];
 const SHOWN_W: f32 = 240.0;
 const HEIGHT_W: f32 = 60.0;
 /// What says when the tags of strip terminals and of PLC channels are shown.
 const TAG_STRIP: &str = "text.tag.show.strip";
 const TAG_PLC: &str = "text.tag.show.plc";
+/// The least a sample's paper is wide.
+const SAMPLE_MIN_W: f32 = 80.0;
 /// The widest a sample is drawn, in pixels.
 const SAMPLE_MOST: u32 = 1600;
 
@@ -152,6 +158,11 @@ fn rows(named: &[(UserFieldNo, String)]) -> Vec<Row> {
     out
 }
 
+/// The height of a row whose text is `height` millimetres high.
+fn row_height(height: Option<f64>) -> f32 {
+    height.map_or(0.0, |h| h as f32 * PER_MM * LINE + 2.0 * PAPER_GAP).max(size::ROW_TABLE)
+}
+
 /// A sample as it was drawn: from what, at how many pixels a point, and the picture.
 pub(crate) struct Sample {
     of: TextSample,
@@ -189,27 +200,30 @@ impl PageView {
         ui.spacing_mut().item_spacing.y = 0.0;
         let (head, _) = ui.allocate_exact_size(vec2(wide, size::ROW_TABLE), egui::Sense::hover());
         read::head(ui, head, &widths, &titles);
-        for row in rows(&self.kept.user_fields) {
+        let rows = rows(&self.kept.user_fields);
+        let Some(set) = t.dialogs.project_props.as_ref().and_then(|d| d.text.as_ref()) else { return };
+        // The pages are of the heights that are written: a row stays on its page while its height is typed.
+        let written = |row: &Row| set.rows.iter().find(|r| r.kind == row.kind).map_or("", |r| r.written_height());
+        let heights: Vec<f32> = rows.iter().map(|r| row_height(ecad_electrical::fields::text_height(written(r)).ok())).collect();
+        let (room, jump) = (self.room_for_table(ui, 0.0), rows.iter().position(|r| r.show.is_some_and(|e| self.goes_to(e.key))));
+        let (paper_w, mut widest) = (self.sample_w, 0.0_f32);
+        ecad_widgets::paging::uneven(ui, egui::Id::unique(PAGES), &heights, room, jump, |ui, i| {
+            let Some(row) = rows.get(i) else { return };
             let set = t.dialogs.project_props.as_ref().and_then(|d| d.text.as_ref());
-            let Some(set) = set else { break };
-            let Some(style) = set.rows.iter().find(|r| r.kind == row.kind) else { continue };
+            let Some((font, style)) = set.and_then(|s| Some((s.font.trim(), s.rows.iter().find(|r| r.kind == row.kind)?))) else { return };
             let height = ecad_electrical::fields::text_height(&style.height).ok();
             let of = TextSample {
                 kind: row.kind,
-                words: words.of(&row),
+                words: words.of(row),
                 height: height.unwrap_or(1.0),
                 weight: if style.bold { Weight::Bold } else { Weight::Regular },
-                font: set.font.trim().to_string(),
+                font: font.to_string(),
             };
-            let high = height.map_or(0.0, |h| h as f32 * PER_MM * 1.6 + 2.0 * SAMPLE_PAD).max(size::ROW_TABLE);
-            let (rect, _) = ui.allocate_exact_size(vec2(wide, high), egui::Sense::hover());
-            if row.show.is_some_and(|e| self.goes_to(e.key)) {
-                self.go_row = Some(rect);
-            }
-            let picture = height.filter(|_| ui.is_rect_visible(rect)).and_then(|_| self.sample(t, ui.ctx(), &row, of));
+            let (rect, _) = ui.allocate_exact_size(vec2(wide, row_height(height)), egui::Sense::hover());
+            let picture = height.filter(|_| ui.is_rect_visible(rect)).and_then(|_| self.sample(t, ui.ctx(), row, of));
             read::ground(ui, rect, false);
             let cell: Vec<Rect> = read::cells_of(rect, &widths).map(|c| c.shrink2(vec2(read::PAD.x, 0.0))).collect();
-            let [name, shown, height, bold, print] = cell.as_slice() else { continue };
+            let [name, shown, height, bold, print] = cell.as_slice() else { return };
             let s = ecad_widgets::SHELL;
             write(ui, *name, &row.name, s.text);
             match row.show {
@@ -238,17 +252,21 @@ impl PageView {
                     write(ui, *height, &style.height, s.text_3);
                 }
             }
-            // The paper keeps off the lines between the rows.
-            let paper = Rect::from_min_max(pos2(print.left(), rect.top() + PAPER_GAP), pos2(print.right(), rect.bottom() - PAPER_GAP));
+            // The papers keep off the lines between the rows, and are all as wide as the longest text of the page needs.
+            let size = picture.as_ref().map_or(egui::Vec2::ZERO, |p| p.size_vec2() / ui.ctx().pixels_per_point());
+            widest = widest.max((size.x + 2.0 * SAMPLE_PAD).min(print.width()));
+            let right = print.left() + paper_w.max(SAMPLE_MIN_W).min(print.width());
+            let paper = Rect::from_min_max(pos2(print.left(), rect.top() + PAPER_GAP), pos2(right, rect.bottom() - PAPER_GAP));
             ui.painter().rect_filled(paper, radius::FIELD, ecad_widgets::color(ecad_model::palette::sheet::PAPER.sheet));
             if let Some(p) = picture {
-                let at = Rect::from_min_size(
-                    pos2(print.left() + SAMPLE_PAD, print.center().y - p.size_vec2().y / ui.ctx().pixels_per_point() / 2.0),
-                    p.size_vec2() / ui.ctx().pixels_per_point(),
-                );
+                let at = Rect::from_min_size(pos2(paper.left() + SAMPLE_PAD, paper.center().y - size.y / 2.0), size);
                 let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
                 ui.painter().with_clip_rect(ui.clip_rect().intersect(paper)).image(p.id(), at, uv, ecad_widgets::style::NO_TINT);
             }
+        });
+        if (widest - paper_w).abs() > 0.5 {
+            self.sample_w = widest;
+            ui.ctx().request_repaint();
         }
         self.kept.words = Some(words);
         if let Some((_, why)) = self
@@ -293,7 +311,8 @@ pub(super) fn write(ui: &egui::Ui, cell: Rect, words: &str, ink: ecad_model::pal
 pub(super) fn within<R>(ui: &mut egui::Ui, cell: Rect, id: &str, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
     let at = Rect::from_center_size(cell.center(), vec2(cell.width(), size::CONTROL));
     let layout = egui::Layout::left_to_right(egui::Align::Center);
-    ui.scope_builder(egui::UiBuilder::new().id_salt(id).max_rect(at).layout(layout), add).inner
+    // A child of its own: the row has its room already, and the next one starts under it.
+    add(&mut ui.new_child(egui::UiBuilder::new().id_salt(id).max_rect(at).layout(layout)))
 }
 
 #[cfg(test)]

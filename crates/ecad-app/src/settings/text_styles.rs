@@ -36,6 +36,11 @@ pub struct Row {
 }
 
 impl Row {
+    /// Its height as the project has it, whatever is typed.
+    pub(crate) fn written_height(&self) -> &str {
+        &self.height_orig
+    }
+
     /// Why it cannot be written.
     fn error(&self) -> Option<&'static str> {
         ecad_electrical::fields::text_height(&self.height).is_err().then_some(BAD_HEIGHT)
@@ -219,9 +224,11 @@ impl TextSection {
                     });
                 });
             });
-            let status = egui::RichText::new(&self.status).small();
-            let status = ui.label(if self.warn { status.color(warn) } else { status.weak() });
-            prim::author_id(&status, "ecad.projectsettings.text.font.status");
+            // Said only where another font than the one picked is drawn.
+            if self.warn {
+                let status = ui.label(egui::RichText::new(&self.status).small().color(warn));
+                prim::author_id(&status, "ecad.projectsettings.text.font.status");
+            }
         });
         if let Some(e) = self.error() {
             prim::note(ui, e, Tone::Error);

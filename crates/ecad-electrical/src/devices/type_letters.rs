@@ -2,10 +2,11 @@
 //! The words are a project setting, typed in Settings ▸ Text and tags or with a symbol in the Library, and the Device
 //! browser heads its groups with them.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_model::naming::prefix::{LetterText, TagPrefix};
-use ecad_model::{Document, Op, ProjectSettings};
+use ecad_model::objects::devices::{OperatorKind, PowerSupply};
+use ecad_model::{DeviceType, Document, Op, ProjectSettings, Word as _};
 
 use crate::error::CmdError;
 
@@ -56,13 +57,53 @@ pub fn words<'a>(doc: &'a Document, letter: &str) -> Option<&'a str> {
     doc.settings().letter_words.get(&TagPrefix::typed(letter)?).map(|w| w.as_str())
 }
 
+/// What a device is, as broadly as a type letter says it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum LetterKind {
+    PlcNode,
+    PowerSupply,
+    Transformer,
+    Relay,
+    /// Worked by hand.
+    Switch,
+    Protection,
+    Sensor,
+    Motor,
+    Load,
+    Lamp,
+    Terminal,
+    Busbar,
+    Cable,
+}
+
+impl LetterKind {
+    /// That of a device of type `t`; none for one without a type.
+    pub fn of(t: &DeviceType) -> Option<LetterKind> {
+        Some(match t {
+            DeviceType::PowerSupply(PowerSupply::Psu(_)) => LetterKind::PowerSupply,
+            DeviceType::PowerSupply(PowerSupply::Transformer(_)) => LetterKind::Transformer,
+            DeviceType::Protection(_) => LetterKind::Protection,
+            DeviceType::Switching(s) if s.operator_kind() == OperatorKind::Manual => LetterKind::Switch,
+            DeviceType::Switching(_) => LetterKind::Relay,
+            DeviceType::Sensor(_) => LetterKind::Sensor,
+            DeviceType::Motor(_) => LetterKind::Motor,
+            DeviceType::Load(_) => LetterKind::Load,
+            DeviceType::Indicator(_) => LetterKind::Lamp,
+            DeviceType::TerminalStrip(_) | DeviceType::Connector(_) => LetterKind::Terminal,
+            DeviceType::PlcNode(_) | DeviceType::PlcSlot(_) => LetterKind::PlcNode,
+            DeviceType::Busbar(_) => LetterKind::Busbar,
+            DeviceType::General => return None,
+        })
+    }
+}
+
 /// A type letter of a project.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct TypeLetter {
     /// What it stands for, when somebody typed it.
     pub words: Option<String>,
-    /// The symbols of the program that give it, by their keys.
-    pub symbols: Vec<String>,
+    /// What its symbols are, or its devices where no symbol gives it.
+    pub kinds: BTreeSet<LetterKind>,
     /// Whether a symbol gives it, one of the project's own too: it is in the list whatever is typed.
     pub given: bool,
     /// How many tags of devices and cables have it.
@@ -77,16 +118,34 @@ pub fn table(doc: &Document) -> BTreeMap<String, TypeLetter> {
         let Some(p) = TagPrefix::typed(&p) else { continue };
         let l = all.entry(p).or_default();
         l.given = true;
-        l.symbols.push(key);
+        l.kinds.extend(match key.as_str() {
+            crate::devices::commands::devices::BUSBAR_KEY => Some(LetterKind::Busbar),
+            crate::devices::commands::devices::CABLE_KEY => Some(LetterKind::Cable),
+            // What the symbol's definition declares, as for the project's own symbols below.
+            _ => crate::symbols::StarterKey::parse(&key)
+                .and_then(|k| crate::symbols::catalogue::starter(k).definition().ok())
+                .and_then(|d| LetterKind::of(&d.device_type)),
+        });
     }
-    for p in crate::symbols::project::project_symbols(doc).iter().filter_map(|v| v.def.defaults.prefix.as_ref()) {
-        if let Some(p) = TagPrefix::typed(p.as_ref()) {
-            all.entry(p).or_default().given = true;
+    for v in crate::symbols::project::project_symbols(doc) {
+        if let Some(p) = v.def.defaults.prefix.as_ref().and_then(|p| TagPrefix::typed(p.as_ref())) {
+            let l = all.entry(p).or_default();
+            l.given = true;
+            l.kinds.extend(LetterKind::of(&v.def.device_type));
         }
     }
-    let tags = doc.devices().values().filter_map(|d| d.tag()).chain(doc.cables().values().filter_map(|c| c.tag()));
-    for (p, _) in tags.filter_map(ecad_model::naming::tag::parse) {
-        if let Some(p) = TagPrefix::typed(&p) {
+    let prefix = |tag: Option<&str>| TagPrefix::typed(&ecad_model::naming::tag::parse(tag?)?.0);
+    for d in doc.devices().values() {
+        if let Some(p) = prefix(d.tag()) {
+            let l = all.entry(p).or_default();
+            l.tags += 1;
+            if !l.given {
+                l.kinds.extend(LetterKind::of(&d.device_type));
+            }
+        }
+    }
+    for c in doc.cables().values() {
+        if let Some(p) = prefix(c.tag()) {
             all.entry(p).or_default().tags += 1;
         }
     }
