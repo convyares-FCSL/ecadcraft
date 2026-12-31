@@ -1,7 +1,7 @@
 //! The uses of a later layer inside `ecad-electrical` that are still there.
 
 /// How many pairs of files [`ALLOWED`] has. It only goes down: whoever raises it lets the layers get worse.
-pub(super) const ALLOWED_PAIRS: usize = 185;
+pub(super) const ALLOWED_PAIRS: usize = 177;
 
 /// Each file with the files of a later layer it still uses, paths under `src/`. An entry nobody needs any more fails until it is
 /// taken out; the last one takes this list with it.
@@ -25,7 +25,6 @@ pub(super) const ALLOWED: &[(&str, &[&str])] = &[
     ("circuits/powergroup_command.rs", &["commands/request.rs", "commands/run.rs"]),
     ("circuits/rows.rs", &["checks/nets.rs", "checks/places.rs"]),
     ("circuits/supply.rs", &["checks/miswired.rs", "plc/terminals.rs"]),
-    ("commands/parameters.rs", &["commands/names.rs"]),
     ("connectors/mod.rs", &["checks/places.rs", "commands/names.rs", "reports/commands/parts.rs"]),
     ("connectors/saved.rs", &["styles/commands/styles.rs"]),
     ("connectors/view.rs", &["views/mod.rs"]),
@@ -73,15 +72,14 @@ pub(super) const ALLOWED: &[(&str, &[&str])] = &[
     ("releases/compare.rs", &["panel/commands/labels.rs"]),
     ("releases/output_sets.rs", &["commands/request.rs", "commands/run.rs", "devices/commands/symbol_links.rs"]),
     ("releases/release.rs", &["reports/commands/report.rs"]),
-    ("reports/bom.rs", &["reports/commands/parts.rs"]),
     ("reports/kept/orders.rs", &["checks/bought.rs"]),
     ("reports/kept/report.rs", &["reports/commands/report.rs"]),
     ("reports/kept/tables.rs", &["terminal_strips/checks.rs"]),
     ("reports/main_part.rs", &["reports/commands/parts.rs"]),
     ("reports/mod.rs", &["terminal_strips/checks.rs"]),
-    ("styles/cable.rs", &["cables/by_size.rs", "cables/cores.rs", "cables/mod.rs", "cables/slash.rs", "circuits/mod.rs", "wires/by_hand.rs"]),
-    ("styles/mod.rs", &["cables/glands.rs", "cables/mod.rs", "circuits/mod.rs", "reports/bom.rs", "reports/commands/parts.rs", "wires/routes.rs"]),
-    ("styles/wire.rs", &["circuits/mod.rs", "circuits/paths.rs", "circuits/supply.rs", "reports/commands/parts.rs", "wires/routes.rs"]),
+    ("styles/cable.rs", &["cables/by_size.rs", "cables/cores.rs", "cables/mod.rs", "cables/slash.rs", "wires/by_hand.rs"]),
+    ("styles/mod.rs", &["cables/glands.rs", "cables/mod.rs", "wires/routes.rs"]),
+    ("styles/wire.rs", &["circuits/paths.rs", "circuits/supply.rs", "wires/routes.rs"]),
     ("symbols/builder.rs", &["commands/request.rs", "commands/run.rs", "symbols/commands.rs"]),
     ("symbols/lock.rs", &["commands/request.rs", "commands/run.rs"]),
     ("symbols/starter_update.rs", &["commands/request.rs", "commands/run.rs", "symbols/commands.rs", "terminal_strips/commands/terminal_strips.rs"]),

@@ -35,6 +35,9 @@ use serde_json::{Value, json};
 use crate::defaults::{self};
 use ecad_model::registry::Scope;
 
+pub use crate::reports::typed::parse_packs;
+pub(crate) use crate::reports::typed::{pack_words, parse_on_bom};
+
 /// The prefix of a part line's keys.
 pub(crate) const PART_PREFIX: &str = "part.";
 /// The supplier part number of a device's main part, an item, or (with a prefix) a line or strip part.
@@ -176,33 +179,6 @@ pub fn parse_part_key(key: &str) -> Option<Result<(u8, Field), CmdError>> {
 
 pub(crate) fn field_words() -> String {
     Field::ALL.iter().map(|f| f.word()).collect::<Vec<_>>().join(", ")
-}
-
-// ---------------------------------------------------------------- quantities
-
-/// Pack sizes as typed: `10`, or several with commas between them (`1, 5, 10`), each a whole number of pieces or metres,
-/// 1 to [`ecad_model::objects::loose_part::MAX_PACK`]. Blank: none.
-///
-/// # Errors
-/// Anything else, in words.
-pub fn parse_packs(text: &str) -> Result<PackSizes, CmdError> {
-    PackSizes::parse(text).ok_or_else(|| CmdError::refused(pack_words()))
-}
-
-/// What a pack size may be, in words.
-pub(crate) fn pack_words() -> String {
-    use ecad_model::objects::bom::MAX_PACK_SIZES;
-    use ecad_model::objects::loose_part::MAX_PACK;
-    format!("Pack sizes are whole numbers, 1 to {MAX_PACK}, with commas between them (1, 5, 10), at most {MAX_PACK_SIZES}.")
-}
-
-/// Where the BOM lists a part, as typed: `listed`, `consumables` or `left_out`.
-///
-/// # Errors
-/// Any other word.
-pub(crate) fn parse_on_bom(text: &str) -> Result<OnBom, CmdError> {
-    <OnBom as ecad_model::Word>::parse(text.trim())
-        .ok_or_else(|| CmdError::refused(format!("`on_bom` is {}.", <OnBom as ecad_model::Word>::WORDS.join(", "))))
 }
 
 /// A stock length as typed, in metres: `2`, `2.5`, `2,5` or `2.5 m`.

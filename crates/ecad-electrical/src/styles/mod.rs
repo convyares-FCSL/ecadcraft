@@ -41,6 +41,7 @@ pub mod heattransfer;
 pub mod page;
 pub mod parttype;
 pub mod plcpart;
+pub(crate) mod rating_fields;
 pub mod ratingtable;
 pub mod wire;
 
@@ -204,7 +205,7 @@ pub fn check_record(doc: &Document, cat: &Catalogue, id: &StyleRef, layer: Style
     }
     // A rating's reference temperature is below the conductor's
     // maximum.
-    if let Some(why) = crate::circuits::check_style(cat.catalogue, r) {
+    if let Some(why) = rating_fields::check_style(cat.catalogue, r) {
         return Err(CmdError::refused(why));
     }
     if let Some(why) = crate::connectors::catalogue::refused(r).filter(|_| cat.catalogue == StyleCatalogue::Connector) {
@@ -303,7 +304,7 @@ pub(crate) const fn on_bom_field() -> Field {
 /// # Errors
 /// Anything but whole numbers with commas between them, in words.
 pub(crate) fn packs_of(value: Option<&str>) -> Result<ecad_model::objects::bom::PackSizes, CmdError> {
-    value.map_or_else(|| Ok(Default::default()), crate::reports::bom::parse_packs)
+    value.map_or_else(|| Ok(Default::default()), crate::reports::typed::parse_packs)
 }
 
 /// The tick `value` says (blank: none).
@@ -353,8 +354,8 @@ pub(crate) fn set_part_text(part: &mut Option<PartLine>, key: &str, value: Optio
         "manufacturer" => line.manufacturer = text_of(key, v)?,
         "manufacturer_part_no" => line.manufacturer_part_no = text_of(key, v)?,
         "supplier" => line.supplier = text_of(key, v)?,
-        "datasheet" => line.datasheet = crate::reports::commands::parts::web_address(ecad_model::objects::parts::DATASHEET, v)?,
-        "link" => line.link = crate::reports::commands::parts::web_address(ecad_model::objects::parts::LINK, v)?,
+        "datasheet" => line.datasheet = crate::reports::typed::web_address(ecad_model::objects::parts::DATASHEET, v)?,
+        "link" => line.link = crate::reports::typed::web_address(ecad_model::objects::parts::LINK, v)?,
         _ => line.supplier_part_no = text_of(key, v)?,
     }
     *part = (!line.is_blank()).then_some(line);

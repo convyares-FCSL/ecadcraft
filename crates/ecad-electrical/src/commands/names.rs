@@ -21,6 +21,8 @@ use crate::devices::tags::{device_named, device_or_half_named, point_named};
 use crate::error::CmdError;
 use crate::wires::words::wire_named;
 
+pub(crate) use crate::commands::parameters::Named;
+
 /// A device, or one half of a connector (`-X10.P`): what a command with a value per half takes. Written as the
 /// device's ID, a half with its side after it (`<id>.plug`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -86,34 +88,6 @@ impl JsonSchema for DeviceOrHalf {
 
     fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
         schemars::json_schema!({"type": "string", "format": "hex-id", OBJECT: "DeviceOrHalf"})
-    }
-}
-
-/// What an ID parameter may be named by.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Named {
-    Device,
-    DeviceOrHalf,
-    Point,
-    Image,
-    Attachment,
-    Cable,
-    Wire,
-}
-
-impl Named {
-    /// What schema `s` is the ID of, when that has a printed name.
-    pub(crate) fn of(s: &Value) -> Option<Named> {
-        match s[OBJECT].as_str()? {
-            "DeviceId" => Some(Named::Device),
-            "DeviceOrHalf" => Some(Named::DeviceOrHalf),
-            "ConnectionPointId" => Some(Named::Point),
-            "ImageId" => Some(Named::Image),
-            "AttachmentId" => Some(Named::Attachment),
-            "CableId" => Some(Named::Cable),
-            "WireId" => Some(Named::Wire),
-            _ => None,
-        }
     }
 }
 

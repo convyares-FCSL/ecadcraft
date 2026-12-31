@@ -85,6 +85,7 @@ const PLACES: &[(Layer, &[&str])] = &[
             "plc/slot_kind.rs",
             "plc/types.rs",
             "releases/columns.rs",
+            "reports/typed.rs",
             "styles",
             "symbols",
             "terminal_strips/terminal_blocks.rs",

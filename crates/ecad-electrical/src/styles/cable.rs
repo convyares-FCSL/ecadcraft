@@ -20,7 +20,7 @@ use ecad_model::{CableId, Document, StyleRef, Word};
 use serde::Deserialize;
 
 use crate::CmdError;
-use crate::circuits::fields;
+use crate::styles::rating_fields as fields;
 use ecad_model::registry::data::Slot;
 use ecad_model::registry::styles::{Catalogue, Field};
 use ecad_model::registry::{Kind, Value};

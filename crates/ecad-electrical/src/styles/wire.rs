@@ -128,10 +128,10 @@ pub static FIELDS: [Field; 20] = [
     super::pack_field(),
     super::on_bom_field(),
     // What its wires stand, whatever their size.
-    crate::circuits::fields::RATED_AT,
-    crate::circuits::fields::MAX_TEMPERATURE,
-    crate::circuits::fields::MATERIAL,
-    crate::circuits::fields::CONDUCTOR_CLASS,
+    crate::styles::rating_fields::RATED_AT,
+    crate::styles::rating_fields::MAX_TEMPERATURE,
+    crate::styles::rating_fields::MATERIAL,
+    crate::styles::rating_fields::CONDUCTOR_CLASS,
     Field {
         key: "rated_voltage",
         label: "Rated voltage",
@@ -319,11 +319,11 @@ pub fn set(w: &mut WireType, key: &str, value: Option<&str>) -> Result<(), CmdEr
             return Ok(());
         }
         "datasheet" => {
-            w.datasheet = crate::reports::commands::parts::web_address(ecad_model::objects::parts::DATASHEET, value)?;
+            w.datasheet = crate::reports::typed::web_address(ecad_model::objects::parts::DATASHEET, value)?;
             return Ok(());
         }
         "link" => {
-            w.link = crate::reports::commands::parts::web_address(ecad_model::objects::parts::LINK, value)?;
+            w.link = crate::reports::typed::web_address(ecad_model::objects::parts::LINK, value)?;
             return Ok(());
         }
         _ => {}
