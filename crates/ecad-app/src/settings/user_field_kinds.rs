@@ -1,4 +1,4 @@
-//! Settings ▸ User fields, under each name: what the field's values are (text, a number, one of a list) and whether it prints
+//! Settings ▸ Your own fields, under each name: what the field's values are (text, a number, one of a list) and whether it prints
 //! without being picked. Each is written as it is chosen, one `fieldrule`, at the level the page shows.
 //!
 //! - A list is chosen by typing its values, with a semicolon between them: with none there is nothing to choose from, so

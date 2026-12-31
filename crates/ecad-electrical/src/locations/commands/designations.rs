@@ -687,7 +687,7 @@ impl DesignationsReply {
 }
 
 /// The list with its counts, as `designations` answers (`only`: one aspect), for the command and
-/// for Settings ▸ Project info. `uses` must be caught up.
+/// for Settings ▸ Project. `uses` must be caught up.
 pub fn rows(doc: &Document, uses: &Uses, only: Option<Aspect>) -> DesignationsReply {
     let mut out = DesignationsReply::default();
     for a in Aspect::ALL.into_iter().filter(|a| only.is_none_or(|o| o == *a)) {

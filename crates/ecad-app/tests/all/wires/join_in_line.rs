@@ -96,7 +96,7 @@ fn the_distance_is_set_in_settings_in_the_projects_unit() {
     let deltas = Deltas::default();
     let (_dir, mut h, ..) = crate::panel::items_on_the_demo::layout(&deltas);
     h.set_size(vec2(1920.0, 1080.0));
-    h.state_mut().open_settings(Section::Display);
+    h.state_mut().open_settings(Section::Drawing);
     h.run_steps(4);
     let shown = |h: &H| h.get_by_id(DISTANCE).value().unwrap_or_default();
     assert_eq!(shown(&h), "80 mm");

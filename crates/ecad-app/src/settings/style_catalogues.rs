@@ -1,4 +1,4 @@
-//! Settings ▸ Standards' style catalogues as column sets on the shared
+//! Settings ▸ Standard' style catalogues as column sets on the shared
 //! table, and the shared style detail on the right.
 //!
 //! One [`CatalogueSource`] serves every catalogue (Text styles, Location boxes, Frames, and
@@ -47,7 +47,7 @@ pub const CONSEQUENCE: &str = "ecad.standards.style.consequence";
 pub const APPLY: &str = "ecad.standards.style.apply";
 pub const NEW: &str = "ecad.standards.style.new";
 pub const RENAME: &str = "ecad.standards.style.rename";
-pub(crate) const DELETE: &str = "ecad.standards.style.delete";
+pub const DELETE: &str = "ecad.standards.style.delete";
 pub(crate) const REPLACE_WITH: &str = "ecad.standards.style.replace_with";
 pub(crate) const PROMOTE: &str = "ecad.standards.style.promote";
 

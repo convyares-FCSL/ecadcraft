@@ -1,4 +1,4 @@
-//! Settings ▸ User fields: a small table per type of object that has them ([`user_fields::OBJECTS`]) with the names of its
+//! Settings ▸ Your own fields: a small table per type of object that has them ([`user_fields::OBJECTS`]) with the names of its
 //! five user fields, and under each its kind and whether it prints ([`super::user_field_kinds`]), for this project or for the
 //! company's standard.
 //!
@@ -101,7 +101,7 @@ fn heading(object: Object) -> &'static str {
     }
 }
 
-/// Settings ▸ User fields.
+/// Settings ▸ Your own fields.
 pub fn show(t: &mut App, ui: &mut egui::Ui) {
     if !t.project_open() {
         ecad_widgets::prim::read_value(ui, crate::text::label(crate::settings::project::NO_PROJECT));

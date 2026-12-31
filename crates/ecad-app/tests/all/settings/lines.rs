@@ -1,10 +1,10 @@
-//! Settings' grouped list and its topic pages, on the demo project: the list folds to its five headings and walks by
-//! keyboard; a topic page's default is set and reset through `setdefault`, one transaction each.
+//! Settings' list of pages and the pages made of lines, on the demo project: the list walks by keyboard, every default has one
+//! place, a page works out what is in view, and a line writes its default when it is left, one transaction each.
 
 use crate::canvas::mouse::{doc, harness_with, head};
 use crate::checks::ui::demo_file;
 use crate::common::{ById, focused, key};
-use ecad_app::settings::{ADVANCED, Group, Section, topic};
+use ecad_app::settings::{Half, Section, lines, page};
 use eframe::egui::Key;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
@@ -23,58 +23,108 @@ fn demo(name: &str) -> (tempfile::TempDir, H) {
 }
 
 #[test]
-fn the_list_folds_to_its_groups_and_walks_by_keyboard() {
+fn the_list_has_two_halves_and_walks_by_keyboard() {
     let (_tmp, mut h) = demo("keys");
     h.state_mut().open_settings(Section::Checks);
     h.run_steps(3);
-    // Only the open page's group is unfolded.
-    for g in Group::ALL {
-        for s in g.sections() {
-            assert_eq!(h.query_by_id(s.name()).is_some(), g == Group::Release, "{}", s.name());
+    for s in Section::ALL {
+        assert!(h.query_by_id(s.name()).is_some(), "{}", s.name());
+    }
+    assert_eq!(Half::ALL.iter().flat_map(|half| half.sections()).copied().collect::<Vec<_>>(), Section::ALL);
+    // Down goes from the last page of the project to the first of this computer, and Enter opens it.
+    h.get_by_id(Section::Checks.name()).focus();
+    h.run_steps(2);
+    key(&mut h, Key::ArrowDown);
+    key(&mut h, Key::ArrowDown);
+    assert_eq!(focused(&h).as_deref(), Some(Section::Look.name()));
+    assert_eq!(h.state().settings.section, Section::Checks, "the arrows open nothing");
+    key(&mut h, Key::Enter);
+    assert_eq!(h.state().settings.section, Section::Look);
+    key(&mut h, Key::ArrowUp);
+    assert_eq!(focused(&h).as_deref(), Some(Section::Fields.name()));
+}
+
+/// Every default stands in one line, or is set where the thing itself is edited.
+#[test]
+fn every_default_has_one_place() {
+    // Publish, Wiring ▸ Potentials, a wire, a page and the symbol builder.
+    const ELSEWHERE: &[&str] = &[
+        "print.date",
+        "print.draft",
+        "print.draft_text",
+        "print.current_clouds",
+        "wiring.incoming_supply",
+        "wiring.incoming_protected_at",
+        "wire.type",
+        "page.type",
+        "symbol.point_grid",
+    ];
+    for e in ecad_drawing_style::REGISTRY.entries() {
+        let places = lines::LINES.iter().filter(|l| l.holds(e.key)).count();
+        assert_eq!(places, usize::from(!ELSEWHERE.contains(&e.key)), "{}", e.key);
+    }
+    for l in lines::LINES {
+        for k in l.keys {
+            assert!(ecad_drawing_style::REGISTRY.find(k).is_some(), "{k} is no default");
+        }
+        for language in ["en", "fr", "de"] {
+            ecad_app::text::scope(language, || assert!(!l.name().contains("settings.") && !l.what().contains("settings."), "{l:?} in {language}"));
         }
     }
-    // Fold Release from its heading: every group folded, five headings left.
-    h.get_by_id(Group::Release.name()).click();
-    h.run_steps(2);
-    assert!(Section::ALL.iter().all(|s| h.query_by_id(s.name()).is_none()), "all folded");
-    // The keyboard on Project's heading: Down moves between the headings.
-    h.get_by_id(Group::Project.name()).focus();
-    h.run_steps(2);
-    key(&mut h, Key::ArrowDown);
-    key(&mut h, Key::ArrowDown);
-    assert_eq!(focused(&h).as_deref(), Some(Group::Content.name()), "two headings down");
-    // Right unfolds Content; Right again goes to its first page; Enter opens that page.
-    key(&mut h, Key::ArrowRight);
-    assert!(h.query_by_id(Section::Wires.name()).is_some(), "Content unfolded");
-    key(&mut h, Key::ArrowRight);
-    assert_eq!(focused(&h).as_deref(), Some(Section::Wires.name()));
-    key(&mut h, Key::ArrowDown);
-    key(&mut h, Key::Enter);
-    assert_eq!(h.state().settings.section, Section::Terminals, "Enter opens the page");
-    // Left goes back to the heading, Left again folds it, and once more goes to Advanced, which folds them all.
-    key(&mut h, Key::ArrowLeft);
-    assert_eq!(focused(&h).as_deref(), Some(Group::Content.name()));
-    key(&mut h, Key::ArrowLeft);
-    assert!(h.query_by_id(Section::Wires.name()).is_none(), "Content folded");
-    assert_eq!(h.state().settings.section, Section::Terminals, "folding leaves the page open");
-    key(&mut h, Key::ArrowLeft);
-    assert_eq!(focused(&h).as_deref(), Some(ADVANCED));
-    key(&mut h, Key::ArrowLeft);
-    assert!(Group::ALL.iter().all(|g| h.query_by_id(g.name()).is_none()), "Advanced folded");
-    key(&mut h, Key::ArrowUp);
-    key(&mut h, Key::Enter);
-    assert_eq!(h.state().settings.section, Section::Everyday);
+}
+
+/// What is out of view is not worked out: opening a page reads the values of the lines in view, however many it holds, and a
+/// page left open reads nothing more.
+#[test]
+fn a_page_reads_only_what_is_in_view() {
+    let (_tmp, mut h) = demo("reads");
+    let reads = |h: &H| h.state().settings.page.reads;
+    let mut at = reads(&h);
+    for sec in Section::ALL.into_iter().filter(|s| page::is_page(*s)) {
+        h.state_mut().open_settings(sec);
+        h.run_steps(4);
+        assert!(reads(&h) - at <= 40, "{sec:?} read {}", reads(&h) - at);
+        at = reads(&h);
+        h.run_steps(4);
+        assert_eq!(reads(&h), at, "{sec:?} left open");
+    }
+    // A line far down is drawn where it is asked for.
+    crate::common::open_setting(&mut h, "wiring.junction_dot");
+    assert!(h.query_by_id(&format!("{}.wiring.junction_dot", page::VALUE)).is_some());
+    let more = reads(&h) - at;
+    assert!(more > 0 && more <= 40, "{more}");
+}
+
+/// A field left by opening another page, or by closing Settings, is written like one left with Enter.
+#[test]
+fn what_is_typed_is_written_when_the_page_goes_away() {
+    let (_tmp, mut h) = demo("leave");
+    let spare = |h: &mut H| doc(h).display().get("plc.spare.text").cloned();
+    for (text, close) in [("One", false), ("Two", true)] {
+        crate::common::open_setting(&mut h, "plc.spare.text");
+        let id = format!("{}.plc.spare.text", page::VALUE);
+        h.key_press_modifiers(eframe::egui::Modifiers::COMMAND, Key::A);
+        h.get_by_id(&id).type_text(text);
+        h.run_steps(1);
+        let before = head(&mut h);
+        if close {
+            crate::common::get_by_key(&h, ecad_app::settings::CLOSE).click();
+        } else {
+            h.get_by_id(Section::Checks.name()).click();
+        }
+        h.run_steps(4);
+        assert_eq!((spare(&mut h).as_deref(), head(&mut h)), (Some(text), before + 1));
+    }
 }
 
 #[test]
-fn a_topic_page_sets_and_resets_its_default_in_one_transaction() {
+fn a_line_sets_its_default_when_it_is_left_and_puts_it_back() {
     let (_tmp, mut h) = demo("default");
-    h.state_mut().open_settings(Section::Plc);
-    h.run_steps(4);
     let key = "plc.spare.text";
-    let value = format!("{}.{key}", topic::VALUE);
+    crate::common::open_setting(&mut h, key);
+    let value = format!("{}.{key}", page::VALUE);
     assert!(h.query_by_id(&value).is_some(), "PLC shows its spare text");
-    assert!(h.query_by_id(&format!("{}.wiring.label_rule", topic::VALUE)).is_none(), "and not Wires' defaults");
+    assert!(h.query_by_id(&format!("{}.wiring.label_rule", page::VALUE)).is_none(), "and not Wires' defaults");
     let entry = ecad_drawing_style::REGISTRY.entries().find(|e| e.key == key).expect("the entry");
     // The project's own value, if it sets one.
     let stored = |h: &mut H| {
@@ -88,31 +138,20 @@ fn a_topic_page_sets_and_resets_its_default_in_one_transaction() {
     h.get_by_id(&value).type_text("Reserve");
     h.run_steps(2);
     let before = head(&mut h);
-    h.get_by_id(&format!("{}.{key}", topic::APPLY)).click();
+    crate::common::key(&mut h, Key::Tab);
     h.run_steps(3);
     assert_eq!(head(&mut h), before + 1, "one transaction");
     assert!(stored(&mut h).is_some_and(|v| v.contains("Reserve")), "the project's own value: {:?}", stored(&mut h));
-    h.get_by_id(&format!("{}.{key}", topic::RESET)).click();
+    h.get_by_id(&format!("{}.{key}", page::RESET)).click();
     h.run_steps(3);
-    assert_eq!(head(&mut h), before + 2, "Reset is one transaction too");
+    assert_eq!(head(&mut h), before + 2, "Put back is one transaction too");
     assert_eq!(stored(&mut h), None, "back to the built-in");
-    // Where it comes from: Standards, at that default.
-    h.get_by_id(&format!("{}.{key}", topic::CHAIN)).click();
+    // Where it comes from: Standard, at that default.
+    h.get_by_id(&format!("{}.{key}", page::CHAIN)).click();
     h.run_steps(3);
-    assert_eq!(h.state().settings.section, Section::Standards);
+    assert_eq!(h.state().settings.section, Section::Standard);
     let focus = h.state().settings.standards.focus.and_then(|k| h.state().settings.standards.defaults.entry(k)).map(|e| e.key);
     assert_eq!(focus, Some(key));
-}
-
-/// A group a topic names that no default carries would leave that topic's defaults out without a word.
-#[test]
-fn every_group_a_topic_names_has_defaults() {
-    let groups: std::collections::BTreeSet<&str> = ecad_drawing_style::REGISTRY.entries().map(|e| e.group).collect();
-    for (sec, names) in topic::TOPICS {
-        for g in *names {
-            assert!(groups.contains(g), "{sec:?} names group {g:?}, which no default has");
-        }
-    }
 }
 
 /// Terminals and connectors' strip defaults: an entry left changed writes the project's default through `strippart` or
@@ -124,6 +163,7 @@ fn terminals_sets_the_projects_strip_defaults() {
     let (_dir, mut h) = demo("strips");
     h.state_mut().open_settings(Section::Terminals);
     h.run_steps(4);
+    let sizes = lines::of(Section::Terminals).find(|l| l.own == Some(lines::Own::StripSizes)).unwrap();
     let manufacturer = format!("{PART}.end_stop.manufacturer");
     let pe_order = format!("{PART}.terminal_block_pe.supplier_part_no");
     let bar = format!("{SIZE}.bar_length");
@@ -150,6 +190,8 @@ fn terminals_sets_the_projects_strip_defaults() {
     assert!(h.state().shell.settings_open, "Esc in a box leaves the box, not Settings");
     h.run_steps(2);
     assert_eq!(head(&mut h), before + 1, "Escape writes nothing");
+    h.state_mut().open_line(sizes, None);
+    h.run_steps(4);
     // The bar length: a value out of range is refused; a good one is set.
     type_in(&mut h, &bar, "99");
     assert_eq!(head(&mut h), before + 1, "refused");
@@ -173,18 +215,15 @@ fn terminals_sets_the_projects_strip_defaults() {
 /// list, a name of one's own being typed.
 #[test]
 fn terminals_keeps_the_saved_connector_types_and_picks_the_default_from_the_list() {
-    use ecad_app::settings::connector_types::{DELETE, NEW_NAME, RENAME};
+    use ecad_app::settings::style_catalogues::{DELETE, RENAME};
     use ecad_electrical::connectors::saved;
     let (_dir, mut h) = demo("connector-types");
     let save = serde_json::json!({"name": "Level sensor", "family": "m12_a", "pins": 4, "parts": {"plug": ["hood"]}});
     h.state_mut().cad.run("connectortype", save).unwrap();
-    h.state_mut().open_settings(Section::Terminals);
-    h.run_steps(4);
     let stored = |h: &mut H| doc(h).display().get("connector.builder.family").cloned();
-    let pick = format!("{}.connector.builder.family", topic::VALUE);
+    let pick = format!("{}.connector.builder.family", page::VALUE);
     let choose = |h: &mut H, words: &str| {
-        h.get_by_id(&pick).scroll_to_me();
-        h.run_steps(3);
+        crate::common::open_setting(h, "connector.builder.family");
         h.get_by_id(&pick).click();
         h.run_steps(3);
         // A long list scrolls.
@@ -198,13 +237,25 @@ fn terminals_keeps_the_saved_connector_types_and_picks_the_default_from_the_list
     assert_eq!(stored(&mut h), Some(own.text()), "stored by its id, so a new name keeps it");
 
     // Rename, then a refused name: the reason shows and nothing changes.
+    let to_the_type = |h: &mut H| {
+        h.state_mut().open_catalogue(ecad_model::StyleCatalogue::Connector);
+        h.run_steps(4);
+        let v = &mut h.state_mut().settings.standards;
+        v.style_focus = v.cats[v.catalogue].0.key_of(&own);
+        assert!(v.style_focus.is_some(), "listed on Terminals and connectors");
+        h.run_steps(4);
+    };
+    to_the_type(&mut h);
     for (name, after) in [("Tank sensor", "Tank sensor"), ("Plain", "Tank sensor")] {
-        h.get_by_id(&format!("{RENAME}.0")).scroll_to_me();
+        h.get_by_id(RENAME).scroll_to_me();
         h.run_steps(3);
-        h.get_by_id(&format!("{RENAME}.0")).click();
+        h.get_by_id(RENAME).click();
         h.run_steps(3);
+        let id = "ecad.standards.style.name";
+        h.get_by_id(id).focus();
+        h.run_steps(2);
         h.key_press_modifiers(eframe::egui::Modifiers::COMMAND, Key::A);
-        h.get_by_id(NEW_NAME).type_text(name);
+        h.get_by_id(id).type_text(name);
         h.run_steps(1);
         h.key_press(Key::Enter);
         h.run_steps(4);
@@ -212,6 +263,12 @@ fn terminals_keeps_the_saved_connector_types_and_picks_the_default_from_the_list
     }
     assert!(h.query_by_label_contains("is a connector type already").is_some());
 
+    // Its table is folded: the names in the list alone are on the page.
+    let table = page::opens_id(lines::Own::Catalogue(ecad_model::StyleCatalogue::Connector));
+    h.get_by_id(&table).scroll_to_me();
+    h.run_steps(3);
+    h.get_by_id(&table).click();
+    h.run_steps(3);
     // A listed type, then one of one's own by its name.
     choose(&mut h, "M12 A-coded");
     assert_eq!(stored(&mut h).as_deref(), Some("m12a"));
@@ -224,9 +281,12 @@ fn terminals_keeps_the_saved_connector_types_and_picks_the_default_from_the_list
 
     // Deleted while it is the default: the default goes with it.
     choose(&mut h, "Tank sensor");
-    h.get_by_id(&format!("{DELETE}.0")).scroll_to_me();
+    to_the_type(&mut h);
+    h.get_by_id(DELETE).scroll_to_me();
     h.run_steps(3);
-    h.get_by_id(&format!("{DELETE}.0")).click();
+    h.get_by_id(DELETE).click();
+    h.run_steps(3);
+    h.get_by_label("Delete").click();
     h.run_steps(4);
     assert!(saved::list(&doc(&mut h)).is_empty());
     assert_eq!(stored(&mut h), None);
@@ -237,18 +297,20 @@ fn text_choice(h: &mut H, language: &str, key: &str) -> String {
     use egui_kittest::kittest::NodeT;
     h.state_mut().language_command(&format!("ui.language {language}"));
     h.run_steps(4);
-    h.get_by_id(&format!("{}.{key}", topic::VALUE)).accesskit_node().value().unwrap_or_default()
+    h.state_mut().open_setting(key);
+    h.run_steps(4);
+    h.get_by_id(&format!("{}.{key}", page::VALUE)).accesskit_node().value().unwrap_or_default()
 }
 
-/// Settings ▸ Text styles (docs/user/styles.md, "Show and hide text"): a drop-down says its choice in words, not in the
+/// Settings ▸ Text and tags (docs/user/styles.md, "Show and hide text"): a drop-down says its choice in words, not in the
 /// word it is stored as.
 #[test]
 fn a_text_setting_reads_as_words_in_every_language() {
     use ecad_model::registry::Kind;
     let (_tmp, mut h) = demo("words");
-    h.state_mut().open_settings(Section::TextStyles);
+    h.state_mut().open_settings(Section::Text);
     h.run_steps(4);
-    for e in topic::entries(Section::TextStyles) {
+    for e in lines::of(Section::Text).filter(|l| l.own.is_none()).flat_map(|l| l.keys).filter_map(|k| ecad_drawing_style::REGISTRY.find(k)) {
         let Kind::Choice(raw) = e.kind else { continue };
         let shown = text_choice(&mut h, "en", e.key);
         assert!(!shown.is_empty() && !raw.contains(&shown.as_str()), "{} shows {shown:?}", e.key);
@@ -263,4 +325,38 @@ fn a_text_setting_reads_as_words_in_every_language() {
             assert_eq!(text_choice(&mut h, language, key), want, "{key} in {language}");
         }
     }
+}
+
+/// The pages, for a person to look at (written only when `ECAD_TESTER_SHOTS` names a folder).
+#[test]
+fn pictures_of_the_pages() {
+    if crate::common::shots().is_none() {
+        return;
+    }
+    let tmp = tempfile::tempdir().unwrap();
+    let path = demo_file(tmp.path());
+    let deltas = crate::canvas::mouse::Deltas::default();
+    let mut h = harness_with(Some(deltas.clone()));
+    h.set_size(eframe::egui::vec2(1920.0, 1080.0));
+    h.state_mut().close_project();
+    h.run_steps(2);
+    h.state_mut().open_project(&path).unwrap();
+    h.run_steps(3);
+    for theme in ["light", "dark"] {
+        h.state_mut().theme_command(&format!("ui.theme {theme}"));
+        for section in Section::ALL {
+            h.state_mut().open_settings(section);
+            h.run_steps(5);
+            crate::common::save_shot(&h, &deltas, &format!("{theme}-{section:?}.png"));
+        }
+        for (key, name) in [("wiring.junction_dot", "wires-more"), ("page.title_block.rev_box", "sheets-sizes")] {
+            h.state_mut().open_setting(key);
+            h.run_steps(5);
+            crate::common::save_shot(&h, &deltas, &format!("{theme}-{name}.png"));
+        }
+        h.state_mut().open_catalogue(ecad_model::StyleCatalogue::Frame);
+        h.run_steps(5);
+        crate::common::save_shot(&h, &deltas, &format!("{theme}-frame-styles.png"));
+    }
+    h.state_mut().theme_command("ui.theme dark");
 }

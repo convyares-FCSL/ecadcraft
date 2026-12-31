@@ -30,7 +30,7 @@ keeps, **Remove** takes it off the device and leaves it in the project.
 
 ## As a logo
 
-Add the logo's PNG or JPEG in **Library ▸ Images**, then choose it in **Settings ▸ Project info ▸ Logo**. It is on the cover,
+Add the logo's PNG or JPEG in **Library ▸ Images**, then choose it in **Settings ▸ Project ▸ Logo**. It is on the cover,
 at the top left, and in the logo box of the title block on every page. It is drawn as large as fits its box and keeps its shape.
 **None** takes it away.
 

@@ -1,4 +1,4 @@
-//! Settings ▸ Shortcuts: every key the shell reads, with its chords, and the buttons that change them
+//! Settings ▸ Keys: every key the shell reads, with its chords, and the buttons that change them
 //! or give all of them their defaults again.
 //!
 //! The list is [`crate::shell::keymap::TABLE`], grouped; a person's change is kept as a program setting for this
@@ -135,7 +135,7 @@ fn group_title(g: Group) -> &'static str {
     }
 }
 
-/// Settings ▸ Shortcuts.
+/// Settings ▸ Keys.
 pub(crate) fn shortcuts(ui: &mut egui::Ui) {
     ui.set_max_width(ui.available_width().min(900.0));
     let ctx = ui.ctx().clone();

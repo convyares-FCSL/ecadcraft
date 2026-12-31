@@ -15,7 +15,7 @@ set a value: an empty editable value still has its box, with a placeholder or th
 ## On-screen text
 
 Every word the person reads is a message in ECAD's catalogs, so it can be translated
-([`localization.md`](localization.md)). The app draws everything in the language chosen in Settings ▸ Appearance
+([`localization.md`](localization.md)). The app draws everything in the language chosen in Settings ▸ Look
 (`ui.language`).
 
 - **Text:** `tr!("devices.panel.title")` in `ecad-app` (`use ecad_text_macros::tr;`). The id must be in

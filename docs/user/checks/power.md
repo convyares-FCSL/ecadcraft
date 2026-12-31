@@ -38,7 +38,7 @@ of 10 A (warn at 80 %)`.
 
 **To put it right.** Nothing is wrong yet. Choose a larger supply or move loads if more are to come.
 
-**Settings.** **Warn level (%)**, 80 unless changed, in **Settings ▸ Standards ▸ Defaults ▸ Power**. The
+**Settings.** **Warn when a supply is loaded to**, 80 unless changed, in **Settings ▸ Panel and power**. The
 [diversity groups](../power.md) of loads that are not all on at once.
 
 ## Inrush above the supply's boost
@@ -303,7 +303,7 @@ Power**: 35 and 40 unless changed. The heat-transfer table, which starts empty.
 
 **To put it right.** Nothing is wrong yet. Plan more cooling before you add to it.
 
-**Settings.** **Warn level (%)** in **Defaults ▸ Power**, the same as for supplies: 80 unless changed.
+**Settings.** **Warn when a supply is loaded to**, in **Settings ▸ Panel and power**, the same as for supplies: 80 unless changed.
 
 ## Enclosure not checked against its capacity (a load's current is not known)
 
@@ -367,7 +367,7 @@ through its surface and fans at that limit. A cooling power counts as in [Cooler
 **To put it right.** Press **Choose heat transfer**. While the table is empty the row opens it: add the value your enclosure's
 manufacturer gives, as ECAD ships none.
 
-**Settings.** The heat-transfer table, in **Settings ▸ Standards**.
+**Settings.** The table **Heat an enclosure loses**, in **Settings ▸ Panel and power**.
 
 ## Devices with no heat loss typed
 

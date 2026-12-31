@@ -94,7 +94,7 @@ its supply gives 24 V, 24V (24 V DC)`, `-K1's coil is rated 24 V AC and is on a 
 
 **To put it right.** Correct the device's rating or the wire's potential. For a motor, look at its connection too (star or delta), draw a DC motor with **Motor, DC**, or the supply in **Wiring ▸ Potentials**.
 
-**Settings.** **Supply voltage tolerance (%)**, 5 unless changed, in **Settings ▸ Standards ▸ Defaults ▸ Rating**. A coil made for both AC and DC is typed as the one it is on.
+**Settings.** **Supply voltage tolerance (%)**, 5 unless changed, in **Settings ▸ Panel and power**. A coil made for both AC and DC is typed as the one it is on.
 
 ## Wire or cable rated below its protective device
 
@@ -460,7 +460,7 @@ A wire whose type lacks what its amps rest on is in a row of its own, one for ea
 **To put it right.** Give the size its amps and the wire type what they are for ([Wire types](../styles.md#wire-types)), choose a rating
 table that has the size, or rate the wire by hand.
 
-**Settings.** The wire types, in **Wiring ▸ Wire types**, and the rating table, in **Settings ▸ Standards**.
+**Settings.** The wire types, in **Wiring ▸ Wire types**, and **Rating tables**, in **Settings ▸ Panel and power**.
 
 ## No rating table value for this subject
 
@@ -495,7 +495,7 @@ Rating** ([Rating tables](../circuits.md#rating-tables)).
 **Fine.** `capacity,E,pvc,3,1.5,20`. **Not fine.** A line with a word where the amps belong: `Rating table 'My table': 1 row not read`
 and which line.
 
-**To put it right.** Correct the line in **Settings ▸ Standards ▸ Rating tables**.
+**To put it right.** Correct the line in **Settings ▸ Panel and power ▸ Rating tables**.
 
 **Settings.** **Rating table** in **Defaults ▸ Rating**.
 
@@ -531,7 +531,7 @@ and which line.
 
 **To put it right.** Choose the cable's type.
 
-**Settings.** The cable types, in **Settings ▸ Standards**.
+**Settings.** **Cable types**, in **Settings ▸ Wires and cables**.
 
 ## Cables with no known current and no device (no volt drop)
 

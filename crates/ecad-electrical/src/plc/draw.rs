@@ -969,7 +969,7 @@ pub(crate) fn wide_checks(
             if wide {
                 said.push(
                     crate::checks::Sentence::new(
-                        "{tag}: addresses are wider than the {cell} mm cells at {height} mm (Settings \u{25b8} Standards \u{25b8} Text styles \u{25b8} address)",
+                        "{tag}: addresses are wider than the {cell} mm cells at {height} mm (Settings \u{25b8} Text and tags \u{25b8} Text styles \u{25b8} address)",
                     )
                     .with("cell", crate::checks::Fill::digits((cell_w * 10.0).round() / 10.0, 1))
                     .with("height", height(addr_h)),
@@ -978,7 +978,7 @@ pub(crate) fn wide_checks(
             if pin_high {
                 said.push(
                     crate::checks::Sentence::new(
-                        "{tag}: point labels at {height} mm are too high for their band (Settings \u{25b8} Standards \u{25b8} Text styles \u{25b8} connection point label)",
+                        "{tag}: point labels at {height} mm are too high for their band (Settings \u{25b8} Text and tags \u{25b8} Text styles \u{25b8} connection point label)",
                     )
                     .with("height", height(pin)),
                 );
@@ -986,7 +986,7 @@ pub(crate) fn wide_checks(
             if address_high {
                 said.push(
                     crate::checks::Sentence::new(
-                        "{tag}: addresses at {height} mm are too high for their band (Settings \u{25b8} Standards \u{25b8} Text styles \u{25b8} address)",
+                        "{tag}: addresses at {height} mm are too high for their band (Settings \u{25b8} Text and tags \u{25b8} Text styles \u{25b8} address)",
                     )
                     .with("height", height(addr_h)),
                 );

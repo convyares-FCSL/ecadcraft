@@ -4,27 +4,25 @@
 //! right. Esc or Back to Draw returns to where you were: the workspace, page and selection are
 //! never touched while it is open; choosing a workspace in the top bar closes it too.
 //!
-//! The list: Back to Draw (Esc), the search ([`search`]), **Everyday** ([`everyday`], where Settings opens the first time),
-//! and **Advanced**, which folds and holds five folding groups ([`Group`]), each heading with its item count, only the
-//! open page's group unfolded: Project (Project info, Standards, User fields, Agent access), Drawing (Sheet and frame, Page types,
-//! Text styles, Tags and numbering, References and contacts), Content (Wires and cables, Terminals and connectors,
-//! Parts list, PLC, Panel, power and ratings), Release (Revisions, Checks) and This computer (Appearance, Shortcuts).
-//! A topic page is where an engineer sets what that word covers; Standards is where a default's origin and chain
-//! are seen, and keeps every default. Sections: [`project`] (Project info, Text styles), [`pages`] (Page types),
-//! [`topic`] (the topic pages: the project's own rows and the topic's defaults), [`standards`] (every default with
-//! its origin and chain), [`checks`] (required fields and the names fields are shown by), [`user_fields`] (the names of the user fields), [`agent`] (the Agent
-//! access), [`display`] (Appearance, with the developer switch from [`developer`]) and [`later`] (Shortcuts: every
-//! key, changeable).
+//! The list: Back to Draw (Esc), the search ([`search`]), and sixteen pages in two halves ([`Half`]): **This project**, saved in
+//! its file, and **This computer**, the person's own in every project. Settings opens at the page it was left at.
+//!
+//! What stands on which page is one table, [`lines`]: a line for each setting, with its plain name and what it changes.
+//! [`page`] draws the pages made of lines. The others draw themselves: [`project`] (Project), [`standards`] (Standard, with
+//! every default and where its value comes from), [`checks`] (which checks run, required fields and the names of fields),
+//! [`user_fields`] (Your own fields), [`display`] (Look), [`drawing`] (Drawing), [`projects`] (Folders and copies), [`agent`]
+//! (Agent) and [`later`] (Keys). [`pages`] (page types) and the tables of [`style_catalogues`] open from a line.
 
 pub mod agent;
 pub mod checks;
 pub mod connector_types;
 pub mod custom_type;
 pub mod designations;
-pub(crate) mod developer;
 pub(crate) mod display;
-pub mod everyday;
+pub mod drawing;
 pub(crate) mod later;
+pub mod lines;
+pub mod page;
 pub mod pages;
 pub mod potential_wire;
 pub mod potentials;
@@ -40,12 +38,10 @@ pub(crate) mod standards_list;
 pub mod strip_defaults;
 pub mod style_catalogues;
 pub(crate) mod text_styles;
-pub mod topic;
 pub mod user_field_kinds;
 pub mod user_fields;
 pub mod wire_types;
 
-use ecad_model::objects::checks::CheckGroup;
 use ecad_text_macros::tr;
 use ecad_widgets::tokens::{Icon, space, ui_type};
 use eframe::egui::{self, Rect, pos2, vec2};
@@ -58,13 +54,11 @@ const BACK_ARROW: f32 = 14.0;
 const KEYCAP: egui::Vec2 = egui::vec2(28.0, 18.0);
 const SCOPE_PILL_W: f32 = 118.0;
 
-/// A row of the list: its height, its chevron, and how far in its words start and what is under Advanced stands.
+/// A row of the list: its height, its icon and how far in its words start; and the height of a half's heading.
 const ROW_H: f32 = 28.0;
-const CHEVRON: f32 = 12.0;
-const TEXT_IN: f32 = 20.0;
-const INDENT: f32 = 12.0;
-/// The room a row's count takes.
-const COUNT_ROOM: f32 = 28.0;
+const ICON: f32 = 15.0;
+const TEXT_IN: f32 = 24.0;
+const HALF_H: f32 = 42.0;
 
 /// Accessible labels.
 pub const TITLE: &str = "SETTINGS";
@@ -72,242 +66,213 @@ pub const TITLE: &str = "SETTINGS";
 pub const CLOSE: &str = "Close Settings";
 /// The standard, as shown everywhere until named standards.
 pub const STANDARD: &str = "IEC (built in)";
-/// The heading in the list over everything but Everyday.
-pub const ADVANCED: &str = "settings.advanced";
 /// The list's width at 1920 × 1080.
 pub(crate) const LIST_W: f32 = 232.0;
 /// The title row's height.
 pub(crate) const HEAD_H: f32 = 64.0;
 
-/// A section of Settings: a topic page.
+/// A page of Settings.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub enum Section {
-    /// The few settings changed in the first week.
+    /// The details of the project, its functions and locations, and its logo.
     #[default]
-    Everyday,
-    Standards,
-    /// Project info.
     Project,
-    AgentAccess,
-    /// The sheet size and grid, and the cover and print defaults.
-    Sheet,
-    /// The page type table.
-    PageTypes,
-    /// The text styles table.
-    TextStyles,
-    /// Tag digits, case and prefixes, provisional tags, the page number step.
-    Tags,
-    /// The reference style, contact tables and continuations.
-    References,
-    /// Wire labels and numbers, cable labels.
+    /// Which standard the project starts from, and every default with where its value comes from.
+    Standard,
+    /// The sheet and its frame, references, contact tables, page types and the cover.
+    Sheets,
+    /// The kinds of text and how tags are written.
+    Text,
+    /// Wire numbers, labels and colours, and how cables are drawn.
     Wires,
-    /// Terminal strips and connectors.
+    /// Terminal strips, their plan, and connectors.
     Terminals,
-    /// The parts list.
-    PartsList,
     Plc,
-    /// Panel layout, power and ratings.
+    /// Enclosures, heat and the ratings of wires.
     Panel,
-    /// The revision scheme, the pending mark, the revisions page and printed dates.
-    Revisions,
-    /// Checks: required fields and the names fields are shown by.
+    /// Revisions, dates, the parts list, report tables and printing.
+    Lists,
+    /// Which checks run, and which fields must be filled in.
     Checks,
-    /// The names of the user fields.
-    UserFields,
-    /// Appearance.
-    Display,
-    /// Appearance, at its developer switch.
-    Developer,
-    /// Projects and copies.
-    Projects,
-    Shortcuts,
+    /// The names of your own fields.
+    Fields,
+    /// Language, themes and long lists.
+    Look,
+    /// What happens as you draw.
+    Drawing,
+    /// Where projects and their daily copies go.
+    Folders,
+    Agent,
+    Keys,
 }
 
-/// A folding group of the list: a heading with its item count.
+/// A half of the list, under a heading that says where its settings are kept.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Group {
+pub enum Half {
+    /// Saved in the project's file.
     Project,
-    Drawing,
-    Content,
-    Release,
-    /// This computer.
+    /// The person's own, in every project.
     Computer,
 }
 
-impl Group {
-    /// The groups, in display order.
-    pub const ALL: [Group; 5] = [Group::Project, Group::Drawing, Group::Content, Group::Release, Group::Computer];
+impl Half {
+    /// The halves, in display order.
+    pub const ALL: [Half; 2] = [Half::Project, Half::Computer];
 
     /// The heading's words.
     pub fn label(self) -> &'static str {
         match self {
-            Group::Project => tr!("inspector.checks_tab.project"),
-            Group::Drawing => tr!("shell.ribbon.drawing"),
-            Group::Content => tr!("settings.group.content"),
-            Group::Release => tr!("shell.workspace.release"),
-            Group::Computer => tr!("settings.group.this_computer"),
+            Half::Project => tr!("connectors.builder.this_project"),
+            Half::Computer => tr!("settings.group.this_computer"),
         }
     }
 
-    /// The heading's stable id (its author id).
-    pub fn name(self) -> &'static str {
+    /// Where its settings are kept.
+    pub fn what(self) -> &'static str {
         match self {
-            Group::Project => "settings.group.project",
-            Group::Drawing => "settings.group.drawing",
-            Group::Content => "settings.group.content",
-            Group::Release => "settings.group.release",
-            Group::Computer => "settings.group.this_computer",
+            Half::Project => tr!("settings.half.this_project.what"),
+            Half::Computer => tr!("settings.half.this_computer.what"),
         }
     }
 
-    /// The pages under the heading, in display order.
+    /// Its pages, in display order.
     pub fn sections(self) -> &'static [Section] {
+        let (project, computer) = Section::ALL.split_at(11);
         match self {
-            Group::Project => &[Section::Project, Section::Standards, Section::UserFields, Section::AgentAccess],
-            Group::Drawing => &[Section::Sheet, Section::PageTypes, Section::TextStyles, Section::Tags, Section::References],
-            Group::Content => &[Section::Wires, Section::Terminals, Section::PartsList, Section::Plc, Section::Panel],
-            Group::Release => &[Section::Revisions, Section::Checks],
-            Group::Computer => &[Section::Display, Section::Projects, Section::Shortcuts],
+            Half::Project => project,
+            Half::Computer => computer,
         }
     }
 }
 
 impl Section {
-    /// The list under Advanced, in display order: every group's pages.
-    pub const ALL: [Section; 19] = [
+    /// Every page, in display order: those of the project, then those of the computer.
+    pub const ALL: [Section; 16] = [
         Section::Project,
-        Section::Standards,
-        Section::UserFields,
-        Section::AgentAccess,
-        Section::Sheet,
-        Section::PageTypes,
-        Section::TextStyles,
-        Section::Tags,
-        Section::References,
+        Section::Standard,
+        Section::Sheets,
+        Section::Text,
         Section::Wires,
         Section::Terminals,
-        Section::PartsList,
         Section::Plc,
         Section::Panel,
-        Section::Revisions,
+        Section::Lists,
         Section::Checks,
-        Section::Display,
-        Section::Projects,
-        Section::Shortcuts,
+        Section::Fields,
+        Section::Look,
+        Section::Drawing,
+        Section::Folders,
+        Section::Agent,
+        Section::Keys,
     ];
 
-    /// The section called `name` ([`Section::name`]).
+    /// The page called `name` ([`Section::name`]).
     pub fn by_name(name: &str) -> Option<Section> {
-        std::iter::once(Section::Everyday).chain(Section::ALL).find(|s| s.name() == name)
+        Section::ALL.into_iter().find(|s| s.name() == name)
     }
 
-    /// The list item this section is shown under.
-    pub fn item(self) -> Section {
-        match self {
-            Section::Developer => Section::Display,
-            s => s,
-        }
-    }
-
-    /// The group the section's list item is in; none for Everyday, which stands over them.
-    pub fn group(self) -> Option<Group> {
-        let item = self.item();
-        Group::ALL.into_iter().find(|g| g.sections().contains(&item))
+    /// The half the page is in.
+    pub fn half(self) -> Half {
+        if Half::Project.sections().contains(&self) { Half::Project } else { Half::Computer }
     }
 
     /// The words in the list and the title.
     pub fn label(self) -> &'static str {
         match self {
-            Section::Everyday => tr!("settings.everyday.title"),
-            Section::Standards => tr!("settings.standards"),
-            Section::Project => tr!("settings.project_info"),
-            Section::AgentAccess => tr!("developer.agent_access"),
-            Section::Sheet => tr!("shell.ribbon.sheet_and_frame"),
-            Section::PageTypes => tr!("settings.pages.page_types"),
-            Section::TextStyles => tr!("settings.project.text_styles"),
-            Section::Tags => tr!("settings.topic.tags_and_numbering"),
-            Section::References => tr!("settings.topic.references_and_contacts"),
+            Section::Project => tr!("inspector.checks_tab.project"),
+            Section::Standard => tr!("library.browser.standard"),
+            Section::Sheets => tr!("settings.page.sheets"),
+            Section::Text => tr!("settings.page.text"),
             Section::Wires => tr!("shell.home.guide_wires"),
             Section::Terminals => tr!("settings.topic.terminals_and_connectors"),
-            Section::PartsList => tr!("reports.list.parts_list"),
             Section::Plc => tr!("shell.workspace.plc_tab"),
-            Section::Panel => tr!("settings.topic.panel_power_and_ratings"),
-            Section::Revisions => tr!("inspector.page.revisions"),
+            Section::Panel => tr!("settings.page.panel"),
+            Section::Lists => tr!("settings.page.lists"),
             Section::Checks => tr!("cables.list.checks"),
-            Section::UserFields => tr!("settings.user_fields.user_fields"),
-            Section::Display | Section::Developer => tr!("settings.display.appearance"),
-            Section::Projects => tr!("settings.projects.title"),
-            Section::Shortcuts => tr!("settings.shortcuts"),
+            Section::Fields => tr!("settings.page.fields"),
+            Section::Look => tr!("commands.ribbon.look"),
+            Section::Drawing => tr!("shell.home.guide_drawing"),
+            Section::Folders => tr!("settings.page.folders"),
+            Section::Agent => tr!("widgets.tokens.icon.agent"),
+            Section::Keys => tr!("settings.later.keys"),
         }
     }
 
-    /// The line beside the title: what the section is for.
+    /// The line beside the title: what the page is for.
     pub fn about(self) -> &'static str {
         match self {
-            Section::Everyday => tr!("settings.everyday.about"),
-            Section::Standards => tr!("settings.every_default_has_one_entry_here"),
             Section::Project => tr!("settings.what_the_project_is_and_who"),
-            Section::AgentAccess => tr!("settings.whether_an_agent_may_read_this"),
-            Section::Sheet => tr!("settings.topic.sheet_about"),
-            Section::PageTypes => crate::text::label(pages::ABOUT),
-            Section::TextStyles => tr!("settings.topic.text_styles_about"),
-            Section::Tags => tr!("settings.topic.tags_about"),
-            Section::References => tr!("settings.topic.references_about"),
+            Section::Standard => tr!("settings.page.standard.about"),
+            Section::Sheets => tr!("settings.page.sheets.about"),
+            Section::Text => tr!("settings.page.text.about"),
             Section::Wires => tr!("settings.topic.wires_about"),
             Section::Terminals => tr!("settings.topic.terminals_about"),
-            Section::PartsList => tr!("settings.topic.parts_list_about"),
             Section::Plc => tr!("settings.topic.plc_about"),
-            Section::Panel => tr!("settings.topic.panel_about"),
-            Section::Revisions => tr!("settings.topic.revisions_about"),
+            Section::Panel => tr!("settings.page.panel.about"),
+            Section::Lists => tr!("settings.page.lists.about"),
             Section::Checks => tr!("settings.checks.about"),
-            Section::UserFields => tr!("settings.user_fields.about"),
-            Section::Display | Section::Developer => tr!("settings.how_ecadcraft_looks_on_this_computer"),
-            Section::Projects => tr!("settings.projects.about"),
-            Section::Shortcuts => tr!("settings.the_keys_on_this_computer"),
+            Section::Fields => tr!("settings.user_fields.about"),
+            Section::Look => tr!("settings.how_ecadcraft_looks_on_this_computer"),
+            Section::Drawing => tr!("settings.page.drawing.about"),
+            Section::Folders => tr!("settings.projects.about"),
+            Section::Agent => tr!("settings.whether_an_agent_may_read_this"),
+            Section::Keys => tr!("settings.the_keys_on_this_computer"),
         }
     }
 
     /// The list item's stable id (its author id).
     pub fn name(self) -> &'static str {
         match self {
-            Section::Everyday => "settings.everyday",
-            Section::Standards => "settings.standards",
             Section::Project => "settings.project",
-            Section::AgentAccess => "settings.agent_access",
-            Section::Sheet => "settings.sheet",
-            Section::PageTypes => "settings.page_types",
-            Section::TextStyles => "settings.text_styles",
-            Section::Tags => "settings.tags",
-            Section::References => "settings.references",
+            Section::Standard => "settings.standard",
+            Section::Sheets => "settings.sheets",
+            Section::Text => "settings.text",
             Section::Wires => "settings.wires",
             Section::Terminals => "settings.terminals",
-            Section::PartsList => "settings.parts_list",
             Section::Plc => "settings.plc",
             Section::Panel => "settings.panel",
-            Section::Revisions => "settings.revisions",
+            Section::Lists => "settings.lists",
             Section::Checks => "settings.checks",
-            Section::UserFields => "settings.user_fields",
-            Section::Display => "settings.display",
-            Section::Developer => "settings.developer",
-            Section::Projects => "settings.projects",
-            Section::Shortcuts => "settings.shortcuts",
+            Section::Fields => "settings.fields",
+            Section::Look => "settings.look",
+            Section::Drawing => "settings.drawing",
+            Section::Folders => "settings.folders",
+            Section::Agent => "settings.agent",
+            Section::Keys => "settings.keys",
+        }
+    }
+
+    fn icon(self) -> Icon {
+        match self {
+            Section::Project => Icon::Book,
+            Section::Standard => Icon::Grid,
+            Section::Sheets => Icon::Pages,
+            Section::Text => Icon::Text,
+            Section::Wires => Icon::WireBend,
+            Section::Terminals => Icon::TerminalBlockPin,
+            Section::Plc => Icon::Plc,
+            Section::Panel => Icon::Rectangle,
+            Section::Lists => Icon::WorkspaceLists,
+            Section::Checks => Icon::Checks,
+            Section::Fields => Icon::Edit,
+            Section::Look => Icon::Sun,
+            Section::Drawing => Icon::Pencil,
+            Section::Folders => Icon::Folder,
+            Section::Agent => Icon::Agent,
+            Section::Keys => Icon::Properties,
         }
     }
 }
 
-/// Settings' state, kept while it is closed (the section, the Standards screen's views) and the
+/// Settings' state, kept while it is closed (the section, the Standard page's views) and the
 /// inspector's rows ([`crate::inspector`]).
 #[derive(Debug, Default)]
 pub struct Settings {
     pub section: Section,
     /// What is typed in the list's search.
     pub search: String,
-    /// The list's unfolded group: the open page's when it opens; a heading clicked unfolds its own (or folds it).
-    pub unfolded: Option<Group>,
-    /// The topic pages' Defaults rows being typed.
-    pub topic: topic::TopicView,
-    /// The saved connector types' card, under Terminals and connectors.
-    pub connector_types: connector_types::TypesView,
+    /// The pages made of lines: what is typed, unfolded and in view.
+    pub page: page::PageView,
     /// Terminals and connectors' strip defaults being typed.
     pub strip_defaults: strip_defaults::StripDefaultsView,
     /// The diversity groups being typed.
@@ -349,44 +314,33 @@ pub struct Settings {
 impl App {
     /// Open Settings at `section`.
     pub fn open_settings(&mut self, section: Section) {
+        page::leave(self);
         self.settings.section = section;
-        self.settings.unfolded = section.group();
-        self.shell.state.settings_advanced |= section.group().is_some();
         self.settings.over = Some(self.shell.state.workspace);
         self.shell.settings_open = true;
     }
 
-    /// Open Settings from the title bar or Home: at the section used last, or always at Everyday, as the person chose in
-    /// Appearance (`ui.settingsopens`). With no project open, a section of the project gives way to Everyday.
-    pub fn open_settings_where_chosen(&mut self) {
-        let last = Section::by_name(&self.shell.state.settings_section)
-            .filter(|_| self.shell.state.settings_open_at == crate::shell::state::SettingsOpens::LastUsed)
-            .filter(|s| self.project_open() || s.group() == Some(Group::Computer));
-        // What is under Advanced stays folded or not, as it was left.
-        let advanced = self.shell.state.settings_advanced;
-        self.open_settings(last.unwrap_or(Section::Everyday));
-        self.shell.state.settings_advanced = advanced;
+    /// Open Settings from the title bar or Home, at the page it was left at. With no project open, a page of the project gives
+    /// way to Look.
+    pub fn open_settings_where_left(&mut self) {
+        let last = Section::by_name(&self.shell.state.settings_section).unwrap_or_default();
+        self.open_settings(if self.project_open() || last.half() == Half::Computer { last } else { Section::Look });
     }
 
-    /// Open Settings ▸ Standards with the default `key` shown (an origin badge, the status bar).
-    pub fn open_standards(&mut self, key: Option<&str>) {
-        self.open_settings(Section::Standards);
+    /// Open Settings ▸ Standard with the default `key` shown in the full list (an origin, the status bar).
+    pub fn open_standard(&mut self, key: Option<&str>) {
+        self.open_settings(Section::Standard);
         if let Some(k) = key {
             self.settings.standards.focus_key(k);
         }
     }
 
-    /// Open Settings ▸ Standards at a style catalogue (a Checks row's Go to).
-    /// Wire types have their own tab, and open there.
-    pub fn open_standards_at(&mut self, catalogue: ecad_model::StyleCatalogue) {
-        if catalogue == ecad_model::StyleCatalogue::Wire {
-            return self.open_wire_types();
-        }
-        self.open_settings(Section::Standards);
-        let v = &mut self.settings.standards;
-        if let Some(i) = standards::CATALOGUES.iter().position(|(w, _, _)| *w == catalogue) {
-            v.catalogue = i + 1;
-            v.style_focus = None;
+    /// Open the table of a kind of style or type, on the page that holds it. Wire types have their own tab, and open there.
+    pub fn open_catalogue(&mut self, word: ecad_model::StyleCatalogue) {
+        match lines::catalogue(word) {
+            Some(line) => self.open_line(line, None),
+            None if word == ecad_model::StyleCatalogue::Wire => self.open_wire_types(),
+            None => self.open_standard(None),
         }
     }
 
@@ -407,6 +361,7 @@ impl App {
     /// Close Settings: back to where you were. An unsent Project or Text styles copy is dropped,
     /// as the popout's Cancel did.
     pub fn close_settings(&mut self) {
+        page::leave(self);
         self.shell.settings_open = false;
         self.settings.over = None;
         self.settings.search.clear();
@@ -485,14 +440,12 @@ pub fn show(t: &mut App, ui: &mut egui::Ui) {
         );
         let (chosen, back_clicked) = list_ui(t, ui, list, &back);
         close |= back_clicked;
-        if let Some(sec) = chosen {
-            if sec.item() != t.settings.section.item() {
-                t.dialogs.project_props = None;
-            }
+        if let Some(sec) = chosen.filter(|s| *s != t.settings.section) {
+            page::leave(t);
+            t.dialogs.project_props = None;
             t.settings.section = sec;
-            t.settings.unfolded = sec.group().or(t.settings.unfolded);
         }
-        let last = t.settings.section.item().name();
+        let last = t.settings.section.name();
         if t.shell.state.settings_section != last {
             t.shell.state.settings_section = last.to_string();
         }
@@ -526,40 +479,31 @@ pub fn show(t: &mut App, ui: &mut egui::Ui) {
             head.bottom() - 0.5,
             egui::Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ecad_widgets::color(s.line)),
         );
-        // Standards lays out its own columns edge to edge; the others sit in a padded body.
-        let body = if sec == Section::Standards {
+        // Standard lays out its own columns edge to edge; the others sit in a padded body.
+        let body = if sec == Section::Standard {
             Rect::from_min_max(pos2(head.left(), head.bottom()), rect.max)
         } else {
             let pad = space::XL + space::S;
             Rect::from_min_max(pos2(head.left() + pad, head.bottom() + space::XL), pos2(rect.right() - pad, rect.bottom() - space::L))
         };
-        // Standards, Project and Pages lay out to the body's height and scroll their own parts;
+        // Standard, Project, Checks and the pages of lines lay out to the body's height and scroll their own parts;
         // every other section scrolls as a whole, so its foot is reachable in a short window.
         let section = |t: &mut App, ui: &mut egui::Ui| match sec {
-            Section::Everyday => everyday::show(t, ui),
-            Section::Standards => standards::show(t, ui),
             Section::Project => project::show(t, ui),
-            Section::PageTypes => pages::show(t, ui),
-            Section::TextStyles
-            | Section::Sheet
-            | Section::Tags
-            | Section::References
-            | Section::Wires
-            | Section::Terminals
-            | Section::PartsList
-            | Section::Plc
-            | Section::Panel
-            | Section::Revisions => topic::show(t, ui, sec),
+            Section::Standard => standards::show(t, ui),
+            Section::Sheets | Section::Text | Section::Wires | Section::Terminals | Section::Plc | Section::Panel | Section::Lists => {
+                page::show(t, ui, sec);
+            }
             Section::Checks => checks::show(t, ui),
-            Section::UserFields => user_fields::show(t, ui),
-            Section::AgentAccess => agent::show(t, ui),
-            Section::Display | Section::Developer => display::show(t, ui),
-            Section::Projects => projects::show(t, ui),
-            Section::Shortcuts => later::shortcuts(ui),
+            Section::Fields => user_fields::show(t, ui),
+            Section::Look => display::show(t, ui),
+            Section::Drawing => drawing::show(t, ui),
+            Section::Folders => projects::show(t, ui),
+            Section::Agent => agent::show(t, ui),
+            Section::Keys => later::shortcuts(ui),
         };
         in_rect(ui, body, "ecad.settings.body", |ui| {
-            if matches!(sec, Section::Everyday | Section::Standards | Section::Project | Section::PageTypes | Section::Checks) || topic::is_topic(sec)
-            {
+            if matches!(sec, Section::Standard | Section::Project | Section::Checks) || page::is_page(sec) {
                 section(t, ui);
             } else {
                 egui::ScrollArea::vertical().id_salt(("ecad.settings.scroll", sec.name())).auto_shrink([false, false]).show(ui, |ui| section(t, ui));
@@ -579,29 +523,8 @@ pub fn show(t: &mut App, ui: &mut egui::Ui) {
     }
 }
 
-/// A row of the list under Back: a group's heading, or a page in an unfolded group.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum ListRow {
-    /// The heading over the groups.
-    Advanced,
-    Head(Group),
-    Item(Section),
-}
-
-impl ListRow {
-    fn id(self) -> egui::Id {
-        match self {
-            ListRow::Advanced => egui::Id::unique(ADVANCED),
-            ListRow::Head(g) => egui::Id::unique(("ecad.settings.group", g.name())),
-            ListRow::Item(s) => egui::Id::unique(("ecad.settings.item", s.name())),
-        }
-    }
-}
-
-/// The list: Back to Draw, the search, Everyday, and under Advanced the groups, each a folding heading with its item count; only the unfolded group shows
-/// its pages. Keys, on a focused row: Up and Down move between the rows shown, Right or Enter unfolds a heading
-/// (Right again goes to its first page), Left folds it, and Left on a page goes back to its heading. Returns the
-/// section chosen and whether Back was clicked.
+/// The list: Back to Draw, the search, and the pages under the heading of their half. Up and Down move the keyboard between
+/// the pages and Enter opens one. Returns the page chosen and whether Back was clicked.
 fn list_ui(t: &mut App, ui: &mut egui::Ui, list: Rect, back: &str) -> (Option<Section>, bool) {
     let s = ecad_widgets::SHELL;
     let line = egui::Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ecad_widgets::color(s.line));
@@ -642,10 +565,6 @@ fn list_ui(t: &mut App, ui: &mut egui::Ui, list: Rect, back: &str) -> (Option<Se
     ui.painter().hline(list.x_range(), yy - 0.5, line);
     yy += space::S;
     let mut chosen = None;
-    let current = t.settings.section.item();
-    let unfolded = t.settings.unfolded;
-    let mut fold: Option<Option<Group>> = None;
-    let mut rows: Vec<(ListRow, egui::Response)> = Vec::new();
     // The search, and in place of the list what it finds.
     let find = Rect::from_min_size(pos2(list.left() + space::L, yy), vec2(list.width() - 2.0 * space::L, search::HEIGHT));
     let mut found = search::entry(t, ui, find);
@@ -658,123 +577,52 @@ fn list_ui(t: &mut App, ui: &mut egui::Ui, list: Rect, back: &str) -> (Option<Se
         }
         return (None, br.clicked());
     }
-    let advanced = t.shell.state.settings_advanced;
-    let place = |yy: f32| Rect::from_min_size(pos2(list.left(), yy), vec2(list.width() - 1.0, ROW_H));
-    let resp = item_row(ui, place(yy), 0.0, Section::Everyday, current == Section::Everyday, None);
-    if resp.clicked() {
-        chosen = Some(Section::Everyday);
-    }
-    rows.push((ListRow::Item(Section::Everyday), resp));
-    yy += ROW_H + space::XS;
-    let label = tr!("settings.advanced");
-    let resp = heading_row(ui, place(yy), 0.0, ListRow::Advanced, (label, label, ADVANCED), advanced, None);
-    if resp.clicked() {
-        t.shell.state.settings_advanced = !advanced;
-    }
-    rows.push((ListRow::Advanced, resp));
-    yy += ROW_H;
-    for g in Group::ALL.into_iter().filter(|_| advanced) {
-        let open = unfolded == Some(g);
-        let n = g.sections().len();
-        let name = tr!("settings.group.heading_name", group = g.label().to_string(), n = n.to_string());
-        let resp = heading_row(ui, place(yy), INDENT, ListRow::Head(g), (g.label(), &name, g.name()), open, Some(n));
-        if resp.clicked() {
-            fold = Some(if open { None } else { Some(g) });
-        }
-        rows.push((ListRow::Head(g), resp));
-        yy += ROW_H;
-        if !open {
-            continue;
-        }
-        for sec in g.sections() {
-            // Standards counts its defaults, Page types its types, Checks the checks that are on.
-            let count = match *sec {
-                Section::Standards => Some(standards_list::entries().count()),
-                Section::PageTypes => t.settings.pages.snapshot.as_ref().map(|s| s.rows.len()),
-                Section::Checks => t.settings.checks.snapshot.as_ref().map(|s| CheckGroup::ALL.iter().map(|g| s.checks_on(*g).0).sum()),
-                _ => None,
-            };
-            let resp = item_row(ui, place(yy), INDENT, *sec, current == *sec, count);
-            if resp.clicked() {
-                chosen = Some(*sec);
+    let current = t.settings.section;
+    let rest = Rect::from_min_max(pos2(list.left(), yy), pos2(list.right() - 1.0, list.bottom()));
+    in_rect(ui, rest, "ecad.settings.list", |ui| {
+        // A short window scrolls the list, so that the last page is reached.
+        egui::ScrollArea::vertical().id_salt("ecad.settings.list.scroll").auto_shrink([false, false]).show(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            let mut rows = Vec::new();
+            for half in Half::ALL {
+                heading(ui, half);
+                for sec in half.sections() {
+                    let resp = item_row(ui, *sec, current == *sec);
+                    if resp.clicked() {
+                        chosen = Some(*sec);
+                    }
+                    rows.push(resp);
+                }
             }
-            rows.push((ListRow::Item(*sec), resp));
-            yy += ROW_H - 2.0;
-        }
-        yy += space::XS;
-    }
-    // The keys on the focused row: egui's own arrow moves are held off it, so the arrows walk the list.
-    if let Some(at) = rows.iter().position(|(_, r)| r.has_focus()) {
-        let arrows = egui::EventFilter { horizontal_arrows: true, vertical_arrows: true, ..Default::default() };
-        let (row, resp) = &rows[at];
-        ui.memory_mut(|m| m.set_focus_lock_filter(resp.id, arrows));
-        let (up, down, left, right) = ui.input(|i| {
-            (
-                i.key_pressed(egui::Key::ArrowUp),
-                i.key_pressed(egui::Key::ArrowDown),
-                i.key_pressed(egui::Key::ArrowLeft),
-                i.key_pressed(egui::Key::ArrowRight),
-            )
+            // The keys on the focused row: egui's own arrow moves are held off it, so the arrows walk the list.
+            let Some(at) = rows.iter().position(egui::Response::has_focus) else { return };
+            let arrows = egui::EventFilter { vertical_arrows: true, ..Default::default() };
+            ui.memory_mut(|m| m.set_focus_lock_filter(rows[at].id, arrows));
+            let (up, down) = ui.input(|i| (i.key_pressed(egui::Key::ArrowUp), i.key_pressed(egui::Key::ArrowDown)));
+            let to = if down { rows.get(at + 1) } else { at.checked_sub(1).filter(|_| up).and_then(|i| rows.get(i)) };
+            if let Some(r) = to {
+                r.request_focus();
+                r.scroll_to_me(None);
+            }
         });
-        let mut to = None;
-        if down {
-            to = rows.get(at + 1).map(|(r, _)| *r);
-        } else if up {
-            to = at.checked_sub(1).and_then(|i| rows.get(i)).map(|(r, _)| *r);
-        }
-        match *row {
-            ListRow::Head(g) if right => match (unfolded == Some(g), g.sections().first()) {
-                (true, Some(first)) => to = Some(ListRow::Item(*first)),
-                _ => fold = Some(Some(g)),
-            },
-            ListRow::Head(g) if left && unfolded == Some(g) => fold = Some(None),
-            ListRow::Advanced if right && advanced => to = rows.get(at + 1).map(|(r, _)| *r),
-            ListRow::Advanced if left || right => t.shell.state.settings_advanced = right,
-            ListRow::Head(_) if left => to = Some(ListRow::Advanced),
-            ListRow::Item(sec) if left => to = sec.group().map(ListRow::Head),
-            _ => {}
-        }
-        if let Some(r) = to {
-            ui.memory_mut(|m| m.request_focus(r.id()));
-        }
-    }
-    if let Some(f) = fold {
-        t.settings.unfolded = f;
-    }
+    });
     (chosen, br.clicked())
 }
 
-/// A heading of the list in `r`, its words `indent` further in: `words` are what it shows, its accessible name and its
-/// stable id.
-fn heading_row(ui: &mut egui::Ui, r: Rect, indent: f32, row: ListRow, words: (&str, &str, &str), open: bool, count: Option<usize>) -> egui::Response {
+/// The heading of `half`: its name, and where its settings are kept.
+fn heading(ui: &mut egui::Ui, half: Half) {
     let s = ecad_widgets::SHELL;
-    let (label, name, id) = words;
-    let resp = ui.interact(r, row.id(), egui::Sense::click());
-    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, open, name));
-    ecad_widgets::prim::author_id(&resp, id);
-    if resp.hovered() {
-        ui.painter().rect_filled(r, 0.0, ecad_widgets::color(s.hover));
-    }
-    let x = r.left() + space::L + indent;
-    ecad_widgets::icons::paint(
-        ui.painter(),
-        Rect::from_center_size(pos2(x + CHEVRON / 2.0, r.center().y), egui::Vec2::splat(CHEVRON)),
-        if open { Icon::ChevronDown } else { Icon::ChevronRight },
-        ecad_widgets::color(s.text_2),
-    );
-    bar::text_at(ui, x + TEXT_IN, r.center().y, label, ui_type::BODY_EMPHASIS, ecad_widgets::color(s.text));
-    count_at(ui, r, count);
-    if resp.has_focus() {
-        focus_ring(ui, r);
-    }
-    resp
+    let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), HALF_H), egui::Sense::hover());
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, format!("{}, {}", half.label(), half.what())));
+    let x = r.left() + space::L;
+    bar::text_at(ui, x, r.top() + HALF_H * 0.36, half.label(), ui_type::BODY_EMPHASIS, ecad_widgets::color(s.text));
+    bar::text_at(ui, x, r.top() + HALF_H * 0.74, half.what(), ui_type::SMALL, ecad_widgets::color(s.text_3));
 }
 
-/// A page's row of the list in `r`, its words `indent` further in.
-fn item_row(ui: &mut egui::Ui, r: Rect, indent: f32, sec: Section, on: bool, count: Option<usize>) -> egui::Response {
+/// A page's row of the list.
+fn item_row(ui: &mut egui::Ui, sec: Section, on: bool) -> egui::Response {
     let s = ecad_widgets::SHELL;
-    let r = r.with_max_y(r.bottom() - 2.0);
-    let resp = ui.interact(r, ListRow::Item(sec).id(), egui::Sense::click());
+    let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), ROW_H), egui::Sense::click());
     resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, true, on, sec.label()));
     ecad_widgets::prim::author_id(&resp, sec.name());
     if on {
@@ -782,29 +630,20 @@ fn item_row(ui: &mut egui::Ui, r: Rect, indent: f32, sec: Section, on: bool, cou
     } else if resp.hovered() {
         ui.painter().rect_filled(r, 0.0, ecad_widgets::color(s.hover));
     }
-    // A page's name longer than the list is wide ends in an ellipsis, and the whole of it is its tooltip.
-    let x = r.left() + space::L + indent + TEXT_IN;
+    let x = r.left() + space::L;
     let ink = ecad_widgets::color(if on { s.text } else { s.text_2 });
+    ecad_widgets::icons::paint(ui.painter(), Rect::from_center_size(pos2(x + ICON / 2.0, r.center().y), egui::Vec2::splat(ICON)), sec.icon(), ink);
+    // A page's name longer than the list is wide ends in an ellipsis, and the whole of it is its tooltip.
+    let x = x + TEXT_IN;
     let mut job = egui::text::LayoutJob::simple_singleline(sec.label().to_string(), bar::font(ui, ui_type::BODY), ink);
-    let counted = if count.is_some() { COUNT_ROOM } else { 0.0 };
-    job.wrap = egui::text::TextWrapping::truncate_at_width(r.right() - space::M - counted - x);
+    job.wrap = egui::text::TextWrapping::truncate_at_width(r.right() - space::M - x);
     let words = ui.painter().layout_job(job);
     let resp = if words.elided { resp.on_hover_text(sec.label()) } else { resp };
     ui.painter().galley(pos2(x, r.center().y - words.size().y / 2.0), words, ink);
-    count_at(ui, r, count);
     if resp.has_focus() {
         focus_ring(ui, r);
     }
     resp
-}
-
-/// The count at the right end of a row of the list.
-fn count_at(ui: &egui::Ui, r: Rect, count: Option<usize>) {
-    if let Some(n) = count {
-        let at = pos2(r.right() - space::L, r.center().y);
-        let ink = ecad_widgets::color(ecad_widgets::SHELL.text_3);
-        ui.painter().text(at, egui::Align2::RIGHT_CENTER, n.to_string(), bar::font(ui, ui_type::SMALL), ink);
-    }
 }
 
 /// The keyboard's place in the list: an accent outline inside the row.

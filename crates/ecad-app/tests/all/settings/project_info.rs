@@ -1,4 +1,4 @@
-//! Settings ▸ Project info, on the demo project: the picture of the title block shows what is typed, a click on a field in
+//! Settings ▸ Project, on the demo project: the picture of the title block shows what is typed, a click on a field in
 //! it goes to the field's box, and a field no title block prints says so.
 
 use crate::common::ById;

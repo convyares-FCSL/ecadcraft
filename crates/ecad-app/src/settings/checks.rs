@@ -171,7 +171,7 @@ pub fn read(t: &mut App) -> Option<Snapshot> {
     p.read(&mut t.cad.session, |p, _| {
         let doc = p.ledger.document();
         let own = &doc.settings().fields;
-        // A user field is never required; its name is set in Settings ▸ User fields.
+        // A user field is never required; its name is set in Settings ▸ Your own fields.
         let rows = FieldId::ALL
             .into_iter()
             .filter(|f| f.user_no().is_none())

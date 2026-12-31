@@ -111,12 +111,11 @@ symbol. A cable shows the same editor as Wiring ▸ Cables.
 
 Project values are not in the panel: they are in **Settings** (**File ▸ Settings**, or the gear in the title bar):
 
-- **Project info** (Draw ▸ Pages ▸ **Project info**, or Settings ▸ **Project info**): Name, Project title, Project number, Drawing number, Customer, Site, Company, Status, the
+- **Project** (Draw ▸ Pages ▸ **Project info**, or Settings ▸ **Project**): Name, Project title, Project number, Drawing number, Customer, Site, Company, Status, the
   functions and locations list, the defaults for new pages, and **Other properties** (free name and
   value pairs), with a picture of the title block. **Save** writes, **Cancel** writes nothing.
-- **Topic pages** (Settings ▸ **Sheet and frame**, **Tags and numbering**, **References and contacts**, **Wires and
-  cables**, **Revisions** and the rest): the sheet, tags, references, wires and revisions, each with its defaults (see
-  [projects.md](projects.md#project-info-and-project-settings)).
+- **The other pages of Settings**: sheets, texts and tags, wires, terminals, PLC, panels, lists and checks, each setting on one page
+  (see [projects.md](projects.md#project-info-and-project-settings)).
 - **Revisions** (Release ▸ **Revisions**): see [releases.md](releases.md).
 
 ## User fields
@@ -126,7 +125,7 @@ panel row, an asset number, who checked it. Devices, connectors, PLC nodes and s
 enclosures, loose BOM items, pages and locations have them. A connector's and a PLC node's or slot's are fields of their own,
 not a device's; a channel has none.
 
-- **Names** are set in **Settings ▸ User fields**: five boxes for each type of object, for this project or, at
+- **Names** are set in **Settings ▸ Your own fields**: five boxes for each type of object, for this project or, at
   **Change at**, for the company's standard. The project's own name wins; a box left blank in the project takes the
   company's, shown faint. Under each box is how many objects are filled in there.
 - **Kind**, beside the name, says what the field holds: **Text**, **Number**, or **One of a list** with the values you type,
@@ -142,7 +141,7 @@ not a device's; a channel has none.
 - **Renaming a field** renames it everywhere and keeps every value. **Clearing its name** hides it and keeps the values:
   name it again and they are back.
 - **In the lists**: Devices, Wires, Cables, Terminals, PLC, Structure and Panels each have a column for every named field of their type, off until you tick
-  it (**Columns** in the ribbon, or right-click a column title); Devices and Cables take typing in it. **Search** finds a value, ticked or not, and
+  it (**Columns** in the ribbon, or right-click a column title); Devices, Wires, Cables and Terminals take typing in it. **Search** finds a value, ticked or not, and
   **Export** has the columns ticked. The BOM and the cable report have theirs under **Columns**
   ([Reports](reports.md)); a [title block](pages.md) can show a page's.
 - Two devices made one keep both devices' values; where both have one, the device that stays keeps its own and ECAD says so. Two

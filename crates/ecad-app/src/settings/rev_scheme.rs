@@ -1,4 +1,4 @@
-//! Settings ▸ Project info ▸ Revisions: the project's revision scheme, built from one to four stages (numbers or
+//! Settings ▸ Lists and release ▸ Revisions: the project's revision scheme, built from one to four stages (numbers or
 //! letters, each with a prefix), with a line that shows how the revisions will run. Edited before the first issue;
 //! once a revision is issued it is shown, not edited. Save writes it with the other Project info fields, as one
 //! `projectprops {"rev_scheme": …}`.

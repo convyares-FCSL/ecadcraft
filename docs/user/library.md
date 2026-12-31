@@ -85,7 +85,7 @@ sits on the 5 mm grid. Symbols with as many poles have them at the same places, 
 overload relay and a motor placed one below the other at the same x are joined by straight wires. PLC slots and channels and connectors keep their 20 mm and 5 mm pitches.
 
 Each symbol brings its own tag prefix (a coil `K`, a fuse bank `F`). Change one in **Settings ▸
-Tags and numbering** or with `tagsettings` ([Devices](devices.md#tag-settings)).
+Text and tags** or with `tagsettings` ([Devices](devices.md#tag-settings)).
 
 `symbols {"query":"-Q"}` in the command window lists the symbols and devices a search finds. Search knows the
 everyday words too: "isolator" or "main switch" finds the switch-disconnector, "motor breaker" or "MPCB" the motor

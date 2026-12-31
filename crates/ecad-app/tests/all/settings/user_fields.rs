@@ -1,4 +1,4 @@
-//! User fields on the demo: named in Settings ▸ User fields, filled in on an object's panel and in its list, and a
+//! User fields on the demo: named in Settings ▸ Your own fields, filled in on an object's panel and in its list, and a
 //! column of the BOM once it is ticked.
 
 use egui_kittest::kittest::Queryable;
@@ -19,7 +19,7 @@ use ecad_model::{UserFieldKind, UserFieldNo as No};
 
 /// Name `field` in Settings.
 fn name(h: &mut H, field: &str, words: &str) {
-    h.state_mut().open_settings(Section::UserFields);
+    h.state_mut().open_settings(Section::Fields);
     h.run_steps(4);
     type_into(h, &format!("{}.{field}", user_fields::NAME), words);
     h.state_mut().close_settings();
@@ -116,7 +116,7 @@ fn a_kind_and_the_printing_are_set_and_wires_terminals_and_locations_are_filled_
         run(&mut h, "fieldrule", json!({"field": format!("{object}.user_1"), "name": words}));
     }
 
-    h.state_mut().open_settings(Section::UserFields);
+    h.state_mut().open_settings(Section::Fields);
     h.run_steps(6);
     choose(&mut h, &format!("{}.wire.user_1", user_field_kinds::KIND), "One of a list");
     type_into(&mut h, &format!("{}.wire.user_1", user_field_kinds::CHOICES), "Shop; Site");

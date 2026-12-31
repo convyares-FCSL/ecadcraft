@@ -60,7 +60,7 @@ click, and the line beside the pointer says how many; after the click the line a
 undo, and the wires get their number, type and potential as any you draw.
 
 - The two points have to be exactly in line, face each other and be no further apart than the distance in
-  **Settings ▸ Appearance ▸ Longest wire joined in line**: 80 mm to start with, typed in the project's length unit, from 5 to 500 mm.
+  **Settings ▸ Drawing ▸ Up to**: 80 mm to start with, typed in the project's length unit, from 5 to 500 mm.
 - Each pole joins by itself: one with something in its way stays open, and the others are wired.
 - A symbol, a wire or another connection point between the two is in the way. A text is not, and neither is the edge of a location box or
   an outline.
@@ -126,7 +126,7 @@ Draw ▸ Wire, changes how every T of the project is drawn, on screen, in print 
   wires in it. With a slant to both sides, the wire goes out to the T's end and back. Where the lines leave it open (lines in a loop, two
   T's in one place, a line with a free end) the T keeps its dot.
 
-It is also in **Settings ▸ Standards ▸ Wires**, **T's drawn as**.
+It is also in **Settings ▸ Wires and cables**, **A T is drawn as**.
 
 **Across pages.** A reference arrow (**Wire ▸ Add reference**) joins its net to the arrow it is linked with, or to every arrow with
 the same name, on any page. A line from `-G01:-` to the `0V` arrow on page 1 and a line from the
@@ -375,8 +375,8 @@ those keep it when the incoming supply changes. To put a potential on a supply o
 own from then on, the same as the incoming supply or not. To put it back, pick **Incoming supply** under **Supply from** (with none chosen it is refused: a typed voltage goes only when you clear it in its row). **Not chosen**, the start of every project, takes the voltage off the rows
 that follow, until another is picked: no voltage is assumed, and the figures that need one say so.
 
-A company sets its usual supply in its standard ([Styles](styles.md)): **Incoming supply** under **Wires** in Settings ▸
-Standards, at the Standard level. A project that takes that standard has it at once, until it picks its own.
+A company sets its usual supply in its standard ([Styles](styles.md)): **Incoming supply** in Settings ▸
+Standard, at the Standard level. A project that takes that standard has it at once, until it picks its own.
 
 **Split phase**: a single-phase supply with two lines has two voltages, a line to the neutral and between the two lines.
 Type both, `120/240 V 1~ 60 Hz`, on both lines, or pick one of the usual ones: `120/240 V 1~ 60 Hz`, Japan's
@@ -577,8 +577,8 @@ places every time it is drawn.
 **The number at more than one place.** On a long wire, or one that turns away, click **Copy number**
 (Draw ▸ Number) and click the wire wherever the number helps: it is shown there too, and stays where it was.
 Enter ends it. On the wire's wheel, **Copy number** beside **Edit number** puts the copy where you right-clicked. A copy is
-drawn in blue, so the number itself is told from its copies: Settings ▸ Standards ▸ Wire labels ▸ **Colour of a copied
-number** (`wiring.label_copy_colour`) takes another colour code, `#rrggbb`, or `none` to draw it as the number is. A wire you place a number on
+drawn in blue, so the number itself is told from its copies: Settings ▸ Wires and cables ▸ **Colour of a repeated
+number**, under **More** (`wiring.label_copy_colour`) takes another colour code, `#rrggbb`, or `none` to draw it as the number is. A wire you place a number on
 shows it whichever wire of its net the program picked. Drag each one along the wire as above; to take one away, click
 **Reset**, beside **Scoot** on its wheel. On the number's own wheel **Copy number** is beside **Inline** or **Above**, and asks where. A place the number can't be shown at is refused with the reason (wire
 labels hidden, a wire type with no label, a wire with no number, a busbar), and nothing is changed.
@@ -601,7 +601,7 @@ labels hidden, a wire type with no label, a wire with no number, a busbar), and 
 the number stands in the gap, about 1 mm clear at each end, with the cross-section and colour in smaller text just below it
 (right of an upward-reading wire), the size towards its start and the colour towards its end. A wire of two colours has the gap in
 both, on screen, in print, in a PDF and in a DXF. Only the drawing has the gap:
-the wire is still one wire. Where there is no room for the gap on any straight of the wire, the number is written beside the wire. Settings ▸ Standards ▸ Wire labels ▸ **Wire label form** sets the project's; a wire type may set its own, which wins over
+the wire is still one wire. Where there is no room for the gap on any straight of the wire, the number is written beside the wire. Settings ▸ Wires and cables ▸ **Label stands** sets the project's; a wire type may set its own, which wins over
 the project's. **Box round an inline number**, beside it, draws a box round every inline number of the project, at least 10 mm
 long. It is off by default, because a box in a wire reads as a resistor or a fuse.
 
@@ -611,7 +611,7 @@ of undo; **Above / Inline** in Draw ▸ Number does the same. **As the setting**
 lets the wire follow its type and the project again. Where a wire's number is shown on another wire of its net, that number
 changes.
 
-**What a label shows.** The number is always there; the rest is the project's choice: Settings ▸ Standards ▸ Wire labels ▸
+**What a label shows.** The number is always there; the rest is the project's choice: Settings ▸ Wires and cables ▸ **Label on the page**:
 **Potential on the wire label** (`wiring.label_potential`), **Size on the wire label** (`wiring.label_size`) and
 **Colour on the wire label** (`wiring.label_colour`), each on until you turn it off. A wire with no number whose size and
 colour are off shows no label. The Wires table and the lists show them all the same. What a cable's tag shows is under [Cables](cables.md#screen-pairs-and-length).
@@ -635,7 +635,7 @@ The first choice, where there is one, leaves the colour to where it comes from: 
 
 It opens in the **Colour** box of the cards of **Wire** and **Multi-wire** (at the arrow; the box takes a typed code as well), in a wire's
 Properties and its cell in **Wiring ▸ Wires**, in a potential, on the [card of a cable](cables.md#make-a-cable-with-a-slash) and in the **Cores** table for one
-core, and for a cable type in **Settings ▸ Standards**. A wire type's **Line colour** has it too, for one colour.
+core, and for a cable type in **Settings ▸ Wires and cables ▸ Cable types**. A wire type's **Line colour** has it too, for one colour.
 
 ## Busbars
 
@@ -659,20 +659,21 @@ colour, are in Properties: the bottom slot of the wire's wheel, **Properties**, 
 
 | Setting | Choices |
 | --- | --- |
-| **Colours** | `BN BU GN/YE`, `BRN BLU GRN/YEL` or `Brown Blue Green/Yellow` |
-| **Label height** | in mm (default 2.5) |
-| **Labels** | **One per net per page** (default) or **Every wire** |
-| **Shortest wire** | with Every wire: wires shorter than this get no label |
-| **Wire numbers** | **One per net** (every wire shows the net's number) or **One per wire** (each its own, in the net's wire order; the first keeps the net's number) |
+| **Wire colours** | `BN BU GN/YE`, `BRN BLU GRN/YEL` or `Brown Blue Green/Yellow` |
+| **Which wires get a label** | **One per net per page** (default) or **Every wire** |
+| **Shortest wire with a label** | with Every wire: wires shorter than this get no label |
+| **Number wires** | **One per net** (every wire shows the net's number) or **One per wire** (each its own, in the net's wire order; the first keeps the net's number) |
 | **Number wires as they are drawn** | off (default): only a numbering run or a typed number numbers a wire; on: every new net is numbered as it is drawn |
-| **Number cable cores** | off (default) or on |
-| **Numbering order** | **columns** (default: down each column, then the next to the right) or **rows** (along each row, then the next down) |
+| **A core has a wire number** | off (default) or on |
+| **Numbers run** | **columns** (default: down each column, then the next to the right) or **rows** (along each row, then the next down) |
+
+The height of a wire label, 1.5 mm unless changed, stands with the other texts in **Settings ▸ Text and tags ▸ Texts**.
 
 Switching wire numbers renumbers every net in the same undo step; fixed numbers stay.
 
 ### The customer's own number
 
-**Custom wire number** (Settings ▸ Standards ▸ Wire numbers, `wiring.number_pattern`) is text with fields in it, used instead of
+**Your own wire number** (Settings ▸ Wires and cables, `wiring.number_pattern`) is text with fields in it, used instead of
 the scheme:
 
 | Field | Is |
@@ -687,7 +688,7 @@ numbering run, and numbers a person typed or fixed never change. Choosing a sche
 ### Wire labels at a PLC slot
 
 The labels of the wires on a PLC slot stand in one row, each starting 5 mm from the slot, however long the wires are. Turn it off
-in Settings ▸ Standards ▸ Wire labels ▸ **Wire labels in one row at a PLC slot** (`wiring.label_row`, on by default) and each
+in Settings ▸ Wires and cables ▸ **Labels in one row at a PLC slot** (`wiring.label_row`, on by default) and each
 stands in the middle of its wire, as on any other line.
 
 - A label you moved, or lined up with **Align**, stays where you put it.
@@ -697,7 +698,7 @@ stands in the middle of its wire, as on any other line.
 
 ### Point to point
 
-**Destination at each wire end** (Settings ▸ Standards ▸ Wire labels, `wiring.label_ends`, off by default) shows at each end of a wire
+**Destination at each wire end** (Settings ▸ Wires and cables, `wiring.label_ends`, off by default) shows at each end of a wire
 where the other end goes: `-X1:3` beside `-K1:A1`, and `-K1:A1` beside `-X1:3`. It is read from the drawing each time, so it
 follows a changed tag or terminal; nothing is stored, and the wire keeps its number beside it. A wire that goes on through a
 reference names the device on the other page; an arrow with nothing at its other end is named itself, `→24V`. An end at a T and a busbar

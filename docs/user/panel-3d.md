@@ -18,7 +18,7 @@ shows the state of the link. The card's **i**, or **About the link** in the ribb
 There is one, for all your projects: `ECADCraft\3D link` in your home folder (`C:\Users\<you>\ECADCraft\3D link` on Windows).
 ECAD makes it when you first open **Panels ▸ 3D** and never deletes it.
 
-**Another folder,** on another drive for example: **Settings ▸ Projects and copies ▸ 3D link**. It is used at once, for all your projects, and
+**Another folder,** on another drive for example: **Settings ▸ Folders and copies ▸ 3D link**. It is used at once, for all your projects, and
 kept for this computer; **Use ECAD's folder** goes back to the one in your home folder. SolidCraft has to approve the new one:
 remove the ECAD plugin there, install it again and restart SolidCraft. What is in the folder before stays there, so export each panel
 again.

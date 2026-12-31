@@ -80,7 +80,7 @@ Enclosures, rails and trunking with no manufacturer part number yet add up by ma
   whole project together).
 - **Columns ▾** adds **Supplier Part No**, **Datasheet** and **Link** ([web addresses](devices.md#datasheet-and-link)), **Rating ▸** (one column per rating field, such as Rated
   current), and, by location, **Lines under devices** (each device's part lines under it, marked
-  `↳`). These choices are project defaults, also listed in Settings ▸ Standards.
+  `↳`). These choices are project defaults, also in Settings ▸ Lists and release.
 - A supplier part number or rating is shown only when every device in the row has the same one. When
   they differ (another value, or none), the cell shows `?` and its flag says which devices have
   which value.
@@ -98,7 +98,7 @@ always counted; **Order qty**, beside it, is the second: `3 packs of 5`.
 | **Wires** | **Left out** or **Listed, in metres** | Left out |
 
 They are kept in the project. With **Keep as the company's defaults** ticked they go to the company standard, and every project on
-that standard starts from them. They are also in Settings ▸ Standards ▸ BOM (`bom.cables`, `bom.wires`).
+that standard starts from them. They are also in Settings ▸ Lists and release (`bom.cables`, `bom.wires`).
 
 #### Each, by the metre or by the pack
 
@@ -192,7 +192,7 @@ two differ (`1 each, 3 in all`). **Kit** names the kit an accessory belongs to, 
 terminals it serves (`1-3, 5`).
 **Part type** says what an accessory is: Contact block, Suppressor, Operator or handle, Fuse, Memory card, Plug or connector, Marker
 or label, Cover or barrier, Mounting, Spare, or **Custom** with a name you type. **Save as type** under that name puts it on
-the list for the next one (Settings ▸ Standards ▸ **Part types** lists yours: rename one there and every accessory that has it follows; delete one and they keep the name). Left alone it reads **Accessory**, and nothing asks for
+the list for the next one (Settings ▸ Lists and release ▸ **Part types of your own** lists yours: rename one there and every accessory that has it follows; delete one and they keep the name). Left alone it reads **Accessory**, and nothing asks for
 it. The main part reads **Main part**. A part type changes no quantity, no tick and nothing that is bought. **Columns ▸ Part type** shows it on the BOM, where the
 **Search** box and the sort work on it as on any column; a part that is a contact block here and a spare there is still one row, and lists both.
 
@@ -250,7 +250,7 @@ stand together (`Consumables, +CP1` on the page).
   whatever its colour.
 - **Anything else** is there when somebody ticks **Consumable**: on a device's part or part line, an item (labels, cable
   ties, ferrules you count yourself), an enclosure, a strip's accessories and terminal types (on the strip, or for every strip in Settings ▸ Terminals and
-  connectors) or a gland type (Settings ▸ Standards). It is off until then.
+  connectors) or a gland type (Settings ▸ Wires and cables). It is off until then.
 - A part that is ticked in one place and not in another has a row in each group.
 - On screen a **Consumable** column shows as soon as a row has one, and a **Cut lengths** column as soon as a part is cut from stock. The CSV always has both (`yes` or empty), so a buyer can
   filter on it.
@@ -272,7 +272,7 @@ one there is: with many cuts of mixed lengths it can ask for a piece more than t
 
 - **By location**, each location buys its own pieces. **By part**, the cuts of every location are taken from the same pieces, so
   the total can be lower.
-- **A saw cut's loss** is not counted unless somebody types one: Settings ▸ Standards ▸ BOM ▸ **Lost at each saw cut**
+- **A saw cut's loss** is not counted unless somebody types one: Settings ▸ Lists and release ▸ **Lost at each saw cut**
   (`bom.saw_cut`, 0 mm built in). It is then taken off a piece for each further cut from it.
 - **A cut longer than the stock length** cannot be made in one piece, and ECAD never joins two. The BOM buys the pieces that
   cover it, used for nothing else, and Checks lists it: **Cut longer than its stock length** (`cut-too-long`).

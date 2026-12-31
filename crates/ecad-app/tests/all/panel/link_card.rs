@@ -187,7 +187,7 @@ fn the_folder_is_chosen_in_settings() {
     h.run_steps(3);
     assert!(own.root().join(INDEX).is_file());
 
-    h.state_mut().open_settings(Section::Projects);
+    h.state_mut().open_settings(Section::Folders);
     h.run_steps(4);
     let asks = |h: &H| h.query_all_by_label_contains("SolidCraft has to approve the new folder").next().is_some();
     assert!(!asks(&h) && h.query_by_id(projects::OWN_LINK_FOLDER).is_none());
@@ -213,7 +213,7 @@ fn the_folder_is_chosen_in_settings() {
     h.state_mut().use_link_folder();
     assert_eq!(h.state().files.exchange, Some(Folder::at(&other)));
 
-    h.state_mut().open_settings(Section::Projects);
+    h.state_mut().open_settings(Section::Folders);
     h.run_steps(4);
     h.get_by_id(projects::OWN_LINK_FOLDER).click();
     h.run_steps(4);

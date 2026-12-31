@@ -11,7 +11,7 @@ A command works on the checkout cargo runs it from, else on the one around the c
 
 ## Contents
 - `layers`: the crate-map rules, one module per family: `src/layers.rs` (layers, no OS in Core or the app, `anyhow`,
-  `tokio` and `rayon`, dev tools apart), `src/ui_style.rs` (UI components and tokens), `src/ui_text.rs` (on-screen
+  `tokio` and `rayon`, dev tools apart), `src/electrical_layers.rs` (the layers of files inside `ecad-electrical`), `src/ui_style.rs` (UI components and tokens), `src/ui_text.rs` (on-screen
   text through the lookup), `src/drawn_text.rs`,
   `src/errors.rs` (typed errors), `src/test_paths.rs` (tests filed by feature), `src/readme.rs` (a README per crate whose Contents names real files), and
   the `src/*_guards.rs` modules (typed model, views, engine rules, starters, no `unsafe` in the repository but in the

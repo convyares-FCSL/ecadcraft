@@ -1,7 +1,7 @@
 //! The Symbol card's texts on the demo project (docs/user/styles.md, "The texts beside a symbol" and "Show and hide text"): how
 //! far they stand off, typed in the project's unit, and a device's user field under the name the project gave it.
 
-use ecad_app::settings::{Section, topic};
+use ecad_app::settings::{Section, page};
 use ecad_app::shell::cards::Card;
 use ecad_electrical::defaults::text::OFFSET;
 use ecad_model::Subject;
@@ -56,9 +56,9 @@ fn how_far_the_texts_stand_off_is_typed_and_reset() {
     h.run_steps(4);
     assert_eq!(at(&mut h), (1.5, Source::Builtin));
     // The project's, typed in Settings beside the other texts; the card says whose it is, in the project's unit.
-    h.state_mut().open_settings(Section::TextStyles);
-    h.run_steps(4);
-    assert!(has_key(&h, &format!("{}.text.offset", topic::VALUE)));
+    crate::common::open_setting(&mut h, "text.offset");
+    assert_eq!(h.state().settings.section, Section::Text);
+    assert!(has_key(&h, &format!("{}.text.offset", page::VALUE)));
     h.state_mut().close_settings();
     run(&mut h, "setdefault", json!({"key": "text.offset", "level": "project", "value": "2.54"}));
     let before = doc(&mut h).settings().clone();
@@ -87,10 +87,10 @@ fn a_user_field_has_a_tick_under_the_name_the_project_gave_it() {
     let Subject::Device(c) = d.representations()[&rep].subject else { panic!("a device's symbol") };
     assert_eq!(d.devices()[&c].properties.get(&ecad_model::registry::symbol_key("text.user_1.show", rep)).map(String::as_str), Some("yes"));
     // Settings lists all five, this one by its name.
-    h.state_mut().open_settings(Section::TextStyles);
+    h.state_mut().open_settings(Section::Text);
     h.run_steps(4);
     for n in 1..=5 {
-        assert!(has_key(&h, &format!("{}.text.user_{n}.show", topic::VALUE)), "{n}");
+        assert!(has_key(&h, &format!("{}.text.user_{n}.show", page::VALUE)), "{n}");
     }
     assert!(h.query_all_by_label("Panel row").next().is_some());
 }

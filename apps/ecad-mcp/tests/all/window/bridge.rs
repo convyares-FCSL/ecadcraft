@@ -2094,8 +2094,8 @@ fn an_unreadable_preference_reads_as_off_with_one_line() {
 fn the_settings_page_shows_mode_port_and_status() {
     let dir = settings_dir("row");
     let mut h = app_in(&dir);
-    // Settings ▸ Agent access.
-    h.state_mut().open_settings(ecad_app::settings::Section::AgentAccess);
+    // Settings ▸ Agent.
+    h.state_mut().open_settings(ecad_app::settings::Section::Agent);
     h.run_steps(3);
     assert!(h.query_by_role_and_label(eframe::egui::accesskit::Role::RadioGroup, ac::AGENT_MODE).is_some());
     assert!(h.query_by_label(&h.state().agent.status_text()).is_some(), "the status, named by its words");

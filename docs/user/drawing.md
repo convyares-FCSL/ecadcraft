@@ -90,7 +90,7 @@ There is one card for every tool, always in the same place.
 
 **Text** (T): click, and type the words where they stand. Enter starts a
 new line, Ctrl+Enter or a click beside the words finishes, and Esc leaves them out. The text is level and as high as the
-project's **Free text** ([Settings ▸ Text styles](styles.md), 2 mm at first). Change its height afterwards in the Device card, and turn it
+project's **Free text** ([Settings ▸ Text and tags](styles.md), 2 mm at first). Change its height afterwards in the Device card, and turn it
 with **Rotate**. A double click on a text opens its
 words again the same way. A text left with no words is taken away.
 
@@ -112,7 +112,7 @@ later changes the outline, not the arc size.
 
 The triangle on its top edge names the revision the cloud marks: the next one to be issued when you drew it. Giving that
 revision another rev changes its clouds with it. Every revision's clouds are shown, in print too. **Only this revision's
-clouds** (Publish, under **On every page**, or **Settings ▸ Sheet and frame**, `print.current_clouds`) hides the older ones:
+clouds** (Publish, under **On every page**, `print.current_clouds`) hides the older ones:
 an issued book then shows the clouds of its own revision. Hidden clouds stay in the project.
 
 [Cloud what changed](releases.md#clouds-round-what-changed) draws them for you.
@@ -316,7 +316,7 @@ paper's. The height of a text and the thickness of a line are always the printed
 | Esc | Close the wheel or an open list; clear the selection |
 
 Single-letter keys count only while no text field has the keyboard, and, but for F, only while the pointer is over the
-page or the title bar. **Settings ▸ Shortcuts** lists every key, and **Change**, **Add** and **Reset** rebind it: press the new key (Esc cancels); a key another row has is refused and says which. **Restore this page's defaults** gives all of them their defaults again. Ctrl+=, Ctrl+- and Esc are fixed. The changes are a program setting for this computer, kept in `keys.json` in the settings folder (`%APPDATA%\ECAD` on Windows), which can be edited by hand: `{"format": "ecad-keys/1", "keys": {"search": ["Ctrl+Space", "F9"]}}` lists only the keys that differ from the default; an empty list unbinds. A project never holds them.
+page or the title bar. **Settings ▸ Keys** lists every key, and **Change**, **Add** and **Reset** rebind it: press the new key (Esc cancels); a key another row has is refused and says which. **Restore this page's defaults** gives all of them their defaults again. Ctrl+=, Ctrl+- and Esc are fixed. The changes are a program setting for this computer, kept in `keys.json` in the settings folder (`%APPDATA%\ECAD` on Windows), which can be edited by hand: `{"format": "ecad-keys/1", "keys": {"search": ["Ctrl+Space", "F9"]}}` lists only the keys that differ from the default; an empty list unbinds. A project never holds them.
 
 ## The canvas
 
@@ -343,7 +343,7 @@ page or the title bar. **Settings ▸ Shortcuts** lists every key, and **Change*
 | **Dark** | Dark blue-grey | White |
 | **Full dark** | Near black | Dark |
 
-- **Settings ▸ Appearance** shows a picture of every theme, in the theme's own colours. A click on a picture tries it. **Light** and
+- **Settings ▸ Look** shows a picture of every theme, in the theme's own colours. A click on a picture tries it. **Light** and
   **Dark** under it make it your light or your dark theme; any theme can be either. The arrows at the ends go along the
   pictures when there is no room for all.
 - **Use now**, above the pictures, picks your **Light** theme, your **Dark** one, or **As the computer**. None of the three is lit while

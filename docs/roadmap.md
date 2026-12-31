@@ -398,9 +398,9 @@ What someone meets in the first ten minutes, and the settings everyone gets lost
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
-| SET-12 | Settings gone through one by one: kept, moved, joined or taken out, in one list the owner agrees; it also says where each new setting of 0.3.2 and 0.3.3 goes. Then fewer pages in plain words, **This project** apart from **This computer**, no Advanced and no page that repeats others; the full list stands once, for finding a setting by name. A search that finds everything, one way of saving on every page, and **Restore this page's defaults**. Every setting has a line that says what it changes. Design first | 20 pages and 425 defaults: 383 on the page of their subject, 36 only in one long list and 6 where the thing itself is edited; none with an explanation. Some rows wait for OK, others apply at once. The search misses checks, shortcuts and page types | Owner |
+| SET-12 | Settings gone through one by one: kept, moved, joined or taken out, in one list the owner agrees; it also says where each new setting of 0.3.2 and 0.3.3 goes. Then fewer pages in plain words, **This project** apart from **This computer**, no Advanced and no page that repeats others; the full list stands once, for finding a setting by name. A search that finds everything, one way of saving on every page, and **Restore this page's defaults**. Every setting has a line that says what it changes. Design first | Built: sixteen pages in two halves, **This project** and **This computer**; every default on one line with a plain name and what it changes, or where the thing itself is edited; no Everyday and no Advanced; a default is written when its field is left. The search finds a line by its name, what it changes or its key. Missing: the project's own rows (paper, columns, tags, colours, texts, the revision scheme, Project) still wait for OK, no **Restore this page's defaults**, the search misses each check, required field and key, and the full list on **Standard** can still be edited there | Owner |
 | SET-13 W | The four settings that do nothing are taken out, and a test keeps it so. Settings that stand twice on one page stand once | Built: three did nothing and are out (`plc.references.table`, `print.continuation_numbers`, `print.missing_mark`); the fourth, `print.contact_table_fallback`, was gone already. `cargo xtask layers` names a default that nothing reads. Twelve stood twice and stand once: the digits of a tag, wire colours, wire labels and the shortest wire; and on **Text styles** the font and whether seven kinds of text are shown. **Shown** of the wire labels can be picked in the table now | Reading the code |
-| SET-14 | **Project**: the project's details first, the title block's picture below them, opened by a click on **Project** itself. **Standards** is a page of its own at the top level | The picture comes first, and Standards is a page under Project | Owner |
+| SET-14 | **Project**: the project's details first, the title block's picture below them, opened by a click on **Project** itself. **Standards** is a page of its own at the top level | **Standard** is a page at the top level. On **Project** the picture still comes first | Owner |
 | SET-15 | **Sheets**: pick a frame from pictures, see it change, and set its columns, rows, border, references and contact tables in one place, with title blocks and page types beside it. Design first | Sheet, page types, references and frames on four pages, mostly as text; frames under Standards | Owner |
 | SET-16 | **Text styles** and **Tags and numbering** as one table each, with a sample drawn as you change it; the settings under a table look like the table. Design first | A table above and a list of other defaults below it, in two styles | Owner |
 | SET-17 W | User fields for wires, terminals, connectors, PLC and locations too, each with a kind (text, number, list) and whether it prints. Stores | Built ([how](user/properties.md#user-fields)): ten kinds of thing have five each, with a kind and whether it prints | Owner |
@@ -408,6 +408,7 @@ What someone meets in the first ten minutes, and the settings everyone gets lost
 | SET-18 | Your own settings (**This computer**) saved to a file, and taken in on another computer | Not built; each computer is set by hand | From other programs |
 | UI-68 W | Your own keys: any command given another key in **Settings ▸ Keys**, with a warning when the key is taken, and **Restore this page's defaults** | Built ([how](user/projects.md)): **Change**, **Add** and **Reset** for each key, a taken key is refused and says by what, also on **Reset**, and the whole page is restored in one click that **Undo** takes back | From other programs |
 | UI-77 W | **Settings ▸ Look** shows every theme as a picture in its own colours: a click tries it, and two buttons under it make it your light or your dark theme, any theme either. **Use now** is Light, Dark or As the computer | Built ([how](user/drawing.md#themes)): the strip goes along when it is full, and a theme added to the list has its picture with no other change | Owner |
+| UI-78 | A box for a longer text has an edge in the light themes, as a one-line field has. In **Report a problem** the box is white on white until the pointer is over it | `TextArea` in `ecad-widgets` draws an edge only under the pointer or with the keys in it | Building UI-48 |
 | PAN-41 W | The folder for the 3D link is a setting, beside the folders for projects in **Settings ▸ Projects and copies** and set the same way, with today's folder as the default. The card in **Panels ▸ 3D** goes on showing it, with **Copy**. When it changes, ECAD says that SolidCraft has to approve the new one: remove the plugin, install it again | Built ([how](user/panel-3d.md#the-folder-for-the-3d-link)) | Owner |
 
 **Home and new projects**
@@ -428,7 +429,7 @@ What someone meets in the first ten minutes, and the settings everyone gets lost
 | UI-46 W | **About** with the version and when it was built, **Copy details** for a report, and links: the website, GitHub, this roadmap; then the attributions, fonts and licences, folded | In part: all but the link to the website, which waits until there is one | Owner |
 | TOOL-46 W | `ecad-mcp --version` says which build it is, as **About** does for the app | Built: `--version` of both programs gives the version and the commit, from one build step | Building 0.3.0 |
 | TOOL-47 W | An agent that connects in the first moment after a window opens is let in, and what a window that was killed left behind is cleared away: the next window of that port, and any start of the app, removes the token files no running window owns | Built: a window deletes the old file as soon as it has the port, and a start of the app deletes each file whose port has no window that takes its token. Tried on Linux only | Building 0.3.2 |
-| UI-48 | **Report a problem** with a type (bug, idea, question), a title and what happened, the only two that must be filled in. All else is off until you tick it: a picture of the window, shown small and taken again if it is wrong; pictures of your own; the project file, with its size and who will see it. The text that is sent is still shown whole. Design first | One box and the text | Owner |
+| UI-48 W | **Report a problem** with a type (bug, idea, question), a title and what happened, the only two that must be filled in. All else is off until you tick it: a picture of the window, shown small and taken again if it is wrong; pictures of your own; the project file, with its size and who will see it. The text that is sent is still shown whole. Design first | Built ([how](user/quick-start.md#reporting-a-problem)). A web address carries no files, so they are put in a folder that opens beside the browser, to drag into the form | Owner |
 
 **Release and the menus**
 
@@ -437,7 +438,6 @@ What someone meets in the first ten minutes, and the settings everyone gets lost
 | REP-34 W | Release opens on **Publish** each time. Its folders fold, and the pages can be grouped by nothing, by folder or by type | Built | Owner |
 | REP-35 W | **Release ▸ Revisions** shows your own revision columns and lets you add, name and take them out there; **Add to project** makes the revision page. A column of your own belongs to your standard, so every new project has it | Built | Owner |
 | REP-36 W | Labels for the printer are made in one place, **Release ▸ Labels**, from any list | Built | Owner |
-| REP-41 | How the pages of a printed book are numbered, chosen in **Publish**: as in the project, or counted from the first page printed. Design first | Publish says **Numbering: Book** and offers nothing else | Design |
 | REP-42 | Rows of a report that say the same joined into one, by a choice in the report's setup | The choice is stored with the report; nothing sets it yet and no rows are joined | Design |
 | UI-49 W | The File menu: no **Import a list**, which stands on the lists; **Print** leads to Publish and **Release** to Revisions | Built | Owner |
 
@@ -445,7 +445,8 @@ What someone meets in the first ten minutes, and the settings everyone gets lost
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
-| TOOL-51 | **`ecad-electrical` untangled,** before the library is built on it. A written plan first: which modules stand on which, what becomes a crate of its own, and a check that keeps it so. Nothing changes for the person using it | The plan is written ([how](design/electrical-modules.md)): six layers, one new crate, seven steps. The steps are not built, and the crate waits for the owner's yes. 29 of its 33 modules depend on each other in a circle, so a change in one can reach all | Audit |
+| TOOL-51 | **`ecad-electrical` untangled,** before the library is built on it. A written plan first: which modules stand on which, what becomes a crate of its own, and a check that keeps it so. Nothing changes for the person using it | The plan is written ([how](design/electrical-modules.md)): six layers, one new crate, seven steps. Steps 1 and 2 are built: `cargo xtask layers` refuses a new use of a later layer inside the crate and lists the pairs of files that still have one, 240 of 264; what a finding is, the report tables and how input is read have files of their own. Steps 3 to 7 are not, and the crate waits for the owner's yes. 29 of its 33 modules depend on each other in a circle, so a change in one can reach all | Audit |
+| TOOL-66 | **Your own fields written once.** "Own field 3 of a wire" is one rule for every kind of thing, with one column that every list, report and title block uses, so that a new kind of thing or a sixth field is one change in one place. A check keeps it so. Nothing changes on screen or in the file | The five are written out by hand for each kind of thing, and again in each report and list: about 270 lines in 20 files | Owner |
 | TOOL-63 | The first start of the day on Windows, timed, and mended if it is slow | Not timed. The program file is large, and a virus scanner may read all of it before the program begins; the start-up marks count from `main`, so the time before it is taken from outside | Building TOOL-43 |
 | TOOL-65 W | The test of the projects with no file on Home holds whatever the load on the computer | Built: the program could open the wrong project. It went by the time of the journal's file, which is when the disk took the change, up to 5 s after it was made; it goes by the time of the last change now, on Home too | Building UI-42 |
 | TOOL-38 ✓ | **The app's icon:** the letters EC as wires ending in terminal screws, in the window, the taskbar and the title bar, and large and faint in About | Built ([assets/icon](../assets/icon/README.md)). The program file's own icon in Windows goes with the installer (TOOL-7) | Owner |
@@ -503,6 +504,7 @@ found, the PLC's own names in the PLC workspace, and OPC UA. The kind of a symbo
 | SIM-25 | **A selector with a spring** (I-0-II): it goes back from a position by itself, from one side or from both. Stores | A selector stays where it is put | Owner |
 | SIM-26 | **The line over the page of a simulation says what matters:** how the simulation stands apart from how the PLC stands, with its address, the names, what is not joined and the button to press, each to be seen at a glance. Design first | One line holds all of it, and tells little | Owner |
 | SIM-27 | **How much time the graph shows** is chosen by the person | It chooses by itself | Owner |
+| SIM-28 | **An intake with no name is told.** A supply that comes in without a name, through a contactor or a change-over contact onto the arrow L1, leaves L1 live whatever the contact does | The arrow reads as live, and nothing says so | Review of the simulation |
 
 **The drawing and the PLC program together**
 
@@ -522,7 +524,7 @@ person has not approved by name for tests, and no address or login goes in the p
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
 | PAN-46 | The SolidCraft plugin's loose ends: **Export** stops and names a part given as rail, trunking or fitted plate that has no body; a cabinet that does not face the front is said so in words; **Make box** makes fitted plates too; a gland plate is found by **Auto locate** | An export without them says nothing or draws them wrong; the rest is done by hand | Building the 3D link |
-| PAN-47 | The plugin tried on every new version of SolidCraft before that version is recommended, by a list of steps one person can go through | Tried on 0.74; 0.75 only on Linux, and 0.76 is out | Building the 3D link |
+| PAN-47 | The SolidCraft plugin tried by a list of steps one person can go through: before a release of ours, and when SolidCraft changes something big or breaks the plugin's interface. Its README says which version it was last tried with | Tried on 0.74; 0.75 only on Linux, and 0.76 is out | Building the 3D link |
 | PAN-49 | The 3D link says what happened: a first **Export** never says that views are as before; a device moved only in 3D is not listed as moved on both sides at the first **Update from 3D**; a group's row in **Devices** shows the location its parts were given | Each says something else, though what is stored is right | Trying the 3D link |
 
 ## Release 0.5.0: library files and symbols
@@ -746,6 +748,7 @@ Made in the same way as the first six, by the same tool (SYM-42).
 | TER-43 | A terminal list brought in from CSV or Excel, as device, cable, wire and I/O lists are | Not built | Owner |
 | REP-17 | An issued folder with the PDF, the DXF files and a zip of them | Not built | Design |
 | REP-39 | A transmittal: a page that says what was sent, to whom, when and at which revision | Not built | Design |
+| SIM-29 | **The PLC link tried on real PLCs:** a lost link, a program that stops or is changed online, and a PLC on another computer | Built, and tested with a PLC in memory; tried by hand with a TwinCAT program on the same computer | Owner |
 
 **Drawing and issue**
 
@@ -866,7 +869,8 @@ first; one's own keys and settings in a file are added (UI-68, SET-18).
 
 Decided against, so nobody builds them again: the drawing's nodes and slots written out as TwinCAT's I/O (SIM-16: more trouble
 than it is worth; reading one in is a plugin's job, PLC-51); terminal sides called inside and outside; a "generated on" date in the title
-block; automatic wire numbers by default; Git merge drivers for project files; symbols matched to the reference pack's look; opening older
+block; a printed book numbered from its first printed page (REP-41: a page prints its own number, or wire numbers and references
+would lead to the wrong one); automatic wire numbers by default; Git merge drivers for project files; symbols matched to the reference pack's look; opening older
 files before the first public release; a terminal strip bought ready made as one part (TER-40: a terminal is bought like any other part, by unit
 and pack); a PLC channel that stores which device it is for (its wires say it); working on
 one project together: each field stored as its own change (FIL-9: a merge already goes field by field) and joining two copies of a

@@ -550,6 +550,10 @@ impl Worker {
             let took = self.shared.time.now().saturating_sub(started);
             {
                 let mut board = self.shared.board();
+                if !Arc::ptr_eq(&board.plan, &round.plan) {
+                    // It was given another plan meanwhile, whose first round is the next.
+                    continue;
+                }
                 board.standing = Standing::Working;
                 board.rounds += 1;
                 board.took = Some(took);
@@ -612,7 +616,7 @@ impl Worker {
             // What it said was so somewhere between the question and the answer.
             let pace = round.meter.as_mut().and_then(|meter| meter.take(asked_at.saturating_add(took / 2), &of_cycles));
             let mut board = self.shared.board();
-            if !round.asked.is_empty() {
+            if !round.asked.is_empty() && Arc::ptr_eq(&board.plan, &round.plan) {
                 board.values = values;
                 board.asked_at = Some(asked_at);
             }

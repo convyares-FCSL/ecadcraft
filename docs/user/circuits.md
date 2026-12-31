@@ -107,7 +107,7 @@ Each subject uses one of three bases (**Basis** in its Rating section):
   conductors and size. Built in for field cables.
 - **Manual**: a rated current you type.
 
-The project defaults are Settings ▸ Standards ▸ **Defaults ▸ Rating**: **Panel wire basis**, **Field
+The project defaults are Settings ▸ **Panel and power**: **Panel wire basis**, **Field
 cable basis**, **Panel temperature (°C)** (40), **Field ambient (°C)** (30), **Rating table** (none),
 **Bundling**, **Installation method** (E), **Volt-drop limit (%)** (5), **Volt-drop limit
 from supply to load (%)** (5) and **Supply voltage tolerance (%)** (5).
@@ -299,7 +299,7 @@ step of undo. A Checks row's **Show rating** fix selects the subject.
 
 ## Rating tables
 
-Settings ▸ Standards ▸ **Rating tables**: make a table, enter rows, **Apply rows**, then choose it in
+Settings ▸ Panel and power ▸ **Rating tables**: make a table, enter rows, **Apply rows**, then choose it in
 **Defaults ▸ Rating ▸ Rating table**. **Import CSV…** and **Export CSV** take a file chosen with **Choose…**. The screen
 reminds you: enter only values you are licensed to use.
 

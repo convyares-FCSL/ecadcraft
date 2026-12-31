@@ -24,6 +24,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::naming::id::DeviceId;
 use crate::naming::text::Text;
+use crate::naming::words::is_digits;
 use crate::objects::fields::{FieldId, Object};
 
 /// Most characters of a user field's value.
@@ -99,8 +100,7 @@ impl UserFieldKind {
 fn is_number(t: &str) -> bool {
     let t = t.strip_prefix(['-', '+', '\u{2212}']).unwrap_or(t);
     let (whole, decimals) = t.split_once(['.', ',']).map_or((t, None), |(w, d)| (w, Some(d)));
-    let digits = |x: &str| !x.is_empty() && x.bytes().all(|b| b.is_ascii_digit());
-    digits(whole) && decimals.is_none_or(digits)
+    is_digits(whole) && decimals.is_none_or(is_digits)
 }
 
 /// Whose user fields a device has by what it is: a connector's, a PLC node's or slot's, else a device's.

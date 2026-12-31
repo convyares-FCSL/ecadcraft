@@ -76,5 +76,5 @@ pub(crate) static WIRES: Entry = entry("bom.wires", "Wires on the BOM", Kind::Ch
 /// The heading of what to buy, beside Qty (an English key).
 pub const ORDER_QTY: &str = "Order qty";
 
-/// The BOM entries, in Standards order.
+/// The BOM entries, in the order of the full list.
 pub(crate) static ENTRIES: &[&Entry] = &[&LINES, &ITEM_UNIT, &SAW_CUT, &CABLES, &WIRES];

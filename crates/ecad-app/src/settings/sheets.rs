@@ -30,6 +30,8 @@ use ecad_widgets::prim::{self, Button, Checkbox, Kind, Radio, Segmented, Tone};
 use ecad_widgets::tokens::{size, space};
 use eframe::egui;
 
+use crate::settings::lines::Own;
+
 pub(crate) const REVISIONS_ID: &str = "ecad.revisions";
 pub const ISSUE_UNDO_ID: &str = "ecad.issueundo";
 
@@ -94,27 +96,6 @@ pub enum Popout {
     Settings,
 }
 
-/// What a [`ProjectProps`] shows in its Settings section: one topic page's rows.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Part {
-    /// Settings ▸ Sheet and frame: the sheet size and grid.
-    Sheet,
-    /// Settings ▸ Tags and numbering: digits, case, leading -, prefixes, provisional tags, the page number step.
-    Tags,
-    /// Settings ▸ References and contacts: the reference style, where contact tables go.
-    References,
-    /// Settings ▸ Wires and cables: colour words, label height, which wires get a label.
-    Wires,
-    /// Settings ▸ Revisions: the revision scheme, the pending mark, the revision columns.
-    Revisions,
-    /// Settings ▸ Text styles.
-    Text,
-}
-
-/// The id salts of the two Settings sections a [`ProjectProps`] fills.
-pub(crate) const PROJECT_INFO_ID: &str = "ecad.projectinfo";
-pub(crate) const PROJECT_SETTINGS_ID: &str = "ecad.projectsettings";
-
 /// The project's info or settings as Settings shows them: a copy of the project's properties and
 /// settings taken when it opens; Save writes the changed fields as one `projectprops` (one
 /// transaction), Cancel writes nothing.
@@ -158,9 +139,6 @@ pub struct ProjectProps {
     colour_style_orig: ColourWords,
     /// How label colours are written.
     pub colour_style: ColourWords,
-    label_height_orig: String,
-    /// Wire label height, millimetres.
-    pub label_height: String,
     provisional_orig: bool,
     /// Provisional tags until Finalise.
     pub provisional: bool,
@@ -239,7 +217,6 @@ impl ProjectProps {
         let padding = v.tag_padding.to_string();
         let tag_case = v.tag_case;
         let colour_style = v.colour_style;
-        let label_height = v.label_height.to_string();
         let prefixes: Vec<(String, String)> = v.tag_prefixes.iter().map(|(k, x)| (k.clone(), x.clone())).collect();
         let pending = v.revision_pending;
         ProjectProps {
@@ -256,8 +233,6 @@ impl ProjectProps {
             letters: BTreeMap::new(),
             colour_style_orig: colour_style,
             colour_style,
-            label_height_orig: label_height.clone(),
-            label_height,
             tag_dash_orig: v.tag_dash,
             tag_dash: v.tag_dash,
             tag_case_orig: tag_case,
@@ -320,7 +295,7 @@ impl ProjectProps {
     /// The command lines writing what changed in this popout, one per line (`projectprops`, `tagsettings` for what the type
     /// letters stand for, then `textstyle` for the Text section); `None` when nothing did.
     pub fn line(&self) -> Result<Option<String>, AppError> {
-        // Both halves: a field unchanged since the copy was taken writes nothing, so a topic page writes only what
+        // Both halves: a field unchanged since the copy was taken writes nothing, so a page writes only what
         // it shows (the revision scheme is on Revisions, with the Settings copy's rows).
         let mut p = ProjectpropsParams::default();
         self.info_fields(&mut p)?;
@@ -404,9 +379,6 @@ impl ProjectProps {
             }
             p.revision_page_columns = Some(Some(t.to_string()));
         }
-        if self.label_height.trim() != self.label_height_orig {
-            p.label_height = Some(Some(ecad_electrical::fields::label_height(&self.label_height).map_err(AppError::from)?));
-        }
         let sheet = self.sheet()?;
         if sheet != self.sheet_orig {
             p.sheet = Some(Some(sheet.text()));
@@ -447,26 +419,105 @@ impl ProjectProps {
         Ok(())
     }
 
-    /// The rows of `part`, as they are (the host scrolls them).
-    pub fn rows_in(&mut self, ui: &mut egui::Ui, part: Part) {
+    /// What sets the line `own`, called `name`.
+    pub(crate) fn own(&mut self, ui: &mut egui::Ui, own: Own, name: &str) {
         let ro = self.read_only;
-        let id = match self.popout {
-            Popout::Info => PROJECT_INFO_ID,
-            Popout::Settings => PROJECT_SETTINGS_ID,
-        };
-        ui.push_id(id, |ui| match part {
-            Part::Text => {
+        match own {
+            Own::TextTable => {
                 if let Some(t) = &mut self.text {
                     let s = ecad_widgets::SHELL;
                     t.show(ui, ro, ecad_widgets::color(s.warning), ecad_widgets::color(s.error));
                 }
             }
-            Part::Sheet => self.sheet_rows(ui, ro),
-            Part::Tags => self.tag_rows(ui, ro),
-            Part::References => self.reference_rows(ui, ro),
-            Part::Wires => self.wire_rows(ui, ro),
-            Part::Revisions => self.revision_rows(ui, ro),
-        });
+            // It says itself what a scheme that is fixed cannot take.
+            Own::RevScheme => {
+                prim::note(ui, &self.revision, Tone::Neutral);
+                crate::settings::rev_scheme::show(ui, &mut self.scheme, self.scheme_fixed.as_deref(), ro);
+            }
+            _ => {
+                ui.add_enabled_ui(!ro, |ui| self.field(ui, own, name));
+            }
+        }
+    }
+
+    fn field(&mut self, ui: &mut egui::Ui, own: Own, name: &str) {
+        match own {
+            Own::Paper => {
+                ui.horizontal(|ui| self.size_row(ui));
+                self.sheet_note(ui);
+            }
+            Own::Columns => grid_labels(ui, &mut self.columns, &mut self.column_letters, name, "ecad.projectprops.columns"),
+            Own::Rows => grid_labels(ui, &mut self.rows, &mut self.row_letters, name, "ecad.projectprops.rows"),
+            Own::ReferenceStyle => {
+                const STYLES: [ReferenceStyleWord; 3] = [ReferenceStyleWord::Zone, ReferenceStyleWord::ColumnRow, ReferenceStyleWord::Column];
+                segments(ui, &mut self.style, &STYLES, &["105/B3", "105-B-3", "/105.3"], "ecad.projectprops.style");
+            }
+            // Where a coil's contact table goes unless the device says.
+            Own::ContactTable => {
+                use ecad_model::ContactMirror;
+                use ecad_model::naming::words::Word;
+                let mut k = ContactMirror::ALL.iter().position(|w| *w == self.mirror).unwrap_or(usize::MAX);
+                let words: Vec<&str> = ContactMirror::WORDS.iter().map(|w| crate::text::label(w)).collect();
+                let r = Select::new(&mut k, &words, name).author_id("ecad.projectprops.contact_mirror").width(size::LABEL_COLUMN).show(ui);
+                if r.changed()
+                    && let Some(w) = ContactMirror::ALL.get(k)
+                {
+                    self.mirror = *w;
+                }
+            }
+            Own::Digits => {
+                TextEntry::new(&mut self.padding, name).author_id("ecad.projectsettings.padding").width(SHORT_W).show(ui);
+                self.tag_example(ui);
+            }
+            Own::Dash => {
+                let r = Checkbox::new(&mut self.tag_dash, name).show(ui);
+                prim::author_id(&r, "ecad.project.props.tag_dash");
+            }
+            Own::Case => {
+                use ecad_model::naming::tag::Case;
+                let words = [tr!("settings.sheets.upper_case"), tr!("settings.sheets.as_typed")];
+                segments(ui, &mut self.tag_case, &[Case::Upper, Case::Typed], &words, "ecad.project.props.tag_case");
+            }
+            Own::TagLetters => self.prefix_rows(ui),
+            Own::LetterWords => self.letter_rows(ui),
+            Own::Provisional => {
+                let r = Checkbox::new(&mut self.provisional, tr!("settings.sheets.provisional_tags_until_finalise"))
+                    .show(ui)
+                    .on_hover_text(tr!("settings.sheets.new_devices_get_k_1_cables"));
+                prim::author_id(&r, "ecad.settings.provisional");
+            }
+            Own::PageStep => {
+                TextEntry::new(&mut self.step, name).author_id("ecad.projectprops.step").width(SHORT_W).show(ui);
+            }
+            Own::Pending => {
+                const PENDING: [PendingStyle; 3] = [PendingStyle::Star, PendingStyle::Draft, PendingStyle::Off];
+                segments(ui, &mut self.pending, &PENDING, &["D*", "E (draft)", tr!("agent.off")], "ecad.project.props.revision_pending");
+            }
+            Own::RevisionColumns => self.revision_columns(ui),
+            Own::Colours => {
+                for (word, shown, id) in [
+                    (ColourWords::Code2, tr!("settings.sheets.bn_bu_gn_ye"), "ecad.projectsettings.colours.code2"),
+                    (ColourWords::Code3, tr!("settings.sheets.brn_blu_grn_yel"), "ecad.projectsettings.colours.code3"),
+                    (ColourWords::Name, tr!("settings.sheets.brown_blue_green_yellow"), "ecad.projectsettings.colours.name"),
+                ] {
+                    radio(ui, &mut self.colour_style, word, shown, id);
+                }
+            }
+            Own::NumberBy | Own::LabelRule | Own::LabelMin => {
+                if let Some(w) = &mut self.labels {
+                    w.field(ui, own, name);
+                }
+            }
+            // Drawn by the page itself.
+            Own::TextTable
+            | Own::RevScheme
+            | Own::PageTypes
+            | Own::StripParts
+            | Own::StripSizes
+            | Own::PowerGroups
+            | Own::Wiring
+            | Own::Catalogue(_) => {}
+        }
     }
 
     /// The foot, `width` wide: the last refusal, then OK (writes what changed) and Cancel. Returns what was asked.
@@ -494,25 +545,6 @@ impl ProjectProps {
             }
         });
         out
-    }
-
-    /// Sheet and frame: the sheet size and grid.
-    fn sheet_rows(&mut self, ui: &mut egui::Ui, ro: bool) {
-        prim::caption(ui, tr!("settings.sheets.sheet_caption"));
-        ui.add_enabled_ui(!ro, |ui| {
-            prim::PropertyGrid::new().show(ui, |g| {
-                g.row(tr!("cables.list.size"), |ui| self.size_row(ui));
-                g.row(tr!("reports.detail.columns"), |ui| {
-                    TextEntry::new(&mut self.columns, tr!("reports.detail.columns")).author_id("ecad.projectprops.columns").width(SHORT_W).show(ui);
-                    Checkbox::new(&mut self.column_letters, tr!("settings.sheets.letters")).show(ui);
-                });
-                g.row(tr!("inspector.layout_tab.rows"), |ui| {
-                    TextEntry::new(&mut self.rows, tr!("inspector.layout_tab.rows")).author_id("ecad.projectprops.rows").width(SHORT_W).show(ui);
-                    Checkbox::new(&mut self.row_letters, tr!("settings.sheets.letters")).show(ui);
-                });
-            });
-        });
-        self.sheet_note(ui);
     }
 
     /// The paper size: a preset, or a width and height.
@@ -570,125 +602,38 @@ impl ProjectProps {
         ui.add_enabled_ui(!ro, |ui| TextEntry::new(v, label).author_id(&format!("ecad.projectprops.{key}")).show(ui)).inner
     }
 
-    /// References and contacts: how cross-references are written and where contact tables go.
-    fn reference_rows(&mut self, ui: &mut egui::Ui, ro: bool) {
-        prim::caption(ui, tr!("settings.sheets.references_caption"));
-        ui.add_enabled_ui(!ro, |ui| {
-            prim::PropertyGrid::new().show(ui, |g| {
-                g.row(tr!("settings.sheets.style"), |ui| {
-                    const STYLES: [ReferenceStyleWord; 3] = [ReferenceStyleWord::Zone, ReferenceStyleWord::ColumnRow, ReferenceStyleWord::Column];
-                    let mut k = STYLES.iter().position(|w| *w == self.style).unwrap_or(usize::MAX);
-                    if Segmented::new(&mut k, &["105/B3", "105-B-3", "/105.3"]).name("ecad.projectprops.style").show(ui).clicked.is_some()
-                        && let Some(w) = STYLES.get(k)
-                    {
-                        self.style = *w;
-                    }
-                });
-                // Where a coil's contact table goes unless the device says.
-                g.row(tr!("settings.sheets.contact_tables"), |ui| {
-                    use ecad_model::ContactMirror;
-                    use ecad_model::naming::words::Word;
-                    let mut k = ContactMirror::ALL.iter().position(|w| *w == self.mirror).unwrap_or(usize::MAX);
-                    // The words in the language shown.
-                    let words: Vec<&str> = ContactMirror::WORDS.iter().map(|w| crate::text::label(w)).collect();
-                    if Select::new(&mut k, &words, tr!("settings.sheets.contact_tables"))
-                        .author_id("ecad.projectprops.contact_mirror")
-                        .width(size::LABEL_COLUMN)
-                        .show(ui)
-                        .changed()
-                        && let Some(w) = ContactMirror::ALL.get(k)
-                    {
-                        self.mirror = *w;
-                    }
-                });
-            });
-        });
+    /// A tag written as the project writes it now.
+    fn tag_example(&self, ui: &mut egui::Ui) {
+        let padding = ecad_electrical::fields::tag_digits_or_default(&self.padding);
+        let style = ecad_model::naming::tag::Style { padding, dash: self.tag_dash, case: self.tag_case };
+        let example = ecad_model::naming::tag::normalise("k5", style).unwrap_or_default();
+        let words = tr!("settings.sheets.k5_is_written_example", example = example.to_string());
+        let r = control::read_text(ui, &words, Decor::default(), tr!("settings.sheets.example"));
+        prim::author_id(&r, "ecad.project.props.tag_example");
     }
 
-    /// How a tag is written: its digits, its case and a leading `-`, with an example.
-    pub(crate) fn tag_scheme_rows(&mut self, g: &mut prim::GridRows<'_>) {
-        g.row(tr!("settings.sheets.digits"), |ui| {
-            TextEntry::new(&mut self.padding, tr!("settings.sheets.digits")).author_id("ecad.projectsettings.padding").width(SHORT_W).show(ui)
-        });
-        // The leading - and the case, a writing rule.
-        g.row(tr!("settings.sheets.case"), |ui| {
-            use ecad_model::naming::tag::Case;
-            let mut k = usize::from(self.tag_case == Case::Typed);
-            if Segmented::new(&mut k, &[tr!("settings.sheets.upper_case"), tr!("settings.sheets.as_typed")])
-                .name("ecad.project.props.tag_case")
-                .show(ui)
-                .clicked
-                .is_some()
-            {
-                self.tag_case = if k == 1 { Case::Typed } else { Case::Upper };
+    /// The letter of each symbol.
+    fn prefix_rows(&mut self, ui: &mut egui::Ui) {
+        egui::Grid::new("ecad.projectsettings.prefixes").num_columns(4).spacing([space::S, 0.0]).show(ui, |ui| {
+            for (i, (k, v)) in self.prefixes.iter_mut().enumerate() {
+                // The symbol by its name, in the language shown, as the library shows it; its key is only the box's stable id, for tests.
+                let name: std::borrow::Cow<'_, str> = match ecad_electrical::symbols::catalogue::by_key(k) {
+                    Some(s) => crate::text::label(s.name).into(),
+                    // A busbar has no symbol.
+                    None if k == ecad_electrical::devices::commands::devices::BUSBAR_KEY => tr!("cmd.busbar").into(),
+                    None => k.as_str().into(),
+                };
+                let name = name.as_ref();
+                // A column of its own width, so a name wraps at words and not a letter a line.
+                ui.allocate_ui(egui::vec2(PREFIX_NAME_W, size::CONTROL), |ui| {
+                    ui.set_min_width(PREFIX_NAME_W);
+                    prim::body(ui, name, true);
+                });
+                TextEntry::new(v, name).author_id(&format!("ecad.projectsettings.prefix.{k}")).width(SHORT_W).show(ui);
+                if i % 2 == 1 {
+                    ui.end_row();
+                }
             }
-        });
-        g.row("", |ui| {
-            let r = Checkbox::new(&mut self.tag_dash, tr!("settings.sheets.leading_on_tags")).show(ui);
-            prim::author_id(&r, "ecad.project.props.tag_dash");
-            r
-        });
-        let case = self.tag_case;
-        let pad = ecad_electrical::fields::tag_digits_or_default(&self.padding);
-        let example =
-            ecad_model::naming::tag::normalise("k5", ecad_model::naming::tag::Style { padding: pad, dash: self.tag_dash, case }).unwrap_or_default();
-        g.row(tr!("settings.sheets.example"), |ui| {
-            let r = control::read_text(
-                ui,
-                &tr!("settings.sheets.k5_is_written_example", example = example.to_string()),
-                Decor::default(),
-                tr!("settings.sheets.example"),
-            );
-            prim::author_id(&r, "ecad.project.props.tag_example");
-            r
-        });
-    }
-
-    /// Tags and numbering: digits, case, leading -, prefixes, provisional tags and the page number step.
-    fn tag_rows(&mut self, ui: &mut egui::Ui, ro: bool) {
-        prim::caption(ui, tr!("settings.sheets.tags_caption"));
-        ui.add_enabled_ui(!ro, |ui| {
-            prim::PropertyGrid::new().show(ui, |g| {
-                g.row(tr!("settings.sheets.page_step"), |ui| {
-                    TextEntry::new(&mut self.step, tr!("settings.sheets.page_step")).author_id("ecad.projectprops.step").width(SHORT_W).show(ui)
-                });
-                self.tag_scheme_rows(g);
-            });
-            prim::property_row(ui, tr!("settings.sheets.prefixes"), |ui| {
-                egui::Grid::new("ecad.projectsettings.prefixes").num_columns(4).spacing([space::S, 0.0]).show(ui, |ui| {
-                    for (i, (k, v)) in self.prefixes.iter_mut().enumerate() {
-                        // The symbol by its name, in the language shown, as the library shows it; its key is only the box's stable id, for tests.
-                        let name: std::borrow::Cow<'_, str> = match ecad_electrical::symbols::catalogue::by_key(k) {
-                            Some(s) => crate::text::label(s.name).into(),
-                            // A busbar has no symbol.
-                            None if k == ecad_electrical::devices::commands::devices::BUSBAR_KEY => tr!("cmd.busbar").into(),
-                            None => k.as_str().into(),
-                        };
-                        let name = name.as_ref();
-                        // A column of its own width, so a name wraps at words and not a letter a line.
-                        ui.allocate_ui(egui::vec2(PREFIX_NAME_W, size::CONTROL), |ui| {
-                            ui.set_min_width(PREFIX_NAME_W);
-                            prim::body(ui, name, true);
-                        });
-                        TextEntry::new(v, name).author_id(&format!("ecad.projectsettings.prefix.{k}")).width(SHORT_W).show(ui);
-                        if i % 2 == 1 {
-                            ui.end_row();
-                        }
-                    }
-                });
-            });
-        });
-        ui.add_enabled_ui(!ro, |ui| {
-            prim::property_row(ui, tr!("settings.sheets.type_letters"), |ui| self.letter_rows(ui));
-        });
-        // Numbering.
-        ui.add_space(space::M);
-        prim::caption(ui, tr!("settings.sheets.numbering_caption"));
-        ui.add_enabled_ui(!ro, |ui| {
-            let r = Checkbox::new(&mut self.provisional, tr!("settings.sheets.provisional_tags_until_finalise"))
-                .show(ui)
-                .on_hover_text(tr!("settings.sheets.new_devices_get_k_1_cables"));
-            prim::author_id(&r, "ecad.settings.provisional");
         });
     }
 
@@ -709,89 +654,61 @@ impl ProjectProps {
         });
     }
 
-    /// Revisions: the current revision, the revision scheme, the pending mark and the revision columns.
-    fn revision_rows(&mut self, ui: &mut egui::Ui, ro: bool) {
-        prim::note(ui, &self.revision, Tone::Neutral);
-        ui.add_space(space::S);
-        crate::settings::rev_scheme::show(ui, &mut self.scheme, self.scheme_fixed.as_deref(), ro);
-        ui.add_space(space::M);
-        prim::caption(ui, tr!("settings.sheets.revisions_caption"));
-        ui.add_enabled_ui(!ro, |ui| {
-            prim::PropertyGrid::new().show(ui, |g| {
-                g.row(tr!("settings.sheets.pending_changes"), |ui| {
-                    const PENDING: [PendingStyle; 3] = [PendingStyle::Star, PendingStyle::Draft, PendingStyle::Off];
-                    let mut k = PENDING.iter().position(|w| *w == self.pending).unwrap_or(0);
-                    if Segmented::new(&mut k, &["D*", "E (draft)", tr!("agent.off")])
-                        .name("ecad.project.props.revision_pending")
-                        .show(ui)
-                        .clicked
-                        .is_some()
-                        && let Some(w) = PENDING.get(k)
-                    {
-                        self.pending = *w;
-                    }
-                });
-                g.row(tr!("reports.detail.columns"), |ui| {
-                    TextEntry::new(&mut self.rev_columns, tr!("reports.detail.columns"))
-                        .author_id("ecad.project.props.revision_columns")
-                        .width(FIELD_W)
-                        .show(ui)
-                        .on_hover_text(tr!("settings.sheets.field_header_width_e_g_rev"));
-                });
-                g.row(tr!("settings.sheets.page_columns"), |ui| {
-                    TextEntry::new(&mut self.page_columns, tr!("settings.sheets.page_columns"))
-                        .author_id("ecad.project.props.revision_page_columns")
-                        .width(FIELD_W)
-                        .show(ui)
-                        .on_hover_text(tr!("settings.sheets.page_columns_hint"));
-                });
-            });
-            let t = self.rev_columns.trim();
-            if !t.is_empty()
-                && let Err(e) = ecad_electrical::releases::revisions::parse_columns(t)
-            {
-                prim::note(ui, &e.to_string(), Tone::Error);
-            }
-            let t = self.page_columns.trim();
+    /// The columns of the revision tables, in the title block and on the revisions page.
+    fn revision_columns(&mut self, ui: &mut egui::Ui) {
+        let fields = [
+            (
+                &mut self.rev_columns,
+                tr!("inspector.page.title_block"),
+                tr!("settings.sheets.field_header_width_e_g_rev"),
+                "ecad.project.props.revision_columns",
+            ),
+            (
+                &mut self.page_columns,
+                tr!("settings.sheets.page_columns"),
+                tr!("settings.sheets.page_columns_hint"),
+                "ecad.project.props.revision_page_columns",
+            ),
+        ];
+        for (text, name, hint, id) in fields {
+            prim::body(ui, name, true);
+            TextEntry::new(text, name).author_id(id).width(FIELD_W).show(ui).on_hover_text(hint);
+            let t = text.trim();
             if !t.is_empty()
                 && t != ecad_electrical::releases::revisions::SAME
                 && let Err(e) = ecad_electrical::releases::revisions::parse_columns(t)
             {
                 prim::note(ui, &e.to_string(), Tone::Error);
             }
-        });
+        }
     }
+}
 
-    /// Wires and cables: how colours are written, the label height and which wires get a label.
-    fn wire_rows(&mut self, ui: &mut egui::Ui, ro: bool) {
-        prim::caption(ui, tr!("settings.sheets.wires_caption"));
-        ui.add_enabled_ui(!ro, |ui| {
-            prim::PropertyGrid::new().show(ui, |g| {
-                g.row(tr!("settings.sheets.colours"), |ui| {
-                    for (word, shown, name) in [
-                        (ColourWords::Code2, tr!("settings.sheets.bn_bu_gn_ye"), "ecad.projectsettings.colours.code2"),
-                        (ColourWords::Code3, tr!("settings.sheets.brn_blu_grn_yel"), "ecad.projectsettings.colours.code3"),
-                        (ColourWords::Name, tr!("settings.sheets.brown_blue_green_yellow"), "ecad.projectsettings.colours.name"),
-                    ] {
-                        let r = Radio::new(self.colour_style == word, shown).show(ui);
-                        prim::author_id(&r, name);
-                        if r.clicked() {
-                            self.colour_style = word;
-                        }
-                    }
-                });
-                g.row(tr!("settings.sheets.label_height"), |ui| {
-                    TextEntry::new(&mut self.label_height, tr!("settings.sheets.label_height"))
-                        .author_id("ecad.projectsettings.label_height")
-                        .number("mm")
-                        .width(SHORT_W * 1.5)
-                        .show(ui);
-                });
-            });
-            if let Some(w) = &mut self.labels {
-                w.show(ui);
-            }
-        });
+/// How many columns or rows a sheet has, and whether they are letters.
+fn grid_labels(ui: &mut egui::Ui, count: &mut String, letters: &mut bool, name: &str, id: &str) {
+    ui.horizontal(|ui| {
+        TextEntry::new(count, name).author_id(id).width(SHORT_W).show(ui);
+        ui.add_space(space::S);
+        Checkbox::new(letters, tr!("settings.sheets.letters")).show(ui);
+    });
+}
+
+/// One of a few words, side by side.
+fn segments<T: Copy + PartialEq>(ui: &mut egui::Ui, value: &mut T, of: &[T], words: &[&str], id: &str) {
+    let mut at = of.iter().position(|w| w == value).unwrap_or(usize::MAX);
+    if Segmented::new(&mut at, words).name(id).show(ui).clicked.is_some()
+        && let Some(w) = of.get(at)
+    {
+        *value = *w;
+    }
+}
+
+/// One of a few choices, one under the other.
+fn radio<T: Copy + PartialEq>(ui: &mut egui::Ui, value: &mut T, this: T, words: &str, id: &str) {
+    let r = Radio::new(*value == this, words).show(ui);
+    prim::author_id(&r, id);
+    if r.clicked() {
+        *value = this;
     }
 }
 
@@ -1212,56 +1129,28 @@ impl WireLabels {
         ecad_engine::commands::line::<Wiresettings>(&p).map(Some).map_err(AppError::from)
     }
 
-    /// Which wires get a label.
-    pub(crate) fn rule_row(&mut self, g: &mut prim::GridRows<'_>) {
-        g.row(tr!("settings.sheets.labels"), |ui| {
-            for (rule, shown, name) in [
-                (
-                    ecad_model::connectivity::wiring::LabelRule::Net,
-                    tr!("settings.sheets.one_per_net_per_page"),
-                    "ecad.projectsettings.label_rule.net",
-                ),
-                (ecad_model::connectivity::wiring::LabelRule::Each, tr!("settings.sheets.every_wire"), "ecad.projectsettings.label_rule.each"),
-            ] {
-                let r = Radio::new(self.rule == rule, shown).show(ui);
-                prim::author_id(&r, name);
-                if r.clicked() {
-                    self.rule = rule;
-                }
+    /// What sets the line `own`, called `name`.
+    fn field(&mut self, ui: &mut egui::Ui, own: Own, name: &str) {
+        use ecad_model::connectivity::wiring::LabelRule;
+        match own {
+            Own::NumberBy => {
+                radio(ui, &mut self.number_by, NumberBy::Net, tr!("settings.sheets.one_per_net"), "ecad.projectsettings.number_by.net");
+                radio(ui, &mut self.number_by, NumberBy::Conductor, tr!("settings.sheets.one_per_wire"), "ecad.projectsettings.number_by.conductor");
             }
-        });
-    }
-
-    /// What one wire number counts.
-    pub(crate) fn number_row(&mut self, g: &mut prim::GridRows<'_>) {
-        g.row(tr!("settings.sheets.wire_numbers"), |ui| {
-            for (by, shown, name) in [
-                (NumberBy::Net, tr!("settings.sheets.one_per_net"), "ecad.projectsettings.number_by.net"),
-                (NumberBy::Conductor, tr!("settings.sheets.one_per_wire"), "ecad.projectsettings.number_by.conductor"),
-            ] {
-                let r = Radio::new(self.number_by == by, shown).show(ui);
-                prim::author_id(&r, name);
-                if r.clicked() {
-                    self.number_by = by;
-                }
+            Own::LabelRule => {
+                radio(ui, &mut self.rule, LabelRule::Net, tr!("settings.sheets.one_per_net_per_page"), "ecad.projectsettings.label_rule.net");
+                radio(ui, &mut self.rule, LabelRule::Each, tr!("settings.sheets.every_wire"), "ecad.projectsettings.label_rule.each");
             }
-        });
-    }
-
-    fn show(&mut self, ui: &mut egui::Ui) {
-        prim::PropertyGrid::new().show(ui, |g| {
-            self.rule_row(g);
-            let each = self.rule == ecad_model::connectivity::wiring::LabelRule::Each;
-            g.row(tr!("settings.sheets.shortest_wire"), |ui| {
-                ui.add_enabled_ui(each, |ui| {
-                    TextEntry::new(&mut self.min_length, tr!("settings.sheets.shortest_wire"))
+            // Only where every wire has a label.
+            _ => {
+                ui.add_enabled_ui(self.rule == LabelRule::Each, |ui| {
+                    TextEntry::new(&mut self.min_length, name)
                         .author_id("ecad.projectsettings.label_min_length")
                         .number("mm")
                         .width(SHORT_W * 1.5)
                         .show(ui);
                 });
-            });
-            self.number_row(g);
-        });
+            }
+        }
     }
 }

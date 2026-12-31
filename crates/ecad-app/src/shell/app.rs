@@ -222,7 +222,7 @@ pub struct App {
     pub publish: publish::Publish,
     /// What the inspector's property rows show and ask for.
     pub props: crate::settings::sheets::Shared,
-    /// Settings, a place you visit (its section, the Standards screen, the inspector's rows).
+    /// Settings, a place you visit (its section, the Standard page, the inspector's rows).
     pub settings: Box<settings::Settings>,
     /// Live agent access (preference, listener, bridge sessions, the session shown).
     pub agent: agent::Agent,
@@ -459,7 +459,7 @@ pub struct Dialogs {
     pub(crate) notice: Option<String>,
     /// The last error shown, for a report of a problem, and the window that makes one, when open.
     pub(crate) last_error: Option<crate::shell::report_problem::LastError>,
-    pub report: Option<crate::shell::report_problem::ReportProblem>,
+    pub report: Option<Box<crate::shell::report_problem::ReportProblem>>,
     /// The question before a command that changes a lot at once, while it is open.
     pub(crate) sure: Option<crate::shell::sure::Question>,
     /// The page name box (Rename Page), when open.
@@ -924,7 +924,8 @@ impl App {
         self.preview_window(ui.ctx());
         self.symbol_search(ui.ctx());
         self.open_asked_address(ui.ctx());
-        if std::mem::take(&mut self.command.focus_drawing) {
+        // In Settings the field that Tab went to keeps the keyboard: a value written there ran a command.
+        if std::mem::take(&mut self.command.focus_drawing) && !self.shell.settings_open {
             // Keys go to the command line when no text field has the keyboard.
             ui.ctx().memory_mut(|m| {
                 if let Some(id) = m.focused() {

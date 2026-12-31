@@ -58,6 +58,7 @@ pub mod pages;
 pub mod panel;
 pub mod plc;
 pub mod pointer;
+pub mod problem_report;
 pub mod project;
 pub mod properties;
 pub mod recents;

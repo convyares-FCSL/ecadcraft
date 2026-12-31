@@ -237,87 +237,76 @@ fn entry(view: &mut StripDefaultsView, ui: &mut egui::Ui, id: &str, current: &st
     (on && typed != current.trim()).then_some(typed)
 }
 
-/// Draw the strip defaults cards (Settings ▸ Terminals and connectors).
-pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
+/// The parts bought for each terminal type.
+pub(crate) fn parts(t: &mut App, ui: &mut egui::Ui) {
     let Some(snap) = read(t) else { return };
     let on = t.project_open() && !t.header().read_only;
     let view = &mut t.settings.strip_defaults;
     let mut todo = None;
     let s = ecad_widgets::SHELL;
-    let note = |ui: &mut egui::Ui, text: &str| {
-        ui.label(egui::RichText::new(text).small().color(ecad_widgets::color(s.text_3)));
-    };
-    sizes(view, ui, &snap, on, &mut todo);
-    ui.add_space(space::L);
-    crate::settings::card(
-        ui,
-        tr!("settings.strip_defaults.strip_parts"),
-        |ui| note(ui, tr!("settings.strip_defaults.strip_parts_note")),
-        |ui| {
-            let consumable = tr!("workspace.detail.consumable");
-            // Each column is as wide as its heading or its entry. The text entries share what room is left, and where there
-            // is too little they give up what they have over their headings.
-            let heading = |ui: &egui::Ui, text: &str| {
-                let font = egui::TextStyle::Small.resolve(ui.style());
-                ui.painter().layout_no_wrap(text.to_string(), font, egui::Color32::PLACEHOLDER).size().x
-            };
-            let mut fields = FIELDS.map(|(f, w)| (f, w, field_name(&snap.names, f)));
-            let mut room = ui.available_width() - ITEM_W - heading(ui, consumable) - space::M * (FIELDS.len() + 1) as f32;
-            let mut spare = 0.0;
-            let is_text = |f: PartField| !matches!(f, PartField::Qty | PartField::PackSize);
-            for (f, w, name) in &mut fields {
-                let least = heading(ui, name);
-                *w = w.max(least);
-                room -= *w;
-                spare += if is_text(*f) { *w - least } else { 0.0 };
+    ui.scope(|ui| {
+        let consumable = tr!("workspace.detail.consumable");
+        // Each column is as wide as its heading or its entry. The text entries share what room is left, and where there
+        // is too little they give up what they have over their headings.
+        let heading = |ui: &egui::Ui, text: &str| {
+            let font = egui::TextStyle::Small.resolve(ui.style());
+            ui.painter().layout_no_wrap(text.to_string(), font, egui::Color32::PLACEHOLDER).size().x
+        };
+        let mut fields = FIELDS.map(|(f, w)| (f, w, field_name(&snap.names, f)));
+        let mut room = ui.available_width() - ITEM_W - heading(ui, consumable) - space::M * (FIELDS.len() + 1) as f32 - space::S;
+        let mut spare = 0.0;
+        let is_text = |f: PartField| !matches!(f, PartField::Qty | PartField::PackSize);
+        for (f, w, name) in &mut fields {
+            let least = heading(ui, name);
+            *w = w.max(least);
+            room -= *w;
+            spare += if is_text(*f) { *w - least } else { 0.0 };
+        }
+        let given_up = if spare > 0.0 { (-room / spare).clamp(0.0, 1.0) } else { 0.0 };
+        for (_, w, name) in fields.iter_mut().filter(|(f, ..)| is_text(*f)) {
+            *w += (room / 5.0).clamp(0.0, GROWS) - (*w - heading(ui, name)) * given_up;
+        }
+        egui::Grid::new("ecad.strip_defaults.parts").num_columns(2 + FIELDS.len()).spacing([space::M, space::S]).show(ui, |ui| {
+            ui.allocate_exact_size(egui::vec2(ITEM_W, 0.0), egui::Sense::hover());
+            let small = |text: String| egui::RichText::new(text).small().color(ecad_widgets::color(s.text_2));
+            for (_, _, name) in &fields {
+                ui.add(egui::Label::new(small(name.clone())).extend());
             }
-            let given_up = if spare > 0.0 { (-room / spare).clamp(0.0, 1.0) } else { 0.0 };
-            for (_, w, name) in fields.iter_mut().filter(|(f, ..)| is_text(*f)) {
-                *w += (room / 5.0).clamp(0.0, GROWS) - (*w - heading(ui, name)) * given_up;
-            }
-            egui::Grid::new("ecad.strip_defaults.parts").num_columns(2 + FIELDS.len()).spacing([space::M, space::S]).show(ui, |ui| {
-                ui.allocate_exact_size(egui::vec2(ITEM_W, 0.0), egui::Sense::hover());
-                let small = |text: String| egui::RichText::new(text).small().color(ecad_widgets::color(s.text_2));
-                for (_, _, name) in &fields {
-                    ui.add(egui::Label::new(small(name.clone())).extend());
+            ui.add(egui::Label::new(small(consumable.to_string())).extend());
+            ui.end_row();
+            for (slot, line) in &snap.rows {
+                let Some(item) = item_word(slot) else { continue };
+                let name = slot_name(slot);
+                item_cell(ui, &name);
+                for (f, w, field) in &fields {
+                    let (f, w) = (*f, *w);
+                    let id = format!("{PART}.{item}.{}", f.word());
+                    let label = format!("{name}: {field}");
+                    if let Some(v) = entry(view, ui, &id, &field_of(line, f), &label, field, w, on) {
+                        todo = Some((id, Do::Part(slot.clone(), f, v)));
+                    }
                 }
-                ui.add(egui::Label::new(small(consumable.to_string())).extend());
+                let id = format!("{PART}.{item}.consumable");
+                let mut used_up = line.on_bom == Some(OnBom::Consumables);
+                let r = ui.add_enabled_ui(on, |ui| Checkbox::new(&mut used_up, "").show(ui)).inner;
+                r.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, on, used_up, format!("{name}: {consumable}")));
+                author_id(&r, &id);
+                if r.on_hover_text(tr!("workspace.detail.consumable_group")).changed() {
+                    let v = if used_up { OnBom::Consumables.word() } else { "" };
+                    todo = Some((id, Do::Part(slot.clone(), PartField::OnBom, v.to_string())));
+                }
                 ui.end_row();
-                for (slot, line) in &snap.rows {
-                    let Some(item) = item_word(slot) else { continue };
-                    let name = slot_name(slot);
-                    item_cell(ui, &name);
-                    for (f, w, field) in &fields {
-                        let (f, w) = (*f, *w);
-                        let id = format!("{PART}.{item}.{}", f.word());
-                        let label = format!("{name}: {field}");
-                        if let Some(v) = entry(view, ui, &id, &field_of(line, f), &label, field, w, on) {
-                            todo = Some((id, Do::Part(slot.clone(), f, v)));
-                        }
-                    }
-                    let id = format!("{PART}.{item}.consumable");
-                    let mut used_up = line.on_bom == Some(OnBom::Consumables);
-                    let r = ui.add_enabled_ui(on, |ui| Checkbox::new(&mut used_up, "").show(ui)).inner;
-                    r.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, on, used_up, format!("{name}: {consumable}")));
-                    author_id(&r, &id);
-                    if r.on_hover_text(tr!("workspace.detail.consumable_group")).changed() {
-                        let v = if used_up { OnBom::Consumables.word() } else { "" };
-                        todo = Some((id, Do::Part(slot.clone(), PartField::OnBom, v.to_string())));
-                    }
-                    ui.end_row();
-                }
-            });
-            ui.add_space(space::M);
-            addresses(view, ui, &snap, on, &mut todo);
-            if let Some((_, why)) = view.error.as_ref().filter(|(k, _)| k.starts_with(PART)) {
-                ui.label(egui::RichText::new(why.as_str()).small().color(ecad_widgets::color(s.error)));
             }
-            if !on {
-                ui.label(egui::RichText::new(tr!("inspector.checks_tab.the_project_is_read_only")).small().weak());
-            }
-        },
-    );
-    ui.add_space(space::XL);
+        });
+        ui.add_space(space::M);
+        addresses(view, ui, &snap, on, &mut todo);
+        if let Some((_, why)) = view.error.as_ref().filter(|(k, _)| k.starts_with(PART)) {
+            ui.label(egui::RichText::new(why.as_str()).small().color(ecad_widgets::color(s.error)));
+        }
+        if !on {
+            ui.label(egui::RichText::new(tr!("inspector.checks_tab.the_project_is_read_only")).small().weak());
+        }
+    });
     let Some((id, todo)) = todo else { return };
     write(t, id, todo);
 }
@@ -361,47 +350,45 @@ fn addresses(view: &mut StripDefaultsView, ui: &mut egui::Ui, snap: &Snapshot, o
 }
 
 /// The jumper bar length and markers per card a strip without its own takes.
-fn sizes(view: &mut StripDefaultsView, ui: &mut egui::Ui, snap: &Snapshot, on: bool, todo: &mut Option<(String, Do)>) {
+pub(crate) fn sizes(t: &mut App, ui: &mut egui::Ui) {
+    let Some(snap) = read(t) else { return };
+    let on = t.writable();
+    let view = &mut t.settings.strip_defaults;
+    let mut todo = None;
     let s = ecad_widgets::SHELL;
-    let note = |ui: &mut egui::Ui, text: &str| {
-        ui.label(egui::RichText::new(text).small().color(ecad_widgets::color(s.text_3)));
-    };
     let default_bar = ecad_electrical::terminal_strips::accessories::DEFAULT_BAR.to_string();
-    crate::settings::card(
-        ui,
-        tr!("settings.strip_defaults.bars_and_markers"),
-        |ui| note(ui, tr!("settings.strip_defaults.bars_and_markers_note")),
-        |ui| {
-            egui::Grid::new("ecad.strip_defaults.sizes").num_columns(2).spacing([space::M, space::S]).show(ui, |ui| {
-                for (size, label, unit, now, hint) in [
-                    (
-                        Size::BarLength,
-                        tr!("settings.strip_defaults.bar_length"),
-                        tr!("settings.strip_defaults.positions"),
-                        snap.bar,
-                        default_bar.as_str(),
-                    ),
-                    (Size::MarkerCard, tr!("settings.strip_defaults.marker_card"), "", snap.card, tr!("settings.strip_defaults.not_set")),
-                ] {
-                    ui.label(egui::RichText::new(label).color(ecad_widgets::color(s.text_2)));
-                    ui.horizontal(|ui| {
-                        let id = format!("{SIZE}.{}", size.word());
-                        let current = now.map(|n| n.to_string()).unwrap_or_default();
-                        if let Some(v) = entry(view, ui, &id, &current, label, hint, SIZE_W, on) {
-                            *todo = Some((id, Do::Size(size, v)));
-                        }
-                        if !unit.is_empty() {
-                            ui.label(egui::RichText::new(unit).color(ecad_widgets::color(s.text_2)));
-                        }
-                    });
-                    ui.end_row();
-                }
-            });
-            if let Some((_, why)) = view.error.as_ref().filter(|(k, _)| k.starts_with(SIZE)) {
-                ui.label(egui::RichText::new(why.as_str()).small().color(ecad_widgets::color(s.error)));
+    ui.scope(|ui| {
+        egui::Grid::new("ecad.strip_defaults.sizes").num_columns(2).spacing([space::M, space::S]).show(ui, |ui| {
+            for (size, label, unit, now, hint) in [
+                (
+                    Size::BarLength,
+                    tr!("settings.strip_defaults.bar_length"),
+                    tr!("settings.strip_defaults.positions"),
+                    snap.bar,
+                    default_bar.as_str(),
+                ),
+                (Size::MarkerCard, tr!("settings.strip_defaults.marker_card"), "", snap.card, tr!("settings.strip_defaults.not_set")),
+            ] {
+                ui.label(egui::RichText::new(label).color(ecad_widgets::color(s.text_2)));
+                ui.horizontal(|ui| {
+                    let id = format!("{SIZE}.{}", size.word());
+                    let current = now.map(|n| n.to_string()).unwrap_or_default();
+                    if let Some(v) = entry(view, ui, &id, &current, label, hint, SIZE_W, on) {
+                        todo = Some((id, Do::Size(size, v)));
+                    }
+                    if !unit.is_empty() {
+                        ui.label(egui::RichText::new(unit).color(ecad_widgets::color(s.text_2)));
+                    }
+                });
+                ui.end_row();
             }
-        },
-    );
+        });
+        if let Some((_, why)) = view.error.as_ref().filter(|(k, _)| k.starts_with(SIZE)) {
+            ui.label(egui::RichText::new(why.as_str()).small().color(ecad_widgets::color(s.error)));
+        }
+    });
+    let Some((id, todo)) = todo else { return };
+    write(t, id, todo);
 }
 
 /// Run what an entry asked for: one `strippart` or `strip` on the project; its typing is dropped unless refused.

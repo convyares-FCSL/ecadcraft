@@ -186,7 +186,7 @@ lies in that margin is missing.
 Each sheet is printed on the paper of its size, landscape or portrait, so one PDF may mix sizes. A custom size is
 printed fitted on the smallest ISO A paper that holds it, and the result says so.
 
-A book of any size is one PDF. To split it, set **Sheets in one PDF** in **Settings ▸ Sheet and frame**
+A book of any size is one PDF. To split it, set **Sheets in one PDF** in **Settings ▸ Lists and release**
 (`print.sheets_per_file`): a longer book is then written as volumes, `name.pdf`, `name-2.pdf`, …, breaking between pages
 where possible. A reference to a page in another volume is plain text; the page number it prints still tells you where
 to look.
