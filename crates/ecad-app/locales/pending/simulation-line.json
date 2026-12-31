@@ -212,7 +212,7 @@
     "simulation.need.too_much": "Zu viel Strom",
     "simulation.need.too_much_how": "Last wegnehmen oder Bemessungsstrom prüfen, dann zum Zurücksetzen anklicken",
     "simulation.need.trips_soon": "Löst aus, wenn das anhält",
-    "simulation.need.short_how": "Suchen, was seine Leitungen verbindet, dann zum Zurücksetzen anklicken",
+    "simulation.need.short_how": "Suchen, was seine Linien verbindet, dann zum Zurücksetzen anklicken",
     "simulation.need.reset": "Zum Zurücksetzen anklicken",
     "simulation.need.mend": "Ursache suchen, dann Alles beheben drücken",
     "simulation.need.unfed": "Nichts speist {lines}",
