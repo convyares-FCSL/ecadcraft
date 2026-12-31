@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use ecad_solidcraft_plugin::facing::Side;
+use ecad_solidcraft_plugin::facing::{Side, turned};
 use ecad_solidcraft_plugin::list::Lists;
 use ecad_solidcraft_plugin::panels::Shown;
 use ecad_solidcraft_plugin::{Error, Host, execute};
@@ -26,8 +26,8 @@ pub(crate) struct Cabinet {
     pub(crate) stand: Stand,
     /// The design at each checkpoint of the run.
     back: Vec<Stand>,
-    /// The cut-outs made: the body, the middle in the design, the axis they go along, and the diameter or the width and height.
-    holes: Vec<(String, [f64; 3], usize, Value)>,
+    /// The cut-outs made: the body, the middle in the design, the axis they go along and that of their width, and the diameter or the width and height.
+    holes: Vec<(String, [f64; 3], [usize; 2], Value)>,
     /// The directions that are right and up on the view that is on the sheet.
     looks: [[f64; 3]; 2],
     /// The bodies on the view that is on the sheet, each with its front.
@@ -59,6 +59,16 @@ fn as_seen(corners: &Corners, looks: &[[f64; 3]; 2]) -> ([f64; 2], [f64; 2]) {
     (of(f64::min), of(f64::max))
 }
 
+fn axis_of(way: [f64; 3]) -> usize {
+    way.iter().position(|v| *v != 0.0).unwrap()
+}
+
+/// The width and height of a cut-out of `shape`, whose width is along the axis `wide`, as seen with `looks` to the right and up.
+fn rect(shape: &Value, wide: usize, looks: &[[f64; 3]; 2]) -> [f64; 2] {
+    let [w, h] = [0, 1].map(|k| shape[k].as_f64().unwrap());
+    if looks[0][wide] == 0.0 { [h, w] } else { [w, h] }
+}
+
 /// The axis one looks along with `looks` to the right and up.
 fn along(looks: &[[f64; 3]; 2]) -> usize {
     (0..3).find(|k| looks.iter().all(|l| l[*k] == 0.0)).unwrap()
@@ -85,7 +95,7 @@ impl Cabinet {
             let at = [0, 1].map(|k| c["at"][k].as_f64().unwrap());
             let (middle, _) = on_side(&x, side, at, [0.0; 2], [0.0; 2]);
             let [right, up, _] = side.axes();
-            (body, middle, along(&[right, up]), shape.clone())
+            (body, middle, [along(&[right, up]), axis_of(right)], shape.clone())
         };
         Cabinet { holes: x["cut_outs"].as_array().unwrap().iter().map(hole).collect(), ..Cabinet::holding(assigned(&text)) }
     }
@@ -96,7 +106,7 @@ impl Cabinet {
     }
 
     /// Run `export` as SolidCraft runs it: the plugin's files appear when it succeeds, and a failed run is undone.
-    fn export_with(&mut self, params: Value) -> Result<Value, Error> {
+    pub(crate) fn export_with(&mut self, params: Value) -> Result<Value, Error> {
         let before = self.stand.clone();
         (self.back, self.views, self.cut) = (vec![], 0, vec![]);
         let r = execute(self, "export", &params.to_string()).map(|r| serde_json::from_str(&r).unwrap());
@@ -116,7 +126,7 @@ impl Cabinet {
         self.export_with(json!({})).unwrap_or_else(|e| panic!("{e}"))
     }
 
-    fn text(&self) -> String {
+    pub(crate) fn text(&self) -> String {
         String::from_utf8(self.stand.disk[&format!("{FOLDER}/+CP1.panel-drawing.json")].clone()).unwrap()
     }
 
@@ -142,7 +152,16 @@ impl Cabinet {
         self.stand.components.push(copy);
     }
 
-    fn turned(&mut self, path: &Value, matrix: &Value) {
+    /// Turn the whole cabinet by `by`, three columns made of axes.
+    pub(crate) fn turn(&mut self, by: [[f64; 3]; 3]) {
+        self.stand.turn(by);
+        for (_, at, axes, _) in &mut self.holes {
+            let way = |axis: usize| [0, 1, 2].map(|k| if k == axis { 1.0 } else { 0.0 });
+            (*at, *axes) = (turned(&by, *at), axes.map(|axis| axis_of(turned(&by, way(axis)))));
+        }
+    }
+
+    pub(crate) fn turned(&mut self, path: &Value, matrix: &Value) {
         let occurrence = path.as_array().unwrap().last().unwrap();
         let holder = self.stand.components.iter().find(|c| c.placements.iter().any(|(id, _)| *occurrence == *id)).unwrap();
         let of = |c: &&Component| c.id == holder.id || c.parent == holder.id;
@@ -189,13 +208,13 @@ impl Cabinet {
                 edges.push(json!({"length": size[k], "start": start, "mid": mid, "end": stop}));
             }
         }
-        for (_, at, axis, _) in self.holes.iter().filter(|h| h.0 == body) {
+        for (_, at, [axis, _], _) in self.holes.iter().filter(|h| h.0 == body) {
             let mut centre = *at;
             centre[*axis] = middle[*axis];
             faces.push(json!({"surface_type": "cylinder", "area": 1.0, "centroid": centre}));
         }
         if self.is_shaped(body) {
-            faces.push(json!({"surface_type": "cylinder", "area": 100.0, "centroid": middle, "cylinder": {"radius": size[0] / 2.0 - 2.0}}));
+            faces.push(json!({"surface_type": "cylinder", "area": 100.0, "centroid": middle, "cylinder": {"radius": size.iter().copied().fold(f64::INFINITY, f64::min) / 2.0 - 2.0}}));
         }
         (json!({"faces": faces}), json!({"edges": edges}))
     }
@@ -212,12 +231,12 @@ impl Cabinet {
                 let (x, z, r) = ((lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0, (hi[0] - lo[0]) / 2.0 - 2.0);
                 d += &format!("M{}A{r} {r} 0 0 1 {}A{r} {r} 0 0 1 {}", at(x + r, z), at(x - r, z), at(x + r, z));
             }
-            for (_, middle, _, shape) in self.holes.iter().filter(|h| h.0 == *name && h.2 == along(&self.looks)) {
+            for (_, middle, [_, wide], shape) in self.holes.iter().filter(|h| h.0 == *name && h.2[0] == along(&self.looks)) {
                 let [x, z] = &self.looks.map(|l| dot(*middle, l));
                 if let Some(r) = shape.as_f64().map(|d| d / 2.0) {
                     d += &format!("M{}A{r} {r} 0 0 1 {}A{r} {r} 0 0 1 {}", at(x + r, *z), at(x - r, *z), at(x + r, *z));
                 } else {
-                    let [w, h] = [0, 1].map(|k| shape[k].as_f64().unwrap() / 2.0);
+                    let [w, h] = rect(shape, *wide, &self.looks).map(|v| v / 2.0);
                     d += &format!("M{}L{}L{}L{}Z", at(x - w, z - h), at(x + w, z - h), at(x + w, z + h), at(x - w, z + h));
                 }
             }
@@ -230,9 +249,9 @@ impl Cabinet {
         let boxes: Vec<([f64; 2], [f64; 2])> = bodies.iter().map(|b| as_seen(&self.corners(b), &looks)).collect();
         let lo = [0, 1].map(|k| boxes.iter().map(|b| b.0[k]).fold(f64::INFINITY, f64::min));
         let hi = [0, 1].map(|k| boxes.iter().map(|b| b.1[k]).fold(f64::NEG_INFINITY, f64::max));
-        let holes: Vec<([f64; 2], &Value)> = (self.holes.iter())
-            .filter(|h| bodies.contains(&h.0) && h.2 == along(&looks))
-            .map(|(_, middle, _, shape)| (looks.map(|l| dot(*middle, l)), shape))
+        let holes: Vec<([f64; 2], usize, &Value)> = (self.holes.iter())
+            .filter(|h| bodies.contains(&h.0) && h.2[0] == along(&looks))
+            .map(|(_, middle, [_, wide], shape)| (looks.map(|l| dot(*middle, l)), *wide, shape))
             .collect();
         let pixel = (hi[1] - lo[1]) / rows as f64;
         let columns = ((hi[0] - lo[0]) / pixel).ceil() as usize;
@@ -240,9 +259,12 @@ impl Cabinet {
             .map(|r| {
                 let z = hi[1] - (r as f64 + 0.5) * pixel;
                 let open = |x: f64| {
-                    holes.iter().any(|(at, shape)| match shape.as_f64() {
+                    holes.iter().any(|(at, wide, shape)| match shape.as_f64() {
                         Some(d) => (x - at[0]).hypot(z - at[1]) < d / 2.0,
-                        None => (x - at[0]).abs() < shape[0].as_f64().unwrap() / 2.0 && (z - at[1]).abs() < shape[1].as_f64().unwrap() / 2.0,
+                        None => {
+                            let [w, h] = rect(shape, *wide, &looks);
+                            (x - at[0]).abs() < w / 2.0 && (z - at[1]).abs() < h / 2.0
+                        }
                     })
                 };
                 let filled = |c: usize| {
@@ -279,6 +301,7 @@ impl Host for Cabinet {
                 self.stand.staged = now.staged;
                 self.stand.disk = now.disk;
                 self.stand.calls = now.calls;
+                self.stand.selection.clear();
                 self.shown.clear();
                 json!({})
             }
@@ -429,6 +452,12 @@ impl Host for Cabinet {
     fn remembered(&mut self) -> Result<Option<Value>, Error> {
         self.stand.remembered()
     }
+    fn keep_known_view(&mut self, value: &Value) -> Result<(), Error> {
+        self.stand.keep_known_view(value)
+    }
+    fn known_view(&mut self) -> Result<Option<Value>, Error> {
+        self.stand.known_view()
+    }
     fn keep_seats(&mut self, seats: &Value) -> Result<(), Error> {
         self.stand.keep_seats(seats)
     }
@@ -455,7 +484,7 @@ fn view<'a>(file: &'a Value, of: &Value) -> &'a Value {
 }
 
 /// A cabinet with two models of one shape on the plate, one of them turned, and a pushbutton on the door.
-fn cabinet() -> Cabinet {
+pub(crate) fn cabinet() -> Cabinet {
     let mut c = Cabinet::of(with_devices(vec![
         plate_device(1, [100.0, 600.0], SIZE, 0, true),
         plate_device(2, [300.0, 300.0], SIZE, 0, false),
@@ -574,31 +603,6 @@ fn an_export_stops_at_a_rail_trunking_or_fitted_plate_with_no_body_and_names_it(
         }
         c.export();
     }
-}
-
-#[test]
-fn a_cabinet_that_does_not_face_the_front_is_refused_with_how_to_turn_it() {
-    let refused = |c: &mut Cabinet| c.export_with(json!({})).unwrap_err().to_string();
-    let turns = [(1, "to the right", "90° clockwise"), (2, "to the back", "180°"), (3, "to the left", "90° anticlockwise")];
-    for (quarters, looks, how) in turns {
-        let mut c = cabinet();
-        c.stand.turn_all(quarters);
-        let e = refused(&mut c);
-        assert!(e.contains(&format!("the door looks {looks}")) && e.contains(how) && e.contains("Set as Front"), "{e}");
-        assert!(c.stand.disk.is_empty(), "nothing is written");
-        // Turned as it says, it is exported.
-        c.stand.turn_all(4 - quarters);
-        c.export();
-    }
-    let mut c = cabinet();
-    c.stand.turn(|[x, y, z]| [x, z, -y]);
-    assert!(refused(&mut c).contains("the door looks up"));
-    // With no door in 3D nobody can say which way it looks, so both reasons are named.
-    let mut c = cabinet();
-    c.stand.turn_all(1);
-    c.stand.delete_component("Door");
-    let e = refused(&mut c);
-    assert!(e.contains("assign the right part") && e.contains("turn the whole cabinet"), "{e}");
 }
 
 #[test]

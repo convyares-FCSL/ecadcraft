@@ -344,9 +344,9 @@ so what ECAD shows stays as it was. Export again.
 **No mounting plate, or a door that stands open.** Places are measured from the plate: with none assigned nothing is exported, and the message says to assign it.
 What is on a wall is measured from the enclosure, and what is on a door from the door, which must lie flat in the front or stand open on its hinges.
 
-**The cabinet must face SolidCraft's Front view**, as it is in a new design. When its door looks another way, **Export**, **Auto locate** and **Make box** do nothing and say so: `the door looks to the right and not to the front …`. Select the whole
-cabinet and turn it with **Move**, in the tab **Assemble**, as the message says. SolidCraft's **Set as Front** is not enough: it turns the view and not the cabinet. Best turn it before you assign, as a device's turn is counted from how it stood then. For a
-device that stands turned and was assigned before, press **Assign/Unassign** twice afterwards. With no door assigned, a cabinet turned half round is not noticed.
+**SolidCraft's Front view has to show the front of the cabinet.** The cabinet may stand any way round in the design, or lie: only tell SolidCraft which side is which. Look straight at the door, open the menu of the axes in the corner of the view and choose
+**Set as Front**. When the top of the cabinet is not up, look straight at it and choose **Set as Top**. Then press **Import/Refresh**. A new design needs neither when the cabinet faces the Front view already. When the mounting plate does not lie across the front,
+**Export**, **Auto locate** and **Make box** do nothing and say so. A Front that is wrong by half a turn is not noticed, and left and right are then the wrong way round: **Set as Front** puts it right.
 
 ## Update from 3D
 

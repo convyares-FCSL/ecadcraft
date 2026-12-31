@@ -19,7 +19,7 @@
 //!   the door as an outline unless it says `detailed`.
 //! - The rails and trunking are what the components assigned as them hold (`rails`). Each gets an id worked out from the enclosure's id and its
 //!   own place in the design's list, so it is the same at every export and a copy has another.
-//! - Without a mounting plate assigned nothing can be measured, and nothing is exported. Nor is it of a cabinet that does not look to the front
+//! - Without a mounting plate assigned nothing can be measured, and nothing is exported. Nor is it when the plate does not lie flat across the design's Front
 //!   (`front`), or when rails, trunking or a fitted plate have no body: they are named.
 //! - The design is only read, and drawn from between a checkpoint and its restore (`studio`). New views are kept in it as one undo step;
 //!   with none, it is not changed.
@@ -171,7 +171,7 @@ pub(crate) fn export(host: &mut dyn Host, params: &Value) -> Result<Value, Error
     host.progress(0.0, "Measuring the design");
     let mut design = design::read(host, panel["enclosure"].as_str().unwrap_or_default(), &Locations::of(&document))?;
     check_bodies(&panel, &design.built)?;
-    if let Some(why) = front::turned_away(&design.built) {
+    if let Some(why) = front::misfit(&design.built) {
         return Err(Error::Unsupported(format!("nothing was exported, as {why}. Then press Export again")));
     }
     let opened = open_door(host, &design)?;
@@ -482,12 +482,9 @@ impl Exporting<'_> {
     fn find(&mut self) -> Result<Placed, Error> {
         let stood = stood::stand(self.panel, &self.design.built);
         if self.sheets.plate.block().is_none() {
-            return Err(Error::Unsupported(if self.design.built.iter().any(|c| c.role == Role::Plate && !c.bodies.is_empty()) {
-                "the part assigned as Mounting plate does not lie flat across the front, and every place is measured from it: assign the right part, or turn the whole cabinet with Move so that SolidCraft's view Front shows its door"
-                    .into()
-            } else {
-                "the mounting plate is not assigned, and every place is measured from it: select it in 3D, click Mounting plate in Devices and press Assign/Unassign".into()
-            }));
+            return Err(Error::Unsupported(
+                "the mounting plate is not assigned, and every place is measured from it: select it in 3D, click Mounting plate in Devices and press Assign/Unassign".into(),
+            ));
         }
         if let Sheet::Unknown(why) = &self.sheets.door {
             return Err(Error::Unsupported(format!("{why}, so nothing can be measured from it: assign the right part as Door")));

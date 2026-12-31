@@ -26,7 +26,7 @@ const HINGE_MM: f64 = 150.0;
 /// A door open by less than this, in radians, is shut.
 const SHUT: f64 = 0.0005;
 
-/// A door that stands open, in the design's x and y.
+/// A door that stands open, in the cabinet's x and y.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Open {
     /// Its hinges, and the angle in radians that shuts it.
@@ -84,13 +84,14 @@ pub(crate) fn open(host: &mut dyn Host, door: &Built, enclosure: Option<&Block>,
     let unsure = |why: &str| if looks_shut { Ok(None) } else { Err(shut_it(why)) };
     let largest = door.bodies.iter().max_by(|a, b| a.counted.area.total_cmp(&b.counted.area));
     let Some(body) = largest.filter(|b| b.counted.is_readable()) else { return unsure("cannot be read") };
+    let frame = host.frame();
     let faces: Faces = parsed(host, "model.faces", &body.counted.name)?;
-    let flat = faces.faces.iter().filter_map(|f| Some((f.area, f.plane_normal?))).max_by(|a, b| a.0.total_cmp(&b.0));
+    let flat = faces.faces.iter().filter_map(|f| Some((f.area, frame.to_cabinet(f.plane_normal?)))).max_by(|a, b| a.0.total_cmp(&b.0));
     let Some((_, [x, y, _])) = flat.filter(|(_, n)| n[2].abs() < 1e-3) else { return unsure("does not stand upright") };
     let edges: Edges = parsed(host, "model.edges", &body.counted.name)?;
     let (along, across) = ([-y, x], [x, y]);
     let (mut long, mut thick) = ([f64::INFINITY, f64::NEG_INFINITY], [f64::INFINITY, f64::NEG_INFINITY]);
-    for p in edges.edges.iter().flat_map(|e| [e.start, e.end]).flatten() {
+    for p in edges.edges.iter().flat_map(|e| [e.start, e.end]).flatten().map(|p| frame.to_cabinet(p)) {
         for (range, way) in [(&mut long, along), (&mut thick, across)] {
             let v = dot([p[0], p[1]], way);
             *range = [range[0].min(v), range[1].max(v)];

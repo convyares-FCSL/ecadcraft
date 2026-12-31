@@ -38,6 +38,8 @@
       "drawing.view.base",
       "drawing.export",
       "view.apply",
+      "view.save",
+      "view.list",
       "browser.visibility",
       "document.inspect",
       "note.add",

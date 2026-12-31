@@ -72,7 +72,7 @@ struct Device<'a> {
 
 /// A rail as the joint takes it.
 struct Track {
-    /// The axes of the design along it and across it.
+    /// The axes of the cabinet along it and across it.
     along: usize,
     across: usize,
     /// The place of its front, and the way out of it: -1 towards the front of the cabinet, 1 for one behind the door.
@@ -90,7 +90,7 @@ impl Track {
         Track { along, across, front, out, block }
     }
 
-    /// How far a device seated by `seat` goes in height and in depth to sit here, towards the axes of the design.
+    /// How far a device seated by `seat` goes in height and in depth to sit here, towards the axes of the cabinet.
     fn off(&self, seat: &Flat, level: f64, how: &Seat) -> [f64; 2] {
         [self.block.centre()[self.across] + how.height - level, self.front + self.out * how.depth - seat.middle[1]]
     }
@@ -120,7 +120,7 @@ impl Track {
 struct Pick {
     body: String,
     face: Option<u64>,
-    /// Where it was clicked.
+    /// Where it was clicked, in the design.
     point: Option<[f64; 3]>,
 }
 
@@ -388,7 +388,7 @@ pub(crate) fn present(host: &mut dyn Host, values: &Value) -> Result<Value, Erro
     })
 }
 
-/// The values the form opens again with: those of `params`, with the picks on `d` moved by `moved` with it, as SolidCraft takes no pick that is off
+/// The values the form opens again with: those of `params`, with the picks on `d` moved by `moved`, in the design, with it, as SolidCraft takes no pick that is off
 /// its face.
 fn once_more(params: &Value, d: &Device, how: &Seat, moved: [f64; 3]) -> Value {
     let mut again = params.clone();
@@ -462,7 +462,8 @@ pub(crate) fn put_on_rail(host: &mut dyn Host, params: &Value) -> Result<Value, 
     }
     let limits = [size / 2.0, length - size / 2.0];
     let now = d.block.centre()[track.along] - from;
-    let asked = rail.and_then(|p| p.point).map_or(now, |p| p[track.along] - from);
+    // What a person picked is a place in the design.
+    let asked = rail.and_then(|p| p.point).map_or(now, |p| host.frame().to_cabinet(p)[track.along] - from);
     let value = asked.clamp(limits[0], limits[1]);
     let [up, back] = track.off(&face, level, &how);
     if let Some(r) = stands.filter(|r| r.run.horizontal == to.run.horizontal && r.run.side == to.run.side) {
@@ -532,7 +533,7 @@ pub(crate) fn put_on_rail(host: &mut dyn Host, params: &Value) -> Result<Value, 
     if params["keep_open"] == true {
         // With no window there is no form and SolidCraft ends the run here, in words of its own to which it adds this.
         host.note("`keep_open` opens the form again for a person at the window: leave it out");
-        host.open_form("put-on-rail", &once_more(params, &d, &how, moved))?;
+        host.open_form("put-on-rail", &once_more(params, &d, &how, host.frame().to_design(moved)))?;
     }
 
     let mut words = format!("{name}: {}.", told(moved, track.out));

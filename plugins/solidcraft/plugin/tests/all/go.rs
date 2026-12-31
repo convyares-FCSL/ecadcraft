@@ -45,8 +45,10 @@ fn a_click_shows_a_part_behind_the_door_from_the_front_and_says_what_it_hid() {
     assert_eq!(h.said.last(), Some(&words));
     let (last, view) = h.calls.iter().rfind(|(c, _)| c.starts_with("view.")).unwrap();
     let (camera, (lo, hi)) = (&view["camera"], h.corners("-K1"));
-    assert_eq!((last.as_str(), &camera["yaw"], &camera["pitch"]), ("view.apply", &json!(0.0), &json!(0.0)));
+    assert_eq!((last.as_str(), &camera["up"], &camera["fov"]), ("view.apply", &json!([0.0, 0.0, 1.0]), &json!(0.0)));
     assert_eq!([&camera["target"][0], &camera["target"][2]], [&json!((lo[0] + hi[0]) / 2.0), &json!((lo[2] + hi[2]) / 2.0)]);
+    let from = |k: usize| camera["eye"][k].as_f64().unwrap() - camera["target"][k].as_f64().unwrap();
+    assert!(from(0) == 0.0 && from(1) < 0.0 && from(2) == 0.0, "{camera}");
     // A sheet that is open lies over the design.
     assert!(h.calls.iter().any(|(c, _)| c == "drawing.close"));
 }
