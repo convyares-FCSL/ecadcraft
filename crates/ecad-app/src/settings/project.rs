@@ -1,8 +1,8 @@
 //! Settings ▸ Project: the project's details, its functions and locations, and its logo. Each box is written when it is left
 //! ([`crate::settings::leave`]).
 //!
-//! Project info shows a picture of the title block with the project's fields lit where they print
-//! ([`crate::title_blocks::picture`]), a box for each of them, the default function and location, and the free properties.
+//! The details come first: a box for each, the default function and location, and the free properties. Below them is a
+//! picture of the title block with those fields lit where they print ([`crate::title_blocks::picture`]).
 //! The logo is chosen from the project's images and set at once (`projectlogo`).
 
 use ecad_text_macros::tr;
@@ -95,31 +95,6 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
     let gap = space::XL;
     crate::settings::in_rect(ui, body, "settings.project.body", |ui| {
         egui::ScrollArea::vertical().id_salt("settings.project.scroll").auto_shrink([false, false]).show(ui, |ui| {
-            let caption = picture.caption();
-            card(
-                ui,
-                tr!("inspector.page.title_block"),
-                |ui| {
-                    let b = ui.add(ecad_widgets::prim::Button::new(tr!("settings.project.edit_title_block")).small());
-                    ecad_widgets::prim::author_id(&b, EDIT_BLOCK);
-                    edit_block = b.clicked();
-                    if let Some(caption) = &caption {
-                        ui.label(grey(caption));
-                    }
-                },
-                |ui| {
-                    picture.show(ui, &d.fields);
-                    ui.add_space(space::XS);
-                    ui.label(small(tr!("settings.project.lit_where_it_prints")));
-                    ui.add_space(space::S);
-                    let label = tr!("title_blocks.canvas.logo");
-                    row(ui, label, |ui| {
-                        ui.add_enabled_ui(!ro, |ui| Select::new(&mut logo, &logo_names, label).author_id(LOGO).show(ui));
-                    });
-                    ui.add(egui::Label::new(small(tr!("settings.project.logo_note"))).wrap());
-                },
-            );
-            ui.add_space(space::L);
             ui.spacing_mut().item_spacing.x = gap;
             ui.columns(2, |sides| {
                 let [left, right] = sides else { return };
@@ -171,11 +146,19 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
                                     let (key_name, value_name) =
                                         (format!("ecad.projectprops.other.{i}.key"), format!("ecad.projectprops.other.{i}.value"));
                                     ui.add_enabled_ui(!ro, |ui| {
-                                        TextEntry::new(k, tr!("history.panel.name")).author_id(&key_name).width(key_w).show(ui)
+                                        TextEntry::new(k, tr!("history.panel.name"))
+                                            .author_id(&key_name)
+                                            .id(egui::Id::unique(&key_name))
+                                            .width(key_w)
+                                            .show(ui)
                                     });
                                     let w = (ui.available_width() - REMOVE_WIDTH).max(OTHER_VALUE_MIN);
                                     ui.add_enabled_ui(!ro, |ui| {
-                                        TextEntry::new(v, tr!("settings.sheets.value")).author_id(&value_name).width(w).show(ui)
+                                        TextEntry::new(v, tr!("settings.sheets.value"))
+                                            .author_id(&value_name)
+                                            .id(egui::Id::unique(&value_name))
+                                            .width(w)
+                                            .show(ui)
                                     });
                                     if !ro && ui.small_button("×").on_hover_text(tr!("cables.editor.remove")).clicked() {
                                         remove = Some(i);
@@ -202,7 +185,7 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
                             let v = d.fields.entry(k.to_string()).or_default();
                             row(ui, label, |ui| {
                                 let id = format!("ecad.projectprops.{k}");
-                                ui.add_enabled_ui(!ro, |ui| TextEntry::new(v, label).author_id(&id).show(ui));
+                                ui.add_enabled_ui(!ro, |ui| TextEntry::new(v, label).author_id(&id).id(egui::Id::unique(&id)).show(ui));
                             });
                             refusal(ui, d, &Part::Field(k.to_string()));
                         }
@@ -228,6 +211,32 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
                     },
                 );
             });
+            ui.spacing_mut().item_spacing.x = space::S;
+            ui.add_space(space::L);
+            let caption = picture.caption();
+            card(
+                ui,
+                tr!("inspector.page.title_block"),
+                |ui| {
+                    let b = ui.add(ecad_widgets::prim::Button::new(tr!("settings.project.edit_title_block")).small());
+                    ecad_widgets::prim::author_id(&b, EDIT_BLOCK);
+                    edit_block = b.clicked();
+                    if let Some(caption) = &caption {
+                        ui.label(grey(caption));
+                    }
+                },
+                |ui| {
+                    picture.show(ui, &d.fields);
+                    ui.add_space(space::XS);
+                    ui.label(small(tr!("settings.project.lit_where_it_prints")));
+                    ui.add_space(space::S);
+                    let label = tr!("title_blocks.canvas.logo");
+                    row(ui, label, |ui| {
+                        ui.add_enabled_ui(!ro, |ui| Select::new(&mut logo, &logo_names, label).author_id(LOGO).show(ui));
+                    });
+                    ui.add(egui::Label::new(small(tr!("settings.project.logo_note"))).wrap());
+                },
+            );
         });
     });
     if to_structure {

@@ -22,8 +22,8 @@ To see the chain: open **Settings ▸ Standard** (**File ▸ Settings**, or clic
 standard's name in the bottom bar). The list shows each setting, its value, a badge
 for where the value comes from (Built-in, Standard, Project, Page, Object, Symbol) and its key.
 Search, group, or show only **Overridden** rows. Select a row to see its chain with the level
-**In use** marked. Type a **Project value**: before anything is written a line says what will
-change. **Apply** writes it as one undoable step; **Reset** removes the project's value.
+**In use** marked. The list is read only: a double-click, Enter or **Set it in …** at the right opens the place
+where the default is set.
 
 Typed: `defaults {}` lists every default, its value and where it comes from
 (`defaults {"group":"Text"}` for one group); `setdefault {"key":"symbol.coil.prefix","value":"Q"}`

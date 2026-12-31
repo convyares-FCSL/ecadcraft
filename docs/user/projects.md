@@ -269,8 +269,8 @@ Its list has two halves, and each setting is on one page:
 
 | This project, saved in its file | What it holds |
 | --- | --- |
-| **Project** | Project title, project number, drawing number, customer, site, company and status, the default function and location, other properties, the logo, a picture of the title block of the page shown ([Title blocks](pages.md#title-blocks)) and the list of functions and locations ([Locations](locations.md)) |
-| **Standard** | The standard the project starts from, the [drawing language](pages.md#drawing-language) and the full list of defaults ([Styles](styles.md)) |
+| **Project** | Project title, project number, drawing number, customer, site, company and status, the default function and location, other properties and the way to the functions and locations ([Locations](locations.md)); below them a picture of the title block of the page shown ([Title blocks](pages.md#title-blocks)) and the logo |
+| **Standard** | The standard the project starts from, the [drawing language](pages.md#drawing-language) and the full list of defaults, read only: each opens the place where it is set ([Styles](styles.md)) |
 | **Sheets** | Frame, paper, columns and rows, references and contact tables, page types and the cover ([Pages](pages.md)) |
 | **Text and tags** | How texts look, how tags are written and the letter of each kind of device ([Devices](devices.md#tag-settings)) |
 | **Wires and cables** | Colours, labels and numbers, and what cables print ([Wires](wires.md#wire-settings)) |
@@ -319,7 +319,7 @@ By keyboard: Up and Down move through the list, Enter opens a page.
   page while the pointer is over the list, the arrows still move the selection a row at a time, and a selection or search
   that lands on another page turns to it, as does a row you go to from elsewhere. **Scroll** shows one scrolling column. It applies to every list; printed pages
   are not affected.
-- **Settings ▸ Standard**: pick a default and the right side shows it as Properties does: its name, what it
+- **Settings ▸ Standard**: pick a default in the list and the right side shows it as Properties does: its name, what it
   is, and where its value comes from, level by level.
 - **Settings ▸ Drawing** has **Join in line** and **Up to**: how far a symbol you place looks
   for free connection points to be wired to ([Wires](wires.md)). **Ask after a cable is drawn** there turns the questions of
