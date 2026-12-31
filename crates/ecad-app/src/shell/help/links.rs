@@ -151,7 +151,6 @@ mod tests {
         "publish",
         "reports",
         "labels",
-        "releases",
         "projects",
     ];
 
