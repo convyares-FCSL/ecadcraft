@@ -310,6 +310,8 @@ pub struct Settings {
     pub(crate) title_block: crate::title_blocks::picture::Picture,
     /// Checks' field table.
     pub checks: checks::ChecksView,
+    /// The key whose row Keys turns to: what the search found.
+    pub(crate) key_row: Option<&'static str>,
     /// User fields' names being typed.
     pub user_fields: user_fields::UserFieldsView,
 }
@@ -501,7 +503,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui) {
             Section::Drawing => drawing::show(t, ui),
             Section::Folders => projects::show(t, ui),
             Section::Agent => agent::show(t, ui),
-            Section::Keys => later::shortcuts(ui),
+            Section::Keys => later::shortcuts(ui, &mut t.settings.key_row),
         };
         in_rect(ui, body, "ecad.settings.body", |ui| {
             if matches!(sec, Section::Standard | Section::Project | Section::Checks) || page::is_page(sec) {

@@ -26,6 +26,7 @@ use ecad_text_macros::tr;
 use ecad_widgets::tokens::{space, ui_type};
 use eframe::egui::{self, Rect, pos2};
 
+use crate::settings::search::Row as Go;
 use crate::shell::app::App;
 use crate::shell::bar;
 
@@ -145,6 +146,8 @@ pub struct ChecksView {
     pub snapshot: Option<Snapshot>,
     /// Each field's Shown as text being typed, from the snapshot it was read at.
     names: BTreeMap<FieldId, String>,
+    /// The row to turn to, its switch under the keyboard: what the search of Settings found.
+    go: Option<Go>,
     /// Apply company defaults asked, waiting for its confirm.
     pub confirming: bool,
     pub error: Option<String>,
@@ -159,9 +162,23 @@ impl Default for ChecksView {
             find: String::new(),
             snapshot: None,
             names: BTreeMap::new(),
+            go: None,
             confirming: false,
             error: None,
         }
+    }
+}
+
+impl ChecksView {
+    /// Show `row`, with nothing filtered out.
+    pub(crate) fn go_to(&mut self, row: Go) {
+        self.picked = match row {
+            Go::Check(k) => Picked::Checks(k.group()),
+            Go::Field(f) => Picked::Fields(f.object()),
+            Go::Key(_) => return,
+        };
+        (self.filter, self.at_standard, self.go) = (Filter::All, false, Some(row));
+        self.find.clear();
     }
 }
 
@@ -474,9 +491,15 @@ fn checks_table(t: &mut App, ui: &mut egui::Ui, snap: &Snapshot, group: CheckGro
         });
         // A list of its own for each group, so another group opens at its first page.
         let id = egui::Id::unique((CHECKS, crate::text::label(group.label()), find.is_empty()));
-        ecad_widgets::paging::list(ui, id, checks.len(), ROW_H, None, |ui, i| {
+        let go = t.settings.checks.go;
+        let jump = go.and_then(|go| checks.iter().position(|(k, _)| Go::Check(*k) == go));
+        ecad_widgets::paging::list(ui, id, checks.len(), ROW_H, jump, |ui, i| {
             if let Some((k, label)) = checks.get(i) {
-                ui.horizontal(|ui| check_row(ui, snap, (*k, label), &widths, at_standard, writable, todo));
+                let sw = ui.horizontal(|ui| check_row(ui, snap, (*k, label), &widths, at_standard, writable, todo)).inner;
+                if go == Some(Go::Check(*k)) {
+                    sw.request_focus();
+                    t.settings.checks.go = None;
+                }
             }
         });
     });
@@ -503,7 +526,9 @@ fn cell<R>(ui: &mut egui::Ui, w: f32, add: impl FnOnce(&mut egui::Ui) -> R) -> R
 
 /// One check's row: its switch, its words, how serious it is, which level says so, and Reset where that level is the
 /// one being changed.
-fn check_row(ui: &mut egui::Ui, snap: &Snapshot, (k, label): (CheckKind, &str), w: &Widths, at_standard: bool, writable: bool, todo: &mut Vec<Do>) {
+fn check_row(
+    ui: &mut egui::Ui, snap: &Snapshot, (k, label): (CheckKind, &str), w: &Widths, at_standard: bool, writable: bool, todo: &mut Vec<Do>,
+) -> egui::Response {
     use ecad_electrical::checks::Severity;
     let s = ecad_widgets::SHELL;
     let (on, from) = snap.check(k, at_standard);
@@ -535,6 +560,7 @@ fn check_row(ui: &mut egui::Ui, snap: &Snapshot, (k, label): (CheckKind, &str), 
         let state = if *own { tr!("settings.checks.on") } else { tr!("settings.checks.off") };
         ui.label(egui::RichText::new(tr!("settings.checks.project_over", state = state)).small().color(ecad_widgets::color(s.text_3)));
     }
+    sw
 }
 
 fn table(t: &mut App, ui: &mut egui::Ui, snap: &Snapshot, object: Object, writable: bool, todo: &mut Vec<Do>) {
@@ -585,6 +611,11 @@ fn table(t: &mut App, ui: &mut egui::Ui, snap: &Snapshot, object: Object, writab
             let name = format!("{} {}", tr!("settings.checks.required"), label);
             let sw = crate::settings::pages::switch(ui, r.row.required, writable, &name);
             ecad_widgets::prim::author_id(&sw, &format!("ecad.settings.checks.required.{word}"));
+            if t.settings.checks.go == Some(Go::Field(r.field)) {
+                sw.request_focus();
+                sw.scroll_to_me(None);
+                t.settings.checks.go = None;
+            }
             if sw.clicked() {
                 todo.push(Do::Required(r.field, !r.row.required));
             }

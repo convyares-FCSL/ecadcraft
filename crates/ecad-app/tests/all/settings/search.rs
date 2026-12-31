@@ -75,3 +75,43 @@ fn the_search_finds_every_setting() {
     let v = &h.state().settings.standards;
     assert_eq!(v.cats[v.catalogue].0.catalogue.catalogue, ecad_model::StyleCatalogue::RatingTable, "its table is open");
 }
+
+/// Each check, each field that can be required and each key is found by its own words, and what is chosen stands under the
+/// keyboard on its page, whatever was picked or filtered there.
+#[test]
+fn checks_fields_and_keys_are_found_and_gone_to() {
+    use ecad_model::objects::checks::CheckKind;
+    use ecad_model::objects::fields::FieldId;
+    use search::Row;
+    let row = |words: &str, row: Row| search::find(words).into_iter().find(|f| f.row == Some(row));
+    for k in CheckKind::ALL {
+        assert!(row(&ecad_app::checks::kind_words(k), Row::Check(k)).is_some(), "{k:?}");
+    }
+    for f in FieldId::ALL.into_iter().filter(|f| f.user_no().is_none()) {
+        assert!(row(ecad_app::text::label(f.label()), Row::Field(f)).is_some(), "{f:?}");
+    }
+    for e in ecad_app::shell::keymap::TABLE {
+        assert!(row(&e.name(), Row::Key(e.id)).is_some(), "{}", e.id);
+    }
+    let (_tmp, mut h, _) = demo();
+    let last = *CheckKind::ALL.last().unwrap();
+    let field = FieldId::ALL.into_iter().find(|f| f.word() == "part.supplier_part_no").unwrap();
+    let key = ecad_app::shell::keymap::TABLE.iter().rfind(|e| e.rebindable).unwrap().id;
+    for (row, section, id) in [
+        (Row::Check(last), Section::Checks, format!("ecad.settings.checks.on.{}", last.name())),
+        (Row::Field(field), Section::Checks, "ecad.settings.checks.required.part.supplier_part_no".to_string()),
+        (Row::Key(key), Section::Keys, format!("ecad.settings.keys.change.{key}")),
+    ] {
+        h.state_mut().settings.checks.find = "zzz".into();
+        let words = match row {
+            Row::Check(k) => ecad_app::checks::kind_words(k),
+            Row::Field(f) => ecad_app::text::label(f.label()).to_string(),
+            Row::Key(id) => ecad_app::shell::keymap::TABLE.iter().find(|e| e.id == id).unwrap().name(),
+        };
+        let found = search::find(&words).into_iter().find(|f| f.row == Some(row)).unwrap();
+        h.state_mut().open_found(found);
+        h.run_steps(5);
+        assert_eq!(h.state().settings.section, section);
+        assert_eq!(crate::common::focused(&h).as_deref(), Some(id.as_str()));
+    }
+}

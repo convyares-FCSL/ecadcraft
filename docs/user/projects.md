@@ -303,8 +303,9 @@ By keyboard: Up and Down move through the list, Enter opens a page.
   what a letter stands for, parts, load groups, and the page types, styles and types you made. A revision scheme that is fixed stays too.
 - **Fine measures** are at the foot of a page, folded under **More** and **Sizes**. A table of styles opens from its line
   ([Styles](styles.md#style-catalogues)).
-- **Search settings**, at the top of the list, finds a setting by its name, what it changes or its key. A click, or Enter for the first, opens its page
-  at that line; a default is ready to type in.
+- **Search settings**, at the top of the list, finds a setting by its name, what it changes or its key; also each check, each field that can be
+  required, and each key by what it does or what you press. A click, or Enter for the first, opens its page at that line, ready to type in
+  or to switch.
 - What is set where it is used is not in the list: the watermark, the print date and which clouds print are in **Publish**, and the potentials and
   wire types in **Wiring**. The symbol sources are in **Library ▸ Symbols**.
 - On **Project**, **People and approval** is folded until it is clicked: nothing in it works yet.
