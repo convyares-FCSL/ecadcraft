@@ -52,6 +52,7 @@ pub mod keymap;
 pub(crate) mod keys;
 pub mod layout;
 pub mod left;
+pub mod making;
 pub(crate) mod name_box;
 pub mod pick;
 pub mod placing;
