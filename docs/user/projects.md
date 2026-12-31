@@ -277,9 +277,9 @@ Its list has two halves, and each setting is on one page:
 | **Text and tags** | How texts look, how tags are written and the letter of each kind of device ([Devices](devices.md#tag-settings)) |
 | **Wires and cables** | Tabs for wires, their numbers, their labels, cables, cable types and gland types ([Wires](wires.md#wire-settings)) |
 | **Terminals and connectors** | What strips, their parts, their pages and connectors take unless one sets its own, and the connector types, a tab each ([Terminal strips](terminal-strips.md#accessories)) |
-| **PLC** | Slots, channels and addresses ([PLC](plc.md)) |
-| **Panel and power** | Enclosures, heat, the current a wire may carry and volt drop ([Power](power.md)) |
-| **Lists and release** | Revisions and dates, the parts list, report tables and what a print starts with ([Releases](releases.md)) |
+| **PLC** | Tabs for slots, channels, addresses and PLC part types ([PLC](plc.md)) |
+| **Panel and power** | Tabs for the panel layout, power and heat, the current a wire may carry and volt drop, rating tables and the heat an enclosure loses ([Power](power.md)) |
+| **Lists and release** | Tabs for revisions, the parts list, part types, report tables, and dates and what a print starts with ([Releases](releases.md)) |
 | **Checks** | Which checks run, and the [required fields](checks.md#required-fields) |
 | **Your own fields** | The names of the [user fields](properties.md#user-fields) |
 

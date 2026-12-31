@@ -55,9 +55,9 @@ Each table of styles is on the page of **Settings** its subject has, on a tab wi
 | **Text and tags** | **Text styles** under **More** of **Texts**, **Location box styles** under **More** of **How tags are written** |
 | **Wires and cables** | **Cable types** and **Gland types**, a tab each |
 | **Terminals and connectors** | **Connector types**, a tab (saved from the [connector builder](connectors.md#a-type-of-your-own); renamed and deleted here, changed by saving again) |
-| **PLC** | **PLC part types** |
-| **Panel and power** | **Rating tables**, **Heat an enclosure loses** (the W/m²K entries [Power](power.md) uses for an enclosure; empty until you add one: type its name, then **New heat-transfer entry**, then its W/m²K and source) |
-| **Lists and release** | **Part types of your own** |
+| **PLC** | **PLC part types**, a tab |
+| **Panel and power** | A tab each: **Rating tables**, **Heat an enclosure loses** (the W/m²K entries [Power](power.md) uses for an enclosure; empty until you add one: type its name, then **New heat-transfer entry**, then its W/m²K and source) |
+| **Lists and release** | **Part types of your own**, a tab |
 
 [Wire types](wires.md#the-wire-types-table) are in **Wiring ▸ Wire types**.
 
@@ -340,7 +340,7 @@ every page prints as it always has.
 | Page of Settings | What you set |
 | --- | --- |
 | **Sheets ▸ Frames** and **Sheets ▸ Cover**, under **Sizes** | The built-in title block's rows and columns, its Rev box and how many revisions it lists; the cover's lines, symbols, logo and text sizes |
-| **Lists and release**, under **Sizes** | The rows, heading and line weight of report tables |
+| **Lists and release ▸ Reports** | The rows, heading and line weight of report tables |
 | **Terminals and connectors ▸ Strip pages**, under **Sizes** | A strip page's column width, body, leads and margins, the space between jumper bars and between cable bars, and the box of a cable |
 | **Wires and cables ▸ Wires**, under **More** | The line weight of a whole cable and of a busbar, and the diameter of a junction's dot |
 

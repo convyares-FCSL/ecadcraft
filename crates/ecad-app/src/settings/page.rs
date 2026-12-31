@@ -424,6 +424,8 @@ impl PageView {
             small(ui, line.what());
             ui.add_space(space::S);
             self.controls(t, ui, line, todo);
+        } else if group && self.headed_by_first(line) {
+            self.group_of_first(t, ui, line, todo);
         } else if group {
             group_heading(ui, line.name(), line.what());
             self.controls(t, ui, line, todo);
@@ -432,6 +434,23 @@ impl PageView {
         }
         ui.add_space(space::S);
         hairline(ui);
+    }
+
+    /// Whether the first default of the group `line` has the group's own name.
+    fn headed_by_first(&self, line: &Line) -> bool {
+        let first = line.own.is_none().then(|| line.keys.first()).flatten();
+        first.and_then(|k| ecad_drawing_style::REGISTRY.find(k)).is_some_and(|e| short_name(crate::text::label(e.label)) == line.name())
+    }
+
+    /// A group whose first default has its name: the name stands once, with that default's value beside it.
+    fn group_of_first(&mut self, t: &mut App, ui: &mut egui::Ui, line: &'static Line, todo: &mut Option<Do>) {
+        let defaults: Vec<&'static Entry> = line.keys.iter().filter_map(|k| ecad_drawing_style::REGISTRY.find(k)).collect();
+        let Some((first, rest)) = defaults.split_first() else { return };
+        framed(ui, line.name(), line.what(), |ui| self.default(t, ui, line, first, false, todo));
+        ui.add_space(space::S);
+        for e in rest {
+            self.default(t, ui, line, e, true, todo);
+        }
     }
 
     /// What sets the line.

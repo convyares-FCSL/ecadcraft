@@ -160,7 +160,7 @@ fn terminals_sets_the_projects_strip_defaults() {
     use ecad_app::settings::strip_defaults::{PART, ROW, SIZE};
     use ecad_model::objects::devices::StripPart;
     let (_dir, mut h) = demo("strips");
-    crate::settings::leaving::open_own(&mut h, lines::Own::StripParts);
+    crate::common::open_own(&mut h, lines::Own::StripParts);
     let sizes = lines::of(Section::Terminals).find(|l| l.own == Some(lines::Own::StripSizes)).unwrap();
     let manufacturer = format!("{PART}.end_stop.manufacturer");
     let pe_order = format!("{PART}.terminal_block_pe.supplier_part_no");
@@ -412,7 +412,7 @@ fn pictures_of_the_tabs() {
         h.set_size(eframe::egui::vec2(wide, high));
         for theme in ["dark", "light"] {
             h.state_mut().theme_command(&format!("ui.theme {theme}"));
-            crate::settings::leaving::open_own(&mut h, lines::Own::StripParts);
+            crate::common::open_own(&mut h, lines::Own::StripParts);
             crate::common::save_shot(&h, &deltas, &format!("strip-parts-{wide}-{theme}.png"));
             crate::common::click_key(&mut h, "ecad.strip_defaults.row.terminal_block");
             h.run_steps(4);

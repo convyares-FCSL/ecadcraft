@@ -1,15 +1,24 @@
 {
   "en": {
+    "settings.line.current_and_volt_drop": "Current and volt drop",
+    "settings.line.power_and_heat": "Power and heat",
+    "settings.line.printing": "Printing",
     "settings.line.strip_pages": "Strip pages",
     "settings.line.strip_parts.what": "The part each terminal type and accessory is bought as, for every strip that has none of its own. Pick a row to fill it in.",
     "settings.strip_defaults.no_part": "None"
   },
   "fr": {
+    "settings.line.current_and_volt_drop": "Courant et chute de tension",
+    "settings.line.power_and_heat": "Puissance et chaleur",
+    "settings.line.printing": "Impression",
     "settings.line.strip_pages": "Pages des borniers",
     "settings.line.strip_parts.what": "La pièce achetée pour chaque type de borne et chaque accessoire, pour tout bornier sans pièce à lui. Choisissez une ligne pour la remplir.",
     "settings.strip_defaults.no_part": "Aucune"
   },
   "de": {
+    "settings.line.current_and_volt_drop": "Strom und Spannungsfall",
+    "settings.line.power_and_heat": "Leistung und Wärme",
+    "settings.line.printing": "Druck",
     "settings.line.strip_pages": "Klemmleistenseiten",
     "settings.line.strip_parts.what": "Das Teil, das für jeden Klemmentyp und jedes Zubehör gekauft wird, für jede Klemmleiste ohne eigenes. Eine Zeile wählen, um sie auszufüllen.",
     "settings.strip_defaults.no_part": "Keines"

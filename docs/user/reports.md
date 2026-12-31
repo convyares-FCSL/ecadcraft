@@ -80,7 +80,7 @@ Enclosures, rails and trunking with no manufacturer part number yet add up by ma
   whole project together).
 - **Columns ▾** adds **Supplier Part No**, **Datasheet** and **Link** ([web addresses](devices.md#datasheet-and-link)), **Rating ▸** (one column per rating field, such as Rated
   current), and, by location, **Lines under devices** (each device's part lines under it, marked
-  `↳`). These choices are project defaults, also in Settings ▸ Lists and release.
+  `↳`). These choices are project defaults, also in Settings ▸ Lists and release ▸ Parts list.
 - A supplier part number or rating is shown only when every device in the row has the same one. When
   they differ (another value, or none), the cell shows `?` and its flag says which devices have
   which value.
@@ -98,7 +98,7 @@ always counted; **Order qty**, beside it, is the second: `3 packs of 5`.
 | **Wires** | **Left out** or **Listed, in metres** | Left out |
 
 They are kept in the project. With **Keep as the company's defaults** ticked they go to the company standard, and every project on
-that standard starts from them. They are also in Settings ▸ Lists and release (`bom.cables`, `bom.wires`).
+that standard starts from them. They are also in Settings ▸ Lists and release ▸ Parts list (`bom.cables`, `bom.wires`).
 
 #### Each, by the metre or by the pack
 
@@ -272,7 +272,7 @@ one there is: with many cuts of mixed lengths it can ask for a piece more than t
 
 - **By location**, each location buys its own pieces. **By part**, the cuts of every location are taken from the same pieces, so
   the total can be lower.
-- **A saw cut's loss** is not counted unless somebody types one: Settings ▸ Lists and release ▸ **Lost at each saw cut**
+- **A saw cut's loss** is not counted unless somebody types one: Settings ▸ Lists and release ▸ Parts list ▸ **Lost at each saw cut**
   (`bom.saw_cut`, 0 mm built in). It is then taken off a piece for each further cut from it.
 - **A cut longer than the stock length** cannot be made in one piece, and ECAD never joins two. The BOM buys the pieces that
   cover it, used for nothing else, and Checks lists it: **Cut longer than its stock length** (`cut-too-long`).

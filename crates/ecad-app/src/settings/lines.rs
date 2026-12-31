@@ -208,6 +208,23 @@ const STRIP_PARTS: &str = "settings.strip_defaults.strip_parts";
 const STRIP_PAGES: &str = "settings.line.strip_pages";
 const CONNECTORS: &str = "library.browser.connectors";
 const CONNECTOR_TYPES: &str = "connectors.saved.plural";
+/// The tabs of PLC.
+const SLOTS: &str = "plc.list.slots";
+const CHANNELS: &str = "plc.list.channels";
+const ADDRESSES: &str = "plc.slot_editor.addresses";
+const PLC_PARTS: &str = "settings.line.plc_parts";
+/// The tabs of Panel and power.
+const PANEL_LAYOUT: &str = "page_types.panel_layout";
+const POWER: &str = "settings.line.power_and_heat";
+const CURRENT: &str = "settings.line.current_and_volt_drop";
+const RATING_TABLES: &str = "settings.line.rating_tables";
+const HEAT_FIGURES: &str = "settings.line.heat_figures";
+/// The tabs of Lists and release.
+const REVISIONS: &str = "inspector.page.revisions";
+const PARTS_LIST: &str = "reports.list.parts_list";
+const PART_TYPES: &str = "settings.line.part_types";
+const REPORTS: &str = "shell.reports";
+const PRINTING: &str = "settings.line.printing";
 
 /// Every line, page by page.
 #[rustfmt::skip]
@@ -290,50 +307,50 @@ pub const LINES: &[Line] = &[
     Line::new(Section::Terminals, "settings.line.connector_names", "settings.line.connector_names.what").keys(&["connector.plain.socket.description", "connector.plain.plug.description", "connector.dsub.socket.description", "connector.dsub.plug.description", "connector.m12.socket.description", "connector.m12.plug.description"]).under(Fold::More).tab(CONNECTORS),
     Line::new(Section::Terminals, "connectors.saved.plural", "settings.line.connector_types.what").own(Own::Catalogue(StyleCatalogue::Connector)).tab(CONNECTOR_TYPES),
     // PLC.
-    Line::new(Section::Plc, "settings.line.node_slots", "settings.line.node_slots.what").keys(&["plc.slots", "plc.slot.first"]),
-    Line::new(Section::Plc, "settings.line.slot_channels", "settings.line.slot_channels.what").keys(&["plc.di.channels", "plc.dq.channels", "plc.ai.channels", "plc.ao.channels", "plc.iol.channels"]),
-    Line::new(Section::Plc, "settings.line.first_channel", "settings.line.first_channel.what").keys(&["plc.channel.first"]),
-    Line::new(Section::Plc, "settings.line.slot_tag", "settings.line.slot_tag.what").keys(&["plc.slot.tag", "plc.slot.name", "plc.slot.first.show"]),
-    Line::new(Section::Plc, "settings.line.slot_caption", "settings.line.slot_caption.what").keys(&["plc.slot.caption", "plc.text.caption.show"]),
-    Line::new(Section::Plc, "settings.line.slot_page", "settings.line.slot_page.what").keys(&["plc.page.title"]),
-    Line::new(Section::Plc, "plc.slot_editor.addresses", "settings.line.addresses.what").keys(&["plc.address.style", "plc.address.start.input", "plc.address.start.output", "plc.address.analog.bytes", "plc.address.iol.bytes"]),
-    Line::new(Section::Plc, "settings.line.channel_address", "settings.line.channel_address.what").keys(&["plc.text.address.show"]),
-    Line::new(Section::Plc, "settings.line.slot_pins", "settings.line.slot_pins.what").keys(&["plc.pins", "plc.points.inputs", "plc.points.outputs"]),
-    Line::new(Section::Plc, "settings.line.channel_description", "settings.line.channel_description.what").keys(&["plc.text.channel.rotation"]),
-    Line::new(Section::Plc, "settings.line.slot_frame", "settings.line.slot_frame.what").keys(&["plc.frame.show"]),
-    Line::new(Section::Plc, "settings.line.spare_channels", "settings.line.spare_channels.what").keys(&["plc.spare.text", "plc.not_used.text", "plc.test.spares"]),
-    Line::new(Section::Plc, "settings.line.plc_stops", "settings.line.plc_stops.what").keys(&["plc.safe.dq", "plc.safe.ao"]),
-    Line::new(Section::Plc, "settings.line.plc_parts", "settings.line.plc_parts.what").own(Own::Catalogue(StyleCatalogue::PlcPart)),
-    Line::new(Section::Plc, "settings.line.slot_colours", "settings.line.slot_colours.what").keys(&["plc.cpu.colour", "plc.im.colour", "plc.di.colour", "plc.dq.colour", "plc.ai.colour", "plc.ao.colour", "plc.iol.colour", "plc.ps.colour", "plc.pm.colour", "plc.cm.colour", "plc.mod.colour"]).under(Fold::More),
+    Line::new(Section::Plc, "settings.line.node_slots", "settings.line.node_slots.what").keys(&["plc.slots", "plc.slot.first"]).tab(SLOTS),
+    Line::new(Section::Plc, "settings.line.slot_tag", "settings.line.slot_tag.what").keys(&["plc.slot.tag", "plc.slot.name", "plc.slot.first.show"]).tab(SLOTS),
+    Line::new(Section::Plc, "settings.line.slot_caption", "settings.line.slot_caption.what").keys(&["plc.slot.caption", "plc.text.caption.show"]).tab(SLOTS),
+    Line::new(Section::Plc, "settings.line.slot_page", "settings.line.slot_page.what").keys(&["plc.page.title"]).tab(SLOTS),
+    Line::new(Section::Plc, "settings.line.slot_pins", "settings.line.slot_pins.what").keys(&["plc.pins", "plc.points.inputs", "plc.points.outputs"]).tab(SLOTS),
+    Line::new(Section::Plc, "settings.line.slot_frame", "settings.line.slot_frame.what").keys(&["plc.frame.show"]).tab(SLOTS),
+    Line::new(Section::Plc, "settings.line.slot_colours", "settings.line.slot_colours.what").keys(&["plc.cpu.colour", "plc.im.colour", "plc.di.colour", "plc.dq.colour", "plc.ai.colour", "plc.ao.colour", "plc.iol.colour", "plc.ps.colour", "plc.pm.colour", "plc.cm.colour", "plc.mod.colour"]).under(Fold::More).tab(SLOTS),
+    Line::new(Section::Plc, "settings.line.slot_channels", "settings.line.slot_channels.what").keys(&["plc.di.channels", "plc.dq.channels", "plc.ai.channels", "plc.ao.channels", "plc.iol.channels"]).tab(CHANNELS),
+    Line::new(Section::Plc, "settings.line.first_channel", "settings.line.first_channel.what").keys(&["plc.channel.first"]).tab(CHANNELS),
+    Line::new(Section::Plc, "settings.line.channel_description", "settings.line.channel_description.what").keys(&["plc.text.channel.rotation"]).tab(CHANNELS),
+    Line::new(Section::Plc, "settings.line.spare_channels", "settings.line.spare_channels.what").keys(&["plc.spare.text", "plc.not_used.text", "plc.test.spares"]).tab(CHANNELS),
+    Line::new(Section::Plc, "settings.line.plc_stops", "settings.line.plc_stops.what").keys(&["plc.safe.dq", "plc.safe.ao"]).tab(CHANNELS),
+    Line::new(Section::Plc, "plc.slot_editor.addresses", "settings.line.addresses.what").keys(&["plc.address.style", "plc.address.start.input", "plc.address.start.output", "plc.address.analog.bytes", "plc.address.iol.bytes"]).tab(ADDRESSES),
+    Line::new(Section::Plc, "settings.line.channel_address", "settings.line.channel_address.what").keys(&["plc.text.address.show"]).tab(ADDRESSES),
+    Line::new(Section::Plc, "settings.line.plc_parts", "settings.line.plc_parts.what").own(Own::Catalogue(StyleCatalogue::PlcPart)).tab(PLC_PARTS),
     // Panel and power.
-    Line::new(Section::Panel, "settings.line.new_enclosure", "settings.line.new_enclosure.what").keys(&["panel.enclosure.size", "panel.plate.margin"]),
-    Line::new(Section::Panel, "settings.line.panel_snap", "settings.line.panel_snap.what").keys(&["panel.snap"]),
-    Line::new(Section::Panel, "settings.line.no_size", "settings.line.no_size.what").keys(&["panel.placeholder"]),
-    Line::new(Section::Panel, "settings.line.trunking_sizes", "settings.line.trunking_sizes.what").keys(&["panel.trunking.sizes"]),
-    Line::new(Section::Panel, "settings.line.supply_warning", "settings.line.supply_warning.what").keys(&["power.warn_level"]),
-    Line::new(Section::Panel, "settings.line.temperatures", "settings.line.temperatures.what").keys(&["power.ambient", "power.inside_limit"]),
-    Line::new(Section::Panel, "settings.line.loads_start", "settings.line.loads_start.what").keys(&["power.starts"]),
-    Line::new(Section::Panel, "settings.line.load_groups", "settings.line.load_groups.what").own(Own::PowerGroups),
-    Line::new(Section::Panel, "settings.line.wire_current", "settings.line.wire_current.what").keys(&["rating.wire_basis", "rating.cable_basis", "rating.table"]),
-    Line::new(Section::Panel, "settings.line.wire_conditions", "settings.line.wire_conditions.what").keys(&["rating.panel_temperature", "rating.ambient", "rating.bundling", "rating.method"]),
-    Line::new(Section::Panel, "wires.rating.volt_drop", "settings.line.volt_drop.what").keys(&["rating.vd_limit", "rating.load_vd_limit", "rating.supply_tolerance"]),
-    Line::new(Section::Panel, "settings.line.rating_tables", "settings.line.rating_tables.what").own(Own::Catalogue(StyleCatalogue::RatingTable)),
-    Line::new(Section::Panel, "settings.line.heat_figures", "settings.line.heat_figures.what").own(Own::Catalogue(StyleCatalogue::HeatTransfer)),
-    Line::new(Section::Panel, "settings.line.rating_line", "settings.line.rating_line.what").keys(&["rating.template.power_supply", "rating.template.protection", "rating.template.switching", "rating.template.sensor", "rating.template.motor", "rating.template.load", "rating.template.indicator", "rating.template.busbar"]).under(Fold::More),
+    Line::new(Section::Panel, "settings.line.new_enclosure", "settings.line.new_enclosure.what").keys(&["panel.enclosure.size", "panel.plate.margin"]).tab(PANEL_LAYOUT),
+    Line::new(Section::Panel, "settings.line.panel_snap", "settings.line.panel_snap.what").keys(&["panel.snap"]).tab(PANEL_LAYOUT),
+    Line::new(Section::Panel, "settings.line.no_size", "settings.line.no_size.what").keys(&["panel.placeholder"]).tab(PANEL_LAYOUT),
+    Line::new(Section::Panel, "settings.line.trunking_sizes", "settings.line.trunking_sizes.what").keys(&["panel.trunking.sizes"]).tab(PANEL_LAYOUT),
+    Line::new(Section::Panel, "settings.line.supply_warning", "settings.line.supply_warning.what").keys(&["power.warn_level"]).tab(POWER),
+    Line::new(Section::Panel, "settings.line.temperatures", "settings.line.temperatures.what").keys(&["power.ambient", "power.inside_limit"]).tab(POWER),
+    Line::new(Section::Panel, "settings.line.loads_start", "settings.line.loads_start.what").keys(&["power.starts"]).tab(POWER),
+    Line::new(Section::Panel, "settings.line.load_groups", "settings.line.load_groups.what").own(Own::PowerGroups).tab(POWER),
+    Line::new(Section::Panel, "settings.line.rating_line", "settings.line.rating_line.what").keys(&["rating.template.power_supply", "rating.template.protection", "rating.template.switching", "rating.template.sensor", "rating.template.motor", "rating.template.load", "rating.template.indicator", "rating.template.busbar"]).under(Fold::More).tab(POWER),
+    Line::new(Section::Panel, "settings.line.wire_current", "settings.line.wire_current.what").keys(&["rating.wire_basis", "rating.cable_basis", "rating.table"]).tab(CURRENT),
+    Line::new(Section::Panel, "settings.line.wire_conditions", "settings.line.wire_conditions.what").keys(&["rating.panel_temperature", "rating.ambient", "rating.bundling", "rating.method"]).tab(CURRENT),
+    Line::new(Section::Panel, "wires.rating.volt_drop", "settings.line.volt_drop.what").keys(&["rating.vd_limit", "rating.load_vd_limit", "rating.supply_tolerance"]).tab(CURRENT),
+    Line::new(Section::Panel, "settings.line.rating_tables", "settings.line.rating_tables.what").own(Own::Catalogue(StyleCatalogue::RatingTable)).tab(RATING_TABLES),
+    Line::new(Section::Panel, "settings.line.heat_figures", "settings.line.heat_figures.what").own(Own::Catalogue(StyleCatalogue::HeatTransfer)).tab(HEAT_FIGURES),
     // Lists and release.
-    Line::new(Section::Lists, "settings.line.revision_scheme", "settings.line.revision_scheme.what").own(Own::RevScheme),
-    Line::new(Section::Lists, "settings.line.pending", "settings.line.pending.what").own(Own::Pending).keys(&["revisions.pending"]),
-    Line::new(Section::Lists, "settings.line.revision_columns", "settings.line.revision_columns.what").own(Own::RevisionColumns).keys(&["revisions.columns", "revisions.page.columns"]),
-    Line::new(Section::Lists, "settings.line.revisions_first", "settings.line.revisions_first.what").keys(&["revisions.page.order"]),
-    Line::new(Section::Lists, "settings.line.dates", "settings.line.dates.what").keys(&["print.date_format"]),
-    Line::new(Section::Lists, "settings.line.bom_lines", "settings.line.bom_lines.what").keys(&["bom.lines"]),
-    Line::new(Section::Lists, "settings.line.bom_wires", "settings.line.bom_wires.what").keys(&["bom.cables", "bom.wires"]),
-    Line::new(Section::Lists, "settings.line.item_unit", "settings.line.item_unit.what").keys(&["bom.item.unit"]),
-    Line::new(Section::Lists, "settings.line.saw_cut", "settings.line.saw_cut.what").keys(&["bom.saw_cut"]),
-    Line::new(Section::Lists, "settings.line.print_colour", "settings.line.print_colour.what").keys(&["print.colour"]),
-    Line::new(Section::Lists, "settings.line.sheets_per_file", "settings.line.sheets_per_file.what").keys(&["print.sheets_per_file"]),
-    Line::new(Section::Lists, "settings.line.part_types", "settings.line.part_types.what").own(Own::Catalogue(StyleCatalogue::PartType)),
-    Line::new(Section::Lists, "settings.line.own_column_width", "settings.line.own_column_width.what").keys(&["revisions.custom_width"]).under(Fold::More),
-    Line::new(Section::Lists, "defaults.group.report_tables", "settings.line.report_tables.what").keys(&["page.report.row_height", "page.report.header_height", "page.report.line_weight"]).under(Fold::Sizes),
-    Line::new(Section::Lists, "settings.line.missing_box", "settings.line.missing_box.what").keys(&["print.missing_box_inset"]).under(Fold::Sizes),
+    Line::new(Section::Lists, "settings.line.revision_scheme", "settings.line.revision_scheme.what").own(Own::RevScheme).tab(REVISIONS),
+    Line::new(Section::Lists, "settings.line.pending", "settings.line.pending.what").own(Own::Pending).keys(&["revisions.pending"]).tab(REVISIONS),
+    Line::new(Section::Lists, "settings.line.revision_columns", "settings.line.revision_columns.what").own(Own::RevisionColumns).keys(&["revisions.columns", "revisions.page.columns"]).tab(REVISIONS),
+    Line::new(Section::Lists, "settings.line.revisions_first", "settings.line.revisions_first.what").keys(&["revisions.page.order"]).tab(REVISIONS),
+    Line::new(Section::Lists, "settings.line.own_column_width", "settings.line.own_column_width.what").keys(&["revisions.custom_width"]).under(Fold::More).tab(REVISIONS),
+    Line::new(Section::Lists, "settings.line.bom_lines", "settings.line.bom_lines.what").keys(&["bom.lines"]).tab(PARTS_LIST),
+    Line::new(Section::Lists, "settings.line.bom_wires", "settings.line.bom_wires.what").keys(&["bom.cables", "bom.wires"]).tab(PARTS_LIST),
+    Line::new(Section::Lists, "settings.line.item_unit", "settings.line.item_unit.what").keys(&["bom.item.unit"]).tab(PARTS_LIST),
+    Line::new(Section::Lists, "settings.line.saw_cut", "settings.line.saw_cut.what").keys(&["bom.saw_cut"]).tab(PARTS_LIST),
+    Line::new(Section::Lists, "settings.line.part_types", "settings.line.part_types.what").own(Own::Catalogue(StyleCatalogue::PartType)).tab(PART_TYPES),
+    Line::new(Section::Lists, "defaults.group.report_tables", "settings.line.report_tables.what").keys(&["page.report.row_height", "page.report.header_height", "page.report.line_weight"]).tab(REPORTS),
+    Line::new(Section::Lists, "settings.line.missing_box", "settings.line.missing_box.what").keys(&["print.missing_box_inset"]).tab(REPORTS),
+    Line::new(Section::Lists, "settings.line.dates", "settings.line.dates.what").keys(&["print.date_format"]).tab(PRINTING),
+    Line::new(Section::Lists, "settings.line.print_colour", "settings.line.print_colour.what").keys(&["print.colour"]).tab(PRINTING),
+    Line::new(Section::Lists, "settings.line.sheets_per_file", "settings.line.sheets_per_file.what").keys(&["print.sheets_per_file"]).tab(PRINTING),
 ];

@@ -243,7 +243,7 @@ node is set to `none`, no address is typed and 12 of its channels are used: `12 
 **To put it right.** **Set address style** picks one for the node. If this project gives no addresses, set its own **Address
 style** to `none`.
 
-**Settings.** **Address style**, for the project in **Settings ▸ PLC**, for a node or a slot in its Properties.
+**Settings.** **Address style**, for the project in **Settings ▸ PLC ▸ Addresses**, for a node or a slot in its Properties.
 
 ## Wire runs through a PLC slot
 

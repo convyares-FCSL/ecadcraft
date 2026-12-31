@@ -75,7 +75,8 @@ files with those; limit that in the agent's own program.
 
 **Settings ▸ Agent ▸ Lately** lists the last 20 times an agent worked on a project: the agent's name, how many changes it made
 (`only read` when none), the project and when. It is kept on this computer in `agent-lately.json` in your ECAD settings folder, without
-what was drawn. What was drawn is in each project's own history.
+what was drawn. What was drawn is in each project's own history. When the list is longer than the room, it is in pages, with their numbers
+below it.
 
 ## Who has control
 

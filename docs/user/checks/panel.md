@@ -149,7 +149,7 @@ terminals together.
 
 **To put it right.** Type the size from its datasheet in **Datasheet values ▸ Size**.
 
-**Settings.** **Device with no size**, 45 × 90, in **Settings ▸ Panel and power**: what it is drawn at meanwhile.
+**Settings.** **Device with no size**, 45 × 90, in **Settings ▸ Panel and power ▸ Panel layout**: what it is drawn at meanwhile.
 
 ## Devices not in the panel yet
 
@@ -195,7 +195,7 @@ the enclosure 600 × 800`.
 
 **To put it right.** Type the sizes from the enclosure's datasheet.
 
-**Settings.** None of its own. **Mounting plate margin**, 35 mm, in **Settings ▸ Panel and power**, sets the plate of a new enclosure.
+**Settings.** None of its own. **Mounting plate margin**, 35 mm, in **Settings ▸ Panel and power ▸ Panel layout**, sets the plate of a new enclosure.
 
 ## A dimension lost its end
 

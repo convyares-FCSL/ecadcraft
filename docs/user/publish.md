@@ -36,7 +36,7 @@ project. To issue a revision with its PDF and lists, use a [release](releases.md
   outlines of a selection, hidden texts shown dimmed.
 - **Paper:** each sheet has its own size, so one PDF may mix them. A custom size is printed fitted on the smallest ISO A paper that holds it, and the
   result says so.
-- **A large book** is one PDF. **Settings ▸ Lists and release ▸ Sheets in one PDF** splits it into volumes: `name.pdf`, `name-2.pdf`.
+- **A large book** is one PDF. **Settings ▸ Lists and release ▸ Printing ▸ Sheets in one PDF** splits it into volumes: `name.pdf`, `name-2.pdf`.
 
 ## Output sets
 
