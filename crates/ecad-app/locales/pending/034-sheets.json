@@ -126,7 +126,7 @@
     "settings.restore.all_tabs": "{page}, in allen Registern",
     "settings.restore.hover_tabs": "Entfernt, was dieses Projekt in allen Registern dieser Seite einstellt; dann gelten die Werte der Norm. Vorher wird gesagt, was sich ändert.",
     "settings.sheets.as_the_title_block": "Wie im Schriftfeld",
-    "settings.sheets.contact_tables": "Kontakttabellen",
+    "settings.sheets.contact_tables": "Kontaktspiegel",
     "settings.sheets.revisions_page_columns_hint": "Die eigenen Spalten der Revisionsseite, geschrieben wie die des Schriftfelds. Leer hat die Seite die Spalten des Schriftfelds.",
     "title_blocks.uses.project": "Das Projekt gibt es seinen Seiten.",
     "title_blocks.uses.standard": "Die Norm gibt es ihren Seiten."
