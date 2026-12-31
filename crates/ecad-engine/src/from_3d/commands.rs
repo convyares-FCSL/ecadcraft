@@ -174,7 +174,7 @@ pub struct UpdateAnswer {
 /// Updates a panel from its 3D design (`{location | enclosure, drawing?, answers?}`). One transaction.
 ///
 /// It takes the drawing the 3D program last sent for the panel, from this machine's folder for the 3D link. When something needs an
-/// answer (a changed size or part, a place both sides changed, a device gone from 3D) it records nothing and returns the
+/// answer (a changed size or part, a place both sides changed or no update has settled, a device gone from 3D) it records nothing and returns the
 /// `questions` with the `drawing` they are of. The person decides; the second call gives that `drawing` and an answer to every question.
 /// `panelfrom3dinfo` says the same without any chance of recording.
 #[derive(Serialize, Deserialize, JsonSchema, Default)]

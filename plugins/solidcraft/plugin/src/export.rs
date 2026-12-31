@@ -19,7 +19,8 @@
 //!   the door as an outline unless it says `detailed`.
 //! - The rails and trunking are what the components assigned as them hold (`rails`). Each gets an id worked out from the enclosure's id and its
 //!   own place in the design's list, so it is the same at every export and a copy has another.
-//! - Without a mounting plate assigned nothing can be measured, and nothing is exported.
+//! - Without a mounting plate assigned nothing can be measured, and nothing is exported. Nor is it of a cabinet that does not look to the front
+//!   (`front`), or when rails, trunking or a fitted plate have no body: they are named.
 //! - The design is only read, and drawn from between a checkpoint and its restore (`studio`). New views are kept in it as one undo step;
 //!   with none, it is not changed.
 //!
@@ -36,6 +37,7 @@ use crate::door::{self, Open};
 use crate::entries::{GRANT, MADE_BY, count, granted};
 
 use crate::facing::{self, Flat, NOT_TURNED, Pose, Rotation, Side};
+use crate::front;
 use crate::kept::{Found, Kept, Seen};
 use crate::location::{self, Locations};
 use crate::panel_drawing::{self, lengths, rounded, text};
@@ -168,6 +170,10 @@ pub(crate) fn export(host: &mut dyn Host, params: &Value) -> Result<Value, Error
     })?;
     host.progress(0.0, "Measuring the design");
     let mut design = design::read(host, panel["enclosure"].as_str().unwrap_or_default(), &Locations::of(&document))?;
+    check_bodies(&panel, &design.built)?;
+    if let Some(why) = front::turned_away(&design.built) {
+        return Err(Error::Unsupported(format!("nothing was exported, as {why}. Then press Export again")));
+    }
     let opened = open_door(host, &design)?;
     let mut desk = Desk { studio: None, place, folder };
     if let Some(open) = &opened {
@@ -222,6 +228,30 @@ pub(crate) fn export(host: &mut dyn Host, params: &Value) -> Result<Value, Error
         "left_out": file["left_out"],
         "message": words,
     }))
+}
+
+/// Refuse rails, trunking and a fitted plate of `panel` that have no body: whoever assigned them meant to export them, and a file without them
+/// would have ECADCraft take its own off.
+fn check_bodies(panel: &Value, built: &[Built]) -> Result<(), Error> {
+    let name_of = |c: &Built| match c.role {
+        Role::Rails | Role::Trunking => Some(c.role.name()),
+        Role::FittedPlate => record::fitted_plates(panel).find(|p| p["id"].as_str() == c.device.as_deref()).and_then(|p| p["name"].as_str()),
+        Role::Plate | Role::Door | Role::Enclosure | Role::Device => None,
+    };
+    let empty: Vec<String> = (built.iter().filter(|c| c.bodies.is_empty()))
+        .filter_map(|c| {
+            let name = name_of(c)?;
+            Some(if name == c.name { format!("`{name}`") } else { format!("`{}` (assigned as {name})", c.name) })
+        })
+        .collect();
+    if empty.is_empty() {
+        return Ok(());
+    }
+    let (verb, it) = (if empty.len() == 1 { "has" } else { "have" }, crate::links::it(empty.len()));
+    Err(Error::Unsupported(format!(
+        "nothing was exported, as {} {verb} no body in 3D: put a body in {it}, or click the row in Devices and press Assign/Unassign to take {it} off, then export again",
+        empty.join(", ")
+    )))
 }
 
 /// Nothing is written: name the parts that may have changed and open the form that asks.
@@ -317,6 +347,8 @@ struct Drawn {
     /// The outline from the left of each device that has one, by the part's place in the list.
     from_left: BTreeMap<usize, PartView>,
     outlined_now: usize,
+    /// Whether a view is one that was exported before.
+    has_kept: bool,
 }
 
 /// One view of each part: kept already, or to draw.
@@ -451,7 +483,7 @@ impl Exporting<'_> {
         let stood = stood::stand(self.panel, &self.design.built);
         if self.sheets.plate.block().is_none() {
             return Err(Error::Unsupported(if self.design.built.iter().any(|c| c.role == Role::Plate && !c.bodies.is_empty()) {
-                "the part assigned as Mounting plate does not lie flat across the front, and every place is measured from it: assign the right part"
+                "the part assigned as Mounting plate does not lie flat across the front, and every place is measured from it: assign the right part, or turn the whole cabinet with Move so that SolidCraft's view Front shows its door"
                     .into()
             } else {
                 "the mounting plate is not assigned, and every place is measured from it: select it in 3D, click Mounting plate in Devices and press Assign/Unassign".into()
@@ -681,6 +713,7 @@ impl Exporting<'_> {
         if !unsure.is_empty() {
             return Ok(Views::Ask(unsure));
         }
+        let has_kept = !fronts.keys.is_empty() || !sides.keys.is_empty();
         let drawn_now = fronts.todo.len();
         self.draw(host, found, &mut fronts, desk)?;
         fronts.share(&mut self.kept, &found.parts);
@@ -736,7 +769,7 @@ impl Exporting<'_> {
             self.notes.push("this panel has too many different parts for outlines from the side too, so none is exported".into());
             from_left.clear();
         }
-        Ok(Views::Drawn(Drawn { of, drawn_now, from_left, outlined_now }))
+        Ok(Views::Drawn(Drawn { of, drawn_now, from_left, outlined_now, has_kept }))
     }
 
     /// The shape of all of `p` as it stands, seen from the left, given that of what is drawn of it from the front.
@@ -1051,8 +1084,10 @@ impl Exporting<'_> {
         );
         let outlines = count(drawn.outlined_now, "outline from the side", "outlines from the side");
         words.push_str(&match (drawn.drawn_now, drawn.outlined_now) {
-            (0, 0) => "; every view is the one exported before, as no shape changed".to_string(),
+            (0, 0) if drawn.has_kept => "; every view is the one exported before, as no shape changed".to_string(),
+            (0, 0) => "; every part is a plain box, so no view had to be drawn".to_string(),
             (n, 0) => format!("; {} drawn now", count(n, "view", "views")),
+            (0, _) if !drawn.has_kept => format!("; {outlines} drawn now"),
             (0, _) => format!("; {outlines} drawn now, and every other view is the one exported before"),
             (n, _) => format!("; {} and {outlines} drawn now", count(n, "view", "views")),
         });

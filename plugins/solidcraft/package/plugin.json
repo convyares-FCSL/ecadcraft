@@ -1,7 +1,7 @@
 {
   "id": "ecad-panel",
   "name": "ECAD",
-  "version": "0.2.17",
+  "version": "0.2.18",
   "description": "Brings the devices of an ECAD panel into the design of its cabinet, links each to its part, and exports the panel back as it stands in 3D, with every place and view.",
   "capabilities": ["commands@0.2", "storage@0.1", "user-storage@0.1", "design@0.1", "ui@0.1", "forms@0.1", "dialog@0.1", "folders@0.1"],
   "min_host_version": "0.72.0",
@@ -286,10 +286,10 @@
       },
       {
         "name": "make-box",
-        "title": "Make box: make a plain box for the device picked in the list",
+        "title": "Make box: make a plain box for the device or the fitted plate picked in the list",
         "model_group": false,
         "slots": [{"kind": "ribbon", "name": "Insert", "label": "Make box"}],
-        "description": "Makes a box of the device's size, at its place in the cabinet or beside it, and links the two. Click a device that has no part in the list first. An agent runs goto with the device first.",
+        "description": "Makes a box of the device's or the fitted plate's size, at its place in the cabinet or beside it, and links the two. Click a device or a fitted plate that has no part in the list first. An agent runs goto with it first.",
         "effect": "edit",
         "job": true,
         "input_schema": {
