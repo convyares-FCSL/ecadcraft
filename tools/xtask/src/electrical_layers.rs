@@ -114,6 +114,7 @@ const PLACES: &[(Layer, &[&str])] = &[
             "symbols/reps.rs",
             "symbols/rules.rs",
             "symbols/starter_update.rs",
+            "styles/figures.rs",
             "terminal_strips",
             "wires",
         ],

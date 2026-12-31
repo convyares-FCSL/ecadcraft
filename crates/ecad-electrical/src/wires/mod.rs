@@ -39,6 +39,7 @@
 pub mod by_hand;
 pub mod commands;
 pub mod cut_words;
+pub mod draws;
 pub mod dropped;
 pub mod end_names;
 pub mod facing;
