@@ -696,7 +696,7 @@ Stored as `Report`.
 | Roll up: the level its locations are shown to | `roll_up` | typed | no |
 | How its page draws it | `form` | typed | no |
 | Whether a release writes it | `release` | typed | no |
-| Whether rows that say the same are joined into one | `join` | kept in the file; nothing sets or reads it yet | no |
+| Whether rows that say the same are joined into one | `join` | typed | no |
 
 Stored as `Choices`.
 

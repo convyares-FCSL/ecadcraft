@@ -196,6 +196,7 @@ impl App {
             r.wires_shown = tab == ListsView::Wires;
             r.cables_shown = tab == ListsView::Cables;
             r.power_shown = tab == ListsView::Power;
+            r.strips_shown = tab == ListsView::TerminalBlocks;
             r.show_plain(tab);
             if tab.lists_parts() {
                 r.list.parts.show_list(tab == ListsView::PurchaseList);
@@ -206,11 +207,6 @@ impl App {
                     self.shell.state.set_tab(if m == 1 { crate::shell::Tab::Heat } else { crate::shell::Tab::Power });
                 }
                 r.power.set_mode(usize::from(self.shell.state.tab() == crate::shell::Tab::Heat));
-            }
-            // Terminals shows the strip its list has selected (set while it draws): only the tab is set here.
-            if tab == ListsView::TerminalBlocks && r.tab != crate::reports::panel::Tab::TerminalBlocks {
-                r.tab = crate::reports::panel::Tab::TerminalBlocks;
-                r.invalidate();
             }
         }
         let counts = self.project_counts();
@@ -397,6 +393,7 @@ impl App {
             r.wires_shown = false;
             r.cables_shown = true;
             r.power_shown = false;
+            r.strips_shown = false;
             r.show_plain(ListsView::Cables);
         }
         // The panels' order and folds are the window's own, kept between runs.
@@ -441,6 +438,7 @@ impl App {
         r.wires_shown = false;
         r.cables_shown = false;
         r.power_shown = false;
+        r.strips_shown = false;
         r.show_plain(ListsView::Plc);
         r.io.table.toolbar = false;
         let acts = in_rect(ui, main, "ecad.project.plc", |ui| {
@@ -605,10 +603,16 @@ impl App {
                     match tab {
                         ListsView::TerminalBlocks => {
                             r.connection_points.table.search_field(ui, w);
+                            ui.add_space(space::S);
+                            let mut on = !r.hide_accessories;
+                            let tick = prim::Checkbox::new(&mut on, tr!("reports.panel.accessories")).show(ui);
+                            prim::author_id(&tick, ACCESSORIES);
+                            r.hide_accessories = !on;
                         }
                         ListsView::Wires => {
                             r.wires.table.search_field(ui, w);
                             ui.add_space(space::S);
+                            r.wires.table.chip_row(ui, &r.wires.source);
                             let mut g = r.wires.group;
                             prim::segmented(ui, &mut g, &crate::wires::list::GROUPS.map(crate::text::label));
                             if g != r.wires.group {
@@ -855,6 +859,9 @@ impl App {
         }
     }
 }
+
+/// The tick over a strip's terminals that shows what stands between them (its author id).
+pub const ACCESSORIES: &str = "ecad.terminals.accessories";
 
 /// What the head asks for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

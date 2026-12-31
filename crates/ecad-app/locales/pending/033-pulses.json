@@ -36,7 +36,7 @@
     "checks.kind.pulse_unexpected": "Testimpuls am falschen Eingang",
     "checks.which.pulse_of_device": "{pulse} von {device}",
     "checks.which.pulse_from_point": "{pulse} aus {point}",
-    "checks.which.pulse_from_potential": "{pulse} aus Potential {potential}",
+    "checks.which.pulse_from_potential": "{pulse} aus Potenzial {potential}",
     "checks.which.pulses_joined_through": "Zwei Testimpulse sind über {contacts} verbunden: {first} und {second}",
     "checks.which.pulses_joined_by_bar": "Zwei Testimpulse sind durch eine Steckbrücke verbunden, {p} mit {q}: {first} und {second}",
     "checks.which.pulses_joined_by_bar_through": "Zwei Testimpulse sind durch eine Steckbrücke verbunden, {p} mit {q}: {first} und {second}, über {contacts}",

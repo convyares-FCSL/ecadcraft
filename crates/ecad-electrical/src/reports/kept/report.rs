@@ -16,6 +16,8 @@
 //!   end in a cabinet, not the same one, and is no core of a cable; an end in no cabinet is not judged
 //!   ([`crate::panel::enclosure_of`]).
 //!
+//! - With its rows joined, those that say the same are one line ([`super::join`]). The lists on screen have every row.
+//!
 //! One pass over the list's rows, and one sort of those listed. Kept until the models are worked out again.
 
 use std::collections::{BTreeMap, HashMap};
@@ -28,6 +30,7 @@ use ecad_model::objects::report::{
 };
 use ecad_model::{DeviceId, EnclosureId, ReportId};
 
+use super::join::{self, Adds, Line, STANDS_W, Shown};
 use super::*;
 use crate::language::{Language, Prints as _};
 use crate::locations::designations::{self, Aspect};
@@ -42,8 +45,10 @@ const BLANK: &str = "(blank)";
 pub struct Listed {
     /// Its columns and their cells.
     pub table: Table,
-    /// Which list it is of, and what each row is.
+    /// Which list it is of, and what each of its rows is, line by line of the table.
     pub of: RowsOf,
+    /// Where the rows of each line of the table begin in `of`, then how many rows there are; `None` while each row is a line.
+    pub joined: Option<Vec<usize>>,
     /// The headings: the row each stands over, and its words. None without a group.
     pub headings: Vec<(usize, Cell)>,
     /// What its headings say, for a file: the column it is grouped by and those the heading says beside it, but the
@@ -60,6 +65,24 @@ pub struct Listed {
 }
 
 impl Listed {
+    /// The rows of [`Listed::of`] that line `line` of the table stands for, the first first.
+    pub fn rows_of(&self, line: usize) -> std::ops::Range<usize> {
+        let Some(starts) = &self.joined else { return line..line + 1 };
+        let at = |i: usize| starts.get(i).or(starts.last()).copied().unwrap_or(0);
+        at(line)..at(line + 1)
+    }
+
+    /// How many rows it lists and in how many lines, while alike rows are joined.
+    pub fn joined_into(&self) -> Option<(usize, usize)> {
+        Some((self.joined.as_ref()?.last().copied().unwrap_or(0), self.table.rows.len()))
+    }
+
+    /// The columns of the table: `own`, those of its list, and the Qty of joined rows where it has one.
+    pub(crate) fn columns<C: Copy>(&self, own: &[C]) -> Vec<Shown<C>> {
+        let stands = (self.table.headers.len() > own.len()).then_some(Shown::Stands);
+        own.iter().map(|c| Shown::Own(*c)).chain(stands).collect()
+    }
+
     /// The table for a file, which has no headings: what the headings and the marks of the page say is in columns of its own,
     /// before and after the report's.
     pub fn file_table(&self) -> Table {
@@ -216,6 +239,16 @@ pub(crate) trait ListRows: ListColumn + ReportColumn {
     fn beside(by: Option<Self>) -> [Vec<Self>; 2] {
         [by.into_iter().collect(), Vec::new()]
     }
+    /// How its cells become one when rows are joined.
+    fn adds(self, _: &Read<'_>, _: &Self::Row<'_>) -> Adds {
+        Adds::Says
+    }
+    /// Its cell for `rows` joined into one line, the first first, of a column that is added up.
+    fn sum(self, x: &Read<'_>, rows: &[&Self::Row<'_>]) -> Cell {
+        rows.first().map_or_else(Cell::default, |r| self.cell(x, r))
+    }
+    /// The column that says how many a row stands for; none in a list whose rows are one thing each.
+    const COUNTED_BY: Option<Self> = None;
     /// Whether it is drawn at its right edge.
     fn to_the_right(self) -> bool {
         false
@@ -237,14 +270,21 @@ pub(crate) trait ListRows: ListColumn + ReportColumn {
     }
 }
 
-/// The columns of `lists` a page has, by their place in the report, each with its width on A3 in millimetres; `None` takes
-/// what the others leave.
-pub(crate) fn own_widths(doc: &Document, lists: &Lists) -> Vec<(usize, Option<f64>)> {
-    fn of<C: ListRows>(c: &Choices<C>, names: &BTreeMap<FieldId, String>) -> Vec<(usize, Option<f64>)> {
-        c.columns.iter().enumerate().filter(|(_, c)| crate::user_fields::has_column(c.field, names)).map(|(i, c)| (i, c.field.width())).collect()
+/// The columns of `report` a page has, by their place in the report, each with its width on A3 in millimetres; `None` takes
+/// what the others leave. And the width of the column that says how many rows a line stands for, where it is put last.
+pub(crate) fn own_widths(doc: &Document, report: &Report) -> (Vec<(usize, Option<f64>)>, f64) {
+    fn of<C: ListRows>(c: &Choices<C>, (names, join): (&BTreeMap<FieldId, String>, bool)) -> (Vec<(usize, Option<f64>)>, f64) {
+        let shown = c.columns.iter().enumerate().filter(|(_, c)| crate::user_fields::has_column(c.field, names));
+        let more = match C::COUNTED_BY {
+            _ if !join => 0.0,
+            Some(by) if c.columns.iter().any(|c| c.field == by) => 0.0,
+            Some(by) => by.width().unwrap_or(STANDS_W),
+            None => STANDS_W,
+        };
+        (shown.map(|(i, c)| (i, c.field.width())).collect(), more)
     }
-    let names = &crate::required_fields::renamed(doc);
-    match lists {
+    let names = (&crate::required_fields::renamed(doc), report.join);
+    match &report.lists {
         Lists::Wires(c) => of(c, names),
         Lists::CableTypes(c) => of(c, names),
         Lists::WireTypes(c) => of(c, names),
@@ -319,6 +359,11 @@ fn known(c: WireColumn, cell: Cell) -> Cell {
     }
 }
 
+/// The length of wire `r` in metres: its own, else its cable's.
+fn metres_of(r: &WireRow) -> Option<Qty> {
+    r.length.or_else(|| crate::cables::length_of(r.as_core.length.as_deref()?).map(join::metres))
+}
+
 impl ListRows for WireColumn {
     type Row<'a> = &'a WireRow;
     const COUNT: [&'static str; 2] = ["{n} wires", "{n} of {total} wires"];
@@ -344,6 +389,14 @@ impl ListRows for WireColumn {
             WireColumn::Page => Cell::ok(r.page.as_ref().map(|p| p.page.clone()).unwrap_or_default()),
             _ => self.cell(x, r),
         }
+    }
+
+    fn adds(self, x: &Read<'_>, r: &&WireRow) -> Adds {
+        if self == WireColumn::Length { Adds::metres(&self.cell(x, r), metres_of(r)) } else { Adds::Says }
+    }
+
+    fn sum(self, _: &Read<'_>, rows: &[&&WireRow]) -> Cell {
+        join::total(rows.iter().map(|r| metres_of(r)))
     }
 
     fn last(r: &&WireRow) -> String {
@@ -504,6 +557,7 @@ impl ReportModels {
             c.group = by.map(|field| report::GroupLine { field, new_sheet: false });
         }
         r.place = Place::Project;
+        r.join = false;
         let mut l = self.list(doc, &r);
         if let (report::PARTS_LIST, RowsOf::Parts(columns, rows)) = (id, &mut l.of)
             && let Some(item) = columns.iter().position(|c| *c == PartColumn::Item)
@@ -527,7 +581,20 @@ impl ReportModels {
     /// own order and under no headings.
     pub fn on_screen(&self, doc: &Document, id: ReportId) -> Option<Listed> {
         let r = report::report(doc, id)?;
-        Some(self.list(doc, &Report { lists: r.lists.whole(), place: Place::Project, roll_up: RollUp::All, ..r.into_owned() }))
+        let mut lists = r.lists.whole();
+        // One column for a name, where several types of object are listed.
+        match &mut lists {
+            Lists::Devices(c) => self.one_for_a_name(c),
+            Lists::Parts(c) => self.one_for_a_name(c),
+            _ => {}
+        }
+        Some(self.list(doc, &Report { lists, place: Place::Project, roll_up: RollUp::All, join: false, ..r.into_owned() }))
+    }
+
+    /// Leave of `c`, which has every column of its list, those the list offers.
+    fn one_for_a_name<C: ListRows>(&self, c: &mut Choices<C>) {
+        let offered = crate::user_fields::offered::<C>(&self.field_names, &[]);
+        c.columns.retain(|c| offered.contains(&c.field));
     }
 
     /// Page `page` as laid out, worked out by `make` the first time.
@@ -550,6 +617,12 @@ impl ReportModels {
     /// The words of cable row `r` a search looks in: every column's, in lower case.
     pub fn cable_words(&self, doc: &Document, r: &CableRow) -> String {
         words::<CableColumn>(&Read::whole(self, doc), &r)
+    }
+
+    /// How many rows report `id` lists, and in how many lines once alike rows are joined, whether its own are or not.
+    pub fn joins_into(&self, doc: &Document, id: ReportId) -> Option<(usize, usize)> {
+        let r = report::report(doc, id)?;
+        if r.join { self.listed(doc, id)?.joined_into() } else { self.list(doc, &Report { join: true, ..r.into_owned() }).joined_into() }
     }
 
     /// The rows of `report`, worked out.
@@ -580,53 +653,76 @@ impl ReportModels {
         };
         let by = choices.group.as_ref().map(|g| g.field);
         let (of_place, total) = C::rows(&x, &mut Judge::of(x.doc, report.place), by);
-        let mut rows: Vec<(C::Row<'_>, (usize, Vec<String>), Vec<Rank>)> = Vec::new();
+        let mut rows: Vec<Line<C::Row<'_>>> = Vec::new();
         for r in of_place {
             if !choices.filter.iter().all(|l| holds(&x, l, &r)) {
                 continue;
             }
             let under = C::under(by, &x, &r);
-            let headings = (under.part, under.words.iter().map(|w| value(w).to_string()).collect());
+            let under = (under.part, under.words.iter().map(|w| value(w).to_string()).collect());
             let mut sorts: Vec<Rank> = choices.sort.iter().map(|s| rank_of(s.field, &s.field.cell(&x, &r))).collect();
             sorts.push(Rank::Text(C::last(&r)));
-            rows.push((r, headings, sorts));
+            rows.push(Line { row: r, under, sorts, rest: Vec::new() });
         }
         let descending: Vec<bool> = choices.sort.iter().map(|s| s.descending).chain([false]).collect();
         // Rows alike in all of it keep the list's own order.
-        rows.sort_by(|(_, ha, sa), (_, hb, sb)| {
-            let rank = |headings, sorts| RowRank { headings, sorts, at: 0 };
-            ha.0.cmp(&hb.0).then_with(|| order::rows(rank(&ha.1, sa), rank(&hb.1, sb), &descending))
+        rows.sort_by(|a, b| {
+            fn rank<R>(l: &Line<R>) -> RowRank<'_> {
+                RowRank { headings: &l.under.1, sorts: &l.sorts, at: 0 }
+            }
+            a.under.0.cmp(&b.under.0).then_with(|| order::rows(rank(a), rank(b), &descending))
         });
         let shown = || choices.columns.iter().filter(|c| crate::user_fields::has_column(c.field, &self.field_names));
-        let columns: Vec<C> = shown().map(|c| c.field).collect();
+        let mut columns: Vec<C> = shown().map(|c| c.field).collect();
+        let listed = rows.len();
+        let mut beside = C::beside(by);
+        let mut stands = false;
+        if report.join {
+            match C::COUNTED_BY {
+                Some(c) if columns.contains(&c) => {}
+                Some(c) => columns.push(c),
+                None => stands = true,
+            }
+            beside.iter_mut().for_each(|b| b.retain(|c| !columns.contains(c)));
+            let compared: Vec<C> = columns.iter().chain(beside.iter().flatten().filter(|c| by != Some(**c))).copied().collect();
+            rows = join::alike(&compared, &x, rows);
+        }
+        let joined = report.join.then(|| {
+            let ends = rows.iter().scan(0, |at, l| {
+                *at += l.stands();
+                Some(*at)
+            });
+            std::iter::once(0).chain(ends).collect::<Vec<usize>>()
+        });
         let mut headings: Vec<(usize, Cell)> = Vec::new();
         let mut last = None;
-        for (i, (r, heading, _)) in rows.iter().enumerate().filter(|(_, (_, h, _))| !h.1.is_empty()) {
-            if last != Some(heading) {
-                let words = C::under(by, &x, r).words.unwrap_or_default();
+        for (i, l) in rows.iter().enumerate().filter(|(_, l)| !l.under.1.is_empty()) {
+            if last != Some(&l.under) {
+                let words = C::under(by, &x, &l.row).words.unwrap_or_default();
                 headings.push((i, if words.flag.is_some() || words.value().is_empty() { Cell::said(Sentence::new(BLANK)) } else { words }));
-                last = Some(heading);
+                last = Some(&l.under);
             }
         }
-        let mut table = Table::of_columns(&columns, rows.iter().enumerate(), |c, (i, (r, ..))| {
-            if c.is_item() { Cell::ok(C::number_of(r).unwrap_or_else(|| (i + 1).to_string())) } else { c.cell(&x, r) }
+        let all: Vec<Shown<C>> = columns.iter().map(|c| Shown::Own(*c)).chain(stands.then_some(Shown::Stands)).collect();
+        let mut table = Table::of_columns(&all, rows.iter().enumerate(), |c, (i, l)| match c {
+            Shown::Own(c) if c.is_item() => Cell::ok(C::number_of(&l.row).unwrap_or_else(|| (i + 1).to_string())),
+            Shown::Own(c) => l.cell(c, &x),
+            Shown::Stands => Cell::ok(l.stands().to_string()),
         })
-        .with_names(&columns, &self.field_names);
+        .with_names(&all, &self.field_names);
         let own: Vec<_> = shown().map(|c| c.heading.as_ref().map(ToString::to_string)).collect();
         if own.iter().any(Option::is_some) {
-            table.names.resize(own.len(), None);
+            table.names.resize(all.len(), None);
             for (name, own) in table.names.iter_mut().zip(own).filter(|(_, own)| own.is_some()) {
                 *name = own;
             }
         }
         let [no_rows, none_left] = C::NONE;
         // For each row and column with something of the kind.
-        fn some<C: ListRows, T>(
-            columns: &[C], rows: &[(C::Row<'_>, (usize, Vec<String>), Vec<Rank>)], of: impl Fn(C, &C::Row<'_>) -> Option<T>,
-        ) -> Vec<(usize, usize, T)> {
+        fn some<C: ListRows, T>(columns: &[C], rows: &[Line<C::Row<'_>>], of: impl Fn(C, &C::Row<'_>) -> Option<T>) -> Vec<(usize, usize, T)> {
             let mut out = Vec::new();
-            for (i, (r, ..)) in rows.iter().enumerate() {
-                out.extend(columns.iter().enumerate().filter_map(|(c, column)| Some((i, c, of(*column, r)?))));
+            for (i, l) in rows.iter().enumerate() {
+                out.extend(columns.iter().enumerate().filter_map(|(c, column)| Some((i, c, of(*column, &l.row)?))));
             }
             out
         }
@@ -634,33 +730,40 @@ impl ReportModels {
         let after = whole.then(|| C::after(&x, &columns)).flatten();
         let after = after.map(|(heading, rows)| {
             let cell = |row: &Vec<(C, Cell)>, c: &C| row.iter().find(|(of, _)| of == c).map(|(_, cell)| cell.clone()).unwrap_or_default();
-            (heading, rows.iter().map(|row| columns.iter().map(|c| cell(row, c)).collect()).collect())
+            let blank = stands.then(Cell::default);
+            (heading, rows.iter().map(|row| columns.iter().map(|c| cell(row, c)).chain(blank.clone()).collect()).collect())
         });
-        let [grouped, marked] = C::beside(by).map(|mut beside| {
+        let [grouped, marked] = beside.map(|mut beside| {
             beside.retain(|c| !columns.contains(c));
-            Table::of_columns(&beside, &rows, |c, (r, ..)| c.cell(&x, r)).with_names(&beside, &self.field_names)
+            Table::of_columns(&beside, &rows, |c, l| l.group_cell(c, &x)).with_names(&beside, &self.field_names)
         });
         Listed {
             headings,
             grouped,
             marked,
             new_sheets: choices.group.as_ref().is_some_and(|g| g.new_sheet),
-            covers: self.covers(doc, report, &choices.filter, (rows.len(), total)),
+            covers: {
+                let alike = (rows.len() < listed).then(|| {
+                    Sentence::new("{n} rows joined into {lines}, quantities and lengths added up").with("n", listed).with("lines", rows.len())
+                });
+                self.covers(doc, report, &choices.filter, (listed, total)).into_iter().chain(alike).collect()
+            },
             drawn: Drawn {
-                widths: columns.iter().map(|c| c.width()).collect(),
-                wraps: columns.iter().map(|c| c.wraps()).collect(),
+                widths: columns.iter().map(|c| c.width()).chain(stands.then_some(Some(STANDS_W))).collect(),
+                wraps: columns.iter().map(|c| c.wraps()).chain(stands.then_some(false)).collect(),
                 ruled: report.form == Form::Ruled,
-                lists: columns.iter().map(|c| c.is_list()).collect(),
-                right: columns.iter().enumerate().filter(|(_, c)| c.to_the_right()).map(|(i, _)| i).collect(),
+                lists: columns.iter().map(|c| c.is_list()).chain(stands.then_some(false)).collect(),
+                right: columns.iter().enumerate().filter(|(_, c)| c.to_the_right()).map(|(i, _)| i).chain(stands.then_some(columns.len())).collect(),
                 strong_headings: matches!(report.lists, Lists::Parts(_)),
                 more: some(&columns, &rows, C::more),
                 goes: some(&columns, &rows, C::goes),
                 instead: some(&columns, &rows, |c, r| c.on_page(&x, r)),
-                across: rows.iter().map(|(r, ..)| C::across(&columns, &x, r)).enumerate().filter(|(_, a)| !a.is_empty()).collect(),
+                across: rows.iter().map(|l| C::across(&columns, &x, &l.row)).enumerate().filter(|(_, a)| !a.is_empty()).collect(),
                 after,
                 none: if total == 0 { no_rows } else { none_left },
             },
-            of: C::rows_of(columns, rows.into_iter().map(|(r, ..)| r).collect()),
+            of: C::rows_of(columns, rows.into_iter().flat_map(|l| std::iter::once(l.row).chain(l.rest)).collect()),
+            joined,
             table,
         }
     }

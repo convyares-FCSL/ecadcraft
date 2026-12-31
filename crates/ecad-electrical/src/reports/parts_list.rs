@@ -13,6 +13,8 @@
 //!   grouped, the wires and cables in the last.
 //! - An Order qty typed on a row counts where that row is listed: in a list of one location, or rolled up otherwise than the
 //!   ready-made parts list, Order qty is worked out from Qty.
+//! - With its rows joined, a row stays a line of its own where a sum would not say what to do: under its device, with cuts shown,
+//!   or with an Order qty a person typed. The packs to order are added up part by part.
 //! - What has nothing bought is on the page alone, last, of a list of the whole project with a column of tags and no filter.
 //!
 //! The rows themselves are [`ReportModels`]'.
@@ -25,8 +27,9 @@ use ecad_model::objects::fields::FieldId;
 use ecad_model::objects::report::{Form, PartColumn};
 
 use super::kept::item_order::{NOT_GROUPED, Under as OwnUnder};
+use super::kept::join::{Adds, NO_QUANTITY};
 use super::kept::{BomColumn, BomField, Judge, ListRows, Read, RowsOf, Split, Under, group_labelled};
-use super::{BomRow, Cell, ReportColumn, bom};
+use super::{BomRow, Cell, ReportColumn, bom, bom::Qty};
 use crate::checks::Sentence;
 use crate::pages::generated::Goes;
 
@@ -170,6 +173,33 @@ impl ListRows for PartColumn {
             }
             _ => bom_column(self).map_or_else(Cell::default, |c| x.m.bom_cell(c, row)),
         }
+    }
+
+    const COUNTED_BY: Option<Self> = Some(PartColumn::Qty);
+
+    fn adds(self, _: &Read<'_>, r: &PartRow) -> Adds {
+        let row = &r.row;
+        let unit = || row.unit_said().english();
+        match self {
+            _ if r.nested => Adds::Never,
+            PartColumn::Description | PartColumn::CutLengths if row.stock.as_ref().is_some_and(|s| !s.cuts.is_empty()) => Adds::Never,
+            PartColumn::Qty if row.overflow => Adds::Never,
+            PartColumn::OrderQty if row.overflow || row.own_order().is_some() => Adds::Never,
+            PartColumn::Qty | PartColumn::OrderQty if row.no_qty() => NO_QUANTITY,
+            PartColumn::Qty => Adds::In(unit().into()),
+            PartColumn::OrderQty => Adds::In(format!("{} {}", row.size(), unit()).into()),
+            _ => Adds::Says,
+        }
+    }
+
+    fn sum(self, x: &Read<'_>, rows: &[&PartRow]) -> Cell {
+        let Some(first) = rows.first() else { return Cell::default() };
+        // What is ordered is whole packs of each part.
+        let pack = if self == PartColumn::OrderQty { 1000 * u64::from(first.row.size().get()) } else { 1 };
+        let whole = |r: &&PartRow| r.row.qty.0.div_ceil(pack).checked_mul(pack).map(Qty);
+        let qty = rows.iter().try_fold(Qty(0), |sum, r| sum.checked_add(whole(r)?));
+        let row = BomRow { qty: qty.unwrap_or(first.row.qty), overflow: qty.is_none(), ..first.row.clone() };
+        self.cell(x, &PartRow { key: None, row, nested: false, numbered: first.numbered })
     }
 
     fn is_item(self) -> bool {

@@ -400,7 +400,7 @@ impl App {
             LibraryRun::Frame => {
                 ed.frame = match ed.frame {
                     Some(_) => None,
-                    None => ed.draft.as_ref().map(|d| crate::title_blocks::frame_popover::FrameEdit::of(&d.now.fields)),
+                    None => ed.draft.as_ref().map(|d| crate::title_blocks::frame_popover::FrameEdit::of(&d.now.fields, ed.unit)),
                 };
             }
             LibraryRun::NewBlock => ed.new_block = Some(crate::title_blocks::new::NewBlock::from_open(ed)),

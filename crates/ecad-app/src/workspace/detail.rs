@@ -37,7 +37,7 @@ pub enum Selected {
     Slot(usize),
     Wire(usize),
     Cable(usize),
-    Report(usize),
+    Report,
     /// A Project ▸ Power ▸ Current row.
     Source(usize),
     /// A Project ▸ Power ▸ Heat card.
@@ -89,7 +89,7 @@ pub(crate) fn selected_key(t: &App) -> Option<Selected> {
         }),
         ListsView::Wires => r.and_then(|r| r.wires.selected()).map(Selected::Wire),
         ListsView::Cables => r.and_then(|r| r.cables.selected()).map(Selected::Cable),
-        ListsView::Reports | ListsView::PurchaseList => r.and_then(|r| first(&r.list.table)).map(Selected::Report),
+        ListsView::Reports | ListsView::PurchaseList => r.map(|_| Selected::Report),
         ListsView::Power => r.and_then(|r| {
             let p = &r.power;
             match p.mode {
@@ -690,7 +690,7 @@ fn detail(t: &App, key: Option<Selected>) -> Option<Detail> {
         Selected::Slot(i) => crate::plc::detail::slot(t, i),
         Selected::Wire(k) => crate::wires::detail::wire(t, k),
         Selected::Cable(k) => crate::cables::detail::cable(t, k),
-        Selected::Report(k) => crate::reports::detail::report(t, k),
+        Selected::Report => crate::reports::detail::report(t),
         Selected::Source(k) => crate::power::detail::source(t, k),
         Selected::Enclosure(c) => crate::power::detail::enclosure(t, c),
         // A device has its own card's sections, and a check is shown as its card ([`check_card`]).
@@ -1536,7 +1536,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
 /// The part lines counted in the Parts list's picked row; none while no such row is picked, or it counts no device's part.
 fn bought(t: &mut App) -> Option<Bought> {
     let project = t.project.clone()?;
-    let list = &t.dialogs.reports.as_ref().filter(|r| r.preview && r.tab == crate::reports::panel::Tab::Bom)?.list.parts;
+    let list = &t.dialogs.reports.as_ref().filter(|r| r.parts_shown)?.list.parts;
     let at = first(&list.table)?;
     let row = list.rows().get(at).filter(|r| !r.devices.is_empty())?;
     let (serial, purchase, kept) = (t.seen.project_serial, list.purchase, t.panel.devices.store.bought.take());
@@ -1628,7 +1628,7 @@ pub fn show_with(t: &mut App, ui: &mut egui::Ui, rect: Rect, key: Option<Selecte
     (t.panel.devices.store.part_lines, t.panel.devices.store.part_types.own) = ((owner, part_lines.0), part_lines.1);
     t.panel.devices.store.network = owner.and_then(|c| crate::devices::network::of_device(t, c));
     let item = match key {
-        Some(Selected::Report(_)) => t.dialogs.reports.as_ref().and_then(|r| r.picked_item()),
+        Some(Selected::Report) => t.dialogs.reports.as_ref().and_then(|r| r.picked_item()),
         _ => None,
     };
     t.panel.devices.store.item = item.zip(t.project.clone()).and_then(|(i, p)| {
@@ -1639,7 +1639,7 @@ pub fn show_with(t: &mut App, ui: &mut egui::Ui, rect: Rect, key: Option<Selecte
         .ok()
         .flatten()
     });
-    t.panel.devices.store.bought = if matches!(key, Some(Selected::Report(_))) && item.is_none() { bought(t) } else { None };
+    t.panel.devices.store.bought = if matches!(key, Some(Selected::Report)) && item.is_none() { bought(t) } else { None };
     if let Some(Selected::Node(_)) = key
         && let Some(node) = t.dialogs.reports.as_ref().and_then(|r| r.io.node())
     {

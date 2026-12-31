@@ -29,7 +29,7 @@ pub(crate) fn add(h: &mut H, id: &str) {
 }
 
 /// `c` selected on its page, the Device card alone.
-fn in_draw(h: &mut H, c: DeviceId) {
+pub(crate) fn in_draw(h: &mut H, c: DeviceId) {
     let rep = ecad_electrical::symbols::reps::goto(&doc(h), c, None).unwrap();
     h.state_mut().set_workspace(Workspace::Draw);
     h.state_mut().goto_symbols(&[rep]).unwrap();
@@ -51,7 +51,7 @@ fn sections(h: &H) -> Vec<&'static str> {
 }
 
 /// Open section `id` where it is folded; `row` is a row of it.
-fn open(h: &mut H, id: &str, row: &str) {
+pub(crate) fn open(h: &mut H, id: &str, row: &str) {
     if !has_key(h, row) {
         h.get_by_id(&section_name(id)).scroll_to_me();
         h.run_steps(3);

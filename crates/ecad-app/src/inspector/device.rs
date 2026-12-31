@@ -33,6 +33,8 @@ pub const ADD: &str = "ecad.inspector.add";
 pub const DRAWN_ROW: &str = "ecad.inspector.drawn.row";
 pub const LINK_ROW: &str = "ecad.inspector.link.row";
 pub const LINK_TO: &str = "ecad.inspector.link.to";
+/// The stable id of the list of what it is linked as.
+pub const LINK_AS: &str = "ecad.inspector.link.as";
 
 /// A row a section other than Notes draws: the contact table's place and the texts' shown settings.
 pub(crate) fn on_layout_tab(row: &Row) -> bool {
@@ -460,6 +462,7 @@ pub(crate) fn linked(ui: &mut egui::Ui, cx: &mut Cx<'_>, out: &mut Vec<Inspector
                 out.extend(link_row(ui, l, i, writable));
             }
             if let Some(c) = d.component.filter(|_| writable) {
+                link_as(ui, &mut insp.link_as);
                 let label = tr!("inspector.device.link_to");
                 let refused = insp.errors.get(LINK_TO);
                 let empty = Row::rw("link", label, String::new());
@@ -468,7 +471,7 @@ pub(crate) fn linked(ui: &mut egui::Ui, cx: &mut Cx<'_>, out: &mut Vec<Inspector
                     fields::refusal(ui, e);
                 }
                 if let Some(tag) = asked.commit.filter(|t| !t.trim().is_empty()) {
-                    let params = LinkParams { kind: KindParam::default(), devices: [c.hex(), tag] };
+                    let params = LinkParams { kind: insp.link_as, devices: [c.hex(), tag] };
                     out.push(InspectorAction::Run(LINK_TO, ecad_engine::commands::line::<Link>(&params).map_err(crate::AppError::from)));
                 }
             }
@@ -564,6 +567,25 @@ pub(crate) fn part_card(ui: &mut egui::Ui, p: &ecad_electrical::reports::bom::Pa
 
 /// The go-to mark's side on a "Where it is drawn" row.
 const GO_ICON: f32 = 14.0;
+
+/// **Linked as**: what joins the device to the one typed in **Link to**.
+fn link_as(ui: &mut egui::Ui, kind: &mut KindParam) {
+    let label = tr!("inspector.device.linked_as");
+    let kinds = [
+        (KindParam::BelongTogether, tr!("inspector.device.belong_together")),
+        (KindParam::AuxiliaryBlock, tr!("inspector.device.its_auxiliary_block")),
+        (KindParam::MechanicalInterlock, tr!("inspector.device.interlocked")),
+    ];
+    let mut at = kinds.iter().position(|(k, _)| k == kind).unwrap_or(0);
+    let words = kinds.map(|(_, words)| words);
+    let picked = w::row(ui, label, |ui| {
+        let width = ui.available_width();
+        ecad_widgets::control::Select::new(&mut at, &words, label).author_id(LINK_AS).width(width).show(ui).changed()
+    });
+    if let Some((k, _)) = kinds.get(at).filter(|_| picked) {
+        *kind = *k;
+    }
+}
 
 /// A row of "Linked devices": a click on its device goes to it, the cross takes the link off.
 fn link_row(ui: &mut egui::Ui, l: &crate::inspector::details::LinkRow, i: usize, writable: bool) -> Option<InspectorAction> {

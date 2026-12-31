@@ -476,7 +476,7 @@ pub struct Dialogs {
     pub new_page: Option<crate::pages::new_page::NewPage>,
     /// The read-only preview of another page, when open.
     pub preview: Option<Preview>,
-    /// The Reports window and the Print Book dialog, while open.
+    /// What the lists of the workspaces show, and the Print Book dialog, while open.
     pub reports: Option<crate::reports::panel::Reports>,
     pub print_book: Option<crate::reports::panel::PrintBook>,
     /// The Release dialog.

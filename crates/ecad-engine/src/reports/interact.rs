@@ -1,4 +1,4 @@
-//! The interactive form of `bomitem` (Reports ▸ BOM ▸ **+ Item**):
+//! The interactive form of `bomitem` (Devices ▸ Parts list ▸ **Add item**):
 //! description, quantity, unit, location, part number, manufacturer; then one commit of the JSON form.
 //! Enter on an optional prompt keeps its default; Esc writes nothing.
 

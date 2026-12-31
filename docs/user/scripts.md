@@ -761,7 +761,7 @@ column becomes is in [Importing a list](../design/lists.md).
 - `openpage {"page": "<id>", "sheet": 2}`: 1 is the first sheet. The reply has `sheet` and `sheets`.
 - `bom {}`, `bom {"group": "part"}`, `bom {"columns": ["supplier_part_no", "part_type", "rating.current"]}`, `bom {"path": "C:/tmp/bom.csv"}` (`.xlsx` for
   Excel), `wirelist {}`, `wiretypes {}` and `cablelist {}` read only. In `bom {}` the `entries` of a row name the `enclosure` or `panel_item` it comes
-  from. `reports {}` opens the window.
+  from. `reports {}` shows the parts list.
 
 **What a report lists:** `report {"report": "Wire list", …}`, or `"page"` in place of `report` for one page alone:
 
@@ -772,6 +772,7 @@ column becomes is in [Importing a list](../design/lists.md).
 - `"group": {"field": "from_device"}`; `"new_sheet": true` starts each on a sheet of its own, and `"no_group": true` takes the headings off.
 - `"columns": [{"field": "wire_number"}, {"field": "from", "heading": "Connect"}]`.
 - `"roll_up": "2"`, `"form": "ruled"` or `"list"`, and `"release": true` to have a release write it.
+- `"join": true` makes one line of the rows that say the same, with a `qty`; `false` gives each its row again.
 - Without `report` it makes a new one: `{"name": "Loom 1", "copy": "Wire list"}`. `reportremove {"report": "Loom 1"}` removes it; one that comes with
   ECAD is then as it came. `wirelist {"report": "Loom 1"}` gives its rows, and with a `path` writes them.
 
@@ -787,7 +788,8 @@ The columns of each:
 - **Connector plan:** `connector`, `pin`, `pin_description`, `potential`, `page`, and `socket_…` and `plug_…` with `location`, `cable`, `core`, `size`,
   `colour` and `wire_number`; `socket_from` and `plug_to`.
 - **Device list:** `tag`, `description`, `device_type`, `function`, `location`, `manufacturer`, `manufacturer_part_no`, `supplier`, `supplier_part_no`,
-  `parts`, `rating`, `heat_loss`, `size`, `mounting`, `in_parts_list`, `symbol`, `page`, `datasheet`, `link` and `device.user_1` to `device.user_5`.
+  `parts`, `rating`, `heat_loss`, `size`, `mounting`, `in_parts_list`, `symbol`, `page`, `datasheet`, `link` and `device.user_1` to `device.user_5`, with
+  the same for `connector` and `plc`.
 - **Terminal list:** `strip`, `location`, `clamp1_…` and `clamp2_…` with `target`, `cable`, `core` and `wire`, `terminal`, `jumper_bars`, `bridges`,
   `potential`, `terminal_type`, `state`, `rating`, `manufacturer`, `manufacturer_part_no`, `supplier`, `supplier_part_no`, `page` and
   `terminal_block.user_1` to `terminal_block.user_5`.

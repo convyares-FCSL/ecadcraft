@@ -9,8 +9,9 @@
 
 use ecad_model::objects::report::CableColumn;
 
+use super::kept::join::{self, Adds};
 use super::kept::{Judge, ListRows, OnScreen as _, Read, RowsOf};
-use super::{CableRow, Cell};
+use super::{CableRow, Cell, bom::Qty};
 use crate::defaults::bom::place;
 
 /// Location tags `value` (`+CP1, +CP2`) at the report's level, each once, as `show` says it.
@@ -51,6 +52,11 @@ fn location(x: &Read<'_>, r: &CableRow, i: usize) -> Cell {
     }
 }
 
+/// The length of cable `r` in metres.
+fn metres_of(r: &CableRow) -> Option<Qty> {
+    crate::cables::length_of(r.length.as_deref()?).map(join::metres)
+}
+
 impl ListRows for CableColumn {
     type Row<'a> = &'a CableRow;
     const COUNT: [&'static str; 2] = ["{n} cables", "{n} of {total} cables"];
@@ -75,6 +81,14 @@ impl ListRows for CableColumn {
             CableColumn::PlannedTo => Cell::ok(r.planned[1].clone().unwrap_or_default()),
             _ => self.on_screen(r),
         }
+    }
+
+    fn adds(self, x: &Read<'_>, r: &&CableRow) -> Adds {
+        if self == CableColumn::Length { Adds::metres(&self.cell(x, r), metres_of(r)) } else { Adds::Says }
+    }
+
+    fn sum(self, _: &Read<'_>, rows: &[&&CableRow]) -> Cell {
+        join::total(rows.iter().map(|r| metres_of(r)))
     }
 
     fn rows_of(columns: Vec<Self>, rows: Vec<&CableRow>) -> RowsOf {

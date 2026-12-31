@@ -383,7 +383,7 @@ pub struct TRow {
 /// What a line of a report page was made from. It names one row of the list the page is made from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LineOf {
-    /// Row `n` of the report the page shows, as [`crate::reports::kept::RowsOf`] has them.
+    /// Line `n` of the table of the report the page shows; the rows it stands for are [`crate::reports::kept::Listed::rows_of`] it.
     Row(usize),
     /// Level `row` of the terminals of `strip`, as its [`StripData`](crate::terminal_strips::strip_model::StripData) has them.
     Terminal { strip: DeviceId, row: usize },
@@ -708,9 +708,9 @@ pub fn too_many_columns(doc: &Document, page: PageId) -> Vec<usize> {
     let Some(report) = doc.pages().get(&page).and_then(|p| p.kind.report()).and_then(|id| ecad_model::objects::report::report(doc, id)) else {
         return Vec::new();
     };
-    let own = crate::reports::kept::own_widths(doc, &report.lists);
+    let (own, more) = crate::reports::kept::own_widths(doc, &report);
     let room = A3_AREA * narrow(doc, page);
-    let mut need: f64 = own.iter().map(|(_, w)| w.unwrap_or(REST_MM)).sum();
+    let mut need: f64 = own.iter().map(|(_, w)| w.unwrap_or(REST_MM)).sum::<f64>() + more;
     let mut off = Vec::new();
     for (i, w) in own.iter().skip(1).rev() {
         if need <= room {

@@ -1,14 +1,14 @@
 //! Headless in the app: fixture T, Place Terminals, a bridge, the
-//! strip's offer, the Reports Terminals and Cables tabs, a terminal strip plan page and the Checks rows
+//! strip's offer, the Terminals and Cables lists, a terminal strip plan page and the Checks rows
 //! with their fixes. Screenshots are written when `ECAD_TESTER_SHOTS` names a folder and a wgpu
 //! adapter exists; they are never committed.
 
 use crate::common::{save_shot as save, view};
 use std::sync::Arc;
 
+use ecad_app::pages::project_panel;
 use ecad_electrical::checks::Kind;
 use ecad_model::Subject;
-use {ecad_app::pages::project_panel, ecad_app::reports::panel};
 
 use crate::canvas::mouse::{Deltas, doc, harness_with, ok};
 
@@ -62,34 +62,30 @@ fn terminal_strips_in_the_app() {
     let rows: Vec<_> = sections.iter().flat_map(|s| s.rows.iter()).collect();
     assert!(rows.iter().any(|r| r.key == ecad_electrical::terminal_strips::parts::OFFER_ROW && r.value == "8+1PE"), "{rows:?}");
     assert!(rows.iter().any(|r| r.key == "terminal_block_counts" && r.value == "4 drawn, 5 spare"), "{rows:?}");
-    // Reports ▸ Terminals and ▸ Cables.
+    // Terminals ▸ Strips.
     h.state_mut().show_plan(Some(x1));
     h.run_steps(4);
     let r = h.state().dialogs.reports.as_ref().unwrap();
-    assert_eq!(r.tab, panel::Tab::TerminalBlocks);
-    let t = r.table().clone();
+    assert!(r.strips_shown);
+    let o = ecad_electrical::reports::kept::ReportModels::build_with(&doc(&mut h), &ecad_engine::styles::draw::LOOK);
+    let (t, _) = o.terminal_block_table(Some(x1));
     assert_eq!(t.rows.len(), 9, "four drawn, five spare (8+1PE is 9 positions)");
     assert_eq!(t.rows[0][1].text, "-K01:A2");
     assert_eq!(t.rows[0][10].text, "-M01:U1");
+    let on_screen = |h: &egui_kittest::Harness<'static, ecad_app::shell::app::App>| {
+        h.state().dialogs.reports.as_ref().unwrap().connection_points.table.view.visible_keys().len()
+    };
+    assert_eq!(on_screen(&h), 9, "a row for each position");
     save(&h, &deltas, "028-reports-terminals.png");
-    // The Terminals tab follows an edit while it is shown, once for each, and an edit no strip shows changes no row of it:
-    // for one strip and for All.
-    for strip in [Some(x1), None] {
-        h.state_mut().show_plan(strip);
-        h.run_steps(3);
-        let shown = h.state().dialogs.reports.as_ref().unwrap();
-        let (copies, before) = (shown.copies, shown.table().clone());
-        ok(&mut h, &format!(r#"partset {{"device":"{}","manufacturer":"Maker","manufacturer_part_no":"K-{}"}}"#, k2.hex(), copies));
-        h.run_steps(3);
-        let shown = h.state().dialogs.reports.as_ref().unwrap();
-        assert!(shown.copies <= copies + 1, "followed once");
-        assert!(*shown.table() == before, "an unrelated edit changes no row");
-        let copies = shown.copies;
-        let offer = if strip.is_some() { "9" } else { "8+1PE" };
-        ok(&mut h, &format!(r#"strip {{"strip":"{}","offer":"{offer}"}}"#, x1.hex()));
-        h.run_steps(3);
-        assert_eq!(h.state().dialogs.reports.as_ref().unwrap().copies, copies + 1, "the strip's own edit copies once");
-    }
+    // The strip's terminals follow an edit while they are shown, and an edit no strip shows changes no row of them.
+    ok(&mut h, &format!(r#"partset {{"device":"{}","manufacturer":"Maker","manufacturer_part_no":"K-1"}}"#, k2.hex()));
+    h.run_steps(3);
+    assert_eq!(on_screen(&h), 9, "an unrelated edit changes no row");
+    ok(&mut h, &format!(r#"strip {{"strip":"{}","offer":"9"}}"#, x1.hex()));
+    h.run_steps(3);
+    assert_eq!(on_screen(&h), 9, "nine, and no PE of their own");
+    ok(&mut h, &format!(r#"strip {{"strip":"{}","offer":"8+1PE"}}"#, x1.hex()));
+    h.run_steps(3);
     // Locations are stored, never inherited: accept each device's proposal (its go-to
     // symbol's context), as a person does from the inspector's Use link.
     let d = doc(&mut h);

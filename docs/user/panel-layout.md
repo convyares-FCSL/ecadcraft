@@ -42,7 +42,7 @@ One enclosure belongs to one location (`+CP1`). It holds the devices of that loc
 | Labels | Tag, BOM ref, Auto place | |
 | Annotate | Dimension, Text | Note, Line, Image, Horizontal, Vertical, and the other drawing and text tools |
 | Modify | Move, Copy, Array on panel, Rotate | Mirror X, Mirror Y, Edit, Close up, Mirror in a line, Trim, Extend, Align in a row or a column, Array, Match properties |
-| This panel | Drawing from 3D, Other views | In Panels, Delete enclosure |
+| This panel | Drawing from 3D, Other views | New page, In Panels, Delete enclosure |
 
 - **Rail** or **Trunking:** click the first end, then the second, or type a length (`500`) and press Enter. It runs across or up, whichever is nearer
   the pointer. The prompt changes the profile, or the size and type; a new trunking run starts as the last one on this panel.
@@ -400,8 +400,14 @@ A page is drawn from the project, so a change to the enclosure, an item or a dev
 
 ### Pages of rails
 
-Besides its overview an enclosure can have a page of one rail, of several, or of any rectangle of the plate, drawn at 1:2. They are made with [typed
-commands](scripts.md#panel-layout). A device placed on one shows on the overview too.
+Besides its overview an enclosure can have a page of one rail, of several, or of any rectangle of the plate, drawn at 1:2. A device placed on one shows
+on the overview too.
+
+1. On the panel's page, open **New page** (**This panel ▸ New page** on the ribbon, or the **+** of the bottom bar). The type and the location are
+   those of the panel shown.
+2. Under **Shows**, tick the rails; or tick **An area of the plate** and type its corners, across and up from the plate's bottom left. A corner left
+   blank is the plate's.
+3. Press **Create**. A part that has its page already opens it.
 
 - **One rail:** the rail and its devices, and 15 mm past them, with the terminals on each device ([Terminals as printed](#terminals-as-printed)).
 - **Several rails:** the plate's whole width, from halfway to the next rail above to halfway to the next below, so pages of rails 1/2, 3/4 and 5/6

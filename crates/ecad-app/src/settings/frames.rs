@@ -86,19 +86,38 @@ pub struct Offered {
 /// where it is `shown`, used or changed.
 pub(crate) fn offered(doc: &Document, shown: Option<&StyleRef>) -> Vec<Offered> {
     let project = doc.settings().sheet();
+    let mut out: Vec<Offered> =
+        rows(doc, shown).into_iter().map(|r| Offered { sheet: frame_spec(doc, &r.id).unwrap_or(project), name: r.name, id: r.id }).collect();
+    out.sort_by_cached_key(|f| (!f.id.is_builtin(), u64::from(f.sheet.width) * u64::from(f.sheet.height), f.name.to_lowercase()));
+    out
+}
+
+/// The frames of `doc`, each with the name it has on every screen ([`name_of`]). The ready-made one that is the same picture again is
+/// there as [`offered`] says.
+pub(crate) fn rows(doc: &Document, shown: Option<&StyleRef>) -> Vec<ecad_model::registry::styles::Row> {
+    let project = doc.settings().sheet();
     let again = |r: &ecad_model::registry::styles::Row| {
         let sized = r.id.is_builtin() && frame_spec(doc, &r.id) == Some(project);
         sized && !r.overridden && shown != Some(&r.id) && crate::title_blocks::uses(doc, &r.id).is_empty()
     };
-    let rows = ecad_model::registry::styles::rows(doc, &CATALOGUE).into_iter().filter(|r| !again(r));
-    let mut out: Vec<Offered> = rows
-        .map(|r| {
-            let sheet = frame_spec(doc, &r.id).unwrap_or(project);
-            Offered { name: name_on(&r.id, &r.name, &sheet), sheet, id: r.id }
-        })
-        .collect();
-    out.sort_by_cached_key(|f| (!f.id.is_builtin(), u64::from(f.sheet.width) * u64::from(f.sheet.height), f.name.to_lowercase()));
-    out
+    let named = |r: ecad_model::registry::styles::Row| ecad_model::registry::styles::Row {
+        name: name_on(&r.id, &r.name, &frame_spec(doc, &r.id).unwrap_or(project)),
+        ..r
+    };
+    ecad_model::registry::styles::rows(doc, &CATALOGUE).into_iter().filter(|r| !again(r)).map(named).collect()
+}
+
+/// The name of frame `id`, the one name it has on every screen.
+pub(crate) fn name_of(doc: &Document, id: &StyleRef) -> String {
+    let sheet = frame_spec(doc, id).unwrap_or(doc.settings().sheet());
+    name_on(id, &ecad_model::registry::styles::name(doc, &CATALOGUE, id), &sheet)
+}
+
+/// The name of a frame made from ready-made one on `sheet`, that is not among `taken`: `A3 frame`, then with a number.
+pub(crate) fn new_name(sheet: &SheetSpec, taken: &[&str]) -> String {
+    let size = sheet.preset_name().map_or_else(|| sheet.size_name(), crate::settings::sheets::size_words);
+    let first = tr!("settings.frames.frame_of_size", size = size.to_string());
+    if taken.iter().any(|t| t.eq_ignore_ascii_case(&first)) { crate::title_blocks::copy_name(&first, taken) } else { first }
 }
 
 /// The name of frame `id` on `sheet`: a ready-made one is named by its paper and grid, one's own by its name.
@@ -108,9 +127,7 @@ fn name_on(id: &StyleRef, name: &str, sheet: &SheetSpec) -> String {
 
 /// The name of the frame that the project gives its pages.
 pub(crate) fn projects_name(doc: &Document) -> String {
-    let id = project_frame(doc);
-    let sheet = frame_spec(doc, &id).unwrap_or(doc.settings().sheet());
-    name_on(&id, &ecad_model::registry::styles::name(doc, &CATALOGUE, &id), &sheet)
+    name_of(doc, &project_frame(doc))
 }
 
 /// What the page has read of the project at one change count.
@@ -788,13 +805,7 @@ fn run(t: &mut App, k: &Kept, act: Option<Act>) {
             leave(t);
             let taken: Vec<&str> = k.tiles.iter().map(|x| x.name.as_str()).collect();
             let on = k.own.unwrap_or(k.project_sheet);
-            let name = if k.detail.id.is_builtin() {
-                let size = on.preset_name().map_or_else(|| on.size_name(), crate::settings::sheets::size_words);
-                let first = tr!("settings.frames.frame_of_size", size = size.to_string());
-                if taken.iter().any(|t| t.eq_ignore_ascii_case(&first)) { crate::title_blocks::copy_name(&first, &taken) } else { first }
-            } else {
-                crate::title_blocks::copy_name(k.name(), &taken)
-            };
+            let name = if k.detail.id.is_builtin() { new_name(&on, &taken) } else { crate::title_blocks::copy_name(k.name(), &taken) };
             let sheet = on.text();
             let new = NewParams { from: Some(id), sheet: Some(sheet), name: Some(name), ..NewParams::default() };
             match t.call::<Titleblock>(TitleblockParams { new: Some(new), ..TitleblockParams::default() }) {

@@ -527,7 +527,7 @@ fn lists_shows_the_device_list_at_the_main_views_width() {
         h.state().shell.slots.unwrap().bodies[ecad_app::shell::cards::Card::Browser.index()].is_none(),
         "a table workspace has no navigation card"
     );
-    assert!(h.state().dialogs.reports.as_ref().is_some_and(|r| r.hidden), "Reports is not drawn over it");
+    assert!(h.state().dialogs.reports.as_ref().is_some_and(|r| !r.parts_shown && !r.strips_shown), "no other list is kept up to date");
     ctrl_workspace(&mut h, Workspace::Terminals);
-    assert_eq!(h.state().dialogs.reports.as_ref().map(|r| r.tab), Some(ecad_app::reports::panel::Tab::TerminalBlocks));
+    assert!(h.state().dialogs.reports.as_ref().is_some_and(|r| r.strips_shown));
 }

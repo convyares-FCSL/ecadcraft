@@ -346,8 +346,7 @@ impl Default for LeftState {
     }
 }
 
-/// What the companion half shows: Reports beside the page in Draw, the page beside
-/// Reports in Lists.
+/// What the companion half shows: the page beside a list.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Companion {
     /// The main view's share of the width (the companion takes the rest).

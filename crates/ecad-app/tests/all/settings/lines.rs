@@ -322,13 +322,77 @@ fn a_text_setting_reads_as_words_in_every_language() {
     for (key, words) in [
         ("text.tag.show", ["Shown", "Affiché", "Angezeigt"]),
         ("text.tag.form", ["Tag", "Repère", "Kennzeichen"]),
-        ("text.function.show", ["Only where it differs from the page", "Seulement s'il diffère de la page", "Nur wo abweichend vom Blatt"]),
+        ("text.function.show", ["Only where it differs from the page", "Seulement s'il diffère du folio", "Nur wo abweichend von der Seite"]),
         ("text.place.side", ["Under the description", "Sous la description", "Unter der Beschreibung"]),
     ] {
         for (language, want) in ["en", "fr", "de"].into_iter().zip(words) {
             assert_eq!(text_choice(&mut h, language, key), want, "{key} in {language}");
         }
     }
+}
+
+/// The words painted on the window.
+fn painted(h: &H) -> Vec<String> {
+    let text = |c: &eframe::egui::epaint::ClippedShape| match &c.shape {
+        eframe::egui::Shape::Text(t) => Some(t.galley.text().to_string()),
+        _ => None,
+    };
+    h.output().shapes.iter().filter_map(text).collect()
+}
+
+/// Settings ▸ PLC names the channels of each type of slot with its article, in each language.
+#[test]
+fn the_channels_of_a_slot_are_named_in_every_language() {
+    let (_tmp, mut h) = demo("channels");
+    for (language, want) in [
+        ("en", ["Channels of a DI slot", "Channels of a DQ slot", "Channels of an AI slot", "Channels of an AO slot", "Channels of an IO-Link slot"]),
+        (
+            "fr",
+            [
+                "Voies d'un emplacement DI",
+                "Voies d'un emplacement DQ",
+                "Voies d'un emplacement AI",
+                "Voies d'un emplacement AO",
+                "Voies d'un emplacement IO-Link",
+            ],
+        ),
+        (
+            "de",
+            [
+                "Kanäle eines DI-Steckplatzes",
+                "Kanäle eines DQ-Steckplatzes",
+                "Kanäle eines AI-Steckplatzes",
+                "Kanäle eines AO-Steckplatzes",
+                "Kanäle eines IO-Link-Steckplatzes",
+            ],
+        ),
+    ] {
+        h.state_mut().language_command(&format!("ui.language {language}"));
+        crate::common::open_setting(&mut h, "plc.ai.channels");
+        let words = painted(&h);
+        for name in want {
+            assert!(words.iter().any(|w| w == name), "{name} in {language}");
+        }
+    }
+    h.state_mut().language_command("ui.language en");
+}
+
+/// A number whose line does not name its unit has it after the value (docs/user/checks/power.md, "Supply above its warn level"), once.
+#[test]
+fn a_number_shows_the_unit_its_line_does_not_name() {
+    let (_tmp, mut h) = demo("units");
+    crate::common::open_setting(&mut h, "power.warn_level");
+    let value = h.get_by_id(&format!("{}.power.warn_level", page::VALUE)).rect();
+    let units = |h: &H, unit: &str, row: eframe::egui::Rect| {
+        let at = |c: &eframe::egui::epaint::ClippedShape| matches!(&c.shape, eframe::egui::Shape::Text(t) if t.galley.text() == unit && row.contains(t.visual_bounding_rect().center()));
+        h.output().shapes.iter().filter(|c| at(c)).count()
+    };
+    assert_eq!(units(&h, "%", value.expand(4.0)), 1, "after the value");
+    // The ambient's own name says °C, so its value does not.
+    let ambient = h.get_by_id(&format!("{}.power.ambient", page::VALUE)).rect();
+    assert_eq!(units(&h, "°C", ambient.expand(4.0)), 0, "said by its name");
+    crate::common::set_by_hand(&mut h, "power.warn_level", "75");
+    assert_eq!(doc(&mut h).display().get("power.warn_level").map(String::as_str), Some("75"));
 }
 
 /// The pages, for a person to look at (written only when `ECAD_TESTER_SHOTS` names a folder).

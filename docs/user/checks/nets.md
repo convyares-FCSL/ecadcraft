@@ -457,7 +457,7 @@ takes 0.14-4`. The same with a ferrule for 0.5 to 1 mm² on a wire of 1.5 mm²: 
 part's sizes were typed wrong, correct them.
 
 **Settings.** **Wire sizes it takes** of a terminal's part, in the strip's Properties or in **Settings**. Those of a
-ferrule have no box yet: they are typed as a [command](../scripts.md#styles-and-texts).
+ferrule are under **Ferrule takes** in the sizes of its wire type, **Wiring ▸ Wire types**.
 
 ## Wire length not set (set an allowance in its wire type)
 

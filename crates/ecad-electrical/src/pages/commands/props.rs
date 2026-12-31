@@ -79,7 +79,8 @@ pub struct PagepropsParams {
     /// move or keep.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub proposal: Option<proposals::ProposalWord>,
-    /// The page's user fields, by number (1 to 5) or by the name shown: text, or null to clear one.
+    /// The page's user fields.
+    #[schemars(description = crate::user_fields::given_help("The page's user fields"))]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub user: Option<crate::user_fields::Given>,
     /// Refused: a page's kind is set when it is made.

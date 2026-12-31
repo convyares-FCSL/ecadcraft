@@ -1,13 +1,13 @@
 //! In the app: the Checks, Devices and Terminal blocks column sets on the one table.
 
 use ecad_app::devices::list as devices;
+use ecad_app::shell::app::App;
 use ecad_app::terminal_strips::plan as connection_points;
 use ecad_widgets::table::{Align, Changed, TableSource};
 use eframe::egui::accesskit::Role;
 use eframe::egui::{Event, Key, Modifiers, PointerButton};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
-use {ecad_app::reports::panel, ecad_app::shell::app::App};
 
 use crate::pages::project_panel::{Deltas, active, build, click, devices_fixture, doc, head, key, new_app, ok, take};
 
@@ -188,11 +188,11 @@ fn terminal_blocks_table_types_a_terminal_in_one_transaction() {
     h.state_mut().show_plan(Some(x1));
     h.run_steps(4);
     let r = h.state().dialogs.reports.as_ref().unwrap();
-    assert_eq!(r.tab, panel::Tab::TerminalBlocks);
+    assert!(r.strips_shown);
     let v = &r.connection_points;
     let keys = v.table.view.visible_keys();
     assert_eq!(keys.len(), 2, "two drawn terminals, one row each");
-    for c in connection_points::columns(&Default::default()) {
+    for c in connection_points::columns(&Default::default(), &Default::default()) {
         let want = match c.id {
             connection_points::IN_TARGET | connection_points::IN_WIRE => Some(Align::Right),
             connection_points::OUT_WIRE | connection_points::OUT_TARGET | connection_points::CABLE | connection_points::CORE => Some(Align::Left),

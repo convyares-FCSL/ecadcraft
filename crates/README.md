@@ -97,7 +97,7 @@ simulation what a circuit does when it is tried, the PLC link how a PLC is talke
 | [`ecad-model`](ecad-model/README.md) | Core | The document, ops, transactions, history, merge, numbering, nets, the canvas palette. |
 | [`ecad-store`](ecad-store/README.md) | Core | Bytes under the file: media, the writer lock, atomic replace. The only Core crate that touches the OS. |
 | [`ecad-file`](ecad-file/README.md) | Core | The `.ecadproj` file: records, integrity chain, read, save, recover. |
-| [`ecad-electrical`](ecad-electrical/README.md) | Core | The electrical rules, one folder per feature: devices, wires, cables, terminal strips, PLC, panels, checks, reports. |
+| [`ecad-electrical`](ecad-electrical/README.md) | Core | The electrical rules, in ten parts: words, library, equipment, circuits, on the sheet, lists, panel, book, checks and commands. One folder per feature. |
 | [`ecad-simulation`](ecad-simulation/README.md) | Core | Trying a circuit before it is built: what moves, what is live, what goes wrong, and tests of it. |
 | [`ecad-plc-link`](ecad-plc-link/README.md) | Core | Talking to a PLC by the names of its variables, on a thread of its own. |
 | [`twincat-ads`](twincat-ads/README.md) | System | The variables of a TwinCAT PLC by name, through the library TwinCAT installs on Windows. The one crate with `unsafe` code, in one module. |

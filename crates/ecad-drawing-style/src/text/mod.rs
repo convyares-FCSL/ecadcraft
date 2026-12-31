@@ -314,13 +314,18 @@ pub(crate) fn small_lines(doc: &Document, target: TextTarget, first: bool) -> Sm
     // A connector's and a PLC slot's fields are not a device's: the project says in their rules whether they print, and a page
     // or an object over that, as for a device.
     let own = target.component.and_then(|c| doc.devices().get(&c)).map(|d| ecad_model::objects::user::object_of(&d.device_type));
-    let own = own.filter(|o| *o != ecad_model::objects::fields::Object::Device);
+    let rules = (doc.standard().map(|s| &s.fields), &doc.settings().fields);
+    let of_its_own = own.filter(|o| *o != ecad_model::objects::fields::Object::Device);
     let user = |(entry, n): (&'static Entry, No)| {
         use ecad_model::registry::Source;
-        let Some(field) = own.and_then(|o| n.field(o)) else { return flag(entry) };
+        let Some(field) = of_its_own.and_then(|o| n.field(o)) else { return flag(entry) };
+        // One with no name is out of sight on the drawing too.
+        if ecad_model::objects::fields::name(rules.0, rules.1, field).is_none() {
+            return false;
+        }
         match said(entry).filter(|r| !matches!(r.from, Source::Builtin | Source::Standard | Source::Project)) {
             Some(r) => r.flag(),
-            None => !starts_with_none && ecad_model::objects::fields::prints(doc.standard().map(|s| &s.fields), &doc.settings().fields, field).0,
+            None => !starts_with_none && ecad_model::objects::fields::prints(rules.0, rules.1, field).0,
         }
     };
     SmallLines {
