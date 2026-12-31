@@ -175,8 +175,10 @@ it is within 0.05 A of the value it is compared with, so a pass never reads the 
 ECAD follows the wiring from the wire's net (each core's net, for a cable) until it reaches the **load side** of a protective device: a fuse, MCB,
 RCD, RCBO, motor circuit breaker, a fuse of a fuse bank, or a fuse position of a terminal strip.
 
-- **It passes through** terminal blocks, connector pins, contacts (by their pin pairs, `13`–`14`, `L1`–`T1`; a change-over between its common and
-  either way out), and RCDs, overload relays and switches worked by hand (a main isolator) by pole. Any other device stops it.
+- **It passes through** terminal blocks, connector pins, contacts (a change-over between its common and either way out), and RCDs, overload relays
+  and switches worked by hand (a main isolator) by pole. Any other device stops it.
+- **A contact is what one symbol draws,** whatever its numbers: two blocks both marked `1/2`, as on an emergency stop, are two contacts. In a symbol of your
+  own its numbers tell, `13`–`14` or `L1`–`T1`.
 - **The load side** is that of a device's poles only. Its auxiliary contact (`13`–`14`, `95`–`96`) is a contact like any other, and what is wired to
   it belongs to the breaker or fuse that feeds the contact.
 - **With no protective device between,** a wire on the + of a power supply is judged by the supply's own **Output current**

@@ -4,9 +4,9 @@
 //! | --- | --- | --- |
 //! | `offered` ([`usual`]) | The labels alone | The poles offered for a breaker or a fuse that has none marked |
 //! | `sides` ([`trace::across_pole`]) | The sides of the points, then the numbers, then their order | What feeds an output, the line a load is on, a DC device the wrong way round |
-//! | `numbers` ([`trace::contact_points`]) | The labels, as IEC 60947 pairs them | Where a contact leads on to |
+//! | `numbers` ([`trace::contact_points`]) | The built-in contact drawn, by point; the labels as IEC 60947 pairs them for any other | Where a contact leads on to |
 //! | `trace` ([`dev::followed_from`]) | `numbers`, when the kind of the device or a drawn contact says it has one | What protects a wire, what a source feeds |
-//! | `check` ([`dev::poles_checked`]) | The drawn symbol, by label; `numbers` for what no symbol says | A contact bypassed, a supply that goes nowhere |
+//! | `check` ([`dev::poles_checked`]) | The drawn symbol, by point; the labels for what no symbol says | A contact bypassed, a supply that goes nowhere |
 //! | `drawn` ([`dev::contacts_drawn`]) | The drawn symbol, by point | How a test pulse goes on |
 //! | `tried` ([`read`]) | What the symbol says of its device; `sides` for a breaker | The simulation |
 //!
@@ -374,7 +374,6 @@ const NUMBERED_OUTPUTS: &str = "Wrong, and seen nowhere yet: the numbers of a fu
 const ELECTRONIC: &str =
     "Meant: an electronic output, which only the simulation switches. It is no contact that a wire's protection is traced through.";
 const NOT_FOLLOWED: &str = "Wrong: a real contact of a built-in symbol, tried in the simulation, that the trace ends at and no check looks at.";
-const NOT_NUMBERED_SO: &str = "Wrong: the symbol draws the contact, and its numbers are no pair by IEC 60947, so the trace ends there.";
 
 #[test]
 fn the_built_in_symbols() {
@@ -455,13 +454,6 @@ const KNOWN_OF_MADE: &[Known] = &[
         "13-14",
         "Meant to be on no list; the trace and the check still read it by its numbers.",
     ),
-    known(&["change-over 1/2/3"], &[Numbers, Trace], "1-3", "", NOT_NUMBERED_SO),
-    known(&["change-over in letters"], &[Numbers, Trace], "COM-NC COM-NO", "", NOT_NUMBERED_SO),
-    known(&["contact in letters", "breaker, contact in letters"], &[Numbers, Trace], "A-B", "", NOT_NUMBERED_SO),
-    known(&["contact 13/15"], &[Numbers, Trace], "13-15", "", NOT_NUMBERED_SO),
-    known(&["contact 9/10"], &[Numbers, Trace], "9-10", "", NOT_NUMBERED_SO),
-    known(&["contact 113/114"], &[Numbers, Trace], "113-114", "", NOT_NUMBERED_SO),
-    known(&["two crossed contacts"], &[Numbers, Trace], "13-24 14-23", "13-14 23-24", "Wrong: the numbers pair one contact with the other."),
     known(&["breaker fed at 1 and 2"], &[Offered], "1-3 2-4", "1-2 3-4", "Meant: a proposal, made before its poles are marked."),
     known(&["breaker fed at 1 and 2"], &[Numbers, Check], "1-3 2-4", "1-2 3-4", "Wrong: its poles are marked otherwise than its numbers pair."),
     known(&["own breaker A B"], &[Sides, Numbers, Check, Tried], "A-B", "", UNMARKED),
@@ -552,8 +544,8 @@ fn a_lamp_behind_a_contact_the_trace_ends_at_draws_nothing() {
     for (symbol, contacts, points, counted) in [
         ("no", None, ["13", "14"], true),
         ("power3", None, ["1", "2"], true),
-        ("no", Some("113/114 NO"), ["113", "114"], false),
-        ("no", Some("A/B NO"), ["A", "B"], false),
+        ("no", Some("113/114 NO"), ["113", "114"], true),
+        ("no", Some("A/B NO"), ["A", "B"], true),
         ("safetyrelay", None, ["13", "14"], false),
         ("psuok1", None, ["13", "14"], false),
         ("own1", None, ["1", "2"], false),
@@ -577,12 +569,11 @@ fn a_lamp_behind_a_contact_the_trace_ends_at_draws_nothing() {
     }
 }
 
-/// Two contact blocks marked alike, `1/2 NC, 1/2 NC`, as those of an emergency stop: the symbols tell the two apart and the
-/// numbers do not.
+/// Two contact blocks marked alike, `1/2 NC, 1/2 NC`, as those of an emergency stop: every reading tells the two apart by their
+/// symbols, as the numbers do not.
 #[test]
 fn two_blocks_marked_alike() {
     let lists = json!({"contacts": "1/2 NC, 1/2 NC"});
-    let mut bypassed = Vec::new();
     for seed in 0x70_0010..0x70_0015 {
         // Each block in the line of a breaker of its own.
         let mut page = Page::new(seed);
@@ -595,15 +586,20 @@ fn two_blocks_marked_alike() {
             page.wire([x, 175], [x, 105], None);
         }
         let sheet = Sheet::of(page.c.doc());
-        let points: Vec<_> = sheet.doc.connection_points_of(s).map(|(t, _)| t).collect();
-        assert_eq!(dev::contacts_drawn(&sheet.doc, s).len(), 2, "two contacts are drawn");
+        let blocks: BTreeSet<Vec<ConnectionPointId>> = dev::contacts_drawn(&sheet.doc, s).into_iter().collect();
+        assert_eq!(blocks.len(), 2, "two contacts are drawn");
         assert_eq!(sheet.read.devices_of(s).iter().map(|i| sheet.read.circuit.devices[*i].ways.len()).sum::<usize>(), 2, "and tried");
-        assert_eq!(dev::poles_checked(&sheet.doc, s).iter().map(|(a, _)| a).collect::<BTreeSet<_>>().len(), 1, "the check has one of them");
-        assert!(points.iter().all(|t| dev::followed_from(&sheet.doc, *t).len() == 2), "the trace goes on into both");
-        // So each breaker has the lamps of both, 3 A for its 2 A, and is told to be too small.
-        assert_eq!((page.drawn_from("-Q01"), page.drawn_from("-Q02"), page.rows("power-over")), (3.0, 3.0, 2));
+        let checked = dev::poles_checked(&sheet.doc, s).into_iter().map(|(a, to)| [vec![a], to].concat()).collect::<BTreeSet<_>>();
+        assert_eq!(checked, blocks, "the check has both");
+        for ends in &blocks {
+            for (from, to) in [(ends[0], ends[1]), (ends[1], ends[0])] {
+                assert_eq!(dev::followed_from(&sheet.doc, from), [to], "the trace goes on in the same block");
+            }
+        }
+        // Each breaker has its own lamp, 1.5 A for its 2 A.
+        assert_eq!((page.drawn_from("-Q01"), page.drawn_from("-Q02"), page.rows("power-over")), (1.5, 1.5, 0));
 
-        // Both in one line: the check may take 1 of one block and 2 of the other for a contact, and they are joined.
+        // Both in one line, where 2 of the first is joined to 1 of the second: neither is bypassed.
         let mut page = Page::new(seed);
         page.fed_lamp(100, "Q01");
         let s = page.place("pbnc", [100, 200], lists.clone());
@@ -611,7 +607,9 @@ fn two_blocks_marked_alike() {
         for (from, to) in [(245, 205), (195, 155), (145, 105)] {
             page.wire([100, from], [100, to], None);
         }
-        bypassed.push(page.rows("contact-bypassed") > 0);
+        assert_eq!((page.rows("contact-bypassed"), page.drawn_from("-Q01")), (0, 1.5));
+        // A wire round the second is still told.
+        page.c.exec("wire", json!({"points": [[100, 170], [130, 170], [130, 120], [100, 120]], "join": true}));
+        assert_eq!(page.rows("contact-bypassed"), 1);
     }
-    assert!(bypassed.contains(&true) && bypassed.contains(&false), "it goes by which point has the lower id: {bypassed:?}");
 }

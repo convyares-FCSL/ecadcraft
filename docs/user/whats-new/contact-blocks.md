@@ -5,3 +5,8 @@
 ## Devices, parts and symbols
 
 - A contact copied without the others of its device keeps its own numbers.
+
+## Checks, power and simulation
+
+- Two contacts of one device marked alike, such as `1/2` and `1/2` on an emergency stop, are two contacts to **Power** and **Checks**. Before, each breaker was given the load of both, and a contact could be called bypassed that was not.
+- The load behind a contact with numbers that are no usual pair, such as `113/114` or `A/B`, counts for the breaker that feeds it.

@@ -71,7 +71,7 @@ pub(super) fn poles(doc: &Document, c: DeviceId) -> Vec<Pole> {
     let protects = matches!(doc.devices().get(&c).map(|d| &d.device_type), Some(DeviceType::Protection(_)));
     let mut out: Vec<Pole> = Vec::new();
     for p in crate::references::devices::classify::device(doc, c).poles.into_iter().filter(|p| !p.channel) {
-        let mut points = p.labels.iter().filter_map(|l| by_label.get(l.as_str()).copied());
+        let mut points = p.points.into_iter();
         if let Some(a) = points.next() {
             let main = p.power || (protects && is_main(label(doc, a)));
             out.push(Pole { a, others: points.collect(), main });
