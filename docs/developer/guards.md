@@ -54,24 +54,24 @@ with them. [`architecture.md`](architecture.md#the-layers) gives the rules in fu
   [`debugger.md`](debugger.md#the-developer-tool-tree).
 - **A stale layer exception.** `LAYER_EXCEPTIONS` is empty; an entry that is no longer needed fails.
 
-## Layers inside `ecad-electrical`
+## The parts of `ecad-electrical`
 
-`electrical_layers.rs`. The six layers of [`electrical-modules.md`](../design/electrical-modules.md), Words, Library, Drawing, Sheets, Checks
-and Commands. `PLACES` gives each folder its layer, and a file its own where it differs. It prevents:
+`electrical_layers.rs`, run by `cargo xtask layers`. The ten parts of [`electrical-modules.md`](../design/electrical-modules.md): Words, Library, Equipment, Circuits,
+On the sheet, Lists, Panel, Book, Checks and Commands. `PLACES` gives each folder its part, and a file its own where it differs. It prevents:
 
-- **A file that uses a later layer.** It reads every `use` and path of `ecad-electrical/src` outside tests and follows each to the file that
-  defines the thing, through `pub use` too. The failure names the line, the thing and both layers. Move the thing to a file of its own layer, or
+- **A file that uses a later part.** It reads every `use` and path of `ecad-electrical/src` outside tests and follows each to the file that
+  defines the thing, through `pub use` too. The failure names the line, the thing and both parts. Move the thing to a file of its own part, or
   the code that uses it up.
-- **A file with no layer,** and a line of the table for a file or folder that is gone.
+- **A file with no part,** and a line of the table for a file or folder that is gone.
 - **More of what is still there.** `ALLOWED` (`electrical_layers/allowed.rs`) lists the pairs of files where the first still uses a later
-  layer, and `ALLOWED_PAIRS` says how many. A pair nobody needs any more fails until it is taken out, and the number goes down with it. A longer
+  part, and `ALLOWED_PAIRS` says how many. A pair nobody needs any more fails until it is taken out, and the number goes down with it. A longer
   list fails.
 
 A `pub use` alone is a door and no use: whoever goes through it uses the file behind it.
 
 **What it cannot see:** a method or field used on a value whose type the file does not name; a function handed over by its bare name that came
 in through a `pub use` or a `*`; a name that a macro puts together; which of the two is meant where a module and a function have one name. What
-another crate defines and one of these files hands on counts as that crate's. A border between crates sees all of it, so moving a layer to a crate of its
+another crate defines and one of these files hands on counts as that crate's. A border between crates sees all of it, so moving a part to a crate of its
 own can still show a use the check missed.
 
 ## UI style

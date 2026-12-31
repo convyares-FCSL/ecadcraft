@@ -36,8 +36,8 @@ command ids use the same words.
 - What a project draws and starts with (symbols, style catalogues, defaults, the types of terminals, connectors and PLC slots, the
   languages) and the words findings are said in are to be a crate of their own, `ecad-library`, between `ecad-file` and
   `ecad-electrical`: a library file has to be read, checked and shown without knowing what a wire or a report is. It is not there yet.
-  Until it is, those files are the first two of the six layers inside `ecad-electrical`
-  ([how it is divided](electrical-modules.md)), and `cargo xtask layers` refuses a use of a later layer.
+  Until it is, those files are the first two of the ten parts of `ecad-electrical`
+  ([how it is divided](electrical-modules.md)), and `cargo xtask layers` refuses a use of a later part.
 - Electrical lays out its own content but owns no look: it asks through a `Look` trait that `ecad-model`
   defines and `ecad-drawing-style` implements: a text kind's style, whether a text is shown, a text's width, and a
   page frame's text styles, lines and title block (the built-in one when the frame defines none). The checks that
