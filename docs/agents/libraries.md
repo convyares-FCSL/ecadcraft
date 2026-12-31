@@ -11,7 +11,7 @@ ecad-mcp --check-library library/iso path/to/library --missing
 - **Give every library that belongs together.** Each is checked with the others: what one names in another is looked for there. The ISO library
   in the program always counts as open.
 - `--missing` also counts what the parts do not give (a symbol, a kind of device, ratings, width and height). Blank is never wrong.
-- From the repository: `cargo run -p ecad-mcp -- --check-library library/iso`.
+- From the repository: `cargo run -p ecad-mcp --bin ecad-mcp -- --check-library library/iso`.
 
 ```text
 Example Works 1.2 (path/to/library)
