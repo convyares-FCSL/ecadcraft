@@ -88,7 +88,7 @@ impl App {
         let (name, was, now) = match ecad_drawing_style::REGISTRY.find(&r.what) {
             Some(e) => {
                 let line = lines::place(e.key);
-                let label = crate::text::label(e.label).to_string();
+                let label = standards_list::name_of(e);
                 let name = line.filter(|l| l.keys.len() == 1).map_or(label, |l| l.name().to_string());
                 let shown = |text: &str, unit: LengthUnit, style: Option<String>| match (e.kind, e.parse(text)) {
                     (Kind::Style(_), _) => crate::text::label(&style.unwrap_or_else(|| text.to_string())).to_string(),

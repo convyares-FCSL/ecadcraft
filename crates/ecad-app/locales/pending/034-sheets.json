@@ -45,7 +45,7 @@
   },
   "fr": {
     "settings.blank.space": "Un espace",
-    "settings.frames.block_full": "Sur toute la largeur",
+    "settings.frames.block_full": "Toute la largeur",
     "settings.frames.border_line": "Trait de la bordure",
     "settings.frames.change_draws_them_again": "Un changement ici s'y voit aussitôt, en une étape à annuler.",
     "settings.frames.delete_replace_with": "{used} À la place de {name}, ils ont :",
@@ -89,7 +89,7 @@
   },
   "de": {
     "settings.blank.space": "Ein Leerzeichen",
-    "settings.frames.block_full": "Über die ganze Breite",
+    "settings.frames.block_full": "Ganze Breite",
     "settings.frames.border_line": "Randlinie",
     "settings.frames.change_draws_them_again": "Eine Änderung hier erscheint dort sofort, als ein Schritt zum Rückgängigmachen.",
     "settings.frames.delete_replace_with": "{used} Statt {name} bekommen sie:",
@@ -107,7 +107,7 @@
       "one": "Das Blatt des Projekts: {n} Seite folgt ihm, und neue Seiten.",
       "other": "Das Blatt des Projekts: {n} Seiten folgen ihm, und neue Seiten."
     },
-    "settings.frames.the_projects_named": "Der des Projekts: {name}",
+    "settings.frames.the_projects_named": "Projekt: {name}",
     "settings.frames.use_leaves": {
       "one": "{n} Seite hat einen eigenen Rahmen oder den ihres Seitentyps und bleibt.",
       "other": "{n} Seiten haben einen eigenen Rahmen oder den ihres Seitentyps und bleiben."

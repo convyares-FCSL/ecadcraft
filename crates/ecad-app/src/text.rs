@@ -108,22 +108,55 @@ pub fn label(english: &str) -> &str {
     }
 }
 
-/// [`label`] of a field named after its item where a list has no heading (`End plate: Manufacturer`): the item and the
-/// field each in the language shown. A name with its unit (`Rated current (A)`) is the name's message and the unit, unless the
-/// catalog says the whole.
-pub fn item_label(english: &str) -> String {
-    if id_of(english).is_none()
-        && let Some((name, unit)) = english.strip_suffix(')').and_then(|s| s.rsplit_once(" ("))
+/// A name as the catalog says it: the item it is named after, the name, and its unit. `End plate: Manufacturer` is an item and a name,
+/// `Rated current (A)` a name and its unit, unless a message says the whole.
+fn split_name(english: &str) -> (Option<&str>, &str, Option<&str>) {
+    if id_of(english).is_some() {
+        return (None, english, None);
+    }
+    if let Some((name, unit)) = english.strip_suffix(')').and_then(|s| s.rsplit_once(" ("))
         && id_of(name).is_some()
     {
-        return format!("{} ({unit})", label(name));
+        return (None, name, Some(unit));
     }
-    match english.split_once(": ").filter(|_| id_of(english).is_none()) {
-        Some((item, field)) => {
-            crate::text::format_id("checks.which.item_field", &[("item", label(item).to_string()), ("field", label(field).to_string())])
+    match english.split_once(": ") {
+        Some((item, name)) => (Some(item), name, None),
+        None => (None, english, None),
+    }
+}
+
+/// [`label`] of a field or a default that may be named after its item (`End plate: Manufacturer`, `Tag prefix: Fuse`): the item and
+/// the name each in the language shown. A name with its unit (`Rated current (A)`) is the name's message and the unit, unless the
+/// catalog says the whole.
+pub fn item_label(english: &str) -> String {
+    match split_name(english) {
+        (Some(item), name, _) => format_id("checks.which.item_field", &[("item", label(item).to_string()), ("field", label(name).to_string())]),
+        (None, name, Some(unit)) => format!("{} ({unit})", label(name)),
+        (None, name, None) => label(name).to_string(),
+    }
+}
+
+/// The name alone of a field or a default named after its item, for a row under that item's heading: `Manufacturer` of
+/// `End plate: Manufacturer`, with a capital. A name with a message of its own is that message, else it is what follows the colon in
+/// the message that says the whole.
+pub fn name_in_item(english: &str) -> String {
+    let Some((_, name)) = english.split_once(": ") else { return capital(label(english)) };
+    // `two-level terminal` is a symbol's name too, which has a message with its capital.
+    let head = capital(name);
+    match (id_of(&head), id_of(name), id_of(english)) {
+        (Some(id), ..) => by_id(id).to_string(),
+        (_, None, Some(whole)) => {
+            let whole = by_id(whole);
+            capital(whole.split_once(':').map_or(whole, |(_, name)| name).trim())
         }
-        None => label(english).to_string(),
+        _ => capital(label(name)),
     }
+}
+
+/// Whether messages say every word of [`item_label`]: without them it is in English in every language.
+pub fn has_item_label(english: &str) -> bool {
+    let (item, name, _) = split_name(english);
+    item.into_iter().chain([name]).all(|words| id_of(words).is_some())
 }
 
 /// The catalog id that carries English `english` ([`label`] looks it up so), if one does: without one the text

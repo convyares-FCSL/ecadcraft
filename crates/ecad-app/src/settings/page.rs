@@ -24,7 +24,7 @@ use eframe::egui::{self, Rect, pos2, vec2};
 
 use crate::settings::lines::{self, Fold, Line, Own};
 use crate::settings::sheets::Popout;
-use crate::settings::standards_list::{blank_of, box_text, choice_shown, is_connector_type, source_word, typed_value, value_text};
+use crate::settings::standards_list::{self, blank_of, box_text, choice_shown, is_connector_type, source_word, typed_value, value_text};
 use crate::settings::texts::Sample;
 use crate::settings::{Section, connector_types};
 use crate::shell::app::App;
@@ -440,7 +440,7 @@ impl PageView {
     /// Whether the first default of the group `line` has the group's own name.
     fn headed_by_first(&self, line: &Line) -> bool {
         let first = line.own.is_none().then(|| line.keys.first()).flatten();
-        first.and_then(|k| ecad_drawing_style::REGISTRY.find(k)).is_some_and(|e| short_name(crate::text::label(e.label)) == line.name())
+        first.and_then(|k| ecad_drawing_style::REGISTRY.find(k)).is_some_and(|e| short_name(e) == line.name())
     }
 
     /// A group whose first default has its name: the name stands once, with that default's value beside it.
@@ -498,7 +498,7 @@ impl PageView {
     fn default(&mut self, t: &mut App, ui: &mut egui::Ui, line: &Line, e: &'static Entry, several: bool, todo: &mut Option<Do>) {
         let Some(Shown { text: current, from }) = self.value(t, e) else { return };
         let on = t.writable() && e.allows(Level::Project);
-        let own_name = short_name(crate::text::label(e.label));
+        let own_name = short_name(e);
         let label = if several { own_name.as_str() } else { line.name() };
         let value = |ui: &mut egui::Ui| {
             let left = ui.cursor().left();
@@ -660,12 +660,8 @@ fn source(ui: &mut egui::Ui, e: &'static Entry, from: Source, label: &str, on: b
 }
 
 /// A default's name under the line that names its group: what stands after `Level names:`.
-fn short_name(name: &str) -> String {
-    let short = name.split_once(':').map_or(name, |(_, rest)| rest).trim();
-    let mut c = short.chars();
-    let short: String = c.next().map(|first| first.to_uppercase().chain(c).collect()).unwrap_or_default();
-    // `two-level terminal` is the symbol's name too, which has its own message.
-    crate::text::label(&short).to_string()
+fn short_name(e: &Entry) -> String {
+    if e.label.contains(": ") { crate::text::name_in_item(e.label) } else { crate::text::capital(&standards_list::name_of(e)) }
 }
 
 /// The room of a table that has a tab to itself, with what is picked in it beside it: at least `least` high, down to the line
