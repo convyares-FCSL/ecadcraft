@@ -329,7 +329,7 @@ every page prints as it always has.
 
 | Page of Settings | What you set |
 | --- | --- |
-| **Sheets**, under **Sizes** | The built-in title block's rows and columns, its Rev box and how many revisions it lists; the cover's lines, symbols, logo and text sizes |
+| **Sheets ▸ Frames** and **Sheets ▸ Cover**, under **Sizes** | The built-in title block's rows and columns, its Rev box and how many revisions it lists; the cover's lines, symbols, logo and text sizes |
 | **Lists and release**, under **Sizes** | The rows, heading and line weight of report tables |
 | **Terminals and connectors**, under **Sizes** | A strip page's column width, body, leads and margins, the space between jumper bars and between cable bars, and the box of a cable |
 | **Wires and cables**, under **More** | The line weight of a whole cable and of a busbar, and the diameter of a junction's dot |

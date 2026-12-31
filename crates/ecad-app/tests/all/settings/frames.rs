@@ -153,6 +153,60 @@ fn the_title_block_of_the_frame_shown_opens_in_the_library() {
     assert!(h.state().library.tb.draft.as_ref().is_some_and(|d| d.id == id.text()));
 }
 
+/// The frames there are, by the words of their pictures, in the order they stand.
+fn tiles(h: &H) -> Vec<String> {
+    let all = h.state().settings.pages.snapshot.as_ref().map(|s| s.frames.clone()).unwrap_or_default();
+    all.into_iter().map(|f| f.name).collect()
+}
+
+#[test]
+fn three_frames_are_ready_made_and_ones_own_follow_by_paper_and_name() {
+    let (_tmp, mut h) = demo(Section::Sheets);
+    for (sheet, name) in [("A2", "Plans"), ("A4", "Small"), ("A2", "Large")] {
+        run(&mut h, "titleblock", json!({"new": {"from": "sheet", "sheet": sheet, "name": name}}));
+    }
+    h.state_mut().open_page_types();
+    h.run_steps(8);
+    let ready = ["A4, 6 \u{d7} 4", "A3, 8 \u{d7} 6", "A2, 12 \u{d7} 8"];
+    assert_eq!(tiles(&h), [&ready[..], &["Small", "Large", "Plans"]].concat());
+    // A project on another paper has its own beside the three.
+    ok(&mut h, r#"projectprops {"sheet":"A1"}"#);
+    h.run_steps(4);
+    assert_eq!(tiles(&h)[..4], [&ready[..], &["A1, 16 \u{d7} 12"]].concat());
+    h.state_mut().open_settings(Section::Sheets);
+    h.state_mut().open_setting("print.frame.style");
+    h.run_steps(6);
+    for id in ["sheet", "sheet_a4", "sheet_a3", "sheet_a2"] {
+        assert!(has_key(&h, &format!("{}.{id}", frames::TILE)), "{id}");
+    }
+}
+
+#[test]
+fn a_type_of_page_takes_a_frame_over_the_table_and_beside_it() {
+    use ecad_app::settings::pages::TYPE_FRAME;
+    let (_tmp, mut h) = demo(Section::Sheets);
+    h.state_mut().open_page_types();
+    h.run_steps(8);
+    let id = format!("{TYPE_FRAME}.report");
+    let frame = |h: &mut H| ecad_electrical::styles::page::draw_of(&doc(h), &StyleRef::Builtin("report".into())).frame;
+    assert_eq!(frame(&mut h), None);
+    let before = head(&mut h);
+    click_key(&mut h, &id);
+    h.get_all_by_label("A4, 6 \u{d7} 4").last().unwrap().click();
+    h.run_steps(4);
+    assert_eq!((head(&mut h), frame(&mut h)), (before + 1, Some(StyleRef::Builtin("sheet_a4".into()))));
+    // The table says the paper its pages have, and the same choice stands beside it.
+    let row = h.state().settings.pages.snapshot.as_ref().and_then(|s| s.rows.iter().find(|r| r.id.text() == "report").cloned()).unwrap();
+    assert_eq!(row.shown.preset_name(), Some("A4"));
+    click_key(&mut h, "ecad.settings.pages.row.report");
+    h.get_by_id("ecad.settings.pages.panel.frame").scroll_to_me();
+    h.run_steps(3);
+    click_key(&mut h, "ecad.settings.pages.panel.frame");
+    h.get_all_by_label("The project's: A3, 8 \u{d7} 6").last().unwrap().click();
+    h.run_steps(4);
+    assert_eq!((head(&mut h), frame(&mut h)), (before + 2, None));
+}
+
 /// Pictures of the page for a person to look at (written only when `ECAD_TESTER_SHOTS` names a folder).
 #[test]
 fn pictures_of_the_frames() {
@@ -167,8 +221,8 @@ fn pictures_of_the_frames() {
     for width in [1920.0, 1366.0] {
         h.set_size(egui::vec2(width, if width > 1400.0 { 1080.0 } else { 768.0 }));
         h.state_mut().open_settings(Section::Sheets);
+        h.state_mut().open_setting("print.frame.style");
         h.run_steps(12);
-        h.get_by_id(&format!("{}.{BUILTIN}", frames::TILE)).scroll_to_me();
         h.run_steps(6);
         crate::common::save_both(&mut h, &deltas, &format!("sheets-{width}"));
         let tile = own_frames(&doc(&mut h))[0].text();
@@ -179,6 +233,12 @@ fn pictures_of_the_frames() {
         h.state_mut().open_setting("print.reference_style");
         h.run_steps(6);
         crate::common::save_both(&mut h, &deltas, &format!("sheets-{width}-below"));
+        h.state_mut().open_page_types();
+        h.run_steps(10);
+        crate::common::save_both(&mut h, &deltas, &format!("sheets-{width}-types"));
+        h.state_mut().open_settings(Section::Keys);
+        h.run_steps(6);
+        crate::common::save_both(&mut h, &deltas, &format!("keys-{width}"));
         h.state_mut().close_settings();
         h.run_steps(2);
     }

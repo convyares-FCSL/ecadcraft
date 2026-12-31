@@ -6,16 +6,20 @@
     "settings.frames.change_draws_them_again": "A change here is drawn on them at once, one step to undo.",
     "settings.frames.delete_replace_with": "{used} In place of {name} they get:",
     "settings.frames.frame_and_sheet": "Frame and sheet",
+    "settings.frames.frame_of_size": "{size} frame",
     "settings.frames.inner_lines": "Inner lines",
     "settings.frames.is_the_projects": "The pages without a frame of their own have this one.",
+    "settings.frames.layout_of": "{name}: paper, grid and lines",
     "settings.frames.new_from_this": "New from this",
     "settings.frames.not_used": "No page uses it.",
     "settings.frames.own_sheet": "Its own",
     "settings.frames.picture_of": "Picture of {name}",
+    "settings.frames.ready_made": "Ready-made",
     "settings.frames.sheet_reaches": {
       "one": "The project's sheet: {n} page follows it, and new pages.",
       "other": "The project's sheet: {n} pages follow it, and new pages."
     },
+    "settings.frames.the_projects_named": "The project's: {name}",
     "settings.frames.use_leaves": {
       "one": "{n} page has a frame of its own or of its page type and stays.",
       "other": "{n} pages have a frame of their own or of their page type and stay."
@@ -25,6 +29,8 @@
       "other": "Used for the project, {n} pages change to this frame, and new pages get it. One undo takes it back."
     },
     "settings.frames.what": "The frame round each page: its paper, columns and rows, margins, border, line weights and title block. Click one to see it and change it.",
+    "settings.frames.which_pages": "Which pages use which",
+    "settings.frames.which_pages_what": "Each type of page has the project's frame, or one of its own. The rest of a type is in the table below.",
     "settings.restore.all_tabs": "{page}, on all of its tabs",
     "settings.restore.hover_tabs": "Takes off what this project sets on all the tabs of this page, so that the standard's values show. It says first what changes.",
     "settings.sheets.as_the_title_block": "As the title block's",
@@ -40,16 +46,20 @@
     "settings.frames.change_draws_them_again": "Un changement ici s'y voit aussitôt, en une étape à annuler.",
     "settings.frames.delete_replace_with": "{used} À la place de {name}, ils ont :",
     "settings.frames.frame_and_sheet": "Cadre et feuille",
+    "settings.frames.frame_of_size": "Cadre {size}",
     "settings.frames.inner_lines": "Traits intérieurs",
     "settings.frames.is_the_projects": "Les pages sans cadre à elles ont celui-ci.",
+    "settings.frames.layout_of": "{name} : papier, grille et traits",
     "settings.frames.new_from_this": "Nouveau à partir de celui-ci",
     "settings.frames.not_used": "Aucune page ne l'utilise.",
     "settings.frames.own_sheet": "La sienne",
     "settings.frames.picture_of": "Image de {name}",
+    "settings.frames.ready_made": "Fourni",
     "settings.frames.sheet_reaches": {
       "one": "La feuille du projet : {n} page la suit, et les nouvelles pages.",
       "other": "La feuille du projet : {n} pages la suivent, et les nouvelles pages."
     },
+    "settings.frames.the_projects_named": "Celui du projet : {name}",
     "settings.frames.use_leaves": {
       "one": "{n} page a son propre cadre ou celui de son type et ne change pas.",
       "other": "{n} pages ont leur propre cadre ou celui de leur type et ne changent pas."
@@ -59,6 +69,8 @@
       "other": "Pris pour le projet, {n} pages passent à ce cadre, et les nouvelles pages l'ont. Une annulation le reprend."
     },
     "settings.frames.what": "Le cadre autour de chaque page : son papier, ses colonnes et lignes, ses marges, sa bordure, ses traits et son cartouche. Cliquez sur un cadre pour le voir et le modifier.",
+    "settings.frames.which_pages": "Quelles pages ont quel cadre",
+    "settings.frames.which_pages_what": "Chaque type de page a le cadre du projet, ou le sien. Le reste d'un type est dans le tableau ci-dessous.",
     "settings.restore.all_tabs": "{page}, dans tous ses onglets",
     "settings.restore.hover_tabs": "Retire ce que ce projet règle dans tous les onglets de cette page ; les valeurs du standard s'affichent alors. Les changements sont annoncés d'abord.",
     "settings.sheets.as_the_title_block": "Comme dans le cartouche",
@@ -74,16 +86,20 @@
     "settings.frames.change_draws_them_again": "Eine Änderung hier erscheint dort sofort, als ein Schritt zum Rückgängigmachen.",
     "settings.frames.delete_replace_with": "{used} Statt {name} bekommen sie:",
     "settings.frames.frame_and_sheet": "Rahmen und Blatt",
+    "settings.frames.frame_of_size": "Rahmen {size}",
     "settings.frames.inner_lines": "Innere Linien",
     "settings.frames.is_the_projects": "Die Seiten ohne eigenen Rahmen haben diesen.",
+    "settings.frames.layout_of": "{name}: Papier, Raster und Linien",
     "settings.frames.new_from_this": "Neu aus diesem",
     "settings.frames.not_used": "Keine Seite verwendet ihn.",
     "settings.frames.own_sheet": "Eigenes",
     "settings.frames.picture_of": "Bild von {name}",
+    "settings.frames.ready_made": "Mitgeliefert",
     "settings.frames.sheet_reaches": {
       "one": "Das Blatt des Projekts: {n} Seite folgt ihm, und neue Seiten.",
       "other": "Das Blatt des Projekts: {n} Seiten folgen ihm, und neue Seiten."
     },
+    "settings.frames.the_projects_named": "Der des Projekts: {name}",
     "settings.frames.use_leaves": {
       "one": "{n} Seite hat einen eigenen Rahmen oder den ihres Seitentyps und bleibt.",
       "other": "{n} Seiten haben einen eigenen Rahmen oder den ihres Seitentyps und bleiben."
@@ -93,6 +109,8 @@
       "other": "Für das Projekt genommen, wechseln {n} Seiten zu diesem Rahmen, und neue Seiten bekommen ihn. Einmal Rückgängig nimmt es zurück."
     },
     "settings.frames.what": "Der Rahmen um jede Seite: Papier, Spalten und Zeilen, Ränder, Randlinie, Linienstärken und Schriftfeld. Ein Klick auf einen Rahmen zeigt ihn und was sich ändern lässt.",
+    "settings.frames.which_pages": "Welche Seiten welchen Rahmen haben",
+    "settings.frames.which_pages_what": "Jede Seitenart hat den Rahmen des Projekts oder einen eigenen. Das Übrige einer Seitenart steht in der Tabelle darunter.",
     "settings.restore.all_tabs": "{page}, in allen Registern",
     "settings.restore.hover_tabs": "Entfernt, was dieses Projekt in allen Registern dieser Seite einstellt; dann gelten die Werte des Standards. Vorher wird gesagt, was sich ändert.",
     "settings.sheets.as_the_title_block": "Wie im Schriftfeld",

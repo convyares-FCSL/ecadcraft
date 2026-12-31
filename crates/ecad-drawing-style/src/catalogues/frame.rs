@@ -5,6 +5,7 @@
 //! marks. Its title block is computed for the page's sheet (`crate::title_blocks::house`). An own
 //! frame carries its block as the record's body and may set the sheet it is drawn for, and
 //! its margins: `ecad_model::document::sheet` reads those, so every page, reference and zone agrees.
+//! The built-in `sheet_a4`, `sheet_a3` and `sheet_a2` are the same frame on a paper of their own.
 //! The title block's texts keep their own text-style choices.
 
 use ecad_model::document::sheet::{parse_frame_sheet, parse_margins};
@@ -81,7 +82,14 @@ static FIELDS: [Field; 8] = [
     },
 ];
 
-static BUILTINS: [Builtin; 1] = [Builtin { id: "sheet", name: "Schematic sheet", slot: Slot::new(&crate::defaults::data::DATA) }];
+// The first is what a project has until it picks another; the words and papers of the others are
+// `ecad_model::document::sheet::SIZED_FRAMES`.
+static BUILTINS: [Builtin; 4] = [
+    Builtin { id: "sheet", name: "Schematic sheet", slot: Slot::new(&crate::defaults::data::DATA) },
+    Builtin { id: "sheet_a4", name: "A4, 6 \u{d7} 4", slot: Slot::new(&crate::defaults::data::DATA) },
+    Builtin { id: "sheet_a3", name: "A3, 8 \u{d7} 6", slot: Slot::new(&crate::defaults::data::DATA) },
+    Builtin { id: "sheet_a2", name: "A2, 12 \u{d7} 8", slot: Slot::new(&crate::defaults::data::DATA) },
+];
 
 fn choices() -> Vec<&'static ecad_model::registry::Entry> {
     vec![&crate::defaults::styles::FRAME]

@@ -132,7 +132,8 @@ tab you left it at, and what the search in Settings finds opens on its own tab. 
 
 **Frames** starts with a small picture of each frame, drawn as a page has it, with its size and its columns × rows;
 **This project** is on the one your pages have. Click one to see its settings, beside a larger picture that follows what you type.
-A click changes nothing in the project.
+A click changes nothing in the project. Three are ready-made: **A4, 6 × 4**, **A3, 8 × 6** and **A2, 12 × 8**; a project whose sheet is of
+another size has that one too. Frames of your own follow, by paper and name.
 
 - **Use for this project** gives the frame to every page that has none of its own. The line above the button says first how many pages
   change, and how many stay because they, or their page type, have a frame of their own. One undo takes it back.
@@ -148,7 +149,13 @@ A click changes nothing in the project.
 - A frame of your own can be renamed, promoted to the standard and deleted. **Delete** says where it is used and asks which frame
   those pages get instead.
 
-A page takes a frame of its own in its [properties](properties.md#a-page), a type in **Page types**.
+A page takes a frame of its own in its [properties](properties.md#a-page).
+
+### Which pages use which
+
+**Settings ▸ Sheets ▸ Page types** starts with a row for each type of page (Cover sheet, Schematic, Report and the others, and your own): its frame,
+which is **The project's** or another you pick, and how many pages it has. The table under it has the rest of a type, with the same choice of
+frame beside it.
 
 ## Texts of a page
 

@@ -330,8 +330,11 @@ impl PageView {
                 let was = self.heights.insert(line.id(), r.rect.height());
                 settled &= was.is_some_and(|h| (h - r.rect.height()).abs() < 0.5);
                 if self.go.is_some_and(|g| g.line == line) {
-                    r.scroll_to_me_animation(Some(egui::Align::Center), egui::style::ScrollAnimation::none());
-                    shown = ui.clip_rect().contains(r.rect.center());
+                    // A line taller than the room is shown from its top.
+                    let tall = r.rect.height() > ui.clip_rect().height();
+                    r.scroll_to_me_animation(Some(if tall { egui::Align::Min } else { egui::Align::Center }), egui::style::ScrollAnimation::none());
+                    let seen = if tall { r.rect.center_top() + vec2(0.0, LINE_H) } else { r.rect.center() };
+                    shown = ui.clip_rect().contains(seen);
                 }
                 let typing = ui.memory(|m| m.focused()).and_then(|id| ui.ctx().read_response(id)).is_some_and(|f| r.rect.contains_rect(f.rect));
                 if typing {
@@ -408,7 +411,12 @@ impl PageView {
             }
             Some(Own::Frames) => crate::settings::frames::show(t, ui),
             Some(Own::PageTypes) => {
-                let (_, room) = ui.allocate_space(vec2(ui.available_width(), TABLE_H));
+                let names = names_width(ui);
+                crate::settings::pages::frames_of_types(t, ui, names);
+                ui.add_space(2.0 * space::L);
+                // The table and the type beside it take the width there is.
+                let (_, mut room) = ui.allocate_space(vec2(ui.available_width(), crate::settings::pages::height(t).max(TABLE_H)));
+                room.set_right(room.right().max(ui.clip_rect().right() - space::XL));
                 crate::settings::in_rect(ui, room, "ecad.setting.page_types", |ui| crate::settings::pages::show(t, ui));
             }
             Some(Own::StripParts) => crate::settings::strip_defaults::parts(t, ui),

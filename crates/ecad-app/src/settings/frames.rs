@@ -72,6 +72,47 @@ struct Tile {
     draw: FrameDraw,
 }
 
+/// A frame there is to pick.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Offered {
+    pub id: StyleRef,
+    pub name: String,
+    /// The sheet it is drawn on: its own, else the project's.
+    pub sheet: SheetSpec,
+}
+
+/// The frames there are to pick, in the one order they are listed in: the ready-made ones by their paper, then one's own by their
+/// paper and name. The ready-made one of the size that the project's own sheet has is the same picture again, and is there only
+/// where it is `shown`, used or changed.
+pub(crate) fn offered(doc: &Document, shown: Option<&StyleRef>) -> Vec<Offered> {
+    let project = doc.settings().sheet();
+    let again = |r: &ecad_model::registry::styles::Row| {
+        let sized = r.id.is_builtin() && frame_spec(doc, &r.id) == Some(project);
+        sized && !r.overridden && shown != Some(&r.id) && crate::title_blocks::uses(doc, &r.id).is_empty()
+    };
+    let rows = ecad_model::registry::styles::rows(doc, &CATALOGUE).into_iter().filter(|r| !again(r));
+    let mut out: Vec<Offered> = rows
+        .map(|r| {
+            let sheet = frame_spec(doc, &r.id).unwrap_or(project);
+            Offered { name: name_on(&r.id, &r.name, &sheet), sheet, id: r.id }
+        })
+        .collect();
+    out.sort_by_cached_key(|f| (!f.id.is_builtin(), u64::from(f.sheet.width) * u64::from(f.sheet.height), f.name.to_lowercase()));
+    out
+}
+
+/// The name of frame `id` on `sheet`: a ready-made one is named by its paper and grid, one's own by its name.
+fn name_on(id: &StyleRef, name: &str, sheet: &SheetSpec) -> String {
+    if id.is_builtin() { crate::settings::restore::grid_words(sheet) } else { crate::text::label(name).to_string() }
+}
+
+/// The name of the frame that the project gives its pages, on a page whose own sheet, or its type's, is `sheet`.
+pub(crate) fn projects_name(doc: &Document, sheet: Option<SheetSpec>) -> String {
+    let id = project_frame(doc);
+    let on = frame_spec(doc, &id).or(sheet).unwrap_or(doc.settings().sheet());
+    name_on(&id, &ecad_model::registry::styles::name(doc, &CATALOGUE, &id), &on)
+}
+
 /// What the page has read of the project at one change count.
 #[derive(Debug, Clone)]
 struct Kept {
@@ -97,12 +138,7 @@ impl Kept {
         let project = project_frame(doc);
         let shown = seen.2.clone().filter(|id| frame_exists(doc, id)).unwrap_or_else(|| project.clone());
         let project_sheet = doc.settings().sheet();
-        let tiles = ecad_model::registry::styles::rows(doc, &CATALOGUE).into_iter().map(|r| Tile {
-            name: crate::text::label(&r.name).to_string(),
-            sheet: frame_spec(doc, &r.id).unwrap_or(project_sheet),
-            draw: draw_of(doc, &r.id),
-            id: r.id,
-        });
+        let tiles = offered(doc, Some(&shown)).into_iter().map(|f| Tile { draw: draw_of(doc, &f.id), name: f.name, sheet: f.sheet, id: f.id });
         Kept {
             seen,
             unit: doc.settings().length_unit,
@@ -115,6 +151,11 @@ impl Kept {
             used: crate::title_blocks::uses(doc, &shown),
             detail: sc::detail(doc, &CATALOGUE, &shown),
         }
+    }
+
+    /// The name of the frame shown.
+    fn name(&self) -> &str {
+        self.tiles.iter().find(|x| x.id == self.detail.id).map_or("", |x| x.name.as_str())
     }
 
     fn is_project(&self) -> bool {
@@ -175,7 +216,7 @@ fn field_of(id: &str) -> &'static str {
 }
 
 /// The frame of the pages that have none of their own: the project's choice, else the standard's, else the built-in one.
-fn project_frame(doc: &Document) -> StyleRef {
+pub(crate) fn project_frame(doc: &Document) -> StyleRef {
     let chosen = ecad_drawing_style::REGISTRY.find(FRAME_STYLE_KEY).map(|e| ecad_model::registry::resolve(doc, e, Scope::project()).text());
     let builtin = || StyleRef::Builtin(CATALOGUE.builtins.first().map_or("", |b| b.id).to_string());
     chosen.and_then(|t| StyleRef::parse(&t)).filter(|id| frame_exists(doc, id)).unwrap_or_else(builtin)
@@ -376,8 +417,8 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
         // The room of a section: what follows is of the frame picked.
         ui.add_space(2.0 * space::L);
         let project_sheet = t.dialogs.project_props.as_ref().and_then(|d| d.paper.sheet().ok()).unwrap_or(k.project_sheet);
-        about(ui, &k);
         let names = names_width(ui);
+        about(ui, &k);
         let left = names + space::M + VALUES_W;
         if ui.available_width() - left - space::L >= BESIDE_W {
             ui.horizontal_top(|ui| {
@@ -440,7 +481,9 @@ fn gallery(t: &mut App, ui: &mut egui::Ui, v: &mut FramesView, k: &Kept, may_dra
         ui.spacing_mut().item_spacing = vec2(space::S, space::S);
         for tile in &k.tiles {
             let on = tile.id == k.detail.id;
-            let grid = crate::settings::restore::grid_words(&tile.sheet);
+            // The name of a ready-made one is its paper and grid.
+            let ready = tile.id.is_builtin();
+            let grid = if ready { tr!("settings.frames.ready_made").to_string() } else { crate::settings::restore::grid_words(&tile.sheet) };
             let id = format!("{TILE}.{}", tile.id.text());
             let picture = v.small.entry(tile.id.clone()).or_default();
             let paint = |ui: &mut egui::Ui, at: Rect| {
@@ -510,10 +553,9 @@ fn large(t: &mut App, ui: &mut egui::Ui, v: &mut FramesView, k: &Kept, project_s
     }
 }
 
-/// The name of the frame shown, and where it is used.
+/// What the settings are of, and where that frame is used.
 fn about(ui: &mut egui::Ui, k: &Kept) {
-    let d = &k.detail;
-    prim::body(ui, crate::text::label(&d.name), false);
+    prim::heading(ui, &tr!("settings.frames.layout_of", name = k.name().to_string()));
     let reach = if k.used.is_empty() { tr!("settings.frames.not_used").to_string() } else { k.used.join(" ") };
     let r = prim::note(ui, &reach, Tone::Neutral);
     if k.is_project() {
@@ -738,8 +780,15 @@ fn run(t: &mut App, k: &Kept, act: Option<Act>) {
         Some(Act::New) => {
             leave(t);
             let taken: Vec<&str> = k.tiles.iter().map(|x| x.name.as_str()).collect();
-            let name = crate::title_blocks::copy_name(crate::text::label(&k.detail.name), &taken);
-            let sheet = k.own.unwrap_or(k.project_sheet).text();
+            let on = k.own.unwrap_or(k.project_sheet);
+            let name = if k.detail.id.is_builtin() {
+                let size = on.preset_name().map_or_else(|| on.size_name(), crate::settings::sheets::size_words);
+                let first = tr!("settings.frames.frame_of_size", size = size.to_string());
+                if taken.iter().any(|t| t.eq_ignore_ascii_case(&first)) { crate::title_blocks::copy_name(&first, &taken) } else { first }
+            } else {
+                crate::title_blocks::copy_name(k.name(), &taken)
+            };
+            let sheet = on.text();
             let new = NewParams { from: Some(id), sheet: Some(sheet), name: Some(name), ..NewParams::default() };
             match t.call::<Titleblock>(TitleblockParams { new: Some(new), ..TitleblockParams::default() }) {
                 Ok(TitleblockReply::New { id, .. }) => {

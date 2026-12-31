@@ -10,7 +10,7 @@
 
 use ecad_electrical::styles::commands::styles::{Deletestyle, DeletestyleParams, FieldParam, Promote, PromoteParams, Setstyle, SetstyleParams};
 use ecad_electrical::styles::page::{self as ptype};
-use ecad_model::document::sheet::{GridLabels, SheetSpec};
+use ecad_model::document::sheet::{self as msheet, GridLabels, SheetSpec};
 use ecad_model::objects::styles::page::Holds;
 use ecad_model::{PageId, StyleRef};
 use ecad_text_macros::tr;
@@ -31,6 +31,9 @@ const ZONES_W: f32 = 48.0;
 /// Stable ids (author ids) that tests and the control channel find controls by.
 pub const TABLE: &str = "ecad.settings.pages.table";
 pub const ADD: &str = "ecad.settings.pages.add";
+/// The frame of a type over the table: `TYPE_FRAME.<type>`, and how wide it is.
+pub const TYPE_FRAME: &str = "ecad.frames.of_type";
+const TYPE_FRAME_W: f32 = 264.0;
 /// Under the table.
 pub(crate) const LIBRARY_NOTE: &str = "Frames and title blocks are made in Library ▸ Title blocks.";
 /// Under Position in the right panel.
@@ -61,6 +64,8 @@ pub struct TypeRow {
     /// The frame style whose block the type borrows; `None`: its frame's own.
     pub title_block: Option<StyleRef>,
     pub frame: Option<StyleRef>,
+    /// The name of the project's frame on this type's pages.
+    pub projects_frame: String,
     pub zones: bool,
     /// Checks and references.
     pub checks: bool,
@@ -77,8 +82,10 @@ pub struct Snapshot {
     pub head: u64,
     pub rows: Vec<TypeRow>,
     pub project_sheet: SheetSpec,
-    /// The frame styles, for the Frame style drop-down.
-    pub frames: Vec<(StyleRef, String)>,
+    /// The frames a type can take ([`super::frames::offered`]).
+    pub frames: Vec<super::frames::Offered>,
+    /// The frames whose title block a type can borrow.
+    blocks: Vec<(StyleRef, String)>,
 }
 
 /// The screen's own state, kept while Settings is closed.
@@ -122,6 +129,7 @@ pub fn read(t: &mut App) -> Option<Snapshot> {
         let doc = p.ledger.document();
         let counts = ptype::counts(doc);
         let project_sheet = if doc.settings().sheet().check().is_ok() { doc.settings().sheet() } else { SheetSpec::default() };
+        let project = super::frames::project_frame(doc);
         let rows = ptype::ordered(doc)
             .into_iter()
             .map(|r| {
@@ -130,7 +138,9 @@ pub fn read(t: &mut App) -> Option<Snapshot> {
                     subtitle: ptype::subtitle(&r.id),
                     own: r.layer != ecad_model::registry::styles::Layer::Builtin,
                     overridden: r.overridden,
-                    shown: look.sheet.unwrap_or(project_sheet),
+                    // The sheet of its frame comes first, as on its pages.
+                    shown: msheet::frame_spec(doc, look.frame.as_ref().unwrap_or(&project)).or(look.sheet).unwrap_or(project_sheet),
+                    projects_frame: super::frames::projects_name(doc, look.sheet),
                     sheet: look.sheet,
                     title_block: look.title_block.clone(),
                     frame: look.frame,
@@ -144,9 +154,11 @@ pub fn read(t: &mut App) -> Option<Snapshot> {
                 }
             })
             .collect();
-        let frames =
-            ecad_model::registry::styles::rows(doc, &ecad_drawing_style::catalogues::frame::CATALOGUE).into_iter().map(|r| (r.id, r.name)).collect();
-        Snapshot { head: p.ledger.head(), rows, project_sheet, frames }
+        // The ready-made frames with a paper of their own have the block of the first one.
+        let sized = |id: &StyleRef| id.is_builtin() && msheet::frame_spec(doc, id).is_some();
+        let blocks = ecad_model::registry::styles::rows(doc, &ecad_drawing_style::catalogues::frame::CATALOGUE);
+        let blocks = blocks.into_iter().filter(|r| !sized(&r.id)).map(|r| (r.id, r.name)).collect();
+        Snapshot { head: p.ledger.head(), rows, project_sheet, frames: super::frames::offered(doc, None), blocks }
     })
     .ok()
 }
@@ -264,19 +276,70 @@ enum Do {
     Reset(StyleRef),
 }
 
-/// Settings ▸ Sheets ▸ Page types: the type table and its right panel.
-pub fn show(t: &mut App, ui: &mut egui::Ui) {
-    if !t.project_open() {
-        ecad_widgets::prim::read_value(ui, crate::text::label(crate::settings::project::NO_PROJECT));
-        return;
-    }
+/// The types as the project has them now.
+fn current(t: &mut App) -> Option<Snapshot> {
     let now = head(t);
     if t.settings.pages.snapshot.as_ref().map(|s| s.head) != now
         && let Some(s) = read(t)
     {
         t.settings.pages.snapshot = Some(s);
     }
-    let Some(snap) = t.settings.pages.snapshot.clone() else { return };
+    t.settings.pages.snapshot.clone()
+}
+
+/// The room the table needs for every type and what stands under it.
+pub(crate) fn height(t: &App) -> f32 {
+    /// The button for another type and the line under it.
+    const FOOT: f32 = 72.0;
+    let rows = t.settings.pages.snapshot.as_ref().map_or(0, |s| s.rows.len());
+    size::ROW_GROUP + rows as f32 * ROW_H + FOOT
+}
+
+/// The frame of the pages of type `row`: the project's, or one of those there are. Its author id is `id`.
+fn frame_select(ui: &mut egui::Ui, snap: &Snapshot, row: &TypeRow, (id, width): (&str, f32), writable: bool, todo: &mut Vec<Do>) {
+    let projects = tr!("settings.frames.the_projects_named", name = row.projects_frame.clone());
+    let words: Vec<&str> = std::iter::once(projects.as_str()).chain(snap.frames.iter().map(|f| f.name.as_str())).collect();
+    let mut at = row.frame.as_ref().and_then(|f| snap.frames.iter().position(|x| x.id == *f)).map_or(0, |i| i + 1);
+    let r = ui.add_enabled_ui(writable, |ui| {
+        ecad_widgets::control::Select::new(&mut at, &words, tr!("settings.pages.frame_style")).author_id(id).width(width).show(ui)
+    });
+    if r.inner.changed() {
+        let frame = at.checked_sub(1).and_then(|i| snap.frames.get(i)).map_or_else(|| "project".to_string(), |f| f.id.text());
+        todo.push(Do::Set(row.id.clone(), vec![("frame", Some(frame))]));
+    }
+}
+
+/// Which pages use which: the frame of each type of page and how many pages it has, over the table of the types. The names have
+/// a column `names` wide.
+pub(crate) fn frames_of_types(t: &mut App, ui: &mut egui::Ui, names: f32) {
+    let Some(snap) = current(t) else { return };
+    let writable = t.writable();
+    let mut todo = Vec::new();
+    ecad_widgets::prim::heading(ui, tr!("settings.frames.which_pages"));
+    ecad_widgets::prim::note(ui, tr!("settings.frames.which_pages_what"), ecad_widgets::prim::Tone::Neutral);
+    ui.add_space(space::XS);
+    for row in &snap.rows {
+        super::page::named_row(ui, crate::text::label(&row.name), names, |ui| {
+            frame_select(ui, &snap, row, (&format!("{TYPE_FRAME}.{}", row.id.text()), TYPE_FRAME_W), writable, &mut todo);
+            ui.add_space(space::S);
+            ecad_widgets::prim::caption(ui, &tr!("library.review.n_page", n = row.pages as u64));
+        });
+    }
+    if let Some(e) = &t.settings.pages.error {
+        ecad_widgets::prim::note(ui, e, ecad_widgets::prim::Tone::Error);
+    }
+    for d in todo {
+        act(t, d);
+    }
+}
+
+/// Settings ▸ Sheets ▸ Page types: the type table and its right panel.
+pub fn show(t: &mut App, ui: &mut egui::Ui) {
+    if !t.project_open() {
+        ecad_widgets::prim::read_value(ui, crate::text::label(crate::settings::project::NO_PROJECT));
+        return;
+    }
+    let Some(snap) = current(t) else { return };
     // Read only: the file, a revision or history point shown, no project.
     let writable = t.writable();
     if t.settings.pages.selected.as_ref().is_none_or(|sel| !snap.rows.iter().any(|r| r.id == *sel)) {
@@ -416,6 +479,7 @@ fn table(t: &mut App, ui: &mut egui::Ui, snap: &Snapshot, writable: bool, todo: 
     }
     p.hline(head.x_range(), head.bottom() - 0.5, egui::Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ecad_widgets::color(s.line)));
     let selected = t.settings.pages.selected.clone();
+    let spacing = std::mem::replace(&mut ui.spacing_mut().item_spacing, vec2(ui.spacing().item_spacing.x, 0.0));
     for row in &snap.rows {
         let (r, resp) = ui.allocate_exact_size(vec2(w, ROW_H), Sense::click());
         let on = selected.as_ref() == Some(&row.id);
@@ -525,7 +589,10 @@ fn table(t: &mut App, ui: &mut egui::Ui, snap: &Snapshot, writable: bool, todo: 
         count.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &pages));
         ecad_widgets::prim::author_id(&count, &format!("ecad.settings.pages.count.{id}"));
         p.hline(r.x_range(), r.bottom() - 0.5, egui::Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ecad_widgets::color(s.line)));
+        // The controls in the row moved the place of the next one.
+        ui.advance_cursor_after_rect(r);
     }
+    ui.spacing_mut().item_spacing = spacing;
     ui.add_space(space::L);
     ui.horizontal(|ui| {
         ui.add_space(THUMB.x + 2.0 * space::XL);
@@ -561,7 +628,7 @@ fn sheet_menu(ui: &mut egui::Ui, row: &TypeRow, snap: &Snapshot, todo: &mut Vec<
 
 /// The Title block column: the borrowed frame's name, else the frame's own block for the sheet.
 fn tb_shown(row: &TypeRow, snap: &Snapshot) -> String {
-    row.title_block.as_ref().and_then(|f| snap.frames.iter().find(|(x, _)| x == f)).map_or_else(|| title_block_words(&row.shown), |(_, n)| n.clone())
+    row.title_block.as_ref().and_then(|f| snap.blocks.iter().find(|(x, _)| x == f)).map_or_else(|| title_block_words(&row.shown), |(_, n)| n.clone())
 }
 
 fn title_block_menu(ui: &mut egui::Ui, row: &TypeRow, snap: &Snapshot, todo: &mut Vec<Do>) {
@@ -569,7 +636,7 @@ fn title_block_menu(ui: &mut egui::Ui, row: &TypeRow, snap: &Snapshot, todo: &mu
         todo.push(Do::Set(row.id.clone(), vec![("title_block", Some(ptype::OWN_BLOCK.into()))]));
     }
     // A frame style's block, borrowed (the border stays the page's frame's).
-    for (f, name) in &snap.frames {
+    for (f, name) in &snap.blocks {
         if ui.button(name).clicked() {
             todo.push(Do::Set(row.id.clone(), vec![("title_block", Some(f.text()))]));
         }
@@ -676,31 +743,8 @@ fn panel(t: &mut App, ui: &mut egui::Ui, snap: &Snapshot, row: &TypeRow, writabl
             egui::Popup::menu(&c).show(|ui| title_block_menu(ui, row, snap, todo));
         });
         prow(ui, tr!("settings.pages.frame_style"), |ui| {
-            let r = ui.allocate_exact_size(vec2(ui.available_width(), size::CONTROL), Sense::hover()).0;
-            let shown = row
-                .frame
-                .as_ref()
-                .and_then(|f| snap.frames.iter().find(|(x, _)| x == f))
-                .map_or_else(|| tr!("settings.pages.project_s").to_string(), |(_, n)| n.clone());
-            let c = chip(
-                ui,
-                r,
-                &shown,
-                egui::Id::unique(("ecad.settings.pages.framestyle", &id)),
-                tr!("settings.pages.frame_style"),
-                "ecad.settings.pages.panel.frame",
-                writable,
-            );
-            egui::Popup::menu(&c).show(|ui| {
-                if ui.button(tr!("settings.pages.project_s")).clicked() {
-                    todo.push(Do::Set(row.id.clone(), vec![("frame", Some("project".into()))]));
-                }
-                for (f, name) in &snap.frames {
-                    if ui.button(name).clicked() {
-                        todo.push(Do::Set(row.id.clone(), vec![("frame", Some(f.text()))]));
-                    }
-                }
-            });
+            let width = ui.available_width();
+            frame_select(ui, snap, row, ("ecad.settings.pages.panel.frame", width), writable, todo);
         });
         prow(ui, tr!("settings.pages.zones"), |ui| {
             let z = switch(ui, row.zones, writable, tr!("settings.pages.zones"));

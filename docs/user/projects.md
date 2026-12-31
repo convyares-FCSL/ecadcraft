@@ -303,6 +303,7 @@ By keyboard: Up and Down move through the list, Enter opens a page.
 - **Restore this page's defaults**, at the top right of a page, takes off what the project sets on that page, so that the standard's values show. It
   asks first, with each value that changes as it is and as it will be, and is one step to undo. What you typed yourself stays: the project's details,
   what a letter stands for, parts, load groups, and the page types, styles and types you made. A revision scheme that is fixed stays too.
+- A page with several subjects has a tab for each ([the sheets](pages.md#settings-of-the-sheets)).
 - **Fine measures** are at the foot of a page, folded under **More** and **Sizes**. A table of styles opens from its line
   ([Styles](styles.md#style-catalogues)).
 - **Search settings**, at the top of the list, finds a setting by its name, what it changes or its key; also each check, each field that can be
@@ -311,7 +312,7 @@ By keyboard: Up and Down move through the list, Enter opens a page.
 - What is set where it is used is not in the list: the watermark, the print date and which clouds print are in **Publish**, and the potentials and
   wire types in **Wiring**. The symbol sources are in **Library ▸ Symbols**.
 - On **Project**, **People and approval** is folded until it is clicked: nothing in it works yet.
-- **Settings ▸ Keys** lists every key, grouped: name, its key caps, and **Change**, **Add** (a second key) and
+- **Settings ▸ Keys** lists every key, grouped, in pages; a key found by the search turns to its page: name, its key caps, and **Change**, **Add** (a second key) and
   **Reset**; a key that cannot change says **Fixed**. **Restore this page's defaults**, in the title row, gives every key its default again, and
   **Undo** beside it takes that back until you change a key or close ECAD. The changes are kept for this computer in `keys.json` in the settings
   folder, which you can edit too.

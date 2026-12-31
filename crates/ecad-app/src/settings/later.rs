@@ -185,6 +185,9 @@ pub(crate) fn shortcuts(ui: &mut egui::Ui, go: &mut Option<&'static str>) {
                 lines.push(Ok(g));
                 lines.extend(keymap::TABLE.iter().filter(|e| e.group == g).map(Err));
             }
+            // The pager counts rows with nothing between them.
+            let spacing = ui.spacing().item_spacing;
+            ui.spacing_mut().item_spacing.y = 0.0;
             let jump = go.and_then(|id| lines.iter().position(|l| l.is_err_and(|e| e.id == id)));
             ecad_widgets::paging::list(
                 ui,
@@ -255,6 +258,7 @@ pub(crate) fn shortcuts(ui: &mut egui::Ui, go: &mut Option<&'static str>) {
                     });
                 },
             );
+            ui.spacing_mut().item_spacing = spacing;
             if !said.is_empty() {
                 ui.add_space(space::S);
                 ecad_widgets::prim::note(ui, &said, Tone::Warning);
