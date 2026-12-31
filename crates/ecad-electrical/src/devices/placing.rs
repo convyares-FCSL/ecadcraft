@@ -2,10 +2,7 @@
 
 use super::*;
 
-/// The terminal labels of component `c`.
-pub fn labels_of(doc: &Document, c: DeviceId) -> BTreeSet<String> {
-    doc.connection_points_of(c).filter_map(|(_, t)| t.label.as_ref().map(ToString::to_string)).collect()
-}
+pub use crate::devices::points::labels_of;
 
 /// Whether device `c` carries contacts, so a contact offered to join it makes sense: its part offers contacts, it has
 /// one already, or its main symbol is switching gear, protection or a sensor. A motor, a load, a lamp, a terminal

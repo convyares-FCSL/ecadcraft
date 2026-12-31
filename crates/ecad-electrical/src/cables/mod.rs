@@ -22,13 +22,13 @@ pub mod words;
 use ecad_model::objects::fields::FieldId;
 use std::collections::{BTreeMap, BTreeSet};
 
-use ecad_model::{CableId, Document, ItemKind, PageId, Primitive, StyleRef, Subject};
+use ecad_model::{CableId, CorePosition, Document, ItemKind, PageId, Primitive, StyleRef, Subject};
 
 pub use crate::cables::ends::{Ends, ends};
-use crate::cables::slash::MAX_CABLE_MEMBERS;
 use crate::checks::{Check, Fill, Fix, Kind, Object, Sentence};
 use crate::locations::designations::{self, Aspect};
 use crate::styles::cable;
+use crate::wires::words::wire_name;
 use ecad_model::objects::parts::{PartField, PartLine};
 use ecad_model::objects::styles::cable::CoreOffer;
 
@@ -259,6 +259,8 @@ impl Source {
 
 /// Most characters of a whole refusal.
 pub(crate) const MAX_WORDS: usize = 400;
+/// Most wires one cable may hold (input-derived sizes are capped, never trusted).
+pub const MAX_CABLE_MEMBERS: usize = 10_000;
 
 /// Shortest and longest cable length stored, in metres.
 pub(crate) const MIN_LENGTH: f64 = 0.1;
@@ -854,4 +856,25 @@ pub fn form_ops(doc: &ecad_model::Document, k: ecad_model::CableId, form: ecad_m
     let mut after = before.clone();
     after.form = (project != form).then_some(form);
     vec![ecad_model::Op::ModifyCable { id: k, before: before.clone(), after }]
+}
+
+/// A core's place by name: its wire's name, else its line with no wire yet: `line from -K1:A1`, or the page it is on.
+pub fn position_name(doc: &Document, p: CorePosition) -> String {
+    match p {
+        CorePosition::Wire(w) => wire_name(doc, w),
+        CorePosition::Route { landed: Some(t), .. } => format!("line from {}", crate::wires::words::point_words(doc, t)),
+        CorePosition::Route { route, .. } => match doc.routes().get(&route) {
+            Some(r) => format!("line on {}", crate::references::cables::page_number_words(doc, r.page)),
+            None => "a line".into(),
+        },
+        CorePosition::Unplaced => "an unplaced core".into(),
+    }
+}
+
+/// A cable's name: its tag, else `cable (no tag)`.
+pub(crate) fn cable_name(doc: &Document, k: CableId) -> String {
+    match doc.cables().get(&k).and_then(|x| x.tag_shown()) {
+        Some(t) => t,
+        None => "cable (no tag)".into(),
+    }
 }

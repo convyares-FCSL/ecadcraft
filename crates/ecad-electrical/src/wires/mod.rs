@@ -102,6 +102,8 @@ pub fn gap(h: f64) -> f64 {
 pub const LABEL_ACI: u8 = 7;
 /// How near a wire a point must be to lie on it (model units, mm).
 pub const ON_WIRE: f64 = 0.5;
+/// `ecad.wire-weight`: bends, tails, label box frame, reference flag (wire section).
+pub const WIRE_WEIGHT: u16 = 25;
 /// Most characters of a continuation name.
 pub const MAX_NAME_CHARS: usize = 16;
 

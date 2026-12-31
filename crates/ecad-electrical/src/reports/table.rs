@@ -3,8 +3,10 @@
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 
+use ecad_model::naming::web::WebAddress;
 use ecad_model::objects::fields::FieldId;
 use ecad_model::objects::report::NOT_APPLICABLE;
+use ecad_model::{PageId, Pt};
 
 use crate::checks::Sentence;
 
@@ -260,3 +262,22 @@ impl Agreed {
 
 /// What the words about a device with no tag call it, as [`crate::devices::tags::tag_words`] does.
 pub(crate) const UNTAGGED: &str = "(no tag)";
+
+/// The text of a missing value.
+pub const MISSING: &str = "?";
+
+/// Where a printed reference goes when it is clicked in a PDF.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Goes {
+    /// To sheet `sheet` (0-based) of `page`, and to the point `at` on it where that is known.
+    Page { page: PageId, sheet: usize, at: Option<Pt> },
+    /// To a web address.
+    Web(WebAddress),
+}
+
+impl Goes {
+    /// To the point `at` on `page`.
+    pub fn spot((page, at): (PageId, Pt)) -> Goes {
+        Goes::Page { page, sheet: 0, at: Some(at) }
+    }
+}

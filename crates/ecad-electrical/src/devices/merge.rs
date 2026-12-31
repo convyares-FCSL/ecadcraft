@@ -6,29 +6,14 @@ mod strips;
 use super::*;
 use ecad_model::objects::parts::Half;
 
+pub use crate::devices::points::{label_of, shown_connection_points};
+
 /// A planned merge.
 #[derive(Debug)]
 pub struct Merged {
     pub ops: Vec<Op>,
     /// What became of the parts of the device merged away, in sentences; empty when it had none.
     pub parts: String,
-}
-
-/// The connection points of device `c` that representation `r` shows, each with where it sits: in the definition's local frame
-/// for a symbol, on the page for a drawn representation; in definition order for a symbol.
-pub fn shown_connection_points(doc: &Document, c: DeviceId, r: &Representation) -> Vec<(ConnectionPointId, Pt)> {
-    match &r.form {
-        Form::Drawn | Form::Slash { .. } | Form::CableEnd { .. } => r.connection_points.iter().map(|(t, p)| (*t, *p)).collect(),
-        Form::Symbol => {
-            let Some((def, _)) = rep_definition(doc, r).filter(|_| r.subject == Subject::Device(c)) else { return Vec::new() };
-            let mut v = doc.points_of_symbol(r);
-            let order = |p: &Pt| def.connection_points.iter().position(|td| td.at.near(*p, 1e-9)).unwrap_or(usize::MAX);
-            v.sort_by_key(|(t, p)| (order(p), *t));
-            v
-        }
-        // A footprint shows no connection points.
-        Form::Footprint(_) => Vec::new(),
-    }
 }
 
 /// Whether two devices can be one: both are terminal strips, or both PLC nodes, or neither is either.
@@ -368,16 +353,6 @@ fn connector_halves(doc: &Document, from: DeviceId, into: DeviceId, after: &mut 
 
 /// Most `<name>2`, `<name>3`… tried for an unlabelled point a merge renames.
 const MAX_RENAMED: u32 = 999;
-
-/// A terminal's name: its label, else its definition key; its ID only when it has neither. A
-/// point drawn with an empty label (a project symbol's earth point) is named by its key, never by
-/// its 32-digit ID (pack re-run, bug 1).
-pub fn label_of(doc: &Document, t: ConnectionPointId) -> String {
-    let term = doc.connection_points().get(&t);
-    term.and_then(|x| x.label.as_ref().map(ToString::to_string))
-        .or_else(|| term.and_then(|x| x.key.as_ref()).map(ToString::to_string))
-        .unwrap_or_else(|| t.hex())
-}
 
 // ---------------------------------------------------------------- erasing
 

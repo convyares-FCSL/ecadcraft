@@ -31,7 +31,7 @@ use ecad_model::objects::devices::StripPart;
 use ecad_model::objects::fields::FieldId;
 use ecad_model::objects::loose_part::Pack;
 use ecad_model::objects::parts::{ACCESSORY, DATASHEET, LINK, MAIN_PART, OnBom, PartType};
-use ecad_model::{CableId, DeviceId, Document, EnclosureId, LoosePartId, PageId, PanelItemId, Pt, RepresentationId, Subject, UserValues, WireId};
+use ecad_model::{CableId, DeviceId, Document, EnclosureId, PageId, Pt, RepresentationId, Subject, UserValues, WireId};
 
 use crate::cables::cores::CoreState;
 use crate::checks::{Check, Fix, Kind, Object, Sentence};
@@ -51,16 +51,21 @@ pub mod fuses;
 pub mod kept;
 pub mod labels;
 mod main_part;
+pub(crate) mod owner;
 pub mod parts_list;
+pub(crate) mod quantity;
 pub mod repeats;
 pub mod supply;
-mod table;
+pub(crate) mod table;
 pub mod terminal_list;
 pub(crate) mod typed;
+pub(crate) mod widths;
 pub mod wire_types;
 
 pub(crate) use table::UNTAGGED;
 pub use table::{Agreed, Cell, ReportColumn, Table, number_in};
+
+pub use crate::reports::owner::Owner;
 
 /// Default and largest `limit` of `bom`, `wirelist`, `cablelist`.
 pub const DEFAULT_LIMIT: usize = 500;
@@ -134,43 +139,6 @@ pub struct DeviceRow {
 fn tag_key(t: &str) -> (String, u64, String) {
     let (p, n) = ecad_model::naming::tag::parse(t).unwrap_or_else(|| (ecad_model::naming::tag::key(t), 0));
     (p, n, t.to_string())
-}
-
-/// What a BOM entry belongs to: a device (or strip), a loose part (an
-/// item), or what a panel layout draws (an enclosure, a rail or trunking run). Devices sort first;
-/// everything else is an item.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum Owner {
-    /// A device's main part (line 0) or one of its part lines.
-    Device(DeviceId),
-    /// An item: a loose part, always line 0.
-    Loose(LoosePartId),
-    /// An enclosure, by its own part, one piece.
-    Enclosure(EnclosureId),
-    /// A drawn rail or trunking run, by its part, its cut length in metres.
-    PanelItem(PanelItemId),
-    /// The gland at one end of a cable, by its gland type's part, one piece.
-    Gland(CableId, crate::cables::Side),
-    /// The ferrules on the wires of one wire type, or of one size, by the first of those wires.
-    Ferrules(WireId),
-}
-
-impl Owner {
-    /// The device, when it is one.
-    pub fn device(self) -> Option<DeviceId> {
-        match self {
-            Owner::Device(c) => Some(c),
-            Owner::Loose(_) | Owner::Enclosure(_) | Owner::PanelItem(_) | Owner::Gland(..) | Owner::Ferrules(_) => None,
-        }
-    }
-
-    /// The loose part, when it is one.
-    pub fn loose(self) -> Option<LoosePartId> {
-        match self {
-            Owner::Loose(l) => Some(l),
-            Owner::Device(_) | Owner::Enclosure(_) | Owner::PanelItem(_) | Owner::Gland(..) | Owner::Ferrules(_) => None,
-        }
-    }
 }
 
 /// The key a BOM row is grouped by: one part is one manufacturer's one part number, in upper or lower case, whatever each

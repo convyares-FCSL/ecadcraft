@@ -28,10 +28,8 @@ use std::collections::BTreeSet;
 
 use ecad_model::document::book::{self, Book};
 use ecad_model::document::sheet::unit_scale;
-use ecad_model::naming::web::WebAddress;
 use ecad_model::{DeviceId, Document, Op, PageId, Pt};
 
-use crate::locations::designations::Aspect;
 use crate::reports::kept::ReportModels;
 use crate::terminal_strips::accessories::Acc;
 use crate::terminal_strips::strip_model::{bridge, on_clamp};
@@ -40,8 +38,6 @@ use crate::terminal_strips::strip_model::{bridge, on_clamp};
 pub const LAYER: &str = "ECAD-GENERATED";
 /// Gap between the sheets of one page, in millimetres.
 pub const SHEET_GAP: f64 = 50.0;
-/// The column widths are for an A3 drawing area this wide.
-pub const A3_AREA: f64 = 390.0;
 
 /// `ecad.table-row`: a report table's row height in `doc`, millimetres.
 pub fn row_mm(doc: &Document) -> f64 {
@@ -71,12 +67,15 @@ const MAX_ROWS: usize = 2000;
 pub const FLAGGED_ACI: u8 = 2;
 /// `ecad.flagged-print` (ACI 7): a missing value's `?` and box when printed.
 pub const FLAGGED_PRINT_ACI: u8 = 7;
-/// The text of a missing value.
-pub const MISSING: &str = "?";
 /// Refusal of `pageprops` changing the kind.
 pub const KIND_FIXED: &str = "A page's kind is set when it is made; add a new page instead.";
 
 use ecad_model::GenKind;
+
+pub(crate) use crate::locations::described::{described_location, with_description};
+pub use crate::reports::table::{Goes, MISSING};
+pub use crate::reports::widths::A3_AREA;
+pub(crate) use crate::reports::widths::{TABLE_CHAR_MM, fitted_widths, whole_lines, width_for, wrap_words};
 
 /// The kind of `page`, if it is generated.
 pub fn kind_of(doc: &Document, page: PageId) -> Option<GenKind> {
@@ -401,22 +400,6 @@ pub enum LineOf {
     Revision(usize),
 }
 
-/// Where a printed reference goes when it is clicked in a PDF.
-#[derive(Debug, Clone, PartialEq)]
-pub enum Goes {
-    /// To sheet `sheet` (0-based) of `page`, and to the point `at` on it where that is known.
-    Page { page: PageId, sheet: usize, at: Option<Pt> },
-    /// To a web address.
-    Web(WebAddress),
-}
-
-impl Goes {
-    /// To the point `at` on `page`.
-    pub fn spot((page, at): (PageId, Pt)) -> Goes {
-        Goes::Page { page, sheet: 0, at: Some(at) }
-    }
-}
-
 /// What a row draws beyond its text, and where its cells go.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Marks {
@@ -515,9 +498,6 @@ fn revision_list(doc: &Document) -> (Vec<(String, f64)>, Vec<TRow>) {
 fn issued_cell(lang: Language, r: &crate::releases::revisions::Revision) -> String {
     if r.issued { lang.said(&Sentence::new("Rev {rev}").with("rev", r.rev())) } else { String::new() }
 }
-
-/// About how many millimetres a character of the report table text takes, for wrapping a long list of tags.
-const TABLE_CHAR_MM: f64 = 1.45;
 
 /// About how many characters a line of a report table column `width` mm wide holds.
 fn chars_in(width: f64) -> usize {
@@ -622,61 +602,10 @@ fn list_widths<C: Copy>(columns: &[C], width: impl Fn(C) -> Option<f64>) -> Vec<
     columns.iter().map(|c| width(*c).unwrap_or_else(|| (A3_AREA - fixed).max(REST_MM))).collect()
 }
 
-/// `text` broken into lines of at most `per` characters at its spaces; a word longer than a line keeps a line of its
-/// own (drawn narrower to fit).
-fn wrap_words(text: &str, per: usize) -> Vec<String> {
-    let mut out: Vec<String> = Vec::new();
-    let mut line = String::new();
-    for word in text.split(' ').filter(|w| !w.is_empty()) {
-        if !line.is_empty() && line.chars().count() + 1 + word.chars().count() > per {
-            out.push(std::mem::take(&mut line));
-        }
-        if !line.is_empty() {
-            line.push(' ');
-        }
-        line.push_str(word);
-    }
-    out.push(line);
-    out
-}
-
-/// `text` in a column `width` wide as lines that are never cut: broken at its spaces, and a word longer than a line
-/// after its last `_`, `.`, `:`, `/` or `-` that fits, else where the line is full.
-pub(crate) fn whole_lines(text: &str, width: f64) -> Vec<String> {
-    let per = ((width - 2.0) / TABLE_CHAR_MM).floor().max(4.0) as usize;
-    let mut out = Vec::new();
-    for line in wrap_words(text, per) {
-        let mut rest: Vec<char> = line.chars().collect();
-        while rest.len() > per {
-            let at = rest.iter().take(per).rposition(|c| "_.:/-".contains(*c)).filter(|i| *i > 0).map_or(per, |i| i + 1);
-            let tail = rest.split_off(at);
-            out.push(rest.into_iter().collect());
-            rest = tail;
-        }
-        out.push(rest.into_iter().collect());
-    }
-    out
-}
-
 /// A cell's laid lines: wrapped at its column's width when it `wraps` and is wider, else itself.
 fn cell_lines(cell: &str, width: f64, wraps: bool) -> Vec<String> {
     let per = chars_in(width);
     if wraps && cell != MISSING && cell.chars().count() > per { wrap_words(cell, per) } else { vec![cell.to_string()] }
-}
-
-/// The description of the location or function shown as `designation`, if it has one.
-fn described(doc: &Document, a: Aspect, designation: &str) -> Option<String> {
-    crate::language::description(doc, a, &crate::locations::designations::find(doc, a, designation)?.key)
-}
-
-/// Location `tag` with its description, where the list has one: `+CP1 - Control panel`.
-pub(crate) fn described_location(doc: &Document, tag: &str) -> String {
-    with_description(doc, Aspect::Location, tag)
-}
-
-/// The location or function `tag` with its description, where the list has one.
-pub(crate) fn with_description(doc: &Document, a: Aspect, tag: &str) -> String {
-    described(doc, a, tag).map_or_else(|| tag.to_string(), |d| format!("{tag} - {d}"))
 }
 
 /// The least width of a column that takes what the others leave.
@@ -1049,32 +978,6 @@ pub fn narrow(doc: &Document, page: PageId) -> f64 {
     use ecad_model::document::sheet;
     let width = sheet::frame_width(&sheet::sheet_of(doc, page), &sheet::margins_of(doc, page)) - 10.0;
     (width / A3_AREA).clamp(0.1, 1.0)
-}
-
-/// `needs` fitted into `width`: a column that needs less than an equal share gets what it needs, the others share the
-/// rest. What is left when all have what they need is shared out.
-pub(crate) fn fitted_widths(needs: &[f64], width: f64) -> Vec<f64> {
-    let total: f64 = needs.iter().sum();
-    if total <= width {
-        return needs.iter().map(|n| n * width / total.max(1.0)).collect();
-    }
-    let mut order: Vec<f64> = needs.to_vec();
-    order.sort_by(f64::total_cmp);
-    let (mut left, mut columns) = (width, order.len());
-    for n in order {
-        if n > left / columns as f64 {
-            break;
-        }
-        left -= n;
-        columns -= 1;
-    }
-    let share = left / columns.max(1) as f64;
-    needs.iter().map(|n| n.min(share)).collect()
-}
-
-/// The width a column of a table needs for `chars` characters on a line, with a gap to the next.
-pub(crate) fn width_for(chars: usize) -> f64 {
-    chars as f64 * TABLE_CHAR_MM + 3.0
 }
 
 /// Gives the columns the widths their texts need on a drawing area `scale` as wide as A3's.

@@ -1,6 +1,7 @@
 //! The words a wire or net is shown in.
 
 use super::*;
+use crate::checks::{About, Fill};
 
 /// Most connection points a net line names before `+n`.
 pub(crate) const MAX_POINTS_SHOWN: usize = 6;
@@ -199,4 +200,27 @@ pub fn hover_lines(doc: &Document, w: WireId) -> Vec<crate::hover::HoverLine> {
     }
     lines.push(net_line(doc, net));
     lines.into_iter().map(crate::hover::HoverLine::from).collect()
+}
+
+/// A wire's name: its number, else where it runs (`wire -K1:A1 to -X1:3`); never its id.
+pub fn wire_name(doc: &Document, c: WireId) -> String {
+    match doc.wires().get(&c).and_then(|x| x.number_text()) {
+        Some(t) => t.to_string(),
+        None => format!("wire {}", crate::wires::words::wire_ends(doc, c)),
+    }
+}
+
+/// A wire after the word "Wire": its number, else where it runs (so it never reads "Wire wire …").
+pub fn bare_wire_name(doc: &Document, c: WireId) -> String {
+    match doc.wires().get(&c).and_then(|x| x.number_text()) {
+        Some(t) => t.to_string(),
+        None => crate::wires::words::wire_ends(doc, c),
+    }
+}
+
+/// Potential `names` as one value: the potentials of the table by id, any other name as it is written.
+pub(crate) fn potentials_fill(doc: &Document, names: &[String]) -> Fill {
+    let ids: Vec<_> = names.iter().filter_map(|n| doc.settings().wiring.potential(n)).map(|p| About::Potential(p.id)).collect();
+    let text = names.join(", ");
+    if ids.len() == names.len() { Fill::names(ids, text) } else { Fill::Text(text) }
 }

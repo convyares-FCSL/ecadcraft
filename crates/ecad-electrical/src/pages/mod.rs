@@ -6,6 +6,7 @@ pub(crate) mod frame_view;
 pub mod frames;
 pub mod front;
 pub mod generated;
+pub(crate) mod numbers;
 pub mod page_types;
 pub mod printed_texts;
 pub(crate) mod titles;

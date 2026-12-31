@@ -20,7 +20,7 @@ use std::fmt::Display;
 use std::marker::PhantomData;
 
 use ecad_model::geometry::units::Mm;
-use ecad_model::naming::text::{Text, clip, strip_hidden};
+use ecad_model::naming::text::{Text, clip};
 use ecad_model::naming::words::unknown_word_message;
 use ecad_model::objects::panel::{Axis, CutOutShape, Face, FacePt, MAX_MM, PlateUse, QuarterTurn, RailProfile, Size2, Size3, TrunkingType};
 use ecad_model::objects::underlay::AssetHash;
@@ -33,6 +33,8 @@ use serde_json::value::RawValue;
 use crate::CmdError;
 use crate::panel::exchange::{ExchangeShape, Fingerprint, device_id, enclosure_id, item_id, item_text, project_id, version_words};
 use crate::panel::part_view::PartView;
+
+pub(crate) use crate::panel::part_view::shape_problem;
 
 /// A text of the file: a tag, a designation, a part's number, the program that made it.
 pub type DrawingText = Text<256>;
@@ -588,19 +590,6 @@ fn views<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<(String, &'de RawValue)>
 
 fn bad(why: impl Display) -> CmdError {
     CmdError::refused(format!("The drawing from 3D cannot be used: {why}."))
-}
-
-/// What is wrong with a text that is not JSON, or not of the shape asked for. A long value it quotes is cut in the middle: the
-/// reason and the place in the text stand at the end.
-pub(super) fn shape_problem(e: &serde_json::Error) -> String {
-    const START: usize = 100;
-    const END: usize = 200;
-    if e.is_eof() {
-        return "it ends too soon, so the 3D program may still be writing it".to_string();
-    }
-    let text = strip_hidden(&e.to_string());
-    let long = text.chars().count();
-    if long <= START + END { text } else { clip(&text, START) + &text.chars().skip(long - END).collect::<String>() }
 }
 
 fn hash(text: &str) -> Option<AssetHash> {

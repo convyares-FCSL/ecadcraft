@@ -20,6 +20,7 @@
 pub(crate) mod catalogue;
 pub mod commands;
 pub mod families;
+pub(crate) mod half;
 pub mod pins;
 pub mod saved;
 pub(crate) mod view;
