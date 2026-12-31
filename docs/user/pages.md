@@ -1,127 +1,123 @@
 # Pages
 
-A project is a book of pages. Each page has a number, a description, a type and a place in the book (in a
-folder or not). Exactly one page is open in the drawing at a time. Some pages are **generated**: ECAD
-draws their content from the project, and nothing on them is stored.
+A project is a book of pages. Each has a number, a description, a type and a place in the book, in a folder or not. You draw on some pages; ECAD fills
+others from the project, such as the contents and the parts list.
 
-Words used here are in the [glossary](../reference/glossary.md).
+| To | Do this |
+| --- | --- |
+| Go to a page, or look at one | [Find and open pages](#find-and-open-pages) |
+| Add, number, move, copy or delete pages | [Add, rename, number and move pages](#add-rename-number-and-move-pages) |
+| Add a parts list, a contents, a terminal plan | [Generated pages](#generated-pages) |
+| Change the paper, the grid or the border | [Frames](#frames), [Which pages use which](#which-pages-use-which) |
+| Change the title block | [Title blocks](#title-blocks) |
+| Fill in the cover | [The cover](#the-cover) |
+| Print in German or French | [Drawing language](#drawing-language) |
 
 ## Find and open pages
 
-- **The Page browser** (the first panel at the left of the page) lists the pages, by thumbnail or as a list (the
-  two buttons beside the search). **Find a page** filters by number or description. A folder shows its name, its
-  **Start number** (`–` while it has none) and a **+** for a new page in it; click a folder to fold it. Each page has the icon of
-  its type, and the open page has a blue bar and a blue number. The panel can be pinned beside the drawing or float over it.
-- **The page well** in the bottom bar shows the open page between `« ‹` and `› »`, the pages before
-  it on the left and the pages after it on the right (its own folder's pages, the other folders
-  folded), and **+** (**Add a page after this one**). Hovering a page button shows a preview with
-  its number, description and folder.
-- **Pick pages** as in any list: a click opens a page and picks it, Ctrl+click adds or takes off one, Shift+click picks the range.
-  The pages picked are lit, and the Page browser's foot says how many they are. A drag, and **Move to folder** and **Delete…** in the
-  right-click menu, take them all; **Duplicate** takes one page. A right-click on a page that is not picked picks it alone. Esc, or a click on the
-  empty space under the pages, picks none.
-- Keys in the Page browser: Up and Down move (with Shift, pick the range), Enter opens, F2 renames, Space previews. Alt+Up and Alt+Down move a
-  page; dragging a row moves it too.
-- A page's menu (right-click) has **Open**, **Rename**, **Page properties**, **Preview**, **New page here**, **New folder…**,
-  **Move to folder**, **Duplicate** and **Delete…**. The wheel of a page's button in the bottom bar opens, renames and duplicates it too. **Preview** shows another page read-only, without leaving the one you are on.
+- **Page browser**, at the left of the page, lists the pages as thumbnails or as a list (the two buttons beside the search). **Find a page** takes a
+  number or a description. Click a folder to fold it; its **+** makes a page in it.
+- **The bottom bar** has the open page between `« ‹` and `› »`, with the pages before it and after it, and **+** for a new page. Rest on a page there
+  for its preview.
+- **Preview**, in a page's menu, shows another page without leaving yours. Nothing can be changed in it.
+- **Pick pages** as in any list: Ctrl+click adds or takes off one, Shift+click picks the range. The foot of the Page browser counts them. A drag,
+  **Move to folder** and **Delete…** take them all; **Duplicate** takes one. Esc, or a click on the empty space under the pages, picks none.
+- **Right-click a page** for its menu. **Right-click its button** in the bottom bar for its wheel, which opens, renames and duplicates it.
+
+| Key in the Page browser | Does |
+| --- | --- |
+| Up, Down | Move; with Shift, pick the range |
+| Enter | Opens |
+| F2 | Renames |
+| Space | Previews |
+| Alt+Up, Alt+Down | Move the page |
 
 Undo and redo bring the page they change to the front.
 
 ## Add, rename, number and move pages
 
-**New page** is one small box, the same from every way in: **New page** in the Page browser's footer, a folder's **+**, **New page here** in the
-menu of a page or a folder, **New page…** in the menu of the empty space, **Pages ▸ Page** in the ribbon (the key `S` while that tab shows) and the
-**+** of the page well. It is filled in when it opens, so Enter alone makes the page. Esc leaves without one.
+### Add a page
 
-- **Number**: the next one of the folder chosen. It follows when you change the folder, until you type one. The first page of a folder
-  takes its **Start number**; in a folder with `–` it goes on from the page before. A number in use is said under the field, and
-  **Create** waits for another.
-- **Description**: what the page is about. It has the keyboard, so type it straight away. Until you do, it is the type's name.
-- **Type**: the page types to draw on, **Panel layout**, then the pages ECAD draws, each after its type (`Cover sheet: Contents`,
-  `Report: Wire list`). A terminal plan or terminal strips also ask the **Strip**: all of them, or one. A panel layout asks the **Location**, with
-  **New location…** to add one; a location that has its page shows it, and **Open page** goes there
-  ([Panel layout](panel-layout.md#add-the-page)).
-- **Folder**: that of the page you are on, or the folder whose **+** or menu you used. The page goes last in it. From the page well's **+** it goes right after
-  the open page, unless you choose another folder.
+1. Press the **+** of a folder or of the bottom bar, or **Pages ▸ Page** on the ribbon (**S** while that tab shows). **New page** is also at the foot
+   of the Page browser and in its menus.
+2. Type the **Description**. It has the keyboard; until you type, it is the type's name.
+3. Change the **Type**, the **Number** or the **Folder** if they are not what you want.
+4. Press **Enter**. Esc leaves without a page.
 
-A page that belongs to the other workspace waits there, and the next one you add with the page well's **+** goes after it, so pages stand in
-the order you added them.
+- **Number** is the next one of the folder, and follows when you choose another folder, until you type one. The first page of a folder takes its
+  **Start number**. A number in use is said under the field, and **Create** waits for another.
+- **Type** has the page types to draw on, **Panel layout**, then the pages ECAD fills, such as `Cover sheet: Contents` or `Report: Wire list`. A
+  terminal plan or terminal strips also ask the **Strip**: all, or one. A panel layout asks the **Location**; for one that has its page, **Open page**
+  goes there ([Panel layout](panel-layout.md#add-the-page)).
+- **Where it goes:** last in the folder. From the bottom bar's **+** it goes right after the open page, unless you choose another folder.
 
-- **Rename**: F2 or double-click. A description is 1 to 200 characters.
-- **Number**: double-click a page's number, or set **Number** in its page properties. A number is 1 to
-  12 letters, digits or `_` (`105`, `105a`). A number another page has is refused. A page keeps its
-  number when it moves, so references do not change.
-- **Folders**: **New folder** in the Page browser's footer, a page's menu or the menu of the empty space under the pages. Drag
-  pages onto a folder, or between two others: all that are picked go together, in one step. Folders nest up to 8 deep; inside a folder, pages come before sub-folders. Deleting a folder moves its pages up
-  a level.
-- **Start number and Renumber pages**: a folder row's menu has **Start number…** (`100`; empty clears)
-  and **Renumber pages**, for that folder. A folder shows `Start number: 200`, or `Start number: –` while it has none, as a new folder
-  does. **Pages ▸ Renumber** in the ribbon numbers the whole book in one step: from 1, each folder with a start number from it, and
-  the pages of a folder with `–` on from the page before them, by the page number step in **Settings ▸ Text and tags**. After
-  `200` and `201` in one folder, the next folder with `–` has `202` and `203`. Numbers are never rewritten until you press it
-  and answer **Yes** to **Are you sure?**
-- **Duplicate** a page: the ribbon's **Pages ▸ Duplicate**, a page's wheel or its menu in the Page browser. The copy goes
-  right after the page, with the next free number and the same description, and opens. What is drawn on it is copied as
-  [Paste](drawing.md#move-turn-copy-delete) does: each device takes the next free tag and keeps its parts, and the wires,
-  texts and images come along. Cables, reference arrows, location boxes, device outlines and the background drawing are not
-  copied, and the message says so. A copy of a report page or a terminal plan is one more view of it. A panel layout page is not duplicated.
-- **Delete** the pages picked with **Delete…** in the menu. It names the pages and
-  asks **Are you sure?**; **Yes** takes them with everything drawn on them. It is greyed while a panel layout page is picked with others (that page goes with its enclosure).
+### Rename and number
 
-**Are you sure?** says what will change: **Yes** or Enter does it, **No** or Esc changes nothing. Typed commands and an agent's do not ask.
+- **Rename:** F2 or a double-click. A description has 1 to 200 characters.
+- **Number one page:** double-click its number, or type **Number** in its Properties: 1 to 12 letters, digits or `_` (`105`, `105a`). A number another
+  page has is refused. A page keeps its number when it moves, so references do not change.
+- **Number a folder:** right-click it, **Start number…** (`100`; empty clears it), then **Renumber pages**.
+- **Number the whole book:** **Pages ▸ Renumber** on the ribbon. It counts from 1; a folder with a start number counts from that, and one with `–`
+  goes on from the page before it. After `200` and `201`, a folder with `–` has `202` and `203`. The step between numbers is in **Settings ▸ Text and
+  tags**.
 
-Each of these is one step of undo.
+Numbers are never rewritten until you press it and answer **Yes** to **Are you sure?**
 
-## Page kind and page type
+### Folders
 
-Two things say what a page is:
+- **Make one** with **New folder** at the foot of the Page browser, or in its menus.
+- **Drag** pages onto a folder, or between two others. Folders nest up to 8 deep; in a folder, its pages come before its folders.
+- **Delete** a folder and its pages move up a level.
 
-- **Page kind** is where its content comes from. **Drawn**: you draw it. **Panel layout**: one enclosure, to scale. Any other
-  page is generated, and its kind is what it shows: **Cover**, **Parts list**, **Terminal plan** and the rest. A page keeps
-  the kind it was made with.
-- **Page type** is how it looks and which rules it follows. It is **Type** in the page's properties, where you can change it. A
-  generated page's names what it shows too: `Report: Wire list`.
+### Duplicate
+
+**Duplicate** is on the ribbon, on a page's wheel and in its menu. The copy goes right after the page, with the next free number and the same
+description, and opens.
+
+- Each device on the copy takes the next free tag and keeps its parts. Wires, texts and images come along ([Paste](drawing.md#move-turn-copy-delete)).
+- **Not copied:** cables, reference arrows, location boxes, device outlines and the background drawing. The message says so.
+- A copy of a report page or a terminal plan is one more view of it. A panel layout page is not duplicated.
+
+### Delete
+
+**Delete…** in the menu names the pages picked and asks **Are you sure?** **Yes** takes them with everything drawn on them. A device drawn on other
+pages too stays there; one whose only symbols were on the page goes. A wire that ran on to another page ends free there.
+
+A panel layout page goes with its enclosure, and ECAD [asks about that](panel-layout.md#delete-an-enclosure). **Delete…** is grey while one is picked
+together with others.
+
+In **Are you sure?** Enter is **Yes** and Esc is **No**. Each change here is one step of undo.
 
 ## Page types
 
-Every page has a type: **Cover sheet**, **Schematic**, **Network**, **Single-line**, **Panel layout**,
-**Report**, **Plain**, or one the project adds. A type brings the page's sheet, frame, title block and
-zones, and the scale a new panel layout page takes (built-in 1:4; `setstyle {catalogue: "page", id: "panel",
-fields: {scale: "1:5"}}`). A page's own sheet still wins.
+A type is how a page looks and which rules it follows: **Cover sheet**, **Schematic**, **Network**, **Single-line**, **Panel layout**, **Report**,
+**Plain**, or one of your own. It brings the page's sheet, frame, title block and zones. Change it at **Type** in the [page's
+properties](properties.md#a-page).
 
-A page's type is its own, else its page kind's (a cover, revision history or contents is a Cover
-sheet page; a BOM, terminal plan, cable schedule, PLC nodes, I/O list, I/O test sheet or network page is a Report page), else
-Schematic. Change it under **Type** in the [page's properties](properties.md#a-page).
+- **A page you never gave a type** has the one of what it shows: a cover, revision history or contents is a **Cover sheet**; a parts list, terminal
+  plan, cable schedule, PLC or network page is a **Report**; anything else is a **Schematic**.
+- **What a page shows** never changes: a drawn page stays drawn, a parts list stays a parts list. Its type can change.
+- **A sheet given to the page itself** is used in place of the type's.
+- **Plain** is for imported drawings and notes: its **Checks and references** is off. The pages of such a type get no electrical checks, no
+  cross-references and no device or wire numbers.
 
-**File ▸ Settings ▸ Sheets ▸ Page types** lists the types with their frame, zones and page count
-([which pages use which](#which-pages-use-which)). The right panel edits the selected type, with its sheet and title block. **+ Page type** copies it. **Checks and
-references** off means the type's pages get no electrical checks, no cross-references and no device or
-wire numbering; the built-in **Plain** type, for imported drawings and notes, has it off. The project's
-own sheet is on **Frames**.
+**Settings ▸ Sheets ▸ Page types** lists them ([Which pages use which](#which-pages-use-which)). The panel at the right edits the one picked. **+ Page
+type** copies it. A new panel layout page takes its scale from its type, 1:4 as built in.
 
 ## Sheets, frames and zones
 
-Each page sits on a sheet: the paper's bottom-left corner is the drawing's origin. The built-in sheet is
-A3 landscape, with a frame whose columns are numbered `1`–`8` and rows lettered `A`–`F`, labelled on all
-four sides. The zones run over the whole frame, title block included. References name these zones (see
-[References](references.md)).
+The built-in sheet is A3 landscape. Its frame has columns `1` to `8` and rows `A` to `F`, on all four sides, and [references](references.md) name a
+place by them: the zone. The zones run over the whole frame, title block included.
 
-Sheets: A4 to A0, and the US sizes Letter (ANSI A), Legal, Tabloid (ANSI B) and ANSI C to E, each landscape or portrait
-with its own grid (A2 is 12 × 8, A2 portrait 8 × 12), or a custom size of 210 to 2400 mm a side, each
-with columns and rows numbered or lettered. Set the project's sheet in **Settings ▸ Sheets**, a type's in **Settings ▸ Sheets ▸
-Page types**, or one page's in its page properties. Changing the grid changes
-reference texts on every page.
+- **Sizes:** A4 to A0, Letter (ANSI A), Legal, Tabloid (ANSI B) and ANSI C to E, landscape or portrait, each with its own grid, or a size of your own
+  from 210 to 2400 mm a side.
+- **Set it** for the project in **Settings ▸ Sheets**, for a type in **Settings ▸ Sheets ▸ Page types**, or for one page in its Properties. Another
+  grid changes the reference texts on every page that has it.
+- **Mixed sizes** are fine: each page of a PDF is the size of its sheet, and a printer gets each on its own paper.
+- **On a sheet narrower than A3** a table's columns are as wide as their texts need, a long text goes on in the next line, and the table takes more
+  sheets.
 
-A project may mix sizes: each page of a PDF is the size of its sheet, and a printer gets each on its own paper.
-Generated pages lay out to the sheet they are on. On a sheet narrower than A3 a table's columns are as wide as
-their texts need, a long text goes on in the next line, and the table takes more sheets. As commands:
-
-```
-pageprops {"sheet": "A4 portrait"}
-projectprops {"sheet": "Letter"}
-```
-
-The frame and title block are derived: a click on a frame line selects nothing and says how to change it.
+The frame and title block are not drawn by hand: a click on one of their lines selects nothing and says how to change it.
 
 ### Settings of the sheets
 
@@ -130,210 +126,155 @@ tab you left it at, and what the search in Settings finds opens on its own tab. 
 
 ### Frames
 
-**Frames** starts with a small picture of each frame, drawn as a page has it, with its size and its columns × rows;
-**This project** is on the one your pages have. Click one to see its settings, beside a larger picture that follows what you type.
-A click changes nothing in the project. Three are ready-made: **A4, 6 × 4**, **A3, 8 × 6** and **A2, 12 × 8**; a project whose sheet is of
-another size has that one too. Frames of your own follow, by paper and name.
+**Frames** starts with a small picture of each frame, with its size and its columns × rows. **This project** is on the one your pages have. Three are
+ready-made: A4 with 6 × 4, A3 with 8 × 6 and A2 with 12 × 8.
 
-- **Use for this project** gives the frame to every page that has none of its own. The line under the heading says first how many pages
-  change, and how many stay because they, or their page type, have a frame of their own. One undo takes it back.
-- **New from this** makes a frame of your own, with a copy of the title block. No page has it until you use it.
-- **Sheet** is **The project's**, which every page without a sheet of its own follows, or the frame's **Its own**. Below it are the paper,
-  a size of the list or a width and height, and the columns and rows, each as numbers or **Letters**.
-- **Margins**, the weights of the **Border line** and the **Inner lines** (always in mm), their **Colour** (left empty, they print black), **Labels on all sides** and **Centre marks** follow; for the
-  built-in frame also **Block position**. **Reset** puts a value back.
-- **Title block ▸ Edit in Library** opens the frame's own block in [Library ▸ Title blocks](#title-blocks).
-- With a standard, **Change at** picks whether a change is the project's or the standard's.
-- A line under the frame's name says which page types and pages use it: a change is drawn on them as soon as you leave the box, one step
-  to undo, and Esc puts the old value back.
-- A frame of your own can be renamed, promoted to the standard and deleted. **Delete** says where it is used and asks which frame
-  those pages get instead.
+1. **Click a frame** to see its settings beside a larger picture. This changes nothing in the project.
+2. **Use for this project** gives it to every page that has none of its own. The line under the heading says first how many pages change, and how many
+   stay because they, or their page type, have their own.
+3. To change one, press **New from this**: a frame of your own, with a copy of the title block. No page has it until you use it.
+
+| Setting | What it is |
+| --- | --- |
+| **Sheet** | **The project's**, or the frame's **Its own**. Then the paper, and the columns and rows, each as numbers or **Letters** |
+| **Margins**, **Border line**, **Inner lines** | In mm |
+| **Colour** | Left empty, the lines print black |
+| **Labels on all sides**, **Centre marks** | On or off |
+| **Block position** | For the built-in frame |
+| **Title block ▸ Edit in Library** | Opens the frame's own block in [Library ▸ Title blocks](#title-blocks) |
+
+- **A change is drawn at once** on the pages that use the frame, as soon as you leave the box. The line under its name says which. Esc puts the old
+  value back; **Reset** gives the built-in one.
+- **Change at**, when the project has a standard, says whether a change is the project's or the standard's.
+- **A frame of your own** can be renamed, promoted to the standard and deleted. **Delete** says where it is used and asks which frame those pages get
+  instead.
 
 A page takes a frame of its own in its [properties](properties.md#a-page).
 
 ### Which pages use which
 
-**Settings ▸ Sheets ▸ Page types** has a row for each type of page (Cover sheet, Schematic, Report and the others, and your own): its **Frame**, which is
-**The project's** or another you pick, its **Zones** and how many pages it has. The type picked is at the right with the rest of it: a sheet size or a
-title block of its own is an exception to its frame, and its row says so under the frame.
+**Settings ▸ Sheets ▸ Page types** has a row for each type of page: its **Frame**, which is **The project's** or another you pick, its **Zones** and
+how many pages it has. The type picked is at the right with the rest of it. A sheet size or a title block of its own is an exception to its frame, and
+its row says so under the frame.
 
 ## Texts of a page
 
-**Page properties ▸ Texts shown** has a tick for each text beside the symbols of the page: the tag, the description, the manufacturer, the
-location and the others, and the choice between **Tag** and **Full tag**. A tick holds for this page only, whatever the project says; a symbol can
-still say otherwise ([show and hide text](styles.md#show-and-hide-text)). **Reset** gives the page the project's value again.
-
-Typed: `showtext {"kind":"manufacturer","show":"no","page":"<id>"}`.
+**Page properties ▸ Texts shown** has a tick for each text beside the symbols of the page: the tag, the description, the manufacturer, the location
+and the others, and the choice between **Tag** and **Full tag**. A tick is for this page only, whatever the project says. One symbol can still say
+otherwise ([Show and hide text](styles.md#show-and-hide-text)). **Reset** gives the page the project's value again.
 
 ## Title blocks
 
-The built-in frame's title block shows the project's and the page's facts: a revision table (newest at
-the top), a logo box with the Company under it, Site, Project number, Project title, Customer, Status, Title, Drawing no.,
-Rev, Function, Location, Size, and the Page, Next and Of counters. The values come from **Settings ▸ Project** and the
-page's properties; nothing is drawn by hand, and a value left blank prints blank. Its rows, columns and number of revisions
-are set in **Settings ▸ Sheets** ([styles](styles.md#what-a-printed-page-looks-like)).
+The title block fills itself in, from **Settings ▸ Project** and the page's properties. The built-in one has the revisions (newest at the top), the
+logo with the Company under it, Site, Project number, Project title, Customer, Status, Title, Drawing no., Rev, Function, Location, Size, and the
+Page, Next and Of numbers. A value left blank prints blank.
 
-**Settings ▸ Project** shows a picture of the title block of the page shown, with what it prints now, also while you
-type. Each of the project's own fields is lit where it prints: click one to go to its box. A field that no title block of
-the project has says so under its box; **Edit title block** opens the block in the editor below, to add it. On A4, Letter and Legal portrait there is no room for the revision table: the
-block has the rest, **Rev** included, and a Revision history page lists the revisions.
+**Settings ▸ Project** shows the title block as it prints now, also while you type. A field that prints is lit: click it to go to its box. One that no
+title block of the project has says so under its box.
 
-**Library ▸ Title blocks** is the editor:
+On A4, Letter and Legal portrait there is no room for the revision table. The block has the rest, **Rev** included; a Revision history page lists the
+revisions.
 
-- The list at the left shows every title block with its picture: the project's own first, then the standard's when the project
-  has one, then the built-in ones. The box at the top searches them by name. A click opens one; a dot after a name says it has
-  changes that are not saved.
-- Over the block are **Rename**, **Copy** and **Delete**; a right click on a title block in the list has them too, with **Use for this
-  project** and **Promote to standard**. A copy is for the same paper and opens at once. A new name counts at once; other changes wait
-  for **Save**.
-- **Delete** asks when a page type or a page uses the block, or the project gives it to its pages: it names them, and says that they get the
-  built-in one instead. One Undo brings the block back, and them with it.
-- The mouse wheel zooms at the pointer and the middle button moves the view, as on a page. F, the middle button pressed twice or
-  **Fit** above the block shows the whole of it; Shift+F shows what is selected; the zoom % beside **Fit** is typed over. Clicks,
-  drags and the snap are the same at any zoom.
-- **+ New** over the list, or **Title block** in the ribbon, asks for a name, what the new one starts from, picked by its picture (any
-  title block of the list, or an empty one), and its paper: the project's, or another size. Without a name it is named by its paper.
-- A built-in block stays as it is: in place of the tools is **Copy to edit**, which makes a copy of your own and opens it.
-- **Import DXF** imports a block from a DXF at 1:1; its form opens over the list.
-- Drag fields from the strip under the block onto it, or double-click one (project, page and revision fields, **Project
-  field…** for a project property of your own, **Notice** for a text that says the same on every page, **Logo**). A field's **Filled from** (Properties) also offers
-  the page's **User field 1** to **5** ([user fields](properties.md#user-fields)): a field with no name prints
-  nothing. The tools are in the ribbon: **Draw** (Select, Line, Polyline, Rectangle, Circle, Arc, Text, Field, Logo) and
-  **Modify**, with **Sample values** and **Snap** (to whole millimetres) switches. **Frame** sets the sheet the frame is
-  drawn for. **Properties** at the right shows what is selected on the block.
-- Edits go to a draft; **Save** writes one step and says how many pages it changes.
-- The Draw and Modify tools, the keys and the grips are those of a page and of the
-  [symbol builder](library.md#draw-a-new-symbol). **Line** and **Polyline** go straight across or up; Shift lets them slope. A line or a shape is
-  **Thin** or **Thick** in Properties, and **Match properties** gives that, or a text's size and colour, to another.
-- **Field** and **Logo** place by a box: drag it where the item goes (a plain click says so). A logo is a
-  PNG or JPEG picture, kept with the project's [images](images.md#as-a-logo), or a drawing from a DXF; it is fitted to its box and keeps its shape.
-  An empty logo box shows the project's logo.
+The rows, the columns and the number of revisions of the built-in one are set in **Settings ▸ Sheets**.
 
-A drawing-pack frame is made with these alone: a low block with a **revision table** whose columns are the project's
-([Releases](releases.md): drawn, checked and approved, with their dates), the **Status** field in
-red (a text's colour in Properties), **Page number**, **Next page** and **Total pages** for this/next/total, the
-company and project fields, and a **Logo**. Its **Frame** sheet sets the grid too (`A3 letters numbers` for
-lettered columns: see [References](references.md#how-a-reference-reads)).
+### Make your own
 
-Checks: **A value is cut in the title block**, **Title block fields this build cannot fill**, **Page
-sheet differs from its frame's; the frame wins** (with **Clear the page's sheet**).
+1. Open **Library ▸ Title blocks** and pick one in the list at the left. The project's own are first, then the standard's, then the built-in ones.
+2. A built-in block stays as it is: press **Copy to edit**. Or press **+ New**: give a name, what it starts from and its paper. **Import DXF** takes
+   one drawn elsewhere at 1:1.
+3. Drag fields from the strip under the block onto it, or double-click one. Draw the lines and shapes with the tools of the ribbon.
+4. Press **Save**. It says how many pages change, and is one step of undo. A dot after a name in the list means that it has changes not saved.
+5. Right-click it in the list and choose **Use for this project**.
+
+**Rename**, **Copy** and **Delete** are over the block, and in the same menu with **Promote to standard**. A copy is for the same paper. **Delete**
+names the page types and pages that use the block; they get the built-in one, and Undo brings it all back.
+
+### Fields and tools
+
+- **Fields** are those of the project, the page and the revision. **Project field…** is a project property of your own, and **Notice** a text that is
+  the same on every page. A field's **Filled from**, in Properties, also has the page's **User field 1** to **5** ([User
+  fields](properties.md#user-fields)); one with no name prints nothing.
+- **Field** and **Logo** are placed by dragging a box. A logo is a PNG or JPEG, kept with the project's [images](images.md#as-a-logo), or a drawing
+  from a DXF. It is fitted to its box and keeps its shape. An empty logo box shows the project's logo.
+- **Line** and **Polyline** go straight across or up; hold Shift to slope them. A line is **Thin** or **Thick**. **Match properties** gives that, or a
+  text's size and colour, to another.
+- **Sample values** fills the fields with examples, and **Snap** keeps to whole millimetres. **Frame** says for which sheet the block is drawn.
+- **Zoom** with the wheel, move the view with the middle button. F or **Fit** shows the whole block, Shift+F what is selected. The other keys are
+  those of a page and of the [symbol builder](library.md#draw-a-new-symbol).
+
+**For a drawing pack** take a low block with a revision table that has the columns of the project ([Releases](releases.md)): drawn, checked and
+approved, with their dates. Add **Status** in red, **Page number**, **Next page** and **Total pages**, the company and project fields and a **Logo**.
+Its **Frame** sets the grid too, such as `A3 letters numbers` for lettered columns ([How a reference reads](references.md#how-a-reference-reads)).
 
 ## Generated pages
 
-ECAD never adds a generated page by itself: placing a PLC node, a terminal strip or a device adds none.
-Add one with **New page** ([above](#add-rename-number-and-move-pages)), or with **Add to
-project** on a list's ribbon, which adds that list ([From a list to its page](reports.md#from-a-list-to-its-page)). On **PLC ▸
-PLC** it opens a box on PLC nodes, and asks:
+A generated page is filled by ECAD from the project, and follows it. ECAD never adds one by itself.
 
-- **Page**: the kind; any kind can be picked.
-- **Strip**, for a terminal plan or terminal strips: all strips, or the one the page shows.
-- **Folder**: no folder, a folder of the book, or **New folder…** with its name and **Start number**,
-  filled in with the next free hundred above every page number in use (`01`, `100`–`155`, `600`, `700`
-  offer `800`).
-- **Page number**: the number the page will get there, which you may change. A new folder's first
-  page takes its start number.
+**Add one** with [New page](#add-a-page), or with **Add to project** on the ribbon of a list ([From a list to its
+page](reports.md#from-a-list-to-its-page)). **Add to project** asks:
 
-**Add page** runs one `newpage`, so an agent adds a page the same way:
-`newpage {"generated": "plcrack", "folder": "<id>", "number": "800"}`, or with a new folder
-`newpage {"generated": "plcrack", "new_folder": {"name": "PLC", "start": "800"}}`. A new folder and its page
-are one step: one undo removes both.
+- **Page**: which kind.
+- **Strip**, for a terminal plan or terminal strips: all, or one.
+- **Folder**: none, one of the book, or **New folder…** with its name and **Start number**. It offers the next free hundred above every page number:
+  `800` when the book goes up to `700`.
+- **Page number**: the one it will get, which you may change.
 
-The kinds:
+A new folder and its page are one step of undo.
 
 | Kind | Shows |
 | --- | --- |
-| Cover | The project title, customer and site, Notes, Wire colours, Symbol legend, Revisions, Structure tags |
-| Contents | Every page in book order with its Rev and Date (the book's newest issued revision), description and folder; a report's every sheet on a line of its own (its own number) |
-| Revision history | The issued revisions, newest first, or oldest first with **Revisions page lists first** (`revisions.page.order`) |
-| Parts list | The BOM, one block per location (see [Reports](reports.md)) |
-| Terminal plan, Terminal strips | See [Terminal strips](terminal-strips.md#strip-pages) |
-| Cable schedule | See [Cables](cables.md) and [Reports](reports.md#cable-schedule) |
-| Device list, Terminal list | See [Reports](reports.md#device-list-terminal-list-and-io-list) |
-| Connector plan | See [Reports](reports.md#connector-plan) |
-| Cable types, Fuses | See [Reports](reports.md#cable-types-and-fuses) |
-| Wire list, Wires between cabinets, Wire types | See [Reports](reports.md#wire-list-and-wire-types) |
-| PLC nodes, I/O list, I/O test sheet, Network | See [PLC](plc.md#plc-pages-and-lists) |
+| Cover | The project title, customer and site, notes, wire colours, symbol legend, revisions and structure tags ([The cover](#the-cover)) |
+| Contents | Every page in book order with its Rev and Date (the newest issued revision of the book), description and folder. Each sheet of a report has its own line |
+| Revision history | The issued revisions, newest first, or oldest first with **Revisions page lists first** in Settings |
+| Parts list | The BOM, one block per location ([Reports](reports.md)) |
+| Terminal plan, Terminal strips | [Terminal strips](terminal-strips.md#strip-pages) |
+| Cable schedule | [Reports](reports.md#cable-schedule) |
+| Device list, Terminal list | [Reports](reports.md#device-list-terminal-list-and-io-list) |
+| Connector plan | [Reports](reports.md#connector-plan) |
+| Cable types, Fuses | [Reports](reports.md#cable-types-and-fuses) |
+| Wire list, Wires between cabinets, Wire types | [Reports](reports.md#wire-list-and-wire-types) |
+| PLC nodes, I/O list, I/O test sheet, Network | [PLC](plc.md#plc-pages-and-lists) |
 
-Drawing on a generated page is refused, except on the cover: what you draw there (your own notes, an example built
-from library symbols) is kept with the cover's blocks. A generated page that does not fit on one sheet continues on
-more sheets of the same page. Each sheet is a page of the book: its own row in the Page browser (`401  Terminal plan`), its own
-number and title block (the report's title, with no sheet count) and its own line in Contents; the page bar counts
-it (`402 · 8 of 14`). One sheet shows at a time; PgUp and PgDn step through the sheets before moving to the page
-before or after. Go-to from a list or Checks opens the right sheet.
-Printing prints every sheet; a sheet's number in its Pages field (`401`) prints just that sheet, as any page.
-Page numbers and the book's total count every sheet.
+- **You cannot draw on one,** except on the cover.
+- **More than one sheet:** each sheet is a page of the book, with its own number, title block, row in the Page browser and line in Contents. PgUp and
+  PgDn go through the sheets. Printing prints them all; a sheet's number under **Pages** (`401`) prints that one. The page numbers and the total count
+  every sheet.
 
-**The cover**: with nothing selected on it, Page properties shows **On this page** (a row per
-cover block with its summary, **Edit…** and an on/off switch), **Generated pages** (Revision history and
-Contents on or off: off removes the page, undo brings it back), under the page's own fields.
-**Edit…** opens the table editor: Notes are typed (add, remove, reorder); Wire colours and Symbol legend
-are generated rows you can hide, reorder or relabel; Revisions are read only here. The symbol legend lists
-only the symbols placed. On screen each derived block has a dashed outline that does not print.
+### The cover
 
-**Dates** print as **Dates print as** says (`print.date_format`: `iso` YYYY-MM-DD, `dmy` DD/MM/YYYY, `mdy`
-MM/DD/YYYY). A revision also has the dates it was drawn, checked and approved, filled in when you
-[release](releases.md#release). A title block shows them with the **Drawn date**, **Checked date** and **Approved date**
-fields (the palette's **Drawn, checked, approved dates** drops all three). Name them in the revisions page's columns with your own headings,
-`checked:Validated by, checked_date:Validation date, approved:Verified by, approved_date:Verified on`; a signature
-or its date not given prints `---`.
+With nothing selected on the cover, its Properties show:
 
-### Drawing language
+- **On this page**: a row for each block, with a switch and **Edit…**. In **Edit…** you type the notes, and hide, reorder or relabel the wire colours
+  and the symbol legend. Revisions can only be read there.
+- **Generated pages**: Revision history and Contents, on or off. Off removes the page.
 
-**Settings ▸ Standard ▸ Drawing language** (`print.language`: `english`, `german` or `french`) is the language the
-project's pages and reports print in. It belongs to the project, or to its standard, and has nothing to do with the
-language the app is shown in: work in English and give a German customer German drawings.
+What you draw on the cover yourself, such as notes or an example, stays with its blocks. The symbol legend has only the symbols that are placed. The
+dashed line round a block does not print.
 
-- It decides every word ECAD puts on a page: a report's headings and words ("No part chosen", "1 pack of 5"), the built-in
-  title block's captions, the cover, the revision table, the terminal strips, the PLC pages and the panel layout. The page
-  on screen shows the same words, as it is what prints. So does a report's CSV, and each file of a release.
-- What a person typed stays as typed: a device's description, a potential's name, a frame or a heading of your own.
-- A page ECAD named (**Terminal plan**, **Panel layout +CP1**) takes its name in the language, and follows it until you
-  rename the page.
-- A location or function shows its description in the drawing language, else the first there is
-  ([Descriptions in more than one language](locations.md#descriptions-in-more-than-one-language)).
-- PLC types (`DI`, `DQ`), colour codes, file names and what a command answers stay English. A word with no translation
-  prints in English.
+### Dates
 
-In the Command window: `setdefault {"key": "print.language", "level": "project", "value": "german"}`; `"level":
-"standard"` sets it for the company standard.
+**Dates print as**, in Settings, is YYYY-MM-DD, DD/MM/YYYY or MM/DD/YYYY.
 
-Checks: **The cover's symbol legend does not show every symbol**, **The cover's notes are past 40 notes of
-400 characters**, **Report pages run into another page's number**, **Page type not found**, **Folder start
-number not read**, **A folder's page numbers run into another folder's**.
+A revision also has the dates it was drawn, checked and approved, filled in when you [release](releases.md#release). A title block shows them with the
+fields **Drawn date**, **Checked date** and **Approved date**; **Drawn, checked, approved dates** in the strip places all three. On the Revision
+history page they are columns, which can have your own headings ([Releases](releases.md)). A signature or a date not given prints `---`.
 
-## Command window
+## Drawing language
 
-```
-newpage {"title": "Motor control"}
-newpage {"type": "network", "after": "<page id>"}
-newpage {"generated": "contents"}
-newpage {"location": "+CP1"}            (a panel layout page: see panel-layout.md)
-openpage {"page": "<page id>", "sheet": 2}
-renamepage {"page": "<page id>", "title": "Supply"}
-pageprops {"number": "105", "title": "Supply", "sheet": "A2"}
-projectprops {"title": "Pump station", "drawing_number": "D-100", "sheet": "A3", "page_number_step": 1}
-projectprops {"props": {"cover.notes": "..."}}
-setdefault {"key": "front.cover.structure_tags", "level": "project", "value": "yes"}
-newfolder {"name": "Schematic"}
-folderprops {"folder": "<folder id>", "start": "100"}
-renumberpages {}
-movepage {"pages": ["<page id>", ...], "folder": "<folder id>"}
-deletepage {"pages": ["<page id>", ...]}
-duplicatepage {"page": "<page id>"}
-titleblocks {}
-```
+**Settings ▸ Standard ▸ Drawing language** is the language the project's pages and reports print in: English, German or French. It belongs to the
+project, or to its standard, and has nothing to do with the language you work in: work in English and give a German customer German drawings.
 
-`openpage` records nothing and works with writes off. `deletepage` takes any page with everything drawn on it, as
-erasing all of it would: a device whose only symbols
-were there goes, a device drawn on other pages too keeps them, and wires that ran on into the page end free there.
-One step: Undo brings the page and all of it back. A panel layout page goes with its enclosure instead:
-**Delete** in the Page browser [asks about the enclosure](panel-layout.md#delete-an-enclosure) (`deleteenclosure {"location": "+CP1"}`).
+- **It changes every word ECAD puts on a page:** headings, "No part chosen", the captions of the built-in title block, the cover, the revision table,
+  the terminal strips, the PLC pages, the panel layout, and the files of a release. The page on screen shows the same.
+- **What you typed stays:** a description, a potential's name, a frame or a heading of your own.
+- **A page ECAD named** (**Terminal plan**, **Panel layout +CP1**) has its name in the language until you rename it.
+- **A location or function** shows its description in the language, else the first there is ([Descriptions in more than one
+  language](locations.md#descriptions-in-more-than-one-language)).
+- PLC types (`DI`, `DQ`), colour codes and file names stay English, and so does a word with no translation.
 
 ## Limits
 
-- The thumbnails and the page well's preview are sketches of a page, not renders of it.
-- The preview shows no connection point or wire-end marks and cannot be edited.
-- Title-block texts are fitted by an estimate of their width, so a long value may be squeezed or cut a
-  little early.
-- An SVG file cannot be used as a logo.
-- The editor's DXF prompts take the file from the system's Open dialog (**Choose…**).
+- The thumbnails and the preview are sketches of a page. They show no connection points or wire ends.
+- The width of a title block's text is estimated, so a long value may be squeezed or cut a little early. Checks says when one is cut.
+- An SVG file cannot be a logo.
+- What Checks says about pages is in [Checks: pages](checks/pages.md), and typed commands are in [Commands and scripts](scripts.md#pages).

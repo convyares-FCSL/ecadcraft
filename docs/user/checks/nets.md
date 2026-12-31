@@ -94,7 +94,6 @@ enclosure: `-X7: a jumper bar joins 1 (N) to 2 (PE): neutral joined to earth, a 
 the row. Marking another place moves the mark.
 
 **Settings.** **Kind** of each potential, and **Neutral and earth bond**, which shows the place and clears it, in **Wiring ▸ Potentials**.
-Typed: `wiresettings {"neutral_earth_bond": "-X1:4"}`, and `""` clears it.
 
 ## Two nets share a number
 
@@ -457,8 +456,8 @@ takes 0.14-4`. The same with a ferrule for 0.5 to 1 mm² on a wire of 1.5 mm²: 
 **To put it right.** Choose a terminal, or a ferrule, for that size. Or change the wire's size, if the current allows it. If the
 part's sizes were typed wrong, correct them.
 
-**Settings.** **Wire sizes it takes** of a terminal's part, in the strip's Properties or in **Settings**; of a ferrule, `wiresize`
-([Styles](../styles.md)).
+**Settings.** **Wire sizes it takes** of a terminal's part, in the strip's Properties or in **Settings**. Those of a
+ferrule have no box yet: they are typed as a [command](../scripts.md#styles-and-texts).
 
 ## Wire length not set (set an allowance in its wire type)
 

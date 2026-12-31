@@ -1,5 +1,5 @@
 //! A box whose value is left empty shows no stored word, and leaving it empty stores that word again
-//! (docs/user/styles.md, "Settings").
+//! (docs/user/projects.md, "Change a setting").
 
 use crate::common::{ById, H, Opts, doc, harness, head, open_setting, run, set_by_hand};
 use ecad_app::settings::{Section, page};

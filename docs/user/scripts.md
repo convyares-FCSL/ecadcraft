@@ -35,6 +35,20 @@ the read-only developer tools.
   alone.
 - A name the project does not have, or one that two points share, is refused and nothing changes.
 
+## Projects and settings
+
+- `ecad-desktop <project.ecadproj>` opens a project as the program starts; `ecad-desktop` alone starts on Home.
+- `saveas {"path": "C:/Projects/Panel B.ecadproj"}` saves only into a folder that is there.
+- `ui.longlists pages|scroll`, `ui.language auto|en|fr|de` and `ui.autocollapse on|off` set these for this computer.
+- `ui.pin device_properties on` (`off`) pins a panel: also `page_browser`, `device_browser`, `symbol_library`, `history`, `page_properties`,
+  `symbol_properties`, `check`, `agent`, and of Simulation `operate`, `watch`, `script` and `simulation_check`.
+- `defaults {}` lists every default, its value and where it comes from; `defaults {"group": "Text"}` one group. `setdefault` changes one
+  ([Settings](#settings)); `{"key": "tags.padding", "reset": true}` takes the project's value off.
+- `restoredefaults {"keys": ["tags.padding"], "settings": ["checks"]}` takes the project's own values off many at once, and answers each value as it was
+  and as it is.
+- `standard {}` reads the project's standard. `standard {"new": "House"}` makes one, `standard {"from": "<other .ecadproj>"}` copies one (not for an
+  agent), and `standard {"remove": true}` goes back to IEC.
+
 ## Drawing and texts
 
 - A table: `drawtable {"at": [20, 200], "columns": [30, 60], "rows": [8, 8], "cells": [["Rev", "Change"], ["A", "First issue"]]}`; `height` sets the
@@ -46,6 +60,78 @@ the read-only developer tools.
 - Scoot: `scoot {"representations": ["<id>"], "by": 10}`, to the right or up; below 0 to the left or down.
 - The keys you changed are in `keys.json` in the settings folder (`%APPDATA%\ECAD` on Windows). It lists only what differs from the default, and an
   empty list takes a key off: `{"format": "ecad-keys/1", "keys": {"search": ["Ctrl+Space", "F9"]}}`.
+
+## Pages
+
+```
+newpage {"title": "Motor control"}
+newpage {"type": "network", "after": "<page id>"}
+newpage {"generated": "contents"}
+newpage {"generated": "plcrack", "folder": "<id>", "number": "800"}
+newpage {"generated": "plcrack", "new_folder": {"name": "PLC", "start": "800"}}
+openpage {"page": "<page id>", "sheet": 2}
+renamepage {"page": "<page id>", "title": "Supply"}
+pageprops {"number": "105", "title": "Supply", "sheet": "A4 portrait"}
+projectprops {"title": "Pump station", "drawing_number": "D-100", "sheet": "A3", "page_number_step": 1}
+projectprops {"props": {"cover.notes": "..."}}
+newfolder {"name": "Schematic"}
+folderprops {"folder": "<folder id>", "start": "100"}
+renumberpages {}
+movepage {"pages": ["<page id>"], "folder": "<folder id>"}
+deletepage {"pages": ["<page id>"]}
+duplicatepage {"page": "<page id>"}
+titleblocks {}
+showtext {"kind": "manufacturer", "show": "no", "page": "<id>"}
+setstyle {"catalogue": "page", "id": "panel", "fields": {"scale": "1:5"}}
+```
+
+- `openpage` records nothing and works with writes off.
+- `deletepage` does not take a panel layout page: that goes with its enclosure, `deleteenclosure {"location": "+CP1"}`.
+- `showtext` with a `page` is for that page only. `setstyle` with the catalogue `page` changes a page type: here the scale of a new panel layout page.
+
+## Styles and texts
+
+- `styles {"catalogue": "text"}` lists a table of styles. The catalogues are `text`, `wire`, `cable`, `gland`, `location`, `page`, `frame`,
+  `connector`, `parttype`, `ratingtable` and `heattransfer`.
+- `setstyle {"catalogue": "text", "id": "tag", "fields": {"colour": "RD", "height": 3}}` changes one;
+  `setstyle {"catalogue": "text", "new": true, "name": "Tag large", "copy_of": "tag", "fields": {"height": 5}}` makes one.
+- `deletestyle {"catalogue": "text", "name": "Tag large", "replace_with": "tag"}`, `promote {"catalogue": "text", "name": "Tag large"}`.
+- `textstyle {}` has the font, what draws it and every kind. `textstyle {"kind": "tag", "height": 3, "weight": "regular"}`,
+  `textstyle {"font": "Arial"}`, `textstyle {"kind": "wire_label", "height": null}` (back to not chosen). A tag on a panel layout or a PLC sheet is the
+  kind `panel_tag`.
+- `projectprops`, `pageprops` and `setprop` refuse keys that start with `text.`: text goes through `textstyle`, `showtext` and `setdefault`.
+- `projectprops {"tag_dash": false}`, `projectprops {"tag_case": "typed"}`.
+
+**Show and hide**
+
+- `showtext {"kind": "tag", "show": "no"}` is for the project; `page`, `device`, `representation` or `wire` with an ID is narrower. `"show": "first"` is
+  once for each run (tags only), `"show": null` inherits.
+- The kinds beside a symbol are `tag`, `description`, `reference`, `manufacturer`, `manufacturer_part_no`, `device_location`, `function`, `user_1` to
+  `user_5` and `point_label`. The location and the function also take `"show": "differs"`. `channel_number` is a PLC channel's.
+- At one symbol: `setdefault {"key": "text.tag.form", "level": "object", "representation": "<id>", "value": "full"}`, and `"key": "text.offset"`.
+- `hiddentext {}` turns the dimmed view on and off. `pagetexts {}` lists every text ECAD writes on the page, hidden ones too, and marks a placed one
+  `moved`.
+
+**Place a text**
+
+- `textplace {"representation": "<id>", "kind": "tag", "anchor": "ne"}`. The anchors are `n`, `ne`, `e`, `se`, `s`, `sw`, `w` and `nw`, of the symbol as
+  it was drawn.
+- `textplace {"representation": "<id>", "at": [130, 170], "justify": "lt"}` puts it at a point of the page; `"rotation": 90` has it read upwards;
+  `"reset": true` puts it back.
+- `textplace {"representation": "<id>", "kind": "point_label", "connection_point": "<id>", "shown": false}` hides a label, and `"kind": "rating"` a rating.
+- `aligntags {"first": {"representation": "<id>"}, "others": [{"representation": "<id>"}], "way": "height"}`, with the line's drawing for a wire's number
+  and the symbol for a tag.
+
+**Wire types**
+
+- `styles {"catalogue": "wire"}`, `setstyle {"catalogue": "wire", "id": "panel", "fields": {"insulation": "pvc"}}`. `insulation` is `pvc`, `xlpe`, `epr`,
+  `rubber`, `silicone`, `ptfe` or `lszh`; a cable type's core colours are `harmonised`, `numbered`, `din47100` or `icea_k2`.
+- A size, with its ferrule:
+  `wiresize {"wire_type": "Panel wire", "size": "0.5", "amps": 5, "ferrule": {"manufacturer_part_no": "FE-05", "wire_sizes": "0.5"}}`. What is left out stays, `null` clears
+  it, and `"remove": true` takes the size out.
+- `wiretype {"wire": "<id>", "value": "Signal"}`, `wiretype {"net": "<id of a wire on the net>", "value": null}`.
+- A wire on no list: `wiretype {"wire": "<id>", "value": "custom"}`, `customtype {"wire": "<id>", "fields": {"size": "2.5", "colours": "BU"}}`,
+  `customtype {"wire": "<id>", "save_as": "Control 2.5"}`.
 
 ## Devices
 
@@ -98,6 +184,29 @@ networkcable {"cable": "-W12", "to": null}
 - `numbering {"provisional":true}`, then `finalise {}`.
 - `tagsettings {"padding":3,"prefixes":{"coil":"KA"}}`; `null` goes back to the built-in prefix, and `tagsettings {}` lists them. A busbar and a cable
   are the keys `busbar` and `cable`. `tagsettings {"letter_words":{"K":"Contactors and relays"}}` sets what a letter stands for.
+
+## Properties
+
+- `setprop {"device": "<id>", "key": "description", "value": "Pump contactor"}`; `"devices": [...]` changes several at once, each value checked as on one.
+- `pageprops {"page": "<id>"}` and `projectprops {}` read; add fields to set them.
+- On the panel: the keys `size` (`45x90x75`, width x height x depth in mm, or `45x90` with no depth), `mounting`, `cut_out` (`22.5` for a round hole,
+  `92x92` for a rectangle), `behind` (mm) and, on a terminal strip, `pitch`. An empty value clears one. The rest is under
+  [Panel layout](#panel-layout).
+- Power: `heat_loss` (W), `current_drawn`, `inrush` and `boost` (A), `derating` (`40C 2.5%/K`), `diversity_group` (a group's name), and `climate` (`fan`,
+  `filter_fan`, `heater`, `air_conditioner`, `heat_exchanger` or `custom`) with the figures of that kind: `airflow` (m³/h), `heater_power` and
+  `cooling_power` (W), `cooling_inside` and `cooling_ambient` (°C), `cooling_per_kelvin` (W/K) and `climate_name`.
+
+**User fields**
+
+- `fieldrule {"field": "device.user_1", "name": "Panel row"}` names a device's first field; `"level": "standard"` is for the company's name, `""` for
+  none. The other types are `connector`, `plc`, `terminal_block`, `wire`, `cable`, `enclosure`, `item`, `page` and `location`.
+- `"kind": "number"`, `"kind": "list", "choices": ["Shop", "Site"]` and `"prints": "yes"` say the rest; `inherit` gives either back.
+- `fieldrules {"object": "device"}` lists them, with how many objects have a value in each.
+- A value goes by the field's number or name: `setprop {"device": "<id>", "key": "user.Panel row", "value": "3"}` (or `cable`, `wires`), and
+  `"user": {"1": "3"}` in `pageprops`, `enclosure`, `bomitem`, `designationedit` and `stripposition` with `"edit": "fields"`.
+
+**Device links:** `linkdevices {"devices": ["-Q01", "-M01"]}` answers the link's ID; `kind` can be `mechanical_interlock` (a reversing pair) or
+`auxiliary_block`. `unlinkdevices {"link": "<id>"}` removes it.
 
 ## Wires
 
@@ -198,6 +307,37 @@ networkcable {"cable": "-W12", "to": null}
 
 Which cables you see as a fan is kept for you in `cable-views.json`: in `%APPDATA%\ECAD\` on Windows, in `$XDG_CONFIG_HOME/ecad/` or `~/.config/ecad/`
 on Linux, or in the folder `ECAD_SETTINGS_DIR` names. It holds 1 MiB and 25 000 cables of a project at most.
+
+## Connectors
+
+```
+connector {"halves": "both", "family": "m12", "pins": 4, "names": "numbers", "layout": "pins", "line": [[x, y], [x, y]]}
+connector {"device": "-X10", "halves": "plug", "layout": "row", "at": [x, y]}
+connector {"device": "-X10", "layout": "pins", "line": [[x, y], [x, y]], "pin": "7", "names": ["7", "5", "2", "12"]}
+connector {"family": "m12a", "pins": 5, "layout": "row", "at": [x, y], "descriptions": {"4": "CAN H"}, "parts": {"socket": ["dust_cap"], "plug": ["hood"]}}
+connector {"family": "Level sensor", "halves": "plug", "at": [x, y]}
+connectortype {"name": "Level sensor", "family": "m12a", "pins": 4, "descriptions": {"4": "Level signal"}, "parts": {"plug": ["hood"]}}
+connectortype {"name": "Level sensor", "device": "-X10", "replace": true}
+setstyle {"catalogue": "connector", "name": "Level sensor", "rename": "Tank sensor"}
+deletestyle {"catalogue": "connector", "name": "Tank sensor"}
+place {"symbol": "pinpair", "device": "<connector id>", "pin": "3", "at": [x, y]}
+pinlabel {"device": "<connector id>", "pin": "3", "to": "PE"}
+setprop {"device": "<connector id>", "key": "pins", "value": "9"}
+setprop {"device": "<connector id>", "key": "pin.3.description", "value": "CAN H"}
+setprop {"device": "<connector id>", "key": "rating.current", "value": "16 A"}
+setprop {"device": "-X11", "key": "tag", "value": "-X10", "conflict": "merge"}
+partline {"device": "-X10", "line": 1, "set": {"half": "p"}}
+partset {"device": "-X10.S", "manufacturer": "Example Ltd", "manufacturer_part_no": "EX-9S"}
+setlocation {"device": "-X10.P", "value": "+FIELD"}
+```
+
+- `family` is `plain`, `m8`, `m8b`, `m8d`, `m12`, `m12a`, `m12b`, `m12d`, `m12x`, `m12s`, `m12t`, `m12k`, `m12l`, `seven_eighths`, `m16`, `m23`,
+  `m23_power`, `push_pull`, `heavy_duty`, `heavy_duty_modular`, `automotive`, `terminal_plug`, `rail_bus`, `iec_60309`, `iec_c13`, `iec_c19`,
+  `domestic`, `dsub`, `dsub_hd`, `rj45`, `rj45_mated`, `usba`, `usbb`, `usbc`, `coaxial`, `bnc`, `sma`, `fibre_lc`, `fibre_sc`, `fibre_st`,
+  `fibre_mpo`, `custom:Hopper plug`, or the name of a saved type.
+- With a saved type, `descriptions` stand in place of the type's, `parts` are added to its own, and `leave_out` (`[1]`) leaves out its pieces by number.
+- `connector` also takes `rotation` (0, 90, 180 or 270; on wires 0 or 180), `swap` (the halves swapped), `wire` (the one wire a pin lands on) and `page`.
+- The symbols of single pins are `pinpair`, `pins`, `pinp`, `socket4`, `plug4` and others.
 
 ## Terminal strips
 
@@ -526,6 +666,128 @@ projectprops {"rev_scheme": {"stages": [{"kind": "numbers", "prefix": "P", "widt
 `wires` or `wire_types` (with `"wire_type": "Panel A"`) for those lists. An agent gives the list as `text` (CSV), never a path. What each row and
 column becomes is in [Importing a list](../design/lists.md).
 
+## Reports
+
+**Pages and lists**
+
+- `newpage {"report": "Wire list"}` adds a page of a report: also `Parts list`, `Purchase list`, `Device list`, `Terminal list`, `I/O list`,
+  `Connector plan`, `Cable schedule`, `Cable types`, `Wires between cabinets`, `Wire types` and `Fuses`. `newpage {"new_report": {…}}` makes one with a
+  report of its own, with the choices of `report`.
+- `openpage {"page": "<id>", "sheet": 2}`: 1 is the first sheet. The reply has `sheet` and `sheets`.
+- `bom {}`, `bom {"group": "part"}`, `bom {"columns": ["supplier_part_no", "part_type", "rating.current"]}`, `bom {"path": "C:/tmp/bom.csv"}` (`.xlsx` for
+  Excel), `wirelist {}`, `wiretypes {}` and `cablelist {}` read only. In `bom {}` the `entries` of a row name the `enclosure` or `panel_item` it comes
+  from. `reports {}` opens the window.
+
+**What a report lists:** `report {"report": "Wire list", …}`, or `"page"` in place of `report` for one page alone:
+
+- `"where": {"location": "+CP1"}`, `"project"` or `"between_cabinets"`.
+- `"filter": [{"field": "cross_section", "test": {"is": "0.75"}}]`. The tests are `is`, `is_not`, `contains`, `is_blank` and `is_not_blank`. A line with
+  no `field` is of any column: `[{"test": {"contains": "W01"}}]`.
+- `"sort": [{"field": "wire_number"}]`, up to three; `"descending": true` turns one round.
+- `"group": {"field": "from_device"}`; `"new_sheet": true` starts each on a sheet of its own, and `"no_group": true` takes the headings off.
+- `"columns": [{"field": "wire_number"}, {"field": "from", "heading": "Connect"}]`.
+- `"roll_up": "2"`, `"form": "ruled"` or `"list"`, and `"release": true` to have a release write it.
+- Without `report` it makes a new one: `{"name": "Loom 1", "copy": "Wire list"}`. `reportremove {"report": "Loom 1"}` removes it; one that comes with
+  ECAD is then as it came. `wirelist {"report": "Loom 1"}` gives its rows, and with a `path` writes them.
+
+The columns of each:
+
+- **Parts list**, **Purchase list:** `item`, `tags`, `tag_runs` (`-X01…-X05`), `description`, `part_type`, `manufacturer`, `manufacturer_part_no`,
+  `supplier`, `supplier_part_no`, `qty`, `order_qty`, `unit`, `pack_size`, `location`, `function`, `device_type`, `item_group`, `datasheet`, `link`,
+  `consumable`, `stock_length`, `cut_lengths`, each rating (`rating_current`), and named user fields (`device.user_1`).
+- **Cable schedule:** `tag`, `type`, `description`, `manufacturer`, `manufacturer_part_no`, `supplier`, `supplier_part_no`, `cores`, `used`, `spare`,
+  `from`, `to`, `from_location`, `to_location`, `length`, `glands`, `shield`, `planned_from`, `planned_to`, `drawn` and `cable.user_1` to
+  `cable.user_5`.
+- **Cable types:** `type`, `description`, `manufacturer`, `manufacturer_part_no`, `supplier`, `supplier_part_no`, `used_length` and `cables`.
+- **Connector plan:** `connector`, `pin`, `pin_description`, `potential`, `page`, and `socket_…` and `plug_…` with `location`, `cable`, `core`, `size`,
+  `colour` and `wire_number`; `socket_from` and `plug_to`.
+- **Device list:** `tag`, `description`, `device_type`, `function`, `location`, `manufacturer`, `manufacturer_part_no`, `supplier`, `supplier_part_no`,
+  `parts`, `rating`, `heat_loss`, `size`, `mounting`, `in_parts_list`, `symbol`, `page`, `datasheet`, `link` and `device.user_1` to `device.user_5`.
+- **Terminal list:** `strip`, `location`, `clamp1_…` and `clamp2_…` with `target`, `cable`, `core` and `wire`, `terminal`, `jumper_bars`, `bridges`,
+  `potential`, `terminal_type`, `state`, `rating`, `manufacturer`, `manufacturer_part_no`, `supplier`, `supplier_part_no`, `page` and
+  `terminal_block.user_1` to `terminal_block.user_5`.
+- **I/O list:** `node`, `location`, `network`, `network_address`, `slot`, `slot_tag`, `plc_type`, `manufacturer`, `manufacturer_part_no`, `channel`,
+  `address`, `output_address`, `plc_variable`, `description`, `signal`, `range`, `safe_state`, `safety`, `terminal`, `wire`, `goes_to`, `page`,
+  `state`, `typed`, `drawn`, `channel_type`, `not_used` and `terminals_from`.
+- **Wire types:** `wire_type`, `description`, `manufacturer`, `manufacturer_part_no`, `size`, `colour`, `wires`, `run_length` and `estimate`.
+- **Fuses:** `item`, `fuse`, `description`, `device_type`, `rating`, `manufacturer`, `manufacturer_part_no`, `supplier`, `supplier_part_no` and
+  `location`.
+
+**Parts**
+
+- `partset {"device": "-K01", "manufacturer": "Generic", "manufacturer_part_no": "CT-9A", "supplier": "Example Supplies"}` changes only the fields given;
+  `"qty": "2"` and `"unit": "m"` say how many, and `"remove": true` clears the part. `setprop` with the key `manufacturer` (and the others) sets one.
+- `partline {"device": "<id>", "add": {"manufacturer_part_no": "AB-1NO", "description": "Aux block 1NO"}}`; `"set"` or `"remove"` with the line's number
+  changes or removes one. Line `n` is the `n`th accessory, and line 0 the main part: removing one closes the gap.
+- `"type"` in `add` or `set` is the part type (`contact_block`, `"custom:Brake"`, a saved one's name, null).
+  `customtype {"device": "-K01", "line": 1, "save_as": "Brake"}` saves one.
+- `partline {"device": "<id>", "line": 1, "main": true}` makes line 1 the main part. `{"line": 0, "repeats": "merge"}` makes the lines that repeat one
+  part one line with their quantities added; `"remove"` keeps the first line's own.
+- `partfield {"manufacturer_part_no": "AB-1NO", "manufacturer": "Generic", "field": "supplier_part_no", "value": "A-0110"}` sets a field wherever the
+  part is used.
+- `bomitem {"description": "Cable ties", "qty": 2, "supplier": "Example Supplies", "pack_size": 100}`; `bomitem {"item": "<id>", "delete": true}`.
+- `"stock_length": 2` on `rail`, `trunking`, `partset`, `partline` and `bomitem`; null clears it. A part counted in pieces is refused one.
+- `"on_bom"` on `partset`, `partline`, `bomitem`, `enclosure` and `rail`: `listed`, `consumables`, `left_out`, or null for what the thing is.
+
+**What is bought**
+
+- `bomsetup {"cables": "all", "wires": "in"}`, with `"level": "standard"` for the company's defaults; null clears one.
+- `bought {"row": …, "by": "pack", "pack_size": "1, 5, 10"}` (`each`, `m`), and `bomorder {"row": …, "order": "packs of 5"}` (`packs of 1` is singly, `14`
+  or `1 x 25 m reel` an order of your own, null as worked out). `row` is as `bom` gives it, or for `bought` a list.
+- `bomgroup {"name": "DC"}`, then `bomplace {"row": …, "group": "DC"}` or `{"row": …, "item": 3}`; `"group": null` makes it wait again.
+  `bomgroup {"group": "DC", "to": 1}` makes a group the first, `"name"` renames it and `"delete": true` takes it away.
+
+**Fuses:** `setprop {"device": "-F01", "key": "serves", "value": "Panel lights"}` says what a fuse supplies; `serves.1` is the first output of a bank, and
+`mark.1` its own designation (`F01`).
+
+## Checks
+
+- `checks {}` returns the rows, 200 at a time (`"limit"` up to 2000; `"after"` with the `next` of the last call);
+  `checks {"kinds": ["open-end", "loose-wire"]}` only those. Its first page has `ignored` (with each reason) and `off` (the checks that are off). It works
+  with an agent's writes off. The names are in [Every check](checks.md#every-check).
+- Each row has a `finding`: `ignorecheck {"finding": <it>, "reason": "adapter fitted"}` ignores the row, `"back": true` puts it back.
+- `checkrule {"check": "open-end", "on": "no"}` turns a check off for the project (`"yes"`, `"inherit"`; `"level": "standard"` for the company's).
+  `checkrules {}` lists every check with its group, severity and which level decided; `"group": "Cables"` only that group's.
+- `showonpage {"what": "potential", "potential": "24V"}`, `{"what": "open_ends"}`, `{"what": "symbols", "device": "-K01"}`, `{"what": "nothing"}`.
+- `wiresettings {"neutral_earth_bond": "-X1:4"}` marks where neutral and earth are joined, and `""` clears it.
+
+**Required fields**
+
+- `fieldrule {"field": "part.supplier_part_no", "required": "yes", "name": "Article No"}` is the project's; `"level": "standard"` the company's.
+  `"required": "inherit"` or `"name": ""` takes the level below's, and `"reset": true` removes the level's rule.
+- `fieldrules {}` lists every field and which level said so. `applyfielddefaults {}` removes every rule of the project, `requirenofields {}` requires none.
+
+## Library
+
+| Command | Does |
+| --- | --- |
+| `symbols {"query": "-Q"}` | Lists the symbols and devices a search finds |
+| `symbolnew {name, key, graphics, points, slots?, defaults?}` | Saves version 1 of a project symbol. `from` copies a built-in one |
+| `symboledit {definition, …, update: all \| selected \| none \| new, copies?}` | A new version, and the chosen placed copies updated |
+| `symbolimpact {definition, …}` | Read only: every placed copy, what changes and whether it clashes |
+| `symbolupdate {copies \| lineage, to?}` | Brings copies to the newest (or `to`) version; refused while one clashes |
+| `symboldelete {lineage}` | Deletes a project symbol with all its versions; refused, naming what uses it, while it is used |
+| `starterupdate {preview?, keys?}` | Lists the built-in symbols older than the library's and, without `preview`, updates them in one step |
+| `makesymbol {handles? \| component, name, key, …, replace?}` | A symbol from plain lines, arcs and texts, or from a drawn device |
+
+- Each of `points` is `{key, label?, at, wires?, polarity?, role?}`: `wires` is two when left out, `polarity` is `plus` or `minus`, `role` is `supply` or
+  `output`.
+- `defaults` are `prefix`, `description`, `rating`, `join` (`device` or `part`), `aliases`, `has_polarity` (`yes` or `no`) and `family`: `contacts`,
+  `actuators`, `protection`, `supplies`, `sensors`, `signals`, `terminals`, `connectors`, `references`, `plc` or `other`. A copy of a built-in one takes
+  its family unless it is given one.
+- `place` with a project symbol's key places its newest version.
+
+## Images and background drawings
+
+- `images {}`, `addimage {"path": "logo.png"}`, `renameimage`, `replaceimage`, `removeimage`, `cleanupimages`.
+- `placeimage {"image": "Logo", "at": [60, 40], "width": 40}` puts one on a page; `modifyplacedimage` and `deleteplacedimage` change and remove it.
+  `deviceimages` links images to a device.
+- `projectlogo {"image": "Logo"}` sets the project's logo, and `projectlogo {}` takes it away.
+- `underlay {"path": "C:/Drawings/Machine.dxf"}` puts a background drawing on the page shown. `page` names another; `at` (where its bottom-left corner
+  goes, in mm) and `scale` (`0.1` is 1:10) place it. An agent gives the DXF's text as `dxf`.
+- `modifyunderlay {"page": "<id>", "at": [30, 60], "scale": 0.5}` moves it or draws it at another scale, `deleteunderlay {"page": "<id>"}` takes it off,
+  and `underlayinfo {"page": "<id>"}` only reads.
+
 ## Settings
 
 `setdefault {"key": "wiring.label_box", "value": "yes"}` sets one for the project; `"level":"standard"` for the company's standard, and
@@ -561,11 +823,23 @@ column becomes is in [Importing a list](../design/lists.md).
 | `terminal_block.rule.end_stops` | Place by rule, end stops | `yes`, `no` |
 | `strippage.cable_box`, `strippage.core_colours`, `strippage.end_devices` | What a strip page shows | `yes`, `no` |
 | `text.tag.form` | Tag at a symbol | `tag`, `full` |
+| `text.tag.show`, `text.description.show`, `text.reference.show`, `text.manufacturer_part_no.show`, `text.manufacturer.show` | Shown: the tag, the description, the place of the coil, the Manufacturer Part No, the manufacturer | `yes`, `no` |
+| `text.user_1.show` to `text.user_5.show` | Shown: the user fields of the device, connector or PLC slot | `yes`, `no` |
+| `text.place.side` | Place of the coil | `under` the description, or `across`, on the other side |
+| `text.offset` | How far the texts stand off a symbol | a length, 0 to 50 mm |
+| `text.line_pitch` | From one line to the next | in heights of the text |
+| `symbol.coil.prefix` | The letter of a kind of device, here a coil | `Q` |
 | `text.device_location.show`, `text.function.show` | Shown at a symbol: location, function | `differs`, `yes`, `no` |
 | `tags.box_shows` | Location boxes show | `tag` |
+| `bom.cables`, `bom.wires` | BOM setup | `premade`, `all`, `none`; `in`, `out` |
+| `bom.saw_cut` | Lost at each saw cut | mm |
 | `print.contact_table_rows` | Contacts listed | `used` |
 | `print.contact_table_gap` | Contact table below its coil | mm |
 | `print.contact_table_descriptions` | Descriptions in the contact table | `shown`, `hidden` |
+| `print.language` | Drawing language | `english`, `german`, `french` |
+| `print.date_format` | Dates print as | `iso`, `dmy`, `mdy` |
+| `revisions.page.order` | Revisions page lists first | `newest`, `oldest` |
+| `front.cover.structure_tags` | The cover shows: structure tags | `yes`, `no` |
 | `print.draft`, `print.draft_text`, `print.date` | Watermark, its words, Print date | `yes`, `no`; a text |
 | `print.sheets_per_file` | Sheets in one PDF | a number |
 | `print.current_clouds` | Only this revision's clouds | `yes`, `no` |

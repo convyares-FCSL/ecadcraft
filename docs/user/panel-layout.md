@@ -111,7 +111,7 @@ and a hole is moved on the side it was drawn on. Shift with a drag draws a selec
 
 ### Datasheet values
 
-A device is drawn at its size, from the **Datasheet values** in Device properties; size and mounting can also be typed in [the Devices
+A device is drawn at its size, from **On the panel** in Device properties; size and mounting can also be typed in [the Devices
 list](devices.md#find-and-list-devices).
 
 | Value | What to type |

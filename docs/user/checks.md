@@ -1,184 +1,133 @@
 # Checks
 
-ECAD checks the project as you draw: open ends, wires that only look connected, duplicate numbers
-and tags, missing parts, rating problems and more. Nothing is refused for these: a check is a note
-on the drawing, never a block on your work. Every check is worked out from the project. Any check can be
-[turned off](#turning-a-check-off) and any row can be [ignored](#ignoring-a-row).
+ECAD checks the project as you draw: open ends, wires that only look connected, numbers and tags given twice, missing parts, ratings and more. A check
+never stops your work. Any check can be [turned off](#turning-a-check-off), and any row can be [ignored](#ignoring-a-row).
+
+| To | Do this |
+| --- | --- |
+| See what is wrong | Click the counter in the bottom bar, or press **F8** ([Where to see them](#where-to-see-them)) |
+| Go from one to the next on the pages | **F4**, and **F3** to go back |
+| Know what one means | The **?** at the end of its row |
+| Put one right | [Fix buttons](#fix-buttons) |
+| Say that one is meant | **Ctrl+I** ([Ignoring a row](#ignoring-a-row)) |
+| Say which fields must be filled in | [Required fields](#required-fields) |
+
+| Severity | Means |
+| --- | --- |
+| **Error** | Something is wrong, and a release stops on it unless you accept it |
+| **Warning** | Probably wrong: look at it |
+| **Note** | Worth knowing; often a count of things not filled in yet |
 
 ## Where to see them
 
-- **The bottom bar's checks counter** shows the number of errors (red) and warnings (yellow), or
-  `No problems`. Click it, or press F8, to open the Checks screen from anywhere. The count follows a moment after each edit.
-- **The Checks screen** (Release ▸ **Checks**, beside Publish and Revisions): every check in the project as a
-  table, with what was found, on what, where (a click goes there) and its fix buttons. Group the rows by
-  severity, message, object or page; show only **Errors**, **Warnings** or **Notes** with the chips, or the **Ignored** rows ([two chips together](workspace.md#the-lists)); find
-  words with **Search**; and choose which kinds are listed with **Show** (**All kinds** or **Some
-  kinds**). **Draw ▸ Check ▸ This page** opens it with the checks of the page shown alone, and says which page over the
-  table; **Whole project** there, or **Draw ▸ Check ▸ Project**, lists them all again.
-- **Notes of one kind are one row** on the Checks screen, as soon as there are two of them: **No part chosen**, `14 notes`. Click it to
-  list them, and again to close it. It stays as you left it while the project is open. Errors and warnings always have a row each. The
-  search lists the notes it finds without opening them first; grouping or sorting by a column lists every note under it; and **Export** on the
-  ribbon has them all, open or closed. The notes come in the order of [the list of checks](#every-check).
-- **Help on this check**, the **?** at the end of a row or a right-click on it, opens Help at what that check means. **Checks** in
-  Help is one page with a table for each group ([Reading Help](projects.md#reading-help)), and the search finds a check by its words or its name (`voltdrop-over`).
-- The **Check** panel shows what Checks has on what you look at, each row once. With nothing selected on a page it lists
-  every check on that page, those on its wires, points and devices too. With something selected it lists the checks on that:
-  a device and the symbol picked, a wire, a line, a cable, an arrow, or several of them together; the checks on the page
-  itself stay above, with how many more there are on other things on the page. Here and in every other panel too, two or more notes of one
-  kind are one row that opens.
-- **Every other panel** (a picked row of a list: a wire, cable, terminal, strip, device, PLC slot, supply, potential, location
-  or enclosure) asks the same list. It shows the worst check at the top and them all under **Checks**, each with a link to its
-  place. It says **No checks on …** only when Checks has none. What a list says of a row's state, such as `2 spare cores`, stands under it and is no check.
-- **The Checks column of every list** has the worst mark of each row, how many when you point at it, and a click that opens the Checks screen on that
-  row's checks alone ([The Checks column](workspace.md#the-checks-column)).
+- **The bottom bar** counts the errors (red) and warnings (yellow), or says `No problems`. It follows a moment after each edit.
+- **The Checks screen**, Release ▸ **Checks**, lists them all.
+- **The Check panel** has those on what you look at: with nothing selected the whole page, else the thing you picked, with those of the page itself
+  above.
+- **Every other panel** has the checks of the row picked under **Checks**. It says **No checks on …** only when there are none.
+- **The Checks column of every list** has the worst mark of each row. Click it for that row's checks alone ([The Checks
+  column](workspace.md#the-checks-column)).
+- **The Release dialog** has them grouped for a release ([Releases](releases.md)).
 
-What counts as being on a thing: a device has the checks on its connection points, its symbols and the lines that end on
-them; a wire has those on its line; and a wire or a terminal has those on its whole net, as when two potentials are
-joined. A row that counts over the project (`22 wires have no Size`, `12 nets have no number`) is on each thing it counts. A row about one
-thing that gives a number (`-W01: 5 cores used, cable offers 4`) is on that thing. An ignored row and a check that is off are left out, in the panels as in the counters. A kind you leave out with
-**Show** is still in the panels: that only shortens the list on the Checks screen.
+### The Checks screen
 
-Selecting a check marks it on the page, shows it in the panel at the right with its fixes, and leaves you in the list. The page's number, the mark beside it, **Go to** or a double-click on the row takes you
-to its page, in Draw or Panels, with the place ringed. On a
-report page of several sheets the right sheet is shown.
+- **Narrow it:** the chips **Errors**, **Warnings**, **Notes** and **Ignored**; **Search**; and **Show**, which picks the kinds listed. **Group** puts
+  the rows by severity, message, object or page.
+- **One page:** **Draw ▸ Check ▸ This page**. **Whole project**, or **Draw ▸ Check ▸ Project**, lists them all again.
+- **Click a row** to mark it on its page and see it at the right with its fixes. **Go to**, the page's number or a double-click takes you there, with
+  the place ringed.
+- **Next** (F4) and **Previous** (F3), also in Draw ▸ Check, go through them in the order of the screen, with its search and chips. They pass over
+  ignored rows and rows on no page, and work in every workspace. When you have put one right, **Next** is the one after it.
+- **Two or more notes of one kind** are one row, `14 notes`: click it to list them. Errors and warnings always have a row each. **Export** has them
+  all.
+- **What it means:** the **?** at the end of a row, or a right-click on it, opens Help at that check.
 
-**Draw ▸ Check ▸ Next** (F4) and **Previous** (F3) go from one check to the next without the list: each shows its place as a
-click on its row does, picks the row in the Checks screen and is said on the command line (`Check 3 of 12: …`). They
-follow the order, the search, the chips and the page of the Checks screen, open a closed row of notes when they come to one in it, pass over rows that are on no page and ignored rows,
-and go round at the ends. When the Checks screen shows no row with a place, they go through all the checks that have
-one. When you have put a check right, **Next** is the one that came after it. A check on a panel's page changes to
-Panels. The keys work in every workspace, so they go on from there, and Release ▸ Checks has the same two buttons.
+### Which checks a thing has
 
-A list longer than its room has pages, with a page bar under it (PgUp and PgDn turn a page); Settings ▸ Look ▸ **Long
-lists** makes it one scrolling column.
-
-The Release dialog shows the same checks grouped for a release; see [releases.md](releases.md).
+- **A device** has those on its connection points, its symbols and the lines that end on them.
+- **A wire** has those on its line. A wire and a terminal have those on their whole net, as when two potentials are joined.
+- **A row that counts over the project** (`22 wires have no Size`) is on each thing it counts.
+- An ignored row and a check that is off are left out everywhere. A kind you leave out with **Show** is only left out of the screen.
 
 ## Showing it on the page
 
-**Draw ▸ Check ▸ Show** picks something out over the drawing until you press the button again. It follows your edits and the page
-you turn to, records nothing and never prints. The bottom bar says how many there are and on which pages.
+**Draw ▸ Check ▸ Show** picks something out over the drawing until you press it again. It never prints. The bottom bar says how many there are and on
+which pages.
 
-- **Potential**: select a wire first; every line of its potential has a band along it, on every page. The button is greyed until a
-  wire that carries a potential is selected, and its tip says why.
-- **Open ends**: a ring at every free line end and at every connection point nothing is on. A point
-  [marked not used](wires.md#draw-a-wire) and a supply's feed have none, as in the list.
-- **Representations**: select a symbol first; every symbol of its device has a dashed outline.
-
-Typed: `showonpage {"what": "potential", "potential": "24V"}`, `{"what": "open_ends"}`,
-`{"what": "symbols", "device": "-K01"}`, `{"what": "nothing"}`.
-
-## Ignoring a row
-
-A row that is meant can be ignored: press **Ignore** at its end, or pick it and press **Ctrl+I**. Type a reason if it is
-worth one, then **Enter** (or **Ignore**); **Esc** leaves the row as it was. The row leaves every counter, Properties and
-the release. It stays listed under the **Ignored** chip with its reason; **Put back** there (or **Ctrl+I**) restores it.
-Undo works on both.
-
-An ignored row comes back by itself when what it was about changes: a third potential on the bar, another wire on the
-point, 340 W where it said 320 W. Renaming a tag, moving a symbol or renumbering a page changes nothing it was about, so
-it stays ignored. If the fault goes and comes back exactly as it was, it is still ignored. Deleting the object
-removes the ignore with it, and Undo brings both back. A count row (`12 nets have no number`) is back when its number
-changes; to be rid of it, turn the check off.
-
-## Turning a check off
-
-Settings ▸ Checks lists every check under **Which checks run**, in the groups below, each with a switch. A check that is
-off makes no row, is in no counter and holds no release. The switch is kept in the project; once the project has a company
-standard, **Change at** chooses whether it changes this project or the standard. **From** says which level decided, and
-**Reset** takes this level's choice away again. The project's choice stands over the standard's.
-
-This is not the **Show** menu of the Checks screen, which only shortens the list you are looking at.
-
-To silence one potential and keep the checks on for the rest, clear its **Check** in **Wiring ▸ Potentials**
-([Wires](wires.md), "Leaving a potential out").
-
-A release says how many rows are ignored, which checks are off and which potentials are left out, in its dialog, on the revision and in its folder
-([releases.md](releases.md)).
-
-## Required fields
-
-Any field but an object's identity may be left blank while you work. Whether a complete object needs a
-field is a setting per field: **Required** (Settings ▸ Checks ▸ **Required fields**; typed `fieldrule`).
-
-**Required fields** lists the object types on the left, each with how many of its fields are required
-(`4/6`), and the chosen type's fields on the right: **Field**, its **Required** switch, **Shown as** (empty:
-the field's own name), **From** (Built-in, Standard or Project: the level the value comes from) and, on a
-field the project changes, **Reset** (the company's value applies again). The chips over the table show
-all fields, the required ones, the renamed ones, or the ones this project changes; Find narrows them by
-name. Under the table are the type's identity fields, always needed, so they have no switch. At the top
-the company line names the standard and how many fields the project changes; **Apply company
-defaults…** asks first, then removes every project change in one step (undo brings them back). **Require none** turns
-every field's Required off in one step, and **?** opens the check's Help. Each
-switch, name and Reset is one step too. A revision open or writes off shows the screen read only. A required field that
-objects leave blank is one Checks row, `required-blank` (Note, count), worded with the field's name as
-the project shows it: `7 part lines have no Article No`, `3 devices have no Location`. A field that is
-not required lists nothing. A cable's length is the exception: each cable with none is a row of its own,
-`cable-no-length`, at the cable. The fields and their built-in choice are in
-[the field reference](../reference/fields.md).
-
-Each field may also be given the name it is shown by (a company may call Supplier Part No
-"Article No"); the stored field keeps its own. The name is used wherever the field is a heading or a
-label: the Checks rows, the BOM, wire and cable reports and their CSV (the BOM's Description, Qty, Unit, Manufacturer,
-Manufacturer Part No, Supplier and Supplier Part No columns are the part line's fields; the cable report's Cable type, Cores, Manufacturer,
-Length and Shield the cable's; the wire report's Wire number, Size, Colour, Potential and Wire
-type the wire's, the first four also in the Wires tab; the BOM's CSV its Pack size and the device's Function), the PLC channel list's Address, Tag, Description and Safe columns (the tab,
-the I/O list page and its CSV), the generated BOM and cable pages, the Devices list and device editor's Description, Manufacturer,
-Manufacturer Part No, Location and Function, the cable editor's Cable type, Cores, Run length, Shield, End location
-and Gland, and a rail's or trunking run's Manufacturer, Manufacturer Part No,
-Description, Supplier and Supplier Part No. A name is shown as typed,
-in every language.
-
-Both are kept at two levels: the company's, in the project's standard, and the project's own over
-them. `fieldrule {"field": "part.supplier_part_no", "required": "yes", "name": "Article No"}` sets the
-project's (`"level": "standard"` the company's, once the project has a standard; `"required": "inherit"`
-or `"name": ""` takes the level below's; `"reset": true` removes the level's rule).
-`fieldrules {}` lists every field as the project resolves it and which level said so.
-`applyfielddefaults {}` removes every rule the project set, in one step, so each field follows the
-company's again. `requirenofields {}` is Require none: no field is required, the names stay. Copying a standard from another project brings its rules.
-
-**Project** has the project's own details (Project title, Project number, Drawing number, Customer, Site, Company and
-Status: Settings ▸ Project). None is required until you say so; one that is, and is blank, is a row of its own:
-`The project has no Site`.
-
-Every field is counted, by its object: the project, devices, part lines and accessories, items, enclosures, rails and
-trunking runs, wires, cables, pages, terminal strips and their accessories, connectors, PLC slots and
-channels, and locations and functions. Some objects are counted in a particular way:
-
-- A **cable type** is counted once if any cable uses it; a type no cable uses buys nothing.
-- A **terminal strip**'s terminals' Manufacturer, Manufacturer Part No, Supplier and Supplier Part No count when any terminal
-  type on it leaves them blank, and only for a strip on the BOM. Its label per level counts when any level
-  of a multi-level position has no label of its own.
-- A **connector**'s location per half counts when a half has no location of its own and the connector has
-  none either.
-- A **PLC channel** counts when it is used or reserved: a spare one has nothing to say. An address the rule gives is
-  not blank; one is when the address style is `none` and none is typed. A **PLC slot**'s address counts when it has
-  channels and neither a start of its own nor one from its node.
-
-A device's rating has its own row per device (**Device with no rating**). A page's description, a connector's family
-(plain unless another is chosen), a PLC slot's PLC type and a channel's safe state (an output has the project's when it
-has none of its own, an input has none) always hold a value, so requiring them lists
-nothing; the screen says so.
-
-## Severities
-
-- **Error**: something is wrong and a release stops on it unless you accept it.
-- **Warning**: probably wrong; look at it.
-- **Note**: worth knowing; often a count of things not filled in yet.
+- **Potential**: select a wire first. Every line of its potential has a band along it, on every page.
+- **Open ends**: a ring at every free line end and at every connection point with nothing on it. A point [marked not used](wires.md#draw-a-wire) and a
+  supply's feed have none, as in the list.
+- **Representations**: select a symbol first. Every symbol of its device has a dashed outline.
 
 ## Fix buttons
 
-Many cards carry a fix that does the usual thing in one undoable step, or opens the place to do it:
-**Join** (wires that look connected), **Number them** (unnumbered nets), **Finalise** (opens
-Finalise numbering), **Use it**, **Set location**, **Set function**, **Show in Settings**, **Go to
-Standards**, **Edit block**, **Clear the page's sheet**, **Offer drawn**, **Renumber strip**,
-**Set cores…**, **Set pins**, **Place mates**, **Update from library**, **Merge, Qty …**, **Remove the repeat**, and fixes named after their value (such
-as **Use A-0110 for all** on a supplier part number conflict).
+Many rows have a button that does the usual thing in one step of undo, or opens the place to do it, such as **Join** for wires that look connected,
+**Number them**, **Use it**, **Set location**, **Go to Standards** or **Update from library**. Some are named after their value: **Use A-0110 for
+all**.
+
+## Ignoring a row
+
+For a row that is meant.
+
+1. Press **Ignore** at its end, or pick it and press **Ctrl+I**.
+2. Type a reason if it is worth one.
+3. Press **Enter**. Esc leaves the row as it was.
+
+The row leaves every counter, the panels and the release. It stays under the **Ignored** chip with its reason; **Put back** there, or **Ctrl+I**,
+restores it.
+
+- **It comes back by itself** when what it was about changes: a third potential on the bar, another wire on the point, 340 W where it said 320 W.
+- **It stays ignored** when you rename a tag, move a symbol or renumber a page, and when the fault goes and comes back exactly as it was.
+- **A row that counts** (`12 nets have no number`) is back when its number changes. To be rid of it, turn the check off.
+- **Delete the object** and the ignore goes with it; Undo brings both back.
+
+## Turning a check off
+
+**Settings ▸ Checks** has every check under **Which checks run**, each with a switch. One that is off makes no row, is in no counter and holds no
+release.
+
+- **The switch is kept in the project.** With a company standard, **Change at** chooses the project or the standard. The project's choice stands over
+  the standard's, **From** says which one decided, and **Reset** takes this one's choice away.
+- **For one potential alone,** clear its **Check** in **Wiring ▸ Potentials** ([Leaving a potential out](wires.md#leaving-a-potential-out)).
+- **A release says** how many rows are ignored, which checks are off and which potentials are left out: in its dialog, on the revision and in its
+  folder.
+
+## Required fields
+
+Any field may be left blank while you work, but for what names an object. You choose which ones a finished object needs.
+
+1. Open **Settings ▸ Checks ▸ Required fields** and pick a type of object at the left.
+2. Turn on **Required** for a field.
+3. If your company calls it something else, type that in **Shown as**, such as "Article No" for Supplier Part No.
+
+Objects that leave a required field blank are one note, with the field's name: `7 part lines have no Article No`. A field that is not required lists
+nothing. The fields and what they start with are in [Fields](../reference/fields.md).
+
+- **The name** is used wherever the field is a heading or a label: the checks, the BOM and the other lists, their files, and the panels. It shows as
+  typed, in every language.
+- **The company's and the project's:** both are kept in the standard and in the project, whose own wins. **From** says where a value comes from.
+  **Reset** gives one field the company's again, and **Apply company defaults…** all of them; it asks first.
+- **Require none** turns them all off. The names stay.
+- **Project** has the project's own details, such as Customer and Site. None is required until you say so; one that is blank is a row of its own: `The
+  project has no Site`.
+
+Some are counted in a way of their own:
+
+- **A cable's length:** each cable with none is a row of its own ([Cable with no length](checks/cables.md#cable-with-no-length)).
+- **A cable type** counts once if any cable uses it, and not at all when none does.
+- **A terminal strip's** Manufacturer, Manufacturer Part No, Supplier and Supplier Part No count when any terminal type on it leaves them blank, and
+  only for a strip on the BOM. Its label for each level counts when any level of a multi-level position has none of its own.
+- **A connector's** location for each half counts when a half has none of its own and the connector has none either.
+- **A PLC channel** counts when it is used or reserved. An address the rule gives is not blank; one is when the project gives no addresses and none is
+  typed. **A PLC slot's** address counts when it has channels and neither a start of its own nor one from its node.
+- **A device's rating** has its own row for each device (**Device with no rating**).
+- **Always filled in,** so requiring them lists nothing, and the screen says so: a page's description, a connector's family, a PLC slot's type and a
+  channel's safe state.
 
 ## Every check
 
-The words are what the Checks screen shows. `name` is the check's name in the `checks` command's
-reply. "Count" rows show one line with a number rather than one line per place.
+The words are those of the Checks screen; click them for what the check means. **Name** is what a [command](scripts.md#checks) and the search in Help
+call it. **Count** means one row with a number, not one for each place.
 
 ### Wiring that can't work
 
@@ -307,7 +256,7 @@ right**: each topic says what it does not see.
 | [Rating value ECAD does not read](checks/ratings.md#rating-value-ecad-does-not-read) | `rating-bad-value` | Note |
 
 What each one means, with examples and how to put it right, is in [Checks: ratings](checks/ratings.md). What the rating checks
-calculate is in [circuits.md](circuits.md).
+calculate is in [Circuits](circuits.md).
 
 ### Terminal strips
 
@@ -463,24 +412,11 @@ conditions has none. Each says its own sentence: `-G01's loads draw 10.6 A; its 
 | [Enclosure with no heat transfer chosen](checks/power.md#enclosure-with-no-heat-transfer-chosen) | `heat-no-transfer` | Note |
 | [Devices with no heat loss typed](checks/power.md#devices-with-no-heat-loss-typed) | `heat-no-loss` | Note (one row per enclosure) |
 
-A supply's row (and a load fed twice) offers **Show in Power**; an enclosure's **Show in Heat**, or **Choose heat
-transfer** for `heat-no-transfer` (**Open the heat table** while the heat-transfer table is empty); a
-potential's row, and a cable's `rating-supply-no-voltage`, **Open potentials**. A `power-potential-unfed` row names a Fed by
-that is not a source (`24V: 1 net reaches no supply; Fed by -P01, which is not a source`), else asks for one.
-
-## Typed
-
-`checks {}` returns the rows, 200 at a time (`"limit"` up to 2000; `"after"` with the `next` a
-previous call gave); `checks {"kinds":["open-end","loose-wire"]}` only those kinds. Its first page also has
-`ignored` (the ignored rows, each with its reason) and `off` (the checks that are off). It reads only
-and works with an agent's writes off.
-
-Each row has a `finding`. `ignorecheck {"finding": <it>, "reason": "adapter fitted"}` ignores the row, and with
-`"back": true` puts it back. `checkrule {"check": "open-end", "on": "no"}` turns a check off for the project
-(`"yes"` on, `"inherit"` as the level below says; `"level": "standard"` for the company's), and `checkrules {}` lists
-every check with its group, severity, whether it is on and which level said so (`"group": "Cables"` only that group's).
+A supply's row, and a load fed twice, has **Show in Power**; an enclosure's **Show in Heat**; one with no heat transfer **Choose heat transfer**, or
+**Open the heat table** while that is empty; and a potential's, or a cable supply with no line-to-neutral voltage, **Open potentials**. **Potential nets
+reach no supply** names a **Fed by** that is not a source (`24V: 1 net reaches no supply; Fed by -P01, which is not a source`), else asks for one.
 
 ## Limits
 
-- Properties shows the checks about what is selected only; every check is on the Checks screen, or
-  `checks {}`.
+- No row does not mean that the drawing is right: each check's page says what it leaves out.
+- What can be typed is in [Commands and scripts](scripts.md#checks).
