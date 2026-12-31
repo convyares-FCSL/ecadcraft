@@ -322,7 +322,7 @@ fn a_text_setting_reads_as_words_in_every_language() {
     for (key, words) in [
         ("text.tag.show", ["Shown", "Affiché", "Angezeigt"]),
         ("text.tag.form", ["Tag", "Repère", "Kennzeichen"]),
-        ("text.function.show", ["Only where it differs from the page", "Seulement s'il diffère de la page", "Nur wo abweichend vom Blatt"]),
+        ("text.function.show", ["Only where it differs from the page", "Seulement s'il diffère du folio", "Nur wo abweichend von der Seite"]),
         ("text.place.side", ["Under the description", "Sous la description", "Unter der Beschreibung"]),
     ] {
         for (language, want) in ["en", "fr", "de"].into_iter().zip(words) {
