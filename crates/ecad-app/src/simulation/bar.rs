@@ -11,9 +11,9 @@ use std::collections::BTreeSet;
 
 use ecad_electrical::checks::Severity;
 use ecad_engine::Project;
-use ecad_engine::simulation::Trial;
 use ecad_engine::simulation::graph::clock;
 use ecad_engine::simulation::wrongs::Cause;
+use ecad_engine::simulation::{CALCULATED_IN_MS, Trial};
 use ecad_model::{DeviceId, PageId, Pt};
 use ecad_simulation::model::{Kind, Thing};
 use ecad_simulation::read::Behind;
@@ -423,7 +423,12 @@ impl App {
         }
         let speed = self.plc_link.matched_speed().map_or(self.simulation.speed, |speed| (speed * 100.0).round() / 100.0);
         let lags = now.lags.map(|goes| tr!("simulation.tile.lags", goes = words::speed(rough(goes)), speed = words::speed(speed)));
-        let small = if lags.is_none() && speed != 1.0 { words::speed(speed) } else { String::new() };
+        let step_ms = self.shell.state.calculated_in_ms;
+        // A test has the usual step whatever is set.
+        let is_coarse = step_ms != CALCULATED_IN_MS[0] && CALCULATED_IN_MS.contains(&step_ms) && !now.is_testing;
+        let steps_of = is_coarse.then(|| tr!("simulation.tile.steps_of", ms = step_ms));
+        let own_speed = (lags.is_none() && speed != 1.0).then(|| words::speed(speed));
+        let small = own_speed.into_iter().chain(steps_of).collect::<Vec<_>>().join(", ");
         let room = if now.ms < 60_000 { "00.0 s" } else { "0:00:00" };
         let figure = Some(Figure { strong: time_of(now.ms), small, room });
         let steps = self.simulation.script.script().steps.len();

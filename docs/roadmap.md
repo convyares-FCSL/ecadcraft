@@ -510,6 +510,7 @@ symbol set in the symbol builder comes with the libraries (SIM-2, in 0.5.0).
 | SIM-26 W | **The line over the page of a simulation says what matters:** how the simulation stands apart from how the PLC stands, with its address, the names, what is not joined and the button to press, each to be seen at a glance. Design first | Built ([how](user/simulation.md#over-the-page)): the circuit and the PLC each have a tile, and what waits for the person is a row under them | Owner |
 | SIM-27 W | **How much time the graph shows** is chosen by the person | Built ([how](user/simulation.md#the-graph)): picked from a list, typed, or made with the wheel | Owner |
 | SIM-28 W | **An intake with no name is told.** A supply that comes in without a name, through a contactor or a change-over contact onto the arrow L1, leaves L1 live whatever the contact does | Built ([how](user/simulation.md#two-supplies-onto-one-line)) | Review of the simulation |
+| SIM-30 W | **How finely a simulation is worked out** is a setting of this computer, for a slow one: in steps of 5, 10, 20 or 50 ms. Tests keep 5 | Built ([how](user/simulation.md#when-the-computer-cant-keep-up)) | Owner |
 
 **The drawing and the PLC program together**
 

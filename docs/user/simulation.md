@@ -102,6 +102,11 @@ In a very large project, or at a high speed, more can move at once than your com
 says **Can't keep up** and how fast it really goes: **×0.4 of ×1**. It goes away by itself a second or two after the circuit
 is back at its speed. What the circuit does stays right, by its own time. Pick a lower **Speed** to watch it evenly.
 
+On a slow computer pick a longer **Calculation step** in **Settings ▸ Drawing**: 5 ms (the default), 10, 20 or 50 ms. It is lighter, and shows less
+of what happens between: relays that race or chatter, short pulses. Each thing still happens, up to one step late. It is for this computer and not for
+the project, counts at once, and stands beside the time of the circuit: **steps of 20 ms**. Tests always run in steps of 5 ms, so they say the same on
+every computer. It is neither **Speed** nor **Step**, which lets a single moment pass.
+
 ## What the page shows
 
 | Mark | Means |

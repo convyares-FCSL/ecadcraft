@@ -1,7 +1,7 @@
 //! A circuit tried over time: what a person does to it, what moves, and what goes wrong.
 //!
 //! # Semantics
-//! - It goes in steps of at most 5 ms: the volts, then what they move, then the volts again. A relay that switches itself off
+//! - It goes in steps of at most 5 ms, or as long as the caller says ([`Run::advance_by`]): the volts, then what they move, then the volts again. A relay that switches itself off
 //!   moves at each of its times and is said to chatter; it never holds the program up.
 //! - It begins in the default state, as drawn: breakers, disconnects and supplies on, switches at rest, nothing cut and no fault, but for what
 //!   it is given ([`Begins::acts`]).
@@ -55,8 +55,9 @@ use follows::Following;
 use parts::{BreakerPart, Standing, Tripped};
 use values::Paths;
 
-/// The longest step, in milliseconds.
-const STEP_MS: u32 = 5;
+/// The longest step where the caller says no other, in milliseconds: half of the shortest time that a device here has, the 10 ms in which a
+/// relay lets go, and half of the usual cycle of a PLC. So what comes and goes between two devices is seen.
+pub const STEP_MS: u32 = 5;
 /// What carries this part of a short circuit lies in its way: over three phases, or beside others, a pole has less than the whole of it. A load
 /// draws far less.
 const OF_A_SHORT: f64 = 0.05;
@@ -417,10 +418,16 @@ impl Run {
     }
 
     /// Lets time pass, and shows how everything stands after each step of it, so that what comes and goes within `ms` is seen too.
-    pub fn advance_with(&mut self, ms: u32, mut see: impl FnMut(&Run)) {
+    pub fn advance_with(&mut self, ms: u32, see: impl FnMut(&Run)) {
+        self.advance_by(ms, STEP_MS, see);
+    }
+
+    /// [`Run::advance_with`] in steps of at most `most` milliseconds. In longer ones each thing moves at the first step at or after its time, and
+    /// what comes and goes within a step is not seen.
+    pub fn advance_by(&mut self, ms: u32, most: u32, mut see: impl FnMut(&Run)) {
         let mut left = ms;
         while left > 0 {
-            let step = left.min(STEP_MS);
+            let step = left.min(most.max(1));
             self.step(step);
             see(self);
             left -= step;

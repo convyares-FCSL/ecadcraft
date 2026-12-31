@@ -116,6 +116,26 @@ fn an_on_delay_moves_after_its_time_and_goes_back_at_once() {
     stands(&b, timer, true, false);
 }
 
+/// In longer steps everything moves at the first one at or after its time: later by less than a step, and never earlier.
+#[test]
+fn a_coil_and_a_timer_are_late_by_less_than_a_step() {
+    for step in [5, 10, 20, 50] {
+        let (mut b, _, timer, switch) = timer(TimerFunction::OnDelay, Some(730));
+        b.act(Act::Press(switch));
+        let mut until = |place: usize| {
+            let from = b.run.now_ms();
+            while !b.closed(timer)[place] {
+                b.run.advance_by(step, step, |_| {});
+                assert!(b.run.now_ms() < 2_000, "steps of {step} ms");
+            }
+            b.run.now_ms() - from
+        };
+        for (took, of) in [(until(0), 20), (until(1), 730)] {
+            assert!((of..of + u64::from(step)).contains(&took), "{took} ms for {of} in steps of {step}");
+        }
+    }
+}
+
 #[test]
 fn an_off_delay_moves_at_once_and_goes_back_after_its_time() {
     let (mut b, mains, timer, switch) = timer(TimerFunction::OffDelay, Some(3_000));

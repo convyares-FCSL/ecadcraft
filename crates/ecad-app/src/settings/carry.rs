@@ -20,6 +20,7 @@ use std::path::{Path, PathBuf};
 
 use ecad_engine::agent::access::Mode;
 use ecad_engine::agent::folders::{Folders, MOST};
+use ecad_engine::simulation::CALCULATED_IN_MS;
 use ecad_store::disk;
 use ecad_text_macros::tr;
 use ecad_widgets::prim::{self, Button, Checkbox, Kind, Tone};
@@ -152,6 +153,7 @@ struct Drawing {
     tool_card: Spot,
     grid: bool,
     grid_lines: bool,
+    calculation_step_ms: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -336,6 +338,7 @@ impl App {
                 tool_card: s.tool_card.spot,
                 grid: s.grid,
                 grid_lines: s.grid_lines,
+                calculation_step_ms: s.calculated_in_ms,
             }),
             folders: wanted(Group::Folders).then(|| Places {
                 new_projects: whole(&s.projects_folder),
@@ -367,6 +370,7 @@ impl App {
         if let Some(d) = from.drawing.as_ref().filter(|_| wanted(Group::Drawing)) {
             (s.join_in_line, s.join_in_line_mm, s.ask_cable) = (d.join_in_line, d.join_in_line_mm, d.ask_cable);
             (s.points_shown, s.tool_card.spot, s.grid, s.grid_lines) = (d.points_shown, d.tool_card, d.grid, d.grid_lines);
+            s.calculated_in_ms = CALCULATED_IN_MS.into_iter().find(|ms| *ms == d.calculation_step_ms).unwrap_or(s.calculated_in_ms);
         }
         if let Some(f) = from.folders.as_ref().filter(|_| wanted(Group::Folders)) {
             (s.projects_folder, s.copies_folder, s.copies_kept) = (f.new_projects.clone(), f.daily_copies.clone(), f.days_kept);
