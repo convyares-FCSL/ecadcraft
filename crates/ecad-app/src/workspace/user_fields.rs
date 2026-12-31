@@ -74,7 +74,7 @@ fn of(doc: &Document, on: &FieldOn) -> Vec<UserRow> {
     }
 }
 
-/// `d` with its object's user fields that have a name, after its other sections; the object is the one its part list
+/// `d` with its object's user fields that have a name, after what it says of itself; the object is the one its part list
 /// or its own fields belong to, else `device`.
 pub(crate) fn with(t: &mut App, mut d: Detail, on: Option<FieldOn>) -> Detail {
     let owner = d.sections.iter().find_map(|s| s.parts.as_ref()).map(|p| p.owner.clone());
@@ -91,7 +91,10 @@ pub(crate) fn with(t: &mut App, mut d: Detail, on: Option<FieldOn>) -> Detail {
     let (Some(on), Some(p)) = (on, t.project.clone()) else { return d };
     let user = p.read(&mut t.cad.session, |p, _| of(p.ledger.document(), &on)).unwrap_or_default();
     if !user.is_empty() {
-        d.sections.push(Section { title: tr!("settings.user_fields.user_fields"), user, ..Section::default() });
+        // A location ends with all it holds, which may be long: its fields stand above that.
+        let above = usize::from(matches!(on, FieldOn::Description(..)));
+        let at = d.sections.len().saturating_sub(above);
+        d.sections.insert(at, Section { title: tr!("settings.user_fields.user_fields"), user, ..Section::default() });
     }
     d
 }
