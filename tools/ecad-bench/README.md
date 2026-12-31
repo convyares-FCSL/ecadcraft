@@ -38,6 +38,8 @@ A **part** is one subject timed alone on a file written before (`--write`, then 
   lamps that work. Run it alone on the machine, on both tiers, so that the growth is seen:
   `cargo run --release -p ecad-bench -- --write large tried <file>`, then `-- --part simulation <file>`.
 - What a file is made of, by the inspector's `sizes`, with each op and each kind of object: `--part sizes <file>`.
+- `one_key`: which devices have two symbols with the same keys, and which lines are joined to the other one's point. It reads the file and changes
+  nothing: `--part one-key <file>`.
 - `release` also prints one whole book of any size, with the most memory it took: `--part print <file>`.
 - `compare`: an issued revision read and compared with the project 500 steps later. Alone: `--part compare <file>`.
 - `window`: the longest frame of the window for a wire drawn by hand, and its parts. Alone: `--part window <file>`.

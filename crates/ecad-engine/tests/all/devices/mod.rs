@@ -18,5 +18,6 @@ pub(crate) mod rating_line;
 pub(crate) mod sub_parts;
 pub(crate) mod supply;
 pub(crate) mod test_pulse;
+pub(crate) mod two_blocks;
 pub(crate) mod types;
 pub(crate) mod user_fields;

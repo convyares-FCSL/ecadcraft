@@ -219,9 +219,11 @@ than the lists.
 
 **What it leaves out.** Lines whose point is not on the same page.
 
-**Fine.** A symbol is moved and its lines follow. **Not fine.** The line stops 5 mm from the symbol it belongs to.
+**Fine.** A symbol is moved and its lines follow. **Not fine.** The line stops 5 mm from the symbol it belongs to, or ends
+at point 21 of a button and is connected to point 11 of its other contact.
 
-**To put it right.** Drag the end back to its point.
+**To put it right.** Drag the end back to its point. If the line is where you want it, delete it and draw it again: it joins the point it is
+drawn to.
 
 **Settings.** None of its own.
 

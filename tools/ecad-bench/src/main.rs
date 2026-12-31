@@ -57,7 +57,7 @@ fn main() -> ExitCode {
             }
         };
     }
-    // `--part <measure|container|compare|history|reports|strips|text|wires|plc|panel|underlay|release|print|sizes|calls|window|template|simulation> <file>`:
+    // `--part <measure|container|compare|history|reports|strips|text|wires|plc|panel|underlay|release|print|sizes|one-key|calls|window|template|simulation> <file>`:
     // one group of rows on a written project, printed as it is measured; the full table needs a tier run.
     if let [flag, part, file] = args.as_slice()
         && flag == "--part"
