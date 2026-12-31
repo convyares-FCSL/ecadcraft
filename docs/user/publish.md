@@ -30,7 +30,7 @@ project. To issue a revision with its PDF and lists, use a [release](releases.md
 **How they print**
 
 - **Colour** or **Black.** Black prints everything in ink; a wire label still names the colour, and a PE's green stripes are an ink hatch.
-- **Line weights** and **Text weight**: **SemiBold**, as on the screen, or **Regular**.
+- **Line weights** and **Text weight**: **SemiBold**, as on the screen, or **Regular**. Bold text stays bold.
 - **Only this revision's clouds** and the [watermark and print date](#watermark-and-print-date) are under **On every page**.
 - **A missing value** in a table prints as a black `?`. What is only for the screen never prints: check highlights, the marks of connection points,
   outlines of a selection, hidden texts shown dimmed.
