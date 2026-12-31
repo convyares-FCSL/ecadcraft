@@ -1,7 +1,7 @@
 //! The uses of a later layer inside `ecad-electrical` that are still there.
 
 /// How many pairs of files [`ALLOWED`] has. It only goes down: whoever raises it lets the layers get worse.
-pub(super) const ALLOWED_PAIRS: usize = 188;
+pub(super) const ALLOWED_PAIRS: usize = 185;
 
 /// Each file with the files of a later layer it still uses, paths under `src/`. An entry nobody needs any more fails until it is
 /// taken out; the last one takes this list with it.
@@ -29,8 +29,6 @@ pub(super) const ALLOWED: &[(&str, &[&str])] = &[
     ("connectors/mod.rs", &["checks/places.rs", "commands/names.rs", "reports/commands/parts.rs"]),
     ("connectors/saved.rs", &["styles/commands/styles.rs"]),
     ("connectors/view.rs", &["views/mod.rs"]),
-    ("defaults/print.rs", &["releases/revisions.rs"]),
-    ("defaults/wires.rs", &["wires/incoming.rs"]),
     ("devices/beside.rs", &["devices/commands/symbol_links.rs"]),
     ("devices/device_list.rs", &["plc/mod.rs"]),
     ("devices/hover.rs", &["required_fields/mod.rs"]),
@@ -83,10 +81,7 @@ pub(super) const ALLOWED: &[(&str, &[&str])] = &[
     ("reports/mod.rs", &["terminal_strips/checks.rs"]),
     ("styles/cable.rs", &["cables/by_size.rs", "cables/cores.rs", "cables/mod.rs", "cables/slash.rs", "circuits/mod.rs", "wires/by_hand.rs"]),
     ("styles/mod.rs", &["cables/glands.rs", "cables/mod.rs", "circuits/mod.rs", "reports/bom.rs", "reports/commands/parts.rs", "wires/routes.rs"]),
-    (
-        "styles/wire.rs",
-        &["circuits/mod.rs", "circuits/paths.rs", "circuits/supply.rs", "reports/commands/parts.rs", "wires/label_rule.rs", "wires/routes.rs"],
-    ),
+    ("styles/wire.rs", &["circuits/mod.rs", "circuits/paths.rs", "circuits/supply.rs", "reports/commands/parts.rs", "wires/routes.rs"]),
     ("symbols/builder.rs", &["commands/request.rs", "commands/run.rs", "symbols/commands.rs"]),
     ("symbols/lock.rs", &["commands/request.rs", "commands/run.rs"]),
     ("symbols/starter_update.rs", &["commands/request.rs", "commands/run.rs", "symbols/commands.rs", "terminal_strips/commands/terminal_strips.rs"]),

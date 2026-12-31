@@ -63,6 +63,7 @@ pub mod pulses;
 pub mod router;
 pub mod routes;
 pub mod scoot;
+pub mod supplies;
 pub mod tee_marks;
 pub mod tidy;
 pub mod words;

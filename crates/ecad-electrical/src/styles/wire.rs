@@ -673,7 +673,7 @@ impl LineShown {
             line_type,
             line_weight: line_weight.unwrap_or((0.25, LookFrom::Builtin)),
             label_rule: rule
-                .map_or_else(|| (crate::wires::label_rule::label_rule_word(doc).to_string(), LookFrom::Project), |(w, from)| (w.to_string(), from)),
+                .map_or_else(|| (crate::defaults::wires::label_rule_word(doc).to_string(), LookFrom::Project), |(w, from)| (w.to_string(), from)),
             label_form: form
                 .and_then(|(w, from)| Some((Word::parse(w)?, from)))
                 .unwrap_or_else(|| (crate::defaults::wires::label_form(doc), LookFrom::Project)),

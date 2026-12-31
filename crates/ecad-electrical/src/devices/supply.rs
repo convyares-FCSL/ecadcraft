@@ -35,14 +35,14 @@ use std::collections::BTreeSet;
 use ecad_model::Word as _;
 use ecad_model::connectivity::supply::Supply;
 use ecad_model::connectivity::wiring::PotentialKind;
-use ecad_model::geometry::units::{Current, Hertz, RatedVoltage, Volts};
+use ecad_model::geometry::units::{Current, RatedVoltage, Volts};
 use ecad_model::objects::devices::{Motor, MotorKind, Operator, PowerSupply};
 use ecad_model::{ConnectionPointId, DeviceId, DeviceType, Document, PointRole};
 
 use crate::checks::{Fill, Sentence};
 use crate::circuits::supply;
-use crate::error::CmdError;
-use ecad_model::objects::devices::reading::{decimal, pieces};
+
+pub use crate::devices::typed_supply::read;
 
 /// How far two frequencies may differ, in hertz, and still be the same.
 const FREQUENCY_TOLERANCE: f64 = 0.5;
@@ -299,77 +299,10 @@ pub(crate) fn is_zero(text: &str) -> bool {
     text.trim_start().starts_with(['0', '+', '-']) && ecad_model::connectivity::potential_names::said_by(text).kind == Some(PotentialKind::Dc0V)
 }
 
-/// Read a typed supply: `400/230 V 3~ 50 Hz`, `400 V 3~`, `230 V 1~`, `120/240 V 1~`, `24 V DC`, `-15 V DC` (`3ph`, `1ph`,
-/// `AC` and a decimal comma also read). Phases and system are said, never guessed.
-///
-/// # Errors
-/// What is missing or does not read, in words.
-pub fn read(text: &str) -> Result<Supply, CmdError> {
-    let mut volts: Option<(f64, Option<f64>)> = None;
-    let mut hertz: Option<f64> = None;
-    let (mut three, mut one, mut dc) = (false, false, false);
-    // `+24 V DC` is `24 V DC`.
-    let words = pieces(text.trim_start().trim_start_matches('+'));
-    let mut i = 0;
-    while let Some(w) = words.get(i) {
-        i += 1;
-        match w.as_str() {
-            "3~" | "3ph" | "3-phase" => three = true,
-            "1~" | "1ph" | "1-phase" => one = true,
-            "dc" | "vdc" => dc = true,
-            "ac" | "vac" | "v" => {}
-            _ => {
-                let (num, mut unit) = match w.find(|c: char| c.is_ascii_alphabetic() || c == '~') {
-                    Some(at) => w.split_at(at),
-                    None => (w.as_str(), ""),
-                };
-                // A unit after a bare number: `400 V`, `50 Hz`.
-                if unit.is_empty()
-                    && let Some(u) = words.get(i).filter(|n| matches!(n.as_str(), "v" | "vac" | "vdc" | "hz"))
-                {
-                    unit = u;
-                    i += 1;
-                }
-                match unit {
-                    "hz" if hertz.is_none() => hertz = Some(decimal(num).ok_or_else(|| CmdError::refused(format!("'{w}' is not a frequency")))?),
-                    "v" | "vac" | "vdc" | "" if volts.is_none() && !num.is_empty() => {
-                        dc |= unit == "vdc";
-                        let (a, b) = match num.split_once('/') {
-                            Some((a, b)) => (a, Some(b)),
-                            None => (num, None),
-                        };
-                        let a = decimal(a).ok_or_else(|| CmdError::refused(format!("'{w}' is not a voltage")))?;
-                        let b = b.map(|b| decimal(b).ok_or_else(|| CmdError::refused(format!("'{w}' is not a voltage")))).transpose()?;
-                        volts = Some((a, b));
-                    }
-                    "~" if num == "3" => three = true,
-                    "~" if num == "1" => one = true,
-                    _ => return Err(CmdError::refused(format!("'{w}' does not read as part of a supply"))),
-                }
-            }
-        }
-    }
-    let (v, second) = volts.ok_or_else(|| CmdError::refused("a supply needs its voltage, for example 400/230 V 3~ 50 Hz"))?;
-    let frequency = hertz.map(Hertz);
-    let supply = match (dc, three, one, second) {
-        (true, false, false, None) if frequency.is_none() => Supply::Dc { nominal: Volts(v) },
-        (true, ..) => return Err(CmdError::refused("a DC supply has one voltage and no phases or frequency")),
-        (false, true, true, _) => return Err(CmdError::refused("it says both 3~ and 1~")),
-        (false, true, false, ln) => Supply::Ac3 { line_to_line: Volts(v), line_to_neutral: ln.map(Volts), frequency },
-        (false, false, true, None) => Supply::Ac1 { line_to_neutral: Volts(v), line_to_line: None, frequency },
-        // Split phase, written either way round: a line is always less to the neutral than to the other line.
-        (false, false, true, Some(u)) => Supply::Ac1 { line_to_neutral: Volts(v.min(u)), line_to_line: Some(Volts(v.max(u))), frequency },
-        (false, false, false, _) => return Err(CmdError::refused("say the phases (3~ or 1~) or DC")),
-    };
-    match supply.problem() {
-        Some(p) => Err(CmdError::refused(p)),
-        None => Ok(supply),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ecad_model::geometry::units::Hertz;
     use ecad_model::objects::devices::{FrequencyRange, RatedFrequency};
 
     fn fed(supply: Supply) -> Fed {
@@ -442,42 +375,5 @@ mod tests {
         let rated = Motor { rated_voltage: Some(Volts(690.0)), ..Motor::empty(MotorKind::ThreePhase) };
         assert_eq!(suggested_voltage(&rated, &fed(THREE)), None);
         assert_eq!(suggested_voltage(&Motor::empty(MotorKind::ThreePhase), &fed(Supply::Dc { nominal: Volts(24.0) })), None);
-    }
-
-    #[test]
-    fn a_typed_supply_reads_into_its_fields_and_back() {
-        for (text, want) in [
-            ("400/230 V 3~ 50 Hz", "400/230 V 3~ 50 Hz"),
-            ("400/230V 3~ 50Hz", "400/230 V 3~ 50 Hz"),
-            ("400 V 3ph", "400 V 3~"),
-            ("400 VAC 3~", "400 V 3~"),
-            ("230 V 1~ 60 Hz", "230 V 1~ 60 Hz"),
-            ("120/240 V 1~ 60 Hz", "120/240 V 1~ 60 Hz"),
-            ("+24 V DC", "24 V DC"),
-            ("240/120 V 1ph 60 Hz", "120/240 V 1~ 60 Hz"),
-            ("24 V DC", "24 V DC"),
-            ("24VDC", "24 V DC"),
-            ("-15VDC", "-15 V DC"),
-            ("12,5 V DC", "12.5 V DC"),
-        ] {
-            let got = read(text).ok().map(|s| s.to_string());
-            assert_eq!(got.as_deref(), Some(want), "{text}");
-            assert_eq!(read(want).ok().map(|s| s.to_string()).as_deref(), Some(want), "{want} reads back");
-        }
-        for (text, start) in [
-            ("-230 V 1~", "A supply's voltage is more than 0"),
-            ("400 V", "say the phases"),
-            ("50 Hz 3~", "a supply needs its voltage"),
-            ("230/400 V 3~", "A supply's line-to-neutral voltage is below"),
-            ("240/240 V 1~", "A supply's line-to-neutral voltage is below"),
-            ("24 V DC 50 Hz", "a DC supply has one voltage"),
-            ("400 V 3~ 1~", "it says both"),
-            ("400 kV 3~", "'kv' does not read"),
-            ("mains", "'mains' does not read"),
-            ("0 V DC", "A supply's voltage"),
-        ] {
-            let got = read(text).err().map(|e| e.to_string()).unwrap_or_default();
-            assert!(got.starts_with(start), "{text}: {got}");
-        }
     }
 }
