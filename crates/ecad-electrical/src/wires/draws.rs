@@ -123,7 +123,7 @@ impl WireFrom {
     pub(crate) fn said(self, doc: &Document, value: String) -> crate::checks::Sentence {
         use crate::checks::Sentence;
         let said = match self {
-            WireFrom::Hand => return Sentence::new("{value}").with("value", value),
+            WireFrom::Hand => return Sentence::subject(value),
             WireFrom::Potential(_) => Sentence::new("{value} (from {potential})"),
             WireFrom::FedBy(_) => Sentence::new("{value} (from {potential}, which feeds it)"),
         };
