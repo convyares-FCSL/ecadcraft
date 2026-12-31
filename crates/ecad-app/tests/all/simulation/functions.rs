@@ -277,7 +277,7 @@ fn with_breakers_off_at_the_start_the_line_and_a_dead_device_say_so() {
     s.wait(1);
     s.press_ribbon(SimulationRun::Run);
     assert_eq!((s.state("-Q03"), s.state("-Q11")), (Some(State::Off), Some(State::Off)));
-    assert!(s.says_so("Every breaker is off."));
+    assert!(s.says_so("Every breaker is off"));
     s.click_with(COIL, PointerButton::Secondary);
     s.wait(1);
     s.h.get_by_label("Why is it off?").click();
@@ -286,7 +286,7 @@ fn with_breakers_off_at_the_start_the_line_and_a_dead_device_say_so() {
     s.h.key_press(Key::Escape);
     s.h.get_all_by_label("All on").last().unwrap().click();
     s.wait(1);
-    assert_eq!((s.state("-Q03"), s.says_so("Every breaker is off.")), (Some(State::On), false));
+    assert_eq!((s.state("-Q03"), s.says_so("Every breaker is off")), (Some(State::On), false));
     s.press_ribbon(SimulationRun::Reset);
     assert_eq!(s.state("-Q03"), Some(State::Off), "as it began");
 }

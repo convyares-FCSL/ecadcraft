@@ -19,7 +19,7 @@ Is part of your own drawing pale and dead? Then a symbol of your own does not sa
 
 1. Open the demo project, choose **Simulation** and open the page **Power distribution**.
 2. Press **Run**. The live lines take a colour, with arrow heads where current flows and their volts and amps beside them. The project says that
-   `400/230 V 3~ 50 Hz` comes in. A drawing that does not say it is fed with that too, and the line over the page says so, with **Change** for
+   `400/230 V 3~ 50 Hz` comes in. A drawing that does not say it is fed with that too, and a row over the page says so, with **Change** for
    another supply.
 3. Everything is in its default state, as a drawing shows it: breakers on, nothing pressed, contactors dropped. To begin with every breaker off
    see [Settings](#settings).
@@ -67,7 +67,7 @@ The same can be written down once and tried again after every change: [A test, s
 | **Reset** | Everything in its default state again, at time 0 |
 | **Stop** | End the trial. The lines of the graph stay to be read |
 | **All on**, **All off** | Every breaker and disconnect of the project, on from the incoming one down, or off |
-| **Speed** | How fast the circuit goes: ×0.1 to see a contactor pull in, ×10 to get past a long timer. The line over the page says it when it is not ×1, and how fast it really goes when [the computer can't keep up](#when-the-computer-cant-keep-up) |
+| **Speed** | How fast the circuit goes: ×0.1 to see a contactor pull in, ×10 to get past a long timer. It stands beside the time of the circuit when it is not ×1, and so does how fast it really goes when [the computer can't keep up](#when-the-computer-cant-keep-up) |
 | **Cut wire** | While it is lit a click cuts a wire, or mends one that is cut. Esc ends it |
 | **Supply lost** | Tick a supply to take it away, and take the tick off to give it back |
 | **Mend all** | Wires, devices and supplies are whole again, and what tripped is on |
@@ -81,10 +81,25 @@ The same can be written down once and tried again after every change: [A test, s
 
 While a circuit is tried the drawing can't be changed, by you or by an agent. Only [the PLC variables](#names-and-switches) of its channels can, while **PLC live** is off. Leaving the workspace ends the trial.
 
+### Over the page
+
+Two tiles stand over the page. Each has its state in a word or two, two lines about it, and a figure at its right end.
+
+| Tile | States | Figure |
+| --- | --- | --- |
+| **Circuit** | **Not running**, **Running**, **Paused**, **Testing** with the step it is at, **Tripped** and **Broken** with the device, **Short circuit** where no breaker was in the way, **Can't keep up** | The time of the circuit: `42.1 s`, `1:07:32` |
+| **PLC**, once [one is set up](#your-own-plc-program) | **Not connected**, **Connecting**, **Connected** with its names and how many channels are matched, **LIVE** with its channels, **Paused**, **Stopped**, **Lost** with since when | How long a round takes, or the part of real time when the PLC runs slowly |
+
+Green is well. Yellow works, but not all of it. Red stopped.
+
+What waits for you stands under the tiles, a row each, only as long as it does: what is wrong, where, and what to do. The gravest is first. More than three are
+counted, as **and 2 more**: click that for the card **Check**. The cross puts a row away until the next Run, or until the same happens again. Point at words that
+are cut to read them whole.
+
 ### When the computer can't keep up
 
-In a very large project, or at a high speed, more can move at once than your computer works out in time. The time of the circuit goes slower then, and the
-line over the page says how fast it really goes: **×0.4 of ×1: this computer can't keep up**. It goes away by itself a second or two after the circuit
+In a very large project, or at a high speed, more can move at once than your computer works out in time. The time of the circuit goes slower then, and its tile
+says **Can't keep up** and how fast it really goes: **×0.4 of ×1**. It goes away by itself a second or two after the circuit
 is back at its speed. What the circuit does stays right, by its own time. Pick a lower **Speed** to watch it evenly.
 
 ## What the page shows
@@ -101,7 +116,7 @@ is back at its speed. What the circuit does stays right, by its own time. Pick a
 | A slider at the terminal of an analogue output, or beside a sensor with a value | Drag it to set the value: [Values](#values). Red with `!`: it is under or over its range. An output that [your own PLC](#your-own-plc-program) works has only its value |
 | A small box beside a sensor or a PLC channel | The value it gives or reads, with its unit. **no value**: it has no supply, or its loop is open. A blue ring: you forced it |
 | A cross in a red ring | The wire is cut there. Where its number is in the way the cross stands beside the wire, with a stroke through it |
-| A red box that flashes | It tripped or broke. The line over the page says why, with **Go to** when it is on another page |
+| A red box that flashes | It tripped or broke. A row over the page says why, with **Go to** when it is on another page |
 | A symbol that is pale | Nothing says what it does in a circuit, so nothing flows through it. Point at it to read what is missing, or [give it a kind](#tell-it-what-your-own-symbols-are) |
 
 A box that would cover a tag, a symbol or another line is left out. Zoom in and it finds room, or point at the line.
@@ -119,7 +134,7 @@ A box that would cover a tag, a symbol or another line is left out. Zoom in and 
   wires too that lie wholly in the frame.
 - **A push button with a lamp in it** is two things: `-S1` is pressed and `-S1:X1/X2` lights. A click on either presses it; for the list point at the
   one you mean.
-- **When every breaker is off** the line over the page says so, with **All on**. **Why is it off?** names the first breaker that is off on the way,
+- **When every breaker is off** a row over the page says so. Click one, or press **All on**. **Why is it off?** names the first breaker that is off on the way,
   on another page too.
 - **Before Run** the right-click and the frame put things on Operate, Watch and the graph too. A click works nothing then.
 - **Set to…** in that list, or **Force to…** for an analogue input, takes a value: type it and press Enter.
@@ -127,13 +142,13 @@ A box that would cover a tag, a symbol or another line is left out. Zoom in and 
 ## Tell it what your own symbols are
 
 A built-in symbol says what it does: a coil, a breaker, a lamp. A symbol of your own does not, and neither does a built-in one that you
-changed. It is pale, nothing flows through it, and all that is behind it is dead. When a trial begins the line over the page says so once: "-K3:
-nothing says what it does. Behind it is dead: -K1, -K2".
+changed. It is pale, nothing flows through it, and all that is behind it is dead. When a trial begins a row over the page says so: "-K3:
+nothing says what it does", and "Behind it is dead: -K1, -K2".
 
 Say what it is, once for each symbol. For a safety relay:
 
 1. Press **Run**. It can be done before Run too.
-2. Right-click the pale relay and choose **Give it a kind…**, the first line of the list. The same button is in the line over the page, under **Why
+2. Right-click the pale relay and choose **Give it a kind…**, the first line of the list. The same button is in the row over the page, under **Why
    is it off?** of a device behind it, and in **Manage ▸ Settings ▸ Not part of the simulation**.
 3. **What is it?** has what the device can be, the likeliest first. Leave it on **Safety relay**.
 4. The fields are filled in from the marks of its points: A1 and A2 where it is fed, S11-S12 and S21-S22 its channels, 13-14 a contact that is
@@ -213,7 +228,7 @@ themselves until you type it in their Properties.
 3. Press the button at its end, where there is one: **Reset**, **Mend**, **Why is it off?**, **Give it a kind…**, **Use a supply…** or **Fed by…**.
 
 What is over stays, paler, with from when to when, so that you can still read of a short that tripped its breaker at once. **Clear** in the card's "…"
-menu takes it away, and so does the next Run. The line over the page says the worst and how many more there are; a click on it opens Check.
+menu takes it away, and so does the next Run. The gravest have [a row over the page](#over-the-page) too; a click on its words opens Check.
 
 These are not the checks of the drawing, which are in Draw.
 
@@ -244,7 +259,7 @@ A test finds it with a check that the relay is on: the step that fails says "off
 
 A sensor gives a value when its Properties say its **Output signal** (4..20 mA). Give it a **Measuring range** too (0..10 bar) and you set bar, not
 milliamperes. Wire it to an analogue input, press **Run** and drag its slider: the input reads what really comes back through the wires. Cut
-one of them and it reads **no value**, or what is left, and the line over the page says what is wrong.
+one of them and it reads **no value**, or what is left, and a row over the page says what is wrong.
 
 **The slider on the page** is on the terminal of an analogue output and beside the symbol of a sensor. It goes from one end of the range to the other; point at it to
 see the two ends. The value stands over it or under it.
@@ -277,9 +292,10 @@ on?
 - **Time shown**, in the line over the rows, says how much time you see. Click it and pick from `1 s` to `5 min`, or **All**: from the start of the
   trial to now, growing with it. For a time of your own type it there and press Enter: `2.5 s`, `90 s`, `3 min` or `1:30`, up to 24 hours. It is
   kept on this computer for the project.
-- The **wheel** over the lines makes the time shorter or longer too, and **Time shown** says what it made. What is under the pointer stays there.
-- **Drag** the lines to go back in time. The graph then stands still and says how far back it is, as `20 s back`. **Now**, beside that, or a
-  **double-click** on the lines goes to now again. While the circuit runs, the wheel can move it back like that too.
+- The **wheel** over the lines makes the time shorter or longer too, and **Time shown** says what it made. While the circuit runs the graph stays at now.
+  When you moved it back, or the circuit is paused or stopped, what is under the pointer stays there.
+- **Drag** the lines to go back in time. **All** becomes the time it showed then, and does not grow any more. The graph then stands still and says how far back it is, as `20 s back`. **Now**, beside that, or a
+  **double-click** on the lines goes to now again.
 - From a minute on times read as a clock does: `1:30`, and `1:02:30` with an hour in it.
 - **A click** sets the first cursor, the next the second, a third begins again. Near a change it stands on the change.
 - Drag a name to move its row, and take it off with ✕. Drag the upper edge to make the graph higher.
@@ -299,7 +315,7 @@ Build one on the demo project:
    is in the card.
 3. Right-click `-K01`, click **Add to script…** and **= ON**. It reads `-K01 = ON within 200 ms` and hangs under the bar.
 4. Press **Run test**. The circuit begins in its default state and the test works it on the page. The step at work is lit, and each one done has its tick.
-5. At the end the card and the line over the page say **Passed**. The circuit stands as the test left it, so you can look round or go on by hand.
+5. At the end the card says **Passed**, and the tile over the page **Test passed**. The circuit stands as the test left it, so you can look round or go on by hand.
 6. Click `200 ms` in the check, type `10` and press **Run test** again: it fails there, says what it found, and leads to `-K01` and to **Why is it off?**.
    A contactor takes 20 ms to pull in.
 
@@ -471,8 +487,8 @@ comes to it through a contact, a breaker or a power supply, and is said to have 
 
 Where the project says what comes in, nothing is asked. Type it in Wiring ▸ Potentials, or set the incoming supply in Settings, and it is
 known to the drawing too. Otherwise **Run** takes the supply you used last, or 400/230 V 3~ 50 Hz, or for one phase or DC a usual one that suits the
-lines, and says so in the line over the page. That supply is only for trying the circuit. Click **Change** in the line to give another. Where none suits,
-the line asks.
+lines, and says so in a row over the page. That supply is only for trying the circuit. Click **Change** in the row to give another. Where none suits,
+the row asks.
 
 ### Two supplies onto one line
 
@@ -595,17 +611,17 @@ There are two steps, and a button for each:
    address. Only you can do it: an agent can't. To connect alone the tick is not needed.
 
 **Connect** matches the names too. A channel whose variable the program has keeps it. One with no variable, or one the program does not have, gets the
-variable whose name is clearly like its text: "Pump runs" gets `diPumpRuns`. A line says how many, with **Undo** for all of them and **Show**.
+variable whose name is clearly like its text: "Pump runs" gets `diPumpRuns`. A row says how many, with **Undo** for all of them and **Show**.
 
 It stays connected until you press **Disconnect** or close the project, whether a circuit is tried or not. The PLC workspace has the same **Setup**, **Connect** and
-**Disconnect**, and the same connection. When the PLC goes away the line says so, and it
+**Disconnect**, and the same connection. When the PLC goes away the tile says **Lost**, and it
 connects again by itself. When the program is changed the names are read again.
 
 ### Go live
 
 1. Press **Go live** in Setup, or **PLC live** in the ribbon. It begins the simulation if none runs. Without the tick it leads you there first.
-2. The line over the page says **LIVE**, how many channels are joined, and how long a round takes. It is green when every channel that is on is joined. If
-   not, it names those that are missing. Turn **PLC live** off to [match them](#names-and-switches); the circuit goes on.
+2. The tile over the page says **LIVE**, how many channels are joined, and how long a round takes. It is green when every channel that is on is joined. If
+   not, a row names those that have no variable. Turn **PLC live** off to [match them](#names-and-switches); the circuit goes on.
 3. Work the drawing as always. What the PLC works you can't: such an output has no slider, a click on it only says so, and in **Operate** it is grey with
    **PLC** beside it. A sensor stays yours.
 4. To work one output by hand, right-click it and take the tick off **PLC control**. It is the same switch as in [Manage](#names-and-switches), for an input too,
@@ -621,7 +637,7 @@ it for the whole name. An orange ring is an input the program does not get, and 
 **A name is changed while PLC live is off.** While it is live the names are plain text, and an undo or an agent can't change them either. The circuit can run
 meanwhile.
 
-1. While you are connected and a channel is not joined, the line over the page says which, with **Match names**. It leads here and opens the list of the first one.
+1. While you are connected and a channel is not joined, a row over the page says which, with **Match names**. It leads here and opens the list of the first one.
    A right-click on such a channel on the page has **Match…**, for that one.
 2. Click the field of a channel, or the arrow beside it. The list has the free variables that fit the channel first, the likeliest on top, then the other free
    ones. Those that another channel has are grey, with that channel. Type to find one.
@@ -649,12 +665,12 @@ meanwhile.
 | A channel is switched off | 0, once, and then left alone | off, and yours |
 | **Disconnect**, or closing the project or the window | 0 | off |
 
-**Disconnect** takes back all that was written since you connected, also when it is not live any more. The line says when it is done, and when it could not be
+**Disconnect** takes back all that was written since you connected, also when it is not live any more. The tile says when it is done, and a row when it could not be
 done. A window that closes waits for it, a few seconds at most. A normally closed contact reads 0 too then, as if its wire was broken.
 
-**When the PLC runs far too slowly** a line says at how many percent of real time. Keep the runtime's window in sight, or press **Match PLC speed**.
+**When the PLC runs far too slowly** its tile says at how many percent of real time, and a row says what helps. Keep the runtime's window in sight, or press **Match PLC speed**.
 
-**When the circuit lags** the line over the page says **The program runs ahead of the circuit** beside **LIVE**: a timer in the program is over before the
+**When the circuit lags** the tile says **The program runs ahead of the circuit** beside **LIVE**: a timer in the program is over before the
 drawing had that much time, so a time-out can come that a real plant would not have.
 
 ### What the link can't do

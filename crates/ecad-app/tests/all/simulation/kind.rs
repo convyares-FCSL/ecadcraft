@@ -191,7 +191,7 @@ fn a_grey_safety_relay_works_once_its_kind_is_given_by_the_form_alone() {
     s.enter();
     s.show(page);
     s.run_fed();
-    assert!(s.says("-K94: nothing says what it does. Behind it is dead: -K95, -K96"));
+    assert!(s.says("-K94: nothing says what it does") && s.says("Behind it is dead: -K95, -K96"));
     // Why a contactor is off leads to the form too.
     s.click_with([215.0, 125.0], PointerButton::Secondary);
     s.wait(1);
