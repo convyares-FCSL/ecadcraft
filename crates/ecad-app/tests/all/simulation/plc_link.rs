@@ -756,6 +756,18 @@ fn a_slow_plc_is_told_and_the_trial_goes_with_it_when_a_person_says_so() {
 }
 
 #[test]
+fn a_program_that_runs_ahead_of_a_circuit_that_lags_is_told() {
+    let mut rig = Rig::whole(Theme::DARK);
+    rig.cycles(20, 1.0);
+    rig.s.lag(Duration::ZERO);
+    assert!(rig.says("this computer can't keep up") && rig.says("The program runs ahead of the circuit  9 of 9 channels"));
+    // One that is slower still is not ahead.
+    rig.cycles(60, 0.0);
+    rig.s.lag(Duration::ZERO);
+    assert!(rig.says("this computer can't keep up") && !rig.says("The program runs ahead"));
+}
+
+#[test]
 fn a_trial_that_begins_anew_goes_on_live_and_one_that_is_stopped_does_not() {
     let mut rig = Rig::whole(Theme::DARK);
     rig.s.h.state_mut().simulate_with("230 V 1~ 50 Hz");
@@ -950,6 +962,10 @@ fn child_takes_the_pictures_of_the_plc_link() {
         take(&mut rig, "4-live-whole");
         rig.plc.add("GVL_IO.doPumpOn", Value::Bool(true));
         rig.plc.add("GVL_IO.aoSpeedSetpoint", Value::Int(16384));
+        rig.cycles(20, 1.0);
+        rig.s.lag(Duration::ZERO);
+        take(&mut rig, "6-live-lags");
+        rig.s.lag(super::stage::WHOLE);
         rig.cycles(60, 0.1);
         take(&mut rig, "6-live-slow");
         let (_, device, channel) = rig.output("Q0.0");

@@ -1,0 +1,17 @@
+{
+  "en": {
+    "simulation.line.lags": "{goes} of {speed}: this computer can't keep up",
+    "simulation.line.lags_how": "Too much moves at once in the circuit for this computer, so its time goes slower than the speed picked. What the circuit does stays right, by its own time.",
+    "simulation.plc.line.ahead": "The program runs ahead of the circuit"
+  },
+  "de": {
+    "simulation.line.lags": "{goes} statt {speed}: Der Computer kommt nicht nach",
+    "simulation.line.lags_how": "In der Schaltung bewegt sich zu viel auf einmal für diesen Computer, darum läuft ihre Zeit langsamer als mit der gewählten Geschwindigkeit. Was die Schaltung tut, bleibt richtig, nach ihrer eigenen Zeit.",
+    "simulation.plc.line.ahead": "Das Programm eilt der Schaltung voraus"
+  },
+  "fr": {
+    "simulation.line.lags": "{goes} au lieu de {speed} : cet ordinateur ne suit pas",
+    "simulation.line.lags_how": "Trop de choses bougent en même temps dans le circuit pour cet ordinateur : son temps passe plus lentement que la vitesse choisie. Ce que fait le circuit reste juste, selon son propre temps.",
+    "simulation.plc.line.ahead": "Le programme est en avance sur le circuit"
+  }
+}

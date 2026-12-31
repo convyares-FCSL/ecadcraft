@@ -492,6 +492,7 @@ impl Trial {
     pub fn match_plc_speed(&mut self, on: bool) {
         if let Some(link) = &mut self.plc {
             link.is_matching = on;
+            self.lag = Default::default();
         }
     }
 

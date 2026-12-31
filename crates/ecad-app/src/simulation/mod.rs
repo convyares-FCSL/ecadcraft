@@ -194,6 +194,8 @@ struct Now {
     is_forcing: bool,
     /// A test works the circuit.
     is_testing: bool,
+    /// How many times real time it goes while it can't keep up with its speed.
+    lags: Option<f64>,
 }
 
 impl App {
@@ -215,6 +217,11 @@ impl App {
     /// Whether time passes for the trial, and no test drives it: what goes on in it goes over a link to a PLC.
     pub(crate) fn is_trial_going(&self) -> bool {
         self.simulation.now.is_running && !self.simulation.now.is_testing
+    }
+
+    /// How fast the trial really goes, while the computer can't keep up with the speed that was picked.
+    pub(crate) fn trial_lags(&self) -> Option<f64> {
+        self.simulation.now.lags
     }
 
     /// Whether a test works the circuit.
@@ -366,9 +373,9 @@ impl App {
                 let outcome = t.outcome().filter(|_| !(is_followed && t.is_testing())).cloned();
                 (bar::Said::of(p, t), [t.is_faulty(), t.is_forcing()], outcome, t.results_since(done).to_vec())
             });
-            (moved, t.is_running, t.run().now_ms(), t.is_testing(), news)
+            (moved, t.is_running, t.run().now_ms(), t.is_testing(), t.lags(), news)
         });
-        let Some((moved, is_running, ms, is_testing, news)) = read else { return };
+        let Some((moved, is_running, ms, is_testing, lags, news)) = read else { return };
         let is_over = self.simulation.now.is_testing && !is_testing;
         if is_over {
             // What was refused for the test's sake is possible again.
@@ -376,7 +383,7 @@ impl App {
             refusal.take_if(|r| r.why == words::not_done(&NotDone::TestRuns));
         }
         let now = &mut self.simulation.now;
-        (now.moved, now.is_running, now.ms, now.is_testing) = (moved, is_running, ms, is_testing);
+        (now.moved, now.is_running, now.ms, now.is_testing, now.lags) = (moved, is_running, ms, is_testing, lags);
         if let Some((said, [is_faulty, is_forcing], outcome, new)) = news {
             (now.is_faulty, now.is_forcing) = (is_faulty, is_forcing);
             self.simulation.script.at = said.test.as_ref().and_then(bar::TestSaid::at);
@@ -545,7 +552,7 @@ impl App {
             // The trial goes on, or stands as it was.
             self.release_held(ui.ctx());
             if self.simulation.is_on && (self.simulation.now.is_running || self.is_plc_live()) {
-                ui.ctx().request_repaint_after(TICKING);
+                ui.ctx().request_repaint_after(if self.is_fast() { MOVING } else { TICKING });
             }
             return;
         }
@@ -564,7 +571,7 @@ impl App {
         let is_wrong = !self.simulation.bar.said.troubles.is_empty();
         if self.simulation.now.is_running {
             // A fast one, and a test, have something new in every picture.
-            let is_quick = moves || self.simulation.graph.is_on || self.simulation.now.is_testing || self.simulation.speed > 1.0;
+            let is_quick = moves || self.simulation.graph.is_on || self.simulation.now.is_testing || self.is_fast();
             ui.ctx().request_repaint_after(if is_quick { MOVING } else { TICKING });
         } else if is_wrong {
             ui.ctx().request_repaint_after(FLASHING);
@@ -572,6 +579,11 @@ impl App {
             // How the link stands goes on.
             ui.ctx().request_repaint_after(TICKING);
         }
+    }
+
+    /// Whether it is to go faster than real time. More of it passes from one picture to the next then, and too much at once would be dropped.
+    fn is_fast(&self) -> bool {
+        self.plc_link.matched_speed().unwrap_or(self.simulation.speed) > 1.0
     }
 
     /// Lets go of what is held, once the button is up and the press has lasted.

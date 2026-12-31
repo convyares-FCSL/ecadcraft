@@ -1,5 +1,5 @@
 //! What the line over the page says of the PLC: that it is not connected; connected, with nothing going over; live, with how many of the channels, and
-//! which are missing; paused, stopped, lost or ended. Under it: what **Connect** matched, once; and while the PLC runs far too slowly, why that is and
+//! which are missing, and that its program runs ahead of a circuit that lags; paused, stopped, lost or ended. Under it: what **Connect** matched, once; and while the PLC runs far too slowly, why that is and
 //! what helps.
 
 use std::time::Duration;
@@ -45,6 +45,12 @@ impl Stand {
         Stand { head: head.into(), more: String::new(), tone, is_live: false, can_match: false }
     }
 
+    /// It with the program ahead of the circuit.
+    fn ahead(self) -> Stand {
+        let more = format!("{}  {}", tr!("simulation.plc.line.ahead"), self.more).trim_end().to_owned();
+        Stand { more, tone: Tone::Warning, ..self }
+    }
+
     /// All it says, in one line.
     pub(super) fn whole(&self) -> String {
         format!("{}  {}", self.head, self.more).trim_end().to_owned()
@@ -53,10 +59,13 @@ impl Stand {
 
 impl PlcLink {
     /// How the PLC stands. `is_going`: time passes for the trial, and no test drives it. `None`: there is no PLC to speak of.
-    pub(super) fn stand(&self, is_going: bool) -> Option<Stand> {
+    /// `lags`: how many times real time the circuit goes while it can't keep up.
+    pub(super) fn stand(&self, is_going: bool, lags: Option<f64>) -> Option<Stand> {
         let elsewhere = self.kept.is_elsewhere;
         if let Some(status) = &self.status {
-            return Some(live(status, &self.not_joined, is_going, elsewhere));
+            let stand = live(status, &self.not_joined, is_going, elsewhere);
+            let is_ahead = lags.is_some_and(|goes| status.pace.is_none_or(|pace| pace.speed > goes));
+            return Some(if stand.is_live && is_ahead { stand.ahead() } else { stand });
         }
         if self.is_there() {
             let address = self.kept.address().map(|address| address.to_string()).unwrap_or_default();
@@ -227,7 +236,7 @@ impl App {
     /// Says in the line over the page how the PLC stands. `most`: the width it may take. Whether it said something.
     pub(crate) fn plc_words(&mut self, ui: &mut egui::Ui, most: f32) -> bool {
         let plc = &self.plc_link;
-        let Some(stand) = plc.stand(self.is_trial_going()) else { return false };
+        let Some(stand) = plc.stand(self.is_trial_going(), self.trial_lags()) else { return false };
         let has_failed = !plc.is_held && matches!(plc.ending.as_ref().and_then(Ending::how), Some(End::NotPutBack(_)));
         let whole = stand.whole();
         let most = if stand.can_match { (most - BUTTON_W).max(0.0) } else { most };
@@ -312,7 +321,7 @@ impl PlcLink {
     /// How the PLC stands for the lists of the PLC workspace. `None`: none is connected, and none was let go just now.
     fn stand_of_lists(&self) -> Option<Said> {
         if !self.is_there() {
-            let stand = self.stand(false).filter(|_| self.connection.is_some() || self.ending.is_some())?;
+            let stand = self.stand(false, None).filter(|_| self.connection.is_some() || self.ending.is_some())?;
             return Some(Said { says: stand.head, how: stand.more, tone: stand.tone });
         }
         let names = self.seen.as_ref().and_then(|seen| seen.names.as_ref()).map_or(0, |names| names.len());
