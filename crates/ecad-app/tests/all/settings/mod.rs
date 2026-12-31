@@ -25,6 +25,7 @@ pub(crate) mod sheets;
 pub(crate) mod standards;
 mod stands_once;
 pub(crate) mod styles;
+mod tag_letters;
 pub(crate) mod text;
 pub(crate) mod user_fields;
 pub(crate) mod wire_numbers;

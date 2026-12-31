@@ -52,7 +52,7 @@ Each table of styles is on the page of **Settings** its subject has, under its n
 | Page | Tables |
 | --- | --- |
 | **Sheets** | **Frame styles**, **Page types** |
-| **Text and tags** | **Text styles**, **Location box styles** |
+| **Text and tags** | Under **More**: **Text styles**, **Location box styles** |
 | **Wires and cables** | **Cable types**, **Gland types** |
 | **Terminals and connectors** | **Connector types** (saved from the [connector builder](connectors.md#a-type-of-your-own); renamed and deleted here, changed by saving again) |
 | **PLC** | **PLC part types** |
@@ -116,10 +116,18 @@ computer does not have falls back to ECAD's stroke font, where bold is drawn as 
 project's stored font name is kept. A sign ECAD writes that the font lacks is drawn, on screen and on paper, with signs it
 has: an arrow as `>`, `cos φ` as `cos phi`. Text you draw on a page yourself is left as you wrote it.
 
-To change the font and each kind's height, bold and shown state in one step: **Settings ▸ Text
-and tags ▸ Texts**. **Shown** takes a kind of text off every page, the wire labels too; the texts beside a symbol have their own list above
-the table. Each change is saved as you leave it, one step to undo; Esc in a box puts the old value
-back. A height outside 0.5–10 mm says `A text height is 0.5 to 10 mm.` and is not written.
+**Settings ▸ Text and tags ▸ Texts** has the font of the project, typed or picked from the list, and under it a table with a
+row for each kind of text:
+
+- **Shown** says whether it is drawn, for every page: the texts beside a symbol, the tags of strip terminals and PLC channels, the
+  wire labels. **Always** stands where a text cannot be hidden. A user field has a row once it has a name.
+- **Height** and **Bold** are its size and weight. The manufacturer, the location, the function and the user fields print in the size of
+  the Manufacturer Part No, so they say it and have no box.
+- **As it prints** is the text itself, drawn as a page draws it, on white paper, with words of your project. It changes as you type.
+
+Each change is saved as you leave it, one step to undo; Esc in a box puts the old value
+back. A height outside 0.5–10 mm says `A text height is 0.5 to 10 mm.` and is not written. A font for one kind alone, and its colour,
+are in **Text styles**, under **More** on the same page.
 
 Typed: `textstyle {}` (the font, what draws it, every kind),
 `textstyle {"kind":"tag","height":3,"weight":"regular"}`, `textstyle {"font":"Arial"}`,
@@ -192,7 +200,7 @@ position number once: a block with two clamps (fuse, disconnect, each level of a
   Texts shown** has them for every symbol of the device. Beside each stands where its value comes from (Built-in, Standard, Project,
   Page, Object, Symbol); click that to open it in Settings, or **Reset** to take off what is set here.
 - Under the tag choose **Tag** or **Full tag** (with the function and location in it).
-- A user field has the name your project gave it. On a symbol or a page it has a tick once it has a name; Settings has all five.
+- A user field has the name your project gave it. On a symbol, on a page and in Settings it is there once it has a name.
 - The location and the function show by themselves only where they are not the page's or the box's. Tick one to show it always.
 
 Typed: `showtext {"kind":"tag","show":"no"}` (the project; add `"page"`, `"device"`,

@@ -53,6 +53,8 @@ pub(crate) enum Act {
     },
     /// Take the project's own values of a page of Settings off.
     Restore(Box<RestoredefaultsParams>),
+    /// Take off what this tag letter, one of the project's own, stands for.
+    RemoveLetter(String),
     /// Take the projects in these files off Home's list: their files are not there.
     TidyList(Vec<String>),
 }
@@ -77,7 +79,7 @@ impl App {
     pub(crate) fn ask_sure(&mut self, act: Act) {
         let what = match &act {
             // Asked with words of their own ([`App::asks_rewiring`], [`App::ask_with`]).
-            Act::Rewire { .. } | Act::Restore(_) => return,
+            Act::Rewire { .. } | Act::Restore(_) | Act::RemoveLetter(_) => return,
             Act::DeleteTitleBlock(id) => {
                 let words = StyleRef::parse(id).and_then(|id| self.read_doc(|doc| crate::title_blocks::delete_words(doc, &id)));
                 let Some(mut lines) = words else { return };
@@ -157,8 +159,11 @@ impl App {
             },
             |ui| {
                 // Laid right to left: the answer first.
-                let kind =
-                    if matches!(q.act, Act::DeletePages(_) | Act::DeleteTitleBlock(_) | Act::LetGo { .. }) { Kind::Danger } else { Kind::Primary };
+                let kind = if matches!(q.act, Act::DeletePages(_) | Act::DeleteTitleBlock(_) | Act::RemoveLetter(_) | Act::LetGo { .. }) {
+                    Kind::Danger
+                } else {
+                    Kind::Primary
+                };
                 let yes = action(ui, tr!("sure.yes"), kind, YES, None);
                 if first {
                     yes.request_focus();
@@ -182,6 +187,10 @@ impl App {
             Act::PageType(page, to) => return self.set_page_type(page, &to),
             Act::Restore(params) => {
                 self.dialogs.notice = self.run_typed::<Restoredefaults>(&params);
+                return;
+            }
+            Act::RemoveLetter(letter) => {
+                self.set_letter_words(&letter, None);
                 return;
             }
             Act::DeleteTitleBlock(id) => return self.tb_run(crate::title_blocks::TbWrite::Delete(id)),

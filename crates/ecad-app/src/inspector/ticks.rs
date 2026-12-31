@@ -125,15 +125,6 @@ impl Inspector {
     }
 }
 
-/// The place of the default `key` among the texts beside a symbol; `None` for any other.
-pub(crate) fn rank(key: &str) -> Option<usize> {
-    match key {
-        k if k == TAG_FORM.key => Some(1),
-        k if k == OFFSET.key => Some(2 * ShownText::AT_SYMBOL.len()),
-        k => ShownText::AT_SYMBOL.iter().position(|t| ecad_drawing_style::text::shown_entry(*t).key == k).map(|i| 2 * i),
-    }
-}
-
 /// Whether the default `key` is on the Page card's Texts shown.
 pub(super) fn is_text(key: &str) -> bool {
     key == TAG_FORM.key || on_page().any(|t| ecad_drawing_style::text::shown_entry(t).key == key)

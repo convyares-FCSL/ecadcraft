@@ -2,7 +2,7 @@
 //! The words are a project setting, typed in Settings ▸ Text and tags or with a symbol in the Library, and the Device
 //! browser heads its groups with them.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use ecad_model::naming::prefix::{LetterText, TagPrefix};
 use ecad_model::{Document, Op, ProjectSettings};
@@ -56,15 +56,47 @@ pub fn words<'a>(doc: &'a Document, letter: &str) -> Option<&'a str> {
     doc.settings().letter_words.get(&TagPrefix::typed(letter)?).map(|w| w.as_str())
 }
 
-/// Every type letter of the project with what it stands for: those its symbols give, those of its devices' tags, and those
-/// with words. Reads every device: ask when they are about to be shown.
+/// A type letter of a project.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct TypeLetter {
+    /// What it stands for, when somebody typed it.
+    pub words: Option<String>,
+    /// The symbols of the program that give it, by their keys.
+    pub symbols: Vec<String>,
+    /// Whether a symbol gives it, one of the project's own too: it is in the list whatever is typed.
+    pub given: bool,
+    /// How many tags of devices and cables have it.
+    pub tags: usize,
+}
+
+/// Every type letter of the project: those its symbols give, those of its devices' tags, and those with words. Reads every
+/// device and cable: ask when they are about to be shown.
+pub fn table(doc: &Document) -> BTreeMap<String, TypeLetter> {
+    let mut all: BTreeMap<TagPrefix, TypeLetter> = BTreeMap::new();
+    for (key, p) in crate::devices::commands::devices::prefixes(doc) {
+        let Some(p) = TagPrefix::typed(&p) else { continue };
+        let l = all.entry(p).or_default();
+        l.given = true;
+        l.symbols.push(key);
+    }
+    for p in crate::symbols::project::project_symbols(doc).iter().filter_map(|v| v.def.defaults.prefix.as_ref()) {
+        if let Some(p) = TagPrefix::typed(p.as_ref()) {
+            all.entry(p).or_default().given = true;
+        }
+    }
+    let tags = doc.devices().values().filter_map(|d| d.tag()).chain(doc.cables().values().filter_map(|c| c.tag()));
+    for (p, _) in tags.filter_map(ecad_model::naming::tag::parse) {
+        if let Some(p) = TagPrefix::typed(&p) {
+            all.entry(p).or_default().tags += 1;
+        }
+    }
+    for (p, words) in &doc.settings().letter_words {
+        all.entry(p.clone()).or_default().words = Some(words.to_string());
+    }
+    all.into_iter().map(|(p, l)| (p.to_string(), l)).collect()
+}
+
+/// What each type letter of the project stands for ([`table`]).
 pub fn in_use(doc: &Document) -> BTreeMap<String, Option<String>> {
-    let symbols = crate::devices::commands::devices::prefixes(doc).into_values();
-    let own = crate::symbols::project::project_symbols(doc);
-    let own = own.iter().filter_map(|v| v.def.defaults.prefix.as_ref().map(ToString::to_string));
-    let tags = doc.devices().values().filter_map(|d| ecad_model::naming::tag::parse(d.tag()?).map(|(p, _)| p));
-    let letters: BTreeSet<TagPrefix> = symbols.chain(own).chain(tags).filter_map(|p| TagPrefix::typed(&p)).collect();
-    let typed = &doc.settings().letter_words;
-    let all: BTreeSet<&TagPrefix> = letters.iter().chain(typed.keys()).collect();
-    all.into_iter().map(|l| (l.to_string(), typed.get(l).map(ToString::to_string))).collect()
+    table(doc).into_iter().map(|(p, l)| (p, l.words)).collect()
 }

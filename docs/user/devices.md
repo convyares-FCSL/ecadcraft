@@ -498,15 +498,17 @@ Typed: `numbering {"provisional":true}` (answers `provisional`, `padding` and `c
 
 ### Tag settings
 
-**Settings ▸ Text and tags**: **Digits in a tag**, **Capitals in tags** (Upper case or As typed), **Leading -
-on tags**, and each symbol's **Tag letters**, with an example of how `k5` is written. Typed:
+**Settings ▸ Text and tags ▸ How tags are written**: **Digits in a tag**, with an example of how `k5` is written, **Capitals in
+tags** (Upper case or As typed) and **Leading - on tags**. **The letter of each symbol** is under **More**. Typed:
 `tagsettings {"padding":3,"prefixes":{"coil":"KA"}}` (`null` for a symbol goes back to its
 built-in prefix; `tagsettings {}` lists them). A busbar and a cable have no symbol: their prefixes (built-in
 `WB` and `W`) are the keys `busbar` and `cable` (`tagsettings {"prefixes":{"busbar":"WS","cable":"WC"}}`).
 
-**What a type letter stands for**, under the prefixes, lists every letter of the project's symbols and tags, each with a box for
-your own words: `K`, Contactors and relays. The Device browser heads its groups by type with them; blank, it says the types of the
-devices under the letter. The words are the project's, up to 60 characters. Typed:
+**Tag letters**, on the same page, is a table of every letter of the project's symbols and tags: a box for what it stands for (`K`,
+Contactors and relays), how its tags are numbered, the next tag it gives and how many tags of devices and cables have it. The Device browser heads
+its groups by type with the words; blank, it says the types of the devices under the letter. The words are the project's, up to 60
+characters. The last row adds a letter of your own: type it and what it stands for. The cross at its end takes it off again; where
+tags have the letter it says how many and asks first, and the tags stay. Typed:
 `tagsettings {"letter_words":{"K":"Contactors and relays"}}` (`null` takes them away).
 
 ## Make a device from a drawing

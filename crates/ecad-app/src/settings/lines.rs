@@ -21,7 +21,7 @@ pub enum Own {
     Case,
     /// The letter of each symbol.
     TagLetters,
-    /// What each letter stands for.
+    /// The table of tag letters.
     LetterWords,
     Provisional,
     PageStep,
@@ -90,11 +90,13 @@ pub struct Line {
     pub keys: &'static [&'static str],
     pub own: Option<Own>,
     pub fold: Option<Fold>,
+    /// The part of the page it begins: its heading, and what it is for.
+    part: Option<(&'static str, &'static str)>,
 }
 
 impl Line {
     const fn new(section: Section, name: &'static str, what: &'static str) -> Line {
-        Line { section, name, what, keys: &[], own: None, fold: None }
+        Line { section, name, what, keys: &[], own: None, fold: None, part: None }
     }
 
     const fn own(self, own: Own) -> Line {
@@ -107,6 +109,15 @@ impl Line {
 
     const fn under(self, fold: Fold) -> Line {
         Line { fold: Some(fold), ..self }
+    }
+
+    const fn begins(self, name: &'static str, what: &'static str) -> Line {
+        Line { part: Some((name, what)), ..self }
+    }
+
+    /// The heading of the part of the page it begins, and what the part is for, in the language shown.
+    pub(crate) fn part(&self) -> Option<(&'static str, &'static str)> {
+        self.part.map(|(name, what)| (crate::text::by_id(name), crate::text::by_id(what)))
     }
 
     /// Its name, in the language shown.
@@ -176,26 +187,24 @@ pub const LINES: &[Line] = &[
     Line::new(Section::Sheets, "settings.line.title_block_sizes", "settings.line.title_block_sizes.what").keys(&["page.title_block.top_row", "page.title_block.middle_row", "page.title_block.page_column", "page.title_block.drawing_column", "page.title_block.project_column", "page.title_block.rev_box", "page.title_block.revision_rows"]).under(Fold::Sizes),
     Line::new(Section::Sheets, "settings.line.cover_sizes", "settings.line.cover_sizes.what").keys(&["front.cover.line_height", "front.cover.block_gap", "front.cover.symbol_width", "front.cover.symbol_height", "front.cover.logo_width", "front.cover.block_title", "front.cover.body", "front.cover.column_head", "front.cover.customer"]).under(Fold::Sizes),
     // Text and tags.
-    Line::new(Section::Text, "settings.line.at_symbol", "settings.line.at_symbol.what").keys(&["text.tag.show", "text.point_label.show", "text.description.show", "text.manufacturer_part_no.show", "text.manufacturer.show", "text.device_location.show", "text.function.show", "text.user_1.show", "text.user_2.show", "text.user_3.show", "text.user_4.show", "text.user_5.show"]),
-    Line::new(Section::Text, "properties.texts", "settings.line.texts.what").own(Own::TextTable).keys(&["text.font", "text.continuation_name.show", "text.reference.show", "text.continuation_caption.show", "text.location.show", "text.wire_label.show", "text.table_header.show", "text.channel_number.show", "text.cable_length.show"]),
-    Line::new(Section::Text, "defaults.text.tag.form", "settings.line.tag_form.what").keys(&["text.tag.form"]),
-    Line::new(Section::Text, "settings.line.run_tags", "settings.line.run_tags.what").keys(&["text.tag.show.strip", "text.tag.show.plc"]),
-    Line::new(Section::Text, "registry.label.place_of_the_coil_or_contacts", "settings.line.coil_place.what").keys(&["text.place.side"]),
-    Line::new(Section::Text, "defaults.text.offset", "settings.line.text_offset.what").keys(&["text.offset"]),
+    Line::new(Section::Text, "properties.texts", "settings.line.texts.what").own(Own::TextTable).keys(&["text.font", "text.tag.show", "text.point_label.show", "text.description.show", "text.manufacturer_part_no.show", "text.manufacturer.show", "text.device_location.show", "text.function.show", "text.user_1.show", "text.user_2.show", "text.user_3.show", "text.user_4.show", "text.user_5.show", "text.tag.show.strip", "text.tag.show.plc", "text.continuation_name.show", "text.reference.show", "text.continuation_caption.show", "text.location.show", "text.wire_label.show", "text.table_header.show", "text.channel_number.show", "text.cable_length.show"]),
+    Line::new(Section::Text, "settings.line.tag_letters", "settings.line.letter_words.what").own(Own::LetterWords),
+    Line::new(Section::Text, "defaults.text.tag.form", "settings.line.tag_form.what").keys(&["text.tag.form"]).begins("settings.part.tags", "settings.part.tags.what"),
     Line::new(Section::Text, "settings.line.tag_digits", "settings.line.tag_digits.what").own(Own::Digits).keys(&["tags.padding"]),
     Line::new(Section::Text, "settings.sheets.leading_on_tags", "settings.line.tag_dash.what").own(Own::Dash).keys(&["tags.dash"]),
     Line::new(Section::Text, "settings.line.tag_case", "settings.line.tag_case.what").own(Own::Case).keys(&["tags.case"]),
     Line::new(Section::Text, "settings.line.tag_separator", "settings.line.tag_separator.what").keys(&["tags.sub.separator"]),
-    Line::new(Section::Text, "settings.line.tag_letters", "settings.line.tag_letters.what").own(Own::TagLetters),
-    Line::new(Section::Text, "settings.line.letter_words", "settings.line.letter_words.what").own(Own::LetterWords),
     Line::new(Section::Text, "settings.line.provisional", "settings.line.provisional.what").own(Own::Provisional),
-    Line::new(Section::Text, "settings.line.page_step", "settings.line.page_step.what").own(Own::PageStep).keys(&["page.number_step"]),
-    Line::new(Section::Text, "defaults.tags.box_shows", "settings.line.box_shows.what").keys(&["tags.box_shows"]),
-    Line::new(Section::Text, "settings.line.box_look", "settings.line.box_look.what").keys(&["location.style"]),
-    Line::new(Section::Text, "settings.project.text_styles", "settings.line.text_styles.what").own(Own::Catalogue(StyleCatalogue::Text)),
-    Line::new(Section::Text, "settings.line.box_styles", "settings.line.box_styles.what").own(Own::Catalogue(StyleCatalogue::Location)),
+    Line::new(Section::Text, "registry.label.place_of_the_coil_or_contacts", "settings.line.coil_place.what").keys(&["text.place.side"]).under(Fold::More),
+    Line::new(Section::Text, "defaults.text.offset", "settings.line.text_offset.what").keys(&["text.offset"]).under(Fold::More),
+    Line::new(Section::Text, "settings.project.text_styles", "settings.line.text_styles.what").own(Own::Catalogue(StyleCatalogue::Text)).under(Fold::More),
     Line::new(Section::Text, "settings.line.text_spacing", "settings.line.text_spacing.what").keys(&["text.run.align", "text.run.gap", "text.label.gap", "text.line_pitch", "text.wire_clearance", "text.bold_stroke_weight"]).under(Fold::More),
     Line::new(Section::Text, "settings.line.text_style_of", "settings.line.text_style_of.what").keys(&["text.tag.style", "text.point_label.style", "text.description.style", "text.manufacturer_part_no.style", "text.continuation_name.style", "text.reference.style", "text.continuation_caption.style", "text.wire_label.style", "text.cable_text.style", "text.location.style", "text.title_value.style", "text.title_caption.style", "text.title_main.style", "text.grid.style", "text.table.style", "text.table_header.style", "text.free.style", "text.title_page.style", "text.title_rev.style", "text.table_heading.style", "text.cover.style", "text.channel_text.style", "text.address.style", "text.channel_number.style", "text.terminal_text.style", "text.cable_length.style", "text.panel_tag.style"]).under(Fold::More),
+    Line::new(Section::Text, "settings.line.symbol_letters", "settings.line.tag_letters.what").own(Own::TagLetters).under(Fold::More),
+    Line::new(Section::Text, "settings.line.page_step", "settings.line.page_step.what").own(Own::PageStep).keys(&["page.number_step"]).under(Fold::More),
+    Line::new(Section::Text, "defaults.tags.box_shows", "settings.line.box_shows.what").keys(&["tags.box_shows"]).under(Fold::More),
+    Line::new(Section::Text, "settings.line.box_look", "settings.line.box_look.what").keys(&["location.style"]).under(Fold::More),
+    Line::new(Section::Text, "settings.line.box_styles", "settings.line.box_styles.what").own(Own::Catalogue(StyleCatalogue::Location)).under(Fold::More),
     // Wires and cables.
     Line::new(Section::Wires, "commands.actions.number_wires", "settings.line.number_wires.what").own(Own::NumberBy),
     Line::new(Section::Wires, "settings.line.number_drawn", "settings.line.number_drawn.what").keys(&["wiring.number_auto"]),

@@ -25,6 +25,7 @@ use eframe::egui::{self, Rect, pos2, vec2};
 use crate::settings::lines::{self, Fold, Line, Own};
 use crate::settings::sheets::Popout;
 use crate::settings::standards_list::{choice_shown, is_connector_type, source_word, typed_value, value_text};
+use crate::settings::texts::Sample;
 use crate::settings::{Section, connector_types};
 use crate::shell::app::App;
 use crate::shell::bar;
@@ -51,21 +52,24 @@ const TABLE_H: f32 = 460.0;
 
 /// The value of a default as its line shows it.
 #[derive(Debug, Clone, PartialEq)]
-struct Shown {
-    text: String,
+pub(super) struct Shown {
+    pub(super) text: String,
     from: Source,
 }
 
 /// What the pages have read of the project at one change count.
 #[derive(Debug, Default)]
-struct Kept {
-    seen: Option<(u64, u64)>,
+pub(super) struct Kept {
+    pub(super) seen: Option<(u64, u64)>,
     unit: LengthUnit,
     connector_types: Vec<connector_types::OwnType>,
-    user_fields: Vec<(UserFieldNo, String)>,
+    pub(super) user_fields: Vec<(UserFieldNo, String)>,
     values: BTreeMap<&'static str, Shown>,
     /// The styles of a catalogue, id and name.
     styles: BTreeMap<StyleCatalogue, Vec<(String, String)>>,
+    /// The words each text is shown with, from the project, and its tag letters.
+    pub(super) words: Option<crate::settings::texts::Words>,
+    pub(super) letters: Option<Vec<crate::settings::tag_letters::Row>>,
 }
 
 /// The line to show, and the default in it that takes the keyboard.
@@ -78,10 +82,16 @@ pub(crate) struct Go {
 /// The pages' state.
 #[derive(Debug, Default)]
 pub struct PageView {
-    kept: Kept,
+    pub(super) kept: Kept,
+    /// The texts of the table as they print, by their row.
+    pub(super) samples: BTreeMap<String, Sample>,
+    /// Where the row of a table that is gone to was drawn.
+    pub(super) go_row: Option<Rect>,
+    /// The letter being added, and what it stands for.
+    pub(super) new_letter: (String, String),
     /// Registry key → (the value it was typed over, the text). A value changed elsewhere drops the typing.
     edits: BTreeMap<&'static str, (String, String)>,
-    error: Option<(&'static str, String)>,
+    pub(super) error: Option<(&'static str, String)>,
     /// The name being typed for a connector type of one's own.
     naming: Option<String>,
     /// What is unfolded, by its stable id.
@@ -96,7 +106,7 @@ pub struct PageView {
 }
 
 /// What a line asked for this frame.
-enum Do {
+pub(super) enum Do {
     Apply(&'static Entry, String),
     Reset(&'static Entry),
     Chain(&'static str),
@@ -248,7 +258,7 @@ impl PageView {
     }
 
     /// The value of `e`, read once for each state of the project.
-    fn value(&mut self, t: &mut App, e: &'static Entry) -> Option<Shown> {
+    pub(super) fn value(&mut self, t: &mut App, e: &'static Entry) -> Option<Shown> {
         if let Some(v) = self.kept.values.get(e.key) {
             return Some(v.clone());
         }
@@ -302,8 +312,9 @@ impl PageView {
                 let was = self.heights.insert(line.id(), r.rect.height());
                 settled &= was.is_some_and(|h| (h - r.rect.height()).abs() < 0.5);
                 if self.go.is_some_and(|g| g.line == line) {
-                    r.scroll_to_me_animation(Some(egui::Align::Center), egui::style::ScrollAnimation::none());
-                    shown = ui.clip_rect().contains(r.rect.center());
+                    let at = self.go_row.take().unwrap_or(r.rect);
+                    ui.scroll_to_rect_animation(at, Some(egui::Align::Center), egui::style::ScrollAnimation::none());
+                    shown = ui.clip_rect().contains(at.center());
                 }
                 let typing = ui.memory(|m| m.focused()).and_then(|id| ui.ctx().read_response(id)).is_some_and(|f| r.rect.contains_rect(f.rect));
                 if typing {
@@ -341,6 +352,9 @@ impl PageView {
 
     /// One line, over a hairline.
     fn line(&mut self, t: &mut App, ui: &mut egui::Ui, line: &'static Line, todo: &mut Option<Do>) {
+        if let Some((name, what)) = line.part() {
+            group_heading(ui, name, what);
+        }
         let group = line.own.map_or(line.keys.len() > 1, Own::group);
         if let Some(own) = line.own.filter(|o| o.opens()) {
             ui.add_space(space::S);
@@ -374,6 +388,8 @@ impl PageView {
                     self.default(t, ui, line, e, several, todo);
                 }
             }
+            Some(Own::TextTable) => self.texts(t, ui, todo),
+            Some(Own::LetterWords) => self.tag_letters(t, ui),
             Some(Own::StripParts) => crate::settings::strip_defaults::parts(t, ui),
             Some(Own::StripSizes) => crate::settings::strip_defaults::sizes(t, ui),
             Some(Own::PowerGroups) => crate::settings::power_groups::show(t, ui),
@@ -399,12 +415,11 @@ impl PageView {
     fn default(&mut self, t: &mut App, ui: &mut egui::Ui, line: &Line, e: &'static Entry, several: bool, todo: &mut Option<Do>) {
         let Some(Shown { text: current, from }) = self.value(t, e) else { return };
         let on = t.writable() && e.allows(Level::Project);
-        let field = crate::inspector::ticks::user_field(e.key).map(|n| crate::inspector::ticks::user_name(&self.kept.user_fields, n));
-        let own_name = field.unwrap_or_else(|| short_name(crate::text::label(e.label)));
+        let own_name = short_name(crate::text::label(e.label));
         let label = if several { own_name.as_str() } else { line.name() };
         let value = |ui: &mut egui::Ui| {
             let left = ui.cursor().left();
-            self.control(ui, e, &current, label, on, todo);
+            self.control(ui, e, &current, label, on, VALUE_W, todo);
             // The source stands in a column of its own, whatever the value's width.
             let gap = VALUE_W - (ui.cursor().left() - ui.spacing().item_spacing.x - left);
             ui.add_space(gap.max(0.0) + space::S);
@@ -420,11 +435,16 @@ impl PageView {
         }
     }
 
+    /// Whether the default `key` is what the page was opened at.
+    pub(super) fn goes_to(&self, key: &str) -> bool {
+        self.go.is_some_and(|g| g.key == Some(key))
+    }
+
     /// The control of `e`: a choice is picked and a switch flipped, each at once; anything else is typed, and written when it is
     /// left.
-    fn control(&mut self, ui: &mut egui::Ui, e: &'static Entry, current: &str, label: &str, on: bool, todo: &mut Option<Do>) {
+    pub(super) fn control(&mut self, ui: &mut egui::Ui, e: &'static Entry, current: &str, label: &str, on: bool, width: f32, todo: &mut Option<Do>) {
         let id = format!("{VALUE}.{}", e.key);
-        let go = self.go.is_some_and(|g| g.key == Some(e.key));
+        let go = self.goes_to(e.key);
         let r = match e.kind {
             Kind::Choice(words) => {
                 let shown: Vec<&str> = words.iter().map(|w| choice_shown(e, w)).collect();
@@ -433,7 +453,7 @@ impl PageView {
                     .filter(|_| words == TypeColour::WORDS)
                     .and_then(crate::plc::colours::hue_of)
                     .map(|h| ecad_model::palette::wire::WireColors::one(h.shown()));
-                let r = ui.add_enabled_ui(on, |ui| Select::new(&mut at, &shown, label).author_id(&id).swatch(colour).width(VALUE_W).show(ui)).inner;
+                let r = ui.add_enabled_ui(on, |ui| Select::new(&mut at, &shown, label).author_id(&id).swatch(colour).width(width).show(ui)).inner;
                 if r.changed()
                     && let Some(w) = words.get(at)
                 {
@@ -454,7 +474,7 @@ impl PageView {
                 let styles = self.kept.styles.get(&c.catalogue).map(Vec::as_slice).unwrap_or_default();
                 let shown: Vec<&str> = styles.iter().map(|(_, name)| crate::text::label(name)).collect();
                 let mut at = styles.iter().position(|(id, _)| id.eq_ignore_ascii_case(current)).unwrap_or(usize::MAX);
-                let r = ui.add_enabled_ui(on, |ui| Select::new(&mut at, &shown, label).author_id(&id).width(VALUE_W).show(ui)).inner;
+                let r = ui.add_enabled_ui(on, |ui| Select::new(&mut at, &shown, label).author_id(&id).width(width).show(ui)).inner;
                 if r.changed()
                     && let Some((style, _)) = styles.get(at)
                 {
@@ -464,7 +484,7 @@ impl PageView {
             }
             _ if is_connector_type(e) => {
                 let (naming, types) = (&mut self.naming, &self.kept.connector_types);
-                let pick = |ui: &mut egui::Ui| connector_types::pick(ui, &id, label, VALUE_W, types, current, naming);
+                let pick = |ui: &mut egui::Ui| connector_types::pick(ui, &id, label, width, types, current, naming);
                 let (r, picked) = ui.add_enabled_ui(on, pick).inner;
                 if let Some(w) = picked {
                     *todo = Some(Do::Apply(e, w));
@@ -476,7 +496,7 @@ impl PageView {
                 if slot.0 != current {
                     *slot = (current.to_string(), current.to_string());
                 }
-                let r = ui.add_enabled_ui(on, |ui| TextEntry::new(&mut slot.1, label).author_id(&id).width(VALUE_W).show(ui)).inner;
+                let r = ui.add_enabled_ui(on, |ui| TextEntry::new(&mut slot.1, label).author_id(&id).width(width).show(ui)).inner;
                 if r.lost_focus() {
                     if ecad_widgets::keys::take_escape(ui.ctx()) {
                         slot.1.clone_from(&slot.0);
