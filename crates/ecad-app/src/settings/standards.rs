@@ -18,6 +18,7 @@ use ecad_widgets::control::TextEntry;
 use ecad_widgets::table::{Changed, Table, TableEvent};
 use eframe::egui::{self, RichText};
 
+use crate::settings::AuthorId as _;
 use crate::settings::standards_list::{DefaultsSource, source_tone, source_word, value_text};
 use crate::settings::style_catalogues::{self as sc, CatalogueSource, DetailState};
 use crate::shell::app::App;
@@ -718,17 +719,5 @@ fn style_detail_ui(t: &mut App, ui: &mut egui::Ui, writable: bool) {
             Err(e) => Some(e).map(|e| e.to_string()),
         };
         t.settings.standards.style_detail.error = r;
-    }
-}
-
-/// A button's stable id (its author id), chained; the button is named by its own words.
-trait AuthorId {
-    fn with_author_id(self, id: &str) -> Self;
-}
-
-impl AuthorId for egui::Response {
-    fn with_author_id(self, id: &str) -> Self {
-        ecad_widgets::prim::author_id(&self, id);
-        self
     }
 }

@@ -310,7 +310,7 @@ By keyboard: Up and Down move through the list, Enter opens a page.
   wire types in **Wiring**. The symbol sources are in **Library ▸ Symbols**.
 - On **Project**, **People and approval** is folded until it is clicked: nothing in it works yet.
 - **Settings ▸ Keys** lists every key, grouped: name, its key caps, and **Change**, **Add** (a second key) and
-  **Reset**; a key that cannot change says **Fixed**. **Restore this page's defaults**, above the list, gives every key its default again, and
+  **Reset**; a key that cannot change says **Fixed**. **Restore this page's defaults**, in the title row, gives every key its default again, and
   **Undo** beside it takes that back until you change a key or close ECAD. The changes are kept for this computer in `keys.json` in the settings
   folder, which you can edit too.
 - **Settings ▸ Folders and copies** has the number of days a project's [daily copies](recovery.md#daily-copies) are kept

@@ -301,7 +301,8 @@ impl ProjectProps {
         // The stored column list, else the columns as the project draws them.
         let rev_columns =
             v.revision_columns_stored.clone().unwrap_or_else(|| v.revision_columns.iter().map(|c| c.field.as_str()).collect::<Vec<_>>().join(", "));
-        let page_columns = v.revision_page_columns_stored.clone().unwrap_or_else(|| ecad_electrical::releases::revisions::SAME.to_string());
+        // Blank stands for the word that takes the title block's.
+        let page_columns = v.revision_page_columns_stored.clone().filter(|t| t != ecad_electrical::releases::revisions::SAME).unwrap_or_default();
         let mirror = v.contact_mirror;
         let padding = v.tag_padding.to_string();
         let tag_case = v.tag_case;
@@ -441,7 +442,8 @@ impl ProjectProps {
             props(Part::RevisionColumns, columns.map(|t| ProjectpropsParams { revision_columns: Some(t), ..Default::default() }));
         }
         if self.page_columns.trim() != self.page_columns_orig.trim() {
-            let columns = revision_columns_typed(&self.page_columns);
+            let same = || Some(ecad_electrical::releases::revisions::SAME.to_string());
+            let columns = revision_columns_typed(&self.page_columns).map(|t| t.or_else(same));
             props(Part::PageColumns, columns.map(|t| ProjectpropsParams { revision_page_columns: Some(t), ..Default::default() }));
         }
         let step = ecad_electrical::fields::page_number_step(&self.step).map_err(AppError::from);
@@ -774,18 +776,20 @@ impl ProjectProps {
                 &mut self.rev_columns,
                 tr!("inspector.page.title_block"),
                 tr!("settings.sheets.field_header_width_e_g_rev"),
+                "",
                 "ecad.project.props.revision_columns",
             ),
             (
                 &mut self.page_columns,
                 tr!("settings.sheets.page_columns"),
-                tr!("settings.sheets.page_columns_hint"),
+                tr!("settings.sheets.revisions_page_columns_hint"),
+                tr!("settings.sheets.as_the_title_block"),
                 "ecad.project.props.revision_page_columns",
             ),
         ];
-        for (text, name, hint, id) in fields {
+        for (text, name, hint, blank, id) in fields {
             prim::body(ui, name, true);
-            TextEntry::new(text, name).author_id(id).width(FIELD_W).show(ui).on_hover_text(hint);
+            TextEntry::new(text, name).author_id(id).placeholder(blank).width(FIELD_W).show(ui).on_hover_text(hint);
             let t = text.trim();
             if !t.is_empty()
                 && t != ecad_electrical::releases::revisions::SAME

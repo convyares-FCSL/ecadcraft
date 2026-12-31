@@ -530,20 +530,27 @@ pub fn show(t: &mut App, ui: &mut egui::Ui) {
 fn restore_button(t: &mut App, ui: &mut egui::Ui, head: Rect) -> f32 {
     let right = head.right() - space::XL;
     let sec = t.settings.section;
-    if !t.project_open() || restore::of(sec).is_none() {
+    // The keys are this computer's: they need no project, and there is nothing to restore until one is changed.
+    let keys = sec == Section::Keys;
+    if !keys && (!t.project_open() || restore::of(sec).is_none()) {
         return right;
     }
-    let on = t.writable();
+    let on = if keys { crate::shell::keymap::with(crate::shell::keymap::Keymap::is_any_changed) } else { t.writable() };
     let layout = egui::Layout::right_to_left(egui::Align::Center);
     let at = Rect::from_min_max(pos2(head.center().x, head.top()), pos2(right, head.bottom()));
     let r = ui
         .scope_builder(egui::UiBuilder::new().max_rect(at).layout(layout), |ui| {
-            ui.add_enabled(on, ecad_widgets::prim::Button::new(tr!("settings.keys.restore_page")).small())
+            let button = ecad_widgets::prim::Button::new(tr!("settings.keys.restore_page")).small();
+            if keys && !on { ui.add(button.disabled(tr!("settings.keys.all_are_defaults"))) } else { ui.add_enabled(on, button) }
         })
         .inner;
     ecad_widgets::prim::author_id(&r, restore::RESTORE);
     let left = r.rect.left() - space::L;
-    if r.on_hover_text(tr!("settings.restore.hover")).clicked() {
+    if keys {
+        if on && r.clicked() {
+            later::restore_all(ui.ctx());
+        }
+    } else if r.on_hover_text(tr!("settings.restore.hover")).clicked() {
         t.ask_restore(sec);
     }
     left
@@ -743,4 +750,16 @@ pub(crate) fn row<R>(ui: &mut egui::Ui, label: &str, add: impl FnOnce(&mut egui:
         add(ui)
     })
     .inner
+}
+
+/// A button's stable id (its author id), chained; the button is named by its own words.
+pub(crate) trait AuthorId {
+    fn with_author_id(self, id: &str) -> Self;
+}
+
+impl AuthorId for egui::Response {
+    fn with_author_id(self, id: &str) -> Self {
+        ecad_widgets::prim::author_id(&self, id);
+        self
+    }
 }

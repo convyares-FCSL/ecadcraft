@@ -102,8 +102,8 @@ issued state removes the marker; filling in the next revision's fields or changi
 says why under the field and is not written. A custom field then has an input in the pending row.
 
 **Revisions page columns** gives the revisions page a column set of its own, written the same way, so the page can
-list more than the title block's band (`rev, date, description, validated:Validated, verified:Verified`). `same`
-(the default) uses the title block's columns.
+list more than the title block's band (`rev, date, description, validated:Validated, verified:Verified`). Left
+empty (the default), it has the title block's columns; typed, that is `same`.
 
 Typed: `projectprops {"revision_pending":"draft"}`,
 `projectprops {"revision_columns":"rev, date, ecr:ECR, description, drawn"}`,

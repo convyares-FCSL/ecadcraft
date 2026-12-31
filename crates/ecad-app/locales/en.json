@@ -5285,7 +5285,6 @@
   "settings.sheets.open_f_in_the_file_manager": "Open {f} in the file manager",
   "settings.sheets.other_properties": "OTHER PROPERTIES",
   "settings.sheets.page_columns": "Revisions page columns",
-  "settings.sheets.page_columns_hint": "The revisions page's own columns, written as the title block's; same uses the title block's.",
   "settings.sheets.portrait": "Portrait",
   "settings.sheets.provisional_tags_until_finalise": "Provisional tags until Finalise",
   "settings.sheets.read_only": "Read-only",

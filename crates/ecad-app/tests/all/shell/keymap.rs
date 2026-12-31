@@ -163,7 +163,7 @@ fn child_restores_every_key() {
     h.state_mut().open_settings(ecad_app::settings::Section::Keys);
     h.run_steps(4);
     let in_file = || Keymap::from_text(&std::fs::read_to_string(tmp.path().join(keymap::FILE_NAME)).unwrap()).0;
-    h.get_by_id("ecad.settings.keys.restore").click();
+    h.get_by_id(ecad_app::settings::restore::RESTORE).click();
     h.run_steps(4);
     assert_eq!((keymap::with(Keymap::clone), in_file()), (Keymap::default(), Keymap::default()));
     for theme in ecad_widgets::Theme::all() {

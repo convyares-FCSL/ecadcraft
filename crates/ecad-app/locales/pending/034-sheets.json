@@ -1,0 +1,17 @@
+{
+  "en": {
+    "settings.blank.space": "A space",
+    "settings.sheets.as_the_title_block": "As the title block's",
+    "settings.sheets.revisions_page_columns_hint": "The revisions page's own columns, written as the title block's. Left empty, the page has the title block's columns."
+  },
+  "fr": {
+    "settings.blank.space": "Une espace",
+    "settings.sheets.as_the_title_block": "Comme dans le cartouche",
+    "settings.sheets.revisions_page_columns_hint": "Les colonnes propres à la page des révisions, écrites comme celles du cartouche. Vide, la page a les colonnes du cartouche."
+  },
+  "de": {
+    "settings.blank.space": "Ein Leerzeichen",
+    "settings.sheets.as_the_title_block": "Wie im Schriftfeld",
+    "settings.sheets.revisions_page_columns_hint": "Die eigenen Spalten der Revisionsseite, geschrieben wie die des Schriftfelds. Leer hat die Seite die Spalten des Schriftfelds."
+  }
+}

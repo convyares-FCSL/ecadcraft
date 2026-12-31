@@ -23,7 +23,7 @@ use eframe::egui::{self, Rect, pos2, vec2};
 
 use crate::settings::lines::{self, Fold, Line, Own};
 use crate::settings::sheets::Popout;
-use crate::settings::standards_list::{choice_shown, is_connector_type, source_word, typed_value, value_text};
+use crate::settings::standards_list::{blank_of, box_text, choice_shown, is_connector_type, source_word, typed_value, value_text};
 use crate::settings::{Section, connector_types};
 use crate::shell::app::App;
 use crate::shell::bar;
@@ -469,11 +469,13 @@ impl PageView {
                 r
             }
             _ => {
-                let slot = self.edits.entry(e.key).or_insert_with(|| (current.to_string(), current.to_string()));
+                let current = box_text(e.key, current);
+                let slot = self.edits.entry(e.key).or_insert_with(|| (current.clone(), current.clone()));
                 if slot.0 != current {
-                    *slot = (current.to_string(), current.to_string());
+                    *slot = (current.clone(), current.clone());
                 }
-                let r = ui.add_enabled_ui(on, |ui| TextEntry::new(&mut slot.1, label).author_id(&id).width(VALUE_W).show(ui)).inner;
+                let hint = blank_of(e.key).map_or("", |b| b.words);
+                let r = ui.add_enabled_ui(on, |ui| TextEntry::new(&mut slot.1, label).author_id(&id).placeholder(hint).width(VALUE_W).show(ui)).inner;
                 if r.lost_focus() {
                     if ecad_widgets::keys::take_escape(ui.ctx()) {
                         slot.1.clone_from(&slot.0);

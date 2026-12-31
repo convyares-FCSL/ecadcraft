@@ -5250,7 +5250,6 @@
   "settings.sheets.open_f_in_the_file_manager": "{f} im Dateimanager öffnen",
   "settings.sheets.other_properties": "WEITERE EIGENSCHAFTEN",
   "settings.sheets.page_columns": "Spalten der Revisionsseite",
-  "settings.sheets.page_columns_hint": "Die eigenen Spalten der Revisionsseite, geschrieben wie die des Schriftfelds; same übernimmt die des Schriftfelds.",
   "settings.sheets.portrait": "Hochformat",
   "settings.sheets.provisional_tags_until_finalise": "Vorläufige Kennzeichen bis zum Abschließen",
   "settings.sheets.read_only": "Schreibgeschützt",

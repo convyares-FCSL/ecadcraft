@@ -1,3 +1,4 @@
+mod blanks;
 pub(crate) mod catalogs;
 pub(crate) mod checks;
 mod choices;

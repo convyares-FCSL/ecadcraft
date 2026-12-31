@@ -30,7 +30,8 @@ use ecad_widgets::prim::Tone;
 use ecad_widgets::table::{Cell, Changed, Column, ColumnId, TableSource, Width};
 use eframe::egui::{self, RichText};
 
-use crate::settings::standards_list::{source_tone, source_word};
+use crate::settings::AuthorId as _;
+use crate::settings::standards_list::{blank_of, box_stored, box_text, source_tone, source_word};
 use crate::wires::colour;
 
 /// How wide a field's name is before it wraps.
@@ -365,7 +366,8 @@ pub(crate) fn show_detail(
         && st.edit.trim() != f.current
         && !st.edit.trim().is_empty()
     {
-        let line = consequence(cat, d, field, &f.current, st.edit.trim());
+        let words = |v: &str| blank_of(f.key).filter(|_| box_text(f.key, v).is_empty()).map_or_else(|| v.to_string(), |b| b.words.to_string());
+        let line = consequence(cat, d, field, &words(&f.current), &words(st.edit.trim()));
         let r = ui.label(RichText::new(line).small());
         ecad_widgets::prim::author_id(&r, CONSEQUENCE);
     }
@@ -450,8 +452,13 @@ pub(crate) fn show_detail(
             } else {
                 ui.horizontal(|ui| {
                     crate::shell::web::beside(ui, &name, f.key, &f.current, |ui, _| {
-                        let entry = TextEntry::new(&mut text, crate::text::label(f.label)).author_id(&name).id(own).width(FIELD_WIDTH);
-                        ui.add_enabled_ui(writable, |ui| entry.show(ui)).inner
+                        let hint = blank_of(f.key).map_or("", |b| b.words);
+                        let mut shown = box_text(f.key, &text);
+                        let entry =
+                            TextEntry::new(&mut shown, crate::text::label(f.label)).author_id(&name).id(own).placeholder(hint).width(FIELD_WIDTH);
+                        let r = ui.add_enabled_ui(writable, |ui| entry.show(ui)).inner;
+                        text = box_stored(f.key, &shown);
+                        r
                     })
                 })
                 .inner
@@ -604,16 +611,4 @@ pub fn tone(s: Source) -> Tone {
 /// The words of a field's source.
 pub fn word(s: Source) -> &'static str {
     source_word(s)
-}
-
-/// A button's stable id (its author id), chained; the button is named by its own words.
-trait AuthorId {
-    fn with_author_id(self, id: &str) -> Self;
-}
-
-impl AuthorId for egui::Response {
-    fn with_author_id(self, id: &str) -> Self {
-        ecad_widgets::prim::author_id(&self, id);
-        self
-    }
 }
