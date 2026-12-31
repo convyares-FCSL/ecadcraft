@@ -760,7 +760,7 @@ fn a_program_that_runs_ahead_of_a_circuit_that_lags_is_told() {
     let mut rig = Rig::whole(Theme::DARK);
     rig.cycles(20, 1.0);
     rig.s.lag(Duration::ZERO);
-    assert!(rig.says("this computer can't keep up") && rig.says("The program runs ahead of the circuit  9 of 9 channels"));
+    assert!(rig.says("this computer can't keep up") && rig.says("The program runs ahead of the circuit  11 of 11 channels"));
     // One that is slower still is not ahead.
     rig.cycles(60, 0.0);
     rig.s.lag(Duration::ZERO);
