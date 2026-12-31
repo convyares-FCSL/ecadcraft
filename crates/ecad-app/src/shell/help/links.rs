@@ -135,7 +135,6 @@ mod tests {
     const TYPED: &[&str] = &[
         "panels",
         "properties",
-        "styles",
         "images",
         "background-drawing",
         "library",

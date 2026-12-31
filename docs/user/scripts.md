@@ -89,6 +89,50 @@ setstyle {"catalogue": "page", "id": "panel", "fields": {"scale": "1:5"}}
 - `deletepage` does not take a panel layout page: that goes with its enclosure, `deleteenclosure {"location": "+CP1"}`.
 - `showtext` with a `page` is for that page only. `setstyle` with the catalogue `page` changes a page type: here the scale of a new panel layout page.
 
+## Styles and texts
+
+- `styles {"catalogue": "text"}` lists a table of styles. The catalogues are `text`, `wire`, `cable`, `gland`, `location`, `page`, `frame`,
+  `heattransfer` and the others a refusal names.
+- `setstyle {"catalogue": "text", "id": "tag", "fields": {"colour": "RD", "height": 3}}` changes one;
+  `setstyle {"catalogue": "text", "new": true, "name": "Tag large", "copy_of": "tag", "fields": {"height": 5}}` makes one.
+- `deletestyle {"catalogue": "text", "name": "Tag large", "replace_with": "tag"}`, `promote {"catalogue": "text", "name": "Tag large"}`.
+- `textstyle {}` has the font, what draws it and every kind. `textstyle {"kind": "tag", "height": 3, "weight": "regular"}`,
+  `textstyle {"font": "Arial"}`, `textstyle {"kind": "wire_label", "height": null}` (back to not chosen). A tag on a panel layout or a PLC sheet is the
+  kind `panel_tag`.
+- `projectprops`, `pageprops` and `setprop` refuse keys that start with `text.`: text goes through `textstyle`, `showtext` and `setdefault`.
+- `projectprops {"tag_dash": false}`, `projectprops {"tag_case": "typed"}`.
+
+**Show and hide**
+
+- `showtext {"kind": "tag", "show": "no"}` is for the project; `page`, `device`, `representation` or `wire` with an ID is narrower. `"show": "first"` is
+  once for each run (tags only), `"show": null` inherits.
+- The kinds beside a symbol are `tag`, `description`, `reference`, `manufacturer`, `manufacturer_part_no`, `device_location`, `function`, `user_1` to
+  `user_5` and `point_label`. The location and the function also take `"show": "differs"`. `channel_number` is a PLC channel's.
+- At one symbol: `setdefault {"key": "text.tag.form", "level": "object", "representation": "<id>", "value": "full"}`, and `"key": "text.offset"`.
+- `hiddentext {}` turns the dimmed view on and off. `pagetexts {}` lists every text ECAD writes on the page, hidden ones too, and marks a placed one
+  `moved`.
+
+**Place a text**
+
+- `textplace {"representation": "<id>", "kind": "tag", "anchor": "ne"}`. The anchors are `n`, `ne`, `e`, `se`, `s`, `sw`, `w` and `nw`, of the symbol as
+  it was drawn.
+- `textplace {"representation": "<id>", "at": [130, 170], "justify": "lt"}` puts it at a point of the page; `"rotation": 90` has it read upwards;
+  `"reset": true` puts it back.
+- `textplace {"representation": "<id>", "kind": "point_label", "connection_point": "<id>", "shown": false}` hides a label, and `"kind": "rating"` a rating.
+- `aligntags {"first": {"representation": "<id>"}, "others": [{"representation": "<id>"}], "way": "height"}`, with the line's drawing for a wire's number
+  and the symbol for a tag.
+
+**Wire types**
+
+- `styles {"catalogue": "wire"}`, `setstyle {"catalogue": "wire", "id": "panel", "fields": {"insulation": "pvc"}}`. `insulation` is `pvc`, `xlpe`, `epr`,
+  `rubber`, `silicone`, `ptfe` or `lszh`; a cable type's core colours are `harmonised`, `numbered`, `din47100` or `icea_k2`.
+- A size, with its ferrule:
+  `wiresize {"wire_type": "Panel wire", "size": "0.5", "amps": 5, "ferrule": {"manufacturer_part_no": "FE-05"}}`. What is left out stays, `null` clears
+  it, and `"remove": true` takes the size out.
+- `wiretype {"wire": "<id>", "value": "Signal"}`, `wiretype {"net": "<id of a wire on the net>", "value": null}`.
+- A wire on no list: `wiretype {"wire": "<id>", "value": "custom"}`, `customtype {"wire": "<id>", "fields": {"size": "2.5", "colours": "BU"}}`,
+  `customtype {"wire": "<id>", "save_as": "Control 2.5"}`.
+
 ## Devices
 
 **Place a device**
@@ -603,6 +647,12 @@ column becomes is in [Importing a list](../design/lists.md).
 | `terminal_block.rule.end_stops` | Place by rule, end stops | `yes`, `no` |
 | `strippage.cable_box`, `strippage.core_colours`, `strippage.end_devices` | What a strip page shows | `yes`, `no` |
 | `text.tag.form` | Tag at a symbol | `tag`, `full` |
+| `text.tag.show`, `text.description.show`, `text.reference.show`, `text.manufacturer_part_no.show`, `text.manufacturer.show` | Shown: the tag, the description, the place of the coil, the Manufacturer Part No, the manufacturer | `yes`, `no` |
+| `text.user_1.show` to `text.user_5.show` | Shown: the user fields of the device, connector or PLC slot | `yes`, `no` |
+| `text.place.side` | Place of the coil | `under` the description, or `across`, on the other side |
+| `text.offset` | How far the texts stand off a symbol | a length, 0 to 50 mm |
+| `text.line_pitch` | From one line to the next | in heights of the text |
+| `symbol.coil.prefix` | The letter of a kind of device, here a coil | `Q` |
 | `text.device_location.show`, `text.function.show` | Shown at a symbol: location, function | `differs`, `yes`, `no` |
 | `tags.box_shows` | Location boxes show | `tag` |
 | `print.contact_table_rows` | Contacts listed | `used` |
