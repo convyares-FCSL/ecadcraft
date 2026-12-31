@@ -39,8 +39,8 @@ on, ask in Discussions › Proposals first.
 | **0.3.2** | **Quicker to draw:** symbols join in line, one small card for every tool, Draw's ribbon and side panels |
 | **0.3.3** | **Lists you can work in:** everything changed where it is listed; wire types and potentials set apart |
 | **0.3.4** | **Settings, Help and first impressions** |
-| **0.3.5** | **The electrical code in its layers:** the largest crate divided by what each part is for. Nothing new on screen |
 | **0.4.0** | **Simulation and the PLC:** run a circuit, watch and force, test scripts, and the link to a real PLC over ADS and OPC UA |
+| **0.4.1** | **The electrical code in its layers:** the largest crate divided by what each part is for. Nothing new on screen |
 | **0.5.0** | **Libraries:** the `.ecadlib` file and its manager, the ISO library, and every symbol and default gone through |
 | 0.5.1 | Parts and their data: choose a part and the rest fills in |
 | 0.5.2 | **The US way** (symbols, sheets, ladder pages, inches), and the Standard Company library |
@@ -451,7 +451,7 @@ What someone meets in the first ten minutes, and the settings everyone gets lost
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
-| TOOL-51 W | **`ecad-electrical` untangled, the first four steps of seven,** before the library is built on it. A written plan first: which modules stand on which, what becomes a crate of its own, and a check that keeps it so. Nothing changes for the person using it | The plan is written ([how](design/electrical-modules.md)): six layers, one new crate, seven steps. Steps 1 to 4 are built: `cargo xtask layers` refuses a new use of a later layer inside the crate and lists the pairs of files that still have one, 162 of 264; what a finding is, the report tables, how input is read, and what the library needs of slots, pins, cable cores and styles have files of their own. The crate `ecad-library` is agreed. Steps 5 to 7 are 0.3.5 | Audit |
+| TOOL-51 W | **`ecad-electrical` untangled, the first four steps of seven,** before the library is built on it. A written plan first: which modules stand on which, what becomes a crate of its own, and a check that keeps it so. Nothing changes for the person using it | The plan is written ([how](design/electrical-modules.md)): six layers, one new crate, seven steps. Steps 1 to 4 are built: `cargo xtask layers` refuses a new use of a later layer inside the crate and lists the pairs of files that still have one, 162 of 264; what a finding is, the report tables, how input is read, and what the library needs of slots, pins, cable cores and styles have files of their own. The crate `ecad-library` is agreed. Steps 5 to 7 are 0.4.1 | Audit |
 | TOOL-66 W | **Your own fields written once.** "Own field 3 of a wire" is one rule for every kind of thing, with one column that every list, report and title block uses, so that a new kind of thing or a sixth field is one change in one place. A check keeps it so. Nothing changes on screen or in the file | Built | Owner |
 | TOOL-63 | The first start of the day on Windows, timed, and mended if it is slow | Not timed. The program file is large, and a virus scanner may read all of it before the program begins; the start-up marks count from `main`, so the time before it is taken from outside | Building TOOL-43 |
 | TOOL-65 W | The test of the projects with no file on Home holds whatever the load on the computer | Built: the program could open the wrong project. It went by the time of the journal's file, which is when the disk took the change, up to 5 s after it was made; it goes by the time of the last change now, on Home too | Building UI-42 |
@@ -480,21 +480,6 @@ and no numbered release waits for it.
 | TOOL-8 | **The website** put on the web: who it is for, what it does not do, how it differs from other free tools, how AI is used and checked, with a film that shows only what the program has | A first draft, five pages, is written and not on the web | Owner |
 | TOOL-37 | **Three short videos:** a first circuit, a cable and a strip, issuing the PDF. Made once the screens of 0.3.4 stand | None | Owner |
 | TOOL-17 | Three outside people draw a page before the first public release | Not done | Owner |
-
-## Release 0.3.5: the electrical code in its layers
-
-`ecad-electrical` is the largest part of the program, and simulation, libraries and plugins all stand on it. This release finishes its
-division ([plan](design/electrical-modules.md)): what a thing is, then the rules, then the sheets, the checks and the commands, each using only
-what comes before it. Nothing changes for the person using it, and no new feature goes in beside it.
-
-**In this order:** the fresh look (TOOL-68), as it may change the plan; the moves (TOOL-67); the new crate last (TOOL-69), as it changes paths
-all over the program, and at a moment agreed with the simulation's branch.
-
-| # | What you get | Today | From |
-| --- | --- | --- | --- |
-| TOOL-68 | **Is the division the right one?** A fresh look at the layers before the rest is moved, most of all at Drawing (47,000 lines): which parts are subjects of their own, what each should offer the others, and which of the ties between them are real, as the size of a wire is with what feeds it. The plan is changed where it should be | The plan went by which file uses which. 88 files of Drawing would still all reach each other at its end | Owner |
-| TOOL-67 | **`ecad-electrical` untangled, steps 5 and 6:** commands apart from rules, then Drawing, Sheets and Checks apart from each other, a feature at a time. The list of what is still allowed is empty at the end, and goes | Steps 1 to 4 are built (TOOL-51); 162 pairs of files still use a later layer | Audit |
-| TOOL-69 | **`ecad-library`, a crate of its own** (step 7) for what a project draws with and starts from, so that the library file can be built on it | A layer inside `ecad-electrical` | Audit |
 
 ## Release 0.4.0: simulation and the PLC
 
@@ -547,6 +532,22 @@ person has not approved by name for tests, and no address or login goes in the p
 | PAN-46 | The SolidCraft plugin's loose ends: **Export** stops and names a part given as rail, trunking or fitted plate that has no body; a cabinet that does not face the front is said so in words; **Make box** makes fitted plates too; a gland plate is found by **Auto locate** | An export without them says nothing or draws them wrong; the rest is done by hand | Building the 3D link |
 | PAN-47 | The SolidCraft plugin tried by a list of steps one person can go through: before a release of ours, and when SolidCraft changes something big or breaks the plugin's interface. Its README says which version it was last tried with | Tried on 0.74; 0.75 only on Linux, and 0.76 is out | Building the 3D link |
 | PAN-49 | The 3D link says what happened: a first **Export** never says that views are as before; a device moved only in 3D is not listed as moved on both sides at the first **Update from 3D**; a group's row in **Devices** shows the location its parts were given | Each says something else, though what is stored is right | Trying the 3D link |
+
+## Release 0.4.1: the electrical code in its layers
+
+`ecad-electrical` is the largest part of the program, and simulation, libraries and plugins all stand on it. This release finishes its
+division ([plan](design/electrical-modules.md)): what a thing is, then the rules, then the sheets, the checks and the commands, each using only
+what comes before it. Nothing changes for the person using it. It starts once 0.4.0 and the open branches are in,
+and no new feature goes in beside it.
+
+**In this order:** the fresh look (TOOL-68), as it may change the plan; the moves (TOOL-67); the new crate last (TOOL-69), as it changes paths
+all over the program.
+
+| # | What you get | Today | From |
+| --- | --- | --- | --- |
+| TOOL-68 | **Is the division the right one?** A fresh look at the layers before the rest is moved, most of all at Drawing (47,000 lines): which parts are subjects of their own, what each should offer the others, and which of the ties between them are real, as the size of a wire is with what feeds it. The plan is changed where it should be | The plan went by which file uses which. 88 files of Drawing would still all reach each other at its end | Owner |
+| TOOL-67 | **`ecad-electrical` untangled, steps 5 and 6:** commands apart from rules, then Drawing, Sheets and Checks apart from each other, a feature at a time. The list of what is still allowed is empty at the end, and goes | Steps 1 to 4 are built (TOOL-51); 162 pairs of files still use a later layer | Audit |
+| TOOL-69 | **`ecad-library`, a crate of its own** (step 7) for what a project draws with and starts from, so that the library file can be built on it | A layer inside `ecad-electrical` | Audit |
 
 ## Release 0.5.0: library files and symbols
 
