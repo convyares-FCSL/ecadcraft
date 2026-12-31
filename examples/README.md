@@ -14,9 +14,9 @@ a template for real work, and never real or customer material. The sample projec
   relay. Give what is in it to [`simulate`](../docs/agents/commands.md#trying-the-circuit) as `test`.
 - `demo/tests-pump.json`: three tests of the same pump in one file, with the supply they share: started and stopped, the supply
   lost while it runs, and started with its motor breaker off. Give it to `simulate` as `test` too.
-- `demo/tests-plc.json`: seven tests of the demo's PLC: the pump started and stopped by an output in Auto, by hand and in Auto kept apart,
-  the stop button and the overload relay in Auto, the motor breaker off, the pressure and its wire cut, the speed setpoint read back, and the
-  sump level.
+- `demo/tests-plc.json`: eight tests of the demo's PLC: the pump started and stopped by an output in Auto, by hand and in Auto kept apart,
+  the stop button and the overload relay in Auto, the motor breaker off, the pressure and its wire cut, the speed setpoint read back, the
+  sump level, and the start and stop buttons.
 - `script/small-page.txt`: a small page as a [script](../docs/agents/scripts.md) for `ecad-mcp --script`.
 
 ## What it may depend on

@@ -236,49 +236,62 @@
 {"command":"place","params":{"symbol":"continuation","at":[155,185],"name":"0V"}}
 {"command":"wire","params":{"points":[[175,205],[175,185]]}}
 {"command":"wire","params":{"points":[[155,205],[155,185]]}}
-// What comes back: the contactor, the motor breaker, the selector, and the sensor on the page Field.
-{"command":"place","params":{"symbol":"plcdi","at":[340,125],"node":"-N11","slot_number":2},"as":"di"}
-{"command":"setprop","params":{"device":"-N11S02","key":"plc.channels","value":"4"}}
-{"command":"plcterminals","params":{"slot":"-N11S02","rows":"1;signal;0\n2;signal;1\n3;signal;2\n4;signal;3\nM;common;0-3\nL+;supply in;0-3;24V"}}
-{"command":"place","params":{"symbol":"no","at":[235,205],"tag":"K01"}}
-{"command":"place","params":{"symbol":"no","at":[260,205],"tag":"Q11"},"as":"q11aux"}
-{"command":"place","params":{"symbol":"no","at":[285,205],"tag":"S11"},"as":"s3aux"}
+// What comes back: the contactor, the motor breaker, the selector, the sensor on the page Field, and the two buttons. A button works
+// the contactor by its first contact, on the page Control, without the PLC; a second one tells the PLC. That of the stop button is
+// normally closed, as its first is: a broken wire reads like a pressed button. Two channels are spare.
+{"command":"place","params":{"symbol":"plcdi","at":[375,125],"node":"-N11","slot_number":2},"as":"di"}
+{"command":"setprop","params":{"device":"-N11S02","key":"plc.channels","value":"8"}}
+{"command":"plcterminals","params":{"slot":"-N11S02","rows":"1;signal;0\n2;signal;1\n3;signal;2\n4;signal;3\n5;signal;4\n6;signal;5\n7;signal;6\n8;signal;7\nM;common;0-7\nL+;supply in;0-7;24V"}}
+{"command":"place","params":{"symbol":"no","at":[220,205],"tag":"K01"}}
+{"command":"place","params":{"symbol":"no","at":[245,205],"tag":"Q11"},"as":"q11aux"}
+{"command":"place","params":{"symbol":"no","at":[270,205],"tag":"S11"},"as":"s3aux"}
 // They stand as close as the channels: what is said where the breaker and the selector themselves are drawn is not said again.
 {"command":"showtext","params":{"representation":"$q11aux.representation","kind":"description","show":"no"}}
 {"command":"showtext","params":{"representation":"$s3aux.representation","kind":"manufacturer","show":"no"}}
 {"command":"showtext","params":{"representation":"$s3aux.representation","kind":"manufacturer_part_no","show":"no"}}
-{"command":"place","params":{"symbol":"continuation","at":[235,255],"rotation":180,"name":"24V"}}
-{"command":"wire","params":{"points":[[235,255],[235,210]]}}
-{"command":"wire","params":{"points":[[235,225],[260,225],[260,210]]}}
-{"command":"wire","params":{"points":[[260,225],[285,225],[285,210]]}}
-{"command":"place","params":{"symbol":"continuation","at":[310,225],"rotation":180,"name":"24V-20"}}
-{"command":"place","params":{"symbol":"chdi","at":[235,145],"device":"-N11S02","channel":0}}
-{"command":"place","params":{"symbol":"chdi","at":[260,145],"device":"-N11S02","channel":1}}
-{"command":"place","params":{"symbol":"chdi","at":[285,145],"device":"-N11S02","channel":2}}
-{"command":"wire","params":{"points":[[235,200],[235,150]],"potential":"24V"}}
-{"command":"wire","params":{"points":[[260,200],[260,150]],"potential":"24V"}}
-{"command":"wire","params":{"points":[[285,200],[285,150]],"potential":"24V"}}
+{"command":"place","params":{"symbol":"continuation","at":[220,255],"rotation":180,"name":"24V"}}
+{"command":"wire","params":{"points":[[220,255],[220,210]]}}
+{"command":"wire","params":{"points":[[220,225],[245,225],[245,210]]}}
+{"command":"wire","params":{"points":[[245,225],[270,225],[270,210]]}}
+{"command":"place","params":{"symbol":"continuation","at":[295,225],"rotation":180,"name":"24V-20"}}
+{"command":"place","params":{"symbol":"chdi","at":[220,145],"device":"-N11S02","channel":0}}
+{"command":"place","params":{"symbol":"chdi","at":[245,145],"device":"-N11S02","channel":1}}
+{"command":"place","params":{"symbol":"chdi","at":[270,145],"device":"-N11S02","channel":2}}
+{"command":"wire","params":{"points":[[220,200],[220,150]],"potential":"24V"}}
+{"command":"wire","params":{"points":[[245,200],[245,150]],"potential":"24V"}}
+{"command":"wire","params":{"points":[[270,200],[270,150]],"potential":"24V"}}
 // The arrow has the number of its wire, which is fixed so that it stays.
-{"command":"place","params":{"symbol":"chdi","at":[310,145],"device":"-N11S02","channel":3}}
-{"command":"wire","params":{"points":[[310,225],[310,150]],"potential":"24V"},"as":"level"}
+{"command":"place","params":{"symbol":"chdi","at":[295,145],"device":"-N11S02","channel":3}}
+{"command":"wire","params":{"points":[[295,225],[295,150]],"potential":"24V"},"as":"level"}
 {"command":"wirenumber","params":{"wire":"$level.wire","value":"24V-20"}}
-{"command":"place","params":{"symbol":"continuation","at":[330,170],"rotation":180,"name":"24V"}}
-{"command":"place","params":{"symbol":"continuation","at":[350,170],"rotation":180,"name":"0V"}}
-{"command":"wire","params":{"points":[[330,170],[330,150]]}}
-{"command":"wire","params":{"points":[[350,170],[350,150]]}}
+{"command":"place","params":{"symbol":"no","at":[320,205],"tag":"S02"}}
+{"command":"place","params":{"symbol":"nc","at":[345,205],"tag":"S01"}}
+{"command":"place","params":{"symbol":"continuation","at":[320,255],"rotation":180,"name":"24V"}}
+{"command":"wire","params":{"points":[[320,255],[320,210]]}}
+{"command":"wire","params":{"points":[[320,225],[345,225],[345,210]]}}
+{"command":"place","params":{"symbol":"chdi","at":[320,145],"device":"-N11S02","channel":4}}
+{"command":"place","params":{"symbol":"chdi","at":[345,145],"device":"-N11S02","channel":5}}
+{"command":"wire","params":{"points":[[320,200],[320,150]],"potential":"24V"}}
+{"command":"wire","params":{"points":[[345,200],[345,150]],"potential":"24V"}}
+{"command":"place","params":{"symbol":"continuation","at":[365,170],"rotation":180,"name":"24V"}}
+{"command":"place","params":{"symbol":"continuation","at":[385,170],"rotation":180,"name":"0V"}}
+{"command":"wire","params":{"points":[[365,170],[365,150]]}}
+{"command":"wire","params":{"points":[[385,170],[385,150]]}}
 {"command":"plcchannel","params":{"slot":"-N11S01","channel":0,"text":"Pump on","plc_variable":"GVL_IO.bPumpOn"}}
 {"command":"plcchannel","params":{"slot":"-N11S01","channel":1,"text":"Fault","plc_variable":"GVL_IO.bFaultLamp"}}
 {"command":"plcchannel","params":{"slot":"-N11S02","channel":0,"text":"Pump runs","plc_variable":"GVL_IO.bPumpRuns"}}
 {"command":"plcchannel","params":{"slot":"-N11S02","channel":1,"text":"Motor breaker on","plc_variable":"GVL_IO.bMotorBreakerOn"}}
 {"command":"plcchannel","params":{"slot":"-N11S02","channel":2,"text":"Auto selected","plc_variable":"GVL_IO.bAutoSelected"}}
 {"command":"plcchannel","params":{"slot":"-N11S02","channel":3,"text":"Sump level high","plc_variable":"GVL_IO.bSumpLevelHigh"}}
+{"command":"plcchannel","params":{"slot":"-N11S02","channel":4,"text":"Start pressed","plc_variable":"GVL_IO.bStartPressed"}}
+{"command":"plcchannel","params":{"slot":"-N11S02","channel":5,"text":"Stop not pressed","plc_variable":"GVL_IO.bStopNotPressed"}}
 {"command":"setprop","params":{"device":"-N11","key":"description","value":"PLC"}}
 {"command":"setprop","params":{"device":"$n1.device","key":"description","value":"Controller"}}
 {"command":"partset","params":{"device":"$n1.device","manufacturer":"Generic","manufacturer_part_no":"PLC-CPU"}}
 {"command":"setprop","params":{"device":"-N11S01","key":"description","value":"Digital outputs"}}
 {"command":"partset","params":{"device":"-N11S01","manufacturer":"Generic","manufacturer_part_no":"PLC-DQ4"}}
 {"command":"setprop","params":{"device":"-N11S02","key":"description","value":"Digital inputs"}}
-{"command":"partset","params":{"device":"-N11S02","manufacturer":"Generic","manufacturer_part_no":"PLC-DI4"}}
+{"command":"partset","params":{"device":"-N11S02","manufacturer":"Generic","manufacturer_part_no":"PLC-DI8"}}
 {"command":"setprop","params":{"device":"$k2.device","key":"description","value":"Pump on, from the PLC"}}
 {"command":"setprop","params":{"device":"$k2.device","key":"mirror","value":"below"}}
 {"command":"partset","params":{"device":"$k2.device","manufacturer":"Generic","manufacturer_part_no":"REL-24VDC-1NO"}}

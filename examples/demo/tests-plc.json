@@ -48,13 +48,14 @@
     },
     {
       "test": "Stop and overload stop it in Auto",
-      "notes": "Both are ahead of the PLC. It starts again when the button is let go, because DQ0 is still on: the program has to see to that.",
+      "notes": "Both are ahead of the PLC. It starts again when the button is let go, because DQ0 is still on: the program has to see to that, and DI5 tells it.",
       "steps": [
         { "do": "on", "what": "-S11" },
         { "do": "on", "what": "Q0.0" },
         { "check": "-K01", "is": "on", "within_ms": 300 },
         { "do": "press", "what": "-S01" },
         { "check": "-K01", "is": "off", "within_ms": 200 },
+        { "check": "I0.5", "is": "off", "within_ms": 100, "note": "The PLC sees it" },
         { "do": "let_go", "what": "-S01" },
         { "check": "-K01", "is": "on", "within_ms": 200 },
         { "do": "trip", "what": "-F11" },
@@ -115,6 +116,24 @@
         { "check": "I0.3", "is": "on", "within_ms": 100 },
         { "do": "off", "what": "-B01" },
         { "check": "I0.3", "is": "off", "within_ms": 100 }
+      ]
+    },
+    {
+      "test": "The buttons come to the PLC",
+      "notes": "Each has a second contact for the PLC. In Auto the start button works nothing by itself: DI4 tells the program, which starts the pump. DI5 is on while the stop button is not pressed.",
+      "steps": [
+        { "do": "on", "what": "-S11", "note": "To Auto" },
+        { "check": "I0.4", "is": "off" },
+        { "check": "I0.5", "is": "on", "within_ms": 100 },
+        { "do": "press", "what": "-S02" },
+        { "check": "I0.4", "is": "on", "within_ms": 100 },
+        { "check": "-K01", "is": "off", "for_ms": 500 },
+        { "do": "let_go", "what": "-S02" },
+        { "check": "I0.4", "is": "off", "within_ms": 100 },
+        { "do": "press", "what": "-S01" },
+        { "check": "I0.5", "is": "off", "within_ms": 100 },
+        { "do": "let_go", "what": "-S01" },
+        { "check": "I0.5", "is": "on", "within_ms": 100 }
       ]
     }
   ]

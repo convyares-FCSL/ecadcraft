@@ -34,8 +34,10 @@ pub(super) struct Tally {
     pub(super) named: usize,
     /// Those whose variable the PLC does not have.
     pub(super) missing: usize,
-    /// Those whose variable they can't take, for its type or as it is a constant.
+    /// Those whose variable has a type they can't take.
     pub(super) unfit: usize,
+    /// Those whose variable is a constant.
+    pub(super) constant: usize,
 }
 
 /// The channels beside the names of a PLC.
@@ -62,7 +64,8 @@ impl Listed {
             let stands = names.stands(channel);
             match &stands {
                 Stands::Missing => tally.missing += 1,
-                Stands::DoesNotFit { .. } | Stands::Constant => tally.unfit += 1,
+                Stands::DoesNotFit { .. } => tally.unfit += 1,
+                Stands::Constant => tally.constant += 1,
                 Stands::Matched(_) => {}
                 Stands::Safety | Stands::NotTried | Stands::Off | Stands::NoName | Stands::SameName(_) | Stands::NotChecked => continue,
             }
