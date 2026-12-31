@@ -47,6 +47,34 @@ the read-only developer tools.
 - The keys you changed are in `keys.json` in the settings folder (`%APPDATA%\ECAD` on Windows). It lists only what differs from the default, and an
   empty list takes a key off: `{"format": "ecad-keys/1", "keys": {"search": ["Ctrl+Space", "F9"]}}`.
 
+## Pages
+
+```
+newpage {"title": "Motor control"}
+newpage {"type": "network", "after": "<page id>"}
+newpage {"generated": "contents"}
+newpage {"generated": "plcrack", "folder": "<id>", "number": "800"}
+newpage {"generated": "plcrack", "new_folder": {"name": "PLC", "start": "800"}}
+openpage {"page": "<page id>", "sheet": 2}
+renamepage {"page": "<page id>", "title": "Supply"}
+pageprops {"number": "105", "title": "Supply", "sheet": "A4 portrait"}
+projectprops {"title": "Pump station", "drawing_number": "D-100", "sheet": "A3", "page_number_step": 1}
+projectprops {"props": {"cover.notes": "..."}}
+newfolder {"name": "Schematic"}
+folderprops {"folder": "<folder id>", "start": "100"}
+renumberpages {}
+movepage {"pages": ["<page id>"], "folder": "<folder id>"}
+deletepage {"pages": ["<page id>"]}
+duplicatepage {"page": "<page id>"}
+titleblocks {}
+showtext {"kind": "manufacturer", "show": "no", "page": "<id>"}
+setstyle {"catalogue": "page", "id": "panel", "fields": {"scale": "1:5"}}
+```
+
+- `openpage` records nothing and works with writes off.
+- `deletepage` does not take a panel layout page: that goes with its enclosure, `deleteenclosure {"location": "+CP1"}`.
+- `showtext` with a `page` is for that page only. `setstyle` with the catalogue `page` changes a page type: here the scale of a new panel layout page.
+
 ## Devices
 
 **Place a device**
@@ -566,6 +594,10 @@ column becomes is in [Importing a list](../design/lists.md).
 | `print.contact_table_rows` | Contacts listed | `used` |
 | `print.contact_table_gap` | Contact table below its coil | mm |
 | `print.contact_table_descriptions` | Descriptions in the contact table | `shown`, `hidden` |
+| `print.language` | Drawing language | `english`, `german`, `french` |
+| `print.date_format` | Dates print as | `iso`, `dmy`, `mdy` |
+| `revisions.page.order` | Revisions page lists first | `newest`, `oldest` |
+| `front.cover.structure_tags` | The cover shows: structure tags | `yes`, `no` |
 | `print.draft`, `print.draft_text`, `print.date` | Watermark, its words, Print date | `yes`, `no`; a text |
 | `print.sheets_per_file` | Sheets in one PDF | a number |
 | `print.current_clouds` | Only this revision's clouds | `yes`, `no` |
