@@ -62,20 +62,20 @@ pub struct ByHand {
     pub parts: Parts,
 }
 
-/// A window without a screen, showing the project.
-struct Window {
-    app: App,
+/// A window without a screen.
+pub(crate) struct Window {
+    pub(crate) app: App,
     ctx: egui::Context,
 }
 
 impl Window {
     /// Works out one frame and returns how long it took, in ms.
-    fn frame(&mut self) -> f64 {
+    pub(crate) fn frame(&mut self) -> f64 {
         self.frame_with(|_| ())
     }
 
     /// As [`Window::frame`], with `input` done in it first, as a key or a click is.
-    fn frame_with(&mut self, input: impl FnOnce(&mut App)) -> f64 {
+    pub(crate) fn frame_with(&mut self, input: impl FnOnce(&mut App)) -> f64 {
         let t = Instant::now();
         input(&mut self.app);
         let raw = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1920.0, 1200.0))), ..Default::default() };
@@ -100,8 +100,8 @@ impl Window {
     }
 }
 
-/// The window showing the project at `path`, its lists built.
-fn window(path: &Path, scratch: &Path) -> Result<Window, String> {
+/// The window with no project open.
+pub(crate) fn empty(scratch: &Path) -> Result<Window, String> {
     ecad_engine::install();
     let mut app = App::new(None).map_err(|e| e.to_string())?;
     // As the program does: the lists are built beside the frames.
@@ -110,10 +110,15 @@ fn window(path: &Path, scratch: &Path) -> Result<Window, String> {
     if app.project_open() {
         app.close_project();
     }
-    app.open_project(path_text(path)?).map_err(|e| e.to_string())?;
     let ctx = egui::Context::default();
     ecad_app::shell::runtime::install_headless(&ctx);
-    let mut w = Window { app, ctx };
+    Ok(Window { app, ctx })
+}
+
+/// The window showing the project at `path`, its lists built.
+fn window(path: &Path, scratch: &Path) -> Result<Window, String> {
+    let mut w = empty(scratch)?;
+    w.app.open_project(path_text(path)?).map_err(|e| e.to_string())?;
     let start = Instant::now();
     loop {
         w.frame();

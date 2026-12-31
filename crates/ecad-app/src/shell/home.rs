@@ -104,6 +104,8 @@ pub struct Home {
     pub open: bool,
     /// The New project dialog, while open.
     pub new: Option<NewDraft>,
+    /// What the dialog held when **Create** was pressed, until the project is there.
+    pub(crate) asked: Option<Box<NewDraft>>,
     /// The Rename dialog, while open.
     pub(crate) rename: Option<rename::Draft>,
     /// The picture of the open project's page.
@@ -308,6 +310,13 @@ impl App {
         });
     }
 
+    /// Open New project's dialog again as it was when **Create** was pressed.
+    pub(crate) fn ask_again(&mut self) {
+        if let Some(d) = self.shell.home.asked.take() {
+            self.shell.home.new = Some(NewDraft { focused: false, ..*d });
+        }
+    }
+
     /// Open the project file `path` in place of the open one, which is closed first as **Close** does.
     pub(crate) fn open_in_place(&mut self, path: String) {
         self.shell.home.open = false;
@@ -324,6 +333,7 @@ impl App {
             Do::Create(d) => {
                 let standard = (d.standard == StartStandard::FromProject).then(|| d.standard_from.trim().to_string()).filter(|s| !s.is_empty());
                 self.shell.home.new = None;
+                self.shell.home.asked = Some(d.clone());
                 self.shell.home.open = false;
                 self.files.pending_new = Some(NewProject {
                     name: d.name.trim().to_string(),

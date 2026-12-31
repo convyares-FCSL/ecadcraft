@@ -89,7 +89,7 @@ fn a_letter_s_words_typed_in_settings_head_its_group() {
             h.get(by_id(id)).type_text(typed);
         }
         h.run_steps(2);
-        h.get_by_label("OK").click();
+        h.key_press(eframe::egui::Key::Tab);
         h.run_steps(6);
         assert_eq!(crate::pages::project_panel::head(&mut h), before + 1, "one step");
         assert!(k(&h).starts_with(head), "{}", k(&h));
