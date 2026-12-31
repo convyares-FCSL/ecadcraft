@@ -48,7 +48,8 @@ Some built-in symbols cannot be copied: most terminals, a channel's terminal, th
 
 **Symbols**
 
-- **Find** by name, tag letter or pin. A group's word finds the group, such as `protection` or `sensors`. **Source** shows all, the built-in ones or
+- **Find** by name, tag letter or pin. A group's word finds the group, such as `protection` or `sensors`. Everyday words work too, in any order: `isolator`,
+  `motor breaker`, `normally open contact`. They are English in every language. **Source** shows all, the built-in ones or
   the project's own.
 - **The tree** at the left has the categories, each with the project's own symbols first. A click on a heading folds it.
 - **Properties** has the picked symbol's picture, its connection points and texts, and where it is used in this project.
