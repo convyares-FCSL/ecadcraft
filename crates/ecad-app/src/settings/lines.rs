@@ -38,7 +38,7 @@ pub enum Own {
     PowerGroups,
     /// The way to the lists of the Wiring workspace.
     Wiring,
-    /// A table of styles or types of the standard and the project, which opens from its line.
+    /// A table of styles or types of the standard and the project, which opens from its line, or stands open on a tab with its name.
     Catalogue(StyleCatalogue),
 }
 
@@ -195,6 +195,19 @@ const COVER: &str = "generated.cover";
 const TEXTS: &str = "properties.texts";
 const LETTERS: &str = "settings.line.tag_letters";
 const TAGS: &str = "settings.part.tags";
+/// The tabs of Wires and cables.
+const WIRES: &str = "shell.wire_set.wires";
+const WIRE_NUMBERS: &str = "settings.sheets.wire_numbers";
+const WIRE_LABELS: &str = "registry.label.wire_labels";
+const CABLES: &str = "devices.renumber_dialog.cables";
+const CABLE_TYPES: &str = "generated.cable_types";
+const GLAND_TYPES: &str = "styles.gland.plural";
+/// The tabs of Terminals and connectors.
+const STRIPS: &str = "shell.workspace.strips";
+const STRIP_PARTS: &str = "settings.strip_defaults.strip_parts";
+const STRIP_PAGES: &str = "settings.line.strip_pages";
+const CONNECTORS: &str = "library.browser.connectors";
+const CONNECTOR_TYPES: &str = "connectors.saved.plural";
 
 /// Every line, page by page.
 #[rustfmt::skip]
@@ -237,45 +250,45 @@ pub const LINES: &[Line] = &[
     Line::new(Section::Text, "settings.line.box_look", "settings.line.box_look.what").keys(&["location.style"]).under(Fold::More).tab(TAGS),
     Line::new(Section::Text, "settings.line.box_styles", "settings.line.box_styles.what").own(Own::Catalogue(StyleCatalogue::Location)).under(Fold::More).tab(TAGS),
     // Wires and cables.
-    Line::new(Section::Wires, "commands.actions.number_wires", "settings.line.number_wires.what").own(Own::NumberBy),
-    Line::new(Section::Wires, "settings.line.number_drawn", "settings.line.number_drawn.what").keys(&["wiring.number_auto"]),
-    Line::new(Section::Wires, "settings.line.number_cores", "settings.line.number_cores.what").keys(&["wiring.number_cores"]),
-    Line::new(Section::Wires, "settings.line.number_order", "settings.line.number_order.what").keys(&["wiring.number_order"]),
-    Line::new(Section::Wires, "settings.line.number_digits", "settings.line.number_digits.what").keys(&["wiring.digits"]),
-    Line::new(Section::Wires, "settings.line.label_rule", "settings.line.label_rule.what").own(Own::LabelRule).keys(&["wiring.label_rule"]),
-    Line::new(Section::Wires, "settings.line.label_shows", "settings.line.label_shows.what").keys(&["wiring.label_potential", "wiring.label_size", "wiring.label_colour", "wiring.label_ends"]),
-    Line::new(Section::Wires, "settings.line.label_stands", "settings.line.label_stands.what").keys(&["wiring.label_form", "wiring.label_box"]),
-    Line::new(Section::Wires, "settings.line.label_shortest", "settings.line.label_shortest.what").own(Own::LabelMin).keys(&["wiring.label_min_length"]),
-    Line::new(Section::Wires, "settings.line.label_row", "settings.line.label_row.what").keys(&["wiring.label_row"]),
-    Line::new(Section::Wires, "inspector.page.wire_colours", "settings.line.wire_colours.what").own(Own::Colours).keys(&["wiring.colour_style"]),
-    Line::new(Section::Wires, "registry.label.join_wire_ends", "settings.line.join_ends.what").keys(&["wire.join"]),
-    Line::new(Section::Wires, "settings.line.tee", "settings.line.tee.what").keys(&["wiring.tee_form"]),
-    Line::new(Section::Wires, "defaults.wires.set_spacing", "settings.line.set_spacing.what").keys(&["wire.set_spacing"]),
-    Line::new(Section::Wires, "defaults.wires.cable_line", "settings.line.cable_line.what").keys(&["wiring.cable_line"]),
-    Line::new(Section::Wires, "settings.line.cable_form", "settings.line.cable_form.what").keys(&["wiring.cable_form"]),
-    Line::new(Section::Wires, "settings.line.cable_shows", "settings.line.cable_shows.what").keys(&["wiring.cable_length", "wiring.cable_type", "wiring.cable_core_size"]),
-    Line::new(Section::Wires, "settings.line.drain_name", "settings.line.drain_name.what").keys(&["wiring.cable_drain_label"]),
-    Line::new(Section::Wires, "generated.cable_types", "settings.line.cable_types.what").own(Own::Catalogue(StyleCatalogue::Cable)),
-    Line::new(Section::Wires, "styles.gland.plural", "settings.line.gland_types.what").own(Own::Catalogue(StyleCatalogue::Gland)),
-    Line::new(Section::Wires, "settings.line.potentials", "settings.line.potentials.what").own(Own::Wiring),
-    Line::new(Section::Wires, "settings.line.number_pattern", "settings.line.number_pattern.what").keys(&["wiring.number_pattern"]).under(Fold::More),
-    Line::new(Section::Wires, "settings.line.copy_colour", "settings.line.copy_colour.what").keys(&["wiring.label_copy_colour"]).under(Fold::More),
-    Line::new(Section::Wires, "settings.line.cable_text_shortest", "settings.line.cable_text_shortest.what").keys(&["wire.cable_text.leg_min"]).under(Fold::More),
-    Line::new(Section::Wires, "publish.line_weights", "settings.line.line_weights.what").keys(&["wiring.cable_weight", "wiring.busbar_weight", "wiring.junction_dot"]).under(Fold::More),
+    Line::new(Section::Wires, "inspector.page.wire_colours", "settings.line.wire_colours.what").own(Own::Colours).keys(&["wiring.colour_style"]).tab(WIRES),
+    Line::new(Section::Wires, "registry.label.join_wire_ends", "settings.line.join_ends.what").keys(&["wire.join"]).tab(WIRES),
+    Line::new(Section::Wires, "settings.line.tee", "settings.line.tee.what").keys(&["wiring.tee_form"]).tab(WIRES),
+    Line::new(Section::Wires, "defaults.wires.set_spacing", "settings.line.set_spacing.what").keys(&["wire.set_spacing"]).tab(WIRES),
+    Line::new(Section::Wires, "settings.line.potentials", "settings.line.potentials.what").own(Own::Wiring).tab(WIRES),
+    Line::new(Section::Wires, "publish.line_weights", "settings.line.line_weights.what").keys(&["wiring.cable_weight", "wiring.busbar_weight", "wiring.junction_dot"]).under(Fold::More).tab(WIRES),
+    Line::new(Section::Wires, "commands.actions.number_wires", "settings.line.number_wires.what").own(Own::NumberBy).tab(WIRE_NUMBERS),
+    Line::new(Section::Wires, "settings.line.number_drawn", "settings.line.number_drawn.what").keys(&["wiring.number_auto"]).tab(WIRE_NUMBERS),
+    Line::new(Section::Wires, "settings.line.number_cores", "settings.line.number_cores.what").keys(&["wiring.number_cores"]).tab(WIRE_NUMBERS),
+    Line::new(Section::Wires, "settings.line.number_order", "settings.line.number_order.what").keys(&["wiring.number_order"]).tab(WIRE_NUMBERS),
+    Line::new(Section::Wires, "settings.line.number_digits", "settings.line.number_digits.what").keys(&["wiring.digits"]).tab(WIRE_NUMBERS),
+    Line::new(Section::Wires, "settings.line.number_pattern", "settings.line.number_pattern.what").keys(&["wiring.number_pattern"]).under(Fold::More).tab(WIRE_NUMBERS),
+    Line::new(Section::Wires, "settings.line.label_rule", "settings.line.label_rule.what").own(Own::LabelRule).keys(&["wiring.label_rule"]).tab(WIRE_LABELS),
+    Line::new(Section::Wires, "settings.line.label_shows", "settings.line.label_shows.what").keys(&["wiring.label_potential", "wiring.label_size", "wiring.label_colour", "wiring.label_ends"]).tab(WIRE_LABELS),
+    Line::new(Section::Wires, "settings.line.label_stands", "settings.line.label_stands.what").keys(&["wiring.label_form", "wiring.label_box"]).tab(WIRE_LABELS),
+    Line::new(Section::Wires, "settings.line.label_shortest", "settings.line.label_shortest.what").own(Own::LabelMin).keys(&["wiring.label_min_length"]).tab(WIRE_LABELS),
+    Line::new(Section::Wires, "settings.line.label_row", "settings.line.label_row.what").keys(&["wiring.label_row"]).tab(WIRE_LABELS),
+    Line::new(Section::Wires, "settings.line.copy_colour", "settings.line.copy_colour.what").keys(&["wiring.label_copy_colour"]).under(Fold::More).tab(WIRE_LABELS),
+    Line::new(Section::Wires, "defaults.wires.cable_line", "settings.line.cable_line.what").keys(&["wiring.cable_line"]).tab(CABLES),
+    Line::new(Section::Wires, "settings.line.cable_form", "settings.line.cable_form.what").keys(&["wiring.cable_form"]).tab(CABLES),
+    Line::new(Section::Wires, "settings.line.cable_shows", "settings.line.cable_shows.what").keys(&["wiring.cable_length", "wiring.cable_type", "wiring.cable_core_size"]).tab(CABLES),
+    Line::new(Section::Wires, "settings.line.drain_name", "settings.line.drain_name.what").keys(&["wiring.cable_drain_label"]).tab(CABLES),
+    Line::new(Section::Wires, "settings.line.cable_text_shortest", "settings.line.cable_text_shortest.what").keys(&["wire.cable_text.leg_min"]).under(Fold::More).tab(CABLES),
+    Line::new(Section::Wires, "generated.cable_types", "settings.line.cable_types.what").own(Own::Catalogue(StyleCatalogue::Cable)).tab(CABLE_TYPES),
+    Line::new(Section::Wires, "styles.gland.plural", "settings.line.gland_types.what").own(Own::Catalogue(StyleCatalogue::Gland)).tab(GLAND_TYPES),
     // Terminals and connectors.
-    Line::new(Section::Terminals, "settings.line.strip_rules", "settings.line.strip_rules.what").keys(&["terminal_block.rule.end_stops", "terminal_block.rule.end_plates", "terminal_block.rule.between_potentials", "terminal_block.rule.between_types"]),
-    Line::new(Section::Terminals, "settings.line.level_names", "settings.line.level_names.what").keys(&["terminal_block.terminal_block2.levels", "terminal_block.terminal_block2_bridged.levels", "terminal_block.terminal_block3.levels", "terminal_block.terminal_block3_bridged.levels", "terminal_block.terminal_block_lnpe.levels", "terminal_block.terminal_block_sensor.levels", "terminal_block.terminal_block_sensor2.levels", "terminal_block.level.separator"]),
-    Line::new(Section::Terminals, "settings.strip_defaults.strip_parts", "settings.line.strip_parts.what").own(Own::StripParts),
-    Line::new(Section::Terminals, "settings.line.strip_sizes", "settings.line.strip_sizes.what").own(Own::StripSizes),
-    Line::new(Section::Terminals, "settings.line.plan_drawn", "settings.line.plan_drawn.what").keys(&["terminal_block.plan.style"]),
-    Line::new(Section::Terminals, "settings.line.plan_shows", "settings.line.plan_shows.what").keys(&["strippage.cable_box", "strippage.core_colours", "strippage.end_devices"]),
-    Line::new(Section::Terminals, "settings.line.half_names", "settings.line.half_names.what").keys(&["connector.half.separator", "connector.side.socket", "connector.side.plug"]),
-    Line::new(Section::Terminals, "connectors.family.pin_descriptions_on_the_drawing", "settings.line.pin_descriptions.what").keys(&["connector.pin.descriptions"]),
-    Line::new(Section::Terminals, "settings.line.new_connector", "settings.line.new_connector.what").keys(&["connector.builder.halves", "connector.builder.family", "connector.builder.pins", "connector.builder.names", "connector.builder.layout"]),
-    Line::new(Section::Terminals, "connectors.saved.plural", "settings.line.connector_types.what").own(Own::Catalogue(StyleCatalogue::Connector)),
-    Line::new(Section::Terminals, "settings.line.terminal_names", "settings.line.terminal_names.what").keys(&["terminal_block.terminal_block.description", "terminal_block.terminal_block_pe.description", "terminal_block.terminal_block2.description", "terminal_block.terminal_block2_bridged.description", "terminal_block.terminal_block3.description", "terminal_block.terminal_block3_bridged.description", "terminal_block.terminal_block_lnpe.description", "terminal_block.terminal_block_sensor.description", "terminal_block.terminal_block_sensor2.description", "terminal_block.terminal_block_disconnect.description", "terminal_block.terminal_block_fuse.description"]).under(Fold::More),
-    Line::new(Section::Terminals, "settings.line.connector_names", "settings.line.connector_names.what").keys(&["connector.plain.socket.description", "connector.plain.plug.description", "connector.dsub.socket.description", "connector.dsub.plug.description", "connector.m12.socket.description", "connector.m12.plug.description"]).under(Fold::More),
-    Line::new(Section::Terminals, "settings.line.plan_sizes", "settings.line.plan_sizes.what").keys(&["strippage.pitch", "strippage.body", "strippage.lead", "strippage.band_y", "strippage.tagbox", "strippage.bar", "strippage.margin", "strippage.tag_scale", "strippage.jumper_bar_gap", "strippage.cable_gap", "strippage.cable_box_width", "strippage.cable_box_height"]).under(Fold::Sizes),
+    Line::new(Section::Terminals, "settings.line.strip_rules", "settings.line.strip_rules.what").keys(&["terminal_block.rule.end_stops", "terminal_block.rule.end_plates", "terminal_block.rule.between_potentials", "terminal_block.rule.between_types"]).tab(STRIPS),
+    Line::new(Section::Terminals, "settings.line.level_names", "settings.line.level_names.what").keys(&["terminal_block.terminal_block2.levels", "terminal_block.terminal_block2_bridged.levels", "terminal_block.terminal_block3.levels", "terminal_block.terminal_block3_bridged.levels", "terminal_block.terminal_block_lnpe.levels", "terminal_block.terminal_block_sensor.levels", "terminal_block.terminal_block_sensor2.levels", "terminal_block.level.separator"]).tab(STRIPS),
+    Line::new(Section::Terminals, "settings.line.strip_sizes", "settings.line.strip_sizes.what").own(Own::StripSizes).tab(STRIPS),
+    Line::new(Section::Terminals, "settings.line.terminal_names", "settings.line.terminal_names.what").keys(&["terminal_block.terminal_block.description", "terminal_block.terminal_block_pe.description", "terminal_block.terminal_block2.description", "terminal_block.terminal_block2_bridged.description", "terminal_block.terminal_block3.description", "terminal_block.terminal_block3_bridged.description", "terminal_block.terminal_block_lnpe.description", "terminal_block.terminal_block_sensor.description", "terminal_block.terminal_block_sensor2.description", "terminal_block.terminal_block_disconnect.description", "terminal_block.terminal_block_fuse.description"]).under(Fold::More).tab(STRIPS),
+    Line::new(Section::Terminals, "settings.strip_defaults.strip_parts", "settings.line.strip_parts.what").own(Own::StripParts).tab(STRIP_PARTS),
+    Line::new(Section::Terminals, "settings.line.plan_drawn", "settings.line.plan_drawn.what").keys(&["terminal_block.plan.style"]).tab(STRIP_PAGES),
+    Line::new(Section::Terminals, "settings.line.plan_shows", "settings.line.plan_shows.what").keys(&["strippage.cable_box", "strippage.core_colours", "strippage.end_devices"]).tab(STRIP_PAGES),
+    Line::new(Section::Terminals, "settings.line.plan_sizes", "settings.line.plan_sizes.what").keys(&["strippage.pitch", "strippage.body", "strippage.lead", "strippage.band_y", "strippage.tagbox", "strippage.bar", "strippage.margin", "strippage.tag_scale", "strippage.jumper_bar_gap", "strippage.cable_gap", "strippage.cable_box_width", "strippage.cable_box_height"]).under(Fold::Sizes).tab(STRIP_PAGES),
+    Line::new(Section::Terminals, "settings.line.half_names", "settings.line.half_names.what").keys(&["connector.half.separator", "connector.side.socket", "connector.side.plug"]).tab(CONNECTORS),
+    Line::new(Section::Terminals, "connectors.family.pin_descriptions_on_the_drawing", "settings.line.pin_descriptions.what").keys(&["connector.pin.descriptions"]).tab(CONNECTORS),
+    Line::new(Section::Terminals, "settings.line.new_connector", "settings.line.new_connector.what").keys(&["connector.builder.halves", "connector.builder.family", "connector.builder.pins", "connector.builder.names", "connector.builder.layout"]).tab(CONNECTORS),
+    Line::new(Section::Terminals, "settings.line.connector_names", "settings.line.connector_names.what").keys(&["connector.plain.socket.description", "connector.plain.plug.description", "connector.dsub.socket.description", "connector.dsub.plug.description", "connector.m12.socket.description", "connector.m12.plug.description"]).under(Fold::More).tab(CONNECTORS),
+    Line::new(Section::Terminals, "connectors.saved.plural", "settings.line.connector_types.what").own(Own::Catalogue(StyleCatalogue::Connector)).tab(CONNECTOR_TYPES),
     // PLC.
     Line::new(Section::Plc, "settings.line.node_slots", "settings.line.node_slots.what").keys(&["plc.slots", "plc.slot.first"]),
     Line::new(Section::Plc, "settings.line.slot_channels", "settings.line.slot_channels.what").keys(&["plc.di.channels", "plc.dq.channels", "plc.ai.channels", "plc.ao.channels", "plc.iol.channels"]),

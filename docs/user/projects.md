@@ -275,8 +275,8 @@ Its list has two halves, and each setting is on one page:
 | **Standard** | The standard the project starts from, the [drawing language](pages.md#drawing-language) and the full list of defaults, read only: each opens the place where it is set ([Styles](styles.md)) |
 | **Sheets** | The [frames](pages.md#frames) as pictures with their paper, columns and rows, borders and title blocks; then references and contact tables, page types and the cover ([Pages](pages.md)) |
 | **Text and tags** | How texts look, how tags are written and the letter of each kind of device ([Devices](devices.md#tag-settings)) |
-| **Wires and cables** | Colours, labels and numbers, and what cables print ([Wires](wires.md#wire-settings)) |
-| **Terminals and connectors** | What strips, their pages and connectors take unless one sets its own ([Terminal strips](terminal-strips.md#accessories)) |
+| **Wires and cables** | Tabs for wires, their numbers, their labels, cables, cable types and gland types ([Wires](wires.md#wire-settings)) |
+| **Terminals and connectors** | What strips, their parts, their pages and connectors take unless one sets its own, and the connector types, a tab each ([Terminal strips](terminal-strips.md#accessories)) |
 | **PLC** | Slots, channels and addresses ([PLC](plc.md)) |
 | **Panel and power** | Enclosures, heat, the current a wire may carry and volt drop ([Power](power.md)) |
 | **Lists and release** | Revisions and dates, the parts list, report tables and what a print starts with ([Releases](releases.md)) |

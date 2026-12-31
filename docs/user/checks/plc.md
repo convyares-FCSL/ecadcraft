@@ -293,7 +293,7 @@ label together.
 **To put it right.** Move what the wire goes to further from the slot, or move the label by hand. A shorter label helps too: leave the
 size or the colour out of it.
 
-**Settings.** **Labels in one row at a PLC slot**, in **Settings ▸ Wires and cables**: with no row there is no such note.
+**Settings.** **Labels in one row at a PLC slot**, in **Settings ▸ Wires and cables ▸ Wire labels**: with no row there is no such note.
 What a label shows is beside it, and its height is the **wire label** text style.
 
 ## PLC variable given twice in one PLC

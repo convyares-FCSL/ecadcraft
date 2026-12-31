@@ -384,6 +384,37 @@ fn pictures_of_the_pages() {
     h.state_mut().theme_command("ui.theme dark");
 }
 
+/// Every tab of the pages that have them, in a large window and a small one, for a person to look at (written only when
+/// `ECAD_TESTER_SHOTS` names a folder).
+#[test]
+fn pictures_of_the_tabs() {
+    if crate::common::shots().is_none() {
+        return;
+    }
+    let tmp = tempfile::tempdir().unwrap();
+    let path = demo_file(tmp.path());
+    let deltas = crate::canvas::mouse::Deltas::default();
+    let mut h = harness_with(Some(deltas.clone()));
+    h.state_mut().close_project();
+    h.run_steps(2);
+    h.state_mut().open_project(&path).unwrap();
+    for (wide, high) in [(1920.0, 1080.0), (1366.0, 768.0)] {
+        h.set_size(eframe::egui::vec2(wide, high));
+        for theme in ["dark", "light"] {
+            h.state_mut().theme_command(&format!("ui.theme {theme}"));
+            for section in Section::ALL {
+                for (i, tab) in lines::tabs(section).into_iter().enumerate() {
+                    let first = lines::of(section).find(|l| l.tab == Some(tab)).unwrap();
+                    h.state_mut().open_line(first, None);
+                    h.run_steps(5);
+                    crate::common::save_shot(&h, &deltas, &format!("{section:?}-{}-{wide}-{theme}.png", i + 1));
+                }
+            }
+        }
+    }
+    h.state_mut().theme_command("ui.theme dark");
+}
+
 /// A page with several subjects has them on tabs (docs/user/pages.md, "Settings of the sheets"): each line names its tab, the tab is
 /// remembered, and what is asked for opens the tab it is on.
 #[test]

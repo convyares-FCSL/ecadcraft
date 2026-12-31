@@ -91,7 +91,7 @@ change for this connector before it is placed. With one half, only that half's p
 A type is a pattern: a connector takes a copy of it when it is placed. Renaming, replacing or deleting a type changes no connector already
 drawn. To change a type, save again under its name: the button then says **Replace**.
 
-Settings ▸ **Terminals and connectors** ▸ **Connector types** lists them: open it, pick one, then **Rename** or **Delete…**. On the same page, under **A new connector starts as**, the
+Settings ▸ **Terminals and connectors** ▸ **Connector types** is a tab that lists them: pick one, then **Rename** or **Delete…**. On the tab **Connectors**, under **A new connector starts as**, the
 type first offered is picked from the list of types, yours included, or **Custom…** and a name. When a type is deleted
 that is the one first offered, Plain is offered again.
 
@@ -104,7 +104,7 @@ What a pin carries (`CAN H`, `24 V supply`) is one text for the pin, on both hal
 pin's symbol, **Description**; on a whole half, **Pin descriptions**, a row for each pin. It shows when you hover the pin and in the
 [connector plan](reports.md#connector-plan). It stays with the pin when the pin is renamed. A blank one is left blank; no check asks for it.
 
-It is not on the drawing until you turn on Settings ▸ **Terminals and connectors** ▸ **Pin descriptions on the drawing**: each pin's name is
+It is not on the drawing until you turn on Settings ▸ **Terminals and connectors** ▸ **Connectors** ▸ **Pin descriptions on the drawing**: each pin's name is
 then followed by its description, along its wire.
 
 ## Read and change it
@@ -132,7 +132,7 @@ then followed by its description, along its wire.
 - An accessory of a connector (a hood, a coding pin) is for one half: **Connector half** in its fields picks `-X10.S` or `-X10.P`, and the BOM lists it under that half's tag, at its location. Until
   one is picked it goes with the first half drawn.
 
-Settings ▸ **Terminals and connectors** holds the separator between the tag and the half (`.`), the names
+Settings ▸ **Terminals and connectors** ▸ **Connectors** holds the separator between the tag and the half (`.`), the names
 of the socket and plug halves (`S`, `P`), the description of each family's
 halves, and the answers the builder offers first. Changing a half name changes every half tag, the hover,
 the wire report and the BOM at once.

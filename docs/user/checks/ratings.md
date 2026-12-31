@@ -531,7 +531,7 @@ and which line.
 
 **To put it right.** Choose the cable's type.
 
-**Settings.** **Cable types**, in **Settings ▸ Wires and cables**.
+**Settings.** **Settings ▸ Wires and cables ▸ Cable types**.
 
 ## Cables with no known current and no device (no volt drop)
 

@@ -1,0 +1,11 @@
+{
+  "en": {
+    "settings.line.strip_pages": "Strip pages"
+  },
+  "fr": {
+    "settings.line.strip_pages": "Pages des borniers"
+  },
+  "de": {
+    "settings.line.strip_pages": "Klemmleistenseiten"
+  }
+}

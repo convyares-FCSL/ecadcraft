@@ -27,7 +27,7 @@ use ecad_model::objects::parts::{OnBom, PartField, PartLine};
 use ecad_text_macros::tr;
 use ecad_widgets::control::TextEntry;
 use ecad_widgets::prim::{Checkbox, author_id};
-use ecad_widgets::tokens::space;
+use ecad_widgets::tokens::{size, space};
 use eframe::egui;
 
 use crate::settings::page::group_row;
@@ -48,10 +48,14 @@ const FIELDS: [(PartField, f32); 7] = [
     (PartField::Qty, 36.0),
     (PartField::PackSize, 50.0),
 ];
-/// The two web addresses, in rows of their own under the others: a part's are longer than a column here.
+/// The two web addresses, on a line of their own under the others: a part's are longer than a column here.
 const ADDRESSES: [PartField; 2] = [PartField::Datasheet, PartField::Link];
 /// The most a text entry grows by where the window is wide.
 const GROWS: f32 = 60.0;
+/// An item's height: its two lines of entries, with the room round them.
+const PART_H: f32 = 2.0 * size::CONTROL + space::XS + 2.0 * space::S;
+/// The parts' pages, as the page shown is kept.
+const PAGES: &str = "ecad.strip_defaults.pages";
 /// The item name column.
 const ITEM_W: f32 = 120.0;
 /// A size entry's width.
@@ -238,116 +242,151 @@ fn entry(view: &mut StripDefaultsView, ui: &mut egui::Ui, id: &str, current: &st
     (on && typed != current.trim()).then_some(typed)
 }
 
-/// The parts bought for each terminal type.
-pub(crate) fn parts(t: &mut App, ui: &mut egui::Ui) {
+/// The parts bought for each terminal type, in `height` px of the page: a list in pages, each item with its web addresses under
+/// its other fields.
+pub(crate) fn parts(t: &mut App, ui: &mut egui::Ui, height: f32) {
     let Some(snap) = read(t) else { return };
     let on = t.project_open() && !t.header().read_only;
     let view = &mut t.settings.strip_defaults;
     let mut todo = None;
-    let s = ecad_widgets::SHELL;
+    let columns = Columns::of(ui, &snap.names);
     ui.scope(|ui| {
-        let consumable = tr!("workspace.detail.consumable");
-        // Each column is as wide as its heading or its entry. The text entries share what room is left, and where there
-        // is too little they give up what they have over their headings.
-        let heading = |ui: &egui::Ui, text: &str| {
+        ui.spacing_mut().item_spacing.y = 0.0;
+        let top = ui.cursor().top();
+        columns.head(ui);
+        let room = height - (ui.cursor().top() - top);
+        ecad_widgets::paging::uneven(ui, egui::Id::unique(PAGES), &vec![PART_H; snap.rows.len()], room, None, |ui, i| {
+            if let Some((slot, line)) = snap.rows.get(i) {
+                part(view, ui, &columns, slot, line, on, &mut todo);
+            }
+        });
+    });
+    if let Some((_, why)) = view.error.as_ref().filter(|(k, _)| k.starts_with(PART)) {
+        ui.label(egui::RichText::new(why.as_str()).small().color(ecad_widgets::color(ecad_widgets::SHELL.error)));
+    }
+    if !on {
+        ui.label(egui::RichText::new(tr!("inspector.checks_tab.the_project_is_read_only")).small().weak());
+    }
+    let Some((id, todo)) = todo else { return };
+    write(t, id, todo);
+}
+
+/// The columns of the parts: each field with its width and its heading, and the web addresses, which share the width under them.
+struct Columns {
+    fields: [(PartField, f32, String); FIELDS.len()],
+    addresses: [(PartField, f32, String); ADDRESSES.len()],
+}
+
+impl Columns {
+    /// Each column is as wide as its heading or its entry. The text entries share what room is left, and where there is too little
+    /// they give up what they have over their headings.
+    fn of(ui: &egui::Ui, names: &Names) -> Columns {
+        let heading = |text: &str| {
             let font = egui::TextStyle::Small.resolve(ui.style());
             ui.painter().layout_no_wrap(text.to_string(), font, egui::Color32::PLACEHOLDER).size().x
         };
-        let mut fields = FIELDS.map(|(f, w)| (f, w, field_name(&snap.names, f)));
-        let mut room = ui.available_width() - ITEM_W - heading(ui, consumable) - space::M * (FIELDS.len() + 1) as f32 - space::S;
+        let consumable = heading(tr!("workspace.detail.consumable"));
+        let mut fields = FIELDS.map(|(f, w)| (f, w, field_name(names, f)));
+        let mut room = ui.available_width() - ITEM_W - consumable - space::M * (FIELDS.len() + 1) as f32 - space::S;
         let mut spare = 0.0;
         let is_text = |f: PartField| !matches!(f, PartField::Qty | PartField::PackSize);
         for (f, w, name) in &mut fields {
-            let least = heading(ui, name);
+            let least = heading(name);
             *w = w.max(least);
             room -= *w;
             spare += if is_text(*f) { *w - least } else { 0.0 };
         }
         let given_up = if spare > 0.0 { (-room / spare).clamp(0.0, 1.0) } else { 0.0 };
         for (_, w, name) in fields.iter_mut().filter(|(f, ..)| is_text(*f)) {
-            *w += (room / 5.0).clamp(0.0, GROWS) - (*w - heading(ui, name)) * given_up;
+            *w += (room / 5.0).clamp(0.0, GROWS) - (*w - heading(name)) * given_up;
         }
-        egui::Grid::new("ecad.strip_defaults.parts").num_columns(2 + FIELDS.len()).spacing([space::M, space::S]).show(ui, |ui| {
-            ui.allocate_exact_size(egui::vec2(ITEM_W, 0.0), egui::Sense::hover());
-            let small = |text: String| egui::RichText::new(text).small().color(ecad_widgets::color(s.text_2));
-            for (_, _, name) in &fields {
-                ui.add(egui::Label::new(small(name.clone())).extend());
+        let under = fields.iter().map(|(_, w, _)| w + space::M).sum::<f32>() - space::M;
+        let each = (under - space::M) / ADDRESSES.len() as f32;
+        Columns { fields, addresses: ADDRESSES.map(|f| (f, each, field_name(names, f))) }
+    }
+
+    /// The headings, one line for each line of a part.
+    fn head(&self, ui: &mut egui::Ui) {
+        let cell = |ui: &mut egui::Ui, w: f32, text: &str| {
+            let font = egui::TextStyle::Small.resolve(ui.style());
+            let ink = ecad_widgets::color(ecad_widgets::SHELL.text_2);
+            let g = ui.painter().layout_no_wrap(text.to_string(), font, ink);
+            let (r, _) = ui.allocate_exact_size(egui::vec2(w.max(g.size().x), g.size().y + space::XS), egui::Sense::hover());
+            ui.painter().galley(r.left_top(), g, ink);
+        };
+        let consumable = tr!("workspace.detail.consumable");
+        for (line, last) in [(self.fields.as_slice(), consumable), (self.addresses.as_slice(), "")] {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = space::M;
+                ui.allocate_exact_size(egui::vec2(ITEM_W, 0.0), egui::Sense::hover());
+                for (_, w, name) in line {
+                    cell(ui, *w, name);
+                }
+                cell(ui, 0.0, last);
+            });
+        }
+        ui.add_space(space::XS);
+        crate::settings::page::hairline(ui);
+    }
+}
+
+/// One item of the parts, on two lines over a hairline.
+fn part(
+    view: &mut StripDefaultsView, ui: &mut egui::Ui, columns: &Columns, slot: &Slot<'static>, line: &PartLine, on: bool,
+    todo: &mut Option<(String, Do)>,
+) {
+    let Some(item) = item_word(slot) else { return };
+    let name = slot_name(slot);
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), PART_H), egui::Sense::hover());
+    let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(rect).layout(egui::Layout::left_to_right(egui::Align::Min)));
+    ui.spacing_mut().item_spacing = egui::vec2(space::M, space::XS);
+    item_cell(&mut ui, &name);
+    ui.vertical(|ui| {
+        ui.add_space(space::S);
+        ui.horizontal(|ui| {
+            for (f, w, field) in &columns.fields {
+                let id = format!("{PART}.{item}.{}", f.word());
+                let label = format!("{name}: {field}");
+                if let Some(v) = entry(view, ui, &id, &field_of(line, *f), &label, "", *w, on) {
+                    *todo = Some((id, Do::Part(slot.clone(), *f, v)));
+                }
             }
-            ui.add(egui::Label::new(small(consumable.to_string())).extend());
-            ui.end_row();
-            for (slot, line) in &snap.rows {
-                let Some(item) = item_word(slot) else { continue };
-                let name = slot_name(slot);
-                item_cell(ui, &name);
-                for (f, w, field) in &fields {
-                    let (f, w) = (*f, *w);
-                    let id = format!("{PART}.{item}.{}", f.word());
-                    let label = format!("{name}: {field}");
-                    if let Some(v) = entry(view, ui, &id, &field_of(line, f), &label, "", w, on) {
-                        todo = Some((id, Do::Part(slot.clone(), f, v)));
-                    }
-                }
-                let id = format!("{PART}.{item}.consumable");
-                let mut used_up = line.on_bom == Some(OnBom::Consumables);
-                let r = ui.add_enabled_ui(on, |ui| Checkbox::new(&mut used_up, "").show(ui)).inner;
-                r.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, on, used_up, format!("{name}: {consumable}")));
-                author_id(&r, &id);
-                if r.on_hover_text(tr!("workspace.detail.consumable_group")).changed() {
-                    let v = if used_up { OnBom::Consumables.word() } else { "" };
-                    todo = Some((id, Do::Part(slot.clone(), PartField::OnBom, v.to_string())));
-                }
-                ui.end_row();
+            let consumable = tr!("workspace.detail.consumable");
+            let id = format!("{PART}.{item}.consumable");
+            let mut used_up = line.on_bom == Some(OnBom::Consumables);
+            let r = ui.add_enabled_ui(on, |ui| Checkbox::new(&mut used_up, "").show(ui)).inner;
+            r.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, on, used_up, format!("{name}: {consumable}")));
+            author_id(&r, &id);
+            if r.on_hover_text(tr!("workspace.detail.consumable_group")).changed() {
+                let v = if used_up { OnBom::Consumables.word() } else { "" };
+                *todo = Some((id, Do::Part(slot.clone(), PartField::OnBom, v.to_string())));
             }
         });
-        ui.add_space(space::M);
-        addresses(view, ui, &snap, on, &mut todo);
-        if let Some((_, why)) = view.error.as_ref().filter(|(k, _)| k.starts_with(PART)) {
-            ui.label(egui::RichText::new(why.as_str()).small().color(ecad_widgets::color(s.error)));
-        }
-        if !on {
-            ui.label(egui::RichText::new(tr!("inspector.checks_tab.the_project_is_read_only")).small().weak());
-        }
-    });
-    let Some((id, todo)) = todo else { return };
-    write(t, id, todo);
-}
-
-/// An item's name, in the column its entries start after.
-fn item_cell(ui: &mut egui::Ui, name: &str) {
-    let ink = ecad_widgets::color(ecad_widgets::SHELL.text);
-    let (r, _) = ui.allocate_exact_size(egui::vec2(ITEM_W, ecad_widgets::tokens::size::CONTROL), egui::Sense::hover());
-    let g = ui.painter().layout(name.to_string(), crate::shell::bar::font(ui, ecad_widgets::tokens::ui_type::BODY), ink, ITEM_W);
-    ui.painter().galley(egui::pos2(r.left(), r.center().y - g.size().y / 2.0), g, ink);
-}
-
-/// Each item's web addresses, each with what opens it.
-fn addresses(view: &mut StripDefaultsView, ui: &mut egui::Ui, snap: &Snapshot, on: bool, todo: &mut Option<(String, Do)>) {
-    let w = ((ui.available_width() - ITEM_W - 2.0 * space::M) / 2.0).max(ITEM_W);
-    egui::Grid::new("ecad.strip_defaults.addresses").num_columns(3).spacing([space::M, space::S]).show(ui, |ui| {
-        ui.allocate_exact_size(egui::vec2(ITEM_W, 0.0), egui::Sense::hover());
-        let names = ADDRESSES.map(|f| field_name(&snap.names, f));
-        for name in &names {
-            ui.label(egui::RichText::new(name).small().color(ecad_widgets::color(ecad_widgets::SHELL.text_2)));
-        }
-        ui.end_row();
-        for (slot, line) in &snap.rows {
-            let Some(item) = item_word(slot) else { continue };
-            let name = slot_name(slot);
-            item_cell(ui, &name);
-            for (f, field) in ADDRESSES.into_iter().zip(&names) {
+        ui.horizontal(|ui| {
+            for (f, w, field) in &columns.addresses {
                 let id = format!("{PART}.{item}.{}", f.word());
-                let (label, current) = (format!("{name}: {field}"), field_of(line, f));
-                let typed = ui.horizontal(|ui| {
-                    ui.set_width(w);
+                let (label, current) = (format!("{name}: {field}"), field_of(line, *f));
+                let typed = ui.allocate_ui_with_layout(egui::vec2(*w, size::CONTROL), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                    ui.set_width(*w);
                     crate::shell::web::beside(ui, &id, f.word(), &current, |ui, w| entry(view, ui, &id, &current, &label, "", w, on))
                 });
                 if let Some(v) = typed.inner {
-                    *todo = Some((id, Do::Part(slot.clone(), f, v)));
+                    *todo = Some((id, Do::Part(slot.clone(), *f, v)));
                 }
             }
-            ui.end_row();
-        }
+        });
     });
+    let stroke = egui::Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ecad_widgets::color(ecad_widgets::SHELL.line));
+    ui.painter().hline(rect.x_range(), rect.bottom(), stroke);
+}
+
+/// An item's name, in the column its entries start after, at the height of its first line.
+fn item_cell(ui: &mut egui::Ui, name: &str) {
+    let ink = ecad_widgets::color(ecad_widgets::SHELL.text);
+    let (r, _) = ui.allocate_exact_size(egui::vec2(ITEM_W, PART_H), egui::Sense::hover());
+    let g = ui.painter().layout(name.to_string(), crate::shell::bar::font(ui, ecad_widgets::tokens::ui_type::BODY), ink, ITEM_W);
+    let first = g.rows.first().map_or(g.size().y, |row| row.rect().height());
+    ui.painter().galley(egui::pos2(r.left(), r.top() + space::S + (size::CONTROL - first) / 2.0), g, ink);
 }
 
 /// The jumper bar length and markers per card a strip without its own takes.
