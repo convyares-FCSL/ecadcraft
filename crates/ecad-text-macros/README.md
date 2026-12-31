@@ -13,6 +13,15 @@ time the table is drawn).
 How catalogs, pending files and translations work is in
 [`docs/developer/localization.md`](../../docs/developer/localization.md).
 
+## What it is not
+- **Not the translations.** The catalogs are `ecad-app`'s, and which language is shown is found while the program runs, in its `text` module.
+- **Not a check of the other languages.** `cargo xtask i18n report` lists what they lack.
+
+## How it works together
+`tr!("some.id", name = tag)` is met while `ecad-app` is built. The macro reads the English catalog, finds the message and compares its placeholders
+with the names given. If all fits, it writes a call of the app's `text` module with the id, which looks the message up in the language shown. If not,
+the build stops at that line. The app's `build.rs` has it built again when a catalog changes.
+
 ## Contents
 - `tr`: parses the id and its values, checks them against the English catalog and expands to the calling
   crate's `text` module (`by_id`, `format_id`, `plural_id`, `count_of`).

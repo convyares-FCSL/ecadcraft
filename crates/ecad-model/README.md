@@ -4,8 +4,35 @@ Layer: Core
 
 ## Purpose
 The ECAD project itself: objects with stable ids, the ops that change them, transactions, and the
-history that undo and redo extend. It is the first crate in Core, so everything else builds on it.
-It has no drawing engine, no UI, no file encoding and no I/O.
+history that undo and redo extend. If a project were a set of paper drawings, this crate would be the paper, what may be put on it, and the
+record of every change. All that knows a project builds on it.
+
+## What it is not
+- **Not the electrical rules.** It knows that a wire joins two points and that they are one net. Whether the wire is thick enough or what feeds it is
+  `ecad-electrical`'s.
+- **Not the file.** How the project is written to disk, and proved sound when it is read, is `ecad-file`'s.
+- **Not the drawing.** It holds where a symbol stands on its page; its lines and texts are made by `ecad-engine` and shown by `ecad-canvas`.
+- **Not the commands.** What a person or an agent can ask for is declared in the crates above, which hand this one ops.
+
+## How it works together
+**An edit.** A wire is drawn, and the engine hands the `Ledger` the ops that make it (`Ledger::commit_extended`):
+
+1. Each **op** is one small change ("add this wire", "set this property"). It is applied to the `Document` in place, and gives the op that takes it
+   back. The nets follow op by op.
+2. More ops may join the same step: those of the caller's first pass, the wires put in order again where a net changed, and the caller's last pass,
+   which numbers new wires.
+3. The result is checked: only what the step touched, so a step costs the same in a small project and a large one. If anything is wrong, every op is
+   taken back and the caller gets a `ModelError`. The document is never left half changed.
+4. What passed is added to the end of the log as one `Transaction`: who, when, a label and the ops.
+
+**Undo** adds a new transaction that takes the last one back. Nothing is ever cut out of the log, so the history is complete, undos included. **A
+project is unsaved** while the last transaction is later than the last one `ecad-file` has said is in the file.
+
+**Trying without doing.** `Ledger::trial` and `Ledger::preview` go the same way, read the result and take it back. The preview of a command is made
+so.
+
+**A merge of two branches** compares three states: where they parted, and each side now. Only the objects either side changed are looked at. What one
+side changed is taken; what both changed differently is a conflict with a choice. The result is ordinary ops, committed as any other edit.
 
 ## Contents
 One folder per area (the crate docs say the same):
