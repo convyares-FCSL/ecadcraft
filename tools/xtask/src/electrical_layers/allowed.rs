@@ -1,7 +1,7 @@
 //! The uses of a later layer inside `ecad-electrical` that are still there.
 
 /// How many pairs of files [`ALLOWED`] has. It only goes down: whoever raises it lets the layers get worse.
-pub(super) const ALLOWED_PAIRS: usize = 209;
+pub(super) const ALLOWED_PAIRS: usize = 201;
 
 /// Each file with the files of a later layer it still uses, paths under `src/`. An entry nobody needs any more fails until it is
 /// taken out; the last one takes this list with it.
@@ -30,11 +30,7 @@ pub(super) const ALLOWED: &[(&str, &[&str])] = &[
     ("connectors/saved.rs", &["styles/commands/styles.rs"]),
     ("connectors/view.rs", &["views/mod.rs"]),
     ("defaults/bom.rs", &["locations/designations.rs"]),
-    ("defaults/plc.rs", &["devices/mod.rs"]),
     ("defaults/print.rs", &["releases/revisions.rs"]),
-    ("defaults/rating.rs", &["devices/ratings/dataset.rs", "devices/ratings/parse.rs"]),
-    ("defaults/symbols.rs", &["devices/mod.rs"]),
-    ("defaults/terminal_blocks.rs", &["devices/mod.rs"]),
     ("defaults/wires.rs", &["wires/incoming.rs"]),
     ("devices/beside.rs", &["devices/commands/symbol_links.rs"]),
     ("devices/device_list.rs", &["plc/mod.rs"]),
@@ -95,31 +91,11 @@ pub(super) const ALLOWED: &[(&str, &[&str])] = &[
     ("reports/kept/tables.rs", &["terminal_strips/checks.rs"]),
     ("reports/main_part.rs", &["reports/commands/parts.rs"]),
     ("reports/mod.rs", &["terminal_strips/checks.rs"]),
-    (
-        "styles/cable.rs",
-        &[
-            "cables/by_size.rs",
-            "cables/cores.rs",
-            "cables/mod.rs",
-            "cables/slash.rs",
-            "circuits/mod.rs",
-            "devices/ratings/parse.rs",
-            "wires/by_hand.rs",
-        ],
-    ),
+    ("styles/cable.rs", &["cables/by_size.rs", "cables/cores.rs", "cables/mod.rs", "cables/slash.rs", "circuits/mod.rs", "wires/by_hand.rs"]),
     ("styles/mod.rs", &["cables/glands.rs", "cables/mod.rs", "circuits/mod.rs", "reports/bom.rs", "reports/commands/parts.rs", "wires/routes.rs"]),
-    ("styles/ratingtable.rs", &["devices/ratings/dataset.rs"]),
     (
         "styles/wire.rs",
-        &[
-            "circuits/mod.rs",
-            "circuits/paths.rs",
-            "circuits/supply.rs",
-            "devices/ratings/parse.rs",
-            "reports/commands/parts.rs",
-            "wires/label_rule.rs",
-            "wires/routes.rs",
-        ],
+        &["circuits/mod.rs", "circuits/paths.rs", "circuits/supply.rs", "reports/commands/parts.rs", "wires/label_rule.rs", "wires/routes.rs"],
     ),
     ("symbols/builder.rs", &["commands/request.rs", "commands/run.rs", "symbols/commands.rs"]),
     ("symbols/lock.rs", &["commands/request.rs", "commands/run.rs"]),

@@ -267,7 +267,7 @@ pub static SLOT_NAME: Entry = Entry {
 
 /// A prefix as Tag Settings accepts it.
 fn prefix_ok(t: &str) -> bool {
-    crate::devices::valid_prefix(t).is_some()
+    crate::devices::prefixes::valid_prefix(t).is_some()
 }
 
 macro_rules! prefixes {
@@ -278,12 +278,12 @@ macro_rules! prefixes {
                 label: concat!("Tag prefix: ", $symbol),
                 group: "Tag prefixes",
 
-                kind: Kind::Parsed { max_chars: crate::devices::MAX_PREFIX_LETTERS + 1, parse: prefix_ok },
+                kind: Kind::Parsed { max_chars: crate::devices::prefixes::MAX_PREFIX_LETTERS + 1, parse: prefix_ok },
                 slot: Slot::new(&crate::defaults::data::DATA),
                 levels: SP,
                 project: ProjectSource::Settings({
                     fn read(s: &ProjectSettings) -> Option<Value<'_>> {
-                        crate::devices::starter_prefix(s, $key).map(|p| Value::Text(p.as_str()))
+                        crate::devices::prefixes::starter_prefix(s, $key).map(|p| Value::Text(p.as_str()))
                     }
                     read
                 }),
@@ -305,7 +305,7 @@ pub static NODE_PREFIX: Entry = Entry {
     label: "Tag prefix: PLC node",
     group: "Tag prefixes",
 
-    kind: Kind::Parsed { max_chars: crate::devices::MAX_PREFIX_LETTERS + 1, parse: prefix_ok },
+    kind: Kind::Parsed { max_chars: crate::devices::prefixes::MAX_PREFIX_LETTERS + 1, parse: prefix_ok },
     slot: Slot::new(&crate::defaults::data::DATA),
     levels: SP,
     project: ProjectSource::Property,
