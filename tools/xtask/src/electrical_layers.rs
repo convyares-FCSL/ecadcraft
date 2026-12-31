@@ -79,6 +79,7 @@ const PLACES: &[(Layer, &[&str])] = &[
             "devices/ratings/dataset.rs",
             "devices/ratings/parse.rs",
             "language",
+            "locations/aspects.rs",
             "plc/points.rs",
             "plc/slot_kind.rs",
             "plc/types.rs",

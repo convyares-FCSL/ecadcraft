@@ -1,7 +1,7 @@
 //! The uses of a later layer inside `ecad-electrical` that are still there.
 
 /// How many pairs of files [`ALLOWED`] has. It only goes down: whoever raises it lets the layers get worse.
-pub(super) const ALLOWED_PAIRS: usize = 201;
+pub(super) const ALLOWED_PAIRS: usize = 199;
 
 /// Each file with the files of a later layer it still uses, paths under `src/`. An entry nobody needs any more fails until it is
 /// taken out; the last one takes this list with it.
@@ -29,7 +29,6 @@ pub(super) const ALLOWED: &[(&str, &[&str])] = &[
     ("connectors/mod.rs", &["checks/places.rs", "commands/names.rs", "reports/commands/parts.rs"]),
     ("connectors/saved.rs", &["styles/commands/styles.rs"]),
     ("connectors/view.rs", &["views/mod.rs"]),
-    ("defaults/bom.rs", &["locations/designations.rs"]),
     ("defaults/print.rs", &["releases/revisions.rs"]),
     ("defaults/wires.rs", &["wires/incoming.rs"]),
     ("devices/beside.rs", &["devices/commands/symbol_links.rs"]),
@@ -50,7 +49,7 @@ pub(super) const ALLOWED: &[(&str, &[&str])] = &[
     ("devices/texts.rs", &["plc/draw.rs", "plc/draw/marks.rs", "plc/kept.rs", "plc/mod.rs"]),
     ("devices/type_letters.rs", &["devices/commands/devices.rs"]),
     ("devices/view.rs", &["title_blocks/mod.rs", "views/mod.rs"]),
-    ("language/mod.rs", &["locations/designations.rs", "panel/checks.rs", "terminal_strips/pages.rs"]),
+    ("language/mod.rs", &["panel/checks.rs", "terminal_strips/pages.rs"]),
     ("locations/name_place.rs", &["properties/mod.rs"]),
     ("locations/outlines.rs", &["devices/commands/place.rs", "reports/commands/boxes.rs"]),
     ("pages/frame_view.rs", &["releases/clouds.rs", "views/mod.rs"]),

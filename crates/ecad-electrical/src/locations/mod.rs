@@ -28,6 +28,7 @@
 //!
 //! This module records nothing; [`plan_box_with`] and [`plan_from_item_with`] only build ops.
 
+pub mod aspects;
 pub mod commands;
 pub mod designations;
 pub mod name_place;
@@ -43,6 +44,8 @@ use ecad_model::{
 
 use crate::locations::designations::Aspect;
 use ecad_model::objects::aid::BoxShows;
+
+pub(crate) use crate::locations::aspects::override_type_ok;
 
 /// A location box's panel temperature key (`setprop {aids}`).
 pub(crate) const PANEL_TEMPERATURE_KEY: &str = "panel_temperature";
@@ -608,12 +611,6 @@ pub(crate) fn override_part(doc: &Document, r: &Representation) -> Option<ecad_m
     }
     let t = crate::symbols::reps::rep_type(doc, r);
     (t != ecad_model::PartRole::Head).then_some(ecad_model::PartPlace::Role(t))
-}
-
-/// Whether `t` may name an override: a type word other than `head`, or
-/// `socket` / `plug`.
-pub(crate) fn override_type_ok(t: &str) -> bool {
-    ecad_model::PartPlace::parse(t).is_some()
 }
 
 /// Representation `r`'s location, first match wins: a strip's own (a strip has

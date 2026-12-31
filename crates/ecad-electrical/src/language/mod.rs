@@ -28,7 +28,7 @@ use ecad_model::registry::{Entry, Kind, Level, ProjectSource, Scope, Source, Val
 use ecad_model::{Document, EnclosureId, FunctionId, GenKind, LocationId, ObjectRef, Op, Page, PageId, PageKind, PageTitle, PanelItemId, StyleRef};
 
 use crate::checks::{Fill, Sentence, Tongue};
-use crate::locations::designations::{Aspect, raw};
+use crate::locations::aspects::{Aspect, raw};
 use crate::panel::checks::{RunName, run_names};
 use crate::reports::{Cell, Table};
 
