@@ -110,7 +110,8 @@ A box that would cover a tag, a symbol or another line is left out. Zoom in and 
 - **Press and hold** a push button. It lets go when you do. A short click is long enough to pull a contactor in.
 - **Point at** something to read its name, how it stands and what a click does.
 - **A right-click** opens a list. First **Operate**, **Watch** and **Graph**, with a tick while the thing is there: click to put it on or take it
-  off. Then all that can be done to it, faults too, and for what has no voltage **Why is it off?** with what is open on the way to it. An
+  off. Then all that can be done to it, faults too, and for what has no voltage **Why is it off?** with what is open on the way to it,
+  or with the [test pulse](#test-pulses) that is the wrong one. An
   input of a PLC is forced only from this list. A wire has **Watch**, **Graph** and **Cut**.
 - **Several at once:** drag a frame round them, beginning where nothing is worked by a click. The same list opens for all in it. **Watch** takes the
   wires too that lie wholly in the frame.
@@ -213,6 +214,29 @@ What is over stays, paler, with from when to when, so that you can still read of
 menu takes it away, and so does the next Run. The line over the page says the worst and how many more there are; a click on it opens Check.
 
 These are not the checks of the drawing, which are in Draw.
+
+## Test pulses
+
+A trial follows the [test pulses](wires.md#test-pulses) you gave to points and PLC channels, to find channels that are crossed or fed wrongly. A pulse is a
+name that travels with the 24 V over wires, terminals and closed contacts. Its timing is no part of it.
+
+1. Say which points give a pulse and which expect one: `gives T1` at S11 and `expects T1` at S12 of the relay, `T2` at S21 and S22.
+2. Press **Run**, and press the reset. The relay is in.
+3. Cross two wires in the drawing, S12 with S22, and press **Run** again. The relay stays off and is in fault. **Check** says "channel 1 expects T1 and gets
+   T2" and "channel 2 expects T2 and gets T1", and so does **Why is it off?** of the relay.
+
+- **An input that expects a pulse** is on only while just that pulse, from that device, comes to it. Another pulse, a supply with none, or two pulses at once
+  leave it off, and the device says which. With nothing there it is an open channel like any other.
+- **A safety relay** goes off at once when a wrong pulse comes or its two channels touch, and stays **in fault** when that is gone. Press its reset, with both
+  channels right again: that clears the fault and starts it. Or switch its supply off and on. A relay that resets itself, or whose reset is bridged, needs its supply switched. Real relays differ
+  here, so look in the manual of yours.
+- **A safety input of a PLC** reads 0, and is right again as soon as its own pulse is back. Its slot does not go into fault.
+- **What gives a pulse** has its voltage: a supply out of a slot that of its supply group, and a point of a safety relay 24 V DC while the relay has its supply. An output of a slot gives its pulse while it is on.
+- **A safety potential** that names a pulse gives it when its supply is typed. That is for an output that is not on the drawing.
+- When an input expects a pulse and nothing on the drawing gives it, **Check** says that too.
+- Where you said nothing of pulses, inputs go by their voltage and a relay by whether its channels are closed.
+
+A test finds it with a check that the relay is on: the step that fails says "off, and in fault; channel 2 expects T2 and gets T1".
 
 ## Values
 
@@ -435,7 +459,8 @@ otherwise it says so, with **Begin again**.
 ## The supply
 
 What comes in is a phase, a DC + or a DC − ([kind](wires.md) of the potential). A **control** or a **safety** potential is never a supply: it has what
-comes to it through a contact, a breaker or a power supply, and is said to have none when nothing does. A **signal** feeds nothing.
+comes to it through a contact, a breaker or a power supply, and is said to have none when nothing does. A safety potential that names a
+[test pulse](#test-pulses) is one, when its supply is typed. A **signal** feeds nothing.
 
 Where the project says what comes in, nothing is asked. Type it in Wiring ▸ Potentials, or set the incoming supply in Settings, and it is
 known to the drawing too. Otherwise **Run** takes the supply you used last, or 400/230 V 3~ 50 Hz, or for one phase or DC a usual one that suits the
@@ -470,6 +495,14 @@ fed from below and goes out to terminals is drawn just the same.
 - When nothing else is on `L1`, **Check** has a note: the line was taken to come in at the terminals, and could come from the arrow.
 - When an intake is drawn as well, the line could come in at both, and both have the note of [the next part](#a-name-that-leads-past-a-switch).
 - When `L1` goes on to something and no other intake is drawn, it is taken for the main switch, and nothing is said. With the breaker off everything on `L1` is dead.
+
+**An intake behind a contactor.** Terminals with no name, a contactor, and the arrow `L1` behind it: `L1` comes in at the terminals and has what the contactor lets
+through, as long as nothing but arrows is on `L1` elsewhere. The contact has to be drawn from the terminals (1, 13) to `L1` (2, 14).
+
+- For a contact that is no main pole **Check** has a note, as it could also be where `L1` goes out.
+- With `L1` at the common of a change-over contact and terminals at both others, the line could come in at these or go out to them. It is taken to come in at its arrow, and **Check** has a
+  note. If it comes in at the terminals, press **Fed by…** and type them.
+- Two such intakes with no name, each with a contactor, are taken for one supply, and **Check** has a note for each. Give each a name of its own.
 
 If it is a feeder, give the line at the terminals a name of its own, such as `1L1`, and type the breaker as what feeds it. The arrow is then where `L1` comes in.
 

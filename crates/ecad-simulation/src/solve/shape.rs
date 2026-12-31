@@ -8,6 +8,7 @@
 //! - It belongs to the circuit it was made of. With another one its places mean nothing.
 
 use super::super::model::{Circuit, Device, Kind, Point};
+use super::super::pulses::lower_first;
 use super::network::Joined;
 use super::signals::{Source, sources};
 use super::{Link, Setting, drawing, siemens};
@@ -51,6 +52,8 @@ pub(in super::super) struct Shape {
     pub(super) lies: Vec<Lies>,
     pub(super) sources: Vec<Source>,
     pub(super) has_drives: bool,
+    /// Of each link, whether it leads a test pulse out of the device that gives it.
+    pub(super) leads_out: Vec<bool>,
     /// How many turns a solve takes at most.
     pub(super) turns: usize,
     /// Every point of a rail, the lowest first.
@@ -67,6 +70,7 @@ impl Shape {
             beside[*a].push((*b, i));
             beside[*b].push((*a, i));
         }
+        let ways_out = circuit.pulses.ways_out();
         let sources = sources(circuit);
         let lies: Vec<Lies> = circuit.devices.iter().map(Lies::of).collect();
         // One supply may feed the next, so a load takes as many turns to be felt at the first of them.
@@ -74,6 +78,7 @@ impl Shape {
         Shape {
             rails: rails(circuit, &links, &lies, &sources),
             is_whole: false,
+            leads_out: links.iter().map(|(ends, link)| !matches!(link, Link::Wire(_)) && ways_out.contains(&lower_first(*ends))).collect(),
             links,
             beside,
             lies,

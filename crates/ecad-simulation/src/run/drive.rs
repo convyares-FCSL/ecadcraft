@@ -6,6 +6,7 @@
 //! - **When its safe stop opens,** or it trips or loses its supply, it gives nothing from that moment, and the motor runs down by itself.
 //!   After a safe stop or a trip it stays off until its enable has gone off: one that stays on does not start it again, and that is said. One
 //!   that has no enable runs again.
+//! - What switches it and expects a test pulse is on while just that comes to it.
 //! - To turn the other way it comes to a stand first.
 //! - Its motor turns at the speed the drive has, whichever contactor lies between the two; switched on to one that runs, it runs up in the time
 //!   of a motor.
@@ -14,11 +15,13 @@
 use std::collections::BTreeSet;
 
 use super::super::model::{Drive, DriveSpeed, Figures, Kind, Point, Shows};
+use super::super::pulses::PulseAt;
 use super::super::signals::{Carries, Span, carries};
 use super::super::solve::{CLEAR_VOLTS, CURRENT_INPUT, Solution};
 use super::felt::{Felt, Over, Taker, across, is_enough};
 use super::notices::What;
 use super::parts::Standing;
+use super::safety::wrong_pulse;
 use super::{Run, State};
 
 /// What an input that switches a drive is made for, in volts.
@@ -63,6 +66,9 @@ pub(super) struct Driven {
 
 /// Whether something switches a drive on by these two points ([`Drive`]).
 fn is_on(now: &Solution, figures: &Figures, ends: [Point; 2]) -> bool {
+    if ends.iter().any(|at| now.sees(*at).is_some()) {
+        return now.comes_back(ends);
+    }
     let has_voltage = is_enough(across(now, ends), Some(INPUT_VOLTS), figures.input_on);
     has_voltage || (now.is_made(ends) && now.island(ends[0]).is_none())
 }
@@ -163,8 +169,16 @@ impl DrivePart {
         }
     }
 
+    /// What is wrong with the test pulses that come to it at this moment.
+    pub(super) fn wrong_pulses(&self, now: &Solution) -> Vec<What> {
+        let switched = [(self.made.enable, PulseAt::Enable), (self.made.direction, PulseAt::Direction)];
+        let stops = self.made.safe_stop.iter().map(|ends| (*ends, PulseAt::SafeStop));
+        let all = stops.chain(switched.into_iter().filter_map(|(ends, at)| Some((ends?, at))));
+        all.filter(|_| self.stands.fed).filter_map(|(ends, at)| wrong_pulse(now, ends, at)).collect()
+    }
+
     pub(super) fn wrongs(&self, now: &Solution, figures: &Figures) -> Vec<What> {
-        let mut out: Vec<What> = self.shut.into_iter().collect();
+        let mut out: Vec<What> = self.shut.clone().into_iter().chain(self.wrong_pulses(now)).collect();
         let fed = self.feeds(now, figures).filter(|fed| *fed).count();
         if self.broken.is_none() && fed > 0 && fed < self.input.len() {
             out.push(What::PhaseMissing);

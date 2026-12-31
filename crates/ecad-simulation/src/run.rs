@@ -232,6 +232,8 @@ pub enum State {
     WaitsForFeedback,
     /// A safety relay with one channel open, or one that stays off until both have been open.
     WaitsForChannel,
+    /// A safety relay that a wrong test pulse came to. It stays off until its reset or its supply clears that.
+    InFault,
 }
 
 impl State {
@@ -254,6 +256,7 @@ impl State {
             State::WaitsForReset => Sentence::new("off, and waits for its reset"),
             State::WaitsForFeedback => Sentence::new("off, and waits for its feedback loop"),
             State::WaitsForChannel => Sentence::new("off, and waits for a channel"),
+            State::InFault => Sentence::new("off, and in fault"),
         }
     }
 
@@ -261,7 +264,13 @@ impl State {
     pub fn is_on(self) -> Option<bool> {
         match self {
             State::On | State::PulledIn | State::Lit | State::Working | State::Turning { .. } => Some(true),
-            State::Off | State::Tripped | State::Broken | State::WaitsForReset | State::WaitsForFeedback | State::WaitsForChannel => Some(false),
+            State::Off
+            | State::Tripped
+            | State::Broken
+            | State::WaitsForReset
+            | State::WaitsForFeedback
+            | State::WaitsForChannel
+            | State::InFault => Some(false),
             State::Unknown | State::Joined | State::Jammed | State::At { .. } => None,
         }
     }
@@ -755,6 +764,7 @@ impl Run {
             takes: self.parts.iter().zip(&self.shares).map(|(part, shares)| if *shares { 0.0 } else { part.takes() }).collect(),
             gives: self.parts.iter().map(Standing::gives).collect(),
             drives: self.parts.iter().map(|p| if let Standing::Drive(d) = p { d.gives() } else { None }).collect(),
+            fed: self.parts.iter().map(|p| p.feed().is_none_or(|feed| feed.is_fed())).collect(),
         }
     }
 

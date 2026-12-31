@@ -17,6 +17,7 @@ use ecad_model::objects::plc::AnalogSignal;
 use ecad_model::{DeviceId, PotentialId, WireId};
 
 use super::held::Kept;
+use super::pulses::Pulses;
 use super::signals::Span;
 use ecad_electrical::checks::Sentence;
 
@@ -76,6 +77,8 @@ pub struct Circuit {
     /// a channel of a PLC that is not tried. Any point of one device can lead to any other, and none lets anything through. What a signal
     /// does that comes to one is not known either.
     pub not_known: BTreeMap<Point, Part>,
+    /// The test pulses that points give and expect.
+    pub pulses: Pulses,
 }
 
 /// One wire: a single link between two points.

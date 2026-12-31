@@ -209,7 +209,8 @@ impl On<'_> {
             | State::At { .. }
             | State::WaitsForReset
             | State::WaitsForFeedback
-            | State::WaitsForChannel => return,
+            | State::WaitsForChannel
+            | State::InFault => return,
         };
         match body {
             Body::Round { center, radius } => {

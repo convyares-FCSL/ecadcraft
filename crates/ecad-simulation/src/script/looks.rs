@@ -4,10 +4,11 @@
 //! - An output of a PLC is on when its way is closed, so not when its card has no supply, whatever the program set it to.
 //! - Of a breaker, a switch or a contact the amps are those of the way that carries most; of everything else what it draws, or
 //!   a supply gives.
+//! - Beside a safety relay, an input or a drive that is off it says what a wrong test pulse has to do with it.
 //! - Amps that are not all known are at least so much: they can be above a figure, and are never said to be below one.
 
 use super::super::model::{Device, Hand, Kind, Moves, Part, Point, ReadsAt, Shows, Thing, Transmitter, ValueInput, Volts, Wired};
-use super::super::run::{About, Run, State};
+use super::super::run::{About, Run, State, What};
 use super::super::signals::Side;
 use super::{Expect, Is, Measure};
 use ecad_electrical::checks::{Fill, Sentence};
@@ -94,7 +95,7 @@ fn stands(run: &Run, thing: Thing, is: Is) -> Seen {
             Thing::Mains(mains) => About::Mains(mains),
         };
         let said = run.notices().iter().filter(|n| n.about == about).map(|n| n.what.sentence());
-        let all = said.reduce(|first, then| Sentence::new("{first}; {then}").with("first", first).with("then", then));
+        let all = said.reduce(one_after_the_other);
         return Seen { holds: all.is_none(), found: all.unwrap_or_else(|| Sentence::new("no notice")) };
     }
     if let Is::UnderRange | Is::OverRange = is {
@@ -110,7 +111,7 @@ fn stands(run: &Run, thing: Thing, is: Is) -> Seen {
     let found = match thing {
         Thing::Part(part) => {
             let Some(state) = run.state(part) else { return Seen { holds: false, found: Sentence::new("nothing") } };
-            return Seen { holds: is_so(state, is), found: state.sentence() };
+            return Seen { holds: is_so(state, is), found: with_pulses(run, thing, state.sentence(), state.is_on()) };
         }
         Thing::Output(part, channel) if on == Some(false) && run.output(part, channel) == Some(true) => Sentence::new("off, though it is set to 1"),
         Thing::Wire(id) if run.is_cut(id) => {
@@ -127,12 +128,23 @@ fn stands(run: &Run, thing: Thing, is: Is) -> Seen {
             }
         }
     };
+    let found = with_pulses(run, thing, found, on);
     let holds = match is {
         Is::On => on == Some(true),
         Is::Off => on == Some(false),
         Is::Tripped | Is::Broken | Is::Jammed | Is::Forward | Is::Backward | Is::UnderRange | Is::OverRange | Is::NoNotice => false,
     };
     Seen { holds, found }
+}
+
+fn one_after_the_other(first: Sentence, then: Sentence) -> Sentence {
+    Sentence::new("{first}; {then}").with("first", first).with("then", then)
+}
+
+/// What was `found` of a thing, and with it off what a wrong test pulse has to do with that.
+fn with_pulses(run: &Run, thing: Thing, found: Sentence, on: Option<bool>) -> Sentence {
+    let wrong = if on == Some(false) { run.wrong_pulses(thing) } else { Vec::new() };
+    wrong.iter().map(What::sentence).fold(found, one_after_the_other)
 }
 
 /// Whether a thing is on: a device by its state, a channel when it is 1, a wire when it has a voltage, a mains when it is there. `None`:

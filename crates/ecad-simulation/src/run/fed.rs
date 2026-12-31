@@ -3,15 +3,18 @@
 //! # Semantics
 //! - They feel their supply come and go, and a card its inputs, at the next step of time.
 //! - An input that is forced reads what it is forced to, whatever its card has. Without its supply a card reads 0 at the others.
+//! - An input that expects a test pulse reads 1 while just that comes to it, and 0 at anything else.
 //! - The value of an output is the program's: it stays when the card loses its supply, and the output opens.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::super::model::{Card, Feed, Figures, Input, Moves, Point, Rated, Way};
+use super::super::pulses::PulseAt;
 use super::super::solve::{CLEAR_VOLTS, Solution};
 use super::Refused;
 use super::felt::{Felt, Over, Taker, across, is_dc, wrong_sort};
 use super::notices::What;
+use super::safety::wrong_pulse;
 use super::values::ValueChannels;
 
 /// Where a device is fed, and whether it has its supply.
@@ -149,6 +152,12 @@ impl CardPart {
         self.inputs.iter().map(felt).collect()
     }
 
+    /// What is wrong with the test pulses that come to its inputs, each with its number. Without its supply it looks at none.
+    pub(super) fn wrong_pulses<'n>(&'n self, now: &'n Solution) -> impl Iterator<Item = (u32, What)> + 'n {
+        let inputs = self.inputs.iter().filter(|_| self.feed.is_fed()).map(|i| i.made);
+        inputs.filter_map(|made| Some((made.channel, wrong_pulse(now, made.ends, PulseAt::Input(made.channel))?)))
+    }
+
     /// The inputs with a voltage between their 0 and their 1.
     pub(super) fn unclear(&self, now: &Solution, figures: &Figures) -> Vec<What> {
         let unclear = self.inputs.iter().filter(|i| i.level(now, figures).is_none());
@@ -161,6 +170,9 @@ impl CardPart {
 impl InputPart {
     /// What its voltage says. `None`: neither 0 nor 1.
     fn level(&self, now: &Solution, figures: &Figures) -> Option<bool> {
+        if self.made.ends.iter().any(|at| now.sees(*at).is_some()) {
+            return Some(now.comes_back(self.made.ends));
+        }
         let Rated { volts: nominal, dc, .. } = self.made.rated;
         let volts = across(now, self.made.ends);
         if wrong_sort(volts, dc).is_some() {
