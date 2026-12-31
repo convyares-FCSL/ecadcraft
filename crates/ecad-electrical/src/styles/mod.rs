@@ -34,6 +34,7 @@ pub mod cable;
 pub(crate) mod checks;
 pub mod commands;
 pub mod custom;
+pub(crate) mod custom_word;
 pub mod figures;
 pub mod gland;
 pub mod heattransfer;
@@ -51,7 +52,7 @@ pub static CATALOGUES: &[&Catalogue] = &[
     &cable::CATALOGUE,
     &gland::CATALOGUE,
     &parttype::CATALOGUE,
-    &crate::connectors::saved::CATALOGUE,
+    &crate::connectors::catalogue::CATALOGUE,
     &plcpart::CATALOGUE,
     &ratingtable::CATALOGUE,
     &heattransfer::CATALOGUE,
@@ -206,7 +207,7 @@ pub fn check_record(doc: &Document, cat: &Catalogue, id: &StyleRef, layer: Style
     if let Some(why) = crate::circuits::check_style(cat.catalogue, r) {
         return Err(CmdError::refused(why));
     }
-    if let Some(why) = crate::connectors::saved::refused(r).filter(|_| cat.catalogue == StyleCatalogue::Connector) {
+    if let Some(why) = crate::connectors::catalogue::refused(r).filter(|_| cat.catalogue == StyleCatalogue::Connector) {
         return Err(CmdError::refused(why));
     }
     // A gland type's diameters, each as set here or as inherited.

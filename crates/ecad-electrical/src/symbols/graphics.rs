@@ -2,7 +2,7 @@
 //! point). What a starter prints at is [`super::printed`]'s.
 
 use super::*;
-use crate::connectors::PIN_REACH;
+use crate::connectors::pins::PIN_REACH;
 use ecad_model::Polarity;
 
 pub(super) fn p(x: f64, y: f64) -> Pt {

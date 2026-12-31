@@ -71,7 +71,9 @@ const PLACES: &[(Layer, &[&str])] = &[
         Layer::Library,
         &[
             "commands/parameters.rs",
+            "connectors/catalogue.rs",
             "connectors/families.rs",
+            "connectors/pins.rs",
             "defaults",
             "language",
             "plc/points.rs",

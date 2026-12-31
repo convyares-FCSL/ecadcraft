@@ -1,7 +1,7 @@
 //! The uses of a later layer inside `ecad-electrical` that are still there.
 
 /// How many pairs of files [`ALLOWED`] has. It only goes down: whoever raises it lets the layers get worse.
-pub(super) const ALLOWED_PAIRS: usize = 227;
+pub(super) const ALLOWED_PAIRS: usize = 222;
 
 /// Each file with the files of a later layer it still uses, paths under `src/`. An entry nobody needs any more fails until it is
 /// taken out; the last one takes this list with it.
@@ -26,12 +26,10 @@ pub(super) const ALLOWED: &[(&str, &[&str])] = &[
     ("circuits/rows.rs", &["checks/nets.rs", "checks/places.rs"]),
     ("circuits/supply.rs", &["checks/miswired.rs", "plc/terminals.rs"]),
     ("commands/parameters.rs", &["commands/names.rs"]),
-    ("connectors/families.rs", &["connectors/mod.rs"]),
     ("connectors/mod.rs", &["checks/places.rs", "commands/names.rs", "reports/commands/parts.rs"]),
     ("connectors/saved.rs", &["styles/commands/styles.rs"]),
     ("connectors/view.rs", &["views/mod.rs"]),
     ("defaults/bom.rs", &["locations/designations.rs"]),
-    ("defaults/connectors.rs", &["connectors/saved.rs"]),
     ("defaults/plc.rs", &["devices/mod.rs"]),
     ("defaults/print.rs", &["releases/revisions.rs"]),
     ("defaults/rating.rs", &["devices/ratings/dataset.rs", "devices/ratings/parse.rs"]),
@@ -109,18 +107,7 @@ pub(super) const ALLOWED: &[(&str, &[&str])] = &[
             "wires/by_hand.rs",
         ],
     ),
-    (
-        "styles/mod.rs",
-        &[
-            "cables/glands.rs",
-            "cables/mod.rs",
-            "circuits/mod.rs",
-            "connectors/saved.rs",
-            "reports/bom.rs",
-            "reports/commands/parts.rs",
-            "wires/routes.rs",
-        ],
-    ),
+    ("styles/mod.rs", &["cables/glands.rs", "cables/mod.rs", "circuits/mod.rs", "reports/bom.rs", "reports/commands/parts.rs", "wires/routes.rs"]),
     ("styles/ratingtable.rs", &["devices/ratings/dataset.rs"]),
     (
         "styles/wire.rs",
@@ -137,10 +124,10 @@ pub(super) const ALLOWED: &[(&str, &[&str])] = &[
     ("symbols/anchors.rs", &["symbols/rules.rs"]),
     ("symbols/builder.rs", &["commands/request.rs", "commands/run.rs", "symbols/commands.rs"]),
     ("symbols/catalogue.rs", &["cables/cable_marks.rs", "symbols/project.rs"]),
-    ("symbols/graphics.rs", &["connectors/mod.rs", "devices/tags.rs", "symbols/project.rs"]),
+    ("symbols/graphics.rs", &["devices/tags.rs", "symbols/project.rs"]),
     ("symbols/groups.rs", &["symbols/project.rs"]),
     ("symbols/lock.rs", &["commands/request.rs", "commands/run.rs"]),
-    ("symbols/mod.rs", &["connectors/mod.rs", "symbols/project.rs"]),
+    ("symbols/mod.rs", &["symbols/project.rs"]),
     ("symbols/poles.rs", &["circuits/trace.rs", "devices/merge.rs", "devices/traits.rs", "locations/mod.rs"]),
     ("symbols/starter_update.rs", &["commands/request.rs", "commands/run.rs", "symbols/commands.rs", "terminal_strips/commands/terminal_strips.rs"]),
     ("symbols/table_rows.rs", &["symbols/project.rs"]),
