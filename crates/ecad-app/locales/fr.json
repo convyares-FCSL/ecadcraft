@@ -5389,14 +5389,6 @@
   "settings.topic.wires_about": "L'écriture des couleurs, étiquettes et numéros de fils, et ce qu'impriment les câbles.",
   "settings.user_fields.about": "Les noms de vos propres champs, cinq par type d'objet",
   "settings.user_fields.field_n": "Champ utilisateur {n}",
-  "settings.user_fields.filled": {
-    "one": "{n} rempli",
-    "other": "{n} remplis"
-  },
-  "settings.user_fields.hidden": {
-    "one": "{n} valeur, non affichée",
-    "other": "{n} valeurs, non affichées"
-  },
   "settings.user_fields.loose_items": "Articles libres",
   "settings.user_fields.user_field_1": "Champ utilisateur 1",
   "settings.user_fields.user_field_2": "Champ utilisateur 2",

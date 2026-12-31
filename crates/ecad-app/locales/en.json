@@ -5424,14 +5424,6 @@
   "settings.topic.wires_about": "How wire colours, labels and numbers are written, and what cables print.",
   "settings.user_fields.about": "The names of your own fields, five for each type of object",
   "settings.user_fields.field_n": "User field {n}",
-  "settings.user_fields.filled": {
-    "one": "{n} filled in",
-    "other": "{n} filled in"
-  },
-  "settings.user_fields.hidden": {
-    "one": "{n} value, not shown",
-    "other": "{n} values, not shown"
-  },
   "settings.user_fields.loose_items": "Loose items",
   "settings.user_fields.user_field_1": "User field 1",
   "settings.user_fields.user_field_2": "User field 2",
