@@ -20,6 +20,8 @@ own word. Don't reuse one id for both.
 | PLC variable | a channel's name in the PLC program | variable automate | SPS-Variable | a device's tag |
 | number | a noun: a wire number, a field | numéro | Nummer | the action |
 | number | a verb: give numbers | numéroter | nummerieren | the noun |
+| group | a noun: things kept together, the heading of a column | groupe | Gruppe | the action |
+| group | a verb: put the rows or the cores together | grouper | gruppieren | the noun |
 | rating | a device's rated value | calibre | Bemessungswert | what a cable carries |
 | rating | a cable's current-carrying capacity | courant admissible | Belastbarkeit | a device's rating |
 | capacity | what a source can give or an enclosure can lose (A, W) | capacité | Kapazität | what a cable carries; courant admissible, Belastbarkeit |
@@ -37,7 +39,7 @@ own word. Don't reuse one id for both.
 
 Where English that two ids share is read by its English (a label kept in a table, or a word the page view draws),
 `rekey-map.json` names the id it takes: "Current" reads as electric current, because the revision rows read
-their own id.
+their own id; "Group" reads as the noun, and a button that groups holds the verb's id.
 
 ## Terms
 
