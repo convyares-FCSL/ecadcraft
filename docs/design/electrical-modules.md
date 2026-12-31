@@ -40,7 +40,45 @@ each `use` and each path through `pub use` to where the thing is defined, and co
 into the circle, `dev`: 30. A method called on a value is not seen by its name, but its type is, and a type counts with all its methods.
 The least to move was worked out as a minimum cut at each border. The compiler has the last word at each step.
 
-## As it should be
+## What was decided since: ten parts, not six
+
+A fresh look (TOOL-68) read the code by its subjects before it read this plan. It agrees with the moves, with one crate and with the check, and
+not with two of the six layers: **Drawing is three subjects, and so is Sheets.** The owner has agreed to ten parts. Each uses only those before it. Where the
+rest of this page says six layers, this table holds.
+
+| # | Part | Responsible for | May never know |
+| --- | --- | --- | --- |
+| 1 | **Words** | Sentences, languages, errors, how input is read | Any electrical object |
+| 2 | **Library** | Symbols, types, defaults: what a project draws with | Who uses it |
+| 3 | **Equipment** | Devices, places, strips, connectors, wires, cables, PLC slots and channels, enclosures: what is there, what it is called, what belongs to what | A page's look, a text's width |
+| 4 | **Circuits** | What conducts to what, what feeds a wire, load, protection, volt drop, heat | Where anything is drawn |
+| 5 | **On the sheet** | Lines, symbol texts, wire labels, a cable's look, cross references, PLC frames | Lists, checks |
+| 6 | **Lists** | Parts, wires, cables, terminals, inputs and outputs, the plan of a strip, tag tables | How a page prints them |
+| 7 | **Panel** | Layout, holes, the exchange with 3D | Checks |
+| 8 | **Book** | Pages, frames, title blocks, revisions, printed lists | Checks |
+| 9 | **Checks** | What is wrong, and where | The command that puts it right |
+| 10 | **Commands** | What a person or an agent does | |
+
+**Why.** The size of a wire does depend on what feeds it, and that keeps Circuits beside the equipment, not beside the drawing: no circuit rule uses a
+label, a line or a reference. The largest circle of files falls to about 31, all in Circuits, which is one calculation, where the six layers would
+have left 88 in Drawing.
+
+**The order,** once no other branch is open and the drawings of the built-in symbols are out of the code (SYM-69):
+
+1. **The names first, then the table.** 73 names stand in a file of another subject (such as a page's number among the cable references). They move, and only
+   then does the check take the ten parts, so that its list never grows. One person, alone.
+2. **Commands out of the rules, then each folder's own pairs,** by four people side by side, each with whole folders: wires, cables, references and
+   numbering; devices, PLC, symbols, places, connectors and properties; circuits, checks, views, styles, defaults and releases; strips, reports, panel, pages and title
+   blocks.
+3. **The pairs that cross from one of those groups to another,** by one person.
+4. **What is worked out in several ways, once,** each with a test first, as a result can change: which points make a pole or a contact (five readings), what
+   a wire is called, whether a line crosses a box.
+5. **The crate `ecad-library`.**
+
+The counts are from a script that finds 160 pairs where the check has 162. The number of pairs step 5 below takes away (44) is counted again before that step is
+called done.
+
+## The first plan: six layers
 
 Six layers. A file uses its own layer and those before it, never one after it.
 
