@@ -393,8 +393,8 @@ impl Fonts {
             if let Some((_, face)) = own {
                 return Some(face.clone());
             }
-            // Another style of a family the program carries. Asked for by every sheet, and seldom installed: the
-            // names of the font files say so at once, where the list of installed fonts reads every file.
+            // Another style of a family the program carries, seldom installed: the names of the font files say so at
+            // once, where the list of installed fonts reads every file.
             let carried = self.own.get().into_iter().flatten().map(|(f, _)| plain(f.family)).find(|f| want.starts_with(f.as_str()));
             if carried.is_some_and(|family| !self.has_file_of(family)) {
                 return None;

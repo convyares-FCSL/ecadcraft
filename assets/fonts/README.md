@@ -41,9 +41,10 @@ Copyright 2017 The Barlow Project Authors (<https://github.com/jpt/barlow>).
 | `ibm-plex-sans/OFL.txt` | plex-sans 1.1.0 | 4456 | `7e6b2818edbd8f6a01ae80641cc8f16a51080d08fb4e532be3a0b6f74adb07da` |
 | `barlow-semi-condensed/BarlowSemiCondensed-Regular.ttf` | 1.408 | 105776 | `e8c7242f612b13d026e18a94b63b0fd079e91a3faf009d1b6981dbb5f16d1153` |
 | `barlow-semi-condensed/BarlowSemiCondensed-SemiBold.ttf` | 1.408 | 109772 | `bd299f4bc5b44d30be8d42e9bad3a5df7d66af1cd55d0ed72a8b8916360a1424` |
+| `barlow-semi-condensed/BarlowSemiCondensed-Bold.ttf` | 1.408 | 111772 | `5bd6757e459a110da81b44532f0f43058e2dab2401688abca84f2fdbde193cbb` |
 | `barlow-semi-condensed/OFL.txt` | google/fonts `3218ae2a` | 4377 | `186d750eb496a4c17a76385f82be6aea2ac1cf2de074a811d63786cf374ea73f` |
 
 ## Measured size
 
-The five faces add **821 140 bytes (0.78 MiB)** of font data to the binary: IBM Plex Sans
-605 592 bytes (three faces), Barlow Semi Condensed 215 548 bytes (two faces).
+The six faces add **932 912 bytes (0.89 MiB)** of font data to the binary: IBM Plex Sans
+605 592 bytes (three faces), Barlow Semi Condensed 327 320 bytes (three faces).

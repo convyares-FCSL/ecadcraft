@@ -39,7 +39,7 @@ pub(crate) fn wire_label_height(s: &ecad_model::ProjectSettings) -> Option<Value
 /// The project font family. Missing fonts fall back; the stored value never changes.
 pub static FONT: Entry = entry("text.font", "Font", Kind::Text { max_chars: 64 }, SP);
 
-/// The sheet font: Barlow Semi Condensed, Regular and SemiBold, which
+/// The sheet font: Barlow Semi Condensed, Regular, SemiBold and Bold, which
 /// the app registers with the canvas's font table at start. A project with its own
 /// `text.font` keeps it.
 pub const SHEET_FONT: &str = ecad_model::palette::sheet_font::FAMILY;

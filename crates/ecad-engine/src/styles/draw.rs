@@ -50,7 +50,7 @@ fn style_entity(e: &mut ecad_canvas::doc::Entity, s: TextStyle, bold_lineweight:
 }
 
 /// The sheet font's faces as given to the canvas's font table.
-static SHEET_FACES: [ecad_canvas::fonts::ttf::EmbeddedFace; 2] = [
+static SHEET_FACES: [ecad_canvas::fonts::ttf::EmbeddedFace; 3] = [
     ecad_canvas::fonts::ttf::EmbeddedFace {
         family: ecad_model::palette::sheet_font::FAMILY,
         style: "Regular",
@@ -61,9 +61,14 @@ static SHEET_FACES: [ecad_canvas::fonts::ttf::EmbeddedFace; 2] = [
         style: "SemiBold",
         bytes: ecad_model::palette::sheet_font::SEMIBOLD,
     },
+    ecad_canvas::fonts::ttf::EmbeddedFace {
+        family: ecad_model::palette::sheet_font::FAMILY,
+        style: "Bold",
+        bytes: ecad_model::palette::sheet_font::BOLD,
+    },
 ];
 
-/// Give the canvas's font table the sheet font, Barlow Semi Condensed Regular and SemiBold,
+/// Give the canvas's font table the sheet font, Barlow Semi Condensed Regular, SemiBold and Bold,
 /// so every page ECAD draws or prints, in the window or headless (MCP,
 /// Print Book, release), uses it. Called by [`crate::install`] and before a print; idempotent.
 /// Whether the faces are registered (the same faces, or another embedder's, given first).

@@ -1,5 +1,5 @@
 //! The interface and sheet fonts, embedded from ECAD's
-//! repository. The five faces are included with `include_bytes!`, so they
+//! repository. The six faces are included with `include_bytes!`, so they
 //! are always present; nothing is read from disk at run time. Sources, versions and hashes are in
 //! `assets/fonts/README.md`.
 //!
@@ -23,6 +23,8 @@ pub const UI_SEMIBOLD: &str = "ui-600";
 pub const SHEET: &str = "sheet";
 /// Barlow Semi Condensed SemiBold.
 pub const SHEET_SEMIBOLD: &str = "sheet-600";
+/// Barlow Semi Condensed Bold.
+pub const SHEET_BOLD: &str = "sheet-700";
 
 /// One embedded face.
 #[derive(Clone, Copy, Debug)]
@@ -36,8 +38,8 @@ pub struct Face {
     pub bytes: &'static [u8],
 }
 
-/// The five faces.
-pub const FACES: [Face; 5] = [
+/// The six faces.
+pub const FACES: [Face; 6] = [
     Face {
         key: "ecad-ibm-plex-sans-400",
         family: UI,
@@ -69,6 +71,12 @@ pub const FACES: [Face; 5] = [
         file: "barlow-semi-condensed/BarlowSemiCondensed-SemiBold.ttf",
         bytes: ecad_model::palette::sheet_font::SEMIBOLD,
     },
+    Face {
+        key: "ecad-barlow-semi-condensed-700",
+        family: SHEET_BOLD,
+        file: "barlow-semi-condensed/BarlowSemiCondensed-Bold.ttf",
+        bytes: ecad_model::palette::sheet_font::BOLD,
+    },
 ];
 
 /// Each family's licence text, as `(file, bytes)`; shipped beside the faces.
@@ -78,7 +86,7 @@ pub const LICENCES: [(&str, &[u8]); 2] = [
 ];
 
 /// `base` with ECAD's faces added: IBM Plex Sans first in `Proportional`, the families [`UI`],
-/// [`UI_MEDIUM`], [`UI_SEMIBOLD`], [`SHEET`] and [`SHEET_SEMIBOLD`], each followed by `base`'s
+/// [`UI_MEDIUM`], [`UI_SEMIBOLD`], [`SHEET`], [`SHEET_SEMIBOLD`] and [`SHEET_BOLD`], each followed by `base`'s
 /// `Proportional` fallbacks (so scripts the face lacks still draw). `Monospace` is kept; if
 /// `base` has none, it gets IBM Plex Sans so text never has no face.
 ///
