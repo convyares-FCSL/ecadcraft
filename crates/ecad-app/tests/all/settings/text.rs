@@ -22,7 +22,7 @@ fn the_text_section_writes_one_textstyle_transaction() {
         let d = h.state().dialogs.project_props.as_ref().unwrap();
         let t = d.text.as_ref().expect("the Text section");
         let tag = t.rows.iter().find(|r| r.kind == ecad_model::look::TextKind::Tag).unwrap();
-        assert_eq!((tag.height.as_str(), tag.bold, tag.show.as_deref()), ("2.5", true, Some("yes")));
+        assert_eq!((tag.height.as_str(), tag.bold), ("2.5", true));
     }
     let before = head(&mut h);
     set_height(&mut h, "tag", "3");

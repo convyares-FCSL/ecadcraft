@@ -1,8 +1,9 @@
 //! The settings pages that are made of lines ([`crate::settings::lines`]): Sheets, Text and tags, Wires and cables, Terminals
 //! and connectors, PLC, Panel and power, and Lists and release.
 //!
-//! A line has its plain name and what it changes at the left, what sets it in the middle, and where its value comes from at
-//! the right, with **Put back** where the project sets it. A default is written when its field is left, as one `setdefault`;
+//! A setting has its plain name and what it changes at the left, what sets it in the middle, and where its value comes from at
+//! the right, with **Put back** where the project sets it. A group or a table is a heading with what it is for under it, then its
+//! rows from the left edge of the page; the values of a group start where those of the single settings do ([`group_row`]). A default is written when its field is left, as one `setdefault`;
 //! Esc puts back what was typed. The project's own fields are written in the same way ([`crate::settings::leave`]).
 //! Fine measures stand folded at the foot, under **More** and **Sizes**.
 //!
@@ -24,6 +25,7 @@ use eframe::egui::{self, Rect, pos2, vec2};
 use crate::settings::lines::{self, Fold, Line, Own};
 use crate::settings::sheets::Popout;
 use crate::settings::standards_list::{blank_of, box_text, choice_shown, is_connector_type, source_word, typed_value, value_text};
+use crate::settings::texts::Sample;
 use crate::settings::{Section, connector_types};
 use crate::shell::app::App;
 use crate::shell::bar;
@@ -38,38 +40,43 @@ pub const OPENS: &str = "ecad.setting.open";
 /// A tab of a page with several subjects, followed by the message id of its name.
 pub const TAB: &str = "ecad.setting.tab";
 
-/// The widest a page's lines grow; the words' column; a default's own name where a line holds several; a value.
+/// The widest a page's lines grow; the column of names, up to where the values start; a value.
 const MAX_W: f32 = 1120.0;
 const WORDS_W: f32 = 330.0;
 const WORDS_MIN_W: f32 = 220.0;
-const NAME_W: f32 = 210.0;
 const VALUE_W: f32 = 240.0;
-/// Under this width a default's own name stands over its value.
-const NARROW: f32 = 900.0;
-/// The height a line is taken to have until it is drawn.
+/// The height a single setting is taken to have until it is drawn, and those of a group's heading and of each of its rows.
 const LINE_H: f32 = 48.0;
+const GROUP_H: f32 = 70.0;
+const ROW_H: f32 = 32.0;
 /// The height of the tabs.
 const TABS_H: f32 = 32.0;
+/// The room under a table for the heading of More, and the least a table with pages is given.
+const MORE_H: f32 = 76.0;
+const TABLE_MIN_H: f32 = 200.0;
 /// The room of a table that opens from its line.
 const TABLE_H: f32 = 460.0;
 
 /// The value of a default as its line shows it.
 #[derive(Debug, Clone, PartialEq)]
-struct Shown {
-    text: String,
+pub(super) struct Shown {
+    pub(super) text: String,
     from: Source,
 }
 
 /// What the pages have read of the project at one change count.
 #[derive(Debug, Default)]
-struct Kept {
-    seen: Option<(u64, u64)>,
+pub(super) struct Kept {
+    pub(super) seen: Option<(u64, u64)>,
     unit: LengthUnit,
     connector_types: Vec<connector_types::OwnType>,
-    user_fields: Vec<(UserFieldNo, String)>,
+    pub(super) user_fields: Vec<(UserFieldNo, String)>,
     values: BTreeMap<&'static str, Shown>,
     /// The styles of a catalogue, id and name.
     styles: BTreeMap<StyleCatalogue, Vec<(String, String)>>,
+    /// The words each text is shown with, from the project, and its tag letters.
+    pub(super) words: Option<crate::settings::texts::Words>,
+    pub(super) letters: Option<Vec<crate::settings::tag_letters::Row>>,
 }
 
 /// The line to show, and the default in it that takes the keyboard.
@@ -82,10 +89,17 @@ pub(crate) struct Go {
 /// The pages' state.
 #[derive(Debug, Default)]
 pub struct PageView {
-    kept: Kept,
+    pub(super) kept: Kept,
+    /// The texts of the table as they print, by their row.
+    pub(super) samples: BTreeMap<String, Sample>,
+    /// Where the page's lines start, and the width of the texts' samples as last drawn.
+    top: f32,
+    pub(super) sample_w: f32,
+    /// The letter being added, and what it stands for.
+    pub(super) new_letter: (String, String),
     /// Registry key → (the value it was typed over, the text). A value changed elsewhere drops the typing.
     edits: BTreeMap<&'static str, (String, String)>,
-    error: Option<(&'static str, String)>,
+    pub(super) error: Option<(&'static str, String)>,
     /// The name being typed for a connector type of one's own.
     naming: Option<String>,
     /// The tab each page was left at, for as long as the program runs.
@@ -102,12 +116,20 @@ pub struct PageView {
 }
 
 /// What a line asked for this frame.
-enum Do {
+pub(super) enum Do {
     Apply(&'static Entry, String),
     Reset(&'static Entry),
     Chain(&'static str),
     Potentials,
     WireTypes,
+}
+
+/// The height `line` is taken to have until it is drawn.
+fn height_until_drawn(line: &Line) -> f32 {
+    match line.keys.len() {
+        0 | 1 => LINE_H,
+        n => GROUP_H + ROW_H * n as f32,
+    }
 }
 
 /// Whether `sec` is a page of lines drawn by [`show`], with its own scroll and foot.
@@ -276,7 +298,7 @@ impl PageView {
     }
 
     /// The value of `e`, read once for each state of the project.
-    fn value(&mut self, t: &mut App, e: &'static Entry) -> Option<Shown> {
+    pub(super) fn value(&mut self, t: &mut App, e: &'static Entry) -> Option<Shown> {
         if let Some(v) = self.kept.values.get(e.key) {
             return Some(v.clone());
         }
@@ -299,6 +321,7 @@ impl PageView {
     /// The lines of `sec` on its tab `tab`, those in view drawn.
     fn lines(&mut self, t: &mut App, ui: &mut egui::Ui, sec: Section, tab: Option<&'static str>, todo: &mut Option<Do>) {
         self.sync(t);
+        self.top = ui.cursor().top();
         if let Some(Go { line, .. }) = self.go.filter(|g| g.line.section == sec) {
             self.open.extend(line.fold.map(|f| fold_id(sec, line.tab, f)));
             if let Some(own) = line.own.filter(|o| o.opens()) {
@@ -319,7 +342,7 @@ impl PageView {
                 }
             }
             for line in lines {
-                let height = self.heights.get(line.id()).copied().unwrap_or(LINE_H);
+                let height = self.heights.get(line.id()).copied().unwrap_or_else(|| height_until_drawn(line));
                 let room = Rect::from_min_size(ui.cursor().min, vec2(ui.available_width(), height));
                 let wanted = self.go.is_some_and(|g| g.line == line) || self.typing == Some(line.id());
                 if !wanted && !ui.is_rect_visible(room) {
@@ -372,7 +395,7 @@ impl PageView {
 
     /// One line, over a hairline.
     fn line(&mut self, t: &mut App, ui: &mut egui::Ui, line: &'static Line, todo: &mut Option<Do>) {
-        let wide = line.own.is_some_and(Own::wide);
+        let group = line.own.map_or(line.keys.len() > 1, Own::group);
         if let Some(own) = line.own.filter(|o| o.opens()) {
             ui.add_space(space::S);
             let id = opens_id(own);
@@ -391,11 +414,12 @@ impl PageView {
             // Each writes its own heading: the tab has its name.
             ui.add_space(space::S);
             self.controls(t, ui, line, todo);
-        } else if wide {
-            ui.add_space(space::S);
-            prim::body(ui, line.name(), false);
+        } else if group && line.named_by_tab() {
             small(ui, line.what());
-            ui.add_space(space::XS);
+            ui.add_space(space::S);
+            self.controls(t, ui, line, todo);
+        } else if group {
+            group_heading(ui, line.name(), line.what());
             self.controls(t, ui, line, todo);
         } else {
             framed(ui, line.name(), line.what(), |ui| self.controls(t, ui, line, todo));
@@ -413,6 +437,8 @@ impl PageView {
                     self.default(t, ui, line, e, several, todo);
                 }
             }
+            Some(Own::TextTable) => self.texts(t, ui, todo),
+            Some(Own::LetterWords) => self.tag_letters(t, ui),
             Some(Own::Frames) => crate::settings::frames::show(t, ui),
             Some(Own::PageTypes) => {
                 // The table and the type beside it take the room there is: down to the line under them, and to the right.
@@ -447,34 +473,43 @@ impl PageView {
     fn default(&mut self, t: &mut App, ui: &mut egui::Ui, line: &Line, e: &'static Entry, several: bool, todo: &mut Option<Do>) {
         let Some(Shown { text: current, from }) = self.value(t, e) else { return };
         let on = t.writable() && e.allows(Level::Project);
-        let field = crate::inspector::ticks::user_field(e.key).map(|n| crate::inspector::ticks::user_name(&self.kept.user_fields, n));
-        let own_name = field.unwrap_or_else(|| short_name(crate::text::label(e.label)));
+        let own_name = short_name(crate::text::label(e.label));
         let label = if several { own_name.as_str() } else { line.name() };
-        let over = several && ui.available_width() < NARROW - WORDS_W;
-        if over {
-            small(ui, label);
-        }
-        ui.horizontal(|ui| {
-            if several && !over {
-                words(ui, label, NAME_W);
-            }
+        let value = |ui: &mut egui::Ui| {
             let left = ui.cursor().left();
-            self.control(ui, e, &current, label, on, todo);
+            self.control(ui, e, &current, label, on, VALUE_W, todo);
             // The source stands in a column of its own, whatever the value's width.
             let gap = VALUE_W - (ui.cursor().left() - ui.spacing().item_spacing.x - left);
             ui.add_space(gap.max(0.0) + space::S);
             source(ui, e, from, label, on, todo);
-        });
+        };
+        if several {
+            group_row(ui, label, value);
+        } else {
+            ui.horizontal(value);
+        }
         if let Some((_, why)) = self.error.as_ref().filter(|(k, _)| *k == e.key) {
             prim::note(ui, why, prim::Tone::Error);
         }
     }
 
+    /// The height a table has from here to the foot of the page, with room for `under` it and for the heading of More: the page
+    /// needs no scrolling while More is closed.
+    pub(super) fn room_for_table(&self, ui: &egui::Ui, under: f32) -> f32 {
+        let above = ui.cursor().top() - self.top;
+        (ui.clip_rect().height() - above - under - MORE_H).max(TABLE_MIN_H)
+    }
+
+    /// Whether the default `key` is what the page was opened at.
+    pub(super) fn goes_to(&self, key: &str) -> bool {
+        self.go.is_some_and(|g| g.key == Some(key))
+    }
+
     /// The control of `e`: a choice is picked and a switch flipped, each at once; anything else is typed, and written when it is
     /// left.
-    fn control(&mut self, ui: &mut egui::Ui, e: &'static Entry, current: &str, label: &str, on: bool, todo: &mut Option<Do>) {
+    pub(super) fn control(&mut self, ui: &mut egui::Ui, e: &'static Entry, current: &str, label: &str, on: bool, width: f32, todo: &mut Option<Do>) {
         let id = format!("{VALUE}.{}", e.key);
-        let go = self.go.is_some_and(|g| g.key == Some(e.key));
+        let go = self.goes_to(e.key);
         let r = match e.kind {
             Kind::Choice(words) => {
                 let shown: Vec<&str> = words.iter().map(|w| choice_shown(e, w)).collect();
@@ -483,7 +518,7 @@ impl PageView {
                     .filter(|_| words == TypeColour::WORDS)
                     .and_then(crate::plc::colours::hue_of)
                     .map(|h| ecad_model::palette::wire::WireColors::one(h.shown()));
-                let r = ui.add_enabled_ui(on, |ui| Select::new(&mut at, &shown, label).author_id(&id).swatch(colour).width(VALUE_W).show(ui)).inner;
+                let r = ui.add_enabled_ui(on, |ui| Select::new(&mut at, &shown, label).author_id(&id).swatch(colour).width(width).show(ui)).inner;
                 if r.changed()
                     && let Some(w) = words.get(at)
                 {
@@ -504,7 +539,7 @@ impl PageView {
                 let styles = self.kept.styles.get(&c.catalogue).map(Vec::as_slice).unwrap_or_default();
                 let shown: Vec<&str> = styles.iter().map(|(_, name)| crate::text::label(name)).collect();
                 let mut at = styles.iter().position(|(id, _)| id.eq_ignore_ascii_case(current)).unwrap_or(usize::MAX);
-                let r = ui.add_enabled_ui(on, |ui| Select::new(&mut at, &shown, label).author_id(&id).width(VALUE_W).show(ui)).inner;
+                let r = ui.add_enabled_ui(on, |ui| Select::new(&mut at, &shown, label).author_id(&id).width(width).show(ui)).inner;
                 if r.changed()
                     && let Some((style, _)) = styles.get(at)
                 {
@@ -514,7 +549,7 @@ impl PageView {
             }
             _ if is_connector_type(e) => {
                 let (naming, types) = (&mut self.naming, &self.kept.connector_types);
-                let pick = |ui: &mut egui::Ui| connector_types::pick(ui, &id, label, VALUE_W, types, current, naming);
+                let pick = |ui: &mut egui::Ui| connector_types::pick(ui, &id, label, width, types, current, naming);
                 let (r, picked) = ui.add_enabled_ui(on, pick).inner;
                 if let Some(w) = picked {
                     *todo = Some(Do::Apply(e, w));
@@ -528,7 +563,7 @@ impl PageView {
                     *slot = (current.clone(), current.clone());
                 }
                 let hint = blank_of(e.key).map_or("", |b| b.words);
-                let r = ui.add_enabled_ui(on, |ui| TextEntry::new(&mut slot.1, label).author_id(&id).placeholder(hint).width(VALUE_W).show(ui)).inner;
+                let r = ui.add_enabled_ui(on, |ui| TextEntry::new(&mut slot.1, label).author_id(&id).placeholder(hint).width(width).show(ui)).inner;
                 if r.lost_focus() {
                     if ecad_widgets::keys::take_escape(ui.ctx()) {
                         slot.1.clone_from(&slot.0);
@@ -606,8 +641,21 @@ pub(crate) fn names_width(ui: &egui::Ui) -> f32 {
     (ui.available_width() * 0.34).clamp(WORDS_MIN_W, WORDS_W)
 }
 
-/// A row of a group with its name in a column `names` wide ([`names_width`] of the page), and its value where the value of a
-/// single setting starts.
+/// The heading of a group or a table, over what it is for. Its rows follow, from the left edge of the page.
+pub(crate) fn group_heading(ui: &mut egui::Ui, name: &str, what: &str) {
+    ui.add_space(space::L);
+    prim::heading(ui, name);
+    small(ui, what);
+    ui.add_space(space::S);
+}
+
+/// A row of a group: its name at the left, and its value where the value of a single setting starts ([`framed`]).
+pub(crate) fn group_row<R>(ui: &mut egui::Ui, name: &str, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    let names = names_width(ui);
+    named_row(ui, name, names, add)
+}
+
+/// [`group_row`] with its name in a column `names` wide ([`names_width`] of the page), for a group narrower than the page.
 pub(crate) fn named_row<R>(ui: &mut egui::Ui, name: &str, names: f32, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
     ui.horizontal(|ui| {
         words(ui, name, names);

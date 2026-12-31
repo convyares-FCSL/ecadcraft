@@ -6,7 +6,6 @@ use crate::checks::ui::demo_file;
 use crate::common::{ById, save_shot};
 use ecad_app::settings::{Section, page, search};
 use ecad_app::shell::app::App;
-use ecad_model::look::{Shown, TextKind};
 use egui_kittest::Harness;
 use egui_kittest::kittest::NodeT;
 
@@ -19,13 +18,13 @@ const OWN: &[(Section, &str, &str)] = &[
     (Section::Wires, "ecad.projectsettings.label_rule.net", "wiring.label_rule"),
     (Section::Wires, "ecad.projectsettings.label_min_length", "wiring.label_min_length"),
     (Section::Text, "ecad.projectsettings.text.font", "text.font"),
-    (Section::Text, "ecad.projectsettings.text.continuation_name.show", "text.continuation_name.show"),
-    (Section::Text, "ecad.projectsettings.text.continuation_caption.show", "text.continuation_caption.show"),
-    (Section::Text, "ecad.projectsettings.text.location.show", "text.location.show"),
-    (Section::Text, "ecad.projectsettings.text.wire_label.show", "text.wire_label.show"),
-    (Section::Text, "ecad.projectsettings.text.table_header.show", "text.table_header.show"),
-    (Section::Text, "ecad.projectsettings.text.channel_number.show", "text.channel_number.show"),
-    (Section::Text, "ecad.projectsettings.text.cable_length.show", "text.cable_length.show"),
+    (Section::Text, "ecad.setting.value.text.continuation_name.show", "text.continuation_name.show"),
+    (Section::Text, "ecad.setting.value.text.continuation_caption.show", "text.continuation_caption.show"),
+    (Section::Text, "ecad.setting.value.text.location.show", "text.location.show"),
+    (Section::Text, "ecad.setting.value.text.wire_label.show", "text.wire_label.show"),
+    (Section::Text, "ecad.setting.value.text.table_header.show", "text.table_header.show"),
+    (Section::Text, "ecad.setting.value.text.channel_number.show", "text.channel_number.show"),
+    (Section::Text, "ecad.setting.value.text.cable_length.show", "text.cable_length.show"),
 ];
 
 fn demo() -> (tempfile::TempDir, H, Deltas) {
@@ -54,7 +53,9 @@ fn a_setting_stands_once_on_its_page() {
         crate::common::open_setting(&mut h, key);
         assert_eq!(h.state().settings.section, *section);
         assert!(h.query_by_id(row).is_some(), "{row} is on {section:?}");
-        if h.query_by_id(&format!("{}.{key}", page::VALUE)).is_some() {
+        // A row of the table of texts is the default itself.
+        let value = format!("{}.{key}", page::VALUE);
+        if h.query_all_by_id(&value).count() > usize::from(value == *row) {
             twice.push(*key);
         }
     }
@@ -81,14 +82,12 @@ fn wire_labels_are_hidden_in_the_table_of_texts() {
         d.page_order().iter().map(|p| ecad_engine::wires::draw::labels_on_page(&d, *p).len()).sum::<usize>()
     };
     assert!(labels(&mut h) > 0);
-    open(&mut h, Section::Text);
-    let show = "ecad.projectsettings.text.wire_label.show";
+    crate::common::open_setting(&mut h, "text.wire_label.show");
+    let show = "ecad.setting.value.text.wire_label.show";
     assert!(!h.get_by_id(show).accesskit_node().is_disabled(), "it can be picked");
     let before = head(&mut h);
-    let props = h.state_mut().dialogs.project_props.as_mut().unwrap();
-    let row = props.text.as_mut().unwrap().rows.iter_mut().find(|r| r.kind == TextKind::WireLabel).unwrap();
-    row.show = Some(ecad_model::Word::word(Shown::Off).into());
-    h.run_steps(2);
+    h.get_by_id(show).click();
+    h.run_steps(4);
     assert_eq!(head(&mut h), before + 1, "one step");
     assert_eq!(labels(&mut h), 0);
 }
@@ -100,16 +99,23 @@ fn pictures_of_the_pages() {
         return;
     }
     let (_tmp, mut h, deltas) = demo();
-    for theme in ["light", "dark"] {
+    let sizes = [(1920.0, 1080.0), (1366.0, 768.0)];
+    for (theme, (wide, high)) in ["light", "dark"].into_iter().flat_map(|t| sizes.map(|s| (t, s))) {
+        h.set_size(egui::vec2(wide, high));
         h.state_mut().theme_command(&format!("ui.theme {theme}"));
         for (section, last) in
             [(Section::Text, "tags.sub.separator"), (Section::Wires, "wiring.junction_dot"), (Section::Text, "text.bold_stroke_weight")]
         {
             open(&mut h, section);
-            save_shot(&h, &deltas, &format!("{section:?}-{theme}-top.png"));
+            save_shot(&h, &deltas, &format!("{section:?}-{theme}-{wide}-top.png"));
             crate::common::open_setting(&mut h, last);
-            save_shot(&h, &deltas, &format!("{section:?}-{theme}-foot.png"));
+            save_shot(&h, &deltas, &format!("{section:?}-{theme}-{wide}-{last}.png"));
         }
+        crate::settings::leaving::open_own(&mut h, ecad_app::settings::lines::Own::LetterWords);
+        save_shot(&h, &deltas, &format!("Letters-{theme}-{wide}.png"));
+        h.state_mut().open_setting("text.tag.show");
+        h.run_steps(5);
+        save_shot(&h, &deltas, &format!("Texts-{theme}-{wide}.png"));
     }
     h.state_mut().theme_command("ui.theme dark");
 }

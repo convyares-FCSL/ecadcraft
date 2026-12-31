@@ -5,6 +5,7 @@ use crate::checks::ui::demo_file;
 use crate::common::{ById, H, Opts, harness};
 use crate::common::{doc, head, key, keys, ok, run};
 use ecad_app::settings::Section;
+use ecad_app::settings::lines::{LINES, Own};
 use ecad_electrical::pages::frames::project_text;
 use egui::{Key, Modifiers};
 use egui_kittest::kittest::{NodeT, Queryable};
@@ -24,6 +25,12 @@ pub(crate) fn demo(section: Section) -> (tempfile::TempDir, H) {
 
 fn show(h: &mut H, section: Section) {
     h.state_mut().open_settings(section);
+    h.run_steps(5);
+}
+
+/// The page scrolled to what sets `own`, unfolded.
+pub(super) fn open_own(h: &mut H, own: Own) {
+    h.state_mut().open_line(LINES.iter().find(|l| l.own == Some(own)).unwrap(), None);
     h.run_steps(5);
 }
 
@@ -95,9 +102,8 @@ fn what_is_refused_stays_as_typed_and_the_rest_is_written() {
     let (_tmp, mut h) = demo(Section::Text);
     let digits = "ecad.projectsettings.padding";
     let before = head(&mut h);
-    // A line is drawn where it is in view.
-    h.state_mut().open_setting("tags.padding");
-    h.run_steps(4);
+    // More is unfolded, so that both are in view.
+    open_own(&mut h, Own::PageStep);
     type_over(&mut h, digits, "99");
     key(&mut h, Key::Enter);
     h.run_steps(3);
@@ -106,9 +112,8 @@ fn what_is_refused_stays_as_typed_and_the_rest_is_written() {
     let said = why(&h);
     assert_eq!(said.len(), 1, "{said:?}");
     assert!(h.query_by_label(&said[0]).is_some(), "it is said beside the box: {said:?}");
-    // The letter of a coil stands under it, on the same page.
-    let coil = "ecad.projectsettings.prefix.coil";
-    type_over(&mut h, coil, "Q");
+    let step = "ecad.projectprops.step";
+    type_over(&mut h, step, "10");
     key(&mut h, Key::Enter);
     h.run_steps(3);
     assert_eq!(head(&mut h), before + 1);
@@ -125,6 +130,7 @@ fn a_choice_is_written_when_it_is_picked() {
     let (_tmp, mut h) = demo(Section::Wires);
     let before = head(&mut h);
     let code3 = "ecad.projectsettings.colours.code3";
+    open_own(&mut h, Own::Colours);
     h.get_by_id(code3).scroll_to_me();
     h.run_steps(3);
     crate::common::click_key(&mut h, code3);

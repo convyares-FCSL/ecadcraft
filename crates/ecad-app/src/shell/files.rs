@@ -740,6 +740,7 @@ impl App {
     pub(crate) fn show_path_dialog(&mut self, kind: DialogKind, then_close: Option<Closing>) {
         let suggested = match (kind, self.status()) {
             (DialogKind::SaveAs, Some(s)) => s.file.path.unwrap_or_else(|| self.in_default_folder(&format!("{}.{ENDING}", s.name.to_lowercase()))),
+            (DialogKind::SaveOwnSettings, _) => self.in_default_folder(crate::settings::carry::FILE_NAME),
             _ => self.in_default_folder(""),
         };
         self.files.dialog =
@@ -753,9 +754,9 @@ impl App {
     }
 
     /// The folder of the Open dialog, or Find the file's (the typed path's, or the path itself when it ends in a
-    /// separator) and the `.ecadproj` files in it; `None` for Save As or a path that does not resolve.
+    /// separator) and the `.ecadproj` files in it; `None` for the other dialogs or a path that does not resolve.
     pub fn dialog_projects(&mut self) -> Option<(PathBuf, Vec<String>)> {
-        let typed = self.files.dialog.as_ref().filter(|d| d.kind != DialogKind::SaveAs)?.path.trim().to_string();
+        let typed = self.files.dialog.as_ref().filter(|d| matches!(d.kind, DialogKind::Open | DialogKind::FindProject))?.path.trim().to_string();
         let resolved = self.resolve(&typed).ok()?;
         let folder = if typed.is_empty() || typed.ends_with(['/', '\\']) { resolved } else { resolved.parent()?.to_path_buf() };
         let list = self.files.list_projects;
@@ -806,6 +807,8 @@ impl App {
                 }
                 Ok(())
             }
+            DialogKind::SaveOwnSettings => self.save_own_settings(&path, false).map_err(|e| AppError::refused(e.to_string())),
+            DialogKind::OpenOwnSettings => self.read_own_settings(&path).map_err(|e| AppError::refused(e.to_string())),
             DialogKind::SaveAs => {
                 let replace = d.confirmed_replace.as_deref() == Some(&path);
                 match self.start_save_as(&path, replace) {

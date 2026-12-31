@@ -276,7 +276,7 @@ of the text. Nor point labels of 5 mm: `-N01S01: point labels at 5 mm are too hi
 
 **To put it right.** Make the text smaller, choose a shorter **Address style**, or draw the cells further apart.
 
-**Settings.** The **address** and **point label** text styles, in **Settings ▸ Text and tags ▸ Text styles**.
+**Settings.** The **address** and **point label** text styles, in **Settings ▸ Text and tags ▸ Texts**.
 
 ## No room for a wire's number at a PLC slot
 

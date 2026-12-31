@@ -309,7 +309,10 @@ fn a_text_setting_reads_as_words_in_every_language() {
     let (_tmp, mut h) = demo("words");
     h.state_mut().open_settings(Section::Text);
     h.run_steps(4);
-    for e in lines::of(Section::Text).filter(|l| l.own.is_none()).flat_map(|l| l.keys).filter_map(|k| ecad_drawing_style::REGISTRY.find(k)) {
+    // The table of texts shows what of its defaults says when a text is shown.
+    let shown = |l: &lines::Line, k: &str| l.own.is_none() || (l.own == Some(lines::Own::TextTable) && k.contains(".show"));
+    let keys = lines::of(Section::Text).flat_map(|l| l.keys.iter().filter(move |k| shown(l, k)));
+    for e in keys.filter_map(|k| ecad_drawing_style::REGISTRY.find(k)) {
         let Kind::Choice(raw) = e.kind else { continue };
         let shown = text_choice(&mut h, "en", e.key);
         assert!(!shown.is_empty() && !raw.contains(&shown.as_str()), "{} shows {shown:?}", e.key);
