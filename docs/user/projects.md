@@ -286,7 +286,7 @@ Its list has two halves, and each setting is on one page:
 | **Look** | Language, themes, long lists and auto-collapse |
 | **Drawing** | Join in line, the question after a cable, connection points, tool cards and the grid |
 | **Folders and copies** | Where projects, their daily copies and the 3D link are kept |
-| **Agent** | What an agent may do ([Agent access](agent-access.md)) |
+| **Agent** | Whether an agent may connect, what it may do and in which folders, and what agents did lately ([Agent access](agent-access.md)) |
 | **Keys** | Every key, and how to change it |
 
 By keyboard: Up and Down move through the list, Enter opens a page.

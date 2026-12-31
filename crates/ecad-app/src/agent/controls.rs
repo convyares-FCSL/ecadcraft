@@ -8,7 +8,7 @@
 //! - [`port_field`]: the port, applied on Enter or focus loss. A new port is saved and used at the
 //!   next start while the listener runs on another; under `--control` it is saved for the next
 //!   start without `--control`.
-//! - [`mode_cards`]: **Read only** and **Read and change** as choice cards (a radio group named
+//! - [`mode_cards`]: **Read only** and **Change the drawing** as choice cards (a radio group named
 //!   [`AGENT_MODE`]). With access on, choosing one runs `agentaccess {"mode": …}`; with access off it
 //!   sets what the switch turns on.
 //! - Every control works in every state: off, available, connected, waiting, and under
@@ -62,10 +62,10 @@ const PORT_WIDTH: f32 = 72.0;
 /// The cards' titles and lines, in the order of [`CARD_MODES`].
 const CARD_WORDS: [(&str, &str); 2] = [
     ("Read only", "An agent may read this project and its pages. It cannot change anything."),
-    ("Read and change", "An agent may also change the project. Every change is yours to undo."),
+    ("Change the drawing", "An agent may also change the project. Every change is yours to undo."),
 ];
 
-/// The words of the Writes fact: `Read and change`, `Read only`, or why writes are off.
+/// The words of the Writes fact: `Change the drawing`, `Read only`, or why writes are off.
 pub(crate) fn writes_words(t: &App, v: &AgentView) -> String {
     match &v.writes_off {
         Some(why) => why.lines().next().unwrap_or(why).to_string(),

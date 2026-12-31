@@ -1,3 +1,4 @@
+mod agent_page;
 pub(crate) mod catalogs;
 pub(crate) mod checks;
 mod descriptions;

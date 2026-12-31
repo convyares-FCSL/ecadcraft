@@ -597,7 +597,7 @@ pub(crate) fn hairline(ui: &mut egui::Ui) {
 }
 
 /// A heading that opens and closes what is under it; whether it was clicked.
-fn opener(ui: &mut egui::Ui, open: bool, words: &str, id: &str) -> bool {
+pub(crate) fn opener(ui: &mut egui::Ui, open: bool, words: &str, id: &str) -> bool {
     const CHEVRON: f32 = 12.0;
     let s = ecad_widgets::SHELL;
     let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), size::CONTROL), egui::Sense::click());

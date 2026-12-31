@@ -16,7 +16,7 @@
 //! [`crate::shell::recents`].
 
 mod about;
-mod list;
+pub(crate) mod list;
 pub(crate) use list::when_words;
 mod new_project;
 mod news;

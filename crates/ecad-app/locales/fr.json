@@ -1,7 +1,7 @@
 {
   "agent.agent_access_e": "Accès agent : {e}",
   "agent.agent_access_in_the_ecad_window": "L'accès agent dans la fenêtre ECAD est en lecture seule.",
-  "agent.agent_access_is_off_in_the": "l'accès agent est désactivé dans la fenêtre ECAD ; l'utilisateur l'active dans ECAD Dev ▸ Accès agent",
+  "agent.agent_access_is_off_in_the": "l'accès agent est désactivé dans la fenêtre ECAD ; l'utilisateur l'active dans Réglages ▸ Agent",
   "agent.agent_access_the_author_was_found": "Accès agent : l'auteur était encore l'agent entre deux images et a été remis à vous.",
   "agent.agent_access_the_port_could_not": "Accès agent : le port n'a pas pu être enregistré : {e}",
   "agent.agent_access_the_project_was_busy": "Accès agent : le projet était occupé, vous n'êtes donc pas encore redevenu l'auteur ; ECAD continue d'essayer et les appels de l'agent attendent.",
@@ -63,7 +63,6 @@
   "agent.listening_on_127_0_0_1": "● En écoute sur 127.0.0.1:{p} (cette exécution seulement, --control)",
   "agent.listening_on_127_0_0_1_2": "● En écoute sur 127.0.0.1:{p}",
   "agent.listening_on_port_p": "En écoute sur le port {p}",
-  "agent.mode.read_and_change": "Lecture et modification",
   "agent.mode.read_only": "Lecture seule",
   "agent.n_changes_on_another_branch": "{n} modifications sur une autre branche",
   "agent.off": "Désactivé",

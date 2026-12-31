@@ -40,7 +40,7 @@ use std::time::{Duration, Instant};
 
 pub(crate) type H = Harness<'static, App>;
 
-/// An app with agent access on (Read and change) at a free port, its listener started and its token file written:
+/// An app with agent access on (Change the drawing) at a free port, its listener started and its token file written:
 /// Windows starts other programs to make that file, which is no part of how long a reply takes.
 pub(crate) fn live_app() -> (H, u16) {
     ecad_engine::install();
@@ -105,7 +105,7 @@ pub(crate) fn server(port: u16, write: bool, name: &str) -> Server {
 }
 
 /// [`server`], which may write files in `folder`.
-fn server_in(port: u16, write: bool, name: &str, folder: Option<PathBuf>) -> Server {
+pub(crate) fn server_in(port: u16, write: bool, name: &str, folder: Option<PathBuf>) -> Server {
     let (tx, req_rx) = channel::<Value>();
     let (rep_tx, rx) = channel::<Value>();
     let name = name.to_string();
@@ -774,7 +774,7 @@ impl Live {
         Live { h, port, dir, hard_close: false }
     }
 
-    /// An app on `port` turned on to Read and change, as the person does.
+    /// An app on `port` turned on to Change the drawing, as the person does.
     fn at(port: u16) -> Self {
         let dir = settings_dir("at");
         let mut h = app_in(&dir);
@@ -1616,7 +1616,7 @@ fn turning_access_off_refuses_and_ends_the_session() {
     assert!(m.contains("agent access is off in the ECAD window") || m.contains("agent access was turned off in the ECAD window"), "{m}");
     assert_eq!(live.log(), before);
     assert!(!live.h.state().agent.state().connected(), "the session ended");
-    // Read and change → Read only takes effect at the next call.
+    // Change the drawing → Read only takes effect at the next call.
     agentaccess(&mut live.h, json!({"mode": "write"}));
     agentaccess(&mut live.h, json!({"mode": "read"}));
     let m = a.exec_refused(&mut live, "wire", json!({"points": [[0, 5], [60, 5]]}));
@@ -2071,7 +2071,11 @@ fn an_unreadable_preference_reads_as_off_with_one_line() {
         br#"{"format":"ecad-agent-access/1","mode":"write","port":80}"#.to_vec(),
         br#"{"format":"ecad-agent-access/1","mode":"write","port":70000}"#.to_vec(),
         br#"{"format":"ecad-agent-access/1","mode":"write","port":"47823"}"#.to_vec(),
-        format!(r#"{{"format":"ecad-agent-access/1","mode":"write","port":{port},"pad":"{}"}}"#, "x".repeat(5000)).into_bytes(),
+        format!(
+            r#"{{"format":"ecad-agent-access/1","mode":"write","port":{port},"pad":"{}"}}"#,
+            "x".repeat(ecad_engine::agent::access::MAX_FILE_BYTES as usize)
+        )
+        .into_bytes(),
     ];
     for (i, bytes) in bad.iter().enumerate() {
         let dir = settings_dir(&format!("bad{i}"));
@@ -2105,6 +2109,7 @@ fn the_settings_page_shows_mode_port_and_status() {
     assert_eq!(h.state().agent.status_text(), format!("Listening on port {port}"));
     // An invalid port in the field (applied as Enter or focus loss applies it): warning under it,
     // old port kept. Typing through kittest did not reach the field in this harness.
+    h.get(crate::common::by_id(ecad_app::settings::agent::MORE)).click();
     h.state_mut().agent.port_text = "80".into();
     h.state_mut().agent_run_port();
     h.run_steps(3);

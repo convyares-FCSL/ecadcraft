@@ -306,6 +306,8 @@ pub struct Settings {
     pub(crate) title_block: crate::title_blocks::picture::Picture,
     /// Checks' field table.
     pub checks: checks::ChecksView,
+    /// Agent's folders and list.
+    pub agent: agent::AgentPage,
     /// User fields' names being typed.
     pub user_fields: user_fields::UserFieldsView,
 }

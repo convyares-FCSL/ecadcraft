@@ -39,7 +39,8 @@ with them. [`architecture.md`](architecture.md#the-layers) gives the rules in fu
   (`CORE_OS_CRATES`). A hard zero: Core stays pure data and rules, testable and portable. `ecad-app` is held to
   the same list, except the monotonic clock for UI timing (`APP_OS_OK`, `Instant::now`): the wall clock, disk
   and the rest come from the host program (`shell::host::Host`). The engine may read the environment and the clock,
-  but reaches the disk only through `ecad_store::disk` (`ENGINE_DISK`, also a hard zero).
+  but reaches the disk only through `ecad_store::disk` (`ENGINE_DISK`, also a hard zero), which also keeps an agent to its folders
+  (`ecad_store::limit`).
 - **The wrong crates.** `anyhow` outside Programs, `xtask` and `ecad-bench` (a library returns its own error
   type); `tokio` anywhere (no async runtime beside the window's event loop); `rayon` outside `RAYON_OK`, or as
   anything but a plain dependency.

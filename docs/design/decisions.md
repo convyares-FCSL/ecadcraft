@@ -283,6 +283,8 @@ As in [`layout.md`](layout.md), and:
   and session commands, and `save` writes only to the project's own file.
 - One agent writes at a time. Every agent edit is recorded with the agent as author; over the live bridge an
   agent undoes only its own steps. Undo session is a run of ordinary undos recorded as the person's.
+- The person can list the folders an agent may use, on Settings ▸ Agent and nowhere else. It is held where files are opened, for every
+  command, and beside every other limit: the narrower counts ([why](agent.md#the-folders-an-agent-may-use)).
 - Agents connect over MCP only: the app has no built-in chat yet.
 
 ## 18. User interface

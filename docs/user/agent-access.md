@@ -16,6 +16,7 @@ to set up the server, its tools and the protocol are in [../agents/mcp.md](../ag
   similar). Anything else is refused.
 - **Never**: open, create, close or Save As a project, read or write other files, use your mouse, keyboard or command line, or change agent access itself. A parameter that
   names a file is refused, except the PDF an agent may [save in the folder it was given](../agents/mcp.md#the-gate).
+- **Only in the folders you set**, if you set any ([Folders it may use](#folders-it-may-use)).
 
 An agent's `u` and redo take back only its own steps. One at a time changes the project: you or one agent
 ([Who has control](#who-has-control)).
@@ -27,31 +28,54 @@ that opened read-only (for example, one open in another window). With writes off
 `save` is refused and nothing is recorded.
 
 **Live**: the ECAD window decides, in the Agent panel (click the agent icon) or in **Settings ▸
-Agent** (**File ▸ Settings**). Both have the same controls, and they work in
-every state, with or without an agent connected:
+Agent** (**File ▸ Settings**). They work in every state, with or without an agent connected:
 
 - **Agent access**: a switch. Off (the default) is one click: nothing listens and no agent can
   connect. On turns access on with what an agent may do.
 - The status (`Listening on port 47823`, `Off: nothing listens`, `Port 47823 is in use`, or
   `On for this run (--control 47823)`).
-- **Port** (47823 unless you change it; applied when you press Enter or leave the field). A new
-  port is used the next time ECAD starts.
-- **What an agent may do**: two cards; click one, or move between them with the arrow keys.
+- **What it may do**: two cards; click one, or move between them with the arrow keys.
   - **Read only** (the default): an agent may read this project and its pages. It cannot change
     anything.
-  - **Read and change**: an agent may also change the project. Every change is yours to undo.
+  - **Change the drawing**: an agent may also change the project. Every change is yours to undo.
 
   With access on, a card changes it at once; with access off, it chooses what the switch turns on.
 
-The Settings page also has **Remember this choice** (off unless you turn it on) and **Connected
-now** (the agent connected, if any, `claude-code, since 14:02`, and a link to the Agent panel). The
-switches' words sit after them and wrap, so they are never cut in a longer language.
+The Settings page also says which agent is connected, if any (`claude-code, since 14:02`), with a link to the Agent panel.
+Under **More** are:
+
+- **Port** (47823 unless you change it; applied when you press Enter or leave the field). A new
+  port is used the next time ECAD starts.
+- **Remember this choice** (off unless you turn it on).
 
 Only the computer itself can connect (`127.0.0.1`). The choice is kept in `agent-access.json` in your
 ECAD settings folder, never in a project. With **Remember this choice** off, the choice holds for
-this run only and ECAD starts with Off next time. `ecad-desktop --control <port>` turns on Read and
-change for one run without remembering it; the switch and the cards still work, and what you choose
+this run only and ECAD starts with Off next time. `ecad-desktop --control <port>` turns on Change the
+drawing for one run without remembering it; the switch and the cards still work, and what you choose
 holds for this run (a new port is saved for the next start without `--control`).
+
+## Folders it may use
+
+**Settings ▸ Agent ▸ Folders it may use** says which of your files an agent can reach through ECAD, with a window or without:
+
+- **The open project** (as it is until you change it): an agent has the project that is open in the window, wherever it lies, and
+  names no other file. A release it makes goes in the project's own release folder, and drawings from 3D come from the folder for the
+  3D link. An agent without a window has the two folders its server was started with.
+- **Only these folders**: add each with **+ Folder**, and take one off with **Remove**. An agent then uses only what lies in them or in
+  a folder under them, the project itself included. With no folder in the list it can use no project at all.
+
+Links and `..` are followed before a file is judged, so a link in one of the folders opens nothing outside it. A file outside is
+refused, and the agent is told that the setting here is the reason. The folders its server was started with still count: a file has to
+lie in both. A change holds from the agent's next call. An agent can't change this setting: none of its commands reaches it.
+
+This is a limit on what an agent does **through ECAD**. An agent that also has a command line or other tools on your computer can open
+files with those; limit that in the agent's own program.
+
+## Lately
+
+**Settings ▸ Agent ▸ Lately** lists the last 20 times an agent worked on a project: the agent's name, how many changes it made
+(`only read` when none), the project and when. It is kept on this computer in `agent-lately.json` in your ECAD settings folder, without
+what was drawn. What was drawn is in each project's own history.
 
 ## Who has control
 
@@ -112,10 +136,10 @@ while it is open, and in Publish and in the symbol builder it lies over the righ
 with the agent icon, in any state, Off included; from the command wheel or Ctrl+Space (**Agent panel**);
 or with `ui.agentpanel on`. It never opens by itself, and it is closed when ECAD starts, even if it
 was open when ECAD last closed, unless you pinned it. Its head names the agent (`claude-code`; `No agent` before any) with its
-state beside it, and one line under it says what it may do and since when (`Agent · Read and change ·
+state beside it, and one line under it says what it may do and since when (`Agent · Change the drawing ·
 since 14:02`). It has the same three sections, which fold, in every state and at every width:
 
-- **Status**: the **Agent access** switch and **An agent may**: Read only or Read and change, one beside
+- **Status**: the **Agent access** switch and **An agent may**: Read only or Change the drawing, one beside
   the other. **Dismiss** for a finished session. **Agent access settings** opens the Settings page, where
   what listens and the port are. With several agents connected, the panel shows the one in control; when it leaves, the panel shows another one still connected.
 - **Now**: **Take back control** or **Let it go on**, and **Stop** (it disconnects the agent), under one line, such as `Changing · #57 Wire W12`, `Waiting for you to finish WIRE`,
