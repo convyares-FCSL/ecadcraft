@@ -1,7 +1,7 @@
 //! The uses of a later layer inside `ecad-electrical` that are still there.
 
 /// How many pairs of files [`ALLOWED`] has. It only goes down: whoever raises it lets the layers get worse.
-pub(super) const ALLOWED_PAIRS: usize = 222;
+pub(super) const ALLOWED_PAIRS: usize = 209;
 
 /// Each file with the files of a later layer it still uses, paths under `src/`. An entry nobody needs any more fails until it is
 /// taken out; the last one takes this list with it.
@@ -33,7 +33,7 @@ pub(super) const ALLOWED: &[(&str, &[&str])] = &[
     ("defaults/plc.rs", &["devices/mod.rs"]),
     ("defaults/print.rs", &["releases/revisions.rs"]),
     ("defaults/rating.rs", &["devices/ratings/dataset.rs", "devices/ratings/parse.rs"]),
-    ("defaults/symbols.rs", &["devices/mod.rs", "symbols/project.rs"]),
+    ("defaults/symbols.rs", &["devices/mod.rs"]),
     ("defaults/terminal_blocks.rs", &["devices/mod.rs"]),
     ("defaults/wires.rs", &["wires/incoming.rs"]),
     ("devices/beside.rs", &["devices/commands/symbol_links.rs"]),
@@ -121,16 +121,9 @@ pub(super) const ALLOWED: &[(&str, &[&str])] = &[
             "wires/routes.rs",
         ],
     ),
-    ("symbols/anchors.rs", &["symbols/rules.rs"]),
     ("symbols/builder.rs", &["commands/request.rs", "commands/run.rs", "symbols/commands.rs"]),
-    ("symbols/catalogue.rs", &["cables/cable_marks.rs", "symbols/project.rs"]),
-    ("symbols/graphics.rs", &["devices/tags.rs", "symbols/project.rs"]),
-    ("symbols/groups.rs", &["symbols/project.rs"]),
     ("symbols/lock.rs", &["commands/request.rs", "commands/run.rs"]),
-    ("symbols/mod.rs", &["symbols/project.rs"]),
-    ("symbols/poles.rs", &["circuits/trace.rs", "devices/merge.rs", "devices/traits.rs", "locations/mod.rs"]),
     ("symbols/starter_update.rs", &["commands/request.rs", "commands/run.rs", "symbols/commands.rs", "terminal_strips/commands/terminal_strips.rs"]),
-    ("symbols/table_rows.rs", &["symbols/project.rs"]),
     ("terminal_strips/accessories.rs", &["reports/accessories.rs", "reports/bom.rs", "reports/mod.rs"]),
     ("terminal_strips/ends.rs", &["commands/request.rs", "commands/run.rs", "terminal_strips/commands/accessories.rs"]),
     ("terminal_strips/jumper_bars.rs", &["terminal_strips/checks.rs"]),

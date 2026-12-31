@@ -444,3 +444,7 @@ pub fn kind_of_definition(d: &Definition) -> Option<Kind> {
         | Kind::ConnectorHalf { .. }) => k,
     })
 }
+
+pub(crate) fn is_fuse_bank(s: &Starter) -> bool {
+    s.key.fuse_bank_ways().is_some()
+}

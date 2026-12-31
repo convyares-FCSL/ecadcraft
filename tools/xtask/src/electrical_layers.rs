@@ -99,7 +99,7 @@ const PLACES: &[(Layer, &[&str])] = &[
             "symbols/builder.rs",
             "symbols/lock.rs",
             "symbols/offers.rs",
-            "symbols/project.rs",
+            "symbols/poles.rs",
             "symbols/proposals.rs",
             "symbols/reps.rs",
             "symbols/rules.rs",
