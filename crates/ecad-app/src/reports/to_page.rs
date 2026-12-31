@@ -157,8 +157,7 @@ pub struct ColumnNames(Vec<(ColumnWord, String)>);
 impl ColumnNames {
     /// Those of the list whose columns are `C`.
     pub fn of<C: ListColumn + ReportColumn>(names: &Names) -> ColumnNames {
-        // A user field has no column while it has no name.
-        let named = |c: &&C| c.field().is_none_or(|f| f.user_no().is_none() || names.contains_key(&f));
+        let named = |c: &&C| ecad_electrical::user_fields::has_column(**c, names);
         let name = |c: C| c.field().and_then(|f| names.get(&f).cloned()).unwrap_or_else(|| crate::text::label(c.header()).to_string());
         ColumnNames(C::ALL.iter().filter(named).map(|c| (ColumnWord::of(*c), name(*c))).collect())
     }

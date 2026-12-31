@@ -1,4 +1,4 @@
-//! User fields: five for each device, cable, enclosure, loose item, page, wire, terminal block, connector, PLC node or slot
+//! User fields: those of each device, cable, enclosure, loose item, page, wire, terminal block, connector, PLC node or slot
 //! and location, whose names, kinds and printing a project or its company chooses.
 //!
 //! # Semantics
@@ -24,26 +24,18 @@ use crate::error::CmdError;
 /// The key prefix of a user field in `setprop` (`user.1`, `user.Panel row`).
 pub const PREFIX: &str = "user.";
 
-/// The types of object that have user fields, in the order Settings lists them.
-pub const OBJECTS: [Object; 10] = [
-    Object::Device,
-    Object::Connector,
-    Object::Plc,
-    Object::TerminalBlock,
-    Object::Wire,
-    Object::Cable,
-    Object::PanelPart,
-    Object::Item,
-    Object::Page,
-    Object::Designation,
-];
-
 /// Values a command gives, by number or by the name shown: text, or none (or empty) to clear one.
 pub type Given = BTreeMap<String, Option<String>>;
 
 /// The user fields of `object` that have a name in `doc`, with it, in order.
 pub fn named(doc: &Document, object: Object) -> Vec<(UserFieldNo, String)> {
     UserFieldNo::ALL.iter().filter_map(|n| Some((*n, crate::required_fields::name_of(doc, n.field(object)?)?))).collect()
+}
+
+/// Whether a list has column `c`: a user field's is headed by the name the project gives it, and is not there while it has none.
+/// `names` are the fields the project names ([`crate::required_fields::renamed`]).
+pub fn has_column<C: Word>(c: C, names: &BTreeMap<FieldId, String>) -> bool {
+    c.user_field().is_none_or(|f| names.contains_key(&f))
 }
 
 /// The kind of user field `field`, as `doc` resolves it.
@@ -55,8 +47,8 @@ pub fn kind(doc: &Document, field: FieldId) -> &UserFieldKind {
 /// any other's its rule. `None` for a page's, which prints where a title block has it.
 pub fn prints(doc: &Document, field: FieldId) -> Option<bool> {
     if field.object() == Object::Device {
-        let key = ecad_model::look::ShownText::of_user_field(field.user_no()?).show_key();
-        let said = doc.display().get(&key).or_else(|| doc.standard()?.values.get(&key));
+        let key = field.user_no()?.show_key();
+        let said = doc.display().get(key).or_else(|| doc.standard()?.values.get(key));
         return Some(said.and_then(|v| ecad_model::naming::words::flag(v)).unwrap_or(false));
     }
     let rule = || ecad_model::objects::fields::prints(doc.standard().map(|s| &s.fields), &doc.settings().fields, field).0;
@@ -115,13 +107,7 @@ pub fn rows(doc: &Document, object: Object, values: &UserValues) -> Vec<UserFiel
 
 /// `setprop`'s key of field `n`: `user.1`.
 pub fn key(n: UserFieldNo) -> &'static str {
-    match n {
-        UserFieldNo::One => "user.1",
-        UserFieldNo::Two => "user.2",
-        UserFieldNo::Three => "user.3",
-        UserFieldNo::Four => "user.4",
-        UserFieldNo::Five => "user.5",
-    }
+    n.property()
 }
 
 /// The value of field `n`, empty when blank.
@@ -160,7 +146,7 @@ pub fn find(doc: &Document, object: Object, word: &str) -> Result<UserFieldNo, C
 /// No type has a user field of that name.
 pub fn of_name(doc: &Document, name: &str) -> Result<FieldId, CmdError> {
     let name = name.trim().to_lowercase();
-    let mut all = OBJECTS.into_iter().flat_map(|o| UserFieldNo::ALL.iter().filter_map(move |n| n.field(o)));
+    let mut all = Object::WITH_USER_FIELDS.into_iter().flat_map(|o| UserFieldNo::ALL.iter().filter_map(move |n| n.field(o)));
     let is = |f: &FieldId| crate::required_fields::name_of(doc, *f).is_some_and(|n| n.to_lowercase() == name || f.word() == name);
     all.find(is).ok_or_else(|| CmdError::not_found("user field", format!("No type of object has a user field called \"{name}\".")))
 }

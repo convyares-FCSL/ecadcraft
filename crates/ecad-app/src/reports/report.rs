@@ -59,6 +59,12 @@ pub(crate) fn user_field(col: ColumnId) -> Option<ecad_model::UserFieldNo> {
     ecad_model::UserFieldNo::ALL.get(usize::from(col.0.checked_sub(USER)?)).copied()
 }
 
+/// The cell of column `col`, if it is a user field's, with what `said` has of that field; `set`: typed there.
+pub(crate) fn user_cell(col: ColumnId, set: bool, said: impl FnOnce(ecad_model::UserFieldNo) -> String) -> Option<Cell> {
+    let said = said(user_field(col)?);
+    Some(if set { Cell::Input(said) } else { Cell::read(said) })
+}
+
 /// A label for `field`: the name the project gives it, as typed, else `own` (already in the language shown).
 pub fn field_label<'a>(names: &'a Names, field: ecad_model::objects::fields::FieldId, own: &'a str) -> &'a str {
     names.get(&field).map_or(own, String::as_str)

@@ -127,6 +127,7 @@ pub(super) const KEPT: &[(&str, &str)] = &[
     ("EngineeringUnit", "Custom"),
     ("FacePt", "x y"),
     ("FamilyWord", "0"),
+    ("FieldId", "User"),
     ("FieldRule", "kind name prints required"),
     ("Figures", "amps curve dial_amps down_ms gives positions range rated_amps resets signal speed_percent time_ms timing up_ms voltage watts"),
     ("FillPattern", "Dots.spacing Lines.spacing"),

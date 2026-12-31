@@ -1,4 +1,4 @@
-//! Settings ▸ Your own fields: a small table per type of object that has them ([`user_fields::OBJECTS`]) with the names of its
+//! Settings ▸ Your own fields: a small table per type of object that has them ([`Object::WITH_USER_FIELDS`]) with the names of its
 //! five user fields, and under each its kind and whether it prints ([`super::user_field_kinds`]), for this project or for the
 //! company's standard.
 //!
@@ -144,7 +144,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui) {
     ui.add_space(space::M);
     let (mut named, mut ruled) = (None, None);
     let how = super::user_field_kinds::Shown { at_standard, has_standard: snap.standard.is_some(), writable, width: NAME_W.0 };
-    for object in user_fields::OBJECTS {
+    for object in Object::WITH_USER_FIELDS {
         crate::settings::card(
             ui,
             heading(object),

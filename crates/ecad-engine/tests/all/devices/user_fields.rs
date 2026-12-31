@@ -4,7 +4,7 @@
 use serde_json::{Value, json};
 
 use crate::common::{H, id, tmp_dir};
-use ecad_model::objects::fields::FieldId;
+use ecad_model::objects::fields::{FieldId, Object};
 use ecad_model::{DeviceId, DeviceType, Word as _};
 
 /// The types, as a field's word begins.
@@ -152,7 +152,7 @@ fn a_kind_and_the_printing_are_a_rule_of_the_field() {
     t.rule(json!({"field": "device.user_1", "name": "Row", "prints": "yes"}));
     let doc = t.h.doc();
     assert_eq!(doc.display().get("text.user_1.show").map(String::as_str), Some("yes"));
-    assert_eq!(doc.settings().fields[&FieldId::DeviceUser1].prints, None);
+    assert_eq!(doc.settings().fields[&FieldId::User(Object::Device, ecad_model::UserFieldNo::One)].prints, None);
 }
 
 /// The texts beside the first symbol of `d`.

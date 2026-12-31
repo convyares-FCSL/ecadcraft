@@ -82,7 +82,7 @@ fn of_half(c: ConnectorColumn) -> Option<(usize, Option<WireColumn>)> {
         C::PlugCable => (1, Some(WireColumn::Cable)),
         C::PlugCore => (1, Some(WireColumn::Core)),
         C::Connector | C::Pin | C::PinDescription | C::SocketLocation | C::PlugLocation | C::Potential | C::Page => return None,
-        C::User1 | C::User2 | C::User3 | C::User4 | C::User5 => return None,
+        C::User(_) => return None,
     })
 }
 
@@ -157,8 +157,8 @@ impl ListRows for ConnectorColumn {
         if let Some((half, c)) = of_half(self) {
             return landing(x, &r.points[half], c);
         }
-        if let Some(f) = self.user_field() {
-            return x.doc.devices().get(&r.device).map(|d| super::kept::user_cell(Some(f), &d.user)).unwrap_or_default();
+        if let ConnectorColumn::User(n) = self {
+            return x.doc.devices().get(&r.device).map(|d| super::kept::user_cell(n, &d.user)).unwrap_or_default();
         }
         let location = |i: usize| r.locations[i].as_deref().map(|l| place(x.level, l).to_string()).unwrap_or_default();
         Cell::ok(match self {
@@ -193,7 +193,7 @@ impl ListRows for ConnectorColumn {
             C::SocketLocation | C::PlugLocation => 30.0,
             C::Potential => 24.0,
             C::Page => 26.0,
-            C::User1 | C::User2 | C::User3 | C::User4 | C::User5 => super::kept::USER_W,
+            C::User(_) => super::kept::USER_W,
         })
     }
 }

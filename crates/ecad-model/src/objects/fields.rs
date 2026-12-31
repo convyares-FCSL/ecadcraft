@@ -6,14 +6,14 @@
 //! each half resolves Project, then Standard, then the built-in ([`FieldId::builtin_required`], the
 //! field's own label). A blank field is always valid to store: Required only lists it in Checks.
 //!
-//! The user fields (`device.user_1` to `_5`, and the same for a cable, enclosure, loose item, page, wire, terminal block,
-//! connector, PLC node or slot and location) are fields here too: a rule gives one its name, its kind ([`UserFieldKind`]) and
+//! The user fields (`device.user_1`, and the same for each type of [`Object::WITH_USER_FIELDS`]) are fields here too: a rule gives one its name, its kind ([`UserFieldKind`]) and
 //! whether it prints, and one without a name is not shown.
 
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
+use crate::naming::words::Word;
 use crate::objects::user::{UserFieldKind, UserFieldNo};
 
 /// A display name: 1 to 40 characters, no control characters.
@@ -62,31 +62,40 @@ impl Object {
     }
 }
 
-/// One row per field: variant, object, word (persisted: never renamed), label (an English key),
-/// built-in Required.
+/// One row per field that is no user field: variant, object, word (persisted: never renamed), label (an English key),
+/// built-in Required. The rows of an object stand together, in the order of [`Object`]; its user fields follow them.
 macro_rules! field_ids {
     ($($variant:ident, $object:ident, $word:literal, $label:literal, $required:literal;)*) => {
         /// A field that may be required or renamed.
-        #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
         pub enum FieldId {
+            $($variant,)*
+            /// A user field of an object of this type, which has them ([`UserFieldNo::field`]).
+            User(Object, UserFieldNo),
+        }
+
+        /// The rows of the table, by place.
+        enum Row {
             $($variant,)*
         }
 
-        impl FieldId {
-            /// Every field, in Settings ▸ Checks' order.
-            pub const ALL: [FieldId; [$(stringify!($variant)),*].len()] = [$(FieldId::$variant),*];
+        /// Every field that is no user field, in the table's order.
+        const ROWS: [FieldId; [$(stringify!($variant)),*].len()] = [$(FieldId::$variant),*];
 
+        impl FieldId {
             /// Its object type.
-            pub fn object(self) -> Object {
+            pub const fn object(self) -> Object {
                 match self {
                     $(FieldId::$variant => Object::$object,)*
+                    FieldId::User(object, _) => object,
                 }
             }
 
             /// Its word, `part.supplier_part_no`: how it is written in the file and typed in commands.
-            pub fn word(self) -> &'static str {
+            pub const fn word(self) -> &'static str {
                 match self {
                     $(FieldId::$variant => $word,)*
+                    FieldId::User(object, n) => n.word_of(object),
                 }
             }
 
@@ -96,6 +105,7 @@ macro_rules! field_ids {
             pub const fn label(self) -> &'static str {
                 match self {
                     $(FieldId::$variant => $label,)*
+                    FieldId::User(_, n) => n.label(),
                 }
             }
 
@@ -103,6 +113,15 @@ macro_rules! field_ids {
             pub fn builtin_required(self) -> bool {
                 match self {
                     $(FieldId::$variant => $required,)*
+                    FieldId::User(..) => false,
+                }
+            }
+
+            /// Its place among the fields that are no user field.
+            fn row(self) -> Option<usize> {
+                match self {
+                    $(FieldId::$variant => Some(Row::$variant as usize),)*
+                    FieldId::User(..) => None,
                 }
             }
         }
@@ -116,11 +135,6 @@ field_ids! {
     DeviceFunction, Device, "device.function", "Function", true;
     DeviceRating, Device, "device.rating", "Rating", true;
     DeviceDatasheet, Device, "device.datasheet", "Datasheet", false;
-    DeviceUser1, Device, "device.user_1", "User field 1", false;
-    DeviceUser2, Device, "device.user_2", "User field 2", false;
-    DeviceUser3, Device, "device.user_3", "User field 3", false;
-    DeviceUser4, Device, "device.user_4", "User field 4", false;
-    DeviceUser5, Device, "device.user_5", "User field 5", false;
 
     PartMaker, Part, "part.manufacturer", "Manufacturer", true;
     ManufacturerPartNo, Part, "part.manufacturer_part_no", "Manufacturer Part No", true;
@@ -143,11 +157,6 @@ field_ids! {
     ItemPack, Item, "item.pack_size", "Pack size", false;
     ItemLocation, Item, "item.location", "Location", false;
     ItemFunction, Item, "item.function", "Function", false;
-    ItemUser1, Item, "item.user_1", "User field 1", false;
-    ItemUser2, Item, "item.user_2", "User field 2", false;
-    ItemUser3, Item, "item.user_3", "User field 3", false;
-    ItemUser4, Item, "item.user_4", "User field 4", false;
-    ItemUser5, Item, "item.user_5", "User field 5", false;
 
     PanelMaker, PanelPart, "panel.manufacturer", "Manufacturer", false;
     PanelNumber, PanelPart, "panel.manufacturer_part_no", "Manufacturer Part No", false;
@@ -155,22 +164,12 @@ field_ids! {
     PanelOrderCode, PanelPart, "panel.supplier_part_no", "Supplier Part No", false;
     PanelDescription, PanelPart, "panel.description", "Description", false;
     PanelPack, PanelPart, "panel.pack_size", "Pack size", false;
-    EnclosureUser1, PanelPart, "enclosure.user_1", "User field 1", false;
-    EnclosureUser2, PanelPart, "enclosure.user_2", "User field 2", false;
-    EnclosureUser3, PanelPart, "enclosure.user_3", "User field 3", false;
-    EnclosureUser4, PanelPart, "enclosure.user_4", "User field 4", false;
-    EnclosureUser5, PanelPart, "enclosure.user_5", "User field 5", false;
 
     WireNumber, Wire, "wire.number", "Wire number", true;
     WireType, Wire, "wire.type", "Wire type", false;
     WireSize, Wire, "wire.size", "Size", true;
     WireColours, Wire, "wire.colours", "Colours", true;
     WirePotential, Wire, "wire.potential", "Potential", false;
-    WireUser1, Wire, "wire.user_1", "User field 1", false;
-    WireUser2, Wire, "wire.user_2", "User field 2", false;
-    WireUser3, Wire, "wire.user_3", "User field 3", false;
-    WireUser4, Wire, "wire.user_4", "User field 4", false;
-    WireUser5, Wire, "wire.user_5", "User field 5", false;
 
     CableDescription, Cable, "cable.description", "Description", false;
     CableType, Cable, "cable.type", "Cable type", true;
@@ -183,11 +182,6 @@ field_ids! {
     CableOrderCode, Cable, "cable.supplier_part_no", "Supplier Part No", false;
     CableEndLocation, Cable, "cable.end_location", "End location", true;
     CableGland, Cable, "cable.gland", "Gland", false;
-    CableUser1, Cable, "cable.user_1", "User field 1", false;
-    CableUser2, Cable, "cable.user_2", "User field 2", false;
-    CableUser3, Cable, "cable.user_3", "User field 3", false;
-    CableUser4, Cable, "cable.user_4", "User field 4", false;
-    CableUser5, Cable, "cable.user_5", "User field 5", false;
 
     TypeMaker, CableType, "cable_type.manufacturer", "Manufacturer", true;
     TypeNumber, CableType, "cable_type.manufacturer_part_no", "Manufacturer Part No", true;
@@ -208,20 +202,9 @@ field_ids! {
     StripLevelLabel, Strip, "strip.level_label", "Label per level", false;
     StripAccessoryNumber, Strip, "strip.accessory_manufacturer_part_no", "Manufacturer Part No", true;
 
-    TerminalBlockUser1, TerminalBlock, "terminal_block.user_1", "User field 1", false;
-    TerminalBlockUser2, TerminalBlock, "terminal_block.user_2", "User field 2", false;
-    TerminalBlockUser3, TerminalBlock, "terminal_block.user_3", "User field 3", false;
-    TerminalBlockUser4, TerminalBlock, "terminal_block.user_4", "User field 4", false;
-    TerminalBlockUser5, TerminalBlock, "terminal_block.user_5", "User field 5", false;
-
     ConnectorFamily, Connector, "connector.family", "Family", false;
     ConnectorSize, Connector, "connector.size", "Size", false;
     ConnectorLocation, Connector, "connector.half_location", "Location per half", false;
-    ConnectorUser1, Connector, "connector.user_1", "User field 1", false;
-    ConnectorUser2, Connector, "connector.user_2", "User field 2", false;
-    ConnectorUser3, Connector, "connector.user_3", "User field 3", false;
-    ConnectorUser4, Connector, "connector.user_4", "User field 4", false;
-    ConnectorUser5, Connector, "connector.user_5", "User field 5", false;
 
     SlotNumber, Plc, "plc.slot_number", "Node and slot number", true;
     PlcType, Plc, "plc.plc_type", "PLC type", true;
@@ -230,29 +213,14 @@ field_ids! {
     ChannelAddress, Plc, "plc.channel_address", "Channel address", false;
     PlcVariable, Plc, "plc.plc_variable", "PLC variable", false;
     ChannelSafeState, Plc, "plc.channel_safe_state", "Safe state", false;
-    PlcUser1, Plc, "plc.user_1", "User field 1", false;
-    PlcUser2, Plc, "plc.user_2", "User field 2", false;
-    PlcUser3, Plc, "plc.user_3", "User field 3", false;
-    PlcUser4, Plc, "plc.user_4", "User field 4", false;
-    PlcUser5, Plc, "plc.user_5", "User field 5", false;
 
     PageTitle, Page, "page.title", "Description", true;
     PageFolder, Page, "page.folder", "Folder", false;
     PageType, Page, "page.page_type", "Page type", false;
     PageLocation, Page, "page.location", "Location", false;
     PageFunction, Page, "page.function", "Function", false;
-    PageUser1, Page, "page.user_1", "User field 1", false;
-    PageUser2, Page, "page.user_2", "User field 2", false;
-    PageUser3, Page, "page.user_3", "User field 3", false;
-    PageUser4, Page, "page.user_4", "User field 4", false;
-    PageUser5, Page, "page.user_5", "User field 5", false;
 
     DesignationDescription, Designation, "designation.description", "Description", true;
-    LocationUser1, Designation, "location.user_1", "User field 1", false;
-    LocationUser2, Designation, "location.user_2", "User field 2", false;
-    LocationUser3, Designation, "location.user_3", "User field 3", false;
-    LocationUser4, Designation, "location.user_4", "User field 4", false;
-    LocationUser5, Designation, "location.user_5", "User field 5", false;
 
     ProjectTitle, Project, "project.title", "Project title", false;
     ProjectNumber, Project, "project.project_number", "Project number", false;
@@ -263,7 +231,46 @@ field_ids! {
     ProjectStatus, Project, "project.status", "Status", false;
 }
 
+/// In the order of [`FieldId::ALL`], which is that of the rules in a file.
+impl Ord for FieldId {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        let place = |f: &FieldId| (f.object(), f.user_no(), f.row());
+        place(self).cmp(&place(other))
+    }
+}
+
+impl PartialOrd for FieldId {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
 impl FieldId {
+    /// Every field, in Settings ▸ Checks' order: an object's own, then its user fields.
+    pub const ALL: [FieldId; ROWS.len() + Object::WITH_USER_FIELDS.len() * UserFieldNo::COUNT] = {
+        let mut all = [ROWS[0]; ROWS.len() + Object::WITH_USER_FIELDS.len() * UserFieldNo::COUNT];
+        let (mut at, mut o) = (0, 0);
+        while o < <Object as Word>::ALL.len() {
+            let object = <Object as Word>::ALL[o];
+            let mut i = 0;
+            while i < ROWS.len() {
+                if ROWS[i].object() as usize == object as usize {
+                    all[at] = ROWS[i];
+                    at += 1;
+                }
+                i += 1;
+            }
+            let mut n = 0;
+            while object.user_words().is_some() && n < UserFieldNo::COUNT {
+                all[at] = FieldId::User(object, UserFieldNo::ALL[n]);
+                at += 1;
+                n += 1;
+            }
+            o += 1;
+        }
+        all
+    };
+
     /// The item within its object the field belongs to, when the object has more than one (an English key): a
     /// strip's terminals and its accessories, a device's accessory.
     pub fn item(self) -> Option<&'static str> {
@@ -282,7 +289,7 @@ impl FieldId {
     /// Which user field of its object it is, if it is one. Its rule never holds `required`: a user field
     /// with no name is not shown, and one left blank is never listed.
     pub fn user_no(self) -> Option<UserFieldNo> {
-        self.word().rsplit_once(".user_").and_then(|(_, n)| <UserFieldNo as crate::Word>::parse(n))
+        if let FieldId::User(_, n) = self { Some(n) } else { None }
     }
 
     /// The field written `word`.

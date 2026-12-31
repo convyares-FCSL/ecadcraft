@@ -2,7 +2,7 @@
 //!
 //! # Semantics
 //! - A device, cable, enclosure, loose item, page, wire, terminal block, connector, PLC node or slot and location each have
-//!   five user fields, known by number ([`UserFieldNo`]). An object holds its values by number ([`UserValues`]); a blank one is
+//!   user fields, known by number ([`UserFieldNo`]). An object holds its values by number ([`UserValues`]); a blank one is
 //!   not in the map. A connector, a PLC node and a slot are devices: their values are in the device's one map, and what the
 //!   device is says whose fields they are ([`object_of`]).
 //! - A field's name is no part of a value. It is the display name of the field's [`FieldId`]
@@ -26,29 +26,13 @@ use crate::naming::id::DeviceId;
 use crate::naming::text::Text;
 use crate::naming::words::is_digits;
 use crate::objects::fields::{FieldId, Object};
+pub use crate::objects::user_table::UserFieldNo;
 
 /// Most characters of a user field's value.
 pub const MAX_USER_TEXT: usize = 256;
 
 /// A user field's value, as typed.
 pub type UserText = Text<MAX_USER_TEXT>;
-
-crate::word_enum! {
-    /// Which of its type's five user fields a value is for.
-    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-    pub enum UserFieldNo {
-        #[strum(serialize = "1")]
-        One,
-        #[strum(serialize = "2")]
-        Two,
-        #[strum(serialize = "3")]
-        Three,
-        #[strum(serialize = "4")]
-        Four,
-        #[strum(serialize = "5")]
-        Five,
-    }
-}
 
 /// Most values a list has.
 pub const MAX_CHOICES: usize = 100;
@@ -132,11 +116,11 @@ impl UserFieldNo {
     /// ```
     /// use ecad_model::objects::fields::{FieldId, Object};
     /// use ecad_model::UserFieldNo;
-    /// assert_eq!(UserFieldNo::Two.field(Object::Cable), Some(FieldId::CableUser2));
+    /// assert_eq!(UserFieldNo::Two.field(Object::Cable), Some(FieldId::User(Object::Cable, UserFieldNo::Two)));
     /// assert_eq!(UserFieldNo::Two.field(Object::Strip), None);
     /// ```
     pub fn field(self, object: Object) -> Option<FieldId> {
-        FieldId::of(object).find(|f| f.user_no() == Some(self))
+        object.user_words().map(|_| FieldId::User(object, self))
     }
 }
 

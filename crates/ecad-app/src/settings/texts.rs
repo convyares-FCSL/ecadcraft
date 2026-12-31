@@ -136,7 +136,7 @@ fn rows(named: &[(UserFieldNo, String)]) -> Vec<Row> {
     use ecad_drawing_style::text::{show_entry, shown_entry};
     let mut out = Vec::new();
     for text in ShownText::AT_SYMBOL {
-        let name = match text.user_field() {
+        let name = match text.user_no() {
             Some(n) if !named.iter().any(|(x, _)| *x == n) => continue,
             Some(n) => ticks::user_name(named, n),
             None => ticks::name(text).to_string(),
@@ -333,7 +333,7 @@ mod tests {
         for kind in [TextKind::Tag, TextKind::WireLabel] {
             assert!(all.iter().all(|r| r.kind != kind || r.show.is_some()), "{kind:?}");
         }
-        let own: Vec<&str> = all.iter().filter(|r| r.text.is_some_and(|t| t.user_field().is_some())).map(|r| r.name.as_str()).collect();
+        let own: Vec<&str> = all.iter().filter(|r| r.text.is_some_and(|t| t.user_no().is_some())).map(|r| r.name.as_str()).collect();
         assert_eq!(own, ["Circuit"]);
     }
 }

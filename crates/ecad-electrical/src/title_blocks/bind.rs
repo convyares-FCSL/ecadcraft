@@ -96,9 +96,7 @@ pub fn value(input: &FrameInput, b: &Binding) -> String {
             PageField::Total => input.total.clone(),
             PageField::Function => input.function.clone(),
             PageField::Location => input.location.clone(),
-            PageField::User1 | PageField::User2 | PageField::User3 | PageField::User4 | PageField::User5 => {
-                f.user_no().and_then(|n| input.user.get(&n)).cloned().unwrap_or_default()
-            }
+            PageField::User(n) => input.user.get(n).cloned().unwrap_or_default(),
         },
         Binding::Revision(RevisionColumn::Field(RevField::Rev)) => input.rev.clone(),
         Binding::Revision(c) => input.newest.get(c.word()).cloned().unwrap_or_default(),
@@ -139,11 +137,7 @@ pub fn name(b: &Binding) -> String {
             PageField::Total => "Total pages",
             PageField::Function => "Function",
             PageField::Location => "Location",
-            PageField::User1 => "User field 1",
-            PageField::User2 => "User field 2",
-            PageField::User3 => "User field 3",
-            PageField::User4 => "User field 4",
-            PageField::User5 => "User field 5",
+            PageField::User(n) => n.label(),
         },
         Binding::Revision(RevisionColumn::Field(f)) => match f {
             RevField::Rev => "Revision",
