@@ -133,7 +133,6 @@ mod tests {
     /// The guides that still show typed commands. A guide comes off the list when its commands stand in `scripts.md`; none
     /// goes on it.
     const TYPED: &[&str] = &[
-        "background-drawing",
         "plc",
         "panel-3d",
         "simulation",
