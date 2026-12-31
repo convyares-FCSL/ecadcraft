@@ -397,12 +397,14 @@ fn checks_and_the_simulation_say_the_same_of_what_is_reversed() {
     assert_eq!(wrong_way_round(&mut c), want(["-A02", "-P02", "-Y02"]));
 }
 
-/// 24V and 24V_B through a button each onto one lamp: both are there, what the second was taken for is said, and "fed by" settles it.
+/// 24V and 24V_B through a button each onto one lamp: both are there, and nothing is asked. With a button from the one to the other what 24V_B was
+/// taken for is said, and "fed by" settles it.
 #[test]
 fn a_line_that_could_be_fed_in_two_ways_is_told() {
     let mut c = writer(0x51_0005);
     let lamp = c.exec("place", json!({"symbol": "lamp", "at": [100.0, 60.0], "tag": "H01"}))["device"].as_str().unwrap().to_string();
     let to = point(&mut c, &lamp, "X1");
+    let mut buttons = Vec::new();
     for (tag, x, potential, strip) in [("S01", 60.0, "24V", "X91"), ("S02", 140.0, "24V_B", "X92")] {
         let button = c.exec("place", json!({"symbol": "pbno", "at": [x, 150.0], "tag": tag}))["device"].as_str().unwrap().to_string();
         let [px, py] = point(&mut c, &button, "13");
@@ -410,6 +412,7 @@ fn a_line_that_could_be_fed_in_two_ways_is_told() {
         c.exec("wire", json!({"points": [[px, py + 25.0], [px, py]], "potential": potential}));
         let [fx, fy] = point(&mut c, &button, "14");
         c.exec("wire", json!({"points": [[fx, fy], [fx, 100.0], [to[0], 100.0], to]}));
+        buttons.push(button);
     }
     let [px, py] = point(&mut c, &lamp, "X2");
     c.exec("place", json!({"symbol": "terminal_block", "at": [px, py - 25.0], "tag": "X93"}));
@@ -433,11 +436,18 @@ fn a_line_that_could_be_fed_in_two_ways_is_told() {
         let steps = json!([{"check": "-H01", "is": "off"}, {"do": "press", "what": button}, {"check": "-H01", "is": "on"}]);
         let r = simulate(&mut c, json!({"test": test(steps)}));
         assert!(r.outcome.as_ref().is_some_and(|o| o.passed), "{button}: {r:?}");
-        let said: Vec<(&str, &str, &str)> = r.supposed.iter().map(|s| (s.line.as_str(), s.taken.word(), s.by.as_str())).collect();
-        assert_eq!(said, [("24V", "its_own", "-S01"), ("24V_B", "its_own", "-S02")]);
-        assert_eq!(r.total.supposed, 2);
-        assert!(r.supposed[1].what.contains("-X92") && r.supposed[1].what.contains("fed by"), "{}", r.supposed[1].what);
+        assert_eq!((&r.supposed, r.total.supposed), (&vec![], 0));
     }
+    let button = c.exec("place", json!({"symbol": "pbno", "at": [100.0, 210.0], "tag": "S03"}))["device"].as_str().unwrap().to_string();
+    // Each onto the line between the terminals and the button that is there.
+    for (end, fed, out) in [("13", &buttons[0], [80.0, 5.0]), ("14", &buttons[1], [120.0, -5.0])] {
+        let ([px, py], [x, y]) = (point(&mut c, &button, end), point(&mut c, fed, "13"));
+        c.exec("wire", json!({"points": [[px, py], [px, py + out[1]], [out[0], py + out[1]], [out[0], y + 10.0], [x, y + 10.0]]}));
+    }
+    let r = simulate(&mut c, json!({}));
+    let said: Vec<(&str, &str, &str)> = r.supposed.iter().map(|s| (s.line.as_str(), s.taken.word(), s.by.as_str())).collect();
+    assert_eq!((said, r.total.supposed), (vec![("24V_B", "led_to", "-S03")], 1));
+    assert!(r.supposed[0].what.contains("-X92") && r.supposed[0].what.contains("fed by"), "{}", r.supposed[0].what);
     table(&mut c, Some("-X92"));
     let r = simulate(&mut c, json!({}));
     assert_eq!(r.supposed.iter().map(|s| s.line.as_str()).collect::<Vec<_>>(), ["24V"], "the other one is settled");

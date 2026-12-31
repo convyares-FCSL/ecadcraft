@@ -56,6 +56,104 @@ fn of_two_breakers_in_a_row_the_one_most_over_its_rating_trips() {
     assert_eq!((b.state(main), b.state(branch)), (State::On, State::Tripped));
 }
 
+/// A 3-pole breaker with two poles side by side on one phase, as drawn for a lamp of 16 A.
+#[test]
+fn two_poles_side_by_side_have_half_the_current_each() {
+    let mut d = Drawing::default();
+    d.one_phase();
+    let [to_1, to_3] = ["1", "3"].map(|p| d.wire("L", p));
+    let breaker = d.breaker(10.0, Some(5.0), &[("1", "2"), ("3", "4")]);
+    let [from_2, from_4] = ["2", "4"].map(|p| d.wire(p, "a"));
+    d.lamp("a", "N", 230.0, Some(16.0));
+    let mut b = d.tried();
+    b.run.advance(20_000);
+    assert_eq!((b.state(breaker), b.notices().len()), (State::On, 0));
+    for way in [0, 1] {
+        near(b.run.way(breaker, way).unwrap().amps(), 8.0);
+    }
+    [to_1, to_3, from_2, from_4].into_iter().for_each(|wire| near(b.amps(wire), 8.0));
+    // With a wire of one of them cut the other has it all.
+    b.act(Act::Cut(to_3));
+    near(b.run.way(breaker, 0).unwrap().amps(), 16.0);
+    b.run.advance(5_100);
+    assert_eq!(b.state(breaker), State::Tripped);
+}
+
+/// Two breakers in a row beside one alone: that one has two thirds. A wire past a pole has it all.
+#[test]
+fn what_lies_side_by_side_shares_by_how_many_ways_there_are_in_a_row() {
+    let mut d = Drawing::default();
+    d.one_phase();
+    let [first, second] = [d.breaker(10.0, None, &[("L", "x")]), d.breaker(10.0, None, &[("x", "a")])];
+    let alone = d.breaker(10.0, None, &[("L", "a")]);
+    let bridged = d.breaker(10.0, None, &[("a", "b")]);
+    let wire = d.wire("a", "b");
+    d.lamp("b", "N", 230.0, Some(9.0));
+    let b = d.tried();
+    for (breaker, amps) in [(first, 3.0), (second, 3.0), (alone, 6.0), (bridged, 0.0)] {
+        near(b.run.way(breaker, 0).unwrap().amps(), amps);
+    }
+    near(b.amps(wire), 9.0);
+}
+
+/// Of a short circuit each of three poles side by side has a third: they are in its way all the same.
+#[test]
+fn a_short_through_poles_side_by_side_trips_their_breaker() {
+    let mut d = Drawing::default();
+    d.one_phase();
+    let breaker = d.breaker(10.0, None, &[("L", "a"), ("L", "a"), ("L", "a")]);
+    let short = d.hand(Hand::Stays, "a", "N", NO);
+    let mut b = d.tried();
+    b.act(Act::Press(short));
+    assert!(b.run.has_mains(0) && matches!(b.of(breaker)[..], [What::Tripped(Trip::Short { .. })]), "{:?}", b.notices());
+}
+
+/// Two circuits on one supply, both with too much, the second 2 s later.
+#[test]
+fn a_trip_in_one_circuit_leaves_the_time_of_another_as_it_was() {
+    let mut d = Drawing::default();
+    d.one_phase();
+    let breakers = [d.breaker(10.0, None, &[("L", "a")]), d.breaker(10.0, None, &[("L", "b")])];
+    d.lamp("a", "N", 230.0, Some(15.0));
+    let switch = d.hand(Hand::Stays, "b", "c", NO);
+    d.lamp("c", "N", 230.0, Some(12.0));
+    let mut b = d.tried();
+    b.run.advance(2_000);
+    b.act(Act::Press(switch));
+    b.run.advance(3_000);
+    assert_eq!(breakers.map(|x| b.state(x)), [State::Tripped, State::On]);
+    b.run.advance(1_900);
+    assert_eq!(b.state(breakers[1]), State::On);
+    b.run.advance(100);
+    assert_eq!(b.state(breakers[1]), State::Tripped, "5 s after its own current began");
+}
+
+/// The main breaker ahead of two circuits has another current once one of them is off: its time begins again.
+#[test]
+fn a_trip_behind_a_breaker_begins_the_time_of_that_one_again() {
+    let mut d = Drawing::default();
+    d.one_phase();
+    let main = d.breaker(16.0, None, &[("L", "x")]);
+    let branch = d.breaker(10.0, None, &[("x", "a")]);
+    d.lamp("a", "N", 230.0, Some(20.0));
+    d.lamp("x", "N", 230.0, Some(19.0));
+    let mut b = d.tried();
+    b.run.advance(5_000);
+    assert_eq!([main, branch].map(|x| b.state(x)), [State::Tripped, State::On], "the one that is most over its rating");
+
+    let mut d = Drawing::default();
+    d.one_phase();
+    let main = d.breaker(30.0, None, &[("L", "x")]);
+    let branch = d.breaker(10.0, None, &[("x", "a")]);
+    d.lamp("a", "N", 230.0, Some(20.0));
+    d.lamp("x", "N", 230.0, Some(35.0));
+    let mut b = d.tried();
+    b.run.advance(9_900);
+    assert_eq!([main, branch].map(|x| b.state(x)), [State::On, State::Tripped]);
+    b.run.advance(200);
+    assert_eq!(b.state(main), State::Tripped);
+}
+
 #[test]
 fn a_short_circuit_trips_the_smallest_breaker_in_the_way() {
     let mut d = Drawing::default();

@@ -33,6 +33,7 @@ mod doubts;
 mod earthed;
 mod leads;
 mod past;
+mod phases;
 mod potentials;
 pub mod steps;
 mod table;
@@ -162,8 +163,9 @@ pub struct Read {
     /// The lines that could be fed otherwise than they were taken for, in the order of the potentials table. Typed as fed by a device
     /// one is settled, and not here any more, but for a line whose name leads past something that opens: that is told as long as it does.
     pub supposed: Vec<Supposed>,
-    /// What the drawing leaves open of the ways back to its supplies: first those of the lines that come in, then the lines that meet earth.
-    /// Last what opens and is led past by the name of an arrow that is no potential.
+    /// What the drawing leaves open of the ways back to its supplies: first those of the lines that come in, then the lines that meet earth,
+    /// then those of one phase each that something lies between.
+    /// Last what opens and is led past by the name of an arrow that is no potential, and the names that stand behind two breakers.
     pub doubts: Vec<Doubt>,
     /// The devices that nothing is known of and that have something dead behind them, from the supply on.
     pub behind: Vec<Behind>,
@@ -398,16 +400,18 @@ pub fn read_given(doc: &Document, assumed: &Assumed, kinds: &[GivenKind]) -> Rea
     }
 
     let mut names = Joins::default();
-    let potentials::Found { by_potential, unfed, mut supposed, mut doubts } =
+    let potentials::Found { by_potential, unfed, mut supposed, mut doubts, turned, one_phase } =
         potentials::read(&source, &mut circuit, &found.inside, assumed.incoming, &mut points, &mut names);
     let made =
         Made { inside: joins.0.iter().copied().collect(), arrows: arrows.0.iter().copied().collect(), names: names.0.iter().copied().collect() };
     circuit.joins = joins.0.into_iter().chain(arrows.0).chain(names.0).collect::<BTreeSet<_>>().into_iter().collect();
     circuit.points = points.len();
     doubts.extend(earthed::earthed(&source, &circuit));
+    doubts.extend(phases::in_one_phase(&circuit, &points, &one_phase));
     let past = past::past(&source, &circuit, &points, &made);
     // Which side of it is fed is no question where it takes nothing away.
-    let led_past: BTreeSet<Part> = past.iter().map(|p| p.by).collect();
+    let behind_two = past::behind_two(&source, &circuit, &points, &made, &turned);
+    let led_past: BTreeSet<Part> = past.iter().map(|p| p.by).chain(behind_two.iter().flat_map(|(parts, _)| *parts)).collect();
     supposed.retain(|s| s.taken != TakenFor::FedHere || !led_past.contains(&s.by));
     for Past { by, line, at } in past {
         match line {
@@ -415,6 +419,7 @@ pub fn read_given(doc: &Document, assumed: &Assumed, kinds: &[GivenKind]) -> Rea
             None => doubts.push(Doubt::Joined { at }),
         }
     }
+    doubts.extend(behind_two.into_iter().map(|(_, doubt)| doubt));
     supposed.sort_by_cached_key(|s| source.table.place(s.line));
     let behind = behind::behind(&circuit);
     Read { circuit, points, unfed, supposed, doubts, behind, parts, by_point: source.points, by_potential, by_wire, by_device }

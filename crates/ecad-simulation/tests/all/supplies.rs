@@ -153,11 +153,8 @@ fn two_supplies_feed_one_line_each_from_its_own_side() {
                 t.run.advance(100);
             }
             assert!(t.run.notices().is_empty(), "{case}: {:?}", t.run.notices());
-            let said = t.supposed(&made.doc);
-            // Two contacts of two devices could lead on from one to the other; the two sides of a change-over never do.
-            let is_said = from != From::PowerSupplies && !over;
-            assert_eq!(!said.is_empty(), is_said, "{case}: {said:?}");
-            assert!(said.iter().all(|s| s.contains(" ItsOwn ")), "{case}: {said:?}");
+            // Each comes through a contact of its own: nothing is asked.
+            assert_eq!(t.supposed(&made.doc), Vec::<String>::new(), "{case}");
         }
     }
 }
