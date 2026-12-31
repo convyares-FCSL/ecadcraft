@@ -89,7 +89,8 @@ Tags and numbering** or with `tagsettings` ([Devices](devices.md#tag-settings)).
 
 `symbols {"query":"-Q"}` in the command window lists the symbols and devices a search finds. Search knows the
 everyday words too: "isolator" or "main switch" finds the switch-disconnector, "motor breaker" or "MPCB" the motor
-circuit breaker, "overload" the overload relay.
+circuit breaker, "overload" the overload relay. When nothing has the words as you typed them, each word is looked for by itself, in any
+order: "normally open contact" finds the NO contact. The search words are English in every language.
 
 A motor circuit breaker's or overload relay's auxiliary contacts are NO and NC contacts placed with the same tag
 (`-Q12`): each shows where the breaker is drawn, and the breaker's contact table lists them. The breaker is rated by

@@ -583,6 +583,34 @@ fn the_poles_of_every_symbol_line_up() {
     assert_eq!(seen[&4], ["power4", "rcd4"]);
 }
 
+/// A built-in symbol is found by the names people have for it, and by words in another order than anybody wrote them. What
+/// is found as it was typed is not mixed with what only has the words.
+#[test]
+fn a_built_in_symbol_is_found_by_its_everyday_names_and_word_by_word() {
+    let found = |q: &str| search(q).iter().map(|s| s.key.word()).collect::<Vec<_>>();
+    for (q, key) in [
+        ("changeover contact", "co"),
+        ("normally open contact", "no"),
+        ("contact normally closed", "nc"),
+        ("start button", "pbno"),
+        ("pushbutton", "pbnc"),
+        ("solid-state relay", "ssrin"),
+        ("miniature circuit breaker", "mcb1"),
+        ("earth leakage", "rcd2"),
+        ("limit switch", "rollerno"),
+        ("safety switch", "interlocknc"),
+        ("terminal block", "terminal_block"),
+        ("db9", "dsub9s"),
+        ("off-page connector", "continuation"),
+        ("analog input card", "plcai"),
+    ] {
+        assert!(found(q).contains(&key), "{q:?} finds {key}: {:?}", found(q));
+    }
+    assert!(!found("rtd input").contains(&"chtc") && !found("thermocouple input").contains(&"chrtd"), "each measures its own");
+    assert_eq!(found("mcb1")[0], "mcb1", "a key comes first");
+    assert!(found("contact zzz").is_empty() && found(",").iter().all(|k| *k != "coil"), "each word must be there");
+}
+
 /// A project's symbol is found by what it says of itself, as a built-in one is, and is in the group it says or came from.
 #[test]
 fn a_projects_symbol_is_found_and_grouped_by_what_it_says_of_itself() {
@@ -594,7 +622,19 @@ fn a_projects_symbol_is_found_and_grouped_by_what_it_says_of_itself() {
     let lamp = by_key("lamp").unwrap().definition().unwrap();
     let mut d = Definition { defaults, derived_from: lamp.origin.clone(), origin: None, ..lamp.clone() };
     d.name = "Level switch".parse().unwrap();
-    for (q, found) in [("LEVEL", true), ("lvl", true), ("probe", true), ("-b", true), ("", true), ("signals", true), ("fuse", false), ("-k", false)] {
+    for (q, found) in [
+        ("LEVEL", true),
+        ("lvl", true),
+        ("probe", true),
+        ("-b", true),
+        ("", true),
+        ("signals", true),
+        ("fuse", false),
+        ("-k", false),
+        ("probe tank", true),
+        ("switch signals", true),
+        ("tank fuse", false),
+    ] {
         assert_eq!(search_finds(&d, q), found, "{q:?}");
     }
     assert_eq!(family_of(&d), SymbolFamily::Signals, "as the lamp it was drawn from");
