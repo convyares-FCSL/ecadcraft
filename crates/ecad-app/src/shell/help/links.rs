@@ -148,7 +148,6 @@ mod tests {
         "checks/nets",
         "checks/devices",
         "checks/panel",
-        "publish",
         "reports",
         "labels",
         "projects",
