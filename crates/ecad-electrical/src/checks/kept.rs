@@ -9,6 +9,7 @@ use super::cables::{cable_checks_in, reference_checks};
 use super::counted::Counted;
 use super::devices::{component_checks_in, no_poles, supply_mismatch};
 use super::grid::{Cell, Grid};
+use super::marks::Marks;
 use super::miswired::{connectors_on, dead_ends, device_shorts, on_twice, strip_links, strips_on};
 use super::nets::{aid_checks, conductor_checks, connection_point_checks, net_checks, page_checks, route_checks};
 use super::places::NetNames;
@@ -123,20 +124,20 @@ pub struct Marked {
 #[derive(Debug, Clone, Default)]
 pub struct Reached {
     /// The subjects with other rows.
-    pub(super) keys: BTreeSet<Key>,
+    keys: BTreeSet<Key>,
     /// The objects whose points, lines, symbols or nets may be others.
     about: BTreeSet<About>,
     nets: BTreeSet<NetKey>,
     /// Something of a panel is other.
-    pub(super) panel: bool,
+    panel: bool,
 }
 
 impl Reached {
-    pub(super) fn is_empty(&self) -> bool {
+    fn is_empty(&self) -> bool {
         self.keys.is_empty() && self.about.is_empty() && self.nets.is_empty() && !self.panel
     }
 
-    pub(super) fn places(&self) -> impl Iterator<Item = Place> {
+    fn places(&self) -> impl Iterator<Item = Place> {
         self.about.iter().copied().map(Place::About).chain(self.nets.iter().copied().map(Place::Net))
     }
 
@@ -150,6 +151,21 @@ impl Reached {
         self.about.extend(scope.cables.iter().chain(&scope.cable_references).map(|k| About::Cable(*k)));
         self.nets.extend(scope.old_nets.iter().chain(nets));
         self.panel |= scope.panel;
+    }
+}
+
+impl Marks {
+    /// Hand it what changed in the kept list `checks` since the last call, as `reached` says, or the whole of it.
+    pub fn follow(&mut self, doc: &Document, checks: &Checks, reached: Option<&Reached>) {
+        let open = |key: Key| (key, checks.open_under(key));
+        match reached {
+            None => {
+                *self = self.emptied(checks.off.clone());
+                self.take_all(doc, checks.by_key.keys().copied().map(open));
+            }
+            Some(reached) if reached.is_empty() => {}
+            Some(reached) => self.take_changed(doc, reached.keys.iter().copied().map(open), reached.places().collect(), reached.panel),
+        }
     }
 }
 
@@ -293,18 +309,8 @@ impl Checks {
         self.by_key.values().flatten().filter_map(|c| self.shown(c))
     }
 
-    /// The pages whose type has checks and references off.
-    pub(super) fn off(&self) -> &BTreeSet<PageId> {
-        &self.off
-    }
-
-    /// Every subject with rows.
-    pub(super) fn keys(&self) -> impl Iterator<Item = Key> {
-        self.by_key.keys().copied()
-    }
-
     /// The open rows of `key`.
-    pub(super) fn open_under(&self, key: Key) -> impl Iterator<Item = &Check> {
+    fn open_under(&self, key: Key) -> impl Iterator<Item = &Check> {
         self.by_key.get(&key).into_iter().flatten().filter(|c| self.choice.is_open(c))
     }
 

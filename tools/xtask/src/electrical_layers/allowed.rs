@@ -1,7 +1,7 @@
 //! The uses of a later layer inside `ecad-electrical` that are still there.
 
 /// How many pairs of files [`ALLOWED`] has. It only goes down: whoever raises it lets the layers get worse.
-pub(super) const ALLOWED_PAIRS: usize = 164;
+pub(super) const ALLOWED_PAIRS: usize = 162;
 
 /// Each file with the files of a later layer it still uses, paths under `src/`. An entry nobody needs any more fails until it is
 /// taken out; the last one takes this list with it.
@@ -61,8 +61,7 @@ pub(super) const ALLOWED: &[(&str, &[&str])] = &[
     ("panel/from_3d/rows.rs", &["checks/images.rs", "checks/mod.rs"]),
     ("panel/from_3d/step.rs", &["pages/commands/page_types.rs", "pages/commands/sheets.rs", "panel/commands/page.rs", "panel/commands/plates.rs"]),
     ("panel/notes.rs", &["panel/commands/items.rs"]),
-    ("plc/iolist.rs", &["checks/marks.rs"]),
-    ("plc/kept.rs", &["checks/marks.rs", "plc/commands/nodes.rs"]),
+    ("plc/kept.rs", &["plc/commands/nodes.rs"]),
     ("plc/mod.rs", &["commands/request.rs", "plc/commands/channel.rs", "plc/commands/nodes.rs", "properties/mod.rs"]),
     ("plc/terminals.rs", &["terminal_strips/commands/terminal_strips.rs"]),
     ("references/cables.rs", &["cables/commands/cables.rs", "title_blocks/mod.rs"]),

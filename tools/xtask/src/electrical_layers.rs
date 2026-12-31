@@ -120,7 +120,10 @@ const PLACES: &[(Layer, &[&str])] = &[
             "wires",
         ],
     ),
-    (Layer::Sheets, &["checks/key.rs", "images", "pages", "panel", "plc", "reports", "required_fields", "title_blocks"]),
+    (
+        Layer::Sheets,
+        &["checks/key.rs", "checks/marks.rs", "checks/shown.rs", "images", "pages", "panel", "plc", "reports", "required_fields", "title_blocks"],
+    ),
     (
         Layer::Checks,
         &[

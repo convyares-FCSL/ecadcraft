@@ -134,7 +134,7 @@ ecad-electrical/src/
   releases/        revisions, issue, release, the pre-release check, Compare, revision clouds
   reports/         report models and the BOM and their view: mod (rows and tables' types), kept/, bom, view,
                    commands/
-  checks/          checks split by family: mod (kinds, rows, scope), nets, places, grid, devices, cables; kept,
+  checks/          checks split by family: mod (scope), key (what a check belongs to), nets, places, grid, devices, cables; kept,
                    words_check, the checks view; choice (what the project turned off or ignored), its commands
   styles/          the wire, page, cable and rating table catalogues, what spans every catalogue, project
                    defaults (setdefault); where texts go is devices/text_place.rs
