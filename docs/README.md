@@ -94,6 +94,7 @@ work put off, each with a number. Its page lists them all with their status. Whe
 - [Decisions](design/decisions.md): the binding decisions, by topic.
 - [What ECAD is for](design/product.md): who it is for, its principles, what it fixes and what is out of scope.
 - [Source layout](design/layout.md): the binding source layout.
+- [Libraries](../library/README.md): how a built-in symbol is written in its file, and how to change one.
 - Why each part works the way it does: [agent access](design/agent.md), [cables](design/cables.md),
   [checks](design/checks.md),
   [defaults](design/defaults.md), [devices](design/devices.md), [history](design/history.md),

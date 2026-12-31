@@ -1,0 +1,27 @@
+# Two-level terminal, bridged, level 1
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "terminal_block2_bridged.1"
+number = 0x504
+version = 1
+name = "Two-level terminal, bridged, level 1"
+search = ["two-level", "double-deck", "stacked", "terminal", "double deck", "double deck terminal", "two level", "stacked terminal", "two tier"]
+group = "terminals"
+letter = "X"
+joins = "terminal"
+part = "terminal_block"
+device = { terminal_strip = {} }
+bridges = [[".1.1", ".1.2", ".2.1", ".2.2"]]
+
+# Where wires join
+terminals = [
+  { key = ".1.1", label = "", at = [0, 1.5] },
+  { key = ".1.2", label = "", at = [0, -1.5] },
+]
+
+# What is drawn
+drawing = [
+  { circle = [0, 0, 1] },
+]

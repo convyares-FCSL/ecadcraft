@@ -329,6 +329,10 @@ As in [`layout.md`](layout.md), and:
 - "Not set" is stored as not set, so a project follows a changed built-in.
 - A company standard reaches a project only as the project's own copy.
 - Drawn text reads its text kind's style; the drawing crates hold no literal heights or style names.
+- A built-in symbol is one text file in `library/iso` ([how it is written](../../library/README.md)); no symbol is drawn in code. What a file
+  says stands nowhere else: its tag letter reaches the defaults registry from there.
+- What a built-in symbol holds is recorded by its content hash in a test. A symbol that changes gets a new version with its new hash.
+- `ecad-library` reads the files; the rules for symbols stay in `ecad-electrical`.
 
 ## 21. Fonts
 

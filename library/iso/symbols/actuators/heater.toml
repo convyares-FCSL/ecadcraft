@@ -1,0 +1,31 @@
+# Heater
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "heater"
+number = 0x20b
+version = 1
+name = "Heater"
+search = ["heater", "heating element", "heat", "anti-condensation heater", "cabinet heater", "trace heating"]
+group = "actuators"
+letter = "E"
+joins = "device"
+part = "head"
+device = { load = {} }
+
+# Where wires join
+terminals = [
+  { key = "1", at = [0, 5] },
+  { key = "2", at = [0, -5] },
+]
+
+# What is drawn
+drawing = [
+  { shape = [[-1.25, -3], [1.25, -3], [1.25, 3], [-1.25, 3]] },
+  { line = [-1.25, -1.5, 1.25, -1.5] },
+  { line = [-1.25, 0, 1.25, 0] },
+  { line = [-1.25, 1.5, 1.25, 1.5] },
+  { line = [0, 3, 0, 5] },
+  { line = [0, -3, 0, -5] },
+]

@@ -1,0 +1,40 @@
+# Electronic circuit protector, channel
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "ecpchannel"
+number = 0x119
+version = 1
+name = "Electronic circuit protector, channel"
+search = ["ecp", "electronic circuit protector", "electronic fuse", "electronic circuit breaker", "24 V distribution", "protection", "ecb", "24 V protection"]
+group = "protection"
+letter = "F"
+joins = "part"
+may_stay_unwired = true
+part = "pole"
+device = { protection = { electronic_protector = { channels = 1 } } }
+
+# Where wires join
+terminals = [
+  { key = "1", at = [0, -15] },
+]
+
+# What is drawn
+drawing = [
+  { shape = [[-5, -10], [7.5, -10], [7.5, 11], [-5, 11]] },
+  { dashed = [-7.5, 8, -1, 8], dash = 1.5, gap = 1 },
+  { line = [0, 8, 0, 5] },
+  { line = [-0.75, 4.25, 0.75, 5.75] },
+  { line = [-0.75, 5.75, 0.75, 4.25] },
+  { line = [0, 0, -2, 4.5] },
+  { line = [0, 0, 0, -2] },
+  { shape = [[-2.5, -6], [2.5, -6], [2.5, -2], [-2.5, -2]] },
+  { text = "I>", at = [-1.7, -4.9], height = 2 },
+  { line = [0, -6, 0, -15] },
+]
+
+# Where the texts of its device stand
+texts = [
+  { text = "rating.1", at = [1.5, 2.5] },
+]

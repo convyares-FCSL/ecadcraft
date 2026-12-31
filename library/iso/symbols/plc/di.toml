@@ -1,0 +1,27 @@
+# PLC digital input
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "di"
+number = 0x11
+version = 1
+name = "PLC digital input"
+search = ["plc", "input", "di", "di point", "io point"]
+group = "plc"
+letter = "A"
+joins = "channel di"
+part = "channel"
+device = { plc_slot = { groups = [{ count = 16, signal = { digital_in = "dc24v" } }], plc_type = "digital_in" } }
+
+# Where wires join
+terminals = [
+  { key = ".in", label = "I0.0", at = [0, 10] },
+]
+
+# What is drawn
+drawing = [
+  { shape = [[-7.5, -2.5], [7.5, -2.5], [7.5, 2.5], [-7.5, 2.5]] },
+  { text = "DI", at = [-2.5, -1.25], height = 2.5 },
+  { line = [0, 2.5, 0, 10] },
+]

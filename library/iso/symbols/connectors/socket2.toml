@@ -1,0 +1,32 @@
+# Socket, 2-pin
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "socket2"
+number = 0x301
+version = 2
+name = "Socket, 2-pin"
+search = ["socket", "female", "connector", "female connector", "receptacle", "inline socket", "connector half"]
+group = "connectors"
+letter = "X"
+joins = "socket half"
+may_stay_unwired = true
+part = "half"
+device = { connector = { family = "plain", mating = true } }
+bridges = [[".s", ".p"]]
+
+# Where wires join
+terminals = [
+  { key = "1", at = [0, 5] },
+  { key = "2", at = [5, 5] },
+]
+
+# What is drawn
+drawing = [
+  { line = [0, 5, 0, 1.5] },
+  { path = [[1.5, 0], [1.299038105676658, 0.7499999999999999], [0.7500000000000002, 1.299038105676658], [9.184850993605148e-17, 1.5], [-0.7499999999999997, 1.299038105676658], [-1.299038105676658, 0.7499999999999999], [-1.5, 1.8369701987210297e-16]] },
+  { line = [5, 5, 5, 1.5] },
+  { path = [[6.5, 0], [6.299038105676658, 0.7499999999999999], [5.75, 1.299038105676658], [5, 1.5], [4.25, 1.299038105676658], [3.700961894323342, 0.7499999999999999], [3.5, 1.8369701987210297e-16]] },
+  { shape = [[-3.5, -2.5], [8.5, -2.5], [8.5, 3.5], [-3.5, 3.5]] },
+]

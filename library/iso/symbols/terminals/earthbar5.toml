@@ -1,0 +1,39 @@
+# Earth bar, 5 screws
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "earthbar5"
+number = 0x60c
+version = 1
+name = "Earth bar, 5 screws"
+search = ["earth rail", "ground bar", "pe bar", "busbar", "earth terminal"]
+group = "terminals"
+letter = "XE"
+joins = "device"
+may_stay_unwired = true
+part = "head"
+bridges = [["1", "2", "3", "4", "5"]]
+
+# Where wires join
+terminals = [
+  { key = "1", at = [0, 0] },
+  { key = "2", at = [5, 0] },
+  { key = "3", at = [10, 0] },
+  { key = "4", at = [15, 0] },
+  { key = "5", at = [20, 0] },
+]
+
+# What is drawn
+drawing = [
+  { shape = [[-2.5, -1.15], [22.5, -1.15], [22.5, 1.15], [-2.5, 1.15]] },
+  { line = [22.5, 0, 25.5, 0] },
+  { circle = [0, 0, 0.8] },
+  { circle = [5, 0, 0.8] },
+  { circle = [10, 0, 0.8] },
+  { circle = [15, 0, 0.8] },
+  { circle = [20, 0, 0.8] },
+  { line = [25.5, -1.8, 25.5, 1.8] },
+  { line = [26.4, -1.1, 26.4, 1.1] },
+  { line = [27.3, -0.5, 27.3, 0.5] },
+]

@@ -1,0 +1,28 @@
+# Protective earth
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "earthpe"
+number = 0x60b
+version = 1
+name = "Protective earth"
+search = ["ground", "pe", "earth stud"]
+group = "terminals"
+letter = "XE"
+joins = "device"
+part = "head"
+
+# Where wires join
+terminals = [
+  { key = "PE", at = [0, 0] },
+]
+
+# What is drawn
+drawing = [
+  { line = [0, 0, 0, -3.9] },
+  { circle = [0, -4.7, 2.6] },
+  { line = [-1.7, -3.9, 1.7, -3.9] },
+  { line = [-1.1, -4.8, 1.1, -4.8] },
+  { line = [-0.5, -5.7, 0.5, -5.7] },
+]

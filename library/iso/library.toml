@@ -1,0 +1,6 @@
+# The ISO library: what every other library builds on.
+format = 1
+key = "iso"
+name = "ISO"
+id = "0000ecad-0018-5ea1-0000-000000000001"   # its own for good: projects find it by this
+version = 1

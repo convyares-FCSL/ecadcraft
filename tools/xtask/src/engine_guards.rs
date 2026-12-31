@@ -28,7 +28,8 @@ use serde_json::Value;
 const ENGINE_SRC: &str = "crates/ecad-engine/src";
 
 /// The Core crates whose `pub` types count as Core.
-const CORE_CRATES: &[&str] = &["ecad-model", "ecad-store", "ecad-file", "ecad-electrical", "ecad-simulation", "ecad-plc-link", "ecad-drawing-style"];
+const CORE_CRATES: &[&str] =
+    &["ecad-model", "ecad-store", "ecad-file", "ecad-library", "ecad-electrical", "ecad-simulation", "ecad-plc-link", "ecad-drawing-style"];
 
 /// Standard and serde types that count as Core. Single capital letters (generic parameters) count
 /// too.

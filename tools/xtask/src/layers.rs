@@ -52,6 +52,8 @@ pub(crate) const TABLE: &[(&str, Class)] = &[
     ("ecad-merge-derive", Class::Macro),
     ("ecad-store", Class::Core),
     ("ecad-file", Class::Core),
+    // The built-in libraries, from the files of `library/`.
+    ("ecad-library", Class::Core),
     ("ecad-canvas", Class::Canvas),
     ("ecad-engine", Class::Engine),
     // The electrical rules.
@@ -107,7 +109,7 @@ pub(crate) fn layer_name(class: Class) -> &'static str {
 /// The order inside Core: a Core crate depends only on Core
 /// crates before it, so no cycle (such as `ecad-file` → `ecad-electrical`) can be written.
 pub(crate) const CORE_ORDER: &[&str] =
-    &["ecad-model", "ecad-store", "ecad-file", "ecad-electrical", "ecad-simulation", "ecad-plc-link", "ecad-drawing-style"];
+    &["ecad-model", "ecad-store", "ecad-file", "ecad-library", "ecad-electrical", "ecad-simulation", "ecad-plc-link", "ecad-drawing-style"];
 
 /// Dependencies that break the layer rules for now, each with the change that removes it. An entry
 /// no longer needed fails `layers`.

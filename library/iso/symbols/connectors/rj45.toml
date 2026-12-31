@@ -1,0 +1,45 @@
+# RJ45 bulkhead
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "rj45"
+number = 0x319
+version = 1
+name = "RJ45 bulkhead"
+search = ["rj45", "ethernet", "profinet", "bulkhead", "connector", "network socket", "cat6", "patch panel"]
+group = "connectors"
+letter = "X"
+joins = "device"
+may_stay_unwired = true
+part = "head"
+device = { connector = { family = "rj45" } }
+
+# Where wires join
+terminals = [
+  { key = "1", at = [0, 0] },
+  { key = "2", at = [5, 0] },
+  { key = "3", at = [10, 0] },
+  { key = "4", at = [15, 0] },
+  { key = "5", at = [20, 0] },
+  { key = "6", at = [25, 0] },
+  { key = "7", at = [30, 0] },
+  { key = "8", at = [35, 0] },
+  { key = "SH", at = [40, 0] },
+]
+
+# What is drawn
+drawing = [
+  { circle = [0, 0, 1.5] },
+  { circle = [5, 0, 1.5] },
+  { circle = [10, 0, 1.5] },
+  { circle = [15, 0, 1.5] },
+  { circle = [20, 0, 1.5] },
+  { circle = [25, 0, 1.5] },
+  { circle = [30, 0, 1.5] },
+  { circle = [35, 0, 1.5] },
+  { circle = [40, 0, 1.5] },
+  { shape = [[-4, -4], [44, -4], [44, 4], [-4, 4]] },
+  { line = [-5, -5, -5, 5] },
+  { line = [45, -5, 45, 5] },
+]

@@ -1,0 +1,31 @@
+# Reference arrow, hexagon
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "continuation_hexagon"
+number = 0x18
+version = 1
+name = "Reference arrow, hexagon"
+search = ["continuation", "arrow", "hexagon", "flag", "link", "off-page connector", "cross reference"]
+group = "references"
+joins = "nothing"
+defaults = { family = "references" }
+
+# Where wires join
+terminals = [
+  { key = "1", label = "", at = [0, 0] },
+  { key = "2", label = "", at = [0, -25] },
+]
+
+# What is drawn
+drawing = [
+  { shape = [[0, 0], [2.5, -2.5], [2.5, -22.5], [0, -25], [-2.5, -22.5], [-2.5, -2.5]] },
+]
+
+# Where the texts of its device stand
+texts = [
+  { rotation = 1.5707963267948966, text = "wire_number", v = "bottom", at = [-0.75, 0] },
+  { rotation = 1.5707963267948966, text = "reference_place", v = "top", at = [0.75, 0] },
+  { h = "right", rotation = 1.5707963267948966, text = "description", v = "middle", at = [0, -2.5] },
+]

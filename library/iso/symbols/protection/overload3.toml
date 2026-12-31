@@ -1,0 +1,43 @@
+# Overload relay, 3-pole
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "overload3"
+number = 0x112
+version = 1
+name = "Overload relay, 3-pole"
+search = ["overload", "overload relay", "thermal overload", "olr", "motor protection", "3-pole", "protection"]
+group = "protection"
+letter = "F"
+joins = "device"
+part = "head"
+device = { protection = { overload = {} } }
+
+# Where wires join
+terminals = [
+  { key = "1", at = [-5, 5] },
+  { key = "2", at = [-5, -5] },
+  { key = "3", at = [0, 5] },
+  { key = "4", at = [0, -5] },
+  { key = "5", at = [5, 5] },
+  { key = "6", at = [5, -5] },
+]
+
+# What is drawn
+drawing = [
+  { line = [-5, 5, -5, 1] },
+  { line = [-5, -1, -5, -5] },
+  { path = [[-5, 1], [-4, 1], [-4, -1], [-5, -1]] },
+  { line = [0, 5, 0, 1] },
+  { line = [0, -1, 0, -5] },
+  { path = [[0, 1], [1, 1], [1, -1], [0, -1]] },
+  { line = [5, 5, 5, 1] },
+  { line = [5, -1, 5, -5] },
+  { path = [[5, 1], [6, 1], [6, -1], [5, -1]] },
+  { shape = [[-7, -2], [7, -2], [7, 2], [-7, 2]] },
+]
+
+# How it works in the simulation
+[works]
+ways = [{ moves = "never", points = ["1", "2"], pole = "no", power = true }, { moves = "never", points = ["3", "4"], pole = "no", power = true }, { moves = "never", points = ["5", "6"], pole = "no", power = true }]

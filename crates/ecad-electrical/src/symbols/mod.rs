@@ -1,12 +1,12 @@
-//! The starter symbols: about 18 IEC 60617-style definitions built into
-//! the app, embedded into a project the first time they are used.
+//! The starter symbols: the built-in ISO library (`library/iso`, read by `ecad-library`), embedded into a project the first time
+//! they are used, and the rules for symbols.
 //!
 //! # Semantics
 //! - Each starter symbol is a [`Definition`] with an [`Origin`]: one fixed library ID for "ECAD
 //!   starter symbols", a fixed definition ID per symbol, `library_seq` 1 and the content hash.
 //!   A project's embedded copy is found by that origin, never by name.
-//! - What a symbol *is* (its kind, default tag prefix, aliases and default description) is kept
-//!   here, in the catalogue, keyed by origin; the stored `Definition` holds none of it.
+//! - What a symbol *is* (its kind, default tag prefix, aliases and default description) stands in its file and is found by
+//!   origin in the catalogue; the stored `Definition` holds none of it.
 //! - Geometry is in millimetres, local frame, y up, symbol centre at (0,0), terminals on a 5 mm
 //!   grid. Poles stand 5 mm apart, at the same x in every symbol with as many poles: two at 0 and 5, three at -5, 0 and 5,
 //!   four at -5, 0, 5 and 10. The shapes follow IEC 60617 forms but are drawn new for ECAD.
@@ -22,21 +22,16 @@
 #![deny(clippy::wildcard_enum_match_arm)]
 
 pub mod anchors;
-mod arrows;
-pub(crate) use arrows::arrow_texts;
 pub mod builder;
 pub mod builtin;
 pub mod catalogue;
 pub(crate) mod cells;
 pub mod commands;
-mod controls;
-mod does;
 pub mod graphics;
 pub mod groups;
 pub mod lock;
 pub mod offers;
 pub mod poles;
-pub(crate) mod printed;
 pub mod project;
 pub mod proposals;
 pub mod reps;
@@ -44,18 +39,17 @@ pub mod rules;
 pub mod starter_update;
 pub mod table_rows;
 use self::{catalogue::*, cells::*, graphics::*, project::*, rules::*};
-use ecad_model::geometry::units::Radians;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::OnceLock;
 
 use crate::CmdError;
 use ecad_model::{
-    ConnectionPointDef, Definition, DefinitionId, DeviceGroup, DeviceType, Document, LibraryId, ObjectRef, Op, Origin, PartRole, PointKey, Primitive,
-    Pt, Subject, SymbolFamily, Word,
+    Definition, DefinitionId, DeviceGroup, DeviceType, Document, LibraryId, ObjectRef, Op, Origin, PartRole, PointKey, Primitive, Pt, Subject,
+    SymbolFamily, Word,
 };
 
 /// The library ID of the starter symbols.
-pub const STARTER_LIBRARY: LibraryId = LibraryId(0x0000_ecad_0018_5ea1_0000_0000_0000_0001);
+pub const STARTER_LIBRARY: LibraryId = LibraryId(ecad_library::ISO.id);
 
 /// The terminal grid of the starter symbols, in millimetres (`ecad.symbol-grid`).
 pub const SYMBOL_GRID_MM: f64 = 5.0;
@@ -736,7 +730,9 @@ pub(crate) const PE_POINT: &str = "PE";
 /// symbol once, when the point is made; afterwards the point's own `protective_earth` is the data.
 pub fn seeds_pe(def: &ecad_model::Definition, key: &ecad_model::PointKey) -> bool {
     let of_symbol = |s: &Starter| {
-        s.key == K::TerminalBlockPe || controls::screws(s.key) > 0 || (matches!(s.key, K::Drive3 | K::Drive1) && key.as_def() == Some("PE2"))
+        s.key == K::TerminalBlockPe
+            || matches!(s.key, K::Earthbar5 | K::Earthbar10 | K::Earthbar20)
+            || (matches!(s.key, K::Drive3 | K::Drive1) && key.as_def() == Some("PE2"))
     };
     key.as_def() == Some(PE_POINT) || catalogue::of_definition(def).is_some_and(of_symbol)
 }
@@ -804,8 +800,8 @@ pub struct Starter {
     /// The contact poles it draws, in order: normally open or closed, and whether a power pole.
     /// A contact's one pole follows from its kind; a pole set declares its own.
     pub poles: &'static [(ecad_model::objects::devices::PoleKind, bool)],
-    /// It works either way round though its points are marked + and - (a plain coil or lamp).
-    pub either_way: bool,
+    /// Its file in the library.
+    from: &'static ecad_library::Symbol,
 }
 
 /// Which connection points of a symbol are quiet.
@@ -820,59 +816,22 @@ pub enum Quiet {
 }
 
 impl Starter {
-    /// The definition with its origin, built and hashed once per run (the Place preview asks for it
+    /// The definition with its origin, read and hashed once per run, when it is first asked for (the Place preview asks for it
     /// every frame).
     ///
     /// # Errors
-    /// Its content hash could not be computed (never for the built-in symbols; a definition is
-    /// never stored with a made-up origin hash).
+    /// Its file does not read, or its content hash could not be computed (never for the built-in symbols: a test reads each; a
+    /// definition is never stored with a made-up origin hash).
     pub fn definition(&self) -> Result<&'static Definition, CmdError> {
-        static BUILT: OnceLock<BTreeMap<StarterKey, Result<Definition, CmdError>>> = OnceLock::new();
-        let built = BUILT.get_or_init(|| STARTERS.iter().map(|s| (s.key, s.build())).collect());
-        match built.get(&self.key) {
-            Some(Ok(d)) => Ok(d),
-            Some(Err(e)) => Err(e.clone()),
-            None => Err(CmdError::refused(format!("{} is not a starter symbol", self.key))),
-        }
+        static READ: [OnceLock<Result<Definition, CmdError>>; STARTERS.len()] = [const { OnceLock::new() }; STARTERS.len()];
+        let Some(read) = READ.get(self.key as usize) else { return Err(CmdError::refused(format!("{} is not a starter symbol", self.key))) };
+        read.get_or_init(|| self.read()).as_ref().map_err(Clone::clone)
     }
 
-    fn build(&self) -> Result<Definition, CmdError> {
-        // A connector half's bridge joins the side keys written at placement.
-        let bridges = match self.kind {
-            Kind::ConnectorHalf { .. } => vec![vec![SOCKET_KEY, PLUG_KEY]],
-            Kind::CableMark => Vec::new(),
-            Kind::Contact { .. }
-            | Kind::TerminalBlock
-            | Kind::Channel(_)
-            | Kind::SlotTerminal
-            | Kind::ChangeOver
-            | Kind::Fixed { .. }
-            | Kind::Tagless => controls::bridges(self.key)
-                .or_else(|| printed::bridges(self.key))
-                .unwrap_or_else(|| crate::terminal_strips::terminal_blocks::bridges(self.key)),
-        };
-        let name = ecad_model::DefinitionName::new(self.name)
-            .map_err(|e| CmdError::refused(format!("The symbol {} could not be prepared ({e}).", self.name)))?;
-        let (graphics, connection_points) = controls::drawing(self.key).zip(controls::points(self.key)).unwrap_or_else(|| printed::printed(self));
-        let has_polarity = !self.either_way && connection_points.iter().any(|t| t.polarity.is_some());
-        let mut d = Definition {
-            behaviour: Box::new(does::of(self, &connection_points)),
-            bridges,
-            graphics: graphics.into_iter().map(Into::into).collect(),
-            texts: printed::texts(self.key, &connection_points),
-            connection_points,
-            device_type: self.device_type(),
-            part_role: self.part_role(),
-            defaults: ecad_model::SymbolDefaults {
-                has_polarity,
-                // What makes a copy of it a reference arrow too.
-                family: self.key.is_continuation().then_some(SymbolFamily::References),
-                ..Default::default()
-            },
-            ..Definition::new(name)
-        };
-        let content_hash =
-            ecad_file::definition_hash(&d).map_err(|e| CmdError::refused(format!("The symbol {} could not be prepared ({e}).", self.name)))?;
+    fn read(&self) -> Result<Definition, CmdError> {
+        let failed = |e: String| CmdError::refused(format!("The symbol {} could not be prepared ({e}).", self.name));
+        let mut d = self.from.definition().map_err(|e| failed(e.to_string()))?;
+        let content_hash = ecad_file::definition_hash(&d).map_err(|e| failed(e.to_string()))?;
         d.origin = Some(Origin { library: STARTER_LIBRARY, definition: self.id, library_seq: self.library_seq(), content_hash });
         Ok(d)
     }
@@ -885,148 +844,19 @@ impl Starter {
     /// A placed copy's part in its device: the part its definition
     /// declares. The power pole sets (`power1` to `power4`) are a contactor's contacts.
     pub fn part_role(&self) -> PartRole {
-        match self.kind {
-            Kind::ConnectorHalf { .. } if crate::connectors::is_pin_starter(self) => PartRole::Pin,
-            Kind::Fixed { exclusive: false } if !self.poles.is_empty() => PartRole::Contact,
-            k @ (Kind::ConnectorHalf { .. }
-            | Kind::Fixed { .. }
-            | Kind::Contact { .. }
-            | Kind::TerminalBlock
-            | Kind::Channel(_)
-            | Kind::SlotTerminal
-            | Kind::ChangeOver
-            | Kind::Tagless
-            | Kind::CableMark) => part_of_kind(k),
-        }
+        self.definition().map(|d| d.part_role).unwrap_or_default()
     }
 
     /// What a device this starter begins is: the type its definition declares. Read only when a
     /// definition or a device is made (the seed, stored from then on); a device's kind is its
     /// `device_type`, never its symbol's. Crate-private, so no other crate can ask a symbol.
     pub(crate) fn device_type(&self) -> DeviceType {
-        let t = crate::plc::types::starter_type(self.key);
-        // A protective device's kind is its symbol's.
-        if let DeviceType::Protection(_) = t {
-            use ecad_model::objects::devices::ProtectionKind as P;
-            let kind = if self.key.fuse_bank_ways().is_some() {
-                P::FuseBank
-            } else if matches!(self.key, K::Mcb1 | K::Mcb2 | K::Mcb3) {
-                P::Mcb
-            } else if self.key == K::Mpcb3 {
-                P::MotorBreaker
-            } else if self.key == K::Overload3 {
-                P::Overload
-            } else if self.key == K::Rcbo2 {
-                P::Rcbo
-            } else if matches!(self.key, K::Rcd2 | K::Rcd4) {
-                P::Rcd
-            } else if self.key == K::FuseTerminalBlock {
-                P::FuseTerminalBlock
-            } else {
-                P::Fuse
-            };
-            // A fuse bank stores its ways, from its symbol, when it is placed.
-            if let (P::FuseBank, Some(ways)) = (kind, self.key.fuse_bank_ways().and_then(|n| u8::try_from(n).ok())) {
-                return DeviceType::Protection(ecad_model::objects::devices::Protection::FuseBank(ecad_model::objects::devices::FuseBank {
-                    ways,
-                    ..Default::default()
-                }));
-            }
-            // An electronic circuit protector stores its channels in the same way.
-            if let Some(channels) = self.key.protector_channels() {
-                return DeviceType::Protection(ecad_model::objects::devices::Protection::ElectronicProtector(
-                    ecad_model::objects::devices::ElectronicProtector { channels, ..Default::default() },
-                ));
-            }
-            return DeviceType::Protection(kind.empty());
-        }
-        // What operates a switching device is its symbol's.
-        if let DeviceType::Switching(_) = t {
-            use ecad_model::objects::devices::OperatorKind as O;
-            let kind = if matches!(self.key, K::Ssrin | K::Ssrout) {
-                O::SolidState
-            } else if matches!(self.key, K::Pbno | K::Pbnc | K::Sel | K::Swco | K::Isolator3 | K::Estop1 | K::Estop2 | K::Estop3 | K::Sel3) {
-                O::Manual
-            } else {
-                O::Coil
-            };
-            return DeviceType::Switching(kind.empty());
-        }
-        // What a sensor senses and outputs is its symbol's.
-        if let DeviceType::Sensor(_) = t {
-            use ecad_model::objects::devices::{Output as O, Sensing as S, Sensor};
-            let known = [
-                (&[K::Prox3][..], S::Proximity, O::Pnp),
-                (&[K::Floatno, K::Floatnc][..], S::Float, O::Contact),
-                (&[K::Rollerno, K::Rollernc][..], S::Limit, O::Contact),
-                (&[K::Interlockno, K::Interlocknc][..], S::Interlock, O::Contact),
-                (&[K::Tc][..], S::Temperature, O::Thermocouple),
-                (&[K::Rtd3][..], S::Temperature, O::Signal),
-                (&[K::Pressureno, K::Pressurenc][..], S::Pressure, O::Contact),
-                (&[K::Flowno, K::Flownc][..], S::Flow, O::Contact),
-                (&[K::Photo3][..], S::Light, O::Pnp),
-                (&[K::Pressuretx][..], S::Pressure, O::Signal),
-                (&[K::Flowtx][..], S::Flow, O::Signal),
-                (&[K::Leveltx][..], S::Level, O::Signal),
-                (&[K::Gastx][..], S::Gas, O::Signal),
-            ];
-            if let Some((_, sensing, output)) = known.iter().find(|(keys, _, _)| keys.contains(&self.key)) {
-                return DeviceType::Sensor(Box::new(Sensor::empty(sensing.clone(), *output)));
-            }
-            return t;
-        }
-        // What a motor runs on is its symbol's.
-        if let DeviceType::Motor(_) = t {
-            use ecad_model::objects::devices::{Motor, MotorKind};
-            let kind = if self.key == K::Motor1 {
-                MotorKind::SinglePhase
-            } else if self.key == K::Motordc {
-                MotorKind::Dc
-            } else {
-                MotorKind::ThreePhase
-            };
-            return DeviceType::Motor(Motor::empty(kind));
-        }
-        // An indicator's signal is a starter default, stored when it is created: a
-        // lamp is steady. Its colour starts empty.
-        if let DeviceType::Indicator(_) = t {
-            use ecad_model::objects::devices::{Indicator, SignalType};
-            return DeviceType::Indicator(Indicator::empty(SignalType::Steady));
-        }
-        // Whether it is a power supply or a transformer is its symbol's.
-        if let DeviceType::PowerSupply(_) = t {
-            use ecad_model::objects::devices::{PowerSupply, Psu, Transformer};
-            return DeviceType::PowerSupply(if self.key == K::Trafo {
-                PowerSupply::Transformer(Transformer::default())
-            } else {
-                PowerSupply::Psu(Psu::default())
-            });
-        }
-        // A connector's family is its symbol's (a pin's: plain); a half or pin has mating halves, a
-        // bulkhead is one piece.
-        if let DeviceType::Connector(_) = t {
-            let mut x = ecad_model::objects::devices::Connector::of_family(crate::connectors::family_of(self).unwrap_or_default());
-            x.mating = matches!(self.kind, Kind::ConnectorHalf { .. });
-            return DeviceType::Connector(Box::new(x));
-        }
-        t
+        self.definition().map(|d| d.device_type.clone()).unwrap_or_default()
     }
 
-    /// The version of this starter's definition (`library_seq`): 2 for the 24 mating halves that
-    /// were changed, 1 for every other.
+    /// The version of this starter's definition (`library_seq`), as its file says.
     pub fn library_seq(&self) -> u64 {
-        match self.kind {
-            Kind::ConnectorHalf { side: Side::Socket | Side::Plug } if !matches!(self.key, K::Pins | K::Pinp) => 2,
-            Kind::Contact { .. }
-            | Kind::TerminalBlock
-            | Kind::Channel(_)
-            | Kind::SlotTerminal
-            | Kind::ChangeOver
-            | Kind::Fixed { .. }
-            | Kind::Tagless
-            | Kind::CableMark
-            | Kind::ConnectorHalf { .. } => 1,
-        }
+        self.from.version
     }
 
     /// The side of a connector half or pin starter.
@@ -1056,9 +886,20 @@ impl Starter {
         true
     }
 
-    /// The labels of its terminals as the definition gives them.
+    /// The labels of its terminals as the definition gives them. The four sides of a terminal's circle are one terminal, named once.
     pub fn labels(&self) -> Vec<String> {
-        connection_points(self.key).into_iter().map(|t| t.key.to_string()).collect()
+        let mut out: Vec<String> = Vec::new();
+        for point in self.definition().map(|d| d.connection_points.as_slice()).unwrap_or_default() {
+            match (&point.key, &point.label) {
+                (PointKey::Edge(_), Some(label)) => {
+                    if !out.iter().any(|l| l == label.as_str()) {
+                        out.push(label.to_string());
+                    }
+                }
+                (key, _) => out.push(key.to_string()),
+            }
+        }
+        out
     }
 
     /// Its box (width, height) in millimetres; a PLC channel cell is as wide as its cell (its share of its slot,

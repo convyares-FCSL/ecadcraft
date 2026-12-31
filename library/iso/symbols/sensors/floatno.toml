@@ -1,0 +1,35 @@
+# Float switch, NO
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "floatno"
+number = 0x202
+version = 1
+name = "Float switch, NO"
+search = ["float", "level", "sensor", "level switch", "tank level"]
+group = "sensors"
+letter = "B"
+joins = "contact that closes"
+part = "contact"
+device = { sensor = { output = "contact", sensing = "float" } }
+
+# Where wires join
+terminals = [
+  { key = "13", at = [0, 5] },
+  { key = "14", at = [0, -5] },
+]
+
+# What is drawn
+drawing = [
+  { line = [0, 5, 0, 2] },
+  { line = [0, -5, 0, -2] },
+  { line = [0, -2, -2, 2.5] },
+  { dashed = [-4, 0.25, -1, 0.25] },
+  { line = [-4, 0.25, -4, -2] },
+  { circle = [-4, -2.75, 0.75] },
+]
+
+# How it works in the simulation
+[works]
+ways = [{ points = ["13", "14"], pole = "no" }]

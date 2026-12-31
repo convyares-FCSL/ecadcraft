@@ -1,0 +1,32 @@
+# PLC thermocouple channel
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "chtc"
+number = 0x412
+version = 1
+name = "PLC thermocouple channel"
+search = ["plc", "thermocouple", "temperature", "channel", "temperature input", "thermocouple input"]
+group = "plc"
+letter = "A"
+joins = "channel thermocouple"
+may_stay_unwired = true
+part = "channel"
+device = { plc_slot = { groups = [{ count = 4, signal = { analog_in = "thermocouple_k" } }], plc_type = "analog_in" } }
+
+# Where wires join
+terminals = [
+  { key = ".+", label = "+", at = [-10, 5] },
+  { key = ".-", label = "-", at = [10, 5] },
+]
+
+# What is drawn
+drawing = [
+  { line = [-20, 5, 20, 5] },
+  { text = "+", at = [-9, -1.5], height = 1.5 },
+  { text = "-", at = [11, -1.5], height = 1.5 },
+  { line = [-2.5, -11, 0, -13] },
+  { line = [2.5, -11, 0, -13] },
+  { line = [0, -13, 0, -14] },
+]

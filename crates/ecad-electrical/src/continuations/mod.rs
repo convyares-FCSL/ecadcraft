@@ -300,7 +300,7 @@ struct Stand {
 
 /// Where symbol `def` puts an arrow's three texts. One it has no slot for stands where the built-in open arrow has it.
 fn stands(def: &ecad_model::Definition, scale: f64) -> [Stand; 3] {
-    let built_in = crate::symbols::arrow_texts();
+    let built_in = crate::symbols::catalogue::starter(crate::symbols::StarterKey::Continuation).definition().map_or(&[][..], |d| &d.texts);
     ecad_model::SlotText::ARROW.map(|t| {
         let slot = def.texts.iter().chain(built_in).find(|s| s.text == t);
         slot.map_or(Stand { along: 0.0, over: 0.0, halign: TextHAlign::Left, valign: TextVAlign::Middle, across: false }, |s| Stand {

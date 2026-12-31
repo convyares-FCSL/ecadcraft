@@ -10,7 +10,7 @@ The engine crate turns that into drawing entities.
 
 ## Contents
 One folder per feature area under `src/` (the crate doc in `src/lib.rs` gives one line each):
-- `devices/`, `symbols/`, `locations/`, `numbering/`: devices and tags, device kinds and ratings, starter symbols, locations and designations, renumbering.
+- `devices/`, `symbols/`, `locations/`, `numbering/`: devices and tags, device kinds and ratings, the rules for symbols (the built-in ones are in `ecad-library`), locations and designations, renumbering.
 - `wires/`, `cables/`, `terminal_strips/`, `connectors/`, `plc/`: the electrical objects and their rules: wires and routes, cables and cable slash, terminal strips with terminal blocks and jumper bars, connectors, PLC nodes, slots and channels.
 - `panel/`: the panel layout: enclosures, faces, what stands on them, heat, and the files to and from 3D.
 - `references/`, `continuations/`: device and cable references, continuation arrows.

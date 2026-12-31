@@ -1,0 +1,20 @@
+[package]
+name = "ecad-library"
+description = "The built-in libraries of ECAD: the text files of `library/`, one for each symbol, checked while the crate is built and read into definitions"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+ecad-model = { workspace = true }
+serde = { workspace = true }
+thiserror = { workspace = true }
+toml = { version = "1.1.8", default-features = false, features = ["std", "parse", "serde"] }
+
+[build-dependencies]
+# The table of the symbols is made from the files while the crate is built.
+toml = { version = "1.1.8", default-features = false, features = ["std", "parse", "serde"] }

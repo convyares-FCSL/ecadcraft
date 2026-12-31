@@ -1,0 +1,28 @@
+# Fuse terminal (strip position)
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "terminal_block_fuse"
+number = 0x514
+version = 1
+name = "Fuse terminal (strip position)"
+search = ["fuse terminal", "fuse", "terminal", "fused terminal", "strip fuse"]
+group = "terminals"
+letter = "X"
+joins = "terminal"
+part = "terminal_block"
+device = { terminal_strip = {} }
+
+# Where wires join
+terminals = [
+  { key = ".1.1", label = "", at = [0, 5] },
+  { key = ".1.2", label = "", at = [0, -5] },
+]
+
+# What is drawn
+drawing = [
+  { shape = [[-1, -2.5], [1, -2.5], [1, 2.5], [-1, 2.5]] },
+  { line = [0, 5, 0, -5] },
+  { shape = [[-1.75, -3.75], [1.75, -3.75], [1.75, 3.75], [-1.75, 3.75]] },
+]

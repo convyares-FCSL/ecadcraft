@@ -1,0 +1,46 @@
+# Dual solenoid valve
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "valve2"
+number = 0x209
+version = 1
+name = "Dual solenoid valve"
+search = ["valve", "solenoid", "dual", "actuator", "double solenoid", "dual coil", "bistable valve"]
+group = "actuators"
+letter = "MB"
+joins = "device"
+part = "head"
+device = { load = {} }
+
+# Where wires join
+terminals = [
+  { key = "A1", at = [-5, 5], polarity = "plus" },
+  { key = "A2", at = [-5, -5], polarity = "minus" },
+  { key = "B1", at = [5, 5], polarity = "plus" },
+  { key = "B2", at = [5, -5], polarity = "minus" },
+]
+
+# What is drawn
+drawing = [
+  { shape = [[-8, -1.5], [-2, -1.5], [-2, 1.5], [-8, 1.5]] },
+  { shape = [[2, -1.5], [8, -1.5], [8, 1.5], [2, 1.5]] },
+  { line = [-5, 1.5, -5, 5] },
+  { line = [-5, -1.5, -5, -5] },
+  { line = [5, 1.5, 5, 5] },
+  { line = [5, -1.5, 5, -5] },
+  { shape = [[-1.5, 1.5], [1.5, -1.5], [1.5, 1.5], [-1.5, -1.5]] },
+  { line = [-2, 0, -1.5, 0] },
+  { line = [1.5, 0, 2, 0] },
+]
+
+# How it works in the simulation
+
+[also_works.coil_1]
+kind = "load"
+points = { points = ["A1", "A2"] }
+
+[also_works.coil_2]
+kind = "load"
+points = { points = ["B1", "B2"] }

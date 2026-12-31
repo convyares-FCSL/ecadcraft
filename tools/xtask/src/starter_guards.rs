@@ -22,7 +22,6 @@ const ELECTRICAL_SRC: &str = "crates/ecad-electrical/src/";
 /// `device_type()` fails, and a listed file that no longer does must leave the list.
 #[rustfmt::skip]
 const SEED_FILES: &[(&str, &str)] = &[
-    ("crates/ecad-electrical/src/symbols/mod.rs", "a definition made from a starter records the type it declares"),
     ("crates/ecad-electrical/src/devices/placing.rs", "a device placed from a symbol"),
     ("crates/ecad-electrical/src/plc/channels.rs", "a PLC card made for a channel symbol"),
     ("crates/ecad-electrical/src/connectors/mod.rs", "a connector made from a connector symbol"),

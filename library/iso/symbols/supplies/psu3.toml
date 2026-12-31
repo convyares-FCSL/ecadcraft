@@ -1,0 +1,34 @@
+# Power supply, 3-phase
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "psu3"
+number = 0x612
+version = 1
+name = "Power supply, 3-phase"
+search = ["psu", "ac/dc", "power supply unit", "three phase", "smps"]
+group = "supplies"
+letter = "G"
+joins = "device"
+part = "head"
+device = { power_supply = { psu = {} } }
+defaults = { has_polarity = true }
+
+# Where wires join
+terminals = [
+  { key = "L1", at = [-5, 10] },
+  { key = "L2", at = [0, 10] },
+  { key = "L3", at = [5, 10] },
+  { key = "PE", at = [10, 10] },
+  { key = "+", at = [0, -5], polarity = "plus" },
+  { key = "-", at = [5, -5], polarity = "minus" },
+]
+
+# What is drawn
+drawing = [
+  { shape = [[-7.5, -5], [12.5, -5], [12.5, 10], [-7.5, 10]] },
+  { line = [-7.5, -5, 12.5, 10] },
+  { text = "3~", at = [-6.5, 5], height = 2.5 },
+  { text = "=", at = [8, -3.6], height = 2.5 },
+]

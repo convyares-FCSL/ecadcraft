@@ -157,7 +157,7 @@ pub struct LinkDash {
     pub b: Pt,
 }
 
-/// The dash and gap of a mechanical link, as the symbols draw theirs (`symbols::graphics`).
+/// The dash and gap of a mechanical link, as the built-in symbols draw theirs (`library/README.md`).
 const DASH: f64 = 1.5;
 const GAP: f64 = 1.0;
 /// Most dashes one link draws.

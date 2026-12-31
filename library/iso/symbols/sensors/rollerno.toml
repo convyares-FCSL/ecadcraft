@@ -1,0 +1,35 @@
+# Position switch with roller, NO
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "rollerno"
+number = 0x204
+version = 1
+name = "Position switch with roller, NO"
+search = ["roller", "limit", "position", "sensor", "limit switch", "end switch", "microswitch"]
+group = "sensors"
+letter = "B"
+joins = "contact that closes"
+part = "contact"
+device = { sensor = { output = "contact", sensing = "limit" } }
+
+# Where wires join
+terminals = [
+  { key = "13", at = [0, 5] },
+  { key = "14", at = [0, -5] },
+]
+
+# What is drawn
+drawing = [
+  { line = [0, 5, 0, 2] },
+  { line = [0, -5, 0, -2] },
+  { line = [0, -2, -2, 2.5] },
+  { dashed = [-4, 0.25, -1, 0.25] },
+  { line = [-4, 0.25, -4, 1.5] },
+  { circle = [-4, 2.1, 0.6] },
+]
+
+# How it works in the simulation
+[works]
+ways = [{ points = ["13", "14"], pole = "no" }]

@@ -1,0 +1,28 @@
+# Fuse terminal
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "fuse_terminal_block"
+number = 0x109
+version = 1
+name = "Fuse terminal"
+search = ["fuse", "terminal", "fuse holder", "protection", "fused terminal", "fuse terminal block", "din rail fuse holder"]
+group = "protection"
+letter = "F"
+joins = "device"
+part = "head"
+device = { protection = { fuse_terminal_block = {} } }
+
+# Where wires join
+terminals = [
+  { key = "1", at = [0, 5] },
+  { key = "2", at = [0, -5] },
+]
+
+# What is drawn
+drawing = [
+  { shape = [[-1, -2.5], [1, -2.5], [1, 2.5], [-1, 2.5]] },
+  { line = [0, 5, 0, -5] },
+  { shape = [[-1.75, -3.75], [1.75, -3.75], [1.75, 3.75], [-1.75, 3.75]] },
+]

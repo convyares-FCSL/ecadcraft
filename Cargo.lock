@@ -2270,6 +2270,7 @@ dependencies = [
  "calamine",
  "chrono",
  "ecad-file",
+ "ecad-library",
  "ecad-model",
  "rayon",
  "schemars",
@@ -2337,6 +2338,16 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "tungstenite",
+]
+
+[[package]]
+name = "ecad-library"
+version = "0.3.3"
+dependencies = [
+ "ecad-model",
+ "serde",
+ "thiserror 2.0.21",
+ "toml",
 ]
 
 [[package]]

@@ -1,0 +1,35 @@
+# SSR input
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "ssrin"
+number = 0x107
+version = 1
+name = "SSR input"
+search = ["ssr", "solid state relay", "relay", "solid-state relay", "ssr coil", "ssr control"]
+group = "contacts"
+letter = "K"
+joins = "device"
+part = "head"
+device = { switching = { operator = { solid_state = {} } } }
+defaults = { has_polarity = true }
+
+# Where wires join
+terminals = [
+  { key = "A1", at = [0, 5], polarity = "plus" },
+  { key = "A2", at = [0, -5], polarity = "minus" },
+]
+
+# What is drawn
+drawing = [
+  { shape = [[-2.5, -1.25], [2.5, -1.25], [2.5, 1.25], [-2.5, 1.25]] },
+  { line = [0, 1.25, 0, 5] },
+  { line = [0, -1.25, 0, -5] },
+  { shape = [[-1, 0.6], [1, 0.6], [0, -0.6]] },
+  { line = [-1, -0.6, 1, -0.6] },
+]
+
+# How it works in the simulation
+[works]
+points = { coil = ["A1", "A2"] }
