@@ -134,7 +134,7 @@ A click changes nothing in the project.
 - **New from this** makes a frame of your own, with a copy of the title block. No page has it until you use it.
 - **Sheet** is **The project's**, which every page without a sheet of its own follows, or the frame's **Its own**. Below it are the paper,
   a size of the list or a width and height, and the columns and rows, each as numbers or **Letters**.
-- **Margins**, the weights of the **Border** and the **Inner** lines (always in mm), their **Colour**, **Labels on all sides** and **Centre marks** follow; for the
+- **Margins**, the weights of the **Border line** and the **Inner lines** (always in mm), their **Colour** (left empty, they print black), **Labels on all sides** and **Centre marks** follow; for the
   built-in frame also **Block position**. **Reset** puts a value back.
 - **Title block ▸ Edit in Library** opens the frame's own block in [Library ▸ Title blocks](#title-blocks).
 - With a standard, **Change at** picks whether a change is the project's or the standard's.

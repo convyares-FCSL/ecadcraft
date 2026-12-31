@@ -204,7 +204,7 @@ pub(crate) fn show(ctx: &egui::Context, ed: &mut Editor) {
                     let mut shown = box_text(LINE_COLOUR, &edit.colour);
                     ecad_widgets::control::TextEntry::new(&mut shown, tr!("cables.list.colour"))
                         .author_id(COLOUR)
-                        .placeholder(tr!("title_blocks.frame_popover.none_rd_333333"))
+                        .placeholder(tr!("publish.black"))
                         .width(90.0)
                         .show(ui);
                     edit.colour = box_stored(LINE_COLOUR, &shown);

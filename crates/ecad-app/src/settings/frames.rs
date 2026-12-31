@@ -371,9 +371,10 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
         let mut may_draw = true;
         let on = t.writable();
         let picked = gallery(t, ui, &mut v, &k, &mut may_draw);
-        ui.add_space(space::S);
-        let mut act = buttons(ui, &k, on);
         ui.add_space(space::M);
+        let mut act = buttons(ui, &k, on);
+        // The room of a section: what follows is of the frame picked.
+        ui.add_space(2.0 * space::L);
         let project_sheet = t.dialogs.project_props.as_ref().and_then(|d| d.paper.sheet().ok()).unwrap_or(k.project_sheet);
         about(ui, &k);
         let names = names_width(ui);
@@ -569,13 +570,12 @@ fn settings(t: &mut App, ui: &mut egui::Ui, v: &mut FramesView, k: &Kept, names:
         for id in MARGINS {
             refusal(ui, v, id);
         }
-        for (id, name) in [
-            (BORDER, tr!("title_blocks.frame_popover.border")),
-            (INNER, tr!("title_blocks.frame_popover.inner")),
-            (COLOUR, tr!("cables.list.colour")),
-        ] {
+        for (id, name) in
+            [(BORDER, tr!("settings.frames.border_line")), (INNER, tr!("settings.frames.inner_lines")), (COLOUR, tr!("cables.list.colour"))]
+        {
             named_row(ui, name, names, |ui| {
-                let hint = if id == COLOUR { tr!("cables.editor.none") } else { "" };
+                // With no colour of their own the lines print in the ink of the drawing.
+                let hint = if id == COLOUR { tr!("publish.black") } else { "" };
                 typed_box(ui, v, k, id, name, (hint, BOX_W), &mut set);
                 reset(ui, v, d, field_of(id), &mut set);
             });
