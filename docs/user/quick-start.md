@@ -12,11 +12,12 @@ with what you draw. No ECAD yet? See [Install and run](#install-and-run).
 
 ## First drawing
 
-![The Symbol library with coil typed in its search](../images/guides/quick-start-symbol-library.png)
-
 1. **Place a coil.** Press **Device** on the ribbon (Draw ▸ Home), or **A**. The **Symbol library** opens at the left. Type `coil` and click
    the **Contactor / relay coil** tile. **Device properties** at the right says what it will be: `-K01`. Click on the page. Each further
    click places another; press Esc when done.
+
+![The Symbol library with coil typed in its search](../images/guides/quick-start-symbol-library.png)
+
 2. **Place a contact of the same device.** Press **Device** again, type `no` and click the **NO contact** tile. Under **Place as** in Device
    properties click `-K01`, then click beside the coil. Both symbols show `-K01`, and a small table under the coil says where the contact is.
 3. **Place a second device.** Press **Device**, type `push`, click **Push button, NO** and click above the coil. It is `-S01`.
