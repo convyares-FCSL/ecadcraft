@@ -234,11 +234,11 @@ Its list has two halves, and each setting is on one page:
 | **Standard** | The standard the project starts from, the [drawing language](pages.md#drawing-language) and the full list of defaults, read only: each opens the place where it is set ([Styles](styles.md)) |
 | **Sheets** | The [frames](pages.md#frames) as pictures with their paper, columns and rows, borders and title blocks; then references and contact tables, page types and the cover ([Pages](pages.md)) |
 | **Text and tags** | How texts look, how tags are written and the letter of each kind of device ([Devices](devices.md#tag-settings)) |
-| **Wires and cables** | Colours, labels and numbers, and what cables print ([Wires](wires.md#wire-settings)) |
-| **Terminals and connectors** | What strips, their pages and connectors take unless one sets its own ([Terminal strips](terminal-strips.md#accessories)) |
-| **PLC** | Slots, channels and addresses ([PLC](plc.md)) |
-| **Panel and power** | Enclosures, heat, the current a wire may carry and volt drop ([Power](power.md)) |
-| **Lists and release** | Revisions and dates, the parts list, report tables and what a print starts with ([Releases](releases.md)) |
+| **Wires and cables** | Tabs for wires, their numbers, their labels, cables, cable types and gland types ([Wires](wires.md#wire-settings)) |
+| **Terminals and connectors** | What strips, their parts, their pages and connectors take unless one sets its own, and the connector types, a tab each ([Terminal strips](terminal-strips.md#accessories)) |
+| **PLC** | Tabs for slots, channels, addresses and PLC part types ([PLC](plc.md)) |
+| **Panel and power** | Tabs for the panel layout, power and heat, the current a wire may carry and volt drop, rating tables and the heat an enclosure loses ([Power](power.md)) |
+| **Lists and release** | Tabs for revisions, the parts list, part types, report tables, and dates and what a print starts with ([Releases](releases.md)) |
 | **Checks** | Which checks run, and the [required fields](checks.md#required-fields) |
 | **Your own fields** | The names of the [user fields](properties.md#user-fields) |
 
@@ -262,7 +262,7 @@ Its list has two halves, and each setting is on one page:
 - **No Save, no Cancel.** Each change in the project's half is one step of undo. A value that cannot be written stays as you typed it, with the reason
   under it.
 - A page with several subjects has a tab for each ([the sheets](pages.md#settings-of-the-sheets)).
-- **Sizes and rare settings** are at the foot of a page, folded under **More** and **Sizes**. A table of styles opens from its line
+- **Sizes and rare settings** are at the foot of a page, folded under **More** and **Sizes**. A table of styles has a tab, or opens from its line
   ([Styles](styles.md#style-catalogues)).
 - **Restore this page's defaults**, at the top right, takes off what the project sets on that page. It asks first, with each value as it is and as it
   will be, and is one step of undo. It leaves what you typed or made yourself: the project's details, what a letter stands for, parts, load groups,

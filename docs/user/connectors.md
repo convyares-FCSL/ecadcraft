@@ -84,7 +84,7 @@ It keeps the type, the pin names, what each pin carries, the pieces ticked and h
 - **A connector takes a copy** when it is placed. Renaming, replacing or deleting a type changes no connector already drawn.
 - **To change a type,** save again under its name: the button then says **Replace**. The name of a listed type (`M12`, `Plain`, `Custom`) is refused.
 
-Settings ▸ **Terminals and connectors** ▸ **Connector types** lists them: open it, pick one, then **Rename** or **Delete…**. On the same page, under
+Settings ▸ **Terminals and connectors** ▸ **Connector types** lists them: pick one, then **Rename** or **Delete…**. On the tab **Connectors**, under
 **A new connector starts as**, the type first offered is picked from the list of types, yours included, or **Custom…** and a name. When a type is
 deleted that is the one first offered, Plain is offered again.
 
@@ -97,8 +97,8 @@ What a pin carries (`CAN H`, `24 V supply`) is one text for the pin, on both hal
 - **Type it** in the builder; or later in Properties, at **Description** of a pin's symbol, or at **Pin descriptions** of a whole half, a row for each
   pin.
 - **Read it** when you rest on the pin, and in the [connector plan](reports.md#connector-plan). It stays with the pin when the pin is renamed.
-- **Print it:** turn on Settings ▸ **Terminals and connectors** ▸ **Pin descriptions on the drawing**. Each pin's name is then followed by its
-  description, along its wire.
+- **Print it:** turn on Settings ▸ **Terminals and connectors** ▸ **Connectors** ▸ **Pin descriptions on the drawing**. Each pin's name is
+  then followed by its description, along its wire.
 
 ## Read and change it
 
@@ -112,7 +112,7 @@ What a pin carries (`CAN H`, `24 V supply`) is one text for the pin, on both hal
   be a column of the BOM.
 - **A sensor's own plug** is a [sub-part](devices.md#sub-parts) of the sensor: `-B07 X01`, its half `-B07 X01.P`.
 - **The names of the halves** (`S`, `P`), the mark between the tag and the half (`.`), and the descriptions are in Settings ▸ **Terminals and
-  connectors**. A change there changes every half's tag at once.
+  connectors** ▸ **Connectors**. A change there changes every half's tag at once.
 
 ### Parts and the BOM
 

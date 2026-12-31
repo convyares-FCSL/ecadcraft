@@ -243,7 +243,7 @@ node is set to `none`, no address is typed and 12 of its channels are used: `12 
 **To put it right.** **Set address style** picks one for the node. If this project gives no addresses, set its own **Address
 style** to `none`.
 
-**Settings.** **Address style**, for the project in **Settings ▸ PLC**, for a node or a slot in its Properties.
+**Settings.** **Address style**, for the project in **Settings ▸ PLC ▸ Addresses**, for a node or a slot in its Properties.
 
 ## Wire runs through a PLC slot
 
@@ -293,7 +293,7 @@ label together.
 **To put it right.** Move what the wire goes to further from the slot, or move the label by hand. A shorter label helps too: leave the
 size or the colour out of it.
 
-**Settings.** **Labels in one row at a PLC slot**, in **Settings ▸ Wires and cables**: with no row there is no such note.
+**Settings.** **Labels in one row at a PLC slot**, in **Settings ▸ Wires and cables ▸ Wire labels**: with no row there is no such note.
 What a label shows is beside it, and its height is the **wire label** text style.
 
 ## PLC variable given twice in one PLC

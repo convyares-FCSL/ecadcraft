@@ -3,9 +3,9 @@
 
 use crate::checks::ui::demo_file;
 use crate::common::{ById, H, Opts, harness};
-use crate::common::{doc, head, key, keys, ok, run};
+use crate::common::{doc, head, key, keys, ok, open_own, run};
 use ecad_app::settings::Section;
-use ecad_app::settings::lines::{LINES, Own};
+use ecad_app::settings::lines::Own;
 use ecad_electrical::pages::frames::project_text;
 use egui::{Key, Modifiers};
 use egui_kittest::kittest::{NodeT, Queryable};
@@ -25,12 +25,6 @@ pub(crate) fn demo(section: Section) -> (tempfile::TempDir, H) {
 
 fn show(h: &mut H, section: Section) {
     h.state_mut().open_settings(section);
-    h.run_steps(5);
-}
-
-/// The page scrolled to what sets `own`, unfolded.
-pub(super) fn open_own(h: &mut H, own: Own) {
-    h.state_mut().open_line(LINES.iter().find(|l| l.own == Some(own)).unwrap(), None);
     h.run_steps(5);
 }
 

@@ -51,7 +51,7 @@ Select a terminal block or its strip:
 
 - **Terminals offered** is how many the strip has, spares counted: `12`, `12+2PE`, or by type `12+4x3`. **Terminals** then reads `3 drawn, 6 spare`. With more drawn than that Checks offers **Offer drawn**.
 - **Parts (BOM)** has a line for the terminals of each type, for each kind of accessory and for the jumper bars.
-- **Accessories placed**, **markers per card**, **jumper bar size** and **Numbering**. Blank ones show the project's, from **Settings ▸ Terminals and connectors**.
+- **Accessories placed**, **markers per card**, **jumper bar size** and **Numbering**. Blank ones show the project's, from **Settings ▸ Terminals and connectors ▸ Strips**.
 - **Show plan** opens the strip in Terminals ▸ Strips.
 
 ## Terminals ▸ Strips
@@ -132,7 +132,7 @@ One keeps its place when a terminal beside it goes: a partition after 4 is after
 
 ### Place by rule
 
-1. In **Settings ▸ Terminals and connectors** tick what a strip gets: an end stop at each end, an end plate after each row of one type, a partition between two potentials, a partition between two types.
+1. In **Settings ▸ Terminals and connectors ▸ Strips** tick what a strip gets: an end stop at each end, an end plate after each row of one type, a partition between two potentials, a partition between two types.
 2. Pick the strips and press **Place by rule**. Press it again after you add terminals: what the rule placed moves to where it belongs.
 
 What you placed yourself is never moved, and counts. No partition goes where a jumper bar passes or an end plate stands, nor where a terminal's potential is not known or the neighbours share one. Checks lists **Strip without the accessories
@@ -141,7 +141,7 @@ its rule places**. A company's standard can set the rule for every project.
 ### Parts of the strip
 
 - **For one strip:** use **Parts (BOM)** in Device properties, a line for each terminal type and accessory. **Qty** is how many each takes: two screws to an end stop is `2`.
-- **For every strip of the project:** use **Settings ▸ Terminals and connectors**. A field the strip leaves blank takes the project's; the supplier, supplier part number, description, Qty and Pack size come only with the
+- **For every strip of the project:** use **Settings ▸ Terminals and connectors ▸ Strip parts**: each terminal type and accessory on a line, **None** where it has no part. Click a line, or Tab into it, to fill it in; its **Datasheet** and **Link** are under it then, and a line that has one has an arrow at its end. A field the strip leaves blank takes the project's; the supplier, supplier part number, description, Qty and Pack size come only with the
   project's own part number.
 - **For one terminal that is another part,** such as a larger one for the incoming supply: pick it in the table and type its part. The BOM counts it by itself. It goes when you change its type.
 
@@ -184,7 +184,7 @@ Press **New page** and pick `Report: Terminal plan` or `Report: Terminal strips`
 
 **To start a new sheet at a terminal,** right-click it in Terminals ▸ Strips and pick **Start a new sheet of the plan here**. **No new sheet of the plan here** takes it back.
 
-In **Settings ▸ Terminals and connectors**, for the project or one page:
+In **Settings ▸ Terminals and connectors ▸ Strip pages**, for the project or one page:
 
 | Setting | Does |
 | --- | --- |

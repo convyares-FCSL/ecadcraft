@@ -5,7 +5,7 @@
 //! - **What it may do**: Read only and Change the drawing as choice cards.
 //! - **Folders it may use**: the project that is open, or only what lies in the folders listed. This page is the one place that sets
 //!   them: no command does, so no agent can ([`ecad_engine::agent::folders`] holds them).
-//! - **Lately**: a row for each time an agent worked on a project ([`ecad_engine::agent::lately`]).
+//! - **Lately**: a row for each time an agent worked on a project ([`ecad_engine::agent::lately`]), in pages.
 //! - **More**, folded: the port (applied on Enter or focus loss; a new port is used at the next start while the listener runs), and
 //!   **Remember this choice** (off by default, and off again whenever the file holds Off: the mode holds for this run and ECAD starts
 //!   with Off next time).
@@ -18,9 +18,10 @@ use std::path::PathBuf;
 use ecad_engine::agent::folders::{Folders, MOST};
 use ecad_engine::agent::lately::{KEPT, Visit};
 use ecad_text_macros::tr;
+use ecad_widgets::paging;
 use ecad_widgets::prim::{self, Button, Kind, Segmented, Tone};
-use ecad_widgets::tokens::space;
-use eframe::egui;
+use ecad_widgets::tokens::{size, space};
+use eframe::egui::{self, vec2};
 
 use crate::agent::controls;
 use crate::settings::page::{framed, hairline, opener};
@@ -43,6 +44,12 @@ const FOLDER: PathSpec = PathSpec::folder("ecad.agent");
 /// The widest the page grows, and the columns of Lately.
 const MAX_W: f32 = 900.0;
 const LATELY_W: [f32; 4] = [140.0, 95.0, 160.0, 125.0];
+/// The height of a row of Lately, and the fewest a page of it has.
+const LATELY_H: f32 = 26.0;
+const LATELY_LEAST: usize = 5;
+/// The room under Lately for the heading of More, and with More open.
+const MORE_H: f32 = 56.0;
+const MORE_OPEN_H: f32 = 130.0;
 
 /// What the page keeps while it is open.
 #[derive(Debug, Default)]
@@ -72,12 +79,13 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
         page.lately = t.agent.lately();
     }
     page.pass = pass;
-    egui::ScrollArea::vertical().id_salt("ecad.settings.agent").auto_shrink([false, false]).show(ui, |ui| {
+    let foot = ui.clip_rect().bottom() - if page.more { MORE_OPEN_H } else { MORE_H };
+    ui.scope(|ui| {
         ui.set_max_width(ui.available_width().min(MAX_W));
         part(ui, crate::text::label(controls::AGENT_SWITCH), tr!("settings.agent.access_what"), |ui| access(t, ui));
         part(ui, tr!("settings.agent.may_do"), tr!("settings.agent.may_do_what"), |ui| controls::mode_cards(t, ui, false));
         part(ui, tr!("settings.agent.folders"), tr!("settings.agent.folders_what"), |ui| folders(t, ui, &mut page));
-        part(ui, tr!("settings.agent.lately"), &tr!("settings.agent.lately_what", n = KEPT.to_string()), |ui| lately(ui, &page.lately));
+        part(ui, tr!("settings.agent.lately"), &tr!("settings.agent.lately_what", n = KEPT.to_string()), |ui| lately(ui, &page.lately, foot));
         ui.add_space(space::S);
         if opener(ui, page.more, tr!("inspector.device.more"), MORE) {
             page.more = !page.more;
@@ -194,28 +202,31 @@ fn folder_at(t: &App, path: &str) -> Option<PathBuf> {
     t.resolve(path.trim()).ok().filter(|f| f.is_absolute() && ecad_store::disk::is_folder(f))
 }
 
-/// What agents did lately: who, how much, on which project and when.
-fn lately(ui: &mut egui::Ui, visits: &[Visit]) {
+/// What agents did lately: who, how much, on which project and when, in pages that end above `foot`.
+fn lately(ui: &mut egui::Ui, visits: &[Visit], foot: f32) {
     if visits.is_empty() {
         prim::body(ui, tr!("settings.agent.nothing_lately"), true);
         return;
     }
-    egui::Grid::new("ecad.settings.agent.lately").num_columns(4).spacing([space::L, space::S]).show(ui, |ui| {
-        for v in visits {
-            let did = match v.changes {
-                0 => tr!("settings.agent.only_read").to_string(),
-                1 => tr!("settings.agent.one_change").to_string(),
-                n => tr!("settings.agent.n_changes", n = n.to_string()),
-            };
-            let when = crate::shell::home::list::when_words(v.last_ms);
+    ui.spacing_mut().item_spacing.y = 0.0;
+    let room = (foot - ui.cursor().top()).max(LATELY_LEAST as f32 * LATELY_H + size::ROW_TABLE);
+    paging::uneven(ui, egui::Id::unique("ecad.settings.agent.lately"), &vec![LATELY_H; visits.len()], room, None, |ui, i| {
+        let Some(v) = visits.get(i) else { return };
+        let did = match v.changes {
+            0 => tr!("settings.agent.only_read").to_string(),
+            1 => tr!("settings.agent.one_change").to_string(),
+            n => tr!("settings.agent.n_changes", n = n.to_string()),
+        };
+        let when = crate::shell::home::list::when_words(v.last_ms);
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = space::L;
             for (words, width) in [&v.agent, &did, &v.project, &when].into_iter().zip(LATELY_W) {
-                ui.scope(|ui| {
+                ui.allocate_ui_with_layout(vec2(width, LATELY_H), egui::Layout::left_to_right(egui::Align::Center), |ui| {
                     ui.set_width(width);
                     ui.add(egui::Label::new(words.as_str()).truncate());
                 });
             }
-            ui.end_row();
-        }
+        });
     });
 }
 

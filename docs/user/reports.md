@@ -128,7 +128,7 @@ location has its own.
   or not the wire is on the BOM. They are in one row for the whole project. The cores of a cable, the runs of a busbar and a line with a free end are
   not counted.
 - **Anything else** is there when you tick **Consumable** on it: a part, a part line, an item, an enclosure, a strip's terminals and accessories (on
-  the strip, or for every strip in **Settings ▸ Terminals and connectors**), or a gland type.
+  the strip, or for every strip in **Settings ▸ Terminals and connectors ▸ Strip parts**), or a gland type.
 - A part ticked in one place and not in another has a row in each group.
 
 ### Wires and cables on the BOM
@@ -195,8 +195,8 @@ Give a part in metres its **Stock length**, the length one piece is sold in, suc
 - **How the pieces are counted:** the longest cut first, each from the first piece with room for it, else from a new one. It is always enough. With
   many cuts of mixed lengths it can be a piece more than the best plan, never one less.
 - **By location,** each location buys its own pieces. **By part,** all cuts come from the same pieces.
-- **The saw cut** is not counted until you type its loss: **Settings ▸ Lists and release ▸ Lost at each saw cut**. It is then taken off a piece for
-  each further cut from it.
+- **The saw cut** is not counted until you type its loss: **Settings ▸ Lists and release ▸ Parts list ▸ Lost at each saw cut**. It is then taken off
+  a piece for each further cut from it.
 - **A cut longer than the stock length** cannot be one piece, and ECAD never joins two. The BOM buys the pieces that cover it, used for nothing else,
   and Checks lists **Cut longer than its stock length**.
 - Runs of one part with different stock lengths have rows of their own.

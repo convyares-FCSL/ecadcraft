@@ -182,7 +182,7 @@ The one set on it, else its potential's, else none. Its colour and size go the s
 - **A wire on no list:** pick **Custom** at the end of the list and type its size, colours, insulation, part and ratings, for that wire alone. What is
   left blank gives no result where it would be used, and no check asks for it. **Save as type** puts it on the list.
 
-**Cable types** are in **Settings ▸ Wires and cables**. One can name a colour scheme for its cores: harmonised, numbered, DIN 47100 or ICEA K-2
+**Cable types** are in **Settings ▸ Wires and cables ▸ Cable types**. One can name a colour scheme for its cores: harmonised, numbered, DIN 47100 or ICEA K-2
 ([Cables](cables.md#cable-types)).
 
 ## Standards: a house style
@@ -200,17 +200,17 @@ Each says what it will do before anything is written. No company file is read fr
 
 ## Style catalogues
 
-Each table of styles is on the page of **Settings** its subject has, under its name; a click on the name opens it:
+Each table of styles is on the page of **Settings** its subject has, on a tab with its name, or under its name, where a click on the name opens it:
 
 | Page | Tables |
 | --- | --- |
 | **Sheets** | **Page types**; the frame styles are [pictures](pages.md#frames) |
 | **Text and tags** | **Text styles** under **More** of **Texts**, **Location box styles** under **More** of **How tags are written** |
-| **Wires and cables** | **Cable types**, **Gland types** |
-| **Terminals and connectors** | **Connector types** (saved from the [connector builder](connectors.md#a-type-of-your-own); renamed and deleted here, changed by saving again) |
-| **PLC** | **PLC part types** |
-| **Panel and power** | **Rating tables**, **Heat an enclosure loses** (the W/m²K entries [Power](power.md) uses for an enclosure; empty until you add one: type its name, then **New heat-transfer entry**, then its W/m²K and source) |
-| **Lists and release** | **Part types of your own** |
+| **Wires and cables** | **Cable types** and **Gland types**, a tab each |
+| **Terminals and connectors** | **Connector types**, a tab (saved from the [connector builder](connectors.md#a-type-of-your-own); renamed and deleted here, changed by saving again) |
+| **PLC** | **PLC part types**, a tab |
+| **Panel and power** | A tab each: **Rating tables**, **Heat an enclosure loses** (the W/m²K entries [Power](power.md) uses for an enclosure; empty until you add one: type its name, then **New heat-transfer entry**, then its W/m²K and source) |
+| **Lists and release** | **Part types of your own**, a tab |
 
 [Wire types](wires.md#the-wire-types-table) are in **Wiring ▸ Wire types**.
 
@@ -252,9 +252,9 @@ has.
 | Page of Settings | What you set |
 | --- | --- |
 | **Sheets ▸ Frames** and **Sheets ▸ Cover**, under **Sizes** | The built-in title block's rows and columns, its Rev box and how many revisions it lists; the cover's lines, symbols, logo and text sizes |
-| **Lists and release**, under **Sizes** | The rows, heading and line weight of report tables |
-| **Terminals and connectors**, under **Sizes** | A strip page's column width, body, leads and margins, the space between jumper bars and between cable bars, and the box of a cable |
-| **Wires and cables**, under **More** | The line weight of a whole cable and of a busbar, and the diameter of a junction's dot |
+| **Lists and release ▸ Reports** | The rows, heading and line weight of report tables |
+| **Terminals and connectors ▸ Strip pages**, under **Sizes** | A strip page's column width, body, leads and margins, the space between jumper bars and between cable bars, and the box of a cable |
+| **Wires and cables ▸ Wires**, under **More** | The line weight of a whole cable and of a busbar, and the diameter of a junction's dot |
 
 - The built-in title block stays 40 mm high: its bottom row takes what the two above it leave. A block of your own is drawn as you made it.
 - The cover's sizes are for A3 and follow the sheet. A legend with too many symbols for the page draws them smaller, and says how many more there are.

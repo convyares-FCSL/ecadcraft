@@ -28,7 +28,7 @@ A cable that goes on to another page is in [References](references.md#cables-acr
 - **Never ask:** tick **Don't ask again** in the card. **Settings ▸ Drawing ▸ Ask after a cable is drawn** turns the question on again.
 - **One cable for each wire.** A slash across a wire of another cable is refused. For two cables between the same points see [Cables side by
   side](#cables-side-by-side).
-- **The line** of a cable is dashed, its cores solid; **Settings ▸ Wires and cables ▸ Cable line** makes it solid.
+- **The line** of a cable is dashed, its cores solid; **Settings ▸ Wires and cables ▸ Cables ▸ Cable line** makes it solid.
 
 ### An existing cable
 
@@ -147,7 +147,7 @@ A cable of one wire has no fan, and one with a single wire on a page, or with en
 Each core has its line along the wire: `-W05 / BK 1 / 1.5`, the cable's tag, the core's colour and label, and the size. This is part of the project and undoes.
 
 - **For one cable:** pick **Cable view ▸ As text**, or **As text** in Draw ▸ Cable. A text cable has no slash to right-click: select one of its cores, and press **As a slash** to go back.
-- **For the project:** set it at **Settings ▸ Wires and cables ▸ Cables drawn as**.
+- **For the project:** set it at **Settings ▸ Wires and cables ▸ Cables ▸ Cables drawn as**.
 - **Leave out the size:** turn off **Core size in a cable's text** there.
 - **The length** shows once a page, `LEN = 1m`, when it is typed on the cable. Drag it along the cores, or use **Move text**; **Reset** puts it back.
 - **A core over several long legs** has its text on each leg of 60 mm or more. For one text on each line, set **Shortest wire with a cable text of its own**, under **More**, to 1000 mm.
