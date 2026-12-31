@@ -146,7 +146,6 @@ mod tests {
         "plc",
         "panel-3d",
         "checks",
-        "circuits",
         "simulation",
         "checks/nets",
         "checks/devices",

@@ -331,6 +331,25 @@ clicks.
   heater with what of it is counted (`per_kelvin`, `cooling`, `heating`) or why it is not (`not_counted`). `inside_or_below` says that it may be
   cooler than `inside`.
 
+## Ratings
+
+```
+rating {"wire": "24V-05", "basis": "datasheet", "bundling": "0.8"}
+rating {"cable": "-W01", "basis": "table", "method": "E", "ambient": 35, "grouped": 3, "current_drawn": 0.5}
+rating {"cable": "-W01", "vd_limit": 7}
+rating {"location": "+CAB1", "temperature": 40}
+ratingtable {"name": "My table", "source": "<where the values come from>", "csv": "capacity,E,pvc,3,1.5,20"}
+ratingtable {"import": "C:/tmp/table.csv"}
+ratings {"cable": "-W01"}
+setstyle {"catalogue": "wire", "id": "l", "fields": {"rated_current": "27", "rated_at": "30"}}
+```
+
+- `rating` also takes `manual`, `protected_by`, `voltage`, `system`, `cable_type` and `many` (up to 500 at once); null clears a value. It answers
+  with the wires and cables it set, and has no prompts of its own.
+- `ratings` only reads. `beside` is the current that can come in parallel, `from_supply` the volt drop from the supply; `power` with `source` gives
+  that for each load.
+- `ratingtable` with `import` or `export` works at the command window only; an agent gives `csv`.
+
 ## Lists
 
 `importlist {"path": "C:/lists/motors.csv", "dry_run": true}` shows what a list would change; without `dry_run` it goes in. `kind` is
