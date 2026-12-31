@@ -34,6 +34,8 @@ use ecad_model::connectivity::derive::MAX_REFERENCES_PER_CABLE;
 use ecad_model::look::Look;
 use ecad_model::objects::aid::ReferenceDirection;
 
+pub use crate::pages::numbers::{page_number, page_number_words, page_words};
+
 /// Most lines a hover description shows (the cable reference hover here and the engine's).
 pub const MAX_HOVER_LINES: usize = 12;
 
@@ -228,25 +230,6 @@ pub fn marks_on_page(doc: &Document, page: PageId, m: &dyn Look) -> Vec<(bool, P
 pub fn route_pages(doc: &Document, conductor: WireId) -> Vec<PageId> {
     let on = crate::wires::routes::wire_pages(doc, conductor);
     doc.page_order().iter().copied().filter(|p| on.contains(p)).collect()
-}
-
-/// The number a page is shown with: its `number` property, else its position in book
-/// order (`1` first), else `?`. Every place that shows a page's number (the Project panel, the
-/// page window's title, reference texts' words) asks here.
-pub fn page_number(doc: &Document, page: PageId) -> String {
-    ecad_model::document::book::page_number(doc, page)
-}
-
-/// `page 2 "Field"` (or `page ? "Field"` for a page in no order).
-pub fn page_words(doc: &Document, page: PageId) -> String {
-    let n = page_number(doc, page);
-    let title = doc.pages().get(&page).map(|p| p.title.as_str()).unwrap_or_default();
-    format!("page {n} \"{title}\"")
-}
-
-/// `page 2` (or `page ?`).
-pub fn page_number_words(doc: &Document, page: PageId) -> String {
-    format!("page {}", page_number(doc, page))
 }
 
 /// `Cable C1` in messages: its tag, else `Cable (no tag)`.

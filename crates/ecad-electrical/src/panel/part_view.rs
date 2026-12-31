@@ -15,10 +15,9 @@
 
 use std::cmp::Ordering;
 
+use ecad_model::naming::text::{clip, strip_hidden};
 use ecad_model::objects::underlay::AssetHash;
 use serde::{Deserialize, Serialize};
-
-use crate::panel::drawing_file::shape_problem;
 
 /// Most bytes one view takes, as written and in its canonical form.
 pub const MAX_BYTES: usize = 2 * 1024 * 1024;
@@ -540,4 +539,17 @@ fn from_first(mut steps: Vec<Step>) -> Vec<Step> {
     }
     steps.rotate_left(a.min(b).min(n));
     steps
+}
+
+/// What is wrong with a text that is not JSON, or not of the shape asked for. A long value it quotes is cut in the middle: the
+/// reason and the place in the text stand at the end.
+pub(crate) fn shape_problem(e: &serde_json::Error) -> String {
+    const START: usize = 100;
+    const END: usize = 200;
+    if e.is_eof() {
+        return "it ends too soon, so the 3D program may still be writing it".to_string();
+    }
+    let text = strip_hidden(&e.to_string());
+    let long = text.chars().count();
+    if long <= START + END { text } else { clip(&text, START) + &text.chars().skip(long - END).collect::<String>() }
 }

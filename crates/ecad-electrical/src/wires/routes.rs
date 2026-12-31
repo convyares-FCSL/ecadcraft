@@ -622,3 +622,155 @@ pub(crate) fn drawn_ends_at(doc: &Document, t: ConnectionPointId) -> Vec<(PageId
 pub fn wire_pages(doc: &Document, w: WireId) -> BTreeSet<PageId> {
     routes_of_wire(doc, w).into_iter().filter_map(|r| doc.routes().get(&r).map(|x| x.page)).collect()
 }
+
+/// The connection points `route` lands on, and those of each route it ends on (a T, one level).
+pub(crate) fn route_points(doc: &Document, route: &ecad_model::Route) -> Vec<ConnectionPointId> {
+    let mut out: Vec<ConnectionPointId> = route.points_landed().collect();
+    for on in route.ends.iter().filter_map(|e| e.route()) {
+        if let Some(r) = doc.routes().get(&on) {
+            out.extend(r.points_landed());
+        }
+    }
+    out
+}
+
+/// Whether a wire on connection point `t` carries a potential: a line that runs on from there with a free end is a
+/// supply's feed, not an open end.
+pub(crate) fn feeds(doc: &Document, t: ConnectionPointId) -> bool {
+    doc.ends_at(t).iter().any(|(w, _)| doc.wires().get(w).is_some_and(|x| x.potential.is_some()))
+}
+
+/// The nearest point to `p` on segment `a`-`b`, and its distance.
+pub(crate) fn on_segment(p: Pt, a: Pt, b: Pt) -> (Pt, f64) {
+    let (dx, dy) = (b.x - a.x, b.y - a.y);
+    let len2 = dx * dx + dy * dy;
+    let t = if len2 > 0.0 { (((p.x - a.x) * dx + (p.y - a.y) * dy) / len2).clamp(0.0, 1.0) } else { 0.0 };
+    let q = Pt::new(a.x + t * dx, a.y + t * dy);
+    (q, q.dist(p))
+}
+
+/// A route found under a point: the route, the segment index and the point on it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct OnRoute {
+    pub route: RouteId,
+    pub segment: usize,
+    pub at: Pt,
+}
+
+/// Where a terminal placed at `at` lands on a route, or `None` when `at` is on no route (or on a
+/// route's free end): it is then placed on its own.
+pub fn landing_point(doc: &Document, page: PageId, at: Pt) -> Option<OnRoute> {
+    let on = route_at(doc, page, at, ON_WIRE, None)?;
+    let route = doc.routes().get(&on.route)?;
+    let [first, last] = route.end_points()?;
+    for (p, e) in [first, last].into_iter().zip(route.ends) {
+        if p.near(on.at, ON_WIRE) && e == RouteEnd::Free {
+            return None;
+        }
+    }
+    Some(on)
+}
+
+/// The route on `page` passing within `tol` of `p` (the nearest; never `except`), with the point
+/// snapped to a route vertex within `tol`. Reads the page's routes through the index.
+pub fn route_at(doc: &Document, page: PageId, p: Pt, tol: f64, except: Option<RouteId>) -> Option<OnRoute> {
+    let mut best: Option<(f64, OnRoute)> = None;
+    for r in doc.routes_on(page) {
+        if Some(r) == except {
+            continue;
+        }
+        let Some(v) = doc.routes().get(&r).map(|x| &x.points) else { continue };
+        let (first, last) = (v.first().copied(), v.last().copied());
+        for (i, w) in v.windows(2).enumerate() {
+            let (Some(a), Some(b)) = (w.first(), w.get(1)) else { continue };
+            let (q, d) = on_segment(p, *a, *b);
+            // Hostile geometry (an overflowing segment) gives NaN: never a route there.
+            if !(d <= tol && q.is_finite()) {
+                continue;
+            }
+            // A route's interior wins over another route's end at the same point.
+            let at_end = first.is_some_and(|f| f.near(q, tol)) || last.is_some_and(|l| l.near(q, tol));
+            let d = if at_end { d + tol } else { d };
+            if best.is_none_or(|(bd, _)| d < bd) {
+                let at = v.iter().copied().find(|x| x.near(q, tol)).unwrap_or(q);
+                best = Some((d, OnRoute { route: r, segment: i, at }));
+            }
+        }
+    }
+    best.map(|(_, w)| w)
+}
+
+/// A route split in two at a point.
+#[derive(Debug, Clone)]
+pub struct Split {
+    pub ops: Vec<Op>,
+    /// The route, which keeps its first end and its points up to the split.
+    pub route: RouteId,
+    /// The new second part, from the split to the route's old last end.
+    pub new: RouteId,
+    /// The second part's item.
+    pub new_item: ItemId,
+}
+
+/// Plan splitting route `on.route` at `on.at`: the route keeps
+/// its first end and ends on `first` (an end and the point it is drawn to); a new route starts on
+/// `second` and keeps the old last end. Routes landing on the second part land on the new route.
+/// The returned ops add the new route; the changes to existing routes (the route itself, and the routes teed onto it)
+/// go to `edits`, so that splits planned together change a route they share once: a wire teed onto two wires that
+/// are both split is one edit, not two recording the same value. The caller adds `edits.ops()` after every split's
+/// ops.
+///
+/// # Errors
+/// No such route, or the point at one of its ends.
+pub(crate) fn plan_split_in(
+    doc: &Document, ids: &mut IdAllocator, on: &OnRoute, first: (RouteEnd, Pt), second: (RouteEnd, Pt), edits: &mut RouteEdits<'_>,
+) -> Result<Split, CmdError> {
+    let r = on.route;
+    let route = doc.routes().get(&r).ok_or(CmdError::NotFound(Noun::Wire))?;
+    let v = &route.points;
+    let [a, b] = route.end_points().ok_or(CmdError::refused("empty route"))?;
+    if on.at.near(a, ON_WIRE) || on.at.near(b, ON_WIRE) {
+        return Err(CmdError::refused("That is the end of the wire. Click along the wire, away from its ends, or on empty space."));
+    }
+    let seg = on.segment;
+    let mut keep: Vec<Pt> = v.get(..=seg).unwrap_or_default().to_vec();
+    let mut rest: Vec<Pt> = v.get(seg + 1..).unwrap_or_default().to_vec();
+    if keep.last().is_some_and(|p| p.near(on.at, 1e-9)) {
+        keep.pop();
+    }
+    if rest.first().is_some_and(|p| p.near(on.at, 1e-9)) {
+        rest.remove(0);
+    }
+    // A corner under an end is that end.
+    keep.pop_if(|p| p.near(first.1, 1e-9));
+    if rest.first().is_some_and(|p| p.near(second.1, 1e-9)) {
+        rest.remove(0);
+    }
+    keep.push(first.1);
+    rest.insert(0, second.1);
+    let style = route_item(doc, r).map(|(_, _, i)| i.style.clone()).ok_or(CmdError::refused("The wire has no drawing on this page."))?;
+    let (new, new_item, mut ops) = add_route(ids, route.page, style, rest, [second.0, route.ends[1]]);
+    // Its number is drawn as it was on both parts.
+    if let Some(Op::AddRoute { route: part, .. }) = ops.first_mut() {
+        part.label_form = route.label_form;
+    }
+    let split_at = route.along(on.at).map_or(0.0, |(s, _)| s);
+    // The routes landing on the second part land on the new route.
+    for t in doc.tees_of(r).collect::<Vec<_>>() {
+        if let Some(x) = edits.get(t) {
+            for e in x.ends.iter_mut() {
+                if let RouteEnd::On { route: h, at } = *e
+                    && h == r
+                    && route.along(at).is_some_and(|(s, _)| s > split_at)
+                {
+                    *e = RouteEnd::On { route: new, at };
+                }
+            }
+        }
+    }
+    if let Some(x) = edits.get(r) {
+        x.points = keep;
+        x.ends[1] = first.0;
+    }
+    Ok(Split { ops, route: r, new, new_item })
+}

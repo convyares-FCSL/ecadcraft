@@ -408,3 +408,21 @@ pub fn moved_project_key(key: &str) -> Option<&'static str> {
         .starts_with("strip_")
         .then_some("The project's strip defaults are written with `strippart {project: true}` and `strip {project: true}`.")
 }
+
+/// One type's part line on strip device `strip`: feed-through's is the device's main part, over the strip's own
+/// entry for it; any other type's is the strip's entry; each over the project's ([`ecad_model::objects::parts::PartLine::over`]).
+pub fn type_part(
+    doc: &Document, strip: &ecad_model::Device, ty: &crate::terminal_strips::terminal_blocks::BlockType,
+) -> ecad_model::objects::parts::PartLine {
+    let r = crate::terminal_strips::terminal_blocks::type_ref(ty);
+    let mut line = strip.device_type.as_strip().and_then(|s| s.terminal_part(r)).cloned().unwrap_or_default();
+    if ty.key == crate::symbols::StarterKey::TerminalBlock
+        && let Some(main) = &strip.main
+    {
+        line = main.over(&line);
+    }
+    match doc.settings().strips.terminal_part(r) {
+        Some(d) => line.over(d),
+        None => line,
+    }
+}

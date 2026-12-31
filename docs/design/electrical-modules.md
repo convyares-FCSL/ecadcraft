@@ -44,7 +44,7 @@ The least to move was worked out as a minimum cut at each border. The compiler h
 
 A fresh look (TOOL-68) read the code by its subjects before it read this plan. It agrees with the moves, with one crate and with the check, and
 not with two of the six layers: **Drawing is three subjects, and so is Sheets.** The owner has agreed to ten parts. Each uses only those before it. Where the
-rest of this page says six layers, this table holds.
+rest of this page says six layers, this table holds. `cargo xtask layers` holds the code to it.
 
 | # | Part | Responsible for | May never know |
 | --- | --- | --- | --- |
@@ -60,23 +60,32 @@ rest of this page says six layers, this table holds.
 | 10 | **Commands** | What a person or an agent does | |
 
 **Why.** The size of a wire does depend on what feeds it, and that keeps Circuits beside the equipment, not beside the drawing: no circuit rule uses a
-label, a line or a reference. The largest circle of files falls to about 31, all in Circuits, which is one calculation, where the six layers would
-have left 88 in Drawing.
+label, a line or a reference. Where the six layers would have left a circle of 88 files in Drawing, the ten parts leave none larger than 43, once the pairs
+on the check's list are gone: that is the list of defaults, in Library, which does no harm. Then come 37 files in Equipment and 33 in Circuits, which is one
+calculation.
 
 **The order,** once no other branch is open and the drawings of the built-in symbols are out of the code (SYM-69):
 
-1. **The names first, then the table.** 73 names stand in a file of another subject (such as a page's number among the cable references). They move, and only
-   then does the check take the ten parts, so that its list never grows. One person, alone.
-2. **Commands out of the rules, then each folder's own pairs,** by four people side by side, each with whole folders: wires, cables, references and
-   numbering; devices, PLC, symbols, places, connectors and properties; circuits, checks, views, styles, defaults and releases; strips, reports, panel, pages and title
-   blocks.
-3. **The pairs that cross from one of those groups to another,** by one person.
+1. **The names first, then the table. Built.** 73 names stood in a file of another subject (such as a page's number among the cable references). They have moved,
+   and the check has taken the ten parts.
+2. **Commands out of the rules, then each folder's own pairs,** by four people side by side, each with whole folders: wires, cables, references,
+   continuations, numbering, symbols, connectors and places; devices and PLC; circuits, checks, views, required fields, releases, images, panel, title blocks and
+   properties; strips, reports, pages, styles and defaults. A pair that crosses from one group to another mostly goes with them: whoever has the file that
+   gives something up moves it, leaves a `pub use` behind, and so touches no file of anyone else.
+3. **The pairs that are left,** nine by the count of today, by one person. Seven of them are of the exchange with 3D and wait until that work agrees.
 4. **What is worked out in several ways, once,** each with a test first, as a result can change: which points make a pole or a contact (five readings), what
    a wire is called, whether a line crosses a box.
 5. **The crate `ecad-library`.**
 
-The counts are from a script that finds 160 pairs where the check has 162. The number of pairs step 5 below takes away (44) is counted again before that step is
-called done.
+**What the first of these gave,** counted by the check's own reader:
+
+| | Before the names moved | After |
+| --- | --- | --- |
+| Pairs of files where the first uses a later layer, six layers | 162 | 115 |
+| Pairs of files where the first uses a later part, ten parts | 188 | 102 |
+| The largest circle of files, all uses counted | 266 of 488 | 268 of 505 |
+
+The circle does not fall yet: the pairs that are left still hold it together. Of the 102, 43 point at a command.
 
 ## The first plan: six layers
 
@@ -176,16 +185,16 @@ Steps 2, 3, 5 and 6 only move code. Step 7 needs 2, 3 and the change to the wire
 
 ## The check that keeps it so
 
-A rule in `cargo xtask layers`, in a file of its own beside the crate table (`tools/xtask/src/electrical_layers.rs`; [what it can't see](../developer/guards.md#layers-inside-ecad-electrical)):
+A rule in `cargo xtask layers`, in a file of its own beside the crate table (`tools/xtask/src/electrical_layers.rs`; [what it can't see](../developer/guards.md#the-parts-of-ecad-electrical)):
 
-- **A table** gives each folder its layer, and a file its own where it differs. A file with no layer fails.
+- **A table** gives each folder its part, and a file its own where it differs. A file with no part fails.
 - **It reads** each `use` and path of `ecad-electrical/src` as the count above does, and follows `pub use` to where the thing is defined. A use of a
-  later layer fails, with its line and both layers. A `pub use` alone is a door and no use, so a name can keep its path when its thing moves to a later layer.
-- **A list of what is still allowed** names pairs of files, 264 at the start. That is 8 more than the count part by part, which had put the findings and the
-  table cells in Words already, and a type's methods in the file of the type; the check gives a file one layer, for all that stands in it.
+  later part fails, with its line and both parts. A `pub use` alone is a door and no use, so a name can keep its path when its thing moves to a later part.
+- **A list of what is still allowed** names pairs of files: 264 at the start, with six layers. That was 8 more than the count function by function, which had put the
+  findings and the table cells in Words already, and a type's methods in the file of the type; the check gives a file one part, for all that stands in it.
   An entry nobody needs any more fails until it is taken out, and the length of
   the list is written beside it: a longer list fails. Whoever raises that number does so in one line, in plain sight.
-- **At the end** the list is empty and goes. The table stays for Drawing to Commands; Cargo holds the border of the library.
+- **At the end** the list is empty and goes. The table stays for Equipment to Commands; Cargo holds the border of the library.
 
 ## What not to do
 

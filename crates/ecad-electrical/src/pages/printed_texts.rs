@@ -12,38 +12,21 @@ use std::borrow::Cow;
 use std::collections::BTreeSet;
 
 use ecad_model::look::{Look, TextKind, TextStyle};
-use ecad_model::{CableId, Document, ItemId, ItemKind, PageId, Primitive, RepresentationId, WireId};
+use ecad_model::{Document, ItemKind, PageId, Primitive};
 
 use crate::cables::layout;
 use crate::devices::commands::point_heading;
-use crate::devices::texts::TextOf;
 use crate::references::devices::table::{self, Part};
 use crate::wires::label_grid::Bbox;
 use crate::wires::label_places::{Drawn, part_box, turned};
 use crate::wires::routes::LineWires;
 
+pub use crate::wires::label_places::Of;
+
 /// How near two points of a cable's drawing are one, for where its texts stand.
 const CABLE_TOLERANCE: f64 = 1e-6;
 /// From one line of a drafted text to the next, in heights, as the canvas draws it.
 const LINE_STEP: f64 = 5.0 / 3.0;
-
-/// What a printed text belongs to.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Of {
-    /// The label of a location box or of a device's outline.
-    BoxLabel(RepresentationId),
-    /// A line of a text a person drafted.
-    Drafted(ItemId, usize),
-    /// A symbol's tag, a point's label, an arrow's name.
-    Symbol(RepresentationId, TextOf),
-    /// Where a contact, a coil or an arrow goes on, a line of a contact table, a heading over points, a PLC slot's words: the
-    /// part's number among its symbol's.
-    Part(RepresentationId, u32),
-    /// A cable's tag, a core's label, a reference end: the part's number among the cable's.
-    Cable(CableId, usize),
-    /// A wire's label, on the line of this representation: its number among the line's.
-    Wire(RepresentationId, WireId, Option<usize>),
-}
 
 /// One text as it prints.
 #[derive(Debug, Clone, PartialEq)]

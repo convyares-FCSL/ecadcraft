@@ -1,5 +1,5 @@
-//! What stands on what inside `ecad-electrical`: six layers of files ([`Layer`], [`PLACES`]). A file uses its own layer and
-//! those before it, never one after it (`docs/design/electrical-modules.md`). Uses of a later layer that are still there are the
+//! What stands on what inside `ecad-electrical`: ten parts ([`Part`], [`PLACES`]). A file uses its own part and
+//! those before it, never one after it (`docs/design/electrical-modules.md`). Uses of a later part that are still there are the
 //! list [`ALLOWED`], pairs of files; it only gets shorter.
 //!
 //! Textual, like the other guards: it reads the module files from `lib.rs` on, with comments, texts and `#[cfg(test)]` code left
@@ -28,47 +28,57 @@ mod allowed;
 /// The crate this check is for.
 const CRATE: &str = "ecad-electrical";
 
-/// A layer of `ecad-electrical`, the first one first.
+/// A part of `ecad-electrical`, the first one first.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
-enum Layer {
-    /// Errors, sentences, what a finding points at, the tables a report is shown in, the kinds of typed input, user fields.
+enum Part {
+    /// Sentences, languages, errors, how input is read.
     Words,
-    /// What a project draws and starts with: defaults, style catalogues, built-in symbols, the types of terminals, connectors and
-    /// PLC slots, the languages.
+    /// Symbols, types, defaults: what a project draws with.
     Library,
-    /// Devices, wires, cables, terminal strips, connectors, references, locations, circuits, a row of the list of checks.
-    Drawing,
-    /// PLC, panel, pages, title blocks, reports.
-    Sheets,
-    /// The list of checks, releases, the views that are kept.
+    /// Devices, places, strips, connectors, wires, cables, PLC slots and channels, enclosures: what is there, what it is called, what belongs to what.
+    Equipment,
+    /// What conducts to what, what feeds a wire, load, protection, volt drop, heat.
+    Circuits,
+    /// Lines, symbol texts, wire labels, a cable's look, cross references, PLC frames.
+    OnTheSheet,
+    /// Parts, wires, cables, terminals, inputs and outputs, the plan of a strip, tag tables.
+    Lists,
+    /// Layout, holes, the exchange with 3D.
+    Panel,
+    /// Pages, frames, title blocks, revisions, printed lists.
+    Book,
+    /// What is wrong, and where.
     Checks,
-    /// The runner, every command, the properties, imported lists, numbering.
+    /// What a person or an agent does.
     Commands,
 }
 
-/// The layer of each folder and file under `src/`. The nearest one counts: a file's own line, else the folder it is in, else the
+/// The part of each folder and file under `src/`. The nearest one counts: a file's own line, else the folder it is in, else the
 /// folder around that. A new folder or file at the top needs a line here.
-const PLACES: &[(Layer, &[&str])] = &[
+const PLACES: &[(Part, &[&str])] = &[
     (
-        Layer::Words,
+        Part::Words,
         &[
             "checks/about.rs",
             "checks/counted.rs",
             "checks/sentence.rs",
             "commands/input.rs",
+            "commands/request.rs",
             "dev.rs",
             "error.rs",
             "fields.rs",
             "hover.rs",
             "lib.rs",
             "lists/sheet.rs",
+            "phrases.rs",
+            "reports/quantity.rs",
             "reports/table.rs",
             "required_fields/names.rs",
             "user_fields.rs",
         ],
     ),
     (
-        Layer::Library,
+        Part::Library,
         &[
             "cables/cores.rs",
             "cables/typed_sizes.rs",
@@ -86,6 +96,7 @@ const PLACES: &[(Layer, &[&str])] = &[
             "plc/points.rs",
             "plc/slot_kind.rs",
             "plc/types.rs",
+            "references/devices/drawn.rs",
             "releases/columns.rs",
             "reports/typed.rs",
             "styles",
@@ -95,42 +106,113 @@ const PLACES: &[(Layer, &[&str])] = &[
         ],
     ),
     (
-        Layer::Drawing,
+        Part::Equipment,
         &[
             "cables",
             "checks/check.rs",
-            "circuits",
+            "checks/key.rs",
+            "circuits/subject.rs",
             "connectors",
-            "continuations",
+            "continuations/names.rs",
             "devices",
+            "images/lost.rs",
             "locations",
-            "references",
-            "styles/custom.rs",
-            "symbols/builder.rs",
-            "symbols/lock.rs",
-            "symbols/offers.rs",
+            "pages/numbers.rs",
+            "panel/geometry.rs",
+            "panel/mod.rs",
+            "panel/names.rs",
+            "panel/part_view.rs",
+            "panel/shape.rs",
+            "panel/terminals.rs",
+            "plc",
+            "properties/row.rs",
+            "references/devices/classify.rs",
+            "references/devices/parse.rs",
+            "reports/owner.rs",
             "symbols/poles.rs",
-            "symbols/proposals.rs",
             "symbols/reps.rs",
             "symbols/rules.rs",
-            "symbols/starter_update.rs",
+            "terminal_strips",
+            "wires/by_hand.rs",
+            "wires/hover.rs",
+            "wires/kept_number.rs",
+            "wires/mod.rs",
+            "wires/routes.rs",
+            "wires/words.rs",
+        ],
+    ),
+    (
+        Part::Circuits,
+        &[
+            "circuits",
+            "devices/supply.rs",
+            "panel/heat.rs",
+            "panel/heat_facts.rs",
+            "styles/custom.rs",
             "styles/figures.rs",
             "styles/users.rs",
-            "terminal_strips",
+            "wires/draws.rs",
+            "wires/followed.rs",
+            "wires/given.rs",
+            "wires/incoming.rs",
+            "wires/minimum.rs",
+            "wires/pulses.rs",
+        ],
+    ),
+    (
+        Part::OnTheSheet,
+        &[
+            "cables/asked.rs",
+            "cables/layout.rs",
+            "cables/marks.rs",
+            "cables/slash.rs",
+            "cables/words.rs",
+            "connectors/view.rs",
+            "continuations",
+            "devices/beside.rs",
+            "devices/merge",
+            "devices/merge.rs",
+            "devices/network_page.rs",
+            "devices/next_symbol.rs",
+            "devices/placing.rs",
+            "devices/text_place.rs",
+            "devices/texts.rs",
+            "devices/view.rs",
+            "locations/name_place.rs",
+            "plc/draw",
+            "plc/draw.rs",
+            "plc/drawn_overview.rs",
+            "plc/sheets.rs",
+            "references",
+            "symbols/offers.rs",
+            "symbols/proposals.rs",
+            "title_blocks/reach.rs",
+            "views/inputs.rs",
             "wires",
         ],
     ),
     (
-        Layer::Sheets,
-        &["checks/key.rs", "checks/marks.rs", "checks/shown.rs", "images", "pages", "panel", "plc", "reports", "required_fields", "title_blocks"],
+        Part::Lists,
+        &[
+            "plc/exchange.rs",
+            "plc/iolist.rs",
+            "plc/kept.rs",
+            "plc/tagtable.rs",
+            "plc/testsheet.rs",
+            "plc/variables_only.rs",
+            "reports",
+            "terminal_strips/strip_model.rs",
+        ],
     ),
+    (Part::Panel, &["panel"]),
+    (Part::Book, &["images", "pages", "releases/clouds.rs", "releases/revisions.rs", "terminal_strips/pages.rs", "title_blocks"]),
     (
-        Layer::Checks,
+        Part::Checks,
         &[
             "checks",
             "panel/checks.rs",
             "releases",
-            "required_fields/blanks.rs",
+            "required_fields",
             "styles/checks.rs",
             "terminal_strips/checks.rs",
             "title_blocks/checks.rs",
@@ -138,11 +220,15 @@ const PLACES: &[(Layer, &[&str])] = &[
         ],
     ),
     (
-        Layer::Commands,
+        Part::Commands,
         &[
+            "cables/cable_marks.rs",
             "cables/commands",
             "checks/commands.rs",
             "circuits/commands.rs",
+            "circuits/heat_command.rs",
+            "circuits/power_command.rs",
+            "circuits/powergroup_command.rs",
             "commands",
             "connectors/commands.rs",
             "continuations/commands.rs",
@@ -151,24 +237,30 @@ const PLACES: &[(Layer, &[&str])] = &[
             "lists",
             "locations/commands",
             "merge.rs",
-            "template.rs",
             "numbering",
             "pages/commands",
             "panel/commands",
+            "panel/from_3d/link.rs",
             "plc/commands",
             "properties",
             "references/commands",
+            "releases/output_sets.rs",
             "reports/commands",
             "required_fields/commands.rs",
             "styles/commands",
+            "symbols/builder.rs",
             "symbols/commands.rs",
+            "symbols/lock.rs",
+            "symbols/starter_update.rs",
+            "template.rs",
             "terminal_strips/commands",
+            "terminal_strips/ends.rs",
             "wires/commands",
         ],
     ),
 ];
 
-/// The uses of a later layer in `ecad-electrical` that are not on the list, and what is wrong with the table and the list.
+/// The uses of a later part in `ecad-electrical` that are not on the list, and what is wrong with the table and the list.
 pub(crate) fn violations(meta: &Value) -> Result<Vec<String>, String> {
     let packages = meta["packages"].as_array().ok_or("cargo metadata: no packages")?;
     let Some(package) = packages.iter().find(|p| p["name"].as_str() == Some(CRATE)) else { return Ok(Vec::new()) };
@@ -187,31 +279,31 @@ pub(crate) fn violations(meta: &Value) -> Result<Vec<String>, String> {
 
 /// The problems of the crate whose sources are `files` (path under `src/`, text), with the table `places` and the list `allowed`,
 /// which is to be `pairs` long.
-fn problems(files: &BTreeMap<String, String>, places: &[(Layer, &[&str])], allowed: &[(&str, &[&str])], pairs: usize) -> Vec<String> {
+fn problems(files: &BTreeMap<String, String>, places: &[(Part, &[&str])], allowed: &[(&str, &[&str])], pairs: usize) -> Vec<String> {
     let at = |rel: &str| format!("crates/{CRATE}/src/{rel}");
-    let table = "PLACES in tools/xtask/src/electrical_layers.rs";
-    let list = "ALLOWED in tools/xtask/src/electrical_layers/allowed.rs";
+    let table = "PLACES in tools/xtask/src/electrical_parts.rs";
+    let list = "ALLOWED in tools/xtask/src/electrical_parts/allowed.rs";
     let mut out = Vec::new();
-    let layers: HashMap<&str, Layer> = places.iter().flat_map(|(layer, of)| of.iter().map(|p| (*p, *layer))).collect();
-    for place in layers.keys().collect::<BTreeSet<_>>() {
+    let parts: HashMap<&str, Part> = places.iter().flat_map(|(part, of)| of.iter().map(|p| (*p, *part))).collect();
+    for place in parts.keys().collect::<BTreeSet<_>>() {
         if !files.keys().any(|f| f == place || f.strip_prefix(*place).is_some_and(|rest| rest.starts_with('/'))) {
-            out.push(format!("{}: in the table of layers ({table}) but not there; take its line out", at(place)));
+            out.push(format!("{}: in the table of parts ({table}) but not there; take its line out", at(place)));
         }
     }
     let read = Sources::read(files);
-    let mut layer_of = HashMap::new();
+    let mut part_of = HashMap::new();
     for module in &read.modules {
-        match layer(&layers, module.file) {
-            Some(layer) => {
-                layer_of.insert(module.file, layer);
+        match part(&parts, module.file) {
+            Some(part) => {
+                part_of.insert(module.file, part);
             }
-            None => out.push(format!("{}: has no layer; give it or its folder one in {table}", at(module.file))),
+            None => out.push(format!("{}: has no part; give it or its folder one in {table}", at(module.file))),
         }
     }
     let listed: Vec<(&str, &str)> = allowed.iter().flat_map(|(from, to)| to.iter().map(|t| (*from, *t))).collect();
     let mut needed = HashSet::new();
     for ((from, to), found) in &read.uses() {
-        let (Some(own), Some(theirs)) = (layer_of.get(from), layer_of.get(to)) else { continue };
+        let (Some(own), Some(theirs)) = (part_of.get(from), part_of.get(to)) else { continue };
         if theirs <= own {
             continue;
         }
@@ -221,7 +313,7 @@ fn problems(files: &BTreeMap<String, String>, places: &[(Layer, &[&str])], allow
         }
         let names = found.names.iter().copied().collect::<Vec<_>>().join(", ");
         out.push(format!(
-            "{}:{}: uses {names} of {to}, a later layer ({own:?} uses {theirs:?}); a file uses its own layer and those before it (docs/design/electrical-modules.md)",
+            "{}:{}: uses {names} of {to}, a later part ({own:?} uses {theirs:?}); a file uses its own part and those before it (docs/design/electrical-modules.md)",
             at(from),
             found.line,
         ));
@@ -242,10 +334,10 @@ fn problems(files: &BTreeMap<String, String>, places: &[(Layer, &[&str])], allow
     out
 }
 
-/// The layer of `file`: its own line in the table, else that of the nearest folder around it.
-fn layer(layers: &HashMap<&str, Layer>, file: &str) -> Option<Layer> {
+/// The part of `file`: its own line in the table, else that of the nearest folder around it.
+fn part(parts: &HashMap<&str, Part>, file: &str) -> Option<Part> {
     let folders = file.rmatch_indices('/').filter_map(|(i, _)| file.get(..i));
-    std::iter::once(file).chain(folders).find_map(|place| layers.get(place).copied())
+    std::iter::once(file).chain(folders).find_map(|place| parts.get(place).copied())
 }
 
 /// What one file uses of another: the first line that does, and the names.
@@ -723,11 +815,11 @@ fn brought_in<'a>(tree: &[Word<'a>], before: &[&'a str], out: &mut Vec<(Vec<&'a 
 mod tests {
     use super::*;
 
-    const LAYERS: &[(Layer, &[&str])] = &[
-        (Layer::Words, &["lib.rs", "said.rs"]),
-        (Layer::Drawing, &["wires"]),
-        (Layer::Checks, &["checks"]),
-        (Layer::Commands, &["wires/commands.rs"]),
+    const PARTS: &[(Part, &[&str])] = &[
+        (Part::Words, &["lib.rs", "said.rs"]),
+        (Part::Equipment, &["wires"]),
+        (Part::Checks, &["checks"]),
+        (Part::Commands, &["wires/commands.rs"]),
     ];
 
     /// A small crate: a rule file, its commands, a list of checks and the words they share; `wires` is the rule file's text.
@@ -748,15 +840,15 @@ mod tests {
 
     /// What the check says of that crate, with nothing on the list.
     fn said(wires: &str) -> Vec<String> {
-        problems(&sources(&format!("pub mod commands;\npub fn join() {{}}\n{wires}")), LAYERS, &[], 0)
+        problems(&sources(&format!("pub mod commands;\npub fn join() {{}}\n{wires}")), PARTS, &[], 0)
     }
 
     #[test]
-    fn a_use_of_a_later_layer_fails_with_its_line_and_both_layers() {
+    fn a_use_of_a_later_part_fails_with_its_line_and_both_parts() {
         let found = said("fn f() {\n    crate::checks::Row;\n}\n");
         assert_eq!(found.len(), 1, "{found:?}");
         assert!(found[0].starts_with("crates/ecad-electrical/src/wires/mod.rs:4: uses Row of checks/mod.rs"), "{found:?}");
-        assert!(found[0].contains("Drawing uses Checks"), "{found:?}");
+        assert!(found[0].contains("Equipment uses Checks"), "{found:?}");
         assert_eq!(said("use crate::said::Sentence;\nfn f(s: Sentence) {}\n"), Vec::<String>::new());
     }
 
@@ -783,9 +875,9 @@ mod tests {
     }
 
     #[test]
-    fn what_is_no_use_of_a_later_layer_passes() {
+    fn what_is_no_use_of_a_later_part_passes() {
         for wires in [
-            // A door, what comes through one from an earlier layer, and what another crate defines.
+            // A door, what comes through one from an earlier part, and what another crate defines.
             "pub use crate::checks::Row;",
             "use crate::checks::Sentence;",
             "use crate::checks::Finding;",
@@ -804,24 +896,24 @@ mod tests {
     }
 
     #[test]
-    fn a_file_with_no_layer_fails_and_so_does_a_layer_for_no_file() {
+    fn a_file_with_no_part_fails_and_so_does_a_part_for_no_file() {
         let mut files = sources("pub mod commands;\npub fn join() {}\n");
         files.insert("lib.rs".into(), "pub mod checks;\npub mod plates;\npub mod said;\npub mod wires;\n".into());
         files.insert("plates.rs".into(), "pub struct Plate;\n".into());
-        let found = problems(&files, LAYERS, &[], 0);
+        let found = problems(&files, PARTS, &[], 0);
         assert_eq!(found.len(), 1, "{found:?}");
-        assert!(found[0].starts_with("crates/ecad-electrical/src/plates.rs: has no layer"), "{found:?}");
-        let with = [LAYERS, &[(Layer::Sheets, &["plates.rs", "panel"])]].concat();
+        assert!(found[0].starts_with("crates/ecad-electrical/src/plates.rs: has no part"), "{found:?}");
+        let with = [PARTS, &[(Part::Lists, &["plates.rs", "panel"])]].concat();
         let found = problems(&files, &with, &[], 0);
         assert_eq!(found.len(), 1, "{found:?}");
-        assert!(found[0].starts_with("crates/ecad-electrical/src/panel: in the table of layers"), "{found:?}");
+        assert!(found[0].starts_with("crates/ecad-electrical/src/panel: in the table of parts"), "{found:?}");
     }
 
     #[test]
     fn the_list_allows_what_it_names_and_only_gets_shorter() {
         let files = sources("pub mod commands;\npub fn join() { crate::checks::Row; }\n");
         let row: (&str, &[&str]) = ("wires/mod.rs", &["checks/mod.rs"]);
-        assert_eq!(problems(&files, LAYERS, &[row], 1), Vec::<String>::new());
+        assert_eq!(problems(&files, PARTS, &[row], 1), Vec::<String>::new());
         for (allowed, pairs, says) in [
             // An entry nobody needs, one that is there twice, a list longer than its number, and one that got shorter.
             (vec![row, ("wires/mod.rs", &["checks/kept.rs"][..])], 2, "wires/mod.rs -> checks/kept.rs: in the list"),
@@ -829,14 +921,14 @@ mod tests {
             (vec![row], 0, "it gets shorter, not longer"),
             (vec![row], 2, "write that number in ALLOWED_PAIRS"),
         ] {
-            let found = problems(&files, LAYERS, &allowed, pairs);
+            let found = problems(&files, PARTS, &allowed, pairs);
             assert_eq!(found.len(), 1, "{found:?}");
             assert!(found[0].contains(says), "{found:?}");
         }
     }
 
     #[test]
-    fn ecad_electrical_uses_no_later_layer_but_those_on_the_list() {
+    fn ecad_electrical_uses_no_later_part_but_those_on_the_list() {
         assert_eq!(violations(&crate::metadata().unwrap()).unwrap(), Vec::<String>::new());
     }
 }

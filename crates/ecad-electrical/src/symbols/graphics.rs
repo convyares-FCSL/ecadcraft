@@ -1,6 +1,7 @@
 //! What is asked of the drawing of any symbol: its box, the grid of its points, and whether a newer version is there.
 
 use super::*;
+use ecad_model::Placement;
 
 pub use crate::symbols::reps::update_available;
 
@@ -56,4 +57,43 @@ pub fn side_word(side: Side) -> &'static str {
         Side::Plug => "Plug",
         Side::Both => "Both",
     }
+}
+
+/// The box on the page of definition `def` placed as `pl`: its lower left and its upper right corner. `None` when it has no
+/// finite size.
+pub fn placed_box(def: &Definition, pl: &Placement) -> Option<(Pt, Pt)> {
+    let (lo, hi) = bounds(def);
+    let corners = [lo, Pt::new(hi.x, lo.y), hi, Pt::new(lo.x, hi.y)].map(|q| pl.apply(q));
+    let (mut a, mut b) = (corners[0], corners[0]);
+    for q in corners {
+        a = Pt::new(a.x.min(q.x), a.y.min(q.y));
+        b = Pt::new(b.x.max(q.x), b.y.max(q.y));
+    }
+    (a.is_finite() && b.is_finite()).then_some((a, b))
+}
+
+/// The lines `graphics` draw, each point taken `to` its place, a circle or an arc as short ones; texts and points left out.
+pub(crate) fn drawn_lines<'a>(graphics: impl IntoIterator<Item = &'a ecad_model::Primitive>, to: impl Fn(Pt) -> Pt) -> Vec<(Pt, Pt)> {
+    use ecad_model::Primitive as P;
+    const CHORDS: u8 = 32;
+    let round = |c: Pt, r: f64, from: f64, sweep: f64| -> Vec<Pt> {
+        (0..=CHORDS)
+            .map(|k| {
+                let (s, co) = (from + sweep * f64::from(k) / f64::from(CHORDS)).sin_cos();
+                Pt::new(c.x + r * co, c.y + r * s)
+            })
+            .collect()
+    };
+    let mut out = Vec::new();
+    for g in graphics {
+        let v = match g {
+            P::Line { a, b } => vec![*a, *b],
+            P::Polyline { vertices, closed, .. } => vertices.iter().chain(vertices.first().filter(|_| *closed)).copied().collect(),
+            P::Circle { center, radius } => round(*center, *radius, 0.0, std::f64::consts::TAU),
+            P::Arc { center, radius, start, end } => round(*center, *radius, *start, (end - start).rem_euclid(std::f64::consts::TAU)),
+            P::Text { .. } | P::Point { .. } => continue,
+        };
+        out.extend(v.iter().zip(v.iter().skip(1)).map(|(a, b)| (to(*a), to(*b))));
+    }
+    out
 }

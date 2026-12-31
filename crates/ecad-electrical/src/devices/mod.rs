@@ -28,6 +28,7 @@ pub mod network;
 pub mod network_page;
 pub mod next_symbol;
 pub mod placing;
+pub(crate) mod points;
 pub mod polarity;
 pub(crate) mod prefixes;
 pub mod ratings;

@@ -29,6 +29,8 @@ pub use crate::commands::parameters::{NOT_AN_OBJECT, help, params_schema, parse}
 
 /// Typed coordinates beyond this (or not finite) are refused.
 pub const MAX_COORD: f64 = 1e12;
+/// Most choices a refusal lists.
+const MAX_CHOICES: usize = 5;
 
 /// Refusal of a point that is not finite or out of range.
 pub const OUT_OF_RANGE: &str = "Point out of range.";
@@ -254,4 +256,15 @@ impl<T: JsonSchema> JsonSchema for OrNull<T> {
 /// A value that is not a `T`.
 pub fn nullable<'de, D: Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Result<Option<Option<T>>, D::Error> {
     Option::<T>::deserialize(d).map(Some)
+}
+
+/// The refusal of a name more than one object has: `what` ("3 wires are numbered 24V-05"), then each choice's words with
+/// the ID that names it alone.
+pub(crate) fn choose(what: &str, choices: impl ExactSizeIterator<Item = (String, String)>) -> CmdError {
+    let more = choices.len().saturating_sub(MAX_CHOICES);
+    let mut listed = choices.take(MAX_CHOICES).map(|(words, id)| format!("{words} is {id}")).collect::<Vec<_>>().join("; ");
+    if more > 0 {
+        listed.push_str(&format!("; and {more} more"));
+    }
+    CmdError::refused(format!("{what}: name one by its ID. {listed}."))
 }
