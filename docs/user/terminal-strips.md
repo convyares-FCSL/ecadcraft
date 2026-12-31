@@ -140,7 +140,7 @@ its rule places**. A company's standard can set the rule for every project.
 ### Parts of the strip
 
 - **For one strip:** use **Parts (BOM)** in Device properties, a line for each terminal type and accessory. **Qty** is how many each takes: two screws to an end stop is `2`.
-- **For every strip of the project:** use **Settings ▸ Terminals and connectors ▸ Strip parts**, a list in pages: each terminal type and accessory with its part, and its **Datasheet** and **Link** on the line under. A field the strip leaves blank takes the project's; the supplier, supplier part number, description, Qty and Pack size come only with the
+- **For every strip of the project:** use **Settings ▸ Terminals and connectors ▸ Strip parts**: each terminal type and accessory on a line, **None** where it has no part. Click a line, or Tab into it, to fill it in; its **Datasheet** and **Link** are under it then, and a line that has one has an arrow at its end. A field the strip leaves blank takes the project's; the supplier, supplier part number, description, Qty and Pack size come only with the
   project's own part number.
 - **For one terminal that is another part,** such as a larger one for the incoming supply: pick it in the table and type its part. The BOM counts it by itself. It goes when you change its type.
 

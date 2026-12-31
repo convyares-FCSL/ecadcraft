@@ -451,7 +451,7 @@ impl PageView {
                 crate::settings::in_rect(ui, room, "ecad.setting.page_types", |ui| crate::settings::pages::show(t, ui));
             }
             Some(Own::StripParts) => {
-                let room = self.room_for_table(ui, 0.0);
+                let room = height_to_foot(ui);
                 crate::settings::strip_defaults::parts(t, ui, room);
             }
             Some(Own::StripSizes) => crate::settings::strip_defaults::sizes(t, ui),
@@ -639,10 +639,14 @@ fn short_name(name: &str) -> String {
 /// The room of a table that has a tab to itself, with what is picked in it beside it: at least `least` high, down to the line
 /// under it and out to the right of the page.
 fn to_the_foot(ui: &mut egui::Ui, least: f32) -> Rect {
-    let below = ui.clip_rect().bottom() - ui.cursor().top() - 2.0 * space::S - space::L - 2.0 * ui.spacing().item_spacing.y;
-    let (_, mut room) = ui.allocate_space(vec2(ui.available_width(), least.max(below)));
+    let (_, mut room) = ui.allocate_space(vec2(ui.available_width(), least.max(height_to_foot(ui))));
     room.set_right(room.right().max(ui.clip_rect().right() - space::XL));
     room
+}
+
+/// The height from here down to the line under what a tab holds alone.
+fn height_to_foot(ui: &egui::Ui) -> f32 {
+    ui.clip_rect().bottom() - ui.cursor().top() - 2.0 * space::S - space::L - 2.0 * ui.spacing().item_spacing.y
 }
 
 /// Small words.

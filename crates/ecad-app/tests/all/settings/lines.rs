@@ -157,16 +157,24 @@ fn a_line_sets_its_default_when_it_is_left_and_puts_it_back() {
 /// `strip` (one transaction), Esc writes nothing and keeps Settings open, a refused value leaves the project as it was.
 #[test]
 fn terminals_sets_the_projects_strip_defaults() {
-    use ecad_app::settings::strip_defaults::{PART, SIZE};
+    use ecad_app::settings::strip_defaults::{PART, ROW, SIZE};
     use ecad_model::objects::devices::StripPart;
     let (_dir, mut h) = demo("strips");
-    h.state_mut().open_settings(Section::Terminals);
-    h.run_steps(4);
+    crate::settings::leaving::open_own(&mut h, lines::Own::StripParts);
     let sizes = lines::of(Section::Terminals).find(|l| l.own == Some(lines::Own::StripSizes)).unwrap();
     let manufacturer = format!("{PART}.end_stop.manufacturer");
     let pe_order = format!("{PART}.terminal_block_pe.supplier_part_no");
     let bar = format!("{SIZE}.bar_length");
+    // A row with no part has its entries once it is picked, by a click or by the keyboard, which goes to the first of them.
+    let link = format!("{PART}.end_stop.link");
+    assert!(h.query_by_id(&manufacturer).is_none());
+    crate::common::click_key(&mut h, &format!("{ROW}.terminal_block_pe"));
+    h.run_steps(4);
     assert!(h.query_by_id(&pe_order).is_some(), "a terminal type's row");
+    h.get_by_id(&format!("{ROW}.end_stop")).focus();
+    h.run_steps(4);
+    assert_eq!(focused(&h).as_deref(), Some(manufacturer.as_str()));
+    assert!(h.query_by_id(&link).is_some() && h.query_by_id(&pe_order).is_none(), "one row is picked at a time");
     let type_in = |h: &mut H, id: &str, text: &str| {
         h.get_by_id(id).focus();
         h.run_steps(1);
@@ -262,12 +270,6 @@ fn terminals_keeps_the_saved_connector_types_and_picks_the_default_from_the_list
     }
     assert!(h.query_by_label_contains("is a connector type already").is_some());
 
-    // Its table is folded: the names in the list alone are on the page.
-    let table = page::opens_id(lines::Own::Catalogue(ecad_model::StyleCatalogue::Connector));
-    h.get_by_id(&table).scroll_to_me();
-    h.run_steps(3);
-    h.get_by_id(&table).click();
-    h.run_steps(3);
     // A listed type, then one of one's own by its name.
     choose(&mut h, "M12 A-coded");
     assert_eq!(stored(&mut h).as_deref(), Some("m12a"));
@@ -398,10 +400,25 @@ fn pictures_of_the_tabs() {
     h.state_mut().close_project();
     h.run_steps(2);
     h.state_mut().open_project(&path).unwrap();
+    for item in [
+        serde_json::json!({"item": "terminal_block", "manufacturer": "Generic", "manufacturer_part_no": "TB-2.5", "link": "https://company.example/tb"}),
+        serde_json::json!({"item": "end_stop", "manufacturer": "Generic", "manufacturer_part_no": "ES-35", "qty": "2"}),
+    ] {
+        let mut call = item;
+        call["project"] = true.into();
+        crate::common::run(&mut h, "strippart", call);
+    }
     for (wide, high) in [(1920.0, 1080.0), (1366.0, 768.0)] {
         h.set_size(eframe::egui::vec2(wide, high));
         for theme in ["dark", "light"] {
             h.state_mut().theme_command(&format!("ui.theme {theme}"));
+            crate::settings::leaving::open_own(&mut h, lines::Own::StripParts);
+            crate::common::save_shot(&h, &deltas, &format!("strip-parts-{wide}-{theme}.png"));
+            crate::common::click_key(&mut h, "ecad.strip_defaults.row.terminal_block");
+            h.run_steps(4);
+            crate::common::save_shot(&h, &deltas, &format!("strip-parts-picked-{wide}-{theme}.png"));
+            crate::common::click_key(&mut h, "ecad.strip_defaults.row.terminal_block_pe");
+            h.run_steps(4);
             for section in Section::ALL {
                 for (i, tab) in lines::tabs(section).into_iter().enumerate() {
                     let first = lines::of(section).find(|l| l.tab == Some(tab)).unwrap();

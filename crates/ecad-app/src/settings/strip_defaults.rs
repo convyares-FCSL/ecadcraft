@@ -1,14 +1,15 @@
 //! Settings ▸ Terminals and connectors: the project's strip defaults, what every terminal strip takes where it sets
 //! nothing of its own.
 //!
-//! - **Strip parts**: one row per accessory and per terminal type, one entry per part field. A strip's own field wins
+//! - **Strip parts**: one row per accessory and per terminal type, one entry per part field; the web addresses stand under the
+//!   row picked, and a row with no part says so until it is picked. A strip's own field wins
 //!   over the project's; a strip's blank field takes it, field by field
 //!   ([`ecad_electrical::terminal_strips::parts`]). Feed-through's is the default of a strip's main part.
 //! - **Jumper bars and markers**: the bar length and markers per card a strip without its own takes.
 //!
 //! An entry writes when it is left with its text changed (Enter, Tab or a click elsewhere; Escape puts the text back):
 //! one `strippart {project: true}` or `strip {project: true}`, one transaction, so an agent sets the same through the
-//! same commands. A blank entry clears the project's field. Nothing is kept here but the text being typed.
+//! same commands. A blank entry clears the project's field. Nothing is kept here but the text being typed and the row picked.
 //!
 //! Not here: a strip's offer (its own, on the Device panel), and the registry defaults of strip pages and connectors
 //! (the page's Defaults card).
@@ -37,6 +38,8 @@ use crate::shell::app::App;
 pub const PART: &str = "ecad.strip_defaults.part";
 /// The jumper bar length's entry and the markers per card's: followed by `.bar_length` or `.marker_card`.
 pub const SIZE: &str = "ecad.strip_defaults.size";
+/// A row of the parts, followed by `.<item>`.
+pub const ROW: &str = "ecad.strip_defaults.row";
 
 /// The part fields shown, each with its entry's width where there is room for all.
 const FIELDS: [(PartField, f32); 7] = [
@@ -48,16 +51,23 @@ const FIELDS: [(PartField, f32); 7] = [
     (PartField::Qty, 36.0),
     (PartField::PackSize, 50.0),
 ];
-/// The two web addresses, on a line of their own under the others: a part's are longer than a column here.
+/// The two web addresses, on a line of their own under the row picked: a part's are longer than a column here.
 const ADDRESSES: [PartField; 2] = [PartField::Datasheet, PartField::Link];
 /// The most a text entry grows by where the window is wide.
 const GROWS: f32 = 60.0;
-/// An item's height: its two lines of entries, with the room round them.
-const PART_H: f32 = 2.0 * size::CONTROL + space::XS + 2.0 * space::S;
+/// The height the web addresses add to the row picked.
+const ADDRESSES_H: f32 = size::CONTROL + space::S;
+/// The side of the mark of a row with a web address, and the room it has at the right of the page.
+const MARK: f32 = 14.0;
+const MARK_W: f32 = 24.0;
+/// The item whose first entry takes the keyboard, once it has one.
+const ENTER: &str = "ecad.strip_defaults.enter";
 /// The parts' pages, as the page shown is kept.
 const PAGES: &str = "ecad.strip_defaults.pages";
-/// The item name column.
+/// The item name column: as wide as the longest name between these two, and the least where the page is narrow.
 const ITEM_W: f32 = 120.0;
+const ITEM_MOST_W: f32 = 200.0;
+const WIDE: f32 = 1000.0;
 /// A size entry's width.
 const SIZE_W: f32 = 80.0;
 
@@ -67,6 +77,8 @@ const SIZE_W: f32 = 80.0;
 pub struct StripDefaultsView {
     edits: BTreeMap<String, (String, String)>,
     error: Option<(String, String)>,
+    /// The row picked, by its item's word.
+    picked: Option<String>,
 }
 
 impl StripDefaultsView {
@@ -221,8 +233,11 @@ enum Do {
     Size(Size, String),
 }
 
-/// One entry: the text typed over `current` (blank, it shows `hint`), its write when it is left changed, its revert on Escape.
-fn entry(view: &mut StripDefaultsView, ui: &mut egui::Ui, id: &str, current: &str, name: &str, hint: &str, width: f32, on: bool) -> Option<String> {
+/// One entry: the text typed over `current` (blank, it shows `hint`), its write when it is left changed, its revert on Escape. With
+/// what was typed comes the entry itself.
+fn entry(
+    view: &mut StripDefaultsView, ui: &mut egui::Ui, id: &str, current: &str, name: &str, hint: &str, width: f32, on: bool,
+) -> (Option<String>, egui::Response) {
     let slot = view.edits.entry(id.to_string()).or_insert_with(|| (current.to_string(), current.to_string()));
     if slot.0 != current {
         *slot = (current.to_string(), current.to_string());
@@ -231,33 +246,34 @@ fn entry(view: &mut StripDefaultsView, ui: &mut egui::Ui, id: &str, current: &st
     let resp =
         ui.add_enabled_ui(on, |ui| TextEntry::new(&mut slot.1, name).placeholder(hint).invalid(invalid).author_id(id).width(width).show(ui)).inner;
     if !resp.lost_focus() {
-        return None;
+        return (None, resp);
     }
     // Escape left the entry (Settings leaves it to a focused box): taken, so nothing else acts on it.
     if ecad_widgets::keys::take_escape(ui.ctx()) {
         slot.1 = slot.0.clone();
-        return None;
+        return (None, resp);
     }
     let typed = slot.1.trim().to_string();
-    (on && typed != current.trim()).then_some(typed)
+    ((on && typed != current.trim()).then_some(typed), resp)
 }
 
-/// The parts bought for each terminal type, in `height` px of the page: a list in pages, each item with its web addresses under
-/// its other fields.
+/// The part each terminal type and accessory is bought as, in `height` px of the page: a list in pages, the web addresses under the
+/// row picked.
 pub(crate) fn parts(t: &mut App, ui: &mut egui::Ui, height: f32) {
     let Some(snap) = read(t) else { return };
     let on = t.project_open() && !t.header().read_only;
     let view = &mut t.settings.strip_defaults;
-    let mut todo = None;
-    let columns = Columns::of(ui, &snap.names);
+    let mut asked = Asked::default();
+    let columns = Columns::of(ui, &snap);
     ui.scope(|ui| {
         ui.spacing_mut().item_spacing.y = 0.0;
         let top = ui.cursor().top();
         columns.head(ui);
-        let room = height - (ui.cursor().top() - top);
-        ecad_widgets::paging::uneven(ui, egui::Id::unique(PAGES), &vec![PART_H; snap.rows.len()], room, None, |ui, i| {
+        // The addresses have their room whichever row is picked, so that picking one turns no page.
+        let room = height - (ui.cursor().top() - top) - ADDRESSES_H;
+        ecad_widgets::paging::uneven(ui, egui::Id::unique(PAGES), &vec![columns.row_h; snap.rows.len()], room, None, |ui, i| {
             if let Some((slot, line)) = snap.rows.get(i) {
-                part(view, ui, &columns, slot, line, on, &mut todo);
+                part(view, ui, &columns, slot, line, on, &mut asked);
             }
         });
     });
@@ -267,27 +283,43 @@ pub(crate) fn parts(t: &mut App, ui: &mut egui::Ui, height: f32) {
     if !on {
         ui.label(egui::RichText::new(tr!("inspector.checks_tab.the_project_is_read_only")).small().weak());
     }
-    let Some((id, todo)) = todo else { return };
+    // A row goes back to its plain form in the next frame: what is typed in it is written in this one.
+    if let Some(item) = asked.pick.filter(|item| view.picked.as_ref() != Some(item)) {
+        view.picked = Some(item);
+        ui.ctx().request_repaint();
+    }
+    let Some((id, todo)) = asked.todo else { return };
     write(t, id, todo);
 }
 
-/// The columns of the parts: each field with its width and its heading, and the web addresses, which share the width under them.
+/// What the rows asked for this frame: a write, and the row to pick.
+#[derive(Default)]
+struct Asked {
+    todo: Option<(String, Do)>,
+    pick: Option<String>,
+}
+
+/// The columns of the parts: the names, then each field with its width and its heading. And the names of the web addresses, and the
+/// height of a row.
 struct Columns {
+    item_w: f32,
+    row_h: f32,
     fields: [(PartField, f32, String); FIELDS.len()],
-    addresses: [(PartField, f32, String); ADDRESSES.len()],
+    addresses: [(PartField, String); ADDRESSES.len()],
 }
 
 impl Columns {
     /// Each column is as wide as its heading or its entry. The text entries share what room is left, and where there is too little
     /// they give up what they have over their headings.
-    fn of(ui: &egui::Ui, names: &Names) -> Columns {
-        let heading = |text: &str| {
-            let font = egui::TextStyle::Small.resolve(ui.style());
-            ui.painter().layout_no_wrap(text.to_string(), font, egui::Color32::PLACEHOLDER).size().x
-        };
-        let consumable = heading(tr!("workspace.detail.consumable"));
-        let mut fields = FIELDS.map(|(f, w)| (f, w, field_name(names, f)));
-        let mut room = ui.available_width() - ITEM_W - consumable - space::M * (FIELDS.len() + 1) as f32 - space::S;
+    fn of(ui: &egui::Ui, snap: &Snapshot) -> Columns {
+        let heading = |text: &str| small(ui, text).size().x;
+        let names = || snap.rows.iter().map(|(slot, _)| slot_name(slot));
+        let longest = names().map(|n| item_name(ui, &n, f32::INFINITY).size().x).fold(0.0, f32::max).ceil();
+        let item_w = if ui.available_width() < WIDE { ITEM_W } else { longest.clamp(ITEM_W, ITEM_MOST_W) };
+        let tallest = names().map(|n| item_name(ui, &n, item_w).size().y).fold(size::CONTROL, f32::max);
+        let mut fields = FIELDS.map(|(f, w)| (f, w, field_name(&snap.names, f)));
+        let taken = item_w + heading(tr!("workspace.detail.consumable")) + MARK_W;
+        let mut room = ui.available_width() - taken - space::M * (FIELDS.len() + 2) as f32;
         let mut spare = 0.0;
         let is_text = |f: PartField| !matches!(f, PartField::Qty | PartField::PackSize);
         for (f, w, name) in &mut fields {
@@ -300,93 +332,159 @@ impl Columns {
         for (_, w, name) in fields.iter_mut().filter(|(f, ..)| is_text(*f)) {
             *w += (room / 5.0).clamp(0.0, GROWS) - (*w - heading(name)) * given_up;
         }
-        let under = fields.iter().map(|(_, w, _)| w + space::M).sum::<f32>() - space::M;
-        let each = (under - space::M) / ADDRESSES.len() as f32;
-        Columns { fields, addresses: ADDRESSES.map(|f| (f, each, field_name(names, f))) }
+        Columns { item_w, row_h: tallest + 2.0 * space::XXS, fields, addresses: ADDRESSES.map(|f| (f, field_name(&snap.names, f))) }
     }
 
-    /// The headings, one line for each line of a part.
+    /// The headings.
     fn head(&self, ui: &mut egui::Ui) {
-        let cell = |ui: &mut egui::Ui, w: f32, text: &str| {
-            let font = egui::TextStyle::Small.resolve(ui.style());
-            let ink = ecad_widgets::color(ecad_widgets::SHELL.text_2);
-            let g = ui.painter().layout_no_wrap(text.to_string(), font, ink);
-            let (r, _) = ui.allocate_exact_size(egui::vec2(w.max(g.size().x), g.size().y + space::XS), egui::Sense::hover());
-            ui.painter().galley(r.left_top(), g, ink);
-        };
-        let consumable = tr!("workspace.detail.consumable");
-        for (line, last) in [(self.fields.as_slice(), consumable), (self.addresses.as_slice(), "")] {
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = space::M;
-                ui.allocate_exact_size(egui::vec2(ITEM_W, 0.0), egui::Sense::hover());
-                for (_, w, name) in line {
-                    cell(ui, *w, name);
-                }
-                cell(ui, 0.0, last);
-            });
+        let (rect, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), size::CONTROL), egui::Sense::hover());
+        let ink = ecad_widgets::color(ecad_widgets::SHELL.text_2);
+        let mut left = rect.left() + self.item_w + space::M;
+        let widths = self.fields.iter().map(|(_, w, name)| (*w, name.as_str())).chain([(0.0, tr!("workspace.detail.consumable"))]);
+        for (w, name) in widths {
+            let g = small(ui, name);
+            ui.painter().galley(egui::pos2(left, rect.center().y - g.size().y / 2.0), g, ink);
+            left += w + space::M;
         }
-        ui.add_space(space::XS);
         crate::settings::page::hairline(ui);
     }
 }
 
-/// One item of the parts, on two lines over a hairline.
-fn part(
-    view: &mut StripDefaultsView, ui: &mut egui::Ui, columns: &Columns, slot: &Slot<'static>, line: &PartLine, on: bool,
-    todo: &mut Option<(String, Do)>,
-) {
+/// `text` as a heading of the parts has it.
+fn small(ui: &egui::Ui, text: &str) -> std::sync::Arc<egui::Galley> {
+    let font = egui::TextStyle::Small.resolve(ui.style());
+    ui.painter().layout_no_wrap(text.to_string(), font, egui::Color32::PLACEHOLDER)
+}
+
+/// An item's name, on as many lines as it needs in `width`.
+fn item_name(ui: &egui::Ui, name: &str, width: f32) -> std::sync::Arc<egui::Galley> {
+    let font = crate::shell::bar::font(ui, ecad_widgets::tokens::ui_type::BODY);
+    ui.painter().layout(name.to_string(), font, ecad_widgets::color(ecad_widgets::SHELL.text), width)
+}
+
+/// One item of the parts, over a hairline. A click or the keyboard picks it: it has its entries then, blank or not, and its web
+/// addresses under them.
+fn part(view: &mut StripDefaultsView, ui: &mut egui::Ui, columns: &Columns, slot: &Slot<'static>, line: &PartLine, on: bool, asked: &mut Asked) {
     let Some(item) = item_word(slot) else { return };
     let name = slot_name(slot);
-    let (rect, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), PART_H), egui::Sense::hover());
-    let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(rect).layout(egui::Layout::left_to_right(egui::Align::Min)));
-    ui.spacing_mut().item_spacing = egui::vec2(space::M, space::XS);
-    item_cell(&mut ui, &name);
-    ui.vertical(|ui| {
-        ui.add_space(space::S);
-        ui.horizontal(|ui| {
-            for (f, w, field) in &columns.fields {
-                let id = format!("{PART}.{item}.{}", f.word());
-                let label = format!("{name}: {field}");
-                if let Some(v) = entry(view, ui, &id, &field_of(line, *f), &label, "", *w, on) {
-                    *todo = Some((id, Do::Part(slot.clone(), *f, v)));
-                }
-            }
-            let consumable = tr!("workspace.detail.consumable");
-            let id = format!("{PART}.{item}.consumable");
-            let mut used_up = line.on_bom == Some(OnBom::Consumables);
-            let r = ui.add_enabled_ui(on, |ui| Checkbox::new(&mut used_up, "").show(ui)).inner;
-            r.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, on, used_up, format!("{name}: {consumable}")));
-            author_id(&r, &id);
-            if r.on_hover_text(tr!("workspace.detail.consumable_group")).changed() {
-                let v = if used_up { OnBom::Consumables.word() } else { "" };
-                *todo = Some((id, Do::Part(slot.clone(), PartField::OnBom, v.to_string())));
-            }
-        });
-        ui.horizontal(|ui| {
-            for (f, w, field) in &columns.addresses {
-                let id = format!("{PART}.{item}.{}", f.word());
-                let (label, current) = (format!("{name}: {field}"), field_of(line, *f));
-                let typed = ui.allocate_ui_with_layout(egui::vec2(*w, size::CONTROL), egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                    ui.set_width(*w);
-                    crate::shell::web::beside(ui, &id, f.word(), &current, |ui, w| entry(view, ui, &id, &current, &label, "", w, on))
-                });
-                if let Some(v) = typed.inner {
-                    *todo = Some((id, Do::Part(slot.clone(), *f, v)));
-                }
-            }
-        });
-    });
-    let stroke = egui::Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ecad_widgets::color(ecad_widgets::SHELL.line));
+    let s = ecad_widgets::SHELL;
+    let picked = view.picked.as_ref() == Some(&item);
+    let none = !picked && line.is_blank();
+    let height = columns.row_h + if picked { ADDRESSES_H } else { 0.0 };
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), height), egui::Sense::hover());
+    // A row with no part is a stop of the keyboard; any other has its entries.
+    let sense = if none { egui::Sense::click() } else { egui::Sense::CLICK };
+    let whole = ui.interact(rect, egui::Id::unique((ROW, item.as_str())), sense);
+    let (says, bought) = (format!("{name}: {}", tr!("settings.strip_defaults.no_part")), format!("{name}"));
+    whole.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, picked, if none { &says } else { &bought }));
+    author_id(&whole, &format!("{ROW}.{item}"));
+    if picked {
+        ui.painter().rect_filled(rect, 0.0, ecad_widgets::color(s.accent_soft));
+    } else if whole.hovered() || whole.has_focus() {
+        ui.painter().rect_filled(rect, 0.0, ecad_widgets::color(s.hover));
+    }
+    let first = egui::Rect::from_min_size(rect.min, egui::vec2(rect.width(), columns.row_h));
+    let g = item_name(ui, &name, columns.item_w);
+    ui.painter().galley(egui::pos2(first.left(), first.center().y - g.size().y / 2.0), g, ecad_widgets::color(s.text));
+    let mut into = whole.clicked() || whole.has_focus();
+    if none {
+        let words = tr!("settings.strip_defaults.no_part");
+        let at = first.left() + columns.item_w + space::M;
+        crate::shell::bar::text_at(ui, at, first.center().y, words, ecad_widgets::tokens::ui_type::BODY, ecad_widgets::color(s.text_3));
+        if into {
+            // Its first entry takes the keyboard when it is there.
+            ui.ctx().data_mut(|d| d.insert_temp(egui::Id::unique(ENTER), item.clone()));
+        }
+    } else {
+        let left = egui::pos2(first.left() + columns.item_w + space::M, first.top());
+        let entries = egui::UiBuilder::new().max_rect(egui::Rect::from_min_max(left, first.max));
+        let mut row = ui.new_child(entries.layout(egui::Layout::left_to_right(egui::Align::Center)));
+        row.spacing_mut().item_spacing.x = space::M;
+        into |= entries_of(view, &mut row, columns, slot, line, (&item, &name), on, asked);
+        let addresses: Vec<&str> = columns.addresses.iter().filter(|(f, _)| !field_of(line, *f).is_empty()).map(|(_, name)| name.as_str()).collect();
+        if picked {
+            let at = egui::Rect::from_min_max(egui::pos2(left.x, first.bottom()), egui::pos2(rect.right() - MARK_W, rect.bottom() - space::S));
+            let mut under = ui.new_child(egui::UiBuilder::new().max_rect(at).layout(egui::Layout::left_to_right(egui::Align::Center)));
+            under.spacing_mut().item_spacing.x = space::M;
+            into |= addresses_of(view, &mut under, columns, slot, line, (&item, &name), on, asked);
+        } else if !addresses.is_empty() {
+            let at = egui::Rect::from_center_size(egui::pos2(first.right() - MARK_W / 2.0, first.center().y), egui::Vec2::splat(MARK));
+            ecad_widgets::icons::paint(ui.painter(), at, ecad_widgets::tokens::Icon::GoTo, ecad_widgets::color(s.text_2));
+            let has = addresses.join(", ");
+            let mark = ui.interact(at, egui::Id::unique((ROW, item.as_str(), "mark")), egui::Sense::hover());
+            mark.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, format!("{name}: {has}")));
+            mark.on_hover_text(has);
+        }
+    }
+    if into {
+        asked.pick = Some(item);
+    }
+    let stroke = egui::Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ecad_widgets::color(s.line));
     ui.painter().hline(rect.x_range(), rect.bottom(), stroke);
 }
 
-/// An item's name, in the column its entries start after, at the height of its first line.
-fn item_cell(ui: &mut egui::Ui, name: &str) {
-    let ink = ecad_widgets::color(ecad_widgets::SHELL.text);
-    let (r, _) = ui.allocate_exact_size(egui::vec2(ITEM_W, PART_H), egui::Sense::hover());
-    let g = ui.painter().layout(name.to_string(), crate::shell::bar::font(ui, ecad_widgets::tokens::ui_type::BODY), ink, ITEM_W);
-    let first = g.rows.first().map_or(g.size().y, |row| row.rect().height());
-    ui.painter().galley(egui::pos2(r.left(), r.top() + space::S + (size::CONTROL - first) / 2.0), g, ink);
+/// The entries of an item, in its row; whether one of them has the keyboard.
+fn entries_of(
+    view: &mut StripDefaultsView, ui: &mut egui::Ui, columns: &Columns, slot: &Slot<'static>, line: &PartLine, (item, name): (&str, &str), on: bool,
+    asked: &mut Asked,
+) -> bool {
+    let entered = egui::Id::unique(ENTER);
+    let enter = view.picked.as_deref() == Some(item) && ui.data(|d| d.get_temp::<String>(entered)).as_deref() == Some(item);
+    let mut focused = false;
+    for (at, (f, w, field)) in columns.fields.iter().enumerate() {
+        let id = format!("{PART}.{item}.{}", f.word());
+        let (typed, r) = entry(view, ui, &id, &field_of(line, *f), &format!("{name}: {field}"), "", *w, on);
+        if let Some(v) = typed {
+            asked.todo = Some((id, Do::Part(slot.clone(), *f, v)));
+        }
+        if enter && at == 0 {
+            r.request_focus();
+            ui.data_mut(|d| d.remove::<String>(entered));
+        }
+        focused |= r.has_focus();
+    }
+    let consumable = tr!("workspace.detail.consumable");
+    let id = format!("{PART}.{item}.consumable");
+    let mut used_up = line.on_bom == Some(OnBom::Consumables);
+    let r = ui.add_enabled_ui(on, |ui| Checkbox::new(&mut used_up, "").show(ui)).inner;
+    r.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, on, used_up, format!("{name}: {consumable}")));
+    author_id(&r, &id);
+    let r = r.on_hover_text(tr!("workspace.detail.consumable_group"));
+    if r.changed() {
+        let v = if used_up { OnBom::Consumables.word() } else { "" };
+        asked.todo = Some((id, Do::Part(slot.clone(), PartField::OnBom, v.to_string())));
+    }
+    focused || r.has_focus()
+}
+
+/// The web addresses of the item picked, each with what opens it; whether one of them has the keyboard.
+fn addresses_of(
+    view: &mut StripDefaultsView, ui: &mut egui::Ui, columns: &Columns, slot: &Slot<'static>, line: &PartLine, (item, name): (&str, &str), on: bool,
+    asked: &mut Asked,
+) -> bool {
+    let named: f32 = columns.addresses.iter().map(|(_, field)| small(ui, field).size().x + space::M).sum();
+    let gaps = space::M * (ADDRESSES.len() - 1) as f32;
+    let each = ((ui.available_width() - named - gaps) / ADDRESSES.len() as f32).max(ITEM_W);
+    let ink = ecad_widgets::color(ecad_widgets::SHELL.text_2);
+    let mut focused = false;
+    for (f, field) in &columns.addresses {
+        let g = small(ui, field);
+        let (r, _) = ui.allocate_exact_size(g.size(), egui::Sense::hover());
+        ui.painter().galley(r.min, g, ink);
+        let id = format!("{PART}.{item}.{}", f.word());
+        let (label, current) = (format!("{name}: {field}"), field_of(line, *f));
+        let (typed, r) = ui
+            .allocate_ui_with_layout(egui::vec2(each, size::CONTROL), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                ui.set_width(each);
+                crate::shell::web::beside(ui, &id, f.word(), &current, |ui, w| entry(view, ui, &id, &current, &label, "", w, on))
+            })
+            .inner;
+        focused |= r.has_focus();
+        if let Some(v) = typed {
+            asked.todo = Some((id, Do::Part(slot.clone(), *f, v)));
+        }
+    }
+    focused
 }
 
 /// The jumper bar length and markers per card a strip without its own takes.
@@ -405,7 +503,7 @@ pub(crate) fn sizes(t: &mut App, ui: &mut egui::Ui) {
             group_row(ui, label, |ui| {
                 let id = format!("{SIZE}.{}", size.word());
                 let current = now.map(|n| n.to_string()).unwrap_or_default();
-                if let Some(v) = entry(view, ui, &id, &current, label, hint, SIZE_W, on) {
+                if let Some(v) = entry(view, ui, &id, &current, label, hint, SIZE_W, on).0 {
                     todo = Some((id, Do::Size(size, v)));
                 }
                 if !unit.is_empty() {

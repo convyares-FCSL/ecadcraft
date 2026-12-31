@@ -73,8 +73,10 @@ fn a_parts_addresses_are_typed_and_opened_by_a_click() {
     assert_eq!(opened(), [LINK]);
     // The project's own strip parts have them in Settings.
     run(&mut h, "strippart", json!({"project": true, "item": "end_stop", "datasheet": SHEET}));
-    h.state_mut().open_settings(ecad_app::settings::Section::Terminals);
+    let parts = ecad_app::settings::lines::LINES.iter().find(|l| l.own == Some(ecad_app::settings::lines::Own::StripParts)).unwrap();
+    h.state_mut().open_line(parts, None);
     h.run_steps(6);
+    click(&mut h, "ecad.strip_defaults.row.end_stop");
     click(&mut h, "ecad.strip_defaults.part.end_stop.datasheet.open");
     let _ = take(&h, &deltas, "strip-web-addresses.png");
     assert_eq!(opened(), [SHEET]);
