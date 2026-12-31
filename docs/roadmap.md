@@ -661,13 +661,14 @@ makers in the order below and SYM-43, from as soon as 0.5.1 is in); then what is
 **Makers' data**
 
 **The makers, in the owner's order:** Beckhoff, Lapp, RS (tri-rated wire), Rittal, Weidmuller and Wago, Pilz, Puls, Schneider. Each is made on a
-branch of its own, and none goes out before SYM-34 says that its data may. A maker's library holds the parts most used, each with
+branch of its own, in a repository for makers' libraries beside this one (SYM-66), and none goes out before SYM-34 says that its data may. A maker's library holds the parts most used, each with
 its symbols, its panel symbol, its kind for simulation, its figures, its terminals and a link to its data sheet. The next makers are in
 0.8.0.
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
 | SYM-20 | **Makers' pictures and fronts of their devices,** kept with the part and shown in Library and on the panel | Generated fronts | Owner |
+| SYM-66 | **Makers' libraries have a repository of their own,** private until SYM-34 is settled for a maker: the `.ecadlib` files, each with its source and date. This repository keeps the program, the tool that makes the libraries (SYM-42), the general symbols and made-up samples for the tests, and no maker's data | Not made | Owner |
 | SYM-50 | **Ready-made devices:** a maker's parts that belong together as one, such as a contactor with its auxiliary contacts and suppressor, placed and bought as a set | Not built | Owner |
 | PLC-50 | **The Beckhoff library:** the I/O cards first, then the CPUs, the bus couplers and the end terminals, each drawn and looked at sheet by sheet against the maker's own terminals, on the grid of PLC-43 | No card is checked against a manufacturer's | Owner |
 | SYM-63 | **The Lapp library:** ÖLFLEX CLASSIC 110 first, then twisted pair cables, with cores, colours, sizes, outside diameter and bending radius (SYM-43) | Not built | Owner |
