@@ -149,7 +149,6 @@ mod tests {
         "checks/devices",
         "checks/panel",
         "reports",
-        "labels",
         "projects",
     ];
 
