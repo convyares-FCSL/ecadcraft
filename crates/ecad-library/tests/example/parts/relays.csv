@@ -1,0 +1,3 @@
+manufacturer,manufacturer_part_no,description,device_type,symbol,control,contacts,width (mm),note
+Example Works,EX-R24,Relay,switching.coil,standard:coil,"24 V DC, 1 W",2CO,12.4,Fits the socket EX-S2
+Example Works,EX-S2,Socket for EX-R24,,,,,,A part with nothing but its number is a good part

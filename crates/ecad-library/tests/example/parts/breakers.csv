@@ -1,0 +1,3 @@
+manufacturer,manufacturer_part_no,description,device_type,symbol,poles,curve,rated_current (A),rated_voltage (V AC),breaking (kA),width (mm)
+Example Works,EX-B106,"Circuit breaker, 1-pole, B 6 A",protection.mcb,"mcb1,standard:mcb1",1p,B,6,230,6,17.5
+Example Works,EX-B110,"Circuit breaker, 1-pole, B 10 A",protection.mcb,"mcb1,standard:mcb1",1p,B,10,230,6,17.5

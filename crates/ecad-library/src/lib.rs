@@ -1,19 +1,35 @@
-//! The built-in libraries: the text files under `library/`, one for each symbol, with what is said of each and the reader that makes a
-//! [`Definition`] of one.
+//! Libraries: the built-in one, from the text files under `library/`, and the reader and checker of any other library's source folder.
 //!
 //! # Semantics
+//! - **A source folder** is text that people write and keep in git. [`source::read`] turns one into its [`contents::Contents`], and
+//!   [`check`] finds what does not fit together in the contents of one or more. The checker knows nothing of folders and files, so what
+//!   else a library is kept in can be read by a reader of its own and checked the same way.
+//! - Nothing of that runs when the program starts. It runs when somebody asks.
 //! - `library/iso/library.toml` says who the library is. `library/iso/symbols/<group>/<key>.toml` is one symbol, all lengths in
 //!   millimetres on paper. How a file is written is in `library/README.md`.
 //! - The table [`ISO`] is made while the crate is built: a word that is not known at the top of a file, a key or a number used twice, or a
 //!   file not named after its key stops the build with the file's name. Listing the symbols reads nothing.
 //! - A drawing is read when it is asked for ([`Symbol::definition`]). It carries no origin: whoever embeds it gives it one with its hash.
 //! - The tag letters stand in the symbols' files only; [`LETTERS`] gives them to the defaults registry.
+//! - The words of a symbol's file and of a header are listed once, in `rules.rs`, for the build and for the reader.
 //!
-//! Excluded: the rules for symbols (what is valid, placing, copying, the symbol builder), and the content hash (`ecad-file`).
+//! Excluded: the disk (a [`source::Folder`] is handed in), the rules for symbols (what is valid, placing, copying, the symbol builder), and
+//! the content hash (`ecad-file`).
 
+mod check;
+pub mod contents;
+pub mod findings;
 mod read;
+mod records;
+mod rules;
+pub mod source;
+mod table;
+pub mod units;
 
+pub use check::{With, check};
 pub use read::ReadError;
+pub use rules::Joins;
+pub use table::MAX_ROWS;
 
 use ecad_model::objects::devices::PoleKind;
 use ecad_model::{Definition, SymbolFamily};
@@ -21,11 +37,12 @@ use ecad_model::{Definition, SymbolFamily};
 /// A library and its symbols, in the order of their files.
 #[derive(Debug)]
 pub struct Library {
-    pub key: &'static str,
+    /// The word people and other libraries call it by.
+    pub short: &'static str,
     pub name: &'static str,
     /// Its own for good: a project finds a symbol by it and the symbol's number.
     pub id: u128,
-    pub version: u64,
+    pub version: &'static str,
     pub symbols: &'static [Symbol],
 }
 
@@ -49,41 +66,6 @@ pub struct Symbol {
     /// Its file, from the top of the repository.
     pub file: &'static str,
     text: &'static str,
-}
-
-/// How a symbol joins a device.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Joins {
-    /// It is the one main symbol of its device.
-    Device,
-    /// It stands beside other symbols of its device.
-    Part,
-    /// A contact that closes, numbered on from the others.
-    Closes,
-    /// A contact that opens, numbered on from the others.
-    Opens,
-    ChangesOver,
-    /// A terminal of a strip.
-    Terminal,
-    /// A supply, common or shield of a PLC slot.
-    SlotTerminal,
-    ChannelDi,
-    ChannelDq,
-    ChannelAi,
-    ChannelAo,
-    ChannelRtd,
-    ChannelThermocouple,
-    ChannelIol,
-    /// It is never part of a device: a reference arrow.
-    Nothing,
-    /// The socket half of a connector, or one pin of it.
-    Socket,
-    /// The plug half of a connector, or one pin of it.
-    Plug,
-    /// One pin of both halves.
-    BothHalves,
-    /// A mark on a cable's cores.
-    Cable,
 }
 
 /// The points that may stay without a wire.

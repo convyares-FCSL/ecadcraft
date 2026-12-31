@@ -1,0 +1,14 @@
+# A made-up library, for the tests alone. No manufacturer and no number in it is real.
+format = 1
+id = "7d1e4c0a9b3f42d68a5507c1e2f3a4b5"
+short = "example"
+name = "Example Works"
+version = "1.2"
+made_by = "The example team"
+language = "english"
+stands_on = "0000ecad00185ea10000000000000001"
+licence = "CC0-1.0"
+
+[source]
+from = "Made up for the tests"
+may_be_shared = "yes"
