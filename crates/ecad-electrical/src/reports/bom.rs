@@ -181,6 +181,8 @@ pub(crate) fn field_words() -> String {
     Field::ALL.iter().map(|f| f.word()).collect::<Vec<_>>().join(", ")
 }
 
+// ---------------------------------------------------------------- quantities
+
 /// A stock length as typed, in metres: `2`, `2.5`, `2,5` or `2.5 m`.
 ///
 /// # Errors

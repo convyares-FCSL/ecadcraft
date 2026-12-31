@@ -17,7 +17,7 @@ use ecad_model::naming::words::Word;
 use ecad_model::objects::styles::cable::CoreOffer;
 use ecad_model::{CableId, Document, IdAllocator, Ledger, ObjectRef, Op, PageId, Properties, StyleRef};
 
-use crate::cables::by_size::Typed;
+use crate::cables::typed_sizes::Typed;
 use crate::cables::{CableField, MAX_LENGTH, MAX_TEXT, MAX_WORDS, MIN_LENGTH, Side, clip, drawn_pages, is_drawn, length_of, plan_words, planned};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};

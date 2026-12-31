@@ -70,6 +70,8 @@ const PLACES: &[(Layer, &[&str])] = &[
     (
         Layer::Library,
         &[
+            "cables/cores.rs",
+            "cables/typed_sizes.rs",
             "commands/parameters.rs",
             "connectors/catalogue.rs",
             "connectors/families.rs",
