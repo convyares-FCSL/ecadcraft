@@ -578,7 +578,7 @@ fn demo_data() -> Vec<String> {
         .flatten()
         .collect();
     // The built-in frame's name (a style), the demo's project and branch, and the built-in title block's own field labels.
-    let built_in = ["Schematic sheet", "ecad-demo", "main", "Title", "Description"].map(String::from);
+    let built_in = ["ecad-demo", "main", "Title", "Description"].map(String::from);
     pages
         .chain(reports)
         .chain(built_in)

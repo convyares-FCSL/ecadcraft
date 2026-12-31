@@ -972,6 +972,10 @@ fn style_row(
         return (value, list, dangling);
     }
     let id = chosen(doc, e, scope);
+    // A frame has the name it has in Settings.
+    let frame = cat.catalogue == ecad_model::StyleCatalogue::Frame;
+    let name = |doc, cat, id| if frame { crate::settings::frames::name_of(doc, id) } else { name(doc, cat, id) };
+    let rows = |doc, cat| if frame { crate::settings::frames::rows(doc, Some(&id)) } else { rows(doc, cat) };
     let list = rows(doc, cat).into_iter().map(|x| (x.id.text(), x.name)).collect();
     let own = match scope.component {
         Some(c) => doc.devices().get(&c).and_then(|x| x.properties.get(e.key)),

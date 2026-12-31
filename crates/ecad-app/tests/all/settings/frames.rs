@@ -214,7 +214,7 @@ fn a_type_of_page_takes_a_frame_in_its_row() {
     assert_eq!(set(&mut h, json!({"sheet": "A4 portrait"})), "Its own sheet: A4 portrait, 4 \u{d7} 6");
     assert_eq!(
         set(&mut h, json!({"title_block": "sheet", "frame": "sheet_a2"})),
-        "Its own sheet, A4 portrait, 4 \u{d7} 6, is not used: the frame has one \u{b7} Title block of Schematic sheet"
+        "Its own sheet, A4 portrait, 4 \u{d7} 6, is not used: the frame has one \u{b7} Title block of A3, 8 \u{d7} 6"
     );
 }
 

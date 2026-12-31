@@ -144,7 +144,7 @@ pub fn read(t: &mut App) -> Option<Snapshot> {
             .collect();
         // The ready-made frames with a paper of their own have the block of the first one.
         let sized = |id: &StyleRef| id.is_builtin() && msheet::frame_spec(doc, id).is_some();
-        let blocks = ecad_model::registry::styles::rows(doc, &ecad_drawing_style::catalogues::frame::CATALOGUE);
+        let blocks = super::frames::rows(doc, None);
         let blocks = blocks.into_iter().filter(|r| !sized(&r.id)).map(|r| (r.id, r.name)).collect();
         Snapshot {
             head: p.ledger.head(),

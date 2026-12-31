@@ -100,6 +100,9 @@ impl App {
                 };
                 let read = self.read_doc(|doc| {
                     let style = |text: &str| match e.kind {
+                        Kind::Style(cat) if cat.catalogue == ecad_model::StyleCatalogue::Frame => {
+                            StyleRef::parse(text).map(|id| crate::settings::frames::name_of(doc, &id))
+                        }
                         Kind::Style(cat) => StyleRef::parse(text).map(|id| ecad_model::registry::styles::name(doc, cat, &id)),
                         _ => None,
                     };
