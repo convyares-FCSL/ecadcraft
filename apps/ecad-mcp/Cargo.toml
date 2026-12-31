@@ -17,6 +17,9 @@ ecad-model = { workspace = true }
 ecad-file = { workspace = true }
 # The drawing engine's session, through the doorway; without its window.
 ecad-canvas = { workspace = true }
+# `--check-library`: the reader and the checker of a library, and the default values it may give.
+ecad-library = { workspace = true }
+ecad-drawing-style = { workspace = true }
 # The MCP protocol, and the client's end of the channel to an ECAD window.
 craft-mcp-server = { workspace = true }
 craft-control = { workspace = true }
@@ -28,8 +31,6 @@ serde_json = { workspace = true }
 ecad-electrical = { workspace = true, features = ["test-counts"] }
 # The tests of `simulate` read its reply as its types.
 ecad-simulation = { workspace = true }
-# The tests read text styles' replies as their types.
-ecad-drawing-style = { workspace = true }
 # The bridge tests run the MCP server against the real window.
 ecad-widgets = { path = "../../crates/ecad-widgets" }
 ecad-app = { path = "../../crates/ecad-app" }

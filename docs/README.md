@@ -78,6 +78,7 @@ work put off, each with a number. Its page lists them all with their status. Whe
 - [ecad-mcp](agents/mcp.md): the MCP tools, the agent gate and authorship.
 - [Control protocol](agents/control-protocol.md): ECAD's control port.
 - [Scripts](agents/scripts.md): a list of commands from a file or stdin, run without a client.
+- [Checking a library](agents/libraries.md): what is wrong in a library's source folder, and what to write.
 - [Command reference](agents/commands.md): how to get each command's parameters.
 
 ## Reference

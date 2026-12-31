@@ -2362,6 +2362,7 @@ dependencies = [
  "ecad-electrical",
  "ecad-engine",
  "ecad-file",
+ "ecad-library",
  "ecad-model",
  "ecad-simulation",
  "ecad-store",
