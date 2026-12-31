@@ -189,11 +189,13 @@ fn a_field_that_prints_is_on_the_drawing_and_in_the_ready_made_lists() {
 
     t.set("wire", "1", json!("Shop")).unwrap();
     t.rule(json!({"field": "wire.user_1", "name": "Fitted"}));
-    assert!(!headings(&mut t.h, "Wire list").contains(&"Fitted".to_string()));
+    let listed = |h: &mut H| h.run("wirelist", json!({"report": "Wire list"})).unwrap()["rows"][0].get("wire.user_1").is_some();
+    assert!(!listed(&mut t.h));
     t.rule(json!({"field": "wire.user_1", "prints": "yes"}));
+    assert!(listed(&mut t.h));
     assert_eq!(headings(&mut t.h, "Wire list").last().map(String::as_str), Some("Fitted"));
     t.rule(json!({"field": "wire.user_1", "name": ""}));
-    assert!(!headings(&mut t.h, "Wire list").iter().any(|c| c.contains("user_1") || c == "Fitted"), "no name, no column");
+    assert!(!listed(&mut t.h), "no name, no column");
 
     let first = t.h.first_page();
     t.h.run("locationbox", json!({"location": "+CP1", "page": first.hex(), "corners": [[400, 20], [480, 90]]})).unwrap();

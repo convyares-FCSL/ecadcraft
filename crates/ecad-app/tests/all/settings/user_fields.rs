@@ -1,8 +1,7 @@
 //! User fields on the demo: named in Settings ▸ User fields, filled in on an object's panel and in its list, and a
 //! column of the BOM once it is ticked.
 
-use egui::accesskit::Role;
-use egui_kittest::kittest::{NodeT, Queryable};
+use egui_kittest::kittest::Queryable;
 use serde_json::json;
 
 use crate::canvas::mouse::Deltas;
@@ -96,9 +95,12 @@ fn a_cable_s_and_an_enclosure_s_panel_have_their_own_fields() {
 
 /// Pick `option` in the choice `id`.
 fn choose(h: &mut H, id: &str, option: &str) {
+    // The ten types are longer than the window.
+    get_by_key(h, id).scroll_to_me();
+    h.run_steps(20);
     get_by_key(h, id).click();
     h.run_steps(4);
-    let found = h.query_all_by_role(Role::ListBoxOption).find(|n| n.accesskit_node().label().as_deref() == Some(option));
+    let found = h.query_all_by_label(option).last();
     found.unwrap_or_else(|| panic!("{id}: {option}")).click();
     h.run_steps(4);
 }
