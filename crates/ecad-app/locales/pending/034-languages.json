@@ -1,0 +1,23 @@
+{
+  "en": {
+    "plc.channels.of_di": "Channels of a DI slot",
+    "plc.channels.of_dq": "Channels of a DQ slot",
+    "plc.channels.of_ai": "Channels of an AI slot",
+    "plc.channels.of_ao": "Channels of an AO slot",
+    "plc.channels.of_iol": "Channels of an IO-Link slot"
+  },
+  "fr": {
+    "plc.channels.of_di": "Voies d'un emplacement DI",
+    "plc.channels.of_dq": "Voies d'un emplacement DQ",
+    "plc.channels.of_ai": "Voies d'un emplacement AI",
+    "plc.channels.of_ao": "Voies d'un emplacement AO",
+    "plc.channels.of_iol": "Voies d'un emplacement IO-Link"
+  },
+  "de": {
+    "plc.channels.of_di": "Kanäle eines DI-Steckplatzes",
+    "plc.channels.of_dq": "Kanäle eines DQ-Steckplatzes",
+    "plc.channels.of_ai": "Kanäle eines AI-Steckplatzes",
+    "plc.channels.of_ao": "Kanäle eines AO-Steckplatzes",
+    "plc.channels.of_iol": "Kanäle eines IO-Link-Steckplatzes"
+  }
+}

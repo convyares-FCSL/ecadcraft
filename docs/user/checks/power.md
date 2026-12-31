@@ -38,7 +38,7 @@ of 10 A (warn at 80 %)`.
 
 **To put it right.** Nothing is wrong yet. Choose a larger supply or move loads if more are to come.
 
-**Settings.** **Warn when a supply is loaded to**, 80 unless changed, in **Settings ▸ Panel and power ▸ Power and heat**. The
+**Settings.** **Warn when a supply is loaded to**, 80 % unless changed, in **Settings ▸ Panel and power ▸ Power and heat**. The
 [diversity groups](../power.md) of loads that are not all on at once.
 
 ## Inrush above the supply's boost
@@ -303,7 +303,7 @@ unless changed, in **Settings ▸ Panel and power ▸ Power and heat**. The heat
 
 **To put it right.** Nothing is wrong yet. Plan more cooling before you add to it.
 
-**Settings.** **Warn when a supply is loaded to**, in **Settings ▸ Panel and power ▸ Power and heat**, the same as for supplies: 80 unless changed.
+**Settings.** **Warn when a supply is loaded to**, in **Settings ▸ Panel and power ▸ Power and heat**, the same as for supplies: 80 % unless changed.
 
 ## Enclosure not checked against its capacity (a load's current is not known)
 

@@ -13,15 +13,15 @@
   },
   "de": {
     "settings.user_fields.choices": "Seine Werte",
-    "settings.user_fields.choices_example": "Werte; mit; Semikolon",
+    "settings.user_fields.choices_example": "Werte; mit; Semikolons",
     "settings.user_fields.do_not_fit": "{n} passen nicht",
     "settings.user_fields.kind": "Art",
     "settings.user_fields.kind_list": "Aus einer Liste",
-    "settings.user_fields.kind_standard": "Wie im Standard",
+    "settings.user_fields.kind_standard": "Wie in der Norm",
     "settings.user_fields.not_in_the_list": "Nicht in der Liste: {values}",
     "settings.user_fields.plc": "SPS-Knoten und Steckplätze",
     "settings.user_fields.prints": "Wird gedruckt",
-    "settings.user_fields.what_kind_and_prints_do": "Die Art bestimmt, was ein Eingabefeld anbietet. Ein Wert, der nicht passt, bleibt erhalten und wird gemeldet. Ein Feld, das gedruckt wird, steht neben dem Symbol eines Geräts, eines Steckverbinders oder eines SPS-Steckplatzes, am Rahmen eines Einbauorts und bei den übrigen in der fertigen Liste. Das Feld einer Seite wird gedruckt, wo ein Schriftfeld es enthält."
+    "settings.user_fields.what_kind_and_prints_do": "Die Art bestimmt, was ein Eingabefeld anbietet. Ein Wert, der nicht passt, bleibt erhalten und wird gemeldet. Ein Feld, das gedruckt wird, steht neben dem Symbol eines Betriebsmittels, eines Steckverbinders oder eines SPS-Steckplatzes, am Rahmen eines Einbauorts und bei den übrigen in der fertigen Liste. Das Feld einer Seite wird gedruckt, wo ein Schriftfeld es enthält."
   },
   "fr": {
     "settings.user_fields.choices": "Ses valeurs",
@@ -29,10 +29,10 @@
     "settings.user_fields.do_not_fit": "{n} ne conviennent pas",
     "settings.user_fields.kind": "Type",
     "settings.user_fields.kind_list": "Dans une liste",
-    "settings.user_fields.kind_standard": "Comme le standard",
+    "settings.user_fields.kind_standard": "Comme la norme",
     "settings.user_fields.not_in_the_list": "Absent de la liste : {values}",
     "settings.user_fields.plc": "Nœuds et emplacements d'automate",
     "settings.user_fields.prints": "Imprimé",
-    "settings.user_fields.what_kind_and_prints_do": "Le type décide de ce que propose la saisie. Une valeur qui ne convient pas est conservée et signalée. Un champ imprimé figure à côté du symbole d'un appareil, d'un connecteur ou d'un emplacement d'automate, sur le cadre d'une localisation, et pour les autres dans la liste toute prête. Celui d'une page s'imprime là où un cartouche le contient."
+    "settings.user_fields.what_kind_and_prints_do": "Le type décide de ce que propose la saisie. Une valeur qui ne convient pas est conservée et signalée. Un champ imprimé figure à côté du symbole d'un appareil, d'un connecteur ou d'un emplacement d'automate, sur le cadre d'une localisation, et pour les autres dans la liste toute prête. Celui d'un folio s'imprime là où un cartouche le contient."
   }
 }

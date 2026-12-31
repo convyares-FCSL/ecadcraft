@@ -103,7 +103,7 @@ macro_rules! channels {
         $(
             pub static $name: Entry = Entry {
                 key: concat!("plc.", $code, ".channels"),
-                label: concat!("Channels of a ", $label, " slot"),
+                label: concat!("Channels of ", $label, " slot"),
                 group: GROUP,
 
                 kind: Kind::Number { min: 0.0, max: 256.0 },
@@ -124,11 +124,11 @@ macro_rules! channels {
 }
 
 channels! {
-    CHANNELS_DI = "di", "DI";
-    CHANNELS_DQ = "dq", "DQ";
-    CHANNELS_AI = "ai", "AI";
-    CHANNELS_AO = "ao", "AO";
-    CHANNELS_IOL = "iol", "IO-Link";
+    CHANNELS_DI = "di", "a DI";
+    CHANNELS_DQ = "dq", "a DQ";
+    CHANNELS_AI = "ai", "an AI";
+    CHANNELS_AO = "ao", "an AO";
+    CHANNELS_IOL = "iol", "an IO-Link";
 }
 
 ecad_model::word_enum! {

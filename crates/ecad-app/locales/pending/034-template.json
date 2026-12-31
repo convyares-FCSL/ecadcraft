@@ -19,7 +19,7 @@
     "shell.home.start_sample": "Exemple : {name}",
     "shell.home.start_template": "Un de vos projets, comme modèle",
     "shell.home.template": "Modèle",
-    "shell.home.template_keeps": "Gardé : pages, cartouches, appareils, fils, câbles, API, implantation de l'armoire, tests de simulation, réglages, société et notes de la page de garde.",
+    "shell.home.template_keeps": "Gardé : folios, cartouches, appareils, fils, câbles, automate, implantation de l'armoire, tests de simulation, paramètres, société et notes de la page de garde.",
     "shell.home.template_empties": "Vide au départ : titre, numéros, client, site, statut, qté à commander, révisions, historique et valeurs de vos propres champs.",
     "shell.home.language_of_template": "Comme le modèle"
   },

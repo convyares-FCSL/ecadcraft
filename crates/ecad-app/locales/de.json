@@ -5365,7 +5365,7 @@
   "settings.title": "EINSTELLUNGEN",
   "settings.topic.plc_about": "Wie SPS-Steckplätze, Kanäle und Adressen gezeichnet werden.",
   "settings.topic.terminals_about": "Was Klemmleisten, ihre Seiten und Steckverbinder nehmen, wenn sie selbst nichts festlegen.",
-  "settings.topic.terminals_and_connectors": "Klemmleisten und Steckverbinder",
+  "settings.topic.terminals_and_connectors": "Klemmen und Steckverbinder",
   "settings.topic.wires_about": "Wie Drahtfarben, Beschriftungen und Drahtnummern geschrieben werden und was Kabel drucken.",
   "settings.user_fields.about": "Die Namen Ihrer eigenen Felder, fünf je Objekttyp",
   "settings.user_fields.field_n": "Benutzerfeld {n}",
