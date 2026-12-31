@@ -342,9 +342,12 @@ pub(crate) fn holder_words_of(doc: &Document, h: Holder) -> String {
     }
 }
 
-/// The prefix of new cable tags: the project's `cable_prefix`, else `W`.
+/// The built-in prefix of cable tags.
+pub const CABLE_PREFIX: &str = "W";
+
+/// The prefix of new cable tags: the project's `cable_prefix`, else [`CABLE_PREFIX`].
 pub fn cable_prefix(doc: &Document) -> String {
-    doc.settings().cable_prefix.as_ref().map_or_else(|| "W".to_string(), |p| p.to_string())
+    doc.settings().cable_prefix.as_ref().map_or_else(|| CABLE_PREFIX.to_string(), |p| p.to_string())
 }
 
 /// The built-in prefix of busbar tags.

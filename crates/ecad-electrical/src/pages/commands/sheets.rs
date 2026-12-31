@@ -681,7 +681,7 @@ pub struct ProjectChange {
 /// # Errors
 /// Once a revision is issued the scheme cannot change; nor while the pending row's rev is not a
 /// rev of the new scheme (clear it first).
-fn rev_scheme_op(doc: &Document, ops: &mut [Op], scheme: &ecad_model::RevScheme) -> Result<Option<Op>, CmdError> {
+pub(crate) fn rev_scheme_op(doc: &Document, ops: &mut [Op], scheme: &ecad_model::RevScheme) -> Result<Option<Op>, CmdError> {
     if *scheme == doc.project().rev_scheme {
         return Ok(None);
     }
@@ -721,7 +721,7 @@ pub(crate) fn tag_settings(
                 .ok_or_else(|| CmdError::refused(format!("`{padding_key}` must be a whole number from 1 to {}", tag::MAX_PADDING)))?,
         ),
     };
-    let mut busbar = None;
+    let (mut busbar, mut cable) = (None, None);
     let mut changes: Vec<(&'static str, Option<String>)> = Vec::new();
     for (k, v) in prefixes {
         let prefix = match v {
@@ -730,13 +730,12 @@ pub(crate) fn tag_settings(
                 CmdError::refused(format!("A prefix is 1 to {} letters, for example K or SR.", crate::devices::MAX_PREFIX_LETTERS))
             })?),
         };
-        // A busbar has no symbol: its prefix is a project setting of its own.
-        if k == crate::devices::commands::devices::BUSBAR_KEY {
-            busbar = Some(prefix);
-            continue;
+        // A busbar and a cable have no symbol: their prefixes are project settings of their own.
+        match k.as_str() {
+            crate::devices::commands::devices::BUSBAR_KEY => busbar = Some(prefix),
+            crate::devices::commands::devices::CABLE_KEY => cable = Some(prefix),
+            _ => changes.push((ecad_model::Word::word(crate::devices::json::starter(k)?.key), prefix)),
         }
-        let symbol = crate::devices::json::starter(k)?;
-        changes.push((ecad_model::Word::word(symbol.key), prefix));
     }
     if let Some(n) = padding {
         settings.tag_padding = Some(n);
@@ -746,6 +745,9 @@ pub(crate) fn tag_settings(
     }
     if let Some(p) = busbar {
         crate::devices::commands::devices::set_busbar_prefix(settings, p.as_deref());
+    }
+    if let Some(p) = cable {
+        crate::devices::commands::devices::set_cable_prefix(settings, p.as_deref());
     }
     Ok(())
 }

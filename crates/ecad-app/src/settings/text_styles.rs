@@ -1,6 +1,5 @@
-//! The Text section of the Project settings popout. A copy of
-//! `textstyle {}` taken when the popout opens; OK writes every changed field as one `textstyle`
-//! call (one transaction, "Text styles"); Cancel or Esc writes nothing.
+//! The table of the kinds of text on Settings ▸ Text and tags: a copy of `textstyle {}`. What changed is written when its
+//! field is left, by one `textstyle` call (one transaction, "Text styles"); a row that cannot be written stays as typed.
 
 use crate::AppError;
 use ecad_drawing_style::text::commands::{KindRowParams, Textstyle, TextstyleParams, TextstyleReply};
@@ -50,6 +49,21 @@ pub struct Row {
     pub show_fixed: bool,
 }
 
+impl Row {
+    /// Why it cannot be written.
+    fn error(&self) -> Option<&'static str> {
+        if ecad_electrical::fields::text_height(&self.height).is_err() {
+            return Some(BAD_HEIGHT);
+        }
+        let own = self.font.trim();
+        (!own.is_empty() && ecad_drawing_style::defaults::text::FONT.parse(own).is_none()).then_some(ecad_drawing_style::text::commands::BAD_FONT)
+    }
+
+    fn changed(&self) -> bool {
+        self.font != self.font_orig || self.height != self.height_orig || self.bold != self.bold_orig || self.show != self.show_orig
+    }
+}
+
 /// The Text section's state.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TextSection {
@@ -66,7 +80,7 @@ pub struct TextSection {
 }
 
 /// The words of a kind's row.
-fn label_of(k: TextKind) -> &'static str {
+pub(crate) fn label_of(k: TextKind) -> &'static str {
     match k {
         TextKind::Tag => tr!("cables.editor.tag"),
         TextKind::PointLabel => tr!("library.builder.connection_point"),
@@ -139,13 +153,10 @@ impl TextSection {
         TextSection { font_orig: font.clone(), status: v.status.clone(), status_for: font.clone(), font, warn, rows, families }
     }
 
-    /// Why OK cannot write, if a field is invalid.
+    /// Why a row or the font cannot be written, if one cannot.
     pub fn error(&self) -> Option<&'static str> {
-        if self.rows.iter().any(|r| ecad_electrical::fields::text_height(&r.height).is_err()) {
-            return Some(BAD_HEIGHT);
-        }
-        if self.rows.iter().any(|r| !r.font.trim().is_empty() && ecad_drawing_style::defaults::text::FONT.parse(&r.font).is_none()) {
-            return Some(ecad_drawing_style::text::commands::BAD_FONT);
+        if let Some(why) = self.rows.iter().find_map(Row::error) {
+            return Some(why);
         }
         if ecad_drawing_style::defaults::text::FONT.parse(&self.font).is_none() {
             return Some(ecad_drawing_style::text::commands::BAD_FONT);
@@ -153,7 +164,21 @@ impl TextSection {
         None
     }
 
-    /// Every row back to the built-in defaults (fields only; nothing is written until OK).
+    /// Take what `old` holds and the project does not: the rows and the font that cannot be written, and unless it was
+    /// `written`, the rest of what is typed.
+    pub(crate) fn keep(&mut self, old: Self, written: bool) {
+        for (now, was) in self.rows.iter_mut().zip(old.rows) {
+            if now.kind == was.kind && (was.error().is_some() || (!written && was.changed())) {
+                (now.font, now.height, now.bold, now.show) = (was.font, was.height, was.bold, was.show);
+            }
+        }
+        let unreadable = ecad_drawing_style::defaults::text::FONT.parse(&old.font).is_none();
+        if unreadable || (!written && old.font.trim() != old.font_orig) {
+            self.font = old.font;
+        }
+    }
+
+    /// Every row back to the built-in defaults (fields only).
     pub fn reset(&mut self) {
         for r in &mut self.rows {
             r.height.clone_from(&r.builtin_height);
@@ -165,18 +190,15 @@ impl TextSection {
         }
     }
 
-    /// The `textstyle` call writing what changed; `None` when nothing did. A field set back to its
-    /// default is written as `null` (the project keeps no key for it).
+    /// The `textstyle` call writing what changed in the rows that can be written; `None` when nothing did. A field set back
+    /// to its default is written as `null` (the project keeps no key for it).
     pub fn params(&self) -> Result<Option<TextstyleParams>, AppError> {
-        if let Some(e) = self.error() {
-            return Err(AppError::refused(e.to_string()));
-        }
         let mut p = TextstyleParams::default();
-        if self.font.trim() != self.font_orig {
+        if self.font.trim() != self.font_orig && ecad_drawing_style::defaults::text::FONT.parse(&self.font).is_some() {
             p.font = Some(Some(self.font.trim().to_string()));
         }
         let mut kinds = Vec::new();
-        for r in &self.rows {
+        for r in self.rows.iter().filter(|r| r.error().is_none()) {
             let mut k = KindRowParams::default();
             if r.font.trim() != r.font_orig {
                 k.font = Some((!r.font.trim().is_empty()).then(|| r.font.trim().to_string()));
@@ -366,11 +388,16 @@ mod tests {
     }
 
     #[test]
-    fn an_out_of_range_height_blocks_ok() {
+    fn an_out_of_range_height_is_not_written_and_the_other_rows_are() {
         let mut t = read();
         t.rows[0].height = "11".into();
         assert_eq!(t.error(), Some(BAD_HEIGHT));
-        assert!(t.line().is_err());
+        assert_eq!(t.line(), Ok(None));
+        t.rows[1].height = "4".into();
+        assert_eq!(written(&t)["kinds"].as_array().map(Vec::len), Some(1));
+        let mut fresh = read();
+        fresh.keep(t, true);
+        assert_eq!((fresh.rows[0].height.as_str(), fresh.rows[1].height.as_str()), ("11", fresh.rows[1].height_orig.as_str()));
     }
 
     #[test]

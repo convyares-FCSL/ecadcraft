@@ -22,13 +22,15 @@ To see the chain: open **Settings ▸ Standard** (**File ▸ Settings**, or clic
 standard's name in the bottom bar). The list shows each setting, its value, a badge
 for where the value comes from (Built-in, Standard, Project, Page, Object, Symbol) and its key.
 Search, group, or show only **Overridden** rows. Select a row to see its chain with the level
-**In use** marked. Type a **Project value**: before anything is written a line says what will
-change. **Apply** writes it as one undoable step; **Reset** removes the project's value.
+**In use** marked. The list is read only: a double-click, Enter or **Set it in …** at the right opens the place
+where the default is set.
 
 Typed: `defaults {}` lists every default, its value and where it comes from
 (`defaults {"group":"Text"}` for one group); `setdefault {"key":"symbol.coil.prefix","value":"Q"}`
 sets a project value; add `"level":"page"` or `"level":"object"` with the page, symbol or device;
-`{"key":…,"reset":true}` removes it.
+`{"key":…,"reset":true}` removes it. `restoredefaults {"keys":["tags.padding"],"settings":["checks"]}`
+takes the project's own values off many at once, as **Restore this page's defaults** does, and answers
+each value as it was and as it is.
 
 ## Standards: a house style
 
@@ -60,7 +62,9 @@ Each table of styles is on the page of **Settings** its subject has, under its n
 [Wire types](wires.md#the-wire-types-table) are in **Wiring ▸ Wire types**.
 
 Select a style to see each field's chain (Built-in → Standard → Project), change it at **Project**
-or **Standard** level, and **Reset** a level. **Used by** names what uses the style.
+or **Standard** level, and **Reset** a level. While you type, a line says what the change
+touches; it is saved when you leave the box, and Esc puts the old value back. **Used by** names what
+uses the style.
 **New style from this** makes your own copy; your own styles can be renamed and deleted
 (**Delete…** asks for a replacement when the style is in use, a wire type also when a potential takes it; the accessories of a part type keep its name instead); **Promote to standard** moves a
 project style into the standard.
@@ -114,8 +118,8 @@ has: an arrow as `>`, `cos φ` as `cos phi`. Text you draw on a page yourself is
 
 To change the font and each kind's height, bold and shown state in one step: **Settings ▸ Text
 and tags ▸ Texts**. **Shown** takes a kind of text off every page, the wire labels too; the texts beside a symbol have their own list above
-the table. **OK** writes every change as one undoable step; Cancel or Esc writes
-nothing. A height outside 0.5–10 mm says `A text height is 0.5 to 10 mm.` and is not written.
+the table. Each change is saved as you leave it, one step to undo; Esc in a box puts the old value
+back. A height outside 0.5–10 mm says `A text height is 0.5 to 10 mm.` and is not written.
 
 Typed: `textstyle {}` (the font, what draws it, every kind),
 `textstyle {"kind":"tag","height":3,"weight":"regular"}`, `textstyle {"font":"Arial"}`,

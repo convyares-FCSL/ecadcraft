@@ -223,7 +223,7 @@ rev are refused: give them different prefixes.
 
 In **Settings ▸ Lists and release ▸ Revision letters or numbers**, each stage is a row: Numbers or Letters, its Prefix, then Digits and First
 (0 or 1) for numbers, or "– first" and Skip for letters; × removes a stage and **+ Stage** adds one. **Revisions run**
-shows how the revisions will run as you type (`1, 2, 3, …, A, B, C, …`), or what is wrong. **OK** writes it. Once a
+shows how the revisions will run as you type (`1, 2, 3, …, A, B, C, …`), or what is wrong. It is saved when you leave it. Once a
 revision is issued the card shows the scheme and "Fixed: Rev 1 is issued."
 
 The Release dialog starts the next stage at this issue with its switch ("Start the next stage at this issue: Rev A

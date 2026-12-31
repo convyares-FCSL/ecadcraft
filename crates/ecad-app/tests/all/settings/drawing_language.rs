@@ -267,7 +267,7 @@ fn it_is_set_in_settings_and_held_by_a_standard() {
     let list = format!("{}.print.language", page::VALUE);
     h.get_by_id(&list).click();
     h.run_steps(3);
-    h.get_by_label("german").click();
+    h.get_by_label("Deutsch").click();
     h.run_steps(3);
     assert_eq!(prints(&mut h), "german", "the project's own");
 }

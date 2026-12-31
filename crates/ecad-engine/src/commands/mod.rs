@@ -86,6 +86,7 @@ const GENERIC: &[Entry] = &[
     Entry::of::<ecad_electrical::pages::commands::project::Project>(),
     Entry::of::<ecad_electrical::pages::commands::table::Drawtable>(),
     Entry::of::<default::Setdefault>(),
+    Entry::of::<ecad_electrical::styles::commands::restore::Restoredefaults>(),
     Entry::of::<default::Defaults>(),
     Entry::of::<ecad_electrical::checks::commands::Checkrules>(),
     Entry::of::<ecad_electrical::checks::commands::Checkrule>(),

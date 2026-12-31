@@ -599,9 +599,9 @@ fn a_read_only_project_lists_and_switches_but_writes_nothing() {
     // Every Properties field and dialog field read-only, Issue hidden; a
     // revision can still be reopened (the command reads only).
     assert!(!h.state().props.lock().unwrap().writable, "Properties fields are read-only");
-    h.state_mut().open_project_popout(ecad_app::settings::sheets::Popout::Info);
+    project_info(&mut h);
     assert!(h.state().dialogs.project_props.as_ref().is_some_and(|d| d.read_only), "Project Properties read-only");
-    h.state_mut().dialogs.project_props = None;
+    h.state_mut().close_settings();
     h.state_mut().open_revisions();
     assert!(h.state().dialogs.revisions.as_ref().is_some_and(|d| d.read_only), "no pending row, no Issue");
     h.state_mut().dialogs.revisions = None;

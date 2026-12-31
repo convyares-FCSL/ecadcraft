@@ -5,7 +5,7 @@ use ecad_app::settings::potentials;
 use ecad_app::shell::ListsView;
 use ecad_model::{CableId, StyleRef, WireId};
 use eframe::egui::{Key, vec2};
-use egui_kittest::kittest::{NodeT, Queryable};
+use egui_kittest::kittest::Queryable;
 use serde_json::json;
 
 use super::rating::H;
@@ -182,7 +182,6 @@ fn the_types_have_it_in_settings() {
     mix(h, &format!("{cores}.4"));
     press(h, &format!("{cores}.1"));
     press(h, &format!("{cores}.1.BK"));
-    h.query_all_by_label("Apply").find(|n| !n.accesskit_node().is_disabled()).unwrap().click();
     h.run_steps(5);
     let d = doc(h);
     let held = ecad_electrical::styles::cable::type_text(&d, &cable, "core_colours");

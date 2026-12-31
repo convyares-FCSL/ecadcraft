@@ -113,7 +113,7 @@ Project values are not in the panel: they are in **Settings** (**File ▸ Settin
 
 - **Project** (Draw ▸ Pages ▸ **Project info**, or Settings ▸ **Project**): Name, Project title, Project number, Drawing number, Customer, Site, Company, Status, the
   functions and locations list, the defaults for new pages, and **Other properties** (free name and
-  value pairs), with a picture of the title block. **Save** writes, **Cancel** writes nothing.
+  value pairs), with a picture of the title block. A value is saved when you leave its box.
 - **The other pages of Settings**: sheets, texts and tags, wires, terminals, PLC, panels, lists and checks, each setting on one page
   (see [projects.md](projects.md#project-info-and-project-settings)).
 - **Revisions** (Release ▸ **Revisions**): see [releases.md](releases.md).

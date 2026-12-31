@@ -135,8 +135,8 @@ fn group_title(g: Group) -> &'static str {
     }
 }
 
-/// Settings ▸ Keys.
-pub(crate) fn shortcuts(ui: &mut egui::Ui) {
+/// Settings ▸ Keys. `go`: the key to turn to, its **Change** under the keyboard; taken once it is shown.
+pub(crate) fn shortcuts(ui: &mut egui::Ui, go: &mut Option<&'static str>) {
     ui.set_max_width(ui.available_width().min(900.0));
     let ctx = ui.ctx().clone();
     let mut cap: Option<Capture> = ctx.data(|d| d.get_temp::<Option<Capture>>(capture_id())).flatten();
@@ -193,12 +193,13 @@ pub(crate) fn shortcuts(ui: &mut egui::Ui) {
                 lines.push(Ok(g));
                 lines.extend(keymap::TABLE.iter().filter(|e| e.group == g).map(Err));
             }
+            let jump = go.and_then(|id| lines.iter().position(|l| l.is_err_and(|e| e.id == id)));
             ecad_widgets::paging::list(
                 ui,
                 egui::Id::unique("settings.shortcuts.list"),
                 lines.len(),
                 ecad_widgets::tokens::size::ROW_TABLE,
-                None,
+                jump,
                 |ui, row| {
                     let e = match lines.get(row) {
                         Some(Ok(g)) => {
@@ -209,6 +210,10 @@ pub(crate) fn shortcuts(ui: &mut egui::Ui) {
                         Some(Err(e)) => *e,
                         None => return,
                     };
+                    let found = *go == Some(e.id);
+                    if found {
+                        *go = None;
+                    }
                     ui.horizontal(|ui| {
                         ui.allocate_ui_with_layout(
                             egui::vec2(NAME_W, ecad_widgets::tokens::size::ROW_TABLE),
@@ -241,7 +246,12 @@ pub(crate) fn shortcuts(ui: &mut egui::Ui) {
                             ecad_widgets::prim::pill(ui, tr!("devices.list.fixed"), Tone::Neutral);
                             return;
                         }
-                        if ui.add(Button::new(tr!("shell.placing.change")).kind(Kind::Secondary).small()).clicked() {
+                        let change = ui.add(Button::new(tr!("shell.placing.change")).kind(Kind::Secondary).small());
+                        ecad_widgets::prim::author_id(&change, &format!("ecad.settings.keys.change.{}", e.id));
+                        if found {
+                            change.request_focus();
+                        }
+                        if change.clicked() {
                             start = Some(Capture { id: e.id, add: false });
                         }
                         if ui.add(Button::new(tr!("plc.slot_editor.add")).kind(Kind::Quiet).small()).clicked() {

@@ -3,7 +3,7 @@
 //!
 //! A line has its plain name and what it changes at the left, what sets it in the middle, and where its value comes from at
 //! the right, with **Put back** where the project sets it. A default is written when its field is left, as one `setdefault`;
-//! Esc puts back what was typed. The project's own fields ([`crate::settings::sheets::ProjectProps`]) are written by OK.
+//! Esc puts back what was typed. The project's own fields are written in the same way ([`crate::settings::leave`]).
 //! Fine measures stand folded at the foot, under **More** and **Sizes**.
 //!
 //! **What is in view is worked out, and nothing else.** A line outside the scrolled part takes the room it had and is not
@@ -48,8 +48,6 @@ const NARROW: f32 = 900.0;
 const LINE_H: f32 = 48.0;
 /// The room of a table that opens from its line.
 const TABLE_H: f32 = 460.0;
-/// The foot's height.
-const FOOT_H: f32 = 44.0;
 
 /// The value of a default as its line shows it.
 #[derive(Debug, Clone, PartialEq)]
@@ -126,12 +124,10 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui, sec: Section) {
         return;
     }
     let copy = lines::of(sec).any(|l| l.own.is_some_and(Own::in_copy));
-    if copy && t.dialogs.project_props.as_ref().is_none_or(|d| d.popout != Popout::Settings) {
-        t.fill_project_props(Popout::Settings);
+    if copy {
+        t.follow_project_props(Popout::Settings);
     }
-    let full = ui.max_rect();
-    let foot_h = if copy { foot_height(t) } else { 0.0 };
-    let body = Rect::from_min_max(full.min, pos2(full.right(), full.bottom() - foot_h));
+    let body = ui.max_rect();
     let mut todo = None;
     let mut view = std::mem::take(&mut t.settings.page);
     crate::settings::in_rect(ui, body, "ecad.setting.body", |ui| {
@@ -147,10 +143,10 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui, sec: Section) {
     if go.is_some() {
         t.settings.page.go = go;
     }
-    if copy {
-        foot(t, ui, full, foot_h);
-    }
     act(t, todo);
+    if copy {
+        t.settle_project_props(ui.ctx());
+    }
 }
 
 /// The one line `line`, drawn on a page of its own making (Standard).
@@ -161,23 +157,6 @@ pub(crate) fn show_line(t: &mut App, ui: &mut egui::Ui, line: &'static Line) {
     view.line(t, ui, line, &mut todo);
     t.settings.page = view;
     act(t, todo);
-}
-
-/// The height of [`foot`]: more where it has a refusal to show.
-fn foot_height(t: &App) -> f32 {
-    FOOT_H + t.dialogs.project_props.as_ref().map_or(0.0, |d| if d.error.is_some() { FOOT_H } else { 0.0 })
-}
-
-/// OK and Cancel for the project's own fields, along the bottom of `full`.
-fn foot(t: &mut App, ui: &mut egui::Ui, full: Rect, foot_h: f32) {
-    let foot = Rect::from_min_max(pos2(full.left(), full.bottom() - foot_h), full.max);
-    let out = crate::settings::in_rect(ui, foot, "ecad.setting.foot", |ui| {
-        let w = ui.available_width().min(MAX_W);
-        t.dialogs.project_props.as_mut().and_then(|d| d.foot(ui, w))
-    });
-    if let Some(o) = out {
-        t.project_props_out(o);
-    }
 }
 
 fn act(t: &mut App, todo: Option<Do>) {
@@ -233,6 +212,7 @@ pub(crate) fn leave(t: &mut App) {
         }
     }
     t.settings.page.error = None;
+    t.drop_project_props();
 }
 
 impl PageView {
