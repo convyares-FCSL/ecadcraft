@@ -596,8 +596,11 @@ fn joining_again_goes_on_with_the_connection_and_what_the_circuit_has_now() {
         let _ = rig.time.let_go();
         rig.plc.add("G.doPumpOn", on(is_other_trial));
         assert_eq!(rig.has("G.diPumpRuns"), on(!is_other_trial), "as it was");
+        // The PLC keeps the first round waiting, which could be over before it is looked at.
+        rig.plc.hold();
         rig.join(|_| {}).unwrap();
         assert_eq!(rig.state(), LinkState::Connecting { trouble: None });
+        rig.plc.release();
         rig.turns(3);
         assert_eq!((rig.state(), rig.is_pump_on(), rig.has("G.diPumpRuns")), (LinkState::Working, is_other_trial, on(is_other_trial)));
     }
