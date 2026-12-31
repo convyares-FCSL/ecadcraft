@@ -58,8 +58,11 @@ impl Generic for Stripplan {
         };
         let lens: Vec<usize> = shown.iter().map(|d| if accessories { d.rows.len() + d.acc.gap_rows() } else { d.rows.len() }).collect();
         let page = rules::plan_page(&lens, after, limit);
-        let strips =
-            page.parts.iter().filter_map(|(i, first, end)| shown.get(*i).map(|d| plan::strip_plan(d, style, *first, *end, accessories))).collect();
+        let strips = page
+            .parts
+            .iter()
+            .filter_map(|(i, first, end)| shown.get(*i).map(|d| plan::strip_plan(doc, d, style, *first, *end, accessories)))
+            .collect();
         Ok(Outcome::answer(StripplanReply { strips, total: page.total, fields: plan::plan_fields(), next: page.next }))
     }
 }

@@ -793,7 +793,8 @@ nets**.
   opens the Renumber dialog on the picked rows' wires (Ctrl-click or Shift-click for several), or on every wire with no
   row picked: see [Wire numbers](#wire-numbers). A number fixed by hand is kept, and the preview marks it `F`.
 - **Properties** of the picked wire: Identity (its number and potential), Made as (its wire type, colour and size), Rating when
-  it has one, and Ends.
+  it has one, Ends, and your own [user fields](properties.md#user-fields) for a wire once they have a name. Each of those has a
+  column to tick too.
 
 ### Change wires in the table
 
@@ -853,7 +854,7 @@ For a script or an agent, or typed in the [command window](drawing.md#the-comman
 
 - **Nets and potentials:** `potential {"wire":"<id>","value":"24V"}` sets the whole net; `"wires": ["<id>", "<id>"]` sets the net of
   each in one step. The answer's `follow` says which wires you did not name changed with them.
-- **Several wires in one step:** `setprop {"wires": ["<id>", "<id>"], "key": "colours", "value": "BU"}` (`size`, `length`; null gives
+- **Several wires in one step:** `setprop {"wires": ["<id>", "<id>"], "key": "colours", "value": "BU"}` (`size`, `length`, `user.1`; null gives
   back), and `wiretype {"wires": ["<id>", "<id>"], "value": "Panel wire"}`.
 - `potential {"line":"<id>","value":"24V"}`.
 

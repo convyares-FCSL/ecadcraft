@@ -777,8 +777,8 @@ pub(crate) fn fixture() -> Fixture {
             based_on: ecad_model::objects::styles::BasedOn::Iec,
             origin: None,
         };
-        let company = FieldRule { required: Some(true), name: None };
-        let project = FieldRule { required: Some(false), name: Some(FieldName::new("Article No").unwrap()) };
+        let company = FieldRule { required: Some(true), ..FieldRule::default() };
+        let project = FieldRule { required: Some(false), name: Some(FieldName::new("Article No").unwrap()), ..FieldRule::default() };
         f.commit(
             "Field rules",
             vec![
@@ -790,11 +790,33 @@ pub(crate) fn fixture() -> Fixture {
     }
     // A user field of a device named by the project, and a value in one of each type's.
     {
+        use ecad_model::UserFieldKind;
         use ecad_model::objects::fields::{FieldId, FieldName, FieldRule, RuleLevel};
         let doc = f.ledger.document();
         let user = ecad_model::UserValues::from([(ecad_model::UserFieldNo::One, "3".parse().unwrap())]);
-        let name = FieldRule { required: None, name: Some(FieldName::new("Panel row").unwrap()) };
-        let mut ops = vec![Op::SetFieldRule { at: RuleLevel::Project, field: FieldId::DeviceUser1, before: None, after: Some(name) }];
+        let name = |name: &str| FieldRule { name: Some(FieldName::new(name).unwrap()), ..FieldRule::default() };
+        let mut ops = vec![Op::SetFieldRule { at: RuleLevel::Project, field: FieldId::DeviceUser1, before: None, after: Some(name("Panel row")) }];
+        // One of each kind: a number that prints in the project, a list in the standard.
+        let number = FieldRule { kind: Some(UserFieldKind::Number), prints: Some(true), ..name("Torque, Nm") };
+        ops.push(Op::SetFieldRule { at: RuleLevel::Project, field: FieldId::TerminalBlockUser1, before: None, after: Some(number) });
+        let list = UserFieldKind::List(vec!["Shop".parse().unwrap(), "Site".parse().unwrap()]);
+        let list = FieldRule { kind: Some(list), prints: Some(false), ..name("Fitted") };
+        ops.push(Op::SetFieldRule { at: RuleLevel::Standard, field: FieldId::WireUser1, before: None, after: Some(list) });
+        let (id, before) = doc.wires().iter().next().map(|(id, x)| (*id, x.clone())).unwrap();
+        ops.push(Op::ModifyWire { id, before: before.clone(), after: ecad_model::Wire { user: user.clone(), ..before } });
+        let strip = |d: &ecad_model::Device| matches!(&d.device_type, ecad_model::DeviceType::TerminalStrip(s) if s.blocks().next().is_some());
+        let (id, before) = doc.devices().iter().find(|(id, d)| **id != f.c1 && strip(d)).map(|(id, d)| (*id, d.clone())).unwrap();
+        let mut after = before.clone();
+        if let ecad_model::DeviceType::TerminalStrip(s) = &mut after.device_type {
+            s.blocks_mut().next().unwrap().user = user.clone();
+        }
+        ops.push(Op::ModifyDevice { id, before, after });
+        let before = doc.project().locations.first().unwrap().clone();
+        let after = ecad_model::ListEntry { user: user.clone(), ..before.clone() };
+        ops.push(Op::ModifyDesignation {
+            before: ecad_model::DesignationEntry::Location(before),
+            after: ecad_model::DesignationEntry::Location(after),
+        });
         let before = doc.devices()[&f.c1].clone();
         ops.push(Op::ModifyDevice { id: f.c1, before: before.clone(), after: ecad_model::Device { user: user.clone(), ..before } });
         let (id, before) = doc.cables().iter().next().map(|(id, x)| (*id, x.clone())).unwrap();
@@ -937,6 +959,7 @@ pub(crate) fn fixture() -> Fixture {
             }),
             place: Place::Location(LocationId(77)),
             roll_up: RollUp::Two,
+            join: true,
             form: ecad_model::objects::report::Form::Ruled,
             release: Some(true),
         };

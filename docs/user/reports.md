@@ -580,10 +580,11 @@ Each list has columns of its own, which Properties offers and a refusal names:
   `plug_location`, `potential` and `page`. It is grouped by `connector`; the two locations, `potential` and `page` are off until you
   add them.
 - **Device list:** `tag`, `description`, `device_type`, `function`, `location`, `manufacturer`, `manufacturer_part_no`, `supplier`,
-  `supplier_part_no`, `parts`, `rating`, `heat_loss`, `size`, `mounting`, `in_parts_list`, `symbol`, `page`, `datasheet`, `link` and `device.user_1` to `device.user_5`.
+  `supplier_part_no`, `parts`, `rating`, `heat_loss`, `size`, `mounting`, `in_parts_list`, `symbol`, `page`, `datasheet`, `link` and `device.user_1` to `device.user_5`. A
+  connector or a PLC node or slot is in the column that has the name of its own field, here and in a parts list.
 - **Terminal list:** `strip`, `location`, `clamp1_target`, `clamp1_cable`, `clamp1_core`, `clamp1_wire`, `terminal`, `jumper_bars`, `bridges`,
   `clamp2_wire`, `clamp2_core`, `clamp2_cable`, `clamp2_target`, `potential`, `terminal_type`, `state`, `rating`, `manufacturer`,
-  `manufacturer_part_no`, `supplier`, `supplier_part_no` and `page`. It is grouped by `strip`.
+  `manufacturer_part_no`, `supplier`, `supplier_part_no`, `page` and `terminal_block.user_1` to `terminal_block.user_5`. It is grouped by `strip`.
 - **I/O list:** `node`, `location`, `network`, `network_address`, `slot`, `slot_tag`, `plc_type`, `manufacturer`, `manufacturer_part_no`,
   `channel`, `address`, `output_address`, `plc_variable`, `description`, `signal`, `range`, `safe_state`, `safety`, `terminal`, `wire`,
   `goes_to`, `page`, `state`, `typed`, `drawn`, `channel_type`, `not_used` and `terminals_from`. It is grouped by `slot_tag`.

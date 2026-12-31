@@ -1,16 +1,22 @@
 //! User fields on the demo: named in Settings ▸ User fields, filled in on an object's panel and in its list, and a
 //! column of the BOM once it is ticked.
 
+use egui::accesskit::Role;
+use egui_kittest::kittest::{NodeT, Queryable};
 use serde_json::json;
 
-use crate::common::{get_by_key, has_key};
+use crate::canvas::mouse::Deltas;
+use crate::common::{get_by_key, has_key, save_both};
 use crate::pages::project_panel::{doc, head};
+use crate::plc::set_in_properties_on_the_demo::reads;
 use crate::reports::part_lines::{in_devices, k01_in_draw, run, type_into};
 use crate::shell::on_the_demo::{H, demo};
-use ecad_app::settings::{Section, user_fields};
-use ecad_app::shell::ListsView;
+use crate::terminal_strips::menus_on_the_demo::{five, pick_terminals};
+use ecad_app::settings::{Section, user_field_kinds, user_fields};
+use ecad_app::shell::{ListsView, Tab, Workspace};
 use ecad_app::workspace::detail::DETAIL_FIELD;
-use ecad_model::UserFieldNo as No;
+use ecad_model::objects::fields::FieldId;
+use ecad_model::{UserFieldKind, UserFieldNo as No};
 
 /// Name `field` in Settings.
 fn name(h: &mut H, field: &str, words: &str) {
@@ -86,4 +92,75 @@ fn a_cable_s_and_an_enclosure_s_panel_have_their_own_fields() {
     h.run_steps(8);
     type_into(&mut h, &entry, "3524E");
     assert_eq!(doc(&mut h).enclosures().values().filter(|e| e.user.get(&No::Two).is_some_and(|v| v.as_str() == "3524E")).count(), 1);
+}
+
+/// Pick `option` in the choice `id`.
+fn choose(h: &mut H, id: &str, option: &str) {
+    get_by_key(h, id).click();
+    h.run_steps(4);
+    let found = h.query_all_by_role(Role::ListBoxOption).find(|n| n.accesskit_node().label().as_deref() == Some(option));
+    found.unwrap_or_else(|| panic!("{id}: {option}")).click();
+    h.run_steps(4);
+}
+
+/// The kind and the tick are set beside the name. A wire's, a terminal's and a location's own panel offer a list's values, keep
+/// one that does not fit and say so, and their lists have a column and find it.
+#[test]
+fn a_kind_and_the_printing_are_set_and_wires_terminals_and_locations_are_filled_in() {
+    let deltas = Deltas::default();
+    let (_tmp, mut h, strip) = five(&deltas);
+    let entry = format!("{DETAIL_FIELD}.user.1");
+    for (object, words) in [("wire", "Fitted"), ("terminal_block", "Torque"), ("location", "Room"), ("connector", "Hood"), ("plc", "Firmware")] {
+        run(&mut h, "fieldrule", json!({"field": format!("{object}.user_1"), "name": words}));
+    }
+
+    h.state_mut().open_settings(Section::UserFields);
+    h.run_steps(6);
+    choose(&mut h, &format!("{}.wire.user_1", user_field_kinds::KIND), "One of a list");
+    type_into(&mut h, &format!("{}.wire.user_1", user_field_kinds::CHOICES), "Shop; Site");
+    choose(&mut h, &format!("{}.terminal_block.user_1", user_field_kinds::KIND), "Number");
+    h.get_by_label("Fitted: Prints").click();
+    h.run_steps(4);
+    let doc_now = doc(&mut h);
+    let rule = |f: FieldId| doc_now.settings().fields[&f].clone();
+    assert!(matches!(&rule(FieldId::WireUser1).kind, Some(UserFieldKind::List(v)) if v.len() == 2));
+    assert_eq!(rule(FieldId::WireUser1).prints, Some(true));
+    assert_eq!(rule(FieldId::TerminalBlockUser1).kind, Some(UserFieldKind::Number));
+    save_both(&mut h, &deltas, "settings");
+    h.state_mut().close_settings();
+    h.run_steps(4);
+
+    // A terminal: a word in a number's field stays, and the panel says so.
+    pick_terminals(&mut h, &["2"]);
+    h.run_steps(4);
+    type_into(&mut h, &entry, "hand tight");
+    let held = |h: &mut H| match &doc(h).devices()[&strip].device_type {
+        ecad_model::DeviceType::TerminalStrip(s) => s.blocks().find_map(|(_, b)| b.user.get(&No::One).map(ToString::to_string)),
+        _ => None,
+    };
+    assert_eq!(held(&mut h).as_deref(), Some("hand tight"));
+    assert!(reads(&h, "Not a number"));
+    save_both(&mut h, &deltas, "terminal");
+
+    // A wire: a value of the list.
+    h.state_mut().set_workspace(Workspace::Wiring);
+    h.state_mut().shell.state.set_tab(Tab::Wires);
+    h.run_steps(8);
+    h.query_all_by_label_contains("24V-02").next().expect("a wire of the demo").click();
+    h.run_steps(8);
+    type_into(&mut h, &entry, "Yard");
+    assert_eq!(doc(&mut h).wires().values().filter(|w| w.user.get(&No::One).is_some_and(|v| v.as_str() == "Yard")).count(), 1);
+    assert!(reads(&h, "Not in the list"));
+    save_both(&mut h, &deltas, "wire");
+
+    // A location.
+    h.state_mut().set_workspace(Workspace::Devices);
+    h.state_mut().shell.state.set_tab(Tab::Structure);
+    h.run_steps(8);
+    let tag = doc(&mut h).project().locations[0].tag.to_string();
+    h.query_all_by_label_contains(&tag).next().expect("a location of the demo").click();
+    h.run_steps(8);
+    type_into(&mut h, &entry, "Room 3");
+    assert_eq!(doc(&mut h).project().locations.iter().filter(|l| l.user.contains_key(&No::One)).count(), 1);
+    save_both(&mut h, &deltas, "location");
 }

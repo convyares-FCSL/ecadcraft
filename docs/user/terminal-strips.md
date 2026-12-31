@@ -233,6 +233,7 @@ of them, in one undo step. What cannot be done is refused, and the message says 
   refused.
 - **Label** renames one level; blank gives back the label its number gives it. **Rating** sets the rating of a fuse terminal that is drawn.
   Both are for one terminal at a time. In the table, tick their columns in **Columns** first.
+- Your own [user fields](properties.md#user-fields) for a terminal, once they have a name. Each has a column to tick too.
 
 ### The menus of a strip, a terminal and an accessory
 
@@ -516,6 +517,7 @@ stripposition {"strip": "<id>", "edit": "promote", "at": "4", "level": 2}
 stripposition {"strip": "<id>", "edit": "type", "at": ["4", "5"], "type": "fuse"}
 stripposition {"strip": "<id>", "edit": "new_sheet", "at": "20"}
 stripposition {"strip": "<id>", "edit": "same_sheet", "at": "20"}
+stripposition {"strip": "<id>", "edit": "fields", "at": ["4", "5"], "user": {"1": "Shop"}}
 setdefault {"key": "terminal_block.rule.end_stops", "level": "project", "value": "yes"}
 placebyrule {"strips": ["<id>"]}
 stripends {"strips": ["<id>"], "end_stop_start": true, "end_stop_end": true, "end_plate": true}

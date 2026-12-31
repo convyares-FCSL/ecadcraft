@@ -1121,7 +1121,11 @@ fn rows_for(doc: &ecad_model::Document, what: What) -> Built {
         _ => None,
     };
     let at_symbol = |e: &Entry| ecad_model::look::ShownText::AT_SYMBOL.iter().any(|t| ecad_drawing_style::text::shown_entry(*t).key == e.key);
-    let named = ecad_electrical::user_fields::named(doc, ecad_model::objects::fields::Object::Device);
+    let of = match what {
+        What::Device(c, _) => doc.devices().get(&c).map(|d| ecad_model::objects::user::object_of(&d.device_type)),
+        _ => None,
+    };
+    let named = ecad_electrical::user_fields::named(doc, of.unwrap_or(ecad_model::objects::fields::Object::Device));
     let rows = entries
         .into_iter()
         // A text the symbol cannot have (the place of its coil, at a coil) has no row.

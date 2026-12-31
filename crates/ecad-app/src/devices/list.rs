@@ -185,7 +185,10 @@ pub const NOT_YET: &str = "not yet";
 pub struct DeviceRow {
     /// The columns that do not apply to a device of its type.
     not_applicable: Vec<DeviceColumn>,
+    /// What it says in each of a device's user fields.
     pub user: ecad_model::UserValues,
+    /// The user fields are its own, so they are typed here; a connector's and a PLC slot's are typed in their own lists.
+    own_fields: bool,
     pub entry: DeviceEntry,
     /// What it is (`Switching`); `None` for a device of no type.
     pub device_type: Option<&'static str>,
@@ -351,7 +354,8 @@ fn row(doc: &ecad_model::Document, loads: Option<&NetLoads>, e: &DeviceEntry, ca
         on_bom: doc.devices().get(&e.id).is_none_or(|d| d.main.as_deref().and_then(|m| m.on_bom) != Some(ecad_model::objects::parts::OnBom::LeftOut)),
         heat_loss: doc.devices().get(&e.id).and_then(|d| d.datasheet.power.heat_loss).map(|w| w.0),
         drawn: drawn(doc, loads, e.id),
-        user: doc.devices().get(&e.id).map(|d| d.user.clone()).unwrap_or_default(),
+        user: device.map(|d| ecad_electrical::user_fields::as_devices(doc, d)).unwrap_or_default(),
+        own_fields: device.is_some_and(|d| ecad_model::objects::user::object_of(&d.device_type) == ecad_model::objects::fields::Object::Device),
         rated: rated_at(doc, e.id),
         web: ecad_electrical::reports::bom::web_addresses(doc, e.id),
         panel,
@@ -500,7 +504,10 @@ impl TableSource for DevicesSource {
             },
             DESCRIPTION => Cell::Input(prop(1)),
             crate::checks::column::CHECKS => self.checks_cell(key),
-            _ if let Some(n) = user_field(col) => Cell::Input(ecad_electrical::user_fields::text(&r.user, n)),
+            _ if let Some(n) = user_field(col) => {
+                let said = ecad_electrical::user_fields::text(&r.user, n);
+                if r.own_fields { Cell::Input(said) } else { Cell::read(said) }
+            }
             FUNCTION => Cell::read(prop(5)),
             LOCATION => Cell::read(r.location.clone()),
             // On no page yet: the symbol it will be drawn with, when it has one.

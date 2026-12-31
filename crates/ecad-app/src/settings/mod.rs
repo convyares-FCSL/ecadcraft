@@ -41,6 +41,7 @@ pub mod strip_defaults;
 pub mod style_catalogues;
 pub(crate) mod text_styles;
 pub mod topic;
+pub mod user_field_kinds;
 pub mod user_fields;
 pub mod wire_types;
 

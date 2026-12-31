@@ -11,7 +11,7 @@
 
 use std::collections::BTreeSet;
 
-use ecad_model::{Aid, Document, DocumentParts, Form, Project, ProjectInfo, Subject};
+use ecad_model::{Aid, DeviceType, Document, DocumentParts, Form, Project, ProjectInfo, Subject};
 
 /// What a project made from `doc` holds: `doc` without what was true of its own job only.
 pub fn emptied(doc: &Document) -> Document {
@@ -56,6 +56,13 @@ fn own_fields(p: &mut DocumentParts) {
     p.pages.values_mut().for_each(|x| x.user.clear());
     p.devices.values_mut().for_each(|x| x.user.clear());
     p.cables.values_mut().for_each(|x| x.user.clear());
+    p.wires.values_mut().for_each(|x| x.user.clear());
+    p.project.locations.iter_mut().for_each(|x| x.user.clear());
+    for d in p.devices.values_mut() {
+        if let DeviceType::TerminalStrip(s) = &mut d.device_type {
+            s.blocks_mut().for_each(|b| b.user.clear());
+        }
+    }
     p.loose_parts.values_mut().for_each(|x| x.user.clear());
     p.enclosures.values_mut().for_each(|x| x.user.clear());
     p.display.iter_mut().filter(|(key, _)| is_own_field(key)).for_each(|(_, value)| value.clear());

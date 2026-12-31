@@ -182,6 +182,8 @@ pub(crate) struct EditInput {
     pub description: Option<Option<String>>,
     /// The language of `description` (else the drawing language).
     pub language: Option<Language>,
+    /// Values of a location's user fields, by number or name.
+    pub user: crate::user_fields::Given,
 }
 
 /// `designationedit`: rename an entry's own level (one op: everything storing its key, or that of an entry under it,
@@ -221,12 +223,27 @@ pub(crate) fn plan_edit(doc: &Document, a: Aspect, edit: EditInput) -> Result<Li
         None => None,
     };
     let language = edit.language.unwrap_or(draft.language);
+    let mut user = match designations::stored(doc.project(), a, id) {
+        Some(DesignationEntry::Location(x)) => x.user,
+        Some(DesignationEntry::Function(_)) | None if !edit.user.is_empty() => {
+            return Err(CmdError::input("A function has no user fields: locations have them."));
+        }
+        Some(DesignationEntry::Function(_)) | None => ecad_model::UserValues::new(),
+    };
+    crate::user_fields::set_all(doc, ecad_model::objects::fields::Object::Designation, &mut user, &edit.user)?;
+    let fields_only = !edit.user.is_empty() && description.is_none();
     draft.modify(id, |x| {
         let descriptions = description.map_or_else(|| x.descriptions().clone(), |d| designations::described(x, language, d));
-        x.with(x.raw_parent(), tag, descriptions)
+        let mut after = x.with(x.raw_parent(), tag, descriptions);
+        if let DesignationEntry::Location(l) = &mut after {
+            l.user = user;
+        }
+        after
     })?;
     ListPlan::of(draft, id, |now| {
-        if now.tag == e.tag {
+        if now.tag == e.tag && fields_only {
+            format!("User fields of {} {}", a.word(), e.designation)
+        } else if now.tag == e.tag {
             format!("Describe {} {}", a.word(), e.designation)
         } else {
             format!("Rename {} {} → {}", a.word(), e.designation, now.designation)
@@ -358,12 +375,16 @@ pub fn plan_merge(doc: &Document, uses: &Uses, a: Aspect, from: &str, into: &str
         draft.put_under(child, Some(t))?;
     }
     for (f, t) in pairs.iter().rev() {
-        // The kept entry takes the description in each language it has none in.
+        // The kept entry takes the description in each language it has none in, and the user fields it leaves blank.
         if let Some(gone) = designations::stored(doc.project(), a, *f) {
             draft.modify(*t, |x| {
                 let mut descriptions = gone.descriptions().clone();
                 descriptions.extend(x.descriptions().clone());
-                x.with(x.raw_parent(), x.tag().clone(), descriptions)
+                let mut after = x.with(x.raw_parent(), x.tag().clone(), descriptions);
+                if let (DesignationEntry::Location(kept), DesignationEntry::Location(gone)) = (&mut after, &gone) {
+                    crate::user_fields::take(doc, ecad_model::objects::fields::Object::Designation, &mut kept.user, &gone.user);
+                }
+                after
             })?;
         }
         draft.remove(*f)?;
@@ -593,6 +614,9 @@ pub struct DesignationRow {
     pub unused: bool,
     /// What uses it, in words.
     pub uses: String,
+    /// A location's user fields that have a name or a value.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub user_fields: Vec<crate::user_fields::UserField>,
 }
 
 impl DesignationRow {
@@ -720,6 +744,12 @@ pub fn rows(doc: &Document, uses: &Uses, only: Option<Aspect>) -> DesignationsRe
                     cables: c.cables,
                     unused: !needed.contains(&id),
                     uses: c.words(),
+                    user_fields: match designations::stored(doc.project(), a, id) {
+                        Some(DesignationEntry::Location(x)) => {
+                            crate::user_fields::rows(doc, ecad_model::objects::fields::Object::Designation, &x.user)
+                        }
+                        Some(DesignationEntry::Function(_)) | None => Vec::new(),
+                    },
                 }
             })
             .collect();
@@ -745,7 +775,7 @@ pub struct DesignationsParams {
     /// Only this entry and what is under it: its key or designation (with `aspect`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub under: Option<String>,
-    /// Only the entries whose designation or description holds this text, without case, and those above them.
+    /// Only the entries whose designation, description or a user field holds this text, without case, and those above them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub search: Option<String>,
 }
@@ -784,7 +814,9 @@ impl Generic for Designations {
             }
             if let Some(t) = &search {
                 let holds = |r: &DesignationRow| {
-                    r.designation.to_lowercase().contains(t) || r.description.as_ref().is_some_and(|d| d.to_lowercase().contains(t))
+                    r.designation.to_lowercase().contains(t)
+                        || r.description.as_ref().is_some_and(|d| d.to_lowercase().contains(t))
+                        || r.user_fields.iter().filter(|f| f.name.is_some()).filter_map(|f| f.value.as_ref()).any(|v| v.to_lowercase().contains(t))
                 };
                 let kept: BTreeSet<u128> = list.entries.iter().filter(|r| holds(r)).flat_map(|r| tree.above(id(r))).collect();
                 list.entries.retain(|r| kept.contains(&id(r)));
@@ -886,7 +918,7 @@ impl Generic for Designationmove {
     }
 }
 
-/// Renames or describes an entry: `{aspect, key, tag?, description?}` (`tag` is the new tag), or `{aspect,
+/// Renames or describes an entry, or sets a location's user fields: `{aspect, key, tag?, description?}` (`tag` is the new tag), or `{aspect,
 /// tag, to, description?}` (`tag` names the entry, `to` is the new tag). The new tag is that of its own level
 /// ("+CP10"); it stays under its parent. Everything that stores the key, or that of an entry under it, shows the new
 /// tag. One transaction; a tag an entry beside it has is refused: merge instead.
@@ -913,6 +945,9 @@ pub struct EditParams {
     /// The language `description` is in (default: the drawing language).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub language: Option<Language>,
+    /// Values of a location's user fields, each by its number (`"1"`) or the name shown; "" or null clears one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub user: Option<crate::user_fields::Given>,
 }
 
 /// `designationedit`.
@@ -931,7 +966,15 @@ impl Generic for Designationedit {
     }
 
     fn run(p: EditParams, cx: &mut Cx<'_>) -> Result<Outcome<DesignationChanged>, CmdError> {
-        let edit = EditInput { key: p.key, tag: p.tag, to: p.to, new_tag: p.new_tag, description: p.description, language: p.language };
+        let edit = EditInput {
+            key: p.key,
+            tag: p.tag,
+            to: p.to,
+            new_tag: p.new_tag,
+            description: p.description,
+            language: p.language,
+            user: p.user.unwrap_or_default(),
+        };
         Ok(plan_edit(cx.doc, p.aspect, edit)?.outcome())
     }
 }

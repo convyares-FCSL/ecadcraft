@@ -403,7 +403,7 @@ What someone meets in the first ten minutes, and the settings everyone gets lost
 | SET-14 | **Project**: the project's details first, the title block's picture below them, opened by a click on **Project** itself. **Standards** is a page of its own at the top level | The picture comes first, and Standards is a page under Project | Owner |
 | SET-15 | **Sheets**: pick a frame from pictures, see it change, and set its columns, rows, border, references and contact tables in one place, with title blocks and page types beside it. Design first | Sheet, page types, references and frames on four pages, mostly as text; frames under Standards | Owner |
 | SET-16 | **Text styles** and **Tags and numbering** as one table each, with a sample drawn as you change it; the settings under a table look like the table. Design first | A table above and a list of other defaults below it, in two styles | Owner |
-| SET-17 | User fields for wires, terminals, connectors, PLC and locations too, each with a kind (text, number, list) and whether it prints. Stores | Five for a device, a cable, an enclosure, a loose item and a page; a name only | Owner |
+| SET-17 W | User fields for wires, terminals, connectors, PLC and locations too, each with a kind (text, number, list) and whether it prints. Stores | Built ([how](user/properties.md#user-fields)): ten kinds of thing have five each, with a kind and whether it prints | Owner |
 | AGT-8 | **Agent** as a page of its own at the top level: on or off, what it may do as three plain choices, which folders, and what each agent did lately. Design first | Under Project, though it belongs to the program; two choices, no history | Owner |
 | SET-18 | Your own settings (**This computer**) saved to a file, and taken in on another computer | Not built; each computer is set by hand | From other programs |
 | UI-68 W | Your own keys: any command given another key in **Settings ▸ Keys**, with a warning when the key is taken, and **Restore this page's defaults** | Built ([how](user/projects.md)): **Change**, **Add** and **Reset** for each key, a taken key is refused and says by what, also on **Reset**, and the whole page is restored in one click that **Undo** takes back | From other programs |
@@ -438,7 +438,7 @@ What someone meets in the first ten minutes, and the settings everyone gets lost
 | REP-35 W | **Release ▸ Revisions** shows your own revision columns and lets you add, name and take them out there; **Add to project** makes the revision page. A column of your own belongs to your standard, so every new project has it | Built | Owner |
 | REP-36 W | Labels for the printer are made in one place, **Release ▸ Labels**, from any list | Built | Owner |
 | REP-41 | How the pages of a printed book are numbered, chosen in **Publish**: as in the project, or counted from the first page printed. Design first | Publish says **Numbering: Book** and offers nothing else | Design |
-| REP-42 | Rows of a report that say the same joined into one, by a choice in the report's setup | Not built | Design |
+| REP-42 | Rows of a report that say the same joined into one, by a choice in the report's setup | The choice is stored with the report; nothing sets it yet and no rows are joined | Design |
 | UI-49 W | The File menu: no **Import a list**, which stands on the lists; **Print** leads to Publish and **Release** to Revisions | Built | Owner |
 
 **The project**

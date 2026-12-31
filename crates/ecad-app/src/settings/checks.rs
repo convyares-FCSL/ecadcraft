@@ -203,7 +203,8 @@ fn identity(object: Object) -> &'static str {
         Object::PanelPart => tr!("settings.checks.identity_panel_part"),
         Object::Wire => tr!("settings.checks.identity_wire"),
         Object::CableType => tr!("settings.checks.identity_cable_type"),
-        Object::Strip => tr!("settings.checks.identity_strip"),
+        // A terminal has no field that a rule can require: its strip has them.
+        Object::Strip | Object::TerminalBlock => tr!("settings.checks.identity_strip"),
         Object::Connector => tr!("settings.checks.identity_connector"),
         Object::Plc => tr!("settings.checks.identity_plc"),
         Object::Page => tr!("settings.checks.identity_page"),

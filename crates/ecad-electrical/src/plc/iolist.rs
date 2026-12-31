@@ -144,6 +144,8 @@ pub struct Row {
     pub test_pulse: Option<crate::wires::pulses::Shown>,
     /// The Test column, always `None` for now.
     pub test: crate::plc::signals::TestState,
+    /// Its slot's values of a PLC node's or slot's user fields.
+    pub user: std::sync::Arc<ecad_model::UserValues>,
 }
 
 /// The placeholder a spare channel's PLC variable cell shows; it is not a variable.
@@ -359,6 +361,7 @@ pub fn rows_of(doc: &Document, plc: &Plc, slot: &SlotData) -> Vec<Row> {
         _ => None,
     };
     let mut out = Vec::new();
+    let user = std::sync::Arc::new(doc.devices().get(&slot.id).map(|d| d.user.clone()).unwrap_or_default());
     let mixed = slot.is_mixed();
     let lang = Language::of(doc);
     let word = |e| lang.own(doc, e);
@@ -436,6 +439,7 @@ pub fn rows_of(doc: &Document, plc: &Plc, slot: &SlotData) -> Vec<Row> {
         let text = ch.and_then(|c| c.text.clone());
         let plc_variable = ch.and_then(|c| c.plc_variable.clone());
         out.push(Row {
+            user: user.clone(),
             slot: slot.id,
             slot_tag: slot.tag.clone(),
             node: node.clone(),
@@ -600,17 +604,19 @@ impl ReportColumn for ChannelColumn {
             C::NotUsed => "Marked not used",
             C::TestPulse => "Test pulse",
             C::TerminalsFrom => "Terminals",
+            // Shown only with a name of its own, which heads it.
+            C::User1 | C::User2 | C::User3 | C::User4 | C::User5 => self.user_field().map_or("", FieldId::word),
         }
     }
 
-    /// The channel field it shows, which a project may give its own name.
+    /// The channel field or the slot's user field it shows, which a project may give its own name.
     fn field(self) -> Option<FieldId> {
         match self {
             ChannelColumn::Address => Some(FieldId::ChannelAddress),
             ChannelColumn::PlcVariable => Some(FieldId::PlcVariable),
             ChannelColumn::Description => Some(FieldId::ChannelText),
             ChannelColumn::SafeState => Some(FieldId::ChannelSafeState),
-            _ => None,
+            _ => self.user_field(),
         }
     }
 
@@ -667,6 +673,7 @@ fn cell_of(c: ChannelColumn, r: &Row, lang: Language) -> Cell {
         C::Node | C::Location | C::Network | C::NetworkAddress | C::Slot | C::SlotTag | C::PlcType | C::Manufacturer | C::ManufacturerPartNo => {
             Cell::default()
         }
+        C::User1 | C::User2 | C::User3 | C::User4 | C::User5 => Cell::default(),
     }
 }
 
@@ -709,6 +716,7 @@ impl ListRows for ChannelColumn {
             C::PlcType => Cell::ok(r.row.ty.clone()),
             C::Manufacturer => own(&r.manufacturer),
             C::ManufacturerPartNo => own(&r.manufacturer_part_no),
+            C::User1 | C::User2 | C::User3 | C::User4 | C::User5 => crate::reports::kept::user_cell(self.user_field(), &r.row.user),
             _ => cell_of(self, &r.row, Language::of(x.doc)),
         }
     }
@@ -797,6 +805,7 @@ impl ListRows for ChannelColumn {
             C::Node | C::SlotTag | C::Location | C::State | C::TestPulse | C::TerminalsFrom => 26.0,
             C::Network | C::NetworkAddress | C::Manufacturer => 36.0,
             C::ManufacturerPartNo => 50.0,
+            C::User1 | C::User2 | C::User3 | C::User4 | C::User5 => crate::reports::kept::USER_W,
         })
     }
 
