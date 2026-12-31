@@ -2,6 +2,8 @@
 
 use std::collections::BTreeSet;
 
+use ecad_model::objects::behaviour::Springs;
+
 use super::super::model::{Breaker, Device, Figures, Hand, Kind, Load, Moves, Point, Rated, Shows, Supply, Volts, Way};
 use super::super::solve::{CLEAR_VOLTS, Solution};
 use super::coils::{CoilPart, ReleasePart};
@@ -33,6 +35,7 @@ pub(super) enum Standing {
     /// A switch that turns.
     Turns {
         positions: u32,
+        springs: Springs,
         at: u32,
     },
     Sensor(SensorPart),
@@ -107,7 +110,9 @@ impl Standing {
             Some(Kind::Passthrough) => Standing::Joined,
             Some(Kind::Disconnect) => Standing::Switch { on: true },
             Some(Kind::Hand(Hand::SpringsBack | Hand::Stays) | Kind::Sensor) => Standing::Switch { on: false },
-            Some(Kind::Hand(Hand::Turns { positions })) => Standing::Turns { positions: *positions, at: 0 },
+            Some(Kind::Hand(Hand::Turns { positions, springs })) => {
+                Standing::Turns { positions: *positions, springs: springs.clone(), at: springs.rests_in() }
+            }
             Some(Kind::FedSensor(feed)) => Standing::Sensor(SensorPart { feed: FeedPart::new(Some(*feed), marked), on: false }),
             Some(Kind::Transmitter(made)) => Standing::Transmitter(TransmitterPart::new(made, marked)),
             Some(Kind::Breaker(made)) => Standing::Breaker(BreakerPart {

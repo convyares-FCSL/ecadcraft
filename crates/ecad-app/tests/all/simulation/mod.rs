@@ -15,6 +15,7 @@ mod plc_opcua;
 mod pulses;
 mod script;
 mod slider;
+mod springs;
 mod stage;
 mod steps_in_manage;
 mod tiles;

@@ -1063,7 +1063,8 @@ What a field above holds, where that is more than one word or number.
 | Where a terminal is on its device's front | `Seat` | `edge` (Top, Bottom, Left or Right), `row` (inwards from the edge), `place` (from the left, or from the top) |
 | One function, as a part or a device says it | `SaidFunction` | `kind`, `figures` |
 | A contact or pole of a function | `FunctionWay` | `pole`, `points`, `power` (a main pole), `moves` (when it moves), `closed_in` (the positions a switch that turns has it closed in) |
-| The figures of a function | `Figures` | `voltage`, `gives`, `amps`, `watts`, `rated_amps`, `dial_amps` (what it is set to), `curve`, `positions`, `timing`, `time_ms`, `resets`, `signal`, `range`, `speed_percent`, `up_ms`, `down_ms` |
+| The figures of a function | `Figures` | `voltage`, `gives`, `amps`, `watts`, `rated_amps`, `dial_amps` (what it is set to), `curve`, `positions`, `springs` (from which it goes back by itself), `timing`, `time_ms`, `resets`, `signal`, `range`, `speed_percent`, `up_ms`, `down_ms` |
+| A position that a selector goes back from by itself | `Spring` | `from`, `to` (one it stays in) |
 | A state of a symbol | `SymbolState` | `key`, `name`, `when`, `function` (blank: what the device is itself) |
 | A shape of a symbol that some states hide | `Graphic` | `graphic`, `hidden_in` |
 | A shape that is drawn in some states alone | `OnlyIn` | `states`, `graphic` |

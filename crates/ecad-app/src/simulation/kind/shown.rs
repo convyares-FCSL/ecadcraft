@@ -2,6 +2,7 @@
 
 use ecad_electrical::symbols::graphics::bounds;
 use ecad_engine::simulation::given::{Asked, Contact, Stands, contacts, stands_of};
+use ecad_model::objects::behaviour::Springs;
 use ecad_model::{Definition, Pt};
 use ecad_simulation::setup::kinds::GivenKind;
 use ecad_text_macros::tr;
@@ -25,8 +26,9 @@ const CLOSE: f32 = 32.0;
 /// The dashes of a contact that is open.
 const DASH: [f32; 2] = [3.0, 4.0];
 
-/// Draws the symbol, and what works its contacts: `at` is how it stands, by its place in [`stands_of`].
-pub(super) fn show(ui: &mut egui::Ui, asked: &Asked, form: &GivenKind, at: &mut usize) {
+/// Draws the symbol, and what works its contacts: `at` is how it stands, by its place in [`stands_of`]. `under`: how it goes back by itself
+/// where the form does not say it.
+pub(super) fn show(ui: &mut egui::Ui, asked: &Asked, form: &GivenKind, under: Option<&Springs>, at: &mut usize) {
     let all = stands_of(form);
     let stands = all.get(*at).or(all.first()).copied();
     let tried = stands.map(|s| contacts(form, s)).unwrap_or_default();
@@ -42,6 +44,11 @@ pub(super) fn show(ui: &mut egui::Ui, asked: &Asked, form: &GivenKind, at: &mut 
     ui.add_space(space::M);
     prim::heading(ui, tr!("simulation.kind.try"));
     try_it(ui, form, &all, stands, &tried, at);
+    let springs = form.springs.as_ref().or(under);
+    let back = stands.and_then(|s| if let Stands::Position(position) = s { springs?.back_from(position) } else { None });
+    if let Some(back) = back {
+        wrapped(ui, &tr!("simulation.springs.goes_back", back = back.to_string()), s_2());
+    }
 }
 
 fn try_it(ui: &mut egui::Ui, form: &GivenKind, all: &[Stands], stands: Option<Stands>, tried: &[Contact], at: &mut usize) {

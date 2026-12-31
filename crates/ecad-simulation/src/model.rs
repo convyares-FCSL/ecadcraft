@@ -12,7 +12,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
-use ecad_model::objects::behaviour::TimerFunction;
+use ecad_model::objects::behaviour::{Springs, TimerFunction};
 use ecad_model::objects::plc::AnalogSignal;
 use ecad_model::{DeviceId, PotentialId, WireId};
 
@@ -248,14 +248,15 @@ impl Device {
 }
 
 /// How a switch worked by hand behaves when it is let go.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Hand {
     SpringsBack,
     /// Stays until it is worked again: a selector of two positions, an emergency stop.
     Stays,
-    /// Turns through so many positions, and begins in position 0. Its ways are [`Moves::InPositions`].
+    /// Turns through so many positions, and begins in the lowest one it stays in. Its ways are [`Moves::InPositions`].
     Turns {
         positions: u32,
+        springs: Springs,
     },
 }
 

@@ -179,6 +179,8 @@ pub(super) enum Worked {
     Stays,
     Turns {
         positions: u32,
+        /// It goes back from some of them when it is let go.
+        springs: bool,
     },
     /// A disconnect, or a breaker that opens its own poles.
     Switched {
@@ -206,7 +208,7 @@ pub(super) fn worked(device: &Device) -> Worked {
     match &device.kind {
         Some(Kind::Hand(Hand::SpringsBack)) => Worked::SpringsBack,
         Some(Kind::Hand(Hand::Stays)) => Worked::Stays,
-        Some(Kind::Hand(Hand::Turns { positions })) => Worked::Turns { positions: *positions },
+        Some(Kind::Hand(Hand::Turns { positions, springs })) => Worked::Turns { positions: *positions, springs: !springs.back().is_empty() },
         Some(Kind::Disconnect) => Worked::Switched { trips: false },
         Some(Kind::Breaker(_)) if device.ways.iter().any(|w| w.moves == Moves::WithDevice) => Worked::Switched { trips: true },
         Some(Kind::Breaker(_)) => Worked::TripsOnly,
@@ -230,10 +232,10 @@ fn on_part(action: Action, device: Part, run: &Run) -> Option<Planned> {
         Action::Off => put(is, device, false),
         Action::Press | Action::LetGo if matches!(is, Worked::Sensed { .. }) => put(is, device, action == Action::Press),
         Action::Press => act(by_hand, Act::Press(device)),
-        Action::LetGo => act(by_hand, Act::LetGo(device)),
+        Action::LetGo => act(by_hand || matches!(is, Worked::Turns { springs: true, .. }), Act::LetGo(device)),
         Action::Trip => act(matches!(is, Worked::Switched { trips: true } | Worked::TripsOnly | Worked::Drive), Act::Trip(device)),
         Action::Reset => act(matches!(is, Worked::Switched { trips: true } | Worked::TripsOnly | Worked::Drive), Act::Reset(device)),
-        Action::Turn { to } => act(matches!(is, Worked::Turns { positions } if to < positions), Act::Turn { device, position: to }),
+        Action::Turn { to } => act(matches!(is, Worked::Turns { positions, .. } if to < positions), Act::Turn { device, position: to }),
         Action::Lose | Action::GiveBack if is == Worked::Supply => source(action, Source::Supply(device)).map(Planned::Act),
         Action::Fail { fault } => {
             let fits = match fault {

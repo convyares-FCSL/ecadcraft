@@ -501,7 +501,7 @@ impl Run {
                 }
             }
             Act::Turn { device, position } => {
-                let Standing::Turns { positions, at } = self.part(device)?.1 else { return Err(Refused::NotThisKind) };
+                let Standing::Turns { positions, at, .. } = self.part(device)?.1 else { return Err(Refused::NotThisKind) };
                 if position >= *positions {
                     return Err(Refused::NoSuchPosition);
                 }
@@ -619,7 +619,15 @@ impl Run {
     }
 
     fn press(&mut self, device: Part, down: bool) -> Result<(), Refused> {
-        let (Kind::Hand(hand), Standing::Switch { on }) = self.part(device)? else { return Err(Refused::NotThisKind) };
+        let (hand, on) = match self.part(device)? {
+            (Kind::Hand(hand), Standing::Switch { on }) => (hand, on),
+            // Let go it goes back, and one that stays where it is stays.
+            (_, Standing::Turns { springs, at, .. }) if !down && !springs.back().is_empty() => {
+                *at = springs.back_from(*at).unwrap_or(*at);
+                return Ok(());
+            }
+            _ => return Err(Refused::NotThisKind),
+        };
         match hand {
             Hand::SpringsBack => *on = down,
             Hand::Stays => *on ^= down,

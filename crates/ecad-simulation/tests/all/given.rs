@@ -118,6 +118,9 @@ fn one_of_each() -> Vec<(&'static [&'static str], Value)> {
         json!({"is": "button", "ways": no}),
         json!({"is": "switch", "ways": no}),
         json!({"is": "selector", "positions": 3, "ways": [{"pole": "no", "points": ["1", "2"], "closed_in": [1, 2]}]}),
+        json!({"is": "selector", "positions": 3, "springs": "all_stay", "ways": [{"pole": "no", "points": ["1", "2"], "closed_in": [1, 2]}]}),
+        json!({"is": "selector", "positions": 3, "springs": [{"from": 0, "to": 1}, {"from": 2, "to": 1}],
+            "ways": [{"pole": "no", "points": ["1", "2"], "closed_in": [1, 2]}]}),
         json!({"is": "sensor", "ways": no}),
         json!({"is": "switched_sensor", "supply": ["1", "2"], "ways": [{"pole": "no", "points": ["1", "3"]}], "voltage": "24 V DC", "amps": 0.02}),
         json!({"is": "transmitter", "supply": ["1", "2"], "output": ["3", "2"], "signal": "0..10 V", "range": "0..16 bar"}),
@@ -349,4 +352,64 @@ fn a_proposal_runs_with_its_reset_from_the_wires() {
     let mut t = Tried::of(&s.doc, &setup.to_json().unwrap());
     t.push(s.reset);
     assert_eq!(t.state(s.contactors[1]), State::PulledIn);
+}
+
+/// A selector of three positions as a kind of the box, with what is said of its springs.
+fn sprung(of: Value, springs: Option<Value>) -> Value {
+    let mut kind = json!({"is": "selector", "positions": 3, "ways": [{"pole": "no", "points": ["1", "2"], "closed_in": [2]}]});
+    let form = kind.as_object_mut().unwrap();
+    form.extend(of.as_object().unwrap().clone());
+    form.extend(springs.map(|springs| ("springs".to_string(), springs)));
+    kind
+}
+
+#[test]
+fn springs_that_cannot_be_are_refused() {
+    for (springs, fits) in [
+        (json!([{"from": 2, "to": 1}]), true),
+        (json!([{"from": 0, "to": 1}, {"from": 2, "to": 1}]), true),
+        (json!("all_stay"), true),
+        (json!([]), false),
+        (json!([{"from": 3, "to": 1}]), false),
+        (json!([{"from": 2, "to": 3}]), false),
+        (json!([{"from": 2, "to": 1}, {"from": 2, "to": 0}]), false),
+        (json!([{"from": 2, "to": 2}]), false),
+        (json!([{"from": 2, "to": 1}, {"from": 1, "to": 0}]), false),
+        (json!([{"from": 2}]), false),
+        (json!("stays"), false),
+        (Value::Null, false),
+    ] {
+        let setup = Setup::from_json(&json!({"kinds": [sprung(json!({"symbol": "box"}), Some(springs.clone()))]}).to_string());
+        assert_eq!(setup.is_ok(), fits, "{springs}: {setup:?}");
+    }
+    let button = json!({"kinds": [{"symbol": "box", "is": "button", "springs": "all_stay", "ways": [{"pole": "no", "points": ["1", "2"]}]}]});
+    assert!(Setup::from_json(&button.to_string()).is_err(), "only what turns has them");
+}
+
+/// Not said, it is as the symbol says; that every position stays is said, and holds over a symbol that springs.
+#[test]
+fn a_device_can_say_that_nothing_springs_over_a_symbol_that_does() {
+    let (mut doc, [one, two]) = boxes(&["1", "2"]);
+    let back = json!([{"from": 2, "to": 0}]);
+    super::stored::store(&mut doc, &json!({"kinds": [sprung(json!({"symbol": "box"}), Some(back))]}).to_string());
+    let goes_back = |doc: &Document, setup: Value, c: DeviceId| {
+        let mut t = Tried::of(doc, &setup.to_string());
+        t.act(|device| Act::Turn { device, position: 2 }, c);
+        let part = t.part(c);
+        t.run.act(Act::LetGo(part)).is_ok() && t.state(c) == State::At { position: 0 }
+    };
+    assert!([one, two].iter().all(|c| goes_back(&doc, json!({}), *c)));
+    let name = Tried::of(&doc, "{}").name(one);
+    let given = |springs: Option<Value>| json!({"kinds": [sprung(json!({"device": name}), springs)]});
+    assert!(goes_back(&doc, given(None), one), "it says nothing of springs");
+    assert!(!goes_back(&doc, given(Some(json!("all_stay"))), one));
+    assert!(goes_back(&doc, given(Some(json!("all_stay"))), two), "it holds for that device alone");
+    // The same stored with the device, where it says that and nothing else.
+    let mut stays = Document::clone(&doc);
+    stays.edit_parts(|p| {
+        let said = r#"{"main": {"figures": {"springs": "all_stay"}}}"#;
+        p.devices.get_mut(&one).unwrap().behaviour = Some(Box::new(serde_json::from_str(said).unwrap()));
+    });
+    assert_eq!([one, two].map(|c| goes_back(&stays, json!({}), c)), [false, true]);
+    assert!(!goes_back(&stays, given(None), one), "what the device says comes before its symbol here too");
 }

@@ -162,7 +162,7 @@ pub fn show(ui: &mut egui::Ui, ed: &mut Editor, writable: bool) -> Vec<Act> {
                     }
                     labels.push(tr!("title_blocks.inspector.project_field").to_string());
                     let options: Vec<&str> = labels.iter().map(String::as_str).collect();
-                    let current = format!("{} ▸ {}", capital(bind::chip(b)), bind::name(b));
+                    let current = format!("{} ▸ {}", crate::text::capital(bind::chip(b)), bind::name(b));
                     let mut i = binds.iter().position(|x| *x == b.text()).unwrap_or(usize::MAX);
                     let r = ecad_widgets::control::Select::new(&mut i, &options, tr!("settings.project.filled_from"))
                         .author_id(SOURCE)
@@ -494,11 +494,6 @@ fn limit(text: &mut String, max: usize) {
     if text.chars().count() > max {
         *text = text.chars().take(max).collect();
     }
-}
-
-fn capital(w: &str) -> String {
-    let mut c = w.chars();
-    c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
 }
 
 /// A length box named `name` (words) with the stable id `id`, in the project's `unit`; what it changes is millimetres. Typed

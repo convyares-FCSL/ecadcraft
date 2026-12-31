@@ -12,7 +12,7 @@
 use std::collections::BTreeMap;
 
 use ecad_model::geometry::units::Amps;
-use ecad_model::objects::behaviour::Figures;
+use ecad_model::objects::behaviour::{Figures, Springs};
 use ecad_model::objects::devices::Breaker as Rating;
 
 use super::super::super::held::Held;
@@ -120,11 +120,15 @@ impl<'s> Drawn<'s, '_> {
         if matches!(self.is, DeviceType::PlcSlot(_) | DeviceType::PlcNode(_)) {
             return Err(vec![Wrong::IsSlot(self.name())]);
         }
+        let mut kind = kind.clone();
+        if kind.is == FunctionKind::Selector && kind.springs.is_none() {
+            kind.springs = self.springs();
+        }
         let wrong = kind.wrong();
         if !wrong.is_empty() {
             return Err(wrong);
         }
-        self.made_of(kind, &self.points_called(kind)?, false)
+        self.made_of(&kind, &self.points_called(&kind)?, false)
     }
 
     /// The kind that its symbol says, with what the device and its main part say over it. `None`: none of them says one that the
@@ -168,6 +172,12 @@ impl<'s> Drawn<'s, '_> {
             wrong.push(Wrong::NoPoint { device: self.name(), point: label.clone() });
         }
         Some(if wrong.is_empty() { self.made_of(&form, &at, true) } else { Err(wrong) })
+    }
+
+    /// What the device, its part or its symbol says of how it goes back.
+    fn springs(&self) -> Option<Springs> {
+        let of_symbol = || self.symbols.iter().find_map(|s| s.says?.behaviour.main.figures.springs.clone());
+        self.said.main.figures.springs.clone().or_else(of_symbol)
     }
 
     /// Puts what is typed as the rating of the device over `figures`, and that of its symbol under them.
@@ -284,6 +294,7 @@ impl<'s> Drawn<'s, '_> {
 
     fn given_ways(&self, kind: &GivenKind, at: &At) -> Vec<Way> {
         let mut out = Vec::new();
+        let rests_in = kind.springs.as_ref().map(Springs::rests_in).unwrap_or_default();
         for GivenWay { pole, points, power, moves: said, closed_in } in &kind.ways {
             let end = |i: usize| self.source.at(*at.get(points.get(i)?.trim())?);
             let turns = kind.is == FunctionKind::Selector;
@@ -292,7 +303,7 @@ impl<'s> Drawn<'s, '_> {
             let mut add = |ends: [Option<Point>; 2], closed_at_rest: bool, positions: Positions| {
                 let [Some(a), Some(b)] = ends else { return };
                 let moves = if turns { Moves::InPositions(positions) } else { moves(*said) };
-                let closed_at_rest = if turns { positions.has(0) } else { closed_at_rest || moves == Moves::Never };
+                let closed_at_rest = if turns { positions.has(rests_in) } else { closed_at_rest || moves == Moves::Never };
                 out.push(Way { ends: [a, b], closed_at_rest, moves, power: *power });
             };
             match pole {
@@ -398,7 +409,9 @@ impl<'s> Drawn<'s, '_> {
             FunctionKind::ResidualCurrentDevice => Some(Kind::Breaker(Breaker { rated: None, at_once: None, residual: true, by_hand: true })),
             FunctionKind::Button => Some(Kind::Hand(Hand::SpringsBack)),
             FunctionKind::Switch => Some(Kind::Hand(Hand::Stays)),
-            FunctionKind::Selector => Some(Kind::Hand(Hand::Turns { positions: kind.positions? })),
+            FunctionKind::Selector => {
+                Some(Kind::Hand(Hand::Turns { positions: kind.positions?, springs: kind.springs.clone().unwrap_or(Springs::AllStay) }))
+            }
             FunctionKind::Sensor => Some(Kind::Sensor),
             FunctionKind::SwitchedSensor => Some(Kind::FedSensor(feed(unknown)?)),
             FunctionKind::Transmitter => {

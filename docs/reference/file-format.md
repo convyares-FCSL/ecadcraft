@@ -18,7 +18,7 @@ A file records four numbers. Each is independent of the others and of the produc
 | --- | --- | --- | --- |
 | Container version | `meta.container_version` | `2` (`ecad_file::schema::CONTAINER_VERSION`) | refused: the file does not open |
 | Codec | `meta.codec` | `"bin/1"` (`ecad_file::schema::CODEC`) | refused |
-| Record version | `meta.schema_version` | `19` (`ecad_file::SCHEMA_VERSION`, in `ecad-file/src/record.rs`) | refused, in one sentence: "it was saved by an older ECAD in file version 18, and this ECAD opens only file version 19" (or "a newer ECAD") |
+| Record version | `meta.schema_version` | `20` (`ecad_file::SCHEMA_VERSION`, in `ecad-file/src/record.rs`) | refused, in one sentence: "it was saved by an older ECAD in file version 19, and this ECAD opens only file version 20" (or "a newer ECAD") |
 | Op version | `v` in every op | `1` (`ecad_file::records::OP_VERSION`) | the record is refused (`OpVersion`) |
 
 The **record version** says what record contents mean. It moves once per release: the first change to the format after
@@ -880,9 +880,10 @@ Each field is left out while empty.
   - `ways` are its contacts and poles: `{"pole": "no", "points": ["13", "14"], "power", "moves", "closed_in"}`. A change-over names the
     common, the closed side and the open side. `power` is `true` on a main pole; `moves` is left out at `with_device`, else `never`, `on_trip`
     or `after_its_time`; `closed_in` are the positions of a selector it is closed in, from 0.
-  - `figures` are `voltage`, `gives`, `amps`, `watts`, `rated_amps`, `dial_amps`, `curve`, `positions`, `timing`, `time_ms`, `resets`,
+  - `figures` are `voltage`, `gives`, `amps`, `watts`, `rated_amps`, `dial_amps`, `curve`, `positions`, `springs`, `timing`, `time_ms`, `resets`,
     `signal`, `range`, `speed_percent`, `up_ms` and `down_ms`, each left out while it is not said. One that the definition's own
-    `device_type` has a field for is refused here.
+    `device_type` has a field for is refused here. `springs` is how a selector goes back by itself: `[{"from": 2, "to": 1}]`, or `"all_stay"`
+    where it stays in every position. Left out, nobody has said it.
 - A device's `behaviour`, and a part line's, is the same with `kind` and `figures` alone.
 - A definition's graphic is its shape. One that is not drawn in some states is `{"graphic": <shape>, "hidden_in": ["<state key>"]}`.
 - A definition's `states` (left out while empty) are `{"list": [{"key", "name", "when", "function"}], "only_in": [{"states", "graphic"}]}`. `when` is

@@ -81,9 +81,7 @@ pub(crate) fn date_words(d: NaiveDate) -> String {
 
 /// The words of a month's heading.
 pub(crate) fn month_words((year, month): Month) -> String {
-    let words = tr!("history.day.month", month = month_name(month).to_string(), year = year.to_string());
-    let mut letters = words.chars();
-    letters.next().map_or_else(String::new, |first| first.to_uppercase().chain(letters).collect())
+    crate::text::capital(&tr!("history.day.month", month = month_name(month).to_string(), year = year.to_string()))
 }
 
 fn month_name(month: u32) -> &'static str {

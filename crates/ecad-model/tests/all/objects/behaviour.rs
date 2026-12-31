@@ -1,7 +1,7 @@
 //! What a symbol, a part and a device say of what a device does: once each, and states that can be told apart.
 
 use ecad_model::geometry::units::{Amps, Current, RatedVoltage, Volts};
-use ecad_model::objects::behaviour::{Behaviour, Figures, Function, FunctionKind, Said, SaidFunction, SymbolStates};
+use ecad_model::objects::behaviour::{Behaviour, Figures, Function, FunctionKind, Said, SaidFunction, Springs, SymbolStates};
 use ecad_model::objects::devices::{Breaker, Load, Operator, Protection, Sensor, Switching, TripCurve};
 use ecad_model::objects::devices::{PowerSupply, Psu};
 use ecad_model::objects::plc::{AnalogSignal, Signal};
@@ -86,4 +86,27 @@ fn no_two_states_of_one_function_hold_at_once() {
     }
     let shown = SymbolStates::default().problem(&[Graphic { hidden_in: vec!["on".parse().unwrap()], ..line(0.0) }], &behaviour);
     assert!(shown.is_some(), "hidden in a state the symbol does not have");
+}
+
+/// Not said, every position stays, and a list of those that go back are three values, in the type and in the file.
+#[test]
+fn a_selector_says_that_nothing_springs_or_nothing_of_it() {
+    let read = |text: &str| serde_json::from_str::<Figures>(text);
+    let not_said = read(r#"{"positions": 3}"#).unwrap();
+    let stays = read(r#"{"springs": "all_stay"}"#).unwrap();
+    let back = read(r#"{"springs": [{"from": 0, "to": 1}, {"from": 2, "to": 1}]}"#).unwrap();
+    assert_eq!((not_said.springs.clone(), stays.springs.clone()), (None, Some(Springs::AllStay)));
+    for figures in [&not_said, &stays, &back] {
+        assert_eq!(&read(&serde_json::to_string(figures).unwrap()).unwrap(), figures);
+        assert_eq!(figures.problem(), None);
+    }
+    assert_eq!(serde_json::to_string(&stays).unwrap(), r#"{"springs":"all_stay"}"#);
+    // Over a symbol that springs: what says nothing leaves it, and what says that it stays does not.
+    assert_eq!((not_said.over(&back).springs, stays.over(&back).springs), (back.springs.clone(), stays.springs.clone()));
+    let springs = back.springs.unwrap();
+    assert_eq!(([0, 1, 2].map(|p| springs.back_from(p)), springs.rests_in()), ([Some(1), None, Some(1)], 1));
+    for wrong in [r#"[]"#, r#"[{"from": 1, "to": 1}]"#, r#"[{"from": 3, "to": 1}]"#, r#"[{"from": 0, "to": 1}, {"from": 1, "to": 2}]"#] {
+        assert!(read(&format!(r#"{{"positions": 3, "springs": {wrong}}}"#)).unwrap().problem().is_some(), "{wrong}");
+    }
+    assert!(read(r#"{"springs": "stays"}"#).is_err());
 }

@@ -487,8 +487,8 @@ A control circuit proved before anyone builds it. Does the emergency stop drop b
 right input? It runs on the page itself, and changes nothing in the project. It starts from the written page of kinds (SIM-1) and from
 symbols that say how they work (SIM-9).
 
-**Built already:** the workspace with its page, cards, graph, tests and results ([Simulation](user/simulation.md)). **Left:** a
-selector with a spring (SIM-25). The kind of a symbol set in the symbol builder comes with the libraries (SIM-2, in 0.5.0).
+**Built already:** the workspace with its page, cards, graph, tests and results ([Simulation](user/simulation.md)). The kind of a
+symbol set in the symbol builder comes with the libraries (SIM-2, in 0.5.0).
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
@@ -507,7 +507,7 @@ selector with a spring (SIM-25). The kind of a symbol set in the symbol builder 
 | SIM-22 W | **Quick on the largest projects:** a relay that moves works out only the part of the circuit it can reach, and the bar shows when the simulation runs slower than the speed picked | Built ([how](user/simulation.md#when-the-computer-cant-keep-up)): the circuit is cut at its rails, and a part in which nothing moved is kept | Review of the simulation |
 | SIM-23 W | **A test that runs the circuit:** each device in turn is opened in random circuits, and what is still live is compared with what was told; the growth of every pass is counted | Built: each device is opened and each wire cut in circuits made by chance, and what is still live is compared with a plain way of working it out | Review of the simulation |
 | SIM-24 W | **Test pulses in the simulation:** a pulse goes from the point or the PLC channel that gives it to the input that expects it, by its name, as PLC-55 sets it and Checks reads it, and an input that gets another pulse or a plain supply does not go on | Built ([how](user/simulation.md#test-pulses)) | The simulation |
-| SIM-25 | **A selector with a spring** (I-0-II): it goes back from a position by itself, from one side or from both. Stores | A selector stays where it is put | Owner |
+| SIM-25 W | **A selector with a spring** (I-0-II): it goes back from a position by itself, from one side or from both. Stores | Built ([how](user/simulation.md#a-selector-with-a-spring)): held with the mouse or from its list, and in a test turned and let go. The drawn symbol does not show the spring | Owner |
 | SIM-26 W | **The line over the page of a simulation says what matters:** how the simulation stands apart from how the PLC stands, with its address, the names, what is not joined and the button to press, each to be seen at a glance. Design first | Built ([how](user/simulation.md#over-the-page)): the circuit and the PLC each have a tile, and what waits for the person is a row under them | Owner |
 | SIM-27 W | **How much time the graph shows** is chosen by the person | Built ([how](user/simulation.md#the-graph)): picked from a list, typed, or made with the wheel | Owner |
 | SIM-28 W | **An intake with no name is told.** A supply that comes in without a name, through a contactor or a change-over contact onto the arrow L1, leaves L1 live whatever the contact does | Built ([how](user/simulation.md#two-supplies-onto-one-line)) | Review of the simulation |

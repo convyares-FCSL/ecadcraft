@@ -1,9 +1,10 @@
 //! The steps that are offered for a thing.
 
 use ecad_model::Word;
+use ecad_model::objects::behaviour::{Spring, Springs};
 use ecad_simulation::model::{Circuit, Figures, Hand, Kind, Names, Part, Thing};
 use ecad_simulation::run::Run;
-use ecad_simulation::script::{Block, Group, Runner, Script, Wrong, give, steps_for};
+use ecad_simulation::script::{Action, Block, Group, Runner, Script, Step, Wrong, give, steps_for};
 use ecad_simulation::setup::Setup;
 
 use super::engine::control::starter;
@@ -105,11 +106,19 @@ fn the_best_comes_first_and_a_fault_last() {
 fn a_switch_that_turns_has_a_step_for_each_position() {
     let (b, [_, _, _, _, selector, ..]) = machine();
     let circuit = b.run.circuit();
-    assert!(matches!(circuit.devices[selector.0].kind, Some(Kind::Hand(Hand::Turns { positions: 3 }))));
+    assert!(matches!(circuit.devices[selector.0].kind, Some(Kind::Hand(Hand::Turns { positions: 3, .. }))));
     let names = every(circuit);
     let steps = steps_for(&b.run, &names, Thing::Part(selector));
-    let turns = steps.iter().filter(|s| s.to_string().starts_with("turn")).count();
-    assert_eq!(turns, 3, "{steps:?}");
+    let turns = |steps: &[Step]| steps.iter().filter(|s| s.to_string().starts_with("turn")).count();
+    let lets_go = |steps: &[Step]| steps.iter().any(|s| matches!(s, Step::Do { action: Action::LetGo, .. }));
+    assert_eq!((turns(&steps), lets_go(&steps)), (3, false), "{steps:?}");
+
+    // One with a spring can be let go too.
+    let mut circuit = circuit.clone();
+    let springs = Springs::Back(vec![Spring { from: 2, to: 1 }]);
+    circuit.devices[selector.0].kind = Some(Kind::Hand(Hand::Turns { positions: 3, springs }));
+    let steps = steps_for(&Run::new(circuit, Figures::default()), &names, Thing::Part(selector));
+    assert_eq!((turns(&steps), lets_go(&steps)), (3, true), "{steps:?}");
 }
 
 /// Whatever is offered for a thing is a block that fits it too, and each block fits something.

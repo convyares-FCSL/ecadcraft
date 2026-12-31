@@ -160,7 +160,7 @@ It begins with the circuit as drawn, or as its [setup](#how-the-circuit-begins) 
 | `{"do": "press", "what": "-S1"}` | holds a button until `let_go`; a switch that stays goes over to its other position |
 | `{"do": "on", "what": "-Q1"}`, `off` | switches a breaker, a disconnect or a switch that stays; an output of a PLC to 1 or 0; what a sensor senses |
 | `{"do": "trip", "what": "-F1"}`, `reset` | a breaker, a fuse, an overload relay or a drive |
-| `{"do": "turn", "what": "-S3", "to": 2}` | turns a switch to a position, counted from 0 |
+| `{"do": "turn", "what": "-S3", "to": 2}` | turns a switch to a position, counted from 0; one with a spring there is held until `let_go` |
 | `{"do": "cut", "what": "-Q1:2 to -K1:1"}`, `mend` | a wire; `mend` also makes a broken device whole |
 | `{"do": "lose", "what": "L1"}`, `give_back` | a mains or a power supply |
 | `{"do": "fail", "what": "-K1", "fault": "welded"}` | a fault: `welded` or `stuck` contacts, a `jammed` motor or valve, a load `burnt_out`; `under` or `over`: a sensor with a signal or an analogue output gives 3.5 or 22 mA of 4 to 20. `mend` ends it |
@@ -278,7 +278,7 @@ the same.
 | `disconnect`, `residual_current_device`, `button` (springs back), `switch` (stays), `sensor` | `ways` | |
 | `breaker` | `ways` | `rated_amps`, `curve` (`b`, `c`, `d`, `k`, `z`) |
 | `fuse`, `overload_relay` | `ways` | `rated_amps` |
-| `selector` | `positions`, `ways` with `closed_in` | |
+| `selector` | `positions`, `ways` with `closed_in` | `springs` |
 | `switched_sensor` | `supply`, `ways` from its plus (PNP) or its minus (NPN) to its output | `voltage`, `amps` or `watts` |
 | `transmitter` | `signal`, and `supply`, or of a thermometer `points` | `output`, `range`, `voltage`, `amps` or `watts` |
 | `relay`, `pulse_relay` | `coil` | `ways`, `voltage`, `amps` or `watts` |
@@ -294,6 +294,9 @@ the same.
 - **A way** has its `pole`, `no` (open at rest), `nc` (closed) or `co` (a change-over), and its `points`: of a change-over the common, the closed
   side and the open side. `"power": true` is a main pole. `moves` is left out for one that moves with its device, else `on_trip`, `never` (the main
   poles of an overload relay) or `after_its_time`. `closed_in` has the positions of a selector, from 0.
+- **A selector that goes back by itself** has `springs`: `[{"from": 0, "to": 1}, {"from": 2, "to": 1}]`, each `to` a position it stays in. A test
+  holds it with `turn` until `let_go`. `"springs": "all_stay"` says that nothing springs, over a symbol that does; left out, it is as the device, its
+  part or its symbol says. A trial begins in the lowest position that stays.
 - **Ways that are left out** are the contacts drawn with built-in symbols. A figure that is left out is the one typed on the device.
 - **More than one function:** `also` has the further ones of the same device, each a kind with its own points and ways: the lamp in a push button
   (`"also": [{"is": "lamp", "points": ["X1", "X2"]}]`), the release in a motor breaker, the lock of a guard switch, the timer block on a contactor.

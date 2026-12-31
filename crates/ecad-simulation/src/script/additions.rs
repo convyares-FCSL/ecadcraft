@@ -53,7 +53,10 @@ fn actions(thing: Thing, device: Option<&Device>, takes: Option<&Span>) -> (Vec<
         (Thing::Part(_), None) => match device.map_or(Worked::Nothing, worked) {
             Worked::SpringsBack => (vec![Action::Press, Action::LetGo], Vec::new()),
             Worked::Stays | Worked::Sensed { .. } | Worked::Switched { trips: false } => (vec![Action::On, Action::Off], Vec::new()),
-            Worked::Turns { positions } => ((0..positions).map(|to| Action::Turn { to }).collect(), Vec::new()),
+            Worked::Turns { positions, springs } => {
+                let turns = (0..positions).map(|to| Action::Turn { to });
+                (turns.chain(springs.then_some(Action::LetGo)).collect(), Vec::new())
+            }
             Worked::Switched { trips: true } => (vec![Action::On, Action::Off, Action::Trip, Action::Reset], Vec::new()),
             Worked::TripsOnly | Worked::Drive => (vec![Action::Trip, Action::Reset], Vec::new()),
             Worked::Supply => (Vec::new(), vec![Action::Lose, Action::GiveBack]),
