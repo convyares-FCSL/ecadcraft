@@ -212,6 +212,8 @@ impl App {
         self.take_window_picture(ctx);
         if self.files.leaving.is_some() || self.files.after_copy.is_some() {
             self.saving_dialog(ctx);
+        } else if self.files.making.is_some() {
+            self.making_dialog(ctx);
         } else if let Some(h) = &self.files.held {
             self.close_dialog(ctx, h.title.clone());
         } else if self.files.dialog.is_some() {

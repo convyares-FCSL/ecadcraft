@@ -14,6 +14,8 @@ use ecad_app::shell::home::{self, View};
 use ecad_app::shell::host::Host;
 use ecad_app::shell::state::Recent;
 use ecad_engine::cables::views::Settings;
+use ecad_file::binding::Binding;
+use ecad_store::dev::drive::{Drive, Held};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use serde_json::json;
@@ -580,13 +582,195 @@ fn child_use_as_template() {
     let mine = dir.path().join("mine");
     assert_eq!(h.state().shell.home.new.as_ref().unwrap().start, home::StartFrom::Template(mine.join("New job.ecadproj").display().to_string()));
     h.state_mut().shell.home.new.as_mut().unwrap().name = "Third job".into();
+    let open_id = id(&mut h);
     h.state_mut().create_new_project();
-    h.run_steps(4);
+    until_another_is_open(&mut h, &open_id);
     assert!(h.state().notice().is_none(), "{:?}", h.state().notice());
     assert_eq!(doc(&mut h).wires(), last.wires());
     assert!(doc(&mut h).project().info.customer.is_none());
     close(&mut h);
     assert_eq!(names(&mine), ["New job.ecadproj", "Old job.ecadproj", "Third job.ecadproj"]);
+}
+
+/// The background pool with every thread taken until this is dropped: what is asked of it waits.
+struct Busy(Vec<std::sync::mpsc::Sender<()>>, ecad_engine::background::Jobs<()>);
+
+impl Busy {
+    fn all() -> Self {
+        let mut held = Self(Vec::new(), ecad_engine::background::Jobs::default());
+        let (begun, begins) = std::sync::mpsc::channel();
+        let threads = std::thread::available_parallelism().map_or(1, std::num::NonZero::get).saturating_sub(1).max(1);
+        for head in 0..threads as u64 {
+            let (go, wait) = std::sync::mpsc::channel::<()>();
+            let begun = begun.clone();
+            held.0.push(go);
+            held.1.spawn(ecad_engine::background::At { project: ecad_model::ProjectId(0), head }, move || {
+                let _ = begun.send(());
+                let _ = wait.recv();
+            });
+        }
+        (0..threads).for_each(|_| begins.recv_timeout(LONG).unwrap());
+        held
+    }
+}
+
+/// `docs/user/projects.md`, "Use as template": of the project that is open, whose last change is still being written. That project stays
+/// the open one, under its own name and in its own file, until all of it is written; only then the new one is made, from all of it.
+#[test]
+fn a_template_that_is_still_being_written_is_waited_for() {
+    in_child("child_template_still_being_written");
+}
+
+#[test]
+#[ignore = "run by a_template_that_is_still_being_written_is_waited_for in a child process"]
+fn child_template_still_being_written() {
+    let Some((dir, mut h)) = start("ecad-home-held") else { return };
+    let mine = dir.path().join("mine");
+    let drive = Drive::at(&mine);
+    let in_file = |path: &Path| {
+        let file = Binding::open_read_only(&path.display().to_string(), 1, "test").unwrap();
+        (file.project.hex(), file.ledger.document().project().info.customer.clone(), file.ledger.document().routes().len())
+    };
+    for (inline, name) in [(true, "Waited for"), (false, "Beside the window")] {
+        h.state_mut().builds_inline = inline;
+        let path = project(&dir, &format!("Old for {name}"));
+        let new = mine.join(format!("{name}.ecadproj"));
+        open(&mut h, &path);
+        h.state_mut().cad.run("projectprops", json!({"customer": "Old customer"})).unwrap();
+        h.state_mut().write_rest().unwrap();
+        let old_id = id(&mut h);
+
+        let hold = drive.hold(Held::DatabaseFlushes);
+        wire(&mut h, 200.0).unwrap();
+        press(&mut h, ecad_app::shell::title_bar::FILE_MENU);
+        press(&mut h, "Use as template");
+        h.state_mut().shell.home.new.as_mut().unwrap().name = name.into();
+        h.state_mut().create_new_project();
+        h.run_steps(20);
+        // However many frames pass, what is open is the old project, with its customer.
+        assert_eq!(id(&mut h), old_id, "{name}");
+        assert_eq!(h.state_mut().status().unwrap().file.path.map(PathBuf::from), Some(path.clone()));
+        assert_eq!(doc(&mut h).project().info.customer.as_deref(), Some("Old customer"));
+        assert!(!new.exists() && h.state().notice().is_none(), "{:?}", h.state().notice());
+        // Drawn while it waits.
+        wire(&mut h, 210.0).unwrap();
+        let last = doc(&mut h);
+        drop(hold);
+
+        let made = until_another_is_open(&mut h, &old_id);
+        assert_eq!((made.project().info.customer.as_ref(), made.wires()), (None, last.wires()), "{name}");
+        let new_id = id(&mut h);
+        h.state_mut().write_rest().unwrap();
+        assert_eq!(h.state_mut().status().unwrap().file.path.map(PathBuf::from), Some(new.clone()));
+        close(&mut h);
+        assert_eq!(in_file(&new), (new_id, None, last.routes().len()), "{name}");
+        assert_eq!(
+            in_file(&path),
+            (old_id, Some(ecad_model::naming::text::Text::<200>::new("Old customer").unwrap()), last.routes().len()),
+            "{name}"
+        );
+        let says = |path: &Path| std::fs::read(path).unwrap().windows(12).any(|w| w == b"Old customer");
+        assert_eq!((says(&path), says(&new)), (true, false), "{name}: nothing of the customer is left in the new file");
+    }
+}
+
+/// The project open once it is another than `id`: the one before closes first, which waits for its file.
+fn until_another_is_open(h: &mut H, old: &str) -> ecad_model::Document {
+    let end = std::time::Instant::now() + LONG;
+    while !h.state().project_open() || id(h) == old {
+        assert!(std::time::Instant::now() < end && h.state().notice().is_none(), "{:?}", h.state().notice());
+        std::thread::sleep(Duration::from_millis(5));
+        h.run_steps(1);
+    }
+    h.run_steps(4);
+    doc(h)
+}
+
+/// `docs/user/projects.md`, "Use as template": a project is made beside the window, which says what it does and lets you stop it; stopped
+/// or not made, what was typed in New project is still there.
+#[test]
+fn a_project_is_made_from_a_template_beside_the_window() {
+    in_child("child_made_beside_the_window");
+}
+
+#[test]
+#[ignore = "run by a_project_is_made_from_a_template_beside_the_window in a child process"]
+fn child_made_beside_the_window() {
+    use ecad_app::shell::making;
+    let Some((dir, h)) = start("ecad-home-making") else { return };
+    drop(h);
+    let (mut h, deltas) = window(1920.0, 1080.0);
+    h.state_mut().builds_inline = false;
+    let old = project(&dir, "Old job");
+    let bad = dir.path().join("mine").join("Bad job.ecadproj");
+    std::fs::write(&bad, b"not a project").unwrap();
+    let mine = dir.path().join("mine");
+    let ask = |h: &mut H, from: &Path| {
+        h.state_mut().ask_new_project();
+        let d = h.state_mut().shell.home.new.as_mut().unwrap();
+        d.name = "New job".into();
+        d.start = home::StartFrom::Template(from.display().to_string());
+        d.facts.customer = "New customer".into();
+        h.run_steps(3);
+    };
+    let still_there = |h: &H| {
+        let d = h.state().shell.home.new.as_ref().expect("New project is open again");
+        assert_eq!((d.name.as_str(), d.facts.customer.as_str()), ("New job", "New customer"));
+        assert!(!h.state().project_open());
+    };
+
+    // Stopped: nothing comes of it, also once the other project was read.
+    ask(&mut h, &old);
+    let held = Busy::all();
+    press(&mut h, "Create");
+    h.run_steps(3);
+    assert!(h.query_all_by_label_contains("1 of 3: reading Old job").count() > 0 && !h.state().project_open());
+    take(&mut h, &deltas, "making");
+    press(&mut h, making::CANCEL);
+    still_there(&h);
+    drop(held);
+    std::thread::sleep(Duration::from_millis(300));
+    h.run_steps(4);
+    still_there(&h);
+    assert_eq!(names(&mine), ["Bad job.ecadproj", "Old job.ecadproj"]);
+
+    // Asked again as it stands, it is made, and its file after it.
+    press(&mut h, "Create");
+    let end = std::time::Instant::now() + LONG;
+    while !(h.state().project_open() && mine.join("New job.ecadproj").exists() && h.query_by_id("ecad.saving.cancel").is_none()) {
+        assert!(std::time::Instant::now() < end && h.state().notice().is_none(), "{:?}", h.state().notice());
+        std::thread::sleep(Duration::from_millis(5));
+        h.run_steps(1);
+    }
+    let made = doc(&mut h);
+    assert_eq!(made.project().info.customer.as_deref(), Some("New customer"));
+    assert!(made.devices().len() > 3 && h.state().shell.home.new.is_none());
+    h.state_mut().write_rest().unwrap();
+    assert_eq!(h.state_mut().status().unwrap().file.path.map(PathBuf::from), Some(mine.join("New job.ecadproj")));
+    close(&mut h);
+
+    // One that cannot be read, beside the window and waited for.
+    for inline in [false, true] {
+        h.state_mut().builds_inline = inline;
+        ask(&mut h, &bad);
+        press(&mut h, "Create");
+        let end = std::time::Instant::now() + LONG;
+        while h.state().notice().is_none() {
+            assert!(std::time::Instant::now() < end && !h.state().project_open());
+            std::thread::sleep(Duration::from_millis(5));
+            h.run_steps(1);
+        }
+        h.run_steps(2);
+        still_there(&h);
+        if !inline {
+            take(&mut h, &deltas, "not-made");
+        }
+        press(&mut h, "OK");
+        still_there(&h);
+        h.state_mut().shell.home.new = None;
+        h.run_steps(2);
+    }
+    assert_eq!(names(&mine), ["Bad job.ecadproj", "New job.ecadproj", "Old job.ecadproj"]);
 }
 
 /// New project offers an empty project, each sample and a project of one's own; Create waits until that one is chosen.

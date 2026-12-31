@@ -649,7 +649,7 @@ impl ProjectProps {
 
     /// The letter of each symbol.
     fn prefix_rows(&mut self, ui: &mut egui::Ui) {
-        egui::Grid::new("ecad.projectsettings.prefixes").num_columns(4).spacing([space::S, 0.0]).show(ui, |ui| {
+        egui::Grid::new("ecad.projectsettings.prefixes").num_columns(5).spacing([space::S, 0.0]).show(ui, |ui| {
             for (i, (k, v)) in self.prefixes.iter_mut().enumerate() {
                 let name = prefix_name(k);
                 let name = name.as_str();
@@ -661,6 +661,9 @@ impl ProjectProps {
                 TextEntry::new(v, name).author_id(&format!("ecad.projectsettings.prefix.{k}")).width(SHORT_W).show(ui);
                 if i % 2 == 1 {
                     ui.end_row();
+                } else {
+                    // Room between the two halves of the table.
+                    ui.allocate_space(egui::Vec2::ZERO);
                 }
             }
         });
@@ -670,7 +673,7 @@ impl ProjectProps {
     fn letter_rows(&mut self, ui: &mut egui::Ui) {
         let typed = self.prefixes.iter().filter_map(|(_, p)| ecad_model::naming::prefix::TagPrefix::typed(p)).map(|p| p.to_string());
         let shown: std::collections::BTreeSet<String> = typed.chain(self.letters_orig.keys().cloned()).collect();
-        egui::Grid::new("ecad.projectsettings.letters").num_columns(4).spacing([space::S, 0.0]).show(ui, |ui| {
+        egui::Grid::new("ecad.projectsettings.letters").num_columns(5).spacing([space::S, 0.0]).show(ui, |ui| {
             for (i, letter) in shown.into_iter().enumerate() {
                 let name = tr!("settings.sheets.letter_stands_for", letter = letter.clone());
                 ui.allocate_ui(egui::vec2(SHORT_W, size::CONTROL), |ui| prim::body(ui, &letter, true));
@@ -678,6 +681,9 @@ impl ProjectProps {
                 TextEntry::new(self.letters.entry(letter).or_default(), &name).author_id(&id).width(LETTER_WORDS_W).show(ui);
                 if i % 2 == 1 {
                     ui.end_row();
+                } else {
+                    // Room between the two halves of the table.
+                    ui.allocate_space(egui::Vec2::ZERO);
                 }
             }
         });

@@ -11,7 +11,8 @@
 //!   have. So after a crash the changes come back with whichever file is opened, the new one if it was there already. Without a
 //!   settings folder it stays beside the old file.
 //! - **A copy that fails** changes nothing: the project stays in its file with every change, and the next write goes there.
-//! - **A new project's file is made in the same way**: at once ([`Project::make_file`]), or at its first change
+//! - **A new project's file is made in the same way**: at once ([`Project::make_file`]), beside the drawing for one made from a
+//!   template ([`Project::start_file`]), or at its first change
 //!   ([`Project::file_at_first_change`]). It takes a name no file has, with a number where need be. Until it is there the journal in the
 //!   settings folder has the changes; one that cannot be made is said once and tried again, as a write that failed.
 //! - **One at a time.** What must have the file waits for the copy ([`Project::settle_write`]).
@@ -72,7 +73,7 @@ pub struct NewFile {
 enum For {
     /// Save As: the file named, in place of one there.
     SaveAs,
-    /// A new project's file, waited for.
+    /// A new project's file.
     New,
     /// A new project's file at its first change.
     FirstChange,
@@ -129,8 +130,21 @@ impl Project {
     /// # Errors
     /// The path is refused, or the project is not kept in files; nothing was started.
     pub(crate) fn start_save_as(&mut self, pg: &mut Pages<'_>, path: &str) -> Result<(), ProjectFileError> {
+        self.start_copy(pg, path, For::SaveAs)
+    }
+
+    /// Start making a new project's file and go on, as [`Project::start_save_as`] does.
+    ///
+    /// # Errors
+    /// As [`Project::start_save_as`], or the folder could not be made.
+    pub(crate) fn start_file(&mut self, pg: &mut Pages<'_>, file: &NewFile) -> Result<(), ProjectFileError> {
+        make_folder(file)?;
+        self.start_copy(pg, &file.path, For::New)
+    }
+
+    fn start_copy(&mut self, pg: &mut Pages<'_>, path: &str, what: For) -> Result<(), ProjectFileError> {
         self.finish_save_as(pg);
-        self.ask_save_as(path, For::SaveAs)?;
+        self.ask_save_as(path, what)?;
         if self.storage.save_as.asked.is_some() {
             self.journal_for_copy();
         }

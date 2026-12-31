@@ -284,6 +284,8 @@ pub struct Files {
     pub(crate) after_close: Option<AfterClose>,
     /// What Home's New project dialog asked for, taken by the next new project.
     pub(crate) pending_new: Option<NewProject>,
+    /// The project being made from another one.
+    pub(crate) making: Option<Box<crate::shell::making::Making>>,
     /// The file Home asked to open (a recent project or a sample), taken by the next Open.
     pub(crate) pending_open: Option<String>,
     /// The system's file pickers ([`crate::shell::pick`]): the program installs them; by default none, and Open
@@ -623,6 +625,7 @@ impl App {
                 say: None,
                 after_close: None,
                 pending_new: None,
+                making: None,
                 pending_open: None,
                 picker: std::sync::Arc::new(craft_host::NoPickFiles::default()),
                 picks: Vec::new(),
@@ -835,6 +838,7 @@ impl App {
         if self.files.opening.is_some() {
             ctx.request_repaint_after(std::time::Duration::from_millis(100));
         }
+        self.follow_making(ctx);
         self.poll_from_3d(ctx);
         self.after_logic();
         self.tend_copies();

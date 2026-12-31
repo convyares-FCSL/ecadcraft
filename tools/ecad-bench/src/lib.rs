@@ -41,6 +41,7 @@ pub(crate) mod strips;
 pub mod styles;
 pub mod supplied;
 pub mod symbols;
+pub mod template;
 pub mod text;
 pub mod title_blocks;
 pub mod tried;
@@ -289,6 +290,7 @@ pub fn measure_part(part: &str, path: &Path) -> Result<String, String> {
         }
         "calls" => calls::measure(path, &scratch).map(|m| format!("{m:#?}")),
         "window" => window::measure(path, &scratch).map(|m| format!("{m:#?}")),
+        "template" => template::measure(path, &scratch).map(|m| format!("{m:#?}")),
         "simulation" => simulation::measure(path, runs, &scratch).map(|m| m.to_string()),
         other => Err(format!("unknown part {other}")),
     };
