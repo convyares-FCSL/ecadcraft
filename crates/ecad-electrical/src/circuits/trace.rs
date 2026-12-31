@@ -179,15 +179,25 @@ pub fn across_pole(doc: &Document, c: DeviceId, t: ConnectionPointId) -> Vec<Con
     at.and_then(|i| other.get(i)).map(|(id, _)| *id).into_iter().collect()
 }
 
-/// The points of its device that the contact or pole at point `t` leads to: its pair's ([`pair`]), and of a change-over
-/// (`11`, `12` and `14`, with no `13` there) the common for either way out and both ways out for the common. A protective
-/// device's pole and its auxiliary contact never lead to each other, whatever their numbers.
+/// The points of its device that the contact or pole at point `t` leads to, of a change-over the common for either way out and
+/// both ways out for the common. A contact of a built-in symbol is read from the symbol, so two blocks may be marked alike. For any
+/// other point the numbers tell: its pair's ([`pair`]), and a change-over's `11`, `12` and `14`, with no `13` there. A protective
+/// device's pole is always read by its numbers, and never leads to its auxiliary contact.
 pub fn contact_points(doc: &Document, t: ConnectionPointId) -> Vec<ConnectionPointId> {
     let Some((x, c)) = doc.connection_points().get(&t).and_then(|x| Some((x, x.device()?))) else { return Vec::new() };
     let label = x.label.as_deref().unwrap_or_default();
     let protects = matches!(doc.devices().get(&c).map(|d| &d.device_type), Some(ecad_model::DeviceType::Protection(_)));
     let side = protects && doc.point_role(t).is_some();
-    let alike = |y: ConnectionPointId| !protects || doc.point_role(y).is_some() == side;
+    let same_side = |y: ConnectionPointId| !protects || doc.point_role(y).is_some() == side;
+    use crate::references::devices::classify::contact_at;
+    if !side && let Some(contact) = contact_at(doc, t) {
+        let to = match contact.points.split_first() {
+            Some((common, out)) if *common == t => out,
+            _ => contact.points.get(..1).unwrap_or_default(),
+        };
+        return to.iter().copied().filter(|y| same_side(*y)).collect();
+    }
+    let alike = |y: ConnectionPointId| same_side(y) && (side || contact_at(doc, y).is_none());
     let labelled =
         |l: &str| doc.connection_points_of(c).filter(|(id, y)| y.label.as_deref() == Some(l) && alike(*id)).map(|(id, _)| id).collect::<Vec<_>>();
     let mut to = pair(label).map(|other| labelled(&other)).unwrap_or_default();
@@ -258,8 +268,11 @@ pub(crate) fn step(doc: &Paths<'_>, t: ConnectionPointId) -> Step {
         let contact = if doc.point_role(t).is_none() { contact_points(doc, t) } else { Vec::new() };
         return if contact.is_empty() { Step::Stop } else { Step::Cross(contact) };
     }
-    if crossed(doc, c) && pair(&label).is_some() {
-        return Step::Cross(contact_points(doc, t));
+    if crossed(doc, c) {
+        let to = contact_points(doc, t);
+        if !to.is_empty() || pair(&label).is_some() {
+            return Step::Cross(to);
+        }
     }
     Step::Stop
 }

@@ -24,8 +24,8 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 
 [dev-dependencies]
-# The tests name the electrical rules they check.
-ecad-electrical = { workspace = true }
+# The tests name the electrical rules they check, and put a device to each of its readings of a pole or a contact.
+ecad-electrical = { workspace = true, features = ["test-counts"] }
 # The tests of `simulate` read its reply as its types.
 ecad-simulation = { workspace = true }
 # The tests read text styles' replies as their types.

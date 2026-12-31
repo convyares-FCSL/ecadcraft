@@ -20,25 +20,11 @@ pub fn shown_connection_points(doc: &Document, c: DeviceId, r: &Representation) 
     match &r.form {
         Form::Drawn | Form::Slash { .. } | Form::CableEnd { .. } => r.connection_points.iter().map(|(t, p)| (*t, *p)).collect(),
         Form::Symbol => {
-            let Some((def, _)) = rep_definition(doc, r) else { return Vec::new() };
-            if r.connection_points.is_empty() {
-                // A terminal no other symbol shows first (a joined terminal's key can equal the
-                // definition key), else the first with the key.
-                def.connection_points
-                    .iter()
-                    .filter_map(|td| {
-                        let with_key: Vec<ConnectionPointId> =
-                            doc.connection_points_of(c).filter(|(_, t)| t.key.as_ref() == Some(&td.key)).map(|(t, _)| t).collect();
-                        let t = with_key.iter().find(|t| doc.representations_showing(**t).next().is_none()).or(with_key.first())?;
-                        Some((*t, td.at))
-                    })
-                    .collect()
-            } else {
-                let mut v: Vec<(ConnectionPointId, Pt)> = r.connection_points.iter().map(|(t, p)| (*t, *p)).collect();
-                let order = |p: &Pt| def.connection_points.iter().position(|td| td.at.near(*p, 1e-9)).unwrap_or(usize::MAX);
-                v.sort_by_key(|(t, p)| (order(p), *t));
-                v
-            }
+            let Some((def, _)) = rep_definition(doc, r).filter(|_| r.subject == Subject::Device(c)) else { return Vec::new() };
+            let mut v = doc.points_of_symbol(r);
+            let order = |p: &Pt| def.connection_points.iter().position(|td| td.at.near(*p, 1e-9)).unwrap_or(usize::MAX);
+            v.sort_by_key(|(t, p)| (order(p), *t));
+            v
         }
         // A footprint shows no connection points.
         Form::Footprint(_) => Vec::new(),
@@ -253,6 +239,7 @@ pub fn plan_merge(doc: &Document, ids: &mut IdAllocator, from: DeviceId, into: D
             Op::LinkRepresentation { id: nr, rep: Representation { subject: Subject::Device(into), role, connection_points: cps, ..r.clone() } },
         ));
     }
+    let drawn = new_connection_point.len();
     // Terminals no representation shows move too, with their labels.
     for (t, _) in doc.connection_points_of(from) {
         if new_connection_point.contains_key(&t) {
@@ -294,6 +281,13 @@ pub fn plan_merge(doc: &Document, ids: &mut IdAllocator, from: DeviceId, into: D
     let (unlinks, links): (Vec<Op>, Vec<Op>) = ops_reps.into_iter().unzip();
     ops.extend(unlinks);
     ops.extend(links);
+    // A point drawn nowhere can have a key of the symbol of `into` that lists none of its points: from now on it lists them.
+    if new_connection_point.len() > drawn && !connectors && strips.is_none() {
+        for (id, r) in doc.representations_of(Subject::Device(into)).filter(|(_, r)| r.form == Form::Symbol && r.connection_points.is_empty()) {
+            let after = Representation { connection_points: doc.points_of_symbol(r).into_iter().collect(), ..r.clone() };
+            ops.push(Op::ModifyRepresentation { id, before: r.clone(), after });
+        }
+    }
     ops.extend(crate::wires::routes::repoint_ops(doc, &new_connection_point.iter().map(|(old, nt)| (*old, *nt)).collect()));
     for (t, term) in doc.connection_points_of(from) {
         ops.push(Op::RemoveConnectionPoint { id: t, connection_point: term.clone() });
