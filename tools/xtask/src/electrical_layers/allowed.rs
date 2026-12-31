@@ -1,7 +1,7 @@
 //! The uses of a later layer inside `ecad-electrical` that are still there.
 
 /// How many pairs of files [`ALLOWED`] has. It only goes down: whoever raises it lets the layers get worse.
-pub(super) const ALLOWED_PAIRS: usize = 240;
+pub(super) const ALLOWED_PAIRS: usize = 235;
 
 /// Each file with the files of a later layer it still uses, paths under `src/`. An entry nobody needs any more fails until it is
 /// taken out; the last one takes this list with it.
@@ -49,7 +49,7 @@ pub(super) const ALLOWED: &[(&str, &[&str])] = &[
     ("devices/merge/parts.rs", &["reports/bom.rs"]),
     ("devices/network_page.rs", &["plc/sheets.rs"]),
     ("devices/next_symbol.rs", &["connectors/commands.rs", "plc/channels.rs", "plc/node.rs"]),
-    ("devices/placing.rs", &["plc/channels.rs", "plc/node.rs", "plc/terminals.rs"]),
+    ("devices/placing.rs", &["plc/channels.rs", "plc/terminals.rs"]),
     ("devices/polarity.rs", &["properties/mod.rs"]),
     ("devices/supply.rs", &["checks/choice.rs", "checks/miswired.rs"]),
     ("devices/tags.rs", &["commands/names.rs", "plc/mod.rs"]),
@@ -82,9 +82,7 @@ pub(super) const ALLOWED: &[(&str, &[&str])] = &[
     ("plc/iolist.rs", &["checks/marks.rs", "commands/request.rs", "plc/commands/channel.rs"]),
     ("plc/kept.rs", &["checks/marks.rs", "plc/commands/nodes.rs"]),
     ("plc/mod.rs", &["commands/request.rs", "plc/commands/channel.rs", "plc/commands/nodes.rs", "properties/mod.rs"]),
-    ("plc/points.rs", &["plc/edit.rs"]),
     ("plc/terminals.rs", &["terminal_strips/commands/terminal_strips.rs"]),
-    ("plc/types.rs", &["devices/network.rs", "plc/node.rs", "plc/signals.rs"]),
     ("references/cables.rs", &["cables/commands/cables.rs", "title_blocks/mod.rs"]),
     ("references/devices/read.rs", &["commands/request.rs"]),
     ("references/devices/watch.rs", &["pages/page_types.rs", "title_blocks/mod.rs"]),
