@@ -568,7 +568,8 @@ its behaviour settled together.
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
-| SYM-37 | **The ISO library,** the first `.ecadlib` there is, made from what is built into the program now: symbols with their panel symbols and how they work, terminal and connector types, tag letters, wire and cable types, title blocks, texts, reports, and every default value. After it, none of this is in the program | About 150 symbols, 11 terminal types and 416 default values are part of the program | Owner |
+| SYM-37 | **The ISO library,** the first `.ecadlib` there is, made from what is built into the program now: symbols with their panel symbols and how they work, terminal and connector types, tag letters, wire and cable types, title blocks, texts, reports, and every default value. After it, none of this is in the program's code: the library is a folder at the top of this repository with a small crate of its own that brings it in, and it is the default | About 150 symbols, 11 terminal types and 416 default values are part of the program | Owner |
+| SYM-66 | **The other libraries have a repository of their own,** so each goes at its own pace: US, UK and EU, the Standard Company pattern, and the makers'. Only ISO stays here, and each library lives in one place only. A release names the version of the libraries it was tried with; the program builds and works without them. A maker's data stays in a private place until SYM-34 is settled for that maker, and a real company's library is that company's own | Not made | Owner |
 | SYM-60 | A symbol on a page changed to another variant of it, keeping its tag, its wires and its texts, where the library has one | Not built. The library does not say that one symbol is a variant of another: each of the 152 built-in symbols stands alone, and so does each of a project's. It needs a value on a symbol that names the symbol it is a variant of, and a name for the variant; for a project's own symbol that is stored | Design |
 | SYM-1 | The everyday symbols still missing: emergency stop, safety relay, drive and plain earth | Not built | Review |
 | SYM-23 | An earth rail, an earth point with several screws, and a coaxial connector | Not built | Use |
@@ -661,14 +662,13 @@ makers in the order below and SYM-43, from as soon as 0.5.1 is in); then what is
 **Makers' data**
 
 **The makers, in the owner's order:** Beckhoff, Lapp, RS (tri-rated wire), Rittal, Weidmuller and Wago, Pilz, Puls, Schneider. Each is made on a
-branch of its own, in a repository for makers' libraries beside this one (SYM-66), and none goes out before SYM-34 says that its data may. A maker's library holds the parts most used, each with
+branch of its own, in the repository of the libraries (SYM-66), and none goes out before SYM-34 says that its data may. A maker's library holds the parts most used, each with
 its symbols, its panel symbol, its kind for simulation, its figures, its terminals and a link to its data sheet. The next makers are in
 0.8.0.
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
 | SYM-20 | **Makers' pictures and fronts of their devices,** kept with the part and shown in Library and on the panel | Generated fronts | Owner |
-| SYM-66 | **Makers' libraries have a repository of their own,** private until SYM-34 is settled for a maker: the `.ecadlib` files, each with its source and date. This repository keeps the program, the tool that makes the libraries (SYM-42), the general symbols and made-up samples for the tests, and no maker's data | Not made | Owner |
 | SYM-50 | **Ready-made devices:** a maker's parts that belong together as one, such as a contactor with its auxiliary contacts and suppressor, placed and bought as a set | Not built | Owner |
 | PLC-50 | **The Beckhoff library:** the I/O cards first, then the CPUs, the bus couplers and the end terminals, each drawn and looked at sheet by sheet against the maker's own terminals, on the grid of PLC-43 | No card is checked against a manufacturer's | Owner |
 | SYM-63 | **The Lapp library:** ÖLFLEX CLASSIC 110 first, then twisted pair cables, with cores, colours, sizes, outside diameter and bending radius (SYM-43) | Not built | Owner |
