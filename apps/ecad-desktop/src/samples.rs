@@ -7,6 +7,9 @@
 //! count it doesn't offer gives one sample, logged once; the window still opens. `ECAD_SAMPLES=1` asks for one sample
 //! (to compare frame times, or where a driver draws multisampled windows badly).
 //!
+//! On Windows the adapter is not asked ([`always_offered`]): it takes a second connection to every graphics system there, about
+//! half of what a start takes, to hear what is known.
+//!
 //! This module excludes the canvas pipelines, which `CadApp::set_wgpu_with_samples` builds with the chosen count.
 
 use eframe::egui_wgpu::{WgpuSetup, wgpu};
@@ -30,8 +33,15 @@ pub fn asked(value: Option<&str>) -> u32 {
 const COLOUR_FORMATS: [wgpu::TextureFormat; 4] =
     [wgpu::TextureFormat::Bgra8Unorm, wgpu::TextureFormat::Bgra8UnormSrgb, wgpu::TextureFormat::Rgba8Unorm, wgpu::TextureFormat::Rgba8UnormSrgb];
 
+/// Whether every adapter eframe can get from `backends` offers [`WANTED`] samples, so that none has to be asked. WebGPU
+/// promises them for all the formats a window uses, and with Direct 12 among the backends Windows always has an adapter that
+/// keeps that promise, if only the one that draws with the processor.
+fn always_offered(windows: bool, backends: wgpu::Backends) -> bool {
+    windows && backends.contains(wgpu::Backends::DX12)
+}
+
 /// The sample count for a window set up by `setup` with a `stencil` buffer: the samples [`asked`] for when the adapter
-/// offers them, else 1.
+/// offers them, or always does ([`always_offered`]), else 1.
 pub fn choose(setup: &WgpuSetup, stencil: Option<wgpu::TextureFormat>) -> u32 {
     let wanted = asked(std::env::var(ENV).ok().as_deref());
     if wanted == 1 {
@@ -43,6 +53,10 @@ pub fn choose(setup: &WgpuSetup, stencil: Option<wgpu::TextureFormat>) -> u32 {
         return 1;
     };
     let d = &create.instance_descriptor;
+    if always_offered(cfg!(windows), d.backends) {
+        log::info!("multisampling: {wanted} samples per pixel, which every adapter here offers");
+        return wanted;
+    }
     let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
         backends: d.backends,
         flags: d.flags,
@@ -76,7 +90,21 @@ pub fn choose(setup: &WgpuSetup, stencil: Option<wgpu::TextureFormat>) -> u32 {
 
 #[cfg(test)]
 mod tests {
-    use super::{WANTED, asked};
+    use super::{COLOUR_FORMATS, WANTED, always_offered, asked, wgpu};
+
+    #[test]
+    fn no_adapter_is_asked_only_where_each_offers_the_samples() {
+        let all = wgpu::Backends::PRIMARY | wgpu::Backends::GL;
+        assert!(always_offered(true, all) && always_offered(true, wgpu::Backends::DX12));
+        for (windows, backends) in [(false, all), (true, wgpu::Backends::GL), (true, wgpu::Backends::VULKAN), (true, wgpu::Backends::empty())] {
+            assert!(!always_offered(windows, backends), "{windows} {backends:?}");
+        }
+        // What it relies on: the promise covers the window's formats.
+        let stencil = eframe::egui_wgpu::depth_format_from_bits(0, crate::window::STENCIL_BITS);
+        for f in COLOUR_FORMATS.into_iter().chain(stencil) {
+            assert!(f.guaranteed_format_features(wgpu::Features::empty()).flags.sample_count_supported(WANTED), "{f:?}");
+        }
+    }
 
     #[test]
     fn the_environment_asks_for_one_or_four_samples_and_anything_else_is_the_default() {
