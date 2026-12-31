@@ -32,9 +32,9 @@ use super::blocks::Offered;
 use super::lists::{List, things_of};
 use super::paint::own_channels;
 use super::panel::{read_number, set};
-use super::plc_link::Controlled;
 use super::slider::Hands;
 use super::words;
+use crate::plc_link::Controlled;
 use crate::shell::app::App;
 use crate::text::said;
 

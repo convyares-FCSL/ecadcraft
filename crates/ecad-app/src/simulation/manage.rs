@@ -1,5 +1,5 @@
 //! **Manage**: the tests ([`tests_part`]), what came of them and the PDF of that ([`export`], of what [`results`] keeps), the names of a
-//! person's own PLC ([`super::plc_link::names`]), and how the circuit is set up ([`settings`]), where the page stands on Live.
+//! person's own PLC ([`crate::plc_link::names`]), and how the circuit is set up ([`settings`]), where the page stands on Live.
 //!
 //! # Semantics
 //! - The trial on Live goes on, or stands as it was.
@@ -18,7 +18,8 @@ mod settings;
 mod step_table;
 mod tests_part;
 
-pub(super) use tests_part::{framed, named};
+pub(crate) use tests_part::framed;
+pub(super) use tests_part::named;
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -59,7 +60,7 @@ pub(crate) enum Part {
     #[default]
     Tests,
     Results,
-    /// Which variable of a PLC each channel is ([`super::plc_link::names`]).
+    /// Which variable of a PLC each channel is ([`crate::plc_link::names`]).
     Plc,
     Settings,
 }
@@ -166,7 +167,7 @@ pub(super) fn low_table<S: TableSource>(ui: &mut egui::Ui, table: &mut Table<S::
 }
 
 /// A table of Manage: no search, no export, in the order of what it shows.
-pub(super) fn plain_table<K: Copy + Ord + std::hash::Hash + std::fmt::Debug>(
+pub(crate) fn plain_table<K: Copy + Ord + std::hash::Hash + std::fmt::Debug>(
     salt: &'static str, name: &'static str, empty: &'static str,
 ) -> Table<K> {
     let mut table = Table::new(salt, name);
@@ -175,17 +176,17 @@ pub(super) fn plain_table<K: Copy + Ord + std::hash::Hash + std::fmt::Debug>(
 }
 
 /// Has `table` show what `source` has now.
-pub(super) fn renew<S: TableSource>(table: &mut Table<S::Key>, source: &S) {
+pub(crate) fn renew<S: TableSource>(table: &mut Table<S::Key>, source: &S) {
     table.update(source, Changed::All);
 }
 
 impl super::Simulation {
-    /// Brings the marks of the list that Manage shows up to date; the row whose checks were asked for.
+    /// Brings the marks of the list that Manage shows up to date; the row whose checks were asked for. `plc`: the link, whose names are one of them.
     pub(crate) fn follow_marks(
-        &mut self, doc: &ecad_model::Document, marks: Option<&ecad_electrical::checks::marks::Marks>,
+        &mut self, plc: &mut crate::plc_link::PlcLink, doc: &ecad_model::Document, marks: Option<&ecad_electrical::checks::marks::Marks>,
     ) -> Option<crate::checks::column::Asked> {
         match self.manage.part {
-            Part::Plc => self.plc.names.follow_marks(doc, marks),
+            Part::Plc => plc.names.follow_marks(doc, marks),
             Part::Settings => self.manage.settings.follow_marks(doc, marks),
             Part::Tests | Part::Results => None,
         }

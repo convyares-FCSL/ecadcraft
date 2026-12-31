@@ -226,6 +226,8 @@ pub struct App {
     pub agent: agent::Agent,
     /// The circuit being tried in Simulation, as the window shows it.
     pub simulation: Box<crate::simulation::Simulation>,
+    /// The link to a person's own PLC, which the PLC workspace and Simulation share.
+    pub(crate) plc_link: Box<crate::plc_link::PlcLink>,
     /// The shell around the drawing (workspaces, panels, the developer switch).
     pub shell: Box<shell::Shell>,
     /// The project's files: snapshots, the file dialog, Save As and closing.
@@ -657,6 +659,7 @@ impl App {
                 frame_checked: Vec::new(),
             },
             simulation: Default::default(),
+            plc_link: Default::default(),
             dialogs: Box::new(Dialogs {
                 sure: None,
                 notice: None,

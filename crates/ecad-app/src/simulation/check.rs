@@ -22,8 +22,8 @@ use ecad_widgets::prim::{self, Button};
 use ecad_widgets::tokens::{line, size, space, ui_type};
 use eframe::egui::{self, RichText, pos2, vec2};
 
-use super::plc_link::Unmatched;
 use super::{bar, words};
+use crate::plc_link::Unmatched;
 use crate::shell::app::App;
 use crate::text::said;
 
@@ -266,7 +266,7 @@ impl App {
     pub(super) fn read_check(&mut self) {
         let serial = self.simulation.serial;
         let was = self.simulation.check.of;
-        let (unmatched, of_plc) = (self.simulation.plc.unmatched.clone(), self.simulation.plc.changes);
+        let (unmatched, of_plc) = (self.plc_link.unmatched.clone(), self.plc_link.changes);
         let read = self.trial(|p, t| {
             let of = Some((serial, t.wrongs_changed(), of_plc));
             (of != was).then(|| (of, rows(p, t, &unmatched)))

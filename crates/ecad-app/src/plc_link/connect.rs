@@ -35,7 +35,7 @@ impl super::PlcLink {
 impl App {
     /// Connects to the PLC at the address that is set. With none it leads to Setup.
     pub(super) fn connect_plc(&mut self) {
-        let (Some(way), Some(at)) = (self.simulation.plc.way.clone(), self.plc_kept().address()) else {
+        let (Some(way), Some(at)) = (self.plc_link.way.clone(), self.plc_kept().address()) else {
             self.open_plc_setup(false);
             return;
         };
@@ -45,7 +45,7 @@ impl App {
         match way.watch(at) {
             Ok(watch) => {
                 let of = self.project_key();
-                let plc = &mut self.simulation.plc;
+                let plc = &mut self.plc_link;
                 plc.seen = Some(watch.latest());
                 plc.connection = Some(Connection { watch, of, is_to_match: true });
                 plc.now.clear();
@@ -63,7 +63,7 @@ impl App {
 
     /// Drops what is known of the PLC.
     fn forget_connection(&mut self) {
-        let plc = &mut self.simulation.plc;
+        let plc = &mut self.plc_link;
         (plc.connection, plc.seen, plc.wants_live, plc.is_held, plc.told) = (None, None, false, false, None);
         (plc.notice, plc.followed) = (None, None);
         plc.now.clear();
@@ -72,7 +72,7 @@ impl App {
 
     /// Ends a connection of a project that is shown no more. Closing that has ended the link to the PLC.
     pub(super) fn keep_plc_to_its_project(&mut self) {
-        let Some(connection) = &self.simulation.plc.connection else { return };
+        let Some(connection) = &self.plc_link.connection else { return };
         let of = connection.of.clone();
         // A project that is busy does not say its name.
         if !self.project_open() || self.project_key().is_some_and(|now| Some(now) != of) {
@@ -82,7 +82,7 @@ impl App {
 
     /// Reads how the connection stands.
     pub(super) fn connection_goes_on(&mut self, ctx: &egui::Context) {
-        let plc = &mut self.simulation.plc;
+        let plc = &mut self.plc_link;
         let is_joined = plc.status.is_some();
         let Some(connection) = &plc.connection else { return };
         connection.watch.rest(is_joined);

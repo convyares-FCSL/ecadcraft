@@ -563,7 +563,7 @@ impl Project {
         }
         let trial = self.display.trial.as_deref_mut().ok_or(NotJoined::NoTrial)?;
         trial.leave_plc();
-        let channels = channels::channels(self.ledger.document(), &trial.named);
+        let channels = channels::channels(self.ledger.document(), Some(&trial.named));
         let Join { driver, to, own, timing, time } = join;
         let (bound, plan) = Bound::of(&channels, &own, timing)?;
         let line = &mut self.display.plc;
