@@ -36,7 +36,12 @@ fn wire_has(c: WireColumn, r: &WireRow) -> bool {
         | WireColumn::ToDevice
         | WireColumn::ToLocation
         | WireColumn::Potential
-        | WireColumn::Page => true,
+        | WireColumn::Page
+        | WireColumn::User1
+        | WireColumn::User2
+        | WireColumn::User3
+        | WireColumn::User4
+        | WireColumn::User5 => true,
     }
 }
 
@@ -73,6 +78,7 @@ pub(crate) fn wire_cell(c: WireColumn, m: &ReportModels, r: &WireRow) -> Cell {
         WireColumn::Core => Cell::ok(r.as_core.core.clone()),
         WireColumn::Ferrule => Cell::ok(r.ferrule.clone().unwrap_or_default()),
         WireColumn::Page => Cell::opt(&r.page.as_ref().map(|p| p.text(style)), || "The wire has no route.".into()),
+        WireColumn::User1 | WireColumn::User2 | WireColumn::User3 | WireColumn::User4 | WireColumn::User5 => user_cell(c.user_field(), &r.user),
     }
 }
 
@@ -87,7 +93,7 @@ impl ReportColumn for WireColumn {
             WireColumn::Colour => Some(FieldId::WireColours),
             WireColumn::Potential => Some(FieldId::WirePotential),
             WireColumn::WireType => Some(FieldId::WireType),
-            _ => None,
+            _ => self.user_field(),
         }
     }
     fn key(self) -> Cow<'static, str> {
@@ -170,6 +176,11 @@ impl OnScreen for CableColumn {
             CableColumn::User1 | CableColumn::User2 | CableColumn::User3 | CableColumn::User4 | CableColumn::User5 => Cell::ok(user_text(self, r)),
         }
     }
+}
+
+/// What `values` have in user field `f`.
+pub(crate) fn user_cell(f: Option<FieldId>, values: &ecad_model::UserValues) -> Cell {
+    Cell::ok(f.and_then(FieldId::user_no).map(|n| crate::user_fields::text(values, n)).unwrap_or_default())
 }
 
 /// What cable row `r` has in the user field of column `c`.

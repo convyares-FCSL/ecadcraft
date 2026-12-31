@@ -469,6 +469,7 @@ EOF
             after: Some(ecad_model::objects::fields::FieldRule {
                 required: Some(true),
                 name: Some(ecad_model::objects::fields::FieldName::new("Article No").unwrap()),
+                ..Default::default()
             }),
         },
         // A check turned off, and a row ignored with its reason.

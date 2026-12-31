@@ -140,8 +140,8 @@ lies on its own wire. One with wires both ways goes by the way it is placed. The
 4. the manufacturer and the Manufacturer Part No, on one line;
 5. the location and the function, on one line, each only where it is not the page's or the box's
    ([locations](locations.md#how-a-tag-shows-it));
-6. the device's [user fields](properties.md#user-fields) you ask for, each on a line of its own in the smallest size. They are off
-   from the start.
+6. its [user fields](properties.md#user-fields) you ask for, each on a line of its own in the smallest size. They are off
+   from the start, and **Prints** in Settings puts one on for the whole project.
 
 A text with nothing to say, such as an empty user field, prints nothing and leaves no gap.
 
@@ -167,7 +167,7 @@ rating stay, and so does a block you put somewhere by hand.
 | `text.device_location.show`, `text.function.show` | `differs`, `yes`, `no` | the location, the function |
 | `text.place.side` | `under`, `across` | the place of the coil: under the description, or on the symbol's other side |
 | `text.tag.form` | `tag`, `full` | the tag alone, or the full tag with the function and location in it |
-| `text.user_1.show` to `text.user_5.show` | `yes`, `no` | the device's user fields |
+| `text.user_1.show` to `text.user_5.show` | `yes`, `no` | the user fields of the device, connector or PLC slot |
 | `text.offset` | a length, 0 to 50 mm | how far the block stands off its symbol, for the project or one symbol |
 | `text.line_pitch` | a number | from one line to the next, in heights of the text |
 

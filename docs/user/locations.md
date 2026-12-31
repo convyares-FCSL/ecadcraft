@@ -114,10 +114,10 @@ The ribbon acts on the list you last clicked in.
   how many go; while any of them is used it is greyed, with what uses them. **Remove unused** removes every entry of that
   list nothing uses, in one step. An entry above one in use stays.
 - A location with an enclosure (see [Panel layout](panel-layout.md)) is in use: it is not removed.
-- **Properties** shows the picked entry: its tag and description, a location's enclosure, and the devices
-  that have it.
+- **Properties** shows the picked entry: its tag and description, a location's enclosure and your own
+  [user fields](properties.md#user-fields) for it, and the devices that have it.
 - Each list has its own search (**Find a location**, **Find a function**): it keeps the entries whose designation or
-  description holds what you type, with those they are in, folded away or not.
+  description (or a named user field) holds what you type, with those they are in, folded away or not.
 - Right-click an entry, or press the Menu key, for all that can be done with it: the moves below, **Merge into…**,
   **Make default** (the project's default), **Show devices** (Devices, searched for that entry: the devices that
   have it or one under it) and **Remove**. What cannot be done now is greyed, with why.
@@ -292,6 +292,7 @@ designationadd {"aspect": "location", "tag": "+SITE+ROOM+CP1"}
 designationadd {"aspect": "location", "tag": "+CP2", "parent": "+SITE+ROOM"}
 designationedit {"aspect": "location", "tag": "+CP1", "to": "+CP10"}
 designationedit {"aspect": "location", "tag": "+CP1", "description": "Pumpenrahmen", "language": "german"}
+designationedit {"aspect": "location", "tag": "+CP1", "user": {"1": "Room 3"}}
 designationmove {"aspect": "location", "from": "+SITE+ROOM+CP2", "parent": "+HALL"}
 designationmove {"aspect": "location", "from": "+HALL+CP2", "parent": null}
 designationmerge {"aspect": "location", "from": "+R1", "into": "+R2"}

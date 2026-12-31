@@ -375,9 +375,13 @@ impl ListRows for WireColumn {
             WireColumn::Core => 14.0,
             WireColumn::Ferrule => 44.0,
             WireColumn::Page => 22.0,
+            WireColumn::User1 | WireColumn::User2 | WireColumn::User3 | WireColumn::User4 | WireColumn::User5 => USER_W,
         })
     }
 }
+
+/// The width of a user field's column on A3, in millimetres.
+pub(crate) const USER_W: f64 = 30.0;
 
 /// What a filter line of no field is of.
 pub const ANY_COLUMN: &str = "Any column";

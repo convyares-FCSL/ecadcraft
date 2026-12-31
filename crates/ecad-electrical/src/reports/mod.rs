@@ -121,7 +121,9 @@ pub struct DeviceRow {
     pub location: Located,
     /// Its stored function.
     pub function: Located,
+    /// Its values of its user fields, and whose fields they are.
     pub user: UserValues,
+    pub fields_of: ecad_model::objects::fields::Object,
     /// Where go-to lands ([`crate::symbols::reps::goto`]: its head, else its first symbol in drawing
     /// order): the symbol, its page and its anchor. Display only: it is in no scope.
     pub goto: Option<(RepresentationId, PageId, Option<Pt>)>,
@@ -441,6 +443,8 @@ pub struct WireRow {
     pub is_core: bool,
     /// What it is as a core of that cable; empty for any other wire.
     pub as_core: CoreCells,
+    /// Its values of a wire's user fields.
+    pub user: UserValues,
     /// The busbar it is a run of: no wire number, size, colour or cut length is asked of it.
     pub busbar: Option<DeviceId>,
     /// Where its first route's midpoint is; the table writes it in the reference style.

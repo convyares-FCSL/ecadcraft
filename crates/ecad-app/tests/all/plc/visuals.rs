@@ -155,6 +155,7 @@ fn edit_lines_follow_the_column() {
     let row = |pins: Vec<(ecad_model::ChannelRole, String)>| Row {
         slot: DeviceId(1),
         slot_tag: "-N01S01".into(),
+        user: Default::default(),
         node: None,
         slot_number: None,
         ty: "DI".into(),

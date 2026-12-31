@@ -301,7 +301,7 @@ pub(crate) fn device_props(doc: &Document, c: DeviceId) -> DeviceProps {
     let loc = crate::locations::resolve_with(doc, c, &mut boxes);
     DeviceProps {
         device: c,
-        user_fields: crate::user_fields::rows(doc, ecad_model::objects::fields::Object::Device, &comp.user),
+        user_fields: crate::user_fields::rows(doc, ecad_model::objects::user::object_of(&comp.device_type), &comp.user),
         tag_shown: crate::devices::tags::tag_shown_of(doc, c),
         description: shown("description"),
         manufacturer: shown("manufacturer"),
