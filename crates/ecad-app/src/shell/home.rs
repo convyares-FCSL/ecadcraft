@@ -366,7 +366,7 @@ pub(crate) fn show(t: &mut App, ctx: &egui::Context, under: Rect) {
             view => {
                 egui::ScrollArea::vertical().auto_shrink([false, false]).show(&mut page, |ui| match view {
                     View::Samples => samples::view(t, ui, &mut todo),
-                    View::WhatsNew => whats_new_view(ui),
+                    View::WhatsNew => whats_new_view(ui, t.has_opc_ua()),
                     View::About => about_view(t, ui),
                     View::Recent | View::Learn => {}
                 });
@@ -502,12 +502,13 @@ fn change(ui: &mut egui::Ui, text: &str) {
 }
 
 /// The What's new view: this release's changes, area by area.
-fn whats_new_view(ui: &mut egui::Ui) {
+fn whats_new_view(ui: &mut egui::Ui, has_opc_ua: bool) {
     let s = ecad_widgets::SHELL;
     ui.spacing_mut().item_spacing.y = space::XS;
     ui.add_space(space::L);
     words(ui, &tr!("shell.home.whats_new_in", release = crate::shell::whats_new::release().to_string()), ui_type::CAPTION, s.text_2);
-    let areas = crate::shell::whats_new::areas();
+    let mut areas = crate::shell::whats_new::areas();
+    areas.retain(|a| has_opc_ua || a.name != crate::shell::whats_new::OF_OPC_UA);
     if areas.is_empty() {
         ui.add_space(space::XS);
         words(ui, tr!("shell.home.nothing_new_yet"), ui_type::BODY, s.text_2);
@@ -551,12 +552,14 @@ fn about_view(t: &mut App, ui: &mut egui::Ui) {
         crate::languages::Language::parse(crate::text::current()).and_then(crate::languages::Language::native_name).unwrap_or(crate::text::current());
     let folder = t.in_default_folder("");
     let version = crate::shell::title_bar::build_line();
-    for (name, value) in [
+    let built_in = t.has_opc_ua().then(|| (tr!("settings.style_catalogues.badge_built_in"), tr!("shell.home.built_in_opcua")));
+    let rows = [
         (tr!("publish.version"), version.as_str()),
         (tr!("settings.appearance.language"), language),
         (tr!("library.browser.standard"), tr!("shell.home.standard_iec")),
         (tr!("shell.home.projects_folder"), folder.as_str()),
-    ] {
+    ];
+    for (name, value) in rows.into_iter().chain(built_in) {
         control::row(ui, name, |ui| words(ui, value, ui_type::BODY, s.text));
     }
 }

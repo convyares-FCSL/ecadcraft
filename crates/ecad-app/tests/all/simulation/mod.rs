@@ -11,6 +11,7 @@ mod manage;
 mod pictures;
 mod plc_link;
 mod plc_names;
+mod plc_opcua;
 mod pulses;
 mod script;
 mod slider;

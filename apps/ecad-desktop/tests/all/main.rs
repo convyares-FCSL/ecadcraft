@@ -3,6 +3,7 @@
 
 mod args;
 mod folder;
+mod opcua;
 mod pickers;
 mod startup;
 mod twincat;

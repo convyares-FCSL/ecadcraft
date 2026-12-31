@@ -10,10 +10,11 @@ use std::time::Duration;
 
 use ecad_engine::background::{At, Jobs};
 use ecad_engine::simulation::plc::channels::PlcNames;
+use ecad_plc_link::access::NotKept;
 use ecad_plc_link::address::Address;
 use ecad_plc_link::plc::Variable;
 
-use super::way::ThisComputer;
+use super::way::{OwnCertificate, ThisComputer};
 use crate::shell::app::App;
 
 /// How often the window looks for an answer.
@@ -22,6 +23,7 @@ const AGAIN: Duration = Duration::from_millis(50);
 enum Came {
     Here(ThisComputer),
     Indexed(Arc<PlcNames>),
+    Own(Result<OwnCertificate, NotKept>),
 }
 
 /// What is asked, and what came.
@@ -30,6 +32,9 @@ pub(super) struct Looking {
     jobs: Jobs<Came>,
     asked_here: bool,
     pub(super) here: Option<ThisComputer>,
+    asked_own: bool,
+    /// ECADCraft's own certificate, or why there is none.
+    pub(super) own: Option<Result<OwnCertificate, NotKept>>,
     pub(super) names: Option<Arc<PlcNames>>,
     /// Those read last, with the address they are of.
     last: Option<(Address, Arc<PlcNames>)>,
@@ -63,6 +68,17 @@ impl App {
         self.plc_link.looking.asked_here = self.ask_beside(move || Came::Here(way.here()));
     }
 
+    /// Asks for ECADCraft's own certificate, once, or again where there was none.
+    pub(super) fn ask_own_certificate(&mut self) {
+        let looking = &self.plc_link.looking;
+        let is_known = looking.asked_own && !matches!(looking.own, Some(Err(_)));
+        let Some(way) = self.plc_link.opc_ua.clone().filter(|_| !is_known) else { return };
+        if self.ask_beside(move || Came::Own(way.own_certificate())) {
+            let looking = &mut self.plc_link.looking;
+            (looking.asked_own, looking.own) = (true, None);
+        }
+    }
+
     /// Makes the names ready that the PLC lists.
     pub(super) fn index_names(&mut self, list: Arc<[Variable]>) {
         let looking = &self.plc_link.looking;
@@ -83,9 +99,10 @@ impl App {
         for (_, came) in looking.jobs.take_any() {
             match came {
                 Ok(Came::Here(here)) => looking.here = Some(here),
+                Ok(Came::Own(own)) => looking.own = Some(own),
                 // One that was made for a list that is not wanted any more is dropped.
                 Ok(Came::Indexed(names)) if looking.indexed.as_ref().is_some_and(|of| Arc::ptr_eq(of, names.list())) => {
-                    looking.last = at.map(|at| (at, names.clone()));
+                    looking.last = at.clone().map(|at| (at, names.clone()));
                     looking.names = Some(names);
                 }
                 Ok(Came::Indexed(_)) | Err(_) => {}
@@ -99,7 +116,7 @@ impl App {
     /// The names that can be picked from: those read last of the PLC that is set, connected or not.
     pub(super) fn plc_names_to_pick(&self) -> Option<Arc<PlcNames>> {
         let plc = &self.plc_link;
-        let last = plc.looking.last.as_ref().filter(|(at, _)| Some(*at) == plc.kept.address());
+        let last = plc.looking.last.as_ref().filter(|(at, _)| Some(at) == plc.kept.address().as_ref());
         plc.looking.names.clone().or_else(|| last.map(|(_, names)| names.clone()))
     }
 

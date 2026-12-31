@@ -12,6 +12,8 @@
 //! - **Only listed names are written,** and nothing here can start, stop, reset or load a PLC: a connection has no such call.
 //! - **A name is kept, never a handle.** A handle is void after the PLC restarts, so names are looked up again at each connection.
 //! - **A session can take back what it wrote:** its last round writes 0 or FALSE to every name it wrote ([`session::Session::end`]).
+//! - **A password goes only where nobody can read it** ([`access::Access`]), and is kept nowhere.
+//! - **What a person has to settle is not tried again** ([`plc::Trouble::needs_a_person`]): a wrong password sent every two seconds locks an account.
 //! - The speed of the PLC is measured by its own count of cycles, where it has one ([`pace`]).
 //! - Values are typed ([`value::Value`]). A number that does not fit its type is refused, never cut.
 //! - It reads no clock: the time comes from the caller ([`time::Time`]).
@@ -48,6 +50,7 @@
 
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
+pub mod access;
 pub mod address;
 pub mod fake;
 pub mod pace;

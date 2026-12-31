@@ -60,6 +60,7 @@ flowchart TD
     end
     subgraph System
         twincat[twincat-ads]
+        opcua[ecad-opcua] --> plclink
     end
     bench --> app
     bench --> inspector
@@ -67,6 +68,7 @@ flowchart TD
     desktop --> app
     desktop --> plclink
     desktop --> twincat
+    desktop -. "feature opcua" .-> opcua
     mcp --> engine
     app --> engine
     app --> widgets
@@ -79,7 +81,7 @@ flowchart TD
     model --> merge
 ```
 
-Engine and UI kit are siblings: neither uses the other. The Programs may use each other. `xtask` uses no crate of ours, and nothing in the product uses a Dev crate. Only `ecad-desktop` uses `twincat-ads`, which uses no crate of ours.
+Engine and UI kit are siblings: neither uses the other. The Programs may use each other. `xtask` uses no crate of ours, and nothing in the product uses a Dev crate. Only `ecad-desktop` uses `twincat-ads`, which uses no crate of ours, and `ecad-opcua`, which uses `ecad-plc-link` alone.
 
 Inside Core the order is fixed: `ecad-model`, `ecad-store`, `ecad-file`, `ecad-electrical`,
 `ecad-simulation`, `ecad-plc-link`, `ecad-drawing-style`. A Core crate uses only Core crates before it in that list, so a
@@ -99,6 +101,7 @@ simulation what a circuit does when it is tried, the PLC link how a PLC is talke
 | [`ecad-simulation`](ecad-simulation/README.md) | Core | Trying a circuit before it is built: what moves, what is live, what goes wrong, and tests of it. |
 | [`ecad-plc-link`](ecad-plc-link/README.md) | Core | Talking to a PLC by the names of its variables, on a thread of its own. |
 | [`twincat-ads`](twincat-ads/README.md) | System | The variables of a TwinCAT PLC by name, through the library TwinCAT installs on Windows. The one crate with `unsafe` code, in one module. |
+| [`ecad-opcua`](ecad-opcua/README.md) | System | The OPC UA server of a PLC, for the PLC link. In a program only where it is built with the feature `opcua`. |
 | [`ecad-drawing-style`](ecad-drawing-style/README.md) | Core | The look of a page on the model's definitions and the electrical rules. |
 | [`ecad-canvas`](ecad-canvas/README.md) | Canvas | The drawing canvas: shapes, snaps, text, the drawing commands and undo, with the page view behind a feature. |
 | [`ecad-engine`](ecad-engine/README.md) | Engine | The session: draws pages from the model, interaction, the generic command runner and the session commands, in feature folders. |
@@ -117,7 +120,7 @@ simulation what a circuit does when it is tried, the PLC link how a PLC is talke
 - **Layer order**: each crate uses only what the layers and the Core order allow; nothing outside `tools/` uses a Dev crate, and a crate is under `tools/` exactly when it is Dev.
 - **Engine and UI kit stay apart**, and `ecad-canvas` uses no other crate of ours; the engine and `ecad-mcp` build without its view.
 - **`anyhow` only in `xtask` and `ecad-bench`**; every other crate has its own error type.
-- **No `tokio`** in any ECAD crate.
+- **No `tokio`** in any ECAD crate but `ecad-opcua`.
 - **UI code uses `ecad-widgets` components**: no new raw `egui::TextEdit` or `ComboBox`.
 - **Every crate has a README** with the six headings and the right `Layer:` line, and every file or folder its
   Contents names exists.

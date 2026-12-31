@@ -125,7 +125,7 @@ impl Checked for Rows {
 /// Whether a channel has no variable that the PLC knows.
 fn is_missing(stands: &Stands) -> bool {
     match stands {
-        Stands::NoName | Stands::SameName(_) | Stands::Missing | Stands::DoesNotFit { .. } | Stands::Constant => true,
+        Stands::NoName | Stands::SameName(_) | Stands::Missing | Stands::DoesNotFit { .. } | Stands::Constant | Stands::ReadOnly => true,
         Stands::Safety | Stands::NotTried | Stands::Off | Stands::NotChecked | Stands::Matched(_) => false,
     }
 }
@@ -184,7 +184,9 @@ impl Rows {
                 (if more.is_empty() { says } else { format!("{says}   {more}") }, Tone::Ok)
             }
             Stands::Safety | Stands::NotTried | Stands::NotChecked | Stands::Off => (says, Tone::Neutral),
-            Stands::NoName | Stands::SameName(_) | Stands::Missing | Stands::DoesNotFit { .. } | Stands::Constant => (says, Tone::Warning),
+            Stands::NoName | Stands::SameName(_) | Stands::Missing | Stands::DoesNotFit { .. } | Stands::Constant | Stands::ReadOnly => {
+                (says, Tone::Warning)
+            }
         }
     }
 }
@@ -225,7 +227,8 @@ impl TableSource for Rows {
                 | Stands::SameName(_)
                 | Stands::NotChecked
                 | Stands::Missing
-                | Stands::Constant => Cell::Empty,
+                | Stands::Constant
+                | Stands::ReadOnly => Cell::Empty,
             },
             NOW => match self.now.get(&key) {
                 // Where it is live or was, one that is off is at 0.

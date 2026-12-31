@@ -51,7 +51,7 @@ guard.
 | **App** | The ECAD user interface: shell, panels, lists, editors and UI state | `ecad-app` |
 | **Programs** | Things a person or agent starts, one `main` each | `ecad-desktop`, `ecad-mcp` |
 | **Macro** | A build-time macro: used only by the crates that call it; reads only the calling crate's files | `ecad-text-macros`, `ecad-merge-derive` |
-| **System** | The way to a program of another maker on the same computer; knows nothing about ECADCraft | `twincat-ads` |
+| **System** | The way to a PLC over a library of others; knows nothing about projects | `twincat-ads`, `ecad-opcua` |
 | **Dev** | Developer and test tools under `tools/`, never shipped | `ecad-bench`, `ecad-inspector`, `ecad-xtask` (`tools/xtask`) |
 
 ```text
@@ -66,6 +66,7 @@ Core    model -> store -> file -> electrical -> simulation -> plc-link -> drawin
 Macro   ecad-text-macros                            (used by the crates that call tr!; uses no workspace crate)
         ecad-merge-derive                           (used by ecad-model, whose stored structs derive Merge3)
 System  twincat-ads                                 (used by ecad-desktop alone; uses no workspace crate)
+        ecad-opcua                                  (used by ecad-desktop alone, with its feature `opcua`; uses plc-link)
 Dev     ecad-bench, ecad-inspector, xtask           (may use anything; no product crate uses them)
 ```
 
@@ -87,7 +88,7 @@ Core crates are ordered by what they know: `ecad-model`, `ecad-store`, `ecad-fil
 - `ecad-plc-link` talks to a PLC by the names of its variables: it says what a way to a PLC must offer and works one on a thread of its
   own. It uses no other crate of ours and reaches no network: the way to a real PLC, and the time, are handed in. Which channel of the
   drawing is which variable, and what goes over while a circuit is tried, is `ecad-engine`'s `simulation/plc/`.
-  Its screens are `ecad-app`'s `plc_link/`, which gets the way to a PLC from the program as a `PlcWay`. Whoever only looks at a PLC gets a
+  Its screens are `ecad-app`'s `plc_link/`, which gets the ways to a PLC from the program: a `PlcWay` to a TwinCAT, and an `OpcUaWay` where the program was built with it. Whoever only looks at a PLC gets a
   `PlcReader`, which can't write; a person's yes to an address is needed for more, and only the tick in Setup gives it.
 - `ecad-drawing-style` decides how things look: built-in title blocks and frames, text styles, fonts and text
   fitting. It is last in Core.
@@ -150,8 +151,10 @@ More rules, in the same guard:
   (`dirs`, `directories` and their variants). Threads and rayon are allowed. The caller passes the time, seeds
   and switches in. This keeps Core pure data and rules: testable and portable.
 - **Crate rules.** `anyhow` only in Programs, `xtask` and `ecad-bench` (a library returns its own error type, so
-  a caller can tell failures apart). `tokio` nowhere, dev-dependencies included: commands run synchronously on
-  the project's lock, and a second runtime beside the window's event loop would split where work happens. `rayon`
+  a caller can tell failures apart). `tokio` nowhere but in `ecad-opcua` (`TOKIO_OK`), dev-dependencies included: commands run synchronously on
+  the project's lock, and a second runtime beside the window's event loop would split where work happens. The OPC UA library needs one, so that
+  crate has it on a thread of its own behind plain calls. The library itself is held to one version, and comes into `ecad-desktop` only through the
+  feature `opcua`, off by default (`BY_FEATURE`). `rayon`
   only in `ecad-model`, `ecad-file`, `ecad-electrical` and `ecad-engine`, as a plain dependency.
 - **Docs and errors.** Every crate has a README with the standard sections; library crates return typed errors.
   These and the other source guards are in [`guards.md`](guards.md).
@@ -179,6 +182,7 @@ together. Layers are a recorded decision, so the owner agrees first.
 | `ecad-desktop` | Programs | The process, the window, OS integration, wiring the app to the engine |
 | `ecad-mcp` | Programs | ECAD for agents over MCP, with the write gate; headless use goes through it |
 | `twincat-ads` | System | A TwinCAT PLC by the names of its variables: its state, its list of names, reading and writing, through TwinCAT's own library on Windows |
+| `ecad-opcua` | System | The OPC UA server of a PLC as a driver for `ecad-plc-link`, over the library async-opcua; only in a program built with the feature `opcua` |
 | `ecad-text-macros` | Macro | `tr!`: an on-screen message by its stable id, checked against the calling crate's English catalog while it compiles |
 | `ecad-merge-derive` | Macro | `#[derive(Merge3)]`: a stored struct's three-way merge, field by field, made from its definition |
 | `ecad-bench` | Dev | The load benchmark (`cargo xtask bench`) |

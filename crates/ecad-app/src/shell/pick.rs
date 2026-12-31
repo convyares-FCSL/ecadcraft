@@ -53,6 +53,8 @@ pub enum PickFor {
     TestsPdf,
     /// Where the graph of the circuit tried is written.
     SaveGraph(crate::simulation::graph::GraphFile),
+    /// Where ECADCraft's certificate is written, for an OPC UA server.
+    SaveCertificate,
     /// The [`path_field`] with this id.
     Field(String),
 }
@@ -312,6 +314,10 @@ impl App {
                 let r = PickRequest::save(OUTPUTS).title(tr!("simulation.graph.save_title")).filter(kind, &[ending]).suggested_extension(ending);
                 start(None, r).file_name(format!("{}.{ending}", tr!("simulation.graph.file")))
             }
+            PickFor::SaveCertificate => {
+                let r = PickRequest::save(OUTPUTS).title(tr!("simulation.plc.opcua.save_title")).filter("DER", &["der"]).suggested_extension("der");
+                start(None, r).file_name("ECADCraft.der")
+            }
             // A field's request is made by the field ([`ask_path`]).
             PickFor::Field(_) => return None,
         })
@@ -383,6 +389,7 @@ impl App {
             PickFor::SaveTest(kept) => self.save_test(kept, &text),
             PickFor::TestsPdf => self.export_to(text),
             PickFor::SaveGraph(file) => self.save_graph(file, &text),
+            PickFor::SaveCertificate => self.save_certificate(&text),
             PickFor::Field(field) => {
                 ctx.data_mut(|d| d.insert_temp(answer_id(&field), text));
             }

@@ -21,7 +21,9 @@
 //!   the program does not get.
 //! - **A window that closes** waits until the inputs of the PLC are 0 again, as long as the last round may take, and says so.
 //! - The address, the yes to it, the scales and which channels are off are the window's own state on this computer ([`kept`]), never the project's.
-//! - The program brings the way to a PLC ([`way`]). Nothing here asks a PLC on the window's thread.
+//! - **A PLC of another maker** is reached through its OPC UA server ([`opc_ua`]), where the program was built with that. Without it nothing here offers it, and a
+//!   kept address of one is said to be out of reach. Its password is in memory alone, for the project it was typed in.
+//! - The program brings the ways to a PLC ([`way`]). Nothing here asks a PLC on the window's thread.
 
 mod connect;
 pub mod kept;
@@ -32,6 +34,7 @@ pub(super) mod marks;
 mod matching;
 pub(super) mod names;
 pub(crate) mod offers;
+mod opc_ua;
 mod scale;
 mod setup;
 pub mod way;
@@ -44,6 +47,8 @@ use std::time::{Duration, Instant};
 use ecad_engine::simulation::plc::channels::{Stands, rows};
 use ecad_engine::simulation::plc::{LAST_ROUND, Now, PlcStatus};
 use ecad_engine::simulation::things::Kept as Id;
+use ecad_plc_link::access::{Access, Password};
+use ecad_plc_link::address::{Address, Approved};
 use ecad_plc_link::session::{End, Ending, Standing};
 use ecad_plc_link::watch::Seen;
 use ecad_simulation::model::Thing;
@@ -52,9 +57,9 @@ use eframe::egui;
 
 pub(super) use line::LEAVES;
 
-use kept::Kept;
+use kept::{Kept, Protocol};
 use marks::Mark;
-use way::PlcWay;
+use way::{OpcUaWay, PlcWay};
 
 use crate::commands::ribbon::PlcLinkRun;
 use crate::shell::app::App;
@@ -96,10 +101,36 @@ pub(super) struct Tally {
     pub(super) of: usize,
 }
 
+/// The way to the PLC that is set, with what it takes.
+enum Reach {
+    Ads(Arc<dyn PlcWay>),
+    OpcUa(Arc<dyn OpcUaWay>, Access),
+}
+
+impl Reach {
+    fn watch(&self, at: Address) -> Result<ecad_plc_link::watch::Watch, ecad_plc_link::session::NoThread> {
+        match self {
+            Reach::Ads(way) => way.watch(at),
+            Reach::OpcUa(way, access) => way.watch(at, access.clone()),
+        }
+    }
+
+    fn join(&self, to: Approved) -> ecad_engine::simulation::plc::Join {
+        match self {
+            Reach::Ads(way) => way.join(to),
+            Reach::OpcUa(way, access) => way.join(to, access.clone()),
+        }
+    }
+}
+
 /// The PLC link between frames.
 #[derive(Default)]
 pub(crate) struct PlcLink {
     way: Option<Arc<dyn PlcWay>>,
+    /// `None`: the program was built without it.
+    opc_ua: Option<Arc<dyn OpcUaWay>>,
+    /// The password for an OPC UA server, with the project it was typed in.
+    password: Option<(String, Password)>,
     /// What is kept for the project shown, as of this frame.
     kept: Kept,
     setup: Option<setup::Setup>,
@@ -144,6 +175,28 @@ pub(crate) struct PlcLink {
 }
 
 impl PlcLink {
+    /// Why this program can't reach a PLC in the way that is set. `None`: it can.
+    fn no_way(&self) -> Option<&'static str> {
+        match self.kept.protocol {
+            Protocol::OpcUa if self.opc_ua.is_none() => Some(tr!("simulation.plc.no_opcua")),
+            Protocol::Ads if self.way.is_none() && self.opc_ua.is_some() => Some(tr!("simulation.plc.no_ads")),
+            Protocol::Ads if self.way.is_none() => Some(tr!("simulation.plc.no_way")),
+            Protocol::Ads | Protocol::OpcUa => None,
+        }
+    }
+
+    /// The way to the PLC that is set, or why it can't be gone.
+    fn reach(&self) -> Result<Reach, &'static str> {
+        match (self.kept.protocol, &self.way, &self.opc_ua) {
+            (Protocol::Ads, Some(way), _) => Ok(Reach::Ads(way.clone())),
+            (Protocol::OpcUa, _, Some(way)) => {
+                let password = self.password.as_ref().map(|(_, password)| password.clone()).unwrap_or_default();
+                self.kept.access(password).map(|access| Reach::OpcUa(way.clone(), access)).map_err(words::lacks)
+            }
+            (Protocol::Ads, None, _) | (Protocol::OpcUa, _, None) => Err(self.no_way().unwrap_or_default()),
+        }
+    }
+
     /// What stays when a trial is over.
     pub(super) fn without_trial(self) -> PlcLink {
         PlcLink {
@@ -166,6 +219,11 @@ impl PlcLink {
     /// The marks that belong on a page with these symbols.
     pub(super) fn on_page(&self, symbols: &[ecad_simulation::page::Symbol], painter: &egui::Painter, scale: f64) -> Vec<marks::Wanted> {
         marks::wanted(&self.marks, symbols, painter, scale)
+    }
+
+    /// Whether a PLC is connected, or is tried again and again.
+    fn is_connected(&self) -> bool {
+        self.connection.as_ref().is_some_and(|connection| !connection.is_over)
     }
 
     /// Whether the PLC is connected and its program runs.
@@ -195,9 +253,19 @@ impl App {
         self.plc_link.way = Some(way);
     }
 
+    /// Hands the app the way to OPC UA servers. A program that was built with it does it as it starts.
+    pub fn set_opc_ua_way(&mut self, way: Arc<dyn OpcUaWay>) {
+        self.plc_link.opc_ua = Some(way);
+    }
+
+    /// Whether this program was built with OPC UA. All that says a word of it asks this.
+    pub fn has_opc_ua(&self) -> bool {
+        self.plc_link.opc_ua.is_some()
+    }
+
     /// Whether a PLC is connected, live or not.
     pub fn is_plc_connected(&self) -> bool {
-        self.plc_link.connection.is_some()
+        self.plc_link.is_connected()
     }
 
     /// Whether the trial is joined to a PLC, so that values go both ways.
@@ -352,7 +420,7 @@ impl App {
             return;
         }
         let kept = self.plc_kept();
-        let (true, Some(way), Some(to)) = (self.is_simulating(), self.plc_link.way.clone(), kept.approved()) else {
+        let (true, Ok(way), Some(to)) = (self.is_simulating(), self.plc_link.reach(), kept.approved()) else {
             self.plc_link.wants_live = false;
             return;
         };
@@ -397,17 +465,21 @@ impl App {
     /// Whether a button of the link can run now, and why not.
     pub(super) fn plc_run_enabled(&self, run: PlcLinkRun) -> Result<(), Greyed> {
         let plc = &self.plc_link;
-        let no_way = plc.way.is_none().then(|| tr!("simulation.plc.no_way"));
+        let no_way = plc.no_way();
         let ending = plc.is_ending().then(|| tr!("simulation.plc.end.pending"));
         let why = match run {
             PlcLinkRun::Setup | PlcLinkRun::Disconnect => None,
-            PlcLinkRun::Connect => no_way.or(plc.kept.address().is_none().then(|| tr!("simulation.plc.no_address"))).or(ending),
+            PlcLinkRun::Connect => {
+                let no_address = plc.kept.address().is_none().then(|| tr!("simulation.plc.no_address"));
+                no_way.or(no_address).or(plc.reach().err()).or(ending)
+            }
             PlcLinkRun::Live if plc.is_joined() => None,
             PlcLinkRun::Live => {
                 let not_there = (!plc.is_there()).then(|| tr!("simulation.plc.connect_first"));
                 let testing = self.is_trial_testing().then(|| tr!("simulation.script.is_running"));
                 no_way.or(not_there).or(testing)
             }
+            PlcLinkRun::MatchSpeed if plc.kept.protocol == Protocol::OpcUa && self.has_opc_ua() => Some(tr!("simulation.plc.opcua.no_speed")),
             PlcLinkRun::MatchSpeed => (!plc.is_joined()).then(|| tr!("simulation.plc.live_first")),
         };
         why.map_or(Ok(()), |why| Err(Greyed::from(why)))
@@ -452,7 +524,7 @@ impl App {
     pub(super) fn connect_leads_to_setup(&mut self, ui: &egui::Ui, at: egui::Rect) {
         let clicked = ui.input(|i| i.pointer.primary_clicked().then(|| i.pointer.interact_pos()).flatten());
         let is_on_it = clicked.is_some_and(|pos| at.contains(pos) && ui.ctx().layer_id_at(pos) == Some(ui.layer_id()));
-        if is_on_it && (self.plc_link.way.is_none() || self.plc_link.kept.address().is_none()) {
+        if is_on_it && (self.plc_link.reach().is_err() || self.plc_link.kept.address().is_none()) {
             self.open_plc_setup(false);
         }
     }
@@ -491,6 +563,7 @@ impl App {
                 | Stands::Missing
                 | Stands::DoesNotFit { .. }
                 | Stands::Constant
+                | Stands::ReadOnly
                 | Stands::Matched(_) => true,
             };
             let can_match = !is_live && is_on && !matches!(row.stands, Stands::Matched(_) | Stands::NotChecked);
@@ -527,6 +600,7 @@ impl App {
     /// round is over or its time is up.
     pub(crate) fn plc_goes_on_closing(&mut self, ctx: &egui::Context) {
         self.keep_plc_to_its_project();
+        self.keep_password_to_its_project();
         let plc = &mut self.plc_link;
         let Some(since) = plc.closing else { return };
         ctx.request_repaint_after(LOOKS);
