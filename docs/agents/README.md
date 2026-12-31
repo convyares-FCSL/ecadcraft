@@ -11,6 +11,7 @@
 - [`mcp.md`](mcp.md): the agent server `ecad-mcp`, its tools, and what is refused.
 - [`control-protocol.md`](control-protocol.md): the channel between the agent server and the open app.
 - [`scripts.md`](scripts.md): `ecad-mcp --script`, a list of commands run from a file or stdin, its answers and exit codes.
+- [`libraries.md`](libraries.md): `ecad-mcp --check-library`, what is wrong in a library's source folder and what to write.
 - [`commands.md`](commands.md): how to ask the running program for its commands and their parameters.
 
 ## What it may depend on

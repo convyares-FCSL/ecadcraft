@@ -1,6 +1,13 @@
 # The ISO library: what every other library builds on.
 format = 1
-key = "iso"
+id = "0000ecad00185ea10000000000000001"   # its own for good: projects find it by this
+short = "iso"
 name = "ISO"
-id = "0000ecad-0018-5ea1-0000-000000000001"   # its own for good: projects find it by this
-version = 1
+version = "1"
+made_by = "The ECADCraft contributors"
+language = "english"
+licence = "MIT OR Apache-2.0"
+
+[source]
+from = "Drawn for ECADCraft"
+may_be_shared = "yes"

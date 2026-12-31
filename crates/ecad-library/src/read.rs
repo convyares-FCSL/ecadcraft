@@ -15,12 +15,18 @@ use ecad_model::{
 use serde::Deserialize;
 use serde::de::IgnoredAny;
 use std::collections::BTreeMap;
+use std::ops::Range;
+use toml::Spanned;
+
+use crate::findings::{Place, line};
 
 /// A symbol's file that does not read.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{file}: {why}")]
+#[error("{file}{}: {why}", .line.map(|n| format!(", line {n}")).unwrap_or_default())]
 pub struct ReadError {
     pub file: String,
+    /// The line of the fault, where it has one.
+    pub line: Option<u32>,
     pub why: String,
 }
 
@@ -43,7 +49,7 @@ struct File {
     defaults: SymbolDefaults,
     #[serde(default)]
     terminals: Vec<Terminal>,
-    drawing: Vec<Drawn>,
+    drawing: Vec<Spanned<Drawn>>,
     #[serde(default)]
     texts: Vec<Text>,
     #[serde(default)]
@@ -73,6 +79,12 @@ struct File {
     _may_stay_unwired: Option<IgnoredAny>,
     #[serde(rename = "needs_wire")]
     _needs_wire: Option<IgnoredAny>,
+    #[serde(rename = "names")]
+    _names: Option<IgnoredAny>,
+    #[serde(rename = "replaces")]
+    _replaces: Option<IgnoredAny>,
+    #[serde(rename = "was")]
+    _was: Option<IgnoredAny>,
 }
 
 #[derive(Deserialize)]
@@ -175,16 +187,23 @@ impl Drawn {
 
 /// The definition `text`, the file `file`, holds.
 pub(crate) fn definition(file: &str, text: &str) -> Result<Definition, ReadError> {
-    let fail = |why: String| ReadError { file: file.to_string(), why };
-    let read: File = toml::from_str(text).map_err(|e| fail(e.to_string()))?;
+    let fail = |at: Option<Range<usize>>, why: String| {
+        let line = match at.map(|at| line(text, &at)) {
+            Some(Place::Line(n)) => Some(n),
+            _ => None,
+        };
+        ReadError { file: file.to_string(), line, why }
+    };
+    let read: File = toml::from_str(text).map_err(|e| fail(e.span(), e.message().to_string()))?;
     let mut graphics = Vec::new();
     for d in read.drawing {
-        graphics.extend(d.into_graphics().map_err(|e| fail(e.to_string()))?.into_iter().map(Into::into));
+        let at = d.span();
+        graphics.extend(d.into_inner().into_graphics().map_err(|e| fail(Some(at), e.to_string()))?.into_iter().map(Into::into));
     }
     let mut connection_points = Vec::new();
     for t in read.terminals {
         let printed = t.label.unwrap_or_else(|| t.key.to_string());
-        let label = (!printed.is_empty()).then(|| PointLabel::new(&printed)).transpose().map_err(|e| fail(e.to_string()))?;
+        let label = (!printed.is_empty()).then(|| PointLabel::new(&printed)).transpose().map_err(|e| fail(None, format!("{}: {e}", t.key)))?;
         connection_points.push(ConnectionPointDef { key: t.key, label, at: pt(t.at), accepts: t.accepts, polarity: t.polarity, role: t.role });
     }
     Ok(Definition {

@@ -1,0 +1,5 @@
+[values]
+"symbol.coil.prefix" = "K"
+
+[styles.text.tag]
+height = 2.5

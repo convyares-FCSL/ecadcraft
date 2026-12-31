@@ -1,7 +1,7 @@
 # The library file
 
-A library is what a project draws with: symbols, types, values and parts, in one file, `us.ecadlib`. **Of this page only the symbols of ISO as
-text are built;** the reader of a source folder is being built.
+A library is what a project draws with: symbols, types, values and parts, in one file, `us.ecadlib`. **Built so far:** the symbols of ISO as text,
+and the reader and checker of a source folder, [as a command](../agents/libraries.md). There is no `.ecadlib` file yet.
 
 - **One file,** on the same container as a project file. In git a library is a folder of text that the file is built from, and the app writes any
   library out as that text again.
@@ -129,7 +129,10 @@ example/
   README.md, LICENSE      for people; not read
 ```
 
-What has no file here yet (supplies, potentials, papers, line weights, rails, trunking) gets one when its group is built. How a symbol is written is
+What has no file here yet (supplies, potentials, papers, line weights, rails, trunking) gets one when its group is built; until then a file of that
+name is not read, and the checker notes it. Of `connector_families.toml`, `core_colours.toml`, `cables.csv`, the two wire tables, `glands.csv`,
+`title_blocks/`, `reports/` and `snippets/` only the form is checked, and that is noted too. A picture is PNG or JPEG and a data sheet PDF, known by
+its first bytes. Text is UTF-8. How a symbol is written is
 in [Libraries](../../library/README.md). `defaults.toml` is as the built-in values are now:
 
 ```toml
@@ -149,7 +152,7 @@ double,Two-level terminal,terminal_block2,"1,2",,no,
 
 ```csv
 manufacturer,manufacturer_part_no,description,device_type,symbol,poles,curve,rated_current (A),width (mm)
-Example Works,EX-B106,"Circuit breaker, 1-pole, B 6 A",protection.mcb,"breaker1,standard:mcb1",1,B,6,17.5
+Example Works,EX-B106,"Circuit breaker, 1-pole, B 6 A",protection.mcb,"breaker1,standard:mcb1",1p,B,6,17.5
 ```
 
 ```csv
@@ -164,6 +167,7 @@ in the unit its field has, and `"24 V DC"` is read as it says.
 | --- | --- |
 | A known unit of the right kind | Kept as written, `0.5 in`, and changed by one shared table when it is used, so writing it out gives the same number |
 | No unit, one not known, or one of another kind, `width (A)` | The column is not read, and the message says what to write |
+| A rating with AC or DC in it, `rated_voltage (V)` | The cell says which, `24 V DC`, or the head does, `rated_voltage (V AC)` |
 | A unit in a cell, `6 A`, under a head with one | Read when both are of one kind; the cell's counts |
 | `1,234` in a cell | Not read, as it may be a thousand. Named by row and column |
 | Counts and words, such as poles or curve | No unit, and none asked for |
@@ -256,13 +260,14 @@ connectors = "0c5b2f7e81d94a36b1f0a2c3d4e5f607"
 | `version` | Numbers with dots, set by its maker. 1.10 comes after 1.9 |
 | `stands_on` | The ID of the library below. With it the library can be a standard; the base and a library only to pick from have none |
 | `licence`, `source` | In words. Left blank, they are shown as not said (SYM-34) |
-| `uses` | The other libraries it names, each a word with an ID |
+| `language` | What its texts are in: a language of the program, English when left out |
+| `uses` | The other libraries it names, each a word with an ID. The word can't be `standard`, which means the project's own |
 
 **A version is not trusted to say that nothing changed.** The hash of each thing says whether it differs, the version which is newer.
 
 | Thing | Known by |
 | --- | --- |
-| Symbol, type, title block, report, saved circuit | Its **key** in its library: `a-z`, `0-9` and `_`, up to 32 characters |
+| Symbol, type, title block, report, saved circuit | Its **key** in its library: `a-z`, `0-9`, `_` and `.`, up to 32 characters. A symbol also has a `number` in its file, its own for good |
 | Part | Manufacturer and Manufacturer Part No, compared as the BOM does |
 | Connection point, terminal | Its key in its symbol; its printed text on its part |
 
@@ -350,11 +355,12 @@ came from text or from a file. It names the file and row, or the thing, what is 
 | It refuses the library | It leaves one thing out, and says so | It gives a note |
 | --- | --- | --- |
 | No header, or one that can't be read | A file that is not TOML or CSV | A blank licence or source |
-| A higher `format` | A thing with no key, or a key used twice | A word it does not know |
+| A higher `format` | A thing with no key, or a key used twice | A word it does not know, but for a symbol: that is left out, as it could be drawn wrong |
 | An `id` that another open library has | A value of the wrong kind or out of range | A link to something that is not there |
 | A layer that stands on itself, or on more than eight | A column whose unit is not known | A `replaces` that lacks a point |
-| A path or link out of the folder | A picture that can't be read | The content changed and the version did not |
-| A damaged file, or one too large | | A unit, a symbol or a figure not given, **only when asked for** |
+| A name that leads out of the folder, and any link | A picture that can't be read | The content changed and the version did not (needs the earlier copy, so not built yet) |
+| A damaged file, or a library too large | One file of a folder over its limit, or not UTF-8 | Values of a library that is no layer |
+| | A row with more cells than the head | A unit, a symbol or a figure not given, **only when asked for** |
 
 - **Blank is not wrong.** A part with a number alone is a good part.
 - **A bad library never stops the others,** and never a project: that has its copies.
@@ -480,7 +486,7 @@ ISO goes the real way from step 3 on, before there is a screen for libraries.
 
 | # | Step | What works then | Rows |
 | --- | --- | --- | --- |
-| 1 | The header, the reader of a source folder, units, the checker, a made-up library | A folder can be checked, by a command | SYM-4 |
+| 1 | The header, the reader of a source folder, units, the checker, a made-up library (built) | A folder can be checked, by a command | SYM-4 |
 | 2 | The file: tables, Build, Write out as text, both round trips, the inspector | The made-up library is a file and text again | SYM-4 |
 | 3 | `ecad-iso`: the symbols of ISO in a file inside the program, read by the code of step 2. The three times taken before and after | Every symbol placed comes out of a real library file | SYM-37, TOOL-69 |
 | 4 | The rest of [chapter 12](#12-what-still-has-to-leave-the-code), group by group: first values and terminal types, then connectors, colours, glands and supplies, then pages, text, panel and reports | The app looks the same, to the last line, and each group is out of the code when it is done | SYM-37, SET-20 |

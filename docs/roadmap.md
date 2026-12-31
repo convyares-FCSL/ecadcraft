@@ -571,7 +571,7 @@ its behaviour settled together.
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
-| SYM-4 | **The library file.** Symbols, terminal types, cables, parts, reports, title blocks and styles come from `.ecadlib` files to open, share and update from, with a notice when one has a newer version; the program ships none of its own. Stores | In the code | Owner |
+| SYM-4 | **The library file.** Symbols, terminal types, cables, parts, reports, title blocks and styles come from `.ecadlib` files to open, share and update from, with a notice when one has a newer version; the program ships none of its own. Stores | Begun: a library's source folder is read and checked by a command ([how](agents/libraries.md)). No `.ecadlib` file is made or opened yet, nothing is on screen, and a project stores nothing of it | Owner |
 | SYM-61 | **Every symbol can be changed:** terminals, PLC slots, reference arrows and cable marks too are edited, copied and drawn from new in the symbol builder, as a contact is. A test goes through every symbol there is, and none is left that can't | Most terminals, the PLC slot terminal, reference arrows and cable marks can't be copied into a project; the program says why | Owner |
 | TER-14 | The terminal types a project offers, picked from its libraries, as a list in the project. Stores | Not built | Use |
 | TER-42 | A fuse, disconnect or multi-level terminal symbol that is edited keeps its terminal type on the strip | Read as a feedthrough terminal once edited | Use |

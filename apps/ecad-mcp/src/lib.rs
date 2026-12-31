@@ -37,6 +37,7 @@ pub mod args;
 pub mod bridge;
 pub mod demo;
 pub mod launch;
+pub mod library;
 mod print_file;
 pub mod script;
 
