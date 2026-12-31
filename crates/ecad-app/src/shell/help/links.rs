@@ -136,7 +136,6 @@ mod tests {
         "panels",
         "images",
         "background-drawing",
-        "library",
         "plc",
         "panel-3d",
         "simulation",
