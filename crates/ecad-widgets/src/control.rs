@@ -65,8 +65,14 @@ fn paint_box(ui: &Ui, rect: Rect, st: BoxState) -> Rect {
 
 /// [`paint_box`], its ground left out when `fill` is false (an editor's ground goes behind it).
 fn paint_box_with(ui: &Ui, rect: Rect, st: BoxState, fill: bool) -> Rect {
-    let s = crate::SHELL;
     let r = Rect::from_center_size(rect.center(), vec2(rect.width(), size::CONTROL_SMALL.min(rect.height())));
+    paint_whole(ui, r, st, fill);
+    r
+}
+
+/// [`paint_box_with`], as high as `r` is.
+fn paint_whole(ui: &Ui, r: Rect, st: BoxState, fill: bool) {
+    let s = crate::SHELL;
     let p = ui.painter();
     let ground = if !fill {
         egui::Color32::TRANSPARENT
@@ -90,7 +96,6 @@ fn paint_box_with(ui: &Ui, rect: Rect, st: BoxState, fill: bool) -> Rect {
         let y = r.bottom() - line::FOCUS_RING_PX / 2.0;
         p.line_segment([pos2(r.left() + radius::FIELD, y), pos2(r.right() - radius::FIELD, y)], Stroke::new(line::FOCUS_RING_PX, color(s.error)));
     }
-    r
 }
 
 /// Paint `hint` at the right of `room` and the chevron when asked; returns the room left. The
@@ -543,20 +548,10 @@ impl<'a> TextArea<'a> {
         );
         with_author(&r, self.author);
         if ui.is_rect_visible(rect) {
-            let hovered = !disabled && self.look.hovered(&r);
-            let focused = !disabled && self.look.focused(&r);
+            let st = BoxState { hovered: !disabled && self.look.hovered(&r), focused: !disabled && self.look.focused(&r), disabled, invalid: false };
             let fill = if disabled { s.panel } else { s.raised };
             ui.painter().set(behind, egui::epaint::RectShape::filled(rect, corner(radius::FIELD), color(fill)));
-            if focused {
-                ui.painter().rect_stroke(rect, corner(radius::FIELD), Stroke::new(line::FOCUS_RING_PX, color(s.accent_text)), StrokeKind::Inside);
-            } else if hovered || disabled {
-                ui.painter().rect_stroke(
-                    rect,
-                    corner(radius::FIELD),
-                    Stroke::new(line::HAIRLINE_PX, color(if disabled { s.line } else { s.line_strong })),
-                    StrokeKind::Inside,
-                );
-            }
+            paint_whole(ui, rect, st, false);
         }
         r
     }
