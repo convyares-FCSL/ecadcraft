@@ -121,7 +121,10 @@ fn a_kind_and_the_printing_are_set_and_wires_terminals_and_locations_are_filled_
     choose(&mut h, &format!("{}.wire.user_1", user_field_kinds::KIND), "One of a list");
     type_into(&mut h, &format!("{}.wire.user_1", user_field_kinds::CHOICES), "Shop; Site");
     choose(&mut h, &format!("{}.terminal_block.user_1", user_field_kinds::KIND), "Number");
-    h.get_by_label("Fitted: Prints").click();
+    let prints = "Wires: User field 1: Prints";
+    h.get_by_label(prints).scroll_to_me();
+    h.run_steps(20);
+    h.get_by_label(prints).click();
     h.run_steps(4);
     let doc_now = doc(&mut h);
     let rule = |f: FieldId| doc_now.settings().fields[&f].clone();
