@@ -1,0 +1,11 @@
+{
+  "en": {
+    "simulation.plc.line.ahead": "The program runs ahead of the circuit"
+  },
+  "de": {
+    "simulation.plc.line.ahead": "Das Programm eilt der Schaltung voraus"
+  },
+  "fr": {
+    "simulation.plc.line.ahead": "Le programme est en avance sur le circuit"
+  }
+}

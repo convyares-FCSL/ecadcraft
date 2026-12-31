@@ -31,6 +31,10 @@ ecad_model::word_enum! {
         Earth,
         /// Finding what is dead behind a device that nothing is known of.
         Behind,
+        /// Finding what a name leads past.
+        Past,
+        /// Finding what lies between two lines of one phase.
+        Phases,
         /// Finding the number that each wire shows.
         Numbers,
     }

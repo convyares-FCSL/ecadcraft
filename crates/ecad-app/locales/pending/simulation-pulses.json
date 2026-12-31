@@ -1,0 +1,50 @@
+{
+  "en": {
+    "simulation.said.input_expects_and_gets_as_well": "{input} expects {expected} and gets {got} as well",
+    "simulation.said.input_expects_and_has_a_supply_with_no": "{input} expects {expected} and has a supply with no test pulse",
+    "simulation.said.input_expects_and_is_joined_to_the_way": "{input} expects {expected} and is joined to the way back of a supply",
+    "simulation.said.input_expects_and_nothing_says_that_it_gives": "{input} expects {expected}, and nothing on the drawing says that it gives it: say so under Test pulse of the point it comes from",
+    "simulation.said.channel_channel": "channel {channel}",
+    "simulation.said.input_channel": "input {channel}",
+    "simulation.said.its_feedback_loop": "its feedback loop",
+    "simulation.said.its_reset": "its reset",
+    "simulation.said.its_safe_stop": "its safe stop",
+    "simulation.said.its_enable": "its enable",
+    "simulation.said.its_direction": "its direction",
+    "simulation.said.in_fault_press_its_reset_or_switch_its": "in fault since a wrong test pulse came to it: press its reset, or switch its supply off and on again",
+    "simulation.said.in_fault_switch_its_supply_off_and_on": "in fault since a wrong test pulse came to it: switch its supply off and on again",
+    "simulation.said.off_and_in_fault": "off, and in fault"
+  },
+  "de": {
+    "simulation.said.input_expects_and_gets_as_well": "{input} erwartet {expected} und bekommt auch {got}",
+    "simulation.said.input_expects_and_has_a_supply_with_no": "{input} erwartet {expected} und hat eine Versorgung ohne Testimpuls",
+    "simulation.said.input_expects_and_is_joined_to_the_way": "{input} erwartet {expected} und ist mit dem Rückleiter einer Versorgung verbunden",
+    "simulation.said.input_expects_and_nothing_says_that_it_gives": "{input} erwartet {expected}, und nichts in der Zeichnung gibt an, ihn zu senden: unter Testimpuls am Anschluss angeben, von dem er kommt",
+    "simulation.said.channel_channel": "Kanal {channel}",
+    "simulation.said.input_channel": "Eingang {channel}",
+    "simulation.said.its_feedback_loop": "der Rückführkreis",
+    "simulation.said.its_reset": "die Quittierung",
+    "simulation.said.its_safe_stop": "der sichere Halt",
+    "simulation.said.its_enable": "die Freigabe",
+    "simulation.said.its_direction": "die Drehrichtung",
+    "simulation.said.in_fault_press_its_reset_or_switch_its": "in Störung, seit ein falscher Testimpuls ankam: quittieren, oder die Versorgung aus- und wieder einschalten",
+    "simulation.said.in_fault_switch_its_supply_off_and_on": "in Störung, seit ein falscher Testimpuls ankam: die Versorgung aus- und wieder einschalten",
+    "simulation.said.off_and_in_fault": "aus, in Störung"
+  },
+  "fr": {
+    "simulation.said.input_expects_and_gets_as_well": "{input} attend {expected} et reçoit aussi {got}",
+    "simulation.said.input_expects_and_has_a_supply_with_no": "{input} attend {expected} et a une alimentation sans impulsion de test",
+    "simulation.said.input_expects_and_is_joined_to_the_way": "{input} attend {expected} et est relié au retour d'une alimentation",
+    "simulation.said.input_expects_and_nothing_says_that_it_gives": "{input} attend {expected}, et rien sur le schéma n'indique l'envoyer : l'indiquer sous Impulsion de test au point d'où elle vient",
+    "simulation.said.channel_channel": "canal {channel}",
+    "simulation.said.input_channel": "entrée {channel}",
+    "simulation.said.its_feedback_loop": "sa boucle de retour",
+    "simulation.said.its_reset": "son réarmement",
+    "simulation.said.its_safe_stop": "son arrêt sûr",
+    "simulation.said.its_enable": "sa validation",
+    "simulation.said.its_direction": "son sens de marche",
+    "simulation.said.in_fault_press_its_reset_or_switch_its": "en défaut depuis qu'une mauvaise impulsion de test est arrivée : le réarmer, ou couper et remettre son alimentation",
+    "simulation.said.in_fault_switch_its_supply_off_and_on": "en défaut depuis qu'une mauvaise impulsion de test est arrivée : couper et remettre son alimentation",
+    "simulation.said.off_and_in_fault": "à l'arrêt, en défaut"
+  }
+}

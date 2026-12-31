@@ -27,6 +27,60 @@
       "licences": ["IJG"],
       "owner": "yes",
       "reason": "Writes JPEG pictures. Permissive; it asks that the Independent JPEG Group is named, which NOTICE and licenses/jpeg-encoder-0.7.1 do."
+    },
+    {
+      "package": "async-opcua",
+      "licences": ["MPL-2.0"],
+      "owner": "yes",
+      "reason": "A crate of the library that talks to the OPC UA server of a PLC (async-opcua), used unmodified and held to 0.20.1. It is in a program only where that is built with the feature opcua. MPL-2.0 covers only its own files: whoever gets the programs is told where their source is (NOTICE, licenses/async-opcua-0.20.1), and a change to them is published under the same licence."
+    },
+    {
+      "package": "async-opcua-client",
+      "licences": ["MPL-2.0"],
+      "owner": "yes",
+      "reason": "A crate of the library that talks to the OPC UA server of a PLC (async-opcua), used unmodified and held to 0.20.1. It is in a program only where that is built with the feature opcua. MPL-2.0 covers only its own files: whoever gets the programs is told where their source is (NOTICE, licenses/async-opcua-0.20.1), and a change to them is published under the same licence."
+    },
+    {
+      "package": "async-opcua-core",
+      "licences": ["MPL-2.0"],
+      "owner": "yes",
+      "reason": "A crate of the library that talks to the OPC UA server of a PLC (async-opcua), used unmodified and held to 0.20.1. It is in a program only where that is built with the feature opcua. MPL-2.0 covers only its own files: whoever gets the programs is told where their source is (NOTICE, licenses/async-opcua-0.20.1), and a change to them is published under the same licence."
+    },
+    {
+      "package": "async-opcua-crypto",
+      "licences": ["MPL-2.0"],
+      "owner": "yes",
+      "reason": "A crate of the library that talks to the OPC UA server of a PLC (async-opcua), used unmodified and held to 0.20.1. It is in a program only where that is built with the feature opcua. MPL-2.0 covers only its own files: whoever gets the programs is told where their source is (NOTICE, licenses/async-opcua-0.20.1), and a change to them is published under the same licence."
+    },
+    {
+      "package": "async-opcua-macros",
+      "licences": ["MPL-2.0"],
+      "owner": "yes",
+      "reason": "A crate of the library that talks to the OPC UA server of a PLC (async-opcua), used unmodified and held to 0.20.1. It is in a program only where that is built with the feature opcua. MPL-2.0 covers only its own files: whoever gets the programs is told where their source is (NOTICE, licenses/async-opcua-0.20.1), and a change to them is published under the same licence."
+    },
+    {
+      "package": "async-opcua-nodes",
+      "licences": ["MPL-2.0"],
+      "owner": "yes",
+      "reason": "A crate of the library that talks to the OPC UA server of a PLC (async-opcua), used unmodified and held to 0.20.1. It is in a program only where that is built with the feature opcua. MPL-2.0 covers only its own files: whoever gets the programs is told where their source is (NOTICE, licenses/async-opcua-0.20.1), and a change to them is published under the same licence."
+    },
+    {
+      "package": "async-opcua-types",
+      "licences": ["MPL-2.0"],
+      "owner": "yes",
+      "reason": "A crate of the library that talks to the OPC UA server of a PLC (async-opcua), used unmodified and held to 0.20.1. It is in a program only where that is built with the feature opcua. MPL-2.0 covers only its own files: whoever gets the programs is told where their source is (NOTICE, licenses/async-opcua-0.20.1), and a change to them is published under the same licence."
+    },
+    {
+      "package": "async-opcua-core-namespace",
+      "licences": ["MPL-2.0"],
+      "owner": "yes",
+      "reason": "A crate of the same library (async-opcua 0.20.1), of its server: only the tests of crates/ecad-opcua use it, to have a server on 127.0.0.1. It is in no program."
+    },
+    {
+      "package": "async-opcua-server",
+      "licences": ["MPL-2.0"],
+      "owner": "yes",
+      "reason": "A crate of the same library (async-opcua 0.20.1), of its server: only the tests of crates/ecad-opcua use it, to have a server on 127.0.0.1. It is in no program."
     }
   ]
 }

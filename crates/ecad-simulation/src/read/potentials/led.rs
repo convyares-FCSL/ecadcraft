@@ -7,6 +7,8 @@
 //!   the one drawn first taken. What it leads to is led to, and so on.
 //! - A control or a safety potential is never a supply of its own. When all others are told apart, one that a contact could lead to and was
 //!   not taken to is led to by that contact. One that nothing at all leads to is left, and leads to nothing.
+//! - **Two contacts that lead to one net,** each as it is drawn, with a load or a way on there, are a change-over: neither leads back through the
+//!   other to the supply behind that. With nothing but the two on the net they are in a row, and the second can be drawn the other way round.
 //! - What leads on from a line that is led to begins at every other place its name is drawn again.
 //!
 //! [`Leads`]: super::super::leads::Leads
@@ -167,11 +169,15 @@ impl Potentials<'_, '_> {
         let mut asked = Asked { lines, heads, reached: BTreeSet::new(), order };
         let mut coming = self.coming(&asked);
         let mut reached: BTreeMap<NetKey, Arrival> = BTreeMap::new();
+        let (mut from_one, mut from_two): (BTreeSet<NetKey>, BTreeSet<NetKey>) = Default::default();
+        let mut of_a_supply = |walk: &Reach| from_two.extend(walk.to.keys().filter(|n| !from_one.insert(**n)));
         for walk in &walks {
+            of_a_supply(walk);
             self.came_to(walk, &mut reached, &mut asked, &mut coming);
         }
         let mut sources: Vec<OwnLine<'_>> = Vec::new();
         loop {
+            let mut is_supply = false;
             let (line, from, is_late) = if let Some(OwnLine { line, heads }) = asked.reached.first().copied().and_then(|i| asked.take(i)) {
                 let at: Vec<(NetKey, Arrival)> = heads.iter().filter_map(|n| Some((*n, *reached.get(n)?))).collect();
                 let comes_in_elsewhere = heads.iter().any(|n| !reached.contains_key(n) && self.leads.has_way_in(*n));
@@ -185,6 +191,7 @@ impl Potentials<'_, '_> {
                 (line, self.nets_of(line).iter().copied().filter(|n| !reached.contains_key(n)).collect(), false)
             } else if let Some(own) = asked.order.left.first().map(|(.., i)| *i).and_then(|i| asked.take(i)) {
                 let line = own.line;
+                is_supply = true;
                 sources.push(own);
                 (line, self.nets_of(line).to_vec(), false)
             } else {
@@ -196,10 +203,15 @@ impl Potentials<'_, '_> {
                 (line, self.nets_of(line).to_vec(), true)
             };
             let walk = Reach { is_late, ..self.reach(Some(line.id), &from, line.supply.map(is_dc)) };
+            if is_supply {
+                of_a_supply(&walk);
+            }
             self.came_to(&walk, &mut reached, &mut asked, &mut coming);
             walks.push(walk);
         }
         self.own_after_all(&sources, &walks, &mut out);
+        // One that two supplies lead to is the place where they are chosen between.
+        out.unsure.retain(|line, s| s.taken != TakenFor::LedTo || !self.nets.get(line).into_iter().flatten().any(|n| from_two.contains(n)));
         out
     }
 
@@ -242,7 +254,10 @@ impl Potentials<'_, '_> {
     fn own_after_all(&self, sources: &[OwnLine<'_>], walks: &[Reach], out: &mut LedTo) {
         let heads: BTreeSet<NetKey> = sources.iter().flat_map(|own| own.heads.iter().copied()).collect();
         let mut could: BTreeMap<NetKey, Vec<Could<'_>>> = BTreeMap::new();
-        for (from, lead) in self.leads.refused().filter(|(_, lead)| !lead.known && heads.contains(&lead.to)) {
+        let meeting = self.leads.meeting();
+        let is_change_over = |n: &NetKey| meeting.contains(n) && self.goes_to_something(*n);
+        let refused = self.leads.refused().filter(|(from, lead)| !lead.known && heads.contains(&lead.to) && !is_change_over(from));
+        for (from, lead) in refused {
             could.entry(lead.to).or_default().extend(lead.by.map(|by| Could { from, lead, by }));
         }
         let begins: BTreeSet<NetKey> = could.values().flatten().map(|could| could.from).collect();
@@ -288,6 +303,11 @@ impl Potentials<'_, '_> {
                 out.unsure.insert(line.id, Supposed { line: line.id, taken: TakenFor::ItsOwn, by, at: self.entry(n).map(Where::One) });
             }
         }
+    }
+
+    /// Whether net `n` is there for something else than the contacts that come to it: a load, an arrow, a way out, or what leads on from it.
+    fn goes_to_something(&self, n: NetKey) -> bool {
+        self.drawn_from.contains(&n) || self.comes_in_at(n).is_some() || self.leads.has_way_on(n)
     }
 
     /// The contact by which `walk` first could have come to net `n`, of those that `could` lead there.

@@ -1,7 +1,7 @@
 //! A box square to the design, in its millimetres.
 //!
 //! # Semantics
-//! - x is to the right, z is up and the front looks towards negative y, as SolidCraft's front view shows a design.
+//! - x is to the right, z is up and the front looks towards negative y: the cabinet's own directions, whichever the design has them (`front`).
 
 /// A box square to the design, named as its body.
 #[derive(Debug, Clone, PartialEq)]

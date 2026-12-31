@@ -72,7 +72,7 @@ impl Tried {
     }
 
     fn what(&self, c: DeviceId) -> Vec<What> {
-        self.run.notices().iter().filter(|n| n.about == About::Device(self.part(c))).map(|n| n.what).collect()
+        self.run.notices().iter().filter(|n| n.about == About::Device(self.part(c))).map(|n| n.what.clone()).collect()
     }
 }
 

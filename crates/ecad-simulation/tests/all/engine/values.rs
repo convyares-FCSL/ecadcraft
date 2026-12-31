@@ -99,6 +99,42 @@ fn a_transmitter_with_two_wires_is_fed_by_its_loop() {
     assert!(b.notices().is_empty(), "{:?}", b.notices());
 }
 
+/// 4 mA in the 250 ohms of an input is 1 V: how that is rounded, which other loops change, is not to be seen in the colour of the wire.
+#[test]
+fn the_wire_of_a_loop_at_its_low_end_is_live() {
+    let mut dead = Vec::new();
+    for loops in 1..=12_u8 {
+        let mut d = Drawing::default();
+        d.one_phase();
+        d.supply_24v(["L", "N"], ["+", "-"], Some(5.0));
+        d.lamp("+", "-", 24.0, Some(f64::from(loops) * 0.7));
+        let sensors: Vec<(Part, String)> = (0..loops)
+            .map(|n| {
+                let input = format!("I{n}");
+                let feed = d.feed("+", &input, 0.0);
+                let sensor = d.sensor(S::Current4To20, "0..10 bar", Wired::Loop(feed));
+                let ends = d.two([&input, "-"]);
+                d.reads(S::Current4To20, ReadsAt::Ends(ends));
+                (sensor, input)
+            })
+            .collect();
+        let mut b = d.tried();
+        b.run.advance(20);
+        for bar in [0.0, 3.0, 7.0] {
+            b.set(Thing::Part(sensors[0].0), bar);
+            b.set(Thing::Part(sensors[0].0), 0.0);
+            dead.extend(
+                sensors
+                    .iter()
+                    .filter(|(_, input)| !b.is_live(input))
+                    .map(|(_, input)| format!("{loops} loops, after {bar} bar: {input} at {:?} V", b.volts(input, "-"))),
+            );
+        }
+        assert!(!b.is_live("-"), "what goes back has no voltage");
+    }
+    assert_eq!(dead, Vec::<String>::new());
+}
+
 #[test]
 fn a_cut_wire_breaks_a_loop_and_mending_it_makes_it_whole() {
     for wire in [0, 1] {

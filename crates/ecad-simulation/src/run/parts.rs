@@ -430,11 +430,32 @@ impl Standing {
         }
     }
 
+    /// How long it has carried too much, and what it carries. `None`: it never trips on that.
+    pub(super) fn over(&self, device: usize, now: &Solution) -> Option<(u32, f64)> {
+        match self {
+            Standing::Breaker(b) => Some((b.over_ms, b.amps(device, now))),
+            Standing::Supply(s) => Some((s.over_ms, now.drawn(device).amps)),
+            Standing::Unknown
+            | Standing::Joined
+            | Standing::Switch { .. }
+            | Standing::Turns { .. }
+            | Standing::Sensor(_)
+            | Standing::Transmitter(_)
+            | Standing::Coil(_)
+            | Standing::Load(_)
+            | Standing::Safety(_)
+            | Standing::Card(_)
+            | Standing::Release(_)
+            | Standing::Drive(_) => None,
+        }
+    }
+
     /// How many times its rating it has carried for too long: its time is over.
     pub(super) fn is_due(&self, device: usize, now: &Solution, figures: &Figures) -> Option<f64> {
-        let (over_ms, amps, rated) = match self {
-            Standing::Breaker(b) => (b.over_ms, b.amps(device, now), b.made.rated?),
-            Standing::Supply(s) => (s.over_ms, now.drawn(device).amps, s.made.output_amps?),
+        let (over_ms, amps) = self.over(device, now)?;
+        let rated = match self {
+            Standing::Breaker(b) => b.made.rated?,
+            Standing::Supply(s) => s.made.output_amps?,
             Standing::Unknown
             | Standing::Joined
             | Standing::Switch { .. }
@@ -566,7 +587,7 @@ impl Standing {
                 c.broken
             }
             Standing::Supply(s) => {
-                out.extend(s.shut);
+                out.extend(s.shut.clone());
                 out.extend((s.gives && s.made.is_swapped).then_some(What::OutputSwapped));
                 s.broken
             }
@@ -579,11 +600,12 @@ impl Standing {
                 l.broken
             }
             Standing::Safety(s) => {
-                out.extend(s.wrongs());
+                out.extend(s.wrongs(now));
                 s.feed.broken()
             }
             Standing::Card(c) => {
                 out.extend(c.unclear(now, figures));
+                out.extend(c.wrong_pulses(now).map(|(_, what)| what));
                 c.feed.broken()
             }
             Standing::Release(r) => r.broken,

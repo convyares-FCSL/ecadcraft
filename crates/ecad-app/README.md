@@ -22,8 +22,8 @@ the other areas are `pub` only for this crate's tests and the agent-bridge tests
 - `workspace/`: the column sets of the list workspaces, on the one table of `ecad-widgets`.
 - `devices/`, `cables/`, `wires/`, `power/`, `terminal_strips/`, `plc/`, `panels/`, `references/`, `checks/`, `reports/`,
   `publish/`: one screen area each.
-- `simulation/`: the Simulation workspace, the circuit working on the pages; `simulation/plc_link/` joins it to a person's own PLC, whose way the
-  program hands in.
+- `simulation/`: the Simulation workspace, the circuit working on the pages.
+- `plc_link/`: a person's own PLC, whose way the program hands in: connected for the names in `plc/`, and joined to the trial of `simulation/`.
 - `lists/`: importing a list from a spreadsheet, and saving one as Excel.
 - `title_blocks/`, `library/`: the title-block editor, and the symbol library with its builder. `sketch.rs`: the drawing tools both editors share.
 - `history/`, `settings/`, `agent/`, `developer/`: History, Settings, live agent access (off by default),

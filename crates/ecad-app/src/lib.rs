@@ -16,6 +16,7 @@
 //!   of each electrical area.
 //! - [`checks`], [`reports`], [`publish`]: the Checks list, the reports, and printing and export.
 //! - [`simulation`]: the circuit working on the pages.
+//! - [`plc_link`]: a person's own PLC program, connected for [`plc`] and [`simulation`].
 //! - [`title_blocks`], [`library`]: the title-block editor and the symbol library.
 //! - [`history`]: the History tab, merge and the Release dialog.
 //! - [`settings`]: project and app settings.
@@ -41,6 +42,7 @@ pub mod lists;
 pub mod pages;
 pub mod panels;
 pub mod plc;
+pub mod plc_link;
 pub mod power;
 pub mod publish;
 pub(crate) mod references;

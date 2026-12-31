@@ -224,7 +224,7 @@ impl Slider {
 }
 
 /// `b` as it is on the screen.
-pub(super) fn on_screen(b: &Box2, xf: &Xf) -> Rect {
+pub(crate) fn on_screen(b: &Box2, xf: &Xf) -> Rect {
     Rect::from_two_pos(xf.to_screen(Vec2::new(b.lo.x, b.lo.y)), xf.to_screen(Vec2::new(b.hi.x, b.hi.y)))
 }
 

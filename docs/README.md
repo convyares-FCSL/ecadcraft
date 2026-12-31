@@ -37,6 +37,7 @@ work put off, each with a number. Its page lists them all with their status. Whe
 - [PLC](user/plc.md): nodes, slots, channels, signals and the I/O list.
 - [Circuits](user/circuits.md): ratings, wire and cable sizing, volt drop and protection.
 - [Simulation](user/simulation.md): trying a circuit on its pages before it is built.
+- [A PLC over OPC UA](user/opc-ua.md): the program of a PLC of another maker with the simulated drawing, in a program that was built with it.
 - [Power](user/power.md): load budgets, diversity, peak, enclosure heat and the values they read.
 - [Locations and functions](user/locations.md): locations, functions and their boxes.
 - [Styles](user/styles.md): text styles, wire types, catalogues and project defaults.
@@ -66,6 +67,7 @@ work put off, each with a number. Its page lists them all with their status. Whe
 - [Guards](developer/guards.md): what each `cargo xtask` check prevents.
 - [Localization](developer/localization.md): message ids, `tr!`, the catalogs, pending files and the review sheet.
 - [The debugger and the inspector](developer/debugger.md): the live debugger and the inspector page.
+- [Trying the plugin in SolidCraft](developer/solidcraft-check.md): the steps by hand before a release, and after a big change of SolidCraft.
 - [Plugins for other programs](../plugins/README.md): the SolidCraft plugin of the panel link, its own workspace outside ECAD's.
 
 ## For agents

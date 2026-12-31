@@ -3,9 +3,13 @@
 //! # Semantics
 //! - It is made once for a trial and holds everything the circuit **has**: every wire, cut or not, and every way, open or closed. What is
 //!   closed, there and whole at a moment is in the [`Setting`], and is looked at anew in every solve.
+//! - **The rails** are where a solve cuts the circuit into parts: the N, the 0 V and the like, on which so much lands that they join nearly all
+//!   of a plant into one. A cut there leaves what hangs together by itself.
 //! - It belongs to the circuit it was made of. With another one its places mean nothing.
 
 use super::super::model::{Circuit, Device, Kind, Point};
+use super::super::pulses::lower_first;
+use super::network::Joined;
 use super::signals::{Source, sources};
 use super::{Link, Setting, drawing, siemens};
 
@@ -48,8 +52,14 @@ pub(in super::super) struct Shape {
     pub(super) lies: Vec<Lies>,
     pub(super) sources: Vec<Source>,
     pub(super) has_drives: bool,
+    /// Of each link, whether it leads a test pulse out of the device that gives it.
+    pub(super) leads_out: Vec<bool>,
     /// How many turns a solve takes at most.
     pub(super) turns: usize,
+    /// Every point of a rail, the lowest first.
+    pub(super) rails: Vec<Point>,
+    /// A solve works out the whole circuit each time.
+    pub(super) is_whole: bool,
 }
 
 impl Shape {
@@ -60,17 +70,27 @@ impl Shape {
             beside[*a].push((*b, i));
             beside[*b].push((*a, i));
         }
+        let ways_out = circuit.pulses.ways_out();
         let sources = sources(circuit);
+        let lies: Vec<Lies> = circuit.devices.iter().map(Lies::of).collect();
         // One supply may feed the next, so a load takes as many turns to be felt at the first of them.
         let feeds = circuit.devices.iter().filter(|d| matches!(d.kind, Some(Kind::Supply(_) | Kind::Drive(_)))).count();
         Shape {
+            rails: rails(circuit, &links, &lies, &sources),
+            is_whole: false,
+            leads_out: links.iter().map(|(ends, link)| !matches!(link, Link::Wire(_)) && ways_out.contains(&lower_first(*ends))).collect(),
             links,
             beside,
-            lies: circuit.devices.iter().map(Lies::of).collect(),
+            lies,
             has_drives: circuit.devices.iter().any(|d| matches!(d.kind, Some(Kind::Drive(_)))),
             turns: 10 + feeds + if sources.is_empty() { 0 } else { 20 },
             sources,
         }
+    }
+
+    /// It with no cut in the circuit, so that every solve works out the whole of it.
+    pub(in super::super) fn whole(self) -> Shape {
+        Shape { rails: Vec::new(), is_whole: true, ..self }
     }
 
     /// Every source of a signal, as [`sources`] has them.
@@ -100,4 +120,34 @@ fn links(circuit: &Circuit) -> Vec<([Point; 2], Link)> {
     let devices = circuit.devices.iter().enumerate().filter(|(_, device)| device.kind.is_some());
     let ways = devices.flat_map(|(d, device)| device.ways.iter().enumerate().map(move |(w, way)| (way.ends, Link::Way(d, w))));
     wires.chain(joins).chain(ways).filter(|(ends, _)| ends.iter().all(|p| *p < circuit.points)).collect()
+}
+
+/// The points of every rail: of what wires and joins hold together, where more lands than the square root of all that lands anywhere. So there are
+/// never many of them, however large the circuit is, and what is no rail has little on it.
+fn rails(circuit: &Circuit, links: &[([Point; 2], Link)], lies: &[Lies], sources: &[Source]) -> Vec<Point> {
+    let mut joined = Joined::new(circuit.points);
+    let mut lands: Vec<Point> = Vec::new();
+    for (ends, link) in links {
+        match link {
+            Link::Wire(_) | Link::Join(_) => joined.join(ends[0], ends[1]),
+            Link::Way(..) => lands.extend(ends),
+        }
+    }
+    lands.extend(lies.iter().flat_map(|l| l.draws.iter().map(|d| d.ends).chain(l.fed.iter().copied())).flatten());
+    lands.extend(circuit.mains.iter().flat_map(|m| m.lines.iter().map(|line| line.point)));
+    lands.extend(sources.iter().flat_map(Source::branch_ends));
+    for device in &circuit.devices {
+        if let Some(Kind::Supply(supply)) = &device.kind {
+            lands.extend(supply.input.iter().chain(&supply.output));
+        } else if let Some(Kind::Drive(drive)) = &device.kind {
+            lands.extend(drive.output);
+        }
+    }
+    let mut on = vec![0_usize; circuit.points];
+    let mut all = 0;
+    for point in lands.into_iter().filter(|p| *p < circuit.points) {
+        on[joined.root(point)] += 1;
+        all += 1;
+    }
+    (0..circuit.points).filter(|p| on[joined.root(*p)].pow(2) > all).collect()
 }

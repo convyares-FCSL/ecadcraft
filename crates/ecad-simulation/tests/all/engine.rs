@@ -7,7 +7,9 @@ mod electronics;
 mod figures;
 mod kept;
 mod order;
+mod parts;
 mod power;
+mod pulses;
 pub(super) mod pump;
 mod random;
 mod safety;
@@ -212,7 +214,7 @@ impl Bench {
     }
 
     fn of(&self, device: Part) -> Vec<What> {
-        self.run.notices().iter().filter(|n| n.about == About::Device(device)).map(|n| n.what).collect()
+        self.run.notices().iter().filter(|n| n.about == About::Device(device)).map(|n| n.what.clone()).collect()
     }
 
     fn notices(&self) -> &[Notice] {

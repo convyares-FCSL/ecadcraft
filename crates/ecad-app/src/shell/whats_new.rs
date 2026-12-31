@@ -9,6 +9,9 @@
 /// The joined What's new files of this build.
 const TEXT: &str = include_str!(concat!(env!("OUT_DIR"), "/whats_new.md"));
 
+/// The area that is shown only in a program that was built with what it is about.
+pub const OF_OPC_UA: &str = "A PLC over OPC UA";
+
 /// One area of the release and its changes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Area {

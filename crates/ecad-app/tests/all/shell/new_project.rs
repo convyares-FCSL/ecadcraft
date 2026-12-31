@@ -227,6 +227,11 @@ fn child_cannot_be_made() {
     new_as_offered(&mut h);
     wire(&mut h, 40.0);
     h.run_steps(4);
+    let end = Instant::now() + Duration::from_secs(60);
+    while h.state_mut().save_state() == SaveState::Saving && Instant::now() < end {
+        std::thread::sleep(Duration::from_millis(10));
+        h.run_steps(1);
+    }
     assert_eq!(h.state_mut().save_state(), SaveState::NoFile, "its changes are in the settings folder");
     assert!(h.state().notice().is_none(), "nothing to answer");
     std::fs::remove_file(&mine).unwrap();

@@ -1,0 +1,30 @@
+[package]
+name = "ecad-opcua"
+description = "The way to the OPC UA server of a PLC, for a session of ecad-plc-link"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+ecad-plc-link = { workspace = true }
+# The OPC UA client, unmodified (MPL-2.0: ATTRIBUTION.md, NOTICE). Held to this one version, and all of its crates with it in Cargo.lock
+# (`cargo xtask layers`). Another is taken on purpose only: read its changelog and run this crate's tests.
+async-opcua = { version = "=0.20.1", default-features = false, features = ["client"] }
+# What that library runs on. No other crate of ours may use it, and no signature here is async.
+tokio = { version = "1", default-features = false, features = ["rt-multi-thread", "time"] }
+# Who made a certificate, which the library does not tell. The version the library uses.
+x509-cert = { version = "0.3", default-features = false }
+# The key as text, the only way in which the library reads one.
+base64 = "0.23"
+chrono = { version = "0.4.45", default-features = false, features = ["std", "clock"] }
+
+[dev-dependencies]
+# The same library's server, on 127.0.0.1.
+async-opcua = { version = "=0.20.1", default-features = false, features = ["client", "server"] }
+tokio = { version = "1", default-features = false, features = ["rt-multi-thread", "time", "net"] }
+tempfile = { workspace = true }

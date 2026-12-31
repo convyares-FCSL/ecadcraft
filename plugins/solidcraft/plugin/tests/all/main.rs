@@ -6,6 +6,7 @@ mod common;
 mod entries;
 mod exchange;
 mod export;
+mod front;
 mod go;
 mod links;
 mod location;

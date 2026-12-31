@@ -24,6 +24,7 @@ const ROWS: &str = "/rows";
 const KEPT: &str = "pick";
 const SHOWN: &str = "panels";
 const SEATS: &str = "seats";
+const VIEW: &str = "view";
 
 /// SolidCraft's own id of the design that is open.
 fn open_design() -> Result<Value, Error> {
@@ -153,6 +154,25 @@ impl Host for Guest {
         let kept = user_storage::get(KEPT).map_err(from_host)?.and_then(|text| serde_json::from_str::<Value>(&text).ok());
         let design = open_design()?;
         Ok(kept.filter(|k| k["design"] == design).map(|mut k| k["value"].take()))
+    }
+
+    fn keep_known_view(&mut self, value: &Value) -> Result<(), Error> {
+        let kept = json!({"design": open_design()?, "value": value});
+        user_storage::set(VIEW, &kept.to_string()).map_err(from_host)
+    }
+
+    fn known_view(&mut self) -> Result<Option<Value>, Error> {
+        let kept = user_storage::get(VIEW).map_err(from_host)?.and_then(|text| serde_json::from_str::<Value>(&text).ok());
+        let design = open_design()?;
+        Ok(kept.map(|mut k| {
+            let mut value = k["value"].take();
+            if k["design"] != design
+                && let Some(of) = value.as_object_mut()
+            {
+                of.remove("own");
+            }
+            value
+        }))
     }
 
     fn keep_seats(&mut self, seats: &Value) -> Result<(), Error> {

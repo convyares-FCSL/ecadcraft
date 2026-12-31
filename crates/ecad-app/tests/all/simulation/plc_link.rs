@@ -5,8 +5,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use ecad_app::commands::ribbon::{PlcLinkRun, SimulationRun};
+use ecad_app::plc_link::way::{PlcWay, Runtime, ThisComputer};
 use ecad_app::shell::Tab;
-use ecad_app::simulation::plc_link::way::{PlcWay, Runtime, ThisComputer};
 use ecad_engine::simulation::Trial;
 use ecad_engine::simulation::plc::Join;
 use ecad_engine::simulation::things::Kept;
@@ -25,7 +25,7 @@ use eframe::egui::{self, PointerButton, Role};
 use egui_kittest::kittest::{NodeT, Queryable};
 use serde_json::json;
 
-use super::stage::{OnControl, Stage};
+use super::stage::{OnControl, START, STOP, Stage};
 use crate::common::{ById, doc, head, shots};
 
 const NET_ID: &str = "10.0.0.7.1.1";
@@ -36,7 +36,7 @@ const GO_LIVE: &str = "ecad.simulation.plc.setup.live";
 
 /// A way to the PLC in memory, by the time of a test.
 struct InMemory {
-    plc: FakePlc,
+    pub(super) plc: FakePlc,
     time: FakeTime,
     /// That of the connection, which rests by itself.
     looks: FakeTime,
@@ -68,20 +68,22 @@ impl PlcWay for InMemory {
     }
 }
 
-struct Rig {
-    s: Stage,
-    plc: FakePlc,
+pub(super) struct Rig {
+    pub(super) s: Stage,
+    pub(super) plc: FakePlc,
     time: FakeTime,
     looks: FakeTime,
 }
 
 impl Rig {
     /// The demo in Simulation, and a PLC with a program for its pump: two of its names are those of no channel's text.
-    fn new(theme: Theme) -> Rig {
+    pub(super) fn new(theme: Theme) -> Rig {
         let mut s = Stage::new(theme);
         let (time, looks) = (FakeTime::new(), FakeTime::new());
         let plc = FakePlc::new(&time);
-        for name in ["diPumpRuns", "diMotorBreakerOn", "diAutoSelected", "diSumpLevelHigh", "doPumpOn", "doAlarmLamp"] {
+        for name in
+            ["diPumpRuns", "diMotorBreakerOn", "diAutoSelected", "diSumpLevelHigh", "diStartPressed", "diStopNotPressed", "doPumpOn", "doAlarmLamp"]
+        {
             plc.add(&format!("GVL_IO.{name}"), Value::Bool(false));
         }
         for name in ["aiPressure", "aiSpeedFeedback", "aoSpeedSetpoint"] {
@@ -96,38 +98,43 @@ impl Rig {
         Rig { s, plc, time, looks }
     }
 
-    fn run(&mut self, run: PlcLinkRun) {
+    pub(super) fn run(&mut self, run: PlcLinkRun) {
         self.s.press_ribbon(SimulationRun::Plc(run));
         self.s.wait(1);
     }
 
-    fn press(&mut self, label: &str) {
+    pub(super) fn press(&mut self, label: &str) {
         self.s.h.get_by_role_and_label(Role::Button, label).click();
         self.s.wait(1);
     }
 
-    fn close(&mut self) {
+    pub(super) fn close(&mut self) {
         self.id("ecad.simulation.plc.setup.close").click();
         self.s.wait(1);
     }
 
     /// Whether the window shows these words. What a screen reader was told last does not count.
-    fn says(&self, words: &str) -> bool {
+    pub(super) fn says(&self, words: &str) -> bool {
         self.s.h.query_all_by_label_contains(words).any(|n| n.accesskit_node().live() == eframe::egui::accesskit::Live::Off)
     }
 
     #[track_caller]
-    fn id(&self, id: &str) -> egui_kittest::Node<'_> {
+    pub(super) fn id(&self, id: &str) -> egui_kittest::Node<'_> {
         self.s.h.get_by_id(id)
     }
 
-    fn is_allowed(&self) -> bool {
+    pub(super) fn is_allowed(&self) -> bool {
         self.id(ALLOW).accesskit_node().toggled() == Some(eframe::egui::accesskit::Toggled::True)
     }
 
     /// Setup with the address typed.
-    fn address(&mut self) {
+    pub(super) fn address(&mut self) {
         self.run(PlcLinkRun::Setup);
+        self.type_address();
+    }
+
+    /// The address typed in Setup, which is open.
+    pub(super) fn type_address(&mut self) {
         self.id(NET_ID_FIELD).click();
         self.s.wait(1);
         self.id(NET_ID_FIELD).type_text(NET_ID);
@@ -135,7 +142,7 @@ impl Rig {
     }
 
     /// Setup filled in as a person does, and connected.
-    fn set_up(&mut self) {
+    pub(super) fn set_up(&mut self) {
         self.address();
         self.id(CONNECT).click();
         self.s.wait(1);
@@ -143,25 +150,25 @@ impl Rig {
         self.s.wait(4);
     }
 
-    fn allow(&mut self) {
+    pub(super) fn allow(&mut self) {
         self.id(ALLOW).click();
         self.s.wait(1);
     }
 
-    /// Set up as the guide has it, and live. Two channels of nine are not joined.
-    fn live(theme: Theme) -> Rig {
+    /// Set up as the guide has it, and live. Two channels of eleven are not joined.
+    pub(super) fn live(theme: Theme) -> Rig {
         let mut rig = Rig::new(theme);
         rig.set_up();
         rig.allow();
         rig.id(GO_LIVE).click();
         rig.s.wait(1);
         rig.turns(3);
-        assert!(rig.s.h.state().is_plc_live() && rig.says("7 of 9 channels"), "it works");
+        assert!(rig.s.h.state().is_plc_live() && rig.says("9 of 11 channels"), "it works");
         rig
     }
 
     /// The same with the other two matched by hand.
-    fn whole(theme: Theme) -> Rig {
+    pub(super) fn whole(theme: Theme) -> Rig {
         let mut rig = Rig::new(theme);
         rig.set_up();
         rig.allow();
@@ -174,7 +181,7 @@ impl Rig {
     }
 
     /// Rounds of the link, or of the connection while it is not live, with frames after each.
-    fn turns(&mut self, count: usize) {
+    pub(super) fn turns(&mut self, count: usize) {
         for _ in 0..count {
             let time = if self.s.h.state().is_plc_live() { &self.time } else { &self.looks };
             assert!(time.step());
@@ -183,7 +190,7 @@ impl Rig {
     }
 
     /// The slot and the channel of an address.
-    fn channel(&mut self, name: &str) -> Kept {
+    pub(super) fn channel(&mut self, name: &str) -> Kept {
         let project = self.s.h.state().project().unwrap().clone();
         let session = &mut self.s.h.state_mut().cad.session;
         let of = |p: &ecad_engine::project::Project| {
@@ -194,20 +201,20 @@ impl Rig {
     }
 
     /// Gives a channel a variable, as the table does when one is picked.
-    fn name(&mut self, channel: &str, variable: &str) {
+    pub(super) fn name(&mut self, channel: &str, variable: &str) {
         let (Kept::Input { device, channel } | Kept::Output { device, channel }) = self.channel(channel) else { panic!("a channel") };
         self.s.run("plcchannel", json!({"slot": device.hex(), "index": channel, "plc_variable": variable}));
         self.s.wait(1);
     }
 
     /// Forces an input, or lets go of it.
-    fn force(&mut self, name: &str, value: Option<bool>) {
+    pub(super) fn force(&mut self, name: &str, value: Option<bool>) {
         let (_, device, channel) = self.input(name);
         self.act(Act::Force { device, channel, value });
     }
 
     /// Manage ▸ PLC.
-    fn names_page(&mut self) {
+    pub(super) fn names_page(&mut self) {
         self.s.tab(Tab::Manage);
         if !self.says("PLC inputs") {
             self.s.h.get_by_label("PLC").click();
@@ -215,39 +222,39 @@ impl Rig {
         }
     }
 
-    fn row_of(&self, channel: &str) -> egui_kittest::Node<'_> {
+    pub(super) fn row_of(&self, channel: &str) -> egui_kittest::Node<'_> {
         let is_it = |n: &egui_kittest::Node<'_>| n.accesskit_node().label().is_some_and(|l| l.split(", ").any(|part| part == channel));
         self.s.h.query_all_by_role(Role::Row).find(is_it).unwrap_or_else(|| panic!("no row {channel}"))
     }
 
-    fn row(&self, channel: &str) -> egui::Rect {
+    pub(super) fn row(&self, channel: &str) -> egui::Rect {
         self.row_of(channel).rect()
     }
 
-    fn row_says(&self, channel: &str) -> String {
+    pub(super) fn row_says(&self, channel: &str) -> String {
         self.row_of(channel).accesskit_node().label().unwrap()
     }
 
     /// The middle of the field for the variable of a channel.
-    fn field(&self, channel: &str) -> egui::Pos2 {
+    pub(super) fn field(&self, channel: &str) -> egui::Pos2 {
         let heading = self.s.h.get_by_label("Variable in the PLC").rect();
         egui::pos2(heading.center().x, self.row(channel).center().y)
     }
 
     /// A click of the mouse, and the frames until the next can come.
-    fn click_at(&mut self, at: egui::Pos2) {
+    pub(super) fn click_at(&mut self, at: egui::Pos2) {
         self.s.hover(at);
         self.s.button(at, PointerButton::Primary, true);
         self.s.button(at, PointerButton::Primary, false);
     }
 
     /// What the open list offers, from the top. Empty: none is open.
-    fn list(&self) -> Vec<String> {
+    pub(super) fn list(&self) -> Vec<String> {
         self.s.h.query_all_by_role(Role::ListBoxOption).filter_map(|n| n.accesskit_node().label()).collect()
     }
 
     /// Clicks what the open list offers.
-    fn pick(&mut self, what: &str) {
+    pub(super) fn pick(&mut self, what: &str) {
         let at = self.s.h.query_all_by_role(Role::ListBoxOption).find(|n| n.accesskit_node().label().is_some_and(|l| l.starts_with(what)));
         let at = at.unwrap_or_else(|| panic!("no {what}")).rect().center();
         self.click_at(at);
@@ -255,7 +262,7 @@ impl Rig {
     }
 
     /// The switch in the row of a channel.
-    fn switch(&mut self, channel: &str) {
+    pub(super) fn switch(&mut self, channel: &str) {
         self.names_page();
         let row = self.row(channel);
         let toggles: Vec<_> = self.s.h.query_all_by_role(Role::CheckBox).collect();
@@ -265,7 +272,7 @@ impl Rig {
     }
 
     /// Waits for what the thread of a paused link does by itself.
-    fn settles(&mut self, name: &str, value: Value) {
+    pub(super) fn settles(&mut self, name: &str, value: Value) {
         for _ in 0..2000 {
             if self.plc.value(name) == Some(value) {
                 return;
@@ -276,7 +283,7 @@ impl Rig {
     }
 
     /// Whether the output with that text is on in the drawing, and what it is there.
-    fn output(&mut self, name: &str) -> (bool, Part, u32) {
+    pub(super) fn output(&mut self, name: &str) -> (bool, Part, u32) {
         let project = self.s.h.state().project().unwrap().clone();
         let session = &mut self.s.h.state_mut().cad.session;
         let of = |t: &Trial| {
@@ -288,7 +295,7 @@ impl Rig {
         project.read(session, |p, _| of(p.trial().unwrap())).unwrap()
     }
 
-    fn act(&mut self, act: Act) {
+    pub(super) fn act(&mut self, act: Act) {
         let project = self.s.h.state().project().unwrap().clone();
         let session = &mut self.s.h.state_mut().cad.session;
         project.configure(session, |p| p.trial_mut().unwrap().act(act)).unwrap().unwrap();
@@ -296,7 +303,7 @@ impl Rig {
     }
 
     /// The variables that the channels of the drawing have.
-    fn variables(&mut self) -> Vec<String> {
+    pub(super) fn variables(&mut self) -> Vec<String> {
         let d = doc(&mut self.s.h);
         let slots = d.devices().keys().filter_map(|id| ecad_electrical::plc::edit::slot_of(&d, *id));
         let mut all: Vec<String> = Vec::new();
@@ -312,7 +319,7 @@ impl Rig {
     }
 
     /// The cycles the program did so far, for a PLC at `speed` over that many rounds of 100 ms.
-    fn cycles(&mut self, rounds: u32, speed: f64) {
+    pub(super) fn cycles(&mut self, rounds: u32, speed: f64) {
         let Some(Value::Udint(mut count)) = self.plc.value("SYS.count") else { panic!("it counts") };
         for _ in 0..rounds {
             count += (10.0 * speed).round() as u32;
@@ -328,12 +335,14 @@ fn a_person_sets_up_connects_ticks_and_goes_live_and_the_program_works() {
     let (was, before) = (rig.variables(), head(&mut rig.s.h));
     rig.set_up();
     // Connected: the names, and no value either way. What is clearly alike is matched, before anything runs.
-    assert!(rig.says("Connected") && rig.says("The program runs, 11 variables found") && rig.says("No value was read or written"));
+    assert!(rig.says("Connected") && rig.says("The program runs, 13 variables found") && rig.says("No value was read or written"));
     assert!(!rig.s.h.state().is_simulating() && !rig.s.h.state().is_plc_live());
     assert_eq!((rig.plc.read_count(), rig.plc.written(), rig.plc.connected_to()), (0, Vec::new(), Vec::new()));
     let now = rig.variables();
     for name in
         ["GVL_IO.diPumpRuns", "GVL_IO.diMotorBreakerOn", "GVL_IO.diAutoSelected", "GVL_IO.diSumpLevelHigh", "GVL_IO.doPumpOn", "GVL_IO.aiPressure"]
+            .into_iter()
+            .chain(["GVL_IO.diStartPressed", "GVL_IO.diStopNotPressed"])
     {
         assert!(now.iter().any(|variable| variable == name), "{name} of {now:?}");
     }
@@ -348,11 +357,11 @@ fn a_person_sets_up_connects_ticks_and_goes_live_and_the_program_works() {
     assert!(rig.output("Q0.0").0);
     assert_eq!(rig.plc.value("GVL_IO.diMotorBreakerOn"), Some(Value::Bool(true)));
     // Two have no variable that is clearly theirs, and that is said, with what to do.
-    assert!(rig.says("7 of 9 channels") && rig.says("Not joined: ") && rig.says("IW4") && rig.says("Q0.1"));
-    assert!(rig.says("7 names matched to the program"));
+    assert!(rig.says("9 of 11 channels") && rig.says("2 channels have no variable") && rig.says("IW4") && rig.says("Q0.1"));
+    assert!(rig.says("9 names matched to the program"));
     assert!(rig.says("Turn PLC live off to match them.") && rig.s.h.query_by_role_and_label(Role::Button, "Match names").is_none());
     rig.names_page();
-    assert!(rig.says("7 of 9 matched") && rig.s.h.query_by_role_and_label(Role::Button, "Undo").is_none());
+    assert!(rig.says("9 of 11 matched") && rig.s.h.query_by_role_and_label(Role::Button, "Undo").is_none());
 
     // With live off all of them can be taken back at once, and what was joined to them is 0 again. The circuit goes on.
     rig.run(PlcLinkRun::Live);
@@ -360,17 +369,38 @@ fn a_person_sets_up_connects_ticks_and_goes_live_and_the_program_works() {
     rig.press("Undo");
     assert_eq!(rig.variables(), was);
     rig.settles("GVL_IO.diMotorBreakerOn", Value::Bool(false));
-    assert!(rig.s.h.state().is_simulating() && !rig.says("7 names matched"));
+    assert!(rig.s.h.state().is_simulating() && !rig.says("9 names matched"));
     rig.run(PlcLinkRun::Live);
     rig.turns(3);
-    assert!(rig.says("nothing is joined") && rig.says("Turn PLC live off to match them."));
-    assert!(rig.s.h.query_by_label_contains("Use the 7").is_none());
+    assert!(rig.says("Nothing goes to the program") && rig.says("Turn PLC live off to match them."));
+    assert!(rig.s.h.query_by_label_contains("Use the 9").is_none());
     rig.run(PlcLinkRun::Live);
-    rig.s.h.get_by_label_contains("Use the 7").click();
+    rig.s.h.get_by_label_contains("Use the 9").click();
     rig.s.wait(1);
     rig.run(PlcLinkRun::Live);
     rig.turns(4);
-    assert!(rig.says("7 of 9 channels") && rig.output("Q0.0").0);
+    assert!(rig.says("9 of 11 channels") && rig.output("Q0.0").0);
+}
+
+/// "Its PLC": each button has a second contact, which tells the program.
+#[test]
+fn the_buttons_of_the_demo_reach_the_program() {
+    let mut rig = Rig::live(Theme::DARK);
+    let inputs = |rig: &Rig| ["diStartPressed", "diStopNotPressed"].map(|name| rig.plc.value(&format!("GVL_IO.{name}")));
+    let bools = |values: [bool; 2]| values.map(|on| Some(Value::Bool(on)));
+    assert_eq!(inputs(&rig), bools([false, true]), "nothing pressed");
+    rig.s.page("Control");
+    for (button, held) in [(START, [true, true]), (STOP, [false, false])] {
+        let at = rig.s.screen(button);
+        rig.s.button(at, PointerButton::Primary, true);
+        rig.s.wait(2);
+        rig.turns(3);
+        assert_eq!(inputs(&rig), bools(held));
+        rig.s.button(at, PointerButton::Primary, false);
+        rig.s.wait(2);
+        rig.turns(3);
+        assert_eq!(inputs(&rig), bools([false, true]), "let go");
+    }
 }
 
 #[test]
@@ -389,7 +419,7 @@ fn only_the_tick_allows_writing_to_that_one_address_and_live_waits_for_it() {
     rig.s.wait(1);
     assert!(!rig.s.h.state().is_plc_live() && !rig.s.h.state().is_simulating());
     rig.close();
-    assert!(rig.says("PLC connected, not live") && rig.says("11 names, 7 of 9 matched"));
+    assert!(rig.says("Not live, so no values go over") && rig.says("13 names \u{b7} 9 of 11 matched"));
 
     // Live leads to the tick, and goes on from there.
     rig.run(PlcLinkRun::Live);
@@ -404,7 +434,7 @@ fn only_the_tick_allows_writing_to_that_one_address_and_live_waits_for_it() {
     rig.allow();
     assert!(!rig.s.h.state().is_plc_connected() && !rig.is_allowed());
     rig.close();
-    rig.until("Its inputs are 0 again.");
+    rig.until("Its inputs are 0 again");
     // Another port is another address.
     rig.run(PlcLinkRun::Setup);
     rig.allow();
@@ -425,11 +455,11 @@ fn only_the_tick_allows_writing_to_that_one_address_and_live_waits_for_it() {
 fn setup_says_what_to_do_where_the_plc_does_not_answer() {
     let mut rig = Rig::new(Theme::DARK);
     rig.address();
-    let address = format!("{NET_ID}:851").parse().unwrap();
+    let address: Address = format!("{NET_ID}:851").parse().unwrap();
     let cases = [
         (Trouble::NotInstalled { looked_for: "the entry".into() }, "TwinCAT 3 was not found on this computer."),
         (Trouble::NotStarted, "Start its system service"),
-        (Trouble::NoRoute(address), "Start the runtime, and check its NetId."),
+        (Trouble::NoRoute(address.clone()), "Start the runtime, and check its NetId."),
         (Trouble::GoneAway, "The PLC does not answer."),
     ];
     for (trouble, says) in cases {
@@ -439,7 +469,7 @@ fn setup_says_what_to_do_where_the_plc_does_not_answer() {
     }
     rig.s.h.get_by_label("On another PLC or computer").click();
     rig.s.wait(1);
-    rig.plc.fail_connecting(Some(Trouble::NoRoute(address)));
+    rig.plc.fail_connecting(Some(Trouble::NoRoute(address.clone())));
     rig.connect_anew();
     assert!(rig.says("there is a route on both sides") && rig.says("Add a route in the PLC"));
     rig.plc.fail_connecting(None);
@@ -451,11 +481,11 @@ fn setup_says_what_to_do_where_the_plc_does_not_answer() {
     // It goes on by itself.
     rig.plc.set_state(PlcState::Running);
     rig.turns(1);
-    assert!(rig.says("The program runs, 11 variables found"));
+    assert!(rig.says("The program runs, 13 variables found"));
 }
 
 impl Rig {
-    fn connect_anew(&mut self) {
+    pub(super) fn connect_anew(&mut self) {
         if self.s.h.state().is_plc_connected() {
             self.id("ecad.simulation.plc.setup.disconnect").click();
             self.s.wait(1);
@@ -488,7 +518,7 @@ fn a_channel_is_switched_while_it_is_live_and_its_name_stays() {
     rig.plc.add("GVL_IO.doPumpOn", Value::Bool(true));
     rig.force("I0.0", Some(true));
     rig.turns(6);
-    assert!(rig.says("LIVE") && rig.says("9 of 9 channels") && !rig.says("Not joined"));
+    assert!(rig.says("LIVE") && rig.says("All 11 channels") && !rig.says("no variable"));
     assert!(rig.output("Q0.0").0 && rig.plc.value("GVL_IO.diPumpRuns") == Some(Value::Bool(true)));
 
     // Its field is plain text, and neither a command nor an undo gets past that.
@@ -510,7 +540,7 @@ fn a_channel_is_switched_while_it_is_live_and_its_name_stays() {
     rig.switch("I0.1");
     rig.switch("Q0.0");
     rig.turns(3);
-    assert!(rig.says("7 of 7 channels") && !rig.output("Q0.0").0);
+    assert!(rig.says("All 9 channels") && !rig.output("Q0.0").0);
     assert_eq!(rig.plc.value("GVL_IO.diMotorBreakerOn"), Some(Value::Bool(false)));
     let (_, device, channel) = rig.output("Q0.0");
     rig.act(Act::Output { device, channel, on: true });
@@ -523,11 +553,11 @@ fn a_channel_is_switched_while_it_is_live_and_its_name_stays() {
     assert_eq!(rig.plc.value("GVL_IO.diMotorBreakerOn"), Some(Value::Bool(true)));
     rig.press("All channels off");
     rig.turns(3);
-    assert!(rig.says("nothing is joined"));
+    assert!(rig.says("Nothing goes to the program"));
     assert!(["diPumpRuns", "diMotorBreakerOn", "diAutoSelected"].iter().all(|n| rig.plc.value(&format!("GVL_IO.{n}")) == Some(Value::Bool(false))));
     rig.press("All channels on");
     rig.turns(3);
-    assert!(rig.says("9 of 9 channels"));
+    assert!(rig.says("All 11 channels"));
 }
 
 #[test]
@@ -538,7 +568,7 @@ fn live_off_keeps_the_last_values_and_disconnecting_puts_them_back() {
     rig.turns(6);
     rig.run(PlcLinkRun::Live);
     assert!(rig.s.h.state().is_simulating() && rig.s.h.state().is_plc_connected() && !rig.s.h.state().is_plc_live());
-    assert!(rig.says("PLC connected, not live") && rig.says("The last values stay."));
+    assert!(rig.says("Not live, so no values go over") && rig.says("The last values stay"));
     let _ = rig.time.let_go();
     rig.plc.add("GVL_IO.doPumpOn", Value::Bool(false));
     rig.s.wait(3);
@@ -553,7 +583,7 @@ fn live_off_keeps_the_last_values_and_disconnecting_puts_them_back() {
     rig.force("I0.0", None);
     rig.run(PlcLinkRun::Live);
     rig.turns(6);
-    assert!(!rig.output("Q0.0").0 && rig.says("9 of 9 channels"));
+    assert!(!rig.output("Q0.0").0 && rig.says("All 11 channels"));
     assert_eq!([rig.plc.value("GVL_IO.diPumpRuns"), rig.plc.value("GVL_IO.diMotorBreakerOn")], [Some(Value::Bool(false)), Some(Value::Bool(true))]);
 
     // The end of the trial is the end of live too.
@@ -563,7 +593,7 @@ fn live_off_keeps_the_last_values_and_disconnecting_puts_them_back() {
     rig.run(PlcLinkRun::Disconnect);
     rig.settles("GVL_IO.diMotorBreakerOn", Value::Bool(false));
     rig.s.tab(Tab::Live);
-    rig.until("Its inputs are 0 again.");
+    rig.until("Its inputs are 0 again");
 }
 
 #[test]
@@ -571,19 +601,19 @@ fn a_connection_notices_another_program_and_that_the_plc_is_gone() {
     let mut rig = Rig::new(Theme::DARK);
     rig.set_up();
     rig.close();
-    assert!(rig.says("7 of 9 matched"));
+    assert!(rig.says("9 of 11 matched"));
     rig.plc.remove("GVL_IO.diPumpRuns");
     rig.turns(1);
     rig.s.wait(2);
-    assert!(rig.says("10 names, 6 of 9 matched"));
+    assert!(rig.says("12 names \u{b7} 8 of 11 matched"));
     rig.plc.go_away_after(0);
     rig.turns(2);
-    assert!(rig.says("PLC lost for"));
+    assert!(rig.says("trying again"));
     rig.run(PlcLinkRun::Live);
     assert!(!rig.s.h.state().is_simulating(), "nothing goes live with a PLC that is not there");
     rig.plc.come_back();
     rig.turns(2);
-    assert!(rig.says("PLC connected, not live"));
+    assert!(rig.says("Not live, so no values go over"));
     assert_eq!((rig.plc.read_count(), rig.plc.written().len()), (0, 0));
     // It is that of this project.
     rig.s.h.state_mut().close_project();
@@ -611,26 +641,26 @@ fn the_program_works_the_drawing_and_the_line_says_how_the_link_stands() {
 
     rig.plc.set_state(PlcState::Stopped);
     rig.turns(3);
-    assert!(rig.says("PLC stopped: its outputs are off.") && !rig.output("Q0.0").0);
+    assert!(rig.says("Its outputs are off") && !rig.output("Q0.0").0);
     rig.plc.set_state(PlcState::Running);
     rig.turns(3);
-    assert!(rig.says("9 of 9 channels") && rig.output("Q0.0").0);
+    assert!(rig.says("All 11 channels") && rig.output("Q0.0").0);
 
     rig.s.press_ribbon(SimulationRun::Pause);
     rig.s.wait(1);
-    assert!(rig.says("PLC paused: nothing goes over") && !rig.says("9 of 9 channels"));
+    assert!(rig.says("Nothing goes over") && !rig.says("All 11 channels"));
     rig.s.press_ribbon(SimulationRun::Run);
     rig.s.wait(1);
 
     rig.plc.go_away_after(0);
     rig.turns(3);
-    assert!(rig.says("PLC lost for") && rig.says("trying again") && rig.output("Q0.0").0, "it stays as it was");
+    assert!(rig.says("Lost") && rig.says("trying again") && rig.output("Q0.0").0, "it stays as it was");
     rig.plc.come_back();
     rig.turns(3);
-    assert!(rig.says("9 of 9 channels"));
+    assert!(rig.says("All 11 channels"));
 
     rig.run(PlcLinkRun::Disconnect);
-    rig.until("Its inputs are 0 again.");
+    rig.until("Its inputs are 0 again");
     assert!(rig.s.h.state().is_simulating() && !rig.output("Q0.0").0);
     for name in ["GVL_IO.diPumpRuns", "GVL_IO.diMotorBreakerOn"] {
         assert_eq!(rig.plc.value(name), Some(Value::Bool(false)), "{name}");
@@ -643,7 +673,7 @@ fn the_program_works_the_drawing_and_the_line_says_how_the_link_stands() {
 
 impl Rig {
     /// Where a channel is drawn on the page shown.
-    fn dot(&mut self, thing: Thing) -> [f64; 2] {
+    pub(super) fn dot(&mut self, thing: Thing) -> [f64; 2] {
         let project = self.s.h.state().project().unwrap().clone();
         let session = &mut self.s.h.state_mut().cad.session;
         let of = |p: &mut ecad_engine::project::Project| {
@@ -661,7 +691,7 @@ impl Rig {
     }
 
     /// Frames until this is said: the last round is beside the window.
-    fn until(&mut self, words: &str) {
+    pub(super) fn until(&mut self, words: &str) {
         for _ in 0..2000 {
             if self.says(words) {
                 return;
@@ -697,7 +727,7 @@ fn an_input_with_no_variable_is_in_check_once_and_every_forced_input_is_released
 }
 
 impl Rig {
-    fn input(&mut self, name: &str) -> (bool, Part, u32) {
+    pub(super) fn input(&mut self, name: &str) -> (bool, Part, u32) {
         let project = self.s.h.state().project().unwrap().clone();
         let session = &mut self.s.h.state_mut().cad.session;
         let of = |t: &Trial| {
@@ -714,15 +744,27 @@ impl Rig {
 fn a_slow_plc_is_told_and_the_trial_goes_with_it_when_a_person_says_so() {
     let mut rig = Rig::whole(Theme::DARK);
     rig.cycles(60, 0.1);
-    assert!(rig.says("The PLC runs at 10 % of real time."));
+    assert!(rig.says("The PLC runs slowly"));
     let buttons = rig.s.h.query_all_by_role_and_label(Role::Button, "Match PLC speed").count();
     assert_eq!(buttons, 2, "in the ribbon and under the line");
     rig.run(PlcLinkRun::MatchSpeed);
-    assert!(!rig.says("The PLC runs at 10 % of real time.") && rig.says("×0.1"));
+    assert!(!rig.says("The PLC runs slowly") && rig.says("×0.1"));
     // A speed that is picked is the trial's own.
     rig.s.h.state_mut().set_simulation_speed(1.0);
     rig.cycles(2, 0.1);
-    assert!(rig.says("The PLC runs at 10 % of real time."));
+    assert!(rig.says("The PLC runs slowly"));
+}
+
+#[test]
+fn a_program_that_runs_ahead_of_a_circuit_that_lags_is_told() {
+    let mut rig = Rig::whole(Theme::DARK);
+    rig.cycles(20, 1.0);
+    rig.s.lag(Duration::ZERO);
+    assert!(rig.says("Can't keep up") && rig.says("The program runs ahead of the circuit"));
+    // One that is slower still is not ahead.
+    rig.cycles(60, 0.0);
+    rig.s.lag(Duration::ZERO);
+    assert!(rig.says("Can't keep up") && !rig.says("The program runs ahead"));
 }
 
 #[test]
@@ -730,7 +772,7 @@ fn a_trial_that_begins_anew_goes_on_live_and_one_that_is_stopped_does_not() {
     let mut rig = Rig::whole(Theme::DARK);
     rig.s.h.state_mut().simulate_with("230 V 1~ 50 Hz");
     rig.turns(3);
-    assert!(rig.s.h.state().is_plc_live() && rig.says("9 of 9 channels"));
+    assert!(rig.s.h.state().is_plc_live() && rig.says("All 11 channels"));
     assert_eq!(rig.plc.connected_to().len(), 1);
     rig.s.press_ribbon(SimulationRun::Stop);
     assert!(!rig.s.h.state().is_plc_live() && rig.s.h.state().is_plc_connected());
@@ -775,7 +817,7 @@ fn a_stored_test_that_works_the_outputs_runs_while_a_plc_is_connected() {
     rig.set_up();
     rig.close();
     rig.names_page();
-    assert!(rig.says("7 of 9 matched"));
+    assert!(rig.says("9 of 11 matched"));
     rig.s.press_ribbon(SimulationRun::RunAll);
     rig.s.wait(20);
     assert!(rig.s.h.state().is_plc_connected());
@@ -920,6 +962,10 @@ fn child_takes_the_pictures_of_the_plc_link() {
         take(&mut rig, "4-live-whole");
         rig.plc.add("GVL_IO.doPumpOn", Value::Bool(true));
         rig.plc.add("GVL_IO.aoSpeedSetpoint", Value::Int(16384));
+        rig.cycles(20, 1.0);
+        rig.s.lag(Duration::ZERO);
+        take(&mut rig, "6-live-lags");
+        rig.s.lag(super::stage::WHOLE);
         rig.cycles(60, 0.1);
         take(&mut rig, "6-live-slow");
         let (_, device, channel) = rig.output("Q0.0");
@@ -983,7 +1029,7 @@ fn child_takes_the_pictures_of_the_plc_link() {
         take(&mut rig, "8-names-live-off");
         rig.s.tab(Tab::Live);
         rig.run(PlcLinkRun::Disconnect);
-        rig.until("Its inputs are 0 again.");
+        rig.until("Its inputs are 0 again");
         take(&mut rig, "8-line-disconnected");
     }
 }
@@ -1008,7 +1054,7 @@ fn pointing_at_a_selector_says_its_position_and_what_a_click_does() {
 
 impl Rig {
     /// The thing called `name`, of a trial.
-    fn thing(&mut self, name: &str) -> Thing {
+    pub(super) fn thing(&mut self, name: &str) -> Thing {
         let project = self.s.h.state().project().unwrap().clone();
         let session = &mut self.s.h.state_mut().cad.session;
         let of = |t: &Trial| t.things().into_iter().find(|thing| t.name(*thing) == name).unwrap_or_else(|| panic!("no {name}"));
@@ -1016,13 +1062,13 @@ impl Rig {
     }
 
     /// The tick of that name in the open right-click.
-    fn tick(&mut self, name: &str) {
+    pub(super) fn tick(&mut self, name: &str) {
         self.s.h.get_by_role_and_label(Role::CheckBox, name).click();
         self.s.wait(1);
     }
 
     /// Whether the open right-click has it, and whether it can be done.
-    fn offers(&self, what: &str) -> Option<bool> {
+    pub(super) fn offers(&self, what: &str) -> Option<bool> {
         self.s.h.query_all_by_label(what).next().map(|n| !n.accesskit_node().is_disabled())
     }
 }
@@ -1037,7 +1083,7 @@ fn a_person_matches_the_names_that_are_left_by_the_mouse() {
     rig.plc.add_constant("GVL_IO.cLimit", Value::Int(5));
     rig.set_up();
     rig.close();
-    assert!(rig.says("7 of 9 matched") && rig.says("Not joined: "));
+    assert!(rig.says("9 of 11 matched") && rig.says("2 channels have no variable"));
     // The line leads there and opens the first list.
     rig.press("Match names");
     rig.s.wait(4);
@@ -1053,7 +1099,7 @@ fn a_person_matches_the_names_that_are_left_by_the_mouse() {
     assert_eq!((head(&mut rig.s.h), rig.list().len()), (before, list.len()));
     rig.pick("GVL_IO.aiSpeedFeedback");
     assert_eq!(head(&mut rig.s.h), before + 1);
-    assert!(rig.says("8 of 9 matched") && rig.list().is_empty(), "the next is shown, and its list is not open");
+    assert!(rig.says("10 of 11 matched") && rig.list().is_empty(), "the next is shown, and its list is not open");
 
     // A click, a double-click and the arrow each open the list, and it stays open.
     let field = rig.field("Q0.1");
@@ -1080,11 +1126,11 @@ fn a_person_matches_the_names_that_are_left_by_the_mouse() {
     rig.s.wait(1);
     rig.s.h.key_press(egui::Key::Enter);
     rig.s.wait(8);
-    assert!(rig.variables().iter().any(|v| v == "GVL_IO.doNew") && rig.says("8 of 9 matched"));
+    assert!(rig.variables().iter().any(|v| v == "GVL_IO.doNew") && rig.says("10 of 11 matched"));
     rig.click_at(field);
     rig.s.wait(8);
     rig.pick("GVL_IO.doAlarmLamp");
-    assert!(rig.says("9 of 9 matched") && !rig.says("Not joined"));
+    assert!(rig.says("11 of 11 matched") && !rig.says("no variable"));
 
     // Those read last can be picked from with no PLC there.
     rig.run(PlcLinkRun::Disconnect);
@@ -1100,13 +1146,13 @@ fn names_are_changed_beside_a_trial_that_runs_while_it_is_not_live() {
     rig.press("Match names");
     rig.s.wait(4);
     rig.pick("GVL_IO.aiSpeedFeedback");
-    assert!(rig.s.h.state().is_simulating() && rig.says("8 of 9 matched"));
+    assert!(rig.s.h.state().is_simulating() && rig.says("10 of 11 matched"));
     // The title bar takes it back.
     let before = rig.variables();
     rig.s.h.query_all_by_role(Role::Button).find(|n| n.accesskit_node().label().is_some_and(|l| l.starts_with("Undo ("))).expect("Undo").click();
     rig.s.wait(3);
     assert_ne!(rig.variables(), before);
-    assert!(rig.says("7 of 9 matched") && rig.s.h.state().is_simulating());
+    assert!(rig.says("9 of 11 matched") && rig.s.h.state().is_simulating());
 }
 
 #[test]
@@ -1175,7 +1221,7 @@ fn a_refusal_and_the_word_of_a_slow_plc_stand_apart() {
     rig.s.click(at);
     rig.s.wait(3);
     let refused = rig.s.h.get_by_label("Dismiss").rect();
-    let slow = rig.s.h.query_all_by_label_contains("The PLC runs at 10 %").next().unwrap().rect();
+    let slow = rig.s.h.query_all_by_label_contains("The PLC runs slowly").next().unwrap().rect();
     assert!(refused.bottom() < slow.top() || slow.bottom() < refused.top(), "{refused:?} on {slow:?}");
 }
 

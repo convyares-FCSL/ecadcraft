@@ -37,8 +37,8 @@ pub(crate) enum Class {
     /// nothing but [`MACRO_ALLOWED`], and only the crates that use its macro (`tr!`, `derive(Merge3)`) depend on it. It reads the
     /// calling crate's own files while that crate compiles, so the OS rules do not apply to it.
     Macro,
-    /// The way to a program of another maker on the same computer (`twincat-ads`): it uses no crate of ours, and only the crates in
-    /// [`SYSTEM_USERS`] use it, tests included.
+    /// The way to a PLC over a library of others (`twincat-ads`, `ecad-opcua`): it uses no crate of ours but those in [`SYSTEM_USES`], and only the
+    /// crates in [`SYSTEM_USERS`] use it, tests included.
     System,
     /// `xtask`: a developer tool under `tools/` (counted in Dev), exempt from the source guards; no rules.
     Exempt,
@@ -62,6 +62,8 @@ pub(crate) const TABLE: &[(&str, Class)] = &[
     ("ecad-plc-link", Class::Core),
     // The library of TwinCAT, which reaches a PLC.
     ("twincat-ads", Class::System),
+    // The OPC UA servers of PLCs, and the one crate with an async runtime.
+    ("ecad-opcua", Class::System),
     // The look of a page, on top of the definitions and the electrical rules.
     ("ecad-drawing-style", Class::Core),
     // The screen tokens; the canvas palette is `ecad_model::palette`.
@@ -77,6 +79,9 @@ pub(crate) const TABLE: &[(&str, Class)] = &[
 
 /// The crates that may use a System crate, tests included.
 pub(crate) const SYSTEM_USERS: &[&str] = &["ecad-desktop"];
+
+/// The crates of ours that a System crate may use, and why: `ecad-opcua` is the driver that `ecad-plc-link` asks for, which uses nothing of ours itself.
+pub(crate) const SYSTEM_USES: &[(&str, &str)] = &[("ecad-opcua", "ecad-plc-link")];
 
 /// The Canvas's feature that brings in the window and the page view.
 pub(crate) const VIEW: &str = "view";
@@ -213,6 +218,19 @@ pub(crate) const ANYHOW_OK: &[&str] = &["ecad-bench", "ecad-xtask"];
 /// desktop-only.
 pub(crate) const RAYON_OK: &[&str] = &["ecad-model", "ecad-file", "ecad-electrical", "ecad-engine"];
 
+/// The one crate that may use `tokio`, and [`OPC_UA`], which runs on it. Its library stays on a thread of its own there, and nothing it offers is async.
+pub(crate) const TOKIO_OK: &[&str] = &["ecad-opcua"];
+
+/// The OPC UA library, held to one version: a newer one is taken on purpose, after reading its changelog and running the tests of the link. Its
+/// other crates are held by `Cargo.lock` ([`super::pin_guards`]).
+pub(crate) const OPC_UA: &str = "async-opcua";
+pub(crate) const OPC_UA_VERSION: &str = "0.20.1";
+/// What is taken of it: the client, and its server for the tests.
+const OPC_UA_FEATURES: (&[&str], &[&str]) = (&["client"], &["client", "server"]);
+
+/// Crates that are in a program only where it is built with a feature, which is off by default: the crate, the program and the feature.
+pub(crate) const BY_FEATURE: &[(&str, &str, &str)] = &[("ecad-opcua", "ecad-desktop", "opcua")];
+
 /// UI toolkits and ECAD's own UI kit: Core and Engine crates may depend on none of them (the
 /// kit too, so the document and engine crates never draw).
 pub(crate) const UI_CRATES: &[&str] = &["craft-ui", "egui", "epaint", "egui_extras", "eframe", "egui-wgpu", "wgpu", "winit", "rfd", "ecad-widgets"];
@@ -324,7 +342,8 @@ pub(crate) fn layer_violations(meta: &Value) -> Result<Vec<String>, String> {
             };
             let above = dev && matches!((rank(class), dep_class.and_then(rank)), (Some(own), Some(theirs)) if theirs > own);
             let view = dep_class == Some(Class::Canvas) && d["features"].as_array().is_some_and(|f| f.iter().any(|x| x.as_str() == Some(VIEW)));
-            let system = (class == Class::System && dep_class.is_some()) || (dep_class == Some(Class::System) && !SYSTEM_USERS.contains(&name));
+            let system = (class == Class::System && dep_class.is_some() && !SYSTEM_USES.contains(&(name, dep)))
+                || (dep_class == Some(Class::System) && !SYSTEM_USERS.contains(&name));
             let bad = above
                 || system
                 || !dev
@@ -463,9 +482,11 @@ pub(crate) fn os_violations(meta: &Value) -> Result<Vec<String>, String> {
 
 /// The crate rules on ECAD's own manifests in `meta`; transitive dependencies are not checked:
 /// - `anyhow` only in Programs and [`ANYHOW_OK`] (dev-dependencies aside);
-/// - `tokio` nowhere, dev-dependencies included (ECAD runs no async runtime: commands are
+/// - `tokio` only in [`TOKIO_OK`], dev-dependencies included (ECAD runs no async runtime: commands are
 ///   synchronous on the project's lock, and a second runtime beside the window's event loop would
 ///   split where work happens);
+/// - [`OPC_UA`] only there too, at exactly [`OPC_UA_VERSION`] and with no more of it than is needed;
+/// - a crate of [`BY_FEATURE`] only optionally, through that one feature, which is off by default;
 /// - `rayon` only in [`RAYON_OK`], as a plain dependency.
 pub(crate) fn dependency_rule_violations(meta: &Value) -> Result<Vec<String>, String> {
     let mut out = Vec::new();
@@ -480,7 +501,11 @@ pub(crate) fn dependency_rule_violations(meta: &Value) -> Result<Vec<String>, St
                 "anyhow" if !dev && class != Some(Class::Programs) && !ANYHOW_OK.contains(&name) => out.push(format!(
                     "{name} must not depend on anyhow: a library returns its own error type so callers can tell failures apart (only Programs and {ANYHOW_OK:?} may)"
                 )),
-                "tokio" => out.push(format!("{name} must not depend on tokio: ECAD runs no async runtime beside the window's event loop")),
+                "tokio" if !TOKIO_OK.contains(&name) => out.push(format!(
+                    "{name} must not depend on tokio: ECAD runs no async runtime beside the window's event loop (only {TOKIO_OK:?} may, on a thread of its own)"
+                )),
+                _ if dep.starts_with(OPC_UA) => out.extend(opc_ua_problem(name, d, dep, dev)),
+                _ if BY_FEATURE.iter().any(|(krate, ..)| *krate == dep) => out.extend(by_feature_problem(p, d, dep)),
                 "rayon" if !(RAYON_OK.contains(&name) && plain) => out.push(format!(
                     "{name}: rayon only in {RAYON_OK:?}, as a plain dependency (normal, not optional, no target table: ECAD is desktop-only)"
                 )),
@@ -489,6 +514,41 @@ pub(crate) fn dependency_rule_violations(meta: &Value) -> Result<Vec<String>, St
         }
     }
     Ok(out)
+}
+
+/// Why crate `name` may not depend on `dep`, the OPC UA library or a part of it, as `d` has it.
+fn opc_ua_problem(name: &str, d: &Value, dep: &str, dev: bool) -> Option<String> {
+    if dep != OPC_UA || !TOKIO_OK.contains(&name) {
+        return Some(format!("{name} must not depend on {dep}: only {TOKIO_OK:?} may, on {OPC_UA}"));
+    }
+    if d["req"].as_str() != Some(&format!("={OPC_UA_VERSION}")) {
+        return Some(format!(
+            "{name}: {dep} is held to ={OPC_UA_VERSION}, not {} (to take another: read its changelog, run the tests of the link, then change OPC_UA_VERSION)",
+            d["req"]
+        ));
+    }
+    let features: Vec<&str> = d["features"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+    let allowed = if dev { OPC_UA_FEATURES.1 } else { OPC_UA_FEATURES.0 };
+    let is_least = d["uses_default_features"].as_bool() == Some(false) && features.iter().all(|f| allowed.contains(f));
+    (!is_least).then(|| format!("{name}: of {dep} only {allowed:?} is taken, without its default features"))
+}
+
+/// Why package `p` may not depend on `dep`, a crate of [`BY_FEATURE`], as `d` has it.
+fn by_feature_problem(p: &Value, d: &Value, dep: &str) -> Option<String> {
+    let name = p["name"].as_str().unwrap_or_default();
+    let (_, _, feature) = BY_FEATURE.iter().find(|(krate, program, _)| *krate == dep && *program == name)?;
+    // A default feature can turn on another.
+    let mut on = vec!["default".to_owned()];
+    let mut at = 0;
+    while let Some(now) = on.get(at).cloned() {
+        let more = p["features"][now.as_str()].as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_owned);
+        let more: Vec<String> = more.filter(|f| !on.contains(f)).collect();
+        on.extend(more);
+        at += 1;
+    }
+    let is_off = !on.iter().any(|f| f == feature) && enabling_features(p, dep) == [*feature];
+    (d["optional"].as_bool() != Some(true) || !is_off)
+        .then(|| format!("{name}: {dep} comes in only through the feature `{feature}`, which is off by default"))
 }
 
 /// The places in one product source file (`rel`: its path from the workspace folder, `/`

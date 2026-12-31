@@ -190,6 +190,10 @@ const MATCH_SPEED: Button = run("simulation.plc.match_speed", Icon::Flow, Simula
 const PLC_LIVE: Button = run("simulation.plc.live", Icon::Play, SimulationRun::Plc(PlcLinkRun::Live));
 /// The caption of the group of the PLC link.
 const LINK: &str = "simulation.plc.link";
+/// The link in the PLC workspace, where it is for the names alone.
+pub(super) const LINK_FOR_NAMES: Group = g(LINK, 1, &[SETUP, CONNECT], &[]);
+/// The same while a PLC is connected.
+pub(super) const LINK_FOR_NAMES_JOINED: Group = g(LINK, 1, &[SETUP, DISCONNECT], &[]);
 
 /// Simulation ▸ Live.
 const LIVE: &[Group] = &[WORK, FAULTS, SHOW, g(LINK, 1, &[SETUP, CONNECT, PLC_LIVE, MATCH_SPEED], &[])];

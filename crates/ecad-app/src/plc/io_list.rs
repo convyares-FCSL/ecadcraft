@@ -1,5 +1,6 @@
 //! PLC ▸ I/O list: every channel of every slot, with its address, its terminal and where its wire goes. It is the I/O list on
-//! screen ([`ecad_electrical::plc::iolist`]); a channel is changed on PLC.
+//! screen ([`ecad_electrical::plc::iolist`]); a channel is changed on PLC, and its variable here too while a
+//! PLC is connected.
 //!
 //! **Update map.** That of [`crate::reports::plain_list`].
 
@@ -8,11 +9,19 @@ use ecad_model::objects::report::ChannelColumn;
 use ecad_text_macros::tr;
 use ecad_widgets::table::Holds;
 
+use crate::plc_link::listed::Key;
 use crate::reports::plain_list::{PlainRows, RowAt, Words};
 
 impl PlainRows for ChannelColumn {
     const TABLE: (&'static str, &'static str) = ("ecad.lists.channels", "channels");
     const NAMES: &'static [Self] = &[ChannelColumn::Node, ChannelColumn::Slot, ChannelColumn::Channel, ChannelColumn::Address];
+
+    const VARIABLE: Option<Self> = Some(ChannelColumn::PlcVariable);
+
+    fn channels(of: &RowsOf) -> Vec<Key> {
+        let RowsOf::PlcChannels(_, rows) = of else { return Vec::new() };
+        rows.iter().map(|r| (r.row.slot, r.row.index)).collect()
+    }
 
     fn words() -> Words {
         Words {
@@ -51,8 +60,11 @@ impl PlainRows for ChannelColumn {
         match self {
             C::Channel | C::Slot | C::Wire => 70.0,
             C::PlcVariable | C::Description | C::GoesTo => 180.0,
-            C::Terminal | C::ManufacturerPartNo => 130.0,
+            C::ManufacturerPartNo => 130.0,
             C::TestPulse => 160.0,
+            // Short values: the columns after them, up to Checks, are in view beside the arrow of a connected PLC too.
+            C::Address | C::Signal | C::Safety => 80.0,
+            C::Range | C::SafeState => 90.0,
             _ => 100.0,
         }
     }

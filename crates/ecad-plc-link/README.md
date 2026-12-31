@@ -10,6 +10,7 @@ write 0 to all it wrote, and it measures how fast the program of the PLC goes.
 
 ## Contents
 - `src/lib.rs`: the crate doc, with what is left out and an example.
+- `src/access.rs`: how an OPC UA server is connected to: the protection, the login, and the certificate it shows.
 - `src/address.rs`: where a PLC is, and a person's yes to it.
 - `src/value.rs`: the types that can be used and their values.
 - `src/plc.rs`: what a way to a PLC must offer, and what can go wrong on it.

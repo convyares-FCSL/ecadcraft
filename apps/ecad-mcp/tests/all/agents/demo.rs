@@ -154,6 +154,8 @@ fn the_demo_nets_and_wire_numbers() {
         "5: 24V-13  0.5  BU",
         "5: 24V-14  0.5  BU",
         "5: 24V-20  0.5  BU",
+        "5: 24V-21  0.5  BU",
+        "5: 24V-22  0.5  BU",
         "6: 01  0.5  BK",
         "6: 02  0.5  BK",
         "6: 03  0.5  BK",
@@ -240,7 +242,7 @@ fn the_demo_nets_and_wire_numbers() {
             "NoPart 7 rail 1 on +CP1",
             "NoPart 7 trunking 1 on +CP1",
             // Wires and cables with no rating data; a typed cable is rated, and the demo has chosen no rating table.
-            "RatingNoData  39 wires and cables have no rating data",
+            "RatingNoData  43 wires and cables have no rating data",
             "RatingNoTable 2/D5 -W01: No rating table chosen",
             // -W01 is rated by its cable type, and its volt drop says what it lacks: the supply is the project's.
             "VoltdropMissing  Cables with no volt drop, no length: 1",

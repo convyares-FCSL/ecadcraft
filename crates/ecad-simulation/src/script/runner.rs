@@ -429,7 +429,7 @@ impl Runner {
         for notice in self.run.notices() {
             let known = self.told.iter().rev().any(|n| n.at_ms == notice.at_ms && n.about == notice.about && n.what.is_like(&notice.what));
             if !known {
-                self.told.push(*notice);
+                self.told.push(notice.clone());
             }
         }
     }

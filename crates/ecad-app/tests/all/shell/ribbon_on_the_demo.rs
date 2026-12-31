@@ -9,7 +9,7 @@ use ecad_model::{DeviceId, GenKind, PageId, PageKind, Subject};
 use ecad_widgets::table::TableSource;
 use eframe::egui::OutputCommand;
 
-use super::on_the_demo::{H, button, demo, ribbon, ribbon_greyed};
+use super::on_the_demo::{H, button, demo, from_panel, greyed_in_panel, ribbon, ribbon_greyed};
 use crate::common::ById;
 use crate::pages::project_panel::{doc, ok};
 
@@ -175,14 +175,14 @@ fn a_picked_channel_is_stated_not_used_and_used_again() {
     crate::plc::counts_on_the_demo::slot(&mut h, &n, "plcdi", 8);
     crate::plc::counts_on_the_demo::pick(&mut h, n);
     let io = |h: &H| h.state().dialogs.reports.as_ref().unwrap().io.source.keys().to_vec();
-    assert!(ribbon_greyed(&h, "Not used"), "no channel is picked");
+    assert!(greyed_in_panel(&mut h, "Channels", "Not used"), "no channel is picked");
     let key = io(&h)[0];
     let was = h.state().dialogs.reports.as_ref().unwrap().io.source.row(key).unwrap().not_used;
     h.state_mut().dialogs.reports.as_mut().unwrap().io.table.selection.set([key]);
     h.run_steps(4);
     let before = crate::pages::project_panel::head(&mut h);
     for want in [!was, was] {
-        ribbon(&mut h, "Not used");
+        from_panel(&mut h, "Channels", "Not used");
         assert_eq!(h.state().dialogs.reports.as_ref().unwrap().io.source.row(key).unwrap().not_used, want);
     }
     assert_eq!(crate::pages::project_panel::head(&mut h), before + 2, "a step each");
@@ -217,7 +217,7 @@ fn the_network_buttons_add_a_connection_and_go_to_its_fields() {
     crate::plc::counts_on_the_demo::pick(&mut h, n);
     h.state_mut().shell.state.set_tab(Tab::Network);
     h.run_steps(8);
-    assert!(ribbon_greyed(&h, "Connect") && ribbon_greyed(&h, "Addresses"), "it is on no network yet");
+    assert!(ribbon_greyed(&h, "Network cable") && ribbon_greyed(&h, "Addresses"), "it is on no network yet");
     ribbon(&mut h, "Add network");
     let list = |h: &mut H| doc(h).devices()[&cpu].network_connections.clone();
     assert_eq!(list(&mut h).len(), 1);
@@ -232,13 +232,13 @@ fn the_network_buttons_add_a_connection_and_go_to_its_fields() {
     h.key_press(eframe::egui::Key::Enter);
     h.run_steps(4);
     assert_eq!(list(&mut h)[0].address.unwrap().to_string(), "192.168.0.10");
-    ribbon(&mut h, "Connect");
+    ribbon(&mut h, "Network cable");
     assert!(h.get_by_id(&id("ports")).is_focused(), "with no port named, the ports are typed first");
     h.get_by_id(&id("ports")).type_text("X1 P1, X1 P2");
     h.run_steps(2);
     h.key_press(eframe::egui::Key::Enter);
     h.run_steps(4);
-    ribbon(&mut h, "Connect");
+    ribbon(&mut h, "Network cable");
     assert!(h.get_by_id(&id("cable.1")).is_focused());
 }
 

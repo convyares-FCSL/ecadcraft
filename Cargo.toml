@@ -22,6 +22,8 @@ ecad-simulation = { path = "crates/ecad-simulation" }
 ecad-plc-link = { path = "crates/ecad-plc-link" }
 # The library of TwinCAT, for the desktop program alone.
 twincat-ads = { path = "crates/twincat-ads" }
+# The way to the OPC UA servers of PLCs, for the desktop program alone and only with its feature `opcua`.
+ecad-opcua = { path = "crates/ecad-opcua" }
 # The drawing canvas.
 ecad-canvas = { path = "crates/ecad-canvas" }
 serde = { version = "1", features = ["derive"] }

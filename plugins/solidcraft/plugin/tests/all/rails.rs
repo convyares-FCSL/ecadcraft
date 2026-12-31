@@ -155,7 +155,7 @@ fn a_click_on_a_rail_selects_its_body_and_shows_all_of_it_with_what_is_on_it() {
     assert_eq!(h.calls.iter().rfind(|(c, _)| c == "select.set").unwrap().1, json!({"items": [{"type": "body", "name": "one"}]}));
     let camera = h.calls.iter().rfind(|(c, _)| c == "view.apply").unwrap().1["camera"].clone();
     let seen = |k: usize| camera["target"][k].as_f64().unwrap();
-    let half = camera["distance"].as_f64().unwrap() * 0.4;
+    let half = (camera["target"][1].as_f64().unwrap() - camera["eye"][1].as_f64().unwrap()) * 0.4;
     for name in ["one", "-K1"] {
         let (lo, hi) = h.bodies[name];
         assert!([0, 2].iter().all(|k| lo[*k] >= seen(*k) - half && hi[*k] <= seen(*k) + half), "{name} is in view: {camera}");
@@ -222,7 +222,7 @@ fn the_buttons_for_devices_refuse_a_rail_and_say_why() {
         ("assign", "nothing is assigned to it"),
         ("unassign", "nothing is assigned to it"),
         ("detail-outline", "exported by its place and size"),
-        ("make-box", "a box is made for a device only"),
+        ("make-box", "a box is made for a device or a fitted plate"),
     ] {
         let words = press(&mut h, entry, "Rail 1").unwrap_err().to_string();
         assert!(words.contains("Rail 1 is a rail and no device") && words.contains(why), "{entry}: {words}");

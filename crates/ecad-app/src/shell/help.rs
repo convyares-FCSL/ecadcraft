@@ -58,6 +58,9 @@ macro_rules! guide {
     };
 }
 
+/// The guide that is listed only in a program that was built with what it is about ([`App::has_opc_ua`]).
+const OF_OPC_UA: &str = "opc-ua";
+
 /// The group of the pages about checks: the list shows the groups of checks under it, and the checks under theirs.
 const CHECKS: &str = "Checks";
 
@@ -102,6 +105,7 @@ pub(crate) const GUIDES: &[Guide] = &[
     guide!("Data", "PLC", "plc"),
     guide!("Data", "Circuits", "circuits"),
     guide!("Data", "Simulation", "simulation"),
+    guide!("Data", "A PLC over OPC UA", "opc-ua"),
     guide!("Data", "Power and heat", "power"),
     guide!("Data", "Checks", "checks"),
     guide!("Checks", "Wiring that can't work", "checks/wiring"),
@@ -182,12 +186,13 @@ enum Line {
 /// The list's rows with `find` (lower case) typed and `topic` picked. With nothing typed: every guide under its group, and
 /// under Checks each group of checks, the picked one with its checks below it. Else what is found, the nearest first: the
 /// guides with it in their title, those with it in their text, then the checks.
-fn lines(find: &str, topic: Option<Topic>) -> Vec<Line> {
+fn lines(find: &str, topic: Option<Topic>, has_opc_ua: bool) -> Vec<Line> {
+    let is_here = |g: &Guide| has_opc_ua || g.file != OF_OPC_UA;
     let mut checks = check_lines(find, topic);
     if !checks.is_empty() {
         checks.insert(0, Line::Head(CHECKS));
     }
-    let guides = GUIDES.iter().enumerate().filter(|(_, g)| g.group != CHECKS);
+    let guides = GUIDES.iter().enumerate().filter(|(_, g)| g.group != CHECKS && is_here(g));
     if !find.is_empty() {
         let (first, rest): (Vec<_>, Vec<_>) = guides.partition(|(_, g)| titled(g, find));
         let rest = rest.into_iter().filter(|(i, _)| tells(*i, find));
@@ -195,7 +200,7 @@ fn lines(find: &str, topic: Option<Topic>) -> Vec<Line> {
     }
     let mut out = Vec::new();
     let mut group = "";
-    for (i, g) in GUIDES.iter().enumerate() {
+    for (i, g) in GUIDES.iter().enumerate().filter(|(_, g)| is_here(g)) {
         if g.group != group {
             group = g.group;
             if group == CHECKS {
@@ -389,6 +394,7 @@ pub(crate) fn view(t: &mut App, ui: &mut egui::Ui) {
     let find = t.shell.home.guides.trim().to_lowercase();
     let picked = t.shell.home.guide.min(GUIDES.len() - 1);
     let topic = t.shell.home.topic;
+    let has_opc_ua = t.has_opc_ua();
     let go = t.shell.home.reading.go.take();
     let mut pick = None;
     let rect = ui.available_rect_before_wrap();
@@ -396,7 +402,7 @@ pub(crate) fn view(t: &mut App, ui: &mut egui::Ui) {
     let text = egui::Rect::from_min_max(egui::pos2(list.right() + space::XL, rect.top()), rect.max);
     ui.painter().vline(list.right() + space::M, rect.y_range(), egui::Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, col(s.line)));
     crate::shell::in_rect(ui, list, "ecad.help.list", |ui| {
-        let lines = lines(&find, topic);
+        let lines = lines(&find, topic, has_opc_ua);
         let on = topic.map_or(Line::Guide(picked), Line::Topic);
         let jump = lines.iter().position(|l| *l == on).filter(|_| go.is_some());
         ui.add_space(space::M);
@@ -465,6 +471,21 @@ pub(crate) fn view(t: &mut App, ui: &mut egui::Ui) {
 mod tests {
     use super::*;
 
+    /// A program without OPC UA says no word of it, in Help and in What's new.
+    #[test]
+    fn the_guide_of_opc_ua_is_listed_only_where_the_program_has_it() {
+        let guide = Line::Guide(guide_at(OF_OPC_UA));
+        assert_eq!(GUIDES[guide_at(OF_OPC_UA)].file, OF_OPC_UA);
+        for find in ["", "opc ua"] {
+            assert!(lines(find, None, true).contains(&guide) && !lines(find, None, false).contains(&guide), "{find}");
+        }
+        let others = GUIDES.iter().filter(|g| g.file != OF_OPC_UA && (g.text.contains("OPC UA") || g.text.contains("opc-ua")));
+        assert_eq!(others.map(|g| g.file).collect::<Vec<_>>(), Vec::<&str>::new());
+        let areas = crate::shell::whats_new::areas();
+        let said: Vec<&str> = areas.iter().filter(|a| format!("{a:?}").contains("OPC UA")).map(|a| a.name.as_str()).collect();
+        assert_eq!(said, [crate::shell::whats_new::OF_OPC_UA]);
+    }
+
     /// A check with no topic would open Help at the top of a long page: write its topic on its group's page.
     #[test]
     fn every_check_has_its_topic_on_its_groups_page() {
@@ -479,7 +500,7 @@ mod tests {
 
     #[test]
     fn a_search_lists_guides_by_title_then_by_text_then_the_checks() {
-        let found = lines("cable", None);
+        let found = lines("cable", None, false);
         let rank = |l: &Line| match l {
             Line::Guide(i) if titled(&GUIDES[*i], "cable") => 0,
             Line::Guide(_) => 1,

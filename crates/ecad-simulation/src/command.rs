@@ -231,7 +231,8 @@ pub struct SupposedRow {
     pub what: String,
 }
 
-/// What the drawing leaves open of the way back to a supply.
+/// What the drawing leaves open of the way back to a supply; a name that stands behind two breakers; lines of one phase each with something
+/// between them.
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
 pub struct DoubtRow {
     /// The potential, or the point of a line that has none.
@@ -466,9 +467,13 @@ fn all_off(run: &Run, names: &Named) -> Option<String> {
     ))
 }
 
-/// The first breaker that is off on the way to `part`, or what nothing is known of there, when that is why it has no supply.
+/// The first breaker that is off on the way to `part`, or what nothing is known of there, when that is why it has no supply. With its supply, what
+/// is wrong with the test pulses that come to it.
 fn why(run: &Run, names: &Named, part: Part) -> Option<String> {
-    let why = run.why_off(part)?;
+    let Some(why) = run.why_off(part) else {
+        let wrong = run.wrong_pulses(Thing::Part(part)).iter().map(ToString::to_string).collect::<Vec<_>>().join("; ");
+        return (!wrong.is_empty()).then_some(wrong);
+    };
     if let Some(breaker) = run.first_breaker_off(part) {
         let how = if run.state(breaker) == Some(State::Tripped) { "tripped" } else { "is off" };
         return Some(format!("{} {how}, and its supply comes through that", names.name(Thing::Part(breaker))));

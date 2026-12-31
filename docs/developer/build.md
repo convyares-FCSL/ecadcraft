@@ -85,6 +85,19 @@ keeps egui and wgpu usable in tests and in the dev app. A test that is too slow 
 `rustfmt.toml` sets the format (`max_width = 150`); `clippy.toml` allows `unwrap`, `expect`, `panic!`
 and indexing in tests only.
 
+### With OPC UA
+
+The desktop program that people get can't reach the OPC UA server of a PLC: that is the feature `opcua` of `ecad-desktop`, off by default until the library it uses
+has released two security fixes ([`roadmap.md`](../roadmap.md), SIM-14). To have it:
+
+```sh
+cargo run --release -p ecad-desktop --features opcua     # to try it
+cargo xtask release --opcua                              # a build for someone else
+```
+
+About says so in such a program. A change to the link is checked both ways: `--all-features` as always, and without any,
+`cargo clippy --workspace -- -D warnings`, which is the program people get.
+
 ## Linux and WSL
 
 ```sh

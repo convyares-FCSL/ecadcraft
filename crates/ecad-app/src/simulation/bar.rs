@@ -1,52 +1,147 @@
-//! The line over the page of a trial: that it runs and since when, what went wrong and why, what nothing feeds with a field for the
-//! supply, what is dead because nothing says what a device does, that every breaker is off, how a test goes, and what a click does. The supply that
-//! the window gave is said there too, and how the link to a PLC stands ([`super::plc_link`]).
+//! What stands over the page of a trial: a tile that says how the circuit goes, one that says how the PLC stands where one is set up
+//! ([`crate::plc_link`]), and under them a row for each thing that waits for the person.
+//!
+//! # Semantics
+//! - A tile has the state, large, two lines of words and a figure. What it says no row says again.
+//! - The gravest row is first. Up to [`MOST_ROWS`] stand there, and then how many more, which opens **Check**.
+//! - A row goes when its cause does, or with its cross. One put away with the cross comes back with the next Run, or when its cause does.
+//! - What a button in sight does a row only names: **All on**, **PLC live**. **Match PLC speed** is the one that has both.
+
+use std::collections::BTreeSet;
 
 use ecad_electrical::checks::Severity;
 use ecad_engine::Project;
 use ecad_engine::simulation::Trial;
+use ecad_engine::simulation::graph::clock;
 use ecad_engine::simulation::wrongs::Cause;
 use ecad_model::{DeviceId, PageId, Pt};
 use ecad_simulation::model::{Kind, Thing};
 use ecad_simulation::read::Behind;
-use ecad_simulation::run::{Fault, What};
+use ecad_simulation::run::{Fault, Trip, What};
 use ecad_simulation::setup::kinds::can_be;
 use ecad_text_macros::tr;
-use ecad_widgets::control::{TextEntry, link};
-use ecad_widgets::prim;
-use ecad_widgets::tokens::{Icon, line, radius, size, space, ui_type};
-use eframe::egui::{self, Rect, RichText, pos2, vec2};
+use ecad_widgets::prim::{Button, Tone};
+use ecad_widgets::tokens::{size, space};
+use eframe::egui::{self, Rect, pos2, vec2};
 
-use super::paint::is_strong;
-use super::plc_link::LEAVES;
 use super::stands::Stands;
+use super::tile::{self, About, Figure, Need, TILE_H, Tile, Typed};
 use super::{check, words};
-use crate::commands::ribbon::SimulationRun;
+use crate::plc_link::PlcDoes;
 use crate::shell::app::App;
 use crate::shell::cards::Card;
 
-/// How high the line is, with the room round it.
-pub(crate) const HEIGHT: f32 = 40.0;
-/// The width of the field for the supply.
-const SUPPLY_W: f32 = 190.0;
-/// The width the time of the circuit keeps, so that nothing beside it moves.
-const TIME_W: f32 = 58.0;
-/// The line's stable id, and its field's.
+/// How high the tiles are, with the room round them.
+pub(crate) const HEIGHT: f32 = TILE_H + space::S;
+/// The stable ids of the tiles, and of the rows under them.
 pub(crate) const LINE: &str = "ecad.simulation.line";
-const TEST: &str = "ecad.simulation.line.test";
-pub(crate) const SUPPLY: &str = "ecad.simulation.supply";
+const NEEDS: &str = "ecad.simulation.line.needs";
+/// The most rows that stand under the tiles.
+const MOST_ROWS: usize = 3;
+/// The width of the tile of the circuit beside that of the PLC: this part of both, and at least so much, up to half.
+const CIRCUIT_PART: f32 = 0.27;
+const CIRCUIT_W: f32 = 390.0;
 /// Most of what else is wrong listed under the pointer.
 const LISTED: usize = 20;
-/// Most potentials, and most dead devices, named in the line.
+/// Most potentials, and most dead devices, named in a row.
 const NAMED: usize = 5;
 
-/// One thing that is wrong, as the line says it.
+/// One thing that is wrong, as a row says it.
 #[derive(Debug, Clone)]
 pub(crate) struct Wrong {
-    pub(crate) name: String,
-    pub(crate) says: String,
-    pub(crate) severity: Severity,
-    pub(crate) place: Option<(PageId, Pt)>,
+    name: String,
+    /// What the drawing says that it is.
+    called: String,
+    says: String,
+    severity: Severity,
+    sort: Sort,
+    place: Option<(PageId, Pt)>,
+}
+
+/// What a cause is called, and what to do about it.
+#[derive(Debug, Clone, Copy, Default)]
+struct Sort {
+    /// The state of the circuit where something stopped by it.
+    stopped: Option<&'static str>,
+    /// `None`: what is wrong says it.
+    title: Option<&'static str>,
+    help: Option<&'static str>,
+}
+
+impl Sort {
+    fn of(cause: &Cause) -> Sort {
+        let sort = |stopped, title, help| Sort { stopped, title: Some(title), help: Some(help) };
+        let (tripped, short) = (Some(tr!("simulation.stands.tripped")), tr!("simulation.tile.short"));
+        let (too_much, mend) = (tr!("simulation.need.too_much"), tr!("simulation.need.mend"));
+        let broken = tr!("simulation.tile.broken");
+        match cause {
+            Cause::ByItself(What::Shorted { .. }) => Sort { stopped: Some(short), title: None, help: Some(mend) },
+            Cause::ByItself(What::Tripped(Trip::Short { .. })) => sort(tripped, short, tr!("simulation.need.short_how")),
+            Cause::ByItself(What::Tripped(Trip::AfterItsTime { .. } | Trip::AtOnce { .. })) => {
+                sort(tripped, too_much, tr!("simulation.need.too_much_how"))
+            }
+            Cause::ByItself(What::Overloaded { .. }) => sort(tripped, too_much, mend),
+            Cause::ByItself(What::Tripped(Trip::ByRelease)) | Cause::Tripped => {
+                Sort { stopped: tripped, title: None, help: Some(tr!("simulation.need.reset")) }
+            }
+            Cause::ByItself(What::Broken { .. }) | Cause::Fault(Fault::BurntOut) => Sort { stopped: Some(broken), title: None, help: Some(mend) },
+            Cause::TooMuch { .. } => sort(None, too_much, tr!("simulation.need.trips_soon")),
+            Cause::ByItself(
+                What::TooHigh { .. }
+                | What::TooLow { .. }
+                | What::WrongSort { .. }
+                | What::Reversed
+                | What::PhaseMissing
+                | What::WindingsWrong
+                | What::Chatters
+                | What::Mixed { .. }
+                | What::InputUnclear { .. }
+                | What::ChannelsJoined
+                | What::WrongPulse { .. }
+                | What::InFault { .. }
+                | What::ChannelStayed { .. }
+                | What::FeedbackOpen
+                | What::OutputSwapped
+                | What::GoesNowhere { .. }
+                | What::SignalShorted { .. }
+                | What::NotDriven { .. }
+                | What::LoopBroken { .. }
+                | What::NoSignal { .. }
+                | What::Beyond { .. }
+                | What::InputReversed { .. }
+                | What::OtherSignal { .. }
+                | What::TwoSensors { .. }
+                | What::WaitsForEnable
+                | What::SpeedLost
+                | What::OtherPoint { .. },
+            )
+            | Cause::Cut
+            | Cause::Lost
+            | Cause::Fault(Fault::Welded | Fault::CoilStuck | Fault::Jammed | Fault::Under | Fault::Over) => Sort::default(),
+        }
+    }
+}
+
+impl Wrong {
+    fn tone(&self) -> Tone {
+        match self.severity {
+            Severity::Error => Tone::Error,
+            Severity::Warning => Tone::Warning,
+            Severity::Note if self.sort.stopped.is_some() => Tone::Error,
+            Severity::Note => Tone::Neutral,
+        }
+    }
+
+    /// `here`: the page that is shown.
+    fn need(&self, here: Option<PageId>) -> Need<Does> {
+        let title = self.sort.title.map_or_else(|| self.name.clone(), str::to_owned);
+        let says = if self.sort.title.is_some() { format!("{} {}", self.name, self.says) } else { self.says.clone() };
+        let says = self.sort.help.map_or_else(|| says.clone(), |help| format!("{says}. {help}"));
+        // The same with other figures is not another.
+        let key = format!("{} {}", self.name, self.says).chars().filter(|c| !c.is_ascii_digit()).collect::<String>();
+        let go_to = self.place.filter(|(page, _)| Some(*page) != here).map(|(page, at)| (tr!("cables.manager.go_to"), Does::GoTo(page, at)));
+        Need { buttons: go_to.into_iter().collect(), leads: Some(Does::Check), ..Need::new(About::Trouble(key), self.tone(), title, says) }
+    }
 }
 
 /// How a test goes.
@@ -78,7 +173,7 @@ impl TestSaid {
     }
 }
 
-/// What the line and the ribbon's list say, read when something moved.
+/// What the tile, the rows and the ribbon's list say, read when something moved.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Said {
     /// What is wrong now, the worst first; what a person did only where something stopped by it.
@@ -96,16 +191,18 @@ impl Said {
     pub(crate) fn of(p: &Project, t: &Trial) -> Said {
         let is_all_off = t.is_all_off();
         // With every breaker off all else only follows from that, but for what opened or broke.
-        let is_said = |cause: &Cause| is_for_line(cause) && (!is_all_off || stops(cause));
+        let is_said = |cause: &Cause| is_for_line(cause) && (!is_all_off || Sort::of(cause).stopped.is_some());
         let mut wrong: Vec<_> = t.wrongs().iter().rev().filter(|w| w.to_ms.is_none() && is_said(&w.cause)).collect();
         // What opened or broke comes before what follows from it.
-        wrong.sort_by_key(|w| (!stops(&w.cause), w.cause.severity()));
-        // Only the first has the way to it in the line.
+        wrong.sort_by_key(|w| (Sort::of(&w.cause).stopped.is_none(), w.cause.severity()));
+        // Only those that have a row have the way there in it.
         let wrong = wrong.into_iter().enumerate().map(|(i, w)| Wrong {
             name: t.name(w.thing),
+            called: if i == 0 { p.trial_words(t, w.thing) } else { String::new() },
             says: check::cause(&w.cause),
             severity: w.cause.severity(),
-            place: if i == 0 { p.trial_place(t, w.thing, None) } else { None },
+            sort: Sort::of(&w.cause),
+            place: if i < MOST_ROWS { p.trial_place(t, w.thing, None) } else { None },
         });
         let wiring = &p.ledger.document().settings().wiring;
         let named = |thing: Thing| match thing {
@@ -122,20 +219,12 @@ impl Said {
     }
 }
 
-/// Whether the line says it.
+/// Whether a row says it.
 fn is_for_line(cause: &Cause) -> bool {
     match cause {
         Cause::ByItself(_) | Cause::TooMuch { .. } | Cause::Tripped | Cause::Fault(Fault::BurntOut) => true,
         Cause::Cut | Cause::Lost | Cause::Fault(Fault::Welded | Fault::CoilStuck | Fault::Jammed | Fault::Under | Fault::Over) => false,
     }
-}
-
-/// Whether something opened, shut down or broke by it.
-fn stops(cause: &Cause) -> bool {
-    matches!(
-        cause,
-        Cause::ByItself(What::Tripped(_) | What::Overloaded { .. } | What::Shorted { .. } | What::Broken { .. }) | Cause::Tripped | Cause::Fault(_)
-    )
 }
 
 /// A device that nothing is known of, with what is dead only because of it.
@@ -162,7 +251,7 @@ pub(crate) fn dead(p: &Project, t: &Trial) -> Vec<Dead> {
     t.read().behind.iter().filter_map(named).collect()
 }
 
-/// The line between frames.
+/// The tile of the circuit and the rows between frames.
 #[derive(Debug, Default)]
 pub(crate) struct Bar {
     pub(crate) said: Said,
@@ -173,8 +262,10 @@ pub(crate) struct Bar {
     is_changing: bool,
     /// Nothing that is drawn can be tried.
     has_nothing: bool,
-    /// What is dead since the trial began, until a person has read it.
+    /// What is dead since the trial began.
     pub(crate) dead: Vec<Dead>,
+    /// The rows that a person put away, as long as their cause is there.
+    read: BTreeSet<About>,
 }
 
 impl Bar {
@@ -184,256 +275,241 @@ impl Bar {
     }
 }
 
-/// What a person asked of the line.
-enum Asked {
-    AllOn,
+/// What a person asked of a row.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum Does {
     /// All that is wrong.
     Check,
+    /// Begin again with the supply that is typed.
     Use,
-    Change,
-    GoTo(Option<(PageId, Pt)>),
-    Run,
+    /// Open the field for another supply, or close it.
+    Change(bool),
+    GoTo(PageId, Pt),
     Give(DeviceId),
-    /// What is dead was read.
-    Read,
+    /// Put the row about this away.
+    Read(About),
+    Plc(PlcDoes),
+}
+
+/// The places of the two tiles in `place`. `None`: there is no PLC to speak of, and the circuit has all of it.
+fn split(place: Rect, has_plc: bool) -> (Rect, Option<Rect>) {
+    if !has_plc {
+        return (place, None);
+    }
+    let circuit = place.with_max_x(place.left() + (place.width() * CIRCUIT_PART).max(CIRCUIT_W).min((place.width() - space::M) / 2.0));
+    (circuit, Some(place.with_min_x(circuit.right() + space::M)))
 }
 
 impl App {
-    /// Draws the line at the top of the page.
+    /// Draws what stands over the page: the tiles, and the rows under them.
     pub(crate) fn simulation_line(&mut self, ui: &mut egui::Ui) {
         let (Some(page), Some(slots)) = (self.shell.page_rect, self.shell.slots) else { return };
         let clear = slots.clear_of_ribbon(page);
-        let is_on = self.simulation.is_on;
-        let view = self.simulation_view();
-        self.simulation.bar.has_nothing =
-            !is_on && self.drawn().is_some_and(|r| r.drawn.run().circuit().devices.iter().all(|d| matches!(d.kind, None | Some(Kind::Passthrough))));
-        let assumed = self.simulation.supply.filter(|_| is_on).map(|s| s.to_string());
-        let mut typed = self
-            .simulation
-            .bar
-            .supply
-            .take()
-            .unwrap_or_else(|| view.setup.supply.map_or_else(|| self.shell.state.simulated_supply.clone(), |s| s.to_string()));
-        let s = ecad_widgets::SHELL;
-        let c32 = ecad_widgets::color;
-        let wrong = self.simulation.bar.said.troubles.first().cloned().filter(|_| is_on);
-        let strong = is_strong(ui.ctx().input(|i| i.time));
-        let (ground, edge) = match (&wrong, is_on) {
-            (Some(w), _) if w.severity == Severity::Warning => (s.warning.at_percent(if strong { STRONG } else { FAINT }).over(s.panel), s.warning),
-            (Some(_), _) => (s.error.at_percent(if strong { STRONG } else { FAINT }).over(s.panel), s.error),
-            (None, true) => (s.warning.at_percent(s.pill_percent).over(s.panel), s.warning),
-            (None, false) => (s.panel, s.line_strong),
-        };
         let place = Rect::from_min_size(
             pos2(clear.left() + space::XL, clear.top() - HEIGHT + space::XXS),
-            vec2((clear.width() - 2.0 * space::XL).max(0.0), size::ROW_GROUP),
+            vec2((clear.width() - 2.0 * space::XL).max(0.0), TILE_H),
         );
         if self.is_slot_open() {
-            self.simulation.bar.supply = Some(typed);
             self.slot_line(ui, place, clear);
             return;
         }
-        let mut asked = None;
-        egui::Area::new(egui::Id::unique(LINE)).order(egui::Order::Middle).fixed_pos(place.min).constrain(false).show(ui.ctx(), |ui| {
-            ui.painter().add(ecad_widgets::style::shadow().as_shape(place, ecad_widgets::style::corner(radius::TILE)));
-            ui.painter().rect(
-                place,
-                ecad_widgets::style::corner(radius::TILE),
-                c32(ground),
-                egui::Stroke::new(line::HAIRLINE_PX, c32(edge)),
-                egui::StrokeKind::Inside,
-            );
-            let row = place.shrink2(vec2(space::L, space::XXS));
-            ui.allocate_rect(place, egui::Sense::hover());
-            let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(row).layout(egui::Layout::left_to_right(egui::Align::Center)));
-            ui.set_clip_rect(place);
-            ui.spacing_mut().item_spacing.x = space::M;
-            asked = self.line_words(&mut ui, wrong.as_ref(), assumed.as_deref(), &mut typed);
+        self.simulation.bar.has_nothing = !self.simulation.is_on
+            && self.drawn().is_some_and(|r| r.drawn.run().circuit().devices.iter().all(|d| matches!(d.kind, None | Some(Kind::Passthrough))));
+        let (circuit, plc) = (self.circuit_tile(), self.plc_tile());
+        let (at, beside) = split(place, plc.is_some());
+        let tiles = [(Some(circuit), Some(at)), (plc, beside)].into_iter().filter_map(|(tile, at)| tile.zip(at)).collect::<Vec<_>>();
+        egui::Area::new(egui::Id::unique(LINE)).order(egui::Order::Middle).fixed_pos(place.min).constrain(false).fade_in(false).show(
+            ui.ctx(),
+            |ui| {
+                for (tile, at) in &tiles {
+                    tile.show(ui, *at);
+                }
+            },
+        );
+        let needs = self.needs();
+        let news = tiles.iter().map(|(tile, _)| tile.news());
+        let news = news.chain(needs.iter().map(|need| (format!("{:?}", need.about), format!("{}. {}", need.title, need.says)))).collect::<Vec<_>>();
+        tile::tell(ui.ctx(), LINE, news);
+        if let Some(does) = self.show_needs(ui.ctx(), place, &needs) {
+            self.do_need(does);
+        }
+    }
+
+    /// What waits for the person, the gravest first, without what was put away.
+    fn needs(&mut self) -> Vec<Need<Does>> {
+        let mut needs = if self.simulation.is_on { self.circuit_needs() } else { Vec::new() };
+        needs.extend(self.plc_needs());
+        for need in &mut needs {
+            need.cross.get_or_insert_with(|| Does::Read(need.about.clone()));
+        }
+        let is_testing = self.simulation.now.is_testing;
+        let read = &mut self.simulation.bar.read;
+        read.retain(|about| needs.iter().any(|need| need.about == *about));
+        // A test switches them on itself.
+        needs.retain(|need| !read.contains(&need.about) && !(is_testing && need.about == About::AllOff));
+        // What the person is at comes before all.
+        needs.sort_by_key(|need| (!matches!(need.cross, Some(Does::Change(_))), rank(need.tone)));
+        needs
+    }
+
+    /// Draws the rows under the tiles at `line`. What was pressed.
+    fn show_needs(&mut self, ctx: &egui::Context, line: Rect, needs: &[Need<Does>]) -> Option<Does> {
+        if needs.is_empty() {
+            return None;
+        }
+        let mut place = tile::below(line).with_max_y(line.bottom() + space::XS + size::ROW_GROUP);
+        let rows = needs.len().min(MOST_ROWS);
+        let high = rows as f32 * (size::ROW_GROUP + space::XS);
+        // What was refused stands there first.
+        let refused = ctx.memory(|m| m.area_rect(egui::Id::unique("ecad.shell.intent")));
+        if let Some(refused) = refused.filter(|refused| self.shell.tools.intent.refusal.is_some() && refused.top() < place.top() + high) {
+            place = place.translate(vec2(0.0, (refused.bottom() + space::S - place.top()).max(0.0)));
+        }
+        let kept = self.simulation_view().setup.supply;
+        let last = &self.shell.state.simulated_supply;
+        let bar = &mut self.simulation.bar;
+        let mut supply = bar.supply.take().unwrap_or_else(|| kept.map_or_else(|| last.clone(), |s| s.to_string()));
+        let refused = bar.refused.clone();
+        let mut pressed = None;
+        egui::Area::new(egui::Id::unique(NEEDS)).order(egui::Order::Middle).fixed_pos(place.min).constrain(false).fade_in(false).show(ctx, |ui| {
+            for need in needs.iter().take(MOST_ROWS) {
+                let typed = need.field.is_some().then_some(Typed { supply: &mut supply, refused: refused.as_deref() });
+                pressed = ui.push_id(format!("{:?}", need.about), |ui| need.show(ui, place, typed)).inner.or(pressed.take());
+                place = tile::below(place);
+            }
+            let rest = needs.get(rows..).unwrap_or_default();
+            if !rest.is_empty() {
+                let list = rest.iter().take(LISTED).map(|need| format!("{}  {}", need.title, need.says)).collect::<Vec<_>>().join("\n");
+                let more = tr!("simulation.need.more", n = rest.len());
+                let place = Rect::from_min_size(place.min, vec2(place.width(), size::CONTROL));
+                let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(place).layout(egui::Layout::left_to_right(egui::Align::Center)));
+                if ui.add(Button::new(&more).small()).on_hover_text(format!("{list}\n{}", tr!("simulation.line.to_check"))).clicked() {
+                    pressed = Some(Does::Check);
+                }
+            }
         });
-        self.plc_strips(ui.ctx(), place);
-        self.simulation.bar.supply = Some(typed);
-        match asked {
-            Some(Asked::Run) => self.simulation_run(SimulationRun::Run),
-            Some(Asked::AllOn) => self.simulation_run(SimulationRun::AllOn),
-            Some(Asked::Check) => {
+        self.simulation.bar.supply = Some(supply);
+        pressed
+    }
+
+    fn do_need(&mut self, does: Does) {
+        match does {
+            Does::Check => {
                 // Beside what is open: only a person opening a card by its header folds the others.
                 self.set_card_on(Card::Check, true);
                 self.shell.state.card_open.open[Card::Check.index()] = true;
             }
-            Some(Asked::Change) => self.simulation.bar.is_changing = true,
-            Some(Asked::GoTo(place)) => self.go_to_simulated(place),
-            Some(Asked::Use) => self.use_supply(),
-            Some(Asked::Give(device)) => self.open_kind(device),
-            Some(Asked::Read) => self.simulation.bar.dead.clear(),
-            None => {}
+            Does::Use => self.use_supply(),
+            Does::Change(is) => (self.simulation.bar.is_changing, self.simulation.bar.refused) = (is, None),
+            Does::GoTo(page, at) => self.go_to_simulated(Some((page, at))),
+            Does::Give(device) => self.open_kind(device),
+            Does::Read(about) => _ = self.simulation.bar.read.insert(about),
+            Does::Plc(does) => self.do_to_plc(does),
         }
     }
 
-    fn line_words(&mut self, ui: &mut egui::Ui, wrong: Option<&Wrong>, assumed: Option<&str>, typed: &mut String) -> Option<Asked> {
-        let s = ecad_widgets::SHELL;
-        let words = |ui: &mut egui::Ui, text: &str, style, ink| {
-            let font = ecad_widgets::fonts::font(ui.ctx(), style);
-            ui.add(egui::Label::new(RichText::new(text).font(font).color(ecad_widgets::color(ink))).truncate())
-        };
-        let mut asked = None;
+    /// How the circuit goes.
+    fn circuit_tile(&self) -> Tile {
+        let (now, bar) = (&self.simulation.now, &self.simulation.bar);
+        let tile =
+            |word, tone, first: &str, second: &str| Tile::new(tr!("simulation.tile.circuit"), word, tone, [first.to_owned(), second.to_owned()]);
         if !self.simulation.is_on {
-            let most = (ui.available_width() - LEAVES).max(0.0);
-            if self.plc_words(ui, most) {
-                ui.separator();
-            }
-        }
-        let bar = &self.simulation.bar;
-        if !self.simulation.is_on {
-            words(ui, tr!("simulation.line.not_running"), ui_type::BODY_EMPHASIS, s.text);
-            if bar.has_nothing {
-                words(ui, tr!("simulation.line.nothing_to_try"), ui_type::BODY, s.text_2);
-                return asked;
-            }
-            words(ui, tr!("simulation.line.how_to_run"), ui_type::BODY, s.text_2);
-            if ui.add(prim::Button::new(tr!("simulation.line.run")).kind(prim::Kind::Primary).small()).clicked() {
-                asked = Some(Asked::Run);
-            }
-            return asked;
-        }
-        let running = self.simulation.now.is_running;
-        words(ui, if running { tr!("simulation.line.simulating") } else { tr!("simulation.line.paused") }, ui_type::BODY_EMPHASIS, s.text);
-        ui.allocate_ui_with_layout(vec2(TIME_W, size::CONTROL), egui::Layout::left_to_right(egui::Align::Center), |ui| {
-            ui.set_min_width(TIME_W);
-            words(ui, &format!("{:.1} s", self.simulation.now.ms as f64 / 1000.0), ui_type::BODY, s.text_2);
-        });
-        let speed = self.simulation.plc.matched_speed().map_or(self.simulation.speed, |speed| (speed * 100.0).round() / 100.0);
-        if speed != 1.0 {
-            words(ui, &words::speed(speed), ui_type::BODY_EMPHASIS, s.text);
-        }
-        ui.separator();
-        let most = (ui.available_width() - LEAVES).max(0.0);
-        if self.plc_words(ui, most) {
-            ui.separator();
-        }
-        let bar = &self.simulation.bar;
-        // What came of a test that was changed since, or of another than the one that is open, is not said.
-        let is_so = |test: &TestSaid| match (test, self.open_stands()) {
-            (TestSaid::Running(_), _) | (TestSaid::Passed, Stands::Passed) | (TestSaid::Failed(_), Stands::Failed { .. }) => true,
-            (TestSaid::Passed | TestSaid::Failed(_), _) => false,
-        };
-        if let Some(test) = bar.said.test.filter(is_so) {
-            let steps = self.simulation.script.script().steps.len();
-            let (says, ink) = match test {
-                TestSaid::Running(at) => (tr!("simulation.line.test_at", step = at + 1, of = steps), s.text),
-                TestSaid::Passed => (tr!("simulation.line.test_passed").to_string(), s.ok),
-                TestSaid::Failed(at) => (tr!("simulation.line.test_failed", step = at.checked_rem(steps).unwrap_or(at) + 1), s.error),
+            let not_running = tr!("simulation.line.not_running");
+            return if bar.has_nothing {
+                tile(not_running, Tone::Neutral, tr!("simulation.tile.nothing_to_try"), tr!("simulation.tile.nothing_how"))
+            } else {
+                tile(not_running, Tone::Neutral, tr!("simulation.tile.press_run"), tr!("simulation.tile.not_kept"))
             };
-            let said = words(ui, &says, ui_type::BODY_EMPHASIS, ink);
-            if test.at().is_none() {
-                ecad_widgets::live::announce_new(&said.ctx, TEST, &says);
+        }
+        let speed = self.plc_link.matched_speed().map_or(self.simulation.speed, |speed| (speed * 100.0).round() / 100.0);
+        let lags = now.lags.map(|goes| tr!("simulation.tile.lags", goes = words::speed(rough(goes)), speed = words::speed(speed)));
+        let small = if lags.is_none() && speed != 1.0 { words::speed(speed) } else { String::new() };
+        let room = if now.ms < 60_000 { "00.0 s" } else { "0:00:00" };
+        let figure = Some(Figure { strong: time_of(now.ms), small, room });
+        let steps = self.simulation.script.script().steps.len();
+        let step = bar.said.test.and_then(|test| test.at()).map(|at| tr!("simulation.script.at", step = at + 1, of = steps));
+        let cutting = self.simulation.is_cutting.then(|| (tr!("simulation.tile.cutting"), tr!("simulation.tile.cutting_ends")));
+        let paused = (!now.is_running).then(|| tr!("simulation.tile.press_run_on"));
+
+        let stopped = bar.said.troubles.iter().filter_map(|w| Some((w, w.sort.stopped?))).collect::<Vec<_>>();
+        if let Some((worst, word)) = stopped.first() {
+            let names = stopped.iter().map(|(w, _)| w.name.clone()).collect::<Vec<_>>();
+            let which = if names.len() > 1 { named(&names) } else { format!("{} {}", worst.name, worst.called).trim_end().to_owned() };
+            let goes_on = cutting.map(|(how, _)| how).or(step.as_deref()).or(lags.as_deref()).or(paused).unwrap_or(tr!("simulation.tile.how"));
+            return Tile { figure, ..tile(word, Tone::Error, &which, goes_on) };
+        }
+        let tone = if bar.said.troubles.is_empty() && bar.said.unfed.is_empty() && !bar.said.is_all_off { Tone::Ok } else { Tone::Warning };
+        let (word, tone) = match () {
+            () if !now.is_running => (tr!("simulation.tile.paused"), Tone::Neutral),
+            () if now.is_testing => (tr!("simulation.tile.testing"), tone),
+            () if lags.is_some() => (tr!("simulation.tile.cannot_keep_up"), Tone::Warning),
+            () => (tr!("simulation.tile.running"), tone),
+        };
+        if let Some(step) = step.filter(|_| now.is_testing) {
+            return Tile { figure, ..tile(word, tone, &step, lags.as_deref().unwrap_or(tr!("simulation.line.test_works"))) };
+        }
+        if let Some((how, ends)) = cutting {
+            return Tile { figure, ..tile(word, tone, how, ends) };
+        }
+        let how = paused.unwrap_or(tr!("simulation.tile.how"));
+        if let Some((result, first)) = self.test_result(steps) {
+            return Tile { figure, first, ..tile(word, tone, &result, how) };
+        }
+        if let Some(lags) = lags {
+            return Tile { figure, ..tile(word, tone, &lags, tr!("simulation.tile.lags_how")) };
+        }
+        let more = if paused.is_some() { tr!("simulation.tile.how_paused") } else { tr!("simulation.tip.more") };
+        Tile { figure, ..tile(word, tone, how, more) }
+    }
+
+    /// What came of the test that is open. Of one that was changed since, or of another, nothing is said.
+    fn test_result(&self, steps: usize) -> Option<(String, Tone)> {
+        match (self.simulation.bar.said.test?, self.open_stands()) {
+            (TestSaid::Passed, Stands::Passed) => Some((tr!("simulation.line.test_passed").to_owned(), Tone::Ok)),
+            (TestSaid::Failed(at), Stands::Failed { .. }) => {
+                Some((tr!("simulation.line.test_failed", step = at.checked_rem(steps).unwrap_or(at) + 1), Tone::Error))
             }
-            ui.separator();
+            (TestSaid::Running(_) | TestSaid::Passed | TestSaid::Failed(_), _) => None,
         }
-        if let Some(w) = wrong.filter(|_| !bar.is_changing) {
-            let place = w.place.filter(|(page, _)| Some(*page) != self.panel.active);
-            // The rest at the right first, so that a long reason is cut and not they.
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if place.is_some() && ui.add(prim::Button::new(tr!("cables.manager.go_to")).small()).clicked() {
-                    asked = Some(Asked::GoTo(place));
-                }
-                let more = bar.said.troubles.len().saturating_sub(1);
-                if more > 0 {
-                    let rest = bar.said.troubles.iter().skip(1).take(LISTED).map(|w| format!("{}  {}", w.name, w.says));
-                    let list = rest.collect::<Vec<_>>().join("\n");
-                    let rest = words(ui, &tr!("simulation.line.more", n = more), ui_type::BODY, s.text_2).interact(egui::Sense::click());
-                    if rest.on_hover_text(format!("{list}\n{}", tr!("simulation.line.to_check"))).clicked() {
-                        asked = Some(Asked::Check);
-                    }
-                }
-                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                    let says = format!("{}  {}", w.name, w.says);
-                    let all = words(ui, &says, ui_type::BODY_EMPHASIS, s.text).interact(egui::Sense::click());
-                    ecad_widgets::live::announce_new(&all.ctx, LINE, &says);
-                    if all.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(tr!("simulation.line.to_check")).clicked() {
-                        asked = Some(Asked::Check);
-                    }
-                });
-            });
-            return asked;
-        }
+    }
+
+    /// What of the circuit waits for the person.
+    fn circuit_needs(&self) -> Vec<Need<Does>> {
+        let bar = &self.simulation.bar;
+        let here = self.panel.active;
+        let mut needs: Vec<Need<Does>> = bar.said.troubles.iter().map(|w| w.need(here)).collect();
         let unfed = &bar.said.unfed;
-        if (!unfed.is_empty() && assumed.is_none()) || bar.is_changing {
-            if !unfed.is_empty() {
-                words(ui, &tr!("simulation.line.unfed", lines = named(unfed)), ui_type::BODY_EMPHASIS, s.text);
-            }
-            words(ui, tr!("simulation.line.supply"), ui_type::BODY, s.text_2);
-            let field =
-                TextEntry::new(typed, tr!("simulation.line.supply")).author_id(SUPPLY).width(SUPPLY_W).invalid(bar.refused.as_deref()).show(ui);
-            ui.add_space(space::XS);
-            let entered = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-            let used = ui.add(prim::Button::new(tr!("simulation.line.use")).kind(prim::Kind::Primary).small()).clicked();
-            if let Some(why) = &bar.refused {
-                words(ui, why, ui_type::BODY, s.error);
-            }
-            return (used || entered).then_some(Asked::Use);
-        }
-        let is_free = !self.simulation.is_cutting && !self.simulation.now.is_testing;
-        let is_all_off = bar.said.is_all_off && is_free;
-        if let Some(first) = bar.dead.first().filter(|_| is_free && !is_all_off) {
-            return self.line_of_dead(ui, first);
-        }
-        if is_all_off {
-            words(ui, tr!("simulation.line.all_off"), ui_type::BODY_EMPHASIS, s.text);
-            if ui.add(prim::Button::new(tr!("simulation.ribbon.all_on")).kind(prim::Kind::Primary).small()).clicked() {
-                asked = Some(Asked::AllOn);
-            }
-        } else if !unfed.is_empty() {
-            words(ui, &tr!("simulation.line.unfed_still", lines = named(unfed)), ui_type::BODY, s.text);
-        } else if self.simulation.is_cutting {
-            words(ui, tr!("simulation.line.cutting"), ui_type::BODY_EMPHASIS, s.text);
-        } else if self.simulation.now.is_testing {
-            words(ui, tr!("simulation.line.test_works"), ui_type::BODY, s.text);
+        let assumed = self.simulation.supply.map(|s| s.to_string());
+        let nothing_feeds = tr!("simulation.need.unfed", lines = named(unfed));
+        if bar.is_changing || (!unfed.is_empty() && assumed.is_none()) {
+            let title = if unfed.is_empty() { tr!("simulation.need.other_supply").to_owned() } else { nothing_feeds };
+            let cross = bar.is_changing.then_some(Does::Change(false));
+            let tone = if unfed.is_empty() { Tone::Neutral } else { Tone::Warning };
+            needs.push(Need { cross, field: Some(Does::Use), ..Need::new(About::Supply, tone, title, "") });
         } else {
-            words(ui, tr!("simulation.line.how"), ui_type::BODY, s.text);
+            if !unfed.is_empty() {
+                needs.push(Need::new(About::Unfed, Tone::Warning, nothing_feeds, tr!("simulation.need.unfed_how")));
+            }
+            if let Some(supply) = assumed {
+                let buttons = vec![(tr!("simulation.line.change"), Does::Change(true))];
+                let title = tr!("simulation.need.assumed", supply = supply);
+                needs.push(Need { buttons, ..Need::new(About::Assumed, Tone::Neutral, title, tr!("simulation.need.assumed_how")) });
+            }
         }
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            let Some(supply) = assumed else {
-                words(ui, tr!("simulation.line.locked"), ui_type::BODY, s.text_2);
-                return;
-            };
-            if link(ui, tr!("simulation.line.change")).on_hover_text(tr!("simulation.line.assumed_how")).clicked() {
-                asked = Some(Asked::Change);
-            }
-            words(ui, &tr!("simulation.line.assumed", supply = supply.to_string()), ui_type::BODY, s.text_2);
-        });
-        asked
+        if bar.said.is_all_off {
+            needs.push(Need::new(About::AllOff, Tone::Warning, tr!("simulation.need.all_off"), tr!("simulation.need.all_off_how")));
+        }
+        needs.extend(bar.dead.iter().map(|dead| {
+            let title = tr!("simulation.why.not_known", name = dead.name.clone());
+            let says = tr!("simulation.need.dead_behind", dead = named(&dead.behind));
+            let can_give = dead.can_give && !self.simulation.now.is_testing;
+            let buttons = can_give.then(|| (tr!("simulation.kind.give"), Does::Give(dead.device))).into_iter().collect();
+            Need { buttons, ..Need::new(About::Dead(dead.device), Tone::Warning, title, says) }
+        }));
+        needs
     }
 
-    /// Says what is dead because of the `first` device that nothing is known of, with the way to say what it is.
-    fn line_of_dead(&self, ui: &mut egui::Ui, first: &Dead) -> Option<Asked> {
-        let s = ecad_widgets::SHELL;
-        let all = &self.simulation.bar.dead;
-        let says = |of: &Dead| tr!("simulation.line.dead", name = of.name.clone(), dead = named(&of.behind));
-        let mut asked = None;
-        // The buttons first, so that a long list is cut and not they.
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if ui.add(prim::IconButton::new(Icon::Close, tr!("simulation.line.dead_read"))).clicked() {
-                asked = Some(Asked::Read);
-            }
-            if first.can_give && ui.add(prim::Button::new(tr!("simulation.kind.give")).kind(prim::Kind::Primary).small()).clicked() {
-                asked = Some(Asked::Give(first.device));
-            }
-            let font = |style| ecad_widgets::fonts::font(ui.ctx(), style);
-            let (small, body) = (font(ui_type::BODY), font(ui_type::BODY_EMPHASIS));
-            if all.len() > 1 {
-                let rest = all.iter().skip(1).take(LISTED).map(says).collect::<Vec<_>>().join("\n");
-                let more = tr!("simulation.line.more", n = all.len() - 1);
-                ui.add(egui::Label::new(RichText::new(more).font(small).color(ecad_widgets::color(s.text_2)))).on_hover_text(rest);
-            }
-            ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                let shown = ui.add(egui::Label::new(RichText::new(says(first)).font(body).color(ecad_widgets::color(s.text))).truncate());
-                ecad_widgets::live::announce_new(&shown.ctx, LINE, &says(first));
-            });
-        });
-        asked
-    }
-
-    /// Begins again with `supply`, as typed in the line over the page.
+    /// Begins again with `supply`, as typed in the row that asks for it.
     pub fn simulate_with(&mut self, supply: &str) {
         self.simulation.bar.supply = Some(supply.to_string());
         self.use_supply();
@@ -455,13 +531,51 @@ impl App {
     }
 }
 
-/// How strongly the line is tinted while what went wrong is strong and faint, in percent.
-const STRONG: u8 = 42;
-const FAINT: u8 = 16;
+/// The time of the circuit, as the graph says one: `42.1 s`, `1:30`, `1:07:32`.
+fn time_of(ms: u64) -> String {
+    let step = if ms < 60_000 { 100 } else { 1_000 };
+    clock(ms - ms % step, step)
+}
+
+/// How grave a row is: the least first.
+fn rank(tone: Tone) -> u8 {
+    match tone {
+        Tone::Error => 0,
+        Tone::Warning => 1,
+        Tone::Neutral | Tone::Ok | Tone::Provisional | Tone::Agent => 2,
+    }
+}
+
+/// A speed as it is said while it goes up and down: `3.7`, `0.4`, `0.03`.
+fn rough(speed: f64) -> f64 {
+    let digits = if speed >= 0.1 { 1 } else { 2 };
+    let by = 10.0_f64.powi(digits);
+    (speed * by).round() / by
+}
 
 /// `L1, L2, L3`, and how many more.
 pub(super) fn named(potentials: &[String]) -> String {
     let some = potentials.iter().take(NAMED).cloned().collect::<Vec<_>>().join(", ");
     let more = potentials.len().saturating_sub(NAMED);
     if more == 0 { some } else { format!("{some} +{more}") }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_time_of_the_circuit_reads_as_a_clock_and_never_runs_ahead() {
+        for (ms, says) in [
+            (0, "0.0 s"),
+            (42_199, "42.1 s"),
+            (59_999, "59.9 s"),
+            (60_000, "1:00"),
+            (90_999, "1:30"),
+            (4_052_600, "1:07:32"),
+            (36_000_000, "10:00:00"),
+        ] {
+            assert_eq!(time_of(ms), says, "{ms}");
+        }
+    }
 }

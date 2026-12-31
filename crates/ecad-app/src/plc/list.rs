@@ -14,6 +14,8 @@
 //! `Ch, Address, Tag, Description, Type, Safe, Drives, Page, PLC, Test`, free channels folded
 //! after the first of a run, and Import tags with its preview. Each row
 //! carries its sync state from the kept index (`Plc::sync`).
+//!
+//! While a PLC is connected ([`crate::plc_link::listed`]) the PLC variable is picked from its names, and one it does not have is marked.
 
 use crate::checks::column::Checked as _;
 use ecad_electrical::checks::marks::{self, Marks, RowMarks};
@@ -37,6 +39,8 @@ use crate::devices::test_pulse::{self, On};
 use crate::plc::colours::Colours;
 use crate::plc::menu::{self, Offered, PlcDo};
 use crate::plc::offers;
+use crate::plc_link::listed::Listed;
+use crate::plc_link::offers::{ARROW, OneClick, follow_open};
 use ecad_electrical::plc::ChannelState;
 use ecad_electrical::plc::iolist::{self, Field, Row};
 use ecad_electrical::plc::kept::Plc;
@@ -44,8 +48,10 @@ use ecad_electrical::plc::node::{SlotKind, SlotType};
 use ecad_electrical::plc::overview::{self, Chip, Tile, TileKind};
 use ecad_electrical::plc::signals;
 use ecad_model::{DeviceId, Document, PageId};
+use ecad_widgets::pick::PickList;
+use ecad_widgets::prim;
 use ecad_widgets::table::strip::{self, Link, Mark, StripEvent, Tone};
-use ecad_widgets::table::{Cell, Changed, Column, ColumnId, Holds, Table, TableEvent, TableSource, Width};
+use ecad_widgets::table::{Cell, Changed, Column, ColumnId, ColumnKind, Editor, Holds, Table, TableEvent, TableSource, Width};
 
 use crate::pages::project_panel::Action;
 use crate::workspace::ListAction;
@@ -61,6 +67,8 @@ pub(crate) const TYPE: ColumnId = ColumnId(3);
 const TYPE_W: f32 = 60.0;
 /// The channel type column: its colour and the longest of its words (`Measurement`).
 const KIND_W: f32 = 104.0;
+/// The signal column: `4..20 mA`.
+const SIGNAL_W: f32 = 152.0;
 /// The test pulse column: `expects T1 of -K12`.
 const PULSE_W: f32 = 170.0;
 pub const CHANNEL: ColumnId = ColumnId(4);
@@ -87,6 +95,9 @@ pub const SCALE_UNIT: ColumnId = ColumnId(23);
 pub const SAFETY: ColumnId = ColumnId(19);
 /// The test pulse the channel gives or expects.
 pub const TEST_PULSE: ColumnId = ColumnId(25);
+/// The arrow that opens the list of the names of the PLC, beside the variable. It is there while a PLC is connected.
+const LIST: ColumnId = ColumnId(26);
+const LIST_W: f32 = 42.0;
 /// The slot's terminals that serve the channel, as the I/O list prints them.
 pub const TERMINALS: ColumnId = ColumnId(24);
 /// Whether the channel is stated not to be used: ticked here.
@@ -303,7 +314,7 @@ pub fn columns(all: bool) -> Vec<Column> {
         Column::set(PLC_VARIABLE.0, en!("plc.plc_variable"), Width::Initial(140.0)),
         Column::set(TEXT.0, en!("cables.editor.description"), Width::Initial(200.0)).holds(Holds::Description),
         Column::pick(TYPE.0, en!("plc.list.channel_type"), Width::Initial(KIND_W)),
-        Column::pick(SIGNAL.0, en!("plc.detail.signal"), Width::Initial(152.0)),
+        Column::pick(SIGNAL.0, en!("plc.detail.signal"), Width::Initial(SIGNAL_W)),
         Column::set(SCALE_MIN.0, en!("plc.list.min"), Width::Initial(56.0)),
         Column::set(SCALE_MAX.0, en!("plc.list.max"), Width::Initial(56.0)),
         Column::pick(SCALE_UNIT.0, en!("reports.headers.unit"), Width::Initial(64.0)),
@@ -351,6 +362,10 @@ pub struct IoSource {
     pub page: usize,
     pub total: usize,
     checks: crate::checks::column::RowChecks,
+    /// The names of the PLC that is connected.
+    plc: Option<std::sync::Arc<Listed>>,
+    /// The channel whose list of them is open, and what that offers.
+    list: Option<(IoKey, PickList)>,
 }
 
 impl crate::checks::column::Checked for IoSource {
@@ -382,6 +397,8 @@ impl Default for IoSource {
             page: 0,
             total: 0,
             checks: Default::default(),
+            plc: None,
+            list: None,
         }
     }
 }
@@ -455,8 +472,37 @@ impl IoSource {
     /// Show one slot's rows (`Some`) or every slot's.
     fn set_scope(&mut self, only: Option<DeviceId>) {
         self.only = only;
-        self.cols = crate::reports::report::named_columns(columns(only.is_none()), &FIELDS, &self.names);
+        self.cols = crate::reports::report::named_columns(self.columns_of(only), &FIELDS, &self.names);
         self.offer_pulses();
+    }
+
+    /// The columns for one slot's rows or every slot's. While a PLC is connected the variable is picked from its names, with an arrow beside it.
+    fn columns_of(&self, only: Option<DeviceId>) -> Vec<Column> {
+        let mut cols = columns(only.is_none());
+        if self.plc.is_some()
+            && let Some(at) = cols.iter().position(|c| c.id == PLC_VARIABLE)
+        {
+            if let Some(c) = cols.get_mut(at) {
+                c.kind = ColumnKind::Set(Editor::Pick);
+            }
+            // The arrow takes its room from the signal, so that the table is no wider.
+            for c in cols.iter_mut().filter(|c| c.id == SIGNAL) {
+                c.width = Width::Initial(SIGNAL_W - LIST_W);
+            }
+            cols.insert(at + 1, Column::read(LIST.0, "", Width::Fixed(LIST_W)).unsorted());
+        }
+        cols
+    }
+
+    /// Why the PLC that is connected can't have the variable of `key`.
+    fn wrong(&self, key: IoKey) -> Option<&str> {
+        self.plc.as_ref()?.wrong(key)
+    }
+
+    /// Whether the variable of a row can be set now. That of a spare channel is once there are names to pick from.
+    fn is_variable_set(&self, key: IoKey) -> bool {
+        let is_named = |r: &Row| r.plc_variable.is_some() || !r.is_free() || (self.plc.is_some() && !r.not_used);
+        self.writable && self.rows.get(&key).is_some_and(is_named)
     }
 
     /// The test pulse column is there from the start where the slot shown has a safety channel.
@@ -513,6 +559,7 @@ impl TableSource for IoSource {
             CHANNEL
                 | ADDRESS
                 | PLC_VARIABLE
+                | LIST
                 | TEXT
                 | TYPE
                 | NOT_USED
@@ -530,8 +577,12 @@ impl TableSource for IoSource {
         }
         match col {
             PLC_VARIABLE if r.plc_variable.is_none() && self.is_free(key) => {
-                Cell::read(if r.not_used { tr!("cables.list.not_used") } else { crate::text::label(FREE) })
+                let says = if r.not_used { tr!("cables.list.not_used") } else { crate::text::label(FREE) };
+                if self.is_variable_set(key) { Cell::Input(says.into()) } else { Cell::read(says) }
             }
+            PLC_VARIABLE if self.wrong(key).is_some() => Cell::Badge(r.plc_variable.clone().unwrap_or_default(), prim::Tone::Warning),
+            // The open list has an arrow of its own.
+            LIST if self.is_variable_set(key) && self.list.as_ref().is_none_or(|(open, _)| *open != key) => Cell::Buttons(vec![ARROW.to_owned()]),
             PLC_VARIABLE => input(r.plc_variable.clone().unwrap_or_default()),
             // What the part fixes is read, and says so; any other is set here by its word.
             SAFE if r.safe_fixed.is_some() => {
@@ -584,7 +635,18 @@ impl TableSource for IoSource {
         }
     }
 
+    fn tip(&self, key: IoKey, col: ColumnId) -> Option<String> {
+        self.wrong(key).filter(|_| col == PLC_VARIABLE).map(str::to_owned)
+    }
+
+    fn is_marked_set(&self, _: IoKey, col: ColumnId) -> bool {
+        self.writable && col == PLC_VARIABLE
+    }
+
     fn picks(&self, key: IoKey, col: ColumnId) -> ecad_widgets::pick::PickList {
+        if col == PLC_VARIABLE {
+            return self.list.as_ref().filter(|(open, _)| *open == key).map(|(_, list)| list.clone()).unwrap_or_default();
+        }
         let kind = self.rows.get(&key).and_then(|r| r.signal.as_ref()).map(|s| s.kind());
         match (col, kind) {
             (TYPE, kind) => offers::kinds(&self.colours, kind),
@@ -599,14 +661,15 @@ impl TableSource for IoSource {
     fn own_value(&self, col: ColumnId, typed: &str) -> String {
         match col {
             SCALE_UNIT => offers::own_unit(typed),
-            TEST_PULSE => typed.to_string(),
+            TEST_PULSE | PLC_VARIABLE => typed.to_string(),
             _ => offers::own_signal(typed),
         }
     }
 
     fn row_label(&self, key: IoKey, _: &ecad_widgets::table::Words) -> String {
         self.rows.get(&key).map_or_else(String::new, |r| {
-            tr!("plc.list.channel_slot_tag_channel", slot_tag = r.slot_tag.to_string(), channel = r.channel.to_string())
+            let says = tr!("plc.list.channel_slot_tag_channel", slot_tag = r.slot_tag.to_string(), channel = r.channel.to_string());
+            self.wrong(key).map(|why| format!("{says}. {why}")).unwrap_or(says)
         })
     }
 }
@@ -1306,7 +1369,7 @@ impl IoView {
             self.source.page = at / self.source.per_page;
             self.reorder = true;
         }
-        if only != self.source.only() || self.source.columns().len() != columns(only.is_none()).len() || std::mem::take(&mut self.reorder) {
+        if only != self.source.only() || self.source.columns().len() != self.source.columns_of(only).len() || std::mem::take(&mut self.reorder) {
             self.source.set_scope(only);
             self.source.order(slots);
             self.table.reset();
@@ -1359,6 +1422,24 @@ impl IoView {
         self.built = None;
     }
 
+    /// Has the names of the PLC that is connected beside the channels: `now`, none while none is.
+    pub(crate) fn follow_plc(&mut self, now: Option<&std::sync::Arc<Listed>>) {
+        let was = &self.source.plc;
+        if was.as_ref().map(std::sync::Arc::as_ptr) == now.map(std::sync::Arc::as_ptr) {
+            return;
+        }
+        let was = std::mem::replace(&mut self.source.plc, now.cloned());
+        self.source.list = None;
+        if was.is_some() != now.is_some() {
+            self.source.set_scope(self.source.only());
+            self.table.update(&self.source, Changed::All);
+            return;
+        }
+        let why = |of: Option<&std::sync::Arc<Listed>>, key: IoKey| of.and_then(|of| of.wrong(key)).map(str::to_owned);
+        let changed = self.source.rows.keys().copied().filter(|key| why(was.as_ref(), *key) != why(now, *key)).collect();
+        self.table.update(&self.source, Changed::Keys(changed));
+    }
+
     /// Bring the view up to date with `doc`, `at` changes on, and its PLC model (the update map in the module docs).
     /// `writable`: the project can be written now.
     pub fn sync(&mut self, serial: u64, at: u64, doc: &Document, plc: &Plc, writable: bool) {
@@ -1385,6 +1466,7 @@ impl IoView {
                 per_page: self.source.per_page,
                 page: self.source.page,
                 checks: std::mem::take(&mut self.source.checks),
+                plc: self.source.plc.take(),
                 ..IoSource::default()
             };
             for slot in iolist::slots_in_order(plc) {
@@ -2292,11 +2374,22 @@ impl IoView {
         }
         let paged = self.source.per_page > 0 && self.source.total > self.source.per_page;
         let h = if paged { room - PAGER_PX } else { room };
+        let mut open = self.source.list.take();
+        follow_open(&mut self.table, PLC_VARIABLE, &mut open, |key| {
+            let now = self.source.rows.get(&key)?.plc_variable.clone();
+            Some((self.source.plc.as_ref()?.offers(key, now.as_deref().unwrap_or_default()), now))
+        });
+        self.source.list = open;
+        let click = self.source.plc.is_some().then(|| OneClick::before(ui, &self.table));
         let table = ui.allocate_ui(egui::vec2(ui.available_width(), h), |ui| {
             ui.set_max_height(h);
             self.table.show(ui, &self.source)
         });
-        let events = table.inner;
+        let mut events = table.inner;
+        // The names of the PLC open with one click.
+        if let Some(key) = click.and_then(|click| click.opens(&self.table, &mut events, PLC_VARIABLE, LIST)) {
+            self.table.start_edit(&self.source, key, PLC_VARIABLE);
+        }
         if paged {
             let (per, total) = (self.source.per_page, self.source.total);
             let mut page = self.source.page;

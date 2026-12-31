@@ -1,5 +1,7 @@
 //! The demo project in the Simulation workspace, worked by the mouse as a person does.
 
+use std::time::Duration;
+
 use ecad_app::commands::ribbon::SimulationRun;
 use ecad_app::shell::Workspace;
 use ecad_app::shell::app::App;
@@ -21,6 +23,9 @@ use crate::canvas::mouse::{Collect, Deltas};
 use crate::checks::ui::demo_file;
 use crate::pages::project_panel::{doc, rev3_app};
 use crate::shell::on_the_demo::symbol_at;
+
+/// A slice of real time that is never over: all of a frame is done, however slow the computer is.
+pub(super) const WHOLE: Duration = Duration::MAX;
 
 /// What stands on the demo's page "Control", found by its tag wherever the page draws it.
 #[derive(Clone, Copy)]
@@ -227,6 +232,16 @@ impl Stage {
     /// Lets this many tenths of a second go by.
     pub(super) fn wait(&mut self, tenths: usize) {
         self.h.run_steps(3 * tenths);
+    }
+
+    /// Lets one and a half seconds go by with only so much real time for each tenth of them, and shows what is said then.
+    pub(super) fn lag(&mut self, slice: Duration) {
+        let project = self.h.state().project().unwrap().clone();
+        let session = &mut self.h.state_mut().cad.session;
+        // Once more than it takes: a look may have begun before.
+        let pass = |p: &mut ecad_engine::project::Project| (0..30).for_each(|_| _ = p.trial_mut().unwrap().advance_within(100.0, slice));
+        project.configure(session, pass).unwrap();
+        self.h.run_steps(1);
     }
 
     /// How the device `tag` stands. `None`: no circuit is tried.

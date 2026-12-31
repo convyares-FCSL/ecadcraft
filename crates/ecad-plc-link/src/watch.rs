@@ -6,7 +6,7 @@
 //!   value either.
 //! - The names are read as it connects, and again when the program is another. They are the same `Arc` until then.
 //! - **Any trouble ends the connection,** a program that does not run too. The watch says what it was, waits, and connects again by itself. The
-//!   names it knew stay.
+//!   names it knew stay. It does not try again after what only a person can put right ([`Trouble::needs_a_person`]).
 //! - A watch that rests ([`Watch::rest`]) asks nothing, while somebody else is in touch with the PLC.
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -94,14 +94,14 @@ impl Watch {
         let board = Board { is_resting: false, standing: Standing::Connecting, names: None, took: None, broken_at: None };
         let shared = Arc::new(Shared { timing, time, board: Mutex::new(board) });
         let bell = Bell::default();
-        let worker = Worker { shared: Arc::clone(&shared), bell: bell.clone(), driver, at };
+        let worker = Worker { shared: Arc::clone(&shared), bell: bell.clone(), driver, at: at.clone() };
         std::thread::Builder::new().name("plc-watch".to_owned()).spawn(move || worker.work()).map_err(|_| NoThread)?;
         Ok(Watch { shared, bell, at })
     }
 
     /// The address it looks at.
     pub fn at(&self) -> Address {
-        self.at
+        self.at.clone()
     }
 
     /// The latest it knows.
@@ -142,7 +142,11 @@ impl Worker {
     fn work(mut self) {
         while !self.bell.has_rung() {
             if let Err(trouble) = self.connected() {
+                let is_over = trouble.needs_a_person();
                 self.shared.stands(Standing::Broken(trouble));
+                if is_over {
+                    self.bell.wait_until(|| false);
+                }
                 self.pause(self.shared.timing.again);
             }
         }
@@ -158,7 +162,7 @@ impl Worker {
     /// Looks through one connection until the watch ends or something goes wrong.
     fn connected(&mut self) -> Result<(), Trouble> {
         let shared = Arc::clone(&self.shared);
-        let mut plc = self.driver.look(self.at)?;
+        let mut plc = self.driver.look(self.at.clone())?;
         let state = shared.timed(|| plc.state())?;
         match state {
             PlcState::Running => {}

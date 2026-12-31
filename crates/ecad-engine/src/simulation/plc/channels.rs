@@ -11,6 +11,7 @@
 //! - Two inputs with one variable are not joined, neither of them: each would write it. An output can share its variable.
 //! - **A channel that a person switched off** is neither written nor read, and keeps nothing from the others: its variable can be that of another
 //!   input.
+//! - The lists of the PLC workspace have every such channel ([`listed`]), and hold its variable against the names alone ([`PlcNames::stands`]).
 //! - While no names of a PLC are known a channel with a variable is [`Stands::NotChecked`].
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -116,6 +117,8 @@ pub enum Stands {
     DoesNotFit { found: String },
     /// The variable is a constant.
     Constant,
+    /// The channel is an input of the PLC, and the PLC lets its variable be read and not written.
+    ReadOnly,
     /// The PLC has it, with this type.
     Matched(ValueType),
 }
@@ -164,6 +167,32 @@ impl PlcNames {
         self.list.get(*self.by_key.get(&key(name))?)
     }
 
+    /// How the variable of `channel` stands with these names, whether the circuit has the channel or not.
+    pub fn stands(&self, channel: &PlcChannel) -> Stands {
+        if channel.is_safety {
+            return Stands::Safety;
+        }
+        let Some(name) = &channel.variable else { return Stands::NoName };
+        let Some(variable) = self.find(name) else { return Stands::Missing };
+        match &variable.kind {
+            VariableKind::Usable(kind) if !channel.kinds().contains(kind) => Stands::DoesNotFit { found: kind.to_string() },
+            VariableKind::NotUsable(found) => Stands::DoesNotFit { found: found.clone() },
+            VariableKind::Usable(_) if variable.constant => Stands::Constant,
+            VariableKind::Usable(_) if variable.read_only && channel.direction == Direction::ToPlc => Stands::ReadOnly,
+            VariableKind::Usable(kind) => Stands::Matched(*kind),
+        }
+    }
+
+    /// What is suggested for the channels that have no variable, or one that is not there, by the place of each in `channels`. Safety channels and
+    /// those of `off` are left out.
+    pub fn suggested(&self, channels: &[PlcChannel], off: &BTreeSet<Kept>) -> Vec<(usize, Suggestion)> {
+        let wants = |place: usize| {
+            channels.get(place).is_some_and(|channel| !off.contains(&channel.id) && matches!(self.stands(channel), Stands::NoName | Stands::Missing))
+        };
+        let all = self.vocabulary.suggest(channels, &self.list, wants);
+        all.into_iter().enumerate().filter_map(|(place, suggestion)| Some((place, suggestion?))).collect()
+    }
+
     /// The variables whose type `channel` can take, the likeliest first in each part. `all`: every channel of the drawing. Constants, which can't
     /// be joined, and what TwinCAT and its libraries bring are left out.
     pub fn offers(&self, channel: &PlcChannel, all: &[PlcChannel]) -> Vec<(Offer, String)> {
@@ -176,7 +205,10 @@ impl PlcNames {
         };
         let likeness = self.vocabulary.likeness(channel);
         let fits = self.list.iter().enumerate().filter(|(_, v)| {
-            !v.constant && !is_of_system(&v.name) && matches!(v.kind, VariableKind::Usable(kind) if channel.kinds().contains(&kind))
+            !v.constant
+                && can_go(v, channel.direction)
+                && !is_of_system(&v.name)
+                && matches!(v.kind, VariableKind::Usable(kind) if channel.kinds().contains(&kind))
         });
         let mut offers: Vec<(Offer, Likeness, &str)> = fits
             .map(|(place, variable)| {
@@ -204,6 +236,11 @@ impl PlcNames {
 fn is_of_system(name: &str) -> bool {
     let list = key(name.split('.').next().unwrap_or(name));
     matches!(list.as_str(), "constants" | "global_version") || ["twincat_", "tc2_", "tc3_"].iter().any(|begins| list.starts_with(begins))
+}
+
+/// Whether the PLC lets a value go that way.
+pub(super) fn can_go(variable: &Variable, way: Direction) -> bool {
+    way == Direction::FromPlc || !variable.read_only
 }
 
 /// Two names with the same key are the same in a PLC.
@@ -238,13 +275,7 @@ pub fn rows(channels: &[PlcChannel], names: Option<&PlcNames>, off: &BTreeSet<Ke
             }
         }
         let Some(names) = names else { return Stands::NotChecked };
-        let Some(variable) = names.find(name) else { return Stands::Missing };
-        match &variable.kind {
-            VariableKind::Usable(kind) if !channel.kinds().contains(kind) => Stands::DoesNotFit { found: kind.to_string() },
-            VariableKind::NotUsable(found) => Stands::DoesNotFit { found: found.clone() },
-            VariableKind::Usable(_) if variable.constant => Stands::Constant,
-            VariableKind::Usable(kind) => Stands::Matched(*kind),
-        }
+        names.stands(channel)
     };
     let stand: Vec<Stands> = channels.iter().map(stands).collect();
     let wants = |place: usize| matches!(stand.get(place), Some(Stands::NoName | Stands::Missing));
@@ -254,8 +285,13 @@ pub fn rows(channels: &[PlcChannel], names: Option<&PlcNames>, off: &BTreeSet<Ke
     rows.map(|((channel, stands), suggestion)| Row { channel: channel.clone(), stands, suggestion }).collect()
 }
 
-/// The channels of `doc`, with the things they are in the circuit that `named` names.
-pub(super) fn channels(doc: &Document, named: &Named) -> Vec<PlcChannel> {
+/// The digital and analogue channels of `doc` as its lists have them: spare ones too, and those that no circuit has.
+pub fn listed(doc: &Document) -> Vec<PlcChannel> {
+    channels(doc, None)
+}
+
+/// The channels of `doc`, with the things they are in the circuit that `named` names. `None`: as [`listed`].
+pub(super) fn channels(doc: &Document, named: Option<&Named>) -> Vec<PlcChannel> {
     let mut out = Vec::new();
     let mut blocks = BTreeMap::new();
     let nodes = node::nodes(doc).into_iter().map(Some).chain([None]);
@@ -276,9 +312,9 @@ pub(super) fn channels(doc: &Document, named: &Named) -> Vec<PlcChannel> {
             let text = |of: Option<String>| of.map(|text| text.trim().to_owned()).filter(|text| !text.is_empty());
             let variable = text(own.and_then(|c| c.plc_variable.as_ref()).map(ToString::to_string));
             let said = text(own.and_then(|c| c.text.as_ref()).map(ToString::to_string));
-            let thing = named.with_id(&id);
+            let thing = named.and_then(|named| named.with_id(&id));
             // Nothing is drawn or said of a spare one.
-            if variable.is_none() && (thing.is_none() && said.is_none() || own.is_some_and(|c| c.not_used)) {
+            if variable.is_none() && (named.is_some() && thing.is_none() && said.is_none() || own.is_some_and(|c| c.not_used)) {
                 continue;
             }
             let (address, _) = address::shown(doc, slot, i, address::of_channel(doc, slot, i, None, &mut blocks).0);
@@ -302,7 +338,7 @@ pub(super) fn channels(doc: &Document, named: &Named) -> Vec<PlcChannel> {
 impl Drawn {
     /// The PLC channels of the drawing.
     pub fn plc_channels(&self) -> Vec<PlcChannel> {
-        channels(self.doc(), &self.rest().named)
+        channels(self.doc(), Some(&self.rest().named))
     }
 
     /// What `channel` is, as its checks are looked for.
@@ -317,6 +353,6 @@ impl Drawn {
 impl Trial {
     /// The PLC channels of `project`, which this is a trial of.
     pub fn plc_channels(&self, project: &Project) -> Vec<PlcChannel> {
-        channels(project.ledger.document(), &self.named)
+        channels(project.ledger.document(), Some(&self.named))
     }
 }

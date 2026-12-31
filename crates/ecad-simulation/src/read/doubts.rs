@@ -1,4 +1,5 @@
-//! What a drawing leaves open of the way back to a supply, and what is joined by the name of an arrow that is no potential.
+//! What a drawing leaves open of the way back to a supply, and what it says and a person would not notice: what is joined by the name of an arrow
+//! that is no potential, a name behind two breakers, and lines of one phase each with something between them.
 
 use ecad_model::{ConnectionPointId, PotentialId};
 
@@ -17,6 +18,10 @@ pub enum Doubt {
     /// Arrows of one name, that is no potential, join the two sides of something that opens. With the name of a potential it is
     /// [`TakenFor::PastIt`](super::TakenFor::PastIt).
     Joined { at: [ConnectionPointId; 2] },
+    /// Each of these lines is typed as one phase, and something draws its current between two of them, from the one of these points to the other.
+    OnePhase { lines: Vec<PotentialId>, at: [ConnectionPointId; 2] },
+    /// One name stands behind two breakers of one supply, at these places, with no line between them. `line` is its potential, when it is one.
+    BehindTwo { line: Option<PotentialId>, at: [ConnectionPointId; 2] },
 }
 
 impl Doubt {
@@ -25,7 +30,9 @@ impl Doubt {
         match self {
             Doubt::SeveralReturns { line, .. } | Doubt::AnothersReturn { line, .. } => Is::Potential(*line),
             Doubt::OnEarth { line, .. } => *line,
-            Doubt::Joined { at } => Is::Point(at[0]),
+            Doubt::OnePhase { lines, at } => lines.first().map_or(Is::Point(at[0]), |line| Is::Potential(*line)),
+            Doubt::BehindTwo { line: Some(line), .. } => Is::Potential(*line),
+            Doubt::BehindTwo { line: None, at } | Doubt::Joined { at } => Is::Point(at[0]),
         }
     }
 
@@ -33,6 +40,7 @@ impl Doubt {
     pub fn sentence(&self, name: impl Fn(Is) -> String) -> Sentence {
         let names = |of: &[PotentialId]| of.iter().map(|p| name(Is::Potential(*p))).collect::<Vec<_>>().join(", ");
         let line = name(self.line());
+        let both = |at: &[ConnectionPointId; 2]| at.map(|at| name(Is::Point(at))).join(", ");
         let sentence = match self {
             Doubt::SeveralReturns { returns, .. } => Sentence::new(
                 "It is not known which of {returns} brings the current of {line} back, so all of them are taken for one, as if they were joined. Type for each line and its way back what it is fed by in the potentials table: the power supply, the terminals or the plug they come in at",
@@ -51,11 +59,23 @@ impl Doubt {
             )
             .with("at", name(Is::Point(*at))),
             Doubt::Joined { at } => {
-                let at = at.map(|at| name(Is::Point(at))).join(", ");
                 return Sentence::new(
                     "The arrows at {at} have one name, so these are joined and opening what is between them takes nothing away. Give the arrow at one of these places a name of its own",
                 )
-                .with("at", at);
+                .with("at", both(at));
+            }
+            Doubt::OnePhase { lines, at } => {
+                return Sentence::new(
+                    "{lines} each have one phase typed as their supply, so they are taken for the same phase: there is no voltage between them, and what lies between {at} does not work. If they are the phases of one supply, type that for each of them: 400/230 V 3~ 50 Hz, with the volts there are",
+                )
+                .with("lines", names(lines))
+                .with("at", both(at));
+            }
+            Doubt::BehindTwo { at, .. } => {
+                return Sentence::new(
+                    "One name stands behind two breakers, at {at}, so each of them feeds what is behind the other, and switching only one of them off takes nothing away. If the name was typed twice by mistake, give one of these places a name of its own. If both are to feed it, draw a line between the two places",
+                )
+                .with("at", both(at));
             }
         };
         sentence.with("line", line)

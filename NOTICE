@@ -53,6 +53,20 @@ Dependency of the library that finds the user's folders: option-ext 0.2.0
 By Simon Ochsenreither, under the Mozilla Public License 2.0 (licenses/option-ext-0.2.0/LICENSE.txt). The programs hold it
 unmodified. Its source code is at https://crates.io/crates/option-ext/0.2.0 and https://github.com/soc/option-ext, free of charge.
 
+The library that talks to OPC UA servers: async-opcua 0.20.1
+
+Only in a program that was built with OPC UA: About says so where it is.
+Copyright (C) 2017-2024 Adam Lock, Einar Omang and the async-opcua contributors, under the Mozilla Public License 2.0
+(licenses/async-opcua-0.20.1/LICENSE.txt). Such a program holds it unmodified. Its source code is, free of charge, at
+https://github.com/FreeOpcUa/async-opcua and at
+- https://crates.io/crates/async-opcua/0.20.1
+- https://crates.io/crates/async-opcua-client/0.20.1
+- https://crates.io/crates/async-opcua-core/0.20.1
+- https://crates.io/crates/async-opcua-crypto/0.20.1
+- https://crates.io/crates/async-opcua-macros/0.20.1
+- https://crates.io/crates/async-opcua-nodes/0.20.1
+- https://crates.io/crates/async-opcua-types/0.20.1
+
 JPEG encoding dependency: jpeg-encoder 0.7.1
 
 Source: https://crates.io/crates/jpeg-encoder/0.7.1

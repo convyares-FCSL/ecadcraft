@@ -6,6 +6,7 @@
 //! - **One round** writes the values given (all, or those that changed), then reads every name. A name that was given no value is not written.
 //! - **Any trouble ends the connection.** The session says what it was ([`Standing::Broken`]), waits, connects again, looks every name up
 //!   again and writes every value again. The last values read stay, with an age that grows.
+//! - **What only a person can put right** ([`Trouble::needs_a_person`]) is not tried again: the session stands as it is until it is given another plan, stopped or ended.
 //! - **Another plan** can take the place of the one it has ([`Session::replan`]) on the connection there is: no name but those of the new plan is
 //!   written from then on, and what is written no more goes back to 0 or FALSE in the next round. The address stays the approved one.
 //! - While the PLC lacks a name of the plan, it is asked as often as for its state whether its program was changed, and the names are looked up again.
@@ -425,10 +426,17 @@ impl Worker {
         while self.before.as_ref().is_some_and(|before| before.wait(WAIT).is_none()) {}
         let mut open = None;
         while !self.bell.has_rung() {
+            let plan = self.shared.plan();
             match self.connected() {
                 Ok(still) => open = Some(still),
                 Err(trouble) => {
+                    let is_over = trouble.needs_a_person();
                     self.shared.break_off(trouble);
+                    if is_over {
+                        // Another plan is a person going live anew.
+                        self.bell.wait_until(|| !Arc::ptr_eq(&plan, &self.shared.plan()));
+                        continue;
+                    }
                     self.shared.time.rest(&self.bell, self.shared.timing.again.max(SHORTEST_REST));
                     if self.written.is_empty() {
                         self.wait_paused(None);
@@ -451,6 +459,7 @@ impl Worker {
         for _ in 0..2 {
             match self.put_back(open.take(), until) {
                 Ok(()) => return End::PutBack,
+                Err(why) if why.needs_a_person() => return End::NotPutBack(why),
                 Err(why) => trouble = why,
             }
         }
@@ -481,7 +490,7 @@ impl Worker {
             return;
         }
         let was = std::mem::take(&mut self.written);
-        for variable in names.iter().filter(|variable| !variable.constant) {
+        for variable in names.iter().filter(|variable| !variable.constant && !variable.read_only) {
             let key = key(&variable.name);
             if let VariableKind::Usable(kind) = variable.kind
                 && was.contains_key(&key)
@@ -550,6 +559,10 @@ impl Worker {
             let took = self.shared.time.now().saturating_sub(started);
             {
                 let mut board = self.shared.board();
+                if !Arc::ptr_eq(&board.plan, &round.plan) {
+                    // It was given another plan meanwhile, whose first round is the next.
+                    continue;
+                }
                 board.standing = Standing::Working;
                 board.rounds += 1;
                 board.took = Some(took);
@@ -612,7 +625,7 @@ impl Worker {
             // What it said was so somewhere between the question and the answer.
             let pace = round.meter.as_mut().and_then(|meter| meter.take(asked_at.saturating_add(took / 2), &of_cycles));
             let mut board = self.shared.board();
-            if !round.asked.is_empty() {
+            if !round.asked.is_empty() && Arc::ptr_eq(&board.plan, &round.plan) {
                 board.values = values;
                 board.asked_at = Some(asked_at);
             }

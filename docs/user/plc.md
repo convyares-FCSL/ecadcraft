@@ -383,7 +383,8 @@ panels) and **…** at its right (**Move up**, **Move down**, **Fold**); the arr
   shows the slot.
 
 The ribbon's **PLC** tab has a group for the node in view, **Node**, and one for the slots picked, **Slot**. Each has **Add**, **Add to
-project**, **Go to**, **Duplicate**, **Delete**, **Import** and **Export**; in the panel under its name Node has **Addresses** too, and Slot **On panel**. The hover of an
+project**, **Duplicate**, **Delete**, **Import** and **Export**, and Node **Go to**. In the panel under its name Node has **Addresses** too, and Slot **Go to**, which the
+mark on its tile does as well, and **On panel**. The hover of an
 Import or an Export says what it is:
 
 | | In **Node** | In **Slot** |
@@ -391,7 +392,7 @@ Import or an Export says what it is:
 | **Import** | [The PLC variables of its CPU](#plc-variables-in-and-out) | [An I/O list](#import-an-io-list) |
 | **Export** | The same variables, as a tag table | The channels shown, as CSV or Excel |
 
-After them: **Not used** and **Make PLC variables**; **Columns** and **Labels**. The
+After them: **Make PLC variables**, with **Not used** in the panel under **Channels** as it has a tick in the table; the group **PLC link** for [the names of your own PLC](#the-names-of-your-own-plc); **Columns** and **Labels**. The
 **I/O list** tab has the same **Import** and **Export**.
 
 A right-click on a node or a slot has the same: on its tile, in the Device browser and in Devices.
@@ -418,7 +419,7 @@ Under each network are what its cables make of it (a line, a ring, a star) and a
 ports, in a device's [Network connections](devices.md#network-connections).
 
 The ribbon's **Network** group acts on the row picked in the table, or on the node shown. **Add network** adds a
-connection, for a node to its CPU or bus coupler, and goes to its **Network** in Properties; **Connect** goes to the first
+connection, for a node to its CPU or bus coupler, and goes to its **Network** in Properties; **Network cable** goes to the first
 of its ports with no cable, or to **Ports** while none is named; **Addresses** goes to its address.
 
 A channel with a wire on any of its terminals, its sensor supply included, is **used**; with no wire but a description
@@ -436,6 +437,30 @@ an analogue output `Hold`, `Min`, `Max` or a value (`4 mA`). Inputs have none. A
 switches off, and nothing changes that (Off is the fixed safe state of every one): its channels read `Off (fixed)`,
 whatever was typed before or the project's default says, and another value is refused. A channel of it stated to be **Standard**
 is set as any other output.
+
+## The names of your own PLC
+
+While a TwinCAT program is connected its variables are offered where you give a channel its **PLC variable**, and a name that the program does not have is
+marked. No value is read or written here: for that see [Your own PLC program](simulation.md#your-own-plc-program).
+
+1. On the **PLC** tab press **Setup** in the group **PLC link**, say where the program runs, and press **Connect**, as [Connect](simulation.md#connect)
+   says. After that **Connect** in the ribbon is enough.
+2. **Connect** matches the names that are clear: a channel with no variable, or with one the program does not have, gets the one that is like its
+   description. All channels of the project are looked at, drawn or not. A line says how many, and which: **Undo** takes all of them back in one step, and
+   **Show** goes to them one after the other.
+3. The line over the panels says how the names stand: `Connected`, `124 names`, `3 of 9 channels are not in the PLC`. The 9 are the channels that have a
+   variable. It also counts variables of the wrong type, as a digital channel takes `BOOL` or `BIT` and an analogue one a number, and those that are a constant.
+4. Such a name is orange in the list. Point at it to read why. **Match names** in the line goes to the next one and opens its list.
+5. Click a **PLC variable**, or the arrow beside it. The free variables that fit come first, the likeliest on top. Those that another channel has are grey,
+   with its address. For a name that is not there type it whole and press Enter. A spare channel can be given one too.
+
+The **I/O list** tab offers and marks the names in the same way. Without a connection it is read only.
+
+- It is one connection for this workspace and Simulation: connected in one is connected in the other. It stays until **Disconnect**, or until the project
+  is closed. When the PLC goes away the line says so, and it connects again by itself.
+- **It is no check:** what the PLC has is known only while you are connected. It is on no page, in no release and not counted in Checks.
+- Safety channels are not compared, as their program is one of its own, and neither are IO-Link ports, position and measurement channels.
+- While **PLC live** is on in Simulation no name can be changed. It ends when you leave Simulation.
 
 ## Import an I/O list
 

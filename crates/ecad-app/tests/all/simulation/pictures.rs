@@ -1118,3 +1118,78 @@ fn child_takes_the_pictures_of_tests_in_the_project() {
         s.take(&to, &format!("wir97-potential-added-{name}"));
     }
 }
+
+/// The time the graph shows: a second, twelve, all of a long trial, moved back, its list, what is no time, and a narrow window.
+#[test]
+#[ignore = "takes pictures to look at: set ECAD_TESTER_SHOTS to a folder"]
+fn child_takes_the_pictures_of_the_time_shown_on_the_graph() {
+    let Some(to) = shots() else { return };
+    ecad_app::canvas::register_sheet_faces();
+    for (theme, name) in [(Theme::DARK, "dark"), (Theme::LIGHT, "light")] {
+        let mut s = Stage::new(theme);
+        s.page("Control");
+        s.enter();
+        s.run_fed();
+        s.add_to_graph(START, "Graph: on or off");
+        s.add_to_graph(super::stage::COIL, "Graph: on or off");
+        s.page("Field");
+        let [x, y] = s.pin_of("Field", "M01");
+        s.add_to_graph([x, y - 10.0], "Graph: speed");
+        s.page("Control");
+        s.wait(10);
+        let stop = s.pin_of("Control", "S01");
+        for _ in 0..2 {
+            s.click(START);
+            s.wait(25);
+            s.click(stop);
+            s.wait(20);
+        }
+        s.press_ribbon(SimulationRun::Pause);
+        let take = |s: &mut Stage, what: &str| {
+            s.aside();
+            s.wait(1);
+            s.take(&to, &format!("graph-time-{what}-{name}"));
+        };
+        take(&mut s, "1-twelve-seconds");
+        s.pick_time("1 s");
+        take(&mut s, "2-one-second");
+        s.pick_time("5 s");
+        let at = s.graph_middle();
+        s.drag(at, 320.0);
+        take(&mut s, "3-moved-back");
+        s.open_times();
+        take(&mut s, "4-list");
+        s.h.key_press(eframe::egui::Key::Escape);
+        s.type_time("soon");
+        take(&mut s, "5-no-time");
+        for until in [900_000, 2_400_000, 3_750_000] {
+            s.go_on_until(until);
+            s.press_ribbon(SimulationRun::Run);
+            s.click(START);
+            s.wait(20);
+            s.go_on_until(until + 300_000);
+            s.press_ribbon(SimulationRun::Run);
+            s.click(stop);
+            s.wait(20);
+            s.press_ribbon(SimulationRun::Pause);
+        }
+        s.pick_time("All");
+        take(&mut s, "6-all-of-a-long-trial");
+        s.h.state_mut().save_graph(ecad_app::simulation::graph::GraphFile::Picture, to.join("graph-time-6-saved.png").to_str().unwrap());
+        s.pick_time("12 s");
+        take(&mut s, "7-twelve-seconds-after-an-hour");
+        s.h.set_size(eframe::egui::vec2(1100.0, 700.0));
+        s.wait(2);
+        let at = s.graph_middle();
+        s.drag(at, 60.0);
+        for _ in 0..2 {
+            s.click_graph(at);
+        }
+        take(&mut s, "8-narrow-moved-back");
+        s.pick_time("All");
+        take(&mut s, "9-narrow-all");
+        s.h.set_size(eframe::egui::vec2(900.0, 560.0));
+        s.wait(2);
+        take(&mut s, "10-smallest-all");
+    }
+}

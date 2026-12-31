@@ -40,12 +40,12 @@ fn handle_of(h: &mut H, r: RepresentationId) -> ecad_canvas::doc::Handle {
     p.read(&mut t.cad.session, |p, _| p.pages[&page].map.item(item)).unwrap().unwrap()
 }
 
-/// -S01's symbol, its page shown, and a second contact of -S01 placed beside it.
+/// -S01's push button on Control, its page shown, and a second contact of -S01 placed beside it.
 fn e_stop_twice(h: &mut H) -> (DeviceId, RepresentationId, RepresentationId) {
     let d = doc(h);
     let s01 = d.devices().iter().find(|(_, x)| x.tag() == Some("-S01")).map(|(k, _)| *k).expect("-S01");
-    let (lead, page) =
-        d.representations_of(ecad_model::Subject::Device(s01)).find(|(_, r)| r.form == ecad_model::Form::Symbol).map(|(k, r)| (k, r.page)).unwrap();
+    let is_button = |r: &ecad_model::Representation| r.form == ecad_model::Form::Symbol && d.pages()[&r.page].title == "Control";
+    let (lead, page) = d.representations_of(ecad_model::Subject::Device(s01)).find(|(_, r)| is_button(r)).map(|(k, r)| (k, r.page)).unwrap();
     h.state_mut().show_page(page).unwrap();
     h.run_steps(2);
     let second = run(h, "place", json!({"symbol": "nc", "at": [65, 225], "tag": "S01"}));

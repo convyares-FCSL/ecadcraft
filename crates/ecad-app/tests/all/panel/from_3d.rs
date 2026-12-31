@@ -55,6 +55,20 @@ impl Panel {
         p
     }
 
+    /// The demo with the layout page of `+CP1`; `k` is for the test to fill in.
+    fn demo(deltas: Deltas) -> Panel {
+        let dir = tempfile::Builder::new().prefix("ecad from 3d ").tempdir().unwrap();
+        let mut h = harness(deltas);
+        let path = crate::checks::ui::demo_file(dir.path());
+        h.state_mut().close_project();
+        h.run_steps(2);
+        h.state_mut().open_project(&path).unwrap();
+        h.run_steps(3);
+        h.state_mut().set_exchange_folder(Some(Folder::at(dir.path().join("3D link"))));
+        run(&mut h, "newpage", json!({"location": "+CP1"}));
+        Panel { h, dir, k: [DeviceId(0), DeviceId(0)] }
+    }
+
     /// Panels ▸ 3D, with what the folder holds read.
     fn three_d(&mut self) {
         self.h.state_mut().choose_workspace(Workspace::Panels);
@@ -187,6 +201,27 @@ fn one_press_takes_what_needs_no_question_in_one_step_that_undo_takes_back() {
     run(&mut p.h, "u", json!({}));
     p.h.run_steps(2);
     assert_eq!(p.x(0), 100.0);
+}
+
+/// The demo's panel, laid out here first, with models of one's own in 3D: at the first update a device that stands elsewhere there was moved
+/// there alone, for all this panel knows. It is asked about, and not as one moved on both sides.
+#[test]
+fn a_device_moved_only_in_3d_is_asked_about_as_that_at_the_first_update_of_the_demo() {
+    let mut p = Panel::demo(Deltas::default());
+    let mut d = p.design();
+    let all = d["devices"].as_array_mut().unwrap();
+    all.iter_mut().for_each(|x| x["agreed"] = Value::Null);
+    let moved = all.iter_mut().find(|x| !x["placement"].is_null() && x["size"].is_array()).expect("the demo's panel holds devices");
+    p.k[0] = serde_json::from_value(json!(moved["id"].as_str().unwrap()[4..])).unwrap();
+    let x = moved["placement"]["at"][0].as_f64().unwrap();
+    let k = p.k[0];
+    move_to(&mut d, k, x + 7.0);
+    p.send(&d);
+    p.press();
+    assert!(p.asks(), "{:?}", p.error());
+    assert!(!p.says("Moved on both sides") && p.says("In another place in 3D"));
+    p.press_in_dialog(TAKE);
+    assert_eq!(p.x(0), x, "it stays where it stands here unless the person says otherwise");
 }
 
 #[test]
@@ -336,17 +371,8 @@ fn the_check_row_goes_to_the_update_and_properties_set_the_device_detail() {
 /// Every state on the demo's `+CP1`, for a person to look at.
 #[test]
 fn the_states_on_the_demo() {
-    let dir = tempfile::Builder::new().prefix("ecad from 3d demo ").tempdir().unwrap();
     let deltas = Deltas::default();
-    let mut h = harness(deltas.clone());
-    let path = crate::checks::ui::demo_file(dir.path());
-    h.state_mut().close_project();
-    h.run_steps(2);
-    h.state_mut().open_project(&path).unwrap();
-    h.run_steps(3);
-    h.state_mut().set_exchange_folder(Some(Folder::at(dir.path().join("3D link"))));
-    run(&mut h, "newpage", json!({"location": "+CP1"}));
-    let mut p = Panel { h, dir, k: [DeviceId(0), DeviceId(0)] };
+    let mut p = Panel::demo(deltas.clone());
     let shot = |p: &Panel, name: &str| drop(take(&p.h, &deltas, name));
     p.three_d();
     shot(&p, "1-nothing-sent.png");

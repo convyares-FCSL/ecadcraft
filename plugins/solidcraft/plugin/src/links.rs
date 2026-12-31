@@ -38,10 +38,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Value, json};
 
-use crate::design::{Built, Design, Place, Said, placement_of, rotation_text};
+use crate::design::{Built, Design, Place, Said, cabinet_turn, placement_of, rotation_of, rotation_text};
 use crate::entries::MAX_COMMANDS;
 use crate::facing::{self, NOT_TURNED, Rotation, Side};
-use crate::list::{self, Drawn, Lists, Mark, PART_ROW, RAIL_ROW, Row};
+use crate::list::{self, Drawn, Lists, Mark, PART_ROW, RAIL_ROW, Row, Spread};
 use crate::location::{self, Location, Locations};
 use crate::pick::{self, Located, Pick};
 use crate::rails::{self, Rail};
@@ -84,6 +84,8 @@ pub(crate) struct Part {
     device: Option<String>,
     enclosure: Option<String>,
     drawn: Option<String>,
+    /// How it stood when it was assigned, for a device or the mounting plate.
+    base: Option<Rotation>,
     /// Where it is located, for rails and trunking.
     pub(crate) location: Location,
 }
@@ -245,7 +247,7 @@ fn read_all(host: &mut dyn Host, document: &Value, panel: &Value, within: Option
     let listed = host.run("component.list", &json!({"compact": true}))?;
     let mut parts: BTreeMap<i64, Part> = BTreeMap::new();
     let mut turns = BTreeMap::new();
-    for c in list(&listed["components"]) {
+    for c in crate::listed(&listed, "component.list", "components")? {
         let occurrences: Vec<(i64, i64)> =
             list(&c["occurrences"]).iter().filter_map(|o| Some((o["id"].as_i64()?, o["parent"].as_i64().unwrap_or(0)))).collect();
         turns.extend(list(&c["occurrences"]).iter().filter_map(|o| Some((o["id"].as_i64()?, placement_of(o)))).filter(|(_, r)| *r != NOT_TURNED));
@@ -265,6 +267,7 @@ fn read_all(host: &mut dyn Host, document: &Value, panel: &Value, within: Option
             device: None,
             enclosure: None,
             drawn: None,
+            base: None,
             location: Location::PLATE,
         };
         parts.insert(id, part);
@@ -281,6 +284,7 @@ fn read_all(host: &mut dyn Host, document: &Value, panel: &Value, within: Option
         p.role = Role::of(of("ecad.role").as_deref());
         p.device = p.role.and_then(Role::id_property).and_then(of);
         (p.enclosure, p.drawn) = (of("ecad.enclosure"), of(DRAWN));
+        p.base = of("ecad.base").as_deref().and_then(rotation_of);
         p.location = Location::of_properties(&meta["properties"]);
     }
     // A body counts for every component it is placed in.
@@ -477,6 +481,14 @@ impl Links {
         path.iter().filter_map(|o| self.turns.get(o)).fold(NOT_TURNED, |all, r| facing::after(&all, r))
     }
 
+    /// What to keep of a part that stands turned by `now` as it is assigned: how it would stand had the cabinet not been turned since its plate was
+    /// assigned. A plate that takes the place of another goes on from that.
+    fn base(&self, now: &Rotation) -> Rotation {
+        let plate = self.parts.values().find(|p| p.role == Some(Role::Plate) && p.enclosure.as_deref() == Some(&self.enclosure));
+        let since = plate.and_then(|p| Some(cabinet_turn(&self.rotation(p), p.base.as_ref()?)));
+        since.map_or(*now, |since| facing::after(&facing::back(&since), now))
+    }
+
     /// What `part` lies in, from the component it is in upwards.
     fn above<'a>(&'a self, part: &'a Part) -> impl Iterator<Item = &'a Part> {
         std::iter::successors(Some(part), |p| self.parts.get(&p.parent).filter(|a| a.id != 0)).skip(1).take(MAX_DEPTH)
@@ -534,7 +546,11 @@ impl Links {
             Row::Part { id: w.id.clone(), mark, drawn: self.exported_as(w), name, parts: parts.iter().map(|p| p.name.clone()).collect(), side }
         };
         let is_fitted = |w: &&Wanted| w.role == Role::FittedPlate;
-        let runs = |(role, pieces): (Role, usize)| Row::Runs { id: role.word(), name: role.name(), parts: self.runs_of(role).len(), pieces };
+        let runs = |(role, pieces): (Role, usize)| {
+            let parts = self.runs_of(role);
+            let located = Spread::of(parts.iter().map(|p| p.location.side));
+            Row::Runs { id: role.word(), name: role.name(), parts: parts.len(), pieces, located }
+        };
         let own: Vec<&Wanted> = self.wanted.iter().filter(|w| w.role != Role::Device).collect();
         let (done, _, mark) = self.counted(&own);
         let heading = Row::Cabinet { mark, done, all: own.len() };
@@ -561,21 +577,22 @@ impl Links {
         for (name, mut of) in groups {
             of.sort_by(|a, b| in_order(a.name(), b.name()));
             let (is_open, (done, marks, mark)) = (open.contains(&name), self.counted(&of));
-            rows.push(Row::Group { name, is_open, mark, done, all: of.len() });
+            let side = |w: &Wanted| self.location_of(w).unwrap_or(Location::PLATE).side;
+            rows.push(Row::Group { name, is_open, mark, done, all: of.len(), located: Spread::of(of.iter().map(|w| side(w))) });
             let item = |(w, mark): (&&Wanted, Mark)| Row::Item {
                 id: w.id.clone(),
                 mark,
                 drawn: self.exported_as(w),
                 name: w.name().into(),
                 part_number: w.part_number.clone(),
-                side: self.location_of(w).unwrap_or(Location::PLATE).side,
+                side: side(w),
             };
             rows.extend(of.iter().zip(marks).filter(|_| is_open).map(item));
         }
         let strays = self.strays();
         if !strays.is_empty() {
             let is_open = open.contains(list::STRAYS);
-            rows.push(Row::Group { name: list::STRAYS.into(), is_open, mark: Mark::Half, done: 0, all: strays.len() });
+            rows.push(Row::Group { name: list::STRAYS.into(), is_open, mark: Mark::Half, done: 0, all: strays.len(), located: Spread::Nowhere });
             rows.extend(strays.into_iter().filter(|_| is_open).map(|p| Row::Stray { component: p.id, name: p.name.clone() }));
         }
         rows
@@ -1094,8 +1111,8 @@ fn unlink(host: &mut dyn Host, part: &Part) -> Result<(), Error> {
     host.run("component.metadata.set", &json!({"component": part.id, "properties": none})).map(|_| ())
 }
 
-/// The properties that make a component, turned as `base`, the part of `w`.
-fn link_of(l: &Links, w: &Wanted, base: &Rotation, drawn: Option<&str>) -> Value {
+/// The properties that make a component, turned as `now`, the part of `w`.
+fn link_of(l: &Links, w: &Wanted, now: &Rotation, drawn: Option<&str>) -> Value {
     let mut p = role_of(l, w.role, drawn);
     if let Some(key) = w.role.id_property() {
         p[key] = json!(w.id);
@@ -1103,7 +1120,9 @@ fn link_of(l: &Links, w: &Wanted, base: &Rotation, drawn: Option<&str>) -> Value
     if w.role == Role::Device {
         // Its turn is counted from how it stands now, which is how ECAD has it now.
         p["ecad.turn"] = json!(w.turn.map(|t| t.to_string()));
-        p["ecad.base"] = json!(rotation_text(base));
+    }
+    if matches!(w.role, Role::Device | Role::Plate) {
+        p["ecad.base"] = json!(rotation_text(&l.base(now)));
     }
     p
 }

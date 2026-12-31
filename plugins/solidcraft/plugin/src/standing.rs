@@ -15,6 +15,8 @@
 //!   beside a wall) the face ECADCraft has it on decides, then the location it has. With neither of them among those, it is the first of: the
 //!   outside of a wall, the plate, the outside of the door, the inside of the door or of a wall; of two walls, and of the door and a wall from inside,
 //!   the nearest.
+//! - A fitted plate lies flat on its face, so a wall that only its edge touches does not count. In the opening of a wall, or at most [`WALL_MM`]
+//!   from its outer face, it is at both sides of the wall, and ECADCraft has the say. Else it is outside when it is level with that face.
 //! - At no face it is on none: that is never guessed.
 //!
 //! Excludes: the faces themselves (`sheet`), which bodies make up a device (`design`), and what is kept (`location`).
@@ -79,8 +81,43 @@ fn at_wall(b: &Block, wall: Side, enclosure: &Block) -> Option<(f64, f64)> {
 /// The faces a part is at, each with how far it is clear of it.
 type Near = Vec<(Side, f64)>;
 
+/// The first of `deciding` that is one of `at`, else the first of those.
+fn decided(at: &[Side], deciding: &[Side]) -> Option<Side> {
+    deciding.iter().find(|s| at.contains(s)).or(at.first()).copied()
+}
+
 /// Where the part whose box is `b` stands now. At several faces it is the first of `deciding` that is one of them.
 pub fn side_of(b: &Block, deciding: &[Side], sheets: &Sheets) -> Option<Side> {
+    decided(&sides_at(b, sheets), deciding)
+}
+
+/// As [`side_of`], for a fitted plate: it is on a face it lies flat on, so not on a wall its edge touches. One that lies in the opening of a
+/// wall, or right behind it, is on both sides of that. One that is no sheet, as with its connectors in it, is taken as any part.
+pub fn side_of_plate(b: &Block, deciding: &[Side], sheets: &Sheets) -> Option<Side> {
+    let lies_flat = |s: &Side| {
+        let [w, h, depth] = s.flat_box(b).size();
+        depth <= w.min(h)
+    };
+    let mut at = Vec::new();
+    for side in sides_at(b, sheets).into_iter().filter(lies_flat) {
+        let wall = side.outside();
+        let is_wall = side != Side::Plate && !side.is_door();
+        let near = sheets.enclosure.as_ref().filter(|_| is_wall).and_then(|e| at_wall(b, wall, e)).filter(|(_, clear)| *clear <= WALL_MM);
+        match (near, wall.inside()) {
+            // Level with the wall's outer face, or before it.
+            (Some((out, _)), Some(inside)) if out >= -OUT_MM => at.extend([wall, inside]),
+            (Some(_), Some(inside)) => at.extend([inside, wall]),
+            _ => at.push(side),
+        }
+    }
+    let mut size = b.size();
+    size.sort_by(f64::total_cmp);
+    let is_sheet = size[0] * 2.0 < size[1];
+    if at.is_empty() && !is_sheet { side_of(b, deciding, sheets) } else { decided(&at, deciding) }
+}
+
+/// The faces the part whose box is `b` is at, the likeliest first.
+fn sides_at(b: &Block, sheets: &Sheets) -> Vec<Side> {
     // Each wall it is at, outside or inside, with how far it is clear of it.
     let (mut outsides, mut insides) = (Near::new(), Near::new());
     for wall in WALLS {
@@ -101,8 +138,7 @@ pub fn side_of(b: &Block, deciding: &[Side], sheets: &Sheets) -> Option<Side> {
         of.sort_by(|a, b| a.1.total_cmp(&b.1));
         of.into_iter().map(|(side, _)| side)
     };
-    let all: Vec<Side> = nearest(outsides).chain(faces.iter().copied().filter(|s| !is_behind_door(s))).chain(nearest(insides)).collect();
-    deciding.iter().find(|s| all.contains(s)).or(all.first()).copied()
+    nearest(outsides).chain(faces.iter().copied().filter(|s| !is_behind_door(s))).chain(nearest(insides)).collect()
 }
 
 /// Whether the part whose box is `b` stands well off `side`, which can be measured from. Which side of the door or of the wall it is on does not
