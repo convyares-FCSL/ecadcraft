@@ -7,7 +7,7 @@ use ecad_app::settings::{Section, frames, sheet_edit, style_catalogues as sc};
 use ecad_model::document::sheet::{frame_margins, frame_spec, frame_style};
 use ecad_model::{Document, StyleRef};
 use egui::Key;
-use egui_kittest::kittest::{NodeT, Queryable};
+use egui_kittest::kittest::Queryable;
 use serde_json::json;
 
 const BUILTIN: &str = "sheet";
