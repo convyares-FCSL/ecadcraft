@@ -1,5 +1,6 @@
 mod check_feedback;
 mod demo;
+mod folders_contracts;
 mod gate_contracts;
 mod refusal_contracts;
 mod scripts;

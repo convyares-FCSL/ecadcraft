@@ -17,7 +17,6 @@ use ecad_text_macros::tr;
 
 use super::plan::{BlockKey, POSITION, PlanRow};
 use crate::commands::ribbon::TerminalsRun;
-use crate::reports::panel::{accessory_menu, accessory_menu_at};
 use crate::shell::Workspace;
 use crate::shell::ribbon::Greyed;
 use crate::shell::state::Tab;
@@ -301,7 +300,7 @@ impl crate::shell::app::App {
         }
         let several = self.picked_labels(strip);
         let at = Some(WordsParam::List(if several.len() > 1 { several } else { vec![label] }));
-        let params = StrippositionParams { strip, edit: PositionEdit::Promote, at, to: None, level: Some(level), ty: None };
+        let params = StrippositionParams { strip, edit: PositionEdit::Promote, at, to: None, level: Some(level), ty: None, user: None };
         match self.call::<Stripposition>(params) {
             Ok(done) => {
                 if let (Some(r), Some(l)) = (self.dialogs.reports.as_mut(), done.position) {
@@ -360,7 +359,7 @@ impl crate::shell::app::App {
 
     /// Run `edit` at `at`; a refusal shows at `row`.
     fn run_position_edit(&mut self, strip: DeviceId, row: Option<BlockKey>, edit: PositionEdit, at: Option<WordsParam>) {
-        match self.call::<Stripposition>(StrippositionParams { strip, edit, at, to: None, level: None, ty: None }) {
+        match self.call::<Stripposition>(StrippositionParams { strip, edit, at, to: None, level: None, ty: None, user: None }) {
             Ok(done) => {
                 if edit == PositionEdit::Delete {
                     self.ribbon.said = Some(done.message);
@@ -528,7 +527,8 @@ impl crate::shell::app::App {
         let label =
             p.read(&mut self.cad.session, |p, _| ecad_electrical::terminal_strips::terminal_blocks::position_label(p.ledger.document(), point))?;
         let at = Some(WordsParam::Text(label));
-        let done = self.call::<Stripposition>(StrippositionParams { strip, edit: PositionEdit::Swap, at, to: None, level: None, ty: None });
+        let done =
+            self.call::<Stripposition>(StrippositionParams { strip, edit: PositionEdit::Swap, at, to: None, level: None, ty: None, user: None });
         done.map(|_| ()).map_err(|e| refused(e.to_string()))
     }
 
@@ -567,4 +567,41 @@ impl crate::shell::app::App {
             _ => self.ribbon.said = Some(msg),
         }
     }
+}
+
+/// What the Accessory menu offers at the positions `at` of strip `c`, which have a marker each or not: (words, `accessory`
+/// params).
+fn accessory_menu_at(c: ecad_model::DeviceId, at: &[String], marked: bool) -> Vec<(String, serde_json::Value)> {
+    use serde_json::json;
+    let s = c.hex();
+    let said = crate::workspace::rows::tag_list(at);
+    let marker = if marked {
+        (tr!("reports.panel.remove_the_marker_on", at = said.clone()), json!({"strip": s, "at": at, "on": true, "items": null}))
+    } else {
+        (tr!("reports.panel.marker_on", at = said.clone()), json!({"strip": s, "at": at, "on": true, "items": ["marker"]}))
+    };
+    vec![
+        (tr!("reports.panel.after_partition", at = said.clone()), json!({"strip": s, "at": at, "add": ["partition"]})),
+        (tr!("reports.panel.after_end_plate", at = said.clone()), json!({"strip": s, "at": at, "add": ["end_plate"]})),
+        (tr!("reports.panel.after_end_stop", at = said.clone()), json!({"strip": s, "at": at, "add": ["end_stop"]})),
+        (tr!("reports.panel.after_strip_label", at = said.clone()), json!({"strip": s, "at": at, "add": ["strip_label"]})),
+        (tr!("reports.panel.after_test_plug", at = said.clone()), json!({"strip": s, "at": at, "add": ["test_plug"]})),
+        (tr!("reports.panel.after_shield_clamp", at = said.clone()), json!({"strip": s, "at": at, "add": ["shield_clamp"]})),
+        marker,
+    ]
+}
+
+/// The Accessory menu's items: (words, `accessory` params) for strip `c`.
+fn accessory_menu(c: ecad_model::DeviceId) -> Vec<(&'static str, serde_json::Value)> {
+    use serde_json::json;
+    let s = c.hex();
+    vec![
+        (tr!("reports.panel.at_start_end_stop"), json!({"strip": s, "at": "start", "add": ["end_stop"]})),
+        (tr!("reports.panel.at_start_strip_label"), json!({"strip": s, "at": "start", "add": ["strip_label"]})),
+        (tr!("reports.panel.at_end_end_plate"), json!({"strip": s, "at": "end", "add": ["end_plate"]})),
+        (tr!("reports.panel.at_end_end_stop"), json!({"strip": s, "at": "end", "add": ["end_stop"]})),
+        (tr!("reports.panel.marker_on_every_position"), json!({"strip": s, "at": "all", "on": true, "items": ["marker"]})),
+        (tr!("reports.panel.remove_every_marker"), json!({"strip": s, "at": "all", "on": true, "items": null})),
+        (tr!("reports.panel.clear_the_ends"), json!({"strip": s, "at": ["start", "end"], "items": null})),
+    ]
 }

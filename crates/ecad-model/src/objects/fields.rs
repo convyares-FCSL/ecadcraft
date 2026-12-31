@@ -6,14 +6,15 @@
 //! each half resolves Project, then Standard, then the built-in ([`FieldId::builtin_required`], the
 //! field's own label). A blank field is always valid to store: Required only lists it in Checks.
 //!
-//! The user fields (`device.user_1` to `_5`, and the same for a cable, enclosure, loose item and page) are fields here
-//! too: a rule gives one its name, and one without a name is not shown.
+//! The user fields (`device.user_1`, and the same for each type of [`Object::WITH_USER_FIELDS`]) are fields here too: a rule gives one its name, its kind ([`UserFieldKind`]) and
+//! whether it prints, and one without a name is not shown.
 
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::objects::user::UserFieldNo;
+use crate::naming::words::Word;
+use crate::objects::user::{UserFieldKind, UserFieldNo};
 
 /// A display name: 1 to 40 characters, no control characters.
 pub type FieldName = crate::naming::text::Text<40>;
@@ -30,6 +31,7 @@ crate::word_enum! {
         Cable,
         CableType,
         Strip,
+        TerminalBlock,
         Connector,
         Plc,
         Page,
@@ -50,6 +52,7 @@ impl Object {
             Object::Cable => "Cable",
             Object::CableType => "Cable type",
             Object::Strip => "Terminal strip",
+            Object::TerminalBlock => "Terminal",
             Object::Connector => "Connector",
             Object::Plc => "PLC node, slot, channel",
             Object::Page => "Page",
@@ -59,31 +62,40 @@ impl Object {
     }
 }
 
-/// One row per field: variant, object, word (persisted: never renamed), label (an English key),
-/// built-in Required.
+/// One row per field that is no user field: variant, object, word (persisted: never renamed), label (an English key),
+/// built-in Required. The rows of an object stand together, in the order of [`Object`]; its user fields follow them.
 macro_rules! field_ids {
     ($($variant:ident, $object:ident, $word:literal, $label:literal, $required:literal;)*) => {
         /// A field that may be required or renamed.
-        #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
         pub enum FieldId {
+            $($variant,)*
+            /// A user field of an object of this type, which has them ([`UserFieldNo::field`]).
+            User(Object, UserFieldNo),
+        }
+
+        /// The rows of the table, by place.
+        enum Row {
             $($variant,)*
         }
 
-        impl FieldId {
-            /// Every field, in Settings ▸ Checks' order.
-            pub const ALL: [FieldId; [$(stringify!($variant)),*].len()] = [$(FieldId::$variant),*];
+        /// Every field that is no user field, in the table's order.
+        const ROWS: [FieldId; [$(stringify!($variant)),*].len()] = [$(FieldId::$variant),*];
 
+        impl FieldId {
             /// Its object type.
-            pub fn object(self) -> Object {
+            pub const fn object(self) -> Object {
                 match self {
                     $(FieldId::$variant => Object::$object,)*
+                    FieldId::User(object, _) => object,
                 }
             }
 
             /// Its word, `part.supplier_part_no`: how it is written in the file and typed in commands.
-            pub fn word(self) -> &'static str {
+            pub const fn word(self) -> &'static str {
                 match self {
                     $(FieldId::$variant => $word,)*
+                    FieldId::User(object, n) => n.word_of(object),
                 }
             }
 
@@ -93,6 +105,7 @@ macro_rules! field_ids {
             pub const fn label(self) -> &'static str {
                 match self {
                     $(FieldId::$variant => $label,)*
+                    FieldId::User(_, n) => n.label(),
                 }
             }
 
@@ -100,6 +113,15 @@ macro_rules! field_ids {
             pub fn builtin_required(self) -> bool {
                 match self {
                     $(FieldId::$variant => $required,)*
+                    FieldId::User(..) => false,
+                }
+            }
+
+            /// Its place among the fields that are no user field.
+            fn row(self) -> Option<usize> {
+                match self {
+                    $(FieldId::$variant => Some(Row::$variant as usize),)*
+                    FieldId::User(..) => None,
                 }
             }
         }
@@ -113,11 +135,6 @@ field_ids! {
     DeviceFunction, Device, "device.function", "Function", true;
     DeviceRating, Device, "device.rating", "Rating", true;
     DeviceDatasheet, Device, "device.datasheet", "Datasheet", false;
-    DeviceUser1, Device, "device.user_1", "User field 1", false;
-    DeviceUser2, Device, "device.user_2", "User field 2", false;
-    DeviceUser3, Device, "device.user_3", "User field 3", false;
-    DeviceUser4, Device, "device.user_4", "User field 4", false;
-    DeviceUser5, Device, "device.user_5", "User field 5", false;
 
     PartMaker, Part, "part.manufacturer", "Manufacturer", true;
     ManufacturerPartNo, Part, "part.manufacturer_part_no", "Manufacturer Part No", true;
@@ -140,11 +157,6 @@ field_ids! {
     ItemPack, Item, "item.pack_size", "Pack size", false;
     ItemLocation, Item, "item.location", "Location", false;
     ItemFunction, Item, "item.function", "Function", false;
-    ItemUser1, Item, "item.user_1", "User field 1", false;
-    ItemUser2, Item, "item.user_2", "User field 2", false;
-    ItemUser3, Item, "item.user_3", "User field 3", false;
-    ItemUser4, Item, "item.user_4", "User field 4", false;
-    ItemUser5, Item, "item.user_5", "User field 5", false;
 
     PanelMaker, PanelPart, "panel.manufacturer", "Manufacturer", false;
     PanelNumber, PanelPart, "panel.manufacturer_part_no", "Manufacturer Part No", false;
@@ -152,11 +164,6 @@ field_ids! {
     PanelOrderCode, PanelPart, "panel.supplier_part_no", "Supplier Part No", false;
     PanelDescription, PanelPart, "panel.description", "Description", false;
     PanelPack, PanelPart, "panel.pack_size", "Pack size", false;
-    EnclosureUser1, PanelPart, "enclosure.user_1", "User field 1", false;
-    EnclosureUser2, PanelPart, "enclosure.user_2", "User field 2", false;
-    EnclosureUser3, PanelPart, "enclosure.user_3", "User field 3", false;
-    EnclosureUser4, PanelPart, "enclosure.user_4", "User field 4", false;
-    EnclosureUser5, PanelPart, "enclosure.user_5", "User field 5", false;
 
     WireNumber, Wire, "wire.number", "Wire number", true;
     WireType, Wire, "wire.type", "Wire type", false;
@@ -175,11 +182,6 @@ field_ids! {
     CableOrderCode, Cable, "cable.supplier_part_no", "Supplier Part No", false;
     CableEndLocation, Cable, "cable.end_location", "End location", true;
     CableGland, Cable, "cable.gland", "Gland", false;
-    CableUser1, Cable, "cable.user_1", "User field 1", false;
-    CableUser2, Cable, "cable.user_2", "User field 2", false;
-    CableUser3, Cable, "cable.user_3", "User field 3", false;
-    CableUser4, Cable, "cable.user_4", "User field 4", false;
-    CableUser5, Cable, "cable.user_5", "User field 5", false;
 
     TypeMaker, CableType, "cable_type.manufacturer", "Manufacturer", true;
     TypeNumber, CableType, "cable_type.manufacturer_part_no", "Manufacturer Part No", true;
@@ -217,11 +219,6 @@ field_ids! {
     PageType, Page, "page.page_type", "Page type", false;
     PageLocation, Page, "page.location", "Location", false;
     PageFunction, Page, "page.function", "Function", false;
-    PageUser1, Page, "page.user_1", "User field 1", false;
-    PageUser2, Page, "page.user_2", "User field 2", false;
-    PageUser3, Page, "page.user_3", "User field 3", false;
-    PageUser4, Page, "page.user_4", "User field 4", false;
-    PageUser5, Page, "page.user_5", "User field 5", false;
 
     DesignationDescription, Designation, "designation.description", "Description", true;
 
@@ -234,7 +231,46 @@ field_ids! {
     ProjectStatus, Project, "project.status", "Status", false;
 }
 
+/// In the order of [`FieldId::ALL`], which is that of the rules in a file.
+impl Ord for FieldId {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        let place = |f: &FieldId| (f.object(), f.user_no(), f.row());
+        place(self).cmp(&place(other))
+    }
+}
+
+impl PartialOrd for FieldId {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
 impl FieldId {
+    /// Every field, in Settings ▸ Checks' order: an object's own, then its user fields.
+    pub const ALL: [FieldId; ROWS.len() + Object::WITH_USER_FIELDS.len() * UserFieldNo::COUNT] = {
+        let mut all = [ROWS[0]; ROWS.len() + Object::WITH_USER_FIELDS.len() * UserFieldNo::COUNT];
+        let (mut at, mut o) = (0, 0);
+        while o < <Object as Word>::ALL.len() {
+            let object = <Object as Word>::ALL[o];
+            let mut i = 0;
+            while i < ROWS.len() {
+                if ROWS[i].object() as usize == object as usize {
+                    all[at] = ROWS[i];
+                    at += 1;
+                }
+                i += 1;
+            }
+            let mut n = 0;
+            while object.user_words().is_some() && n < UserFieldNo::COUNT {
+                all[at] = FieldId::User(object, UserFieldNo::ALL[n]);
+                at += 1;
+                n += 1;
+            }
+            o += 1;
+        }
+        all
+    };
+
     /// The item within its object the field belongs to, when the object has more than one (an English key): a
     /// strip's terminals and its accessories, a device's accessory.
     pub fn item(self) -> Option<&'static str> {
@@ -250,10 +286,10 @@ impl FieldId {
         (self.object() == Object::Project).then(|| self.word().strip_prefix("project.").and_then(<crate::InfoField as crate::Word>::parse)).flatten()
     }
 
-    /// Which user field of its object it is, if it is one. Its rule holds a name and never `required`: a user field
+    /// Which user field of its object it is, if it is one. Its rule never holds `required`: a user field
     /// with no name is not shown, and one left blank is never listed.
     pub fn user_no(self) -> Option<UserFieldNo> {
-        self.word().rsplit_once(".user_").and_then(|(_, n)| <UserFieldNo as crate::Word>::parse(n))
+        if let FieldId::User(_, n) = self { Some(n) } else { None }
     }
 
     /// The field written `word`.
@@ -280,8 +316,8 @@ impl<'de> Deserialize<'de> for FieldId {
     }
 }
 
-/// What one level sets for a field: either half, or both. A rule with neither is never stored; a user field's holds
-/// a name only ([`rule_problem`]).
+/// What one level sets for a field. A rule that sets nothing is never stored; `kind` and `prints` are a user field's alone,
+/// and `required` any other's ([`rule_problem`]).
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FieldRule {
@@ -289,21 +325,44 @@ pub struct FieldRule {
     pub required: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<FieldName>,
+    /// What a user field's values are; left out where the level says nothing, and at no level it is text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<UserFieldKind>,
+    /// Whether a user field is printed without being picked ([`prints`]). Never a device's or a page's: a device's is the
+    /// default `text.user_1.show`, and a page's prints where a title block has it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prints: Option<bool>,
 }
 
 impl FieldRule {
     /// Whether it sets nothing.
     pub fn is_empty(&self) -> bool {
-        self.required.is_none() && self.name.is_none()
+        self.required.is_none() && self.name.is_none() && self.kind.is_none() && self.prints.is_none()
     }
 }
 
-/// Why `rule` is none that `field` can have, if it is not: it sets nothing, or it says whether a user field is required.
+/// Whether a rule says whether user field `field` prints: not a device's, whose default `text.user_1.show` says it, nor a
+/// page's, which prints where a title block has it.
+pub fn rule_has_prints(field: FieldId) -> bool {
+    field.user_no().is_some() && !matches!(field.object(), Object::Device | Object::Page)
+}
+
+/// Why `rule` is none that `field` can have, if it is not: it sets nothing, it says whether a user field is required, or it
+/// gives a kind or a print choice to a field that has none.
 pub fn rule_problem(field: FieldId, rule: &FieldRule) -> Option<String> {
     if rule.is_empty() {
         return Some(format!("an empty rule for {} is stored as none", field.word()));
     }
-    (field.user_no().is_some() && rule.required.is_some()).then(|| format!("{} is a user field: it has a name and is never required", field.word()))
+    if field.user_no().is_some() && rule.required.is_some() {
+        return Some(format!("{} is a user field: it has a name and is never required", field.word()));
+    }
+    if field.user_no().is_none() && rule.kind.is_some() {
+        return Some(format!("{} is no user field: it has no kind of its own", field.word()));
+    }
+    if rule.prints.is_some() && !rule_has_prints(field) {
+        return Some(format!("{} has no print choice in its rule", field.word()));
+    }
+    rule.kind.as_ref().and_then(UserFieldKind::problem).map(|p| format!("{}: {p}", field.word()))
 }
 
 /// One level's rules, by field.
@@ -342,4 +401,23 @@ pub fn name<'a>(standard: Option<&'a FieldRules>, project: &'a FieldRules, field
         return Some((n, RuleSource::Project));
     }
     standard.and_then(|s| s.get(&field)).and_then(|r| r.name.as_ref()).map(|n| (n, RuleSource::Standard))
+}
+
+/// The kind of user field `field`, and which level said so: `project` over `standard`, else text.
+pub fn kind<'a>(standard: Option<&'a FieldRules>, project: &'a FieldRules, field: FieldId) -> (&'a UserFieldKind, RuleSource) {
+    if let Some(k) = project.get(&field).and_then(|r| r.kind.as_ref()) {
+        return (k, RuleSource::Project);
+    }
+    match standard.and_then(|s| s.get(&field)).and_then(|r| r.kind.as_ref()) {
+        Some(k) => (k, RuleSource::Standard),
+        None => (&UserFieldKind::Text, RuleSource::Builtin),
+    }
+}
+
+/// Whether user field `field` prints as its rules say, and which level said so: `project` over `standard`, else not.
+pub fn prints(standard: Option<&FieldRules>, project: &FieldRules, field: FieldId) -> (bool, RuleSource) {
+    if let Some(p) = project.get(&field).and_then(|r| r.prints) {
+        return (p, RuleSource::Project);
+    }
+    standard.and_then(|s| s.get(&field)).and_then(|r| r.prints).map_or((false, RuleSource::Builtin), |p| (p, RuleSource::Standard))
 }

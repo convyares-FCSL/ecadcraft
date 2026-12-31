@@ -1137,6 +1137,7 @@ impl App {
             ShellRun::Publish(crate::commands::ribbon::PublishRun::ChangedOnly) => need(open)
                 .and_then(|()| if self.issued_revisions().is_empty() { Err(Greyed::from(tr!("shell.compare.nothing_issued"))) } else { Ok(()) }),
             ShellRun::Publish(crate::commands::ribbon::PublishRun::Release | crate::commands::ribbon::PublishRun::Print) => need(open),
+            ShellRun::Publish(crate::commands::ribbon::PublishRun::ExportLabels) => need(open).and_then(|()| self.labels_can_export()),
             ShellRun::Publish(crate::commands::ribbon::PublishRun::ExportPdf) => need(open).and_then(|()| self.publish_can_export(false)),
             ShellRun::Publish(crate::commands::ribbon::PublishRun::ExportDxf) => need(open).and_then(|()| self.publish_can_export(true)),
             ShellRun::Plc(p) => need(open).and_then(|()| match p {
@@ -1292,6 +1293,7 @@ impl App {
                 ShellRun::Publish(crate::commands::ribbon::PublishRun::TickAll) => self.publish.select_all(),
                 ShellRun::Publish(crate::commands::ribbon::PublishRun::ChangedOnly) => self.publish_tick_changed(),
                 ShellRun::Publish(crate::commands::ribbon::PublishRun::Release) => self.open_release(None),
+                ShellRun::Publish(crate::commands::ribbon::PublishRun::ExportLabels) => self.export_labels(),
                 ShellRun::Publish(crate::commands::ribbon::PublishRun::ExportPdf) => self.publish_export(false),
                 ShellRun::Publish(crate::commands::ribbon::PublishRun::ExportDxf) => self.publish_export(true),
                 ShellRun::Publish(crate::commands::ribbon::PublishRun::Print) => self.open_print(crate::publish::to_printer::What::Ticked),
@@ -1392,7 +1394,7 @@ impl App {
                     };
                     self.plc_ribbon(a);
                 }
-                ShellRun::SheetSettings => self.open_settings(crate::settings::Section::Sheet),
+                ShellRun::SheetSettings => self.open_settings(crate::settings::Section::Sheets),
                 ShellRun::ProjectInfo => self.open_settings(crate::settings::Section::Project),
                 ShellRun::TitleBlocks => {
                     self.set_workspace(Workspace::Library);

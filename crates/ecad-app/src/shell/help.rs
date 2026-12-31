@@ -1,238 +1,227 @@
 //! Help: the user guides, read inside ECAD. The guides are the files of `docs/user`, built into the program,
 //! so what Help shows is the guide of this build and needs nothing else on the computer. Home's **Help** view
-//! lists them in groups at the left and shows the picked one at the right; Home's search box filters the list
-//! to the guides that hold what is typed, those with it in their title first, then the checks. F1 opens the guide of the workspace shown.
+//! starts with a few large topics ([`topics`]); a topic opens at its first page. F1 opens the guide of the workspace shown.
 //!
-//! The checks are listed too, by their groups: each opens at its own heading. A group has a page of its own, or a
-//! table in the Checks guide. A row's **?** on the Checks screen opens the check it is of ([`App::open_help_on`]).
+//! The checks are one page ([`checks`]): a table for each group, and a page of its own for each check, which is the check's
+//! part of its group's file. A row's **?** on the Checks screen opens the check it is of ([`App::open_help_on`]).
 //!
 //! # Semantics
-//! - The text is shown plainly ([`text`]): headings, paragraphs, lists, tables row by row, bold, `code` and pictures with their
-//!   words under them ([`pictures`]).
-//! - A link to a guide or a heading opens it here, and **Back** over the text returns to the place it was clicked at. Any other
-//!   link opens in the browser ([`links`]).
+//! - Over the page stand **Back** and **Forward**: every page opened, by whatever way, can be gone back to, at the place it was
+//!   scrolled to. The contents only scroll, so they add nothing to go back to.
+//! - The column at the left has the pages of the topic, then the headings of the page shown, the one being read marked. With
+//!   something typed in Home's search box it has what is found: the guides with it in their title, those with it in their
+//!   text, then the checks. One picked opens at the first place found, and every place is marked in the text.
+//! - A guide is read into blocks ([`text`]), and a frame draws those in view ([`page`]).
+//! - A link to a guide or a heading opens it here. Any other link opens in the browser ([`links`]).
 //! - The guides are in English. In another interface language a line at the top says so.
-//! - A check's topic is the heading with the check's own words ([`CheckKind::words`]). One with no topic opens at its
-//!   group.
-//!
-//! Excludes: marking the words found inside a guide.
+//! - A check's page is under the heading with the check's own words ([`CheckKind::words`]).
 
+mod checks;
+mod column;
 mod links;
-mod pictures;
-mod text;
+pub(crate) mod page;
+pub(crate) mod pictures;
+pub(crate) mod text;
+mod topics;
+
+use std::sync::OnceLock;
 
 use ecad_model::objects::checks::{CheckGroup, CheckKind};
 use ecad_text_macros::tr;
-use ecad_widgets::prim;
-use ecad_widgets::tokens::{space, ui_type};
-use eframe::egui::{self, text::LayoutJob};
+use ecad_widgets::prim::{self, IconButton};
+use ecad_widgets::tokens::{Icon, line, size, space, ui_type};
+use eframe::egui::{self, Rect, Stroke, pos2, vec2};
 
 use crate::shell::app::App;
 use crate::shell::bar;
 use crate::shell::{Tab, Workspace};
 
+use column::Line;
 use links::Target;
+use page::Laid;
+use text::Block;
+use topics::Topic;
 
-/// The list's width.
-const LIST_W: f32 = 240.0;
-const ROW_H: f32 = 26.0;
-/// The stable id of the button that returns to where a link was clicked.
-pub(crate) const BACK: &str = "ecad.help.back";
+/// The bar over the page, and the width of the column at the left.
+const BAR_H: f32 = 40.0;
+const COLUMN_W: f32 = 240.0;
+/// Stable ids of the bar's buttons.
+const BACK: &str = "ecad.help.back";
+const FORWARD: &str = "ecad.help.forward";
+const START: &str = "ecad.help.start";
+/// Which of the places found is shown, `2 of 5`.
+const PLACES: &str = "ecad.help.places";
+const NEXT: &str = "ecad.help.next_place";
+const PREVIOUS: &str = "ecad.help.previous_place";
 
-/// One guide: its group, its title, its file's name and its text.
-pub(crate) struct Guide {
-    pub(crate) group: &'static str,
-    pub(crate) title: &'static str,
-    pub(crate) file: &'static str,
+/// One guide: its topic, its title, its file's name and its text.
+struct Guide {
+    topic: Topic,
+    /// The group of checks it has the pages of.
+    group: Option<CheckGroup>,
+    title: &'static str,
+    file: &'static str,
     /// Its file, from the repository's root.
     path: &'static str,
     text: &'static str,
 }
 
 macro_rules! guide {
-    ($group:literal, $title:literal, $file:literal) => {
-        guide!($group, $title, $file, concat!("docs/user/", $file, ".md"))
+    ($topic:ident, $title:literal, $file:literal) => {
+        guide!($topic, $title, $file, concat!("docs/user/", $file, ".md"))
     };
-    ($group:literal, $title:literal, $file:literal, $path:expr) => {
-        Guide { group: $group, title: $title, file: $file, path: $path, text: include_str!(concat!("../../../../", $path)) }
+    ($topic:ident, $title:literal, $file:literal, $path:expr) => {
+        Guide { topic: Topic::$topic, group: None, title: $title, file: $file, path: $path, text: include_str!(concat!("../../../../", $path)) }
     };
 }
 
-/// The group of the pages about checks: the list shows the groups of checks under it, and the checks under theirs.
-const CHECKS: &str = "Checks";
-
-/// The page that has the topics of a group of checks, by its file name.
-fn page_of(group: CheckGroup) -> usize {
-    guide_at(match group {
-        CheckGroup::Faults => "checks/wiring",
-        CheckGroup::Wires => "checks/nets",
-        CheckGroup::Devices => "checks/devices",
-        CheckGroup::Parts => "checks/parts",
-        CheckGroup::Ratings => "checks/ratings",
-        CheckGroup::TerminalStrips => "checks/terminals",
-        CheckGroup::Cables => "checks/cables",
-        CheckGroup::Plc => "checks/plc",
-        CheckGroup::Connectors => "checks/connectors",
-        CheckGroup::Pages => "checks/pages",
-        CheckGroup::Panel => "checks/panel",
-        CheckGroup::Power => "checks/power",
-    })
+/// The file with the pages of a group of checks.
+macro_rules! checks {
+    ($group:ident, $title:literal, $file:literal) => {
+        Guide { group: Some(CheckGroup::$group), ..guide!(Checks, $title, $file) }
+    };
 }
 
-/// Every guide, in the order listed.
-pub(crate) const GUIDES: &[Guide] = &[
-    guide!("Start", "Quick start", "quick-start"),
-    guide!("Start", "The workspace", "workspace"),
-    guide!("Start", "The panels", "panels"),
-    guide!("Start", "Projects", "projects"),
-    guide!("Start", "Glossary", "glossary", "docs/reference/glossary.md"),
-    guide!("Drawing", "Drawing", "drawing"),
-    guide!("Drawing", "Pages", "pages"),
-    guide!("Drawing", "Devices", "devices"),
-    guide!("Drawing", "Connectors", "connectors"),
-    guide!("Drawing", "References", "references"),
-    guide!("Drawing", "Locations", "locations"),
-    guide!("Drawing", "Properties", "properties"),
-    guide!("Drawing", "Styles", "styles"),
-    guide!("Drawing", "Images", "images"),
-    guide!("Drawing", "A background drawing", "background-drawing"),
-    guide!("Data", "Wires", "wires"),
-    guide!("Data", "Cables", "cables"),
-    guide!("Data", "Terminal strips", "terminal-strips"),
-    guide!("Data", "PLC", "plc"),
-    guide!("Data", "Circuits", "circuits"),
-    guide!("Data", "Simulation", "simulation"),
-    guide!("Data", "Power and heat", "power"),
-    guide!("Data", "Checks", "checks"),
-    guide!("Checks", "Wiring that can't work", "checks/wiring"),
-    guide!("Checks", "Wires, nets and numbers", "checks/nets"),
-    guide!("Checks", "Devices, tags, locations and functions", "checks/devices"),
-    guide!("Checks", "Parts and the BOM", "checks/parts"),
-    guide!("Checks", "Ratings", "checks/ratings"),
-    guide!("Checks", "Terminal strips", "checks/terminals"),
-    guide!("Checks", "Cables", "checks/cables"),
-    guide!("Checks", "PLC", "checks/plc"),
-    guide!("Checks", "Connectors", "checks/connectors"),
-    guide!("Checks", "Pages, styles and title blocks", "checks/pages"),
-    guide!("Checks", "Panel layout", "checks/panel"),
-    guide!("Checks", "Power and heat", "checks/power"),
-    guide!("Panels", "Panel layout", "panel-layout"),
-    guide!("Panels", "Panel layout in 3D", "panel-3d"),
-    guide!("Release", "Publish", "publish"),
-    guide!("Release", "Reports", "reports"),
-    guide!("Release", "Labels", "labels"),
-    guide!("Release", "Releases", "releases"),
-    guide!("Project", "Library", "library"),
-    guide!("Project", "History", "history"),
-    guide!("Project", "Saving", "saving"),
-    guide!("Project", "Recovery", "recovery"),
-    guide!("Project", "Agent access", "agent-access"),
+/// Every guide, in the order its topic lists it.
+const GUIDES: &[Guide] = &[
+    guide!(Start, "Quick start", "quick-start"),
+    guide!(Start, "The workspace", "workspace"),
+    guide!(Start, "The panels", "panels"),
+    guide!(Draw, "Drawing", "drawing"),
+    guide!(Draw, "Pages", "pages"),
+    guide!(Draw, "Devices", "devices"),
+    guide!(Draw, "References", "references"),
+    guide!(Draw, "Locations", "locations"),
+    guide!(Draw, "Properties", "properties"),
+    guide!(Draw, "Styles", "styles"),
+    guide!(Draw, "Images", "images"),
+    guide!(Draw, "A background drawing", "background-drawing"),
+    guide!(Draw, "Library", "library"),
+    guide!(Cables, "Wires", "wires"),
+    guide!(Cables, "Cables", "cables"),
+    guide!(Cables, "Terminal strips", "terminal-strips"),
+    guide!(Cables, "Connectors", "connectors"),
+    guide!(Plc, "PLC", "plc"),
+    guide!(Panels, "Panel layout", "panel-layout"),
+    guide!(Panels, "Panel layout in 3D", "panel-3d"),
+    guide!(Checks, "How Checks works", "checks"),
+    guide!(Checks, "Circuits", "circuits"),
+    guide!(Checks, "Simulation", "simulation"),
+    guide!(Checks, "Power and heat", "power"),
+    checks!(Faults, "Wiring that can't work", "checks/wiring"),
+    checks!(Wires, "Wires, nets and numbers", "checks/nets"),
+    checks!(Devices, "Devices, tags, locations and functions", "checks/devices"),
+    checks!(Parts, "Parts and the BOM", "checks/parts"),
+    checks!(Ratings, "Ratings", "checks/ratings"),
+    checks!(TerminalStrips, "Terminal strips", "checks/terminals"),
+    checks!(Cables, "Cables", "checks/cables"),
+    checks!(Plc, "PLC", "checks/plc"),
+    checks!(Connectors, "Connectors", "checks/connectors"),
+    checks!(Pages, "Pages, styles and title blocks", "checks/pages"),
+    checks!(Panel, "Panel layout", "checks/panel"),
+    checks!(Power, "Power and heat", "checks/power"),
+    guide!(Release, "Publish", "publish"),
+    guide!(Release, "Reports", "reports"),
+    guide!(Release, "Labels", "labels"),
+    guide!(Release, "Releases", "releases"),
+    guide!(Projects, "Projects", "projects"),
+    guide!(Projects, "Saving", "saving"),
+    guide!(Projects, "Recovery", "recovery"),
+    guide!(Projects, "History", "history"),
+    guide!(Projects, "Agent access", "agent-access"),
+    guide!(Projects, "Commands and scripts", "scripts"),
+    guide!(Words, "Glossary", "glossary", "docs/reference/glossary.md"),
 ];
-
-/// Whether guide `g` holds `find` (lower case) in its title, in either language.
-fn titled(g: &Guide, find: &str) -> bool {
-    crate::text::label(g.title).to_lowercase().contains(find) || g.title.to_lowercase().contains(find)
-}
-
-/// Whether guide `i` holds `find` (lower case) in its text.
-fn tells(i: usize, find: &str) -> bool {
-    static TEXTS: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
-    let texts = TEXTS.get_or_init(|| GUIDES.iter().map(|g| g.text.to_lowercase()).collect());
-    texts.get(i).is_some_and(|t| t.contains(find))
-}
 
 /// The guide's place in [`GUIDES`] by its file name.
 fn guide_at(file: &str) -> usize {
     GUIDES.iter().position(|g| g.file == file).unwrap_or(0)
 }
 
-/// A check or a group of checks, as the list picks it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Topic {
-    Group(CheckGroup),
+/// The file with the pages of `group`.
+fn page_of(group: CheckGroup) -> usize {
+    GUIDES.iter().position(|g| g.group == Some(group)).unwrap_or(0)
+}
+
+/// Guide `i` read into its blocks, once.
+fn blocks_of_guide(i: usize) -> &'static [Block] {
+    static READ: [OnceLock<Vec<Block>>; GUIDES.len()] = [const { OnceLock::new() }; GUIDES.len()];
+    let Some((read, guide)) = READ.get(i).zip(GUIDES.get(i)) else { return &[] };
+    read.get_or_init(|| text::blocks(guide.text))
+}
+
+/// The part of its group's file that is about check `kind`, its heading first.
+fn blocks_of_check(kind: CheckKind) -> &'static [Block] {
+    let all = blocks_of_guide(page_of(kind.group()));
+    let topic = |b: &Block| b.heading() == Some(2);
+    let Some(from) = all.iter().position(|b| topic(b) && b.plain == kind.words()) else { return &[] };
+    let to = all.iter().skip(from + 1).position(topic).map_or(all.len(), |n| from + 1 + n);
+    all.get(from..to).unwrap_or_default()
+}
+
+/// What Help shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) enum Page {
+    /// The topics.
+    #[default]
+    Start,
+    /// A guide, by its place in the list of them.
+    Guide(usize),
+    /// The checks, by their groups.
+    Checks,
     Check(CheckKind),
 }
 
-impl Topic {
-    fn group(self) -> CheckGroup {
+impl Page {
+    fn topic(self) -> Option<Topic> {
         match self {
-            Topic::Group(g) => g,
-            Topic::Check(k) => k.group(),
+            Page::Start => None,
+            Page::Guide(i) => GUIDES.get(i).map(|g| g.topic),
+            Page::Checks | Page::Check(_) => Some(Topic::Checks),
         }
     }
 
-    /// The guide it is in and its heading there; no heading for a group, whose page is its own.
-    fn place(self) -> (usize, Option<&'static str>) {
-        let heading = match self {
-            Topic::Group(_) => None,
-            Topic::Check(k) => Some(k.words()),
-        };
-        (page_of(self.group()), heading)
-    }
-}
-
-/// A row of Help's list.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Line {
-    Head(&'static str),
-    Guide(usize),
-    Topic(Topic),
-}
-
-/// The list's rows with `find` (lower case) typed and `topic` picked. With nothing typed: every guide under its group, and
-/// under Checks each group of checks, the picked one with its checks below it. Else what is found, the nearest first: the
-/// guides with it in their title, those with it in their text, then the checks.
-fn lines(find: &str, topic: Option<Topic>) -> Vec<Line> {
-    let mut checks = check_lines(find, topic);
-    if !checks.is_empty() {
-        checks.insert(0, Line::Head(CHECKS));
-    }
-    let guides = GUIDES.iter().enumerate().filter(|(_, g)| g.group != CHECKS);
-    if !find.is_empty() {
-        let (first, rest): (Vec<_>, Vec<_>) = guides.partition(|(_, g)| titled(g, find));
-        let rest = rest.into_iter().filter(|(i, _)| tells(*i, find));
-        return first.into_iter().chain(rest).map(|(i, _)| Line::Guide(i)).chain(checks).collect();
-    }
-    let mut out = Vec::new();
-    let mut group = "";
-    for (i, g) in GUIDES.iter().enumerate() {
-        if g.group != group {
-            group = g.group;
-            if group == CHECKS {
-                out.append(&mut checks);
-            } else {
-                out.push(Line::Head(group));
-            }
-        }
-        if group != CHECKS {
-            out.push(Line::Guide(i));
+    fn title(self) -> String {
+        match self {
+            Page::Start => tr!("shell.help.start").to_string(),
+            Page::Guide(i) => GUIDES.get(i).map_or("", |g| crate::text::label(g.title)).to_string(),
+            Page::Checks => tr!("cables.list.checks").to_string(),
+            Page::Check(k) => crate::checks::kind_words(k),
         }
     }
-    out
-}
 
-fn check_lines(find: &str, topic: Option<Topic>) -> Vec<Line> {
-    let said = |k: &CheckKind| {
-        k.name().contains(find) || k.words().to_lowercase().contains(find) || crate::checks::kind_words(*k).to_lowercase().contains(find)
-    };
-    let mut out = Vec::new();
-    for g in CheckGroup::ALL {
-        let open = topic.is_some_and(|t| t.group() == g);
-        let shown = CheckKind::ALL.iter().filter(|k| k.group() == g && if find.is_empty() { open } else { said(k) });
-        let mut kinds: Vec<Line> = shown.map(|k| Line::Topic(Topic::Check(*k))).collect();
-        let named = find.is_empty() || g.label().to_lowercase().contains(find) || crate::text::label(g.label()).to_lowercase().contains(find);
-        let page = page_of(g);
-        if named || !kinds.is_empty() || GUIDES.get(page).is_some_and(|p| titled(p, find) || tells(page, find)) {
-            out.push(Line::Topic(Topic::Group(g)));
-            out.append(&mut kinds);
+    /// Its text; none for a page that is no guide.
+    fn blocks(self) -> &'static [Block] {
+        match self {
+            Page::Start | Page::Checks => &[],
+            Page::Guide(i) => blocks_of_guide(i),
+            Page::Check(k) => blocks_of_check(k),
         }
     }
-    out
+
+    /// The guide its text is in.
+    fn guide(self) -> Option<usize> {
+        match self {
+            Page::Start | Page::Checks => None,
+            Page::Guide(i) => Some(i),
+            Page::Check(k) => Some(page_of(k.group())),
+        }
+    }
+
+    /// The page a link to `heading` of guide `i` opens, and the place in it: a file of checks is read a check at a time.
+    fn linked(i: usize, heading: String) -> (Page, To) {
+        let Some(group) = GUIDES.get(i).and_then(|g| g.group) else { return (Page::Guide(i), To::Heading(heading)) };
+        match CheckKind::ALL.iter().copied().find(|k| k.group() == group && links::slug(k.words()) == heading) {
+            Some(k) => (Page::Check(k), To::Top),
+            None => (Page::Checks, To::Group(group)),
+        }
+    }
 }
 
-/// The guide for a workspace and its tab.
-pub(crate) fn guide_for(w: Workspace, tab: Tab) -> usize {
-    guide_at(match (w, tab) {
+/// The page for a workspace and its tab.
+fn page_for(w: Workspace, tab: Tab) -> Page {
+    let file = match (w, tab) {
+        (Workspace::Release, Tab::Checks) => return Page::Checks,
         (Workspace::Draw, Tab::Pages) => "pages",
         (Workspace::Draw, Tab::Check) => "checks",
         (Workspace::Draw, _) => "drawing",
@@ -248,217 +237,336 @@ pub(crate) fn guide_for(w: Workspace, tab: Tab) -> usize {
         (Workspace::Library, _) => "library",
         (Workspace::Simulation, _) => "simulation",
         (Workspace::Release, Tab::Revisions) => "releases",
+        (Workspace::Release, Tab::Labels) => "labels",
         (Workspace::Release, _) => "publish",
-    })
+    };
+    Page::Guide(guide_at(file))
+}
+
+/// A place in a page.
+#[derive(Debug, Clone, PartialEq)]
+enum To {
+    Top,
+    /// The heading a link names so; empty: the top.
+    Heading(String),
+    Block(usize),
+    /// The first place the search finds.
+    Found,
+    /// So far down.
+    At(f32),
+    /// The table of a group of checks.
+    Group(CheckGroup),
+}
+
+/// A page that was left, and how far down it was.
+struct Left {
+    page: Page,
+    at: f32,
+}
+
+/// Where Help is read.
+#[derive(Default)]
+pub(crate) struct Reading {
+    page: Page,
+    /// Only for the next frame: after it the column and the text stay where they are scrolled.
+    go: Option<To>,
+    /// How far down the page is scrolled.
+    at: f32,
+    back: Vec<Left>,
+    forward: Vec<Left>,
+    /// The page's text as it is laid out.
+    laid: Option<(Page, Laid)>,
+    found: Found,
+    folds: checks::Folds,
+    column: column::Listed,
+    pictures: pictures::Pictures,
+    /// How many blocks and rows of the page the last frame drew.
+    drawn: usize,
+}
+
+/// The blocks of a page that hold what is typed in the search.
+#[derive(Default)]
+struct Found {
+    page: Page,
+    find: String,
+    blocks: Vec<usize>,
+    /// The one gone to last.
+    now: usize,
+}
+
+impl Found {
+    fn read(&mut self, page: Page, find: &str) {
+        if self.page != page || self.find != find {
+            let blocks = if find.is_empty() { Vec::new() } else { holding(page.blocks(), find).collect() };
+            *self = Found { page, find: find.to_string(), blocks, now: 0 };
+        }
+    }
+}
+
+/// Which of `blocks` hold `find`.
+fn holding(blocks: &[Block], find: &str) -> impl Iterator<Item = usize> {
+    blocks.iter().enumerate().filter(move |(_, b)| b.holds(find)).map(|(i, _)| i)
+}
+
+impl Reading {
+    /// Open `page` at `to`, with the one left kept to go back to.
+    fn open(&mut self, page: Page, to: To) {
+        if page != self.page || matches!(to, To::Heading(_)) {
+            self.back.push(Left { page: self.page, at: self.at });
+            self.forward.clear();
+        }
+        self.show(page, to);
+    }
+
+    fn show(&mut self, page: Page, to: To) {
+        if let To::Group(group) = to {
+            self.folds.open(group);
+        }
+        self.page = page;
+        self.go = Some(to);
+    }
+
+    /// Go back one page, or forward one.
+    fn turn(&mut self, forward: bool) {
+        let (from, onto) = if forward { (&mut self.forward, &mut self.back) } else { (&mut self.back, &mut self.forward) };
+        if let Some(left) = from.pop() {
+            onto.push(Left { page: self.page, at: self.at });
+            self.show(left.page, To::At(left.at));
+        }
+    }
 }
 
 impl App {
     /// Open Help at the guide of the workspace shown (Quick start with no project open).
     pub fn open_help(&mut self) {
-        let guide = if self.project_open() { guide_for(self.shell.state.workspace, self.shell.state.tab()) } else { 0 };
-        self.show_help(guide, None);
+        let quick = Page::Guide(guide_at("quick-start"));
+        let page = if self.project_open() { page_for(self.shell.state.workspace, self.shell.state.tab()) } else { quick };
+        self.show_help(page);
     }
 
     /// Open Help at the quick start.
     pub(crate) fn open_quick_start(&mut self) {
-        self.shell.home.guides.clear();
-        self.show_help(guide_at("quick-start"), None);
+        self.show_help(Page::Guide(guide_at("quick-start")));
     }
 
     /// Open Help at what check `kind` means.
     pub fn open_help_on(&mut self, kind: CheckKind) {
-        let topic = Topic::Check(kind);
-        // What was typed in the search may hide it from the list.
-        self.shell.home.guides.clear();
-        self.show_help(topic.place().0, Some(topic));
+        self.show_help(Page::Check(kind));
     }
 
-    fn show_help(&mut self, guide: usize, topic: Option<Topic>) {
+    /// How many paragraphs, headings and rows of the page the last frame of Help drew.
+    pub fn help_drawn(&self) -> usize {
+        self.shell.home.reading.drawn
+    }
+
+    fn show_help(&mut self, page: Page) {
         let home = &mut self.shell.home;
-        (home.guide, home.topic) = (guide, topic);
-        let heading = topic.and_then(|t| t.place().1).map(links::slug);
-        home.reading.go(To::Heading(heading.unwrap_or_default()));
-        home.reading.trail.clear();
+        // The column shows the page's own contents, not what was found before.
+        home.guides.clear();
+        home.reading.open(page, To::Top);
         home.view = crate::shell::home::View::Learn;
         home.open = true;
     }
 
-    /// Open what `link`, clicked in the guide shown, goes to. `at`: how far down that guide is scrolled.
-    fn follow(&mut self, ctx: &egui::Context, link: &str, at: f32) {
-        let home = &mut self.shell.home;
-        let Some(from) = GUIDES.get(home.guide) else { return };
-        match links::target(from.path, link) {
+    /// Open what `link`, clicked in guide `from`, goes to.
+    pub(crate) fn follow_help(&mut self, ctx: &egui::Context, from: &str, link: &str) {
+        match links::target(from, link) {
             Target::Web(address) => crate::shell::web::open(ctx, &address),
             Target::Guide(guide, heading) => {
-                home.reading.trail.push(Left { guide: home.guide, topic: home.topic, at });
-                // What was typed in the search may hide it from the list.
+                let home = &mut self.shell.home;
                 home.guides.clear();
-                (home.guide, home.topic) = (guide, topic_at(guide, &heading));
-                home.reading.go(To::Heading(heading));
+                let (page, to) = Page::linked(guide, heading);
+                home.reading.open(page, to);
+                home.view = crate::shell::home::View::Learn;
             }
         }
     }
-
-    /// Return to where the last link was clicked.
-    fn back(&mut self) {
-        let home = &mut self.shell.home;
-        if let Some(left) = home.reading.trail.pop() {
-            (home.guide, home.topic) = (left.guide, left.topic);
-            home.reading.go(To::Place(left.at));
-        }
-    }
 }
 
-/// Where a guide is read: what the next frame brings into view, and the way back.
-#[derive(Default)]
-pub(crate) struct Reading {
-    /// Only for the next frame: after it the list and the text stay where they are scrolled.
-    go: Option<To>,
-    /// Where each link followed was clicked, the last one at the end.
-    trail: Vec<Left>,
-    pictures: pictures::Pictures,
+/// What was clicked in one frame.
+enum Do {
+    Turn(bool),
+    Open(Page, To),
+    /// Bring this block of the page into view.
+    Scroll(usize),
+    /// Go to the next place found, or the one before.
+    Place(bool),
+    /// A link, and the guide it stands in.
+    Follow(usize, String),
 }
 
-impl Reading {
-    fn go(&mut self, to: To) {
-        self.go = Some(to);
-    }
-}
-
-/// A place in a guide.
-#[derive(Debug, Clone, PartialEq)]
-enum To {
-    /// The heading a link names so; empty: the top.
-    Heading(String),
-    /// So far down.
-    Place(f32),
-}
-
-/// A place that was left by a link.
-struct Left {
-    guide: usize,
-    topic: Option<Topic>,
-    at: f32,
-}
-
-/// What the list picks for a heading of `guide`, when it is a page of checks: the check, or its group.
-fn topic_at(guide: usize, heading: &str) -> Option<Topic> {
-    let group = CheckGroup::ALL.into_iter().find(|g| page_of(*g) == guide)?;
-    let check = CheckKind::ALL.iter().copied().find(|k| k.group() == group && links::slug(k.words()) == heading);
-    Some(check.map_or(Topic::Group(group), Topic::Check))
-}
-
-/// One row of the list. Returns whether it was clicked.
-fn list_row(ui: &mut egui::Ui, line: Line, on: bool) -> bool {
-    let s = ecad_widgets::SHELL;
-    let col = ecad_widgets::color;
-    let (words, id, lead) = match line {
-        Line::Head(name) => {
-            ui.label(egui::RichText::new(crate::text::label(name)).font(bar::font(ui, ui_type::CAPTION)).color(col(s.text_3)));
-            return false;
-        }
-        Line::Guide(i) => {
-            let Some(g) = GUIDES.get(i) else { return false };
-            (crate::text::label(g.title).to_string(), format!("ecad.help.guide.{}", g.file), space::M)
-        }
-        Line::Topic(Topic::Group(g)) => (crate::text::label(g.label()).to_string(), format!("ecad.help.checks.{}", g.label()), space::M),
-        Line::Topic(Topic::Check(k)) => (crate::checks::kind_words(k), format!("ecad.help.check.{}", k.name()), space::XL),
-    };
-    let (r, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), ROW_H), egui::Sense::click());
-    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, true, on, &words));
-    ecad_widgets::prim::author_id(&resp, &id);
-    if on {
-        ecad_widgets::prim::picked(ui.painter(), r, ecad_widgets::tokens::radius::ROW);
-    } else if resp.hovered() {
-        ui.painter().rect_filled(r, ecad_widgets::style::corner(4.0), col(s.hover));
-    }
-    // A check's words are often longer than the list is wide: cut, with the whole in the tip.
-    let mut job = LayoutJob::simple_singleline(words.clone(), bar::font(ui, ui_type::BODY), col(if on { s.text } else { s.text_2 }));
-    job.wrap = egui::text::TextWrapping::truncate_at_width((r.width() - lead - space::S).max(0.0));
-    let galley = ui.painter().layout_job(job);
-    let cut = galley.elided;
-    ui.painter().galley(egui::pos2(r.left() + lead, r.center().y - galley.size().y / 2.0), galley, col(s.text_2));
-    let resp = if cut { resp.on_hover_text(words) } else { resp };
-    resp.clicked()
-}
-
-/// Home's Help view in `ui`: the guides in groups at the left, the picked guide at the right.
+/// Home's Help view in `ui`.
 pub(crate) fn view(t: &mut App, ui: &mut egui::Ui) {
-    let s = ecad_widgets::SHELL;
-    let col = ecad_widgets::color;
-    let find = t.shell.home.guides.trim().to_lowercase();
-    let picked = t.shell.home.guide.min(GUIDES.len() - 1);
-    let topic = t.shell.home.topic;
-    let go = t.shell.home.reading.go.take();
-    let mut pick = None;
-    let rect = ui.available_rect_before_wrap();
-    let list = egui::Rect::from_min_size(rect.min, egui::vec2(LIST_W, rect.height()));
-    let text = egui::Rect::from_min_max(egui::pos2(list.right() + space::XL, rect.top()), rect.max);
-    ui.painter().vline(list.right() + space::M, rect.y_range(), egui::Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, col(s.line)));
-    crate::shell::in_rect(ui, list, "ecad.help.list", |ui| {
-        let lines = lines(&find, topic);
-        let on = topic.map_or(Line::Guide(picked), Line::Topic);
-        let jump = lines.iter().position(|l| *l == on).filter(|_| go.is_some());
-        ui.add_space(space::M);
-        if lines.is_empty() {
-            ui.label(egui::RichText::new(tr!("shell.help.no_guide_has_that_in_its")).font(bar::font(ui, ui_type::SMALL)).color(col(s.text_3)));
-        }
-        ecad_widgets::paging::list(ui, egui::Id::unique("ecad.help.list.scroll"), lines.len(), ROW_H, jump, |ui, row| {
-            ui.spacing_mut().item_spacing.y = 0.0;
-            if let Some(line) = lines.get(row)
-                && list_row(ui, *line, *line == on)
-            {
-                pick = Some(*line);
-            }
-        });
-    });
-    let mut back = false;
-    let mut clicked = None;
-    let mut at = 0.0;
+    let (s, col) = (ecad_widgets::SHELL, ecad_widgets::color);
+    let find = text::lower(t.shell.home.guides.trim());
     let reading = &mut t.shell.home.reading;
-    let guide = &GUIDES[picked];
-    crate::shell::in_rect(ui, text, "ecad.help.text", |ui| {
-        if let Some(from) = reading.trail.last().and_then(|l| GUIDES.get(l.guide)) {
-            ui.add_space(space::M);
-            let r = ui.add(prim::Button::new(&tr!("shell.help.back_to", guide = crate::text::label(from.title))).small());
-            prim::author_id(&r, BACK);
-            back = r.clicked();
+    reading.found.read(reading.page, &find);
+    let mut todo = None;
+    let rect = ui.available_rect_before_wrap();
+    let rule = Stroke::new(line::HAIRLINE_PX, col(s.line));
+    let top = Rect::from_min_size(rect.min, vec2(rect.width(), BAR_H));
+    ui.painter().hline(rect.x_range(), top.bottom(), rule);
+    show_bar(ui, top, reading, &mut todo);
+    let mut body = rect.with_min_y(top.bottom() + line::HAIRLINE_PX);
+    if reading.page != Page::Start || !find.is_empty() {
+        let left = body.with_max_x(body.left() + COLUMN_W);
+        ui.painter().vline(left.right() + space::M, body.y_range(), rule);
+        body.min.x = left.right() + space::M + space::XL;
+        // The heading being read: the last one over the place a jump to it brings it to.
+        let headings = reading.page.blocks().iter().enumerate().filter(|(_, b)| b.heading().is_some()).map(|(i, _)| i);
+        let section = reading.laid.as_ref().filter(|(p, _)| *p == reading.page).and_then(|(_, l)| l.last_over(headings, reading.at + space::M));
+        let (page, goes) = (reading.page, reading.go.is_some());
+        let column = &mut reading.column;
+        if let Some(line) = crate::shell::in_rect(ui, left, "ecad.help.list", |ui| column::show(ui, column, page, section, &find, goes)) {
+            todo = match line {
+                Line::Page(page) if find.is_empty() => Some(Do::Open(page, To::Top)),
+                Line::Page(page) => Some(Do::Open(page, To::Found)),
+                Line::Group(g) => Some(Do::Open(Page::Checks, To::Group(g))),
+                Line::Heading(i) => Some(Do::Scroll(i)),
+                Line::Head(_) => None,
+            };
         }
-        let mut area = egui::ScrollArea::vertical().id_salt(("ecad.help.text.scroll", picked)).auto_shrink([false, false]);
-        let heading = match &go {
-            Some(To::Heading(named)) => links::heading_at(guide.text, named),
-            _ => None,
-        };
+    }
+    let shown = crate::shell::in_rect(ui, body, "ecad.help.text", |ui| show_page(ui, reading, &find));
+    match shown.or(todo) {
+        None => {}
+        Some(Do::Turn(forward)) => reading.turn(forward),
+        Some(Do::Open(page, to)) => {
+            reading.open(page, to);
+            reading.found.now = 0;
+        }
+        Some(Do::Scroll(block)) => reading.go = Some(To::Block(block)),
+        Some(Do::Place(next)) => {
+            let n = reading.found.blocks.len().max(1);
+            reading.found.now = (reading.found.now + if next { 1 } else { n - 1 }) % n;
+            reading.go = reading.found.blocks.get(reading.found.now).map(|b| To::Block(*b));
+        }
+        Some(Do::Follow(guide, link)) => {
+            let from = GUIDES.get(guide).map_or("", |g| g.path);
+            t.follow_help(ui.ctx(), from, &link);
+        }
+    }
+}
+
+/// Back, Forward and the start page, where the page stands, and the places found in it.
+fn show_bar(ui: &mut egui::Ui, rect: Rect, reading: &Reading, todo: &mut Option<Do>) {
+    let s = ecad_widgets::SHELL;
+    let mut row =
+        ui.new_child(egui::UiBuilder::new().id_salt("ecad.help.bar").max_rect(rect).layout(egui::Layout::left_to_right(egui::Align::Center)));
+    row.spacing_mut().item_spacing.x = space::S;
+    let none = tr!("shell.help.no_page_there");
+    let buttons = [
+        (BACK, tr!("library.search.back"), !reading.back.is_empty(), Do::Turn(false)),
+        (FORWARD, tr!("keys.name.forward"), !reading.forward.is_empty(), Do::Turn(true)),
+        (START, tr!("shell.help.start"), reading.page != Page::Start, Do::Open(Page::Start, To::Top)),
+    ];
+    for (id, words, on, does) in buttons {
+        let button = prim::Button::new(words).small();
+        let r = row.add(if on { button } else { button.disabled(none) });
+        prim::author_id(&r, id);
+        if on && r.clicked() {
+            *todo = Some(does);
+        }
+    }
+    let mut end = rect.right();
+    if !reading.found.blocks.is_empty() {
+        let (n, of) = (reading.found.now + 1, reading.found.blocks.len());
+        let mut right =
+            ui.new_child(egui::UiBuilder::new().id_salt("ecad.help.places").max_rect(rect).layout(egui::Layout::right_to_left(egui::Align::Center)));
+        for (id, icon, words, next) in
+            [(NEXT, Icon::ChevronDown, tr!("shell.help.next_place"), true), (PREVIOUS, Icon::ChevronUp, tr!("shell.help.previous_place"), false)]
+        {
+            let r = right.add(IconButton::new(icon, words)).on_hover_text(words);
+            prim::author_id(&r, id);
+            if r.clicked() {
+                *todo = Some(Do::Place(next));
+            }
+        }
+        let count = tr!("shell.help.place_n_of", n = n, of = of).to_string();
+        let r = right.label(egui::RichText::new(count).font(bar::font(&right, ui_type::SMALL)).color(ecad_widgets::color(s.text_2)));
+        prim::author_id(&r, PLACES);
+        end = right.min_rect().left();
+    }
+    // Where the page stands, in the room between.
+    if let Some(topic) = reading.page.topic() {
+        let mut steps = vec![topic.name().to_string()];
+        if let Page::Check(k) = reading.page {
+            steps.push(crate::text::label(k.group().label()).to_string());
+        }
+        steps.push(reading.page.title());
+        steps.dedup();
+        let x = row.min_rect().right() + space::L;
+        let ink = ecad_widgets::color(s.text_3);
+        let g = ecad_widgets::table::cells::fitted(ui, &steps.join(" \u{203a} "), ui_type::SMALL, ink, (end - x - space::L).max(0.0));
+        ui.painter().galley(pos2(x, rect.center().y - g.size().y / 2.0), g, ink);
+    }
+}
+
+/// The page itself, in the room beside the column.
+fn show_page(ui: &mut egui::Ui, reading: &mut Reading, find: &str) -> Option<Do> {
+    let page = reading.page;
+    let go = reading.go.take();
+    reading.drawn = 0;
+    if page == Page::Start {
+        reading.at = 0.0;
+        return topics::show(ui).map(|p| Do::Open(p, To::Top));
+    }
+    if crate::text::current() != "en" {
+        ui.add_space(space::S);
+        let s = ecad_widgets::SHELL;
+        ui.label(
+            egui::RichText::new(tr!("shell.help.the_guides_are_in_english")).font(bar::font(ui, ui_type::SMALL)).color(ecad_widgets::color(s.text_3)),
+        );
+    }
+    let mut area = egui::ScrollArea::vertical().id_salt(("ecad.help.text.scroll", page.guide())).auto_shrink([false, false]);
+    if let Page::Checks = page {
         match go {
-            Some(To::Place(y)) => area = area.vertical_scroll_offset(y),
-            Some(To::Heading(_)) if heading.is_none() => area = area.vertical_scroll_offset(0.0),
+            Some(To::At(y)) => area = area.vertical_scroll_offset(y),
+            Some(To::Top) => area = area.vertical_scroll_offset(0.0),
             _ => {}
         }
-        reading.pictures.of(picked);
+        let to = if let Some(To::Group(g)) = go { Some(g) } else { None };
         let shown = area.show(ui, |ui| {
             ui.add_space(space::L);
-            if crate::text::current() != "en" {
-                ui.label(egui::RichText::new(tr!("shell.help.the_guides_are_in_english")).font(bar::font(ui, ui_type::SMALL)).color(col(s.text_3)));
-                ui.add_space(space::S);
-            }
-            clicked = text::show(ui, guide.text, heading, &mut reading.pictures);
-            ui.add_space(space::XL);
+            checks::show(ui, &mut reading.folds, to, &mut reading.pictures, &mut reading.drawn)
         });
-        at = shown.state.clamped_offset().y;
-    });
-    match pick {
-        Some(Line::Guide(i)) => {
-            (t.shell.home.guide, t.shell.home.topic) = (i, None);
-            t.shell.home.reading.trail.clear();
+        reading.at = shown.state.clamped_offset().y;
+        let asked = shown.inner;
+        return asked.check.map(|k| Do::Open(Page::Check(k), To::Top)).or(asked.link.map(|(guide, link)| Do::Follow(guide, link)));
+    }
+    let blocks = page.blocks();
+    let guide = page.guide().unwrap_or_default();
+    // Clear of the scroll bar.
+    let wide = (ui.available_width() - size::CHEVRON).min(page::TEXT_W);
+    let laid = match reading.laid.take().filter(|(p, l)| *p == page && l.fits(ui, wide)) {
+        Some((_, laid)) => laid,
+        None => Laid::new(ui, blocks, wide, usize::from(matches!(page, Page::Check(_)))),
+    };
+    let block = match go {
+        Some(To::Block(i)) => Some(i),
+        Some(To::Found) => reading.found.blocks.first().copied(),
+        Some(To::Heading(named)) => {
+            let nth = GUIDES.get(guide).and_then(|g| links::heading_at(g.text, &named));
+            nth.and_then(|n| blocks.iter().enumerate().filter(|(_, b)| b.heading().is_some()).nth(n)).map(|(i, _)| i).or(Some(0))
         }
-        Some(Line::Topic(topic)) => t.show_help(topic.place().0, Some(topic)),
-        Some(Line::Head(_)) | None => {}
+        Some(To::At(y)) => {
+            area = area.vertical_scroll_offset(y);
+            None
+        }
+        Some(To::Top | To::Group(_)) => Some(0),
+        None => None,
+    };
+    if let Some(i) = block {
+        area = area.vertical_scroll_offset(if i == 0 { 0.0 } else { laid.top(i) });
     }
-    if back {
-        t.back();
-    } else if let Some(link) = clicked {
-        t.follow(ui.ctx(), &link, at);
-    }
+    reading.pictures.of(guide);
+    let shown = area.show(ui, |ui| {
+        let (rect, _) = ui.allocate_exact_size(vec2(wide, laid.height + space::L + space::XXL), egui::Sense::hover());
+        laid.draw(ui, blocks, rect.min + vec2(0.0, space::L), find, &mut reading.pictures, &mut reading.drawn)
+    });
+    reading.at = shown.state.clamped_offset().y;
+    reading.laid = Some((page, laid));
+    shown.inner.map(|link| Do::Follow(guide, link))
 }
 
 #[cfg(test)]
@@ -477,16 +585,14 @@ mod tests {
         }
     }
 
+    /// Every guide is on the start page, by its topic, or in the table of the checks.
     #[test]
-    fn a_search_lists_guides_by_title_then_by_text_then_the_checks() {
-        let found = lines("cable", None);
-        let rank = |l: &Line| match l {
-            Line::Guide(i) if titled(&GUIDES[*i], "cable") => 0,
-            Line::Guide(_) => 1,
-            Line::Head(_) | Line::Topic(_) => 2,
-        };
-        let ranks: Vec<_> = found.iter().map(rank).collect();
-        assert!(ranks.is_sorted(), "{found:?}");
-        assert!([0, 1, 2].iter().all(|r| ranks.contains(r)), "{found:?}");
+    fn every_guide_is_in_a_topic() {
+        let listed: Vec<Page> = Topic::ALL.into_iter().flat_map(Topic::pages).collect();
+        for (i, g) in GUIDES.iter().enumerate() {
+            assert_eq!(listed.contains(&Page::Guide(i)), g.group.is_none(), "{}", g.file);
+        }
+        assert!(Topic::ALL.into_iter().all(|t| t.pages().next().is_some()));
+        assert!(CheckGroup::ALL.into_iter().all(|g| GUIDES.iter().filter(|p| p.group == Some(g)).count() == 1));
     }
 }

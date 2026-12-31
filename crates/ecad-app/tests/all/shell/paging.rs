@@ -64,7 +64,7 @@ fn a_long_list_shows_pages_and_a_page_bar_until_the_setting_says_scroll() {
 #[test]
 fn a_default_gone_to_turns_the_list_to_its_page() {
     let (_tmp, mut h) = demo(Deltas::default(), vec2(1500.0, 520.0), "goto");
-    h.state_mut().open_standards(None);
+    h.state_mut().open_standard(None);
     h.run_steps(4);
     let v = &h.state().settings.standards;
     let last = v.table.view.visible_keys().last().copied();
@@ -74,7 +74,7 @@ fn a_default_gone_to_turns_the_list_to_its_page() {
         rows.into_iter().any(|n| n.accesskit_node().toggled() == Some(egui::accesskit::Toggled::True))
     };
     for again in [false, true] {
-        h.state_mut().open_standards(Some(key));
+        h.state_mut().open_standard(Some(key));
         h.run_steps(4);
         assert!(shown(&h), "again: {again}");
         // The list of topics beside it, at the left, has pages of its own.
@@ -102,15 +102,18 @@ const SCROLLS: &[(&str, usize, &str)] = &[
     ("panels/mod.rs", 1, "a page of three panels in a low window: a list, a picture and a list, each list paged by the table"),
     ("panels/questions_from_3d.rs", 1, "a dialog body: questions that wrap, under headings, with folded lists below"),
     ("publish/mod.rs", 2, "a gallery of page tiles; the right panel's form"),
-    ("settings/everyday.rs", 1, "the everyday settings: a form"),
-    ("settings/mod.rs", 1, "a settings section: a form"),
+    ("settings/mod.rs", 2, "a settings page: a form; the sixteen pages under two headings, which scroll in a short window"),
     ("settings/pages.rs", 1, "a form"),
     ("settings/project.rs", 1, "two forms"),
-    ("settings/topic.rs", 1, "a topic page: the project's rows and the topic's defaults, a form"),
+    ("settings/standards.rs", 1, "the fields of one style beside its table: a form"),
+    ("settings/page.rs", 1, "a page of settings: lines of different heights, those out of view not drawn"),
     ("shell/connector.rs", 2, "the connector types as chips under group names; the pins of one connector, 64 at most, typed in place"),
     ("shell/help.rs", 1, "a guide's text"),
+    ("shell/help/topics.rs", 1, "a gallery of topic tiles, nine of them"),
     ("shell/home.rs", 1, "Home: a page of cards"),
+    ("shell/home/about.rs", 1, "a licence's text"),
     ("shell/report_problem.rs", 1, "a report's text, as it would be sent"),
+    ("shell/sure.rs", 1, "a question's text: what changes, a sentence each"),
     ("shell/symbol_library.rs", 1, "a gallery of symbol tiles under type headings, as the Library's browser"),
     ("shell/table_editor.rs", 1, "a dialog's rows of text boxes, edited in place and capped at a few dozen"),
     ("simulation/steps.rs", 1, "a test's steps: sentences that wrap, with fields in them and what was found below, which follow the step at work"),

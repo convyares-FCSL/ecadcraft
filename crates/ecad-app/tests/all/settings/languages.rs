@@ -2,8 +2,8 @@
 //! the page view's drawing area) are drawn in the language chosen.
 
 use ecad_app::languages::Language;
-use ecad_app::reports::panel::Tab;
 use ecad_app::settings::Section;
+use ecad_app::shell::ListsView;
 use ecad_app::shell::state::ShellState;
 use eframe::egui;
 use egui_kittest::kittest::{NodeT, Queryable};
@@ -32,9 +32,9 @@ fn the_language_choice_is_kept_and_auto_follows_the_computer_when_ecad_has_its_l
 #[test]
 fn ecad_panels_are_drawn_in_the_chosen_language_and_the_project_is_untouched() {
     let mut h = harness_with(None);
-    h.state_mut().open_settings(Section::Display);
+    h.state_mut().open_settings(Section::Look);
     h.run_steps(3);
-    // Settings ▸ Appearance is ECAD's own panel, drawn outside the page view's drawing area.
+    // Settings ▸ Look is ECAD's own panel, drawn outside the page view's drawing area.
     assert!(h.query_by_label("Langue").is_none() && h.query_by_label("Language").is_some(), "English first");
     let before = head(&mut h);
     h.state_mut().language_command("ui.language fr");
@@ -132,7 +132,8 @@ fn the_screens_shown_in_french_and_german_leave_no_english_message_untranslated(
         h.get_by_label(&shown(ecad_app::shell::title_bar::FILE_MENU)).click();
         h.run_steps(3);
         seen.push(("project menu", english_left(&mut h, language)));
-        h.state_mut().open_new_page(ecad_app::pages::new_page::At::Folder(None));
+        // Opened in the language of the frame, as the app opens it.
+        text::scope(language, || h.state_mut().open_new_page(ecad_app::pages::new_page::At::Folder(None)));
         h.run_steps(3);
         seen.push(("New page", english_left(&mut h, language)));
         h.state_mut().dialogs.new_page = None;
@@ -142,7 +143,7 @@ fn the_screens_shown_in_french_and_german_leave_no_english_message_untranslated(
             "setdefault",
             serde_json::json!({"key": "print.language", "level": "project", "value": if language == "fr" { "french" } else { "german" }}),
         );
-        for section in Section::ALL.into_iter().chain([Section::Everyday, Section::Developer]) {
+        for section in Section::ALL.into_iter() {
             h.state_mut().open_settings(section);
             h.run_steps(3);
             seen.push((section.name(), english_left(&mut h, language)));
@@ -152,8 +153,18 @@ fn the_screens_shown_in_french_and_german_leave_no_english_message_untranslated(
     }
 }
 
-/// Project ▸ Reports on the demo project, so every report's preview has rows and column headings: the
-/// list, the preview and the right panel are in the language shown, the CSV headings stay English.
+type H = egui_kittest::Harness<'static, ecad_app::shell::app::App>;
+
+fn reports(h: &H) -> &ecad_app::reports::panel::Reports {
+    h.state().dialogs.reports.as_ref().expect("the lists")
+}
+
+/// The headings of a list's columns, shown or not.
+fn titles(list: &impl ecad_widgets::table::TableSource) -> Vec<String> {
+    list.columns().iter().map(|c| c.title.to_string()).collect()
+}
+
+/// The lists on the demo project, so every list has rows and column headings: each and its right panel are in the language shown, the CSV headings stay English.
 #[test]
 fn the_reports_list_and_previews_leave_no_english_message_untranslated() {
     let tmp = tempfile::Builder::new().prefix("ecad-languages-reports-").tempdir().unwrap();
@@ -169,21 +180,32 @@ fn the_reports_list_and_previews_leave_no_english_message_untranslated() {
         h.state_mut().reports_view();
         h.run_steps(4);
         let mut seen = Vec::new();
-        for (tab, by_type) in [(Tab::Bom, false), (Tab::TerminalBlocks, false), (Tab::Cables, false), (Tab::Wires, false), (Tab::Wires, true)] {
-            let reports = h.state_mut().dialogs.reports.as_mut().unwrap();
-            (reports.tab, reports.by_type) = (tab, by_type);
-            h.run_steps(4);
-            let table = h.state().dialogs.reports.as_ref().unwrap().table().clone();
-            assert!(!table.rows.is_empty(), "{tab:?} has rows on the demo");
+        for list in [ListsView::Reports, ListsView::PurchaseList, ListsView::TerminalBlocks, ListsView::Cables, ListsView::Wires] {
+            h.state_mut().show_list(list);
+            h.run_steps(6);
             // A heading with no message would not be caught as English left: each is translated (in one
             // language at least, as "Page" and "Type" are French words too).
             let english = |h: &str| ["fr", "de"].into_iter().all(|l| ecad_app::text::scope(l, || ecad_app::text::label(h) == h));
-            let mut left: Vec<String> = table.headers.iter().filter(|h| english(h)).map(|h| h.to_string()).collect();
+            let headings: Vec<String> = match list {
+                ListsView::TerminalBlocks => titles(&reports(&h).connection_points.source),
+                ListsView::Cables => titles(&reports(&h).cables.source),
+                ListsView::Wires => titles(&reports(&h).wires.source),
+                _ => {
+                    assert!(!reports(&h).table().rows.is_empty(), "{list:?} has rows on the demo");
+                    reports(&h).table().headers.iter().map(|h| h.to_string()).collect()
+                }
+            };
+            // So are those of the tables the files and the release have.
+            let models =
+                ecad_electrical::reports::kept::ReportModels::build_with(&crate::canvas::mouse::doc(&mut h), &ecad_engine::styles::draw::LOOK);
+            let tables = [models.terminal_block_table(None).0, models.cable_table(), models.wire_table(), models.wire_type_table(&[])];
+            let headings = headings.into_iter().chain(tables.into_iter().flat_map(|t| t.headers).map(str::to_string));
+            let mut left: Vec<String> = headings.into_iter().filter(|h| !h.is_empty() && english(h)).collect();
             // The demo's own words (a device's function text) are project data, and so is a description the project
             // takes from its defaults (a PE terminal's is its symbol's name).
             let default_words = |w: &str| ecad_electrical::symbols::catalogue::STARTERS.iter().any(|s| s.name == w);
             left.extend(english_left(&mut h, language).into_iter().filter(|w| !DEMO.contains(&format!("\"{w}\"")) && !default_words(w)));
-            seen.push((tab, left));
+            seen.push((list, left));
         }
         let left: Vec<_> = seen.into_iter().filter(|(_, l)| !l.is_empty()).collect();
         assert!(left.is_empty(), "English left on {language} Reports: {left:#?}");
@@ -266,13 +288,13 @@ fn the_ui_kit_does_not_translate_a_german_word_again() {
     assert_ne!(yes, "yes", "the kit's own words still come from the catalog");
 }
 
-/// A table kept between frames (Settings ▸ Standards) follows a change of language: its column headings are read
+/// A table kept between frames (Settings ▸ Standard) follows a change of language: its column headings are read
 /// in the language shown each time they are drawn, not when the table was made.
 #[test]
 fn a_table_shown_before_a_language_change_follows_it() {
     use eframe::egui::accesskit::Role;
     let mut h = harness_with(None);
-    h.state_mut().open_settings(Section::Standards);
+    h.state_mut().open_settings(Section::Standard);
     h.run_steps(4);
     let headings = |h: &egui_kittest::Harness<'static, ecad_app::shell::app::App>| -> Vec<String> {
         h.query_all(egui_kittest::kittest::By::new().role(Role::ColumnHeader)).filter_map(|n| n.accesskit_node().label()).collect()
@@ -557,7 +579,7 @@ fn demo_data() -> Vec<String> {
         .flatten()
         .collect();
     // The built-in frame's name (a style), the demo's project and branch, and the built-in title block's own field labels.
-    let built_in = ["Schematic sheet", "ecad-demo", "main", "Title", "Description"].map(String::from);
+    let built_in = ["ecad-demo", "main", "Title", "Description"].map(String::from);
     pages
         .chain(reports)
         .chain(built_in)
@@ -844,7 +866,10 @@ fn unfitted(h: &egui_kittest::Harness<'_, ecad_app::shell::app::App>, panel: egu
     for (t, r, clip, _) in &inside {
         // Sideways only: what is below the panel's foot is scrolled away, not cut.
         let sideways = r.left() < clip.left() - 0.5 || r.right() > clip.right() + 0.5;
-        if sideways && !fields.iter().any(|f| f.contains_rect(*clip)) {
+        if fields.iter().any(|f| f.contains_rect(*clip)) {
+            continue;
+        }
+        if sideways {
             bad.push(format!("{t:?} is cut ({r:?} in {clip:?})"));
         } else if r.right() > panel.right() + 0.5 || r.left() < panel.left() - 0.5 {
             bad.push(format!("{t:?} runs past the panel ({r:?} in {panel:?})"));
@@ -1165,7 +1190,7 @@ fn the_settings_pages_fit_their_words_in_every_language() {
         let mut problems = Vec::new();
         for size in [egui::vec2(1920.0, 1080.0), egui::vec2(1600.0, 900.0), egui::vec2(1440.0, 810.0), egui::vec2(1366.0, 768.0)] {
             h.set_size(size);
-            for section in Section::ALL.into_iter().chain([Section::Everyday]) {
+            for section in Section::ALL.into_iter() {
                 h.state_mut().open_settings(section);
                 h.run_steps(6);
                 let window = h.ctx.content_rect();
@@ -1177,5 +1202,55 @@ fn the_settings_pages_fit_their_words_in_every_language() {
             continue;
         }
         assert!(problems.is_empty(), "{language}: {problems:#?}");
+    }
+}
+
+/// A key cap says what the keyboard of the language says: the search box's Ctrl is Strg in German.
+#[test]
+fn the_key_caps_are_in_the_language_shown() {
+    let mut h = harness_with(None);
+    for (language, want, other) in [("en", "Ctrl", "Strg"), ("fr", "Ctrl", "Strg"), ("de", "Strg", "Ctrl")] {
+        h.state_mut().language_command(&format!("ui.language {language}"));
+        h.run_steps(4);
+        let caps = |word: &str| h.output().shapes.iter().filter(|c| matches!(&c.shape, egui::Shape::Text(t) if t.galley.text() == word)).count();
+        assert!(caps(want) > 0 && caps(other) == 0, "{language}: {want} {}, {other} {}", caps(want), caps(other));
+    }
+    h.state_mut().language_command("ui.language en");
+}
+
+/// Draw with a device picked, Settings ▸ Text and tags and the setup of the purchase list, for a person to look for cut or
+/// overlapping words (written only when `ECAD_TESTER_SHOTS` names a folder).
+#[test]
+fn pictures_of_three_screens_in_french_and_german() {
+    if crate::common::shots().is_none() {
+        return;
+    }
+    let tmp = tempfile::tempdir().unwrap();
+    let path = crate::checks::ui::demo_file(tmp.path());
+    for language in ["fr", "de"] {
+        let deltas = crate::canvas::mouse::Deltas::default();
+        let mut h = harness_with(Some(deltas.clone()));
+        h.set_size(egui::vec2(1920.0, 1080.0));
+        h.state_mut().close_project();
+        h.run_steps(2);
+        h.state_mut().open_project(&path).unwrap();
+        h.state_mut().theme_command("ui.theme dark");
+        h.state_mut().language_command(&format!("ui.language {language}"));
+        h.run_steps(3);
+        let k = crate::canvas::mouse::doc(&mut h).components_tagged("-K01")[0];
+        crate::inspector::device_sections_on_the_demo::in_draw(&mut h, k);
+        crate::common::save_shot(&h, &deltas, &format!("{language}-draw.png"));
+        h.state_mut().show_list(ListsView::PurchaseList);
+        h.run_steps(6);
+        crate::common::click_key(&mut h, ecad_app::reports::panel::SETUP);
+        h.run_steps(6);
+        crate::common::save_shot(&h, &deltas, &format!("{language}-report-setup.png"));
+        h.state_mut().open_settings(Section::Text);
+        h.run_steps(6);
+        crate::common::save_shot(&h, &deltas, &format!("{language}-settings-text.png"));
+        for key in ["plc.ai.channels", "power.warn_level"] {
+            crate::common::open_setting(&mut h, key);
+            crate::common::save_shot(&h, &deltas, &format!("{language}-{key}.png"));
+        }
     }
 }

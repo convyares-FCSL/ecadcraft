@@ -492,7 +492,7 @@ fn assign_never_slashes_on_a_panel_layout_page() {
 }
 
 /// With no cable type in the project, a cable's Properties says where one is made, and the link opens
-/// Settings ▸ Standards on the cable types.
+/// Settings ▸ Wires and cables, on the cable types.
 #[test]
 fn no_cable_type_yet_links_to_where_one_is_made() {
     let mut h = harness(Deltas::default());
@@ -503,12 +503,13 @@ fn no_cable_type_yet_links_to_where_one_is_made() {
     let i = h.state().dialogs.reports.as_ref().unwrap().cables.ids.iter().position(|c| *c == k).unwrap();
     h.state_mut().dialogs.reports.as_mut().unwrap().cables.table.selection.set([i]);
     h.run_steps(6);
-    let link = "No cable types yet: make one in Settings ▸ Standards ▸ Cable types";
+    let link = "No cable types yet: make one in Settings ▸ Wires and cables ▸ Cable types";
     h.get_by_label(link).click();
     h.run_steps(4);
     assert!(h.state().shell.settings_open, "Settings opens");
-    assert_eq!(h.state().settings.section, ecad_app::settings::Section::Standards);
-    assert!(h.query_by_id("ecad.standards.catalogue.cable").is_some(), "on the cable types");
+    assert_eq!(h.state().settings.section, ecad_app::settings::Section::Wires);
+    let v = &h.state().settings.standards;
+    assert_eq!(v.cats[v.catalogue].0.catalogue.catalogue, ecad_model::StyleCatalogue::Cable, "on the cable types");
 }
 
 /// The cable picked stays picked when its new tag, or another cable's deletion, moves the rows.

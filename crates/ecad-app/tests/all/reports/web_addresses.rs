@@ -73,8 +73,8 @@ fn a_parts_addresses_are_typed_and_opened_by_a_click() {
     assert_eq!(opened(), [LINK]);
     // The project's own strip parts have them in Settings.
     run(&mut h, "strippart", json!({"project": true, "item": "end_stop", "datasheet": SHEET}));
-    h.state_mut().open_settings(ecad_app::settings::Section::Terminals);
-    h.run_steps(6);
+    crate::common::open_own(&mut h, ecad_app::settings::lines::Own::StripParts);
+    click(&mut h, "ecad.strip_defaults.row.end_stop");
     click(&mut h, "ecad.strip_defaults.part.end_stop.datasheet.open");
     let _ = take(&h, &deltas, "strip-web-addresses.png");
     assert_eq!(opened(), [SHEET]);
@@ -101,7 +101,7 @@ fn the_lists_show_the_addresses_once_their_columns_are_ticked() {
     // The BOM's columns are the project's.
     h.state_mut().panel_action(ecad_app::pages::project_panel::Action::Reports);
     h.run_steps(4);
-    let headers = |h: &H| h.state().dialogs.reports.as_ref().unwrap().shown_table().headers;
+    let headers = |h: &H| h.state().dialogs.reports.as_ref().unwrap().table().headers.clone();
     assert!(!headers(&h).contains(&"Datasheet"));
     h.get_by_id(ecad_app::reports::panel::COLUMNS).click();
     h.run_steps(3);

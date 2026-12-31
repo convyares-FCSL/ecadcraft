@@ -422,22 +422,28 @@ fn the_demo_labels_and_the_checks_tab_go_to_a_row() {
     h.run_steps(3);
     save(&h, &deltas, "022-labels.png");
 
-    // Project settings popout, Wires: colours code3, label height 1.5 to 3;
-    // one transaction, labels follow, `u` takes both back.
+    // Settings ▸ Text and tags: the wire labels' height 1.5 to 3; then Wires and cables: colours code3. One transaction each,
+    // the labels follow, and `u` takes each back.
+    let before = crate::canvas::mouse::head(&mut h);
+    crate::pages::project_panel::project_settings(&mut h, ecad_app::settings::Section::Text);
+    let d = h.state_mut().dialogs.project_props.as_mut().unwrap();
+    let row = d.text.as_mut().unwrap().rows.iter_mut().find(|r| r.kind == ecad_model::look::TextKind::WireLabel).unwrap();
+    assert_eq!(row.height, "1.5");
+    row.height = "3".into();
+    h.run_steps(2);
+    assert_eq!(crate::canvas::mouse::head(&mut h), before + 1, "one transaction");
     crate::pages::project_panel::project_settings(&mut h, ecad_app::settings::Section::Wires);
     {
         let d = h.state_mut().dialogs.project_props.as_mut().unwrap();
-        assert_eq!((d.colour_style, d.label_height.as_str()), (ecad_model::geometry::colour::ColourWords::Code2, "1.5"));
-        d.label_height = "3".into();
+        assert_eq!(d.colour_style, ecad_model::geometry::colour::ColourWords::Code2);
     }
     h.run_steps(2);
     // The settings scroll since the Text section was added; bring the row into view.
     h.get_by_id("ecad.projectsettings.colours.code3").scroll_to_me();
     h.run_steps(3);
+    let before = crate::canvas::mouse::head(&mut h);
     click(&mut h, "ecad.projectsettings.colours.code3");
     save(&h, &deltas, "022-wire-settings.png");
-    let before = crate::canvas::mouse::head(&mut h);
-    click(&mut h, "ecad.projectprops.ok");
     assert_eq!(crate::canvas::mouse::head(&mut h), before + 1, "one transaction");
     let d = doc(&mut h);
     assert_eq!(d.settings().wiring.colour_style(), ecad_model::geometry::colour::ColourWords::Code3);
@@ -446,24 +452,22 @@ fn the_demo_labels_and_the_checks_tab_go_to_a_row() {
     let labels = ecad_engine::wires::draw::labels_on_page(&d, p3);
     assert!(labels.iter().any(|l| l.text == "24V-04  0.5  BLU") && labels.iter().all(|l| (l.height - 3.0).abs() < 1e-9));
     ok(&mut h, "u");
+    ok(&mut h, "u");
     let d = doc(&mut h);
     assert_eq!(d.settings().wiring.colour_style(), ecad_model::geometry::colour::ColourWords::Code2);
+    assert!(d.settings().wiring.label_height.is_none_or(|x| (x - 1.5).abs() < 1e-9));
 
-    // The label rule rows by element name; Every wire and 10 mm run one
-    // `wiresettings` line.
-    crate::pages::project_panel::project_settings(&mut h, ecad_app::settings::Section::Wires);
+    // The label rule rows by element name; Every wire and 10 mm are one step each.
+    crate::common::open_own(&mut h, ecad_app::settings::lines::Own::LabelRule);
     h.get_by_id("ecad.projectsettings.label_rule.each").scroll_to_me();
     h.run_steps(3);
     assert!(h.query_by_id("ecad.projectsettings.label_rule.net").is_some());
+    let before = crate::canvas::mouse::head(&mut h);
     click(&mut h, "ecad.projectsettings.label_rule.each");
     h.state_mut().dialogs.project_props.as_mut().unwrap().labels.as_mut().unwrap().min_length = "10".into();
     h.run_steps(2);
     assert!(h.query_by_id("ecad.projectsettings.label_min_length").is_some());
-    let line = h.state().dialogs.project_props.as_ref().unwrap().line().unwrap().unwrap();
-    assert_eq!(line, r#"wiresettings {"label_min_length":10.0,"label_rule":"each"}"#);
-    let before = crate::canvas::mouse::head(&mut h);
-    click(&mut h, "ecad.projectprops.ok");
-    assert_eq!(crate::canvas::mouse::head(&mut h), before + 1, "one transaction");
+    assert_eq!(crate::canvas::mouse::head(&mut h), before + 2, "a step each");
     let d = doc(&mut h);
     assert_eq!(d.settings().wiring.label_rule, Some(ecad_model::connectivity::wiring::LabelRule::Each));
     assert!(d.settings().wiring.label_min_length.is_some_and(|x| (x - 10.0).abs() < 1e-9));

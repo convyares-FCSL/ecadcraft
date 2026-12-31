@@ -88,6 +88,10 @@ pub fn text_entity_with(value: &str, at: Pt, height: f64, halign: EHAlign, valig
 /// The tag the next new device of symbol `s` would get in project `p`, without using it up (for
 /// prompts and pick lists).
 pub fn next_tag_preview(p: &crate::project::Project, s: &Starter) -> Option<String> {
-    let doc = p.ledger.document();
-    p.indexes.tag_high.peek_auto(doc, &prefix_for(doc, s)).ok()
+    next_tag_of_letter(p, &prefix_for(p.ledger.document(), s))
+}
+
+/// The tag the next new device of the tag letter `letter` would get in project `p`, without using it up.
+pub fn next_tag_of_letter(p: &crate::project::Project, letter: &str) -> Option<String> {
+    p.indexes.tag_high.peek_auto(p.ledger.document(), letter).ok()
 }

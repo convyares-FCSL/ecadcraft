@@ -188,6 +188,9 @@ pub struct TerminalBlock {
     /// Its levels' own labels, over the derived ones, by level.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub levels: BTreeMap<u8, LevelLabel>,
+    /// Its values of a terminal block's user fields; left out while it has none.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub user: crate::objects::user::UserValues,
 }
 
 impl TerminalBlock {
@@ -202,6 +205,7 @@ impl TerminalBlock {
             part: None,
             numbering: None,
             levels: BTreeMap::new(),
+            user: BTreeMap::new(),
         }
     }
 
@@ -214,7 +218,7 @@ impl TerminalBlock {
     }
 
     /// Take over what `other` has and it has not: a marker, a new sheet, its own part and numbering, a fuse's rating (when
-    /// it is a fuse) and its levels' own labels. For two blocks that become one.
+    /// it is a fuse), its levels' own labels and its user fields. For two blocks that become one.
     pub fn take(&mut self, other: &TerminalBlock) {
         self.marker |= other.marker;
         self.new_sheet |= other.new_sheet;
@@ -229,6 +233,9 @@ impl TerminalBlock {
         }
         for (n, t) in &other.levels {
             self.levels.entry(*n).or_insert_with(|| t.clone());
+        }
+        for (n, v) in &other.user {
+            self.user.entry(*n).or_insert_with(|| v.clone());
         }
     }
 
@@ -576,6 +583,14 @@ impl TerminalStrip {
     /// Its terminal blocks, in rail order.
     pub fn blocks(&self) -> impl DoubleEndedIterator<Item = (StripItemId, &TerminalBlock)> {
         self.items.iter().filter_map(|i| Some((i.id, i.as_block()?)))
+    }
+
+    /// Each terminal block, to change.
+    pub fn blocks_mut(&mut self) -> impl Iterator<Item = &mut TerminalBlock> {
+        self.items.iter_mut().filter_map(|i| match &mut i.kind {
+            StripItemKind::TerminalBlock(b) => Some(b),
+            StripItemKind::Accessory(_) => None,
+        })
     }
 
     /// The terminal block labelled `position`.

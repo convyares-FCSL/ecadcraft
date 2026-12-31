@@ -1,4 +1,4 @@
-//! Project ▸ Reports: the workspace's right panel for the selected report row.
+//! Devices ▸ Parts list and Purchase list: the right panel for the row picked.
 
 use ecad_text_macros::tr;
 use ecad_widgets::prim::Tone;
@@ -6,9 +6,9 @@ use ecad_widgets::prim::Tone;
 use crate::shell::app::App;
 use crate::workspace::detail::*;
 
-pub(crate) fn report(t: &App, k: usize) -> Option<Detail> {
+pub(crate) fn report(t: &App) -> Option<Detail> {
     // The row picked in the Parts list or the Purchase list: its checks are those its Checks column marks.
-    let list = t.dialogs.reports.as_ref().filter(|r| r.preview && r.tab == crate::reports::panel::Tab::Bom).map(|r| &r.list.parts);
+    let list = t.dialogs.reports.as_ref().filter(|r| r.parts_shown).map(|r| &r.list.parts);
     let picked = list.and_then(|l| Some((l, first(&l.table)?)));
     let about = picked.map(|(l, at)| crate::checks::column::Checked::about(&l.source, at)).unwrap_or_default();
     // A row that is one loose item shows that item, its part typed there as a device's is.
@@ -36,10 +36,9 @@ pub(crate) fn report(t: &App, k: usize) -> Option<Detail> {
             ..Detail::default()
         });
     }
-    let rep = crate::reports::list::REPORTS.get(k)?;
     let r = t.dialogs.reports.as_ref()?;
     // Counted when the copy is taken, not each frame.
-    let flagged = if rep.tab == Some(r.tab) { r.flagged } else { 0 };
+    let flagged = r.flagged;
     let says = if flagged > 0 {
         vec![(tr!("reports.detail.flagged_marked", flagged = tr!("reports.detail.n_cell", n = flagged as u64)), Tone::Warning)]
     } else {
@@ -52,10 +51,10 @@ pub(crate) fn report(t: &App, k: usize) -> Option<Detail> {
         group: false,
         title: if let Some(name) = row {
             name
-        } else if r.tab == crate::reports::panel::Tab::Bom && r.list.parts.purchase {
+        } else if r.list.parts.purchase {
             tr!("reports.list.purchase_list").to_string()
         } else {
-            crate::text::label(rep.name).to_string()
+            tr!("reports.list.parts_list").to_string()
         },
         provisional: false,
         subtitle: tr!("reports.detail.report_generated_on_demand").into(),
@@ -69,7 +68,7 @@ pub(crate) fn report(t: &App, k: usize) -> Option<Detail> {
         sections: vec![Section {
             title: tr!("reports.detail.contents"),
             props: vec![
-                read(tr!("reports.detail.reads"), crate::text::label(rep.reads)),
+                read(tr!("reports.detail.reads"), tr!("reports.list.devices_part_sets")),
                 read(tr!("reports.detail.group_by"), by),
                 read(tr!("reports.to_page.sort"), sorted),
             ],

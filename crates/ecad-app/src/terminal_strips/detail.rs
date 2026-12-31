@@ -12,7 +12,7 @@ use ecad_electrical::terminal_strips::terminal_blocks as tt;
 use ecad_model::DeviceId;
 use ecad_text_macros::tr;
 
-use super::plan::{BlockKey, PlanRow, TerminalStripPlanSource, level_word, number_line, own_label, type_line};
+use super::plan::{BlockKey, PlanRow, TerminalStripPlanSource, level_word, number_line, own_label, type_line, user_line};
 use crate::commands::ribbon::TerminalsRun;
 use crate::shell::app::App;
 use crate::workspace::detail::*;
@@ -40,7 +40,7 @@ fn level_choices(n: u32, run: TerminalsRun) -> &'static [(&'static str, &'static
 
 /// The line that sets `key` of the terminals `at` of strip `strip`, on level `level`, to `value`.
 pub(crate) fn line(strip: DeviceId, at: &[String], level: u32, key: &str, value: &str) -> String {
-    let params = |edit| StrippositionParams { strip, edit, at: Some(WordsParam::List(at.to_vec())), to: None, level: None, ty: None };
+    let params = |edit| StrippositionParams { strip, edit, at: Some(WordsParam::List(at.to_vec())), to: None, level: None, ty: None, user: None };
     let of = |p: StrippositionParams| ecad_engine::commands::line::<Stripposition>(&p).ok();
     let first = at.first().cloned().unwrap_or_default();
     let line = match key {
@@ -56,6 +56,7 @@ pub(crate) fn line(strip: DeviceId, at: &[String], level: u32, key: &str, value:
             ..TerminalblocklabelParams::default()
         })
         .ok(),
+        _ if key.starts_with(ecad_electrical::user_fields::PREFIX) => user_line(strip, at.to_vec(), key, value),
         _ => return FieldOn::Device(strip).line(&format!("{}{first}", ecad_model::objects::devices::RATING_OF_PREFIX), value),
     };
     line.unwrap_or_default()

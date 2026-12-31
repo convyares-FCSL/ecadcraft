@@ -162,7 +162,7 @@ rule changes, change it here, in the same commit as the change of practice.
   steps, examples, expected results or limitations. Other READMEs link to the guides rather than repeat
   them. A test that follows a guide cites its file and heading, never a section number: the headless
   tests `the_quick_start_runs_headless` and `the_quick_start_debugger_example_runs_headless` follow
-  `docs/user/quick-start.md` and "Make a device from a drawing" in `docs/user/devices.md`.
+  `docs/user/quick-start.md` and "Make a device from a drawing, typed" in `docs/user/scripts.md`.
 
 ## Branches and releases
 

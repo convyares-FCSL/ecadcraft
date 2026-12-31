@@ -63,7 +63,7 @@ pub use ecad_model::objects::report::RollUp;
 /// The full designation a row at `location` is listed under when locations are rolled up to `level`.
 pub fn place(level: RollUp, location: &str) -> &str {
     let Some(level) = level.level() else { return location };
-    let levels = crate::locations::designations::levels(location);
+    let levels = crate::locations::aspects::levels(location);
     levels.get(level - 1).copied().unwrap_or(location)
 }
 
@@ -76,5 +76,5 @@ pub(crate) static WIRES: Entry = entry("bom.wires", "Wires on the BOM", Kind::Ch
 /// The heading of what to buy, beside Qty (an English key).
 pub const ORDER_QTY: &str = "Order qty";
 
-/// The BOM entries, in Standards order.
+/// The BOM entries, in the order of the full list.
 pub(crate) static ENTRIES: &[&Entry] = &[&LINES, &ITEM_UNIT, &SAW_CUT, &CABLES, &WIRES];

@@ -53,6 +53,11 @@ impl Project {
         shown(doc, pages).into_iter().filter_map(|hash| Some((hash.0, self.image_bytes(&hash)?))).collect()
     }
 
+    /// The files of `images`, those that are not lost.
+    pub(crate) fn pictures_of<'a>(&self, images: impl Iterator<Item = &'a Image>) -> PictureFiles {
+        images.filter_map(|i| Some((i.hash.0, self.image_bytes(&i.hash)?))).collect()
+    }
+
     /// Image `hash` for showing it; `None` when it is lost.
     pub(crate) fn image_bytes(&self, hash: &AssetHash) -> Option<Arc<[u8]>> {
         let held = &self.storage.images;

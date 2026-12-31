@@ -13,3 +13,5 @@ pub(crate) mod recovery;
 mod samples;
 mod save_as;
 pub(crate) mod saving;
+mod template;
+mod template_fields;

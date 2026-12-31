@@ -14,6 +14,8 @@ use ecad_app::shell::home::{self, View};
 use ecad_app::shell::host::Host;
 use ecad_app::shell::state::Recent;
 use ecad_engine::cables::views::Settings;
+use ecad_file::binding::Binding;
+use ecad_store::dev::drive::{Drive, Held};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use serde_json::json;
@@ -279,6 +281,164 @@ fn child_work_is_put_back() {
     assert!(h.query_by_id(home::PUT_BACK).is_none(), "it is in the file");
 }
 
+/// The demo with a project number, a customer and one revision issued, closed.
+fn issued(h: &mut H, path: &Path) {
+    open(h, path);
+    h.state_mut().cad.run("projectprops", json!({"project_number": "P-1042", "customer": "Example Ltd"})).unwrap();
+    h.state_mut().cad.run("revision", json!({"description": "First issue", "drawn": "AB"})).unwrap();
+    h.state_mut().cad.run("issuerevision", json!({"provisional": "issue"})).unwrap();
+    h.run_steps(3);
+    close(h);
+}
+
+/// Open the menu of the row of `path`, as a right-click does, and choose `item`.
+fn choose(h: &mut H, path: &Path, item: &str) {
+    h.get_by_id(&format!("{}{}", home::ROW, path.display())).click_secondary();
+    h.run_steps(3);
+    press(h, &format!("{}{item}", home::MENU));
+}
+
+#[test]
+fn a_project_on_home_says_its_number_its_customer_and_its_latest_revision() {
+    in_child("child_what_a_row_says");
+}
+
+#[test]
+#[ignore = "run by a_project_on_home_says_its_number_its_customer_and_its_latest_revision in a child process"]
+fn child_what_a_row_says() {
+    let Some((dir, mut h)) = start("ecad-home-says") else { return };
+    let (a, b) = (project(&dir, "Panel A"), project(&dir, "Panel B"));
+    issued(&mut h, &a);
+    open(&mut h, &b);
+    close(&mut h);
+    let rev = entry(&h, &a).revision.expect("it was open here");
+    assert!(!rev.is_empty());
+    // The files are away: what Home says comes from the list alone.
+    for p in [&a, &b] {
+        std::fs::remove_file(p).unwrap();
+    }
+    let views = h.state().shell.views.to_stored();
+    drop(h);
+    let mut h = app();
+    h.state_mut().shell.load(None, Some(&views));
+    settled(&mut h);
+    let said = row(&h, &a);
+    for word in ["P-1042", "Example Ltd", &format!("Rev {rev}")] {
+        assert!(said.contains(word), "{word}: {said}");
+    }
+    assert!(row(&h, &b).contains("no revision"), "{}", row(&h, &b));
+    h.state_mut().shell.home.search = "p-1042".into();
+    h.run_steps(3);
+    assert!(h.query_by_id(&format!("{}{}", home::ROW, a.display())).is_some(), "found by its number");
+    assert!(h.query_by_id(&format!("{}{}", home::ROW, b.display())).is_none());
+}
+
+#[test]
+fn a_project_is_renamed_on_home_and_its_properties_open_from_there() {
+    in_child("child_rename_and_properties");
+}
+
+#[test]
+#[ignore = "run by a_project_is_renamed_on_home_and_its_properties_open_from_there in a child process"]
+fn child_rename_and_properties() {
+    let Some((dir, mut h)) = start("ecad-home-rename") else { return };
+    let (a, b) = (project(&dir, "Panel A"), project(&dir, "Panel B"));
+    let c = dir.path().join("mine").join("Pump 1.2.ecadproj");
+    for p in [&a, &b] {
+        open(&mut h, p);
+        close(&mut h);
+    }
+    press(&mut h, &format!("{}{}", home::STAR, a.display()));
+    settled(&mut h);
+    let rename = |h: &mut H, to: &str| {
+        let field = h.get_by_id(home::RENAME_NAME);
+        field.focus();
+        h.run_steps(2);
+        h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+        h.run_steps(2);
+        h.get_by_id(home::RENAME_NAME).type_text(to);
+        h.run_steps(2);
+        press(h, home::RENAME_DO);
+    };
+    // A name that is taken is refused where it was typed, and nothing changes.
+    let before = std::fs::read(&b).unwrap();
+    choose(&mut h, &a, home::RENAME);
+    rename(&mut h, "Panel B");
+    assert!(h.query_by_label_contains("already has a project called Panel B").is_some());
+    assert!(a.is_file() && std::fs::read(&b).unwrap() == before);
+    // Another one goes with the file, its star and its picture.
+    rename(&mut h, "Pump 1.2");
+    settled(&mut h);
+    assert!(c.is_file() && !a.exists());
+    let e = entry(&h, &c);
+    assert!(e.star && e.name == "Pump 1.2" && h.state().shell.views.recent.len() == 2, "{e:?}");
+    assert_eq!(pictures(&dir).len(), 2);
+
+    // The open one is closed for it, with all its work, and opens again.
+    open(&mut h, &c);
+    wire(&mut h, 200.0).unwrap();
+    let was = doc(&mut h);
+    h.state_mut().set_home(true);
+    h.run_steps(3);
+    press(&mut h, home::RENAME);
+    rename(&mut h, "Panel A");
+    let end = std::time::Instant::now() + LONG;
+    while !(h.state().project_open() && a.is_file()) {
+        assert!(std::time::Instant::now() < end, "{:?}", h.state().notice());
+        std::thread::sleep(Duration::from_millis(10));
+        h.run_steps(1);
+    }
+    h.run_steps(4);
+    assert!(!c.exists() && doc(&mut h) == was);
+    assert_eq!(h.state_mut().status().unwrap().name, "Panel A");
+    close(&mut h);
+    settled(&mut h);
+    assert_eq!(h.state().shell.views.recent.len(), 2);
+
+    choose(&mut h, &b, home::PROPERTIES);
+    h.state_mut().wait_opened(LONG);
+    h.run_steps(4);
+    assert_eq!(h.state_mut().status().unwrap().name, "Panel B");
+    assert!(h.state().shell.settings_open && h.state().settings.section == Section::Project);
+}
+
+#[test]
+fn tidying_the_list_takes_off_the_projects_whose_files_are_gone_and_no_others() {
+    in_child("child_tidy");
+}
+
+#[test]
+#[ignore = "run by tidying_the_list_takes_off_the_projects_whose_files_are_gone_and_no_others in a child process"]
+fn child_tidy() {
+    use ecad_app::shell::sure;
+    let Some((dir, mut h)) = start("ecad-home-tidy") else { return };
+    let (a, b) = (project(&dir, "Panel A"), project(&dir, "Panel B"));
+    for p in [&a, &b] {
+        open(&mut h, p);
+        close(&mut h);
+    }
+    settled(&mut h);
+    press(&mut h, home::TIDY);
+    settled(&mut h);
+    assert!(h.state().notice().unwrap_or_default().contains("stays as it is"), "nothing is gone");
+    h.state_mut().dismiss_notice();
+    h.run_steps(2);
+
+    std::fs::remove_file(&a).unwrap();
+    press(&mut h, home::TIDY);
+    settled(&mut h);
+    assert!(h.query_by_label_contains("goes off the list, since its file is not there: Panel A").is_some());
+    press(&mut h, sure::NO);
+    assert_eq!(h.state().shell.views.recent.len(), 2);
+    press(&mut h, home::TIDY);
+    settled(&mut h);
+    press(&mut h, sure::YES);
+    settled(&mut h);
+    let left: Vec<PathBuf> = h.state().shell.views.recent.iter().map(|r| r.path.clone().into()).collect();
+    assert!(left.len() == 1 && left[0] == b, "{left:?}");
+    assert!(b.is_file() && pictures(&dir).len() == 1);
+}
+
 /// A folder of samples with the demo project in it.
 fn samples(dir: &tempfile::TempDir) -> (PathBuf, PathBuf) {
     let folder = dir.path().join("samples");
@@ -326,7 +486,7 @@ fn child_samples() {
     assert!(wire(&mut h, 200.0).unwrap_err().contains("This is a sample"));
     h.state_mut().step_page(true);
     h.run_steps(3);
-    h.state_mut().open_settings(Section::Projects);
+    h.state_mut().open_settings(Section::Folders);
     h.run_steps(3);
     h.state_mut().shell.settings_open = false;
     h.run_steps(3);
@@ -368,6 +528,285 @@ fn child_samples() {
     assert!(std::fs::read(&path).unwrap() == before, "byte for byte");
 }
 
+/// The steps of `docs/user/projects.md`, "Use as template": from Home, from the File menu, and what New project says and asks.
+#[test]
+fn a_project_is_used_as_template_from_home_and_from_the_file_menu() {
+    in_child("child_use_as_template");
+}
+
+#[test]
+#[ignore = "run by a_project_is_used_as_template_from_home_and_from_the_file_menu in a child process"]
+fn child_use_as_template() {
+    let Some((dir, mut h)) = start("ecad-home-template") else { return };
+    let path = project(&dir, "Old job");
+    open(&mut h, &path);
+    let details = json!({"title": "Old title", "project_number": "P-1", "customer": "Old customer", "company": "Our company"});
+    h.state_mut().cad.run("projectprops", details).unwrap();
+    let (old, old_id) = (doc(&mut h), id(&mut h));
+    close(&mut h);
+    settled(&mut h);
+    let before = std::fs::read(&path).unwrap();
+
+    // On its card, and in the menu of its row: New project asks, with nothing of the old job in it.
+    let nothing = home::NewFacts::default();
+    press(&mut h, home::TEMPLATE);
+    let draft = h.state().shell.home.new.clone().unwrap();
+    assert_eq!((draft.name.as_str(), &draft.start, &draft.facts), ("", &home::StartFrom::Template(path.display().to_string()), &nothing));
+    h.state_mut().shell.home.new = None;
+    h.run_steps(2);
+    choose(&mut h, &path, home::TEMPLATE);
+    assert!(h.query_by_label_contains("Kept: pages").is_some() && h.query_by_label_contains("Starts empty: title").is_some());
+    assert!(h.query_by_id(home::NEW_STANDARD).is_none(), "the template has its standard with it");
+    press(&mut h, "Create");
+    assert!(h.state().shell.home.new.is_some() && !h.state().project_open(), "it has no name yet");
+    let d = h.state_mut().shell.home.new.as_mut().unwrap();
+    d.name = "New job".into();
+    d.facts.customer = "New customer".into();
+    h.run_steps(3);
+    press(&mut h, "Create");
+    h.run_steps(4);
+    assert!(h.state().notice().is_none(), "{:?}", h.state().notice());
+    let made = doc(&mut h);
+    let info = &made.project().info;
+    assert_eq!((info.title.is_none(), info.project_number.is_none()), (true, true));
+    assert_eq!((info.customer.as_deref(), info.company.as_deref()), (Some("New customer"), Some("Our company")));
+    assert_eq!((made.devices(), made.wires(), made.page_order()), (old.devices(), old.wires(), old.page_order()));
+    assert_ne!(id(&mut h), old_id);
+    assert!(std::fs::read(&path).unwrap() == before, "the old project is only read");
+
+    // From the project open, whose last change is not in its file yet.
+    wire(&mut h, 200.0).unwrap();
+    let last = doc(&mut h);
+    press(&mut h, ecad_app::shell::title_bar::FILE_MENU);
+    press(&mut h, "Use as template");
+    let mine = dir.path().join("mine");
+    assert_eq!(h.state().shell.home.new.as_ref().unwrap().start, home::StartFrom::Template(mine.join("New job.ecadproj").display().to_string()));
+    h.state_mut().shell.home.new.as_mut().unwrap().name = "Third job".into();
+    let open_id = id(&mut h);
+    h.state_mut().create_new_project();
+    until_another_is_open(&mut h, &open_id);
+    assert!(h.state().notice().is_none(), "{:?}", h.state().notice());
+    assert_eq!(doc(&mut h).wires(), last.wires());
+    assert!(doc(&mut h).project().info.customer.is_none());
+    close(&mut h);
+    assert_eq!(names(&mine), ["New job.ecadproj", "Old job.ecadproj", "Third job.ecadproj"]);
+}
+
+/// The background pool with every thread taken until this is dropped: what is asked of it waits.
+struct Busy(Vec<std::sync::mpsc::Sender<()>>, ecad_engine::background::Jobs<()>);
+
+impl Busy {
+    fn all() -> Self {
+        let mut held = Self(Vec::new(), ecad_engine::background::Jobs::default());
+        let (begun, begins) = std::sync::mpsc::channel();
+        let threads = std::thread::available_parallelism().map_or(1, std::num::NonZero::get).saturating_sub(1).max(1);
+        for head in 0..threads as u64 {
+            let (go, wait) = std::sync::mpsc::channel::<()>();
+            let begun = begun.clone();
+            held.0.push(go);
+            held.1.spawn(ecad_engine::background::At { project: ecad_model::ProjectId(0), head }, move || {
+                let _ = begun.send(());
+                let _ = wait.recv();
+            });
+        }
+        (0..threads).for_each(|_| begins.recv_timeout(LONG).unwrap());
+        held
+    }
+}
+
+/// `docs/user/projects.md`, "Use as template": of the project that is open, whose last change is still being written. That project stays
+/// the open one, under its own name and in its own file, until all of it is written; only then the new one is made, from all of it.
+#[test]
+fn a_template_that_is_still_being_written_is_waited_for() {
+    in_child("child_template_still_being_written");
+}
+
+#[test]
+#[ignore = "run by a_template_that_is_still_being_written_is_waited_for in a child process"]
+fn child_template_still_being_written() {
+    let Some((dir, mut h)) = start("ecad-home-held") else { return };
+    let mine = dir.path().join("mine");
+    let drive = Drive::at(&mine);
+    let in_file = |path: &Path| {
+        let file = Binding::open_read_only(&path.display().to_string(), 1, "test").unwrap();
+        (file.project.hex(), file.ledger.document().project().info.customer.clone(), file.ledger.document().routes().len())
+    };
+    for (inline, name) in [(true, "Waited for"), (false, "Beside the window")] {
+        h.state_mut().builds_inline = inline;
+        let path = project(&dir, &format!("Old for {name}"));
+        let new = mine.join(format!("{name}.ecadproj"));
+        open(&mut h, &path);
+        h.state_mut().cad.run("projectprops", json!({"customer": "Old customer"})).unwrap();
+        h.state_mut().write_rest().unwrap();
+        let old_id = id(&mut h);
+
+        let hold = drive.hold(Held::DatabaseFlushes);
+        wire(&mut h, 200.0).unwrap();
+        press(&mut h, ecad_app::shell::title_bar::FILE_MENU);
+        press(&mut h, "Use as template");
+        h.state_mut().shell.home.new.as_mut().unwrap().name = name.into();
+        h.state_mut().create_new_project();
+        h.run_steps(20);
+        // However many frames pass, what is open is the old project, with its customer.
+        assert_eq!(id(&mut h), old_id, "{name}");
+        assert_eq!(h.state_mut().status().unwrap().file.path.map(PathBuf::from), Some(path.clone()));
+        assert_eq!(doc(&mut h).project().info.customer.as_deref(), Some("Old customer"));
+        assert!(!new.exists() && h.state().notice().is_none(), "{:?}", h.state().notice());
+        // Drawn while it waits.
+        wire(&mut h, 210.0).unwrap();
+        let last = doc(&mut h);
+        drop(hold);
+
+        let made = until_another_is_open(&mut h, &old_id);
+        assert_eq!((made.project().info.customer.as_ref(), made.wires()), (None, last.wires()), "{name}");
+        let new_id = id(&mut h);
+        h.state_mut().write_rest().unwrap();
+        assert_eq!(h.state_mut().status().unwrap().file.path.map(PathBuf::from), Some(new.clone()));
+        close(&mut h);
+        assert_eq!(in_file(&new), (new_id, None, last.routes().len()), "{name}");
+        assert_eq!(
+            in_file(&path),
+            (old_id, Some(ecad_model::naming::text::Text::<200>::new("Old customer").unwrap()), last.routes().len()),
+            "{name}"
+        );
+        let says = |path: &Path| std::fs::read(path).unwrap().windows(12).any(|w| w == b"Old customer");
+        assert_eq!((says(&path), says(&new)), (true, false), "{name}: nothing of the customer is left in the new file");
+    }
+}
+
+/// The project open once it is another than `id`: the one before closes first, which waits for its file.
+fn until_another_is_open(h: &mut H, old: &str) -> ecad_model::Document {
+    let end = std::time::Instant::now() + LONG;
+    while !h.state().project_open() || id(h) == old {
+        assert!(std::time::Instant::now() < end && h.state().notice().is_none(), "{:?}", h.state().notice());
+        std::thread::sleep(Duration::from_millis(5));
+        h.run_steps(1);
+    }
+    h.run_steps(4);
+    doc(h)
+}
+
+/// `docs/user/projects.md`, "Use as template": a project is made beside the window, which says what it does and lets you stop it; stopped
+/// or not made, what was typed in New project is still there.
+#[test]
+fn a_project_is_made_from_a_template_beside_the_window() {
+    in_child("child_made_beside_the_window");
+}
+
+#[test]
+#[ignore = "run by a_project_is_made_from_a_template_beside_the_window in a child process"]
+fn child_made_beside_the_window() {
+    use ecad_app::shell::making;
+    let Some((dir, h)) = start("ecad-home-making") else { return };
+    drop(h);
+    let (mut h, deltas) = window(1920.0, 1080.0);
+    h.state_mut().builds_inline = false;
+    let old = project(&dir, "Old job");
+    let bad = dir.path().join("mine").join("Bad job.ecadproj");
+    std::fs::write(&bad, b"not a project").unwrap();
+    let mine = dir.path().join("mine");
+    let ask = |h: &mut H, from: &Path| {
+        h.state_mut().ask_new_project();
+        let d = h.state_mut().shell.home.new.as_mut().unwrap();
+        d.name = "New job".into();
+        d.start = home::StartFrom::Template(from.display().to_string());
+        d.facts.customer = "New customer".into();
+        h.run_steps(3);
+    };
+    let still_there = |h: &H| {
+        let d = h.state().shell.home.new.as_ref().expect("New project is open again");
+        assert_eq!((d.name.as_str(), d.facts.customer.as_str()), ("New job", "New customer"));
+        assert!(!h.state().project_open());
+    };
+
+    // Stopped: nothing comes of it, also once the other project was read.
+    ask(&mut h, &old);
+    let held = Busy::all();
+    press(&mut h, "Create");
+    h.run_steps(3);
+    assert!(h.query_all_by_label_contains("1 of 3: reading Old job").count() > 0 && !h.state().project_open());
+    take(&mut h, &deltas, "making");
+    press(&mut h, making::CANCEL);
+    still_there(&h);
+    drop(held);
+    std::thread::sleep(Duration::from_millis(300));
+    h.run_steps(4);
+    still_there(&h);
+    assert_eq!(names(&mine), ["Bad job.ecadproj", "Old job.ecadproj"]);
+
+    // Asked again as it stands, it is made, and its file after it.
+    press(&mut h, "Create");
+    let end = std::time::Instant::now() + LONG;
+    while !(h.state().project_open() && mine.join("New job.ecadproj").exists() && h.query_by_id("ecad.saving.cancel").is_none()) {
+        assert!(std::time::Instant::now() < end && h.state().notice().is_none(), "{:?}", h.state().notice());
+        std::thread::sleep(Duration::from_millis(5));
+        h.run_steps(1);
+    }
+    let made = doc(&mut h);
+    assert_eq!(made.project().info.customer.as_deref(), Some("New customer"));
+    assert!(made.devices().len() > 3 && h.state().shell.home.new.is_none());
+    h.state_mut().write_rest().unwrap();
+    assert_eq!(h.state_mut().status().unwrap().file.path.map(PathBuf::from), Some(mine.join("New job.ecadproj")));
+    close(&mut h);
+
+    // One that cannot be read, beside the window and waited for.
+    for inline in [false, true] {
+        h.state_mut().builds_inline = inline;
+        ask(&mut h, &bad);
+        press(&mut h, "Create");
+        let end = std::time::Instant::now() + LONG;
+        while h.state().notice().is_none() {
+            assert!(std::time::Instant::now() < end && !h.state().project_open());
+            std::thread::sleep(Duration::from_millis(5));
+            h.run_steps(1);
+        }
+        h.run_steps(2);
+        still_there(&h);
+        if !inline {
+            take(&mut h, &deltas, "not-made");
+        }
+        press(&mut h, "OK");
+        still_there(&h);
+        h.state_mut().shell.home.new = None;
+        h.run_steps(2);
+    }
+    assert_eq!(names(&mine), ["Bad job.ecadproj", "New job.ecadproj", "Old job.ecadproj"]);
+}
+
+/// New project offers an empty project, each sample and a project of one's own; Create waits until that one is chosen.
+#[test]
+fn new_project_offers_what_to_start_from() {
+    in_child("child_what_to_start_from");
+}
+
+#[test]
+#[ignore = "run by new_project_offers_what_to_start_from in a child process"]
+fn child_what_to_start_from() {
+    let Some((dir, mut h)) = start("ecad-home-start") else { return };
+    let path = project(&dir, "Old job");
+    h.state_mut().files.samples = Some(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../samples"));
+    // The list is read when Home is shown again.
+    h.state_mut().new_project().unwrap();
+    h.run_steps(3);
+    close(&mut h);
+    h.state_mut().ask_new_project();
+    h.run_steps(3);
+    assert!(h.query_by_label_contains("Kept: pages").is_none(), "an empty project has nothing to keep");
+    press(&mut h, home::NEW_START);
+    assert!(h.query_by_label("Sample: Demo panel").is_some());
+    press(&mut h, "A project of yours, as template");
+    assert_eq!(h.state().shell.home.new.as_ref().unwrap().start, home::StartFrom::Template(String::new()));
+    press(&mut h, "Create");
+    assert!(!h.state().project_open(), "no project is chosen yet");
+    h.state_mut().shell.home.new.as_mut().unwrap().start = home::StartFrom::Template(path.display().to_string());
+    h.run_steps(3);
+    press(&mut h, "Create");
+    h.run_steps(4);
+    assert!(h.state().notice().is_none(), "{:?}", h.state().notice());
+    assert!(doc(&mut h).devices().len() > 3);
+    close(&mut h);
+}
+
 fn id(h: &mut H) -> String {
     let p = h.state().project().unwrap().clone();
     p.read(&mut h.state_mut().cad.session, |p, _| p.id.hex()).unwrap()
@@ -405,7 +844,7 @@ fn child_pictures_of_home() {
     let views = ten_projects(&dir);
     after_a_crash(&dir, &views);
     small_window(&views);
-    a_sample(&dir);
+    a_sample();
 }
 
 /// A window whose app is `w` by `tall` (the harness leaves a margin of 8 round it), with no project open.
@@ -430,6 +869,11 @@ fn take(h: &mut H, deltas: &Deltas, name: &str) {
 fn empty_home() {
     let (mut h, deltas) = window(1920.0, 1080.0);
     take(&mut h, &deltas, "first-start");
+    h.state_mut().ask_new_project();
+    take(&mut h, &deltas, "new-project");
+    press(&mut h, home::NEW_MORE);
+    take(&mut h, &deltas, "new-project-more");
+    h.state_mut().shell.home.new = None;
     h.state_mut().shell.home.view = View::Samples;
     take(&mut h, &deltas, "samples-none");
     h.state_mut().shell.home.view = View::WhatsNew;
@@ -470,6 +914,14 @@ fn ten_projects(dir: &tempfile::TempDir) -> String {
         let first = h.state().panel.rows()[0].id;
         h.state_mut().show_page(first).unwrap();
         wire(&mut h, 200.0).unwrap();
+        if n % 3 != 0 {
+            let number = format!("P-{}", 1030 + n);
+            h.state_mut().cad.run("projectprops", json!({"project_number": number, "customer": "Example Water Ltd"})).unwrap();
+        }
+        if n % 2 == 1 {
+            h.state_mut().cad.run("revision", json!({"description": "First issue"})).unwrap();
+            h.state_mut().cad.run("issuerevision", json!({"provisional": "issue"})).unwrap();
+        }
         let page = h.state().panel.rows()[page].id;
         h.state_mut().show_page(page).unwrap();
         close(&mut h);
@@ -480,11 +932,30 @@ fn ten_projects(dir: &tempfile::TempDir) -> String {
     }
     pick(&mut h, &at(dir, 9));
     take(&mut h, &deltas, "ten-projects");
+    h.get_by_id(&format!("{}{}", home::ROW, at(dir, 5).display())).click_secondary();
+    h.run_steps(3);
+    take(&mut h, &deltas, "menu");
+    press(&mut h, &format!("{}{}", home::MENU, home::RENAME));
+    take(&mut h, &deltas, "rename");
+    press(&mut h, "ecad.home.rename.cancel");
+    pick(&mut h, &at(dir, 9));
+    press(&mut h, home::TEMPLATE);
+    take(&mut h, &deltas, "template");
+    h.state_mut().shell.home.new = None;
+    h.run_steps(2);
 
     std::fs::rename(at(dir, 2), dir.path().join("away.ecadproj")).unwrap();
     open(&mut h, &at(dir, 9));
     h.state_mut().set_home(true);
     take(&mut h, &deltas, "over-the-open-project");
+    h.state_mut().set_home(false);
+    h.run_steps(3);
+    press(&mut h, ecad_app::shell::title_bar::FILE_MENU);
+    take(&mut h, &deltas, "file-menu");
+    press(&mut h, "Use as template");
+    take(&mut h, &deltas, "template-of-the-open-project");
+    h.state_mut().shell.home.new = None;
+    h.run_steps(2);
     close(&mut h);
     pick(&mut h, &at(dir, 2));
     take(&mut h, &deltas, "file-gone");
@@ -507,22 +978,25 @@ fn small_window(views: &str) {
     let (mut h, deltas) = window(1366.0, 768.0);
     h.state_mut().shell.load(None, Some(views));
     take(&mut h, &deltas, "small-1366x768");
+    press(&mut h, home::TEMPLATE);
+    press(&mut h, home::NEW_MORE);
+    take(&mut h, &deltas, "template-small-1366x768");
 }
 
-fn a_sample(dir: &tempfile::TempDir) {
+fn a_sample() {
     let (mut h, deltas) = window(1920.0, 1080.0);
-    h.state_mut().files.samples = Some(samples(dir).0);
+    h.state_mut().files.samples = Some(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../samples"));
     // The list is read when Home is shown again.
     h.state_mut().new_project().unwrap();
     h.run_steps(3);
     close(&mut h);
     h.state_mut().shell.home.view = View::Samples;
     take(&mut h, &deltas, "samples-one");
-    press(&mut h, &format!("{}Motor starter", home::USE_SAMPLE));
+    press(&mut h, &format!("{}Demo panel", home::USE_SAMPLE));
     take(&mut h, &deltas, "sample-use");
     h.state_mut().shell.home.new = None;
     h.run_steps(2);
-    press(&mut h, &format!("{}Motor starter", home::LOOK_ROUND));
+    press(&mut h, &format!("{}Demo panel", home::LOOK_ROUND));
     h.state_mut().wait_opened(LONG);
     h.run_steps(6);
     take(&mut h, &deltas, "sample-open");

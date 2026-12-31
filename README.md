@@ -24,9 +24,9 @@ that records every change, so it opens anywhere, works offline, and is never a b
 It is for the designer who draws control panels without a CAD administrator: one person, or a team of two or three. Why
 and how: [What ECAD is for](docs/design/product.md).
 
-> **Alpha, version 0.3.3.** You can take a job from the first page to an issued book and a panel layout, and most of what the app is
+> **Alpha, version 0.3.4.** You can take a job from the first page to an issued book and a panel layout, and most of what the app is
 > meant to do is there. It is not for production drawings yet: the file format is still changing, and a file from one version may not
-> open in the next until the format is fixed, planned for 0.5.0. There is no installer or download:
+> open in the next until the format is fixed, planned for 0.6.0. There is no installer or download:
 > you [build it from source](#try-it), on Windows or Linux.
 
 ## What it does today
@@ -62,7 +62,7 @@ and how: [What ECAD is for](docs/design/product.md).
   light, dark and full dark [themes](docs/user/drawing.md#themes). The guides are in the app, under Help.
 - [Saving](docs/user/saving.md) is automatic: there is no Save button, and a [recovery journal](docs/user/recovery.md) keeps the last changes through a crash.
   The compact file keeps the whole [history](docs/user/history.md), with undo, branches and merge.
-- The interface is in English, with [French and German](docs/user/projects.md#project-info-and-project-settings) as drafts no native speaker has checked.
+- The interface is in English, with [French and German](docs/user/projects.md#the-pages-of-settings) as drafts no native speaker has checked.
 - An AI agent can read a project and, when you allow it, draw in it. Its changes carry its name and can be undone as one
   session ([agent access](docs/user/agent-access.md)).
 

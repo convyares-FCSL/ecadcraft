@@ -65,7 +65,7 @@ impl ReportModels {
             Owner::Gland(k, _) => Some((Object::Cable, &self.cables.get(k)?.user)),
             Owner::Device(_) | Owner::PanelItem(_) | Owner::Ferrules(_) => None,
         });
-        let devices = r.devices.iter().filter_map(|c| Some((Object::Device, &self.devices.get(c)?.user)));
+        let devices = r.devices.iter().filter_map(|c| self.devices.get(c).map(|d| (d.fields_of, &d.user)));
         let cables = r.cables.iter().filter_map(|k| Some((Object::Cable, &self.cables.get(k)?.user)));
         for (object, values) in owners.chain(devices).chain(cables) {
             all.extend(values.iter().filter(|(n, _)| n.field(object).as_ref().is_some_and(same)).map(|(_, v)| v.as_str()));
@@ -96,7 +96,12 @@ impl ReportModels {
 
     /// Every wire by its number, a busbar's runs too, in every [`WireColumn`]: what the lists on screen choose from.
     pub fn wire_table(&self) -> Table {
-        self.wire_table_of(WireColumn::ALL)
+        self.wire_table_of(&self.wire_columns())
+    }
+
+    /// Every column the wires have: a user field's while it has a name.
+    pub fn wire_columns(&self) -> Vec<WireColumn> {
+        WireColumn::ALL.iter().copied().filter(|c| crate::user_fields::has_column(*c, &self.field_names)).collect()
     }
 
     /// [`ReportModels::wire_table`] in `columns` alone.
@@ -121,8 +126,7 @@ impl ReportModels {
     /// when any has them, `Drawn` when one is not drawn, and the user fields that have a name and are filled in on any.
     pub fn cable_columns(&self, include_not_drawn: bool) -> Vec<CableColumn> {
         let rows = self.cables_listed(include_not_drawn);
-        let named = |c: &CableColumn| c.user_field().is_none_or(|f| self.field_names.contains_key(&f));
-        CableColumn::ALL.iter().copied().filter(|c| c.shown(&rows) && named(c)).collect()
+        CableColumn::ALL.iter().copied().filter(|c| c.shown(&rows) && crate::user_fields::has_column(*c, &self.field_names)).collect()
     }
 
     /// The cables the report lists: with or without the cables not drawn yet.
@@ -143,14 +147,14 @@ impl ReportModels {
 }
 
 impl ReportModels {
-    /// The terminal plan as a table (Reports ▸ Terminals, CSV): every strip, or `strip` only;
+    /// The terminal plan as a table (CSV): every strip, or `strip` only;
     /// one line per position and conductor, with where each line goes.
     pub fn terminal_block_table(&self, strip: Option<DeviceId>) -> (Table, Vec<Option<(PageId, Pt)>>) {
         self.terminal_block_table_with(strip, true)
     }
 
-    /// [`ReportModels::terminal_block_table`], with or without the accessory gap rows (the
-    /// Terminals tab's Accessories check box; view only).
+    /// [`ReportModels::terminal_block_table`], with or without the accessory gap rows (as **Accessories** over the terminals leaves
+    /// them out).
     pub fn terminal_block_table_with(&self, strip: Option<DeviceId>, accessories: bool) -> (Table, Vec<Option<(PageId, Pt)>>) {
         let style = self.style;
         let mut t = Table {

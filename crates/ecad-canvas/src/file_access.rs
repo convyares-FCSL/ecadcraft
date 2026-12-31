@@ -24,6 +24,10 @@
 //!
 //! Roots are in force on a thread inside [`confine`]. The MCP headless backend runs every call in
 //! it; without roots nothing is checked, so the app and the command line keep working everywhere.
+//! Scopes nest, and a path has to pass every one: an inner scope never opens what an outer one shuts.
+//!
+//! [`AutomationRoots::folders`] is the same check for a list of folders a person chose, refused in the
+//! caller's own words.
 //!
 //! A path is checked, then opened: a process that can change the folders in between (swapping in
 //! a link) can still win that race. A network, device or non-disk verbatim path is not opened at
@@ -64,6 +68,9 @@ pub enum AccessError {
     Rejected { path: PathBuf, why: String },
     #[error("automation path rejected: cannot resolve {}: {why}", path.display())]
     Unresolved { path: PathBuf, why: String },
+    /// Outside the folders of [`AutomationRoots::folders`], in its caller's words.
+    #[error("{} {said}", path.display())]
+    Outside { path: PathBuf, said: String },
 }
 
 impl AccessError {
@@ -79,8 +86,10 @@ impl AccessError {
 /// The folders automation may read and write; a root left out grants no access of its kind.
 #[derive(Debug)]
 pub struct AutomationRoots {
-    read: Option<PathBuf>,
-    write: Option<PathBuf>,
+    read: Vec<PathBuf>,
+    write: Vec<PathBuf>,
+    /// What a refusal says after the path, in place of this module's own words.
+    said: Option<String>,
 }
 
 /// The folder at `path`, which must exist, made absolute with its links followed: what paths are
@@ -100,23 +109,30 @@ impl AutomationRoots {
         }
         let read = read.map(|p| open_root(p, Access::Read)).transpose()?;
         let write = write.map(|p| open_root(p, Access::Write)).transpose()?;
-        Ok(Some(Arc::new(Self { read, write })))
+        Ok(Some(Arc::new(Self { read: read.into_iter().collect(), write: write.into_iter().collect(), said: None })))
+    }
+
+    /// Reading and writing inside `folders`, their links followed now, and nowhere else. One that is not a folder, or not there,
+    /// grants nothing; with none at all every path is refused. A refusal is the path and then `said`.
+    pub fn folders(folders: &[PathBuf], said: impl Into<String>) -> Arc<Self> {
+        let open: Vec<PathBuf> = folders.iter().filter(|f| f.is_absolute()).filter_map(|f| open_root(f, Access::Read).ok()).collect();
+        Arc::new(Self { read: Vec::new(), write: open, said: Some(said.into()) })
     }
 
     /// Roots that grant nothing: every read and write is refused. For agents whose folders can't
     /// be used, where leaving the roots out would confine nothing.
     pub fn none() -> Arc<Self> {
-        Arc::new(Self { read: None, write: None })
+        Arc::new(Self { read: Vec::new(), write: Vec::new(), said: None })
     }
 
     /// The read root, absolute with its links followed.
     pub fn read_root(&self) -> Option<&Path> {
-        self.read.as_deref()
+        self.read.first().map(PathBuf::as_path)
     }
 
     /// The write root, absolute with its links followed.
     pub fn write_root(&self) -> Option<&Path> {
-        self.write.as_deref()
+        self.write.first().map(PathBuf::as_path)
     }
 
     /// May the file or folder at `path` be read (or written)? `Err` says why not.
@@ -131,69 +147,84 @@ impl AutomationRoots {
     /// different file.
     pub fn check(&self, given: impl AsRef<Path>, access: Access) -> Result<(), AccessError> {
         let given = given.as_ref();
+        self.judge(given, access).map_err(|e| match &self.said {
+            Some(said) => AccessError::Outside { path: given.into(), said: said.clone() },
+            None => e,
+        })
+    }
+
+    fn judge(&self, given: &Path, access: Access) -> Result<(), AccessError> {
         let target = resolve(given, self)?;
         if access == Access::Read {
-            let roots = [self.read.as_ref(), self.write.as_ref()];
-            if roots.iter().flatten().any(|r| inside(&target, r)) {
+            if self.all().any(|r| inside(&target, r)) {
                 return Ok(());
             }
-            if roots.iter().all(|r| r.is_none()) {
+            if self.all().next().is_none() {
                 return Err(AccessError::NotGranted { kind: Access::Read, path: given.into() });
             }
             return Err(AccessError::rejected(given, "outside the read root (or the write root)"));
         }
-        let Some(folder) = self.write.as_ref() else {
+        let Some(first) = self.write.first() else {
             return Err(AccessError::NotGranted { kind: Access::Write, path: given.into() });
         };
-        if !inside(&target, folder) {
-            return Err(AccessError::rejected(given, format!("outside the write root {}", folder.display())));
+        let holding: Vec<&PathBuf> = self.write.iter().filter(|f| inside(&target, f)).collect();
+        if holding.is_empty() {
+            return Err(AccessError::rejected(given, format!("outside the write root {}", first.display())));
         }
         // A write to the root itself would put its temporary file beside the root, outside it.
-        if same(&target, folder) {
+        let below: Vec<&PathBuf> = holding.into_iter().filter(|f| !same(&target, f)).collect();
+        if below.is_empty() {
             return Err(AccessError::rejected(given, "the write root itself cannot be written"));
         }
-        if !inside(&resolve(given.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new(".")), self)?, folder) {
-            return Err(AccessError::rejected(given, format!("stands outside the write root {}", folder.display())));
+        let stands = resolve(given.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new(".")), self)?;
+        if !self.write.iter().any(|f| inside(&stands, f)) {
+            return Err(AccessError::rejected(given, format!("stands outside the write root {}", first.display())));
         }
         Ok(())
+    }
+
+    /// Every root, whatever it grants.
+    fn all(&self) -> impl Iterator<Item = &PathBuf> {
+        self.read.iter().chain(&self.write)
     }
 }
 
 thread_local! {
-    /// The roots in force on this thread.
-    static ROOTS: RefCell<Option<Arc<AutomationRoots>>> = const { RefCell::new(None) };
+    /// The roots in force on this thread, the outermost first.
+    static ROOTS: RefCell<Vec<Arc<AutomationRoots>>> = const { RefCell::new(Vec::new()) };
 }
 
-/// Puts the roots it replaced back when dropped (also when `f` panics).
-struct Restore(Option<Arc<AutomationRoots>>);
+/// Puts the roots back as they were when dropped (also when `f` panics).
+struct Restore(Vec<Arc<AutomationRoots>>);
 
 impl Drop for Restore {
-    /// Puts the roots it replaced back.
     fn drop(&mut self) {
-        ROOTS.with(|r| *r.borrow_mut() = self.0.take());
+        let before = std::mem::take(&mut self.0);
+        ROOTS.with(|r| *r.borrow_mut() = before);
     }
 }
 
-/// Run `f` with `roots` in force on this thread (`None`: as things stand).
+/// Run `f` with `roots` in force on this thread, beside those already in force (`None`: as things stand).
 pub fn confine<T>(roots: Option<&Arc<AutomationRoots>>, f: impl FnOnce() -> T) -> T {
-    let previous = ROOTS.with(|r| r.replace(roots.cloned()));
-    let _restore = Restore(previous);
+    let before = current();
+    ROOTS.with(|r| r.borrow_mut().extend(roots.cloned()));
+    let _restore = Restore(before);
     f()
 }
 
-/// This thread's roots, if any.
-pub fn current() -> Option<Arc<AutomationRoots>> {
+/// This thread's roots, the outermost first; none: nothing is confined.
+pub fn current() -> Vec<Arc<AutomationRoots>> {
     ROOTS.with(|r| r.borrow().clone())
 }
 
 /// May `path` be read here? Always, without roots in force.
 pub fn check_read(path: impl AsRef<Path>) -> Result<(), AccessError> {
-    current().map_or(Ok(()), |r| r.check(path, Access::Read))
+    current().iter().try_for_each(|r| r.check(&path, Access::Read))
 }
 
 /// May `path` be written here? Always, without roots in force.
 pub fn check_write(path: impl AsRef<Path>) -> Result<(), AccessError> {
-    current().map_or(Ok(()), |r| r.check(path, Access::Write))
+    current().iter().try_for_each(|r| r.check(&path, Access::Write))
 }
 
 /// `path` made absolute with its links followed; for a path that doesn't exist (yet), its nearest
@@ -269,10 +300,7 @@ fn refused_prefix(path: &Path, roots: &AutomationRoots) -> Option<&'static str> 
     #[cfg(windows)]
     {
         let key = windows_prefix(path)?;
-        let allowed = [roots.read.as_ref(), roots.write.as_ref()]
-            .into_iter()
-            .flatten()
-            .any(|root| windows_prefix(root).is_some_and(|root_key| prefixes_match(&root_key, &key)));
+        let allowed = roots.all().any(|root| windows_prefix(root).is_some_and(|root_key| prefixes_match(&root_key, &key)));
         if allowed { None } else { Some(key.refusal()) }
     }
     #[cfg(not(windows))]
@@ -790,15 +818,38 @@ mod tests {
         assert_eq!(check_read(&outside), Ok(()), "nothing is confined by default");
         confine(Some(&roots), || {
             assert!(check_read(&outside).is_err());
-            // A nested scope replaces the outer one and gives it back on the way out.
-            confine(None, || assert_eq!(check_read(&outside), Ok(())));
-            assert!(check_read(&outside).is_err(), "restored after the inner scope");
+            // A nested scope never opens what the outer one shuts: with no roots, or with others.
+            confine(None, || assert!(check_read(&outside).is_err()));
+            let other = AutomationRoots::folders(&[base.join("outside")], "is outside");
+            confine(Some(&other), || {
+                assert!(check_read(&outside).is_err());
+                assert!(check_read(base.join("in/a.dxf")).is_err(), "inside one of the two only");
+            });
+            assert_eq!(check_read(base.join("in/a.dxf")), Ok(()), "restored after the inner scope");
         });
         assert_eq!(check_read(&outside), Ok(()), "restored after confine");
         let r = std::panic::catch_unwind(|| confine(Some(&roots), || panic!("boom")));
         assert!(r.is_err());
         assert_eq!(check_read(&outside), Ok(()), "restored after a panic");
         assert_eq!(confine(None, || check_read(&outside)), Ok(()));
+    }
+
+    /// A list of folders is one limit: each may be read and written in, one that is missing or not given whole grants nothing,
+    /// and a refusal is in the words given.
+    #[test]
+    fn a_list_of_folders_grants_each_and_nothing_else() {
+        let (base, _) = folders("list");
+        let roots = AutomationRoots::folders(&[base.join("in"), base.join("out"), base.join("gone"), PathBuf::from("outside")], "is outside.");
+        for ok in ["in/a.dxf", "out/new/b.pdf", "in/../out/c.pdf"] {
+            std::fs::create_dir_all(base.join("out/new")).unwrap();
+            assert_eq!(roots.check(base.join(ok), Access::Write), Ok(()), "{ok}");
+        }
+        for no in ["outside/secret.dxf", "in2/a.dxf", "gone/a.dxf", "in/../outside/secret.dxf", "in"] {
+            let said = roots.check(base.join(no), Access::Write).unwrap_err().to_string();
+            assert_eq!(said, format!("{} is outside.", base.join(no).display()));
+        }
+        assert_eq!(roots.check(base.join("in"), Access::Read), Ok(()), "a folder may be looked into");
+        assert!(AutomationRoots::folders(&[], "").check(base.join("in/a.dxf"), Access::Read).is_err(), "no folder: nothing");
     }
 
     /// The plain device names, and names that only look like them.

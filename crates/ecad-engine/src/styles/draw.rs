@@ -50,7 +50,7 @@ fn style_entity(e: &mut ecad_canvas::doc::Entity, s: TextStyle, bold_lineweight:
 }
 
 /// The sheet font's faces as given to the canvas's font table.
-static SHEET_FACES: [ecad_canvas::fonts::ttf::EmbeddedFace; 2] = [
+static SHEET_FACES: [ecad_canvas::fonts::ttf::EmbeddedFace; 3] = [
     ecad_canvas::fonts::ttf::EmbeddedFace {
         family: ecad_model::palette::sheet_font::FAMILY,
         style: "Regular",
@@ -61,9 +61,14 @@ static SHEET_FACES: [ecad_canvas::fonts::ttf::EmbeddedFace; 2] = [
         style: "SemiBold",
         bytes: ecad_model::palette::sheet_font::SEMIBOLD,
     },
+    ecad_canvas::fonts::ttf::EmbeddedFace {
+        family: ecad_model::palette::sheet_font::FAMILY,
+        style: "Bold",
+        bytes: ecad_model::palette::sheet_font::BOLD,
+    },
 ];
 
-/// Give the canvas's font table the sheet font, Barlow Semi Condensed Regular and SemiBold,
+/// Give the canvas's font table the sheet font, Barlow Semi Condensed Regular, SemiBold and Bold,
 /// so every page ECAD draws or prints, in the window or headless (MCP,
 /// Print Book, release), uses it. Called by [`crate::install`] and before a print; idempotent.
 /// Whether the faces are registered (the same faces, or another embedder's, given first).
@@ -292,6 +297,52 @@ impl DrawApply for DrawStyles {
         }
     }
 }
+
+/// A text to show as it prints: words of a kind, at a height and weight, in a project font that may not be written yet.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TextSample {
+    pub kind: TextKind,
+    pub words: String,
+    /// Cap height, millimetres.
+    pub height: f64,
+    pub weight: Weight,
+    /// The project's font; a kind with a font of its own is drawn in that.
+    pub font: String,
+}
+
+/// The free paper round a sample, in millimetres.
+const SAMPLE_MARGIN: f64 = 0.6;
+
+/// `sample` as a page of `doc` prints it, on `sheet`, `px_per_mm` pixels a millimetre and at most `max_width` pixels wide.
+///
+/// # Errors
+/// No words, or a size no picture can have.
+pub fn sample_picture(
+    doc: &Document, sample: &TextSample, sheet: &'static ecad_model::palette::Sheet, px_per_mm: f64, max_width: u32,
+) -> Result<crate::pages::preview::PreviewImage, crate::ProjectError> {
+    let look = DrawStyles::new(doc, sheet);
+    let own = TextKind::ALL.iter().position(|k| *k == sample.kind).and_then(|i| look.kind_fonts.get(i)).and_then(Option::as_ref);
+    let fonts = own.cloned().unwrap_or_else(|| Fonts::for_family(doc, sample.font.clone()).0);
+    let mut d = ecad_canvas::doc::Drawing::default();
+    install_fonts(&mut d, &fonts);
+    let style_name = if sample.weight == Weight::Bold { STYLE_BOLD } else { STYLE_REGULAR };
+    let style = TextStyle { height: sample.height, weight: sample.weight, style_name, ..look.style(sample.kind) };
+    let kind = crate::pointer::preview::preview_text_kind(ecad_model::Pt::new(0.0, 0.0), sample.height, sample.words.clone());
+    let mut e = ecad_canvas::doc::Entity { handle: ecad_canvas::doc::Handle(0), common: ecad_canvas::doc::Common::default(), kind };
+    style_entity(&mut e, style, fonts.bold_lineweight, sheet);
+    printable(&d, &mut e);
+    d.add(e.common, e.kind);
+    let (wide, high) = (d.extents().max.x + 2.0 * SAMPLE_MARGIN, sample.height * SAMPLE_LINE + 2.0 * SAMPLE_MARGIN);
+    let px = |mm: f64| (mm * px_per_mm).ceil().clamp(1.0, 4096.0) as u32;
+    let (width, height) = (px(wide).min(max_width.max(1)), px(high));
+    let center = ecad_model::Pt::new(f64::from(width) / px_per_mm / 2.0 - SAMPLE_MARGIN, sample.height / 2.0);
+    let view = crate::pages::preview::PreviewView { center, height: f64::from(height) / px_per_mm };
+    let paper = sheet.sheet;
+    crate::pages::preview::rasterise(&d, view, width, height, [paper.r, paper.g, paper.b], px_per_mm as f32)
+}
+
+/// The height of a line with what hangs under it, as a share of its capitals' height, even over and under them.
+const SAMPLE_LINE: f64 = 1.6;
 
 /// The width of `value` at `kind`'s height in the font it is drawn with on this machine.
 pub fn text_width(doc: &Document, kind: TextKind, value: &str) -> f64 {

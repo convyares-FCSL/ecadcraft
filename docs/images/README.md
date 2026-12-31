@@ -13,7 +13,7 @@
   and [items on a panel](../design/panel-items.md).
 - `guides/`: taken by `cargo xtask guide-pictures`, never by hand. They are in the program, and Help shows them. The list, with what
   each picture shows, is in `crates/ecad-app/tests/all/shell/guide_pictures.rs`. One with a part of the window on it has a second one
-  for the dark theme, `<name>-dark.png`, which Help takes by itself.
+  for the dark theme, `<name>-dark.png`, which Help takes by itself. One of a panel ends below its last row.
 
 ## What it may depend on
 

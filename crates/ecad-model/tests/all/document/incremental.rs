@@ -547,7 +547,7 @@ pub(crate) fn applicable(b: &mut Base) -> Vec<Op> {
             at: ecad_model::objects::fields::RuleLevel::Project,
             field: ecad_model::objects::fields::FieldId::PartOrderCode,
             before: None,
-            after: Some(ecad_model::objects::fields::FieldRule { required: Some(true), name: None }),
+            after: Some(ecad_model::objects::fields::FieldRule { required: Some(true), name: None, ..Default::default() }),
         },
         Op::SetCheckSwitch {
             at: ecad_model::objects::fields::RuleLevel::Project,
@@ -744,13 +744,13 @@ fn failing(b: &mut Base) -> Vec<Op> {
             at: ecad_model::objects::fields::RuleLevel::Standard,
             field: ecad_model::objects::fields::FieldId::PartOrderCode,
             before: None,
-            after: Some(ecad_model::objects::fields::FieldRule { required: Some(true), name: None }),
+            after: Some(ecad_model::objects::fields::FieldRule { required: Some(true), name: None, ..Default::default() }),
         },
         Op::SetFieldRule {
             at: ecad_model::objects::fields::RuleLevel::Project,
             field: ecad_model::objects::fields::FieldId::PartOrderCode,
             before: None,
-            after: Some(ecad_model::objects::fields::FieldRule { required: None, name: None }),
+            after: Some(ecad_model::objects::fields::FieldRule { required: None, name: None, ..Default::default() }),
         },
         // A company switch with no standard; a switch not as recorded; an ignore that is not held.
         Op::SetCheckSwitch {

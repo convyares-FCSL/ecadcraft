@@ -105,6 +105,10 @@ pub struct Wire {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[merge(show = crate::merge::shown::metres)]
     pub length: Option<crate::objects::loose_part::Qty>,
+    /// Its values of a wire's user fields; left out while it has none.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    #[merge(with = crate::merge::fields::user)]
+    pub user: crate::objects::user::UserValues,
     /// Display choices and defaults-registry values only.
     #[serde(default, skip_serializing_if = "Properties::is_empty")]
     #[merge(with = crate::merge::fields::props)]
@@ -130,6 +134,7 @@ impl Wire {
             protected_by: None,
             busbar: None,
             length: None,
+            user: crate::objects::user::UserValues::new(),
             display: Properties::default(),
         }
     }

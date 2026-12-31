@@ -20,7 +20,7 @@ ECADCraft treats these as untrusted, and a way past them is a vulnerability:
   block or a logo must not do any of the above either.
 - **Agent access.** The control port listens on loopback only, only while agent access is on, and needs the session token
   from an owner-only file on every request. An agent connected through `ecad-mcp` is held to the access you chose (read
-  only, or read and change) and to its own undo. Getting past either is a vulnerability.
+  only, or change the drawing), to the folders you set, and to its own undo. Getting past any of them is a vulnerability.
 - **The recovery journal and saved files.** Another account on the machine must not be able to read your unsaved work or
   redirect a write through it.
 

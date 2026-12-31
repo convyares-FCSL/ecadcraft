@@ -1,7 +1,6 @@
 //! Going to a cable from Checks or from the Cables list shows its first drawing in the book (docs/user/cables.md, "The
-//! Cables workspace"), on the demo's -W01, which is drawn on two pages.
+//! cable manager"), on the demo's -W01, which is drawn on two pages.
 
-use ecad_app::reports::panel::Tab;
 use ecad_app::shell::ListsView;
 use ecad_electrical::checks::{Check, Object};
 use ecad_model::{CableId, PageId, Subject};
@@ -49,11 +48,6 @@ fn goes_to_the_first(h: &mut H, k: CableId) -> Vec<&'static str> {
     let row = h.state().dialogs.reports.as_ref().unwrap().cables.ids.iter().position(|x| *x == k).unwrap();
     if h.state().dialogs.reports.as_ref().unwrap().cables.gos[row].map(|(p, _)| p) != Some(pages[0]) {
         elsewhere.push("the Cables list".into());
-    }
-    h.state_mut().goto_report_row(Tab::Cables, row);
-    h.run_steps(2);
-    if page_shown(h) != pages[0] {
-        elsewhere.push("a row of the cable report".into());
     }
     let _ = h.state_mut().show_page(pages[1]);
     h.state_mut().focus_cable_cores(k);

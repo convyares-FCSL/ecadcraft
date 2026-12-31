@@ -354,3 +354,32 @@ fn times_read_as_utc_dates_including_leap_days_and_the_far_future() {
         assert_eq!(disk::utc(secs), want, "{secs}");
     }
 }
+
+/// A rule holds for every way a file is opened, an inner rule opens nothing an outer one shuts, and all are gone afterwards.
+#[test]
+fn a_rule_is_asked_before_a_file_is_opened() {
+    use ecad_store::limit::{Access, Rule, own, within};
+    let d = TempDir::new("limit");
+    let (open, shut) = (d.path("open.txt"), d.path("shut.txt"));
+    for p in [&open, &shut] {
+        std::fs::write(p, b"x").unwrap();
+    }
+    let only = |name: &'static str| -> Rule {
+        std::rc::Rc::new(move |p: &Path, _: Access| if p.ends_with(name) { Ok(()) } else { Err(std::io::ErrorKind::PermissionDenied.into()) })
+    };
+    let refused = |r: std::io::Result<()>| assert_eq!(r.unwrap_err().kind(), std::io::ErrorKind::PermissionDenied);
+    within(only("open.txt"), || {
+        disk::read_all(&open, 10).unwrap();
+        refused(disk::read_all(&shut, 10).map(drop));
+        refused(disk::read_up_to(&shut, 10).map(drop));
+        refused(disk::write_replacing(&shut, b"y"));
+        refused(disk::write_new_file(&d.path("new.txt"), b"y"));
+        assert!(!disk::is_file(&shut) && disk::is_file(&open));
+        assert!(WriterLock::try_acquire(&shut, "pid 1").is_err());
+        within(only("shut.txt"), || refused(disk::read_all(&shut, 10).map(drop)));
+        assert_eq!(own(|| disk::read_all(&shut, 10)).unwrap(), b"x");
+        refused(disk::read_all(&shut, 10).map(drop));
+    });
+    assert_eq!(disk::read_all(&shut, 10).unwrap(), b"x");
+    assert!(!d.path("new.txt").exists());
+}

@@ -5,22 +5,15 @@
 //! - The folder's [`LIST`] names each sample's file and what it is called: a sample is added with its file and its entry.
 //! - **Open** ([`open`]) reads the sample and never writes: no lock and no journal beside it, and every change is refused
 //!   ([`REFUSAL`]).
-//! - **Use** ([`start_from`]) makes a project with an ID of its own that holds what the sample shows, in one step. The
-//!   sample's own steps, branches, revisions and ID stay behind, so no project made from it is ever taken for it, or for another one.
+//! - **Use** makes a project of one's own from it, as from any other project ([`crate::template`]).
 
 use std::path::{Path, PathBuf};
 
-use ecad_canvas::Session;
-use ecad_file::binding::Binding;
-use ecad_model::document::diff::ops_between;
-use ecad_model::document::project::REVISIONS_KEY;
-use ecad_model::objects::underlay::AssetHash;
-use ecad_model::{Author, Document, IdAllocator, Ledger, PageId};
 use serde::Deserialize;
 
 use crate::cables::views::Settings;
-use crate::project::{Fresh, Opening, now_ms, writer};
-use crate::{Persistence, Project, ProjectError, ProjectFileError, ProjectHandle};
+use crate::project::Opening;
+use crate::{Project, ProjectFileError};
 
 /// The file in the samples' folder that lists them.
 pub const LIST: &str = "samples.json";
@@ -96,40 +89,4 @@ pub fn open(path: &str, seed: u64) -> Result<Opening, ProjectFileError> {
     let mut opening = Project::read_file(path, seed, Settings::none(), true)?;
     opening.as_sample()?;
     Ok(opening)
-}
-
-/// Make a project named `name` from the sample at `path`, open in `s`. It has no file yet.
-///
-/// # Errors
-/// The sample does not open whole, or the project could not be made.
-pub fn start_from(s: &mut Session, path: &str, name: &str, seed: u64) -> Result<ProjectHandle, ProjectError> {
-    let refused = |e: String| ProjectError::refused(e);
-    let path = crate::file::normalize(path).map_err(|e| refused(e.to_string()))?;
-    let sample = Binding::open_read_only(&path, seed, &writer()).map_err(|e| refused(ProjectFileError::from(e).to_string()))?;
-    if sample.report.damage.is_some() {
-        return Err(refused(format!("The sample {path} is damaged, so no project was made from it.")));
-    }
-    let doc = sample.ledger.document();
-    let mut ledger = Ledger::new(seed.rotate_left(32));
-    let kept = |hash: &AssetHash| {
-        let stored = || sample.binding.project()?.history().asset(hash).ok().flatten();
-        let sound = |a: &ecad_model::objects::underlay::Asset| ecad_file::schema::asset_hash(&a.bytes) == hash.0;
-        sample.ledger.asset(hash).filter(sound).or_else(|| stored().filter(sound))
-    };
-    let hashes = doc.underlays().values().map(|u| u.dxf).chain(doc.pictures());
-    for hash in hashes {
-        let asset = kept(&hash).ok_or_else(|| refused(format!("A picture of the sample {path} is lost, so no project was made from it.")))?;
-        ledger.keep_asset(hash, asset);
-    }
-    // Its issued revisions are the sample's history.
-    let start = ops_between(&Document::default(), doc, &|key| key != REVISIONS_KEY);
-    ledger.commit_at(Author::User, "New project from a sample", start, now_ms())?;
-    let doc = ledger.document();
-    let layer = doc.drawing_layer().ok_or(ProjectError::refused("no layer 0"))?;
-    let pages: Vec<PageId> = doc.page_order().to_vec();
-    // Away from every ID the sample holds, and another stream each time.
-    let mut ids = IdAllocator::seeded_after(seed, sample.project.0);
-    let id = ids.fresh();
-    let baseline = ledger.head();
-    Project::assemble(s, name, Fresh { ledger, ids, id, layer, baseline }, Persistence::File, &pages)
 }

@@ -82,6 +82,8 @@ pub enum NameBoxKind {
     PanelSize(ecad_model::PanelItemId, &'static str),
     /// `setprop` of this reference with the typed name.
     ReferenceName(ecad_model::AidId),
+    /// Release ▸ Revisions: a new column of the typed name, or another name for this one of the table.
+    RevisionColumn(Option<ecad_widgets::table::ColumnId>),
 }
 
 /// The small name box opened by Rename Page and the wheel's edits of one text: prefilled, OK or Enter runs one command (one transaction,
@@ -119,6 +121,10 @@ pub enum DialogKind {
     SaveAs,
     /// Home's Find the file: where a project on its list is now.
     FindProject,
+    /// Where one's own settings are written.
+    SaveOwnSettings,
+    /// The file of one's own settings to take in.
+    OpenOwnSettings,
 }
 
 /// The app's own file dialog: a path field, and for Open the project files in the typed folder.
@@ -220,7 +226,7 @@ pub struct App {
     pub publish: publish::Publish,
     /// What the inspector's property rows show and ask for.
     pub props: crate::settings::sheets::Shared,
-    /// Settings, a place you visit (its section, the Standards screen, the inspector's rows).
+    /// Settings, a place you visit (its section, the Standard page, the inspector's rows).
     pub settings: Box<settings::Settings>,
     /// Live agent access (preference, listener, bridge sessions, the session shown).
     pub agent: agent::Agent,
@@ -260,8 +266,8 @@ pub struct Files {
     pub(crate) keep_open: Option<bool>,
     /// The home folder that `~` in typed paths stands for ([`crate::shell::host::Host::home`] by default).
     pub home: Option<PathBuf>,
-    /// The exchange folder of the link to a 3D program: the program installs the one in the home folder; by default none, and
-    /// Panels ▸ 3D says so.
+    /// The exchange folder of the link to a 3D program: the one chosen in Settings, else the one in the home folder
+    /// ([`App::use_link_folder`]); none until the program asks for it, and Panels ▸ 3D says so.
     pub exchange: Option<ecad_engine::underlay::exchange_folder::Folder>,
     /// The `.ecadproj` files in a folder ([`crate::shell::host::Host::list_projects`] by default).
     pub list_projects: fn(&std::path::Path) -> Vec<String>,
@@ -282,6 +288,8 @@ pub struct Files {
     pub(crate) after_close: Option<AfterClose>,
     /// What Home's New project dialog asked for, taken by the next new project.
     pub(crate) pending_new: Option<NewProject>,
+    /// The project being made from another one.
+    pub(crate) making: Option<Box<crate::shell::making::Making>>,
     /// The file Home asked to open (a recent project or a sample), taken by the next Open.
     pub(crate) pending_open: Option<String>,
     /// The system's file pickers ([`crate::shell::pick`]): the program installs them; by default none, and Open
@@ -337,8 +345,11 @@ pub(crate) struct NewProject {
     pub(crate) folder: String,
     /// The project file whose standard is copied.
     pub(crate) standard: Option<String>,
-    /// The sample it starts from.
-    pub(crate) sample: Option<PathBuf>,
+    /// The file of the project it starts from, a sample or one used as template.
+    pub(crate) template: Option<String>,
+    /// What its title block says of it, and the language its drawings print in when it is not that of the standard or project it starts from.
+    pub(crate) facts: crate::shell::home::NewFacts,
+    pub(crate) language: Option<ecad_model::Language>,
 }
 
 /// What follows the close that New or Open started.
@@ -352,6 +363,8 @@ pub enum AfterClose {
     Sample,
     /// Open the kept work of a project that never had a file: its journal in the settings folder.
     Unfiled(PathBuf),
+    /// Call the project in the file `path` `name`, and open it again.
+    Rename { path: String, name: String },
 }
 
 /// The ECAD command field.
@@ -452,7 +465,7 @@ pub struct Dialogs {
     pub(crate) notice: Option<String>,
     /// The last error shown, for a report of a problem, and the window that makes one, when open.
     pub(crate) last_error: Option<crate::shell::report_problem::LastError>,
-    pub report: Option<crate::shell::report_problem::ReportProblem>,
+    pub report: Option<Box<crate::shell::report_problem::ReportProblem>>,
     /// The question before a command that changes a lot at once, while it is open.
     pub(crate) sure: Option<crate::shell::sure::Question>,
     /// The page name box (Rename Page), when open.
@@ -461,7 +474,7 @@ pub struct Dialogs {
     pub new_page: Option<crate::pages::new_page::NewPage>,
     /// The read-only preview of another page, when open.
     pub preview: Option<Preview>,
-    /// The Reports window and the Print Book dialog, while open.
+    /// What the lists of the workspaces show, and the Print Book dialog, while open.
     pub reports: Option<crate::reports::panel::Reports>,
     pub print_book: Option<crate::reports::panel::PrintBook>,
     /// The Release dialog.
@@ -485,8 +498,6 @@ pub struct Dialogs {
     pub find_text: Option<crate::pages::find_text::FindText>,
     /// The Print window, when open.
     pub print: Option<crate::publish::to_printer::PrintDialog>,
-    /// The Labels dialog, when open.
-    pub labels: Option<crate::reports::labels::LabelsDialog>,
     /// The Save as Excel dialog, when open.
     pub excel: Option<crate::lists::excel_dialog::ExcelDialog>,
     /// The Import a list dialog, when open.
@@ -618,6 +629,7 @@ impl App {
                 say: None,
                 after_close: None,
                 pending_new: None,
+                making: None,
                 pending_open: None,
                 picker: std::sync::Arc::new(craft_host::NoPickFiles::default()),
                 picks: Vec::new(),
@@ -674,7 +686,6 @@ impl App {
                 take_off: None,
                 find_text: None,
                 print: None,
-                labels: None,
                 excel: None,
                 import_list: None,
                 add_page: None,
@@ -831,6 +842,7 @@ impl App {
         if self.files.opening.is_some() {
             ctx.request_repaint_after(std::time::Duration::from_millis(100));
         }
+        self.follow_making(ctx);
         self.poll_from_3d(ctx);
         self.after_logic();
         self.tend_copies();
@@ -910,7 +922,6 @@ impl App {
         self.delete_enclosure_window(ui.ctx());
         self.sure_window(ui.ctx());
         self.import_list_window(ui.ctx());
-        self.labels_window(ui.ctx());
         self.print_to_paper_window(ui.ctx());
         self.excel_window(ui.ctx());
         self.add_page_window(ui.ctx());
@@ -921,7 +932,8 @@ impl App {
         self.preview_window(ui.ctx());
         self.symbol_search(ui.ctx());
         self.open_asked_address(ui.ctx());
-        if std::mem::take(&mut self.command.focus_drawing) {
+        // In Settings the field that Tab went to keeps the keyboard: a value written there ran a command.
+        if std::mem::take(&mut self.command.focus_drawing) && !self.shell.settings_open {
             // Keys go to the command line when no text field has the keyboard.
             ui.ctx().memory_mut(|m| {
                 if let Some(id) = m.focused() {

@@ -327,6 +327,7 @@ const DEVICES: &[(&str, Params)] = &[
     ("setlocation", |_, f| json!({"device": f.coil, "value": "+CP1"})),
     ("setprop", |_, f| json!({"device": f.coil, "key": "description", "value": "Pump contactor"})),
     ("setprop", |_, f| json!({"device": f.coil, "key": "size", "value": "45x90x75"})),
+    ("setprop", |_, f| json!({"wires": [f.conductor], "key": "user.1", "value": "Shop"})),
     ("symboldelete", |c, _| {
         let v = c.exec("symbolnew", float_switch(json!({})));
         json!({"lineage": v["lineage"]})
@@ -387,6 +388,7 @@ const PLC_AND_STRIPS: &[(&str, Params)] = &[
     ("plcterminals", |_, f| json!({"slot": f.slot, "rows": "X1.1"})),
     ("stripnew", |_, _| json!({"offer": "4"})),
     ("stripposition", |_, f| json!({"strip": f.strip, "edit": "insert", "at": "1"})),
+    ("stripposition", |_, f| json!({"strip": f.strip, "edit": "fields", "at": "1", "user": {"1": "Shop"}})),
     ("terminalblocklabel", |_, f| json!({"connection_point": f.strip_points[0], "text": "1L"})),
     ("terminalblocks", |_, _| json!({"from": [90, 120], "to": [170, 120]})),
     ("toposition", |c, f| {
@@ -424,6 +426,10 @@ const PAGES_AND_STYLES: &[(&str, Params)] = &[
     ("designationedit", |c, _| {
         c.exec("designationadd", json!({"aspect": "location", "tag": "+CP1"}));
         json!({"aspect": "location", "tag": "+CP1", "to": "+CP10"})
+    }),
+    ("designationedit", |c, _| {
+        c.exec("designationadd", json!({"aspect": "location", "tag": "+CP1"}));
+        json!({"aspect": "location", "tag": "+CP1", "user": {"1": "Room 3"}})
     }),
     ("designationmerge", |c, _| {
         c.exec("designationadd", json!({"aspect": "location", "tag": "+CP1"}));
@@ -598,6 +604,7 @@ const PAGES_AND_STYLES: &[(&str, Params)] = &[
     ("checkrule", |_, _| json!({"check": "open-end", "on": "no"})),
     ("ignorecheck", |c, _| json!({"finding": c.exec("checks", json!({"limit": 1}))["checks"][0]["finding"], "reason": "As built"})),
     ("fieldrule", |_, _| json!({"field": "part.supplier_part_no", "name": "Article No"})),
+    ("fieldrule", |_, _| json!({"field": "wire.user_1", "name": "Fitted", "kind": "list", "choices": ["Shop", "Site"], "prints": "yes"})),
     ("requirenofields", |_, _| json!({})),
     ("applyfielddefaults", |c, _| {
         c.exec("fieldrule", json!({"field": "part.supplier_part_no", "required": "yes"}));
@@ -608,6 +615,10 @@ const PAGES_AND_STYLES: &[(&str, Params)] = &[
     ("renumberpages", |c, f| {
         c.exec("pageprops", json!({"page": f.page, "number": "100"}));
         json!({})
+    }),
+    ("restoredefaults", |c, _| {
+        c.exec("checkrule", json!({"check": "open-end", "on": "no"}));
+        json!({"settings": ["checks"]})
     }),
     ("revision", |_, _| json!({"description": "Second issue", "drawn": "CVA"})),
     ("setdefault", |_, _| json!({"key": "symbol.coil.prefix", "level": "project", "value": "Q"})),

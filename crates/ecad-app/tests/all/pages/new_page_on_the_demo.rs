@@ -346,3 +346,76 @@ fn look_check_new_page() {
     type_over(&mut h, new_page::NUMBER, "101");
     take(&h, "new-page-taken.png");
 }
+
+/// The demo's panel with its rails in the box, opened as on its page in Panels (docs/user/panel-layout.md, "Pages of rails").
+pub(crate) fn on_the_panel(h: &mut H) -> Vec<ecad_model::PanelItemId> {
+    let d = doc(h);
+    let overview = d.enclosures().keys().find_map(|e| ecad_electrical::panel::page_of(&d, *e)).expect("the demo's panel");
+    h.state_mut().show_page(overview).unwrap();
+    h.state_mut().shell.state.set_tab(Tab::Layout);
+    h.run_steps(6);
+    let folder = h.state().panel.target_folder();
+    h.state_mut().open_new_page(At::Folder(folder));
+    h.run_steps(4);
+    let b = shown(h);
+    assert_eq!(b.types[b.chosen].makes, Makes::PanelLayout);
+    b.locations[b.location].rails.iter().map(|r| r.id).collect()
+}
+
+fn crop(h: &mut H, p: PageId) -> Option<ecad_model::objects::panel::Crop> {
+    match doc(h).pages()[&p].kind {
+        PageKind::PanelLayout { view, .. } => view.crop(),
+        _ => panic!("no panel page"),
+    }
+}
+
+#[test]
+fn a_page_of_the_rails_ticked() {
+    use ecad_model::objects::panel::Crop;
+    let (_tmp, mut h, _) = demo("new-page-rails");
+    let rails = on_the_panel(&mut h);
+    assert!(rails.len() >= 2, "{rails:?}");
+    let before = doc(&mut h).pages().len();
+    for r in &rails[..2] {
+        h.get_by_id(&format!("{}.{}", new_page::RAIL, r.hex())).click();
+        h.run_steps(3);
+    }
+    create(&mut h);
+    let page = h.state().panel.active.unwrap();
+    assert_eq!(doc(&mut h).pages().len(), before + 1);
+    assert_eq!(crop(&mut h, page), Some(Crop::Rails { first: rails[0], last: rails[1] }));
+    // The same rails again: their page opens, and none is made.
+    on_the_panel(&mut h);
+    for r in &rails[..2] {
+        h.get_by_id(&format!("{}.{}", new_page::RAIL, r.hex())).click();
+        h.run_steps(3);
+    }
+    button(&h, "Open page");
+    create(&mut h);
+    assert_eq!((h.state().panel.active, doc(&mut h).pages().len()), (Some(page), before + 1));
+}
+
+#[test]
+fn a_page_of_an_area_of_the_plate() {
+    use ecad_model::objects::panel::{Crop, FacePt};
+    let (_tmp, mut h, _) = demo("new-page-area");
+    on_the_panel(&mut h);
+    let before = doc(&mut h).pages().len();
+    h.get_by_id(new_page::AREA).click();
+    h.run_steps(3);
+    let corner = |c: &str| format!("{}.{c}", new_page::AREA);
+    type_over(&mut h, &corner("x1"), "99999");
+    h.get_by_id(new_page::CREATE).click();
+    h.run_steps(3);
+    assert_eq!(doc(&mut h).pages().len(), before, "it runs off the plate");
+    for (c, text) in [("x0", "10"), ("y0", "20"), ("x1", "110"), ("y1", "15 cm")] {
+        type_over(&mut h, &corner(c), text);
+    }
+    h.get_by_id(new_page::CREATE).click();
+    h.run_steps(3);
+    assert_eq!(doc(&mut h).pages().len(), before, "that is no length here");
+    type_over(&mut h, &corner("y1"), "150");
+    create(&mut h);
+    let page = h.state().panel.active.unwrap();
+    assert_eq!(crop(&mut h, page), Some(Crop::Rect { lo: FacePt::new(10.0, 20.0), hi: FacePt::new(110.0, 150.0) }));
+}

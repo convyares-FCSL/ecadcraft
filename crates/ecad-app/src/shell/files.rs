@@ -82,28 +82,45 @@ impl App {
         Ok(NewFile { path, own_folder })
     }
 
-    /// Whether New project's dialog was answered as it stood: nobody gave a name, a folder, a standard or a sample.
+    /// Whether New project's dialog was answered as it stood: nobody gave or chose anything.
     fn as_offered(&self, asked: &NewProject) -> bool {
-        let own = asked.standard.is_none() && asked.sample.is_none();
+        let own = asked.standard.is_none() && asked.template.is_none() && asked.facts.is_blank() && asked.language.is_none();
         own && asked.name == crate::text::label(PROJECT_NAME) && asked.folder == self.in_default_folder("").trim()
     }
 
-    /// Create a new project (only when none is open), and its file in the folder New project's dialog named. Of a dialog nobody
+    /// Create a new project (only when none is open), and its file in the folder New project's dialog named. One that starts from
+    /// another project is made beside the window ([`crate::shell::making`]). Of a dialog nobody
     /// changed anything in, the file is made at the project's first change. With no dialog before it, it has no file: its changes are
     /// kept in the settings folder until Save As.
     ///
     /// # Errors
     /// A project is already open, or creating it failed.
     pub fn new_project(&mut self) -> Result<(), AppError> {
-        if self.project_open() {
+        if self.project_open() || self.files.making.is_some() {
             return Err(AppError::refused("an ECAD project is already open; close it first"));
         }
         let asked = self.files.pending_new.take();
         let name = asked.as_ref().map(|a| a.name.trim()).filter(|n| !n.is_empty()).unwrap_or(crate::text::label(PROJECT_NAME)).to_string();
-        let p = match asked.as_ref().and_then(|a| a.sample.as_deref()) {
-            Some(sample) => ecad_engine::samples::start_from(&mut self.cad.session, &sample.to_string_lossy(), &name, session_seed())?,
+        let p = match asked.as_ref().and_then(|a| a.template.as_deref()) {
+            Some(from) => {
+                let from = self.resolve_ecad(from)?;
+                if let Some(asked) = asked.clone().filter(|_| !self.builds_inline) {
+                    self.start_making(from, name, asked);
+                    return Ok(());
+                }
+                let settings = crate::shell::host::host().settings.clone();
+                ecad_engine::template::start_from(&mut self.cad.session, &from, &name, session_seed(), &settings)?
+            }
             None => Project::create_with(&mut self.cad.session, &name, session_seed(), Persistence::File)?,
         };
+        self.show_new(p, &name, asked)
+    }
+
+    /// Show the project `p` just made, called `name`, with what New project's dialog `asked` for, and give it its file.
+    ///
+    /// # Errors
+    /// The project could not be reached.
+    pub(crate) fn show_new(&mut self, p: ProjectHandle, name: &str, asked: Option<NewProject>) -> Result<(), AppError> {
         let settings = crate::shell::host::host().settings.clone();
         p.configure(&mut self.cad.session, |p| p.display.view_settings = settings)?;
         self.attach(p.clone());
@@ -111,26 +128,64 @@ impl App {
             self.cad.session.echo(*line);
         }
         let as_offered = asked.as_ref().is_some_and(|a| self.as_offered(a));
+        let beside = !self.builds_inline && asked.as_ref().is_some_and(|a| a.template.is_some());
         // New project's dialog chose another project's standard: it is copied first (one transaction).
-        let (folder, from) = asked.map(|a| (Some(a.folder), a.standard)).unwrap_or_default();
+        let (folder, from, facts, language) = asked.map(|a| (Some(a.folder), a.standard, a.facts, a.language)).unwrap_or_default();
         if let Some(from) = from {
             let params = ecad_electrical::styles::commands::styles::StandardParams { from: Some(from), ..Default::default() };
             if let Some(e) = self.run_typed::<ecad_electrical::styles::commands::styles::Standard>(&params) {
                 self.show_error(e);
             }
         }
+        if let Some(e) = self.set_new_facts(facts, language) {
+            self.show_error(e);
+        }
         // Its file is made at once, or by its first change, so nothing is ever left to save.
         let made = match folder {
             Some(folder) if as_offered => self
-                .new_file(&folder, &name)
+                .new_file(&folder, name)
                 .and_then(|file| p.configure(&mut self.cad.session, |p| p.file_at_first_change(file)).map_err(AppError::from)),
-            Some(folder) => self.make_file(&folder, &name),
+            Some(folder) if beside => self
+                .new_file(&folder, name)
+                .and_then(|file| p.start_file(&mut self.cad.session, &file).map_err(AppError::from))
+                .inspect(|()| self.files.copying = true),
+            Some(folder) => self.make_file(&folder, name),
             None => Ok(()),
         };
         if let Err(e) = made {
             self.show_error(e.to_string());
         }
         Ok(())
+    }
+
+    /// Give the project just made what New project's dialog was told: its details, the language of its drawings and who draws its
+    /// first revision, each a step of its own. Why one was refused; the others are set all the same.
+    fn set_new_facts(&mut self, facts: crate::shell::home::NewFacts, language: Option<ecad_model::Language>) -> Option<String> {
+        use ecad_electrical::commands::input::TextOrNumber;
+        use ecad_electrical::language::{LANGUAGE, Prints as _};
+        use ecad_electrical::pages::commands::props::{Projectprops, ProjectpropsParams, Revision, RevisionParams};
+        use ecad_electrical::styles::commands::defaults::{Setdefault, SetdefaultParams};
+        let given = |t: String| Some(t.trim().to_string()).filter(|t| !t.is_empty()).map(Some);
+        let details = ProjectpropsParams {
+            project_number: given(facts.project_number),
+            customer: given(facts.customer),
+            site: given(facts.site),
+            company: given(facts.company),
+            drawing_number: given(facts.drawing_number),
+            ..Default::default()
+        };
+        let mut refused = Vec::new();
+        if !details.is_empty() {
+            refused.extend(self.run_typed::<Projectprops>(&details));
+        }
+        if let Some(l) = language.filter(|l| self.read_doc(ecad_model::Language::of) != Some(*l)) {
+            let value = Some(TextOrNumber::Text(ecad_model::Word::word(l).to_string()));
+            refused.extend(self.run_typed::<Setdefault>(&SetdefaultParams { key: LANGUAGE.key.to_string(), value, ..Default::default() }));
+        }
+        if let Some(drawn) = given(facts.drawn) {
+            refused.extend(self.run_typed::<Revision>(&RevisionParams { drawn: Some(drawn), ..Default::default() }));
+        }
+        (!refused.is_empty()).then(|| refused.join(" "))
     }
 
     /// Open the project file at `path` (only when no project is open). Returns what opening
@@ -170,7 +225,7 @@ impl App {
     }
 
     fn read_in_background(&mut self, path: &str, sample: bool) {
-        if self.project_open() || self.files.opening.is_some() {
+        if self.project_open() || self.files.opening.is_some() || self.files.making.is_some() {
             self.dialogs.notice = Some(OpenProjectError::AlreadyOpen.to_string());
             return;
         }
@@ -212,7 +267,7 @@ impl App {
                 self.opened(o);
             }
             Err(e) => {
-                self.recents.at_checks = false;
+                self.recents.opens_at = None;
                 self.show_error(e.to_string());
             }
         }
@@ -250,8 +305,8 @@ impl App {
         } else {
             self.dialogs.notice = Some(summary.clone());
         }
-        if std::mem::take(&mut self.recents.at_checks) {
-            self.show_checks();
+        if let Some(at) = self.recents.opens_at.take() {
+            self.show_at(at);
         }
         summary
     }
@@ -264,6 +319,18 @@ impl App {
         if let Some(page) = last.filter(|l| Some(*l) != first && self.read_doc(|doc| doc.pages().contains_key(l)).unwrap_or(false)) {
             let _ = self.show_page(page);
         }
+    }
+
+    /// The folder for the 3D link where a person chose none: in the home folder, `None` when that is not known.
+    pub(crate) fn own_link_folder(&self) -> Option<ecad_engine::underlay::exchange_folder::Folder> {
+        self.files.home.as_deref().map(ecad_engine::underlay::exchange_folder::Folder::in_home)
+    }
+
+    /// Take the folder for the 3D link from this computer's settings: the one a person chose, else the one in the home folder.
+    pub fn use_link_folder(&mut self) {
+        use ecad_engine::underlay::exchange_folder::Folder;
+        let chosen = Some(self.shell.state.link_folder.trim()).filter(|f| !f.is_empty()).and_then(|f| self.resolve(f).ok());
+        self.set_exchange_folder(chosen.map(Folder::at).or_else(|| self.own_link_folder()));
     }
 
     /// Take `folder` as this machine's folder for the 3D link, for the project open now and those opened later.
@@ -293,7 +360,7 @@ impl App {
         // Output files and folders belong to the project: Publish starts again from its defaults.
         self.dialogs.print_book = None;
         self.dialogs.print = None;
-        self.dialogs.labels = None;
+        self.shell.labels = None;
         self.dialogs.excel = None;
         self.publish.dxf_folder.clear();
         self.publish.note = None;
@@ -631,8 +698,9 @@ impl App {
         if !asking {
             self.files.after_close = None;
             self.files.pending_new = None;
+            self.shell.home.asked = None;
             self.files.pending_open = None;
-            self.recents.at_checks = false;
+            self.recents.opens_at = None;
         }
     }
 
@@ -640,7 +708,9 @@ impl App {
         match then {
             AfterClose::New => {
                 if let Err(e) = self.new_project() {
-                    self.show_error(e.to_string());
+                    self.not_made(&e);
+                } else if self.files.making.is_none() {
+                    self.shell.home.asked = None;
                 }
             }
             AfterClose::Open => match self.files.pending_open.take() {
@@ -657,6 +727,7 @@ impl App {
             AfterClose::Unfiled(journal) => {
                 self.open_untitled(Some(&journal));
             }
+            AfterClose::Rename { path, name } => self.rename_and_open(path, &name),
         }
     }
 
@@ -669,6 +740,7 @@ impl App {
     pub(crate) fn show_path_dialog(&mut self, kind: DialogKind, then_close: Option<Closing>) {
         let suggested = match (kind, self.status()) {
             (DialogKind::SaveAs, Some(s)) => s.file.path.unwrap_or_else(|| self.in_default_folder(&format!("{}.{ENDING}", s.name.to_lowercase()))),
+            (DialogKind::SaveOwnSettings, _) => self.in_default_folder(crate::settings::carry::FILE_NAME),
             _ => self.in_default_folder(""),
         };
         self.files.dialog =
@@ -682,9 +754,9 @@ impl App {
     }
 
     /// The folder of the Open dialog, or Find the file's (the typed path's, or the path itself when it ends in a
-    /// separator) and the `.ecadproj` files in it; `None` for Save As or a path that does not resolve.
+    /// separator) and the `.ecadproj` files in it; `None` for the other dialogs or a path that does not resolve.
     pub fn dialog_projects(&mut self) -> Option<(PathBuf, Vec<String>)> {
-        let typed = self.files.dialog.as_ref().filter(|d| d.kind != DialogKind::SaveAs)?.path.trim().to_string();
+        let typed = self.files.dialog.as_ref().filter(|d| matches!(d.kind, DialogKind::Open | DialogKind::FindProject))?.path.trim().to_string();
         let resolved = self.resolve(&typed).ok()?;
         let folder = if typed.is_empty() || typed.ends_with(['/', '\\']) { resolved } else { resolved.parent()?.to_path_buf() };
         let list = self.files.list_projects;
@@ -735,6 +807,8 @@ impl App {
                 }
                 Ok(())
             }
+            DialogKind::SaveOwnSettings => self.save_own_settings(&path, false).map_err(|e| AppError::refused(e.to_string())),
+            DialogKind::OpenOwnSettings => self.read_own_settings(&path).map_err(|e| AppError::refused(e.to_string())),
             DialogKind::SaveAs => {
                 let replace = d.confirmed_replace.as_deref() == Some(&path);
                 match self.start_save_as(&path, replace) {

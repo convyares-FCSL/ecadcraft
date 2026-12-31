@@ -49,7 +49,7 @@ its own.
 Schematic`.
 
 **To put it right.** **Use its usual type** clears it. Or pick another **Type** in the page's Properties, or make the type again in
-**Settings ▸ Page types**.
+**Settings ▸ Sheets ▸ Page types**.
 
 **Settings.** None of its own.
 
@@ -83,7 +83,7 @@ from. The pages before any folder with a start number are counted from 1 as one 
 
 **To put it right.** Give the later folder a higher **Start number…**, or move pages to a folder with a start number of its own.
 
-**Settings.** The page number step, in **Settings ▸ Tags and numbering**.
+**Settings.** The page number step, in **Settings ▸ Text and tags**.
 
 ## The cover's symbol legend does not show every symbol
 
@@ -152,7 +152,7 @@ panel layouts. A cable is read as it is drawn with slashes, whichever way you sh
 **To put it right.** Go to the row and drag the text to a free place; a tag you moved by hand goes back to a free place
 of its own with **Reset** in **Move text**, a wire number with **Reset** on its wheel. Where the page is full, move the symbols apart.
 
-**Settings.** None of its own. The sizes the texts are measured at are in Settings ▸ Standards.
+**Settings.** None of its own. The sizes the texts are measured at are in Settings ▸ Text and tags.
 
 ## Title block fields this build cannot fill
 
@@ -201,7 +201,7 @@ style.
 **To put it right.** Pick another style where the row says, or make the style again. For one the project or the standard names, press **Go to
 Standards**.
 
-**Settings.** The style catalogues, in **Settings ▸ Standards**.
+**Settings.** The tables of styles, each on the page of **Settings** its subject has ([styles](../styles.md#style-catalogues)).
 
 ## Style records past the limits are ignored
 
@@ -215,7 +215,7 @@ counts them all and names the catalogues.
 **Fine.** 30 wire types. **Not fine.** 1002 of them, from a list another program wrote: `2 style records past the limits ignored
 (wire): at most 1000 styles per catalogue, names of 1 to 64 characters`.
 
-**To put it right.** Delete the styles nobody uses in **Settings ▸ Standards**, or give the one that is named wrongly a shorter name.
+**To put it right.** Delete the styles nobody uses in their table in **Settings** ([styles](../styles.md#style-catalogues)), or give the one that is named wrongly a shorter name.
 
 **Settings.** None of its own.
 

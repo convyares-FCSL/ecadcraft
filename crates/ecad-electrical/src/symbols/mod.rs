@@ -832,7 +832,7 @@ impl Starter {
     /// declares. The power pole sets (`power1` to `power4`) are a contactor's contacts.
     pub fn part_role(&self) -> PartRole {
         match self.kind {
-            Kind::ConnectorHalf { .. } if crate::connectors::is_pin_starter(self) => PartRole::Pin,
+            Kind::ConnectorHalf { .. } if crate::connectors::pins::is_pin_starter(self) => PartRole::Pin,
             Kind::Fixed { exclusive: false } if !self.poles.is_empty() => PartRole::Contact,
             k @ (Kind::ConnectorHalf { .. }
             | Kind::Fixed { .. }

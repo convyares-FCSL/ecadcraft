@@ -52,6 +52,7 @@ pub mod keymap;
 pub(crate) mod keys;
 pub mod layout;
 pub mod left;
+pub mod making;
 pub(crate) mod name_box;
 pub mod pick;
 pub mod placing;
@@ -324,6 +325,8 @@ pub struct Shell {
     pub(crate) network_wanted: Option<crate::devices::network::Wanted>,
     /// Release ▸ Revisions' table.
     pub revisions: crate::publish::revisions::RevisionsView,
+    /// Release ▸ Labels, once shown for the project open.
+    pub labels: Option<Box<crate::reports::labels::LabelsView>>,
     /// Compare revisions, while it is open.
     pub compare: compare::CompareView,
     /// Library ▸ Parts' table.
@@ -391,6 +394,7 @@ impl Shell {
             lib_images: crate::library::images::ImagesView::default(),
             network_wanted: None,
             revisions: crate::publish::revisions::RevisionsView::default(),
+            labels: None,
             compare: compare::CompareView::default(),
             structure: crate::devices::structure::StructureView::default(),
         }
@@ -721,7 +725,7 @@ impl App {
         self.shell.decided_for = self.panel.active;
     }
 
-    /// What the workspace shown needs open: Reports for the tables; Print Book's choices in Publish.
+    /// What the workspace shown needs open: what the lists read for the tables; Print Book's choices in Publish.
     fn enter_workspace(&mut self) {
         match self.shell.state.workspace {
             w if self.project_open() && w.group() == crate::shell::WorkspaceGroup::Data => self.open_reports(),
@@ -771,6 +775,7 @@ impl App {
         crate::settings::show(self, ui);
         self.follow_recents(ui.ctx());
         home::new_dialog(self, ui.ctx());
+        home::rename_dialog(self, ui.ctx());
         keys::function_keys(self, ui.ctx());
         // With no project open only the title bar and Home show.
         if !self.project_open() {
@@ -781,7 +786,7 @@ impl App {
         // Home over the project: the workspace is drawn under it and takes no keys.
         let home = self.shell.home.open;
         if home {
-            let asking = self.shell.home.new.is_some() || self.shell.settings_open || self.files.dialog.is_some();
+            let asking = self.shell.home.new.is_some() || self.shell.home.rename.is_some() || self.shell.settings_open || self.files.dialog.is_some();
             if !asking && crate::shell::keys::take_escape(ui.ctx()) {
                 self.shell.home.open = false;
             }
@@ -812,8 +817,8 @@ impl App {
                 crate::agent::panel::show(self, ui, slots.right);
             }
             Workspace::Library if own_right && !self.shell.state.text_panel => self.library_panel(ui, slots.right),
+            _ if self.shell.state.no_right() => {}
             Workspace::Release if own_right && !self.shell.state.text_panel => self.publish_right(ui, slots.right),
-            Workspace::Simulation if self.shell.state.no_right() => {}
             Workspace::Simulation => self.simulation_cards(ui, &slots),
             _ => crate::inspector::show(self, ui, &slots),
         }
@@ -912,6 +917,7 @@ impl App {
             _ if self.table_shown().is_some() => self.project_view(ui, slots.main),
             Workspace::Library => self.library_view(ui, slots.main),
             Workspace::Release if tab == Tab::Revisions && self.project_open() => self.revisions_view(ui, slots.main),
+            Workspace::Release if tab == Tab::Labels && self.project_open() => self.labels_view(ui, slots.main),
             Workspace::Release => self.publish_main(ui, slots.main),
             Workspace::Wiring if tab == Tab::Potentials && self.project_open() => self.potentials_view(ui, slots.main),
             Workspace::Wiring if tab == Tab::WireTypes && self.project_open() => self.wire_types_view(ui, slots.main),
@@ -1022,13 +1028,14 @@ impl App {
         }
     }
 
-    /// Where the hosted windows go this frame, and which are drawn at all: Reports in Lists (or
-    /// as Draw's companion), symbol search in Library (floating elsewhere), Release or Print Book
-    /// in Publish.
+    /// Where the hosted windows go this frame, and which are drawn at all: symbol search in Library (floating elsewhere), Release
+    /// or Print Book in Publish. What the lists read is opened with them.
     pub(crate) fn host_windows(&mut self) {
-        let Some(slots) = self.shell.slots else { return };
+        if self.shell.slots.is_none() {
+            return;
+        }
         let w = self.shell.state.workspace;
-        // Reports and Print Book closed (Cancel) are opened again while their workspace shows;
+        // Print Book closed (Cancel) is opened again while its workspace shows;
         // Release only when Publish is entered or asked for (it closes after releasing).
         let table = self.table_shown().is_some();
         match w {
@@ -1036,17 +1043,8 @@ impl App {
             Workspace::Release if self.project_open() && self.dialogs.print_book.is_none() => self.open_print_book(None),
             _ => {}
         }
-        let preview = table && self.shell.lists.lists_parts();
-        let reports = match w {
-            // The two lists of parts are drawn as a table of the workspace's own ([`crate::reports::list::show`]).
-            _ if preview => None,
-            Workspace::Draw => slots.companion,
-            _ => None,
-        };
         if let Some(r) = &mut self.dialogs.reports {
-            r.host = reports;
-            r.hidden = reports.is_none();
-            r.preview = preview;
+            r.parts_shown = table && self.shell.lists.lists_parts();
         }
         // The Library shows its own browser; the search (Ctrl+Space) floats everywhere.
         self.search.host = None;

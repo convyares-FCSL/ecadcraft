@@ -100,7 +100,7 @@ fn a_click_starts_a_text_and_the_words_follow_at_the_projects_size() {
 #[test]
 fn free_text_is_among_the_text_sizes_of_the_settings() {
     let (_t, mut h, _) = demo("text-size");
-    h.state_mut().open_project_popout(ecad_app::settings::sheets::Popout::Settings);
+    h.state_mut().open_settings(ecad_app::settings::Section::Text);
     h.run_steps(3);
     let text = h.state().dialogs.project_props.as_ref().unwrap().text.as_ref().unwrap();
     let free = text.rows.iter().find(|r| r.kind == ecad_model::look::TextKind::Free).expect("a row for it");

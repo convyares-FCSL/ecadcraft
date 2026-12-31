@@ -72,7 +72,7 @@ pub(crate) const READ_COMMANDS: &[&str] = &[
     "closepoint",
     // The reports and the printed book read the project and record nothing (a `path` is refused here in every
     // mode, as for `plot` and `export`: `printbook` returns the PDF as base64 data, which `ecad-mcp` writes to the file an agent
-    // names in its write folder); `reports` only asks the desktop app to open its window.
+    // names in its write folder); `reports` only asks the desktop app to show the parts list.
     "printbook",
     "reports",
     // DXF export reads the project and records nothing; its `folder` is refused in every mode,

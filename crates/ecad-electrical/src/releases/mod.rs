@@ -2,6 +2,7 @@
 //! clouds and output sets.
 
 pub mod clouds;
+pub mod columns;
 pub mod compare;
 pub mod output_sets;
 pub mod release;

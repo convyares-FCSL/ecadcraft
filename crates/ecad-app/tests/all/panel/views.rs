@@ -1,6 +1,6 @@
 //! Panel layout views on the demo project's +CP1: the overview names each rail's detail page, a rail's detail page
 //! shows only a window round that rail with its devices' generated fronts, a rail's note prints beside the view with a
-//! leader, and the cable-entry list names each cable with an end at +CP1. (See `docs/user/panel-layout.md`, "Views".)
+//! leader, and the cable-entry list names each cable with an end at +CP1. (See `docs/user/panel-layout.md`, "Notes" and "Pages of rails".)
 //! The tests check what is drawn and where it lies relative to the faces, never the layout's numbers.
 
 use crate::canvas::mouse::{doc, harness_with};

@@ -16,7 +16,11 @@ type H = Harness<'static, App>;
 
 /// A window with `-K01` in `+CP1`, its layout page shown, and `exchange` as the exchange folder.
 fn window(exchange: Option<Folder>) -> H {
-    let mut h = common::built(common::Opts::new().size(1920.0, 1080.0).sixty().app(new_app()));
+    window_with(exchange, None)
+}
+
+fn window_with(exchange: Option<Folder>, deltas: Option<common::Deltas>) -> H {
+    let mut h = common::built(common::Opts::new().size(1920.0, 1080.0).sixty().deltas(deltas).app(new_app()));
     h.state_mut().files.exchange = exchange;
     h.run_steps(5);
     let k = run(&mut h, "place", json!({"symbol": "coil", "at": [100, 100]}));
@@ -163,4 +167,55 @@ fn a_project_open_before_the_exchange_folder_is_known_gets_it_too() {
         let e = h.state_mut().cad.run("panelfrom3dinfo", json!({"location": "+CP1"})).unwrap_err().to_string();
         assert!(e.contains(said), "{e}");
     }
+}
+
+/// Another folder chosen in Settings is used at once and kept, SolidCraft's approval is asked for, and the card makes and shows
+/// the folder. The button goes back to the one in the home folder.
+#[test]
+fn the_folder_is_chosen_in_settings() {
+    use ecad_app::settings::{Section, projects};
+    use ecad_app::shell::state::ShellState;
+    let tmp = tempfile::Builder::new().prefix("ecad folder chosen ").tempdir().unwrap();
+    let (home, other) = (tmp.path().join("home"), tmp.path().join("other drive"));
+    let deltas = common::Deltas::default();
+    let mut h = window_with(None, Some(deltas.clone()));
+    h.state_mut().files.home = Some(home.clone());
+    h.state_mut().use_link_folder();
+    let own = Folder::in_home(&home);
+    assert_eq!(h.state().files.exchange, Some(own.clone()), "the one in the home folder to begin with");
+    click(&mut h, "Drawing from 3D");
+    h.run_steps(3);
+    assert!(own.root().join(INDEX).is_file());
+
+    h.state_mut().open_settings(Section::Folders);
+    h.run_steps(4);
+    let asks = |h: &H| h.query_all_by_label_contains("SolidCraft has to approve the new folder").next().is_some();
+    assert!(!asks(&h) && h.query_by_id(projects::OWN_LINK_FOLDER).is_none());
+    h.get_by_id(projects::LINK_FOLDER).click();
+    h.run_steps(2);
+    common::keys(&mut h, egui::Modifiers::COMMAND, egui::Key::A);
+    h.event(egui::Event::Text(other.display().to_string()));
+    h.run_steps(2);
+    assert!(!other.exists(), "nothing is made while a path is typed");
+    h.key_press(egui::Key::Enter);
+    h.run_steps(4);
+    assert_eq!(h.state().files.exchange, Some(Folder::at(&other)));
+    assert!(asks(&h) && other.join(INDEX).is_file(), "it is there to be approved, and the page says so");
+    for theme in ecad_widgets::Theme::all() {
+        h.state_mut().theme_command(&format!("ui.theme {}", theme.word()));
+        h.run_steps(4);
+        common::save_shot(&h, &deltas, &format!("link-folder-{}.png", theme.word()));
+    }
+
+    // Started again.
+    let kept = h.state().shell.state.to_stored();
+    h.state_mut().shell.state = ShellState::from_stored(Some(&kept)).0;
+    h.state_mut().use_link_folder();
+    assert_eq!(h.state().files.exchange, Some(Folder::at(&other)));
+
+    h.state_mut().open_settings(Section::Folders);
+    h.run_steps(4);
+    h.get_by_id(projects::OWN_LINK_FOLDER).click();
+    h.run_steps(4);
+    assert_eq!((h.state().files.exchange.clone(), h.state().shell.state.link_folder.as_str()), (Some(own), ""));
 }

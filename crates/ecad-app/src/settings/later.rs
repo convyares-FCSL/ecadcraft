@@ -1,4 +1,5 @@
-//! Settings ▸ Shortcuts: every key the shell reads, with its chords, and the buttons that change them.
+//! Settings ▸ Keys: every key the shell reads, with its chords, and the buttons that change them
+//! or give all of them their defaults again.
 //!
 //! The list is [`crate::shell::keymap::TABLE`], grouped; a person's change is kept as a program setting for this
 //! computer (`keys.json` in the settings folder, which can also be edited by hand) and takes effect at once. A
@@ -32,6 +33,14 @@ fn capture_id() -> egui::Id {
 fn said_id() -> egui::Id {
     egui::Id::unique("ecad.settings.keys.said")
 }
+
+/// The keys as they were before all were restored, until one is changed again.
+fn before_id() -> egui::Id {
+    egui::Id::unique("ecad.settings.keys.before")
+}
+
+/// The button that takes the restoring of every key back.
+const TAKE_BACK: &str = "ecad.settings.keys.take-back";
 
 /// Whether a key is being waited for (Esc then cancels it, and does not leave Settings).
 pub(crate) fn capturing(ctx: &egui::Context) -> bool {
@@ -125,12 +134,13 @@ fn group_title(g: Group) -> &'static str {
     }
 }
 
-/// Settings ▸ Shortcuts.
-pub(crate) fn shortcuts(ui: &mut egui::Ui) {
+/// Settings ▸ Keys. `go`: the key to turn to, its **Change** under the keyboard; taken once it is shown.
+pub(crate) fn shortcuts(ui: &mut egui::Ui, go: &mut Option<&'static str>) {
     ui.set_max_width(ui.available_width().min(900.0));
     let ctx = ui.ctx().clone();
     let mut cap: Option<Capture> = ctx.data(|d| d.get_temp::<Option<Capture>>(capture_id())).flatten();
     let mut said: String = ctx.data(|d| d.get_temp::<String>(said_id())).unwrap_or_default();
+    let mut before: Option<keymap::Keymap> = ctx.data(|d| d.get_temp::<Option<keymap::Keymap>>(before_id())).flatten();
     let settings = crate::shell::host::host().settings.clone();
     if let Some(c) = cap.clone() {
         match pressed(&ctx) {
@@ -142,12 +152,25 @@ pub(crate) fn shortcuts(ui: &mut egui::Ui) {
                     chords.push(chord);
                 }
                 said = told(keymap::change(&settings, c.id, Some(chords)));
+                before = None;
                 cap = None;
             }
         }
     }
     let mut reset: Option<&'static str> = None;
     let mut start: Option<Capture> = None;
+    let mut back = None;
+    if let Some(was) = &before {
+        ui.horizontal(|ui| {
+            ui.label(egui::RichText::new(tr!("settings.keys.restored")).small().color(ecad_widgets::color(ecad_widgets::SHELL.text_3)));
+            let r = ui.add(Button::new(tr!("commands.actions.undo")).kind(Kind::Quiet).small());
+            ecad_widgets::prim::author_id(&r, TAKE_BACK);
+            if r.clicked() {
+                back = Some(was.clone());
+            }
+        });
+        ui.add_space(space::M);
+    }
     card(
         ui,
         tr!("settings.later.keys"),
@@ -162,12 +185,16 @@ pub(crate) fn shortcuts(ui: &mut egui::Ui) {
                 lines.push(Ok(g));
                 lines.extend(keymap::TABLE.iter().filter(|e| e.group == g).map(Err));
             }
+            // The pager counts rows with nothing between them.
+            let spacing = ui.spacing().item_spacing;
+            ui.spacing_mut().item_spacing.y = 0.0;
+            let jump = go.and_then(|id| lines.iter().position(|l| l.is_err_and(|e| e.id == id)));
             ecad_widgets::paging::list(
                 ui,
                 egui::Id::unique("settings.shortcuts.list"),
                 lines.len(),
                 ecad_widgets::tokens::size::ROW_TABLE,
-                None,
+                jump,
                 |ui, row| {
                     let e = match lines.get(row) {
                         Some(Ok(g)) => {
@@ -178,6 +205,10 @@ pub(crate) fn shortcuts(ui: &mut egui::Ui) {
                         Some(Err(e)) => *e,
                         None => return,
                     };
+                    let found = *go == Some(e.id);
+                    if found {
+                        *go = None;
+                    }
                     ui.horizontal(|ui| {
                         ui.allocate_ui_with_layout(
                             egui::vec2(NAME_W, ecad_widgets::tokens::size::ROW_TABLE),
@@ -210,7 +241,12 @@ pub(crate) fn shortcuts(ui: &mut egui::Ui) {
                             ecad_widgets::prim::pill(ui, tr!("devices.list.fixed"), Tone::Neutral);
                             return;
                         }
-                        if ui.add(Button::new(tr!("shell.placing.change")).kind(Kind::Secondary).small()).clicked() {
+                        let change = ui.add(Button::new(tr!("shell.placing.change")).kind(Kind::Secondary).small());
+                        ecad_widgets::prim::author_id(&change, &format!("ecad.settings.keys.change.{}", e.id));
+                        if found {
+                            change.request_focus();
+                        }
+                        if change.clicked() {
                             start = Some(Capture { id: e.id, add: false });
                         }
                         if ui.add(Button::new(tr!("plc.slot_editor.add")).kind(Kind::Quiet).small()).clicked() {
@@ -222,6 +258,7 @@ pub(crate) fn shortcuts(ui: &mut egui::Ui) {
                     });
                 },
             );
+            ui.spacing_mut().item_spacing = spacing;
             if !said.is_empty() {
                 ui.add_space(space::S);
                 ecad_widgets::prim::note(ui, &said, Tone::Warning);
@@ -230,6 +267,12 @@ pub(crate) fn shortcuts(ui: &mut egui::Ui) {
     );
     if let Some(id) = reset {
         said = told(keymap::change(&settings, id, None));
+        before = None;
+    }
+    if let Some(km) = back {
+        before = None;
+        said = told(keymap::replace(&settings, km));
+        cap = None;
     }
     if start.is_some() {
         cap = start;
@@ -238,6 +281,18 @@ pub(crate) fn shortcuts(ui: &mut egui::Ui) {
     ctx.data_mut(|d| {
         d.insert_temp(capture_id(), cap);
         d.insert_temp(said_id(), said);
+        d.insert_temp(before_id(), before);
+    });
+}
+
+/// Give every key its default, and keep the keys as they were for the page's Undo.
+pub(crate) fn restore_all(ctx: &egui::Context) {
+    let before = keymap::with(keymap::Keymap::clone);
+    let said = told(keymap::replace(&crate::shell::host::host().settings, keymap::Keymap::default()));
+    ctx.data_mut(|d| {
+        d.insert_temp(capture_id(), None::<Capture>);
+        d.insert_temp(said_id(), said);
+        d.insert_temp(before_id(), Some(before));
     });
 }
 

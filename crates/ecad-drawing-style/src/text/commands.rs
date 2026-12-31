@@ -267,50 +267,14 @@ pub struct ShowTarget {
 }
 
 /// The texts `showtext` sets at a level.
-fn texts_at(level: ShowLevel) -> &'static [ShownText] {
+fn texts_at(level: ShowLevel) -> Vec<ShownText> {
     use ShownText::*;
+    let and = |more: &[ShownText]| [&ShownText::AT_SYMBOL[..], more].concat();
     match level {
-        ShowLevel::Symbol(..) | ShowLevel::Device(_) => &[
-            Tag,
-            Description,
-            Reference,
-            Manufacturer,
-            ManufacturerPartNo,
-            DeviceLocation,
-            Function,
-            User1,
-            User2,
-            User3,
-            User4,
-            User5,
-            PointLabel,
-            ContinuationName,
-            TableHeader,
-            ChannelNumber,
-        ],
-        ShowLevel::Wire(_) => &[WireLabel],
-        ShowLevel::Cable(_) => &[CableLength],
-        ShowLevel::Page(_) | ShowLevel::Project => &[
-            Tag,
-            Description,
-            Reference,
-            Manufacturer,
-            ManufacturerPartNo,
-            DeviceLocation,
-            Function,
-            User1,
-            User2,
-            User3,
-            User4,
-            User5,
-            PointLabel,
-            ContinuationName,
-            LocationLabel,
-            WireLabel,
-            TableHeader,
-            ChannelNumber,
-            CableLength,
-        ],
+        ShowLevel::Symbol(..) | ShowLevel::Device(_) => and(&[ContinuationName, TableHeader, ChannelNumber]),
+        ShowLevel::Wire(_) => vec![WireLabel],
+        ShowLevel::Cable(_) => vec![CableLength],
+        ShowLevel::Page(_) | ShowLevel::Project => and(&[ContinuationName, LocationLabel, WireLabel, TableHeader, ChannelNumber, CableLength]),
     }
 }
 

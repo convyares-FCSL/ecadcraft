@@ -38,7 +38,7 @@ of 10 A (warn at 80 %)`.
 
 **To put it right.** Nothing is wrong yet. Choose a larger supply or move loads if more are to come.
 
-**Settings.** **Warn level (%)**, 80 unless changed, in **Settings ▸ Standards ▸ Defaults ▸ Power**. The
+**Settings.** **Warn when a supply is loaded to**, 80 % unless changed, in **Settings ▸ Panel and power ▸ Power and heat**. The
 [diversity groups](../power.md) of loads that are not all on at once.
 
 ## Inrush above the supply's boost
@@ -57,7 +57,7 @@ fine.** The valve takes 3 A at switch-on: 2 + 2 = 4 A, `-G01's inrush is 4 A; it
 
 **To put it right.** Choose a supply with more boost, move the load, or let the loads start one after the other.
 
-**Settings.** **Loads start** in **Defaults ▸ Power**.
+**Settings.** **Loads start** in **Settings ▸ Panel and power ▸ Power and heat**.
 
 ## Supply not checked against its capacity (a load's current is not known)
 
@@ -288,8 +288,8 @@ devices give off 120 W. **Not fine.** They give off 320 W: `+CAB1's heat loss is
 
 **To put it right.** Add a fan or a larger one, take a larger enclosure, or move what makes the heat.
 
-**Settings.** The enclosure's **Conditions**, else **Enclosure ambient (°C)** and **Enclosure inside limit (°C)** in **Defaults ▸
-Power**: 35 and 40 unless changed. The heat-transfer table, which starts empty.
+**Settings.** The enclosure's **Conditions**, else **Enclosure ambient (°C)** and **Enclosure inside limit (°C)**, 35 and 40
+unless changed, in **Settings ▸ Panel and power ▸ Power and heat**. The heat-transfer table, which starts empty.
 
 ## Enclosure heat loss above its warn level
 
@@ -303,7 +303,7 @@ Power**: 35 and 40 unless changed. The heat-transfer table, which starts empty.
 
 **To put it right.** Nothing is wrong yet. Plan more cooling before you add to it.
 
-**Settings.** **Warn level (%)** in **Defaults ▸ Power**, the same as for supplies: 80 unless changed.
+**Settings.** **Warn when a supply is loaded to**, in **Settings ▸ Panel and power ▸ Power and heat**, the same as for supplies: 80 % unless changed.
 
 ## Enclosure not checked against its capacity (a load's current is not known)
 
@@ -352,7 +352,7 @@ through its surface and fans at that limit. A cooling power counts as in [Cooler
 
 **To put it right.** Correct the ambient or the limit, or add an air conditioner with its figures typed.
 
-**Settings.** The enclosure's **Ambient** and **Inside limit**, else those in **Defaults ▸ Power**.
+**Settings.** The enclosure's **Ambient** and **Inside limit**, else those in **Settings ▸ Panel and power ▸ Power and heat**.
 
 ## Enclosure with no heat transfer chosen
 
@@ -367,7 +367,7 @@ through its surface and fans at that limit. A cooling power counts as in [Cooler
 **To put it right.** Press **Choose heat transfer**. While the table is empty the row opens it: add the value your enclosure's
 manufacturer gives, as ECAD ships none.
 
-**Settings.** The heat-transfer table, in **Settings ▸ Standards**.
+**Settings.** **Settings ▸ Panel and power ▸ Heat an enclosure loses**.
 
 ## Devices with no heat loss typed
 

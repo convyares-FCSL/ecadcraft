@@ -22,7 +22,7 @@ use ecad_model::look::Look;
 use ecad_model::registry::Scope;
 
 /// Refusals.
-pub const BAD_HEIGHT: &str = "A text height is 0.5 to 10 mm.";
+pub use crate::fields::BAD_HEIGHT;
 pub const BAD_JUSTIFY: &str = "Justify is two letters: L, C or R, then T, M or B.";
 pub const NOT_A_SYMBOL: &str = "That representation is not a symbol.";
 

@@ -302,6 +302,30 @@ fn a_text_is_one_piece_in_the_pdf() {
     assert!(letters > 2 * texts.len() && pieces <= texts.len(), "{pieces} pieces for {} texts of {letters} letters", texts.len());
 }
 
+/// docs/user/styles.md, "Text styles": a tag, which is bold, is in the font's Bold face in the PDF, and other text in its
+/// SemiBold. With regular text (docs/user/publish.md, "Release ▸ Publish") the tag stays bold.
+#[test]
+fn bold_text_has_the_bold_face_in_the_pdf() {
+    let (mut h, _, page) = two_papers();
+    h.run("place", json!({"symbol": "coil", "at": [60, 120]})).unwrap();
+    h.run("text", json!({"at": [100, 150], "text": "Pump station east"})).unwrap();
+    let doc = h.doc();
+    let tol = h.p(|p| p.tolerance);
+    let faces = |regular: bool| {
+        let (mut d, sheets) = printbook::build(&doc, &[page], &BTreeSet::new(), tol, None).unwrap();
+        if regular {
+            ecad_engine::styles::draw::plain_text(&mut d, &doc);
+        }
+        let drawn = Rc::new(pdf::Drawn::new(d, sheets.clone()));
+        let look = pdf::Look { mono: true, lineweights: true, grey_pictures: false, compress: false };
+        let bytes = pdf::write(&sheets, look, &mut |_, _| Ok(Rc::clone(&drawn))).unwrap();
+        let text = String::from_utf8_lossy(&bytes).into_owned();
+        ["Regular", "SemiBold", "Bold"].map(|f| text.contains(&format!("+BarlowSemiCondensed-{f}")))
+    };
+    assert_eq!(faces(false), [false, true, true], "Regular, SemiBold, Bold");
+    assert_eq!(faces(true), [true, false, true], "Regular, SemiBold, Bold");
+}
+
 /// A character no font has is the box that stands for it on paper too, drawn and not written.
 #[test]
 fn a_character_no_font_has_prints_as_its_box() {

@@ -252,24 +252,22 @@ fn a_location_prints_its_description_in_the_drawing_language() {
     assert_eq!(says(None, &mut d, &both[1..]), [false, true], "German alone is shown in an English project");
 }
 
-/// Settings ▸ Sheet and frame lists the languages and sets the project's; a company standard can hold one, which its
+/// Settings ▸ Standard lists the languages and sets the project's; a company standard can hold one, which its
 /// projects print in until they set their own.
 #[test]
 fn it_is_set_in_settings_and_held_by_a_standard() {
-    use ecad_app::settings::{Section, topic};
+    use ecad_app::settings::{Section, page};
     let (_tmp, mut h) = demo(Deltas::default());
     let prints = |h: &mut H| ecad_electrical::language::Language::of(&doc(h)).word();
     run(&mut h, "standard", json!({"new": "House"}));
     run(&mut h, "setdefault", json!({"key": "print.language", "level": "standard", "value": "french"}));
     assert_eq!(prints(&mut h), "french");
-    h.state_mut().open_settings(Section::Sheet);
+    h.state_mut().open_settings(Section::Standard);
     h.run_steps(4);
-    let list = format!("{}.print.language", topic::VALUE);
-    h.get_by_id(&list).scroll_to_me();
-    h.run_steps(2);
+    let list = format!("{}.print.language", page::VALUE);
     h.get_by_id(&list).click();
     h.run_steps(3);
-    h.get_by_label("german").click();
+    h.get_by_label("Deutsch").click();
     h.run_steps(3);
     assert_eq!(prints(&mut h), "german", "the project's own");
 }

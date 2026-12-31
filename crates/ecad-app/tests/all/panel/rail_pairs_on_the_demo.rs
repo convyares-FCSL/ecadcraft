@@ -1,6 +1,6 @@
 //! Panel pages as a printed panel pack lays them out, on the demo project's +CP1: one page of two rails with
 //! everything mounted in their band of the plate, a terminal strip's front numbered in strip order, and a tag too wide
-//! for its footprint written in full beside it. (See `docs/user/panel-layout.md`, "Views".) The tests check what is
+//! for its footprint written in full beside it. (See `docs/user/panel-layout.md`, "Pages of rails".) The tests check what is
 //! drawn and where it lies relative to the items, never the layout's numbers.
 
 use crate::canvas::mouse::{doc, harness_with};

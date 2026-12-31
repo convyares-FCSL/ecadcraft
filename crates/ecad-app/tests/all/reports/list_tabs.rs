@@ -1,4 +1,4 @@
-//! Devices' tabs for its lists on the demo (docs/user/reports.md, "Reports" and "The purchase list"): the parts list and the
+//! Devices' tabs for its lists on the demo (docs/user/reports.md, "Where the lists are" and "The purchase list"): the parts list and the
 //! purchase list each on a tab, and Export on the ribbon in place of the buttons over a list.
 
 use ecad_app::lists::excel_dialog;

@@ -71,3 +71,11 @@ pub fn builtin_coil() -> Result<Definition, CmdError> {
     d.origin = Some(Origin { library: BUILTIN_LIBRARY, definition: BUILTIN_COIL, library_seq: 1, content_hash });
     Ok(d)
 }
+
+/// The wide screen's fixed ID inside the built-in library.
+pub(crate) const WIDE_SCREEN: DefinitionId = DefinitionId(6);
+
+/// Whether `d` is the screen drawn round more than two cores.
+pub(crate) fn is_wide_screen(d: &Definition) -> bool {
+    d.origin.as_ref().is_some_and(|o| o.library == BUILTIN_LIBRARY && o.definition == WIDE_SCREEN)
+}

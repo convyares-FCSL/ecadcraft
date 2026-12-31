@@ -72,7 +72,7 @@ pub fn set_spacing(doc: &ecad_model::Document) -> f64 {
 /// The label rule words, as registered.
 const LABEL_RULES: &[&str] = <ecad_model::connectivity::wiring::LabelRule as ecad_model::Word>::WORDS;
 
-/// The keys of the wire-label settings (the Standards screen's Wire labels group): how labels
+/// The keys of the wire-label settings (the Standard page's Wire labels group): how labels
 /// write colours, which wires get one and the shortest labelled wire. A wire's Properties lists
 /// them with its own values.
 pub fn wire_label_keys() -> [&'static str; 11] {
@@ -433,7 +433,7 @@ pub static INCOMING_SUPPLY: Entry = Entry {
     key: "wiring.incoming_supply",
     label: "Incoming supply",
     group: "Wires",
-    kind: Kind::Parsed { max_chars: 64, parse: |s| crate::wires::incoming::read(s).is_ok() },
+    kind: Kind::Parsed { max_chars: 64, parse: |s| crate::wires::supplies::read(s).is_ok() },
     slot: Slot::new(&crate::defaults::data::DATA),
     levels: SP,
     project: ProjectSource::Property,
@@ -445,7 +445,7 @@ pub static INCOMING_PROTECTED_AT: Entry = Entry {
     key: "wiring.incoming_protected_at",
     label: "Incoming supply protected at",
     group: "Wires",
-    kind: Kind::Parsed { max_chars: 16, parse: |s| crate::wires::incoming::read_amps(s).is_ok() },
+    kind: Kind::Parsed { max_chars: 16, parse: |s| crate::wires::supplies::read_amps(s).is_ok() },
     slot: Slot::new(&crate::defaults::data::DATA),
     levels: SP,
     project: ProjectSource::Property,
@@ -557,3 +557,15 @@ pub static ENTRIES: &[&Entry] = &[
     &BUSBAR_WEIGHT,
     &JUNCTION_DOT,
 ];
+
+/// The project's label rule word, `net` or `each` (the registered `wiring.label_rule`; a stored
+/// value it does not know resolves as the default).
+pub fn label_rule_word(doc: &ecad_model::Document) -> &'static str {
+    ecad_model::registry::resolve(doc, &WIRING_LABEL_RULE, ecad_model::registry::Scope::project()).word()
+}
+
+/// The project's shortest labelled wire, millimetres (the registered `wiring.label_min_length`;
+/// out of range resolves as the default).
+pub fn label_min_length(doc: &ecad_model::Document) -> f64 {
+    ecad_model::registry::resolve(doc, &WIRING_LABEL_MIN_LENGTH, ecad_model::registry::Scope::project()).number()
+}

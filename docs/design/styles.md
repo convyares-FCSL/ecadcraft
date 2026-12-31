@@ -2,7 +2,7 @@
 
 A project names one house style, and every styled thing on its pages refers to a named style by ID,
 so changing a style changes every drawing that uses it, live. This note says how that is modelled and
-why. How to use the Standards screen, text styles and wire types is in
+why. How to use the Standard page, text styles and wire types is in
 [`../user/styles.md`](../user/styles.md); the defaults registry this builds on is in
 [`defaults.md`](defaults.md).
 
@@ -34,7 +34,7 @@ Every styled thing asks two questions:
 The page level exists only for choices, never for fields: a page picks another style rather than
 changing a style for itself. An object overrides a field only where the catalogue names an override
 (a wire's own colours and size). This keeps "where does this value come from?" answerable in one
-line, which the Standards screen and the inspector show as a source badge.
+line, which the Standard page and the inspector show as a source badge.
 
 A stored value that does not parse, or is out of range, counts as absent and falls through to the
 next level. Resolving never fails, so a hostile file cannot give a value outside a field's range.

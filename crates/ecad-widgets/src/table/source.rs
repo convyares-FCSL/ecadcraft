@@ -542,6 +542,12 @@ pub trait TableSource {
         Vec::new()
     }
 
+    /// The menu a right-click on the title of column `col` opens; empty: the column chooser opens. A picked item is read with
+    /// [`crate::table::Table::take_column_menu`].
+    fn column_menu(&self, _col: ColumnId) -> Vec<MenuItem> {
+        Vec::new()
+    }
+
     /// What dropping row `key` on the heading of group `group` would do, as [`TableSource::drop_onto`] says it. `None`: what
     /// dropping it beside the rows does.
     fn drop_into(&self, _key: Self::Key, _group: &str) -> Option<Landing> {

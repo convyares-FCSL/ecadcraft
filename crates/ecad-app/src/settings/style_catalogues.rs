@@ -1,4 +1,4 @@
-//! Settings ▸ Standards' style catalogues as column sets on the shared
+//! Settings ▸ Standard' style catalogues as column sets on the shared
 //! table, and the shared style detail on the right.
 //!
 //! One [`CatalogueSource`] serves every catalogue (Text styles, Location boxes, Frames, and
@@ -30,7 +30,8 @@ use ecad_widgets::prim::Tone;
 use ecad_widgets::table::{Cell, Changed, Column, ColumnId, TableSource, Width};
 use eframe::egui::{self, RichText};
 
-use crate::settings::standards_list::{source_tone, source_word};
+use crate::settings::AuthorId as _;
+use crate::settings::standards_list::{blank_of, box_stored, box_text, source_tone, source_word};
 use crate::wires::colour;
 
 /// How wide a field's name is before it wraps.
@@ -44,10 +45,9 @@ const CORES_WIDTH: f32 = 172.0;
 /// Stable ids (author ids) that tests and the control channel find controls by.
 pub(crate) const DETAIL: &str = "ecad.standards.style";
 pub const CONSEQUENCE: &str = "ecad.standards.style.consequence";
-pub const APPLY: &str = "ecad.standards.style.apply";
 pub const NEW: &str = "ecad.standards.style.new";
 pub const RENAME: &str = "ecad.standards.style.rename";
-pub(crate) const DELETE: &str = "ecad.standards.style.delete";
+pub const DELETE: &str = "ecad.standards.style.delete";
 pub(crate) const REPLACE_WITH: &str = "ecad.standards.style.replace_with";
 pub(crate) const PROMOTE: &str = "ecad.standards.style.promote";
 
@@ -208,9 +208,17 @@ impl TableSource for CatalogueSource {
             };
         }
         let i = usize::from(col.0.saturating_sub(FIRST_FIELD));
+        // A switch and an empty value are read in words, never as they are stored.
+        let flag = self.catalogue.fields.get(i).is_some_and(|f| matches!(f.kind, ecad_model::registry::Kind::Flag));
+        let words = |v: &str| match ecad_model::naming::words::flag(v).filter(|_| flag) {
+            Some(true) => tr!("sure.yes").to_string(),
+            Some(false) => tr!("sure.no").to_string(),
+            None if v == "none" => tr!("cables.editor.none").to_string(),
+            None => v.to_string(),
+        };
         match r.values.get(i) {
-            Some((v, Source::Builtin)) => Cell::read(v.clone()),
-            Some((v, _)) => Cell::Text(v.clone()),
+            Some((v, Source::Builtin)) => Cell::read(words(v)),
+            Some((v, _)) => Cell::Text(words(v)),
             None => Cell::Empty,
         }
     }
@@ -248,6 +256,8 @@ pub struct FieldDetail {
     pub key: &'static str,
     pub label: &'static str,
     pub builtin: String,
+    /// The built-in value as it is stored.
+    pub stored_builtin: String,
     pub standard: Option<String>,
     pub project: Option<String>,
     pub from: Source,
@@ -266,10 +276,12 @@ pub fn detail(doc: &Document, cat: &Catalogue, id: &StyleRef) -> Detail {
                 ecad_model::registry::styles::record(doc, l, cat.catalogue, id).and_then(|rec| ecad_model::registry::styles::record_text(rec, f.key))
             };
             let builtin = cat.builtin(id).and_then(|b| b.value(f.key)).unwrap_or_else(|| f.builtin());
+            let builtin = ecad_model::registry::Resolved { value: builtin, from: Source::Builtin };
             FieldDetail {
                 key: f.key,
                 label: f.label,
-                builtin: value_words(&ecad_model::registry::Resolved { value: builtin, from: Source::Builtin }),
+                builtin: value_words(&builtin),
+                stored_builtin: builtin.text(),
                 standard: at(StyleLayer::Standard),
                 project: at(StyleLayer::Project),
                 from: r.from,
@@ -296,7 +308,6 @@ pub fn consequence(cat: &Catalogue, d: &Detail, field: &str, from: &str, to: &st
     let noun = match cat.catalogue {
         ecad_model::StyleCatalogue::Text => tr!("settings.style_catalogues.texts_owners"),
         ecad_model::StyleCatalogue::Location => tr!("settings.style_catalogues.location_boxes"),
-        ecad_model::StyleCatalogue::Frame => "pages",
         ecad_model::StyleCatalogue::Wire => "wires",
         _ => "objects",
     };
@@ -321,6 +332,8 @@ pub struct DetailState {
     /// The field being edited and its text.
     pub field: Option<&'static str>,
     pub edit: String,
+    /// The text was sent to be written: it is dropped once it was not refused.
+    sent: bool,
     /// Edit at the standard level (when there is a standard), else the project.
     pub at_standard: bool,
     /// New style / Rename name, Delete's replacement.
@@ -335,7 +348,7 @@ fn run<C: ecad_electrical::commands::request::Request>(params: &C::Params) -> De
 }
 
 /// A `setstyle` naming the detail's style in its catalogue.
-fn setstyle(cat: &Catalogue, d: &Detail) -> SetstyleParams {
+pub(crate) fn setstyle(cat: &Catalogue, d: &Detail) -> SetstyleParams {
     SetstyleParams { catalogue: cat.catalogue, id: Some(d.id.text()), name: None, new: None, copy_of: None, rename: None, fields: None, layer: None }
 }
 
@@ -346,6 +359,9 @@ pub(crate) fn show_detail(
     ui: &mut egui::Ui, cat: &Catalogue, d: &Detail, st: &mut DetailState, writable: bool, others: &[(String, String)],
 ) -> Vec<DetailAction> {
     let mut out = Vec::new();
+    if std::mem::take(&mut st.sent) && st.error.is_none() {
+        st.field = None;
+    }
     let level = if st.at_standard && d.has_standard { StyleLayer::Standard } else { StyleLayer::Project };
     // The consequence line comes first.
     if let Some(field) = st.field
@@ -353,29 +369,15 @@ pub(crate) fn show_detail(
         && st.edit.trim() != f.current
         && !st.edit.trim().is_empty()
     {
-        let line = consequence(cat, d, field, &f.current, st.edit.trim());
+        let words = |v: &str| blank_of(f.key).filter(|_| box_text(f.key, v).is_empty()).map_or_else(|| v.to_string(), |b| b.words.to_string());
+        let line = consequence(cat, d, field, &words(&f.current), &words(st.edit.trim()));
         let r = ui.label(RichText::new(line).small());
         ecad_widgets::prim::author_id(&r, CONSEQUENCE);
     }
     ui.label(RichText::new(&d.name).strong()).on_hover_text(d.id.text());
     ui.label(RichText::new(format!("{} · {}", crate::text::label(cat.one), layer_words(d.layer))).small());
     ui.add_space(ecad_widgets::tokens::space::S);
-    if d.has_standard {
-        ui.horizontal(|ui| {
-            ui.label(RichText::new(tr!("settings.style_catalogues.change_at")).small());
-            for (on, word) in [(false, tr!("inspector.checks_tab.project")), (true, tr!("library.browser.standard"))] {
-                let name = format!("{DETAIL}.level.{}", word.to_lowercase());
-                let r = ui.selectable_label(st.at_standard == on, word);
-                r.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, writable, st.at_standard == on, word));
-                ecad_widgets::prim::author_id(&r, &name);
-                if r.clicked() {
-                    st.at_standard = on;
-                }
-            }
-        });
-    } else {
-        ui.label(RichText::new(tr!("settings.style_catalogues.standard_level_make_a_standard_to")).small().weak());
-    }
+    level_row(ui, d, st, writable);
     let is_wire = cat.catalogue == ecad_model::StyleCatalogue::Wire;
     // A stored word as a person reads it; what is typed freely is as it stands.
     let said = |key: &str, v: &str| if is_wire { super::wire_types::word_shown(key, v) } else { v.to_string() };
@@ -397,6 +399,8 @@ pub(crate) fn show_detail(
                 }
             });
             let name = format!("{DETAIL}.field.{}", f.key);
+            // An id of its own: the line that comes over the fields while one is typed must not take the keyboard from it.
+            let own = egui::Id::unique((&name, cat.catalogue));
             let editing = st.field == Some(f.key);
             let mut text = if editing { st.edit.clone() } else { f.current.clone() };
             let mut picked = None;
@@ -419,7 +423,7 @@ pub(crate) fn show_detail(
                 let offers = colour::single(first.to_vec(), text.clone());
                 let now = text.clone();
                 let mut shown = if words.contains(&text.as_str()) { said(f.key, &text) } else { text.clone() };
-                let entry = TextEntry::new(&mut shown, crate::text::label(f.label)).width(FIELD_WIDTH);
+                let entry = TextEntry::new(&mut shown, crate::text::label(f.label)).id(own).width(FIELD_WIDTH);
                 let (r, code) = ui.horizontal(|ui| colour::entry(ui, entry, &offers, &now, &name)).inner;
                 text = words.iter().find(|w| said(f.key, w) == shown).map_or(shown, |w| (*w).to_string());
                 picked = code;
@@ -428,7 +432,7 @@ pub(crate) fn show_detail(
                 let now = text.clone();
                 ui.vertical(|ui| {
                     ui.set_max_width(CORES_WIDTH);
-                    let r = TextEntry::new(&mut text, crate::text::label(f.label)).author_id(&name).width(CORES_WIDTH).show(ui);
+                    let r = TextEntry::new(&mut text, crate::text::label(f.label)).author_id(&name).id(own).width(CORES_WIDTH).show(ui);
                     picked = colour::cores(ui, &name, &now);
                     r
                 })
@@ -436,27 +440,33 @@ pub(crate) fn show_detail(
             } else {
                 ui.horizontal(|ui| {
                     crate::shell::web::beside(ui, &name, f.key, &f.current, |ui, _| {
-                        let entry = TextEntry::new(&mut text, crate::text::label(f.label)).author_id(&name).width(FIELD_WIDTH);
-                        ui.add_enabled_ui(writable, |ui| entry.show(ui)).inner
+                        let hint = blank_of(f.key).map_or("", |b| b.words);
+                        let mut shown = box_text(f.key, &text);
+                        let entry =
+                            TextEntry::new(&mut shown, crate::text::label(f.label)).author_id(&name).id(own).placeholder(hint).width(FIELD_WIDTH);
+                        let r = ui.add_enabled_ui(writable, |ui| entry.show(ui)).inner;
+                        text = box_stored(f.key, &shown);
+                        r
                     })
                 })
                 .inner
             };
-            // A colour picked is put in the box, as a typed one is: Apply makes it.
-            let picked = picked.map(|to| text = to).is_some();
+            // What is picked or switched is written at once, what is typed when its box is left; Esc puts it back.
+            let picked = picked.map(|to| text = to).is_some() || (flag && r.changed());
             if r.changed() || picked {
                 st.field = Some(f.key);
                 st.edit = text;
             }
+            let typed = st.field == Some(f.key) && r.lost_focus();
+            if typed && ecad_widgets::keys::take_escape(ui.ctx()) {
+                st.field = None;
+            } else if writable && (picked || typed) && st.edit.trim() != f.current {
+                let fields = BTreeMap::from([(f.key.to_string(), Some(FieldParam::of_text(st.edit.trim())))]);
+                out.push(run::<Setstyle>(&SetstyleParams { layer: Some(Said(level)), fields: Some(fields), ..setstyle(cat, d) }));
+                st.sent = true;
+            }
             let at_level = if level == StyleLayer::Standard { &f.standard } else { &f.project };
             ui.horizontal(|ui| {
-                let apply = editing && st.edit.trim() != f.current;
-                if ui.add_enabled(writable && apply, egui::Button::new(tr!("settings.standards.apply")).small()).with_author_id(APPLY).clicked() {
-                    let value = FieldParam::of_text(st.edit.trim());
-                    let fields = BTreeMap::from([(f.key.to_string(), Some(value))]);
-                    out.push(run::<Setstyle>(&SetstyleParams { layer: Some(Said(level)), fields: Some(fields), ..setstyle(cat, d) }));
-                    st.field = None;
-                }
                 if at_level.is_some() {
                     let reset = format!("{DETAIL}.reset.{}.{}", level.word(), f.key);
                     let r = ui.add_enabled(writable, egui::Button::new(tr!("inspector.reset")).small());
@@ -479,9 +489,42 @@ pub(crate) fn show_detail(
         ))
         .small(),
     );
-    // New style from this, Rename, Delete…, Promote.
+    out.extend(foot(ui, cat, d, st, writable, others));
+    out
+}
+
+/// The level a change is written at, where the project has a standard.
+pub(crate) fn level_row(ui: &mut egui::Ui, d: &Detail, st: &mut DetailState, writable: bool) {
+    if d.has_standard {
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(tr!("settings.style_catalogues.change_at")).small());
+            for (on, word) in [(false, tr!("inspector.checks_tab.project")), (true, tr!("library.browser.standard"))] {
+                let name = format!("{DETAIL}.level.{}", word.to_lowercase());
+                let r = ui.selectable_label(st.at_standard == on, word);
+                r.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, writable, st.at_standard == on, word));
+                ecad_widgets::prim::author_id(&r, &name);
+                if r.clicked() {
+                    st.at_standard = on;
+                }
+            }
+        });
+    } else {
+        ui.label(RichText::new(tr!("settings.style_catalogues.standard_level_make_a_standard_to")).small().weak());
+    }
+}
+
+/// New style from this, Rename, Delete… with what takes its place, and Promote to standard, and why the last was refused. A
+/// frame is copied by its page, with its title block; what uses it is told in whole sentences.
+pub(crate) fn foot(
+    ui: &mut egui::Ui, cat: &Catalogue, d: &Detail, st: &mut DetailState, writable: bool, others: &[(String, String)],
+) -> Vec<DetailAction> {
+    let mut out = Vec::new();
+    let is_frame = cat.catalogue == ecad_model::StyleCatalogue::Frame;
+    let level = if st.at_standard && d.has_standard { StyleLayer::Standard } else { StyleLayer::Project };
     ui.horizontal_wrapped(|ui| {
-        if ui.add_enabled(writable, egui::Button::new(tr!("settings.style_catalogues.new_style_from_this")).small()).with_author_id(NEW).clicked() {
+        if !is_frame
+            && ui.add_enabled(writable, egui::Button::new(tr!("settings.style_catalogues.new_style_from_this")).small()).with_author_id(NEW).clicked()
+        {
             st.name = Some((true, tr!("settings.style_catalogues.name_copy", name = d.name.to_string())));
         }
         let own = !d.id.is_builtin();
@@ -532,6 +575,8 @@ pub(crate) fn show_detail(
         ui.label(
             RichText::new(if users.is_empty() {
                 tr!("settings.style_catalogues.delete_name", name = d.name.to_string())
+            } else if is_frame {
+                tr!("settings.frames.delete_replace_with", used = users, name = d.name.to_string())
             } else if keeps_name {
                 tr!("settings.style_catalogues.delete_name_kept", name = d.name.to_string())
             } else {
@@ -589,16 +634,4 @@ pub fn tone(s: Source) -> Tone {
 /// The words of a field's source.
 pub fn word(s: Source) -> &'static str {
     source_word(s)
-}
-
-/// A button's stable id (its author id), chained; the button is named by its own words.
-trait AuthorId {
-    fn with_author_id(self, id: &str) -> Self;
-}
-
-impl AuthorId for egui::Response {
-    fn with_author_id(self, id: &str) -> Self {
-        ecad_widgets::prim::author_id(&self, id);
-        self
-    }
 }

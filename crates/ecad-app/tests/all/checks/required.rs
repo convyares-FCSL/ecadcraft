@@ -114,6 +114,15 @@ fn count_of(rows: &[String], words: &[&str]) -> usize {
     rows.iter().find(|w| words.iter().all(|x| w.contains(x))).and_then(|w| w.split_whitespace().next()?.parse().ok()).unwrap_or(0)
 }
 
+/// Makes `field` required. A user field is never required, so it is refused.
+fn require(h: &mut H, field: &str, of_user: bool) {
+    let r = h.state_mut().cad.run("fieldrule", json!({"field": field, "required": "yes"}));
+    match r {
+        Ok(_) => assert!(!of_user, "{field} was made required"),
+        Err(e) => assert!(of_user && e.to_string().contains("never required"), "{field}: {e}"),
+    }
+}
+
 #[test]
 fn every_object_type_counts_its_required_blanks_and_follows_each_edit() {
     use ecad_model::objects::fields::{FieldId, Object};
@@ -127,7 +136,7 @@ fn every_object_type_counts_its_required_blanks_and_follows_each_edit() {
     run(&mut h, "designationadd", json!({"aspect": "location", "tag": "+QA9"}));
     let types = [Object::CableType, Object::Strip, Object::Connector, Object::Plc, Object::Designation, Object::Project];
     for f in FieldId::ALL.into_iter().filter(|f| types.contains(&f.object())) {
-        run(&mut h, "fieldrule", json!({"field": f.word(), "required": "yes"}));
+        require(&mut h, f.word(), f.user_no().is_some());
     }
     let (kept, fresh) = rows(&mut h);
     assert_eq!(kept, fresh);
@@ -180,7 +189,7 @@ fn required_plc_fields_list_only_what_is_missing_where_it_is_needed() {
     let e = h.state_mut().cad.run("fieldrule", json!({"field": "plc.slot_supply", "required": "yes"})).unwrap_err().to_string();
     assert!(e.contains("No field"), "{e}");
     for f in &fields {
-        run(&mut h, "fieldrule", json!({"field": f, "required": "yes"}));
+        require(&mut h, f, f.contains(".user_"));
     }
     let gaps = |h: &mut H| {
         let (kept, fresh) = rows(h);

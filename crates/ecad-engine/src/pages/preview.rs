@@ -15,8 +15,10 @@ use ecad_canvas::doc::{Drawing, EntityStore, PictureFiles, color::Color};
 use ecad_canvas::geom::Vec2;
 use ecad_canvas::render::{self as pipeline, raster};
 use ecad_electrical::pages::frames::AsOf;
+use ecad_model::document::sheet::{SheetSpec, unit_scale};
+use ecad_model::look::FrameDraw;
 use ecad_model::objects::output_set::OutputSettings;
-use ecad_model::{PageId, Pt, RepresentationId, Subject};
+use ecad_model::{LengthUnit, PageId, Pt, RepresentationId, StyleRef, Subject};
 
 use crate::project::{HandleMap, Project, base_drawing, project_page_framed, project_page_with};
 
@@ -134,6 +136,29 @@ fn drawing_with(
     let (d, map) = project_page_framed(doc, page, &base, &HandleMap::default(), views, p.tolerance, &parts, extras, reports, p.display.sheet)?;
     let watermarks = crate::pages::frame::watermarks(&parts, &map);
     Ok((d, watermarks))
+}
+
+/// The sheet of frame style `id` with nothing drawn on it, as the program draws a frame: in the look `draw`, on `sheet`, its
+/// title block filled in from `page`. The look and the sheet need not be those the project holds.
+pub fn frame_drawing(p: &Project, page: PageId, id: &StyleRef, draw: FrameDraw, sheet: SheetSpec) -> Drawing {
+    let doc = p.ledger.document();
+    let colours = p.display.sheet;
+    let ink = crate::cables::draw::colour_rgb(&draw.colour, colours);
+    let input = crate::pages::generated::input_of(doc, page, p.last_reports()).0.in_frame(doc, id, draw, sheet);
+    let mut d = Drawing { picture_files: p.pictures_of(input.logos.values()), ..base_drawing() };
+    d.layers.push(crate::pages::frame::layer());
+    for part in crate::pages::frame::parts(&input) {
+        let handle = d.new_handle();
+        d.model.push(crate::pages::frame::styled_entity(&part, handle, ink, colours));
+    }
+    d
+}
+
+/// The view of the whole of `sheet`, edge to edge, in a project whose length unit is `unit`.
+pub fn sheet_view(sheet: &SheetSpec, unit: LengthUnit) -> PreviewView {
+    let k = unit_scale(unit);
+    let (w, h) = (f64::from(sheet.width) * k, f64::from(sheet.height) * k);
+    PreviewView { center: Pt::new(w / 2.0, h / 2.0), height: h }
 }
 
 /// `e` as it goes into any output (Publish, Print Book, DXF): a missing value's `?` in ink, its on-screen box left

@@ -15,7 +15,7 @@ set a value: an empty editable value still has its box, with a placeholder or th
 ## On-screen text
 
 Every word the person reads is a message in ECAD's catalogs, so it can be translated
-([`localization.md`](localization.md)). The app draws everything in the language chosen in Settings ▸ Appearance
+([`localization.md`](localization.md)). The app draws everything in the language chosen in Settings ▸ Look
 (`ui.language`).
 
 - **Text:** `tr!("devices.panel.title")` in `ecad-app` (`use ecad_text_macros::tr;`). The id must be in
@@ -81,6 +81,7 @@ smaller (down to `panel::SMALLEST_LABEL`) so it wraps between words, not inside 
 | Tree pick | A function or location from the project's list, inside a typed box's drop-down, or standing in a card (`within`): a search, then the tags indented by depth, each after what stands above it, with their descriptions; the arrow keys and Enter pick, and a code typed whole that is not there can be offered | The value is a code of a tree (it may also be typed) | `control::TreePick` (in the drop-down of the box's chevron) |
 | Colour picker | The usual colours of a wire as tiles, each a small picture of the wire with its name, then a mix of up to three made by clicks; a code typed in its field is taken too | The value is the colour of a wire, a wire type's line or a core, wherever it stands | `crate::wires::colour` makes the list (`list`, `single`, and `entry` for a typed box with it at the chevron); drawn by `ecad_widgets::colour` for a `pick::PickList` with a `mix` |
 | Segmented choice | One of two to six short choices, all visible: basis, scope, a text size | Every choice should be seen at once | `prim::Segmented` |
+| Tabs | The subjects of a page or a panel, one shown at a time (a settings page names them on its lines: `Line::tab`) | A page has several subjects and is longer than its room; one long list has the pager | `prim::tabs` |
 | Toggle | On or off, applied at once: label shown, bold, sample, snap | The setting is a yes or no that takes effect without a Save | `control::Toggle` |
 | Slider | A number slid from step to step: a spacing | The value is also typed in the box beside it | `control::slider` (steps as large as its first place; the arrow keys go one step) |
 | Colour | A wire or core colour: a swatch before the code (`▬ BK`) | The value is a colour code | `TextEntry`, `Select` or `read_text` with the `Decor` swatch |
@@ -90,7 +91,7 @@ smaller (down to `panel::SMALLEST_LABEL`) so it wraps between words, not inside 
 | Status pill | One line of status: `✓ No checks on L2-03`, `1 warning` | The status of the object shown, in its tone | `panel::status_pill` |
 | State pill | A state in short words with its status mark: `◉ Changing` | A state that must read without colour (the agent's) | `panel::state_pill`; `panel::state_pill_pulsing` with a pulse phase |
 | Section header | A folding section: chevron, title, right-aligned summary (`18.8 A ≥ 4 A`) | A group of rows in a panel | `panel::section_header` |
-| Buttons | Primary (one per view), secondary, quiet, danger; small in panels | An action, not a value | `prim::Button` |
+| Buttons | Primary (one per view), secondary, quiet, danger; small in panels; with an icon before the words, and lit when it is the chosen one of a few | An action, not a value | `prim::Button` |
 | Dialog | A popup that asks for something: a table to edit, a choice to confirm. Opaque `panel` box with the shadow over the dimmed page; title and close cross; the footer's buttons right-aligned, tight to the bottom edge. Esc and the cross close it; a click on the page does not | Something must be answered before going on | `dialog::Dialog` |
 
 ### Table and layout pieces

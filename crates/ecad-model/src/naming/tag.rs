@@ -618,7 +618,7 @@ pub fn normalise_any(text: &str, style: impl Into<Style>) -> Result<String, crat
 /// use ecad_model::naming::tag::padding_note;
 /// assert_eq!(
 ///     padding_note("q1", 2u8).as_deref(),
-///     Some("Tag -Q1 is written -Q01: tags here have 2 digits (Settings ▸ Pages and sheets ▸ Tags ▸ Digits).")
+///     Some("Tag -Q1 is written -Q01: tags here have 2 digits (Settings ▸ Text and tags ▸ Digits in a tag).")
 /// );
 /// assert_eq!(padding_note("-Q01", 2u8), None);
 /// assert_eq!(padding_note("-CONVEYOR", 2u8), None);
@@ -635,7 +635,7 @@ pub fn padding_note(text: &str, style: impl Into<Style>) -> Option<String> {
     }
     let written = normalise_any(text, style).ok()?;
     let typed = format!("{}{}", style.dash(), style.letters(bare));
-    Some(format!("Tag {typed} is written {written}: tags here have {width} digits (Settings ▸ Pages and sheets ▸ Tags ▸ Digits)."))
+    Some(format!("Tag {typed} is written {written}: tags here have {width} digits (Settings ▸ Text and tags ▸ Digits in a tag)."))
 }
 
 #[cfg(test)]

@@ -130,6 +130,41 @@ mod tests {
         assert!(wrong.is_empty(), "links that go nowhere: {wrong:#?}");
     }
 
+    /// The guides that still show typed commands. A guide comes off the list when its commands stand in `scripts.md`; none
+    /// goes on it.
+    const TYPED: &[&str] = &["plc", "panel-3d", "simulation"];
+
+    /// The first typed command in a guide: a JSON object in code, or a command's name by itself.
+    fn typed_command(text: &str) -> Option<String> {
+        let names: std::collections::BTreeSet<_> = ecad_engine::commands::typed_commands().into_iter().map(|c| c.id).collect();
+        let mut fenced = false;
+        for line in text.lines() {
+            if line.trim_start().starts_with("```") {
+                fenced = !fenced;
+                continue;
+            }
+            // Between backticks is code, and so is every line of a fenced block.
+            let code: Vec<&str> = if fenced { vec![line] } else { line.split('`').skip(1).step_by(2).collect() };
+            for c in code {
+                let json = c.contains("{\"") || c.contains("{}") || c.contains("\": ");
+                if json || names.contains(c.trim()) {
+                    return Some(c.to_string());
+                }
+            }
+        }
+        None
+    }
+
+    /// The guides are for who draws: what is typed has a guide of its own, `scripts.md`.
+    #[test]
+    fn only_the_guide_for_scripts_shows_typed_commands() {
+        let shown: Vec<(&str, Option<String>)> = GUIDES.iter().filter(|g| g.file != "scripts").map(|g| (g.file, typed_command(g.text))).collect();
+        let wrong: Vec<_> = shown.iter().filter(|(file, typed)| typed.is_some() && !TYPED.contains(file)).collect();
+        assert!(wrong.is_empty(), "move these to docs/user/scripts.md: {wrong:#?}");
+        let done: Vec<_> = TYPED.iter().filter(|t| shown.iter().any(|(file, typed)| file == *t && typed.is_none())).collect();
+        assert!(done.is_empty(), "take these off the list: {done:?}");
+    }
+
     #[test]
     fn a_heading_is_named_as_github_names_it() {
         assert_eq!(slug("Depth: does the door shut?"), "depth-does-the-door-shut");

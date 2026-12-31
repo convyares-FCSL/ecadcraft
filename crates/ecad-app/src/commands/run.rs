@@ -430,6 +430,7 @@ impl App {
             A::OpenProject => self.open_project_dialog(),
             A::SaveAs => self.request_save_as(),
             A::UseSample => self.use_open_sample(),
+            A::UseAsTemplate => self.use_open_as_template(),
             A::CloseProject => self.ask_to_close(),
             A::RenameInBox(page) => self.open_rename_box(Some(page)),
             A::PageProperties(page) => {
@@ -528,14 +529,7 @@ impl App {
             A::UpdateStarters => {
                 let _ = self.run_line("starterupdate {}");
             }
-            A::ShowReports => {
-                self.reports_view();
-                if let Some(r) = &mut self.dialogs.reports {
-                    r.tab = crate::reports::panel::Tab::Bom;
-                    r.only_flagged = true;
-                    r.invalidate();
-                }
-            }
+            A::ShowReports => self.show_marked_parts(),
             // The terminal strip Checks fixes.
             A::OfferDrawn(c) => {
                 let value = self.project.clone().and_then(|p| {
@@ -614,7 +608,7 @@ impl App {
                     r.invalidate();
                 }
             }
-            A::OpenStandards(word) => self.open_standards_at(word),
+            A::OpenStandards(word) => self.open_catalogue(word),
             A::RatingFix(f) => self.rating_fix(f),
             A::CoreFix(f, k) => self.core_fix(f, k),
             A::CableFix(f, k) => self.cable_fix(f, k),

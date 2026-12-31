@@ -6,10 +6,13 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use crate::canvas::mouse::{doc, harness_with};
+use crate::common::{ById, click_key as press};
 use crate::shell::on_the_demo::H;
+use ecad_app::shell::home;
 use ecad_app::shell::host::Host;
 use ecad_app::shell::status_bar::SaveState;
 use ecad_engine::cables::views::Settings;
+use egui_kittest::kittest::Queryable;
 use serde_json::json;
 
 /// Run the ignored test `name` of this module in a process of its own.
@@ -111,6 +114,79 @@ fn child_unchanged() {
     h.state_mut().shell.home.new.as_mut().unwrap().name = "Pump".into();
     h.state_mut().create_new_project();
     assert_eq!(h.state_mut().status().unwrap().file.path.map(PathBuf::from), Some(mine.join("Pump.ecadproj")));
+}
+
+#[test]
+fn new_project_asks_for_the_title_blocks_details_and_the_language_of_the_drawings() {
+    in_child("child_details");
+}
+
+#[test]
+#[ignore = "run by new_project_asks_for_the_title_blocks_details_and_the_language_of_the_drawings in a child process"]
+fn child_details() {
+    use ecad_electrical::language::Prints as _;
+    use ecad_model::InfoField as F;
+    let Some((_dir, mine)) = folder("ecad-new-details") else { return };
+    let mut h = window();
+    h.state_mut().ask_new_project();
+    h.run_steps(3);
+    let id = |key: &str| format!("{}{key}", home::NEW_FACT);
+    assert!(h.query_by_id(&id("customer")).is_none(), "under More");
+    press(&mut h, home::NEW_MORE);
+    for (key, typed) in
+        [("project_number", "P-1043"), ("customer", "Example Ltd"), ("site", "North"), ("company", ""), ("drawing_number", "E-7"), ("drawn", "CvA")]
+    {
+        h.get_by_id(&id(key)).focus();
+        h.run_steps(2);
+        if !typed.is_empty() {
+            h.get_by_id(&id(key)).type_text(typed);
+        }
+        h.run_steps(2);
+    }
+    press(&mut h, home::NEW_LANGUAGE);
+    h.get_by_label("Deutsch").click();
+    h.run_steps(3);
+    h.state_mut().create_new_project();
+    h.run_steps(6);
+    assert!(h.state().notice().is_none(), "{:?}", h.state().notice());
+    let made = doc(&mut h);
+    let info = |f| made.project().info.get(f).map(str::to_string);
+    assert_eq!(info(F::ProjectNumber).as_deref(), Some("P-1043"));
+    assert_eq!(info(F::Customer).as_deref(), Some("Example Ltd"));
+    assert_eq!(info(F::Site).as_deref(), Some("North"));
+    assert_eq!((info(F::Company), info(F::DrawingNumber).as_deref()), (None, Some("E-7")));
+    assert_eq!(ecad_model::Language::of(&made), ecad_model::Language::German);
+    let pending = ecad_electrical::releases::revisions::pending(&made).expect("its first revision is begun");
+    assert_eq!(pending.get("drawn"), "CvA");
+    // It was not left as it was offered, so it has its file at once, and Home knows it.
+    let path = saved(&mut h);
+    assert_eq!(path, mine.join("Untitled.ecadproj"));
+    let e = h.state().shell.views.recent[0].clone();
+    assert_eq!((e.number.as_str(), e.customer.as_str(), e.revision.as_deref()), ("P-1043", "Example Ltd", Some("")));
+    h.state_mut().close_project();
+    h.run_steps(3);
+
+    // The standard of a project that prints in French brings it, unless another language is chosen.
+    let french = mine.join("French.ecadproj");
+    h.state_mut().new_project().unwrap();
+    h.state_mut().cad.run("standard", json!({"new": "House"})).unwrap();
+    h.state_mut().cad.run("setdefault", json!({"key": "print.language", "level": "standard", "value": "french"})).unwrap();
+    h.state_mut().save_as(&french.display().to_string()).unwrap();
+    h.state_mut().close_project();
+    for (language, printed) in [(None, ecad_model::Language::French), (Some(ecad_model::Language::English), ecad_model::Language::English)] {
+        h.state_mut().ask_new_project();
+        let d = h.state_mut().shell.home.new.as_mut().unwrap();
+        d.standard = home::StartStandard::FromProject;
+        d.standard_from = french.display().to_string();
+        d.language = language;
+        h.run_steps(2);
+        h.state_mut().create_new_project();
+        h.run_steps(4);
+        assert!(h.state().notice().is_none(), "{:?}", h.state().notice());
+        assert_eq!(ecad_model::Language::of(&doc(&mut h)), printed);
+        h.state_mut().close_project();
+        h.run_steps(2);
+    }
 }
 
 #[test]

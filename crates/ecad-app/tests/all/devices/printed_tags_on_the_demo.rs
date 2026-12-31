@@ -1,4 +1,4 @@
-//! A device is named in a command by any tag the app prints for it (docs/user/devices.md, "Naming a device in a
+//! A device is named in a command by any tag the app prints for it (docs/user/scripts.md, "Naming a device or a pin in a
 //! command"): a slot named by its slot number (`-N01 Slot03`, as `plcnodes` lists it) and the demo sensor's plug sub-part
 //! (`-B01 X01`) are found by every command that takes a device, not only by their IDs.
 

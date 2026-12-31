@@ -36,7 +36,7 @@ use eframe::egui::{self, Rect};
 
 use crate::commands::ribbon::StructureRun;
 use crate::inspector::fields::{TreeBox, TreePicked, tree_select};
-use crate::reports::report::DASH;
+use crate::reports::report::{DASH, Lists};
 use crate::shell::app::App;
 use crate::shell::ribbon::Greyed;
 use crate::workspace::panels::Stack;
@@ -208,18 +208,24 @@ impl StructureView {
         self.tables[i].reveal(&[id]);
     }
 
-    /// Take the project's rows and enclosures as they are now.
-    fn take(&mut self, rows: Arc<DesignationsReply>, housing: Option<HashMap<EntryId, Housing>>, seen: Option<(u64, bool)>) {
+    /// Take the project's rows as they are now, and where it changed its enclosures and what its user fields offer.
+    fn take(&mut self, rows: Arc<DesignationsReply>, moved: Option<(HashMap<EntryId, Housing>, Lists)>, seen: Option<(u64, bool)>) {
         let writable = seen.is_some_and(|s| s.1);
         for (i, a) in ASPECTS.into_iter().enumerate() {
-            let housing = housing.as_ref().filter(|_| a == Aspect::Location);
+            let (housing, lists) = moved.as_ref().filter(|_| a == Aspect::Location).map(|(h, l)| (h, l)).unzip();
             let l = &self.lists[i];
-            let same = l.rows.as_slice() == rows.entries(a) && housing.is_none_or(|h| *h == l.housing) && l.writable == writable;
+            let same = l.rows.as_slice() == rows.entries(a)
+                && housing.is_none_or(|h| *h == l.housing)
+                && lists.is_none_or(|x| *x == l.lists)
+                && l.writable == writable;
             if same && self.tables[i].built() {
                 continue;
             }
             let housing = housing.cloned().unwrap_or_else(|| l.housing.clone());
             self.lists[i].writable = writable;
+            if let Some(lists) = lists {
+                self.lists[i].lists.clone_from(lists);
+            }
             self.lists[i].fill(rows.entries(a), housing);
             self.laid_out(i);
         }
@@ -242,7 +248,7 @@ impl StructureView {
 }
 
 fn edit(a: Aspect, key: &str) -> EditParams {
-    EditParams { aspect: a, key: Some(key.to_string()), tag: None, to: None, new_tag: None, description: None, language: None }
+    EditParams { aspect: a, key: Some(key.to_string()), tag: None, to: None, new_tag: None, description: None, language: None, user: None }
 }
 
 impl App {
@@ -410,11 +416,12 @@ impl App {
         if moved {
             self.shell.structure.language = p.read(&mut self.cad.session, |p, _| Language::of(p.ledger.document())).unwrap_or_default();
         }
-        let housing = moved.then(|| {
+        let moved = moved.then(|| {
             let numbers: HashMap<ecad_model::PageId, &str> = self.panel.rows().iter().map(|r| (r.id, r.number.as_str())).collect();
-            p.read(&mut self.cad.session, |p, _| housing(p.ledger.document(), &numbers)).unwrap_or_default()
+            p.read(&mut self.cad.session, |p, _| (housing(p.ledger.document(), &numbers), crate::reports::report::lists(p.ledger.document())))
+                .unwrap_or_default()
         });
-        self.shell.structure.take(rows, housing, seen);
+        self.shell.structure.take(rows, moved, seen);
     }
 
     /// Devices ▸ Structure: the two lists side by side.
@@ -637,6 +644,9 @@ fn rows(ui: &mut egui::Ui, v: &mut StructureView, a: Aspect, todo: &mut Vec<Todo
                 } else if col == DESCRIPTION && typed != r.description.clone().unwrap_or_default() {
                     let description = Some(Some(typed).filter(|d| !d.is_empty()));
                     todo.push(Todo::Change(a, Change::Edit(EditParams { description, ..edit })));
+                } else if let Some(n) = crate::reports::report::user_field(col).filter(|n| typed != list::user_text(r, *n)) {
+                    let user = Some([(n.word().to_string(), Some(typed).filter(|v| !v.is_empty()))].into());
+                    todo.push(Todo::Change(a, Change::Edit(EditParams { user, ..edit })));
                 }
             }
             TableEvent::GoTo { key, .. } | TableEvent::Open(key) => {

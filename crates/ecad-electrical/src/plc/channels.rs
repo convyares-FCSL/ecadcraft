@@ -26,7 +26,7 @@ use ecad_model::{
 use crate::defaults::{self};
 use crate::plc::draw::Stand;
 use crate::plc::node::{MAX_CHANNELS, channel_count};
-use crate::plc::points::{Wiring, wiring_of};
+use crate::plc::points::Wiring;
 use crate::plc::slot_kind_of;
 use crate::symbols::{Kind, Starter};
 use ecad_model::registry::Scope;
@@ -895,4 +895,9 @@ pub(crate) fn spacing_refusal(doc: &Document, s: &Starter, t: Wiring, members: &
 fn wire_words(doc: &Document, c: ecad_model::CorePosition) -> String {
     let n = crate::cables::slash::position_name(doc, c);
     n.strip_prefix("wire ").map(str::to_string).unwrap_or(n)
+}
+
+/// How channel `i` of slot `c` is wired; `None` for one with no signal or a signal no cell draws.
+pub fn wiring_of(doc: &Document, c: DeviceId, i: u32) -> Option<Wiring> {
+    crate::plc::edit::slot_of(doc, c)?.signal_of(i).and_then(Wiring::of)
 }

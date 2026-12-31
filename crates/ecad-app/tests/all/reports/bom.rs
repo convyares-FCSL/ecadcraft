@@ -118,7 +118,7 @@ fn add_item_takes_its_description_over_the_list_and_the_row_reads_metres() {
     assert_eq!(h.state().dialogs.reports.as_ref().unwrap().note.as_deref(), Some(panel::ITEM_NO_PAGE));
     ok(&mut h, &format!("report {}", crate::common::parts_list_with(&["unit"])));
     h.run_steps(4);
-    let csv = h.state().dialogs.reports.as_ref().unwrap().shown_table();
+    let csv = h.state().dialogs.reports.as_ref().unwrap().table().clone();
     let at = |name: &str| csv.headers.iter().position(|x| *x == name).unwrap();
     let row = csv.rows.iter().find(|r| r[at("Description")].text == "DIN rail 35x7.5").unwrap();
     assert_eq!((row[at("Qty")].text.as_str(), row[at("Unit")].text.as_str()), ("2", "m"));

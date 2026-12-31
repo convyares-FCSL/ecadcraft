@@ -332,6 +332,16 @@ pub const FRAME_STYLE_KEY: &str = "print.frame.style";
 pub const FRAME_CATALOGUE: StyleCatalogue = StyleCatalogue::Frame;
 /// The built-in frame style's word.
 pub(crate) const BUILTIN_FRAME: &str = "sheet";
+/// The built-in frames that have a paper of their own, smallest first: the word of each, and the sheet it is drawn for.
+/// The other built-in one ([`FRAME_CATALOGUE`]'s first) takes the page's.
+pub const SIZED_FRAMES: [(&str, &str); 3] = [("sheet_a4", "A4"), ("sheet_a3", "A3"), ("sheet_a2", "A2")];
+
+/// The sheet a built-in frame has of its own.
+fn sized_frame(id: &StyleRef) -> Option<&'static str> {
+    let StyleRef::Builtin(word) = id else { return None };
+    SIZED_FRAMES.iter().find(|(id, _)| id == word).map(|(_, sheet)| *sheet)
+}
+
 /// The frame field holding the sheet a frame is drawn for.
 pub const FRAME_SHEET_FIELD: &str = "sheet";
 /// Largest margin, in millimetres.
@@ -341,6 +351,7 @@ pub const MAX_MARGIN_MM: f64 = 50.0;
 /// standard (within [`crate::objects::styles::MAX_STYLES_PER_CATALOGUE`]).
 pub fn frame_exists(doc: &Document, id: &StyleRef) -> bool {
     matches!(id, StyleRef::Builtin(w) if w == BUILTIN_FRAME)
+        || sized_frame(id).is_some()
         || crate::objects::styles::bounded_record(doc, StyleLayer::Project, FRAME_CATALOGUE, id).is_some()
         || crate::objects::styles::bounded_record(doc, StyleLayer::Standard, FRAME_CATALOGUE, id).is_some()
 }
@@ -455,9 +466,10 @@ pub fn frame_logos(doc: &Document, id: &StyleRef) -> Vec<crate::ImageId> {
 
 /// The sheet frame style `id` is drawn for, when it names one (`None` for the page's own).
 pub fn frame_spec(doc: &Document, id: &StyleRef) -> Option<SheetSpec> {
-    match frame_value(doc, id, |f| f.sheet)? {
-        crate::objects::styles::frame::FrameSheet::Sheet(s) => Some(s),
-        crate::objects::styles::frame::FrameSheet::Page => None,
+    match frame_value(doc, id, |f| f.sheet) {
+        Some(crate::objects::styles::frame::FrameSheet::Sheet(s)) => Some(s),
+        Some(crate::objects::styles::frame::FrameSheet::Page) => None,
+        None => sized_frame(id).and_then(parse_frame_sheet),
     }
 }
 

@@ -39,7 +39,8 @@ with them. [`architecture.md`](architecture.md#the-layers) gives the rules in fu
   (`CORE_OS_CRATES`). A hard zero: Core stays pure data and rules, testable and portable. `ecad-app` is held to
   the same list, except the monotonic clock for UI timing (`APP_OS_OK`, `Instant::now`): the wall clock, disk
   and the rest come from the host program (`shell::host::Host`). The engine may read the environment and the clock,
-  but reaches the disk only through `ecad_store::disk` (`ENGINE_DISK`, also a hard zero).
+  but reaches the disk only through `ecad_store::disk` (`ENGINE_DISK`, also a hard zero), which also keeps an agent to its folders
+  (`ecad_store::limit`).
 - **The wrong crates.** `anyhow` outside Programs, `xtask` and `ecad-bench` (a library returns its own error
   type); `tokio` anywhere (no async runtime beside the window's event loop); `rayon` outside `RAYON_OK`, or as
   anything but a plain dependency.
@@ -49,6 +50,26 @@ with them. [`architecture.md`](architecture.md#the-layers) gives the rules in fu
   listed in `DEV_FEATURE_HOOKS`); a product source reading a file under `tools/`. See
   [`debugger.md`](debugger.md#the-developer-tool-tree).
 - **A stale layer exception.** `LAYER_EXCEPTIONS` is empty; an entry that is no longer needed fails.
+
+## Layers inside `ecad-electrical`
+
+`electrical_layers.rs`. The six layers of [`electrical-modules.md`](../design/electrical-modules.md), Words, Library, Drawing, Sheets, Checks
+and Commands. `PLACES` gives each folder its layer, and a file its own where it differs. It prevents:
+
+- **A file that uses a later layer.** It reads every `use` and path of `ecad-electrical/src` outside tests and follows each to the file that
+  defines the thing, through `pub use` too. The failure names the line, the thing and both layers. Move the thing to a file of its own layer, or
+  the code that uses it up.
+- **A file with no layer,** and a line of the table for a file or folder that is gone.
+- **More of what is still there.** `ALLOWED` (`electrical_layers/allowed.rs`) lists the pairs of files where the first still uses a later
+  layer, and `ALLOWED_PAIRS` says how many. A pair nobody needs any more fails until it is taken out, and the number goes down with it. A longer
+  list fails.
+
+A `pub use` alone is a door and no use: whoever goes through it uses the file behind it.
+
+**What it cannot see:** a method or field used on a value whose type the file does not name; a function handed over by its bare name that came
+in through a `pub use` or a `*`; a name that a macro puts together; which of the two is meant where a module and a function have one name. What
+another crate defines and one of these files hands on counts as that crate's. A border between crates sees all of it, so moving a layer to a crate of its
+own can still show a use the check missed.
 
 ## UI style
 
@@ -206,6 +227,15 @@ make a definition or a device (`SEED_FILES`, each with its reason): the kind is 
 stored from then on. Looking a symbol up for a drawing question is not checked. What a built-in symbol says where the
 stored drawing leaves it open (how a push button works) another crate gets as plain data from `symbols::built_in`.
 
+## Every default has a reader
+
+`defaults_guards.rs`. A default shows in Settings, so one that nothing reads is a setting that does nothing, and the compiler cannot
+tell: the registry lists every default, and the functions that hand one out are `pub`. The guard names each default (its key) that
+no code reads. It follows a default through the functions and tables of `src/defaults/` that name it, those a macro writes included,
+until code outside uses one; the registry's lists, `use` lines, `NAME.key` and the pages that only show it (`ONLY_SHOWS`) are no
+readers. A key of `defaults/*.toml` declared in a way the guard does not know fails too, so a new way of declaring cannot pass
+unseen: teach the guard that way. To put a failure right, read the default where it applies, or take it out.
+
 ## No unsafe code
 
 `unsafe_guards.rs`, over every Rust file the repository tracks, the plugins' included. It fails on
@@ -239,7 +269,10 @@ and deny an `unsafe` block without its reason.
 - catch-all words or bodies (`Unknown(`, `Stored<`, `Raw`): an unknown word is a read error;
 - `String` or `&str` fields in stored structs: store a `Text<N>`, `LongText<N>` or a typed value (a built-in
   value written in the code is `ecad_model::text!(Type, "literal")`, checked when the program is built);
-- hidden-character checks outside `words.rs`: use `ecad_model::text::Text<N>`.
+- hidden-character checks outside `words.rs`: use `ecad_model::text::Text<N>`;
+- a user field with its number written out (`User3`, `user_3`, `UserFieldNo::Three`): all of them come from the one table,
+  `ecad-model/src/objects/user_table.rs`, through `UserFieldNo::ALL` and the `User` variant of an enum that starts with
+  `#[user_fields(…)]`. Tests may write them out.
 
 The word rules are written out in one file, `ecad-model/src/naming/words.rs`.
 

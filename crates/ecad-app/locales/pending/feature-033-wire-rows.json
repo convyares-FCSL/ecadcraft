@@ -90,7 +90,7 @@
   "fr": {
     "wires.set.core_of": "Conducteur {core} de {cable}",
     "wires.set.a_number_each": "Les fils choisis ont chacun leur numéro : un même numéro ne peut pas valoir pour tous. Choisissez les fils qui partagent un numéro, ou utilisez Numéroter les fils.",
-    "wires.set.number_in_use": "{number} est déjà le numéro d'un autre réseau ({by}). Saisissez-en un autre, ou utilisez Modifier le numéro sur la page pour échanger les deux ou les relier.",
+    "wires.set.number_in_use": "{number} est déjà le numéro d'un autre réseau ({by}). Saisissez-en un autre, ou utilisez Modifier le numéro sur le folio pour échanger les deux ou les relier.",
     "wires.set.number_on": {
       "one": "{number} est sur {n} fil : un nouveau numéro vaut aussi pour lui",
       "other": "{number} est sur {n} fils : un nouveau numéro vaut pour tous"

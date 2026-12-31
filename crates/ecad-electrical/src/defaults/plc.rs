@@ -103,7 +103,7 @@ macro_rules! channels {
         $(
             pub static $name: Entry = Entry {
                 key: concat!("plc.", $code, ".channels"),
-                label: concat!("Channels of a ", $label, " slot"),
+                label: concat!("Channels of ", $label, " slot"),
                 group: GROUP,
 
                 kind: Kind::Number { min: 0.0, max: 256.0 },
@@ -124,11 +124,11 @@ macro_rules! channels {
 }
 
 channels! {
-    CHANNELS_DI = "di", "DI";
-    CHANNELS_DQ = "dq", "DQ";
-    CHANNELS_AI = "ai", "AI";
-    CHANNELS_AO = "ao", "AO";
-    CHANNELS_IOL = "iol", "IO-Link";
+    CHANNELS_DI = "di", "a DI";
+    CHANNELS_DQ = "dq", "a DQ";
+    CHANNELS_AI = "ai", "an AI";
+    CHANNELS_AO = "ao", "an AO";
+    CHANNELS_IOL = "iol", "an IO-Link";
 }
 
 ecad_model::word_enum! {
@@ -267,7 +267,7 @@ pub static SLOT_NAME: Entry = Entry {
 
 /// A prefix as Tag Settings accepts it.
 fn prefix_ok(t: &str) -> bool {
-    crate::devices::valid_prefix(t).is_some()
+    crate::devices::prefixes::valid_prefix(t).is_some()
 }
 
 macro_rules! prefixes {
@@ -278,12 +278,12 @@ macro_rules! prefixes {
                 label: concat!("Tag prefix: ", $symbol),
                 group: "Tag prefixes",
 
-                kind: Kind::Parsed { max_chars: crate::devices::MAX_PREFIX_LETTERS + 1, parse: prefix_ok },
+                kind: Kind::Parsed { max_chars: crate::devices::prefixes::MAX_PREFIX_LETTERS + 1, parse: prefix_ok },
                 slot: Slot::new(&crate::defaults::data::DATA),
                 levels: SP,
                 project: ProjectSource::Settings({
                     fn read(s: &ProjectSettings) -> Option<Value<'_>> {
-                        crate::devices::starter_prefix(s, $key).map(|p| Value::Text(p.as_str()))
+                        crate::devices::prefixes::starter_prefix(s, $key).map(|p| Value::Text(p.as_str()))
                     }
                     read
                 }),
@@ -305,7 +305,7 @@ pub static NODE_PREFIX: Entry = Entry {
     label: "Tag prefix: PLC node",
     group: "Tag prefixes",
 
-    kind: Kind::Parsed { max_chars: crate::devices::MAX_PREFIX_LETTERS + 1, parse: prefix_ok },
+    kind: Kind::Parsed { max_chars: crate::devices::prefixes::MAX_PREFIX_LETTERS + 1, parse: prefix_ok },
     slot: Slot::new(&crate::defaults::data::DATA),
     levels: SP,
     project: ProjectSource::Property,
@@ -493,17 +493,6 @@ pub static POINTS_OUTPUTS: Entry = Entry {
     project: ProjectSource::Property,
 };
 
-pub static REFERENCE_TABLE: Entry = Entry {
-    key: "plc.references.table",
-    label: "Channel table under a slot body",
-    group: GROUP,
-
-    kind: Kind::Flag,
-    slot: Slot::new(&crate::defaults::data::DATA),
-    levels: SPO,
-    project: ProjectSource::Property,
-};
-
 // ----------------------------------------------------------------
 
 /// Whether `t` is a page-title pattern: text whose only `{…}` parts are `{tag}`, `{plc_type}`,
@@ -603,7 +592,6 @@ pub static ENTRIES: &[&Entry] = &[
     &ROTATION,
     &POINTS_INPUTS,
     &POINTS_OUTPUTS,
-    &REFERENCE_TABLE,
     &CHDI,
     &CHDQ,
     &CHAI,

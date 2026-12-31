@@ -808,7 +808,7 @@ fn location_and_frame_catalogues_ship_box_and_sheet() {
     assert_eq!(field_text(b, "label_style"), "location");
     assert_eq!(field_text(b, "fill"), "none");
     let rows = styles(&mut h, "frame");
-    assert_eq!(rows.iter().map(|r| s(&r["id"])).collect::<Vec<_>>(), ["sheet"], "{rows:?}");
+    assert_eq!(rows.iter().map(|r| s(&r["id"])).collect::<Vec<_>>(), ["sheet", "sheet_a4", "sheet_a3", "sheet_a2"], "{rows:?}");
     let f = &rows[0];
     assert!(near(field_num(f, "border_weight"), 0.35));
     assert!(near(field_num(f, "inner_weight"), 0.25));

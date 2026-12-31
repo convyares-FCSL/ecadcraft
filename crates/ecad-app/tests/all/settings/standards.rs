@@ -1,7 +1,7 @@
 //! In the app, headless (egui_kittest): Settings opens from the project menu,
 //! the status bar's standard and an origin badge, and Esc returns to the same workspace, page and
-//! selection; Settings ▸ Standards lists every default, says the consequence before a change and
-//! resets; the inspector badges a symbol's values; the Standards table is patched, not rebuilt,
+//! selection; Settings ▸ Standard lists every default, says the consequence before a change and
+//! resets; the inspector badges a symbol's values; the table on Standard is patched, not rebuilt,
 //! by a `textstyle` call and left alone by a commit that touches no default. Screenshots are
 //! written when `ECAD_TESTER_SHOTS` names a folder and a wgpu adapter exists (never committed).
 
@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use ecad_app::settings::{Section, standards};
 use ecad_app::shell::{Workspace, status_bar};
-use ecad_model::registry::{Scope, Source};
+use ecad_model::registry::Source;
 use eframe::egui::Key;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
@@ -46,10 +46,8 @@ fn settings_opens_from_the_menu_the_status_bar_and_a_badge_and_esc_returns() {
     // Project menu ▸ Settings.
     crate::pages::project_panel::project_menu(&mut h, ecad_app::shell::SETTINGS);
     assert!(h.state().shell.settings_open);
-    crate::common::get_by_key(&h, ecad_app::settings::ADVANCED).click();
-    h.run_steps(3);
-    for g in ecad_app::settings::Group::ALL {
-        assert!(h.query_by_id(g.name()).is_some(), "{}", g.name());
+    for s in ecad_app::settings::Section::ALL {
+        assert!(h.query_by_id(s.name()).is_some(), "{}", s.name());
     }
     // Esc: back where you were.
     h.key_press(Key::Escape);
@@ -58,9 +56,9 @@ fn settings_opens_from_the_menu_the_status_bar_and_a_badge_and_esc_returns() {
     assert_eq!((h.state().shell.state.workspace, crate::pages::project_panel::active(&mut h), selection(&h)), (ws, page, sel.clone()));
 
     // The status bar's standard opens Standards.
-    h.state_mut().settings.section = Section::Developer;
+    h.state_mut().settings.section = Section::Look;
     click(&mut h, status_bar::STANDARD);
-    assert_eq!((h.state().shell.settings_open, h.state().settings.section), (true, Section::Standards));
+    assert_eq!((h.state().shell.settings_open, h.state().settings.section), (true, Section::Standard));
     click(&mut h, ecad_app::settings::CLOSE);
     assert!(!h.state().shell.settings_open);
     assert_eq!(selection(&h), sel, "Close keeps the selection");
@@ -79,7 +77,7 @@ fn settings_opens_from_the_menu_the_status_bar_and_a_badge_and_esc_returns() {
     h.state_mut().close_card(ecad_app::shell::cards::Card::Device);
     h.run_steps(3);
     click(&mut h, "ecad.origin.text.tag.show");
-    assert_eq!((h.state().shell.settings_open, h.state().settings.section), (true, Section::Standards));
+    assert_eq!((h.state().shell.settings_open, h.state().settings.section), (true, Section::Standard));
     let v = &h.state().settings.standards;
     assert_eq!(v.focus.and_then(|k| v.defaults.entry(k)).map(|e| e.key), Some("text.tag.show"));
     h.run_steps(2);
@@ -91,10 +89,10 @@ fn settings_opens_from_the_menu_the_status_bar_and_a_badge_and_esc_returns() {
 }
 
 #[test]
-fn standards_lists_every_default_says_the_consequence_first_and_resets() {
+fn standards_lists_every_default_read_only_and_opens_its_place() {
     let deltas: Deltas = Arc::default();
     let (mut h, _) = fixture(Some(deltas.clone()));
-    h.state_mut().open_standards(Some("symbol.coil.prefix"));
+    h.state_mut().open_standard(Some("symbol.coil.prefix"));
     h.run_steps(3);
     let v = &h.state().settings.standards;
     assert_eq!(
@@ -107,42 +105,51 @@ fn standards_lists_every_default_says_the_consequence_first_and_resets() {
     assert!(h.query_by_id("ecad.standards.chain.builtin").is_some());
     assert_eq!(h.query_all_by_label(standards::IN_USE).count(), 1, "one level in use");
     assert!(h.query_by_id("ecad.standards.chain.standard").is_some());
-    assert!(h.query_by_id(standards::CONSEQUENCE).is_none(), "nothing typed, nothing said");
-    // Type Q: the consequence is said before anything is written.
-    let before = head(&mut h);
-    h.state_mut().settings.standards.edit = "Q".into();
+    // The project's value shows in the chain and in the row, whoever sets it.
+    ok(&mut h, r#"setdefault {"key":"symbol.coil.prefix","value":"Q"}"#);
     h.run_steps(3);
-    assert!(h.query_by_id(standards::CONSEQUENCE).is_some(), "the consequence line");
-    assert_eq!(
-        standards::consequence(ecad_drawing_style::REGISTRY.find("symbol.coil.prefix").unwrap(), 1, "-K", "-Q"),
-        "1 device uses -K; fixed and released tags keep their names; new devices get -Q."
-    );
-    assert_eq!(head(&mut h), before, "said, not applied");
-    save(&h, &deltas, "042-standards-consequence.png");
-    click(&mut h, standards::APPLY);
-    assert_eq!(head(&mut h), before + 1, "one transaction");
-    let d = doc(&mut h);
-    let e = ecad_drawing_style::REGISTRY.find("symbol.coil.prefix").unwrap();
-    assert_eq!(ecad_model::registry::resolve(&d, e, Scope::project()).from, Source::Project);
-    h.run_steps(2);
     assert!(h.query_by_id("ecad.standards.chain.project").is_some(), "the project's level, above the built-in");
     assert_eq!(h.query_all_by_label(standards::IN_USE).count(), 1, "one level in use");
     let row = h.state().settings.standards.focus.unwrap();
     assert_eq!(h.state().settings.standards.defaults.from(row), Some(Source::Project), "the row's badge says Project");
     save(&h, &deltas, "042-standards-project.png");
-    // Reset: back to the built-in.
-    click(&mut h, standards::RESET);
-    assert_eq!(ecad_model::registry::resolve(&doc(&mut h), e, Scope::project()).from, Source::Builtin);
+    // It is changed at its own place, which the button opens.
+    click(&mut h, standards::OPEN);
+    assert_eq!(h.state().settings.section, Section::Text);
+    for (key, tab) in [
+        ("wiring.incoming_supply", ecad_app::shell::Tab::Potentials),
+        ("wire.type", ecad_app::shell::Tab::WireTypes),
+        ("print.current_clouds", ecad_app::shell::Tab::Publish),
+    ] {
+        h.state_mut().open_standard(Some(key));
+        h.run_steps(3);
+        click(&mut h, standards::OPEN);
+        assert_eq!((h.state().shell.settings_open, h.state().shell.state.tab()), (false, tab), "{key}");
+    }
+}
+
+/// Each default of the list has a place to open.
+#[test]
+fn every_default_of_the_list_opens_a_place() {
+    let (mut h, _) = fixture(None);
+    h.state_mut().open_standard(None);
+    h.run_steps(3);
+    let v = &h.state().settings.standards.defaults;
+    let none: Vec<&str> = ecad_widgets::table::TableSource::keys(v)
+        .iter()
+        .filter_map(|k| v.entry(*k))
+        .filter(|e| standards::place_name(e).is_none())
+        .map(|e| e.key)
+        .collect();
+    assert!(none.is_empty(), "{none:?}");
 }
 
 #[test]
 fn the_standards_table_is_patched_by_textstyle_and_left_by_other_commits() {
     let (mut h, _) = fixture(None);
-    h.state_mut().open_standards(None);
-    h.run_steps(3);
     // The text styles' table on screen (its rows are what textstyle changes).
-    h.state_mut().settings.standards.catalogue = 1;
-    h.run_steps(2);
+    h.state_mut().open_catalogue(ecad_model::StyleCatalogue::Text);
+    h.run_steps(4);
     let (rebuilds, patches) = (h.state().settings.standards.rebuilds, h.state().settings.standards.patches);
     assert_eq!(rebuilds, 1, "built on first show");
     // A commit touching no default: nothing.
@@ -201,7 +208,7 @@ fn keys_do_not_reach_the_page_under_settings() {
     let devices = doc(&mut h).devices().len();
     let before = head(&mut h);
     let main = h.state().shell.slots.map(|s| s.main.center()).unwrap();
-    h.state_mut().open_settings(Section::Developer);
+    h.state_mut().open_settings(Section::Look);
     h.run_steps(2);
     // The pointer over where the page is, as the shell's single-letter keys need.
     h.event(eframe::egui::Event::PointerMoved(main));
@@ -229,7 +236,7 @@ fn keys_do_not_reach_the_page_under_settings() {
 #[test]
 fn each_catalogue_table_has_its_own_empty_text() {
     let (mut h, _) = fixture(None);
-    h.state_mut().open_standards(None);
+    h.state_mut().open_standard(None);
     h.run_steps(3);
     let v = &h.state().settings.standards;
     assert!(!v.cats.is_empty());
@@ -243,7 +250,7 @@ fn each_catalogue_table_has_its_own_empty_text() {
     h.state_mut().answer(ecad_app::shell::app::Answer::Close);
     h.run_steps(3);
     assert!(!h.state().project_open());
-    h.state_mut().open_standards(None);
+    h.state_mut().open_standard(None);
     h.run_steps(3);
     let v = &h.state().settings.standards;
     assert!(v.cats.iter().all(|(_, tb)| tb.empty == standards::NO_PROJECT));

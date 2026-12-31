@@ -1,7 +1,8 @@
 //! A PLC slot on the page: its **runs** (cells and the slot body of one
 //! slot, abutting on one top line, in one rotation) and each run's derived **frame**: its sides
 //! (with a **break mark** where the slot goes on elsewhere, and the channels there with their page and place), its bottom
-//! edge, the **dividing lines** between its channels, the **name block** (tag, caption, manufacturer, part number), the
+//! edge, the **dividing lines** between its channels, the **name block** (tag, caption, manufacturer, part number, the user fields
+//! that print), the
 //! **type text**, and each channel's mark in the middle of its terminals. Nothing here is stored.
 //!
 //! # Semantics
@@ -216,6 +217,11 @@ struct Shared {
 }
 
 impl Run {
+    /// The page it is on.
+    fn page(&self, doc: &Document) -> Option<PageId> {
+        doc.representations().get(&self.first_rep).map(|r| r.page)
+    }
+
     /// How a piece stands to join it.
     pub(crate) fn stand(&self) -> Stand {
         if self.dir < 0.0 { Stand::TOP } else { Stand::BOTTOM }
@@ -456,8 +462,8 @@ fn dividers(pieces: &[Piece]) -> Vec<f64> {
     out
 }
 
-/// The slot's words for its name block, top to bottom, with their text kinds.
-fn name_block(doc: &Document, c: DeviceId, look: &dyn Look) -> Vec<(String, TextKind)> {
+/// The slot's words for its name block on `page` (none: before it is on one), top to bottom, with their text kinds.
+fn name_block(doc: &Document, c: DeviceId, page: Option<PageId>, look: &dyn Look) -> Vec<(String, TextKind)> {
     let mut out = Vec::new();
     let at = ecad_model::look::TextTarget { component: Some(c), ..ecad_model::look::TextTarget::default() };
     if look.shown(doc, at, TextKind::Tag) != ecad_model::look::Shown::Off {
@@ -474,6 +480,12 @@ fn name_block(doc: &Document, c: DeviceId, look: &dyn Look) -> Vec<(String, Text
         if let Some(v) = prop(k) {
             out.push((v, TextKind::ManufacturerPartNo));
         }
+    }
+    // Its user fields that print, as another device has them under its texts.
+    if let Some(d) = doc.devices().get(&c).filter(|d| !d.user.is_empty()) {
+        let shown = look.small_lines(doc, ecad_model::look::TextTarget { page, ..at }, true).user;
+        let said = d.user.iter().filter(|(n, _)| shown.get(n.index()) == Some(&true));
+        out.extend(said.map(|(_, v)| (v.to_string(), TextKind::ManufacturerPartNo)));
     }
     out
 }
@@ -729,7 +741,7 @@ fn frame_parts(doc: &Document, run: &Run, m: &dyn Look) -> Vec<Shape> {
         return Vec::new();
     }
     let n = node::channel_count(doc, c);
-    let lines = name_block(doc, c, m);
+    let lines = name_block(doc, c, run.page(doc), m);
     let small = TextKind::ManufacturerPartNo;
     let small_h = m.text_style(doc, small).height;
     let width = |kind: TextKind, t: &str| m.text_width(doc, kind, t);
@@ -865,14 +877,19 @@ pub(crate) fn crosses(points: &[Pt], frames: &[FrameRect]) -> bool {
     })
 }
 
-/// How deep the frame of slot `c` is, from its terminals' edge.
+/// How deep the frame of slot `c` is, from its terminals' edge, before it is on a page.
 pub fn frame_depth(doc: &Document, c: DeviceId, m: &dyn Look) -> f64 {
-    band_depth(doc, &name_block(doc, c, m), 1 + crate::plc::rail::feeds(doc, c).len(), m)
+    depth_on(doc, c, None, m)
+}
+
+/// How deep the frame of slot `c` is on `page`.
+fn depth_on(doc: &Document, c: DeviceId, page: Option<PageId>, m: &dyn Look) -> f64 {
+    band_depth(doc, &name_block(doc, c, page, m), 1 + crate::plc::rail::feeds(doc, c).len(), m)
 }
 
 /// The frame's rectangle of `run`, at the project's text styles.
 fn frame_rect(doc: &Document, run: &Run, m: &dyn Look) -> FrameRect {
-    let depth = frame_depth(doc, run.slot, m);
+    let depth = depth_on(doc, run.slot, run.page(doc), m);
     let bottom = run.top + run.dir * depth;
     (run.left, run.right, run.top.min(bottom), run.top.max(bottom))
 }
@@ -969,7 +986,7 @@ pub(crate) fn wide_checks(
             if wide {
                 said.push(
                     crate::checks::Sentence::new(
-                        "{tag}: addresses are wider than the {cell} mm cells at {height} mm (Settings \u{25b8} Standards \u{25b8} Text styles \u{25b8} address)",
+                        "{tag}: addresses are wider than the {cell} mm cells at {height} mm (Settings \u{25b8} Text and tags \u{25b8} Text styles \u{25b8} address)",
                     )
                     .with("cell", crate::checks::Fill::digits((cell_w * 10.0).round() / 10.0, 1))
                     .with("height", height(addr_h)),
@@ -978,7 +995,7 @@ pub(crate) fn wide_checks(
             if pin_high {
                 said.push(
                     crate::checks::Sentence::new(
-                        "{tag}: point labels at {height} mm are too high for their band (Settings \u{25b8} Standards \u{25b8} Text styles \u{25b8} connection point label)",
+                        "{tag}: point labels at {height} mm are too high for their band (Settings \u{25b8} Text and tags \u{25b8} Text styles \u{25b8} connection point label)",
                     )
                     .with("height", height(pin)),
                 );
@@ -986,7 +1003,7 @@ pub(crate) fn wide_checks(
             if address_high {
                 said.push(
                     crate::checks::Sentence::new(
-                        "{tag}: addresses at {height} mm are too high for their band (Settings \u{25b8} Standards \u{25b8} Text styles \u{25b8} address)",
+                        "{tag}: addresses at {height} mm are too high for their band (Settings \u{25b8} Text and tags \u{25b8} Text styles \u{25b8} address)",
                     )
                     .with("height", height(addr_h)),
                 );

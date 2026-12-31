@@ -1,5 +1,5 @@
 //! The sizes of a wire type (`wiresize`), what a potential gives its wires, and the wire sizes a part takes (docs/user/wires.md,
-//! "Wire types" and "From the command line").
+//! "The Wire types table"; docs/user/scripts.md, "Wires").
 
 use ecad_electrical::styles::wire::{size_line, size_lines};
 use ecad_model::objects::wire::WireSize;
