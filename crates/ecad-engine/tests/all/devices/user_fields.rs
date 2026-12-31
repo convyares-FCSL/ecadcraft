@@ -250,3 +250,58 @@ fn values_are_compared_searched_copied_and_merged() {
     let DeviceType::TerminalStrip(s) = strip.device_type else { panic!("a strip") };
     assert_eq!(s.blocks().filter(|(_, b)| !b.user.is_empty()).count(), 2, "both positions named");
 }
+
+/// Every list has a column for each field with a name, headed by it, after the columns of its own; the file has the same, and a
+/// field with no name has no column.
+#[test]
+fn every_list_has_a_column_for_each_field_with_a_name() {
+    use ecad_model::objects::report::{CABLE_LIST, CONNECTOR_PLAN, DEVICE_LIST, IO_LIST, PARTS_LIST, TERMINAL_LIST, WIRE_LIST};
+    let numbers = ["1", "2", "3", "4", "5"];
+    let value = |object: &str, n: &str| format!("{n} said of {object}");
+    let name = |object: &str, n: &str| format!("{object} own {n}");
+    let mut t = ten(0x51_06);
+    // Each is bought, so the parts list has a row of it.
+    let part = |on: Value, no: &str| {
+        let mut p = json!({"manufacturer": "Acme", "manufacturer_part_no": no});
+        p.as_object_mut().unwrap().extend(on.as_object().unwrap().clone());
+        p
+    };
+    t.h.run("partset", part(json!({"device": t.coil.hex()}), "C-24")).unwrap();
+    t.h.run("cableedit", json!({"cable": t.cable, "set": part(json!({"length": 30}), "K-7")})).unwrap();
+    t.h.run("bomsetup", json!({"cables": "all"})).unwrap();
+    t.h.run("enclosure", part(json!({"location": "+CP1"}), "E-800")).unwrap();
+    for object in OBJECTS {
+        for n in numbers {
+            t.set(object, n, json!(value(object, n))).unwrap();
+        }
+    }
+    let lists = [
+        (WIRE_LIST, vec!["wire"]),
+        (CABLE_LIST, vec!["cable"]),
+        (CONNECTOR_PLAN, vec!["connector"]),
+        (TERMINAL_LIST, vec!["terminal_block"]),
+        (IO_LIST, vec!["plc"]),
+        (DEVICE_LIST, vec!["device"]),
+        (PARTS_LIST, vec!["device", "item", "enclosure", "cable"]),
+    ];
+    let file = |h: &mut H, id| {
+        let doc = h.doc();
+        let table = h.cfg(|p| p.reports().on_screen(&doc, id)).unwrap().table;
+        ecad_electrical::reports::csv(&table, false).lines().map(ToString::to_string).collect::<Vec<String>>()
+    };
+    let before: Vec<String> = lists.iter().map(|(id, _)| file(&mut t.h, *id).remove(0)).collect();
+    for object in OBJECTS {
+        for n in numbers {
+            t.rule(json!({"field": format!("{object}.user_{n}"), "name": name(object, n)}));
+        }
+    }
+    for ((id, objects), before) in lists.into_iter().zip(before) {
+        let rows = file(&mut t.h, id);
+        let names: Vec<String> = objects.iter().flat_map(|o| numbers.map(|n| name(o, n))).collect();
+        assert_eq!(rows[0], format!("{before},{}", names.join(",")));
+        for object in objects {
+            let values = numbers.map(|n| value(object, n)).join(",");
+            assert!(rows[1..].iter().any(|r| r.contains(&values)), "{object} in {rows:#?}");
+        }
+    }
+}
