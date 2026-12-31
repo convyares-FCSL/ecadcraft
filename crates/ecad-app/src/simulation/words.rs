@@ -1,5 +1,6 @@
 //! What a trial says in words, in the language shown.
 
+use ecad_engine::simulation::graph::clock;
 use ecad_engine::simulation::things::{Positions, Reading};
 use ecad_engine::simulation::{NotBegun, NotDone};
 use ecad_simulation::page::Offer;
@@ -210,7 +211,7 @@ pub(crate) fn not_run(of: &NotRun) -> String {
     of.why.iter().enumerate().map(why).collect::<Vec<_>>().join("; ")
 }
 
-/// `20 ms`, `1.25 s`.
+/// `20 ms`, `1.250 s`, `1:02:30.500`.
 pub(crate) fn time(ms: u64) -> String {
-    if ms < 1000 { format!("{ms} ms") } else { format!("{:.3} s", ms as f64 / 1000.0) }
+    if ms < 1000 { format!("{ms} ms") } else { clock(ms, 1) }
 }

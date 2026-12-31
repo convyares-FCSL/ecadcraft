@@ -1,0 +1,32 @@
+{
+  "en": {
+    "simulation.graph.time_shown": "Time shown",
+    "simulation.graph.time_how": "How much time the graph shows. The wheel over the lines makes it shorter or longer too",
+    "simulation.graph.all": "All",
+    "simulation.graph.own_time": "Your own time",
+    "simulation.graph.type_time": "Type a time, as 2.5 s or 3 min",
+    "simulation.graph.no_time": "{typed} is not a time from 0.1 s to 24 h. Type 2.5 s, 90 s or 3 min",
+    "simulation.graph.back": "{time} back",
+    "simulation.graph.back_how": "You see an earlier time. Now, or a double-click on the lines, goes to what happens now"
+  },
+  "fr": {
+    "simulation.graph.time_shown": "Durée affichée",
+    "simulation.graph.time_how": "La durée que montre le graphe. La molette sur les tracés la raccourcit ou l'allonge aussi",
+    "simulation.graph.all": "Tout",
+    "simulation.graph.own_time": "Votre durée",
+    "simulation.graph.type_time": "Saisir une durée, comme 2.5 s ou 3 min",
+    "simulation.graph.no_time": "{typed} n'est pas une durée de 0.1 s à 24 h. Saisissez 2.5 s, 90 s ou 3 min",
+    "simulation.graph.back": "{time} en arrière",
+    "simulation.graph.back_how": "Vous voyez un moment passé. Maintenant, ou un double-clic sur les tracés, revient à ce qui se passe maintenant"
+  },
+  "de": {
+    "simulation.graph.time_shown": "Gezeigte Zeit",
+    "simulation.graph.time_how": "Wie viel Zeit die Kurve zeigt. Auch das Mausrad über den Linien macht sie kürzer oder länger",
+    "simulation.graph.all": "Alles",
+    "simulation.graph.own_time": "Eigene Zeit",
+    "simulation.graph.type_time": "Zeit eingeben, etwa 2.5 s oder 3 min",
+    "simulation.graph.no_time": "{typed} ist keine Zeit von 0.1 s bis 24 h. 2.5 s, 90 s oder 3 min eingeben",
+    "simulation.graph.back": "{time} zurück",
+    "simulation.graph.back_how": "Zu sehen ist eine frühere Zeit. Jetzt oder ein Doppelklick auf die Linien führt zu dem, was gerade geschieht"
+  }
+}

@@ -27,6 +27,7 @@ use ecad_simulation::setup::Setup;
 use ecad_text_macros::tr;
 use serde::{Deserialize, Serialize};
 
+use super::graph_time::Time;
 use super::in_project::InProject;
 use super::pickers::Picker;
 use super::step_list::{List, Slot};
@@ -337,6 +338,7 @@ impl App {
         s.speed = view.speed.unwrap_or(1.0);
         s.step_ms = view.step_ms.unwrap_or(STEP_MS);
         s.shows = view.shows.unwrap_or_default();
+        s.graph.time = Time::new(view.graph_time.unwrap_or_default());
         s.manage.forget();
         (s.giving, s.graph.over, s.check) = (None, None, Default::default());
         self.read_results();

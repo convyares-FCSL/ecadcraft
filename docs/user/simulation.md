@@ -250,8 +250,13 @@ on?
 
 - **On and off** are drawn as steps, a figure as a line between its least and its most, which stand under its name. Where nothing is known
   there is a gap. A row begins when you add it.
-- **Drag** the lines to go back in time, turn the **wheel** over them to see a shorter or a longer time, and **double-click** to be back at
-  now.
+- **Time shown**, in the line over the rows, says how much time you see. Click it and pick from `1 s` to `5 min`, or **All**: from the start of the
+  trial to now, growing with it. For a time of your own type it there and press Enter: `2.5 s`, `90 s`, `3 min` or `1:30`, up to 24 hours. It is
+  kept on this computer for the project.
+- The **wheel** over the lines makes the time shorter or longer too, and **Time shown** says what it made. What is under the pointer stays there.
+- **Drag** the lines to go back in time. The graph then stands still and says how far back it is, as `20 s back`. **Now**, beside that, or a
+  **double-click** on the lines goes to now again. While the circuit runs, the wheel can move it back like that too.
+- From a minute on times read as a clock does: `1:30`, and `1:02:30` with an hour in it.
 - **A click** sets the first cursor, the next the second, a third begins again. Near a change it stands on the change.
 - Drag a name to move its row, and take it off with ✕. Drag the upper edge to make the graph higher.
 - **Save as CSV…** writes every change of every row, in the order they stand. **Save as picture…** writes what you see.
