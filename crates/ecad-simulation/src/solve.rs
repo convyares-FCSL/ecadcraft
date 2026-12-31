@@ -65,8 +65,8 @@ const PULSE_VOLTS: f64 = 24.0;
 const PULSE_SOURCE: f64 = 0.001;
 /// A source is shorted when it sees no more than this, in ohms.
 const SHORT_OHMS: f64 = 0.01;
-/// Under this a voltage is none.
-pub(super) const CLEAR_VOLTS: f64 = 1.0;
+/// Under this a voltage is none: 1 V, less what may be lost in rounding. A loop at 4 mA has just that volt over the 250 ohms of its input.
+pub(super) const CLEAR_VOLTS: f64 = 1.0 - 1e-6;
 /// Under this a current is none, in amperes.
 const NO_AMPS: f64 = 1e-6;
 

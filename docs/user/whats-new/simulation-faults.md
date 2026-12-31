@@ -8,3 +8,4 @@
 - **Check** lists the breakers and fuses with no rated current when a trial begins: they never trip by themselves.
 - A breaker that trips leaves the time of an overload in another circuit as it was.
 - A line that is drawn onto another one past a fuse keeps its voltage.
+- The wire of a 4 to 20 mA signal stays coloured at 4 mA. Before, it could turn dead there, though its current flowed.
