@@ -1,11 +1,43 @@
-//! The boxes for text: their edge in each theme.
+//! The boxes for text: the room they take beside and under other controls, and their edge in each theme.
 
-use ecad_widgets::control::{TextArea, TextEntry};
+use ecad_widgets::control::{TextArea, TextEntry, ValueBox};
 use ecad_widgets::prim::Look;
 use ecad_widgets::{Theme, set_theme};
-use egui::{Shape, Stroke};
+use egui::{Align, Layout, Rect, Shape, Stroke};
 
 use crate::common::harness;
+
+/// A box takes the whole of its room, whatever it shows beside its text: what comes after it stands one gap from its edge, on its
+/// right, on its left and under it.
+#[test]
+fn what_comes_after_a_text_field_stands_one_gap_from_its_box() {
+    const GAP: f32 = 6.0;
+    let entries: [(&str, for<'a> fn(TextEntry<'a>) -> TextEntry<'a>); 3] =
+        [("plain", |e| e), ("with a hint", |e| e.hint("from the wire type")), ("a number", |e| e.number("mm"))];
+    let layouts =
+        [("right", Layout::left_to_right(Align::Center)), ("left", Layout::right_to_left(Align::Center)), ("under", Layout::top_down(Align::Min))];
+    for (what, entry) in entries {
+        for (side, layout) in layouts {
+            // Where the next control stands, after a field and after a box that is no field.
+            let after = |field: bool| {
+                let show = move |ui: &mut egui::Ui, next: &mut Rect| {
+                    ui.spacing_mut().item_spacing = egui::vec2(GAP, GAP);
+                    ui.with_layout(layout, |ui| {
+                        if field {
+                            entry(TextEntry::new(&mut "12".to_string(), "Field")).width(200.0).show(ui);
+                        } else {
+                            ValueBox::new("12", "Box").width(200.0).show(ui);
+                        }
+                        *next = ui.allocate_exact_size(egui::vec2(20.0, 20.0), egui::Sense::hover()).0;
+                    });
+                };
+                *harness(show, Rect::NOTHING).state()
+            };
+            let (field, other) = (after(true), after(false));
+            assert!((field.min - other.min).length() < 0.5, "{what}, on its {side}: {field:?} after the field, {other:?} after another box");
+        }
+    }
+}
 
 /// The box for several lines has the edge of a one-line field, at rest, under the pointer and when it is off.
 #[test]

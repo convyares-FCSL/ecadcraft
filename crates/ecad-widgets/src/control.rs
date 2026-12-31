@@ -447,7 +447,9 @@ impl<'a> TextEntry<'a> {
         if let Some(limit) = self.char_limit {
             edit = edit.char_limit(limit);
         }
-        let r = ui.put(edit_rect, edit);
+        // In a `Ui` of its own: what comes next is placed from the box, not from the text in it.
+        let within = egui::UiBuilder::new().max_rect(edit_rect).layout(egui::Layout::centered_and_justified(egui::Direction::TopDown));
+        let r = ui.new_child(within).add(edit);
         let value = self.text.clone();
         let name = self.name;
         // An empty message marks it invalid without words (they are shown beside it).
