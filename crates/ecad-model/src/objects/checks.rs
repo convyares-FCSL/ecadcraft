@@ -270,6 +270,8 @@ check_kinds! {
     BoxOtherBranch = "box-other-branch", Devices, Note, "Location box inside a box of another branch";
     /// Required fields left blank: one count row per field the project requires (Settings ▸ Checks).
     RequiredBlank = "required-blank", Parts, Note, "Required fields left blank", count;
+    /// A value of a user field that is not of the field's kind: not a number, or not one of its list.
+    FieldMisfit = "field-misfit", Parts, Note, "Value does not fit its field";
     /// A device with more contacts of a kind drawn than its part offers.
     TooManyContacts = "too-many-contacts", Devices, Warning, "More contacts than the part offers";
     /// A device whose group has typed rating fields, none
@@ -407,7 +409,7 @@ check_kinds! {
     /// A terminal a wire lands on, or the ferrule for it, does not take its size: one row for each.
     WireSizeNotTaken = "wire-size-not-taken", Wires, Warning, "Wire of a size its terminal or ferrule does not take";
     /// A wire type with a part number has no allowance: its BOM row has no length.
-    WireAllowance = "wire-allowance", Wires, Note, "Wire length not set (set an allowance in Standards)";
+    WireAllowance = "wire-allowance", Wires, Note, "Wire length not set (set an allowance in its wire type)";
     /// A page's `page.type` names no page type.
     PageTypeUnknown = "page-type-unknown", Pages, Warning, "Page type not found; drawn as its usual type";
     /// A `folder.<id>.start` names no folder or is not 1–6 digits.

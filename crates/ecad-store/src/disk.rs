@@ -19,6 +19,8 @@
 //! - The writer lock is mandatory, so a refused writer cannot read who holds it
 //!   ([`HOLDER_SHOWN`]), and the operating system may release a killed process's lock a moment
 //!   after it ends.
+//!
+//! Every function here that opens, lists, makes, renames or deletes a file asks [`crate::limit`] first.
 
 use std::fs::{File, OpenOptions, TryLockError};
 use std::io::{self, Read, Seek, SeekFrom, Write};
@@ -26,6 +28,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError, Weak};
 
 use crate::dev::fault;
+use crate::limit;
 
 /// Which file a path or handle refers to, to notice a file replaced behind the writer's back:
 /// device and inode on Unix, volume serial number and file index on Windows (through
@@ -44,6 +47,7 @@ impl FileIdentity {
     /// # Errors
     /// Nothing is at `path`, or it cannot be opened to read its identity.
     pub fn at(path: &Path) -> io::Result<Self> {
+        limit::read(path)?;
         fault::reach(path)?;
         #[cfg(windows)]
         {
@@ -168,6 +172,7 @@ impl WriterLock {
     /// The lock file cannot be created, opened or written.
     pub fn try_acquire(project: &Path, holder: &str) -> io::Result<LockAttempt> {
         let path = lock_path(project);
+        limit::write(&path)?;
         fault::reach(&path)?;
         let on = fault::Handle::on(&path);
         let mut tries = 1;
@@ -291,6 +296,8 @@ pub fn unique() -> String {
 /// # Errors
 /// The rename failed; `to` is unchanged.
 pub fn replace(from: &Path, to: &Path) -> io::Result<()> {
+    limit::write(from)?;
+    limit::write(to)?;
     fault::reach(to)?;
     retry_transient(|| std::fs::rename(from, to))
 }
@@ -301,6 +308,8 @@ pub fn replace(from: &Path, to: &Path) -> io::Result<()> {
 /// # Errors
 /// `AlreadyExists`: something is at `to`. Otherwise the file could not be moved. `from` keeps its name.
 pub fn put_new(from: &Path, to: &Path) -> io::Result<()> {
+    limit::write(from)?;
+    limit::write(to)?;
     fault::reach(to)?;
     match std::fs::hard_link(from, to) {
         // It has both names now, and is whole under the new one: one that stays behind is only in the way.
@@ -320,6 +329,7 @@ pub fn put_new(from: &Path, to: &Path) -> io::Result<()> {
 /// # Errors
 /// The file could not be removed (`NotFound` if nothing is there).
 pub fn remove_file(path: &Path) -> io::Result<()> {
+    limit::write(path)?;
     fault::reach(path)?;
     retry_transient(|| std::fs::remove_file(path))
 }
@@ -366,6 +376,7 @@ pub fn is_transient(e: &io::Error) -> bool {
 /// # Errors
 /// The folder could not be opened or flushed, or flushing a folder is not available.
 pub fn sync_dir(dir: &Path) -> io::Result<()> {
+    limit::read(dir)?;
     fault::folder_flush(dir)?;
     #[cfg(unix)]
     {
@@ -408,6 +419,7 @@ pub fn flush_file(path: &Path) -> io::Result<()> {
 pub fn settle_entry(path: &Path) -> io::Result<()> {
     match sync_dir(&parent_dir(path)) {
         Err(e) if folder_flush_unsupported(&e, cfg!(windows)) => {
+            limit::write(path)?;
             fault::reach(path)?;
             OpenOptions::new().read(true).write(true).open(path)?.sync_all()
         }
@@ -435,6 +447,7 @@ pub fn parent_dir(path: &Path) -> PathBuf {
 /// The file exists, or creating, writing or flushing failed (a partial file is then removed,
 /// best effort).
 pub fn write_new_file(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    limit::write(path)?;
     let mut f = OpenOptions::new().write(true).create_new(true).open(path)?;
     let r = f.write_all(bytes).and_then(|()| f.sync_all());
     if r.is_err() {
@@ -498,6 +511,7 @@ impl AppendFile {
     /// # Errors
     /// The folder or the file cannot be created.
     pub fn create(path: &Path) -> io::Result<Self> {
+        limit::write(path)?;
         fault::reach(path)?;
         let on = fault::Handle::on(path);
         let dir = path.parent().filter(|d| !d.as_os_str().is_empty());
@@ -517,6 +531,7 @@ impl AppendFile {
     /// # Errors
     /// The file cannot be opened, cut or flushed.
     pub fn resume(path: &Path, keep: u64) -> io::Result<Self> {
+        limit::write(path)?;
         fault::reach(path)?;
         let on = fault::Handle::on(path);
         let mut file = OpenOptions::new().write(true).open(path)?;
@@ -533,6 +548,7 @@ impl AppendFile {
     /// # Errors
     /// The file cannot be opened, or is shorter than `at`.
     pub fn again(path: &Path, at: u64) -> io::Result<Self> {
+        limit::write(path)?;
         fault::reach(path)?;
         let on = fault::Handle::on(path);
         let mut file = OpenOptions::new().write(true).create(at == 0).truncate(false).open(path)?;
@@ -565,6 +581,7 @@ impl AppendFile {
 /// # Errors
 /// The file does not exist or cannot be opened.
 pub(crate) fn open_read_only(path: &Path) -> io::Result<File> {
+    limit::read(path)?;
     fault::reach(path)?;
     OpenOptions::new().read(true).open(path)
 }
@@ -575,6 +592,7 @@ pub(crate) fn open_read_only(path: &Path) -> io::Result<File> {
 /// # Errors
 /// The file exists or cannot be created.
 pub(crate) fn create_new(path: &Path) -> io::Result<File> {
+    limit::write(path)?;
     fault::reach(path)?;
     OpenOptions::new().read(true).write(true).create_new(true).open(path)
 }
@@ -584,6 +602,7 @@ pub(crate) fn create_new(path: &Path) -> io::Result<File> {
 /// # Errors
 /// The file does not exist or cannot be opened.
 pub(crate) fn open_existing(path: &Path) -> io::Result<File> {
+    limit::write(path)?;
     fault::reach(path)?;
     OpenOptions::new().read(true).write(true).open(path)
 }
@@ -675,12 +694,12 @@ pub fn documents_folder() -> Option<PathBuf> {
 
 /// Whether something is at `path`.
 pub fn exists(path: &Path) -> bool {
-    path.exists()
+    limit::read(path).is_ok() && path.exists()
 }
 
 /// Whether `path` is a file (not a folder, and not missing).
 pub fn is_file(path: &Path) -> bool {
-    fault::reach(path).is_ok() && path.is_file()
+    limit::read(path).is_ok() && fault::reach(path).is_ok() && path.is_file()
 }
 
 /// The whole file at `path`, however large. Use [`read_all`] where the file may be hostile.
@@ -688,6 +707,7 @@ pub fn is_file(path: &Path) -> bool {
 /// # Errors
 /// The file cannot be read.
 pub fn read(path: &Path) -> io::Result<Vec<u8>> {
+    limit::read(path)?;
     std::fs::read(path)
 }
 
@@ -697,6 +717,7 @@ pub fn read(path: &Path) -> io::Result<Vec<u8>> {
 /// # Errors
 /// The file cannot be created or written.
 pub fn write(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    limit::write(path)?;
     std::fs::write(path, bytes)
 }
 
@@ -708,6 +729,7 @@ pub fn write(path: &Path, bytes: &[u8]) -> io::Result<()> {
 /// The folder, the temporary file or the rename failed; the temporary file is then removed (best
 /// effort) and `path` is unchanged.
 pub fn write_replacing(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    limit::write(path)?;
     std::fs::create_dir_all(parent_dir(path))?;
     let tmp = temp_path(path);
     let written = std::fs::write(&tmp, bytes).and_then(|()| replace(&tmp, path));
@@ -722,6 +744,7 @@ pub fn write_replacing(path: &Path, bytes: &[u8]) -> io::Result<()> {
 /// # Errors
 /// A folder cannot be made.
 pub fn create_dir_all(dir: &Path) -> io::Result<()> {
+    limit::make_folder(dir)?;
     std::fs::create_dir_all(dir)
 }
 
@@ -730,6 +753,7 @@ pub fn create_dir_all(dir: &Path) -> io::Result<()> {
 /// # Errors
 /// Something in it cannot be removed (what was removed stays removed).
 pub fn remove_dir_all(dir: &Path) -> io::Result<()> {
+    limit::write(dir)?;
     std::fs::remove_dir_all(dir)
 }
 
@@ -738,6 +762,8 @@ pub fn remove_dir_all(dir: &Path) -> io::Result<()> {
 /// # Errors
 /// `from` cannot be read or `to` cannot be written.
 pub fn copy(from: &Path, to: &Path) -> io::Result<()> {
+    limit::read(from)?;
+    limit::write(to)?;
     std::fs::copy(from, to).map(|_| ())
 }
 
@@ -747,6 +773,8 @@ pub fn copy(from: &Path, to: &Path) -> io::Result<()> {
 /// # Errors
 /// The move failed; nothing moved.
 pub fn rename(from: &Path, to: &Path) -> io::Result<()> {
+    limit::write(from)?;
+    limit::write(to)?;
     retry_transient(|| std::fs::rename(from, to))
 }
 
@@ -756,6 +784,7 @@ pub fn rename(from: &Path, to: &Path) -> io::Result<()> {
 /// # Errors
 /// The file cannot be opened or read.
 pub fn read_head(path: &Path, n: usize) -> io::Result<Vec<u8>> {
+    limit::read(path)?;
     let mut head = vec![0u8; n];
     let got = File::open(path)?.read(&mut head)?;
     head.truncate(got);
@@ -779,6 +808,7 @@ pub fn read_all(path: &Path, cap: u64) -> io::Result<Vec<u8>> {
 /// # Errors
 /// The file cannot be opened or read.
 pub fn read_up_to(path: &Path, n: u64) -> io::Result<Vec<u8>> {
+    limit::read(path)?;
     fault::reach(path)?;
     let mut bytes = Vec::new();
     File::open(path)?.take(n).read_to_end(&mut bytes)?;
@@ -787,7 +817,7 @@ pub fn read_up_to(path: &Path, n: u64) -> io::Result<Vec<u8>> {
 
 /// Whether `path` is a folder (false when nothing is there or it cannot be read).
 pub fn is_folder(path: &Path) -> bool {
-    fault::reach(path).is_ok() && path.is_dir()
+    limit::read(path).is_ok() && fault::reach(path).is_ok() && path.is_dir()
 }
 
 /// Whether the file at `path` can be replaced now: nothing is there, or it can be opened for writing
@@ -798,6 +828,7 @@ pub fn is_folder(path: &Path) -> bool {
 /// # Errors
 /// The file cannot be replaced, in the file system's words.
 pub fn check_replaceable(path: &Path) -> io::Result<()> {
+    limit::write(path)?;
     if !path.is_file() {
         return Ok(());
     }
@@ -820,6 +851,7 @@ pub fn check_replaceable(path: &Path) -> io::Result<()> {
 /// # Errors
 /// The folder cannot be listed.
 pub fn files_newest_first(dir: &Path, suffix: &str) -> io::Result<Vec<PathBuf>> {
+    limit::read(dir)?;
     let mut found: Vec<(std::time::SystemTime, PathBuf)> = std::fs::read_dir(dir)?
         .filter_map(Result::ok)
         .map(|e| e.path())
@@ -835,6 +867,7 @@ pub fn files_newest_first(dir: &Path, suffix: &str) -> io::Result<Vec<PathBuf>> 
 /// # Errors
 /// The folder cannot be listed.
 pub fn folders_in(dir: &Path) -> io::Result<Vec<PathBuf>> {
+    limit::read(dir)?;
     let mut found: Vec<PathBuf> =
         std::fs::read_dir(dir)?.filter_map(Result::ok).filter(|e| e.file_type().is_ok_and(|t| t.is_dir())).map(|e| e.path()).collect();
     found.sort();
@@ -846,13 +879,16 @@ pub fn folders_in(dir: &Path) -> io::Result<Vec<PathBuf>> {
 /// # Errors
 /// Its metadata cannot be read, or the file system keeps no such time.
 pub fn modified(path: &Path) -> io::Result<std::time::SystemTime> {
+    limit::read(path)?;
     fault::reach(path)?;
     std::fs::metadata(path)?.modified()
 }
 
 /// Remove folder `dir` if it is empty; a folder that still holds anything, or is gone, stays as it is.
 pub fn remove_dir_if_empty(dir: &Path) {
-    let _ = std::fs::remove_dir(dir);
+    if limit::write(dir).is_ok() {
+        let _ = std::fs::remove_dir(dir);
+    }
 }
 
 /// The length of the file at `path`, in bytes.
@@ -860,6 +896,7 @@ pub fn remove_dir_if_empty(dir: &Path) {
 /// # Errors
 /// Its metadata cannot be read.
 pub fn len(path: &Path) -> io::Result<u64> {
+    limit::read(path)?;
     fault::reach(path)?;
     Ok(std::fs::metadata(path)?.len())
 }

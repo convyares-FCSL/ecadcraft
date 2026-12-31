@@ -22,7 +22,7 @@ use crate::records;
 /// format goes by unseen.
 ///
 /// What the records hold, field by field, is in `docs/reference/file-format.md`.
-pub const SCHEMA_VERSION: u64 = 18;
+pub const SCHEMA_VERSION: u64 = 20;
 
 /// Longest string in a record (1 MiB).
 pub const MAX_STRING: usize = 1 << 20;

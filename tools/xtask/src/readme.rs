@@ -4,7 +4,8 @@
 use super::*;
 
 /// The sections of a crate's README, in order, after its `# <crate name>` title.
-pub(crate) const README_SECTIONS: &[&str] = &["## Purpose", "## Contents", "## Must not depend on", "## Key types", "## How to test"];
+pub(crate) const README_SECTIONS: &[&str] =
+    &["## Purpose", "## What it is not", "## How it works together", "## Contents", "## Must not depend on", "## Key types", "## How to test"];
 
 /// Workspace members whose README is missing or lacks the standard sections. The list only
 /// shrinks: a member not

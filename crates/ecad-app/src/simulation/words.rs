@@ -43,9 +43,6 @@ pub(crate) fn told(what: &Said, text: &str) -> String {
 /// What an offer does to a thing that takes `takes`, for a menu and for the words under the pointer.
 pub(crate) fn offer(o: &Offer, takes: Option<&Span>) -> String {
     let with_unit = |to: f64| value(&Value { is: Some(to), unit: takes.and_then(|t| t.unit.clone()) });
-    if let Act::Turn { position, .. } = o.act {
-        return tr!("simulation.offer.turn", position = position.to_string());
-    }
     if let Act::Set { to, .. } = o.act {
         return tr!("simulation.offer.set_to", value = with_unit(to));
     }
@@ -56,15 +53,24 @@ pub(crate) fn offer(o: &Offer, takes: Option<&Span>) -> String {
     crate::text::label(&o.to_string()).to_string()
 }
 
-/// What the drawing calls a position, else its number from 1.
+/// A position within a sentence: the drawing's name of it, else `position 2`.
 fn position(of: &Positions, at: u32) -> String {
-    let name = usize::try_from(at).ok().and_then(|at| of.names.get(at)).cloned();
-    name.unwrap_or_else(|| tr!("simulation.tip.position", n = (at + 1).to_string()))
+    let called = of.called(at);
+    if of.names.is_empty() { tr!("simulation.tip.position", n = called) } else { called }
 }
 
-/// Where a selector stands.
+/// Where a selector stands, and where it goes when it is let go.
 pub(crate) fn at_position(of: &Positions) -> String {
-    tr!("simulation.tip.at_position", position = position(of, of.at))
+    let at = position(of, of.at);
+    match of.springs.back_from(of.at) {
+        Some(back) => tr!("simulation.tip.at_sprung", position = at, back = position(of, back)),
+        None => tr!("simulation.tip.at_position", position = at),
+    }
+}
+
+/// That a selector goes back from `at` by itself, and where to. Empty: it stays there.
+pub(crate) fn goes_back(of: &Positions, at: u32) -> String {
+    of.springs.back_from(at).map(|back| tr!("simulation.springs.goes_back", back = position(of, back))).unwrap_or_default()
 }
 
 /// Where an offer turns a selector to. `None`: it does something else.
@@ -73,9 +79,15 @@ pub(crate) fn turned_by(o: &Offer, of: &Positions) -> Option<String> {
         Act::Turn { position, .. } => position,
         // One of two positions is at the other after each press.
         Act::Press(_) => 1 - of.at.min(1),
+        Act::LetGo(_) => return of.springs.back_from(of.at).map(|back| tr!("simulation.tip.let_go_to", back = position(of, back))),
         _ => return None,
     };
-    Some(tr!("simulation.tip.turn_to", position = position(of, to)))
+    let turned = position(of, to);
+    Some(match (of.springs.back_from(to), o.let_go) {
+        (Some(back), Some(_)) => tr!("simulation.tip.turn_and_back", position = turned, back = position(of, back)),
+        (Some(_), None) => tr!("simulation.tip.turn_and_hold", position = turned),
+        (None, _) => tr!("simulation.tip.turn_to", position = turned),
+    })
 }
 
 /// `5.2 bar`, or that there is none.

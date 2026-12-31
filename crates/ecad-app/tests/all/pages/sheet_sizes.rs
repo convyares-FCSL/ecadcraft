@@ -100,7 +100,7 @@ fn a_sheet_size_is_chosen_in_settings_and_for_a_title_block() {
     let deltas = Deltas::default();
     let (_tmp, mut h) = crate::wires::volt_drop::demo(deltas.clone());
     for (shown, stored) in [("A4 portrait", (210, 297, 4, 6)), ("Letter", (279, 216, 6, 4))] {
-        h.state_mut().open_settings(Section::Sheet);
+        h.state_mut().open_settings(Section::Sheets);
         h.run_steps(4);
         click(&mut h, "ecad.projectprops.size");
         if shown == "Letter" {
@@ -110,7 +110,6 @@ fn a_sheet_size_is_chosen_in_settings_and_for_a_title_block() {
         if shown == "A4 portrait" {
             let _ = take(&h, &deltas, "sheet-sizes-settings.png");
         }
-        click(&mut h, "ecad.projectprops.ok");
         let s = doc(&mut h).settings().sheet();
         assert_eq!((s.width, s.height, s.columns, s.rows), stored, "{shown}");
         assert_eq!(s.preset_name(), Some(shown));

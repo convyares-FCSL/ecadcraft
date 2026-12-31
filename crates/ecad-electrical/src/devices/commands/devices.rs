@@ -26,6 +26,8 @@ use crate::error::CmdError;
 
 /// The `tagsettings` prefix key of busbars, which have no symbol.
 pub const BUSBAR_KEY: &str = "busbar";
+/// The `tagsettings` prefix key of cables, which have no symbol.
+pub const CABLE_KEY: &str = "cable";
 
 /// Tag settings to write: the padding, and per starter symbol key the prefix (`None`: back to the
 /// built-in one).
@@ -35,6 +37,8 @@ pub(crate) struct TagSettings {
     pub prefixes: Vec<(String, Option<String>)>,
     /// The busbar prefix, when given (`Some(None)`: back to the built-in one).
     pub busbar: Option<Option<String>>,
+    /// The cable prefix, when given (`Some(None)`: back to the built-in one).
+    pub cable: Option<Option<String>>,
 }
 
 /// The tag settings `tagsettings` is given: `padding` digits,
@@ -55,7 +59,7 @@ pub(crate) fn tag_settings(padding: Option<u64>, prefixes: impl IntoIterator<Ite
         ),
     };
     let mut changes = Vec::new();
-    let mut busbar = None;
+    let (mut busbar, mut cable) = (None, None);
     for (k, v) in prefixes {
         let prefix = match v {
             None => None,
@@ -64,15 +68,14 @@ pub(crate) fn tag_settings(padding: Option<u64>, prefixes: impl IntoIterator<Ite
                     .ok_or_else(|| CmdError::refused(format!("A prefix is 1 to {} letters, for example K or SR.", devices::MAX_PREFIX_LETTERS)))?,
             ),
         };
-        // A busbar has no symbol: its prefix is a project setting of its own.
-        if k == BUSBAR_KEY {
-            busbar = Some(prefix);
-            continue;
+        // A busbar and a cable have no symbol: their prefixes are project settings of their own.
+        match k.as_str() {
+            BUSBAR_KEY => busbar = Some(prefix),
+            CABLE_KEY => cable = Some(prefix),
+            _ => changes.push((devices::json::starter(&k)?.key.to_string(), prefix)),
         }
-        let symbol = devices::json::starter(&k)?;
-        changes.push((symbol.key.to_string(), prefix));
     }
-    Ok(TagSettings { padding, prefixes: changes, busbar })
+    Ok(TagSettings { padding, prefixes: changes, busbar, cable })
 }
 
 /// Apply tag settings read by [`tag_settings`] to `after`: a prefix equal to the built-in one is
@@ -87,12 +90,20 @@ pub(crate) fn apply_tag_settings(after: &mut ProjectSettings, settings: TagSetti
     if let Some(p) = settings.busbar {
         set_busbar_prefix(after, p.as_deref());
     }
+    if let Some(p) = settings.cable {
+        set_cable_prefix(after, p.as_deref());
+    }
 }
 
 /// Set (with `None` remove) the project's busbar prefix in `s`: the built-in one, or text that is not a prefix, is
 /// stored as none.
 pub(crate) fn set_busbar_prefix(s: &mut ProjectSettings, prefix: Option<&str>) {
     s.busbar_prefix = prefix.filter(|p| *p != devices::tags::BUSBAR_PREFIX).and_then(ecad_model::naming::prefix::TagPrefix::stored);
+}
+
+/// Set (with `None` remove) the project's cable prefix in `s`, as [`set_busbar_prefix`] does the busbar's.
+pub(crate) fn set_cable_prefix(s: &mut ProjectSettings, prefix: Option<&str>) {
+    s.cable_prefix = prefix.filter(|p| *p != devices::tags::CABLE_PREFIX).and_then(ecad_model::naming::prefix::TagPrefix::stored);
 }
 
 // ---------------------------------------------------------------- ecaddelete
@@ -439,14 +450,17 @@ pub fn plan_addconnectionpoint(
     Ok((t, ops))
 }
 
-/// Every starter symbol's prefix as this project uses it (`-K`).
+/// The prefix of every starter symbol, of a busbar and of a cable, as this project uses it (`-K`).
 pub(crate) fn prefixes(doc: &ecad_model::Document) -> BTreeMap<String, String> {
     crate::symbols::catalogue::STARTERS
         .iter()
         // Junctions and continuations have no tag.
         .filter(|s| s.kind != crate::symbols::Kind::Tagless)
         .map(|s| (s.key.to_string(), format!("-{}", devices::prefix_for(doc, s))))
-        .chain(std::iter::once((BUSBAR_KEY.to_string(), format!("-{}", devices::tags::busbar_prefix(doc)))))
+        .chain(
+            [(BUSBAR_KEY, devices::tags::busbar_prefix(doc)), (CABLE_KEY, devices::tags::cable_prefix(doc))]
+                .map(|(k, p)| (k.to_string(), format!("-{p}"))),
+        )
         .collect()
 }
 

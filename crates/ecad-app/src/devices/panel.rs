@@ -551,7 +551,7 @@ impl DevicesPanel {
         self.described = entries.filter_map(|e| Some((e.key, e.description?))).collect();
         self.letters = doc.settings().letter_words.iter().map(|(l, w)| (format!("-{l}"), w.to_string())).collect();
         self.store.names.clone_from(&self.names);
-        self.source.name_columns(&self.names);
+        self.source.name_columns(&self.names, crate::reports::report::lists(doc));
         self.table.update(&self.source, changed);
         if self.selected.is_some_and(|c| !self.source.contains_key(c)) {
             self.selected = None;
@@ -1171,7 +1171,7 @@ impl DevicesPanel {
                     }
                 }
                 TableEvent::Commit { key, col, value } => {
-                    if let Some(k) = dl::property(col).filter(|_| writable) {
+                    if let Some(k) = self.source.property(key, col).filter(|_| writable) {
                         self.selected = Some(key);
                         out.push(Action::SetDeviceProperty { component: key, key: k, value, conflict: None });
                     }

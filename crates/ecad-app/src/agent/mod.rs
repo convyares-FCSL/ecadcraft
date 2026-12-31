@@ -1,8 +1,8 @@
 //! Live agent access to the app: an agent drives the running ECAD
 //! window over a loopback port while the person watches.
 //!
-//! - **Preference** ([`ecad_engine::agent::access`]): Off (default), Read only, Read and change,
-//!   and a port; `--control PORT` turns it on (Read and change) for one run. When off, nothing
+//! - **Preference** ([`ecad_engine::agent::access`]): Off (default), Read only, Change the drawing,
+//!   and a port; `--control PORT` turns it on (Change the drawing) for one run. When off, nothing
 //!   listens.
 //! - **Transport** ([`ecad_engine::agent::channel`]): bounded, token-checked, loopback only. The app answers
 //!   ECAD's methods (`ecad.hello`, `ecad.execute`, `ecad.tool`, `ecad.bye`) and a short allowlist of reads, has
@@ -16,9 +16,12 @@
 //!   ([`control_bar`], the panel or its key), or the agent is done, quiet for a minute or gone.
 //! - **The busy rule**: a call that may change the project waits (up to [`AGENT_HOLD`]) while the
 //!   person is in the middle of a command, a dialog, a drag or typing, then is refused unrun.
+//! - **Folders** ([`ecad_engine::agent::folders`]): the folders the person set are held at every request that reaches the project, and
+//!   at every file it opens. No command reaches the list; the Settings page alone changes it.
+//! - **Lately** ([`ecad_engine::agent::lately`]): each session's row in the list of what agents did on this computer.
 //! - **Status** ([`status`]): the record of the session shown ([`AgentView`]) and its state
 //!   ([`AgentState`]), which the top-bar icon and the Agent panel ([`panel`]) show; the icon
-//!   opens and closes the panel. The panel and Settings ▸ Agent access share the access controls
+//!   opens and closes the panel. The panel and Settings ▸ Agent share the access controls
 //!   ([`controls`]): the switch, the port and what an agent may do. Every control runs a command: `agentsession` (the person's controls of the
 //!   session, [`ecad_engine::agent::session`]) and `ui.agentpanel` (the panel, view state).
 //! - **Undo session** ([`undo_session`]): the person takes back an agent session's steps, all of
@@ -31,6 +34,7 @@ pub mod busy;
 pub mod control_bar;
 pub mod controls;
 pub mod last_write;
+mod lately;
 pub mod panel;
 pub mod status;
 pub mod undo_session;
@@ -46,6 +50,7 @@ use std::time::{Duration, Instant};
 use ecad_canvas::view::{ControlRequest, PendingReply};
 use ecad_engine::agent::access::{self, Mode, Preference, Status};
 use ecad_engine::agent::channel::{self, Listener, Request, failed, not_run};
+use ecad_engine::agent::folders::{self, Folders};
 use ecad_engine::agent::gate::{self, Call, OwnedSteps};
 use ecad_engine::agent::{Refused, agent_name, bridge, drawing, policy, tools};
 use ecad_engine::cables::views::Settings;
@@ -75,7 +80,7 @@ pub(crate) const MAX_WAITING: usize = 256;
 const MAX_NAME_BYTES: usize = 1024;
 
 /// Said when access is off or was turned off.
-pub(crate) const ACCESS_OFF: &str = "agent access is off in the ECAD window; the person turns it on in ECAD Dev ▸ Agent access";
+pub(crate) const ACCESS_OFF: &str = "agent access is off in the ECAD window; the person turns it on in Settings ▸ Agent";
 /// Said for a write under the Read only preference.
 pub const READ_ONLY: &str = "Agent access in the ECAD window is Read only.";
 /// Said to a session the designer disconnected.
@@ -84,6 +89,8 @@ pub const DISCONNECTED: &str = "the designer disconnected this agent; restart th
 /// through every attempt after the last call; the next frames keep trying).
 pub(crate) const RESETTING: &str =
     "Refused: ECAD is still making the designer the author again after the last agent call; nothing was changed. Try again.";
+/// Said for a screenshot of Home while folders are set.
+const HOME_SHOWN: &str = "Refused: the window shows Home, which lists projects outside the folders an agent may use, set under Settings ▸ Agent.";
 /// Logged once when the reset has to wait.
 pub(crate) const RESETTING_LOG: &str =
     "Agent access: the project was busy, so you are not yet the author again; ECAD keeps trying, and agent calls wait.";
@@ -105,6 +112,8 @@ pub struct BridgeSession {
     pub since_ms: u64,
     /// The project its `owned` steps belong to (the app's project serial when it last called).
     serial: u64,
+    /// Its row in the list of what agents did lately.
+    pub(crate) visit: lately::Kept,
 }
 
 /// A request waiting in the app: not begun yet, so the client's own wait still applies.
@@ -148,6 +157,12 @@ pub struct Agent {
     pub this_run: bool,
     /// What the switch turns on: the last mode other than Off (Read only at first).
     pub last_on: Mode,
+    /// The folders an agent may use, as the file holds them, or as chosen when it could not be written ([`Self::folders_said`]).
+    folders: Folders,
+    /// Why the folders chosen could not be saved: they hold for this run.
+    pub folders_said: Option<String>,
+    /// Why an agent may not use the project open now, when it lies outside the folders.
+    outside: Option<Refused>,
     settings: Settings,
     listener: Option<Listener>,
     /// The port the listener was started on (it keeps it until the app exits).
@@ -204,6 +219,9 @@ impl Agent {
             pref: loaded.preference,
             this_run: false,
             last_on: on_mode(loaded.preference.mode, Mode::Read),
+            folders: loaded.folders,
+            folders_said: None,
+            outside: None,
             settings,
             listener: None,
             listen_port: None,
@@ -236,6 +254,8 @@ impl Agent {
     pub fn use_settings(&mut self, settings: Settings) {
         let loaded = access::load(&settings);
         self.settings = settings;
+        self.folders = loaded.folders;
+        self.folders_said = None;
         if !self.this_run {
             self.pref = loaded.preference;
             self.port_text = loaded.preference.port.to_string();
@@ -252,12 +272,39 @@ impl Agent {
         self.clock = clock;
     }
 
+    /// The folders an agent may use.
+    pub fn folders(&self) -> &Folders {
+        &self.folders
+    }
+
+    /// The person set the folders an agent may use, on the Settings page. They are kept whether or not the mode is remembered. When
+    /// they cannot be saved they hold for this run, and [`Self::folders_said`] says why.
+    pub fn set_folders(&mut self, folders: Folders) {
+        self.folders_said = access::store_folders(&self.settings, &folders).err().map(|e| e.to_string());
+        self.folders = folders;
+    }
+
+    /// Read the folders again: another window may have set them. A list that could not be saved stays.
+    fn refresh_folders(&mut self) {
+        if self.folders_said.is_none() {
+            let loaded = access::load(&self.settings);
+            if loaded.found {
+                self.folders = loaded.folders;
+            }
+        }
+    }
+
+    /// Why an agent may not use the project open now, if it lies outside the folders.
+    pub fn outside(&self) -> Option<&str> {
+        self.outside.as_ref().map(|r| r.error.as_str())
+    }
+
     /// Give `CadApp`'s channel's sender (screenshots are asked there).
     pub fn set_cad_channel(&mut self, tx: SyncSender<ControlRequest>) {
         self.cad_tx = Some(tx);
     }
 
-    /// `--control PORT`: on, Read and change, on `port`, for this run only.
+    /// `--control PORT`: on, Change the drawing, on `port`, for this run only.
     pub fn control_flag(&mut self, port: u16) {
         self.pref = Preference { mode: Mode::Write, port };
         self.last_on = Mode::Write;
@@ -284,7 +331,7 @@ impl Agent {
         }
     }
 
-    /// The status text: what listens (Settings ▸ Agent access and `agentaccess` say it).
+    /// The status text: what listens (Settings ▸ Agent and `agentaccess` say it).
     pub fn status_text(&self) -> String {
         match self.listen() {
             Listen::Off => tr!("agent.off_nothing_listens").into(),
@@ -407,6 +454,7 @@ impl Agent {
 
     /// Revoke the token file (the app is exiting), and answer the calls that never began: they changed nothing.
     pub fn shut_down(&mut self) {
+        self.note_lately(true);
         let Some(port) = self.listen_port else { return };
         self.take_arrivals();
         let unbegun = self.waiting.drain(..).map(|w| w.req).filter(Request::begin);
@@ -492,6 +540,9 @@ impl Agent {
         if self.pref.mode != Mode::Write {
             return (false, Some(Refused::new(ErrorKind::ReadOnly, crate::text::label(READ_ONLY))));
         }
+        if let Some(why) = &self.outside {
+            return (false, Some(why.clone()));
+        }
         (self.sessions.get(session).is_some_and(|s| s.write), None)
     }
 
@@ -515,6 +566,9 @@ impl Agent {
     fn writes_off(&self, session: &str) -> Option<String> {
         if self.pref.mode != Mode::Write {
             return Some(crate::text::label(READ_ONLY).into());
+        }
+        if let Some(why) = &self.outside {
+            return Some(why.error.clone());
         }
         let s = self.sessions.get(session)?;
         if !s.write {
@@ -743,6 +797,7 @@ impl App {
             ctx.request_repaint_after(left);
         }
         self.agent_sync_session();
+        self.agent.note_lately(false);
         self.agent_announce(ctx);
     }
 
@@ -759,6 +814,7 @@ impl App {
         if self.agent.control_on == Some(serial) {
             return true;
         }
+        self.agent_look_at_folders();
         let control = self.agent.control.clone();
         if p.configure(&mut self.cad.session, |p| p.caller.control = control).is_err() {
             return false;
@@ -960,9 +1016,10 @@ impl App {
     /// The app dialog that is open, if any.
     fn open_agent_hold_dialog(&self) -> Option<Dialog> {
         if let Some(d) = &self.files.dialog {
+            use crate::shell::app::DialogKind;
             return Some(match d.kind {
-                crate::shell::app::DialogKind::Open | crate::shell::app::DialogKind::FindProject => Dialog::Open,
-                crate::shell::app::DialogKind::SaveAs => Dialog::SaveAs,
+                DialogKind::Open | DialogKind::FindProject | DialogKind::OpenOwnSettings => Dialog::Open,
+                DialogKind::SaveAs | DialogKind::SaveOwnSettings => Dialog::SaveAs,
             });
         }
         if self.files.held.is_some() || self.cad.closing.is_some() {
@@ -985,6 +1042,13 @@ impl App {
         open.into_iter().find_map(|(is, d)| is.then_some(d))
     }
 
+    /// Look again whether an agent may use the project open now.
+    pub(crate) fn agent_look_at_folders(&mut self) {
+        self.agent.refresh_folders();
+        let project = self.project.clone().filter(|p| p.is_attached(&self.cad.session));
+        self.agent.outside = folders::check_project(&[&self.agent.folders], &mut self.cad.session, project.as_ref()).err();
+    }
+
     /// Answer one begun request. Returns the request and its reply, or `None` when it was
     /// forwarded to `CadApp` (answered later).
     fn agent_answer(&mut self, req: Request) -> Option<(Request, Value)> {
@@ -996,6 +1060,15 @@ impl App {
         if self.agent.author_pending && matches!(method.as_str(), "ecad.execute" | "ecad.tool") {
             return Some((req, not_run(RESETTING, ErrorKind::Busy)));
         }
+        self.agent_look_at_folders();
+        // A project outside the folders is neither changed nor shown.
+        if !matches!(method.as_str(), "ecad.hello" | "ecad.bye" | "control.methods")
+            && (matches!(method.as_str(), "ecad.execute" | "ecad.tool") || bridge::ALLOWED_METHODS.contains(&method.as_str()))
+            && let Some(why) = self.agent.outside.clone()
+        {
+            self.agent_refused(session_of(&params).as_deref(), &why.error, RefusalKind::Other);
+            return Some((req, not_run(&why.error, why.kind)));
+        }
         let v = match method.as_str() {
             "ecad.hello" => self.agent_hello(&params),
             "ecad.execute" | "ecad.tool" => self.agent_call(&method, &params),
@@ -1004,10 +1077,14 @@ impl App {
             m if bridge::ALLOWED_METHODS.contains(&m) => {
                 if matches!(m, "ui.render" | "ui.screenshot") && params.get("path").is_some_and(|v| !v.is_null()) {
                     not_run("not offered over ECAD's port: the image comes back in the reply; agents cannot write files", ErrorKind::NotAllowed)
+                } else if m == "ui.screenshot" && !self.agent.folders.open() && self.home_shown() {
+                    // Home lists projects wherever they lie.
+                    not_run(HOME_SHOWN, ErrorKind::NotAllowed)
                 } else if m == "ui.screenshot" {
                     return self.agent_screenshot(req);
                 } else {
-                    match drawing::read(&mut self.cad.session, m, &params) {
+                    let folders = self.agent.folders.clone();
+                    match folders::confined(&[&folders], None, || drawing::read(&mut self.cad.session, m, &params)) {
                         Ok(v) => ok(v),
                         Err(e) => failed(&e.to_string(), e.kind()),
                     }
@@ -1085,6 +1162,7 @@ impl App {
                         finished: false,
                         since_ms: wall,
                         serial,
+                        visit: lately::Kept::default(),
                     },
                 );
             }
@@ -1094,7 +1172,9 @@ impl App {
             (true, _) => self.agent.control.agent_refusal(&session).map(|r| r.error),
             (false, why) => Some(why.map_or_else(|| policy::WRITES_OFF.to_string(), |r| r.error)),
         };
-        let (project, file) = self.agent_project_facts();
+        // Of a project outside the folders, not even its name.
+        let (project, file) = if self.agent.outside.is_none() { self.agent_project_facts() } else { Default::default() };
+        self.agent.visited(&session, &project, 0);
         // The panel shows the session in control, else the newest.
         let replace = match &self.agent.view {
             None => true,
@@ -1118,6 +1198,7 @@ impl App {
             "writes": why.is_none(),
             "why": why,
             "project": {"name": project, "file": file},
+            "folders": self.agent.folders.json(),
             "control": self.agent.control.seen_by(&session),
             "app_version": env!("CARGO_PKG_VERSION"),
         }))
@@ -1212,9 +1293,11 @@ impl App {
         let Some(bs) = self.agent.sessions.get_mut(&session) else { return not_run(bridge::SAY_HELLO, ErrorKind::not_found("session")) };
         let mut line_used = bs.line_used;
         let mut owned = std::mem::take(&mut bs.owned);
+        let folders = self.agent.folders.clone();
         let tool = (method == "ecad.tool").then(|| params.get("tool").and_then(Value::as_str).unwrap_or("").to_string());
         let args = params.get("arguments").cloned().unwrap_or(Value::Null);
-        let scoped = gate::as_agent(&mut self.cad.session, &p, &name, |s| {
+        let before = owned.len();
+        let mut run = |s: &mut ecad_canvas::Session| {
             let call =
                 Call { session: &session, name: &name, write, refusal: refusal.as_ref(), line_transactions: &mut line_used, owned: Some(&mut owned) };
             match &tool {
@@ -1231,11 +1314,15 @@ impl App {
                     gate::execute(s, &p, &mut call, params)
                 }
             }
-        });
+        };
+        let scoped = gate::as_agent(&mut self.cad.session, &p, &name, |s| folders::confined(&[&folders], None, || run(s)));
+        let changes = owned.len().saturating_sub(before);
         if let Some(bs) = self.agent.sessions.get_mut(&session) {
             bs.line_used = line_used;
             bs.owned = owned;
         }
+        let project = self.agent_project_facts().0;
+        self.agent.visited(&session, &project, changes);
         if self.agent.control.last_writer().as_deref() == Some(session.as_str()) && wrote_before.as_deref() != Some(session.as_str()) {
             self.agent_control_passed(wrote_before.as_deref(), &session);
         }
@@ -1541,7 +1628,7 @@ impl App {
         ecad_widgets::live::announce(ctx, &text);
     }
 
-    /// A card of Settings ▸ Agent access: runs `agentaccess {"mode": …}` as the person, as typing
+    /// A card of Settings ▸ Agent: runs `agentaccess {"mode": …}` as the person, as typing
     /// it does, and applies it at once. With no project open the command cannot run (it needs
     /// one), so the card sets the mode directly.
     pub fn agent_run_access(&mut self, mode: Mode) {
@@ -1569,7 +1656,7 @@ impl App {
         }
     }
 
-    /// The port field of Settings ▸ Agent access was applied (Enter or focus loss).
+    /// The port field of Settings ▸ Agent was applied (Enter or focus loss).
     pub fn agent_run_port(&mut self) {
         if let Err(e) = self.agent.set_port_text() {
             self.cad.session.echo(tr!("agent.agent_access_the_port_could_not", e = e.to_string()));

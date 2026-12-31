@@ -36,7 +36,8 @@ fn wire_has(c: WireColumn, r: &WireRow) -> bool {
         | WireColumn::ToDevice
         | WireColumn::ToLocation
         | WireColumn::Potential
-        | WireColumn::Page => true,
+        | WireColumn::Page
+        | WireColumn::User(_) => true,
     }
 }
 
@@ -73,6 +74,7 @@ pub(crate) fn wire_cell(c: WireColumn, m: &ReportModels, r: &WireRow) -> Cell {
         WireColumn::Core => Cell::ok(r.as_core.core.clone()),
         WireColumn::Ferrule => Cell::ok(r.ferrule.clone().unwrap_or_default()),
         WireColumn::Page => Cell::opt(&r.page.as_ref().map(|p| p.text(style)), || "The wire has no route.".into()),
+        WireColumn::User(n) => user_cell(n, &r.user),
     }
 }
 
@@ -87,7 +89,7 @@ impl ReportColumn for WireColumn {
             WireColumn::Colour => Some(FieldId::WireColours),
             WireColumn::Potential => Some(FieldId::WirePotential),
             WireColumn::WireType => Some(FieldId::WireType),
-            _ => None,
+            _ => self.user_field(),
         }
     }
     fn key(self) -> Cow<'static, str> {
@@ -124,9 +126,7 @@ impl OnScreen for CableColumn {
             | CableColumn::From
             | CableColumn::To => true,
             CableColumn::Description | CableColumn::ManufacturerPartNo | CableColumn::Supplier | CableColumn::SupplierPartNo => false,
-            CableColumn::User1 | CableColumn::User2 | CableColumn::User3 | CableColumn::User4 | CableColumn::User5 => {
-                rows.iter().any(|r| !user_text(self, r).is_empty())
-            }
+            CableColumn::User(n) => rows.iter().any(|r| r.user.contains_key(&n)),
             CableColumn::Manufacturer => rows.iter().any(|r| r.manufacturer.is_some()),
             CableColumn::Length => rows.iter().any(|r| r.length.is_some()),
             CableColumn::Glands => rows.iter().any(|r| r.glands.iter().any(Option::is_some)),
@@ -167,14 +167,14 @@ impl OnScreen for CableColumn {
             CableColumn::PlannedFrom => planned(0),
             CableColumn::PlannedTo => planned(1),
             CableColumn::Drawn => Cell::word(if r.drawn { "yes" } else { "no" }),
-            CableColumn::User1 | CableColumn::User2 | CableColumn::User3 | CableColumn::User4 | CableColumn::User5 => Cell::ok(user_text(self, r)),
+            CableColumn::User(n) => user_cell(n, &r.user),
         }
     }
 }
 
-/// What cable row `r` has in the user field of column `c`.
-fn user_text(c: CableColumn, r: &CableRow) -> String {
-    c.user_field().and_then(FieldId::user_no).map(|n| crate::user_fields::text(&r.user, n)).unwrap_or_default()
+/// What `values` have in user field `n`.
+pub(crate) fn user_cell(n: ecad_model::UserFieldNo, values: &ecad_model::UserValues) -> Cell {
+    Cell::ok(crate::user_fields::text(values, n))
 }
 
 impl ReportColumn for CableColumn {
@@ -467,6 +467,8 @@ impl ReportColumn for BomColumn {
 mod tests {
     use super::*;
     use crate::reports::{CellValue, Table, rows};
+    use ecad_model::UserFieldNo;
+    use ecad_model::objects::fields::Object;
 
     /// A row with no ids of its own.
     #[derive(Clone)]
@@ -503,7 +505,7 @@ mod tests {
                     link: article,
                     part_type: article,
                     ratings: ratings.clone(),
-                    user: vec![FieldId::DeviceUser1, FieldId::CableUser1],
+                    user: vec![FieldId::User(Object::Device, UserFieldNo::One), FieldId::User(Object::Cable, UserFieldNo::One)],
                     nested,
                     ..BomView::default()
                 };

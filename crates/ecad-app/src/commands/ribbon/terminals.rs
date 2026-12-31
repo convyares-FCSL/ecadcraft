@@ -1,6 +1,6 @@
 //! Terminals' tabs: Strips and Terminal list.
 
-use super::lists::{DATA, LABELS, PLAIN, SHOW};
+use super::lists::{DATA, PLAIN, SHOW};
 use super::*;
 use crate::commands::reach::{self, Reach};
 
@@ -157,5 +157,4 @@ const TERMINALS: &[Group] = &[
     g("Accessory", 3, &[t("Add", Icon::Pin, TerminalsRun::Accessory), delete(TerminalsPart::Accessory)], &[]),
     SHOW,
     DATA,
-    g("Report", 1, &[LABELS], &[]),
 ];

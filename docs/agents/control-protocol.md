@@ -1,8 +1,8 @@
 # ECAD's control port
 
-The ECAD desktop app listens on `127.0.0.1:<port>` only while the person has turned **agent access** on (ECAD
-Dev ▸ Agent access, Read only or Read and change), or for one run with `ecad-desktop --control <port>` (Read and
-change). When access is off, nothing listens. The default port is 47823; ports below 1024 are refused.
+The ECAD desktop app listens on `127.0.0.1:<port>` only while the person has turned **agent access** on (Settings ▸
+Agent, Read only or Change the drawing), or for one run with `ecad-desktop --control <port>` (Change the
+drawing). When access is off, nothing listens. The default port is 47823; ports below 1024 are refused.
 
 `ecad-mcp --connect <port>` is the client; nothing else is supported. See [mcp.md](mcp.md) for how an agent uses
 it.
@@ -15,6 +15,8 @@ per line, loopback only.
 - **Token:** a connection's first request carries `token`. It is made anew for every window and kept in a file only
   its user can read: `%LOCALAPPDATA%\ECAD\control\<port>.token` on Windows, else `ecad/control/<port>.token` in
   `$XDG_RUNTIME_DIR` or `~/.cache`. A connection without it is refused and closed.
+  A window deletes the file when it closes. What a killed window left is deleted by the next window of that port, and by any
+  start of ECAD once nothing on the port takes the token.
 - **Bounds:** at most 64 requests wait for the window; more are refused `not-run` (`busy`).
 - **A request waits 60 s.** Then it is answered `running: true`. `control.cancel` takes it back unless the window
   has begun it, and `control.pending` gives its reply once it has one. A request the window has not begun after 60 s
@@ -29,7 +31,7 @@ authorship never depends on the connection.
 
 | Method | Params | Reply `result` |
 |---|---|---|
-| `ecad.hello` | `{session, name, write, client_version}` | `{writes, why?, project: {name, file}, control, app_version}`. `control`: `you`, `person`, `taken_back` or `another_agent`. `writes`: whether a write would be accepted now |
+| `ecad.hello` | `{session, name, write, client_version}` | `{writes, why?, project: {name, file}, control, folders, app_version}`. `folders`: the folders the person set, `null` when none are set; a client holds the files it opens itself to them too. `project` is left out while the open project lies outside them. `control`: `you`, `person`, `taken_back` or `another_agent`. `writes`: whether a write would be accepted now |
 | `ecad.execute` | `{session, name, line, command, params, dry_run?}` | `ecad-mcp`'s `execute` result, with `ecadTransactions` (the transactions the call recorded); with `dry_run`, the dry run's answer ([mcp.md](mcp.md#dry-runs)) |
 | `ecad.tool` | `{session, name, line, tool, arguments}` | the tool's MCP result (`ecad_project`, `ecad_history`, `ecad_inspect`, `describe_command`, `save`, `hand_back`); `{protocolError: {error, kind}}` for invalid arguments or an unknown tool |
 | `ecad.bye` | `{session}` | `{}` |
@@ -48,6 +50,8 @@ kinds](mcp.md#the-kind-of-a-refusal)). `not-run` says that nothing ran.
 
 ## Rules
 
+- **Folders.** While the person has set folders and the open project lies outside them, every request but `ecad.hello`, `ecad.bye` and
+  `control.methods` is refused (`not_allowed`).
 - **Say hello first.** `ecad.execute` and `ecad.tool` from a session the window does not know (it never said
   hello, or the window restarted) get `say ecad.hello first` (`not-run`); the client says hello again and resends
   once.

@@ -97,7 +97,7 @@ pub struct Section {
 pub enum Button {
     /// **Go to** a cable reference.
     GoTo(ecad_model::RepresentationId),
-    /// **Show plan**: Reports ▸ Terminal blocks on this strip.
+    /// **Show plan**: Terminals ▸ Strips on this strip.
     ShowPlan(DeviceId),
     /// **Show cores**: a cable's cores.
     ShowCores(ecad_model::CableId),
@@ -320,13 +320,20 @@ pub fn page_section(doc: &Document, registry: &ecad_model::registry::data::Regis
     }
 }
 
-/// The user fields of `object` that have a name, each with the one value `of` (the objects shown) say, or `*varies*`.
+/// The user fields of `object` that have a name, each with the one value `of` (the objects shown) say, or `*varies*`; under one
+/// that does not fit its field's kind, what is wrong with it.
 fn user_rows(doc: &Document, object: Object, of: &[&ecad_model::UserValues]) -> Vec<Row> {
     let row = |(n, name): (ecad_model::UserFieldNo, String)| {
         let values: BTreeSet<_> = of.iter().map(|u| u.get(&n)).collect();
         let varies = values.len() > 1;
         let value = if varies { "*varies*".into() } else { values.into_iter().flatten().next().map(ToString::to_string).unwrap_or_default() };
-        Row { place: DevicePlace::User, varies, ..Row::rw(crate::user_fields::key(n), &name, value) }
+        let field = n.field(object);
+        let choices = match field.map(|f| crate::user_fields::kind(doc, f)) {
+            Some(ecad_model::UserFieldKind::List(all)) => all.iter().map(ToString::to_string).collect(),
+            Some(ecad_model::UserFieldKind::Text | ecad_model::UserFieldKind::Number) | None => Vec::new(),
+        };
+        let below = field.filter(|_| !varies && !value.is_empty()).and_then(|f| crate::user_fields::problem(doc, f, &value));
+        Row { place: DevicePlace::User, varies, choices, below, ..Row::rw(crate::user_fields::key(n), &name, value) }
     };
     crate::user_fields::named(doc, object).into_iter().map(row).collect()
 }
@@ -799,7 +806,12 @@ pub fn device_section(
     } else if !one {
         rows.extend(front_rows(doc, devices));
     }
-    rows.extend(user_rows(doc, Object::Device, &devices.iter().filter_map(|c| doc.devices().get(c)).map(|d| &d.user).collect::<Vec<_>>()));
+    // Of several, the fields they all have: a device's, a connector's or a PLC node's and slot's.
+    let objects: BTreeSet<Object> =
+        devices.iter().filter_map(|c| doc.devices().get(c)).map(|d| ecad_model::objects::user::object_of(&d.device_type)).collect();
+    if let (Some(object), 1) = (objects.first(), objects.len()) {
+        rows.extend(user_rows(doc, *object, &devices.iter().filter_map(|c| doc.devices().get(c)).map(|d| &d.user).collect::<Vec<_>>()));
+    }
     let title = if one {
         let c = devices.iter().next().copied();
         let tag = c.and_then(|c| crate::devices::tags::tag_shown_of(doc, c)).unwrap_or_else(|| "(no tag)".into());
@@ -929,6 +941,28 @@ fn rating_rows(doc: &Document, c: DeviceId, rows: &mut Vec<Row>) {
             });
         }
         rows.push(r);
+    }
+    serves_rows(&d.device_type, rows);
+}
+
+/// What a fuse supplies, as typed: one row, or one for each output of a bank (`1: Supplies`).
+fn serves_rows(t: &ecad_model::DeviceType, rows: &mut Vec<Row>) {
+    use crate::reports::fuses::{SERVES_KEY, SERVES_PREFIX};
+    use ecad_model::DeviceType::Protection;
+    use ecad_model::objects::devices::Protection as P;
+    const LABEL: &str = "Supplies";
+    let mut row = |key: &str, label: &str, serves: Option<&ecad_model::objects::devices::protection::Serves>| {
+        let value = serves.map(ToString::to_string).unwrap_or_default();
+        rows.push(Row { place: DevicePlace::Rating, ..Row::rw(key, label, value) });
+    };
+    match t {
+        Protection(P::Fuse(f) | P::FuseTerminalBlock(f)) => row(SERVES_KEY, LABEL, f.serves.as_ref()),
+        Protection(P::FuseBank(b)) => {
+            for n in 1..=b.ways {
+                row(&format!("{SERVES_PREFIX}{n}"), &format!("{n}: {LABEL}"), b.serves.get(&n));
+            }
+        }
+        _ => {}
     }
 }
 
@@ -1379,6 +1413,7 @@ pub fn wire_section(doc: &Document, w: WireId) -> Section {
     let cables: Vec<String> = doc.cables_of(w).into_iter().map(|k| crate::cables::cable_title(doc, k)).collect();
     rows.push(Row::ro("cables", "Cables", if cables.is_empty() { "none".into() } else { cables.join(", ") }));
     rows.extend(free_rows(props, &[]));
+    rows.extend(user_rows(doc, Object::Wire, &doc.wires().get(&w).map(|c| &c.user).into_iter().collect::<Vec<_>>()));
     rows.extend(net);
     Section { title: "ECAD · WIRE".into(), kind: SectionKind::Wire, target: Some(Target::Wire(w)), rows, note: None, buttons: Vec::new() }
 }

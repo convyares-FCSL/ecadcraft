@@ -1,6 +1,6 @@
 //! Stored values the program cannot use, each a row naming the object, the field and the value: `value-unread`,
 //! `designation-missing` for a function or location no longer in the project's list, and `style-unknown` for a title
-//! block that is gone. Without the row the next value down (the page's, the project's, the built-in one) is used and
+//! block that is gone. `field-misfit` is a value of a user field that is not of the field's kind. Without the row the next value down (the page's, the project's, the built-in one) is used and
 //! nobody is told.
 //!
 //! What a typed field can hold is settled by its type: a file holding anything else does not decode. What is left are
@@ -9,33 +9,23 @@
 //!
 //! # Update map
 //! An effect on an object checks that object again. The settings, the project's lists, the standard and the styles are
-//! what any object's value is read against, so a change of one of those checks every object ([`note`]).
+//! what any object's value is read against, so a change of one of those checks every object ([`note`]). So does a change of a
+//! user field's rule, which has its name and its kind; the rule of any other field reaches nothing here.
 
 use std::collections::BTreeSet;
 
 use ecad_model::document::effect::Effect;
 use ecad_model::naming::numbering::Places;
+use ecad_model::objects::fields::Object as Of;
 use ecad_model::objects::styles::is_choice_key;
+use ecad_model::objects::user::object_of;
 use ecad_model::registry::data::Registry;
 use ecad_model::registry::{Entry, Kind as EntryKind, Level, ProjectSource, Resolved, Scope as At, Value, resolve};
-use ecad_model::{CableId, DeviceId, Document, EnclosureId, LoosePartId, ObjectRef, PageId, PotentialId, Properties, RouteId, Subject, WireId};
+use ecad_model::{Document, ObjectRef, PageId, PotentialId, Properties, Subject, UserFieldKind, UserValues};
 
+pub use super::key::Holder;
 use super::{Check, Fill, Fix, Kind, Object, Sentence};
 use crate::locations::designations::{self, Aspect};
-
-/// What holds the value.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum Holder {
-    /// The project: its own values, its settings and its standard.
-    Project,
-    Page(PageId),
-    Device(DeviceId),
-    Wire(WireId),
-    Route(RouteId),
-    Cable(CableId),
-    Enclosure(EnclosureId),
-    LoosePart(LoosePartId),
-}
 
 /// The holders to check again.
 #[derive(Debug, Clone, Default)]
@@ -52,6 +42,10 @@ pub(super) fn note(touched: &mut Touched, effect: &Effect<'_>) {
         // A row names its object, and a name has its location and function in it.
         Effect::Settings { .. } | Effect::Project { .. } | Effect::Designation { .. } | Effect::Standard { .. } | Effect::Style { .. } => {
             touched.all = true;
+            return;
+        }
+        Effect::FieldRule { field, .. } => {
+            touched.all |= field.user_no().is_some();
             return;
         }
         Effect::Prop { object, .. } => match *object {
@@ -82,7 +76,6 @@ pub(super) fn note(touched: &mut Touched, effect: &Effect<'_>) {
         | Effect::Definition { .. }
         | Effect::Version { .. }
         | Effect::Folder { .. }
-        | Effect::FieldRule { .. }
         | Effect::CheckChoice
         | Effect::BomOrder
         | Effect::OutputSet
@@ -151,22 +144,32 @@ pub(super) fn rows(places: &mut Places<'_>, holder: Holder, registry: &Registry)
                 out.push(Check { kind: Kind::StyleUnknown, page: Some(p), at: None, object: Object::None, said, fix: None });
             }
             row.missing(doc, [(Aspect::Location, page.location.map(|x| x.0)), (Aspect::Function, page.function.map(|x| x.0))], &mut out);
+            row.misfits(doc, Of::Page, &page.user, None, &mut out);
         }
         // A device's own function and location have their rows with its other ones (`checks::devices`).
         Holder::Device(c) => {
             let Some(d) = doc.devices().get(&c) else { return out };
-            if held(registry, &d.properties, Level::Object).all(|(k, e, v)| reads(doc, k, e, v)) {
+            let of = object_of(&d.device_type);
+            let strip = if let ecad_model::DeviceType::TerminalStrip(s) = &d.device_type { Some(s) } else { None };
+            let blocks = || strip.into_iter().flat_map(|s| s.blocks());
+            let sound = held(registry, &d.properties, Level::Object).all(|(k, e, v)| reads(doc, k, e, v));
+            if sound && fits(doc, of, &d.user) && blocks().all(|(_, b)| fits(doc, Of::TerminalBlock, &b.user)) {
                 return out;
             }
             let (page, at) = crate::symbols::reps::goto_place_in(places, c).map_or((None, None), |(p, a)| (Some(p), a));
             let row = Row { whose: Fill::own(crate::devices::tags::tag_words(doc, c)), page, at, object: Object::Device(c) };
             row.unread(doc, registry, &d.properties, Level::Object, At { component: Some(c), page, ..At::project() }, &mut out);
+            row.misfits(doc, of, &d.user, None, &mut out);
+            for (id, b) in blocks() {
+                let whose = format!("{}:{}", crate::devices::tags::tag_words(doc, c), b.label);
+                Row { whose: Fill::own(whose), ..row.clone() }.misfits(doc, Of::TerminalBlock, &b.user, Some(id.hex()), &mut out);
+            }
         }
         Holder::Wire(w) => {
             let Some(x) = doc.wires().get(&w) else { return out };
             let sound = held(registry, &x.display, Level::Object).all(|(k, e, v)| reads(doc, k, e, v));
             let bar = x.busbar.filter(|b| !doc.devices().contains_key(b));
-            if sound && has_potential(doc, x.potential) && bar.is_none() {
+            if sound && has_potential(doc, x.potential) && bar.is_none() && fits(doc, Of::Wire, &x.user) {
                 return out;
             }
             let (page, at) = ecad_model::naming::numbering::rep_anchor_in(places, Subject::Wire(w)).map_or((None, None), |(p, a)| (Some(p), Some(a)));
@@ -177,6 +180,7 @@ pub(super) fn rows(places: &mut Places<'_>, holder: Holder, registry: &Registry)
             let row = Row { whose, page, at, object: Object::Wire(w) };
             row.unread(doc, registry, &x.display, Level::Object, At { conductor: Some(w), page, ..At::project() }, &mut out);
             row.potential(doc, x.potential, &mut out);
+            row.misfits(doc, Of::Wire, &x.user, None, &mut out);
             if bar.is_some() {
                 let said = Sentence::new(
                     "{whose} is part of a busbar that is not in the project, so it has no wire number and is not counted with the wires.",
@@ -197,17 +201,23 @@ pub(super) fn rows(places: &mut Places<'_>, holder: Holder, registry: &Registry)
             for end in [&x.ends.from, &x.ends.to] {
                 row.missing(doc, [(Aspect::Location, end.location.map(|x| x.0)), (Aspect::Function, end.function.map(|x| x.0))], &mut out);
             }
+            row.misfits(doc, Of::Cable, &x.user, None, &mut out);
         }
         Holder::Enclosure(e) => {
             let Some(x) = doc.enclosures().get(&e) else { return out };
             let row = Row { whose: Fill::own(Fill::Word("An enclosure")), page: None, at: None, object: Object::Enclosure(e) };
             row.missing(doc, [(Aspect::Location, Some(x.location.0))], &mut out);
+            if !fits(doc, Of::PanelPart, &x.user) {
+                let whose = Sentence::new("{code}'s enclosure").with("code", Fill::own(crate::panel::checks::code(doc, x)));
+                Row { whose: Fill::own(whose), ..row }.misfits(doc, Of::PanelPart, &x.user, None, &mut out);
+            }
         }
         Holder::LoosePart(l) => {
             let Some(x) = doc.loose_parts().get(&l) else { return out };
             let whose = x.description().map_or_else(|| Fill::own(Fill::Word("A loose part")), |d| Fill::own(d.to_string()));
             let row = Row { whose, page: None, at: None, object: Object::None };
             row.missing(doc, [(Aspect::Location, x.location.map(|x| x.0)), (Aspect::Function, x.function.map(|x| x.0))], &mut out);
+            row.misfits(doc, Of::Item, &x.user, Some(l.hex()), &mut out);
         }
     }
     out
@@ -262,6 +272,25 @@ fn project_rows(doc: &Document, registry: &Registry, out: &mut Vec<Check>) {
     }
     let p = doc.project();
     row.missing(doc, [(Aspect::Location, p.location.map(|x| x.0)), (Aspect::Function, p.function.map(|x| x.0))], out);
+    for l in p.locations.iter().filter(|l| !fits(doc, Of::Designation, &l.user)) {
+        let whose = p.location_designation(l.id).map_or_else(|| row.whose.clone(), Fill::own);
+        Row { whose, ..row.clone() }.misfits(doc, Of::Designation, &l.user, Some(l.id.hex()), out);
+    }
+}
+
+/// Whether each of `values`, in the user fields of `of`, is of its field's kind.
+fn fits(doc: &Document, of: Of, values: &UserValues) -> bool {
+    values.iter().filter_map(|(n, v)| Some((n.field(of)?, v))).all(|(f, v)| crate::user_fields::kind(doc, f).fits(v.as_str()))
+}
+
+/// `said` with `value` in quotes, cut where it is long.
+fn quoted(said: Sentence, value: &str) -> Sentence {
+    let cut: String = value.chars().take(SHOWN_CHARS).collect();
+    if cut.len() == value.len() {
+        said.with("value", format!("\"{value}\""))
+    } else {
+        said.with("value", format!("\"{cut}…\"")).also(value.to_string())
+    }
 }
 
 /// Whether `entry` reads `value`, stored under `key`. A blank is no value, and a drawing style that is gone has its own
@@ -305,13 +334,26 @@ impl Row {
         } else {
             Sentence::new("{whose}: {what} {value} is not a value ECAD reads; {used} is used.").with("used", Fill::own(used.to_string()))
         };
-        let cut: String = value.chars().take(SHOWN_CHARS).collect();
-        let said = said.with("what", what);
-        self.says(if cut.len() == value.len() {
-            said.with("value", format!("\"{value}\""))
-        } else {
-            said.with("value", format!("\"{cut}…\"")).also(value.to_string())
-        })
+        self.says(quoted(said.with("what", what), value))
+    }
+
+    /// The values of the user fields of `of` that are not of their field's kind. A field with no name is out of sight, and
+    /// so is what it holds. `id` is of the one it is about, where the row's object is not that.
+    fn misfits(&self, doc: &Document, of: Of, values: &UserValues, id: Option<String>, out: &mut Vec<Check>) {
+        for (field, value) in values.iter().filter_map(|(n, v)| Some((n.field(of)?, v.as_str()))) {
+            let kind = crate::user_fields::kind(doc, field);
+            if kind.fits(value) {
+                continue;
+            }
+            let Some(name) = crate::required_fields::name_of(doc, field) else { continue };
+            let said = match kind {
+                UserFieldKind::List(_) => Sentence::new("{whose}: {field} {value} is not in its list"),
+                UserFieldKind::Number | UserFieldKind::Text => Sentence::new("{whose}: {field} {value} is not a number"),
+            };
+            let said = quoted(said.with("field", Fill::own(name)), value).also(field.word());
+            let said = id.iter().fold(said, |said, id| said.also(id.clone()));
+            out.push(Check { kind: Kind::FieldMisfit, ..self.says(said) });
+        }
     }
 
     /// The values of `props` that do not read.

@@ -102,10 +102,12 @@ cargo xtask test-changed --with-dependents  # also every crate that depends on t
   compared with `origin/dev`. Committed, staged, unstaged and untracked files all count.
 - A changed file selects the innermost crate whose folder holds it. Markdown files and files in no crate (docs,
   CI) select nothing; `examples/` selects `ecad-mcp`, which embeds the demo's commands, and `docs/user/` and
-  `docs/images/guides/` select `ecad-app`, which embeds the guides. The workspace
+  `docs/images/guides/` select `ecad-app`, which embeds the guides, and `library/iso/` selects `ecad-library`, which reads the symbols. The workspace
   manifest and lock file, the repository root manifest, cargo configuration and the toolchain file select every
   crate.
 - It runs `cargo test --all-features` for those crates, never the slow set.
+- On Windows, when `ecad-xtask` is one of them, the running program is first renamed to `ecad-xtask.exe.<n>.aside`, since
+  Windows replaces no program that runs. The next such run deletes it.
 
 The everyday checks:
 

@@ -9,8 +9,6 @@
 "revisions.page.columns" = "same"
 "revisions.custom_width" = 20.0
 "revisions.pending" = "star"
-"print.continuation_numbers" = "sequence"
-"print.missing_mark" = "boxed"
 "print.missing_box_inset" = 0.5
 "print.contact_table_gap" = 10.0
 "print.contact_table_descriptions" = "hidden"

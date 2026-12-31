@@ -2,17 +2,18 @@
 
 /// Its commands that no action shows, each with the reason.
 pub(crate) const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
-    ("setdefault", "Settings ▸ Standards"),
-    // The standard header and the style detail on Settings ▸ Standards.
-    ("standard", "Settings ▸ Standards: the standard header"),
-    ("setstyle", "Settings ▸ Standards: a style's detail"),
-    ("deletestyle", "Settings ▸ Standards: a style's Delete…"),
-    ("promote", "Settings ▸ Standards: Promote to standard"),
-    ("styles", "a read; Settings ▸ Standards shows the catalogues"),
-    ("projectlogo", "Settings ▸ Project info: Logo"),
-    ("tagsettings", "Settings ▸ Tags and numbering"),
-    ("numbering", "Settings ▸ Tags and numbering"),
-    ("projectprops", "Settings ▸ Project info"),
-    ("textstyle", "Settings ▸ Standards"),
-    ("defaults", "Settings ▸ Standards"),
+    ("setdefault", "each page of Settings: a default's line"),
+    ("restoredefaults", "each page of Settings: Restore this page's defaults"),
+    // The standard header and the style detail on Settings ▸ Standard.
+    ("standard", "Settings ▸ Standard: the standard header"),
+    ("setstyle", "Settings ▸ Standard: a style's detail"),
+    ("deletestyle", "Settings ▸ Standard: a style's Delete…"),
+    ("promote", "Settings ▸ Standard: Promote to standard"),
+    ("styles", "a read; Settings ▸ Standard shows the catalogues"),
+    ("projectlogo", "Settings ▸ Project: Logo"),
+    ("tagsettings", "Settings ▸ Text and tags"),
+    ("numbering", "Settings ▸ Text and tags"),
+    ("projectprops", "Settings ▸ Project"),
+    ("textstyle", "Settings ▸ Standard"),
+    ("defaults", "Settings ▸ Standard"),
 ];

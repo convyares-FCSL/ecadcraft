@@ -4,7 +4,7 @@
 //! Each area owns one file and its own `ENTRIES` list; [`data::LISTS`] chains them. The registry's
 //! mechanism (entries, kinds, levels, resolution) is [`ecad_model::registry`]: read a value with
 //! [`ecad_model::registry::resolve`] or a typed reader over it, never by writing the number where
-//! it is used. The read-only `defaults` command and Settings ▸ Standards list the entries;
+//! it is used. The read-only `defaults` command and Settings ▸ Standard list the entries;
 //! `setdefault` writes them at a level.
 
 use ecad_model::Document;
@@ -160,11 +160,9 @@ mod kind_tests {
             ("plc.address.style", &["byte.bit", "iec", "percent", "slot", "none"]),
             ("plc.text.channel.rotation", &["90", "0"]),
             ("plc.safe.dq", &["off", "on", "hold"]),
-            ("print.continuation_numbers", &["sequence"]),
-            ("print.missing_mark", &["boxed"]),
             ("print.contact_table_descriptions", &["shown", "hidden"]),
             ("print.contact_table_rows", &["used", "all"]),
-            (crate::releases::revisions::PENDING_KEY, &["star", "draft", "off"]),
+            (crate::releases::columns::PENDING_KEY, &["star", "draft", "off"]),
             ("print.colour", &["mono", "colour"]),
             ("terminal_block.plan.style", &["table", "graphic"]),
             ("bom.lines", &["flat", "nested"]),

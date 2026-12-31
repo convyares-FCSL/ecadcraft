@@ -130,6 +130,35 @@ mod tests {
         assert!(wrong.is_empty(), "links that go nowhere: {wrong:#?}");
     }
 
+    /// The first typed command in a guide: a JSON object in code, or a command's name by itself.
+    fn typed_command(text: &str) -> Option<String> {
+        let names: std::collections::BTreeSet<_> = ecad_engine::commands::typed_commands().into_iter().map(|c| c.id).collect();
+        let mut fenced = false;
+        for line in text.lines() {
+            if line.trim_start().starts_with("```") {
+                fenced = !fenced;
+                continue;
+            }
+            // Between backticks is code, and so is every line of a fenced block.
+            let code: Vec<&str> = if fenced { vec![line] } else { line.split('`').skip(1).step_by(2).collect() };
+            for c in code {
+                let json = c.contains("{\"") || c.contains("{}") || c.contains("\": ");
+                if json || names.contains(c.trim()) {
+                    return Some(c.to_string());
+                }
+            }
+        }
+        None
+    }
+
+    /// The guides are for who draws: what is typed has a guide of its own, `scripts.md`.
+    #[test]
+    fn only_the_guide_for_scripts_shows_typed_commands() {
+        let others = GUIDES.iter().filter(|g| g.file != "scripts");
+        let wrong: Vec<(&str, String)> = others.filter_map(|g| Some((g.file, typed_command(g.text)?))).collect();
+        assert!(wrong.is_empty(), "move these to docs/user/scripts.md: {wrong:#?}");
+    }
+
     #[test]
     fn a_heading_is_named_as_github_names_it() {
         assert_eq!(slug("Depth: does the door shut?"), "depth-does-the-door-shut");

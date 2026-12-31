@@ -209,7 +209,7 @@ Feed-through's part is the strip's main part. One terminal may have a part of it
 rule: the BOM counts it as that part and its type as one fewer. It goes when the terminal is drawn as another type.
 
 A terminal type is named by its library entry (the same identity a symbol uses), not by a list of catalogue
-types compiled in: from 0.4.0 the base ships no terminals and they are imported. The commands refuse an entry the
+types compiled in: from 0.5.0 the base ships no terminals and they are imported. The commands refuse an entry the
 project's libraries do not have. The commands are `strippart` (a part, on a strip or the project) and `strip`
 (the offer and sizes); the old free-text keys are refused by `setprop` with the command to use.
 

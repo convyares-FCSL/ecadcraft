@@ -117,6 +117,8 @@ pub enum Action {
     NewProject,
     OpenProject,
     SaveAs,
+    /// Ask for a new project that starts from the open one.
+    UseAsTemplate,
     /// Make a project of one's own from the sample open to look at.
     UseSample,
     CloseProject,
@@ -218,26 +220,26 @@ pub enum Action {
     GoToDevice(ecad_model::DeviceId),
     /// Checks' **Type its part…**: select the device's symbol with its Parts (BOM) section open.
     ChoosePart(ecad_model::DeviceId),
-    /// Checks' **Show in Settings**: Settings ▸ Project info.
+    /// Checks' **Show in Settings**: Settings ▸ Project.
     ShowDesignations,
-    /// Checks' **Show**: Reports, BOM, Only ?.
+    /// Checks' **Show**: the parts list, the rows marked `?` alone.
     ShowReports,
     /// Checks' or the Symbol library's **Update from library**: `starterupdate`.
     UpdateStarters,
-    /// Open the Reports window.
+    /// Show the parts list.
     Reports,
     /// Open Print Book, scoped to this folder when given.
     PrintBook(Option<FolderId>),
     /// The Release dialog for the pending revision.
     Release,
     /// Terminal strip Checks fixes: **Offer n**, **Renumber -X01**, **Set cores…**, **Next free core**,
-    /// **Show** (Reports ▸ Cables, Only ?).
+    /// **Show** (Wiring ▸ Cables).
     OfferDrawn(ecad_model::DeviceId),
     RenumberStrip(ecad_model::DeviceId),
     SetCores(ecad_model::CableId),
     NextFreeCore(ecad_model::WireId),
     ShowCables,
-    /// **Go to** Settings ▸ Standards at a style catalogue (`text`, `wire`…).
+    /// **Go to** Settings ▸ Standard at a style catalogue (`text`, `wire`…).
     OpenStandards(ecad_model::StyleCatalogue),
     /// A rating row's fix (Show rating, Use a size, Use Datasheet, Clear Protected by,
     /// Choose a table, Show the rated wires).
@@ -268,7 +270,7 @@ pub enum Action {
     UpdateFrom3d(ecad_model::EnclosureId),
     /// Detach this enclosure from 3D, or let it follow 3D again.
     LinkTo3d(ecad_model::EnclosureId, ecad_model::objects::panel::in_3d::LinkTo3d),
-    /// The warning level and the diversity groups: Settings ▸ Panel, power and ratings.
+    /// The warning level and the diversity groups: Settings ▸ Panel and power.
     OpenPowerSettings,
     /// **Open potentials**: Wiring ▸ Potentials.
     OpenPotentials,

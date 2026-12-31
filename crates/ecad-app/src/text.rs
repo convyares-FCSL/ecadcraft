@@ -62,6 +62,14 @@ pub fn by_id(id: &str) -> &str {
     }
 }
 
+/// The text of message `id`, if a catalog has it.
+pub(crate) fn known(id: &str) -> Option<&'static str> {
+    match shown(id)? {
+        Message::Text(t) => Some(t),
+        Message::Plural { other, .. } => Some(other),
+    }
+}
+
 /// Message `id` with each `{name}` replaced by its value. A value is inserted as it is, never looked up
 /// or replaced again; a `{name}` without a value stays as written.
 pub fn format_id(id: &str, values: &[(&str, String)]) -> String {
@@ -170,6 +178,12 @@ impl Tongue for Shown {
     fn said(&self, sentence: &Sentence) -> String {
         said(sentence)
     }
+}
+
+/// `words` with a capital first letter, to stand at the head of a line.
+pub(crate) fn capital(words: &str) -> String {
+    let mut letters = words.chars();
+    letters.next().map_or_else(String::new, |first| first.to_uppercase().chain(letters).collect())
 }
 
 /// `sentence` in the language shown: the `checks.which.*` message whose English is its template, each placeholder

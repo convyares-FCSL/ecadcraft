@@ -3,9 +3,9 @@
 
 use ecad_app::settings::potentials;
 use ecad_app::shell::ListsView;
-use ecad_model::{CableId, StyleRef, WireId, Word as _};
+use ecad_model::{CableId, StyleRef, WireId};
 use eframe::egui::{Key, vec2};
-use egui_kittest::kittest::{NodeT, Queryable};
+use egui_kittest::kittest::Queryable;
 use serde_json::json;
 
 use super::rating::H;
@@ -155,9 +155,8 @@ fn a_core_of_a_cable_has_it_in_the_cores_table() {
 
 /// The detail of style `id` of `catalogue` in Settings.
 fn style_shown(h: &mut H, catalogue: ecad_model::StyleCatalogue, id: &StyleRef) {
-    h.state_mut().open_standards(None);
-    h.run_steps(3);
-    press(h, &format!("ecad.standards.catalogue.{}", catalogue.word()));
+    h.state_mut().open_catalogue(catalogue);
+    h.run_steps(4);
     let at = ecad_app::settings::standards::CATALOGUES.iter().position(|c| c.0 == catalogue).unwrap();
     let key = h.state().settings.standards.cats[at].0.key_of(id).unwrap();
     h.state_mut().settings.standards.style_focus = Some(key);
@@ -183,7 +182,6 @@ fn the_types_have_it_in_settings() {
     mix(h, &format!("{cores}.4"));
     press(h, &format!("{cores}.1"));
     press(h, &format!("{cores}.1.BK"));
-    h.query_all_by_label("Apply").find(|n| !n.accesskit_node().is_disabled()).unwrap().click();
     h.run_steps(5);
     let d = doc(h);
     let held = ecad_electrical::styles::cable::type_text(&d, &cable, "core_colours");

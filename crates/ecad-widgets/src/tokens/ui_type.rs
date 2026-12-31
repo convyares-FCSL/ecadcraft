@@ -23,19 +23,22 @@ pub const BODY_EMPHASIS: TypeStyle = TypeStyle { weight: 500, ..BODY };
 pub const TITLE: TypeStyle = TypeStyle { size: 15.0, line: 20.0, weight: 600 };
 /// The selected object's name, screen titles.
 pub const OBJECT: TypeStyle = TypeStyle { size: 20.0, line: 26.0, weight: 600 };
+/// The title of a guide in Help, and the version in What's new.
+pub const DISPLAY: TypeStyle = TypeStyle { size: 26.0, line: 32.0, weight: 600 };
 /// Point keys and slot labels on symbol drawings in the Library.
 pub const MICRO: TypeStyle = TypeStyle { size: 9.0, line: 12.0, weight: 400 };
 /// An empty screen's hint.
 pub const LEAD: TypeStyle = TypeStyle { size: 14.0, line: 20.0, weight: 400 };
 
 /// Every style as `(name, style)`, names as in `tokens.md` (`ui_type.body`).
-pub const ALL: [(&str, TypeStyle); 8] = [
+pub const ALL: [(&str, TypeStyle); 9] = [
     ("ui_type.caption", CAPTION),
     ("ui_type.small", SMALL),
     ("ui_type.body", BODY),
     ("ui_type.body_emphasis", BODY_EMPHASIS),
     ("ui_type.title", TITLE),
     ("ui_type.object", OBJECT),
+    ("ui_type.display", DISPLAY),
     ("ui_type.micro", MICRO),
     ("ui_type.lead", LEAD),
 ];

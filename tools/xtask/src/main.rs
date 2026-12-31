@@ -12,7 +12,7 @@
 //!   `ecad-store` reach no OS (file system, environment, processes, network, clock). The crate
 //!   rules: `anyhow` only in Programs, xtask and ecad-bench, `tokio` and the OPC UA library only in `ecad-opcua`, `rayon` only where
 //!   the work is. Every workspace member has a README with the standard sections. Each family of
-//!   rules is a module: [`mod@layers`], [`ui_style`], [`drawn_text`], [`errors`], [`readme`] and the
+//!   rules is a module: [`mod@layers`], [`electrical_layers`], [`ui_style`], [`drawn_text`], [`errors`], [`readme`] and the
 //!   `*_guards` modules; this file holds the shared source helpers and the commands.
 //! - `licences`: the licence of every package ECAD is built from, and the notices of what is copied into it
 //!   (see [`mod@licences`]).
@@ -52,7 +52,9 @@ use ui_style::*;
 
 mod bench_gate;
 mod clean;
+mod defaults_guards;
 mod drawn_text;
+mod electrical_layers;
 mod ending_guards;
 mod engine_guards;
 mod errors;
@@ -231,7 +233,9 @@ fn layers() -> Result<(), String> {
     v.extend(types_guards::violations(&meta)?);
     v.extend(views_guards::violations(&meta)?);
     v.extend(engine_guards::violations(&meta)?);
+    v.extend(electrical_layers::violations(&meta)?);
     v.extend(starter_guards::violations(&meta)?);
+    v.extend(defaults_guards::violations(&meta)?);
     v.extend(history_guards::violations(&meta)?);
     v.extend(test_paths::violations(&meta)?);
     v.extend(unsafe_guards::violations(&ecad_root()?)?);
@@ -308,7 +312,7 @@ const USAGE: &str = "usage: cargo xtask <layers|licences|lint|doc|ci|bench|bench
   readme-shots [--out <folder>]
         retake the main README's pictures from the demo (release build; opens a window and drives it
         over the control channel): the control page as it prints, the window, the panel layout,
-        the Reports window; default folder docs/images
+        the parts list; default folder docs/images
   guide-pictures [--out <folder>]
         retake the pictures of the user guides, each cut to what its words are about, from the demo and from
         a new project; opens no window; default folder docs/images/guides
@@ -353,6 +357,8 @@ fn affects_everything(path: &str, workspace: &str) -> bool {
 /// Folders of the workspace that belong to no package but are read into one at build time
 /// (`include_str!`), with the package that reads them: a change there selects that package.
 const READ_BY: &[(&str, &str)] = &[
+    // The built-in symbols.
+    ("library/iso/", "ecad-library"),
     // The demo's command list, embedded by `ecad-mcp`'s demo module (`cargo xtask demo`).
     ("examples/", "ecad-mcp"),
     // The guides and their pictures, embedded by `ecad-app`'s Help, whose tests read them.
@@ -453,6 +459,31 @@ fn git_lines(dir: &Path, args: &[&str]) -> Result<Vec<String>, String> {
     Ok(String::from_utf8_lossy(&out.stdout).lines().map(str::to_string).filter(|l| !l.is_empty()).collect())
 }
 
+/// What the name of a program that made room for its next build ends with.
+const ASIDE: &str = ".aside";
+
+/// Make room for the next build of the running `program`: rename its file, and the one in `deps` beside it that cargo links it
+/// from, which Windows allows while it runs. Files renamed so by runs that have ended are deleted; the next build makes the
+/// program again.
+///
+/// # Errors
+/// A file is there and cannot be renamed.
+fn step_aside(program: &Path) -> std::io::Result<()> {
+    let (Some(folder), Some(name)) = (program.parent(), program.file_name().and_then(|n| n.to_str())) else { return Ok(()) };
+    for (folder, name) in [(folder.to_path_buf(), name.to_string()), (folder.join("deps"), name.replace('-', "_"))] {
+        let ours = |n: &str| n.starts_with(&name) && n.ends_with(ASIDE);
+        for old in std::fs::read_dir(&folder).into_iter().flatten().flatten().filter(|e| e.file_name().to_str().is_some_and(ours)) {
+            // One that still runs stays.
+            let _ = std::fs::remove_file(old.path());
+        }
+        match std::fs::rename(folder.join(&name), folder.join(format!("{name}.{}{ASIDE}", std::process::id()))) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
 /// `cargo xtask test-changed [--base <ref>] [--with-dependents] [--dry-run] [-- <test arguments>]`:
 /// runs `cargo test --all-features` for [`crates_to_test`] of the files changed since the merge
 /// base with `<ref>` (default: the branch's upstream, `@{upstream}`, so what was not pushed yet;
@@ -506,6 +537,11 @@ fn test_changed(args: &[String]) -> Result<(), String> {
     }
     if dry_run {
         return Ok(());
+    }
+    // Windows lets no program that runs be replaced, and cargo may build this one again for its own tests.
+    if cfg!(windows) && crates.iter().any(|c| c == env!("CARGO_PKG_NAME")) {
+        let program = std::env::current_exe().map_err(|e| format!("test-changed: this program's own file is not known: {e}"))?;
+        step_aside(&program).map_err(|e| format!("test-changed: {} cannot be renamed: {e}", program.display()))?;
     }
     let mut cmd = Command::new(env!("CARGO"));
     cmd.args(["test", "--all-features"]).current_dir(&root);
@@ -763,6 +799,57 @@ mod tests {
         }
     }
 
+    /// A program that runs makes room for its next build, and what an ended run left is deleted.
+    #[test]
+    fn a_running_program_makes_room_for_its_next_build() {
+        let tmp = tempfile::Builder::new().prefix("ecad-xtask-aside-").tempdir().unwrap();
+        let name = format!("ecad-made-up{}", std::env::consts::EXE_SUFFIX);
+        let (program, deps) = (tmp.path().join(&name), tmp.path().join("deps"));
+        let twin = deps.join(name.replace('-', "_"));
+        std::fs::create_dir_all(&deps).unwrap();
+        std::fs::copy(std::env::current_exe().unwrap(), &twin).unwrap();
+        std::fs::hard_link(&twin, &program).unwrap();
+        std::fs::write(tmp.path().join(format!("{name}.1{ASIDE}")), "left").unwrap();
+        // This test's own program, which waits as the child.
+        let mut start = Command::new(&program);
+        start.args(["--exact", "tests::child_waits_for_its_input_to_end", "--ignored", "--nocapture"]).env("ECAD_TEST_CHILD", "1");
+        start.stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped());
+        let mut child = loop {
+            match start.spawn() {
+                // A child another test starts meanwhile holds the copy open for writing until it runs its own program.
+                Err(e) if e.kind() == std::io::ErrorKind::ExecutableFileBusy => std::thread::yield_now(),
+                started => break started.unwrap(),
+            }
+        };
+        let mut said = std::io::BufReader::new(child.stdout.take().unwrap());
+        let mut line = String::new();
+        while !line.contains("waits") {
+            line.clear();
+            assert!(std::io::BufRead::read_line(&mut said, &mut line).unwrap() > 0, "the child runs");
+        }
+        step_aside(&program).unwrap();
+        for file in [&program, &twin] {
+            assert!(!file.exists(), "{}", file.display());
+            std::fs::write(file, "the next build").unwrap();
+        }
+        assert!(!tmp.path().join(format!("{name}.1{ASIDE}")).exists(), "an ended run's is deleted");
+        assert!(child.try_wait().unwrap().is_none(), "it still runs");
+        drop(child.stdin.take());
+        std::io::copy(&mut said, &mut std::io::sink()).unwrap();
+        assert!(child.wait().unwrap().success());
+    }
+
+    #[test]
+    #[ignore = "run by a_running_program_makes_room_for_its_next_build in a child process"]
+    fn child_waits_for_its_input_to_end() {
+        if std::env::var_os("ECAD_TEST_CHILD").is_none() {
+            return;
+        }
+        use std::io::Write as _;
+        writeln!(std::io::stdout(), "\nwaits").unwrap();
+        std::io::copy(&mut std::io::stdin(), &mut std::io::sink()).unwrap();
+    }
+
     /// `test-changed` on the real workspace graph.
     #[test]
     fn test_changed_on_this_workspace() {
@@ -783,6 +870,7 @@ mod tests {
                 "ecad-engine",
                 "ecad-file",
                 "ecad-inspector",
+                "ecad-library",
                 "ecad-mcp",
                 "ecad-model",
                 "ecad-simulation",
@@ -808,6 +896,9 @@ mod tests {
         );
         assert_eq!(pick("crates/ecad-canvas/src/lib.rs"), ["ecad-app", "ecad-bench", "ecad-canvas", "ecad-desktop", "ecad-engine", "ecad-mcp"]);
         assert!(pick("docs/developer/build.md").is_empty());
+        // A built-in symbol is read by ecad-library while it is built.
+        assert_eq!(pick("library/iso/symbols/contacts/no.toml"), pick("crates/ecad-library/src/lib.rs"));
+        assert!(pick("library/iso/symbols/contacts/no.toml").iter().any(|c| c == "ecad-electrical"));
         // The guides and their pictures are embedded by ecad-app.
         for guide in ["docs/user/quick-start.md", "docs/images/guides/quick-start-circuit.png"] {
             assert_eq!(pick(guide), pick("crates/ecad-app/src/lib.rs"), "{guide}");
@@ -1073,14 +1164,16 @@ fn c() -> std::result::Result<Vec<u8>,String> { Ok(vec![]) }
         }
     }
 
-    /// A README starts with `# <crate name>`, has the five sections in order and
+    /// A README starts with `# <crate name>`, has the standard sections in order and
     /// names the crate's layer; headings in code blocks do not count.
     #[test]
-    fn a_readme_has_the_six_headings_and_the_layer() {
-        let sections = "## Purpose\nx\n## Contents\n## Must not depend on\n## Key types\n## How to test\n";
+    fn a_readme_has_the_standard_sections_and_the_layer() {
+        let sections =
+            "## Purpose\nx\n## What it is not\n## How it works together\n## Contents\n## Must not depend on\n## Key types\n## How to test\n";
         let good = format!("# ecad-model\n\nLayer: Core\n\n{sections}");
         let long_title = format!("# ecad-model: the model\nLayer: Core\n{sections}");
         let no_layer = format!("# ecad-model\n{sections}");
+        let (no_limits, no_path) = (good.replace("## What it is not\n", ""), good.replace("## How it works together\n", ""));
         let fenced = format!("# ecad-model\nLayer: Core\n## Purpose\n```sh\n{sections}```\n");
         let kit = format!("# ecad-widgets\nLayer: UI kit\n{sections}");
         let xtask = format!("# ecad-xtask\nLayer: Dev\n{sections}");
@@ -1093,23 +1186,29 @@ fn c() -> std::result::Result<Vec<u8>,String> { Ok(vec![]) }
             (
                 "ecad-model",
                 Class::Core,
-                Some("# ecad-model\nLayer: Core\n## Contents\n## Purpose\n## Must not depend on\n## Key types\n## How to test\n"),
+                Some(
+                    "# ecad-model\nLayer: Core\n## Contents\n## Purpose\n## What it is not\n## How it works together\n## Must not depend on\n## Key types\n## How to test\n",
+                ),
                 false,
                 "sections out of order",
             ),
             (
                 "ecad-model",
                 Class::Core,
-                Some("# ecad-model\nLayer: Core\n## Purpose\n## Contents\n## Must not depend on\n## How to test\n"),
+                Some(
+                    "# ecad-model\nLayer: Core\n## Purpose\n## What it is not\n## How it works together\n## Contents\n## Must not depend on\n## How to test\n",
+                ),
                 false,
                 "a section missing",
             ),
+            ("ecad-model", Class::Core, Some(&no_limits), false, "not what it is not"),
+            ("ecad-model", Class::Core, Some(&no_path), false, "not how it works together"),
             ("ecad-model", Class::Core, Some(&no_layer), false, "no Layer line"),
             (
                 "ecad-model",
                 Class::Core,
                 Some(
-                    "# ecad-model\nLayer: Core\n## Purpose\n### Detail\n## Notes\n## Contents\n## Must not depend on\n## Key types\n## How to test\n",
+                    "# ecad-model\nLayer: Core\n## Purpose\n### Detail\n## What it is not\n## Notes\n## How it works together\n## Contents\n## Must not depend on\n## Key types\n## How to test\n",
                 ),
                 true,
                 "extra headings between",

@@ -35,12 +35,23 @@ const A_GUIDE: usize = 3;
 /// A corner of the page or of a crop, in millimetres from the page's bottom left corner.
 type Mm = [f64; 2];
 
-/// One picture: `<guide>-<what it shows>`, the project it is taken in, whether the window's own colours are on it, and
-/// what sets it up and says what to cut out.
+/// What a picture is cut out of.
+#[derive(Clone, Copy, PartialEq)]
+enum Of {
+    /// The page alone.
+    Page,
+    /// A part of the window, with the window's own colours on it.
+    Window,
+    /// One panel, which ends below its last row ([`to_last_row`]).
+    Panel,
+}
+
+/// One picture: `<guide>-<what it shows>`, the project it is taken in, what it is cut out of, and what sets it up and says
+/// where to cut.
 struct Picture {
     name: &'static str,
     project: Project,
-    window: bool,
+    of: Of,
     set: fn(&mut Stage) -> Rect,
 }
 
@@ -48,7 +59,7 @@ impl Picture {
     /// Its files, and the theme each is taken in.
     fn files(&self) -> Vec<(Theme, String)> {
         let mut files = vec![(Theme::LIGHT, format!("{}.png", self.name))];
-        if self.window {
+        if self.of != Of::Page {
             files.push((Theme::DARK, format!("{}-dark.png", self.name)));
         }
         files
@@ -63,16 +74,20 @@ enum Project {
 }
 
 const fn page(name: &'static str, project: Project, set: fn(&mut Stage) -> Rect) -> Picture {
-    Picture { name, project, window: false, set }
+    Picture { name, project, of: Of::Page, set }
 }
 
 const fn window(name: &'static str, project: Project, set: fn(&mut Stage) -> Rect) -> Picture {
-    Picture { name, project, window: true, set }
+    Picture { name, project, of: Of::Window, set }
+}
+
+const fn panel(name: &'static str, project: Project, set: fn(&mut Stage) -> Rect) -> Picture {
+    Picture { name, project, of: Of::Panel, set }
 }
 
 /// Every picture of the guides.
 const PICTURES: &[Picture] = &[
-    window("quick-start-symbol-library", Project::New, |s| {
+    panel("quick-start-symbol-library", Project::New, |s| {
         s.h.state_mut().start_tool(actions::find("place.symbol").unwrap());
         s.h.run_steps(3);
         s.h.state_mut().shell.tools.symbol_library.query = "coil".into();
@@ -155,7 +170,7 @@ const PICTURES: &[Picture] = &[
         s.page("Field");
         s.crop([50.0, 238.0], [120.0, 272.0])
     }),
-    window("connectors-builder", Project::Demo, |s| {
+    panel("connectors-builder", Project::Demo, |s| {
         s.new_page();
         s.h.state_mut().start_tool(actions::find("place.connector").unwrap());
         s.h.run_steps(3);
@@ -192,10 +207,10 @@ const PICTURES: &[Picture] = &[
         s.page("Panel layout +CP1");
         s.crop([80.0, 215.0], [230.0, 280.0])
     }),
-    window("panel-layout-views", Project::Demo, |s| {
+    panel("panel-layout-views", Project::Demo, |s| {
         s.page("Panel layout +CP1");
         s.open(Card::Page);
-        for section in ["Identity", "Views"] {
+        for section in ["This page", "Identity", "Views"] {
             s.h.get_all_by_label(section).next().unwrap().click();
             s.h.run_steps(8);
         }
@@ -331,10 +346,41 @@ impl Stage {
     }
 
     /// Cut `part` out of the window and write it.
-    fn take(&mut self, part: Rect, to: &Path) {
+    fn take(&mut self, part: Rect, of: Of, to: &Path) {
         let whole = shot(&self.h, &self.deltas, to).expect("a graphics adapter, also one in software");
-        ecad_canvas::view::control::save_picture(&whole.region(&part, None), to).unwrap();
+        let cut = whole.region(&part, None);
+        let cut = if of == Of::Panel { to_last_row(&cut) } else { cut };
+        ecad_canvas::view::control::save_picture(&cut, to).unwrap();
     }
+}
+
+/// The picture of a panel without the empty room below its last row.
+fn to_last_row(panel: &egui::ColorImage) -> egui::ColorImage {
+    /// The panel's edge, its round corners and the handle it is made taller with; also the room left below the last row.
+    const EDGE: usize = 12;
+    let [wide, high] = panel.size;
+    let empty = |y: &usize| {
+        let row = &panel.pixels[y * wide + EDGE..(y + 1) * wide - EDGE];
+        row.iter().all(|p| *p == row[0])
+    };
+    let last = (0..high - EDGE).rev().find(|y| !empty(y)).unwrap_or(0);
+    panel.region(&Rect::from_min_size(Pos2::ZERO, vec2(wide as f32, (last + 1 + EDGE) as f32)), None)
+}
+
+/// A panel with rows down to 40 of its 200 pixels, an edge and a handle at its foot.
+#[test]
+fn a_panel_ends_below_its_last_row() {
+    let (ink, paper) = (egui::Color32::BLACK, egui::Color32::WHITE);
+    let mut p = egui::ColorImage::filled([100, 200], paper);
+    for (x, y) in [(50, 40), (50, 192), (50, 199)] {
+        p.pixels[y * 100 + x] = ink;
+    }
+    for y in 0..200 {
+        (p.pixels[y * 100], p.pixels[y * 100 + 99]) = (ink, ink);
+    }
+    assert_eq!(to_last_row(&p).size, [100, 53]);
+    p.pixels[185 * 100 + 50] = ink;
+    assert_eq!(to_last_row(&p).size, [100, 198]);
 }
 
 /// Takes every picture again, into the folder `cargo xtask guide-pictures` names.
@@ -350,7 +396,7 @@ fn child_takes_the_pictures() {
             println!("{file}");
             let mut s = Stage::new(p.project, theme, &demo);
             let part = (p.set)(&mut s);
-            s.take(part, &out.join(file));
+            s.take(part, p.of, &out.join(file));
         }
     }
 }

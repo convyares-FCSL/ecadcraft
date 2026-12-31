@@ -1,5 +1,5 @@
 //! The commands that need the session: `printbook` (the PDF of the project's pages, through the
-//! Print Book) and `reports` (opens the Reports window). The report lists (`bom`, `wirelist`, `wiretypes`,
+//! Print Book) and `reports` (shows the parts list). The report lists (`bom`, `wirelist`, `wiretypes`,
 //! `cablelist`) and the box (`locationbox`) are generic commands in
 //! [`ecad_electrical::reports::commands`].
 
@@ -296,7 +296,7 @@ impl Command for Printbook {
     }
 }
 
-/// Opens the Reports window.
+/// Shows the parts list (Devices ▸ Parts list).
 #[derive(Serialize, Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
 #[schemars(extend("properties" = {}))]
@@ -306,20 +306,20 @@ pub struct ReportsParams {}
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, Copy, PartialEq)]
 #[serde(rename_all = "lowercase")]
 pub enum Window {
-    /// The Reports window.
+    /// The parts list.
     Reports,
 }
 
-/// What `reports` answers: the window it opened.
+/// What `reports` answers: what it shows.
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
 pub struct ReportsReply {
-    /// The Reports window.
+    /// The list shown.
     pub open: Window,
 }
 
 impl Reply for ReportsReply {}
 
-/// `reports`: opens the Reports window.
+/// `reports`: shows the parts list.
 pub enum Reports {}
 impl Request for Reports {
     const ID: &'static str = "reports";

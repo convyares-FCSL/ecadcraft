@@ -15,6 +15,7 @@ use std::collections::BTreeMap;
 use ecad_engine::Project;
 use ecad_engine::simulation::Picture;
 use ecad_engine::simulation::graph::GraphRow;
+use ecad_engine::simulation::things::Positions;
 use ecad_model::{DeviceId, PageId, Pt, WireId};
 use ecad_simulation::model::{Kind, Thing};
 use ecad_simulation::page::{Box2, Offer};
@@ -99,6 +100,8 @@ struct Menu {
     names: String,
     /// What can be done now, each with the things it is done to.
     offers: Vec<Vec<(Thing, Offer)>>,
+    /// Those of a selector.
+    positions: Option<Positions>,
     /// Whether the PLC works or reads it, where one is set up.
     plc: Option<Controlled>,
     /// Those of the things that a person can work, and whether all of them are on Operate.
@@ -453,7 +456,7 @@ impl App {
     fn open_list(&mut self, under: Under, things: Vec<Thing>, wires: Vec<Thing>, at: Pos2) {
         let thing = under.thing;
         let (is_on, is_one) = (self.simulation.is_on, things.len() == 1 && wires.is_empty());
-        let read = self.circuit(|_, t| {
+        let read = self.circuit(|p, t| {
             let run = t.run();
             let has_no_supply = |thing| matches!(thing, Thing::Part(part) if run.why_off(part).is_some());
             let is_off = is_on && is_one && (has_no_supply(thing) || !run.wrong_pulses(thing).is_empty());
@@ -477,14 +480,16 @@ impl App {
             let circuit = run.circuit();
             let is_source = takes.is_some() && !matches!(thing, Thing::Input(..));
             let no_under = (is_source && !circuit.has_side(thing, Side::Under)).then(|| tr!("simulation.offer.nothing_under"));
-            (offers, is_off, (takes, no_under), typed, names)
+            (offers, is_off, (takes, no_under), typed, names, p.trial_positions(t, thing))
         });
-        let Some((offers, is_off, (takes, no_under), typed, names)) = read else { return };
+        let Some((offers, is_off, (takes, no_under), typed, names, positions)) = read else { return };
         self.simulation.last = Some(thing);
         let of = under.device.filter(|device| is_one && self.can_give(*device));
         let kinds = if is_on { self.simulation.kinds.clone() } else { self.simulation_view().setup.kinds };
         let mut is_given = |device| self.drawn().is_some_and(|reading| reading.drawn.given_to(device, &kinds).is_some());
-        let give = of.map(|device| (device, is_given(device))).filter(|(_, is_given)| under.is_grey || *is_given);
+        // How one goes back is said there, also where a built-in symbol says the rest.
+        let turns = positions.as_ref().is_some_and(|of| of.count > 2 || !of.springs.back().is_empty());
+        let give = of.map(|device| (device, is_given(device))).filter(|(_, is_given)| under.is_grey || *is_given || turns);
         let (operate, watch, graph) = ((Vec::new(), false), false, Vec::new());
         let no_step = self.cannot_add();
         let plc = if is_one { self.plc_control_of(thing) } else { None };
@@ -496,6 +501,7 @@ impl App {
             wires,
             names,
             offers,
+            positions,
             operate,
             watch,
             graph,
@@ -847,7 +853,8 @@ fn rows(ui: &mut egui::Ui, menu: &mut Menu) -> Option<Chosen> {
             ui.add_enabled_ui(false, |ui| prim::ListRow::new(tr!("simulation.offer.under")).show(ui)).inner.on_disabled_hover_text(why);
         }
         for offers in group {
-            let words = offers.first().map(|(_, o)| words::offer(o, takes.as_ref())).unwrap_or_default();
+            let turned = |o: &Offer| menu.positions.as_ref().and_then(|of| words::turned_by(o, of)).map(|words| crate::text::capital(&words));
+            let words = offers.first().map(|(_, o)| turned(o).unwrap_or_else(|| words::offer(o, takes.as_ref()))).unwrap_or_default();
             // What was broken by hand is mended by hand.
             if is_plcs && !offers.iter().all(|(_, o)| matches!(o.act, Act::Mend(_))) {
                 ui.add_enabled_ui(false, |ui| prim::ListRow::new(&words).show(ui)).inner.on_disabled_hover_text(tr!("simulation.plc_works"));

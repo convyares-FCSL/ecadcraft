@@ -7,3 +7,4 @@ pub(crate) mod points;
 pub(crate) mod refresh;
 mod symbol_texts;
 pub(crate) mod tabs;
+mod without_a_command;

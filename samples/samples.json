@@ -1,4 +1,10 @@
 {
   "format": "ecad-samples/1",
-  "samples": []
+  "samples": [
+    {
+      "file": "demo.ecadproj",
+      "name": "Demo panel",
+      "about": "A small control panel: a motor starter, a PLC, terminal strips, cables and the panel layout."
+    }
+  ]
 }

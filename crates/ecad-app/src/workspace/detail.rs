@@ -37,7 +37,7 @@ pub enum Selected {
     Slot(usize),
     Wire(usize),
     Cable(usize),
-    Report(usize),
+    Report,
     /// A Project ▸ Power ▸ Current row.
     Source(usize),
     /// A Project ▸ Power ▸ Heat card.
@@ -89,7 +89,7 @@ pub(crate) fn selected_key(t: &App) -> Option<Selected> {
         }),
         ListsView::Wires => r.and_then(|r| r.wires.selected()).map(Selected::Wire),
         ListsView::Cables => r.and_then(|r| r.cables.selected()).map(Selected::Cable),
-        ListsView::Reports | ListsView::PurchaseList => r.and_then(|r| first(&r.list.table)).map(Selected::Report),
+        ListsView::Reports | ListsView::PurchaseList => r.map(|_| Selected::Report),
         ListsView::Power => r.and_then(|r| {
             let p = &r.power;
             match p.mode {
@@ -169,6 +169,8 @@ pub(crate) struct Section {
     pub(crate) line_pills: Vec<Vec<&'static str>>,
     /// Values typed here, each written with `setprop` when committed.
     pub(crate) fields: Vec<FieldEdit>,
+    /// The object's user fields (drawn by [`super::user_fields`]).
+    pub(crate) user: Vec<super::user_fields::UserRow>,
     /// Buttons that run a command line (a slot's Draw the missing channel): the label and the line.
     pub(crate) actions: Vec<(String, String)>,
     /// Buttons the window answers itself (Update from 3D).
@@ -415,6 +417,8 @@ pub(crate) enum FieldOn {
     Cable(ecad_model::CableId),
     /// A loose item: `bomitem`.
     Item(ecad_model::LoosePartId),
+    /// A wire: `setprop`.
+    Wire(ecad_model::WireId),
     /// Terminals of a strip, by the row picked and their position labels, on one level: `terminalblocklabel`, `stripposition`
     /// and `setprop`.
     Terminals { row: crate::terminal_strips::plan::BlockKey, at: Vec<String>, level: u32 },
@@ -436,20 +440,21 @@ pub(crate) enum FieldOwner {
 }
 
 impl FieldOn {
-    fn owner(&self) -> FieldOwner {
+    pub(crate) fn owner(&self) -> FieldOwner {
         match self {
             FieldOn::Device(c) => FieldOwner::Device(*c),
             FieldOn::Enclosure(e, _) | FieldOn::PanelPage(e, _) | FieldOn::Door(e, ..) | FieldOn::LocationOf(e, _) => FieldOwner::Enclosure(*e),
             FieldOn::Description(a, id) => FieldOwner::Designation(*a, *id),
             FieldOn::Cable(c) => FieldOwner::Cable(*c),
             FieldOn::Item(i) => FieldOwner::Item(*i),
+            FieldOn::Wire(w) => FieldOwner::Wire(*w),
             FieldOn::Terminals { row, .. } => FieldOwner::Terminal(*row),
             FieldOn::Potential { row, id, .. } => FieldOwner::Potential(*row, *id),
         }
     }
 
     /// What sets `key` to `value` (an empty value clears it).
-    fn write(&self, key: &str, value: &str) -> Out {
+    pub(crate) fn write(&self, key: &str, value: &str) -> Out {
         match self {
             FieldOn::Potential { row, col, .. } => Out::Potential(*row, *col, value.trim().to_string()),
             _ => Out::Line(self.line(key, value)),
@@ -463,6 +468,7 @@ impl FieldOn {
         let user = key.strip_prefix(ecad_electrical::user_fields::PREFIX).map(|n| serde_json::json!({ n: or_none() }));
         match self {
             FieldOn::Cable(c) => format!("setprop {}", serde_json::json!({"cable": c.hex(), "key": key, "value": or_none()})),
+            FieldOn::Wire(w) => format!("setprop {}", serde_json::json!({"wire": w.hex(), "key": key, "value": or_none()})),
             FieldOn::Item(i) => {
                 let set = user.map_or_else(|| serde_json::json!({ key: or_none() }), |u| serde_json::json!({ "user": u }));
                 format!("bomitem {}", serde_json::json!({"item": i.hex(), "set": set}))
@@ -494,6 +500,9 @@ impl FieldOn {
                 format!("enclosure {}", serde_json::json!({"location": location, "door": door}))
             }
             FieldOn::LocationOf(_, id) => FieldOn::Description(Aspect::Location, *id).line(key, value),
+            FieldOn::Description(a, id) if user.is_some() => {
+                format!("designationedit {}", serde_json::json!({"aspect": a, "key": format!("{id:032x}"), "user": user}))
+            }
             FieldOn::Description(a, id) => {
                 let text = if v.is_empty() { serde_json::Value::Null } else { serde_json::json!(v) };
                 format!("designationedit {}", serde_json::json!({"aspect": a, "key": format!("{id:032x}"), "language": key, "description": text}))
@@ -681,60 +690,12 @@ fn detail(t: &App, key: Option<Selected>) -> Option<Detail> {
         Selected::Slot(i) => crate::plc::detail::slot(t, i),
         Selected::Wire(k) => crate::wires::detail::wire(t, k),
         Selected::Cable(k) => crate::cables::detail::cable(t, k),
-        Selected::Report(k) => crate::reports::detail::report(t, k),
+        Selected::Report => crate::reports::detail::report(t),
         Selected::Source(k) => crate::power::detail::source(t, k),
         Selected::Enclosure(c) => crate::power::detail::enclosure(t, c),
         // A device has its own card's sections, and a check is shown as its card ([`check_card`]).
         Selected::Device(_) | Selected::Check(_) => None,
     }
-}
-
-/// `d` with its object's user fields that have a name, after its other sections; the object is the one its part list
-/// belongs to, else `device`.
-fn with_user_fields(t: &mut App, mut d: Detail, device: Option<DeviceId>) -> Detail {
-    use ecad_electrical::user_fields as user;
-    use ecad_model::objects::fields::Object;
-    let owner = d.sections.iter().find_map(|s| s.parts.as_ref()).map(|p| p.owner.clone());
-    let on = match owner {
-        Some(PartsOwner::Device(c)) => FieldOn::Device(c),
-        Some(PartsOwner::Cable(c)) => FieldOn::Cable(c),
-        Some(PartsOwner::Enclosure(e, tag)) => FieldOn::Enclosure(e, tag),
-        Some(PartsOwner::Item(i)) => FieldOn::Item(i),
-        Some(PartsOwner::Terminal(..)) => return d,
-        Some(PartsOwner::Read) | None => match device {
-            Some(c) => FieldOn::Device(c),
-            None => return d,
-        },
-    };
-    let Some(p) = t.project.clone() else { return d };
-    let read = p.read(&mut t.cad.session, |p, _| {
-        let doc = p.ledger.document();
-        let (object, values) = match &on {
-            FieldOn::Device(c) => (Object::Device, doc.devices().get(c).map(|x| &x.user)),
-            FieldOn::Cable(c) => (Object::Cable, doc.cables().get(c).map(|x| &x.user)),
-            FieldOn::Item(i) => (Object::Item, doc.loose_parts().get(i).map(|x| &x.user)),
-            FieldOn::Enclosure(e, _) => (Object::PanelPart, doc.enclosures().get(e).map(|x| &x.user)),
-            FieldOn::PanelPage(..)
-            | FieldOn::Door(..)
-            | FieldOn::LocationOf(..)
-            | FieldOn::Description(..)
-            | FieldOn::Terminals { .. }
-            | FieldOn::Potential { .. } => {
-                return Vec::new();
-            }
-        };
-        let Some(values) = values else { return Vec::new() };
-        user::named(doc, object).into_iter().map(|(n, name)| (user::key(n), name, user::text(values, n))).collect()
-    });
-    let fields: Vec<FieldEdit> = read
-        .unwrap_or_default()
-        .into_iter()
-        .map(|(key, label, value)| FieldEdit { label, on: on.clone(), key, value, choices: &[], placeholder: String::new() })
-        .collect();
-    if !fields.is_empty() {
-        d.sections.push(Section { title: tr!("settings.user_fields.user_fields"), fields, ..Section::default() });
-    }
-    d
 }
 
 /// One value row: the label, the value with no box, its hint at the right.
@@ -843,6 +804,11 @@ fn draw_section(ui: &mut egui::Ui, sec: &Section, writable: bool, store: &mut Fi
         }
         for f in &sec.fields {
             field_row(ui, f, sec.title, writable, store, &mut out);
+        }
+        for f in &sec.user {
+            if super::user_fields::show(ui, f, writable, store, &mut out) {
+                store.wrote = Some(sec.title);
+            }
         }
         // Heat says its own, between its fields.
         if let Some(e) = store.refused_in(sec.title).filter(|_| sec.heat.is_none() && sec.potential.is_none()) {
@@ -1540,7 +1506,7 @@ pub const PART_MORE_ID: &str = "ecad.inspector.part.more";
 
 /// What the panel asks the app for.
 #[derive(Debug, Clone, PartialEq)]
-enum Out {
+pub(crate) enum Out {
     Go(Go),
     /// The Library's parts.
     Library,
@@ -1570,7 +1536,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
 /// The part lines counted in the Parts list's picked row; none while no such row is picked, or it counts no device's part.
 fn bought(t: &mut App) -> Option<Bought> {
     let project = t.project.clone()?;
-    let list = &t.dialogs.reports.as_ref().filter(|r| r.preview && r.tab == crate::reports::panel::Tab::Bom)?.list.parts;
+    let list = &t.dialogs.reports.as_ref().filter(|r| r.parts_shown)?.list.parts;
     let at = first(&list.table)?;
     let row = list.rows().get(at).filter(|r| !r.devices.is_empty())?;
     let (serial, purchase, kept) = (t.seen.project_serial, list.purchase, t.panel.devices.store.bought.take());
@@ -1662,7 +1628,7 @@ pub fn show_with(t: &mut App, ui: &mut egui::Ui, rect: Rect, key: Option<Selecte
     (t.panel.devices.store.part_lines, t.panel.devices.store.part_types.own) = ((owner, part_lines.0), part_lines.1);
     t.panel.devices.store.network = owner.and_then(|c| crate::devices::network::of_device(t, c));
     let item = match key {
-        Some(Selected::Report(_)) => t.dialogs.reports.as_ref().and_then(|r| r.picked_item()),
+        Some(Selected::Report) => t.dialogs.reports.as_ref().and_then(|r| r.picked_item()),
         _ => None,
     };
     t.panel.devices.store.item = item.zip(t.project.clone()).and_then(|(i, p)| {
@@ -1673,7 +1639,7 @@ pub fn show_with(t: &mut App, ui: &mut egui::Ui, rect: Rect, key: Option<Selecte
         .ok()
         .flatten()
     });
-    t.panel.devices.store.bought = if matches!(key, Some(Selected::Report(_))) && item.is_none() { bought(t) } else { None };
+    t.panel.devices.store.bought = if matches!(key, Some(Selected::Report)) && item.is_none() { bought(t) } else { None };
     if let Some(Selected::Node(_)) = key
         && let Some(node) = t.dialogs.reports.as_ref().and_then(|r| r.io.node())
     {
@@ -1695,7 +1661,11 @@ pub fn show_with(t: &mut App, ui: &mut egui::Ui, rect: Rect, key: Option<Selecte
         _ => owner,
     };
     crate::power::heat_form::sync(t, key);
-    let Some(d) = detail(t, key).map(|d| with_user_fields(t, d, group)) else {
+    let fields_of = match key {
+        Some(Selected::Wire(k)) => t.dialogs.reports.as_ref().and_then(|r| r.wires.source.ids.get(k).copied()).map(FieldOn::Wire),
+        _ => group.map(FieldOn::Device),
+    };
+    let Some(d) = detail(t, key).map(|d| super::user_fields::with(t, d, fields_of)) else {
         crate::shell::in_rect(ui, rect.shrink(space::L), "ecad.project.detail.none", |ui| {
             ui.label(egui::RichText::new(crate::text::label(NOTHING)).size(ui_type::BODY.size).color(ecad_widgets::color(s.text_3)));
         });

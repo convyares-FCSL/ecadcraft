@@ -9,11 +9,31 @@ they are built from. Panels and dialogs in the app build only from these, so eve
 same everywhere. It knows nothing about projects, documents or commands. The canvas palette (sheet
 colours, markers, line weights, the sheet font) is `ecad_model::palette`.
 
+## What it is not
+- **Not a screen.** Which fields a panel has, and in which order, is `ecad-app`'s.
+- **Not where a value is changed.** A component says that a person typed something. Whoever shows it runs the command.
+- **Not the look of the page.** That is `ecad-drawing-style`'s, and the colours of the sheet are the palette's.
+- **Not the words.** The catalogs are the app's.
+
+## How it works together
+**At the start** the app calls `set_theme`, `style::apply` and `fonts::install_with`, and hands in its translator (`i18n::install`) and its way of
+hearing Escape (`keys::install`). From then on every component takes its colours and sizes from the tokens of that theme. Change a token, and it
+changes everywhere.
+
+**A cell of a table is changed.**
+
+1. The app gives `table::Table` its rows through a source, each with a key.
+2. `Table::show` draws the rows in sight, and takes care of sorting, filters, selection and typing.
+3. It gives back what happened as `TableEvent`s: "`Commit`: this row, this column, this text", or "go to this row".
+4. The app runs the command for it, and tells the table which rows changed (`Table::update`). Only those are read again. If the command is refused,
+   the row shows what the project still has.
+
 ## Contents
 - `tokens`: the screen tokens as `const` data: `shell` (each theme's colours, with contrast checks: a further theme is
   one more table), `fade` (how strong a faded colour is), `ui_type`, `space`, `size`, `radius`, `shadow`, `wheel`, `line` (screen
   strokes in pixels) and `icon` (the names of the shell's icons).
-- `style`: sets egui's visuals, spacing and text styles from the tokens (`set_theme`).
+- `style`: sets egui's visuals, spacing and text styles from the tokens (`style::apply`); `set_theme`, which chooses the theme, is in `lib.rs`.
+- `colour`: the one picker of a wire's or a core's colour.
 - `control`: components for values: `TextEntry`, `Select`, `Toggle`, `ValueBox`, `TextArea`, `read_text`, `link`.
 - `prim`: primitives such as `Button`, `IconButton`, `Segmented`, `Field`, `ListRow`, `PropertyGrid`.
 - `panel`: section headers, value rows, `status_pill`.

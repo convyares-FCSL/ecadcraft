@@ -21,7 +21,7 @@ work put off, each with a number. Its page lists them all with their status. Whe
 - [The panels](user/panels.md): what each panel beside the page shows, and how to move, pin and fold them.
 - [Drawing](user/drawing.md): the tool strip, the wheel, picking, the keys, the canvas and the command line.
 - [Projects](user/projects.md): new, open, Save As, locks, read-only files and project settings.
-- [What's new](user/whats-new/README.md): one file per feature of the release being built, shown on Home ▸ What's new.
+- [What's new](user/whats-new/README.md): one file per feature, by release, shown on Home ▸ What's new.
 - [Saving](user/saving.md): how work is kept, and the ways back to an earlier state.
 - [Recovery](user/recovery.md): what the next open puts back after a crash.
 - [Pages](user/pages.md): page types, folders, numbering, front pages, frames and title blocks.
@@ -55,10 +55,12 @@ work put off, each with a number. Its page lists them all with their status. Whe
 - [Revisions and release](user/releases.md): revisions, issue, release and the pre-release check.
 - [Publish](user/publish.md): Print Book, PDF and DXF.
 - [Agent access](user/agent-access.md): what an agent may do, the agent icon and the Agent panel, undoing an agent's session.
+- [Commands and scripts](user/scripts.md): the commands of the features by subject, the command window, and the names of the settings.
 
 ## Developer guides
 
 - [Architecture](developer/architecture.md): crates and layers, the document model, the contracts.
+- [Names in code](developer/names.md): the name in code of each word of the glossary.
 - [Commands](developer/commands.md): generic and session commands, the runner, how to add one.
 - [Adding a feature](developer/features.md): the folders a feature has in each crate, and its tests.
 - [UI components](developer/ui-components.md): the components for values in panels and dialogs, and their gallery.
@@ -80,7 +82,7 @@ work put off, each with a number. Its page lists them all with their status. Whe
 
 ## Reference
 
-- [Glossary](reference/glossary.md): the words used in everything a person sees, with their code names.
+- [Glossary](reference/glossary.md): what the words mean that a person sees. Their names in code are in [Names in code](developer/names.md).
 - [Translation glossary](reference/translation-glossary.md): the French and German for each term, and the words with two meanings.
 - [Fields](reference/fields.md): every field ECAD stores, by object, and its word in the project file.
 - [File format](reference/file-format.md): the `.ecadproj` file as built.
@@ -95,6 +97,7 @@ work put off, each with a number. Its page lists them all with their status. Whe
 - [What ECAD is for](design/product.md): who it is for, its principles, what it fixes and what is out of scope.
 - [Source layout](design/layout.md): the binding source layout.
 - [Libraries](../library/README.md): how a built-in symbol is written in its file, and how to change one.
+- [How `ecad-electrical` is divided](design/electrical-modules.md): what stands on what in it, how it should stand, and the steps there.
 - Why each part works the way it does: [agent access](design/agent.md), [cables](design/cables.md),
   [checks](design/checks.md),
   [defaults](design/defaults.md), [devices](design/devices.md), [history](design/history.md),

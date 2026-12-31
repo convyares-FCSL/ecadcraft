@@ -2,16 +2,16 @@
 
 use crate::canvas::mouse::{doc, harness_with};
 use crate::checks::ui::demo_file;
-use ecad_app::reports::panel::Tab;
-use ecad_app::shell::Workspace;
-use ecad_app::shell::state::Companion;
+use crate::common::ById as _;
+use ecad_app::reports::panel::{COLUMN_RATING, COLUMNS};
+use ecad_app::shell::ListsView;
 use ecad_model::DeviceId;
 use egui_kittest::kittest::Queryable;
 
 type H = egui_kittest::Harness<'static, ecad_app::shell::app::App>;
 
-/// The demo's Reports beside a page in `language`, on `tab` of -X01.
-fn reports(language: &'static str, tab: Tab) -> (tempfile::TempDir, H, DeviceId) {
+/// The demo's `list` in `language`, with -X01.
+fn shown(language: &'static str, list: ListsView) -> (tempfile::TempDir, H, DeviceId) {
     let tmp = tempfile::Builder::new().prefix("ecad-menu-languages-").tempdir().unwrap();
     let path = demo_file(tmp.path());
     let mut h = harness_with(None);
@@ -21,13 +21,12 @@ fn reports(language: &'static str, tab: Tab) -> (tempfile::TempDir, H, DeviceId)
     h.state_mut().open_project(&path).unwrap();
     h.run_steps(3);
     let x01 = doc(&mut h).components_tagged("-X01")[0];
-    h.state_mut().set_workspace(Workspace::Draw);
-    h.state_mut().shell.state.companion = Some(Companion::default());
-    h.state_mut().reports_view();
-    h.run_steps(4);
-    let reports = h.state_mut().dialogs.reports.as_mut().unwrap();
-    (reports.tab, reports.strip) = (tab, Some(x01));
-    h.run_steps(4);
+    if list == ListsView::TerminalBlocks {
+        h.state_mut().show_plan(Some(x01));
+    } else {
+        h.state_mut().show_list(list);
+    }
+    h.run_steps(6);
     (tmp, h, x01)
 }
 
@@ -38,12 +37,13 @@ fn click(h: &mut H, language: &'static str, english: &str) {
     h.run_steps(4);
 }
 
-/// What each item of the Reports window's Accessory menu leaves on -X01, clicked one after another in `language`.
+/// What each item of the ribbon's Accessory menu leaves on -X01, clicked one after another in `language`.
 fn accessory_menu_in(language: &'static str) -> Vec<String> {
-    let (_tmp, mut h, x01) = reports(language, Tab::TerminalBlocks);
+    let (_tmp, mut h, x01) = shown(language, ListsView::TerminalBlocks);
     let mut left = Vec::new();
     for item in ["At start: end stop", "At end: end plate", "Marker on every position", "Remove every marker", "Clear the ends"] {
-        click(&mut h, language, "Accessory \u{25be}");
+        h.state_mut().ribbon.accessories = true;
+        h.run_steps(4);
         click(&mut h, language, item);
         let d = doc(&mut h);
         let items = &d.devices()[&x01].device_type.as_strip().unwrap().items;
@@ -54,7 +54,7 @@ fn accessory_menu_in(language: &'static str) -> Vec<String> {
 }
 
 #[test]
-fn the_reports_accessory_menu_places_the_same_in_every_language() {
+fn the_accessory_menu_places_the_same_in_every_language() {
     let english = accessory_menu_in("en");
     assert!(english.windows(2).all(|w| w[0] != w[1]), "each item changes the strip");
     for language in ["fr", "de"] {
@@ -65,16 +65,17 @@ fn the_reports_accessory_menu_places_the_same_in_every_language() {
 #[test]
 fn the_parts_lists_last_rating_column_turns_off_in_every_language() {
     for language in ["en", "fr", "de"] {
-        let (_tmp, mut h, _) = reports(language, Tab::Bom);
-        let columns = |h: &H| h.state().dialogs.reports.as_ref().unwrap().shown_table().headers.len();
+        let (_tmp, mut h, _) = shown(language, ListsView::Reports);
+        let columns = |h: &H| h.state().dialogs.reports.as_ref().unwrap().table().headers.len();
         let without = columns(&h);
         let word = ecad_electrical::reports::bom::rating_column_choices()[0].0;
         h.state_mut().cad.run("report", crate::common::parts_list_with(&[&format!("rating_{word}")])).unwrap();
         h.run_steps(4);
         assert!(columns(&h) > without, "{language}: the column is on");
-        click(&mut h, language, "Columns \u{25be}");
-        click(&mut h, language, "Rating \u{25b8}");
-        click(&mut h, language, ecad_electrical::reports::bom::rating_column_choices()[0].1);
+        for id in [COLUMNS.to_string(), COLUMN_RATING.to_string(), format!("{COLUMN_RATING}.{word}")] {
+            h.get_by_id(&id).click();
+            h.run_steps(4);
+        }
         assert_eq!(columns(&h), without, "{language}: the column is off");
     }
 }

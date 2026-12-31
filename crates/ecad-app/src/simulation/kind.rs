@@ -369,7 +369,8 @@ impl Giving {
         self.fields(&mut inside(ui, fields, "ecad.simulation.kind.fields"), !is_three, &mut did);
         let shown = self.functions.get(self.open).and_then(Function::draft);
         if let Some(draft) = shown.filter(|_| is_three) {
-            shown::show(&mut inside(ui, symbol, "ecad.simulation.kind.symbol"), &self.asked, &draft.form, &mut self.stands);
+            let under = self.asked.springs().filter(|_| !self.for_all);
+            shown::show(&mut inside(ui, symbol, "ecad.simulation.kind.symbol"), &self.asked, &draft.form, under, &mut self.stands);
         }
         did
     }
@@ -471,14 +472,15 @@ impl Giving {
         ui.add_space(space::S);
         let room = ui.available_rect_before_wrap();
         let labels = &self.asked.labels;
+        let for_one = !self.for_all;
         let mut changed = false;
         crate::inspector::in_scroll(ui, room, "ecad.simulation.kind.form", |ui| {
             ui.spacing_mut().item_spacing.y = space::XXS;
             // Each function has fields of its own.
-            changed = ui.push_id(self.open, |ui| draft.show(ui, labels)).inner;
+            changed = ui.push_id(self.open, |ui| draft.show(ui, labels, for_one)).inner;
             if with_symbol {
                 ui.add_space(space::M);
-                shown::show(ui, &self.asked, &draft.form, &mut self.stands);
+                shown::show(ui, &self.asked, &draft.form, self.asked.springs().filter(|_| for_one), &mut self.stands);
             }
         });
         function.is_proposed &= !changed;

@@ -209,13 +209,16 @@ impl App {
     }
 
     pub(crate) fn dialogs(&mut self, ctx: &egui::Context) {
+        self.take_window_picture(ctx);
         if self.files.leaving.is_some() || self.files.after_copy.is_some() {
             self.saving_dialog(ctx);
+        } else if self.files.making.is_some() {
+            self.making_dialog(ctx);
         } else if let Some(h) = &self.files.held {
             self.close_dialog(ctx, h.title.clone());
         } else if self.files.dialog.is_some() {
             self.file_dialog(ctx);
-        } else if self.dialogs.report.is_some() {
+        } else if self.dialogs.report.as_ref().is_some_and(|r| !r.attached.aside()) {
             self.report_problem_window(ctx);
         } else if self.dialogs.name_box.is_some() {
             self.name_box_dialog(ctx);
@@ -311,13 +314,18 @@ impl App {
             DialogKind::Open => (tr!("shell.dialogs.open_project"), tr!("agent.busy.open")),
             DialogKind::FindProject => (tr!("shell.home.find_file"), tr!("shell.home.it_is_this")),
             DialogKind::SaveAs => (tr!("shell.dialogs.save_project_as"), tr!("reports.panel.save")),
+            DialogKind::SaveOwnSettings => (tr!("settings.own.title"), tr!("reports.panel.save")),
+            DialogKind::OpenOwnSettings => (tr!("settings.own.title"), tr!("agent.busy.open")),
         };
+        let of_project = matches!(d.kind, DialogKind::Open | DialogKind::FindProject | DialogKind::SaveAs);
         let mut enter = false;
         let hint = tr!("shell.dialogs.a_ecad_project_file_the_extension", example = example.to_string());
         let shown = Dialog::new(egui::Id::unique("ecad_app_file"), heading, "ecad.file").medium().show(
             ctx,
             |ui| {
-                prim::body(ui, &hint, true);
+                if of_project {
+                    prim::body(ui, &hint, true);
+                }
                 let field = ecad_widgets::control::TextEntry::new(&mut d.path, tr!("developer.debugger.file")).author_id("ecad.file.path").show(ui);
                 // Enter ends the text field's input (it gives up focus): checked before focus is
                 // requested, which would otherwise cancel that.

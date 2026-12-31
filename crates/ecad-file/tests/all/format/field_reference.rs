@@ -176,6 +176,7 @@ fn not_in_the_fixture(notes: &mut Stored) {
         json!({"main": {"kind": "relay", "points": {"coil": ["A1", "A2"]}, "ways": [{"pole": "no", "points": ["13", "14"]}], "figures": {"amps": 1.0}}}),
     );
     note::<o::behaviour::Said>(notes, json!({"main": {"kind": "timer", "figures": {"time_ms": 5000}}}));
+    note::<o::behaviour::Said>(notes, json!({"main": {"kind": "selector", "figures": {"springs": [{"from": 2, "to": 1}]}}}));
     let shape = json!({"Line": {"a": {"x": 0.0, "y": 0.0}, "b": {"x": 1.0, "y": 0.0}}});
     note::<ecad_model::Graphic>(notes, json!({"graphic": shape, "hidden_in": ["on"]}));
     note::<o::behaviour::SymbolStates>(

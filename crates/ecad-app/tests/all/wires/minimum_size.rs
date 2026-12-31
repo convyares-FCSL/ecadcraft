@@ -1,5 +1,5 @@
 //! A potential's Smallest size, on a page added to the demo: its panel wires are of it unless a size is typed, past a
-//! contact too (docs/user/wires.md, "The smallest size of a potential's wires").
+//! contact too (docs/user/wires.md, "The wire a potential takes").
 
 use std::collections::BTreeSet;
 

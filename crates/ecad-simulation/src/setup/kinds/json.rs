@@ -237,6 +237,7 @@ fn tell(kind: &mut GivenKind, told: Told, value: &Value) -> Result<(), Wrong> {
         Told::RatedAmps => kind.rated_amps = Some(value.as_f64().ok_or_else(no)?),
         Told::Curve => kind.curve = Some(one_of::<TripCurve>(text()?, "curve")?),
         Told::Positions => kind.positions = Some(whole()?),
+        Told::Springs => kind.springs = Some(serde_json::from_value(value.clone()).map_err(|_| no())?),
         Told::Timing => kind.timing = Some(one_of::<TimerFunction>(text()?, "timing")?),
         Told::TimeMs => kind.time_ms = Some(whole()?),
         Told::Resets => kind.resets = Some(one_of::<Resets>(text()?, "way to reset")?),
@@ -307,6 +308,7 @@ impl GivenKind {
                 Told::RatedAmps => self.rated_amps.map_or(Value::Null, plain),
                 Told::Curve => self.curve.map(Word::word).into(),
                 Told::Positions => self.positions.into(),
+                Told::Springs => json!(self.springs),
                 Told::Timing => self.timing.map(Word::word).into(),
                 Told::TimeMs => self.time_ms.into(),
                 Told::Resets => self.resets.map(Word::word).into(),
@@ -334,7 +336,7 @@ fn means(is: FunctionKind) -> &'static str {
         FunctionKind::ResidualCurrentDevice => "trips when told, never by itself",
         FunctionKind::Button => "springs back when let go",
         FunctionKind::Switch => "stays until worked again: a selector of two positions, an emergency stop",
-        FunctionKind::Selector => "turns through `positions`; each way says what it is `closed_in`",
+        FunctionKind::Selector => "turns through `positions`; each way says what it is `closed_in`, and `springs` where it goes back by itself",
         FunctionKind::Sensor => "contacts that a test switches",
         FunctionKind::SwitchedSensor => "has a supply; its ways go from its plus (PNP) or its minus (NPN) to its output",
         FunctionKind::Transmitter => "gives a value as a `signal`",
@@ -410,6 +412,23 @@ pub(in super::super) fn schema() -> Value {
             Told::RatedAmps => above("What a breaker is made or set for, or the most a power supply gives, in A."),
             Told::Curve => json!({"enum": TripCurve::WORDS, "description": "Left out: it trips only after a time."}),
             Told::Positions => json!({"type": "integer", "minimum": 2, "maximum": 64, "description": needs}),
+            Told::Springs => json!({
+                "description": "Of a selector: the positions it goes back from when it is let go, each `to` one it stays in, or `all_stay` over a \
+                    symbol that springs. Left out: as its symbol, its part and the device say.",
+                "oneOf": [
+                    {"const": "all_stay"},
+                    {
+                        "type": "array",
+                        "minItems": 1,
+                        "items": {
+                            "type": "object",
+                            "properties": {"from": {"type": "integer", "minimum": 0}, "to": {"type": "integer", "minimum": 0}},
+                            "required": ["from", "to"],
+                            "additionalProperties": false,
+                        },
+                    },
+                ],
+            }),
             Told::Timing => json!({"enum": TimerFunction::WORDS}),
             Told::TimeMs => steps::ms("Of a timer, or of the delayed outputs of a safety relay."),
             Told::Resets => json!({"enum": Resets::WORDS, "description": "Left out: by_hand_let_go."}),

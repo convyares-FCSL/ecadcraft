@@ -642,6 +642,38 @@ fn users_of_a_wire_type() {
     let _ = style_row(&mut h, "wire", "panel");
 }
 
+/// The users of a wire type and the pages a change of it draws again: the wires that name it, those whose potential gives it, and
+/// those past a contact that such a potential feeds, each on its own page. A wire of another type is none of them.
+#[test]
+fn users_and_pages_of_a_wire_type_past_a_contact() {
+    use ecad_electrical::styles::{self, wire::CATALOGUE};
+    let mut h = H::new(0x50b_1905);
+    let fed_page = h.first_page();
+    h.run("place", json!({"symbol": "power3", "at": [50.0, 100.0], "tag": "-K01"})).unwrap();
+    h.points_at(&[(50.0, 140.0), (50.0, 60.0)]);
+    let feed = id::<WireId>(&h.run("wire", json!({"points": pts(&[(50.0, 140.0), (50.0, 105.0)])})).unwrap(), "wire");
+    h.run("wire", json!({"points": pts(&[(50.0, 95.0), (50.0, 60.0)])})).unwrap();
+    h.run("potential", json!({"wire": feed.hex(), "value": "L1"})).unwrap();
+    let own_page: PageId = id(&h.run("newpage", json!({})).unwrap(), "page");
+    let by_hand = wire_at(&mut h, 20.0, None);
+    h.run("wiretype", json!({"wire": by_hand.hex(), "value": "panel"})).unwrap();
+    let other_page: PageId = id(&h.run("newpage", json!({})).unwrap(), "page");
+    let other = new_type(&mut h, "Outdoor", json!({}));
+    let outdoor = wire_at(&mut h, 20.0, None);
+    h.run("wiretype", json!({"wire": outdoor.hex(), "value": other})).unwrap();
+    let doc = h.doc();
+    let of = |id: &str| {
+        let id = ecad_model::StyleRef::parse(id).unwrap();
+        let users = styles::users(&doc, &CATALOGUE, &id);
+        let op = Op::SetStyle { layer: ecad_model::StyleLayer::Project, catalogue: ecad_model::StyleCatalogue::Wire, id, before: None, after: None };
+        let pages = styles::pages_touched(&doc, &ecad_drawing_style::REGISTRY, &op).unwrap();
+        (users.explicit, users.implicit, pages)
+    };
+    assert_eq!(of("panel"), (1, 2, [fed_page, own_page].into()));
+    assert_eq!(of(&other), (1, 0, [other_page].into()));
+    assert_eq!(of(&ecad_model::StyleRef::Builtin("gone".into()).text()), (0, 0, Default::default()));
+}
+
 /// A page drawn in a project with 800 wire types: each wire is drawn in its own wire type's
 /// colour and labelled, and the page agrees with the document. The page reads the wire type table
 /// once for all its wires, so the table's size costs nothing per wire.

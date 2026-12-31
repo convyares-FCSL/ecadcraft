@@ -11,6 +11,9 @@
 
 use std::fmt;
 
+/// The refusal of a text height out of range.
+pub const BAD_HEIGHT: &str = "A text height is 0.5 to 10 mm.";
+
 /// Why a typed value was refused. `Display` is the words under the field.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum InputError {
@@ -45,7 +48,7 @@ impl fmt::Display for InputError {
             InputError::LabelMinLength => "Shortest labelled wire is 0 to 100 mm.",
             InputError::RenumberStart => "Start is a whole number from 1.",
             InputError::RenumberDigits => "Digits is a whole number from 1 to 6.",
-            InputError::TextHeight => crate::styles::commands::text::BAD_HEIGHT,
+            InputError::TextHeight => BAD_HEIGHT,
             InputError::PlcStart => "The start is a byte number, such as 4 or %Q4.0.",
             InputError::PlcSlotNumber => "The slot is a whole number.",
             InputError::PinPairs => "Pins are role:pin pairs, such as +:1 -:5.",

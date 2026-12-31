@@ -1,159 +1,36 @@
-//! The connector types saved in the project, wherever they are listed: the card under Settings ▸ Terminals and connectors
-//! (rename, delete), the list the default type is picked from, and **Save as type**, which the connector builder and a
-//! connector's Properties share.
+//! The connector types saved in the project, wherever they are picked or made: the list the default type is picked from, and
+//! **Save as type**, which the connector builder and a connector's Properties share. They are renamed and deleted in the table
+//! of connector types ([`crate::settings::standards::catalogue`]).
 //!
 //! A saved type is a pattern a new connector is filled in from. A connector holds a copy, so nothing here changes one already
-//! drawn, and the card and the name box both say so.
+//! drawn, and the name box says so.
 //!
-//! **Update map.** [`read`] runs with the defaults list ([`crate::settings::standards_list::DefaultsSource`]), after a change; what
-//! is being typed is in [`TypesView`] and [`SaveAs`].
+//! **Update map.** [`read`] runs when a page of settings or the defaults list is first shown after a change; what is being typed
+//! is in [`SaveAs`].
 
 use ecad_electrical::connectors::{FamilyRules, families, saved};
-use ecad_electrical::styles::commands::styles::{Deletestyle, DeletestyleParams, Setstyle, SetstyleParams};
+use ecad_model::Document;
 use ecad_model::objects::devices::ConnectorFamily;
-use ecad_model::{Document, StyleCatalogue};
 use ecad_text_macros::tr;
 use ecad_widgets::control::{self, Select, TextEntry};
 use ecad_widgets::prim::{self, author_id};
 use ecad_widgets::tokens::space;
 use eframe::egui;
 
-use crate::shell::app::App;
+/// The width of the box a type is named in.
+const VALUE_W: f32 = 200.0;
 
-/// Stable ids (author ids): a type's name, its Rename and its Delete, each followed by `.<n>`, its place in the list from 0.
-pub const NAME: &str = "ecad.connector_types.name";
-pub const RENAME: &str = "ecad.connector_types.rename";
-pub const DELETE: &str = "ecad.connector_types.delete";
-/// The box a type's new name is typed in.
-pub const NEW_NAME: &str = "ecad.connector_types.new_name";
-
-const NAME_W: f32 = 200.0;
-const SUMMARY_W: f32 = 380.0;
-
-/// A saved type as listed.
+/// A saved type, as it is picked.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OwnType {
     /// Its id, as the default type is stored.
     pub id: String,
     pub name: String,
-    /// The listed type it is of, and its pin count.
-    family: String,
-    pins: usize,
-    pieces: usize,
 }
 
 /// The project's saved types, by name.
 pub(crate) fn read(doc: &Document) -> Vec<OwnType> {
-    let types = saved::list(doc).into_iter().filter_map(|(id, name)| {
-        let t = saved::get(doc, &id)?;
-        let family = t.connector.family.name().to_string();
-        Some(OwnType { id: id.text(), name, family, pins: t.pins().len(), pieces: t.accessories.len() })
-    });
-    types.collect()
-}
-
-/// What is being typed in the card, and the last refusal.
-#[derive(Debug, Default)]
-pub struct TypesView {
-    /// The type being renamed, by its id, and its new name as typed.
-    rename: Option<(String, String)>,
-    error: Option<String>,
-}
-
-/// One line of text in a column `width` wide.
-fn cell(ui: &mut egui::Ui, width: f32, words: egui::RichText) -> egui::Response {
-    let size = egui::vec2(width, ecad_widgets::tokens::size::CONTROL);
-    let layout = egui::Layout::left_to_right(egui::Align::Center);
-    let shown = ui.allocate_ui_with_layout(size, layout, |ui| {
-        ui.set_min_size(size);
-        ui.add(egui::Label::new(words).truncate())
-    });
-    shown.inner
-}
-
-/// The card: every saved type with what it is, Rename and Delete.
-pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
-    enum Do {
-        Rename(String, String),
-        Delete(String),
-    }
-    crate::settings::standards::sync(t);
-    let writable = t.project_open() && !t.header().read_only;
-    let types = t.settings.standards.defaults.connector_types.clone();
-    let view = &mut t.settings.connector_types;
-    let mut todo = None;
-    let small = |ui: &mut egui::Ui, words: &str| {
-        ui.label(egui::RichText::new(words).small().color(ecad_widgets::color(ecad_widgets::SHELL.text_3)));
-    };
-    crate::settings::card(
-        ui,
-        tr!("settings.connector_types.title"),
-        |_| {},
-        |ui| {
-            ui.set_max_width(ui.available_width());
-            small(ui, tr!("settings.connector_types.note"));
-            ui.add_space(space::S);
-            if types.is_empty() {
-                small(ui, tr!("settings.connector_types.none"));
-            }
-            egui::Grid::new("ecad.connector_types").num_columns(3).spacing([space::M, space::S]).show(ui, |ui| {
-                for (i, x) in types.iter().enumerate() {
-                    if let Some((_, text)) = view.rename.as_mut().filter(|(id, _)| *id == x.id) {
-                        let r = TextEntry::new(text, tr!("settings.custom_type.type_name")).author_id(NEW_NAME).width(NAME_W).show(ui);
-                        if r.lost_focus() {
-                            let kept = !crate::shell::keys::escape_pressed(ui.ctx()) && !text.trim().is_empty() && text.trim() != x.name;
-                            if kept {
-                                todo = Some(Do::Rename(x.id.clone(), text.trim().to_string()));
-                            }
-                            view.rename = None;
-                        } else if !r.has_focus() {
-                            r.request_focus();
-                        }
-                    } else {
-                        let r = cell(ui, NAME_W, egui::RichText::new(&x.name));
-                        author_id(&r, &format!("{NAME}.{i}"));
-                    }
-                    let family = crate::text::label(&x.family).to_string();
-                    let summary = match x.pieces {
-                        0 => tr!("settings.connector_types.family_n_pins", family = family, n = x.pins),
-                        k => tr!("settings.connector_types.family_n_pins_k_parts", family = family, n = x.pins, k = k),
-                    };
-                    let muted = egui::RichText::new(summary).color(ecad_widgets::color(ecad_widgets::SHELL.text_2));
-                    cell(ui, SUMMARY_W, muted);
-                    ui.horizontal(|ui| {
-                        let rename = ui.add_enabled(writable, egui::Button::new(tr!("commands.actions.rename")));
-                        author_id(&rename, &format!("{RENAME}.{i}"));
-                        if rename.clicked() {
-                            view.rename = Some((x.id.clone(), x.name.clone()));
-                            view.error = None;
-                        }
-                        let delete = ui.add_enabled(writable, egui::Button::new(tr!("commands.actions.delete")));
-                        author_id(&delete, &format!("{DELETE}.{i}"));
-                        if delete.clicked() {
-                            todo = Some(Do::Delete(x.id.clone()));
-                        }
-                    });
-                    ui.end_row();
-                }
-            });
-            if let Some(why) = &view.error {
-                ui.label(egui::RichText::new(why).small().color(ecad_widgets::color(ecad_widgets::SHELL.error)));
-            }
-        },
-    );
-    ui.add_space(space::L);
-    let catalogue = StyleCatalogue::Connector;
-    match todo {
-        Some(Do::Rename(id, name)) => {
-            let p = SetstyleParams { catalogue, id: Some(id), name: None, new: None, copy_of: None, rename: Some(name), fields: None, layer: None };
-            t.settings.connector_types.error = t.run_typed::<Setstyle>(&p);
-        }
-        Some(Do::Delete(id)) => {
-            let p = DeletestyleParams { catalogue, id: Some(id), name: None, replace_with: None };
-            t.settings.connector_types.error = t.run_typed::<Deletestyle>(&p);
-        }
-        None => {}
-    }
+    saved::list(doc).into_iter().map(|(id, name)| OwnType { id: id.text(), name }).collect()
 }
 
 /// The list a connector type is picked from: the project's own, the listed ones, then **Custom** and its name, typed in the box
@@ -224,7 +101,7 @@ pub(crate) fn save_as(ui: &mut egui::Ui, id: &str, state: &mut SaveAs, own: &[St
                 .author_id(&format!("{id}.type_name"))
                 .placeholder(label)
                 .char_limit(ecad_model::objects::styles::MAX_NAME_CHARS)
-                .width(NAME_W)
+                .width(VALUE_W)
                 .show(ui);
             ui.add_space(space::S);
             let words = if taken { tr!("settings.connector_types.replace") } else { tr!("settings.connector_types.save") };

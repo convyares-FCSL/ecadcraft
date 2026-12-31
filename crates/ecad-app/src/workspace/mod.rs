@@ -8,14 +8,13 @@
 //! - [`crate::terminal_strips::plan`]: the terminal manager, mirrored (inside | strip | outside).
 //! - [`crate::plc::list`]: Lists ▸ PLC: node chips, tiles, the channel table.
 //! - [`crate::wires::list`], [`crate::cables::list`]: the Project ▸ Wires and Cables tabs over the report models
-//!   ([`crate::reports::report`]); [`crate::reports::list`]: Project ▸ Reports' list round today's Reports window.
+//!   ([`crate::reports::report`]); [`crate::reports::list`]: Devices ▸ Parts list and Purchase list.
 //! - [`rows`]: the ribbon's Rows and Go to, on the row picked in whichever list is shown.
 //! - [`frame`]: the Project workspace: the tab strip, the head's
 //!   actions, each tab's body and the foot; [`detail`]: its right panel, the selected item.
 //!
 //! The Project workspace ([`frame`]) places each view; the Project panel's Checks and Devices
-//! tabs ([`crate::checks::panel`], [`crate::devices::panel`]) and Reports ▸ Terminals
-//! ([`crate::reports::panel`]) call the same views.
+//! tabs ([`crate::checks::panel`], [`crate::devices::panel`]) call the same views.
 //!
 //! Each view keeps an update map: a full rebuild only on first show, reload or a feed
 //! that rolled over; otherwise only the keys a commit touched are patched.
@@ -25,6 +24,7 @@ pub mod frame;
 pub(crate) mod panels;
 pub(crate) mod part_type;
 pub(crate) mod rows;
+pub(crate) mod user_fields;
 
 use crate::pages::project_panel::Action;
 

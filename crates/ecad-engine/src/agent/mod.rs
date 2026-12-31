@@ -14,6 +14,8 @@
 //! - [`drawing`]: the drawing tools' definitions, and the reads they answer.
 //! - [`control`]: who may change the project now, the person or one agent, on [`clock`].
 //! - [`access`]: the per-user agent access preference.
+//! - [`folders`]: the folders an agent may use, and running its call within them.
+//! - [`lately`]: what agents did lately on this computer.
 //! - [`session`]: `agentsession`, the person's controls of the agent session the window shows.
 //!
 //! Excluded: the MCP protocol, its server and the client's end of the channel (`ecad-mcp`), launching the
@@ -36,7 +38,9 @@ pub mod channel;
 pub mod clock;
 pub mod control;
 pub mod drawing;
+pub mod folders;
 pub mod gate;
+pub mod lately;
 pub mod policy;
 pub mod session;
 pub mod tools;

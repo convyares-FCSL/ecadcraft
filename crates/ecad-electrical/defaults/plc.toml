@@ -43,7 +43,6 @@
 "plc.text.channel.rotation" = "90"
 "plc.points.inputs" = "top"
 "plc.points.outputs" = "bottom"
-"plc.references.table" = "no"
 "plc.frame.show" = "yes"
 "plc.page.title" = "{tag} {plc_type} {channels}"
 "plc.safe.dq" = "off"

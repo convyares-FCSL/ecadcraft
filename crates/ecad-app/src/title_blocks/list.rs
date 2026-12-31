@@ -118,6 +118,13 @@ fn card(ui: &mut egui::Ui, ed: &Editor, r: &Row, drafts_key: &str, writable: boo
 pub(crate) fn tile(
     ui: &mut egui::Ui, size: egui::Vec2, ed: &Editor, layout: &TitleBlockLayout, words: (&str, Option<&str>), on: bool, id: &str,
 ) -> egui::Response {
+    picture_tile(ui, size, words, on, id, |ui, at| picture::paint(ui, at, layout, &ed.logos, ed.sample_data.as_ref()))
+}
+
+/// A tile with a picture that `paint` draws, as wide as `size` and the picture as high as it, over `words`.
+pub(crate) fn picture_tile(
+    ui: &mut egui::Ui, size: egui::Vec2, words: (&str, Option<&str>), on: bool, id: &str, paint: impl FnOnce(&mut egui::Ui, Rect),
+) -> egui::Response {
     let s = ecad_widgets::SHELL;
     let (name, line_2) = words;
     let words_h = if line_2.is_some() { 2.0 * LINE_H } else { LINE_H };
@@ -137,7 +144,7 @@ pub(crate) fn tile(
     };
     ui.painter().rect(rect, radius::ROW, c32(ground), edge, egui::StrokeKind::Inside);
     let at = Rect::from_min_size(rect.min + egui::Vec2::splat(space::S), vec2(size.x - 2.0 * space::S, size.y));
-    picture::paint(ui, at, layout, &ed.logos, ed.sample_data.as_ref());
+    paint(ui, at);
     let lines = [(Some(name), ui_type::BODY_EMPHASIS, s.text), (line_2, ui_type::SMALL, s.text_2)];
     for (i, (words, style, ink)) in lines.into_iter().enumerate() {
         let Some(words) = words else { continue };

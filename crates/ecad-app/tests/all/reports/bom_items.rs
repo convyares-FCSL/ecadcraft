@@ -1,4 +1,4 @@
-//! The BOM page's Item column on the demo (docs/user/reports.md, "Item numbers"): its rows are numbered 1, 2, 3… in the
+//! The BOM page's Item column on the demo (docs/user/reports.md, "The parts list as a report"): its rows are numbered 1, 2, 3… in the
 //! order it prints them, through every group, in either form and grouping; what is not a row of its own has no number.
 
 use crate::common::{parts_list_by as grouped, run};

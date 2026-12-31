@@ -10,25 +10,11 @@
 
 use std::collections::BTreeSet;
 
-use ecad_model::{ConnectionPointId, DeviceId, Document, NetKey, Subject};
+use ecad_model::{ConnectionPointId, Document, Subject};
 
+pub use super::about::Place;
 use super::{About, Check, Fix, Kind, Object};
 use crate::plc::PlcFix;
-
-/// What a check can be about: an object of the project, or a net or a PLC channel, which have no stored id.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum Place {
-    About(About),
-    Net(NetKey),
-    /// A channel of a PLC slot, which has no stored id.
-    Channel(DeviceId, u32),
-}
-
-impl From<About> for Place {
-    fn from(of: About) -> Self {
-        Place::About(of)
-    }
-}
 
 /// Whether the rows of `kind` are about a whole net.
 fn of_a_net(kind: Kind) -> bool {

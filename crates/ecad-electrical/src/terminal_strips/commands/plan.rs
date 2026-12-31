@@ -186,6 +186,9 @@ pub struct BlockPlan {
     /// With accessories: the jumper bars that run on this row.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub jumper_bars: Option<Vec<RowJumperBar>>,
+    /// Its terminal's user fields that have a name or a value.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub user_fields: Vec<crate::user_fields::UserField>,
 }
 
 /// A wire bridge a terminal block is on.
@@ -332,6 +335,7 @@ pub fn block_plan(r: &BlockRow, style: ecad_model::ReferenceStyle) -> BlockPlan 
         editable,
         marker: None,
         jumper_bars: None,
+        user_fields: Vec::new(),
     }
 }
 
@@ -351,7 +355,9 @@ fn jumper_bar(l: &JumperBarInfo) -> JumperBarPlan {
 
 /// One strip with plan rows `first..end` of it. With `accessories` gap rows are in, terminal rows carry `marker`
 /// and `jumper_bars`, and the strip carries `accessories` and `jumper_bars`.
-pub(crate) fn strip_plan(s: &StripData, style: ecad_model::ReferenceStyle, first: usize, end: usize, accessories: bool) -> StripPlan {
+pub(crate) fn strip_plan(
+    doc: &ecad_model::Document, s: &StripData, style: ecad_model::ReferenceStyle, first: usize, end: usize, accessories: bool,
+) -> StripPlan {
     let types = s
         .types
         .iter()
@@ -379,6 +385,7 @@ pub(crate) fn strip_plan(s: &StripData, style: ecad_model::ReferenceStyle, first
             }),
             PlanItem::Block(i, r) => {
                 let mut b = block_plan(r, style);
+                b.user_fields = crate::user_fields::rows(doc, ecad_model::objects::fields::Object::TerminalBlock, &r.user);
                 if accessories {
                     b.marker = Some(s.acc.markers.contains(&r.label));
                     b.jumper_bars = Some(

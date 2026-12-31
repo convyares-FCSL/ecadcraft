@@ -14,6 +14,7 @@ use ecad_model::{CableId, ConnectionPointId, DeviceId, Document, End, LoosePartI
 mod columns;
 mod gather;
 pub(crate) mod item_order;
+pub(crate) mod join;
 mod orders;
 pub(crate) mod read;
 mod report;
@@ -24,11 +25,11 @@ mod tables;
 
 use crate::reports::*;
 pub use columns::{BomColumn, BomField, CableColumn, CoreColumn, WireColumn};
-pub(crate) use columns::{OnScreen, wire_cell};
+pub(crate) use columns::{OnScreen, user_cell, wire_cell};
 use ecad_model::look::Look;
 pub use item_order::NOT_GROUPED;
 pub use report::{ANY_COLUMN, Listed, RowsOf, filter_words, rank_of, wire_rank};
-pub(crate) use report::{Across, Drawn, Judge, ListRows, Read, Under, own_widths};
+pub(crate) use report::{Across, Drawn, Judge, ListRows, Read, USER_W, Under, own_widths};
 pub use rows::Split;
 pub(crate) use rows::{group_labelled, runs};
 

@@ -280,7 +280,7 @@ fn a_wire_and_a_line() {
         set: json!({
             "net": id(12), "conductor": id(3), "net_order": 2, "ends": [id(14), id(15)], "order_from": "B", "wire_type": "custom_a", "size": "1.5",
             "colours": "BN", "number": {"text": "12"}, "potential": id(6), "rating": {"basis": "manual"}, "current_drawn": 4.0,
-            "protected_by": {"device": id(7)}, "busbar": id(8), "length": "2.5", "display": {"remark": "typed"}
+            "protected_by": {"device": id(7)}, "busbar": id(8), "length": "2.5", "display": {"remark": "typed"}, "user": user()
         }),
         same: &["conductor"],
         asks: &[],
@@ -429,7 +429,7 @@ fn a_strip_and_its_terminals() {
     }
     let fuse = json!({"library": id(7), "definition": id(8)});
     let block = json!({
-        "label": "2", "terminal_type": fuse, "function": {"fuse": {}}, "marker": true, "new_sheet": true, "part": part_line(), "numbering": "new_number",
+        "label": "2", "terminal_type": fuse, "function": {"fuse": {}}, "marker": true, "new_sheet": true, "part": part_line(), "numbering": "new_number", "user": user(),
         "levels": {"1": "a"}
     });
     Record {
@@ -507,7 +507,7 @@ fn a_report() {
     Record {
         unset: json!({"name": "New report", "lists": {"wires": {"columns": []}}}),
         set: json!({
-            "name": "Panel wires", "place": {"location": id(2)}, "roll_up": "2", "form": "ruled", "release": true,
+            "name": "Panel wires", "place": {"location": id(2)}, "roll_up": "2", "join": true, "form": "ruled", "release": true,
             "lists": {"wires": {
                 "columns": [{"field": "wire_number"}, {"field": "from", "heading": "Start"}],
                 "filter": [{"field": "cross_section", "test": {"is": "0.75"}}],
@@ -560,7 +560,7 @@ fn the_project_its_settings_and_its_standard() {
     .check();
     Record {
         unset: place(2, "+A"),
-        set: json!({"id": id(2), "parent": id(4), "tag": "+B", "descriptions": {"english": "Pumps"}}),
+        set: json!({"id": id(2), "parent": id(4), "tag": "+B", "descriptions": {"english": "Pumps"}, "user": user()}),
         same: &["id"],
         asks: &[],
         object: Obj::Project,
@@ -590,7 +590,7 @@ fn the_project_its_settings_and_its_standard() {
             "length_unit": "Inch", "tag_padding": 3, "tag_prefixes": [{"library": id(2), "definition": id(3), "prefix": "KA"}], "cable_prefix": "C",
             "busbar_prefix": "B", "wiring": {"scheme": "page", "digits": 3, "potentials": [], "number_by": "conductor", "neutral_earth_bond": id(4)}, "sheet": sheet(),
             "page_number_step": 5, "reference_style": "PageColumn", "contact_mirror": "off", "letter_words": {"K": "Relays"}, "power": {"groups": [{"name": "Lights", "on": {"count": 1}}]},
-            "strips": {"bar_length": 10}, "fields": {"part.supplier": {"required": true}}, "checks": {"power-no-load-data": false},
+            "strips": {"bar_length": 10}, "fields": {"part.supplier": {"required": true}, "wire.user_1": {"name": "Duty", "kind": "number", "prints": true}}, "checks": {"power-no-load-data": false},
             "logo": id(4)
         }),
         same: &[],

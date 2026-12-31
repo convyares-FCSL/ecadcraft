@@ -120,6 +120,10 @@ pub struct ReportParams {
     /// How its page draws it: `list`, or `ruled` with its columns boxed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub form: Option<Form>,
+    /// Whether rows that say the same in every column shown are one line, with quantities and lengths added up and how many it
+    /// stands for in its quantity column, or in a `qty` put last. An agent's row then has the ids of the first of them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub join: Option<bool>,
     /// Whether a release writes it (default for a new one: no).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub release: Option<bool>,
@@ -207,7 +211,8 @@ impl ReportParams {
         })?;
         // A copy is not written because the report it starts as is.
         let release = if own.is_some() { was.release } else { None };
-        let mut after = Report { name, lists, place, roll_up: self.roll_up.unwrap_or(was.roll_up), form: self.form.unwrap_or(was.form), release };
+        let (roll_up, form) = (self.roll_up.unwrap_or(was.roll_up), self.form.unwrap_or(was.form));
+        let mut after = Report { name, lists, place, roll_up, form, release, join: self.join.unwrap_or(was.join) };
         match (self.release, own) {
             (Some(on), Some(id)) => after.set_released(id, on),
             (Some(on), None) => after.release = on.then_some(true),
@@ -219,7 +224,7 @@ impl ReportParams {
 
 /// The ops that make report `id` be `after`.
 fn write(doc: &Document, id: ReportId, after: Report) -> Vec<Op> {
-    let shipped = report::ready_made(id);
+    let shipped = report::as_shipped(doc, id);
     match doc.reports().get(&id) {
         Some(before) if *before == after => Vec::new(),
         Some(before) if shipped.as_ref() == Some(&after) => vec![Op::DeleteReport { id, report: before.clone() }],

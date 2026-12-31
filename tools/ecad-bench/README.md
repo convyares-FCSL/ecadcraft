@@ -6,6 +6,18 @@ Layer: Dev
 The load benchmark. It builds synthetic projects, writes them as `.ecadproj` files, and times opening,
 deriving, the first page and saving one change. It is a developer tool and is never shipped.
 
+## What it is not
+- **Not a test.** It says how long something took. Whether that is too long is asked by `cargo xtask bench-gate`, and whether the answer is right by
+  the tests.
+- **Not a real project.** What it builds has the size and the mix of one, and no meaning.
+
+## How it works together
+`cargo xtask bench` builds this program and `ecad-mcp` in release and runs it. For each size (**tier**) it builds a project in memory, writes it to a
+file and opens that as the program does, several times. `measure` times each step: opening, nets, lists, the first page, one change and its save.
+`report` prints a table and writes the same as JSON.
+
+A **part** is one subject timed alone on a file written before (`--write`, then `--part`), for work on that subject.
+
 ## Contents
 - `generate`: builds a project of a given tier (`small`, `medium`, `large`; `PRINT_TIER` for print tests).
 - `pages`, `cables`, `strips`, `ratings`, `bom`, `reports`, `wires_nets`, `symbols`, `styles`, `text`, `title_blocks`, `plc`, `panel`, `power`, `underlay`, `connectors`, `history`, `release`, `views`, `container`: one module per area, each building or timing that area.
@@ -29,6 +41,7 @@ deriving, the first page and saving one change. It is a developer tool and is ne
 - `release` also prints one whole book of any size, with the most memory it took: `--part print <file>`.
 - `compare`: an issued revision read and compared with the project 500 steps later. Alone: `--part compare <file>`.
 - `window`: the longest frame of the window for a wire drawn by hand, and its parts. Alone: `--part window <file>`.
+- `template`: a project made from another one, the whole of it and the longest frame of the window meanwhile, made beside the window and waited for, and the longest frame when that project is opened. Alone: `--part template <file>`.
 - `measure`, `report`: the timings, the printed table and the JSON written under `target/bench/`.
 - `src/main.rs`: the command that `cargo xtask bench` runs.
 

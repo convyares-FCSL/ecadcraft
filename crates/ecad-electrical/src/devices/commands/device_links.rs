@@ -82,7 +82,7 @@ pub(crate) fn repoint_ops(doc: &Document, from: DeviceId, into: DeviceId) -> Vec
 // The commands (generic: crate::commands::run)
 
 /// What joins the two devices.
-#[derive(Debug, Serialize, Deserialize, Clone, Copy, Default, JsonSchema)]
+#[derive(Debug, Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Default, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum KindParam {
     /// They belong together: a breaker and the motor it protects, a drive and its brake resistor.

@@ -65,7 +65,7 @@ pub(crate) fn function_keys(t: &mut App, ctx: &egui::Context) {
         } else if open {
             t.panel_action(crate::pages::project_panel::Action::OpenProject);
         } else if settings {
-            t.open_settings_where_chosen();
+            t.open_settings_where_left();
         } else if print {
             t.open_print_here();
         }

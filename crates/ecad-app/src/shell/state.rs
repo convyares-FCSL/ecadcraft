@@ -163,7 +163,7 @@ impl Workspace {
             Workspace::Plc => &[Tab::Cards, Tab::IoList, Tab::Network, Tab::View],
             Workspace::Wiring => &[Tab::Wires, Tab::Cables, Tab::Connectors, Tab::Potentials, Tab::WireTypes, Tab::View],
             Workspace::Calculations => &[Tab::Power, Tab::Heat, Tab::View],
-            Workspace::Release => &[Tab::Publish, Tab::Revisions, Tab::Checks, Tab::View],
+            Workspace::Release => &[Tab::Publish, Tab::Revisions, Tab::Labels, Tab::Checks, Tab::View],
             Workspace::Library => &[Tab::Symbols, Tab::Parts, Tab::TitleBlocks, Tab::Images, Tab::View],
             Workspace::Simulation => &[Tab::Live, Tab::Manage, Tab::View],
         }
@@ -233,6 +233,8 @@ pub enum Tab {
     /// Devices ▸ Purchase list: what to order, one row per part for the whole project.
     PurchaseList,
     Revisions,
+    /// Release ▸ Labels: the files for the label printer.
+    Labels,
     Symbols,
     Parts,
     TitleBlocks,
@@ -285,6 +287,7 @@ impl Tab {
             Tab::PartsList => tr!("reports.list.parts_list"),
             Tab::PurchaseList => tr!("reports.list.purchase_list"),
             Tab::Revisions => tr!("inspector.page.revisions"),
+            Tab::Labels => tr!("settings.sheets.labels"),
             Tab::Symbols => tr!("library.browser.symbols"),
             Tab::Parts => tr!("devices.detail.parts"),
             Tab::TitleBlocks => tr!("library.browser.title_blocks"),
@@ -343,8 +346,7 @@ impl Default for LeftState {
     }
 }
 
-/// What the companion half shows: Reports beside the page in Draw, the page beside
-/// Reports in Lists.
+/// What the companion half shows: the page beside a list.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Companion {
     /// The main view's share of the width (the companion takes the rest).
@@ -373,7 +375,7 @@ fn known_cards<'de, D: serde::Deserializer<'de>, T: Default + serde::de::Deseria
 #[serde(default)]
 pub struct ShellState {
     pub workspace: Workspace,
-    /// The tab each workspace last showed. One the ribbon does not have is left out, so its workspace opens on its first.
+    /// The tab each workspace last showed; Release opens on its first whatever it last showed. One the ribbon does not have is left out, so its workspace opens on its first.
     #[serde(deserialize_with = "known_tabs")]
     pub tabs: BTreeMap<Workspace, Tab>,
     /// The ribbon in one row at any window height (Preferences ▸ Layout); otherwise one row only
@@ -443,6 +445,8 @@ pub struct ShellState {
     pub text_panel: bool,
     /// Publish's Text weight: sheet text printed and exported in its font's regular face instead of semi-bold.
     pub print_regular_text: bool,
+    /// What Release ▸ Publish groups the pages by, per person.
+    pub publish_group: crate::publish::GroupBy,
     /// What the Print window was last printed with, on this computer.
     pub print: crate::publish::to_printer::Choice,
     /// The sheet's grid is shown (View ▸ Grid, the bottom bar's Grid), per person; the screen only.
@@ -454,14 +458,14 @@ pub struct ShellState {
     pub points_shown: bool,
     /// A symbol placed is wired to the free points it faces (the bottom bar's Join in line), per person.
     pub join_in_line: bool,
-    /// How far away these may be, in millimetres on the page (Settings ▸ Appearance), per person.
+    /// How far away these may be, in millimetres on the page (Settings ▸ Look), per person.
     pub join_in_line_mm: f64,
-    /// The tool card asks about a cable as it is drawn (Settings ▸ Appearance), per person.
+    /// The tool card asks about a cable as it is drawn (Settings ▸ Look), per person.
     pub ask_cable: bool,
-    /// The theme in use, or Auto (`ui.theme`, the bottom bar, Settings ▸ Appearance), per computer.
+    /// The theme in use, or Auto (`ui.theme`, the bottom bar, Settings ▸ Look), per computer.
     pub theme: crate::shell::theme::Choice,
-    /// The default light theme and the default dark one: what the top bar's light/dark button switches between, and Auto
-    /// uses.
+    /// The person's light theme and their dark one, each any of the themes: what the top bar's light/dark button switches
+    /// between, and Auto uses.
     #[serde(serialize_with = "crate::shell::theme::kept::word", deserialize_with = "crate::shell::theme::kept::light")]
     pub light_theme: ecad_widgets::Theme,
     #[serde(serialize_with = "crate::shell::theme::kept::word", deserialize_with = "crate::shell::theme::kept::dark")]
@@ -469,22 +473,20 @@ pub struct ShellState {
     /// The interface scale (Ctrl+= and Ctrl+-): the size of every panel,
     /// menu and dialog, 1 being the system's own.
     pub interface_scale: f32,
-    /// The interface language (`ui.language`, Settings ▸ Appearance), per computer.
+    /// The interface language (`ui.language`, Settings ▸ Look), per computer.
     pub language: crate::languages::Language,
-    /// Where Settings opens (`ui.settingsopens`, Settings ▸ Appearance), per computer.
-    pub settings_open_at: SettingsOpens,
-    /// The section of Settings used last, by its [`crate::settings::Section::name`]; empty before the first.
+    /// The page of Settings used last, by its [`crate::settings::Section::name`]; empty before the first.
     pub settings_section: String,
-    /// Settings' list shows what is under Advanced.
-    pub settings_advanced: bool,
-    /// How a list longer than its room is shown (`ui.longlists`, Settings ▸ Appearance), per computer.
+    /// How a list longer than its room is shown (`ui.longlists`, Settings ▸ Look), per computer.
     pub long_lists: LongLists,
-    /// The folder new projects go in (Settings ▸ Projects and copies), per computer; empty for ECAD's own.
+    /// The folder new projects go in (Settings ▸ Folders and copies), per computer; empty for ECAD's own.
     pub projects_folder: String,
-    /// How many days' copies of a project are kept (Settings ▸ Projects and copies), per computer.
+    /// How many days' copies of a project are kept (Settings ▸ Folders and copies), per computer.
     pub copies_kept: u16,
     /// The folder of the daily copies; empty for ECAD's own.
     pub copies_folder: String,
+    /// The folder for the 3D link (Settings ▸ Folders and copies), per computer; empty for the one in the home folder.
+    pub link_folder: String,
     /// The supply last given for a trial of a circuit, offered for the next project.
     pub simulated_supply: String,
     /// The Library shows the symbol builder (its tool strip, and the 380 px right
@@ -536,6 +538,7 @@ impl Default for ShellState {
             companion: None,
             text_panel: false,
             print_regular_text: false,
+            publish_group: crate::publish::GroupBy::default(),
             print: Default::default(),
             grid: true,
             grid_lines: false,
@@ -548,13 +551,12 @@ impl Default for ShellState {
             dark_theme: ecad_widgets::Theme::DARK,
             interface_scale: 1.0,
             language: crate::languages::Language::Auto,
-            settings_open_at: SettingsOpens::default(),
             settings_section: String::new(),
-            settings_advanced: false,
             long_lists: LongLists::Pages,
             projects_folder: String::new(),
             copies_kept: ecad_engine::copies::DAYS,
             copies_folder: String::new(),
+            link_folder: String::new(),
             simulated_supply: crate::simulation::FIRST_SUPPLY.to_string(),
             builder: false,
             review: false,
@@ -565,12 +567,15 @@ impl Default for ShellState {
 }
 
 impl ShellState {
-    /// Show workspace `w`. The pages (Draw, Panels) and the tables each have their own open and closed cards about what is
+    /// Show workspace `w`, on the tab it last showed; Release opens on Publish each time. The pages (Draw, Panels) and the tables each have their own open and closed cards about what is
     /// selected: a row picked in a table opens Device there, and leaves it on the pages as it was.
     pub fn set_workspace(&mut self, w: Workspace) {
         use crate::shell::cards::Card;
         let on_pages = |w: Workspace| w.group() == WorkspaceGroup::Design;
         let crosses = on_pages(self.workspace) != on_pages(w);
+        if w == Workspace::Release && self.workspace != w {
+            self.tabs.remove(&w);
+        }
         self.workspace = w;
         if !crosses {
             return;
@@ -601,7 +606,7 @@ impl ShellState {
     }
 
     /// Whether the view shown draws its own right column (Library, Publish's own views) instead of the cards; Simulation ▸
-    /// Manage has neither.
+    /// Manage and Release ▸ Labels have neither.
     pub fn own_right(&self) -> bool {
         match self.workspace {
             // The symbol builder keeps its own right column; the browser and the title blocks use Properties.
@@ -613,9 +618,11 @@ impl ShellState {
         }
     }
 
-    /// Whether the view shown has all the width: Simulation ▸ Manage has no column at the right.
+    /// Whether the view shown has all the width: Simulation ▸ Manage and Release ▸ Labels have no column at the right.
     pub(crate) fn no_right(&self) -> bool {
-        self.workspace == Workspace::Simulation && self.tab() == Tab::Manage && !self.text_panel && !self.agent_over
+        matches!((self.workspace, self.tab()), (Workspace::Simulation, Tab::Manage) | (Workspace::Release, Tab::Labels))
+            && !self.text_panel
+            && !self.agent_over
     }
 
     /// The tab the workspace shown shows.
@@ -635,6 +642,7 @@ impl ShellState {
     pub fn from_stored(stored: Option<&str>) -> (ShellState, Option<String>) {
         let (mut state, line): (ShellState, _) = read(stored, tr!("shell.state.shell_layout"));
         state.interface_scale = usable_scale(state.interface_scale);
+        state.tabs.remove(&Workspace::Release);
         state.follow_tab();
         (state, line)
     }
@@ -726,6 +734,11 @@ pub struct Recent {
     pub checks: Option<(usize, usize)>,
     /// The number and title of the page it was left on.
     pub page: String,
+    /// Its project number and customer.
+    pub number: String,
+    pub customer: String,
+    /// The last revision issued, empty when none was; `None` until the project was open here.
+    pub revision: Option<String>,
     /// It stays at the top of the list.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub star: bool,
@@ -863,7 +876,7 @@ impl LongLists {
         Self::ALL.into_iter().find(|s| s.word().eq_ignore_ascii_case(w.trim()))
     }
 
-    /// Its name in Settings ▸ Appearance.
+    /// Its name in Settings ▸ Look.
     pub fn name(self) -> &'static str {
         match self {
             LongLists::Pages => tr!("developer.debugger.pages"),
@@ -876,40 +889,6 @@ impl LongLists {
         match self {
             LongLists::Pages => ecad_widgets::paging::LongLists::Pages,
             LongLists::Scroll => ecad_widgets::paging::LongLists::Scroll,
-        }
-    }
-}
-
-/// Where Settings opens: at the everyday settings, or at the section used last (the everyday settings the first time).
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum SettingsOpens {
-    Everyday,
-    #[default]
-    LastUsed,
-}
-
-impl SettingsOpens {
-    pub const ALL: [SettingsOpens; 2] = [SettingsOpens::Everyday, SettingsOpens::LastUsed];
-
-    /// The word `ui.settingsopens` takes.
-    pub fn word(self) -> &'static str {
-        match self {
-            SettingsOpens::Everyday => "everyday",
-            SettingsOpens::LastUsed => "last",
-        }
-    }
-
-    /// `everyday` or `last` (any case).
-    pub fn parse(w: &str) -> Option<SettingsOpens> {
-        Self::ALL.into_iter().find(|s| s.word().eq_ignore_ascii_case(w.trim()))
-    }
-
-    /// Its name in Settings ▸ Appearance.
-    pub fn name(self) -> &'static str {
-        match self {
-            SettingsOpens::Everyday => tr!("settings.appearance.opens_everyday"),
-            SettingsOpens::LastUsed => tr!("settings.appearance.opens_last_used"),
         }
     }
 }

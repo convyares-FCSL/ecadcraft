@@ -139,7 +139,7 @@ const PERSISTED_KINDS: &[(&str, &str, Severity)] = &[
     ("style-unknown", "Style not found; drawn without it", Severity::Note),
     ("style-limits", "Style records past the limits are ignored", Severity::Note),
     ("wire-type-unknown", "Wire type not found; drawn without one", Severity::Note),
-    ("wire-allowance", "Wire length not set (set an allowance in Standards)", Severity::Note),
+    ("wire-allowance", "Wire length not set (set an allowance in its wire type)", Severity::Note),
     ("page-type-unknown", "Page type not found; drawn as its usual type", Severity::Warning),
     ("folder-start-unknown", "Folder start number not read", Severity::Note),
     ("folder-runs-overlap", "A folder's page numbers run into another folder's", Severity::Warning),

@@ -28,6 +28,7 @@
 //!
 //! This module records nothing; [`plan_box_with`] and [`plan_from_item_with`] only build ops.
 
+pub mod aspects;
 pub mod commands;
 pub mod designations;
 pub mod name_place;
@@ -43,6 +44,8 @@ use ecad_model::{
 
 use crate::locations::designations::Aspect;
 use ecad_model::objects::aid::BoxShows;
+
+pub(crate) use crate::locations::aspects::override_type_ok;
 
 /// A location box's panel temperature key (`setprop {aids}`).
 pub(crate) const PANEL_TEMPERATURE_KEY: &str = "panel_temperature";
@@ -94,6 +97,8 @@ pub struct LocBox {
     pub area: f64,
     /// Its location's stored description, if the entry has one.
     pub location_description: Option<String>,
+    /// What its location says in the user fields that print.
+    pub location_fields: Vec<String>,
     /// Its function's stored description.
     pub function_description: Option<String>,
     /// Where its label sits (`None`: inside its top-left corner, upright).
@@ -139,6 +144,7 @@ pub fn box_of_rep(doc: &Document, rid: RepresentationId, r: &Representation) -> 
         location: designations::shown(doc, Aspect::Location, location_key.as_deref()),
         function: designations::shown(doc, Aspect::Function, function_key.as_deref()),
         location_description: location_key.as_deref().and_then(|k| crate::language::description(doc, Aspect::Location, k)),
+        location_fields: values.location.and_then(|l| doc.project().location(l)).map(|l| printed_fields(doc, &l.user)).unwrap_or_default(),
         function_description: function_key.as_deref().and_then(|k| crate::language::description(doc, Aspect::Function, k)),
         label: values.label,
         shows: values.shows.unwrap_or_else(|| crate::defaults::print::box_shows(doc)),
@@ -607,12 +613,6 @@ pub(crate) fn override_part(doc: &Document, r: &Representation) -> Option<ecad_m
     (t != ecad_model::PartRole::Head).then_some(ecad_model::PartPlace::Role(t))
 }
 
-/// Whether `t` may name an override: a type word other than `head`, or
-/// `socket` / `plug`.
-pub(crate) fn override_type_ok(t: &str) -> bool {
-    ecad_model::PartPlace::parse(t).is_some()
-}
-
 /// Representation `r`'s location, first match wins: a strip's own (a strip has
 /// no overrides); the device's override for `r`'s type; the device's; none.
 pub fn rep_location(doc: &Document, c: DeviceId, r: &Representation) -> Located {
@@ -956,6 +956,7 @@ pub(crate) fn planned_box(doc: &Document, p: &Planned) -> Option<LocBox> {
         location: tag(Aspect::Location, &location_key),
         function: tag(Aspect::Function, &function_key),
         location_description: None,
+        location_fields: Vec::new(),
         function_description: None,
         label: props.label,
         shows: BoxShows::default(),
@@ -1064,13 +1065,20 @@ pub(crate) fn name_words(shows: BoxShows, tag: String, description: Option<&str>
     }
 }
 
+/// The values `user` of a location's fields that print.
+fn printed_fields(doc: &Document, user: &ecad_model::UserValues) -> Vec<String> {
+    crate::user_fields::printed(doc, ecad_model::objects::fields::Object::Designation, user).into_iter().map(str::to_string).collect()
+}
+
 /// The label of box `b` as drawn: for each aspect its tag, its entry's description, or the description after the tag
-/// (`+CP1 - Control panel`), as [`LocBox::shows`] says; the tag where there is no description.
+/// (`+CP1 - Control panel`), as [`LocBox::shows`] says; the tag where there is no description. The location's user fields that
+/// print stand last (`+CP1 - Control panel - Room 3`).
 pub fn drawn_label(b: &LocBox) -> BoxLabelText {
     let part = |a: Aspect, description: &Option<String>| {
         b.key(a).map(|_| {
             let tag = b.tag(a).map_or_else(|| format!("{}?", a.sign()), str::to_string);
-            name_words(b.shows, tag, description.as_deref())
+            let fields = if a == Aspect::Location { b.location_fields.as_slice() } else { &[] };
+            std::iter::once(name_words(b.shows, tag, description.as_deref())).chain(fields.iter().cloned()).collect::<Vec<_>>().join(" - ")
         })
     };
     let text = [part(Aspect::Function, &b.function_description), part(Aspect::Location, &b.location_description)]

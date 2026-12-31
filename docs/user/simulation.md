@@ -164,7 +164,8 @@ Say what it is, once for each symbol. For a safety relay:
 9. Press the reset button. The relay is in, and the contactors behind it follow.
 
 - **A figure you leave out** is the one typed on the device. Where there is none it works at any voltage, and its amps are left out.
-- **A selector:** type how many positions it has, and tick for each contact the positions it is closed in. They are counted from 0.
+- **A selector:** type how many positions it has, and tick for each contact the positions it is closed in. They are counted from 0. For one that
+  goes back by itself see [A selector with a spring](#a-selector-with-a-spring).
 - **To change it,** right-click the device and choose **Change its kind…**. One that is for a single device is also in **Manage ▸ Settings ▸
   Given kinds**: **Change…** opens it, and **Take off** has the device be again what its symbol says.
 - **A test can bring kinds of its own.** The form says so, with **Take it over** to have them for every trial.
@@ -183,6 +184,25 @@ One device can be more than one thing: a push button with a lamp, a breaker with
 3. Each tab has its own points and contacts. Look at each, then press **Use**. The cross beside the tabs takes the one that is open off.
 
 A push button with a lamp that is drawn with two built-in symbols needs no kind.
+
+### A selector with a spring
+
+An I-0-II selector goes back to its middle when it is let go, from one side or from both.
+
+1. Right-click it and choose **Give it a kind…**, or **Change its kind…** of one that is known, and leave it on **Selector with positions**. A
+   built-in one has its positions and contacts already; of a symbol of your own fill them in: `3`, one contact closed in 0 and one in 2.
+2. At **Goes back by itself** pick **From the positions below**, then **From 0** to 1 and **From 2** to 1. It goes back only to a position it stays
+   in.
+3. Under **Try it** press **2**: the contact of that side is joined, and the line below says where it goes back to. Press **Use**.
+4. The selector stands in 1. Click it and keep the button down: it is held in 2. Let go, and it goes back.
+5. To have both hands free, right-click it and choose **Turn to position 2 and hold**. It stays there until you choose **Let go**.
+
+- **Every position stays** is for one device whose symbol has a spring and which has none itself. **As the symbol** leaves it to the symbol.
+- **The circuit begins** in the lowest position that stays.
+- **Operate, the tip and the right-click list have the drawing's names** of the positions where the description of the selector has one for each,
+  from position 0 on, with a stroke between: `Down / Stop / Up`. Without them they are numbers from 0, as the mark on the page and a test have them.
+- **In a test** it is turned and then let go: **Add step** has both.
+- The symbol on the page doesn't show the spring.
 
 ### A drive
 
@@ -206,7 +226,8 @@ page 2 while you look at page 3. They hold only what you put there with a right-
 nothing to them.
 
 - **Operate:** a switch for what stays as it is put, **Trip** beside it for what can trip, **Press** for a push button, and the positions
-  of what turns. A sensor that gives a value and an analogue output have a slider from one end of their range to the other, and a field to
+  of what turns. A position with a small arrow goes back by itself: it holds as long as you keep the
+  button down on it. A sensor that gives a value and an analogue output have a slider from one end of their range to the other, and a field to
   type the value in. One outside the range is refused, and the field says what it takes.
 - **Watch:** a box that is lit while a thing is on, or its figure: a motor's speed and amps, a wire's volts, an input's 0 or 1, an analogue
   input's value. A blue ring: you forced it.
@@ -355,8 +376,8 @@ says **not in the drawing**: the test does not run until you take that step off 
 name.
 
 - **JSON** has the test as text. Change it and press **Use this text**. What is wrong is said with the number of its step, and until it is
-  right the test stays as it was. What the project knows a device by stands there as `id`: change the name, and the device with that name is meant. An agent runs the same text with `simulate`.
-  A test can say what comes in (`"setup": { "supply": "230 V 1~ 50 Hz" }`): the page is then fed with that.
+  right the test stays as it was. What the project knows a device by stands there as `id`: change the name, and the device with that name is meant. A test can say what comes in, and the
+  page is then fed with that. [Commands and scripts](scripts.md#simulation) has how that is written, and how an agent runs the text.
 - **Result:** when each step was done, what was found where one failed, and what else went wrong meanwhile.
 - **Load…** puts the test of a file beside those you have. A file from another project knows none of the devices here: it asks once whether to **Find by tag**.
 - **Save…** writes the test as a file, with what it needs of the Settings, so that it does the same for someone else. Under **Result**, **Save result…** writes what came of it.

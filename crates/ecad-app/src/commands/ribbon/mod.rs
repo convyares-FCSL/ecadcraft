@@ -108,9 +108,9 @@ pub enum ShellRun {
     /// Move the page shown one place up or down in the book.
     MovePage(bool),
     RenumberPages,
-    /// Settings ▸ Sheet and frame.
+    /// Settings ▸ Sheets.
     SheetSettings,
-    /// Settings ▸ Project info.
+    /// Settings ▸ Project.
     ProjectInfo,
     /// Library ▸ Title blocks.
     TitleBlocks,
@@ -126,7 +126,7 @@ pub enum ShellRun {
     TableAddPage,
     /// Put the shown list's choices on the page that shows it.
     TableUpdatePage,
-    /// Open **Labels**: the files for the label printer.
+    /// Go to Release ▸ Labels: the files for the label printer.
     Labels,
     /// The shown table's column chooser.
     TableColumns,

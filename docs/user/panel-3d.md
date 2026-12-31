@@ -18,6 +18,11 @@ shows the state of the link. The card's **i**, or **About the link** in the ribb
 There is one, for all your projects: `ECADCraft\3D link` in your home folder (`C:\Users\<you>\ECADCraft\3D link` on Windows).
 ECAD makes it when you first open **Panels ▸ 3D** and never deletes it.
 
+**Another folder,** on another drive for example: **Settings ▸ Folders and copies ▸ 3D link**. It is used at once, for all your projects, and
+kept for this computer; **Use ECAD's folder** goes back to the one in your home folder. SolidCraft has to approve the new one:
+remove the ECAD plugin there, install it again and restart SolidCraft. What is in the folder before stays there, so export each panel
+again.
+
 - **Approve it once in SolidCraft**, when you install the plugin. **Copy**, behind the card's **i**, puts its path on the clipboard. A new
   project needs no new approval. To approve another folder, [install the plugin afresh](#install-the-plugin).
 - Each project has a subfolder of its own, named for its title and part of its id (`Pump station 0a1b2c3d4e5f`). Two projects of the same
@@ -27,12 +32,9 @@ ECAD makes it when you first open **Panels ▸ 3D** and never deletes it.
 - **"Permission denied" on everything in SolidCraft** means that the approved folder itself has gone. Open **Panels ▸ 3D** or click
   **Export for 3D**: ECAD makes the folder again in the same place, and the approval holds as before.
 
-### By command
+### What is exported
 
-A command names the file to write:
-
-`panelexport {"location":"+CP1","path":"C:/Panels/Line 3 +CP1.panel.json"}` writes enclosure `+CP1` to the file
-and records nothing:
+The export changes nothing in the project, and says what it wrote:
 
 `Wrote +CP1 for 3D: 3 devices, 1 rail, 1 trunking run (1 without a size, no depth for -K01, 1 not in panel yet), C:/Panels/Line 3 +CP1.panel.json.`
 
@@ -42,14 +44,14 @@ size out, as for a device with none.
 The file holds the enclosure, its plate and door, its rails, trunking and cut-outs, and every device of `+CP1`
 and the locations under it (`+CP1+DOOR`) except those mounted elsewhere, each with its id, its own location, tag, part,
 datasheet values and footprint. A device not in
-panel yet, or with no size, is exported all the same; the message counts them. Exporting again with nothing changed writes the same bytes, with the same **fingerprint** (the reply's `fingerprint`).
+panel yet, or with no size, is exported all the same; the message counts them. Exporting again with nothing changed writes the same bytes, with the same **fingerprint**.
 
 A relative `path` is read from the project's folder. Without `path`, the reply holds the file's content (`exchange`): the form an agent uses, since agents name no
 files.
 
 Ctrl+Space finds it as `export 3d`, which opens the command line with the command and its fields to fill in.
 
-Refusals of the command: `+CP1 has no enclosure; add its panel layout page first.`, `+CP9 is not in the project's location
+It refuses with: `+CP1 has no enclosure; add its panel layout page first.`, `+CP9 is not in the project's location
 list.`, `Cannot write C:/…: <reason>.`
 
 ### Other sides
@@ -398,8 +400,7 @@ reach it, and Checks no longer compares it with 3D. **Follow 3D again** takes up
 ### Device detail
 
 A device that came from 3D is drawn with its lines, and one with a [shape](panel-layout.md#shape) with a line at each step. In Properties of the layout page, under **Page**, **Device detail** is **Automatic** (lines
-down to a scale of 1:5, outlines alone when the page is smaller), **On** or **Off**. It is kept for each page
-(`pageprops {"page":"<id>","device_detail":"off"}`).
+down to a scale of 1:5, outlines alone when the page is smaller), **On** or **Off**. It is kept for each page.
 
 ### Outlines from the side
 
@@ -415,21 +416,9 @@ A box of the device's size stands in for its outline when:
 
 Smallest gap and Checks go by the sizes in ECAD, with an outline as without.
 
-### By command
+### When an update is refused
 
-An agent, or you on the command line, does the same:
-
-| Command | Does |
-| --- | --- |
-| `panelfrom3dinfo {"location":"+CP1"}` | Says what an update would do and what it would ask (`+CP1: 0 changes, 14 new pictures, 0 questions`). Changes nothing |
-| `panelfrom3d {"location":"+CP1"}` | Updates the panel, in one undo step. When something needs an answer it changes nothing and returns the questions |
-| `paneldetach {"location":"+CP1"}` | The panel stays as it is, and updates are refused |
-| `panelfollow {"location":"+CP1"}` | Updates are taken again. The next one shows every difference |
-
-It asks about a changed size or part, which changes the BOM; about a place changed on both sides, or not settled by an update yet; and about a device gone from 3D. Answer with
-the `drawing` and each `question` as they came: `ecad` keeps ECAD's value and `in3d` takes 3D's:
-
-`panelfrom3d {"location":"+CP1","drawing":"<as returned>","answers":[{"question":{"of":{"device":"<id>"},"what":"size"},"answer":"in3d"}]}`
+An update asks about a changed size or part, which changes the BOM; about a place changed on both sides, or not settled by an update yet; and about a device gone from 3D.
 
 - **`No drawing of +CP1 came from 3D yet`**: press **Export** in SolidCraft first.
 - **`part 2 of it is missing`** or **`they are of two sendings`**: SolidCraft was still writing, or stopped. Export again.
@@ -437,8 +426,7 @@ the `drawing` and each `question` as they came: `ecad` keeps ECAD's value and `i
 
 [Checks](checks/panel.md#panel-not-as-in-3d) then says where the panel is not as in 3D, and what was left out.
 
-An agent with no files passes `panelexport`'s `exchange` to the plugin's `import-text`. To export the panel back, it has to be imported
-from a file in the folder.
+An agent or a script does the same with [commands](scripts.md#panel-layout-in-3d).
 
 A DXF from any program can also lie on a page as a plain [background](background-drawing.md). It says nothing of the panel.
 

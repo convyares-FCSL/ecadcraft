@@ -1,4 +1,4 @@
-//! The cable list and cable-type list pages on the demo (docs/user/reports.md, "Cables" and "Cable types"): the
+//! The cable list and cable-type list pages on the demo (docs/user/reports.md, "Cable schedule" and "Cable types and fuses"): the
 //! columns and order the project chooses, a location named by its tag and description, spare cores counted, long
 //! text wrapped in its column, and a used length that sums what is known and says what is not.
 

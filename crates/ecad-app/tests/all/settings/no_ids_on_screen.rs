@@ -33,7 +33,7 @@ fn symbol_type_and_prefixes_are_in_words() {
     let ty = rows.iter().find(|(k, _)| k == ecad_electrical::properties::REP_TYPE_KEY).map(|(_, v)| v.clone());
     assert_eq!(ty.as_deref(), Some("Main symbol"), "{rows:?}");
     // Settings: the prefix table by symbol name.
-    h.state_mut().open_settings(Section::Tags);
+    h.state_mut().open_settings(Section::Text);
     h.run_steps(6);
     assert!(h.query_all_by_label("Contactor / relay coil").next().is_some(), "the coil's prefix row by its name");
     assert!(h.query_by_label("coil").is_none(), "no symbol key as a row name");
@@ -72,7 +72,7 @@ fn the_id_test_tells_ids_from_words() {
 fn no_accessible_name_on_the_demo_looks_like_an_id() {
     let tmp = tempfile::Builder::new().prefix("ecad-no-id-names-").tempdir().unwrap();
     let dir = tmp.path().to_path_buf();
-    use ecad_app::reports::panel::Tab;
+    use ecad_app::shell::ListsView;
     use ecad_app::shell::tool_strip::GROUPS;
     let path = demo_file(&dir);
     let mut h = harness_with(None);
@@ -103,18 +103,16 @@ fn no_accessible_name_on_the_demo_looks_like_an_id() {
     h.run_steps(3);
     seen.push(("New page", ids_on_screen(&h)));
     h.state_mut().dialogs.new_page = None;
-    for section in Section::ALL.into_iter().chain([Section::Everyday, Section::Developer]) {
+    for section in Section::ALL.into_iter() {
         h.state_mut().open_settings(section);
         h.run_steps(4);
         seen.push(("settings", ids_on_screen(&h)));
     }
     h.state_mut().shell.settings_open = false;
-    h.state_mut().reports_view();
-    h.run_steps(4);
-    for tab in [Tab::Bom, Tab::TerminalBlocks, Tab::Cables, Tab::Wires] {
-        h.state_mut().dialogs.reports.as_mut().unwrap().tab = tab;
-        h.run_steps(4);
-        seen.push(("reports", ids_on_screen(&h)));
+    for list in [ListsView::Reports, ListsView::TerminalBlocks, ListsView::Cables, ListsView::Wires] {
+        h.state_mut().show_list(list);
+        h.run_steps(6);
+        seen.push(("a list", ids_on_screen(&h)));
     }
     h.state_mut().open_title_blocks(None);
     h.run_steps(4);

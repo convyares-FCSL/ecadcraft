@@ -12,6 +12,7 @@
 //!   record.
 //! - [`guard`]: [`Halt`], which catches a panic inside redb (a damaged page can cause one), turns it into an
 //!   error and halts the handle, so nothing more is read through it.
+//! - [`limit`]: which files may be opened while somebody else's command runs, asked by every function of [`disk`].
 //! - [`temporary`]: a private folder in the system's temporary folder, for files handed to another program.
 //! - [`random_u128`]: the operating system's randomness, for new IDs.
 //! - [`backend`]: [`MemoryBackend`], a redb storage backend in memory, shared by its clones, with an injectable
@@ -30,6 +31,7 @@ pub mod dev;
 pub mod disk;
 pub(crate) mod dry_run;
 pub mod guard;
+pub mod limit;
 pub mod temporary;
 pub use backend::MemoryBackend;
 pub use disk::{FileIdentity, LockAttempt, WriterLock};

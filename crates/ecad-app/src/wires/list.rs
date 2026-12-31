@@ -17,6 +17,7 @@ use crate::checks::column::Checked as _;
 use ecad_electrical::checks::About;
 use ecad_electrical::reports::kept::{self, ReportModels, WireColumn};
 use ecad_electrical::styles::wire::WireFrom;
+use ecad_model::Word as _;
 use ecad_model::naming::order::Rank;
 use ecad_model::objects::report::SortLine;
 use ecad_model::objects::wire::WireSize;
@@ -24,7 +25,7 @@ use ecad_text_macros::{en, tr};
 use ecad_widgets::prim::Tone;
 use ecad_widgets::table::{Cell, Changed, Column, ColumnId, Holds, Table, TableEvent, TableSource, Width};
 
-use crate::reports::report::{From, ReportColumns, ReportRows};
+use crate::reports::report::{From, ReportColumns, ReportRows, user_cell, user_columns, user_field};
 use crate::reports::to_page::{Aspect, ListPage, OnScreen, Pages};
 
 /// A copy of the kept rating results (`Checks::rating`), patched by subject: at the
@@ -113,8 +114,14 @@ pub const LENGTH: ColumnId = ColumnId(7);
 pub const PAGE: ColumnId = ColumnId(8);
 pub(crate) const RATING: ColumnId = ColumnId(10);
 pub const POTENTIAL: ColumnId = ColumnId(20);
-/// Group columns, not shown. A page's is its number alone, as a report's heading is.
+/// The columns of [`MORE`]; the list can be grouped by the cable too.
+pub const FROM_DEVICE: ColumnId = ColumnId(11);
+pub const FROM_LOCATION: ColumnId = ColumnId(12);
+pub const TO_DEVICE: ColumnId = ColumnId(13);
+pub const TO_LOCATION: ColumnId = ColumnId(14);
+pub const CORE: ColumnId = ColumnId(15);
 pub const CABLE: ColumnId = ColumnId(21);
+/// A group column, not shown. A page's is its number alone, as a report's heading is.
 pub(crate) const ON_PAGE: ColumnId = ColumnId(22);
 
 /// The grouping switch (Potential, Page, Cable, None).
@@ -207,18 +214,32 @@ const SHOWN: [(ColumnId, Shows, Width, bool); 11] = [
     (PAGE, Shows::Report(WireColumn::Page), Width::Remainder, true),
 ];
 
+/// The columns a list can have besides, off until they are ticked, each with its width.
+const MORE: [(ColumnId, WireColumn, f32); 6] = [
+    (FROM_DEVICE, WireColumn::FromDevice, 110.0),
+    (FROM_LOCATION, WireColumn::FromLocation, 130.0),
+    (TO_DEVICE, WireColumn::ToDevice, 110.0),
+    (TO_LOCATION, WireColumn::ToLocation, 130.0),
+    (CABLE, WireColumn::Cable, 90.0),
+    (CORE, WireColumn::Core, 70.0),
+];
+
 /// The columns that show a field, for its display name (Settings ▸ Checks).
 const FIELDS: [(ColumnId, ecad_model::objects::fields::FieldId); 4] = {
     use ecad_model::objects::fields::FieldId as F;
     [(WIRE, F::WireNumber), (POTENTIAL, F::WirePotential), (COLOUR, F::WireColours), (SIZE, F::WireSize)]
 };
 
-/// The report's columns the tab, its right panel and Potentials read.
-const READ: [WireColumn; 12] = [
+/// The report's columns the tab, its right panel and Potentials read, beside the user fields.
+const READ: [WireColumn; 16] = [
     WireColumn::WireNumber,
     WireColumn::Potential,
     WireColumn::From,
+    WireColumn::FromDevice,
+    WireColumn::FromLocation,
     WireColumn::To,
+    WireColumn::ToDevice,
+    WireColumn::ToLocation,
     WireColumn::Colour,
     WireColumn::CrossSection,
     WireColumn::WireType,
@@ -231,13 +252,15 @@ const READ: [WireColumn; 12] = [
 
 /// The report column that table column `id` shows, if a report has it.
 fn report_column(id: ColumnId) -> Option<WireColumn> {
-    SHOWN.iter().find(|(c, ..)| *c == id).and_then(|(_, shows, ..)| shows.column())
+    if let Some(n) = user_field(id) {
+        return Some(WireColumn::User(n));
+    }
+    let more = || MORE.iter().find(|(c, ..)| *c == id).map(|(_, column, _)| *column);
+    SHOWN.iter().find(|(c, ..)| *c == id).map_or_else(more, |(_, shows, ..)| shows.column())
 }
 
-/// The columns the grouping reads, not shown.
-const HIDDEN: [(ColumnId, Shows); 1] = [(CABLE, Shows::Report(WireColumn::Cable))];
-
-pub fn columns() -> Vec<Column> {
+/// The columns, with the user fields of a wire that have a name in `names`, ticked where they are wanted.
+pub fn columns(names: &crate::reports::report::Names, lists: &crate::reports::report::Lists) -> Vec<Column> {
     let column = |id: ColumnId, shows: Shows, width| match shows {
         Shows::Marked(_) | Shows::Length => Column::set(id.0, shows.title(), width),
         // The one its cell shows can be picked for the other rows picked.
@@ -247,14 +270,19 @@ pub fn columns() -> Vec<Column> {
     };
     let mut cols: Vec<Column> = SHOWN.iter().map(|(id, shows, width, _)| column(*id, *shows, *width).holds(shows.holds())).collect();
     // Before its page.
-    cols.insert(cols.len().saturating_sub(1), crate::checks::column::column());
-    cols
+    let at = cols.len().saturating_sub(1);
+    let own = user_columns(ecad_model::objects::fields::Object::Wire, names, Some(lists));
+    let more = MORE.iter().map(|(id, c, width)| Column::read(id.0, c.header(), Width::Initial(*width)).off_until_ticked());
+    cols.splice(at..at, more.chain(own).chain([crate::checks::column::column()]));
+    crate::reports::report::named_columns(cols, &FIELDS, names)
 }
 
 /// The wire report as a table source.
 #[derive(Debug)]
 pub struct WiresSource {
     cols: Vec<Column>,
+    /// What a user field with a list offers.
+    lists: crate::reports::report::Lists,
     pub rows: ReportRows,
     /// Each row's conductor, and the rating results.
     pub ids: Vec<ecad_model::WireId>,
@@ -290,7 +318,8 @@ impl crate::checks::column::Checked for WiresSource {
 impl Default for WiresSource {
     fn default() -> Self {
         Self {
-            cols: columns(),
+            cols: columns(&Default::default(), &Default::default()),
+            lists: Default::default(),
             rows: ReportRows::default(),
             ids: Vec::new(),
             pages: Vec::new(),
@@ -385,6 +414,7 @@ impl WiresSource {
                 WIRE | POTENTIAL => applies(),
                 WIRE_TYPE | COLOUR | SIZE => applies() && self.taken.get(k).is_some_and(|t| t.core.is_none()),
                 LENGTH => applies() && self.cut.get(k) == Some(&true),
+                _ if user_field(col).is_some() => true,
                 _ => false,
             }
     }
@@ -451,8 +481,10 @@ impl ReportColumns for WiresSource {
         &self.rows
     }
     fn from(&self, col: ColumnId) -> From {
-        let shows = SHOWN.iter().map(|(id, shows, ..)| (*id, *shows)).chain(HIDDEN).find(|(id, _)| *id == col);
-        shows.map_or(From::Derived, |(_, shows)| shows.from())
+        match MORE.iter().find(|(id, ..)| *id == col) {
+            Some((_, c, _)) => From::Header(c.header()),
+            None => SHOWN.iter().find(|(id, ..)| *id == col).map_or(From::Derived, |(_, shows, ..)| shows.from()),
+        }
     }
     fn derived(&self, k: usize, col: ColumnId) -> Cell {
         if matches!(col, WIRE_TYPE | SIZE) && self.core(k).is_some() {
@@ -503,7 +535,7 @@ impl ReportColumns for WiresSource {
                 }
             }
             crate::checks::column::CHECKS => self.checks_cell(k),
-            _ => Cell::Empty,
+            _ => user_cell(col, self.writable, |n| self.rows.text(k, WireColumn::User(n).header())).unwrap_or(Cell::Empty),
         }
     }
 }
@@ -536,6 +568,9 @@ impl TableSource for WiresSource {
     }
     fn picks(&self, k: usize, col: ColumnId) -> ecad_widgets::pick::PickList {
         use crate::settings::potentials as p;
+        if user_field(col).is_some() {
+            return crate::reports::report::user_picks(&self.lists, ecad_model::objects::fields::Object::Wire, col);
+        }
         let Some(t) = self.taken.get(k) else { return Default::default() };
         if col == POTENTIAL {
             use ecad_widgets::pick::{PickItem, PickList};
@@ -554,6 +589,12 @@ impl TableSource for WiresSource {
         };
         // What it has by hand; one its potential brings is the blank choice.
         self.offers.of_wire(col, of.as_deref(), size, own)
+    }
+    fn chips(&self) -> &[&'static str] {
+        crate::reports::report::MARKED
+    }
+    fn chip(&self, k: usize, _: usize) -> bool {
+        self.rows.is_marked(k)
     }
     fn own_words(&self) -> bool {
         true
@@ -645,10 +686,12 @@ impl WiresView {
             return;
         }
         self.seen = Some(key);
-        self.source.rows.take(o.wire_table_of(&READ));
+        let own = ecad_model::UserFieldNo::ALL.iter().map(|n| WireColumn::User(*n));
+        self.source.rows.take(o.wire_table_of(&READ.into_iter().chain(own).collect::<Vec<_>>()));
         // The wires in number order, sorted once.
         let wires = o.wires();
-        self.source.cols = crate::reports::report::named_columns(columns(), &FIELDS, o.field_names());
+        self.source.lists = crate::reports::report::lists(doc);
+        self.source.cols = columns(o.field_names(), &self.source.lists);
         self.gos = wires.iter().map(|w| w.go).collect();
         // The rows are in number order, so a new number moves them: the same wires stay selected.
         let was = std::mem::replace(&mut self.source.ids, wires.iter().map(|w| w.conductor).collect());
@@ -701,10 +744,11 @@ impl WiresView {
             .view
             .sort()
             .and_then(|(col, dir)| Some(SortLine { field: report_column(col)?, descending: dir == ecad_widgets::table::Dir::Desc }));
-        // Every column shown is no choice: the page then has the wire list's own.
+        // The columns the list opens with are no choice: the page then has the wire list's own.
         let shown = self.table.columns_shown(&self.source);
         let hides = SHOWN.iter().any(|(id, shows, ..)| shows.column().is_some() && !shown.contains(id));
-        let columns: Vec<WireColumn> = if hides { shown.iter().filter_map(|id| report_column(*id)).collect() } else { Vec::new() };
+        let more = MORE.iter().any(|(id, ..)| shown.contains(id));
+        let columns: Vec<WireColumn> = if hides || more { shown.iter().filter_map(|id| report_column(*id)).collect() } else { Vec::new() };
         OnScreen {
             search: self.table.query.trim().to_string(),
             filter: Vec::new(),

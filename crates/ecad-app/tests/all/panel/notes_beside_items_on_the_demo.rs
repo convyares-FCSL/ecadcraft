@@ -1,7 +1,7 @@
 //! Panel page notes and bands as a printed pack lays them out, on the demo project's +CP1: a note goes beside its item
 //! in the nearest margin with a leader that crosses no device, a band of two rails prints the trunking runs beside it
 //! whole, a trunking run's note prints on every page that shows a run of its size, and a trunking run's size label keeps
-//! clear of text drafted over it. (See `docs/user/panel-layout.md`, "Views".) The tests check where things lie relative
+//! clear of text drafted over it. (See `docs/user/panel-layout.md`, "Notes".) The tests check where things lie relative
 //! to each other, never the layout's numbers.
 
 use crate::canvas::mouse::{doc, harness_with};

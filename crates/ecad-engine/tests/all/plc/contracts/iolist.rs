@@ -120,3 +120,51 @@ fn renaming_a_target_shows_on_its_slots_rows() {
     assert!(r[0]["targets"].as_array().unwrap().iter().any(|t| t["device"] == "-P99"), "{}", r[0]);
     assert!(prop(&mut h, di, "plc.node").is_some());
 }
+
+/// What an edit of each cell of a row writes: one `plcchannel` line for that channel, or none where nothing changes or the
+/// cell does not take it.
+#[test]
+fn an_edit_of_a_cell_writes_the_line_of_its_channel() {
+    use ecad_electrical::plc::iolist::{self, FREE, Field, Row};
+    let F { mut h, .. } = fixture(4546);
+    let doc = h.doc();
+    let rows: Vec<Row> = h.p(|p| {
+        let plc = &p.reports().plc;
+        iolist::slots_in_order(plc).into_iter().flat_map(|s| iolist::rows_of(&doc, plc, s)).collect()
+    });
+    let of = |tag: &str| rows.iter().find(|r| r.slot_tag.ends_with(tag)).cloned().unwrap_or_else(|| panic!("{tag}"));
+    let (di, ai, dq) = (of("S01"), of("S02"), of("S03"));
+    let wrote = |r: &Row, field: Field, value: &str| -> Option<Value> {
+        let line = r.edit_line(field, value)?;
+        let mut given: Value = serde_json::from_str(line.strip_prefix("plcchannel ").unwrap_or_else(|| panic!("{line}"))).unwrap();
+        let given = given.as_object_mut().unwrap();
+        assert_eq!((given.remove("slot"), given.remove("channel")), (Some(json!(r.slot.hex())), Some(json!(r.channel))), "{line}");
+        Some(Value::Object(given.clone()))
+    };
+    for (row, field, value, written) in [
+        (&di, Field::Text, " Pump runs ", Some(json!({"text": "Pump runs"}))),
+        (&di, Field::Text, "", Some(json!({"text": null}))),
+        (&di, Field::Variable, "xPump", Some(json!({"plc_variable": "xPump"}))),
+        (&di, Field::Variable, FREE, None),
+        (&di, Field::Variable, "", None),
+        (&di, Field::Safe, "on", None),
+        (&dq, Field::Safe, "on", Some(json!({"safe": "on"}))),
+        (&di, Field::Address, "I4.0*", Some(json!({"address": "I4.0"}))),
+        (&di, Field::Kind, "AI", Some(json!({"kind": "AI"}))),
+        (&ai, Field::Signal, "pt100", Some(json!({"signal": "pt100"}))),
+        (&ai, Field::Min, "0", Some(json!({"min": "0"}))),
+        (&ai, Field::Max, "10", Some(json!({"max": "10"}))),
+        (&ai, Field::Max, "0..10 bar", Some(json!({"range": "0..10 bar"}))),
+        (&ai, Field::Unit, "bar", Some(json!({"unit": "bar"}))),
+        (&ai, Field::Unit, "", None),
+        (&di, Field::Safety, "safety", Some(json!({"safety": "safety"}))),
+        (&di, Field::NotUsed, "yes", Some(json!({"not_used": true}))),
+        (&di, Field::NotUsed, "perhaps", None),
+        (&di, Field::Pins, "7", Some(json!({"pins": {"in": "7"}}))),
+        (&ai, Field::Pins, "no pairs", None),
+    ] {
+        assert_eq!(wrote(row, field, value), written, "{field:?} {value:?}");
+    }
+    let own = Row { safe: Some("on".into()), ..dq.clone() };
+    assert_eq!(wrote(&own, Field::Safe, &ecad_electrical::plc::signals::safe_words("on")), None, "its own typed again");
+}

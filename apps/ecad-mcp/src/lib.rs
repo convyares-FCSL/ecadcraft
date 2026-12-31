@@ -13,6 +13,8 @@
 //!   `Author::Agent(<client name>)`, from the client's `initialize` (or `--agent`);
 //! - **the ECAD read tools** (`ecad_project`, `ecad_history`, `ecad_inspect`, `describe_command`) and **`save`**
 //!   (only with `--write`; save-as, open, new and close stay with the person);
+//! - **folders** ([`ecad_engine::agent::folders`]): the two folders the server is started with, and the ones the person set in the window.
+//!   Every call runs within both, so the narrower counts;
 //! - **caps**: request size ([`MAX_REQUEST_BYTES`]), batch length ([`MAX_BATCH`]) and
 //!   transactions per call (`MAX_TRANSACTIONS_PER_CALL`).
 //!
@@ -49,7 +51,11 @@ use craft_mcp_server::{Contents, Info, Server, Tools};
 use ecad_canvas::Session;
 use ecad_canvas::file_access::AutomationRoots;
 use ecad_engine::agent::control::Seen;
-use ecad_engine::agent::{ErrorKind, MAX_BATCH, MAX_REQUEST_BYTES, Refused, UNNAMED_AGENT, agent_name, drawing, gate, not_offered, tools};
+use ecad_engine::agent::folders::{self, Folders};
+use ecad_engine::agent::{
+    ErrorKind, MAX_BATCH, MAX_REQUEST_BYTES, Refused, UNNAMED_AGENT, access, agent_name, drawing, gate, lately, not_offered, tools,
+};
+use ecad_engine::cables::views::Settings;
 use ecad_engine::underlay::exchange_folder::Folder;
 use ecad_engine::{Persistence, Project, ProjectError, ProjectHandle};
 use ecad_model::Author;
@@ -109,7 +115,14 @@ pub(crate) struct State {
     exchange: Option<Folder>,
     /// The folders this server may read and write files in; none: a command that names a file is refused.
     roots: Option<Arc<AutomationRoots>>,
+    /// The person's settings folder, which holds the folders they let an agent use; none: nobody set any.
+    settings: Option<Settings>,
+    /// This server's row in the list of what agents did lately, for its headless project, and when it was last written.
+    visit: Option<(lately::Visit, Option<Instant>)>,
 }
+
+/// The shortest time between two writes of the row of what this agent did lately.
+const ROW_EVERY: Duration = Duration::from_secs(10);
 
 /// The session of a headless project: this server's agent is the only one there.
 const HEADLESS: &str = "headless";
@@ -120,6 +133,47 @@ fn no_local() -> Refused {
 }
 
 impl State {
+    /// The folders the person lets an agent use, as they are now, on this computer and, bridged, as the window last said. A window that
+    /// said nothing readable of them lets it use none.
+    fn folders(&self) -> Vec<Folders> {
+        let set = self.settings.as_ref().map(|s| access::load(s).folders);
+        let bridged = self.link.as_ref().filter(|l| l.mode == bridge::Mode::Bridged).and_then(|l| l.hello.as_ref());
+        let window = bridged.map(|h| h.get("folders").and_then(Folders::from_json).unwrap_or_else(Folders::nothing));
+        set.into_iter().chain(window).collect()
+    }
+
+    /// Run `f` on the headless session and project, within the folders.
+    fn within<T>(&mut self, f: impl FnOnce(&mut Session, &ProjectHandle) -> T) -> Result<T, Refused> {
+        let (set, roots) = (self.folders(), self.roots.clone());
+        let l = self.local()?;
+        let project = l.project.clone();
+        folders::within(&set.iter().collect::<Vec<_>>(), roots.as_ref(), &mut l.session, Some(&project), |s| f(s, &project))
+    }
+
+    /// The headless project was just used, and `changes` more changes were made to it.
+    fn visited(&mut self, changes: usize) {
+        let Some(l) = self.local.as_mut().filter(|_| self.settings.is_some()) else { return };
+        let Ok(project) = l.project.read(&mut l.session, |p, _| p.name.clone()) else { return };
+        let now = ecad_engine::project::now_ms().unwrap_or(0);
+        let (row, _) = self.visit.get_or_insert_with(|| {
+            (lately::Visit { agent: self.agent.clone(), project: String::new(), changes: 0, began_ms: now, last_ms: now }, None)
+        });
+        (row.agent, row.project, row.last_ms) = (self.agent.clone(), project, now);
+        row.changes += changes;
+        self.note_visit(changes > 0 && row_due(self.visit.as_ref()));
+    }
+
+    /// Write the row of what this agent did, when it is `due` or was never written.
+    fn note_visit(&mut self, due: bool) {
+        let (Some(settings), Some((row, written))) = (&self.settings, self.visit.as_mut()) else { return };
+        if due || written.is_none() {
+            *written = Some(Instant::now());
+            if let Err(e) = lately::note(settings, row.clone()) {
+                eprintln!("ecad-mcp: the list of what agents did lately could not be written: {e}");
+            }
+        }
+    }
+
     /// The headless session and project, opened on first use.
     fn local(&mut self) -> Result<&mut Local, Refused> {
         if self.local.is_none() {
@@ -210,14 +264,17 @@ impl State {
         let write = self.write;
         let mut used = self.line_transactions;
         let name = self.agent.clone();
-        let l = self.local()?;
         let mut call = gate::Call { session: HEADLESS, name: &name, write, refusal: None, line_transactions: &mut used, owned: None };
-        let r = gate::execute(&mut l.session, &l.project, &mut call, p);
-        if used > self.line_transactions {
+        let r = self.within(|s, project| gate::execute(s, project, &mut call, p));
+        let changes = used.saturating_sub(self.line_transactions);
+        if changes > 0 {
             self.stick_headless();
         }
         self.line_transactions = used;
-        r.map_err(Refused::from)
+        if r.is_ok() {
+            self.visited(changes);
+        }
+        r?.map_err(Refused::from)
     }
 
     /// A command (`engine.execute`, through the gate) or a read of the drawing, headless or bridged.
@@ -230,7 +287,9 @@ impl State {
         if method == "engine.execute" {
             return self.execute_local(&p);
         }
-        drawing::read(&mut self.local()?.session, method, &p).map_err(Refused::from)
+        let r = self.within(|s, _| drawing::read(s, method, &p))?;
+        self.visited(0);
+        r.map_err(Refused::from)
     }
 
     /// A drawing tool ([`drawing::TOOLS`]), headless or bridged. `Err` is a protocol error (its arguments); a failing
@@ -318,13 +377,13 @@ impl State {
         }
         let (write, agent) = (self.write, self.agent.clone());
         let mut used = self.line_transactions;
-        let l = match self.local() {
-            Ok(l) => l,
+        let call = gate::Call { session: HEADLESS, name: &agent, write, refusal: None, line_transactions: &mut used, owned: None };
+        let r = self.within(|session, project| tools::call(&mut tools::Host { session, project, call, agent: &agent }, name, args));
+        let r = match r {
+            Ok(r) => r,
             Err(e) => return Ok(tools::err_text(&e)),
         };
-        let call = gate::Call { session: HEADLESS, name: &agent, write, refusal: None, line_transactions: &mut used, owned: None };
-        let mut host = tools::Host { session: &mut l.session, project: &l.project, call, agent: &agent };
-        let r = tools::call(&mut host, name, args);
+        self.visited(0);
         if name == "save" && r.as_ref().is_ok_and(|v| v.get("isError").is_none()) {
             self.stick_headless();
         }
@@ -433,8 +492,14 @@ fn install() -> Result<(), Refused> {
 }
 
 /// This user's settings folder, from this process's environment.
-fn user_settings() -> ecad_engine::cables::views::Settings {
-    ecad_engine::cables::views::Settings::for_user(|k| std::env::var_os(k))
+#[must_use]
+pub fn user_settings() -> Settings {
+    Settings::for_user(|k| std::env::var_os(k))
+}
+
+/// Whether the row of what this agent did may be written again.
+fn row_due(visit: Option<&(lately::Visit, Option<Instant>)>) -> bool {
+    visit.is_some_and(|(_, written)| written.is_none_or(|w| w.elapsed() >= ROW_EVERY))
 }
 
 /// Open the project file at `path` headless; also what opening found, in words.
@@ -513,6 +578,8 @@ impl EcadMcp {
             link,
             exchange: None,
             roots: None,
+            settings: None,
+            visit: None,
         }));
         let live = state.try_borrow().is_ok_and(|s| s.link.is_some());
         let info = Info {
@@ -617,6 +684,16 @@ impl EcadMcp {
         Ok(())
     }
 
+    /// Hold the agent to the folders the person set in the window, read from `settings` at every call, and keep there what it did
+    /// lately. The program sets it; an agent never names either.
+    ///
+    /// # Errors
+    /// The session is busy.
+    pub fn use_settings(&mut self, settings: Settings) -> Result<(), String> {
+        self.state_mut()?.settings = Some(settings);
+        Ok(())
+    }
+
     /// Whether writes are on (`--write` and a writable project; bridged: the window's answer).
     pub fn writes(&mut self) -> bool {
         self.state_mut().is_ok_and(|mut s| s.writes())
@@ -645,6 +722,7 @@ impl EcadMcp {
     /// The file could not take the changes, in words that say where they are.
     pub(crate) fn leave(&mut self) -> Result<(), String> {
         let mut s = self.state_mut()?;
+        s.note_visit(true);
         let written = match s.local.as_mut() {
             Some(l) => l.project.write_rest(&mut l.session).map_err(|e| l.project.left_with(&mut l.session, &e)),
             None => Ok(()),

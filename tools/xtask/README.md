@@ -9,9 +9,22 @@ never shipped.
 
 A command works on the checkout cargo runs it from, else on the one around the current folder, and names that folder first.
 
+## What it is not
+- **Not part of the program.** Nothing here runs on a user's computer.
+- **Not a judge of the code.** `layers` finds what can be read off the source: who uses whom, a colour written by hand, a README without its sections.
+  Whether a rule is in the right place a person has to see.
+- **Not a build system.** It calls `cargo`, and keeps no state of its own.
+
+## How it works together
+**`cargo xtask layers`** asks `cargo metadata` for the crates and who uses whom, then hands it to one guard after the other. Each reads the sources it
+is about and gives back sentences: the file and line, and what to do instead. All of them are printed, not just the first, and the command fails if
+there is one. What each guard prevents is in [Guards](../../docs/developer/guards.md).
+
+**`cargo xtask test-changed`** asks git which files changed since the last push, finds the crates they are in and runs the fast tests of those.
+
 ## Contents
 - `layers`: the crate-map rules, one module per family: `src/layers.rs` (layers, no OS in Core or the app, `anyhow`,
-  `tokio` and `rayon`, dev tools apart), `src/ui_style.rs` (UI components and tokens), `src/ui_text.rs` (on-screen
+  `tokio` and `rayon`, dev tools apart), `src/electrical_layers.rs` (the layers of files inside `ecad-electrical`), `src/ui_style.rs` (UI components and tokens), `src/ui_text.rs` (on-screen
   text through the lookup), `src/drawn_text.rs`,
   `src/errors.rs` (typed errors), `src/test_paths.rs` (tests filed by feature), `src/readme.rs` (a README per crate whose Contents names real files), and
   the `src/*_guards.rs` modules (typed model, views, engine rules, starters, no `unsafe` in the repository but in the
@@ -31,7 +44,7 @@ A command works on the checkout cargo runs it from, else on the one around the c
 
 ## Must not depend on
 Dev may use any crate, but nothing may use it. It holds no product logic: it reads `cargo
-metadata` and runs `cargo`. `anyhow` is allowed here.
+metadata` and runs `cargo`. It may use `anyhow`; nothing does at present.
 
 ## Key types
 There are none to start from; the entry point is `main` in `src/main.rs`. Each rule family's tables

@@ -1,8 +1,8 @@
 //! The cards of a trial at the right, in place of those about what is selected: **Operate**, what a person works from any page,
 //! **Watch**, what they look at, the test ([`super::steps`]) and what is wrong ([`super::check`]).
 
-use ecad_engine::simulation::things::{Control, Reading};
-use ecad_simulation::model::Thing;
+use ecad_engine::simulation::things::{Control, Positions, Reading};
+use ecad_simulation::model::{Part, Thing};
 use ecad_simulation::run::{Act, State};
 use ecad_simulation::signals::Span;
 use ecad_text_macros::tr;
@@ -51,8 +51,8 @@ enum Did {
     Typed(Thing, f64),
     /// What a click on it on the page does.
     Click(Thing),
-    /// Held as long as the button of the mouse is, or only tapped.
-    Hold(Thing, bool),
+    /// Done and held as long as the button of the mouse is, or only for a moment.
+    Hold(Part, Act, bool),
     Remove(List, usize),
     /// The row at one place goes to another.
     Move(List, usize, usize),
@@ -156,11 +156,9 @@ impl App {
                 self.read_simulation();
             }
             Some(Did::Click(thing)) => self.click_simulated(thing),
-            Some(Did::Hold(thing, tap)) => {
-                if let Thing::Part(part) = thing {
-                    self.simulate_hold(thing, Act::Press(part), Act::LetGo(part), tap);
-                    self.read_simulation();
-                }
+            Some(Did::Hold(part, act, tap)) => {
+                self.simulate_hold(Thing::Part(part), act, Act::LetGo(part), tap);
+                self.read_simulation();
             }
             Some(Did::Remove(list, i)) => {
                 if let Some(thing) = self.simulation.lists.of(list).get(i).map(|r| r.thing) {
@@ -202,10 +200,13 @@ impl App {
         }
         let mut drawn: Vec<Rect> = Vec::new();
         let mut dragged = self.simulation.panel.dragged;
-        let now = self.trial(|_, t| rows.iter().map(|r| (t.control(r.thing), t.reading(r.thing), t.is_worked_by_plc(r.thing))).collect::<Vec<_>>());
+        let now = self.trial(|p, t| {
+            let of = |r: &Row| ((t.control(r.thing), p.trial_positions(t, r.thing)), t.reading(r.thing), t.is_worked_by_plc(r.thing));
+            rows.iter().map(of).collect::<Vec<_>>()
+        });
         // While nothing runs a row is its name alone.
-        let now = now.unwrap_or_else(|| vec![(None, None, false); rows.len()]);
-        for (i, (row, (control, reading, is_plcs))) in rows.iter().zip(now).enumerate() {
+        let now = now.unwrap_or_else(|| vec![((None, None), None, false); rows.len()]);
+        for (i, (row, ((control, positions), reading, is_plcs))) in rows.iter().zip(now).enumerate() {
             let held = self.is_held(row.thing);
             let top = ui.cursor().min;
             if let (List::Operate, Some(Control::Value { at, takes }), false) = (list, &control, is_plcs) {
@@ -228,7 +229,7 @@ impl App {
                     ui.add_enabled_ui(list == List::Watch, |ui| reading.as_ref().map(|reading| shows(ui, reading)));
                     None
                 }
-                (List::Operate, Some(control)) => works(ui, row, control, held),
+                (List::Operate, Some(control)) => works(ui, row, control, positions, held),
                 (List::Operate, None) => None,
                 (List::Watch, _) => {
                     if let Some(reading) = &reading {
@@ -446,7 +447,7 @@ fn line_of(ui: &mut egui::Ui, salt: &str, row: &Row, below: f32, add: impl FnOnc
 }
 
 /// What works a thing.
-fn works(ui: &mut egui::Ui, row: &Row, control: Control, held: bool) -> Option<Did> {
+fn works(ui: &mut egui::Ui, row: &Row, control: Control, positions: Option<Positions>, held: bool) -> Option<Did> {
     let toggle = |ui: &mut egui::Ui, on: bool| {
         let mut set = on;
         Toggle::new(&mut set, &row.name).show(ui).changed().then_some(set)
@@ -470,24 +471,33 @@ fn works(ui: &mut egui::Ui, row: &Row, control: Control, held: bool) -> Option<D
             }
             did
         }
-        (Control::Hold { held: is_down }, thing) => {
+        (Control::Hold { held: is_down }, Thing::Part(part)) => {
             let kind = if is_down { Kind::Primary } else { Kind::Secondary };
             let button: Response = ui.add(Button::new(tr!("simulation.offer.press")).kind(kind).small()).on_hover_text(tr!("simulation.press_how"));
             if button.is_pointer_button_down_on() {
-                return (!held && !is_down).then_some(Did::Hold(thing, false));
+                return (!held && !is_down).then_some(Did::Hold(part, Act::Press(part), false));
             }
             // With the keyboard, or a click shorter than a frame.
-            (button.clicked() && !held).then_some(Did::Hold(thing, true))
+            (button.clicked() && !held).then_some(Did::Hold(part, Act::Press(part), true))
         }
-        (Control::Turn { at, positions }, Thing::Part(part)) => {
-            let names: Vec<String> = (0..positions).map(|p| p.to_string()).collect();
-            let items: Vec<&str> = names.iter().map(String::as_str).collect();
+        (Control::Turn { at, .. }, Thing::Part(part)) => {
+            let of = positions?;
+            let names: Vec<String> = (0..of.count).map(|p| of.called(p)).collect();
+            let hovers: Vec<String> = (0..of.count).map(|p| words::goes_back(&of, p)).collect();
+            let icons: Vec<Option<Icon>> = (0..of.count).map(|p| of.springs.back_from(p).map(|_| Icon::Undo)).collect();
+            let [items, hovers] = [&names, &hovers].map(|all| all.iter().map(String::as_str).collect::<Vec<_>>());
             let mut set = at as usize;
-            Segmented::new(&mut set, &items).name(&row.name).show(ui);
-            let position = u32::try_from(set).unwrap_or(at);
-            (position != at).then_some(Did::Act(Act::Turn { device: part, position }))
+            let shown = Segmented::new(&mut set, &items).name(&row.name).icons(&icons).hover_texts(&hovers).show(ui);
+            let hold = |position: u32, tap: bool| Did::Hold(part, Act::Turn { device: part, position }, tap);
+            let springs = |position: &u32| of.springs.back_from(*position).is_some();
+            if let Some(position) = shown.pressed.and_then(|p| u32::try_from(p).ok()).filter(springs) {
+                return (!held && position != at).then(|| hold(position, false));
+            }
+            let position = u32::try_from(set).ok().filter(|p| *p != at)?;
+            // With the keyboard, or a click shorter than a frame.
+            if springs(&position) { (!held).then(|| hold(position, true)) } else { Some(Did::Act(Act::Turn { device: part, position })) }
         }
-        (Control::Breaker { .. } | Control::Turn { .. } | Control::Value { .. }, _) => None,
+        (Control::Hold { .. } | Control::Breaker { .. } | Control::Turn { .. } | Control::Value { .. }, _) => None,
     }
 }
 

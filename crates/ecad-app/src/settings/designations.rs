@@ -1,4 +1,4 @@
-//! The project's locations and functions with their counts, as Devices ▸ Structure and Settings ▸ Project info
+//! The project's locations and functions with their counts, as Devices ▸ Structure and Settings ▸ Project
 //! read them.
 //!
 //! # Update map

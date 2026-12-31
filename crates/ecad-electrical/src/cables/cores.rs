@@ -8,7 +8,7 @@
 use std::collections::BTreeSet;
 
 use ecad_model::objects::styles::cable::{CoreOffer, Earth};
-use ecad_model::{CableId, Core, CoreLabel, Document};
+use ecad_model::{Core, CoreLabel};
 
 /// The `setprop` key of a cable's core offer.
 pub(crate) const CORES_KEY: &str = "cores";
@@ -17,8 +17,11 @@ pub const MAX_CORES: usize = 100;
 /// The green-yellow core of an IEC `G` cable.
 pub const GNYE: &str = ecad_model::objects::styles::cable::EARTH_LABEL;
 use crate::CmdError;
-use crate::cables::by_size::{self, BySize, Typed};
+use crate::cables::typed_sizes::{BySize, Typed, offer_of_part, read_part};
 use crate::checks::Sentence;
+
+pub(crate) use crate::cables::type_cores::as_shown;
+pub use crate::cables::type_cores::{cable_cores, next_free_label};
 
 fn no_core_list(text: &str) -> Sentence {
     let shown: String = text.chars().take(24).collect();
@@ -62,8 +65,9 @@ fn parts_of(text: &str) -> Result<Option<BySize>, Sentence> {
     match BySize::read(text) {
         Some(by) => by.map(Some),
         None if text.contains(',') || !text.contains(|c: char| c.is_ascii_digit()) => Ok(None),
-        None => Err(Sentence::new("\"{typed}\" does not read. Write each size with its cores: 4G2.5+2x1.5, 2x2x0.5+3x1.5.")
-            .with("typed", crate::cables::clip(text))),
+        None => {
+            Err(Sentence::new("\"{typed}\" does not read. Write each size with its cores: 4G2.5+2x1.5, 2x2x0.5+3x1.5.").with("typed", clip(text)))
+        }
     }
 }
 
@@ -261,7 +265,7 @@ pub fn parse_core_offer(text: &str) -> Result<CoreOffer, CmdError> {
 /// What [`parse_cable_cores`] reads.
 fn read_cores(text: &str) -> Result<(CoreOffer, Option<Typed>), Sentence> {
     let t = text.trim();
-    if t.chars().count() > MAX_CORES * (crate::cables::words::MAX_CORE_CHARS + 1) {
+    if t.chars().count() > MAX_CORES * (MAX_CORE_CHARS + 1) {
         return Err(too_many());
     }
     if let Some(by) = parts_of(text)? {
@@ -308,14 +312,14 @@ fn one_offer(text: &str) -> Result<CoreOffer, Sentence> {
         return Ok(CoreOffer::Counted { n, earth, size: None });
     }
     if !t.contains(',') && t.chars().any(|c| c.is_ascii_digit()) {
-        return by_size::read_part(t).map(by_size::offer_of_part).or_else(|| type_offer(t)).ok_or_else(|| no_core_list(text));
+        return read_part(t).map(offer_of_part).or_else(|| type_offer(t)).ok_or_else(|| no_core_list(text));
     }
     let mut out: Vec<CoreLabel> = Vec::new();
     for label in t.split(',').map(str::trim) {
-        let most = crate::cables::words::MAX_CORE_CHARS;
+        let most = MAX_CORE_CHARS;
         if label.chars().count() > most {
             let said = Sentence::new("\"{label}\" is too long: the name of a core has at most {n} characters.");
-            return Err(said.with("label", crate::cables::clip(label)).with("n", most));
+            return Err(said.with("label", clip(label)).with("n", most));
         }
         if out.iter().any(|x| x.as_str().eq_ignore_ascii_case(label)) {
             return Err(Sentence::new("The core list names {label} twice. Write each core once.").with("label", label));
@@ -475,32 +479,19 @@ pub fn count_cores(offer: Option<(Vec<String>, OfferSource, String)>, members: &
     CoreCount { offer: Some(offer), source: Some(source), offer_text: Some(text), matched, spare, free, over, twice, drains }
 }
 
-/// A cable's core count on `doc`.
-pub fn cable_cores(doc: &Document, k: CableId) -> Option<CoreCount> {
-    let cab = doc.cables().get(&k)?;
-    Some(as_shown(doc, cab, count_cores(crate::styles::cable::offer(doc, k), &cab.cores)))
-}
-
-/// `count` with its offer in the words the cable's box **Cores** has.
-pub(crate) fn as_shown(doc: &Document, cab: &ecad_model::Cable, count: CoreCount) -> CoreCount {
-    CoreCount { offer_text: crate::cables::by_size::shown(doc, cab).map(|(text, _)| text), ..count }
-}
-
-/// The label `cablecore` gives a member whose label another member has (the `core-twice` fix):
-/// the first free core, else (no offer, or none free) the next number after the highest
-/// numeric label.
-pub fn next_free_label(doc: &Document, k: CableId) -> Option<String> {
-    let cab = doc.cables().get(&k)?;
-    let count = count_cores(crate::styles::cable::offer(doc, k), &cab.cores);
-    if let Some(c) = count.next_free() {
-        return Some(c);
-    }
-    let high = cab.cores.iter().filter_map(|m| m.label_str()?.trim().parse::<u64>().ok()).filter(|n| *n < 1_000_000).max().unwrap_or(0);
-    Some((high + 1).to_string())
-}
-
 /// Core offer `o` as [`parse_core_offer`] reads it back exactly: its record (`{"listed":["2"]}`), so a list of one core
 /// that would read as a count stays a list.
 pub fn offer_record(o: &CoreOffer) -> String {
     serde_json::to_string(o).unwrap_or_else(|_| o.to_string())
 }
+
+/// Most characters of a value a refusal echoes: longer text ends with `…`.
+pub(crate) const MAX_ECHO: usize = 40;
+
+/// `t` cut to [`MAX_ECHO`] characters, with `…` when cut, and no hidden characters.
+pub fn clip(t: &str) -> String {
+    ecad_model::naming::text::clip(t, MAX_ECHO)
+}
+
+/// Longest core label accepted (Unicode scalar values, after trimming).
+pub const MAX_CORE_CHARS: usize = 32;

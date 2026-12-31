@@ -16,7 +16,7 @@ use super::grey::{Tried, safe_starter};
 use super::reader::Board;
 
 /// Stores each kind of `setup` with the symbol it is for.
-fn store(doc: &mut Document, setup: &str) {
+pub(super) fn store(doc: &mut Document, setup: &str) {
     for form in Setup::from_json(setup).unwrap().kinds {
         let (id, d) = doc.definitions().iter().find(|(_, d)| form.of.name().eq_ignore_ascii_case(d.name.as_str())).unwrap();
         let (id, stored) = (*id, form.to_stored(d).unwrap());

@@ -68,7 +68,7 @@ fn the_boms_part_type_column_is_ticked_on_and_filters() {
     run(&mut h, "partline", json!({"device": "-K01", "add": {"manufacturer_part_no": "AB-1NO", "type": "contact_block"}}));
     h.state_mut().panel_action(ecad_app::pages::project_panel::Action::Reports);
     h.run_steps(4);
-    let shown = |h: &H| h.state().dialogs.reports.as_ref().unwrap().shown_table();
+    let shown = |h: &H| h.state().dialogs.reports.as_ref().unwrap().table().clone();
     assert!(!shown(&h).headers.contains(&"Part type"));
     h.get_by_id(panel::COLUMNS).click();
     h.run_steps(3);

@@ -2,7 +2,7 @@
 //! row's right-click menu, and a long group folded again. The guide: docs/user/devices.md, "Find and list devices".
 
 use ecad_app::devices::panel::{Grouping, SEARCH};
-use ecad_app::settings::Section;
+use ecad_app::settings::lines;
 use ecad_app::shell::LeftTab;
 use ecad_app::shell::cards::Card;
 use eframe::egui::Shape;
@@ -10,7 +10,7 @@ use egui_kittest::kittest::{NodeT, Queryable};
 
 use crate::canvas::mouse::{Deltas, shot};
 use crate::common::by_id;
-use crate::pages::project_panel::{doc, head, ok, open_panel, project_settings, shots};
+use crate::pages::project_panel::{doc, head, ok, open_panel, shots};
 use crate::shell::on_the_demo::{H, demo};
 
 /// The demo with the Device browser open, grouped by `by`.
@@ -76,7 +76,9 @@ fn a_letter_s_words_typed_in_settings_head_its_group() {
     let was = k(&h);
     for (typed, head) in [("Contactors and relays", "Group K Contactors and relays: "), ("", was.as_str())] {
         let before = crate::pages::project_panel::head(&mut h);
-        project_settings(&mut h, Section::Tags);
+        let line = lines::LINES.iter().find(|l| l.own == Some(lines::Own::LetterWords)).unwrap();
+        h.state_mut().open_line(line, None);
+        h.run_steps(5);
         let id = "ecad.projectsettings.letter.K";
         h.get(by_id(id)).focus();
         h.run_steps(2);
@@ -87,7 +89,7 @@ fn a_letter_s_words_typed_in_settings_head_its_group() {
             h.get(by_id(id)).type_text(typed);
         }
         h.run_steps(2);
-        h.get_by_label("OK").click();
+        h.key_press(eframe::egui::Key::Tab);
         h.run_steps(6);
         assert_eq!(crate::pages::project_panel::head(&mut h), before + 1, "one step");
         assert!(k(&h).starts_with(head), "{}", k(&h));

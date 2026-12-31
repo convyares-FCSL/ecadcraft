@@ -69,6 +69,9 @@ impl App {
             WIRE_TYPE => line::<Wiretype>(&WiretypeParams { wires: Some(Bounded(wires)), value: Some(value), ..WiretypeParams::default() }),
             COLOUR => line::<Setprop>(&SetpropParams::wires(wires, "colours", value)),
             SIZE => line::<Setprop>(&SetpropParams::wires(wires, "size", value)),
+            _ if let Some(n) = crate::reports::report::user_field(col) => {
+                line::<Setprop>(&SetpropParams::wires(wires, ecad_electrical::user_fields::key(n), value))
+            }
             _ => line::<Setprop>(&SetpropParams::wires(wires, "length", value)),
         };
         match line.map_err(AppError::from) {

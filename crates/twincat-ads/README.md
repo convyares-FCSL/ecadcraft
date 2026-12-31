@@ -22,6 +22,23 @@ stop, reset or load a PLC: those calls are not declared here. A value is written
 Windows, no entry in the registry, or no library. When TwinCAT is installed and its router does not run, `TwinCat::find` succeeds, and both
 `TwinCat::local_net_id` and `TwinCat::connect` give `Fault::NoRouter`.
 
+## What it is not
+- **Not the session.** How often values go to and fro, and starting over, is `ecad-plc-link`'s. The two do not know each other:
+  `apps/ecad-desktop/src/twincat.rs` joins them.
+- **Not who decides what is written.** See above: that is the caller's.
+- **Not a TwinCAT.** It brings no router, no licence and no library of its own.
+
+## How it works together
+**A variable is written.**
+
+1. `TwinCat::find` reads the registry for the folder TwinCAT is in, and loads its library from there.
+2. `TwinCat::connect` opens a `Connection` to one program of one PLC, with a limit on how long an answer may take.
+3. The first time a name is used the PLC is asked for its handle and its size, and the connection keeps both. A value of another size is refused here,
+   before anything is sent.
+4. The value is sent. Many names go together, up to 500 in a request, and each has its own answer.
+5. Every call ends in `dll.rs`, on Windows. On another system `elsewhere.rs` stands in its place, and step 1 has already said that there is no
+   TwinCAT.
+
 ## Why there is `unsafe` code
 A TwinCAT on the same PC can't be reached by plain TCP, which safe Rust could do: its router refuses loopback connections. Its own library gets
 through, and calling such a library is `unsafe` in Rust.

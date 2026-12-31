@@ -567,6 +567,9 @@ pub struct Wire {
     /// Its run length in metres; left out when not given.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub length: Option<m::objects::loose_part::Qty>,
+    /// Its values of a wire's user fields, by number; left out while empty.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub user: m::UserValues,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub display: BTreeMap<String, String>,
 }
@@ -1760,6 +1763,7 @@ impl From<&m::Wire> for Wire {
             protected_by: c.protected_by,
             busbar: c.busbar,
             length: c.length,
+            user: c.user.clone(),
             display: c.display.clone(),
         }
     }
@@ -2256,6 +2260,7 @@ impl From<Wire> for m::Wire {
             protected_by: c.protected_by,
             busbar: c.busbar,
             length: c.length,
+            user: c.user,
             display: c.display,
         }
     }

@@ -88,8 +88,7 @@ pub struct DxfFile {
 }
 
 /// The font file of a face of the sheet font, as a CAD reader looks it up: `Barlow Semi
-/// Condensed` is `BarlowSemiCondensed-Regular.ttf`, `Barlow Semi Condensed Bold` (the face a machine
-/// with the whole family installed draws bold with) `BarlowSemiCondensed-Bold.ttf`. `None` for
+/// Condensed` is `BarlowSemiCondensed-Regular.ttf`, `Barlow Semi Condensed Bold` `BarlowSemiCondensed-Bold.ttf`. `None` for
 /// another family.
 pub(super) fn sheet_font_file(font: &str) -> Option<String> {
     let family = ecad_model::palette::sheet_font::FAMILY;

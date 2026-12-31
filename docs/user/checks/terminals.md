@@ -166,7 +166,7 @@ rule places: 1 end stop`.
 
 **To put it right.** **Place them** in the row.
 
-**Settings.** The four ticks of the rule, in **Settings ▸ Terminals and connectors**.
+**Settings.** The four ticks of the rule, in **Settings ▸ Terminals and connectors ▸ Strips**.
 
 ## Jumper bar crosses a partition
 

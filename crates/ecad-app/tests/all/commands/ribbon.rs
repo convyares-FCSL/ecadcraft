@@ -185,7 +185,7 @@ fn rows(groups: &'static [ribbon::Group]) -> Vec<(&'static str, String, String)>
 fn what_stands_on_each_list() {
     use ecad_app::shell::Tab;
     type Row = (&'static str, &'static str, &'static str);
-    const REPORT: Row = ("Report", "Add to project, Labels", "");
+    const REPORT: Row = ("Report", "Add to project", "");
     const COLUMNS: Row = ("Show", "Columns", "");
     const BOTH: Row = ("Go to", "Its page, On panel", "");
     let want: &[(Workspace, Tab, &[Row])] = &[
@@ -217,7 +217,6 @@ fn what_stands_on_each_list() {
                 ("Accessory", "Add, Delete", ""),
                 ("Show", "Group, Columns", ""),
                 ("Data", "Export", ""),
-                ("Report", "Labels", ""),
             ],
         ),
         (Workspace::Terminals, Tab::TerminalList, &[BOTH, COLUMNS, ("Data", "Export", ""), REPORT]),
@@ -301,7 +300,7 @@ fn a_list_on_a_page_differs_in_update_page_alone() {
         (Workspace::Plc, Tab::IoList, ribbon::IO_LIST_ON_PAGE),
     ] {
         let mut want = rows(ribbon::groups(w, tab, PageType::Schematic));
-        want.last_mut().unwrap().1 = "Update page, Labels".into();
+        want.last_mut().unwrap().1 = "Update page".into();
         assert_eq!(rows(on_page), want, "{w:?} {tab:?}");
     }
 }
@@ -317,7 +316,7 @@ fn the_fixed_row_of_a_panel_layout() {
     let (row, panel) = of("Modify");
     assert_eq!(row, "Move, Copy, Array on panel, Rotate");
     assert!(panel.starts_with("Mirror X, Mirror Y, Edit, Close up") && !panel.contains("Tidy wires"), "{panel}");
-    assert_eq!(of("This panel"), ("Drawing from 3D, Other views", "In Panels, Delete enclosure"));
+    assert_eq!(of("This panel"), ("Drawing from 3D, Other views", "New page, In Panels, Delete enclosure"));
 }
 
 /// No tab offers Split: nothing in the half it opened could close it.

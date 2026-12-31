@@ -1,4 +1,6 @@
-## Simulation
+## Checks, power and simulation
+
+### Simulation
 
 - **Check** says when one name stands behind two breakers of one supply, with both places: with one of them off everything on that name stays live through the other.
 - **Check** says when an arrow behind a breaker leads to nothing and the terminals ahead of it were taken for where the supply comes in: it could be a feeder that goes out there.

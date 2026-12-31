@@ -115,3 +115,27 @@ fn an_agent_updates_a_panel_by_question_in_one_transaction_and_never_names_a_fil
         r.refused("execute", json!({"command": command, "params": at}));
     }
 }
+
+/// A command that finds its file itself is held to the folders the person set, like one that names a file.
+#[test]
+fn a_drawing_from_3d_outside_the_folders_of_an_agent_is_not_read() {
+    use ecad_engine::agent::{access, folders::Folders};
+    use ecad_engine::cables::views::Settings;
+    let (dir, elsewhere) = (TempDir::new("3d mine"), TempDir::new("3d elsewhere"));
+    let settings = Settings::at(dir.path().join("settings"));
+    let mut c = Client::new(EcadMcp::create(&dir.file("panel.ecadproj"), Options { write: true, agent: None }).unwrap());
+    build(&mut c);
+    let project = c.s.with_session(|s, p| p.read(s, |p, _| p.id).unwrap()).unwrap();
+    let folder = elsewhere.path().join(subfolder_name(project, "panel"));
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("+CP1.panel-drawing.json"), "not a drawing").unwrap();
+    c.s.set_exchange_folder(elsewhere.path()).unwrap();
+    let look = json!({"command": "panelfrom3dinfo", "params": {"location": "+CP1"}});
+    let found = c.refused("execute", look.clone());
+    c.s.use_settings(settings.clone()).unwrap();
+    access::store_folders(&settings, &Folders::Only(vec![dir.path().to_path_buf()])).unwrap();
+    let held = c.refused("execute", look.clone());
+    assert_ne!(held, found, "the file is no longer read");
+    access::store_folders(&settings, &Folders::Only(vec![dir.path().to_path_buf(), elsewhere.path().to_path_buf()])).unwrap();
+    assert_eq!(c.refused("execute", look), found);
+}

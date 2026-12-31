@@ -860,11 +860,22 @@ fn screenshots_of_the_modify_tab() {
 /// more; a press, a move and a release there still choose in one stroke, and so does a click once it is open.
 #[test]
 fn a_right_click_near_an_edge_opens_the_wheel_and_chooses_nothing() {
-    use ecad_app::shell::cards::Column;
+    use ecad_app::shell::cards::{Card, Column};
     let (_tmp, mut h, _) = crate::shell::on_the_demo::demo("wheel-edges");
-    // With no cards the page reaches both sides.
+    // Folded, the first panel of each side leaves its title in the corner under the ribbon: a right-click there is the title's.
     h.state_mut().toggle_side(Column::Left);
     h.state_mut().toggle_side(Column::Right);
+    h.run_steps(4);
+    let ribbon = h.state().shell.slots.unwrap().ribbon;
+    for at in [ribbon.left_bottom() + vec2(12.0, 12.0), ribbon.right_bottom() + vec2(-12.0, 12.0)] {
+        pointer(&mut h, at, PointerButton::Secondary, true);
+        assert!(h.state().wheel_target().is_none(), "{at:?}: a panel's title");
+        pointer(&mut h, at, PointerButton::Secondary, false);
+    }
+    // With the panels turned off the page reaches both sides, corners and all.
+    for card in Card::ALL {
+        h.state_mut().set_card_on(card, false);
+    }
     let d = doc(&mut h);
     let enclosure = *d.enclosures().keys().next().unwrap();
     let layout = ecad_electrical::panel::page_of(&d, enclosure).unwrap();
@@ -875,7 +886,9 @@ fn a_right_click_near_an_edge_opens_the_wheel_and_chooses_nothing() {
         let slots = h.state().shell.slots.unwrap();
         let open = Rect::from_min_max(pos2(slots.ribbon.left(), slots.ribbon.bottom()), pos2(slots.ribbon.right(), slots.status.top()));
         let near = open.shrink(12.0);
-        for at in [near.center_top(), near.center_bottom(), near.left_center(), near.right_center(), near.left_bottom(), near.right_bottom()] {
+        let sides = [near.center_top(), near.center_bottom(), near.left_center(), near.right_center()];
+        let corners = [near.left_top(), near.right_top(), near.left_bottom(), near.right_bottom()];
+        for at in sides.into_iter().chain(corners) {
             pointer(&mut h, at, PointerButton::Secondary, true);
             let center = h.state().shell.tools.wheel.as_ref().unwrap_or_else(|| panic!("{at:?}: no wheel")).widget.center;
             assert!((center - at).length() > ecad_widgets::tokens::wheel::INNER_RADIUS, "{at:?}: the wheel was moved in");

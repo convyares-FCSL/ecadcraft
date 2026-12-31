@@ -49,13 +49,8 @@ fn settings_sit_between_the_bars_and_a_workspace_leaves_them() {
     let mut h = window(None);
     h.state_mut().open_settings(Section::Project);
     h.run_steps(3);
-    // Every group's heading, and only the open page's group unfolded.
-    for g in ecad_app::settings::Group::ALL {
-        assert!(h.query_by_id(g.name()).is_some(), "{}", g.name());
-        for s in g.sections() {
-            let open = Some(g) == Section::Project.group();
-            assert_eq!(h.query_by_id(s.name()).is_some(), open, "{}", s.name());
-        }
+    for s in Section::ALL {
+        assert!(h.query_by_id(s.name()).is_some(), "{}", s.name());
     }
     // Settings floats over the window under the title bar, centred across it, as Home does.
     let panel = h.get_by_label(ecad_app::settings::TITLE).rect();
@@ -65,10 +60,6 @@ fn settings_sit_between_the_bars_and_a_workspace_leaves_them() {
     assert!((panel.center().x - window.center().x).abs() < 2.0, "centred: {panel:?}");
     assert!(h.query_by_label(ecad_app::shell::title_bar::FILE_MENU).is_some(), "the top bar is still there");
     assert!(h.query_by_label("Workspace Draw").is_some(), "the workspace tile is still there");
-    // Text styles is its own page, in the Drawing group, which opening it unfolds.
-    h.state_mut().open_settings(Section::TextStyles);
-    h.run_steps(2);
-    assert!(h.query_by_id(Section::TextStyles.name()).is_some() && h.state().settings.unfolded == Some(ecad_app::settings::Group::Drawing));
     // The ribbon under the panel does not answer: its tile opens no switcher while Settings is open.
     click(&mut h, "Workspace Draw");
     assert!(h.query_by_label(Workspace::Library.label()).is_none() && h.state().shell.settings_open, "the ribbon is under the panel");
@@ -322,7 +313,7 @@ fn screenshots_of_section_f() {
     h.state_mut().open_settings(ecad_app::settings::Section::Project);
     h.run_steps(4);
     shot(&h, "5.01");
-    h.state_mut().open_settings(ecad_app::settings::Section::Standards);
+    h.state_mut().open_settings(ecad_app::settings::Section::Standard);
     h.run_steps(4);
     shot(&h, "5.02");
 }

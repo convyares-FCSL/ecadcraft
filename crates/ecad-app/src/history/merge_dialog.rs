@@ -257,8 +257,8 @@ impl MergeDialog {
                                 },
                                 "loose",
                             ),
-                            ChoiceWord::RenumberMain => (cap(&c.main), "renumber"),
-                            ChoiceWord::RenumberBranch => (cap(&c.branch), "renumber"),
+                            ChoiceWord::RenumberMain => (crate::text::capital(&c.main), "renumber"),
+                            ChoiceWord::RenumberBranch => (crate::text::capital(&c.branch), "renumber"),
                             // The third choice of a tag conflict.
                             ChoiceWord::One => (one_label(c).to_string(), "one"),
                         };
@@ -327,11 +327,6 @@ const EDIT_WIDTH: f32 = size::LABEL_COLUMN + size::CONTROL;
 /// Make them one's label: a cable or a device.
 fn one_label(c: &MergeConflict) -> &'static str {
     if c.cable { tr!("history.merge_dialog.make_them_one_cable") } else { tr!("history.merge_dialog.make_them_one_device") }
-}
-
-fn cap(s: &str) -> String {
-    let mut c = s.chars();
-    c.next().map_or_else(String::new, |f| f.to_uppercase().collect::<String>() + c.as_str())
 }
 
 /// The question a plain undo of a merge stops at: `Some(true)` to undo it.

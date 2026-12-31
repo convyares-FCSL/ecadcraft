@@ -26,7 +26,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::CmdError;
 use crate::checks::{About, Fill, Sentence};
 use crate::language::{Language, Prints};
-use ecad_model::document::book::{FUNCTION_KEY, LOCATION_KEY, Place};
+use ecad_model::document::book::{LOCATION_KEY, Place};
 use ecad_model::document::effect::Effect;
 use ecad_model::document::project::MAX_LEVELS;
 use ecad_model::objects::loose_part::LoosePart;
@@ -35,107 +35,8 @@ use ecad_model::{
     LocationBox, LocationId, LoosePartId, ObjectRef, Op, Page, Project,
 };
 
-/// Function (`=`) or location (`+`), the two IEC 81346 aspects a device carries.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum Aspect {
-    Function,
-    Location,
-}
-
-/// An aspect as a command reads it: "function" or "location" (also `f`, `l`, `=`, `+`, any case).
-impl<'de> serde::Deserialize<'de> for Aspect {
-    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-        let text = String::deserialize(d)?;
-        Aspect::of_word(&text).ok_or_else(|| serde::de::Error::custom(format!("unknown aspect `{text}` (allowed: function, location)")))
-    }
-}
-
-/// An aspect as a reply writes it: its word ("function" or "location").
-impl serde::Serialize for Aspect {
-    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
-        s.serialize_str(self.word())
-    }
-}
-
-impl schemars::JsonSchema for Aspect {
-    fn inline_schema() -> bool {
-        true
-    }
-
-    fn schema_name() -> std::borrow::Cow<'static, str> {
-        "Aspect".into()
-    }
-
-    fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
-        schemars::json_schema!({"type": "string", "enum": [FUNCTION_KEY, LOCATION_KEY]})
-    }
-}
-
-impl Aspect {
-    /// Both aspects, function first (IEC 81346 order: function, location, product).
-    pub const ALL: [Aspect; 2] = [Aspect::Function, Aspect::Location];
-
-    /// The letter in the list's property keys (`f`, `l`).
-    pub fn letter(self) -> char {
-        match self {
-            Aspect::Function => 'f',
-            Aspect::Location => 'l',
-        }
-    }
-
-    /// The sign a tag starts with (`=`, `+`).
-    pub fn sign(self) -> char {
-        match self {
-            Aspect::Function => '=',
-            Aspect::Location => '+',
-        }
-    }
-
-    /// The property that stores it (`function`, `location`).
-    pub fn property(self) -> &'static str {
-        match self {
-            Aspect::Function => FUNCTION_KEY,
-            Aspect::Location => LOCATION_KEY,
-        }
-    }
-
-    /// The word a person sees (`function`, `location`).
-    pub fn word(self) -> &'static str {
-        self.property()
-    }
-
-    /// The plural (`functions`, `locations`).
-    pub fn plural(self) -> &'static str {
-        match self {
-            Aspect::Function => "functions",
-            Aspect::Location => "locations",
-        }
-    }
-
-    /// The aspect a word names (`function`, `location`, `f`, `l`, `=`, `+`).
-    pub fn of_word(w: &str) -> Option<Aspect> {
-        match w.trim().to_ascii_lowercase().as_str() {
-            "function" | "f" | "=" => Some(Aspect::Function),
-            "location" | "l" | "+" => Some(Aspect::Location),
-            _ => None,
-        }
-    }
-
-    /// The aspect a stored property key belongs to: `function`; `location` and `location.<type>`.
-    ///
-    /// `location.<t>` counts only for an override type (`socket`, `plug`, or a symbol type other
-    /// than `head`): other `location.*` keys, such as a box's `location.style`,
-    /// are not locations.
-    pub fn of_property(key: &str) -> Option<Aspect> {
-        if key == FUNCTION_KEY {
-            Some(Aspect::Function)
-        } else if key == LOCATION_KEY || key.strip_prefix("location.").is_some_and(crate::locations::override_type_ok) {
-            Some(Aspect::Location)
-        } else {
-            None
-        }
-    }
-}
+pub(crate) use crate::locations::aspects::raw;
+pub use crate::locations::aspects::{Aspect, levels};
 
 /// One entry of a tree, as a person reads it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -352,21 +253,6 @@ fn ambiguous(tree: &Tree, typed: &Typed, ids: &[u128]) -> CmdError {
     CmdError::refused(format!("{} is at {} and {last}. Type the full designation.", typed.text(), at.join(", ")))
 }
 
-/// The full designations down to each level of `text` (`+SITE`, `+SITE+ROOM`, `+SITE+ROOM+CP1`): itself last. A text that
-/// is no designation is one level.
-///
-/// # Example
-/// ```
-/// use ecad_electrical::locations::designations::levels;
-/// assert_eq!(levels("+SITE+ROOM"), ["+SITE", "+SITE+ROOM"]);
-/// assert_eq!(levels("No location"), ["No location"]);
-/// ```
-pub fn levels(text: &str) -> Vec<&str> {
-    let Some(sign) = text.chars().next().filter(|c| Aspect::ALL.iter().any(|a| a.sign() == *c)) else { return vec![text] };
-    let ends = text.char_indices().skip(1).filter(|(_, c)| *c == sign).map(|(at, _)| at).chain(Some(text.len()));
-    ends.filter_map(|end| text.get(..end)).collect()
-}
-
 /// What orders the designations of a tree as the tree does: each entry, then what is under it, siblings in natural order.
 pub fn tree_key(text: &str) -> Vec<Vec<(String, u64)>> {
     let mut from = 0;
@@ -378,11 +264,6 @@ pub fn tree_key(text: &str) -> Vec<Vec<(String, u64)>> {
             crate::locations::natural_key(own)
         })
         .collect()
-}
-
-/// The raw id a stored key names, if it is a key.
-pub(crate) fn raw(key: &str) -> Option<u128> {
-    ecad_model::hex_id(key)
 }
 
 /// The full designation of entry `key` in `project`, if it has one.
@@ -585,8 +466,20 @@ pub(crate) fn stored(project: &Project, a: Aspect, id: u128) -> Option<Designati
 /// A new entry of aspect `a` under the entry `parent`.
 pub(crate) fn new_entry(a: Aspect, id: u128, parent: Option<u128>, tag: ListTag, descriptions: Descriptions) -> DesignationEntry {
     match a {
-        Aspect::Function => DesignationEntry::Function(ListEntry { id: FunctionId(id), parent: parent.map(FunctionId), tag, descriptions }),
-        Aspect::Location => DesignationEntry::Location(ListEntry { id: LocationId(id), parent: parent.map(LocationId), tag, descriptions }),
+        Aspect::Function => DesignationEntry::Function(ListEntry {
+            id: FunctionId(id),
+            parent: parent.map(FunctionId),
+            tag,
+            descriptions,
+            user: ecad_model::UserValues::new(),
+        }),
+        Aspect::Location => DesignationEntry::Location(ListEntry {
+            id: LocationId(id),
+            parent: parent.map(LocationId),
+            tag,
+            descriptions,
+            user: ecad_model::UserValues::new(),
+        }),
     }
 }
 

@@ -3,7 +3,8 @@
 use std::collections::BTreeMap;
 
 use ecad_model::WireId;
-use ecad_simulation::model::{Circuit, Names, Part, Thing};
+use ecad_model::objects::behaviour::{Spring, Springs};
+use ecad_simulation::model::{Circuit, Hand, Kind, Names, Part, Thing};
 use ecad_simulation::run::{Fault, State};
 use ecad_simulation::script::{
     Action, Check, Expect, Fixed, Given, Is, MOST_REPEATS, MOST_STEPS, Measure, Outcome, Refusal, Runner, Script, Step, StepResult, Wrong,
@@ -15,7 +16,7 @@ use super::engine::values::a_loop;
 use super::engine::whole::{emergency_stop, machine, star_delta};
 
 /// Names given by hand.
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub(super) struct Called(pub(super) BTreeMap<String, Thing>);
 
 impl Names for Called {
@@ -426,16 +427,24 @@ fn on_and_off_do_what_fits_the_thing() {
     );
     assert_eq!(found(&out), "expected that it is on, found off, though it is set to 1");
 
+    // With a spring it is held until it is let go, however long that is.
+    let mut springs = on.clone();
+    springs.0.devices[selector.0].kind = Some(Kind::Hand(Hand::Turns { positions: 3, springs: Springs::Back(vec![Spring { from: 2, to: 1 }]) }));
+    passes(
+        &springs,
+        r#"{"do":"turn","what":"-S1","to":2}, {"wait_ms":5000}, {"check":"-H1","is":"on"}, {"do":"let_go","what":"-S1"}, {"check":"-H1","is":"off"}"#,
+    );
+
     let refused = Runner::new(
         &on.0,
         &Setup::default(),
         script(
-            r#"{"do":"turn","what":"-S1","to":3}, {"do":"on","what":"-S1"}, {"do":"on","what":"%I0.0"}, {"do":"force","what":"%I0.0","to":2},
+            r#"{"do":"turn","what":"-S1","to":3}, {"do":"let_go","what":"-S1"}, {"do":"on","what":"-S1"}, {"do":"on","what":"%I0.0"}, {"do":"force","what":"%I0.0","to":2},
             {"do":"set","what":"%Q0.0","to":1}, {"check":"-K1","above":3}"#,
         ),
         &on.1,
     );
-    assert!(matches!(refused, Err(Refusal::Steps(wrong)) if wrong.len() == 6));
+    assert!(matches!(refused, Err(Refusal::Steps(wrong)) if wrong.len() == 7));
 }
 
 #[test]

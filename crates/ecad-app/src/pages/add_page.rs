@@ -305,6 +305,11 @@ pub fn kind_for(tab: crate::shell::ListsView) -> (GenKind, Option<ReportId>) {
 impl crate::shell::app::App {
     /// Open Add to project on the kind of Project area `tab`.
     pub fn open_add_page(&mut self, tab: crate::shell::ListsView) {
+        self.open_add_page_of(kind_for(tab));
+    }
+
+    /// Open Add to project on the page and report `first`.
+    pub(crate) fn open_add_page_of(&mut self, first: (GenKind, Option<ReportId>)) {
         let Some(p) = self.project.clone() else { return };
         let book = p.read(&mut self.cad.session, |p, _| {
             let doc = p.ledger.document();
@@ -318,7 +323,7 @@ impl crate::shell::app::App {
             }
         });
         let Ok(book) = book else { return };
-        self.dialogs.add_page = Some(AddPage::new(kind_for(tab), book, !self.project_writable()));
+        self.dialogs.add_page = Some(AddPage::new(first, book, !self.project_writable()));
         self.add_page_number();
     }
 

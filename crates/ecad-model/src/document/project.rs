@@ -72,6 +72,9 @@ pub struct ListEntry<I> {
     /// Its descriptions, each under the language it was typed in.
     #[serde(default, skip_serializing_if = "Descriptions::is_empty")]
     pub descriptions: Descriptions,
+    /// A location's values of its user fields; left out while it has none. A function has none ([`Project::problem`]).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub user: crate::objects::user::UserValues,
 }
 
 fn none<I>() -> Option<I> {
@@ -81,7 +84,7 @@ fn none<I>() -> Option<I> {
 impl<I> ListEntry<I> {
     /// A top-level entry with `tag` and nothing else.
     pub fn new(id: I, tag: ListTag) -> Self {
-        ListEntry { id, parent: None, tag, descriptions: Descriptions::new() }
+        ListEntry { id, parent: None, tag, descriptions: Descriptions::new(), user: BTreeMap::new() }
     }
 
     /// The description a project drawn in `language` shows: the one in it, else the first there is.
@@ -145,11 +148,15 @@ impl DesignationEntry {
         }
     }
 
-    /// Itself with `tag` and `descriptions`, under the entry numbered `parent` of its tree.
+    /// Itself with `tag` and `descriptions`, its user fields as they are, under the entry numbered `parent` of its tree.
     pub fn with(&self, parent: Option<u128>, tag: ListTag, descriptions: Descriptions) -> DesignationEntry {
         match self {
-            DesignationEntry::Location(e) => DesignationEntry::Location(ListEntry { id: e.id, parent: parent.map(LocationId), tag, descriptions }),
-            DesignationEntry::Function(e) => DesignationEntry::Function(ListEntry { id: e.id, parent: parent.map(FunctionId), tag, descriptions }),
+            DesignationEntry::Location(e) => {
+                DesignationEntry::Location(ListEntry { id: e.id, parent: parent.map(LocationId), tag, descriptions, user: e.user.clone() })
+            }
+            DesignationEntry::Function(e) => {
+                DesignationEntry::Function(ListEntry { id: e.id, parent: parent.map(FunctionId), tag, descriptions, user: e.user.clone() })
+            }
         }
     }
 
@@ -260,10 +267,13 @@ impl Project {
 
     /// Why the project is not well formed, if it is not: an id twice in a tree, a parent that is not there, an entry
     /// inside itself, too many levels or entries, a tag twice under one parent (ignoring case), or a tag that is not
-    /// one level of its tree (`+CP1`, `=F1`).
+    /// one level of its tree (`+CP1`, `=F1`), or a function with a location's user fields.
     pub fn problem(&self) -> Option<String> {
         list_problem(&self.locations, '+', "location")
             .or_else(|| list_problem(&self.functions, '=', "function"))
+            .or_else(|| {
+                self.functions.iter().find(|f| !f.user.is_empty()).map(|f| format!("function {} has user fields, which are a location's", f.tag))
+            })
             .or_else(|| revisions_problem(&self.revisions, &self.rev_scheme))
             .or_else(|| {
                 let bad = |p: &TagPrefix| !p.as_str().bytes().all(|b| b.is_ascii_uppercase());

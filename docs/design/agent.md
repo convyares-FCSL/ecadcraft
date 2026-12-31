@@ -56,10 +56,10 @@ impossible for a person's edit to be recorded under the agent's name, even after
 
 ## The live bridge
 
-The window listens only when the person has turned **Agent access** on (Settings ▸ Agent access: Off, Read
-only, Read and change, and a port; default port 47823). The preference is stored per user, outside any
+The window listens only when the person has turned **Agent access** on (Settings ▸ Agent: Off, Read
+only, Change the drawing, and a port; default port 47823). The preference is stored per user, outside any
 project, and a damaged or unknown preference reads as Off. `--control PORT` on the desktop app's command line
-turns access on as Read and change for one run and writes nothing. No environment variable turns it on: one
+turns access on as Change the drawing for one run and writes nothing. No environment variable turns it on: one
 is too easy to inherit without noticing.
 
 The transport is craft-libs' `craft-control`: loopback only, token-checked, bounded. The window answers ECAD's own
@@ -71,6 +71,32 @@ is **bridged** and stays bridged; when nothing answers, the call runs headless. 
 recorded a transaction or saved, because the work would otherwise be split between two places. Until then a
 later call probes again, so opening the window after the agent started still connects. `--launch` opens the
 desktop app when nothing answers (Windows and Linux; on Linux only when there is a display).
+
+## The folders an agent may use
+
+The person can list the folders an agent may use (Settings ▸ Agent; `ecad_engine::agent::folders`). The list is kept beside the mode in
+`agent-access.json`, in the user's settings and never in a project.
+
+- **Enforced where files are opened, not in the commands.** Core and Engine open every file through `ecad_store::disk`, which asks the
+  rules of `ecad_store::limit` first; the canvas's one writer asks `file_access`. An agent's call runs within these rules, so a command
+  that finds its files itself (a release, a drawing from 3D) is held like one that is given a path, and a new command is held without a
+  line of its own. Links and `..` are resolved before a path is judged.
+- **The project counts too.** At every request the open project's file has to lie in the folders. Outside, nothing is read or changed,
+  no picture is taken, and `ecad.hello` leaves out the project's name.
+- **Limits only add up.** The window's list, the user's list as `ecad-mcp` reads it at every call, and the two roots `ecad-mcp` is
+  started with are nested, and a file must pass them all. None can widen another.
+- **Nothing set is as narrow as before:** the project open in the window, with its release folder and the folder for the 3D link, and no
+  path as a parameter; without a window, the two roots.
+- **What can't be read allows nothing:** a damaged `agent-access.json` is Off and no folder.
+- **Only the page sets it.** `agentaccess`, the person's command, has no field for the folders, and no agent may run it.
+
+Known limits. The rule holds the thread that runs the call; saving the project's own file and journal goes on in the background, on work
+already accepted. A file is judged and then opened, so another program that swaps a link between the two gets past it, and a hard link in
+a folder is a file of that folder. The rule binds what goes through ECAD: an agent with a shell of its own can open files, and settings,
+without ECAD.
+
+**Lately** (`ecad_engine::agent::lately`) keeps the last 20 visits in `agent-lately.json`: agent, project name, number of changes and
+two times. It never holds a path, a session, a token or text of the drawing.
 
 ## Calls run on the UI thread, between frames
 
@@ -156,7 +182,7 @@ ones is not offered: it would be a new kind of edit, not an undo.
 A refusal carries its kind. A refusal because the person was busy is worded in the past and leaves when the
 person finishes; any other stays until the agent's next accepted call or until the person dismisses it.
 
-The switch, the port and the cards are the same controls as on Settings ▸ Agent access, and work in
+The switch, the port and the cards are the same controls as on Settings ▸ Agent, and work in
 every state: off, available, connected, waiting, and under `--control`, where a new mode holds for this run
 (the file's mode is never written) and a new port is saved for the next start. Off is one click; On turns
 access on with what an agent may do, Read only unless the person chose the other card.

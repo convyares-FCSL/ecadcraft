@@ -255,7 +255,7 @@ pub struct Defaults {
 
 /// What a command asks of the desktop app, and the app's answers.
 pub struct AppAsks {
-    /// `reports` asked for the Reports window (the desktop app opens it and clears this).
+    /// `reports` asked for the parts list (the desktop app shows it and clears this).
     pub open_reports: bool,
     /// `agentaccess` asked for this agent access preference (the desktop app applies it and
     /// clears this).

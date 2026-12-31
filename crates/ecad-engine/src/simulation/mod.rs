@@ -16,7 +16,7 @@
 //!   when time passed. While nothing changed the same [`Picture`] comes back.
 //!
 //! - A trial can be set up with what the drawing does not say ([`Setup`]): the supply that comes in, what a device is, how devices stand at
-//!   the start, other figures, sensors that follow a device. That is never stored in the project.
+//!   the start, other figures, sensors that follow a device. What of it a project keeps is in [`in_project`].
 //! - What the things of a [`graph`] do is recorded at every step, and so is what goes wrong ([`wrongs`]).
 //! - A trial can be joined to a [`plc`], whose program then works the outputs of its cards.
 //! - The same is asked of the circuit [`drawn`] while nothing runs: what is where on a page, its name, and how it is kept.

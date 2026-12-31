@@ -1,4 +1,4 @@
-//! The rules of the command `setdefault`, the one writer for the Standards screen and the
+//! The rules of the command `setdefault`, the one writer for the Standard page and the
 //! inspector's "change at level" and Reset.
 //!
 //! # Semantics
@@ -427,7 +427,7 @@ pub fn json_stored_text(entry: &Entry, value: &serde_json::Value) -> Result<Stri
     stored_text(entry, &typed)
 }
 
-/// The `setdefault` call the Standards screen and the inspector run for a change (`None`: reset).
+/// The `setdefault` call the Standard page and the inspector run for a change (`None`: reset).
 pub fn call(key: &str, level: Level, target: Target, value: Option<&str>) -> SetdefaultParams {
     let mut p = SetdefaultParams { key: key.to_string(), level: Some(Said(level)), ..SetdefaultParams::default() };
     match target {

@@ -1,25 +1,20 @@
-//! Settings ▸ Project info and Settings ▸ Text styles: the Project info copy laid out as cards, and the text
-//! styles table. Their copy is the app's `project_props`, filled from `projectprops {}` when the
-//! section is shown; Save (OK) writes the changed fields as before (one transaction per line) and
-//! closes Settings, Cancel writes nothing.
+//! Settings ▸ Project: the project's details, its functions and locations, and its logo. Each box is written when it is left
+//! ([`crate::settings::leave`]).
 //!
-//! Project info shows a picture of the title block with the project's fields lit where they print
-//! ([`crate::title_blocks::picture`]), a box for each of them, the default function and location, and the free properties.
+//! The details come first: a box for each, the default function and location, and the free properties. Below them is a
+//! picture of the title block with those fields lit where they print ([`crate::title_blocks::picture`]).
 //! The logo is chosen from the project's images and set at once (`projectlogo`).
 
 use ecad_text_macros::tr;
 use ecad_widgets::control::{Select, TextEntry};
 use ecad_widgets::tokens::space;
-use eframe::egui::{self, Rect, pos2};
+use eframe::egui;
 
-use crate::settings::sheets::{Out, Popout};
+use crate::settings::sheets::{Part, Popout, ProjectProps};
 use crate::settings::{card, row};
 use crate::shell::app::App;
 use crate::title_blocks::picture::Prints;
-use ecad_electrical::devices::commands::devices::{Tagsettings, TagsettingsParams};
 use ecad_electrical::images::commands::{Projectlogo, ProjectlogoParams};
-use ecad_electrical::pages::commands::props::{Projectprops, ProjectpropsParams};
-use ecad_electrical::wires::commands::nets::{Wiresettings, WiresettingsParams};
 use ecad_model::ImageId;
 
 /// Other properties: the key entry's width, the value's least width, and the room for the remove cross.
@@ -31,9 +26,6 @@ const REMOVE_WIDTH: f32 = 30.0;
 
 /// Said where a project is needed.
 pub(crate) const NO_PROJECT: &str = "No project is open.";
-/// Save and Cancel (the popouts' stable ids, their author ids).
-pub(crate) const OK: &str = "ecad.projectprops.ok";
-pub(crate) const CANCEL: &str = "ecad.projectprops.cancel";
 /// The logo's stable id.
 pub(crate) const LOGO: &str = "ecad.project.logo";
 
@@ -64,15 +56,20 @@ fn grey(text: &str) -> egui::RichText {
     egui::RichText::new(text).color(ecad_widgets::color(ecad_widgets::SHELL.text_2))
 }
 
-/// Settings ▸ Project info.
+/// Why `part` was not written, under its field.
+fn refusal(ui: &mut egui::Ui, d: &ProjectProps, part: &Part) {
+    if let Some(why) = d.why(part) {
+        row(ui, "", |ui| ecad_widgets::prim::note(ui, why, ecad_widgets::prim::Tone::Error));
+    }
+}
+
+/// Settings ▸ Project.
 pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
     if !t.project_open() {
         ecad_widgets::prim::read_value(ui, crate::text::label(NO_PROJECT));
         return;
     }
-    if t.dialogs.project_props.as_ref().is_none_or(|d| d.popout != Popout::Info) {
-        t.fill_project_props(Popout::Info);
-    }
+    t.follow_project_props(Popout::Info);
     let name = t.header().name.unwrap_or_default();
     // The project's list, read again only after a commit that could change it.
     // A new location or function is typed in Devices \u{25b8} Structure, where the lists are.
@@ -94,42 +91,10 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
     let Some(d) = &mut t.dialogs.project_props else { return };
     let ro = d.read_only;
     let mut edit_block = false;
-    let mut out = None;
-    let full = ui.max_rect();
-    let foot_h = 44.0;
-    let body = Rect::from_min_max(full.min, pos2(full.right(), full.bottom() - foot_h));
+    let body = ui.max_rect();
     let gap = space::XL;
     crate::settings::in_rect(ui, body, "settings.project.body", |ui| {
         egui::ScrollArea::vertical().id_salt("settings.project.scroll").auto_shrink([false, false]).show(ui, |ui| {
-            let caption = picture.caption();
-            card(
-                ui,
-                tr!("inspector.page.title_block"),
-                |ui| {
-                    // It leaves Settings: what is typed is saved or cancelled first.
-                    let clean = matches!(d.line(), Ok(None));
-                    let b = ui
-                        .add_enabled(clean, ecad_widgets::prim::Button::new(tr!("settings.project.edit_title_block")).small())
-                        .on_disabled_hover_text(tr!("settings.project.save_first"));
-                    ecad_widgets::prim::author_id(&b, EDIT_BLOCK);
-                    edit_block = b.clicked();
-                    if let Some(caption) = &caption {
-                        ui.label(grey(caption));
-                    }
-                },
-                |ui| {
-                    picture.show(ui, &d.fields);
-                    ui.add_space(space::XS);
-                    ui.label(small(tr!("settings.project.lit_where_it_prints")));
-                    ui.add_space(space::S);
-                    let label = tr!("title_blocks.canvas.logo");
-                    row(ui, label, |ui| {
-                        ui.add_enabled_ui(!ro, |ui| Select::new(&mut logo, &logo_names, label).author_id(LOGO).show(ui));
-                    });
-                    ui.add(egui::Label::new(small(tr!("settings.project.logo_note"))).wrap());
-                },
-            );
-            ui.add_space(space::L);
             ui.spacing_mut().item_spacing.x = gap;
             ui.columns(2, |sides| {
                 let [left, right] = sides else { return };
@@ -156,6 +121,7 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
                                     typing = Some(k);
                                 }
                             });
+                            refusal(ui, d, &Part::Field(k.to_string()));
                             let note = match picture.prints(k) {
                                 Prints::Here => continue,
                                 Prints::Elsewhere => tr!("settings.project.printed_elsewhere"),
@@ -180,11 +146,19 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
                                     let (key_name, value_name) =
                                         (format!("ecad.projectprops.other.{i}.key"), format!("ecad.projectprops.other.{i}.value"));
                                     ui.add_enabled_ui(!ro, |ui| {
-                                        TextEntry::new(k, tr!("history.panel.name")).author_id(&key_name).width(key_w).show(ui)
+                                        TextEntry::new(k, tr!("history.panel.name"))
+                                            .author_id(&key_name)
+                                            .id(egui::Id::unique(&key_name))
+                                            .width(key_w)
+                                            .show(ui)
                                     });
                                     let w = (ui.available_width() - REMOVE_WIDTH).max(OTHER_VALUE_MIN);
                                     ui.add_enabled_ui(!ro, |ui| {
-                                        TextEntry::new(v, tr!("settings.sheets.value")).author_id(&value_name).width(w).show(ui)
+                                        TextEntry::new(v, tr!("settings.sheets.value"))
+                                            .author_id(&value_name)
+                                            .id(egui::Id::unique(&value_name))
+                                            .width(w)
+                                            .show(ui)
                                     });
                                     if !ro && ui.small_button("×").on_hover_text(tr!("cables.editor.remove")).clicked() {
                                         remove = Some(i);
@@ -194,6 +168,7 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
                             if let Some(i) = remove {
                                 d.others.remove(i);
                             }
+                            refusal(ui, d, &Part::Others);
                             if !ro && ui.add(ecad_widgets::prim::Button::new(tr!("settings.project.property")).small()).clicked() {
                                 d.others.push((String::new(), String::new()));
                             }
@@ -210,8 +185,9 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
                             let v = d.fields.entry(k.to_string()).or_default();
                             row(ui, label, |ui| {
                                 let id = format!("ecad.projectprops.{k}");
-                                ui.add_enabled_ui(!ro, |ui| TextEntry::new(v, label).author_id(&id).show(ui));
+                                ui.add_enabled_ui(!ro, |ui| TextEntry::new(v, label).author_id(&id).id(egui::Id::unique(&id)).show(ui));
                             });
+                            refusal(ui, d, &Part::Field(k.to_string()));
                         }
                         ui.label(
                             egui::RichText::new(tr!("settings.project.the_defaults_for_new_pages"))
@@ -231,10 +207,36 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
                     tr!("settings.project.defaults_for_this_project"),
                     |_| {},
                     |ui| {
-                        row(ui, tr!("inspector.page.sheet"), |ui| ui.label(grey(tr!("settings.project.set_in_sheet_and_frame"))));
+                        row(ui, tr!("inspector.page.sheet"), |ui| ui.label(grey(tr!("settings.project.set_in_sheets"))));
                     },
                 );
             });
+            ui.spacing_mut().item_spacing.x = space::S;
+            ui.add_space(space::L);
+            let caption = picture.caption();
+            card(
+                ui,
+                tr!("inspector.page.title_block"),
+                |ui| {
+                    let b = ui.add(ecad_widgets::prim::Button::new(tr!("settings.project.edit_title_block")).small());
+                    ecad_widgets::prim::author_id(&b, EDIT_BLOCK);
+                    edit_block = b.clicked();
+                    if let Some(caption) = &caption {
+                        ui.label(grey(caption));
+                    }
+                },
+                |ui| {
+                    picture.show(ui, &d.fields);
+                    ui.add_space(space::XS);
+                    ui.label(small(tr!("settings.project.lit_where_it_prints")));
+                    ui.add_space(space::S);
+                    let label = tr!("title_blocks.canvas.logo");
+                    row(ui, label, |ui| {
+                        ui.add_enabled_ui(!ro, |ui| Select::new(&mut logo, &logo_names, label).author_id(LOGO).show(ui));
+                    });
+                    ui.add(egui::Label::new(small(tr!("settings.project.logo_note"))).wrap());
+                },
+            );
         });
     });
     if to_structure {
@@ -245,92 +247,11 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
         t.open_pictured_title_block();
         return;
     }
-    // The foot: Save and Cancel, as the popout's OK and Cancel.
-    let foot = Rect::from_min_max(pos2(full.left(), full.bottom() - foot_h), full.max);
-    crate::settings::in_rect(ui, foot, "settings.project.foot", |ui| {
-        ui.add_space(space::S);
-        ui.horizontal(|ui| {
-            if let Some(e) = &d.error {
-                ui.label(egui::RichText::new(e).small().color(ecad_widgets::color(ecad_widgets::SHELL.error)));
-            }
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let c = ui.add(ecad_widgets::prim::Button::new(tr!("agent.undo_session.cancel")).small());
-                ecad_widgets::prim::author_id(&c, CANCEL);
-                if c.clicked() {
-                    out = Some(Out::Close);
-                }
-                if !ro {
-                    let line = d.line();
-                    let ok = ui.add_enabled(
-                        line.is_ok(),
-                        ecad_widgets::prim::Button::new(tr!("reports.panel.save")).kind(ecad_widgets::prim::Kind::Primary).small(),
-                    );
-                    ecad_widgets::prim::author_id(&ok, OK);
-                    if ok.clicked() {
-                        out = Some(match line {
-                            Ok(Some(l)) => Out::Run(l),
-                            _ => Out::Close,
-                        });
-                    }
-                }
-            });
-        });
-    });
     if logo != logo_was {
         let image = logo.checked_sub(1).and_then(|i| images.get(i)).map(|(id, _)| *id);
-        if let Err(e) = t.call::<Projectlogo>(ProjectlogoParams { image })
-            && let Some(d) = &mut t.dialogs.project_props
-        {
-            d.error = Some(e.to_string());
+        if let Err(e) = t.call::<Projectlogo>(ProjectlogoParams { image }) {
+            t.cad.session.echo(e.to_string());
         }
     }
-    if let Some(o) = out {
-        t.project_props_out(o);
-    }
-}
-
-impl App {
-    /// Fill the Project info or Project settings copy from `projectprops {}` (reads only).
-    pub fn fill_project_props(&mut self, popout: Popout) {
-        let read_only = self.header().read_only;
-        match self.call::<Projectprops>(ProjectpropsParams::default()) {
-            Ok(v) => {
-                let mut d = crate::settings::sheets::ProjectProps::from_reply(&v, read_only, popout);
-                if popout == Popout::Settings {
-                    // The Text section reads `textstyle {}`; the wire
-                    // label rows read `wiresettings {}` (reads only).
-                    d.text = self
-                        .call::<ecad_drawing_style::text::commands::Textstyle>(Default::default())
-                        .ok()
-                        .map(|t| crate::settings::text_styles::TextSection::from_reply(&t));
-                    if let Ok(tags) = self.call::<Tagsettings>(TagsettingsParams::default()) {
-                        d.fill_letters(tags.letter_words);
-                    }
-                    d.labels =
-                        self.call::<Wiresettings>(WiresettingsParams::default()).ok().map(|w| crate::settings::sheets::WireLabels::from_reply(&w));
-                }
-                self.dialogs.project_props = Some(d);
-            }
-            Err(e) => self.cad.session.echo(e.to_string()),
-        }
-    }
-
-    /// What the Project or Text styles section asked for: OK runs its lines (`projectprops`,
-    /// then `textstyle` and `wiresettings`; the first refusal stops and is shown) and closes
-    /// Settings; Cancel closes it.
-    pub fn project_props_out(&mut self, out: Out) {
-        match out {
-            Out::Run(lines) => match lines.lines().find_map(|l| self.run_line(l)) {
-                None => self.close_settings(),
-                Some(e) => {
-                    if let Some(d) = &mut self.dialogs.project_props {
-                        d.error = Some(e);
-                    }
-                }
-            },
-            Out::Close => self.close_settings(),
-            Out::OpenRevisions => self.open_revisions(),
-            Out::Open(_) | Out::SwitchToMain | Out::MergeIntoMain | Out::Release(_) | Out::OpenFolder(_) => {}
-        }
-    }
+    t.settle_project_props(ui.ctx());
 }

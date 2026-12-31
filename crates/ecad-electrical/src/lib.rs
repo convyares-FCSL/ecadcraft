@@ -2,7 +2,8 @@
 //!
 //! It reads [`ecad_model`]'s document and returns plain data
 //! (positions in mm, texts, styles, model ids) or ops; `ecad-engine` turns that into drawing entities and runs it
-//! inside commands. One folder per feature area:
+//! inside commands. The crate is divided into ten parts, from words to commands, each using only those before it: its
+//! README says what each is for, and what it may never know. One folder per feature area:
 //!
 //! - [`cables`]: the cable planning model, cable slash and cable layout.
 //! - [`checks`]: the Checks list (open ends, loose wires, single-point nets, number and potential conflicts).
@@ -29,6 +30,7 @@
 //! - [`reports`]: the report models: BOM, wire report and cable report.
 //! - [`styles`]: the wire, page, cable and rating table catalogues, and what spans every catalogue.
 //! - [`symbols`]: the starter symbols, the symbol builder and symbol offers.
+//! - [`template`]: what a project made from another one, or from a sample, holds of it.
 //! - [`terminal_strips`]: terminal strips, terminal blocks, jumper bars, accessories and cable cores.
 //! - [`title_blocks`]: what a title block's fields show, what an op changes of the frames, and the checks.
 //! - [`views`]: the one update pipeline for every derived view.
@@ -70,6 +72,7 @@ pub mod reports;
 pub mod required_fields;
 pub mod styles;
 pub mod symbols;
+pub mod template;
 pub mod terminal_strips;
 pub mod title_blocks;
 pub mod user_fields;

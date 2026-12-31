@@ -1,0 +1,77 @@
+{
+  "en": {
+    "shell.home.properties": "Project properties",
+    "shell.home.no_revision": "no revision",
+    "shell.home.tidy": "Tidy the list…",
+    "shell.home.tidy_how": "Take off the projects whose files are not there.",
+    "shell.home.nothing_to_tidy": "No project on the list is known to have lost its file, so the list stays as it is.",
+    "shell.home.rename_how": "A project is called what its file is, so its file gets this name too.",
+    "shell.home.rename_no_name": "A file cannot be called {name}. Choose another name.",
+    "shell.home.rename_character": "A file name cannot have {c} in it.",
+    "shell.home.rename_taken": "Its folder already has a project called {name}. Choose another name.",
+    "shell.home.rename_open": "The project is open in another window or program, so it keeps its name. Close it there first.",
+    "shell.home.rename_work_kept": "ECAD keeps work that is not in this project's file yet. Open the project first, then rename it.",
+    "shell.home.rename_failed": "The project keeps its name: {why}",
+    "sure.tidy_after": "Their stars and pictures go with them. A project on a drive that is not connected counts too: connect the drive first to keep it.",
+    "sure.tidy_list": {
+      "one": "{n} project goes off the list, since its file is not there: {names}.",
+      "other": "{n} projects go off the list, since their files are not there: {names}."
+    },
+    "shell.home.drawings_in": "Drawings in",
+    "shell.home.drawings_in_how": "The language printed on the pages, whatever language ECAD is shown in.",
+    "shell.home.language_of_standard": "As that project's standard",
+    "shell.home.language_of_sample": "As the sample",
+    "shell.home.more_what": "customer, site, drawn by",
+    "shell.home.drawn_by": "Drawn by"
+  },
+  "fr": {
+    "shell.home.properties": "Propriétés du projet",
+    "shell.home.no_revision": "aucune révision",
+    "shell.home.tidy": "Nettoyer la liste…",
+    "shell.home.tidy_how": "Retirer les projets dont le fichier est introuvable.",
+    "shell.home.nothing_to_tidy": "Aucun projet de la liste n'a perdu son fichier de façon certaine : la liste reste telle quelle.",
+    "shell.home.rename_how": "Un projet porte le nom de son fichier : le fichier prend donc aussi ce nom.",
+    "shell.home.rename_no_name": "Un fichier ne peut pas s'appeler {name}. Choisissez un autre nom.",
+    "shell.home.rename_character": "Un nom de fichier ne peut pas contenir {c}.",
+    "shell.home.rename_taken": "Son dossier contient déjà un projet nommé {name}. Choisissez un autre nom.",
+    "shell.home.rename_open": "Le projet est ouvert dans une autre fenêtre ou un autre programme et garde son nom. Fermez-le d'abord.",
+    "shell.home.rename_work_kept": "ECAD conserve du travail qui n'est pas encore dans le fichier de ce projet. Ouvrez d'abord le projet, puis renommez-le.",
+    "shell.home.rename_failed": "Le projet garde son nom : {why}",
+    "sure.tidy_after": "Leurs étoiles et leurs images partent avec eux. Un projet sur un lecteur non connecté compte aussi : connectez d'abord le lecteur pour le garder.",
+    "sure.tidy_list": {
+      "one": "{n} projet est retiré de la liste, car son fichier est introuvable : {names}.",
+      "other": "{n} projets sont retirés de la liste, car leurs fichiers sont introuvables : {names}."
+    },
+    "shell.home.drawings_in": "Dessins en",
+    "shell.home.drawings_in_how": "La langue imprimée sur les folios, quelle que soit la langue d'affichage d'ECAD.",
+    "shell.home.language_of_standard": "Comme la norme de ce projet",
+    "shell.home.language_of_sample": "Comme l'exemple",
+    "shell.home.more_what": "client, site, dessiné par",
+    "shell.home.drawn_by": "Dessiné par"
+  },
+  "de": {
+    "shell.home.properties": "Projekteigenschaften",
+    "shell.home.no_revision": "keine Revision",
+    "shell.home.tidy": "Liste aufräumen…",
+    "shell.home.tidy_how": "Projekte entfernen, deren Dateien nicht vorhanden sind.",
+    "shell.home.nothing_to_tidy": "Bei keinem Projekt der Liste fehlt nachweislich die Datei. Die Liste bleibt, wie sie ist.",
+    "shell.home.rename_how": "Ein Projekt heißt wie seine Datei: Die Datei erhält diesen Namen ebenfalls.",
+    "shell.home.rename_no_name": "Eine Datei kann nicht {name} heißen. Wählen Sie einen anderen Namen.",
+    "shell.home.rename_character": "Ein Dateiname darf {c} nicht enthalten.",
+    "shell.home.rename_taken": "Im Ordner gibt es bereits ein Projekt mit dem Namen {name}. Wählen Sie einen anderen Namen.",
+    "shell.home.rename_open": "Das Projekt ist in einem anderen Fenster oder Programm geöffnet und behält seinen Namen. Schließen Sie es dort zuerst.",
+    "shell.home.rename_work_kept": "ECAD bewahrt Arbeit auf, die noch nicht in der Projektdatei ist. Öffnen Sie das Projekt zuerst und benennen Sie es dann um.",
+    "shell.home.rename_failed": "Das Projekt behält seinen Namen: {why}",
+    "sure.tidy_after": "Ihre Sterne und Bilder werden mit entfernt. Auch ein Projekt auf einem nicht verbundenen Laufwerk zählt dazu: Verbinden Sie zuerst das Laufwerk, um es zu behalten.",
+    "sure.tidy_list": {
+      "one": "{n} Projekt wird von der Liste genommen, da seine Datei nicht vorhanden ist: {names}.",
+      "other": "{n} Projekte werden von der Liste genommen, da ihre Dateien nicht vorhanden sind: {names}."
+    },
+    "shell.home.drawings_in": "Zeichnungen in",
+    "shell.home.drawings_in_how": "Die Sprache auf den Seiten, unabhängig von der Sprache, in der ECAD angezeigt wird.",
+    "shell.home.language_of_standard": "Wie in der Norm dieses Projekts",
+    "shell.home.language_of_sample": "Wie im Beispiel",
+    "shell.home.more_what": "Kunde, Standort, gezeichnet von",
+    "shell.home.drawn_by": "Gezeichnet von"
+  }
+}

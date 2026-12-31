@@ -2,9 +2,9 @@
 //! texts) and Box (every item), folding; with nothing selected, the block itself with Save and Discard.
 
 use ecad_electrical::title_blocks::bind;
-use ecad_model::LengthUnit;
 use ecad_model::document::sheet::unit_scale;
-use ecad_model::objects::title_block::{Align, Binding, BlockItem, IfEmpty, Ink, LineWeight, Newest, SIZES, TextDraw};
+use ecad_model::objects::title_block::{Align, Binding, BlockItem, IfEmpty, Ink, LineWeight, Newest, PageField, SIZES, TextDraw};
+use ecad_model::{LengthUnit, UserFieldNo, Word as _};
 use ecad_text_macros::tr;
 use ecad_widgets::tokens::space;
 use eframe::egui::{self, Color32, RichText};
@@ -69,8 +69,8 @@ fn section(ui: &mut egui::Ui, title: &str, summary: &str, body: impl FnOnce(&mut
 }
 
 /// The bindings of the Filled from list, grouped.
-fn sources() -> Vec<(&'static str, Vec<(&'static str, String)>)> {
-    let mut groups: Vec<(&'static str, Vec<(&'static str, String)>)> = Vec::new();
+fn sources() -> Vec<(&'static str, Vec<(String, String)>)> {
+    let mut groups: Vec<(&'static str, Vec<(String, String)>)> = Vec::new();
     for row in PALETTE.iter() {
         if let Drops::Fields(f) = row.drops {
             let group = match row.chip {
@@ -83,15 +83,15 @@ fn sources() -> Vec<(&'static str, Vec<(&'static str, String)>)> {
             for (b, _) in f {
                 let name = Binding::parse(b).map(|x| bind::name(&x)).unwrap_or_default();
                 match groups.iter_mut().find(|g| g.0 == group) {
-                    Some(g) => g.1.push((*b, name)),
-                    None => groups.push((group, vec![(*b, name)])),
+                    Some(g) => g.1.push((b.to_string(), name)),
+                    None => groups.push((group, vec![(b.to_string(), name)])),
                 }
             }
         }
     }
     // The page's user fields, by number: a title block serves projects that name them differently.
-    let user = ["page:user_1", "page:user_2", "page:user_3", "page:user_4", "page:user_5"];
-    let user = user.into_iter().filter_map(|b| Some((b, crate::text::label(&bind::name(&Binding::parse(b).ok()?)).to_string())));
+    let user = UserFieldNo::ALL.iter().map(|n| Binding::Page(PageField::User(*n)));
+    let user = user.map(|b| (b.text(), crate::text::label(&bind::name(&b)).to_string()));
     if let Some(page) = groups.iter_mut().find(|g| g.0 == tr!("cables.detail.page")) {
         page.1.extend(user);
     }
@@ -152,7 +152,7 @@ pub fn show(ui: &mut egui::Ui, ed: &mut Editor, writable: bool) -> Vec<Act> {
                     ui.label(RichText::new(tr!("settings.project.filled_from")).small().color(c32(s.text_2)));
                     let mut pick = None;
                     // The bindings, grouped by their source, then Project field… (a free key).
-                    let mut binds: Vec<&'static str> = Vec::new();
+                    let mut binds: Vec<String> = Vec::new();
                     let mut labels: Vec<String> = Vec::new();
                     for (group, items) in sources() {
                         for (bt, name) in items {
@@ -162,7 +162,7 @@ pub fn show(ui: &mut egui::Ui, ed: &mut Editor, writable: bool) -> Vec<Act> {
                     }
                     labels.push(tr!("title_blocks.inspector.project_field").to_string());
                     let options: Vec<&str> = labels.iter().map(String::as_str).collect();
-                    let current = format!("{} ▸ {}", capital(bind::chip(b)), bind::name(b));
+                    let current = format!("{} ▸ {}", crate::text::capital(bind::chip(b)), bind::name(b));
                     let mut i = binds.iter().position(|x| *x == b.text()).unwrap_or(usize::MAX);
                     let r = ecad_widgets::control::Select::new(&mut i, &options, tr!("settings.project.filled_from"))
                         .author_id(SOURCE)
@@ -494,11 +494,6 @@ fn limit(text: &mut String, max: usize) {
     if text.chars().count() > max {
         *text = text.chars().take(max).collect();
     }
-}
-
-fn capital(w: &str) -> String {
-    let mut c = w.chars();
-    c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
 }
 
 /// A length box named `name` (words) with the stable id `id`, in the project's `unit`; what it changes is millimetres. Typed

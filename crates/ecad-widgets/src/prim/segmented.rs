@@ -13,7 +13,7 @@
 //!   faded by egui's disabled opacity.
 
 use egui::{Rect, Response, Role, Sense, Stroke, StrokeKind, Ui, Widget, WidgetInfo, pos2, vec2};
-use {crate::tokens::line, crate::tokens::radius, crate::tokens::size, crate::tokens::space, crate::tokens::ui_type};
+use {crate::tokens::Icon, crate::tokens::line, crate::tokens::radius, crate::tokens::size, crate::tokens::space, crate::tokens::ui_type};
 
 use crate::color;
 use crate::prim::{Look, accessible, author_id, galley};
@@ -32,19 +32,22 @@ pub struct Segmented<'a> {
     name: Option<&'a str>,
     hover: Option<&'a str>,
     hovers: &'a [&'a str],
+    icons: &'a [Option<Icon>],
 }
 
 /// What a segmented control did: its response (`changed` when the selection changed) and the
-/// segment clicked this frame, if any, also when it was already the selected one.
+/// segment clicked this frame, if any, also when it was already the selected one, and the one held down.
 #[derive(Debug)]
 pub struct SegmentedResponse {
     pub response: Response,
     pub clicked: Option<usize>,
+    /// The segment that the button of the mouse is held down on.
+    pub pressed: Option<usize>,
 }
 
 impl<'a> Segmented<'a> {
     pub fn new(selected: &'a mut usize, items: &'a [&'a str]) -> Self {
-        Self { selected, items, look: None, read_only: false, fill: false, name: None, hover: None, hovers: &[] }
+        Self { selected, items, look: None, read_only: false, fill: false, name: None, hover: None, hovers: &[], icons: &[] }
     }
     pub fn look(mut self, segment: usize, look: Look) -> Self {
         self.look = Some((segment, look));
@@ -76,19 +79,28 @@ impl<'a> Segmented<'a> {
         self.hovers = texts;
         self
     }
+    /// An icon before the words of a segment, in the segments' order.
+    pub fn icons(mut self, icons: &'a [Option<Icon>]) -> Self {
+        self.icons = icons;
+        self
+    }
 
     /// Draw it.
     pub fn show(self, ui: &mut Ui) -> SegmentedResponse {
         let s = crate::SHELL;
         let enabled = !self.read_only && ui.is_enabled();
         let inset = space::XXS;
+        // The room an icon takes before the words of segment `i`, and all of them.
+        let icons = self.icons;
+        let mark = |i: usize| if icons.get(i).is_some_and(Option::is_some) { size::ICON + space::XS } else { 0.0 };
+        let marks: f32 = (0..self.items.len()).map(mark).sum();
         // Longer words (another language) take less padding, then a smaller type, so the segments fit the room they have
         // instead of widening the panel.
         let (mut pad, mut scale) = (space::L, 1.0_f32);
         if self.fill && !self.items.is_empty() {
             // The segments share the row; the type is made smaller when the words would not fit it even with the least padding.
             let avail = ui.available_width();
-            let words: f32 = self.items.iter().map(|t| galley(ui, t, ui_type::BODY_EMPHASIS).size().x).sum();
+            let words: f32 = self.items.iter().map(|t| galley(ui, t, ui_type::BODY_EMPHASIS).size().x).sum::<f32>() + marks;
             let n = self.items.len() as f32;
             if words + 2.0 * space::XS * n + 2.0 * inset > avail && avail > 0.0 {
                 scale = ((avail - 2.0 * inset - 2.0 * space::XS * n) / words).clamp(0.5, 1.0);
@@ -96,7 +108,7 @@ impl<'a> Segmented<'a> {
         }
         if !self.fill && !self.items.is_empty() {
             let avail = ui.available_width();
-            let words: f32 = self.items.iter().map(|t| galley(ui, t, ui_type::BODY_EMPHASIS).size().x).sum();
+            let words: f32 = self.items.iter().map(|t| galley(ui, t, ui_type::BODY_EMPHASIS).size().x).sum::<f32>() + marks;
             let n = self.items.len() as f32;
             if words + 2.0 * pad * n + 2.0 * inset > avail && avail > 0.0 {
                 pad = space::XS;
@@ -108,7 +120,7 @@ impl<'a> Segmented<'a> {
         let emphasis = ui_type::TypeStyle { size: ui_type::BODY_EMPHASIS.size * scale, ..ui_type::BODY_EMPHASIS };
         let regular = ui_type::TypeStyle { size: ui_type::BODY.size * scale, ..ui_type::BODY };
         let bold: Vec<_> = self.items.iter().map(|t| galley(ui, t, emphasis)).collect();
-        let mut widths: Vec<f32> = bold.iter().map(|g| g.size().x + 2.0 * pad).collect();
+        let mut widths: Vec<f32> = bold.iter().enumerate().map(|(i, g)| mark(i) + g.size().x + 2.0 * pad).collect();
         let total = if self.fill {
             let avail = ui.available_width().max(2.0 * inset);
             let inner = avail - 2.0 * inset;
@@ -118,10 +130,10 @@ impl<'a> Segmented<'a> {
             } else {
                 // A longer word (another language) takes more of the row than a short one; every segment keeps its words and
                 // the same spare room, and under that the type is made smaller until they fit.
-                let words: f32 = bold.iter().map(|g| g.size().x).sum();
+                let words: f32 = bold.iter().map(|g| g.size().x).sum::<f32>() + marks;
                 let n = widths.len().max(1) as f32;
                 let spare = ((inner - words) / n).max(0.0);
-                widths.iter_mut().zip(&bold).for_each(|(w, g)| *w = g.size().x + spare);
+                widths.iter_mut().zip(&bold).enumerate().for_each(|(i, (w, g))| *w = mark(i) + g.size().x + spare);
             }
             avail
         } else {
@@ -138,7 +150,7 @@ impl<'a> Segmented<'a> {
         let sense = if enabled { Sense::click() } else { Sense::hover() };
         let mut x = outer.left() + inset;
         let before = *self.selected;
-        let mut clicked = None;
+        let (mut clicked, mut held) = (None, None);
         for (i, (g, w)) in bold.into_iter().zip(widths).enumerate() {
             let seg = Rect::from_min_max(pos2(x, outer.top() + inset), pos2(x + w, outer.bottom() - inset));
             x += w;
@@ -149,12 +161,15 @@ impl<'a> Segmented<'a> {
             if let Some(n) = self.name {
                 author_id(&r, &format!("{n}.{}", text.to_lowercase()));
             }
-            if let Some(why) = self.hovers.get(i).copied().or(self.hover) {
+            if let Some(why) = self.hovers.get(i).copied().filter(|why| !why.is_empty()).or(self.hover) {
                 r = r.on_hover_text(why).on_disabled_hover_text(why);
             }
             if enabled && r.clicked() {
                 *self.selected = i;
                 clicked = Some(i);
+            }
+            if enabled && r.is_pointer_button_down_on() {
+                held = Some(i);
             }
             if visible {
                 let look = self.look.filter(|(n, _)| *n == i).map_or(Look::Auto, |(_, l)| l);
@@ -178,13 +193,18 @@ impl<'a> Segmented<'a> {
                     (false, false) => s.text_3,
                 };
                 let g = if on { g } else { galley(ui, text, regular) };
-                p.galley(seg.center() - g.size() / 2.0, g, color(ink));
+                let left = seg.center().x - (mark(i) + g.size().x) / 2.0;
+                if let Some(icon) = icons.get(i).copied().flatten() {
+                    let at = pos2(left + size::ICON / 2.0, seg.center().y);
+                    crate::icons::paint(&p, Rect::from_center_size(at, vec2(size::ICON, size::ICON)), icon, color(ink));
+                }
+                p.galley(pos2(left + mark(i), seg.center().y - g.size().y / 2.0), g, color(ink));
             }
         }
         if *self.selected != before {
             response.mark_changed();
         }
-        SegmentedResponse { response, clicked }
+        SegmentedResponse { response, clicked, pressed: held }
     }
 }
 

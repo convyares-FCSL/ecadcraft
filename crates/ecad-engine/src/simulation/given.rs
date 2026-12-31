@@ -11,7 +11,7 @@
 
 use ecad_electrical::devices::tags;
 use ecad_electrical::references::devices::classify::connection_point_points;
-use ecad_model::objects::behaviour::TimerFunction;
+use ecad_model::objects::behaviour::{Springs, TimerFunction};
 use ecad_model::objects::devices::PoleKind;
 use ecad_model::{Definition, DeviceId, Representation, Subject};
 use ecad_simulation::held::Held;
@@ -158,10 +158,19 @@ impl Drawn {
 }
 
 impl Asked {
-    /// What its symbol says it is, as the project stores it.
+    /// What its symbol says it is, as the project stores it. Of a built-in one that turns too: no mark of a point says its positions.
     pub fn stored(&self) -> Option<GivenKind> {
-        let (name, _) = self.symbol.as_ref()?;
-        GivenKind::of_symbol(&Of::Symbol(name.clone()), self.drawn.as_ref()?)
+        let drawn = self.drawn.as_ref()?;
+        match &self.symbol {
+            Some((name, _)) => GivenKind::of_symbol(&Of::Symbol(name.clone()), drawn),
+            None if drawn.behaviour.main.kind == Some(FunctionKind::Selector) => GivenKind::of_symbol(&Of::Device(self.held()), drawn),
+            None => None,
+        }
+    }
+
+    /// What its symbol says of how it goes back by itself.
+    pub fn springs(&self) -> Option<&Springs> {
+        self.drawn.as_ref()?.behaviour.main.figures.springs.as_ref()
     }
 
     /// The device as a kind is given for it.

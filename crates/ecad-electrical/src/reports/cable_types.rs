@@ -19,6 +19,7 @@ use ecad_model::objects::fields::FieldId;
 use ecad_model::objects::report::CableTypeColumn;
 use ecad_model::{CableId, Document, StyleRef, Word};
 
+use super::kept::join::Adds;
 use super::kept::{Judge, ListRows, Read, RowsOf};
 use super::{Cell, NO_TYPE, ReportColumn};
 use crate::cables::CableField;
@@ -183,6 +184,21 @@ impl ListRows for CableTypeColumn {
             CableTypeColumn::UsedLength => return Cell::said(r.used_length()),
             CableTypeColumn::Cables => r.cables.len().to_string(),
         })
+    }
+
+    const COUNTED_BY: Option<Self> = Some(CableTypeColumn::Cables);
+
+    /// A length says itself how many cables have none.
+    fn adds(self, _: &Read<'_>, _: &CableTypeRow) -> Adds {
+        if matches!(self, CableTypeColumn::Cables | CableTypeColumn::UsedLength) { Adds::In("".into()) } else { Adds::Says }
+    }
+
+    fn sum(self, _: &Read<'_>, rows: &[&CableTypeRow]) -> Cell {
+        let cables: usize = rows.iter().map(|r| r.cables.len()).sum();
+        match self {
+            CableTypeColumn::Cables => Cell::ok(cables.to_string()),
+            _ => Cell::said(length_text(rows.iter().map(|r| r.length).sum(), cables, rows.iter().map(|r| r.without_length).sum())),
+        }
     }
 
     fn rows_of(_: Vec<Self>, rows: Vec<CableTypeRow>) -> RowsOf {

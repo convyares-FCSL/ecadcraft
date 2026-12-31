@@ -135,19 +135,17 @@ fn every_csv_and_printed_list_is_headed_by_shown_names() {
         heads.push(("terminal plan".into(), of(&o.terminal_block_table(None).0)));
         heads.push(("cores".into(), of(&o.core_table(*d.cables().keys().next().unwrap()))));
         heads.push(("checks".into(), of(&ecad_electrical::releases::release::checks_table(&d, &Default::default(), &Default::default(), false))));
+        // A user field heads a column only with a name of its own, so a list leaves out those without one.
         fn headed<C: ReportColumn + Word>() -> Vec<String> {
-            C::ALL.iter().map(|c| c.header().to_string()).collect()
+            C::ALL.iter().map(|c| c.header().to_string()).filter(|h| !h.contains(".user_")).collect()
         }
         heads.push(("a wire list".into(), headed::<WireColumn>()));
-        heads.push(("a cable list".into(), headed::<CableColumn>().into_iter().filter(|h| !h.starts_with("cable.user_")).collect()));
-        heads.push(("a parts list".into(), headed::<PartColumn>().into_iter().filter(|h| !h.contains(".user_")).collect()));
+        heads.push(("a cable list".into(), headed::<CableColumn>()));
+        heads.push(("a parts list".into(), headed::<PartColumn>()));
         heads.push(("a cable type list".into(), headed::<CableTypeColumn>()));
         heads.push(("a wire type list".into(), headed::<WireTypeColumn>()));
         heads.push(("a fuse list".into(), headed::<FuseColumn>()));
-        heads.push((
-            "a device list".into(),
-            headed::<ecad_model::objects::report::DeviceColumn>().into_iter().filter(|h| !h.contains(".user_")).collect(),
-        ));
+        heads.push(("a device list".into(), headed::<ecad_model::objects::report::DeviceColumn>()));
         heads.push(("a terminal list".into(), headed::<ecad_model::objects::report::TerminalColumn>()));
         let page = d.page_order()[0];
         for kind in GenKind::ALL.iter().filter(|k| !matches!(k, GenKind::PlcNodes | GenKind::IoTest | GenKind::Report)) {

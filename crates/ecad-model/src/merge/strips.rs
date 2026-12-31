@@ -47,6 +47,14 @@ impl Strip<'_, '_, '_> {
                 levels.insert(*n, v);
             }
         }
+        let mut user = BTreeMap::new();
+        for n in a.user.keys().chain(t.user.keys()).chain(s.user.keys()).copied().collect::<BTreeSet<_>>() {
+            let of = [a, t, s].map(|b| b.user.get(&n).cloned());
+            let v = self.field(&key(&format!("user.{}", n.word())), &at(&format!("user field {}", n.word())), [&of[0], &of[1], &of[2]], &|v| {
+                none(v.as_ref())
+            });
+            user.extend(v.map(|v| (n, v)));
+        }
         // The type and what it does change together.
         let kind = [a, t, s].map(|b| (b.terminal_type, unrated(&b.function)));
         let (terminal_type, function) = self.field(&key("type"), &at("type"), [&kind[0], &kind[1], &kind[2]], &|(r, f)| match f {
@@ -74,6 +82,7 @@ impl Strip<'_, '_, '_> {
                 none(n.map(|n| n.word().replace('_', " ")))
             }),
             levels,
+            user,
         }
     }
 

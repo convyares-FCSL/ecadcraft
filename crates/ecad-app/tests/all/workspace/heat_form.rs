@@ -3,7 +3,6 @@
 //! wires are rated at; the diversity groups in Settings, and a heater's power on its device. Every value is made up.
 
 use ecad_app::power::list::PowerView;
-use ecad_app::settings::Section;
 use ecad_app::shell::{ListsView, Tab, Workspace};
 use ecad_model::objects::power::{Climate, EnclosureHeat};
 use eframe::egui::{Key, Modifiers, vec2};
@@ -184,8 +183,7 @@ fn a_heater_and_a_diversity_group_are_set_in_the_app() {
     let deltas = Deltas::default();
     let (_tmp, mut h) = project(deltas.clone());
     // The groups: a blank line adds one, once it has a name and a number.
-    h.state_mut().open_settings(Section::Panel);
-    h.run_steps(6);
+    crate::common::open_own(&mut h, ecad_app::settings::lines::Own::PowerGroups);
     type_into(&mut h, "ecad.power_groups.name.0", "Valves");
     assert!(doc(&mut h).settings().power.groups.is_empty(), "a name alone waits");
     type_into(&mut h, "ecad.power_groups.on.0", "4");
