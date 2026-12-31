@@ -1,7 +1,7 @@
 //! The uses of a later layer inside `ecad-electrical` that are still there.
 
 /// How many pairs of files [`ALLOWED`] has. It only goes down: whoever raises it lets the layers get worse.
-pub(super) const ALLOWED_PAIRS: usize = 199;
+pub(super) const ALLOWED_PAIRS: usize = 188;
 
 /// Each file with the files of a later layer it still uses, paths under `src/`. An entry nobody needs any more fails until it is
 /// taken out; the last one takes this list with it.
@@ -49,7 +49,6 @@ pub(super) const ALLOWED: &[(&str, &[&str])] = &[
     ("devices/texts.rs", &["plc/draw.rs", "plc/draw/marks.rs", "plc/kept.rs", "plc/mod.rs"]),
     ("devices/type_letters.rs", &["devices/commands/devices.rs"]),
     ("devices/view.rs", &["title_blocks/mod.rs", "views/mod.rs"]),
-    ("language/mod.rs", &["panel/checks.rs", "terminal_strips/pages.rs"]),
     ("locations/name_place.rs", &["properties/mod.rs"]),
     ("locations/outlines.rs", &["devices/commands/place.rs", "reports/commands/boxes.rs"]),
     ("pages/frame_view.rs", &["releases/clouds.rs", "views/mod.rs"]),
@@ -59,18 +58,11 @@ pub(super) const ALLOWED: &[(&str, &[&str])] = &[
     ("pages/printed_texts.rs", &["devices/commands/point_heading.rs"]),
     ("pages/tree_view.rs", &["views/mod.rs"]),
     ("pages/view.rs", &["views/mod.rs"]),
-    ("panel/busbar_rails.rs", &["panel/checks.rs"]),
     ("panel/checks.rs", &["panel/commands/items.rs"]),
-    ("panel/depth.rs", &["panel/checks.rs"]),
-    ("panel/exchange.rs", &["panel/checks.rs", "panel/commands/enclosure.rs"]),
-    ("panel/from_3d.rs", &["panel/checks.rs"]),
-    ("panel/from_3d/link.rs", &["commands/request.rs", "commands/run.rs", "panel/checks.rs"]),
-    ("panel/from_3d/rows.rs", &["checks/images.rs", "checks/mod.rs", "panel/checks.rs"]),
-    (
-        "panel/from_3d/step.rs",
-        &["pages/commands/page_types.rs", "pages/commands/sheets.rs", "panel/checks.rs", "panel/commands/page.rs", "panel/commands/plates.rs"],
-    ),
-    ("panel/mod.rs", &["panel/checks.rs"]),
+    ("panel/exchange.rs", &["panel/commands/enclosure.rs"]),
+    ("panel/from_3d/link.rs", &["commands/request.rs", "commands/run.rs"]),
+    ("panel/from_3d/rows.rs", &["checks/images.rs", "checks/mod.rs"]),
+    ("panel/from_3d/step.rs", &["pages/commands/page_types.rs", "pages/commands/sheets.rs", "panel/commands/page.rs", "panel/commands/plates.rs"]),
     ("panel/notes.rs", &["panel/commands/items.rs"]),
     ("plc/iolist.rs", &["checks/marks.rs", "commands/request.rs", "plc/commands/channel.rs"]),
     ("plc/kept.rs", &["checks/marks.rs", "plc/commands/nodes.rs"]),
@@ -85,7 +77,6 @@ pub(super) const ALLOWED: &[(&str, &[&str])] = &[
     ("releases/release.rs", &["reports/commands/report.rs"]),
     ("reports/bom.rs", &["reports/commands/parts.rs"]),
     ("reports/kept/orders.rs", &["checks/bought.rs"]),
-    ("reports/kept/read.rs", &["panel/checks.rs"]),
     ("reports/kept/report.rs", &["reports/commands/report.rs"]),
     ("reports/kept/tables.rs", &["terminal_strips/checks.rs"]),
     ("reports/main_part.rs", &["reports/commands/parts.rs"]),
