@@ -1,4 +1,4 @@
-//! `restoredefaults` (docs/user/projects.md, "Project info and project settings"): the project's own values taken off many
+//! `restoredefaults` (docs/user/projects.md, "Change a setting"): the project's own values taken off many
 //! defaults and settings in one step, what a person typed as content left alone.
 
 use crate::common::H;

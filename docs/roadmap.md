@@ -427,7 +427,7 @@ What someone meets in the first ten minutes, and the settings everyone gets lost
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
 | UI-44 W | Help you can find something in: a start page with a few large topics, a contents list on each guide, headings that stand out, tables drawn as tables, search that jumps to the word, and Back and Forward. **Checks** is one page: a folded table for each group, each row to its own page. Design first | 45 pages, some near 10,000 words, with no contents and headings that hardly show; a table is lines of text; Back only after a link | Owner |
-| UI-45 | The guides without the words for programmers: typed commands, JSON and names in code go to a guide for scripts, and the glossary keeps only words a person sees | Done: the guide for scripts, the glossary, and the guides Quick start, Drawing, Wires, Devices, Cables, Terminal strips, Panel layout, Power, Circuits, References, Locations, History, Releases, Publish and Labels. The other guides still show commands; a test lists them (`TYPED` in `ecad-app/src/shell/help/links.rs`) | Owner |
+| UI-45 | The guides without the words for programmers: typed commands, JSON and names in code go to a guide for scripts, and the glossary keeps only words a person sees | Done: the guide for scripts, the glossary, and the guides Quick start, Drawing, Wires, Devices, Cables, Terminal strips, Panel layout, Power, Circuits, References, Locations, History, Releases, Publish, Labels, Pages, Projects, Styles, Properties, Reports, Checks, Connectors, Library, Panels, Images and A background drawing. PLC, Simulation and Panel layout in 3D still show commands; a test lists them (`TYPED` in `ecad-app/src/shell/help/links.rs`) | Owner |
 | UI-43 W | **What's new** by version, the newest open and the others folded, each area once, with pictures for the large things, a clear version number and a link to this roadmap | One long page of this version only; Reports is there seven times | Owner |
 | UI-46 W | **About** with the version and when it was built, **Copy details** for a report, and links: the website, GitHub, this roadmap; then the attributions, fonts and licences, folded | In part: all but the link to the website, which waits until there is one | Owner |
 | TOOL-46 W | `ecad-mcp --version` says which build it is, as **About** does for the app | Built: `--version` of both programs gives the version and the commit, from one build step | Building 0.3.0 |
@@ -442,6 +442,8 @@ What someone meets in the first ten minutes, and the settings everyone gets lost
 | REP-35 W | **Release ▸ Revisions** shows your own revision columns and lets you add, name and take them out there; **Add to project** makes the revision page. A column of your own belongs to your standard, so every new project has it | Built | Owner |
 | REP-36 W | Labels for the printer are made in one place, **Release ▸ Labels**, from any list | Built | Owner |
 | REP-42 | Rows of a report that say the same joined into one, by a choice in the report's setup | The choice is stored with the report; nothing sets it yet and no rows are joined | Design |
+| UI-80 | Nothing an engineer needs is reached only by a typed command: what a fuse supplies, the wire sizes a ferrule takes, a device and its auxiliary block, and a page of chosen rails or areas each have their place on screen | The four can only be typed | Writing UI-45 |
+| REP-43 | The lists have one home, their workspace: the old Reports window goes, and what only it has moves there | A window nobody can open but by a typed command; it draws the same lists a second time | Writing UI-45 |
 | UI-49 W | The File menu: no **Import a list**, which stands on the lists; **Print** leads to Publish and **Release** to Revisions | Built | Owner |
 
 **The project**
@@ -566,11 +568,12 @@ its behaviour settled together.
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
-| SYM-37 | **The ISO library,** the first `.ecadlib` there is, made from what is built into the program now: symbols with their panel symbols and how they work, terminal and connector types, tag letters, wire and cable types, title blocks, texts, reports, and every default value. After it, none of this is in the program | About 150 symbols, 11 terminal types and 416 default values are part of the program | Owner |
+| SYM-37 | **The ISO library,** the first `.ecadlib` there is, made from what is built into the program now: symbols with their panel symbols and how they work, terminal and connector types, tag letters, wire and cable types, title blocks, texts, reports, and every default value. After it, none of this is in the program's code: the library is a folder at the top of this repository with a small crate of its own that brings it in, and it is the default | About 150 symbols, 11 terminal types and 416 default values are part of the program | Owner |
+| SYM-66 | **The other libraries have a repository of their own,** so each goes at its own pace: US, UK and EU, the Standard Company pattern, and the makers'. Only ISO stays here, and each library lives in one place only. A release names the version of the libraries it was tried with; the program is complete with ISO and made-up test data: the other libraries are more of the same and bring no function of their own. What one needs that the program can't do is built here first, with a made-up sample. A maker's data stays in a private place until SYM-34 is settled for that maker, and a real company's library is that company's own | Not made | Owner |
 | SYM-60 | A symbol on a page changed to another variant of it, keeping its tag, its wires and its texts, where the library has one | Not built. The library does not say that one symbol is a variant of another: each of the 152 built-in symbols stands alone, and so does each of a project's. It needs a value on a symbol that names the symbol it is a variant of, and a name for the variant; for a project's own symbol that is stored | Design |
 | SYM-1 | The everyday symbols still missing: emergency stop, safety relay, drive and plain earth | Not built | Review |
 | SYM-23 | An earth rail, an earth point with several screws, and a coaxial connector | Not built | Use |
-| SYM-2 | Search finds a symbol by its everyday name, and by the other names people use for it | Partly | Review |
+| SYM-2 W | Search finds a symbol by its everyday name, and by the other names people use for it | Built ([how](user/library.md#the-library-workspace)): many more everyday names, and the words in any order. The names are English in every language | Review |
 | SYM-24 | A symbol's text places use the part's names, supplier included, and its default rating is typed | Old names; the rating is kept as text | Review |
 | SYM-7 | Symbols built out and reviewed group by group against real drawings, each one's defaults decided then: whether it has polarity and which point is +, pass-through, what a point takes | Not built | Owner |
 | SYM-38 | **Every symbol gone through with the owner,** on review sheets, group by group (contacts, coils, protection, switches and buttons, signals, sensors, power, terminals, connectors, PLC, references): one A3 page each, each symbol at its printed size with its name, group, points and labels, its front, its kind and its defaults. What is agreed is marked in the library, so a later change to it shows | Checked by those who drew them | Owner |
@@ -654,11 +657,12 @@ The libraries are filled with the parts people really buy. The project file is [
 planned still moves it.
 
 **In this order:** the review of how the app is built (TOOL-25) while the file may still change; the makers' data (SYM-42 first, then the
-first six makers and SYM-43, from as soon as 0.5.1 is in); then what is fixed is written down (FIL-19).
+makers in the order below and SYM-43, from as soon as 0.5.1 is in); then what is fixed is written down (FIL-19).
 
 **Makers' data**
 
-The first six makers are Schneider, Weidmuller, Rittal, Pilz, Puls and Beckhoff. A maker's library holds the parts most used, each with
+**The makers, in the owner's order:** Beckhoff, Lapp, RS (tri-rated wire), Rittal, Weidmuller and Wago, Pilz, Puls, Schneider. Each is made on a
+branch of its own, in the repository of the libraries (SYM-66), and none goes out before SYM-34 says that its data may. A maker's library holds the parts most used, each with
 its symbols, its panel symbol, its kind for simulation, its figures, its terminals and a link to its data sheet. The next makers are in
 0.8.0.
 
@@ -666,12 +670,15 @@ its symbols, its panel symbol, its kind for simulation, its figures, its termina
 | --- | --- | --- | --- |
 | SYM-20 | **Makers' pictures and fronts of their devices,** kept with the part and shown in Library and on the panel | Generated fronts | Owner |
 | SYM-50 | **Ready-made devices:** a maker's parts that belong together as one, such as a contactor with its auxiliary contacts and suppressor, placed and bought as a set | Not built | Owner |
-| SYM-41 | **The Schneider library:** breakers, contactors with their auxiliary contacts and coils, motor breakers, relays, buttons, lamps and emergency stops | Not built | Owner |
-| SYM-53 | **The Weidmuller library:** terminals of every kind with their end plates, end brackets, cross-connectors and markers, and relays on a rail | Not built | Owner |
+| PLC-50 | **The Beckhoff library:** the I/O cards first, then the CPUs, the bus couplers and the end terminals, each drawn and looked at sheet by sheet against the maker's own terminals, on the grid of PLC-43 | No card is checked against a manufacturer's | Owner |
+| SYM-63 | **The Lapp library:** ÖLFLEX CLASSIC 110 first, then twisted pair cables, with cores, colours, sizes, outside diameter and bending radius (SYM-43) | Not built | Owner |
+| SYM-64 | **The RS library:** tri-rated panel wire, by size and colour | Not built | Owner |
 | SYM-54 | **The Rittal library:** enclosures with their mounting plates and doors, and rails and trunking (from whichever maker the owner uses) | Not built | Owner |
+| SYM-53 | **The Weidmuller library:** terminals of every kind with their end plates, end brackets, cross-connectors and markers, and relays on a rail | Not built | Owner |
+| SYM-65 | **The Wago library:** terminals with their end plates, end stops, jumpers and markers | Not built | Owner |
 | SYM-55 | **The Pilz library:** safety relays, with their channels, their reset and their feedback loop | Not built | Owner |
-| SYM-56 | **The Puls library:** power supplies, with their input and output figures | Not built | Owner |
-| PLC-50 | **The Beckhoff library:** PLC and I/O cards, couplers and end terminals, each drawn and looked at sheet by sheet against the maker's own terminals, on the grid of PLC-43 | No card is checked against a manufacturer's | Owner |
+| SYM-56 | **The Puls library:** power supplies and DC UPS units, with their input and output figures | Not built | Owner |
+| SYM-41 | **The Schneider library:** MCBs, MCCBs and motor breakers first, then contactors with their auxiliary contacts and coils, relays, buttons, lamps and emergency stops | Not built | Owner |
 | SYM-42 | **Makers' libraries made by a tool, not by hand:** it reads a maker's own table or data sheets (SYM-36), names what is missing or can't be right, and writes the library with the source and its date. A sample of each is compared by hand with the data sheet before it goes out. A new version is made the same way | Not built | Review |
 | SYM-43 | Makers' cables, cordsets and wire: cores with their colours and sizes, outside diameter, bending radius, the glands that fit, and the figures of WIR-109 | Not built | Owner |
 
@@ -732,7 +739,7 @@ ask for first goes on top.
 
 **More makers**
 
-Made in the same way as the first six, by the same tool (SYM-42).
+Made in the same way as those of 0.6.0, by the same tool (SYM-42).
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |

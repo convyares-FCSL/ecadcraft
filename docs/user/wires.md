@@ -62,7 +62,7 @@ a three-pole breaker gets three wires. They are shown dashed before you click.
 
 A line that ends on the middle of another joins that net. Crossing lines never join.
 
-**Dot / Angle** (Draw ▸ Wire, or **Settings ▸ Wires and cables ▸ A T is drawn as**) changes how every T of the project is drawn:
+**Dot / Angle** (Draw ▸ Wire, or **Settings ▸ Wires and cables ▸ Wires ▸ A T is drawn as**) changes how every T of the project is drawn:
 
 - **Dot**, as a new project has it: the lines join, and the page does not say which way the wire goes.
 - **Angle**: the line turns with a slant to the side its wire goes to. The terminal at that end is the one with two wires in it.
@@ -93,7 +93,7 @@ The rest of the card, which can be changed while you draw:
 
 | Line | What it is |
 | --- | --- |
-| **Spacing** | How far apart they are in an empty place, 10 mm in a new project (**Settings ▸ Spacing of several wires**) |
+| **Spacing** | How far apart they are in an empty place, 10 mm in a new project (**Settings ▸ Wires and cables ▸ Wires ▸ Spacing of several wires**) |
 | **Corners** | **No crossings** turns the wires inside each other; **Keep order** keeps the first on the left or on top, and they cross at the turn. **F** changes over |
 | **Potential** | One for each wire. It is filled in where one fits; where several do, pick one and the phases after it follow. **Add a new one…** adds it with the wires |
 | **Wire type**, **Colour**, **Size** | They come from the potential. What you set here is by hand, and the line says so; empty the box to go back |
@@ -300,7 +300,7 @@ standard input](checks/wiring.md#test-pulse-at-a-standard-input).
 A wire number is the mark a technician puts on the real wire. The net carries it, so every wire of the net shows it.
 
 - **Number what has none:** press **Number wires** (Draw ▸ Home). With wires picked it numbers those; with none, the whole project.
-- **Number as you draw:** turn on **Settings ▸ Wires and cables ▸ Number wires as they are drawn**. A new project has it off.
+- **Number as you draw:** turn on **Settings ▸ Wires and cables ▸ Wire numbers ▸ Number wires as they are drawn**. A new project has it off.
 - **Type a number:** right-click the wire, **Edit number**, type `24V-50`, Enter. It is then **fixed**: renumbering never changes it.
 - **Fix or free one:** click **Fix number** or **Free number** beside it. The number stays as it is.
 - **Number this page only, or everything again:** press **This page only** or **Renumber all** in Draw ▸ Number. Renumber all shows a preview first
@@ -327,13 +327,13 @@ Adding a wire never renumbers another net. A cable core has no wire number unles
 - **Inline:** the wire breaks and the number stands in the gap, with the size and colour in smaller text below. Only the drawing has the gap. With no
   room for it the number is written beside the wire.
 
-Set it for the project at **Settings ▸ Wires and cables ▸ Label stands**. For some wires, pick them and press **Above / Inline** in Draw ▸ Number, or use
+Set it for the project at **Settings ▸ Wires and cables ▸ Wire labels ▸ Label stands**. For some wires, pick them and press **Above / Inline** in Draw ▸ Number, or use
 the wheel; **As the setting** goes back. **Box round an inline number** is off, as a box in a wire reads as a resistor or a fuse.
 
 ### What a label shows
 
 The number, the potential, the size and the colour: `11 24V 0.5 BU`. The potential is left out when the number says it: `24V-04 0.5 BU`. Turn each off
-at **Settings ▸ Wires and cables ▸ Label on the page**; the number is always there. A wire with no number shows its size and colour only, or `?` when
+at **Settings ▸ Wires and cables ▸ Wire labels ▸ Label on the page**; the number is always there. A wire with no number shows its size and colour only, or `?` when
 the project numbers as you draw.
 
 ### Wire colours on the page
@@ -431,7 +431,7 @@ What the amps are for (the temperature, the way it is installed) is typed on the
 
 ## Wire settings
 
-**Settings ▸ Wires and cables** has them for the project:
+**Settings ▸ Wires and cables** has them for the project, on the tabs **Wires**, **Wire numbers** and **Wire labels**:
 
 | Setting | Choices |
 | --- | --- |

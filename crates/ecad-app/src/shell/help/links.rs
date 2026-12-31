@@ -132,25 +132,7 @@ mod tests {
 
     /// The guides that still show typed commands. A guide comes off the list when its commands stand in `scripts.md`; none
     /// goes on it.
-    const TYPED: &[&str] = &[
-        "panels",
-        "pages",
-        "properties",
-        "styles",
-        "images",
-        "background-drawing",
-        "library",
-        "connectors",
-        "plc",
-        "panel-3d",
-        "checks",
-        "simulation",
-        "checks/nets",
-        "checks/devices",
-        "checks/panel",
-        "reports",
-        "projects",
-    ];
+    const TYPED: &[&str] = &["plc", "panel-3d", "simulation"];
 
     /// The first typed command in a guide: a JSON object in code, or a command's name by itself.
     fn typed_command(text: &str) -> Option<String> {

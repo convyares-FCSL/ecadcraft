@@ -1,7 +1,8 @@
 //! The table of tag letters on Settings ▸ Text and tags (docs/user/devices.md, "Tag settings"), on the demo project.
 
+use crate::common::open_own;
 use crate::common::{ById, H, doc, head, key};
-use crate::settings::leaving::{demo, open_own, type_over};
+use crate::settings::leaving::{demo, type_over};
 use ecad_app::settings::lines::Own;
 use ecad_app::settings::{Section, tag_letters};
 use ecad_app::shell::sure;

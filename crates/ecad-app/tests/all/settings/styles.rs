@@ -16,6 +16,7 @@ use ecad_app::settings::style_catalogues as sc;
 use ecad_model::StyleRef;
 use ecad_model::registry::Source;
 use egui_kittest::Harness;
+use egui_kittest::kittest::NodeT;
 
 type H = Harness<'static, ecad_app::shell::app::App>;
 
@@ -311,8 +312,8 @@ fn a_change_of_a_type_patches_and_rebuilds_none() {
     assert_eq!(counters(&h).0, rebuilds);
 }
 
-/// Every table of styles and types opens from a line named after it on its page; the standard header and its Make button
-/// are named.
+/// Every table of styles and types opens from a line named after it on its page, or has a tab with its name; the standard header
+/// and its Make button are named.
 #[test]
 fn the_tables_of_styles_and_the_header_are_named() {
     let mut h = shown_standards();
@@ -322,7 +323,13 @@ fn the_tables_of_styles_and_the_header_are_named() {
         h.state_mut().open_catalogue(*word);
         h.run_steps(4);
         let id = ecad_app::settings::page::opens_id(ecad_app::settings::lines::Own::Catalogue(*word));
-        assert!(h.query_by_id(&id).is_some(), "{id}");
+        let line = ecad_app::settings::lines::catalogue(*word).unwrap();
+        let tab = line.tab.filter(|tab| ecad_app::text::by_id(tab) == line.name()).map(|tab| format!("{}.{tab}", ecad_app::settings::page::TAB));
+        let shown = tab.map_or_else(
+            || h.query_by_id(&id),
+            |tab| h.query_by_id(&tab).filter(|n| n.accesskit_node().toggled() == Some(eframe::egui::accesskit::Toggled::True)),
+        );
+        assert!(shown.is_some(), "{id}");
     }
 }
 

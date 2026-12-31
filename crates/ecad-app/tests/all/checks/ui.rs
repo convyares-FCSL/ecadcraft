@@ -458,7 +458,7 @@ fn the_demo_labels_and_the_checks_tab_go_to_a_row() {
     assert!(d.settings().wiring.label_height.is_none_or(|x| (x - 1.5).abs() < 1e-9));
 
     // The label rule rows by element name; Every wire and 10 mm are one step each.
-    crate::pages::project_panel::project_settings(&mut h, ecad_app::settings::Section::Wires);
+    crate::common::open_own(&mut h, ecad_app::settings::lines::Own::LabelRule);
     h.get_by_id("ecad.projectsettings.label_rule.each").scroll_to_me();
     h.run_steps(3);
     assert!(h.query_by_id("ecad.projectsettings.label_rule.net").is_some());

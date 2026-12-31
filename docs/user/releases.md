@@ -131,19 +131,19 @@ the built-in IEC) the column is this project's alone; the box that asks its name
 
 ### Revisions page
 
-**Settings ▸ Lists and release** has the columns as a list to type: **Columns** for the title block's table, **Revisions page columns** for a set of
+**Settings ▸ Lists and release ▸ Revisions** has the columns as a list to type: **Columns** for the title block's table, **Revisions page columns** for a set of
 the revisions page's own, so that it can list more. Each is a field, then a heading and a width if wanted: `rev, date, ecr:ECR, description, drawn`.
 Left empty (new projects), it has the title block's; typed, that is `same`. A list that does not read says why and is not written.
 
 ### Changes not yet released
 
-Once the drawing changes after the newest issue, the title block's revision box shows a marker. **Settings ▸ Lists and release ▸ Mark changes not yet
+Once the drawing changes after the newest issue, the title block's revision box shows a marker. **Settings ▸ Lists and release ▸ Revisions ▸ Mark changes not yet
 released** chooses it: **D*** (the last rev with a star; new projects), **E (draft)** (the next rev) or **Off**. Undoing back to the issued state
 removes it. Filling in the next revision's fields or changing an output set does not count as a change.
 
 ## The revision scheme
 
-A new project's revisions run `1`, `2`, `3` …. Choose another scheme before the first issue, in **Settings ▸ Lists and release ▸ Revision letters or
+A new project's revisions run `1`, `2`, `3` …. Choose another scheme before the first issue, in **Settings ▸ Lists and release ▸ Revisions ▸ Revision letters or
 numbers**: one to four **stages**, each a row. **+ Stage** adds one, × removes it, and **Revisions run** shows how they will run.
 
 - **Numbers:** a **Prefix** such as `P`, the **Digits**, and the **First** (0 or 1): `P01`, `P02` …, or `0`, `1`, `2` ….

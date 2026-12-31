@@ -1,4 +1,4 @@
-//! Built-in symbols embedded in an older version (docs/user/symbols.md, "Updating built-in symbols"): a demo whose
+//! Built-in symbols embedded in an older version (docs/user/library.md, "Updating built-in symbols"): a demo whose
 //! terminal blocks show an older terminal symbol lists it as out of date, by key and content hash, and Checks says so;
 //! the update moves every copy to the library's current symbol in one step, and undo gives the older drawing back.
 

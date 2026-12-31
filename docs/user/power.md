@@ -33,11 +33,11 @@ drawn, load, inrush, boost) are in the [glossary](../reference/glossary.md#power
 
 - **Potentials** ([the potentials table](wires.md#the-potentials-table)): the supply of each (`24 V DC`), its kind and, where it has more than one
   supply, the device that feeds it, **Fed by**.
-- **Settings ▸ Panel and power:** the warn level, the ambient and the inside limit of an enclosure without its own, and **Loads start**, one after
+- **Settings ▸ Panel and power ▸ Power and heat:** the warn level, the ambient and the inside limit of an enclosure without its own, and **Loads start**, one after
   another or all at once. **Set in Settings** in Properties goes there.
 - **An enclosure's heat**, in its Properties ([Heat of an enclosure](#heat-of-an-enclosure)).
 
-**A device's Datasheet values**, in Device properties. Each is empty until you type it, and only those that apply are shown:
+**A device's figures**, in Device properties: its heat under **On the panel**, the others under **Rating**. Each is empty until you type it, and only those that apply are shown:
 
 | Value | On | Allowed |
 | --- | --- | --- |
@@ -53,7 +53,7 @@ drawn, load, inrush, boost) are in the [glossary](../reference/glossary.md#power
 
 A **diversity group** is a group of loads that are not all on at once.
 
-1. In **Settings ▸ Panel and power ▸ Loads that never run together** type a name and a number on the blank line: how many are **On at once** (`4`, 1
+1. In **Settings ▸ Panel and power ▸ Power and heat ▸ Loads that never run together** type a name and a number on the blank line: how many are **On at once** (`4`, 1
    to 10 000), or a factor (`70 %`, more than 0 to 100).
 2. On each load pick the group at **Diversity group** in Properties.
 

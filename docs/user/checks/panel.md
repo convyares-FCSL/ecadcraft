@@ -140,16 +140,16 @@ those is a row.
 
 **What it means.** ECAD does not know how large the device is, and draws it at a stand-in size, dashed. The room it takes is a guess.
 
-**The rule.** A device on the panel has no **Size** among its datasheet values. A terminal strip needs its size and its **Pitch**: it is as wide as its
+**The rule.** A device on the panel has no **Size**. A terminal strip needs its size and its **Pitch**: it is as wide as its
 terminals together.
 
 **What it leaves out.** Devices that are not on a panel. A strip with a size and no pitch is drawn at that size and has no row.
 
 **Fine.** -K01 with a size of 45 × 90 × 75. **Not fine.** With none: `-K01 has no size; drawn 45 × 90`.
 
-**To put it right.** Type the size from its datasheet in **Datasheet values ▸ Size**.
+**To put it right.** Type the size from its datasheet in **On the panel ▸ Size**, in its Properties.
 
-**Settings.** **Device with no size**, 45 × 90, in **Settings ▸ Panel and power**: what it is drawn at meanwhile.
+**Settings.** **Device with no size**, 45 × 90, in **Settings ▸ Panel and power ▸ Panel layout**: what it is drawn at meanwhile.
 
 ## Devices not in the panel yet
 
@@ -195,7 +195,7 @@ the enclosure 600 × 800`.
 
 **To put it right.** Type the sizes from the enclosure's datasheet.
 
-**Settings.** None of its own. **Mounting plate margin**, 35 mm, in **Settings ▸ Panel and power**, sets the plate of a new enclosure.
+**Settings.** None of its own. **Mounting plate margin**, 35 mm, in **Settings ▸ Panel and power ▸ Panel layout**, sets the plate of a new enclosure.
 
 ## A dimension lost its end
 
@@ -298,7 +298,7 @@ detached. A drawing sent and not taken yet is not looked at.
 **Fine.** `-K01` at 100.3 mm, and at 100 mm in 3D. **Not fine.** `-K01` moved 60 mm along its rail after the update.
 
 **To put it right.** Export for 3D and move it there too, or update from 3D and answer with 3D's value. When the panel no longer follows the
-design, run `paneldetach`.
+design, press **Detach from 3D** in **Panels ▸ 3D** ([Detach](../panel-3d.md#detach)).
 
 **Settings.** None of its own. An ignored row comes back when something else differs.
 

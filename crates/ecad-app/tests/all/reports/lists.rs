@@ -1,5 +1,5 @@
-//! The cable-type and fuse lists, revision dates and a cover drawn on, on the demo (docs/user/reports.md, "Cable types"
-//! and "Fuses"; docs/user/pages.md, "The cover"): what each list holds, what a fuse supplies typed or worked out (and
+//! The cable-type and fuse lists, revision dates and a cover drawn on, on the demo (docs/user/reports.md, "Cable types and
+//! fuses"; docs/user/pages.md, "The cover"): what each list holds, what a fuse supplies typed or worked out (and
 //! marked so), a revision's checked date, and that a cover keeps what is drawn on it while a report page refuses it.
 
 use crate::common::{hex_id as id, try_run as run};
