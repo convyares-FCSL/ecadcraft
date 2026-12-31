@@ -150,9 +150,8 @@ A rule in `cargo xtask layers`, in a file of its own beside the crate table (`to
 - **Traits put between two modules only to turn an arrow round.** Moving the thing is shorter and easier to read.
 - **Tidying on the way.** A step that moves code changes nothing else in it, so anyone who reads it can see that it only moved.
 
-## What needs the owner's word
+## What the owner has agreed
 
-1. **The crate `ecad-library`,** with its name and its place in Core between `ecad-file` and `ecad-electrical`. Crates and layers are recorded
-   decisions. Recommended: yes, for the libraries, not for the build time.
+1. **The crate `ecad-library`,** in Core between `ecad-file` and `ecad-electrical`: for the libraries, not for the build time.
 2. **Its folders carry the names of the features they come from,** so a feature such as `plc` has a folder in both crates. The source layout
    gives a feature one folder in `ecad-electrical`; that rule gets this one exception.
