@@ -1,7 +1,7 @@
 //! The uses of a later layer inside `ecad-electrical` that are still there.
 
 /// How many pairs of files [`ALLOWED`] has. It only goes down: whoever raises it lets the layers get worse.
-pub(super) const ALLOWED_PAIRS: usize = 235;
+pub(super) const ALLOWED_PAIRS: usize = 227;
 
 /// Each file with the files of a later layer it still uses, paths under `src/`. An entry nobody needs any more fails until it is
 /// taken out; the last one takes this list with it.
@@ -154,19 +154,6 @@ pub(super) const ALLOWED: &[(&str, &[&str])] = &[
         &["commands/request.rs", "commands/run.rs", "reports/kept/mod.rs", "reports/mod.rs", "terminal_strips/commands/accessories.rs"],
     ),
     ("terminal_strips/strip_model.rs", &["checks/nets.rs", "pages/generated.rs", "reports/bom.rs", "reports/kept/mod.rs", "reports/mod.rs"]),
-    (
-        "terminal_strips/terminal_blocks.rs",
-        &[
-            "connectors/mod.rs",
-            "devices/tags.rs",
-            "references/cables.rs",
-            "references/devices/table.rs",
-            "terminal_strips/items.rs",
-            "terminal_strips/jumper_bars.rs",
-            "terminal_strips/mod.rs",
-            "terminal_strips/strip_model.rs",
-        ],
-    ),
     ("title_blocks/bind.rs", &["releases/revisions.rs"]),
     ("views/mod.rs", &["properties/view.rs"]),
     ("wires/cut_words.rs", &["devices/commands/place.rs", "wires/commands/through.rs"]),
