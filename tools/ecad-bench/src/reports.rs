@@ -1,5 +1,5 @@
 //! Report timings, through the app's project on a copy of the version 2 file,
-//! with the report models built first (as the Reports window or a BOM page does) and a BOM page
+//! with the report models built first (as the lists or a BOM page does) and a BOM page
 //! added. An edit does not touch them.
 //!
 //! # Semantics

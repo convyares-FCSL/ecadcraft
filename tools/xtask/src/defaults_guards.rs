@@ -9,6 +9,8 @@
 //!   code outside is reached. A method counts as used.
 //! - The defaults a macro declares are each row's own; a function in the macro's body that hands them out (`Some(&$name)`)
 //!   names them all.
+//! - A table of defaults (`static NAME: [Entry; …]`) whose key is a function of a number (`n.show_key()`) declares the key that
+//!   function writes for every number, and is read as one.
 //! - A default whose key is a constant is also read where the constant is named, and one of the model's own
 //!   ([`MODEL_FILE`]) where its field is (`builtins().tag_padding`).
 //! - Every key of `defaults/*.toml` must be declared in a way this reads, so that a new way of declaring one cannot pass
@@ -49,6 +51,8 @@ enum Key {
     Text(String),
     /// The constant that holds it.
     Constant(String),
+    /// The function that writes it for each number.
+    Numbered(String),
 }
 
 /// What names defaults inside [`FOLDER`]: a function or a table (`None`: a type's methods).
@@ -204,6 +208,25 @@ fn plain_key(expr: &str) -> Option<Key> {
     }
 }
 
+/// The key of a table of defaults: `n.show_key()` in the call that makes one.
+fn numbered_key(table: &str) -> Option<Key> {
+    let (before, _) = table.split_once("_key()")?;
+    Some(Key::Numbered(format!("{}_key", words(before).last()?)))
+}
+
+/// What the keys that function `name` writes have before and after their number: `concat!("text.user_", $n, ".show")`.
+fn around_the_number(files: &[File], name: &str) -> Option<(String, String)> {
+    let start = format!("fn {name}(self)");
+    files.iter().find_map(|f| {
+        let (_, body) = f.code.split_once(&start)?;
+        let written = body.split_once("concat!(")?.1.split_once(')')?.0;
+        match super::literals(written).as_slice() {
+            [before, after] => Some((before.clone(), after.clone())),
+            _ => None,
+        }
+    })
+}
+
 /// A macro that declares defaults.
 struct Macro<'a> {
     /// The names its rows give their texts, in order (`$key`, `$label`).
@@ -267,7 +290,8 @@ fn declared<'a>(file: usize, code: &'a str, listed: &BTreeSet<&str>) -> (Vec<Def
             items.push(Item { file, name: None, refs: refs(part) });
         } else if let Some((word, name)) = item_name(part) {
             let is_default = word == "static" && part.contains(&format!("static {name}: Entry "));
-            match key_of(part).and_then(plain_key).filter(|_| is_default) {
+            let numbered = part.contains(&format!("static {name}: [Entry;")).then(|| numbered_key(part)).flatten();
+            match key_of(part).and_then(plain_key).filter(|_| is_default).or(numbered) {
                 Some(key) => defaults.push(Default { file, name, key }),
                 None if listed.contains(name) => {}
                 None => items.push(Item { file, name: Some(name), refs: refs(part) }),
@@ -342,6 +366,7 @@ fn problems(sources: &[(String, String)], values: &[(String, String)]) -> Vec<St
 
     let mut out = Vec::new();
     let mut keys = BTreeSet::new();
+    let mut numbered = Vec::new();
     for d in &defaults {
         let (key, by_key) = match &d.key {
             Key::Text(key) => (key.clone(), false),
@@ -356,6 +381,10 @@ fn problems(sources: &[(String, String)], values: &[(String, String)]) -> Vec<St
                 }
                 None => (name.clone(), false),
             },
+            Key::Numbered(name) => {
+                numbered.extend(around_the_number(&files, name));
+                (name.clone(), false)
+            }
         };
         let rel = files.get(d.file).map_or("", |f| f.rel.as_str());
         if !by_key && !used(&wanted, d.file, d.name) {
@@ -363,8 +392,12 @@ fn problems(sources: &[(String, String)], values: &[(String, String)]) -> Vec<St
         }
         keys.insert(key);
     }
+    let is_numbered = |key: &str| {
+        let number = |(before, after): &(String, String)| key.strip_prefix(before.as_str())?.strip_suffix(after.as_str());
+        numbered.iter().filter_map(number).any(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+    };
     for (rel, text) in values {
-        for key in keys_in(text).into_iter().filter(|k| !keys.contains(k)) {
+        for key in keys_in(text).into_iter().filter(|k| !keys.contains(k) && !is_numbered(k)) {
             out.push(format!(
                 "{rel}: `{key}` is declared in no way defaults_guards reads, so nothing says whether it has a reader; teach it the way"
             ));
@@ -469,6 +502,25 @@ mod tests {
         let by = "pub static GAP: Entry = Entry {\n    key: crate::b::GAP_KEY,\n};\n";
         assert_eq!(unread(by, "pub const GAP_KEY: &str = \"a.gap\";\n"), ["a.gap"]);
         assert_eq!(unread(by, "pub const GAP_KEY: &str = \"a.gap\";\nfn f() { get(GAP_KEY) }"), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_table_of_defaults_has_a_key_for_every_number() {
+        let table = "pub(crate) static SHOWN: [Entry; 5] = {\n    entry(n.show_key(), KIND)\n};\nconst OTHER: Entry = x;\n";
+        let keys = "fn show_key(self) -> &'static str {\n    match self { $(N::$no => concat!(\"a.user_\", $n, \".show\"),)+ }\n}\n";
+        let of = |reading: &str| {
+            let sources = [
+                (AT.to_string(), table.to_string()),
+                ("crates/c/src/keys.rs".to_string(), keys.to_string()),
+                ("crates/c/src/b.rs".to_string(), reading.to_string()),
+            ];
+            let toml = "[values]\n\"a.user_1.show\" = \"no\"\n\"a.user_12.show\" = \"no\"\n\"a.user_x.show\" = \"no\"\n";
+            problems(&sources, &[("defaults/a.toml".to_string(), toml.to_string())])
+        };
+        let read = of("fn f() { resolve(doc, &crate::defaults::a::SHOWN[n]) }");
+        assert_eq!(read.len(), 1, "{read:?}");
+        assert!(read[0].contains("a.user_x.show"), "{read:?}");
+        assert_eq!(of("fn f() {}").len(), 2, "and it needs a reader");
     }
 
     #[test]

@@ -1004,6 +1004,7 @@ pub struct BomView {
 impl BomView {
     /// The project's own.
     pub fn of(doc: &Document) -> BomView {
+        use ecad_model::Word as _;
         use ecad_model::objects::report::{Lists, PARTS_LIST, PartColumn, report};
         let columns: Vec<PartColumn> = match report(doc, PARTS_LIST).map(|r| r.into_owned().lists) {
             Some(Lists::Parts(c)) => c.columns.iter().map(|c| c.field).collect(),

@@ -2,8 +2,8 @@
 //! the page view's drawing area) are drawn in the language chosen.
 
 use ecad_app::languages::Language;
-use ecad_app::reports::panel::Tab;
 use ecad_app::settings::Section;
+use ecad_app::shell::ListsView;
 use ecad_app::shell::state::ShellState;
 use eframe::egui;
 use egui_kittest::kittest::{NodeT, Queryable};
@@ -132,7 +132,8 @@ fn the_screens_shown_in_french_and_german_leave_no_english_message_untranslated(
         h.get_by_label(&shown(ecad_app::shell::title_bar::FILE_MENU)).click();
         h.run_steps(3);
         seen.push(("project menu", english_left(&mut h, language)));
-        h.state_mut().open_new_page(ecad_app::pages::new_page::At::Folder(None));
+        // Opened in the language of the frame, as the app opens it.
+        text::scope(language, || h.state_mut().open_new_page(ecad_app::pages::new_page::At::Folder(None)));
         h.run_steps(3);
         seen.push(("New page", english_left(&mut h, language)));
         h.state_mut().dialogs.new_page = None;
@@ -152,8 +153,18 @@ fn the_screens_shown_in_french_and_german_leave_no_english_message_untranslated(
     }
 }
 
-/// Project ▸ Reports on the demo project, so every report's preview has rows and column headings: the
-/// list, the preview and the right panel are in the language shown, the CSV headings stay English.
+type H = egui_kittest::Harness<'static, ecad_app::shell::app::App>;
+
+fn reports(h: &H) -> &ecad_app::reports::panel::Reports {
+    h.state().dialogs.reports.as_ref().expect("the lists")
+}
+
+/// The headings of a list's columns, shown or not.
+fn titles(list: &impl ecad_widgets::table::TableSource) -> Vec<String> {
+    list.columns().iter().map(|c| c.title.to_string()).collect()
+}
+
+/// The lists on the demo project, so every list has rows and column headings: each and its right panel are in the language shown, the CSV headings stay English.
 #[test]
 fn the_reports_list_and_previews_leave_no_english_message_untranslated() {
     let tmp = tempfile::Builder::new().prefix("ecad-languages-reports-").tempdir().unwrap();
@@ -169,21 +180,32 @@ fn the_reports_list_and_previews_leave_no_english_message_untranslated() {
         h.state_mut().reports_view();
         h.run_steps(4);
         let mut seen = Vec::new();
-        for (tab, by_type) in [(Tab::Bom, false), (Tab::TerminalBlocks, false), (Tab::Cables, false), (Tab::Wires, false), (Tab::Wires, true)] {
-            let reports = h.state_mut().dialogs.reports.as_mut().unwrap();
-            (reports.tab, reports.by_type) = (tab, by_type);
-            h.run_steps(4);
-            let table = h.state().dialogs.reports.as_ref().unwrap().table().clone();
-            assert!(!table.rows.is_empty(), "{tab:?} has rows on the demo");
+        for list in [ListsView::Reports, ListsView::PurchaseList, ListsView::TerminalBlocks, ListsView::Cables, ListsView::Wires] {
+            h.state_mut().show_list(list);
+            h.run_steps(6);
             // A heading with no message would not be caught as English left: each is translated (in one
             // language at least, as "Page" and "Type" are French words too).
             let english = |h: &str| ["fr", "de"].into_iter().all(|l| ecad_app::text::scope(l, || ecad_app::text::label(h) == h));
-            let mut left: Vec<String> = table.headers.iter().filter(|h| english(h)).map(|h| h.to_string()).collect();
+            let headings: Vec<String> = match list {
+                ListsView::TerminalBlocks => titles(&reports(&h).connection_points.source),
+                ListsView::Cables => titles(&reports(&h).cables.source),
+                ListsView::Wires => titles(&reports(&h).wires.source),
+                _ => {
+                    assert!(!reports(&h).table().rows.is_empty(), "{list:?} has rows on the demo");
+                    reports(&h).table().headers.iter().map(|h| h.to_string()).collect()
+                }
+            };
+            // So are those of the tables the files and the release have.
+            let models =
+                ecad_electrical::reports::kept::ReportModels::build_with(&crate::canvas::mouse::doc(&mut h), &ecad_engine::styles::draw::LOOK);
+            let tables = [models.terminal_block_table(None).0, models.cable_table(), models.wire_table(), models.wire_type_table(&[])];
+            let headings = headings.into_iter().chain(tables.into_iter().flat_map(|t| t.headers).map(str::to_string));
+            let mut left: Vec<String> = headings.into_iter().filter(|h| !h.is_empty() && english(h)).collect();
             // The demo's own words (a device's function text) are project data, and so is a description the project
             // takes from its defaults (a PE terminal's is its symbol's name).
             let default_words = |w: &str| ecad_electrical::symbols::catalogue::STARTERS.iter().any(|s| s.name == w);
             left.extend(english_left(&mut h, language).into_iter().filter(|w| !DEMO.contains(&format!("\"{w}\"")) && !default_words(w)));
-            seen.push((tab, left));
+            seen.push((list, left));
         }
         let left: Vec<_> = seen.into_iter().filter(|(_, l)| !l.is_empty()).collect();
         assert!(left.is_empty(), "English left on {language} Reports: {left:#?}");
@@ -557,7 +579,7 @@ fn demo_data() -> Vec<String> {
         .flatten()
         .collect();
     // The built-in frame's name (a style), the demo's project and branch, and the built-in title block's own field labels.
-    let built_in = ["Schematic sheet", "ecad-demo", "main", "Title", "Description"].map(String::from);
+    let built_in = ["ecad-demo", "main", "Title", "Description"].map(String::from);
     pages
         .chain(reports)
         .chain(built_in)

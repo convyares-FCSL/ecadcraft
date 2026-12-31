@@ -810,9 +810,14 @@ fn roles_are_stored_as_words_and_an_unknown_word_is_refused() {
 /// A user field's rule gives it a name and nothing else, on the op and in a document read back.
 #[test]
 fn a_user_field_has_a_name_and_is_never_required() {
-    use ecad_model::objects::fields::{FieldId, FieldName, FieldRule, RuleLevel};
+    use ecad_model::objects::fields::{FieldId, FieldName, FieldRule, Object, RuleLevel};
     let rule = |required| FieldRule { required, name: Some(FieldName::new("Panel row").unwrap()), ..FieldRule::default() };
-    let set = |r| Op::SetFieldRule { at: RuleLevel::Project, field: FieldId::DeviceUser1, before: None, after: Some(r) };
+    let set = |r| Op::SetFieldRule {
+        at: RuleLevel::Project,
+        field: FieldId::User(Object::Device, ecad_model::UserFieldNo::One),
+        before: None,
+        after: Some(r),
+    };
     let mut l = Ledger::new(31);
     assert!(l.commit(Author::User, "required", vec![set(rule(Some(true)))]).is_err());
     l.commit(Author::User, "named", vec![set(rule(None))]).unwrap();

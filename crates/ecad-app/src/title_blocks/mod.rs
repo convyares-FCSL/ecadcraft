@@ -249,9 +249,8 @@ fn fields_of(doc: &ecad_model::Document, id: &StyleRef) -> BTreeMap<String, Stri
 
 /// Read the list from `doc`.
 pub fn read_rows(doc: &ecad_model::Document) -> Vec<Row> {
-    let cat = &ecad_drawing_style::catalogues::frame::CATALOGUE;
     let text = FrameText::of(doc);
-    ecad_model::registry::styles::rows(doc, cat)
+    crate::settings::frames::rows(doc, None)
         .into_iter()
         .map(|r| {
             let spec = sheet::frame_spec(doc, &r.id);
@@ -511,10 +510,16 @@ impl App {
 
     /// A copy of title block `id` for the same paper, opened.
     pub(crate) fn tb_copy(&mut self, id: &str) {
+        let project = self.read_doc(|doc| doc.settings().sheet()).unwrap_or_default();
         let rows = &self.library.tb.rows;
         let Some(row) = rows.iter().find(|r| r.id == id) else { return };
         let taken: Vec<&str> = rows.iter().map(|r| r.name.as_str()).collect();
-        let name = copy_name(crate::text::label(&row.name), &taken);
+        let own = row.state.fields.get(sheet::FRAME_SHEET_FIELD).and_then(|s| sheet::parse_frame_sheet(s));
+        let name = match row.layer {
+            // A ready-made one is named by its paper, which is no name for one of a person's own.
+            Layer::Builtin => crate::settings::frames::new_name(&own.unwrap_or(project), &taken),
+            _ => copy_name(crate::text::label(&row.name), &taken),
+        };
         let sheet = row.state.fields.get(sheet::FRAME_SHEET_FIELD).filter(|s| s.as_str() != ecad_drawing_style::catalogues::frame::PAGE_SHEET);
         self.tb_run(TbWrite::New { from: id.to_string(), sheet: sheet.cloned(), name: Some(name) });
     }
@@ -714,10 +719,7 @@ pub(crate) fn uses(doc: &ecad_model::Document, id: &StyleRef) -> Vec<String> {
 
 /// What deleting title block `id` does, a sentence each: where it is used, and what is there instead.
 pub(crate) fn delete_words(doc: &ecad_model::Document, id: &StyleRef) -> Vec<String> {
-    let name_of = |id: &StyleRef| {
-        let name = ecad_model::registry::styles::name(doc, &ecad_drawing_style::catalogues::frame::CATALOGUE, id);
-        crate::text::label(&name).to_string()
-    };
+    let name_of = |id: &StyleRef| crate::settings::frames::name_of(doc, id);
     let mut out = vec![tr!("title_blocks.delete.what", name = name_of(id))];
     out.extend(uses(doc, id));
     out.push(tr!("title_blocks.delete.instead", name = name_of(&StyleRef::Builtin(BUILTIN_FRAME.to_string()))));

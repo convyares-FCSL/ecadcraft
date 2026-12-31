@@ -32,7 +32,7 @@ use ecad_widgets::table::{
 use serde_json::json;
 
 use crate::commands::ribbon::{RowRun, TerminalsPart, TerminalsRun};
-use crate::reports::report::{Names, user_columns, user_field};
+use crate::reports::report::{Names, user_cell, user_columns, user_field};
 use crate::workspace::ListAction;
 
 /// A row: its strip and its place in the strip's plan.
@@ -705,8 +705,7 @@ impl TableSource for TerminalStripPlanSource {
             }
             OUT_TARGET => Cell::read(side(row.side(2), |c| c.target.clone())),
             PLACE => Cell::Read { text: place.clone(), go: row.go.is_some() },
-            _ if let Some(n) = user_field(col) => set(ecad_electrical::user_fields::text(&row.user, n), true),
-            _ => Cell::Empty,
+            _ => user_cell(col, self.writable, |n| ecad_electrical::user_fields::text(&row.user, n)).unwrap_or(Cell::Empty),
         }
     }
 
@@ -908,7 +907,7 @@ fn label_line(params: TerminalblocklabelParams) -> Option<String> {
     ecad_engine::commands::line::<Terminalblocklabel>(&params).ok()
 }
 
-/// Reports ▸ Terminals: the source, the table and what it last read.
+/// The terminals of Terminals ▸ Strips: the source, the table and what it last read.
 #[derive(Debug)]
 pub struct TerminalStripPlanView {
     pub source: TerminalStripPlanSource,

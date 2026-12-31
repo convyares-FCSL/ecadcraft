@@ -1,7 +1,7 @@
 //! A field rule comes back the same from its record at either level, and a hostile one is a read error.
 
 use crate::common::{op_record, read_op};
-use ecad_model::objects::fields::{FieldId, FieldName, FieldRule, RuleLevel};
+use ecad_model::objects::fields::{FieldId, FieldName, FieldRule, Object, RuleLevel};
 use ecad_model::*;
 
 fn record(at: RuleLevel) -> (Op, serde_json::Value) {
@@ -63,11 +63,16 @@ fn a_user_field_s_kind_and_printing_come_back_and_a_hostile_one_is_not_taken() {
     let list = UserFieldKind::List(vec!["Shop".parse().unwrap(), "Site".parse().unwrap()]);
     for (at, kind) in [(RuleLevel::Project, UserFieldKind::Number), (RuleLevel::Standard, list), (RuleLevel::Project, UserFieldKind::Text)] {
         let rule = FieldRule { kind: Some(kind), prints: Some(true), ..FieldRule::default() };
-        let op = Op::SetFieldRule { at, field: FieldId::ConnectorUser2, before: None, after: Some(rule) };
+        let op = Op::SetFieldRule { at, field: FieldId::User(Object::Connector, ecad_model::UserFieldNo::Two), before: None, after: Some(rule) };
         assert_eq!(read_op(&op_record(&op), &Document::default()).unwrap(), op);
     }
     let number = FieldRule { kind: Some(UserFieldKind::Number), ..FieldRule::default() };
-    let good = op_record(&Op::SetFieldRule { at: RuleLevel::Project, field: FieldId::WireUser1, before: None, after: Some(number) });
+    let good = op_record(&Op::SetFieldRule {
+        at: RuleLevel::Project,
+        field: FieldId::User(Object::Wire, ecad_model::UserFieldNo::One),
+        before: None,
+        after: Some(number),
+    });
     assert!(taken(&good));
     for (key, bad) in [
         ("kind", serde_json::json!("date")),

@@ -14,7 +14,7 @@ use crate::terminal_strips::menus_on_the_demo::{five, pick_terminals};
 use ecad_app::settings::{Section, user_field_kinds, user_fields};
 use ecad_app::shell::{ListsView, Tab, Workspace};
 use ecad_app::workspace::detail::DETAIL_FIELD;
-use ecad_model::objects::fields::FieldId;
+use ecad_model::objects::fields::{FieldId, Object};
 use ecad_model::{UserFieldKind, UserFieldNo as No};
 
 /// Name `field` in Settings.
@@ -56,7 +56,7 @@ fn a_device_s_field_is_named_filled_in_and_listed() {
     h.state_mut().panel_action(ecad_app::pages::project_panel::Action::Reports);
     h.run_steps(4);
     let column = |h: &H| {
-        let t = h.state().dialogs.reports.as_ref().unwrap().shown_table();
+        let t = h.state().dialogs.reports.as_ref().unwrap().table().clone();
         let at = (0..t.headers.len()).find(|i| t.heading(*i) == "Row")?;
         Some(t.rows.iter().filter(|r| r[at].text == "Row 3").count())
     };
@@ -128,9 +128,9 @@ fn a_kind_and_the_printing_are_set_and_wires_terminals_and_locations_are_filled_
     h.run_steps(4);
     let doc_now = doc(&mut h);
     let rule = |f: FieldId| doc_now.settings().fields[&f].clone();
-    assert!(matches!(&rule(FieldId::WireUser1).kind, Some(UserFieldKind::List(v)) if v.len() == 2));
-    assert_eq!(rule(FieldId::WireUser1).prints, Some(true));
-    assert_eq!(rule(FieldId::TerminalBlockUser1).kind, Some(UserFieldKind::Number));
+    assert!(matches!(&rule(FieldId::User(Object::Wire, No::One)).kind, Some(UserFieldKind::List(v)) if v.len() == 2));
+    assert_eq!(rule(FieldId::User(Object::Wire, No::One)).prints, Some(true));
+    assert_eq!(rule(FieldId::User(Object::TerminalBlock, No::One)).kind, Some(UserFieldKind::Number));
     save_both(&mut h, &deltas, "settings");
     h.state_mut().close_settings();
     h.run_steps(4);

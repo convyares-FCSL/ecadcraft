@@ -5,22 +5,34 @@
 //! The number is the next one of the folder chosen, and follows it until a number is typed; the description follows the type in the
 //! same way. A field left blank takes what it was filled in with. A location that has its layout page shows that page, which opens.
 //!
+//! An enclosure can have pages of a part of it too: **Shows** has a tick for each of its rails and one for an area of its mounting
+//! plate. With no tick the page is of the whole enclosure. A part that has its page opens it.
+//!
 //! Update map: none. The types, folders, locations and strips are read when the box opens; the number and the description when a
 //! choice in it changes.
 
+use std::collections::BTreeSet;
+
+use ecad_electrical::commands::input::Bounded;
 use ecad_electrical::defaults::strip_pages::StripPageForm;
 use ecad_electrical::language::Prints;
 use ecad_electrical::pages::commands::sheets as rules;
+use ecad_electrical::panel::checks::RunName;
 use ecad_electrical::styles::page as ptype;
-use ecad_engine::pages::commands::pages::{Newpage, NewpageParams};
+use ecad_engine::pages::commands::pages::{Newpage, NewpageParams, PlateArea};
 use ecad_model::document::book::{self, Book};
-use ecad_model::{DeviceId, Document, FolderId, GenKind, PageId, ReportId, StyleRef};
+use ecad_model::objects::panel::{Face, FacePt};
+use ecad_model::{DeviceId, Document, EnclosureId, FolderId, GenKind, IdAllocator, LengthUnit, PageId, PanelItemId, ReportId, StyleRef};
 use ecad_text_macros::tr;
 use ecad_widgets::control::{Select, TextEntry};
 use ecad_widgets::dialog::{Dialog, action};
+use ecad_widgets::paging;
 use ecad_widgets::prim::{self, Kind, Tone};
+use ecad_widgets::tokens::size;
 use eframe::egui;
 
+use crate::settings::standards_list::{millimetres_text, typed_millimetres};
+use crate::shell::Workspace;
 use crate::shell::app::App;
 
 /// The box's window id and stable id (its author id).
@@ -30,11 +42,19 @@ pub const NUMBER: &str = "ecad.newpage.number";
 pub const DESCRIPTION: &str = "ecad.newpage.description";
 pub const TYPE: &str = "ecad.newpage.type";
 pub const LOCATION: &str = "ecad.newpage.location";
+/// A rail's tick, followed by `.<item id>`; the tick of an area, and its corners (`.x0`, `.y0`, `.x1`, `.y1`).
+pub const RAIL: &str = "ecad.newpage.rail";
+pub const AREA: &str = "ecad.newpage.area";
 pub const NEW_LOCATION: &str = "ecad.newpage.location.new";
 pub const STRIP: &str = "ecad.newpage.strip";
 pub const FOLDER: &str = "ecad.newpage.folder";
 pub const CREATE: &str = "ecad.newpage.create";
 pub const CANCEL: &str = "ecad.newpage.cancel";
+
+/// The most rails listed at a time.
+const RAILS_SHOWN: usize = 8;
+/// A corner's box.
+const CORNER_W: f32 = size::LABEL_COLUMN * 0.75;
 
 /// Where the box starts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -77,13 +97,47 @@ pub struct Made {
     folder: Option<FolderId>,
 }
 
-/// A location a panel layout page can be made for.
+/// A rail of an enclosure, to tick.
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Rail {
+    pub id: PanelItemId,
+    face: Face,
+    /// `Rail 1`, with the side it is on where that is not the plate.
+    label: String,
+}
+
+/// The corners of an area of the plate as typed: across and up of the first, then of the second.
+type Corners = [String; 4];
+
+/// The part of an enclosure ticked, when there is one.
+#[derive(Debug, Clone)]
+enum Part {
+    Rails(Vec<PanelItemId>),
+    Area(PlateArea),
+    /// A corner is no length.
+    Unread,
+}
+
+/// What the page of the part ticked would be.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum PartPage {
+    New,
+    /// It has its page.
+    Opens(Made),
+    Refused(String),
+}
+
+/// A location a panel layout page can be made for.
+#[derive(Debug, Clone, PartialEq)]
 pub struct Location {
     pub tag: String,
     /// The tag with its description.
     label: String,
     pub made: Option<Made>,
+    /// The rails of its enclosure, as they are numbered.
+    pub rails: Vec<Rail>,
+    /// The width and height of its mounting plate, mm.
+    plate: Option<(f64, f64)>,
 }
 
 /// A field to give the keyboard, its text picked to be typed over.
@@ -112,6 +166,12 @@ pub struct NewPage {
     pub chosen: usize,
     pub locations: Vec<Location>,
     pub location: usize,
+    /// The rails ticked of the location chosen.
+    pub ticked: BTreeSet<PanelItemId>,
+    /// The area of the plate, while it is ticked.
+    area: Option<Corners>,
+    part_page: PartPage,
+    unit: LengthUnit,
     strips: Vec<(DeviceId, String)>,
     /// 0: every strip; from 1, one of `strips`.
     strip: usize,
@@ -168,15 +228,32 @@ fn locations(doc: &Document, book: &Book) -> Vec<Location> {
     use ecad_electrical::locations::designations::{Aspect, entries};
     let of = |l: ecad_electrical::locations::designations::Entry| {
         let id = ecad_model::hex_id(&l.key).map(ecad_model::LocationId);
-        let page = id.and_then(|id| ecad_electrical::panel::enclosure_at(doc, id)).and_then(|e| ecad_electrical::panel::page_of(doc, e));
-        let made = page.and_then(|p| {
-            let title = doc.pages().get(&p)?.title.to_string();
-            Some(Made { number: book.number(doc, p), title, folder: book::folder_of(doc, p) })
-        });
+        let enclosure = id.and_then(|id| ecad_electrical::panel::enclosure_at(doc, id));
+        let made = enclosure.and_then(|e| ecad_electrical::panel::page_of(doc, e)).and_then(|p| made_page(doc, book, p));
+        let rails = enclosure.map(|e| rails_of(doc, e)).unwrap_or_default();
+        let plate = enclosure.and_then(|e| doc.enclosures().get(&e)?.face(Face::Plate)).map(|s| (s.width.0, s.height.0));
         let label = l.description.map_or_else(|| l.designation.clone(), |d| format!("{} \u{b7} {d}", l.designation));
-        Location { tag: l.designation, label, made }
+        Location { tag: l.designation, label, made, rails, plate }
     };
     entries(doc, Aspect::Location).into_iter().map(of).collect()
+}
+
+/// Page `p` as the box shows one there is.
+fn made_page(doc: &Document, book: &Book, p: PageId) -> Option<Made> {
+    let title = doc.pages().get(&p)?.title.to_string();
+    Some(Made { number: book.number(doc, p), title, folder: book::folder_of(doc, p) })
+}
+
+/// The rails of enclosure `e`, in the order of their numbers.
+fn rails_of(doc: &Document, e: EnclosureId) -> Vec<Rail> {
+    let named = ecad_electrical::panel::checks::run_names(doc, e).into_iter().filter(|(_, n)| matches!(n, RunName::Rail(_)));
+    let rail = |(id, n): (PanelItemId, RunName)| {
+        let face = doc.panel_items().get(&id)?.face;
+        let name = crate::text::said(&n.sentence());
+        let label = if face == Face::Plate { name } else { format!("{name} \u{b7} {}", crate::panels::views::face_word(face)) };
+        Some(Rail { id, face, label })
+    };
+    named.filter_map(rail).collect()
 }
 
 impl NewPage {
@@ -192,7 +269,44 @@ impl NewPage {
 
     /// The layout page the location chosen has: the box opens it.
     fn made(&self) -> Option<&Made> {
-        self.location()?.made.as_ref()
+        match (self.part(), &self.part_page) {
+            (None, _) => self.location()?.made.as_ref(),
+            (Some(_), PartPage::Opens(made)) => Some(made),
+            (Some(_), PartPage::New | PartPage::Refused(_)) => None,
+        }
+    }
+
+    /// The part of the enclosure ticked. A corner left blank is that of the plate.
+    fn part(&self) -> Option<Part> {
+        let l = self.location()?;
+        if let (Some(typed), Some((w, h))) = (&self.area, l.plate) {
+            let [x0, y0, x1, y1] = [(0, 0.0), (1, 0.0), (2, w), (3, h)].map(|(i, of_plate)| match typed.get(i).map(|t| t.trim()) {
+                None | Some("") => Some(of_plate),
+                Some(t) => typed_millimetres(t, self.unit).0,
+            });
+            let (Some(x0), Some(y0), Some(x1), Some(y1)) = (x0, y0, x1, y1) else { return Some(Part::Unread) };
+            return Some(Part::Area(PlateArea { lo: FacePt::new(x0, y0), hi: FacePt::new(x1, y1) }));
+        }
+        let rails: Vec<PanelItemId> = l.rails.iter().map(|r| r.id).filter(|r| self.ticked.contains(r)).collect();
+        (!rails.is_empty()).then_some(Part::Rails(rails))
+    }
+
+    /// The page of the part ticked, and the title it gets when it is new.
+    fn part_page(&self, doc: &Document, book: &Book) -> (PartPage, Option<String>) {
+        use ecad_electrical::panel::commands::{DetailOf, PanelPage, plan_panel_page};
+        let detail = match self.part() {
+            None => return (PartPage::New, None),
+            Some(Part::Unread) => return (PartPage::Refused(tr!("pages.new_page.area_no_size").into()), None),
+            Some(Part::Rails(rails)) => DetailOf::Rails(rails),
+            Some(Part::Area(a)) => DetailOf::Area { lo: a.lo, hi: a.hi },
+        };
+        let Some(l) = self.location() else { return (PartPage::New, None) };
+        // A part is of an enclosure there is: nothing is given an ID.
+        match plan_panel_page(doc, &mut IdAllocator::seeded(0), &l.tag, None, Some(detail)) {
+            Ok(PanelPage::New { title, .. }) => (PartPage::New, Some(title)),
+            Ok(PanelPage::Open(p)) => (made_page(doc, book, p).map_or(PartPage::New, PartPage::Opens), None),
+            Err(e) => (PartPage::Refused(e.to_string()), None),
+        }
     }
 
     fn folder_id(&self) -> Option<FolderId> {
@@ -225,7 +339,14 @@ impl NewPage {
         p.ty = Some(line.page_type.text());
         match line.makes {
             Makes::Drawn => {}
-            Makes::PanelLayout => p.location = self.location().map(|l| l.tag.clone()),
+            Makes::PanelLayout => {
+                p.location = self.location().map(|l| l.tag.clone());
+                match self.part() {
+                    Some(Part::Rails(rails)) => p.rails = Some(Bounded(rails)),
+                    Some(Part::Area(area)) => p.area = Some(area),
+                    Some(Part::Unread) | None => {}
+                }
+            }
             Makes::Generated { kind, drawn_strips } => {
                 p.generated = Some(kind);
                 p.style = drawn_strips.then_some(StripPageForm::Graphic);
@@ -264,6 +385,8 @@ impl NewPage {
             Some(tr!("inspector.checks_tab.the_project_is_read_only"))
         } else if panel && self.location().is_none() {
             Some(tr!("pages.new_page.add_a_location_first"))
+        } else if let (Some(_), PartPage::Refused(why)) = (self.part(), &self.part_page) {
+            Some(why)
         } else {
             self.taken.as_deref()
         }
@@ -336,11 +459,16 @@ impl NewPage {
         let types: Vec<&str> = self.types.iter().map(|t| t.label.as_str()).collect();
         choose(ui, tr!("cables.editor.type"), TYPE, &mut self.chosen, &types);
         let makes = self.types.get(self.chosen).map(|t| t.makes);
-        let mut new_location = false;
+        let (mut new_location, mut parts) = (false, false);
         if makes == Some(Makes::PanelLayout) {
             let places: Vec<&str> = self.locations.iter().map(|l| l.label.as_str()).collect();
+            let was = self.location;
             if !places.is_empty() {
                 choose(ui, tr!("cables.editor.location"), LOCATION, &mut self.location, &places);
+            }
+            if self.location != was {
+                self.ticked.clear();
+                self.area = None;
             }
             let (label, words) = match places.is_empty() {
                 true => (tr!("cables.editor.location"), tr!("shell.new_page.no_locations_yet_add_one")),
@@ -351,6 +479,9 @@ impl NewPage {
                 prim::author_id(&button, NEW_LOCATION);
                 new_location = button.clicked();
             });
+            if let Some(l) = self.locations.get(self.location).filter(|l| l.plate.is_some()) {
+                parts = shows(ui, l, &mut self.ticked, &mut self.area, self.unit);
+            }
         }
         if matches!(makes, Some(Makes::Generated { kind: GenKind::TerminalBlocks, .. })) {
             let strips: Vec<&str> =
@@ -369,7 +500,14 @@ impl NewPage {
             }
         }
         if let (Some(m), Some(l)) = (&made, self.location()) {
-            prim::note(ui, &tr!("pages.new_page.has_its_page", location = l.tag.clone(), number = m.number.clone()), Tone::Neutral);
+            let words = match self.part() {
+                Some(_) => tr!("pages.new_page.part_has_its_page", number = m.number.clone()),
+                None => tr!("pages.new_page.has_its_page", location = l.tag.clone(), number = m.number.clone()),
+            };
+            prim::note(ui, &words, Tone::Neutral);
+        }
+        if let (Some(_), PartPage::Refused(why)) = (self.part(), &self.part_page) {
+            prim::note(ui, why, Tone::Error);
         }
         if let Some(e) = &self.error {
             prim::note(ui, e, Tone::Error);
@@ -378,8 +516,71 @@ impl NewPage {
         if out.is_some() && ui.memory(|m| m.focused().is_none()) {
             self.focus = Some(Field::Description);
         }
-        if new_location { Some(Out::NewLocation) } else { out }
+        if new_location { Some(Out::NewLocation) } else { out.or(parts.then_some(Out::Changed)) }
     }
+}
+
+/// **Shows**: a tick for each rail of the enclosure at `l`, and one for an area of its plate, one or the other. Whether it changed.
+fn shows(ui: &mut egui::Ui, l: &Location, ticked: &mut BTreeSet<PanelItemId>, area: &mut Option<Corners>, unit: LengthUnit) -> bool {
+    let mut changed = false;
+    // A page shows one side: the first rail ticked says which.
+    let side = l.rails.iter().find(|r| ticked.contains(&r.id)).map(|r| r.face);
+    prim::property_row(ui, tr!("pages.new_page.shows"), |ui| prim::note(ui, tr!("pages.new_page.whole_unless"), Tone::Neutral));
+    let mut rail = |ui: &mut egui::Ui, r: &Rail| {
+        prim::property_row(ui, "", |ui| {
+            let mut on = ticked.contains(&r.id);
+            let here = side.is_none_or(|s| s == r.face);
+            let hint = if here { tr!("pages.new_page.rails_hint") } else { tr!("pages.new_page.one_side") };
+            let tick = ui.add_enabled_ui(here, |ui| prim::Checkbox::new(&mut on, &r.label).show(ui)).inner;
+            prim::author_id(&tick, &format!("{RAIL}.{}", r.id.hex()));
+            if tick.on_hover_text(hint).on_disabled_hover_text(hint).changed() {
+                if on {
+                    ticked.insert(r.id)
+                } else {
+                    ticked.remove(&r.id)
+                };
+                *area = None;
+                changed = true;
+            }
+        });
+    };
+    if l.rails.len() > RAILS_SHOWN {
+        let room = egui::vec2(ui.available_width(), (RAILS_SHOWN + 1) as f32 * size::ROW_TABLE);
+        ui.allocate_ui(room, |ui| {
+            ui.set_min_size(room);
+            paging::list(ui, egui::Id::unique(RAIL), l.rails.len(), size::ROW_TABLE, None, |ui, i| {
+                if let Some(r) = l.rails.get(i) {
+                    rail(ui, r);
+                }
+            });
+        });
+    } else {
+        l.rails.iter().for_each(|r| rail(ui, r));
+    }
+    let mut on = area.is_some();
+    prim::property_row(ui, "", |ui| {
+        let tick = prim::Checkbox::new(&mut on, tr!("pages.new_page.area")).show(ui);
+        prim::author_id(&tick, AREA);
+        if tick.changed() {
+            *area = on.then(Corners::default);
+            ticked.clear();
+            changed = true;
+        }
+    });
+    if let (Some(corners), Some((w, h))) = (area, l.plate) {
+        let [x0, y0, x1, y1] = corners;
+        let ends =
+            [(tr!("pages.new_page.area_from"), [(x0, 0.0, "x0"), (y0, 0.0, "y0")]), (tr!("pages.new_page.area_to"), [(x1, w, "x1"), (y1, h, "y1")])];
+        for (label, fields) in ends {
+            prim::property_row(ui, label, |ui| {
+                for (typed, blank, id) in fields {
+                    let (blank, id) = (millimetres_text(blank, unit), format!("{AREA}.{id}"));
+                    changed |= TextEntry::new(typed, label).placeholder(&blank).author_id(&id).width(CORNER_W).show(ui).changed();
+                }
+            });
+        }
+    }
+    changed
 }
 
 /// The text field `id`, as wide as its row: whether it was typed in. `focus` naming it gives it the keyboard with its text picked;
@@ -420,6 +621,9 @@ impl App {
     pub fn open_new_page(&mut self, at: At) {
         let Some(p) = self.project.clone() else { return };
         let read_only = !self.project_writable();
+        let unit = self.length_unit();
+        // In Panels a page of the panel shown is what is wanted.
+        let on_panel = self.panel.active.filter(|_| self.shell.state.workspace == Workspace::Panels);
         let read = p.read(&mut self.cad.session, |p, _| {
             let doc = p.ledger.document();
             let book = Book::of(doc);
@@ -441,6 +645,15 @@ impl App {
             let drawn = |id: &StyleRef| types.iter().position(|t| t.makes == Makes::Drawn && t.page_type == *id);
             let chosen = like.and_then(|t| drawn(&t)).or_else(|| drawn(&StyleRef::Builtin(ptype::SCHEMATIC.into()))).unwrap_or(0);
             let locations = locations(doc, book);
+            let shown = on_panel.and_then(|p| match doc.pages().get(&p)?.kind {
+                ecad_model::PageKind::PanelLayout { enclosure, .. } => {
+                    let tag = doc.project().location_designation(doc.enclosures().get(&enclosure)?.location)?;
+                    let type_line = types.iter().position(|t| t.makes == Makes::PanelLayout)?;
+                    Some((type_line, locations.iter().position(|l| l.tag == tag)?))
+                }
+                _ => None,
+            });
+            let chosen = shown.map_or(chosen, |(t, _)| t);
             NewPage {
                 number: String::new(),
                 number_typed: false,
@@ -451,7 +664,11 @@ impl App {
                 named: String::new(),
                 types,
                 chosen,
-                location: locations.iter().position(|l| l.made.is_none()).unwrap_or(0),
+                location: shown.map(|(_, l)| l).or_else(|| locations.iter().position(|l| l.made.is_none())).unwrap_or(0),
+                ticked: BTreeSet::new(),
+                area: None,
+                part_page: PartPage::New,
+                unit,
                 locations,
                 strips: super::add_page::strips_of(doc),
                 strip: 0,
@@ -476,16 +693,17 @@ impl App {
             let doc = p.ledger.document();
             let next = next_number(p, new.folder_id(), new.goes_after());
             let taken = typed.and_then(|n| rules::check_number(doc, Book::of(doc), None, n, p.derived().page_reports(doc)).err());
-            (next, taken.map(|e| e.to_string()), new.title_in(doc))
+            let (part_page, title) = new.part_page(doc, Book::of(doc));
+            (next, taken.map(|e| e.to_string()), title.unwrap_or_else(|| new.title_in(doc)), part_page)
         });
-        let (Ok((next, taken, named)), Some(new)) = (read, self.dialogs.new_page.as_mut()) else { return };
+        let (Ok((next, taken, named, part_page)), Some(new)) = (read, self.dialogs.new_page.as_mut()) else { return };
         if !new.number_typed {
             new.number.clone_from(&next);
         }
         if !new.description_typed {
             new.description.clone_from(&named);
         }
-        (new.next, new.taken, new.named, new.error) = (next, taken, named, None);
+        (new.next, new.taken, new.named, new.part_page, new.error) = (next, taken, named, part_page, None);
     }
 
     /// The box each frame, and what its buttons do.

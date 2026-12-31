@@ -68,11 +68,7 @@ pub fn applies(c: DeviceColumn, t: &DeviceType) -> bool {
         | DeviceColumn::Size
         | DeviceColumn::Mounting
         | DeviceColumn::InPartsList
-        | DeviceColumn::User1
-        | DeviceColumn::User2
-        | DeviceColumn::User3
-        | DeviceColumn::User4
-        | DeviceColumn::User5 => true,
+        | DeviceColumn::User(_) => true,
     }
 }
 
@@ -196,7 +192,7 @@ impl ListRows for DeviceColumn {
             }
             DeviceColumn::Datasheet => Cell::ok(r.web[0].as_ref().map(ToString::to_string).unwrap_or_default()),
             DeviceColumn::Link => Cell::ok(r.web[1].as_ref().map(ToString::to_string).unwrap_or_default()),
-            DeviceColumn::User1 | DeviceColumn::User2 | DeviceColumn::User3 | DeviceColumn::User4 | DeviceColumn::User5 => {
+            DeviceColumn::User(_) => {
                 Cell::ok(device.zip(self.user_field()).map(|(d, f)| crate::user_fields::of_device(x.doc, d, f)).unwrap_or_default())
             }
         };
@@ -228,7 +224,7 @@ impl ListRows for DeviceColumn {
             DeviceColumn::Page | DeviceColumn::DeviceType | DeviceColumn::Symbol => 40.0,
             DeviceColumn::Datasheet | DeviceColumn::Link => 50.0,
             DeviceColumn::Parts | DeviceColumn::HeatLoss | DeviceColumn::Mounting | DeviceColumn::InPartsList => 20.0,
-            DeviceColumn::User1 | DeviceColumn::User2 | DeviceColumn::User3 | DeviceColumn::User4 | DeviceColumn::User5 => 30.0,
+            DeviceColumn::User(_) => super::kept::USER_W,
         })
     }
 

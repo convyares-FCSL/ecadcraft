@@ -42,8 +42,8 @@ impl Of {
         let kind = |project| fields::kind(standard, project, f).0.clone();
         let of_standard = || match f.object() {
             Object::Device => {
-                let key = ecad_model::look::ShownText::of_user_field(f.user_no()?).show_key();
-                Some(doc.standard().and_then(|s| ecad_model::naming::words::flag(s.values.get(&key)?)).unwrap_or(false))
+                let key = f.user_no()?.show_key();
+                Some(doc.standard().and_then(|s| ecad_model::naming::words::flag(s.values.get(key)?)).unwrap_or(false))
             }
             _ => fields::rule_has_prints(f).then(|| fields::prints(standard, &none, f).0),
         };

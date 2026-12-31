@@ -284,7 +284,7 @@ fn setprop_of_a_power_supply_rating_records_modify_device() {
 /// Naming a user field records one `SetFieldRule` and setting a device's value one `ModifyDevice`, as the agent.
 #[test]
 fn user_fields_record_their_name_and_a_device_s_value() {
-    use ecad_model::objects::fields::FieldId;
+    use ecad_model::objects::fields::{FieldId, Object};
     let mut c = Client::new(EcadMcp::in_memory("user-fields", 86, Options { write: true, agent: None }).unwrap());
     let placed = c.exec("place", json!({"symbol": "coil", "at": [50, 50]}));
     let id = placed["device"].as_str().unwrap().to_string();
@@ -296,7 +296,11 @@ fn user_fields_record_their_name_and_a_device_s_value() {
     let (field, value) = (&log[before], &log[before + 1]);
     assert_eq!(field.author, Author::Agent(AGENT.into()));
     assert_eq!(value.author, Author::Agent(AGENT.into()));
-    assert!(matches!(field.ops.as_slice(), [Op::SetFieldRule { field: FieldId::DeviceUser1, .. }]), "{:?}", field.ops);
+    assert!(
+        matches!(field.ops.as_slice(), [Op::SetFieldRule { field: FieldId::User(Object::Device, ecad_model::UserFieldNo::One), .. }]),
+        "{:?}",
+        field.ops
+    );
     match value.ops.as_slice() {
         [Op::ModifyDevice { after, .. }] => assert_eq!(after.user[&ecad_model::UserFieldNo::One].as_str(), "3"),
         other => panic!("{other:?}"),

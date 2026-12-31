@@ -14,7 +14,7 @@
 //! a new project, or a feed that rolled over.
 
 use crate::checks::column::Checked as _;
-use crate::reports::report::user_field;
+use crate::reports::report::{user_cell, user_field};
 use ecad_electrical::checks::About;
 use ecad_model::objects::fields::FieldId;
 use ecad_text_macros::{en, tr};
@@ -106,10 +106,7 @@ pub(crate) fn report_column(col: ColumnId) -> Option<DeviceColumn> {
         PAGES => DeviceColumn::Page,
         DATASHEET => DeviceColumn::Datasheet,
         LINK => DeviceColumn::Link,
-        _ => {
-            let field = user_field(col)?.field(ecad_model::objects::fields::Object::Device)?;
-            return DeviceColumn::ALL.iter().copied().find(|c| c.user_field() == Some(field));
-        }
+        _ => DeviceColumn::User(user_field(col)?),
     })
 }
 
@@ -504,10 +501,7 @@ impl TableSource for DevicesSource {
             },
             DESCRIPTION => Cell::Input(prop(1)),
             crate::checks::column::CHECKS => self.checks_cell(key),
-            _ if let Some(n) = user_field(col) => {
-                let said = ecad_electrical::user_fields::text(&r.user, n);
-                if r.own_fields { Cell::Input(said) } else { Cell::read(said) }
-            }
+            _ if let Some(cell) = user_cell(col, r.own_fields, |n| ecad_electrical::user_fields::text(&r.user, n)) => cell,
             FUNCTION => Cell::read(prop(5)),
             LOCATION => Cell::read(r.location.clone()),
             // On no page yet: the symbol it will be drawn with, when it has one.
