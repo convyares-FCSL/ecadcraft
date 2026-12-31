@@ -1,7 +1,7 @@
 # Commands and scripts
 
-Everything the buttons do can be typed as a command, by you, by a script or by an agent. You never need it to draw. This guide has the
-commands of the features by subject.
+Everything the buttons do can be typed as a command, by you, by a script or by an agent. You never need it to draw. This guide has the commands of the
+features by subject.
 
 - **What a command takes:** its name and parameters are read from the running program ([Command reference](../agents/commands.md)).
 - **A file of commands, run without the window:** [Scripts](../agents/scripts.md).
@@ -9,14 +9,14 @@ commands of the features by subject.
 
 ## The command window
 
-**Ctrl+/** opens the Text panel over the panels on the right. Its **Commands** tab has the **ECAD command** field, **Run**, the reply
-under it, and the read-only developer tools.
+**Ctrl+/** opens the Text panel over the panels on the right. Its **Commands** tab has the **ECAD command** field, **Run**, the reply under it, and
+the read-only developer tools.
 
 - A name alone (`wire`, `addconnectionpoint`) starts its prompts, as its tool does.
 - `name {json}` runs it with no prompts: `wire {"points":[[0,0],[40,0]]}`.
 - Drawing commands take plain values: `line 0,0 40,0`, `move`, `u`, `redo`.
-- Some actions (Set property, Add to cable, Delete electrical object, Rename pin…) put a line here with the ID of what is selected.
-  Replace each `<placeholder>`; a line that still holds one is refused.
+- Some actions (Set property, Add to cable, Delete electrical object, Rename pin…) put a line here with the ID of what is selected. Replace each
+  `<placeholder>`; a line that still holds one is refused.
 - Nothing is asked: what the window would ask first is done, or refused with the ways forward.
 
 ## Naming a device or a pin in a command
@@ -31,21 +31,21 @@ under it, and the read-only developer tools.
 
 - Case and the leading `-` do not matter.
 - The sides of a terminal share one name, which gives the first side. Give the ID for another.
-- Wires joined to each other share a number. When more than one has it, the command is refused and lists each one's ends with the ID
-  that names it alone.
+- Wires joined to each other share a number. When more than one has it, the command is refused and lists each one's ends with the ID that names it
+  alone.
 - A name the project does not have, or one that two points share, is refused and nothing changes.
 
 ## Drawing and texts
 
-- A table: `drawtable {"at": [20, 200], "columns": [30, 60], "rows": [8, 8], "cells": [["Rev", "Change"], ["A", "First issue"]]}`;
-  `height` sets the height of its texts.
+- A table: `drawtable {"at": [20, 200], "columns": [30, 60], "rows": [8, 8], "cells": [["Rev", "Change"], ["A", "First issue"]]}`; `height` sets the
+  height of its texts.
 - The theme: `ui.theme auto|light|dark|full-dark`. `ui.theme default full-dark` makes one your light or dark theme, by its own kind;
   `ui.theme default full-dark light` says which. `ui.theme` alone says which are set.
-- A place for a text: `textplace {"representation":"<id>","kind":"tag","anchor":"e"}`, with `at`, `rotation`, `shown` and `reset`.
-  `kind` is also `rating`, `wire_label` and `cable_length`.
+- A place for a text: `textplace {"representation":"<id>","kind":"tag","anchor":"e"}`, with `at`, `rotation`, `shown` and `reset`. `kind` is also
+  `rating`, `wire_label` and `cable_length`.
 - Scoot: `scoot {"representations": ["<id>"], "by": 10}`, to the right or up; below 0 to the left or down.
-- The keys you changed are in `keys.json` in the settings folder (`%APPDATA%\ECAD` on Windows). It lists only what differs from the
-  default, and an empty list takes a key off: `{"format": "ecad-keys/1", "keys": {"search": ["Ctrl+Space", "F9"]}}`.
+- The keys you changed are in `keys.json` in the settings folder (`%APPDATA%\ECAD` on Windows). It lists only what differs from the default, and an
+  empty list takes a key off: `{"format": "ecad-keys/1", "keys": {"search": ["Ctrl+Space", "F9"]}}`.
 
 ## Devices
 
@@ -53,29 +53,28 @@ under it, and the read-only developer tools.
 
 - `place {"symbol":"coil","at":[0,0]}` makes a new device. `"tag":"-K05"` names it, or adds the symbol to the device with that tag.
 - `place {"symbol":"no","at":[40,0],"device":"-K01"}` adds a contact to a device.
-- `place {"device":"-K05","at":[40,0]}`, with no symbol, draws what the device has still to draw, and names the choices when there are
-  several. `"pin":"21/22"` draws that contact, `"pin":"4"` that terminal of a strip.
+- `place {"device":"-K05","at":[40,0]}`, with no symbol, draws what the device has still to draw, and names the choices when there are several.
+  `"pin":"21/22"` draws that contact, `"pin":"4"` that terminal of a strip.
 - `"rotation"` (degrees, any angle) and `"mirror"` turn it.
 - `"join_in_line"`, a distance in mm, wires it to what stands in line; without it `place` joins nothing.
-- The answer has `placed` (`symbol`, `continuation`, `level`, `channel`, `half`, `project_symbol` or `definition`), the device, its tag
-  and its connection points in the symbol's order. `cut` has the wires it cut and `not_cut` why it cut none; `joined_in_line` the wires it
-  made.
+- The answer has `placed` (`symbol`, `continuation`, `level`, `channel`, `half`, `project_symbol` or `definition`), the device, its tag and its
+  connection points in the symbol's order. `cut` has the wires it cut and `not_cut` why it cut none; `joined_in_line` the wires it made.
 
 **Change a device**
 
 - `setprop {"device":"-K01","key":"description","value":"Main contactor"}`.
-- A tag another device has: `setprop {"device":"<id>","key":"tag","value":"-K02","conflict":"swap"}` (or `"merge"`, `"next"`). Without
-  `conflict` it is refused and lists the ways forward.
+- A tag another device has: `setprop {"device":"<id>","key":"tag","value":"-K02","conflict":"swap"}` (or `"merge"`, `"next"`). Without `conflict` it
+  is refused and lists the ways forward.
 - A sensor: `setprop {"device":"-B01","key":"rating.signal","value":"4..20 mA"}`; `rating.sensing`, `rating.output`, `rating.range` and
   `rating.safety` the same way.
 - A channel of an electronic circuit protector: `setprop {"device": "-F01", "key": "rating.3", "value": "4 A"}`.
 - Polarity: `setprop {"device": "-K01", "key": "has_polarity", "value": "yes"}` (`no`, or `as_symbol` to go back).
 - Its part: `partset {"device": "-K01", "datasheet": "https://example.com/ct-9a.pdf"}` (`null` clears). No command opens an address.
 - A sub-part: `subpart {"device": "-X03", "of": "-B07", "name": "X01"}`; `subpart {"device": "-B07 X01"}` makes it a device of its own.
-- The main symbol: `mainsymbol {"representation": "<id>"}`. `refgoto {"source": "<id>"}` goes to a symbol's other places; give `target`
-  for a main symbol with contacts.
-- A mechanical link: `linksymbols {"symbols": ["<id>", "<id>"]}`, the first leading; `unlinksymbols {"representation": "<id>"}` with any
-  symbol of it. Two devices are linked with `linkdevices` ([Device links](properties.md#device-links)).
+- The main symbol: `mainsymbol {"representation": "<id>"}`. `refgoto {"source": "<id>"}` goes to a symbol's other places; give `target` for a main
+  symbol with contacts.
+- A mechanical link: `linksymbols {"symbols": ["<id>", "<id>"]}`, the first leading; `unlinksymbols {"representation": "<id>"}` with any symbol of it.
+  Two devices are linked with `linkdevices` ([Device links](properties.md#device-links)).
 
 **Network connections**
 
@@ -91,39 +90,37 @@ networkcable {"cable": "-W12", "to": null}
 **Copy, delete and number**
 
 - `ecadduplicate {"device":"-K01"}` (or `cable`; `devices` and `cables` take lists) makes the copies in one undo step.
-- `devicedelete {"device":"-K01"}` answers what went. `ecaddelete` takes `wire`, `device` or `cable`, or lists of them; `how` in its
-  answer is `deleted`, `kept_wires`, `released_slots` or `several`.
-- `renumber {"kind":"devices","scope":"all","preview":true}` previews, and
-  `renumber {"kind":"devices","scope":{"prefix":"-K"},"start":1,"digits":2}` applies. `kind` is also `cables`, `wires` and
-  `terminal_blocks`; `"clear_fixed":true` with the wires takes the typed numbers off too. `how` is `preview` (its `change_count` goes back
-  as `based_on`), `renumbered` or `unchanged`.
+- `devicedelete {"device":"-K01"}` answers what went. `ecaddelete` takes `wire`, `device` or `cable`, or lists of them; `how` in its answer is
+  `deleted`, `kept_wires`, `released_slots` or `several`.
+- `renumber {"kind":"devices","scope":"all","preview":true}` previews, and `renumber {"kind":"devices","scope":{"prefix":"-K"},"start":1,"digits":2}`
+  applies. `kind` is also `cables`, `wires` and `terminal_blocks`; `"clear_fixed":true` with the wires takes the typed numbers off too. `how` is
+  `preview` (its `change_count` goes back as `based_on`), `renumbered` or `unchanged`.
 - `numbering {"provisional":true}`, then `finalise {}`.
-- `tagsettings {"padding":3,"prefixes":{"coil":"KA"}}`; `null` goes back to the built-in prefix, and `tagsettings {}` lists them. A busbar
-  and a cable are the keys `busbar` and `cable`. `tagsettings {"letter_words":{"K":"Contactors and relays"}}` sets what a letter stands for.
+- `tagsettings {"padding":3,"prefixes":{"coil":"KA"}}`; `null` goes back to the built-in prefix, and `tagsettings {}` lists them. A busbar and a cable
+  are the keys `busbar` and `cable`. `tagsettings {"letter_words":{"K":"Contactors and relays"}}` sets what a letter stands for.
 
 ## Wires
 
 **Draw**
 
-- `wire {"points":[[40,10],[70,10],[70,0],[95,0]]}`; an end exactly on a connection point attaches to it. It takes `potential`,
-  `wire_type`, `colour` and `size`. Points all in one place are refused. `through` and `not_through` in the reply have the symbols it
-  runs through.
-- `multiwire {"points":[[30,250],[230,250]],"kind":"DC","conductors":["+","0","-"]}`. `kind` is `3P` (L1, L2, L3 and PE unless `conductors`
-  says otherwise), `1P` (L1, N and PE), `DC` (+ and 0) or `control` with `wires`. Where several potentials fit, it is refused with their
-  names: give `potentials`, one for each wire (null: none). `add_potentials` (`[{"name":"-15V","kind":"dc_minus"}]`) adds them in the
-  same step. `spacing` and `turn` (`lanes` or `first_stays`) say the rest.
-- `connectpoints` draws the wire between two points and finds its way; `via` points set the run. It reaches a terminal at its top or
-  bottom, whichever faces the other end.
+- `wire {"points":[[40,10],[70,10],[70,0],[95,0]]}`; an end exactly on a connection point attaches to it. It takes `potential`, `wire_type`, `colour`
+  and `size`. Points all in one place are refused. `through` and `not_through` in the reply have the symbols it runs through.
+- `multiwire {"points":[[30,250],[230,250]],"kind":"DC","conductors":["+","0","-"]}`. `kind` is `3P` (L1, L2, L3 and PE unless `conductors` says
+  otherwise), `1P` (L1, N and PE), `DC` (+ and 0) or `control` with `wires`. Where several potentials fit, it is refused with their names: give
+  `potentials`, one for each wire (null: none). `add_potentials` (`[{"name":"-15V","kind":"dc_minus"}]`) adds them in the same step. `spacing` and
+  `turn` (`lanes` or `first_stays`) say the rest.
+- `connectpoints` draws the wire between two points and finds its way; `via` points set the run. It reaches a terminal at its top or bottom, whichever
+  faces the other end.
 - `potentialline {"potential": "24V", "from": [50, 260], "to": [250, 260]}`.
 - `joinwires {"at":[50,0]}`. The reply's `kept_number` is the number a joined net keeps.
 - `tidywires {"routes": ["<id>", "<id>"]}`, the lines on the active page.
-- `busbar {"wires": ["<id>"]}` makes the wires a new busbar (`"tag"` names it); `"device": "<id>"` joins them to one there is;
-  `"device": null` turns them back into wires.
+- `busbar {"wires": ["<id>"]}` makes the wires a new busbar (`"tag"` names it); `"device": "<id>"` joins them to one there is; `"device": null` turns
+  them back into wires.
 
 **Reference arrows**
 
-- `place {"symbol": "continuation", "at": [x, y], "tip": true}` puts the arrow's tip at `at`, not its tail. The symbol may be
-  `continuation_open`, `continuation_filled`, `continuation_hexagon` or a project symbol's key.
+- `place {"symbol": "continuation", "at": [x, y], "tip": true}` puts the arrow's tip at `at`, not its tail. The symbol may be `continuation_open`,
+  `continuation_filled`, `continuation_hexagon` or a project symbol's key.
 - `setprop {"aids": ["<aid>"], "key": "symbol", "value": "continuation_filled"}` changes a placed one.
 - A caption takes `\n` for a new line.
 
@@ -132,13 +129,13 @@ networkcable {"cable": "-W12", "to": null}
 - `showwireorder` shows the order, and `net {"wire": "<id>"}` reads it (`runs`).
 - `wireorder` changes it: `{"connection_point": "<id>", "after": "<id>"}` (null: first), `{"line": "<id>", "end": "B"}` turns the T there,
   `{"wire": "<id>", "automatic": true}`.
-- `pointwires {"device": "-X01", "point": "PE", "wires": 6}`, and `pointnotused {"device": "-K01", "point": "14"}` (`"not_used": false`
-  takes the mark off).
+- `pointwires {"device": "-X01", "point": "PE", "wires": 6}`, and `pointnotused {"device": "-K01", "point": "14"}` (`"not_used": false` takes the mark
+  off).
 
 **Values**
 
-- `potential {"wire":"<id>","value":"24V"}` sets the whole net, `"wires"` several nets, `"line"` a line with a free end. `follow` in the
-  answer has the wires you did not name.
+- `potential {"wire":"<id>","value":"24V"}` sets the whole net, `"wires"` several nets, `"line"` a line with a free end. `follow` in the answer has
+  the wires you did not name.
 - `setprop {"wires": ["<id>", "<id>"], "key": "colours", "value": "BU"}` (`size`, `length` in metres), and
   `wiretype {"wires": ["<id>"], "value": "Panel wire"}`. A null gives the value back to the potential.
 - A command that gives a potential another wire answers with the wires that follow, as `rewired`.
@@ -147,62 +144,60 @@ networkcable {"cable": "-W12", "to": null}
 **Numbers and labels**
 
 - `wirenumber {"number":"24V-04","value":"24V-10"}`; `nets {"number":"24V-04"}` only reads.
-- `renumberwires {"scope":"unnumbered"}` or `"all"`, with `"clear_fixed":true` for the typed ones too. `"wires"` or `"page"` numbers only
-  those, and `"take_off":true` takes numbers off.
+- `renumberwires {"scope":"unnumbered"}` or `"all"`, with `"clear_fixed":true` for the typed ones too. `"wires"` or `"page"` numbers only those, and
+  `"take_off":true` takes numbers off.
 - `fixwirenumbers {"wires":["<id>"],"fixed":true}` (`false` frees them).
 - `wirelabelform {"wires":["<id>"],"form":"inline"}` (`above`, or `setting`).
-- `textplace {"wire":"<id>","kind":"wire_label","at":[x,y]}` places a label. `route` names the line instead, `"another":true` adds a copy,
-  `"place":1` names the first copy (0 is the number itself), and `"reset":true` gives it back to the program or takes a copy away.
+- `textplace {"wire":"<id>","kind":"wire_label","at":[x,y]}` places a label. `route` names the line instead, `"another":true` adds a copy, `"place":1`
+  names the first copy (0 is the number itself), and `"reset":true` gives it back to the program or takes a copy away.
 
 **Potentials**
 
 - `renamepotential {"from": "24V", "to": "24VDC"}`; `"merge": true` lets it take the name of another.
-- `wiresettings {}` shows the wire settings and the table. `wiresettings {"potentials": [...]}` writes the whole table. Each row has
-  `name`, `prefix`, and if wanted `numbered`, `supply`, `follows_incoming`, `checked`, `name_at_ends`, `kind`, `fed_by` (a tag),
-  `protected_at`, `wire_type`, `colour`, `smallest_size`, `look`, `test_pulse` and `description`.
+- `wiresettings {}` shows the wire settings and the table. `wiresettings {"potentials": [...]}` writes the whole table. Each row has `name`, `prefix`,
+  and if wanted `numbered`, `supply`, `follows_incoming`, `checked`, `name_at_ends`, `kind`, `fed_by` (a tag), `protected_at`, `wire_type`, `colour`,
+  `smallest_size`, `look`, `test_pulse` and `description`.
   - `kind` is `phase`, `neutral`, `dc_plus`, `dc_minus`, `dc_0v`, `earth`, `pen`, `control`, `signal`, `safety` or `custom`.
   - `look` is `{"line_colour", "line_type", "line_weight", "label_rule", "label_form"}`, each if wanted.
   - `test_pulse` is `{"name": "T1", "from": "-K3"}`, on a safety potential only.
-- `wiresettings` also takes `scheme` (`potential`: `24V-07`; `page`: `24V-105.03`; `page-column`: one sequence per page and column),
-  `digits`, `colour_style` (`code2`, `code3`, `name`), `label_height`, `label_rule` (`net`, `each`), `label_min_length` and `number_by`
-  (`net`, `conductor`).
+- `wiresettings` also takes `scheme` (`potential`: `24V-07`; `page`: `24V-105.03`; `page-column`: one sequence per page and column), `digits`,
+  `colour_style` (`code2`, `code3`, `name`), `label_height`, `label_rule` (`net`, `each`), `label_min_length` and `number_by` (`net`, `conductor`).
 - `testpulse {"device":"-K3","point":"S11","use":"gives","name":"T1"}`,
-  `testpulse {"device":"-N01S02","channel":3,"use":"expects","name":"T1","from":"-K3"}` (`"channels":[3,4]` for several). Without `use` it
-  takes off what was said.
+  `testpulse {"device":"-N01S02","channel":3,"use":"expects","name":"T1","from":"-K3"}` (`"channels":[3,4]` for several). Without `use` it takes off
+  what was said.
 
 ## Cables
 
 - `cableslash {"from":[28,-3],"to":[32,18]}`; `"tag"` names the new cable, `"cable":"-W01"` takes one there is. A new one also takes
   `"cable_type":"H07RN-F 4G1.5"`, `"length":12.5`, `"cores":["1","2","GNYE"]` in the order the slash crosses the wires, and
   `"core_colours":{"1":"BN","2":"WH/BU/RD"}`.
-- `cablenew {"cores":"4G","to":{"location":"+FIELD","gland":"M20"}}`,
-  `cableedit {"cable":"-W01","set":{"length":12,"shield":"overall"}}` (`null` clears), `cableedit {"cable":"-W01","swap_ends":true}`,
-  `cableremove {"cable":"-W01"}`. `inherited` in the answer has the fields that come from the cable type.
-- `"cores"` is a count (`7`, `7G`, `5X`), a count with a size (`7G1.5`, `4x2x0.25`, `4G2.5+2x1.5`) or names (`BN, BK, GY`). One core named
-  `2` is `{"listed": ["2"]}`.
-- `cableadd {"wires":["<id>"]}`, with `"cable"` for one there is and `"cores":["3"]` for the core of each wire.
-  `cabletakeoff {"wires":["<id>"]}`.
-- One core: `cablecore {"wire":"<id>","core":"1"}` (`null` clears). All: `cablecore {"cable":"-W01","cores":["1","2",null]}`. `cablecores`
-  reads them.
+- `cablenew {"cores":"4G","to":{"location":"+FIELD","gland":"M20"}}`, `cableedit {"cable":"-W01","set":{"length":12,"shield":"overall"}}` (`null`
+  clears), `cableedit {"cable":"-W01","swap_ends":true}`, `cableremove {"cable":"-W01"}`. `inherited` in the answer has the fields that come from the
+  cable type.
+- `"cores"` is a count (`7`, `7G`, `5X`), a count with a size (`7G1.5`, `4x2x0.25`, `4G2.5+2x1.5`) or names (`BN, BK, GY`). One core named `2` is
+  `{"listed": ["2"]}`.
+- `cableadd {"wires":["<id>"]}`, with `"cable"` for one there is and `"cores":["3"]` for the core of each wire. `cabletakeoff {"wires":["<id>"]}`.
+- One core: `cablecore {"wire":"<id>","core":"1"}` (`null` clears). All: `cablecore {"cable":"-W01","cores":["1","2",null]}`. `cablecores` reads them.
 - `coreedit {"cable":"-W01","cores":["4","5"],"size":"1.5"}` (null: as the cable type), or `"group":"pair"` (`group`, `none`).
 - `setprop {"cable":"-W01","key":"colour.<core>","value":"WH/BU/RD"}`; `group.<core>` has the number of its pair and `drain.<core>` `yes` or `no`.
-- Where the shield is earthed: `cableedit {"cable":"-W01","set":{"from":{"shield_earthed":"overall"},"to":{"shield_earthed":"none"}}}`
-  (`none`, `overall`, `pairs`, `overall+pairs`; null: not said).
+- Where the shield is earthed: `cableedit {"cable":"-W01","set":{"from":{"shield_earthed":"overall"},"to":{"shield_earthed":"none"}}}` (`none`,
+  `overall`, `pairs`, `overall+pairs`; null: not said).
 - `cablemark {"cable": "-W01", "symbol": "twist", "at": [x, y]}` (or `screen`), with `degrees` and `all`.
-- `cableview {"cable":"-W01","view":"fan"}` (`traditional`, `text`); `cableview {}` lists them. Fan and traditional are not changes to the
-  project. `cablefan {"cable":"-W01","end":"A","at":0.25}` moves a join: a point, a share of the way along, or null for the middle.
+- `cableview {"cable":"-W01","view":"fan"}` (`traditional`, `text`); `cableview {}` lists them. Fan and traditional are not changes to the project.
+  `cablefan {"cable":"-W01","end":"A","at":0.25}` moves a join: a point, a share of the way along, or null for the middle.
 - The length of a cable drawn as text: `showtext {"kind": "cable_length", "show": "no", "cable": "<id>"}` and
   `textplace {"kind":"cable_length","cable":"<id>","at":[x,y]}`. The text on one leg of a core:
   `textplace {"representation":"<line>","kind":"wire_label","leg":2,"at":[x,y]}`; legs count from 0.
-- A gland: `setstyle {"catalogue":"gland","new":true,"name":"Stock M20","fields":{"size":"M20","diameter_from":7,"diameter_to":13,"for_shielded":true}}`,
-  then `cableedit {"cable":"-W01","set":{"to":{"gland":"Stock M20","shield_inside":true}}}`; `"gland":"none"` is no gland, `null` has it chosen.
+- A gland:
+  `setstyle {"catalogue":"gland","new":true,"name":"Stock M20","fields":{"size":"M20","diameter_from":7,"diameter_to":13,"for_shielded":true}}`, then
+  `cableedit {"cable":"-W01","set":{"to":{"gland":"Stock M20","shield_inside":true}}}`; `"gland":"none"` is no gland, `null` has it chosen.
 - Custom values: `cableedit {"cable":"-W01","set":{"cable_type":"custom"}}`,
   `customtype {"cable":"-W01","fields":{"size":"1.5","outer_diameter":9.5}}` (`"end":"to"` for the gland there),
   `customtype {"cable":"-W01","save_as":"Site 4G1.5"}`.
 - `cablelist {"include_not_drawn": false}`.
 
-Which cables you see as a fan is kept for you in `cable-views.json`: in `%APPDATA%\ECAD\` on Windows, in `$XDG_CONFIG_HOME/ecad/` or
-`~/.config/ecad/` on Linux, or in the folder `ECAD_SETTINGS_DIR` names. It holds 1 MiB and 25 000 cables of a project at most.
+Which cables you see as a fan is kept for you in `cable-views.json`: in `%APPDATA%\ECAD\` on Windows, in `$XDG_CONFIG_HOME/ecad/` or `~/.config/ecad/`
+on Linux, or in the folder `ECAD_SETTINGS_DIR` names. It holds 1 MiB and 25 000 cables of a project at most.
 
 ## Terminal strips
 
@@ -249,33 +244,126 @@ renumber {"kind": "terminal_blocks", "preview": true}
 - `newpage` with `"style": "table"` makes the terminal plan; without `strip` it has every strip.
 - `stripplan` only reads. Each of its rows has a `kind`, `terminal_block` or `accessory`.
 
+## References
+
+```
+projectprops {"reference_style": "page-column-row"}
+projectprops {"sheet": "A3 letters numbers", "reference_style": "page-column-row"}
+refgoto {"source": "<id>"}
+textplace {"representation": "<contact>", "kind": "reference", "anchor": "e"}
+textplace {"representation": "<arrow>", "shown": false}
+addreference {"cable": "<id>", "direction": "to", "at": [x, y]}
+addreference {"cable": "<id>", "direction": "from", "link": "<reference id>", "at": [x, y], "toward": [x, y]}
+addreference {"direction": "to", "at": [x, y], "description": "TO PSU"}
+addreference {"direction": "from", "at": [x, y], "link": "<reference id>"}
+addreference {"direction": "to", "at": [x, y], "other": {"page": "<page id>", "at": [x, y], "description": "FROM PLC"}}
+addreference {"name": "24V", "direction": "to", "at": [x, y]}
+addreference {"direction": "to", "at": [x, y], "symbol": "continuation_hexagon"}
+setprop {"reference": "<id>", "key": "direction", "value": "from"}
+setprop {"reference": "<id>", "key": "link", "value": "none"}
+setprop {"aids": ["<aid>"], "key": "link", "value": "<reference id>"}
+setprop {"aids": ["<aid>"], "key": "name", "value": "0V"}
+contcaption {"continuations": ["<aid>", "<aid>"], "caption": "TO CONTROL SUPPLY"}
+cablegoto {"reference": "<id>"}
+cablereferences {}
+references {"aid": "<aid>"}
+```
+
+- `reference_style` is `page-zone`, `page-column-row` or `page-column`.
+- `textplace` also takes `at`, `reset` and, for an arrow, `rotation`. `refgoto` from a contact block goes to its first block.
+- `addreference` with no `cable` is a wire's. `symbol` is `continuation_open`, `continuation_filled`, `continuation_hexagon` or a project symbol's
+  key; without it the project's arrow. `other` makes both ends in one step; its `page` is the active page when left out. A cable's `link` can be
+  `auto`, the end that waits, and is refused when none does. `members` continues only some wires. Joining two potentials is said in `messages`, not
+  refused.
+- `setprop` with `aids` takes `direction` and `description` too.
+- `cablereferences` lists every reference with its text, direction, partner and whether it is an orphan; it only reads.
+
+**Contacts and contact tables**
+
+```
+place {"symbol": "pbnc", "contacts": "1/2 NC, 1/2 NC"}
+place {"symbol": "ssrout", "device": "-K01"}
+partset {"device": "-K01", "contacts": "3P+1NO"}
+partline {"device": "-K01", "add": {"manufacturer_part_no": "AB-11", "contacts": "1NO+1NC"}}
+setprop {"device": "-K01", "key": "contacts", "value": "3P+1NO+1NC"}
+setprop {"device": "-K01", "key": "mirror", "value": "below"}
+setprop {"device": "-K01", "key": "contact_rows", "value": "used"}
+setprop {"device": "-K01", "key": "contact_descriptions", "value": "shown"}
+showtext {"representation": "<head>", "kind": "table_header", "show": "no"}
+mirrormove {"device": "-K01", "at": [x, y]}
+projectprops {"contact_mirror": "off"}
+contacts {"device": "-K01"}
+references {"device": "-K01"}
+```
+
+- `mirror` is `below`, `right`, `off` or `at dx,dy` (millimetres from the head), `contact_rows` `used` or `all`, `contact_descriptions` `shown` or
+  `hidden`; null follows the project.
+- `contacts` and `references` only read. `contacts` has every contact in `rows` whatever is printed, and says whose choice holds in
+  `contact_rows_from` and `placement_from` (`device` or `project`). A row of `references` has its `kind`: `cable`, `contact`, `mirror`, `half`, `pin`
+  or `continuation`.
+
+## Locations and functions
+
+```
+setlocation {"device": "-K01", "value": "+CP1"}
+setlocation {"device": "-X10.P", "value": "+FIELD"}
+setfunction {"device": "-K01", "value": "=F1"}
+pageprops {"location": "+FIELD"}
+conflicts {}
+conflicts {"answer": "move"}
+locationbox {"location": "+JB2", "corners": [[110, 60], [150, 90]]}
+locationbox {"location": "+CP3", "description": "Pump yard", "label": {"anchor": "ne", "outside": true, "rotation": 90}, "corners": [[20, 40], [90, 90]]}
+locationbox {"function": "=F1", "points": [[20, 40], [90, 40], [90, 90]]}
+setprop {"aids": ["<aid>"], "key": "location", "value": "+CP2"}
+textplace {"representation": "<box>", "kind": "box_label", "anchor": "e", "rotation": 90}
+deviceoutline {"tag": "-A01", "corners": [[60, 40], [180, 160]]}
+designations {"aspect": "location", "under": "+SITE", "search": "CP"}
+designationadd {"aspect": "location", "tag": "+CP2", "parent": "+SITE+ROOM"}
+designationedit {"aspect": "location", "tag": "+CP1", "to": "+CP10"}
+designationedit {"aspect": "location", "tag": "+CP1", "description": "Pumpenrahmen", "language": "german"}
+designationmove {"aspect": "location", "from": "+SITE+ROOM+CP2", "parent": "+HALL"}
+designationmerge {"aspect": "location", "from": "+R1", "into": "+R2"}
+designationremove {"aspect": "location", "tag": "+R1", "children": true}
+```
+
+- Nothing is asked: `conflicts {}` lists the devices a proposal left, and `answer` moves or leaves them.
+- `locationbox` takes a `location`, a `function`, both or neither; one with neither is labelled `?`. `label` says where the name goes: `anchor` (`nw`,
+  `ne`, `sw`, `se`, or `n`, `e`, `s`, `w` for the middle of a side, which the window does not offer), `outside` and `rotation` (0 or 90). It also
+  takes `item` (a closed polyline), `page` and `proposal` (`propose`, `move` or `keep`).
+- `textplace` for a box takes `outside`, and `"reset": true` puts the name back inside the top-left corner.
+- `setprop` on a box also has the keys `shows` (`tag`, `description`), `name_corner` (`bottom right`), `name_side` (`outside`), `name_direction`
+  (`vertical`) and `panel_temperature`; on an outline, `device`.
+- `deviceoutline` takes the device by `tag` or `device`, and `corners`, `points` or `item`.
+- `designationmove` with a null `parent` goes to the top level.
+- The line of the boxes: `setstyle {"catalogue": "location", "id": "box", "fields": {"line_type": "dashed"}}`.
+
 ## Panel layout
 
 Positions are millimetres from the bottom-left corner of the side, `[x, y]`. `face` names the side, `plate` when it is left out: `plate`,
 `door-outside`, `door-inside`, `left-outside`, `left-inside`, `right-outside`, `right-inside`, `top-outside`, `top-inside`, `bottom-outside`,
-`bottom-inside` or `back-outside`; a page's views also have `depth-left` and `depth-right`. The door's are refused while the enclosure has none. A new item names its enclosure
-by `location`; a change names the `item` and sets only the fields it gives. A name alone (`rail`, `cutout`, `panelmove`…) starts drawing by
-clicks.
+`bottom-inside` or `back-outside`; a page's views also have `depth-left` and `depth-right`. The door's are refused while the enclosure has none. A new
+item names its enclosure by `location`; a change names the `item` and sets only the fields it gives. A name alone (`rail`, `cutout`, `panelmove`…)
+starts drawing by clicks.
 
 **The enclosure and what is drawn on it**
 
-- `enclosure {"location":"+CP1","size":"600x800x250"}` makes or changes one. It takes `plate`, `door` (`none` takes it away), `room` (plate to
-  door), `ip_rating` and the fields of its part (`manufacturer_part_no`, `manufacturer`, `supplier`, `supplier_part_no`, `description`,
-  `pack_size`). Its heat is under [Power and heat](#power-and-heat). `deleteenclosure {"location":"+CP1"}` deletes it with its pages.
+- `enclosure {"location":"+CP1","size":"600x800x250"}` makes or changes one. It takes `plate`, `door` (`none` takes it away), `room` (plate to door),
+  `ip_rating` and the fields of its part (`manufacturer_part_no`, `manufacturer`, `supplier`, `supplier_part_no`, `description`, `pack_size`). Its
+  heat is under [Power and heat](#power-and-heat). `deleteenclosure {"location":"+CP1"}` deletes it with its pages.
 - `rail {"location":"+CP1","from":[20,600],"length":500}`, with `axis` (`horizontal`, `vertical`) and `profile` (`ts35x7.5`, `ts35x15`, `ts15`).
   `rail {"item":"<id>","from":[20,560]}` moves it with everything mounted on it.
-- `trunking {"location":"+CP1","from":[20,500],"length":400,"size":"60x80"}`, with `type` (`slotted`, `closed`, `tray`, or
-  `custom:Halogen-free`). A rail and a run take the fields of a part. With no `size` a run has the first of the standard's.
+- `trunking {"location":"+CP1","from":[20,500],"length":400,"size":"60x80"}`, with `type` (`slotted`, `closed`, `tray`, or `custom:Halogen-free`). A
+  rail and a run take the fields of a part. With no `size` a run has the first of the standard's.
 - `cutout {"location":"+CP1","face":"door-outside","at":[100,700],"size":"22.5","note":"Lamp"}`, by its centre: a diameter, or width x height.
-- `fittedplate {"location":"+CP1","face":"bottom-outside","at":[150,100],"size":"200x100","use":"gland"}` (`connector`, `mounting`). A new `at`
-  with `item` carries what is on it.
-- `"plate":"<id>"` on `rail`, `trunking`, `cutout` and `placefootprint` puts the thing on that fitted plate; null on the first three takes it
-  off. `panelmove {"item":"<id>","by":[0,0],"plate":"<id>"}` does it for what is there already.
+- `fittedplate {"location":"+CP1","face":"bottom-outside","at":[150,100],"size":"200x100","use":"gland"}` (`connector`, `mounting`). A new `at` with
+  `item` carries what is on it.
+- `"plate":"<id>"` on `rail`, `trunking`, `cutout` and `placefootprint` puts the thing on that fitted plate; null on the first three takes it off.
+  `panelmove {"item":"<id>","by":[0,0],"plate":"<id>"}` does it for what is there already.
 - `modifyshapes {"panel_items":["<id>"],"fill":"lines","colour":"grey","spacing":2.5}` (`usual`, `none`, `solid`, `lines`, `dots`), with `order`
   (`front`, `back`) and `page`.
 - `dimension {"location":"+CP1","a":…,"b":…,"offset":15}` measures between two points of one side: `{"face":{"face":"plate","point":"bottom-left"}}`,
-  `{"item":{"item":"<id>","point":"end"}}` or `{"footprint":{"rep":"<id>","point":"centre"}}`. Points are `start`, `end`, `centre`, `left`,
-  `right`, `bottom`, `top` and the corners. With `item` it changes one: `a`, `b`, `axis`, `offset` or `text`.
+  `{"item":{"item":"<id>","point":"end"}}` or `{"footprint":{"rep":"<id>","point":"centre"}}`. Points are `start`, `end`, `centre`, `left`, `right`,
+  `bottom`, `top` and the corners. With `item` it changes one: `a`, `b`, `axis`, `offset` or `text`.
 - `panelbusbar {"device":"-WB1","rail":"<id>"}` lays a comb busbar with Auto ends, `{"device":"-WB1","from":"-Q1","to":"-Q3"}` between two devices.
   Without `device` it makes a new one, tagged `tag` or the next free. `edge` is `top` or `bottom` (right or left on an upright rail).
   `{"item":"<id>","from":null,"to":null}` is Auto again.
@@ -284,52 +372,51 @@ clicks.
 
 **Devices**
 
-- `placefootprint {"device":"-K01","at":[100,610]}` by its centre, with `face`, `turn` (`0`, `90`, `180`, `270`), `rail` and `page`. A device on
-  the panel already, or mounted `elsewhere`, is refused. `removefootprint {"device":"-K01"}` takes it off; its location stays.
-- `panelmove {"device":"-K01","by":[10,0]}` or `{"item":"<id>","by":[0,-100]}`; `face` moves it to that side, which only this command does.
-  `devices` and `items` beside either move those as far.
+- `placefootprint {"device":"-K01","at":[100,610]}` by its centre, with `face`, `turn` (`0`, `90`, `180`, `270`), `rail` and `page`. A device on the
+  panel already, or mounted `elsewhere`, is refused. `removefootprint {"device":"-K01"}` takes it off; its location stays.
+- `panelmove {"device":"-K01","by":[10,0]}` or `{"item":"<id>","by":[0,-100]}`; `face` moves it to that side, which only this command does. `devices`
+  and `items` beside either move those as far.
 - `panelrotate {"device":"-K01"}` or `{"item":"<id>"}`; `closeup {"item":"<rail id>"}`.
 - `panelcopy {"item":"<id>","by":[0,-150]}`, or `{"device":"-K04","by":[45,0]}` for a new device like it.
 - `panelarray {"item":"<id>","rows":2,"columns":4,"spacing":[60,-80]}`.
 - `setprop` with the key `size` (`45x90x75`), `mounting` (`rail`, `plate`, `door`, `wall`, `elsewhere`), `cut_out`, `behind` or `pitch`.
-- `setprop {"device":"<id>","key":"shape","value":"stepped"}` (`box`, `round`, `custom`), then `nose` (the height of the raised middle) and
-  `shoulder` (the depth at the terminals), or `blocks` (`"45x90 at 0,0 depth 44; 45x45 at 0,22.5 depth 68"`).
+- `setprop {"device":"<id>","key":"shape","value":"stepped"}` (`box`, `round`, `custom`), then `nose` (the height of the raised middle) and `shoulder`
+  (the depth at the terminals), or `blocks` (`"45x90 at 0,0 depth 44; 45x45 at 0,22.5 depth 68"`).
 - `setprop {"device":"<id>","key":"terminals_top","value":"1/L1 3/L2 5/L3 | A1 - A2"}`, and `terminals_bottom`, `terminals_left` and
   `terminals_right`; empty is Auto.
 
 **Pages and labels**
 
-- `newpage {"location":"+CP1"}` makes or opens the enclosure's page. `"rail":"<id>"` makes a page of one rail, `"rails":["<id>","<id>"]` of
-  several, `"area":{"lo":{"x":0,"y":100},"hi":{"x":530,"y":400}}` of a rectangle of the plate, `"views":["left-outside","right-outside"]` of
-  those sides, and `"plate":"<id>"` a fitted plate's drilling drawing.
+- `newpage {"location":"+CP1"}` makes or opens the enclosure's page. `"rail":"<id>"` makes a page of one rail, `"rails":["<id>","<id>"]` of several,
+  `"area":{"lo":{"x":0,"y":100},"hi":{"x":530,"y":400}}` of a rectangle of the plate, `"views":["left-outside","right-outside"]` of those sides, and
+  `"plate":"<id>"` a fitted plate's drilling drawing.
 - `pageprops {"page":"<id>","show":["right-outside"]}` adds views, `hide` takes them off, `views` gives the whole set; `scale` is `"1:5"`.
-- `pageprops {"page":"<id>","views":["door-outside"],"holes_from":"bottom-left","scale":"1:2"}` makes a drilling drawing; `"holes_from":null`
-  ends it.
+- `pageprops {"page":"<id>","views":["door-outside"],"holes_from":"bottom-left","scale":"1:2"}` makes a drilling drawing; `"holes_from":null` ends it.
 - `pageprops {"page":"<id>","cable_entry":"shown"}` (`hidden`) lists the cable entries or not.
-- `panellabel {"page":"<id>","shows":"bom-ref","look":"balloon"}`: `shows` is `tag` or `bom-ref`, `look` `inline`, `leader`, `balloon` or
-  `none`. `devices`, `items` or `"enclosure":true` make it theirs alone; then `"place":{"by_hand":{"x":12,"y":20}}` puts the label that far, on
-  paper, from the middle of its thing, and `"place":"auto"` lets it go.
+- `panellabel {"page":"<id>","shows":"bom-ref","look":"balloon"}`: `shows` is `tag` or `bom-ref`, `look` `inline`, `leader`, `balloon` or `none`.
+  `devices`, `items` or `"enclosure":true` make it theirs alone; then `"place":{"by_hand":{"x":12,"y":20}}` puts the label that far, on paper, from
+  the middle of its thing, and `"place":"auto"` lets it go.
 - `panelautoplace {"page":"<id>","labels":"both"}` (`tags`, `bom-refs`).
 
 ## Power and heat
 
 - `power {}` lists every source with its `capacity`, `current_drawn`, `inrush`, `load` (%) and check, and the loads no source reaches under
-  `unreached`, each with its `why`. `capacity_at_most` is true where the source may give less. `power {"source": "-G01"}` adds its loads, its
-  branches and its diversity groups. `"diversity": false` counts every group all on, `"inrush": false` leaves the inrush out.
-- `powergroup {"name": "Valves", "on_at_once": 4}` (or `"factor": 70`), `powergroup {"devices": ["-Y01", "-Y02"], "group": "Valves"}` (null
-  takes them out), `powergroup {"rename": "Valves", "to": "Solenoids"}`, `powergroup {"remove": "Valves"}`.
+  `unreached`, each with its `why`. `capacity_at_most` is true where the source may give less. `power {"source": "-G01"}` adds its loads, its branches
+  and its diversity groups. `"diversity": false` counts every group all on, `"inrush": false` leaves the inrush out.
+- `powergroup {"name": "Valves", "on_at_once": 4}` (or `"factor": 70`), `powergroup {"devices": ["-Y01", "-Y02"], "group": "Valves"}` (null takes them
+  out), `powergroup {"rename": "Valves", "to": "Solenoids"}`, `powergroup {"remove": "Valves"}`.
 - `pointrole {"device": "-G01", "point": "L1", "role": "supply"}` (`output`; without `role` it is cleared).
 - `setprop` with the keys `heat_loss` and `climate` and its figures ([Properties](properties.md)).
 - `enclosure {"location": "+CAB1", "installation": "wall", "left": "against", "ambient": 35, "inside_limit": 40, "transfer": "11.9 W/K"}`:
-  `installation` is `wall` or `free_standing`, each side `free` or `against`, `transfer` also an entry's name or ID. `"heater":
-  {"min_ambient": -10, "min_inside": 5}` when it is heated. `"other_loads": [{"what": "Modem", "heat_loss": 40}]` replaces the whole list.
+  `installation` is `wall` or `free_standing`, each side `free` or `against`, `transfer` also an entry's name or ID.
+  `"heater": {"min_ambient": -10, "min_inside": 5}` when it is heated. `"other_loads": [{"what": "Modem", "heat_loss": 40}]` replaces the whole list.
   Null clears a value.
 - An entry of the heat-transfer table:
   `setstyle {"catalogue": "heattransfer", "id": "steel", "fields": {"name": "Test steel (made up)", "k": "5.5", "source": "made up"}}`.
-- `heat {}` lists every enclosure with its `heat_loss`, `capacity`, `load` (%), inside temperature and check, and `at_least` when a load's current
-  is not known. `heat {"enclosure": "+CAB1"}` adds its heat sources, the faces counted, its other loads, and as `climate` each cooler and
-  heater with what of it is counted (`per_kelvin`, `cooling`, `heating`) or why it is not (`not_counted`). `inside_or_below` says that it may be
-  cooler than `inside`.
+- `heat {}` lists every enclosure with its `heat_loss`, `capacity`, `load` (%), inside temperature and check, and `at_least` when a load's current is
+  not known. `heat {"enclosure": "+CAB1"}` adds its heat sources, the faces counted, its other loads, and as `climate` each cooler and heater with
+  what of it is counted (`per_kelvin`, `cooling`, `heating`) or why it is not (`not_counted`). `inside_or_below` says that it may be cooler than
+  `inside`.
 
 ## Ratings
 
@@ -344,17 +431,17 @@ ratings {"cable": "-W01"}
 setstyle {"catalogue": "wire", "id": "l", "fields": {"rated_current": "27", "rated_at": "30"}}
 ```
 
-- `rating` also takes `manual`, `protected_by`, `voltage`, `system`, `cable_type` and `many` (up to 500 at once); null clears a value. It answers
-  with the wires and cables it set, and has no prompts of its own.
+- `rating` also takes `manual`, `protected_by`, `voltage`, `system`, `cable_type` and `many` (up to 500 at once); null clears a value. It answers with
+  the wires and cables it set, and has no prompts of its own.
 - `ratings` only reads. `beside` is the current that can come in parallel, `from_supply` the volt drop from the supply; `power` with `source` gives
   that for each load.
 - `ratingtable` with `import` or `export` works at the command window only; an agent gives `csv`.
 
 ## Lists
 
-`importlist {"path": "C:/lists/motors.csv", "dry_run": true}` shows what a list would change; without `dry_run` it goes in. `kind` is
-`cables`, `wires` or `wire_types` (with `"wire_type": "Panel A"`) for those lists. An agent gives the list as `text` (CSV), never a path.
-What each row and column becomes is in [Importing a list](../design/lists.md).
+`importlist {"path": "C:/lists/motors.csv", "dry_run": true}` shows what a list would change; without `dry_run` it goes in. `kind` is `cables`,
+`wires` or `wire_types` (with `"wire_type": "Panel A"`) for those lists. An agent gives the list as `text` (CSV), never a path. What each row and
+column becomes is in [Importing a list](../design/lists.md).
 
 ## Settings
 
@@ -390,6 +477,12 @@ What each row and column becomes is in [Importing a list](../design/lists.md).
 | `terminal_block.terminal_block_sensor2.levels` | The level names of a two-deck sensor terminal | `S,+,-` |
 | `terminal_block.rule.end_stops` | Place by rule, end stops | `yes`, `no` |
 | `strippage.cable_box`, `strippage.core_colours`, `strippage.end_devices` | What a strip page shows | `yes`, `no` |
+| `text.tag.form` | Tag at a symbol | `tag`, `full` |
+| `text.device_location.show`, `text.function.show` | Shown at a symbol: location, function | `differs`, `yes`, `no` |
+| `tags.box_shows` | Location boxes show | `tag` |
+| `print.contact_table_rows` | Contacts listed | `used` |
+| `print.contact_table_gap` | Contact table below its coil | mm |
+| `print.contact_table_descriptions` | Descriptions in the contact table | `shown`, `hidden` |
 | `print.current_clouds` | Only this revision's clouds | `yes`, `no` |
 
 ## Make a device from a drawing, typed
@@ -397,16 +490,16 @@ What each row and column becomes is in [Importing a list](../design/lists.md).
 A way to try the basics by typing. Type each line in the command window and press Enter or **Run**.
 
 1. **Draw a rectangle:** `line 0,0 40,0 40,20 0,20 c`.
-2. **Make it a device:** select the four lines with a box round them, then type `convertcomponent`. The reply is `Device <id> created from
-   4 objects.` Note the ID.
-3. **Give it a connection point:** `addconnectionpoint {"handle":"<handle of the right-hand line>","at":[40,10]}`. Or type
-   `addconnectionpoint` alone, then `40,10`, Enter, and Enter again to finish.
+2. **Make it a device:** select the four lines with a box round them, then type `convertcomponent`. The reply is `Device <id> created from 4 objects.`
+   Note the ID.
+3. **Give it a connection point:** `addconnectionpoint {"handle":"<handle of the right-hand line>","at":[40,10]}`. Or type `addconnectionpoint` alone,
+   then `40,10`, Enter, and Enter again to finish.
 4. **Place a coil:** `place {"at":[100,0],"rotation":90}`. Its connection points land at 95,0 and 105,0.
 5. **Wire them:** `wire {"points":[[40,10],[70,10],[70,0],[95,0]]}`.
 6. **Move it:** select the rectangle with its connection point, then `move` and two points, 5 mm down. The wire's end follows to 40,5.
-7. **Undo and redo:** `u` three times, then `redo` three times. The drawing steps back and forward exactly, with the same IDs.
-   `undo {"mode":"mark"}` is refused as not supported.
-8. **A second page:** `newpage {"title":"2"}`, then `wire {"points":[[0,0],[30,0]]}`. Its ends are free, so it is a line with no wire yet.
-   Page 2 still holds it after you go to page 1 and back.
+7. **Undo and redo:** `u` three times, then `redo` three times. The drawing steps back and forward exactly, with the same IDs. `undo {"mode":"mark"}`
+   is refused as not supported.
+8. **A second page:** `newpage {"title":"2"}`, then `wire {"points":[[0,0],[30,0]]}`. Its ends are free, so it is a line with no wire yet. Page 2
+   still holds it after you go to page 1 and back.
 9. **Close and reopen:** the drawing, the connections and the undo history are as they were.
 10. **The ID is the same:** `setprop {"device":"<the ID you noted>","key":"tag","value":"-K1"}` is accepted.
