@@ -24,7 +24,7 @@ the file. The window, an agent and the threads beside them all reach it through 
    parameters and refuses what does not read.
 2. The command gets the project to read and gives back a plan: the ops and what it will answer. It changes nothing.
 3. `Project::apply_edit` commits the plan. First it is refused if it may not be done now: an earlier state is shown, a trial runs, or an agent has
-   control. Then the ledger takes it as one step, with the numbers of new wires in the same step.
+   control. Then the ledger takes it as one step, with the numbers of new wires in it where the project numbers wires as they are drawn.
 4. What was worked out from the project is told what changed. The page in front is drawn again only if the change touches it. The step goes to the
    journal beside the file.
 5. The answer goes back. If anything was refused, the project is as it was, ids included.

@@ -19,8 +19,8 @@ record of every change. All that knows a project builds on it.
 
 1. Each **op** is one small change ("add this wire", "set this property"). It is applied to the `Document` in place, and gives the op that takes it
    back. The nets follow op by op.
-2. More ops may join the same step: those of the caller's first pass, the wires put in order again where a net changed, and the caller's last pass,
-   which numbers new wires.
+2. More ops may join the same step: those of the caller's first pass, the wires put in order again where a net changed, and those of the caller's last
+   pass (wire numbers, where the project numbers wires as they are drawn).
 3. The result is checked: only what the step touched, so a step costs the same in a small project and a large one. If anything is wrong, every op is
    taken back and the caller gets a `ModelError`. The document is never left half changed.
 4. What passed is added to the end of the log as one `Transaction`: who, when, a label and the ops.
