@@ -301,7 +301,7 @@ impl crate::shell::app::App {
         }
         let several = self.picked_labels(strip);
         let at = Some(WordsParam::List(if several.len() > 1 { several } else { vec![label] }));
-        let params = StrippositionParams { strip, edit: PositionEdit::Promote, at, to: None, level: Some(level), ty: None };
+        let params = StrippositionParams { strip, edit: PositionEdit::Promote, at, to: None, level: Some(level), ty: None, user: None };
         match self.call::<Stripposition>(params) {
             Ok(done) => {
                 if let (Some(r), Some(l)) = (self.dialogs.reports.as_mut(), done.position) {
@@ -360,7 +360,7 @@ impl crate::shell::app::App {
 
     /// Run `edit` at `at`; a refusal shows at `row`.
     fn run_position_edit(&mut self, strip: DeviceId, row: Option<BlockKey>, edit: PositionEdit, at: Option<WordsParam>) {
-        match self.call::<Stripposition>(StrippositionParams { strip, edit, at, to: None, level: None, ty: None }) {
+        match self.call::<Stripposition>(StrippositionParams { strip, edit, at, to: None, level: None, ty: None, user: None }) {
             Ok(done) => {
                 if edit == PositionEdit::Delete {
                     self.ribbon.said = Some(done.message);
@@ -528,7 +528,8 @@ impl crate::shell::app::App {
         let label =
             p.read(&mut self.cad.session, |p, _| ecad_electrical::terminal_strips::terminal_blocks::position_label(p.ledger.document(), point))?;
         let at = Some(WordsParam::Text(label));
-        let done = self.call::<Stripposition>(StrippositionParams { strip, edit: PositionEdit::Swap, at, to: None, level: None, ty: None });
+        let done =
+            self.call::<Stripposition>(StrippositionParams { strip, edit: PositionEdit::Swap, at, to: None, level: None, ty: None, user: None });
         done.map(|_| ()).map_err(|e| refused(e.to_string()))
     }
 

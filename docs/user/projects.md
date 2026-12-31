@@ -257,7 +257,7 @@ A **network drive** (a Windows share) can be used, but is not proved yet with tw
 elsewhere. What ECAD does when the drive goes away and comes back is in [Saving](saving.md), "When the file cannot be
 written".
 
-## Project info and project settings
+## The pages of Settings
 
 The **File** menu has one entry for each place: **Settings** holds the project's facts and settings, and
 the revisions are in **Release ▸ Revisions** and in History.
@@ -287,8 +287,8 @@ Its list has two halves, and each setting is on one page:
 | --- | --- |
 | **Look** | Language, themes, long lists and auto-collapse |
 | **Drawing** | Join in line, the question after a cable, connection points, tool cards and the grid |
-| **Folders and copies** | Where projects, their daily copies and the 3D link are kept |
-| **Agent** | What an agent may do ([Agent access](agent-access.md)) |
+| **Folders and copies** | Where projects, their daily copies and the 3D link are kept, and [your settings in a file](#your-settings-in-a-file) |
+| **Agent** | Whether an agent may connect, what it may do and in which folders, and what agents did lately ([Agent access](agent-access.md)) |
 | **Keys** | Every key, and how to change it |
 
 By keyboard: Up and Down move through the list, Enter opens a page.
@@ -335,6 +335,22 @@ By keyboard: Up and Down move through the list, Enter opens a page.
   translation shows in English. The Checks list's kinds and counts and the History steps follow the language; a check
   that says a sentence of its own (a connector's halves, a rating's values) and the names a person typed stay as
   written.
+
+## Your settings in a file
+
+**Settings ▸ Folders and copies ▸ Your settings in a file** takes your own settings, the pages under **This computer**, to another
+computer.
+
+1. Tick what goes in the file: **Look**, **Drawing**, **Folders and copies**, **Agent**, **Keys**. **Save to a file…** writes them to one
+   text file (`ecad-settings.json` unless you give another name).
+2. On the other computer, **Take in from a file…** reads it and lists what it holds. Tick what to take in, then **Take in**. It replaces what
+   is set there. **Cancel** changes nothing.
+
+- **Folders and copies** and **Agent** are not ticked until you tick them, for saving and for taking in: they name folders of one
+  computer, and say what an agent may do. When a folder in them is not on this computer they can't be ticked, and the folder is named.
+- **Agent** takes in what an agent may do, its folders and the port. It never turns agent access on.
+- A file that is damaged, comes from a newer ECAD or has a value ECAD can't use is refused, and nothing is taken in.
+- The file never holds your recent projects, the window's place, the views of a project, or an agent's access code.
 
 ## What is kept outside the project
 

@@ -45,6 +45,7 @@ use std::collections::BTreeSet;
 
 use ecad_model::document::effect::{AreaSet, Effect, Effects};
 use ecad_model::document::view::{DerivedView, NoteCx, Outcome, PageSet, Phase, ViewScope};
+use ecad_model::objects::fields::Object;
 use ecad_model::{DefinitionId, Document, ItemKind, ObjectRef, Op, PageId, Subject};
 
 use crate::views::Inputs;
@@ -408,12 +409,17 @@ fn before(doc: &Document, registry: &ecad_model::registry::data::Registry, effec
         }
         // The pages of the wires that take from a potential changed so are added by what follows them ([`crate::wires::given`]).
         Effect::Settings { before, after } if before.rewired(after).is_some() => {}
-        // A title block may show a page's user field: every page has one.
-        Effect::FieldRule { field, .. } if field.object() == ecad_model::objects::fields::Object::Page && field.user_no().is_some() => {
+        // A title block may show a page's user field, and one that prints stands beside a connector's or a PLC slot's symbol or on
+        // a location's box: any page may have one.
+        Effect::FieldRule { field, .. }
+            if field.user_no().is_some() && matches!(field.object(), Object::Page | Object::Connector | Object::Plc | Object::Designation) =>
+        {
             *out = PageSet::All;
         }
+        // The other user fields are columns of the reports.
+        Effect::FieldRule { field, .. } if field.user_no().is_some() => extend(out, report_pages(doc)),
+        Effect::Report => extend(out, report_pages(doc)),
         Effect::Standard { .. } | Effect::FieldRule { .. } | Effect::CheckChoice | Effect::BomOrder | Effect::OutputSet => {}
-        Effect::Report => extend(out, doc.pages().iter().filter(|(_, p)| p.kind.report().is_some()).map(|(id, _)| *id)),
         Effect::Page { .. }
         | Effect::Layer { .. }
         | Effect::Device { .. }
@@ -425,6 +431,11 @@ fn before(doc: &Document, registry: &ecad_model::registry::data::Registry, effec
         | Effect::Version { .. }
         | Effect::Folder { .. } => *out = PageSet::All,
     }
+}
+
+/// The pages of the reports.
+fn report_pages(doc: &Document) -> impl Iterator<Item = PageId> {
+    doc.pages().iter().filter(|(_, p)| p.kind.report().is_some()).map(|(id, _)| *id)
 }
 
 /// The After phase, for an effect of the transaction's extension: the wire labels it moves and the

@@ -223,7 +223,7 @@ fn status_section(t: &mut App, ui: &mut egui::Ui, state: &AgentState, v: Option<
     let mut i = now;
     // On a line of its own: beside a label the two words do not fit the panel.
     prim::caption(ui, tr!("agent.panel.an_agent_may"));
-    prim::Segmented::new(&mut i, &[tr!("agent.mode.read_only"), tr!("agent.mode.read_and_change")]).name(MAY).show(ui);
+    prim::Segmented::new(&mut i, &[tr!("agent.mode.read_only"), tr!("agent.mode.change_the_drawing")]).name(MAY).show(ui);
     if i != now
         && let Some(mode) = controls::CARD_MODES.get(i).copied()
     {

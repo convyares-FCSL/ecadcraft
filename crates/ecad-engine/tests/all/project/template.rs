@@ -216,6 +216,13 @@ fn of_a_job() -> Document {
         p.pages.values_mut().for_each(|x| x.user = user());
         p.devices.values_mut().for_each(|x| x.user = user());
         p.cables.values_mut().for_each(|x| x.user = user());
+        p.wires.values_mut().for_each(|x| x.user = user());
+        p.project.locations.iter_mut().for_each(|x| x.user = user());
+        for d in p.devices.values_mut() {
+            if let ecad_model::DeviceType::TerminalStrip(s) = &mut d.device_type {
+                s.blocks_mut().for_each(|b| b.user = user());
+            }
+        }
         p.loose_parts.insert(ecad_model::LoosePartId(8), from_json(json!({"part": {"description": "Sealant"}})));
         p.loose_parts.values_mut().for_each(|x| x.user = user());
         for x in p.enclosures.values_mut() {
@@ -241,6 +248,7 @@ fn of_a_job() -> Document {
 fn take_out(v: &mut Value, path: &str) -> usize {
     let (first, rest) = path.split_once('.').map_or((path, None), |(f, r)| (f, Some(r)));
     match (first, rest) {
+        ("*", Some(rest)) if v.is_array() => v.as_array_mut().into_iter().flatten().map(|v| take_out(v, rest)).sum(),
         ("*", Some(rest)) => v.as_object_mut().into_iter().flat_map(|m| m.values_mut()).map(|v| take_out(v, rest)).sum(),
         (key, Some(rest)) => v.get_mut(key).map_or(0, |v| take_out(v, rest)),
         (key, None) => {
@@ -275,15 +283,17 @@ fn a_template_holds_all_of_the_project_but_what_the_table_empties() {
 /// What every text of the old job has in it.
 const OLD: &str = "ZQOLD";
 
-/// The demo as a project of a job of its own in `dir`, with a text of the job wherever a person types one that does not come along.
+/// A small job in `dir`, with one of each thing that has texts of its own and a text of the job wherever a person types one that
+/// does not come along.
 fn job_file(dir: &Path) -> String {
-    let sample = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../samples/demo.ecadproj");
-    ecad_engine::install();
-    let mut s = Session::empty();
-    let project = start_from(&mut s, &sample.display().to_string(), "Job", 72, &Settings::none()).unwrap();
-    let mut h = H { s, project, trail: Vec::new() };
-    let path = dir.join(format!("{OLD}-job.ecadproj")).display().to_string();
-    h.run("saveas", json!({"path": path})).unwrap();
+    let (mut h, ..) = crate::common::small_project(72);
+    for x in [210, 220] {
+        h.run("wire", json!({"points": [[x, 0], [x, 40]]})).unwrap();
+    }
+    h.run("terminalblocks", json!({"level": "1", "from": [200, 20], "to": [230, 20]})).unwrap();
+    h.run("cablenew", json!({"tag": "-W1"})).unwrap();
+    h.run("designationadd", json!({"aspect": "location", "tag": "+CP1"})).unwrap();
+    h.run("enclosure", json!({"location": "+CP1"})).unwrap();
     let old = |what: &str| format!("{OLD} {what}");
     h.run(
         "projectprops",
@@ -293,15 +303,26 @@ fn job_file(dir: &Path) -> String {
         }),
     )
     .unwrap();
-    for object in ["device", "cable", "item", "page", "enclosure"] {
+    for object in ["device", "cable", "item", "page", "enclosure", "wire", "terminal_block", "location"] {
         h.run("fieldrule", json!({"field": format!("{object}.user_1"), "name": format!("{object} note")})).unwrap();
     }
     let doc = h.doc();
     let (device, cable) = (doc.devices().keys().next().unwrap().hex(), doc.cables().keys().next().unwrap().hex());
+    h.run("fieldrule", json!({"field": "wire.user_1", "kind": "list", "choices": ["Shop", "Site"], "prints": "yes"})).unwrap();
+    h.run("setprop", json!({"wires": [doc.wires().keys().next().unwrap().hex()], "key": "user.1", "value": old("wire")})).unwrap();
+    let strip = doc.devices().iter().find_map(|(id, d)| match &d.device_type {
+        ecad_model::DeviceType::TerminalStrip(s) => Some((id.hex(), s.blocks().next()?.1.label.to_string())),
+        _ => None,
+    });
+    let (strip, position) = strip.unwrap();
+    h.run("stripposition", json!({"strip": strip, "edit": "fields", "at": [position], "user": {"1": old("terminal")}})).unwrap();
+    let place = doc.project().locations[0].id.hex();
+    h.run("designationedit", json!({"aspect": "location", "key": place, "user": {"1": old("location")}})).unwrap();
     h.run("pageprops", json!({"user": {"1": old("page")}})).unwrap();
     h.run("setprop", json!({"device": device, "key": "user.device note", "value": old("device")})).unwrap();
     h.run("setprop", json!({"cable": cable, "key": "user.cable note", "value": old("cable")})).unwrap();
     h.run("bomitem", json!({"description": "Sealant", "user": {"1": old("item")}})).unwrap();
+    h.run("enclosure", json!({"location": "+CP1", "user": {"1": old("enclosure")}})).unwrap();
     let rows = crate::reports::consumables::bom(&mut h, ecad_electrical::reports::Group::Part);
     h.run("bomorder", json!({"row": [rows[0].id], "order": old("order")})).unwrap();
     let ignorable = h.run("checks", json!({"limit": 500})).unwrap()["checks"].as_array().unwrap().iter().find_map(|r| r.get("finding").cloned());
@@ -310,6 +331,10 @@ fn job_file(dir: &Path) -> String {
     h.run("checkpoint", json!({"name": old("checkpoint")})).unwrap();
     h.run("issuerevision", json!({"date": "2026-11-01", "description": old("revision"), "drawn": old("drawn")})).unwrap();
     h.run("wire", json!({"points": [[0, 200], [30, 200]], "join": false})).unwrap();
+    // Written once, when it is done: a file saved after every step waits for the disk each time.
+    let path = dir.join(format!("{OLD}-job.ecadproj")).display().to_string();
+    h.cfg(|p| p.storage.persistence = ecad_engine::Persistence::File);
+    h.run("saveas", json!({"path": path})).unwrap();
     close_all(&mut h.s);
     path
 }
@@ -348,7 +373,9 @@ fn nothing_typed_for_the_old_job_is_in_a_project_made_from_it() {
     assert!(was.project().revisions.len() == 1 && was.aids().len() == now.aids().len() + 1, "the cloud went with its revision");
     assert_ne!(old.p(|p| p.id), new.p(|p| p.id));
     assert_eq!(new.p(|p| p.ledger.head()), 1, "its history starts here");
-    assert_eq!((now.devices().len(), now.wires(), now.definitions()), (was.devices().len(), was.wires(), was.definitions()));
+    let mut wires = was.wires().clone();
+    wires.values_mut().for_each(|w| w.user.clear());
+    assert_eq!((now.devices().len(), now.wires(), now.definitions()), (was.devices().len(), &wires, was.definitions()));
     assert_eq!(now.project().info.company.as_ref().map(|c| c.as_str()), Some("Our company"));
     assert_eq!(now.project().info.notes.as_ref().map(|c| c.as_str()), Some("Our note"));
     assert_eq!(now.settings().fields, was.settings().fields, "the names of the fields");

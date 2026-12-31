@@ -97,6 +97,8 @@ fn rename_list<I: Copy + Ord>(list: &mut Vec<ListEntry<I>>, other: &[ListEntry<I
         let Some(is) = ids.get(&e.id).and_then(|id| other.iter().find(|x| x.id == *id)) else { continue };
         let mut one = ListEntry { descriptions: out.get(&is.id).map(|x| x.descriptions.clone()).unwrap_or_default(), ..is.clone() };
         one.descriptions.extend(e.descriptions.clone());
+        one.user = out.get(&is.id).map(|x| x.user.clone()).unwrap_or_default();
+        one.user.extend(e.user.clone());
         out.insert(is.id, one);
     }
     for e in out.values_mut() {

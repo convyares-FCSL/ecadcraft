@@ -1,4 +1,4 @@
-//! Wire label forms and the tags' function and location on the demo (docs/user/wires.md, "Wire labels"; docs/user/devices.md, "Tags"):
+//! Wire label forms and the tags' function and location on the demo (docs/user/wires.md, "Label form"; docs/user/devices.md, "Tags"):
 //! `above` (one run, the default) or `inline` (the number in a gap of the wire or, when the project says so, in a box, size and colour beside it); a
 //! symbol's tag prefixed with its function and location where its box says otherwise, or bare.
 

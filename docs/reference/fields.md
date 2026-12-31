@@ -64,7 +64,7 @@ language has a second word for a part's field.
 | Network connection | One place a device joins a network: its network, name, address and ports ([Devices](../user/devices.md#network-connections)) | Protocol, Fieldbus, for the field |
 | Slot | One collection of terminals in a node: a "16x DI" | Card, Module |
 | PLC variable | The name a channel has in the PLC program | PLC tag, Tag |
-| User field 1 to User field 5 | A field of your own on a device, cable, enclosure, loose item or page, in Settings; everywhere else it is shown by the name you give it, and not shown while it has none ([User fields](../design/object-model.md#user-fields)) | Custom field, Attribute |
+| User field 1 to User field 5 | A field of your own on a device, connector, PLC node or slot, terminal, wire, cable, enclosure, loose item, page or location, in Settings; everywhere else it is shown by the name you give it, and not shown while it has none ([User fields](../design/object-model.md#user-fields)) | Custom field, Attribute |
 
 A part is described the same way whatever it belongs to: a terminal, a PE terminal, an accessory, a cable, an
 enclosure and a connector all show **Manufacturer** and **Manufacturer Part No**, under a heading that says which item
@@ -365,6 +365,7 @@ Stored as `Wire`.
 | Rating inputs, load, protected by | `rating`, `current_drawn`, `protected_by` | typed | no |
 | The busbar it is a run of | `busbar` | set when it is made | no |
 | How its texts are shown | `display` | typed | no |
+| User field 1 to 5 | `user` | user | never |
 
 ## Line of a wire on a page
 
@@ -491,6 +492,7 @@ Stored as `TerminalBlock`.
 | Terminal: a numbering of its own, over the strip's | `numbering` | typed | no |
 | Terminal: has a marker | `marker` | typed | no |
 | Terminal: its plan starts a new sheet here | `new_sheet` | typed | no |
+| Terminal: user field 1 to 5 | `user` | user | never |
 
 ## Connector
 
@@ -507,10 +509,12 @@ Stored as `Connector`, on its device.
 | Part per half | `socket`, `plug` | typed (as Device, in pieces) | no |
 | Rated current, rated voltage, IP rating, largest size of conductor | `rated_current`, `rated_voltage`, `ip_rating`, `cross_section_max` | typed | no |
 | Main part, accessories | — | typed (as Device) | as Device |
+| User field 1 to 5 | — | user: its device's `user`, with a connector's names | never |
 
 ## PLC node, slot and channel
 
-What each one is: [PLC](../design/plc.md).
+What each one is: [PLC](../design/plc.md). A node and a slot have user field 1 to 5, with one set of names for both, in their
+device's `user`; a channel has none.
 
 Stored as `PlcNode`, on its device.
 
@@ -692,6 +696,7 @@ Stored as `Report`.
 | Roll up: the level its locations are shown to | `roll_up` | typed | no |
 | How its page draws it | `form` | typed | no |
 | Whether a release writes it | `release` | typed | no |
+| Whether rows that say the same are joined into one | `join` | kept in the file; nothing sets or reads it yet | no |
 
 Stored as `Choices`.
 
@@ -776,6 +781,7 @@ Stored as `ListEntry`.
 | Its id, the entry it is inside | `id`, `parent` | set when it is made; it can be moved | identity |
 | Tag | `tag` | typed (identity) | identity |
 | Description (one per language ECAD draws in) | `descriptions` | typed | yes, in one language |
+| User field 1 to 5 (a location's; a function has none) | `user` | user | never |
 
 ## Location box
 
@@ -1171,7 +1177,7 @@ What a field above holds, where that is more than one word or number.
 | A label that is not as the page's rule has it | `Record` | `of`, `shows`, `label` |
 | How such a label looks and where it is | `OwnLabel::shown` | `look`, `place` |
 | Where such a label was moved to | `PointAt` | `point`, `at` |
-| A required-field rule | `FieldRule` | `required`, `name` |
+| A required-field rule | `FieldRule` | `required`, `name`, `kind`, `prints` |
 | A report's column | `ReportColumn` | `field`, `heading` |
 | A report's filter | `FilterLine` | `field`, `test` |
 | A report's sort | `SortLine` | `field`, `descending` |

@@ -233,6 +233,7 @@ fn dry_run(path: &std::path::Path, reads: Reads) -> Result<DryRun, redb::Databas
 
 /// redb's open for writing of the file at `path`, which must exist.
 fn open_writable(b: &Builder, path: &std::path::Path) -> Result<redb::Database, redb::DatabaseError> {
+    crate::limit::write(path)?;
     if crate::dev::fault::has(path)
         && crate::disk::len(path)? > 0
         && let Ok(on_a_drive) = crate::dev::fault::storage(path, std::fs::OpenOptions::new().read(true).write(true).open(path)?)?

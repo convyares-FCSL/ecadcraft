@@ -95,26 +95,47 @@ read only the typed fields.
 ## User fields
 
 A company has things to say about its devices that ECAD has no field for: a panel row, an asset number, who owns it. Each
-type of object that a person fills in (device, cable, enclosure, loose item, page) has **five user fields**.
+type of thing a person fills in has **five user fields**: a device, a connector, PLC (a node or a slot), a terminal block, a
+wire, a cable, an enclosure, a loose item, a page and a location.
 
 - **A value belongs to a number, never to a name.** An object holds `user: {"1": "Row 3"}`: a map from the field's number
-  (`UserFieldNo`, 1 to 5) to text of at most 256 characters. A blank field is not in the map. So a rename changes no
-  object, and clearing a name loses nothing.
-- **The name is a field's display name**, as for every other field. The five of each type are `FieldId`s
-  (`device.user_1`, `page.user_5`), and their names are in the same rules (`FieldRules`): the company's in the standard,
-  the project's own over it, the project's winning. There is no second list of names to keep in step. A user field's rule
-  holds a name only: it is never required.
+  (`UserFieldNo`, 1 to 5) to text of at most 256 characters. A blank field is not in the map, and an empty map is not in the
+  file. So a rename changes no object, and clearing a name loses nothing.
+- **A thing has one map, where the thing itself is stored.** A connector, a PLC node and a slot are devices, so their values
+  are in the device's map, and what the device is says whose fields they are (`object_of`): a connector has no device's fields
+  beside its own. A terminal block's map is on its block in the strip, a location's on its entry of the tree. A function has
+  none.
+- **PLC's fields are a node's and a slot's**, one set of names for both. A channel has none: it is part of its slot, and what is
+  said of it (description, variable, range) has fields of its own.
+- **What a field is stands in one rule.** The five of each type are `FieldId`s (`device.user_1`, `wire.user_5`), and their rules
+  are with those of every other field (`FieldRules`): the company's in the standard, the project's own over it, each part of a
+  rule on its own. A user field's rule holds up to three parts, each left out while it is not said: `name`, `kind` and
+  `prints`. It is never `required`.
+- **The kind** is text (said by no level: text), a number, or a list with its values. It decides what the entry offers and
+  what is told, and changes no value: one that does not fit is kept as typed, and is pointed out where it is edited, in what a
+  command answers and in Settings. A unit goes in the name (`Torque, Nm`).
+- **Whether it prints** is said once. A device's is the default `text.user_1.show`, which was there before, so its rule never
+  holds `prints`; `fieldrule` writes that default. A page's prints where a title block has it, so it has no choice either. The
+  other eight hold it in the rule:
+
+  | Of | Where it prints |
+  | --- | --- |
+  | A connector, a PLC node or slot | Beside its symbol, as a device's. A page or a symbol can say otherwise with `text.user_1.show` |
+  | A wire, a cable, a terminal block | A column of its ready-made list, while the project has not changed that list's columns |
+  | An enclosure, a loose item | The same, of the parts list |
+  | A location | After the name on its box |
+
 - **No name, not shown.** A field with no name is on no panel, list or report, and Settings says how many objects still
   have a value in it.
-- **All are text.** A number or a choice that ECAD must read, sum or check is a field of its own type, not a user field.
-- **Commands** name a field by its number or its name: `setprop` with the key `user.1` or `user.Panel row` on a device or
-  a cable, and `user: {"1": …}` in `pageprops`, `enclosure` and `bomitem`. A list or report column keeps the field's
-  word (`device.user_1`), so a rename keeps the columns that were chosen. So does a title block's field
+- **No value is read by ECAD.** One that it must sum or check is a field of its own type, not a user field.
+- **Commands** name a field by its number or its name: `setprop` with the key `user.1` or `user.Panel row` on a device, a cable
+  or a wire, and `user: {"1": …}` in `pageprops`, `enclosure`, `bomitem`, `designationedit` and `stripposition`. A list or report
+  column keeps the field's word (`device.user_1`), so a rename keeps the columns that were chosen. So does a title block's field
   (`page:user_1`).
-- **A merge** of two branches takes each number on its own. Two devices, or two cables, made one keep the values of the
-  one that stays and take the other's where it has none.
-
-Wires and locations have none.
+- **A list of several types** (the device list, the parts list) has one column for a name: each object shows its own type's
+  field of that name.
+- **A merge** of two branches takes each number on its own. Two devices, cables, terminals or locations made one keep the values
+  of the one that stays and take the other's where it has none.
 
 ## One device, many representations
 

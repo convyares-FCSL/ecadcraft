@@ -207,7 +207,8 @@ impl ReportParams {
         })?;
         // A copy is not written because the report it starts as is.
         let release = if own.is_some() { was.release } else { None };
-        let mut after = Report { name, lists, place, roll_up: self.roll_up.unwrap_or(was.roll_up), form: self.form.unwrap_or(was.form), release };
+        let mut after =
+            Report { name, lists, place, roll_up: self.roll_up.unwrap_or(was.roll_up), form: self.form.unwrap_or(was.form), release, join: was.join };
         match (self.release, own) {
             (Some(on), Some(id)) => after.set_released(id, on),
             (Some(on), None) => after.release = on.then_some(true),
@@ -219,7 +220,7 @@ impl ReportParams {
 
 /// The ops that make report `id` be `after`.
 fn write(doc: &Document, id: ReportId, after: Report) -> Vec<Op> {
-    let shipped = report::ready_made(id);
+    let shipped = report::as_shipped(doc, id);
     match doc.reports().get(&id) {
         Some(before) if *before == after => Vec::new(),
         Some(before) if shipped.as_ref() == Some(&after) => vec![Op::DeleteReport { id, report: before.clone() }],

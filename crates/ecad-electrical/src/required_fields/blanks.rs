@@ -472,6 +472,8 @@ impl Blanks {
                 (Object::Strip, false) if f.item().is_some() => Sentence::new("{n} terminal strips' terminals have no {field}"),
                 (Object::Strip, true) => Sentence::new("1 terminal strip has no {field}"),
                 (Object::Strip, false) => Sentence::new("{n} terminal strips have no {field}"),
+                // Its fields are user fields, which are never required.
+                (Object::TerminalBlock, _) => continue,
                 (Object::CableType, true) => Sentence::new("1 cable type has no {field}"),
                 (Object::CableType, false) => Sentence::new("{n} cable types have no {field}"),
                 (Object::Connector, true) => Sentence::new("1 connector has no {field}"),
