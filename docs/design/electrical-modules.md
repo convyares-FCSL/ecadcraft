@@ -5,6 +5,8 @@ program does. The crates and their layers are in [Architecture](../developer/arc
 
 ## As it is
 
+Counted before the first step below.
+
 The crate has 461 files and 176,127 lines in 33 modules (folders and single files), 143,298 lines of them code. **29 of the 33 modules
 stand in one circle:** each of them reaches every other. Outside it are `error`, `hover`, `merge` and the test counters (`dev`). There
 are 411 arrows from one module to another, and 118 pairs of modules use each other directly. File by file, one circle holds 316 of the 461 files.
@@ -44,9 +46,9 @@ Six layers. A file uses its own layer and those before it, never one after it.
 
 | # | Layer | What is in it | Lines of code |
 | --- | --- | --- | --- |
-| 1 | **Words** | Errors, sentences, what a finding is, how typed input is read, user fields | 1,492 |
+| 1 | **Words** | Errors, sentences, what a finding points at, the tables a report is shown in, the kinds of typed input, user fields | 1,492 |
 | 2 | **Library** | What a project draws and starts with: defaults, style catalogues, built-in symbols, the types of terminals, connectors and PLC slots, the languages | 11,841 |
-| 3 | **Drawing** | Devices, wires, cables, terminal strips, connectors, references, locations, circuits | 47,167 |
+| 3 | **Drawing** | Devices, wires, cables, terminal strips, connectors, references, locations, circuits; a row of the list of checks, as its fix names their types | 47,167 |
 | 4 | **Sheets** | PLC, panel, pages, title blocks, reports | 28,605 |
 | 5 | **Checks** | The list of checks, required fields, releases, the views that are kept | 11,849 |
 | 6 | **Commands** | The runner, every command, the properties, imported lists, numbering | 42,344 |
@@ -94,16 +96,24 @@ machine busy with other work). What a border would save on a quiet machine was n
 ## The way there
 
 Each step compiles, passes the tests and can be joined alone. The last column is the check's list: pairs of files where the first uses a layer after its own.
+For a step that is built it is what the check counts; for the others it was worked out part by part, with 256 at the start, and shows how far each step gets.
+
+**Built:** steps 1 and 2.
 
 | # | Step | Size | Gain | List |
 | --- | --- | --- | --- | --- |
-| 1 | The check, with today's list | A table of files, a reader and its tests in `xtask`; no product code | It gets no worse from here on | 256 |
-| 2 | Words: findings and sentences leave `checks`, reading input leaves the runner | 24 parts, 832 lines, 8 files | A rule can make a finding without the list of checks | 238 |
+| 1 | The check, with today's list | A table of files, a reader and its tests in `xtask`; no product code | It gets no worse from here on | 264 |
+| 2 | Words: findings and sentences leave `checks`, reading input leaves the runner | 35 parts, some 1,000 lines, out of 8 files into 6 new ones; `checks/counted.rs` as it stood | A rule can make a finding without the list of checks | 240 |
 | 3 | Library: slot, terminal and connector types, cable cores and sizes go to their own files | 167 parts, 1,873 lines, 41 files | Symbols and catalogues stand on the library alone | 173 |
 | 4 | The four changes above | Four small changes in code that works, each with a test of its own | The only step that can change what the program does | 171 |
 | 5 | Commands: those that stand in rule files go up, helpers that rules use go down | 105 parts, 1,880 lines, 39 files | The rules know no command | 118 |
 | 6 | Between Drawing, Sheets and Checks | 217 parts, 4,385 lines, 53 files; best a feature at a time | The list is empty | 0 |
 | 7 | The crate `ecad-library` | 13,333 lines from 92 files (46 whole); 1,539 paths in 538 files outside; 171 names made public; its tests, defaults and the guards that name their folder | The border is Cargo's | 0 |
+
+Step 2 was counted as 24 parts, as the count had these in Words already: what a check points at, the report tables and their cells. A row
+(`checks/check.rs`) is in Drawing and not in Words: its fixes name types of locations, cables and circuits. They name types of PLC, panel, pages and
+reports too, five pairs on the list until step 6. Reading a command's parameters (`commands/parameters.rs`) is in Library, as a refusal says what kind of
+name a parameter takes.
 
 Steps 2, 3, 5 and 6 only move code. Step 7 needs 2, 3 and the change to the wire catalogue, not 5 and 6. In steps 2 to 6 a name that another crate uses keeps its path through a
 `pub use` inside the crate, so no other crate changes; step 7 changes the paths of what goes to the new crate, all at once.
@@ -119,12 +129,14 @@ Steps 2, 3, 5 and 6 only move code. Step 7 needs 2, 3 and the change to the wire
 
 ## The check that keeps it so
 
-A rule in `cargo xtask layers`, in a file of its own beside the crate table:
+A rule in `cargo xtask layers`, in a file of its own beside the crate table (`tools/xtask/src/electrical_layers.rs`; [what it can't see](../developer/guards.md#layers-inside-ecad-electrical)):
 
 - **A table** gives each folder its layer, and a file its own where it differs. A file with no layer fails.
 - **It reads** each `use` and path of `ecad-electrical/src` as the count above does, and follows `pub use` to where the thing is defined. A use of a
-  later layer fails, with its line and both layers.
-- **A list of what is still allowed** names pairs of files, 256 at the start. An entry nobody needs any more fails until it is taken out, and the length of
+  later layer fails, with its line and both layers. A `pub use` alone is a door and no use, so a name can keep its path when its thing moves to a later layer.
+- **A list of what is still allowed** names pairs of files, 264 at the start. That is 8 more than the count part by part, which had put the findings and the
+  table cells in Words already, and a type's methods in the file of the type; the check gives a file one layer, for all that stands in it.
+  An entry nobody needs any more fails until it is taken out, and the length of
   the list is written beside it: a longer list fails. Whoever raises that number does so in one line, in plain sight.
 - **At the end** the list is empty and goes. The table stays for Drawing to Commands; Cargo holds the border of the library.
 
