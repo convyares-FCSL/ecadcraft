@@ -68,6 +68,7 @@ pub(crate) fn goto(host: &mut dyn Host, params: &Value) -> Result<Value, Error> 
         return Ok(json!({"said": "Press Import/Refresh to bring the devices of that panel into this design."}));
     }
     let l = links::links(host)?;
+    let frame = host.frame();
     let subject = links::named_by(&l, named)?;
     let group = subject.group();
     pick::change(host, |k| k.open.extend(group))?;
@@ -80,6 +81,9 @@ pub(crate) fn goto(host: &mut dyn Host, params: &Value) -> Result<Value, Error> 
         host.run("drawing.close", &json!({}))?;
         host.run("select.set", &json!({"items": items}))?;
         let seen = look(host, &l, &subject, &[])?;
+        if host.frame() != frame {
+            return goto(host, params);
+        }
         links::fill(host, &l)?;
         return Ok(json!({"selected": rail.run.bodies, "said": say(seen)}));
     }
@@ -121,6 +125,10 @@ pub(crate) fn goto(host: &mut dyn Host, params: &Value) -> Result<Value, Error> 
     host.run("select.set", &json!({"items": items}))?;
     pick::change(host, |k| k.used = parts.iter().map(|p| p.id).collect())?;
     let seen = look(host, &l, &subject, &paths)?;
+    if host.frame() != frame {
+        // SolidCraft told of another Front and Top than were known: all that was read is to be read by them.
+        return goto(host, params);
+    }
     let words = say([seen, subject.trouble(&l).unwrap_or_default()].join(" "));
     links::fill(host, &l)?;
     Ok(json!({"selected": parts.iter().map(|p| p.id).collect::<Vec<_>>(), "said": words}))
@@ -174,8 +182,9 @@ fn look(host: &mut dyn Host, l: &Links, subject: &Subject, paths: &[Vec<i64>]) -
     let ([w, _, h], [x, _, z]) = (around.size(), around.centre());
     let room = if rail.is_some() { RAIL_ROOM } else { ROOM };
     let half = (w.hypot(h) / 2.0 * room).max(LEAST_MM);
-    let camera = json!({"target": [x, around.min[1], z], "yaw": 0.0, "pitch": 0.0, "distance": half / HALF_HEIGHT, "fov": 0.0});
-    host.run("view.apply", &json!({"camera": camera}))?;
+    let target = [x, around.min[1], z];
+    let eye = [x, around.min[1] - half / HALF_HEIGHT, z];
+    host.run("view.apply", &json!({"camera": {"eye": eye, "target": target, "up": [0.0, 0.0, 1.0], "fov": 0.0}}))?;
     let on_it = match (rail, on_it.as_slice()) {
         (None, _) => String::new(),
         (Some(_), []) => "No device is on it. ".into(),

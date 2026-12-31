@@ -28,6 +28,8 @@
 //! SolidCraft runs an entry straight from a ribbon button only when it has no parameters, so those take the row clicked last and what is
 //! selected in 3D (`pick`). An agent does the same: `goto`, `select.set` and the button's entry.
 //!
+//! The plugin works in the cabinet's own directions, by the design's Front and Top (`front`), and all it asks of SolidCraft is turned on the way (`seam`).
+//!
 //! The entries run SolidCraft's commands through [`Host`], so everything but the WebAssembly glue (`bindings`, `guest`)
 //! builds and tests natively. The contract with ECAD is the JSON formats only
 //! (`docs/reference/panel-exchange.md`, `docs/reference/panel-drawing.md`); no ECAD crate is a dependency.
@@ -42,7 +44,7 @@ pub mod entries;
 pub mod exchange;
 mod export;
 pub mod facing;
-mod front;
+pub mod front;
 mod go;
 mod kept;
 pub mod links;
@@ -59,6 +61,7 @@ mod rails;
 mod record;
 mod role;
 pub mod scan;
+mod seam;
 mod seats;
 mod seen;
 pub mod shape;
@@ -123,7 +126,7 @@ impl std::fmt::Display for Error {
 pub trait Host {
     /// Run one SolidCraft command and return its reply.
     fn run(&mut self, command: &str, args: &Value) -> Result<Value, Error>;
-    /// Run one SolidCraft command and return its reply as text, for a reply too long to take apart whole.
+    /// Run one SolidCraft command and return its reply as text, for a reply too long to take apart whole. Its places are the design's ([`Host::frame`]).
     fn run_text(&mut self, command: &str, args: &Value) -> Result<String, Error> {
         self.run(command, args).map(|v| v.to_string())
     }
@@ -155,6 +158,14 @@ pub trait Host {
     fn remember(&mut self, value: &Value) -> Result<(), Error>;
     /// What [`Host::remember`] kept last, when it was for the design that is open.
     fn remembered(&mut self) -> Result<Option<Value>, Error>;
+    /// Keep what is known of the Front and Top of the design that is open (`own`) and of the person's up axis (`up`), in the plugin's own settings.
+    fn keep_known_view(&mut self, value: &Value) -> Result<(), Error>;
+    /// What [`Host::keep_known_view`] kept last, without `own` when that was for another design.
+    fn known_view(&mut self) -> Result<Option<Value>, Error>;
+    /// The cabinet's directions, in which every command but [`Host::run_text`] is asked and answers.
+    fn frame(&self) -> front::Frame {
+        front::Frame::default()
+    }
     /// Keep the faces by which each part number sits on a rail, in whatever design.
     fn keep_seats(&mut self, seats: &Value) -> Result<(), Error>;
     /// What [`Host::keep_seats`] kept last.
@@ -244,7 +255,7 @@ const RIGHTS_TAGS: [&str; 14] = [
 /// `invalid-input` for an unknown entry or bad parameters; `unsupported` for a SolidCraft without a command the entry needs; whatever the
 /// entry refuses, in words.
 pub fn execute(host: &mut dyn Host, entry: &str, params: &str) -> Result<String, Error> {
-    ran(host, entry, params).map_err(of_interface)
+    seam::Seam::of(host, entry).and_then(|mut host| ran(&mut host, entry, params)).map_err(of_interface)
 }
 
 fn ran(host: &mut dyn Host, entry: &str, params: &str) -> Result<String, Error> {

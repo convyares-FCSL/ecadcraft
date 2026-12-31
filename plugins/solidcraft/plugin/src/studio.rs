@@ -258,8 +258,11 @@ impl Studio {
 /// Whatever ends the run.
 pub(crate) fn outline(host: &mut dyn Host, bodies: &[String], pose: &Pose, flat: &Flat, curves: &[picture::Curve]) -> Result<Vec<Region>, Error> {
     let [w, h, _] = flat.size();
-    let rows = (COLUMNS * h / w.max(1e-6)).clamp(16.0, ROWS).round() as u64;
-    let seen = match host.run("inspect.silhouette", &json!({"bodies": bodies, "view": pose.side.view(), "rows": rows})) {
+    // SolidCraft's named views are the design's, and one of them may have the side lying down.
+    let (view, is_level) = host.frame().view(pose.side);
+    let (across, high) = if is_level { (w, h) } else { (h, w) };
+    let rows = (COLUMNS * high / across.max(1e-6)).clamp(16.0, ROWS).round() as u64;
+    let seen = match host.run("inspect.silhouette", &json!({"bodies": bodies, "view": view, "rows": rows})) {
         Err(Error::Command { .. }) => return Ok(Vec::new()),
         seen => seen?,
     };
@@ -274,7 +277,9 @@ pub(crate) fn outline(host: &mut dyn Host, bodies: &[String], pose: &Pose, flat:
     let place = |p: Mm| {
         let (r, u) = (low[0] + p[0] * pixel, high[1] - p[1] * pixel);
         let [x, y, _] = pose.side.flat([0, 1, 2].map(|k| r * right[k] + u * up[k]));
-        pose.on_part([x, y])
+        // The outermost pixels end up to one short of the part or past it, which one the view's own up decides. Where the part ends is known.
+        let ends = |v: f64, k: usize| [flat.min[k], flat.max[k]].into_iter().find(|end| (v - end).abs() < pixel).unwrap_or(v);
+        pose.on_part([ends(x, 0), ends(y, 1)])
     };
     Ok(silhouette::regions(&mask, &place, pixel, curves))
 }

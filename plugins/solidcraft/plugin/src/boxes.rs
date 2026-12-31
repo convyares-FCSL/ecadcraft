@@ -10,7 +10,7 @@
 //!   of a wall from the wall's outer side, as nobody says how thick the wall is. It has no holes: the message says how many ECAD has in it.
 //! - With no place in ECAD, or with that face not in 3D to measure from, it stands beside all there is, and the message says which.
 //! - Only a device's box at ECAD's place has 3D agree with ECAD (`record`).
-//! - In a cabinet that does not look to the front (`front`) no box is made, as no place in it is where it seems.
+//! - With a plate that does not lie flat across the design's Front (`front`) no box is made, as no place is where it seems.
 //!
 //! Excludes: the cabinet's own parts, rails and trunking, which a person draws or takes from their maker.
 
@@ -88,7 +88,7 @@ fn asked(panel: &Value, w: &Wanted) -> Result<Asked, String> {
 /// `make-box`: make the device or the fitted plate picked a box and assign it.
 ///
 /// # Errors
-/// `invalid-input` when neither is picked, or it has a part; `unsupported` in a cabinet that does not look to the front; whatever a command refuses.
+/// `invalid-input` when neither is picked, or it has a part; `unsupported` with a plate that does not lie across the front; whatever a command refuses.
 pub(crate) fn make_box(host: &mut dyn Host) -> Result<Value, Error> {
     let mut document = record::document(host)?;
     let panel = record::panel(&document)?;
@@ -113,7 +113,7 @@ pub(crate) fn make_box(host: &mut dyn Host) -> Result<Value, Error> {
     let size = [on_face[0], depth, on_face[1]].map(|v| v.max(MIN_SIDE_MM));
 
     let design = design::read(host, &l.enclosure, &l.locations)?;
-    if let Some(why) = front::turned_away(&design.built) {
+    if let Some(why) = front::misfit(&design.built) {
         return Err(Error::Unsupported(format!("no box was made, as {why}. Then press Make box again")));
     }
     let sheets = Sheets::of(&design.built);

@@ -17,7 +17,7 @@ const BOTTOM: u64 = 6;
 const TOP: u64 = 7;
 
 /// `-K1`, part number LC1D09, 2 mm clear of the upper of two rails and 1 mm high.
-fn two_rails() -> Stand {
+pub(crate) fn two_rails() -> Stand {
     let mut h = cabinet(&[(PLATE, "one", across(20.0, 300.0, 440.0)), (PLATE, "two", across(20.0, 100.0, 440.0))]);
     h.stand_at("-K1", 100.0, 301.0, -9.5);
     number(&mut h, "-K1", "LC1D09");
@@ -48,7 +48,7 @@ fn second(h: &mut Stand, name: &str, x: f64, z: f64, y: f64) {
     slotted(h, name);
 }
 
-fn face(h: &Stand, of: &str, index: u64) -> Value {
+pub(crate) fn face(h: &Stand, of: &str, index: u64) -> Value {
     json!({"type": "face", "body": h.components[h.at(of)].bodies[0], "index": index, "point": [0.0, 0.0, 0.0]})
 }
 
@@ -58,7 +58,7 @@ fn rail(name: &str) -> Value {
 }
 
 /// The front of a rail, clicked at `x`, `z`.
-fn rail_at(name: &str, x: f64, z: f64) -> Value {
+pub(crate) fn rail_at(name: &str, x: f64, z: f64) -> Value {
     json!([{"type": "face", "body": name, "index": 2, "point": [x, -7.5, z]}])
 }
 

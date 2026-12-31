@@ -1,45 +1,160 @@
-//! Which way the cabinet looks: every place is measured as seen from the front, so one that looks another way is said in words.
+//! The cabinet's own directions: the Front and Top of the design, as SolidCraft's **Set as Front** and **Set as Top** have them.
 //!
 //! # Semantics
-//! - The front of a cabinet is where its door is, seen from its mounting plate, along the way both are thin. Both are taken as the box round
-//!   their large bodies, so a door that stands open is still before the plate.
-//! - It is only said when the plate and the door agree. A plate that lies otherwise before a door that lies across the front is the wrong part,
-//!   and with no door nobody can say which way the cabinet looks.
-//! - SolidCraft's **Set as Front** gives its views another direction and moves nothing, so it is no way out: the cabinet has to be turned.
+//! - The plugin works in the cabinet's directions: x to the right, the front towards negative y, z up. A [`Frame`] turns them into the design's
+//!   and back. It is made of axes, so a box stays a box and no number loses a digit.
+//! - A design nobody gave a Front and Top has SolidCraft's own: the front towards negative y with z up, or towards z with y up for a person whose
+//!   up axis is Y. SolidCraft tells that preference only with a view it turned to, so it counts from the first click on a row that turned it.
+//! - Nothing else says where the front is: not the door, which may stand open, nor the plate. One case is noticed, a plate that does not lie flat across
+//!   the front ([`misfit`]).
+//! - SolidCraft has no command that tells Front and Top alone. [`read`] saves a view, which SolidCraft notes them with, lists it, and goes back to a
+//!   checkpoint: the person's view, the design and its undo steps stay as they are. That drops the selection, which is put back.
+//! - What was read is kept in the plugin's settings of this user for the design that is open, for the runs that do not read it (`seam`).
 //!
-//! Excludes: a door that stands open (`door`) and turning anything.
+//! Excludes: which numbers of which commands are turned (`seam`).
 
-use crate::block::Block;
+use serde_json::{Value, json};
+
 use crate::design::Built;
+use crate::facing::{self, NOT_TURNED, Rotation, Side};
 use crate::role::Role;
-use crate::sheet::around_large;
+use crate::sheet::{Sheet, Sheets};
+use crate::{Error, Host};
 
-/// The way (x, y or z) in which `b` is thin as a sheet is, if it is one.
-fn thin(b: &Block) -> Option<usize> {
-    let size = b.size();
-    (0..3).find(|k| (0..3).all(|o| o == *k || size[*k] * 2.0 < size[o]))
+/// The view that is saved to read them, and gone again.
+const VIEW: &str = "ECAD panel";
+/// The faces seen in SolidCraft's six named views, as they look at the design itself.
+const VIEWS: [Side; 6] = [Side::DoorOutside, Side::BackOutside, Side::LeftOutside, Side::RightOutside, Side::TopOutside, Side::BottomOutside];
+
+/// The way out of the front and up of a cabinet, and what follows from them.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Frame {
+    /// The turn from the design's directions to the cabinet's.
+    turn: Rotation,
 }
 
-/// How to turn the cabinet of `built` that does not look to the front, as a sentence without its end; `None` for one that does, or that
-/// does not say.
-pub(crate) fn turned_away(built: &[Built]) -> Option<String> {
-    let sheet = |role: Role| {
-        let blocks: Vec<Block> = built.iter().filter(|c| c.role == role).flat_map(|c| c.bodies.iter().map(|b| b.block.clone())).collect();
-        around_large(role.name(), &blocks, 0.5)
-    };
-    let (plate, door) = (sheet(Role::Plate)?, sheet(Role::Door)?);
-    let way = thin(&plate)?;
-    let is_behind = door.centre()[way] > plate.centre()[way];
-    let is_across = thin(&door) == Some(1);
-    let (looks, how) = match (way, is_behind) {
-        (1, true) => ("to the back", "by 180° about its height"),
-        (0, true) if !is_across => ("to the right", "by 90° clockwise, seen from above"),
-        (0, false) if !is_across => ("to the left", "by 90° anticlockwise, seen from above"),
-        (2, true) if !is_across => ("up", "until it stands upright with the door in front"),
-        (2, false) if !is_across => ("down", "until it stands upright with the door in front"),
-        _ => return None,
-    };
-    Some(format!(
-        "the door looks {looks} and not to the front, from where every place is measured: select the whole cabinet with all that is in it and turn it with Move {how}, so that SolidCraft's view Front shows the door. Set as Front is not enough, as it turns the view and not the cabinet"
-    ))
+impl Default for Frame {
+    fn default() -> Frame {
+        Frame { turn: NOT_TURNED }
+    }
+}
+
+impl Frame {
+    /// That of a design whose `front` and `top` look these ways, or `None` when they are not two axes at right angles.
+    fn of(front: [f64; 3], top: [f64; 3]) -> Option<Frame> {
+        let is_axis = |v: [f64; 3]| v.iter().filter(|c| c.abs() == 1.0).count() == 1 && v.iter().filter(|c| **c == 0.0).count() == 2;
+        let is_square = (0..3).all(|k| front[k] == 0.0 || top[k] == 0.0);
+        if !(is_axis(front) && is_axis(top) && is_square) {
+            return None;
+        }
+        let right = [1, 2, 0].map(|k| top[k] * front[(k + 1) % 3] - top[(k + 1) % 3] * front[k]);
+        let back = front.map(|v| 0.0 - v);
+        Some(Frame { turn: [0, 1, 2].map(|k| [right[k] + 0.0, back[k], top[k]]) })
+    }
+
+    /// The place or direction `p` of the design, as the cabinet has it.
+    pub fn to_cabinet(&self, p: [f64; 3]) -> [f64; 3] {
+        facing::turned(&self.turn, p)
+    }
+
+    /// The place or direction `p` of the cabinet, as the design has it.
+    pub fn to_design(&self, p: [f64; 3]) -> [f64; 3] {
+        facing::turned(&facing::back(&self.turn), p)
+    }
+
+    /// The box from `min` to `max` of the design as the cabinet has it, or with `is_back` the other way round.
+    pub(crate) fn corners(&self, min: [f64; 3], max: [f64; 3], is_back: bool) -> ([f64; 3], [f64; 3]) {
+        let [p, q] = [min, max].map(|p| if is_back { self.to_design(p) } else { self.to_cabinet(p) });
+        ([0, 1, 2].map(|k| p[k].min(q[k])), [0, 1, 2].map(|k| p[k].max(q[k])))
+    }
+
+    /// How a part stands to the cabinet that is turned by `r` in the design.
+    pub(crate) fn turned(&self, r: &Rotation) -> Rotation {
+        facing::after(&self.turn, r)
+    }
+
+    /// SolidCraft's name for the view of the design that looks at `side` of the cabinet, and whether that is seen upright in it or upside down, and not
+    /// on its side.
+    pub(crate) fn view(&self, side: Side) -> (&'static str, bool) {
+        let [_, up, out] = side.axes().map(|a| self.to_design(a));
+        let seen = VIEWS.into_iter().find(|s| s.axes()[2] == out).unwrap_or(side);
+        let is_level = (0..3).all(|k| up[k].abs() == seen.axes()[1][k].abs());
+        (seen.view(), is_level)
+    }
+}
+
+/// What is known of the design's Front and Top.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(crate) struct Known {
+    /// `{front, top}` as SolidCraft has them, or null for a design with none of its own; `None` while nobody read them since the design was opened.
+    pub(crate) own: Option<Value>,
+    /// Whether the person's up axis is Y.
+    pub(crate) is_y_up: bool,
+}
+
+impl Known {
+    pub(crate) fn frame(&self) -> Frame {
+        let way = |v: &Value| Some([v[0].as_f64()?, v[1].as_f64()?, v[2].as_f64()?]);
+        let own = self.own.as_ref().and_then(|own| Frame::of(way(&own["front"])?, way(&own["top"])?));
+        let default = if self.is_y_up { Frame::of([0.0, 0.0, 1.0], [0.0, 1.0, 0.0]) } else { None };
+        own.or(default).unwrap_or_default()
+    }
+
+    /// What was kept last.
+    pub(crate) fn kept(host: &mut dyn Host) -> Result<Known, Error> {
+        let kept = host.known_view()?.unwrap_or_default();
+        Ok(Known { own: kept.get("own").cloned(), is_y_up: kept["up"] == "y" })
+    }
+
+    pub(crate) fn keep(&self, host: &mut dyn Host) -> Result<(), Error> {
+        let mut kept = json!({"up": if self.is_y_up { "y" } else { "z" }});
+        if let Some(own) = &self.own {
+            kept["own"] = own.clone();
+        }
+        host.keep_known_view(&kept)
+    }
+}
+
+/// The `item` of a selection as it is selected again: `kind` is its `type` once more.
+fn as_set(item: &Value) -> Value {
+    let mut item = item.clone();
+    if let Some(of) = item.as_object_mut() {
+        of.remove("kind");
+    }
+    item
+}
+
+/// The design's own Front and Top as they are now, null for a design with none.
+///
+/// # Errors
+/// `unsupported` for a SolidCraft that does not list the view; whatever a command refuses.
+pub(crate) fn read(host: &mut dyn Host) -> Result<Value, Error> {
+    let selected = host.run("selection.get", &json!({"detail": false}))?;
+    let before = host.run("edit.checkpoint", &json!({"internal": true}))?["checkpoint"].take();
+    // With no `frame` in it, SolidCraft takes the camera as one in the design's own and saves that with it.
+    let saved = host.run("view.save", &json!({"name": VIEW, "camera": {"target": [0.0, 0.0, 0.0], "yaw": 0.0, "pitch": 0.0, "distance": 100.0}}));
+    let reply = saved.and_then(|_| host.run("view.list", &json!({})));
+    // Before an error is told, so that the view never stays.
+    host.run("edit.restore_checkpoint", &json!({"checkpoint": before, "keep": false}))?;
+    let reply = reply?;
+    let items: Vec<Value> = selected["items"].as_array().into_iter().flatten().map(as_set).collect();
+    if !items.is_empty() {
+        match host.run("select.set", &json!({"items": items})) {
+            // What cannot be selected again is no reason to stop.
+            Err(Error::Command { .. }) => {}
+            done => drop(done?),
+        }
+    }
+    let saved = crate::listed(&reply, "view.list", "views")?.iter().find(|v| v["name"] == VIEW);
+    Ok(saved.ok_or_else(|| crate::unfit("SolidCraft's command `view.list` does not list a view that was saved"))?["frame"].clone())
+}
+
+/// That the mounting plate among `built` does not lie flat across the front, and what to do, as a sentence without its end; `None` when it does, or has
+/// no body.
+pub(crate) fn misfit(built: &[Built]) -> Option<String> {
+    let is_there = built.iter().any(|c| c.role == Role::Plate && !c.bodies.is_empty());
+    (is_there && matches!(Sheets::of(built).plate, Sheet::Unknown(_))).then(|| {
+        "the part assigned as Mounting plate does not lie flat across the design's Front, from where every place is measured. In SolidCraft look straight at the cabinet's door and choose Set as Front, then straight at its top and choose Set as Top. If the view Front shows the door already, another part is the mounting plate: assign that"
+            .into()
+    })
 }
