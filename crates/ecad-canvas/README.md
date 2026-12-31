@@ -6,6 +6,31 @@ Layer: Canvas
 The drawing canvas: a page's shapes, how they are picked and drawn, the commands that change them, and the page view.
 The rest of ECAD reaches it only by the names on this crate's list.
 
+## What it is not
+- **Not electrical.** To it a wire is a line and a contactor a placed block. What they stand for only the owner of the drawing knows, and that is
+  `ecad-engine`.
+- **Not where a project is kept.** A project's drawing has an owner, which records, undoes and saves. The canvas has its own undo only for a drawing
+  without one.
+- **Not the window round the page.** Ribbon, panels and lists are `ecad-app`'s.
+- **Not a general CAD program.** It has the shapes and commands that ECAD needs.
+
+## How it works together
+**A click draws a line.**
+
+1. `view/canvas.rs` finds what the pointer did, and `view/press.rs` tells a click from a drag. The place on the screen becomes a place on the page,
+   and snaps pull it to an end or a crossing.
+2. `Session::input` hands the point to the command that is running. A command is a small machine: it gets a point, a number or a word, and says what
+   it wants next or that it is done.
+3. When it is done, the session checks what it made (no coordinate may be infinite) and asks the **owner** of the drawing (`ext::DocumentOwner`). The
+   owner accepts, changes or refuses it. Refused, the drawing is as it was. A drawing without an owner gets an undo step.
+
+**An agent** sends the same command with its parameters at once (`Session::execute`). It goes through step 3 like the click, so there is no second way
+to change a drawing. A command that panics is caught, and the drawing put back.
+
+**A frame** (`view/paint.rs`) draws from the back to the front: the sheet, the grid, pictures, the shapes, what is selected, the marks the owner asks
+for, grips, what follows the cursor, and the cursor. The shapes are kept as a finished picture for the graphics card, made again only when the drawing
+or the view needs it. That is why a full page moves smoothly.
+
 ## Contents
 - `lib.rs`: the names the rest of ECAD uses.
 - `atomic_write.rs`: writing a file whole or not at all. `file_access.rs`: the folders an agent may read and write.
