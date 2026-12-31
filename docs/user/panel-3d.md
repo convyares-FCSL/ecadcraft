@@ -345,7 +345,7 @@ so what ECAD shows stays as it was. Export again.
 What is on a wall is measured from the enclosure, and what is on a door from the door, which must lie flat in the front or stand open on its hinges.
 
 **SolidCraft's Front view has to show the front of the cabinet.** The cabinet may stand any way round in the design, or lie: only tell SolidCraft which side is which. Look straight at the door, open the menu of the axes in the corner of the view and choose
-**Set as Front**. When the top of the cabinet is not up, look straight at it and choose **Set as Top**. Then press **Import/Refresh**. A new design needs neither when the cabinet faces the Front view already. When the mounting plate does not lie across the front,
+**Set as Front**. When the top of the cabinet is not up, look straight at it and choose **Set as Top**. Both are in the menu of the axes at the top right: right-click them, then **Set as**. SolidCraft moves no cabinet that is grounded, so press **Ground** first when you turn one. Then press **Import/Refresh**. A new design needs neither when the cabinet faces the Front view already. When the mounting plate does not lie across the front,
 **Export**, **Auto locate** and **Make box** do nothing and say so. A Front that is wrong by half a turn is not noticed, and left and right are then the wrong way round: **Set as Front** puts it right.
 
 ## Update from 3D
