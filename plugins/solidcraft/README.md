@@ -22,6 +22,28 @@ for every project. The steps a person follows are in the user guide
   refuses `unsafe` or its allowance in any other Rust file of the repository.
 - Licence: MIT OR Apache-2.0, as the repository.
 
+## What it is not
+
+- **Not a part of ECADCraft's program.** It runs inside SolidCraft, which loads it; ECADCraft runs without it, and it without ECADCraft.
+- **Not a way to draw the cabinet.** The person builds it in SolidCraft. The plugin makes nothing but a plain box, when asked.
+- **Not the panel's layout.** It says where the parts stand. Which rail a device is on and what the page looks like, ECADCraft works out from that.
+- **Not a live link.** One program writes a file and the other reads it when a person says so.
+
+## How it works together
+
+**A panel goes to 3D and back.**
+
+1. ECADCraft writes the exchange file. **Import/Refresh** runs the entry `import-refresh`: `exchange.rs` checks the file and `record.rs` keeps its
+   data in the design.
+2. The list shows each device. The person picks a part and assigns it, and `links.rs` writes the device's id on that component. So the link goes along
+   with an undo or a copy.
+3. **Export** reads where each assigned component stands and works that out from the front of the cabinet. For each part it takes a view, or the kept
+   one when the part has not changed. `panel_drawing.rs` writes the file.
+4. ECADCraft reads it with **Update from 3D** and lays its panel page out.
+
+Every entry reaches SolidCraft through one trait, `Host`. In the plugin that is SolidCraft's own interface (`guest.rs`); in the tests it is a
+stand-in, so nearly all of it is tested without SolidCraft. What each entry does is below.
+
 ## Versions of SolidCraft tried
 
 SolidCraft comes out nearly every night, and not every version is tried. The plugin is tried by [the list of steps](../../docs/developer/solidcraft-check.md) before a release of

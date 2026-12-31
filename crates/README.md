@@ -17,7 +17,7 @@ build.
 | **UI kit** | ECAD's widgets and screen look: how a value, button, table or panel looks. Knows nothing about projects. |
 | **App** | The ECAD application: shell, workspaces, panels, dialogs, lists and tabs. |
 | **Programs** | Things a person or agent starts: each a thin start. |
-| **System** | The way to a program of another maker on the same computer. Knows nothing about ECADCraft. |
+| **System** | The ways to a PLC, through another manufacturer's program or server. Knows nothing about projects. |
 | **Dev** | Developer and test tools under `tools/`. Never shipped. |
 
 ## Who may use whom
@@ -119,11 +119,11 @@ simulation what a circuit does when it is tried, the PLC link how a PLC is talke
 - **OS access only in `ecad-store`**: other Core crates may not use files, environment, processes, network, clocks or randomness.
 - **Layer order**: each crate uses only what the layers and the Core order allow; nothing outside `tools/` uses a Dev crate, and a crate is under `tools/` exactly when it is Dev.
 - **Engine and UI kit stay apart**, and `ecad-canvas` uses no other crate of ours; the engine and `ecad-mcp` build without its view.
-- **`anyhow` only in `xtask` and `ecad-bench`**; every other crate has its own error type.
+- **`anyhow` only in Programs, `xtask` and `ecad-bench`**, none of which uses it at present; every other crate has its own error type.
 - **No `tokio`** in any ECAD crate but `ecad-opcua`.
 - **UI code uses `ecad-widgets` components**: no new raw `egui::TextEdit` or `ComboBox`.
-- **Every crate has a README** with the six headings and the right `Layer:` line, and every file or folder its
-  Contents names exists.
+- **Every crate has a README** with the standard sections (listed under [Reading a crate's README](#reading-a-crates-readme)) and the right `Layer:` line, and every file or
+  folder its Contents names exists.
 - **Comments carry no history**: no brief, design, lane, finding or pull request numbers, section marks, rulings or
   dates in the comments of any `src/` or of a crate's built-in data (`defaults/*.toml`). History lives in git and
   `docs/`.
@@ -133,6 +133,22 @@ The other checks it makes are in [Guards](../docs/developer/guards.md).
 To change a rule, edit the table in `tools/xtask/src/layers.rs` and the matching section of
 [`docs/developer/architecture.md`](../docs/developer/architecture.md), and tell the owner: layers are a recorded
 decision.
+
+## Reading a crate's README
+
+Each README is there so that a person or an agent can understand the crate without reading its code. In this order:
+
+| Section | What it answers |
+|---|---|
+| **Purpose** | What is it, in plain words? |
+| **What it is not** | What would you look for here in vain, and who does that? |
+| **How it works together** | What happens, step by step, when something real is done: a file opened, a wire drawn, a click? |
+| **Contents** | Which folder or file holds what? |
+| **Must not depend on** | What may it never use? |
+| **Key types** | Where do you start reading? |
+| **How to test** | Which command, and where are the tests? |
+
+To follow one edit through the program, read `ecad-app`, `ecad-engine`, `ecad-electrical`, `ecad-model` and `ecad-file` in that order.
 
 ## Working on a crate
 
