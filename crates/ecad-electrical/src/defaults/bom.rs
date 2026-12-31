@@ -63,7 +63,7 @@ pub use ecad_model::objects::report::RollUp;
 /// The full designation a row at `location` is listed under when locations are rolled up to `level`.
 pub fn place(level: RollUp, location: &str) -> &str {
     let Some(level) = level.level() else { return location };
-    let levels = crate::locations::designations::levels(location);
+    let levels = crate::locations::aspects::levels(location);
     levels.get(level - 1).copied().unwrap_or(location)
 }
 

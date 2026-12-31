@@ -33,6 +33,8 @@ use crate::error::CmdError;
 use crate::symbols::{Starter, StarterKey};
 use ecad_model::geometry::units::Radians;
 
+pub(crate) use crate::symbols::builtin::is_wide_screen;
+
 /// The core pitch the mark symbols are drawn for: their cores at x = ±2.5.
 const PITCH: f64 = 5.0;
 /// How far across the cores a mark looks for its two, each way from its place, in millimetres on paper.
@@ -148,16 +150,9 @@ pub fn fit(doc: &Document, page: PageId, k: CableId, at: Pt, degrees: Option<f64
     Ok(Fit { placement, cores: taken.into_iter().map(|(w, _)| w).collect(), span: d })
 }
 
-/// The wide screen's fixed ID inside the built-in library.
-const WIDE_SCREEN: DefinitionId = DefinitionId(6);
 /// How far a wide screen's oval reaches past its outer cores, and half its height, in millimetres on paper.
 const WIDE_PAST: f64 = 1.5;
 const WIDE_HALF: f64 = 1.5;
-
-/// Whether `d` is the screen drawn round more than two cores.
-pub(crate) fn is_wide_screen(d: &Definition) -> bool {
-    d.origin.as_ref().is_some_and(|o| o.library == crate::symbols::builtin::BUILTIN_LIBRARY && o.definition == WIDE_SCREEN)
-}
 
 /// The screen round cores whose outer two stand `span` millimetres apart on paper: a dashed oval as high as a pair's
 /// screen however many cores it goes round, so it never reaches over a core that is not its own.
@@ -169,7 +164,12 @@ fn wide_screen(span: f64) -> Result<Definition, CmdError> {
     let name = ecad_model::DefinitionName::new("Cable screen, several cores").map_err(|e| bad(e.to_string()))?;
     let mut d = Definition { graphics, ..Definition::new(name) };
     let content_hash = ecad_file::definition_hash(&d).map_err(|e| bad(e.to_string()))?;
-    d.origin = Some(Origin { library: crate::symbols::builtin::BUILTIN_LIBRARY, definition: WIDE_SCREEN, library_seq: 1, content_hash });
+    d.origin = Some(Origin {
+        library: crate::symbols::builtin::BUILTIN_LIBRARY,
+        definition: crate::symbols::builtin::WIDE_SCREEN,
+        library_seq: 1,
+        content_hash,
+    });
     Ok(d)
 }
 

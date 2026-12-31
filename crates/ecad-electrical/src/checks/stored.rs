@@ -18,24 +18,11 @@ use ecad_model::naming::numbering::Places;
 use ecad_model::objects::styles::is_choice_key;
 use ecad_model::registry::data::Registry;
 use ecad_model::registry::{Entry, Kind as EntryKind, Level, ProjectSource, Resolved, Scope as At, Value, resolve};
-use ecad_model::{CableId, DeviceId, Document, EnclosureId, LoosePartId, ObjectRef, PageId, PotentialId, Properties, RouteId, Subject, WireId};
+use ecad_model::{Document, ObjectRef, PageId, PotentialId, Properties, Subject};
 
+pub use super::key::Holder;
 use super::{Check, Fill, Fix, Kind, Object, Sentence};
 use crate::locations::designations::{self, Aspect};
-
-/// What holds the value.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum Holder {
-    /// The project: its own values, its settings and its standard.
-    Project,
-    Page(PageId),
-    Device(DeviceId),
-    Wire(WireId),
-    Route(RouteId),
-    Cable(CableId),
-    Enclosure(EnclosureId),
-    LoosePart(LoosePartId),
-}
 
 /// The holders to check again.
 #[derive(Debug, Clone, Default)]

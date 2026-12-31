@@ -206,11 +206,11 @@ pub fn sub_separator(doc: &ecad_model::Document) -> String {
 /// The revision table's columns: `field[:Header][@width], …`, widths in
 /// millimetres on A3; Description takes the rest.
 pub static REVISION_COLUMNS: Entry = Entry {
-    key: crate::releases::revisions::COLUMNS_KEY,
+    key: crate::releases::columns::COLUMNS_KEY,
     label: "Revision columns",
     group: "Revisions",
 
-    kind: Kind::Parsed { max_chars: crate::releases::revisions::MAX_COLUMNS_CHARS, parse: crate::releases::revisions::columns_ok },
+    kind: Kind::Parsed { max_chars: crate::releases::columns::MAX_COLUMNS_CHARS, parse: crate::releases::columns::columns_ok },
     slot: Slot::new(&crate::defaults::data::DATA),
     levels: SP,
     project: ProjectSource::Property,
@@ -219,11 +219,11 @@ pub static REVISION_COLUMNS: Entry = Entry {
 /// The revisions page's own columns, written as [`REVISION_COLUMNS`]; `same` (the built-in) uses the
 /// title block's.
 pub static REVISION_PAGE_COLUMNS: Entry = Entry {
-    key: crate::releases::revisions::PAGE_COLUMNS_KEY,
+    key: crate::releases::columns::PAGE_COLUMNS_KEY,
     label: "Revisions page columns",
     group: "Revisions",
 
-    kind: Kind::Parsed { max_chars: crate::releases::revisions::MAX_COLUMNS_CHARS, parse: crate::releases::revisions::page_columns_ok },
+    kind: Kind::Parsed { max_chars: crate::releases::columns::MAX_COLUMNS_CHARS, parse: crate::releases::columns::page_columns_ok },
     slot: Slot::new(&crate::defaults::data::DATA),
     levels: SP,
     project: ProjectSource::Property,
@@ -235,7 +235,7 @@ pub static REVISION_CUSTOM_WIDTH: Entry = Entry {
     label: "Custom revision column width",
     group: "Revisions",
 
-    kind: Kind::Length { min: crate::releases::revisions::MIN_WIDTH_MM, max: crate::releases::revisions::MAX_WIDTH_MM },
+    kind: Kind::Length { min: crate::releases::columns::MIN_WIDTH_MM, max: crate::releases::columns::MAX_WIDTH_MM },
     slot: Slot::new(&crate::defaults::data::DATA),
     levels: SP,
     project: ProjectSource::Property,
@@ -243,11 +243,11 @@ pub static REVISION_CUSTOM_WIDTH: Entry = Entry {
 
 /// How the title block marks changes since the newest issue.
 pub static REVISION_PENDING: Entry = Entry {
-    key: crate::releases::revisions::PENDING_KEY,
+    key: crate::releases::columns::PENDING_KEY,
     label: "Pending changes marker",
     group: "Revisions",
 
-    kind: Kind::Choice(<crate::releases::revisions::PendingStyle as ecad_model::Word>::WORDS),
+    kind: Kind::Choice(<crate::releases::columns::PendingStyle as ecad_model::Word>::WORDS),
     slot: Slot::new(&crate::defaults::data::DATA),
     levels: SP,
     project: ProjectSource::Property,

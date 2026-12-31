@@ -56,6 +56,7 @@ pub mod repeats;
 pub mod supply;
 mod table;
 pub mod terminal_list;
+pub(crate) mod typed;
 pub mod wire_types;
 
 pub(crate) use table::UNTAGGED;

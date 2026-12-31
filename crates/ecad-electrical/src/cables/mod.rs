@@ -16,6 +16,8 @@ pub mod layout;
 pub mod marks;
 pub mod shields;
 pub mod slash;
+pub mod type_cores;
+pub(crate) mod typed_sizes;
 pub mod words;
 use ecad_model::objects::fields::FieldId;
 use std::collections::{BTreeMap, BTreeSet};
@@ -234,6 +236,8 @@ impl CableField {
 
 use ecad_model::objects::styles::cable::Shield;
 
+pub use crate::cables::cores::clip;
+
 /// Where a shown value comes from: the hint `set here`, `from type`,
 /// `chosen by rule`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -253,16 +257,8 @@ impl Source {
     }
 }
 
-/// Most characters of a value a refusal echoes: longer text ends with `…`.
-pub(crate) const MAX_ECHO: usize = 40;
-
 /// Most characters of a whole refusal.
 pub(crate) const MAX_WORDS: usize = 400;
-
-/// `t` cut to [`MAX_ECHO`] characters, with `…` when cut, and no hidden characters.
-pub fn clip(t: &str) -> String {
-    ecad_model::naming::text::clip(t, MAX_ECHO)
-}
 
 /// Shortest and longest cable length stored, in metres.
 pub(crate) const MIN_LENGTH: f64 = 0.1;

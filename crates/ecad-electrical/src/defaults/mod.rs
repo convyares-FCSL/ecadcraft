@@ -162,7 +162,7 @@ mod kind_tests {
             ("plc.safe.dq", &["off", "on", "hold"]),
             ("print.contact_table_descriptions", &["shown", "hidden"]),
             ("print.contact_table_rows", &["used", "all"]),
-            (crate::releases::revisions::PENDING_KEY, &["star", "draft", "off"]),
+            (crate::releases::columns::PENDING_KEY, &["star", "draft", "off"]),
             ("print.colour", &["mono", "colour"]),
             ("terminal_block.plan.style", &["table", "graphic"]),
             ("bom.lines", &["flat", "nested"]),

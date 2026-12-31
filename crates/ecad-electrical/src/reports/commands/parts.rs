@@ -7,7 +7,6 @@
 //! (`manufacturer`, `manufacturer_part_no`, `supplier`, `supplier_part_no`, `datasheet`, `link`) sets that field ([`field_edit`]).
 
 use ecad_model::naming::text::Text;
-use ecad_model::naming::web::WebAddress;
 use ecad_model::objects::loose_part::{ItemUnit, Qty};
 use ecad_model::objects::parts::{DATASHEET, LINK, PartLine};
 use ecad_model::{DeviceId, Document, Op};
@@ -18,6 +17,8 @@ use crate::commands::input::{TextOrNumber, nullable};
 use crate::commands::request::{Reply, Request};
 use crate::commands::run::{Cx, Generic, Outcome};
 use crate::error::CmdError;
+
+pub(crate) use crate::reports::typed::web_address;
 
 /// The `setprop` keys a main part's fields had.
 pub const MAIN_KEYS: [&str; 6] = [
@@ -145,17 +146,6 @@ fn text<const N: usize>(field: &str, v: Option<&str>) -> Result<Option<Text<N>>,
     v.map(str::trim)
         .filter(|v| !v.is_empty())
         .map(|v| Text::new(v).map_err(|e| CmdError::refused(format!("The {field} is refused ({e}): one line of at most {N} characters."))))
-        .transpose()
-}
-
-/// The web address typed in `field` (blank: none).
-///
-/// # Errors
-/// Anything but an `http://` or `https://` address, in words.
-pub(crate) fn web_address(field: &str, v: Option<&str>) -> Result<Option<WebAddress>, CmdError> {
-    v.map(str::trim)
-        .filter(|v| !v.is_empty())
-        .map(|v| WebAddress::new(v).map_err(|e| CmdError::refused(format!("{field} is refused: {e}."))))
         .transpose()
 }
 
