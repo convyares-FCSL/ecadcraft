@@ -11,6 +11,7 @@ use ecad_electrical::styles::commands::restore::{Restoredefaults, Restoredefault
 use ecad_electrical::wires::commands::nets::{NetFollowed, Potential, PotentialReply};
 use ecad_electrical::wires::followed::{self, PartChange, PotentialRewired, WirePart};
 use ecad_engine::pages::commands::page_types::{Deletepage, DeletepageParams};
+use ecad_model::objects::fields::FieldId;
 use ecad_model::{FolderId, PageId, StyleRef};
 use ecad_text_macros::tr;
 use ecad_widgets::dialog::{Dialog, action};
@@ -55,6 +56,11 @@ pub(crate) enum Act {
     Restore(Box<RestoredefaultsParams>),
     /// Take off what this tag letter, one of the project's own, stands for.
     RemoveLetter(String),
+    /// Take off the name of a user field that values are typed in.
+    UnnameField {
+        field: FieldId,
+        at_standard: bool,
+    },
     /// Take the projects in these files off Home's list: their files are not there.
     TidyList(Vec<String>),
 }
@@ -79,7 +85,7 @@ impl App {
     pub(crate) fn ask_sure(&mut self, act: Act) {
         let what = match &act {
             // Asked with words of their own ([`App::asks_rewiring`], [`App::ask_with`]).
-            Act::Rewire { .. } | Act::Restore(_) | Act::RemoveLetter(_) => return,
+            Act::Rewire { .. } | Act::Restore(_) | Act::RemoveLetter(_) | Act::UnnameField { .. } => return,
             Act::DeleteTitleBlock(id) => {
                 let words = StyleRef::parse(id).and_then(|id| self.read_doc(|doc| crate::title_blocks::delete_words(doc, &id)));
                 let Some(mut lines) = words else { return };
@@ -159,7 +165,10 @@ impl App {
             },
             |ui| {
                 // Laid right to left: the answer first.
-                let kind = if matches!(q.act, Act::DeletePages(_) | Act::DeleteTitleBlock(_) | Act::RemoveLetter(_) | Act::LetGo { .. }) {
+                let kind = if matches!(
+                    q.act,
+                    Act::DeletePages(_) | Act::DeleteTitleBlock(_) | Act::RemoveLetter(_) | Act::UnnameField { .. } | Act::LetGo { .. }
+                ) {
                     Kind::Danger
                 } else {
                     Kind::Primary
@@ -193,6 +202,7 @@ impl App {
                 self.set_letter_words(&letter, None);
                 return;
             }
+            Act::UnnameField { field, at_standard } => return self.unname_user_field(field, at_standard),
             Act::DeleteTitleBlock(id) => return self.tb_run(crate::title_blocks::TbWrite::Delete(id)),
             Act::Rewire { line, at } => {
                 // The line holds the whole table as it was: run later, it would take back what an agent changed meanwhile.

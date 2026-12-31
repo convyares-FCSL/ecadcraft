@@ -192,7 +192,7 @@ fn terminal_blocks_table_types_a_terminal_in_one_transaction() {
     let v = &r.connection_points;
     let keys = v.table.view.visible_keys();
     assert_eq!(keys.len(), 2, "two drawn terminals, one row each");
-    for c in connection_points::columns(&Default::default()) {
+    for c in connection_points::columns(&Default::default(), &Default::default()) {
         let want = match c.id {
             connection_points::IN_TARGET | connection_points::IN_WIRE => Some(Align::Right),
             connection_points::OUT_WIRE | connection_points::OUT_TARGET | connection_points::CABLE | connection_points::CORE => Some(Align::Left),

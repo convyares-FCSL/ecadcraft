@@ -24,7 +24,7 @@ pub mod frame;
 pub(crate) mod panels;
 pub(crate) mod part_type;
 pub(crate) mod rows;
-mod user_fields;
+pub(crate) mod user_fields;
 
 use crate::pages::project_panel::Action;
 

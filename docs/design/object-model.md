@@ -115,15 +115,16 @@ wire, a cable, an enclosure, a loose item, a page and a location.
   rule on its own. A user field's rule holds up to three parts, each left out while it is not said: `name`, `kind` and
   `prints`. It is never `required`.
 - **The kind** is text (said by no level: text), a number, or a list with its values. It decides what the entry offers and
-  what is told, and changes no value: one that does not fit is kept as typed, and is pointed out where it is edited, in what a
-  command answers and in Settings. A unit goes in the name (`Torque, Nm`).
+  what is told, and changes no value: one that does not fit is kept as typed, and is a row in Checks (`field-misfit`); its
+  panel and what a command answers say it too. A unit goes in the name (`Torque, Nm`).
 - **Whether it prints** is said once. A device's is the default `text.user_1.show`, which was there before, so its rule never
   holds `prints`; `fieldrule` writes that default. A page's prints where a title block has it, so it has no choice either. The
   other eight hold it in the rule:
 
   | Of | Where it prints |
   | --- | --- |
-  | A connector, a PLC node or slot | Beside its symbol, as a device's. A page or a symbol can say otherwise with `text.user_1.show` |
+  | A connector | Beside its symbol, as a device's. A page or a symbol can say otherwise with `text.user_1.show` |
+  | A PLC slot | In the name block of its frame, after its part number; beside its symbol where the frame is not drawn. A page or the slot can say otherwise, as above |
   | A wire, a cable, a terminal block | A column of its ready-made list, while the project has not changed that list's columns |
   | An enclosure, a loose item | The same, of the parts list |
   | A location | After the name on its box |
@@ -136,7 +137,8 @@ wire, a cable, an enclosure, a loose item, a page and a location.
   column keeps the field's word (`device.user_1`), so a rename keeps the columns that were chosen. So does a title block's field
   (`page:user_1`).
 - **A list of several types** (the device list, the parts list) has one column for a name: each object shows its own type's
-  field of that name.
+  field of that name. The column is the field of the first type that has the name, in the order the list has its types, so a name
+  only a connector or a slot has is a column too. A column chosen on a report stays that field while others take its name.
 - **A merge** of two branches takes each number on its own. Two devices, cables, terminals or locations made one keep the values
   of the one that stays and take the other's where it has none.
 

@@ -270,6 +270,7 @@ pub(crate) fn leave(t: &mut App) {
     }
     t.settings.page.error = None;
     crate::settings::frames::leave(t);
+    crate::settings::user_fields::leave(t);
     t.drop_project_props();
 }
 

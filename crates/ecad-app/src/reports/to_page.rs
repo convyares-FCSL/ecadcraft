@@ -152,25 +152,34 @@ impl<C: Clone + PartialEq> OnScreen<C> {
 /// The columns of a list, each with the name it is shown by: the one the project gives its field, else its header in the
 /// language shown.
 #[derive(Debug, Clone, PartialEq, Default)]
-pub struct ColumnNames(Vec<(ColumnWord, String)>);
+pub struct ColumnNames {
+    /// Those to choose from: one for a name.
+    offered: Vec<(ColumnWord, String)>,
+    /// Every one that has a name.
+    all: Vec<(ColumnWord, String)>,
+}
 
 impl ColumnNames {
-    /// Those of the list whose columns are `C`.
-    pub fn of<C: ListColumn + ReportColumn>(names: &Names) -> ColumnNames {
-        let named = |c: &&C| ecad_electrical::user_fields::has_column(**c, names);
+    /// Those of the list whose columns are `C`, which has `chosen`.
+    pub fn of<C: ListColumn + ReportColumn>(names: &Names, chosen: &[C]) -> ColumnNames {
+        let named = |c: &C| ecad_electrical::user_fields::has_column(*c, names);
         let name = |c: C| c.field().and_then(|f| names.get(&f).cloned()).unwrap_or_else(|| crate::text::label(c.header()).to_string());
-        ColumnNames(C::ALL.iter().filter(named).map(|c| (ColumnWord::of(*c), name(*c))).collect())
+        let words = |c: C| (ColumnWord::of(c), name(c));
+        ColumnNames {
+            offered: ecad_electrical::user_fields::offered(names, chosen).into_iter().map(words).collect(),
+            all: C::ALL.iter().copied().filter(named).map(words).collect(),
+        }
     }
 
-    /// Every column, in the list's order.
-    pub fn all(&self) -> &[(ColumnWord, String)] {
-        &self.0
+    /// The columns to choose from, in the list's order.
+    pub fn offered(&self) -> &[(ColumnWord, String)] {
+        &self.offered
     }
 
     /// The name of `c`; of none, that it is any column.
     pub fn name(&self, c: Option<&ColumnWord>) -> String {
         let Some(c) = c else { return crate::text::label(ANY_COLUMN).to_string() };
-        self.0.iter().find(|(word, _)| word == c).map_or_else(|| c.as_str().to_string(), |(_, name)| name.clone())
+        self.all.iter().find(|(word, _)| word == c).map_or_else(|| c.as_str().to_string(), |(_, name)| name.clone())
     }
 }
 
@@ -486,7 +495,7 @@ impl Asked {
             places: self.places,
             place: 0,
             off: Vec::new(),
-            names: ColumnNames::of::<C>(names),
+            names: ColumnNames::of::<C>(names, &[]),
             error: None,
             read_only: self.read_only,
         }

@@ -155,6 +155,59 @@ fn a_kind_and_the_printing_are_a_rule_of_the_field() {
     assert_eq!(doc.settings().fields[&FieldId::User(Object::Device, ecad_model::UserFieldNo::One)].prints, None);
 }
 
+/// The rows of Checks about values that do not fit, the kept ones equal to a fresh reading: what each says and its finding.
+fn misfits(h: &mut H) -> Vec<(String, Value)> {
+    let doc = h.doc();
+    let (kept, fresh) = h.cfg(|p| (p.checks().sorted(&doc), ecad_engine::project::engine_views().checks(&doc, p.tolerance).sorted(&doc)));
+    assert!(kept == fresh, "the kept rows equal a rebuild");
+    let rows = h.run("checks", json!({})).unwrap()["checks"].as_array().unwrap().clone();
+    let ours = rows.into_iter().filter(|r| r["kind"] == "field-misfit");
+    ours.map(|r| (r["which"].as_str().unwrap().to_string(), r["finding"].clone())).collect()
+}
+
+/// A value that is not of its field's kind is a row of Checks, whatever has it (`docs/user/checks/parts.md`, "Value does not fit
+/// its field"). The row goes when the value or the kind is changed, when the field has no name, and while it is ignored or the
+/// check is off.
+#[test]
+fn a_value_that_does_not_fit_is_a_row_of_checks_whatever_has_it() {
+    let mut t = ten(0x51_07);
+    for object in OBJECTS {
+        t.set(object, "1", json!("tight")).unwrap();
+        t.rule(json!({"field": format!("{object}.user_1"), "name": format!("{object} torque")}));
+    }
+    assert!(misfits(&mut t.h).is_empty(), "text is anything");
+    for object in OBJECTS {
+        t.rule(json!({"field": format!("{object}.user_1"), "kind": "number"}));
+        let said: Vec<String> = misfits(&mut t.h).into_iter().map(|r| r.0).filter(|s| s.contains(&format!("{object} torque"))).collect();
+        // Two terminals are given the value.
+        assert_eq!(said.len(), if object == "terminal_block" { 2 } else { 1 }, "{object}: {said:?}");
+        assert!(said.iter().all(|s| s.ends_with(&format!(": {object} torque \"tight\" is not a number"))), "{said:?}");
+        t.set(object, "1", json!("2,5")).unwrap();
+        assert!(misfits(&mut t.h).is_empty(), "{object}: a number");
+        t.set(object, "1", json!(null)).unwrap();
+        assert!(misfits(&mut t.h).is_empty(), "{object}: blank");
+    }
+
+    t.set("wire", "2", json!("Yard")).unwrap();
+    let list = |choices: Value| json!({"field": "wire.user_2", "name": "Fitted", "kind": "list", "choices": choices});
+    t.rule(list(json!(["Shop", "Site"])));
+    let rows = misfits(&mut t.h);
+    assert!(rows.len() == 1 && rows[0].0.ends_with(": Fitted \"Yard\" is not in its list"), "{rows:?}");
+    t.h.run("ignorecheck", json!({"finding": rows[0].1, "reason": "As agreed"})).unwrap();
+    assert!(misfits(&mut t.h).is_empty(), "ignored");
+    t.rule(json!({"field": "wire.user_2", "name": "Made"}));
+    assert!(misfits(&mut t.h).is_empty(), "another name is the same finding");
+    t.h.run("ignorecheck", json!({"finding": rows[0].1, "back": true})).unwrap();
+    t.h.run("checkrule", json!({"check": "field-misfit", "on": "no"})).unwrap();
+    assert!(misfits(&mut t.h).is_empty(), "turned off");
+    t.h.run("checkrule", json!({"check": "field-misfit", "on": "inherit"})).unwrap();
+    assert_eq!(misfits(&mut t.h).len(), 1);
+    t.rule(json!({"field": "wire.user_2", "name": ""}));
+    assert!(misfits(&mut t.h).is_empty(), "no name, out of sight");
+    t.rule(list(json!(["Shop", "Yard"])));
+    assert!(misfits(&mut t.h).is_empty(), "added to the list");
+}
+
 /// The texts beside the first symbol of `d`.
 fn beside(h: &mut H, d: DeviceId) -> Vec<String> {
     let doc = h.doc();
@@ -196,6 +249,26 @@ fn a_field_that_prints_is_on_the_drawing_and_in_the_ready_made_lists() {
     assert_eq!(headings(&mut t.h, "Wire list").last().map(String::as_str), Some("Fitted"));
     t.rule(json!({"field": "wire.user_1", "name": ""}));
     assert!(!listed(&mut t.h), "no name, no column");
+
+    // A slot's stands beside its symbol, as a connector's.
+    let slot = t.slot;
+    t.h.run("newpage", json!({"title": "Inputs"})).unwrap();
+    t.h.run("plcplace", json!({"slot": slot.hex(), "at": [40, 200]})).unwrap();
+    t.set("plc", "1", json!("Firmware 4.2")).unwrap();
+    t.rule(json!({"field": "plc.user_1", "name": "Firmware"}));
+    // How often it stands in the name block of the slot's box.
+    let said = |t: &mut Ten| {
+        use ecad_electrical::references::devices::table::Shape;
+        let doc = t.h.doc();
+        let (_, r) = doc.representations_of(ecad_model::Subject::Device(slot)).next().unwrap();
+        let parts = ecad_engine::plc::draw::slot::parts_on_page(&doc, r.page);
+        parts.into_iter().filter(|p| matches!(&p.shape, Shape::Text { value, .. } if value == "Firmware 4.2")).count()
+    };
+    assert_eq!(said(&mut t), 0, "not until it prints");
+    t.rule(json!({"field": "plc.user_1", "prints": "yes"}));
+    assert_eq!(said(&mut t), 1, "once, in its box");
+    t.rule(json!({"field": "plc.user_1", "name": ""}));
+    assert_eq!(said(&mut t), 0, "no name, not printed");
 
     let first = t.h.first_page();
     t.h.run("locationbox", json!({"location": "+CP1", "page": first.hex(), "corners": [[400, 20], [480, 90]]})).unwrap();
@@ -251,6 +324,47 @@ fn values_are_compared_searched_copied_and_merged() {
     assert_eq!(s.blocks().filter(|(_, b)| !b.user.is_empty()).count(), 2, "both positions named");
 }
 
+/// A list of several types of object has one column for a name, which says each object's own field of it, and a name that only
+/// a connector or a slot has is a column too (`docs/design/object-model.md`, "User fields").
+#[test]
+fn a_list_of_several_types_has_one_column_for_a_name() {
+    use ecad_model::objects::report::{DEVICE_LIST, DeviceColumn, PARTS_LIST};
+    let mut t = ten(0x51_08);
+    for (object, n) in [("device", "1"), ("connector", "2"), ("plc", "3")] {
+        t.set(object, n, json!(format!("of the {object}"))).unwrap();
+        let device = [("device", t.coil), ("connector", t.connector), ("plc", t.slot)].into_iter().find(|x| x.0 == object).unwrap().1;
+        t.h.run("partset", json!({"device": device.hex(), "manufacturer": "Acme", "manufacturer_part_no": object})).unwrap();
+    }
+    let columns = |t: &mut Ten, id| {
+        let doc = t.h.doc();
+        let table = t.h.cfg(|p| p.reports().on_screen(&doc, id)).unwrap().table;
+        let named = (0..table.headers.len()).filter(|i| ["Room", "ROOM", "Hood"].contains(&table.heading(*i))).collect::<Vec<_>>();
+        let said = |i: &usize| table.rows.iter().map(|r| r[*i].text.clone()).filter(|x| !x.is_empty()).collect::<std::collections::BTreeSet<_>>();
+        named.iter().map(|i| (table.heading(*i).to_string(), said(i).into_iter().collect::<Vec<_>>().join("; "))).collect::<Vec<_>>()
+    };
+    let is = |heading: &str, said: &str| vec![(heading.to_string(), said.to_string())];
+    // Only one type has the name: its field is the column.
+    t.rule(json!({"field": "connector.user_2", "name": "Hood"}));
+    for id in [DEVICE_LIST, PARTS_LIST] {
+        assert_eq!(columns(&mut t, id), is("Hood", "of the connector"));
+    }
+    // All three have it, in any case of its letters.
+    t.rule(json!({"field": "connector.user_2", "name": "Room"}));
+    t.rule(json!({"field": "device.user_1", "name": "ROOM"}));
+    t.rule(json!({"field": "plc.user_3", "name": "Room"}));
+    for id in [DEVICE_LIST, PARTS_LIST] {
+        assert_eq!(columns(&mut t, id), is("ROOM", "of the connector; of the device; of the plc"));
+    }
+    // A column that is chosen stays the one that is offered.
+    let names = ecad_electrical::required_fields::renamed(&t.h.doc());
+    let of_connector = DeviceColumn::User(Object::Connector, ecad_model::UserFieldNo::Two);
+    let user = |chosen: &[DeviceColumn]| -> Vec<DeviceColumn> {
+        ecad_electrical::user_fields::offered(&names, chosen).into_iter().filter(|c: &DeviceColumn| c.user_field().is_some()).collect()
+    };
+    assert_eq!(user(&[]), [DeviceColumn::User(Object::Device, ecad_model::UserFieldNo::One)]);
+    assert_eq!(user(&[of_connector]), [of_connector]);
+}
+
 /// Every list has a column for each field with a name, headed by it, after the columns of its own; the file has the same, and a
 /// field with no name has no column.
 #[test]
@@ -266,7 +380,9 @@ fn every_list_has_a_column_for_each_field_with_a_name() {
         p.as_object_mut().unwrap().extend(on.as_object().unwrap().clone());
         p
     };
-    t.h.run("partset", part(json!({"device": t.coil.hex()}), "C-24")).unwrap();
+    for (device, no) in [(t.coil, "C-24"), (t.connector, "H-6"), (t.slot, "DI-16")] {
+        t.h.run("partset", part(json!({"device": device.hex()}), no)).unwrap();
+    }
     t.h.run("cableedit", json!({"cable": t.cable, "set": part(json!({"length": 30}), "K-7")})).unwrap();
     t.h.run("bomsetup", json!({"cables": "all"})).unwrap();
     t.h.run("enclosure", part(json!({"location": "+CP1"}), "E-800")).unwrap();
@@ -281,8 +397,8 @@ fn every_list_has_a_column_for_each_field_with_a_name() {
         (CONNECTOR_PLAN, vec!["connector"]),
         (TERMINAL_LIST, vec!["terminal_block"]),
         (IO_LIST, vec!["plc"]),
-        (DEVICE_LIST, vec!["device"]),
-        (PARTS_LIST, vec!["device", "item", "enclosure", "cable"]),
+        (DEVICE_LIST, vec!["device", "connector", "plc"]),
+        (PARTS_LIST, vec!["device", "item", "enclosure", "cable", "connector", "plc"]),
     ];
     let file = |h: &mut H, id| {
         let doc = h.doc();

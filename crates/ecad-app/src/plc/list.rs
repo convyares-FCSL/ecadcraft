@@ -298,7 +298,7 @@ pub fn columns(all: bool, names: &crate::reports::report::Names) -> Vec<Column> 
             Column::read(PLACE.0, en!("library.browser.place"), Width::Remainder).holds(Holds::Page),
         ];
         let at = cols.len().saturating_sub(2);
-        cols.splice(at..at, crate::reports::report::user_columns(ecad_model::objects::fields::Object::Plc, names, false));
+        cols.splice(at..at, crate::reports::report::user_columns(ecad_model::objects::fields::Object::Plc, names, None));
         return crate::reports::report::named_columns(cols, &FIELDS, names);
     }
     let cols = vec![

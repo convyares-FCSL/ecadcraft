@@ -20,7 +20,7 @@ pub(crate) struct UserRow {
     on: FieldOn,
     key: &'static str,
     value: String,
-    /// What a field of the kind list offers; any other value can be typed as well.
+    /// What a field of the kind list offers; any other value can be typed here as well, though not in a table's cell.
     offers: Option<PickList>,
     /// What is wrong with the value.
     problem: Option<String>,
@@ -32,6 +32,14 @@ pub(crate) fn offers(kind: &UserFieldKind) -> Option<PickList> {
     let one = |text: &str, value: &str| PickItem { text: text.into(), value: value.into(), ..PickItem::default() };
     let items = std::iter::once(one(tr!("cables.editor.none"), "")).chain(all.iter().map(|v| one(v.as_str(), v.as_str()))).collect();
     Some(PickList { items, find: tr!("settings.later.search").into(), ..PickList::default() })
+}
+
+/// The list of a table's cell whose value is typed, in a column where others pick theirs: the value alone, which is `now`.
+pub(crate) fn typed(now: String) -> PickList {
+    let find = tr!("settings.sheets.value").to_string();
+    let own = Some(ecad_widgets::pick::Own { label: tr!("plc.offers.custom").into(), ask: find.clone() });
+    let none = PickItem { text: tr!("cables.editor.none").into(), ..PickItem::default() };
+    PickList { items: vec![none], own, find, typed: Some(now), ..PickList::default() }
 }
 
 /// The fields of `object` that have a name, with what `values` say in them.

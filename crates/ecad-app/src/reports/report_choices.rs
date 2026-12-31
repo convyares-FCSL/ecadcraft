@@ -5,8 +5,8 @@
 use ecad_electrical::reports::commands::report::{PlaceParam, ReportParams};
 use ecad_electrical::reports::kept::{ReportModels, filter_words};
 use ecad_model::objects::report::{
-    self, CableColumn, CableTypeColumn, ChannelColumn, Choices, ColumnWord, ConnectorColumn, DeviceColumn, FilterLine, FilterValue, Form, FuseColumn,
-    GroupLine, Lists, MAX_SORT, PartColumn, Place, ReportColumn, ReportHeading, RollUp, SortLine, TerminalColumn, Test, WireColumn, WireTypeColumn,
+    self, Choices, ColumnWord, FilterLine, FilterValue, Form, GroupLine, ListColumn, Lists, MAX_SORT, Place, ReportColumn, ReportHeading, RollUp,
+    SortLine, Test,
 };
 use ecad_model::{Document, PageId, Word};
 use ecad_text_macros::tr;
@@ -74,22 +74,29 @@ pub struct Typed {
     value: String,
 }
 
+/// The columns of the list `c` is chosen on, those it uses among them.
+fn of<C: ListColumn + ecad_electrical::reports::ReportColumn>(c: &Choices<C>, names: &Names) -> ColumnNames {
+    let shown = c.columns.iter().map(|c| c.field);
+    let judged = c.filter.iter().filter_map(|l| l.field).chain(c.sort.iter().map(|s| s.field)).chain(c.group.iter().map(|g| g.field));
+    ColumnNames::of(names, &shown.chain(judged).collect::<Vec<C>>())
+}
+
 /// What `page` shows, its rows as `reports` have them; `between`: there are wires between cabinets to list.
 pub fn read(doc: &Document, page: PageId, reports: Option<&ReportModels>, between: bool) -> Option<ReportView> {
     let id = doc.pages().get(&page)?.kind.report()?;
     let r = report::report(doc, id)?;
     let names: &Names = &reports.map(|o| o.field_names().clone()).unwrap_or_default();
-    let names = match r.lists {
-        Lists::Wires(_) => ColumnNames::of::<WireColumn>(names),
-        Lists::Cables(_) => ColumnNames::of::<CableColumn>(names),
-        Lists::CableTypes(_) => ColumnNames::of::<CableTypeColumn>(names),
-        Lists::WireTypes(_) => ColumnNames::of::<WireTypeColumn>(names),
-        Lists::Fuses(_) => ColumnNames::of::<FuseColumn>(names),
-        Lists::Parts(_) => ColumnNames::of::<PartColumn>(names),
-        Lists::ConnectorPins(_) => ColumnNames::of::<ConnectorColumn>(names),
-        Lists::Devices(_) => ColumnNames::of::<DeviceColumn>(names),
-        Lists::Terminals(_) => ColumnNames::of::<TerminalColumn>(names),
-        Lists::PlcChannels(_) => ColumnNames::of::<ChannelColumn>(names),
+    let names = match &r.lists {
+        Lists::Wires(c) => of(c, names),
+        Lists::Cables(c) => of(c, names),
+        Lists::CableTypes(c) => of(c, names),
+        Lists::WireTypes(c) => of(c, names),
+        Lists::Fuses(c) => of(c, names),
+        Lists::Parts(c) => of(c, names),
+        Lists::ConnectorPins(c) => of(c, names),
+        Lists::Devices(c) => of(c, names),
+        Lists::Terminals(c) => of(c, names),
+        Lists::PlcChannels(c) => of(c, names),
     };
     // Only a wire list can be of the wires between cabinets.
     let places = places(doc, r.place == Place::BetweenCabinets || between && matches!(r.lists, Lists::Wires(_)));
@@ -133,7 +140,7 @@ fn arrive(r: &egui::Response) {
 pub(crate) fn show(ui: &mut egui::Ui, v: &ReportView, typed: &mut Typed, go_to: Option<Aspect>, writable: bool) -> (Option<ReportParams>, bool) {
     let mut out = None;
     let mut edit = false;
-    let columns = v.names.all();
+    let columns = v.names.offered();
     // A list to pick a column from, after `first` for none.
     let with = |first: &'static str| -> Vec<&str> { std::iter::once(first).chain(columns.iter().map(|(_, name)| name.as_str())).collect() };
     let at = |c: Option<&ColumnWord>| c.and_then(|c| columns.iter().position(|(x, _)| x == c)).map_or(0, |n| n + 1);
@@ -359,7 +366,7 @@ pub(crate) fn editor(v: &ReportView, writable: bool) -> TableEditor {
         Row { key: c.as_str().into(), text: heading.unwrap_or_else(|| name.clone()), generated: name, shown }
     };
     let on = v.choices.columns.iter().map(|c| row(&c.field, c.heading.as_ref().map(ToString::to_string), true));
-    let off = v.names.all().iter().filter(|(c, _)| v.choices.columns.iter().all(|x| x.field != *c)).map(|(c, _)| row(c, None, false));
+    let off = v.names.offered().iter().filter(|(c, _)| v.choices.columns.iter().all(|x| x.field != *c)).map(|(c, _)| row(c, None, false));
     TableEditor::new(EDITS_COLUMNS, tr!("reports.report_choices.columns_of_the_page"), on.chain(off).collect(), Caps::GENERATED, writable)
 }
 
@@ -370,7 +377,7 @@ pub(crate) fn editor(v: &ReportView, writable: bool) -> TableEditor {
 pub(crate) fn columns(v: &ReportView, rows: &[Row]) -> Result<Vec<ReportColumn<ColumnWord>>, crate::AppError> {
     let mut out = Vec::new();
     for r in rows.iter().filter(|r| r.shown) {
-        let Some((field, _)) = v.names.all().iter().find(|(c, _)| c.as_str() == r.key) else { continue };
+        let Some((field, _)) = v.names.offered().iter().find(|(c, _)| c.as_str() == r.key) else { continue };
         let own = Some(r.text.trim()).filter(|t| !t.is_empty() && *t != r.generated);
         let heading = own.map(ReportHeading::new).transpose().map_err(|e| crate::AppError::refused(format!("{}: {e}", r.generated)))?;
         out.push(ReportColumn { field: field.clone(), heading });

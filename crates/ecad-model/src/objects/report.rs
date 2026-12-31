@@ -363,7 +363,7 @@ impl CableColumn {
 }
 
 crate::word_enum! {
-    #[user_fields(Device, Item, PanelPart, Cable)]
+    #[user_fields(Device, Item, PanelPart, Cable, Connector, Plc)]
     /// A column of the parts list, by what it shows.
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
     pub enum PartColumn {
@@ -519,7 +519,7 @@ impl ConnectorColumn {
 }
 
 crate::word_enum! {
-    #[user_fields(Device)]
+    #[user_fields(Device, Connector, Plc)]
     /// A column of the device list, by what it shows.
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
     pub enum DeviceColumn {
@@ -1119,15 +1119,18 @@ fn with_printed(doc: &Document, id: ReportId, mut report: Report) -> Report {
         Lists::Wires(c) => add(doc, &mut c.columns),
         Lists::Cables(c) => add(doc, &mut c.columns),
         Lists::Terminals(c) => add(doc, &mut c.columns),
-        // What is bought is on two lists: the fields are on the parts list, and a cable's on the cable list.
+        // What is bought is on two lists: the fields of an enclosure and a loose item are on the parts list, one column for a
+        // name; a cable's are on the cable list, and those of the others beside their symbols.
         Lists::Parts(c) if id == PARTS_LIST => {
+            use crate::objects::fields::{Object, name};
             let own = c.columns.len();
             add(doc, &mut c.columns);
-            let kept = c
-                .columns
-                .split_off(own)
-                .into_iter()
-                .filter(|c| c.field.user_field().is_some_and(|f| f.object() != crate::objects::fields::Object::Cable));
+            let mut names = std::collections::BTreeSet::new();
+            let kept = c.columns.split_off(own).into_iter().filter(|c| {
+                let Some(f) = c.field.user_field().filter(|f| matches!(f.object(), Object::Item | Object::PanelPart)) else { return false };
+                let name = name(doc.standard().map(|s| &s.fields), &doc.settings().fields, f);
+                name.is_none_or(|(n, _)| names.insert(n.to_string().to_lowercase()))
+            });
             c.columns.extend(kept.collect::<Vec<_>>());
         }
         // A connector's and a slot's print beside their symbols, as a device's.

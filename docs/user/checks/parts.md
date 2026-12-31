@@ -24,6 +24,26 @@ does not need it. **Require none** clears them all.
 
 **Settings.** **Settings ▸ Checks ▸ Required fields**: the **Required** switch and the name each field is shown by.
 
+## Value does not fit its field
+
+**What it means.** A [field of your own](../properties.md#user-fields) is a number or one of a list, and something else is typed in it. The
+value is kept and prints as it is, so a list sorted or counted by it can mislead.
+
+**The rule.** Each value in a field whose **Kind** is **Number** that is not a number is a row, and so is each value in a field that is **One
+of a list** and is not one of its values. The row says whose it is, the field and the value: `-M1: Torque "tight" is not a number`.
+
+**Exceptions.** A number may have a comma or a point. Capitals count: `shop` is not the `Shop` of the list.
+
+**What it leaves out.** A blank. A field whose kind is **Text**, which anything fits. A field with no name, which is out of sight.
+
+**Fine.** Torque is a number, and says `2,5`. **Not fine.** Fitted is one of `Shop; Site`, and a wire says `Yard`:
+`Wire 12: Fitted "Yard" is not in its list`.
+
+**To put it right.** Type or pick a value that fits, add the value to the list, or make the field's **Kind** Text. If it is meant, ignore the
+row.
+
+**Settings.** **Settings ▸ Your own fields**: the field's **Kind** and **List values**.
+
 ## Fuses without an insert
 
 **What it means.** The fuse holder is on the BOM and the fuse that goes in it is not. The panel arrives with empty holders.

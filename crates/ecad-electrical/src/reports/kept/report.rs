@@ -581,7 +581,20 @@ impl ReportModels {
     /// own order and under no headings.
     pub fn on_screen(&self, doc: &Document, id: ReportId) -> Option<Listed> {
         let r = report::report(doc, id)?;
-        Some(self.list(doc, &Report { lists: r.lists.whole(), place: Place::Project, roll_up: RollUp::All, join: false, ..r.into_owned() }))
+        let mut lists = r.lists.whole();
+        // One column for a name, where several types of object are listed.
+        match &mut lists {
+            Lists::Devices(c) => self.one_for_a_name(c),
+            Lists::Parts(c) => self.one_for_a_name(c),
+            _ => {}
+        }
+        Some(self.list(doc, &Report { lists, place: Place::Project, roll_up: RollUp::All, join: false, ..r.into_owned() }))
+    }
+
+    /// Leave of `c`, which has every column of its list, those the list offers.
+    fn one_for_a_name<C: ListRows>(&self, c: &mut Choices<C>) {
+        let offered = crate::user_fields::offered::<C>(&self.field_names, &[]);
+        c.columns.retain(|c| offered.contains(&c.field));
     }
 
     /// Page `page` as laid out, worked out by `make` the first time.

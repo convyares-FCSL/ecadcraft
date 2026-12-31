@@ -54,7 +54,7 @@ const MORE: [(ColumnId, CableColumn, f32); 8] = [
 
 /// The table's columns: the tag, type and length are typed in their cells (each one `cableedit`, as
 /// Properties sets them); the rest is read from the drawing and the plan.
-pub fn columns(names: &crate::reports::report::Names) -> Vec<Column> {
+pub fn columns(names: &crate::reports::report::Names, lists: &crate::reports::report::Lists) -> Vec<Column> {
     let mut cols = vec![
         Column::set(CABLE.0, en!("cables.list.cable"), Width::Initial(90.0)).holds(Holds::Item),
         Column::set(TYPE.0, en!("cables.editor.cable_type"), Width::Initial(150.0)),
@@ -68,7 +68,7 @@ pub fn columns(names: &crate::reports::report::Names) -> Vec<Column> {
         Column::read(LINK.0, en!("shell.web.link"), Width::Initial(220.0)).off_until_ticked(),
     ];
     cols.extend(MORE.iter().map(|(id, c, width)| Column::read(id.0, c.header(), Width::Initial(*width)).off_until_ticked()));
-    cols.extend(user_columns(Object::Cable, names, true));
+    cols.extend(user_columns(Object::Cable, names, Some(lists)));
     cols.push(crate::checks::column::column());
     cols
 }
@@ -106,6 +106,8 @@ pub struct CablesSource {
     pub info: Vec<RowInfo>,
     /// Each row's cable type, by name (empty: none): the Type column shows and picks it.
     pub type_names: Vec<String>,
+    /// What a user field with a list offers.
+    lists: crate::reports::report::Lists,
     /// Each row's user fields.
     pub user: Vec<ecad_model::UserValues>,
     /// The words the search looks in: each row's, every column a report can have, read while there is a search.
@@ -170,7 +172,8 @@ pub const EMPTY: &str = "No cables yet. The ribbon's Add cable builds one; a sla
 impl Default for CablesSource {
     fn default() -> Self {
         Self {
-            cols: columns(&Default::default()),
+            cols: columns(&Default::default(), &Default::default()),
+            lists: Default::default(),
             rows: ReportRows::default(),
             ids: Vec::new(),
             rating: Default::default(),
@@ -279,6 +282,9 @@ impl TableSource for CablesSource {
     }
     fn cell(&self, key: usize, col: ColumnId) -> Cell {
         crate::reports::report::cell(self, key, col)
+    }
+    fn picks(&self, _: usize, col: ColumnId) -> ecad_widgets::pick::PickList {
+        crate::reports::report::user_picks(&self.lists, Object::Cable, col)
     }
     fn chips(&self) -> &[&'static str] {
         crate::reports::report::MARKED
@@ -832,9 +838,10 @@ impl CablesView {
             self.table.update(&self.source, Changed::All);
         }
         let user: Vec<ecad_model::UserValues> = self.ids.iter().map(|k| doc.cables().get(k).map(|c| c.user.clone()).unwrap_or_default()).collect();
-        let cols = columns(&ecad_electrical::required_fields::renamed(doc));
-        if user != self.source.user || cols != self.source.cols {
-            (self.source.user, self.source.cols) = (user, cols);
+        let lists = crate::reports::report::lists(doc);
+        let cols = columns(&ecad_electrical::required_fields::renamed(doc), &lists);
+        if user != self.source.user || cols != self.source.cols || lists != self.source.lists {
+            (self.source.user, self.source.cols, self.source.lists) = (user, cols, lists);
             self.source.refresh();
             self.table.update(&self.source, Changed::All);
         }

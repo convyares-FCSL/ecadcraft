@@ -233,7 +233,7 @@ impl Reports {
             self.strips_seen = Some((serial, o.build_id));
         }
         if self.strips_shown {
-            self.connection_points.sync(serial, o, self.strip, !self.hide_accessories, reference_style);
+            self.connection_points.sync(serial, doc, o, self.strip, !self.hide_accessories, reference_style);
         }
         if !self.parts_shown {
             return;

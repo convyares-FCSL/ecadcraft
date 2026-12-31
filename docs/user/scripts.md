@@ -703,7 +703,8 @@ The columns of each:
 - **Connector plan:** `connector`, `pin`, `pin_description`, `potential`, `page`, and `socket_…` and `plug_…` with `location`, `cable`, `core`, `size`,
   `colour` and `wire_number`; `socket_from` and `plug_to`.
 - **Device list:** `tag`, `description`, `device_type`, `function`, `location`, `manufacturer`, `manufacturer_part_no`, `supplier`, `supplier_part_no`,
-  `parts`, `rating`, `heat_loss`, `size`, `mounting`, `in_parts_list`, `symbol`, `page`, `datasheet`, `link` and `device.user_1` to `device.user_5`.
+  `parts`, `rating`, `heat_loss`, `size`, `mounting`, `in_parts_list`, `symbol`, `page`, `datasheet`, `link` and `device.user_1` to `device.user_5`, with
+  the same for `connector` and `plc`.
 - **Terminal list:** `strip`, `location`, `clamp1_…` and `clamp2_…` with `target`, `cable`, `core` and `wire`, `terminal`, `jumper_bars`, `bridges`,
   `potential`, `terminal_type`, `state`, `rating`, `manufacturer`, `manufacturer_part_no`, `supplier`, `supplier_part_no`, `page` and
   `terminal_block.user_1` to `terminal_block.user_5`.
