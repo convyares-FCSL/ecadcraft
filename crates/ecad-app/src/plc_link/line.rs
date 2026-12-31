@@ -14,6 +14,7 @@ use ecad_widgets::tokens::{radius, size, space, ui_type};
 use eframe::egui::{self, Rect, RichText};
 
 use super::matching::{Given, Notice};
+use super::words::Place;
 use super::{PlcLink, Tally, words};
 use crate::commands::ribbon::PlcLinkRun;
 use crate::shell::Tab;
@@ -45,11 +46,11 @@ impl PlcLink {
     /// How the PLC stands. `is_going`: time passes for the trial, and no test drives it. `None`: there is no PLC to speak of.
     /// `lags`: how many times real time the circuit goes while it can't keep up.
     pub(super) fn stand(&self, is_going: bool, lags: Option<f64>) -> Option<Tile> {
-        let elsewhere = self.kept.is_elsewhere;
+        let place = Place::of(&self.kept);
         let address = self.kept.address().map(|address| address.to_string());
         if let Some(status) = &self.status {
             let is_ahead = lags.is_some_and(|goes| status.pace.is_none_or(|pace| pace.speed > goes));
-            return Some(live(status, &self.not_joined, is_going, is_ahead, elsewhere, &address.unwrap_or_default()));
+            return Some(live(status, &self.not_joined, is_going, is_ahead, place, &address.unwrap_or_default()));
         }
         if self.is_there() {
             let names = self.seen.as_ref().and_then(|seen| seen.names.as_ref()).map_or(0, |names| names.len());
@@ -63,10 +64,11 @@ impl PlcLink {
             return Some(match &seen.standing {
                 Standing::Broken(Trouble::NotRunning(state)) => {
                     let first = tr!("simulation.tile.no_program_runs");
-                    tile(tr!("simulation.tile.stopped"), Tone::Warning, first, &words::state_words(*state))
+                    tile(tr!("simulation.tile.stopped"), Tone::Warning, first, &words::state_words(*state, place))
                 }
-                Standing::Broken(why) if seen.names.is_some() => lost(why, seen.broken_for.unwrap_or_default(), elsewhere),
-                Standing::Broken(why) => no_answer(why, elsewhere),
+                Standing::Broken(why) if why.needs_a_person() => waits(why, place),
+                Standing::Broken(why) if seen.names.is_some() => lost(why, seen.broken_for.unwrap_or_default(), place),
+                Standing::Broken(why) => no_answer(why, place),
                 Standing::Connecting | Standing::Working | Standing::Ended => {
                     tile(tr!("simulation.tile.connecting"), Tone::Neutral, tr!("simulation.tile.looks_up"), &address.unwrap_or_default())
                 }
@@ -81,7 +83,7 @@ impl PlcLink {
     /// What is wrong with the end of the last link, and why. `None`: it put the inputs of the PLC back.
     pub(super) fn not_put_back(&self) -> Option<(&'static str, String)> {
         match self.ending.as_ref().filter(|_| !self.is_held)?.how()? {
-            End::NotPutBack(why) => Some((tr!("simulation.need.not_put_back"), words::trouble(&why, self.kept.is_elsewhere))),
+            End::NotPutBack(why) => Some((tr!("simulation.need.not_put_back"), words::trouble(&why, Place::of(&self.kept)))),
             End::PutBack | End::LeftAsItWas => None,
         }
     }
@@ -106,12 +108,13 @@ fn not_connected(tone: Tone, first: &str) -> Tile {
 }
 
 /// How a trial that is joined stands. `not_joined`: what the channels are called that are missing.
-fn live(status: &PlcStatus, not_joined: &[String], is_going: bool, is_ahead: bool, is_elsewhere: bool, address: &str) -> Tile {
+fn live(status: &PlcStatus, not_joined: &[String], is_going: bool, is_ahead: bool, place: Place, address: &str) -> Tile {
     match &status.state {
         LinkState::Connecting { trouble: None } => {
             tile(tr!("simulation.tile.connecting"), Tone::Neutral, tr!("simulation.plc.line.going_live"), address)
         }
-        LinkState::Connecting { trouble: Some(why) } => no_answer(why, is_elsewhere),
+        LinkState::Connecting { trouble: Some(why) } | LinkState::Lost { trouble: why, .. } if why.needs_a_person() => waits(why, place),
+        LinkState::Connecting { trouble: Some(why) } => no_answer(why, place),
         LinkState::Working if !is_going => {
             tile(tr!("simulation.tile.paused"), Tone::Neutral, tr!("simulation.tile.nothing_goes_over"), tr!("simulation.tile.goes_on_with"))
         }
@@ -144,21 +147,26 @@ fn live(status: &PlcStatus, not_joined: &[String], is_going: bool, is_ahead: boo
             Tile { figure, ..tile(tr!("simulation.plc.line.live"), tone, &first, &second) }
         }
         LinkState::Stopped(state) => {
-            tile(tr!("simulation.tile.stopped"), Tone::Warning, tr!("simulation.tile.outputs_off"), &words::state_words(*state))
+            tile(tr!("simulation.tile.stopped"), Tone::Warning, tr!("simulation.tile.outputs_off"), &words::state_words(*state, place))
         }
-        LinkState::Lost { trouble, since } => lost(trouble, *since, is_elsewhere),
+        LinkState::Lost { trouble, since } => lost(trouble, *since, place),
         LinkState::Ended(end) => ended(end.as_ref()),
     }
 }
 
 /// Nothing was reached yet.
-fn no_answer(why: &Trouble, is_elsewhere: bool) -> Tile {
-    tile(tr!("simulation.tile.connecting"), Tone::Error, tr!("simulation.tile.no_answer"), &words::trouble(why, is_elsewhere))
+fn no_answer(why: &Trouble, place: Place) -> Tile {
+    tile(tr!("simulation.tile.connecting"), Tone::Error, tr!("simulation.tile.no_answer"), &words::trouble(why, place))
 }
 
-fn lost(why: &Trouble, since: Duration, is_elsewhere: bool) -> Tile {
+/// It is not tried again before a person has settled what is wrong.
+fn waits(why: &Trouble, place: Place) -> Tile {
+    tile(tr!("simulation.tile.not_connected"), Tone::Error, tr!("simulation.tile.waits"), &words::trouble(why, place))
+}
+
+fn lost(why: &Trouble, since: Duration, place: Place) -> Tile {
     let first = tr!("simulation.tile.lost_for", seconds = since.as_secs().max(1).to_string());
-    tile(tr!("simulation.tile.lost"), Tone::Error, &first, &words::trouble(why, is_elsewhere))
+    tile(tr!("simulation.tile.lost"), Tone::Error, &first, &words::trouble(why, place))
 }
 
 /// How a link ended. `None`: it is ending. What was not put back has a row of its own.
@@ -287,7 +295,7 @@ impl PlcLink {
         let mut says = vec![tr!("simulation.tile.names", n = names)];
         // The names are made ready to look up in a moment.
         let Some(listed) = &self.listed else { return Some(need(Tone::Neutral, stand.word, says.concat())) };
-        let super::listed::Tally { named, missing, unfit, constant } = listed.tally;
+        let super::listed::Tally { named, missing, unfit, constant, read_only } = listed.tally;
         if missing > 0 {
             says.push(tr!("simulation.plc.lists.missing", n = missing, of = named.to_string()));
         }
@@ -297,6 +305,9 @@ impl PlcLink {
         if constant > 0 {
             says.push(tr!("simulation.plc.lists.constant", n = constant));
         }
+        if read_only > 0 {
+            says.push(tr!("simulation.plc.lists.read_only", n = read_only));
+        }
         if named == 0 {
             says.push(tr!("simulation.plc.lists.none_named").to_owned());
         } else if says.len() == 1 {
@@ -305,7 +316,7 @@ impl PlcLink {
         if self.is_held {
             says.push(tr!("simulation.tile.values_stay").to_owned());
         }
-        let tone = if missing + unfit + constant > 0 { Tone::Warning } else { Tone::Neutral };
+        let tone = if missing + unfit + constant + read_only > 0 { Tone::Warning } else { Tone::Neutral };
         let buttons = if listed.next_wrong(None).is_some() { vec![(tr!("simulation.plc.match_names"), InLists::NextWrong)] } else { Vec::new() };
         Some(Need { buttons, ..need(tone, stand.word, says.join(" \u{b7} ")) })
     }

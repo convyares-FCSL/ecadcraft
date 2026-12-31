@@ -455,11 +455,11 @@ fn only_the_tick_allows_writing_to_that_one_address_and_live_waits_for_it() {
 fn setup_says_what_to_do_where_the_plc_does_not_answer() {
     let mut rig = Rig::new(Theme::DARK);
     rig.address();
-    let address = format!("{NET_ID}:851").parse().unwrap();
+    let address: Address = format!("{NET_ID}:851").parse().unwrap();
     let cases = [
         (Trouble::NotInstalled { looked_for: "the entry".into() }, "TwinCAT 3 was not found on this computer."),
         (Trouble::NotStarted, "Start its system service"),
-        (Trouble::NoRoute(address), "Start the runtime, and check its NetId."),
+        (Trouble::NoRoute(address.clone()), "Start the runtime, and check its NetId."),
         (Trouble::GoneAway, "The PLC does not answer."),
     ];
     for (trouble, says) in cases {
@@ -469,7 +469,7 @@ fn setup_says_what_to_do_where_the_plc_does_not_answer() {
     }
     rig.s.h.get_by_label("On another PLC or computer").click();
     rig.s.wait(1);
-    rig.plc.fail_connecting(Some(Trouble::NoRoute(address)));
+    rig.plc.fail_connecting(Some(Trouble::NoRoute(address.clone())));
     rig.connect_anew();
     assert!(rig.says("there is a route on both sides") && rig.says("Add a route in the PLC"));
     rig.plc.fail_connecting(None);

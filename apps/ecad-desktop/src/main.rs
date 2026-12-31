@@ -233,6 +233,9 @@ fn main() -> eframe::Result {
             if let Some(way) = ecad_desktop::twincat::way() {
                 app.set_plc_way(way);
             }
+            if let Some(way) = ecad_desktop::opcua::way() {
+                app.set_opc_ua_way(way);
+            }
             let panels = ecad_desktop::host::install_pickers(&mut app, craft_host::Wake::new(move || wake.request_repaint()));
             Ok(Box::new(Desktop(app, timing, window::FirstFit::new(restoring), animations, panels, window::LastWindow::new(restored))))
         }),

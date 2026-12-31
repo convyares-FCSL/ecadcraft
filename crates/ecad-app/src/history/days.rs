@@ -66,8 +66,16 @@ pub(crate) fn day_words(day: Day, today: NaiveDate) -> String {
     match (today - d).num_days() {
         0 => tr!("history.release_dialog.today").to_string(),
         1 => tr!("history.day.yesterday").to_string(),
-        _ if d.day() == 1 => tr!("history.day.first_of_month", month = month_name(d.month()).to_string(), year = d.year().to_string()),
-        _ => tr!("history.day.date", day = d.day().to_string(), month = month_name(d.month()).to_string(), year = d.year().to_string()),
+        _ => date_words(d),
+    }
+}
+
+/// A date with the name of its month: `12 March 2031`.
+pub(crate) fn date_words(d: NaiveDate) -> String {
+    if d.day() == 1 {
+        tr!("history.day.first_of_month", month = month_name(d.month()).to_string(), year = d.year().to_string())
+    } else {
+        tr!("history.day.date", day = d.day().to_string(), month = month_name(d.month()).to_string(), year = d.year().to_string())
     }
 }
 

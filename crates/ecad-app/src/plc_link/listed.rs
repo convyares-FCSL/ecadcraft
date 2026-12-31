@@ -38,6 +38,8 @@ pub(super) struct Tally {
     pub(super) unfit: usize,
     /// Those whose variable is a constant.
     pub(super) constant: usize,
+    /// Those of an input whose variable the PLC lets be read alone.
+    pub(super) read_only: usize,
 }
 
 /// The channels beside the names of a PLC.
@@ -66,6 +68,7 @@ impl Listed {
                 Stands::Missing => tally.missing += 1,
                 Stands::DoesNotFit { .. } => tally.unfit += 1,
                 Stands::Constant => tally.constant += 1,
+                Stands::ReadOnly => tally.read_only += 1,
                 Stands::Matched(_) => {}
                 Stands::Safety | Stands::NotTried | Stands::Off | Stands::NoName | Stands::SameName(_) | Stands::NotChecked => continue,
             }

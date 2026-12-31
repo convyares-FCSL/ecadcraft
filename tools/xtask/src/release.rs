@@ -63,14 +63,20 @@ impl Private {
     }
 }
 
+/// What builds the desktop program with the way to OPC UA servers, which is left out else.
+const WITH_OPC_UA: &str = "--opcua";
+
 /// Build [`PROGRAMS`] in release without the user's folder or the checkout's in them, and check them.
 pub(crate) fn release(args: &[String]) -> Result<(), String> {
-    if !args.is_empty() {
-        return Err("usage: cargo xtask release".into());
-    }
+    let features: &[&str] = match args {
+        [] => &[],
+        [with] if with == WITH_OPC_UA => &["--features", "ecad-desktop/opcua"],
+        _ => return Err(format!("usage: cargo xtask release [{WITH_OPC_UA}]")),
+    };
     let root = ecad_root()?;
     let private = Private::of(&root)?;
     let mut build = private.build(&root);
+    build.args(features);
     for p in PROGRAMS {
         build.args(["--package", p, "--bin", p]);
     }

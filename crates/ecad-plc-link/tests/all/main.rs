@@ -1,5 +1,6 @@
 //! Talking to a PLC by name, tried on a PLC in memory.
 
+mod access;
 mod address;
 mod ending;
 mod faults;

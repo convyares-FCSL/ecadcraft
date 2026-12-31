@@ -117,6 +117,8 @@ pub enum Stands {
     DoesNotFit { found: String },
     /// The variable is a constant.
     Constant,
+    /// The channel is an input of the PLC, and the PLC lets its variable be read and not written.
+    ReadOnly,
     /// The PLC has it, with this type.
     Matched(ValueType),
 }
@@ -176,6 +178,7 @@ impl PlcNames {
             VariableKind::Usable(kind) if !channel.kinds().contains(kind) => Stands::DoesNotFit { found: kind.to_string() },
             VariableKind::NotUsable(found) => Stands::DoesNotFit { found: found.clone() },
             VariableKind::Usable(_) if variable.constant => Stands::Constant,
+            VariableKind::Usable(_) if variable.read_only && channel.direction == Direction::ToPlc => Stands::ReadOnly,
             VariableKind::Usable(kind) => Stands::Matched(*kind),
         }
     }
@@ -202,7 +205,10 @@ impl PlcNames {
         };
         let likeness = self.vocabulary.likeness(channel);
         let fits = self.list.iter().enumerate().filter(|(_, v)| {
-            !v.constant && !is_of_system(&v.name) && matches!(v.kind, VariableKind::Usable(kind) if channel.kinds().contains(&kind))
+            !v.constant
+                && can_go(v, channel.direction)
+                && !is_of_system(&v.name)
+                && matches!(v.kind, VariableKind::Usable(kind) if channel.kinds().contains(&kind))
         });
         let mut offers: Vec<(Offer, Likeness, &str)> = fits
             .map(|(place, variable)| {
@@ -230,6 +236,11 @@ impl PlcNames {
 fn is_of_system(name: &str) -> bool {
     let list = key(name.split('.').next().unwrap_or(name));
     matches!(list.as_str(), "constants" | "global_version") || ["twincat_", "tc2_", "tc3_"].iter().any(|begins| list.starts_with(begins))
+}
+
+/// Whether the PLC lets a value go that way.
+pub(super) fn can_go(variable: &Variable, way: Direction) -> bool {
+    way == Direction::FromPlc || !variable.read_only
 }
 
 /// Two names with the same key are the same in a PLC.

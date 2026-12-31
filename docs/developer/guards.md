@@ -41,8 +41,11 @@ with them. [`architecture.md`](architecture.md#the-layers) gives the rules in fu
   and the rest come from the host program (`shell::host::Host`). The engine may read the environment and the clock,
   but reaches the disk only through `ecad_store::disk` (`ENGINE_DISK`, also a hard zero).
 - **The wrong crates.** `anyhow` outside Programs, `xtask` and `ecad-bench` (a library returns its own error
-  type); `tokio` anywhere (no async runtime beside the window's event loop); `rayon` outside `RAYON_OK`, or as
+  type); `tokio` outside `TOKIO_OK`, which is `ecad-opcua` alone (no async runtime beside the window's event loop); `rayon` outside `RAYON_OK`, or as
   anything but a plain dependency.
+- **An OPC UA library that moves or spreads.** `async-opcua` outside `ecad-opcua`, at another version than `OPC_UA_VERSION`, with more of it than the
+  client (its server too in tests), or any of its crates at another version in `Cargo.lock` (`pin_guards.rs`); and `ecad-opcua` in `ecad-desktop` in
+  any way but through the feature `opcua`, off by default (`BY_FEATURE`). The licence check wants each of its crates by name.
 - **Developer tools mixed into product code.** A product crate depending on a Dev crate other than optionally,
   through its own `dev` feature, off by default (`DEV_BY_DEFAULT` names the exception); a dev feature
   (`DEV_FEATURES`) read outside a crate's `dev` module (the engine's fault-injection and test-ops hooks are

@@ -10,6 +10,10 @@ publish = false
 [lints]
 workspace = true
 
+[features]
+# The way to the OPC UA servers of PLCs. Off: the program people get has nothing of it, until the library has released two security fixes (roadmap, SIM-14).
+opcua = ["dep:ecad-opcua"]
+
 [dependencies]
 # The application the window runs.
 ecad-app = { path = "../../crates/ecad-app" }
@@ -20,6 +24,8 @@ ecad-file = { workspace = true }
 # The way to a TwinCAT PLC, for a session of the PLC link (`twincat`).
 ecad-plc-link = { workspace = true }
 twincat-ads = { workspace = true }
+# The way to the OPC UA server of a PLC (`opcua`), only with the feature of that name.
+ecad-opcua = { workspace = true, optional = true }
 # The services the page view asks of its host.
 ecad-canvas = { workspace = true, features = ["view"] }
 # The window, with the system clipboard; `persistence`
