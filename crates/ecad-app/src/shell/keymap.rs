@@ -379,11 +379,14 @@ impl Keymap {
         (km, said)
     }
 
+    /// The person's own chords, in words, by binding.
+    pub fn changed_words(&self) -> BTreeMap<String, Vec<String>> {
+        self.changed.iter().map(|(id, chords)| (id.clone(), chords.iter().map(Chord::words).collect())).collect()
+    }
+
     /// The file's text.
     pub fn to_text(&self) -> String {
-        let keys: serde_json::Map<String, Value> =
-            self.changed.iter().map(|(id, cs)| (id.clone(), Value::Array(cs.iter().map(|c| Value::String(c.words())).collect()))).collect();
-        format!("{}\n", serde_json::to_string_pretty(&json!({"format": FORMAT, "keys": keys})).unwrap_or_default())
+        format!("{}\n", serde_json::to_string_pretty(&json!({"format": FORMAT, "keys": self.changed_words()})).unwrap_or_default())
     }
 }
 

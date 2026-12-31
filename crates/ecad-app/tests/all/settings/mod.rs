@@ -10,6 +10,7 @@ mod location_tree;
 mod menus_in_every_language;
 pub(crate) mod no_ids_on_screen;
 pub(crate) mod opens_at;
+mod own_file;
 pub(crate) mod pages;
 pub(crate) mod potentials;
 mod printed_look;

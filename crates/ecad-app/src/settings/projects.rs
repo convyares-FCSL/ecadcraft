@@ -1,5 +1,5 @@
-//! Settings ▸ Folders and copies: where new projects go, where ECAD keeps a project's daily copies and how many, and the folder
-//! for the 3D link. For this computer.
+//! Settings ▸ Folders and copies: where new projects go, where ECAD keeps a project's daily copies and how many, the folder
+//! for the 3D link, and your own settings in a file ([`crate::settings::carry`]). For this computer.
 
 use ecad_text_macros::tr;
 use ecad_widgets::control::Select;
@@ -90,6 +90,8 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
     );
     ui.add_space(ecad_widgets::tokens::space::L);
     card(ui, tr!("panels.update_3d.link"), |_| {}, |ui| link(t, ui));
+    ui.add_space(ecad_widgets::tokens::space::L);
+    crate::settings::carry::show(t, ui);
 }
 
 /// What was done about another folder for the 3D link since ECAD started.

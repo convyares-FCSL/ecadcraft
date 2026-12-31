@@ -11,9 +11,10 @@
 //! [`page`] draws the pages made of lines. The others draw themselves: [`project`] (Project), [`standards`] (Standard, with
 //! every default and where its value comes from), [`checks`] (which checks run, required fields and the names of fields),
 //! [`user_fields`] (Your own fields), [`display`] (Look), [`drawing`] (Drawing), [`projects`] (Folders and copies), [`agent`]
-//! (Agent) and [`later`] (Keys). [`pages`] (page types) and the tables of [`style_catalogues`] open from a line.
+//! (Agent) and [`later`] (Keys). [`carry`] saves those of the computer to a file and takes them in. [`pages`] (page types) and the tables of [`style_catalogues`] open from a line.
 
 pub mod agent;
+pub mod carry;
 pub mod checks;
 pub mod connector_types;
 pub mod custom_type;
@@ -308,6 +309,8 @@ pub struct Settings {
     pub checks: checks::ChecksView,
     /// Agent's folders and list.
     pub agent: agent::AgentPage,
+    /// Your own settings in a file.
+    pub own: carry::OwnFile,
     /// User fields' names being typed.
     pub user_fields: user_fields::UserFieldsView,
 }
