@@ -518,7 +518,11 @@ impl Function {
         if let Some(k) = self.groups().flatten().find(|k| !keys.contains(k)) {
             return Some(format!("it names point {k}, which the symbol does not have"));
         }
-        if self.groups().any(|g| g.is_empty() || g.iter().collect::<BTreeSet<_>>().len() != g.len()) {
+        // The two channels of a safe stop can have one return.
+        let is_twice = |g: &[PointKey]| g.is_empty() || g.iter().collect::<BTreeSet<_>>().len() != g.len();
+        let stops = self.points.get(&PointUse::SafeStop);
+        let others = self.groups().filter(|g| stops.is_none_or(|s| !std::ptr::eq(*g, s)));
+        if others.map(Vec::as_slice).chain(stops.into_iter().flat_map(|s| s.chunks(2))).any(is_twice) {
             return Some("a group of its points is empty or has one point twice".into());
         }
         if self.channels.len() > 2 || self.channels.iter().any(|c| c.len() != 2) {

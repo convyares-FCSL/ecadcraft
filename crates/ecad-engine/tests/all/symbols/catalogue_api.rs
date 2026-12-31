@@ -114,7 +114,7 @@ fn kinds() {
     for k in ["co", "swco"] {
         assert_eq!(s(k).kind, Kind::ChangeOver, "{k}");
     }
-    for k in ["power1", "power2", "power4", "ssrout", "ecpchannel", "ecpreset"] {
+    for k in ["power1", "power2", "power4", "ssrout", "ecpchannel", "ecpreset", "estop1", "estop2", "estop3", "sel3", "drivectl"] {
         assert_eq!(s(k).kind, Kind::Fixed { exclusive: false }, "{k}");
     }
     for k in ["floatno", "rollerno", "interlockno", "pressureno", "flowno"] {
@@ -130,7 +130,11 @@ fn kinds() {
             continue;
         }
         let contacts = ["floatno", "rollerno", "interlockno", "floatnc", "rollernc", "interlocknc", "pressureno", "pressurenc", "flowno", "flownc"];
-        if !["co", "swco", "power1", "power2", "power4", "ssrout", "ecpchannel", "ecpreset"].iter().chain(&contacts).any(|k| *k == e.key) {
+        if !["co", "swco", "power1", "power2", "power4", "ssrout", "ecpchannel", "ecpreset", "estop1", "estop2", "estop3", "sel3", "drivectl"]
+            .iter()
+            .chain(&contacts)
+            .any(|k| *k == e.key)
+        {
             assert_eq!(s(&e.key).kind, Kind::Fixed { exclusive: true }, "{}", e.key);
         }
     }

@@ -18,7 +18,8 @@ use ecad_model::objects::devices::Breaker as Rating;
 use super::super::super::held::Held;
 use super::super::super::kinds::symbol_name;
 use super::super::super::model::{
-    Drive, DriveSpeed, Hand, Latching, Positions, Probe, Release, Releases, SafetyRelay, SafetyReset, Timer, Transmitter as Made, Wired as By,
+    Drive, DriveSpeed, Hand, Latching, Positions, Probe, Release, Releases, ResetAt, SafetyRelay, SafetyReset, Timer, Transmitter as Made,
+    Wired as By,
 };
 use super::super::super::names::{device_names, device_of};
 use super::super::super::script::Wrong;
@@ -131,15 +132,30 @@ impl<'s> Drawn<'s, '_> {
     pub(super) fn stored(&self) -> Option<Result<Joined, Vec<Wrong>>> {
         let says = |s: &Symbol<'s>| s.says.map(|x| x.behaviour);
         let kind = |s: &&Symbol<'s>| says(s).is_some_and(|b| b.main.kind.is_some());
-        // How a built-in switch is worked goes with the contacts of all its blocks.
-        let is_plain = |s: &Symbol<'s>| s.says.is_none_or(|x| x.is_built_in || x.behaviour.main.kind.is_none());
+        // How a built-in switch is worked goes with the contacts of all its blocks. Any other kind that a built-in one says is what it is.
+        let is_plain = |s: &Symbol<'s>| s.says.is_none_or(|x| x.behaviour.main.kind.is_none_or(|is| x.is_built_in && is_by_hand(is)));
         let is_worked = self.symbols.iter().any(|s| s.says.is_some_and(|x| x.by_hand().is_some()));
         let said_plain = self.said.main.kind.is_none_or(|is| is_by_hand(is) && is_worked) && self.said.further.values().all(|f| f.kind.is_none());
         if said_plain && self.symbols.iter().all(is_plain) {
             return None;
         }
         let own = self.symbols.iter().find(kind).or_else(|| self.symbols.iter().find(|s| !self.is_contact(s))).or(self.symbols.first())?;
-        let mut stored = said_over(&says(own).cloned().unwrap_or_default(), &self.said);
+        let mut drawn = says(own).cloned().unwrap_or_default();
+        let mut own_keys = own.keys.clone();
+        // One drawn in two, as a drive with its power here and its control terminals on another page, is both.
+        for more in self.symbols.iter().filter(|s| !std::ptr::eq(*s, own)) {
+            let Some(b) = says(more).filter(|b| b.main.kind.is_some() && b.main.kind == drawn.main.kind) else { continue };
+            for (role, points) in &b.main.points {
+                drawn.main.points.entry(*role).or_insert_with(|| points.clone());
+            }
+            let new = b.main.ways.iter().filter(|w| !drawn.main.ways.contains(w)).cloned().collect::<Vec<_>>();
+            drawn.main.ways.extend(new);
+            drawn.main.figures = drawn.main.figures.over(&b.main.figures);
+            for (key, t) in &more.keys {
+                own_keys.entry(key.clone()).or_insert(*t);
+            }
+        }
+        let mut stored = said_over(&drawn, &self.said);
         self.with_typed(&mut stored.main.figures, own);
         let of = Of::Device(Held::from(""));
         let form = GivenKind::of_stored(&of, &stored, &|key| key.to_string())?;
@@ -147,7 +163,7 @@ impl<'s> Drawn<'s, '_> {
             return None;
         }
         let mut wrong = form.wrong();
-        let at: At = own.keys.iter().map(|(key, t)| (key.to_string(), *t)).collect();
+        let at: At = own_keys.iter().map(|(key, t)| (key.to_string(), *t)).collect();
         for label in form.functions().flat_map(GivenKind::groups).flatten().filter(|label| !at.contains_key(*label)) {
             wrong.push(Wrong::NoPoint { device: self.name(), point: label.clone() });
         }
@@ -417,10 +433,14 @@ impl<'s> Drawn<'s, '_> {
             FunctionKind::SafetyRelay => {
                 unknown.extend((is_delayed && kind.time_ms.is_none()).then_some(Unknown::Time));
                 let pair = |labels: &[String]| if labels.is_empty() { Some(None) } else { two(labels).map(Some) };
+                let at = || match kind.role(PointUse::Reset) {
+                    [one] => Some(ResetAt::Fed(self.source.at(*at.get(one.trim())?)?)),
+                    both => two(both).map(ResetAt::Joined),
+                };
                 let reset = match kind.resets() {
                     Resets::ByItself => SafetyReset::ByItself,
-                    Resets::ByHand => SafetyReset::ByHand(two(kind.role(PointUse::Reset))?),
-                    Resets::ByHandLetGo => SafetyReset::ByHandLetGo(two(kind.role(PointUse::Reset))?),
+                    Resets::ByHand => SafetyReset::ByHand(at()?),
+                    Resets::ByHandLetGo => SafetyReset::ByHandLetGo(at()?),
                 };
                 Some(Kind::SafetyRelay(SafetyRelay {
                     feed: feed(unknown)?,

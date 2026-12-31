@@ -4,6 +4,7 @@
 //! - It looks at its channels, its feedback loop and its reset at each step of time.
 //! - When one channel opens and the other does not, it stays off until both are open at the same moment. That is forgotten when it
 //!   loses its supply.
+//! - Its reset is two points that a button joins, or one that a voltage comes to.
 //! - A reset that comes while the feedback loop is open does nothing. That is said until the loop is closed or a channel opens, and
 //!   then the reset has to come again.
 //! - **With test pulses said** a channel is made while just its own pulse comes back ([`Solution::comes_back`]). Another pulse there, a plain supply, or
@@ -14,10 +15,11 @@
 
 use std::collections::BTreeSet;
 
-use super::super::model::{Figures, Point, SafetyRelay, SafetyReset};
+use super::super::model::{Figures, Point, ResetAt, SafetyRelay, SafetyReset};
 use super::super::pulses::{Got, PulseAt, WrongPulse};
 use super::super::solve::Solution;
 use super::fed::FeedPart;
+use super::felt::{across, is_enough};
 use super::notices::What;
 use super::{State, Timing};
 
@@ -77,10 +79,14 @@ impl SafetyPart {
         let joined = self.made.second.is_some_and(|second| are_joined(now, self.made.channel, second));
         // The points of its channels that a reset is wired to say nothing of the reset.
         let is_made = |ends: [Point; 2]| if self.shares_a_channel(ends) { now.touch(ends) } else { now.comes_back(ends) };
+        let is_there = |at: ResetAt| match at {
+            ResetAt::Joined(ends) => is_made(ends),
+            ResetAt::Fed(at) => is_enough(across(now, [at, self.made.feed.ends[1]]), self.made.feed.rated.volts, figures.pull_in),
+        };
         let (reset, comes) = match self.made.reset {
             SafetyReset::ByItself => (false, true),
-            SafetyReset::ByHand(ends) => (is_made(ends), is_made(ends)),
-            SafetyReset::ByHandLetGo(ends) => (is_made(ends), was.reset && !is_made(ends)),
+            SafetyReset::ByHand(at) => (is_there(at), is_there(at)),
+            SafetyReset::ByHandLetGo(at) => (is_there(at), was.reset && !is_there(at)),
         };
         let is_wrong = self.wrong_channels(now).next().is_some() || joined && self.expects_pulses(now);
         let is_cleared = match self.made.reset {
@@ -158,7 +164,7 @@ impl SafetyPart {
         };
         let reset = match self.made.reset {
             SafetyReset::ByItself => None,
-            SafetyReset::ByHand(ends) | SafetyReset::ByHandLetGo(ends) => Some(ends),
+            SafetyReset::ByHand(at) | SafetyReset::ByHandLetGo(at) => at.joined(),
         };
         let channels = [of(Some(self.made.channel), PulseAt::Channel(1)), of(self.made.second, PulseAt::Channel(2))];
         let has_both = |what: &Option<What>| matches!(what, Some(What::WrongPulse { is: WrongPulse::OtherToo(_), .. }));

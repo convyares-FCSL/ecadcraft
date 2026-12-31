@@ -26,8 +26,9 @@ impl Run {
         }
         let far = self.far_from_supplies();
         let far_of = |device: usize| {
-            let ways = self.circuit.devices.get(device).map(|d| d.ways.as_slice()).unwrap_or_default();
-            // A supply has no ways, and is where the counting begins.
+            // A supply is where the counting begins, whatever contact it has.
+            let made = self.circuit.devices.get(device).filter(|d| !matches!(d.kind, Some(Kind::Supply(_))));
+            let ways = made.map(|d| d.ways.as_slice()).unwrap_or_default();
             ways.iter().flat_map(|w| w.ends).filter_map(|p| far.get(p).copied().flatten()).min().unwrap_or(0)
         };
         let furthest = |best: usize, next: usize| if (far_of(next), best) > (far_of(best), next) { next } else { best };

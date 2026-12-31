@@ -68,6 +68,10 @@ fn each_new_symbol_places_as_the_agent_and_reuses_its_definition() {
         let n = c.log().len();
         c.exec("place", json!({"symbol": s.key, "at": [at[0].as_f64().unwrap(), at[1].as_f64().unwrap() - 40.0]}));
         *next.get_mut(s.prefix()).unwrap() += 1;
+        if s.key == StarterKey::Chterm {
+            // It begins a slot, which has a tag of its own.
+            *next.entry("A").or_insert(0) += 2;
+        }
         if starts_a_node {
             *next.get_mut("N").unwrap() += 1;
         }

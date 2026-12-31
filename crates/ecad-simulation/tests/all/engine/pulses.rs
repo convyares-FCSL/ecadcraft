@@ -3,7 +3,7 @@
 
 use std::collections::BTreeSet;
 
-use ecad_simulation::model::{Drive, DriveSpeed, SafetyRelay, SafetyReset};
+use ecad_simulation::model::{Drive, DriveSpeed, ResetAt, SafetyRelay, SafetyReset};
 use ecad_simulation::pulses::{Expected, Given, Pulse, PulseAt, WrongPulse};
 
 use super::random::Dice;
@@ -98,9 +98,9 @@ fn relay(reset: impl Fn([Point; 2]) -> SafetyReset, bridged: bool) -> Faulted {
 fn a_fault_is_cleared_by_a_press_of_the_reset_or_by_the_supply() {
     type How = fn([Point; 2]) -> SafetyReset;
     let sorts: [(How, bool, bool); 4] = [
-        (SafetyReset::ByHand, false, true),
-        (SafetyReset::ByHandLetGo, false, true),
-        (SafetyReset::ByHand, true, false),
+        (|ends| SafetyReset::ByHand(ResetAt::Joined(ends)), false, true),
+        (|ends| SafetyReset::ByHandLetGo(ResetAt::Joined(ends)), false, true),
+        (|ends| SafetyReset::ByHand(ResetAt::Joined(ends)), true, false),
         (|_| SafetyReset::ByItself, false, false),
     ];
     for (how, bridged, clears) in sorts {

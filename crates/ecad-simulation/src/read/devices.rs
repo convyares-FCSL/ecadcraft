@@ -146,6 +146,10 @@ impl Drawn<'_, '_> {
             }
             DeviceType::Indicator(i) => x.load(Shows::Lights, 2, Volts::rated(i.rated_voltage), found),
             DeviceType::PlcSlot(m) => x.slot(m, joins, found),
+            // An earth stud or an earth bar: nothing of it but earth.
+            DeviceType::General if x.own_points().is_empty() && !x.symbols.iter().any(|s| s.points.is_empty()) => {
+                found.devices.push(x.whole(Some(Kind::Passthrough), Vec::new(), Vec::new()));
+            }
             DeviceType::General if x.is_release => found.devices.push(x.whole(None, Vec::new(), vec![Unknown::Release])),
             DeviceType::PlcNode(_) | DeviceType::General => {
                 found.devices.push(x.moving(None, Vec::new(), Moves::WithDevice));
@@ -637,7 +641,10 @@ impl<'s, 'd> Drawn<'s, 'd> {
             // Three phases in and out are no one voltage between two points.
             return self.moving(None, Vec::new(), Moves::WithDevice);
         }
-        self.makes(&inputs, outputs, Volts::rated(input_volts).size, Volts::rated(output), amps)
+        let (mut device, part) = self.makes(&inputs, outputs, Volts::rated(input_volts).size, Volts::rated(output), amps);
+        // Its healthy contact.
+        device.ways.extend(self.poles(self.pairs(), false, Moves::WithDevice).into_iter().map(|way| Way { power: false, ..way }));
+        (device, part)
     }
 
     /// What makes one voltage at its two `outputs` out of what it has at its `inputs`: made for `input_volts`, giving `output`

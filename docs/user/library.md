@@ -65,10 +65,13 @@ and nothing is changed here: a part is typed on its device. The head counts the 
 | --- | --- |
 | Coils and contacts | NO, NC, change-over, and 1- to 4-pole power contacts; solid-state relays |
 | Protection | A main isolator (3-pole), MCBs (1-, 2- and 3-pole), motor circuit breakers, overload relays, RCBOs and RCDs, fuses, a fuse terminal and fuse banks |
-| Supplies and loads | Power supplies, a transformer, motors (3-phase, single-phase and DC), solenoid valves, a heater, lamps |
-| Operators and sensors | Push buttons, and proximity, float, roller and interlock switches; a thermocouple |
+| Supplies and loads | Power supplies (for one phase and three, plain and with a DC OK contact), drives, a transformer, motors (3-phase, single-phase and DC), solenoid valves, a heater, lamps |
+| Operators and sensors | Push buttons, a selector with three positions (1-0-2), emergency stops (1 NC, 2 NC, and 2 NC with an NO for a PLC), and proximity, float, roller and interlock switches; a thermocouple |
+| Safety | A safety relay with its contacts (3 NO and 1 NC), or without them: place NO and NC contacts with its tag |
+| Earth | Plain earth and protective earth, where a wire ends; earth bars with 5, 10 or 20 screws |
 | Terminals and connectors | Terminal blocks, connector halves (plain, D-sub, M12), RJ45 and USB bulkheads |
 | PLC and references | Slot bodies and channels; the reference arrows |
+| What has no symbol yet | A black box. **Edit symbol** changes its terminals |
 
 **Sizes** are those that print on A3. A contact, coil, lamp or push button is 10 mm from connection point to connection point, with poles 5 mm apart;
 an MCB or motor circuit breaker 15 mm; an RCBO or RCD 20 mm; a motor Ø 12 mm; a terminal Ø 2 mm.
@@ -85,6 +88,15 @@ breaker is, and the breaker's contact table lists them.
 - The breaker is rated by its setting range, `2.5–4 A, 50 kA`, and also takes a rated current, trip class, poles and rated voltage: `4 A, 2.5–4 A,
   class 10, 50 kA, 3P, 690 V AC`.
 - The overload relay is rated by its range and trip class: `2.5–4 A, class 10`.
+
+**The safety relay** has its test pulses out at S11 and S21, their inputs at S12 and S22, its reset at S34 and a signal for a PLC at Y32. The reset is
+one terminal: 24 V through a button, or an output of a PLC. A relay whose reset has two terminals is a symbol of your own.
+
+**An emergency stop stands straight over it** when it is turned over: select it and press **Mirror Y** in Draw ▸ Modify. Its 11 and 21 are then at the
+bottom, over S11 and S21.
+
+**A drive** is fed by one phase or by three. Its control terminals are a symbol of their own: place it with the drive's tag, on another page if you like.
+In the simulation their 24V terminal gives nothing, so feed EN and the safe stop from the 24 V of the drawing.
 
 ## Draw a new symbol
 

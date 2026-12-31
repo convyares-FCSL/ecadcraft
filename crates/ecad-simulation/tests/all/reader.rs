@@ -930,18 +930,22 @@ fn every_built_in_symbol_has_its_kind() {
         ("coil", 10),
         ("disconnect", 2),
         ("drawing only", 5),
+        ("drive", 2),
         ("fed sensor", 2),
         ("load", 9),
-        // The parts of a PLC that are not tried or carry nothing, and the sensors with no signal typed yet.
-        ("not yet", 10),
-        ("passthrough", 61),
+        // The parts of a PLC that are not tried or carry nothing, the sensors with no signal typed yet, the control terminals of a
+        // drive without its power, and the black box, which a person says the kind of.
+        ("not yet", 12),
+        ("passthrough", 66),
+        ("safety relay", 2),
         ("sensor", 10),
         ("springs back", 2),
-        ("stays", 2),
-        ("supply", 3),
+        ("stays", 5),
+        ("supply", 6),
+        ("turns", 1),
     ];
     assert_eq!(counts, want, "{by_kind:#?}");
-    assert_eq!(STARTERS.len(), 152);
+    assert_eq!(STARTERS.len(), 170);
     let of = |kind: &str| by_kind[kind].join(" ");
     assert_eq!(
         of("breaker"),
@@ -954,9 +958,13 @@ fn every_built_in_symbol_has_its_kind() {
     assert_eq!(of("fed sensor"), "prox3 photo3");
     assert_eq!(of("PLC card"), "di do plcdi plcdq plcai plcao plcrtd chdi chdq chai chao chrtd chtc chterm");
     assert_eq!(of("sensor"), "floatno floatnc rollerno rollernc interlocknc interlockno pressureno pressurenc flowno flownc");
-    assert_eq!((of("springs back"), of("stays"), of("supply")), ("pbno pbnc".into(), "sel swco".into(), "psu trafo plcps".into()));
+    assert_eq!(
+        (of("springs back"), of("stays"), of("supply")),
+        ("pbno pbnc".into(), "sel swco estop1 estop2 estop3".into(), "psu trafo plcps psuok1 psuok3 psu3".into())
+    );
+    assert_eq!((of("safety relay"), of("drive"), of("turns")), ("safetyrelay safetyhead".into(), "drive3 drive1".into(), "sel3".into()));
     // What is not tried yet is a PLC or a sensor, never something else that was forgotten.
-    for key in &by_kind["not yet"] {
+    for key in by_kind["not yet"].iter().filter(|key| !["drivectl", "blackbox"].contains(&key.as_str())) {
         let group = catalogue::by_key(key).unwrap().key.device_group();
         assert!(matches!(group, DeviceGroup::PlcSlot | DeviceGroup::Sensor), "{key}");
     }

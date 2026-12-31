@@ -470,6 +470,7 @@ impl GivenKind {
                 (FunctionKind::Drive, PointUse::Input) => (matches!(points.len(), 2 | 3), "two points or three phases"),
                 (FunctionKind::Drive, PointUse::Output) => (points.len() == 3, "three phases, in the order in which its motor turns forward"),
                 (FunctionKind::Drive, PointUse::SafeStop) => (matches!(points.len(), 2 | 4), "two points, or four for two channels"),
+                (FunctionKind::SafetyRelay, PointUse::Reset) => (matches!(points.len(), 1 | 2), "two points, or the one a voltage comes to"),
                 _ => (points.len() == 2, "two points"),
             };
             if !fits {
@@ -485,9 +486,13 @@ impl GivenKind {
         // A point can be of two things, as the return of two coils. One thing does not have it twice, and no two things are the same pair.
         let mut twice: BTreeSet<&str> = BTreeSet::new();
         let mut met: BTreeSet<BTreeSet<&str>> = BTreeSet::new();
+        let stops = self.role(PointUse::SafeStop);
         for group in self.groups() {
             let mut own: BTreeSet<&str> = BTreeSet::new();
-            twice.extend(group.iter().map(|p| p.trim()).filter(|p| !own.insert(p)));
+            // The two channels of a safe stop can have one return.
+            let is_return =
+                |p: &&str| std::ptr::eq(group.as_slice(), stops) && stops.chunks(2).all(|pair| pair.iter().filter(|x| x.trim() == *p).count() == 1);
+            twice.extend(group.iter().map(|p| p.trim()).filter(|p| !own.insert(p) && !is_return(p)));
             if own.len() > 1 && !met.insert(own) {
                 wrong.push(Wrong::TwiceGiven(shown(group)));
             }

@@ -141,7 +141,7 @@ setstyle {"catalogue": "page", "id": "panel", "fields": {"scale": "1:5"}}
 - `place {"symbol":"no","at":[40,0],"device":"-K01"}` adds a contact to a device.
 - `place {"device":"-K05","at":[40,0]}`, with no symbol, draws what the device has still to draw, and names the choices when there are several.
   `"pin":"21/22"` draws that contact, `"pin":"4"` that terminal of a strip.
-- `"rotation"` (degrees, any angle) and `"mirror"` turn it.
+- `"rotation"` (degrees, any angle) and `"mirror"` turn it. `"rotation":180,"mirror":true` turns an emergency stop over, to stand on its safety relay.
 - `"join_in_line"`, a distance in mm, wires it to what stands in line; without it `place` joins nothing.
 - The answer has `placed` (`symbol`, `continuation`, `level`, `channel`, `half`, `project_symbol` or `definition`), the device, its tag and its
   connection points in the symbol's order. `cut` has the wires it cut and `not_cut` why it cut none; `joined_in_line` the wires it made.
