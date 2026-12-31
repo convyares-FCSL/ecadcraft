@@ -7,7 +7,7 @@ with what you draw. No ECAD yet? See [Install and run](#install-and-run).
 
 - **A new one:** on Home, press **New project**. Give a name and a folder (the project number can wait) and press **Create**. Its first page
   opens.
-- **One you have:** **Open project…**, on Home or under **File** in the title bar. The open project closes first.
+- **One you have:** press **Open project…**, on Home or under **File** in the title bar. The open project closes first.
 - **One to look round in:** pick one under **Samples** on Home ([Samples](projects.md#samples)).
 
 ## First drawing

@@ -40,8 +40,8 @@ A fuse terminal that is a device of its own shows in Checks. **Make strip positi
 
 ### Number the wires through a terminal
 
-- **For one terminal:** **New number after** on its wheel gives the wires on clamp 2 a number of their own (`L1-01` before, `L1-02` after). **One number through** goes back.
-- **For the whole strip:** **Numbering** in its Properties.
+- **For one terminal:** click **New number after** on its wheel. It gives the wires on clamp 2 a number of their own (`L1-01` before, `L1-02` after). **One number through** goes back.
+- **For the whole strip:** set **Numbering** in its Properties.
 
 A fuse or disconnect terminal has two numbers anyway.
 
@@ -59,13 +59,13 @@ Select a terminal block or its strip:
 The upper list has every strip. Under it are the terminals of the one picked, drawn and spare, in the order they are wired: clamp 1's side at the left (**From**, **Cable**, **Core**, **Wire**, **Size**),
 the terminal in the middle, clamp 2's side at the right. A cable can be on either side: the drawing says. **Columns** adds more, such as **Label**, **Rating** and **Description**.
 
-- **Make a strip before anything is drawn:** **New strip**, then set how many terminals it offers in Properties.
-- **Add a spare:** **Add**. It goes after each terminal picked, or at the end. The numbers after it count up as far as the first gap.
-- **Take terminals off:** **Delete**. Their symbols go from every page; the wires stay with an open end.
+- **Make a strip before anything is drawn:** press **New strip**, then set how many terminals it offers in Properties.
+- **Add a spare:** press **Add**. It goes after each terminal picked, or at the end. The numbers after it count up as far as the first gap.
+- **Take terminals off:** press **Delete**. Their symbols go from every page; the wires stay with an open end.
 - **Change the order:** drag a row onto the terminal whose place it takes, or use **Move up** and **Move down**. Several picked go together.
-- **Join an open line:** **Join it**, under **From** or **To**, where a line from that clamp ends on nothing.
-- **Go to it:** **Its page**, **Its plan**, **On panel**.
-- **Copy a strip:** **Duplicate** makes one with the next tag and the same terminals, all spare.
+- **Join an open line:** press **Join it**, under **From** or **To**, where a line from that clamp ends on nothing.
+- **Go to it:** press **Its page**, **Its plan** or **On panel**.
+- **Copy a strip:** press **Duplicate**. It makes one with the next tag and the same terminals, all spare.
 
 The ribbon has a group for each: **Strip** acts on the strips picked, **Terminal** on the terminals, **Accessory** on the accessories; the arrow by the group's name has the rest. Ctrl+D and Del act on the
 list you clicked last. A grey button says why. Each edit is one step to undo. The same list for a page or Excel is on **Terminals ▸ Terminal list** ([Reports](reports.md#device-list-terminal-list-and-io-list)).
@@ -122,8 +122,8 @@ bars. Numbers both have are counted on, and ECAD says so: `-X02's terminals are 
 End stops, end plates, partitions, strip labels, test plugs, shield clamps and markers, and any other part under a name you type. ECAD adds none until you ask.
 
 - **At the ends:** tick **End stop, start**, **End stop, end** or **End plate** on the strip's row in Terminals ▸ Strips. They stay at the end when you add terminals.
-- **After a terminal:** **Accessory** in Draw ▸ Place or on its wheel, or **Add** in the ribbon's **Accessory** group. A part of your own goes in the field at the foot of that menu.
-- **On every terminal:** **Marker on every position** in the **Accessory** menu.
+- **After a terminal:** press **Accessory** in Draw ▸ Place or on its wheel, or **Add** in the ribbon's **Accessory** group. A part of your own goes in the field at the foot of that menu.
+- **On every terminal:** pick **Marker on every position** in the **Accessory** menu.
 - **Take one off:** pick it in the table and press **Delete**.
 
 One keeps its place when a terminal beside it goes: a partition after 4 is after 3 once 4 is gone. A marker goes with its terminal.
@@ -138,8 +138,8 @@ its rule places**. A company's standard can set the rule for every project.
 
 ### Parts of the strip
 
-- **For one strip:** **Parts (BOM)** in Device properties, a line for each terminal type and accessory. **Qty** is how many each takes: two screws to an end stop is `2`.
-- **For every strip of the project:** **Settings ▸ Terminals and connectors**. A field the strip leaves blank takes the project's; the supplier, supplier part number, description, Qty and Pack size come only with the
+- **For one strip:** use **Parts (BOM)** in Device properties, a line for each terminal type and accessory. **Qty** is how many each takes: two screws to an end stop is `2`.
+- **For every strip of the project:** use **Settings ▸ Terminals and connectors**. A field the strip leaves blank takes the project's; the supplier, supplier part number, description, Qty and Pack size come only with the
   project's own part number.
 - **For one terminal that is another part,** such as a larger one for the incoming supply: pick it in the table and type its part. The BOM counts it by itself. It goes when you change its type.
 
@@ -149,11 +149,11 @@ An accessory with no part number is left off the BOM and counted in Checks.
 
 A jumper bar joins terminals of one strip into one net. It is a part on the strip, not a wire.
 
-- **On the page:** **Jumper bar** in Draw ▸ Place or on a terminal's wheel, click the terminals, and press Enter.
+- **On the page:** press **Jumper bar** in Draw ▸ Place or on a terminal's wheel, click the terminals, and press Enter.
 - **In the table:** pick two or more terminals (Ctrl or Shift) and press **Jumper bar**. It joins exactly those picked.
 - **Extend it:** select its line and type its **Positions** in Device properties: `1-5`, or `7, 9, 11`.
 - **Take it off:** erase its line, or **Remove jumper bar** in the table with its terminals picked.
-- **Hide it on the pages:** **Hide jumper bar** on its line's wheel. It still joins, and is still in the plan and the parts list. **Show jumper bar** in the terminal's menu draws it again.
+- **Hide it on the pages:** press **Hide jumper bar** on its line's wheel. It still joins, and is still in the plan and the parts list. **Show jumper bar** in the terminal's menu draws it again.
 
 It is drawn as a dashed line through the terminals. Where one is drawn elsewhere a short stub points that way. Bars that are not joined have lines of their own beside the terminals, with a dot on each
 terminal they join. It joins the terminals it was made on, whatever their numbers become.

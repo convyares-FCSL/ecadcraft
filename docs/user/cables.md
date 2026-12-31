@@ -60,7 +60,7 @@ Erasing the slash removes only the drawing: the cable stays.
 
 - **Add:** rest on **Add to cable** on the wire's wheel. The list has each cable with its spare cores (`-W05  H07RN-F 5G1.5 · 3 spare`); click one for its next spare core,
   or rest on it to pick the core. A click on the slot itself makes a new cable. For several wires, pick them and press **Add to cable** in Draw ▸ Cable.
-- **Take off:** **Take off cable** on the wire's wheel. The wire stays, and its core is spare again. One that goes on to another page with the cable stays in it until the
+- **Take off:** click **Take off cable** on the wire's wheel. The wire stays, and its core is spare again. One that goes on to another page with the cable stays in it until the
   cable's reference there is deleted.
 
 ### Core labels
@@ -146,9 +146,9 @@ A cable of one wire has no fan, and one with a single wire on a page, or with en
 
 Each core has its line along the wire: `-W05 / BK 1 / 1.5`, the cable's tag, the core's colour and label, and the size. This is part of the project and undoes.
 
-- **For one cable:** **Cable view ▸ As text**, or **As text** in Draw ▸ Cable. A text cable has no slash to right-click: select one of its cores, and press **As a slash** to go back.
-- **For the project:** **Settings ▸ Wires and cables ▸ Cables drawn as**.
-- **Leave out the size:** **Core size in a cable's text** there.
+- **For one cable:** pick **Cable view ▸ As text**, or **As text** in Draw ▸ Cable. A text cable has no slash to right-click: select one of its cores, and press **As a slash** to go back.
+- **For the project:** set it at **Settings ▸ Wires and cables ▸ Cables drawn as**.
+- **Leave out the size:** turn off **Core size in a cable's text** there.
 - **The length** shows once a page, `LEN = 1m`, when it is typed on the cable. Drag it along the cores, or use **Move text**; **Reset** puts it back.
 - **A core over several long legs** has its text on each leg of 60 mm or more. For one text on each line, set **Shortest wire with a cable text of its own**, under **More**, to 1000 mm.
   Drag a text along its leg.

@@ -122,7 +122,7 @@ Type while you hold it to give the distance and the angle. Esc or the right butt
 - **A copied device** takes the next free tag and has the same parts. Its symbols copied together are one new device; a symbol copied by
   itself is a device of its own. One with no location or function takes those of the page it is pasted on; one that has another keeps it, and
   ECAD asks whether to move it.
-- **To keep a symbol where it is:** **Lock** in Draw ▸ Modify, or right-click, **Rotate ▸ Lock in place**. Move, Grab, Align and Array leave it
+- **To keep a symbol where it is:** press **Lock** in Draw ▸ Modify, or right-click, **Rotate ▸ Lock in place**. Move, Grab, Align and Array leave it
   there and say so; it can still be wired and edited. **Unlock** is in the same places.
 
 ## Trim, line up, copy in rows
@@ -166,7 +166,7 @@ In Draw ▸ **Modify**. Each works on wires, symbols and plain lines, and is one
 
 Select a closed line, a rectangle or a circle, or several, and open **Device properties**.
 
-- **Fill:** **Solid**, **Lines** at 45 degrees or **Dots**, with a colour and a spacing. A fill lies under the whole drawing and hides nothing.
+- **Fill:** pick **Solid**, **Lines** at 45 degrees or **Dots**, with a colour and a spacing. A fill lies under the whole drawing and hides nothing.
 - **Bring to front** puts it in front of symbols, wires and texts, so that its fill covers them; **Send to back** puts it behind everything.
   Both work on lines, arcs and texts too.
 
@@ -175,9 +175,9 @@ Prints, the PDF and a DXF show the same; in black and white a solid fill is grey
 
 ## Measure
 
-- **A distance:** **View ▸ Distance** (Q), and click two points. The length, its level part and its upright part show on the page and in the bottom
+- **A distance:** press **View ▸ Distance** (Q), and click two points. The length, its level part and its upright part show on the page and in the bottom
   bar. **Multiple points** adds up several.
-- **An area:** **View ▸ Area** (Shift+Q), click the corners, then Enter. At the first corner **Object** takes a circle or a closed line. **Add area**
+- **An area:** press **View ▸ Area** (Shift+Q), click the corners, then Enter. At the first corner **Object** takes a circle or a closed line. **Add area**
   and **Subtract area** keep a total, such as a plate less its holes.
 
 Nothing is drawn or recorded. On a panel layout every length you measure or type is the true size on the plate, whatever the scale; on other
@@ -185,7 +185,7 @@ pages it is the paper's. The height of a text and the thickness of a line are al
 
 ## The canvas
 
-- **Zoom:** **Fit** (F), − and + in the bottom bar; click the % to type one. Each page keeps its zoom.
+- **Zoom:** press **Fit** (F), − and + in the bottom bar; click the % to type one. Each page keeps its zoom.
 - **Zones:** the frame numbers its columns and letters its rows. References read page, then zone (`2/B5`; [Pages](pages.md) has other
   styles).
 - **Light or dark:** the theme changes the screen only ([Themes](#themes)).
@@ -202,7 +202,7 @@ pages it is the paper's. The height of a text and the thickness of a line are al
 
 - **Pick one:** the theme button in the bottom bar. **Auto** follows the computer.
 - **Switch between light and dark:** the sun or moon at the top right.
-- **Say which are your light and dark ones:** **Settings ▸ Look**. A click on a picture tries a theme; **Light** and **Dark** under it make it yours.
+- **Say which are your light and dark ones:** open **Settings ▸ Look**. A click on a picture tries a theme; **Light** and **Dark** under it make it yours.
   **Use now** picks one of the two, or **As the computer**.
 
 PDFs and prints are always on white. Themes are kept for this computer, not in the project.
@@ -227,7 +227,7 @@ PDFs and prints are always on white. Themes are kept for this computer, not in t
 | Ctrl+=, Ctrl+-, Ctrl+Shift+0 | Make the whole interface larger, smaller, or the system's size |
 | Esc | Close the wheel or a list; clear the selection |
 
-**Change a key:** **Settings ▸ Keys**, then **Change**, **Add** or **Reset**, and press the new key. A key another row has is refused.
+**Change a key:** open **Settings ▸ Keys**, then **Change**, **Add** or **Reset**, and press the new key. A key another row has is refused.
 **Restore this page's defaults** gives all of them back. They are kept for this computer.
 
 Keys of one letter work only while the pointer is over the page or the title bar and no text field is in use (F works anywhere).

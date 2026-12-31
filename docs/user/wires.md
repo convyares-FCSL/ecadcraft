@@ -54,8 +54,8 @@ three wires six. Drawing a wire straight through a symbol does the same. Both pa
 Place a symbol with a free connection point straight across from a free one of another symbol, and the two are wired: a contactor placed under
 a three-pole breaker gets three wires. They are shown dashed before you click.
 
-- **Turn it on or off:** **Join in line** in the bottom bar. It is on to start with.
-- **How far apart:** **Settings ▸ Drawing ▸ Up to**, 80 mm to start with.
+- **Turn it on or off:** click **Join in line** in the bottom bar. It is on to start with.
+- **How far apart:** set it at **Settings ▸ Drawing ▸ Up to**, 80 mm to start with.
 - What is never joined is under [What is cut and what is joined](#what-is-cut-and-what-is-joined).
 
 ### A T
@@ -103,8 +103,8 @@ What is by hand is kept on a wire between two connection points. A line with a f
 ## Join, connect and disconnect
 
 - **Go on from an open end:** start a wire on it. The two are one wire.
-- **Join two open ends:** **Join** in Draw ▸ Wire, and click where they meet. Checks offers **Join** too, on the row **Looks connected**.
-- **Move an end to a connection point:** **Connect** on the wheel of the wire's end, then click the point. **Disconnect** takes an end off.
+- **Join two open ends:** press **Join** in Draw ▸ Wire, and click where they meet. Checks offers **Join** too, on the row **Looks connected**.
+- **Move an end to a connection point:** click **Connect** on the wheel of the wire's end, then click the point. **Disconnect** takes an end off.
 - **Two potentials are never joined:** `That wire carries 0V and this one 24V; joining them would short them.` Nothing is drawn.
 
 Which number is kept when nets are joined or cut is under [Which number stays](#which-number-stays).
@@ -144,11 +144,11 @@ whatever order you drew them in.
 
 ![Four coils hung from a 24V line, with Wire order on: the breaker feeds the first coil, and each coil the next](../images/guides/wires-order.png)
 
-- **See it:** **Wire order** (Draw ▸ Wire) numbers the devices of a net of three or more; `1>3` is the third, wired from the first. The
+- **See it:** press **Wire order** (Draw ▸ Wire). It numbers the devices of a net of three or more; `1>3` is the third, wired from the first. The
   numbers print only while it is on, and never in a release.
 - **Change it in the list:** click a wire, and in **Device properties ▸ Wire order** drag a device up or down by its grip.
 - **Change it at a T:** press **Turn** (Draw ▸ Wire) and click the T. Each click takes the next way.
-- **Put it back:** **Automatic** under the list.
+- **Put it back:** press **Automatic** under the list.
 
 Moving things never changes the order. An order you chose stays: a device that leaves the net is cut out of it, and one that joins is wired as
 the lines have it. The rules are under [How the order is worked out](#how-the-order-is-worked-out).
@@ -177,11 +177,11 @@ valves and the lamp have the signs but no polarity: switch it on for one with a 
 A **potential** (`L1`, `N`, `PE`, `24V`, `0V`) is what a net carries. It gives the wire its number's prefix, type, colour and smallest size. A
 **net** is everything electrically joined; **Show net** on a wire's wheel selects its wires on the page.
 
-- **Give a wire its potential:** **Set potential** on its wheel, or **Potential** in the Wire tool's card. It is the whole net's.
-- **Add one:** **Wiring ▸ Potentials**, **Add potential**, and type its name. What the name says is filled in: `24V` is DC + at 24 V. Change what does
+- **Give a wire its potential:** click **Set potential** on its wheel, or **Potential** in the Wire tool's card. It is the whole net's.
+- **Add one:** in **Wiring ▸ Potentials** press **Add potential**, and type its name. What the name says is filled in: `24V` is DC + at 24 V. Change what does
   not fit.
 - **Change one:** click a cell and type. What is a list opens; each cell is one step to undo. Properties has the same values.
-- **Remove one:** **Remove**. One that wires or lines carry stays until you rename it or change those.
+- **Remove one:** press **Remove**. One that wires or lines carry stays until you rename it or change those.
 
 | Column | What it is |
 | --- | --- |
@@ -299,13 +299,13 @@ standard input](checks/wiring.md#test-pulse-at-a-standard-input).
 
 A wire number is the mark a technician puts on the real wire. The net carries it, so every wire of the net shows it.
 
-- **Number what has none:** **Number wires** (Draw ▸ Home). With wires picked it numbers those; with none, the whole project.
+- **Number what has none:** press **Number wires** (Draw ▸ Home). With wires picked it numbers those; with none, the whole project.
 - **Number as you draw:** turn on **Settings ▸ Wires and cables ▸ Number wires as they are drawn**. A new project has it off.
 - **Type a number:** right-click the wire, **Edit number**, type `24V-50`, Enter. It is then **fixed**: renumbering never changes it.
-- **Fix or free one:** **Fix number** or **Free number** beside it. The number stays as it is.
-- **Number this page only, or everything again:** **This page only** and **Renumber all** in Draw ▸ Number. Renumber all shows a preview first
+- **Fix or free one:** click **Fix number** or **Free number** beside it. The number stays as it is.
+- **Number this page only, or everything again:** press **This page only** or **Renumber all** in Draw ▸ Number. Renumber all shows a preview first
   ([Numbering and renumbering](devices.md#numbering-and-renumbering)).
-- **Take numbers off:** **Take numbers off** in Draw ▸ Number: of the wires picked, the page or the project. It takes fixed ones only when you choose
+- **Take numbers off:** press **Take numbers off** in Draw ▸ Number: of the wires picked, the page or the project. It takes fixed ones only when you choose
   **Fixed ones too**.
 - **A number another net has:** ECAD asks. Enter takes the next free one, **S** swaps the two, and **M** joins the nets with a pair of arrows where that
   makes sense.
@@ -315,9 +315,9 @@ Adding a wire never renumbers another net. A cable core has no wire number unles
 ### Move, copy and line up numbers
 
 - **Move one:** drag it along its wire, or use **Scoot** on its wheel. **Reset** gives it back to the program.
-- **Show it in more places:** **Copy number** (Draw ▸ Number), then click the wire where it helps. Copies are blue; **Reset** on a copy's wheel takes
+- **Show it in more places:** press **Copy number** (Draw ▸ Number), then click the wire where it helps. Copies are blue; **Reset** on a copy's wheel takes
   it away.
-- **Line several up:** **Align** ([Line tags up](styles.md#line-tags-up)).
+- **Line several up:** press **Align** ([Line tags up](styles.md#line-tags-up)).
 
 ### Label form
 
@@ -346,7 +346,7 @@ label ([Publish](publish.md)).
 One picker is used for wires, wire types, potentials and cable cores.
 
 - **A usual colour:** click it.
-- **A mix of up to three:** **Other colour**, then the **First**, **Second** and **Third colour**, then **Use it**.
+- **A mix of up to three:** click **Other colour**, then the **First**, **Second** and **Third colour**, then **Use it**.
 - **A code or a name:** type it in the field at the top (`GN/YE`, `WH/BU/RD`, `red`) and press Enter. Codes are those of IEC 60757.
 
 The first choice in the list, where there is one, leaves the colour to the potential or the cable type.
@@ -368,12 +368,12 @@ a run shares with a wire is drawn so along its whole length; its colour and numb
 
 **Wiring ▸ Wires** lists every wire. Wires are drawn on pages, so none is added here.
 
-- **Find:** **Search** looks in every column, shown or not. **Grouping** beside it: **Potential**, **Page**, **Cable** or **None**.
-- **Choose what it shows:** **Columns** ([Columns](workspace.md#columns)).
-- **Go to a wire on its page:** **Its page**.
-- **Number:** **Number wires** numbers those with none; **Renumber** opens the dialog on the rows picked, or on all.
-- **Delete:** **Delete** takes out the picked wire when it is one line between its two points. A line joined to it is left with a free end.
-- **Hand it over:** **Export** (CSV or Excel), or **Add to project** for a page of the book ([From a list to its page](reports.md#from-a-list-to-its-page)).
+- **Find:** type in **Search**. It looks in every column, shown or not. **Grouping** beside it: **Potential**, **Page**, **Cable** or **None**.
+- **Choose what it shows:** press **Columns** ([Columns](workspace.md#columns)).
+- **Go to a wire on its page:** press **Its page**.
+- **Number them:** press **Number wires** for those with none, or **Renumber**, which opens the dialog on the rows picked, or on all.
+- **Take one out:** press **Delete**. It takes the picked wire, when that is one line between its two points. A line joined to it is left with a free end.
+- **Hand it over:** press **Export** (CSV or Excel), or **Add to project** for a page of the book ([From a list to its page](reports.md#from-a-list-to-its-page)).
 
 **Ferrules** shows the ferrule of the wire's size in its [wire type](styles.md#wire-types), **Rating** what the wire may carry, and
 [Checks](workspace.md#the-checks-column) what was found on it.
@@ -404,9 +404,9 @@ A wire list fills in the wires that are drawn. **Import** on the ribbon of **Wir
 
 **Wiring ▸ Wire types** has the project's [wire types](styles.md#wire-types); under the one picked are its sizes with their figures.
 
-- **A type:** **Add type**, or **Copy** to start from the one picked. **Delete** asks which type takes its place when wires use it. **Panel wire** is
+- **A type:** press **Add type**, or **Copy** to start from the one picked. **Delete** asks which type takes its place when wires use it. **Panel wire** is
   built in and stays.
-- **A size:** **+ Size…** offers the **ISO** series (0.5 to 50 mm²) or the **US** one (22 to 3/0 AWG), and takes any other. **Remove size** takes one out.
+- **A size:** press **+ Size…**. It offers the **ISO** series (0.5 to 50 mm²) or the **US** one (22 to 3/0 AWG), and takes any other. **Remove size** takes one out.
 - **Its figures:** outside diameter, weight, copper, amps and resistance at 20 °C. One that is not known stays blank: what needs it says so.
 - **Its colours:** click one to tick it. **Other colour** has the rest.
 - **Its part number:** with `*` for the colour's code one number does for every colour: `W-1-*` is `W-1-BK` for black. Otherwise type each

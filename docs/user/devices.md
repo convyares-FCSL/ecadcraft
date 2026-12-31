@@ -39,7 +39,7 @@ drag it there. It comes with its tag, parts and location.
 
 - **What it still has to draw:** the mark at the right of any row places the device's next symbol: the coil first, then its contacts, a connector's other half,
   a strip's next terminal, a slot's next channel. Rest on it to read which. A grey one says why there is none.
-- **From the table:** **Place** on the ribbon of **Devices ▸ Devices** does the same for the row picked.
+- **From the table:** pick the row in **Devices ▸ Devices** and press **Place** on the ribbon.
 
 ### Place a contact from the device's own list
 
@@ -63,7 +63,7 @@ A tag is written with two digits: `-K1` and `-K01` are the same, and ECAD writes
   **fixed**: renumbering leaves it alone.
 - **Swap two tags:** type a tag another device has, and press **Swap**.
 - **Make two devices one:** type the other's tag, and press **Make it the same device** ([what happens to the parts](#when-two-devices-become-one)).
-- **Take the next free one instead:** **Use -K0n** beside it.
+- **Take the next free one instead:** press **Use -K0n** beside it.
 
 The drawing shows the function and location with a tag only where they differ from the box or page round it: `=PUMP+CP1-K01`
 ([How a tag shows it](locations.md#how-a-tag-shows-it)).
@@ -197,10 +197,10 @@ first symbol, or places one that has none. A right-click has **Go to**, **Proper
 
 - **Show only some:** the buttons over the table, each with its count: **All**, **Provisional**, **Not on a page yet**, **No part**, **Not in panel**.
 - **Change many at once:** pick the rows and type in one cell ([The lists](workspace.md#the-lists)).
-- **Add, copy, delete:** **Add**, **Duplicate** and **Delete** on the ribbon. **Duplicate** copies the description, parts, ratings, location, function and sub-parts, not the
+- **Add, copy, delete:** press **Add**, **Duplicate** or **Delete** on the ribbon. **Duplicate** copies the description, parts, ratings, location, function and sub-parts, not the
   symbols or wires.
-- **Go to it:** **Its page** and **On panel**.
-- **Put the list in the book:** **Add to project** ([Reports](reports.md#device-list-terminal-list-and-io-list)).
+- **Go to it:** press **Its page** or **On panel**.
+- **Put the list in the book:** press **Add to project** ([Reports](reports.md#device-list-terminal-list-and-io-list)).
 
 Some columns need a word:
 
@@ -236,7 +236,7 @@ A list may have 20,000 rows, 64 columns and 8 MB. Save an old `.xls` as `.xlsx` 
 
 ## Delete
 
-- **The device:** **Delete device** on its wheel, with every symbol on every page, its sub-parts and its place on the panel. The wires stay, with a free end.
+- **The device:** click **Delete device** on its wheel. It goes with every symbol on every page, its sub-parts and its place on the panel. The wires stay, with a free end.
 - **One symbol:** select it and press Del. The device stays, unless it was its last symbol.
 
 Each is one step to undo, and ECAD says what went.
