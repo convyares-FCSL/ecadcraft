@@ -796,6 +796,7 @@ impl App {
         }
         self.refresh_panel();
         self.simulation_goes_on(ui.ctx());
+        self.plc_goes_on_beside(ui.ctx());
         self.follow_edits(ui.ctx());
         self.sync_props();
         self.track_pages();

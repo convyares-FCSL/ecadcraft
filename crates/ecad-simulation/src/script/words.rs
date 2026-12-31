@@ -2,6 +2,8 @@
 
 use std::fmt;
 
+use super::super::model::{Names, Thing};
+use super::super::names::PositionNames;
 use super::super::run::Fault;
 use super::{Action, Check, Expect, Is, Measure, Step};
 use ecad_electrical::checks::Sentence;
@@ -14,6 +16,28 @@ impl Step {
             Step::Wait { ms } => Sentence::new("wait {ms} ms").with("ms", *ms),
             Step::Check(check) => check.sentence(),
         }
+    }
+
+    /// [`Step::sentence`], with the position a selector is turned to by its name in `positions`, those of the thing it is about.
+    pub fn sentence_with(&self, positions: &PositionNames) -> Sentence {
+        if let Step::Do { action: Action::Turn { to }, what } = self
+            && let Some(name) = positions.own(*to)
+        {
+            return Sentence::new("turn {what} to {to}").with("what", what.name.as_str()).with("to", name);
+        }
+        self.sentence()
+    }
+
+    /// What the positions are called that this step turns something to. Empty: the drawing does not say, or it turns nothing.
+    pub fn positions(&self, names: &dyn Names) -> PositionNames {
+        let Step::Do { action: Action::Turn { .. }, what } = self else { return PositionNames::default() };
+        let Ok(Thing::Part(part)) = what.thing(names) else { return PositionNames::default() };
+        names.positions(part).cloned().unwrap_or_default()
+    }
+
+    /// [`Step::sentence`], with a position as the drawing of `names` calls it.
+    pub fn sentence_in(&self, names: &dyn Names) -> Sentence {
+        self.sentence_with(&self.positions(names))
     }
 }
 

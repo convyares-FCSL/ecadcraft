@@ -139,7 +139,7 @@ impl Questions {
         ui.add_space(space::S);
         egui::ScrollArea::vertical().id_salt("ecad.update_3d.list").max_height(list_h).show(ui, |ui| {
             ui.set_width(ui.available_width());
-            for group in [Group::ToAccept, Group::BothSides, Group::GoneFrom3d] {
+            for group in [Group::ToAccept, Group::BothSides, Group::Elsewhere, Group::GoneFrom3d] {
                 self.group(ui, group);
             }
             let left_out = self.plan.left_out.iter().map(left_out_words).collect();
@@ -160,11 +160,12 @@ impl Questions {
         let (title, means) = match group {
             Group::ToAccept => (tr!("panels.update_3d.to_accept"), tr!("panels.update_3d.to_accept_means")),
             Group::BothSides => (tr!("panels.update_3d.both_sides"), tr!("panels.update_3d.both_sides_means")),
+            Group::Elsewhere => (tr!("panels.update_3d.elsewhere"), tr!("panels.update_3d.elsewhere_means")),
             Group::GoneFrom3d => (tr!("panels.update_3d.gone"), tr!("panels.update_3d.gone_means")),
         };
         let words = match group {
             Group::GoneFrom3d => [tr!("library.details.keep"), tr!("panels.update_3d.take_off")],
-            Group::ToAccept | Group::BothSides => [tr!("panels.update_3d.as_ecad"), tr!("panels.update_3d.as_3d")],
+            Group::ToAccept | Group::BothSides | Group::Elsewhere => [tr!("panels.update_3d.as_ecad"), tr!("panels.update_3d.as_3d")],
         };
         text(ui, title, ui_type::BODY_EMPHASIS, s.text);
         text(ui, means, ui_type::SMALL, s.text_2);

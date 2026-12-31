@@ -1,5 +1,5 @@
 //! A list on screen that is a report's rows and nothing more: every row of the project, each column its report can have (those
-//! the ready-made report leaves out are hidden until ticked), read only. Search, sort, group and hide columns are the person's
+//! the ready-made report leaves out are hidden until ticked), read only but for the PLC variables while a PLC is connected. Search, sort, group and hide columns are the person's
 //! own; [`PlainList::chosen`] says them as a page has them.
 //!
 //! What is one list's own is its [`PlainRows`]; whatever shows or exports the list on a tab asks for it as a [`PlainView`].
@@ -11,16 +11,21 @@ use crate::checks::column::Checked as _;
 use ecad_electrical::checks::About;
 use ecad_electrical::checks::marks::{Marks, Row};
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use ecad_electrical::reports::ReportColumn;
-use ecad_electrical::reports::kept::{Listed, ReportModels, RowsOf, rank_of};
+use ecad_electrical::reports::kept::{Listed as ListOf, ReportModels, RowsOf, rank_of};
 use ecad_model::naming::order::Rank;
 use ecad_model::objects::report::{self, ListColumn, SortLine};
 use ecad_model::{ConnectionPointId, DeviceId, Document, PageId, Pt};
+use ecad_widgets::pick::PickList;
+use ecad_widgets::prim::Tone;
 use ecad_widgets::table::export::Grid;
-use ecad_widgets::table::{Cell, Changed, Column, ColumnId, Dir, Holds, Table, TableEvent, TableSource, Width};
+use ecad_widgets::table::{Cell, Changed, Column, ColumnId, ColumnKind, Dir, Editor, Holds, Table, TableEvent, TableSource, Width};
 use eframe::egui;
 
+use crate::plc_link::listed::{Key, Listed};
+use crate::plc_link::offers::{ARROW, OneClick, follow_open};
 use crate::reports::panel::Reports;
 use crate::reports::report::{Names, ReportRows};
 use crate::reports::to_page::{Asked, Aspect, Head, ListPage, OnScreen, Pages, ToPage};
@@ -36,9 +41,19 @@ pub struct PlainSource<C> {
     /// What each row is.
     are: Vec<Row>,
     checks: crate::checks::column::RowChecks,
+    /// Which channel each row is, in the list of them.
+    channels: Vec<Key>,
+    /// The names of the PLC that is connected, while the project can be written.
+    plc: Option<Arc<Listed>>,
+    /// The row whose list of them is open, and what that offers.
+    list: Option<(usize, PickList)>,
 }
 
-impl<C: ListColumn + ReportColumn> crate::checks::column::Checked for PlainSource<C> {
+/// The arrow that opens the list of the names of the PLC, beside the variable. It is there while a PLC is connected.
+const LIST: ColumnId = ColumnId(901);
+const LIST_W: f32 = 42.0;
+
+impl<C: PlainRows> crate::checks::column::Checked for PlainSource<C> {
     crate::checks::column::kept!();
     fn row_of(&self, key: usize) -> Row {
         self.are.get(key).cloned().unwrap_or_default()
@@ -55,7 +70,38 @@ impl<C: ListColumn + ReportColumn> PlainSource<C> {
     }
 }
 
-impl<C: ListColumn + ReportColumn> TableSource for PlainSource<C> {
+impl<C: PlainRows> PlainSource<C> {
+    /// Whether `col` has the variables of channels, while a PLC is connected.
+    fn is_variable(&self, col: ColumnId) -> bool {
+        self.plc.is_some() && C::VARIABLE.is_some() && Self::field(col) == C::VARIABLE
+    }
+
+    fn wrong(&self, key: usize) -> Option<&str> {
+        self.plc.as_ref()?.wrong(*self.channels.get(key)?)
+    }
+
+    /// The variable of a row. `None`: it has none.
+    fn variable(&self, key: usize) -> Option<String> {
+        Some(self.read(key, C::VARIABLE?)?.text.clone()).filter(|name| !name.is_empty())
+    }
+
+    /// Has the variables picked while a PLC is connected, and read while none is.
+    fn offer_variables(&mut self) {
+        let id = C::VARIABLE.and_then(PlainList::<C>::id);
+        let kind = if self.plc.is_some() { ColumnKind::Set(Editor::Pick) } else { ColumnKind::Read };
+        self.cols.retain(|c| c.id != LIST);
+        let Some(at) = self.cols.iter().position(|c| Some(c.id) == id) else { return };
+        let Some(col) = self.cols.get_mut(at) else { return };
+        col.kind = kind;
+        let is_off = col.off;
+        if self.plc.is_some() {
+            let arrow = Column::read(LIST.0, "", Width::Fixed(LIST_W)).unsorted();
+            self.cols.insert(at + 1, if is_off { arrow.off_until_ticked() } else { arrow });
+        }
+    }
+}
+
+impl<C: PlainRows> TableSource for PlainSource<C> {
     type Key = usize;
     fn columns(&self) -> &[Column] {
         &self.cols
@@ -67,11 +113,29 @@ impl<C: ListColumn + ReportColumn> TableSource for PlainSource<C> {
         if col == crate::checks::column::CHECKS {
             return self.checks_cell(key);
         }
+        if col == LIST {
+            // The open list has an arrow of its own.
+            let is_open = self.list.as_ref().is_some_and(|(open, _)| *open == key);
+            return if is_open { Cell::Empty } else { Cell::Buttons(vec![ARROW.to_owned()]) };
+        }
+        if self.is_variable(col) {
+            let name = self.variable(key).unwrap_or_default();
+            return if self.wrong(key).is_some() { Cell::Badge(name, Tone::Warning) } else { Cell::Input(name) };
+        }
         match Self::field(col).and_then(|c| self.read(key, c)) {
             Some(c) if c.not_applicable => Cell::NotApplicable,
             Some(c) => Cell::Text(c.said.as_ref().map_or_else(|| c.text.clone(), crate::text::said)),
             None => Cell::Empty,
         }
+    }
+    fn tip(&self, key: usize, col: ColumnId) -> Option<String> {
+        self.wrong(key).filter(|_| self.is_variable(col)).map(str::to_owned)
+    }
+    fn is_marked_set(&self, _: usize, col: ColumnId) -> bool {
+        self.is_variable(col)
+    }
+    fn picks(&self, key: usize, _: ColumnId) -> PickList {
+        self.list.as_ref().filter(|(open, _)| *open == key).map(|(_, list)| list.clone()).unwrap_or_default()
     }
     fn own_words(&self) -> bool {
         true
@@ -107,6 +171,12 @@ pub trait PlainRows: ListColumn + ReportColumn {
     const TABLE: (&'static str, &'static str);
     /// The columns that name a row: they stay in view.
     const NAMES: &'static [Self];
+    /// The column with the PLC variable of a channel, which is picked here while a PLC is connected.
+    const VARIABLE: Option<Self> = None;
+    /// Which channel each row is, in the list of them.
+    fn channels(_: &RowsOf) -> Vec<Key> {
+        Vec::new()
+    }
     fn words() -> Words;
     /// What each row of the list worked out is.
     fn at(of: &RowsOf) -> Vec<RowAt>;
@@ -162,6 +232,16 @@ pub struct PlainList<C: PlainRows> {
     pub shown: bool,
     /// The row to pick and scroll to once the rows are read.
     wanted: Option<RowAt>,
+    /// The variable that was picked or typed for a channel, and its row.
+    named: Option<Named>,
+}
+
+/// A variable that was picked or typed for the channel of a row.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Named {
+    pub row: usize,
+    pub(crate) channel: Key,
+    pub(crate) variable: String,
 }
 
 impl<C: PlainRows> Default for PlainList<C> {
@@ -171,7 +251,16 @@ impl<C: PlainRows> Default for PlainList<C> {
         table.empty = C::words().empty;
         let ready_made = report::ready_made(C::READY_MADE).and_then(|r| C::choices(&r.lists).cloned());
         Self {
-            source: PlainSource { cols: Vec::new(), fields: Vec::new(), rows: ReportRows::default(), are: Vec::new(), checks: Default::default() },
+            source: PlainSource {
+                cols: Vec::new(),
+                fields: Vec::new(),
+                rows: ReportRows::default(),
+                are: Vec::new(),
+                checks: Default::default(),
+                channels: Vec::new(),
+                plc: None,
+                list: None,
+            },
             table,
             pages: Pages::default(),
             at: Vec::new(),
@@ -181,6 +270,7 @@ impl<C: PlainRows> Default for PlainList<C> {
             seen: None,
             shown: false,
             wanted: None,
+            named: None,
         }
     }
 }
@@ -205,7 +295,7 @@ impl<C: PlainRows> PlainList<C> {
             return;
         }
         let first = self.seen.is_none();
-        let Some(Listed { table, of, .. }) = o.on_screen(doc, C::READY_MADE) else { return };
+        let Some(ListOf { table, of, .. }) = o.on_screen(doc, C::READY_MADE) else { return };
         self.seen = Some(key);
         let names = o.field_names();
         self.source.fields = ecad_electrical::user_fields::offered(names, &[]);
@@ -226,6 +316,9 @@ impl<C: PlainRows> PlainList<C> {
         // Before its page, the last of what is its own.
         let at = self.source.cols.iter().position(|c| c.holds == Holds::Page).unwrap_or(self.source.cols.len());
         self.source.cols.insert(at, crate::checks::column::column());
+        self.source.channels = C::channels(&of);
+        self.source.list = None;
+        self.source.offer_variables();
         self.source.rows.take(table);
         let was = std::mem::replace(&mut self.at, C::at(&of));
         self.source.are = self.at.iter().map(|r| r.is.clone()).collect();
@@ -308,6 +401,12 @@ pub trait PlainView {
     fn head(&self, writable: bool) -> Head;
     /// Bring the marks of its rows up to date; the row whose checks were asked for.
     fn follow_marks(&mut self, doc: &Document, marks: Option<&Marks>) -> Option<crate::checks::column::Asked>;
+    /// Has the names of the PLC that is connected beside the channels, in a list of them.
+    fn follow_plc(&mut self, now: Option<&Arc<Listed>>);
+    /// The variable that was picked or typed since the last call.
+    fn take_named(&mut self) -> Option<Named>;
+    /// Says under the cell why that was not taken.
+    fn refuse_named(&mut self, row: usize, why: String);
     /// Draw the table. Returns where the row opened is drawn (a double-click or Enter).
     fn show(&mut self, ui: &mut egui::Ui) -> Option<(PageId, Pt)>;
 
@@ -372,15 +471,52 @@ impl<C: PlainRows> PlainView for PlainList<C> {
     fn follow_marks(&mut self, doc: &Document, marks: Option<&Marks>) -> Option<crate::checks::column::Asked> {
         crate::checks::column::follow(&mut self.table, &mut self.source, doc, marks)
     }
+    fn follow_plc(&mut self, now: Option<&Arc<Listed>>) {
+        if C::VARIABLE.is_none() || self.source.plc.as_ref().map(Arc::as_ptr) == now.map(Arc::as_ptr) {
+            return;
+        }
+        self.source.plc = now.cloned();
+        self.source.list = None;
+        self.source.offer_variables();
+        self.table.update(&self.source, Changed::All);
+    }
+    fn take_named(&mut self) -> Option<Named> {
+        self.named.take()
+    }
+    fn refuse_named(&mut self, row: usize, why: String) {
+        if let Some(col) = C::VARIABLE.and_then(Self::id) {
+            self.table.refuse(row, col, why);
+        }
+    }
     fn show(&mut self, ui: &mut egui::Ui) -> Option<(PageId, Pt)> {
         let mut go = None;
-        for e in self.table.show(ui, &self.source) {
+        let variable = C::VARIABLE.and_then(Self::id).filter(|_| self.source.plc.is_some());
+        if let Some(col) = variable {
+            let mut open = self.source.list.take();
+            follow_open(&mut self.table, col, &mut open, |key| {
+                let now = self.source.variable(key);
+                Some((self.source.plc.as_ref()?.offers(*self.source.channels.get(key)?, now.as_deref().unwrap_or_default()), now))
+            });
+            self.source.list = open;
+        }
+        let click = OneClick::before(ui, &self.table);
+        let mut events = self.table.show(ui, &self.source);
+        // The names of the PLC open with one click.
+        if let Some(col) = variable
+            && let Some(key) = click.opens(&self.table, &mut events, col, LIST)
+        {
+            self.table.start_edit(&self.source, key, col);
+        }
+        for e in events {
             if self.source.asks_checks(&e) {
                 continue;
             }
             match e {
                 TableEvent::GoTo { key, .. } | TableEvent::Open(key) => go = self.at.get(key).and_then(|r| r.go),
                 TableEvent::Export(what) => crate::workspace::export(ui, what),
+                TableEvent::Commit { key, value, .. } => {
+                    self.named = self.source.channels.get(key).map(|channel| Named { row: key, channel: *channel, variable: value });
+                }
                 _ => {}
             }
         }

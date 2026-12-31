@@ -22,6 +22,7 @@ mod revision_cloud;
 mod shape_fill;
 mod sizes;
 mod slot_terminals;
+mod springs;
 mod step_kinds;
 mod symbol_family;
 mod terminal_sides;

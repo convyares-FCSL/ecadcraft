@@ -11,6 +11,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_model::Word;
 use ecad_model::geometry::units::Current;
+use ecad_model::objects::behaviour::Springs;
 use ecad_model::objects::devices::PoleKind;
 use ecad_simulation::script::Wrong;
 use ecad_simulation::setup::kinds::{Asks, FunctionKind, GivenKind, GivenWay, Of, PointUse, Resets, Takes, Told, WayMoves};
@@ -32,6 +33,7 @@ pub(super) enum Field {
     RatedAmps,
     Curve,
     Positions,
+    Springs,
     Timing,
     Time,
     Resets,
@@ -86,7 +88,7 @@ const OF_DRIVE: [Field; 14] = [
 ];
 
 /// Those of every other kind.
-const ORDER: [Field; 22] = [
+const ORDER: [Field; 23] = [
     Field::Signal,
     Field::Range,
     Field::Points(PointUse::Supply),
@@ -101,6 +103,7 @@ const ORDER: [Field; 22] = [
     Field::Points(PointUse::Points),
     Field::Joins,
     Field::Positions,
+    Field::Springs,
     Field::Timing,
     Field::Time,
     Field::Ways,
@@ -129,6 +132,7 @@ impl Field {
             Field::RatedAmps => Takes::Told(Told::RatedAmps),
             Field::Curve => Takes::Told(Told::Curve),
             Field::Positions => Takes::Told(Told::Positions),
+            Field::Springs => Takes::Told(Told::Springs),
             Field::Timing => Takes::Told(Told::Timing),
             Field::Time => Takes::Told(Told::TimeMs),
             Field::Resets => Takes::Told(Told::Resets),
@@ -295,6 +299,7 @@ impl Draft {
                 | Field::RatedAmps
                 | Field::Curve
                 | Field::Positions
+                | Field::Springs
                 | Field::Timing
                 | Field::Time
                 | Field::Resets
@@ -327,6 +332,10 @@ impl Draft {
             channels: groups(&form.channels),
             joins: groups(&form.joins),
             ways: form.ways.iter().map(way).collect(),
+            springs: form.springs.clone().map(|springs| match springs {
+                Springs::AllStay => Springs::AllStay,
+                Springs::Back(back) => Springs::Back(back.into_iter().filter(|s| s.from.max(s.to) < positions).collect()),
+            }),
             signal: form.signal.clone().filter(|_| is_asked(Field::Signal)),
             speed_percent: form.speed_percent.filter(|_| is_asked(Field::SpeedPercent)),
             ..form.clone()
@@ -402,6 +411,7 @@ impl Draft {
             | Field::RatedAmps
             | Field::Curve
             | Field::Positions
+            | Field::Springs
             | Field::Timing
             | Field::Time
             | Field::Resets
@@ -477,6 +487,7 @@ impl Draft {
                     }
                 }
                 Field::Positions => tr!("simulation.kind.positions_read").to_string(),
+                Field::Springs => tr!("simulation.springs.pick").to_string(),
                 Field::Voltage | Field::Gives | Field::Draws | Field::RatedAmps | Field::Time | Field::Up | Field::Down => {
                     tr!("simulation.kind.above_none").to_string()
                 }

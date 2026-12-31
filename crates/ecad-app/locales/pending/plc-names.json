@@ -1,0 +1,77 @@
+{
+  "en": {
+    "plc.network.cable": "Network cable",
+    "simulation.plc.lists.missing": {
+      "one": "{n} of {of} channels is not in the PLC.",
+      "other": "{n} of {of} channels are not in the PLC."
+    },
+    "simulation.plc.lists.unfit": {
+      "one": "{n} channel has a variable of the wrong type.",
+      "other": "{n} channels have variables of the wrong type."
+    },
+    "simulation.plc.lists.constant": {
+      "one": "{n} channel has a constant as its variable.",
+      "other": "{n} channels have constants as their variables."
+    },
+    "simulation.plc.lists.all_there": {
+      "one": "The variable of the {n} channel that has one is in the PLC.",
+      "other": "The variables of all {n} channels that have one are in the PLC."
+    },
+    "simulation.plc.lists.none_named": "No channel has a PLC variable yet.",
+    "simulation.plc.lists.filled_in": "Filled in: {names}",
+    "simulation.plc.lists.and_more": {
+      "one": "{names} and {n} more",
+      "other": "{names} and {n} more"
+    }
+  },
+  "fr": {
+    "plc.network.cable": "Câble réseau",
+    "simulation.plc.lists.missing": {
+      "one": "{n} voie sur {of} n'est pas dans l'automate.",
+      "other": "{n} voies sur {of} ne sont pas dans l'automate."
+    },
+    "simulation.plc.lists.unfit": {
+      "one": "{n} voie a une variable du mauvais type.",
+      "other": "{n} voies ont une variable du mauvais type."
+    },
+    "simulation.plc.lists.constant": {
+      "one": "{n} voie a une constante pour variable.",
+      "other": "{n} voies ont une constante pour variable."
+    },
+    "simulation.plc.lists.all_there": {
+      "one": "La variable de la voie qui en a une est dans l'automate ({n}).",
+      "other": "Les variables des {n} voies qui en ont une sont dans l'automate."
+    },
+    "simulation.plc.lists.none_named": "Aucune voie n'a encore de variable automate.",
+    "simulation.plc.lists.filled_in": "Remplies : {names}",
+    "simulation.plc.lists.and_more": {
+      "one": "{names} et {n} autre",
+      "other": "{names} et {n} autres"
+    }
+  },
+  "de": {
+    "plc.network.cable": "Netzwerkkabel",
+    "simulation.plc.lists.missing": {
+      "one": "{n} von {of} Kanälen ist nicht in der SPS.",
+      "other": "{n} von {of} Kanälen sind nicht in der SPS."
+    },
+    "simulation.plc.lists.unfit": {
+      "one": "{n} Kanal hat eine Variable vom falschen Typ.",
+      "other": "{n} Kanäle haben Variablen vom falschen Typ."
+    },
+    "simulation.plc.lists.constant": {
+      "one": "{n} Kanal hat eine Konstante als Variable.",
+      "other": "{n} Kanäle haben Konstanten als Variablen."
+    },
+    "simulation.plc.lists.all_there": {
+      "one": "Die Variable des einen Kanals, der eine hat, ist in der SPS ({n}).",
+      "other": "Die Variablen aller {n} Kanäle, die eine haben, sind in der SPS."
+    },
+    "simulation.plc.lists.none_named": "Noch hat kein Kanal eine SPS-Variable.",
+    "simulation.plc.lists.filled_in": "Eingetragen: {names}",
+    "simulation.plc.lists.and_more": {
+      "one": "{names} und {n} weiterer",
+      "other": "{names} und {n} weitere"
+    }
+  }
+}

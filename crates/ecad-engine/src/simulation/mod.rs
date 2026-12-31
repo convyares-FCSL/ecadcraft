@@ -11,7 +11,7 @@
 //!   ([`NotDone::TestRuns`]). When it is over the circuit stands as the test left it.
 //! - Whoever shows it hands it the time that went by ([`Trial::advance`]). It looks at the clock only so as not to take longer over that than
 //!   its slice of a frame, as [`batch`] does: what is not done by then is dropped, so that a circuit with much to work out goes slower than
-//!   real time and never falls behind. Of a test no step is lost by it: its steps go by the time of the circuit.
+//!   real time and never falls behind. It says so then ([`Trial::lags`]). Of a test no step is lost by it: its steps go by the time of the circuit.
 //! - A page is read once, and what moves on it again when it moved: the lines when the volts and amps were worked out again, the symbols
 //!   when time passed. While nothing changed the same [`Picture`] comes back.
 //!
@@ -30,6 +30,7 @@ pub mod drawn;
 pub mod given;
 pub mod graph;
 pub mod in_project;
+mod lag;
 pub mod plc;
 pub mod report;
 pub mod results;
@@ -98,6 +99,8 @@ const SLICE: Duration = Duration::from_millis(10);
 pub const STEP_MS: u32 = 20;
 /// The shortest and the longest step.
 pub const STEPS_MS: std::ops::RangeInclusive<u32> = 1..=MOST_MS;
+/// The steps, in milliseconds, that the circuit on the screen can be worked out in. The first is what every test and every agent has.
+pub const CALCULATED_IN_MS: [u32; 4] = [batch::STEP_MS, 10, 20, 50];
 /// How slow and how fast it can go, as times real time.
 pub const SPEEDS: std::ops::RangeInclusive<f64> = 0.01..=10.0;
 
@@ -171,8 +174,12 @@ pub struct Trial {
     speed: f64,
     /// The milliseconds of a single step, within [`STEPS_MS`].
     pub step_ms: u32,
-    /// Time that went by and was too short for a millisecond of the circuit.
+    /// The step the circuit is worked out in while no test runs, one of [`CALCULATED_IN_MS`].
+    calculated_in_ms: u32,
+    /// Time that went by and was too short for a millisecond of the circuit, or for a step that is a whole one.
     left_ms: f64,
+    /// Whether it keeps up with its speed.
+    lag: lag::Lag,
     pub shows: Shows,
     /// The parts and the analogue outputs a person made a fault in.
     failed: BTreeSet<Thing>,
@@ -216,7 +223,9 @@ impl Trial {
             is_running: true,
             speed: 1.0,
             step_ms: STEP_MS,
+            calculated_in_ms: batch::STEP_MS,
             left_ms: 0.0,
+            lag: lag::Lag::default(),
             shows: Shows::default(),
             failed: BTreeSet::new(),
             faults: Vec::new(),
@@ -250,6 +259,7 @@ impl Trial {
     /// Forgets what was done to the circuit and what was shown of it.
     fn begin_anew(&mut self) {
         self.left_ms = 0.0;
+        self.lag = lag::Lag::default();
         // Another run counts its solutions for itself.
         self.pages.values_mut().for_each(|kept| kept.solved = 0);
         self.failed.clear();
@@ -275,7 +285,24 @@ impl Trial {
     pub fn set_speed(&mut self, speed: f64) {
         if !speed.is_nan() {
             self.speed = speed.clamp(*SPEEDS.start(), *SPEEDS.end());
+            self.lag = lag::Lag::default();
         }
+    }
+
+    /// The step the circuit is worked out in now: a test has the first of [`CALCULATED_IN_MS`] whatever was set.
+    pub fn calculated_in(&self) -> u32 {
+        if self.is_testing() { batch::STEP_MS } else { self.calculated_in_ms }
+    }
+
+    /// Has the circuit worked out in steps of `ms`, from the next one on. One that is none of [`CALCULATED_IN_MS`] is the first of them.
+    pub fn calculate_in(&mut self, ms: u32) {
+        self.calculated_in_ms = if CALCULATED_IN_MS.contains(&ms) { ms } else { batch::STEP_MS };
+    }
+
+    /// How many times real time it goes while that is less than it was set to, because the computer does not keep up. `None`: it does, or the
+    /// circuit stands.
+    pub fn lags(&self) -> Option<f64> {
+        self.lag.goes()
     }
 
     /// Lets `real_ms` go by, at its speed and at most [`MOST_MS`] of the circuit; what is over is dropped, and so is what is not done after
@@ -287,29 +314,46 @@ impl Trial {
     /// [`Trial::advance`] with another `slice` of real time. However short it is, a little of the time passes.
     ///
     /// The time of a test passes in whole steps of a few milliseconds, as in a [`batch::Batch`], and what is too short for one is kept for the
-    /// next call: what comes of it hangs neither on how long the frames are nor on how much of each was done.
+    /// next call: what comes of it hangs neither on how long the frames are nor on how much of each was done. A longer step than the usual
+    /// ([`Trial::calculate_in`]) passes whole too: cut to the length of a frame it would be no lighter.
     pub fn advance_within(&mut self, real_ms: f64, slice: Duration) -> bool {
         let since = Instant::now();
         self.hear_plc();
+        if !self.is_running {
+            self.lag = lag::Lag::default();
+        }
         if !self.is_running || !real_ms.is_finite() || real_ms <= 0.0 {
             return false;
         }
         self.take_from_plc();
-        let due = (self.left_ms + real_ms * self.goes_at()).min(f64::from(MOST_MS));
+        let asked = real_ms * self.goes_at();
+        let due = (self.left_ms + asked).min(f64::from(MOST_MS));
+        let mut dropped = self.left_ms + asked - due;
         let is_testing = self.is_testing();
         // From 0 to `MOST_MS`.
         let whole = due as u32;
-        let ms = if is_testing { whole - whole % batch::STEP_MS } else { whole };
+        let most = self.calculated_in();
+        let ms = if is_testing || most > batch::STEP_MS { whole - whole % most } else { whole };
         self.left_ms = due - f64::from(ms);
         let mut left = ms;
         while left > 0 {
-            let step = left.min(batch::STEP_MS);
+            let step = left.min(most);
             self.pass(step);
             left -= step;
             // The circuit stands as a test left it until the next call.
-            if self.is_testing() != is_testing || since.elapsed() >= slice {
+            if self.is_testing() != is_testing {
                 break;
             }
+            if since.elapsed() >= slice {
+                dropped += f64::from(left);
+                break;
+            }
+        }
+        if asked > 0.0 {
+            self.lag.take(real_ms, asked, dropped);
+        } else {
+            // It stands with the PLC.
+            self.lag = lag::Lag::default();
         }
         if ms > 0 {
             self.passed();
@@ -333,9 +377,9 @@ impl Trial {
         if self.test.is_some() {
             self.advance_test(ms);
         } else {
-            let Trial { run, record, wrongs, .. } = self;
+            let Trial { run, record, wrongs, calculated_in_ms, .. } = self;
             let is_recorded = !record.rows().is_empty();
-            run.advance_with(ms, |now| {
+            run.advance_by(ms, *calculated_in_ms, |now| {
                 if is_recorded {
                     record.take(now);
                 }

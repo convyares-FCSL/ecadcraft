@@ -405,6 +405,7 @@
   "Connect": "commands.actions.connect",
   "Connected": "agent.status.connected",
   "Connected now": "settings.agent.connected_now",
+  "Connection": "inspector.rating.connection",
   "Connection point": "library.builder.connection_point",
   "Connection point (C)": "library.builder.connection_point_c",
   "Connection points": "library.details.connection_points",

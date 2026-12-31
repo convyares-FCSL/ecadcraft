@@ -12,13 +12,14 @@
 use std::collections::BTreeMap;
 
 use ecad_model::geometry::units::Amps;
-use ecad_model::objects::behaviour::Figures;
+use ecad_model::objects::behaviour::{Figures, Springs};
 use ecad_model::objects::devices::Breaker as Rating;
 
 use super::super::super::held::Held;
 use super::super::super::kinds::symbol_name;
 use super::super::super::model::{
-    Drive, DriveSpeed, Hand, Latching, Positions, Probe, Release, Releases, SafetyRelay, SafetyReset, Timer, Transmitter as Made, Wired as By,
+    Drive, DriveSpeed, Hand, Latching, Positions, Probe, Release, Releases, ResetAt, SafetyRelay, SafetyReset, Timer, Transmitter as Made,
+    Wired as By,
 };
 use super::super::super::names::{device_names, device_of};
 use super::super::super::script::Wrong;
@@ -119,11 +120,15 @@ impl<'s> Drawn<'s, '_> {
         if matches!(self.is, DeviceType::PlcSlot(_) | DeviceType::PlcNode(_)) {
             return Err(vec![Wrong::IsSlot(self.name())]);
         }
+        let mut kind = kind.clone();
+        if kind.is == FunctionKind::Selector && kind.springs.is_none() {
+            kind.springs = self.springs();
+        }
         let wrong = kind.wrong();
         if !wrong.is_empty() {
             return Err(wrong);
         }
-        self.made_of(kind, &self.points_called(kind)?, false)
+        self.made_of(&kind, &self.points_called(&kind)?, false)
     }
 
     /// The kind that its symbol says, with what the device and its main part say over it. `None`: none of them says one that the
@@ -131,15 +136,30 @@ impl<'s> Drawn<'s, '_> {
     pub(super) fn stored(&self) -> Option<Result<Joined, Vec<Wrong>>> {
         let says = |s: &Symbol<'s>| s.says.map(|x| x.behaviour);
         let kind = |s: &&Symbol<'s>| says(s).is_some_and(|b| b.main.kind.is_some());
-        // How a built-in switch is worked goes with the contacts of all its blocks.
-        let is_plain = |s: &Symbol<'s>| s.says.is_none_or(|x| x.is_built_in || x.behaviour.main.kind.is_none());
+        // How a built-in switch is worked goes with the contacts of all its blocks. Any other kind that a built-in one says is what it is.
+        let is_plain = |s: &Symbol<'s>| s.says.is_none_or(|x| x.behaviour.main.kind.is_none_or(|is| x.is_built_in && is_by_hand(is)));
         let is_worked = self.symbols.iter().any(|s| s.says.is_some_and(|x| x.by_hand().is_some()));
         let said_plain = self.said.main.kind.is_none_or(|is| is_by_hand(is) && is_worked) && self.said.further.values().all(|f| f.kind.is_none());
         if said_plain && self.symbols.iter().all(is_plain) {
             return None;
         }
         let own = self.symbols.iter().find(kind).or_else(|| self.symbols.iter().find(|s| !self.is_contact(s))).or(self.symbols.first())?;
-        let mut stored = said_over(&says(own).cloned().unwrap_or_default(), &self.said);
+        let mut drawn = says(own).cloned().unwrap_or_default();
+        let mut own_keys = own.keys.clone();
+        // One drawn in two, as a drive with its power here and its control terminals on another page, is both.
+        for more in self.symbols.iter().filter(|s| !std::ptr::eq(*s, own)) {
+            let Some(b) = says(more).filter(|b| b.main.kind.is_some() && b.main.kind == drawn.main.kind) else { continue };
+            for (role, points) in &b.main.points {
+                drawn.main.points.entry(*role).or_insert_with(|| points.clone());
+            }
+            let new = b.main.ways.iter().filter(|w| !drawn.main.ways.contains(w)).cloned().collect::<Vec<_>>();
+            drawn.main.ways.extend(new);
+            drawn.main.figures = drawn.main.figures.over(&b.main.figures);
+            for (key, t) in &more.keys {
+                own_keys.entry(key.clone()).or_insert(*t);
+            }
+        }
+        let mut stored = said_over(&drawn, &self.said);
         self.with_typed(&mut stored.main.figures, own);
         let of = Of::Device(Held::from(""));
         let form = GivenKind::of_stored(&of, &stored, &|key| key.to_string())?;
@@ -147,11 +167,17 @@ impl<'s> Drawn<'s, '_> {
             return None;
         }
         let mut wrong = form.wrong();
-        let at: At = own.keys.iter().map(|(key, t)| (key.to_string(), *t)).collect();
+        let at: At = own_keys.iter().map(|(key, t)| (key.to_string(), *t)).collect();
         for label in form.functions().flat_map(GivenKind::groups).flatten().filter(|label| !at.contains_key(*label)) {
             wrong.push(Wrong::NoPoint { device: self.name(), point: label.clone() });
         }
         Some(if wrong.is_empty() { self.made_of(&form, &at, true) } else { Err(wrong) })
+    }
+
+    /// What the device, its part or its symbol says of how it goes back.
+    fn springs(&self) -> Option<Springs> {
+        let of_symbol = || self.symbols.iter().find_map(|s| s.says?.behaviour.main.figures.springs.clone());
+        self.said.main.figures.springs.clone().or_else(of_symbol)
     }
 
     /// Puts what is typed as the rating of the device over `figures`, and that of its symbol under them.
@@ -268,6 +294,7 @@ impl<'s> Drawn<'s, '_> {
 
     fn given_ways(&self, kind: &GivenKind, at: &At) -> Vec<Way> {
         let mut out = Vec::new();
+        let rests_in = kind.springs.as_ref().map(Springs::rests_in).unwrap_or_default();
         for GivenWay { pole, points, power, moves: said, closed_in } in &kind.ways {
             let end = |i: usize| self.source.at(*at.get(points.get(i)?.trim())?);
             let turns = kind.is == FunctionKind::Selector;
@@ -276,7 +303,7 @@ impl<'s> Drawn<'s, '_> {
             let mut add = |ends: [Option<Point>; 2], closed_at_rest: bool, positions: Positions| {
                 let [Some(a), Some(b)] = ends else { return };
                 let moves = if turns { Moves::InPositions(positions) } else { moves(*said) };
-                let closed_at_rest = if turns { positions.has(0) } else { closed_at_rest || moves == Moves::Never };
+                let closed_at_rest = if turns { positions.has(rests_in) } else { closed_at_rest || moves == Moves::Never };
                 out.push(Way { ends: [a, b], closed_at_rest, moves, power: *power });
             };
             match pole {
@@ -382,7 +409,9 @@ impl<'s> Drawn<'s, '_> {
             FunctionKind::ResidualCurrentDevice => Some(Kind::Breaker(Breaker { rated: None, at_once: None, residual: true, by_hand: true })),
             FunctionKind::Button => Some(Kind::Hand(Hand::SpringsBack)),
             FunctionKind::Switch => Some(Kind::Hand(Hand::Stays)),
-            FunctionKind::Selector => Some(Kind::Hand(Hand::Turns { positions: kind.positions? })),
+            FunctionKind::Selector => {
+                Some(Kind::Hand(Hand::Turns { positions: kind.positions?, springs: kind.springs.clone().unwrap_or(Springs::AllStay) }))
+            }
             FunctionKind::Sensor => Some(Kind::Sensor),
             FunctionKind::SwitchedSensor => Some(Kind::FedSensor(feed(unknown)?)),
             FunctionKind::Transmitter => {
@@ -417,10 +446,14 @@ impl<'s> Drawn<'s, '_> {
             FunctionKind::SafetyRelay => {
                 unknown.extend((is_delayed && kind.time_ms.is_none()).then_some(Unknown::Time));
                 let pair = |labels: &[String]| if labels.is_empty() { Some(None) } else { two(labels).map(Some) };
+                let at = || match kind.role(PointUse::Reset) {
+                    [one] => Some(ResetAt::Fed(self.source.at(*at.get(one.trim())?)?)),
+                    both => two(both).map(ResetAt::Joined),
+                };
                 let reset = match kind.resets() {
                     Resets::ByItself => SafetyReset::ByItself,
-                    Resets::ByHand => SafetyReset::ByHand(two(kind.role(PointUse::Reset))?),
-                    Resets::ByHandLetGo => SafetyReset::ByHandLetGo(two(kind.role(PointUse::Reset))?),
+                    Resets::ByHand => SafetyReset::ByHand(at()?),
+                    Resets::ByHandLetGo => SafetyReset::ByHandLetGo(at()?),
                 };
                 Some(Kind::SafetyRelay(SafetyRelay {
                     feed: feed(unknown)?,

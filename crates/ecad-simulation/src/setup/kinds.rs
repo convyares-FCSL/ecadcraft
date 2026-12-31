@@ -27,7 +27,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use ecad_model::geometry::units::RatedVoltage;
 use ecad_model::naming::words::Word;
 pub use ecad_model::objects::behaviour::{FunctionKind, PointUse, Resets, WayMoves};
-use ecad_model::objects::behaviour::{MOST_POSITIONS, TimerFunction};
+use ecad_model::objects::behaviour::{MOST_POSITIONS, Springs, TimerFunction};
 use ecad_model::objects::devices::{PoleKind, TripCurve};
 use ecad_model::objects::plc::AnalogSignal;
 use ecad_model::objects::signal_range::SignalRange;
@@ -110,6 +110,7 @@ ecad_model::word_enum! {
         RatedAmps,
         Curve,
         Positions,
+        Springs,
         Timing,
         TimeMs,
         Resets,
@@ -165,6 +166,8 @@ pub struct GivenKind {
     pub curve: Option<TripCurve>,
     /// How many positions a switch that turns has.
     pub positions: Option<u32>,
+    /// From which of them it goes back by itself. Left out: as its symbol, its part and the device say.
+    pub springs: Option<Springs>,
     pub timing: Option<TimerFunction>,
     /// The time of a timer, or of the delayed outputs of a safety relay.
     pub time_ms: Option<u32>,
@@ -228,7 +231,7 @@ impl Asks for FunctionKind {
             FunctionKind::Disconnect | FunctionKind::ResidualCurrentDevice | FunctionKind::Button | FunctionKind::Switch | FunctionKind::Sensor => {
                 table(&[], &[WAYS], true)
             }
-            FunctionKind::Selector => table(&[WAYS, T(Told::Positions)], &[], true),
+            FunctionKind::Selector => table(&[WAYS, T(Told::Positions)], &[T(Told::Springs)], true),
             FunctionKind::SwitchedSensor => table(&[P(PointUse::Supply)], &DRAWS, true),
             FunctionKind::Transmitter => table(
                 &[T(Told::Signal)],
@@ -308,6 +311,7 @@ impl Takes {
                 Told::Amps | Told::Watts | Told::RatedAmps => ABOVE_NONE,
                 Told::Curve => "its trip curve",
                 Told::Positions => "how many positions it has",
+                Told::Springs => SPRINGS,
                 Told::Timing => "on_delay, off_delay, pulse or flashing",
                 Told::TimeMs => "its time in milliseconds",
                 Told::Resets => "by_itself, by_hand or by_hand_let_go",
@@ -326,6 +330,7 @@ const WAYS: &str = "its contacts and poles, each with its points";
 const RESET: &str = "the two points of its reset";
 const VOLTAGE: &str = "a voltage as `24 V DC` or `230 V AC`";
 const ABOVE_NONE: &str = "a number above 0";
+const SPRINGS: &str = "all_stay, or the positions it goes back from, each to one it stays in";
 const SIGNAL: &str = "a listed signal, as `4..20 mA`, `0..10 V` or `Pt100`";
 
 /// What `ways` is missing.
@@ -358,6 +363,7 @@ impl GivenKind {
             rated_amps: None,
             curve: None,
             positions: None,
+            springs: None,
             timing: None,
             time_ms: None,
             resets: None,
@@ -399,6 +405,7 @@ impl GivenKind {
                 Told::RatedAmps => self.rated_amps.is_some(),
                 Told::Curve => self.curve.is_some(),
                 Told::Positions => self.positions.is_some(),
+                Told::Springs => self.springs.is_some(),
                 Told::Timing => self.timing.is_some(),
                 Told::TimeMs => self.time_ms.is_some(),
                 Told::Resets => self.resets.is_some(),
@@ -470,6 +477,7 @@ impl GivenKind {
                 (FunctionKind::Drive, PointUse::Input) => (matches!(points.len(), 2 | 3), "two points or three phases"),
                 (FunctionKind::Drive, PointUse::Output) => (points.len() == 3, "three phases, in the order in which its motor turns forward"),
                 (FunctionKind::Drive, PointUse::SafeStop) => (matches!(points.len(), 2 | 4), "two points, or four for two channels"),
+                (FunctionKind::SafetyRelay, PointUse::Reset) => (matches!(points.len(), 1 | 2), "two points, or the one a voltage comes to"),
                 _ => (points.len() == 2, "two points"),
             };
             if !fits {
@@ -485,9 +493,13 @@ impl GivenKind {
         // A point can be of two things, as the return of two coils. One thing does not have it twice, and no two things are the same pair.
         let mut twice: BTreeSet<&str> = BTreeSet::new();
         let mut met: BTreeSet<BTreeSet<&str>> = BTreeSet::new();
+        let stops = self.role(PointUse::SafeStop);
         for group in self.groups() {
             let mut own: BTreeSet<&str> = BTreeSet::new();
-            twice.extend(group.iter().map(|p| p.trim()).filter(|p| !own.insert(p)));
+            // The two channels of a safe stop can have one return.
+            let is_return =
+                |p: &&str| std::ptr::eq(group.as_slice(), stops) && stops.chunks(2).all(|pair| pair.iter().filter(|x| x.trim() == *p).count() == 1);
+            twice.extend(group.iter().map(|p| p.trim()).filter(|p| !own.insert(p) && !is_return(p)));
             if own.len() > 1 && !met.insert(own) {
                 wrong.push(Wrong::TwiceGiven(shown(group)));
             }
@@ -540,6 +552,9 @@ impl GivenKind {
         }
         if self.positions.is_some_and(|n| !(2..=MOST_POSITIONS).contains(&n)) {
             wrong.push(unfit(Told::Positions.word(), "2 to 64", self.positions.unwrap_or_default()));
+        }
+        if let Some(springs) = self.springs.as_ref().filter(|s| s.problem(self.positions.unwrap_or(MOST_POSITIONS)).is_some()) {
+            wrong.push(unfit(Told::Springs.word(), SPRINGS, serde_json::json!(springs)));
         }
         if self.speed_percent.is_some_and(|part| !(part > 0.0 && part <= 100.0)) {
             wrong.push(unfit(Told::SpeedPercent.word(), Takes::Told(Told::SpeedPercent).needs(), self.speed_percent.unwrap_or_default()));

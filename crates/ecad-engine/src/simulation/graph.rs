@@ -5,9 +5,12 @@
 //! - A row is kept by what the project keeps of its thing ([`GraphRow`]), so that the next trial finds it again.
 //! - **A row is thinned, and no pulse is lost** ([`trace`]): of more changes than there is room for, the least and the most stay.
 //! - What is not known is a gap.
+//! - **What is drawn is asked for once** ([`Traces`]): the changes of a row are read again when the lines would look other, and not in every frame.
 //! - A trial that is over leaves what its rows did ([`Recorded`]), to be read, measured and saved as before ([`Graphed`]).
 //!
 //! Excluded: how the panel looks and what the mouse does there.
+
+use std::sync::Arc;
 
 use craft_image_codecs::{ChannelLayout, EncodeOptions, Format, Image, encode};
 use ecad_canvas::doc::color::{Color, Rgb};
@@ -207,6 +210,80 @@ pub fn trace(changes: &[Change], [from_ms, to_ms]: [u64; 2], until_ms: u64, widt
     out
 }
 
+/// The lines a row draws, with the least and the most of them.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Traced {
+    pub range: Option<[f64; 2]>,
+    pub lines: Vec<Vec<[f64; 2]>>,
+}
+
+/// What the lines were made for.
+#[derive(Debug, PartialEq)]
+struct Of {
+    trial: u64,
+    rows: Vec<GraphRow>,
+    time: [u64; 2],
+    width: f64,
+    /// Up to which point across they are drawn.
+    until: u64,
+    /// Which of the rows the record has.
+    has: Vec<bool>,
+}
+
+/// The lines of the rows, kept from frame to frame.
+///
+/// # Semantics
+/// They are made again when the time shown, its width, the rows or the trial are others, or when now is a point further. What becomes of a
+/// row within that point is drawn with the next one, or at once when the time stands still.
+#[derive(Debug, Default)]
+pub struct Traces {
+    of: Option<Of>,
+    made: Vec<Option<Arc<Traced>>>,
+    /// Now, when they were asked for last.
+    now_ms: u64,
+    /// How each row stood when they were made.
+    latest: Vec<Option<Change>>,
+    taken: usize,
+}
+
+impl Traces {
+    /// The lines of `rows` over `time` on `width`, a place for each row: `None` for one the record does not have. `trial` counts the trials.
+    pub fn of(&mut self, t: &dyn Graphed, trial: u64, rows: &[GraphRow], time: [u64; 2], width: f64) -> &[Option<Arc<Traced>>] {
+        let now = t.record().now_ms();
+        let found: Vec<Option<&Row>> = rows.iter().map(|row| t.row_of(row)).collect();
+        let latest: Vec<Option<Change>> = found.iter().map(|row| row.and_then(|r| r.at(now))).collect();
+        let point = point_ms(time[1].saturating_sub(time[0]) as f64, width);
+        let has = found.iter().map(Option::is_some).collect();
+        let of = Of { trial, rows: rows.to_vec(), time, width, until: now.min(time[1]) / point, has };
+        let before = std::mem::replace(&mut self.now_ms, now);
+        let is_same = self.of.as_ref() == Some(&of) && now >= before && (now > before || latest == self.latest);
+        if !is_same {
+            let mut taken = 0;
+            let make = |row: Option<&Row>| {
+                let row = row?;
+                let changes = row.between(time[0], time[1]);
+                taken += changes.len();
+                Some(Arc::new(Traced { range: range(&changes, row.shown), lines: trace(&changes, time, now, width) }))
+            };
+            self.made = found.into_iter().map(make).collect();
+            self.taken += taken;
+            (self.of, self.latest) = (Some(of), latest);
+        }
+        &self.made
+    }
+
+    /// How many changes were read of the record so far.
+    pub fn taken(&self) -> usize {
+        self.taken
+    }
+}
+
+/// The milliseconds of about a point, where `span_ms` are `width` wide: 1, 2, 4 and so on, at most a whole point but for the 1.
+pub fn point_ms(span_ms: f64, width: f64) -> u64 {
+    let whole = (span_ms / width.max(1.0)).max(1.0);
+    1 << (whole.log2() as u32).min(40)
+}
+
 /// What of the graph goes into its picture.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Shot {
@@ -259,6 +336,53 @@ pub fn mark_every(span_ms: u64) -> u64 {
     [1, 2, 5, 10].into_iter().map(|n| n * ten).find(|step| *step >= least).unwrap_or(10 * ten)
 }
 
+const SECOND: u64 = 1000;
+const MINUTE: u64 = 60 * SECOND;
+const HOUR: u64 = 60 * MINUTE;
+/// The distances between two marks of a scale: round as a clock is, and beyond the last twice as much each time.
+const STEPS: [u64; 24] = [
+    1,
+    2,
+    5,
+    10,
+    20,
+    50,
+    100,
+    200,
+    500,
+    SECOND,
+    2 * SECOND,
+    5 * SECOND,
+    10 * SECOND,
+    20 * SECOND,
+    30 * SECOND,
+    MINUTE,
+    2 * MINUTE,
+    5 * MINUTE,
+    10 * MINUTE,
+    20 * MINUTE,
+    30 * MINUTE,
+    HOUR,
+    2 * HOUR,
+    6 * HOUR,
+];
+
+/// The marks of a scale from `from_ms` to `to_ms` that is `width` wide, each with its time in words: at most some ten, and so far apart that
+/// no two of them touch. `wide` says how wide words are, and `gap` is what stays free between two.
+pub fn marks([from_ms, to_ms]: [u64; 2], width: f64, gap: f64, wide: impl Fn(&str) -> f64) -> Vec<(u64, String)> {
+    let span = to_ms.saturating_sub(from_ms).max(1);
+    let further = (1..16).map(|n| (6 * HOUR) << n);
+    for step in STEPS.into_iter().chain(further).filter(|step| *step >= span / 10) {
+        let first = from_ms.div_ceil(step) * step;
+        let all: Vec<(u64, String)> = (first..=to_ms).step_by(usize::try_from(step).unwrap_or(usize::MAX)).map(|ms| (ms, clock(ms, step))).collect();
+        let widest = all.iter().map(|(_, words)| wide(words)).fold(0.0, f64::max);
+        if all.len() < 2 || widest + gap <= step as f64 / span as f64 * width {
+            return all;
+        }
+    }
+    Vec::new()
+}
+
 /// A drawing of a page whose unit is a pixel.
 struct Sheet(Drawing);
 
@@ -296,13 +420,11 @@ impl Shot {
         sheet.text(&self.title, [12.0, high - HEAD / 2.0], LARGE, HAlign::Left, INK);
         let span = self.to_ms.saturating_sub(self.from_ms).max(1);
         let across = |ms: u64| left + ms.saturating_sub(self.from_ms) as f64 / span as f64 * SHOT_LINE;
-        let step = mark_every(span);
-        let mut mark = self.from_ms.div_ceil(step) * step;
-        while mark <= self.to_ms {
+        // No digit is wider than it is high.
+        for (mark, words) in marks([self.from_ms, self.to_ms], SHOT_LINE, SMALL, |words| words.chars().count() as f64 * SMALL) {
             let x = across(mark);
             sheet.line(&[[x, foot], [x, head]], 1.0, FAINT);
-            sheet.text(&seconds(mark, step), [x, foot / 2.0], SMALL, HAlign::Center, QUIET);
-            mark += step;
+            sheet.text(&words, [x, foot / 2.0], SMALL, HAlign::Center, QUIET);
         }
         for (i, r) in self.rows.iter().enumerate() {
             let low = head - row * (i + 1) as f64;
@@ -342,6 +464,19 @@ pub fn seconds(ms: u64, step_ms: u64) -> String {
     format!("{:.digits$} s", ms as f64 / 1000.0)
 }
 
+/// A time as a clock says it, as fine as marks `step_ms` apart need it: `58 s`, `1:30`, `1:02:30`, `1:02:30.5`.
+pub fn clock(ms: u64, step_ms: u64) -> String {
+    if ms < MINUTE {
+        return seconds(ms, step_ms);
+    }
+    let (hours, minutes, whole) = (ms / HOUR, ms % HOUR / MINUTE, ms % MINUTE / SECOND);
+    let long = if hours > 0 { format!("{hours}:{minutes:02}:{whole:02}") } else { format!("{minutes}:{whole:02}") };
+    // Of `58.25 s` what stands after the 58.
+    let part = seconds(ms % SECOND, step_ms);
+    let part = part.trim_end_matches(" s").trim_start_matches('0');
+    format!("{long}{part}")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -370,5 +505,34 @@ mod tests {
     fn the_marks_of_a_scale_are_round() {
         assert_eq!([500, 2_000, 12_000, 60_000].map(mark_every), [50, 200, 2_000, 10_000]);
         assert_eq!([seconds(1_250, 50), seconds(1_200, 200), seconds(12_000, 2_000)], ["1.25 s", "1.2 s", "12 s"]);
+        let times = [(58_000, 2_000), (90_000, 10_000), (3_750_000, 1_000), (3_750_500, 500), (3_600_000, 600_000), (61_007, 1)];
+        assert_eq!(times.map(|(ms, step)| clock(ms, step)), ["58 s", "1:30", "1:02:30", "1:02:30.5", "1:00:00", "1:01.007"]);
+    }
+
+    #[test]
+    fn the_marks_of_every_span_are_there_and_never_touch() {
+        let wide = |words: &str| words.chars().count() as f64 * 7.0;
+        for span in [100, 1_000, 5_000, 12_000, 30_000, 60_000, 300_000, 3_750_000, 36_000_000, 400_000_000] {
+            for from in [0, 57_300, 3_590_123, 359_990_001] {
+                for width in [90.0, 250.0, 700.0, 1_600.0] {
+                    let all = marks([from, from + span], width, 8.0, wide);
+                    let x = |ms: u64| (ms - from) as f64 / span as f64 * width;
+                    for pair in all.windows(2) {
+                        let [(a, left), (b, right)] = pair else { panic!("two") };
+                        assert!(x(*a) + wide(left) / 2.0 + 7.9 <= x(*b) - wide(right) / 2.0, "{span} {from} {width}: {all:?}");
+                    }
+                    assert!(all.len() <= 11 && (all.len() > 2 || width < 700.0), "{span} {from} {width}: {all:?}");
+                }
+            }
+        }
+        let words = |time| marks(time, 1_300.0, 8.0, wide).into_iter().map(|(_, words)| words).collect::<Vec<_>>();
+        assert_eq!(words([0, 12_000]), ["0 s", "2 s", "4 s", "6 s", "8 s", "10 s", "12 s"]);
+        assert_eq!(words([0, 3_750_000]), ["0 s", "10:00", "20:00", "30:00", "40:00", "50:00", "1:00:00"]);
+    }
+
+    #[test]
+    fn a_point_is_never_more_than_one_across() {
+        assert_eq!([(1_000.0, 1_300.0), (12_000.0, 1_300.0), (3_750_000.0, 1_300.0)].map(|(span, width)| point_ms(span, width)), [1, 8, 2_048]);
+        assert_eq!(point_ms(0.0, 0.0), 1);
     }
 }

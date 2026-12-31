@@ -489,6 +489,8 @@ pub struct ShellState {
     pub link_folder: String,
     /// The supply last given for a trial of a circuit, offered for the next project.
     pub simulated_supply: String,
+    /// The step, in milliseconds, that the circuit on the screen is worked out in, on this computer (Settings ▸ Drawing).
+    pub calculated_in_ms: u32,
     /// The Library shows the symbol builder (its tool strip, and the 380 px right
     /// panel). View state, never stored.
     #[serde(skip)]
@@ -558,6 +560,7 @@ impl Default for ShellState {
             copies_folder: String::new(),
             link_folder: String::new(),
             simulated_supply: crate::simulation::FIRST_SUPPLY.to_string(),
+            calculated_in_ms: ecad_engine::simulation::CALCULATED_IN_MS[0],
             builder: false,
             review: false,
             compare: false,

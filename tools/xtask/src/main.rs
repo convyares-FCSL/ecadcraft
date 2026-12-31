@@ -10,7 +10,7 @@
 //!   (class UiKit) uses egui and the drawing style only, and ECAD UI sources do not
 //!   style locally. Core crates other than
 //!   `ecad-store` reach no OS (file system, environment, processes, network, clock). The crate
-//!   rules: `anyhow` only in Programs, xtask and ecad-bench, `tokio` nowhere, `rayon` only where
+//!   rules: `anyhow` only in Programs, xtask and ecad-bench, `tokio` and the OPC UA library only in `ecad-opcua`, `rayon` only where
 //!   the work is. Every workspace member has a README with the standard sections. Each family of
 //!   rules is a module: [`mod@layers`], [`electrical_layers`], [`ui_style`], [`drawn_text`], [`errors`], [`readme`] and the
 //!   `*_guards` modules; this file holds the shared source helpers and the commands.
@@ -1063,13 +1063,17 @@ fn c() -> std::result::Result<Vec<u8>,String> { Ok(vec![]) }
         }
     }
 
-    /// `anyhow` only in Programs, xtask and ecad-bench, `tokio` nowhere,
+    /// `anyhow` only in Programs, xtask and ecad-bench, `tokio` only in ecad-opcua,
     /// `rayon` only in model, file, electrical and engine as a plain dependency.
     #[test]
     fn the_dependency_rules() {
         let dep = |name: &str, kind: Value, target: Value| serde_json::json!({"name": name, "kind": kind, "target": target});
         let opt = |name: &str| serde_json::json!({"name": name, "kind": null, "target": null, "optional": true});
         let none = serde_json::json!({});
+        let opc_ua = |req: &str, features: &[&str], kind: Value| serde_json::json!({"name": "async-opcua", "kind": kind, "target": null, "req": req, "features": features, "uses_default_features": false});
+        let by_feature = serde_json::json!({"opcua": ["dep:ecad-opcua"]});
+        let by_default = serde_json::json!({"opcua": ["dep:ecad-opcua"], "default": ["opcua"]});
+        let by_another = serde_json::json!({"opcua": ["dep:ecad-opcua"], "all": ["opcua"], "default": ["all"]});
         let wasm: Value = "cfg(not(target_arch = \"wasm32\"))".into();
         let rows: &[(&str, Value, &Value, usize, &str)] = &[
             ("ecad-model", dep("anyhow", Value::Null, Value::Null), &none, 1, "anyhow in a library"),
@@ -1083,6 +1087,18 @@ fn c() -> std::result::Result<Vec<u8>,String> { Ok(vec![]) }
             ("ecad-inspector", dep("anyhow", Value::Null, Value::Null), &none, 1, "anyhow in another Dev crate"),
             ("ecad-desktop", dep("tokio", Value::Null, Value::Null), &none, 1, "tokio in a program"),
             ("ecad-store", dep("tokio", "dev".into(), Value::Null), &none, 1, "tokio in tests"),
+            ("ecad-opcua", dep("tokio", Value::Null, Value::Null), &none, 0, "tokio in the way to OPC UA servers"),
+            ("ecad-opcua", opc_ua("=0.20.1", &["client"], Value::Null), &none, 0, "the OPC UA client"),
+            ("ecad-opcua", opc_ua("=0.20.1", &["client", "server"], "dev".into()), &none, 0, "its server in tests"),
+            ("ecad-opcua", opc_ua("=0.20.1", &["client", "server"], Value::Null), &none, 1, "its server in the program"),
+            ("ecad-opcua", opc_ua("^0.20.1", &["client"], Value::Null), &none, 1, "a version that can move"),
+            ("ecad-opcua", opc_ua("=0.21.0", &["client"], Value::Null), &none, 1, "another version"),
+            ("ecad-desktop", opc_ua("=0.20.1", &["client"], Value::Null), &none, 1, "the OPC UA library in a program"),
+            ("ecad-opcua", dep("async-opcua-client", Value::Null, Value::Null), &none, 1, "a part of it by itself"),
+            ("ecad-desktop", opt("ecad-opcua"), &by_feature, 0, "OPC UA by its feature"),
+            ("ecad-desktop", opt("ecad-opcua"), &by_default, 1, "OPC UA by default"),
+            ("ecad-desktop", opt("ecad-opcua"), &by_another, 1, "OPC UA by default, through another feature"),
+            ("ecad-desktop", dep("ecad-opcua", Value::Null, Value::Null), &none, 1, "OPC UA always"),
             ("ecad-model", dep("rayon", Value::Null, Value::Null), &none, 0, "rayon in the model"),
             ("ecad-electrical", dep("rayon", Value::Null, Value::Null), &none, 0, "rayon in the rules"),
             ("ecad-engine", dep("rayon", Value::Null, Value::Null), &none, 0, "rayon in the Engine"),
@@ -1142,14 +1158,16 @@ fn c() -> std::result::Result<Vec<u8>,String> { Ok(vec![]) }
         }
     }
 
-    /// A README starts with `# <crate name>`, has the five sections in order and
+    /// A README starts with `# <crate name>`, has the standard sections in order and
     /// names the crate's layer; headings in code blocks do not count.
     #[test]
-    fn a_readme_has_the_six_headings_and_the_layer() {
-        let sections = "## Purpose\nx\n## Contents\n## Must not depend on\n## Key types\n## How to test\n";
+    fn a_readme_has_the_standard_sections_and_the_layer() {
+        let sections =
+            "## Purpose\nx\n## What it is not\n## How it works together\n## Contents\n## Must not depend on\n## Key types\n## How to test\n";
         let good = format!("# ecad-model\n\nLayer: Core\n\n{sections}");
         let long_title = format!("# ecad-model: the model\nLayer: Core\n{sections}");
         let no_layer = format!("# ecad-model\n{sections}");
+        let (no_limits, no_path) = (good.replace("## What it is not\n", ""), good.replace("## How it works together\n", ""));
         let fenced = format!("# ecad-model\nLayer: Core\n## Purpose\n```sh\n{sections}```\n");
         let kit = format!("# ecad-widgets\nLayer: UI kit\n{sections}");
         let xtask = format!("# ecad-xtask\nLayer: Dev\n{sections}");
@@ -1162,23 +1180,29 @@ fn c() -> std::result::Result<Vec<u8>,String> { Ok(vec![]) }
             (
                 "ecad-model",
                 Class::Core,
-                Some("# ecad-model\nLayer: Core\n## Contents\n## Purpose\n## Must not depend on\n## Key types\n## How to test\n"),
+                Some(
+                    "# ecad-model\nLayer: Core\n## Contents\n## Purpose\n## What it is not\n## How it works together\n## Must not depend on\n## Key types\n## How to test\n",
+                ),
                 false,
                 "sections out of order",
             ),
             (
                 "ecad-model",
                 Class::Core,
-                Some("# ecad-model\nLayer: Core\n## Purpose\n## Contents\n## Must not depend on\n## How to test\n"),
+                Some(
+                    "# ecad-model\nLayer: Core\n## Purpose\n## What it is not\n## How it works together\n## Contents\n## Must not depend on\n## How to test\n",
+                ),
                 false,
                 "a section missing",
             ),
+            ("ecad-model", Class::Core, Some(&no_limits), false, "not what it is not"),
+            ("ecad-model", Class::Core, Some(&no_path), false, "not how it works together"),
             ("ecad-model", Class::Core, Some(&no_layer), false, "no Layer line"),
             (
                 "ecad-model",
                 Class::Core,
                 Some(
-                    "# ecad-model\nLayer: Core\n## Purpose\n### Detail\n## Notes\n## Contents\n## Must not depend on\n## Key types\n## How to test\n",
+                    "# ecad-model\nLayer: Core\n## Purpose\n### Detail\n## What it is not\n## Notes\n## How it works together\n## Contents\n## Must not depend on\n## Key types\n## How to test\n",
                 ),
                 true,
                 "extra headings between",
@@ -1249,7 +1273,7 @@ fn c() -> std::result::Result<Vec<u8>,String> { Ok(vec![]) }
         }
     }
 
-    /// The way to TwinCAT stands alone, and only the desktop program uses it, tests included.
+    /// The way to TwinCAT stands alone, that to OPC UA servers uses the link whose driver it is, and only the desktop program uses them, tests included.
     #[test]
     fn the_system_crate_stands_alone_and_only_the_desktop_program_uses_it() {
         let rows: &[(&str, &str, Value, usize)] = &[
@@ -1261,6 +1285,12 @@ fn c() -> std::result::Result<Vec<u8>,String> { Ok(vec![]) }
             ("ecad-app", "twincat-ads", "dev".into(), 1),
             ("ecad-plc-link", "twincat-ads", Value::Null, 1),
             ("ecad-bench", "twincat-ads", Value::Null, 1),
+            ("ecad-opcua", "ecad-plc-link", Value::Null, 0),
+            ("ecad-opcua", "ecad-model", Value::Null, 1),
+            ("ecad-opcua", "twincat-ads", Value::Null, 1),
+            ("ecad-desktop", "ecad-opcua", Value::Null, 0),
+            ("ecad-app", "ecad-opcua", "dev".into(), 1),
+            ("ecad-mcp", "ecad-opcua", Value::Null, 1),
         ];
         for (krate, dep, kind, n) in rows {
             let manifest = if *krate == "ecad-bench" { "/tools/x/Cargo.toml" } else { "" };

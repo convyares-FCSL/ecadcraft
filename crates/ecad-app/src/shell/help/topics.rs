@@ -83,9 +83,9 @@ impl Topic {
         }
     }
 
-    /// Its pages, in the order listed; the first is the one its card opens.
-    pub(super) fn pages(self) -> impl Iterator<Item = Page> {
-        let guides = GUIDES.iter().enumerate().filter(move |(_, g)| g.topic == self && g.group.is_none());
+    /// Its pages, in the order listed; the first is the one its card opens. The guide about OPC UA only where the program has it.
+    pub(super) fn pages(self, has_opc_ua: bool) -> impl Iterator<Item = Page> {
+        let guides = GUIDES.iter().enumerate().filter(move |(_, g)| g.topic == self && g.group.is_none() && g.is_here(has_opc_ua));
         (self == Topic::Checks).then_some(Page::Checks).into_iter().chain(guides.map(|(i, _)| Page::Guide(i)))
     }
 }
@@ -97,7 +97,7 @@ const CARD_H: f32 = 132.0;
 const ALL_W: f32 = 1200.0;
 
 /// The start page. Returns the page a card opens.
-pub(super) fn show(ui: &mut egui::Ui) -> Option<Page> {
+pub(super) fn show(ui: &mut egui::Ui, has_opc_ua: bool) -> Option<Page> {
     let mut picked = None;
     egui::ScrollArea::vertical().id_salt("ecad.help.start.scroll").auto_shrink([false, false]).show(ui, |ui| {
         ui.add_space(space::L);
@@ -110,8 +110,8 @@ pub(super) fn show(ui: &mut egui::Ui) -> Option<Page> {
         for (i, topic) in Topic::ALL.into_iter().enumerate() {
             let (x, y) = (i as f32 % across, (i as f32 / across).floor());
             let at = all.min + vec2(x * (card.x + space::L), y * (card.y + space::L));
-            if show_card(ui, Rect::from_min_size(at, card), topic) {
-                picked = topic.pages().next();
+            if show_card(ui, Rect::from_min_size(at, card), topic, has_opc_ua) {
+                picked = topic.pages(has_opc_ua).next();
             }
         }
     });
@@ -119,7 +119,7 @@ pub(super) fn show(ui: &mut egui::Ui) -> Option<Page> {
 }
 
 /// One topic: its icon and name, what is in it, and the names of its pages.
-fn show_card(ui: &egui::Ui, rect: Rect, topic: Topic) -> bool {
+fn show_card(ui: &egui::Ui, rect: Rect, topic: Topic, has_opc_ua: bool) -> bool {
     let (s, col) = (ecad_widgets::SHELL, ecad_widgets::color);
     let r = ui.interact(rect, egui::Id::unique(("ecad.help.topic", topic.id())), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
     r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("{}: {}", topic.name(), topic.about())));
@@ -141,7 +141,7 @@ fn show_card(ui: &egui::Ui, rect: Rect, topic: Topic) -> bool {
     let name = p.layout_no_wrap(topic.name().to_string(), bar::font(ui, ui_type::TITLE), col(s.text));
     p.galley(pos2(mark.right() + space::M, inner.top()), name, col(s.text));
     let mut y = inner.top() + ui_type::TITLE.line + space::S;
-    let pages: Vec<String> = topic.pages().map(|page| page.title()).collect();
+    let pages: Vec<String> = topic.pages(has_opc_ua).map(|page| page.title()).collect();
     for (text, style, ink) in [(topic.about().to_string(), ui_type::BODY, s.text_2), (pages.join(" \u{b7} "), ui_type::SMALL, s.text_3)] {
         let g = p.layout(text, bar::font(ui, style), col(ink), inner.width());
         let high = g.size().y;

@@ -170,7 +170,7 @@ fn looking_needs_no_approval_and_writes_nothing() {
     let time = FakeTime::new();
     let mut plc: FakePlc = plc(&time);
     let address = ADDRESS.parse::<Address>().unwrap();
-    let mut reader = plc.look(address).unwrap();
+    let mut reader = plc.look(address.clone()).unwrap();
     assert_eq!(reader.state(), Ok(PlcState::Running));
     let names = reader.names().unwrap();
     let level = names.iter().find(|variable| variable.name == "GVL.level").unwrap();

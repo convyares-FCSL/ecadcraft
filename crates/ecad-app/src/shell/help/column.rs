@@ -37,8 +37,8 @@ fn titled(i: usize, find: &str) -> bool {
 
 /// What is found for `find` (small letters), the nearest first: the guides with it in their title, those with it in their
 /// text, then the checks by their groups.
-fn found(find: &str) -> Vec<Line> {
-    let guides = || (0..GUIDES.len()).filter(|i| GUIDES.get(*i).is_some_and(|g| g.group.is_none()));
+pub(super) fn found(find: &str, has_opc_ua: bool) -> Vec<Line> {
+    let guides = || (0..GUIDES.len()).filter(|i| GUIDES.get(*i).is_some_and(|g| g.group.is_none() && g.is_here(has_opc_ua)));
     let tells = |i: &usize| !titled(*i, find) && holding(Page::Guide(*i).blocks(), find).next().is_some();
     let mut out: Vec<Line> = guides().filter(|i| titled(*i, find)).chain(guides().filter(tells)).map(|i| Line::Page(Page::Guide(i))).collect();
     let said = |k: CheckKind| {
@@ -63,10 +63,10 @@ fn found(find: &str) -> Vec<Line> {
 
 /// The rows beside `page`: the pages of its topic, then its headings, those of the third level only under the section
 /// being read. Beside a check stand the checks of its group.
-fn beside(page: Page, section: Option<usize>) -> Vec<Line> {
+fn beside(page: Page, section: Option<usize>, has_opc_ua: bool) -> Vec<Line> {
     let Some(topic) = page.topic() else { return Vec::new() };
     let mut out = vec![Line::Head(topic.name())];
-    out.extend(topic.pages().map(Line::Page));
+    out.extend(topic.pages(has_opc_ua).map(Line::Page));
     if let Page::Check(kind) = page {
         out.push(Line::Head(crate::text::label(kind.group().label())));
         out.extend(CheckKind::ALL.iter().copied().filter(|k| k.group() == kind.group()).map(|k| Line::Page(Page::Check(k))));
@@ -97,14 +97,16 @@ fn beside(page: Page, section: Option<usize>) -> Vec<Line> {
 
 /// Draw the column. `section`: the heading being read, by its block. `goes`: the page was just opened, so its row is brought
 /// into view. Returns the row clicked.
-pub(super) fn show(ui: &mut egui::Ui, listed: &mut Listed, page: Page, section: Option<usize>, find: &str, goes: bool) -> Option<Line> {
+pub(super) fn show(
+    ui: &mut egui::Ui, listed: &mut Listed, page: Page, section: Option<usize>, find: &str, goes: bool, has_opc_ua: bool,
+) -> Option<Line> {
     let own;
     let lines = if find.is_empty() {
-        own = beside(page, section);
+        own = beside(page, section, has_opc_ua);
         &own
     } else {
         if listed.find != find || listed.language != crate::text::current() {
-            *listed = Listed { find: find.to_string(), language: crate::text::current(), lines: found(find) };
+            *listed = Listed { find: find.to_string(), language: crate::text::current(), lines: found(find, has_opc_ua) };
         }
         &listed.lines
     };
@@ -184,7 +186,7 @@ mod tests {
 
     #[test]
     fn a_search_lists_guides_by_title_then_by_text_then_the_checks() {
-        let found = found("cable");
+        let found = found("cable", false);
         let rank = |l: &Line| match l {
             Line::Page(Page::Guide(i)) if titled(*i, "cable") => 0,
             Line::Page(Page::Guide(_)) => 1,
@@ -198,7 +200,7 @@ mod tests {
     /// Whatever the search lists has the word in its text, its title or its check's name: a click finds something to go to.
     #[test]
     fn what_a_search_lists_holds_the_word() {
-        for line in found("ferrule") {
+        for line in found("ferrule", false) {
             if let Line::Page(page) = line {
                 let there = holding(page.blocks(), "ferrule").next().is_some();
                 assert!(there || matches!(page, Page::Guide(i) if titled(i, "ferrule")) || matches!(page, Page::Check(_)), "{page:?}");
@@ -212,7 +214,7 @@ mod tests {
         let page = Page::Guide(super::super::guide_at("devices"));
         let deep = |section| {
             let third = |l: &Line| matches!(l, Line::Heading(i) if page.blocks()[*i].heading() == Some(3));
-            beside(page, section).iter().filter(|l| third(l)).count()
+            beside(page, section, false).iter().filter(|l| third(l)).count()
         };
         let all: Vec<usize> = (0..page.blocks().len()).filter(|i| page.blocks()[*i].heading() == Some(3)).collect();
         assert_eq!(deep(None), 0);

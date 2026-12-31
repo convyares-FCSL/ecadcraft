@@ -9,7 +9,7 @@ use std::net::{IpAddr, Ipv4Addr, ToSocketAddrs, UdpSocket};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use ecad_app::simulation::plc_link::way::{Runtime, ThisComputer};
+use ecad_app::plc_link::way::{Runtime, ThisComputer};
 use ecad_plc_link::plc::Trouble;
 use twincat_ads::{Fault, TwinCat};
 

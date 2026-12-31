@@ -1,0 +1,50 @@
+{
+  "en": {
+    "simulation.field.springs": "Goes back by itself",
+    "simulation.springs.as_symbol": "As the symbol",
+    "simulation.springs.all_stay": "Every position stays",
+    "simulation.springs.some": "From the positions below",
+    "simulation.springs.from": "From {position}",
+    "simulation.springs.stays": "stays",
+    "simulation.springs.to": "to {position}",
+    "simulation.springs.pick": "Pick a position it goes back from, to one that stays.",
+    "simulation.springs.goes_back": "Let go, it goes back to {back}",
+    "simulation.tip.at_sprung": "At {position}, goes back to {back}",
+    "simulation.tip.turn_and_back": "turn to {position}, and back to {back}",
+    "simulation.tip.turn_and_hold": "turn to {position} and hold",
+    "simulation.tip.let_go_to": "let go, back to {back}",
+    "simulation.needs.all_stay_or_the_positions_it_goes_back_from_each_to_one_it_stays_in": "all_stay, or the positions it goes back from, each to one it stays in"
+  },
+  "fr": {
+    "simulation.field.springs": "Revient de lui-même",
+    "simulation.springs.as_symbol": "Comme le symbole",
+    "simulation.springs.all_stay": "Toutes les positions restent",
+    "simulation.springs.some": "Depuis les positions ci-dessous",
+    "simulation.springs.from": "Depuis {position}",
+    "simulation.springs.stays": "reste",
+    "simulation.springs.to": "vers {position}",
+    "simulation.springs.pick": "Choisissez une position d'où il revient, vers une position qui reste.",
+    "simulation.springs.goes_back": "Relâché, il revient sur {back}",
+    "simulation.tip.at_sprung": "Sur {position}, revient sur {back}",
+    "simulation.tip.turn_and_back": "tourner sur {position}, puis retour sur {back}",
+    "simulation.tip.turn_and_hold": "tourner sur {position} et maintenir",
+    "simulation.tip.let_go_to": "relâcher, retour sur {back}",
+    "simulation.needs.all_stay_or_the_positions_it_goes_back_from_each_to_one_it_stays_in": "all_stay, ou les positions d'où il revient, chacune vers une où il reste"
+  },
+  "de": {
+    "simulation.field.springs": "Geht von selbst zurück",
+    "simulation.springs.as_symbol": "Wie das Symbol",
+    "simulation.springs.all_stay": "Jede Stellung bleibt",
+    "simulation.springs.some": "Aus den Stellungen unten",
+    "simulation.springs.from": "Aus {position}",
+    "simulation.springs.stays": "bleibt",
+    "simulation.springs.to": "nach {position}",
+    "simulation.springs.pick": "Wählen Sie eine Stellung, aus der er zurückgeht, und eine, die bleibt.",
+    "simulation.springs.goes_back": "Losgelassen geht er zurück auf {back}",
+    "simulation.tip.at_sprung": "Auf {position}, geht zurück auf {back}",
+    "simulation.tip.turn_and_back": "auf {position} drehen, dann zurück auf {back}",
+    "simulation.tip.turn_and_hold": "auf {position} drehen und halten",
+    "simulation.tip.let_go_to": "loslassen, zurück auf {back}",
+    "simulation.needs.all_stay_or_the_positions_it_goes_back_from_each_to_one_it_stays_in": "all_stay, oder die Stellungen, aus denen er zurückgeht, jede auf eine, in der er bleibt"
+  }
+}

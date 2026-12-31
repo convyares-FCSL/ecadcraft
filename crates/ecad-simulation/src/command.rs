@@ -149,7 +149,17 @@ pub struct TestOutcome {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub failed: Option<StepResult>,
     /// The steps in order, of a repeated test once for each time.
-    pub steps: Vec<StepResult>,
+    pub steps: Vec<StepRow>,
+}
+
+/// What came of a step, with the number of a position beside its name.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+pub struct StepRow {
+    #[serde(flatten)]
+    pub came: StepResult,
+    /// The position it turns a selector to, as `to` of that step has it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub position: Option<u32>,
 }
 
 /// What came of several tests.
@@ -185,8 +195,12 @@ pub struct TestRow {
 pub struct DeviceRow {
     /// Its name, as a test takes it.
     pub device: String,
-    /// In words: `on`, `off`, `pulled in`, `lit`, `turning forward at 100 %`, `tripped`…
+    /// In words: `on`, `off`, `pulled in`, `lit`, `turning forward at 100 %`, `tripped`… A selector stands `at Hand`, as the
+    /// drawing calls its position, or `in position 2`.
     pub state: String,
+    /// The position a selector stands in, counted from 0 as a step that turns it counts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub position: Option<u32>,
     /// The volts it has between its points, or a supply gives; left out for what only passes a current on.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub volts: Option<f64>,
@@ -231,7 +245,8 @@ pub struct SupposedRow {
     pub what: String,
 }
 
-/// What the drawing leaves open of the way back to a supply.
+/// What the drawing leaves open of the way back to a supply; a name that stands behind two breakers; lines of one phase each with something
+/// between them.
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
 pub struct DoubtRow {
     /// The potential, or the point of a line that has none.
@@ -341,7 +356,8 @@ impl Generic for Simulate {
                 let came = runner.run_to_end();
                 let all_off = all_off(runner.run(), on.names());
                 let failed = came.steps.iter().find(|s| s.ok == Some(false)).cloned();
-                let steps = came.steps;
+                let steps: Vec<StepRow> =
+                    came.steps.into_iter().enumerate().map(|(i, came)| StepRow { came, position: runner.turned_to(i) }).collect();
                 let total = Totals { steps: steps.len(), ..Totals::default() };
                 let outcome = TestOutcome { test: came.test, passed: came.passed, failed, steps };
                 SimulateReply { all_off, outcome: Some(outcome), notices: came.notices, took_ms: came.took_ms, total, ..SimulateReply::default() }
@@ -439,9 +455,11 @@ fn devices(run: &Run, names: &Named) -> Vec<DeviceRow> {
     let row = |(device, part): (String, Part)| {
         let figure = |of| looks::measured(run, Thing::Part(part), of);
         let amps = figure(Measure::Amps);
+        let state = run.state(part)?;
         Some(DeviceRow {
             device,
-            state: run.state(part)?.sentence().english(),
+            state: state.sentence_at(names.positions(part)).english(),
+            position: if let State::At { position } = state { Some(position) } else { None },
             volts: figure(Measure::Volts).map(|(volts, _)| rounded(volts, 10.0)),
             amps: amps.map(|(amps, _)| rounded(amps, 1_000.0)),
             at_least: amps.is_some_and(|(_, complete)| !complete),
@@ -466,9 +484,13 @@ fn all_off(run: &Run, names: &Named) -> Option<String> {
     ))
 }
 
-/// The first breaker that is off on the way to `part`, or what nothing is known of there, when that is why it has no supply.
+/// The first breaker that is off on the way to `part`, or what nothing is known of there, when that is why it has no supply. With its supply, what
+/// is wrong with the test pulses that come to it.
 fn why(run: &Run, names: &Named, part: Part) -> Option<String> {
-    let why = run.why_off(part)?;
+    let Some(why) = run.why_off(part) else {
+        let wrong = run.wrong_pulses(Thing::Part(part)).iter().map(ToString::to_string).collect::<Vec<_>>().join("; ");
+        return (!wrong.is_empty()).then_some(wrong);
+    };
     if let Some(breaker) = run.first_breaker_off(part) {
         let how = if run.state(breaker) == Some(State::Tripped) { "tripped" } else { "is off" };
         return Some(format!("{} {how}, and its supply comes through that", names.name(Thing::Part(breaker))));

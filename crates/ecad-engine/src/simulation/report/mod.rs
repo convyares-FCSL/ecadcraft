@@ -225,7 +225,7 @@ impl Project {
         let all = report.tests.len();
         let mut tests: Vec<Vec<Page>> = Vec::new();
         for (i, of) in report.tests.iter().enumerate() {
-            let mut fill = |known| TestPages::new(Sheets::new(&doc, &input), &doc, (of, report), [i + 1, all], known).fill(&mut places);
+            let mut fill = |known| TestPages::new(Sheets::new(&doc, &input), (&doc, drawn), (of, report), [i + 1, all], known).fill(&mut places);
             let (mut own, ends) = fill((1, Vec::new()));
             if own.count() > 1 {
                 // Again, with what is known now of its pages.

@@ -6,7 +6,7 @@ resolver = "3"
 members = ["crates/*", "apps/*", "tools/*"]
 
 [workspace.package]
-version = "0.3.4"
+version = "0.4.0"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 rust-version = "1.95"
@@ -22,6 +22,8 @@ ecad-simulation = { path = "crates/ecad-simulation" }
 ecad-plc-link = { path = "crates/ecad-plc-link" }
 # The library of TwinCAT, for the desktop program alone.
 twincat-ads = { path = "crates/twincat-ads" }
+# The way to the OPC UA servers of PLCs, for the desktop program alone and only with its feature `opcua`.
+ecad-opcua = { path = "crates/ecad-opcua" }
 # The drawing canvas.
 ecad-canvas = { path = "crates/ecad-canvas" }
 serde = { version = "1", features = ["derive"] }

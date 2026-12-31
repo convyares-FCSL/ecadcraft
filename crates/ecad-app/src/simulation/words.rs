@@ -1,7 +1,9 @@
 //! What a trial says in words, in the language shown.
 
+use ecad_engine::simulation::graph::clock;
 use ecad_engine::simulation::things::{Positions, Reading};
 use ecad_engine::simulation::{NotBegun, NotDone};
+use ecad_simulation::names::PositionNames;
 use ecad_simulation::page::Offer;
 use ecad_simulation::record::{Change, Row, Shown};
 use ecad_simulation::run::{Act, State, Timing};
@@ -42,9 +44,6 @@ pub(crate) fn told(what: &Said, text: &str) -> String {
 /// What an offer does to a thing that takes `takes`, for a menu and for the words under the pointer.
 pub(crate) fn offer(o: &Offer, takes: Option<&Span>) -> String {
     let with_unit = |to: f64| value(&Value { is: Some(to), unit: takes.and_then(|t| t.unit.clone()) });
-    if let Act::Turn { position, .. } = o.act {
-        return tr!("simulation.offer.turn", position = position.to_string());
-    }
     if let Act::Set { to, .. } = o.act {
         return tr!("simulation.offer.set_to", value = with_unit(to));
     }
@@ -55,15 +54,24 @@ pub(crate) fn offer(o: &Offer, takes: Option<&Span>) -> String {
     crate::text::label(&o.to_string()).to_string()
 }
 
-/// What the drawing calls a position, else its number from 1.
+/// A position within a sentence: the drawing's name of it, else `position 2`.
 fn position(of: &Positions, at: u32) -> String {
-    let name = usize::try_from(at).ok().and_then(|at| of.names.get(at)).cloned();
-    name.unwrap_or_else(|| tr!("simulation.tip.position", n = (at + 1).to_string()))
+    let called = of.called(at);
+    if of.names.is_empty() { tr!("simulation.tip.position", n = called) } else { called }
 }
 
-/// Where a selector stands.
+/// Where a selector stands, and where it goes when it is let go.
 pub(crate) fn at_position(of: &Positions) -> String {
-    tr!("simulation.tip.at_position", position = position(of, of.at))
+    let at = position(of, of.at);
+    match of.springs.back_from(of.at) {
+        Some(back) => tr!("simulation.tip.at_sprung", position = at, back = position(of, back)),
+        None => tr!("simulation.tip.at_position", position = at),
+    }
+}
+
+/// That a selector goes back from `at` by itself, and where to. Empty: it stays there.
+pub(crate) fn goes_back(of: &Positions, at: u32) -> String {
+    of.springs.back_from(at).map(|back| tr!("simulation.springs.goes_back", back = position(of, back))).unwrap_or_default()
 }
 
 /// Where an offer turns a selector to. `None`: it does something else.
@@ -72,9 +80,15 @@ pub(crate) fn turned_by(o: &Offer, of: &Positions) -> Option<String> {
         Act::Turn { position, .. } => position,
         // One of two positions is at the other after each press.
         Act::Press(_) => 1 - of.at.min(1),
+        Act::LetGo(_) => return of.springs.back_from(of.at).map(|back| tr!("simulation.tip.let_go_to", back = position(of, back))),
         _ => return None,
     };
-    Some(tr!("simulation.tip.turn_to", position = position(of, to)))
+    let turned = position(of, to);
+    Some(match (of.springs.back_from(to), o.let_go) {
+        (Some(back), Some(_)) => tr!("simulation.tip.turn_and_back", position = turned, back = position(of, back)),
+        (Some(_), None) => tr!("simulation.tip.turn_and_hold", position = turned),
+        (None, _) => tr!("simulation.tip.turn_to", position = turned),
+    })
 }
 
 /// `5.2 bar`, or that there is none.
@@ -104,8 +118,9 @@ pub(crate) fn speed(times: f64) -> String {
 }
 
 /// How a device stands. What turns by its figure alone, which is what a small box has room for: `100 %`, `backward 40 %`.
-pub(crate) fn state(state: State) -> String {
-    let State::Turning { forward, speed } = state else { return said(&state.sentence()) };
+/// `positions`: what those of a selector are called.
+pub(crate) fn state(state: State, positions: &PositionNames) -> String {
+    let State::Turning { forward, speed } = state else { return said(&state.sentence_at(Some(positions))) };
     let percent = format!("{:.0} %", speed * 100.0);
     if forward { percent } else { tr!("simulation.state.backward", speed = percent) }
 }
@@ -156,13 +171,13 @@ pub(crate) fn volts(v: f64) -> String {
 pub(crate) fn reading(r: &Reading) -> String {
     match r {
         Reading::Device { state: State::Off, coil: true, time: None, .. } => tr!("simulation.state.out").into(),
-        Reading::Device { state: s, time: Some(time), .. } => {
-            tr!("simulation.state.time_left", state = state(*s), seconds = left(time))
+        Reading::Device { state: s, time: Some(time), positions, .. } => {
+            tr!("simulation.state.time_left", state = state(*s, positions), seconds = left(time))
         }
-        Reading::Device { state: s, drawn: Some(drawn), .. } if is_on(*s) && drawn.amps > 0.0 && is_known(drawn.amps, drawn.complete) => {
-            format!("{}, {}", state(*s), amps(drawn.amps, drawn.complete))
+        Reading::Device { state: s, drawn: Some(drawn), positions, .. } if is_on(*s) && drawn.amps > 0.0 && is_known(drawn.amps, drawn.complete) => {
+            format!("{}, {}", state(*s, positions), amps(drawn.amps, drawn.complete))
         }
-        Reading::Device { state: s, .. } => state(*s),
+        Reading::Device { state: s, positions, .. } => state(*s, positions),
         Reading::Channel { on, forced } => {
             let bit = if *on { "1" } else { "0" };
             if *forced { tr!("simulation.state.forced", value = bit.to_string()) } else { bit.to_string() }
@@ -177,7 +192,7 @@ pub(crate) fn reading(r: &Reading) -> String {
         }
         Reading::Wire { cut: true, .. } => tr!("simulation.state.cut").into(),
         Reading::Wire { volts: v, amps: a, complete, .. } => figure(*v, *a, *complete),
-        Reading::Mains { there } => state(if *there { State::On } else { State::Off }),
+        Reading::Mains { there } => state(if *there { State::On } else { State::Off }, &PositionNames::NONE),
     }
 }
 
@@ -197,7 +212,7 @@ pub(crate) fn change(of: Option<Change>, row: &Row) -> String {
     let Some(change) = of else { return String::new() };
     let Some(is) = change.is else { return tr!("wires.rating.not_known").into() };
     match row.shown {
-        Shown::OnOff => state(if is > 0.0 { State::On } else { State::Off }),
+        Shown::OnOff => state(if is > 0.0 { State::On } else { State::Off }, &PositionNames::NONE),
         Shown::Figure(Measure::Amps) => amps(is, !change.at_least),
         Shown::Figure(Measure::Volts) => volts(is),
         Shown::Figure(Measure::Speed | Measure::Value) => format!("{} {}", number(is), row.unit).trim_end().to_string(),
@@ -210,7 +225,7 @@ pub(crate) fn not_run(of: &NotRun) -> String {
     of.why.iter().enumerate().map(why).collect::<Vec<_>>().join("; ")
 }
 
-/// `20 ms`, `1.25 s`.
+/// `20 ms`, `1.250 s`, `1:02:30.500`.
 pub(crate) fn time(ms: u64) -> String {
-    if ms < 1000 { format!("{ms} ms") } else { format!("{:.3} s", ms as f64 / 1000.0) }
+    if ms < 1000 { format!("{ms} ms") } else { clock(ms, 1) }
 }

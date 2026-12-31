@@ -52,7 +52,7 @@ fn the_test_of_the_demo_passes_on_the_page_and_leaves_the_project_as_it_was() {
     s.wait(1);
     s.h.get_by_label("Run test").click();
     s.wait(4);
-    s.h.get_by_label("Test at step 6 of 26");
+    assert!(s.h.get_all_by_label("Step 6 of 26").next().is_some());
     assert_eq!(s.state("-K01"), Some(State::PulledIn), "the circuit shown is the test's");
 
     // What a person does meanwhile is refused, and changes nothing.
@@ -164,14 +164,19 @@ fn a_test_follows_the_devices_of_the_drawing() {
     assert!(outcome.passed && outcome.steps.iter().any(|x| x.step.contains("-K77")), "{outcome:?}");
     s.press_ribbon(SimulationRun::Stop);
 
-    // Its symbol on the page; it has a place on the panel too, with nothing of its own drawn there.
-    let symbol = d.representations_of(ecad_model::Subject::Device(button)).find(|(_, r)| !r.items.is_empty()).unwrap().1;
-    let handle = {
+    // Both its symbols, the button and the contact that tells the PLC: with one of them left it is still in the drawing. It has a place on the
+    // panel too, with nothing of its own drawn there.
+    let of = ecad_model::Subject::Device(button);
+    let symbols: Vec<_> = d.representations_of(of).filter(|(_, r)| !r.items.is_empty()).map(|(_, r)| (r.page, r.items[0])).collect();
+    assert_eq!(symbols.len(), 2);
+    for (page, item) in symbols {
+        s.show(page);
         let app = s.h.state_mut();
         let project = app.project().unwrap().clone();
-        project.read(&mut app.cad.session, |p, _| p.pages[&symbol.page].map.item(symbol.items[0])).unwrap().unwrap()
-    };
-    s.run("erase", serde_json::json!({"handles": [handle.hex()]}));
+        let handle = project.read(&mut app.cad.session, |p, _| p.pages[&page].map.item(item)).unwrap().unwrap();
+        s.run("erase", serde_json::json!({"handles": [handle.hex()]}));
+    }
+    s.page("Control");
     s.wait(1);
     let kept = s.kept();
     assert!(kept.contains("-S02"), "the step stays");

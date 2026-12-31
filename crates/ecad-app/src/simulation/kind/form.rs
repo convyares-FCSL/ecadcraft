@@ -3,7 +3,7 @@
 
 use ecad_model::Word;
 use ecad_model::geometry::units::{Current, RatedVoltage, Volts};
-use ecad_model::objects::behaviour::TimerFunction;
+use ecad_model::objects::behaviour::{Spring, Springs, TimerFunction};
 use ecad_model::objects::devices::{PoleKind, TripCurve};
 use ecad_model::objects::plc::AnalogSignal;
 use ecad_model::objects::signal_range::SignalRange;
@@ -141,7 +141,8 @@ fn choice<T: Copy + PartialEq>(
 
 impl Draft {
     /// Draws the fields. Whether something changed.
-    pub(super) fn show(&mut self, ui: &mut egui::Ui, labels: &[String]) -> bool {
+    /// `for_one`: it is for one device, and what it leaves out is as its symbol says.
+    pub(super) fn show(&mut self, ui: &mut egui::Ui, labels: &[String], for_one: bool) -> bool {
         let mut changed = false;
         for field in self.fields.clone() {
             let is_guess = self.guessed.contains(&field);
@@ -158,6 +159,7 @@ impl Draft {
                 Field::SpeedPercent => line(ui, words::field(self.form.is, field), false, |ui| self.number(ui, field, "%")),
                 Field::Speed => self.speed_by(ui),
                 Field::Positions => line(ui, words::field(self.form.is, field), false, |ui| self.number(ui, field, "")),
+                Field::Springs => self.springs(ui, for_one),
                 Field::Curve | Field::Timing | Field::Resets | Field::Signal => self.picks(ui, field),
                 Field::Range => self.range(ui),
             };
@@ -177,6 +179,43 @@ impl Draft {
         let name = words::field(is, Field::Points(role));
         let points = self.form.points.entry(role).or_default();
         line(ui, name, is_guess, |ui| group(ui, points, labels, counts(is, role), name, placeholders(is, role)))
+    }
+
+    /// What a switch that turns does when it is let go: as is said elsewhere, it stays, or it goes back from the positions picked here.
+    fn springs(&mut self, ui: &mut egui::Ui, for_one: bool) -> bool {
+        let name = words::field(self.form.is, Field::Springs);
+        let not_said = if for_one { tr!("simulation.springs.as_symbol") } else { tr!("simulation.kind.not_said") };
+        let options = [not_said, tr!("simulation.springs.all_stay"), tr!("simulation.springs.some")];
+        let mut at = match &self.form.springs {
+            None => 0,
+            Some(Springs::AllStay) => 1,
+            Some(Springs::Back(_)) => 2,
+        };
+        let mut changed = line(ui, name, false, |ui| Select::new(&mut at, &options, name).width(CHOICE_W).show(ui).changed());
+        if changed {
+            self.form.springs = match at {
+                0 => None,
+                1 => Some(Springs::AllStay),
+                _ => Some(Springs::Back(Vec::new())),
+            };
+        }
+        let positions = self.form.positions.unwrap_or_default().min(TICKED);
+        let Some(Springs::Back(back)) = &mut self.form.springs else { return changed };
+        for from in 0..positions {
+            let label = tr!("simulation.springs.from", position = from.to_string());
+            let to: Vec<u32> = (0..positions).filter(|to| *to != from).collect();
+            let words: Vec<String> = to.iter().map(|to| tr!("simulation.springs.to", position = to.to_string())).collect();
+            let options: Vec<&str> = std::iter::once(tr!("simulation.springs.stays")).chain(words.iter().map(String::as_str)).collect();
+            let now = back.iter().find(|s| s.from == from).and_then(|s| to.iter().position(|to| *to == s.to));
+            let mut at = now.map_or(0, |i| i + 1);
+            if line(ui, &label, false, |ui| Select::new(&mut at, &options, &label).width(NUMBER_W).show(ui).changed()) {
+                back.retain(|s| s.from != from);
+                back.extend(at.checked_sub(1).and_then(|i| to.get(i)).map(|to| Spring { from, to: *to }));
+                back.sort_unstable_by_key(|s| s.from);
+                changed = true;
+            }
+        }
+        changed
     }
 
     /// What gives a drive its speed.
@@ -253,6 +292,7 @@ impl Draft {
             | Field::Curve
             | Field::Timing
             | Field::Resets
+            | Field::Springs
             | Field::Signal
             | Field::Range
             | Field::Speed => None,
@@ -306,6 +346,7 @@ impl Draft {
             | Field::Curve
             | Field::Timing
             | Field::Resets
+            | Field::Springs
             | Field::Signal
             | Field::Range
             | Field::Speed => {}
@@ -376,6 +417,7 @@ impl Draft {
             | Field::Draws
             | Field::RatedAmps
             | Field::Positions
+            | Field::Springs
             | Field::Time
             | Field::Range
             | Field::Speed

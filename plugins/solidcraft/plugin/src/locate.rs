@@ -10,6 +10,7 @@
 //! - **auto-locate** gives every device and every fitted plate that has one part, and every component of rails or trunking, the face it stands at
 //!   now (`standing`). What was set by hand is left, and what stands at no face keeps the location it has and is named. So is a component whose
 //!   rails or pieces stand at different faces. What stands on a door that is open is on the outside or the inside of it.
+//! - With a plate that does not lie flat across the design's Front (`front`) nothing is located, and what to do is said.
 //! - It needs the enclosure, the door, when the panel has one in ECADCraft, and the plate. With all of them assigned it runs on the click.
 //!   Else it changes nothing and opens the form of **auto-locate-with**, which asks for those that are missing, assigns them and goes on.
 //!   One left empty there is done without. SolidCraft opens a form for an entry that has fields and none for one that has not, so they are two.
@@ -31,7 +32,7 @@ use crate::location::{self, Location};
 use crate::role::Role;
 
 use crate::sheet::{Sheet, Sheets};
-use crate::{Error, Host, export, pick, rails, record, standing, stood};
+use crate::{Error, Host, export, front, pick, rails, record, standing, stood};
 
 /// The parameter of `location`.
 const TO: &str = "location";
@@ -263,18 +264,24 @@ fn components(host: &mut dyn Host, l: &Links, design: &Design, stands: &Stands, 
 /// Whatever a command refuses.
 fn measure(host: &mut dyn Host, l: &Links, done: String) -> Result<Value, Error> {
     let design = design::read(host, &l.enclosure, &l.locations)?;
+    if let Some(why) = front::misfit(&design.built) {
+        let words = format!("{done}Nothing was located: {why}. Then press Auto locate again.");
+        return Ok(json!({"changed": !done.is_empty(), "message": words}));
+    }
     let sheets = Sheets::of(&design.built);
     // A door that cannot be told how it stands is one that nothing is found on, which is said.
     let open = match export::open_door(host, &design) {
         Err(Error::Unsupported(_)) => None,
         other => other?,
     };
-    let stands = |b: &Block, deciding: &[Side]| open.as_ref().and_then(|open| open.carries(b)).or_else(|| standing::side_of(b, deciding, &sheets));
+    let on_open = |b: &Block| open.as_ref().and_then(|open| open.carries(b));
+    let stands = |b: &Block, deciding: &[Side]| on_open(b).or_else(|| standing::side_of(b, deciding, &sheets));
+    let plate_stands = |b: &Block, deciding: &[Side]| on_open(b).or_else(|| standing::side_of_plate(b, deciding, &sheets));
     let mut document = record::document(host)?;
     let before = document.clone();
     let mut found = Measured::default();
     devices(l, &mut document, &design, &stands, &mut found);
-    plates(l, &mut document, &design, &stands, &mut found);
+    plates(l, &mut document, &design, &plate_stands, &mut found);
     let is_new = document != before;
     if is_new {
         host.run("storage.set", &json!({"document": document}))?;

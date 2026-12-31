@@ -277,7 +277,7 @@ fn with_breakers_off_at_the_start_the_line_and_a_dead_device_say_so() {
     s.wait(1);
     s.press_ribbon(SimulationRun::Run);
     assert_eq!((s.state("-Q03"), s.state("-Q11")), (Some(State::Off), Some(State::Off)));
-    assert!(s.says_so("Every breaker is off."));
+    assert!(s.says_so("Every breaker is off"));
     s.click_with(COIL, PointerButton::Secondary);
     s.wait(1);
     s.h.get_by_label("Why is it off?").click();
@@ -286,7 +286,7 @@ fn with_breakers_off_at_the_start_the_line_and_a_dead_device_say_so() {
     s.h.key_press(Key::Escape);
     s.h.get_all_by_label("All on").last().unwrap().click();
     s.wait(1);
-    assert_eq!((s.state("-Q03"), s.says_so("Every breaker is off.")), (Some(State::On), false));
+    assert_eq!((s.state("-Q03"), s.says_so("Every breaker is off")), (Some(State::On), false));
     s.press_ribbon(SimulationRun::Reset);
     assert_eq!(s.state("-Q03"), Some(State::Off), "as it began");
 }
@@ -318,6 +318,26 @@ fn a_line_that_two_supplies_come_to_is_told_and_settled_by_what_feeds_it() {
     s.press_ribbon(SimulationRun::Run);
     s.wait(1);
     assert!(!s.says_so("24V_B is taken"), "it is settled");
+}
+
+/// Two breakers with no rated current, from L1 onto one name. Both faults stand in Check from the start, the ratings in one row for all, and the
+/// line over the page says none of them.
+#[test]
+fn check_has_a_name_behind_two_breakers_and_those_with_no_rating() {
+    let mut s = Stage::new(Theme::DARK);
+    let page = s.new_page("Twice");
+    for (x, tag) in [(80.0, "Q98"), (130.0, "Q99")] {
+        s.run("place", json!({"symbol": "mcb1", "at": [x, 200.0], "tag": tag}));
+        s.arrow_over(page, "L1", tag, "1", 240.0);
+        s.arrow_under(page, "9L1", tag, "2", 160.0);
+    }
+    s.enter();
+    s.show(page);
+    s.press_ribbon(SimulationRun::Run);
+    s.wait(1);
+    for says in ["One name stands behind two breakers, at -Q98:2, -Q99:2", "so they never trip by themselves: -Q98, -Q99"] {
+        assert_eq!(s.h.query_all_by_label_contains(says).count(), 1, "{says}: in Check, and not over the page");
+    }
 }
 
 /// The demo says itself which side of each breaker is fed and what brings each current back, whatever supply it is tried with.

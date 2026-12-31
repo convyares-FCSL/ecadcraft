@@ -58,7 +58,7 @@ fn built() -> Option<String> {
 }
 
 /// What is installed and what it runs on, each with its name. Nothing of the project or the person is in it.
-fn details(ctx: &egui::Context) -> Vec<(&'static str, String)> {
+fn details(ctx: &egui::Context, has_opc_ua: bool) -> Vec<(&'static str, String)> {
     let code = crate::text::current();
     let language = crate::languages::Language::parse(code).and_then(crate::languages::Language::native_name).unwrap_or(code);
     let mut all = vec![(tr!("publish.version"), title_bar::build_line())];
@@ -67,6 +67,7 @@ fn details(ctx: &egui::Context) -> Vec<(&'static str, String)> {
     all.extend((!system.is_empty()).then(|| (tr!("shell.home.system"), system)));
     all.push((tr!("shell.home.screen"), report_problem::screen(ctx)));
     all.push((tr!("settings.appearance.language"), language.to_string()));
+    all.extend(has_opc_ua.then(|| (tr!("settings.style_catalogues.badge_built_in"), tr!("shell.home.built_in_opcua").to_string())));
     all
 }
 
@@ -82,7 +83,7 @@ pub(super) fn view(t: &mut App, ui: &mut egui::Ui) {
     words(ui, "ECAD", ui_type::DISPLAY, s.text);
     words(ui, tr!("shell.home.about_what"), ui_type::BODY, s.text_2);
     ui.add_space(space::L);
-    let details = details(ui.ctx());
+    let details = details(ui.ctx(), t.has_opc_ua());
     for (name, value) in &details {
         control::row(ui, name, |ui| words(ui, value, ui_type::BODY, s.text));
     }

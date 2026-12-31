@@ -180,6 +180,12 @@ impl Tongue for Shown {
     }
 }
 
+/// `words` with a capital first letter, to stand at the head of a line.
+pub(crate) fn capital(words: &str) -> String {
+    let mut letters = words.chars();
+    letters.next().map_or_else(String::new, |first| first.to_uppercase().chain(letters).collect())
+}
+
 /// `sentence` in the language shown: the `checks.which.*` message whose English is its template, each placeholder
 /// filled with its value (a word translated); a sentence with no message of its own reads in English. A row that only
 /// names its subject reads as the name in every language.

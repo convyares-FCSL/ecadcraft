@@ -361,6 +361,7 @@ words, with no brief, design, lane, finding or section numbers and no history (`
 | How the code is built, tested and extended | `docs/developer/` (architecture, commands, features, components, testing, build, guards, debugger) |
 | What an agent or script needs | `docs/agents/` (MCP, the control channel, the command reference) |
 | Look-up tables: words, tokens, the file format | `docs/reference/` |
+| What a crate is, what it is not and how it works together, for a person or an agent who has not read its code | The crate's `README.md`; the way in is `crates/README.md` |
 | Why it is so: binding decisions and the reasoning still true | `docs/design/decisions.md` (by topic), `docs/design/layout.md`, `docs/design/<topic>.md` |
 | What is planned or put off | `docs/roadmap.md` (its "Deferred" section) |
 | An open brief and its design spec | `docs/briefs/<NNN>-<name>.md` and `<NNN>-<name>-design.md`, until the work is done; it gets the next free number when it is first written ([list](docs/briefs/README.md)) |

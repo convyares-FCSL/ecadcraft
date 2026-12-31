@@ -141,7 +141,7 @@ setstyle {"catalogue": "page", "id": "panel", "fields": {"scale": "1:5"}}
 - `place {"symbol":"no","at":[40,0],"device":"-K01"}` adds a contact to a device.
 - `place {"device":"-K05","at":[40,0]}`, with no symbol, draws what the device has still to draw, and names the choices when there are several.
   `"pin":"21/22"` draws that contact, `"pin":"4"` that terminal of a strip.
-- `"rotation"` (degrees, any angle) and `"mirror"` turn it.
+- `"rotation"` (degrees, any angle) and `"mirror"` turn it. `"rotation":180,"mirror":true` turns an emergency stop over, to stand on its safety relay.
 - `"join_in_line"`, a distance in mm, wires it to what stands in line; without it `place` joins nothing.
 - The answer has `placed` (`symbol`, `continuation`, `level`, `channel`, `half`, `project_symbol` or `definition`), the device, its tag and its
   connection points in the symbol's order. `cut` has the wires it cut and `not_cut` why it cut none; `joined_in_line` the wires it made.
@@ -385,6 +385,78 @@ renumber {"kind": "terminal_blocks", "preview": true}
 - `newpage` with `"style": "table"` makes the terminal plan; without `strip` it has every strip.
 - `stripplan` only reads. Each of its rows has a `kind`, `terminal_block` or `accessory`.
 
+## PLC
+
+A slot is named by its tag (`-N01S04`) or its ID, a node by its tag (`-N01`).
+
+**Nodes and slots**
+
+- `plcadd {"plc_type": "CPU"}` starts a node. `plcadd {"plc_type": "DQ", "node": "-N01", "slot_number": 2, "channels": 8}` adds a slot to one;
+  `channels` is also how many of each kind, `"4 DI, 2 DQ, 2 AI"` with the type `MIXED`. A type of your own is `"custom: Weighing"`. `signal` is what its
+  channels carry: `plcadd {"plc_type": "AI", "signal": "Thermocouple K", "channels": 8}` is drawn with `chtc` cells.
+- `plcslot {"slot": "<id>", "node": "-N01", "slot_number": 5}` moves a slot, and `plctype {"slot": "<id>", "plc_type": "dq"}` (`"safety logic"`) changes
+  its type.
+- `setprop {"device": "-N01S04", "key": "plc.channels", "value": "8"}` sets how many channels it has, or how many of each kind.
+- `setprop {"device": "-N02", "key": "plc.cpu", "value": "-N01"}` says which CPU a node belongs to; `none` leaves it blank.
+- `setprop {"device": "-N01S04", "key": "plc.safety_rated", "value": "yes"}`.
+- `networkconnection {"device": "-N01S00", "network": "profinet", "address": "192.168.0.10", "ports": ["X1 P1", "X1 P2"]}`, and
+  `networkcable {"from": {"device": "-N01S00", "port": "X1 P2"}, "to": {"device": "-T01", "port": "X1 P1"}, "length": 15}`.
+
+**Channels**
+
+- `plcchannel {"slot": "-N01S01", "channel": 3, "text": "Pump 1 run", "plc_variable": "Pump_1_run", "safe": "off"}`; `"channels": [4, 5, 6]` for several.
+  It takes `kind` and `signal` (`"kind": "AI", "signal": "Pt100"`), `range` (`"0..10 bar"`) or `min`, `max` and `unit` apart (a unit of your own is
+  `custom: pulses`, null clears it), `safety` (`safety`, `standard` or `slot`), `not_used` and `pins`.
+- `setprop {"device": "-N01S04", "key": "plc.signal", "value": "0..10 V"}` sets every channel of a slot at once, where they are all of one kind.
+- `setprop {"device": "-N01S01", "key": "plc.groups", "value": "by_place"}` (`separate`) is **Channel addresses**, and
+  `setprop {"device": "-N01S01", "key": "plc.pins", "value": "channel"}` the pin layout of one slot.
+- `plcmakevariables {"slot": "<id>"}`.
+
+**Drawing them**
+
+- `plcplace {"slot": "-N01S01", "at": [40, 200]}`, with `"from": 0, "to": 15` for some of its channels and `"terminals": "bottom"`.
+- `plcchannels {"slot": "-N01S01", "from": [x0, y], "to": [x1, y]}` puts the next channels on the wires crossed, on the point named with `point`; a new
+  slot takes `plc_type` and `signal`. `plcchannels {"slot": "-N01S01", "rest": true, "pitch": 50}` draws those left, `pitch` at least a cell's width.
+- `place {"symbol": "chtc", "at": [40, 95], "channels": 8}` makes a slot by its first cell, with that many channels.
+- `plcoverview {"node": "-N01", "at": [30, 260]}` draws a node's overview, and `plcflip {"slot": "-N01S01"}` turns a slot over.
+- `plcpage {"slot": "-N01S01", "with": ["-N01S02", "-N01S04"], "folder": "<id>"}` makes the pages of slots; with a node's tag, of its slots.
+- `newpage {"generated": "network"}`, `newpage {"generated": "iotest"}` and `newpage {"generated": "iolist"}` make those pages.
+- `showtext {"kind": "channel_number", "show": "no", "device": "<slot id>"}` hides the channel numbers.
+
+**Terminals**
+
+- `plcterminals {"slot": "-N01S04", "rows": "1;signal;0\n2;supply out;0", "for_part": true}`. `rows` null takes them away, and the slot alone answers
+  what they are and which are not drawn.
+- `plcterminals {"slot": "-N01S04", "draw": ["9"], "at": [200, 180]}` draws terminals; an empty `draw` takes every one that is left.
+  `place {"symbol": "chterm", "at": [200, 180], "device": "-N01S04", "pin": "9"}` draws one. With no slot named it asks for one while a slot has terminals
+  left to draw; when none has, it starts a new slot, as a channel symbol does.
+
+**Addresses**
+
+- `plcaddress {"node": "-N01", "style": "iec"}`; `plcaddress {"slot": "-N01S04", "style": "slot"}` for one slot (null follows the node's again).
+- `plcaddress {"node": "-N01", "input_start": 4, "dry_run": true}` says what would change (`slots`, `typed`, `twice`) and writes nothing. `output_start`
+  is the other start, and with `slot` both are the slot's. `"fix": true` keeps a node's addresses where they are, and `clear_typed` takes the typed ones off.
+
+**Values of a node or a slot of its own**
+
+`setprop` on the device, under the keys the project's defaults have: `plc.slots` (`{"device": "-N01", "key": "plc.slots", "value": "12"}`),
+`plc.slot.first`, `plc.address.start.input` and `plc.address.start.output` on a node; `plc.addr.start.input`, `plc.addr.start.output`,
+`plc.channel.first`, `plc.pins`, `plc.address.analog.bytes` (channels that are not IO-Link ports) and `plc.address.iol.bytes` (an IO-Link master) on a
+slot. An empty value goes back to the project's. `setdefault` at object level refuses them and names `setprop`.
+
+The project's own, with `setdefault`: `plc.slot.first.show` (`no`: the first slot is printed as its node), `plc.slot.tag` (`own`), `plc.points.outputs`
+and `plc.points.inputs` (`top`, `bottom`), `plc.test.spares` (`no`) and a colour for each type (`plc.di.colour`, `blue`).
+
+**Lists and files**
+
+- `plcnodes {}` lists the nodes. Each entry of a node's `slots` says what it is in `entry`: `free` (an empty slot), `slot` (a slot in its place) or
+  `outside` (a slot of the node outside its slots), and `checks` counts the slot's open rows in Checks. `iolist {"state": "spare"}` lists channels.
+- `plcexport {"cpu": "-N01", "path": "C:/tmp/tags.csv"}` says where the table went in `to`: `file` (with `path`) or `text` (without it, the table is in
+  `text`). `plcimport {"path": "C:/tmp/tags.csv", "dry_run": true}` also takes `text` instead of `path`, and `what` (`both`, `plc_variables` or
+  `descriptions`). `cpu` is the CPU's node, or any other node of it.
+- `importlist {"path": "C:/lists/io.xlsx", "kind": "io", "dry_run": true}` reads an I/O list.
+- `plcnodes`, `iolist`, `plcexport`, and `plcaddress` and `plcimport` with `dry_run`, only read.
+
 ## References
 
 ```
@@ -539,6 +611,19 @@ starts drawing by clicks.
   `devices`, `items` or `"enclosure":true` make it theirs alone; then `"place":{"by_hand":{"x":12,"y":20}}` puts the label that far, on paper, from
   the middle of its thing, and `"place":"auto"` lets it go.
 - `panelautoplace {"page":"<id>","labels":"both"}` (`tags`, `bom-refs`).
+
+## Panel layout in 3D
+
+- `panelexport {"location":"+CP1","path":"C:/Panels/Line 3 +CP1.panel.json"}` writes enclosure `+CP1` to the file and records nothing. Exporting again
+  with nothing changed writes the same bytes, with the same `fingerprint`. An agent with no files passes its `exchange` to the plugin's `import-text`; to
+  export the panel back, it has to be imported from a file in the folder.
+- `panelfrom3dinfo {"location":"+CP1"}` says what an update would do and what it would ask (`+CP1: 0 changes, 14 new pictures, 0 questions`), and
+  changes nothing.
+- `panelfrom3d {"location":"+CP1"}` updates the panel, in one undo step. When something needs an answer it changes nothing and returns the questions.
+  Answer with the `drawing` and each `question` as they came: `ecad` keeps ECAD's value and `in3d` takes 3D's:
+  `panelfrom3d {"location":"+CP1","drawing":"<as returned>","answers":[{"question":{"of":{"device":"<id>"},"what":"size"},"answer":"in3d"}]}`.
+- `paneldetach {"location":"+CP1"}` leaves the panel as it is and refuses updates; `panelfollow {"location":"+CP1"}` takes them again.
+- `pageprops {"page":"<id>","device_detail":"off"}` (`on`, `automatic`).
 
 ## Power and heat
 
@@ -758,6 +843,12 @@ The columns of each:
 - `fieldrule {"field": "part.supplier_part_no", "required": "yes", "name": "Article No"}` is the project's; `"level": "standard"` the company's.
   `"required": "inherit"` or `"name": ""` takes the level below's, and `"reset": true` removes the level's rule.
 - `fieldrules {}` lists every field and which level said so. `applyfielddefaults {}` removes every rule of the project, `requirenofields {}` requires none.
+
+## Simulation
+
+- `simulate` runs a test without the window: its text is that of the **JSON** tab ([Its devices, its text and its file](simulation.md#its-devices-its-text-and-its-file)).
+  What it takes is in the [command reference](../agents/commands.md).
+- A test can say what comes in, and the page is then fed with that: `"setup": { "supply": "230 V 1~ 50 Hz" }`.
 
 ## Library
 

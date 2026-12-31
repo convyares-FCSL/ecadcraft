@@ -192,6 +192,28 @@ fn the_demo_as_drawn_is_told_device_by_device() {
     assert!(c.log() == before && c.doc() == doc, "nothing is stored");
 }
 
+/// A position is called as in the description of its selector, with its number beside that, and by its number alone where that names none.
+#[test]
+fn a_position_is_told_by_its_name_and_its_number() {
+    let (_folder, mut c) = on_the_demo();
+    c.exec("newpage", json!({"title": "Selectors"}));
+    for (at, tag) in [(100.0, "S97"), (200.0, "S98")] {
+        c.exec("place", json!({"symbol": "sel3", "at": [at, 170.0], "tag": tag}));
+    }
+    c.exec("setprop", json!({"device": "-S97", "key": "description", "value": "Down / Stop / Up"}));
+    let turned = json!([{"do": "turn", "what": "-S97", "to": 2}, {"do": "turn", "what": "-S98", "to": 1}, {"wait_ms": 20}]);
+    let r = c.exec("simulate", json!({"test": test(turned.clone())}));
+    let steps = r["outcome"]["steps"].as_array().unwrap();
+    let told: Vec<_> = steps.iter().map(|s| (s["step"].as_str().unwrap(), s["position"].as_u64())).collect();
+    assert_eq!(told, [("turn -S97 to Up", Some(2)), ("turn -S98 to position 1", Some(1)), ("wait 20 ms", None)]);
+
+    let start = json!([turned[0], turned[1]]);
+    let r = c.exec("simulate", json!({"setup": {"start": start}, "run_ms": 20}));
+    let row = |name: &str| r["devices"].as_array().unwrap().iter().find(|d| d["device"] == json!(name)).unwrap().clone();
+    let told = ["-S97", "-S98", "-K01"].map(|name| (row(name)["state"].as_str().unwrap().to_string(), row(name)["position"].as_u64()));
+    assert_eq!(told, [("at Up".to_string(), Some(2)), ("in position 1".to_string(), Some(1)), ("off".to_string(), None)]);
+}
+
 /// A thing by its id is found whatever name stands beside it, and an id that nothing has is refused though the name is there.
 #[test]
 fn a_thing_is_found_by_its_id_before_its_name() {
@@ -202,7 +224,7 @@ fn a_thing_is_found_by_its_id_before_its_name() {
     let steps = |name: &str, id: &str| test(json!([{"check": name, "id": {"device": id}, "is": "off"}]));
     let r = simulate(&mut c, json!({"test": steps("-K00", &contactor)}));
     let outcome = r.outcome.unwrap();
-    assert_eq!((outcome.passed, outcome.steps[0].step.as_str()), (true, "check -K01 is off"));
+    assert_eq!((outcome.passed, outcome.steps[0].came.step.as_str()), (true, "check -K01 is off"));
     let (kind, said) = refused(&mut c, json!({"test": steps("-K01", &"0".repeat(32))}));
     assert!(kind == json!("not_found") && said.contains("step 1: -K01 is not in the drawing"), "{kind}: {said}");
 }
@@ -262,7 +284,7 @@ fn the_example_tests_of_the_demos_plc_pass() {
     let tests: Value = serde_json::from_str(PLC_TESTS).unwrap();
     let r = simulate(&mut c, json!({"test": tests}));
     let came = r.tests.unwrap();
-    assert_eq!((came.passed, came.failed), (7, 0), "{came:?}");
+    assert_eq!((came.passed, came.failed), (8, 0), "{came:?}");
     assert_eq!(c.log(), before);
 }
 
@@ -340,7 +362,7 @@ fn a_long_answer_is_read_page_by_page() {
         after = r.next;
     }
     assert_eq!(pages.iter().map(Vec::len).collect::<Vec<_>>(), [200, 200, 50]);
-    let ends: Vec<u64> = pages.concat().iter().filter_map(|s| s.at_ms).collect();
+    let ends: Vec<u64> = pages.concat().iter().filter_map(|s| s.came.at_ms).collect();
     assert_eq!(ends, (1..=450).collect::<Vec<u64>>());
 }
 
@@ -397,12 +419,14 @@ fn checks_and_the_simulation_say_the_same_of_what_is_reversed() {
     assert_eq!(wrong_way_round(&mut c), want(["-A02", "-P02", "-Y02"]));
 }
 
-/// 24V and 24V_B through a button each onto one lamp: both are there, what the second was taken for is said, and "fed by" settles it.
+/// 24V and 24V_B through a button each onto one lamp: both are there, and nothing is asked. With a button from the one to the other what 24V_B was
+/// taken for is said, and "fed by" settles it.
 #[test]
 fn a_line_that_could_be_fed_in_two_ways_is_told() {
     let mut c = writer(0x51_0005);
     let lamp = c.exec("place", json!({"symbol": "lamp", "at": [100.0, 60.0], "tag": "H01"}))["device"].as_str().unwrap().to_string();
     let to = point(&mut c, &lamp, "X1");
+    let mut buttons = Vec::new();
     for (tag, x, potential, strip) in [("S01", 60.0, "24V", "X91"), ("S02", 140.0, "24V_B", "X92")] {
         let button = c.exec("place", json!({"symbol": "pbno", "at": [x, 150.0], "tag": tag}))["device"].as_str().unwrap().to_string();
         let [px, py] = point(&mut c, &button, "13");
@@ -410,6 +434,7 @@ fn a_line_that_could_be_fed_in_two_ways_is_told() {
         c.exec("wire", json!({"points": [[px, py + 25.0], [px, py]], "potential": potential}));
         let [fx, fy] = point(&mut c, &button, "14");
         c.exec("wire", json!({"points": [[fx, fy], [fx, 100.0], [to[0], 100.0], to]}));
+        buttons.push(button);
     }
     let [px, py] = point(&mut c, &lamp, "X2");
     c.exec("place", json!({"symbol": "terminal_block", "at": [px, py - 25.0], "tag": "X93"}));
@@ -433,11 +458,18 @@ fn a_line_that_could_be_fed_in_two_ways_is_told() {
         let steps = json!([{"check": "-H01", "is": "off"}, {"do": "press", "what": button}, {"check": "-H01", "is": "on"}]);
         let r = simulate(&mut c, json!({"test": test(steps)}));
         assert!(r.outcome.as_ref().is_some_and(|o| o.passed), "{button}: {r:?}");
-        let said: Vec<(&str, &str, &str)> = r.supposed.iter().map(|s| (s.line.as_str(), s.taken.word(), s.by.as_str())).collect();
-        assert_eq!(said, [("24V", "its_own", "-S01"), ("24V_B", "its_own", "-S02")]);
-        assert_eq!(r.total.supposed, 2);
-        assert!(r.supposed[1].what.contains("-X92") && r.supposed[1].what.contains("fed by"), "{}", r.supposed[1].what);
+        assert_eq!((&r.supposed, r.total.supposed), (&vec![], 0));
     }
+    let button = c.exec("place", json!({"symbol": "pbno", "at": [100.0, 210.0], "tag": "S03"}))["device"].as_str().unwrap().to_string();
+    // Each onto the line between the terminals and the button that is there.
+    for (end, fed, out) in [("13", &buttons[0], [80.0, 5.0]), ("14", &buttons[1], [120.0, -5.0])] {
+        let ([px, py], [x, y]) = (point(&mut c, &button, end), point(&mut c, fed, "13"));
+        c.exec("wire", json!({"points": [[px, py], [px, py + out[1]], [out[0], py + out[1]], [out[0], y + 10.0], [x, y + 10.0]]}));
+    }
+    let r = simulate(&mut c, json!({}));
+    let said: Vec<(&str, &str, &str)> = r.supposed.iter().map(|s| (s.line.as_str(), s.taken.word(), s.by.as_str())).collect();
+    assert_eq!((said, r.total.supposed), (vec![("24V_B", "led_to", "-S03")], 1));
+    assert!(r.supposed[0].what.contains("-X92") && r.supposed[0].what.contains("fed by"), "{}", r.supposed[0].what);
     table(&mut c, Some("-X92"));
     let r = simulate(&mut c, json!({}));
     assert_eq!(r.supposed.iter().map(|s| s.line.as_str()).collect::<Vec<_>>(), ["24V"], "the other one is settled");

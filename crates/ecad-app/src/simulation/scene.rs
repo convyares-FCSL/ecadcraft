@@ -18,6 +18,7 @@ use ecad_engine::simulation::{Picture, Trial};
 use ecad_model::palette::{Color, Sheet};
 use ecad_model::{PageId, PotentialId, Pt, RepresentationId};
 use ecad_simulation::model::{Part, Thing};
+use ecad_simulation::names::PositionNames;
 use ecad_simulation::page::{Box2, Channel, Conductors, Cut, Symbol};
 use ecad_simulation::run::State;
 use ecad_simulation::solve::Flow;
@@ -25,9 +26,9 @@ use ecad_text_macros::tr;
 use ecad_widgets::tokens::hue::{self, Hue};
 
 use super::paint::{cut_mm, own_channels};
-use super::plc_link::marks;
 use super::slider::{self, Handle, Place, Slider};
 use super::words;
+use crate::plc_link::marks;
 
 /// The fixed colours, those that are furthest apart first.
 const FIXED: [Hue; 7] = [hue::ORANGE, hue::PURPLE, hue::TEAL, hue::BLUE, hue::GREEN, hue::YELLOW, hue::BROWN];
@@ -286,9 +287,8 @@ pub(crate) fn beside(t: &Trial, symbols: &[Symbol]) -> Beside {
                 Reading::Device { time: Some(time), .. } => (Tone::State, tr!("simulation.state.left", seconds = words::left(&time))),
                 Reading::Value { beyond: Some(beyond), .. } => (Tone::Error, words::beyond(&beyond)),
                 Reading::Value { value, .. } => (if value.is.is_some() { Tone::State } else { Tone::Value(false) }, words::value(&value)),
-                Reading::Device { .. } | Reading::Channel { .. } | Reading::Wire { .. } | Reading::Mains { .. } => {
-                    (Tone::State, words::state(s.state))
-                }
+                Reading::Device { positions, .. } => (Tone::State, words::state(s.state, &positions)),
+                Reading::Channel { .. } | Reading::Wire { .. } | Reading::Mains { .. } => (Tone::State, words::state(s.state, &PositionNames::NONE)),
             },
         ))
     };
@@ -300,7 +300,7 @@ fn said(symbols: &[Symbol], beside: &Beside) -> Vec<Says> {
     let of = |s: &Symbol| {
         let says = |tone: Tone, text: String| Some(Says { rep: s.rep, channel: None, tone, text });
         if s.flashes || s.state == State::Jammed {
-            return says(Tone::Error, words::state(s.state));
+            return says(Tone::Error, words::state(s.state, &PositionNames::NONE));
         }
         let (tone, text) = beside.get(&s.part)?;
         says(*tone, text.clone())
@@ -320,12 +320,12 @@ fn said(symbols: &[Symbol], beside: &Beside) -> Vec<Says> {
 }
 
 /// What a note must not cover.
-pub(super) struct Room {
-    pub(super) taken: Vec<Box2>,
+pub(crate) struct Room {
+    pub(crate) taken: Vec<Box2>,
     legs: Vec<[Pt; 2]>,
 }
 
-pub(super) fn boxed(at: Pt, size: [f64; 2]) -> Box2 {
+pub(crate) fn boxed(at: Pt, size: [f64; 2]) -> Box2 {
     Box2 { lo: Pt::new(at.x - size[0] / 2.0, at.y - size[1] / 2.0), hi: Pt::new(at.x + size[0] / 2.0, at.y + size[1] / 2.0) }
 }
 
@@ -334,7 +334,7 @@ fn meet(a: &Box2, b: &Box2) -> bool {
 }
 
 impl Room {
-    pub(super) fn is_free(&self, b: &Box2) -> bool {
+    pub(crate) fn is_free(&self, b: &Box2) -> bool {
         let meets = |o: &Box2| meet(b, o);
         // Lines go straight across or up, but for a few: the box round one stands for it.
         let crosses = |[p, q]: &[Pt; 2]| meets(&Box2 { lo: Pt::new(p.x.min(q.x), p.y.min(q.y)), hi: Pt::new(p.x.max(q.x), p.y.max(q.y)) });
@@ -349,17 +349,17 @@ impl Room {
     }
 
     /// Room with `taken` in it, and no lines yet.
-    pub(super) fn of(taken: Vec<Box2>) -> Room {
+    pub(crate) fn of(taken: Vec<Box2>) -> Room {
         Room { taken, legs: Vec::new() }
     }
 
     /// The lines that nothing may cover from now on.
-    pub(super) fn lines_are(&mut self, lines: Vec<[Pt; 2]>) {
+    pub(crate) fn lines_are(&mut self, lines: Vec<[Pt; 2]>) {
         self.legs = lines;
     }
 
     /// [`Room::take`], with the box it took.
-    pub(super) fn take_box(&mut self, size: [f64; 2], places: impl IntoIterator<Item = Pt>) -> Option<Box2> {
+    pub(crate) fn take_box(&mut self, size: [f64; 2], places: impl IntoIterator<Item = Pt>) -> Option<Box2> {
         self.take(size, places).map(|at| boxed(at, size))
     }
 }

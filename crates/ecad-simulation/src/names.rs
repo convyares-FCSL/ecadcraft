@@ -11,6 +11,8 @@
 //!   location, else its description and page; a channel its card; a wire its number. When that is the same too they are counted, in the
 //!   order of the circuit (`#1`, `#2`). The name they share then stands for none of them.
 //! - Capitals and the spaces around a name do not count.
+//! - **A position of a selector** is called as the description of its device has it, where that has as many names as there are positions,
+//!   from position 0 on, with a stroke between: `Hand / Auto`. Else it has its number alone ([`PositionNames`]).
 //! - **Beside its name a thing has its id** ([`Kept`]), which stays when it is called otherwise. Two parts that the project does not tell
 //!   apart have one id between them, and it is the first one's.
 //!
@@ -23,13 +25,58 @@ use ecad_model::objects::plc::{ChannelKind, Signal};
 use ecad_model::{DeviceId, Document, WireId};
 
 use super::held::{Held, Kept};
-use super::model::{Kind, Moves, Names, Part, Thing};
+use super::model::{Device, Hand, Kind, Moves, Names, Part, Thing};
 use super::read::Read;
 use super::read::steps::{Step, count};
 use super::script::Wrong;
 use ecad_electrical::devices::tags;
 use ecad_electrical::plc::{address, channels, edit, signals, tagtable};
 use ecad_electrical::wires::words;
+
+/// What the drawing calls the positions of a selector, from position 0 on. Empty: it does not say.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PositionNames(Vec<String>);
+
+impl PositionNames {
+    /// The drawing does not say.
+    pub const NONE: PositionNames = PositionNames(Vec::new());
+
+    /// Those of `device`. One of two positions that stays has them too.
+    pub(super) fn of(doc: &Document, device: &Device) -> PositionNames {
+        let count = match &device.kind {
+            Some(Kind::Hand(Hand::Turns { positions, .. })) => *positions,
+            Some(Kind::Hand(Hand::Stays)) => 2,
+            _ => return PositionNames::default(),
+        };
+        PositionNames::said(&tags::description(doc, device.id), count)
+    }
+
+    /// Those that a description gives a selector with `count` positions.
+    pub fn said(description: &str, count: u32) -> PositionNames {
+        let names: Vec<String> = description.split('/').map(|name| name.trim().to_owned()).filter(|name| !name.is_empty()).collect();
+        if u32::try_from(names.len()) == Ok(count) { PositionNames(names) } else { PositionNames::default() }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    /// The name of position `at`. `None`: the drawing does not say.
+    pub fn own(&self, at: u32) -> Option<&str> {
+        self.0.get(usize::try_from(at).ok()?).map(String::as_str)
+    }
+
+    /// What position `at` is called wherever it is read: its name, else its number, counted from 0 as a test counts them.
+    pub fn called(&self, at: u32) -> String {
+        self.own(at).map_or_else(|| at.to_string(), str::to_string)
+    }
+
+    /// The position that is called `name`, or has that number.
+    pub fn place_of(&self, name: &str) -> Option<u32> {
+        let place = self.0.iter().position(|own| key(own) == key(name)).and_then(|at| u32::try_from(at).ok());
+        place.or_else(|| name.trim().parse().ok())
+    }
+}
 
 /// The names of a circuit's things.
 ///
@@ -46,6 +93,8 @@ pub struct Named {
     things: BTreeMap<String, Option<Thing>>,
     ids: BTreeMap<Thing, Kept>,
     by_id: BTreeMap<Kept, Thing>,
+    /// Of the selectors that have any.
+    positions: BTreeMap<Part, PositionNames>,
 }
 
 impl Names for Named {
@@ -63,6 +112,10 @@ impl Names for Named {
 
     fn with_id(&self, id: &Kept) -> Option<Thing> {
         self.by_id.get(id).copied()
+    }
+
+    fn positions(&self, part: Part) -> Option<&PositionNames> {
+        self.positions.get(&part)
     }
 }
 
@@ -86,8 +139,13 @@ impl Named {
     pub fn of(doc: &Document, read: &Read) -> Named {
         let mut all: Vec<Called> = Vec::new();
         let mut blocks = BTreeMap::new();
+        let mut positions = BTreeMap::new();
         for (i, d) in read.circuit.devices.iter().enumerate() {
             let part = Part(i);
+            let of_positions = PositionNames::of(doc, d);
+            if !of_positions.is_empty() {
+                positions.insert(part, of_positions);
+            }
             let of_part = |name: String| read.part_of(i).map_or(name.clone(), |p| format!("{name}:{p}"));
             let names: Vec<String> = device_names(doc, d.id).into_iter().map(of_part).collect();
             let printed = tags::tag_printed_of(doc, d.id).map(of_part);
@@ -108,7 +166,7 @@ impl Named {
             let id = m.lines.first().map(|l| Kept::Mains(l.potential));
             all.push(Called { thing: Thing::Mains(i), id, names: names.into_iter().collect(), also: Vec::new() });
         }
-        Named::apart(all)
+        Named { positions, ..Named::apart(all) }
     }
 
     /// One name for each of `all`.

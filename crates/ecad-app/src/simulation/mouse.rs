@@ -15,6 +15,7 @@ use std::collections::BTreeMap;
 use ecad_engine::Project;
 use ecad_engine::simulation::Picture;
 use ecad_engine::simulation::graph::GraphRow;
+use ecad_engine::simulation::things::Positions;
 use ecad_model::{DeviceId, PageId, Pt, WireId};
 use ecad_simulation::model::{Kind, Thing};
 use ecad_simulation::page::{Box2, Offer};
@@ -32,9 +33,9 @@ use super::blocks::Offered;
 use super::lists::{List, things_of};
 use super::paint::own_channels;
 use super::panel::{read_number, set};
-use super::plc_link::Controlled;
 use super::slider::Hands;
 use super::words;
+use crate::plc_link::Controlled;
 use crate::shell::app::App;
 use crate::text::said;
 
@@ -99,6 +100,8 @@ struct Menu {
     names: String,
     /// What can be done now, each with the things it is done to.
     offers: Vec<Vec<(Thing, Offer)>>,
+    /// Those of a selector.
+    positions: Option<Positions>,
     /// Whether the PLC works or reads it, where one is set up.
     plc: Option<Controlled>,
     /// Those of the things that a person can work, and whether all of them are on Operate.
@@ -453,9 +456,10 @@ impl App {
     fn open_list(&mut self, under: Under, things: Vec<Thing>, wires: Vec<Thing>, at: Pos2) {
         let thing = under.thing;
         let (is_on, is_one) = (self.simulation.is_on, things.len() == 1 && wires.is_empty());
-        let read = self.circuit(|_, t| {
+        let read = self.circuit(|p, t| {
             let run = t.run();
-            let is_off = matches!(thing, Thing::Part(part) if is_on && is_one && run.why_off(part).is_some());
+            let has_no_supply = |thing| matches!(thing, Thing::Part(part) if run.why_off(part).is_some());
+            let is_off = is_on && is_one && (has_no_supply(thing) || !run.wrong_pulses(thing).is_empty());
             let now = if let Thing::Input(part, channel) = thing { run.forced_to(part, channel) } else { run.set_to(thing) };
             let typed = now.or_else(|| run.value(thing)?.is).map(words::number).unwrap_or_default();
             let mut offers: Vec<Vec<(Thing, Offer)>> = Vec::new();
@@ -476,14 +480,16 @@ impl App {
             let circuit = run.circuit();
             let is_source = takes.is_some() && !matches!(thing, Thing::Input(..));
             let no_under = (is_source && !circuit.has_side(thing, Side::Under)).then(|| tr!("simulation.offer.nothing_under"));
-            (offers, is_off, (takes, no_under), typed, names)
+            (offers, is_off, (takes, no_under), typed, names, p.trial_positions(t, thing))
         });
-        let Some((offers, is_off, (takes, no_under), typed, names)) = read else { return };
+        let Some((offers, is_off, (takes, no_under), typed, names, positions)) = read else { return };
         self.simulation.last = Some(thing);
         let of = under.device.filter(|device| is_one && self.can_give(*device));
         let kinds = if is_on { self.simulation.kinds.clone() } else { self.simulation_view().setup.kinds };
         let mut is_given = |device| self.drawn().is_some_and(|reading| reading.drawn.given_to(device, &kinds).is_some());
-        let give = of.map(|device| (device, is_given(device))).filter(|(_, is_given)| under.is_grey || *is_given);
+        // How one goes back is said there, also where a built-in symbol says the rest.
+        let turns = positions.as_ref().is_some_and(|of| of.count > 2 || !of.springs.back().is_empty());
+        let give = of.map(|device| (device, is_given(device))).filter(|(_, is_given)| under.is_grey || *is_given || turns);
         let (operate, watch, graph) = ((Vec::new(), false), false, Vec::new());
         let no_step = self.cannot_add();
         let plc = if is_one { self.plc_control_of(thing) } else { None };
@@ -495,6 +501,7 @@ impl App {
             wires,
             names,
             offers,
+            positions,
             operate,
             watch,
             graph,
@@ -537,12 +544,16 @@ impl App {
         }
     }
 
-    /// Why the device `thing` has no voltage.
+    /// Why the device `thing` has no voltage, or which wrong test pulse keeps it or an input of it off.
     fn why_off(&mut self, thing: Thing) -> Option<Reason> {
         let near = self.panel.active;
-        let Thing::Part(part) = thing else { return None };
         self.trial(|p, t| {
-            let (says, open) = match t.run().why_off(part)? {
+            let has_none = if let Thing::Part(part) = thing { t.run().why_off(part).map(|why| (part, why)) } else { None };
+            let Some((part, why)) = has_none else {
+                let wrong = t.run().wrong_pulses(thing).iter().map(|what| said(&what.sentence())).collect::<Vec<_>>().join("\n");
+                return (!wrong.is_empty()).then_some(Reason { says: wrong, open: Vec::new() });
+            };
+            let (says, open) = match why {
                 Why::NoSupply => (tr!("simulation.why.no_supply"), Vec::new()),
                 Why::FeedOpen { open } => (tr!("simulation.why.feed_open"), open),
                 Why::ReturnOpen { open } if open.is_empty() => (tr!("simulation.why.no_return"), open),
@@ -842,7 +853,8 @@ fn rows(ui: &mut egui::Ui, menu: &mut Menu) -> Option<Chosen> {
             ui.add_enabled_ui(false, |ui| prim::ListRow::new(tr!("simulation.offer.under")).show(ui)).inner.on_disabled_hover_text(why);
         }
         for offers in group {
-            let words = offers.first().map(|(_, o)| words::offer(o, takes.as_ref())).unwrap_or_default();
+            let turned = |o: &Offer| menu.positions.as_ref().and_then(|of| words::turned_by(o, of)).map(|words| crate::text::capital(&words));
+            let words = offers.first().map(|(_, o)| turned(o).unwrap_or_else(|| words::offer(o, takes.as_ref()))).unwrap_or_default();
             // What was broken by hand is mended by hand.
             if is_plcs && !offers.iter().all(|(_, o)| matches!(o.act, Act::Mend(_))) {
                 ui.add_enabled_ui(false, |ui| prim::ListRow::new(&words).show(ui)).inner.on_disabled_hover_text(tr!("simulation.plc_works"));

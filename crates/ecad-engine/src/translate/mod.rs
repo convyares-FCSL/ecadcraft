@@ -1020,7 +1020,7 @@ impl ClipPage {
                 }
                 Subject::Wire(_) | Subject::Cable(_) | Subject::Aid(_) => {}
             }
-            c.representations.insert(id, r.clone());
+            c.representations.insert(id, doc.symbol_apart(r));
         }
         c
     }
@@ -1041,6 +1041,15 @@ impl<'a> CopyFrom<'a> {
             CopyFrom::Clip(c) => &c.representations,
         };
         map.iter().filter(|(_, r)| r.page == page).collect()
+    }
+
+    /// Symbol `r` with its points listed where the device has others of the same keys: the copy has to know its own.
+    fn symbol_apart(self, r: &Representation) -> Representation {
+        match self {
+            CopyFrom::Live(d) => d.symbol_apart(r),
+            // Listed when it was put on the clipboard.
+            CopyFrom::Clip(_) => r.clone(),
+        }
     }
 
     fn device(self, id: DeviceId) -> Option<&'a Device> {
@@ -1143,6 +1152,7 @@ fn copy_batch(
         if !all_copied || item_handles.is_empty() {
             continue;
         }
+        let r = &sdoc.symbol_apart(r);
         // Its symbols copied together are one new device, made with the first of them.
         let new_comp = if let Some((made, _)) = devices.get(&src_comp) {
             *made

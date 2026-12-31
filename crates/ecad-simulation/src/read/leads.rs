@@ -168,6 +168,41 @@ impl Leads {
         self.from.get(&n).into_iter().chain(self.refused.get(&n)).flatten().map(|lead| lead.to)
     }
 
+    /// The nets `to`, and all that lead to one of them by what goes on.
+    pub(super) fn leading_to(&self, to: BTreeSet<NetKey>) -> BTreeSet<NetKey> {
+        let mut back: BTreeMap<NetKey, Vec<NetKey>> = BTreeMap::new();
+        for (from, lead) in self.from.iter().flat_map(|(from, leads)| leads.iter().map(move |lead| (*from, lead))) {
+            count(Step::Leads, 1);
+            back.entry(lead.to).or_default().push(from);
+        }
+        let mut open: Vec<NetKey> = to.iter().copied().collect();
+        let mut out = to;
+        while let Some(n) = open.pop() {
+            for from in back.get(&n).into_iter().flatten() {
+                count(Step::Leads, 1);
+                if out.insert(*from) {
+                    open.push(*from);
+                }
+            }
+        }
+        out
+    }
+
+    /// The nets that contacts lead to from two sides, each as it is drawn.
+    pub(super) fn meeting(&self) -> BTreeSet<NetKey> {
+        let mut by: BTreeMap<NetKey, BTreeSet<(Part, usize)>> = BTreeMap::new();
+        for lead in self.from.values().flatten().filter(|lead| lead.along && !lead.known) {
+            count(Step::Leads, 1);
+            by.entry(lead.to).or_default().extend(lead.way.map(|way| way.place()));
+        }
+        by.into_iter().filter(|(_, ways)| ways.len() > 1).map(|(n, _)| n).collect()
+    }
+
+    /// Whether anything leads on from net `n` as it is drawn.
+    pub(super) fn has_way_on(&self, n: NetKey) -> bool {
+        self.from.get(&n).into_iter().flatten().any(|lead| lead.along)
+    }
+
     /// Whether `lead` goes on: the way it is drawn, or to where nothing else comes in.
     fn goes_on(&self, lead: &Lead) -> bool {
         lead.along || !self.has_way_in(lead.to)

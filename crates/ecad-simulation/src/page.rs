@@ -26,6 +26,7 @@ use ecad_model::{Representation, Subject, WireId};
 
 use super::gaps::points_of;
 use super::model::{Kind, Moves, Part, Point, Thing, reads_at};
+use super::names::PositionNames;
 use super::read::{Is, Read};
 use super::run::{About, Run, State};
 use super::signals::Beyond;
@@ -325,6 +326,8 @@ struct Stood {
     /// All its points that belong to the part.
     points: Vec<Pt>,
     is_known: bool,
+    /// What its positions are called.
+    positions: PositionNames,
 }
 
 /// How far from its box a symbol is still pointed at where another's text lies over it: the line of a contact is the edge of its box.
@@ -592,7 +595,7 @@ fn stood(doc: &Document, read: &Read, id: RepresentationId, r: &Representation, 
             channels.extend(card.value_inputs.iter().filter_map(|x| Some((x.channel, false, first(reads_at(x).get(..1)?)?))));
         }
         let is_known = device.kind.is_some() && (!points.is_empty() || place.is_empty() || device.kind == Some(Kind::Passthrough));
-        Some(Stood { rep: id, part: Part(i), at, contacts, channels, points, is_known })
+        Some(Stood { rep: id, part: Part(i), at, contacts, channels, points, is_known, positions: PositionNames::of(doc, device) })
     };
     let all: Vec<Stood> = parts.iter().filter_map(|i| of(*i)).collect();
     if all.iter().any(|s| !s.points.is_empty()) {
@@ -658,7 +661,8 @@ impl Stood {
                 | State::At { .. }
                 | State::WaitsForReset
                 | State::WaitsForFeedback
-                | State::WaitsForChannel => {}
+                | State::WaitsForChannel
+                | State::InFault => {}
             }
         }
         Some(Symbol {
@@ -672,14 +676,14 @@ impl Stood {
             flashes,
             says: said.iter().map(Sentence::english).collect(),
             said,
-            text: text(run, self.part, state),
+            text: text(run, self.part, state, &self.positions),
             beyond: run.beyond(Thing::Part(self.part)),
         })
     }
 }
 
 /// What a part shows in words beside its symbol.
-fn text(run: &Run, part: Part, state: State) -> Option<String> {
+fn text(run: &Run, part: Part, state: State, positions: &PositionNames) -> Option<String> {
     if let Some(time) = run.timing(part) {
         return Some(format!("{:.1} s left", f64::from(time.of_ms.saturating_sub(time.ran_ms)) / 1000.0));
     }
@@ -689,10 +693,11 @@ fn text(run: &Run, part: Part, state: State) -> Option<String> {
     match state {
         State::Turning { forward, speed } => Some(format!("{} {:.0} %", if forward { "forward" } else { "backward" }, speed * 100.0)),
         State::Jammed => Some("jammed".into()),
-        State::At { position } => Some(format!("position {position}")),
+        State::At { position } => Some(positions.own(position).map_or_else(|| format!("position {position}"), |name| format!("at {name}"))),
         State::WaitsForReset => Some("waits for its reset".into()),
         State::WaitsForFeedback => Some("waits for its feedback loop".into()),
         State::WaitsForChannel => Some("waits for both channels".into()),
+        State::InFault => Some("in fault".into()),
         State::Unknown | State::Joined | State::Off | State::On | State::Tripped | State::PulledIn | State::Lit | State::Working | State::Broken => {
             None
         }

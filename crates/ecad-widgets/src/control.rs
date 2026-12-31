@@ -289,10 +289,14 @@ pub struct TextEntry<'a> {
     width: Option<f32>,
     char_limit: Option<usize>,
     code: bool,
+    secret: bool,
     look: Look,
     /// One of a list as well as typed: a chevron inside the box at its right ([`TextEntry::show_choice`]).
     choice: bool,
 }
+
+/// What stands for each letter of a password.
+const DOT: &str = "\u{2022}";
 
 /// Why a number entry is invalid.
 pub const NOT_A_NUMBER: &str = "Not a number";
@@ -313,6 +317,7 @@ impl<'a> TextEntry<'a> {
             width: None,
             char_limit: None,
             code: false,
+            secret: false,
             look: Look::Auto,
             choice: false,
         }
@@ -325,6 +330,11 @@ impl<'a> TextEntry<'a> {
     /// The text in the code font: a command line or a path typed as it is read.
     pub fn code(mut self, code: bool) -> Self {
         self.code = code;
+        self
+    }
+    /// A password: a dot for each letter, on the screen and for a screen reader.
+    pub fn secret(mut self, secret: bool) -> Self {
+        self.secret = secret;
         self
     }
     /// A number with `unit` after it; text that is not a number marks it invalid.
@@ -401,8 +411,9 @@ impl<'a> TextEntry<'a> {
     /// Draw it; returns the editor's response and where its chevron is (when it is one of a list).
     fn draw(self, ui: &mut Ui) -> (Response, Rect) {
         let s = crate::SHELL;
+        let dots = self.secret.then(|| DOT.repeat(self.text.chars().count()));
         if self.read_only {
-            return (read_text_as(ui, self.text, self.decor, self.name, self.author, self.width), Rect::NOTHING);
+            return (read_text_as(ui, dots.as_deref().unwrap_or(self.text), self.decor, self.name, self.author, self.width), Rect::NOTHING);
         }
         let problem = self.invalid.or_else(|| {
             let t = self.text.trim().trim_end_matches(self.decor.unit).trim();
@@ -440,6 +451,7 @@ impl<'a> TextEntry<'a> {
             .font(body)
             .text_color(color(if disabled { s.text_3 } else { s.text }))
             .hint_text(RichText::new(placeholder).color(color(s.text_3)))
+            .password(self.secret)
             .desired_width(edit_rect.width());
         if let Some(id) = self.id {
             edit = edit.id(id);
@@ -450,7 +462,7 @@ impl<'a> TextEntry<'a> {
         // In a `Ui` of its own: what comes next is placed from the box, not from the text in it.
         let within = egui::UiBuilder::new().max_rect(edit_rect).layout(egui::Layout::centered_and_justified(egui::Direction::TopDown));
         let r = ui.new_child(within).add(edit);
-        let value = self.text.clone();
+        let value = if self.secret { DOT.repeat(self.text.chars().count()) } else { self.text.clone() };
         let name = self.name;
         // An empty message marks it invalid without words (they are shown beside it).
         let message = problem.filter(|m| !m.is_empty());

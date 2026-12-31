@@ -1144,7 +1144,7 @@ impl App {
                 crate::commands::ribbon::PlcRun::ExportVariables => Ok(()),
                 crate::commands::ribbon::PlcRun::Node(what) => self.plc_ribbon_can(true, what).map_err(Greyed::from),
                 crate::commands::ribbon::PlcRun::Slot(what) => self.plc_ribbon_can(false, what).map_err(Greyed::from),
-                crate::commands::ribbon::PlcRun::Connect | crate::commands::ribbon::PlcRun::NetworkAddress => {
+                crate::commands::ribbon::PlcRun::NetworkCable | crate::commands::ribbon::PlcRun::NetworkAddress => {
                     match self.dialogs.reports.as_ref().and_then(|r| r.io.net_picked()).map(|r| r.on) {
                         None => Err(Greyed::from(tr!("plc.addresses.pick_a_node_first"))),
                         Some(Some((_, Some(_)))) => Ok(()),
@@ -1390,7 +1390,7 @@ impl App {
                             self.list_actions(a.into_iter().collect());
                             return;
                         }
-                        PlcRun::AddNetwork | PlcRun::Connect | PlcRun::NetworkAddress => return self.network_run(p),
+                        PlcRun::AddNetwork | PlcRun::NetworkCable | PlcRun::NetworkAddress => return self.network_run(p),
                     };
                     self.plc_ribbon(a);
                 }
@@ -1414,6 +1414,7 @@ fn groups_now(t: &mut App) -> &'static [Group] {
     let (workspace, tab) = (t.shell.state.workspace, t.shell.state.tab());
     let reports = t.dialogs.reports.as_ref();
     match (workspace, tab) {
+        (Workspace::Plc, Tab::Cards) if t.is_plc_connected() => ribbon::PLC_JOINED,
         (Workspace::Simulation, Tab::Live) if t.is_plc_connected() => ribbon::LIVE_JOINED,
         (Workspace::Simulation, Tab::Manage) => match t.simulation.manage.part {
             Part::Tests => ribbon::groups(workspace, tab, PageType::default()),
@@ -1522,6 +1523,7 @@ mod tests {
                 tabs.push((format!("{name} on a page"), groups));
             }
             tabs.push(("A built-in title block".to_string(), ribbon::TITLE_BLOCK_BUILT_IN));
+            tabs.push(("PLC, connected".to_string(), ribbon::PLC_JOINED));
             for (name, groups) in [
                 ("Live, joined", ribbon::LIVE_JOINED),
                 ("Results", ribbon::MANAGE_RESULTS),

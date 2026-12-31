@@ -122,6 +122,26 @@ fn two_different_places_with_no_agreement_are_asked() {
     );
 }
 
+/// A model of the person's own took no place from ECAD, so at the first update nothing says which side moved it. Asked once more with the
+/// same drawing, it is no more moved on both sides than before.
+#[test]
+fn a_device_moved_only_in_3d_is_not_said_to_be_moved_on_both_sides() {
+    let mut ecad = Ecad::new(project());
+    let mut design = Design::import(ecad.doc());
+    design.move_to(K03, 250.0, 600.0);
+    design.device(K03)["agreed"] = Value::Null;
+    let f = design.send();
+    for again in [false, true] {
+        let p = ecad.plan(&f);
+        assert_eq!(p.again, again);
+        let q = p.questions.iter().find(|q| q.id.of == Thing::Device(K03) && q.id.what == What::Place).expect("it is asked");
+        assert_eq!(q.group, Group::Elsewhere, "again: {again}");
+        assert_eq!(q.preset, Answer::Ecad, "what stands there stays unless the person says otherwise");
+        ecad.update(&f, &[]);
+        assert_eq!(ecad.at(K03), Some([152.5, 600.0]));
+    }
+}
+
 #[test]
 fn a_rail_and_a_cut_out_are_compared_the_same_way() {
     let (mut ecad, mut design) = linked();

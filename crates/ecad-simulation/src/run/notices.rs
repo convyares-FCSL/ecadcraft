@@ -10,11 +10,12 @@ use std::fmt;
 use ecad_model::WireId;
 
 use super::super::model::Part;
+use super::super::pulses::{PulseAt, PulseName, WrongPulse};
 use super::super::signals::Side;
 use ecad_electrical::checks::{Fill, Sentence};
 
 /// Something wrong, since when, and with what.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Notice {
     pub at_ms: u64,
     pub about: About,
@@ -31,7 +32,7 @@ pub enum About {
 }
 
 /// What is wrong, with its figures in volts and amperes.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum What {
     /// It tripped by itself.
     Tripped(Trip),
@@ -90,6 +91,16 @@ pub enum What {
     },
     /// The reset of a safety relay came while its feedback loop was open: a contactor that hangs, or a contact missing in the loop.
     FeedbackOpen,
+    /// Something that expects a test pulse has not just that.
+    WrongPulse {
+        at: PulseAt,
+        expects: PulseName,
+        is: WrongPulse,
+    },
+    /// A wrong test pulse came to a safety relay, and is gone again. `resets`: its reset clears that, and not only its supply.
+    InFault {
+        resets: bool,
+    },
     /// The output of a supply is marked + and - and wired the other way round, so all that it feeds has them swapped.
     OutputSwapped,
     /// The signal of a sensor, or of an output of a PLC, finds no way from its one point to the other.
@@ -164,7 +175,12 @@ pub enum Trip {
 impl What {
     /// Whether two of them say the same, whatever their figures.
     pub(in super::super) fn is_like(&self, other: &What) -> bool {
-        std::mem::discriminant(self) == std::mem::discriminant(other) && self.channel() == other.channel()
+        std::mem::discriminant(self) == std::mem::discriminant(other) && self.channel() == other.channel() && self.pulse_at() == other.pulse_at()
+    }
+
+    /// The input it tells something of a pulse of.
+    fn pulse_at(&self) -> Option<PulseAt> {
+        if let What::WrongPulse { at, .. } = self { Some(*at) } else { None }
     }
 
     /// The channel of a PLC card it is about.
@@ -194,6 +210,8 @@ impl What {
             | What::ChannelsJoined
             | What::ChannelStayed { .. }
             | What::FeedbackOpen
+            | What::WrongPulse { .. }
+            | What::InFault { .. }
             | What::OutputSwapped
             | What::WaitsForEnable
             | What::SpeedLost => None,
@@ -236,7 +254,7 @@ impl Trip {
 impl What {
     /// It in words, with its figures filled in.
     pub fn sentence(&self) -> Sentence {
-        match *self {
+        match self.clone() {
             What::Tripped(trip) => trip.sentence(),
             What::Overloaded { amps, rated } => {
                 Sentence::new("shut down: {amps} A for too long, gives {rated} A").with("amps", tenths(amps)).with("rated", tenths(rated))
@@ -265,6 +283,11 @@ impl What {
             What::ChannelsJoined => Sentence::new("its two channels are joined to each other"),
             What::ChannelStayed { channel } => Sentence::new("only one channel opened: channel {channel} did not").with("channel", channel),
             What::FeedbackOpen => Sentence::new("its reset came while its feedback loop is open"),
+            What::WrongPulse { at, expects, is } => is.sentence(at, &expects),
+            What::InFault { resets: true } => {
+                Sentence::new("in fault since a wrong test pulse came to it: press its reset, or switch its supply off and on again")
+            }
+            What::InFault { resets: false } => Sentence::new("in fault since a wrong test pulse came to it: switch its supply off and on again"),
             What::OutputSwapped => Sentence::new("plus and minus of its output are wired the wrong way round"),
             What::GoesNowhere { channel } => {
                 Sentence::new("{signal} goes nowhere: nothing leads from its one point back to the other").with("signal", signal(channel))

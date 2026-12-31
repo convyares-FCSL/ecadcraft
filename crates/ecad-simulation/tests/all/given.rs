@@ -1,11 +1,13 @@
 //! Kinds given by a person, and what is proposed to them.
 
 use ecad_electrical::symbols::StarterKey as K;
-use ecad_model::{DeviceId, Document, Word};
+use ecad_model::objects::behaviour::PointUse;
+use ecad_model::{DeviceId, Document, PageId, Word};
 use ecad_simulation::model::{DriveSpeed, Kind, Moves, Thing, Unknown};
+use ecad_simulation::page::{Index, Laid};
 use ecad_simulation::read::wrong_kinds;
 use ecad_simulation::run::{Act, Fault, State};
-use ecad_simulation::script::{Drawing, Given, Refusal};
+use ecad_simulation::script::{Drawing, Given, Refusal, Script};
 use ecad_simulation::setup::kinds::{FunctionKind, GivenKind, Of, can_be, proposal};
 use ecad_simulation::setup::{GivenSetup, Setup};
 use serde_json::{Value, json};
@@ -117,6 +119,9 @@ fn one_of_each() -> Vec<(&'static [&'static str], Value)> {
         json!({"is": "button", "ways": no}),
         json!({"is": "switch", "ways": no}),
         json!({"is": "selector", "positions": 3, "ways": [{"pole": "no", "points": ["1", "2"], "closed_in": [1, 2]}]}),
+        json!({"is": "selector", "positions": 3, "springs": "all_stay", "ways": [{"pole": "no", "points": ["1", "2"], "closed_in": [1, 2]}]}),
+        json!({"is": "selector", "positions": 3, "springs": [{"from": 0, "to": 1}, {"from": 2, "to": 1}],
+            "ways": [{"pole": "no", "points": ["1", "2"], "closed_in": [1, 2]}]}),
         json!({"is": "sensor", "ways": no}),
         json!({"is": "switched_sensor", "supply": ["1", "2"], "ways": [{"pole": "no", "points": ["1", "3"]}], "voltage": "24 V DC", "amps": 0.02}),
         json!({"is": "transmitter", "supply": ["1", "2"], "output": ["3", "2"], "signal": "0..10 V", "range": "0..16 bar"}),
@@ -312,12 +317,20 @@ fn what_the_marks_do_not_say_is_left_open() {
     for is in FunctionKind::ALL {
         assert_eq!(proposed(&["a", "b", "c", "d", "e", "f"], *is).1, None, "{}", is.word());
     }
-    // A reset of which one point is marked is not taken as it is.
+    // A reset of which one point is marked, and that no button joins to another, is one that a voltage comes to.
     let (doc, [one, _]) = boxes(&["A1", "A2", "S11", "S12", "S34", "13", "14"]);
     let form = proposal(&doc, one, FunctionKind::SafetyRelay).unwrap();
     assert_eq!(form.of, Of::Symbol("box".to_string()));
-    let said: Vec<String> = form.wrong().iter().map(ToString::to_string).collect();
-    assert_eq!(said, [r#""reset" is to be two points, not [S34]"#]);
+    assert_eq!((form.role(PointUse::Reset), form.wrong()), (["S34".to_string()].as_slice(), vec![]));
+    // Of anything else one point is still too few, and three are of a reset too.
+    for (role, points, needs) in
+        [(PointUse::Feedback, vec!["Y1"], "two points"), (PointUse::Reset, vec!["S33", "S34", "S35"], "two points, or the one a voltage comes to")]
+    {
+        let mut form = form.clone();
+        form.points.insert(role, points.iter().map(ToString::to_string).collect());
+        let said: Vec<String> = form.wrong().iter().map(ToString::to_string).collect();
+        assert_eq!(said, [format!(r#""{}" is to be {needs}, not [{}]"#, role.word(), points.join(", "))]);
+    }
     let blank = GivenKind::new(form.of, FunctionKind::Motor);
     assert!(blank.wrong()[0].to_string().contains(r#""points" is missing"#));
 }
@@ -340,4 +353,91 @@ fn a_proposal_runs_with_its_reset_from_the_wires() {
     let mut t = Tried::of(&s.doc, &setup.to_json().unwrap());
     t.push(s.reset);
     assert_eq!(t.state(s.contactors[1]), State::PulledIn);
+}
+
+/// A selector of three positions as a kind of the box, with what is said of its springs.
+fn sprung(of: Value, springs: Option<Value>) -> Value {
+    let mut kind = json!({"is": "selector", "positions": 3, "ways": [{"pole": "no", "points": ["1", "2"], "closed_in": [2]}]});
+    let form = kind.as_object_mut().unwrap();
+    form.extend(of.as_object().unwrap().clone());
+    form.extend(springs.map(|springs| ("springs".to_string(), springs)));
+    kind
+}
+
+#[test]
+fn springs_that_cannot_be_are_refused() {
+    for (springs, fits) in [
+        (json!([{"from": 2, "to": 1}]), true),
+        (json!([{"from": 0, "to": 1}, {"from": 2, "to": 1}]), true),
+        (json!("all_stay"), true),
+        (json!([]), false),
+        (json!([{"from": 3, "to": 1}]), false),
+        (json!([{"from": 2, "to": 3}]), false),
+        (json!([{"from": 2, "to": 1}, {"from": 2, "to": 0}]), false),
+        (json!([{"from": 2, "to": 2}]), false),
+        (json!([{"from": 2, "to": 1}, {"from": 1, "to": 0}]), false),
+        (json!([{"from": 2}]), false),
+        (json!("stays"), false),
+        (Value::Null, false),
+    ] {
+        let setup = Setup::from_json(&json!({"kinds": [sprung(json!({"symbol": "box"}), Some(springs.clone()))]}).to_string());
+        assert_eq!(setup.is_ok(), fits, "{springs}: {setup:?}");
+    }
+    let button = json!({"kinds": [{"symbol": "box", "is": "button", "springs": "all_stay", "ways": [{"pole": "no", "points": ["1", "2"]}]}]});
+    assert!(Setup::from_json(&button.to_string()).is_err(), "only what turns has them");
+}
+
+/// Not said, it is as the symbol says; that every position stays is said, and holds over a symbol that springs.
+#[test]
+fn a_device_can_say_that_nothing_springs_over_a_symbol_that_does() {
+    let (mut doc, [one, two]) = boxes(&["1", "2"]);
+    let back = json!([{"from": 2, "to": 0}]);
+    super::stored::store(&mut doc, &json!({"kinds": [sprung(json!({"symbol": "box"}), Some(back))]}).to_string());
+    let goes_back = |doc: &Document, setup: Value, c: DeviceId| {
+        let mut t = Tried::of(doc, &setup.to_string());
+        t.act(|device| Act::Turn { device, position: 2 }, c);
+        let part = t.part(c);
+        t.run.act(Act::LetGo(part)).is_ok() && t.state(c) == State::At { position: 0 }
+    };
+    assert!([one, two].iter().all(|c| goes_back(&doc, json!({}), *c)));
+    let name = Tried::of(&doc, "{}").name(one);
+    let given = |springs: Option<Value>| json!({"kinds": [sprung(json!({"device": name}), springs)]});
+    assert!(goes_back(&doc, given(None), one), "it says nothing of springs");
+    assert!(!goes_back(&doc, given(Some(json!("all_stay"))), one));
+    assert!(goes_back(&doc, given(Some(json!("all_stay"))), two), "it holds for that device alone");
+    // The same stored with the device, where it says that and nothing else.
+    let mut stays = Document::clone(&doc);
+    stays.edit_parts(|p| {
+        let said = r#"{"main": {"figures": {"springs": "all_stay"}}}"#;
+        p.devices.get_mut(&one).unwrap().behaviour = Some(Box::new(serde_json::from_str(said).unwrap()));
+    });
+    assert_eq!([one, two].map(|c| goes_back(&stays, json!({}), c)), [false, true]);
+    assert!(!goes_back(&stays, given(None), one), "what the device says comes before its symbol here too");
+}
+
+/// The mark on the page, and a test's step: a position has its name where the description has one for each, else its number.
+#[test]
+fn a_position_is_called_as_the_drawing_has_it() {
+    let (mut doc, [one, two]) = boxes(&["1", "2"]);
+    let describe = |doc: &mut Document, c: DeviceId, text: &str| {
+        doc.edit_parts(|p| p.devices.get_mut(&c).unwrap().description = Some(text.parse().unwrap()));
+    };
+    describe(&mut doc, one, "Down / Stop / Up");
+    describe(&mut doc, two, "Down / Up");
+    let mut t = Tried::of(&doc, &json!({"kinds": [sprung(json!({"symbol": "box"}), None)]}).to_string());
+    for c in [one, two] {
+        t.act(|device| Act::Turn { device, position: 2 }, c);
+    }
+    let symbols = Laid::of(&doc, &t.read, &Index::of(&doc, &t.read), PageId(1), &[]).symbols(&t.run);
+    let mark = |c: DeviceId| symbols.iter().find(|s| s.part == t.part(c)).unwrap().text.clone().unwrap();
+    assert_eq!([one, two].map(mark), ["at Up", "position 2"], "two names are none for three positions");
+
+    let name = t.name(one);
+    let other = t.name(two);
+    let text = json!({"format": "ecad-test/1", "test": "", "steps": [{"do": "turn", "what": name, "to": 2}, {"do": "turn", "what": other, "to": 0}]});
+    let script = Script::from_json(&text.to_string()).unwrap();
+    let kept: Value = serde_json::from_str(&script.to_json().unwrap()).unwrap();
+    assert_eq!((&kept["steps"][0]["to"], &kept["steps"][1]["to"]), (&json!(2), &json!(0)), "a test keeps the number");
+    let steps: Vec<String> = t.runs(script).steps.into_iter().map(|s| s.step).collect();
+    assert_eq!(steps, [format!("turn {name} to Up"), format!("turn {other} to position 0")]);
 }

@@ -32,12 +32,9 @@ again.
 - **"Permission denied" on everything in SolidCraft** means that the approved folder itself has gone. Open **Panels ▸ 3D** or click
   **Export for 3D**: ECAD makes the folder again in the same place, and the approval holds as before.
 
-### By command
+### What is exported
 
-A command names the file to write:
-
-`panelexport {"location":"+CP1","path":"C:/Panels/Line 3 +CP1.panel.json"}` writes enclosure `+CP1` to the file
-and records nothing:
+The export changes nothing in the project, and says what it wrote:
 
 `Wrote +CP1 for 3D: 3 devices, 1 rail, 1 trunking run (1 without a size, no depth for -K01, 1 not in panel yet), C:/Panels/Line 3 +CP1.panel.json.`
 
@@ -47,14 +44,14 @@ size out, as for a device with none.
 The file holds the enclosure, its plate and door, its rails, trunking and cut-outs, and every device of `+CP1`
 and the locations under it (`+CP1+DOOR`) except those mounted elsewhere, each with its id, its own location, tag, part,
 datasheet values and footprint. A device not in
-panel yet, or with no size, is exported all the same; the message counts them. Exporting again with nothing changed writes the same bytes, with the same **fingerprint** (the reply's `fingerprint`).
+panel yet, or with no size, is exported all the same; the message counts them. Exporting again with nothing changed writes the same bytes, with the same **fingerprint**.
 
 A relative `path` is read from the project's folder. Without `path`, the reply holds the file's content (`exchange`): the form an agent uses, since agents name no
 files.
 
 Ctrl+Space finds it as `export 3d`, which opens the command line with the command and its fields to fill in.
 
-Refusals of the command: `+CP1 has no enclosure; add its panel layout page first.`, `+CP9 is not in the project's location
+It refuses with: `+CP1 has no enclosure; add its panel layout page first.`, `+CP9 is not in the project's location
 list.`, `Cannot write C:/…: <reason>.`
 
 ### Other sides
@@ -89,7 +86,7 @@ device, and exports the panel back as it stands. It draws nothing by itself. Its
 
 | In the tab **Insert** | What it does |
 | --- | --- |
-| **Make box** | Makes a box for a device with no part |
+| **Make box** | Makes a box for a device or a fitted plate with no part |
 
 ### Install the plugin
 
@@ -132,7 +129,8 @@ A part whose device is gone from ECAD is in the group **Not in export**, last in
 
 ### Say which part is what
 
-You assign everything in one panel, which the button **Devices** opens. Its columns are the tag, the part number and where the device is. `- - -` stands where a row has no location of its own.
+You assign everything in one panel, which the button **Devices** opens. Its columns are the tag, the part number and where the device is. `- - -` stands where a row has no location. The row of a group, and **Rails** and **Trunking**,
+show the location that all in them have, or `various` when they differ.
 
 - **Cabinet** comes first: the enclosure, the door and the mounting plate, and the rows **Rails** and **Trunking**, for the [rails and trunking](#rails-and-trunking). These rows are always there. Beside each stands the name of its part, or how many: `2 parts, 5 rails`.
 - **All devices** says how many are assigned, `3 of 12`. Below it is a group for each letter code: **-F**, **-K**, **-Q**. Click a group to open or close it; it stays so until you click it again. Each says how many of it are assigned, `1 of 3`.
@@ -191,6 +189,7 @@ Rails and trunking get no tag, and any number of parts can be either. Select the
 
 A gland plate, connector plate or side mounting plate of ECAD has a row of its own under **Trunking**: `Gland 1`, `Conn. 1` or `Side 1`, for ECAD's `Gland plate 1`, `Connector plate 1` or `Side mounting plate 1`. Assign its part as you do the
 door's; **Auto assign** takes a part with ECAD's full name. There are such rows only when ECAD has the plates: draw a new one in ECAD first.
+**Make box** makes one of the width and height ECAD has, 2 mm thick, at its place on the wall. It has no holes: the message says how many cut-outs ECAD has in it, for you to cut.
 
 **Make box**, in the tab **Insert**, is for a device with no part: click its row and press it. It makes a box of the size ECAD has, at the device's place there, and assigns it. One in the door or a wall goes through it as far as ECAD's **Depth behind** says. With no place
 in ECAD at the last import, or with the plate, the door or the enclosure it goes on not assigned, the box stands beside the cabinet. Move it to its place before you export, or ECAD has the device beside the plate too. For a device with no size it says so and makes none: give it a size in ECAD,
@@ -293,7 +292,8 @@ no place in ECAD starts on the plate. A fitted plate has a location as a device 
 - **After you move a device to another face**, press **Auto locate** or set its location. **Export** does not guess: it names what `stands well off` the face it is located at, and exports it there.
 
 Auto locate takes a device to be on the plate when it stands in front of it and touches it or is within 20 mm of it, as on a rail, or up to 60 mm on a raised one. It is on the door or a wall when it goes through it, touches it or, inside, is within
-20 mm of it: on the outside when it stands more than 1 mm out of it, else on the inside. One that is near two of them, as a device on the plate beside a side wall, is where ECAD has it. The full rule is in the plugin's [README](../../plugins/solidcraft/README.md#measuring-the-locations).
+20 mm of it: on the outside when it stands more than 1 mm out of it, else on the inside. One that is near two of them, as a device on the plate beside a side wall, is where ECAD has it. So is a gland plate that lies in the opening
+of a wall: outside or inside, as in ECAD. The full rule is in the plugin's [README](../../plugins/solidcraft/README.md#measuring-the-locations).
 
 ### Export back to ECADCraft
 
@@ -315,6 +315,7 @@ commands.
   that is nearer its size in ECAD.
 - **A cut-out of ECAD** is found by its shape among the holes in what it is cut in: the plate, the door, a wall or a fitted plate. When two holes could be it, or none, the message says so and it
   is not exported.
+- **Rails, trunking and fitted plates need a body.** When a component you assigned as one of them is empty, nothing is exported and the message names it. Put a body in it, or take it off its row.
 - **Rails and trunking** are what is [assigned as such](#rails-and-trunking). When there are none, the message says so and how to assign them. The first update asks once for each
   of ECAD's at the same place whether 3D's takes its place, with yes chosen. A copy is a new one. Do not rename a body in them: it would count as another run.
 - **Back to its project.** The drawing goes to the project the panel came from, whatever else is waiting. A panel an agent imported as text has no such
@@ -331,6 +332,9 @@ ECADCraft with options** in the Plugins menu and give the exchange folder there.
 
 **Limits.** A design of more than about 3,900 components is refused.
 
+**The version of SolidCraft.** The plugin needs SolidCraft 0.72.0 or newer; an older one refuses to install it. Newer ones usually work: the plugin's [README](../../plugins/solidcraft/README.md#versions-of-solidcraft-tried) says which was tried
+last. When a message says that `this SolidCraft and the ECAD plugin … do not fit together`, update the older of the two.
+
 **Approvals.** Import needs only the folder, though without the **File** commands a missing file is refused without the folder's path. **Export**
 also needs the **File** commands, as SolidCraft writes the views itself.
 To approve them later, [install the plugin afresh](#install-the-plugin). In SolidCraft's window, **Run** stays off while something the plugin asks for is
@@ -342,8 +346,9 @@ so what ECAD shows stays as it was. Export again.
 **No mounting plate, or a door that stands open.** Places are measured from the plate: with none assigned nothing is exported, and the message says to assign it.
 What is on a wall is measured from the enclosure, and what is on a door from the door, which must lie flat in the front or stand open on its hinges.
 
-**The cabinet must face SolidCraft's Front view.** One turned a quarter is refused, with a message about the mounting plate. One turned half round is not noticed: the devices on
-its plate are named as not placed, and the door comes out mirrored.
+**SolidCraft's Front view has to show the front of the cabinet.** The cabinet may stand any way round in the design, or lie: only tell SolidCraft which side is which. Look straight at the door, right-click the axes in the corner of the view and choose
+**Set as ▸ Front**. When the top of the cabinet is not up, look straight at it and choose **Set as ▸ Top**. SolidCraft moves no cabinet that is grounded, so press **Ground** first when you turn one. Then press **Import/Refresh**. A new design needs neither when the cabinet faces the Front view already. When the mounting plate does not lie across the front,
+**Export**, **Auto locate** and **Make box** do nothing and say so. A Front that is wrong by half a turn is not noticed, and left and right are then the wrong way round: **Set as Front** puts it right.
 
 ## Update from 3D
 
@@ -367,6 +372,7 @@ Depth behind is blank. A fitted plate that moved in 3D takes along what stands o
 | --- | --- |
 | **Values to accept**: a size (with the depth behind, of a device through a door or a wall), a part, a length | **As in 3D** changes the device itself, and so the parts list (BOM). **As in ECAD** keeps yours |
 | **Moved on both sides** | You moved it here and in 3D: choose the place that is right |
+| **In another place in 3D** | It stands somewhere else in 3D than here, and no update has settled yet which place is right, as at the first one, or you kept ECAD's place before. **As in ECAD** is chosen already |
 | **No longer on the panel in 3D** | **Take off** removes it from the page. A device stays in the project and on the BOM. **Keep** leaves it where it is |
 
 Below the questions, folded, is what is taken without asking, what else is drawn otherwise than before (new pictures and outlines from the side, which come in
@@ -394,8 +400,7 @@ reach it, and Checks no longer compares it with 3D. **Follow 3D again** takes up
 ### Device detail
 
 A device that came from 3D is drawn with its lines, and one with a [shape](panel-layout.md#shape) with a line at each step. In Properties of the layout page, under **Page**, **Device detail** is **Automatic** (lines
-down to a scale of 1:5, outlines alone when the page is smaller), **On** or **Off**. It is kept for each page
-(`pageprops {"page":"<id>","device_detail":"off"}`).
+down to a scale of 1:5, outlines alone when the page is smaller), **On** or **Off**. It is kept for each page.
 
 ### Outlines from the side
 
@@ -411,21 +416,9 @@ A box of the device's size stands in for its outline when:
 
 Smallest gap and Checks go by the sizes in ECAD, with an outline as without.
 
-### By command
+### When an update is refused
 
-An agent, or you on the command line, does the same:
-
-| Command | Does |
-| --- | --- |
-| `panelfrom3dinfo {"location":"+CP1"}` | Says what an update would do and what it would ask (`+CP1: 0 changes, 14 new pictures, 0 questions`). Changes nothing |
-| `panelfrom3d {"location":"+CP1"}` | Updates the panel, in one undo step. When something needs an answer it changes nothing and returns the questions |
-| `paneldetach {"location":"+CP1"}` | The panel stays as it is, and updates are refused |
-| `panelfollow {"location":"+CP1"}` | Updates are taken again. The next one shows every difference |
-
-It asks about a changed size or part, which changes the BOM; about a place changed on both sides; and about a device gone from 3D. Answer with
-the `drawing` and each `question` as they came: `ecad` keeps ECAD's value and `in3d` takes 3D's:
-
-`panelfrom3d {"location":"+CP1","drawing":"<as returned>","answers":[{"question":{"of":{"device":"<id>"},"what":"size"},"answer":"in3d"}]}`
+An update asks about a changed size or part, which changes the BOM; about a place changed on both sides, or not settled by an update yet; and about a device gone from 3D.
 
 - **`No drawing of +CP1 came from 3D yet`**: press **Export** in SolidCraft first.
 - **`part 2 of it is missing`** or **`they are of two sendings`**: SolidCraft was still writing, or stopped. Export again.
@@ -433,8 +426,7 @@ the `drawing` and each `question` as they came: `ecad` keeps ECAD's value and `i
 
 [Checks](checks/panel.md#panel-not-as-in-3d) then says where the panel is not as in 3D, and what was left out.
 
-An agent with no files passes `panelexport`'s `exchange` to the plugin's `import-text`. To export the panel back, it has to be imported
-from a file in the folder.
+An agent or a script does the same with [commands](scripts.md#panel-layout-in-3d).
 
 A DXF from any program can also lie on a page as a plain [background](background-drawing.md). It says nothing of the panel.
 

@@ -15,7 +15,7 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::Arc;
 use std::time::Duration;
 
-use ecad_app::simulation::plc_link::way::{PlcWay, ThisComputer};
+use ecad_app::plc_link::way::{PlcWay, ThisComputer};
 use ecad_plc_link::address::{Address, AdsAddress, Approved};
 use ecad_plc_link::plc::{Assignment, Channel, CycleNames, PlcConnection, PlcDriver, PlcReader, PlcState, Trouble, Variable, VariableKind};
 use ecad_plc_link::value::{Value, ValueType};
@@ -65,12 +65,12 @@ impl PlcDriver for TwinCatDriver {
 
 impl TwinCatDriver {
     fn reach(&mut self, address: Address) -> Result<Connection, Trouble> {
-        let Address::Ads(AdsAddress { net_id, port }) = address;
+        let Address::Ads(AdsAddress { net_id, port }) = address else { return Err(Trouble::NoRoute(address)) };
         let twincat = match self.twincat.take() {
             Some(twincat) => twincat,
             None => TwinCat::find().map_err(|missing| Trouble::NotInstalled { looked_for: missing.to_string() })?,
         };
-        let ads = self.twincat.insert(twincat).connect(AmsAddress { net_id, port }, LIMIT).map_err(|fault| trouble(fault, address))?;
+        let ads = self.twincat.insert(twincat).connect(AmsAddress { net_id, port }, LIMIT).map_err(|fault| trouble(fault, &address))?;
         Ok(Connection { ads, address, listed: HashMap::new() })
     }
 }
@@ -84,17 +84,17 @@ struct Connection {
 
 impl PlcReader for Connection {
     fn state(&mut self) -> Result<PlcState, Trouble> {
-        self.ads.state().map(plc_state).map_err(|fault| trouble(fault, self.address))
+        self.ads.state().map(plc_state).map_err(|fault| trouble(fault, &self.address))
     }
 
     fn names(&mut self) -> Result<Vec<Variable>, Trouble> {
-        let list: Vec<Variable> = self.ads.variables().map_err(|fault| trouble(fault, self.address))?.into_iter().map(variable).collect();
+        let list: Vec<Variable> = self.ads.variables().map_err(|fault| trouble(fault, &self.address))?.into_iter().map(variable).collect();
         self.listed = list.iter().map(|variable| (variable.name.clone(), variable.kind.clone())).collect();
         Ok(list)
     }
 
     fn program(&mut self) -> Result<u64, Trouble> {
-        let version = self.ads.version().map_err(|fault| trouble(fault, self.address))?;
+        let version = self.ads.version().map_err(|fault| trouble(fault, &self.address))?;
         let mut hasher = DefaultHasher::new();
         version.hash(&mut hasher);
         Ok(hasher.finish())
@@ -103,7 +103,7 @@ impl PlcReader for Connection {
     fn read(&mut self, wanted: &[Channel]) -> Result<Vec<Value>, Trouble> {
         listed(&self.listed, wanted.iter().map(|channel| (channel.name.as_str(), channel.kind)))?;
         let sized: Vec<(&str, usize)> = wanted.iter().map(|channel| (channel.name.as_str(), channel.kind.size())).collect();
-        let values = self.ads.read(&sized).map_err(|fault| trouble(fault, self.address))?;
+        let values = self.ads.read(&sized).map_err(|fault| trouble(fault, &self.address))?;
         let values: Option<Vec<Value>> = wanted.iter().zip(&values).map(|(channel, bytes)| channel.kind.from_bytes(bytes)).collect();
         values.ok_or_else(|| Trouble::NotUnderstood("the values read".to_owned()))
     }
@@ -118,7 +118,7 @@ impl PlcConnection for Connection {
         listed(&self.listed, values.iter().map(|given| (given.name.as_str(), given.value.kind())))?;
         let bytes: Vec<(&str, Vec<u8>)> = values.iter().map(|given| (given.name.as_str(), given.value.to_bytes())).collect();
         let bytes: Vec<(&str, &[u8])> = bytes.iter().map(|(name, bytes)| (*name, bytes.as_slice())).collect();
-        self.ads.write(&bytes).map_err(|fault| trouble(fault, self.address))
+        self.ads.write(&bytes).map_err(|fault| trouble(fault, &self.address))
     }
 }
 
@@ -140,7 +140,7 @@ fn variable(found: twincat_ads::Variable) -> Variable {
         Kind::Elementary(kind) => VariableKind::Usable(value_type(kind)),
         Kind::Other(name) => VariableKind::NotUsable(name),
     };
-    Variable { name: found.name, kind, size: found.size, constant: found.read_only }
+    Variable { name: found.name, kind, size: found.size, constant: found.read_only, read_only: false }
 }
 
 fn value_type(kind: Elementary) -> ValueType {
@@ -170,10 +170,10 @@ fn plc_state(state: State) -> PlcState {
     }
 }
 
-fn trouble(fault: Fault, address: Address) -> Trouble {
+fn trouble(fault: Fault, address: &Address) -> Trouble {
     match fault {
         Fault::NoRouter => Trouble::NotStarted,
-        Fault::NoMachine => Trouble::NoRoute(address),
+        Fault::NoMachine => Trouble::NoRoute(address.clone()),
         Fault::NoPort => Trouble::NotRunning(PlcState::NoProgram),
         Fault::TimedOut => Trouble::GoneAway,
         Fault::NoSuchName(name) => Trouble::NoSuchName(name),

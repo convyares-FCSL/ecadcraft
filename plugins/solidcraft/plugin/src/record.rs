@@ -5,7 +5,8 @@
 //!   and size, whether it has a door, the cut-outs, the fitted plates, where in the exchange folder it was read from, and of each device its id,
 //!   tag, description, location, place, size, part and whether it goes through its face. It says nothing of 3D: which part is which device is on
 //!   the parts (`links`).
-//! - A fitted plate is called as ECADCraft calls it, by its use and its number among those of that use.
+//! - A fitted plate is called as ECADCraft calls it, by its use and its number among those of that use. Its place and size are kept for a box
+//!   (`boxes`); a design from before that has neither until the next import.
 //! - A device's `agreed` is ECAD's place for it while 3D has taken that one, which only a box made there does (`boxes`). Another import
 //!   leaves it as it is while ECAD has taken no drawing since, and takes it off after that.
 //! - [`RECORD`] is this record's own version. A design with another was made by a plugin that drew the panel itself, and is refused in
@@ -124,7 +125,7 @@ fn plates_of(x: &Exchange) -> Vec<Value> {
         put_part(&mut exported, &p.part);
         json!({
             "id": p.id, "use": p.usage.word(), "face": p.face.word(), "name": format!("{name} {n}"), "short": format!("{short} {n}"),
-            "exported": exported,
+            "at": p.at.map(rounded), "size": p.size.map(rounded), "exported": exported,
         })
     };
     x.fitted_plates.iter().enumerate().map(plate).collect()

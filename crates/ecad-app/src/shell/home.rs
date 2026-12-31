@@ -493,7 +493,7 @@ pub(crate) fn show(t: &mut App, ctx: &egui::Context, under: Rect) {
             view => {
                 egui::ScrollArea::vertical().auto_shrink([false, false]).show(&mut page, |ui| match view {
                     View::Samples => samples::view(t, ui, &mut todo),
-                    View::WhatsNew => todo.extend(news::view(ui, &mut t.shell.home.news).map(Do::Follow)),
+                    View::WhatsNew => todo.extend(news::view(ui, t.has_opc_ua(), &mut t.shell.home.news).map(Do::Follow)),
                     View::About => about::view(t, ui),
                     View::Recent | View::Learn => {}
                 });

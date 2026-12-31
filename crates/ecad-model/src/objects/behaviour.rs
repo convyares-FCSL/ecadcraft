@@ -219,6 +219,97 @@ pub struct FunctionWay {
     pub closed_in: Vec<u32>,
 }
 
+/// A position that a switch goes back from by itself when it is let go, and the one it goes to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Spring {
+    pub from: u32,
+    pub to: u32,
+}
+
+/// What a switch that turns does when it is let go. Where nobody says it, there is none of this: what is under that counts.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(from = "WrittenSprings", into = "WrittenSprings")]
+pub enum Springs {
+    /// It stays in every position, also where what is under this says that it springs.
+    AllStay,
+    /// It goes back from these, and stays in the others.
+    Back(Vec<Spring>),
+}
+
+/// [`Springs`] in the file: `"all_stay"`, or the list.
+#[derive(Serialize, Deserialize)]
+#[serde(untagged, expecting = "\"all_stay\", or a list as [{\"from\": 2, \"to\": 1}]")]
+enum WrittenSprings {
+    Word(AllStay),
+    Back(Vec<Spring>),
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum AllStay {
+    AllStay,
+}
+
+impl From<WrittenSprings> for Springs {
+    fn from(written: WrittenSprings) -> Springs {
+        match written {
+            WrittenSprings::Word(AllStay::AllStay) => Springs::AllStay,
+            WrittenSprings::Back(back) => Springs::Back(back),
+        }
+    }
+}
+
+impl From<Springs> for WrittenSprings {
+    fn from(springs: Springs) -> WrittenSprings {
+        match springs {
+            Springs::AllStay => WrittenSprings::Word(AllStay::AllStay),
+            Springs::Back(back) => WrittenSprings::Back(back),
+        }
+    }
+}
+
+impl Springs {
+    /// The positions it goes back from.
+    pub fn back(&self) -> &[Spring] {
+        match self {
+            Springs::AllStay => &[],
+            Springs::Back(back) => back,
+        }
+    }
+
+    /// Where it goes from `position` when it is let go. `None`: it stays there.
+    pub fn back_from(&self, position: u32) -> Option<u32> {
+        self.back().iter().find(|s| s.from == position).map(|s| s.to)
+    }
+
+    /// The lowest position it stays in: it stands there while no hand is on it.
+    pub fn rests_in(&self) -> u32 {
+        (0..).find(|p| self.back_from(*p).is_none()).unwrap_or_default()
+    }
+
+    /// Why they are not those of a switch with so many positions, if they are not.
+    pub fn problem(&self, positions: u32) -> Option<String> {
+        let Springs::Back(back) = self else { return None };
+        if back.is_empty() {
+            return Some("its springs name no position; one that stays in all of them says all_stay".into());
+        }
+        for (i, spring) in back.iter().enumerate() {
+            let Spring { from, to } = *spring;
+            if from.max(to) >= positions {
+                return Some(format!("it goes back from {from} to {to}, and has no such position"));
+            }
+            if back.iter().take(i).any(|s| s.from == from) {
+                return Some(format!("it goes back from position {from} twice"));
+            }
+            if self.back_from(to).is_some() {
+                return Some(format!("it goes back from {from} to {to}, where it does not stay"));
+            }
+        }
+        None
+    }
+}
+
 /// The figures of a function.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -245,6 +336,9 @@ pub struct Figures {
     /// How many positions a switch that turns has.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub positions: Option<u32>,
+    /// From which of them it goes back by itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub springs: Option<Springs>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub timing: Option<TimerFunction>,
     /// The time of a timer, or of the delayed outputs of a safety relay.
@@ -282,6 +376,7 @@ impl Figures {
             dial_amps: self.dial_amps.or(under.dial_amps),
             curve: self.curve.or(under.curve),
             positions: self.positions.or(under.positions),
+            springs: self.springs.clone().or_else(|| under.springs.clone()),
             timing: self.timing.or(under.timing),
             time_ms: self.time_ms.or(under.time_ms),
             resets: self.resets.or(under.resets),
@@ -311,6 +406,9 @@ impl Figures {
         }
         if self.positions.is_some_and(|n| !(FEWEST_POSITIONS..=MOST_POSITIONS).contains(&n)) {
             return Some(format!("its positions are not {FEWEST_POSITIONS} to {MOST_POSITIONS}"));
+        }
+        if let Some(why) = self.springs.as_ref().and_then(|s| s.problem(self.positions.unwrap_or(MOST_POSITIONS))) {
+            return Some(why);
         }
         if self.speed_percent.is_some_and(|p| !(p.0 > 0.0 && p.0 <= 100.0)) {
             return Some("its speed_percent is not above 0, to 100".into());
@@ -518,7 +616,11 @@ impl Function {
         if let Some(k) = self.groups().flatten().find(|k| !keys.contains(k)) {
             return Some(format!("it names point {k}, which the symbol does not have"));
         }
-        if self.groups().any(|g| g.is_empty() || g.iter().collect::<BTreeSet<_>>().len() != g.len()) {
+        // The two channels of a safe stop can have one return.
+        let is_twice = |g: &[PointKey]| g.is_empty() || g.iter().collect::<BTreeSet<_>>().len() != g.len();
+        let stops = self.points.get(&PointUse::SafeStop);
+        let others = self.groups().filter(|g| stops.is_none_or(|s| !std::ptr::eq(*g, s)));
+        if others.map(Vec::as_slice).chain(stops.into_iter().flat_map(|s| s.chunks(2))).any(is_twice) {
             return Some("a group of its points is empty or has one point twice".into());
         }
         if self.channels.len() > 2 || self.channels.iter().any(|c| c.len() != 2) {

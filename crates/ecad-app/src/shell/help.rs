@@ -66,6 +66,16 @@ struct Guide {
     text: &'static str,
 }
 
+/// The guide that is listed only in a program that was built with what it is about ([`App::has_opc_ua`]).
+const OF_OPC_UA: &str = "opc-ua";
+
+impl Guide {
+    /// Whether it is listed in this program.
+    fn is_here(&self, has_opc_ua: bool) -> bool {
+        has_opc_ua || self.file != OF_OPC_UA
+    }
+}
+
 macro_rules! guide {
     ($topic:ident, $title:literal, $file:literal) => {
         guide!($topic, $title, $file, concat!("docs/user/", $file, ".md"))
@@ -102,6 +112,7 @@ const GUIDES: &[Guide] = &[
     guide!(Cables, "Terminal strips", "terminal-strips"),
     guide!(Cables, "Connectors", "connectors"),
     guide!(Plc, "PLC", "plc"),
+    guide!(Plc, "A PLC over OPC UA", "opc-ua"),
     guide!(Panels, "Panel layout", "panel-layout"),
     guide!(Panels, "Panel layout in 3D", "panel-3d"),
     guide!(Checks, "How Checks works", "checks"),
@@ -399,6 +410,7 @@ enum Do {
 pub(crate) fn view(t: &mut App, ui: &mut egui::Ui) {
     let (s, col) = (ecad_widgets::SHELL, ecad_widgets::color);
     let find = text::lower(t.shell.home.guides.trim());
+    let has_opc_ua = t.has_opc_ua();
     let reading = &mut t.shell.home.reading;
     reading.found.read(reading.page, &find);
     let mut todo = None;
@@ -417,7 +429,7 @@ pub(crate) fn view(t: &mut App, ui: &mut egui::Ui) {
         let section = reading.laid.as_ref().filter(|(p, _)| *p == reading.page).and_then(|(_, l)| l.last_over(headings, reading.at + space::M));
         let (page, goes) = (reading.page, reading.go.is_some());
         let column = &mut reading.column;
-        if let Some(line) = crate::shell::in_rect(ui, left, "ecad.help.list", |ui| column::show(ui, column, page, section, &find, goes)) {
+        if let Some(line) = crate::shell::in_rect(ui, left, "ecad.help.list", |ui| column::show(ui, column, page, section, &find, goes, has_opc_ua)) {
             todo = match line {
                 Line::Page(page) if find.is_empty() => Some(Do::Open(page, To::Top)),
                 Line::Page(page) => Some(Do::Open(page, To::Found)),
@@ -427,7 +439,7 @@ pub(crate) fn view(t: &mut App, ui: &mut egui::Ui) {
             };
         }
     }
-    let shown = crate::shell::in_rect(ui, body, "ecad.help.text", |ui| show_page(ui, reading, &find));
+    let shown = crate::shell::in_rect(ui, body, "ecad.help.text", |ui| show_page(ui, reading, &find, has_opc_ua));
     match shown.or(todo) {
         None => {}
         Some(Do::Turn(forward)) => reading.turn(forward),
@@ -503,13 +515,13 @@ fn show_bar(ui: &mut egui::Ui, rect: Rect, reading: &Reading, todo: &mut Option<
 }
 
 /// The page itself, in the room beside the column.
-fn show_page(ui: &mut egui::Ui, reading: &mut Reading, find: &str) -> Option<Do> {
+fn show_page(ui: &mut egui::Ui, reading: &mut Reading, find: &str, has_opc_ua: bool) -> Option<Do> {
     let page = reading.page;
     let go = reading.go.take();
     reading.drawn = 0;
     if page == Page::Start {
         reading.at = 0.0;
-        return topics::show(ui).map(|p| Do::Open(p, To::Top));
+        return topics::show(ui, has_opc_ua).map(|p| Do::Open(p, To::Top));
     }
     if crate::text::current() != "en" {
         ui.add_space(space::S);
@@ -573,6 +585,22 @@ fn show_page(ui: &mut egui::Ui, reading: &mut Reading, find: &str) -> Option<Do>
 mod tests {
     use super::*;
 
+    /// A program without OPC UA says no word of it, in Help and in What's new.
+    #[test]
+    fn the_guide_of_opc_ua_is_listed_only_where_the_program_has_it() {
+        let guide = Page::Guide(guide_at(OF_OPC_UA));
+        assert_eq!(GUIDES[guide_at(OF_OPC_UA)].file, OF_OPC_UA);
+        let is_listed = |has_opc_ua: bool| Topic::Plc.pages(has_opc_ua).any(|p| p == guide);
+        assert!(is_listed(true) && !is_listed(false));
+        let is_found = |has_opc_ua: bool| column::found("opc ua", has_opc_ua).contains(&Line::Page(guide));
+        assert!(is_found(true) && !is_found(false));
+        let others = GUIDES.iter().filter(|g| g.file != OF_OPC_UA && (g.text.contains("OPC UA") || g.text.contains("opc-ua")));
+        assert_eq!(others.map(|g| g.file).collect::<Vec<_>>(), Vec::<&str>::new());
+        let areas = crate::shell::whats_new::releases().iter().flat_map(|r| &r.areas);
+        let said: Vec<&str> = areas.filter(|a| format!("{a:?}").contains("OPC UA")).map(|a| a.name.as_str()).collect();
+        assert_eq!(said, [crate::shell::whats_new::OF_OPC_UA]);
+    }
+
     /// A check with no topic would open Help at the top of a long page: write its topic on its group's page.
     #[test]
     fn every_check_has_its_topic_on_its_groups_page() {
@@ -588,11 +616,11 @@ mod tests {
     /// Every guide is on the start page, by its topic, or in the table of the checks.
     #[test]
     fn every_guide_is_in_a_topic() {
-        let listed: Vec<Page> = Topic::ALL.into_iter().flat_map(Topic::pages).collect();
+        let listed: Vec<Page> = Topic::ALL.into_iter().flat_map(|t| t.pages(true)).collect();
         for (i, g) in GUIDES.iter().enumerate() {
             assert_eq!(listed.contains(&Page::Guide(i)), g.group.is_none(), "{}", g.file);
         }
-        assert!(Topic::ALL.into_iter().all(|t| t.pages().next().is_some()));
+        assert!(Topic::ALL.into_iter().all(|t| t.pages(false).next().is_some()));
         assert!(CheckGroup::ALL.into_iter().all(|g| GUIDES.iter().filter(|p| p.group == Some(g)).count() == 1));
     }
 }

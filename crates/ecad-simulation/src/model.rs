@@ -12,11 +12,13 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
-use ecad_model::objects::behaviour::TimerFunction;
+use ecad_model::objects::behaviour::{Springs, TimerFunction};
 use ecad_model::objects::plc::AnalogSignal;
 use ecad_model::{DeviceId, PotentialId, WireId};
 
 use super::held::Kept;
+use super::names::PositionNames;
+use super::pulses::Pulses;
 use super::signals::Span;
 use ecad_electrical::checks::Sentence;
 
@@ -58,6 +60,11 @@ pub trait Names {
     fn with_id(&self, _id: &Kept) -> Option<Thing> {
         None
     }
+
+    /// What the positions of the selector `part` are called. `None`: the drawing does not say, or it is none.
+    fn positions(&self, _part: Part) -> Option<&PositionNames> {
+        None
+    }
 }
 
 /// A circuit read from a drawing.
@@ -76,6 +83,8 @@ pub struct Circuit {
     /// a channel of a PLC that is not tried. Any point of one device can lead to any other, and none lets anything through. What a signal
     /// does that comes to one is not known either.
     pub not_known: BTreeMap<Point, Part>,
+    /// The test pulses that points give and expect.
+    pub pulses: Pulses,
 }
 
 /// One wire: a single link between two points.
@@ -245,14 +254,15 @@ impl Device {
 }
 
 /// How a switch worked by hand behaves when it is let go.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Hand {
     SpringsBack,
     /// Stays until it is worked again: a selector of two positions, an emergency stop.
     Stays,
-    /// Turns through so many positions, and begins in position 0. Its ways are [`Moves::InPositions`].
+    /// Turns through so many positions, and begins in the lowest one it stays in. Its ways are [`Moves::InPositions`].
     Turns {
         positions: u32,
+        springs: Springs,
     },
 }
 
@@ -371,11 +381,19 @@ pub struct SafetyRelay {
 }
 
 impl SafetyRelay {
+    /// The one point of its reset that a voltage comes to, if it is reset so.
+    pub(super) fn reset_fed_at(&self) -> Option<Point> {
+        match self.reset {
+            SafetyReset::ByHand(ResetAt::Fed(at)) | SafetyReset::ByHandLetGo(ResetAt::Fed(at)) => Some(at),
+            SafetyReset::ByHand(ResetAt::Joined(_)) | SafetyReset::ByHandLetGo(ResetAt::Joined(_)) | SafetyReset::ByItself => None,
+        }
+    }
+
     /// The pairs of points it looks at: its channels, its feedback loop and its reset.
     pub(super) fn contacts(&self) -> impl Iterator<Item = [Point; 2]> {
         let reset = match self.reset {
             SafetyReset::ByItself => None,
-            SafetyReset::ByHand(ends) | SafetyReset::ByHandLetGo(ends) => Some(ends),
+            SafetyReset::ByHand(at) | SafetyReset::ByHandLetGo(at) => at.joined(),
         };
         [Some(self.channel), self.second, self.feedback, reset].into_iter().flatten()
     }
@@ -385,10 +403,29 @@ impl SafetyRelay {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SafetyReset {
     ByItself,
-    /// While these are made.
-    ByHand([Point; 2]),
-    /// When these were made and open again.
-    ByHandLetGo([Point; 2]),
+    /// While it is there.
+    ByHand(ResetAt),
+    /// When it was there and is gone again.
+    ByHandLetGo(ResetAt),
+}
+
+/// Where the reset of a safety relay comes in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ResetAt {
+    /// Two points that a button joins.
+    Joined([Point; 2]),
+    /// One point that a voltage comes to, against the minus it is fed with: through a button, or from an output of a PLC.
+    Fed(Point),
+}
+
+impl ResetAt {
+    /// The two points a button joins.
+    pub(super) fn joined(self) -> Option<[Point; 2]> {
+        match self {
+            ResetAt::Joined(ends) => Some(ends),
+            ResetAt::Fed(_) => None,
+        }
+    }
 }
 
 /// A sensor that gives a value as a signal.

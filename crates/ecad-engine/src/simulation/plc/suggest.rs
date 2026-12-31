@@ -9,7 +9,7 @@
 //!   in one pair at most. Two that are the same count 1; two where one begins with the other, and has three letters or more, count 0.75.
 //!   Where both have numbers and none of them is the same the score is 0: pump 1 is not pump 2.
 //! - **One is suggested** when its score is [`LEAST`] or more, and [`AHEAD`] or more over that of the next. Otherwise none is.
-//! - Left out are variables of a type that does not fit, constants, those another channel has, and names that begin as the other direction does:
+//! - Left out are variables of a type that does not fit, constants, for an input those that can only be read, those another channel has, and names that begin as the other direction does:
 //!   `do` and `ao` for an input of the PLC, `di` and `ai` for an output.
 //! - A variable that would be suggested for two channels is suggested for the one with the higher score, and for none when they are alike.
 
@@ -17,7 +17,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use ecad_plc_link::plc::{Variable, VariableKind};
 
-use super::channels::{Direction, PlcChannel, key};
+use super::channels::{Direction, PlcChannel, can_go, key};
 
 /// The least score of a suggestion.
 pub const LEAST: f64 = 0.6;
@@ -110,7 +110,8 @@ impl Vocabulary {
             let entry = self.names.get(at)?;
             let of = list.get(entry.variable)?;
             let fits = matches!(of.kind, VariableKind::Usable(kind) if channel.kinds().contains(&kind));
-            let is_free = fits && entry.says.is_none_or(|says| says == channel.direction) && !taken.contains(&key(&of.name));
+            let is_free =
+                fits && can_go(of, channel.direction) && entry.says.is_none_or(|says| says == channel.direction) && !taken.contains(&key(&of.name));
             is_free.then(|| (entry.variable, score(&said, &entry.words)))
         });
         let mut scored: Vec<(usize, f64)> = scored.collect();

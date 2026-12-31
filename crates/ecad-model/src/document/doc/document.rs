@@ -971,6 +971,54 @@ impl Document {
         })
     }
 
+    /// The connection points symbol `r` draws, in ID order, each with where it sits in the symbol's definition: those it lists,
+    /// or for a symbol that lists none one point of its owner for each key of the definition. Where several points have that key,
+    /// it is the one no other symbol lists: a later contact block has the numbers it was given for its keys, and they can be
+    /// those of the first block's definition. None for anything but a symbol.
+    pub fn points_of_symbol(&self, r: &Representation) -> Vec<(ConnectionPointId, crate::Pt)> {
+        if r.form != crate::Form::Symbol {
+            return Vec::new();
+        }
+        if !r.connection_points.is_empty() {
+            return r.connection_points.iter().map(|(t, at)| (*t, *at)).collect();
+        }
+        let owner: ConnectionPointOwner = match r.subject {
+            Subject::Device(d) => d.into(),
+            Subject::Aid(a) => a.into(),
+            Subject::Wire(_) | Subject::Cable(_) | Subject::Route(_) => return Vec::new(),
+        };
+        let Some(def) = self.rep_definition(r) else { return Vec::new() };
+        let mut out: Vec<(ConnectionPointId, usize)> = Vec::with_capacity(def.connection_points.len());
+        for (t, point) in self.connection_points_of(owner) {
+            let Some(i) = point.key.as_ref().and_then(|k| def.connection_points.iter().position(|d| d.key == *k)) else { continue };
+            let is_listed = |t: ConnectionPointId| self.representations_showing(t).next().is_some();
+            match out.iter().position(|(_, x)| *x == i) {
+                None => out.push((t, i)),
+                Some(at) if out.get(at).is_some_and(|(first, _)| is_listed(*first)) && !is_listed(t) => {
+                    out.remove(at);
+                    out.push((t, i));
+                }
+                Some(_) => {}
+            }
+        }
+        out.into_iter().filter_map(|(t, i)| Some((t, def.connection_points.get(i)?.at))).collect()
+    }
+
+    /// `r` as it is to be copied away from the other symbols of its device: with the points it draws listed, where another point of
+    /// the device has the key of one of them.
+    pub fn symbol_apart(&self, r: &Representation) -> Representation {
+        let mut out = r.clone();
+        if let (crate::Form::Symbol, Subject::Device(d), true) = (&r.form, r.subject, r.connection_points.is_empty()) {
+            let drawn = self.points_of_symbol(r);
+            let key = |t: ConnectionPointId| self.connection_points.get(&t).and_then(|p| p.key.as_ref());
+            let keys: BTreeSet<&crate::PointKey> = drawn.iter().filter_map(|(t, _)| key(*t)).collect();
+            if self.connection_points_of(d).filter(|(_, p)| p.key.as_ref().is_some_and(|k| keys.contains(k))).count() > drawn.len() {
+                out.connection_points = drawn.into_iter().collect();
+            }
+        }
+        out
+    }
+
     /// Connection points of `owner` (a device or a drawing aid), in ID order.
     pub fn connection_points_of(&self, owner: impl Into<ConnectionPointOwner>) -> impl Iterator<Item = (ConnectionPointId, &ConnectionPoint)> {
         referrers(&self.index.component_connection_points, &owner.into()).filter_map(|id| self.connection_points.get(&id).map(|t| (id, t)))
@@ -1001,8 +1049,9 @@ impl Document {
     pub fn symbol_point(&self, t: ConnectionPointId) -> Option<(&Definition, &ConnectionPointDef)> {
         let point = self.connection_points.get(&t)?;
         let key = point.key.as_ref()?;
-        // A symbol that lists no points shows its device's by their keys.
-        let shows = |r: &Representation| r.connection_points.is_empty() || r.connection_points.contains_key(&t);
+        let shows = |r: &Representation| {
+            if r.connection_points.is_empty() { self.points_of_symbol(r).iter().any(|(x, _)| *x == t) } else { r.connection_points.contains_key(&t) }
+        };
         let drawn = self.representations_of(point.owner.subject()).filter(|(_, r)| shows(r));
         drawn.filter_map(|(_, r)| self.rep_definition(r)).find_map(|d| {
             let from = d.connection_points.iter().find(|x| x.key == *key)?;

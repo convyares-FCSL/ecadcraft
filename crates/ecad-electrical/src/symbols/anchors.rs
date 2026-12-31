@@ -230,6 +230,24 @@ pub fn anchors(s: &Starter) -> Vec<Anchor> {
         | K::Gastx
         | K::Rtd3
         | K::Heater
+        | K::Estop1
+        | K::Estop2
+        | K::Estop3
+        | K::Sel3
+        | K::Safetyrelay
+        | K::Safetyhead
+        | K::Drive3
+        | K::Drive1
+        | K::Drivectl
+        | K::Earth
+        | K::Earthpe
+        | K::Earthbar5
+        | K::Earthbar10
+        | K::Earthbar20
+        | K::Blackbox
+        | K::Psuok1
+        | K::Psuok3
+        | K::Psu3
         | K::TerminalBlock2L1
         | K::TerminalBlock2L2
         | K::TerminalBlock2

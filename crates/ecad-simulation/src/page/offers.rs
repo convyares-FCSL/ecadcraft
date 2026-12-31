@@ -35,6 +35,7 @@ impl fmt::Display for Offer {
             Act::Switch { on, .. } | Act::Sense { on, .. } => write!(f, "Switch {}", if on { "on" } else { "off" }),
             Act::Trip(_) => write!(f, "Trip"),
             Act::Reset(_) => write!(f, "Reset"),
+            Act::Turn { position, .. } if self.let_go.is_some() => write!(f, "Turn to position {position} and let go"),
             Act::Turn { position, .. } => write!(f, "Turn to position {position}"),
             Act::Output { on, .. } => write!(f, "Set to {}", u8::from(on)),
             Act::Force { value: Some(on), .. } => write!(f, "Force to {}", u8::from(on)),
@@ -162,11 +163,21 @@ fn of_part(run: &Run, part: Part, has_failed: bool, out: &mut Offers) {
             }
         }
         Kind::Hand(Hand::Stays) => out.click(Act::Press(part)),
-        Kind::Hand(Hand::Turns { positions }) => {
+        Kind::Hand(Hand::Turns { positions, springs }) => {
             let at = if let State::At { position } = state { position } else { 0 };
-            // The next one first, and then on round.
+            if springs.back_from(at).is_some() {
+                out.click(Act::LetGo(part));
+            }
+            // The next one first, and then on round. One it goes back from is held as long as the button of the mouse is, or by itself.
             for step in 1..*positions {
-                out.click(Act::Turn { device: part, position: (at + step) % positions });
+                let position = (at + step) % positions;
+                let act = Act::Turn { device: part, position };
+                if springs.back_from(position).is_some() {
+                    out.0.push(Offer { act, let_go: Some(Act::LetGo(part)), on_click: out.0.is_empty() });
+                    out.add(act);
+                } else {
+                    out.click(act);
+                }
             }
         }
         Kind::Sensor => out.click(Act::Sense { device: part, on: state != State::On }),

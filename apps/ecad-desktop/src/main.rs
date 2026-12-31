@@ -4,7 +4,7 @@
 //! Usage: `ecad-desktop [--snapshots <dir>] [--control <port>] [<project.ecadproj>]` (see
 //! [`ecad_desktop::args`]).
 //!
-//! With a project file, the app opens it; otherwise it starts a new, unsaved project.
+//! With a project file, the app opens it; otherwise Home shows, or the work left in a project that had no file yet.
 //! `--snapshots <dir>` enables exporting inspector snapshots (a banner button, before a project is
 //! discarded, and at exit). Snapshots are diagnostic files, not saved projects.
 //! See `docs/user/quick-start.md` for building, running and trying the app by hand.
@@ -234,6 +234,9 @@ fn main() -> eframe::Result {
             ecad_desktop::host::install_exchange_folder(&mut app);
             if let Some(way) = ecad_desktop::twincat::way() {
                 app.set_plc_way(way);
+            }
+            if let Some(way) = ecad_desktop::opcua::way() {
+                app.set_opc_ua_way(way);
             }
             let panels = ecad_desktop::host::install_pickers(&mut app, craft_host::Wake::new(move || wake.request_repaint()));
             Ok(Box::new(Desktop(app, timing, window::FirstFit::new(restoring), animations, panels, window::LastWindow::new(restored))))

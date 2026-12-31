@@ -1,0 +1,20 @@
+{
+  "en": {
+    "simulation.said.one_name_stands_behind_two_breakers_at_at": "One name stands behind two breakers, at {at}, so each of them feeds what is behind the other, and switching only one of them off takes nothing away. If the name was typed twice by mistake, give one of these places a name of its own. If both are to feed it, draw a line between the two places",
+    "simulation.said.lines_each_have_one_phase_typed_as_their": "{lines} each have one phase typed as their supply, so they are taken for the same phase: there is no voltage between them, and what lies between {at} does not work. If they are the phases of one supply, type that for each of them: 400/230 V 3~ 50 Hz, with the volts there are",
+    "simulation.check.no_rating_title": "No rated current",
+    "simulation.check.no_rating": "The rated current of these is not known, so they never trip by themselves: {devices}. Type it in their Properties"
+  },
+  "de": {
+    "simulation.said.one_name_stands_behind_two_breakers_at_at": "Ein Name steht hinter zwei Schutzschaltern, bei {at}. Jeder speist also auch, was hinter dem anderen liegt, und nur einen von beiden auszuschalten nimmt nichts weg. Wurde der Name versehentlich zweimal eingegeben, einer der beiden Stellen einen eigenen Namen geben. Sollen beide speisen, eine Linie zwischen den beiden Stellen zeichnen",
+    "simulation.said.lines_each_have_one_phase_typed_as_their": "Bei {lines} ist als Einspeisung jeweils eine Phase eingegeben, darum gelten sie als dieselbe Phase: Zwischen ihnen liegt keine Spannung, und was zwischen {at} liegt, arbeitet nicht. Sind es die Phasen einer Einspeisung, diese bei jeder eingeben: 400/230 V 3~ 50 Hz, mit den vorhandenen Spannungen",
+    "simulation.check.no_rating_title": "Kein Bemessungsstrom",
+    "simulation.check.no_rating": "Der Bemessungsstrom dieser Betriebsmittel ist nicht bekannt, darum lösen sie nie von selbst aus: {devices}. Ihn in ihren Eigenschaften eingeben"
+  },
+  "fr": {
+    "simulation.said.one_name_stands_behind_two_breakers_at_at": "Un même nom se trouve derrière deux disjoncteurs, en {at} : chacun alimente donc ce qui est derrière l'autre, et n'en couper qu'un seul ne coupe rien. Si le nom a été saisi deux fois par erreur, donnez à l'un de ces endroits un nom à lui. Si les deux doivent alimenter, tracez une ligne entre les deux endroits",
+    "simulation.said.lines_each_have_one_phase_typed_as_their": "{lines} ont chacun une seule phase saisie comme alimentation et sont donc pris pour la même phase : il n'y a pas de tension entre eux, et ce qui se trouve entre {at} ne fonctionne pas. Si ce sont les phases d'une même alimentation, saisissez celle-ci pour chacun : 400/230 V 3~ 50 Hz, avec les tensions présentes",
+    "simulation.check.no_rating_title": "Sans courant assigné",
+    "simulation.check.no_rating": "Le courant assigné de ces appareils n'est pas connu, ils ne déclenchent donc jamais d'eux-mêmes : {devices}. Saisissez-le dans leurs propriétés"
+  }
+}

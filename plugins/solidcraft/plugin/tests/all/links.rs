@@ -108,10 +108,10 @@ fn words(h: &Stand) -> &str {
 #[test]
 fn the_pass_over_a_finished_cabinet_assigns_each_part_with_one_click_and_one_button() {
     let mut h = imported(&panel());
-    assert_eq!((h.count().as_str(), table(&h)), ("0 of 3", vec!["▸ ○ -K | 0 of 3".to_string()]));
+    assert_eq!((h.count().as_str(), table(&h)), ("0 of 3", vec!["▸ ○ -K | 0 of 3 | Plate".to_string()]));
     assert_eq!(as_shown(h.cabinet()), ["○ _ Enclosure", "○ _ Door", "○ _ Mounting plate", "○ _ Rails", "○ _ Trunking"]);
     click_group(&mut h, "-K");
-    let rows = ["▾ ○ -K | 0 of 3", "○ _ -K1 | LC1D09 | Plate", "○ _ -K2 |  | Plate", "○ _ -K10 |  | Plate"];
+    let rows = ["▾ ○ -K | 0 of 3 | Plate", "○ _ -K1 | LC1D09 | Plate", "○ _ -K2 |  | Plate", "○ _ -K10 |  | Plate"];
     assert_eq!(table(&h), rows, "-K2 comes before -K10");
     let first = &h.rows()[2];
     assert_eq!((first.id(), first.indent()), (id(1), 1));
@@ -122,7 +122,7 @@ fn the_pass_over_a_finished_cabinet_assigns_each_part_with_one_click_and_one_but
         said(&mut h, BUTTON, None);
         assert_eq!(h.count(), format!("{} of 3", n / 2), "of the cabinet none counts");
     }
-    let rows = ["▾ ◐ -K | 1 of 3", "○ _ -K1 | LC1D09 | Plate", "● ⬢ -K2 |  | Plate", "○ _ -K10 |  | Plate"];
+    let rows = ["▾ ◐ -K | 1 of 3 | Plate", "○ _ -K1 | LC1D09 | Plate", "● ⬢ -K2 |  | Plate", "○ _ -K10 |  | Plate"];
     assert_eq!(table(&h), rows, "each stays where it was, and the group stays open");
     let cabinet = ["○ _ Enclosure", "● ⬡ Door | Door", "● ⬡ Mounting plate | Mounting plate", "○ _ Rails", "○ _ Trunking"];
     assert_eq!(as_shown(h.cabinet()), cabinet);
@@ -300,7 +300,7 @@ fn the_reply_says_the_same_as_the_list() {
     let mut h = three();
     h.delete_component("-K10");
     let reply = run(&mut h, "refresh", json!({})).unwrap();
-    assert_eq!(table(&h), ["▸ ◐ -K | 2 of 3"]);
+    assert_eq!(table(&h), ["▸ ◐ -K | 2 of 3 | Plate"]);
     assert_eq!((h.count().as_str(), &reply["said"]), ("2 of 3", &json!("2 of 3 devices assigned.")));
     let of = |list: &str| reply[list].as_array().unwrap().iter().map(|d| (d["tag"].clone(), d["assigned"].clone())).collect::<Vec<_>>();
     assert_eq!(of("cabinet"), CABINET.map(|t| (json!(t), json!(true))));
@@ -419,7 +419,7 @@ fn a_device_on_two_parts_is_named_and_assigning_the_right_one_settles_it() {
     (copy.id, copy.name, copy.placements) = (9000, "-K1 (2)".into(), vec![(9001, [80.0, 0.0, 0.0])]);
     h.components.push(copy);
     run(&mut h, "refresh", json!({})).unwrap();
-    assert_eq!(table(&h)[0], "▸ ◐ -K | 2 of 3");
+    assert_eq!(table(&h)[0], "▸ ◐ -K | 2 of 3 | Plate");
     assert!(h.said.last().unwrap().starts_with("2 of 3 devices assigned. -K1 is in 3D more than once"), "{}", words(&h));
     let said_of = click(&mut h, &id(1));
     assert!(said_of.contains("It is on 2 parts, `-K1`, `-K1 (2)`: select the right one and press Assign/Unassign."), "{said_of}");
@@ -439,7 +439,7 @@ fn a_part_placed_twice_is_not_assigned_and_cannot_be() {
     let at = h.at("-K1");
     h.components[at].placements.push((9001, [80.0, 0.0, 0.0]));
     run(&mut h, "refresh", json!({})).unwrap();
-    assert_eq!((h.count().as_str(), table(&h)[0].as_str()), ("2 of 3", "▸ ◐ -K | 2 of 3"));
+    assert_eq!((h.count().as_str(), table(&h)[0].as_str()), ("2 of 3", "▸ ◐ -K | 2 of 3 | Plate"));
     assert!(click(&mut h, &id(1)).contains("`-K1` is in the design 2 times"));
     assert!(
         {
@@ -553,7 +553,7 @@ fn each_fitted_plate_has_a_row_of_its_own_in_the_cabinet() {
     // It is named in full, and there is nothing of it to draw.
     let count = run(&mut h, "refresh", json!({})).unwrap()["said"].to_string();
     assert!(count.contains("Gland plate 1, Connector plate 1") && !count.contains("Gland plate 2"), "{count}");
-    for (entry, why) in [("detail-outline", "nothing to draw"), ("make-box", "no device")] {
+    for (entry, why) in [("detail-outline", "nothing to draw"), ("make-box", "has a part")] {
         let words = press(&mut h, entry, &of(0x62)).unwrap_err().to_string();
         assert!(words.contains(why), "{entry}: {words}");
     }
@@ -622,7 +622,7 @@ fn a_click_on_a_heading_opens_or_closes_it_and_leaves_the_design_and_nothing_to_
     run(&mut h, "goto", json!({"event": "edit", "row": closing})).unwrap();
     assert_eq!(h.rows().len(), 5);
     click_group(&mut h, "-K");
-    assert_eq!(table(&h), ["▸ ● -K | 3 of 3"]);
+    assert_eq!(table(&h), ["▸ ● -K | 3 of 3 | Plate"]);
     assert_eq!((h.selection.clone(), h.said.len()), (selected, said));
     let changing = ["select.set", "browser.visibility", "view.apply", "storage.set", "component.metadata", "drawing.close"];
     assert!(h.calls[calls..].iter().all(|(c, args)| !changing.contains(&c.as_str()) || c == "component.metadata" && args["properties"].is_null()));
@@ -670,16 +670,52 @@ fn the_cabinet_stands_first_under_a_heading_and_never_folds() {
     }
 }
 
-/// Only a device has a location in Devices. In Rails a row has its rail's, or none and says so by its name.
+/// What stands for several has the one location they all have, and else says that it differs. That of the rails is that of their components.
 #[test]
-fn a_row_of_devices_that_is_no_device_says_that_it_has_no_location() {
+fn the_row_of_a_group_has_the_location_its_parts_were_given() {
+    let mut h = with_two_of_each();
+    for (row, parts) in [("rails", ["Rail A", "Rail B"]), ("trunking", ["Duct A", "Duct B"])] {
+        pick(&mut h, &parts);
+        said(&mut h, BUTTON, Some(row));
+    }
+    let locate = |h: &mut Stand, row: &str, side: &str| {
+        click(h, row);
+        run(h, "location", json!({"location": side})).unwrap();
+    };
+    let group = |h: &Stand| h.rows().iter().find(|r| matches!(r, Row::Group { .. })).unwrap().cells()[2].clone();
+    let of_runs = |h: &Stand| [3, 4].map(|n| h.cabinet()[n].cells()[2].clone());
+    assert_eq!((group(&h).as_str(), of_runs(&h)), ("Plate", ["Plate", "Plate"].map(String::from)));
+    locate(&mut h, &id(1), "door-inside");
+    assert_eq!(group(&h), "various");
+    for n in [2, 10] {
+        locate(&mut h, &id(n), "door-inside");
+    }
+    assert_eq!(group(&h), "Door in");
+    h.selection.clear();
+    locate(&mut h, "rails", "left-inside");
+    assert_eq!(of_runs(&h), ["Left in", "Plate"].map(String::from));
+    click(&mut h, "rails");
+    pick(&mut h, &["Rail B"]);
+    run(&mut h, "location", json!({"location": "right-inside"})).unwrap();
+    assert_eq!(of_runs(&h), ["various", "Plate"].map(String::from));
+}
+
+/// A heading, the cabinet's own parts and a part of nothing here have no location in Devices. In Rails a row has its rail's, or none and says so
+/// by its name.
+#[test]
+fn a_row_of_devices_that_stands_nowhere_itself_says_that_it_has_no_location() {
     let mut h = three();
     click_group(&mut h, "-K");
     let lists = h.lists();
     let has_none = |r: &Row| r.cells()[2] == "- - -";
     assert!(lists.devices.iter().any(|r| matches!(r, Row::Item { .. })));
     for r in &lists.devices {
-        assert_eq!(has_none(r), !matches!(r, Row::Item { .. }), "{r:?}");
+        let is_located = match r {
+            Row::Item { .. } | Row::Group { .. } => true,
+            Row::Runs { parts, .. } => *parts > 0,
+            _ => false,
+        };
+        assert_eq!(has_none(r), !is_located, "{r:?}");
     }
     assert!(!lists.rails.iter().any(has_none));
     let stray = Row::Stray { component: 7, name: "Old".into() };
@@ -743,8 +779,8 @@ fn the_cabinet_counts_for_none_of_the_devices() {
         "● _ Enclosure | Enclosure",
         "● ⬡ Door | Door",
         "● ⬡ Mounting plate | Mounting plate",
-        "● _ Rails | 1 part, 1 rail",
-        "● _ Trunking | 1 part, 1 piece",
+        "● _ Rails | 1 part, 1 rail | Plate",
+        "● _ Trunking | 1 part, 1 piece | Plate",
     ];
     assert_eq!(as_shown(h.cabinet()), rows);
     let mut copy = h.components[h.at("Door")].clone();
@@ -827,12 +863,12 @@ fn several_components_become_rails_or_trunking_in_one_press_and_the_rows_say_how
     assert!(words.starts_with("`Rail A`, `Rail B` are assigned as Rails: each body in them is a rail."), "{words}");
     pick(&mut h, &["Duct A"]);
     said(&mut h, BUTTON, Some("trunking"));
-    assert_eq!(runs(&h), ["● _ Rails | 2 parts, 3 rails", "● _ Trunking | 1 part, 1 piece"]);
+    assert_eq!(runs(&h), ["● _ Rails | 2 parts, 3 rails | Plate", "● _ Trunking | 1 part, 1 piece | Plate"]);
     assert_eq!(h.count(), count, "no number of them is the right one");
     // One more, with one that is assigned already.
     pick(&mut h, &["Duct A", "Duct B"]);
     assert!(said(&mut h, BUTTON, Some("trunking")).starts_with("`Duct B` is assigned as Trunking"));
-    assert_eq!(runs(&h)[1], "● _ Trunking | 2 parts, 2 pieces");
+    assert_eq!(runs(&h)[1], "● _ Trunking | 2 parts, 2 pieces | Plate");
     assert_eq!(h.lists().rails.len(), 3);
 }
 
@@ -844,7 +880,7 @@ fn rails_are_taken_off_by_the_same_button() {
     said(&mut h, BUTTON, Some("rails"));
     pick(&mut h, &["Rail B"]);
     assert!(said(&mut h, BUTTON, Some("rails")).starts_with("`Rail B` is not assigned as Rails any more."));
-    assert_eq!(runs(&h)[0], "● _ Rails | 1 part, 2 rails");
+    assert_eq!(runs(&h)[0], "● _ Rails | 1 part, 2 rails | Plate");
     said(&mut h, BUTTON, None);
     // What a press took off is no choice for the next click.
     said(&mut h, BUTTON, None);

@@ -17,6 +17,9 @@ const TEXTS: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/whats_new.rs"
 /// Where the files are, for the links in them.
 pub(crate) const FROM: &str = "docs/user/whats-new/release/changes.md";
 
+/// The area that Home shows only in a program that was built with what it is about.
+pub(crate) const OF_OPC_UA: &str = "A PLC over OPC UA";
+
 /// One area of a release and its changes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Area {

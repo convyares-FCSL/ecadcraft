@@ -191,7 +191,7 @@ fn a_grey_safety_relay_works_once_its_kind_is_given_by_the_form_alone() {
     s.enter();
     s.show(page);
     s.run_fed();
-    assert!(s.says("-K94: nothing says what it does. Behind it is dead: -K95, -K96"));
+    assert!(s.says("-K94: nothing says what it does") && s.says("Behind it is dead: -K95, -K96"));
     // Why a contactor is off leads to the form too.
     s.click_with([215.0, 125.0], PointerButton::Secondary);
     s.wait(1);
@@ -250,9 +250,13 @@ fn a_wrong_point_is_refused_at_its_field() {
     s.show(page);
     s.run_fed();
     s.open_form(RELAY);
+    // A reset is two points that a button joins, or one that a voltage comes to; a feedback loop is always two.
     s.pick("Reset, 1", "\u{2014}");
-    assert!(!s.can_use() && s.says("Pick both points."));
+    assert!(s.can_use() && !s.says("Pick both points."));
     s.pick("Reset, 1", "S12");
+    s.pick("Feedback loop, 1", "S11");
+    assert!(!s.can_use() && s.says("Pick both points."));
+    s.pick("Feedback loop, 1", "\u{2014}");
     s.pick("Contact 1, point 2", "13");
     assert!(s.says("13 is picked twice.") && !s.can_use());
     s.pick("Contact 1, point 2", "14");

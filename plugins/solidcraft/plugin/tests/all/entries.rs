@@ -4,6 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_solidcraft_plugin::entries::MAX_REPLY_BYTES;
+use ecad_solidcraft_plugin::facing::turned;
 use ecad_solidcraft_plugin::list::{Lists, Pane, Row, THIN};
 use ecad_solidcraft_plugin::panels::{Shown, UI, columns};
 use ecad_solidcraft_plugin::{Error, Host, MANIFEST, execute};
@@ -54,6 +55,8 @@ pub(crate) struct Stand {
     /// What ECAD wrote into the approved folder: each file's path and text.
     pub(crate) from_ecad: BTreeMap<String, String>,
     files_refused: bool,
+    /// `view.list` is refused.
+    pub views_refused: bool,
     /// The last id given out, and the component new bodies go into.
     made: i64,
     pub(crate) active: i64,
@@ -89,6 +92,15 @@ pub(crate) struct Stand {
     /// What the plugin keeps in its own settings of the user.
     pub(crate) kept: Option<Value>,
     pub(crate) seats: Option<Value>,
+    pub(crate) known_view: Option<Value>,
+    /// The design's own Front and Top, null for none, and whether the person's up axis is Y.
+    pub(crate) front: Value,
+    pub(crate) is_y_up: bool,
+    /// The named views, and those at each checkpoint of the run.
+    pub(crate) views: Vec<Value>,
+    back: Vec<Vec<Value>>,
+    /// How each occurrence stands turned: three columns.
+    pub(crate) rotations: BTreeMap<i64, [[f64; 3]; 3]>,
     /// Flat faces that bodies have besides the six of their boxes: the body, the middle from the box's lower corner and where it looks. They are numbered from 6.
     pub(crate) faces: Vec<(String, [f64; 3], [f64; 3])>,
     /// The joints, by their ids, each as `joint.list` gives it.
@@ -105,6 +117,8 @@ pub(crate) struct Stand {
     pub(crate) no_boxes: bool,
     /// The components that count in no bill of materials.
     pub(crate) no_bill: BTreeSet<i64>,
+    /// A command that this SolidCraft answers in a way of its own, and how.
+    odd: Option<(String, Result<Value, Error>)>,
 }
 
 /// About how wide `cell` is in SolidCraft, in points: its font at 13 points, the circles and the hexagons from the fonts it takes them from.
@@ -290,6 +304,26 @@ impl Stand {
         self.shaped.push(name.into());
     }
 
+    /// Turn everything there is by `by`, three columns made of axes, as a person moving the whole cabinet does.
+    pub(crate) fn turn(&mut self, by: [[f64; 3]; 3]) {
+        for (lo, hi) in self.bodies.values_mut() {
+            let (a, b) = (turned(&by, *lo), turned(&by, *hi));
+            (*lo, *hi) = ([0, 1, 2].map(|k| a[k].min(b[k])), [0, 1, 2].map(|k| a[k].max(b[k])));
+        }
+        for (_, at, looks) in &mut self.faces {
+            (*at, *looks) = (turned(&by, *at), turned(&by, *looks));
+        }
+        for (_, by_placement) in self.components.iter_mut().flat_map(|c| &mut c.placements) {
+            *by_placement = turned(&by, *by_placement);
+        }
+        // What lies in another component goes with that.
+        let outermost: Vec<i64> = self.components.iter().filter(|c| c.parent == 0).flat_map(|c| c.placements.iter().map(|(id, _)| *id)).collect();
+        for id in outermost {
+            let now = self.rotations.get(&id).copied().unwrap_or([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]);
+            self.rotations.insert(id, now.map(|column| turned(&by, column)));
+        }
+    }
+
     pub(crate) fn delete_bodies(&mut self, name: &str) {
         let at = self.at(name);
         for b in std::mem::take(&mut self.components[at].bodies) {
@@ -342,6 +376,9 @@ fn corners_of(args: &Value) -> Corners {
 impl Host for Stand {
     fn run(&mut self, command: &str, args: &Value) -> Result<Value, Error> {
         self.calls.push((command.into(), args.clone()));
+        if let Some((_, reply)) = self.odd.as_ref().filter(|(odd, _)| odd == command) {
+            return reply.clone();
+        }
         Ok(match command {
             "component.create" => {
                 let id = self.add(args["parent"].as_i64().unwrap(), args["name"].as_str().unwrap());
@@ -391,7 +428,7 @@ impl Host for Stand {
                 let mut list = vec![json!({"id": 0, "name": "Design", "bodies": [], "occurrences": []})];
                 list.extend(self.components.iter().map(|c| {
                     let occurrences: Vec<Value> = (c.placements.iter().enumerate())
-                        .map(|(n, (id, _))| json!({"id": id, "component": c.id, "parent": c.parent, "name": format!("{}:{}", c.name, n + 1), "grounded": self.grounded.contains(id), "transform": self.tilted.contains(id).then_some([[0.8, 0.0, 0.6], [0.0, 1.0, 0.0], [-0.6, 0.0, 0.8]])}))
+                        .map(|(n, (id, _))| json!({"id": id, "component": c.id, "parent": c.parent, "name": format!("{}:{}", c.name, n + 1), "grounded": self.grounded.contains(id), "transform": self.tilted.contains(id).then_some([[0.8, 0.0, 0.6], [0.0, 1.0, 0.0], [-0.6, 0.0, 0.8]]).or(self.rotations.get(id).copied())}))
                         .collect();
                     let is_counted = args["compact"] == true && args["bodies"] != true;
                     let bodies = if is_counted { json!(c.bodies.len()) } else { json!(c.bodies) };
@@ -492,7 +529,36 @@ impl Host for Stand {
                 self.joints.insert(id, joint);
                 json!({"conflicts": [], "errors": [], "joint": id, "name": args["name"]})
             }
+            "edit.checkpoint" => {
+                self.back.push(self.views.clone());
+                json!({"checkpoint": self.back.len()})
+            }
+            "edit.restore_checkpoint" => {
+                let to = args["checkpoint"].as_u64().unwrap() as usize - 1;
+                // Of the design only what the plugin changes between the two, and nothing is selected after it.
+                self.views = self.back.drain(to..).next().unwrap();
+                self.selection.clear();
+                json!({})
+            }
+            "view.save" => {
+                let mut view = args["camera"].clone();
+                assert!(view.get("frame").is_none(), "SolidCraft would take the camera's own");
+                view["name"] = args["name"].clone();
+                if !self.front.is_null() {
+                    view["frame"] = self.front.clone();
+                }
+                self.views.push(view);
+                json!({"view": args["name"]})
+            }
+            "view.list" if self.views_refused => return Err(Error::Command { command: command.into(), reason: "busy".into() }),
+            "view.list" => json!({"views": self.views}),
+            "view.apply" => json!({"camera": {"up": if self.is_y_up { "y" } else { "z" }, "frame": self.front}}),
             "plugin.preview" => json!({"preview": self.is_preview}),
+            "selection.get" if args["detail"] == false => {
+                let mut items = self.selection.clone();
+                items.iter_mut().for_each(|i| i["type"] = i["kind"].clone());
+                json!({"count": items.len(), "items": items})
+            }
             "selection.get" => json!({"count": self.selection.len(), "items": self.selection}),
             "select.set" => {
                 let last = |i: &Value| i["path"].as_array().and_then(|p| p.last().cloned()).unwrap();
@@ -500,6 +566,13 @@ impl Host for Stand {
                 let items = args["items"].as_array().unwrap();
                 let holder = |body: &Value| self.components.iter().find(|c| c.bodies.iter().any(|b| body == b)).unwrap();
                 let selected = |i: &Value| match i["type"].as_str() {
+                    // As `selection.get` gave it.
+                    Some(kind) if i["component"].is_object() => {
+                        let mut item = i.clone();
+                        item.as_object_mut().unwrap().remove("type");
+                        item["kind"] = json!(kind);
+                        item
+                    }
                     Some("body") => json!({"kind": "body", "name": i["name"], "component": {"id": holder(&i["name"]).id}}),
                     _ => json!({"kind": "occurrence", "path": i["path"], "component": {"id": of(last(i)).id}}),
                 };
@@ -608,6 +681,13 @@ impl Host for Stand {
     fn remembered(&mut self) -> Result<Option<Value>, Error> {
         Ok(self.kept.clone())
     }
+    fn keep_known_view(&mut self, value: &Value) -> Result<(), Error> {
+        self.known_view = Some(value.clone());
+        Ok(())
+    }
+    fn known_view(&mut self) -> Result<Option<Value>, Error> {
+        Ok(self.known_view.clone())
+    }
     fn keep_seats(&mut self, seats: &Value) -> Result<(), Error> {
         self.seats = Some(seats.clone());
         Ok(())
@@ -658,10 +738,11 @@ fn in_3d(h: &Stand) -> (Vec<Whole>, BTreeMap<String, Corners>) {
     (h.components.iter().map(of).collect(), h.bodies.clone())
 }
 
-/// The commands that write, of those asked for since `from`.
+/// The commands that write, of those asked for since `from`. What reads the design's Front and Top is taken back at once (`front`).
 fn writes(h: &Stand, from: usize) -> Vec<&str> {
     let reads = ["storage.get", "component.list", "component.metadata", "file.locks", "inspect.measure", "document.inspect", "note.list"];
-    h.calls[from..].iter().map(|(c, _)| c.as_str()).filter(|c| !reads.contains(c)).collect()
+    let front = ["selection.get", "edit.checkpoint", "view.save", "view.list", "edit.restore_checkpoint"];
+    h.calls[from..].iter().map(|(c, _)| c.as_str()).filter(|c| !reads.contains(c) && !front.contains(c)).collect()
 }
 
 #[test]
@@ -1208,4 +1289,23 @@ fn what_a_joined_button_does_an_agent_has_apart() {
         assert!(e["host_ui"] == false && e["slots"].is_null() && e["description"].as_str().unwrap().starts_with("For agents"), "{name}");
     }
     assert!(entries.iter().any(|e| e["name"] == "import"));
+}
+
+/// SolidCraft refuses to install the plugin when it is older than the manifest says. One that no longer has a command, or answers it in another
+/// form, is told by that.
+#[test]
+fn a_solidcraft_whose_interface_is_another_is_said_in_words() {
+    let oldest = serde_json::from_str::<Value>(MANIFEST).unwrap()["min_host_version"].as_str().unwrap().to_string();
+    let unknown = Error::Command { command: "component.list".into(), reason: "unknown command `component.list`".into() };
+    for (command, reply) in [("component.list", Err(unknown)), ("component.list", Ok(json!({}))), ("inspect.measure", Ok(json!({"items": []})))] {
+        let mut h = assigned(&example_text());
+        h.odd = Some((command.into(), reply));
+        let e = run(&mut h, "auto-locate", json!({})).unwrap_err();
+        assert!(matches!(&e, Error::Unsupported(s) if s.contains(command) && s.contains("do not fit together") && s.contains(&oldest)), "{e:?}");
+    }
+    // Any other refusal is SolidCraft's own.
+    let mut h = assigned(&example_text());
+    let own = Error::Command { command: "component.list".into(), reason: "the design is busy".into() };
+    h.odd = Some(("component.list".into(), Err(own.clone())));
+    assert_eq!(run(&mut h, "refresh", json!({})).unwrap_err(), own);
 }

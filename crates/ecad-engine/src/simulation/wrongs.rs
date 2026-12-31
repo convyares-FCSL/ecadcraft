@@ -22,7 +22,7 @@ pub const MOST: usize = 200;
 pub const FLICKER_MS: u64 = 200;
 
 /// Why something is wrong.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Cause {
     ByItself(What),
     /// It carries more than it does for good, and trips if that lasts.
@@ -41,7 +41,7 @@ pub enum Cause {
 }
 
 /// One thing that is or was wrong.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Wrong {
     pub thing: Thing,
     pub cause: Cause,
@@ -58,7 +58,7 @@ impl Wrong {
             About::Wire(wire) => Thing::Wire(wire),
             About::Mains(mains) => Thing::Mains(mains),
         };
-        Wrong { thing, cause: Cause::ByItself(n.what), from_ms: n.at_ms, to_ms: None }
+        Wrong { thing, cause: Cause::ByItself(n.what.clone()), from_ms: n.at_ms, to_ms: None }
     }
 }
 
@@ -106,6 +106,8 @@ fn severity(what: &What) -> Severity {
         | What::Chatters
         | What::Mixed { .. }
         | What::ChannelsJoined
+        | What::WrongPulse { .. }
+        | What::InFault { .. }
         | What::OutputSwapped
         | What::SignalShorted { .. }
         | What::LoopBroken { .. }
@@ -160,7 +162,7 @@ impl Wrongs {
             let same = self.all.iter_mut().zip(&mut goes_on).rev().find(|(w, on)| !**on && is_it(w));
             if let Some((w, on)) = same {
                 *on = true;
-                let next = Wrong { cause: new.cause, to_ms: None, ..*w };
+                let next = Wrong { cause: new.cause, to_ms: None, thing: w.thing, from_ms: w.from_ms };
                 self.changed += u64::from(*w != next);
                 *w = next;
             } else {

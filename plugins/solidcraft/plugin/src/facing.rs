@@ -125,7 +125,7 @@ impl Side {
         Side::ALL.into_iter().find(|s| !s.is_outside() && *s != Side::Plate && s.outside() == self.outside())
     }
 
-    /// The directions in the design that are right, up and out here.
+    /// The directions in the cabinet that are right, up and out here.
     pub fn axes(self) -> [[f64; 3]; 3] {
         match self {
             Side::Plate | Side::DoorOutside => [[1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, -1.0, 0.0]],
@@ -137,7 +137,7 @@ impl Side {
         }
     }
 
-    /// SolidCraft's name for the view that looks at it.
+    /// SolidCraft's name for the view that looks at it in a design with no Front and Top of its own.
     pub fn view(self) -> &'static str {
         match self {
             Side::Plate | Side::DoorOutside => "front",
@@ -159,12 +159,12 @@ impl Side {
         }
     }
 
-    /// The place in the design that is right, up and out here by `p`.
+    /// The place in the cabinet that is right, up and out here by `p`.
     pub fn in_design(self, p: [f64; 3]) -> [f64; 3] {
         turned(&self.axes(), p)
     }
 
-    /// The place in the design `p` as right, up and out.
+    /// The place in the cabinet `p` as right, up and out.
     pub fn flat(self, p: [f64; 3]) -> [f64; 3] {
         self.axes().map(|a| a[0] * p[0] + a[1] * p[1] + a[2] * p[2])
     }

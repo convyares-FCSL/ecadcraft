@@ -180,6 +180,24 @@ const STARTER_IDS: &[(&str, u128)] = &[
     ("chiol", 0x0000_ecad_0018_5ea1_0000_0000_0001_0411),
     ("chtc", 0x0000_ecad_0018_5ea1_0000_0000_0001_0412),
     ("chterm", 0x0000_ecad_0018_5ea1_0000_0000_0001_0413),
+    ("estop1", 0x0000_ecad_0018_5ea1_0000_0000_0001_0601),
+    ("estop2", 0x0000_ecad_0018_5ea1_0000_0000_0001_0602),
+    ("estop3", 0x0000_ecad_0018_5ea1_0000_0000_0001_0603),
+    ("sel3", 0x0000_ecad_0018_5ea1_0000_0000_0001_0604),
+    ("safetyrelay", 0x0000_ecad_0018_5ea1_0000_0000_0001_0605),
+    ("safetyhead", 0x0000_ecad_0018_5ea1_0000_0000_0001_0606),
+    ("drive3", 0x0000_ecad_0018_5ea1_0000_0000_0001_0607),
+    ("drive1", 0x0000_ecad_0018_5ea1_0000_0000_0001_0608),
+    ("drivectl", 0x0000_ecad_0018_5ea1_0000_0000_0001_0609),
+    ("earth", 0x0000_ecad_0018_5ea1_0000_0000_0001_060a),
+    ("earthpe", 0x0000_ecad_0018_5ea1_0000_0000_0001_060b),
+    ("earthbar5", 0x0000_ecad_0018_5ea1_0000_0000_0001_060c),
+    ("earthbar10", 0x0000_ecad_0018_5ea1_0000_0000_0001_060d),
+    ("earthbar20", 0x0000_ecad_0018_5ea1_0000_0000_0001_060e),
+    ("blackbox", 0x0000_ecad_0018_5ea1_0000_0000_0001_060f),
+    ("psuok1", 0x0000_ecad_0018_5ea1_0000_0000_0001_0610),
+    ("psuok3", 0x0000_ecad_0018_5ea1_0000_0000_0001_0611),
+    ("psu3", 0x0000_ecad_0018_5ea1_0000_0000_0001_0612),
 ];
 
 #[test]
@@ -228,8 +246,8 @@ fn every_starter_is_valid_and_on_the_grid() {
     }
     // The 23 basic symbols (with the three continuations and the PE terminal block), the families'
     // 20 + 21 + 27 + 8, the electronic circuit protector (6), the multi-level terminal blocks (31), connector pins (3), cable marks (2),
-    // PLC modules (3), channel cells (7) and a slot's terminal (1).
-    assert_eq!(STARTERS.len(), 23 + 20 + 21 + 27 + 8 + 6 + 31 + 3 + 2 + 3 + 7 + 1);
+    // PLC modules (3), channel cells (7), a slot's terminal (1), and what controls a machine: emergency stops to earth (18).
+    assert_eq!(STARTERS.len(), 23 + 20 + 21 + 27 + 8 + 6 + 31 + 3 + 2 + 3 + 7 + 1 + 18);
     // A definition ID's block says which groups it holds; the first block holds the first symbols, of any.
     for s in STARTERS {
         let n = s.id.0 - DEF_BASE;
@@ -240,6 +258,7 @@ fn every_starter_is_valid_and_on_the_grid() {
             3 => &[SymbolFamily::Connectors],
             4 => &[SymbolFamily::Plc],
             5 => &[SymbolFamily::Terminals],
+            6 => &[SymbolFamily::Contacts, SymbolFamily::Actuators, SymbolFamily::Supplies, SymbolFamily::Terminals, SymbolFamily::Plc],
             _ => &[],
         };
         assert!(groups.contains(&s.group), "{} id {n:#x} outside its block", s.key);
@@ -350,6 +369,25 @@ const NEW: &[(&str, f64, f64, &str)] = &[
     // Cable marks: drawn on two cores 5 apart, no connection points.
     ("twist", 5.0, 6.0, ""),
     ("screen", 8.0, 2.0, ""),
+    // What controls a machine.
+    ("estop1", 12.1, 10.0, "11/12"),
+    ("estop2", 22.1, 10.0, "11/12/21/22"),
+    ("estop3", 30.1, 10.0, "11/12/21/22/33/34"),
+    ("sel3", 20.44, 10.6, "13/14/23/24"),
+    ("safetyrelay", 125.0, 20.0, "A1/A2/S11/S21/S12/S22/S34/Y32/13/14/23/24/33/34/41/42"),
+    ("safetyhead", 65.0, 20.0, "A1/A2/S11/S21/S12/S22/S34/Y32"),
+    ("drive3", 25.0, 30.0, "L1/L2/L3/PE/U/V/W/PE2"),
+    ("drive1", 25.0, 30.0, "L/N/PE/U/V/W/PE2"),
+    ("drivectl", 62.5, 20.0, "24V/EN/DIR/STO1/STO2/AI+/AI-/0V/13/14"),
+    ("earth", 5.0, 4.3, "PE"),
+    ("earthpe", 5.2, 7.3, "PE"),
+    ("earthbar5", 29.8, 3.6, "1/2/3/4/5"),
+    ("earthbar10", 54.8, 3.6, "1/2/3/4/5/6/7/8/9/10"),
+    ("earthbar20", 104.8, 3.6, "1/2/3/4/5/6/7/8/9/10/11/12/13/14/15/16/17/18/19/20"),
+    ("blackbox", 25.0, 20.0, "1/2/3/4/5/6/7/8"),
+    ("psuok1", 35.0, 30.0, "L/N/PE/+1/+2/-1/-2/13/14"),
+    ("psuok3", 35.0, 30.0, "L1/L2/L3/PE/+1/+2/-1/-2/13/14"),
+    ("psu3", 20.0, 15.0, "L1/L2/L3/PE/+/-"),
 ];
 
 #[test]
@@ -481,16 +519,41 @@ fn every_tagged_starter_has_anchors() {
 fn search_table() {
     let keys = |q: &str| search(q).into_iter().map(|s| s.key.word()).collect::<Vec<_>>();
     assert_eq!(keys("-Q"), ["mcb1", "mcb2", "rcbo2", "rcd2", "rcd4", "isolator3", "mcb3", "mpcb3"]);
-    // A bare letter is also a substring of an alias (`dq`).
-    assert_eq!(keys("q"), ["mcb1", "mcb2", "rcbo2", "rcd2", "rcd4", "isolator3", "mcb3", "mpcb3", "plcdq", "chdq"]);
+    // A bare letter is also a substring of an alias (`dq`, `frequency converter`).
+    assert_eq!(keys("q"), ["mcb1", "mcb2", "rcbo2", "rcd2", "rcd4", "isolator3", "mcb3", "mpcb3", "plcdq", "chdq", "drive3", "drive1", "drivectl"]);
     assert_eq!(
         keys("plc"),
         [
             "di", "do", "plccpu", "plcps", "plcdi", "plcdq", "plcai", "plcao", "plcrtd", "plciol", "plcim", "plcpm", "plccm", "chdi", "chdq", "chai",
-            "chao", "chrtd", "chtc", "chiol", "chterm"
+            "chao", "chrtd", "chtc", "chiol", "chterm", "blackbox"
         ]
     );
-    assert_eq!(keys("contact"), ["coil", "no", "nc", "power3", "pbno", "pbnc", "sel", "co", "swco", "power1", "power2", "power4", "ssrin", "ssrout"]);
+    assert_eq!(
+        keys("contact"),
+        [
+            "coil",
+            "no",
+            "nc",
+            "power3",
+            "pbno",
+            "pbnc",
+            "sel",
+            "co",
+            "swco",
+            "power1",
+            "power2",
+            "power4",
+            "ssrin",
+            "ssrout",
+            "estop1",
+            "estop2",
+            "estop3",
+            "sel3",
+            "safetyhead",
+            "psuok1",
+            "psuok3"
+        ]
+    );
     assert_eq!(
         keys("fuse"),
         [
@@ -549,7 +612,9 @@ fn pole_columns(s: &Starter) -> Vec<f64> {
     use ecad_model::DeviceGroup as G;
     let d = s.definition().unwrap();
     let motor = s.key.device_group() == G::Motor;
-    if !motor && !matches!(s.key.device_group(), G::Protection | G::Switching) {
+    // The contacts of an emergency stop or a safety relay stand as far apart as the circuits they are in, not as the phases of a motor.
+    let is_control = (s.id.0 - DEF_BASE) >> 8 == 6;
+    if is_control || (!motor && !matches!(s.key.device_group(), G::Protection | G::Switching)) {
         return Vec::new();
     }
     let at: Vec<(Pt, bool)> = d.connection_points.iter().map(|c| (c.at, c.label.as_ref().is_some_and(|l| l.as_str() == "PE"))).collect();
@@ -603,6 +668,11 @@ fn a_built_in_symbol_is_found_by_its_everyday_names_and_word_by_word() {
         ("db9", "dsub9s"),
         ("off-page connector", "continuation"),
         ("analog input card", "plcai"),
+        ("e-stop", "estop2"),
+        ("dual channel safety relay", "safetyrelay"),
+        ("vfd", "drive3"),
+        ("ground bar", "earthbar5"),
+        ("hand-off-auto", "sel3"),
     ] {
         assert!(found(q).contains(&key), "{q:?} finds {key}: {:?}", found(q));
     }

@@ -138,6 +138,7 @@ struct FakeVariable {
     name: String,
     holds: Holds,
     constant: bool,
+    read_only: bool,
 }
 
 enum Holds {
@@ -182,7 +183,14 @@ impl FakePlc {
     }
 
     fn put(&self, name: &str, holds: Holds, constant: bool) {
-        self.world().variables.insert(key(name), FakeVariable { name: name.to_owned(), holds, constant });
+        self.world().variables.insert(key(name), FakeVariable { name: name.to_owned(), holds, constant, read_only: false });
+    }
+
+    /// Lets a variable be read and not written.
+    pub fn lock(&self, name: &str) {
+        if let Some(variable) = self.world().variables.get_mut(&key(name)) {
+            variable.read_only = true;
+        }
     }
 
     /// Takes a variable away.
@@ -370,7 +378,7 @@ impl PlcReader for FakeConnection {
         let world = self.call()?;
         let mut hasher = DefaultHasher::new();
         for variable in world.variables.values().map(FakeVariable::listed) {
-            (variable.name, variable.size, variable.constant, format!("{:?}", variable.kind)).hash(&mut hasher);
+            (variable.name, variable.size, variable.constant, variable.read_only, format!("{:?}", variable.kind)).hash(&mut hasher);
         }
         Ok(hasher.finish())
     }
@@ -407,6 +415,6 @@ impl FakeVariable {
             Holds::Value(value) => (VariableKind::Usable(value.kind()), u32::try_from(value.kind().size()).unwrap_or(u32::MAX)),
             Holds::Other { type_name, size } => (VariableKind::NotUsable(type_name.clone()), *size),
         };
-        Variable { name: self.name.clone(), kind, size, constant: self.constant }
+        Variable { name: self.name.clone(), kind, size, constant: self.constant, read_only: self.read_only }
     }
 }

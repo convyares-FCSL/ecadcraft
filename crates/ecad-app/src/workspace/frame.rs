@@ -329,8 +329,16 @@ impl App {
             }
             ListsView::Plc => {}
             v @ (ListsView::Connectors | ListsView::TerminalList | ListsView::IoList) => {
+                let names = self.plc_link.listed.clone().filter(|_| writable && v == ListsView::IoList);
+                let under_head = body_in.with_min_y(body_in.top() + space::XS);
+                let under = if v == ListsView::IoList { self.plc_lines_over_lists(ui, under_head) } else { under_head };
+                let body_in = if under == under_head { body_in } else { under };
                 let Some(l) = self.dialogs.reports.as_mut().and_then(|r| r.plain_mut(v)) else { return };
+                l.follow_plc(names.as_ref());
                 let go = in_rect(ui, body_in, "ecad.project.plain", |ui| l.show(ui));
+                if let Some(named) = l.take_named() {
+                    self.name_in_list(v, named);
+                }
                 if let Some((pg, at)) = go {
                     self.goto_place(pg, at);
                 }
@@ -421,7 +429,10 @@ impl App {
             self.head_action(ui.ctx(), HeadAction::Export(to));
         }
         self.follow_marks();
+        let network = self.shell.state.tab() == crate::shell::Tab::Network;
+        let main = if network { main } else { self.plc_lines_over_lists(ui, main) };
         let Some(r) = self.dialogs.reports.as_mut() else { return };
+        r.io.follow_plc(self.plc_link.listed.as_ref());
         r.io.arrange(self.shell.state.plc_panels);
         r.io_shown = true;
         r.wires_shown = false;
@@ -430,7 +441,6 @@ impl App {
         r.strips_shown = false;
         r.show_plain(ListsView::Plc);
         r.io.table.toolbar = false;
-        let network = self.shell.state.tab() == crate::shell::Tab::Network;
         let acts = in_rect(ui, main, "ecad.project.plc", |ui| {
             let asks = if network { r.io.show_network(ui) } else { r.io.show(ui) };
             asks.into_iter().filter_map(|a| r.io.handle(a)).collect::<Vec<_>>()

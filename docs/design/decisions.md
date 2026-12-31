@@ -52,7 +52,7 @@ command ids use the same words.
 - No Core crate except `ecad-store` touches the OS: no files, environment, processes, network, clocks or
   randomness; the caller passes them in. Threads are allowed.
 - Dependencies: `anyhow` only in Programs, `ecad-bench` and `xtask` (libraries return their own error type); no
-  `tokio` anywhere, dev-dependencies included; `rayon` only in `ecad-model`, `ecad-file`, `ecad-electrical` and
+  `tokio` anywhere but in `ecad-opcua`, dev-dependencies included; `rayon` only in `ecad-model`, `ecad-file`, `ecad-electrical` and
   `ecad-engine`; Core and Engine use no UI toolkit.
 - App tests that need `ecad-mcp` or `ecad-desktop` live in those programs' own suites.
 - No layer depends on one above it, dev-dependencies included; `cargo xtask layers` checks all of the above.
@@ -68,10 +68,20 @@ command ids use the same words.
   is reached through its own library only, as its router refuses loopback TCP, and calling such a library needs `unsafe`. That module
   alone allows it, its crate denies it elsewhere and wants a reason beside each use, and `cargo xtask layers` refuses `unsafe` or its
   allowance in any other Rust file, those of the same crate included.
-- `twincat-ads` is the one crate in the **System** layer: the way to a program of another maker on the same computer. It uses no crate of
+- The **System** layer has the ways to a PLC over a library of others, `twincat-ads` and `ecad-opcua`. Only `ecad-desktop` uses them.
+- `twincat-ads` is the way to a TwinCAT on the same computer. It uses no crate of
   ours and knows nothing of ECADCraft, and only `ecad-desktop` uses it, whose module `twincat` makes it a driver for `ecad-plc-link`. It loads
   the library when a person connects, by its full path in the folder TwinCAT's registry entry names, so ECADCraft builds, starts and runs
   without TwinCAT. Nothing of Beckhoff's is in the repository or shipped. It declares no call that starts, stops, resets or loads a PLC.
+- `ecad-opcua` is the way to the OPC UA server of a PLC: the driver of `ecad-plc-link` over the library `async-opcua`, which is MPL-2.0 and used
+  unmodified. It uses no other crate of ours. It is the one crate with an async runtime (`tokio`), which the library needs: on a thread of its own, with a
+  time limit on each call, no async signature, and a panic of the library said as a lost link.
+  - **It is a build feature of `ecad-desktop`, `opcua`, off by default,** until the library has released two security fixes (roadmap, SIM-14). Without it
+    the program holds nothing of the library and offers nothing of OPC UA. Whether the program handed the app a way to such servers is the one fact
+    that Setup, About and every message go by.
+  - **The library is held to one version** (`=0.20.1`, its other crates by `Cargo.lock`). Another is taken on purpose only: its changelog read, the tests
+    of the link run.
+  - **No password over a connection that others can read,** no certificate trusted without a person, and no trying again of what only a person can settle.
 - `ecad-text-macros` is the one crate in the **Macro** layer: it holds `tr!`, depends on no workspace crate and on
   nothing beyond `proc-macro2`, `quote`, `syn` and `serde_json`, and only crates that call `tr!` depend on it.
 

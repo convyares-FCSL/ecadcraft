@@ -4,7 +4,7 @@
 //! - A list holds only what a person put there, in their order, before the circuit runs or while it does. It is the same on every page.
 //! - It is kept for the project as the window's own state, by the ids of the project, so that it finds its things again after a rename. A
 //!   thing the drawing has no more is left out, and kept.
-//! - How a trial is set up, the rows of the graph, the speed, the step, what the page shows and the PLC it can be joined to are kept the same way.
+//! - How a trial is set up, the rows of the graph and the time it shows, the speed, the step, what the page shows and the PLC it can be joined to are kept the same way.
 //!   Of this only the setup can be in the project's file, where a person adds it ([`super::in_project`]).
 
 use std::collections::BTreeSet;
@@ -19,8 +19,9 @@ use ecad_simulation::page::Symbol;
 use ecad_simulation::setup::Setup;
 use serde::{Deserialize, Deserializer, Serialize};
 
+use super::graph_time::{TimeShown, time_or_usual};
 use super::manage::Reading;
-use super::plc_link::kept::Kept as PlcKept;
+use crate::plc_link::kept::Kept as PlcKept;
 use crate::shell::app::App;
 
 /// What a person keeps for the trials of one project.
@@ -37,6 +38,9 @@ pub struct View {
     /// The rows of the graph, from the top down.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub graph: Vec<GraphRow>,
+    /// How much time the graph shows, where that is not the usual.
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "time_or_usual")]
+    pub graph_time: Option<TimeShown>,
     /// Times as fast as real time, where it is not that.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub speed: Option<f64>,

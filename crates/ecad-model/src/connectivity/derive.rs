@@ -50,29 +50,17 @@ pub fn shown_by(doc: &Document, r: &Representation) -> Vec<(ConnectionPointId, P
     if let Subject::Cable(_) = r.subject {
         return r.connection_points.iter().map(|(t, p)| (*t, *p)).collect();
     }
-    let owner: crate::ConnectionPointOwner = match r.subject {
-        Subject::Device(d) => d.into(),
-        Subject::Aid(a) => a.into(),
-        _ => return Vec::new(),
-    };
+    if !matches!(r.subject, Subject::Device(_) | Subject::Aid(_)) {
+        return Vec::new();
+    }
     match &r.form {
         Form::Drawn | Form::Slash { .. } | Form::CableEnd { .. } => r.connection_points.iter().map(|(t, p)| (*t, *p)).collect(),
         Form::Symbol => {
             let Some(ItemKind::Symbol(inst)) = r.items.first().and_then(|i| doc.items.get(i)).map(|i| &i.kind) else {
                 return Vec::new();
             };
-            // Connection points of a symbol representation are in the definition's local frame:
-            // the terminals follow the instance.
-            if !r.connection_points.is_empty() {
-                return r.connection_points.iter().map(|(t, p)| (*t, inst.placement.apply(*p))).collect();
-            }
-            let Some(def) = doc.definitions.get(&inst.definition) else { return Vec::new() };
-            doc.connection_points_of(owner)
-                .filter_map(|(tid, t)| {
-                    let td = t.key.as_ref().and_then(|k| def.connection_points.iter().find(|d| &d.key == k))?;
-                    Some((tid, inst.placement.apply(td.at)))
-                })
-                .collect()
+            // They are in the definition's local frame: the points follow the instance.
+            doc.points_of_symbol(r).into_iter().map(|(t, at)| (t, inst.placement.apply(at))).collect()
         }
         // A footprint shows no connection points.
         Form::Footprint(_) => Vec::new(),

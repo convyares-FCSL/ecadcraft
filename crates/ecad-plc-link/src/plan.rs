@@ -5,7 +5,7 @@
 //!   place ([`crate::session::Session::replan`]).
 //! - A name can be given several types it may have ([`Plan::of_any_type`]). At each connection it takes the one it has in the PLC then.
 //! - Capitals make no difference in a name, as in a PLC program.
-//! - At each connection the plan is compared with what the PLC has. A name that is missing, of another type, not usable or a constant is
+//! - At each connection the plan is compared with what the PLC has. A name that is missing, of another type, not usable, a constant, or to be written and read-only is
 //!   [`LeftOut`] with the reason, and the session goes on with the others.
 
 use std::collections::{HashMap, HashSet};
@@ -108,7 +108,7 @@ impl Plan {
         let mut keep = |list: &[Wanted], direction: Direction| {
             let mut kept = Vec::new();
             for (place, wanted) in list.iter().enumerate() {
-                match find(&has, wanted) {
+                match find(&has, wanted, direction) {
                     Ok(channel) => kept.push(Kept { place, channel }),
                     Err(why) => left_out.push(LeftOut { name: wanted.name.clone(), direction, why }),
                 }
@@ -127,7 +127,7 @@ pub(crate) fn key(name: &str) -> String {
 }
 
 /// The name as the PLC spells it with the type it has there, or why it can't be used.
-fn find(has: &HashMap<String, &Variable>, wanted: &Wanted) -> Result<Channel, Why> {
+fn find(has: &HashMap<String, &Variable>, wanted: &Wanted, direction: Direction) -> Result<Channel, Why> {
     let variable = has.get(&key(&wanted.name)).ok_or(Why::Missing)?;
     match &variable.kind {
         VariableKind::NotUsable(found) => Err(Why::NotUsable { found: found.clone() }),
@@ -136,6 +136,7 @@ fn find(has: &HashMap<String, &Variable>, wanted: &Wanted) -> Result<Channel, Wh
             _ => Why::NoneOf { wanted: wanted.kinds.clone(), found: *found },
         }),
         VariableKind::Usable(_) if variable.constant => Err(Why::Constant),
+        VariableKind::Usable(_) if variable.read_only && direction == Direction::Write => Err(Why::ReadOnly),
         VariableKind::Usable(found) => Ok(Channel::new(variable.name.clone(), *found)),
     }
 }
@@ -204,4 +205,7 @@ pub enum Why {
     /// It is a constant.
     #[error("it is a constant")]
     Constant,
+    /// The PLC does not let it be written.
+    #[error("the PLC lets it be read, not written")]
+    ReadOnly,
 }

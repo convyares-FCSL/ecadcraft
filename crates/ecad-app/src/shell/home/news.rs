@@ -11,7 +11,7 @@ use eframe::egui::{self, Sense, vec2};
 use super::words;
 use crate::shell::help::page::{Laid, TEXT_W};
 use crate::shell::help::pictures::Pictures;
-use crate::shell::whats_new::{self, Release};
+use crate::shell::whats_new::{self, Area, Release};
 
 /// The plan of what comes, on GitHub.
 pub(super) const ROADMAP: &str = "https://github.com/convyares-FCSL/ecadcraft/blob/dev/docs/roadmap.md";
@@ -28,8 +28,14 @@ pub(crate) struct News {
     pictures: Pictures,
 }
 
-/// Draw the view. Returns the link clicked, as it is written in the files.
-pub(super) fn view(ui: &mut egui::Ui, news: &mut News) -> Option<String> {
+/// A release with the areas shown of it, each with its place in the release.
+struct Shown {
+    number: &'static str,
+    areas: Vec<(usize, &'static Area)>,
+}
+
+/// Draw the view; the area about OPC UA only where the program has it. Returns the link clicked, as it is written in the files.
+pub(super) fn view(ui: &mut egui::Ui, has_opc_ua: bool, news: &mut News) -> Option<String> {
     let s = ecad_widgets::SHELL;
     let mut clicked = None;
     // Clear of the scroll bar.
@@ -38,6 +44,10 @@ pub(super) fn view(ui: &mut egui::Ui, news: &mut News) -> Option<String> {
     ui.spacing_mut().item_spacing.y = 0.0;
     ui.add_space(space::L);
     let own = whats_new::release();
+    let shown = |r: &'static Release| Shown {
+        number: r.number,
+        areas: r.areas.iter().enumerate().filter(|(_, a)| has_opc_ua || a.name != whats_new::OF_OPC_UA).collect(),
+    };
     ui.horizontal(|ui| {
         words(ui, own, ui_type::DISPLAY, s.text);
         words(ui, tr!("shell.home.your_version"), ui_type::BODY, s.text_2);
@@ -55,7 +65,7 @@ pub(super) fn view(ui: &mut egui::Ui, news: &mut News) -> Option<String> {
         _ => (None, whats_new::releases()),
     };
     match newest {
-        Some(r) => clicked = areas(ui, news, 0, r, wide).or(clicked),
+        Some(r) => clicked = areas(ui, news, 0, &shown(r), wide).or(clicked),
         None => words(ui, tr!("shell.home.nothing_new_yet"), ui_type::BODY, s.text_2),
     }
     if !earlier.is_empty() {
@@ -65,7 +75,8 @@ pub(super) fn view(ui: &mut egui::Ui, news: &mut News) -> Option<String> {
     for (i, r) in earlier.iter().enumerate() {
         let at = i + 1;
         let mut open = news.releases.contains(&at);
-        let count = r.areas.iter().map(|a| a.changes().count()).sum::<usize>();
+        let r = &shown(r);
+        let count = r.areas.iter().map(|(_, a)| a.changes().count()).sum::<usize>();
         let summary = tr!("shell.home.n_changes", n = count as u64).to_string();
         let head = SectionHeader::new(&mut open, r.number).summary(&summary).author_id(&format!("ecad.home.news.{}", r.number)).show(ui);
         panel::hairline(ui, head.rect.x_range());
@@ -84,11 +95,11 @@ pub(super) fn view(ui: &mut egui::Ui, news: &mut News) -> Option<String> {
     clicked
 }
 
-/// The areas of release `at`, each a fold.
-fn areas(ui: &mut egui::Ui, news: &mut News, at: usize, release: &Release, wide: f32) -> Option<String> {
+/// The areas of release `at` that are shown, each a fold.
+fn areas(ui: &mut egui::Ui, news: &mut News, at: usize, release: &Shown, wide: f32) -> Option<String> {
     let mut clicked = None;
     ui.set_max_width(wide);
-    for (i, area) in release.areas.iter().enumerate() {
+    for &(i, area) in &release.areas {
         let open = news.areas.entry((at, i)).or_insert((at, i) == (0, 0));
         let summary = tr!("shell.home.n_changes", n = area.changes().count() as u64).to_string();
         let id = format!("ecad.home.news.{}.{}", release.number, area.name);

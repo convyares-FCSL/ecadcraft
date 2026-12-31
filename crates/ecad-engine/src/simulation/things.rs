@@ -13,12 +13,13 @@ use ecad_electrical::symbols::reps;
 use ecad_model::connectivity::derive::connection_point_position;
 use ecad_model::connectivity::wiring::{PotentialDef, PotentialKind};
 use ecad_model::naming::words::Word;
-use ecad_model::objects::behaviour::FunctionKind;
+use ecad_model::objects::behaviour::{FunctionKind, Springs};
 use ecad_model::palette::{Color, Sheet};
 use ecad_model::{ConnectionPointId, DeviceId, Form, PageId, PotentialId, Pt, Subject, Wire, WireId};
 use ecad_simulation::held::Held;
 pub use ecad_simulation::held::Kept;
 use ecad_simulation::model::{Kind, Moves, Names, Part, Thing};
+use ecad_simulation::names::PositionNames;
 use ecad_simulation::read::{Is, Read};
 use ecad_simulation::run::{Act, Open, Source, State, Timing};
 use ecad_simulation::script::{Block, Step, Wrong, give};
@@ -48,19 +49,29 @@ pub enum Control {
 pub struct Positions {
     /// The one it stands in, counted from 0.
     pub at: u32,
-    /// What the drawing calls them. Empty: it does not say.
-    pub names: Vec<String>,
+    pub count: u32,
+    pub names: PositionNames,
+    /// From which it goes back by itself.
+    pub springs: Springs,
+}
+
+impl Positions {
+    /// What position `at` is called.
+    pub fn called(&self, at: u32) -> String {
+        self.names.called(at)
+    }
 }
 
 /// What a thing shows.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Reading {
-    /// `coil`: it pulls in and lets go.
+    /// `coil`: it pulls in and lets go. `positions`: what those of a selector are called.
     Device {
         state: State,
         coil: bool,
         drawn: Option<Drawn>,
         time: Option<Timing>,
+        positions: PositionNames,
     },
     /// A channel of a PLC card. `forced`: a person says what it reads.
     Channel {
@@ -126,6 +137,16 @@ impl Trial {
         give(step, self.run(), &self.named, thing)
     }
 
+    /// What the positions of the selector `part` are called. Empty: the drawing does not say, or it is none.
+    fn positions(&self, part: Part) -> PositionNames {
+        Names::positions(&self.named, part).cloned().unwrap_or_default()
+    }
+
+    /// What the positions are called that `step` turns something to ([`Step::positions`]).
+    pub fn positions_of(&self, step: &Step) -> PositionNames {
+        step.positions(&self.named)
+    }
+
     /// What `thing` is called on the drawing.
     pub fn name(&self, thing: Thing) -> String {
         self.named.name(thing)
@@ -153,7 +174,7 @@ impl Trial {
             }
             Kind::Hand(Hand::SpringsBack) => Some(Control::Hold { held: on }),
             Kind::Hand(Hand::Stays) => Some(Control::Toggle { on }),
-            Kind::Hand(Hand::Turns { positions }) => {
+            Kind::Hand(Hand::Turns { positions, .. }) => {
                 Some(Control::Turn { at: if let State::At { position } = state { position } else { 0 }, positions: *positions })
             }
             Kind::Drive(_) => Some(Control::Breaker { on: None, tripped: state == State::Tripped }),
@@ -208,7 +229,7 @@ impl Trial {
             Thing::Part(part) => {
                 let kind = run.circuit().devices.get(part.0)?.kind.as_ref();
                 let coil = matches!(kind, Some(Kind::Coil(_) | Kind::Impulse(_) | Kind::Latching(_) | Kind::Timer(_)));
-                Reading::Device { state: run.state(part)?, coil, drawn: run.drawn(part), time: run.timing(part) }
+                Reading::Device { state: run.state(part)?, coil, drawn: run.drawn(part), time: run.timing(part), positions: self.positions(part) }
             }
             Thing::Output(part, channel) => Reading::Channel { on: run.output(part, channel)?, forced: false },
             Thing::Input(part, channel) => Reading::Channel { on: run.input(part, channel)?, forced: run.forced(part, channel).is_some() },
@@ -365,28 +386,25 @@ impl Project {
     /// The positions of a selector, as the trial works it. `None`: it is none.
     ///
     /// # Semantics
-    /// One that is drawn as a selector has two. Their names are the drawing's where its description has as many of them, with a stroke between:
-    /// `Hand / Auto`, the one it begins in first.
+    /// One of two that stays is a switch, and counts where it is drawn as a selector or its positions have names.
     pub fn trial_positions(&self, trial: &Trial, thing: Thing) -> Option<Positions> {
         use ecad_simulation::model::Hand;
         let Thing::Part(part) = thing else { return None };
         let doc = self.ledger.document();
         let device = trial.run().circuit().devices.get(part.0)?;
-        let (count, at) = match (device.kind.as_ref()?, trial.run().state(part)?) {
-            (Kind::Hand(Hand::Turns { positions }), State::At { position }) => (*positions, position),
-            (Kind::Hand(Hand::Stays), state) => (2, u32::from(state == State::On)),
+        let (count, at, springs, turns) = match (device.kind.as_ref()?, trial.run().state(part)?) {
+            (Kind::Hand(Hand::Turns { positions, springs }), State::At { position }) => (*positions, position, springs.clone(), true),
+            (Kind::Hand(Hand::Stays), state) => (2, u32::from(state == State::On), Springs::AllStay, false),
             _ => return None,
         };
-        let said = tags::description(doc, device.id);
-        let names: Vec<String> = said.split('/').map(|name| name.trim().to_owned()).filter(|name| !name.is_empty()).collect();
-        let has_names = u32::try_from(names.len()) == Ok(count);
-        // An emergency stop stays too, and has no positions to speak of; a built-in symbol that stays is never one. One of more positions counts them as a test does, from 0.
+        let names = trial.positions(part);
+        // An emergency stop stays too, and has no positions to speak of; a built-in symbol that stays is never one.
         let is_selector = || {
             let lead = reps::lead(doc, device.id).and_then(|rep| doc.representations().get(&rep));
             let symbol = lead.and_then(|rep| tags::rep_definition(doc, rep)).map(|(symbol, _)| symbol);
-            count == 2 && symbol.is_some_and(|symbol| symbol.behaviour.main.kind == Some(FunctionKind::Switch) && of_definition(symbol).is_some())
+            symbol.is_some_and(|symbol| symbol.behaviour.main.kind == Some(FunctionKind::Switch) && of_definition(symbol).is_some())
         };
-        (has_names || is_selector()).then(|| Positions { at, names: if has_names { names } else { Vec::new() } })
+        (turns || !names.is_empty() || is_selector()).then_some(Positions { at, count, names, springs })
     }
 
     /// Where `thing` of the circuit `trial` is drawn: its main symbol, on `near` when that is not told or drawn there.

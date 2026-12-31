@@ -4,8 +4,9 @@
 //! - The newest is first. What is over stays, paler, with from when to when, until **Clear** or the next Run, so that a short that tripped
 //!   its breaker at once can still be read. After Stop it is there still.
 //! - What the drawing does not say is there too: a device nothing is known of with what is dead behind it, a line nothing feeds, and one that
-//!   could be fed in more than one way, with what it was taken for and the way to settle it. So is a line whose way back is not known, and one that meets earth
-//!   with nothing that leads back from there.
+//!   could be fed in more than one way, with what it was taken for and the way to settle it. So is a line whose way back is not known, one that meets earth
+//!   with nothing that leads back from there, a name that stands behind two breakers, and lines of one phase each with something between them.
+//! - The breakers and fuses whose rated current is not typed are one row, so that a person knows before a trial of them that they never trip.
 //! - While the trial is joined to a PLC each input that its program does not get is there once, with the reason.
 //! - It is about the circuit at work, not the project's own checks ([`crate::checks`]), and nothing of it goes there.
 
@@ -14,7 +15,7 @@ use ecad_engine::Project;
 use ecad_engine::simulation::Trial;
 use ecad_engine::simulation::wrongs::{Cause, Wrong};
 use ecad_model::{DeviceId, PageId, Pt};
-use ecad_simulation::model::{Kind, Part, Thing};
+use ecad_simulation::model::{Kind, Part, Thing, Unknown};
 use ecad_simulation::read::{Doubt, Is};
 use ecad_simulation::run::{Act, Fault, Source, State};
 use ecad_text_macros::tr;
@@ -22,8 +23,8 @@ use ecad_widgets::prim::{self, Button};
 use ecad_widgets::tokens::{line, size, space, ui_type};
 use eframe::egui::{self, RichText, pos2, vec2};
 
-use super::plc_link::Unmatched;
 use super::{bar, words};
+use crate::plc_link::Unmatched;
 use crate::shell::app::App;
 use crate::text::said;
 
@@ -31,6 +32,8 @@ use crate::text::said;
 const MARK_W: f32 = 22.0;
 /// How strong what is over is drawn.
 const OVER: f32 = 0.55;
+/// The most breakers with no rated current that are named: the rest are counted.
+const NAMED: usize = 20;
 /// The most rows drawn: the rest are counted.
 const DRAWN: usize = 100;
 
@@ -99,7 +102,7 @@ fn help(t: &Trial, w: &Wrong) -> Option<Help> {
     if w.to_ms.is_some() {
         return None;
     }
-    match (w.cause, w.thing) {
+    match (&w.cause, w.thing) {
         (Cause::Cut, Thing::Wire(wire)) => return Some(Help::Mend(Act::MendWire(wire))),
         (Cause::Fault(_), thing) => return Some(Help::Mend(Act::Mend(thing))),
         (_, Thing::Mains(mains)) => return (!t.run().has_mains(mains)).then_some(Help::Mend(Act::GiveBack(Source::Mains(mains)))),
@@ -124,7 +127,9 @@ fn help(t: &Trial, w: &Wrong) -> Option<Help> {
         | State::At { .. }
         | State::WaitsForReset
         | State::WaitsForFeedback
-        | State::WaitsForChannel => t.run().why_off(part).map(|_| Help::Why(w.thing)),
+        | State::WaitsForChannel
+        // Its row says why itself.
+        | State::InFault => t.run().why_off(part).map(|_| Help::Why(w.thing)),
     }
 }
 
@@ -176,6 +181,19 @@ fn rows(p: &Project, t: &Trial, unmatched: &[Unmatched]) -> Vec<Said> {
         let says = said(&s.sentence(&line, &t.name(by), &at));
         still(Severity::Note, line.clone(), says, p.trial_place(t, by, None), Some(Help::FedBy(line)))
     }));
+    let no_rating: Vec<Thing> = {
+        let devices = t.run().circuit().devices.iter().enumerate();
+        let has_none = devices.filter(|(_, d)| matches!(d.kind, Some(Kind::Breaker(_))) && d.unknown.contains(&Unknown::Rating));
+        has_none.map(|(i, _)| Thing::Part(Part(i))).collect()
+    };
+    if let Some(first) = no_rating.first() {
+        let mut devices = no_rating.iter().take(NAMED).map(|thing| t.name(*thing)).collect::<Vec<_>>().join(", ");
+        if no_rating.len() > NAMED {
+            devices += &format!(" +{}", no_rating.len() - NAMED);
+        }
+        let (title, says) = (tr!("simulation.check.no_rating_title"), tr!("simulation.check.no_rating", devices = devices));
+        out.push(still(Severity::Note, title.into(), says, p.trial_place(t, *first, None), None));
+    }
     let name = |is: Is| match is {
         Is::Point(at) => p.trial_point_name(at),
         Is::Potential(line) => wiring.potential_name(line),
@@ -185,11 +203,11 @@ fn rows(p: &Project, t: &Trial, unmatched: &[Unmatched]) -> Vec<Said> {
         match doubt {
             Doubt::SeveralReturns { .. } => still(Severity::Note, line.clone(), says, None, Some(Help::FedBy(line))),
             Doubt::AnothersReturn { .. } => still(Severity::Note, line, says, None, None),
-            Doubt::Joined { at: [at, _] } => {
+            Doubt::Joined { at: [at, _] } | Doubt::BehindTwo { at: [at, _], .. } => {
                 let device = p.ledger.document().connection_points().get(at).and_then(|point| point.device());
                 still(Severity::Note, line, says, device.and_then(|device| p.symbol_place(device, None)), None)
             }
-            Doubt::OnEarth { at, .. } => {
+            Doubt::OnEarth { at, .. } | Doubt::OnePhase { at: [at, _], .. } => {
                 let device = p.ledger.document().connection_points().get(at).and_then(|point| point.device());
                 still(Severity::Warning, line, says, device.and_then(|device| p.symbol_place(device, None)), None)
             }
@@ -266,7 +284,7 @@ impl App {
     pub(super) fn read_check(&mut self) {
         let serial = self.simulation.serial;
         let was = self.simulation.check.of;
-        let (unmatched, of_plc) = (self.simulation.plc.unmatched.clone(), self.simulation.plc.changes);
+        let (unmatched, of_plc) = (self.plc_link.unmatched.clone(), self.plc_link.changes);
         let read = self.trial(|p, t| {
             let of = Some((serial, t.wrongs_changed(), of_plc));
             (of != was).then(|| (of, rows(p, t, &unmatched)))

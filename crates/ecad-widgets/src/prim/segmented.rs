@@ -36,11 +36,13 @@ pub struct Segmented<'a> {
 }
 
 /// What a segmented control did: its response (`changed` when the selection changed) and the
-/// segment clicked this frame, if any, also when it was already the selected one.
+/// segment clicked this frame, if any, also when it was already the selected one, and the one held down.
 #[derive(Debug)]
 pub struct SegmentedResponse {
     pub response: Response,
     pub clicked: Option<usize>,
+    /// The segment that the button of the mouse is held down on.
+    pub pressed: Option<usize>,
 }
 
 impl<'a> Segmented<'a> {
@@ -148,7 +150,7 @@ impl<'a> Segmented<'a> {
         let sense = if enabled { Sense::click() } else { Sense::hover() };
         let mut x = outer.left() + inset;
         let before = *self.selected;
-        let mut clicked = None;
+        let (mut clicked, mut held) = (None, None);
         for (i, (g, w)) in bold.into_iter().zip(widths).enumerate() {
             let seg = Rect::from_min_max(pos2(x, outer.top() + inset), pos2(x + w, outer.bottom() - inset));
             x += w;
@@ -159,12 +161,15 @@ impl<'a> Segmented<'a> {
             if let Some(n) = self.name {
                 author_id(&r, &format!("{n}.{}", text.to_lowercase()));
             }
-            if let Some(why) = self.hovers.get(i).copied().or(self.hover) {
+            if let Some(why) = self.hovers.get(i).copied().filter(|why| !why.is_empty()).or(self.hover) {
                 r = r.on_hover_text(why).on_disabled_hover_text(why);
             }
             if enabled && r.clicked() {
                 *self.selected = i;
                 clicked = Some(i);
+            }
+            if enabled && r.is_pointer_button_down_on() {
+                held = Some(i);
             }
             if visible {
                 let look = self.look.filter(|(n, _)| *n == i).map_or(Look::Auto, |(_, l)| l);
@@ -199,7 +204,7 @@ impl<'a> Segmented<'a> {
         if *self.selected != before {
             response.mark_changed();
         }
-        SegmentedResponse { response, clicked }
+        SegmentedResponse { response, clicked, pressed: held }
     }
 }
 

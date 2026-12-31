@@ -21,6 +21,7 @@
 
 use std::time::Duration;
 
+use crate::access::{Security, ServerCertificate};
 use crate::address::{Address, Approved};
 use crate::value::{Value, ValueType};
 
@@ -117,6 +118,8 @@ pub struct Variable {
     pub size: u32,
     /// Whether it is a constant, which can't be written.
     pub constant: bool,
+    /// Whether the PLC lets it be read and not written. A constant is said to be one instead.
+    pub read_only: bool,
 }
 
 /// What a variable holds.
@@ -212,9 +215,58 @@ pub enum Trouble {
     /// No answer came in time.
     #[error("the PLC stopped answering: check that it is on and that the network is connected")]
     GoneAway,
+    /// The server shows a certificate that nobody has said yes to.
+    #[error("the server is not known here ({}): compare its fingerprint {} with the one the PLC shows, then trust it", .0.name, .0.fingerprint_lines().join(":"))]
+    UnknownServer(Box<ServerCertificate>),
+    /// The server does not trust ECADCraft yet.
+    #[error("the server does not trust the certificate of ECADCraft: trust it in the software of the PLC, then connect again")]
+    NotTrustedThere,
+    /// The server does not take the login.
+    #[error("the server did not take the login: check the user name and the password")]
+    LoginRefused,
+    /// The server has no connection with that protection.
+    #[error("the server does not offer this kind of connection: choose another, or switch it on in the server")]
+    NotOffered {
+        /// What was asked for.
+        wanted: Security,
+        /// What it offers of those known here.
+        offers: Vec<Security>,
+    },
+    /// ECADCraft's own certificate can't be made or read.
+    #[error("the certificate of ECADCraft can't be used ({0}): check that its folder can be written to")]
+    NoCertificate(String),
+    /// The PLC did not take or give a value.
+    #[error("the PLC refused {name} ({why}): check in the PLC whether it can be read and written, and which values it takes")]
+    Refused {
+        /// The name of the variable.
+        name: String,
+        /// What the PLC said.
+        why: String,
+    },
     /// An answer that is not known here.
     #[error("the PLC gave an answer that is not understood ({0}): connect again, and look the answer up if it stays")]
     NotUnderstood(String),
+}
+
+impl Trouble {
+    /// Whether only a person can put it right. It is not tried again by itself then.
+    pub fn needs_a_person(&self) -> bool {
+        match self {
+            Trouble::UnknownServer(_) | Trouble::NotTrustedThere | Trouble::LoginRefused | Trouble::NotOffered { .. } | Trouble::NoCertificate(_) => {
+                true
+            }
+            Trouble::NotInstalled { .. }
+            | Trouble::NotStarted
+            | Trouble::NoRoute(_)
+            | Trouble::NotRunning(_)
+            | Trouble::NoSuchName(_)
+            | Trouble::WrongType { .. }
+            | Trouble::ProgramChanged
+            | Trouble::GoneAway
+            | Trouble::Refused { .. }
+            | Trouble::NotUnderstood(_) => false,
+        }
+    }
 }
 
 impl PlcState {

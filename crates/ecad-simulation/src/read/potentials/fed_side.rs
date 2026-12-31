@@ -5,11 +5,16 @@
 //!   the supply side stored of them says so. Each pole is asked for itself.
 //! - Each side is followed from its net, away from the pole, through other poles and, where these lead to no supply, through contacts; and from
 //!   where a potential other than that of the far side comes in to where it is drawn again. The best that is found counts ([`Evidence`]).
-//! - The side with the better evidence is fed. With none at either side it is the stored supply side.
+//! - The side with the better evidence is fed, and of two that are alike the one where a power supply comes out at the pole itself. With none at
+//!   either side it is the stored supply side.
 //! - **With as good evidence at both** the drawing leaves it open, as with an arrow at one side and a terminal on the same potential at the other. The stored supply side is taken, or
 //!   what is drawn first where none is stored, and it is told ([`TakenFor::FedHere`]). What the potential is typed as fed by settles it.
+//!   An intake with no name behind a contact ([`front`](super::front)) is as good as one at the pole.
 //!   It is not told where it is drawn as such a pole is as a rule: a main switch, with nothing but the terminals ahead of it and the arrows of
 //!   the line behind it; and a feeder that goes out to terminals, of a line that comes in at another place.
+//! - **An arrow that leads to nothing** behind a pole, with terminals ahead of it, is hardly a supply that comes in: with nothing on the name it is
+//!   more likely where the line comes from, and the terminals are where it goes out. It is told then, once for a device, when no line of it
+//!   leads on. With anything on the name it is drawn as a main switch is, and nothing tells the two apart.
 //! - **With one name drawn at both sides** they are one conductor, and there is no such side ([`past`](super::super::past) tells it).
 //! - A name past the pole can also stand for what comes in ahead of it with no name on it ([`Potentials::front`]). So a supply side with no name
 //!   where the drawing ends is taken to be fed though the load side has the name; of a pole that stores no sides, its first end. That is how
@@ -176,6 +181,8 @@ impl Potentials<'_, '_> {
         let [by_poles, by_all] = [by_poles, by_all].map(Graph::of);
         let mut out = FedSides::default();
         let mut told: BTreeSet<(PotentialId, Part)> = BTreeSet::new();
+        // Of each device where its lines come in, of those behind which nothing is; none when something is behind one of them.
+        let mut goes_nowhere: BTreeMap<Part, Option<Supposed>> = BTreeMap::new();
         for pole in poles {
             let [a, b] = pole.nets;
             let (is_turned, is_open) = if a == b || pole.shares_feed { (false, false) } else { self.is_turned(pole, [&by_poles, &by_all], &known) };
@@ -188,8 +195,50 @@ impl Potentials<'_, '_> {
             if let Some(line) = line.filter(|line| is_open && told.insert((line.id, pole.part))) {
                 out.told.push(Supposed { line: line.id, taken: TakenFor::FedHere, by: pole.part, at: self.entry(fed).map(Where::One) });
             }
+            if let Some(line) = self.on(other).or(self.on(fed)).filter(|line| is_line(line)) {
+                let comes_in = || self.leads_to_nothing(line, [fed, other], pole).then(|| self.first_end([fed, other], &by_poles, &known)).flatten();
+                let found = comes_in().map(|at| Supposed { line: line.id, taken: TakenFor::FedHere, by: pole.part, at: Some(Where::One(at)) });
+                match goes_nowhere.entry(pole.part) {
+                    Entry::Vacant(e) => _ = e.insert(found),
+                    Entry::Occupied(mut e) if found.is_none() => _ = e.insert(None),
+                    Entry::Occupied(_) => {}
+                }
+            }
         }
+        let is_told = |s: &Supposed| out.told.iter().any(|other| other.by == s.by);
+        let more: Vec<Supposed> = goes_nowhere.into_values().flatten().filter(|s| !is_told(s)).collect();
+        out.told.extend(more);
         out
+    }
+
+    /// Whether `line`, one that comes in, is behind `pole` alone, by an arrow, with nothing there that it leads to. What has another name ahead of
+    /// the pole is fed from there.
+    fn leads_to_nothing(&self, line: &PotentialDef, [fed, other]: [NetKey; 2], pole: &Pole) -> bool {
+        let doc = &self.source.doc;
+        let has_supply = can_come_in(line) && (line.follows_incoming || line.supply.is_some());
+        let is_same = self.on(fed).is_none_or(|p| p.id == line.id);
+        let is_only_there = has_supply && is_same && self.is_drawn_again(other) && self.nets_of(line).iter().all(|n| *n == fed || *n == other);
+        let net = doc.connectivity().net(other).filter(|_| is_only_there);
+        net.is_some_and(|net| {
+            count(Step::Sides, 1);
+            let mut devices = net.connection_points.iter().filter_map(|t| doc.connection_points().get(t)?.device());
+            devices.all(|device| device == pole.device)
+        })
+    }
+
+    /// The first terminal, plug or device that the drawing ends at on the way from net `fed` of a pole, away from the net `other`.
+    fn first_end(&self, [fed, other]: [NetKey; 2], graph: &Graph, known: &Known) -> Option<ConnectionPointId> {
+        let mut seen = BTreeSet::from([fed, other]);
+        let mut open = VecDeque::from([fed]);
+        while let Some(n) = open.pop_front() {
+            if known.ends.contains(&n) {
+                return self.entry(n);
+            }
+            let beside = graph.beside.get(&n).map(Vec::as_slice).unwrap_or_default();
+            count(Step::Sides, beside.len());
+            open.extend(beside.iter().copied().filter(|m| seen.insert(*m)));
+        }
+        None
     }
 
     fn known(&self, loads: BTreeSet<NetKey>) -> Known {
@@ -222,12 +271,19 @@ impl Potentials<'_, '_> {
             return (false, false);
         }
         if behind.best > ahead.best {
-            let could_be_ahead = ahead.best == Evidence::None && ahead.ends_nameless;
+            let by_contact =
+                |line: &PotentialDef| self.has_intake_by_contact(line, [a, b], |n| by_poles.beside.get(&n).map(Vec::as_slice).unwrap_or_default());
+            let could_be_ahead = ahead.best == Evidence::None && (ahead.ends_nameless || self.on(b).is_some_and(by_contact));
             return match behind.best {
                 Evidence::None | Evidence::OnSupplied | Evidence::ComesIn if could_be_ahead => (false, false),
                 Evidence::Supplied | Evidence::Sure if could_be_ahead => (false, ahead.has_load || behind.ends_named),
                 Evidence::None | Evidence::OnSupplied | Evidence::ComesIn | Evidence::Supplied | Evidence::Sure | Evidence::Here => (true, false),
             };
+        }
+        // Two power supplies onto one line, each by a fuse of its own: each fuse is fed from the supply beside it.
+        let is_made = [a, b].map(|n| self.made.contains(&n));
+        if is_made[0] != is_made[1] {
+            return (is_made[1], false);
         }
         let is_one_line = self.on(a).zip(self.on(b)).is_some_and(|(p, q)| p.id == q.id);
         // With no sides stored a terminal at the second end that is drawn first is where it comes in. An arrow there is only a name.
