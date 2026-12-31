@@ -7,7 +7,7 @@ use crate::common::{ById, focused, key};
 use ecad_app::settings::{Half, Section, lines, page};
 use eframe::egui::Key;
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT, Queryable};
 
 type H = Harness<'static, ecad_app::shell::app::App>;
 
@@ -309,7 +309,10 @@ fn a_text_setting_reads_as_words_in_every_language() {
     let (_tmp, mut h) = demo("words");
     h.state_mut().open_settings(Section::Text);
     h.run_steps(4);
-    for e in lines::of(Section::Text).filter(|l| l.own.is_none()).flat_map(|l| l.keys).filter_map(|k| ecad_drawing_style::REGISTRY.find(k)) {
+    // The table of texts shows what of its defaults says when a text is shown.
+    let shown = |l: &lines::Line, k: &str| l.own.is_none() || (l.own == Some(lines::Own::TextTable) && k.contains(".show"));
+    let keys = lines::of(Section::Text).flat_map(|l| l.keys.iter().filter(move |k| shown(l, k)));
+    for e in keys.filter_map(|k| ecad_drawing_style::REGISTRY.find(k)) {
         let Kind::Choice(raw) = e.kind else { continue };
         let shown = text_choice(&mut h, "en", e.key);
         assert!(!shown.is_empty() && !raw.contains(&shown.as_str()), "{} shows {shown:?}", e.key);
@@ -379,4 +382,47 @@ fn pictures_of_the_pages() {
         crate::common::click_key(&mut h, ecad_app::shell::sure::NO);
     }
     h.state_mut().theme_command("ui.theme dark");
+}
+
+/// A page with several subjects has them on tabs (docs/user/pages.md, "Settings of the sheets"): each line names its tab, the tab is
+/// remembered, and what is asked for opens the tab it is on.
+#[test]
+fn a_page_with_several_subjects_has_a_tab_for_each() {
+    for sec in Section::ALL {
+        let (with, all) = (lines::of(sec).filter(|l| l.tab.is_some()).count(), lines::of(sec).count());
+        assert!(with == 0 || with == all, "{sec:?}: every line has a tab, or none has");
+    }
+    let (_tmp, mut h) = demo("tabs");
+    let tabs = lines::tabs(Section::Sheets);
+    assert_eq!(tabs.len(), 5);
+    h.state_mut().open_settings(Section::Sheets);
+    h.run_steps(4);
+    let id = |tab: &str| format!("{}.{tab}", page::TAB);
+    let shown = |h: &H| tabs.iter().position(|tab| h.get_by_id(&id(tab)).accesskit_node().toggled() == Some(eframe::egui::accesskit::Toggled::True));
+    assert_eq!(shown(&h), Some(0));
+    // By the keyboard, and kept while another page is looked at.
+    h.get_by_id(&id(tabs[2])).focus();
+    h.run_steps(1);
+    key(&mut h, Key::Enter);
+    h.run_steps(3);
+    assert_eq!(shown(&h), Some(2));
+    h.state_mut().open_settings(Section::Look);
+    h.run_steps(2);
+    h.state_mut().open_settings(Section::Sheets);
+    h.run_steps(3);
+    assert_eq!(shown(&h), Some(2));
+    // What the search finds is on its own tab.
+    let heading = "front.cover.heading";
+    let value = format!("{}.{heading}", page::VALUE);
+    assert!(h.query_by_id(&value).is_none());
+    crate::common::open_setting(&mut h, heading);
+    assert_eq!(shown(&h), Some(4));
+    h.get_by_id(&value).type_text("Drawings");
+    h.run_steps(1);
+    // Another tab leaves the box, which writes it.
+    let before = head(&mut h);
+    h.get_by_id(&id(tabs[0])).click();
+    h.run_steps(4);
+    assert_eq!((head(&mut h), shown(&h)), (before + 1, Some(0)));
+    assert!(doc(&mut h).display().contains_key(heading));
 }

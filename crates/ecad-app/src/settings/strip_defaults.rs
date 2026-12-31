@@ -30,6 +30,7 @@ use ecad_widgets::prim::{Checkbox, author_id};
 use ecad_widgets::tokens::space;
 use eframe::egui;
 
+use crate::settings::page::group_row;
 use crate::shell::app::App;
 
 /// Stable ids (author ids): a part field's entry, followed by `.<item>.<field>` (`end_stop.manufacturer`, `terminal_block_pe.supplier_part_no`).
@@ -358,31 +359,21 @@ pub(crate) fn sizes(t: &mut App, ui: &mut egui::Ui) {
     let s = ecad_widgets::SHELL;
     let default_bar = ecad_electrical::terminal_strips::accessories::DEFAULT_BAR.to_string();
     ui.scope(|ui| {
-        egui::Grid::new("ecad.strip_defaults.sizes").num_columns(2).spacing([space::M, space::S]).show(ui, |ui| {
-            for (size, label, unit, now, hint) in [
-                (
-                    Size::BarLength,
-                    tr!("settings.strip_defaults.bar_length"),
-                    tr!("settings.strip_defaults.positions"),
-                    snap.bar,
-                    default_bar.as_str(),
-                ),
-                (Size::MarkerCard, tr!("settings.strip_defaults.marker_card"), "", snap.card, tr!("settings.strip_defaults.not_set")),
-            ] {
-                ui.label(egui::RichText::new(label).color(ecad_widgets::color(s.text_2)));
-                ui.horizontal(|ui| {
-                    let id = format!("{SIZE}.{}", size.word());
-                    let current = now.map(|n| n.to_string()).unwrap_or_default();
-                    if let Some(v) = entry(view, ui, &id, &current, label, hint, SIZE_W, on) {
-                        todo = Some((id, Do::Size(size, v)));
-                    }
-                    if !unit.is_empty() {
-                        ui.label(egui::RichText::new(unit).color(ecad_widgets::color(s.text_2)));
-                    }
-                });
-                ui.end_row();
-            }
-        });
+        for (size, label, unit, now, hint) in [
+            (Size::BarLength, tr!("settings.strip_defaults.bar_length"), tr!("settings.strip_defaults.positions"), snap.bar, default_bar.as_str()),
+            (Size::MarkerCard, tr!("settings.strip_defaults.marker_card"), "", snap.card, tr!("settings.strip_defaults.not_set")),
+        ] {
+            group_row(ui, label, |ui| {
+                let id = format!("{SIZE}.{}", size.word());
+                let current = now.map(|n| n.to_string()).unwrap_or_default();
+                if let Some(v) = entry(view, ui, &id, &current, label, hint, SIZE_W, on) {
+                    todo = Some((id, Do::Size(size, v)));
+                }
+                if !unit.is_empty() {
+                    ui.label(egui::RichText::new(unit).color(ecad_widgets::color(s.text_2)));
+                }
+            });
+        }
         if let Some((_, why)) = view.error.as_ref().filter(|(k, _)| k.starts_with(SIZE)) {
             ui.label(egui::RichText::new(why.as_str()).small().color(ecad_widgets::color(s.error)));
         }

@@ -8,8 +8,8 @@
 //!
 //! A path in a panel or dialog is a [`path_field`]: with the system's pickers it shows the path as a read value
 //! beside **Choose…**, and the path is only ever chosen; it is typed only where no picker exists (headless runs) or
-//! after the system's dialog could not be shown. Open and Save As likewise fall back to the app's own path dialog
-//! only then.
+//! after the system's dialog could not be shown. Open, Save As and one's own settings likewise fall back to
+//! the app's own path dialog only then.
 //!
 //! # Semantics
 //! - Open asks for the file first and closes the current project only once a file is chosen; Cancel keeps it.
@@ -55,6 +55,10 @@ pub enum PickFor {
     TestsPdf,
     /// Where the graph of the circuit tried is written.
     SaveGraph(crate::simulation::graph::GraphFile),
+    /// Where one's own settings are written.
+    SaveOwnSettings,
+    /// The file of one's own settings to take in.
+    OpenOwnSettings,
     /// The [`path_field`] with this id.
     Field(String),
 }
@@ -104,6 +108,9 @@ pub const DRAWINGS: &str = "drawing";
 pub const TABLES: &str = "table";
 pub const PICTURES: &str = "picture";
 pub const TESTS: &str = "test";
+
+/// One's own settings in a file.
+const SETTINGS: &str = "ecad.settings";
 
 /// The extensions of a picture file.
 pub const PICTURE_TYPES: &[&str] = &["png", "jpg", "jpeg"];
@@ -232,24 +239,31 @@ impl App {
         !self.files.picks.is_empty()
     }
 
-    /// Ask the system's picker for `what`. Where paths are typed, Open and Save As show the app's path dialog and
-    /// the rest do nothing (their path is typed).
+    /// Ask the system's picker for `what`. Where paths are typed, the app's path dialog asks for a file
+    /// that has no path box of its own.
     pub fn choose_file(&mut self, what: PickFor) {
         if self.typed_paths() {
-            match what {
-                PickFor::OpenProject => self.close_then(crate::shell::app::AfterClose::Open),
-                PickFor::FindProject(path) => self.find_typed(path),
-                PickFor::SaveAs => {
-                    let closing = self.files.pick_close.take();
-                    self.show_path_dialog(DialogKind::SaveAs, closing);
-                }
-                _ => {}
-            }
+            self.type_file(what);
             return;
         }
         let Some(request) = self.request_for(&what) else { return };
         let id = self.files.picker.pick(request);
         self.files.picks.push((id, what));
+    }
+
+    /// Ask for `what` with the app's own path dialog. What has a path box of its own is typed there, and nothing is asked.
+    fn type_file(&mut self, what: PickFor) {
+        match what {
+            PickFor::OpenProject => self.close_then(crate::shell::app::AfterClose::Open),
+            PickFor::FindProject(path) => self.find_typed(path),
+            PickFor::SaveAs => {
+                let closing = self.files.pick_close.take();
+                self.show_path_dialog(DialogKind::SaveAs, closing);
+            }
+            PickFor::SaveOwnSettings => self.show_path_dialog(DialogKind::SaveOwnSettings, None),
+            PickFor::OpenOwnSettings => self.show_path_dialog(DialogKind::OpenOwnSettings, None),
+            _ => {}
+        }
     }
 
     /// The request for `what`: its file types, the folder to start in and the suggested name.
@@ -319,6 +333,11 @@ impl App {
                 let r = PickRequest::save(OUTPUTS).title(tr!("simulation.graph.save_title")).filter(kind, &[ending]).suggested_extension(ending);
                 start(None, r).file_name(format!("{}.{ending}", tr!("simulation.graph.file")))
             }
+            PickFor::SaveOwnSettings => {
+                let r = PickRequest::save(SETTINGS).title(tr!("settings.own.title")).filter("JSON", &["json"]).suggested_extension("json");
+                start(None, r).file_name(crate::settings::carry::FILE_NAME)
+            }
+            PickFor::OpenOwnSettings => start(None, PickRequest::open(SETTINGS).title(tr!("settings.own.title")).filter("JSON", &["json"])),
             // A field's request is made by the field ([`ask_path`]).
             PickFor::Field(_) => return None,
         })
@@ -352,15 +371,7 @@ impl App {
         if let Picked::Unavailable(why) = &picked {
             self.show_error(tr!("shell.pick.the_file_dialog_could_not_be_shown", why = why.clone()).to_string());
             self.files.picker_failed = true;
-            match what {
-                PickFor::OpenProject => self.close_then(crate::shell::app::AfterClose::Open),
-                PickFor::FindProject(path) => self.find_typed(path),
-                PickFor::SaveAs => {
-                    let closing = self.files.pick_close.take();
-                    self.show_path_dialog(DialogKind::SaveAs, closing);
-                }
-                _ => {}
-            }
+            self.type_file(what);
             return;
         }
         let Some(path) = picked.first_path() else {
@@ -391,6 +402,14 @@ impl App {
             PickFor::SaveTest(kept) => self.save_test(kept, &text),
             PickFor::TestsPdf => self.export_to(text),
             PickFor::SaveGraph(file) => self.save_graph(file, &text),
+            PickFor::SaveOwnSettings => {
+                let done = self.save_own_settings(&text, true);
+                self.own_settings_done(done);
+            }
+            PickFor::OpenOwnSettings => {
+                let done = self.read_own_settings(&text);
+                self.own_settings_done(done);
+            }
             PickFor::Field(field) => {
                 ctx.data_mut(|d| d.insert_temp(answer_id(&field), text));
             }

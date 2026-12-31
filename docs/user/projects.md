@@ -273,7 +273,7 @@ Its list has two halves, and each setting is on one page:
 | --- | --- |
 | **Project** | Project title, project number, drawing number, customer, site, company and status, the default function and location, other properties and the way to the functions and locations ([Locations](locations.md)); below them a picture of the title block of the page shown ([Title blocks](pages.md#title-blocks)) and the logo |
 | **Standard** | The standard the project starts from, the [drawing language](pages.md#drawing-language) and the full list of defaults, read only: each opens the place where it is set ([Styles](styles.md)) |
-| **Sheets** | Frame, paper, columns and rows, references and contact tables, page types and the cover ([Pages](pages.md)) |
+| **Sheets** | The [frames](pages.md#frames) as pictures with their paper, columns and rows, borders and title blocks; then references and contact tables, page types and the cover ([Pages](pages.md)) |
 | **Text and tags** | How texts look, how tags are written and the letter of each kind of device ([Devices](devices.md#tag-settings)) |
 | **Wires and cables** | Colours, labels and numbers, and what cables print ([Wires](wires.md#wire-settings)) |
 | **Terminals and connectors** | What strips, their pages and connectors take unless one sets its own ([Terminal strips](terminal-strips.md#accessories)) |
@@ -312,7 +312,7 @@ By keyboard: Up and Down move through the list, Enter opens a page.
   wire types in **Wiring**. The symbol sources are in **Library ▸ Symbols**.
 - On **Project**, **People and approval** is folded until it is clicked: nothing in it works yet.
 - **Settings ▸ Keys** lists every key, grouped: name, its key caps, and **Change**, **Add** (a second key) and
-  **Reset**; a key that cannot change says **Fixed**. **Restore this page's defaults**, above the list, gives every key its default again, and
+  **Reset**; a key that cannot change says **Fixed**. **Restore this page's defaults**, in the title row, gives every key its default again, and
   **Undo** beside it takes that back until you change a key or close ECAD. The changes are kept for this computer in `keys.json` in the settings
   folder, which you can edit too.
 - **Settings ▸ Folders and copies** has the number of days a project's [daily copies](recovery.md#daily-copies) are kept
@@ -341,9 +341,9 @@ By keyboard: Up and Down move through the list, Enter opens a page.
 **Settings ▸ Folders and copies ▸ Your settings in a file** takes your own settings, the pages under **This computer**, to another
 computer.
 
-1. Tick what goes in the file: **Look**, **Drawing**, **Folders and copies**, **Agent**, **Keys**. **Save to a file…** writes them to one
-   text file (`ecad-settings.json` unless you give another name).
-2. On the other computer, **Take in from a file…** reads it and lists what it holds. Tick what to take in, then **Take in**. It replaces what
+1. Tick what goes in the file: **Look**, **Drawing**, **Folders and copies**, **Agent**, **Keys**. **Save to a file…** asks
+   where, and writes them to one text file (`ecad-settings.json` unless you give another name).
+2. On the other computer, **Take in from a file…** asks for the file, reads it and lists what it holds. Tick what to take in, then **Take in**. It replaces what
    is set there. **Cancel** changes nothing.
 
 - **Folders and copies** and **Agent** are not ticked until you tick them, for saving and for taking in: they name folders of one

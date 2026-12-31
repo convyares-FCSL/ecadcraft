@@ -32,8 +32,9 @@ impl App {
     pub fn fill_project_props(&mut self, popout: Popout) {
         let read_only = self.header().read_only;
         let seen = (self.seen.project_serial, self.change_count());
+        let unit = self.length_unit();
         let mut d = match self.call::<Projectprops>(ProjectpropsParams::default()) {
-            Ok(v) => ProjectProps::from_reply(&v, read_only, popout),
+            Ok(v) => ProjectProps::from_reply(&v, unit, read_only, popout),
             Err(e) => return self.cad.session.echo(e.to_string()),
         };
         d.seen = seen;

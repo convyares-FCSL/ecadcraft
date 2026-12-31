@@ -261,6 +261,19 @@ impl FrameInput {
             block = look.title_block(doc, &own, &sheet, &self.draw.margins, &self.text);
             self.draw.block = ecad_model::objects::styles::frame::BlockAt::BottomFull;
         }
+        self.with_block(doc, block, sheet)
+    }
+
+    /// This input as it is in frame style `id`, drawn as `draw` on `sheet`: with that frame's title block, in `look`.
+    #[must_use]
+    pub fn in_frame(mut self, doc: &Document, id: &ecad_model::StyleRef, draw: FrameDraw, sheet: SheetSpec, look: &dyn Look) -> FrameInput {
+        let block = look.title_block(doc, id, &sheet, &draw.margins, &self.text);
+        self.draw = draw;
+        self.with_block(doc, block, sheet)
+    }
+
+    /// This input with `block` on `sheet`, and what its fields read.
+    fn with_block(mut self, doc: &Document, block: FrameBlock, sheet: SheetSpec) -> FrameInput {
         self.block = captioned(block, Language::of(doc));
         (self.project, self.newest) = crate::title_blocks::bind::read(doc, &self.block.layout);
         self.logos = logos(doc, &self.block.layout);

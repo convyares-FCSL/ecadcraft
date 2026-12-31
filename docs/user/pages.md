@@ -123,6 +123,33 @@ projectprops {"sheet": "Letter"}
 
 The frame and title block are derived: a click on a frame line selects nothing and says how to change it.
 
+### Settings of the sheets
+
+**File ▸ Settings ▸ Sheets** has a tab for each subject: **Frames**, **Page types**, **References**, **Contact tables** and **Cover**. It opens at the
+tab you left it at, and what the search in Settings finds opens on its own tab. **Restore this page's defaults** is for all the tabs.
+
+### Frames
+
+**Frames** starts with a small picture of each frame, drawn as a page has it, with its size and its columns × rows;
+**This project** is on the one your pages have. Click one to see its settings, beside a larger picture that follows what you type.
+A click changes nothing in the project.
+
+- **Use for this project** gives the frame to every page that has none of its own. The line above the button says first how many pages
+  change, and how many stay because they, or their page type, have a frame of their own. One undo takes it back.
+- **New from this** makes a frame of your own, with a copy of the title block. No page has it until you use it.
+- **Sheet** is **The project's**, which every page without a sheet of its own follows, or the frame's **Its own**. Below it are the paper,
+  a size of the list or a width and height, and the columns and rows, each as numbers or **Letters**.
+- **Margins**, the weights of the **Border line** and the **Inner lines** (always in mm), their **Colour** (left empty, they print black), **Labels on all sides** and **Centre marks** follow; for the
+  built-in frame also **Block position**. **Reset** puts a value back.
+- **Title block ▸ Edit in Library** opens the frame's own block in [Library ▸ Title blocks](#title-blocks).
+- With a standard, **Change at** picks whether a change is the project's or the standard's.
+- A line under the frame's name says which page types and pages use it: a change is drawn on them as soon as you leave the box, one step
+  to undo, and Esc puts the old value back.
+- A frame of your own can be renamed, promoted to the standard and deleted. **Delete** says where it is used and asks which frame
+  those pages get instead.
+
+A page takes a frame of its own in its [properties](properties.md#a-page), a type in **Page types**.
+
 ## Texts of a page
 
 **Page properties ▸ Texts shown** has a tick for each text beside the symbols of the page: the tag, the description, the manufacturer, the

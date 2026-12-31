@@ -73,7 +73,7 @@ pub(crate) fn millimetres_text(mm: f64, unit: LengthUnit) -> String {
 /// # Errors
 /// A length outside the range `e` may have, which is said in the project's unit.
 pub(crate) fn typed_value(e: &Entry, typed: &str, unit: LengthUnit) -> Result<String, CmdError> {
-    let Kind::Length { min, max } = e.kind else { return Ok(typed.to_string()) };
+    let Kind::Length { min, max } = e.kind else { return Ok(box_stored(e.key, typed)) };
     let (mm, unit) = typed_millimetres(typed, if in_millimetres(e) { LengthUnit::Millimetre } else { unit });
     match mm.and_then(|x| in_range(x, &(min..=max))) {
         Some(x) => Ok(x.to_string()),
@@ -99,6 +99,46 @@ pub(crate) fn typed_millimetres(typed: &str, unit: LengthUnit) -> (Option<f64>, 
 pub(crate) fn in_range(mm: f64, range: &std::ops::RangeInclusive<f64>) -> Option<f64> {
     const NEAR: f64 = 0.005;
     (range.start() - NEAR..=range.end() + NEAR).contains(&mm).then(|| mm.clamp(*range.start(), *range.end()))
+}
+
+/// A word that is stored for a value that is left empty, and what a person reads in its place.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Blank {
+    stored: &'static str,
+    pub(crate) words: &'static str,
+}
+
+/// The stored word that the default or the style field `key` has for an empty value. A box shows it empty, with the words as
+/// its hint, and is left empty to store it.
+pub(crate) fn blank_of(key: &str) -> Option<Blank> {
+    match key {
+        "rating.bundling"
+        | "wiring.number_pattern"
+        | "wiring.label_copy_colour"
+        | "wiring.incoming_supply"
+        | "wiring.incoming_protected_at"
+        | "terminal_block.level.separator"
+        | "front.cover.heading"
+        | "colour"
+        | "line_colour"
+        | "fill" => Some(Blank { stored: "none", words: tr!("cables.editor.none") }),
+        "tags.sub.separator" => Some(Blank { stored: "space", words: tr!("settings.blank.space") }),
+        _ => None,
+    }
+}
+
+/// What a box shows of the value of `key`: nothing for its word of an empty value.
+pub(crate) fn box_text(key: &str, stored: &str) -> String {
+    let blank = blank_of(key).is_some_and(|b| b.stored.eq_ignore_ascii_case(stored));
+    if blank { String::new() } else { stored.to_string() }
+}
+
+/// What is stored for `typed` in the box of `key`: [`box_text`] the other way round.
+pub(crate) fn box_stored(key: &str, typed: &str) -> String {
+    match blank_of(key) {
+        Some(b) if typed.trim().is_empty() => b.stored.to_string(),
+        _ => typed.to_string(),
+    }
 }
 
 /// A value as shown: a length with its unit, the project's (`unit`).
@@ -170,9 +210,10 @@ pub(crate) fn value_shown(e: &Entry, value: &str) -> String {
     match e.kind {
         ecad_model::registry::Kind::Choice(_) | ecad_model::registry::Kind::Flag => choice_shown(e, value).to_string(),
         _ if is_connector_type(e) => crate::text::label(value).to_string(),
-        // An empty list's word.
-        ecad_model::registry::Kind::Parsed { .. } if value == "none" => tr!("cables.editor.none").to_string(),
-        _ => value.to_string(),
+        _ => match blank_of(e.key) {
+            Some(b) if b.stored == value => b.words.to_string(),
+            _ => value.to_string(),
+        },
     }
 }
 

@@ -1,7 +1,7 @@
 //! Your own settings saved to a file and taken in on another computer (docs/user/projects.md, "Your settings in a file").
 
 use ecad_app::settings::Section;
-use ecad_app::settings::carry::{FORMAT, Group, OPEN, OPEN_PATH, OwnSettings, SAVE, SAVE_PATH, TAKE_IN, TICK, Ticks};
+use ecad_app::settings::carry::{FORMAT, Group, OPEN, OwnSettings, SAVE, TAKE_IN, TICK, Ticks};
 use ecad_app::shell::keymap::{self, Chord, Keymap};
 use ecad_engine::agent::access::Mode;
 use ecad_engine::agent::folders::Folders;
@@ -44,10 +44,13 @@ fn press(h: &mut H, id: &str) {
     h.run_steps(3);
 }
 
-fn type_path(h: &mut H, id: &str, path: &std::path::Path) {
-    press(h, id);
-    h.get(by_id(id)).type_text(&path.to_string_lossy());
-    h.run_steps(2);
+/// Press `button` where this computer has no file chooser, and give the path in the dialog.
+fn by_path(h: &mut H, button: &str, path: &std::path::Path) {
+    press(h, button);
+    assert!(h.state().dialog().is_some(), "{button} asks for the path");
+    h.state_mut().set_dialog_path(&path.to_string_lossy());
+    h.state_mut().confirm_dialog();
+    h.run_steps(3);
 }
 
 fn tick(group: Group) -> String {
@@ -68,8 +71,7 @@ fn settings_go_to_another_computer_by_a_file_with_folders_and_agent_only_when_ti
     h.state_mut().open_settings(Section::Folders);
     h.run_steps(4);
     assert_eq!(Group::ALL.map(|g| ticked(&h, g)), [true, true, false, false, true]);
-    type_path(&mut h, SAVE_PATH, &file);
-    press(&mut h, SAVE);
+    by_path(&mut h, SAVE, &file);
     let v: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
     let parts: Vec<&String> = v.as_object().unwrap().keys().collect();
     assert_eq!(parts, ["drawing", "format", "keys", "look"], "what was not ticked is not in the file");
@@ -77,19 +79,19 @@ fn settings_go_to_another_computer_by_a_file_with_folders_and_agent_only_when_ti
     std::fs::remove_file(&file).unwrap();
     press(&mut h, &tick(Group::Folders));
     press(&mut h, &tick(Group::Agent));
-    press(&mut h, SAVE);
+    by_path(&mut h, SAVE, &file);
     let all = std::fs::read_to_string(&file).unwrap();
     assert!(OwnSettings::from_text(&all).is_ok_and(|f| Group::ALL.iter().all(|g| f.has(*g))));
     std::fs::write(&file, format!("{all} ")).unwrap();
-    press(&mut h, SAVE);
+    by_path(&mut h, SAVE, &file);
     assert_eq!(std::fs::read_to_string(&file).unwrap(), format!("{all} "), "a file there is not replaced");
+    assert!(h.state().dialog().is_some_and(|(_, _, why)| why.is_some()), "the dialog says why, and stays");
 
     let mut other = computer(&tmp.path().join("two"));
     let before = other.state().shell.state.clone();
     other.state_mut().open_settings(Section::Folders);
     other.run_steps(4);
-    type_path(&mut other, OPEN_PATH, &file);
-    press(&mut other, OPEN);
+    by_path(&mut other, OPEN, &file);
     assert_eq!(other.state().shell.state.grid, before.grid, "nothing is taken in yet");
     assert_eq!(Group::ALL.map(|g| ticked(&other, g)), [true, true, false, false, true]);
     press(&mut other, &tick(Group::Folders));
@@ -98,6 +100,28 @@ fn settings_go_to_another_computer_by_a_file_with_folders_and_agent_only_when_ti
     assert_eq!((s.grid, s.join_in_line_mm, s.copies_kept), (false, 12.5, 14));
     assert_eq!(s.projects_folder, tmp.path().display().to_string());
     assert_eq!(other.state().agent.folders(), &Folders::OpenProject, "Agent was not ticked");
+}
+
+/// With the system's file chooser each button opens it at once, and what is chosen is acted on; Cancel changes nothing.
+#[test]
+fn each_button_opens_the_file_chooser_and_acts_on_what_was_chosen() {
+    use craft_host::Picked;
+    let tmp = tempfile::tempdir().unwrap();
+    let file = tmp.path().join("mine.json");
+    let mut h = changed(&tmp.path().join("one"), tmp.path());
+    let saved = Picked::Saved { path: file.clone(), file_type: None };
+    let asked = std::sync::Arc::new(craft_host::ScriptedFiles::answering(vec![Picked::Cancelled, saved, Picked::Paths(vec![file.clone()])]));
+    h.state_mut().files.picker = asked.clone();
+    h.state_mut().open_settings(Section::Folders);
+    h.run_steps(4);
+    press(&mut h, SAVE);
+    assert_eq!((asked.requests().len(), file.exists()), (1, false));
+    press(&mut h, SAVE);
+    assert!(OwnSettings::from_text(&std::fs::read_to_string(&file).unwrap()).is_ok());
+    press(&mut h, OPEN);
+    assert_eq!(asked.requests().len(), 3);
+    assert!(h.state().dialog().is_none(), "no path is typed");
+    assert!(h.query(by_id(TAKE_IN)).is_some(), "it asks what of the file to take in");
 }
 
 /// Each group comes back as it was, and taking in Agent never lets an agent connect.
@@ -173,8 +197,10 @@ fn a_damaged_or_newer_file_is_refused_whole() {
     let before = two.state().own_settings(ALL);
     two.state_mut().open_settings(Section::Folders);
     two.run_steps(4);
-    type_path(&mut two, OPEN_PATH, &file);
-    press(&mut two, OPEN);
+    by_path(&mut two, OPEN, &file);
+    assert!(two.state().dialog().is_some_and(|(_, _, why)| why.is_some_and(|w| w.contains("damaged"))));
+    two.state_mut().cancel_dialog();
+    two.run_steps(2);
     assert!(two.query(by_id(TAKE_IN)).is_none());
     assert_eq!(two.state().own_settings(ALL), before);
 }
@@ -192,8 +218,7 @@ fn folders_of_the_other_computer_are_not_taken_in() {
     let mut two = computer(&tmp.path().join("two"));
     two.state_mut().open_settings(Section::Folders);
     two.run_steps(4);
-    type_path(&mut two, OPEN_PATH, &file);
-    press(&mut two, OPEN);
+    by_path(&mut two, OPEN, &file);
     for g in [Group::Folders, Group::Agent] {
         assert!(two.get(by_id(&tick(g))).accesskit_node().is_disabled(), "{g:?}");
     }
@@ -220,8 +245,7 @@ fn pictures_of_the_settings_file() {
         h.state_mut().open_settings(Section::Folders);
         h.run_steps(5);
         save_shot(&h, &deltas, &format!("{theme}-own-file.png"));
-        type_path(&mut h, OPEN_PATH, &file);
-        press(&mut h, OPEN);
+        by_path(&mut h, OPEN, &file);
         save_shot(&h, &deltas, &format!("{theme}-own-file-taking-in.png"));
         press(&mut h, ecad_app::settings::carry::CANCEL);
     }

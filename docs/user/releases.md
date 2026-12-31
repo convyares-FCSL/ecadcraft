@@ -133,7 +133,7 @@ the built-in IEC) the column is this project's alone; the box that asks its name
 
 **Settings ▸ Lists and release** has the columns as a list to type: **Columns** for the title block's table, **Revisions page columns** for a set of
 the revisions page's own, so that it can list more. Each is a field, then a heading and a width if wanted: `rev, date, ecr:ECR, description, drawn`.
-`same` (new projects) uses the title block's. A list that does not read says why and is not written.
+Left empty (new projects), it has the title block's; typed, that is `same`. A list that does not read says why and is not written.
 
 ### Changes not yet released
 

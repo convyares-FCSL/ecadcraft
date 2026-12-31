@@ -7,3 +7,4 @@
 - **Search settings** finds each check, each field that can be required and each key too, and goes to it.
 - A choice shows its words in the language shown: Black or In colour, not the word the file keeps.
 - The tag letter of a cable is set with the other tag letters, in **Text and tags**.
+- A group of settings and a table stand under their heading from the left edge of the page, and all values on a page start in one line.

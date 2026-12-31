@@ -126,7 +126,7 @@ pub fn frame_draw(doc: &Document, page: PageId) -> FrameDraw {
 }
 
 /// The look of frame style `id`.
-pub(crate) fn draw_of(doc: &Document, id: &StyleRef) -> FrameDraw {
+pub fn draw_of(doc: &Document, id: &StyleRef) -> FrameDraw {
     let f = |k: &str| ecad_model::registry::styles::field_of(doc, &crate::catalogues::frame::CATALOGUE, id, k, None);
     FrameDraw {
         border: weight(f("border_weight").map_or(0.5, |r| r.number())),
