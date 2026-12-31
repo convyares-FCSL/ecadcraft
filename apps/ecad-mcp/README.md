@@ -8,6 +8,24 @@ commands installed and one ECAD project open, behind a write gate and with agent
 read-only by default; with `--write`, an agent's edits go through `execute`, so they are the same
 checked transactions a person gets, recorded as `Author::Agent(<client name>)`.
 
+## What it is not
+- **Not a second set of commands.** An agent runs the commands a person runs, from the same registry.
+- **Not the gate itself.** What an agent may do is decided in `ecad_engine::agent`, for this program and for the window alike.
+- **Not a server on the network.** It talks over its standard input and output, and to a window on this computer.
+
+## How it works together
+**An agent draws a wire.**
+
+1. The client sends a call of the tool `execute` with the command `wire` and its parameters.
+2. If the program was started with `--connect`, the call goes on to the window that is open, whose own gate answers. Without it the project is open
+   here, with no window.
+3. The gate (`ecad_engine::agent`) asks: is this only reading? If not, are writes on, is the command one that is offered, may this file be touched? A
+   dry run goes as far as the answer and changes nothing.
+4. The command runs as it does for a person, with the agent as its author. A call may make one step of the history. One that makes more is taken back.
+5. The answer goes back, with the problems the edit made in the drawing.
+
+**A script** (`--script`) is a list of such calls from a file, one after the other, with no client.
+
 ## Contents
 - `src/lib.rs`: `EcadMcp` (the server: the protocol, with the ECAD gate, tools and resources behind it), `Options`,
   and the caps (`MAX_REQUEST_BYTES`, `MAX_BATCH`).

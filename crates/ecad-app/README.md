@@ -10,6 +10,35 @@ The ECAD application: the shell, workspaces, panels, dialogs, lists and tabs, ar
 Everything about a project goes through `ecad-engine`; this crate is what a person sees and
 clicks.
 
+## What it is not
+- **Not where anything is decided about a circuit.** It shows what the engine and Core say and asks for changes by command. A rule found here is in
+  the wrong place.
+- **Not the program.** The window, the command line, the clock, the file pickers and the ways to a PLC are `ecad-desktop`'s, which hands them in.
+- **Not the page.** What is on it comes from `ecad-engine`, and `ecad-canvas` shows it.
+- **Not the look of a control.** Fields, buttons and tables are `ecad-widgets`'.
+
+## How it works together
+One struct, `App`, holds the state of the window. The window is drawn from nothing in every frame; no panel remembers what it drew.
+
+**A frame** has two halves (`shell/app.rs`):
+
+1. `App::logic` takes what came in: an agent's call, a file picked, a project read on another thread. It sees to saving and to closing.
+2. `App::ui` draws: title bar, ribbon and status bar, the panels left and right, then the page or the list in the middle. While a trial runs, a little
+   of its time passes here.
+
+**A button is pressed.** The ribbon is data: `commands/ribbon/` has a file for each workspace, naming an `Action`. `commands/actions/` says of each
+action what it is called, when it can be used and what it runs. It either starts a tool that waits for clicks on the page, or runs a command at once.
+Keys and the wheel go through the same actions, so there is one list of what the program can do.
+
+**A cell of a list is changed.** The table gives a `Commit`; the area it belongs to (for wires `wires/list.rs`) makes the command of it and runs it
+through the engine, as an agent would. If it is refused, the reason is shown.
+
+**After an edit** the frame it happened in draws its page and no more. The lists and checks that changed follow a frame later, so drawing never waits
+for a list.
+
+**The ten workspaces** (Draw, Panels, Devices, Terminals, PLC, Wiring, Calculations, Release, Library, Simulation) are the same window with another
+ribbon and another middle. The middle is either the pages or a list.
+
 ## Contents
 `lib.rs` lists the areas, one line each. The desktop program uses `shell`, `canvas`, `library` and `title_blocks::draft`;
 the other areas are `pub` only for this crate's tests and the agent-bridge tests in ecad-mcp.

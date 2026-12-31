@@ -151,7 +151,7 @@ bridge that turns text into a `CmdError`.
 
 `readme.rs`. It prevents a crate without its card: every workspace member has a `README.md` that starts with
 `# <crate name>`, has a `Layer:` line naming its layer as `TABLE` has it, and the headings `## Purpose`,
-`## Contents`, `## Must not depend on`, `## Key types` and `## How to test`, in that order. Every file or folder
+`## What it is not`, `## How it works together`, `## Contents`, `## Must not depend on`, `## Key types` and `## How to test`, in that order. Every file or folder
 that `## Contents` names in backticks must exist, so the card cannot drift from the code. `README_ALLOWLIST` is
 empty.
 

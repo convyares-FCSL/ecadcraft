@@ -171,7 +171,7 @@ together. Layers are a recorded decision, so the owner agrees first.
 | `ecad-model` | Core | The typed document and how it changes: objects, ops, transactions, history, merge, numbering, nets; definitions (title blocks, text kinds, the registry mechanism) and the canvas palette (`ecad_model::palette`) |
 | `ecad-store` | Core | The only crate that touches the disk: the redb handle, the writer lock, atomic replacement, the small file and folder steps the engine needs, clock and randomness |
 | `ecad-file` | Core | The `.ecadproj` format: records, canonical JSON, the history chain, snapshots, branches, Verify, Save and Save As |
-| `ecad-electrical` | Core | The electrical rules, one folder per feature, and the generic command declarations |
+| `ecad-electrical` | Core | The electrical rules, one folder per feature, in [ten parts](../design/electrical-modules.md#what-was-decided-since-ten-parts-not-six), and the generic command declarations |
 | `ecad-simulation` | Core | Trying a circuit: the drawing read into a circuit, what moves and what is live, tests of it, and the `simulate` command |
 | `ecad-plc-link` | Core | Talking to a PLC by name: what a way to a PLC must offer, approved addresses, typed values, and the session that writes and reads |
 | `ecad-drawing-style` | Core | The look of a page: built-in title blocks and frames, text styles, fonts and text widths (`FontLook`), `REGISTRY` |
@@ -191,8 +191,8 @@ together. Layers are a recorded decision, so the owner agrees first.
 
 `ecad-app` holds no rules, no disk access, no OS access and no parsing of domain values: those belong to Core
 and the engine. The OS check holds it to Core's list, except the monotonic clock for UI timing; the host
-program supplies the wall clock, folders and file manager. Each crate's README is its short card (purpose, contents, what it must not depend on, key
-types, how to test) and its `//!` doc is the detailed reference.
+program supplies the wall clock, folders and file manager. Each crate's README is there to understand the crate without its code: what it is, what it is
+not, how it works together, and where things stand. Its `//!` doc is the detailed reference.
 
 **Plugins for other programs** sit outside this table and outside the workspace: `plugins/<program>/` is a
 Cargo workspace of its own, built on its own (its README), with no ECAD crate as a dependency and no layer. Its
@@ -261,9 +261,8 @@ The `.ecadproj` file is one format, a redb database written through `ecad-file` 
 description is [`../reference/file-format.md`](../reference/file-format.md). What every crate relies on:
 
 - **Self-contained.** The file holds the whole history and every definition the project uses.
-- **Opening touches the file.** redb marks the database in use when it opens and clears the mark when it
-  closes, so the file's modified time changes on open and close with no edit. ECAD leaves that to redb and never
-  reports it as a save: the bottom bar says "Opened hh:mm" until ECAD writes.
+- **Opening leaves the file as it is.** A project is held for reading until its first write, so a file that is opened and closed with no
+  edit keeps its bytes and its modified time. The bottom bar says "Opened hh:mm" until ECAD writes.
 - **Deterministic replay.** Replay applies the recorded values and IDs. It never snaps, searches, infers a
   connection or allocates an ID.
 - **History is kept.** Nothing rewrites the file to drop transactions needed for the current state or a named

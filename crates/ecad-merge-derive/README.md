@@ -10,6 +10,16 @@ conflict of its own (its id the object's, the key prefix and the field's name; i
 its value reads in the conflict through `ecad_model`'s `Shown` trait. How merging works is in
 [`docs/design/history.md`](../../docs/design/history.md).
 
+## What it is not
+- **Not the merge.** Comparing, the conflicts and their choices are in `ecad_model::merge`. This crate only writes the code that calls it for each
+  field.
+- **Not for a list or a map.** Those have their own merge, named with `with`.
+
+## How it works together
+Someone adds a field to a stored struct. When `ecad-model` is next built, the derive reads the struct, and writes for the new field: take the
+ancestor's, the target's and the source's value, and merge them. An attribute changes how; a struct without named fields is an error. Nobody has to
+remember the merge.
+
 ## Contents
 - `Merge3`: the derive, and its `#[merge(..)]` field attributes: `key`, `label`, `show` (a field that reads
   differently from its type), `with` (a field merged by hand: a property map, a list), `nested` (a struct merged

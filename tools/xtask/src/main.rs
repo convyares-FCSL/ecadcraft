@@ -1158,14 +1158,16 @@ fn c() -> std::result::Result<Vec<u8>,String> { Ok(vec![]) }
         }
     }
 
-    /// A README starts with `# <crate name>`, has the five sections in order and
+    /// A README starts with `# <crate name>`, has the standard sections in order and
     /// names the crate's layer; headings in code blocks do not count.
     #[test]
-    fn a_readme_has_the_six_headings_and_the_layer() {
-        let sections = "## Purpose\nx\n## Contents\n## Must not depend on\n## Key types\n## How to test\n";
+    fn a_readme_has_the_standard_sections_and_the_layer() {
+        let sections =
+            "## Purpose\nx\n## What it is not\n## How it works together\n## Contents\n## Must not depend on\n## Key types\n## How to test\n";
         let good = format!("# ecad-model\n\nLayer: Core\n\n{sections}");
         let long_title = format!("# ecad-model: the model\nLayer: Core\n{sections}");
         let no_layer = format!("# ecad-model\n{sections}");
+        let (no_limits, no_path) = (good.replace("## What it is not\n", ""), good.replace("## How it works together\n", ""));
         let fenced = format!("# ecad-model\nLayer: Core\n## Purpose\n```sh\n{sections}```\n");
         let kit = format!("# ecad-widgets\nLayer: UI kit\n{sections}");
         let xtask = format!("# ecad-xtask\nLayer: Dev\n{sections}");
@@ -1178,23 +1180,29 @@ fn c() -> std::result::Result<Vec<u8>,String> { Ok(vec![]) }
             (
                 "ecad-model",
                 Class::Core,
-                Some("# ecad-model\nLayer: Core\n## Contents\n## Purpose\n## Must not depend on\n## Key types\n## How to test\n"),
+                Some(
+                    "# ecad-model\nLayer: Core\n## Contents\n## Purpose\n## What it is not\n## How it works together\n## Must not depend on\n## Key types\n## How to test\n",
+                ),
                 false,
                 "sections out of order",
             ),
             (
                 "ecad-model",
                 Class::Core,
-                Some("# ecad-model\nLayer: Core\n## Purpose\n## Contents\n## Must not depend on\n## How to test\n"),
+                Some(
+                    "# ecad-model\nLayer: Core\n## Purpose\n## What it is not\n## How it works together\n## Contents\n## Must not depend on\n## How to test\n",
+                ),
                 false,
                 "a section missing",
             ),
+            ("ecad-model", Class::Core, Some(&no_limits), false, "not what it is not"),
+            ("ecad-model", Class::Core, Some(&no_path), false, "not how it works together"),
             ("ecad-model", Class::Core, Some(&no_layer), false, "no Layer line"),
             (
                 "ecad-model",
                 Class::Core,
                 Some(
-                    "# ecad-model\nLayer: Core\n## Purpose\n### Detail\n## Notes\n## Contents\n## Must not depend on\n## Key types\n## How to test\n",
+                    "# ecad-model\nLayer: Core\n## Purpose\n### Detail\n## What it is not\n## Notes\n## How it works together\n## Contents\n## Must not depend on\n## Key types\n## How to test\n",
                 ),
                 true,
                 "extra headings between",

@@ -18,6 +18,22 @@ another, read its changelog and run this crate's tests.
 **What is safe, and what is not.** A password goes over a signed and encrypted connection only. A server is trusted by a person, by its certificate. A
 connection that is not protected can be read and changed by anybody on the way, and nobody knows who answers.
 
+## What it is not
+- **Not the session.** How often values go to and fro, and what happens when a connection is lost, is `ecad-plc-link`'s. A connection here ends once,
+  and does not come back by itself.
+- **Not who decides.** A person's yes, and which server is trusted, come from the caller.
+- **Not where the certificate is kept.** The caller keeps it (`Keeper`); in the program that is `ecad-desktop`.
+
+## How it works together
+**A session connects and reads.**
+
+1. `ecad-desktop` makes an `OpcUaDriver` with its `Keeper` and hands it to the session.
+2. The driver looks at the certificate the server shows. If no person trusts it yet, it stops and tells them what it says.
+3. The library works with `async` code and the rest of ECADCraft does not, so each connection has one thread for it (`own_thread.rs`). A call hands
+   its work over and waits, for a limited time: 5 s to connect, 2 s for a request. A panic in the library becomes `Trouble::GoneAway`.
+4. `names.rs` finds each variable by its path in the server's tree. Reading and writing then go by what it found.
+5. `pulse.rs` says whether the program runs, by a variable that keeps changing: after 3 s without a change it stands still.
+
 ## Contents
 - `src/lib.rs`: the crate doc.
 - `src/connection.rs`: the driver and a connection: connecting, the state, reading and writing.

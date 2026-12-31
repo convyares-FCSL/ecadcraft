@@ -2,7 +2,8 @@
 //!
 //! It reads [`ecad_model`]'s document and returns plain data
 //! (positions in mm, texts, styles, model ids) or ops; `ecad-engine` turns that into drawing entities and runs it
-//! inside commands. One folder per feature area:
+//! inside commands. The crate is divided into ten parts, from words to commands, each using only those before it: its
+//! README says what each is for, and what it may never know. One folder per feature area:
 //!
 //! - [`cables`]: the cable planning model, cable slash and cable layout.
 //! - [`checks`]: the Checks list (open ends, loose wires, single-point nets, number and potential conflicts).

@@ -8,6 +8,37 @@ and how a file is read back, saved and recovered. Opening the database and its t
 `ecad-store`'s (`ecad_store::db`); the tables and what goes in them are here. It reads and
 writes through `ecad-store`, so it makes no OS calls of its own.
 
+## What it is not
+- **Not the project.** What a device or a wire is, and which changes are allowed, is `ecad-model`'s.
+- **Not the disk.** Locks, temporary files, flushing and the database itself are `ecad-store`'s.
+- **Not when to save.** The engine decides that, and on which thread. Here is how.
+- **Not other formats.** PDF, DXF, spreadsheets and the files to and from 3D are the engine's and `ecad-electrical`'s.
+
+## How it works together
+The file holds two things: every step ever made, in order, and **snapshots**, each the whole state at one step. Each step carries a fingerprint made
+from its own content and the fingerprint before it (the chain), so a changed or missing step shows.
+
+**Opening** (`binding::Binding::open`):
+
+1. The writer lock is taken. If it can't be, the project opens for reading only, and `ReadOnly` says why.
+2. A file that was not closed properly is repaired on a copy in memory first, so a repair that fails does it no harm.
+3. The latest snapshot is read and checked, then the steps after it are applied to it, each held against the chain. That makes the model's `Ledger`.
+   Older steps are read when somebody asks for them.
+4. Damage does not close the door: what is sound is opened for reading only, with a `Report` of what was found.
+5. Whether the steps **before** the snapshot really give it takes longer. `HistoryCheck` does it, and the engine runs it beside the open project.
+
+**Saving** is in three parts, so that nobody waits for the disk:
+
+1. `prepare_save` takes the new steps from the ledger and makes their rows. Nothing is written.
+2. `DiskSave::write` may run on any thread. It checks that the file is still the same one and still ends where it did, and writes all rows in one
+   transaction.
+3. `finish_save` tells the ledger what is now in the file.
+
+A snapshot is added by itself after every 2,000 steps, and 64 steps at a time are packed into one block.
+
+**Between saves** the steps also go to the **journal**, a small file beside the project. After a power cut its good part is read back up to the first
+record that does not fit, and those steps are put on the project again.
+
 ## Contents
 - `records`, `record`: the transaction records the file stores, kept apart from `ecad-model` and converted explicitly. Snapshot chunks store the model types as serde writes them; the schema version pins both through the golden fixture (the records' head hash and the snapshot's chunk hashes), so a changed record or model shape fails a test until `SCHEMA_VERSION` is bumped.
 - `change`: what changed in an object, field by field: worked out from its two records, for every kind of object alike, and applied either way.

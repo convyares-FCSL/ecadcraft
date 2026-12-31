@@ -25,7 +25,7 @@ the owner](#waiting-for-the-owner), what was [dropped](#dropped) or [joined](#jo
 
 ## In progress
 
-**0.3.4** is done, and tagged `ecad-v0.3.4` once its pull request is in. The work goes on with 0.4.0, most of which is built, and then with
+**0.3.4** is done, and tagged `ecad-v0.3.4`. The work goes on with 0.4.0, most of which is built, and then with
 0.4.1. The live list of work is the [open pull requests into
 `dev`](https://github.com/convyares-FCSL/ecadcraft/pulls?q=is%3Apr+is%3Aopen+base%3Adev). Releases are tagged on `dev`. To take an item
 on, ask in Discussions › Proposals first.
@@ -545,9 +545,10 @@ the fresh look (TOOL-68), as it may change the plan; the moves (TOOL-67); the ne
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
-| TOOL-68 | **Is the division the right one?** A fresh look at the layers before the rest is moved, most of all at Drawing (47,000 lines): which parts are subjects of their own, what each should offer the others, and which of the ties between them are real, as the size of a wire is with what feeds it. The plan is changed where it should be | The plan went by which file uses which. 88 files of Drawing would still all reach each other at its end | Owner |
+| TOOL-68 ✓ | **Is the division the right one?** A fresh look at the layers before the rest is moved | Done ([what was decided](design/electrical-modules.md#what-was-decided-since-ten-parts-not-six)): Drawing and Sheets are three subjects each, so there are ten parts, not six | Owner |
 | SYM-69 | **The built-in symbols are files, not code:** each with its drawing, connection points, texts, words to find it by and how it works, as readable text in a folder at the top of the repository, with a small crate that brings them in. How a symbol is written is settled first, as the first page of the library file (SYM-4). A test holds every symbol to what it was, to the last line. The rest of what is built in follows with SYM-37 | About 150 symbols are drawn by code in `ecad-electrical/src/symbols`, beside the rules for symbols | Owner |
-| TOOL-67 | **`ecad-electrical` untangled, steps 5 and 6:** commands apart from rules, then Drawing, Sheets and Checks apart from each other, a feature at a time. The list of what is still allowed is empty at the end, and goes | Steps 1 to 4 are built (TOOL-51); 162 pairs of files still use a later layer | Audit |
+| TOOL-67 | **`ecad-electrical` in its ten parts:** the 73 names that stand in the wrong file, the check's new table, commands apart from rules, then each part apart from the later ones. The list of what is still allowed is empty at the end, and goes, and so does the note in the crate's README that not all is there yet | Steps 1 to 4 of the first plan are built (TOOL-51); 162 pairs of files still use a later layer | Audit |
+| TOOL-70 | **One answer to one question:** which points make a pole or a contact is worked out in five places, what a wire is called in several, whether a line crosses a box in six. Each becomes one, with a test first that shows where they differ | No case is known where a check and a trace disagree on a breaker; none was looked for | TOOL-68 |
 | TOOL-69 | **`ecad-library`, a crate of its own** (step 7) for what a project draws with and starts from, so that the library file can be built on it | A layer inside `ecad-electrical` | Audit |
 
 ## Release 0.5.0: library files and symbols
