@@ -153,7 +153,6 @@ mod tests {
         "labels",
         "releases",
         "projects",
-        "history",
     ];
 
     /// The first typed command in a guide: a JSON object in code, or a command's name by itself.

@@ -437,6 +437,87 @@ setstyle {"catalogue": "wire", "id": "l", "fields": {"rated_current": "27", "rat
   that for each load.
 - `ratingtable` with `import` or `export` works at the command window only; an agent gives `csv`.
 
+## History and branches
+
+```
+history {"limit": 400}
+steps {"limit": 10}
+checkpoint {"name": "Before change", "description": "before the cable rework"}
+pointinfo {"checkpoint": "Before change"}
+showpoint {"checkpoint": "Before change"}
+closepoint {}
+restore {"checkpoint": "Before change", "preview": true}
+restore {"opened": true}
+restore {"seq": 1}
+branch {"name": "Option B", "from": {"checkpoint": "Before change"}}
+branches {}
+switchbranch {"branch": "main"}
+renamebranch {"branch": "Option B", "name": "Option C"}
+archivebranch {"branch": "Option C"}
+reopenbranch {"branch": "Option C", "name": "Option C (2)"}
+merge {"from": "Option B", "preview": true}
+merge {"from": "Option C", "choices": {"<id>": "branch"}, "close": false}
+undomerge {}
+```
+
+- `restore` with `preview` only asks; `opened` is the start of this session, and `seq` 1 the project as created.
+- `reopenbranch` needs a `name` when another open branch took the old one.
+- `merge` goes into the branch's parent and switches there first, saving. On a branch, `"from": "main"` updates it. It is refused with each conflict's
+  ID while one has no choice: `main`, `branch`, `loose`, `bringback`, `renumber_branch`, `renumber_main`, `one` or `{"value": "text"}`.
+  `"close": false` keeps the branch open. A `preview` records nothing and works with an agent's writes off.
+- The file keeps its times in UTC; the window shows them in local time.
+
+## Revisions and release
+
+```
+revision {"description": "First issue", "drawn": "CV", "fields": {"ecr": "ECR-114"}}
+revision {"next_stage": true}
+issuerevision {"description": "First issue"}
+issuerevision {"reissue": true}
+undoissue {}
+openrevision {"rev": "A"}
+closerevision {}
+comparerevisions {"from": "A", "to": "B"}
+closecompare {}
+cloudchanges {"from": "A"}
+prerelease {}
+release {"accept": "errors", "provisional": "finalise"}
+release {"folder": "C:/tmp/out/Rev B", "reports": ["bom", "wires"], "colour": "mono"}
+release {"rev": "A", "existing": "keep-both"}
+report {"report": "Purchase list", "release": true}
+projectprops {"revision_pending": "draft"}
+projectprops {"revision_columns": "rev, date, ecr:ECR, description, drawn"}
+projectprops {"revision_page_columns": "rev, date, description, verified:Verified"}
+projectprops {"rev_scheme": {"stages": [{"kind": "letters", "dash_first": true, "skip": ""}]}}
+projectprops {"rev_scheme": {"stages": [{"kind": "numbers", "prefix": "P", "width": 2, "start": 1}, {"kind": "letters"}]}}
+```
+
+- `revision` sets the pending revision's fields; `drawn_date`, `checked_date`, `approved_date` and your own go in `fields`. `issuerevision` takes the
+  same and issues; with `reissue` it takes no other.
+- `comparerevisions` without `to` is against the drawing as it stands.
+- `prerelease` only reads: the check's groups, the files `release` would write and what it would refuse. `provisional` is `finalise` or `issue`,
+  `existing` `keep-both`, `add-missing` or `replace`. `reports` writes those lists, whatever is ticked. `release` answers each file with its size and
+  SHA-256.
+
+## Print, PDF and DXF
+
+- `printbook {"path": "C:/tmp/demo.pdf"}` prints every page, `"scope": {"pages": "1, 100-110"}` those (a report's sheet by its own number, `401`),
+  `"scope": {"folder": "<id>"}` a folder. It takes `colour` (`mono`, `colour`), `lineweights`, `text_weight` (`semibold`, `regular`) and `date`. A
+  page that does not exist is named in the notes. Without a `path` the PDF comes back as data.
+- `exportdxf {"folder": "C:/tmp/dxf"}` takes `scope`, `colour`, `text_weight`, `version` (`2000` to `2018`) and `explode`. An agent cannot give a
+  `folder`: each file comes back as data.
+- `outputset {"name": "Customer", "watermark": true, "left_out": [{"page": "<id>"}]}` makes an output set; `"set": "Customer"` changes one, `copy`
+  starts from another's. `left_out` is the whole list (`sheets` for some sheets of a report, from 0). It also takes `format`, `dxf_version`,
+  `explode`, `colour`, `lineweights`, `regular_text`, `print_date`, `without` (`wire_labels`, `location_boxes`, `link_lines`, `panel_labels`) and
+  `release`. `outputsetremove {"set": "Customer"}` removes it.
+- `printbook {"set": "Customer"}` and `exportdxf {"set": "Customer"}` write its pages with its settings; what you give beside `set` wins.
+- `print {}` says what printing would send and where, and prints nothing; `"send": true` sends it. It takes `set`, `scope` (also
+  `{"page": "<id>", "sheet": 0}`), `colour`, `lineweights`, `text_weight`, `printer`, `paper` (`A4`), `scale` (`true`, `fit` or a percentage),
+  `copies` and `both_sides`. An agent sends only while it may change the project.
+- A file that is there is written over; `"replace": false` refuses instead. An agent's or a script's `path` lies in the folder it may write to, and is
+  not written over without `"replace": true` ([The gate](../agents/mcp.md#the-gate)).
+- `labels` reads the rows of the label files; it writes no file.
+
 ## Lists
 
 `importlist {"path": "C:/lists/motors.csv", "dry_run": true}` shows what a list would change; without `dry_run` it goes in. `kind` is `cables`,
@@ -483,6 +564,8 @@ column becomes is in [Importing a list](../design/lists.md).
 | `print.contact_table_rows` | Contacts listed | `used` |
 | `print.contact_table_gap` | Contact table below its coil | mm |
 | `print.contact_table_descriptions` | Descriptions in the contact table | `shown`, `hidden` |
+| `print.draft`, `print.draft_text`, `print.date` | Watermark, its words, Print date | `yes`, `no`; a text |
+| `print.sheets_per_file` | Sheets in one PDF | a number |
 | `print.current_clouds` | Only this revision's clouds | `yes`, `no` |
 
 ## Make a device from a drawing, typed
