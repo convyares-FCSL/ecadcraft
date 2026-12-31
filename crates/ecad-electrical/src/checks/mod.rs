@@ -70,6 +70,8 @@ mod check;
 pub mod choice;
 pub mod coils;
 pub mod counted;
+#[cfg(feature = "test-counts")]
+pub mod dev;
 pub(crate) mod devices;
 mod grid;
 pub mod images;

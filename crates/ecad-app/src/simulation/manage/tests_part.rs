@@ -270,7 +270,7 @@ impl App {
                 if ui.add(Button::new(words).small()).clicked() {
                     is_setup = !is_setup;
                 }
-                let own = summary(&script.setup).unwrap_or_else(|| tr!("simulation.tests.as_settings").to_string());
+                let own = summary(&script.setup, reading.drawn.names()).unwrap_or_else(|| tr!("simulation.tests.as_settings").to_string());
                 let says = format!("{}: {own}", tr!("simulation.tests.setup"));
                 // Cut where there is no room for all of it, and never over what is at the left.
                 let width = crate::shell::bar::text_width(ui, &says, ui_type::BODY).min(ui.available_width()).max(0.0);

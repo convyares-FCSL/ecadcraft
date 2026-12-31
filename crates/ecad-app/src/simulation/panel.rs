@@ -510,7 +510,9 @@ fn shows(ui: &mut egui::Ui, reading: &Reading) {
             let turns = matches!(state, State::Turning { .. } | State::Jammed);
             let amps = drawn.filter(|d| turns && d.amps > 0.0 && words::is_known(d.amps, d.complete)).map(|d| words::amps(d.amps, d.complete));
             let without = match reading {
-                Reading::Device { state, coil, time, .. } => Reading::Device { state: *state, coil: *coil, drawn: None, time: *time },
+                Reading::Device { state, coil, time, positions, .. } => {
+                    Reading::Device { state: *state, coil: *coil, drawn: None, time: *time, positions: positions.clone() }
+                }
                 Reading::Channel { .. } | Reading::Value { .. } | Reading::Wire { .. } | Reading::Mains { .. } => reading.clone(),
             };
             (words::reading(&without), amps)

@@ -192,6 +192,28 @@ fn the_demo_as_drawn_is_told_device_by_device() {
     assert!(c.log() == before && c.doc() == doc, "nothing is stored");
 }
 
+/// A position is called as in the description of its selector, with its number beside that, and by its number alone where that names none.
+#[test]
+fn a_position_is_told_by_its_name_and_its_number() {
+    let (_folder, mut c) = on_the_demo();
+    c.exec("newpage", json!({"title": "Selectors"}));
+    for (at, tag) in [(100.0, "S97"), (200.0, "S98")] {
+        c.exec("place", json!({"symbol": "sel3", "at": [at, 170.0], "tag": tag}));
+    }
+    c.exec("setprop", json!({"device": "-S97", "key": "description", "value": "Down / Stop / Up"}));
+    let turned = json!([{"do": "turn", "what": "-S97", "to": 2}, {"do": "turn", "what": "-S98", "to": 1}, {"wait_ms": 20}]);
+    let r = c.exec("simulate", json!({"test": test(turned.clone())}));
+    let steps = r["outcome"]["steps"].as_array().unwrap();
+    let told: Vec<_> = steps.iter().map(|s| (s["step"].as_str().unwrap(), s["position"].as_u64())).collect();
+    assert_eq!(told, [("turn -S97 to Up", Some(2)), ("turn -S98 to position 1", Some(1)), ("wait 20 ms", None)]);
+
+    let start = json!([turned[0], turned[1]]);
+    let r = c.exec("simulate", json!({"setup": {"start": start}, "run_ms": 20}));
+    let row = |name: &str| r["devices"].as_array().unwrap().iter().find(|d| d["device"] == json!(name)).unwrap().clone();
+    let told = ["-S97", "-S98", "-K01"].map(|name| (row(name)["state"].as_str().unwrap().to_string(), row(name)["position"].as_u64()));
+    assert_eq!(told, [("at Up".to_string(), Some(2)), ("in position 1".to_string(), Some(1)), ("off".to_string(), None)]);
+}
+
 /// A thing by its id is found whatever name stands beside it, and an id that nothing has is refused though the name is there.
 #[test]
 fn a_thing_is_found_by_its_id_before_its_name() {
@@ -202,7 +224,7 @@ fn a_thing_is_found_by_its_id_before_its_name() {
     let steps = |name: &str, id: &str| test(json!([{"check": name, "id": {"device": id}, "is": "off"}]));
     let r = simulate(&mut c, json!({"test": steps("-K00", &contactor)}));
     let outcome = r.outcome.unwrap();
-    assert_eq!((outcome.passed, outcome.steps[0].step.as_str()), (true, "check -K01 is off"));
+    assert_eq!((outcome.passed, outcome.steps[0].came.step.as_str()), (true, "check -K01 is off"));
     let (kind, said) = refused(&mut c, json!({"test": steps("-K01", &"0".repeat(32))}));
     assert!(kind == json!("not_found") && said.contains("step 1: -K01 is not in the drawing"), "{kind}: {said}");
 }
@@ -340,7 +362,7 @@ fn a_long_answer_is_read_page_by_page() {
         after = r.next;
     }
     assert_eq!(pages.iter().map(Vec::len).collect::<Vec<_>>(), [200, 200, 50]);
-    let ends: Vec<u64> = pages.concat().iter().filter_map(|s| s.at_ms).collect();
+    let ends: Vec<u64> = pages.concat().iter().filter_map(|s| s.came.at_ms).collect();
     assert_eq!(ends, (1..=450).collect::<Vec<u64>>());
 }
 

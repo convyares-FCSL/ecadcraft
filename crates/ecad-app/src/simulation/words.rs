@@ -3,6 +3,7 @@
 use ecad_engine::simulation::graph::clock;
 use ecad_engine::simulation::things::{Positions, Reading};
 use ecad_engine::simulation::{NotBegun, NotDone};
+use ecad_simulation::names::PositionNames;
 use ecad_simulation::page::Offer;
 use ecad_simulation::record::{Change, Row, Shown};
 use ecad_simulation::run::{Act, State, Timing};
@@ -117,8 +118,9 @@ pub(crate) fn speed(times: f64) -> String {
 }
 
 /// How a device stands. What turns by its figure alone, which is what a small box has room for: `100 %`, `backward 40 %`.
-pub(crate) fn state(state: State) -> String {
-    let State::Turning { forward, speed } = state else { return said(&state.sentence()) };
+/// `positions`: what those of a selector are called.
+pub(crate) fn state(state: State, positions: &PositionNames) -> String {
+    let State::Turning { forward, speed } = state else { return said(&state.sentence_at(Some(positions))) };
     let percent = format!("{:.0} %", speed * 100.0);
     if forward { percent } else { tr!("simulation.state.backward", speed = percent) }
 }
@@ -169,13 +171,13 @@ pub(crate) fn volts(v: f64) -> String {
 pub(crate) fn reading(r: &Reading) -> String {
     match r {
         Reading::Device { state: State::Off, coil: true, time: None, .. } => tr!("simulation.state.out").into(),
-        Reading::Device { state: s, time: Some(time), .. } => {
-            tr!("simulation.state.time_left", state = state(*s), seconds = left(time))
+        Reading::Device { state: s, time: Some(time), positions, .. } => {
+            tr!("simulation.state.time_left", state = state(*s, positions), seconds = left(time))
         }
-        Reading::Device { state: s, drawn: Some(drawn), .. } if is_on(*s) && drawn.amps > 0.0 && is_known(drawn.amps, drawn.complete) => {
-            format!("{}, {}", state(*s), amps(drawn.amps, drawn.complete))
+        Reading::Device { state: s, drawn: Some(drawn), positions, .. } if is_on(*s) && drawn.amps > 0.0 && is_known(drawn.amps, drawn.complete) => {
+            format!("{}, {}", state(*s, positions), amps(drawn.amps, drawn.complete))
         }
-        Reading::Device { state: s, .. } => state(*s),
+        Reading::Device { state: s, positions, .. } => state(*s, positions),
         Reading::Channel { on, forced } => {
             let bit = if *on { "1" } else { "0" };
             if *forced { tr!("simulation.state.forced", value = bit.to_string()) } else { bit.to_string() }
@@ -190,7 +192,7 @@ pub(crate) fn reading(r: &Reading) -> String {
         }
         Reading::Wire { cut: true, .. } => tr!("simulation.state.cut").into(),
         Reading::Wire { volts: v, amps: a, complete, .. } => figure(*v, *a, *complete),
-        Reading::Mains { there } => state(if *there { State::On } else { State::Off }),
+        Reading::Mains { there } => state(if *there { State::On } else { State::Off }, &PositionNames::NONE),
     }
 }
 
@@ -210,7 +212,7 @@ pub(crate) fn change(of: Option<Change>, row: &Row) -> String {
     let Some(change) = of else { return String::new() };
     let Some(is) = change.is else { return tr!("wires.rating.not_known").into() };
     match row.shown {
-        Shown::OnOff => state(if is > 0.0 { State::On } else { State::Off }),
+        Shown::OnOff => state(if is > 0.0 { State::On } else { State::Off }, &PositionNames::NONE),
         Shown::Figure(Measure::Amps) => amps(is, !change.at_least),
         Shown::Figure(Measure::Volts) => volts(is),
         Shown::Figure(Measure::Speed | Measure::Value) => format!("{} {}", number(is), row.unit).trim_end().to_string(),

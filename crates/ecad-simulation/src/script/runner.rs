@@ -205,7 +205,7 @@ impl Runner {
         let (begins, planned) = both(begins, planned)?;
         let run = Run::new(circuit.clone(), begins);
         let mut runner = Runner {
-            steps: script.steps.iter().map(|noted| noted.step.sentence()).collect(),
+            steps: script.steps.iter().map(|noted| noted.step.sentence_in(names)).collect(),
             script,
             planned,
             run,
@@ -286,6 +286,12 @@ impl Runner {
     /// last answer ended, and copies nothing twice.
     pub fn results_since(&self, from: usize) -> &[StepResult] {
         self.results.get(from..).unwrap_or_default()
+    }
+
+    /// The position that a step turns a selector to, by its number over all repeats. `None`: it does something else.
+    pub(in super::super) fn turned_to(&self, step: usize) -> Option<u32> {
+        let planned = self.planned.get(step.checked_rem(self.planned.len())?)?;
+        if let Planned::Act(Act::Turn { position, .. }) = planned { Some(*position) } else { None }
     }
 
     /// What came of it so far.

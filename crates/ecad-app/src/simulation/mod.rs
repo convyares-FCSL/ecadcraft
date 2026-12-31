@@ -357,7 +357,13 @@ impl App {
         }
         let window_s = ctx.input(|i| i.time);
         let went_ms = self.simulation.at.replace(window_s).map_or(0.0, |was| (window_s - was) * 1000.0);
-        self.trial_mut(|p| p.trial_mut().map(|t| t.advance(went_ms)));
+        let step_ms = self.shell.state.calculated_in_ms;
+        self.trial_mut(|p| {
+            p.trial_mut().map(|t| {
+                t.calculate_in(step_ms);
+                t.advance(went_ms)
+            })
+        });
         self.read_plc();
         self.read_simulation();
     }

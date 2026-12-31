@@ -65,15 +65,16 @@ fn a_file_outside_the_folders_is_refused_whichever_way_it_is_named() {
     let mut c = p.client("mine/a.ecadproj");
     c.ok("execute", print(&p.at("mine/new/book.pdf")));
     assert!(p.at("mine/new/book.pdf").exists());
-    let mut ways = vec![p.at("other/x.pdf"), p.at("mine").join("..").join("other").join("x.pdf"), p.at("mine2/x.pdf"), p.at("settings/x.pdf")];
+    let ways = vec![p.at("other/x.pdf"), p.at("mine").join("..").join("other").join("x.pdf"), p.at("mine2/x.pdf"), p.at("settings/x.pdf")];
     #[cfg(unix)]
-    {
+    let ways = {
         std::os::unix::fs::symlink(p.at("other"), p.at("mine/link")).unwrap();
         std::fs::write(p.at("other/there.pdf"), b"theirs").unwrap();
         std::os::unix::fs::symlink(p.at("other/there.pdf"), p.at("mine/there.pdf")).unwrap();
         std::os::unix::fs::symlink(p.at("other/nowhere.pdf"), p.at("mine/nowhere.pdf")).unwrap();
-        ways.extend([p.at("mine/link/x.pdf"), p.at("mine/there.pdf"), p.at("mine/nowhere.pdf"), p.at("mine/link").join("..").join("x.pdf")]);
-    }
+        let links = vec![p.at("mine/link/x.pdf"), p.at("mine/there.pdf"), p.at("mine/nowhere.pdf"), p.at("mine/link").join("..").join("x.pdf")];
+        [ways, links].concat()
+    };
     for way in ways {
         let mut call = print(&way);
         call["params"]["replace"] = json!(true);

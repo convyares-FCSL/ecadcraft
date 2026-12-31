@@ -102,6 +102,11 @@ In a very large project, or at a high speed, more can move at once than your com
 says **Can't keep up** and how fast it really goes: **×0.4 of ×1**. It goes away by itself a second or two after the circuit
 is back at its speed. What the circuit does stays right, by its own time. Pick a lower **Speed** to watch it evenly.
 
+On a slow computer pick a longer **Calculation step** in **Settings ▸ Drawing**: 5 ms (the default), 10, 20 or 50 ms. It is lighter, and shows less
+of what happens between: relays that race or chatter, short pulses. Each thing still happens, up to one step late. It is for this computer and not for
+the project, counts at once, and stands beside the time of the circuit: **steps of 20 ms**. Tests always run in steps of 5 ms, so they say the same on
+every computer. It is neither **Speed** nor **Step**, which lets a single moment pass.
+
 ## What the page shows
 
 | Mark | Means |
@@ -199,8 +204,10 @@ An I-0-II selector goes back to its middle when it is let go, from one side or f
 
 - **Every position stays** is for one device whose symbol has a spring and which has none itself. **As the symbol** leaves it to the symbol.
 - **The circuit begins** in the lowest position that stays.
-- **Operate, the tip and the right-click list have the drawing's names** of the positions where the description of the selector has one for each,
-  from position 0 on, with a stroke between: `Down / Stop / Up`. Without them they are numbers from 0, as the mark on the page and a test have them.
+- **The positions have the drawing's names** wherever you read them, where the description of the selector has one for each, from position 0 on,
+  with a stroke between: `Down / Stop / Up`. Operate, Watch, the tip, the right-click list, the mark on the page (`at Up`) and the steps and
+  results of a test have them. Without them they are numbers from 0.
+- **In a step of a test** type the name or the number. The test keeps the number, so a name that you change later breaks no test.
 - **In a test** it is turned and then let go: **Add step** has both.
 - The symbol on the page doesn't show the spring.
 

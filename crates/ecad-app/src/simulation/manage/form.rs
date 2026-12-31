@@ -10,6 +10,7 @@ use std::sync::Arc;
 
 use ecad_electrical::devices::supply;
 use ecad_model::naming::words::{Word, flag};
+use ecad_simulation::model::Names;
 use ecad_simulation::run::Then;
 use ecad_simulation::script::Wrong;
 use ecad_simulation::setup::{Breakers, Follower, Place, Setting, Setup};
@@ -415,15 +416,15 @@ impl Form {
     }
 }
 
-/// `setup` in one line: `supply 400/230 V 3~ 50 Hz, breakers off, turn off -Q11`. `None`: it says nothing.
-pub(super) fn summary(setup: &Setup) -> Option<String> {
+/// `setup` in one line: `supply 400/230 V 3~ 50 Hz, breakers off, turn off -Q11`. `None`: it says nothing. `names`: those of the drawing.
+pub(super) fn summary(setup: &Setup, names: &dyn Names) -> Option<String> {
     let supply = setup.supply.map(|s| tr!("simulation.settings.supply_is", supply = s.to_string()));
     let kinds = setup.kinds.iter().map(crate::simulation::kind::words::given);
     let breakers = setup.breakers.map(|breakers| match breakers {
         Breakers::On => tr!("simulation.settings.breakers_on").to_string(),
         Breakers::Off => tr!("simulation.settings.breakers_off").to_string(),
     });
-    let start = setup.start.iter().map(|step| said(&step.sentence()));
+    let start = setup.start.iter().map(|step| said(&step.sentence_in(names)));
     let sensors = setup.sensors.iter().map(|f| {
         let (sensor, device, ms) = (f.sensor.name.clone(), f.follows.name.clone(), f.after_ms);
         match f.then {

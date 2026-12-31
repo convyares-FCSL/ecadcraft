@@ -88,6 +88,12 @@ impl Volts {
     pub fn ac_size(self) -> f64 {
         self.ac[0].hypot(self.ac[1])
     }
+
+    /// The sizes of its AC and its DC, when it clearly has both.
+    pub(super) fn mixed(self) -> Option<(f64, f64)> {
+        let (ac, dc) = (self.ac_size(), self.dc.abs());
+        (ac >= CLEAR_VOLTS && dc >= CLEAR_VOLTS).then_some((ac, dc))
+    }
 }
 
 /// How a circuit stands at one moment. What a list leaves out is as in [`Setting::at_rest`].
@@ -236,6 +242,11 @@ impl Solution {
     pub fn between(&self, a: Point, b: Point) -> Option<Volts> {
         let island = self.island(a)?;
         (self.island(b) == Some(island)).then(|| Volts::of(plus(self.volts(a).parts(), self.volts(b).parts(), -1.0)))
+    }
+
+    /// Whether any point can have AC and DC at once.
+    pub(super) fn is_mixed(&self) -> bool {
+        self.volts.iter().any(|volts| volts.mixed().is_some())
     }
 
     /// Whether a point has a voltage against the return of what feeds it.
@@ -750,7 +761,7 @@ fn link_currents(
     out: &mut Solution,
 ) {
     let mut seen = vec![false; circuit.points];
-    for start in starts(circuit, placed, currents, volts, &out.nodes) {
+    for start in starts(placed, currents, volts, &out.nodes) {
         if std::mem::replace(&mut seen[start], true) {
             continue;
         }
@@ -817,8 +828,9 @@ fn goes_out(amps: Parts, volts: Parts) -> bool {
     volts[0].hypot(volts[1]) >= CLEAR_VOLTS && amps[0] * volts[0] + amps[1] * volts[1] > 0.0
 }
 
-/// Where to begin walking each node, the best first: at a mains, at a supply, where the most power comes in, and then anywhere.
-fn starts(circuit: &Circuit, placed: &[Placed], currents: &[Parts], volts: &[Parts], nodes: &[usize]) -> Vec<Point> {
+/// Where to begin walking each node, the best first: at a mains, at a supply, and then where the most power comes in. A node at which nothing
+/// draws or gives a current has none in any of its links, and is left out.
+fn starts(placed: &[Placed], currents: &[Parts], volts: &[Parts], nodes: &[usize]) -> Vec<Point> {
     let mut ranked: Vec<(u8, f64, Point)> = Vec::new();
     for (p, current) in placed.iter().zip(currents) {
         for (point, sign) in p.points.iter().zip([1.0, -1.0]) {
@@ -832,5 +844,5 @@ fn starts(circuit: &Circuit, placed: &[Placed], currents: &[Parts], volts: &[Par
         }
     }
     ranked.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)));
-    ranked.into_iter().map(|(_, _, point)| point).chain(0..circuit.points).collect()
+    ranked.into_iter().map(|(_, _, point)| point).collect()
 }

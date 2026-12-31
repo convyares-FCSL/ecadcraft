@@ -1,0 +1,20 @@
+{
+  "en": {
+    "settings.line.calculation_step": "Calculation step",
+    "settings.line.calculation_step.what": "How finely a simulation on the screen is worked out. A longer step is lighter on a slow computer, and shows less of what happens between: relays that race or chatter, short pulses.",
+    "settings.line.calculation_step.find": "simulation speed slow computer",
+    "simulation.tile.steps_of": "steps of {ms} ms"
+  },
+  "de": {
+    "settings.line.calculation_step": "Rechenschritt",
+    "settings.line.calculation_step.what": "Wie fein eine Simulation auf dem Bildschirm gerechnet wird. Ein längerer Schritt ist leichter für einen langsamen Computer und zeigt weniger von dem, was dazwischen geschieht: Relais, die um die Wette schalten oder flattern, kurze Impulse.",
+    "settings.line.calculation_step.find": "Simulation Geschwindigkeit langsam Computer",
+    "simulation.tile.steps_of": "Schritte von {ms} ms"
+  },
+  "fr": {
+    "settings.line.calculation_step": "Pas de calcul",
+    "settings.line.calculation_step.what": "La finesse du calcul d'une simulation à l'écran. Un pas plus long est plus léger pour un ordinateur lent, et montre moins de ce qui se passe entre deux : relais qui font la course ou qui battent, impulsions courtes.",
+    "settings.line.calculation_step.find": "simulation vitesse lent ordinateur",
+    "simulation.tile.steps_of": "pas de {ms} ms"
+  }
+}

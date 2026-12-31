@@ -17,6 +17,7 @@ use ecad_model::objects::plc::AnalogSignal;
 use ecad_model::{DeviceId, PotentialId, WireId};
 
 use super::held::Kept;
+use super::names::PositionNames;
 use super::pulses::Pulses;
 use super::signals::Span;
 use ecad_electrical::checks::Sentence;
@@ -57,6 +58,11 @@ pub trait Names {
 
     /// The thing that `id` stands for. `None`: there is none.
     fn with_id(&self, _id: &Kept) -> Option<Thing> {
+        None
+    }
+
+    /// What the positions of the selector `part` are called. `None`: the drawing does not say, or it is none.
+    fn positions(&self, _part: Part) -> Option<&PositionNames> {
         None
     }
 }

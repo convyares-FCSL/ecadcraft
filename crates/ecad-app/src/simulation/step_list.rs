@@ -14,7 +14,8 @@
 use std::collections::BTreeSet;
 use std::ops::Range;
 
-use ecad_simulation::script::{Block, Check, Group, Noted, Outcome, Step, StepResult};
+use ecad_simulation::names::PositionNames;
+use ecad_simulation::script::{Action, Block, Check, Group, Noted, Outcome, Step, StepResult};
 use ecad_text_macros::tr;
 use ecad_widgets::control::{TextEntry, link};
 use ecad_widgets::pick::{PickList, PickSelect, Picked};
@@ -79,6 +80,8 @@ pub(super) struct Slot {
 /// What is shown of a test.
 pub(super) struct Look<'a> {
     pub(super) steps: &'a [Noted],
+    /// Of each step, what the positions are called that it turns something to.
+    pub(super) positions: &'a [PositionNames],
     pub(super) wrong: &'a [Wrong],
     pub(super) outcome: Option<&'a Outcome>,
     /// How many steps are over, in all rounds, and the one at work.
@@ -276,8 +279,8 @@ impl Part {
 }
 
 /// The parts of a step, and those at its right: the time a check has.
-fn parts(step: &Step) -> (Vec<Part>, Vec<Part>) {
-    let Step::Check(check) = step else { return (bar_parts(step), Vec::new()) };
+fn parts(step: &Step, positions: &PositionNames) -> (Vec<Part>, Vec<Part>) {
+    let Step::Check(check) = step else { return (bar_parts(step, positions), Vec::new()) };
     let Check { what, expect, within_ms, for_ms } = check;
     let block = blocks::label(Block::of(step));
     let mut left = vec![Part::Device(what.name.clone())];
@@ -301,10 +304,10 @@ fn parts(step: &Step) -> (Vec<Part>, Vec<Part>) {
 }
 
 /// The sentence of what is done, its first word with a capital.
-fn bar_parts(step: &Step) -> Vec<Part> {
+fn bar_parts(step: &Step, positions: &PositionNames) -> Vec<Part> {
     let mut out: Vec<Part> = Vec::new();
     let mut has_unit = false;
-    for piece in pieces(step) {
+    for piece in pieces(step, positions) {
         match piece {
             Piece::Words(mut words) => {
                 if std::mem::take(&mut has_unit) {
@@ -319,6 +322,7 @@ fn bar_parts(step: &Step) -> Vec<Part> {
                 }
             }
             Piece::Name(name) => out.push(Part::Device(name)),
+            Piece::Position(called, name) => out.push(Part::Number(called, name)),
             Piece::Number(called, value) => {
                 has_unit = is_time(called);
                 out.push(Part::Number(called, if has_unit { ms_words(value) } else { words::number(value) }));
@@ -340,7 +344,13 @@ enum Stand {
     Ahead,
 }
 
-impl Look<'_> {
+impl<'a> Look<'a> {
+    /// What the positions are called that the step at `i` turns something to.
+    fn positions(&self, i: usize) -> &'a PositionNames {
+        static NONE: PositionNames = PositionNames::NONE;
+        self.positions.get(i).unwrap_or(&NONE)
+    }
+
     /// What came of the step at `i`, in the round the test is in or was last in.
     fn result(&self, i: usize) -> Option<&StepResult> {
         // While it is at its first step of a round, that round has nothing yet.
@@ -573,7 +583,8 @@ impl List {
         let c32 = ecad_widgets::color;
         let is_check = !is_bar(&noted.step);
         let stand = look.stands(i);
-        let (mut left, mut right) = parts(&noted.step);
+        let positions = look.positions(i);
+        let (mut left, mut right) = parts(&noted.step, positions);
         if stand == Stand::AtWork {
             // Of a step with one time, how much of it went by.
             let mut times: Vec<&mut String> = left.iter_mut().chain(&mut right).filter_map(|part| part.time()).collect();
@@ -595,7 +606,7 @@ impl List {
         }
         // Under its fields, so that these are clicked first.
         let own = ui.interact(row, id.with(("row", i)), if look.can_change { Sense::click() } else { Sense::hover() });
-        let says = crate::text::said(&noted.step.sentence());
+        let says = crate::text::said(&noted.step.sentence_with(positions));
         own.widget_info(|| egui::WidgetInfo::selected(egui::Role::ListItem, true, self.picked.contains(&i), format!("{}. {says}", i + 1)));
         prim::author_id(&own, &format!("ecad.simulation.step.{}", i + 1));
         let mut did = None;
@@ -833,6 +844,8 @@ impl List {
                 return self.set(look, i, without_time(step, called)?);
             }
             read_ms(&typed)
+        } else if let Step::Do { action: Action::Turn { .. }, .. } = step {
+            look.positions(i).place_of(&typed).map(f64::from)
         } else {
             super::panel::read_number(typed.trim().trim_end_matches(|c: char| !c.is_ascii_digit()))
         };
@@ -944,7 +957,7 @@ impl List {
             ui.scroll_with_delta(vec2(0.0, -SCROLL_BY));
         }
         // Beside the pointer and under it, so that the line where it lands is in sight.
-        let held: Vec<Noted> = drag.steps.iter().filter_map(|i| look.steps.get(*i).cloned()).collect();
+        let held: Vec<(&Noted, &PositionNames)> = drag.steps.iter().filter_map(|i| Some((look.steps.get(*i)?, look.positions(*i)))).collect();
         let numbers: Vec<usize> = drag.steps.iter().copied().collect();
         let at = pos2(pointer.x - drag.held_at.x + space::L, pointer.y + space::M);
         ghost(ui, &held, &numbers, Rect::from_min_size(at, vec2(all.width(), 0.0)));
@@ -1100,7 +1113,7 @@ fn below(ui: &mut egui::Ui, look: &Look<'_>, i: usize, [from, to]: [f32; 2]) -> 
 }
 
 /// What is dragged, beside the pointer.
-fn ghost(ui: &egui::Ui, steps: &[Noted], numbers: &[usize], at: Rect) {
+fn ghost(ui: &egui::Ui, steps: &[(&Noted, &PositionNames)], numbers: &[usize], at: Rect) {
     let s = ecad_widgets::SHELL;
     let c32 = ecad_widgets::color;
     egui::Area::new(egui::Id::unique("ecad.simulation.step.dragged"))
@@ -1114,7 +1127,7 @@ fn ghost(ui: &egui::Ui, steps: &[Noted], numbers: &[usize], at: Rect) {
             let round = ecad_widgets::style::corner(radius::CHIP);
             ui.painter().add(ecad_widgets::style::shadow().as_shape(all, round));
             ui.painter().rect(all, round, c32(s.panel), Stroke::new(line::EMPHASIS_PX, c32(s.accent)), StrokeKind::Inside);
-            for (n, (noted, number)) in steps.iter().zip(numbers).enumerate() {
+            for (n, ((noted, positions), number)) in steps.iter().zip(numbers).enumerate() {
                 let row = Rect::from_min_size(all.min + vec2(0.0, ROW_H * n as f32), vec2(all.width(), ROW_H));
                 let group = Block::of(&noted.step).group();
                 if group != Group::Expect {
@@ -1130,7 +1143,7 @@ fn ghost(ui: &egui::Ui, steps: &[Noted], numbers: &[usize], at: Rect) {
                     c32(s.text_2),
                 );
                 let x = row.left() + if group == Group::Expect { CHECK_X } else { WORDS_X };
-                let (left, right) = parts(&noted.step);
+                let (left, right) = parts(&noted.step, positions);
                 let of = |part: &Part| match part {
                     Part::Words(text, _) | Part::Number(_, text) | Part::Expect(text) => text.clone(),
                     Part::Device(name) => device_words(name).to_string(),

@@ -111,7 +111,7 @@ fn facts(on: &mut Sheets<'_>, lang: Language, (doc, input): (&Document, &FrameIn
         ("Made on", words::day_and_time(doc, &crate::history::full_time(Some(report.made_ms)))),
         ("Made with", format!("ECADCraft {}", env!("CARGO_PKG_VERSION"))),
         ("Supply", supply),
-        ("At the start", words::at_the_start(lang, &report.settings)),
+        ("At the start", words::at_the_start(lang, &report.settings, drawn.names())),
     ];
     for (name, is) in first.into_iter().chain(ran).chain(rest) {
         on.fact([0.0, FACT * wide, wide], lang.say(name), &is);

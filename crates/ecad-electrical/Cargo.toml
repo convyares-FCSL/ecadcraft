@@ -39,8 +39,8 @@ zip = { version = "9.2.0", default-features = false, features = ["deflate"] }
 serde_json = { workspace = true }
 
 [features]
-# Test counters (`dev`): how often a page's texts were worked out. Enabled only by the engine's
-# dev-dependencies; never in a release or the desktop app.
+# Test counters (`dev`): how often a page's texts were worked out, and the readings of a pole that a test compares.
+# Enabled only by the dev-dependencies of the engine and of `ecad-mcp`; never in a release or the desktop app.
 test-counts = []
 
 [dev-dependencies]

@@ -31,6 +31,7 @@ fn changed(dir: &std::path::Path, folder: &std::path::Path) -> H {
     t.auto_collapse_command("ui.autocollapse off");
     let s = &mut t.shell.state;
     (s.join_in_line, s.join_in_line_mm, s.ask_cable, s.points_shown, s.grid, s.grid_lines) = (false, 12.5, false, true, false, true);
+    s.calculated_in_ms = 20;
     (s.projects_folder, s.copies_folder, s.copies_kept) = (folder.display().to_string(), folder.display().to_string(), 14);
     t.agent.set_folders(Folders::Only(vec![folder.to_path_buf()]));
     t.agent.last_on = Mode::Write;
@@ -97,7 +98,7 @@ fn settings_go_to_another_computer_by_a_file_with_folders_and_agent_only_when_ti
     press(&mut other, &tick(Group::Folders));
     press(&mut other, TAKE_IN);
     let s = &other.state().shell.state;
-    assert_eq!((s.grid, s.join_in_line_mm, s.copies_kept), (false, 12.5, 14));
+    assert_eq!((s.grid, s.join_in_line_mm, s.calculated_in_ms, s.copies_kept), (false, 12.5, 20, 14));
     assert_eq!(s.projects_folder, tmp.path().display().to_string());
     assert_eq!(other.state().agent.folders(), &Folders::OpenProject, "Agent was not ticked");
 }
@@ -155,7 +156,7 @@ fn the_file_holds_no_project_no_place_of_the_window_and_no_token() {
     assert_eq!(v["format"], json!(FORMAT));
     assert_eq!(v.as_object().unwrap().len(), 6);
     assert_eq!(names("look"), "auto_collapse dark_theme language light_theme long_lists theme");
-    assert_eq!(names("drawing"), "ask_cable grid grid_lines join_in_line join_in_line_mm points_shown tool_card");
+    assert_eq!(names("drawing"), "ask_cable calculation_step_ms grid grid_lines join_in_line join_in_line_mm points_shown tool_card");
     assert_eq!(names("folders"), "daily_copies days_kept link_3d new_projects");
     assert_eq!(names("agent"), "may only_folders port");
 }

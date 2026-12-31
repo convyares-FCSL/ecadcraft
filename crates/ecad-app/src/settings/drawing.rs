@@ -1,7 +1,8 @@
 //! Settings ▸ Drawing: what happens as a person draws and what a drawing shows, kept on this computer: whether a symbol placed
 //! is joined in line and how far away, whether a cable is asked about, the marks of the connection points, where a tool's
-//! card opens, and the grid.
+//! card opens, the grid, and the step a simulation is worked out in.
 
+use ecad_engine::simulation::CALCULATED_IN_MS;
 use ecad_text_macros::tr;
 use ecad_widgets::control::{Select, TextEntry, Toggle};
 use ecad_widgets::prim;
@@ -20,6 +21,7 @@ pub const POINTS: &str = "ecad.settings.points";
 pub const CARD_PLACE: &str = "ecad.settings.tool-card";
 pub const GRID: &str = "ecad.settings.grid";
 pub const GRID_LOOK: &str = "ecad.settings.grid.look";
+pub const CALCULATION_STEP: &str = "ecad.settings.calculation-step";
 
 /// The widest the page grows, and the widths of its boxes.
 const MAX_W: f32 = 900.0;
@@ -68,6 +70,22 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
                 state.grid_lines = at == 1;
             }
         });
+    });
+    calculation_step(t, ui);
+}
+
+/// The step that a trial on the screen is worked out in.
+fn calculation_step(t: &mut App, ui: &mut egui::Ui) {
+    let name = tr!("settings.line.calculation_step");
+    line(ui, name, tr!("settings.line.calculation_step.what"), |ui| {
+        let set = &mut t.shell.state.calculated_in_ms;
+        let mut at = CALCULATED_IN_MS.iter().position(|ms| ms == set).unwrap_or(0);
+        let names = CALCULATED_IN_MS.map(|ms| format!("{ms} ms"));
+        if prim::Segmented::new(&mut at, &names.each_ref().map(String::as_str)).name(CALCULATION_STEP).show(ui).clicked.is_some()
+            && let Some(ms) = CALCULATED_IN_MS.get(at)
+        {
+            *set = *ms;
+        }
     });
 }
 

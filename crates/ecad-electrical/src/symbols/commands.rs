@@ -527,13 +527,10 @@ fn copies_of(doc: &Document, defs: &[DefinitionId]) -> Vec<(ItemId, Representati
     out
 }
 
-/// The terminal of component `c` a representation shows for definition key `key`.
-fn shown_connection_point(doc: &Document, c: DeviceId, r: &Representation, old: &Definition, key: &PointKey) -> Option<ConnectionPointId> {
-    if r.connection_points.is_empty() {
-        return doc.connection_points_of(c).find(|(_, t)| t.key.as_ref() == Some(key)).map(|(t, _)| t);
-    }
+/// The connection point symbol `r` of definition `old` draws for the definition's point `key`.
+fn shown_connection_point(doc: &Document, r: &Representation, old: &Definition, key: &PointKey) -> Option<ConnectionPointId> {
     let at = old.connection_points.iter().find(|td| td.key == *key)?.at;
-    r.connection_points.iter().find(|(_, p)| p.near(at, 1e-9)).map(|(t, _)| *t)
+    doc.points_of_symbol(r).into_iter().find(|(_, p)| p.near(at, 1e-9)).map(|(t, _)| t)
 }
 
 fn mm(d: f64) -> String {
@@ -574,7 +571,7 @@ fn row(doc: &Document, item: ItemId, rid: RepresentationId, old_id: DefinitionId
     }
     let mut page_spots: Option<Vec<(ConnectionPointId, Pt)>> = None;
     for (k, td) in &old_keys {
-        let t = shown_connection_point(doc, c, r, old, k);
+        let t = shown_connection_point(doc, r, old, k);
         match new_keys.get(k) {
             None => match t {
                 Some(t) if doc.has_ends(t) => {
@@ -747,7 +744,7 @@ pub(crate) fn update_ops(doc: &Document, ids: &mut IdAllocator, rows: &[&Row], n
         let new_keys: BTreeMap<&PointKey, &ConnectionPointDef> = new.connection_points.iter().map(|t| (&t.key, t)).collect();
         let mut cps = r.connection_points.clone();
         for td in &old.connection_points {
-            let Some(t) = shown_connection_point(doc, c, r, old, &td.key) else { continue };
+            let Some(t) = shown_connection_point(doc, r, old, &td.key) else { continue };
             let term = doc.connection_points().get(&t).ok_or(CmdError::refused("A connection point is gone."))?;
             match new_keys.get(&td.key) {
                 None => {

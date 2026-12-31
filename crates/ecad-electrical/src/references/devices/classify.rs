@@ -58,6 +58,8 @@ pub struct DrawnPole {
     pub rep: RepresentationId,
     /// Two labels, or three for a change-over (common, NC side, NO side).
     pub labels: Vec<String>,
+    /// The points themselves, which two contact blocks may mark alike.
+    pub points: Vec<ecad_model::ConnectionPointId>,
     pub kind: PoleKind,
     pub power: bool,
     /// A channel of an electronic circuit protector, from its feed to its output: no contact, so no part offers it.
@@ -180,11 +182,12 @@ pub fn device(doc: &Document, c: DeviceId) -> Device {
         let at = anchor(doc, r);
         if s.key == StarterKey::Ecpchannel {
             let fed = doc.connection_points_of(c).find(|(_, p)| p.polarity == Some(ecad_model::Polarity::Plus));
-            let labels = [fed.map(|(t, _)| t), pts.first().map(|(t, _)| *t)];
-            let labels = labels.map(|t| t.map_or_else(|| "?".to_string(), |t| crate::devices::merge::label_of(doc, t))).to_vec();
+            let ends = [fed.map(|(t, _)| t), pts.first().map(|(t, _)| *t)];
+            let labels = ends.map(|t| t.map_or_else(|| "?".to_string(), |t| crate::devices::merge::label_of(doc, t))).to_vec();
             poles.push(DrawnPole {
                 rep: rid,
                 labels,
+                points: ends.into_iter().flatten().collect(),
                 kind: PoleKind::No,
                 power: true,
                 channel: true,
@@ -200,10 +203,12 @@ pub fn device(doc: &Document, c: DeviceId) -> Device {
             let n = if *kind == PoleKind::Co { 3 } else { 2 };
             let labels =
                 (next..next + n).map(|j| pts.get(j).map_or_else(|| "?".to_string(), |(t, _)| crate::devices::merge::label_of(doc, *t))).collect();
+            let points = pts.iter().skip(next).take(n).map(|(t, _)| *t).collect();
             next += n;
             poles.push(DrawnPole {
                 rep: rid,
                 labels,
+                points,
                 kind: *kind,
                 power: *power,
                 channel: false,
@@ -228,32 +233,47 @@ pub(crate) struct Contact {
 /// The contacts and poles drawn of device `c`, told by its symbols and not by the labels of its points, which two contact
 /// blocks may share. The channels of an electronic circuit protector are none.
 pub(crate) fn contacts(doc: &Document, c: DeviceId) -> Vec<Contact> {
+    let on_a_list = |r: &Representation| ecad_model::document::sheet::page_checks(doc, r.page);
+    doc.representations_of(Subject::Device(c)).filter(|(_, r)| on_a_list(r)).flat_map(|(_, r)| contacts_of_symbol(doc, c, r)).collect()
+}
+
+/// The contact or pole that a built-in symbol draws with connection point `t`, on whatever page.
+pub(crate) fn contact_at(doc: &Document, t: ecad_model::ConnectionPointId) -> Option<Contact> {
+    let c = doc.connection_points().get(&t)?.device()?;
+    let in_symbol = |r: &Representation| contacts_of_symbol(doc, c, r).into_iter().find(|x| x.kind.is_some() && x.points.contains(&t));
+    let mut listed = doc.representations_showing(t).peekable();
+    if listed.peek().is_some() {
+        return listed.find_map(|(_, r)| in_symbol(r));
+    }
+    doc.representations_of(Subject::Device(c)).filter(|(_, r)| r.connection_points.is_empty()).find_map(|(_, r)| in_symbol(r))
+}
+
+/// The contacts and poles that symbol `r` of device `c` draws.
+fn contacts_of_symbol(doc: &Document, c: DeviceId, r: &Representation) -> Vec<Contact> {
+    if r.form != Form::Symbol {
+        return Vec::new();
+    }
+    let starter = crate::devices::tags::rep_starter(doc, r);
+    let plain = starter.is_none() && crate::symbols::reps::rep_type(doc, r) == ecad_model::PartRole::Contact;
+    let kinds: Vec<Option<PoleKind>> = match starter {
+        Some(s) if s.key != StarterKey::Ecpchannel => s.poles.iter().map(|(kind, _)| Some(*kind)).collect(),
+        None if plain => vec![None],
+        _ => Vec::new(),
+    };
+    if kinds.is_empty() {
+        return Vec::new();
+    }
+    let points: Vec<_> = crate::devices::merge::shown_connection_points(doc, c, r).into_iter().map(|(t, _)| t).collect();
+    if plain && points.len() != 2 {
+        return Vec::new();
+    }
     let mut out = Vec::new();
-    for (_, r) in doc.representations_of(Subject::Device(c)) {
-        if r.form != Form::Symbol || !ecad_model::document::sheet::page_checks(doc, r.page) {
-            continue;
-        }
-        let starter = crate::devices::tags::rep_starter(doc, r);
-        let plain = starter.is_none() && crate::symbols::reps::rep_type(doc, r) == ecad_model::PartRole::Contact;
-        let kinds: Vec<Option<PoleKind>> = match starter {
-            Some(s) if s.key != StarterKey::Ecpchannel => s.poles.iter().map(|(kind, _)| Some(*kind)).collect(),
-            None if plain => vec![None],
-            _ => Vec::new(),
-        };
-        if kinds.is_empty() {
-            continue;
-        }
-        let points: Vec<_> = crate::devices::merge::shown_connection_points(doc, c, r).into_iter().map(|(t, _)| t).collect();
-        if plain && points.len() != 2 {
-            continue;
-        }
-        let mut next = points.into_iter();
-        for kind in kinds {
-            let n = if kind == Some(PoleKind::Co) { 3 } else { 2 };
-            let points: Vec<_> = next.by_ref().take(n).collect();
-            if points.len() == n {
-                out.push(Contact { points, kind });
-            }
+    let mut next = points.into_iter();
+    for kind in kinds {
+        let n = if kind == Some(PoleKind::Co) { 3 } else { 2 };
+        let points: Vec<_> = next.by_ref().take(n).collect();
+        if points.len() == n {
+            out.push(Contact { points, kind });
         }
     }
     out

@@ -8,7 +8,7 @@ use ecad_electrical::{CmdError, ErrorKind};
 use ecad_engine::Persistence;
 use ecad_engine::commands::take_refusal;
 use ecad_engine::simulation::graph::{GraphRow, Graphed, Traces, point_ms};
-use ecad_engine::simulation::{MOST_MS, Picture, REFUSAL, Shows, Trial};
+use ecad_engine::simulation::{CALCULATED_IN_MS, MOST_MS, Picture, REFUSAL, Shows, Trial};
 use ecad_model::connectivity::derive::connection_point_positions;
 use ecad_model::connectivity::wiring::default_potential_id;
 use ecad_model::geometry::geom::nearest_on_segment;
@@ -503,6 +503,45 @@ fn a_trial_that_can_not_keep_up_says_how_fast_it_goes() {
     });
 }
 
+/// The starter works in each of the steps that can be set, in frames that are no whole one; what is none of them is the usual one.
+#[test]
+fn a_starter_holds_itself_in_every_step_the_circuit_can_be_worked_out_in() {
+    for ms in CALCULATED_IN_MS {
+        let mut s = Starter::started(0x62);
+        let (start, stop, contactor) = (s.part(s.start), s.part(s.stop), s.contactor);
+        s.h.cfg(|p| p.trial_mut().unwrap().calculate_in(ms));
+        // For so many frames of 16 ms, and when the contactor was as `is` first.
+        let run = |s: &mut Starter, is: State| {
+            let from = s.h.p(|p| p.trial().unwrap().run().now_ms());
+            let mut first = None;
+            for _ in 0..12 {
+                s.h.cfg(|p| p.trial_mut().unwrap().advance_within(16.0, WHOLE));
+                let now = s.h.p(|p| p.trial().unwrap().run().now_ms());
+                assert!(ms == 5 || now.is_multiple_of(u64::from(ms)), "only whole steps of {ms} ms: {now}");
+                first = first.or((s.state(contactor) == is).then_some(now - from));
+            }
+            first.unwrap_or_else(|| panic!("never {is:?} in steps of {ms} ms"))
+        };
+        s.act(Act::Press(start));
+        assert!(run(&mut s, State::PulledIn) >= 20, "steps of {ms} ms");
+        s.act(Act::LetGo(start));
+        s.wait(20);
+        assert_eq!(s.state(contactor), State::PulledIn, "it holds itself in steps of {ms} ms");
+        s.act(Act::Press(stop));
+        assert!(run(&mut s, State::Off) >= 10, "steps of {ms} ms");
+        s.act(Act::LetGo(stop));
+        s.wait(20);
+        assert_eq!(s.state(contactor), State::Off, "steps of {ms} ms");
+    }
+    let mut s = Starter::started(0x63);
+    let took = s.h.cfg(|p| {
+        let trial = p.trial_mut().unwrap();
+        trial.calculate_in(7);
+        trial.calculated_in()
+    });
+    assert_eq!(took, CALCULATED_IN_MS[0]);
+}
+
 /// How much of each frame there was time for, and how long the frames are, make a test longer to watch and change nothing of what comes of it.
 #[test]
 fn what_comes_of_a_test_hangs_on_no_computers_speed() {
@@ -526,7 +565,10 @@ fn what_comes_of_a_test_hangs_on_no_computers_speed() {
     for (real_ms, slice) in [(17.0, WHOLE), (17.0, Duration::ZERO), (500.0, WHOLE), (500.0, Duration::ZERO), (0.7, WHOLE)] {
         let (came, took) = h.cfg(|p| {
             let trial = p.trial_mut().unwrap();
+            // What is set for the screen is not for a test.
+            trial.calculate_in(50);
             trial.begin_test(&test).unwrap();
+            assert_eq!(trial.calculated_in(), CALCULATED_IN_MS[0]);
             let took = (1..5_000).find(|_| {
                 trial.advance_within(real_ms, slice);
                 !trial.is_testing()

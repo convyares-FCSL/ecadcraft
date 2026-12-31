@@ -6,7 +6,7 @@ use ecad_model::PageId;
 use ecad_simulation::run::State;
 use ecad_simulation::setup::kinds::Of;
 use ecad_widgets::Theme;
-use eframe::egui::{Key, PointerButton, Role};
+use eframe::egui::{Key, Modifiers, PointerButton, Role, Shape};
 use egui_kittest::kittest::{NodeT, Queryable};
 use serde_json::json;
 
@@ -157,6 +157,48 @@ fn a_position_has_one_name_wherever_it_is_read() {
     s.h.get_by_role_and_label(Role::RadioButton, "2").click();
     s.wait(3);
     assert_eq!(s.state("-S98"), at(2));
+}
+
+/// The mark on the page, Watch and the steps of a test call a position as the drawing does, and one it says nothing of by its number.
+#[test]
+fn a_mark_and_a_step_have_the_name_of_the_position() {
+    let mut s = Stage::new(Theme::LIGHT);
+    let page = s.selectors();
+    s.describe("-S97", "Down / Stop / Up");
+    s.enter();
+    s.show(page);
+    s.run_fed();
+    s.open_form(SELECTOR);
+    s.say_springs();
+    s.h.get_by_role_and_label(Role::Button, "Use").click();
+    s.wait(2);
+    let painted = |s: &Stage, words: &str| {
+        let is_it = |c: &&eframe::egui::epaint::ClippedShape| matches!(&c.shape, Shape::Text(t) if t.galley.text() == words);
+        s.h.output().shapes.iter().filter(is_it).count()
+    };
+    assert_eq!(["at Stop", "in position 0", "in position 1"].map(|words| painted(&s, words)), [1, 1, 0]);
+    s.click_with(SELECTOR, PointerButton::Secondary);
+    s.wait(1);
+    s.tick("Watch");
+    s.h.key_press(Key::Escape);
+    s.wait(1);
+    assert_eq!(painted(&s, "at Stop"), 2, "in Watch too");
+
+    let steps = json!([{"do": "turn", "what": "-S97", "to": 2}, {"do": "let_go", "what": "-S97"}, {"do": "turn", "what": "-S98", "to": 1}]);
+    s.load_these(&json!([{"test": "Turned", "steps": steps}]));
+    s.wait(1);
+    assert!(s.is_there("1. turn -S97 to Up") && s.is_there("3. turn -S98 to position 1"));
+    // A name is typed over by another, or by its number; the test keeps the number.
+    for (was, typed, to, says) in [("Up", "down", 0, "1. turn -S97 to Down"), ("Down", "2", 2, "1. turn -S97 to Up")] {
+        s.h.get_by_role_and_label(Role::Button, &format!("A number in step 1: {was}")).click();
+        s.wait(1);
+        s.h.key_press_modifiers(Modifiers::COMMAND, Key::A);
+        s.h.get_by_role_and_label(Role::TextInput, "A number in step 1").type_text(typed);
+        s.h.run_steps(2);
+        s.h.key_press(Key::Enter);
+        s.wait(1);
+        assert!(s.is_there(says) && s.steps()[0]["to"] == json!(to), "{typed}: {:?}", s.steps()[0]);
+    }
 }
 
 /// The form of a built-in selector has its positions already. That every position stays is another thing than nothing said.

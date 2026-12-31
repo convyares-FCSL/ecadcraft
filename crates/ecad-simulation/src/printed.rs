@@ -7,6 +7,7 @@
 
 use ecad_model::Document;
 
+use super::model::Names;
 use super::run::Then;
 use super::script::{Check, Expect, Is, Measure, Step};
 use super::setup::kinds::GivenKind;
@@ -113,12 +114,17 @@ fn expects(lang: Language, expect: Expect) -> String {
     }
 }
 
-/// A step in words. What is done is strong, of a check the thing it looks at.
-pub fn step(lang: Language, step: &Step) -> Vec<Run> {
+/// What a step does. `names`: those of the drawing it is said of; without them a position has its number.
+fn done(lang: Language, step: &Step, names: Option<&dyn Names>) -> String {
+    lang.said(&names.map_or_else(|| step.sentence(), |names| step.sentence_in(names)))
+}
+
+/// A step in words. What is done is strong, of a check the thing it looks at. `names`: as the drawing it ran on has them.
+pub fn step(lang: Language, step: &Step, names: Option<&dyn Names>) -> Vec<Run> {
     match step {
         Step::Check(check) => vec![strong(check.what.name.clone()), plain(format!(" {}", expects(lang, check.expect)))],
         Step::Wait { ms } => vec![strong(capital(&lang.said(&Sentence::new("wait {time}").with("time", given_time(*ms)))))],
-        Step::Do { .. } => vec![strong(capital(&lang.said(&step.sentence())))],
+        Step::Do { .. } => vec![strong(capital(&done(lang, step, names)))],
     }
 }
 
@@ -151,12 +157,12 @@ fn given(lang: Language, form: &GivenKind) -> String {
 }
 
 /// Each thing `setup` says of how a circuit begins, but for the supply.
-fn begins(lang: Language, setup: &Setup) -> Vec<String> {
+fn begins(lang: Language, setup: &Setup, names: Option<&dyn Names>) -> Vec<String> {
     let breakers = setup.breakers.map(|breakers| match breakers {
         Breakers::On => lang.say("Breakers on").to_string(),
         Breakers::Off => lang.say("Breakers off").to_string(),
     });
-    let start = setup.start.iter().map(|step| lang.said(&step.sentence()));
+    let start = setup.start.iter().map(|step| done(lang, step, names));
     let kinds = setup.kinds.iter().map(|form| given(lang, form));
     let sensors = setup.sensors.iter().map(|follower| {
         let sentence = match follower.then {
@@ -172,18 +178,18 @@ fn begins(lang: Language, setup: &Setup) -> Vec<String> {
 }
 
 /// How every test begins that does not say otherwise.
-pub fn at_the_start(lang: Language, settings: &Setup) -> String {
-    let own = begins(lang, settings);
+pub fn at_the_start(lang: Language, settings: &Setup, names: &dyn Names) -> String {
+    let own = begins(lang, settings, Some(names));
     let own = if own.is_empty() { lang.say("Breakers on, nothing pressed").to_string() } else { own.join("; ") };
     lang.said(&Sentence::new("{start}. A test that begins otherwise says so.").with("start", own))
 }
 
 /// How a test with this `setup` begins otherwise than the `settings` have it.
-pub fn begins_otherwise(lang: Language, setup: &Setup, settings: &Setup) -> String {
-    let usual = begins(lang, settings);
+pub fn begins_otherwise(lang: Language, setup: &Setup, settings: &Setup, names: Option<&dyn Names>) -> String {
+    let usual = begins(lang, settings, names);
     let supply = setup.supply.filter(|own| Some(*own) != settings.supply);
     let supply = supply.map(|own| lang.said(&Sentence::new("supply {supply}").with("supply", own.to_string())));
-    let own: Vec<String> = supply.into_iter().chain(begins(lang, setup).into_iter().filter(|one| !usual.contains(one))).collect();
+    let own: Vec<String> = supply.into_iter().chain(begins(lang, setup, names).into_iter().filter(|one| !usual.contains(one))).collect();
     if own.is_empty() { lang.say("as in the summary").to_string() } else { own.join("; ") }
 }
 

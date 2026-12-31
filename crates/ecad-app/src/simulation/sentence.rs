@@ -2,9 +2,10 @@
 //!
 //! # Semantics
 //! - The words are those of the step's own sentence ([`Step::sentence`]), in the order that language has them: a placeholder that stands for
-//!   the name or for a number of the step is a part by itself. So a step reads the same here, in a result and for an agent.
+//!   the name, for a number or for the position of the step is a part by itself. So a step reads the same here, in a result and for an agent.
 
 use ecad_electrical::checks::{Fill, Sentence};
+use ecad_simulation::names::PositionNames;
 use ecad_simulation::script::{Action, Expect, Step};
 
 /// The placeholder that stands for the thing.
@@ -18,6 +19,8 @@ pub(super) enum Piece {
     Name(String),
     /// What it is called in the step ([`with`]), and what it is.
     Number(&'static str, f64),
+    /// The same of a position that the drawing has a name for.
+    Position(&'static str, String),
 }
 
 /// A number in a step.
@@ -95,12 +98,21 @@ pub(super) fn with(step: &Step, called: &str, to: f64) -> Option<Step> {
     took.then_some(out)
 }
 
-/// The sentence of `step` in its parts.
-pub(super) fn pieces(step: &Step) -> Vec<Piece> {
+/// The sentence of `step` in its parts. `positions`: what those of its thing are called, as [`Step::sentence_with`] takes them.
+pub(super) fn pieces(step: &Step, positions: &PositionNames) -> Vec<Piece> {
     let mut own = step.clone();
     let numbers: Vec<(&'static str, f64)> = slots(&mut own).into_iter().map(|(name, slot)| (name, slot.value())).collect();
     let mut out = Vec::new();
-    put(&step.sentence(), &numbers, &mut out);
+    put(&step.sentence_with(positions), &numbers, &mut out);
+    if let Step::Do { action: Action::Turn { to }, .. } = step
+        && let Some(name) = positions.own(*to)
+    {
+        for piece in &mut out {
+            if let Piece::Number(called, _) = piece {
+                *piece = Piece::Position(called, name.to_string());
+            }
+        }
+    }
     out
 }
 
@@ -138,27 +150,28 @@ fn words(of: &str, out: &mut Vec<Piece>) {
 }
 
 /// What is done, without its thing and with a dot for each number: `turn on`, `set to …`.
-pub(super) fn verb(step: &Step) -> String {
+pub(super) fn verb(step: &Step, positions: &PositionNames) -> String {
     if let Step::Check(_) = step {
         return ecad_text_macros::tr!("simulation.steps.check").to_string();
     }
-    let words = pieces(step).into_iter().filter_map(|piece| match piece {
+    let words = pieces(step, positions).into_iter().filter_map(|piece| match piece {
         Piece::Words(words) => Some(words),
-        Piece::Number(..) => Some("\u{2026}".to_string()),
+        Piece::Number(..) | Piece::Position(..) => Some("\u{2026}".to_string()),
         Piece::Name(_) => None,
     });
     words.collect::<Vec<_>>().join(" ")
 }
 
 /// The sentence of `step` for a button: without the name of its thing, and without the time it is given.
-pub(super) fn short(step: &Step) -> String {
+pub(super) fn short(step: &Step, positions: &PositionNames) -> String {
     let mut step = step.clone();
     if let Step::Check(check) = &mut step {
         check.within_ms = None;
     }
-    let words = pieces(&step).into_iter().filter_map(|piece| match piece {
+    let words = pieces(&step, positions).into_iter().filter_map(|piece| match piece {
         Piece::Words(words) => Some(words),
         Piece::Number(_, value) => Some(value.to_string()),
+        Piece::Position(_, name) => Some(name),
         Piece::Name(_) => None,
     });
     words.collect::<Vec<_>>().join(" ")
@@ -171,10 +184,11 @@ mod tests {
     use super::*;
 
     fn words(step: &Step) -> String {
-        let of = pieces(step).into_iter().map(|p| match p {
+        let of = pieces(step, &PositionNames::default()).into_iter().map(|p| match p {
             Piece::Words(words) => words,
             Piece::Name(name) => format!("<{name}>"),
             Piece::Number(_, value) => format!("[{value}]"),
+            Piece::Position(_, name) => format!("[{name}]"),
         });
         of.collect::<Vec<_>>().join(" ")
     }
@@ -183,7 +197,7 @@ mod tests {
     fn a_step_reads_as_it_does_everywhere_with_its_numbers_apart() {
         let ramp = Step::Do { action: Action::Ramp { to: 12.5, over_ms: 3000 }, what: "-A1:AQ0".into() };
         assert_eq!(words(&ramp), "ramp <-A1:AQ0> to [12.5] over [3000] ms");
-        assert_eq!(verb(&ramp), "ramp to \u{2026} over \u{2026} ms");
+        assert_eq!(verb(&ramp, &PositionNames::default()), "ramp to \u{2026} over \u{2026} ms");
         assert_eq!(with(&ramp, "over_ms", 500.0), Some(Step::Do { action: Action::Ramp { to: 12.5, over_ms: 500 }, what: "-A1:AQ0".into() }));
         assert_eq!((with(&ramp, "over_ms", 0.5), with(&ramp, "to", f64::NAN), with(&ramp, "ms", 1.0)), (None, None, None));
         // A name with spaces and numbers in it is one name.
