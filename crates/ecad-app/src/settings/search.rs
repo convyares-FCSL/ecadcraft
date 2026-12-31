@@ -87,7 +87,7 @@ fn own_rows() -> Vec<Found> {
     rows
 }
 
-/// The checks, the fields that can be required and the keys, each with the words it is found by. A key is found by what is
+/// The checks, the fields that can be required, the keys and the step of a simulation, each with the words it is found by. A key is found by what is
 /// pressed too.
 fn table_rows() -> impl Iterator<Item = (Found, String)> {
     let row = |section, label: String, row, more: String| {
@@ -103,7 +103,9 @@ fn table_rows() -> impl Iterator<Item = (Found, String)> {
         let chords: Vec<String> = keymap::with(|k| k.chords(e.id)).iter().map(|c| c.words()).collect();
         row(Section::Keys, e.name(), Row::Key(e.id), chords.join(" "))
     });
-    checks.chain(fields).chain(keys)
+    let step = Found::on(Section::Drawing, tr!("settings.line.calculation_step"));
+    let words = format!("{} {} {}", step.label, tr!("settings.line.calculation_step.what"), tr!("settings.line.calculation_step.find"));
+    checks.chain(fields).chain(keys).chain([(step, words)])
 }
 
 /// The default a line is, where it holds one and nothing else.

@@ -798,27 +798,8 @@ fn plan_terminal_blocks(
         let mut list: Vec<(ConnectionPointId, PageId, Pt, Order)> = Vec::new();
         for (_, r) in doc.representations_of(Subject::Device(*strip)) {
             let Some(at) = places.rep_point(r) else { continue };
-            let shown: Vec<ConnectionPointId> = if r.connection_points.is_empty() {
-                let keys: BTreeSet<&crate::geometry::point::PointKey> =
-                    match doc.items.get(r.items.first().unwrap_or(&crate::naming::id::ItemId(0))).map(|i| &i.kind) {
-                        Some(ItemKind::Symbol(s)) => {
-                            doc.definitions.get(&s.definition).map(|d| d.connection_points.iter().map(|t| &t.key).collect()).unwrap_or_default()
-                        }
-                        _ => BTreeSet::new(),
-                    };
-                // One terminal per definition key, as the symbol shows it: a
-                // terminal no other symbol shows first (a joined terminal's key can equal the
-                // definition key), else the first.
-                let mut shown = Vec::new();
-                for k in keys {
-                    let mut with_key = doc.connection_points_of(*strip).filter(|(_, t)| t.key.as_ref() == Some(k)).map(|(t, _)| t);
-                    let first = with_key.next();
-                    let free = first.into_iter().chain(with_key).find(|t| doc.representations_showing(*t).next().is_none());
-                    if let Some(t) = free.or(first) {
-                        shown.push(t);
-                    }
-                }
-                shown
+            let shown: Vec<ConnectionPointId> = if r.form == crate::Form::Symbol {
+                doc.points_of_symbol(r).into_iter().map(|(t, _)| t).collect()
             } else {
                 r.connection_points.keys().copied().collect()
             };

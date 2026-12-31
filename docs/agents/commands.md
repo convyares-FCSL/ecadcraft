@@ -160,7 +160,7 @@ It begins with the circuit as drawn, or as its [setup](#how-the-circuit-begins) 
 | `{"do": "press", "what": "-S1"}` | holds a button until `let_go`; a switch that stays goes over to its other position |
 | `{"do": "on", "what": "-Q1"}`, `off` | switches a breaker, a disconnect or a switch that stays; an output of a PLC to 1 or 0; what a sensor senses |
 | `{"do": "trip", "what": "-F1"}`, `reset` | a breaker, a fuse, an overload relay or a drive |
-| `{"do": "turn", "what": "-S3", "to": 2}` | turns a switch to a position, counted from 0; one with a spring there is held until `let_go` |
+| `{"do": "turn", "what": "-S3", "to": 2}` | turns a switch to a position, counted from 0, always by its number; one with a spring there is held until `let_go` |
 | `{"do": "cut", "what": "-Q1:2 to -K1:1"}`, `mend` | a wire; `mend` also makes a broken device whole |
 | `{"do": "lose", "what": "L1"}`, `give_back` | a mains or a power supply |
 | `{"do": "fail", "what": "-K1", "fault": "welded"}` | a fault: `welded` or `stuck` contacts, a `jammed` motor or valve, a load `burnt_out`; `under` or `over`: a sensor with a signal or an analogue output gives 3.5 or 22 mA of 4 to 20. `mend` ends it |
@@ -183,6 +183,8 @@ It begins with the circuit as drawn, or as its [setup](#how-the-circuit-begins) 
 - **Names** are those on the drawing: a device (`-K1`), a part of one (`-X1:4`, the lamp in a push button `-S1:X1/X2`), a channel of a PLC by its address or its card (`%I0.0`,
   `-A1:DI0`), a wire by its two ends or its number, a mains by its first line (`L1`). Where two things have the same name each gets what
   tells them apart, as `devices` shows.
+- **A position** is called as the description of its selector has it (`Hand / Auto`): `at Auto`, `turn -S3 to Auto`. `position` beside that has
+  its number, in `devices` and in each step of the outcome. Without such names it is `in position 1`.
 - **The outcome** has `passed`, each step as a sentence with when it was over, and in `failed` the step that failed with what was found
   instead. A notice does not fail a test by itself: check for `no_notice`.
 - **A test with something wrong in it does not run.** The refusal lists every step at fault. It is `not_found` when only names are wrong,

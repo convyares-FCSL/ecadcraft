@@ -817,9 +817,8 @@ pub fn device_section(
         let tag = c.and_then(|c| crate::devices::tags::tag_shown_of(doc, c)).unwrap_or_else(|| "(no tag)".into());
         if let Some(r) = symbol.and_then(|s| doc.representations().get(&s)) {
             let name = crate::devices::tags::rep_definition(doc, r).map(|(d, _)| d.name.to_string());
-            // The terminals this symbol shows: its connection points, else the device's own.
-            let shown: Vec<ecad_model::ConnectionPointId> = if r.connection_points.is_empty() {
-                c.map(|c| doc.connection_points_of(c).map(|(t, _)| t).collect()).unwrap_or_default()
+            let shown: Vec<ecad_model::ConnectionPointId> = if r.form == ecad_model::Form::Symbol {
+                doc.points_of_symbol(r).into_iter().map(|(t, _)| t).collect()
             } else {
                 r.connection_points.keys().copied().collect()
             };

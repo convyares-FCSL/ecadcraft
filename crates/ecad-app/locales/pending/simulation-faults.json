@@ -8,8 +8,8 @@
   "de": {
     "simulation.said.one_name_stands_behind_two_breakers_at_at": "Ein Name steht hinter zwei Schutzschaltern, bei {at}. Jeder speist also auch, was hinter dem anderen liegt, und nur einen von beiden auszuschalten nimmt nichts weg. Wurde der Name versehentlich zweimal eingegeben, einer der beiden Stellen einen eigenen Namen geben. Sollen beide speisen, eine Linie zwischen den beiden Stellen zeichnen",
     "simulation.said.lines_each_have_one_phase_typed_as_their": "Bei {lines} ist als Einspeisung jeweils eine Phase eingegeben, darum gelten sie als dieselbe Phase: Zwischen ihnen liegt keine Spannung, und was zwischen {at} liegt, arbeitet nicht. Sind es die Phasen einer Einspeisung, diese bei jeder eingeben: 400/230 V 3~ 50 Hz, mit den vorhandenen Spannungen",
-    "simulation.check.no_rating_title": "Kein Nennstrom",
-    "simulation.check.no_rating": "Der Nennstrom dieser Geräte ist nicht bekannt, darum lösen sie nie von selbst aus: {devices}. Ihn in ihren Eigenschaften eingeben"
+    "simulation.check.no_rating_title": "Kein Bemessungsstrom",
+    "simulation.check.no_rating": "Der Bemessungsstrom dieser Betriebsmittel ist nicht bekannt, darum lösen sie nie von selbst aus: {devices}. Ihn in ihren Eigenschaften eingeben"
   },
   "fr": {
     "simulation.said.one_name_stands_behind_two_breakers_at_at": "Un même nom se trouve derrière deux disjoncteurs, en {at} : chacun alimente donc ce qui est derrière l'autre, et n'en couper qu'un seul ne coupe rien. Si le nom a été saisi deux fois par erreur, donnez à l'un de ces endroits un nom à lui. Si les deux doivent alimenter, tracez une ligne entre les deux endroits",

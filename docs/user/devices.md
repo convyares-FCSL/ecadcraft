@@ -49,6 +49,8 @@ drag it there. It comes with its tag, parts and location.
 A click on a drawn one goes to it; a grey one says why it can't be placed. Main contacts are drawn together, up to four in one symbol. To draw them apart, one pole on each page, place the
 1-pole or 2-pole symbol on the device from the Symbol library: each takes the next main contacts that are left.
 
+A wire joins the contact it is drawn to, in whatever order the contacts of the list were placed.
+
 ### Set the contacts while placing
 
 While a relay, a contactor, a switch, a sensor or a breaker is placed, type what it has at **Contacts offered**: `3P+1NO+1NC`, or `13/14 NO, 21/22 NC`. A new

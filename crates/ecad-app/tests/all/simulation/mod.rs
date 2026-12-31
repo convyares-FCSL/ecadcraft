@@ -17,5 +17,6 @@ mod script;
 mod slider;
 mod springs;
 mod stage;
+mod step;
 mod steps_in_manage;
 mod tiles;

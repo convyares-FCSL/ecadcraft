@@ -283,7 +283,8 @@ and the symbol sources in **Library ▸ Symbols**.
   at once. The French and German are first drafts that no one has checked yet; a text without a translation shows in English. The project prints in
   its own [drawing language](pages.md#drawing-language).
 - **Settings ▸ Drawing** has **Join in line** and **Up to**: how far a symbol you place looks for connection points to be wired to
-  ([Wires](wires.md)). **Ask after a cable is drawn** turns the question on a new cable on and off ([Cables](cables.md#make-a-cable-with-a-slash)).
+  ([Wires](wires.md)). **Ask after a cable is drawn** turns the question on a new cable on and off ([Cables](cables.md#make-a-cable-with-a-slash)). **Calculation step** makes a
+  simulation lighter on a slow computer ([Simulation](simulation.md#when-the-computer-cant-keep-up)).
 
 ## Your settings in a file
 

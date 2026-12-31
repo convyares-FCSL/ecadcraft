@@ -2,11 +2,12 @@
 
 use ecad_electrical::symbols::StarterKey as K;
 use ecad_model::objects::behaviour::PointUse;
-use ecad_model::{DeviceId, Document, Word};
+use ecad_model::{DeviceId, Document, PageId, Word};
 use ecad_simulation::model::{DriveSpeed, Kind, Moves, Thing, Unknown};
+use ecad_simulation::page::{Index, Laid};
 use ecad_simulation::read::wrong_kinds;
 use ecad_simulation::run::{Act, Fault, State};
-use ecad_simulation::script::{Drawing, Given, Refusal};
+use ecad_simulation::script::{Drawing, Given, Refusal, Script};
 use ecad_simulation::setup::kinds::{FunctionKind, GivenKind, Of, can_be, proposal};
 use ecad_simulation::setup::{GivenSetup, Setup};
 use serde_json::{Value, json};
@@ -412,4 +413,31 @@ fn a_device_can_say_that_nothing_springs_over_a_symbol_that_does() {
     });
     assert_eq!([one, two].map(|c| goes_back(&stays, json!({}), c)), [false, true]);
     assert!(!goes_back(&stays, given(None), one), "what the device says comes before its symbol here too");
+}
+
+/// The mark on the page, and a test's step: a position has its name where the description has one for each, else its number.
+#[test]
+fn a_position_is_called_as_the_drawing_has_it() {
+    let (mut doc, [one, two]) = boxes(&["1", "2"]);
+    let describe = |doc: &mut Document, c: DeviceId, text: &str| {
+        doc.edit_parts(|p| p.devices.get_mut(&c).unwrap().description = Some(text.parse().unwrap()));
+    };
+    describe(&mut doc, one, "Down / Stop / Up");
+    describe(&mut doc, two, "Down / Up");
+    let mut t = Tried::of(&doc, &json!({"kinds": [sprung(json!({"symbol": "box"}), None)]}).to_string());
+    for c in [one, two] {
+        t.act(|device| Act::Turn { device, position: 2 }, c);
+    }
+    let symbols = Laid::of(&doc, &t.read, &Index::of(&doc, &t.read), PageId(1), &[]).symbols(&t.run);
+    let mark = |c: DeviceId| symbols.iter().find(|s| s.part == t.part(c)).unwrap().text.clone().unwrap();
+    assert_eq!([one, two].map(mark), ["at Up", "position 2"], "two names are none for three positions");
+
+    let name = t.name(one);
+    let other = t.name(two);
+    let text = json!({"format": "ecad-test/1", "test": "", "steps": [{"do": "turn", "what": name, "to": 2}, {"do": "turn", "what": other, "to": 0}]});
+    let script = Script::from_json(&text.to_string()).unwrap();
+    let kept: Value = serde_json::from_str(&script.to_json().unwrap()).unwrap();
+    assert_eq!((&kept["steps"][0]["to"], &kept["steps"][1]["to"]), (&json!(2), &json!(0)), "a test keeps the number");
+    let steps: Vec<String> = t.runs(script).steps.into_iter().map(|s| s.step).collect();
+    assert_eq!(steps, [format!("turn {name} to Up"), format!("turn {other} to position 0")]);
 }

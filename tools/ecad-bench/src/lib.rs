@@ -24,6 +24,7 @@ pub mod container;
 pub mod generate;
 pub(crate) mod history;
 pub mod measure;
+pub mod one_key;
 pub mod pages;
 pub mod panel;
 pub mod per_edit;
@@ -259,11 +260,16 @@ pub fn run_tier(tier: Tier, folder: &Path, given: Option<&Path>, scratch: &Path,
 }
 
 /// Measure one group of rows (`measure`, `container`, `history`, `reports`, `strips`, `text`, `wires`, `plc`, `panel`,
-/// `underlay`, `release`, `calls`, `window` or `simulation`) on the written project at `path`, and return them as text.
+/// `underlay`, `release`, `calls`, `window` or `simulation`) on the written project at `path`, or look there for lines joined to the
+/// wrong contact block (`one-key`), and return them as text.
 ///
 /// # Errors
 /// An unknown group, or the measurement failed.
 pub fn measure_part(part: &str, path: &Path) -> Result<String, String> {
+    // It measures nothing and leaves the file, and what is beside it, alone.
+    if part == "one-key" {
+        return one_key::of_file(path);
+    }
     let scratch = measure::scratch_dir("part")?;
     let runs = measure::RUNS;
     let r = match part {

@@ -5,6 +5,7 @@ use std::collections::BTreeSet;
 use ecad_electrical::checks::{Fill, Sentence, Tongue, placeholders};
 use ecad_model::{PotentialId, Word};
 use ecad_simulation::model::{Part, Unknown};
+use ecad_simulation::names::PositionNames;
 use ecad_simulation::pulses::{PulseAt, PulseName, WrongPulse};
 use ecad_simulation::read::{Supposed, TakenFor};
 use ecad_simulation::run::{Fault, Refused, State, Trip, What};
@@ -177,6 +178,10 @@ fn states() -> Vec<State> {
     out
 }
 
+fn hand_auto() -> PositionNames {
+    PositionNames::said("Hand / Auto", 2)
+}
+
 /// Every sentence there is, but for those that only a running test says.
 fn all() -> Vec<Sentence> {
     let supposed = |taken: TakenFor| Supposed { line: PotentialId(1), taken, by: Part(0), at: None }.sentence("24V_B", NAME, "-X1:1");
@@ -187,6 +192,8 @@ fn all() -> Vec<Sentence> {
     out.extend(refusals().iter().flat_map(Refusal::sentences));
     out.extend(unknowns().map(Unknown::sentence));
     out.extend(states().into_iter().map(State::sentence));
+    out.push(Step::Do { action: Action::Turn { to: 1 }, what: NAME.into() }.sentence_with(&hand_auto()));
+    out.push(State::At { position: 1 }.sentence_at(Some(&hand_auto())));
     out.extend(TakenFor::ALL.iter().map(|taken| supposed(*taken)));
     out
 }
