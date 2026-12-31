@@ -54,10 +54,12 @@ work put off, each with a number. Its page lists them all with their status. Whe
 - [Revisions and release](user/releases.md): revisions, issue, release and the pre-release check.
 - [Publish](user/publish.md): Print Book, PDF and DXF.
 - [Agent access](user/agent-access.md): what an agent may do, the agent icon and the Agent panel, undoing an agent's session.
+- [Commands and scripts](user/scripts.md): the commands of the features by subject, the command window, and the names of the settings.
 
 ## Developer guides
 
 - [Architecture](developer/architecture.md): crates and layers, the document model, the contracts.
+- [Names in code](developer/names.md): the name in code of each word of the glossary.
 - [Commands](developer/commands.md): generic and session commands, the runner, how to add one.
 - [Adding a feature](developer/features.md): the folders a feature has in each crate, and its tests.
 - [UI components](developer/ui-components.md): the components for values in panels and dialogs, and their gallery.
@@ -78,7 +80,7 @@ work put off, each with a number. Its page lists them all with their status. Whe
 
 ## Reference
 
-- [Glossary](reference/glossary.md): the words used in everything a person sees, with their code names.
+- [Glossary](reference/glossary.md): what the words mean that a person sees. Their names in code are in [Names in code](developer/names.md).
 - [Translation glossary](reference/translation-glossary.md): the French and German for each term, and the words with two meanings.
 - [Fields](reference/fields.md): every field ECAD stores, by object, and its word in the project file.
 - [File format](reference/file-format.md): the `.ecadproj` file as built.
