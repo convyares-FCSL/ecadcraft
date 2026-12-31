@@ -48,7 +48,7 @@ ECAD keeps a copy of a project for each of the last seven days you opened it, in
   choose opens as a new file beside the old one, `Panel A (copy of 2026-12-25).ecadproj`, or in the folder for new projects when
   that folder cannot be written. The old file is never changed.
 - **When only part of a file is lost**, the rest opens read-only as before, and the copies are offered too.
-- **Settings ▸ Projects and copies** sets how many days are kept, 3, 7, 14 or 30, and the folder. Copies already made stay in the
+- **Settings ▸ Folders and copies** sets how many days are kept, 3, 7, 14 or 30, and the folder. Copies already made stay in the
   folder they are in.
 - ECAD deletes only copies that it made there itself. In your own folders it deletes nothing.
 - A copy that cannot be made, for example on a full disk, is said once at the command line. The project is not affected.

@@ -107,7 +107,7 @@ fn the_ribbon_folds_its_groups_in_a_narrow_window() {
 fn settings_scrolls_to_its_foot_in_a_short_window() {
     let mut h = window(1280.0, 420.0);
     h.state_mut().shell.settings_open = true;
-    h.state_mut().settings.section = ecad_app::settings::Section::TextStyles;
+    h.state_mut().settings.section = ecad_app::settings::Section::Text;
     h.run_steps(5);
     let panel = rect(&h, ecad_app::settings::TITLE);
     let ok = rect(&h, "ecad.projectprops.ok");

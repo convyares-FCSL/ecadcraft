@@ -1,4 +1,4 @@
-//! Settings ▸ Standards as column sets on the shared table: every default of the
+//! Settings ▸ Standard as column sets on the shared table: every default of the
 //! registry with its value and an origin badge, but for those Publish sets ([`entries`]). The style catalogues (text styles
 //! among them, one row per style, not per kind) are [`crate::settings::style_catalogues`].
 //!
@@ -115,6 +115,7 @@ pub(crate) fn value_text(e: &Entry, r: &ecad_model::registry::Resolved<'_>, unit
 pub(crate) fn choice_shown(e: &Entry, word: &str) -> &'static str {
     use ecad_model::Word as _;
     use ecad_model::look::{PlaceSide, ShowAs};
+    use ecad_model::objects::aid::BoxShows;
     let known = if e.key.starts_with("text.") && e.key.contains(".show") {
         ShowAs::parse(word).map(|s| crate::text::label(s.label()))
     } else if e.key == ecad_electrical::defaults::print::TAG_FORM.key {
@@ -126,6 +127,12 @@ pub(crate) fn choice_shown(e: &Entry, word: &str) -> &'static str {
         PlaceSide::parse(word).map(|p| match p {
             PlaceSide::Under => tr!("settings.choice.under_the_description"),
             PlaceSide::Across => tr!("settings.choice.opposite_the_tag"),
+        })
+    } else if e.key == ecad_electrical::defaults::print::BOX_SHOWS.key {
+        BoxShows::parse(word).map(|b| match b {
+            BoxShows::Tag => tr!("cables.editor.tag"),
+            BoxShows::Description => tr!("cables.editor.description"),
+            BoxShows::Both => tr!("settings.choice.tag_and_description"),
         })
     } else {
         None
@@ -196,7 +203,7 @@ pub(crate) fn type_named(doc: &Document, e: &Entry, value: &str) -> Option<Strin
 
 /// The table's widths under which the Key column, then the Group column too, are left out, so the others keep the room
 /// they need.
-pub(crate) const NARROW: f32 = 640.0;
+pub(crate) const NARROW: f32 = 780.0;
 pub(crate) const NARROWER: f32 = 480.0;
 /// The Setting column's first width when the table is that narrow.
 const SETTING_NARROW_W: f32 = 150.0;

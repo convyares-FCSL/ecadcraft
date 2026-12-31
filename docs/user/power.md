@@ -31,7 +31,7 @@ level) in **Show**, and **Columns** and
   rows under it; another pick keeps the figures it has too.
 - **Diversity groups**: the project's table of groups of loads that are not all on at once, each with
   a count on at once (`4`, 1 to 10 000) or a factor (`70 %`, more than 0 to 100). It starts empty. Set them in
-  **Settings ▸ Panel, power and ratings ▸ Diversity groups**: a line per group with its name, **On at once** and how many
+  **Settings ▸ Panel and power ▸ Loads that never run together**: a line per group with its name, **On at once** and how many
   loads it has. A name and a number on the blank line add one; a name typed over renames it and its loads follow; the cross
   removes it and its loads leave it. A load joins its group in its Properties, under **Diversity group**, and **On at once** under
   it says how many of the group count. Typed:
@@ -40,7 +40,7 @@ level) in **Show**, and **Columns** and
   them out); `{"rename": "Valves", "to": "Solenoids"}` renames it and its members follow;
   `{"remove": "Valves"}` removes it and its members leave it. Each is one step to undo.
 - **The warn level**, the ambient and the inside limit an enclosure without its own takes, and the project's starts, in **Settings ▸
-  Panel, power and ratings**. **Set in Settings** under a source's **Warn level** and **Diversity** goes there.
+  Panel and power**. **Set in Settings** under a source's **Warn level** and **Diversity** goes there.
 - **An enclosure's heat conditions**, typed in one place, its Properties ([Heat of an enclosure](#heat-of-an-enclosure)).
 
 A PLC slot's heat loss is typed like every other device's.
@@ -330,7 +330,7 @@ reaches, sources that feed each other in a loop (the looping draw is left out), 
 supply side, and enclosures over or near their capacity are rows of the
 Checks list, each in its own words ([checks](checks.md), "Power and heat"). A source's row offers **Show in
 Power** (Current, its row selected); an enclosure's **Show in Heat** (its card selected), or **Choose heat
-transfer** when it has none (**Open Standards ▸ Power** while the heat-transfer table is empty); a
+transfer** when it has none (**Open the heat table** while the heat-transfer table is empty); a
 potential's **Open potentials** (Wiring ▸ Potentials).
 
 ## Limits

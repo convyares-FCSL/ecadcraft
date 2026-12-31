@@ -1,5 +1,5 @@
 //! What a type letter stands for in the project's own words: `K` is `Contactors and relays`. A type letter is a tag prefix.
-//! The words are a project setting, typed in Settings ▸ Tags and numbering or with a symbol in the Library, and the Device
+//! The words are a project setting, typed in Settings ▸ Text and tags or with a symbol in the Library, and the Device
 //! browser heads its groups with them.
 
 use std::collections::{BTreeMap, BTreeSet};

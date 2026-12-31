@@ -75,7 +75,7 @@ A built-in value is data, never a number written where it is used. Each area of 
 file under `ecad-electrical/defaults/` (embedded at build time) and a file under `src/defaults/` with its
 registry entries (`ENTRIES`). Read a value through `ecad_model::registry::resolve` or a typed reader over it. The
 look's entries are `ecad-drawing-style`'s (`defaults/text.toml`, `defaults/styles.toml`). The read-only
-`defaults` command and Settings ▸ Standards list every entry; `setdefault` writes one at a level. A device's
+`defaults` command and Settings ▸ Standard list every entry; `setdefault` writes one at a level. A device's
 rating has no registry default: a test checks that no entry is one
 ([`guards.md`](guards.md#tests-that-guard-the-docs-and-the-data)).
 

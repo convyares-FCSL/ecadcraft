@@ -149,7 +149,7 @@ terminals together.
 
 **To put it right.** Type the size from its datasheet in **Datasheet values ▸ Size**.
 
-**Settings.** **Size of a device with no size, W × H**, 45 × 90, in **Settings ▸ Standards ▸ Panel**: what it is drawn at meanwhile.
+**Settings.** **Device with no size**, 45 × 90, in **Settings ▸ Panel and power**: what it is drawn at meanwhile.
 
 ## Devices not in the panel yet
 
@@ -180,7 +180,7 @@ the sheet, the scale and the first scale that fits.
 
 **To put it right.** The row's button uses that scale. Or give the page a larger sheet.
 
-**Settings.** The scale a new panel page takes, 1:4, in **Settings ▸ Page types**.
+**Settings.** The scale a new panel page takes, 1:4, in **Settings ▸ Sheets ▸ Page types**.
 
 ## Mounting plate too large for its enclosure
 
@@ -195,7 +195,7 @@ the enclosure 600 × 800`.
 
 **To put it right.** Type the sizes from the enclosure's datasheet.
 
-**Settings.** None of its own. **Mounting plate margin**, 35 mm, in **Settings ▸ Standards ▸ Panel**, sets the plate of a new enclosure.
+**Settings.** None of its own. **Mounting plate margin**, 35 mm, in **Settings ▸ Panel and power**, sets the plate of a new enclosure.
 
 ## A dimension lost its end
 

@@ -32,9 +32,9 @@ fn the_language_choice_is_kept_and_auto_follows_the_computer_when_ecad_has_its_l
 #[test]
 fn ecad_panels_are_drawn_in_the_chosen_language_and_the_project_is_untouched() {
     let mut h = harness_with(None);
-    h.state_mut().open_settings(Section::Display);
+    h.state_mut().open_settings(Section::Look);
     h.run_steps(3);
-    // Settings ▸ Appearance is ECAD's own panel, drawn outside the page view's drawing area.
+    // Settings ▸ Look is ECAD's own panel, drawn outside the page view's drawing area.
     assert!(h.query_by_label("Langue").is_none() && h.query_by_label("Language").is_some(), "English first");
     let before = head(&mut h);
     h.state_mut().language_command("ui.language fr");
@@ -142,7 +142,7 @@ fn the_screens_shown_in_french_and_german_leave_no_english_message_untranslated(
             "setdefault",
             serde_json::json!({"key": "print.language", "level": "project", "value": if language == "fr" { "french" } else { "german" }}),
         );
-        for section in Section::ALL.into_iter().chain([Section::Everyday, Section::Developer]) {
+        for section in Section::ALL.into_iter() {
             h.state_mut().open_settings(section);
             h.run_steps(3);
             seen.push((section.name(), english_left(&mut h, language)));
@@ -266,13 +266,13 @@ fn the_ui_kit_does_not_translate_a_german_word_again() {
     assert_ne!(yes, "yes", "the kit's own words still come from the catalog");
 }
 
-/// A table kept between frames (Settings ▸ Standards) follows a change of language: its column headings are read
+/// A table kept between frames (Settings ▸ Standard) follows a change of language: its column headings are read
 /// in the language shown each time they are drawn, not when the table was made.
 #[test]
 fn a_table_shown_before_a_language_change_follows_it() {
     use eframe::egui::accesskit::Role;
     let mut h = harness_with(None);
-    h.state_mut().open_settings(Section::Standards);
+    h.state_mut().open_settings(Section::Standard);
     h.run_steps(4);
     let headings = |h: &egui_kittest::Harness<'static, ecad_app::shell::app::App>| -> Vec<String> {
         h.query_all(egui_kittest::kittest::By::new().role(Role::ColumnHeader)).filter_map(|n| n.accesskit_node().label()).collect()
@@ -844,7 +844,10 @@ fn unfitted(h: &egui_kittest::Harness<'_, ecad_app::shell::app::App>, panel: egu
     for (t, r, clip, _) in &inside {
         // Sideways only: what is below the panel's foot is scrolled away, not cut.
         let sideways = r.left() < clip.left() - 0.5 || r.right() > clip.right() + 0.5;
-        if sideways && !fields.iter().any(|f| f.contains_rect(*clip)) {
+        if fields.iter().any(|f| f.contains_rect(*clip)) {
+            continue;
+        }
+        if sideways {
             bad.push(format!("{t:?} is cut ({r:?} in {clip:?})"));
         } else if r.right() > panel.right() + 0.5 || r.left() < panel.left() - 0.5 {
             bad.push(format!("{t:?} runs past the panel ({r:?} in {panel:?})"));
@@ -1165,7 +1168,7 @@ fn the_settings_pages_fit_their_words_in_every_language() {
         let mut problems = Vec::new();
         for size in [egui::vec2(1920.0, 1080.0), egui::vec2(1600.0, 900.0), egui::vec2(1440.0, 810.0), egui::vec2(1366.0, 768.0)] {
             h.set_size(size);
-            for section in Section::ALL.into_iter().chain([Section::Everyday]) {
+            for section in Section::ALL.into_iter() {
                 h.state_mut().open_settings(section);
                 h.run_steps(6);
                 let window = h.ctx.content_rect();

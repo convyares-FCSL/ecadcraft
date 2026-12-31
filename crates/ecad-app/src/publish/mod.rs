@@ -124,7 +124,7 @@ pub enum GroupBy {
     None,
     #[default]
     Folder,
-    /// The page type (Settings ▸ Page types).
+    /// The page type (Settings ▸ Sheets ▸ Page types).
     Type,
 }
 

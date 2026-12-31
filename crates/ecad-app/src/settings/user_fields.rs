@@ -1,4 +1,4 @@
-//! Settings ▸ User fields: a small table per type of object (device, cable, enclosure, loose item, page) with the names
+//! Settings ▸ Your own fields: a small table per type of object (device, cable, enclosure, loose item, page) with the names
 //! of its five user fields, for this project or for the company's standard.
 //!
 //! - A name is written when its entry is left with its text changed: one `fieldrule`, one transaction, so an agent names
@@ -89,7 +89,7 @@ fn heading(object: Object) -> &'static str {
     }
 }
 
-/// Settings ▸ User fields.
+/// Settings ▸ Your own fields.
 pub fn show(t: &mut App, ui: &mut egui::Ui) {
     if !t.project_open() {
         ecad_widgets::prim::read_value(ui, crate::text::label(crate::settings::project::NO_PROJECT));

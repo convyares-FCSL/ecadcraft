@@ -111,12 +111,11 @@ symbol. A cable shows the same editor as Wiring ▸ Cables.
 
 Project values are not in the panel: they are in **Settings** (**File ▸ Settings**, or the gear in the title bar):
 
-- **Project info** (Draw ▸ Pages ▸ **Project info**, or Settings ▸ **Project info**): Name, Project title, Project number, Drawing number, Customer, Site, Company, Status, the
+- **Project** (Draw ▸ Pages ▸ **Project info**, or Settings ▸ **Project**): Name, Project title, Project number, Drawing number, Customer, Site, Company, Status, the
   functions and locations list, the defaults for new pages, and **Other properties** (free name and
   value pairs), with a picture of the title block. **Save** writes, **Cancel** writes nothing.
-- **Topic pages** (Settings ▸ **Sheet and frame**, **Tags and numbering**, **References and contacts**, **Wires and
-  cables**, **Revisions** and the rest): the sheet, tags, references, wires and revisions, each with its defaults (see
-  [projects.md](projects.md#project-info-and-project-settings)).
+- **The other pages of Settings**: sheets, texts and tags, wires, terminals, PLC, panels, lists and checks, each setting on one page
+  (see [projects.md](projects.md#project-info-and-project-settings)).
 - **Revisions** (Release ▸ **Revisions**): see [releases.md](releases.md).
 
 ## User fields
@@ -124,7 +123,7 @@ Project values are not in the panel: they are in **Settings** (**File ▸ Settin
 Each type of object has five **user fields** for what your company or project needs to say that ECAD has no field for: a
 panel row, an asset number, who checked it. Devices, cables, enclosures, loose BOM items and pages have them.
 
-- **Names** are set in **Settings ▸ User fields**: five boxes for each type of object, for this project or, at
+- **Names** are set in **Settings ▸ Your own fields**: five boxes for each type of object, for this project or, at
   **Change at**, for the company's standard. The project's own name wins; a box left blank in the project takes the
   company's, shown faint. Under each box is how many objects are filled in there.
 - A field shows once it has a name. It is then in the object's panel, under **User fields**: a device's, cable's,

@@ -1,4 +1,4 @@
-//! Settings ▸ Projects and copies: where new projects go, where ECAD keeps a project's daily copies and how many, and the folder
+//! Settings ▸ Folders and copies: where new projects go, where ECAD keeps a project's daily copies and how many, and the folder
 //! for the 3D link. For this computer.
 
 use ecad_text_macros::tr;

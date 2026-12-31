@@ -63,7 +63,7 @@ floating over the page belongs to neither side, and one that is off stays off. T
 
 ## Open one, fold the others
 
-With **Auto-collapse** on (the default, Settings ▸ Appearance), opening a panel folds the other panels on the
+With **Auto-collapse** on (the default, Settings ▸ Look), opening a panel folds the other panels on the
 same side, whichever panels you have put there, and opening a section folds the other sections in that panel.
 A panel floating over the page folds nothing, and the four of Simulation stay as you left them. Pin a panel (the pin in its header) or a section (the pin at the
 right of its title) to keep it open whatever else you open. Pins are kept: a pinned panel or section is open

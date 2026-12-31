@@ -18,7 +18,7 @@
 //!   person is in the middle of a command, a dialog, a drag or typing, then is refused unrun.
 //! - **Status** ([`status`]): the record of the session shown ([`AgentView`]) and its state
 //!   ([`AgentState`]), which the top-bar icon and the Agent panel ([`panel`]) show; the icon
-//!   opens and closes the panel. The panel and Settings ▸ Agent access share the access controls
+//!   opens and closes the panel. The panel and Settings ▸ Agent share the access controls
 //!   ([`controls`]): the switch, the port and what an agent may do. Every control runs a command: `agentsession` (the person's controls of the
 //!   session, [`ecad_engine::agent::session`]) and `ui.agentpanel` (the panel, view state).
 //! - **Undo session** ([`undo_session`]): the person takes back an agent session's steps, all of
@@ -284,7 +284,7 @@ impl Agent {
         }
     }
 
-    /// The status text: what listens (Settings ▸ Agent access and `agentaccess` say it).
+    /// The status text: what listens (Settings ▸ Agent and `agentaccess` say it).
     pub fn status_text(&self) -> String {
         match self.listen() {
             Listen::Off => tr!("agent.off_nothing_listens").into(),
@@ -1541,7 +1541,7 @@ impl App {
         ecad_widgets::live::announce(ctx, &text);
     }
 
-    /// A card of Settings ▸ Agent access: runs `agentaccess {"mode": …}` as the person, as typing
+    /// A card of Settings ▸ Agent: runs `agentaccess {"mode": …}` as the person, as typing
     /// it does, and applies it at once. With no project open the command cannot run (it needs
     /// one), so the card sets the mode directly.
     pub fn agent_run_access(&mut self, mode: Mode) {
@@ -1569,7 +1569,7 @@ impl App {
         }
     }
 
-    /// The port field of Settings ▸ Agent access was applied (Enter or focus loss).
+    /// The port field of Settings ▸ Agent was applied (Enter or focus loss).
     pub fn agent_run_port(&mut self) {
         if let Err(e) = self.agent.set_port_text() {
             self.cad.session.echo(tr!("agent.agent_access_the_port_could_not", e = e.to_string()));

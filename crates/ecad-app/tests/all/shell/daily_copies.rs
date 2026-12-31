@@ -125,7 +125,7 @@ fn settings_has_the_days_kept_and_the_folder_of_the_copies() {
     let (_dir, _, copies) = folders("ecad-daily-settings");
     let (mut h, deltas) = app(&copies);
     assert_eq!(h.state().shell.state.copies_kept, 7);
-    h.state_mut().open_settings(Section::Projects);
+    h.state_mut().open_settings(Section::Folders);
     h.run_steps(4);
     h.get_by_id(projects::COPIES_FOLDER);
     picture(&h, &deltas, "daily-copies-settings.png");

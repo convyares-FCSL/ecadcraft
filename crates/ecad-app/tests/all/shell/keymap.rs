@@ -160,7 +160,7 @@ fn child_restores_every_key() {
     let deltas = crate::canvas::mouse::Deltas::default();
     let mut h = common::harness(common::Opts::new().size(1920.0, 1080.0).deltas(Some(deltas.clone())).app(new_app()));
     keymap::install(own.clone());
-    h.state_mut().open_settings(ecad_app::settings::Section::Shortcuts);
+    h.state_mut().open_settings(ecad_app::settings::Section::Keys);
     h.run_steps(4);
     let in_file = || Keymap::from_text(&std::fs::read_to_string(tmp.path().join(keymap::FILE_NAME)).unwrap()).0;
     h.get_by_id("ecad.settings.keys.restore").click();

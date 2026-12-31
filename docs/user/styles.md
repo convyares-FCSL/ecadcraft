@@ -18,8 +18,8 @@ along one chain, and the nearest level that holds a value wins:
 - Not every default allows every level: text heights have no page level, for example. A level the
   default does not allow is refused, and the refusal names the levels it does allow.
 
-To see the chain: open **Settings ▸ Standards** (**File ▸ Settings**, or click the
-standard's name in the bottom bar). The **All defaults** list shows each setting, its value, a badge
+To see the chain: open **Settings ▸ Standard** (**File ▸ Settings**, or click the
+standard's name in the bottom bar). The list shows each setting, its value, a badge
 for where the value comes from (Built-in, Standard, Project, Page, Object, Symbol) and its key.
 Search, group, or show only **Overridden** rows. Select a row to see its chain with the level
 **In use** marked. Type a **Project value**: before anything is written a line says what will
@@ -35,7 +35,7 @@ sets a project value; add `"level":"page"` or `"level":"object"` with the page, 
 A project uses at most one **standard**: a named copy of a house style that holds values for any
 default at the Standard level, and its own styles. Without one it uses **IEC (built in)**.
 
-In **Settings ▸ Standards** the header names the standard and offers **Make a standard…**,
+In **Settings ▸ Standard** the header names the standard and offers **Make a standard…**,
 **Rename**, **Copy from project…** (reads another `.ecadproj` file, which is not changed) and
 **Back to IEC**. Each says what it will do before anything is written. The bottom bar shows
 `Standard: <name>`.
@@ -45,13 +45,19 @@ Typed: `standard {}` (read), `standard {"new":"House"}`, `standard {"from":"<oth
 
 ## Style catalogues
 
-Settings ▸ Standards lists the catalogues on the left under **All defaults**: **Text styles**,
-**Location boxes**, **Frames**, **Cable types**, **Connector types** (saved from the [connector builder](connectors.md#a-type-of-your-own); renamed and deleted here, changed by
-saving again), **Gland types**, **Part types**, **Rating tables** and **Heat transfer**
-(the W/m²K entries [Power](power.md) uses for an enclosure; empty until you add one: type its name, then
-**New heat-transfer entry**, then its W/m²K and source). The Power defaults (warn level, ambient, inside
-limit, starts) are under **All defaults**, area Power. (Page types are in **Settings ▸ Page types**.) The last line leads to **Wiring ▸ Wire types**, where
-[wire types](wires.md#the-wire-types-table) are.
+Each table of styles is on the page of **Settings** its subject has, under its name; a click on the name opens it:
+
+| Page | Tables |
+| --- | --- |
+| **Sheets** | **Frame styles**, **Page types** |
+| **Text and tags** | **Text styles**, **Location box styles** |
+| **Wires and cables** | **Cable types**, **Gland types** |
+| **Terminals and connectors** | **Connector types** (saved from the [connector builder](connectors.md#a-type-of-your-own); renamed and deleted here, changed by saving again) |
+| **PLC** | **PLC part types** |
+| **Panel and power** | **Rating tables**, **Heat an enclosure loses** (the W/m²K entries [Power](power.md) uses for an enclosure; empty until you add one: type its name, then **New heat-transfer entry**, then its W/m²K and source) |
+| **Lists and release** | **Part types of your own** |
+
+[Wire types](wires.md#the-wire-types-table) are in **Wiring ▸ Wire types**.
 
 Select a style to see each field's chain (Built-in → Standard → Project), change it at **Project**
 or **Standard** level, and **Reset** a level. **Used by** names what uses the style.
@@ -107,7 +113,7 @@ project's stored font name is kept. A sign ECAD writes that the font lacks is dr
 has: an arrow as `>`, `cos φ` as `cos phi`. Text you draw on a page yourself is left as you wrote it.
 
 To change the font and each kind's height, bold and shown state in one step: **Settings ▸ Text
-styles**. **Shown** takes a kind of text off every page, the wire labels too; the texts beside a symbol have their own list above
+and tags ▸ Texts**. **Shown** takes a kind of text off every page, the wire labels too; the texts beside a symbol have their own list above
 the table. **OK** writes every change as one undoable step; Cancel or Esc writes
 nothing. A height outside 0.5–10 mm says `A text height is 0.5 to 10 mm.` and is not written.
 
@@ -136,7 +142,7 @@ lies on its own wire. One with wires both ways goes by the way it is placed. The
 A text with nothing to say, such as an empty user field, prints nothing and leaves no gap.
 
 **How far they stand off** the symbol is one length, 1.5 mm from the start, in the project's unit. Set it for the project in
-**Settings ▸ Text styles ▸ Texts beside a symbol**, or for one symbol under **Tag and labels** in Symbol properties (**Offset from the
+**Settings ▸ Text and tags**, or for one symbol under **Tag and labels** in Symbol properties (**Offset from the
 symbol**). It moves the whole block away on the side where it stands: left, right, above or below. The terminal labels and the
 rating stay, and so does a block you put somewhere by hand.
 
@@ -178,7 +184,7 @@ position number once: a block with two clamps (fuse, disconnect, each level of a
   the drawing changes.
 - **Show hidden text** (View ▸ Display, on or off): draws hidden texts dimmed. It records nothing and never prints.
 - The same ticks are in three places: **Symbol properties ▸ Tag and labels** for the one symbol, **Page properties ▸ Texts
-  shown** for every symbol of the page, and **Settings ▸ Text styles ▸ Texts beside a symbol** for the project. **Device properties ▸
+  shown** for every symbol of the page, and **Settings ▸ Text and tags** for the project. **Device properties ▸
   Texts shown** has them for every symbol of the device. Beside each stands where its value comes from (Built-in, Standard, Project,
   Page, Object, Symbol); click that to open it in Settings, or **Reset** to take off what is set here.
 - Under the tag choose **Tag** or **Full tag** (with the function and location in it).
@@ -293,22 +299,18 @@ The Wire tool asks `[Potential/Wire type/Join]`; **Wire type** chooses the type 
 that run of the tool.
 
 Types and their sizes are edited in **Wiring ▸ Wire types** ([The Wire types table](wires.md#the-wire-types-table)). **Cable types** are in
-**Settings ▸ Standards**, and can name a core colour scheme (`harmonised`, `numbered`, `din47100`, `icea_k2`); see
+**Settings ▸ Standard**, and can name a core colour scheme (`harmonised`, `numbered`, `din47100`, `icea_k2`); see
 [cables.md](cables.md).
 
 Typed: `styles {"catalogue":"wire"}`, `setstyle {"catalogue":"wire","id":"panel","fields":{"insulation":"pvc"}}`,
 `wiretype {"wire":"<id>","value":"Signal"}`, `wiretype {"net":"<id of a wire on the net>","value":null}`,
 `wire {"points":[[10,150],[60,150]],"wire_type":"Panel wire"}`.
 
-## Project defaults on the topic pages
+## Project defaults on the pages of Settings
 
-The project's own rows are on Settings' topic pages ([Projects](projects.md#project-info-and-project-settings)):
-the sheet and its grid on **Sheet and frame**; tags (digits, case, **Leading - on tags**, prefixes), **Provisional
-tags until Finalise** and the page number step on **Tags and numbering**; the reference style and contact tables on
-**References and contacts**; wires (colour code style `BN BU GN/YE`, `BRN BLU GRN/YEL` or `Brown Blue Green/Yellow`,
-and **Label height**) on **Wires and cables**; the revision scheme, pending changes marker and the revision table's
-columns on **Revisions** ([releases.md](releases.md)). **Page types** and **Text styles** are pages of their own.
-Each topic page also lists its defaults, set as in Standards.
+Every default is on one page of Settings, beside the project's own values of the same subject
+([Projects](projects.md#project-info-and-project-settings)). Its line shows the value and where it comes from: **Built-in**,
+**Standard** or **This project**. A click on that opens Standard at the default, level by level; **Put back** takes the project's own value away.
 
 Turning off **Leading - on tags** rewrites every device and cable tag in one undoable step. Case
 **As typed** keeps the letters of tags typed from then on; existing tags stay as they are.
@@ -323,9 +325,10 @@ every page prints as it always has.
 
 | Page of Settings | What you set |
 | --- | --- |
-| **Sheet and frame** | The built-in title block's rows and columns, its Rev box and how many revisions it lists; the cover's lines, symbols, logo and text sizes; the rows, heading and line weight of report tables |
-| **Terminals and connectors** | A strip page's column width, body, leads and margins, the space between jumper bars and between cable bars, and the box of a cable |
-| **Wires and cables** | The line weight of a whole cable and of a busbar, and the diameter of a junction's dot |
+| **Sheets**, under **Sizes** | The built-in title block's rows and columns, its Rev box and how many revisions it lists; the cover's lines, symbols, logo and text sizes |
+| **Lists and release**, under **Sizes** | The rows, heading and line weight of report tables |
+| **Terminals and connectors**, under **Sizes** | A strip page's column width, body, leads and margins, the space between jumper bars and between cable bars, and the box of a cable |
+| **Wires and cables**, under **More** | The line weight of a whole cable and of a busbar, and the diameter of a junction's dot |
 
 - The built-in title block stays 40 mm high, so the drawing above it keeps its room: its bottom row takes what the two above
   it leave. A block of your own is drawn as you made it.

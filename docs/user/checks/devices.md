@@ -36,7 +36,7 @@ mark or order anything.
 **To put it right.** Press **Finalise**: the provisional tags are numbered after the highest number in use, in drawing order. Or type the
 tag.
 
-**Settings.** **Provisional tags until Finalise**, in **Settings ▸ Tags and numbering**: off, a new device has its number at once.
+**Settings.** **Provisional tags**, in **Settings ▸ Text and tags**: off, a new device has its number at once.
 
 ## Sub-part without its device
 

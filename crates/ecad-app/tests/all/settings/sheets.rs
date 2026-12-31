@@ -123,7 +123,7 @@ fn sheets_folders_properties_and_revisions_by_the_ui() {
     assert_eq!(head(&mut h), before + 1, "Cancel writes nothing");
 
     // Project settings: the reference style and the tag digits in one transaction; `u` undoes both.
-    crate::pages::project_panel::project_settings(&mut h, ecad_app::settings::Section::References);
+    crate::pages::project_panel::project_settings(&mut h, ecad_app::settings::Section::Sheets);
     {
         let d = h.state_mut().dialogs.project_props.as_mut().unwrap();
         assert_eq!(d.popout, sheets::Popout::Settings);
@@ -310,7 +310,7 @@ fn the_project_popouts_keep_their_size() {
     h.run_steps(3);
     let routes: [(&str, fn(&mut Harness<'static, App>)); 2] = [
         ("Project info", crate::pages::project_panel::project_info),
-        ("Project settings", |h| crate::pages::project_panel::project_settings(h, ecad_app::settings::Section::Tags)),
+        ("Project settings", |h| crate::pages::project_panel::project_settings(h, ecad_app::settings::Section::Text)),
     ];
     for (label, open) in routes {
         open(&mut h);

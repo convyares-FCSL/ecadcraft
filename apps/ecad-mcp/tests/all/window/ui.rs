@@ -1,4 +1,4 @@
-//! Headless in the app: Settings ▸ Agent access (the switch, status, port, Remember, the two cards
+//! Headless in the app: Settings ▸ Agent (the switch, status, port, Remember, the two cards
 //! and their arrow keys), the settings file, `--control` holding changes for this run, the top-bar
 //! icon opening and closing the Agent panel, the panel's own controls in every state (the switch,
 //! what an agent may do, Take back control, Let it go on, Stop) and Undo session with and without the
@@ -22,12 +22,12 @@ fn dir(what: &str) -> std::path::PathBuf {
     std::env::temp_dir().join(format!("ecad-agent-ui-{what}-{}", ecad_engine::session_seed()))
 }
 
-/// An app with its own settings folder, Settings ▸ Agent access open.
+/// An app with its own settings folder, Settings ▸ Agent open.
 pub(crate) fn app_with(settings: &std::path::Path) -> H {
     ecad_engine::install();
     let mut t = App::new(None).unwrap();
     t.agent.use_settings(Settings::at(settings));
-    t.open_settings(ecad_app::settings::Section::AgentAccess);
+    t.open_settings(ecad_app::settings::Section::Agent);
     let mut h = Harness::builder()
         .with_context_setup(ecad_app::shell::runtime::install_headless)
         .with_size(eframe::egui::vec2(1400.0, 900.0))

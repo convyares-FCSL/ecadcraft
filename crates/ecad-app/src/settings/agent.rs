@@ -1,4 +1,4 @@
-//! Settings ▸ Agent access: three groups.
+//! Settings ▸ Agent: three groups.
 //!
 //! - **Listening**: the Agent access switch (off in one click; on with what an agent may do), the
 //!   status with its mark, the port (applied on Enter or focus loss; a new port is used at the next

@@ -1,5 +1,5 @@
 //! Default wire type colours on each sheet, and the dashes of a wire of two or three colours. All are
-//! defaults the user changes in Standards; these are the built-in values.
+//! defaults the user changes in Settings; these are the built-in values.
 
 use crate::palette::Color;
 

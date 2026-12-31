@@ -1,5 +1,5 @@
 //! The daily copies of a project ([`ecad_engine::copies`]): asked for once a project is open, and offered when its file
-//! cannot be read. The number kept and the folder are settings of this computer (Settings ▸ Projects and copies).
+//! cannot be read. The number kept and the folder are settings of this computer (Settings ▸ Folders and copies).
 
 use std::path::{Path, PathBuf};
 

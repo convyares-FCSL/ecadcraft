@@ -187,7 +187,7 @@ pub fn transfer_named(doc: &Document, text: &str) -> Result<HeatTransfer, CmdErr
         [id] => Ok(HeatTransfer::Entry(id.clone())),
         [] => Err(CmdError::not_found(
             "heat-transfer entry",
-            format!("No heat-transfer entry {t:?}. Add it in Standards ▸ Power, or give W/K (11.9 W/K)."),
+            format!("No heat-transfer entry {t:?}. Add it in Settings ▸ Panel and power, or give W/K (11.9 W/K)."),
         )),
         _ => Err(CmdError::refused(format!("More than one heat-transfer entry is called {t:?}: give its ID."))),
     }
