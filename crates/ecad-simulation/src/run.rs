@@ -47,7 +47,7 @@ use ecad_model::WireId;
 use super::model::{Circuit, Device, Figures, Hand, Kind, Part, Point, Thing, Volts};
 use super::signals::{Side, Span};
 use super::solve::shape::Shape;
-use super::solve::{CLEAR_VOLTS, Current, Drawn, Setting, Solution, drawing, solve_on};
+use super::solve::{Current, Drawn, Setting, Solution, drawing, solve_on};
 use ecad_electrical::checks::{Fill, Sentence};
 use fed::CardPart;
 use follows::Following;
@@ -896,15 +896,18 @@ impl Run {
 
     /// AC and DC on one point: said once for all that hangs together, about the first wire that has both, else the first device.
     fn mixed(&self) -> Vec<(About, What)> {
+        if !self.solution.is_mixed() {
+            return Vec::new();
+        }
         let wires = self.circuit.wires.iter().flat_map(|w| w.ends.map(|p| (About::Wire(w.id), p)));
         let ways = self.circuit.devices.iter().enumerate();
         let ways = ways.flat_map(|(d, device)| device.ways.iter().flat_map(move |w| w.ends.map(|p| (About::Device(Part(d)), p))));
         let mut said = BTreeSet::new();
         let mut out = Vec::new();
         for (about, point) in wires.chain(ways) {
-            let volts = self.solution.volts(point);
-            let (ac, dc) = (volts.ac_size(), volts.dc.abs());
-            if ac >= CLEAR_VOLTS && dc >= CLEAR_VOLTS && said.insert(self.solution.island(point)) {
+            if let Some((ac, dc)) = self.solution.volts(point).mixed()
+                && said.insert(self.solution.island(point))
+            {
                 out.push((about, What::Mixed { ac, dc }));
             }
         }

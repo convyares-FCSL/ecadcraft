@@ -97,3 +97,29 @@ fn what_flows_into_every_point_flows_out_of_it() {
     }
     assert!(carried > 1_000, "the circuits carry current: {carried}");
 }
+
+/// What wires, joins and closed ways hold together and nothing lands on has no current anywhere, and nothing about it is in doubt.
+#[test]
+fn what_nothing_lands_on_carries_nothing() {
+    let mut idle = 0;
+    for seed in 0..400 {
+        let circuit = random(seed);
+        let solution = solve(&circuit, &Setting::at_rest(&circuit), None);
+        let wires = circuit.wires.iter().enumerate().map(|(i, w)| (w.ends, solution.wire(i)));
+        let joins = circuit.joins.iter().enumerate().map(|(i, ends)| (*ends, solution.join(i)));
+        let ways = circuit.devices.iter().enumerate().flat_map(|(d, x)| x.ways.iter().enumerate().map(move |(w, way)| (d, w, way)));
+        let ways = ways.filter(|(_, _, way)| way.closed_at_rest).map(|(d, w, way)| (way.ends, solution.way(d, w)));
+        let links: Vec<_> = wires.chain(joins).chain(ways).collect();
+
+        let mut lands = vec![false; circuit.points];
+        solution.taken().iter().for_each(|t| lands[t.point] = true);
+        while let Some((ends, _)) = links.iter().find(|(ends, _)| lands[ends[0]] != lands[ends[1]]) {
+            ends.iter().for_each(|p| lands[*p] = true);
+        }
+        for (ends, current) in links.iter().filter(|(ends, _)| !lands[ends[0]]) {
+            assert_eq!((current.amps(), current.complete, current.flow), (0.0, true, None), "seed {seed}, {ends:?}");
+            idle += 1;
+        }
+    }
+    assert!(idle > 100, "some links have nothing on them: {idle}");
+}
