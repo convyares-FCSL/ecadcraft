@@ -523,7 +523,7 @@ person has not approved by name for tests, and no address or login goes in the p
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
 | PAN-46 | The SolidCraft plugin's loose ends: **Export** stops and names a part given as rail, trunking or fitted plate that has no body; a cabinet that does not face the front is said so in words; **Make box** makes fitted plates too; a gland plate is found by **Auto locate** | An export without them says nothing or draws them wrong; the rest is done by hand | Building the 3D link |
-| PAN-47 | The plugin tried on every new version of SolidCraft before that version is recommended, by a list of steps one person can go through | Tried on 0.74; 0.75 only on Linux, and 0.76 is out | Building the 3D link |
+| PAN-47 | The SolidCraft plugin tried by a list of steps one person can go through: before a release of ours, and when SolidCraft changes something big or breaks the plugin's interface. Its README says which version it was last tried with | Tried on 0.74; 0.75 only on Linux, and 0.76 is out | Building the 3D link |
 | PAN-49 | The 3D link says what happened: a first **Export** never says that views are as before; a device moved only in 3D is not listed as moved on both sides at the first **Update from 3D**; a group's row in **Devices** shows the location its parts were given | Each says something else, though what is stored is right | Trying the 3D link |
 
 ## Release 0.5.0: library files and symbols
