@@ -44,7 +44,7 @@
     "title_blocks.uses.standard": "The standard gives it to its pages."
   },
   "fr": {
-    "settings.blank.space": "Une espace",
+    "settings.blank.space": "Un espace",
     "settings.frames.block_full": "Sur toute la largeur",
     "settings.frames.border_line": "Trait de la bordure",
     "settings.frames.change_draws_them_again": "Un changement ici s'y voit aussitôt, en une étape à annuler.",
@@ -52,40 +52,40 @@
     "settings.frames.frame_and_sheet": "Cadre et feuille",
     "settings.frames.frame_of_size": "Cadre {size}",
     "settings.frames.inner_lines": "Traits intérieurs",
-    "settings.frames.is_the_projects": "Les pages sans cadre à elles ont celui-ci.",
+    "settings.frames.is_the_projects": "Les folios sans cadre à eux ont celui-ci.",
     "settings.frames.layout_of": "{name} : papier, grille et traits",
     "settings.frames.new_from_this": "Nouveau à partir de celui-ci",
-    "settings.frames.not_used": "Aucune page ne l'utilise.",
+    "settings.frames.not_used": "Aucun folio ne l'utilise.",
     "settings.frames.own_sheet": "La sienne",
     "settings.frames.picture_of": "Image de {name}",
     "settings.frames.ready_made": "Fourni",
     "settings.frames.sheet_reaches": {
-      "one": "La feuille du projet : {n} page la suit, et les nouvelles pages.",
-      "other": "La feuille du projet : {n} pages la suivent, et les nouvelles pages."
+      "one": "La feuille du projet : {n} folio la suit, et les nouveaux folios.",
+      "other": "La feuille du projet : {n} folios la suivent, et les nouveaux folios."
     },
     "settings.frames.the_projects_named": "Celui du projet : {name}",
     "settings.frames.use_leaves": {
-      "one": "{n} page a son propre cadre ou celui de son type et ne change pas.",
-      "other": "{n} pages ont leur propre cadre ou celui de leur type et ne changent pas."
+      "one": "{n} folio a son propre cadre ou celui de son type et ne change pas.",
+      "other": "{n} folios ont leur propre cadre ou celui de leur type et ne changent pas."
     },
     "settings.frames.use_reaches": {
-      "one": "Pris pour le projet, {n} page passe à ce cadre, et les nouvelles pages l'ont. Une annulation le reprend.",
-      "other": "Pris pour le projet, {n} pages passent à ce cadre, et les nouvelles pages l'ont. Une annulation le reprend."
+      "one": "Pris pour le projet, {n} folio passe à ce cadre, et les nouveaux folios l'ont. Une annulation le reprend.",
+      "other": "Pris pour le projet, {n} folios passent à ce cadre, et les nouveaux folios l'ont. Une annulation le reprend."
     },
-    "settings.frames.what": "Le cadre autour de chaque page : son papier, ses colonnes et lignes, ses marges, sa bordure, ses traits et son cartouche. Cliquez sur un cadre pour le voir et le modifier.",
-    "settings.frames.which_pages": "Quelles pages ont quel cadre",
-    "settings.frames.which_pages_what": "Chaque type de page a le cadre du projet, ou le sien.",
+    "settings.frames.what": "Le cadre autour de chaque folio : son papier, ses colonnes et lignes, ses marges, sa bordure, ses traits et son cartouche. Cliquez sur un cadre pour le voir et le modifier.",
+    "settings.frames.which_pages": "Quels folios ont quel cadre",
+    "settings.frames.which_pages_what": "Chaque type de folio a le cadre du projet, ou le sien.",
     "settings.pages.own_sheet": "Sa propre feuille : {sheet}",
     "settings.pages.own_sheet_unused": "Sa propre feuille, {sheet}, ne sert pas : le cadre en a une",
     "settings.pages.title_block_of": "Cartouche de {name}",
     "settings.pages.where_made": "Les cadres sont dans l'onglet Cadres ; les cartouches se font dans Bibliothèque ▸ Cartouches.",
     "settings.restore.all_tabs": "{page}, dans tous ses onglets",
-    "settings.restore.hover_tabs": "Retire ce que ce projet règle dans tous les onglets de cette page ; les valeurs du standard s'affichent alors. Les changements sont annoncés d'abord.",
+    "settings.restore.hover_tabs": "Retire ce que ce projet règle dans tous les onglets de cette page ; les valeurs de la norme s'affichent alors. Les changements sont annoncés d'abord.",
     "settings.sheets.as_the_title_block": "Comme dans le cartouche",
     "settings.sheets.contact_tables": "Tableaux des contacts",
-    "settings.sheets.revisions_page_columns_hint": "Les colonnes propres à la page des révisions, écrites comme celles du cartouche. Vide, la page a les colonnes du cartouche.",
-    "title_blocks.uses.project": "Le projet le donne à ses pages.",
-    "title_blocks.uses.standard": "Le standard le donne à ses pages."
+    "settings.sheets.revisions_page_columns_hint": "Les colonnes propres au folio des révisions, écrites comme celles du cartouche. Vide, le folio a les colonnes du cartouche.",
+    "title_blocks.uses.project": "Le projet le donne à ses folios.",
+    "title_blocks.uses.standard": "La norme le donne à ses folios."
   },
   "de": {
     "settings.blank.space": "Ein Leerzeichen",
@@ -118,17 +118,17 @@
     },
     "settings.frames.what": "Der Rahmen um jede Seite: Papier, Spalten und Zeilen, Ränder, Randlinie, Linienstärken und Schriftfeld. Ein Klick auf einen Rahmen zeigt ihn und was sich ändern lässt.",
     "settings.frames.which_pages": "Welche Seiten welchen Rahmen haben",
-    "settings.frames.which_pages_what": "Jede Seitenart hat den Rahmen des Projekts oder einen eigenen.",
+    "settings.frames.which_pages_what": "Jeder Seitentyp hat den Rahmen des Projekts oder einen eigenen.",
     "settings.pages.own_sheet": "Eigenes Blatt: {sheet}",
     "settings.pages.own_sheet_unused": "Eigenes Blatt, {sheet}, nicht verwendet: Der Rahmen hat eines",
     "settings.pages.title_block_of": "Schriftfeld von {name}",
     "settings.pages.where_made": "Rahmen stehen im Register Rahmen; Schriftfelder entstehen unter Bibliothek ▸ Schriftfelder.",
     "settings.restore.all_tabs": "{page}, in allen Registern",
-    "settings.restore.hover_tabs": "Entfernt, was dieses Projekt in allen Registern dieser Seite einstellt; dann gelten die Werte des Standards. Vorher wird gesagt, was sich ändert.",
+    "settings.restore.hover_tabs": "Entfernt, was dieses Projekt in allen Registern dieser Seite einstellt; dann gelten die Werte der Norm. Vorher wird gesagt, was sich ändert.",
     "settings.sheets.as_the_title_block": "Wie im Schriftfeld",
     "settings.sheets.contact_tables": "Kontakttabellen",
     "settings.sheets.revisions_page_columns_hint": "Die eigenen Spalten der Revisionsseite, geschrieben wie die des Schriftfelds. Leer hat die Seite die Spalten des Schriftfelds.",
     "title_blocks.uses.project": "Das Projekt gibt es seinen Seiten.",
-    "title_blocks.uses.standard": "Der Standard gibt es seinen Seiten."
+    "title_blocks.uses.standard": "Die Norm gibt es ihren Seiten."
   }
 }

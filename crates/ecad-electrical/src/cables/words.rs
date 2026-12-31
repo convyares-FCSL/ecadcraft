@@ -7,8 +7,7 @@ use ecad_model::geometry::colour::ConductorColour;
 use ecad_model::objects::wire::Colours;
 use ecad_model::{Document, PageId, Pt, WireId};
 
-/// Longest core label accepted (Unicode scalar values, after trimming).
-pub const MAX_CORE_CHARS: usize = 32;
+pub use crate::cables::cores::MAX_CORE_CHARS;
 
 /// `text` as drawn: control characters become `?`, and text longer than `max` characters is cut
 /// to `max - 1` characters and `…`. The stored value is never changed.

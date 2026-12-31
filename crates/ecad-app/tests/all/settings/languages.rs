@@ -1204,3 +1204,53 @@ fn the_settings_pages_fit_their_words_in_every_language() {
         assert!(problems.is_empty(), "{language}: {problems:#?}");
     }
 }
+
+/// A key cap says what the keyboard of the language says: the search box's Ctrl is Strg in German.
+#[test]
+fn the_key_caps_are_in_the_language_shown() {
+    let mut h = harness_with(None);
+    for (language, want, other) in [("en", "Ctrl", "Strg"), ("fr", "Ctrl", "Strg"), ("de", "Strg", "Ctrl")] {
+        h.state_mut().language_command(&format!("ui.language {language}"));
+        h.run_steps(4);
+        let caps = |word: &str| h.output().shapes.iter().filter(|c| matches!(&c.shape, egui::Shape::Text(t) if t.galley.text() == word)).count();
+        assert!(caps(want) > 0 && caps(other) == 0, "{language}: {want} {}, {other} {}", caps(want), caps(other));
+    }
+    h.state_mut().language_command("ui.language en");
+}
+
+/// Draw with a device picked, Settings ▸ Text and tags and the setup of the purchase list, for a person to look for cut or
+/// overlapping words (written only when `ECAD_TESTER_SHOTS` names a folder).
+#[test]
+fn pictures_of_three_screens_in_french_and_german() {
+    if crate::common::shots().is_none() {
+        return;
+    }
+    let tmp = tempfile::tempdir().unwrap();
+    let path = crate::checks::ui::demo_file(tmp.path());
+    for language in ["fr", "de"] {
+        let deltas = crate::canvas::mouse::Deltas::default();
+        let mut h = harness_with(Some(deltas.clone()));
+        h.set_size(egui::vec2(1920.0, 1080.0));
+        h.state_mut().close_project();
+        h.run_steps(2);
+        h.state_mut().open_project(&path).unwrap();
+        h.state_mut().theme_command("ui.theme dark");
+        h.state_mut().language_command(&format!("ui.language {language}"));
+        h.run_steps(3);
+        let k = crate::canvas::mouse::doc(&mut h).components_tagged("-K01")[0];
+        crate::inspector::device_sections_on_the_demo::in_draw(&mut h, k);
+        crate::common::save_shot(&h, &deltas, &format!("{language}-draw.png"));
+        h.state_mut().show_list(ListsView::PurchaseList);
+        h.run_steps(6);
+        crate::common::click_key(&mut h, ecad_app::reports::panel::SETUP);
+        h.run_steps(6);
+        crate::common::save_shot(&h, &deltas, &format!("{language}-report-setup.png"));
+        h.state_mut().open_settings(Section::Text);
+        h.run_steps(6);
+        crate::common::save_shot(&h, &deltas, &format!("{language}-settings-text.png"));
+        for key in ["plc.ai.channels", "power.warn_level"] {
+            crate::common::open_setting(&mut h, key);
+            crate::common::save_shot(&h, &deltas, &format!("{language}-{key}.png"));
+        }
+    }
+}

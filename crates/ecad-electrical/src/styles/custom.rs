@@ -16,21 +16,7 @@ use ecad_model::{CableId, Document, IdAllocator, ObjectRef, Op, StyleCatalogue, 
 
 use crate::cables::Side;
 
-/// The word that picks it where a type's name is typed (any case).
-pub const WORD: &str = "custom";
-
-/// Whether `text` picks **Custom**.
-pub fn is_word(text: &str) -> bool {
-    text.trim().eq_ignore_ascii_case(WORD)
-}
-
-/// The catalogues whose lists offer **Custom**.
-static CATALOGUES: [&Catalogue; 3] = [&super::cable::CATALOGUE, &super::wire::CATALOGUE, &super::gland::CATALOGUE];
-
-/// Whether the lists of `cat` offer **Custom**.
-pub fn offered(cat: &Catalogue) -> bool {
-    CATALOGUES.iter().any(|c| c.catalogue == cat.catalogue)
-}
+pub use crate::styles::custom_word::{WORD, is_word, offered};
 
 /// What takes a type from a list that offers **Custom**.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -101,7 +87,7 @@ pub(crate) fn uses(doc: &Document, cat: &Catalogue, id: &StyleRef) -> usize {
 /// The ops deleting the custom records nothing uses any more, on the document after an edit's ops.
 pub fn follow(doc: &Document) -> Vec<Op> {
     let mut out = Vec::new();
-    for cat in CATALOGUES {
+    for cat in super::custom_word::CATALOGUES {
         let Some(records) = ecad_model::objects::styles::layer_of(doc, StyleLayer::Project).and_then(|l| l.get(&cat.catalogue)) else { continue };
         for (id, r) in records.iter().filter(|(_, r)| r.kind == RecordKind::Custom) {
             if super::explicit_users(doc, cat, id).is_empty() {

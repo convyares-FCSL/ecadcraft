@@ -17,13 +17,13 @@ const GROUP: &str = "Tag prefixes";
 /// A standard (reserved) and the project may override a prefix.
 const SP: &[Level] = &[Level::Standard, Level::Project];
 
-/// A prefix as Tag Settings accepts it ([`crate::devices::valid_prefix`]): 1 to
-/// [`crate::devices::MAX_PREFIX_LETTERS`] letters, with or without a leading `-`.
+/// A prefix as Tag Settings accepts it ([`crate::devices::prefixes::valid_prefix`]): 1 to
+/// [`crate::devices::prefixes::MAX_PREFIX_LETTERS`] letters, with or without a leading `-`.
 fn prefix_ok(t: &str) -> bool {
-    crate::devices::valid_prefix(t).is_some()
+    crate::devices::prefixes::valid_prefix(t).is_some()
 }
 
-const PREFIX: Kind = Kind::Parsed { max_chars: crate::devices::MAX_PREFIX_LETTERS + 1, parse: prefix_ok };
+const PREFIX: Kind = Kind::Parsed { max_chars: crate::devices::prefixes::MAX_PREFIX_LETTERS + 1, parse: prefix_ok };
 
 /// One prefix entry per symbol key: `NAME = "key", "built-in prefix", "symbol name";`. Each entry
 /// reads its project level from `settings.tag_prefixes`, under its starter's identity.
@@ -40,7 +40,7 @@ macro_rules! prefixes {
                 levels: SP,
                 project: ProjectSource::Settings({
                     fn read(s: &ProjectSettings) -> Option<Value<'_>> {
-                        crate::devices::starter_prefix(s, $key).map(|p| Value::Text(p.as_str()))
+                        crate::devices::prefixes::starter_prefix(s, $key).map(|p| Value::Text(p.as_str()))
                     }
                     read
                 }),
@@ -233,7 +233,7 @@ impl Field {
     /// Most characters of a value.
     pub fn max_chars(self) -> usize {
         match self {
-            Field::Prefix => crate::devices::MAX_PREFIX_LETTERS + 1,
+            Field::Prefix => crate::devices::prefixes::MAX_PREFIX_LETTERS + 1,
             Field::Description => 200,
             Field::Rating => 40,
             Field::Join => 6,
@@ -251,7 +251,7 @@ impl Field {
         let plain = !v.is_empty() && v.chars().count() <= self.max_chars() && !v.chars().any(char::is_control);
         plain
             && match self {
-                Field::Prefix => crate::devices::valid_prefix(v).is_some(),
+                Field::Prefix => crate::devices::prefixes::valid_prefix(v).is_some(),
                 Field::Join => v.eq_ignore_ascii_case("device") || v.eq_ignore_ascii_case("part"),
                 Field::Description | Field::Rating => true,
             }
@@ -336,7 +336,7 @@ pub fn project_value(doc: &Document, symbol: &str, field: Field) -> Option<Strin
 pub fn definition_value(d: &ecad_model::Definition, field: Field) -> Option<String> {
     match field {
         Field::Join => Some(crate::symbols::project::join_of(d).word().to_string()),
-        Field::Prefix => d.defaults.prefix.as_ref().map(|t| t.as_str()).and_then(crate::devices::valid_prefix),
+        Field::Prefix => d.defaults.prefix.as_ref().map(|t| t.as_str()).and_then(crate::devices::prefixes::valid_prefix),
         Field::Description => d.defaults.description.as_ref().map(|t| t.as_str()).filter(|v| field.accepts(v)).map(|v| v.trim().to_string()),
         Field::Rating => d.defaults.rating.as_ref().map(|t| t.as_str()).filter(|v| field.accepts(v)).map(|v| v.trim().to_string()),
     }
@@ -357,7 +357,7 @@ pub fn own_value(doc: &Document, symbol: &str, field: Field) -> Option<(String, 
     }
     let v = crate::symbols::project::project_by_key(doc, symbol)?;
     let own = match field {
-        Field::Prefix => v.def.defaults.prefix.as_ref().map(|t| t.as_str()).and_then(ok).and_then(|p| crate::devices::valid_prefix(&p)),
+        Field::Prefix => v.def.defaults.prefix.as_ref().map(|t| t.as_str()).and_then(ok).and_then(|p| crate::devices::prefixes::valid_prefix(&p)),
         Field::Join => Some(crate::symbols::project::join_of(v.def).word().to_string()),
         Field::Description => v.def.defaults.description.as_ref().map(|t| t.as_str()).and_then(ok),
         Field::Rating => v.def.defaults.rating.as_ref().map(|t| t.as_str()).and_then(ok),
@@ -379,7 +379,7 @@ pub fn prefix(doc: &Document, key: crate::symbols::StarterKey) -> String {
         return resolve_for(doc, ecad_model::Word::word(key), Field::Prefix).map(|(p, _)| p).unwrap_or_default();
     };
     let resolved = ecad_model::registry::resolve(doc, entry, Scope::project()).text();
-    crate::devices::valid_prefix(&resolved).unwrap_or_else(|| builtin_prefix(entry).to_string())
+    crate::devices::prefixes::valid_prefix(&resolved).unwrap_or_else(|| builtin_prefix(entry).to_string())
 }
 
 /// The built-in prefix of an entry of this file (empty for any other entry).

@@ -17,21 +17,21 @@
     "plc.menu.node_on_no_page": "Neither the node nor a slot of it is on a page yet."
   },
   "fr": {
-    "shell.ribbon.import_variables_does": "Les variables API de son CPU, depuis une table de variables du projet API",
-    "shell.ribbon.export_variables_does": "Les variables API de son CPU, en table de variables pour le projet API",
+    "shell.ribbon.import_variables_does": "Les variables automate de son CPU, depuis une table de variables du projet d'automate",
+    "shell.ribbon.export_variables_does": "Les variables automate de son CPU, en table de variables pour le projet d'automate",
     "shell.ribbon.import_io_does": "Une liste des E/S, depuis Excel ou CSV",
     "shell.ribbon.export_io_does": "Les voies affichées, en CSV ou Excel",
     "plc.add_slots.title": "Ajouter des emplacements au projet",
     "plc.add_slots.this": "Cet emplacement",
     "plc.add_slots.picked": "Les sélectionnés",
-    "plc.add_slots.missing": "Ceux sans page",
+    "plc.add_slots.missing": "Ceux sans folio",
     "plc.add_slots.all": "Tous ceux du nœud",
     "plc.add_slots.n_slots": { "one": "{n} emplacement", "other": "{n} emplacements" },
     "plc.add_slots.n_with_nothing_left": { "one": "{slots}, dont {n} n'a plus rien à dessiner", "other": "{slots}, dont {n} n'ont plus rien à dessiner" },
     "plc.add_slots.none_there": "Il n'y a plus rien à dessiner ici.",
     "plc.add_slots.nothing_left": "Aucun emplacement de ce nœud n'a encore quelque chose à dessiner.",
-    "plc.add_slots.then": "La première page créée s'affiche ensuite.",
-    "plc.menu.node_on_no_page": "Ni le nœud ni un de ses emplacements n'est encore sur une page."
+    "plc.add_slots.then": "Le premier folio créé s'affiche ensuite.",
+    "plc.menu.node_on_no_page": "Ni le nœud ni un de ses emplacements n'est encore sur un folio."
   },
   "de": {
     "shell.ribbon.import_variables_does": "Die SPS-Variablen seiner CPU, aus einer Variablentabelle des SPS-Projekts",

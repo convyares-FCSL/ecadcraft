@@ -12,7 +12,7 @@ own word. Don't reuse one id for both.
 | English | Meaning | French | German | Not to confuse with |
 | --- | --- | --- | --- | --- |
 | slot | a text slot in a symbol | emplacement de texte | Feld | a PLC slot |
-| slot | a PLC slot in a node | emplacement de carte | Steckplatz | a text slot |
+| slot | a PLC slot in a node | emplacement de carte | Steckplatz | a text slot; a location (localisation) |
 | panel | a part of the window | panneau | Bereich | the cabinet |
 | panel / enclosure | the cabinet or box the devices are built into | armoire (coffret for a small wall box) | Gehäuse (Schaltschrank for a floor-standing cabinet) | a part of the window; never "enveloppe" |
 | panel | the cabinet that holds the devices | armoire | Schaltschrank | a part of the window |
@@ -44,7 +44,7 @@ their own id.
 | English | French | German | Notes |
 | --- | --- | --- | --- |
 | project | projet | Projekt | |
-| page | page | Seite | a drawing page, not a sheet of paper |
+| page | folio | Seite | a drawing page, not a sheet of paper. French keeps "page" for the cover (page de garde), for a page of a list and for the keys |
 | sheet (paper) | feuille | Blatt | the paper size and frame |
 | frame / title block | cadre / cartouche | Rahmen / Schriftfeld | |
 | column / row (of the frame) | colonne / ligne | Spalte / Zeile | |
@@ -58,6 +58,9 @@ their own id.
 | bridge (of real wire) | pont | Brücke | a wire, not a jumper bar |
 | end stop / end plate / partition / marker | butée / flasque / cloison / repère de borne | Endhalter / Abschlussdeckel / Trennplatte / Markierer | |
 | connector / plug / socket | connecteur / fiche / embase | Steckverbinder / Stecker / Buchse | |
+| device with devices of its own: a sub-part | sous-élément | Teilkomponente | not "Unterteil", the base of a fuse |
+| protective device | dispositif de protection | Schutzeinrichtung | |
+| clamp (of a terminal) | raccordement | Klemmstelle | not "serrage", which is tightening |
 | bulkhead | traversée de paroi | Wanddurchführung | |
 | wire | fil | Draht | what is drawn and routed |
 | conductor | conducteur | Leiter | the electrical path a wire carries |
@@ -76,7 +79,7 @@ their own id.
 | spare / used | réserve / utilisé | Reserve / belegt | |
 | fixed (tag, number) | figé | fest | |
 | provisional | provisoire | vorläufig | |
-| function (`=`) / location (`+`) | fonction / emplacement | Funktion / Einbauort | |
+| function (`=`) / location (`+`) | fonction / localisation | Funktion / Einbauort | never "emplacement", which is a PLC slot |
 | report | rapport | Bericht | |
 | BOM | nomenclature | Stückliste | keep "BOM" where it names a file type |
 | wire report / cable report | liste des fils / liste des câbles | Drahtliste / Kabelliste | |
@@ -122,7 +125,7 @@ not read as an adjective.
 
 ## Kept as written
 
-`{placeholders}`, device tags and references, `Ctrl`/`Shift`/`Alt` shortcuts (not `Strg`), units, file names
+`{placeholders}`, device tags and references, `Ctrl`/`Shift`/`Alt` shortcuts (German writes `Strg` for `Ctrl`; the Enter key is `Entrée` in French), units, file names
 and types (`PDF`, `CSV`, `DXF`, `JSON`), PLC types (`DI`, `DQ`, `AI`, `AO`), command words and the options
 in a tool prompt's square brackets, ids with dots, product names. A trailing `…` and edge spaces stay.
 

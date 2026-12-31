@@ -32,6 +32,7 @@ pub mod jumper_bars;
 pub mod numbering;
 pub mod pages;
 pub mod parts;
+pub mod positions;
 pub mod rule;
 pub mod strip_model;
 pub mod terminal_blocks;
@@ -44,8 +45,7 @@ use crate::CmdError;
 use crate::cables::cores::*;
 use strip_model::{BlockRow, StripData};
 
-/// Most positions a strip offers.
-pub(crate) const MAX_POSITIONS: u32 = 999;
+pub(crate) use crate::terminal_strips::terminal_blocks::MAX_POSITIONS;
 
 // ---------------------------------------------------------------- strips and terminals
 

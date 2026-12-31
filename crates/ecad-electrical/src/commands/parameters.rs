@@ -6,7 +6,6 @@ use serde_json::{Map, Value};
 
 use crate::CmdError;
 use crate::commands::input::{FIELD, resolve, schema};
-use crate::commands::names::Named;
 
 /// The refusal of parameters that are not an object (strict input: parse or fail).
 pub const NOT_AN_OBJECT: &str = "The parameters must be an object: {name: value, …}.";
@@ -321,6 +320,34 @@ fn shape(root: &Value, s: &Value, open: bool) -> String {
 /// `doc` on one line: runs of white space as one space, rustdoc links as plain code.
 fn flat(doc: &str) -> String {
     doc.split_whitespace().collect::<Vec<_>>().join(" ").replace("[`", "`").replace("`]", "`")
+}
+
+/// What an ID parameter may be named by.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Named {
+    Device,
+    DeviceOrHalf,
+    Point,
+    Image,
+    Attachment,
+    Cable,
+    Wire,
+}
+
+impl Named {
+    /// What schema `s` is the ID of, when that has a printed name.
+    pub(crate) fn of(s: &Value) -> Option<Named> {
+        match s[ecad_model::naming::id::OBJECT].as_str()? {
+            "DeviceId" => Some(Named::Device),
+            "DeviceOrHalf" => Some(Named::DeviceOrHalf),
+            "ConnectionPointId" => Some(Named::Point),
+            "ImageId" => Some(Named::Image),
+            "AttachmentId" => Some(Named::Attachment),
+            "CableId" => Some(Named::Cable),
+            "WireId" => Some(Named::Wire),
+            _ => None,
+        }
+    }
 }
 
 #[cfg(test)]

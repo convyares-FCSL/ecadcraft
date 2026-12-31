@@ -48,8 +48,10 @@ The built-in heights match printed A3 drawings: judge a size on paper, not on th
 | Free text | 2 mm | regular |
 | PLC channel text, PLC address | 1.5 mm | regular |
 
-**The font** is **Barlow Semi Condensed** unless the project names another. Texts are in its SemiBold face where it has one, on screen and in print,
-and bold ones in its Bold face. **Text weight** in [Publish](publish.md) can print in the regular face.
+**The font** is **Barlow Semi Condensed** unless the project names another; it comes with ECAD. Texts are in its SemiBold face, so that small ones stay
+readable, and those with **Bold** ticked in its Bold face, which is a little heavier and one or two percent wider: on screen, in print, in a PDF and in
+a DXF. Another font is used the same way where it has those faces. **Text weight** in [Publish](publish.md) can print the SemiBold texts in the
+Regular face; bold ones stay bold.
 
 - **A font this computer does not have** is drawn in ECAD's own line font. The project keeps the name of its font.
 - **A sign the font lacks** is written another way: an arrow as `>`, `cos φ` as `cos phi`. Text you typed on a page is left as you wrote it.

@@ -12,11 +12,13 @@
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
+use ecad_model::ChannelRole;
 use ecad_model::objects::plc::{AnalogSensor, ChannelKind, Signal};
-use ecad_model::{ChannelRole, DeviceId, Document};
 use serde::Deserialize;
 
 use crate::symbols::StarterKey;
+
+pub use crate::plc::channels::wiring_of;
 
 /// The grid of every slot, mm: from one terminal to the next, a channel's, a common or a supply. It is a whole number of
 /// snap steps, so the wires of every slot line up.
@@ -196,11 +198,6 @@ pub fn read(text: &str) -> Result<SlotPoints, SlotDataError> {
 pub fn table() -> &'static SlotPoints {
     static TABLE: OnceLock<SlotPoints> = OnceLock::new();
     TABLE.get_or_init(|| read(DATA_TEXT).unwrap_or_default())
-}
-
-/// How channel `i` of slot `c` is wired; `None` for one with no signal or a signal no cell draws.
-pub fn wiring_of(doc: &Document, c: DeviceId, i: u32) -> Option<Wiring> {
-    crate::plc::edit::slot_of(doc, c)?.signal_of(i).and_then(Wiring::of)
 }
 
 /// The wiring cell `key` declares; `None` for a symbol that is not a cell.

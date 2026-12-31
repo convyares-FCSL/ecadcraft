@@ -104,7 +104,7 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
     let mut todo: Option<(String, Result<PowergroupParams, AppError>)> = None;
     ui.scope(|ui| {
         egui::Grid::new("ecad.power_groups").num_columns(4).spacing([space::M, space::S]).show(ui, |ui| {
-            for heading in [tr!("reports.panel.group"), tr!("heat.group_on"), tr!("shell.ribbon.loads"), ""] {
+            for heading in [tr!("cables.cores.group"), tr!("heat.group_on"), tr!("shell.ribbon.loads"), ""] {
                 ui.label(small(heading, s.text_2));
             }
             ui.end_row();
@@ -118,7 +118,7 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
                         .inner;
                     r.lost_focus()
                 };
-                let mut left = entry(ui, &mut e.0, tr!("reports.panel.group"), hint, NAME, NAME_W);
+                let mut left = entry(ui, &mut e.0, tr!("cables.cores.group"), hint, NAME, NAME_W);
                 left |= entry(ui, &mut e.1, tr!("heat.group_on"), tr!("heat.on_how"), ON, ON_W);
                 // Escape left the entry: its text is as stored again.
                 if left && ecad_widgets::keys::take_escape(ui.ctx()) {

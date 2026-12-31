@@ -21,7 +21,6 @@ use ecad_model::objects::signal_range::SignalRange;
 use ecad_model::objects::slot_terminals::TerminalRole;
 use ecad_model::{DeviceId, Document, PageId, Pt};
 use std::borrow::Cow;
-use std::collections::BTreeMap;
 
 use crate::checks::shown::Place;
 use crate::checks::{About, Fill, Sentence, marks};
@@ -173,83 +172,7 @@ pub enum Field {
     NotUsed,
 }
 
-impl crate::plc::commands::channel::PlcchannelParams {
-    /// Take `value`, typed in the part `field` of a range: that part, or the whole range where it writes the ends of one
-    /// (`0..10 bar`).
-    pub fn give_range(&mut self, field: Field, value: &str) {
-        use crate::commands::input::TextOrNumber;
-        let v = value.trim();
-        let given = (!v.is_empty()).then(|| v.to_string());
-        match field {
-            _ if SignalRange::has_ends(v) => self.range = Some(given),
-            Field::Min => self.min = Some(given.map(TextOrNumber::Text)),
-            Field::Max => self.max = Some(given.map(TextOrNumber::Text)),
-            _ => self.unit = Some(given),
-        }
-    }
-}
-
 impl Row {
-    /// The `plcchannel` line an edit of `field` to `value` writes, or `None`
-    /// when the edit changes nothing or is refused: an input has no safe state, the placeholder of
-    /// a free channel is not a PLC variable, the own safe state typed again changes nothing, and pins that
-    /// are not `role:pin` pairs (see [`crate::fields::pin_pairs`]).
-    #[must_use]
-    pub fn edit_line(&self, field: Field, value: &str) -> Option<String> {
-        use crate::commands::input::TextOrNumber;
-        use crate::plc::commands::channel::{Plcchannel, PlcchannelParams};
-        let v = value.trim();
-        let text = |v: &str| Some((!v.is_empty()).then(|| v.to_string()));
-        let mut p =
-            PlcchannelParams { slot: self.slot.hex(), channel: Some(TextOrNumber::Number(self.channel.into())), ..PlcchannelParams::default() };
-        match field {
-            Field::Text => p.text = text(v),
-            Field::Variable if self.plc_variable.is_none() && (v == FREE || v.is_empty()) => return None,
-            Field::Variable => p.plc_variable = text(v),
-            Field::Safe => {
-                self.safe_default.as_ref()?;
-                if self.safe.as_deref().is_some_and(|s| crate::plc::signals::safe_words(s) == v) {
-                    return None;
-                }
-                p.safe = text(v);
-            }
-            Field::Address => {
-                // The `*` that marks a typed address is not part of it.
-                p.address = text(v.strip_suffix('*').unwrap_or(v).trim());
-            }
-            Field::Kind => p.kind = text(v),
-            Field::Signal if self.signal.as_ref().is_some_and(|s| s.label() == v || s.text() == v) => return None,
-            Field::Signal => p.signal = text(v),
-            Field::Min | Field::Max | Field::Unit => {
-                if self.shown(field) == v {
-                    return None;
-                }
-                p.give_range(field, v);
-            }
-            Field::Safety => p.safety = text(v),
-            Field::NotUsed => p.not_used = Some(ecad_model::naming::words::flag(v)?),
-            Field::Pins => {
-                let mut pins = BTreeMap::new();
-                match self.pins.as_slice() {
-                    [(role, _)] => {
-                        pins.insert(ecad_model::Word::word(*role).to_string(), v.to_string());
-                    }
-                    many => {
-                        let roles: Vec<ecad_model::ChannelRole> = many.iter().map(|(r, _)| *r).collect();
-                        for (role, pin) in crate::fields::pin_pairs(v, &roles).ok()? {
-                            pins.insert(role, pin);
-                        }
-                    }
-                }
-                if pins.is_empty() {
-                    return None;
-                }
-                p.pins = Some(Some(pins));
-            }
-        }
-        crate::commands::request::line::<Plcchannel>(&p).ok()
-    }
-
     /// Whether its channel can have a range.
     pub fn has_range(&self) -> bool {
         self.signal.as_ref().is_some_and(|s| s.kind().has_range())

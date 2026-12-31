@@ -181,7 +181,7 @@ pub static BUILDER_FAMILY: Entry = Entry {
     label: "Connector: type first offered",
     group: GROUP,
 
-    kind: Kind::Parsed { max_chars: 48, parse: crate::connectors::saved::storable },
+    kind: Kind::Parsed { max_chars: 48, parse: crate::connectors::catalogue::storable },
     slot: Slot::new(&crate::defaults::data::DATA),
     levels: SP,
     project: ProjectSource::Property,

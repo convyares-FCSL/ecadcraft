@@ -27,13 +27,13 @@
     "settings.wire_types.ferrule_takes": "L'embout admet",
     "pages.new_page.shows": "Montre",
     "pages.new_page.whole_unless": "Sans coche : l'armoire entière.",
-    "pages.new_page.rails_hint": "La page montre tout, du premier rail coché au dernier.",
-    "pages.new_page.one_side": "Une page montre des rails d'un seul côté.",
+    "pages.new_page.rails_hint": "Le folio montre tout, du premier rail coché au dernier.",
+    "pages.new_page.one_side": "Un folio montre des rails d'un seul côté.",
     "pages.new_page.area": "Une zone de la platine",
     "pages.new_page.area_from": "De (horizontal, vertical)",
     "pages.new_page.area_to": "À (horizontal, vertical)",
     "pages.new_page.area_no_size": "Une zone a quatre longueurs, par exemple 120.",
-    "pages.new_page.part_has_its_page": "La page {number} le montre déjà."
+    "pages.new_page.part_has_its_page": "Le folio {number} le montre déjà."
   },
   "de": {
     "reports.headers.from_device": "Betriebsmittel von",
@@ -44,7 +44,7 @@
     "inspector.device.interlocked": "Mechanische Verriegelung",
     "settings.wire_types.ferrule_takes": "Aderendhülse für",
     "pages.new_page.shows": "Zeigt",
-    "pages.new_page.whole_unless": "Ohne Häkchen: der ganze Schrank.",
+    "pages.new_page.whole_unless": "Ohne Häkchen: das ganze Gehäuse.",
     "pages.new_page.rails_hint": "Die Seite zeigt alles von der ersten angehakten Schiene bis zur letzten.",
     "pages.new_page.one_side": "Eine Seite zeigt Schienen einer Seite.",
     "pages.new_page.area": "Ein Bereich der Montageplatte",
