@@ -97,6 +97,8 @@ impl Sort {
                 | What::Mixed { .. }
                 | What::InputUnclear { .. }
                 | What::ChannelsJoined
+                | What::WrongPulse { .. }
+                | What::InFault { .. }
                 | What::ChannelStayed { .. }
                 | What::FeedbackOpen
                 | What::OutputSwapped
@@ -456,7 +458,7 @@ impl App {
         if let Some(lags) = lags {
             return Tile { figure, ..tile(word, tone, &lags, tr!("simulation.tile.lags_how")) };
         }
-        let more = if paused.is_some() { tr!("simulation.tile.how_paused") } else { tr!("simulation.tile.how_more") };
+        let more = if paused.is_some() { tr!("simulation.tile.how_paused") } else { tr!("simulation.tip.more") };
         Tile { figure, ..tile(word, tone, how, more) }
     }
 
