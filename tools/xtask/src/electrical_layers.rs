@@ -133,6 +133,7 @@ const PLACES: &[(Layer, &[&str])] = &[
             "lists",
             "locations/commands",
             "merge.rs",
+            "template.rs",
             "numbering",
             "pages/commands",
             "panel/commands",
