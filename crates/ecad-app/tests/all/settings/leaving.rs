@@ -1,4 +1,4 @@
-//! The project's own fields in Settings are written when they are left (docs/user/projects.md, "Settings"), each as one step
+//! The project's own fields in Settings are written when they are left (docs/user/projects.md, "Change a setting"), each as one step
 //! to undo. On the demo project.
 
 use crate::checks::ui::demo_file;

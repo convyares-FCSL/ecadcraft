@@ -1,4 +1,4 @@
-//! **Restore this page's defaults** on a page of Settings (docs/user/projects.md, "Project info and project settings"): it
+//! **Restore this page's defaults** on a page of Settings (docs/user/projects.md, "Change a setting"): it
 //! asks with what changes, takes the project's own values off in one step, and leaves what a person typed.
 
 use crate::common::{ById, H, Opts, click_key, doc, harness, head, ok, run};
