@@ -151,7 +151,11 @@ fn a_kind_and_the_printing_are_set_and_wires_terminals_and_locations_are_filled_
     h.state_mut().set_workspace(Workspace::Wiring);
     h.state_mut().shell.state.set_tab(Tab::Wires);
     h.run_steps(8);
-    h.query_all_by_label_contains("24V-02").next().expect("a wire of the demo").click();
+    let wires = &mut h.state_mut().dialogs.reports.as_mut().unwrap().wires;
+    let at = (0..wires.source.ids.len()).find(|k| wires.source.rows.text(*k, "Wire number") == "24V-02").expect("a wire of the demo");
+    wires.table.reveal(&[at]);
+    h.run_steps(8);
+    h.query_all_by_label_contains("24V-02").next().expect("its row").click();
     h.run_steps(8);
     type_into(&mut h, &entry, "Yard");
     assert_eq!(doc(&mut h).wires().values().filter(|w| w.user.get(&No::One).is_some_and(|v| v.as_str() == "Yard")).count(), 1);
