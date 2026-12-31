@@ -543,6 +543,64 @@ fn an_unchanged_design_exports_the_same_bytes_and_draws_nothing() {
     assert_eq!(c.stand.stored, kept, "the design is not written to");
 }
 
+/// Of plain boxes nothing is drawn, at the first export as at any other.
+#[test]
+fn a_first_export_never_says_that_views_are_as_before() {
+    let boxes = || Cabinet::of(with_devices(vec![plate_device(1, [100.0, 600.0], SIZE, 0, true), plate_device(2, [300.0, 300.0], SIZE, 0, false)]));
+    let mut c = boxes();
+    let first = c.export()["message"].as_str().unwrap().to_string();
+    assert!(!first.contains("before") && first.contains("a plain box, so no view had to be drawn"), "{first}");
+    let mut c = boxes();
+    c.model("-K1");
+    let first = c.export()["message"].as_str().unwrap().to_string();
+    assert!(!first.contains("before") && first.contains("drawn now"), "{first}");
+}
+
+/// Whoever assigned an empty component as rails meant to have rails, and a file without them would take ECADCraft's off.
+#[test]
+fn an_export_stops_at_a_rail_trunking_or_fitted_plate_with_no_body_and_names_it() {
+    let names = [RAILS, TRUNKING, "Gland plate 1"];
+    for empty in [&names[..1], &names[1..2], &names[2..], &names] {
+        let mut c = Cabinet::of(sealed(on_walls()));
+        for name in empty {
+            c.stand.delete_bodies(name);
+        }
+        let e = c.export_with(json!({})).unwrap_err().to_string();
+        assert!(empty.iter().all(|name| e.contains(&format!("`{name}`"))) && e.contains("no body in 3D"), "{e}");
+        assert!(names.iter().all(|name| empty.contains(name) || !e.contains(&format!("`{name}`"))), "{e}");
+        assert!(c.stand.disk.is_empty(), "nothing is written");
+        for name in empty {
+            c.stand.delete_component(name);
+        }
+        c.export();
+    }
+}
+
+#[test]
+fn a_cabinet_that_does_not_face_the_front_is_refused_with_how_to_turn_it() {
+    let refused = |c: &mut Cabinet| c.export_with(json!({})).unwrap_err().to_string();
+    let turns = [(1, "to the right", "90° clockwise"), (2, "to the back", "180°"), (3, "to the left", "90° anticlockwise")];
+    for (quarters, looks, how) in turns {
+        let mut c = cabinet();
+        c.stand.turn_all(quarters);
+        let e = refused(&mut c);
+        assert!(e.contains(&format!("the door looks {looks}")) && e.contains(how) && e.contains("Set as Front"), "{e}");
+        assert!(c.stand.disk.is_empty(), "nothing is written");
+        // Turned as it says, it is exported.
+        c.stand.turn_all(4 - quarters);
+        c.export();
+    }
+    let mut c = cabinet();
+    c.stand.turn(|[x, y, z]| [x, z, -y]);
+    assert!(refused(&mut c).contains("the door looks up"));
+    // With no door in 3D nobody can say which way it looks, so both reasons are named.
+    let mut c = cabinet();
+    c.stand.turn_all(1);
+    c.stand.delete_component("Door");
+    let e = refused(&mut c);
+    assert!(e.contains("assign the right part") && e.contains("turn the whole cabinet"), "{e}");
+}
+
 #[test]
 fn the_tags_in_3d_are_not_in_what_goes_to_ecad() {
     let mut c = cabinet();

@@ -105,6 +105,8 @@ pub(crate) struct Stand {
     pub(crate) no_boxes: bool,
     /// The components that count in no bill of materials.
     pub(crate) no_bill: BTreeSet<i64>,
+    /// A command that this SolidCraft answers in a way of its own, and how.
+    odd: Option<(String, Result<Value, Error>)>,
 }
 
 /// About how wide `cell` is in SolidCraft, in points: its font at 13 points, the circles and the hexagons from the fonts it takes them from.
@@ -290,6 +292,21 @@ impl Stand {
         self.shaped.push(name.into());
     }
 
+    /// Turn everything there is by `quarters` of a turn about the upright, anticlockwise seen from above.
+    pub(crate) fn turn_all(&mut self, quarters: usize) {
+        for _ in 0..quarters {
+            self.turn(|[x, y, z]| [-y, x, z]);
+        }
+    }
+
+    /// Put every point of every body where `to` says, square to the design.
+    pub(crate) fn turn(&mut self, to: fn([f64; 3]) -> [f64; 3]) {
+        for (lo, hi) in self.bodies.values_mut() {
+            let (a, b) = (to(*lo), to(*hi));
+            (*lo, *hi) = ([0, 1, 2].map(|k| a[k].min(b[k])), [0, 1, 2].map(|k| a[k].max(b[k])));
+        }
+    }
+
     pub(crate) fn delete_bodies(&mut self, name: &str) {
         let at = self.at(name);
         for b in std::mem::take(&mut self.components[at].bodies) {
@@ -342,6 +359,9 @@ fn corners_of(args: &Value) -> Corners {
 impl Host for Stand {
     fn run(&mut self, command: &str, args: &Value) -> Result<Value, Error> {
         self.calls.push((command.into(), args.clone()));
+        if let Some((_, reply)) = self.odd.as_ref().filter(|(odd, _)| odd == command) {
+            return reply.clone();
+        }
         Ok(match command {
             "component.create" => {
                 let id = self.add(args["parent"].as_i64().unwrap(), args["name"].as_str().unwrap());
@@ -1208,4 +1228,23 @@ fn what_a_joined_button_does_an_agent_has_apart() {
         assert!(e["host_ui"] == false && e["slots"].is_null() && e["description"].as_str().unwrap().starts_with("For agents"), "{name}");
     }
     assert!(entries.iter().any(|e| e["name"] == "import"));
+}
+
+/// SolidCraft refuses to install the plugin when it is older than the manifest says. One that no longer has a command, or answers it in another
+/// form, is told by that.
+#[test]
+fn a_solidcraft_whose_interface_is_another_is_said_in_words() {
+    let oldest = serde_json::from_str::<Value>(MANIFEST).unwrap()["min_host_version"].as_str().unwrap().to_string();
+    let unknown = Error::Command { command: "component.list".into(), reason: "unknown command `component.list`".into() };
+    for (command, reply) in [("component.list", Err(unknown)), ("component.list", Ok(json!({}))), ("inspect.measure", Ok(json!({"items": []})))] {
+        let mut h = assigned(&example_text());
+        h.odd = Some((command.into(), reply));
+        let e = run(&mut h, "auto-locate", json!({})).unwrap_err();
+        assert!(matches!(&e, Error::Unsupported(s) if s.contains(command) && s.contains("do not fit together") && s.contains(&oldest)), "{e:?}");
+    }
+    // Any other refusal is SolidCraft's own.
+    let mut h = assigned(&example_text());
+    let own = Error::Command { command: "component.list".into(), reason: "the design is busy".into() };
+    h.odd = Some(("component.list".into(), Err(own.clone())));
+    assert_eq!(run(&mut h, "refresh", json!({})).unwrap_err(), own);
 }

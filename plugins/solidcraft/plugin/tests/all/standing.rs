@@ -3,7 +3,7 @@
 use ecad_solidcraft_plugin::block::Block;
 use ecad_solidcraft_plugin::facing::Side;
 use ecad_solidcraft_plugin::sheet::{Sheet, Sheets};
-use ecad_solidcraft_plugin::standing::{faces_of, is_well_off, side_of};
+use ecad_solidcraft_plugin::standing::{faces_of, is_well_off, side_of, side_of_plate};
 
 /// A box `across` wide, 100 high and `from`..`to` in depth (the front is towards minus), its middle at x and z 300.
 fn device(from: f64, to: f64) -> Block {
@@ -131,4 +131,27 @@ fn a_door_that_is_open_or_gone_leaves_only_what_is_at_the_plate() {
         assert!(faces_of(&device(-110.0, -50.0), &plate, &door).is_empty(), "between the two it could be on either");
     }
     assert_eq!(faces_of(&device(-110.0, -50.0), &plate, &Sheet::Absent), &[Side::Plate][..], "a panel with no door");
+}
+
+/// A gland plate as wide as the enclosure touches its side walls too, and one in the opening stands out of neither side of the wall.
+#[test]
+fn a_fitted_plate_is_on_the_wall_it_lies_flat_in_and_on_the_side_of_it_that_ecad_has() {
+    let sheets = in_enclosure(flat("mounting plate", 0.0, 2.0), flat("door", -202.0, -200.0));
+    // The bottom's outer face is at -50.
+    let lying = |z: [f64; 2]| Block { name: "Gland plate 1".into(), min: [-50.0, -195.0, z[0]], max: [650.0, 45.0, z[1]] };
+    let at = |z: [f64; 2], by: &[Side]| side_of_plate(&lying(z), by, &sheets);
+    let (out, inside) = (Side::BottomOutside, Side::BottomInside);
+    for (what, z, first) in [
+        ("on the outside", [-52.0, -50.0], out),
+        ("flush in the opening", [-50.0, -48.0], out),
+        ("laid on the inside, over the opening", [-48.5, -46.5], inside),
+    ] {
+        assert_eq!([at(z, &[out]), at(z, &[inside])], [Some(out), Some(inside)], "{what}: ECADCraft has the side");
+        assert_eq!(at(z, &[Side::RightOutside]), Some(first), "{what}: moved here from another wall");
+    }
+    assert_eq!(at([-40.0, -38.0], &[out]), Some(inside), "well inside the enclosure it is not on its outside");
+    assert_eq!(at([0.0, 2.0], &[out]), None, "in the middle of the cabinet");
+    // With its connectors in it a plate is as deep as it is wide, and is taken as any other part.
+    let deep = Block { name: "Connector plate 1".into(), min: [200.0, -120.0, -50.0], max: [260.0, -60.0, 20.0] };
+    assert_eq!(side_of_plate(&deep, &[], &sheets), Some(inside));
 }

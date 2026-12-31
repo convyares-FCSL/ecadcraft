@@ -7,7 +7,8 @@
 //!   is left out. [`step`] makes the plan again from the document as it is and turns it and the answers into ops.
 //! - **A place is compared three ways**: ECAD now, 3D now, and where the two last agreed. That is the file's `agreed` when 3D
 //!   imported an export made after ECAD's last update, else the record's own `in_3d`. Changed in 3D only: 3D's is taken. In
-//!   ECAD only: ECAD's stays, and is named. On both sides, or with no point of agreement: asked. Lengths within
+//!   ECAD only: ECAD's stays, and is named. On both sides, or with no point of agreement: asked, each under its own heading ([`Group`]), as
+//!   without one nobody can say which side moved it. Lengths within
 //!   [`SAME_MM`] are the same.
 //! - **A size, a part and what a run is made of** are asked about when 3D's value differs from ECAD's and is not the one
 //!   `in_3d` holds, which was answered. A device's own value is preset, unless there is none or it is what 3D
@@ -120,6 +121,8 @@ pub enum Group {
     ToAccept,
     /// A place both sides changed.
     BothSides,
+    /// A place that is another in 3D, where nothing says that both sides changed it: no update has settled it yet, or ECAD's was kept.
+    Elsewhere,
     /// On the panel in ECAD, and not in 3D.
     GoneFrom3d,
 }
@@ -497,10 +500,13 @@ impl Comparison<'_> {
             Compared::Same => {}
             Compared::In3dOnly => self.change(of, What::Place, words::moved(who, ours, theirs)),
             Compared::EcadOnly if self.plan.again => {
-                self.ask(of, What::Place, Group::BothSides, Answer::Ecad, words::two_places(who, ours, theirs));
+                self.ask(of, What::Place, Group::Elsewhere, Answer::Ecad, words::two_places(who, ours, theirs));
             }
             Compared::EcadOnly => self.plan.stays.push(Line { of, said: words::stays(who, ours, theirs) }),
-            Compared::Both => self.ask(of, What::Place, Group::BothSides, Answer::Ecad, words::two_places(who, ours, theirs)),
+            Compared::Both => {
+                let group = if agreed.is_some() { Group::BothSides } else { Group::Elsewhere };
+                self.ask(of, What::Place, group, Answer::Ecad, words::two_places(who, ours, theirs));
+            }
         }
     }
 

@@ -22,6 +22,24 @@ for every project. The steps a person follows are in the user guide
   refuses `unsafe` or its allowance in any other Rust file of the repository.
 - Licence: MIT OR Apache-2.0, as the repository.
 
+## Versions of SolidCraft tried
+
+SolidCraft comes out nearly every night, and not every version is tried. The plugin is tried by [the list of steps](../../docs/developer/solidcraft-check.md) before a release of
+ECADCraft, and when SolidCraft changes something big or breaks the plugin's interface. Versions newer than the last one here usually work.
+
+| SolidCraft | System | Plugin | When | Result |
+| --- | --- | --- | --- | --- |
+| 0.75.0 | Linux | 0.2.17 | 2026-12-28 | Checked before the list of steps was written, so not by it |
+| 0.74.0 | Windows | not noted | not noted | Tried before the list of steps was written, so not by it |
+
+### A SolidCraft that does not fit
+
+- **Too old.** SolidCraft reads the oldest version the plugin takes from its manifest (`min_host_version`, 0.72.0) and refuses to install it in an older one, naming both.
+- **Its interface has changed.** When SolidCraft no longer has a command the plugin needs, or the list of components or of bodies comes without its rows, the entry fails with `this SolidCraft and the ECAD plugin … do
+  not fit together`, and says what was missing and what to update.
+- **What the plugin cannot know.** SolidCraft does not tell a plugin its version. When it no longer has an interface the plugin is linked to, it does not load the plugin at all, and says so in its own words.
+  A command that takes other parameters than before is refused in SolidCraft's words, as is one a person gave a wrong pick.
+
 ## What it does
 
 | Entry | Effect | What it does |
@@ -41,7 +59,7 @@ for every project. The steps a person follows are in the user guide
 | `auto-locate` | edit | **Auto locate**: measures [where everything assigned stands](#measuring-the-locations) and keeps that as its location, but for what was set by hand. Returns `devices`, `fitted_plates`, `by_hand`, `at_no_face` and `pieces_apart`. With the enclosure, the door or the plate not assigned it changes nothing and opens the form of the next. One undo step. |
 | `auto-locate-with` | edit | As `auto-locate`, with `enclosure`, `door` and `plate`, picks of SolidCraft's of a body or a face, which it assigns first. One left out is done without. |
 | `auto-assign` | edit | **Auto assign**: assigns all that has no part to the one component called as it is. Returns `assigned`, `no_component` and `several`. One undo step. |
-| `make-box` | edit | [A box](#make-box) for the device of the row clicked, which has no part, assigned to it. One undo step. |
+| `make-box` | edit | [A box](#make-box) for the device or the fitted plate of the row clicked, which has no part, assigned to it. One undo step. |
 | `put-on-rail` | edit | The ribbon's **Put on rail**, a form: [seats a device on a rail](#put-on-rail) with a joint along it. `seat`, `top`, `bottom` and `rail` are lists of one pick of SolidCraft's (`{"type": "face", "body", "index", "point"}`), `height` and `depth` millimetres; all may be left out. `keep_open` opens the form again and is for a person only. Returns `device`, `rail`, `joint` and `moved`. One undo step. |
 | `detail-outline` | edit | The ribbon's **Detail/Outline**: swaps how `export` draws what the row clicked is, a device, the door or the plate, in detail or as an outline. One undo step. A part exported as an outline because its lines were too many stays so, and the message says how to have them. |
 | `draw-as` | edit | For agents, and in no menu: the same with the state given, `as`: `detailed` or `outline`. |
@@ -64,6 +82,8 @@ for every project. The steps a person follows are in the user guide
   is emptied at the end. After a run SolidCraft ended by itself it holds the last part until the next.
 - **A view of more than 1 MiB** cannot be read by `files.read-file`, and a reply so long would end the run. The part becomes its outline, `too_heavy`.
   With the exchange folder given in `export-with`, which SolidCraft asks for at each run, it is read in pieces.
+- **What stops it.** Rails, trunking or a fitted plate assigned to a component with no body are named, and nothing is written: without them in the file ECADCraft would take its own off. So is nothing written of a cabinet that
+  [does not look to the front](#in-3d).
 - **Kept views.** Each view is kept in the plugin's data in the design, with the faces and edges it was drawn from: kind, area, middle and
   radius of each face, length, middle and ends of each edge, from the part's own corner. While each has its own within 0.01 mm, the
   same bytes are exported. A body of about 2,300 faces or 3,000 edges cannot be read in one reply: with its volume, area and centre the same it is
@@ -175,6 +195,9 @@ behind the face as ECAD says; when ECAD does not say, its front is 10 mm before 
 everything. Only a box at its place in ECAD is exported as agreed with ECAD. A device with no size gets none.
 It is a plain box also for a device with a **Shape** in ECAD.
 
+A fitted plate gets one of its width and height in ECAD, 2 mm thick, as ECAD keeps no thickness. It lies on the outside of its wall, or for the inside in the wall's outer 2 mm, as nobody says how thick that is. It has no holes: the message
+says how many cut-outs ECAD has in it, which are not exported until they are cut. A design imported by a plugin before 0.2.18 has no size of its plates until the next **Import/Refresh**.
+
 ### Put on rail
 
 The joint is SolidCraft's slider, called `-F1 on Rail 1`. Its first side is what holds the rail (the component assigned as rails, or the rail's own component in it), which stays; its second is the
@@ -222,8 +245,9 @@ the plate in it stays. A part that is nothing of the panel is left as it is. Wha
 ### In 3D
 
 The mounting plate's lower left corner, seen from the front, is the zero of every place, wherever the plate stands. The cabinet's front must look along
-negative world Y with Z up, as SolidCraft's front view shows it. A cabinet turned a quarter is refused, as its plate does not lie across the front. One turned half round is not: the
-devices on its plate are named as not placed, and what is on the door comes out mirrored. Of a part on the door `export` draws only what comes through.
+negative world Y with Z up, as SolidCraft's front view shows it when nobody changed that. Where the door is, seen from the mounting plate, says which way it looks (`front.rs`). When that is another way, `export` and `make-box` are refused and
+`auto-locate` locates nothing, and the message says how to turn the cabinet. SolidCraft's **Set as Front** is no way out: it gives the views another direction and moves nothing, and the places are measured in the design. With no door
+assigned, only a cabinet turned a quarter is noticed, by its plate. Of a part on the door `export` draws only what comes through.
 
 ### Which bodies are a device
 
@@ -265,6 +289,10 @@ bodies (at least half the size of the largest), so screws, hinges and a lock do 
 5. At one face only: it is on that face. At several, as a device on the plate beside a side wall, it is on the one of them that ECAD has it on, else on the one it is located at now. When it is at neither
    of those: on the outside of a wall, the plate, the outside of the door, or the inside of the door or of a wall, the first of these that it is at and the nearest of two alike.
 6. At no face, it keeps the location it has and is named.
+
+A **fitted plate** lies flat on its face, so a wall that only its edge touches does not count, as the side walls for a gland plate as wide as the cabinet. In the opening of a wall, or at most 3 mm from its outer face, it is at the
+outside and the inside of that wall, and rule 5 takes the one ECAD has. When ECAD has it on another wall, it is on the outside when it is level with the wall's outer face to 1 mm, else on the inside. A plate that is no
+sheet, as with its connectors in it, is measured as a device is.
 
 What stands on a door that is open is on the outside or the inside of it by the same 1 mm. The fitted plates are measured in the same way, and so are the rails and trunking, piece by piece; a component whose pieces are at different faces keeps its location and is named, as it has
 one for all. The message of `export` uses the same rule, with 20 mm for a wall.
@@ -351,7 +379,8 @@ SolidCraft lets a plugin add a group to its tabs and no tab of its own. The Plug
 returns the same declaration, as SolidCraft compares the two; it is written out in `panels.rs`, so that no run has to read the manifest for it.
 
 - **Two lists**, a panel each and each a table, as SolidCraft's trees are not drawn yet. What a row says is made in one place, `Row::cells` in `list.rs`.
-  - **Devices**: all that a part is assigned to, so that everything can be assigned with this panel alone. Columns **Device**, **Part** and **Location**; a row that is no device has `- - -` for its location.
+  - **Devices**: all that a part is assigned to, so that everything can be assigned with this panel alone. Columns **Device**, **Part** and **Location**; a heading, a part of the cabinet itself and a part of nothing in the export have `- - -` for
+    their location. A group's row, and that of the rails and of the trunking, has the location all in it have, or `various`.
     First the heading **Cabinet**, how many of the enclosure, the door and the plate are assigned, with those three under it and the rows the rails and the trunking are assigned to. They are always shown. After them comes a row for each fitted plate ECAD has, counted with the three: **Gland 1**, **Conn. 1** or **Side 1** for
     ECAD's `Gland plate 1`, `Connector plate 1` and `Side mounting plate 1`, as the column has no room for more; the messages have the full name. Then the heading **All devices**, how many devices are assigned;
     a group for each letter code, closed until it is clicked, each with its devices in the order of their tags; last **Not in export**. In a design with no panel it has the panels waiting.

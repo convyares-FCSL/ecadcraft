@@ -15,6 +15,8 @@
 //!   wide in place of the hexagon.
 //! - A device is in the group of the letter code of its tag ([`code`]), and the parts of nothing in this export are the group [`STRAYS`].
 //! - What is assigned as rails and as trunking is any number of components each ([`Row::Runs`]). Their rows say how many.
+//! - A row that stands for several, a group's and that of the rails or the trunking, has the location they all have, or says that it differs
+//!   ([`Spread`]).
 //! - The rails found have neither sign: nothing is assigned to one. With none, one row says so.
 //! - A group's row has another id when it is open than when it is closed. SolidCraft may tell of no second click on a row that is picked
 //!   already, and a click told late opens or closes what it said when it was clicked.
@@ -184,6 +186,34 @@ pub const NO_LOCATION: &str = "- - -";
 /// Between the signs and the name of a group: narrower than a space, for the longest name to fit.
 pub const THIN: char = '\u{2009}';
 
+/// Where all that one row stands for is located.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Spread {
+    /// There is nothing, or it has no location.
+    Nowhere,
+    /// All of it on this face.
+    On(Side),
+    /// Not all on one face.
+    Various,
+}
+
+impl Spread {
+    /// That of what is on `sides`.
+    pub fn of(sides: impl IntoIterator<Item = Side>) -> Spread {
+        let mut sides = sides.into_iter();
+        let Some(first) = sides.next() else { return Spread::Nowhere };
+        if sides.all(|s| s == first) { Spread::On(first) } else { Spread::Various }
+    }
+
+    fn cell(self) -> &'static str {
+        match self {
+            Spread::Nowhere => NO_LOCATION,
+            Spread::On(side) => location::name(side),
+            Spread::Various => "various",
+        }
+    }
+}
+
 /// One row of a list.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Row {
@@ -191,15 +221,16 @@ pub enum Row {
     Cabinet { mark: Mark, done: usize, all: usize },
     /// How many of the devices are assigned: the heading of the devices.
     Total { mark: Mark, done: usize, all: usize },
-    /// The heading of a group, whose rows follow it when it is open.
-    Group { name: String, is_open: bool, mark: Mark, done: usize, all: usize },
+    /// The heading of a group, whose rows follow it when it is open, and where its devices are located.
+    Group { name: String, is_open: bool, mark: Mark, done: usize, all: usize, located: Spread },
     /// A device, by its id in ECAD, and where it is located.
     Item { id: String, mark: Mark, drawn: Option<Drawn>, name: String, part_number: String, side: Side },
     /// The enclosure, the door or the mounting plate, by its role's word, or a fitted plate, by its id in ECAD; the names of the components that
     /// are it; and where it is located, for a fitted plate.
     Part { id: String, mark: Mark, drawn: Option<Drawn>, name: String, parts: Vec<String>, side: Option<Side> },
-    /// The components assigned as rails or as trunking, by the role's word: how many, and how many rails or pieces are in them.
-    Runs { id: &'static str, name: &'static str, parts: usize, pieces: usize },
+    /// The components assigned as rails or as trunking, by the role's word: how many, how many rails or pieces are in them, and where they
+    /// are located.
+    Runs { id: &'static str, name: &'static str, parts: usize, pieces: usize, located: Spread },
     /// A rail, by its id in the drawing file.
     Rail { id: String, name: String, size: String, side: Side },
     /// Instead of the rails, when there are none.
@@ -240,8 +271,8 @@ impl Row {
         match self {
             Row::Cabinet { mark, done, all } => [format!("{} Cabinet", mark.sign()), of(done, all), nowhere()],
             Row::Total { mark, done, all } => [format!("{} All devices", mark.sign()), of(done, all), nowhere()],
-            Row::Group { name, is_open, mark, done, all } => {
-                [format!("{}{THIN}{}{THIN}{name}", if *is_open { '\u{25be}' } else { '\u{25b8}' }, mark.sign()), of(done, all), nowhere()]
+            Row::Group { name, is_open, mark, done, all, located } => {
+                [format!("{}{THIN}{}{THIN}{name}", if *is_open { '\u{25be}' } else { '\u{25b8}' }, mark.sign()), of(done, all), located.cell().into()]
             }
             Row::Item { mark, drawn, name, part_number, side, .. } => {
                 [format!("{} {name}", signs(mark, drawn)), part_number.clone(), location::name(*side).into()]
@@ -250,11 +281,11 @@ impl Row {
                 let assigned = if let [one] = parts.as_slice() { one.clone() } else { some(parts.len()) };
                 [format!("{} {name}", signs(mark, drawn)), assigned, side.map_or_else(nowhere, |s| location::name(s).into())]
             }
-            Row::Runs { id, name, parts, pieces } => {
+            Row::Runs { id, name, parts, pieces, located } => {
                 let mark = if *parts == 0 { Mark::Empty } else { Mark::Full };
                 let held = if *id == Role::Rails.word() { count(*pieces, "rail", "rails") } else { count(*pieces, "piece", "pieces") };
                 let how_many = if *parts == 0 { none() } else { format!("{}, {held}", some(*parts)) };
-                [format!("{} {name}", signs(&mark, &None)), how_many, nowhere()]
+                [format!("{} {name}", signs(&mark, &None)), how_many, located.cell().into()]
             }
             Row::Rail { name, size, side, .. } => [name.clone(), size.clone(), location::name(*side).into()],
             Row::NoRails => ["None assigned".into(), none(), none()],

@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use crate::built::{assigned, door_offset};
 use crate::common::{door_device, example_value, plate_device, sealed, through_device, with_devices};
 use crate::entries::{Corners, Stand, press};
-use crate::export::Cabinet;
+use crate::export::{Cabinet, on_walls};
 
 const SIZE: [f64; 3] = [40.0, 80.0, 60.0];
 
@@ -94,7 +94,7 @@ fn a_box_on_a_wall_goes_through_it_by_what_ecad_has_behind_it() {
 /// A rail on a wall carries its devices there.
 #[test]
 fn a_box_on_a_rail_on_a_wall_stands_in_front_of_the_rail() {
-    let mut x = crate::export::on_walls();
+    let mut x = on_walls();
     x["devices"].as_array_mut().unwrap().retain(|d| d["tag"] == "-K2");
     x["devices"][0]["tag"] = json!("-K1");
     let mut h = assigned(&sealed(x));
@@ -133,6 +133,7 @@ fn a_device_with_no_size_gets_no_box_and_one_with_a_part_is_refused() {
     let r = make(&mut h, "-K1").unwrap();
     assert!(r["changed"] == false && r["message"].as_str().unwrap().contains("no size in ECADCraft"), "{r}");
     assert!(matches!(make(&mut h, "-K2"), Err(Error::Invalid { reason, .. }) if reason.contains("has a part, `-K2`")));
+    assert!(matches!(make(&mut h, "rails"), Err(Error::Invalid { reason, .. }) if reason.contains("Rails is no device")));
     assert!(matches!(make(&mut h, "door"), Err(Error::Invalid { reason, .. }) if reason.contains("Door is no device")));
     assert_eq!(h.components.len(), before);
 }
@@ -153,4 +154,57 @@ fn the_place_a_box_took_from_ecad_holds_until_ecad_takes_a_drawing() {
     newer["drawing_taken"] = json!("0".repeat(64));
     h.import(&crate::common::sealed(newer));
     assert_eq!(agreed(&h), Value::Null);
+}
+
+/// ECADCraft keeps a fitted plate's width and height and no thickness.
+#[test]
+fn a_fitted_plate_gets_a_box_of_its_size_at_its_place() {
+    let x = on_walls();
+    let mut h = assigned(&sealed(x.clone()));
+    for (i, name) in ["Gland plate 1", "Side mounting plate 1"].into_iter().enumerate() {
+        let id = x["fitted_plates"][i]["id"].as_str().unwrap();
+        let stood = h.corners(name);
+        h.delete_component(name);
+        let r = make(&mut h, id).unwrap();
+        assert_eq!((&r["at_ecad_place"], &r["changed"]), (&json!(true), &json!(true)), "{r}");
+        let words = r["message"].as_str().unwrap();
+        assert!(words.contains("2 mm thick"), "{words}");
+        // The side mounting plate from the wall's outer side, as nobody says how thick the wall is.
+        let wall = [0.0, 2.0][i];
+        near(h.corners(name), ([stood.0[0] - wall, stood.0[1], stood.0[2]], [stood.1[0] - wall, stood.1[1], stood.1[2]]));
+        let properties = &h.components[h.at(name)].properties;
+        assert_eq!((&properties["ecad.role"], &properties["ecad.plate"]), (&json!("fitted-plate"), &json!(id)));
+    }
+    let mut c = Cabinet::holding(h);
+    c.export();
+    let f = c.file();
+    for i in 0..2 {
+        for key in ["id", "use", "face", "at", "size"] {
+            assert_eq!(f["fitted_plates"][i][key], x["fitted_plates"][i][key], "{i} {key}");
+        }
+    }
+}
+
+#[test]
+fn a_box_for_a_fitted_plate_says_what_has_to_be_cut_and_needs_a_wall_and_a_size() {
+    let x = on_walls();
+    let gland = x["fitted_plates"][0]["id"].as_str().unwrap();
+    let without = || {
+        let mut h = assigned(&sealed(x.clone()));
+        h.delete_component("Gland plate 1");
+        h
+    };
+    let r = make(&mut without(), gland).unwrap();
+    assert!(r["message"].as_str().unwrap().contains("1 cut-out in it"), "{r}");
+    let mut h = without();
+    press(&mut h, "unassign", "enclosure").unwrap();
+    let r = make(&mut h, gland).unwrap();
+    assert!(r["at_ecad_place"] == false && r["message"].as_str().unwrap().contains("the enclosure is not assigned"), "{r}");
+    // As the plugin before this one kept it.
+    let mut h = without();
+    h.stored.as_mut().unwrap()["panel"]["fitted_plates"][0].as_object_mut().unwrap().remove("size");
+    let before = h.components.len();
+    let r = make(&mut h, gland).unwrap();
+    assert!(r["changed"] == false && r["message"].as_str().unwrap().contains("press Import/Refresh"), "{r}");
+    assert_eq!(h.components.len(), before);
 }

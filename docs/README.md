@@ -66,6 +66,7 @@ work put off, each with a number. Its page lists them all with their status. Whe
 - [Guards](developer/guards.md): what each `cargo xtask` check prevents.
 - [Localization](developer/localization.md): message ids, `tr!`, the catalogs, pending files and the review sheet.
 - [The debugger and the inspector](developer/debugger.md): the live debugger and the inspector page.
+- [Trying the plugin in SolidCraft](developer/solidcraft-check.md): the steps by hand before a release, and after a big change of SolidCraft.
 - [Plugins for other programs](../plugins/README.md): the SolidCraft plugin of the panel link, its own workspace outside ECAD's.
 
 ## For agents
