@@ -97,7 +97,7 @@ pub struct Section {
 pub enum Button {
     /// **Go to** a cable reference.
     GoTo(ecad_model::RepresentationId),
-    /// **Show plan**: Reports ▸ Terminal blocks on this strip.
+    /// **Show plan**: Terminals ▸ Strips on this strip.
     ShowPlan(DeviceId),
     /// **Show cores**: a cable's cores.
     ShowCores(ecad_model::CableId),
@@ -941,6 +941,28 @@ fn rating_rows(doc: &Document, c: DeviceId, rows: &mut Vec<Row>) {
             });
         }
         rows.push(r);
+    }
+    serves_rows(&d.device_type, rows);
+}
+
+/// What a fuse supplies, as typed: one row, or one for each output of a bank (`1: Supplies`).
+fn serves_rows(t: &ecad_model::DeviceType, rows: &mut Vec<Row>) {
+    use crate::reports::fuses::{SERVES_KEY, SERVES_PREFIX};
+    use ecad_model::DeviceType::Protection;
+    use ecad_model::objects::devices::Protection as P;
+    const LABEL: &str = "Supplies";
+    let mut row = |key: &str, label: &str, serves: Option<&ecad_model::objects::devices::protection::Serves>| {
+        let value = serves.map(ToString::to_string).unwrap_or_default();
+        rows.push(Row { place: DevicePlace::Rating, ..Row::rw(key, label, value) });
+    };
+    match t {
+        Protection(P::Fuse(f) | P::FuseTerminalBlock(f)) => row(SERVES_KEY, LABEL, f.serves.as_ref()),
+        Protection(P::FuseBank(b)) => {
+            for n in 1..=b.ways {
+                row(&format!("{SERVES_PREFIX}{n}"), &format!("{n}: {LABEL}"), b.serves.get(&n));
+            }
+        }
+        _ => {}
     }
 }
 

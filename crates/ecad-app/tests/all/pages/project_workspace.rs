@@ -202,7 +202,9 @@ fn wires_group_by_potential_and_the_terminal_block_plan_by_strip() {
     // No Inside / Outside captions over the columns: neither side is always the panel or the field (Carl).
     assert!(t.table.bands.is_empty(), "no side bands: {:?}", t.table.bands.len());
     assert!(
-        !ecad_app::terminal_strips::plan::columns(&Default::default()).iter().any(|c| c.id == ecad_app::terminal_strips::plan::STRIP),
+        !ecad_app::terminal_strips::plan::columns(&Default::default(), &Default::default())
+            .iter()
+            .any(|c| c.id == ecad_app::terminal_strips::plan::STRIP),
         "the strip is a group"
     );
 }

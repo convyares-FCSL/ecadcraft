@@ -298,8 +298,7 @@ impl<C: PlainRows> PlainList<C> {
         let Some(ListOf { table, of, .. }) = o.on_screen(doc, C::READY_MADE) else { return };
         self.seen = Some(key);
         let names = o.field_names();
-        let named = |c: &C| ecad_electrical::user_fields::has_column(*c, names);
-        self.source.fields = C::ALL.iter().copied().filter(named).collect();
+        self.source.fields = ecad_electrical::user_fields::offered(names, &[]);
         self.also_opens = C::also_opens(&of);
         let last = self.source.fields.iter().rev().copied().find(|c| self.opens.contains(c));
         self.source.cols = self

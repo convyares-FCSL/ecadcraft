@@ -14,6 +14,7 @@ use ecad_model::{CableId, ConnectionPointId, DeviceId, Document, End, LoosePartI
 mod columns;
 mod gather;
 pub(crate) mod item_order;
+pub(crate) mod join;
 mod orders;
 pub(crate) mod read;
 mod report;

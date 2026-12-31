@@ -2,11 +2,11 @@
 
 /// Its commands that no action shows, each with the reason.
 pub(crate) const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
-    ("bom", "Release and Lists ▸ Reports"),
+    ("bom", "Release and Devices ▸ Parts list"),
     ("labels", "Release ▸ Labels"),
-    ("reports", "Lists ▸ Reports"),
+    ("reports", "Devices ▸ Parts list"),
     ("importlist", "Import on Devices ▸ Devices, Wiring ▸ Wires and Wiring ▸ Cables, and Project ▸ PLC ▸ Slot ▸ Import"),
-    ("bomitem", "Lists ▸ Reports ▸ BOM ▸ + Item"),
+    ("bomitem", "Devices ▸ Parts list and Purchase list: Add item"),
     ("bomplace", "Devices ▸ Parts list and Purchase list: a row dragged, its Item typed, or its menu"),
     ("bomgroup", "Devices ▸ Parts list and Purchase list: New group, and the menu of a group's heading"),
     ("bought", "Devices ▸ Parts list and Purchase list: the Unit and Pack size cells"),

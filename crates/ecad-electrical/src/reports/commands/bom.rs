@@ -900,7 +900,8 @@ pub struct PartlineParams {
 #[derive(Serialize, Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
 pub struct ItemParams {
-    /// Its user fields, by number (1 to 5) or by the name shown: text, or null to clear one.
+    /// Its user fields.
+    #[schemars(description = crate::user_fields::given_help("Its user fields"))]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub user: Option<crate::user_fields::Given>,
     /// Its tag, such as -WD1 (optional).
@@ -964,7 +965,8 @@ pub struct BomitemParams {
     /// With `item`: true deletes it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub delete: Option<bool>,
-    /// A new item: its user fields, by number (1 to 5) or by the name shown: text, or null to clear one.
+    /// A new item: its user fields.
+    #[schemars(description = crate::user_fields::given_help("A new item: its user fields"))]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub user: Option<crate::user_fields::Given>,
     /// A new item: its tag, such as -WD1 (optional).

@@ -2,10 +2,9 @@
 //! its ready-made report shown over the whole project, under one line (which list, how it is grouped, its columns, its page).
 //!
 //! Each other report is its workspace's own table (Terminals, PLC, Wiring), put in the book with
-//! that workspace's Add to project. [`REPORTS`] still names them for Properties and for the page
-//! the parts list makes.
+//! that workspace's Add to project.
 //!
-//! **Update map.** Nothing of its own; the hosted window keeps its own.
+//! **Update map.** Nothing of its own: [`crate::reports::panel`] keeps the copy it shows.
 
 use crate::checks::column::Checked as _;
 use ecad_electrical::checks::About;
@@ -15,114 +14,22 @@ use ecad_electrical::reports::commands::bom::{BoughtBy, Rows};
 use ecad_electrical::reports::kept::{Listed, ReportModels, RowsOf};
 use ecad_electrical::reports::{BomRow, ReportColumn as _};
 use ecad_model::objects::report::{self, Choices, ColumnWord, ListColumn as _, PartColumn, SortLine};
-use ecad_model::{BomGroupId, Document, ReportId, Word as _};
-use ecad_text_macros::{en, tr};
+use ecad_model::{BomGroupId, Document, LoosePartId, ReportId, Word as _};
+use ecad_text_macros::tr;
 use ecad_widgets::pick::{Own, PickItem, PickList};
 use ecad_widgets::prim::Tone;
 use ecad_widgets::table::{Cell, Changed, Column, ColumnId, GroupHead, Holds, Landing, Table, TableSource, Width};
 use eframe::egui;
 
-use crate::reports::panel::{GROUP, Tab};
+use crate::reports::panel::GROUP;
 use crate::reports::to_page::{Aspect, ColumnNames, ListPage, OnScreen, Pages, Whose};
 use crate::shell::ribbon::Greyed;
 
-/// One report: its name, what it reads, what else it exports, and the Reports tab that previews it (`None`: the PLC tab is its preview).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Report {
-    pub name: &'static str,
-    pub reads: &'static str,
-    pub exports: &'static str,
-    pub tab: Option<Tab>,
-}
-
-/// The reports there are today.
-pub(crate) const REPORTS: [Report; 5] = [
-    Report { name: "Parts list", reads: "Devices, part sets", exports: "CSV", tab: Some(Tab::Bom) },
-    Report { name: "Terminal plans", reads: "Terminals, cables", exports: "CSV", tab: Some(Tab::TerminalBlocks) },
-    Report { name: "Cable list", reads: "Cables, cores", exports: "CSV", tab: Some(Tab::Cables) },
-    Report { name: "PLC node overview", reads: "PLC slots, channels", exports: crate::reports::report::DASH, tab: None },
-    Report { name: "Wire list", reads: "Wires", exports: "CSV", tab: Some(Tab::Wires) },
-];
-
-pub(crate) const REPORT: ColumnId = ColumnId(0);
-pub(crate) const READS: ColumnId = ColumnId(1);
-pub(crate) const LAYOUT: ColumnId = ColumnId(3);
-pub(crate) const IN_BOOK: ColumnId = ColumnId(4);
-pub(crate) const GENERATED: ColumnId = ColumnId(5);
-pub(crate) const EXPORTS: ColumnId = ColumnId(6);
-
-/// The list as a table source.
-#[derive(Debug)]
-pub struct ListSource {
-    cols: Vec<Column>,
-    keys: Vec<usize>,
-}
-
-impl Default for ListSource {
-    fn default() -> Self {
-        Self {
-            cols: vec![
-                Column::read(REPORT.0, en!("reports.list.report"), Width::Initial(230.0)).holds(Holds::Item),
-                Column::read(READS.0, en!("reports.detail.reads"), Width::Initial(180.0)),
-                Column::read(LAYOUT.0, en!("reports.detail.layout"), Width::Initial(160.0)),
-                Column::read(IN_BOOK.0, en!("reports.detail.in_the_book"), Width::Initial(180.0)),
-                Column::read(GENERATED.0, en!("reports.list.last_generated"), Width::Initial(500.0)),
-                Column::read(EXPORTS.0, en!("reports.list.also_exports"), Width::Remainder),
-            ],
-            keys: (0..REPORTS.len()).collect(),
-        }
-    }
-}
-
-impl TableSource for ListSource {
-    type Key = usize;
-    fn columns(&self) -> &[Column] {
-        &self.cols
-    }
-    fn keys(&self) -> &[usize] {
-        &self.keys
-    }
-    fn cell(&self, key: usize, col: ColumnId) -> Cell {
-        let Some(r) = REPORTS.get(key) else { return Cell::Empty };
-        match col {
-            REPORT => Cell::Text(crate::text::label(r.name).into()),
-            READS => Cell::read(crate::text::label(r.reads)),
-            EXPORTS => Cell::read(r.exports),
-            GENERATED => Cell::Badge(tr!("reports.list.on_demand").into(), Tone::Neutral),
-            _ => Cell::read(crate::reports::report::DASH),
-        }
-    }
-}
-
-/// The Reports tab's list.
-#[derive(Debug)]
+/// The lists of parts.
+#[derive(Debug, Default)]
 pub struct ReportsList {
-    pub source: ListSource,
-    pub table: Table<usize>,
-    /// The report picked last frame: a new pick sets Reports' tab; otherwise the list follows
-    /// the tab (Show plan, a report opened from elsewhere).
-    last: Option<usize>,
     /// The table of Devices ▸ Parts list and Devices ▸ Purchase list.
     pub parts: PartsTable,
-}
-
-impl Default for ReportsList {
-    fn default() -> Self {
-        let mut table = Table::new("ecad.lists.reports", "reports");
-        table.toolbar = false;
-        let source = ListSource::default();
-        table.update(&source, Changed::All);
-        table.selection.set([0]);
-        Self { source, table, last: Some(0), parts: PartsTable::default() }
-    }
-}
-
-impl ReportsList {
-    /// The selected report.
-    pub fn selected(&self) -> Option<&'static Report> {
-        let k = self.table.selection.cursor().or_else(|| self.table.selection.keys().iter().next().copied())?;
-        REPORTS.get(k)
-    }
 }
 
 /// A BOM row's Order qty as the parts list shows and sets it.
@@ -242,6 +149,8 @@ pub struct PartsSource {
     orders: Vec<RowOrder>,
     /// The web addresses of each row's part.
     web: Vec<crate::shell::web::Addresses>,
+    /// The item of each row that is of one item alone.
+    items: Vec<Option<LoosePartId>>,
     /// The part each row is of, on the purchase list, where a field typed is written wherever the part is used: its number and
     /// manufacturer (blank: none). None for a row with no part number.
     parts: Vec<Option<(String, String)>>,
@@ -328,9 +237,6 @@ fn group_line(p: &ecad_electrical::reports::commands::item_order::BomgroupParams
     ecad_engine::commands::line::<ecad_electrical::reports::commands::item_order::Bomgroup>(p).ok()
 }
 
-/// The chip that keeps the rows with a cell marked `?`.
-const MARKED: &str = "Marked ?";
-
 impl PartsSource {
     /// The part and the field of it that is typed in this cell.
     fn writes(&self, key: usize, col: ColumnId) -> Option<(&(String, String), PartField)> {
@@ -351,6 +257,11 @@ impl PartsSource {
         let to = self.own.groups.iter().map(|(id, name)| (Some(*id), tr!("reports.list.move_to_group", group = name.clone())));
         let out = (None, tr!("reports.list.move_to_none").to_string());
         to.chain(self.own.on.then_some(out)).collect()
+    }
+
+    /// The item that **Delete item** in the menu of row `key`, its last line, takes out.
+    fn deletes(&self, key: usize) -> Option<LoosePartId> {
+        self.items.get(key).copied().flatten().filter(|_| self.writable)
     }
 
     /// How the part of row `key` is bought, when it can be changed there.
@@ -523,7 +434,9 @@ impl TableSource for PartsSource {
     }
     fn row_menu(&self, key: usize) -> Vec<ecad_widgets::table::MenuItem> {
         let to = self.moves(key).into_iter().map(|(_, label)| ecad_widgets::table::MenuItem { label, greyed: None, key: None });
-        crate::shell::web::menu(self.web.get(key)).into_iter().chain(to).collect()
+        let delete =
+            self.deletes(key).map(|_| ecad_widgets::table::MenuItem { label: tr!("reports.panel.delete_item").to_string(), greyed: None, key: None });
+        crate::shell::web::menu(self.web.get(key)).into_iter().chain(to).chain(delete).collect()
     }
     fn group_levels(&self, _: ColumnId, group: &str) -> Vec<String> {
         if group.is_empty() { Vec::new() } else { vec![group.to_string()] }
@@ -580,8 +493,7 @@ impl TableSource for PartsSource {
         self.orders.get(key).map(|o| o.list.clone()).unwrap_or_default()
     }
     fn chips(&self) -> &[&'static str] {
-        const CHIPS: &[&str] = &[MARKED];
-        CHIPS
+        crate::reports::report::MARKED
     }
     fn chip(&self, key: usize, _: usize) -> bool {
         self.rows.get(key).is_some_and(|r| r.iter().any(|c| c.flag.is_some()))
@@ -648,6 +560,11 @@ impl Default for PartsTable {
 }
 
 impl PartsTable {
+    /// Show only the rows with a value marked `?`.
+    pub(crate) fn show_marked(&mut self) {
+        self.table.view.set_chip(&self.source, 0, true);
+    }
+
     /// The report shown.
     pub(crate) fn report(&self) -> ReportId {
         if self.purchase { report::PURCHASE_LIST } else { report::PARTS_LIST }
@@ -717,7 +634,7 @@ impl PartsTable {
 
     /// What it is grouped by, and what its rows are sorted by under that, in words.
     pub(crate) fn order_words(&self, names: &crate::reports::report::Names) -> [String; 2] {
-        let names = ColumnNames::of::<PartColumn>(names);
+        let names = ColumnNames::of::<PartColumn>(names, &[]);
         let name = |c: PartColumn| names.name(Some(&ColumnWord::of(c)));
         let by = self.grouped().map_or_else(|| tr!("cables.editor.none").to_string(), name);
         // Unsorted, a part's row is where a person put it, else where the first of its tags is.
@@ -935,16 +852,6 @@ pub(crate) fn show(t: &mut crate::shell::app::App, ui: &mut egui::Ui) {
     use ecad_widgets::tokens::space;
     let head = t.page_head(Whose::Parts);
     let Some(r) = t.dialogs.reports.as_mut() else { return };
-    // The lists of parts are shown here; the other reports are their workspaces' own tables.
-    if r.tab != Tab::Bom {
-        r.tab = Tab::Bom;
-        r.strip = None;
-        r.sort = None;
-        r.export = None;
-        r.cores_of = None;
-    }
-    r.list.table.selection.set([0]);
-    r.list.last = Some(0);
     let mut out = None;
     if r.building {
         ecad_widgets::prim::note(ui, crate::text::label(crate::checks::panel::RUNNING), Tone::Neutral);
@@ -955,7 +862,7 @@ pub(crate) fn show(t: &mut crate::shell::app::App, ui: &mut egui::Ui) {
     if r.list.parts.seen != Some(key) {
         let table = r.list.parts.listed.as_ref().map(|l| l.table.clone()).unwrap_or_default();
         let writable = r.writable;
-        let (orders, web) = (r.orders.clone(), r.web.clone());
+        let (orders, web, items) = (r.orders.clone(), r.web.clone(), r.items.clone());
         let p = &mut r.list.parts;
         let named = |h: &str| table.headers.iter().position(|x| *x == h);
         p.source.order_col = named(ecad_electrical::defaults::bom::ORDER_QTY);
@@ -966,6 +873,7 @@ pub(crate) fn show(t: &mut crate::shell::app::App, ui: &mut egui::Ui) {
         p.source.pack_col = named(ecad_model::objects::fields::FieldId::PartPack.label());
         p.source.orders = orders;
         p.source.web = web;
+        p.source.items = items;
         p.source.writable = writable;
         let (order_col, unit_col, pack_col) = (p.source.order_col, p.source.unit_col, p.source.pack_col);
         let item_col = p.source.item_col;
@@ -1055,7 +963,7 @@ pub(crate) fn show(t: &mut crate::shell::app::App, ui: &mut egui::Ui) {
         ui.add_space(crate::workspace::frame::TABLE_GRIP_W);
         ecad_widgets::prim::body(ui, tr!("reports.panel.group"), true);
         r.list.parts.group_picker(ui, &r.names);
-        r.bom_tools(ui, &mut out, false);
+        r.bom_tools(ui, &mut out);
         click = head.and_then(|h| h.show(ui));
         if let Some(n) = r.note.clone() {
             ecad_widgets::live::announce_new(ui.ctx(), "ecad.parts_list", &n);
@@ -1145,6 +1053,10 @@ pub(crate) fn show(t: &mut crate::shell::app::App, ui: &mut egui::Ui) {
         } else if let Some((group, _)) = p.source.moves(k).into_iter().nth(item - web) {
             let rows = p.source.rows_of(&picked_with(p, k), |_| true);
             out = rows.and_then(|r| place_line(r, None, Some(group.map(|g| g.hex())))).map(crate::reports::panel::Out::Run);
+        } else if let Some(id) = p.source.deletes(k) {
+            use ecad_electrical::reports::commands::bom::{Bomitem, BomitemParams};
+            let gone = BomitemParams { item: Some(id), delete: Some(true), ..Default::default() };
+            out = ecad_engine::commands::line::<Bomitem>(&gone).ok().map(crate::reports::panel::Out::Run);
         }
     }
     if let Some((k, Some(onto))) = p.table.take_dropped() {
@@ -1198,8 +1110,8 @@ pub(crate) fn show(t: &mut crate::shell::app::App, ui: &mut egui::Ui) {
     if let Some(k) = open {
         if r.items.get(k).copied().flatten().is_some() {
             r.note = Some(crate::text::label(crate::reports::panel::ITEM_NO_PAGE).to_string());
-        } else if let Some(i) = r.shown.iter().position(|x| *x == k) {
-            t.goto_report_row(Tab::Bom, i);
+        } else {
+            t.goto_parts_row(k);
             return;
         }
     }
@@ -1278,7 +1190,7 @@ impl crate::shell::app::App {
             }
             PartsRun::CsvFile => {
                 if let Some(r) = self.dialogs.reports.as_mut() {
-                    let list = if r.list.parts.purchase { "purchase" } else { r.tab.file() };
+                    let list = if r.list.parts.purchase { "purchase" } else { "bom" };
                     r.export = Some(format!("{}-{list}.csv", r.stem));
                 }
             }

@@ -30,4 +30,5 @@ pub(crate) mod styles;
 mod tag_letters;
 pub(crate) mod text;
 pub(crate) mod user_fields;
+mod user_fields_in_lists;
 pub(crate) mod wire_numbers;

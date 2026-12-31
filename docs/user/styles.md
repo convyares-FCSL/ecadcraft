@@ -173,7 +173,7 @@ each with its manufacturer part number and supplier part number; a datasheet of 
 - **`14 AWG` and `2.5` are two sizes,** each with figures of its own.
 - **A size the type has no line for** has no figures and no part number.
 - **The ferrule:** the BOM buys one for each end of every wire of the size ([Consumables](reports.md#consumables)). A size with none is asked for
-  nothing.
+  nothing. Type its part number under **Ferrule**, and the wire sizes it takes (`0.5-1`) under **Ferrule takes**.
 
 ### Which type a wire has
 

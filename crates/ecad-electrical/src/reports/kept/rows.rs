@@ -424,16 +424,16 @@ impl ReportModels {
         self.wires.get(&w)
     }
 
-    /// The rows whose places from 1 are the Item numbers a BOM ref points to: in a person's own order when there is one, else
-    /// the parts list's as its ready-made report has them.
-    fn numbered(&self, doc: &Document, own: bool) -> Vec<BomRow> {
+    /// The rows a BOM ref points to, each with its Item number: its place from 1 in a person's own order when there is one, else
+    /// that of its line on the parts list as its ready-made report has it.
+    fn numbered(&self, doc: &Document, own: bool) -> Vec<(usize, BomRow)> {
         if own {
-            return self.own_rows().to_vec();
+            return (1..).zip(self.own_rows().iter().cloned()).collect();
         }
-        match self.listed(doc, ecad_model::objects::report::PARTS_LIST).map(|l| l.of.clone()) {
-            Some(RowsOf::Parts(_, rows)) => rows,
-            _ => Vec::new(),
-        }
+        let Some(l) = self.listed(doc, ecad_model::objects::report::PARTS_LIST) else { return Vec::new() };
+        let RowsOf::Parts(_, rows) = &l.of else { return Vec::new() };
+        let of_line = |line: usize| rows.get(l.rows_of(line)).unwrap_or_default().iter().map(move |r| (line + 1, r.clone()));
+        (0..l.table.rows.len()).flat_map(of_line).collect()
     }
 
     /// The Item numbers of the rows that list each thing on the ready-made parts list: a device's main
@@ -441,7 +441,7 @@ impl ReportModels {
     /// row is not its device's own; what has no row is not in it.
     pub fn item_numbers(&self, doc: &Document) -> BTreeMap<Owner, Vec<usize>> {
         let mut out: BTreeMap<Owner, Vec<usize>> = BTreeMap::new();
-        for (item, r) in (1..).zip(self.numbered(doc, self.has_own_order())) {
+        for (item, r) in self.numbered(doc, self.has_own_order()) {
             for d in &r.devices {
                 let own = |(o, _): &&(Owner, u8)| *o == Owner::Device(*d);
                 let main = match r.entries.iter().filter(own).map(|(_, line)| *line).min() {
@@ -466,7 +466,7 @@ impl ReportModels {
         if own {
             // One number for a part, wherever its rows are.
             let of = |r: &BomRow| r.row_id(ecad_model::objects::bom::BomGroup::Project).map(|id| id.part);
-            let by_part: BTreeMap<_, usize> = (1..).zip(&page).filter_map(|(item, r)| Some((of(r)?, item))).collect();
+            let by_part: BTreeMap<_, usize> = page.iter().filter_map(|(item, r)| Some((of(r)?, *item))).collect();
             for r in rows {
                 r.items = of(r).and_then(|p| by_part.get(&p).copied()).into_iter().collect();
             }
@@ -474,9 +474,9 @@ impl ReportModels {
         }
         let mut by_entry: BTreeMap<(Owner, u8), usize> = BTreeMap::new();
         let mut by_part: BTreeMap<String, Vec<(usize, &BomRow)>> = BTreeMap::new();
-        for (item, r) in (1..).zip(&page) {
-            by_entry.extend(r.entries.iter().map(|e| (*e, item)));
-            by_part.entry(same_text(r.manufacturer_part_no.as_deref())).or_default().push((item, r));
+        for (item, r) in &page {
+            by_entry.extend(r.entries.iter().map(|e| (*e, *item)));
+            by_part.entry(same_text(r.manufacturer_part_no.as_deref())).or_default().push((*item, r));
         }
         for r in rows {
             let same = |o: &BomRow| {

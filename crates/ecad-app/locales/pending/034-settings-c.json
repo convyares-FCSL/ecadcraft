@@ -33,8 +33,8 @@
     "settings.look.earlier_themes": "Thèmes précédents",
     "settings.look.later_themes": "Thèmes suivants",
     "settings.look.side_refused": "ui.theme default prend un thème, puis light ou dark, pas {other}.",
-    "settings.projects.link_note": "Les panneaux vont au programme 3D et en reviennent par ce dossier, pour tous vos projets. ECAD le crée quand il en a besoin.",
-    "settings.projects.link_approve": "SolidCraft doit approuver le nouveau dossier : supprimez-y le plugin ECAD, réinstallez-le et redémarrez SolidCraft. Le contenu de l'ancien dossier y reste : exportez à nouveau chaque panneau.",
+    "settings.projects.link_note": "Les armoires vont au programme 3D et en reviennent par ce dossier, pour tous vos projets. ECAD le crée quand il en a besoin.",
+    "settings.projects.link_approve": "SolidCraft doit approuver le nouveau dossier : supprimez-y le plugin ECAD, réinstallez-le et redémarrez SolidCraft. Le contenu de l'ancien dossier y reste : exportez à nouveau chaque armoire.",
     "settings.keys.restore_page": "Rétablir les valeurs par défaut de cette page",
     "settings.keys.all_are_defaults": "Toutes les touches sont celles d'ECAD",
     "settings.keys.restored": "Toutes les touches sont de nouveau celles d'ECAD."
@@ -55,7 +55,7 @@
     "settings.look.side_refused": "ui.theme default nimmt ein Design, dann light oder dark, nicht {other}.",
     "settings.projects.link_note": "Über diesen Ordner gehen die Schaltschränke aller Projekte zum 3D-Programm und zurück. ECAD legt ihn an, sobald er gebraucht wird.",
     "settings.projects.link_approve": "SolidCraft muss den neuen Ordner freigeben: Entfernen Sie dort das ECAD-Plugin, installieren Sie es neu und starten Sie SolidCraft neu. Der Inhalt des bisherigen Ordners bleibt dort: Exportieren Sie jeden Schaltschrank neu.",
-    "settings.keys.restore_page": "Standardwerte dieser Seite wiederherstellen",
+    "settings.keys.restore_page": "Vorgaben dieser Seite wiederherstellen",
     "settings.keys.all_are_defaults": "Alle Tasten sind wie von ECAD vorgegeben",
     "settings.keys.restored": "Alle Tasten sind wieder wie von ECAD vorgegeben."
   }

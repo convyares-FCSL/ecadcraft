@@ -17,10 +17,10 @@ use ecad_electrical::cables::commands::core_edit::Grouping;
 use ecad_electrical::cables::cores::CoreState;
 use ecad_electrical::checks::About;
 use ecad_electrical::reports::kept::{CableColumn, CoreColumn, ReportModels};
+use ecad_model::CableId;
 use ecad_model::objects::fields::Object;
-use ecad_model::objects::report::SortLine;
+use ecad_model::objects::report::{FilterLine, FilterValue, SortLine, Test};
 use ecad_model::objects::wire::WireSize;
-use ecad_model::{CableId, Word as _};
 use ecad_text_macros::{en, tr};
 use ecad_widgets::prim::Tone;
 use ecad_widgets::table::{Cell, Changed, Column, ColumnId, Holds, Table, TableEvent, TableSource, Width};
@@ -40,9 +40,21 @@ pub(crate) const USED: ColumnId = ColumnId(7);
 pub const DATASHEET: ColumnId = ColumnId(9);
 pub const LINK: ColumnId = ColumnId(10);
 
+/// Shown when they are ticked: what the report says besides.
+const MORE: [(ColumnId, CableColumn, f32); 8] = [
+    (ColumnId(11), CableColumn::FromLocation, 130.0),
+    (ColumnId(12), CableColumn::ToLocation, 130.0),
+    (ColumnId(13), CableColumn::PlannedFrom, 130.0),
+    (ColumnId(14), CableColumn::PlannedTo, 130.0),
+    (ColumnId(15), CableColumn::Spare, 80.0),
+    (ColumnId(16), CableColumn::Shield, 110.0),
+    (ColumnId(17), CableColumn::Manufacturer, 130.0),
+    (ColumnId(18), CableColumn::Drawn, 80.0),
+];
+
 /// The table's columns: the tag, type and length are typed in their cells (each one `cableedit`, as
 /// Properties sets them); the rest is read from the drawing and the plan.
-pub fn columns(names: &crate::reports::report::Names) -> Vec<Column> {
+pub fn columns(names: &crate::reports::report::Names, lists: &crate::reports::report::Lists) -> Vec<Column> {
     let mut cols = vec![
         Column::set(CABLE.0, en!("cables.list.cable"), Width::Initial(90.0)).holds(Holds::Item),
         Column::set(TYPE.0, en!("cables.editor.cable_type"), Width::Initial(150.0)),
@@ -55,7 +67,8 @@ pub fn columns(names: &crate::reports::report::Names) -> Vec<Column> {
         Column::read(DATASHEET.0, en!("wires.rating.datasheet"), Width::Initial(220.0)).off_until_ticked(),
         Column::read(LINK.0, en!("shell.web.link"), Width::Initial(220.0)).off_until_ticked(),
     ];
-    cols.extend(user_columns(Object::Cable, names, true));
+    cols.extend(MORE.iter().map(|(id, c, width)| Column::read(id.0, c.header(), Width::Initial(*width)).off_until_ticked()));
+    cols.extend(user_columns(Object::Cable, names, Some(lists)));
     cols.push(crate::checks::column::column());
     cols
 }
@@ -72,6 +85,9 @@ fn report_column(id: ColumnId) -> Option<CableColumn> {
         GLANDS => CableColumn::Glands,
         USED => CableColumn::Used,
         _ => {
+            if let Some((_, c, _)) = MORE.iter().find(|(more, ..)| *more == id) {
+                return Some(*c);
+            }
             let n = user_field(id)?;
             return Some(CableColumn::User(n));
         }
@@ -90,12 +106,16 @@ pub struct CablesSource {
     pub info: Vec<RowInfo>,
     /// Each row's cable type, by name (empty: none): the Type column shows and picks it.
     pub type_names: Vec<String>,
+    /// What a user field with a list offers.
+    lists: crate::reports::report::Lists,
     /// Each row's user fields.
     pub user: Vec<ecad_model::UserValues>,
     /// The words the search looks in: each row's, every column a report can have, read while there is a search.
     pub words: Vec<String>,
     /// What the rows are narrowed to (any of its words holds it), and the rows that match.
     pub find: String,
+    /// **Include not-drawn cables** is off (view only).
+    pub hide_not_drawn: bool,
     matches: Vec<usize>,
     checks: crate::checks::column::RowChecks,
 }
@@ -116,8 +136,13 @@ impl CablesSource {
     pub fn refresh(&mut self) {
         let find = self.find.trim().to_lowercase();
         let hit = |k: &usize| find.is_empty() || self.words.get(*k).is_some_and(|w| w.contains(&find));
-        self.matches = self.rows.keys.iter().copied().filter(hit).collect();
+        self.matches = self.included().filter(hit).collect();
         self.checks.copied();
+    }
+
+    /// The rows of the cables listed: all, or the drawn ones alone.
+    fn included(&self) -> impl Iterator<Item = usize> + '_ {
+        self.rows.keys.iter().copied().filter(|k| !self.hide_not_drawn || self.drawn(*k))
     }
 
     /// Read the words the search looks in, while there is a search and they are not read yet.
@@ -147,13 +172,15 @@ pub const EMPTY: &str = "No cables yet. The ribbon's Add cable builds one; a sla
 impl Default for CablesSource {
     fn default() -> Self {
         Self {
-            cols: columns(&Default::default()),
+            cols: columns(&Default::default(), &Default::default()),
+            lists: Default::default(),
             rows: ReportRows::default(),
             ids: Vec::new(),
             rating: Default::default(),
             info: Vec::new(),
             words: Vec::new(),
             find: String::new(),
+            hide_not_drawn: false,
             matches: Vec::new(),
             checks: Default::default(),
             type_names: Vec::new(),
@@ -188,6 +215,7 @@ impl ReportColumns for CablesSource {
             // Typed in place.
             CABLE | TYPE | LENGTH => From::Derived,
             CORES => From::Header(CableColumn::Cores.header()),
+            _ if let Some((_, c, _)) = MORE.iter().find(|(id, ..)| *id == col) => From::Header(c.header()),
             // A cable not drawn shows its planned ends.
             FROM | TO => From::Derived,
             // Each end's gland, `M20, M20`.
@@ -254,6 +282,15 @@ impl TableSource for CablesSource {
     }
     fn cell(&self, key: usize, col: ColumnId) -> Cell {
         crate::reports::report::cell(self, key, col)
+    }
+    fn picks(&self, _: usize, col: ColumnId) -> ecad_widgets::pick::PickList {
+        crate::reports::report::user_picks(&self.lists, Object::Cable, col)
+    }
+    fn chips(&self) -> &[&'static str] {
+        crate::reports::report::MARKED
+    }
+    fn chip(&self, k: usize, _: usize) -> bool {
+        self.rows.is_marked(k)
     }
     fn has_row_menu(&self) -> bool {
         true
@@ -633,7 +670,7 @@ impl Default for CablesView {
 
 impl CablesView {
     /// What is chosen on the list now, as a report has it. The cable schedule has columns the table has not, so its own
-    /// columns are kept but for those hidden here, with the user fields ticked here after them.
+    /// columns are kept but for those hidden here, with the ones ticked here after them.
     pub fn chosen(&self) -> OnScreen<CableColumn> {
         let sort = self
             .table
@@ -642,12 +679,15 @@ impl CablesView {
             .and_then(|(col, dir)| Some(SortLine { field: report_column(col)?, descending: dir == ecad_widgets::table::Dir::Desc }));
         let shown = self.table.columns_shown(&self.source);
         let usual: Vec<CableColumn> = self.pages.usual.iter().flat_map(|[usual, _]| &usual.columns).map(|c| c.field).collect();
-        let hidden: Vec<CableColumn> = self.source.cols.iter().filter(|c| !shown.contains(&c.id)).filter_map(|c| report_column(c.id)).collect();
+        // One that is off until it is ticked was not hidden by a person.
+        let hidden: Vec<CableColumn> =
+            self.source.cols.iter().filter(|c| !c.off && !shown.contains(&c.id)).filter_map(|c| report_column(c.id)).collect();
         let mut columns: Vec<CableColumn> = usual.iter().copied().filter(|c| !hidden.contains(c)).collect();
-        columns.extend(shown.iter().filter_map(|id| report_column(*id)).filter(|c| c.user_field().is_some()));
+        let ticked = self.source.cols.iter().filter(|c| c.off && shown.contains(&c.id)).filter_map(|c| report_column(c.id));
+        columns.extend(ticked.filter(|c| !usual.contains(c)));
         OnScreen {
             search: self.source.find.trim().to_string(),
-            filter: Vec::new(),
+            filter: self.source.hide_not_drawn.then(drawn_alone).flatten().into_iter().collect(),
             sort,
             group: None,
             columns: Some(columns).filter(|c| !c.is_empty() && *c != usual),
@@ -705,8 +745,9 @@ impl CablesView {
             let want: std::collections::BTreeSet<CableId> = self.pending_select.iter().copied().collect();
             let found: Vec<usize> = self.ids.iter().enumerate().filter(|(_, c)| want.contains(c)).map(|(k, _)| k).collect();
             if !found.is_empty() {
-                // A new cable is not hidden by a search.
+                // A new cable is not hidden by a search, nor for not being drawn.
                 self.source.find.clear();
+                self.source.hide_not_drawn &= found.iter().all(|k| self.source.drawn(*k));
                 self.source.refresh();
             }
             self.table.update(&self.source, Changed::All);
@@ -797,9 +838,10 @@ impl CablesView {
             self.table.update(&self.source, Changed::All);
         }
         let user: Vec<ecad_model::UserValues> = self.ids.iter().map(|k| doc.cables().get(k).map(|c| c.user.clone()).unwrap_or_default()).collect();
-        let cols = columns(&ecad_electrical::required_fields::renamed(doc));
-        if user != self.source.user || cols != self.source.cols {
-            (self.source.user, self.source.cols) = (user, cols);
+        let lists = crate::reports::report::lists(doc);
+        let cols = columns(&ecad_electrical::required_fields::renamed(doc), &lists);
+        if user != self.source.user || cols != self.source.cols || lists != self.source.lists {
+            (self.source.user, self.source.cols, self.source.lists) = (user, cols, lists);
             self.source.refresh();
             self.table.update(&self.source, Changed::All);
         }
@@ -889,16 +931,23 @@ impl CablesView {
         self.core_table.reset();
     }
 
-    /// Every cable as CSV, whatever page is shown.
-    pub fn csv(&self) -> String {
-        use ecad_widgets::table::TableSource;
-        ecad_widgets::table::export::csv(&self.source, self.source.columns(), &self.source.rows.keys, self.table.view.words())
+    /// The rows and the columns a file has: every cable listed, whatever page is shown, and no column that waits for its tick.
+    fn for_file(&self) -> (Vec<usize>, Vec<Column>) {
+        let shown = self.table.columns_shown(&self.source);
+        let cols = self.source.cols.iter().filter(|c| !c.off || shown.contains(&c.id)).cloned().collect();
+        (self.source.included().collect(), cols)
     }
 
-    /// Every cable for a workbook, whatever page is shown.
+    /// The cables listed as CSV.
+    pub fn csv(&self) -> String {
+        let (rows, cols) = self.for_file();
+        ecad_widgets::table::export::csv(&self.source, &cols, &rows, self.table.view.words())
+    }
+
+    /// The cables listed, for a workbook.
     pub fn grid(&self) -> ecad_widgets::table::export::Grid {
-        use ecad_widgets::table::TableSource;
-        ecad_widgets::table::export::grid(self.table.name, &self.source, self.source.columns(), &self.source.rows.keys, self.table.view.words())
+        let (rows, cols) = self.for_file();
+        ecad_widgets::table::export::grid(self.table.name, &self.source, &cols, &rows, self.table.view.words())
     }
 
     /// The selected cable's row.
@@ -1001,6 +1050,11 @@ pub(crate) const PANEL_DRAWN: usize = 1;
 pub(crate) const PANEL_CORES: usize = 2;
 /// The cable filter's width in its panel's head.
 const FILTER_W: f32 = 260.0;
+/// The room of the chips, and of **Include not-drawn cables**.
+const CHIPS_W: f32 = 200.0;
+const NOT_DRAWN_W: f32 = 200.0;
+/// The tick's author id.
+pub const NOT_DRAWN: &str = "ecad.cables.include_not_drawn";
 /// The room for Add to project and its note beside the filter.
 const TO_PAGE_W: f32 = 400.0;
 /// The room the pager takes under a table, and the cables filter's stable id (its author id).
@@ -1042,14 +1096,14 @@ pub(crate) fn show_panels(t: &mut crate::shell::app::App, ui: &mut eframe::egui:
                 // ---- Every cable: the table takes the room the other two leave.
                 PANEL_CABLES => {
                     // The filter sits in the head's row; the counts are in the table itself.
-                    let was_find = v.source.find.clone();
+                    let was = (v.source.find.clone(), v.source.hide_not_drawn);
                     let open = v.stack.head_with(
                         ui,
                         PANEL_CABLES,
                         tr!("devices.renumber_dialog.cables"),
                         "",
                         "",
-                        FILTER_W + TO_PAGE_W + space::M,
+                        FILTER_W + CHIPS_W + NOT_DRAWN_W + TO_PAGE_W + space::M,
                         |ui| {
                             ecad_widgets::control::TextEntry::new(&mut v.source.find, tr!("cables.list.search"))
                                 .author_id(FILTER)
@@ -1057,6 +1111,15 @@ pub(crate) fn show_panels(t: &mut crate::shell::app::App, ui: &mut eframe::egui:
                                 .width(FILTER_W)
                                 .show(ui);
                             ui.add_space(space::S);
+                            // The chips read from their left, in a head laid out from its right.
+                            ui.allocate_ui_with_layout(egui::vec2(CHIPS_W, size::CONTROL), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                                v.table.chip_row(ui, &v.source)
+                            });
+                            let mut included = !v.source.hide_not_drawn;
+                            let words = tr!("reports.panel.include_not_drawn_cables");
+                            let tick = ecad_widgets::prim::Checkbox::new(&mut included, words).show(ui);
+                            ecad_widgets::prim::author_id(&tick, NOT_DRAWN);
+                            v.source.hide_not_drawn = !included;
                             clicked = to_page.as_ref().and_then(|h| h.show(ui));
                         },
                         |ui| {
@@ -1070,7 +1133,7 @@ pub(crate) fn show_panels(t: &mut crate::shell::app::App, ui: &mut eframe::egui:
                             ui.separator();
                         },
                     );
-                    if was_find != v.source.find {
+                    if was != (v.source.find.clone(), v.source.hide_not_drawn) {
                         if let Some(p) = &t.project {
                             let mut words = |p: &ecad_engine::Project| p.last_reports().map(|o| v.source.read_words(p.ledger.document(), o));
                             let _ = p.read(&mut t.cad.session, |p, _| words(p));
@@ -1222,6 +1285,12 @@ pub(crate) fn show_panels(t: &mut crate::shell::app::App, ui: &mut eframe::egui:
         t.cable_ask(k, crate::cables::editor::Ask::Edit(field, Box::new(set)));
     }
     go
+}
+
+/// The line of a page's filter that leaves out the cables not drawn.
+fn drawn_alone() -> Option<FilterLine<CableColumn>> {
+    let yes = FilterValue::new("yes").ok()?;
+    Some(FilterLine { field: Some(CableColumn::Drawn), test: Test::Is(yes) })
 }
 
 /// A cable not drawn, in one line: `-W03  H07RN-F 4G1.5 · +CAB1 → +FIELD`.

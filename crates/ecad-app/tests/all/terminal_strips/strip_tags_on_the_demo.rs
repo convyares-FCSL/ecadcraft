@@ -18,7 +18,7 @@ pub(super) fn demo_page() -> (tempfile::TempDir, Harness<'static, App>, PageId) 
 }
 
 /// [`demo_page`], its window's pictures kept in `deltas`.
-pub(super) fn demo_page_with(deltas: Option<Deltas>) -> (tempfile::TempDir, Harness<'static, App>, PageId) {
+pub(crate) fn demo_page_with(deltas: Option<Deltas>) -> (tempfile::TempDir, Harness<'static, App>, PageId) {
     let tmp = tempfile::Builder::new().prefix("ecad-strip-tags-").tempdir().unwrap();
     let path = demo_file(tmp.path());
     let mut h = harness_with(deltas);

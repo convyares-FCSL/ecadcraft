@@ -74,6 +74,8 @@ pub(super) struct List {
     aspect: Aspect,
     /// The names of a location's user fields, which head their columns.
     names: crate::reports::report::Names,
+    /// What one with a list offers.
+    pub(super) lists: crate::reports::report::Lists,
     checks: crate::checks::column::RowChecks,
 }
 
@@ -109,6 +111,7 @@ impl List {
             writable: false,
             aspect,
             names: Default::default(),
+            lists: Default::default(),
             checks: Default::default(),
         }
     }
@@ -163,7 +166,7 @@ impl List {
             self.cols.push(read(ENCLOSURE, en!("inspector.panel_page.enclosure"), Width::Initial(130.0)));
         }
         if self.aspect == Aspect::Location {
-            self.cols.extend(crate::reports::report::user_columns(Object::Designation, &self.names, true));
+            self.cols.extend(crate::reports::report::user_columns(Object::Designation, &self.names, Some(&self.lists)));
         }
         self.cols.push(read(USED, en!("settings.style_catalogues.used_by"), Width::Remainder));
         self.cols.push(crate::checks::column::column());
@@ -394,6 +397,9 @@ impl TableSource for List {
     type Key = EntryId;
     fn columns(&self) -> &[Column] {
         &self.cols
+    }
+    fn picks(&self, _: EntryId, col: ColumnId) -> ecad_widgets::pick::PickList {
+        crate::reports::report::user_picks(&self.lists, Object::Designation, col)
     }
     fn keys(&self) -> &[EntryId] {
         &self.keys

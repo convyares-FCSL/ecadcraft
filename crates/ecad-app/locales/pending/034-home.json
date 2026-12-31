@@ -43,8 +43,8 @@
       "other": "{n} projets sont retirés de la liste, car leurs fichiers sont introuvables : {names}."
     },
     "shell.home.drawings_in": "Dessins en",
-    "shell.home.drawings_in_how": "La langue imprimée sur les pages, quelle que soit la langue d'affichage d'ECAD.",
-    "shell.home.language_of_standard": "Comme le standard de ce projet",
+    "shell.home.drawings_in_how": "La langue imprimée sur les folios, quelle que soit la langue d'affichage d'ECAD.",
+    "shell.home.language_of_standard": "Comme la norme de ce projet",
     "shell.home.language_of_sample": "Comme l'exemple",
     "shell.home.more_what": "client, site, dessiné par",
     "shell.home.drawn_by": "Dessiné par"
@@ -69,7 +69,7 @@
     },
     "shell.home.drawings_in": "Zeichnungen in",
     "shell.home.drawings_in_how": "Die Sprache auf den Seiten, unabhängig von der Sprache, in der ECAD angezeigt wird.",
-    "shell.home.language_of_standard": "Wie im Standard dieses Projekts",
+    "shell.home.language_of_standard": "Wie in der Norm dieses Projekts",
     "shell.home.language_of_sample": "Wie im Beispiel",
     "shell.home.more_what": "Kunde, Standort, gezeichnet von",
     "shell.home.drawn_by": "Gezeichnet von"

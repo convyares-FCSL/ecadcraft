@@ -16,6 +16,7 @@ use ecad_model::objects::fields::FieldId;
 use ecad_model::objects::report::WireTypeColumn;
 use ecad_model::{Document, StyleRef, WireId, Word};
 
+use super::kept::join::{self, Adds, NO_QUANTITY};
 use super::kept::{Judge, ListRows, Read, RowsOf};
 use super::{Cell, Qty, ReportColumn, Table, WireRow};
 use crate::checks::Sentence;
@@ -116,6 +117,30 @@ impl ListRows for WireTypeColumn {
 
     fn cell(self, _: &Read<'_>, r: &WireTypeRow) -> Cell {
         cell(self, r)
+    }
+
+    const COUNTED_BY: Option<Self> = Some(WireTypeColumn::Wires);
+
+    /// A run length says itself how many wires have none.
+    fn adds(self, _: &Read<'_>, r: &WireTypeRow) -> Adds {
+        match self {
+            WireTypeColumn::Wires | WireTypeColumn::RunLength => Adds::In("".into()),
+            WireTypeColumn::Estimate if r.estimate.is_none() => NO_QUANTITY,
+            WireTypeColumn::Estimate => Adds::In("m".into()),
+            _ => Adds::Says,
+        }
+    }
+
+    fn sum(self, _: &Read<'_>, rows: &[&WireTypeRow]) -> Cell {
+        let wires: usize = rows.iter().map(|r| r.wires.len()).sum();
+        match self {
+            WireTypeColumn::Wires => Cell::ok(wires.to_string()),
+            WireTypeColumn::RunLength => {
+                let (length, without) = (rows.iter().map(|r| r.length).sum(), rows.iter().map(|r| r.without_length).sum());
+                Cell::said(super::cable_types::length_text(length, wires, without))
+            }
+            _ => join::total(rows.iter().map(|r| r.estimate)),
+        }
     }
 
     fn rows_of(columns: Vec<Self>, rows: Vec<WireTypeRow>) -> RowsOf {

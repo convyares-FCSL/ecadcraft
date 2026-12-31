@@ -131,7 +131,7 @@ fn columns(names: &Names) -> Vec<Column> {
         crate::checks::column::column(),
         Column::read(PAGE.0, ecad_text_macros::en!("devices.structure.layout_page"), Width::Remainder).holds(Holds::Page),
     ];
-    cols.extend(user_columns(ecad_model::objects::fields::Object::PanelPart, names, false));
+    cols.extend(user_columns(ecad_model::objects::fields::Object::PanelPart, names, None));
     cols
 }
 

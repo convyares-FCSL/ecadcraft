@@ -23,7 +23,8 @@ what you draw, and are never typed by hand. Each can be exported to CSV or Excel
 | Device list | Devices |
 | Terminal plans | Terminals |
 | Terminal list | Terminals ▸ Terminal list |
-| Wire list, wire types | Wiring ▸ Wires |
+| Wire list | Wiring ▸ Wires |
+| Wire types, with their metres | Wiring ▸ Wire types |
 | Cable list | Wiring ▸ Cables |
 | Connector plan | Wiring ▸ Connectors |
 | PLC nodes | PLC |
@@ -273,6 +274,7 @@ Open the page. **Page properties ▸ What it shows** has:
 - **Group**: a heading for each device, strip, supplier or other column. A group can start on a sheet of its own.
 - **Columns**: which, in what order, each with a heading of your own if you like. Each list offers more than it starts with, such as supplier,
   location, potential or your [user fields](properties.md#user-fields).
+- **Rows**: those that say the same [as one line](#rows-that-say-the-same).
 
 The page, its **Export** and the file a release writes all follow. The list on screen stays as it is, and so do other pages: a page that shows a list
 as it came, or one another page shows too, gets its own. The parts list's page is the exception: its columns are the project's, for the list on screen
@@ -283,6 +285,24 @@ and the files too.
 - **Under the title** a page says what it covers: `+CP1 and all in it. Size is 0.75. 64 of 212 wires`.
 - **Too many columns** for the sheet makes the texts narrower, and Properties says which to untick. No text is cut: a long one goes on over more
   lines.
+
+### Rows that say the same
+
+Tick **Join rows that say the same** in **What it shows**, and rows that say the same in every column shown print as one line. It is off until you
+tick it, and is the page's own, like its columns.
+
+- **How many:** each line says how many it stands for. Cable types have that under **Cables**, wire types under **Wires** and a parts list under
+  **Qty**. Any other list gets a **Qty** column at its end.
+- **Quantities and lengths are added up.** Two wires of 2 m and 3.5 m are one line with Length 5.5 and Qty 2: the length is that of all of them
+  together, not of each.
+- **What stays apart:** a row with no length, or with a value that is not known (`?`), joins only others without it. So do pieces and metres. Rows
+  under two headings are never joined. In a parts list, a part cut from stock with its cuts shown, a further part under its device, and a row whose
+  shown Order qty you typed keep a line each.
+- **Hidden columns do not count.** To join the wires of one size and colour, untick their numbers, ends and pages. With **Tag** shown, each device
+  has its own line.
+- **Under the tick**, and under the title of the page, it says how many rows were joined into how many lines. Point at a line of the page to see how
+  many it stands for; double-click it to go to the first of them.
+- A parts list adds its parts up already, so it offers the tick only when two of its rows are alike.
 
 ### The parts list as a report
 
@@ -361,9 +381,9 @@ of a type name different manufacturers or parts, the cell names them: `differ: C
 **Fuses** has a row for every fuse: a single fuse or fuse terminal (`-F01`), and each output of a fuse bank (`-F11:1`).
 
 - **Description** is what the fuse supplies. Until somebody says, it is what the wiring says, and marked so: `(feeds -K01, -H01)`. The device's own
-  description is not used. No panel has a box for it yet: it is typed as a [command](scripts.md#reports).
+  description is not used. Say it under **Rating** in the fuse's Properties: **Supplies**, for a bank one for each output (`1: Supplies`).
 - **Device type** and the part are those of the fuse insert: for a bank, of the part line whose **For** names the output.
-- **An output with a designation of its own**, typed the same way, has that after the bank's tag: `-FB01 F01`.
+- **An output with a designation of its own**, typed as a [command](scripts.md#reports), has that after the bank's tag: `-FB01 F01`.
 
 ### Connector plan
 

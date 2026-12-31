@@ -529,14 +529,7 @@ impl App {
             A::UpdateStarters => {
                 let _ = self.run_line("starterupdate {}");
             }
-            A::ShowReports => {
-                self.reports_view();
-                if let Some(r) = &mut self.dialogs.reports {
-                    r.tab = crate::reports::panel::Tab::Bom;
-                    r.only_flagged = true;
-                    r.invalidate();
-                }
-            }
+            A::ShowReports => self.show_marked_parts(),
             // The terminal strip Checks fixes.
             A::OfferDrawn(c) => {
                 let value = self.project.clone().and_then(|p| {

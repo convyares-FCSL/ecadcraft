@@ -1,24 +1,32 @@
 //! The lines of the report page shown: the one pointed at is lit, a click picks it, and **Row of this line** (the ribbon, the
 //! wheel, a double-click) opens the list the page is made from at that very row.
 //!
+//! A line that several rows were joined into opens the first of them, and says how many they are when it is pointed at.
+//!
 //! A line knows its row from what the page was made of ([`LineOf`]), never from what it says. A heading, a total and a page that
 //! is made from no list (a cover) have no lines here.
 //!
 //! **Update map.** The lines are read again when another page or sheet is shown, the project changed or the reports were worked
 //! out again; what is picked is then forgotten. A frame with none of these reads only which it is.
 
+use std::sync::Arc;
+
 use ecad_canvas::view::canvas::Xf;
 use ecad_electrical::pages::generated::{self, LineOf};
-use ecad_electrical::reports::kept::RowsOf;
+use ecad_electrical::reports::kept::{Listed, RowsOf};
 use ecad_engine::pages::generated::Line;
 use ecad_model::objects::report::PartColumn;
 use ecad_model::{GenKind, PageId, Pt};
+use ecad_text_macros::tr;
 use ecad_widgets::tokens::line;
 use eframe::egui::{self, Rect, Stroke, StrokeKind};
 
 use crate::shell::app::App;
 use crate::shell::{LeftTab, ListsView, Tab};
 use crate::terminal_strips::plan::PlanAt;
+
+/// The id of what the line pointed at says of the rows joined into it.
+const STANDS_FOR: &str = "ecad.page.line.stands_for";
 
 /// How much of the selection colour lies over the line pointed at, and over the one picked.
 const OVER_SHARE: f32 = 0.12;
@@ -32,6 +40,8 @@ type Key = (u64, u64, PageId, usize, Option<u64>);
 pub struct PageLines {
     key: Option<Key>,
     lines: Vec<Line>,
+    /// The report the page shows, while its alike rows are joined.
+    joined: Option<Arc<Listed>>,
     over: Option<usize>,
     picked: Option<usize>,
 }
@@ -50,6 +60,12 @@ impl PageLines {
     /// The line pointed at.
     pub fn over(&self) -> Option<&Line> {
         self.lines.get(self.over?)
+    }
+
+    /// How many rows were joined into the line pointed at; `None` for a row on its own.
+    pub fn stands_for(&self) -> Option<usize> {
+        let LineOf::Row(line) = self.over()?.of else { return None };
+        Some(self.joined.as_ref()?.rows_of(line).len()).filter(|n| *n > 1)
     }
 
     fn at(&self, at: Pt) -> Option<usize> {
@@ -82,13 +98,13 @@ impl App {
             let read = p.read(&mut self.cad.session, |p, _| {
                 generated::kind_of(p.ledger.document(), page)?;
                 let key: Key = (serial, count, page, p.shown_sheet(page).0, p.pages_drawn_from());
-                Some((key, (have != Some(key)).then(|| p.page_lines(page))))
+                Some((key, (have != Some(key)).then(|| (p.page_lines(page), p.page_report(page).filter(|l| l.joined.is_some())))))
             });
             read.ok().flatten()
         });
         match read {
             None if have.is_some() => self.page_lines = PageLines::default(),
-            Some((key, Some(lines))) => self.page_lines = PageLines { key: Some(key), lines, ..PageLines::default() },
+            Some((key, Some((lines, joined)))) => self.page_lines = PageLines { key: Some(key), lines, joined, ..PageLines::default() },
             _ => {}
         }
     }
@@ -116,6 +132,11 @@ impl App {
         });
         let at = at.filter(|at| self.cad.session.running.is_none() && self.over_shown_page(ctx, *at));
         self.page_lines.over = at.and_then(|at| self.line_at(at));
+        if let Some(n) = self.page_lines.stands_for() {
+            let id = egui::Id::unique(STANDS_FOR);
+            egui::Tooltip::always_open(ctx.clone(), egui::LayerId::background(), id, egui::PopupAnchor::Pointer)
+                .show(|ui| ui.label(tr!("reports.page_lines.stands_for", n = n)));
+        }
         if clicked && at.is_some() {
             self.page_lines.picked = self.page_lines.over;
         } else if crate::shell::keys::escape_pressed(ctx) {
@@ -178,12 +199,13 @@ impl App {
         }
     }
 
-    /// Open the list of the report the page shown has at the report's row `i`. A row that counts several things (a cable type,
+    /// Open the list of the report the page shown has at line `i` of its table: the first row it stands for. A row that counts several things (a cable type,
     /// a wire type) picks each of them.
     fn show_report_row(&mut self, i: usize) {
         let (Some(page), Some(p)) = (self.panel.active, self.project.clone()) else { return };
         let listed = p.read(&mut self.cad.session, |p, _| p.page_report(page));
         let Some(listed) = listed.ok().flatten() else { return };
+        let i = listed.rows_of(i).start;
         match &listed.of {
             RowsOf::Wires(_, wires) => self.show_wire_rows(wires.get(i).copied().into_iter().collect()),
             RowsOf::WireTypes(_, wires) => self.show_wire_rows(wires.get(i).cloned().unwrap_or_default()),

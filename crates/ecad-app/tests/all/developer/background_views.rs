@@ -1,4 +1,4 @@
-//! The Checks list and the report models are built on the background pool: the Checks tab, the Reports window and the
+//! The Checks list and the report models are built on the background pool: the Checks tab, the parts list and the
 //! pre-release check say "Running…" until they first are, and an edit is taken in by a later frame, never by its own.
 
 use crate::common::submit as ok;
@@ -71,11 +71,12 @@ fn an_edits_own_frame_takes_no_list_in_and_a_later_one_does() {
 }
 
 #[test]
-fn the_reports_window_says_running_once_and_then_keeps_its_rows_until_the_next_are_there() {
+fn the_parts_list_says_running_once_and_then_keeps_its_rows_until_the_next_are_there() {
     let mut t = new_app();
     let ctx = egui::Context::default();
     ok(&mut t, r#"place {"at":[50,0],"rotation":0}"#);
-    t.open_reports();
+    t.show_list(ecad_app::shell::ListsView::Reports);
+    t.dialogs.reports.as_mut().expect("the lists").parts_shown = true;
     t.refresh_reports();
     let building = |t: &App| t.dialogs.reports.as_ref().unwrap().building;
     assert!(building(&t), "the first build is running");
