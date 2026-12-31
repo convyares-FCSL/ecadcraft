@@ -269,7 +269,10 @@ and deny an `unsafe` block without its reason.
 - catch-all words or bodies (`Unknown(`, `Stored<`, `Raw`): an unknown word is a read error;
 - `String` or `&str` fields in stored structs: store a `Text<N>`, `LongText<N>` or a typed value (a built-in
   value written in the code is `ecad_model::text!(Type, "literal")`, checked when the program is built);
-- hidden-character checks outside `words.rs`: use `ecad_model::text::Text<N>`.
+- hidden-character checks outside `words.rs`: use `ecad_model::text::Text<N>`;
+- a user field with its number written out (`User3`, `user_3`, `UserFieldNo::Three`): all of them come from the one table,
+  `ecad-model/src/objects/user_table.rs`, through `UserFieldNo::ALL` and the `User` variant of an enum that starts with
+  `#[user_fields(…)]`. Tests may write them out.
 
 The word rules are written out in one file, `ecad-model/src/naming/words.rs`.
 

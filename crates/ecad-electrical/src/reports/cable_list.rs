@@ -93,7 +93,7 @@ impl ListRows for CableColumn {
             CableColumn::Length => Some(18.0),
             CableColumn::Glands | CableColumn::Shield => Some(24.0),
             CableColumn::PlannedFrom | CableColumn::PlannedTo => Some(40.0),
-            CableColumn::User1 | CableColumn::User2 | CableColumn::User3 | CableColumn::User4 | CableColumn::User5 => Some(30.0),
+            CableColumn::User(_) => Some(super::kept::USER_W),
         }
     }
 

@@ -42,6 +42,7 @@ pub(crate) const GUARDS: &[Guard] = &[
     Guard { name: "G10", what: "catch-all words or bodies (`Unknown(`, `Stored<`, `Raw`)", fix: "an unknown word is a read error; type it", scan: Scan::Line(g10) },
     Guard { name: "G13", what: "`String` or `&str` fields in stored structs", fix: "store a Text<N>, LongText<N> or a typed value", scan: Scan::File(g13) },
     Guard { name: "G14", what: "hidden-character checks outside words.rs", fix: "use ecad_model::text::Text<N> (or words::is_hidden in ecad-model's text types)", scan: Scan::Line(g14) },
+    Guard { name: "G15", what: "numbered user fields written out", fix: "take them from the one table: UserFieldNo::ALL, UserFieldNo::field, or the User variant of a #[user_fields] enum", scan: Scan::Line(g15) },
 ];
 
 fn g2(rel: &str, line: &str) -> bool {
@@ -113,6 +114,25 @@ const HIDDEN_ESCAPES: &[&str] = &[r"\u{200b}", r"\u{202a}", r"\u{202e}", r"\u{20
 fn g14(rel: &str, line: &str) -> bool {
     !HIDDEN_RULE_FILES.contains(&rel)
         && (HIDDEN_MARKS.iter().any(|m| line.contains(m)) || HIDDEN_ESCAPES.iter().any(|m| line.to_ascii_lowercase().contains(m)))
+}
+
+/// The files where a numbered user field may be written out: their one table, and two that hold only tests.
+const USER_FIELD_FILES: &[&str] =
+    &["crates/ecad-model/src/objects/user_table.rs", "crates/ecad-model/src/merge/every_field.rs", "crates/ecad-model/src/merge/tests.rs"];
+
+/// What a user field's number follows, in lower case: in a name, a word, a key and a label.
+const BEFORE_A_NUMBER: &[&str] = &["user", "user_", "user.", "user field "];
+
+/// G15: `User3`, `user_3`, `user.3`, `User field 3`, or a value of `UserFieldNo` by its name.
+fn g15(rel: &str, line: &str) -> bool {
+    if USER_FIELD_FILES.contains(&rel) {
+        return false;
+    }
+    let lower = line.to_ascii_lowercase();
+    let numbered = |before: &&str| lower.match_indices(*before).any(|(i, m)| lower[i + m.len()..].starts_with(|c: char| c.is_ascii_digit()));
+    // A value has small letters after its first; what the type has of all of them (`ALL`, `COUNT`) has none.
+    let value = |rest: &str| rest.starts_with(|c: char| c.is_ascii_uppercase()) && rest[1..].starts_with(|c: char| c.is_ascii_lowercase());
+    BEFORE_A_NUMBER.iter().any(numbered) || line.match_indices("UserFieldNo::").any(|(i, m)| value(&line[i + m.len()..]))
 }
 
 /// The crate whose structs are stored: stored structs live in ecad-model.
@@ -255,6 +275,15 @@ mod tests {
             ("G13", "crates/ecad-model/src/document/ledger/types.rs", "#[derive(Serialize)]\npub struct A {\n    pub label: String,\n}\n", 1),
             ("G13", "crates/ecad-model/src/a.rs", "#[derive(Serialize)]\npub struct A {\n    pub label: Option<Text<64>>,\n}\n", 0),
             ("G13", "crates/c/src/a.rs", "#[derive(Serialize)]\npub struct A {\n    pub text: String,\n}\n", 0),
+            ("G15", "crates/c/src/a.rs", "WireColumn::User1 | WireColumn::User2 => USER_W,", 1),
+            ("G15", "crates/c/src/a.rs", "    &USER_6_SHOW,", 1),
+            ("G15", "crates/c/src/a.rs", "let key = \"text.user_1.show\";", 1),
+            ("G15", "crates/c/src/a.rs", "PageField::Extra => \"User field 12\",", 1),
+            ("G15", "crates/c/src/a.rs", "UserFieldNo::One => &[],", 1),
+            ("G15", "crates/c/src/a.rs", "UserFieldNo::ALL.iter().chain([&UserFieldNo::COUNT])", 0),
+            ("G15", "crates/c/src/a.rs", "WireColumn::User(n) => user_cell(n, &r.user),", 0),
+            ("G15", "crates/c/src/a.rs", "// `user_1` prints", 0),
+            ("G15", USER_FIELD_FILES[0], "One \"1\", // user_1\nlet a = \"user_1\";", 0),
             ("G2", "crates/c/src/a.rs", "fn f() {}\n#[cfg(test)]\nmod tests {\n    fn t() { assert!(v == \"yes\"); }\n}\n", 0),
         ];
         for (name, rel, text, want) in table {

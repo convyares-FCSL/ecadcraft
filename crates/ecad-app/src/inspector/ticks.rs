@@ -45,7 +45,7 @@ pub(crate) fn user_name(named: &[(UserFieldNo, String)], n: UserFieldNo) -> Stri
 
 /// The user field the default `key` shows, of one that shows a user field.
 pub(crate) fn user_field(key: &str) -> Option<UserFieldNo> {
-    UserFieldNo::ALL.iter().copied().find(|n| ecad_drawing_style::text::shown_entry(ShownText::of_user_field(*n)).key == key)
+    UserFieldNo::ALL.iter().copied().find(|n| n.show_key() == key)
 }
 
 impl Inspector {
@@ -61,7 +61,7 @@ impl Inspector {
         let Some(row) = self.row_of(ecad_drawing_style::text::shown_entry(text).key) else { return };
         ui.horizontal(|ui| {
             ui.set_min_height(w::FIELD_H);
-            let label = if text.user_field().is_some() { row.label.as_str() } else { name(text) };
+            let label = if text.user_no().is_some() { row.label.as_str() } else { name(text) };
             let mut on = row.on;
             let set = row.here.filter(|_| writable);
             let r = ui.add_enabled_ui(set.is_some(), |ui| prim::Checkbox::new(&mut on, label).show(ui)).inner;

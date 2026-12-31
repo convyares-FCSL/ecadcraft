@@ -11,16 +11,16 @@
 //! cable is selected.
 
 use crate::checks::column::Checked as _;
-use crate::reports::report::{user_columns, user_field};
+use crate::reports::report::{user_cell, user_columns, user_field};
 use ecad_electrical::cables::CableField;
 use ecad_electrical::cables::commands::core_edit::Grouping;
 use ecad_electrical::cables::cores::CoreState;
 use ecad_electrical::checks::About;
 use ecad_electrical::reports::kept::{CableColumn, CoreColumn, ReportModels};
+use ecad_model::CableId;
 use ecad_model::objects::fields::Object;
 use ecad_model::objects::report::{FilterLine, FilterValue, SortLine, Test};
 use ecad_model::objects::wire::WireSize;
-use ecad_model::{CableId, Word as _};
 use ecad_text_macros::{en, tr};
 use ecad_widgets::prim::Tone;
 use ecad_widgets::table::{Cell, Changed, Column, ColumnId, Holds, Table, TableEvent, TableSource, Width};
@@ -89,7 +89,7 @@ fn report_column(id: ColumnId) -> Option<CableColumn> {
                 return Some(*c);
             }
             let n = user_field(id)?;
-            return CableColumn::ALL.iter().copied().find(|c| c.user_field().and_then(|f| f.user_no()) == Some(n));
+            return Some(CableColumn::User(n));
         }
     })
 }
@@ -240,7 +240,11 @@ impl ReportColumns for CablesSource {
             },
             // The cable type, by name: the one thing the cable's cores, size and colours come from (typed, it picks
             // one of the project's cable types; no free text stands for a type).
-            _ if let Some(n) = user_field(col) => Cell::Input(self.user.get(k).map(|u| ecad_electrical::user_fields::text(u, n)).unwrap_or_default()),
+            _ if let Some(cell) =
+                user_cell(col, true, |n| self.user.get(k).map(|u| ecad_electrical::user_fields::text(u, n)).unwrap_or_default()) =>
+            {
+                cell
+            }
             TYPE => Cell::Input(self.type_names.get(k).cloned().unwrap_or_default()),
             // The tag and length as typed (a value the report marks `?` is none yet).
             CABLE | LENGTH => {

@@ -433,11 +433,16 @@ fn a_symbol_s_part_and_a_representation_s_role_are_shown_raw_and_readable() {
 /// Readable row view, and the Raw view is the stored bytes.
 #[test]
 fn a_user_field_s_name_and_a_device_s_value_are_shown_raw_and_readable() {
-    use ecad_model::objects::fields::{FieldId, FieldName, FieldRule, RuleLevel};
+    use ecad_model::objects::fields::{FieldId, FieldName, FieldRule, Object, RuleLevel};
     let mut ids = IdAllocator::seeded(86);
     let c: DeviceId = ids.fresh();
     let after = FieldRule { required: None, name: Some(FieldName::new("Panel row").unwrap()), ..FieldRule::default() };
-    let named = Op::SetFieldRule { at: RuleLevel::Project, field: FieldId::DeviceUser1, before: None, after: Some(after) };
+    let named = Op::SetFieldRule {
+        at: RuleLevel::Project,
+        field: FieldId::User(Object::Device, ecad_model::UserFieldNo::One),
+        before: None,
+        after: Some(after),
+    };
     let device = vec![Op::CreateDevice { id: c, device: Device::default() }];
     shown("user-field-name", device.clone(), vec![named], "SetFieldRule", &["device.user_1", "Panel row"], "Panel row");
     let before = Device::default();
@@ -449,10 +454,15 @@ fn a_user_field_s_name_and_a_device_s_value_are_shown_raw_and_readable() {
 /// A user field's kind and printing, a location's value and a report whose alike rows are joined show the same way.
 #[test]
 fn a_user_field_s_kind_a_location_s_value_and_a_joined_report_are_shown_raw_and_readable() {
-    use ecad_model::objects::fields::{FieldId, FieldRule, RuleLevel};
+    use ecad_model::objects::fields::{FieldId, FieldRule, Object, RuleLevel};
     let kind = ecad_model::UserFieldKind::List(vec!["Shop".parse().unwrap(), "Site".parse().unwrap()]);
     let rule = FieldRule { kind: Some(kind), prints: Some(true), ..FieldRule::default() };
-    let set = Op::SetFieldRule { at: RuleLevel::Project, field: FieldId::WireUser1, before: None, after: Some(rule) };
+    let set = Op::SetFieldRule {
+        at: RuleLevel::Project,
+        field: FieldId::User(Object::Wire, ecad_model::UserFieldNo::One),
+        before: None,
+        after: Some(rule),
+    };
     let device = Op::CreateDevice { id: DeviceId(6), device: Device::default() };
     shown("user-field-kind", vec![device], vec![set], "SetFieldRule", &["wire.user_1", "Shop", "prints"], "Site");
 

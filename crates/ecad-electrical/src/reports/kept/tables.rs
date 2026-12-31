@@ -101,7 +101,7 @@ impl ReportModels {
 
     /// Every column the wires have: a user field's while it has a name.
     pub fn wire_columns(&self) -> Vec<WireColumn> {
-        WireColumn::ALL.iter().copied().filter(|c| c.user_field().is_none_or(|f| self.field_names.contains_key(&f))).collect()
+        WireColumn::ALL.iter().copied().filter(|c| crate::user_fields::has_column(*c, &self.field_names)).collect()
     }
 
     /// [`ReportModels::wire_table`] in `columns` alone.
@@ -126,8 +126,7 @@ impl ReportModels {
     /// when any has them, `Drawn` when one is not drawn, and the user fields that have a name and are filled in on any.
     pub fn cable_columns(&self, include_not_drawn: bool) -> Vec<CableColumn> {
         let rows = self.cables_listed(include_not_drawn);
-        let named = |c: &CableColumn| c.user_field().is_none_or(|f| self.field_names.contains_key(&f));
-        CableColumn::ALL.iter().copied().filter(|c| c.shown(&rows) && named(c)).collect()
+        CableColumn::ALL.iter().copied().filter(|c| c.shown(&rows) && crate::user_fields::has_column(*c, &self.field_names)).collect()
     }
 
     /// The cables the report lists: with or without the cables not drawn yet.

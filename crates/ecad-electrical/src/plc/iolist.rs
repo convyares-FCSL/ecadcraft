@@ -605,7 +605,7 @@ impl ReportColumn for ChannelColumn {
             C::TestPulse => "Test pulse",
             C::TerminalsFrom => "Terminals",
             // Shown only with a name of its own, which heads it.
-            C::User1 | C::User2 | C::User3 | C::User4 | C::User5 => self.user_field().map_or("", FieldId::word),
+            C::User(_) => self.word(),
         }
     }
 
@@ -673,7 +673,7 @@ fn cell_of(c: ChannelColumn, r: &Row, lang: Language) -> Cell {
         C::Node | C::Location | C::Network | C::NetworkAddress | C::Slot | C::SlotTag | C::PlcType | C::Manufacturer | C::ManufacturerPartNo => {
             Cell::default()
         }
-        C::User1 | C::User2 | C::User3 | C::User4 | C::User5 => Cell::default(),
+        C::User(_) => Cell::default(),
     }
 }
 
@@ -716,7 +716,7 @@ impl ListRows for ChannelColumn {
             C::PlcType => Cell::ok(r.row.ty.clone()),
             C::Manufacturer => own(&r.manufacturer),
             C::ManufacturerPartNo => own(&r.manufacturer_part_no),
-            C::User1 | C::User2 | C::User3 | C::User4 | C::User5 => crate::reports::kept::user_cell(self.user_field(), &r.row.user),
+            C::User(n) => crate::reports::kept::user_cell(n, &r.row.user),
             _ => cell_of(self, &r.row, Language::of(x.doc)),
         }
     }
@@ -805,7 +805,7 @@ impl ListRows for ChannelColumn {
             C::Node | C::SlotTag | C::Location | C::State | C::TestPulse | C::TerminalsFrom => 26.0,
             C::Network | C::NetworkAddress | C::Manufacturer => 36.0,
             C::ManufacturerPartNo => 50.0,
-            C::User1 | C::User2 | C::User3 | C::User4 | C::User5 => crate::reports::kept::USER_W,
+            C::User(_) => crate::reports::kept::USER_W,
         })
     }
 

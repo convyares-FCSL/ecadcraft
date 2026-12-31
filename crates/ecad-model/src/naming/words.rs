@@ -158,6 +158,11 @@ pub trait Word: Copy + Sized + 'static {
 
     /// The value a word names.
     fn parse(text: &str) -> Option<Self>;
+
+    /// The user field it is, where the enum is of columns that have those of a type of object.
+    fn user_field(self) -> Option<crate::objects::fields::FieldId> {
+        None
+    }
 }
 
 /// The message of an unknown word: the word and the words allowed.
@@ -192,8 +197,123 @@ pub use serde as __serde;
 /// assert_eq!(Corner::parse("bottom_right"), None);
 /// assert_eq!(Corner::WORDS, &["top_left", "br"]);
 /// ```
+///
+/// **User fields.** An enum whose first line is `#[user_fields(…)]` ends with one variant more, `User`, for the user fields of
+/// the types of object named there: by its number for one type, by its type and number for several. Their words are the fields'
+/// own (`wire.user_1`). With no type named it is by its number, and its word is the number's alone (`user_1`).
+///
+/// ```
+/// use ecad_model::objects::fields::FieldId;
+/// use ecad_model::{UserFieldNo, Word};
+/// ecad_model::word_enum! {
+///     #[user_fields(Wire)]
+///     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+///     pub enum Column {
+///         From,
+///     }
+/// }
+/// let second = Column::User(UserFieldNo::Two);
+/// assert_eq!(second.word(), "wire.user_2");
+/// assert_eq!(Column::parse("wire.user_2"), Some(second));
+/// assert_eq!(second.user_field(), FieldId::parse("wire.user_2"));
+/// assert_eq!(Column::ALL.len(), 1 + UserFieldNo::COUNT);
+/// ```
 #[macro_export]
 macro_rules! word_enum {
+    (#[user_fields] $($item:tt)*) => {
+        $crate::word_enum! {
+            @user (1) at (n: $crate::UserFieldNo = |k| <$crate::UserFieldNo as $crate::Word>::ALL[k])
+            word (n.short_word()) field (None)
+            $($item)*
+        }
+    };
+    (#[user_fields($object:ident)] $($item:tt)*) => {
+        $crate::word_enum! {
+            @user (1) at (n: $crate::UserFieldNo = |k| <$crate::UserFieldNo as $crate::Word>::ALL[k])
+            word (n.word_of($crate::objects::fields::Object::$object)) field (n.field($crate::objects::fields::Object::$object))
+            $($item)*
+        }
+    };
+    (#[user_fields($($object:ident),+)] $($item:tt)*) => {
+        $crate::word_enum! {
+            @user ([$(stringify!($object)),+].len())
+            at (
+                o: $crate::objects::fields::Object = |k| [$($crate::objects::fields::Object::$object),+][k / $crate::UserFieldNo::COUNT],
+                n: $crate::UserFieldNo = |k| <$crate::UserFieldNo as $crate::Word>::ALL[k % $crate::UserFieldNo::COUNT]
+            )
+            word (n.word_of(o)) field (n.field(o))
+            $($item)*
+        }
+    };
+    (
+        @user ($types:expr) at ($($part:ident: $ty:ty = |$k:ident| $nth:expr),+) word ($word:expr) field ($field:expr)
+        $(#[$meta:meta])*
+        $vis:vis enum $name:ident {
+            $( $(#[$vmeta:meta])* $variant:ident ),* $(,)?
+        }
+    ) => {
+        $(#[$meta])*
+        #[derive(::strum::IntoStaticStr, ::strum::VariantNames)]
+        #[strum(serialize_all = "snake_case")]
+        $vis enum $name {
+            $( $(#[$vmeta])* $variant, )*
+            /// A user field.
+            User($($ty),+),
+        }
+
+        impl $name {
+            /// Its values that are no user field.
+            const OWN: &'static [$name] = &[$($name::$variant),*];
+            /// How many values it has.
+            const COUNT: usize = Self::OWN.len() + $types * $crate::UserFieldNo::COUNT;
+        }
+
+        impl $crate::naming::words::Word for $name {
+            const ALL: &'static [Self] = &{
+                let mut all = [$name::OWN[0]; $name::COUNT];
+                let mut i = 0;
+                while i < all.len() {
+                    all[i] = if i < $name::OWN.len() {
+                        $name::OWN[i]
+                    } else {
+                        $(let $part = { let $k = i - $name::OWN.len(); $nth };)+
+                        $name::User($($part),+)
+                    };
+                    i += 1;
+                }
+                all
+            };
+            const WORDS: &'static [&'static str] = &{
+                let mut all = [""; $name::COUNT];
+                let mut i = 0;
+                while i < all.len() {
+                    all[i] = match <Self as $crate::naming::words::Word>::ALL[i] {
+                        $name::User($($part),+) => $word,
+                        _ => <Self as ::strum::VariantNames>::VARIANTS[i],
+                    };
+                    i += 1;
+                }
+                all
+            };
+
+            fn word(self) -> &'static str {
+                if let $name::User($($part),+) = self { $word } else { self.into() }
+            }
+
+            fn parse(text: &str) -> Option<Self> {
+                let at = Self::WORDS.iter().position(|w| w.eq_ignore_ascii_case(text.trim()))?;
+                Self::ALL.get(at).copied()
+            }
+
+            #[allow(unused_variables)]
+            fn user_field(self) -> Option<$crate::objects::fields::FieldId> {
+                if let $name::User($($part),+) = self { $field } else { None }
+            }
+        }
+
+        $crate::__word_serde!($name);
+        $crate::__word_schema!($name);
+    };
     (
         $(#[$meta:meta])*
         $vis:vis enum $name:ident {
@@ -220,6 +340,16 @@ macro_rules! word_enum {
             }
         }
 
+        $crate::__word_serde!($name);
+        $crate::__word_schema!($name);
+    };
+}
+
+/// How a [`Word`] enum is stored: its word, and any other refused.
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __word_serde {
+    ($name:ident) => {
         impl $crate::naming::words::__serde::Serialize for $name {
             fn serialize<S: $crate::naming::words::__serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
                 s.serialize_str($crate::naming::words::Word::word(*self))
@@ -238,8 +368,6 @@ macro_rules! word_enum {
                 })
             }
         }
-
-        $crate::__word_schema!($name);
     };
 }
 

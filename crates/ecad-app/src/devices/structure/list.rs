@@ -79,7 +79,7 @@ pub(super) struct List {
 
 /// What row `r` says in user field `n`.
 pub(super) fn user_text(r: &DesignationRow, n: UserFieldNo) -> String {
-    let number = UserFieldNo::ALL.iter().position(|x| *x == n).map_or(0, |i| i + 1);
+    let number = n.index() + 1;
     r.user_fields.iter().find(|f| usize::from(f.number) == number).and_then(|f| f.value.clone()).unwrap_or_default()
 }
 
@@ -418,8 +418,7 @@ impl TableSource for List {
             USED if r.default => Cell::Badge(tr!("devices.structure.default").into(), ecad_widgets::prim::Tone::Neutral),
             USED if r.unused => Cell::Badge(tr!("cables.list.not_used").into(), ecad_widgets::prim::Tone::Warning),
             USED => Cell::Read { text: self.used(i), go: false },
-            _ if let Some(n) = crate::reports::report::user_field(col) => typed(user_text(r, n)),
-            _ => Cell::Empty,
+            _ => crate::reports::report::user_cell(col, self.writable, |n| user_text(r, n)).unwrap_or(Cell::Empty),
         }
     }
     /// Its full designation, then what the row shows.
