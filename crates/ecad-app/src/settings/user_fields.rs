@@ -41,7 +41,7 @@ pub const LEVEL: &str = "ecad.settings.user_fields.level";
 pub const ADD: &str = "ecad.settings.user_fields.add";
 
 /// The table's pages.
-const PAGES: &str = "ecad.settings.user_fields.pages";
+pub const PAGES: &str = "ecad.settings.user_fields.pages";
 /// The columns: what the field is on, its name, its kind, a list's values, whether it prints, and what takes the name off.
 const COLUMNS: [f32; 6] = [190.0, 280.0, 180.0, 520.0, 90.0, 48.0];
 /// The least a name and a list's values are wide.
@@ -219,7 +219,16 @@ pub fn show(t: &mut App, ui: &mut egui::Ui) {
     add(ui, view, &snap, writable);
     if !fields.is_empty() {
         ui.add_space(space::S);
-        write_line(ui, tr!("settings.user_fields.what_kind_and_prints_do"), ecad_widgets::SHELL.text_3);
+        for line in [
+            tr!("settings.user_fields.says_kind"),
+            tr!("settings.user_fields.says_symbol"),
+            tr!("settings.user_fields.says_location"),
+            tr!("settings.user_fields.says_list"),
+            tr!("settings.user_fields.says_parts"),
+            tr!("settings.user_fields.says_page"),
+        ] {
+            write_line(ui, line, ecad_widgets::SHELL.text_3);
+        }
     }
     if let Some(e) = &view.error {
         note(ui, e, Tone::Error);
@@ -291,7 +300,7 @@ fn table(ui: &mut egui::Ui, view: &mut UserFieldsView, fields: &[(FieldId, &Row)
     ];
     read::head(ui, head, &widths, &titles);
     // The button and the lines under the table keep their room.
-    let under = 5.0 * size::ROW_TABLE;
+    let under = 7.0 * size::ROW_TABLE;
     let room = (ui.available_height() - under).max(ROWS_MIN * size::ROW_TABLE);
     let jump = view.focus.and_then(|f| fields.iter().position(|(g, _)| *g == f));
     let mut did = None;

@@ -241,6 +241,7 @@ impl Check {
             | Kind::StripOnePosition
             | Kind::DefaultsDamaged
             | Kind::ValueUnread
+            | Kind::FieldMisfit
             | Kind::RailFull
             | Kind::RailOverlap
             | Kind::OffFace

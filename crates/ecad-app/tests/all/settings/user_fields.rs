@@ -114,6 +114,46 @@ fn the_page_is_one_table_of_the_fields_that_have_a_name() {
     assert_eq!(rows, No::ALL.len());
 }
 
+/// With more fields than the page has room for there is a page bar under the table: every field is on one of its pages, and a new
+/// one's row is brought into view with the cursor in its name.
+#[test]
+fn more_fields_than_fit_are_on_pages() {
+    use ecad_widgets::paging;
+    use eframe::egui::Id;
+    let deltas = Deltas::default();
+    let (_tmp, mut h, _) = crate::terminal_strips::strip_tags_on_the_demo::demo_page_with(Some(deltas.clone()));
+    let fields: Vec<FieldId> = Object::WITH_USER_FIELDS.into_iter().flat_map(|o| No::ALL.iter().filter_map(move |n| n.field(o))).collect();
+    let last = *fields.last().unwrap();
+    for (i, f) in fields.iter().enumerate().filter(|(_, f)| **f != last) {
+        run(&mut h, "fieldrule", json!({"field": f.word(), "name": format!("Field {i}")}));
+    }
+    h.state_mut().open_settings(Section::Fields);
+    h.run_steps(6);
+    let shown = |h: &H| fields.iter().filter(|f| has_key(h, &format!("{}.{}", user_fields::NAME, f.word()))).copied().collect::<Vec<_>>();
+    let first = shown(&h);
+    assert!(!first.is_empty() && first.len() < fields.len() - 1, "{} rows on the first page", first.len());
+    assert!(get_by_key(&h, user_fields::ADD).rect().bottom() < h.ctx.content_rect().bottom(), "the button is in sight");
+    save_both(&mut h, &deltas, "pages");
+    let mut seen = first.clone();
+    for page in 1..fields.len() {
+        paging::set_page(&h.ctx, Id::unique(user_fields::PAGES), page);
+        h.run_steps(4);
+        let more: Vec<FieldId> = shown(&h).into_iter().filter(|f| !seen.contains(f)).collect();
+        if more.is_empty() {
+            break;
+        }
+        seen.extend(more);
+    }
+    assert_eq!(seen, fields[..fields.len() - 1], "each on one page, in order");
+
+    paging::set_page(&h.ctx, Id::unique(user_fields::PAGES), 0);
+    h.run_steps(4);
+    add(&mut h, last.object().word());
+    h.run_steps(4);
+    assert!(get_by_key(&h, &format!("{}.{}", user_fields::NAME, last.word())).is_focused(), "its row is in view");
+    save_both(&mut h, &deltas, "last-page");
+}
+
 /// Taking a name off asks where values are typed, says how many, and keeps them. The next field of that type is another one, so
 /// they don't turn up under its name; **Name it again** brings them back.
 #[test]

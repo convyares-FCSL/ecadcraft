@@ -1,5 +1,8 @@
 {
   "en": {
+    "checks.kind.field_misfit": "Value does not fit its field",
+    "checks.which.whose_field_value_is_not_a_number": "{whose}: {field} {value} is not a number",
+    "checks.which.whose_field_value_is_not_in_its_list": "{whose}: {field} {value} is not in its list",
     "settings.user_fields.add": "+ Field",
     "settings.user_fields.choices": "List values",
     "settings.user_fields.choices_example": "Values; with; semicolons",
@@ -23,9 +26,17 @@
     "settings.user_fields.plc": "PLC nodes and slots",
     "settings.user_fields.prints": "Prints",
     "settings.user_fields.remove": "Take off {name}",
-    "settings.user_fields.what_kind_and_prints_do": "The kind decides what an entry offers. A value that does not fit is kept and pointed out. A field that prints stands beside the symbol of a device, a connector or a PLC slot, on a location's box, and in the ready-made list of the others. A page's prints where a title block has it."
+    "settings.user_fields.says_kind": "Kind decides what you can enter. A value that does not fit is kept, and Checks lists it.",
+    "settings.user_fields.says_list": "The field of a wire, a cable or a terminal prints as a column of its ready-made list.",
+    "settings.user_fields.says_location": "The field of a location prints after the name on its box.",
+    "settings.user_fields.says_page": "The field of a page prints where a title block has it.",
+    "settings.user_fields.says_parts": "The field of an enclosure or a loose item prints as a column of the parts list.",
+    "settings.user_fields.says_symbol": "Prints puts the field of a device or a connector beside its symbol, and a PLC slot's in the slot's frame."
   },
   "de": {
+    "checks.kind.field_misfit": "Wert passt nicht zu seinem Feld",
+    "checks.which.whose_field_value_is_not_a_number": "{whose}: {field} {value} ist keine Zahl",
+    "checks.which.whose_field_value_is_not_in_its_list": "{whose}: {field} {value} steht nicht in seiner Liste",
     "settings.user_fields.add": "+ Feld",
     "settings.user_fields.choices": "Listenwerte",
     "settings.user_fields.choices_example": "Werte; mit; Semikolon",
@@ -49,9 +60,17 @@
     "settings.user_fields.plc": "SPS-Knoten und Steckplätze",
     "settings.user_fields.prints": "Wird gedruckt",
     "settings.user_fields.remove": "{name} entfernen",
-    "settings.user_fields.what_kind_and_prints_do": "Die Art bestimmt, was ein Eingabefeld anbietet. Ein Wert, der nicht passt, bleibt erhalten und wird gemeldet. Ein Feld, das gedruckt wird, steht neben dem Symbol eines Geräts, eines Steckverbinders oder eines SPS-Steckplatzes, am Rahmen eines Einbauorts und bei den übrigen in der fertigen Liste. Das Feld einer Seite wird gedruckt, wo ein Schriftfeld es enthält."
+    "settings.user_fields.says_kind": "Die Art bestimmt, was Sie eingeben können. Ein Wert, der nicht passt, bleibt erhalten und steht unter Prüfungen.",
+    "settings.user_fields.says_list": "Das Feld eines Drahts, eines Kabels oder einer Klemme wird als Spalte der fertigen Liste gedruckt.",
+    "settings.user_fields.says_location": "Das Feld eines Einbauorts wird nach dem Namen an seinem Rahmen gedruckt.",
+    "settings.user_fields.says_page": "Das Feld einer Seite wird gedruckt, wo ein Schriftfeld es enthält.",
+    "settings.user_fields.says_parts": "Das Feld eines Schaltschranks oder eines losen Artikels wird als Spalte der Stückliste gedruckt.",
+    "settings.user_fields.says_symbol": "Mit „Wird gedruckt“ steht das Feld eines Geräts oder eines Steckverbinders neben dem Symbol, das eines SPS-Steckplatzes in seinem Rahmen."
   },
   "fr": {
+    "checks.kind.field_misfit": "Valeur qui ne convient pas à son champ",
+    "checks.which.whose_field_value_is_not_a_number": "{whose} : {field} {value} n'est pas un nombre",
+    "checks.which.whose_field_value_is_not_in_its_list": "{whose} : {field} {value} n'est pas dans sa liste",
     "settings.user_fields.add": "+ Champ",
     "settings.user_fields.choices": "Valeurs de la liste",
     "settings.user_fields.choices_example": "Valeurs ; avec ; points-virgules",
@@ -75,6 +94,11 @@
     "settings.user_fields.plc": "Nœuds et emplacements d'automate",
     "settings.user_fields.prints": "Imprimé",
     "settings.user_fields.remove": "Retirer {name}",
-    "settings.user_fields.what_kind_and_prints_do": "Le type décide de ce que propose la saisie. Une valeur qui ne convient pas est conservée et signalée. Un champ imprimé figure à côté du symbole d'un appareil, d'un connecteur ou d'un emplacement d'automate, sur le cadre d'une localisation, et pour les autres dans la liste toute prête. Celui d'une page s'imprime là où un cartouche le contient."
+    "settings.user_fields.says_kind": "Le type décide de ce que vous pouvez saisir. Une valeur qui ne convient pas est conservée et figure dans Vérifications.",
+    "settings.user_fields.says_list": "Le champ d'un fil, d'un câble ou d'une borne s'imprime comme colonne de sa liste toute prête.",
+    "settings.user_fields.says_location": "Le champ d'une localisation s'imprime après le nom sur son cadre.",
+    "settings.user_fields.says_page": "Le champ d'une page s'imprime là où un cartouche le contient.",
+    "settings.user_fields.says_parts": "Le champ d'une armoire ou d'un article libre s'imprime comme colonne de la nomenclature.",
+    "settings.user_fields.says_symbol": "Imprimé place le champ d'un appareil ou d'un connecteur à côté de son symbole, et celui d'un emplacement d'automate dans son cadre."
   }
 }
