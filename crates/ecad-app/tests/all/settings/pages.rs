@@ -25,7 +25,6 @@ fn pages_and_sheets_lists_the_types_and_each_control_writes_one_setstyle() {
     let mut h = build(new_app(), None);
     h.set_size(eframe::egui::vec2(1920.0, 1080.0));
     h.state_mut().open_page_types();
-    // The frames over the table take their height first.
     h.run_steps(10);
     for id in ["front", "schematic", "network", "singleline", "panel", "report", "plain"] {
         assert!(h.query_by_id(&format!("ecad.settings.pages.row.{id}")).is_some(), "{id}");
@@ -313,19 +312,20 @@ fn panel_layout_in_new_page_adds_a_locations_page_once() {
 fn each_page_settings_control_writes_one_setstyle() {
     let mut h = shell();
     h.state_mut().open_page_types();
-    // The frames over the table take their height first.
     h.run_steps(10);
     assert!(has(&h, "ecad.settings.pages.table"));
     // Every element name of the page types table; the missing ones are reported together at the end.
     let mut missing = Vec::new();
     for t in ["front", "schematic", "network", "singleline", "panel", "report", "plain"] {
-        for col in ["row", "sheet", "frame", "titleblock", "zones", "count"] {
+        for col in ["row", "frame", "zones", "count"] {
             let n = format!("ecad.settings.pages.{col}.{t}");
             if !has(&h, &n) {
                 missing.push(n);
             }
         }
     }
+    // The sheet and the title block of a type are at the right, of the type picked.
+    missing.extend(["ecad.settings.pages.size", "ecad.settings.pages.panel.titleblock"].map(String::from).into_iter().filter(|n| !has(&h, n)));
     assert!(has(&h, "ecad.settings.pages.add"));
     let head0 = head(&mut h);
     click(&mut h, "ecad.settings.pages.zones.schematic");
@@ -349,10 +349,9 @@ fn read_only_disables_every_page_settings_control() {
     run(&mut h, "issuerevision", json!({}));
     run(&mut h, "openrevision", json!({"rev": "1"}));
     h.state_mut().open_page_types();
-    // The frames over the table take their height first.
     h.run_steps(10);
-    for col in ["sheet", "zones", "titleblock"] {
-        assert!(disabled(&h, &format!("ecad.settings.pages.{col}.schematic")), "{col} disabled while read only");
+    for control in ["frame.schematic", "zones.schematic", "size", "panel.titleblock"] {
+        assert!(disabled(&h, &format!("ecad.settings.pages.{control}")), "{control} disabled while read only");
     }
     assert!(disabled(&h, "ecad.settings.pages.add"));
 }

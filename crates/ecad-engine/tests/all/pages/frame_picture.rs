@@ -38,8 +38,8 @@ fn the_ready_made_frames_leave_the_pages_as_they_print() {
     use ecad_model::document::sheet::{SIZED_FRAMES, frame_spec, own_sheet};
     use ecad_model::{SheetSpec, StyleRef};
     // What the frames are drawn for is what their fields say.
-    let fields: Vec<_> = CATALOGUE.builtins.iter().filter_map(|b| b.value("sheet").map(|v| (b.id, v.text().to_string()))).collect();
-    assert_eq!(fields, SIZED_FRAMES.map(|(id, sheet)| (id, sheet.to_string())));
+    let fields: Vec<_> = CATALOGUE.builtins.iter().filter_map(|b| b.value("sheet").map(|v| (b.id, v))).collect();
+    assert_eq!(fields, SIZED_FRAMES.map(|(id, sheet)| (id, ecad_model::registry::Value::Text(sheet))));
     assert_eq!(CATALOGUE.builtins[0].id, "sheet", "what a project has until it picks another");
 
     let mut h = H::new(0x5e8);

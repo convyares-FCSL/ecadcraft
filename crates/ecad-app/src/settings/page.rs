@@ -387,8 +387,8 @@ impl PageView {
                     }
                 });
             }
-        } else if line.own == Some(Own::PageTypes) {
-            // It has a tab of its own, which has its name.
+        } else if matches!(line.own, Some(Own::PageTypes | Own::Frames)) {
+            // Each writes its own heading: the tab has its name.
             ui.add_space(space::S);
             self.controls(t, ui, line, todo);
         } else if wide {
@@ -415,11 +415,10 @@ impl PageView {
             }
             Some(Own::Frames) => crate::settings::frames::show(t, ui),
             Some(Own::PageTypes) => {
-                let names = names_width(ui);
-                crate::settings::pages::frames_of_types(t, ui, names);
-                ui.add_space(2.0 * space::L);
-                // The table and the type beside it take the width there is.
-                let (_, mut room) = ui.allocate_space(vec2(ui.available_width(), crate::settings::pages::height(t).max(TABLE_H)));
+                // The table and the type beside it take the room there is: down to the line under them, and to the right.
+                let below = ui.clip_rect().bottom() - ui.cursor().top() - 2.0 * space::S - space::L - 2.0 * ui.spacing().item_spacing.y;
+                let height = crate::settings::pages::height(t).max(below);
+                let (_, mut room) = ui.allocate_space(vec2(ui.available_width(), height));
                 room.set_right(room.right().max(ui.clip_rect().right() - space::XL));
                 crate::settings::in_rect(ui, room, "ecad.setting.page_types", |ui| crate::settings::pages::show(t, ui));
             }

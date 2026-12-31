@@ -186,7 +186,7 @@ pub const LINES: &[Line] = &[
     Line::new(Section::Standard, "printed.language", "settings.line.drawing_language.what").keys(&["print.language"]),
     // Sheets.
     Line::new(Section::Sheets, "settings.frames.frame_and_sheet", "settings.frames.what").own(Own::Frames).keys(&["print.frame.style"]).tab(FRAMES),
-    Line::new(Section::Sheets, "settings.line.point_grid", "settings.line.point_grid.what").keys(&["symbol.point_grid"]).tab(FRAMES),
+    Line::new(Section::Sheets, "settings.line.point_grid", "settings.line.point_grid.what").keys(&["symbol.point_grid"]).under(Fold::Sizes).tab(FRAMES),
     Line::new(Section::Sheets, "settings.line.title_block_sizes", "settings.line.title_block_sizes.what").keys(&["page.title_block.top_row", "page.title_block.middle_row", "page.title_block.page_column", "page.title_block.drawing_column", "page.title_block.project_column", "page.title_block.rev_box", "page.title_block.revision_rows"]).under(Fold::Sizes).tab(FRAMES),
     Line::new(Section::Sheets, "settings.pages.page_types", "settings.line.page_types.what").own(Own::PageTypes).tab(PAGE_TYPES),
     Line::new(Section::Sheets, "settings.line.reference_reads", "settings.line.reference_reads.what").own(Own::ReferenceStyle).keys(&["print.reference_style"]).tab(REFERENCES),

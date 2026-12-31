@@ -5071,7 +5071,6 @@
   "settings.pages.frame": "Rahmen",
   "settings.pages.frame_s_shown": "Vom Rahmen ({shown})",
   "settings.pages.frame_style": "Rahmenstil",
-  "settings.pages.frames_and_title_blocks_are_made": "Rahmen und Schriftfelder werden unter Bibliothek ▸ Schriftfelder erstellt.",
   "settings.pages.its_pages_become_schematic_pages": "Ihre Seiten werden zu Schaltplanseiten",
   "settings.pages.n_landscape": "{n} quer",
   "settings.pages.off_pages_of_this_type_get": "Aus: Seiten dieses Typs erhalten keine elektrischen Prüfungen, keine Querverweise und keine Betriebsmittel- oder Drahtnummerierung. Der Seitentyp Einfach nutzt das für importierte Zeichnungen und Notizen.",

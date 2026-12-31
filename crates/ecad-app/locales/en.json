@@ -5106,7 +5106,6 @@
   "settings.pages.frame": "Frame",
   "settings.pages.frame_s_shown": "Frame's ({shown})",
   "settings.pages.frame_style": "Frame style",
-  "settings.pages.frames_and_title_blocks_are_made": "Frames and title blocks are made in Library ▸ Title blocks.",
   "settings.pages.its_pages_become_schematic_pages": "Its pages become Schematic pages",
   "settings.pages.n_landscape": "{n} landscape",
   "settings.pages.off_pages_of_this_type_get": "Off: pages of this type get no electrical checks, no cross-references and no device or wire numbering. Plain uses it for imported drawings and notes.",

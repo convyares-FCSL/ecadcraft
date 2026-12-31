@@ -182,8 +182,8 @@ fn three_frames_are_ready_made_and_ones_own_follow_by_paper_and_name() {
 }
 
 #[test]
-fn a_type_of_page_takes_a_frame_over_the_table_and_beside_it() {
-    use ecad_app::settings::pages::TYPE_FRAME;
+fn a_type_of_page_takes_a_frame_in_its_row() {
+    use ecad_app::settings::pages::{TYPE_FRAME, TYPE_OWN};
     let (_tmp, mut h) = demo(Section::Sheets);
     h.state_mut().open_page_types();
     h.run_steps(8);
@@ -195,17 +195,27 @@ fn a_type_of_page_takes_a_frame_over_the_table_and_beside_it() {
     h.get_all_by_label("A4, 6 \u{d7} 4").last().unwrap().click();
     h.run_steps(4);
     assert_eq!((head(&mut h), frame(&mut h)), (before + 1, Some(StyleRef::Builtin("sheet_a4".into()))));
-    // The table says the paper its pages have, and the same choice stands beside it.
+    // The type has the paper its pages have.
     let row = h.state().settings.pages.snapshot.as_ref().and_then(|s| s.rows.iter().find(|r| r.id.text() == "report").cloned()).unwrap();
     assert_eq!(row.shown.preset_name(), Some("A4"));
-    h.state_mut().settings.pages.selected = Some(StyleRef::Builtin("report".into()));
-    h.run_steps(3);
-    h.get_by_id("ecad.settings.pages.panel.frame").scroll_to_me();
-    h.run_steps(3);
-    click_key(&mut h, "ecad.settings.pages.panel.frame");
+    click_key(&mut h, &id);
     h.get_all_by_label("The project's: A3, 8 \u{d7} 6").last().unwrap().click();
     h.run_steps(4);
     assert_eq!((head(&mut h), frame(&mut h)), (before + 2, None));
+
+    // A sheet or a title block of the type's own is said under its frame.
+    let own = format!("{TYPE_OWN}.report");
+    assert!(!has_key(&h, &own));
+    let set = |h: &mut H, fields: serde_json::Value| {
+        run(h, "setstyle", json!({"catalogue": "page", "id": "report", "fields": fields}));
+        h.run_steps(3);
+        shown(h, &own)
+    };
+    assert_eq!(set(&mut h, json!({"sheet": "A4 portrait"})), "Its own sheet: A4 portrait, 4 \u{d7} 6");
+    assert_eq!(
+        set(&mut h, json!({"title_block": "sheet", "frame": "sheet_a2"})),
+        "Its own sheet, A4 portrait, 4 \u{d7} 6, is not used: the frame has one \u{b7} Title block of Schematic sheet"
+    );
 }
 
 /// Pictures of the page for a person to look at (written only when `ECAD_TESTER_SHOTS` names a folder).

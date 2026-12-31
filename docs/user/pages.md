@@ -93,11 +93,11 @@ A page's type is its own, else its page kind's (a cover, revision history or con
 sheet page; a BOM, terminal plan, cable schedule, PLC nodes, I/O list, I/O test sheet or network page is a Report page), else
 Schematic. Change it under **Type** in the [page's properties](properties.md#a-page).
 
-**File ▸ Settings ▸ Sheets ▸ Page types** lists the types with their sheet, frame, title block,
-zones and page count. The right panel edits the selected type. **+ Page type** copies it. **Checks and
+**File ▸ Settings ▸ Sheets ▸ Page types** lists the types with their frame, zones and page count
+([which pages use which](#which-pages-use-which)). The right panel edits the selected type, with its sheet and title block. **+ Page type** copies it. **Checks and
 references** off means the type's pages get no electrical checks, no cross-references and no device or
 wire numbering; the built-in **Plain** type, for imported drawings and notes, has it off. The project's
-own sheet and numbering settings are folded under the table.
+own sheet is on **Frames**.
 
 ## Sheets, frames and zones
 
@@ -135,7 +135,7 @@ tab you left it at, and what the search in Settings finds opens on its own tab. 
 A click changes nothing in the project. Three are ready-made: **A4, 6 × 4**, **A3, 8 × 6** and **A2, 12 × 8**; a project whose sheet is of
 another size has that one too. Frames of your own follow, by paper and name.
 
-- **Use for this project** gives the frame to every page that has none of its own. The line above the button says first how many pages
+- **Use for this project** gives the frame to every page that has none of its own. The line under the heading says first how many pages
   change, and how many stay because they, or their page type, have a frame of their own. One undo takes it back.
 - **New from this** makes a frame of your own, with a copy of the title block. No page has it until you use it.
 - **Sheet** is **The project's**, which every page without a sheet of its own follows, or the frame's **Its own**. Below it are the paper,
@@ -153,9 +153,9 @@ A page takes a frame of its own in its [properties](properties.md#a-page).
 
 ### Which pages use which
 
-**Settings ▸ Sheets ▸ Page types** starts with a row for each type of page (Cover sheet, Schematic, Report and the others, and your own): its frame,
-which is **The project's** or another you pick, and how many pages it has. The table under it has the rest of a type, with the same choice of
-frame beside it.
+**Settings ▸ Sheets ▸ Page types** has a row for each type of page (Cover sheet, Schematic, Report and the others, and your own): its **Frame**, which is
+**The project's** or another you pick, its **Zones** and how many pages it has. The type picked is at the right with the rest of it: a sheet size or a
+title block of its own is an exception to its frame, and its row says so under the frame.
 
 ## Texts of a page
 

@@ -59,7 +59,7 @@ fn the_title_block_commands_record_one_transaction_by_the_agent() {
     // The reads record nothing.
     let n = c.log().len();
     let list = c.exec("titleblocks", json!({}));
-    assert!(list["title_blocks"].as_array().is_some_and(|a| a.len() == 3), "the built-in and two own: {list}");
+    assert!(list["title_blocks"].as_array().is_some_and(|a| a.len() == 6), "the four built-in and two own: {list}");
     assert_eq!(c.exec("titleblock", json!({"id": "sheet"}))["builtin"], json!(true));
     assert_eq!(c.log().len(), n);
     let m = c.refused("execute", json!({"command": "titleblockimport", "params": {"path": "logo.dxf", "sheet": "A3"}}));

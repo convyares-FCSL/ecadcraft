@@ -51,7 +51,7 @@ pub const EDIT_BLOCK: &str = "ecad.frames.title_block";
 pub const RESET: &str = "ecad.frames.reset";
 
 /// A small picture, and the larger one's highest.
-const TILE_SIZE: egui::Vec2 = vec2(184.0, 118.0);
+const TILE_SIZE: egui::Vec2 = vec2(184.0, 104.0);
 const PICTURE_MAX_H: f32 = 460.0;
 /// The room of a value, and the narrowest the larger picture is beside the settings: on a narrower page it stands over them.
 const VALUES_W: f32 = 304.0;
@@ -106,11 +106,11 @@ fn name_on(id: &StyleRef, name: &str, sheet: &SheetSpec) -> String {
     if id.is_builtin() { crate::settings::restore::grid_words(sheet) } else { crate::text::label(name).to_string() }
 }
 
-/// The name of the frame that the project gives its pages, on a page whose own sheet, or its type's, is `sheet`.
-pub(crate) fn projects_name(doc: &Document, sheet: Option<SheetSpec>) -> String {
+/// The name of the frame that the project gives its pages.
+pub(crate) fn projects_name(doc: &Document) -> String {
     let id = project_frame(doc);
-    let on = frame_spec(doc, &id).or(sheet).unwrap_or(doc.settings().sheet());
-    name_on(&id, &ecad_model::registry::styles::name(doc, &CATALOGUE, &id), &on)
+    let sheet = frame_spec(doc, &id).unwrap_or(doc.settings().sheet());
+    name_on(&id, &ecad_model::registry::styles::name(doc, &CATALOGUE, &id), &sheet)
 }
 
 /// What the page has read of the project at one change count.
@@ -411,9 +411,8 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
     if let Some(k) = v.kept.clone() {
         let mut may_draw = true;
         let on = t.writable();
-        let picked = gallery(t, ui, &mut v, &k, &mut may_draw);
-        ui.add_space(space::M);
         let mut act = buttons(ui, &k, on);
+        let picked = gallery(t, ui, &mut v, &k, &mut may_draw);
         // The room of a section: what follows is of the frame picked.
         ui.add_space(2.0 * space::L);
         let project_sheet = t.dialogs.project_props.as_ref().and_then(|d| d.paper.sheet().ok()).unwrap_or(k.project_sheet);
@@ -507,32 +506,38 @@ fn gallery(t: &mut App, ui: &mut egui::Ui, v: &mut FramesView, k: &Kept, may_dra
     picked
 }
 
-/// **Use for the project**, with what it reaches said before it, and **New from this**.
+/// The heading over the pictures with **Use for the project** and **New from this** at its right, and under it what the frames are
+/// and what the one picked reaches.
 fn buttons(ui: &mut egui::Ui, k: &Kept, on: bool) -> Option<Act> {
     let mut act = None;
+    ui.horizontal(|ui| {
+        prim::body(ui, tr!("settings.frames.frame_and_sheet"), false);
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            let r = ui.add_enabled(on, Button::new(tr!("settings.frames.new_from_this")).small());
+            prim::author_id(&r, NEW);
+            if r.clicked() {
+                act = Some(Act::New);
+            }
+            if !k.is_project() {
+                let r = ui.add_enabled(on, Button::new(tr!("title_blocks.list.use_for_this_project")).kind(Kind::Primary).small());
+                prim::author_id(&r, USE);
+                if r.clicked() {
+                    act = Some(Act::Use);
+                }
+            }
+        });
+    });
+    let what = tr!("settings.frames.what");
     if k.is_project() {
-        prim::note(ui, tr!("settings.frames.is_the_projects"), Tone::Neutral);
+        prim::note(ui, &format!("{what} {}", tr!("settings.frames.is_the_projects")), Tone::Neutral);
     } else {
+        prim::note(ui, what, Tone::Neutral);
         let mut words = tr!("settings.frames.use_reaches", n = k.follow.frame as u64);
         if k.follow.own_frame > 0 {
             words = format!("{words} {}", tr!("settings.frames.use_leaves", n = k.follow.own_frame as u64));
         }
         prim::author_id(&prim::note(ui, &words, Tone::Neutral), REACH);
     }
-    ui.horizontal(|ui| {
-        if !k.is_project() {
-            let r = ui.add_enabled(on, Button::new(tr!("title_blocks.list.use_for_this_project")).kind(Kind::Primary).small());
-            prim::author_id(&r, USE);
-            if r.clicked() {
-                act = Some(Act::Use);
-            }
-        }
-        let r = ui.add_enabled(on, Button::new(tr!("settings.frames.new_from_this")).small());
-        prim::author_id(&r, NEW);
-        if r.clicked() {
-            act = Some(Act::New);
-        }
-    });
     act
 }
 
@@ -556,13 +561,11 @@ fn large(t: &mut App, ui: &mut egui::Ui, v: &mut FramesView, k: &Kept, project_s
 /// What the settings are of, and where that frame is used.
 fn about(ui: &mut egui::Ui, k: &Kept) {
     prim::heading(ui, &tr!("settings.frames.layout_of", name = k.name().to_string()));
-    let reach = if k.used.is_empty() { tr!("settings.frames.not_used").to_string() } else { k.used.join(" ") };
+    let used = || format!("{} {}", k.used.join(" "), tr!("settings.frames.change_draws_them_again"));
+    let reach = if k.used.is_empty() { tr!("settings.frames.not_used").to_string() } else { used() };
     let r = prim::note(ui, &reach, Tone::Neutral);
     if k.is_project() {
         prim::author_id(&r, REACH);
-    }
-    if !k.used.is_empty() {
-        prim::note(ui, tr!("settings.frames.change_draws_them_again"), Tone::Neutral);
     }
     ui.add_space(space::XS);
 }
@@ -687,6 +690,10 @@ fn settings(t: &mut App, ui: &mut egui::Ui, v: &mut FramesView, k: &Kept, names:
     }
     if let Some(why) = &v.error {
         prim::note(ui, why, Tone::Error);
+    }
+    // A ready-made frame is not renamed or deleted.
+    if d.id.is_builtin() {
+        return;
     }
     ui.add_space(space::S);
     let others: Vec<(String, String)> = k.tiles.iter().filter(|x| x.id != d.id).map(|x| (x.id.text(), x.name.clone())).collect();
