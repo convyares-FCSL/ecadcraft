@@ -258,17 +258,15 @@ the row in Checks). It numbers them after the highest number in use. Issuing a r
 ### Tag settings
 
 **Settings ▸ Text and tags ▸ How tags are written**: **Digits in a tag**, with an example of how `k5` is written, **Capitals in
-tags** (Upper case or As typed) and **Leading - on tags**. **The letter of each symbol** is under **More** of **Tag letters**. Typed:
-`tagsettings {"padding":3,"prefixes":{"coil":"KA"}}` (`null` for a symbol goes back to its
-built-in prefix; `tagsettings {}` lists them). A busbar and a cable have no symbol: their prefixes (built-in
-`WB` and `W`) are the keys `busbar` and `cable` (`tagsettings {"prefixes":{"busbar":"WS","cable":"WC"}}`).
+tags** (Upper case or As typed) and **Leading - on tags**. **The letter of each symbol** is under
+**More** of **Tag letters**; a busbar and a cable have theirs there too (built-in `WB` and `W`).
 
 **Settings ▸ Text and tags ▸ Tag letters** is a table of every letter of the project's symbols and tags: a box for what it stands for (`K`,
 Contactors and relays), how its tags are numbered, the next tag it gives and how many tags of devices and cables have it. A letter without words of
 yours says in grey what its devices are (Contactor or relay). The Device browser heads its groups by type with your words, up to 60
 characters; blank, it says the types of the devices under the letter. The last row adds a letter of your own: type it and what it stands for. The cross at its end takes it off again; where
-tags have the letter it says how many and asks first, and the tags stay. Typed:
-`tagsettings {"letter_words":{"K":"Contactors and relays"}}` (`null` takes them away).
+tags have the letter it says how many and asks first, and the tags stay. As typed
+commands: [Commands and scripts](scripts.md).
 
 ## Make a device from a drawing
 

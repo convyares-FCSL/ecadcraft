@@ -86,11 +86,21 @@ fn a_user_field_has_a_tick_under_the_name_the_project_gave_it() {
     let d = doc(&mut h);
     let Subject::Device(c) = d.representations()[&rep].subject else { panic!("a device's symbol") };
     assert_eq!(d.devices()[&c].properties.get(&ecad_model::registry::symbol_key("text.user_1.show", rep)).map(String::as_str), Some("yes"));
-    // Settings lists all five, this one by its name.
+    // Settings lists it too, by its name, and none of the four without one, on whichever page of the table of texts.
     h.state_mut().open_settings(Section::Text);
     h.run_steps(4);
-    for n in 1..=5 {
-        assert!(has_key(&h, &format!("{}.text.user_{n}.show", page::VALUE)), "{n}");
+    let (mut listed, mut named) = (std::collections::BTreeSet::new(), false);
+    for _ in 0..5 {
+        listed.extend((1..=5).filter(|n| has_key(&h, &format!("{}.text.user_{n}.show", page::VALUE))));
+        named |= h.query_all_by_label("Panel row").next().is_some();
+        // The table's page bar stands right of any panel's.
+        let next = h.query_all_by_label("Next page").max_by(|a, b| a.rect().left().total_cmp(&b.rect().left()));
+        match next.filter(|n| !n.accesskit_node().is_disabled()) {
+            Some(n) => n.click(),
+            None => break,
+        }
+        h.run_steps(4);
     }
-    assert!(h.query_all_by_label("Panel row").next().is_some());
+    assert_eq!(listed.into_iter().collect::<Vec<i32>>(), [1]);
+    assert!(named, "under the name the project gave it");
 }
