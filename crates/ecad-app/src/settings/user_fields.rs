@@ -1,5 +1,5 @@
 //! Settings ▸ Your own fields: a small table per type of object that has them ([`Object::WITH_USER_FIELDS`]) with the names of its
-//! five user fields, and under each its kind and whether it prints ([`super::user_field_kinds`]), for this project or for the
+//! user fields, and under each its kind and whether it prints ([`super::user_field_kinds`]), for this project or for the
 //! company's standard.
 //!
 //! - A name is written when its entry is left with its text changed: one `fieldrule`, one transaction, so an agent names
@@ -97,7 +97,8 @@ fn heading(object: Object) -> &'static str {
         Object::TerminalBlock => tr!("reports.panel.terminals"),
         Object::Wire => tr!("devices.renumber_dialog.wires"),
         Object::Designation => tr!("reports.headers.locations"),
-        _ => tr!("devices.panel.devices"),
+        Object::Device => tr!("devices.panel.devices"),
+        other => crate::text::label(other.label()),
     }
 }
 
@@ -150,9 +151,10 @@ pub fn show(t: &mut App, ui: &mut egui::Ui) {
             heading(object),
             |_| {},
             |ui| {
-                let gaps = 4.0 * space::M;
-                let w = ((ui.available_width() - gaps) / 5.0).clamp(NAME_W.0, NAME_W.1);
-                egui::Grid::new(("ecad.settings.user_fields", object.word())).num_columns(5).spacing([space::M, space::XS]).show(ui, |ui| {
+                let across = UserFieldNo::COUNT;
+                let gaps = (across - 1) as f32 * space::M;
+                let w = ((ui.available_width() - gaps) / across as f32).clamp(NAME_W.0, NAME_W.1);
+                egui::Grid::new(("ecad.settings.user_fields", object.word())).num_columns(across).spacing([space::M, space::XS]).show(ui, |ui| {
                     let fields: Vec<(&UserFieldNo, FieldId)> = UserFieldNo::ALL.iter().filter_map(|n| Some((n, n.field(object)?))).collect();
                     for (n, _) in &fields {
                         ui.label(egui::RichText::new(tr!("settings.user_fields.field_n", n = n.word())).small().color(ecad_widgets::color(s.text_2)));

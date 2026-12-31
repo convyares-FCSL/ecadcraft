@@ -134,7 +134,9 @@ pub fn find(doc: &Document, object: Object, word: &str) -> Result<UserFieldNo, C
         (None, _) => {
             let known: Vec<String> = names.iter().map(|(n, name)| format!("{} ({name})", n.word())).collect();
             let known = if known.is_empty() { "none has a name yet".into() } else { format!("named: {}", known.join(", ")) };
-            Err(CmdError::not_found("user field", format!("There is no user field \"{word}\". Give its number, 1 to 5, or its name; {known}.")))
+            let most = UserFieldNo::COUNT;
+            let why = format!("There is no user field \"{word}\". Give its number, 1 to {most}, or its name; {known}.");
+            Err(CmdError::not_found("user field", why))
         }
     }
 }
