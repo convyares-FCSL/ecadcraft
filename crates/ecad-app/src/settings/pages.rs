@@ -479,7 +479,8 @@ fn table(t: &mut App, ui: &mut egui::Ui, snap: &Snapshot, writable: bool, todo: 
     }
     p.hline(head.x_range(), head.bottom() - 0.5, egui::Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ecad_widgets::color(s.line)));
     let selected = t.settings.pages.selected.clone();
-    let spacing = std::mem::replace(&mut ui.spacing_mut().item_spacing, vec2(ui.spacing().item_spacing.x, 0.0));
+    let spacing = ui.spacing().item_spacing;
+    ui.spacing_mut().item_spacing.y = 0.0;
     for row in &snap.rows {
         let (r, resp) = ui.allocate_exact_size(vec2(w, ROW_H), Sense::click());
         let on = selected.as_ref() == Some(&row.id);

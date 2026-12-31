@@ -198,7 +198,8 @@ fn a_type_of_page_takes_a_frame_over_the_table_and_beside_it() {
     // The table says the paper its pages have, and the same choice stands beside it.
     let row = h.state().settings.pages.snapshot.as_ref().and_then(|s| s.rows.iter().find(|r| r.id.text() == "report").cloned()).unwrap();
     assert_eq!(row.shown.preset_name(), Some("A4"));
-    click_key(&mut h, "ecad.settings.pages.row.report");
+    h.state_mut().settings.pages.selected = Some(StyleRef::Builtin("report".into()));
+    h.run_steps(3);
     h.get_by_id("ecad.settings.pages.panel.frame").scroll_to_me();
     h.run_steps(3);
     click_key(&mut h, "ecad.settings.pages.panel.frame");

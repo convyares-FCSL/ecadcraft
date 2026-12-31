@@ -42,7 +42,9 @@ fn pages_and_sheets_lists_the_types_and_each_control_writes_one_setstyle() {
     h.run_steps(3);
     let row = h.state().settings.pages.snapshot.as_ref().and_then(|s| s.rows.iter().find(|r| r.id.text() == "schematic").cloned());
     assert_eq!(row.map(|r| (r.zones, r.overridden)), Some((false, true)));
-    // + Page type copies the selected row.
+    // + Page type copies the selected row. It is under the table, below what a window shows at once.
+    h.get_by_id(pages::ADD).scroll_to_me();
+    h.run_steps(3);
     click(&mut h, pages::ADD);
     assert_eq!(head(&mut h), before + 2);
     let own = h.state().settings.pages.selected.clone();

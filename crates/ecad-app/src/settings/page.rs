@@ -387,6 +387,10 @@ impl PageView {
                     }
                 });
             }
+        } else if line.own == Some(Own::PageTypes) {
+            // It has a tab of its own, which has its name.
+            ui.add_space(space::S);
+            self.controls(t, ui, line, todo);
         } else if wide {
             ui.add_space(space::S);
             prim::body(ui, line.name(), false);
