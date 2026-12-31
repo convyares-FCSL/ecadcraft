@@ -340,16 +340,21 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
             let ink = if r.hovered() && c.sortable { s.text } else { s.text_2 };
             let arrow = self.view.sort().filter(|(id, _)| *id == c.id).map(|(_, d)| d);
             let mark = if arrow.is_some() { size::ICON } else { 0.0 };
-            // The words end before the button.
-            let right = if seen.right() > button.left() { rect.right().min(button.left()) } else { rect.right() };
-            let g = cells::fitted(ui, title, ui_type::CAPTION, color(ink), right - rect.left() - 2.0 * space::M - mark);
+            // The words end before the button; those of a column that runs past the table have all the room up to it, and are not
+            // drawn where not even a letter fits.
+            let runs_past = rect.right() > seen.right() + 0.5;
+            let end = rect.right().min(button.left()) - if runs_past { space::XXS } else { space::M };
+            let room = end - rect.left() - space::M - mark;
+            let g = cells::fitted(ui, title, ui_type::CAPTION, color(ink), room);
             let x = match c.align {
-                Align::Right => right - space::M - g.size().x - mark,
+                Align::Right => end - g.size().x - mark,
                 _ => rect.left() + space::M,
             };
             let gx = g.size();
             let painter = ui.painter().with_clip_rect(seen.intersect(f.clip));
-            painter.galley(pos2(x, rect.center().y - gx.y / 2.0), g, color(ink));
+            if gx.x <= room {
+                painter.galley(pos2(x, rect.center().y - gx.y / 2.0), g, color(ink));
+            }
             if let Some(d) = arrow {
                 let icon = if d == Dir::Asc { Icon::ChevronUp } else { Icon::ChevronDown };
                 let at = Rect::from_center_size(pos2(x + gx.x + size::ICON / 2.0 + space::XXS, rect.center().y), vec2(size::ICON, size::ICON));

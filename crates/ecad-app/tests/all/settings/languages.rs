@@ -818,7 +818,7 @@ fn the_layout_tab_fits_its_longer_german_and_french_words() {
 
 /// What the right-hand panel paints that does not fit: a word cut by its clip, a word past the panel's edges, two
 /// words on top of each other.
-fn unfitted(h: &egui_kittest::Harness<'_, ecad_app::shell::app::App>, panel: egui::Rect) -> Vec<String> {
+pub(crate) fn unfitted(h: &egui_kittest::Harness<'_, ecad_app::shell::app::App>, panel: egui::Rect) -> Vec<String> {
     // Shapes come in paint order: a word an opaque fill painted after it covers is hidden (the page under Settings, a card
     // under another), so it is dropped.
     enum Painted {
