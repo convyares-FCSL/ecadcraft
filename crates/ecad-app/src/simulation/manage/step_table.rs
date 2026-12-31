@@ -7,6 +7,7 @@
 
 use std::sync::Arc;
 
+use ecad_simulation::names::PositionNames;
 use ecad_simulation::script::{Action, Step};
 use ecad_text_macros::{en, tr};
 use ecad_widgets::pick::{PickItem, PickList, PickSelect, Picked};
@@ -110,12 +111,17 @@ impl StepTable {
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = vec2(space::XS, space::XS);
             let steps = self.rows.fitting(name);
+            let names = reading.drawn.names();
             prim::body(ui, &tr!("simulation.script.add_for", name = name.clone()), true);
             if steps.is_empty() {
                 prim::body(ui, tr!("simulation.script.nothing_fits"), true);
             }
             for step in steps {
-                if ui.add(Button::new(&short(&step)).small()).on_hover_text(crate::text::said(&step.sentence())).clicked() {
+                if ui
+                    .add(Button::new(&short(&step, &step.positions(names))).small())
+                    .on_hover_text(crate::text::said(&step.sentence_in(names)))
+                    .clicked()
+                {
                     add = Some(step);
                 }
             }
@@ -129,6 +135,11 @@ impl StepTable {
 }
 
 impl Rows {
+    /// What the positions are called that `step` turns something to.
+    fn positions(&self, step: &Step) -> PositionNames {
+        self.reading.as_ref().map(|reading| step.positions(reading.drawn.names())).unwrap_or_default()
+    }
+
     /// What can be done at once to the thing called `name`.
     fn fitting(&self, name: &str) -> Vec<Step> {
         let Some(reading) = &self.reading else { return Vec::new() };
@@ -154,7 +165,7 @@ impl Rows {
                     out = step;
                 }
             }
-            VALUE => return with_value(at, value),
+            VALUE => return with_value(at, value, &self.positions(at)),
             _ => {}
         }
         Some(out)
@@ -175,9 +186,9 @@ impl TableSource for Rows {
     fn cell(&self, key: usize, col: ColumnId) -> Cell {
         let Some(at) = self.steps.get(key) else { return Cell::Empty };
         match col {
-            DO => Cell::Input(verb(at)),
+            DO => Cell::Input(verb(at, &self.positions(at))),
             THING => at.what().map_or(Cell::Empty, |what| Cell::Input(what.name.clone())),
-            VALUE => value_of(at).map_or(Cell::NotApplicable, Cell::Input),
+            VALUE => value_of(at, &self.positions(at)).map_or(Cell::NotApplicable, Cell::Input),
             WRONG => self.wrong.get(key).cloned().flatten().map_or(Cell::Empty, |why| Cell::Badge(why, Tone::Error)),
             _ => Cell::Empty,
         }
@@ -192,16 +203,17 @@ impl TableSource for Rows {
             return self.reading.as_ref().map(|r| r.all.clone()).unwrap_or_default();
         }
         let fits = self.steps.get(key).and_then(Step::what).map(|what| self.fitting(&what.name)).unwrap_or_default();
-        let items = fits.iter().enumerate().map(|(i, s)| PickItem { text: short(s), value: i.to_string(), ..PickItem::default() });
+        let items =
+            fits.iter().enumerate().map(|(i, s)| PickItem { text: short(s, &self.positions(s)), value: i.to_string(), ..PickItem::default() });
         PickList { items: items.collect(), find: tr!("simulation.steps.find_do").to_string(), ..PickList::default() }
     }
 }
 
 /// The value of a step as its cell has it. `None`: it has none.
-fn value_of(step: &Step) -> Option<String> {
+fn value_of(step: &Step, positions: &PositionNames) -> Option<String> {
     let Step::Do { action, .. } = step else { return None };
     match action {
-        Action::Turn { to } => Some(to.to_string()),
+        Action::Turn { to } => Some(positions.called(*to)),
         Action::Force { to: Some(to) } | Action::Set { to } | Action::Ramp { to, .. } => Some(to.to_string()),
         Action::On
         | Action::Off
@@ -219,11 +231,11 @@ fn value_of(step: &Step) -> Option<String> {
 }
 
 /// `step` with the value `text`. `None`: that does not read, or the step has none.
-fn with_value(step: &Step, text: &str) -> Option<Step> {
+fn with_value(step: &Step, text: &str, positions: &PositionNames) -> Option<Step> {
     let mut out = step.clone();
     let Step::Do { action, .. } = &mut out else { return None };
     match action {
-        Action::Turn { to } => *to = text.trim().parse().ok()?,
+        Action::Turn { to } => *to = positions.place_of(text)?,
         Action::Force { to: Some(to) } | Action::Set { to } | Action::Ramp { to, .. } => *to = read_number(text.split_whitespace().next()?)?,
         Action::On
         | Action::Off
@@ -247,11 +259,12 @@ mod tests {
 
     #[test]
     fn a_value_is_typed_as_it_is_shown() {
+        let none = PositionNames::default();
         let step = |action| Step::Do { action, what: "-A1:AQ0".into() };
         for one in [step(Action::Set { to: 12.5 }), step(Action::Turn { to: 2 })] {
-            assert_eq!(with_value(&one, &value_of(&one).unwrap()), Some(one));
+            assert_eq!(with_value(&one, &value_of(&one, &none).unwrap(), &none), Some(one));
         }
-        assert_eq!(with_value(&step(Action::Set { to: 0.0 }), "6,5 mA"), Some(step(Action::Set { to: 6.5 })));
-        assert_eq!((with_value(&step(Action::Turn { to: 0 }), "half"), with_value(&step(Action::On), "1")), (None, None));
+        assert_eq!(with_value(&step(Action::Set { to: 0.0 }), "6,5 mA", &none), Some(step(Action::Set { to: 6.5 })));
+        assert_eq!((with_value(&step(Action::Turn { to: 0 }), "half", &none), with_value(&step(Action::On), "1", &none)), (None, None));
     }
 }

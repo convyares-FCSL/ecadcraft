@@ -199,8 +199,10 @@ An I-0-II selector goes back to its middle when it is let go, from one side or f
 
 - **Every position stays** is for one device whose symbol has a spring and which has none itself. **As the symbol** leaves it to the symbol.
 - **The circuit begins** in the lowest position that stays.
-- **Operate, the tip and the right-click list have the drawing's names** of the positions where the description of the selector has one for each,
-  from position 0 on, with a stroke between: `Down / Stop / Up`. Without them they are numbers from 0, as the mark on the page and a test have them.
+- **The positions have the drawing's names** wherever you read them, where the description of the selector has one for each, from position 0 on,
+  with a stroke between: `Down / Stop / Up`. Operate, Watch, the tip, the right-click list, the mark on the page (`at Up`) and the steps and
+  results of a test have them. Without them they are numbers from 0.
+- **In a step of a test** type the name or the number. The test keeps the number, so a name that you change later breaks no test.
 - **In a test** it is turned and then let go: **Add step** has both.
 - The symbol on the page doesn't show the spring.
 

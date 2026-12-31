@@ -45,6 +45,7 @@ use std::fmt;
 use ecad_model::WireId;
 
 use super::model::{Circuit, Device, Figures, Hand, Kind, Part, Point, Thing, Volts};
+use super::names::PositionNames;
 use super::signals::{Side, Span};
 use super::solve::shape::Shape;
 use super::solve::{CLEAR_VOLTS, Current, Drawn, Setting, Solution, drawing, solve_on};
@@ -258,6 +259,12 @@ impl State {
             State::WaitsForChannel => Sentence::new("off, and waits for a channel"),
             State::InFault => Sentence::new("off, and in fault"),
         }
+    }
+
+    /// [`State::sentence`], with the position of a selector by what the drawing calls it.
+    pub fn sentence_at(self, positions: Option<&PositionNames>) -> Sentence {
+        let own = if let State::At { position } = self { positions.and_then(|names| names.own(position)) } else { None };
+        own.map_or_else(|| self.sentence(), |name| Sentence::new("at {position}").with("position", name))
     }
 
     /// Whether the device is on: switched on, pulled in, lit, working or turning. `None`: it is neither on nor off.

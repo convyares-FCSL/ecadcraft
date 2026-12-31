@@ -9,6 +9,7 @@
 use ecad_canvas::doc::HAlign;
 use ecad_electrical::checks::Sentence;
 use ecad_electrical::language::{Language, Prints};
+use ecad_simulation::model::Names;
 use ecad_simulation::printed::{self as words, Run, measured_time, plain, strong};
 use ecad_simulation::script::{Noted, Outcome, Step, StepResult};
 
@@ -16,6 +17,7 @@ use super::places::{Places, Spot};
 use super::sheets::{FAINT, FRAME, HEAVY, RULE, Sheets};
 use super::{Entered, Report, Standing};
 use crate::simulation::beside::Found;
+use crate::simulation::drawn::Drawn;
 use crate::simulation::results::Since;
 
 /// Where the columns of the steps begin, as parts of the width.
@@ -76,14 +78,20 @@ pub(super) struct TestPages<'a, 'b> {
     known: Vec<usize>,
     ends: Vec<usize>,
     doc: &'a ecad_model::Document,
+    drawn: &'b Drawn,
 }
 
 impl<'a, 'b> TestPages<'a, 'b> {
     pub(super) fn new(
-        on: Sheets<'a>, doc: &'a ecad_model::Document, (of, report): (&'b Entered, &'b Report), place: [usize; 2],
+        on: Sheets<'a>, (doc, drawn): (&'a ecad_model::Document, &'b Drawn), (of, report): (&'b Entered, &'b Report), place: [usize; 2],
         (pages, known): (usize, Vec<usize>),
     ) -> Self {
-        TestPages { on, lang: Language::of(doc), of, report, place, pages, known, ends: Vec::new(), doc }
+        TestPages { on, lang: Language::of(doc), of, report, place, pages, known, ends: Vec::new(), doc, drawn }
+    }
+
+    /// The names of the drawing it ran on. `None`: that is another now, and does not say what was called so then.
+    fn names(&self) -> Option<&dyn Names> {
+        (!matches!(self.of.stands, Standing::Outdated { since: Since::Drawing, .. })).then(|| self.drawn.names())
     }
 
     /// How much is left of the page.
@@ -257,7 +265,7 @@ impl<'a, 'b> TestPages<'a, 'b> {
             }
             (Standing::NotRun { .. } | Standing::RunsFirst, _) | (_, None) => left.push(("Steps", whole(steps))),
         }
-        right.push(("Began", words::begins_otherwise(lang, &of.setup(), &self.report.settings)));
+        right.push(("Began", words::begins_otherwise(lang, &of.setup(), &self.report.settings, self.names())));
         if let Standing::Outdated { since, passed } = &of.stands {
             let day = of.ran().map(|(ran, _)| words::day(self.doc, &super::moment(ran.when_ms))).unwrap_or_default();
             left.push(("Result then", super::old_result(lang, *since, *passed, &day)));
@@ -301,7 +309,7 @@ impl<'a, 'b> TestPages<'a, 'b> {
             out.push(Row {
                 number: i + 1,
                 is_bar,
-                words: words::step(lang, &noted.step),
+                words: words::step(lang, &noted.step, self.names()),
                 note: noted.note.clone().filter(|note| !note.trim().is_empty()),
                 allowed: if let Step::Check(check) = &noted.step { words::allowed(lang, check) } else { String::new() },
                 // What takes no time needs no figure.

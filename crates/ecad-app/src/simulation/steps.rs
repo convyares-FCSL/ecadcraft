@@ -9,7 +9,8 @@
 use std::collections::BTreeSet;
 
 use ecad_electrical::checks::Severity;
-use ecad_simulation::script::{Group, Outcome, Script};
+use ecad_simulation::names::PositionNames;
+use ecad_simulation::script::{Action, Group, Noted, Outcome, Script};
 use ecad_text_macros::tr;
 use ecad_widgets::control::{TextArea, TextEntry, code_view, link};
 use ecad_widgets::paging::{self, LongLists, Pager};
@@ -209,6 +210,17 @@ impl App {
         }
     }
 
+    /// Of each step of the test that is open, what the positions are called that it turns something to. Empty: none does.
+    fn step_positions(&mut self) -> Vec<PositionNames> {
+        let turns = |noted: &Noted| matches!(noted.step, ecad_simulation::script::Step::Do { action: Action::Turn { .. }, .. });
+        let steps = &self.simulation.script.script().steps;
+        if !steps.iter().any(turns) {
+            return Vec::new();
+        }
+        let steps = steps.clone();
+        self.circuit(|_, t| steps.iter().map(|noted| t.positions_of(&noted.step)).collect()).unwrap_or_default()
+    }
+
     fn thing_at_step(&mut self, place: usize) -> Option<ecad_simulation::model::Thing> {
         let what = self.simulation.script.script().steps.get(place)?.step.what()?.clone();
         self.circuit(|_, t| t.thing_held(&what))?
@@ -319,6 +331,7 @@ impl App {
     /// The steps of the test that is open in a list `height` high that scrolls, and what is wrong with the whole of it.
     pub(super) fn step_list(&mut self, ui: &mut egui::Ui, height: f32, (can_change, is_wide): (bool, bool)) -> Option<Step> {
         let now_ms = self.simulation.now.ms;
+        let positions = self.step_positions();
         let (outcome, has_page) = (self.open_outcome(), !self.manage_shown());
         let editor = &mut self.simulation.script;
         let mut list = std::mem::take(&mut editor.list);
@@ -326,6 +339,7 @@ impl App {
         let since = done.checked_sub(1).and_then(|i| outcome.as_ref()?.steps.get(i)?.at_ms).unwrap_or(0);
         let look = Look {
             steps: &editor.script().steps,
+            positions: &positions,
             wrong: &editor.wrong,
             outcome: outcome.as_deref(),
             done,

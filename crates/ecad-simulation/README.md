@@ -42,7 +42,7 @@ what kind of thing a device is.
 - `src/script.rs`, `src/script/`: tests of a circuit, their JSON and how they run. `src/setup.rs`, `src/setup/`: what a person gives that
   the drawing does not say.
 - `src/page.rs`, `src/page/`: what stands where on a page, and what a click there can do.
-- `src/names.rs`, `src/held.rs`, `src/said.rs`, `src/printed.rs`: what a thing is called, how a test keeps it, and sentences in words.
+- `src/names.rs`, `src/held.rs`, `src/said.rs`, `src/printed.rs`: what a thing and a position of a selector are called, how a test keeps them, and sentences in words.
 - `src/signals.rs`, `src/record.rs`, `src/gaps.rs`: analogue values, what things did over time, and devices nothing is known of.
 - `src/command.rs`: the `simulate` command. `src/give.rs`: `givekind`, which stores a kind with a symbol, a device or a part.
 - `src/pulses.rs`: the test pulses of a safety output, as the drawing gives them.

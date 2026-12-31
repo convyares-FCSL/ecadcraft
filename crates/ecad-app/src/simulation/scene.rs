@@ -18,6 +18,7 @@ use ecad_engine::simulation::{Picture, Trial};
 use ecad_model::palette::{Color, Sheet};
 use ecad_model::{PageId, PotentialId, Pt, RepresentationId};
 use ecad_simulation::model::{Part, Thing};
+use ecad_simulation::names::PositionNames;
 use ecad_simulation::page::{Box2, Channel, Conductors, Cut, Symbol};
 use ecad_simulation::run::State;
 use ecad_simulation::solve::Flow;
@@ -286,9 +287,8 @@ pub(crate) fn beside(t: &Trial, symbols: &[Symbol]) -> Beside {
                 Reading::Device { time: Some(time), .. } => (Tone::State, tr!("simulation.state.left", seconds = words::left(&time))),
                 Reading::Value { beyond: Some(beyond), .. } => (Tone::Error, words::beyond(&beyond)),
                 Reading::Value { value, .. } => (if value.is.is_some() { Tone::State } else { Tone::Value(false) }, words::value(&value)),
-                Reading::Device { .. } | Reading::Channel { .. } | Reading::Wire { .. } | Reading::Mains { .. } => {
-                    (Tone::State, words::state(s.state))
-                }
+                Reading::Device { positions, .. } => (Tone::State, words::state(s.state, &positions)),
+                Reading::Channel { .. } | Reading::Wire { .. } | Reading::Mains { .. } => (Tone::State, words::state(s.state, &PositionNames::NONE)),
             },
         ))
     };
@@ -300,7 +300,7 @@ fn said(symbols: &[Symbol], beside: &Beside) -> Vec<Says> {
     let of = |s: &Symbol| {
         let says = |tone: Tone, text: String| Some(Says { rep: s.rep, channel: None, tone, text });
         if s.flashes || s.state == State::Jammed {
-            return says(Tone::Error, words::state(s.state));
+            return says(Tone::Error, words::state(s.state, &PositionNames::NONE));
         }
         let (tone, text) = beside.get(&s.part)?;
         says(*tone, text.clone())
