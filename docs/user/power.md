@@ -37,7 +37,7 @@ drawn, load, inrush, boost) are in the [glossary](../reference/glossary.md#power
   another or all at once. **Set in Settings** in Properties goes there.
 - **An enclosure's heat**, in its Properties ([Heat of an enclosure](#heat-of-an-enclosure)).
 
-**A device's Datasheet values**, in Device properties. Each is empty until you type it, and only those that apply are shown:
+**A device's figures**, in Device properties: its heat under **On the panel**, the others under **Rating**. Each is empty until you type it, and only those that apply are shown:
 
 | Value | On | Allowed |
 | --- | --- | --- |

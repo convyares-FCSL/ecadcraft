@@ -140,12 +140,7 @@ mod tests {
         "connectors",
         "plc",
         "panel-3d",
-        "checks",
         "simulation",
-        "checks/nets",
-        "checks/devices",
-        "checks/panel",
-        "reports",
     ];
 
     /// The first typed command in a guide: a JSON object in code, or a command's name by itself.
