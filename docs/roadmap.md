@@ -439,7 +439,6 @@ What someone meets in the first ten minutes, and the settings everyone gets lost
 | REP-34 W | Release opens on **Publish** each time. Its folders fold, and the pages can be grouped by nothing, by folder or by type | Built | Owner |
 | REP-35 W | **Release ▸ Revisions** shows your own revision columns and lets you add, name and take them out there; **Add to project** makes the revision page. A column of your own belongs to your standard, so every new project has it | Built | Owner |
 | REP-36 W | Labels for the printer are made in one place, **Release ▸ Labels**, from any list | Built | Owner |
-| REP-41 | How the pages of a printed book are numbered, chosen in **Publish**: as in the project, or counted from the first page printed. Design first | Publish says **Numbering: Book** and offers nothing else. The choice has to be kept with each output set, which has no field for it yet. References drawn by ECAD are worked out from the page numbers and could follow; one to a page left out of the print, a wire number with the page in it and a number typed in a text could not | Design |
 | REP-42 | Rows of a report that say the same joined into one, by a choice in the report's setup | Not built. The choice has to be kept with each report, which has no field for it yet | Design |
 | UI-49 W | The File menu: no **Import a list**, which stands on the lists; **Print** leads to Publish and **Release** to Revisions | Built | Owner |
 
@@ -447,7 +446,8 @@ What someone meets in the first ten minutes, and the settings everyone gets lost
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
-| TOOL-51 | **`ecad-electrical` untangled,** before the library is built on it. A written plan first: which modules stand on which, what becomes a crate of its own, and a check that keeps it so. Nothing changes for the person using it | The plan is written ([how](design/electrical-modules.md)): six layers, one new crate, seven steps. The steps are not built, and the crate waits for the owner's yes. 29 of its 33 modules depend on each other in a circle, so a change in one can reach all | Audit |
+| TOOL-51 | **`ecad-electrical` untangled,** before the library is built on it. A written plan first: which modules stand on which, what becomes a crate of its own, and a check that keeps it so. Nothing changes for the person using it | The plan is written ([how](design/electrical-modules.md)): six layers, one new crate, seven steps. Steps 1 and 2 are built: `cargo xtask layers` refuses a new use of a later layer inside the crate and lists the pairs of files that still have one, 240 of 264; what a finding is, the report tables and how input is read have files of their own. Steps 3 to 7 are not, and the crate waits for the owner's yes. 29 of its 33 modules depend on each other in a circle, so a change in one can reach all | Audit |
+| TOOL-66 | **Your own fields written once.** "Own field 3 of a wire" is one rule for every kind of thing, with one column that every list, report and title block uses, so that a new kind of thing or a sixth field is one change in one place. A check keeps it so. Nothing changes on screen or in the file | The five are written out by hand for each kind of thing, and again in each report and list: about 270 lines in 20 files | Owner |
 | TOOL-63 | The first start of the day on Windows, timed, and mended if it is slow | Not timed. The program file is large, and a virus scanner may read all of it before the program begins; the start-up marks count from `main`, so the time before it is taken from outside | Building TOOL-43 |
 | TOOL-65 W | The test of the projects with no file on Home holds whatever the load on the computer | Built: the program could open the wrong project. It went by the time of the journal's file, which is when the disk took the change, up to 5 s after it was made; it goes by the time of the last change now, on Home too | Building UI-42 |
 | TOOL-38 ✓ | **The app's icon:** the letters EC as wires ending in terminal screws, in the window, the taskbar and the title bar, and large and faint in About | Built ([assets/icon](../assets/icon/README.md)). The program file's own icon in Windows goes with the installer (TOOL-7) | Owner |
@@ -505,6 +505,7 @@ found, the PLC's own names in the PLC workspace, and OPC UA. The kind of a symbo
 | SIM-25 | **A selector with a spring** (I-0-II): it goes back from a position by itself, from one side or from both. Stores | A selector stays where it is put | Owner |
 | SIM-26 | **The line over the page of a simulation says what matters:** how the simulation stands apart from how the PLC stands, with its address, the names, what is not joined and the button to press, each to be seen at a glance. Design first | One line holds all of it, and tells little | Owner |
 | SIM-27 | **How much time the graph shows** is chosen by the person | It chooses by itself | Owner |
+| SIM-28 | **An intake with no name is told.** A supply that comes in without a name, through a contactor or a change-over contact onto the arrow L1, leaves L1 live whatever the contact does | The arrow reads as live, and nothing says so | Review of the simulation |
 
 **The drawing and the PLC program together**
 
@@ -524,7 +525,7 @@ person has not approved by name for tests, and no address or login goes in the p
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
 | PAN-46 | The SolidCraft plugin's loose ends: **Export** stops and names a part given as rail, trunking or fitted plate that has no body; a cabinet that does not face the front is said so in words; **Make box** makes fitted plates too; a gland plate is found by **Auto locate** | An export without them says nothing or draws them wrong; the rest is done by hand | Building the 3D link |
-| PAN-47 | The plugin tried on every new version of SolidCraft before that version is recommended, by a list of steps one person can go through | Tried on 0.74; 0.75 only on Linux, and 0.76 is out | Building the 3D link |
+| PAN-47 | The SolidCraft plugin tried by a list of steps one person can go through: before a release of ours, and when SolidCraft changes something big or breaks the plugin's interface. Its README says which version it was last tried with | Tried on 0.74; 0.75 only on Linux, and 0.76 is out | Building the 3D link |
 | PAN-49 | The 3D link says what happened: a first **Export** never says that views are as before; a device moved only in 3D is not listed as moved on both sides at the first **Update from 3D**; a group's row in **Devices** shows the location its parts were given | Each says something else, though what is stored is right | Trying the 3D link |
 
 ## Release 0.5.0: library files and symbols
@@ -676,7 +677,7 @@ its symbols, its panel symbol, its kind for simulation, its figures, its termina
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
-| TOOL-25 | A full review of how the app is built: each job done in one place by one shared function or factory. Code written at different times often made its own version of the same thing; each is found, joined into one, and kept so by a check | Not started | Owner |
+| TOOL-25 | **A series of reviews of how the app is built,** before plugins stand on it (0.7): a fresh look at the whole by a software engineer who asks how it would be built today, then what differs, largest first. It covers (1) what is written by hand in many places, or done twice in different ways; (2) what stands in a circle: crates, modules, and calls that go round; (3) where a known design pattern makes the code simpler. Each finding says what it costs today, such as how many places one change touches; each is joined into one, and kept so by a check. A pattern is a means: one that adds code and saves nothing is left out, with the reason | Not started. The electrical code's circles (TOOL-51) and one's own fields (TOOL-66) are done before it | Owner |
 | TOOL-61 | `ecad-electrical` reads no file of the app and takes no more of `ecad-file` than it needs: the catalogs of words go to a small crate below both. Then the public functions that only tests name are looked at one by one | About 700 messages are used by both `ecad-electrical` and the app, so the words need a place below both; the hash of a definition goes with the format's records. About 120 such functions are left | Building TOOL-50 |
 | TOOL-52 | **The file's repeated code written once,** before the format is fixed: the list of changes and the records are described in one place, and the rest is made from it | The list of changes is spelled out in full in several files, and the records repeat the model's types | Audit |
 | TOOL-53 | **The electrical rules read through by an engineer:** each check, how wires, cables and potentials are worked out, and each figure in a rating, beside the standard or the practice it follows. What is wrong is mended, and what is a choice is said in the guide | Tests hold that the program does what was meant, not that the right thing was meant | Audit |
@@ -748,6 +749,7 @@ Made in the same way as the first six, by the same tool (SYM-42).
 | TER-43 | A terminal list brought in from CSV or Excel, as device, cable, wire and I/O lists are | Not built | Owner |
 | REP-17 | An issued folder with the PDF, the DXF files and a zip of them | Not built | Design |
 | REP-39 | A transmittal: a page that says what was sent, to whom, when and at which revision | Not built | Design |
+| SIM-29 | **The PLC link tried on real PLCs:** a lost link, a program that stops or is changed online, and a PLC on another computer | Built, and tested with a PLC in memory; tried by hand with a TwinCAT program on the same computer | Owner |
 
 **Drawing and issue**
 
@@ -868,7 +870,8 @@ first; one's own keys and settings in a file are added (UI-68, SET-18).
 
 Decided against, so nobody builds them again: the drawing's nodes and slots written out as TwinCAT's I/O (SIM-16: more trouble
 than it is worth; reading one in is a plugin's job, PLC-51); terminal sides called inside and outside; a "generated on" date in the title
-block; automatic wire numbers by default; Git merge drivers for project files; symbols matched to the reference pack's look; opening older
+block; a printed book numbered from its first printed page (REP-41: a page prints its own number, or wire numbers and references
+would lead to the wrong one); automatic wire numbers by default; Git merge drivers for project files; symbols matched to the reference pack's look; opening older
 files before the first public release; a terminal strip bought ready made as one part (TER-40: a terminal is bought like any other part, by unit
 and pack); a PLC channel that stores which device it is for (its wires say it); working on
 one project together: each field stored as its own change (FIL-9: a merge already goes field by field) and joining two copies of a
