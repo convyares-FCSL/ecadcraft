@@ -129,6 +129,7 @@ const GUIDES: &[Guide] = &[
     guide!(Projects, "Recovery", "recovery"),
     guide!(Projects, "History", "history"),
     guide!(Projects, "Agent access", "agent-access"),
+    guide!(Projects, "Commands and scripts", "scripts"),
     guide!(Words, "Glossary", "glossary", "docs/reference/glossary.md"),
 ];
 
