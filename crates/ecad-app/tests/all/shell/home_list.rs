@@ -14,6 +14,8 @@ use ecad_app::shell::home::{self, View};
 use ecad_app::shell::host::Host;
 use ecad_app::shell::state::Recent;
 use ecad_engine::cables::views::Settings;
+use ecad_file::binding::Binding;
+use ecad_store::dev::drive::{Drive, Held};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use serde_json::json;
@@ -582,14 +584,7 @@ fn child_use_as_template() {
     h.state_mut().shell.home.new.as_mut().unwrap().name = "Third job".into();
     let open_id = id(&mut h);
     h.state_mut().create_new_project();
-    // The open project closes first, which waits for the change still being written.
-    let end = std::time::Instant::now() + LONG;
-    while !h.state().project_open() || id(&mut h) == open_id {
-        assert!(std::time::Instant::now() < end && h.state().notice().is_none(), "{:?}", h.state().notice());
-        std::thread::sleep(Duration::from_millis(5));
-        h.run_steps(1);
-    }
-    h.run_steps(4);
+    until_another_is_open(&mut h, &open_id);
     assert!(h.state().notice().is_none(), "{:?}", h.state().notice());
     assert_eq!(doc(&mut h).wires(), last.wires());
     assert!(doc(&mut h).project().info.customer.is_none());
@@ -598,9 +593,9 @@ fn child_use_as_template() {
 }
 
 /// The background pool with every thread taken until this is dropped: what is asked of it waits.
-struct Held(Vec<std::sync::mpsc::Sender<()>>, ecad_engine::background::Jobs<()>);
+struct Busy(Vec<std::sync::mpsc::Sender<()>>, ecad_engine::background::Jobs<()>);
 
-impl Held {
+impl Busy {
     fn all() -> Self {
         let mut held = Self(Vec::new(), ecad_engine::background::Jobs::default());
         let (begun, begins) = std::sync::mpsc::channel();
@@ -617,6 +612,78 @@ impl Held {
         (0..threads).for_each(|_| begins.recv_timeout(LONG).unwrap());
         held
     }
+}
+
+/// `docs/user/projects.md`, "Use as template": of the project that is open, whose last change is still being written. That project stays
+/// the open one, under its own name and in its own file, until all of it is written; only then the new one is made, from all of it.
+#[test]
+fn a_template_that_is_still_being_written_is_waited_for() {
+    in_child("child_template_still_being_written");
+}
+
+#[test]
+#[ignore = "run by a_template_that_is_still_being_written_is_waited_for in a child process"]
+fn child_template_still_being_written() {
+    let Some((dir, mut h)) = start("ecad-home-held") else { return };
+    let mine = dir.path().join("mine");
+    let drive = Drive::at(&mine);
+    let in_file = |path: &Path| {
+        let file = Binding::open_read_only(&path.display().to_string(), 1, "test").unwrap();
+        (file.project.hex(), file.ledger.document().project().info.customer.clone(), file.ledger.document().routes().len())
+    };
+    for (inline, name) in [(true, "Waited for"), (false, "Beside the window")] {
+        h.state_mut().builds_inline = inline;
+        let path = project(&dir, &format!("Old for {name}"));
+        let new = mine.join(format!("{name}.ecadproj"));
+        open(&mut h, &path);
+        h.state_mut().cad.run("projectprops", json!({"customer": "Old customer"})).unwrap();
+        h.state_mut().write_rest().unwrap();
+        let old_id = id(&mut h);
+
+        let hold = drive.hold(Held::DatabaseFlushes);
+        wire(&mut h, 200.0).unwrap();
+        press(&mut h, ecad_app::shell::title_bar::FILE_MENU);
+        press(&mut h, "Use as template");
+        h.state_mut().shell.home.new.as_mut().unwrap().name = name.into();
+        h.state_mut().create_new_project();
+        h.run_steps(20);
+        // However many frames pass, what is open is the old project, with its customer.
+        assert_eq!(id(&mut h), old_id, "{name}");
+        assert_eq!(h.state_mut().status().unwrap().file.path.map(PathBuf::from), Some(path.clone()));
+        assert_eq!(doc(&mut h).project().info.customer.as_deref(), Some("Old customer"));
+        assert!(!new.exists() && h.state().notice().is_none(), "{:?}", h.state().notice());
+        // Drawn while it waits.
+        wire(&mut h, 210.0).unwrap();
+        let last = doc(&mut h);
+        drop(hold);
+
+        let made = until_another_is_open(&mut h, &old_id);
+        assert_eq!((made.project().info.customer.as_ref(), made.wires()), (None, last.wires()), "{name}");
+        let new_id = id(&mut h);
+        h.state_mut().write_rest().unwrap();
+        assert_eq!(h.state_mut().status().unwrap().file.path.map(PathBuf::from), Some(new.clone()));
+        close(&mut h);
+        assert_eq!(in_file(&new), (new_id, None, last.routes().len()), "{name}");
+        assert_eq!(
+            in_file(&path),
+            (old_id, Some(ecad_model::naming::text::Text::<200>::new("Old customer").unwrap()), last.routes().len()),
+            "{name}"
+        );
+        let says = |path: &Path| std::fs::read(path).unwrap().windows(12).any(|w| w == b"Old customer");
+        assert_eq!((says(&path), says(&new)), (true, false), "{name}: nothing of the customer is left in the new file");
+    }
+}
+
+/// The project open once it is another than `id`: the one before closes first, which waits for its file.
+fn until_another_is_open(h: &mut H, old: &str) -> ecad_model::Document {
+    let end = std::time::Instant::now() + LONG;
+    while !h.state().project_open() || id(h) == old {
+        assert!(std::time::Instant::now() < end && h.state().notice().is_none(), "{:?}", h.state().notice());
+        std::thread::sleep(Duration::from_millis(5));
+        h.run_steps(1);
+    }
+    h.run_steps(4);
+    doc(h)
 }
 
 /// `docs/user/projects.md`, "Use as template": a project is made beside the window, which says what it does and lets you stop it; stopped
@@ -654,7 +721,7 @@ fn child_made_beside_the_window() {
 
     // Stopped: nothing comes of it, also once the other project was read.
     ask(&mut h, &old);
-    let held = Held::all();
+    let held = Busy::all();
     press(&mut h, "Create");
     h.run_steps(3);
     assert!(h.query_all_by_label_contains("1 of 3: reading Old job").count() > 0 && !h.state().project_open());
