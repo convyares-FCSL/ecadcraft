@@ -48,8 +48,10 @@ The built-in heights match printed A3 drawings: judge a size on paper, not on th
 | Free text | 2 mm | regular |
 | PLC channel text, PLC address | 1.5 mm | regular |
 
-**The font** is **Barlow Semi Condensed** unless the project names another. Texts are in its SemiBold face where it has one, on screen and in print,
-and bold ones in its Bold face. **Text weight** in [Publish](publish.md) can print in the regular face.
+**The font** is **Barlow Semi Condensed** unless the project names another; it comes with ECAD. Texts are in its SemiBold face, so that small ones stay
+readable, and those with **Bold** ticked in its Bold face, which is a little heavier and one or two percent wider: on screen, in print, in a PDF and in
+a DXF. Another font is used the same way where it has those faces. **Text weight** in [Publish](publish.md) can print the SemiBold texts in the
+Regular face; bold ones stay bold.
 
 - **A font this computer does not have** is drawn in ECAD's own line font. The project keeps the name of its font.
 - **A sign the font lacks** is written another way: an arrow as `>`, `cos φ` as `cos phi`. Text you typed on a page is left as you wrote it.
@@ -171,7 +173,7 @@ each with its manufacturer part number and supplier part number; a datasheet of 
 - **`14 AWG` and `2.5` are two sizes,** each with figures of its own.
 - **A size the type has no line for** has no figures and no part number.
 - **The ferrule:** the BOM buys one for each end of every wire of the size ([Consumables](reports.md#consumables)). A size with none is asked for
-  nothing.
+  nothing. Type its part number under **Ferrule**, and the wire sizes it takes (`0.5-1`) under **Ferrule takes**.
 
 ### Which type a wire has
 

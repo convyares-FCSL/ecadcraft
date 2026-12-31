@@ -588,7 +588,12 @@ impl PageView {
                     *slot = (current.clone(), current.clone());
                 }
                 let hint = blank_of(e.key).map_or("", |b| b.words);
-                let r = ui.add_enabled_ui(on, |ui| TextEntry::new(&mut slot.1, label).author_id(&id).placeholder(hint).width(width).show(ui)).inner;
+                let entry = TextEntry::new(&mut slot.1, label).author_id(&id).placeholder(hint).width(width);
+                let entry = match unit_after(e, label) {
+                    Some(unit) => entry.number(unit),
+                    None => entry,
+                };
+                let r = ui.add_enabled_ui(on, |ui| entry.show(ui)).inner;
                 if r.lost_focus() {
                     if ecad_widgets::keys::take_escape(ui.ctx()) {
                         slot.1.clone_from(&slot.0);
@@ -603,6 +608,13 @@ impl PageView {
             r.request_focus();
         }
     }
+}
+
+/// The unit a number is shown with: the one its own name ends with (`Warn level (%)`), where `label` does not say it.
+fn unit_after(e: &'static Entry, label: &str) -> Option<&'static str> {
+    let Kind::Number { .. } = e.kind else { return None };
+    let (_, unit) = e.label.strip_suffix(')')?.rsplit_once(" (")?;
+    (!unit.contains(' ') && !label.ends_with(')')).then_some(unit)
 }
 
 /// The catalogue a style default picks from.

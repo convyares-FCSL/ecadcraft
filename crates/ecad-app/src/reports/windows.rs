@@ -1,24 +1,23 @@
-//! Reports, Print Book and Release.
+//! What the lists read, Print Book and Release.
 
 use crate::AppError;
 use crate::shell;
 use crate::shell::app::*;
 use ecad_electrical::language::{Language, Prints};
 use ecad_engine::reports::commands::{Printbook, PrintbookReply};
-use ecad_model::PageId;
 use ecad_text_macros::tr;
 use eframe::egui::{self};
 
 impl App {
-    /// Open Reports and show it: in Devices ▸ Parts list, or beside the page when Draw's companion is open.
+    /// Show Devices ▸ Parts list.
     pub fn reports_view(&mut self) {
-        self.open_reports();
-        self.shell.lists = shell::ListsView::Reports;
-        if let Some(r) = &mut self.dialogs.reports {
-            r.list.parts.show_list(false);
-        }
-        if !(self.shell.state.workspace == shell::Workspace::Draw && self.shell.state.companion.is_some()) {
-            self.show_list(shell::ListsView::Reports);
+        self.show_parts(false);
+    }
+
+    /// Show Devices ▸ Parts list with only the rows that have a value marked `?`.
+    pub(crate) fn show_marked_parts(&mut self) {
+        if let Some(p) = self.show_parts(false) {
+            p.show_marked();
         }
     }
 
@@ -99,7 +98,7 @@ impl App {
     }
 
     /// Bring the lists shown up to date with the project. The report models are worked out on the background pool: until
-    /// they first are the window says "Running…", and after an edit it shows the lists as they were until then.
+    /// they first are a list says "Running…", and after an edit it shows the lists as they were until then.
     pub fn refresh_reports(&mut self) {
         let serial = self.seen.project_serial;
         let writable = !self.header().read_only;
@@ -122,7 +121,7 @@ impl App {
         }
     }
 
-    /// The Reports window and the Print Book dialog.
+    /// The parts list a command asked for, what the lists read, and the dialogs of the parts list, Print Book and Release.
     pub(crate) fn report_windows(&mut self, ctx: &egui::Context) {
         if let Some(p) = self.project.clone()
             && p.is_attached(&self.cad.session)
@@ -131,39 +130,6 @@ impl App {
             self.reports_view();
         }
         self.refresh_reports();
-        let out = self.dialogs.reports.as_mut().filter(|r| !r.hidden).and_then(|r| r.show(ctx));
-        match out {
-            Some(crate::reports::panel::Out::Close) => self.dialogs.reports = None,
-            Some(crate::reports::panel::Out::Export(path)) => self.export_report(&path),
-            Some(crate::reports::panel::Out::Run(line)) => {
-                let refusal = self.run_line(&line);
-                if let Some(r) = self.dialogs.reports.as_mut() {
-                    r.ran(refusal);
-                }
-            }
-            Some(crate::reports::panel::Out::GotoAt(page, at)) => self.goto_place(page, at),
-            Some(crate::reports::panel::Out::JoinEnd(open)) => self.join_open_end(open),
-            Some(crate::reports::panel::Out::Copied(cells)) => self.terminals_copied(cells),
-            Some(crate::reports::panel::Out::Terminals(strip, run, at)) => {
-                if let Some(r) = self.dialogs.reports.as_mut() {
-                    r.strip_list.pick(vec![strip]);
-                    r.strips_focus = false;
-                }
-                // Its menu is drawn with the ribbon of Terminals.
-                if run == crate::commands::ribbon::TerminalsRun::Accessory {
-                    self.show_list(shell::ListsView::TerminalBlocks);
-                }
-                self.terminals_menu_run(run, at);
-            }
-            // Double-clicking a cable shows its cores.
-            Some(crate::reports::panel::Out::Select(crate::reports::panel::Tab::Cables, i))
-                if self.dialogs.reports.as_ref().is_some_and(|r| r.cores_of.is_none()) =>
-            {
-                self.show_cores_of_row(i)
-            }
-            Some(crate::reports::panel::Out::Goto(tab, i) | crate::reports::panel::Out::Select(tab, i)) => self.goto_report_row(tab, i),
-            None => {}
-        }
         self.bom_setup_window(ctx);
         self.print_window(ctx);
         self.release_window(ctx);
@@ -183,15 +149,15 @@ impl App {
         }
     }
 
-    /// Write the Reports tab as shown to `path`: an Excel workbook by its name, else CSV.
+    /// Write the parts list, or the purchase list, to `path`: an Excel workbook by its name, else CSV.
     pub fn export_report(&mut self, path: &str) {
         let path = self.report_path(path);
         let project = self.project.clone();
         let lang = project.and_then(|p| p.read(&mut self.cad.session, |p, _| Language::of(p.ledger.document())).ok()).unwrap_or_default();
         let Some(r) = &mut self.dialogs.reports else { return };
-        let t = r.shown_table();
+        let t = r.table().clone();
         let (rows, flagged) = (t.rows.len(), t.flagged());
-        let (t, name) = (lang.table(t), r.tab.label());
+        let (t, name) = (lang.table(t), "BOM");
         let write = |path: String| {
             let bytes = if ecad_electrical::reports::is_excel(&path) {
                 ecad_electrical::lists::xlsx::write(&[t.sheet(name)]).map_err(AppError::from)?
@@ -221,26 +187,15 @@ impl App {
         }
     }
 
-    /// Show the core list of the cable on shown row `i` of the Cables tab.
-    fn show_cores_of_row(&mut self, i: usize) {
-        let Some(k) = self.dialogs.reports.as_ref().and_then(|r| r.row_index(i)) else { return };
-        let Some(p) = self.project.clone() else { return };
-        let cable = p.configure(&mut self.cad.session, |p| p.reports().cables().get(k).map(|c| c.cable)).ok().flatten();
-        if let (Some(r), Some(c)) = (&mut self.dialogs.reports, cable) {
-            r.cores_of = Some(c);
-        }
-    }
-
     /// Terminals ▸ Strips with `strip` selected: its plan under the list (Properties' **Show plan**).
     pub fn show_plan(&mut self, strip: Option<ecad_model::DeviceId>) {
         self.open_reports();
         self.show_list(shell::ListsView::TerminalBlocks);
         if let Some(r) = &mut self.dialogs.reports {
-            r.tab = crate::reports::panel::Tab::TerminalBlocks;
+            r.strips_shown = true;
             // Terminals ▸ Strips shows the strip its list has selected (the first when none is).
             r.strip_list.pick(strip.into_iter().collect());
             r.strip = strip;
-            r.cores_of = None;
             r.invalidate();
         }
     }
@@ -270,7 +225,6 @@ impl App {
         self.open_reports();
         self.show_list(shell::ListsView::Wires);
         if let Some(r) = &mut self.dialogs.reports {
-            r.by_type = false;
             r.wires.pending_select = wires;
             r.invalidate();
         }
@@ -288,47 +242,19 @@ impl App {
         self.open_reports();
         self.show_list(if purchase { shell::ListsView::PurchaseList } else { shell::ListsView::Reports });
         let r = self.dialogs.reports.as_mut()?;
-        r.tab = crate::reports::panel::Tab::Bom;
-        r.cores_of = None;
+        r.parts_shown = true;
         r.list.parts.show_list(purchase);
         r.invalidate();
         Some(&mut r.list.parts)
     }
 
-    /// Go to a Reports row: a BOM row's first device's main symbol, a wire's first route, a
-    /// cable's label box, a terminal. Nothing is recorded.
-    pub fn goto_report_row(&mut self, tab: crate::reports::panel::Tab, i: usize) {
-        enum To {
-            Symbol(ecad_model::RepresentationId),
-            Place(PageId, ecad_model::Pt),
-        }
-        let Some(k) = self.dialogs.reports.as_ref().and_then(|r| r.row_index(i)) else { return };
-        let Some(p) = self.project.clone() else { return };
+    /// Go to the first device that row `k` of the parts list counts, at its main symbol. Nothing is recorded.
+    pub(crate) fn goto_parts_row(&mut self, k: usize) {
         let device = self.dialogs.reports.as_ref().and_then(|r| r.list.parts.rows().get(k)?.devices.first().copied());
-        let connection_point = self.dialogs.reports.as_ref().and_then(|r| r.gos.get(k).copied().flatten());
-        let cores = self.dialogs.reports.as_ref().is_some_and(|r| r.cores_of.is_some());
-        let types = self.dialogs.reports.as_ref().is_some_and(|r| r.by_type);
-        let to = p
-            .configure(&mut self.cad.session, |p| {
-                let o = p.reports();
-                match tab {
-                    crate::reports::panel::Tab::Bom => o.device(device?).and_then(|d| d.goto).map(|(rep, _, _)| To::Symbol(rep)),
-                    // A type's row is many wires.
-                    crate::reports::panel::Tab::Wires if types => None,
-                    crate::reports::panel::Tab::Wires => o.wires().get(k).and_then(|w| w.go).map(|(pg, at)| To::Place(pg, at)),
-                    crate::reports::panel::Tab::Cables if cores => None,
-                    crate::reports::panel::Tab::Cables => o.cables().get(k).and_then(|c| c.go).map(|(pg, at)| To::Place(pg, at)),
-                    crate::reports::panel::Tab::TerminalBlocks => connection_point.map(|(pg, at)| To::Place(pg, at)),
-                }
-            })
-            .ok()
-            .flatten();
-        match to {
-            Some(To::Symbol(rep)) => {
-                let _ = self.goto_symbol(rep);
-            }
-            Some(To::Place(page, at)) => self.goto_place(page, at),
-            None => {}
+        let (Some(device), Some(p)) = (device, self.project.clone()) else { return };
+        let to = p.configure(&mut self.cad.session, |p| p.reports().device(device).and_then(|d| d.goto).map(|(symbol, ..)| symbol)).ok().flatten();
+        if let Some(symbol) = to {
+            let _ = self.goto_symbol(symbol);
         }
     }
 
@@ -462,14 +388,7 @@ impl App {
             Some(crate::history::release_dialog::Out::GoTo(c)) => {
                 let _ = self.goto_check(&c);
             }
-            Some(crate::history::release_dialog::Out::ShowReports) => {
-                self.reports_view();
-                if let Some(r) = &mut self.dialogs.reports {
-                    r.tab = crate::reports::panel::Tab::Bom;
-                    r.only_flagged = true;
-                    r.invalidate();
-                }
-            }
+            Some(crate::history::release_dialog::Out::ShowReports) => self.show_marked_parts(),
             Some(crate::history::release_dialog::Out::Finalise) => self.open_renumber(true, false, None),
             Some(crate::history::release_dialog::Out::ShowChecks) => self.panel.tab = crate::pages::project_panel::Tab::Checks,
             Some(crate::history::release_dialog::Out::SaveAs) => self.request_save_as(),

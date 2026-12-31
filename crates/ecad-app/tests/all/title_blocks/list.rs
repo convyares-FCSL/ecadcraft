@@ -8,7 +8,7 @@ use ecad_app::title_blocks::{self, head, list, new};
 use ecad_model::StyleRef;
 use ecad_model::objects::title_block::BlockItem;
 use eframe::egui::{Event, Key, Modifiers};
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT, Queryable};
 use serde_json::json;
 
 use crate::canvas::mouse::{Deltas, doc, harness_with, ok, shot};
@@ -53,7 +53,7 @@ fn type_name(h: &mut H, name: &str) {
 fn the_projects_own_stand_over_the_built_in_ones_and_the_search_narrows_them() {
     let mut h = editor(None);
     let top = |h: &H, name: &str| h.get_by_id(&list::card_id(&id_of(h, name))).rect().top();
-    assert!(top(&h, "House") < top(&h, "Schematic sheet"));
+    assert!(top(&h, "House") < h.get_by_id(&list::card_id("sheet")).rect().top());
     h.state_mut().library.tb.query = "hou".into();
     h.run_steps(3);
     assert!(h.query_by_id(&list::card_id(&id_of(&h, "House"))).is_some());
@@ -117,7 +117,7 @@ fn deleting_one_in_use_says_what_uses_it_and_what_they_get() {
         "The title block House is deleted.",
         "1 page type uses it: Schematic.",
         "1 page uses it:",
-        "Instead they get the built-in one, Schematic sheet.",
+        "Instead they get the built-in one, A3, 8 \u{d7} 6.",
     ] {
         assert!(h.query_all_by_label_contains(said).next().is_some(), "{said}");
     }
@@ -189,7 +189,7 @@ fn a_built_in_one_offers_a_copy_to_edit_in_place_of_the_tools() {
     h.query_all_by_label("Copy to edit").next().unwrap().click();
     h.run_steps(4);
     let d = h.state().library.tb.draft.clone().unwrap();
-    assert_eq!((d.builtin, d.now.name.as_str()), (false, "Schematic sheet 2"));
+    assert_eq!((d.builtin, d.now.name.as_str()), (false, "A3 frame"));
     assert!(h.query_by_label("Polyline").is_some());
     assert!(h.query_by_label("Copy to edit").is_none());
 }
@@ -225,4 +225,43 @@ fn title_block_pictures() {
         h.run_steps(6);
         shot(&h, "own-zoomed");
     }
+}
+
+/// The frame every page has until another is picked has one name: in the list of title blocks, in Settings ▸ Sheets, in the page's
+/// properties and where it is listed to pick.
+#[test]
+fn the_first_frame_has_one_name_everywhere() {
+    use ecad_app::settings::frames;
+    let mut h = editor(None);
+    let name = "A3, 8 \u{d7} 6";
+    assert_eq!(h.state().library.tb.rows.iter().find(|r| r.id == "sheet").unwrap().name, name);
+    assert_eq!(names(&h).iter().filter(|n| *n == name).count(), 1, "{:?}", names(&h));
+    let row = |h: &mut H| {
+        h.state_mut().set_workspace(ecad_app::shell::Workspace::Draw);
+        h.state_mut().open_inspector();
+        h.run_steps(6);
+        h.state().settings.inspector.rows.iter().find(|r| r.key == "print.frame.style").map(|r| r.value.clone())
+    };
+    assert_eq!(row(&mut h).as_deref(), Some(name));
+    h.state_mut().open_settings(ecad_app::settings::Section::Sheets);
+    h.run_steps(6);
+    assert!(h.get_by_id(&format!("{}.sheet", frames::TILE)).accesskit_node().label().is_some_and(|l| l.contains(name)));
+}
+
+/// The sheet of a block is set with the boxes of Settings ▸ Sheets: a size of the list, or a width and height.
+#[test]
+fn a_block_gets_a_sheet_of_the_list() {
+    use ecad_app::settings::sheet_edit;
+    let mut h = editor(None);
+    let house = id_of(&h, "House");
+    h.state_mut().tb_open(&house);
+    h.run_steps(3);
+    h.query_all_by_label("Frame").next().expect("Frame on the ribbon").click();
+    h.run_steps(4);
+    crate::pages::new_page_on_the_demo::pick(&mut h, sheet_edit::SIZE, "A2");
+    assert!(h.query_by_id(sheet_edit::WIDTH).is_none(), "a size of the list has no boxes for its sides");
+    h.get_by_id("library.tb.frame.apply").click();
+    h.run_steps(3);
+    let sheet = h.state().library.tb.draft.as_ref().unwrap().now.fields["sheet"].clone();
+    assert!(sheet.starts_with("A2"), "{sheet}");
 }

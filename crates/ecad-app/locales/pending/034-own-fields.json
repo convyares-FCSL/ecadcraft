@@ -39,7 +39,7 @@
     "checks.which.whose_field_value_is_not_in_its_list": "{whose}: {field} {value} steht nicht in seiner Liste",
     "settings.user_fields.add": "+ Feld",
     "settings.user_fields.choices": "Listenwerte",
-    "settings.user_fields.choices_example": "Werte; mit; Semikolon",
+    "settings.user_fields.choices_example": "Werte; mit; Semikolons",
     "settings.user_fields.empty": "Ein eigenes Feld hält fest, wofür ECAD kein Feld hat, etwa eine Inventarnummer oder wer geprüft hat. Mit einem Namen steht es im Eigenschaftenfenster und in den Listen dessen, wozu es gehört.",
     "settings.user_fields.full": "{on}: alle {n} sind belegt",
     "settings.user_fields.in_use": {
@@ -48,7 +48,7 @@
     },
     "settings.user_fields.kind": "Art",
     "settings.user_fields.kind_list": "Aus einer Liste",
-    "settings.user_fields.kind_standard": "Wie im Standard",
+    "settings.user_fields.kind_standard": "Wie in der Norm",
     "settings.user_fields.name": "Name",
     "settings.user_fields.name_again": "Wieder benennen",
     "settings.user_fields.no_name": {
@@ -64,8 +64,8 @@
     "settings.user_fields.says_list": "Das Feld eines Drahts, eines Kabels oder einer Klemme wird als Spalte der fertigen Liste gedruckt.",
     "settings.user_fields.says_location": "Das Feld eines Einbauorts wird nach dem Namen an seinem Rahmen gedruckt.",
     "settings.user_fields.says_page": "Das Feld einer Seite wird gedruckt, wo ein Schriftfeld es enthält.",
-    "settings.user_fields.says_parts": "Das Feld eines Schaltschranks oder eines losen Artikels wird als Spalte der Stückliste gedruckt.",
-    "settings.user_fields.says_symbol": "Mit „Wird gedruckt“ steht das Feld eines Geräts oder eines Steckverbinders neben dem Symbol, das eines SPS-Steckplatzes in seinem Rahmen."
+    "settings.user_fields.says_parts": "Das Feld eines Gehäuses oder eines losen Artikels wird als Spalte der Stückliste gedruckt.",
+    "settings.user_fields.says_symbol": "Mit „Wird gedruckt“ steht das Feld eines Betriebsmittels oder eines Steckverbinders neben dem Symbol, das eines SPS-Steckplatzes in seinem Rahmen."
   },
   "fr": {
     "checks.kind.field_misfit": "Valeur qui ne convient pas à son champ",
@@ -82,7 +82,7 @@
     },
     "settings.user_fields.kind": "Type",
     "settings.user_fields.kind_list": "Dans une liste",
-    "settings.user_fields.kind_standard": "Comme le standard",
+    "settings.user_fields.kind_standard": "Comme la norme",
     "settings.user_fields.name": "Nom",
     "settings.user_fields.name_again": "Le renommer",
     "settings.user_fields.no_name": {
@@ -97,7 +97,7 @@
     "settings.user_fields.says_kind": "Le type décide de ce que vous pouvez saisir. Une valeur qui ne convient pas est conservée et figure dans Vérifications.",
     "settings.user_fields.says_list": "Le champ d'un fil, d'un câble ou d'une borne s'imprime comme colonne de sa liste toute prête.",
     "settings.user_fields.says_location": "Le champ d'une localisation s'imprime après le nom sur son cadre.",
-    "settings.user_fields.says_page": "Le champ d'une page s'imprime là où un cartouche le contient.",
+    "settings.user_fields.says_page": "Le champ d'un folio s'imprime là où un cartouche le contient.",
     "settings.user_fields.says_parts": "Le champ d'une armoire ou d'un article libre s'imprime comme colonne de la nomenclature.",
     "settings.user_fields.says_symbol": "Imprimé place le champ d'un appareil ou d'un connecteur à côté de son symbole, et celui d'un emplacement d'automate dans son cadre."
   }

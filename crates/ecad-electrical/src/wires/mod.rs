@@ -39,6 +39,7 @@
 pub mod by_hand;
 pub mod commands;
 pub mod cut_words;
+pub mod draws;
 pub mod dropped;
 pub mod end_names;
 pub mod facing;
@@ -63,6 +64,7 @@ pub mod pulses;
 pub mod router;
 pub mod routes;
 pub mod scoot;
+pub mod supplies;
 pub mod tee_marks;
 pub mod tidy;
 pub mod words;

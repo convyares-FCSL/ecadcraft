@@ -142,10 +142,12 @@ not a device's; a channel has none.
 Two devices that belong together can be **linked**: a breaker and the motor it protects, a drive and its brake resistor.
 
 1. Open **Linked devices** in Device properties. A device with no link has it under **Add**.
-2. Type the other tag in **Link to**.
+2. Choose what they are under **Linked as**: **Belong together**, **Auxiliary block** (a contact block fitted to a device) or **Mechanical interlock**
+   (two contactors that must not close together).
+3. Type the other tag in **Link to**.
 
 Both devices show the link; click the other device to go to it. The cross on a row takes it off, on both. A link is a note for whoever reads the
-drawing: no check or report reads it. Deleting a device removes its links, and undo brings them back.
+drawing; only an auxiliary block is read, by the [Checks](checks.md) of contacts. Deleting a device removes its links, and undo brings them back.
 
 ## Limits
 

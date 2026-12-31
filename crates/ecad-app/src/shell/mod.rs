@@ -725,7 +725,7 @@ impl App {
         self.shell.decided_for = self.panel.active;
     }
 
-    /// What the workspace shown needs open: Reports for the tables; Print Book's choices in Publish.
+    /// What the workspace shown needs open: what the lists read for the tables; Print Book's choices in Publish.
     fn enter_workspace(&mut self) {
         match self.shell.state.workspace {
             w if self.project_open() && w.group() == crate::shell::WorkspaceGroup::Data => self.open_reports(),
@@ -1028,13 +1028,14 @@ impl App {
         }
     }
 
-    /// Where the hosted windows go this frame, and which are drawn at all: Reports in Lists (or
-    /// as Draw's companion), symbol search in Library (floating elsewhere), Release or Print Book
-    /// in Publish.
+    /// Where the hosted windows go this frame, and which are drawn at all: symbol search in Library (floating elsewhere), Release
+    /// or Print Book in Publish. What the lists read is opened with them.
     pub(crate) fn host_windows(&mut self) {
-        let Some(slots) = self.shell.slots else { return };
+        if self.shell.slots.is_none() {
+            return;
+        }
         let w = self.shell.state.workspace;
-        // Reports and Print Book closed (Cancel) are opened again while their workspace shows;
+        // Print Book closed (Cancel) is opened again while its workspace shows;
         // Release only when Publish is entered or asked for (it closes after releasing).
         let table = self.table_shown().is_some();
         match w {
@@ -1042,17 +1043,8 @@ impl App {
             Workspace::Release if self.project_open() && self.dialogs.print_book.is_none() => self.open_print_book(None),
             _ => {}
         }
-        let preview = table && self.shell.lists.lists_parts();
-        let reports = match w {
-            // The two lists of parts are drawn as a table of the workspace's own ([`crate::reports::list::show`]).
-            _ if preview => None,
-            Workspace::Draw => slots.companion,
-            _ => None,
-        };
         if let Some(r) = &mut self.dialogs.reports {
-            r.host = reports;
-            r.hidden = reports.is_none();
-            r.preview = preview;
+            r.parts_shown = table && self.shell.lists.lists_parts();
         }
         // The Library shows its own browser; the search (Ctrl+Space) floats everywhere.
         self.search.host = None;

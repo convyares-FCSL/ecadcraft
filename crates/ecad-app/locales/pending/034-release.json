@@ -15,7 +15,7 @@
     "publish.revisions.rename_column": "Renommer la colonne",
     "publish.revisions.take_out": "La retirer",
     "publish.revisions.column_is_the_standards": "La colonne appartient à la norme {name} : un projet qui part d'elle l'a aussi.",
-    "publish.revisions.column_is_the_projects": "Le projet n'a pas de norme propre : la colonne n'est que dans ce projet. Créez une norme dans Réglages ▸ Norme pour une colonne que d'autres projets ont aussi."
+    "publish.revisions.column_is_the_projects": "Le projet n'a pas de norme propre : la colonne n'est que dans ce projet. Créez une norme dans Paramètres ▸ Norme pour une colonne que d'autres projets ont aussi."
   },
   "de": {
     "reports.labels.for_the_printer": "Die Drähte, Kabel, Klemmen und Betriebsmittel aus den Listen des Projekts, eine Beschriftung je Zeile, für das Programm des Etikettendruckers.",

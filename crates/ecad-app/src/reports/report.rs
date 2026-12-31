@@ -1,10 +1,9 @@
 //! A column set over one of the kept report models' tables (`ecad_electrical::reports::Table`):
-//! The Wires and Cables tabs and the Reports tab's list. Each column
+//! the Wires and Cables tabs. Each column
 //! names the report header it reads, or is worked out by its view.
 //!
 //! **Update map.** The rows are a copy of the report table, taken again only when the report
-//! models' revision changed (`ReportModels::revision`, kept from each change's ops), exactly as the
-//! Reports window did; every other commit reads nothing. The copy is the
+//! models' revision changed (`ReportModels::revision`, kept from each change's ops); every other commit reads nothing. The copy is the
 //! whole table (`Changed::All`): the models do not say which rows a change touched.
 
 use ecad_model::Word;
@@ -24,6 +23,9 @@ pub enum From {
 
 /// A dash, for a value there is none of.
 pub const DASH: &str = "\u{2014}";
+
+/// The chip of the rows with a value marked `?`.
+pub(crate) const MARKED: &[&str] = &["Marked ?"];
 
 /// The fields the project shows by another name (Settings ▸ Checks), with that name.
 pub type Names = std::collections::BTreeMap<ecad_model::objects::fields::FieldId, String>;
@@ -131,6 +133,11 @@ impl ReportRows {
     /// Its text; empty with no such cell, or where the column does not apply.
     pub fn text(&self, k: usize, header: &str) -> String {
         self.get(k, header).map(|c| c.value().to_string()).unwrap_or_default()
+    }
+
+    /// Whether row `k` has a value the report marks `?`: the [`MARKED`] chip's rows.
+    pub(crate) fn is_marked(&self, k: usize) -> bool {
+        self.rows.get(k).is_some_and(|r| r.iter().any(|c| c.flag.is_some()))
     }
 
     /// Row `k`'s cell under `header` as the table shows it: a flagged value in the warning tone.

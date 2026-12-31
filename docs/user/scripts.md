@@ -676,7 +676,7 @@ column becomes is in [Importing a list](../design/lists.md).
 - `openpage {"page": "<id>", "sheet": 2}`: 1 is the first sheet. The reply has `sheet` and `sheets`.
 - `bom {}`, `bom {"group": "part"}`, `bom {"columns": ["supplier_part_no", "part_type", "rating.current"]}`, `bom {"path": "C:/tmp/bom.csv"}` (`.xlsx` for
   Excel), `wirelist {}`, `wiretypes {}` and `cablelist {}` read only. In `bom {}` the `entries` of a row name the `enclosure` or `panel_item` it comes
-  from. `reports {}` opens the window.
+  from. `reports {}` shows the parts list.
 
 **What a report lists:** `report {"report": "Wire list", …}`, or `"page"` in place of `report` for one page alone:
 

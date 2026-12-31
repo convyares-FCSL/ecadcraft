@@ -39,7 +39,7 @@
     "terminal_strips.plan.terminal_size": "Klemmenquerschnitt",
     "terminal_strips.menu.change_the_number": "Nummer oder Name ändern…",
     "terminal_strips.menu.change_the_type": "Typ ändern…",
-    "terminal_strips.edit.one_fuse_at_a_time": "Sicherungsklemmen werden einzeln zu Geräten.",
+    "terminal_strips.edit.one_fuse_at_a_time": "Sicherungsklemmen werden einzeln zu Betriebsmitteln.",
     "terminal_strips.edit.pick_one_level_of_each": "Dieselbe Etage jeder Klemme wählen.",
     "terminal_strips.edit.show_the_column_first": "Die Tabelle zeigt diese Spalte nicht. Zuerst unter Spalten ankreuzen.",
     "terminal_strips.detail.count_on_from": "Weiterzählen ab…",

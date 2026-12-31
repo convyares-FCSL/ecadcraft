@@ -108,6 +108,8 @@ fn head_bank_labels(doc: &Document, c: ecad_model::DeviceId) -> Vec<String> {
 
 use ecad_model::objects::devices::{RATING_KEY, RATING_OF_PREFIX};
 
+pub(crate) use crate::symbols::catalogue::is_fuse_bank;
+
 /// Most characters of `<n>` in `rating.<n>` that are read; longer is refused without parsing it
 /// (a hostile key cannot make a lookup or a message long).
 pub(crate) const MAX_FUSE_LABEL: usize = 12;
@@ -145,10 +147,6 @@ pub(crate) fn pe_mismatches(doc: &Document, c: ecad_model::DeviceId) -> Vec<(eca
         }
     }
     out
-}
-
-pub(crate) fn is_fuse_bank(s: &Starter) -> bool {
-    s.key.fuse_bank_ways().is_some()
 }
 
 /// Check a `rating.<n>` value set on `object` that is neither a protective device nor a terminal

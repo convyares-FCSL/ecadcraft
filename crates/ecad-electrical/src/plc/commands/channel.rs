@@ -1,5 +1,6 @@
 //! `plcchannel`: one channel's data. The rules are
-//! [`super::plan_channel`]; the command is generic ([`crate::commands::run`]), one definition ([`Plcchannel`]).
+//! [`super::plan_channel`]; the command is generic ([`crate::commands::run`]), one definition ([`Plcchannel`]). The line an edit of
+//! a row of the I/O list writes is made here too ([`Row::edit_line`]).
 
 use std::collections::BTreeMap;
 
@@ -11,6 +12,8 @@ use super::{ChannelInput, channel_number, plan_channel, plan_several};
 use crate::commands::input::{TextOrNumber, nullable};
 use crate::commands::run::{Cx, Generic, Outcome, Reply, Request};
 use crate::error::CmdError;
+use crate::plc::iolist::{FREE, Field, Row};
+use ecad_model::objects::signal_range::SignalRange;
 
 /// Sets one PLC channel's data, or what several (`channels`) are and carry, in one transaction. `move_to` gives the points of one drawn copy of the channel
 /// (`connection_point`, or the last-drawn copy) the channel with that number.
@@ -161,5 +164,80 @@ impl Generic for Plcchannel {
         }
         let message = format!("{} channel {shown}: {}.", plan.who, plan.said.join(", "));
         Ok(Outcome::edit("Channel data", plan.ops, PlcchannelReply { slot: c, channel: shown, changed: true, message: Some(message) }).echo_message())
+    }
+}
+
+impl PlcchannelParams {
+    /// Take `value`, typed in the part `field` of a range: that part, or the whole range where it writes the ends of one
+    /// (`0..10 bar`).
+    pub fn give_range(&mut self, field: Field, value: &str) {
+        let v = value.trim();
+        let given = (!v.is_empty()).then(|| v.to_string());
+        match field {
+            _ if SignalRange::has_ends(v) => self.range = Some(given),
+            Field::Min => self.min = Some(given.map(TextOrNumber::Text)),
+            Field::Max => self.max = Some(given.map(TextOrNumber::Text)),
+            _ => self.unit = Some(given),
+        }
+    }
+}
+
+impl Row {
+    /// The `plcchannel` line an edit of `field` to `value` writes, or `None`
+    /// when the edit changes nothing or is refused: an input has no safe state, the placeholder of
+    /// a free channel is not a PLC variable, the own safe state typed again changes nothing, and pins that
+    /// are not `role:pin` pairs (see [`crate::fields::pin_pairs`]).
+    #[must_use]
+    pub fn edit_line(&self, field: Field, value: &str) -> Option<String> {
+        let v = value.trim();
+        let text = |v: &str| Some((!v.is_empty()).then(|| v.to_string()));
+        let mut p =
+            PlcchannelParams { slot: self.slot.hex(), channel: Some(TextOrNumber::Number(self.channel.into())), ..PlcchannelParams::default() };
+        match field {
+            Field::Text => p.text = text(v),
+            Field::Variable if self.plc_variable.is_none() && (v == FREE || v.is_empty()) => return None,
+            Field::Variable => p.plc_variable = text(v),
+            Field::Safe => {
+                self.safe_default.as_ref()?;
+                if self.safe.as_deref().is_some_and(|s| crate::plc::signals::safe_words(s) == v) {
+                    return None;
+                }
+                p.safe = text(v);
+            }
+            Field::Address => {
+                // The `*` that marks a typed address is not part of it.
+                p.address = text(v.strip_suffix('*').unwrap_or(v).trim());
+            }
+            Field::Kind => p.kind = text(v),
+            Field::Signal if self.signal.as_ref().is_some_and(|s| s.label() == v || s.text() == v) => return None,
+            Field::Signal => p.signal = text(v),
+            Field::Min | Field::Max | Field::Unit => {
+                if self.shown(field) == v {
+                    return None;
+                }
+                p.give_range(field, v);
+            }
+            Field::Safety => p.safety = text(v),
+            Field::NotUsed => p.not_used = Some(ecad_model::naming::words::flag(v)?),
+            Field::Pins => {
+                let mut pins = BTreeMap::new();
+                match self.pins.as_slice() {
+                    [(role, _)] => {
+                        pins.insert(ecad_model::Word::word(*role).to_string(), v.to_string());
+                    }
+                    many => {
+                        let roles: Vec<ecad_model::ChannelRole> = many.iter().map(|(r, _)| *r).collect();
+                        for (role, pin) in crate::fields::pin_pairs(v, &roles).ok()? {
+                            pins.insert(role, pin);
+                        }
+                    }
+                }
+                if pins.is_empty() {
+                    return None;
+                }
+                p.pins = Some(Some(pins));
+            }
+        }
+        crate::commands::request::line::<Plcchannel>(&p).ok()
     }
 }

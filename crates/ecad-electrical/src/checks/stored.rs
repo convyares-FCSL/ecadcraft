@@ -21,27 +21,11 @@ use ecad_model::objects::styles::is_choice_key;
 use ecad_model::objects::user::object_of;
 use ecad_model::registry::data::Registry;
 use ecad_model::registry::{Entry, Kind as EntryKind, Level, ProjectSource, Resolved, Scope as At, Value, resolve};
-use ecad_model::{
-    CableId, DeviceId, Document, EnclosureId, LoosePartId, ObjectRef, PageId, PotentialId, Properties, RouteId, Subject, UserFieldKind, UserValues,
-    WireId,
-};
+use ecad_model::{Document, ObjectRef, PageId, PotentialId, Properties, Subject, UserFieldKind, UserValues};
 
+pub use super::key::Holder;
 use super::{Check, Fill, Fix, Kind, Object, Sentence};
 use crate::locations::designations::{self, Aspect};
-
-/// What holds the value.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum Holder {
-    /// The project: its own values, its settings and its standard.
-    Project,
-    Page(PageId),
-    Device(DeviceId),
-    Wire(WireId),
-    Route(RouteId),
-    Cable(CableId),
-    Enclosure(EnclosureId),
-    LoosePart(LoosePartId),
-}
 
 /// The holders to check again.
 #[derive(Debug, Clone, Default)]
@@ -177,7 +161,7 @@ pub(super) fn rows(places: &mut Places<'_>, holder: Holder, registry: &Registry)
             row.unread(doc, registry, &d.properties, Level::Object, At { component: Some(c), page, ..At::project() }, &mut out);
             row.misfits(doc, of, &d.user, None, &mut out);
             for (id, b) in blocks() {
-                let whose = Sentence::new("{strip}:{label}").with("strip", row.whose.clone()).with("label", Fill::own(b.label.to_string()));
+                let whose = format!("{}:{}", crate::devices::tags::tag_words(doc, c), b.label);
                 Row { whose: Fill::own(whose), ..row.clone() }.misfits(doc, Of::TerminalBlock, &b.user, Some(id.hex()), &mut out);
             }
         }

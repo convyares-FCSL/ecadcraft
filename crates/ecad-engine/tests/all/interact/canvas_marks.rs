@@ -324,7 +324,7 @@ fn overlay_never_prints() {
 }
 
 /// A tag at `text.tag.height` 2.5 is 2.5 mm from the baseline to the top of `K` in the sheet font's
-/// SemiBold. `ecad_engine::install` registers the sheet font, so every project here draws in it.
+/// Bold. `ecad_engine::install` registers the sheet font, so every project here draws in it.
 #[test]
 fn a_tag_is_its_height_from_baseline_to_cap_in_the_sheet_font() {
     use ecad_canvas::fonts::ttf;
@@ -335,9 +335,10 @@ fn a_tag_is_its_height_from_baseline_to_cap_in_the_sheet_font() {
     let tag = v["kinds"].as_array().unwrap().iter().find(|k| k["kind"] == "tag").unwrap().clone();
     assert_eq!((tag["height"].as_f64(), tag["weight"].as_str()), (Some(2.5), Some("bold")));
     let fonts = h.p(|p| ecad_engine::styles::draw::Fonts::resolve(p.ledger.document()));
-    assert_eq!(fonts.bold, "Barlow Semi Condensed SemiBold", "bold is the SemiBold face");
+    assert_eq!(fonts.bold, "Barlow Semi Condensed Bold", "bold is the Bold face");
+    assert_eq!(fonts.regular, "Barlow Semi Condensed SemiBold", "and other text the SemiBold face");
     // The plotted geometry of `K` at the tag height: its outline, baseline at y = 0.
-    let face = ttf::find(&fonts.bold).expect("the SemiBold face");
+    let face = ttf::find(&fonts.bold).expect("the Bold face");
     let ecad_canvas::text::Font::File(face) = face else { panic!("the sheet font has outlines") };
     let glyph = face.glyph(face.glyph_of('K').expect("a K"));
     let (lo, hi) = (glyph.bounds.min.y / face.cap() * 2.0, glyph.bounds.max.y / face.cap() * 2.0);
@@ -410,7 +411,8 @@ fn a_hostile_page_draws_a_bounded_number_of_dashes_and_says_so() {
 }
 
 /// A headless print (no window: the commands installed as `ecad-mcp` does) draws its text in the
-/// sheet font, semi-bold as on screen; a print with regular text names the font's regular face.
+/// sheet font, semi-bold as on screen and bold where a text is bold; a print with regular text names the font's regular
+/// face, and its bold text stays bold.
 #[test]
 fn a_headless_print_draws_in_the_sheet_font() {
     ecad_engine::install();
@@ -435,10 +437,10 @@ fn a_headless_print_draws_in_the_sheet_font() {
     let (mut scratch, _) = printbook::build_pending(&doc, &[page], &Default::default(), 0.01, None, false).unwrap();
     let font = |d: &ecad_canvas::doc::Drawing, name: &str| d.text_styles.iter().find(|s| s.name.eq_ignore_ascii_case(name)).map(|s| s.font.clone());
     assert_eq!(font(&scratch, "Standard").as_deref(), Some("Barlow Semi Condensed SemiBold"), "sheet text is semi-bold");
-    assert_eq!(font(&scratch, "ECAD-BOLD").as_deref(), Some("Barlow Semi Condensed SemiBold"));
+    assert_eq!(font(&scratch, "ECAD-BOLD").as_deref(), Some("Barlow Semi Condensed Bold"));
     ecad_engine::styles::draw::plain_text(&mut scratch, &doc);
     assert_eq!(font(&scratch, "Standard").as_deref(), Some("Barlow Semi Condensed"), "regular text: the regular face");
-    assert_eq!(font(&scratch, "ECAD-BOLD").as_deref(), Some("Barlow Semi Condensed SemiBold"), "bold stays bold");
+    assert_eq!(font(&scratch, "ECAD-BOLD").as_deref(), Some("Barlow Semi Condensed Bold"), "bold stays bold");
     let regular = printbook::Options { text_weight: ecad_engine::styles::draw::TextWeight::Regular, ..printbook::Options::default() };
     let printed =
         printbook::print(&doc, &[page], &Default::default(), &Default::default(), &Default::default(), 0.01, None, regular, None, &mut |_, _| true);

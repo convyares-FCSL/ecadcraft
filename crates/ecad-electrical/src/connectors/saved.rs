@@ -11,8 +11,7 @@ use std::collections::BTreeSet;
 use ecad_model::objects::devices::{Connector, ConnectorFamily, PinDescription, PinName};
 use ecad_model::objects::parts::{Accessory, Half, PartLine};
 use ecad_model::objects::styles::{ConnectorLayout, SavedConnector, StyleBody, StyleRecord};
-use ecad_model::registry::styles::{Catalogue, Refused, no_implicit, no_reach, record, rows};
-use ecad_model::registry::{Entry, Value};
+use ecad_model::registry::styles::{record, rows};
 use ecad_model::{DeviceId, Document, IdAllocator, ObjectRef, Op, StyleCatalogue, StyleLayer, StyleRef};
 
 use crate::CmdError;
@@ -20,39 +19,7 @@ use crate::connectors::{self as cn, FamilyRules, Names, families};
 use crate::defaults::connectors::BUILDER_FAMILY;
 use crate::symbols::Side;
 
-fn choices() -> Vec<&'static Entry> {
-    Vec::new()
-}
-
-/// The catalogue of saved connector types.
-pub static CATALOGUE: Catalogue = Catalogue {
-    catalogue: StyleCatalogue::Connector,
-    plural: "Connector types",
-    one: "Connector type",
-    fields: &[],
-    builtins: &[],
-    choices,
-    project_field: None,
-    body,
-    typed: None,
-    adjust: None,
-    set,
-    implicit: no_implicit,
-    reach: no_reach,
-};
-
-fn body<'a>(_: &'a Document, _: &'a StyleBody, _: &str) -> Option<Value<'a>> {
-    None
-}
-
-fn set(b: &mut StyleBody, key: &str, _: Option<&str>) -> Result<(), Refused> {
-    match b {
-        StyleBody::Connector(_) => {
-            Err(Refused(format!("A saved connector type has no field {key:?} to set. Save it again under its name to change it.")))
-        }
-        other => Err(crate::styles::wrong_body(other, CATALOGUE.one)),
-    }
-}
+pub use crate::connectors::catalogue::CATALOGUE;
 
 /// The project's saved types: each one's id and name, by name.
 pub fn list(doc: &Document) -> Vec<(StyleRef, String)> {
@@ -119,11 +86,6 @@ pub fn first(doc: &Document) -> Result<Chosen, CmdError> {
     }
 }
 
-/// Whether `text` can be stored as the type first offered: a listed type, a name of one's own, or a saved type's id.
-pub(crate) fn storable(text: &str) -> bool {
-    families::reads(text) || matches!(StyleRef::parse(text), Some(StyleRef::Own(_)))
-}
-
 /// `text`, a stored type, in the words a person reads: a saved type's name, a listed one's, or the name typed.
 pub fn shown(doc: &Document, text: &str) -> String {
     match read(doc, text) {
@@ -131,20 +93,6 @@ pub fn shown(doc: &Document, text: &str) -> String {
         Ok(Chosen::Saved(id)) => name(doc, &id),
         Err(_) => ConnectorFamily::Plain.name().to_string(),
     }
-}
-
-/// Why `r` may not be a record of this catalogue: a name that is a listed type's, or no pins.
-pub(crate) fn refused(r: &StyleRecord) -> Option<String> {
-    if let Some(n) = r.name.as_ref().map(|n| n.as_str())
-        && (families::reads(n) || crate::styles::custom::is_word(n) || n.trim_start().starts_with('#'))
-    {
-        return Some(format!("{n} is a connector type already; choose another name."));
-    }
-    let named = r.body.connector()?.pins();
-    if named.is_empty() {
-        return Some("A connector type has its pins. Save one from the connector builder, or from a connector's Properties.".into());
-    }
-    cn::check_list(&named).err().map(|e| e.to_string())
 }
 
 /// `list` as a new connector is given it: numbers or letters where that is what it says, so that nothing is stored twice.
